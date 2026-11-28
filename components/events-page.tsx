@@ -237,9 +237,9 @@ export async function EventsPage({
               size="large"
               photoTone="volunteer"
               testId="events-organizer-cta"
-              eyebrow="Pre organizátorov"
-              title="Organizujete podujatie?"
-              description="Pridajte výstavu, preteky, tréning alebo inú kynologickú akciu do kalendára Psipedie."
+              eyebrow="Organizuješ podujatie?"
+              title="Pridaj svoju akciu do kalendára Psipedie."
+              description=""
               label="Pridať podujatie"
               href="/podujatia/pridat-podujatie"
             />
