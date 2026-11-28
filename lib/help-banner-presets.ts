@@ -40,7 +40,7 @@ export const helpOverviewPromos: Partial<Record<number, HelpOverviewBannerPreset
 export const lostFoundSubmitPromo: HelpOverviewBannerPreset = {
   eyebrow: "Stratil sa ti pes alebo si psa našiel?",
   title: "Pridaj hlásenie cez svoj účet.",
-  text: "Zverejní sa po kontrole.",
+  text: "Hlásenie zverejníme až po kontrole.",
   href: "/partner/koncepty/novy/nahlasit",
   action: "Nahlásiť psa",
   tone: "rescue",
