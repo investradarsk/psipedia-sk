@@ -168,7 +168,7 @@ export function AdminVisualLibraryEditor({
         <label>Hlavný nadpis
           <input maxLength={140} value={draft.title} onChange={(event) => change("title", event.target.value)} />
         </label>
-        <label className={styles.editorWide}>Popis
+        <label className={styles.editorWide}>Doplňujúci popis (nepovinný)
           <textarea rows={2} maxLength={360} value={draft.description}
             onChange={(event) => change("description", event.target.value)} />
         </label>
