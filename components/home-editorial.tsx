@@ -142,12 +142,14 @@ export function HomeMagazineBanner({
   anchorId,
   desktopColors,
   desktopCopy,
+  eyebrow,
   title,
   description,
   label,
   href,
   testId,
 }: {
+  eyebrow?: string;
   title: string;
   description: string;
   label: string;
@@ -166,6 +168,7 @@ export function HomeMagazineBanner({
       anchorId={anchorId}
       desktopColors={desktopColors}
       desktopCopy={desktopCopy}
+      eyebrow={eyebrow}
       title={title}
       description={description}
       label={label}
