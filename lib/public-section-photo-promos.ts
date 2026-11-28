@@ -8,49 +8,37 @@ import type { PublicPhotoCalloutData } from "@/components/public-visual-system/p
  */
 export const publicSectionPhotoPromos = {
   events: {
-    eyebrow: "Výcvik a príprava",
-    title: "Dobrá príprava je základ každého podujatia",
-    text: "Práca so psom, tréning a vhodná záťaž pomáhajú pripraviť sa na spoločné aktivity aj prvé preteky.",
+    eyebrow: "Chystáš sa na podujatie?", title: "Priprav seba aj psa na spoločné aktivity.", text: "",
     href: "/aktivity/trening",
     action: "Tipy na tréning",
     tone: "volunteer",
   },
   services: {
-    eyebrow: "Zdravie a prevencia",
-    title: "Správny odborník pre vášho psa",
-    text: "Od pravidelnej prevencie po riešenie zdravotných ťažkostí: nájdite veterinárnu starostlivosť podľa svojho mesta.",
+    eyebrow: "Hľadáš veterinára?", title: "Nájdi pracovisko vo svojom okolí.", text: "",
     href: "/adresar/veterinari",
     action: "Nájsť veterinára",
     tone: "care",
   },
   reviews: {
-    eyebrow: "Rozhodovanie s prehľadom",
-    title: "Vyberajte výbavu podľa potrieb svojho psa",
-    text: "Praktické sprievodce, porovnania a zrozumiteľne označené redakčné testy na jednom mieste.",
+    eyebrow: "Vyberáš výbavu pre psa?", title: "Porovnaj produkty podľa jeho potrieb.", text: "",
     href: "/recenzie?typ=produkty#obsah-recenzie",
     action: "Pozrieť recenzie produktov",
     tone: "rescue",
   },
   steniatka: {
-    eyebrow: "Prvé dni doma",
-    title: "Pokojný začiatok so šteniatkom",
-    text: "Prvá noc, bezpečné prostredie a každodenný režim. Začnite malými krokmi, ktoré šteniatku uľahčia zmenu.",
+    eyebrow: "Šteniatko je doma?", title: "Priprav mu pokojný začiatok.", text: "",
     href: "/steniatka/prve-dni",
     action: "Prvé dni so šteniatkom",
     tone: "rescue",
   },
   starostlivost: {
-    eyebrow: "Zdravie psa",
-    title: "Všímajte si zmeny včas",
-    text: "Prevencia, varovné príznaky aj situácie, keď je vhodné obrátiť sa na veterinára.",
+    eyebrow: "Záleží ti na zdraví psa?", title: "Spoznaj prevenciu a varovné príznaky.", text: "",
     href: "/starostlivost/zdravie",
     action: "Prejsť na zdravie",
     tone: "care",
   },
   aktivity: {
-    eyebrow: "Výchova a výcvik",
-    title: "Spolupráca sa buduje každý deň",
-    text: "Krátke tréningy, motivácia a vhodné návyky sú základom bezpečného a zrozumiteľného výcviku.",
+    eyebrow: "Chceš zlepšiť výcvik?", title: "Buduj spoluprácu krátkymi tréningami.", text: "",
     href: "/aktivity/trening",
     action: "Objaviť tréningy",
     tone: "volunteer",
@@ -62,17 +50,15 @@ export const publicSectionPhotoPromos = {
 
 /** Contextual copy only; all placements use the existing magazine banner. */
 export const eventCategoryPhotoPromos = {
-  "Výstava": { eyebrow: "Chov a plemená", title: "Hľadáte chovateľskú stanicu?", text: "Nájdite chovateľov a informácie o ich chove v adresári.", href: "/adresar/chovatelske-stanice", action: "Chovateľské stanice", tone: "care" },
+  "Výstava": { eyebrow: "Hľadáš chovateľskú stanicu?", title: "Prezri si profily chovateľov.", text: "", href: "/adresar/chovatelske-stanice", action: "Chovateľské stanice", tone: "care" },
   "Preteky": {
-    eyebrow: "Psie športy",
-    title: "Vyberte si disciplínu pre seba a svojho psa",
-    text: "Zistite, čo zahŕňa agility, rally obedience a ďalšie psie športy.",
+    eyebrow: "Zaujímajú ťa psie športy?", title: "Vyber si vhodnú disciplínu.", text: "",
     href: "/aktivity/psie-sporty",
     action: "Objaviť psie športy",
     tone: "volunteer",
   },
-  "Seminár": { eyebrow: "Starostlivosť", title: "Rozšírte si vedomosti o psoch", text: "Praktické informácie o zdraví a každodennej starostlivosti.", href: "/starostlivost", action: "Praktické rady", tone: "care" },
-  "Tréning": { eyebrow: "Psie školy", title: "Nájdite trénera pre svojho psa", text: "Vyberte si výcvik podľa zamerania a lokality.", href: "/adresar/treneri", action: "Nájsť trénera", tone: "volunteer" },
+  "Seminár": { eyebrow: "Chceš vedieť viac o psoch?", title: "Objav rady o zdraví a starostlivosti.", text: "", href: "/starostlivost", action: "Praktické rady", tone: "care" },
+  "Tréning": { eyebrow: "Hľadáš trénera?", title: "Vyber si výcvik podľa zamerania a lokality.", text: "", href: "/adresar/treneri", action: "Nájsť trénera", tone: "volunteer" },
   "Stretnutie": publicSectionPhotoPromos.aktivity,
-  "Iné": { eyebrow: "Pomoc psom", title: "Zapojte sa do pomoci psom", text: "Objavte aktuálne možnosti pomoci a organizácie.", href: "/pomoc-psom", action: "Pomoc psom", tone: "rescue" },
+  "Iné": { eyebrow: "Chceš pomôcť psom?", title: "Objav organizácie a možnosti pomoci.", text: "", href: "/pomoc-psom", action: "Pomoc psom", tone: "rescue" },
 } as const satisfies Record<EventType, PublicPhotoCalloutData>;
