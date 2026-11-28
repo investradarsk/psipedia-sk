@@ -131,7 +131,7 @@ export async function DirectoryPage({
         testId="directory-map-cta"
         eyebrow="Hľadáš služby v okolí?"
         title="Nájdi služby na mape"
-        description={filters.canonicalService ? "Mapa zachová filter potvrdenej služby." : ""}
+        description={filters.canonicalService ? "Mapa používa rovnaký filter potvrdenej služby ako zoznam." : ""}
         label="Zobraziť na mape"
         href={mapHref(filters, active?.slug)}
         anchorId={CTA_DIRECTORY_MAP_ANCHOR}
