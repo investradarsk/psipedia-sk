@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { formatArticleLocalDateTime } from "@/lib/article-schedule-time";
+import { formatArticleLocalDateTime, parseArticleLocalDateTime } from "@/lib/article-schedule-time";
 import styles from "./article-editor-calendar.module.css";
 
 type CalendarItem = {
@@ -44,6 +44,7 @@ export function ArticleEditorCalendar({ value, articleId, onChoose, readOnly = f
   const [open, setOpen] = useState(false);
   const [month, setMonth] = useState(() => value.slice(0, 7) || localDateKey(new Date()).slice(0, 7));
   const [selectedDay, setSelectedDay] = useState(() => value.slice(0, 10) || localDateKey(new Date()));
+  const [candidateTime, setCandidateTime] = useState(() => value.slice(11, 16) || "09:00");
   const [monthData, setMonthData] = useState<Snapshot | null>(null);
   const [valueData, setValueData] = useState<Snapshot | null>(null);
   const [retry, setRetry] = useState(0);
@@ -124,6 +125,7 @@ export function ArticleEditorCalendar({ value, articleId, onChoose, readOnly = f
     setCurrentTime(Date.now());
     setMonth(value.slice(0, 7) || localDateKey(new Date()).slice(0, 7));
     setSelectedDay(value.slice(0, 10) || localDateKey(new Date()));
+    setCandidateTime(value.slice(11, 16) || "09:00");
     setOpen(true);
   }
 
@@ -141,10 +143,10 @@ export function ArticleEditorCalendar({ value, articleId, onChoose, readOnly = f
   const exactCollisions = valueMonth && valueData?.month === valueMonth && !valueData.error && value
     ? valueData.items.filter((item) => item.id !== articleId && formatArticleLocalDateTime(item.publishedAt) === value)
     : [];
-  const candidateTime = value.slice(11, 16) || "09:00";
   const selectedValue = selectedDay + "T" + candidateTime;
   const candidateCollisions = availableDayItems.filter((item) => formatArticleLocalDateTime(item.publishedAt) === selectedValue);
-  const pastDate = new Date(selectedValue).getTime() <= currentTime;
+  const candidateInstant = parseArticleLocalDateTime(selectedDay, candidateTime);
+  const pastDate = candidateInstant !== null && Date.parse(candidateInstant) <= currentTime;
 
   return (
     <>
@@ -227,12 +229,24 @@ export function ArticleEditorCalendar({ value, articleId, onChoose, readOnly = f
                     </li>)}</ul>}
                   {selectedDay && !readOnly && (
                     <div className={styles.selectRow}>
+                      <label className={styles.timeField}>
+                        <span>Čas publikovania</span>
+                        <input type="time" step={60} value={candidateTime}
+                          onChange={(event) => { setCandidateTime(event.target.value); setCurrentTime(Date.now()); }} />
+                      </label>
                       {candidateCollisions.length > 0 && <p className={styles.warning} role="alert">
-                        Čas {candidateTime} je už obsadený. Môžeš vybrať tento deň a zmeniť čas v editore.
+                        Čas {candidateTime} je už obsadený. Vyber iný čas priamo tu alebo pokračuj s týmto termínom.
                       </p>}
-                      {pastDate && <p className={styles.hint}>Termín je v minulosti. Na plánovanie vyber budúci deň.</p>}
-                      <button className={styles.selectButton} type="button" disabled={pastDate}
-                        onClick={() => { onChoose(selectedValue); setOpen(false); }}>Použiť tento dátum ({candidateTime})</button>
+                      {!candidateInstant && <p className={styles.hint}>Zadaj platný čas publikovania.</p>}
+                      {pastDate && <p className={styles.hint}>Termín je v minulosti. Vyber budúci dátum alebo čas.</p>}
+                      <button className={styles.selectButton} type="button" disabled={!candidateInstant || pastDate}
+                        onClick={() => {
+                          if (!candidateInstant || Date.parse(candidateInstant) <= Date.now()) {
+                            setCurrentTime(Date.now());
+                            return;
+                          }
+                          onChoose(selectedValue); setOpen(false);
+                        }}>Použiť {new Intl.DateTimeFormat("sk-SK", { dateStyle: "medium" }).format(new Date(selectedDay + "T12:00:00"))} o {candidateTime || "–"}</button>
                     </div>
                   )}
                 </div>
