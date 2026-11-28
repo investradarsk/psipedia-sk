@@ -118,9 +118,9 @@ export default async function BreedsPage({ searchParams }: Props) {
                   desktopColors={breedClubBannerColors}
                   desktopCopy={breedClubBannerColors}
                   anchorId={BREED_CLUBS_BANNER_ANCHOR}
-                  eyebrow="Kluby plemien"
-                  title="Nájdi klub svojho plemena"
-                  description="Zisti, ktoré kluby zastrešujú jednotlivé plemená a kde ich môžeš kontaktovať."
+                  eyebrow="Hľadáš klub svojho plemena?"
+                  title="Zisti, ktoré kluby ho zastrešujú."
+                  description=""
                   label="Zobraziť kluby plemien"
                   href="/adresar/chovatelske-kluby"
                   testId="breed-clubs"
