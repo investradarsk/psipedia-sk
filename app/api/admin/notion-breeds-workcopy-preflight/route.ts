@@ -94,6 +94,7 @@ export async function GET(request: Request) {
       { status: 503, headers });
   }
 
+  let stage="D1";
   try {
     if (d1Only) {
       // Lightweight authenticated D1 check, with no Notion request and no writes.
@@ -106,21 +107,24 @@ export async function GET(request: Request) {
         next: "This report does not authorize applying SQL 0159 or switching sync",
       }, { headers });
     }
-    const [sourcePages, workPages, d1] = await Promise.all([
-      inventory(source, bindings),
-      inventory(work, bindings),
-      readD1Base(bindings.DB),
-    ]);
+    const d1=await readD1Base(bindings.DB);
+    stage="ORIGINAL_SOURCE";
+    const sourcePages=await inventory(source,bindings);
+    stage="WORK_SOURCE";
+    const workPages=await inventory(work,bindings);
+    stage="D1";
     const { canonical, productionMappings } = d1;
     const d1Diagnostics = await readD1Diagnostics(
       bindings.DB, canonical.results, productionMappings.results,
     );
+    stage="IDENTITY";
     const result = planBreedWorkcopyIdentity({
       sourcePages,
       workPages,
       canonicalBreeds: canonical.results,
       productionLinks: productionMappings.results,
     });
+    stage="PARITY";
     const parity = inspectBreedWorkCopy(sourcePages, workPages);
     const malformedMergedFields: Array<{ pageId: string; target: string; code: string }> = [];
     for (const page of workPages) {
@@ -241,7 +245,7 @@ export async function GET(request: Request) {
   } catch (error) {
     // Do not reveal Notion tokens, request bodies or D1 values to the client.
     console.error("breed_workcopy_preflight_failed", error instanceof Error ? error.message : "unknown");
-    return Response.json({ code: "BREED_WORKCOPY_PREFLIGHT_FAILED" },
+    return Response.json({ code: "BREED_WORKCOPY_PREFLIGHT_FAILED", stage },
       { status: 503, headers });
   }
 }

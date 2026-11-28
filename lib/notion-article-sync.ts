@@ -2113,7 +2113,13 @@ export async function writeBackDraftArticleContentToNotion(args: {
         throw new Error("NOTION_EDITORIAL_PEREX_CONFLICT");
       }
     }
-    const scope=staged?articleEditorialScope(args.before!,article):undefined;
+    // Special blocks already use the existing Notion JSON manifest. Draft
+    // editorial synchronization must not depend on the profile authority flag.
+    const manifestLane=staged||[article.blocks,args.before?.blocks,current.blocks].some(
+      blocks=>blocks?.some(block=>manifestOwned(block)||localPromo(block)));
+    if(manifestLane&&(!args.before||args.before.id!==article.id||args.before.slug!==article.slug||args.before.updatedAt===article.updatedAt))
+      throw Error("NOTION_ARTICLE_EDITOR_PREIMAGE_REQUIRED");
+    const scope=manifestLane?articleEditorialScope(args.before!,article):undefined;
     if(scope?.properties.includes("Perex")&&!writeExcerpt)throw Error("NOTION_ARTICLE_PEREX_REVIEW_REQUIRED");
     const bodyProjection=scope?.body?stagedNativeArticleProjection(editorProjection):editorProjection;
     const manifestPlan=scope?.body?planStagedArticleManifest(args.before!,article,remoteBlocks,current.blocks??[]):undefined;
@@ -2398,7 +2404,7 @@ export async function writeBackDraftArticleContentToNotion(args: {
   }
   const newPayload = notionPageToManagedArticleInput(verifiedPage, verifiedBlocks, article,
     decodeArticleSeoReceipt(mapping.content_hash).seo);
-  if((plan.manifest||plan.manifestCreate)&&JSON.stringify(manifestLayout(newPayload.blocks??[]))!==JSON.stringify(manifestLayout(article.blocks??[])))throw Error("NOTION_ARTICLE_MANIFEST_VERIFICATION_FAILED");
+  if((plan.scope?.body||plan.manifest||plan.manifestCreate)&&JSON.stringify(manifestLayout(newPayload.blocks??[]))!==JSON.stringify(manifestLayout(article.blocks??[])))throw Error("NOTION_ARTICLE_MANIFEST_VERIFICATION_FAILED");
   const finalHash = await sha256(JSON.stringify({
     payload: { ...newPayload, relatedBreedIds: [] },
     ...notionArticleBreedFingerprint(verifiedPage),

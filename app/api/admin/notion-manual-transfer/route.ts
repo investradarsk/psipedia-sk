@@ -30,6 +30,7 @@ export async function GET(request:Request){
   if(!(await getAdminApiUser()))return unauthorizedAdminResponse();
   const bindings=env as unknown as Bindings;
   if(!bindings.DB)return json({error:"TRANSFER_DB_UNAVAILABLE"},503);
+  let diagnosticStage=false;
   try{
     const url=new URL(request.url);
     if (url.searchParams.get("diagnostics") === "1") {
@@ -47,7 +48,9 @@ export async function GET(request:Request){
       if (verify && (selection !== "ONE" || offset !== 0))
         return json({error:"TRANSFER_DIAGNOSTIC_REQUEST_INVALID"},400);
       const allowed = new Set(NOTION_AUTHORITY_GROUPS.filter(group => group.active && areaOfManualTransferScope(group.scope) !== null).map(group => group.scope));
+      diagnosticStage=true;
       const report = await readManualMappingDiagnostics(bindings.DB, { ...query, offset }, allowed);
+      diagnosticStage=false;
       if (verify && report.result.length === 1 && !report.hasMore) {
         const { diagnostic, pageId } = report.result[0];
         if (diagnostic.issues.length || !diagnostic.profileId || !pageId) diagnostic.remote = "BLOCKED";
@@ -66,7 +69,16 @@ export async function GET(request:Request){
     const onlyErrors=url.searchParams.get("errors")==="1";
     const onlyDifferences=url.searchParams.get("differences")==="1";
     return json(await readManualTransferRun(bindings.DB,runId,offset,onlyErrors,onlyDifferences));
-  }catch(error){return json({error:code(error)},400)}
+  }catch(error){
+    const safe=code(error);
+    // D1 exceptions often include SQL text. Expose only a fixed stage code,
+    // distinguishing missing physical schema from other read failures.
+    if(diagnosticStage&&safe==="TRANSFER_UNKNOWN_ERROR"){
+      const missing=error instanceof Error&&/no such (?:table|column)|has no column named/i.test(error.message);
+      return json({error:missing?"TRANSFER_MAPPING_SCHEMA_INCOMPLETE":"TRANSFER_MAPPING_READ_FAILED"},503);
+    }
+    return json({error:safe},400);
+  }
 }
 
 /**
