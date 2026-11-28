@@ -737,16 +737,17 @@ async function syncEshopV2Fields(input:EshopV2Scope,fields:readonly EshopAdminFi
       const first=await observeEshopV2(input,field,field==="slug");
       if(first.shop.status==="archived"&&!structural)throw Error("ESHOP_V2_ARCHIVED");
       const identity={agenda:"eshops" as const,entityId:String(first.shop.id),pageId:first.page.id,field};
-      const stored=structural?null:await readProfileFieldBaseline({
+      const authority=input.bindings.NOTION_PROFILE_AUTHORITY_MODE==="validated-text";
+      const stored=structural||authority?null:await readProfileFieldBaseline({
         database:input.database,agenda:"eshops",entityId:first.shop.id,pageId:first.page.id,expectedHash:input.mapping.content_hash,
       });
       // A whole-record hash is usable only when it proves the exact snapshot.
-      const baseline=stored??(!structural&&await snapshotHash(first.canonical)===input.mapping.content_hash?first.canonical:null);
+      const baseline=stored??(!structural&&!authority&&await snapshotHash(first.canonical)===input.mapping.content_hash?first.canonical:null);
       const reservation=structural?null:await reserveUnifiedField({
         database:input.database,identity,authorityBindings:input.bindings,
         authorityProperty:first.page.properties?.[ESHOP_V2_FIELDS[field as keyof typeof ESHOP_V2_FIELDS]],notion:first.notion,psipedia:first.psipedia,direction,
         historicalBaseline:baseline&&Object.hasOwn(baseline,field)?{value:baseline[field as keyof EditableSnapshot],version:input.mapping.content_hash}:null,
-        psipediaEdit:await readUnifiedAdminEdit(input.database,identity,first.shop.updatedAt),
+        psipediaEdit:authority?undefined:await readUnifiedAdminEdit(input.database,identity,first.shop.updatedAt),
       });
       if(!structural&&!reservation)continue;
       const value=reservation?reservation.value:first.psipedia.present?first.psipedia.value:undefined;
@@ -1343,12 +1344,12 @@ export async function recoverEshopV2Field(database:D1Database,bindings:NotionEsh
   if(direction==="pull"){await syncEshopV2Fields(scope,[field as EshopEventField],"pull");return;}
   const observed=await observeEshopV2(scope,field as EshopEventField);
   if(observed.shop.status==="archived")throw Error("ESHOP_V2_ARCHIVED");
-  const historical=await readProfileFieldBaseline({database,agenda:"eshops",entityId:id,pageId,expectedHash:mapping.content_hash});
+  const historical=bindings.NOTION_PROFILE_AUTHORITY_MODE==="validated-text"?null:await readProfileFieldBaseline({database,agenda:"eshops",entityId:id,pageId,expectedHash:mapping.content_hash});
   const identity={agenda:"eshops" as const,entityId:String(id),pageId,field};
   await reserveUnifiedField({database,identity,authorityBindings:bindings,
     authorityProperty:observed.page.properties?.[ESHOP_V2_FIELDS[field as keyof typeof ESHOP_V2_FIELDS]],notion:observed.notion,psipedia:observed.psipedia,direction:"observe",
     historicalBaseline:historical&&Object.hasOwn(historical,field)?{value:historical[field],version:mapping.content_hash}:null,
-    psipediaEdit:await readUnifiedAdminEdit(database,identity,observed.shop.updatedAt)});
+    psipediaEdit:bindings.NOTION_PROFILE_AUTHORITY_MODE==="validated-text"?undefined:await readUnifiedAdminEdit(database,identity,observed.shop.updatedAt)});
 }
 
 

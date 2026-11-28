@@ -2065,12 +2065,12 @@ async function syncUnifiedDirectoryEditorialFields(input: {
   for (const path of [...new Set(input.fields)]) {
     try {
       const observed = await observe(path);
-      const historical = await readProfileFieldBaseline({
+      const historical = bindings.NOTION_PROFILE_AUTHORITY_MODE === "validated-text" ? null : await readProfileFieldBaseline({
         database, agenda: "directory", entityId: id, pageId, expectedHash: observed.mapping.content_hash,
       });
       const base = directoryUnifiedObservation(historical, path);
       const identity: FieldIdentity = { agenda: "directory", entityId: String(id), pageId, field: path };
-      const rawReceipt = await readUnifiedAdminEdit(database, identity, observed.current.updatedAt);
+      const rawReceipt = bindings.NOTION_PROFILE_AUTHORITY_MODE === "validated-text" ? undefined : await readUnifiedAdminEdit(database, identity, observed.current.updatedAt);
       const receipt = rawReceipt && path === "services" && observed.current.category === "treneri" && typeof rawReceipt.value === "string"
         ? { ...rawReceipt, value: rawReceipt.value.split(/\r?\n/).map(clean).filter(Boolean) }
         : rawReceipt;
@@ -2190,7 +2190,7 @@ async function syncUnifiedDirectoryOperationalFields(input: {
   for (const field of input.fields) {
     try {
       const observed = await observe(field);
-      const receipt = await readUnifiedAdminEdit(database, observed.identity, observed.profile.updatedAt);
+      const receipt = bindings.NOTION_PROFILE_AUTHORITY_MODE === "validated-text" ? undefined : await readUnifiedAdminEdit(database, observed.identity, observed.profile.updatedAt);
       const reservation = await reserveUnifiedField({
         database, identity: observed.identity, authorityBindings: bindings, authorityProperty:observed.authorityProperty, historicalBaseline: null,
         notion: observed.notion, psipedia: observed.psipedia, psipediaEdit: receipt, direction,
@@ -2291,7 +2291,7 @@ async function syncUnifiedDirectoryBreederRelations(input: {
     try {
       const observed = await observe(field);
       const identity: FieldIdentity = {agenda:"directory",entityId:String(profileId),pageId,field:"relation:"+field};
-      const receipt = await readUnifiedAdminEdit(database, identity, observed.profile.updatedAt);
+      const receipt = bindings.NOTION_PROFILE_AUTHORITY_MODE === "validated-text" ? undefined : await readUnifiedAdminEdit(database, identity, observed.profile.updatedAt);
       const reservation = await reserveUnifiedField({database, identity, authorityBindings: bindings, authorityProperty:observed.authorityProperty, historicalBaseline:null,
         notion:observed.notion, psipedia:observed.psipedia, psipediaEdit:receipt,direction});
       if (!reservation) continue;
@@ -3035,10 +3035,10 @@ async function reserveUnifiedDirectoryCategories(
 ) {
   const observed = await observeUnifiedDirectoryCategories(database, bindings, profileId, pageId);
   const identity: FieldIdentity = { agenda: "directory", entityId: String(profileId), pageId, field: "additionalCategories" };
-  const baseline = await readProfileFieldBaseline({
+  const baseline = bindings.NOTION_PROFILE_AUTHORITY_MODE === "validated-text" ? null : await readProfileFieldBaseline({
     database, agenda: "directory", entityId: profileId, pageId, expectedHash: observed.mapping.content_hash,
   });
-  const receipt = await readUnifiedAdminEdit(database, identity, observed.profile.updatedAt);
+  const receipt = bindings.NOTION_PROFILE_AUTHORITY_MODE === "validated-text" ? undefined : await readUnifiedAdminEdit(database, identity, observed.profile.updatedAt);
   const reservation = await reserveUnifiedField({
     database, identity, direction, authorityBindings: bindings,authorityProperty:observed.authorityProperty,
     historicalBaseline: baseline ? {

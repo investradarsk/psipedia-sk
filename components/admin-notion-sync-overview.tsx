@@ -53,6 +53,7 @@ type OverviewRow = {
   lastMappingAt: string | null;
   pendingCount: number | null;
   pendingBasis: "REVISION_GAP" | "EDITORIAL_OUTBOX" | "NOT_RECORDED";
+  gapWithFieldIssues?: number | null;
   delivery?: DeliverySummary | null;
 };
 
@@ -137,7 +138,8 @@ const configurationDetailLabels: Record<NotionPreflightRow["details"], string> =
 function pendingLabel(row: OverviewRow): string {
   if (row.pendingCount === null || row.pendingBasis === "NOT_RECORDED") return "Neoverené";
   if (row.pendingBasis === "EDITORIAL_OUTBOX") return String(row.pendingCount) + " v redakčnom outboxe";
-  return String(row.pendingCount) + " bez zhody revízie";
+  return String(row.pendingCount) + " bez zhody revízie (z toho " +
+    (row.gapWithFieldIssues == null ? "neoverené" : row.gapWithFieldIssues) + " s evidovaným otvoreným poľom)";
 }
 
 const countLabels: Record<OverviewRow["evidence"], string> = {
@@ -247,7 +249,7 @@ export function AdminNotionSyncOverview({ view = "status" }: { view?: "status" |
                   <th scope="col">Evidencia</th>
                   <th scope="col">Počet</th>
                   <th scope="col">Posledný zapísaný sync</th>
-                  <th scope="col">Zmeny bez potvrdenia</th>
+                  <th scope="col">Rozdiel revízií / redakčný outbox</th>
                   <th scope="col">Admin → Notion (outbox)</th>
                   <th scope="col">Posledný beh automatizácie</th>
                   <th scope="col">Konflikty / chyby v behu</th>
@@ -299,7 +301,7 @@ export function AdminNotionSyncOverview({ view = "status" }: { view?: "status" |
             Posledný beh je doložený uloženou udalosťou automatizácie; Podujatia a päť oblastí Pomoci psom
             zdieľajú jednu hodinovú úlohu, takže zobrazujú spoločný výsledok, nie samostatné overenie každej oblasti.
             Ak chýba záznam, údaj zostáva neoverený. Toto nie je živý stav synchronizátora.
-            Počty „bez zhody revízie“ sú iba indikátory zmeny v D1; redakčný outbox eviduje iba časť článkových úprav.
+            Počty „bez zhody revízie“ sú iba indikátory zmeny v D1, nie počet chybných profilov. Otvorené polia sú podmnožina s evidovaným PENDING alebo REVIEW na aktuálnom mapovaní; ostatné môžu byť historické alebo ešte neoverené. Redakčný outbox eviduje iba časť článkových úprav.
             Nula neznamená úplnú zhodu ani prázdny Notion front.
             Čas posledného mapovania ani úspešný beh nedokazuje aktuálnu dostupnosť Notionu či zhodu obsahu.
             Konflikty skontroluj v audite nižšie.
@@ -337,7 +339,8 @@ const unifiedLabels: Record<string,string> = {
   adoptions:"Adopcie","lost-found":"Stratené a nájdené","help-cases":"Ostatná pomoc psom",eshops:"E-shopy",
 };
 const unifiedReasonLabels: Record<string,string> = {
-  BASELINE_UNAVAILABLE:"Chýba potvrdená východisková hodnota",
+  BASELINE_UNAVAILABLE:"Chýba potvrdená východisková hodnota – nie je to dôkaz rozdielneho obsahu",
+  ADMIN_UNACKNOWLEDGED_EDITORIAL_REVISION:"Novšia redakčná revízia bez potvrdeného prenosu – chránená pred prepisom",
   MISSING_FIELD:"Pole sa nepodarilo úplne načítať – hodnotu v D1 nemeníme",
   INVALID_NOTION_FIELD:"Neplatná alebo neúplná hodnota v Notione – hodnotu v D1 nemeníme",
   LOCKED:"Ochranný zámok alebo neoverené vlastníctvo – bez automatického prepisu",

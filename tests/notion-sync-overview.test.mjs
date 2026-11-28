@@ -45,7 +45,8 @@ function mockDb(names, values = {}, failures = []) {
     prepare(sql) {
       statements.push(sql);
       function lookup(agenda) {
-        const key = sql.includes("FROM eshop_notion_sync m") ? "eshops-pending"
+        const key = sql.includes("FROM notion_unified_field_state f") ? agenda + "-gap-fields"
+          : sql.includes("FROM eshop_notion_sync m") ? "eshops-pending"
           : sql.includes("FROM directory_notion_sync") ? "directory"
           : sql.includes("FROM breed_notion_sync") ? "breeds"
             : sql.includes("FROM article_notion_sync") ? "articles"
@@ -248,6 +249,23 @@ test("pending evidence is bounded, honest, and missing tables never become a zer
   assert.ok(statements.every(sql => /^SELECT\b/.test(sql)));
   assert.ok(statements.every(sql => !/\b(INSERT|UPDATE|DELETE|ALTER|DROP|REPLACE)\b/i.test(sql)));
   assert.ok(statements.some(sql => sql.includes("FROM article_notion_editorial_outbox")));
+});
+
+test("revision gaps retain raw evidence and count only mapped records with unresolved fields", async () => {
+  const {db,statements}=mockDb(["directory_notion_sync","directory_profiles","eshop_notion_sync","managed_eshops","eshop_ratings","notion_unified_field_state"],{
+    directory:{count:12},"directory-gap-fields":{count:2},"eshops-pending":{count:6},"eshops-gap-fields":{count:1},
+  });
+  const rows=await readNotionSyncOverview(db);
+  assert.equal(rows.find(row=>row.area==="directory").pendingCount,12);
+  assert.equal(rows.find(row=>row.area==="directory").gapWithFieldIssues,2);
+  assert.equal(rows.find(row=>row.area==="eshops").gapWithFieldIssues,1);
+  const queries=statements.filter(sql=>sql.includes("FROM notion_unified_field_state f"));
+  assert.equal(queries.length,2);
+  assert.ok(queries.every(sql=>sql.includes("f.notion_page_id=m.notion_page_id")&&sql.includes("f.status IN ('PENDING','REVIEW')")));
+  const unavailable=mockDb(["directory_notion_sync","directory_profiles","notion_unified_field_state"],{directory:{count:12}},["directory-gap-fields"]);
+  const unknown=(await readNotionSyncOverview(unavailable.db)).find(row=>row.area==="directory");
+  assert.equal(unknown.pendingCount,12);
+  assert.equal(unknown.gapWithFieldIssues,null);
 });
 
 test("Help delivery statuses are based on the durable outbox and never infer confirmation", async () => {

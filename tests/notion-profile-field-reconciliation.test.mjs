@@ -1569,6 +1569,16 @@ test("V2 confirmed-blank recovery marker requires fresh pair, stable scope and n
 });
 
 
+test("V3 mapped field adapters do not depend on legacy baseline or editor receipts",async()=>{
+  for(const [path,pattern] of [
+    ["notion-event-field-sync.ts",/const snapshot = authority \? null : await readProfileFieldBaseline/],
+    ["notion-directory-sync.ts",/const historical = bindings\.NOTION_PROFILE_AUTHORITY_MODE === "validated-text" \? null : await readProfileFieldBaseline/],
+    ["notion-help-v2-field-transport.ts",/const historical=structural\|\|input\.bindings\.NOTION_PROFILE_AUTHORITY_MODE==="validated-text"\?null:await readProfileFieldBaseline/],
+    ["notion-organization-field-v2.ts",/const historical=input\.bindings\.NOTION_PROFILE_AUTHORITY_MODE==="validated-text"\?null:await readProfileFieldBaseline/],
+    ["notion-eshop-sync.ts",/const stored=structural\|\|authority\?null:await readProfileFieldBaseline/],
+  ]) assert.match(await readFile(new URL("../lib/"+path,import.meta.url),"utf8"),pattern,path);
+});
+
 test("profile authority: all eight agendas use validated Notion values without a baseline", async () => {
   const { decideUnifiedField, UNIFIED_SYNC_AGENDAS } = await import("../lib/notion-unified-field-sync.ts");
   assert.equal(UNIFIED_SYNC_AGENDAS.length, 8);

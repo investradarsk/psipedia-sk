@@ -30,6 +30,9 @@ export type NotionOverviewRow = {
   /** Evidence of locally changed revisions/outbox work, NOT a Notion delivery queue. */
   pendingCount: number | null;
   pendingBasis: "REVISION_GAP" | "EDITORIAL_OUTBOX" | "NOT_RECORDED";
+  /** Subset of revision gaps with a recorded unresolved field on the current mapping.
+   * Null means unknown; absence of a field issue is not proof of parity. */
+  gapWithFieldIssues?: number | null;
   /** Real durable Admin -> Notion outbox, if the rollout exists; never inferred from mapping count. */
   delivery?: NotionDeliverySummary | null;
 };
@@ -65,7 +68,7 @@ export function notionDeliveryState(item: Pick<NotionDeliveryItem, "status" | "a
 const KNOWN_TABLES = new Set<string>([
   ...NOTION_SYNC_OVERVIEW_AREAS.map((area) => area.table),
   "directory_profiles", "managed_eshops", "eshop_ratings",
-  "article_notion_editorial_outbox", "notion_help_admin_writeback_outbox",
+  "article_notion_editorial_outbox", "notion_help_admin_writeback_outbox", "notion_unified_field_state",
 ]);
 
 function finiteCount(value: unknown): number | null {
@@ -110,7 +113,7 @@ async function summarizeArea(
   return { count: finiteCount(raw?.count), lastMappingAt: validTimestamp(raw?.last_at) };
 }
 
-type PendingEvidence = Pick<NotionOverviewRow, "pendingCount" | "pendingBasis">;
+type PendingEvidence = Pick<NotionOverviewRow, "pendingCount" | "pendingBasis" | "gapWithFieldIssues">;
 
 /** Optional, pre-existing evidence only. Failures must never look like zero backlog. */
 async function pendingEvidence(db: D1Database, area: NotionOverviewArea,
@@ -139,7 +142,23 @@ async function pendingEvidence(db: D1Database, area: NotionOverviewArea,
   }
   try {
     const row = await db.prepare(sql).first<{count:unknown}>();
-    return {pendingCount: finiteCount(row?.count), pendingBasis};
+    const evidence: PendingEvidence = {pendingCount: finiteCount(row?.count), pendingBasis};
+    if (pendingBasis === "REVISION_GAP") {
+      evidence.gapWithFieldIssues = null;
+      if (existing.has("notion_unified_field_state")) {
+        // Count distinct mapped records, not individual fields. A former
+        // Notion page\'s journal must not be attributed to the current mapping.
+        const id = area === "directory" ? "p.id" : "e.id";
+        const scoped = sql.replace(/ WHERE /, " WHERE (") + ") AND EXISTS (SELECT 1 FROM notion_unified_field_state f WHERE f.agenda=? AND f.entity_id=CAST(" + id + " AS TEXT) AND f.notion_page_id=m.notion_page_id AND f.status IN (\'PENDING\',\'REVIEW\'))";
+        // The e-shop subquery itself has a WHERE; only the first is replaced.
+        try {
+          const issue = await db.prepare(scoped).bind(area).first<{count:unknown}>();
+          const count = finiteCount(issue?.count);
+          if (count !== null && evidence.pendingCount !== null && count <= evidence.pendingCount) evidence.gapWithFieldIssues = count;
+        } catch { /* Preserve the raw gap count; field evidence is unknown. */ }
+      }
+    }
+    return evidence;
   } catch {
     return {pendingCount: null, pendingBasis: "NOT_RECORDED"};
   }
@@ -152,7 +171,7 @@ export async function readNotionSyncOverview(db: D1Database): Promise<NotionOver
     "name IN ('directory_notion_sync','breed_notion_sync','article_notion_sync','eshop_notion_sync'," +
     "'event_notion_sync','notion_agenda_sync','service_catalog_notion_auto_attempts'," +
     "'facebook_image_posts','directory_profiles','managed_eshops','eshop_ratings'," +
-    "'article_notion_editorial_outbox','notion_help_admin_writeback_outbox')",
+    "'article_notion_editorial_outbox','notion_help_admin_writeback_outbox','notion_unified_field_state')",
   ).all<{ name: string }>();
 
   const existing = new Set(

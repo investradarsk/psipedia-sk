@@ -112,11 +112,11 @@ export async function syncHelpV2Fields(input:Adapter){
       if(observed.status==="ARCHIVED"&&!(structural&&direction==="push"))throw Error("HELP_V2_ARCHIVED");
       const identity={agenda,entityId:String(entityId),pageId,field};
       if(!observed.notion.present||!observed.psipedia.present)throw Error("HELP_V2_MISSING_FIELD");
-      const historical=structural?null:await readProfileFieldBaseline({database,agenda,entityId,pageId,expectedHash:observed.mapping.content_hash});
+      const historical=structural||input.bindings.NOTION_PROFILE_AUTHORITY_MODE==="validated-text"?null:await readProfileFieldBaseline({database,agenda,entityId,pageId,expectedHash:observed.mapping.content_hash});
       const reservation=structural?null:await reserveUnifiedField({
         database,identity,authorityBindings:input.bindings,authorityProperty:observed.page.properties?.[field],historicalBaseline:historical&&Object.hasOwn(historical,field)?{value:normalizeHelpObservation(field,historical[field]),version:observed.mapping.content_hash}:null,
         notion:observed.notion,psipedia:observed.psipedia,direction,
-        psipediaEdit:await readUnifiedAdminEdit(database,identity,observed.revision),
+        psipediaEdit:input.bindings.NOTION_PROFILE_AUTHORITY_MODE==="validated-text"?undefined:await readUnifiedAdminEdit(database,identity,observed.revision),
       });
       if(!structural&&!reservation)continue;
       const value=reservation?reservation.value:observed.psipedia.value;
@@ -159,8 +159,8 @@ export async function recoverHelpV2Field(input:Scope,field:string,kind:FieldKind
   if(observed.status==="ARCHIVED")throw Error("HELP_V2_ARCHIVED");
   const {database,agenda,entityId,pageId}=input;
   const identity={agenda,entityId:String(entityId),pageId,field};
-  const historical=await readProfileFieldBaseline({database,agenda,entityId,pageId,expectedHash:observed.mapping.content_hash});
+  const historical=input.bindings.NOTION_PROFILE_AUTHORITY_MODE==="validated-text"?null:await readProfileFieldBaseline({database,agenda,entityId,pageId,expectedHash:observed.mapping.content_hash});
   await reserveUnifiedField({database,identity,direction:"observe",authorityBindings:input.bindings,authorityProperty:observed.page.properties?.[field],notion:observed.notion,psipedia:observed.psipedia,
     historicalBaseline:historical&&Object.hasOwn(historical,field)?{value:normalizeHelpObservation(field,historical[field]),version:observed.mapping.content_hash}:null,
-    psipediaEdit:await readUnifiedAdminEdit(database,identity,observed.revision)});
+    psipediaEdit:input.bindings.NOTION_PROFILE_AUTHORITY_MODE==="validated-text"?undefined:await readUnifiedAdminEdit(database,identity,observed.revision)});
 }
