@@ -277,3 +277,52 @@
 .contextRow .itemText small:last-child:not(:first-child) {
   font-size: var(--ps-type-meta, .75rem);
 }
+
+
+/* Compact ranking card only; other editorial context rows keep their layout. */
+.popularity .header {
+  gap: 8px;
+  padding: 12px 12px 10px;
+}
+.popularity .tabs {
+  width: 100%;
+  box-sizing: border-box;
+}
+.popularity .tabs button {
+  min-height: 38px;
+  padding: 5px 8px;
+}
+.popularity .list {
+  padding: 0 9px 3px;
+}
+.popularity .list li {
+  grid-template-columns: 20px minmax(0, 1fr);
+  gap: 5px;
+  padding: 8px 2px;
+}
+.popularity .rank {
+  padding-top: 3px;
+  font-size: .875rem;
+}
+.popularity .list a {
+  grid-template-columns: 48px minmax(0, 1fr);
+  gap: 7px;
+  min-height: 48px;
+  align-items: start;
+}
+.popularity .thumbnail {
+  box-sizing: border-box;
+  width: 48px;
+  height: 48px;
+}
+.popularity .itemText {
+  gap: 2px;
+}
+.popularity .list strong {
+  line-height: 1.25;
+}
+@media (max-width: 620px) {
+  .popularity .tabs button {
+    min-height: 44px;
+  }
+}

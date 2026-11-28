@@ -254,3 +254,28 @@ test("placement determines public banner size, not the saved desktop draft", () 
   assert.doesNotMatch(magazine, /data-banner-desktop-size/);
   assert.doesNotMatch(read("app/banner-visuals.css"), /data-banner-desktop-size/);
 });
+
+
+test("mobile internal promos reserve a top-right dog lane without affecting desktop or sponsored banners", () => {
+  const css = read("app/banner-visuals.css");
+  const mobile = css.slice(css.indexOf("/* Mobile-only internal promotions:"));
+  assert.match(mobile, /@media \(max-width: 620px\)/);
+  assert.match(mobile, /:not\(\.is-sponsored\)/);
+  assert.match(mobile, /:not\(\[data-banner-semantic="urgent"\]\)/);
+  assert.match(mobile, /padding-inline-end: clamp\(54px, 22%, 88px\)/);
+  assert.match(mobile, /position: absolute !important;/);
+  assert.match(mobile, /top: 12px;\s*right: 14px;\s*bottom: auto;/);
+  assert.match(mobile, /--ps-bnr-padding: 12px 14px/);
+  assert.doesNotMatch(mobile, /affiliate-rotating-banner/);
+});
+
+
+test("narrow desktop internal promos reuse the compact dog placement, wide desktop keeps its right lane", () => {
+  const css = read("app/banner-visuals.css");
+  const narrow = css.slice(css.indexOf("/* Desktop sidebars are narrow containers too."));
+  assert.match(narrow, /@media \(min-width: 621px\)\s*\{\s*@container ps-editorial-banner \(max-width: 520px\)/);
+  assert.match(narrow, /:not\(\.is-sponsored\)/);
+  assert.match(narrow, /position: absolute !important;/);
+  assert.match(narrow, /top: 12px;\s*right: 14px;\s*bottom: auto;/);
+  assert.doesNotMatch(narrow, /--ps-bnr-padding/);
+});

@@ -457,3 +457,84 @@
   height: 44px;
   flex: 0 0 44px;
 }
+
+
+/* Mobile-only internal promotions: the same dog moves to a reserved top-right
+ * lane instead of consuming an entire row below the CTA. Desktop narrow
+ * containers have a separate rule below. Sponsored callouts and urgent alerts stay unchanged.
+ * A textless direct CTA retains its original artwork row. */
+@media (max-width: 620px) {
+  .ps-public-banner-frame[data-banner-visual][data-banner-size]:not([data-banner-semantic="urgent"]):not(.is-sponsored) {
+    --ps-bnr-padding: 12px 14px;
+    gap: 8px;
+    min-height: 0 !important;
+  }
+  .ps-public-banner-frame[data-banner-visual][data-banner-size]:not([data-banner-semantic="urgent"]):not(.is-sponsored)
+    [data-public-banner-content] {
+    width: 100% !important;
+    max-width: 100% !important;
+    gap: 8px;
+  }
+  .ps-public-banner-frame[data-banner-visual][data-banner-size]:not([data-banner-semantic="urgent"]):not(.is-sponsored)
+    [data-public-banner-copy],
+  .ps-public-banner-frame[data-public-article-callout][data-banner-visual][data-banner-size]:not(.is-sponsored) > div {
+    box-sizing: border-box;
+    padding-inline-end: clamp(54px, 22%, 88px);
+    min-height: 52px;
+  }
+  .ps-public-banner-frame[data-banner-visual][data-banner-size]:not([data-banner-semantic="urgent"]):not(.is-sponsored):has(> [data-public-banner-content], > div)
+    > [data-ps-banner-art] {
+    position: absolute !important;
+    inset: 0;
+    width: auto;
+    height: auto;
+    flex: none;
+  }
+  .ps-public-banner-frame[data-banner-visual][data-banner-size]:not([data-banner-semantic="urgent"]):not(.is-sponsored):has(> [data-public-banner-content], > div)
+    > [data-ps-banner-art]::after {
+    top: 12px;
+    right: 14px;
+    bottom: auto;
+    width: clamp(46px, 19%, 78px);
+    height: 52px;
+    -webkit-mask-position: center top;
+    mask-position: center top;
+    opacity: 0.58;
+  }
+}
+
+
+/* Desktop sidebars are narrow containers too. Keep the wide desktop banner
+ * unchanged; only compact the wrapped internal promotions up to 520px. */
+@media (min-width: 621px) {
+  @container ps-editorial-banner (max-width: 520px) {
+    .ps-public-banner-frame[data-banner-visual][data-banner-size]:not([data-banner-semantic="urgent"]):not(.is-sponsored)
+      > [data-public-banner-content] {
+      gap: 8px;
+    }
+    .ps-public-banner-frame[data-banner-visual][data-banner-size]:not([data-banner-semantic="urgent"]):not(.is-sponsored)
+      > [data-public-banner-content] [data-public-banner-copy] {
+      box-sizing: border-box;
+      padding-inline-end: clamp(54px, 22%, 88px);
+      min-height: 52px;
+    }
+    .ps-public-banner-frame[data-banner-visual][data-banner-size]:not([data-banner-semantic="urgent"]):not(.is-sponsored):has(> [data-public-banner-content])
+      > [data-ps-banner-art] {
+      position: absolute !important;
+      inset: 0;
+      width: auto;
+      height: auto;
+      flex: none;
+    }
+    .ps-public-banner-frame[data-banner-visual][data-banner-size]:not([data-banner-semantic="urgent"]):not(.is-sponsored):has(> [data-public-banner-content])
+      > [data-ps-banner-art]::after {
+      top: 12px;
+      right: 14px;
+      bottom: auto;
+      width: clamp(46px, 19%, 78px);
+      height: 52px;
+      -webkit-mask-position: center top;
+      mask-position: center top;
+    }
+  }
+}
