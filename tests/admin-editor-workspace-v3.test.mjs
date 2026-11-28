@@ -102,7 +102,7 @@ test("ADMIN V3 content save and exit actions preserve publication and dirty stat
   assert.equal((breed.match(/Nastavenia, FCI a SEO/g) ?? []).length, 0, "obsolete settings drawer stays removed");
   assert.match(breed, /chooseBreedSection\("breed-fci"\)/);
   assert.match(breed, /save\(form.status==="published"\?"published":"draft"\)/);
-  assert.match(breed, /setCanonicalForm\(\(current\)=>\(\{\.\.\.current,status:data.breed!\.status\}\)\)/);
+  assert.match(breed, /setCanonicalForm\((?:\(current\)|current)=>\(\{\.\.\.current,status:data.breed!\.status\}\)\)/);
   assert.match(breed, /setExpectedUpdatedAt\(data.breed.updatedAt\)/);
   assert.match(breed, /setDirty\(false\)/);
   const articleCss = read("components/admin-content-editor-v3.module.css");

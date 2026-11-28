@@ -4,7 +4,7 @@
  */
 export const NOTION_SYNC_OVERVIEW_AREAS = [
   { key: "directory", label: "Adresár · služby", table: "directory_notion_sync", evidence: "MAPPINGS" },
-  { key: "breeds", label: "Plemená", table: "breed_notion_sync", evidence: "MAPPINGS" },
+  { key: "breeds", label: "Plemená", table: "breed_notion_workcopy_links", evidence: "MAPPINGS" },
   { key: "articles", label: "Články", table: "article_notion_sync", evidence: "MAPPINGS" },
   { key: "eshops", label: "E-shopy", table: "eshop_notion_sync", evidence: "MAPPINGS" },
   { key: "events", label: "Podujatia", table: "event_notion_sync", evidence: "MAPPINGS" },
@@ -30,6 +30,9 @@ export type NotionOverviewRow = {
   /** Evidence of locally changed revisions/outbox work, NOT a Notion delivery queue. */
   pendingCount: number | null;
   pendingBasis: "REVISION_GAP" | "EDITORIAL_OUTBOX" | "NOT_RECORDED";
+  /** Subset of revision gaps with a recorded unresolved field on the current mapping.
+   * Null means unknown; absence of a field issue is not proof of parity. */
+  gapWithFieldIssues?: number | null;
   /** Real durable Admin -> Notion outbox, if the rollout exists; never inferred from mapping count. */
   delivery?: NotionDeliverySummary | null;
 };
@@ -56,7 +59,7 @@ export function notionDeliveryState(item: Pick<NotionDeliveryItem, "status" | "a
   "AWAITING_NOTION" | "IN_PROGRESS" | "CONFLICT" | "PERMANENT_FAILURE" {
   if (item.status === "PENDING") return "AWAITING_NOTION";
   if (item.status === "PROCESSING") return "IN_PROGRESS";
-  return item.attempts >= 12 && item.errorCode === "NOTION_RETRY_FAILED"
+  return item.attempts >= 12 && ["NOTION_RETRY_FAILED","NOTION_RETRY_PENDING"].includes(item.errorCode ?? "")
     ? "PERMANENT_FAILURE" : "CONFLICT";
 }
 
@@ -65,7 +68,7 @@ export function notionDeliveryState(item: Pick<NotionDeliveryItem, "status" | "a
 const KNOWN_TABLES = new Set<string>([
   ...NOTION_SYNC_OVERVIEW_AREAS.map((area) => area.table),
   "directory_profiles", "managed_eshops", "eshop_ratings",
-  "article_notion_editorial_outbox", "notion_help_admin_writeback_outbox",
+  "article_notion_editorial_outbox", "notion_help_admin_writeback_outbox", "notion_unified_field_state",
 ]);
 
 function finiteCount(value: unknown): number | null {
@@ -85,8 +88,8 @@ async function summarizeArea(
   let sql: string;
   if (table === "directory_notion_sync") {
     sql = "SELECT COUNT(*) AS count, MAX(last_synced_at) AS last_at FROM directory_notion_sync";
-  } else if (table === "breed_notion_sync") {
-    sql = "SELECT COUNT(*) AS count, MAX(last_synced_at) AS last_at FROM breed_notion_sync";
+  } else if (table === "breed_notion_workcopy_links") {
+    sql = "SELECT COUNT(*) AS count, MAX(work_last_synced_at) AS last_at FROM breed_notion_workcopy_links WHERE status=\'ACTIVE\' AND COALESCE(work_last_error_code,\'\')<>\'INBOUND_ID_PENDING\'";
   } else if (table === "article_notion_sync") {
     sql = "SELECT COUNT(*) AS count, MAX(last_synced_at) AS last_at FROM article_notion_sync";
   } else if (table === "eshop_notion_sync") {
@@ -110,7 +113,7 @@ async function summarizeArea(
   return { count: finiteCount(raw?.count), lastMappingAt: validTimestamp(raw?.last_at) };
 }
 
-type PendingEvidence = Pick<NotionOverviewRow, "pendingCount" | "pendingBasis">;
+type PendingEvidence = Pick<NotionOverviewRow, "pendingCount" | "pendingBasis" | "gapWithFieldIssues">;
 
 /** Optional, pre-existing evidence only. Failures must never look like zero backlog. */
 async function pendingEvidence(db: D1Database, area: NotionOverviewArea,
@@ -139,7 +142,23 @@ async function pendingEvidence(db: D1Database, area: NotionOverviewArea,
   }
   try {
     const row = await db.prepare(sql).first<{count:unknown}>();
-    return {pendingCount: finiteCount(row?.count), pendingBasis};
+    const evidence: PendingEvidence = {pendingCount: finiteCount(row?.count), pendingBasis};
+    if (pendingBasis === "REVISION_GAP") {
+      evidence.gapWithFieldIssues = null;
+      if (existing.has("notion_unified_field_state")) {
+        // Count distinct mapped records, not individual fields. A former
+        // Notion page\'s journal must not be attributed to the current mapping.
+        const id = area === "directory" ? "p.id" : "e.id";
+        const scoped = sql.replace(/ WHERE /, " WHERE (") + ") AND EXISTS (SELECT 1 FROM notion_unified_field_state f WHERE f.agenda=? AND f.entity_id=CAST(" + id + " AS TEXT) AND f.notion_page_id=m.notion_page_id AND f.status IN (\'PENDING\',\'REVIEW\'))";
+        // The e-shop subquery itself has a WHERE; only the first is replaced.
+        try {
+          const issue = await db.prepare(scoped).bind(area).first<{count:unknown}>();
+          const count = finiteCount(issue?.count);
+          if (count !== null && evidence.pendingCount !== null && count <= evidence.pendingCount) evidence.gapWithFieldIssues = count;
+        } catch { /* Preserve the raw gap count; field evidence is unknown. */ }
+      }
+    }
+    return evidence;
   } catch {
     return {pendingCount: null, pendingBasis: "NOT_RECORDED"};
   }
@@ -149,10 +168,10 @@ async function pendingEvidence(db: D1Database, area: NotionOverviewArea,
 export async function readNotionSyncOverview(db: D1Database): Promise<NotionOverviewRow[]> {
   const rows = await db.prepare(
     "SELECT name FROM sqlite_master WHERE type='table' AND " +
-    "name IN ('directory_notion_sync','breed_notion_sync','article_notion_sync','eshop_notion_sync'," +
+    "name IN ('directory_notion_sync','breed_notion_workcopy_links','article_notion_sync','eshop_notion_sync'," +
     "'event_notion_sync','notion_agenda_sync','service_catalog_notion_auto_attempts'," +
     "'facebook_image_posts','directory_profiles','managed_eshops','eshop_ratings'," +
-    "'article_notion_editorial_outbox','notion_help_admin_writeback_outbox')",
+    "'article_notion_editorial_outbox','notion_help_admin_writeback_outbox','notion_unified_field_state')",
   ).all<{ name: string }>();
 
   const existing = new Set(
@@ -206,14 +225,14 @@ export async function readNotionSyncOverview(db: D1Database): Promise<NotionOver
     try {
       const totals = await db.prepare(
         "SELECT agenda,status,COUNT(*) AS count," +
-        "SUM(CASE WHEN status='REVIEW' AND attempts>=12 AND error_code='NOTION_RETRY_FAILED' " +
+        "SUM(CASE WHEN status='REVIEW' AND attempts>=12 AND error_code IN ('NOTION_RETRY_FAILED','NOTION_RETRY_PENDING') " +
         "THEN 1 ELSE 0 END) AS permanent FROM notion_help_admin_writeback_outbox " +
         "GROUP BY agenda,status",
       ).all<{agenda:string;status:string;count:number;permanent:number}>();
       const details = await db.prepare(
         "SELECT agenda,entity_id,status,attempts,error_code,updated_at " +
         "FROM notion_help_admin_writeback_outbox " +
-        "ORDER BY CASE WHEN status='REVIEW' AND attempts>=12 AND error_code='NOTION_RETRY_FAILED' THEN 0 " +
+        "ORDER BY CASE WHEN status='REVIEW' AND attempts>=12 AND error_code IN ('NOTION_RETRY_FAILED','NOTION_RETRY_PENDING') THEN 0 " +
         "WHEN status='REVIEW' THEN 1 ELSE 2 END,updated_at DESC LIMIT 51",
       ).all<{agenda:string;entity_id:number;status:string;attempts:number;error_code:string|null;updated_at:number}>();
       if (!Array.isArray(totals.results) || !Array.isArray(details.results)) throw Error("OUTBOX_EVIDENCE_UNAVAILABLE");

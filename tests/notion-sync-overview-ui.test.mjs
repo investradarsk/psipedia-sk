@@ -42,7 +42,7 @@ test("existing Notion audit panel displays all areas and qualified D1 pending in
   const preflight = await readFile(new URL("../lib/notion-sync-preflight.ts", import.meta.url), "utf8");
   const page = await readFile(new URL("../app/admin/nastroje/notion-audit/page.tsx", import.meta.url), "utf8");
   for (const [key, label, table] of [
-    ["breeds", "Plemená", "breed_notion_sync"],
+    ["breeds", "Plemená", "breed_notion_workcopy_links"],
     ["articles", "Články", "article_notion_sync"],
     ["eshops", "E-shopy", "eshop_notion_sync"],
   ]) {
@@ -52,7 +52,7 @@ test("existing Notion audit panel displays all areas and qualified D1 pending in
     assert.ok(preflight.includes('key:"' + key + '"'));
   }
   assert.match(page, /<AdminNotionWorkspace initialTab="issues" \/>/);
-  assert.match(view, /Zmeny bez potvrdenia/);
+  assert.match(view, /Rozdiel revízií \/ redakčný outbox/);
   assert.match(view, /pendingLabel\(row\)/);
   assert.match(view, /Nula neznamená úplnú zhodu/);
   assert.match(view, /zdieľajú jednu hodinovú úlohu/);

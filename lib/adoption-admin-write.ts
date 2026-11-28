@@ -167,9 +167,17 @@ export async function updateAdoptionV2NotionField(input:{
     // The canonical normalizer validates enums, URL, date and numeric ranges.
     Object.assign(patch,{[key]:value});
   }
-  const prepared=await prepareAdoptionWritePayload(database,patch,"notion-events-help-sync@psipedia.sk",existing,new Date(nextHelpV2Revision(revision)));
-  const preparedValues=writeValues(prepared);
-  const values:Record<string,unknown>=Object.fromEntries(MUTABLE_COLUMNS.map((name,index)=>[name,preparedValues[index]]));
+  // A short description is plain editorial text. Revalidating the entire
+  // legacy form can reject this unrelated edit (e.g. stale breed or shelter).
+  // Preserve the exact trimmed Notion text, including internal line breaks.
+  const shortDescriptionOnly=field==="Krátky popis";
+  if(shortDescriptionOnly&&(typeof value!=="string"||value.trim()!==value))
+    throw Error("ADOPTION_V2_SHORT_DESCRIPTION_INVALID");
+  const prepared=shortDescriptionOnly?null:await prepareAdoptionWritePayload(database,patch,"notion-events-help-sync@psipedia.sk",existing,new Date(nextHelpV2Revision(revision)));
+  const preparedValues=prepared?writeValues(prepared):[];
+  const values:Record<string,unknown>=prepared
+    ?Object.fromEntries(MUTABLE_COLUMNS.map((name,index)=>[name,preparedValues[index]]))
+    :{short_description:value,updated_at:nextHelpV2Revision(revision),updated_by:"notion-events-help-sync@psipedia.sk"};
   const expected=field==="Hlavný obrázok URL"&&input.reservation?.profileAuthority?profileMediaCanonicalValue(requireProfileMediaProof("adoptions",value,input.media)):value;
   if(adoptionV2Value(field,values[column])!==expected)throw Error("ADOPTION_V2_NORMALIZATION_REVIEW");
   const columns:string[]=[column];
@@ -188,11 +196,11 @@ export async function updateAdoptionV2NotionField(input:{
   }
   columns.push("updated_at","updated_by");
   let relationGuard="",relationArgs:unknown[]=[];
-  if(field==="Plemeno" && prepared.breedId!==null){
+  if(field==="Plemeno" && prepared && prepared.breedId!==null){
     relationGuard=" AND EXISTS(SELECT 1 FROM managed_breeds WHERE id=? AND name=?)";
     relationArgs=[prepared.breedId,prepared.breedName];
   }
-  if(field==="Organizácia" && prepared.organizationId!==null){
+  if(field==="Organizácia" && prepared && prepared.organizationId!==null){
     relationGuard=" AND EXISTS(SELECT 1 FROM help_organizations WHERE id=? AND name=? AND slug IS ? AND archived_at IS NULL)";
     relationArgs=[prepared.organizationId,prepared.organizationName,prepared.organizationSlug];
   }

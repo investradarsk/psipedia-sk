@@ -1569,6 +1569,30 @@ test("V2 confirmed-blank recovery marker requires fresh pair, stable scope and n
 });
 
 
+test("Adoption short description import is field-local and retains canonical guards",async()=>{
+  const source=await readFile(new URL("../lib/adoption-admin-write.ts",import.meta.url),"utf8");
+  const writer=source.slice(source.indexOf("export async function updateAdoptionV2NotionField"));
+  assert.match(writer,/const shortDescriptionOnly=field==="Krátky popis"/);
+  assert.match(writer,/shortDescriptionOnly\?null:await prepareAdoptionWritePayload/);
+  assert.match(writer,/short_description:value,updated_at:nextHelpV2Revision/);
+  assert.match(writer,/AND NOT EXISTS\(SELECT 1 FROM admin_entity_reviews/);
+  assert.match(writer,/partnerReviewOwnerSql\("ADOPTION"/);
+  const {isVerifiedAuthorityProperty}=await import("../lib/notion-unified-field-transfer.ts");
+  const identity={agenda:"adoptions",entityId:"47",pageId:"p",field:"Krátky popis"};
+  assert.equal(isVerifiedAuthorityProperty({type:"rich_text",rich_text:[]},{present:true,value:""},identity),true);
+  assert.equal(isVerifiedAuthorityProperty({type:"select",select:null},{present:true,value:""},identity),false);
+});
+
+test("V3 mapped field adapters do not depend on legacy baseline or editor receipts",async()=>{
+  for(const [path,pattern] of [
+    ["notion-event-field-sync.ts",/const snapshot = authority \? null : await readProfileFieldBaseline/],
+    ["notion-directory-sync.ts",/const historical = bindings\.NOTION_PROFILE_AUTHORITY_MODE === "validated-text" \? null : await readProfileFieldBaseline/],
+    ["notion-help-v2-field-transport.ts",/const historical=structural\|\|input\.bindings\.NOTION_PROFILE_AUTHORITY_MODE==="validated-text"\?null:await readProfileFieldBaseline/],
+    ["notion-organization-field-v2.ts",/const historical=input\.bindings\.NOTION_PROFILE_AUTHORITY_MODE==="validated-text"\?null:await readProfileFieldBaseline/],
+    ["notion-eshop-sync.ts",/const stored=structural\|\|authority\?null:await readProfileFieldBaseline/],
+  ]) assert.match(await readFile(new URL("../lib/"+path,import.meta.url),"utf8"),pattern,path);
+});
+
 test("profile authority: all eight agendas use validated Notion values without a baseline", async () => {
   const { decideUnifiedField, UNIFIED_SYNC_AGENDAS } = await import("../lib/notion-unified-field-sync.ts");
   assert.equal(UNIFIED_SYNC_AGENDAS.length, 8);
@@ -1721,6 +1745,17 @@ test("authority reservation across all eight mapped agendas rejects missing raw 
       const reservation=await reserveUnifiedField({...input,direction:"pull",authorityProperty:{type:"rich_text",rich_text:[]},notion:present("")});
       assert.equal(reservation.value,"");
       await assertUnifiedReservationCurrent(database,reservation);
+      // The two production QA cases must permit real clears but reject an
+      // unrelated property type which also decodes to a blank.
+      const clearField=agenda==="directory"?"publicEmail":agenda==="help-cases"?"SEO title":null;
+      if(clearField){
+        const clearInput={...input,identity:{...identity,field:clearField},direction:"pull",notion:present("")};
+        for(const invalid of [undefined,{type:"select",select:null},{type:"rich_text",rich_text:[],has_more:true},{type:"rich_text",rich_text:[{plain_text:""}]}])
+          await assert.rejects(reserveUnifiedField({...clearInput,authorityProperty:invalid}),/INVALID_NOTION_FIELD/);
+        const clear=await reserveUnifiedField({...clearInput,authorityProperty:agenda==="directory"?{type:"email",email:null}:{type:"rich_text",rich_text:[]}});
+        assert.equal(clear.value,"");
+        assert.equal(clear.profileAuthority,true);
+      }
       if(type)db.prepare("INSERT INTO admin_entity_reviews VALUES(?,1,'now','admin')").run(type);
       else db.exec("INSERT INTO directory_profile_review_state VALUES(1,'now',0)");
       await assert.rejects(assertUnifiedReservationCurrent(database,reservation),/UNIFIED_FIELD_AUTHORITY_CHANGED/);
@@ -1746,6 +1781,17 @@ test("raw authority observations preserve typed blank, zero, false and exact lis
     [{type:"multi_select",multi_select:[{name:"Krmivo"},{name:"Krmivo"}]},["Krmivo","Krmivo"]],
     [{type:"multi_select",multi_select:[],has_more:true},[]],
   ]) assert.equal(verified(raw,present(value)),false);
+  for(const [agenda,field,allowed] of [
+    ["directory","publicEmail",["rich_text","email"]],
+    ["help-cases","SEO title",["rich_text"]],
+    ["help-cases","SEO popis",["rich_text"]],
+    ["help-cases","OG title",["rich_text"]],
+    ["help-cases","OG popis",["rich_text"]],
+  ]){
+    const identity={agenda,field,entityId:"1",pageId:"p"};
+    for(const cell of [{type:"rich_text",rich_text:[]},{type:"email",email:null},{type:"url",url:null},{type:"select",select:null},{type:"date",date:null}])
+      assert.equal(verified(cell,present(""),identity),allowed.includes(cell.type),agenda+" "+field+" "+cell.type);
+  }
 });
 
 

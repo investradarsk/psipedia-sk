@@ -6,6 +6,7 @@ import type { AutomationSourceAdminRow } from "@/lib/data-automation-source-stor
 import type { AutomationGovernanceEvaluation, AutomationGovernanceRead } from "@/lib/data-automation-governance";
 import { automationConnectorTypes, automationEntityTypes } from "@/lib/data-automation";
 import { automationReadableError } from "@/lib/admin-automation-presentation";
+import { formatArticleLocalDateTime } from "@/lib/article-schedule-time";
 import {
   automationSourceReadiness,
   type AutomationSourceReadiness,
@@ -428,8 +429,8 @@ export function AdminAutomationSourceDetail({
           <label className="admin-field"><span>Retention days</span><input type="number" min={1} max={3650} value={governanceForm.retentionDays} onChange={(e) => setGovernanceForm((x) => ({ ...x, retentionDays: e.target.value }))} /></label>
           <label className="admin-field"><span>Min cadence (min)</span><input type="number" min={60} max={43200} value={governanceForm.minCadenceMinutes} onChange={(e) => setGovernanceForm((x) => ({ ...x, minCadenceMinutes: e.target.value }))} /></label>
           <label className="admin-field"><span>Max requests/day</span><input type="number" min={1} max={100000} value={governanceForm.maxRequestsPerDay} onChange={(e) => setGovernanceForm((x) => ({ ...x, maxRequestsPerDay: e.target.value }))} /></label>
-          <label className="admin-field"><span>Expires at</span><input type="datetime-local" value={governanceForm.expiresAt ? governanceForm.expiresAt.slice(0,16) : ""} onChange={(e) => setGovernanceForm((x) => ({ ...x, expiresAt: e.target.value }))} /></label>
-          <label className="admin-field"><span>Review due</span><input type="datetime-local" value={governanceForm.reviewDueAt ? governanceForm.reviewDueAt.slice(0,16) : ""} onChange={(e) => setGovernanceForm((x) => ({ ...x, reviewDueAt: e.target.value }))} /></label>
+          <label className="admin-field"><span>Expires at</span><input type="datetime-local" value={formatArticleLocalDateTime(governanceForm.expiresAt)} onChange={(e) => { const local = e.target.value; setGovernanceForm((x) => ({ ...x, expiresAt: local ? new Date(local).toISOString() : "" })); }} /></label>
+          <label className="admin-field"><span>Review due</span><input type="datetime-local" value={formatArticleLocalDateTime(governanceForm.reviewDueAt)} onChange={(e) => { const local = e.target.value; setGovernanceForm((x) => ({ ...x, reviewDueAt: local ? new Date(local).toISOString() : "" })); }} /></label>
         </div>
 
         <div className="admin-form-grid">
@@ -457,8 +458,8 @@ export function AdminAutomationSourceDetail({
               retentionDays: governanceForm.retentionDays || null,
               minCadenceMinutes: governanceForm.minCadenceMinutes || null,
               maxRequestsPerDay: governanceForm.maxRequestsPerDay || null,
-              expiresAt: governanceForm.expiresAt ? new Date(governanceForm.expiresAt).toISOString() : null,
-              reviewDueAt: governanceForm.reviewDueAt ? new Date(governanceForm.reviewDueAt).toISOString() : null,
+              expiresAt: governanceForm.expiresAt || null,
+              reviewDueAt: governanceForm.reviewDueAt || null,
             },
           })}>Uložiť bezpečnostnú kontrolu</button>
         </div>

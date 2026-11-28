@@ -45,9 +45,10 @@ function mockDb(names, values = {}, failures = []) {
     prepare(sql) {
       statements.push(sql);
       function lookup(agenda) {
-        const key = sql.includes("FROM eshop_notion_sync m") ? "eshops-pending"
+        const key = sql.includes("FROM notion_unified_field_state f") ? agenda + "-gap-fields"
+          : sql.includes("FROM eshop_notion_sync m") ? "eshops-pending"
           : sql.includes("FROM directory_notion_sync") ? "directory"
-          : sql.includes("FROM breed_notion_sync") ? "breeds"
+          : sql.includes("FROM breed_notion_workcopy_links") ? "breeds"
             : sql.includes("FROM article_notion_sync") ? "articles"
               : sql.includes("FROM eshop_notion_sync") ? "eshops"
                 : sql.includes("FROM article_notion_editorial_outbox") ? "articles-outbox"
@@ -74,7 +75,7 @@ function mockDb(names, values = {}, failures = []) {
 
 test("overview covers all eleven sync areas and performs only bounded reads", async () => {
   const { db, statements } = mockDb(
-    ["directory_notion_sync", "breed_notion_sync", "article_notion_sync",
+    ["directory_notion_sync", "breed_notion_workcopy_links", "article_notion_sync",
       "eshop_notion_sync", "event_notion_sync", "notion_agenda_sync",
       "service_catalog_notion_auto_attempts", "facebook_image_posts"],
     {
@@ -184,8 +185,10 @@ test("configuration preflight checks deployed flags, schema and token without ex
     NOTION_API_TOKEN: "PRIVATE_SHOULD_NOT_LEAK",
     NOTION_DIRECTORY_SYNC_ENABLED: "true",
     NOTION_DIRECTORY_DATA_SOURCE_ID: "84e0664c-ca47-405f-9d54-31b20287bc8c",
-    NOTION_BREED_SYNC_ENABLED: "true",
+    NOTION_BREED_SYNC_ENABLED: "false",
+    NOTION_BREED_WORKCOPY_SYNC_ENABLED: "true",
     NOTION_BREEDS_DATA_SOURCE_ID: "84e0664c-ca47-405f-9d54-31b20287bc8c",
+    NOTION_BREEDS_WORK_DATA_SOURCE_ID: "76d9ccde-5816-422c-bcfe-863ab69db080",
     NOTION_ARTICLE_SYNC_ENABLED: "true",
     NOTION_ARTICLES_DATA_SOURCE_ID: "84e0664c-ca47-405f-9d54-31b20287bc8c",
     NOTION_ESHOP_SYNC_ENABLED: "true",
@@ -200,6 +203,8 @@ test("configuration preflight checks deployed flags, schema and token without ex
   };
   const good = notionSyncConfigurationPreflight(config, rows);
   assert.equal(good.length, 7);
+  assert.equal(notionSyncConfigurationPreflight({...config,NOTION_BREED_SYNC_ENABLED:"true"},rows).find(x=>x.area==="breeds").status,"BLOCKED");
+  assert.equal(notionSyncConfigurationPreflight({...config,NOTION_BREEDS_WORK_DATA_SOURCE_ID:config.NOTION_BREEDS_DATA_SOURCE_ID},rows).find(x=>x.area==="breeds").status,"BLOCKED");
   assert.ok(good.every(x => x.status === "CONFIGURED"));
   assert.doesNotMatch(JSON.stringify(good), /PRIVATE_SHOULD_NOT_LEAK/);
   const off = notionSyncConfigurationPreflight({ ...config, NOTION_DIRECTORY_SYNC_ENABLED: "false" }, rows);
@@ -223,7 +228,7 @@ test("configuration preflight checks deployed flags, schema and token without ex
 
 test("pending evidence is bounded, honest, and missing tables never become a zero", async () => {
   const names = [
-    "directory_notion_sync", "breed_notion_sync", "article_notion_sync", "eshop_notion_sync",
+    "directory_notion_sync", "breed_notion_workcopy_links", "article_notion_sync", "eshop_notion_sync",
     "event_notion_sync", "notion_agenda_sync", "service_catalog_notion_auto_attempts",
     "facebook_image_posts", "directory_profiles", "managed_eshops", "eshop_ratings",
     "article_notion_editorial_outbox",
@@ -250,11 +255,29 @@ test("pending evidence is bounded, honest, and missing tables never become a zer
   assert.ok(statements.some(sql => sql.includes("FROM article_notion_editorial_outbox")));
 });
 
+test("revision gaps retain raw evidence and count only mapped records with unresolved fields", async () => {
+  const {db,statements}=mockDb(["directory_notion_sync","directory_profiles","eshop_notion_sync","managed_eshops","eshop_ratings","notion_unified_field_state"],{
+    directory:{count:12},"directory-gap-fields":{count:2},"eshops-pending":{count:6},"eshops-gap-fields":{count:1},
+  });
+  const rows=await readNotionSyncOverview(db);
+  assert.equal(rows.find(row=>row.area==="directory").pendingCount,12);
+  assert.equal(rows.find(row=>row.area==="directory").gapWithFieldIssues,2);
+  assert.equal(rows.find(row=>row.area==="eshops").gapWithFieldIssues,1);
+  const queries=statements.filter(sql=>sql.includes("FROM notion_unified_field_state f"));
+  assert.equal(queries.length,2);
+  assert.ok(queries.every(sql=>sql.includes("f.notion_page_id=m.notion_page_id")&&sql.includes("f.status IN ('PENDING','REVIEW')")));
+  const unavailable=mockDb(["directory_notion_sync","directory_profiles","notion_unified_field_state"],{directory:{count:12}},["directory-gap-fields"]);
+  const unknown=(await readNotionSyncOverview(unavailable.db)).find(row=>row.area==="directory");
+  assert.equal(unknown.pendingCount,12);
+  assert.equal(unknown.gapWithFieldIssues,null);
+});
+
 test("Help delivery statuses are based on the durable outbox and never infer confirmation", async () => {
   assert.equal(notionDeliveryState({ status:"PENDING",attempts:0,errorCode:null }),"AWAITING_NOTION");
   assert.equal(notionDeliveryState({ status:"PROCESSING",attempts:3,errorCode:null }),"IN_PROGRESS");
   assert.equal(notionDeliveryState({ status:"REVIEW",attempts:1,errorCode:"NOTION_FIELD_CHANGED" }),"CONFLICT");
   assert.equal(notionDeliveryState({ status:"REVIEW",attempts:12,errorCode:"NOTION_RETRY_FAILED" }),"PERMANENT_FAILURE");
+  assert.equal(notionDeliveryState({ status:"REVIEW",attempts:39,errorCode:"NOTION_RETRY_PENDING" }),"PERMANENT_FAILURE");
   assert.equal(notionDeliveryState({ status:"REVIEW",attempts:11,errorCode:"NOTION_RETRY_FAILED" }),"CONFLICT");
 
   const {db, statements} = mockDb(

@@ -28,14 +28,14 @@ const helpEditors: Record<DeliveryCase["agenda"], string> = {
 function caseStatus(item: DeliveryCase): string {
   if (item.status === "PENDING") return "Čaká na Notion";
   if (item.status === "PROCESSING") return "Spracováva sa";
-  if (item.attempts >= 12 && item.errorCode === "NOTION_RETRY_FAILED") return "Trvalé zlyhanie – vyžaduje zásah";
+  if (item.attempts >= 12 && ["NOTION_RETRY_FAILED","NOTION_RETRY_PENDING"].includes(item.errorCode ?? "")) return "Trvalé zlyhanie – vyžaduje zásah";
   if (/CHANGED|CONFLICT|MISMATCH/.test(item.errorCode ?? "")) return "Konflikt – vyžaduje kontrolu";
   return "Ručná kontrola";
 }
 function caseAction(item: DeliveryCase): string {
   if (item.status === "PENDING" || item.status === "PROCESSING")
     return "Prenos čaká alebo prebieha; pri review lock môže byť pozastavený. Pred zásahom overiť aktuálny záznam.";
-  if (item.errorCode === "NOTION_RETRY_FAILED") return "Overiť prístup a dostupnosť Notionu; po oprave preveriť záznam.";
+  if (["NOTION_RETRY_FAILED","NOTION_RETRY_PENDING"].includes(item.errorCode ?? "")) return "Overiť prístup a dostupnosť Notionu; po oprave preveriť záznam.";
   if (/MAPPING|IDENTITY|CANONICAL_MISSING/.test(item.errorCode ?? ""))
     return "Overiť Psipedia ID, Notion väzbu a kanonický záznam.";
   if (/FIELD_CHANGED/.test(item.errorCode ?? ""))
@@ -53,6 +53,7 @@ type OverviewRow = {
   lastMappingAt: string | null;
   pendingCount: number | null;
   pendingBasis: "REVISION_GAP" | "EDITORIAL_OUTBOX" | "NOT_RECORDED";
+  gapWithFieldIssues?: number | null;
   delivery?: DeliverySummary | null;
 };
 
@@ -137,7 +138,8 @@ const configurationDetailLabels: Record<NotionPreflightRow["details"], string> =
 function pendingLabel(row: OverviewRow): string {
   if (row.pendingCount === null || row.pendingBasis === "NOT_RECORDED") return "Neoverené";
   if (row.pendingBasis === "EDITORIAL_OUTBOX") return String(row.pendingCount) + " v redakčnom outboxe";
-  return String(row.pendingCount) + " bez zhody revízie";
+  return String(row.pendingCount) + " bez zhody revízie (z toho " +
+    (row.gapWithFieldIssues == null ? "neoverené" : row.gapWithFieldIssues) + " s evidovaným otvoreným poľom)";
 }
 
 const countLabels: Record<OverviewRow["evidence"], string> = {
@@ -247,7 +249,7 @@ export function AdminNotionSyncOverview({ view = "status" }: { view?: "status" |
                   <th scope="col">Evidencia</th>
                   <th scope="col">Počet</th>
                   <th scope="col">Posledný zapísaný sync</th>
-                  <th scope="col">Zmeny bez potvrdenia</th>
+                  <th scope="col">Rozdiel revízií / redakčný outbox</th>
                   <th scope="col">Admin → Notion (outbox)</th>
                   <th scope="col">Posledný beh automatizácie</th>
                   <th scope="col">Konflikty / chyby v behu</th>
@@ -299,7 +301,7 @@ export function AdminNotionSyncOverview({ view = "status" }: { view?: "status" |
             Posledný beh je doložený uloženou udalosťou automatizácie; Podujatia a päť oblastí Pomoci psom
             zdieľajú jednu hodinovú úlohu, takže zobrazujú spoločný výsledok, nie samostatné overenie každej oblasti.
             Ak chýba záznam, údaj zostáva neoverený. Toto nie je živý stav synchronizátora.
-            Počty „bez zhody revízie“ sú iba indikátory zmeny v D1; redakčný outbox eviduje iba časť článkových úprav.
+            Počty „bez zhody revízie“ sú iba indikátory zmeny v D1, nie počet chybných profilov. Otvorené polia sú podmnožina s evidovaným PENDING alebo REVIEW na aktuálnom mapovaní; ostatné môžu byť historické alebo ešte neoverené. Redakčný outbox eviduje iba časť článkových úprav.
             Nula neznamená úplnú zhodu ani prázdny Notion front.
             Čas posledného mapovania ani úspešný beh nedokazuje aktuálnu dostupnosť Notionu či zhodu obsahu.
             Konflikty skontroluj v audite nižšie.
@@ -308,7 +310,7 @@ export function AdminNotionSyncOverview({ view = "status" }: { view?: "status" |
       ) : null}
       {snapshot && view === "issues" ? (
         <>
-          <p className={styles.progress}>Zápis do D1 a doručenie do Notionu sú dva samostatné kroky. Stav REVIEW môže byť konflikt, ochranné zablokovanie alebo chyba prenosu; trvalé zlyhanie označujeme iba pri vyčerpaných opakovaniach NOTION_RETRY_FAILED.</p>
+          <p className={styles.progress}>Zápis do D1 a doručenie do Notionu sú dva samostatné kroky. Stav REVIEW môže byť konflikt, ochranné zablokovanie alebo chyba prenosu; trvalé zlyhanie označujeme pri vyčerpaných opakovaniach, nie pri dočasnej chybe.</p>
           {helpRows.some(row => row.delivery == null)
             ? <p role="status">Pre niektoré agendy nie je dostupná tabuľka outboxu alebo jej čítanie zlyhalo. Neznámy stav neznamená nula chýb.</p> : null}
           {cases.length ? <div className={styles.tableScroll}>
@@ -337,7 +339,8 @@ const unifiedLabels: Record<string,string> = {
   adoptions:"Adopcie","lost-found":"Stratené a nájdené","help-cases":"Ostatná pomoc psom",eshops:"E-shopy",
 };
 const unifiedReasonLabels: Record<string,string> = {
-  BASELINE_UNAVAILABLE:"Chýba potvrdená východisková hodnota",
+  BASELINE_UNAVAILABLE:"Chýba potvrdená východisková hodnota – nie je to dôkaz rozdielneho obsahu",
+  ADMIN_UNACKNOWLEDGED_EDITORIAL_REVISION:"Novšia redakčná revízia bez potvrdeného prenosu – chránená pred prepisom",
   MISSING_FIELD:"Pole sa nepodarilo úplne načítať – hodnotu v D1 nemeníme",
   INVALID_NOTION_FIELD:"Neplatná alebo neúplná hodnota v Notione – hodnotu v D1 nemeníme",
   LOCKED:"Ochranný zámok alebo neoverené vlastníctvo – bez automatického prepisu",
@@ -370,7 +373,7 @@ function QueueDiagnosticsView({queues,view}:{queues:NotionQueueDiagnostics;view:
   const inbox=queues.inbox, articles=queues.articles;
   return <div className={styles.details}>
     <h3>Čakajúce prenosy a upozornenia</h3>
-    <p>{inbox?`Notion → Admin: ${inbox.pending} čaká · ${inbox.processing} spracováva sa (z toho ${inbox.expired} po vypršaní zámku) · ${inbox.review} na kontrolu.`:"Front webhookov: neoverený."}</p>
+    <p>{inbox?`Notion → Admin: ${inbox.pending} čaká · ${inbox.processing} spracováva sa (z toho ${inbox.expired} po vypršaní zámku) · ${inbox.review} na kontrolu (z toho ${inbox.exhausted ?? "?"} po vyčerpaní pokusov).`:"Front webhookov: neoverený."}</p>
     <p>{articles?`Články Admin → Notion: ${articles.pending} čaká · ${articles.processing} spracováva sa · ${articles.expired} prerušených.`:"Redakčný outbox: neoverený."}</p>
     {inbox&&inbox.deleted>0?<p role="alert" className="admin-message admin-message--error">Vymazané stránky v Notione: {inbox.deleted} evidovaných upozornení. Údaje v D1 zostávajú; over mapovanie pred ďalším prenosom.</p>:null}
     {!queues.mappingAvailable?<p role="status">Mapovanie nie je úplne overené. Odkazy na editory webhookov môžu chýbať.</p>:null}
@@ -378,7 +381,7 @@ function QueueDiagnosticsView({queues,view}:{queues:NotionQueueDiagnostics;view:
       <table className={styles.table}>
         <thead><tr><th>Agenda / záznam</th><th>Smer</th><th>Stav</th><th>Dôvod</th><th>Posledná evidencia</th><th>Ďalší pokus</th></tr></thead>
         <tbody>{queues.issues.map((item,index)=><tr key={item.source+":"+index}>
-          <td>{item.agenda?unifiedLabels[item.agenda]??item.agenda:item.mappingState==="AMBIGUOUS"?"Nejednoznačné mapovanie":item.mappingState==="MISSING"?"Bez mapovania":"Mapovanie neoverené"}{" "}{item.editorHref?<Link href={item.editorHref} prefetch={false}>#{item.entityId}</Link>:item.entityId?"#"+item.entityId:null}</td>
+          <td>{item.agenda?unifiedLabels[item.agenda]??item.agenda:item.mappingState==="AMBIGUOUS"?"Nejednoznačné mapovanie":item.mappingState==="MISSING"?"Bez mapovania":"Mapovanie neoverené"}{" "}{item.editorHref?<Link href={item.editorHref} prefetch={false}>#{item.entityId}</Link>:item.entityId?"#"+item.entityId:null}{item.agenda&&item.mappingState==="UNKNOWN"?" · neúplne overené mapovanie":null}</td>
           <td>{item.source==="webhook"?"Notion → Admin":"Admin → Notion"}</td>
           <td>{item.state==="REVIEW"?"Na kontrolu":item.state==="PROCESSING"?"Spracováva sa":"Čaká"}{item.attempts===null?"":" · pokusov "+item.attempts}</td>
           <td>{unifiedReasonLabels[item.reason]??item.reason}</td>

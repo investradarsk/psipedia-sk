@@ -8,7 +8,7 @@ export type NotionQueueIssue = {
   updatedAt:string|null; nextAttemptAt:string|null;
 };
 export type NotionQueueDiagnostics = {
-  inbox:{pending:number;processing:number;review:number;deleted:number;expired:number}|null;
+  inbox:{pending:number;processing:number;review:number;deleted:number;expired:number;exhausted?:number}|null;
   articles:{pending:number;processing:number;expired:number}|null;
   issues:NotionQueueIssue[]; truncated:boolean; mappingAvailable:boolean;
 };
@@ -36,6 +36,7 @@ export async function readNotionQueueDiagnostics(db:D1Database,now=Date.now()):P
   const result:NotionQueueDiagnostics={inbox:null,articles:null,issues:[],truncated:false,mappingAvailable:false};
   const seconds=Math.floor(now/1000),stamp=new Date(now).toISOString();
   let mappingSql:string|null=null;
+  let mappingPieces:string[]=[];
   try{
     const tables=await db.prepare("SELECT name FROM sqlite_master WHERE type='table'").all<{name:string}>();
     if(!tables.success)throw Error("SCHEMA_UNAVAILABLE");
@@ -44,17 +45,19 @@ export async function readNotionQueueDiagnostics(db:D1Database,now=Date.now()):P
       "SELECT '"+agenda+"' AS agenda,"+id+" AS entity_id,"+page+" AS page_id FROM "+table);
     if(names.has("notion_agenda_sync"))pieces.push("SELECT agenda,entity_id,notion_page_id AS page_id FROM notion_agenda_sync WHERE agenda IN ('organizations','adoptions','help-cases','lost-found')");
     // If a mapping table is unavailable, do not assert identity uniqueness.
-    if(pieces.length===mappingSpecs.length+1){mappingSql=pieces.join(" UNION ALL ");result.mappingAvailable=true;}
+    mappingPieces=pieces;
+    if(pieces.length){mappingSql=pieces.join(" UNION ALL ");result.mappingAvailable=pieces.length===mappingSpecs.length+1;}
   }catch{/* counts can still be available */}
   try{
     const counts=await db.prepare("SELECT COUNT(CASE WHEN status='PENDING' THEN 1 END) AS pending,"+
       "COUNT(CASE WHEN status='PROCESSING' THEN 1 END) AS processing,"+
       "COUNT(CASE WHEN status='REVIEW' THEN 1 END) AS review,"+
+      "COUNT(CASE WHEN status='REVIEW' AND attempts>=12 AND last_error_code IN ('DISPATCH_FAILED','RECONCILIATION_DEFERRED','NOTION_SYNC_DISABLED','NOTION_SYNC_NOT_CONFIGURED') THEN 1 END) AS exhausted,"+
       "COUNT(CASE WHEN status='REVIEW' AND (event_type='page.deleted' OR last_error_code='NOTION_REMOTE_DELETED') AND outcome IN ('remote-deleted','review-required') THEN 1 END) AS deleted,"+
       "COUNT(CASE WHEN status='PROCESSING' AND lease_until<=? THEN 1 END) AS expired FROM notion_webhook_inbox").bind(seconds)
       .first<Record<string,unknown>>();
     if(!counts)throw Error("INBOX_UNAVAILABLE");
-    const totals={pending:count(counts.pending),processing:count(counts.processing),review:count(counts.review),deleted:count(counts.deleted),expired:count(counts.expired)};
+    const totals={pending:count(counts.pending),processing:count(counts.processing),review:count(counts.review),deleted:count(counts.deleted),expired:count(counts.expired),exhausted:count(counts.exhausted)};
     const rows=await db.prepare("SELECT page_id,event_type,status,attempts,updated_at,next_attempt_at,lease_until,outcome,last_error_code "+
       "FROM notion_webhook_inbox WHERE status IN ('PENDING','PROCESSING','REVIEW') "+
       "ORDER BY CASE WHEN status='REVIEW' AND (event_type='page.deleted' OR last_error_code='NOTION_REMOTE_DELETED') THEN 0 WHEN status='REVIEW' THEN 1 ELSE 2 END,updated_at DESC LIMIT 51")
@@ -71,15 +74,31 @@ export async function readNotionQueueDiagnostics(db:D1Database,now=Date.now()):P
         for(const m of mapped.results){
           const list=byPage.get(m.page_key)??[];list.push(m);byPage.set(m.page_key,list);
         }
-      }catch{result.mappingAvailable=false;}
+      }catch{
+        result.mappingAvailable=false;
+        // A missing legacy column/table must not erase every usable mapping.
+        // Partial matches are hints only, never proof of global uniqueness.
+        byPage.clear();
+        for(const piece of mappingPieces){
+          try{
+            const partial=await db.prepare("WITH mapped AS ("+piece+") SELECT DISTINCT agenda,entity_id,lower(replace(page_id,'-','')) AS page_key FROM mapped WHERE lower(replace(page_id,'-','')) IN ("+ids.map(()=>"?").join(",")+")").bind(...ids).all<Mapping&{page_key:string}>();
+            if(!partial.success)continue;
+            for(const m of partial.results){
+              const list=byPage.get(m.page_key)??[];
+              if(!list.some(x=>x.agenda===m.agenda&&x.entity_id===m.entity_id))list.push(m);
+              byPage.set(m.page_key,list);
+            }
+          }catch{/* This mapping source alone is unavailable. */}
+        }
+      }
     }
     for(const row of visible){
       const mapped=byPage.get(row.page_id.replaceAll("-","").toLowerCase())??[];
-      const m=result.mappingAvailable&&mapped.length===1&&safeId(mapped[0].entity_id)?mapped[0]:null;
-      const mappingState=!result.mappingAvailable?"UNKNOWN":mapped.length>1?"AMBIGUOUS":m?"UNIQUE":"MISSING";
+      const m=mapped.length===1&&safeId(mapped[0].entity_id)?mapped[0]:null;
+      const mappingState=mapped.length>1?"AMBIGUOUS":!result.mappingAvailable?"UNKNOWN":m?"UNIQUE":"MISSING";
       const deleted=row.status==="REVIEW"&&(row.outcome==="remote-deleted"||row.event_type==="page.deleted"&&row.outcome==="review-required");
       const reason=deleted?"NOTION_REMOTE_DELETED":row.status==="PROCESSING"&&row.lease_until!==null&&row.lease_until<=seconds?"LEASE_EXPIRED":
-        row.status==="REVIEW"&&row.attempts>=12&&row.last_error_code==="DISPATCH_FAILED"?"RETRY_EXHAUSTED":
+        row.status==="REVIEW"&&row.attempts>=12&&["DISPATCH_FAILED","RECONCILIATION_DEFERRED","NOTION_SYNC_DISABLED","NOTION_SYNC_NOT_CONFIGURED"].includes(row.last_error_code??"")?"RETRY_EXHAUSTED":
         row.last_error_code?safeCode(row.last_error_code):row.status==="PENDING"?"AWAITING_CONFIRMATION":row.status==="PROCESSING"?"PROCESSING":"NEEDS_REVIEW";
       result.issues.push({source:"webhook",agenda:m?.agenda??null,entityId:m?.entity_id??null,editorHref:m?editors(m.agenda,m.entity_id):null,mappingState,
         state:row.status,reason,attempts:safeId(row.attempts)||row.attempts===0?row.attempts:null,updatedAt:iso(row.updated_at),nextAttemptAt:row.status==="PENDING"?iso(row.next_attempt_at):null});

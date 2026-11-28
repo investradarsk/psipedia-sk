@@ -116,13 +116,15 @@ async function reservePilotField(db: D1Database, bindings: EventFieldSyncBinding
     "SELECT content_hash FROM event_notion_sync WHERE event_id=? AND notion_page_id=? LIMIT 1",
   ).bind(id, pageId).first<{content_hash:string}>();
   if (!mapping) throw Error("EVENT_NOTION_MAPPING_INVALID");
-  const snapshot = await readProfileFieldBaseline({
+  // V3 uses fresh validated provider observations; V2 still needs history.
+  const authority = bindings.NOTION_PROFILE_AUTHORITY_MODE === "validated-text";
+  const snapshot = authority ? null : await readProfileFieldBaseline({
     database: db, agenda: "events", entityId: id, pageId, expectedHash: mapping.content_hash,
   });
   const name = EVENT_NOTION_FIELDS[field];
   const historical = eventObservation(snapshot?.[name], !!snapshot && Object.hasOwn(snapshot, name), field);
   const identity: FieldIdentity = { agenda: "events", entityId: String(id), pageId, field };
-  const receipt = await readUnifiedAdminEdit(db, identity, observation.revision);
+  const receipt = authority ? undefined : await readUnifiedAdminEdit(db, identity, observation.revision);
   const rawReceipt = receipt?.value;
   const normalizedReceipt = receipt && eventObservation(
     field === "seo.noindex" && (rawReceipt === 0 || rawReceipt === 1) ? rawReceipt === 1 : rawReceipt,

@@ -236,3 +236,46 @@ Next gate: isolated owner-dispatched schema operation (read-only audit, pinned f
 The dedicated manual-only workflow `Production D1 Notion V3 0182-0185 (manual)` uses the production environment and existing migration concurrency lock. It reconstructs the old/new schema in isolated SQLite from historical DDL and live prerequisite DDL, checks the failed transaction rollback, validates exact scoped objects, ledger, integrity and counts, and pins the four SQL Git blobs. The audit is read-only. Apply requires the successful audit fingerprint, owner confirmation of paused relevant writers, and reference to an isolated D1 rollback proof (owner attestation, not automatically verified). It obtains a fresh bookmark, repeats the audit, then imports one file with in-transaction schema/count guards. The postflight and private artifact record the outcome without modifying the historical migration ledger or activating V3. A failed or ambiguous import must be investigated before any retry; no automatic Time Travel. Remote execution is not verified by this PR. Use audit first after a separately approved merge; do not select apply until isolated D1 proof and operator quiescence are confirmed.
 
 The same manual workflow now has a `rehearse` mode: create a new empty, separate Cloudflare D1 named `psipedia-notion-v3-rehearsal`; enter its UUID and confirmation `REHEARSE-0182-0185-psipedia-notion-v3-rehearsal`. It rejects the canonical production UUID and any nonempty scratch database, verifies the remote target name/UUID, builds synthetic fixtures (no production data), imports the exact guarded bundle with an intentional final SQL error and checks restoration, then imports the same bundle successfully and compares full fixture rows, indexes, triggers and integrity. Require `REHEARSAL_PASS` artifact before production apply. This code is not yet verified on a remote scratch D1; a failed rehearsal is not evidence of production readiness. Do not reuse a partially populated scratch database. No automatic deletion of the scratch database.
+
+
+## PR #1626 — final pre-activation verification (2026-11-28)
+
+**Decision: activation remains blocked.** The six implementation/audit steps are not a production acceptance receipt. Keep `NOTION_PROFILE_AUTHORITY_MODE` unset. No canonical records, remote Notion properties, deployment flags, or production schema were modified by this verification. The handoff reports that the numbered 0182–0185 physical schema was manually installed with clean quick/FK checks; do not replay the historical ledger or these migrations. Recheck the actual schema and bookmark before a separate owner-approved activation.
+
+### Evidence collected
+- GitHub head `243a81a96a01743b919aafadf2951615678e4d98`: Notion profile lossless sync (offline), run 46187965766, job 141112045568: **138 tests, 138 pass, 0 fail, 0 skipped**. Notion sync/typecheck/quality contracts run 46187965642 also succeeded. Other completed applicable checks succeeded; Playwright/production smoke was still running at this checkpoint. Offline fixtures and static checks do not establish live provider/D1 parity.
+- Actual Notion data-source schemas were read through the connected workspace (not historical fixtures). Connector schema type `text` corresponds to Notion API `rich_text`; property counts include technical fields, not just supported editorial fields.
+
+| Agenda | Data source | Properties | Odkontrolované |
+| --- | --- | ---: | --- |
+| Directory | 84e0664c-ca47-405f-9d54-31b20287bc8c | 119 | checkbox |
+| Breeds (work copy, 90 fields) | f460b1e5-4454-4a10-9200-3b35106f9e32 | 90 | missing |
+| Events | 76d9ccde-5816-422c-bcfe-863ab69db080 | 60 | checkbox |
+| Organizations | 6fbf8eb2-2f72-4d0c-b825-c46f6f72f92e | 46 | checkbox |
+| Adoptions | ca3c57e7-1342-42cd-939e-967b63d3027c | 61 | checkbox |
+| Lost/found | 3ed793fc-1d18-8122-95b9-000b05c3c6bd | 63 | missing |
+| Help cases | 3ed793fc-1d18-819c-bb39-000b753d0002 | 61 | missing |
+| E-shops | 24837932-2867-4809-9adb-f3f33ba47339 | 28 | missing |
+| Articles (independent bidirectional lane) | ae042534-c878-427e-bc76-ef587a8c61cf | 61 | not required |
+
+All nine expose a text Psipedia ID. Directory email/phone/web and adoption short description are text; Directory catalog services is the relation named Služby z katalógu. Lost/found event and last-seen dates are date properties. Help SEO title/description and OG title/description exist as text. The breed work-copy has a separate Editorial complete checkbox, which must not be repurposed as an ownership lock without an explicit migration. The four missing review checkboxes are a hard gate for first-copy/review-mirror/unlock parity. Provision compatible properties in a separate explicitly approved change and mirror actual canonical locks from D1; never initialize D1 locks from Notion checkbox defaults. Full field-by-field compatibility (including relation pagination, secondary category facets, media, and options) remains unverified.
+
+- Read-only production Admin browser snapshot, 2026-11-28 20:25:37Z: Directory 1837 mapping rows, 1835 revision gaps; E-shops 6 mappings and 6 revision gaps; Lost/found #18 PENDING with 39 attempts and NOTION_RETRY_PENDING. The snapshot predates deployment of this PR. Do not claim these issues cleared.
+- The existing open production diagnostics for breed #3129 and e-shop #6 returned TRANSFER_UNKNOWN_ERROR; the work-copy preflight returned BREED_WORKCOPY_PREFLIGHT_FAILED. These are failures to obtain evidence, not proof of a particular field error.
+- Notion E-shops default saved view, including archived rows, returned exactly five accessible rows (IDs 1–5, has_more=false). No row with ID 6. The SQL query allowance was exhausted; the saved-view read succeeded instead. A stale D1 mapping to an unavailable remote page is not a missing local mapping. Do not delete it, reassign identity, or automatically create a replacement; investigate original page, trash/permissions and mapping first, then obtain a specific owner decision if repair is required.
+
+### Acceptance matrix — outstanding live tests
+After merge/deploy with V3 still off, verify the targeted regression repairs under the existing mode. For V3 use isolated/synthetic drafts in a controlled environment with the actual provider schema and separate D1; don't toggle the production-wide switch as an experiment.
+
+| Scenario | Offline evidence | Live acceptance |
+| --- | --- | --- |
+| All eight mapped agendas: valid value/clear versus missing, malformed, partial, wrong type; false/zero | shared decision/reservation tests pass | pending actual adapter/provider round trips |
+| Directory ten categories: contacts, qualifications, hours, facets, services and breed relations; Fifi perex-only | existing scope/guard tests | pending all-field readback |
+| Review, active partner, revoked partner, failed unlock, successful unlock | existing lock/fence and CAS fixtures | pending all real routes and missing schema repair |
+| New draft in both directions, repeat delivery, ambiguous POST, deletion lifecycle | existing identity/fence/lifecycle fixtures | pending provider/D1 readback; no publishing |
+| Article after publication: title, intro, body, formatting, images, affiliate/source blocks | existing independent writer/planner tests | pending production restoration and revision #2418 |
+| Lost/found date #19, Help SEO #239, Directory email #1878, Event SEO #228, adoption #47 | implementation and selected regressions | pending targeted production recheck |
+| E-shop #6 and breed #3129 | identity and work-copy code checks | blocked diagnostic errors; resolve remote identity |
+| Backlog and false-green indicator | regression tests for bounded retry and field/webhook evidence | pending postdeploy observation |
+
+For every mutation test record the source before, intended one-field delta, source revision, destination readback, unrelated field comparison, and restoration receipt. Test only unpublished synthetic drafts for destructive cases; never alter real partner/reviewed content to prove lock behavior. Stop on any identity mismatch, failed restoration, missing typed property, or unexpected publication. Never mark a test passed solely because an outbox is empty. Keep V2 operational; no automatic queue deletion, no fabricated baseline, no automatic V3 activation, no legacy removal until separately approved and verified. 

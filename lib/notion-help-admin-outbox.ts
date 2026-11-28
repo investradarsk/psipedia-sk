@@ -53,6 +53,7 @@ function parsedFields(json: string): Fields {
   }
   return result;
 }
+const MAX_ATTEMPTS=12;
 function delayed(attempts: number) { return Math.min(3600, 20 * 2 ** Math.min(attempts, 7)); }
 
 export async function readHelpNotionWritebackStatus(
@@ -71,12 +72,24 @@ export async function readHelpNotionWritebackStatus(
     const row = await database.prepare(
       "SELECT status FROM notion_help_admin_writeback_outbox WHERE agenda=? AND entity_id=? LIMIT 1",
     ).bind(agenda, entityId).first<{ status: string }>();
-    if (!row) return "synced";
-    return row.status === "REVIEW" ? "review" : "pending";
+    if (row) return row.status === "REVIEW" ? "review" : "pending";
+    // An empty outbound queue says nothing about a failed inbound webhook
+    // or the V2 field journal. Only current mapped observations count.
+    if(bindings.NOTION_UNIFIED_FIELD_SYNC_ENABLED==="true"){
+      const fields=await database.prepare(
+        "SELECT COUNT(*) AS total,COUNT(CASE WHEN status='REVIEW' THEN 1 END) AS review,COUNT(CASE WHEN status='PENDING' THEN 1 END) AS pending FROM notion_unified_field_state WHERE agenda=? AND entity_id=? AND notion_page_id=?"
+      ).bind(agenda,String(entityId),mapped.notion_page_id).first<{total:number;review:number;pending:number}>();
+      const inbox=await database.prepare(
+        "SELECT COUNT(CASE WHEN status='REVIEW' THEN 1 END) AS review,COUNT(CASE WHEN status IN ('PENDING','PROCESSING') THEN 1 END) AS pending FROM notion_webhook_inbox WHERE page_id=? AND status IN ('PENDING','PROCESSING','REVIEW')"
+      ).bind(mapped.notion_page_id.toLowerCase()).first<{review:number;pending:number}>();
+      if(fields?.review||inbox?.review)return "review";
+      if(!fields?.total||!inbox||fields.pending||inbox.pending)return "pending";
+    }
+    return "synced";
   } catch (error) {
     // A schema rollout is not a successful sync, and an unrelated D1 outage
     // must not be disguised as a missing migration.
-    if (error instanceof Error && /no such table: notion_help_admin_writeback_outbox/i.test(error.message))
+    if (error instanceof Error && /no such table: (?:notion_help_admin_writeback_outbox|notion_unified_field_state|notion_webhook_inbox)/i.test(error.message))
       return "setup";
     throw error;
   }
@@ -135,9 +148,9 @@ async function finish(database: D1Database, row: Row, state: "PENDING" | "REVIEW
   await database.prepare(
     "UPDATE notion_help_admin_writeback_outbox SET status=?,lease_until=NULL," +
     "next_attempt_at=?,error_code=?,updated_at=? " +
-    "WHERE agenda=? AND entity_id=? AND version=? AND status='PROCESSING'",
+    "WHERE agenda=? AND entity_id=? AND version=? AND attempts=? AND status='PROCESSING'",
   ).bind(state,state === "REVIEW" ? 0 : now + delayed(row.attempts),
-    reason,now,row.agenda,row.entity_id,row.version).run();
+    reason,now,row.agenda,row.entity_id,row.version,row.attempts).run();
 }
 
 /** Used both immediately after Admin save and by the existing one-minute cron. */
@@ -163,6 +176,12 @@ export async function retryOneHelpNotionWriteback(input: {
   ).bind(now + 180,now,agenda,entityId,now,now).first<Row>();
   if (!row) return readHelpNotionWritebackStatus(database,bindings,agenda,entityId);
   try {
+    // Old pending rows and expired leases may already exceed the limit.
+    // Keep their evidence for review; do not dispatch another remote write.
+    if(row.attempts>MAX_ATTEMPTS){
+      await finish(database,row,"REVIEW","NOTION_RETRY_FAILED");
+      return "review";
+    }
     const mapping=await database.prepare(
       "SELECT notion_page_id FROM notion_agenda_sync WHERE agenda=? AND entity_id=? LIMIT 1",
     ).bind(agenda,entityId).first<{notion_page_id:string}>();
@@ -210,16 +229,17 @@ export async function retryOneHelpNotionWriteback(input: {
     if (result==="synced") {
       const deleted=await database.prepare(
         "DELETE FROM notion_help_admin_writeback_outbox " +
-        "WHERE agenda=? AND entity_id=? AND version=? AND status='PROCESSING'",
-      ).bind(agenda,entityId,row.version).run();
+        "WHERE agenda=? AND entity_id=? AND version=? AND attempts=? AND status='PROCESSING'",
+      ).bind(agenda,entityId,row.version,row.attempts).run();
       return deleted.meta.changes===1 ? "synced" : "pending";
     }
-    await finish(database,row,result==="unlinked"?"REVIEW":"PENDING",
-      result==="unlinked"?"NOTION_MAPPING_MISSING":"NOTION_RETRY_PENDING");
-    return result==="unlinked"?"review":"pending";
+    const exhausted=row.attempts>=MAX_ATTEMPTS;
+    await finish(database,row,result==="unlinked"||exhausted?"REVIEW":"PENDING",
+      result==="unlinked"?"NOTION_MAPPING_MISSING":exhausted?"NOTION_RETRY_FAILED":"NOTION_RETRY_PENDING");
+    return result==="unlinked"||exhausted?"review":"pending";
   } catch {
-    await finish(database,row,row.attempts>=12?"REVIEW":"PENDING","NOTION_RETRY_FAILED");
-    return row.attempts>=12?"review":"pending";
+    await finish(database,row,row.attempts>=MAX_ATTEMPTS?"REVIEW":"PENDING","NOTION_RETRY_FAILED");
+    return row.attempts>=MAX_ATTEMPTS?"review":"pending";
   }
 }
 

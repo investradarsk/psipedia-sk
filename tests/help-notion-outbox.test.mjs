@@ -102,6 +102,34 @@ test("transient Notion failure stays queued and retries without user re-save",as
   assert.equal(h.state.writes.length,2);
   h.sqlite.close();
 });
+test("ordinary pending response reaches retry limit, and old exhausted rows are not dispatched",async()=>{
+  for(const attempts of [11,39]){
+    const h=await setup();
+    h.state.value="Maxík";h.state.result="pending";
+    await queue(h,"Max","Maxík");
+    h.sqlite.prepare("UPDATE notion_help_admin_writeback_outbox SET attempts=?").run(attempts);
+    assert.equal(await send(h),"review");
+    const row=h.sqlite.prepare("SELECT status,error_code,attempts FROM notion_help_admin_writeback_outbox").get();
+    assert.equal(row.status,"REVIEW");assert.equal(row.error_code,"NOTION_RETRY_FAILED");
+    assert.equal(h.state.writes.length,attempts===11?1:0);
+    assert.equal((await h.api.runHelpNotionWritebackRetrySweep({database:h.db,bindings:h.bindings})).claimed,0);
+    h.sqlite.close();
+  }
+});
+test("empty Help outbox does not mask current field or webhook failures",async()=>{
+  const h=await setup();h.bindings.NOTION_UNIFIED_FIELD_SYNC_ENABLED="true";
+  h.sqlite.exec(await read("drizzle/0178_notion_unified_field_state.sql"));
+  h.sqlite.exec(await read("drizzle/0145_notion_webhook_inbox.sql"));
+  const status=()=>h.api.readHelpNotionWritebackStatus(h.db,h.bindings,"adoptions",7);
+  assert.equal(await status(),"pending");
+  h.sqlite.exec("INSERT INTO notion_unified_field_state(agenda,entity_id,notion_page_id,field_key,status,updated_at) VALUES('adoptions','7','page-1','Meno','REVIEW','2026-11-28')");
+  assert.equal(await status(),"review");
+  h.sqlite.exec("UPDATE notion_unified_field_state SET status='SYNCED'");
+  assert.equal(await status(),"synced");
+  h.sqlite.exec("INSERT INTO notion_webhook_inbox(event_key,page_id,event_type,changed_properties_json,status) VALUES('evt','page-1','page.properties_updated','[]','REVIEW')");
+  assert.equal(await status(),"review");
+  h.sqlite.close();
+});
 test("different newer Notion edit stops old Admin retry and requires review",async()=>{
   const h=await setup();
   h.state.value="Maxík";h.state.remote="Maroš";
