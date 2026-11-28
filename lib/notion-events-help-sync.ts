@@ -821,7 +821,11 @@ async function syncAgenda(input: {
     const page = pages[0];
     if (clean(pageProperty(page, "Psipedia ID"))) return summary;
     const preview = pageSnapshot(input.definition.key, page, schema);
-    if (!readyForCreate(input.definition.key, preview)) {
+    // V3 accepts ordinary private drafts; the fast path must use the same
+    // gate as the canonical importer below, not the legacy Ready-only gate.
+    const stagedPrivateDraft=input.bindings.NOTION_PROFILE_AUTHORITY_MODE==="validated-text"&&
+      trustedGeminiSourceIsPrivateDraft(input.definition.key,preview);
+    if (!readyForCreate(input.definition.key, preview) && !stagedPrivateDraft) {
       const origin = await input.database.prepare(
         "SELECT 1 AS ok FROM gemini_notion_created_pages WHERE notion_page_id=? AND import_agenda=? LIMIT 1"
       ).bind(page.id, input.definition.key).first<{ok:number}>();
