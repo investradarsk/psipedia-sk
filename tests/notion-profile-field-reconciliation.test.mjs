@@ -1569,6 +1569,20 @@ test("V2 confirmed-blank recovery marker requires fresh pair, stable scope and n
 });
 
 
+test("Adoption short description import is field-local and retains canonical guards",async()=>{
+  const source=await readFile(new URL("../lib/adoption-admin-write.ts",import.meta.url),"utf8");
+  const writer=source.slice(source.indexOf("export async function updateAdoptionV2NotionField"));
+  assert.match(writer,/const shortDescriptionOnly=field==="Krátky popis"/);
+  assert.match(writer,/shortDescriptionOnly\?null:await prepareAdoptionWritePayload/);
+  assert.match(writer,/short_description:value,updated_at:nextHelpV2Revision/);
+  assert.match(writer,/AND NOT EXISTS\(SELECT 1 FROM admin_entity_reviews/);
+  assert.match(writer,/partnerReviewOwnerSql\("ADOPTION"/);
+  const {isVerifiedAuthorityProperty}=await import("../lib/notion-unified-field-transfer.ts");
+  const identity={agenda:"adoptions",entityId:"47",pageId:"p",field:"Krátky popis"};
+  assert.equal(isVerifiedAuthorityProperty({type:"rich_text",rich_text:[]},{present:true,value:""},identity),true);
+  assert.equal(isVerifiedAuthorityProperty({type:"select",select:null},{present:true,value:""},identity),false);
+});
+
 test("V3 mapped field adapters do not depend on legacy baseline or editor receipts",async()=>{
   for(const [path,pattern] of [
     ["notion-event-field-sync.ts",/const snapshot = authority \? null : await readProfileFieldBaseline/],

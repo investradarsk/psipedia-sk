@@ -118,6 +118,13 @@ test("e-shop mapping recovery rejects divergent pages and self-declared Sync has
   const fn = source.slice(source.indexOf("async function recoverMapping("),
     source.indexOf("async function syncMapped("));
   assert.match(fn, /ESHOP_MAPPING_REVIEW_REQUIRED/);
+  const pattern=fn.match(/if \(!\/(.*?)\/\.test\(rawId\)\)/)?.[1];
+  assert.ok(pattern);
+  assert.equal(new RegExp(pattern).test("6"),true);
+  assert.equal(new RegExp(pattern).test("61"),true);
+  assert.equal(new RegExp(pattern).test("6x"),false);
+  assert.match(fn,/findEshopIdentityPage/);
+  assert.match(fn,/latest\.updatedAt!==shop\.updatedAt/);
   assert.doesNotMatch(fn, /notionRichTextProperty\(input.page, "Sync hash"\) \|\| hash/);
 });
 

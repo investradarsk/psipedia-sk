@@ -35,8 +35,8 @@ type Requirement = {
 const REQUIREMENTS: Requirement[] = [
   {key:"directory",label:"Adresár",gate:"NOTION_DIRECTORY_SYNC_ENABLED",
     source:"NOTION_DIRECTORY_DATA_SOURCE_ID",areas:["directory"]},
-  {key:"breeds",label:"Plemená",gate:"NOTION_BREED_SYNC_ENABLED",
-    source:"NOTION_BREEDS_DATA_SOURCE_ID",areas:["breeds"]},
+  {key:"breeds",label:"Plemená (pracovná databáza)",gate:"NOTION_BREED_WORKCOPY_SYNC_ENABLED",
+    source:"NOTION_BREEDS_WORK_DATA_SOURCE_ID",areas:["breeds"]},
   {key:"articles",label:"Články",gate:"NOTION_ARTICLE_SYNC_ENABLED",
     source:"NOTION_ARTICLES_DATA_SOURCE_ID",areas:["articles"]},
   {key:"eshops",label:"E-shopy",gate:"NOTION_ESHOP_SYNC_ENABLED",
@@ -73,6 +73,10 @@ export function notionSyncConfigurationPreflight(
     } else if (item.source && !uuid(bindings[item.source])) {
       status = "BLOCKED";
       details = "DATA_SOURCE_MISSING";
+    } else if (item.key==="breeds" && (!uuid(bindings.NOTION_BREEDS_DATA_SOURCE_ID) ||
+      String(bindings.NOTION_BREEDS_DATA_SOURCE_ID).replaceAll("-","").trim().toLowerCase()===String(bindings.NOTION_BREEDS_WORK_DATA_SOURCE_ID).replaceAll("-","").trim().toLowerCase() || truth(bindings.NOTION_BREED_SYNC_ENABLED))) {
+      status = "BLOCKED";
+      details = "FEATURE_GATES_MISSING";
     } else if (item.flagDependencies?.some(flag => !truth(bindings[flag]))) {
       status = "BLOCKED";
       details = "FEATURE_GATES_MISSING";

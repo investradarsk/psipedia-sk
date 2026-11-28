@@ -237,6 +237,7 @@ export function isVerifiedAuthorityProperty(raw:unknown,observed:FieldObservatio
     if(["excerpt","description","priceNote","seo.title","seo.description","seo.focusKeyword","seo.ogTitle","seo.ogDescription"].includes(identity.field)&&type!=="rich_text")return false;
   }
   if(identity?.agenda==="help-cases"&&["SEO title","SEO popis","OG title","OG popis"].includes(identity.field)&&type!=="rich_text")return false;
+  if(identity?.agenda==="adoptions"&&identity.field==="Krátky popis"&&type!=="rich_text")return false;
   const value=prop[type];
   const text=(v:unknown)=>typeof v==="string"?v.replace(/\r\n?/g,"\n").trim():null;
   if(type==="rich_text")return isVerifiedAuthorityText(raw,observed);

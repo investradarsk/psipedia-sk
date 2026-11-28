@@ -4,7 +4,7 @@
  */
 export const NOTION_SYNC_OVERVIEW_AREAS = [
   { key: "directory", label: "Adresár · služby", table: "directory_notion_sync", evidence: "MAPPINGS" },
-  { key: "breeds", label: "Plemená", table: "breed_notion_sync", evidence: "MAPPINGS" },
+  { key: "breeds", label: "Plemená", table: "breed_notion_workcopy_links", evidence: "MAPPINGS" },
   { key: "articles", label: "Články", table: "article_notion_sync", evidence: "MAPPINGS" },
   { key: "eshops", label: "E-shopy", table: "eshop_notion_sync", evidence: "MAPPINGS" },
   { key: "events", label: "Podujatia", table: "event_notion_sync", evidence: "MAPPINGS" },
@@ -88,8 +88,8 @@ async function summarizeArea(
   let sql: string;
   if (table === "directory_notion_sync") {
     sql = "SELECT COUNT(*) AS count, MAX(last_synced_at) AS last_at FROM directory_notion_sync";
-  } else if (table === "breed_notion_sync") {
-    sql = "SELECT COUNT(*) AS count, MAX(last_synced_at) AS last_at FROM breed_notion_sync";
+  } else if (table === "breed_notion_workcopy_links") {
+    sql = "SELECT COUNT(*) AS count, MAX(work_last_synced_at) AS last_at FROM breed_notion_workcopy_links WHERE status=\'ACTIVE\' AND COALESCE(work_last_error_code,\'\')<>\'INBOUND_ID_PENDING\'";
   } else if (table === "article_notion_sync") {
     sql = "SELECT COUNT(*) AS count, MAX(last_synced_at) AS last_at FROM article_notion_sync";
   } else if (table === "eshop_notion_sync") {
@@ -168,7 +168,7 @@ async function pendingEvidence(db: D1Database, area: NotionOverviewArea,
 export async function readNotionSyncOverview(db: D1Database): Promise<NotionOverviewRow[]> {
   const rows = await db.prepare(
     "SELECT name FROM sqlite_master WHERE type='table' AND " +
-    "name IN ('directory_notion_sync','breed_notion_sync','article_notion_sync','eshop_notion_sync'," +
+    "name IN ('directory_notion_sync','breed_notion_workcopy_links','article_notion_sync','eshop_notion_sync'," +
     "'event_notion_sync','notion_agenda_sync','service_catalog_notion_auto_attempts'," +
     "'facebook_image_posts','directory_profiles','managed_eshops','eshop_ratings'," +
     "'article_notion_editorial_outbox','notion_help_admin_writeback_outbox','notion_unified_field_state')",

@@ -58,6 +58,7 @@ type NotionPage = {
 
 type NotionQueryResponse = {
   results?: NotionPage[];
+  has_more?: boolean;
 };
 
 type EshopNotionMapping = {
@@ -622,9 +623,21 @@ async function changedIds(database: D1Database) {
   return (result.results ?? []).map((row) => Number(row.id)).filter(Number.isSafeInteger);
 }
 
-async function recoverMapping(input: { database: D1Database; page: NotionPage }) {
+async function findEshopIdentityPage(bindings:NotionEshopSyncBindings,dataSourceId:string,shopId:number){
+  const result=await notionRequest<NotionQueryResponse>(bindings,"/data_sources/"+encodeURIComponent(dataSourceId)+"/query",{
+    method:"POST",body:JSON.stringify({filter:{property:"Psipedia ID",rich_text:{equals:String(shopId)}},page_size:3}),
+  });
+  if(!Array.isArray(result.results)||result.has_more||result.results.length>1)
+    throw Error("ESHOP_IDENTITY_AMBIGUOUS");
+  const page=result.results[0];
+  if(page&&(!notionPageBelongsToDataSource(page,dataSourceId)||page.archived||page.in_trash||
+    notionRichTextProperty(page,"Psipedia ID")!==String(shopId)))throw Error("ESHOP_IDENTITY_OR_PARENT_MISMATCH");
+  return page??null;
+}
+
+async function recoverMapping(input: { database: D1Database; bindings:NotionEshopSyncBindings; dataSourceId:string; page: NotionPage }) {
   const rawId = notionRichTextProperty(input.page, "Psipedia ID");
-  if (!/^[1-9]\\d*$/.test(rawId)) return null;
+  if (!/^[1-9]\d*$/.test(rawId)) return null;
   const shopId = Number(rawId);
   if (!Number.isSafeInteger(shopId) || shopId <= 0) return null;
   const shop = await getManagedEshopById(shopId, input.database);
@@ -635,16 +648,25 @@ async function recoverMapping(input: { database: D1Database; page: NotionPage })
     throw new Error("Psipedia e-shop ID " + shopId + " už je prepojený s iným Notion záznamom.");
   }
 
+  if(shop.status==="archived"||await notionPageMustSkipInboundSync(input.database,input.page.id))
+    throw Error("ESHOP_MAPPING_REVIEW_REQUIRED");
+  const unique=await findEshopIdentityPage(input.bindings,input.dataSourceId,shopId);
+  if(!unique||unique.id!==input.page.id)throw Error("ESHOP_IDENTITY_AMBIGUOUS");
+  const fresh=await fetchPage(input.bindings,input.page.id);
+  const latest=await getManagedEshopById(shopId,input.database);
+  if(fresh.id!==input.page.id||fresh.archived||fresh.in_trash||!notionPageBelongsToDataSource(fresh,input.dataSourceId)||
+    notionRichTextProperty(fresh,"Psipedia ID")!==String(shopId)||!latest||latest.updatedAt!==shop.updatedAt)
+    throw Error("ESHOP_MAPPING_REVIEW_REQUIRED");
   const snapshot = profileSnapshot(shop);
   const hash = await snapshotHash(snapshot);
   // A self-reported Notion Sync hash is not evidence of a shared baseline.
-  if (await snapshotHash(notionSnapshot(input.page)) !== hash) {
+  if (await snapshotHash(notionSnapshot(fresh)) !== hash) {
     throw new Error("ESHOP_MAPPING_REVIEW_REQUIRED");
   }
   const syncedAt = new Date().toISOString();
   await saveMapping({
     database: input.database, pageId: input.page.id, shopId,
-    contentHash: hash, notionLastEditedTime: input.page.last_edited_time ?? null,
+    contentHash: hash, notionLastEditedTime: fresh.last_edited_time ?? null,
     psipediaUpdatedAt: shop.updatedAt, syncedAt,
   });
   await recordProfileFieldBaseline({
@@ -1136,7 +1158,13 @@ export async function runNotionEshopBootstrapSweep(input: {
             const review=await input.database.prepare("SELECT 1 AS reviewed FROM admin_entity_reviews WHERE entity_type='ESHOP' AND entity_id=?").bind(id).first<{reviewed:number}>();
             return {revision:current.updatedAt,hash,properties:notionProperties(current,hash,current.updatedAt),reviewed:!!review};
           }});
-      }else await writeShopToNotion({ database: input.database, bindings: input.bindings, dataSourceId, shop });
+      }else {
+        // A missing local mapping is not proof that the remote page is absent.
+        const existing=await findEshopIdentityPage(input.bindings,dataSourceId,id);
+        if(existing){
+          if(!await recoverMapping({database:input.database,bindings:input.bindings,dataSourceId,page:existing}))throw Error("ESHOP_MAPPING_REVIEW_REQUIRED");
+        }else await writeShopToNotion({ database: input.database, bindings: input.bindings, dataSourceId, shop });
+      }
       summary.bootstrapped += 1;
     } catch (error) {
       summary.failed += 1;
@@ -1246,7 +1274,7 @@ export async function runNotionEshopSyncSweep(input: {
     try {
       if(await notionPageMustSkipInboundSync(input.database,page.id)){summary.unchanged++;continue;}
       let mapping = await loadMappingByPage(input.database, page.id);
-      if (!mapping) mapping = await recoverMapping({ database: input.database, page });
+      if (!mapping) mapping = await recoverMapping({ database: input.database, bindings:input.bindings, dataSourceId, page });
 
       if (!mapping && readyForCreate(page,input.bindings.NOTION_PROFILE_AUTHORITY_MODE==="validated-text")) {
         const imported = await importUnmappedEshop({
