@@ -42,15 +42,21 @@ test("directory content banners reserve artwork space according to their actual 
   const result = await banner.evaluate((element) => {
     const art = element.querySelector("[data-ps-banner-art]");
     const action = element.querySelector("a[data-public-action]");
-    if (!(art instanceof HTMLElement) || !(action instanceof HTMLElement)) return null;
+    const copy = element.querySelector("[data-public-banner-copy]");
+    if (!(art instanceof HTMLElement) || !(action instanceof HTMLElement) || !(copy instanceof HTMLElement)) return null;
     const outer = element.getBoundingClientRect();
     const button = action.getBoundingClientRect();
+    const artwork = art.getBoundingClientRect();
+    const dog = getComputedStyle(art, "::after");
+    const dogLeft = artwork.right - parseFloat(dog.right) - parseFloat(dog.width);
+    const dogBottom = artwork.top + parseFloat(dog.top) + parseFloat(dog.height);
+    const copyRight = copy.getBoundingClientRect().right - parseFloat(getComputedStyle(copy).paddingRight);
     return {
       width: outer.width,
       contentWidth: outer.width - parseFloat(getComputedStyle(element).borderLeftWidth) - parseFloat(getComputedStyle(element).borderRightWidth) - parseFloat(getComputedStyle(element).paddingLeft) - parseFloat(getComputedStyle(element).paddingRight),
       size: element.getAttribute("data-banner-size"),
       dogVisible: getComputedStyle(art, "::after").display !== "none",
-      artBelowAction: art.getBoundingClientRect().top >= button.bottom - 1,
+      artTopRight: getComputedStyle(art).position === "absolute" && dogLeft >= copyRight - 1 && dogBottom <= button.top + 1,
       rightLane: outer.right - button.right >= outer.width * .19,
       actionInside: button.left >= outer.left && button.right <= outer.right + 1,
     };
@@ -58,6 +64,6 @@ test("directory content banners reserve artwork space according to their actual 
   expect(result).not.toBeNull();
   expect(result!.size).toBe("medium");
   expect(result!.dogVisible).toBe(true);
-  expect(result!.contentWidth <= 520 ? result!.artBelowAction : result!.rightLane).toBe(true);
+  expect(result!.contentWidth <= 520 ? result!.artTopRight : result!.rightLane).toBe(true);
   expect(result!.actionInside).toBe(true);
 });
