@@ -12,25 +12,25 @@ export type HelpOverviewBannerPreset = Omit<HelpBannerPreset, "tone"> & { tone: 
 
 export const helpOverviewPromos: Partial<Record<number, HelpOverviewBannerPreset>> = {
   0: {
-    eyebrow: "Praktické rady",
-    title: "Dobrý nový domov začína prípravou",
-    text: "Starostlivosť, zdravie, prvé dni aj každodenné fungovanie so psom nájdete v našich praktických témach.",
+    eyebrow: "Pripravuješ sa na adopciu?",
+    title: "Prvé dni, zdravie a starostlivosť o psa.",
+    text: "",
     href: "/starostlivost",
     action: "Prejsť na starostlivosť",
     tone: "care",
   },
   2: {
-    eyebrow: "Rýchla pomoc",
-    title: "Našli ste psa v núdzi?",
-    text: "Pozrite si jednoduchý postup: čo urobiť na mieste, koho kontaktovať a ktoré informácie si hneď zaznamenať.",
+    eyebrow: "Našiel si psa v núdzi?",
+    title: "Zisti, čo urobiť a koho kontaktovať.",
+    text: "",
     href: "/pomoc-psom/nahlasit-psa-v-nudzi",
     action: "Postup krok za krokom",
     tone: "rescue",
   },
   4: {
-    eyebrow: "Zapojte sa",
-    title: "Pomoc nemusí byť iba finančná",
-    text: "Venčenie, prevoz, dočasná opatera, fotografovanie alebo zdieľanie môžu organizáciám výrazne pomôcť.",
+    eyebrow: "Chceš pomôcť psom?",
+    title: "Venčenie, prevoz, opatera či zdieľanie.",
+    text: "",
     href: "/pomoc-psom/dobrovolnictvo",
     action: "Ako môžem pomôcť",
     tone: "volunteer",
@@ -38,18 +38,18 @@ export const helpOverviewPromos: Partial<Record<number, HelpOverviewBannerPreset
 };
 
 export const lostFoundSubmitPromo: HelpOverviewBannerPreset = {
-  eyebrow: "Stratený alebo nájdený pes",
-  title: "Stratil sa vám pes alebo ste psa našli?",
-  text: "Prihláste sa alebo si vytvorte účet. Hlásenie potom môžete spravovať a sledovať jeho stav; zverejní sa až po kontrole.",
+  eyebrow: "Stratil sa ti pes alebo si psa našiel?",
+  title: "Pridaj hlásenie cez svoj účet.",
+  text: "Zverejní sa po kontrole.",
   href: "/partner/koncepty/novy/nahlasit",
   action: "Nahlásiť psa",
   tone: "rescue",
 };
 
 export const helpClosingPromo: HelpBannerPreset = {
-  eyebrow: "Každá pomoc má zmysel",
-  title: "Pomáhajme spolu",
-  text: "Lepší svet pre psov vzniká vďaka ľuďom, ktorí nechcú zostať bokom.",
+  eyebrow: "Chceš pomôcť?",
+  title: "Zapoj sa do pomoci psom.",
+  text: "",
   href: "/pomoc-psom/dobrovolnictvo",
   action: "Chcem pomôcť",
   tone: "closing",
