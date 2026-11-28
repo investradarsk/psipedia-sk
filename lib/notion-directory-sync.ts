@@ -4184,6 +4184,8 @@ export async function runNotionDirectorySyncSweep(input: {
     let page = candidate;
     let release: (() => Promise<void>) | null = null;
     let releaseImport: (() => Promise<void>) | null = null;
+    let importWriteUncertain = false;
+    let mapping: Awaited<ReturnType<typeof loadMappingByPage>> = null;
     try {
       const registered = await input.database.prepare(
         "SELECT notion_page_id FROM gemini_notion_created_pages " +
@@ -4207,14 +4209,14 @@ export async function runNotionDirectorySyncSweep(input: {
           throw new Error("GEMINI_SAVED_REVISION_CHANGED");
         if (!propertyText(page, "Psipedia ID") && !notionProfileReadyForCreate(page, trustedGemini, staged) && !operatorLegacy) continue;
       }
-      let mapping = await loadMappingByPage(input.database, page.id);
+      mapping = await loadMappingByPage(input.database, page.id);
       if (!mapping) mapping = await recoverMappingFromPage({ database: input.database, page });
 
       // Pilot covers existing linked IDs only: never create duplicate canonical profiles.
       if (!mapping && !staged && isDirectoryEventPilotCategory(propertyText(page, "Kategória"))) continue;
       if (!mapping && (notionProfileReadyForCreate(page, trustedGemini, staged) || operatorLegacy)) {
-        if (privateImport||staged) {
-          // Serialize canonical duplicate-check + INSERT across different Notion IDs.
+        if (privateImport && !staged) {
+          // Legacy imports retain their agenda lock; V3 locks only this page.
           releaseImport = await acquireGeminiNotionLock(input.database, "directory-import");
           if (!releaseImport) continue;
         }
@@ -4236,6 +4238,7 @@ export async function runNotionDirectorySyncSweep(input: {
           }
           page=fresh;
         }
+        importWriteUncertain = true;
         const creation = await createProfileFromNotion({
           database: input.database,
           bindings: input.bindings,
@@ -4259,6 +4262,7 @@ export async function runNotionDirectorySyncSweep(input: {
           psipediaUpdatedAt: created.updatedAt,
           syncedAt,
         });
+        if (staged) importWriteUncertain = false;
 
         if (trustedGemini) {
           const marked = await input.database.prepare(
@@ -4581,16 +4585,19 @@ export async function runNotionDirectorySyncSweep(input: {
           result==="pulled"?"NOTION_TO_ADMIN":"ADMIN_TO_NOTION");
     } catch (error) {
       summary.failed += 1;
-      await recordDirectoryNotionAlert(input.database, mapping.directory_profile_id, "pending",
-        error instanceof Error ? error.message : String(error), "NOTION_TO_ADMIN");
-      // Even a diagnostic PATCH must not mutate an unrelated/moved Notion page.
+      // An unmapped new page has no canonical ID yet. Diagnostics are
+      // best effort and must not abort the entire directory sweep.
+      if (mapping) await recordDirectoryNotionAlert(input.database, mapping.directory_profile_id, "pending",
+        error instanceof Error ? error.message : String(error), "NOTION_TO_ADMIN").catch(() => undefined);
       if (!(error instanceof NotionDirectoryUnsafeTargetError)) {
-        await markPageError(input.bindings, page.id, error, page);
+        await markPageError(input.bindings, page.id, error, page).catch(() => undefined);
       }
-      // Preserve an uncertain import lock for explicit reconciliation. Never
-      // create a second profile after a lost response or mapping failure.
-      release = null;
-      releaseImport = null;
+      // Retain only a genuinely uncertain page create, never a mapped
+      // V3 record whose acknowledgement or later field transfer failed.
+      if (input.bindings.NOTION_PROFILE_AUTHORITY_MODE !== "validated-text" || importWriteUncertain) {
+        release = null;
+        releaseImport = null;
+      }
     } finally {
       if (releaseImport) await releaseImport();
       if (release) await release();

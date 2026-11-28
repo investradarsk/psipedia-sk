@@ -507,8 +507,10 @@ async function importUnmappedEshop(input: {
   let releasePage: (() => Promise<void>) | null = null;
   let canonicalWriteUncertain = false;
   try {
-    releaseAgenda = await acquireGeminiNotionLock(input.database, "notion-eshop-import");
-    if (!releaseAgenda) throw new Error("ESHOP_IMPORT_BUSY");
+    if (input.bindings.NOTION_PROFILE_AUTHORITY_MODE !== "validated-text") {
+      releaseAgenda = await acquireGeminiNotionLock(input.database, "notion-eshop-import");
+      if (!releaseAgenda) throw new Error("ESHOP_IMPORT_BUSY");
+    }
     releasePage = await acquireGeminiNotionLock(input.database, input.page.id);
     if (!releasePage) throw new Error("ESHOP_IMPORT_PAGE_BUSY");
 

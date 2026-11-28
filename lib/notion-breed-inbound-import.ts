@@ -38,8 +38,7 @@ export async function importNewBreedWorkCopy(input:{
     return page;
   };
   if(await notionPageIsTombstoned(db,pageId))return "review-required";
-  const releaseAgenda=await acquireGeminiNotionLock(db,"notion-breed-workonly-import");
-  if(!releaseAgenda)throw Error("BREED_INBOUND_BUSY");
+  // The atomic canonical/mapping transaction is scoped to this page.
   let releasePage:Awaited<ReturnType<typeof acquireGeminiNotionLock>>=null;
   let uncertain=false;
   try{
@@ -135,7 +134,6 @@ export async function importNewBreedWorkCopy(input:{
   }finally{
     if(!uncertain){
       if(releasePage)await releasePage();
-      await releaseAgenda();
     }
   }
 }

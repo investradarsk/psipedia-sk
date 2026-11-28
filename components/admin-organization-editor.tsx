@@ -1,5 +1,7 @@
 "use client";
 
+import { useAdminNotionSaveWarning } from "@/components/admin-notion-save-warning";
+
 import { AdminEditorSectionPager } from "@/components/admin-editor-section-pager";
 import { AdminRecordLifecycleActions } from "@/components/admin-record-lifecycle-actions";
 import { AdminHelpNotionStatus } from "@/components/admin-help-notion-status";
@@ -93,7 +95,7 @@ export function AdminOrganizationEditor({
 }) {
   const router = useRouter();
   const [review,setReview]=useState(initialReview);
-  const [lockWithSave,setLockWithSave]=useState(true);
+  const notionSaveWarning = useAdminNotionSaveWarning();
   const [draft, setDraft] = useState<OrganizationAdminInput>(() => organization ? organizationAdminInputFromCandidate(organization) : blankInput());
   const [location, setLocation] = useState<OrganizationLocationAdminRecord | null>(() => canonicalOrganizationLocation(initialLocations));
   const [addressDraft, setAddressDraft] = useState<OrganizationAddressDraft>(() =>
@@ -173,6 +175,8 @@ export function AdminOrganizationEditor({
       setError("Vyplň alebo oprav: " + (invalid.labels?.[0]?.textContent?.trim() || "Pole formulára") + ".");
       return;
     }
+    const lockWithSave = organization && review && !review.reviewed && dirty ? await notionSaveWarning.choose() : false;
+    if (lockWithSave === null) return;
     mutationPending.current = true;
     const submittedSnapshot = JSON.stringify(draft);
     const submittedAddressSnapshot = JSON.stringify(addressDraft);
@@ -291,7 +295,7 @@ export function AdminOrganizationEditor({
           onNavigate={setActiveOrganizationSection} layout="sidebar" mode="switch" ariaLabel="Sekcie editora organizácie" ready={hydrated} />
         <div className={styles.content} data-admin-profile-editor-content>
           <AdminFormFeedback message={message} error={error} pending={saving} className="admin-message" errorClassName="admin-message--error" />
-          {review&&!review.reviewed&&<div role="status"><p>Neodkontrolovaná organizácia: Notion môže prepísať uložené úpravy.</p><label><input type="checkbox" checked={lockWithSave} disabled={saving} onChange={e=>setLockWithSave(e.target.checked)}/> Uložiť a označiť ako Odkontrolované</label></div>}
+          {notionSaveWarning.dialog}
           <div className="admin-event-fields">
       {automationSuggestionsPromise
         ? <AdminOrganizationSuggestions promise={automationSuggestionsPromise} onAccepted={applyAutomationUpdate} />

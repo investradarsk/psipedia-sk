@@ -2205,10 +2205,14 @@ await requireVerifiedMappedNotionWriteback({
       if (trustedGemini || input.reviewedLegacy || input.webhookImportUnmapped || input.mode === "sync") {
         // Preserve Gemini's original lock contract and serialize all scheduled
         // creates, including manual Ready rows, with webhook deliveries.
-        releaseImport = await acquireGeminiNotionLock(input.database, "gemini-canonical-import-" + input.definition.key);
-        if (!releaseImport) {
-          summary.conflicts += 1;
-          continue;
+        // V3 isolates uncertain creates to the actual Notion page. A legacy
+        // agenda-wide lock must not stop unrelated records from importing.
+        if (!staged) {
+          releaseImport = await acquireGeminiNotionLock(input.database, "gemini-canonical-import-" + input.definition.key);
+          if (!releaseImport) {
+            summary.conflicts += 1;
+            continue;
+          }
         }
         releasePage = await acquireGeminiNotionLock(input.database, page.id);
         if (!releasePage) {
@@ -2271,6 +2275,9 @@ await requireVerifiedMappedNotionWriteback({
         syncedAt: preWriteAt,
       });
       // The canonical INSERT and its one-to-one D1 mapping are now committed.
+      // An identity acknowledgement or optional mirror can safely retry this
+      // mapping; it no longer needs to retain the page lock in V3.
+      if (staged) importWriteStarted = false;
       // Signed Gemini provenance and review notes must be durable before any
       // optional Notion writeback, otherwise a 429 would leave a usable D1 draft
       // incorrectly labelled "waiting" and a retry could create duplicates.
