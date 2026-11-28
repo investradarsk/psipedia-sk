@@ -2433,7 +2433,10 @@ async function syncBreederEvent(input: {
   const now = new Date().toISOString();
   if (input.changedPropertyIds !== undefined) {
     const paths = breederNotionChangedFields(page.properties, input.changedPropertyIds)
-      .filter(path => path !== "services" || !isDirectoryEventPilotCategory(input.profile.category));
+      .filter(path => path !== "services" || !isDirectoryEventPilotCategory(input.profile.category))
+      // Noindex is Admin-owned, as enforced by the unified observer and recovery.
+      // A signed edit of that protected property must not retry valid siblings.
+      .filter(path => bindings.NOTION_PROFILE_AUTHORITY_MODE!=="validated-text" || path!=="seo.noindex");
     const relationFields = ["chovatelske-stanice", "chovatelske-kluby"].includes(input.profile.category)
       ? breederRelationChangedFields(page.properties, input.changedPropertyIds)
           .filter(field => input.profile.category !== "chovatelske-kluby" || field === "breedIds") : [];
