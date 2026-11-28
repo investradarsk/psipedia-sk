@@ -15,7 +15,8 @@ function isWithin(path: string, root: string) {
 
 export function MobileQuickNavigation({ pathname, obscured }: { pathname: string; obscured: boolean }) {
   const path = pathname.replace(/\/+$/, "") || "/";
-  if (path === "/" || ["/admin", "/partner", "/recenzia", "/api"].some(root => isWithin(path, root))) return null;
+  // The dedicated map already has its own interactive bottom sheet.
+  if (path === "/" || ["/admin", "/partner", "/recenzia", "/api", "/mapa"].some(root => isWithin(path, root))) return null;
 
   return (
     <nav className={styles.bar} data-mobile-quick-navigation data-obscured={obscured ? "true" : undefined} aria-label="Rýchla mobilná navigácia">
