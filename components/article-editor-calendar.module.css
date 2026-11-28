@@ -77,6 +77,12 @@
 .dayDetail li span { flex: 1 1 14rem; min-width: 0; overflow-wrap: anywhere; }
 .dayDetail li small { color: #54705e; }
 .selectRow { margin-top: .8rem; }
+.timeField { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem .8rem; margin-bottom: .6rem; font-size: .9rem; font-weight: 650; }
+.timeField input {
+  min-height: 44px; max-width: 100%; padding: .4rem .65rem; border: 1px solid #bfd0c3;
+  border-radius: .5rem; background: #fff; color: #174e38; font: inherit;
+}
+.timeField input:focus-visible { outline: 3px solid #24825b; outline-offset: 2px; }
 .selectButton { background: #175e42; color: #fff; border-color: #175e42; }
 .warning { margin: .75rem 0 .4rem; padding: .65rem .75rem; background: #fff7e5; border: 1px solid #c99a4a; border-radius: .5rem; color: #664519; font-size: .85rem; }
 .warning button { color: inherit; text-decoration: underline; background: transparent; border: 0; cursor: pointer; }
