@@ -219,12 +219,22 @@ test("article editor opens month overview, exposes same-time conflict and keeps 
   await expect(day.getByText("CALENDAR E2E scheduled A")).toHaveCount(0);
   await expect(day.getByText(/Čas .* je už obsadený/)).toBeVisible();
 
-  // Choosing a date only updates the local form value; never publishes or schedules.
-  const useSelectedDate = dialog.getByRole("button", { name: /Použiť tento dátum/ });
+  const time = dialog.getByLabel("Čas publikovania");
+  await expect(time).toHaveValue(original.slice(11, 16));
+  await time.fill("");
+  await expect(dialog.getByRole("button", { name: /^Použiť / })).toBeDisabled();
+  const originalMinute = Number(original.slice(14, 16));
+  const nextTime = original.slice(11, 14) + String((originalMinute + 1) % 60).padStart(2, "0");
+  await time.fill(nextTime);
+  await expect(day.getByText(/Čas .* je už obsadený/)).toHaveCount(0);
+
+  // Choosing a date and time only updates the local form value; never publishes or schedules.
+  const useSelectedDate = dialog.getByRole("button", { name: /^Použiť / });
+  await expect(useSelectedDate).toContainText(nextTime);
   await useSelectedDate.focus();
   await useSelectedDate.press("Enter");
   await expect(dialog).toHaveCount(0);
-  await expect(input).toHaveValue(original);
+  await expect(input).toHaveValue(original.slice(0, 11) + nextTime);
   await expect(page.locator(".admin-editor-dirty-state")).toHaveText("Neuložené zmeny");
   const afterRequest = await page.request.get("/api/admin/articles/974101");
   expect(afterRequest.ok()).toBe(true);
@@ -233,6 +243,7 @@ test("article editor opens month overview, exposes same-time conflict and keeps 
   expect(after.publishedAt).toBe(before.publishedAt);
 
   await trigger.click();
+  await expect(dialog.getByLabel("Čas publikovania")).toHaveValue(nextTime);
   await page.keyboard.press("Escape");
   await expect(dialog).toHaveCount(0);
   await expect(trigger).toBeFocused();
