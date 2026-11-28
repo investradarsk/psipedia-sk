@@ -57,13 +57,20 @@ for (const viewport of [320, 390, 768, 1440]) {
           const d = art.getBoundingClientRect();
           const cs = getComputedStyle(el);
           const available = b.width - parseFloat(cs.borderLeftWidth) - parseFloat(cs.borderRightWidth) - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+          const dog = getComputedStyle(art, "::after");
+          const dogLeft = d.right - parseFloat(dog.right) - parseFloat(dog.width);
+          const dogBottom = d.top + parseFloat(dog.top) + parseFloat(dog.height);
+          const copyRight = c.right - parseFloat(getComputedStyle(copy).paddingRight);
+          const compact = window.innerWidth <= 620 || available <= 520;
           return {
             buttonBelowCopy: a.top >= c.bottom - 1,
             buttonInside: a.left >= b.left && a.right <= b.right + 1,
             noOverflow: el.scrollWidth <= el.clientWidth + 1,
             touchHeight: a.height,
             dogVisible: getComputedStyle(art, "::after").display !== "none",
-            artSeparated: available <= 520 ? d.top >= a.bottom - 1 : b.right - a.right >= b.width * .19,
+            artSeparated: compact
+              ? getComputedStyle(art).position === "absolute" && dogLeft >= copyRight - 1 && dogBottom <= a.top + 1
+              : b.right - a.right >= b.width * .19,
           };
         });
         expect(geometry.buttonBelowCopy).toBe(true);
