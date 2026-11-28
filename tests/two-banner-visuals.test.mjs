@@ -268,3 +268,14 @@ test("mobile internal promos reserve a top-right dog lane without affecting desk
   assert.match(mobile, /--ps-bnr-padding: 12px 14px/);
   assert.doesNotMatch(mobile, /affiliate-rotating-banner/);
 });
+
+
+test("narrow desktop internal promos reuse the compact dog placement, wide desktop keeps its right lane", () => {
+  const css = read("app/banner-visuals.css");
+  const narrow = css.slice(css.indexOf("/* Desktop sidebars are narrow containers too."));
+  assert.match(narrow, /@media \(min-width: 621px\)\s*\{\s*@container ps-editorial-banner \(max-width: 520px\)/);
+  assert.match(narrow, /:not\(\.is-sponsored\)/);
+  assert.match(narrow, /position: absolute !important;/);
+  assert.match(narrow, /top: 12px;\s*right: 14px;\s*bottom: auto;/);
+  assert.doesNotMatch(narrow, /--ps-bnr-padding/);
+});
