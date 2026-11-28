@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { combinedFciMeasurement, publicBreedMeasurement } from "../lib/breed-fci.ts";
 import test from "node:test";
+import { resolvePublicBreedFacts } from "../lib/breed-public-facts.mjs";
 
 const page = readFileSync("app/plemena/page.tsx", "utf8");
 const browser = readFileSync("components/breed-browser.tsx", "utf8");
@@ -79,6 +80,8 @@ test("atlas SQL scalar FCI projections preserve measurement fallbacks without hi
       "breed_id INTEGER PRIMARY KEY, fci_vyska_pes_cm TEXT, fci_vyska_suka_cm TEXT," +
       "fci_hmotnost_pes_kg TEXT, fci_hmotnost_suka_kg TEXT)");
     db.prepare("INSERT INTO breed_fci_standard VALUES (?,?,?,?,?)").run(1, "48–51", "45–48", "20–23", "17–20");
+    db.exec("CREATE TABLE breed_public_facts(breed_id INTEGER PRIMARY KEY,origin_countries_json TEXT)");
+    db.prepare("INSERT INTO breed_public_facts VALUES (?,?)").run(1,JSON.stringify(["Belgicko"]));
     const insert = db.prepare("INSERT INTO managed_breeds VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)");
     const basics = (id, height, weight, status="published") => [
       id, "breed-"+id, "Breed "+id, "", 8, "Retrievers", "1",
@@ -93,6 +96,8 @@ test("atlas SQL scalar FCI projections preserve measurement fallbacks without hi
       const rows = db.prepare(sql).all();
       assert.equal(rows.length, 2, "SQL-primary mode");
       const item = rows.find(row => row.slug === "breed-1");
+      assert.equal(resolvePublicBreedFacts({origin:item.origin},{originCountries:JSON.parse(item.origin_countries_json)}).origin,"Belgicko");
+      assert.equal(item.origin,"Slovensko","historical origin not mutated");
       assert.equal(publicBreedMeasurement(item.height, "height",
         combinedFciMeasurement([item.standard_dog_height ?? undefined, item.standard_bitch_height ?? undefined], "cm")), "45–51 cm");
       assert.equal(publicBreedMeasurement(item.weight, "weight",
