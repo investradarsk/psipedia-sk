@@ -50,5 +50,6 @@ test("approved mobile quick navigation has four public links and leaves private 
   assert.match(css, /padding-bottom: calc\(var\(--ps-mobile-quick-nav-height\)/);
   assert.match(css, /safe-area-inset-bottom/);
   assert.match(css, /\[aria-modal="true"\]/);
-  assert.match(source("components/map/map-public.module.css"), /var\(--ps-mobile-quick-nav-height, 0px\)/);
+  assert.match(nav, /"\/mapa"/, "dedicated map retains its own bottom sheet");
+  assert.doesNotMatch(source("components/map/map-public.module.css"), /var\(--ps-mobile-quick-nav-height/);
 });
