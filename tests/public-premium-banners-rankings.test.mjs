@@ -24,3 +24,13 @@ test("both rankings share V9 styling and retain real data and keyboard-operable 
   }
   assert.match(read("components/directory-page.tsx"), /<ArticlePopularitySidebar/);
 });
+
+
+test("compact popularity styling is scoped to rankings, with mobile touch targets", () => {
+  const css = read("components/article-popularity-sidebar.module.css");
+  const compact = css.slice(css.indexOf("/* Compact ranking card only;"));
+  assert.match(compact, /\.popularity \.list a\s*\{[^}]*grid-template-columns: 48px minmax\(0, 1fr\)/);
+  assert.match(compact, /\.popularity \.tabs\s*\{[^}]*width: 100%/);
+  assert.match(compact, /@media \(max-width: 620px\)\s*\{\s*\.popularity \.tabs button\s*\{[^}]*min-height: 44px/);
+  assert.doesNotMatch(compact, /\.contextRow/);
+});
