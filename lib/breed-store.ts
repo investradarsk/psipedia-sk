@@ -1646,13 +1646,13 @@ export async function createNotionWorkOnlyBreedDraft(input:{
   if(raw.length!==BREED_ROW_VALUE_COLUMNS.length)throw Error("BREED_SQL_ONLY_INSERT_COLUMNS_MISMATCH");
   const normalizedPage=input.pageId.replaceAll("-","").toLowerCase();
   const statement=db.prepare("INSERT INTO managed_breeds ("+columns.join(",")+") SELECT "+columns.map(()=>"?").join(",")+
-    " WHERE NOT EXISTS(SELECT 1 FROM managed_breeds WHERE slug=? OR lower(trim(name))=lower(trim(?)) OR (? IS NOT NULL AND fci_number=?))"+
-    " AND NOT EXISTS(SELECT 1 FROM admin_record_tombstones WHERE kind='breeds' AND (record_slug=? OR lower(trim(record_name))=lower(trim(?)) OR (? IS NOT NULL AND record_external_key=CAST(? AS TEXT))))"+
+    " WHERE NOT EXISTS(SELECT 1 FROM managed_breeds WHERE slug=? OR (? IS NOT NULL AND fci_number=?))"+
+    " AND NOT EXISTS(SELECT 1 FROM admin_record_tombstones WHERE kind='breeds' AND (record_slug=? OR (? IS NOT NULL AND record_external_key=CAST(? AS TEXT))))"+
     " AND NOT EXISTS(SELECT 1 FROM breed_notion_workcopy_links WHERE replace(lower(work_notion_page_id),'-','')=? OR replace(lower(original_notion_page_id),'-','')=?)"+
     " AND NOT EXISTS(SELECT 1 FROM breed_notion_sync WHERE replace(lower(notion_page_id),'-','')=?)"+
     " AND EXISTS(SELECT 1 FROM gemini_notion_review_locks WHERE notion_page_id=? AND owner=?)")
-    .bind(...raw,now,now,null,actor,actor,value.slug,value.name,value.fciNumber,value.fciNumber,
-      value.slug,value.name,value.fciNumber,value.fciNumber,normalizedPage,normalizedPage,normalizedPage,normalizedPage,input.lockOwnerPage);
+    .bind(...raw,now,now,null,actor,actor,value.slug,value.fciNumber,value.fciNumber,
+      value.slug,value.fciNumber,value.fciNumber,normalizedPage,normalizedPage,normalizedPage,normalizedPage,input.lockOwnerPage);
   const facts=input.controlled;
   const receipt=JSON.stringify(facts);
   const lookup="(SELECT id FROM managed_breeds WHERE slug=?)";

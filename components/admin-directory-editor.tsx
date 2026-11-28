@@ -1,5 +1,7 @@
 "use client";
 
+import { useAdminNotionSaveWarning } from "@/components/admin-notion-save-warning";
+
 import { AdminEditorSectionPager } from "@/components/admin-editor-section-pager";
 import { AdminRecordLifecycleActions } from "@/components/admin-record-lifecycle-actions";
 import { useProfileEditorSectionPager } from "@/components/admin-profile-editor-section-pager";
@@ -347,6 +349,7 @@ export function AdminDirectoryEditor({
   const [uploading, setUploading] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
+  const notionSaveWarning = useAdminNotionSaveWarning();
   const [formDirty, setFormDirtyState] = useState(false);
   const formEditRevisionRef = useRef(0);
   const setFormDirty = (next: boolean) => {
@@ -461,11 +464,9 @@ export function AdminDirectoryEditor({
     // Match Events: controlled native text fields own their value.
     // Compare the current React form against the last confirmed D1 snapshot.
     // No Lexical hydration, blur race, or auxiliary "edited" flag.
-    let reviewOnSave = false;
-    if (profileAuthority && profile && !notionDraft && !reviewed && !partnerOwner) {
-      reviewOnSave = window.confirm("Profil ešte nie je odkontrolovaný. Notion môže tvoje úpravy neskôr prepísať. Chceš uložiť a zároveň označiť profil ako Odkontrolované?");
-      if (!reviewOnSave && !window.confirm("Uložiť bez uzamknutia? Notion zostane autoritou tohto profilu.")) return;
-    }
+    const reviewOnSave = profileAuthority && profile && !notionDraft && !reviewed && !partnerOwner && (formDirty || nextStatus !== status)
+      ? await notionSaveWarning.choose() : false;
+    if (reviewOnSave === null) return;
     const submittedExcerpt = excerpt;
     const submittedDescription = description;
     const submittedRevision = formEditRevisionRef.current;
@@ -1021,6 +1022,7 @@ export function AdminDirectoryEditor({
   const categoryInfo = getDirectoryCategory(category);
   return (
     <form ref={formRef} inert={saving} aria-busy={saving} data-directory-profile-id={profile?.id ?? ""} data-admin-directory-editor noValidate data-hydrated="false" data-admin-form-system="v4" className={`admin-event-editor admin-directory-editor ${styles.editor}`} onSubmit={(event) => { event.preventDefault(); void save(status === "published" && !notionDraft ? "published" : "draft"); }}>
+      {notionSaveWarning.dialog}
       <AdminEditorSectionVisibility.Provider value={{ activeId: currentDirectorySection, mode: "switch" }}>
       <NotionDraftFields enabled={Boolean(notionDraft)} disabled={notionReadOnly || saving}>
 

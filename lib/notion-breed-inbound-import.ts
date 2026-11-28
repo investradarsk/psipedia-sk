@@ -1,4 +1,3 @@
-import { normalizeProfileIdentity } from "./directory-duplicate-audit.ts";
 import { prepareBreedMediaProofs, physicalBreedMediaValue } from "./notion-profile-owned-media.ts";
 import { acquireGeminiNotionLock } from "./gemini-notion-review-lock.ts";
 import { createNotionWorkOnlyBreedDraft, type ManagedBreedInput } from "./breed-store";
@@ -16,7 +15,7 @@ const pending="INBOUND_ID_PENDING";
 const rich=(value:string)=>({rich_text:[{text:{content:value}}]});
 
 /** The D1 mapping is provisional until the provider identity echoes.
- * A duplicate/old source never becomes a new breed. Remote PATCH only
+ * An already claimed or deleted source never becomes a new breed. Remote PATCH only
  * acknowledges the immutable ID and canonical slug, never editorial data.
  * Ambiguous local commits retain the existing durable page lock. */
 export async function importNewBreedWorkCopy(input:{
@@ -38,8 +37,7 @@ export async function importNewBreedWorkCopy(input:{
     return page;
   };
   if(await notionPageIsTombstoned(db,pageId))return "review-required";
-  const releaseAgenda=await acquireGeminiNotionLock(db,"notion-breed-workonly-import");
-  if(!releaseAgenda)throw Error("BREED_INBOUND_BUSY");
+  // The atomic canonical/mapping transaction is scoped to this page.
   let releasePage:Awaited<ReturnType<typeof acquireGeminiNotionLock>>=null;
   let uncertain=false;
   try{
@@ -60,14 +58,12 @@ export async function importNewBreedWorkCopy(input:{
       const decoded=readInboundBreedDraft(page,BREED_NOTION_SCHEMA);
       if(!decoded)return "not-ready";
       const draft:typeof decoded.payload&{image?:unknown;gallery?:unknown}=decoded.payload;
-      const duplicate=await db.prepare("SELECT 1 AS found FROM managed_breeds WHERE slug=? OR lower(trim(name))=lower(trim(?)) OR (? IS NOT NULL AND fci_number=?) "+
-        "UNION ALL SELECT 1 FROM admin_record_tombstones WHERE kind='breeds' AND (record_slug=? OR lower(trim(record_name))=lower(trim(?)) OR (? IS NOT NULL AND record_external_key=CAST(? AS TEXT))) LIMIT 1")
-        .bind(draft.slug,draft.name,draft.fciNumber,draft.fciNumber,draft.slug,draft.name,draft.fciNumber,draft.fciNumber).first<{found:number}>();
-      if(duplicate)return "review-required";
-      const names=await db.prepare("SELECT name FROM managed_breeds UNION ALL SELECT record_name AS name FROM admin_record_tombstones WHERE kind='breeds' LIMIT 5001").all<{name:string|null}>();
-      if(!names.success||names.results.length>5000)throw Error("BREED_DUPLICATE_SCAN_INCOMPLETE");
-      const normalizedName=normalizeProfileIdentity(draft.name);
-      if(normalizedName&&names.results.some(row=>normalizeProfileIdentity(row.name)===normalizedName))return "review-required";
+      // Slug and FCI are actual database identities. Similar names alone
+      // are advisory in the editor and never prevent a new independent draft.
+      const identityCollision=await db.prepare("SELECT 1 AS found FROM managed_breeds WHERE slug=? OR (? IS NOT NULL AND fci_number=?) "+
+        "UNION ALL SELECT 1 FROM admin_record_tombstones WHERE kind='breeds' AND (record_slug=? OR (? IS NOT NULL AND record_external_key=CAST(? AS TEXT))) LIMIT 1")
+        .bind(draft.slug,draft.fciNumber,draft.fciNumber,draft.slug,draft.fciNumber,draft.fciNumber).first<{found:number}>();
+      if(identityCollision)return "review-required";
       const media=await prepareBreedMediaProofs("image",draft.image??"","",bindings);
       const gallery=await prepareBreedMediaProofs("gallery",draft.gallery??[],[],bindings);
       const payload={...draft,image:physicalBreedMediaValue("image",draft.image??"",media),imageKey:media[0]?.key??null,
@@ -135,7 +131,6 @@ export async function importNewBreedWorkCopy(input:{
   }finally{
     if(!uncertain){
       if(releasePage)await releasePage();
-      await releaseAgenda();
     }
   }
 }
