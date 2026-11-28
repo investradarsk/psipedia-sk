@@ -229,7 +229,11 @@ test("unmapped Events/Help Notion webhook pages are imported through existing re
     "a Notion-claimed canonical ID is never imported as a new identity");
   assert.ok(mapped.includes("readyForCreate(input.definition.key, preview)"));
   assert.ok(mapped.includes("gemini_notion_created_pages"),
-    "only signed worker provenance may bypass human Ready");
+    "legacy Ready gate still requires signed worker provenance");
+  assert.ok(mapped.includes('input.bindings.NOTION_PROFILE_AUTHORITY_MODE==="validated-text"&&'));
+  assert.ok(mapped.includes("trustedGeminiSourceIsPrivateDraft(input.definition.key,preview)"));
+  assert.ok(mapped.includes("!readyForCreate(input.definition.key, preview) && !stagedPrivateDraft"),
+    "V3 private draft fast path must agree with canonical creation gate");
   const loop = sync.slice(sync.indexOf("for (const source of sources)"),
     sync.indexOf("// Import new Notion rows"));
   assert.ok(loop.includes("if (webhookNewPage) break"),
@@ -546,4 +550,13 @@ test("remote deletion receipt survives staged migration and remains review-only"
     assert.equal(row.last_error_code,"NOTION_REMOTE_DELETED");
     assert.equal(db.prepare("PRAGMA quick_check").get().quick_check,"ok");
   } finally { db.close(); }
+});
+
+
+test("V3 directory webhook skips Admin-owned noindex without rejecting changed siblings", async () => {
+  const sync = await readFile(new URL("../lib/notion-directory-sync.ts",import.meta.url),"utf8");
+  const handler = sync.slice(sync.indexOf("async function syncBreederEvent("));
+  assert.ok(handler.includes('.filter(path => bindings.NOTION_PROFILE_AUTHORITY_MODE!=="validated-text" || path!=="seo.noindex")'));
+  assert.ok(sync.includes('if (path === "seo.noindex" || (UNIFIED_DIRECTORY_LOCATION_FIELDS.has(path)'));
+  assert.ok(sync.includes('filter(path=>path!=="seo.noindex"&&'));
 });
