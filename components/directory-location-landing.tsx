@@ -79,9 +79,9 @@ export async function DirectoryLocationLandingPage({ landing }: { landing: Direc
           <section className={styles.contextSection}>
             <PublicContentShell variant="plain" className={styles.contextShell}>
               <PublicContextBanner
-                eyebrow="Mapa Psipedie"
-                title="Pozrite si služby a miesta aj na mape"
-                text="Mapa pomáha overiť polohu verejne dostupných profilov a nájsť ďalšie možnosti v okolí."
+                eyebrow="Hľadáš služby v okolí?"
+                title="Nájdi verejné profily na mape."
+                text=""
                 ctaLabel="Pozrieť mapu"
                 ctaHref="/mapa"
                 icon={<PawMark size={20} />}
