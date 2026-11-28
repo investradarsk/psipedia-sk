@@ -27,7 +27,7 @@ export const articlePromoRegistry = {
     ctaLabel: "Nájsť veterinára",
     icon: "medical",
     variants: [
-      { kicker: "Hľadáš veterinára?", headline: "Vyber si ambulanciu alebo kliniku v okolí.", body: "" },
+      { kicker: "Hľadáš veterinára?", headline: "Vyber si ambulanciu alebo kliniku v okolí.", body: "", ctaLabel: undefined },
       { kicker: "Veterinárna starostlivosť", headline: "Nájdi pracovisko podľa lokality.", body: "", ctaLabel: "Pozrieť veterinárov" },
       { kicker: "Potrebuješ veterinárne pracovisko?", headline: "Prezri si dostupné kontakty veterinárov.", body: "", ctaLabel: "Otvoriť adresár veterinárov" },
     ],
@@ -39,7 +39,7 @@ export const articlePromoRegistry = {
     ctaLabel: "Nájsť trénera",
     icon: "training",
     variants: [
-      { kicker: "Hľadáš trénera?", headline: "Vyber si trénera alebo psiu školu.", body: "" },
+      { kicker: "Hľadáš trénera?", headline: "Vyber si trénera alebo psiu školu.", body: "", ctaLabel: undefined },
       { kicker: "Potrebuješ pomoc s výcvikom?", headline: "Nájdi odborníka podľa zamerania.", body: "", ctaLabel: "Pozrieť trénerov" },
       { kicker: "Aký výcvik hľadáš?", headline: "Porovnaj ponuku trénerov a psích škôl.", body: "", ctaLabel: "Otvoriť výcvikové služby" },
     ],
@@ -51,7 +51,7 @@ export const articlePromoRegistry = {
     ctaLabel: "Pozrieť chovateľské stanice",
     icon: "breeding",
     variants: [
-      { kicker: "Hľadáš chovateľskú stanicu?", headline: "Nájdi chovateľa svojho plemena.", body: "" },
+      { kicker: "Hľadáš chovateľskú stanicu?", headline: "Nájdi chovateľa svojho plemena.", body: "", ctaLabel: undefined },
       { kicker: "Chovateľské stanice", headline: "Prezri si dostupné profily chovateľov.", body: "", ctaLabel: "Otvoriť adresár staníc" },
       { kicker: "Vyberáš šteniatko?", headline: "Nájdi stanice podľa plemena a lokality.", body: "", ctaLabel: "Nájsť chovateľskú stanicu" },
     ],
@@ -63,7 +63,7 @@ export const articlePromoRegistry = {
     ctaLabel: "Pozrieť chovateľské kluby",
     icon: "club",
     variants: [
-      { kicker: "Hľadáš chovateľský klub?", headline: "Nájdi klub svojho plemena.", body: "" },
+      { kicker: "Hľadáš chovateľský klub?", headline: "Nájdi klub svojho plemena.", body: "", ctaLabel: undefined },
       { kicker: "Kontakty na kluby", headline: "Prezri si profily chovateľských klubov.", body: "", ctaLabel: "Otvoriť kluby" },
       { kicker: "Zaujíma ťa chov?", headline: "Spoj sa s príslušným klubom.", body: "", ctaLabel: "Nájsť klub" },
     ],
@@ -75,7 +75,7 @@ export const articlePromoRegistry = {
     ctaLabel: "Pozrieť kynologické kluby",
     icon: "club",
     variants: [
-      { kicker: "Hľadáš kynologický klub?", headline: "Nájdi cvičisko alebo klub v okolí.", body: "" },
+      { kicker: "Hľadáš kynologický klub?", headline: "Nájdi cvičisko alebo klub v okolí.", body: "", ctaLabel: undefined },
       { kicker: "Výcvik a šport", headline: "Vyber si klub podľa lokality.", body: "", ctaLabel: "Nájsť klub" },
       { kicker: "Aktivity so psom", headline: "Objav kynologické kluby vo svojom okolí.", body: "", ctaLabel: "Otvoriť adresár klubov" },
     ],
@@ -87,7 +87,7 @@ export const articlePromoRegistry = {
     ctaLabel: "Pozrieť psie salóny",
     icon: "grooming",
     variants: [
-      { kicker: "Hľadáš psí salón?", headline: "Nájdi služby starostlivosti o psa.", body: "" },
+      { kicker: "Hľadáš psí salón?", headline: "Nájdi služby starostlivosti o psa.", body: "", ctaLabel: undefined },
       { kicker: "Úprava srsti", headline: "Vyber si salón vo svojom okolí.", body: "", ctaLabel: "Nájsť salón" },
       { kicker: "Pravidelná starostlivosť", headline: "Prezri si služby úpravy a hygieny.", body: "", ctaLabel: "Otvoriť salóny" },
     ],
@@ -99,7 +99,7 @@ export const articlePromoRegistry = {
     ctaLabel: "Nájsť fyzioterapiu",
     icon: "rehab",
     variants: [
-      { kicker: "Hľadáš fyzioterapiu pre psa?", headline: "Nájdi rehabilitačné pracovisko.", body: "" },
+      { kicker: "Hľadáš fyzioterapiu pre psa?", headline: "Nájdi rehabilitačné pracovisko.", body: "", ctaLabel: undefined },
       { kicker: "Rehabilitácia psa", headline: "Vyber si fyzioterapiu podľa lokality.", body: "", ctaLabel: "Pozrieť fyzioterapiu" },
       { kicker: "Potrebuje pes rehabilitáciu?", headline: "Prezri si fyzioterapeutické pracoviská.", body: "", ctaLabel: "Otvoriť adresár fyzioterapie" },
     ],
@@ -111,7 +111,7 @@ export const articlePromoRegistry = {
     ctaLabel: "Otvoriť mapu",
     icon: "map",
     variants: [
-      { kicker: "Hľadáš služby v okolí?", headline: "Objav miesta a profily na mape.", body: "" },
+      { kicker: "Hľadáš služby v okolí?", headline: "Objav miesta a profily na mape.", body: "", ctaLabel: undefined },
       { kicker: "Čo je v tvojom okolí?", headline: "Nájdi služby priamo na mape.", body: "", ctaLabel: "Pozrieť mapu" },
       { kicker: "Kam so psom?", headline: "Preskúmaj dostupné miesta na mape.", body: "", ctaLabel: "Zobraziť mapu" },
     ],
@@ -123,7 +123,7 @@ export const articlePromoRegistry = {
     ctaLabel: "Pozrieť podujatia",
     icon: "calendar",
     variants: [
-      { kicker: "Hľadáš podujatie so psom?", headline: "Objav výstavy, skúšky a športové akcie.", body: "" },
+      { kicker: "Hľadáš podujatie so psom?", headline: "Objav výstavy, skúšky a športové akcie.", body: "", ctaLabel: undefined },
       { kicker: "Čo sa deje?", headline: "Prezri si kalendár psích podujatí.", body: "", ctaLabel: "Otvoriť kalendár" },
       { kicker: "Plánuješ ďalšiu akciu?", headline: "Vyber si podujatie podľa termínu.", body: "", ctaLabel: "Nájsť podujatie" },
     ],
@@ -135,7 +135,7 @@ export const articlePromoRegistry = {
     ctaLabel: "Pozrieť psy na adopciu",
     icon: "adoption",
     variants: [
-      { kicker: "Hľadáš psa na adopciu?", headline: "Spoznaj psy, ktoré čakajú na domov.", body: "" },
+      { kicker: "Hľadáš psa na adopciu?", headline: "Spoznaj psy, ktoré čakajú na domov.", body: "", ctaLabel: undefined },
       { kicker: "Daj psovi šancu", headline: "Objav psy pripravené na adopciu.", body: "", ctaLabel: "Otvoriť adopcie" },
       { kicker: "Hľadáš nového parťáka?", headline: "Vyber si psa podľa veku či veľkosti.", body: "", ctaLabel: "Nájsť psa na adopciu" },
     ],
@@ -147,7 +147,7 @@ export const articlePromoRegistry = {
     ctaLabel: "Pozrieť útulky a organizácie",
     icon: "help",
     variants: [
-      { kicker: "Hľadáš útulok?", headline: "Nájdi organizácie, ktoré pomáhajú psom.", body: "" },
+      { kicker: "Hľadáš útulok?", headline: "Nájdi organizácie, ktoré pomáhajú psom.", body: "", ctaLabel: undefined },
       { kicker: "Útulky a organizácie", headline: "Prezri si kontakty a profily organizácií.", body: "", ctaLabel: "Otvoriť organizácie" },
       { kicker: "Chceš pomôcť psom?", headline: "Nájdi organizáciu, ktorú môžeš podporiť.", body: "", ctaLabel: "Nájsť organizáciu" },
     ],
@@ -159,7 +159,7 @@ export const articlePromoRegistry = {
     ctaLabel: "Pozrieť hlásenia",
     icon: "search",
     variants: [
-      { kicker: "Stratil sa ti pes?", headline: "Skontroluj hlásenia stratených a nájdených psov.", body: "" },
+      { kicker: "Stratil sa ti pes?", headline: "Skontroluj hlásenia stratených a nájdených psov.", body: "", ctaLabel: undefined },
       { kicker: "Našiel si psa?", headline: "Prezri si aktuálne hlásenia.", body: "", ctaLabel: "Otvoriť prehľad" },
       { kicker: "Pomôž psovi domov", headline: "Skontroluj hlásenia v prehľade.", body: "", ctaLabel: "Pozrieť stratené a nájdené psy" },
     ],
@@ -171,7 +171,7 @@ export const articlePromoRegistry = {
     ctaLabel: "Pozrieť plemená",
     icon: "breeds",
     variants: [
-      { kicker: "Vyberáš plemeno?", headline: "Porovnaj povahu a potreby plemien.", body: "" },
+      { kicker: "Vyberáš plemeno?", headline: "Porovnaj povahu a potreby plemien.", body: "", ctaLabel: undefined },
       { kicker: "Spoznaj plemená", headline: "Nájdi psa podľa svojho životného štýlu.", body: "", ctaLabel: "Otvoriť prehľad plemien" },
       { kicker: "Pred výberom psa", headline: "Zisti, čo jednotlivé plemená potrebujú.", body: "", ctaLabel: "Preskúmať plemená" },
     ],
@@ -183,7 +183,7 @@ export const articlePromoRegistry = {
     ctaLabel: "Pozrieť recenzie a testy",
     icon: "reviews",
     variants: [
-      { kicker: "Hľadáš skúsenosti?", headline: "Prezri si redakčné testy a recenzie.", body: "" },
+      { kicker: "Hľadáš skúsenosti?", headline: "Prezri si redakčné testy a recenzie.", body: "", ctaLabel: undefined },
       { kicker: "Rozhoduješ sa pred nákupom?", headline: "Porovnaj dostupné recenzie a testy.", body: "", ctaLabel: "Otvoriť recenzie" },
       { kicker: "Čo sa oplatí vybrať?", headline: "Pozri si testy produktov a hodnotenia.", body: "", ctaLabel: "Pozrieť hodnotenia" },
     ],
