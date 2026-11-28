@@ -378,8 +378,8 @@ export async function createManagedEshop(
   const now = new Date().toISOString();
   const publishedAt = status === "published" ? now : null;
   if((env as unknown as {NOTION_PROFILE_AUTHORITY_MODE?:string}).NOTION_PROFILE_AUTHORITY_MODE==="validated-text"){
-    const duplicate=await findProfileDuplicate(db,"eshops",{name,slug,website:websiteUrl});
-    if(duplicate)throw new EshopRatingError("Možná duplicita e-shopu #"+duplicate.id+". Najprv over existujúci profil.",409,"DUPLICATE_PROFILE_REVIEW");
+    const duplicate=await findProfileDuplicate(db,"eshops",{name,slug,website:websiteUrl}).catch(()=>null);
+    if(duplicate)console.warn("ESHOP_POSSIBLE_DUPLICATE",duplicate.id);
   }
 
   try {

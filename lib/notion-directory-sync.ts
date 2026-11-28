@@ -29,7 +29,8 @@ import { selectiveNotionProperties, sameNotionProperty, notionSystemMinuteDate }
 import {loadNotionCatalogRelationLookup,syncProfileCatalogRelation,projectCanonicalServiceRelation,type CatalogRelationLookup}
   from "./service-catalog-notion-relations";
 import { acquireGeminiNotionLock } from "./gemini-notion-review-lock";
-import { resolveGeminiPublicSlug } from "./gemini-public-slug";
+import { resolveGeminiPublicSlug, resolveInboundDraftSlug } from "./gemini-public-slug";
+import { upsertCanonicalPossibleDuplicateFlag } from "./canonical-draft-flags.ts";
 import type { ManagedDirectoryProfile } from "@/lib/directory";
 import {
   archiveManagedDirectoryProfile,
@@ -1132,6 +1133,7 @@ async function createProfileFromNotion(input: {
       requestedSlug: desired.slug, name: desired.name, city: desired.city, notionPageId: input.page.id,
     });
   }
+  if (input.bindings.NOTION_PROFILE_AUTHORITY_MODE==="validated-text") desired.slug=await resolveInboundDraftSlug(input.database,"directory",{requestedSlug:desired.slug,name:desired.name,notionPageId:input.page.id});
   const sourceImageUrl = externalSourceImageUrl(desired.imageUrl);
   const sourcePageUrl = propertyText(input.page, "Zdroj obrázka") || desired.websiteUrl || "";
   const imageAltText = propertyText(input.page, "Alt text obrázka") || desired.name;
@@ -4215,6 +4217,7 @@ export async function runNotionDirectorySyncSweep(input: {
       // Pilot covers existing linked IDs only: never create duplicate canonical profiles.
       if (!mapping && !staged && isDirectoryEventPilotCategory(propertyText(page, "Kategória"))) continue;
       if (!mapping && (notionProfileReadyForCreate(page, trustedGemini, staged) || operatorLegacy)) {
+        let duplicateIds: number[] = [];
         if (privateImport && !staged) {
           // Legacy imports retain their agenda lock; V3 locks only this page.
           releaseImport = await acquireGeminiNotionLock(input.database, "directory-import");
@@ -4226,16 +4229,13 @@ export async function runNotionDirectorySyncSweep(input: {
           const fresh=await fetchNotionPage(input.bindings,page.id);
           if(fresh.last_edited_time!==page.last_edited_time||fresh.archived||fresh.in_trash||!notionDirectoryPageBelongsToSource(fresh,dataSourceId)||propertyText(fresh,"Psipedia ID")||propertyCheckbox(fresh,"Odkontrolované"))throw Error("DIRECTORY_INBOUND_IDENTITY_CHANGED");
           const desired=notionSnapshot(fresh);
-          const slugDuplicate=desired.slug?await input.database.prepare("SELECT id FROM directory_profiles WHERE slug=? LIMIT 1").bind(desired.slug).first<{id:number}>():null;
-          const identityRows=await input.database.prepare("SELECT id,name,category,status,city,website_url,public_phone AS phone,public_email AS email,NULL AS additional_categories_json FROM directory_profiles ORDER BY id LIMIT 5001").all<DirectoryAuditRow>();
-          if(!identityRows.success||identityRows.results.length>5000)throw Error("DIRECTORY_DUPLICATE_SCAN_INCOMPLETE");
-          const duplicate=findDirectoryInboundDuplicate({name:desired.name,category:desired.category,status:"draft",city:desired.city,website_url:desired.websiteUrl,phone:desired.publicPhone,email:desired.publicEmail,additional_categories_json:null},identityRows.results);
-          if(slugDuplicate||duplicate){
-            summary.reviewRequired=(summary.reviewRequired??0)+1;
-            summary.duplicateCandidates=(summary.duplicateCandidates??0)+1;
-            await markPageError(input.bindings,fresh.id,Error("DIRECTORY_INBOUND_DUPLICATE_REVIEW"),fresh);
-            continue;
-          }
+          try {
+            const slugDuplicate=desired.slug?await input.database.prepare("SELECT id FROM directory_profiles WHERE slug=? LIMIT 1").bind(desired.slug).first<{id:number}>():null;
+            const identityRows=await input.database.prepare("SELECT id,name,category,status,city,website_url,public_phone AS phone,public_email AS email,NULL AS additional_categories_json FROM directory_profiles ORDER BY id LIMIT 5001").all<DirectoryAuditRow>();
+            const duplicate=identityRows.success?findDirectoryInboundDuplicate({name:desired.name,category:desired.category,status:"draft",city:desired.city,website_url:desired.websiteUrl,phone:desired.publicPhone,email:desired.publicEmail,additional_categories_json:null},identityRows.results):null;
+            duplicateIds=[slugDuplicate?.id,duplicate?.a.id,duplicate?.b.id].filter((id):id is number=>typeof id==="number"&&id>0&&id!==Number.MAX_SAFE_INTEGER);
+            if(duplicateIds.length) summary.duplicateCandidates=(summary.duplicateCandidates??0)+1;
+          } catch { console.warn("DIRECTORY_DUPLICATE_SCAN_UNAVAILABLE",fresh.id); }
           page=fresh;
         }
         importWriteUncertain = true;
@@ -4262,7 +4262,10 @@ export async function runNotionDirectorySyncSweep(input: {
           psipediaUpdatedAt: created.updatedAt,
           syncedAt,
         });
-        if (staged) importWriteUncertain = false;
+        if (staged) {
+          importWriteUncertain = false;
+          if(duplicateIds.length) await upsertCanonicalPossibleDuplicateFlag({entityType:"DIRECTORY",canonicalEntityId:created.id,candidateIds:duplicateIds,createdAt:syncedAt},input.database).catch(()=>undefined);
+        }
 
         if (trustedGemini) {
           const marked = await input.database.prepare(

@@ -1,3 +1,4 @@
+import { upsertCanonicalPossibleDuplicateFlag, type CanonicalDraftEntityType } from "./canonical-draft-flags.ts";
 import { profileDuplicateReason } from "./profile-duplicate-review.ts";
 import { ensureFirstProfileNotionCopy, acknowledgeInboundProfileIdentity, PROFILE_INBOUND_ID_PENDING } from "./notion-profile-first-create.ts";
 import { recoverHelpV2Field } from "./notion-help-v2-field-transport.ts";
@@ -22,7 +23,7 @@ import { prepareGeminiDraftFields } from "./gemini-draft-import-fields.ts";
 import { recordGeminiImportReviewNotes } from "./gemini-import-review-notes.ts";
 import { notionPageBelongsToDataSource } from "./notion-sync-page-ownership.ts";
 import { geminiImportAgenda } from "./gemini-notion-provenance.ts";
-import { resolveGeminiPublicSlug, type GeminiSlugAgenda } from "./gemini-public-slug.ts";
+import { resolveInboundDraftSlug, resolveGeminiPublicSlug, type GeminiSlugAgenda } from "./gemini-public-slug.ts";
 import { notionCategoryValue } from "../scripts/gemini-notion-category.mjs";
 import {
   loadNotionBulkEvents,
@@ -2170,8 +2171,8 @@ await requireVerifiedMappedNotionWriteback({
       continue;
     }
 
-    const duplicate = sourceDuplicateCandidate(page, input.definition, sources,staged);
-    if (duplicate) {
+    let duplicate = sourceDuplicateCandidate(page, input.definition, sources,staged);
+    if (duplicate && !staged) {
       summary.conflicts += 1;
       appendNotionReview(summary.reviewQueue, {
         entityId: null, notionPageId: page.id, reason: "DUPLICATE_CONFLICT",
@@ -2230,7 +2231,8 @@ await requireVerifiedMappedNotionWriteback({
         if (latest.last_edited_time !== page.last_edited_time)
           throw new Error("GEMINI_SAVED_REVISION_CHANGED");
         const liveSources = await input.definition.load(input.database);
-        if (sourceDuplicateCandidate(latest, input.definition, liveSources,staged)) {
+        duplicate = sourceDuplicateCandidate(latest, input.definition, liveSources,staged);
+        if (duplicate && !staged) {
           summary.conflicts += 1;
           continue;
         }
@@ -2238,12 +2240,15 @@ await requireVerifiedMappedNotionWriteback({
       const preparedFields = privateImport
         ? prepareGeminiDraftFields(input.definition.key, values)
         : { values, warnings: [] as string[] };
-      const draftValues = privateImport
+      let draftValues = privateImport
         ? { ...preparedFields.values, "Slug": await resolveGeminiPublicSlug(input.database, input.definition.key as GeminiSlugAgenda, {
           requestedSlug: clean(values["Slug"]),
           name: clean(values[input.definition.key === "adoptions" ? "Meno" : "Názov"]),
           city: clean(values["Mesto"]), notionPageId: page.id,
         }) } : values;
+      if (staged) draftValues = { ...draftValues, "Slug": await resolveInboundDraftSlug(input.database, input.definition.key as GeminiSlugAgenda, {
+        requestedSlug: clean(draftValues["Slug"]), name: clean(values[input.definition.key === "adoptions" ? "Meno" : "Názov"]), notionPageId: page.id,
+      }) };
       // Pure validation happens BEFORE the uncertain D1 INSERT window.
       // If it fails, finally releases both the page and category locks.
       if (privateImport && input.definition.key === "adoptions") {
@@ -2277,7 +2282,15 @@ await requireVerifiedMappedNotionWriteback({
       // The canonical INSERT and its one-to-one D1 mapping are now committed.
       // An identity acknowledgement or optional mirror can safely retry this
       // mapping; it no longer needs to retain the page lock in V3.
-      if (staged) importWriteStarted = false;
+      if (staged) {
+        importWriteStarted = false;
+        if (duplicate) {
+          const types: Partial<Record<string, CanonicalDraftEntityType>> = { events:"EVENT", organizations:"ORGANIZATION", adoptions:"ADOPTION", "lost-found":"LOST_FOUND", "help-cases":"HELP_ITEM" };
+          const entityType = types[input.definition.key];
+          const candidateIds = String(duplicate).split(/[, ]+/).map(Number).filter(id=>Number.isSafeInteger(id)&&id>0);
+          if (entityType && candidateIds.length) await upsertCanonicalPossibleDuplicateFlag({entityType,canonicalEntityId:entityId,candidateIds,createdAt:preWriteAt},input.database).catch(()=>undefined);
+        }
+      }
       // Signed Gemini provenance and review notes must be durable before any
       // optional Notion writeback, otherwise a 429 would leave a usable D1 draft
       // incorrectly labelled "waiting" and a retry could create duplicates.
