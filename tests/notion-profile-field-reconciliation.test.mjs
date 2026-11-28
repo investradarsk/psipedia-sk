@@ -1721,6 +1721,17 @@ test("authority reservation across all eight mapped agendas rejects missing raw 
       const reservation=await reserveUnifiedField({...input,direction:"pull",authorityProperty:{type:"rich_text",rich_text:[]},notion:present("")});
       assert.equal(reservation.value,"");
       await assertUnifiedReservationCurrent(database,reservation);
+      // The two production QA cases must permit real clears but reject an
+      // unrelated property type which also decodes to a blank.
+      const clearField=agenda==="directory"?"publicEmail":agenda==="help-cases"?"SEO title":null;
+      if(clearField){
+        const clearInput={...input,identity:{...identity,field:clearField},direction:"pull",notion:present("")};
+        for(const invalid of [undefined,{type:"select",select:null},{type:"rich_text",rich_text:[],has_more:true},{type:"rich_text",rich_text:[{plain_text:""}]}])
+          await assert.rejects(reserveUnifiedField({...clearInput,authorityProperty:invalid}),/INVALID_NOTION_FIELD/);
+        const clear=await reserveUnifiedField({...clearInput,authorityProperty:agenda==="directory"?{type:"email",email:null}:{type:"rich_text",rich_text:[]}});
+        assert.equal(clear.value,"");
+        assert.equal(clear.profileAuthority,true);
+      }
       if(type)db.prepare("INSERT INTO admin_entity_reviews VALUES(?,1,'now','admin')").run(type);
       else db.exec("INSERT INTO directory_profile_review_state VALUES(1,'now',0)");
       await assert.rejects(assertUnifiedReservationCurrent(database,reservation),/UNIFIED_FIELD_AUTHORITY_CHANGED/);
@@ -1746,6 +1757,17 @@ test("raw authority observations preserve typed blank, zero, false and exact lis
     [{type:"multi_select",multi_select:[{name:"Krmivo"},{name:"Krmivo"}]},["Krmivo","Krmivo"]],
     [{type:"multi_select",multi_select:[],has_more:true},[]],
   ]) assert.equal(verified(raw,present(value)),false);
+  for(const [agenda,field,allowed] of [
+    ["directory","publicEmail",["rich_text","email"]],
+    ["help-cases","SEO title",["rich_text"]],
+    ["help-cases","SEO popis",["rich_text"]],
+    ["help-cases","OG title",["rich_text"]],
+    ["help-cases","OG popis",["rich_text"]],
+  ]){
+    const identity={agenda,field,entityId:"1",pageId:"p"};
+    for(const cell of [{type:"rich_text",rich_text:[]},{type:"email",email:null},{type:"url",url:null},{type:"select",select:null},{type:"date",date:null}])
+      assert.equal(verified(cell,present(""),identity),allowed.includes(cell.type),agenda+" "+field+" "+cell.type);
+  }
 });
 
 

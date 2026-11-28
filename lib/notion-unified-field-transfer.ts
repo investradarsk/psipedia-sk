@@ -42,7 +42,7 @@ export async function reserveUnifiedField(input: {
             ? isVerifiedDirectoryFacetProperty(identity.field,input.authorityProperty,input.notion)
             : identity.agenda==="directory"&&identity.field==="serviceIds"
               ? isVerifiedDirectoryServiceRelation(input.authorityProperty,input.notion)
-              : isVerifiedAuthorityProperty(input.authorityProperty,input.notion),
+              : isVerifiedAuthorityProperty(input.authorityProperty,input.notion,identity),
     };
     const decision=decideUnifiedField({identity,baseline:null,notion:input.notion,psipedia:input.psipedia,profileAuthority:authority});
     if(old?.status==="PENDING"){
@@ -214,7 +214,7 @@ export function isVerifiedAuthorityText(raw:unknown,observation:FieldObservation
   const prop=raw as Record<string,unknown>;
   if(prop.type!=="rich_text"||prop.has_more===true||!Array.isArray(prop.rich_text)||prop.rich_text.length>=25)return false;
   const parts=prop.rich_text as Array<{plain_text?:unknown;type?:unknown}>;
-  if(parts.some(part=>!part||typeof part.plain_text!=="string"||part.type==="mention"))return false;
+  if(parts.some(part=>!part||typeof part.plain_text!=="string"||part.type!=="text"))return false;
   const normalize=(value:string)=>value.replace(/\r\n?/g,"\n").trim();
   return normalize(parts.map(part=>part.plain_text).join(""))===normalize(observation.value);
 }
@@ -222,11 +222,21 @@ export function isVerifiedAuthorityText(raw:unknown,observation:FieldObservation
 
 /** Verify the raw typed provider cell independently of any adapter fallback.
  * Domain validators still decide whether a value can be stored in D1. */
-export function isVerifiedAuthorityProperty(raw:unknown,observed:FieldObservation):boolean{
+export function isVerifiedAuthorityProperty(raw:unknown,observed:FieldObservation,identity?:FieldIdentity):boolean{
   if(!observed.present||!raw||typeof raw!=="object")return false;
   const prop=raw as Record<string,unknown>;
   const type=prop.type;
   if(typeof type!=="string"||prop.has_more===true||!Object.hasOwn(prop,type))return false;
+  // Match known canonical field contracts, not merely a provider value
+  // that happens to decode to an empty string. Directory contacts support
+  // their legacy typed cells and the current rich-text schema only.
+  if(identity?.agenda==="directory"){
+    const typedContacts:Record<string,string>={publicEmail:"email",publicPhone:"phone_number",websiteUrl:"url",facebookUrl:"url",instagramUrl:"url","seo.canonicalUrl":"url","seo.ogImage":"url"};
+    const legacy=Object.hasOwn(typedContacts,identity.field)?typedContacts[identity.field]:undefined;
+    if(legacy&&type!=="rich_text"&&type!==legacy)return false;
+    if(["excerpt","description","priceNote","seo.title","seo.description","seo.focusKeyword","seo.ogTitle","seo.ogDescription"].includes(identity.field)&&type!=="rich_text")return false;
+  }
+  if(identity?.agenda==="help-cases"&&["SEO title","SEO popis","OG title","OG popis"].includes(identity.field)&&type!=="rich_text")return false;
   const value=prop[type];
   const text=(v:unknown)=>typeof v==="string"?v.replace(/\r\n?/g,"\n").trim():null;
   if(type==="rich_text")return isVerifiedAuthorityText(raw,observed);

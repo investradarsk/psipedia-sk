@@ -129,7 +129,8 @@ export async function syncHelpV2Fields(input:Adapter){
       const fresh=await observe(input,field,kind,slug);
       if(fresh.revision!==observed.revision||!fresh.notion.present||!fresh.psipedia.present||
         fresh.notion.value!==observed.notion.value||fresh.psipedia.value!==observed.psipedia.value||
-        fresh.page.last_edited_time!==observed.page.last_edited_time)
+        fresh.page.last_edited_time!==observed.page.last_edited_time||
+        (reservation?.profileAuthority&&JSON.stringify(fresh.page.properties?.[field])!==JSON.stringify(observed.page.properties?.[field])))
         throw Error("HELP_V2_SOURCE_CHANGED");
       if(reservation)await assertUnifiedReservationCurrent(database,reservation);
       if(direction==="pull")await input.pull(field,value,observed.revision,reservation??undefined,media);
