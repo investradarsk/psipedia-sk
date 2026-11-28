@@ -30,6 +30,15 @@ function richText(value: unknown): string | null {
     : null;
 }
 
+/** Notion exposes system timestamps with minute precision. Keep D1 timestamps
+ * exact and normalize only the outbound technical projection, never user dates. */
+export function notionSystemMinuteDate(value: string | null | undefined): { date: { start: string } | null } {
+  if (!value) return { date: null };
+  const time = Date.parse(value);
+  if (!Number.isFinite(time)) throw Error("NOTION_SYSTEM_TIMESTAMP_INVALID");
+  return { date: { start: new Date(Math.floor(time / 60_000) * 60_000).toISOString() } };
+}
+
 export function sameNotionProperty(remote: unknown, desired: unknown): boolean {
   const old = obj(remote);
   const next = obj(desired);

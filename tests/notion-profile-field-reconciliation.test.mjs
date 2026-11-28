@@ -2199,3 +2199,20 @@ test("profile source aliases require the current agenda-scoped R2 object and exa
   assert.equal(await profileMediaSourceAlias("events",canonical,"https://psipedia.sk/images/test.jpg",bucket),canonical);
   assert.throws(()=>requireProfileMediaProof("events",source,{url:"/media/events/2026/asset.webp",key:"events/2026/asset.webp",sourceUrl:source+"?other"}));
 });
+
+
+test("V3 directory unlock exports system timestamps at Notion minute precision without weakening date equality",async()=>{
+  const {notionSystemMinuteDate,sameNotionProperty}=await import("../lib/notion-selective-property-patch.ts");
+  const canonical="2026-11-28T22:00:20.827Z";
+  const expected=notionSystemMinuteDate(canonical);
+  assert.deepEqual(expected,{date:{start:"2026-11-28T22:00:00.000Z"}});
+  assert.equal(sameNotionProperty({type:"date",date:{start:"2026-11-28T23:00:00.000+01:00"}},expected),true);
+  assert.equal(sameNotionProperty({type:"date",date:{start:"2026-11-28T22:01:00Z"}},expected),false);
+  assert.equal(sameNotionProperty({type:"date",date:{start:"2026-11-28T22:00:00Z"}},{date:{start:canonical}}),false);
+  assert.deepEqual(notionSystemMinuteDate(null),{date:null});
+  assert.throws(()=>notionSystemMinuteDate("invalid"),/NOTION_SYSTEM_TIMESTAMP_INVALID/);
+  const source=await readFile(new URL("../lib/notion-directory-sync.ts",import.meta.url),"utf8");
+  assert.match(source,/"Vytvorené Psipedia":notionSystemMinuteDate\(input\.profile\.createdAt\)/);
+  assert.match(source,/if\(stagedUnlock&&!sameNotionProperty\(current\.properties\?\.\["Posledný sync"\],adapted\["Posledný sync"\]\)\)/);
+  assert.match(source,/assertStagedDirectoryEcho\(page,adapted\)/);
+});
