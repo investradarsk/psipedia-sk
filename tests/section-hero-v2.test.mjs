@@ -104,7 +104,7 @@ test("events keep the safe managed CTA default while the public listing uses one
   assert.doesNotMatch(events, /Rýchle vstupy používajú existujúce verejné kategórie/);
   assert.doesNotMatch(events, /Vyberte si, čo vás zaujíma|landingCategories/);
   assert.doesNotMatch(events, /afterCalendar=\{/);
-  const organizer = events.indexOf('title="Organizujete podujatie?"');
+  const organizer = events.indexOf('eyebrow="Organizuješ podujatie?"');
   const categories = events.indexOf("data-event-category-navigation");
   const calendar = events.indexOf("<EventCalendar");
   const affiliate = events.indexOf("<AffiliateRotatingBanner");
