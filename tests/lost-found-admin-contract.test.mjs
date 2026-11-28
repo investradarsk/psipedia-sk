@@ -195,5 +195,6 @@ test("lost/found saves changed local instants with UTC offset and omits hidden o
   assert.equal(convert("2026-11-12T03:00","2026-11-11T01:00"),new Date("2026-11-12T03:00").toISOString());
   assert.match(editor,/lastSeenDateTime:state\.type==="LOST"\?editedLocalInstant\(state\.lastSeenDateTime,report\?lastPersistedStateRef\.current\.lastSeenDateTime:undefined\):undefined/);
   assert.match(store,/lastSeenDateTime: input\.lastSeenDateTime === undefined \? existing\.lastSeenDateTime : input\.lastSeenDateTime/);
+  assert.match(editor,/eventDate:report&&state\.eventDate===lastPersistedStateRef\.current\.eventDate\?undefined:state\.eventDate/);
   assert.match(store,/eventDate: input\.eventDate === undefined \? existing\.eventDate : input\.eventDate/);
 });
