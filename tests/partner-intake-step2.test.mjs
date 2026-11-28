@@ -50,7 +50,7 @@ test("published dog lists route to the signed-in draft editor, never the anonymo
   assert.match(listing, /\/partner\/koncepty\/novy\/najdeny/);
   assert.doesNotMatch(listing, /lostFoundSubmissionEnabled|stratene-a-najdene\/nahlasit/);
   assert.match(preset, /href: "\/partner\/koncepty\/novy\/nahlasit"/);
-  assert.match(preset, /Prihláste sa alebo si vytvorte účet/);
+  assert.match(preset, /Prihlás sa alebo si vytvor účet/);
 });
 
 test("all legacy Partner creation aliases defer authentication to the canonical page", () => {
