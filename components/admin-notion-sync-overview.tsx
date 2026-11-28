@@ -28,14 +28,14 @@ const helpEditors: Record<DeliveryCase["agenda"], string> = {
 function caseStatus(item: DeliveryCase): string {
   if (item.status === "PENDING") return "Čaká na Notion";
   if (item.status === "PROCESSING") return "Spracováva sa";
-  if (item.attempts >= 12 && item.errorCode === "NOTION_RETRY_FAILED") return "Trvalé zlyhanie – vyžaduje zásah";
+  if (item.attempts >= 12 && ["NOTION_RETRY_FAILED","NOTION_RETRY_PENDING"].includes(item.errorCode ?? "")) return "Trvalé zlyhanie – vyžaduje zásah";
   if (/CHANGED|CONFLICT|MISMATCH/.test(item.errorCode ?? "")) return "Konflikt – vyžaduje kontrolu";
   return "Ručná kontrola";
 }
 function caseAction(item: DeliveryCase): string {
   if (item.status === "PENDING" || item.status === "PROCESSING")
     return "Prenos čaká alebo prebieha; pri review lock môže byť pozastavený. Pred zásahom overiť aktuálny záznam.";
-  if (item.errorCode === "NOTION_RETRY_FAILED") return "Overiť prístup a dostupnosť Notionu; po oprave preveriť záznam.";
+  if (["NOTION_RETRY_FAILED","NOTION_RETRY_PENDING"].includes(item.errorCode ?? "")) return "Overiť prístup a dostupnosť Notionu; po oprave preveriť záznam.";
   if (/MAPPING|IDENTITY|CANONICAL_MISSING/.test(item.errorCode ?? ""))
     return "Overiť Psipedia ID, Notion väzbu a kanonický záznam.";
   if (/FIELD_CHANGED/.test(item.errorCode ?? ""))
@@ -310,7 +310,7 @@ export function AdminNotionSyncOverview({ view = "status" }: { view?: "status" |
       ) : null}
       {snapshot && view === "issues" ? (
         <>
-          <p className={styles.progress}>Zápis do D1 a doručenie do Notionu sú dva samostatné kroky. Stav REVIEW môže byť konflikt, ochranné zablokovanie alebo chyba prenosu; trvalé zlyhanie označujeme iba pri vyčerpaných opakovaniach NOTION_RETRY_FAILED.</p>
+          <p className={styles.progress}>Zápis do D1 a doručenie do Notionu sú dva samostatné kroky. Stav REVIEW môže byť konflikt, ochranné zablokovanie alebo chyba prenosu; trvalé zlyhanie označujeme pri vyčerpaných opakovaniach, nie pri dočasnej chybe.</p>
           {helpRows.some(row => row.delivery == null)
             ? <p role="status">Pre niektoré agendy nie je dostupná tabuľka outboxu alebo jej čítanie zlyhalo. Neznámy stav neznamená nula chýb.</p> : null}
           {cases.length ? <div className={styles.tableScroll}>
@@ -373,7 +373,7 @@ function QueueDiagnosticsView({queues,view}:{queues:NotionQueueDiagnostics;view:
   const inbox=queues.inbox, articles=queues.articles;
   return <div className={styles.details}>
     <h3>Čakajúce prenosy a upozornenia</h3>
-    <p>{inbox?`Notion → Admin: ${inbox.pending} čaká · ${inbox.processing} spracováva sa (z toho ${inbox.expired} po vypršaní zámku) · ${inbox.review} na kontrolu.`:"Front webhookov: neoverený."}</p>
+    <p>{inbox?`Notion → Admin: ${inbox.pending} čaká · ${inbox.processing} spracováva sa (z toho ${inbox.expired} po vypršaní zámku) · ${inbox.review} na kontrolu (z toho ${inbox.exhausted ?? "?"} po vyčerpaní pokusov).`:"Front webhookov: neoverený."}</p>
     <p>{articles?`Články Admin → Notion: ${articles.pending} čaká · ${articles.processing} spracováva sa · ${articles.expired} prerušených.`:"Redakčný outbox: neoverený."}</p>
     {inbox&&inbox.deleted>0?<p role="alert" className="admin-message admin-message--error">Vymazané stránky v Notione: {inbox.deleted} evidovaných upozornení. Údaje v D1 zostávajú; over mapovanie pred ďalším prenosom.</p>:null}
     {!queues.mappingAvailable?<p role="status">Mapovanie nie je úplne overené. Odkazy na editory webhookov môžu chýbať.</p>:null}
@@ -381,7 +381,7 @@ function QueueDiagnosticsView({queues,view}:{queues:NotionQueueDiagnostics;view:
       <table className={styles.table}>
         <thead><tr><th>Agenda / záznam</th><th>Smer</th><th>Stav</th><th>Dôvod</th><th>Posledná evidencia</th><th>Ďalší pokus</th></tr></thead>
         <tbody>{queues.issues.map((item,index)=><tr key={item.source+":"+index}>
-          <td>{item.agenda?unifiedLabels[item.agenda]??item.agenda:item.mappingState==="AMBIGUOUS"?"Nejednoznačné mapovanie":item.mappingState==="MISSING"?"Bez mapovania":"Mapovanie neoverené"}{" "}{item.editorHref?<Link href={item.editorHref} prefetch={false}>#{item.entityId}</Link>:item.entityId?"#"+item.entityId:null}</td>
+          <td>{item.agenda?unifiedLabels[item.agenda]??item.agenda:item.mappingState==="AMBIGUOUS"?"Nejednoznačné mapovanie":item.mappingState==="MISSING"?"Bez mapovania":"Mapovanie neoverené"}{" "}{item.editorHref?<Link href={item.editorHref} prefetch={false}>#{item.entityId}</Link>:item.entityId?"#"+item.entityId:null}{item.agenda&&item.mappingState==="UNKNOWN"?" · neúplne overené mapovanie":null}</td>
           <td>{item.source==="webhook"?"Notion → Admin":"Admin → Notion"}</td>
           <td>{item.state==="REVIEW"?"Na kontrolu":item.state==="PROCESSING"?"Spracováva sa":"Čaká"}{item.attempts===null?"":" · pokusov "+item.attempts}</td>
           <td>{unifiedReasonLabels[item.reason]??item.reason}</td>

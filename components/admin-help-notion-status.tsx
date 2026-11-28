@@ -7,9 +7,9 @@ type Agenda = "organizations" | "adoptions" | "help-cases" | "lost-found";
 type State = "synced" | "pending" | "review" | "disabled" | "unlinked" | "setup";
 
 const captions: Record<State,string> = {
-  synced: "Synchronizácia potvrdená",
-  pending: "Uložené v D1 · čaká sa na Notion (automatické opakovanie)",
-  review: "Zmena je v D1, Notion vyžaduje kontrolu konfliktu",
+  synced: "Evidované prenosy potvrdené",
+  pending: "Uložené v D1 · prenos zatiaľ nepotvrdený",
+  review: "Údaje sú v D1 · synchronizácia vyžaduje kontrolu",
   disabled: "Synchronizácia je pre tento profil pozastavená",
   unlinked: "Profil čaká na vytvorenie alebo prepojenie v Notione",
   setup: "Čaká sa na zapnutie databázovej fronty Notion",

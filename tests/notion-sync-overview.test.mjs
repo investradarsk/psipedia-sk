@@ -277,6 +277,7 @@ test("Help delivery statuses are based on the durable outbox and never infer con
   assert.equal(notionDeliveryState({ status:"PROCESSING",attempts:3,errorCode:null }),"IN_PROGRESS");
   assert.equal(notionDeliveryState({ status:"REVIEW",attempts:1,errorCode:"NOTION_FIELD_CHANGED" }),"CONFLICT");
   assert.equal(notionDeliveryState({ status:"REVIEW",attempts:12,errorCode:"NOTION_RETRY_FAILED" }),"PERMANENT_FAILURE");
+  assert.equal(notionDeliveryState({ status:"REVIEW",attempts:39,errorCode:"NOTION_RETRY_PENDING" }),"PERMANENT_FAILURE");
   assert.equal(notionDeliveryState({ status:"REVIEW",attempts:11,errorCode:"NOTION_RETRY_FAILED" }),"CONFLICT");
 
   const {db, statements} = mockDb(

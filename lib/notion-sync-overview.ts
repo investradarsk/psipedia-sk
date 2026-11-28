@@ -59,7 +59,7 @@ export function notionDeliveryState(item: Pick<NotionDeliveryItem, "status" | "a
   "AWAITING_NOTION" | "IN_PROGRESS" | "CONFLICT" | "PERMANENT_FAILURE" {
   if (item.status === "PENDING") return "AWAITING_NOTION";
   if (item.status === "PROCESSING") return "IN_PROGRESS";
-  return item.attempts >= 12 && item.errorCode === "NOTION_RETRY_FAILED"
+  return item.attempts >= 12 && ["NOTION_RETRY_FAILED","NOTION_RETRY_PENDING"].includes(item.errorCode ?? "")
     ? "PERMANENT_FAILURE" : "CONFLICT";
 }
 
@@ -225,14 +225,14 @@ export async function readNotionSyncOverview(db: D1Database): Promise<NotionOver
     try {
       const totals = await db.prepare(
         "SELECT agenda,status,COUNT(*) AS count," +
-        "SUM(CASE WHEN status='REVIEW' AND attempts>=12 AND error_code='NOTION_RETRY_FAILED' " +
+        "SUM(CASE WHEN status='REVIEW' AND attempts>=12 AND error_code IN ('NOTION_RETRY_FAILED','NOTION_RETRY_PENDING') " +
         "THEN 1 ELSE 0 END) AS permanent FROM notion_help_admin_writeback_outbox " +
         "GROUP BY agenda,status",
       ).all<{agenda:string;status:string;count:number;permanent:number}>();
       const details = await db.prepare(
         "SELECT agenda,entity_id,status,attempts,error_code,updated_at " +
         "FROM notion_help_admin_writeback_outbox " +
-        "ORDER BY CASE WHEN status='REVIEW' AND attempts>=12 AND error_code='NOTION_RETRY_FAILED' THEN 0 " +
+        "ORDER BY CASE WHEN status='REVIEW' AND attempts>=12 AND error_code IN ('NOTION_RETRY_FAILED','NOTION_RETRY_PENDING') THEN 0 " +
         "WHEN status='REVIEW' THEN 1 ELSE 2 END,updated_at DESC LIMIT 51",
       ).all<{agenda:string;entity_id:number;status:string;attempts:number;error_code:string|null;updated_at:number}>();
       if (!Array.isArray(totals.results) || !Array.isArray(details.results)) throw Error("OUTBOX_EVIDENCE_UNAVAILABLE");
