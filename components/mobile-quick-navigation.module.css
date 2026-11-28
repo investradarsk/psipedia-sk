@@ -1,11 +1,11 @@
 .bar { display: none; }
 
 @media (max-width: 620px) {
-  :global(body:has([data-mobile-quick-navigation])) {
+  :global(body):has(.bar) {
     --ps-mobile-quick-nav-height: 68px;
     padding-bottom: calc(var(--ps-mobile-quick-nav-height) + env(safe-area-inset-bottom, 0px));
   }
-  :global(html:has([data-mobile-quick-navigation])) {
+  :global(html):has(.bar) {
     scroll-padding-bottom: calc(68px + env(safe-area-inset-bottom, 0px));
   }
   .bar {
