@@ -183,6 +183,34 @@ test("partial retries have stable preimage and target block fingerprints", () =>
   assert.equal(notionEditorialPropertyText({ rich_text: rich("SEO názov") }, "rich_text"), "SEO názov");
 });
 
+test("existing draft source, affiliate, gallery and related blocks stay in the manifest lane without V3",async()=>{
+  const sync=await readFile(new URL("../lib/notion-article-sync.ts",import.meta.url),"utf8");
+  // Execute the actual projection and manifest layout helpers, not a separate implementation.
+  const helpers=sync.slice(sync.indexOf("function manifestOwned("),sync.indexOf("function manifestCodeText("))+
+    sync.slice(sync.indexOf("function manifestComparable("),sync.indexOf("function manifestRichText("));
+  const compiled=ts.transpileModule(helpers+"\nexport { stagedNativeArticleProjection,manifestLayout };",{
+    compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}
+  }).outputText;
+  const {stagedNativeArticleProjection,manifestLayout}=await import(asUrl(compiled));
+  const a=article();
+  const specials=[
+    {id:"notion-manifest-test-1",type:"source",title:"Zdroj",url:"https://example.org/"},
+    {id:"notion-manifest-test-2",type:"cta",label:"Affiliate",url:"https://example.org/shop"},
+    {id:"notion-manifest-test-3",type:"gallery",images:[]},
+    {id:"notion-manifest-test-4",type:"related",items:[]}
+  ];
+  a.blocks.push(...specials,{id:"local-promo",type:"psipedia-promo"});
+  const before=structuredClone(a);
+  a.blocks[1].content="Nový odsek.";
+  const plan=build(stagedNativeArticleProjection(a));
+  assert.deepEqual(plan.blocks.map(b=>b.id),["p"]);
+  assert.deepEqual(manifestLayout(a.blocks),manifestLayout(before.blocks));
+  assert.equal(manifestLayout(a.blocks).length,4);
+  assert.equal(a.blocks.length,7);
+  assert.match(sync,/const manifestLane=staged\|\|\[article\.blocks,args\.before\?\.blocks,current\.blocks\]/);
+  assert.match(sync,/const scope=manifestLane\?articleEditorialScope/);
+  assert.match(sync,/plan\.scope\?\.body\|\|plan\.manifest\|\|plan\.manifestCreate/);
+});
 test("source contracts: outbox, content gating, no-publish and post-commit integration", async () => {
   const [sync, route, migration] = await Promise.all([
     readFile(new URL("../lib/notion-article-sync.ts", import.meta.url), "utf8"),
