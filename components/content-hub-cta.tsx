@@ -45,8 +45,8 @@ export function ContentHubCta({ cta }: { cta: ContentHubCtaDecision }) {
           headingClassName={styles.headline}
           copyClassName={styles.copy}
           actionsClassName={styles.actions}
-          title={cta.headline}
-          description={description}
+          eyebrow={cta.headline}
+          title={cta.text}
           actions={actions}
         />
       )}
