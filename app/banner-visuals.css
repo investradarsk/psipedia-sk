@@ -491,6 +491,11 @@
     flex: none;
   }
   .ps-public-banner-frame[data-banner-visual][data-banner-size]:not([data-banner-semantic="urgent"]):not(.is-sponsored):has(> [data-public-banner-content], > div)
+    > [data-ps-banner-art]::before {
+    /* The wide wave SVG distorts when stretched across a compact banner. */
+    display: none;
+  }
+  .ps-public-banner-frame[data-banner-visual][data-banner-size]:not([data-banner-semantic="urgent"]):not(.is-sponsored):has(> [data-public-banner-content], > div)
     > [data-ps-banner-art]::after {
     top: 12px;
     right: 14px;
@@ -525,6 +530,11 @@
       width: auto;
       height: auto;
       flex: none;
+    }
+    .ps-public-banner-frame[data-banner-visual][data-banner-size]:not([data-banner-semantic="urgent"]):not(.is-sponsored):has(> [data-public-banner-content])
+      > [data-ps-banner-art]::before {
+      /* The wide wave SVG distorts when stretched across a compact banner. */
+      display: none;
     }
     .ps-public-banner-frame[data-banner-visual][data-banner-size]:not([data-banner-semantic="urgent"]):not(.is-sponsored):has(> [data-public-banner-content])
       > [data-ps-banner-art]::after {
