@@ -53,11 +53,20 @@ type EditorState = {
 const initial = (r?: AdminDogReport): EditorState => ({
   gallery: r?.gallery ?? [],
   type:r?.type||"LOST",status:r?.status||"DRAFT",slug:r?.slug||"",dogName:r?.dogName||"",sex:r?.sex||"UNKNOWN",breedId:r?.breedId?String(r.breedId):"",breed:r?.breed||"",breedUnknown:r?.breedUnknown||false,color:r?.color||"",approximateAge:r?.approximateAge||"",size:r?.size||"UNKNOWN",
-  shortDescription:r?.shortDescription||"",description:r?.description||"",distinguishingMarks:r?.distinguishingMarks||"",collarDescription:r?.collarDescription||"",chipped:r?.chipped||"UNKNOWN",mainImage:r?.mainImage||"",mainImageKey:r?.mainImageKey||"",thumbnailImageDisplay:r?.thumbnailImageDisplay??null,detailImageDisplay:r?.detailImageDisplay??null,eventDate:r?.eventDate||"",lastSeenDateTime:r?.lastSeenDateTime?toLocalInput(r.lastSeenDateTime):"",
+  shortDescription:r?.shortDescription||"",description:r?.description||"",distinguishingMarks:r?.distinguishingMarks||"",collarDescription:r?.collarDescription||"",chipped:r?.chipped||"UNKNOWN",mainImage:r?.mainImage||"",mainImageKey:r?.mainImageKey||"",thumbnailImageDisplay:r?.thumbnailImageDisplay??null,detailImageDisplay:r?.detailImageDisplay??null,eventDate:r?.eventDate?.slice(0,10)||"",lastSeenDateTime:r?.lastSeenDateTime?toLocalInput(r.lastSeenDateTime):"",
   region:r?.region||"",district:r?.district||"",city:r?.city||"",locationDescription:r?.locationDescription||"",publicLatitude:r?.publicLatitude===null||r?.publicLatitude===undefined?"":String(r.publicLatitude),publicLongitude:r?.publicLongitude===null||r?.publicLongitude===undefined?"":String(r.publicLongitude),publicLocationPrecision:r?.publicLocationPrecision||"MUNICIPALITY",
   contactName:r?.contactName||"",contactPhone:r?.contactPhone||"",contactEmail:r?.contactEmail||"",publicContactNote:r?.publicContactNote||"",publicPhone:r?.publicPhone||"",publicEmail:r?.publicEmail||"",publicWebsiteUrl:r?.publicWebsiteUrl||"",publicFacebookUrl:r?.publicFacebookUrl||"",publicInstagramUrl:r?.publicInstagramUrl||"",source:r?.source||"EDITORIAL",sourceUrl:r?.sourceUrl||"",expiresAt:r?.expiresAt?toLocalInput(r.expiresAt):"",duplicateOfId:r?.duplicateOfId?String(r.duplicateOfId):"",duplicateReason:r?.duplicateReason||"",internalNote:r?.internalNote||"",
 });
 function toLocalInput(value:string){const d=new Date(value);if(Number.isNaN(d.getTime()))return "";const z=new Date(d.getTime()-d.getTimezoneOffset()*60000);return z.toISOString().slice(0,16)}
+// datetime-local is a browser-local wall time; never send it to the UTC Worker
+// without an explicit offset. An unchanged/hidden field is not an edit.
+function editedLocalInstant(value:string,previous:string|undefined):string|null|undefined{
+  if(value===previous)return undefined;
+  if(!value)return null;
+  const instant=new Date(value);
+  if(!Number.isFinite(instant.getTime()))throw Error("Neplatný dátum alebo čas.");
+  return instant.toISOString();
+}
 function slugify(v:string){return v.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-+|-+$/g,"").slice(0,100)}
 
 const transitionLabel: Record<LostFoundStatus, string> = {
@@ -111,9 +120,9 @@ export function AdminLostFoundEditor({ report, breeds, initialReview=null, autom
     try{
       const payload={
         gallery:state.gallery,type:state.type,status:report?status:"DRAFT",slug:state.slug,dogName:state.dogName,sex:state.sex,breedId:state.breedId||null,breed:state.breed,breedUnknown:state.breedUnknown,color:state.color,approximateAge:state.approximateAge,size:state.size,
-        shortDescription:state.shortDescription,description:state.description,distinguishingMarks:state.distinguishingMarks,collarDescription:state.collarDescription,chipped:state.chipped,mainImage:state.mainImage||null,mainImageKey:state.mainImageKey||null,thumbnailImageDisplay:state.thumbnailImageDisplay,detailImageDisplay:state.detailImageDisplay,eventDate:state.eventDate,lastSeenDateTime:state.lastSeenDateTime||null,
+        shortDescription:state.shortDescription,description:state.description,distinguishingMarks:state.distinguishingMarks,collarDescription:state.collarDescription,chipped:state.chipped,mainImage:state.mainImage||null,mainImageKey:state.mainImageKey||null,thumbnailImageDisplay:state.thumbnailImageDisplay,detailImageDisplay:state.detailImageDisplay,eventDate:state.eventDate,lastSeenDateTime:state.type==="LOST"?editedLocalInstant(state.lastSeenDateTime,report?lastPersistedStateRef.current.lastSeenDateTime:undefined):undefined,
         region:state.region,district:state.district,city:state.city,locationDescription:state.locationDescription,publicLatitude:state.publicLatitude||null,publicLongitude:state.publicLongitude||null,publicLocationPrecision:state.publicLocationPrecision,
-        contactName:state.contactName||null,contactPhone:state.contactPhone||null,contactEmail:state.contactEmail||null,publicContactNote:state.publicContactNote,publicPhone:state.publicPhone,publicEmail:state.publicEmail,publicWebsiteUrl:state.publicWebsiteUrl,publicFacebookUrl:state.publicFacebookUrl,publicInstagramUrl:state.publicInstagramUrl,source:state.source,sourceUrl:state.sourceUrl||null,expiresAt:state.expiresAt||null,internalNote:state.internalNote,
+        contactName:state.contactName||null,contactPhone:state.contactPhone||null,contactEmail:state.contactEmail||null,publicContactNote:state.publicContactNote,publicPhone:state.publicPhone,publicEmail:state.publicEmail,publicWebsiteUrl:state.publicWebsiteUrl,publicFacebookUrl:state.publicFacebookUrl,publicInstagramUrl:state.publicInstagramUrl,source:state.source,sourceUrl:state.sourceUrl||null,expiresAt:editedLocalInstant(state.expiresAt,report?lastPersistedStateRef.current.expiresAt:undefined),internalNote:state.internalNote,
       };
       const res=await fetch(report?`/api/admin/lost-found/${report.id}`:"/api/admin/lost-found",{method:report?"PUT":"POST",headers:{"content-type":"application/json"},body:JSON.stringify(report?{...payload,expectedUpdatedAt:lastPersistedRevisionRef.current,reviewOnSave:Boolean(review&&!review.reviewed&&lockWithSave)}:payload)});
       const data=await res.json() as {report?:AdminDogReport;error?:string;review?:{reviewed:boolean;reviewedAt:string}|null};

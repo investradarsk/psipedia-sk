@@ -670,6 +670,9 @@ export async function updateAdminDogReport(id: number, input: ManagedDogReportIn
   const clean = await cleanInput(database, {
     ...input, gallery: input.gallery === undefined ? existing.gallery : input.gallery,
     status: requestedStatus,
+    eventDate: input.eventDate === undefined ? existing.eventDate : input.eventDate,
+    lastSeenDateTime: input.lastSeenDateTime === undefined ? existing.lastSeenDateTime : input.lastSeenDateTime,
+    expiresAt: input.expiresAt === undefined ? existing.expiresAt : input.expiresAt,
     // An unrelated Notion event must never silently clear Admin-approved public contacts.
     publicPhone: input.publicPhone ?? existing.publicPhone,
     publicEmail: input.publicEmail ?? existing.publicEmail,

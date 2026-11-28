@@ -183,3 +183,17 @@ test("stale lost and found links use the last filtered page in both admin lists"
     Object.assign(env, previous);
   }
 });
+
+test("lost/found saves changed local instants with UTC offset and omits hidden or unchanged times", async () => {
+  const editor = await readFile(new URL("../components/admin-lost-found-editor.tsx", import.meta.url), "utf8");
+  const store = await readFile(new URL("../lib/lost-found-dog-store.ts", import.meta.url), "utf8");
+  const helper=section(editor,"function editedLocalInstant(","function slugify(");
+  const executable=helper.replace("value:string,previous:string|undefined):string|null|undefined","value,previous)");
+  const convert=new Function(executable+";return editedLocalInstant;")();
+  assert.equal(convert("2026-11-11T01:00","2026-11-11T01:00"),undefined);
+  assert.equal(convert("","2026-11-11T01:00"),null);
+  assert.equal(convert("2026-11-12T03:00","2026-11-11T01:00"),new Date("2026-11-12T03:00").toISOString());
+  assert.match(editor,/lastSeenDateTime:state\.type==="LOST"\?editedLocalInstant\(state\.lastSeenDateTime,report\?lastPersistedStateRef\.current\.lastSeenDateTime:undefined\):undefined/);
+  assert.match(store,/lastSeenDateTime: input\.lastSeenDateTime === undefined \? existing\.lastSeenDateTime : input\.lastSeenDateTime/);
+  assert.match(store,/eventDate: input\.eventDate === undefined \? existing\.eventDate : input\.eventDate/);
+});
