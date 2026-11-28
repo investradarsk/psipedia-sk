@@ -392,10 +392,10 @@ function HubCallout({ sectionSlug, subpage }: { sectionSlug: EditorialSectionSlu
     >
       <PublicBannerContent
         icon={<PublicIcon icon={config.icon} size="lg" className={styles.calloutIcon} />}
-        eyebrow={config.eyebrow}
-        title={config.title}
+        eyebrow={config.urgent ? config.eyebrow : config.title}
+        title={config.urgent ? config.title : config.description}
         headingId={`${sectionSlug}-hub-callout`}
-        description={config.description}
+        description={config.urgent ? config.description : undefined}
         actions={config.actions.map((action) => (
           <PublicActionLink
             href={action.href}
