@@ -1,4 +1,5 @@
 import { env } from "cloudflare:workers";
+import { readProfileDuplicateById, type ProfileDuplicateAgenda } from "./profile-duplicate-review.ts";
 
 export type CanonicalDraftEntityType =
   | "EVENT"
@@ -126,10 +127,20 @@ export async function getCanonicalDraftDuplicateWarning(
   databaseInput?: CanonicalDraftFlagDatabase,
 ): Promise<CanonicalDraftDuplicateWarning | null> {
   const flag = await getCanonicalDraftFlag(entityType, canonicalEntityId, "POSSIBLE_DUPLICATE", databaseInput);
-  if (!flag) return null;
+  if (!flag) {
+    const agendas:Record<CanonicalDraftEntityType,ProfileDuplicateAgenda>={EVENT:"events",ORGANIZATION:"organizations",HELP_ITEM:"help-cases",ADOPTION:"adoptions",FOSTER:"help-cases",LOST_FOUND:"lost-found",DIRECTORY:"directory"};
+    return getLiveProfileDuplicateWarning(agendas[entityType],canonicalEntityId,databaseInput);
+  }
   return {
     reason: "Koncept je označený na kontrolu možnej duplicity.",
     sourceUrl: flag.details.sourceUrl,
     candidates: flag.details.candidateIds.map((id) => ({ id, href: null })),
   };
+}
+
+/** Read-only advisory; no mutation or publication dependency. */
+export async function getLiveProfileDuplicateWarning(agenda:ProfileDuplicateAgenda,id:number,databaseInput?:CanonicalDraftFlagDatabase):Promise<CanonicalDraftDuplicateWarning|null>{
+  if((env as unknown as {NOTION_PROFILE_AUTHORITY_MODE?:string}).NOTION_PROFILE_AUTHORITY_MODE!=="validated-text")return null;
+  const duplicate=await readProfileDuplicateById(database(databaseInput) as D1Database,agenda,id);
+  return duplicate?{reason:duplicate.reason,sourceUrl:null,candidates:[{id:duplicate.id,href:null}]}:null;
 }

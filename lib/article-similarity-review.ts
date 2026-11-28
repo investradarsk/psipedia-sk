@@ -59,7 +59,7 @@ const select="SELECT id,title,status,excerpt,intro,takeaway,CASE WHEN length(blo
 /** Keyset pagination keeps each D1 response bounded. No network or AI calls,
  * no content is returned in a report. Oversize/invalid articles are explicit
  * incomplete evidence, never silently reported as fully checked. */
-export async function findSimilarArticles(db:D1Database,input:ArticleIdentity):Promise<ArticleSimilarityReport>{
+export async function findSimilarArticles(db:D1Database,input:ArticleIdentity,options:{titlesOnly?:boolean}={}):Promise<ArticleSimilarityReport>{
  const wanted=signature(input),matches=new Map<number,Candidate>();
  // All titles (bounded separately) and the latest 1,000 bodies. A growing
  // archive must not permanently stop new drafts at the body review ceiling.
@@ -71,8 +71,8 @@ export async function findSimilarArticles(db:D1Database,input:ArticleIdentity):P
   const match=compare(wanted,signature(row));
   if(match)matches.set(row.id,{...row,...match});
  }
- let before=Number.MAX_SAFE_INTEGER,scanned=0,bodyIncomplete=false;
- while(scanned<MAX_ROWS){
+ let before=Number.MAX_SAFE_INTEGER,scanned=0,bodyIncomplete=options.titlesOnly===true;
+ while(!options.titlesOnly&&scanned<MAX_ROWS){
   const limit=Math.min(20,MAX_ROWS-scanned);
   const res=await db.prepare(select+" WHERE id<? ORDER BY id DESC LIMIT ?").bind(before,limit).all<Row>();
   if(!res.success||!Array.isArray(res.results))throw Error("ARTICLE_SIMILARITY_UNAVAILABLE");

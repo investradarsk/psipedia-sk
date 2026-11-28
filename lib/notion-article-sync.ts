@@ -3171,10 +3171,10 @@ async function syncOneNotionPage(
     throw new Error("ARTICLE_CREATE_REQUIRES_READY");
   }
   if(staged){
-    const similarity=await findSimilarArticles(database,basePayload);
-    const duplicate=strongArticleDuplicate(similarity);
-    if(duplicate)throw Error("ARTICLE_DUPLICATE_REVIEW_REQUIRED: #"+duplicate.id+" "+duplicate.reason);
-    if(similarity.incomplete)throw Error("ARTICLE_SIMILARITY_SCAN_INCOMPLETE");
+    const similarity=await findSimilarArticles(database,basePayload).catch(()=>null);
+    const duplicate=similarity?strongArticleDuplicate(similarity):null;
+    if(duplicate)console.warn("ARTICLE_POSSIBLE_DUPLICATE",{notionPageId:page.id,candidateId:duplicate.id});
+    if(!similarity||similarity.incomplete)console.warn("ARTICLE_SIMILARITY_SCAN_INCOMPLETE",{notionPageId:page.id});
   }
   const prepared = await prepareNotionMainImage(bindings, page, basePayload);
   let created: Awaited<ReturnType<typeof createManagedArticle>> | null = null;

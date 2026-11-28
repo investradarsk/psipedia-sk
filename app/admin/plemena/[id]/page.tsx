@@ -1,3 +1,6 @@
+import { Suspense } from "react";
+import { getLiveProfileDuplicateWarning } from "@/lib/canonical-draft-flags";
+import { AdminCanonicalDraftWarning } from "@/components/admin-canonical-draft-warning";
 import { env } from "cloudflare:workers";
 import { getAdminEntityReview } from "@/lib/admin-entity-review-store";
 import { notFound } from "next/navigation";
@@ -8,6 +11,11 @@ import { requireAdminPageUser } from "@/lib/admin-auth";
 import { getBreedEditorOptions, getManagedBreed } from "@/lib/breed-store";
 
 export const dynamic = "force-dynamic";
+
+async function DuplicateWarning({id}:{id:number}){
+  const warning=await getLiveProfileDuplicateWarning("breeds",id).catch(()=>null);
+  return <AdminCanonicalDraftWarning warning={warning}/>;
+}
 
 type Props = { params: Promise<{ id: string }>; searchParams: Promise<{ returnTo?: string | string[] }> };
 
@@ -24,6 +32,7 @@ export default async function EditBreedPage({ params, searchParams }: Props) {
   return (
     <AdminShell recordId={numeric} user={user} eyebrow={breed.status === "published" ? "Publikované plemeno" : "Koncept"}
       title={`Upraviť: ${breed.name}`} description="Zmeny sa na verejnom atlase ukážu po publikovaní.">
+      <Suspense fallback={null}><DuplicateWarning id={numeric}/></Suspense>
       <AdminBreedEditor breed={breed} initialReview={review} options={options} returnHref={returnHref} />
     </AdminShell>
   );
