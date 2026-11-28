@@ -160,7 +160,11 @@ test("banner artwork stays inside a real responsive child and outside CTA lanes"
   const dog = read("public/images/psipedia-banner-dog-outline.svg");
 
   assert.match(light, /viewBox="0 0 2172 724"/);
-  assert.match(light, /stroke="#b44939"/, "terracotta arc remains in the wide design");
+  for (const waves of [light, dark]) {
+    assert.doesNotMatch(waves, /stroke="#b44939"/, "decorative arc removed");
+    assert.match(waves, /fill="url\(#hill\)"/);
+    assert.match(waves, /fill="url\(#low\)"/);
+  }
   assert.match(dark, /viewBox="0 0 2172 724"/);
   assert.match(dog, /viewBox="0 0 772 545"/);
   assert.match(frame, /<i data-ps-banner-art aria-hidden="true" \/>/, "art must be a descendant of the container");
