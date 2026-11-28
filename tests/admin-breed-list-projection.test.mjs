@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
+import { resolvePublicBreedFacts } from "../lib/breed-public-facts.mjs";
 
 const source = readFileSync(new URL("../lib/breed-store.ts", import.meta.url), "utf8");
 const start = source.indexOf("export async function listManagedBreedSummaries");
@@ -125,7 +126,12 @@ test("canonical summary works with complete, sparse and absent SQL rows after ph
 
     db.exec("CREATE TABLE breed_editorial_text(breed_id INTEGER PRIMARY KEY, overview TEXT); CREATE TABLE breed_fci_standard(breed_id INTEGER PRIMARY KEY, fci_fci_standard_pdf TEXT, fci_fci_nomenklatura_url TEXT);");
     db.exec("INSERT INTO breed_editorial_text VALUES (1,'Overený text'),(3,'  '); INSERT INTO breed_fci_standard VALUES (1,'https://example.test/fci.pdf',NULL),(3,NULL,'https://example.test/list'); ALTER TABLE managed_breeds DROP COLUMN editorial_json; ALTER TABLE managed_breeds DROP COLUMN fci_standard_json;");
+    db.exec("CREATE TABLE breed_public_facts(breed_id INTEGER PRIMARY KEY,origin_countries_json TEXT)");
+    db.prepare("INSERT INTO breed_public_facts VALUES (?,?)").run(1,JSON.stringify(["Belgicko","Francúzsko"]));
     const projection = db.prepare(found[1]).all(500);
+    assert.equal(resolvePublicBreedFacts({origin:projection[0].origin},{originCountries:JSON.parse(projection[0].origin_countries_json)}).origin,"Belgicko, Francúzsko");
+    assert.equal(projection[0].origin,"Švajčiarsko","historical origin remains untouched");
+    assert.equal(projection[1].origin_countries_json,null,"missing fact row retains fallback");
     assert.deepEqual(
       projection.map((row) => [row.id, row.article_relation_count, row.directory_relation_count]),
       [

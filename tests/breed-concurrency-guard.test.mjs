@@ -138,6 +138,7 @@ function adapter() {
   sqlite.exec("CREATE TABLE breed_fci_standard(breed_id INTEGER PRIMARY KEY,"+BREED_ADDITIONAL_CANONICAL_SQL_FIELDS.breed_fci_standard.map(c=>c+" TEXT").join(",")+")");
   sqlite.exec("CREATE TABLE breed_editorial_text(breed_id INTEGER PRIMARY KEY,"+BREED_ADDITIONAL_CANONICAL_SQL_FIELDS.breed_editorial_text.map(c=>c+" TEXT").join(",")+")");
   sqlite.exec("CREATE TABLE breed_related_breeds(breed_id INTEGER, related_breed_id INTEGER, position INTEGER)");
+  sqlite.exec("CREATE TABLE breed_public_facts(breed_id INTEGER PRIMARY KEY,origin_countries_json TEXT)");
   sqlite.exec("CREATE TABLE managed_articles(id INTEGER PRIMARY KEY)");
   sqlite.exec("CREATE TABLE directory_profiles(id INTEGER PRIMARY KEY,category TEXT)");
   sqlite.exec(
