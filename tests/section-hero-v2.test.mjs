@@ -109,7 +109,7 @@ test("events keep the safe managed CTA default while the public listing uses one
   const calendar = events.indexOf("<EventCalendar");
   const affiliate = events.indexOf("<AffiliateRotatingBanner");
   assert.ok(categories > 0 && categories < organizer && organizer < affiliate && affiliate < calendar);
-  assert.equal(events.match(/Organizujete podujatie\?/g)?.length, 1);
+  assert.equal(events.match(/eyebrow="Organizuješ podujatie\?"/g)?.length, 1);
   assert.match(events, /ctaEnabled:\s*false/);
   assert.match(events, /<PublicMagazineBanner[\s\S]*?testId="events-organizer-cta"[\s\S]*?href="\/podujatia\/pridat-podujatie"/);
 });
