@@ -25,7 +25,7 @@ import { recordNotionTransfer } from "@/lib/notion-transfer-audit";
 import {recoverableDirectoryBaselineError,directoryServiceErrorCanReplace,directoryServiceSuccessCanClear,directoryEditorialEventMayClearError} from "./directory-sync-recovery-policy";
 import { directoryFilterRegistry, getDirectoryFilterDefinition, normalizeDirectoryFilterValue, serviceFilterCategories, type ServiceFilterCategory } from "@/lib/directory-filter-contract";
 import { recordDirectoryNotionAlert } from "@/lib/directory-notion-sync-alerts";
-import { selectiveNotionProperties, sameNotionProperty } from "@/lib/notion-selective-property-patch";
+import { selectiveNotionProperties, sameNotionProperty, notionSystemMinuteDate } from "@/lib/notion-selective-property-patch";
 import {loadNotionCatalogRelationLookup,syncProfileCatalogRelation,projectCanonicalServiceRelation,type CatalogRelationLookup}
   from "./service-catalog-notion-relations";
 import { acquireGeminiNotionLock } from "./gemini-notion-review-lock";
@@ -782,6 +782,17 @@ async function writeProfileToNotion(input: {
     delete (properties as Partial<typeof properties>)["Odkontrolované"];
   }
   const stagedUnlock=input.ownerUnlock&&input.bindings.NOTION_PROFILE_AUTHORITY_MODE==="validated-text";
+  if(stagedUnlock){
+    // Notion rounds these technical timestamps to the minute. Do not relax
+    // strict structured echo checks or normalize editorial/event dates.
+    Object.assign(properties,{
+      "Vytvorené Psipedia":notionSystemMinuteDate(input.profile.createdAt),
+      "Aktualizované Psipedia":notionSystemMinuteDate(input.profile.updatedAt),
+      "Publikované Psipedia":notionSystemMinuteDate(input.profile.publishedAt),
+      "Archivované Psipedia":notionSystemMinuteDate(input.profile.archivedAt),
+      "Posledný sync":notionSystemMinuteDate(syncedAt),
+    });
+  }
   let verifiedStructured:Record<string,unknown>|undefined;
   let page: NotionPage;
   if (input.pageId) {
@@ -801,7 +812,11 @@ async function writeProfileToNotion(input: {
       }
       verifiedStructured=structured;
     }
-    const patch = selectiveNotionProperties(current.properties ?? {}, adapted);
+    let patch = selectiveNotionProperties(current.properties ?? {}, adapted);
+    // A retry can have no remaining content differences. This explicit owner
+    // transition still verifies its technical sync timestamp; write it if needed.
+    if(stagedUnlock&&!sameNotionProperty(current.properties?.["Posledný sync"],adapted["Posledný sync"]))
+      patch={...patch,"Posledný sync":adapted["Posledný sync"]};
     await assertWritePermitted();
     page = patch ? await patchNotionPage(input.bindings, input.pageId, patch) : current;
     if(stagedUnlock){
