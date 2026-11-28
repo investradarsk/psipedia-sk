@@ -10,6 +10,7 @@ import { BookmarkIcon, ChevronDownIcon, CloseIcon, MenuIcon, PawMark, SearchIcon
 import { readFavorites, subscribeFavorites } from "@/lib/public-favorites";
 import { NavigationProgress } from "./navigation-progress";
 import styles from "./site-header.module.css";
+import { MobileQuickNavigation } from "./mobile-quick-navigation";
 
 function isPathActive(pathname: string, href: string) {
   if (href === "/pomoc-psom" && (pathname === "/organizacie" || pathname.startsWith("/organizacie/"))) return true;
@@ -605,6 +606,8 @@ export function SiteHeader({
         </div>
         <NavigationProgress />
       </header>
+
+      <MobileQuickNavigation pathname={pathname} obscured={menuOpen || searchOpen} />
 
       {menuOpen && (
         <button
