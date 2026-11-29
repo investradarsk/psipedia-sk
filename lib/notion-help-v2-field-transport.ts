@@ -1,9 +1,11 @@
 import { adoptionV2ObservedAge } from "./notion-adoption-v2-contract.ts";
-import { prepareProfileMedia, profileMediaSourceAlias, type VerifiedProfileMedia } from "./notion-profile-owned-media.ts";
+import { adoptionGalleryStorage, adoptionNotionGalleryEntries, logicalAdoptionGallery, prepareAdoptionGallery, prepareProfileMedia, profileMediaSourceAlias, type VerifiedProfileMedia } from "./notion-profile-owned-media.ts";
 import { reserveUnifiedField, confirmUnifiedField, assertUnifiedReservationCurrent, isVerifiedAuthorityProperty, type FieldReservation } from "./notion-unified-field-transfer.ts";
 import { readUnifiedAdminEdit } from "./notion-unified-admin-edits.ts";
 import { readProfileFieldBaseline } from "./notion-profile-field-baseline.ts";
-import { isAdminNotionSyncLocked } from "./admin-notion-review-lock.ts";
+import { helpAuthorityWriteGuard } from "./notion-profile-authority.ts";
+import { nextHelpV2Revision } from "./notion-help-v2-admin-receipts.ts";
+import { isAdminNotionSyncLocked, partnerReviewOwnerSql } from "./admin-notion-review-lock.ts";
 import { notionPageIsTombstoned } from "./admin-record-lifecycle.ts";
 import { notionPageBelongsToDataSource } from "./notion-sync-page-ownership.ts";
 import { notionRequest, type NotionPage, type NotionSyncBindings } from "./notion-sync-shared.ts";
@@ -12,7 +14,7 @@ import type { CanonicalSourceRecord, ReconciliationValue } from "./notion-bulk-r
 
 type Agenda="adoptions"|"help-cases"|"lost-found";
 const TABLES={adoptions:"adoption_dogs","help-cases":"help_cases","lost-found":"lost_found_dog_reports"} as const;
-type FieldKind="text"|"number"|"checkbox"|"date"|"instant";
+type FieldKind="text"|"number"|"checkbox"|"date"|"instant"|"gallery";
 function normalizeHelpObservation(field:string,value:unknown):unknown {
   if(field!=="Naposledy videný"||typeof value!=="string"||!value.trim())return value;
   if(!/(Z|[+-]\d{2}:\d{2})$/i.test(value))return value;
@@ -24,6 +26,10 @@ export function helpV2NotionObservation(page:Pick<NotionPage,"properties">,field
   const p=page.properties?.[field] as Record<string,unknown>|undefined;
   if(!p||typeof p!=="object")return {present:false};
   const type=p.type;
+  if(kind==="gallery"){
+    const entries=adoptionNotionGalleryEntries(p);
+    return entries===null?{present:false}:{present:true,value:JSON.stringify(entries.map(entry=>entry.identity))};
+  }
   if(kind==="number"){
     if(type!=="number" || (p.number!==null && (typeof p.number!=="number" || !Number.isFinite(p.number))))return {present:false};
     return {present:true,value:p.number};
@@ -84,6 +90,12 @@ async function observe(input:Scope,field:string,kind:FieldKind,slugChange:boolea
   if(currentMapping?.notion_page_id!==pageId||currentMapping.content_hash!==mapping.content_hash||
     await isAdminNotionSyncLocked(database,agenda,entityId)||await notionPageIsTombstoned(database,pageId))throw Error("HELP_V2_SCOPE_CHANGED");
   const notion=helpV2NotionObservation(page,field,kind);
+  if(agenda==="adoptions"&&kind==="gallery"){
+    const stored=await database.prepare("SELECT gallery_json FROM adoption_dogs WHERE id=? AND updated_at=?").bind(entityId,before.updated_at).first<{gallery_json:string}>();
+    const gallery=adoptionGalleryStorage(stored?.gallery_json),entries=adoptionNotionGalleryEntries(page.properties?.[field]);
+    const psipedia:FieldObservation=gallery!==null&&entries!==null?{present:true,value:await logicalAdoptionGallery(gallery,entries,bindings.BUCKET)}:{present:false};
+    return {page,source,mapping,revision:before.updated_at,status:before.status,notion,psipedia,gallery};
+  }
   const mediaField=agenda==="adoptions"?"Hlavný obrázok URL":agenda==="lost-found"?"Hlavný obrázok":"Obrázok";
   let canonical=normalizeHelpObservation(field,source.properties[field]);
   if(agenda==="adoptions"&&field==="Vek mesiace"&&bindings.NOTION_PROFILE_AUTHORITY_MODE==="validated-text"&&notion.present){
@@ -114,6 +126,7 @@ export async function syncHelpV2Fields(input:Adapter){
       if(!kind)throw Error("HELP_V2_UNKNOWN_FIELD");
       if(structural&&direction==="pull")throw Error("HELP_V2_PROTECTED_FIELD");
       const slug=direction==="push"&&(field==="Slug"||(agenda==="lost-found"&&field==="Typ")||(agenda==="help-cases"&&field==="Kategória"));
+      if(kind==="gallery"&&(agenda!=="adoptions"||input.bindings.NOTION_PROFILE_AUTHORITY_MODE!=="validated-text"||direction!=="pull"))throw Error("ADOPTION_GALLERY_SCOPE");
       const observed=await observe(input,field,kind,slug);
       if(observed.status==="ARCHIVED"&&!(structural&&direction==="push"))throw Error("HELP_V2_ARCHIVED");
       const identity={agenda,entityId:String(entityId),pageId,field};
@@ -132,14 +145,25 @@ export async function syncHelpV2Fields(input:Adapter){
         if(!protection||protection.source==="Používateľské hlásenie"||protection.main_image_key?.startsWith("safe/"))throw Error("LOST_FOUND_V2_MODERATION_MEDIA_LOCKED");
       }
       const media=reservation?.profileAuthority&&field===mediaField?await prepareProfileMedia(agenda,value,input.bindings,observed.source.properties[field]):undefined;
+      let gallery:string[]|undefined;
+      if(kind==="gallery"){
+        const entries=adoptionNotionGalleryEntries(observed.page.properties?.[field]);
+        if(!reservation?.profileAuthority||!entries||!("gallery" in observed)||!observed.gallery)throw Error("ADOPTION_GALLERY_SCOPE");
+        gallery=await prepareAdoptionGallery(entries,observed.gallery,input.bindings);
+      }
       const fresh=await observe(input,field,kind,slug);
       if(fresh.revision!==observed.revision||!fresh.notion.present||!fresh.psipedia.present||
         fresh.notion.value!==observed.notion.value||fresh.psipedia.value!==observed.psipedia.value||
         fresh.page.last_edited_time!==observed.page.last_edited_time||
-        (reservation?.profileAuthority&&JSON.stringify(fresh.page.properties?.[field])!==JSON.stringify(observed.page.properties?.[field])))
+        (reservation?.profileAuthority&&kind!=="gallery"&&JSON.stringify(fresh.page.properties?.[field])!==JSON.stringify(observed.page.properties?.[field])))
         throw Error("HELP_V2_SOURCE_CHANGED");
       if(reservation)await assertUnifiedReservationCurrent(database,reservation);
-      if(direction==="pull")await input.pull(field,value,observed.revision,reservation??undefined,media);
+      if(kind==="gallery"){
+        if(!reservation?.profileAuthority||!gallery)throw Error("ADOPTION_GALLERY_SCOPE");
+        const authority=helpAuthorityWriteGuard(reservation,"adoptions",entityId,pageId,field);
+        const result=await database.prepare("UPDATE adoption_dogs SET gallery_json=?,updated_at=?,updated_by=? WHERE id=? AND updated_at=? AND status<>'ARCHIVED' AND NOT EXISTS(SELECT 1 FROM admin_entity_reviews WHERE entity_type='ADOPTION' AND entity_id=adoption_dogs.id) AND NOT "+partnerReviewOwnerSql("ADOPTION","adoption_dogs.id")+" AND NOT EXISTS(SELECT 1 FROM admin_record_tombstones WHERE kind='adoptions' AND record_id=adoption_dogs.id) AND EXISTS(SELECT 1 FROM notion_agenda_sync WHERE agenda='adoptions' AND entity_id=adoption_dogs.id AND notion_page_id=?)"+authority.sql).bind(JSON.stringify(gallery),nextHelpV2Revision(observed.revision),"notion-events-help-sync@psipedia.sk",entityId,observed.revision,pageId,...authority.params).run();
+        if(result.meta.changes!==1)throw Error("ADOPTION_GALLERY_WRITE_CONFLICT");
+      }else if(direction==="pull")await input.pull(field,value,observed.revision,reservation??undefined,media);
       else {
         const values:Record<string,ReconciliationValue>={[field]:value as ReconciliationValue};
         if(slug)values["URL Psipedia"]=fresh.source.url;
