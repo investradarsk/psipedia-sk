@@ -153,8 +153,12 @@ test("Admin Help keeps bulk selection page-scoped and publishes only the current
 test("Help filters retain the chosen sort and restart on the first page", async ({ page }) => {
   await page.goto("/admin/pomoc?sort=title&direction=asc&page=2");
   const form = page.getByRole("search", { name: "Filtrovať prípady pomoci" });
-  await form.getByLabel("Hľadať").fill("E2E neexistujúci prípad");
+  await expect(form).toHaveAttribute("data-hydrated", "true");
+  const query = "E2E neexistujúci prípad";
+  await form.getByLabel("Hľadať").fill(query);
+  await expect(form.getByLabel("Hľadať")).toHaveValue(query);
   await form.getByRole("button", { name: "Použiť filtre" }).click();
+  await expect(page).toHaveURL(url => url.pathname === "/admin/pomoc" && url.searchParams.get("q") === query);
   await expect(page.getByRole("heading", { name: "Žiadne prípady pomoci pre tento výber" })).toBeVisible();
   const params = new URL(page.url()).searchParams;
   expect(params.get("sort")).toBe("title");
