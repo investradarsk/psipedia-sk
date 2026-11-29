@@ -5,7 +5,7 @@ import { useAdminProfilePageSelection } from "@/components/admin-profile-page-se
 import { AdminRecordBulkDelete } from "@/components/admin-record-bulk-delete";
 import { removeAdminRecordFromList, adminListRemovalMessage } from "@/lib/admin-record-list-delete";
 import { useRouter } from "next/navigation";
-import { useMemo, useState } from "react";
+import { useMemo, useState, useSyncExternalStore } from "react";
 import { AdminInlineDraftGuard } from "@/components/admin-inline-draft-guard";
 import { AdminInlineRowActions, AdminInlineCellInput } from "@/components/admin-inline-edit-controls";
 import { inlineSaveMessage } from "@/lib/admin-inline-save-status";
@@ -50,8 +50,13 @@ function url(filters: HelpAdminFilters) {
   ], filters.page);
 }
 
+const subscribeToHydration = () => () => {};
+
 export function AdminHelpDashboard({ data, filters, reviewedIds = [] }: { data: DashboardData; filters: HelpAdminFilters; reviewedIds?: number[] }) {
   const router = useRouter();
+  // A streamed form can appear before React hydrates it. Do not allow
+  // edits to uncontrolled inputs to be lost during that hydration window.
+  const hydrated = useSyncExternalStore(subscribeToHydration, () => true, () => false);
   const reviewed = useMemo(() => new Set(reviewedIds), [reviewedIds]);
   const [deletingId, setDeletingId] = useState<number | null>(null);
   const [pendingDelete, setPendingDelete] = useState<ManagedHelpCaseSummary | null>(null);
@@ -174,7 +179,7 @@ export function AdminHelpDashboard({ data, filters, reviewedIds = [] }: { data: 
     </section>
 
     <section className="admin-panel" data-admin-help-list>
-      <form className={styles.filters} action="/admin/pomoc" role="search" aria-label="Filtrovať prípady pomoci" data-admin-list-filters>
+      <form className={styles.filters} action="/admin/pomoc" method="get" role="search" aria-label="Filtrovať prípady pomoci" data-admin-list-filters data-hydrated={hydrated} inert={!hydrated}>
         {filters.sort && <input type="hidden" name="sort" value={filters.sort} />}
         {filters.direction && <input type="hidden" name="direction" value={filters.direction} />}
         <label className={styles.searchField} data-admin-list-search><span>Hľadať</span><input name="q" defaultValue={filters.q} placeholder="Názov, Admin ID, pes, mesto alebo organizácia" maxLength={120} /></label>

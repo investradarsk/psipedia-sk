@@ -41,7 +41,9 @@ test("adoption editor keeps unsaved input on cancelled navigation and discards o
 
   const name = form.locator("#adoption-name");
   await name.fill("Rozpracovaný adopčný profil");
-  await expect(form.locator("[data-editor-status]")).toContainText("Neuložené zmeny");
+  const footer = form.locator("[data-admin-editor-footer]");
+  await expect(footer).toHaveAttribute("data-editor-work-state", "dirty");
+  await expect(footer.getByRole("status")).toHaveText("Neuložené zmeny");
   const writes: string[] = [];
   page.on("request", request => {
     if (["POST", "PUT", "PATCH", "DELETE"].includes(request.method()) &&

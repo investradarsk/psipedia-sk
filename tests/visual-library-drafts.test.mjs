@@ -35,7 +35,7 @@ test("editor draft validator rejects empty, oversized and control-character text
   assert.equal(validateBannerDraft({ ...draft, title: " " }, draft), null);
   assert.equal(validateBannerDraft({ ...draft, title: "a".repeat(141) }, draft), null);
   assert.equal(validateBannerDraft({ ...draft, eyebrow: "x\nInjected" }, draft), null);
-  assert.equal(validateBannerDraft({ ...draft, description: "" }, draft), null);
+  assert.equal(validateBannerDraft({ ...draft, description: "" }, draft)?.description, "");
   assert.equal(validateBannerDraft({ ...draft, ctaLabel: "x".repeat(81) }, draft), null);
   assert.equal(validateBannerDraft(null, draft), null);
 });

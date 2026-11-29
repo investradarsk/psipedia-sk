@@ -160,3 +160,12 @@
   }
 
 }
+
+/* Optional description must not leave an empty row when only the other
+ * responsive copy contains useful additional information. */
+@media (max-width: 620px) {
+  .bannerDescription:has(> .desktopCopy):not(:has(> .mobileCopy)) { display: none; }
+}
+@media (min-width: 621px) {
+  .bannerDescription:has(> .mobileCopy):not(:has(> .desktopCopy)) { display: none; }
+}

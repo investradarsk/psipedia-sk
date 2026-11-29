@@ -27,7 +27,7 @@ test("Help, Services and Events use the shared category section", () => {
 
 test("categories precede the shared organizer CTA, affiliate and calendar", () => {
   const source = read("components/events-page.tsx");
-  const organizer = source.indexOf('title="Organizujete podujatie?"');
+  const organizer = source.indexOf('eyebrow="Organizuješ podujatie?"');
   const affiliate = source.indexOf("<AffiliateRotatingBanner");
   const categories = source.indexOf("data-event-category-navigation");
   const calendar = source.indexOf("<EventCalendar");

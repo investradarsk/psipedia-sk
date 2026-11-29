@@ -132,10 +132,12 @@ export function PublicMagazineBanner({
         }
         description={
           desktopCopy ? (
-            <>
-              <span className={styles.mobileCopy}>{description}</span>
-              <span className={styles.desktopCopy}>{desktopCopy.description}</span>
-            </>
+            description || desktopCopy.description ? (
+              <>
+                {description && <span className={styles.mobileCopy}>{description}</span>}
+                {desktopCopy.description && <span className={styles.desktopCopy}>{desktopCopy.description}</span>}
+              </>
+            ) : undefined
           ) : (
             description
           )

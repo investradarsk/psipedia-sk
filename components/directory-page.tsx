@@ -129,13 +129,9 @@ export async function DirectoryPage({
         visual="light"
         size="medium"
         testId="directory-map-cta"
-        eyebrow="Služby v okolí"
+        eyebrow="Hľadáš služby v okolí?"
         title="Nájdi služby na mape"
-        description={
-          filters.canonicalService
-            ? "Prezri si verejne zobraziteľné miesta podľa kategórie a zvolenej lokality. Mapa používa rovnaký filter potvrdenej služby ako zoznam."
-            : "Prezri si verejne zobraziteľné miesta podľa kategórie a zvolenej lokality."
-        }
+        description={filters.canonicalService ? "Mapa používa rovnaký filter potvrdenej služby ako zoznam." : ""}
         label="Zobraziť na mape"
         href={mapHref(filters, active?.slug)}
         anchorId={CTA_DIRECTORY_MAP_ANCHOR}
@@ -216,9 +212,9 @@ export async function DirectoryPage({
                     photoTone="care"
                     size="large"
                     testId="directory-provider-cta"
-                    eyebrow="Pre poskytovateľov"
-                    title="Poskytuješ služby pre psov?"
-                    description="Požiadaj o pridanie alebo úpravu údajov svojho profilu."
+                    eyebrow="Poskytuješ služby pre psov?"
+                    title="Požiadaj o pridanie alebo úpravu svojho profilu."
+                    description=""
                     label="Pridať alebo upraviť profil"
                     href="/o-nas#kontakt"
                   />
@@ -272,7 +268,7 @@ export async function DirectoryPage({
                           Zobraziť kategóriu {category.label} <span aria-hidden="true">→</span>
                         </Link>
                         {category.slug === directoryCategories[0]?.slug ? mapBanner : category.slug !== directoryCategories.at(-1)?.slug ? (
-                          <PublicMagazineBanner compact size="medium" testId={`directory-category-${category.slug}`} eyebrow={category.label} title={`Nájdite ${category.searchObject} vo svojom okolí`} description={`Pozrite si kategóriu ${category.label} na mape.`} label="Zobraziť na mape" href={mapHref(filters, category.slug)} />
+                          <PublicMagazineBanner compact size="medium" testId={`directory-category-${category.slug}`} eyebrow={category.label} title={`Nájdite ${category.searchObject} na mape`} description="" label="Zobraziť na mape" href={mapHref(filters, category.slug)} />
                         ) : null}
                       </section>
                     );

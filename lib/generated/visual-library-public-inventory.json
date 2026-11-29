@@ -412,6 +412,10 @@
       "coverage": "needs-preview"
     },
     {
+      "path": "components/mobile-quick-navigation.tsx",
+      "coverage": "needs-preview"
+    },
+    {
       "path": "components/native-history-navigation.tsx",
       "coverage": "nonvisual"
     },

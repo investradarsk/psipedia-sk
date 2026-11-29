@@ -33,15 +33,15 @@ export function defaultBannerDraft(banner: VisualBanner, variantIndex: number): 
 export function validateBannerDraft(raw: unknown, fallback: BannerDraft): BannerDraft | null {
   if (!raw || typeof raw !== "object") return null;
   const input = raw as Record<string, unknown>;
-  const read = (name: keyof BannerDraft, limit: number) =>
-    typeof input[name] === "string" && (input[name] as string).trim().length > 0 &&
+  const read = (name: keyof BannerDraft, limit: number, allowEmpty = false) =>
+    typeof input[name] === "string" && (allowEmpty || (input[name] as string).trim().length > 0) &&
     (input[name] as string).length <= limit && !/[\u0000-\u001f\u007f]/.test(input[name] as string)
       ? (input[name] as string).trim() : null;
   const eyebrow = read("eyebrow", 100);
   const title = read("title", 140);
-  const description = read("description", 360);
+  const description = read("description", 360, true);
   const ctaLabel = read("ctaLabel", 80);
-  if (!eyebrow || !title || !description || !ctaLabel) return null;
+  if (!eyebrow || !title || description === null || !ctaLabel) return null;
   return {
     eyebrow, title, description, ctaLabel,
     visual: input.visual === "light" || input.visual === "dark" ? input.visual : fallback.visual,

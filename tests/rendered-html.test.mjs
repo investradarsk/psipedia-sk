@@ -1163,7 +1163,7 @@ test("renders the help portal, stable category URL and emergency guide", async (
     .replace(/<[^>]+>/g, " ");
   assert.doesNotMatch(helpVisibleText, /Rýchle vstupy používajú existujúce verejné kategórie|synchronizované|\b(?:WIP|TODO)\b/i);
   assert.match(helpHtml, /Kategórie pomoci/);
-  assert.match(helpHtml, /Pomáhajme spolu/);
+  assert.match(helpHtml, /Zapoj sa do pomoci psom/);
   assert.match(helpHtml, /Postup krok za krokom/);
   assert.match(helpHtml, /<h1 data-section-hero-title[^>]*>Pomoc psom<\/h1>/);
   assert.match(helpHtml, /Zbierky a výzvy/);

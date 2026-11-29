@@ -31,3 +31,25 @@ test("mobile Partner entry and the full public navigation remain present", () =>
   assert.match(header, /aria-label="Mobilná navigácia"/);
   assert.match(header, /menuReturnFocusRef\.current/);
 });
+
+
+test("approved mobile quick navigation has four public links and leaves private routes and home untouched", () => {
+  const nav = source("components/mobile-quick-navigation.tsx");
+  const css = source("components/mobile-quick-navigation.module.css");
+  const header = source("components/site-header.tsx");
+  for (const [href, label] of [["/plemena", "Plemená"], ["/adresar", "Služby pre psov"], ["/podujatia", "Podujatia"], ["/pomoc-psom", "Pomoc psom"]]) {
+    assert.ok(nav.includes(`href: "${href}", label: "${label}"`));
+  }
+  assert.match(nav, /path === "\/"/);
+  assert.match(nav, /"\/admin", "\/partner"/);
+  assert.match(nav, /aria-current=\{active/);
+  assert.match(header, /<MobileQuickNavigation pathname=\{pathname\} obscured=\{menuOpen \|\| searchOpen\}/);
+  assert.match(css, /\.bar \{ display: none; \}/);
+  assert.match(css, /@media \(max-width: 620px\)/);
+  assert.match(css, /grid-template-columns: repeat\(4, minmax\(0, 1fr\)\)/);
+  assert.match(css, /padding-bottom: calc\(var\(--ps-mobile-quick-nav-height\)/);
+  assert.match(css, /safe-area-inset-bottom/);
+  assert.match(css, /\[aria-modal="true"\]/);
+  assert.match(nav, /"\/mapa"/, "dedicated map retains its own bottom sheet");
+  assert.doesNotMatch(source("components/map/map-public.module.css"), /var\(--ps-mobile-quick-nav-height/);
+});

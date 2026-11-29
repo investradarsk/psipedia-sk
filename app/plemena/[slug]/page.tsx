@@ -551,9 +551,9 @@ export default async function BreedDetailPage({ params }: Props) {
               <PublicMagazineBanner
                 compact
                 size="small"
-                eyebrow="Adresár Psipedia"
-                title="Užitočné odkazy"
-                description="Kluby, chovatelia a tréneri na jednom mieste."
+                eyebrow="Hľadáš služby pre svoje plemeno?"
+                title="Kluby, chovatelia a tréneri"
+                description=""
                 testId="breed-utility"
                 links={[
                   { href: "/adresar/chovatelske-kluby", label: "Chovateľské kluby" },

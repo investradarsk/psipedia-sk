@@ -211,8 +211,9 @@ async function HomeBelowHero({
         desktopColors={homeProfileBannerColors}
         desktopCopy={homeProfileBannerColors}
         testId="profil"
-        title="Pridajte svoj profil"
-        description="Prevádzkujete službu pre psov? Nech vás majitelia ľahšie nájdu v adresári."
+        eyebrow="Prevádzkuješ službu pre psov?"
+        title="Nech ťa majitelia nájdu v adresári."
+        description=""
         label="Pridať profil"
         href="/partner/profily/novy"
       />

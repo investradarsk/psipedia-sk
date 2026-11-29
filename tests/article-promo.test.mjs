@@ -238,3 +238,14 @@ test("ARTICLE-PROMO preservation does not duplicate Notion-owned promo blocks", 
   assert.equal(merged.filter((block) => block.id === "notion-manifest-blocks-1").length, 1);
   assert.equal(merged.filter((block) => block.id === "manual-promo").length, 1);
 });
+
+
+test("all 42 built-in article promo variants use the approved compact hierarchy", () => {
+  assert.equal(articlePromoKeys.length, 14);
+  for (const key of articlePromoKeys) {
+    for (const variant of articlePromoRegistry[key].variants) {
+      assert.ok(variant.kicker.trim() && variant.headline.trim());
+      assert.equal(variant.body, "");
+    }
+  }
+});
