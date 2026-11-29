@@ -160,8 +160,18 @@ function shape(block: RemoteArticleBlock): RecordValue {
     ...(block.type === "callout" ? { icon: object(body.icon).emoji ?? "" } : {}) };
 }
 function targetBlocks(article: EditorialArticle, siteUrl: string) {
-  const all: RecordValue[] = [{ type: "paragraph",
-    rich_text: documentNodes(article.introRichText, article.intro, "paragraph") }];
+  const all: RecordValue[] = [];
+  const intro=article.introRichText;
+  if(intro?.type==="doc"&&intro.content.length>1){
+    if(intro.content.some(node=>node.type!=="paragraph"))fail("UNSUPPORTED_RICH_TEXT_STRUCTURE");
+    for(const node of intro.content){
+      if(node.type!=="paragraph")fail("UNSUPPORTED_RICH_TEXT_STRUCTURE");
+      all.push({type:"paragraph",rich_text:richNodes(node.content)});
+    }
+    // An explicit Notion-only boundary preserves the difference between
+    // a multi-paragraph introduction and the first ordinary body paragraph.
+    all.push({type:"heading_3",rich_text:notionText("Psipedia – koniec úvodu")});
+  }else all.push({type:"paragraph",rich_text:documentNodes(intro,article.intro,"paragraph")});
   for (const block of article.blocks ?? []) {
     if (block.type === "text") all.push({ type: "paragraph", rich_text: documentNodes(block.richText, block.content, "paragraph") });
     else if (block.type === "h2" || block.type === "h3")
