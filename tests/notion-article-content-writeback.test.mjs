@@ -206,6 +206,8 @@ test("existing draft source, affiliate, gallery and related blocks stay in the m
   assert.deepEqual(plan.blocks.map(b=>b.id),["p"]);
   assert.deepEqual(manifestLayout(a.blocks),manifestLayout(before.blocks));
   assert.equal(manifestLayout(a.blocks).length,4);
+  assert.equal(manifestLayout(a.blocks,true).length,5);
+  assert.deepEqual(manifestLayout(a.blocks,new Set(["local-promo"])),manifestLayout(a.blocks,true));
   assert.equal(a.blocks.length,7);
   assert.match(sync,/const manifestLane=staged\|\|\[article\.blocks,args\.before\?\.blocks,current\.blocks\]/);
   assert.match(sync,/const scope=manifestLane\?articleEditorialScope/);
@@ -377,4 +379,25 @@ test("native underline round-trips without flattening italic or bold marks",()=>
   const b=originalBlocks();b[2].paragraph.rich_text[0].annotations.underline=true;b[2].paragraph.rich_text[0].annotations.italic=true;
   assert.equal(build(a,b).blocks.length,0);
   assert.equal(build(a).blocks[0].payload.paragraph.rich_text[0].annotations.underline,true);
+});
+
+test("V3 article topic multi-select supports addition and explicit clear without touching prose",()=>{
+  const a=article(),p={...page(),"Témy článku":{type:"multi_select",multi_select:[]}};
+  const plan=()=>buildNotionEditorialPlan({article:a,remoteBlocks:originalBlocks(),pageProperties:p,siteUrl:"https://psipedia.sk",seoFields:[],scope:{body:false,properties:["Témy článku"]}});
+  a.topicNames=["Zuby","Výcvik"];
+  const add=plan();
+  assert.deepEqual(add.properties,{"Témy článku":{multi_select:[{name:"Výcvik"},{name:"Zuby"}]}});
+  assert.equal(add.blocks.length,0);
+  p["Témy článku"].multi_select=[{name:"Zuby"},{name:"Výcvik"}];
+  assert.deepEqual(plan().properties,{});
+  a.topicNames=[];
+  assert.deepEqual(plan().properties,{"Témy článku":{multi_select:[]}});
+  p["Témy článku"].has_more=true;
+  assert.throws(plan,/PROPERTY_INCOMPLETE/);
+});
+test("empty canonical text document can be serialized as an empty Notion paragraph",()=>{
+  const a=article();
+  a.blocks[1]={id:"notion-p",type:"text",content:"",richText:{version:1,type:"doc",content:[]}};
+  const plan=build(a);
+  assert.deepEqual(plan.blocks[0].payload,{paragraph:{rich_text:[]}});
 });
