@@ -1773,6 +1773,18 @@ test("authority reservation across all eight mapped agendas rejects missing raw 
           await confirmUnifiedField(database,restore,present(oldValue),present(oldValue));
         }
       }
+      // A live reservation still excludes another writer. An expired V3
+      // reservation is replaced only from freshly validated observations.
+      const renewedInput={...input,notion:present("latest"),authorityProperty:{type:"rich_text",rich_text:[{type:"text",plain_text:"latest"}]}};
+      await assert.rejects(reserveUnifiedField({...renewedInput,direction:"pull"}),/PENDING_RECOVERY/);
+      db.prepare("UPDATE notion_unified_field_state SET updated_at=? WHERE agenda=? AND entity_id=? AND field_key=?")
+        .run("2020-01-01T00:00:00.000Z",agenda,"1",field);
+      assert.equal(await reserveUnifiedField({...renewedInput,direction:"observe"}),null);
+      assert.equal((await readUnifiedFieldState(database,identity)).reason,"NOTION_AUTHORITY_PULL_REQUIRED");
+      const renewed=await reserveUnifiedField({...renewedInput,direction:"pull"});
+      assert.equal(renewed.value,"latest");
+      assert.ok(renewed.version>reservation.version);
+      await assert.rejects(assertUnifiedReservationCurrent(database,reservation),/RESERVATION_INVALIDATED/);
       if(type)db.prepare("INSERT INTO admin_entity_reviews VALUES(?,1,'now','admin')").run(type);
       else db.exec("INSERT INTO directory_profile_review_state VALUES(1,'now',0)");
       await assert.rejects(assertUnifiedReservationCurrent(database,reservation),/UNIFIED_FIELD_AUTHORITY_CHANGED/);
@@ -2282,4 +2294,29 @@ test("V3 breed rating validation accepts complete number cells only",async()=>{
   for(const value of [-1,6,2.5,NaN])assert.equal(check({type:"number",number:value},value),false);
   assert.equal(check({type:"number",number:null,has_more:true},null),false);
   assert.equal(check({type:"select",select:null},null),false);
+});
+
+test("V3 recovery claim prioritizes expired pending work, reserves review capacity and honors fences",async()=>{
+  const {claimUnifiedRecoveryField}=await import("../lib/notion-unified-field-state.ts");
+  const db=new DatabaseSync(":memory:");
+  try{
+    db.exec(await readFile(new URL("../drizzle/0178_notion_unified_field_state.sql",import.meta.url),"utf8"));
+    const insert=db.prepare("INSERT INTO notion_unified_field_state(agenda,entity_id,notion_page_id,field_key,status,reason,updated_at,recovery_after) VALUES('adoptions',?,'p','Veľkosť',?,?,?,?)");
+    const old="2026-11-29T00:00:00.000Z",recent="2026-11-29T12:55:00.000Z";
+    insert.run("1","REVIEW","PROTECTED_FIELD",old,null);
+    insert.run("2","REVIEW","RECOVERY_DIVERGED",old,null);
+    insert.run("3","PENDING",null,"2026-11-29T10:00:00.000Z",null);
+    insert.run("4","PENDING",null,recent,null);
+    insert.run("5","PENDING",null,old,null);
+    insert.run("6","PENDING",null,old,"2026-11-29T14:00:00.000Z");
+    insert.run("7","PENDING",null,"2026-11-29T11:00:00.000Z",null);
+    db.exec("INSERT INTO notion_unified_manual_fence VALUES('adoptions','5','owner','2026-11-29T12:00:00.000Z')");
+    const database={prepare(sql){return {bind(...args){return {async first(){return db.prepare(sql).get(...args)??null}}}}}};
+    const opts={now:new Date("2026-11-29T13:00:00.000Z"),claimedUntil:"2026-11-29T14:00:00.000Z",v3:true,nonMirroredBreedSql:"0"};
+    assert.equal((await claimUnifiedRecoveryField(database,{...opts,preferReview:false})).entity_id,"3");
+    assert.equal((await claimUnifiedRecoveryField(database,{...opts,preferReview:true})).entity_id,"2");
+    assert.equal((await claimUnifiedRecoveryField(database,{...opts,preferReview:false})).entity_id,"7");
+    assert.equal((await claimUnifiedRecoveryField(database,{...opts,preferReview:false})).entity_id,"1");
+    assert.equal(await claimUnifiedRecoveryField(database,{...opts,preferReview:false}),null);
+  }finally{db.close()}
 });
