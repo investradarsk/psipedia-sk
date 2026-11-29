@@ -355,8 +355,9 @@ test("Notion publication writeback is best-effort and does not block the admin p
 });
 
 
-test("ARTICLE-TOPICS manual assignments survive Notion article updates", () => {
-  assert.doesNotMatch(syncSource, /topicIds\s*:/);
+test("ARTICLE-TOPICS ordinary Notion edits preserve assignments; V3 explicit topic edits are mapped", () => {
+  assert.match(syncSource, /topicIds: "Témy článku"/);
+  assert.match(syncSource, /if\(key==="topicIds"&&!edited\.has\(key\)\)continue/);
   assert.match(articleStoreSource, /payload\.topicIds === undefined \? undefined/);
   assert.match(articleStoreSource, /if \(topicIds !== undefined\) \{/);
   assert.match(articleStoreSource, /await database\.batch\(replaceArticleTopicStatements\(database, id, topicIds, now\)\)/);
