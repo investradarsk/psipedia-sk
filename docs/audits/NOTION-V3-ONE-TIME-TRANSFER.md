@@ -54,6 +54,22 @@ FROM directory_profile_review_state;
 
 Samostatne načítať úplný živý inventár Notionu zo všetkých ôsmich kanonických data sources (vrátane všetkých stránkovaných výsledkov), porovnať dvojice ID/Notion page ID, identifikovať duplicity, chýbajúce a nesprávne mapovanie, archív a tombstone. Len počty nestačia. Unmapped riešiť samostatným existujúcim create/identity workflow, bez automatického zmazania či vytvorenia počas tohto importu.
 
+### Živý Notion predbežný inventár 29.11.2026 (read-only)
+
+| Agenda | Počet | Bez ID | Unikátne neprázdne ID | Checkbox Odkontrolované |
+|---|---:|---:|---:|---:|
+| Adresár | 1844 | 2 | 1842 | 9 |
+| Plemená | 345 | 0 | 345 | 1 |
+| Podujatia | 226 | 0 | 226 | 0 |
+| Organizácie | 163 | 1 | 162 | 0 |
+| Adopcie | 48 | 0 | 48 | 0 |
+| Stratené a nájdené | 21 | 0 | 21 | 1 |
+| Ostatná pomoc | 238 | 0 | 238 | 1 |
+| E-shopy | 6 | 0 | 6 | 1 |
+| Spolu | 2891 | 3 | 2888 | 13 |
+
+Notion SQL agregáty, nie úplné porovnanie identity s D1. Žiadna duplicita neprázdneho ID v rámci jednotlivých načítaných zdrojov; platnosť ID a mapovanie ešte nie sú overené. Checkbox je iba Notion mirror, skutočné locky určuje D1. Pri Pomoci psom a Stratených a nájdených sa kanonické data sources overili cez parent reálnych QA profilov (nie prázdny zdroj s jediným Name). D1 inventár ešte čaká na operátora.
+
 ## 2. Záloha a kontrola prostredia
 
 Operátor pred apply overí správny Cloudflare účet, produkčné D1 ID, presný nasadený commit a migrácie. V autorizovanom termináli s produkčným wrangler configom:
