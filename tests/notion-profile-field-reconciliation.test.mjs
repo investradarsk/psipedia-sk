@@ -2355,3 +2355,30 @@ test("V3 explicit reviewed unlock retries safely without dropping the independen
     await releaseUnifiedManualFence(database,generic);
   }finally{db.close()}
 });
+
+test("Adoption gallery preserves ordered identities across signed URLs and distinguishes clear from missing",async()=>{
+  const {adoptionNotionGalleryEntries,adoptionGalleryStorage,adoptionGalleryNotionProperty,logicalAdoptionGallery,prepareAdoptionGallery}=await import("../lib/notion-profile-owned-media.ts");
+  const {isVerifiedAuthorityProperty}=await import("../lib/notion-unified-field-transfer.ts");
+  const {sameNotionProperty}=await import("../lib/notion-selective-property-patch.ts");
+  const file=url=>({type:"file",file:{url}});
+  const cell={type:"files",files:[file("https://example.org/files/a.jpg?signature=old"),{type:"external",external:{url:"https://psipedia.sk/media/adoptions/b.jpg"}}]};
+  const entries=adoptionNotionGalleryEntries(cell);
+  assert.deepEqual(entries.map(e=>e.identity),["notion-file:https://example.org/files/a.jpg","https://psipedia.sk/media/adoptions/b.jpg"]);
+  assert.equal(adoptionNotionGalleryEntries({...cell,files:[file("https://example.org/files/a.jpg?signature=new"),cell.files[1]]})[0].identity,entries[0].identity);
+  assert.equal(adoptionNotionGalleryEntries({...cell,has_more:true}),null);
+  assert.equal(adoptionNotionGalleryEntries({...cell,files:[file("https://example.org/a.jpg"),file("https://example.org/a.jpg?new=1")]}),null);
+  assert.equal(adoptionNotionGalleryEntries(undefined),null);
+  assert.deepEqual(adoptionNotionGalleryEntries({type:"files",files:[]}),[]);
+  assert.equal(adoptionGalleryStorage("bad json"),null);
+  assert.equal(adoptionGalleryStorage(null),null);
+  const id={agenda:"adoptions",field:"Galéria",entityId:"1",pageId:"p"};
+  assert.equal(isVerifiedAuthorityProperty(cell,{present:true,value:JSON.stringify(entries.map(e=>e.identity))},id),true);
+  assert.equal(isVerifiedAuthorityProperty({type:"rich_text",rich_text:[]},{present:true,value:"[]"},id),false);
+  const desired=adoptionGalleryNotionProperty('["/media/adoptions/a.jpg","/media/adoptions/b.jpg"]');
+  assert.equal(sameNotionProperty({type:"files",...desired},desired),true);
+  assert.equal(sameNotionProperty({type:"files",files:[...desired.files].reverse()},desired),false);
+  const hash=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(entries[0].identity)))).map(x=>x.toString(16).padStart(2,"0")).join("");
+  const bucket={async head(key){return {customMetadata:key.endsWith("a.jpg")?{notionFileIdentityHash:hash}:{}}}};
+  assert.equal(await logicalAdoptionGallery(["/media/adoptions/a.jpg","/media/adoptions/b.jpg"],entries,bucket),JSON.stringify(entries.map(e=>e.identity)));
+  assert.deepEqual(await prepareAdoptionGallery([],["/media/adoptions/a.jpg"],{}),[]);
+});
