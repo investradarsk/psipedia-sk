@@ -3966,6 +3966,19 @@ export async function runNotionDirectorySyncSweep(input: {
       throw new Error("NOTION_TARGET_PROFILE_INVALID");
     const mapping = await loadMappingByProfile(input.database, input.targetProfileId);
     if (!mapping) return summary;
+    if(input.bindings.NOTION_PROFILE_AUTHORITY_MODE==="validated-text"&&mapping.content_hash===PROFILE_INBOUND_ID_PENDING){
+      try{
+        if(await notionPageMustSkipInboundSync(input.database,mapping.notion_page_id))throw Error("DIRECTORY_INBOUND_PAGE_UNSAFE");
+        const local=await getManagedDirectoryProfileById(mapping.directory_profile_id,input.database);
+        if(!local)throw Error("DIRECTORY_INBOUND_DRAFT_MISSING");
+        await acknowledgeStagedDirectoryDraft(input.database,input.bindings,dataSourceId,local,mapping.notion_page_id);
+        summary.pushedToNotion++;
+      }catch(error){
+        summary.failed++;
+        console.warn("DIRECTORY_INBOUND_ACK_RETRY_FAILED",mapping.directory_profile_id,error instanceof Error?error.message:"UNKNOWN");
+      }
+      return summary;
+    }
     // Never run the ordinary (potentially inbound) merge while an owner
     // unlock still needs its authoritative full D1 -> Notion rebaseline.
     if (await directoryProfileOwnerUnlockPending(input.database, input.targetProfileId)) {
@@ -4116,6 +4129,19 @@ export async function runNotionDirectorySyncSweep(input: {
       "AND imported_at IS NULL ORDER BY registered_at ASC LIMIT 20"
     ).bind(dataSourceId).all<{ notion_page_id: string }>();
     const seen = new Set(pages.map(page => page.id));
+    // Pending identity receipts are independent of recent editorial changes.
+    // Recover them from their existing mapping, never via the create path.
+    if(input.bindings.NOTION_PROFILE_AUTHORITY_MODE==="validated-text"){
+      const pending=await input.database.prepare("SELECT notion_page_id FROM directory_notion_sync WHERE content_hash=? ORDER BY updated_at LIMIT 20").bind(PROFILE_INBOUND_ID_PENDING).all<{notion_page_id:string}>();
+      for(const entry of pending.results??[]){
+        if(seen.has(entry.notion_page_id)||await notionPageMustSkipInboundSync(input.database,entry.notion_page_id))continue;
+        try{
+          const page=await fetchNotionPage(input.bindings,entry.notion_page_id);
+          if(!notionDirectoryPageBelongsToSource(page,dataSourceId))throw Error("DIRECTORY_INBOUND_PAGE_UNSAFE");
+          pages.push(page);seen.add(page.id);
+        }catch{summary.failed++;}
+      }
+    }
     for (const entry of queued.results ?? []) {
       if (seen.has(entry.notion_page_id)) continue;
       try {
@@ -4181,7 +4207,7 @@ export async function runNotionDirectorySyncSweep(input: {
             error instanceof Error ? error.message : String(error), "NOTION_TO_ADMIN");
         }
       }
-      if(mapped||input.bindings.NOTION_PROFILE_AUTHORITY_MODE!=="validated-text")continue;
+      if((mapped&&mapped.content_hash!==PROFILE_INBOUND_ID_PENDING)||input.bindings.NOTION_PROFILE_AUTHORITY_MODE!=="validated-text")continue;
     }
     let page = candidate;
     let release: (() => Promise<void>) | null = null;
@@ -4200,7 +4226,10 @@ export async function runNotionDirectorySyncSweep(input: {
         !propertyText(page, "Psipedia ID"));
       const privateImport = trustedGemini || operatorLegacy;
       const staged=input.bindings.NOTION_PROFILE_AUTHORITY_MODE==="validated-text";
-      if (privateImport || propertyText(page, "Vytvoril") === "Gemini automatizácia") {
+      mapping = await loadMappingByPage(input.database, page.id);
+      // A mapped pending receipt is not a new import. Do not require a
+      // legacy create lock or Ready gate before its identity acknowledgement.
+      if (!(staged&&mapping?.content_hash===PROFILE_INBOUND_ID_PENDING)&&(privateImport || propertyText(page, "Vytvoril") === "Gemini automatizácia")) {
         // Rejected/not-yet-approved Notion-only records cannot recover a mapping
         // or create/modify a canonical profile.
         if (!propertyText(page, "Psipedia ID") && !notionProfileReadyForCreate(page, trustedGemini, staged) && !operatorLegacy) continue;
@@ -4613,6 +4642,7 @@ export async function runNotionDirectorySyncSweep(input: {
     if (attemptedMappedProfileIds.has(profileId)) continue;
     const mapping = await loadMappingByProfile(input.database, profileId);
     if (!mapping || await notionPageMustSkipInboundSync(input.database,mapping.notion_page_id)) continue;
+    if(input.bindings.NOTION_PROFILE_AUTHORITY_MODE==="validated-text"&&mapping.content_hash===PROFILE_INBOUND_ID_PENDING)continue;
     if (await directoryProfileNotionSyncLocked(input.database,profileId)) continue;
     const changedProfile = await getManagedDirectoryProfileById(profileId, input.database);
     if (changedProfile?.reviewed || (changedProfile && isDirectoryFieldEventCategory(changedProfile.category))) continue;
