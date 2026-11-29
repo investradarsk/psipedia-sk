@@ -61,7 +61,7 @@ export async function reserveUnifiedField(input: {
       notion:input.notion.present?input.notion.value:undefined,
       psipedia:input.psipedia.present?input.psipedia.value:undefined,
       notionEdit:undefined,psipediaEdit:undefined,status:unchanged?"SYNCED":allowed?"PENDING":"REVIEW",reason,
-    });
+    },{resetRecoveryAfter:unchanged||allowed});
     if(version===null)throw Error("UNIFIED_FIELD_CONCURRENT_RESERVATION");
     if(unchanged||input.direction==="observe")return null;
     if(!allowed)throw Error(reason??"UNIFIED_FIELD_REVIEW");
@@ -188,7 +188,7 @@ export async function confirmUnifiedField(
     baselineVersion: crypto.randomUUID(),
     baseline: reservation.value, notion: reservation.value, psipedia: reservation.value,
     notionEdit: undefined, psipediaEdit: undefined, status: "SYNCED", reason: null,
-  });
+  },{resetRecoveryAfter:reservation.profileAuthority===true});
   if (version === null) throw Error("UNIFIED_FIELD_CONCURRENT_CONFIRMATION");
 }
 
