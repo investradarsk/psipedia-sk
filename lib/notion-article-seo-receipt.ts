@@ -9,7 +9,7 @@
 import { ARTICLE_NOTION_SEO_PROPERTIES as SEO } from "./notion-article-seo-properties";
 import type { ArticleNotionSeoKey, ArticleSeoRemoteValues } from "./notion-article-seo-properties";
 
-export type ArticleSeoReceipt = { hash: string; seo: ArticleSeoRemoteValues | null };
+export type ArticleSeoReceipt = { hash: string; seo: ArticleSeoRemoteValues | null; promoIds?:string[] };
 const PREFIX = "seo2:";
 
 function safeValue(value: unknown): string {
@@ -71,7 +71,9 @@ export function decodeArticleSeoReceipt(value: string): ArticleSeoReceipt {
           (field !== "noindex" && typeof entry !== "string")) throw Error();
       (seo as Record<string, unknown>)[field] = entry;
     }
-    return { hash: decoded.hash, seo };
+    const promoIds=decoded.promoIds;
+    if(promoIds!==undefined&&(!Array.isArray(promoIds)||promoIds.length>250||promoIds.some(id=>typeof id!=="string"||!id)||new Set(promoIds).size!==promoIds.length))throw Error();
+    return { hash: decoded.hash, seo, ...(promoIds!==undefined?{promoIds:promoIds as string[]}:{}) };
   } catch {
     throw new Error("NOTION_ARTICLE_SEO_RECEIPT_INVALID");
   }
@@ -79,8 +81,9 @@ export function decodeArticleSeoReceipt(value: string): ArticleSeoReceipt {
 
 export function encodeArticleSeoReceipt(hash: string, page: {
   properties?: Record<string, unknown>
-}): string {
+}, promoIds?:readonly string[]): string {
+  if(promoIds!==undefined&&(promoIds.length>250||promoIds.some(id=>typeof id!=="string"||!id)||new Set(promoIds).size!==promoIds.length))throw Error("NOTION_ARTICLE_PROMO_RECEIPT_INVALID");
   if (!/^[0-9a-f]{64}$/i.test(hash)) throw new Error("NOTION_ARTICLE_SEO_RECEIPT_INVALID");
-  return PREFIX + JSON.stringify({ hash, seo: articleSeoRemoteValues(page) });
+  return PREFIX + JSON.stringify({ hash, seo: articleSeoRemoteValues(page), ...(promoIds!==undefined?{promoIds:[...promoIds]}:{}) });
 }
 
