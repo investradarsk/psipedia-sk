@@ -34,10 +34,9 @@ function invalidationStatements(database: D1Database, agenda: UnifiedSyncAgenda,
 
 export async function acquireUnifiedManualFence(database: D1Database, link: Scope, options?:{reviewedUnlock?:boolean}) {
   const {agenda, entityId} = unifiedManualScope(link);
-  const token = crypto.randomUUID();
-  // Atomic with ordinary reservation CAS. Do not steal a pending field,
-  // even if its transport lease is expired: it needs observed recovery.
   const type=options?.reviewedUnlock?reviewTypes[agenda]:undefined;
+  // Distinguish explicit reviewed exports from generic manual fences.
+  const token = (type?"review-unlock:":"")+crypto.randomUUID();
   const now=new Date();
   // In V3, expired pulls cannot commit under the independently verified
   // Admin review. Invalidate them when acquiring the explicit unlock fence.
@@ -96,7 +95,7 @@ const reviewTypes:Partial<Record<UnifiedSyncAgenda,string>>={
 };
 export async function releaseFailedReviewedUnlock(database:D1Database,fence:UnifiedManualFence):Promise<boolean>{
   const type=reviewTypes[fence.agenda];
-  if(!type)return false;
+  if(!type||!fence.token.startsWith("review-unlock:"))return false;
   const row=await database.prepare(
     "DELETE FROM notion_unified_manual_fence WHERE agenda=? AND entity_id=? AND owner_token=? "+
     "AND EXISTS(SELECT 1 FROM admin_entity_reviews WHERE entity_type=? AND entity_id=CAST(? AS INTEGER)) "+
@@ -109,9 +108,9 @@ type LockedSnapshot<T> = { revision: string; content: T };
 
 /** Shared transition protocol. Adapters must implement canonical atomic writes
  * with their existing SQL review/partner guards, and every transport must honor
- * the persistent fence. No caller is wired until those checks are in place.
- * A failed transition deliberately keeps its fence: never reopen automatically
- * after an ambiguous provider mutation or an unconfirmed local commit. */
+ * the persistent fence. An uncertain generic operation retains its fence.
+ * A failed V3 reviewed export can release only its own tagged reservation
+ * while the independent SQL review still exists. */
 export async function runUnifiedReviewTransition<T>(
   database: D1Database,
   link: Scope,
