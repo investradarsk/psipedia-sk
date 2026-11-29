@@ -487,6 +487,8 @@ export async function prepareNotionMainImage(args: {
   folder: "articles" | "breeds" | "events" | "directory" | "help" | "adoptions" | "eshops" | "lost-found";
   existingImageUrl?: string | null;
   existingImageKey?: string | null;
+  /** Stable identity of a verified Notion Files entry (not the signed download URL). */
+  notionFileIdentity?: string;
 }): Promise<PreparedNotionImage> {
   const sourceUrl = args.sourceUrl.trim();
   if (!sourceUrl) {
@@ -506,10 +508,11 @@ export async function prepareNotionMainImage(args: {
   }
 
   const sourceFingerprint = await sha256Text(sourceUrl);
+  const notionFileIdentityHash=args.notionFileIdentity?await sha256Text(args.notionFileIdentity):undefined;
   if (args.existingImageKey) {
     const currentObject = await bucket.head(args.existingImageKey);
     const metadata = currentObject?.customMetadata;
-    if (metadata?.sourceUrlHash === sourceFingerprint || metadata?.notionSourceHash === sourceFingerprint) {
+    if (metadata?.sourceUrlHash === sourceFingerprint || metadata?.notionSourceHash === sourceFingerprint || (notionFileIdentityHash&&metadata?.notionFileIdentityHash===notionFileIdentityHash)) {
       return {
         imageUrl: args.existingImageUrl || `/media/${args.existingImageKey}`,
         imageKey: args.existingImageKey,
@@ -534,6 +537,7 @@ export async function prepareNotionMainImage(args: {
     customMetadata: {
       source: "notion-sync",
       notionSourceHash: sourceFingerprint,
+      ...(notionFileIdentityHash?{notionFileIdentityHash}:{}),
       sourceUrlHash: sourceFingerprint,
       sourceContentHash: remote.contentHash,
       notionSourceUrl: sourceUrl.slice(0, 400),
