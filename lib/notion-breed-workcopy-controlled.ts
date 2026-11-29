@@ -118,7 +118,7 @@ async function commitControlledShadow(args:{
       "UPDATE managed_breeds SET updated_at=? WHERE id=? AND updated_at=?"+guard
     ).bind(next,args.breedId,breed.updated_at,...(authority?[args.authorityReservation!.identity.pageId,args.authorityReservation!.identity.pageId,args.authorityReservation!.identity.field,args.authorityReservation!.version]:[])),
     breedSqlV2CasGuard(args.database),
-    ...breedSqlV2ControlledStatements(args.database,args.breedId,args.changes),
+    ...breedSqlV2ControlledStatements(args.database,args.breedId,args.changes,{authoritativeClears:authority}),
     ...(args.recordAdminReceipts ? Object.entries(args.changes).flatMap(([key,value]) =>
       breedAdminFieldReceipt(args.database,{breedId:args.breedId,field:"controlled."+key,value,revision:next})) : []),
   ];
@@ -154,8 +154,13 @@ export async function readNewBreedControlledProjection(database:D1Database,id:nu
     Object.assign(properties,breedControlledNotionPayload(key,values[key]));
   }
   const shadow=await record(database,id);
-  if(shadow&&!eq(parseBreedControlledValues(shadow.values_json),values))
-    throw Error("BREED_CONTROLLED_SQL_SHADOW_MISMATCH");
+  if(shadow){
+    const recorded=parseBreedControlledValues(shadow.values_json);
+    // The old size clear bug can leave stale transport metadata. The export
+    // must use the actual SQL value, not the stale shadow.
+    if(breedControlledKeys.some(key=>key!=="sizeSelect"&&!eq(recorded[key],values[key])))
+      throw Error("BREED_CONTROLLED_SQL_SHADOW_MISMATCH");
+  }
   return {values,properties};
 }
 
@@ -179,7 +184,11 @@ async function observeControlledV2(database:D1Database,bindings:ControlledBreedB
     throw Error("BREED_CONTROLLED_V2_REVISION_CHANGED");
   // The legacy shadow is only transport metadata. Reject disagreement with
   // the typed canonical owner rather than copying the shadow into SQL.
-  if(!eq(actual,shadow[key]))throw Error("BREED_CONTROLLED_SQL_SHADOW_MISMATCH");
+  // Old size clears changed only the transport shadow. In V3 use the live
+  // canonical size as the source of comparison; a verified Notion edit can
+  // repair both values in the same CAS-guarded batch.
+  if(!eq(actual,shadow[key])&&!(key==="sizeSelect"&&bindings.NOTION_PROFILE_AUTHORITY_MODE==="validated-text"))
+    throw Error("BREED_CONTROLLED_SQL_SHADOW_MISMATCH");
   return {page,row,revision:after.updatedAt,
     notion:remote.errors.length || !Object.hasOwn(remote.values,key)
       ? {present:false as const} : {present:true as const,value:remoteValues[key]},
@@ -259,7 +268,16 @@ export async function getBreedControlledState(args:{
     await verifyPage(page,link,args.bindings);
     row=await seed(args.database,link,page,args.bindings);
   }
-  return state(row);
+  const result=state(row);
+  if(args.bindings.NOTION_PROFILE_AUTHORITY_MODE==="validated-text"){
+    const size=await canonicalControlledValue(args.database,args.breedId,"sizeSelect");
+    if((await record(args.database,args.breedId))?.revision!==row.revision)throw Error("BREED_CONTROLLED_EDIT_CONFLICT");
+    result.values.sizeSelect=size;
+    const remote=parseBreedControlledValues(row.notion_values_json);
+    result.pendingKeys=result.pendingKeys.filter(key=>key!=="sizeSelect");
+    if(!eq(size,remote.sizeSelect))result.pendingKeys.push("sizeSelect");
+  }
+  return result;
 }
 
 /**
@@ -520,7 +538,7 @@ export async function readReviewedBreedControlledProjection(database:D1Database,
   for(const key of breedControlledKeys){
     if(!Object.hasOwn(shadow,key))throw Error("BREED_CONTROLLED_CANONICAL_INCOMPLETE");
     const actual=await canonicalControlledValue(database,id,key);
-    if(!eq(actual,shadow[key]))throw Error("BREED_CONTROLLED_SQL_SHADOW_MISMATCH");
+    if(key!=="sizeSelect"&&!eq(actual,shadow[key]))throw Error("BREED_CONTROLLED_SQL_SHADOW_MISMATCH");
     Object.assign(properties,breedControlledNotionPayload(key,actual));
   }
   if((await record(database,id))?.revision!==row.revision)throw Error("BREED_CONTROLLED_EDIT_CONFLICT");
