@@ -1743,7 +1743,7 @@ async function saveBreederEditorialValue(
     );
     const responses=await database.batch([canonical,verify,
       ...mirror.map(entry=>database.prepare(entry.sql).bind(...entry.bindings)),...(geo?.invalidation?[geo.invalidation]:[])]);
-    if(responses.some(response=>!response.success)||geo?.invalidation&&responses.at(-1)?.meta.changes!==1)throw Error("DIRECTORY_LOCATION_ATOMIC_WRITE_FAILED");
+    if(geo&&(responses.some(response=>!response.success)||geo.invalidation&&responses.at(-1)?.meta.changes!==1))throw Error("DIRECTORY_LOCATION_ATOMIC_WRITE_FAILED");
     saved=(responses[0]?.results?.[0]??null) as {id:number}|null;
   } else saved=await canonical.first<{id:number}>();
   if (!saved) throw new Error("BREEDER_FIELD_WRITE_CONFLICT");
