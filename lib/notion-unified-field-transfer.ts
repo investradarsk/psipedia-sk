@@ -2,7 +2,7 @@ import { getDirectoryFilterDefinition, normalizeDirectoryFilterValue } from "./d
 import { resolveBreederRelationText, sameBreederRelationIds, type BreederNameOption } from "./breeder-relation-text.ts";
 import { verifiedBreedStructuredProperty, breedStructuredAuthorityFields } from "./notion-breed-structured-authority.mjs";
 import { BREED_NOTION_SCHEMA } from "./notion-breed-property-registry.ts";
-import { decideUnifiedField, isConfirmedBlankPush, type FieldIdentity, type FieldObservation, type ScopedFieldEdit, type ProfileAuthorityContext } from "./notion-unified-field-sync.ts";
+import { decideUnifiedField, isConfirmedBlankPush, normalizeProfileSyncValue, type FieldIdentity, type FieldObservation, type ScopedFieldEdit, type ProfileAuthorityContext } from "./notion-unified-field-sync.ts";
 import { readProfileAuthorityOwner, profileAuthorityEnabled, profileAuthorityTextFieldAllowed, type ProfileAuthorityBindings } from "./notion-profile-authority.ts";
 import { readUnifiedFieldState, writeUnifiedFieldState } from "./notion-unified-field-state.ts";
 
@@ -176,10 +176,15 @@ export async function confirmUnifiedField(
 ): Promise<void> {
   if(reservation.profileAuthority && await readProfileAuthorityOwner(database,reservation.identity)!=="notion")
     throw Error("UNIFIED_FIELD_AUTHORITY_CHANGED");
+  // Compare the freshly read Notion value using its explicit SQL storage
+  // contract. Never normalize away an absent observation or an invalid D1 cell.
+  const verifiedNotion = reservation.profileAuthority && notion.present
+    ? {present:true as const,value:normalizeProfileSyncValue(reservation.identity,notion.value)}
+    : notion;
   const decision = decideUnifiedField({
     identity: reservation.identity,
     baseline: { value: reservation.value, version: String(reservation.version) },
-    notion, psipedia,
+    notion: verifiedNotion, psipedia,
   });
   const matches = decision.action === "unchanged" &&
     decideUnifiedField({
