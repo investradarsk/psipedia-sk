@@ -1,7 +1,8 @@
 import { decodeBreedCursor, encodeBreedCursor } from "./notion-breed-recovery-cursor.mjs";
 import { nonMirroredBreedPredicate } from "./notion-breed-unified-policy.ts";
 import { UNIFIED_SYNC_AGENDAS, decideUnifiedField, type FieldIdentity, type UnifiedSyncAgenda } from "./notion-unified-field-sync.ts";
-import { readUnifiedFieldState } from "./notion-unified-field-state.ts";
+import { readUnifiedFieldState, claimUnifiedRecoveryField, type UnifiedRecoveryCandidate } from "./notion-unified-field-state.ts";
+import { profileAuthorityTextFieldAllowed, readProfileAuthorityOwner } from "./notion-profile-authority.ts";
 import { recoverDirectoryV2Field, directoryV2RecoveryFields, type NotionDirectorySyncBindings } from "./notion-directory-sync.ts";
 import { recoverBreedV2Field, breedV2RecoveryFields, retryBreedV2AdminField, type BreedWorkCopyBindings } from "./notion-breed-workcopy-sync.ts";
 import { recoverControlledBreedV2Field, controlledBreedV2RecoveryFields, retryControlledBreedV2AdminField, type ControlledBreedBindings } from "./notion-breed-workcopy-controlled.ts";
@@ -135,32 +136,69 @@ async function rescheduleTransientRecovery(database:D1Database,row:Candidate,tab
     .bind(retryAt,row.agenda,row.entity_id,row.notion_page_id,row.field_key,claimedUntil).run();
 }
 
-/** Existing minute cron, hard caps: at most two expired/REVIEW fields and
- * one initialization field and one authenticated-edit probe. Never replay the original body of a failed
- * remote write. Durable claims prevent overlapping cron runs from stealing
- * the same work; a failed field cannot prevent later records from rotating. */
+/** Keep permanent policy exclusions out of provider calls. Review state
+ * stays visible; if ownership or the mapping changes, the next due check
+ * re-evaluates it rather than granting a write from historical metadata. */
+async function skipPolicyReview(database:D1Database,row:UnifiedRecoveryCandidate){
+  if(row.status!=="REVIEW")return false;
+  const key=identity(row);
+  if(row.reason==="PROTECTED_FIELD")return !profileAuthorityTextFieldAllowed(key);
+  if(row.reason==="LOCKED")return await readProfileAuthorityOwner(database,key)!=="notion";
+  return false;
+}
+async function deferV3Recovery(database:D1Database,row:Candidate,claimedUntil:string,delay:number){
+  const retryAt=new Date(Date.now()+delay).toISOString();
+  await database.prepare("UPDATE notion_unified_field_state SET recovery_after=? WHERE agenda=? AND entity_id=? AND notion_page_id=? AND field_key=? AND recovery_after=? AND status IN ('PENDING','REVIEW')")
+    .bind(retryAt,row.agenda,row.entity_id,row.notion_page_id,row.field_key,claimedUntil).run();
+}
+const HOUR=3600_000;
+/** Existing minute cron. V3 prioritizes due writes with a bounded review
+ * slot, skips provider calls for confirmed policy exclusions and defers
+ * persistent invalid/locked fields. Legacy V2 keeps its original policy. */
 export async function runNotionUnifiedRecoverySweep(input:{database:D1Database;bindings:Bindings;now?:Date}){
   const {database,bindings}=input;
   const result={checked:0,synced:0,review:0,failed:0,seeded:0};
   if(bindings.NOTION_UNIFIED_FIELD_SYNC_ENABLED!=="true")return result;
   const now=input.now??new Date(), stamp=now.toISOString();
-  const expired=new Date(now.getTime()-600_000).toISOString();
-  const next=new Date(now.getTime()+3600_000).toISOString();
-  for(let i=0;i<2;i++){
-    const row=await database.prepare(
-      "UPDATE notion_unified_field_state SET recovery_after=? WHERE rowid=("+
-      "SELECT rowid FROM notion_unified_field_state WHERE (recovery_after IS NULL OR recovery_after<=?) "+
-      "AND ((status='PENDING' AND updated_at<=?) OR status='REVIEW') "+
-      "AND NOT (agenda='breeds' AND field_key='accent') "+
-      "AND NOT (status='REVIEW' AND reason='MISSING_FIELD' AND "+nonMirroredBreedPredicate()+") "+
-      "AND NOT EXISTS(SELECT 1 FROM notion_unified_manual_fence f WHERE f.agenda=notion_unified_field_state.agenda AND f.entity_id=notion_unified_field_state.entity_id) "+
-      "ORDER BY COALESCE(recovery_after,''),updated_at,agenda,entity_id,field_key LIMIT 1) "+
-      "RETURNING agenda,entity_id,notion_page_id,field_key"
-    ).bind(next,stamp,expired).first<Candidate>();
+  const next=new Date(now.getTime()+HOUR).toISOString();
+  const v3=bindings.NOTION_PROFILE_AUTHORITY_MODE==="validated-text";
+  const retryStarted=Date.now();
+  const retryLimit=v3?4:2;
+  for(let i=0;i<retryLimit;i++){
+    if(v3&&i>0&&Date.now()-retryStarted>=15_000)break;
+    const row=await claimUnifiedRecoveryField(database,{
+      now,claimedUntil:next,v3,preferReview:v3&&i===retryLimit-1,
+      nonMirroredBreedSql:nonMirroredBreedPredicate(),
+    });
     if(!row)break;
     result.checked++;
-    try{const outcome=await recoverOne(database,bindings,row);result[outcome]++;}
-    catch(error){result.failed++;if(bindings.NOTION_PROFILE_AUTHORITY_MODE==="validated-text")await rescheduleTransientRecovery(database,row,"notion_unified_field_state",next,error).catch(()=>{});}
+    try{
+      if(v3&&await skipPolicyReview(database,row)){
+        result.review++;
+        await deferV3Recovery(database,row,next,24*HOUR);
+        continue;
+      }
+      const outcome=await recoverOne(database,bindings,row);result[outcome]++;
+      if(v3&&outcome==="review"){
+        const state=await readUnifiedFieldState(database,identity(row));
+        const delay=state?.status==="PENDING"?600_000:
+          state?.reason==="PROTECTED_FIELD"||state?.reason==="LOCKED"?24*HOUR:
+          state?.reason==="INVALID_NOTION_FIELD"||state?.reason==="MISSING_FIELD"?6*HOUR:HOUR;
+        await deferV3Recovery(database,row,next,delay);
+      }
+    }
+    catch(error){
+      result.failed++;
+      if(v3){
+        // A fresh reservation is retried after its existing ten-minute
+        // safety window. Provider throttling gets the existing short retry.
+        const state=await readUnifiedFieldState(database,identity(row)).catch(()=>null);
+        if(state?.status==="PENDING")await deferV3Recovery(database,row,next,600_000).catch(()=>{});
+        else if(error instanceof Error&&/LOCKED|AUTHORITY_CHANGED|MAPPING_CHANGED|PROTECTED_FIELD/.test(error.message))
+          await deferV3Recovery(database,row,next,6*HOUR).catch(()=>{});
+        else await rescheduleTransientRecovery(database,row,"notion_unified_field_state",next,error).catch(()=>{});
+      }
+    }
   }
   // Prioritize authenticated edits even when the first direct writeback failed
   // before reserving any field. No stale receipt is replayed as a mutation.
@@ -191,7 +229,6 @@ export async function runNotionUnifiedRecoverySweep(input:{database:D1Database;b
   if(!cursor)return result;
   let id=cursor.entity_id, offset=cursor.field_offset;
   let breedCatalog:string[]|null=null;
-  const v3=bindings.NOTION_PROFILE_AUTHORITY_MODE==="validated-text";
   // Rotate through existing mappings with the same durable per-agenda cursor.
   // A V3 tick may inspect twelve positions, but performs at most three
   // remote field observations here; the existing retry probes are unchanged.
@@ -212,6 +249,7 @@ export async function runNotionUnifiedRecoverySweep(input:{database:D1Database;b
       const existing=await readUnifiedFieldState(database,key);
       offset++;
       if(!existing||existing.status==="SYNCED"){
+        if(v3&&!profileAuthorityTextFieldAllowed(key))continue;
         observations++;
         if(!existing)result.seeded++;
         result.checked++;
