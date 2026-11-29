@@ -34,9 +34,9 @@ const mappingSql:Record<UnifiedSyncAgenda,string>={
   "lost-found":"SELECT entity_id AS id,notion_page_id AS page FROM notion_agenda_sync WHERE agenda='lost-found' AND entity_id>=? ORDER BY entity_id LIMIT 1",
   "help-cases":"SELECT entity_id AS id,notion_page_id AS page FROM notion_agenda_sync WHERE agenda='help-cases' AND entity_id>=? ORDER BY entity_id LIMIT 1",
 };
-async function fields(database:D1Database,agenda:UnifiedSyncAgenda,id:number):Promise<string[]>{
+async function fields(database:D1Database,agenda:UnifiedSyncAgenda,id:number,v3=false):Promise<string[]>{
   switch(agenda){
-    case "directory":return directoryV2RecoveryFields(database,id);
+    case "directory":return directoryV2RecoveryFields(database,id,v3);
     case "breeds":return [...breedV2RecoveryFields(),...controlledBreedV2RecoveryFields()].sort();
     case "events":return [...EVENT_NOTION_PATHS].sort();
     case "eshops":return Object.keys(ESHOP_V2_FIELDS).sort();
@@ -243,7 +243,7 @@ export async function runNotionUnifiedRecoverySweep(input:{database:D1Database;b
       const mapping=await database.prepare(mappingSql[cursor.agenda]).bind(id).first<{id:number;page:string}>();
       if(!mapping){id=0;offset=0;break;}
       if(id!==mapping.id){id=mapping.id;offset=0;}
-      const catalog=breedCatalog??await fields(database,cursor.agenda,id);
+      const catalog=breedCatalog??await fields(database,cursor.agenda,id,v3);
       if(offset>=catalog.length){id++;offset=0;continue;}
       const key={agenda:cursor.agenda,entityId:String(id),pageId:mapping.page,field:catalog[offset]};
       const existing=await readUnifiedFieldState(database,key);
