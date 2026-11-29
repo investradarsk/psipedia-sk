@@ -69,7 +69,14 @@ const adoptionUnknownChoices = new Set([
   "Pohlavie", "Veľkosť", "Aktivita", "Vhodný k deťom", "Vhodný k psom",
   "Vhodný k mačkám", "Vhodný k iným zvieratám", "Očkovanie",
 ]);
+const breedRatingFields = new Set(["energy","trainability","family","children","otherDogs","apartment","grooming","shedding","preyDrive"]);
+export function isBreedRatingField(identity: FieldIdentity): boolean {
+  return identity.agenda==="breeds"&&breedRatingFields.has(identity.field);
+}
 export function normalizeProfileSyncValue(identity: FieldIdentity, value: unknown): unknown {
+  // The canonical breed draft contract reserves 0 for an unknown score;
+  // this is NOT a general equivalence between zero and null.
+  if(isBreedRatingField(identity)&&value===null)return 0;
   if(identity.agenda==="adoptions" && adoptionUnknownChoices.has(identity.field) &&
       typeof value==="string" && !value.trim()) return "UNKNOWN";
   return value;
