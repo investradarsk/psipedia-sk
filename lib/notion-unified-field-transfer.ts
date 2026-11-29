@@ -243,6 +243,10 @@ export function isVerifiedAuthorityProperty(raw:unknown,observed:FieldObservatio
   }
   if(identity?.agenda==="help-cases"&&["SEO title","SEO popis","OG title","OG popis"].includes(identity.field)&&type!=="rich_text")return false;
   if(identity?.agenda==="adoptions"&&identity.field==="Krátky popis"&&type!=="rich_text")return false;
+  // Choice columns may be native selects or legacy text; a cleared contact
+  // or other unrelated property type is never evidence of an enum clear.
+  if(identity?.agenda==="adoptions"&&normalizeProfileSyncValue(identity,"")==="UNKNOWN"&&
+      !["select","status","rich_text"].includes(type))return false;
   const value=prop[type];
   const text=(v:unknown)=>typeof v==="string"?v.replace(/\r\n?/g,"\n").trim():null;
   if(type==="rich_text")return isVerifiedAuthorityText(raw,observed);
