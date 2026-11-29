@@ -4750,6 +4750,15 @@ export async function inspectManualDirectoryProfile(input:{
 export async function recoverDirectoryV2Field(database:D1Database,bindings:NotionDirectorySyncBindings,
   id:number,pageId:string,field:string,direction:"observe"|"push"|"pull"="observe") {
   if(bindings.NOTION_UNIFIED_FIELD_SYNC_ENABLED!=="true"||!notionFlagEnabled(bindings.NOTION_DIRECTORY_SYNC_ENABLED))throw Error("DIRECTORY_V2_RECOVERY_DISABLED");
+  if(field==="serviceIds"){
+    if(bindings.NOTION_PROFILE_AUTHORITY_MODE!=="validated-text"||direction==="push")throw Error("DIRECTORY_V2_RECOVERY_SCOPE");
+    const profile=await getManagedDirectoryProfileById(id,database);
+    const mapping=await loadMappingByProfile(database,id);
+    const directoryDataSourceId=bindings.NOTION_DIRECTORY_DATA_SOURCE_ID?.trim();
+    if(!profile||mapping?.notion_page_id!==pageId||!directoryDataSourceId)throw Error("DIRECTORY_V2_RECOVERY_SCOPE");
+    await syncProfileCatalogRelation({db:database,bindings,pageId,profileId:id,category:profile.category,directoryDataSourceId,
+      lookup:await loadNotionCatalogRelationLookup(bindings),unifiedFieldPolicy:true,recoveryDirection:direction});return;
+  }
   if(field==="imageSourceUrl"){
     if(direction==="push")throw Error("NOTION_AUTHORITY_PULL_REQUIRED");
     await syncStagedDirectoryImageSource({database,bindings,profileId:id,pageId,direction});return;
@@ -4781,14 +4790,14 @@ export async function recoverDirectoryV2Field(database:D1Database,bindings:Notio
   await syncUnifiedDirectoryEditorialFields({database,bindings,profile,page,direction,fields:[field as BreederEditorialField]});
 }
 
-export async function directoryV2RecoveryFields(database:D1Database,id:number):Promise<string[]>{
+export async function directoryV2RecoveryFields(database:D1Database,id:number,v3=false):Promise<string[]>{
   const profile=await getManagedDirectoryProfileById(id,database);
   if(!profile||await directoryProfileNotionSyncLocked(database,id))return [];
   const fields=Object.keys(BREEDER_NOTION_EDITORIAL_FIELDS).filter(path=>path!=="seo.noindex"&&
     (path!=="services"||!isDirectoryEventPilotCategory(profile.category)));
-  return [...new Set([...fields,"additionalCategories",
+  return [...new Set([...fields,"additionalCategories",...(v3?["imageSourceUrl","serviceIds"]:[]),
     ...PILOT_DIRECTORY_METADATA_FIELDS.filter(isDirectoryPublicMetadataField).map(field=>"meta:"+field),
-    ...directoryFilterRegistry.filter(def=>def.category===profile.category).map(def=>"facet:"+profile.category+":"+def.id),
+    ...directoryFilterRegistry.filter(def=>def.category===profile.category||(v3&&profile.additionalCategories?.some(category=>category===def.category))).map(def=>"facet:"+def.category+":"+def.id),
     ...(["chovatelske-stanice","chovatelske-kluby"].includes(profile.category)?["relation:breedIds"]:[]),
     ...(profile.category==="chovatelske-stanice"?["relation:clubIds"]:[])])].sort();
 }
