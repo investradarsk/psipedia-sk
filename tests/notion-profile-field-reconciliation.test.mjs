@@ -1756,6 +1756,23 @@ test("authority reservation across all eight mapped agendas rejects missing raw 
         assert.equal(clear.value,"");
         assert.equal(clear.profileAuthority,true);
       }
+      if(agenda==="adoptions"){
+        const {confirmUnifiedField}=await import("../lib/notion-unified-field-transfer.ts");
+        for(const [field,oldValue] of [["Veľkosť","MEDIUM"],["Očkovanie","UP_TO_DATE"],["Vhodný k psom","YES"]]){
+          const choiceIdentity={...identity,field};
+          const clearInput={...input,identity:choiceIdentity,direction:"pull",notion:present(""),psipedia:present(oldValue),authorityProperty:{type:"select",select:null}};
+          const clear=await reserveUnifiedField(clearInput);
+          assert.equal(clear.value,"UNKNOWN");
+          await assert.rejects(confirmUnifiedField(database,clear,present(""),present(oldValue)),/WRITEBACK_UNVERIFIED/);
+          await assert.rejects(confirmUnifiedField(database,clear,{present:false},present("UNKNOWN")),/WRITEBACK_UNVERIFIED/);
+          await confirmUnifiedField(database,clear,present(""),present("UNKNOWN"));
+          assert.equal((await readUnifiedFieldState(database,choiceIdentity)).status,"SYNCED");
+          assert.equal(await reserveUnifiedField({...clearInput,psipedia:present("UNKNOWN")}),null);
+          const restore=await reserveUnifiedField({...clearInput,notion:present(oldValue),psipedia:present("UNKNOWN"),authorityProperty:{type:"select",select:{name:oldValue}}});
+          assert.equal(restore.value,oldValue);
+          await confirmUnifiedField(database,restore,present(oldValue),present(oldValue));
+        }
+      }
       if(type)db.prepare("INSERT INTO admin_entity_reviews VALUES(?,1,'now','admin')").run(type);
       else db.exec("INSERT INTO directory_profile_review_state VALUES(1,'now',0)");
       await assert.rejects(assertUnifiedReservationCurrent(database,reservation),/UNIFIED_FIELD_AUTHORITY_CHANGED/);
@@ -2215,4 +2232,23 @@ test("V3 directory unlock exports system timestamps at Notion minute precision w
   assert.match(source,/"Vytvorené Psipedia":notionSystemMinuteDate\(input\.profile\.createdAt\)/);
   assert.match(source,/if\(stagedUnlock&&!sameNotionProperty\(current\.properties\?\.\["Posledný sync"\],adapted\["Posledný sync"\]\)\)/);
   assert.match(source,/assertStagedDirectoryEcho\(page,adapted\)/);
+});
+
+test("V3 adoption enum normalization is narrow and preserves zero and missing observations",async()=>{
+  const {decideUnifiedField}=await import("../lib/notion-unified-field-sync.ts");
+  const profileAuthority={owner:"notion",fieldAllowed:true,notionValidated:true};
+  const present=value=>({present:true,value});
+  const decide=(agenda,field,notion,psipedia,extra={})=>decideUnifiedField({
+    identity:{agenda,field,entityId:"1",pageId:"page"},baseline:null,
+    notion:present(notion),psipedia:present(psipedia),profileAuthority,...extra});
+  for(const field of ["Pohlavie","Veľkosť","Aktivita","Vhodný k deťom","Vhodný k psom","Vhodný k mačkám","Vhodný k iným zvieratám","Očkovanie"]){
+    assert.deepEqual(decide("adoptions",field,"","UNKNOWN"),{action:"unchanged",value:"UNKNOWN"});
+    assert.deepEqual(decide("adoptions",field,"","YES"),{action:"pull",value:"UNKNOWN"});
+    assert.equal(decide("adoptions",field,"","UNKNOWN",{notion:{present:false}}).reason,"MISSING_FIELD");
+    assert.equal(decide("adoptions",field,"","UNKNOWN",{profileAuthority:{...profileAuthority,notionValidated:false}}).reason,"INVALID_NOTION_FIELD");
+  }
+  assert.deepEqual(decide("adoptions","Vek mesiace",0,null),{action:"pull",value:0});
+  assert.deepEqual(decide("breeds","energy",null,3),{action:"pull",value:null});
+  assert.deepEqual(decide("adoptions","Popis","","UNKNOWN"),{action:"pull",value:""});
+  assert.equal(decide("adoptions","Veľkosť","","UNKNOWN",{profileAuthority:undefined}).reason,"BASELINE_UNAVAILABLE");
 });
