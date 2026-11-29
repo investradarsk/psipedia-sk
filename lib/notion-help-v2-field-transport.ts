@@ -1,5 +1,6 @@
+import { adoptionV2ObservedAge } from "./notion-adoption-v2-contract.ts";
 import { prepareProfileMedia, profileMediaSourceAlias, type VerifiedProfileMedia } from "./notion-profile-owned-media.ts";
-import { reserveUnifiedField, confirmUnifiedField, assertUnifiedReservationCurrent, type FieldReservation } from "./notion-unified-field-transfer.ts";
+import { reserveUnifiedField, confirmUnifiedField, assertUnifiedReservationCurrent, isVerifiedAuthorityProperty, type FieldReservation } from "./notion-unified-field-transfer.ts";
 import { readUnifiedAdminEdit } from "./notion-unified-admin-edits.ts";
 import { readProfileFieldBaseline } from "./notion-profile-field-baseline.ts";
 import { isAdminNotionSyncLocked } from "./admin-notion-review-lock.ts";
@@ -84,7 +85,12 @@ async function observe(input:Scope,field:string,kind:FieldKind,slugChange:boolea
     await isAdminNotionSyncLocked(database,agenda,entityId)||await notionPageIsTombstoned(database,pageId))throw Error("HELP_V2_SCOPE_CHANGED");
   const notion=helpV2NotionObservation(page,field,kind);
   const mediaField=agenda==="adoptions"?"Hlavný obrázok URL":agenda==="lost-found"?"Hlavný obrázok":"Obrázok";
-  const canonical=normalizeHelpObservation(field,source.properties[field]);
+  let canonical=normalizeHelpObservation(field,source.properties[field]);
+  if(agenda==="adoptions"&&field==="Vek mesiace"&&bindings.NOTION_PROFILE_AUTHORITY_MODE==="validated-text"&&notion.present){
+    const birth=helpV2NotionObservation(page,"Dátum narodenia","date");
+    if(birth.present&&isVerifiedAuthorityProperty(page.properties?.["Dátum narodenia"],birth))
+      canonical=adoptionV2ObservedAge(canonical,notion.value,source.properties["Dátum narodenia"],birth.value);
+  }
   const logical=bindings.NOTION_PROFILE_AUTHORITY_MODE==="validated-text"&&field===mediaField&&notion.present?await profileMediaSourceAlias(agenda,canonical,notion.value,bindings.BUCKET):canonical;
   const psipedia:FieldObservation=Object.hasOwn(source.properties,field)?{present:true,value:logical}:{present:false};
   return {page,source,mapping,revision:before.updated_at,status:before.status,notion,psipedia};
