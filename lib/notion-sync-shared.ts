@@ -3,6 +3,7 @@ const { Client, LogLevel, isHTTPResponseError } = notionSdk;
 import type { ImagesBindingLike } from "@/lib/private-media";
 
 export type NotionSyncBindings = {
+  profileAuthorityPreview?: import("./notion-profile-authority.ts").ProfileAuthorityBindings["profileAuthorityPreview"];
   NOTION_PROFILE_AUTHORITY_MODE?: string;
   NOTION_API_TOKEN?: string;
   BUCKET?: R2Bucket;
@@ -163,6 +164,7 @@ export async function notionRequest<T>(
     throw new Error("NOTION_SDK_UNSAFE_API_PATH");
   }
   const method = (init.method ?? "GET").toLowerCase();
+  if(bindings.profileAuthorityPreview&&method!=="get"&&!(method==="post"&&/^\\/data_sources\\/[^/]+\\/query$/.test(path)))throw Error("V3_PREVIEW_NOTION_WRITE_FORBIDDEN");
   if (method !== "get" && method !== "post" && method !== "patch" && method !== "delete") {
     throw new Error("NOTION_SDK_UNSUPPORTED_METHOD");
   }
