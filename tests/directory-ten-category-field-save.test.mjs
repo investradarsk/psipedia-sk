@@ -18,8 +18,8 @@ const js=ts.transpileModule(directory.slice(start,end)+
  compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022},
 }).outputText;
 
-function setup(category){
- const writes=[],sidecarSql=[];
+function setup(category,location=false){
+ const writes=[],sidecarSql=[],geoCalls=[];
  const record={id:1826,category,status:"draft",updatedAt:"2026-11-12T12:00:00.000Z"};
  const db={
    prepare(sql){return {sql,bind(...args){
@@ -28,7 +28,7 @@ function setup(category){
      return {sql,args,async first(){return {id:1826}}};
    }}},
    async batch(statements){
-     return statements.map((_,index)=>({results:index===0?[{id:1826}]:[{verified:1}]}));
+     return statements.map((_,index)=>({success:true,meta:{changes:1},results:index===0?[{id:1826}]:[{verified:1}]}));
    },
  };
  const out={};
@@ -43,8 +43,12 @@ function setup(category){
    planDirectory0173EditorialSqlMirror,planDirectoryExtraSqlTextMirror,
    planDirectoryStep3PresentationSqlMirror,
    getManagedDirectoryProfileById:async()=>record,
+   UNIFIED_DIRECTORY_LOCATION_FIELDS:new Set(["region","district","city","address","postalCode","street","houseNumber","addressFormat"]),
+   directoryAuthorityWriteGuard:()=>({sql:" AND id=?",params:[record.id]}),
+   prepareGoogleSourceGeoInvalidation:async(...args)=>{assert.equal(location,true);geoCalls.push(args);return {sourceGuard:"EXISTS(SELECT 1 FROM geo_points WHERE directory_profile_id=? AND updated_at=?)",sourceGuardArgs:[record.id,"geo-v1"],current:{manualOverride:false},now:"geo-v2",invalidation:{sql:"UPDATE geo_points SET geocode_status='STALE'",args:[]}};},
+   reconcileGeoAfterSourceMutation:async(...args)=>{geoCalls.push(args)},
  });
- return {record,writes,sidecarSql,db,save:out.saveBreederEditorialValue};
+ return {record,writes,sidecarSql,geoCalls,db,save:out.saveBreederEditorialValue};
 }
 function desired(){
  return {
@@ -234,4 +238,37 @@ test("explicit Notion contact deletion cannot resurrect a historical alias", asy
   } finally {
     sqlite.close();
   }
+});
+
+test("V3 address clear uses the exact location SQL guard and GEO revision without changing contacts",async()=>{
+ const {DatabaseSync}=await import("node:sqlite");
+ const ctx=setup("veterinari",true);
+ const reservation={profileAuthority:true,value:"",identity:{agenda:"directory",entityId:String(ctx.record.id),pageId:"notion",field:"city"},version:1};
+ await ctx.save(ctx.db,ctx.record,{...desired(),city:""},"city",reservation);
+ assert.equal(ctx.geoCalls.length,2);
+ const {sql,args}=ctx.writes[0];
+ assert.match(sql,/city = \?/);
+ assert.match(sql,/manual_override=1/);
+ assert.match(sql,/google_place_source_fingerprint=g.source_fingerprint/);
+ assert.match(sql,/service_address_confirmation/);
+ assert.doesNotMatch(sql,/public_phone\s*=|public_email\s*=/);
+ const sqlite=new DatabaseSync(":memory:");
+ try{
+   sqlite.exec(`CREATE TABLE directory_profiles(id INTEGER PRIMARY KEY,city TEXT,search_text TEXT,category TEXT,status TEXT,updated_at TEXT,updated_by TEXT,service_address_confirmation TEXT,public_phone TEXT);
+   CREATE TABLE geo_points(directory_profile_id INTEGER,updated_at TEXT,manual_override INTEGER,google_place_id TEXT,google_place_source_fingerprint TEXT,source_fingerprint TEXT);
+   INSERT INTO directory_profiles VALUES(1826,'Nitra','','veterinari','draft','2026-11-12T12:00:00.000Z','admin','LEGACY_UNCONFIRMED','0911');
+   INSERT INTO geo_points VALUES(1826,'geo-v1',0,NULL,NULL,'f1');`);
+   const write=()=>sqlite.prepare(sql).get(...args);
+   sqlite.exec("UPDATE geo_points SET manual_override=1");
+   assert.equal(write(),undefined);
+   sqlite.exec("UPDATE geo_points SET manual_override=0,google_place_id='place',google_place_source_fingerprint='f1'");
+   assert.equal(write(),undefined);
+   sqlite.exec("UPDATE geo_points SET google_place_id=NULL,google_place_source_fingerprint=NULL; UPDATE directory_profiles SET service_address_confirmation='CONFIRMED_SERVICE_LOCATION'");
+   assert.equal(write(),undefined);
+   sqlite.exec("UPDATE directory_profiles SET service_address_confirmation='LEGACY_UNCONFIRMED'; UPDATE geo_points SET updated_at='other'");
+   assert.equal(write(),undefined);
+   sqlite.exec("UPDATE geo_points SET updated_at='geo-v1'");
+   assert.equal(write()?.id,1826);
+   assert.deepEqual({...sqlite.prepare("SELECT city,public_phone FROM directory_profiles").get()},{city:"",public_phone:"0911"});
+ }finally{sqlite.close()}
 });

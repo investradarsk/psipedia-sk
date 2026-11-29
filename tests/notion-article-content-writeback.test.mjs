@@ -206,7 +206,12 @@ test("existing draft source, affiliate, gallery and related blocks stay in the m
   assert.deepEqual(plan.blocks.map(b=>b.id),["p"]);
   assert.deepEqual(manifestLayout(a.blocks),manifestLayout(before.blocks));
   assert.equal(manifestLayout(a.blocks).length,4);
+  assert.equal(manifestLayout(a.blocks,true).length,5);
+  assert.deepEqual(manifestLayout(a.blocks,new Set(["local-promo"])),manifestLayout(a.blocks,true));
   assert.equal(a.blocks.length,7);
+  const image={id:"local-image",type:"image",url:"/media/articles/photo.jpg",imageKey:"articles/photo.jpg",alt:"Pes na prechádzke",caption:"Popis fotografie",size:"normal"};
+  assert.equal(stagedNativeArticleProjection({...a,blocks:[image]}).blocks.length,0);
+  assert.deepEqual(manifestLayout([image]),[{type:"image",url:image.url,imageKey:image.imageKey,alt:image.alt,caption:image.caption,size:image.size,beforeBlockIndex:0}]);
   assert.match(sync,/const manifestLane=staged\|\|\[article\.blocks,args\.before\?\.blocks,current\.blocks\]/);
   assert.match(sync,/const scope=manifestLane\?articleEditorialScope/);
   assert.match(sync,/plan\.scope\?\.body\|\|plan\.manifest\|\|plan\.manifestCreate/);
@@ -377,4 +382,71 @@ test("native underline round-trips without flattening italic or bold marks",()=>
   const b=originalBlocks();b[2].paragraph.rich_text[0].annotations.underline=true;b[2].paragraph.rich_text[0].annotations.italic=true;
   assert.equal(build(a,b).blocks.length,0);
   assert.equal(build(a).blocks[0].payload.paragraph.rich_text[0].annotations.underline,true);
+});
+
+test("V3 article topic multi-select supports addition and explicit clear without touching prose",()=>{
+  const a=article(),p={...page(),"Témy článku":{type:"multi_select",multi_select:[]}};
+  const plan=()=>buildNotionEditorialPlan({article:a,remoteBlocks:originalBlocks(),pageProperties:p,siteUrl:"https://psipedia.sk",seoFields:[],scope:{body:false,properties:["Témy článku"]}});
+  a.topicNames=["Zuby","Výcvik"];
+  const add=plan();
+  assert.deepEqual(add.properties,{"Témy článku":{multi_select:[{name:"Výcvik"},{name:"Zuby"}]}});
+  assert.equal(add.blocks.length,0);
+  p["Témy článku"].multi_select=[{name:"Zuby"},{name:"Výcvik"}];
+  assert.deepEqual(plan().properties,{});
+  a.topicNames=[];
+  assert.deepEqual(plan().properties,{"Témy článku":{multi_select:[]}});
+  p["Témy článku"].has_more=true;
+  assert.throws(plan,/PROPERTY_INCOMPLETE/);
+});
+test("empty canonical text document can be serialized as an empty Notion paragraph",()=>{
+  const a=article();
+  a.blocks[1]={id:"notion-p",type:"text",content:"",richText:{version:1,type:"doc",content:[]}};
+  const plan=build(a);
+  assert.deepEqual(plan.blocks[0].payload,{paragraph:{rich_text:[]}});
+});
+
+test("V3 signed hero ALT edits preserve other image and SEO fields and incomplete hero cannot clear",async()=>{
+  const sync=await readFile(new URL("../lib/notion-article-sync.ts",import.meta.url),"utf8");
+  const helper=sync.slice(sync.indexOf("async function prepareV3SignedArticleHero("),sync.indexOf("async function cleanupImageKeys("));
+  const compiled=ts.transpileModule(helper+"\nexport { prepareV3SignedArticleHero };",{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText;
+  const helpers=`const SITE_URL="https://psipedia.sk";
+  const propertyRecord=(page,name)=>page.properties?.[name];
+  const notionEditorialPropertyText=(raw,type)=>type==="url"?raw.url??"":raw.rich_text.map(x=>x.plain_text).join("");
+  const notionArticleMainImageSource=page=>({url:page.properties["Hlavný obrázok URL"].url??"",kind:"url"});
+  const prepareNotionMainImage=()=>{throw Error("unexpected download")};\n`;
+  const {prepareV3SignedArticleHero}=await import(asUrl(helpers+compiled));
+  const before={image:"/media/article.jpg",imageKey:"article.jpg",imageAlt:"Pôvodný ALT"};
+  const payload={title:"Článok",ogImageUrl:"/media/og.jpg",ogImageKey:"og.jpg",imageCreditUrl:"https://example.org"};
+  const remote={properties:{"Alt text obrázka":{type:"rich_text",rich_text:[{plain_text:"Nový ALT"}]}}};
+  const alt=await prepareV3SignedArticleHero({},remote,payload,before,new Set(["imageAlt"]));
+  assert.deepEqual(alt.payload,{...payload,imageUrl:before.image,imageKey:before.imageKey,imageAlt:"Nový ALT"});
+  remote.properties["Alt text obrázka"].rich_text=[];
+  assert.equal((await prepareV3SignedArticleHero({},remote,payload,before,new Set(["imageAlt"]))).payload.imageAlt,null);
+  remote.properties["Hlavný obrázok URL"]={type:"url",url:null};
+  await assert.rejects(prepareV3SignedArticleHero({},remote,payload,before,new Set(["imageUrl"])),/HERO_INCOMPLETE/);
+  remote.properties["Titulný obrázok"]={type:"files",files:[]};
+  const clear=await prepareV3SignedArticleHero({},remote,payload,before,new Set(["imageUrl"]));
+  assert.equal(clear.payload.imageUrl,null);
+  assert.equal(clear.payload.imageKey,null);
+  assert.equal(clear.payload.imageAlt,before.imageAlt);
+  assert.equal(clear.payload.ogImageKey,"og.jpg");
+  assert.deepEqual(clear.replacedKeys,[]);
+});
+
+test("Multi-paragraph introduction exports native formatting and an explicit boundary",()=>{
+  const a=article();
+  a.introRichText={version:2,type:"doc",content:[
+    {type:"paragraph",content:[{type:"text",text:a.intro,marks:[{type:"bold"}]}]},
+    {type:"paragraph",content:[{type:"text",text:"Druhý odsek",marks:[{type:"underline"}]}]},
+  ]};
+  const expected=articleFirstCopyBody(a,"https://psipedia.sk");
+  assert.equal(expected.length,5);
+  assert.equal(expected[0].payload.paragraph.rich_text[0].annotations.bold,true);
+  assert.equal(expected[1].payload.paragraph.rich_text[0].annotations.underline,true);
+  assert.equal(expected[2].payload.heading_3.rich_text[0].text.content,"Psipedia – koniec úvodu");
+  const remote=originalBlocks();
+  const structure=buildEditorialStructure(a,remote,remote,"https://psipedia.sk");
+  assert.deepEqual(structure.remove.map(x=>x.id),["intro"]);
+  assert.deepEqual(structure.suffix.map(x=>x.id),["h","p"]);
+  assert.equal(structure.insert.length,3);
 });

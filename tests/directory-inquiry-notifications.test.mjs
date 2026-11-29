@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
+import { isolatedRenderedTest } from "./isolated-rendered-test.mjs";
+const renderedTest = (name, run) => isolatedRenderedTest(import.meta.url, name, run);
 import { DatabaseSync } from "node:sqlite";
 
 const RESEND_ENDPOINT = "https://api.resend.com/emails";
@@ -172,7 +174,7 @@ function seedInquiry(sqlite, {
   return Number(result.lastInsertRowid);
 }
 
-test("new inquiry sends one safe idempotent notification and duplicate submissionKey does not duplicate inquiry or email", async () => {
+renderedTest("new inquiry sends one safe idempotent notification and duplicate submissionKey does not duplicate inquiry or email", async () => {
   const { sqlite, d1 } = createDatabase();
   sqlite.prepare("UPDATE directory_profiles SET name = ? WHERE id = 1").run("Vet <Alpha & Beta>");
   const resendRequests = [];
@@ -240,7 +242,7 @@ test("public inquiry form generates a new key only for edited content", () => {
   assert.match(form, /submissionKey\.current = null/);
 });
 
-test("edited inquiry cannot silently succeed with an old idempotency key", async () => {
+renderedTest("edited inquiry cannot silently succeed with an old idempotency key", async () => {
   const { sqlite, d1 } = createDatabase();
   const deliveries = [];
   globalThis.fetch = async (url, init) => {
@@ -293,7 +295,7 @@ test("edited inquiry cannot silently succeed with an old idempotency key", async
   assert.equal(deliveries.length, 2);
 });
 
-test("failed Resend preserves inquiry and failed outbox, then retry succeeds with same idempotency key", async () => {
+renderedTest("failed Resend preserves inquiry and failed outbox, then retry succeeds with same idempotency key", async () => {
   const { sqlite, d1 } = createDatabase();
   const resendRequests = [];
   let attempt = 0;
@@ -336,7 +338,7 @@ test("failed Resend preserves inquiry and failed outbox, then retry succeeds wit
   assert.equal(resendRequests[1].init.headers["Idempotency-Key"], "directory-inquiry/new/1");
 });
 
-test("central attention badge counts unresolved inquiries and read remains in progress", async () => {
+renderedTest("central attention badge counts unresolved inquiries and read remains in progress", async () => {
   const { sqlite, d1 } = createDatabase();
   const firstId = seedInquiry(sqlite, { status: "new" });
   seedInquiry(sqlite, { status: "new" });
@@ -361,7 +363,7 @@ test("central attention badge counts unresolved inquiries and read remains in pr
   assert.doesNotMatch(afterHtml, /aria-label="Upozornenia: najmenej 2 neprečítaných upozornení/);
 });
 
-test("an older admin view cannot overwrite a newer inquiry status", async () => {
+renderedTest("an older admin view cannot overwrite a newer inquiry status", async () => {
   const { sqlite, d1 } = createDatabase();
   const version = "2026-11-24T09:00:00.000Z";
   try {
@@ -404,7 +406,7 @@ test("an older admin view cannot overwrite a newer inquiry status", async () => 
   }
 });
 
-test("hourly reminder sends only for new inquiries older than 24h and only once", async () => {
+renderedTest("hourly reminder sends only for new inquiries older than 24h and only once", async () => {
   const { sqlite, d1 } = createDatabase();
   const now = Date.now();
   const oldNewId = seedInquiry(sqlite, { status: "new", createdAt: new Date(now - 25 * 60 * 60 * 1000).toISOString() });

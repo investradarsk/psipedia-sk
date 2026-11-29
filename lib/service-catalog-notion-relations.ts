@@ -124,6 +124,8 @@ export async function syncProfileCatalogRelation(input:{
  adminChoiceSave?:boolean;
  /** V2 disallows clearing populated SQL solely because the Notion relation is empty. */
  unifiedFieldPolicy?:boolean;
+ /** V3 recovery can observe the exact relation without a content write. */
+ recoveryDirection?:"observe"|"pull";
 }):Promise<"skipped"|"unchanged"|"pushed"|"pulled"|"merged">{
  const {db,bindings,pageId,profileId,category,lookup,directoryDataSourceId}=input;
  if(profileAuthorityEnabled(bindings))return syncAuthoritativeCatalogRelation(input);
@@ -264,7 +266,7 @@ async function syncAuthoritativeCatalogRelation(input:Parameters<typeof syncProf
   }
   const observed=await observe(input.lookup);
   const reservation=await reserveUnifiedField({database:db,identity,authorityBindings:bindings,
-    authorityProperty:observed.authorityProperty,historicalBaseline:null,notion:observed.notion,psipedia:observed.psipedia,direction:"pull"});
+    authorityProperty:observed.authorityProperty,historicalBaseline:null,notion:observed.notion,psipedia:observed.psipedia,direction:input.recoveryDirection??"pull"});
   if(!reservation)return "unchanged";
   // Reload both provider catalog identities and the profile relation, not
   // merely the cached hourly catalog lookup.

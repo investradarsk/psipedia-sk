@@ -132,7 +132,9 @@ test("Notion preservation keeps promo order while article updates without topicI
   ]);
 
   assert.match(notionSync, /preserveArticlePromoBlocks/);
-  assert.doesNotMatch(notionSync, /topicIds\s*:/);
+  assert.match(notionSync, /topicIds: "Témy článku"/);
+  assert.match(notionSync, /if\(key==="topicIds"&&!edited\.has\("topicIds"\)\)continue|if\(key==="topicIds"&&!edited\.has\(key\)\)continue/);
+  assert.match(notionSync, /inboundTopicIds!==undefined\?\{topicIds:inboundTopicIds\}:\{\}/);
   assert.match(store, /payload\.topicIds === undefined \? undefined/);
   assert.match(store, /topicIds === undefined \? existing\.topics/);
 });

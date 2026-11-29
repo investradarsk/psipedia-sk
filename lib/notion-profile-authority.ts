@@ -7,7 +7,10 @@ import type { FieldIdentity, ProfileAuthorityContext, UnifiedSyncAgenda } from "
 import { directoryProfileNotionSyncLocked } from "./directory-reviewed-sync-lock.ts";
 import { isAdminNotionSyncLocked, type LockableAgenda } from "./admin-notion-review-lock.ts";
 
+export type ProfileAuthorityPreviewRow = { identity:FieldIdentity; action:"unchanged"|"pull"|"review"; reason?:string; wouldClear:boolean };
 export type ProfileAuthorityBindings = {
+  /** Internal per-request callback; never a persisted runtime flag or user input. */
+  profileAuthorityPreview?: (row:ProfileAuthorityPreviewRow)=>void;
   NOTION_PROFILE_AUTHORITY_MODE?: string;
 };
 
@@ -18,13 +21,13 @@ export function profileAuthorityEnabled(bindings?: ProfileAuthorityBindings):boo
 }
 
 const textFields:Record<UnifiedSyncAgenda,readonly string[]> = {
-  directory:["imageSourceUrl","additionalCategories","serviceIds","qualifications","relation:breedIds","relation:clubIds","name","excerpt","description","priceNote","websiteUrl","publicPhone","publicEmail","facebookUrl","instagramUrl","seo.title","seo.description","seo.focusKeyword","seo.canonicalUrl","seo.ogTitle","seo.ogDescription","seo.noindex","seo.ogImage"],
+  directory:["imageSourceUrl","additionalCategories","serviceIds","qualifications","relation:breedIds","relation:clubIds","region","district","city","address","postalCode","street","houseNumber","addressFormat","name","excerpt","description","priceNote","websiteUrl","publicPhone","publicEmail","facebookUrl","instagramUrl","seo.title","seo.description","seo.focusKeyword","seo.canonicalUrl","seo.ogTitle","seo.ogDescription","seo.noindex","seo.ogImage"],
   breeds:[...BREED_NOTION_SCHEMA.filter(entry=>entry.mode==="content"&&Boolean(breedWorkcopyPhysicalProperty(entry.notion))&&
     !["editorial.heroTraits","editorialComplete"].includes(entry.id)).map(entry=>entry.id),
     ...breedControlledKeys.map((key:string)=>"controlled."+key)],
-  events:["imageUrl","title","eventType","startDate","endDate","startTime","endTime","organizer","excerpt","description","practicalInfo","contactPhone","contactEmail","admissionFee","websiteUrl","registrationUrl","imageAlt","seo.title","seo.description","seo.focusKeyword","seo.canonicalUrl","seo.ogTitle","seo.ogDescription"],
+  events:["imageUrl","venue","city","region","address","title","eventType","startDate","endDate","startTime","endTime","organizer","excerpt","description","practicalInfo","contactPhone","contactEmail","admissionFee","websiteUrl","registrationUrl","imageAlt","seo.title","seo.description","seo.focusKeyword","seo.canonicalUrl","seo.ogTitle","seo.ogDescription"],
   organizations:["Hlavný obrázok URL","Zdroj dát","Mesto","Okres","Kraj","Názov","Právny názov","Krátky popis","Popis","Verejný e-mail","Verejný telefón","Web","Facebook","Instagram"],
-  adoptions:["Hlavný obrázok URL","Plemeno","Organizácia","Meno","Dátum narodenia","Vek mesiace","Pohlavie","Veľkosť","Hmotnosť","Kríženec","Farba","Mesto","Okres","Kraj","Krátky popis","Popis","Povaha","Aktivita","Zdravotné poznámky","Špeciálne potreby","Vhodný k deťom","Vhodný k psom","Vhodný k mačkám","Vhodný k iným zvieratám","Očkovanie","Podmienky adopcie","Kontaktný e-mail","Kontaktný telefón","Kontaktný odkaz","Zdroj dát"],
+  adoptions:["Galéria","Hlavný obrázok URL","Plemeno","Organizácia","Meno","Dátum narodenia","Vek mesiace","Pohlavie","Veľkosť","Hmotnosť","Kríženec","Farba","Mesto","Okres","Kraj","Krátky popis","Popis","Povaha","Aktivita","Zdravotné poznámky","Špeciálne potreby","Vhodný k deťom","Vhodný k psom","Vhodný k mačkám","Vhodný k iným zvieratám","Očkovanie","Podmienky adopcie","Kontaktný e-mail","Kontaktný telefón","Kontaktný odkaz","Zdroj dát"],
   "lost-found":["Hlavný obrázok","Plemeno","Naposledy videný","Zdroj URL","Meno psa","Pohlavie","Farba","Vek","Veľkosť","Krátky popis","Popis","Rozlišovacie znaky","Obojok","Čip","Dátum udalosti","Kraj","Okres","Mesto"],
   "help-cases":["Obrázok","Názov","Perex","Popis","Pes","Plemeno","Vek","Mesto","Kraj","Miesto","Dátum hlásenia","Deadline","CTA text","CTA URL","Cieľ","Vyzbierané","Urgentné","SEO title","SEO popis","OG title","OG popis"],
   eshops:["name","websiteUrl","description","sourceUrl","focusTags","logoUrl"],

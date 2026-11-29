@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
+import { isolatedRenderedTest } from "./isolated-rendered-test.mjs";
+const renderedTest = (name, run) => isolatedRenderedTest(import.meta.url, name, run);
 import { DatabaseSync } from "node:sqlite";
 import { importFciBreeds } from "../lib/breed-import.ts";
 import { BREED_SQL_V2_READ_EXPRESSIONS } from "../lib/breed-sql-v2-primary-read.mjs";
@@ -548,7 +550,7 @@ test("FCI section helpers preserve exact subsection values and dependent state",
   assert.equal(publicBreedMeasurement("22–35", "weight"), "22–35 kg");
 });
 
-test("344-record FCI import remains idempotent and production routes preserve editorial and FCI data", async () => {
+renderedTest("344-record FCI import remains idempotent and production routes preserve editorial and FCI data", async () => {
   const { sqlite, d1 } = database();
   seedEditorialLabrador(sqlite);
   const breeds = readyBreeds();
@@ -969,7 +971,7 @@ test("344-record FCI import remains idempotent and production routes preserve ed
   assert.match(navSource, /href=\{`#\$\{item.id\}`\}/);
 });
 
-test("FCI preview rejects missing numbers, invalid groups and duplicate identities without writing", async () => {
+renderedTest("FCI preview rejects missing numbers, invalid groups and duplicate identities without writing", async () => {
   const { sqlite, d1 } = database();
   const runtimeEnv = (globalThis.__CLOUDFLARE_WORKERS_ENV__ ??= {});
   Object.assign(runtimeEnv, { DB: d1, ADMIN_EMAILS: "admin@psipedia.sk" });

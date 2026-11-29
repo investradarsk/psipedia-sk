@@ -32,6 +32,17 @@ export function adoptionV2Value(field:AdoptionV2Field,value:unknown):unknown {
   const text=typeof value==="string"?value.trim():value==null?"":String(value).trim();
   return field==="Hlavný obrázok URL"&&text.startsWith("/")?"https://psipedia.sk"+text:text;
 }
+/** A birth date and an estimated age are mutually exclusive. The existing
+ * Notion import contract treats a zero estimate alongside a real birth date
+ * as unspecified. Only equate it to SQL null when both dates are identical
+ * and independently valid, never when age is the only fact. */
+export function adoptionV2ObservedAge(canonicalAge:unknown,notionAge:unknown,canonicalBirthDate:unknown,notionBirthDate:unknown):unknown {
+  if(canonicalAge!==null||notionAge!==0||typeof canonicalBirthDate!=="string"||
+     canonicalBirthDate!==notionBirthDate||!/^\d{4}-\d{2}-\d{2}$/.test(canonicalBirthDate))return canonicalAge;
+  const date=new Date(canonicalBirthDate+"T00:00:00Z");
+  return Number.isFinite(date.getTime())&&date.toISOString().slice(0,10)===canonicalBirthDate?0:canonicalAge;
+}
+
 const projection="json_object("+Object.entries(ADOPTION_V2_FIELDS).map(([field,[column]])=>{
   const cell="p."+column, trimmed="trim(COALESCE("+cell+",''))";
   const expression=field==="Kríženec"?"json(CASE WHEN "+cell+"=1 THEN 'true' ELSE 'false' END)"

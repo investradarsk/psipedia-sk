@@ -124,3 +124,78 @@ export async function logicalBreedMediaValue(field:"image"|"gallery",canonical:u
   }
   return remote;
 }
+
+/** Adoption Files & media: compare stable ordered identities, not expiring
+ * signed download URLs. An incomplete or malformed cell is never a clear. */
+export type AdoptionNotionGalleryEntry={identity:string;url:string;kind:"file"|"external"};
+export function adoptionNotionGalleryEntries(raw:unknown):AdoptionNotionGalleryEntry[]|null{
+  if(!raw||typeof raw!=="object")return null;
+  const p=raw as Record<string,unknown>;
+  if(p.type!=="files"||p.has_more===true||!Array.isArray(p.files)||p.files.length>20)return null;
+  const entries:AdoptionNotionGalleryEntry[]=[];
+  for(const file of p.files){
+    if(!file||typeof file!=="object"||!["file","external"].includes(file.type))return null;
+    const url=file[file.type]?.url;
+    if(typeof url!=="string")return null;
+    try{
+      const parsed=new URL(url);
+      if(parsed.protocol!=="https:"||parsed.username||parsed.password||parsed.port&&parsed.port!=="443")return null;
+      if(file.type==="file"&&(!isExternalProfileMedia(url)||!parsed.pathname||parsed.pathname==="/"))return null;
+      const identity=file.type==="file"?"notion-file:"+parsed.origin+parsed.pathname:parsed.href;
+      entries.push({identity,url:parsed.href,kind:file.type});
+    }catch{return null;}
+  }
+  return new Set(entries.map(entry=>entry.identity)).size===entries.length?entries:null;
+}
+export function adoptionGalleryStorage(raw:unknown):string[]|null{
+  try{
+    const parsed=typeof raw==="string"?JSON.parse(raw):raw;
+    return Array.isArray(parsed)&&parsed.length<=20&&parsed.every(value=>typeof value==="string"&&value.trim()===value&&Boolean(value)&&
+      (value.startsWith("/media/")||value.startsWith("https://")))&&new Set(parsed).size===parsed.length?parsed:null;
+  }catch{return null;}
+}
+export function adoptionGalleryNotionProperty(raw:unknown){
+  const gallery=adoptionGalleryStorage(raw);
+  if(gallery===null)throw Error("ADOPTION_GALLERY_CANONICAL_INVALID");
+  return {files:gallery.map((value,index)=>{
+    const url=new URL(value,"https://psipedia.sk");
+    if(url.protocol!=="https:"||url.username||url.password||url.port&&url.port!=="443")throw Error("ADOPTION_GALLERY_CANONICAL_INVALID");
+    return {name:"Fotografia "+(index+1),type:"external",external:{url:url.href}};
+  })};
+}
+export async function logicalAdoptionGallery(current:string[],entries:AdoptionNotionGalleryEntry[],bucket?:Pick<R2Bucket,"head">):Promise<string>{
+  const values=await Promise.all(current.map(async(value,index)=>{
+    const absolute=value.startsWith("/")?"https://psipedia.sk"+value:value;
+    const entry=entries[index];
+    if(!entry)return absolute;
+    if(entry.kind==="external")return await profileMediaSourceAlias("adoptions",absolute,entry.identity,bucket);
+    try{
+      const media=profileOwnedMediaReference("adoptions",absolute);
+      const object=media.key&&bucket?await bucket.head(media.key):null;
+      if(object?.customMetadata?.notionFileIdentityHash===await sourceHash(entry.identity))return entry.identity;
+    }catch{/* not verified */}
+    return absolute;
+  }));
+  return JSON.stringify(values);
+}
+export async function prepareAdoptionGallery(entries:AdoptionNotionGalleryEntry[],current:string[],bindings:NotionSyncBindings):Promise<string[]>{
+  const urls:string[]=[];
+  for(const [index,entry] of entries.entries()){
+    const existing=current[index],absolute=existing?.startsWith("/")?"https://psipedia.sk"+existing:existing;
+    if(entry.kind==="external"){
+      const proof=await prepareProfileMedia("adoptions",entry.identity,bindings,absolute);
+      if(!proof.url)throw Error("ADOPTION_GALLERY_MEDIA_INVALID");
+      urls.push(proof.url);continue;
+    }
+    const {prepareNotionMainImage,safeRemoteImageUrl}=await import("./notion-sync-shared.ts");
+    safeRemoteImageUrl(entry.url);
+    let previous:VerifiedProfileMedia|undefined;
+    try{previous=profileOwnedMediaReference("adoptions",absolute);}catch{/* no verified existing item */}
+    const result=await prepareNotionMainImage({bindings,sourceUrl:entry.url,notionFileIdentity:entry.identity,folder:"adoptions",existingImageUrl:previous?.url,existingImageKey:previous?.key});
+    const proof=await verifyProfileOwnedMedia("adoptions","https://psipedia.sk"+result.imageUrl,bindings.BUCKET);
+    if(!proof.url||proof.key!==result.imageKey)throw Error("ADOPTION_GALLERY_MEDIA_INVALID");
+    urls.push(proof.url);
+  }
+  if(new Set(urls).size!==urls.length||await logicalAdoptionGallery(urls,entries,bindings.BUCKET)!==JSON.stringify(entries.map(entry=>entry.identity)))throw Error("ADOPTION_GALLERY_MEDIA_UNVERIFIED");
+  return urls;
+}

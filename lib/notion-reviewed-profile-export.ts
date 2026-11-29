@@ -42,7 +42,13 @@ export async function mirrorStandaloneReviewFlag(input:{
   database:D1Database;bindings:NotionSyncBindings;agenda:Agenda;id:number;pageId:string;sourceId:string;
 }):Promise<void>{
   const {database:db,bindings,agenda,id,pageId,sourceId}=input;
+  const spec=specs[agenda];
+  const assertMapping=async()=>{
+    const row=await db.prepare("SELECT "+spec.page+" AS page_id FROM "+spec.mapping+" WHERE "+spec.key+"=?"+spec.extra).bind(id).first<{page_id:string}>();
+    if(row?.page_id!==pageId)throw Error("PROFILE_REVIEW_MAPPING_CHANGED");
+  };
   const read=async()=>{
+    await assertMapping();
     const page=await notionRequest<NotionPage>(bindings,"/pages/"+encodeURIComponent(pageId));
     assertIdentity(page,pageId,sourceId,id);
     assertComplete(page,{[FLAG]:{checkbox:true}});
@@ -52,6 +58,7 @@ export async function mirrorStandaloneReviewFlag(input:{
   const page=await read();
   if(sameNotionProperty(page.properties?.[FLAG],{checkbox:desired}))return;
   if(await readStandaloneReviewLock(db,agenda,id)!==desired)throw Error("PROFILE_REVIEW_CHANGED");
+  await assertMapping();
   await notionRequest<NotionPage>(bindings,"/pages/"+encodeURIComponent(pageId),{method:"PATCH",
     body:JSON.stringify({properties:{[FLAG]:{checkbox:desired}}})});
   if(!sameNotionProperty((await read()).properties?.[FLAG],{checkbox:desired}))throw Error("PROFILE_REVIEW_MIRROR_UNVERIFIED");
@@ -70,10 +77,10 @@ export async function unlockStandaloneReviewedProfile(input:{
   const spec=specs[agenda];
   const mapping=()=>db.prepare("SELECT "+spec.page+" AS page_id FROM "+spec.mapping+" WHERE "+spec.key+"=?"+spec.extra)
     .bind(id).first<{page_id:string}>();
-  const canonical=()=>db.prepare("SELECT updated_at FROM "+spec.table+" p WHERE id=? AND lower(status)<>'archived'"+
+  const canonical=()=>db.prepare("SELECT updated_at,(SELECT reviewed_at FROM admin_entity_reviews WHERE entity_type=? AND entity_id=p.id) AS reviewed_at FROM "+spec.table+" p WHERE id=? AND lower(status)<>'archived'"+
     " AND EXISTS(SELECT 1 FROM admin_entity_reviews WHERE entity_type=? AND entity_id=p.id)"+
     " AND NOT EXISTS(SELECT 1 FROM admin_record_tombstones WHERE kind=? AND record_id=p.id)")
-    .bind(id,spec.type,agenda).first<{updated_at:string}>();
+    .bind(spec.type,id,spec.type,agenda).first<{updated_at:string;reviewed_at:string}>();
   const remote=async(pageId:string)=>{
     const page=await notionRequest<NotionPage>(bindings,"/pages/"+encodeURIComponent(pageId));
     assertIdentity(page,pageId,sourceId,id);
@@ -84,15 +91,17 @@ export async function unlockStandaloneReviewedProfile(input:{
     if(!local||!link)throw Error("PROFILE_REVIEW_LOCK_OR_MAPPING_MISSING");
     const page=await remote(link.page_id);
     const content=await input.projection(page);
-    if(content.revision!==local.updated_at||(await canonical())?.updated_at!==local.updated_at||
+    const current=await canonical();
+    if(content.revision!==local.updated_at||current?.updated_at!==local.updated_at||current?.reviewed_at!==local.reviewed_at||
       (await mapping())?.page_id!==link.page_id)throw Error("PROFILE_REVIEW_REVISION_CHANGED");
     const desired={...content.desired,[FLAG]:{checkbox:true}};
     assertComplete(page,desired);
-    return {revision:local.updated_at,content:{pageId:link.page_id,desired}};
+    return {revision:local.updated_at,content:{pageId:link.page_id,desired,reviewedAt:local.reviewed_at}};
   }
   const preflight=await snapshot();
   await runUnifiedReviewTransition(db,{scope:agenda,profile_id:id},{
     kind:"unlock",
+    retryWhileReviewed:true,
     readLockedSnapshot:snapshot,
     async transferAndVerify(_fence,expected){
       const {pageId,desired}=expected.content;
@@ -112,12 +121,12 @@ export async function unlockStandaloneReviewedProfile(input:{
       const confirmed=await remote(expected.content.pageId);
       assertComplete(confirmed,expected.content.desired);
       if(!Object.entries(expected.content.desired).every(([name,value])=>sameNotionProperty(confirmed.properties?.[name],value)))return false;
-      const result=await db.prepare("DELETE FROM admin_entity_reviews WHERE entity_type=? AND entity_id=?"+
+      const result=await db.prepare("DELETE FROM admin_entity_reviews WHERE entity_type=? AND entity_id=? AND reviewed_at=?"+
         " AND EXISTS(SELECT 1 FROM "+spec.table+" WHERE id=? AND updated_at=? AND lower(status)<>'archived')"+
         " AND EXISTS(SELECT 1 FROM "+spec.mapping+" WHERE "+spec.key+"=? AND "+spec.page+"=?"+spec.extra+")"+
         " AND EXISTS(SELECT 1 FROM notion_unified_manual_fence WHERE agenda=? AND entity_id=? AND owner_token=?)"+
         " AND NOT EXISTS(SELECT 1 FROM admin_record_tombstones WHERE kind=? AND record_id=?)")
-        .bind(spec.type,id,id,expected.revision,id,expected.content.pageId,agenda,String(id),fence.token,agenda,id).run();
+        .bind(spec.type,id,expected.content.reviewedAt,id,expected.revision,id,expected.content.pageId,agenda,String(id),fence.token,agenda,id).run();
       return result.success&&result.meta.changes===1;
     },
   });

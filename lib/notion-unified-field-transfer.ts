@@ -1,8 +1,9 @@
+import { adoptionNotionGalleryEntries } from "./notion-profile-owned-media.ts";
 import { getDirectoryFilterDefinition, normalizeDirectoryFilterValue } from "./directory-filter-contract.ts";
 import { resolveBreederRelationText, sameBreederRelationIds, type BreederNameOption } from "./breeder-relation-text.ts";
 import { verifiedBreedStructuredProperty, breedStructuredAuthorityFields } from "./notion-breed-structured-authority.mjs";
 import { BREED_NOTION_SCHEMA } from "./notion-breed-property-registry.ts";
-import { decideUnifiedField, isConfirmedBlankPush, type FieldIdentity, type FieldObservation, type ScopedFieldEdit, type ProfileAuthorityContext } from "./notion-unified-field-sync.ts";
+import { decideUnifiedField, isConfirmedBlankPush, normalizeProfileSyncValue, isBreedRatingField, type FieldIdentity, type FieldObservation, type ScopedFieldEdit, type ProfileAuthorityContext } from "./notion-unified-field-sync.ts";
 import { readProfileAuthorityOwner, profileAuthorityEnabled, profileAuthorityTextFieldAllowed, type ProfileAuthorityBindings } from "./notion-profile-authority.ts";
 import { readUnifiedFieldState, writeUnifiedFieldState } from "./notion-unified-field-state.ts";
 
@@ -45,21 +46,23 @@ export async function reserveUnifiedField(input: {
               : isVerifiedAuthorityProperty(input.authorityProperty,input.notion,identity),
     };
     const decision=decideUnifiedField({identity,baseline:null,notion:input.notion,psipedia:input.psipedia,profileAuthority:authority});
+    const preview=input.authorityBindings?.profileAuthorityPreview;
+    if(preview){
+      if(input.direction!=="observe")throw Error("V3_PREVIEW_WRITE_FORBIDDEN");
+      const age=old?.status==="PENDING"?Date.now()-Date.parse(old.updatedAt):Infinity;
+      const active=old?.status==="PENDING"&&(!Number.isFinite(age)||age<600_000);
+      const value=input.notion.present?input.notion.value:undefined;
+      preview({identity,action:active?"review":decision.action==="push"?"review":decision.action,
+        reason:active?"UNIFIED_FIELD_PENDING_RECOVERY":decision.action==="review"?decision.reason:decision.action==="push"?"V3_PREVIEW_WRITE_FORBIDDEN":undefined,
+        wouldClear:!active&&decision.action==="pull"&&(value===null||value===""||Array.isArray(value)&&!value.length||identity.agenda==="adoptions"&&identity.field==="Galéria"&&value==="[]")});
+      return null; // No reservation, baseline, receipt, or journal mutation.
+    }
     if(old?.status==="PENDING"){
       const age=Date.now()-Date.parse(old.updatedAt);
+      // An active writer keeps its reservation. Once expired, the same CAS
+      // below replaces the old version from fresh, validated observations.
+      // V3 never replays an old payload: Notion is the current authority.
       if(!Number.isFinite(age)||age<600_000)throw Error("UNIFIED_FIELD_PENDING_RECOVERY");
-      // Resolve uncertain earlier writes only from fresh equality. A new
-      // observation on a later attempt can then obtain a new pull reservation.
-      const equal=decision.action==="unchanged";
-      const recovered=await writeUnifiedFieldState(database,identity,old.version,{
-        baselineVersion:equal?crypto.randomUUID():old.baselineVersion,
-        baseline:equal?decision.value:old.baseline,notion:equal?decision.value:old.notion,psipedia:equal?decision.value:old.psipedia,
-        notionEdit:undefined,psipediaEdit:undefined,status:equal?"SYNCED":"REVIEW",
-        reason:equal?null:"RECOVERY_DIVERGED",
-      });
-      if(recovered===null)throw Error("UNIFIED_FIELD_CONCURRENT_RECOVERY");
-      if(equal)return null;
-      throw Error("UNIFIED_FIELD_RECOVERY_DIVERGED");
     }
     const unchanged=decision.action==="unchanged";
     const allowed=decision.action==="pull"&&input.direction==="pull";
@@ -70,7 +73,7 @@ export async function reserveUnifiedField(input: {
       notion:input.notion.present?input.notion.value:undefined,
       psipedia:input.psipedia.present?input.psipedia.value:undefined,
       notionEdit:undefined,psipediaEdit:undefined,status:unchanged?"SYNCED":allowed?"PENDING":"REVIEW",reason,
-    });
+    },{resetRecoveryAfter:unchanged||allowed});
     if(version===null)throw Error("UNIFIED_FIELD_CONCURRENT_RESERVATION");
     if(unchanged||input.direction==="observe")return null;
     if(!allowed)throw Error(reason??"UNIFIED_FIELD_REVIEW");
@@ -176,10 +179,15 @@ export async function confirmUnifiedField(
 ): Promise<void> {
   if(reservation.profileAuthority && await readProfileAuthorityOwner(database,reservation.identity)!=="notion")
     throw Error("UNIFIED_FIELD_AUTHORITY_CHANGED");
+  // Compare the freshly read Notion value using its explicit SQL storage
+  // contract. Never normalize away an absent observation or an invalid D1 cell.
+  const verifiedNotion = reservation.profileAuthority && notion.present
+    ? {present:true as const,value:normalizeProfileSyncValue(reservation.identity,notion.value)}
+    : notion;
   const decision = decideUnifiedField({
     identity: reservation.identity,
     baseline: { value: reservation.value, version: String(reservation.version) },
-    notion, psipedia,
+    notion: verifiedNotion, psipedia,
   });
   const matches = decision.action === "unchanged" &&
     decideUnifiedField({
@@ -192,7 +200,7 @@ export async function confirmUnifiedField(
     baselineVersion: crypto.randomUUID(),
     baseline: reservation.value, notion: reservation.value, psipedia: reservation.value,
     notionEdit: undefined, psipediaEdit: undefined, status: "SYNCED", reason: null,
-  });
+  },{resetRecoveryAfter:reservation.profileAuthority===true});
   if (version === null) throw Error("UNIFIED_FIELD_CONCURRENT_CONFIRMATION");
 }
 
@@ -225,6 +233,10 @@ export function isVerifiedAuthorityText(raw:unknown,observation:FieldObservation
 export function isVerifiedAuthorityProperty(raw:unknown,observed:FieldObservation,identity?:FieldIdentity):boolean{
   if(!observed.present||!raw||typeof raw!=="object")return false;
   const prop=raw as Record<string,unknown>;
+  if(identity?.agenda==="adoptions"&&identity.field==="Galéria"){
+    const entries=adoptionNotionGalleryEntries(raw);
+    return entries!==null&&observed.value===JSON.stringify(entries.map(entry=>entry.identity));
+  }
   const type=prop.type;
   if(typeof type!=="string"||prop.has_more===true||!Object.hasOwn(prop,type))return false;
   // Match known canonical field contracts, not merely a provider value
@@ -234,11 +246,20 @@ export function isVerifiedAuthorityProperty(raw:unknown,observed:FieldObservatio
     const typedContacts:Record<string,string>={publicEmail:"email",publicPhone:"phone_number",websiteUrl:"url",facebookUrl:"url",instagramUrl:"url","seo.canonicalUrl":"url","seo.ogImage":"url"};
     const legacy=Object.hasOwn(typedContacts,identity.field)?typedContacts[identity.field]:undefined;
     if(legacy&&type!=="rich_text"&&type!==legacy)return false;
-    if(["excerpt","description","priceNote","seo.title","seo.description","seo.focusKeyword","seo.ogTitle","seo.ogDescription"].includes(identity.field)&&type!=="rich_text")return false;
+    if(["excerpt","description","priceNote","seo.title","seo.description","seo.focusKeyword","seo.ogTitle","seo.ogDescription","address","street","houseNumber","postalCode"].includes(identity.field)&&type!=="rich_text")return false;
+    if(["region","district","city","addressFormat"].includes(identity.field)&&!["rich_text","select"].includes(type))return false;
+    if(identity.field==="addressFormat"&&!["","STREET","MUNICIPALITY_NUMBER"].includes(String(observed.value)))return false;
   }
+  if(identity?.agenda==="events"&&["venue","city","region","address"].includes(identity.field)&&!["rich_text","select"].includes(type))return false;
   if(identity?.agenda==="help-cases"&&["SEO title","SEO popis","OG title","OG popis"].includes(identity.field)&&type!=="rich_text")return false;
   if(identity?.agenda==="adoptions"&&identity.field==="Krátky popis"&&type!=="rich_text")return false;
+  // Choice columns may be native selects or legacy text; a cleared contact
+  // or other unrelated property type is never evidence of an enum clear.
+  if(identity?.agenda==="adoptions"&&normalizeProfileSyncValue(identity,"")==="UNKNOWN"&&
+      !["select","status","rich_text"].includes(type))return false;
   const value=prop[type];
+  if(identity&&isBreedRatingField(identity))return type==="number"&&
+    (value===null||(typeof value==="number"&&Number.isInteger(value)&&value>=0&&value<=5))&&value===observed.value;
   const text=(v:unknown)=>typeof v==="string"?v.replace(/\r\n?/g,"\n").trim():null;
   if(type==="rich_text")return isVerifiedAuthorityText(raw,observed);
   if(type==="title")return isVerifiedAuthorityText({...prop,type:"rich_text",rich_text:value},observed);

@@ -1,6 +1,7 @@
 import { upsertCanonicalPossibleDuplicateFlag, type CanonicalDraftEntityType } from "./canonical-draft-flags.ts";
 import { profileDuplicateReason } from "./profile-duplicate-review.ts";
 import { ensureFirstProfileNotionCopy, acknowledgeInboundProfileIdentity, PROFILE_INBOUND_ID_PENDING } from "./notion-profile-first-create.ts";
+import { adoptionGalleryNotionProperty } from "./notion-profile-owned-media.ts";
 import { recoverHelpV2Field } from "./notion-help-v2-field-transport.ts";
 import { recoverOrganizationV2Field } from "./notion-organization-field-v2.ts";
 import { HELP_CASE_V2_PROTECTED, helpCaseV2Kind } from "./notion-help-case-v2-contract.ts";
@@ -928,6 +929,11 @@ async function syncAgenda(input: {
             if(!revision)throw Error("PROFILE_FIRST_CREATE_REVISION_MISSING");
             const values={...current.properties,...systemProperties(current,revision)};
             const properties=encodeProperties(values,schema);
+            if(agenda==="adoptions"){
+              if(propertyType(schema["Galéria"])!=="files")throw Error("ADOPTION_GALLERY_SCHEMA_MISSING");
+              const row=await input.database.prepare("SELECT gallery_json FROM adoption_dogs WHERE id=? AND updated_at=?").bind(entityId,revision).first<{gallery_json:string}>();
+              properties["Galéria"]=adoptionGalleryNotionProperty(row?.gallery_json);
+            }
             if(agendaEditableFields[agenda].some(name=>!Object.hasOwn(values,name)||!Object.hasOwn(properties,name)))throw Error("PROFILE_FIRST_CREATE_SCHEMA_INCOMPLETE");
             return {revision,hash:await snapshotHash(agenda,editableSnapshot(agenda,current.properties,schema)),properties,
               reviewed:await isAdminNotionSyncLocked(input.database,agenda,entityId)};
@@ -1290,11 +1296,13 @@ async function syncAgenda(input: {
           const fields=inbound
             ? changedNotionHelpFields(agenda,page.properties,input.changedPropertyIds??[])
             : [...new Set(input.adminChangedFields??[])].filter(name=>permitted.has(name));
+          const gallery=page.properties?.["Galéria"] as {id?:string}|undefined;
+          if(inbound&&input.bindings.NOTION_PROFILE_AUTHORITY_MODE==="validated-text"&&(input.changedPropertyIds??[]).some(id=>id==="Galéria"||id===gallery?.id))fields.push("Galéria");
           const result=await syncHelpV2Fields({
             database:input.database,bindings:input.bindings,agenda,entityId,pageId:page.id,
             dataSourceId:target.dataSourceId,load:loadNotionV2Adoptions,fields,
             direction:inbound?"pull":"push",protectedFields:new Set(["Slug","Stav"]),
-            kind:field=>field==="Vek mesiace"||field==="Hmotnosť"?"number":
+            kind:field=>field==="Galéria"?"gallery":field==="Vek mesiace"||field==="Hmotnosť"?"number":
               field==="Kríženec"?"checkbox":field==="Dátum narodenia"?"date":
               isAdoptionV2Field(field)||field==="Slug"||field==="Stav"?"text":undefined,
             pull:(field,value,revision,reservation,media)=>updateAdoptionV2NotionField({
@@ -2702,7 +2710,7 @@ export async function recoverEventsHelpV2Field(database:D1Database,bindings:Noti
       return;
     }
     if(agenda==="adoptions"){
-      const result=await syncHelpV2Fields({...scope,agenda,load:loadNotionV2Adoptions,fields,direction,protectedFields:new Set(["Slug","Stav"]),kind:key=>key==="Vek mesiace"||key==="Hmotnosť"?"number":key==="Kríženec"?"checkbox":key==="Dátum narodenia"?"date":isAdoptionV2Field(key)?"text":undefined,pull:(key,value,revision,reservation,media)=>updateAdoptionV2NotionField({database,id,pageId,field:key,value,revision,reservation,media}),encode:unavailable});
+      const result=await syncHelpV2Fields({...scope,agenda,load:loadNotionV2Adoptions,fields,direction,protectedFields:new Set(["Slug","Stav"]),kind:key=>key==="Galéria"?"gallery":key==="Vek mesiace"||key==="Hmotnosť"?"number":key==="Kríženec"?"checkbox":key==="Dátum narodenia"?"date":isAdoptionV2Field(key)?"text":undefined,pull:(key,value,revision,reservation,media)=>updateAdoptionV2NotionField({database,id,pageId,field:key,value,revision,reservation,media}),encode:unavailable});
       if(result.failed.length)throw Error("HELP_V2_RECOVERY_PENDING");
       return;
     }
@@ -2712,8 +2720,8 @@ export async function recoverEventsHelpV2Field(database:D1Database,bindings:Noti
   }
   if(agenda==="organizations"){await recoverOrganizationV2Field(scope,field);return;}
   if(agenda==="adoptions"){
-    if(!isAdoptionV2Field(field))throw Error("HELP_V2_RECOVERY_SCOPE");
-    const kind=field==="Vek mesiace"||field==="Hmotnosť"?"number":field==="Kríženec"?"checkbox":field==="Dátum narodenia"?"date":"text";
+    if(!isAdoptionV2Field(field)&&!(field==="Galéria"&&bindings.NOTION_PROFILE_AUTHORITY_MODE==="validated-text"))throw Error("HELP_V2_RECOVERY_SCOPE");
+    const kind=field==="Galéria"?"gallery":field==="Vek mesiace"||field==="Hmotnosť"?"number":field==="Kríženec"?"checkbox":field==="Dátum narodenia"?"date":"text";
     await recoverHelpV2Field({...scope,agenda,load:loadNotionV2Adoptions},field,kind);return;
   }
   const protectedFields=agenda==="lost-found"?LOST_FOUND_V2_PROTECTED:HELP_CASE_V2_PROTECTED;
@@ -2722,6 +2730,26 @@ export async function recoverEventsHelpV2Field(database:D1Database,bindings:Noti
   await recoverHelpV2Field({...scope,agenda,load:agenda==="lost-found"?loadNotionBulkLostFound:loadNotionV2HelpCases},field,kind);
 }
 
+
+/** Targeted checkbox-only write after an explicit Admin review decision. */
+export async function mirrorEventsHelpReviewById(input:{
+  database:D1Database;bindings:NotionEventsHelpSyncBindings;agenda:BidirectionalAgendaKey;entityId:number;
+}){
+  const {database,bindings,agenda,entityId}=input;
+  if(!enabled(bindings))return "disabled";
+  const definition=definitions.find(item=>item.key===agenda);
+  if(!definition)throw Error("REVIEW_MIRROR_SCOPE_INVALID");
+  const mapping=agenda==="events"
+    ? await database.prepare("SELECT notion_page_id FROM event_notion_sync WHERE event_id=?").bind(entityId).first<{notion_page_id:string}>()
+    : await database.prepare("SELECT notion_page_id FROM notion_agenda_sync WHERE agenda=? AND entity_id=?").bind(agenda,entityId).first<{notion_page_id:string}>();
+  if(!mapping)return "unmapped";
+  const target=await resolveNotionCanonicalTarget({database,bindings:bindings as NotionEventsHelpSyncBindings & Record<string,unknown>,
+    definition:canonicalTargetDefinition(definition),allowCreate:false,persist:false});
+  if(!target.dataSourceId)throw Error("REVIEW_MIRROR_TARGET_MISSING");
+  const page=await notionRequest<NotionPage>(bindings,"/pages/"+encodeURIComponent(mapping.notion_page_id));
+  if(page.id!==mapping.notion_page_id)throw Error("REVIEW_MIRROR_MAPPING_CHANGED");
+  return mirrorAdminReviewFlagToNotion({database,bindings,agenda,entityId,dataSourceId:target.dataSourceId,page});
+}
 
 /** One explicit reviewed-profile export, not an ordinary outbound sync.
  * Keep the canonical review and persistent fence throughout provider I/O.
@@ -2747,10 +2775,10 @@ export async function unlockReviewedEventsHelpProfile(input:{
     .bind(id,...mapArgs).first<{notion_page_id:string}>();
   async function snapshot(){
     if(await isActiveAdminPartnerOwner(db,type,id))throw Error("REVIEW_UNLOCK_PARTNER_OWNED");
-    const local=await db.prepare("SELECT p.updated_at,p.status FROM "+table+" p WHERE p.id=? "+
+    const local=await db.prepare("SELECT p.updated_at,p.status,(SELECT reviewed_at FROM admin_entity_reviews r WHERE r.entity_type=? AND r.entity_id=p.id) AS reviewed_at FROM "+table+" p WHERE p.id=? "+
       "AND EXISTS(SELECT 1 FROM admin_entity_reviews r WHERE r.entity_type=? AND r.entity_id=p.id) "+
       "AND NOT EXISTS(SELECT 1 FROM admin_record_tombstones t WHERE t.kind=? AND t.record_id=p.id)")
-      .bind(id,type,kind).first<{updated_at:string;status:string}>();
+      .bind(type,id,type,kind).first<{updated_at:string;status:string;reviewed_at:string}>();
     if(!local||String(local.status).toLowerCase()==="archived")throw Error("REVIEW_UNLOCK_CANONICAL_LOCK_REQUIRED");
     const mapping=await readMapping();
     if(!mapping)throw Error("REVIEW_UNLOCK_MAPPING_MISSING");
@@ -2770,11 +2798,16 @@ export async function unlockReviewedEventsHelpProfile(input:{
     if(required.some(name=>!schema[name]||!Object.hasOwn(values,name)||values[name]===undefined))
       throw Error("REVIEW_UNLOCK_SCHEMA_INCOMPLETE");
     const desired=encodeProperties(values,schema);
+    if(agenda==="adoptions"){
+      if(propertyType(schema["Galéria"])!=="files")throw Error("ADOPTION_GALLERY_SCHEMA_MISSING");
+      const row=await db.prepare("SELECT gallery_json FROM adoption_dogs WHERE id=? AND updated_at=?").bind(id,local.updated_at).first<{gallery_json:string}>();
+      desired["Galéria"]=adoptionGalleryNotionProperty(row?.gallery_json);
+    }
     if(required.some(name=>!Object.hasOwn(desired,name))||propertyType(schema["Odkontrolované"])!=="checkbox")
       throw Error("REVIEW_UNLOCK_ENCODING_INCOMPLETE");
     const hash=await snapshotHash(agenda,editableSnapshot(agenda,source.properties,schema));
     return {revision:local.updated_at,content:{pageId:mapping.notion_page_id,
-      dataSourceId:target.dataSourceId,desired,hash}};
+      dataSourceId:target.dataSourceId,desired,hash,reviewedAt:local.reviewed_at}};
   }
   // Reject obvious missing mapping/invalid schema before acquiring a durable
   // fence. Re-read inside it before any mutation.
@@ -2782,6 +2815,7 @@ export async function unlockReviewedEventsHelpProfile(input:{
   let verifiedEditedAt:string|null=null;
   await runUnifiedReviewTransition(db,{scope:agenda,profile_id:id},{
     kind:"unlock",
+    retryWhileReviewed:true,
     readLockedSnapshot:snapshot,
     async transferAndVerify(_fence,expected){
       const current=await snapshot();
@@ -2820,10 +2854,10 @@ export async function unlockReviewedEventsHelpProfile(input:{
       const guard="EXISTS(SELECT 1 FROM "+table+" p WHERE p.id=? AND p.updated_at=? AND lower(p.status)<>'archived')"+
         " AND EXISTS(SELECT 1 FROM "+mapTable+" WHERE "+mapId+"=? AND notion_page_id=?"+mapScope+")"+
         " AND EXISTS(SELECT 1 FROM notion_unified_manual_fence WHERE agenda=? AND entity_id=? AND owner_token=?)"+
-        " AND EXISTS(SELECT 1 FROM admin_entity_reviews WHERE entity_type=? AND entity_id=?)"+
+        " AND EXISTS(SELECT 1 FROM admin_entity_reviews WHERE entity_type=? AND entity_id=? AND reviewed_at=?)"+
         " AND NOT "+partnerReviewOwnerSql(type,String(id))+
         " AND NOT EXISTS(SELECT 1 FROM admin_record_tombstones WHERE kind=? AND record_id=?)";
-      const args=[id,expected.revision,id,expected.content.pageId,...mapArgs,agenda,String(id),fence.token,type,id,kind,id];
+      const args=[id,expected.revision,id,expected.content.pageId,...mapArgs,agenda,String(id),fence.token,type,id,expected.content.reviewedAt,kind,id];
       const now=new Date().toISOString();
       const requireOne=()=>db.prepare("SELECT CASE WHEN changes()=1 THEN 1 ELSE json_extract('REVIEW_UNLOCK_CAS_CONFLICT','$') END");
       const result=await db.batch([
@@ -2839,6 +2873,7 @@ export async function unlockReviewedEventsHelpProfile(input:{
       return result.every(row=>row.success)&&result[2]?.meta.changes===1;
     },
   });
-  // The normal metadata mirror will publish Odkontrolované=false after this
-  // verified D1 commit. A failed mirror must never reopen an unverified profile.
+  // The verified D1 commit is complete; retry metadata independently.
+  await mirrorEventsHelpReviewById({database:db,bindings,agenda,entityId:id}).catch(error=>
+    console.warn("PROFILE_REVIEW_FLAG_PENDING",agenda,id,error instanceof Error?error.message:"UNKNOWN"));
 }

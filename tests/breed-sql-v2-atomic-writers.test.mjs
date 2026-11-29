@@ -158,6 +158,10 @@ test("controlled CAS updates only changed numbers/selections and keeps other fac
     // Unchanged historical classification is kept if Notion select is null.
     const nulls=breedSqlV2ControlledStatements(db,1,{fciGroupSelect:null,fciSectionSelect:null,sizeSelect:null});
     assert.equal(nulls.length,0);
+    await db.batch(breedSqlV2ControlledStatements(db,1,{sizeSelect:null},{authoritativeClears:true}));
+    assert.equal(sqlite.prepare("SELECT size FROM managed_breeds WHERE id=1").get().size,"");
+    await db.batch(breedSqlV2ControlledStatements(db,1,{sizeSelect:"Stredné"},{authoritativeClears:true}));
+    assert.deepEqual({...sqlite.prepare("SELECT fci_group,fci_section_number,size FROM managed_breeds WHERE id=1").get()},{fci_group:9,fci_section_number:"2",size:"Stredné"});
     await assert.rejects(db.batch([
       db.prepare("UPDATE breed_notion_controlled_values SET revision=revision+1 WHERE breed_id=1 AND revision=0"),
       breedSqlV2CasGuard(db),

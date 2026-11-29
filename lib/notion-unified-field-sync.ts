@@ -3,6 +3,8 @@ import {
   type VerifiedFieldEdit,
 } from "./notion-profile-field-reconciliation.ts";
 
+import { slovakRegions } from "./events.ts";
+
 export const UNIFIED_SYNC_AGENDAS = [
   "directory", "breeds", "events", "organizations", "adoptions",
   "lost-found", "help-cases", "eshops",
@@ -60,6 +62,37 @@ function same(a: unknown, b: unknown): boolean {
     psipedia: { value: [b] }, protectedFields: new Set(),
     changedSideWins: true,
   }).kind === "UNCHANGED";
+}
+
+/** D1 adoption enums encode an unspecified choice as UNKNOWN, not SQL NULL.
+ * Only these explicitly mapped choices have this equivalence. Never coerce
+ * numbers, other text fields, missing observations or invalid enum values. */
+const adoptionUnknownChoices = new Set([
+  "Pohlavie", "Veľkosť", "Aktivita", "Vhodný k deťom", "Vhodný k psom",
+  "Vhodný k mačkám", "Vhodný k iným zvieratám", "Očkovanie",
+]);
+const breedRatingFields = new Set(["energy","trainability","family","children","otherDogs","apartment","grooming","shedding","preyDrive"]);
+export function isBreedRatingField(identity: FieldIdentity): boolean {
+  return identity.agenda==="breeds"&&breedRatingFields.has(identity.field);
+}
+export function normalizeProfileSyncValue(identity: FieldIdentity, value: unknown): unknown {
+  // The canonical breed draft contract reserves 0 for an unknown score;
+  // this is NOT a general equivalence between zero and null.
+  if(isBreedRatingField(identity)&&value===null)return 0;
+  if(identity.agenda==="directory"&&identity.field==="region"&&typeof value==="string"){
+    const text=value.trim();
+    const candidate=text.endsWith(" kraj")?text:text+" kraj";
+    if((slovakRegions as readonly string[]).includes(candidate))return candidate;
+  }
+  if(identity.agenda==="adoptions"){
+    if(adoptionUnknownChoices.has(identity.field)&&typeof value==="string")return value.trim().toUpperCase()||"UNKNOWN";
+    // These are the precise normalizations of normalizeAdoptionInput:
+    // weights have one decimal place and email addresses are lower-cased.
+    if(identity.field==="Hmotnosť"&&typeof value==="number"&&Number.isFinite(value)&&value>=0&&value<=500)
+      return Math.round(value*10)/10;
+    if(identity.field==="Kontaktný e-mail"&&typeof value==="string")return value.trim().toLowerCase();
+  }
+  return value;
 }
 
 function blank(value: unknown) {
@@ -127,7 +160,7 @@ export function decideUnifiedField(input: {
     if (authority.owner !== "notion") return review("LOCKED");
     if (authority.fieldAllowed !== true) return review("PROTECTED_FIELD");
     if (authority.notionValidated !== true) return review("INVALID_NOTION_FIELD");
-    const n = input.notion.value, p = input.psipedia.value;
+    const n = normalizeProfileSyncValue(input.identity,input.notion.value), p = input.psipedia.value;
     // A validated blank is authoritative, just like false, zero or a list.
     // No normal profile-content push is permitted in this mode.
     return same(n, p) ? { action: "unchanged", value: p } : { action: "pull", value: n };

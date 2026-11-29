@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
+import { isolatedRenderedTest } from "./isolated-rendered-test.mjs";
+const renderedTest = (name, run) => isolatedRenderedTest(import.meta.url, name, run);
 
 const developmentPreviewMeta =
   /<meta(?=[^>]*\bname=["']codex-preview["'])(?=[^>]*\bcontent=["']development["'])[^>]*>/i;
@@ -262,7 +264,7 @@ function createAdminMockDatabase() {
   };
 }
 
-test("renders the portal homepage", async () => {
+renderedTest("renders the portal homepage", async () => {
   const workerUrl = new URL("../dist/server/index.js", import.meta.url);
   workerUrl.searchParams.set("test", `${process.pid}-${Date.now()}`);
   const { default: worker } = await import(workerUrl.href);
@@ -363,7 +365,7 @@ test("renders the portal homepage", async () => {
   assert.doesNotMatch(featuredBreedsQuery, /fci_standard_json|SELECT \*/);
 });
 
-test("homepage events retain approved photographs and show category fallback art when missing", async () => {
+renderedTest("homepage events retain approved photographs and show category fallback art when missing", async () => {
   const now = new Date().toISOString();
   // A fixed 2026 date would become a past event and disappear from homepage selection.
   const upcomingDate = new Date(Date.now() + 7 * 86_400_000).toISOString().slice(0, 10);
@@ -476,7 +478,7 @@ test("homepage events retain approved photographs and show category fallback art
   }
 });
 
-test("passes a verified Cloudflare Access identity to the admin application", async () => {
+renderedTest("passes a verified Cloudflare Access identity to the admin application", async () => {
   const issuer = "https://psipedia-test.cloudflareaccess.com";
   const audience = "psipedia-admin-test";
   const email = "martin.zabransky@gmail.com";
@@ -586,7 +588,7 @@ test("passes a verified Cloudflare Access identity to the admin application", as
   }
 });
 
-test("uses light admin lists and loads full records only for detail and save", async () => {
+renderedTest("uses light admin lists and loads full records only for detail and save", async () => {
   const issuer = "https://psipedia-admin-performance.cloudflareaccess.com";
   const audience = "psipedia-admin-performance";
   const email = "martin.zabransky@gmail.com";
@@ -752,7 +754,7 @@ test("uses light admin lists and loads full records only for detail and save", a
   }
 });
 
-test("renders the news portal and stable topic URLs without published news", async () => {
+renderedTest("renders the news portal and stable topic URLs without published news", async () => {
   const workerUrl = new URL("../dist/server/index.js", import.meta.url);
   workerUrl.searchParams.set("news-test", `${process.pid}-${Date.now()}`);
   const { default: worker } = await import(workerUrl.href);
@@ -779,7 +781,7 @@ test("renders the news portal and stable topic URLs without published news", asy
   assert.match(scienceHtml, /Prvú správu pripravujeme/);
 });
 
-test("renders the community news-tip workflow on its own stable URL", async () => {
+renderedTest("renders the community news-tip workflow on its own stable URL", async () => {
   const workerUrl = new URL("../dist/server/index.js", import.meta.url);
   workerUrl.searchParams.set("news-tip-test", `${process.pid}-${Date.now()}`);
   const { default: worker } = await import(workerUrl.href);
@@ -798,7 +800,7 @@ test("renders the community news-tip workflow on its own stable URL", async () =
   assert.match(tipHtml, /Tip nie je automaticky článok/);
 });
 
-test("searches the whole portal on a dedicated results URL", async () => {
+renderedTest("searches the whole portal on a dedicated results URL", async () => {
   const workerUrl = new URL("../dist/server/index.js", import.meta.url);
   workerUrl.searchParams.set("search-test", `${process.pid}-${Date.now()}`);
   const { default: worker } = await import(workerUrl.href);
@@ -819,7 +821,7 @@ test("searches the whole portal on a dedicated results URL", async () => {
   assert.match(html, /<meta[^>]+name="robots"[^>]+content="noindex, follow"/i);
 });
 
-test("renders article freshness and expert sources", async () => {
+renderedTest("renders article freshness and expert sources", async () => {
   const workerUrl = new URL("../dist/server/index.js", import.meta.url);
   workerUrl.searchParams.set("article-test", `${process.pid}-${Date.now()}`);
   const { default: worker } = await import(workerUrl.href);
@@ -856,7 +858,7 @@ test("renders article freshness and expert sources", async () => {
   assert.match(adminCss, /\.admin-section-nav\s*\{[^}]*position:\s*sticky[^}]*top:\s*76px/s);
 });
 
-test("redirects an old article URL to its portal section URL", async () => {
+renderedTest("redirects an old article URL to its portal section URL", async () => {
   const workerUrl = new URL("../dist/server/index.js", import.meta.url);
   workerUrl.searchParams.set("redirect-test", `${process.pid}-${Date.now()}`);
   const { default: worker } = await import(workerUrl.href);
@@ -875,7 +877,7 @@ test("redirects an old article URL to its portal section URL", async () => {
   assert.equal(new URL(response.headers.get("location")).pathname, "/starostlivost/ako-vybrat-granule-bez-marketingovych-mytov");
 });
 
-test("renders portal sections and the functional directory on stable URLs", async () => {
+renderedTest("renders portal sections and the functional directory on stable URLs", async () => {
   const workerUrl = new URL("../dist/server/index.js", import.meta.url);
   workerUrl.searchParams.set("portal-test", `${process.pid}-${Date.now()}`);
   const { default: worker } = await import(workerUrl.href);
@@ -952,7 +954,7 @@ test("renders portal sections and the functional directory on stable URLs", asyn
   }
 });
 
-test("renders the care hub, urgent guidance and topic-specific articles", async () => {
+renderedTest("renders the care hub, urgent guidance and topic-specific articles", async () => {
   const workerUrl = new URL("../dist/server/index.js", import.meta.url);
   workerUrl.searchParams.set("care-portal-test", `${process.pid}-${Date.now()}`);
   const { default: worker } = await import(workerUrl.href);
@@ -990,7 +992,7 @@ test("renders the care hub, urgent guidance and topic-specific articles", async 
   assert.match(articleEditorSource, /areasFor/);
 });
 
-test("renders the activities hub, safe-start guidance and activity admin fields", async () => {
+renderedTest("renders the activities hub, safe-start guidance and activity admin fields", async () => {
   const workerUrl = new URL("../dist/server/index.js", import.meta.url);
   workerUrl.searchParams.set("activities-portal-test", `${process.pid}-${Date.now()}`);
   const { default: worker } = await import(workerUrl.href);
@@ -1026,7 +1028,7 @@ test("renders the activities hub, safe-start guidance and activity admin fields"
   assert.match(articleStoreSource, /Vyber oblasť v sekcii Výcvik a aktivity/);
 });
 
-test("renders the puppy journey, practical topic guidance and puppy admin fields", async () => {
+renderedTest("renders the puppy journey, practical topic guidance and puppy admin fields", async () => {
   const workerUrl = new URL("../dist/server/index.js", import.meta.url);
   workerUrl.searchParams.set("puppy-portal-test", `${process.pid}-${Date.now()}`);
   const { default: worker } = await import(workerUrl.href);
@@ -1060,7 +1062,7 @@ test("renders the puppy journey, practical topic guidance and puppy admin fields
   assert.match(articleEditorSource, /managedSections/);
 });
 
-test("filters a directory category on the server and keeps verification data private", async () => {
+renderedTest("filters a directory category on the server and keeps verification data private", async () => {
   const database = createAdminMockDatabase();
   const runtimeEnv = (globalThis.__CLOUDFLARE_WORKERS_ENV__ ??= {});
   const previousRuntimeEnv = { ...runtimeEnv };
@@ -1113,7 +1115,7 @@ test("filters a directory category on the server and keeps verification data pri
   }
 });
 
-test("renders the functional event calendar and type view", async () => {
+renderedTest("renders the functional event calendar and type view", async () => {
   const workerUrl = new URL("../dist/server/index.js", import.meta.url);
   workerUrl.searchParams.set("events-test", `${process.pid}-${Date.now()}`);
   const { default: worker } = await import(workerUrl.href);
@@ -1145,7 +1147,7 @@ test("renders the functional event calendar and type view", async () => {
   assert.match(pastShowsHtml, /<a[^>]*href="\/podujatia\/vystavy\?termin=vsetky"[^>]*>\s*<span>Všetky<\/span>\s*<\/a>/);
 });
 
-test("renders the help portal, stable category URL and emergency guide", async () => {
+renderedTest("renders the help portal, stable category URL and emergency guide", async () => {
   const workerUrl = new URL("../dist/server/index.js", import.meta.url);
   workerUrl.searchParams.set("help-test", `${process.pid}-${Date.now()}`);
   const { default: worker } = await import(workerUrl.href);
@@ -1202,7 +1204,7 @@ test("renders the help portal, stable category URL and emergency guide", async (
   assert.match(guideHtml, /Nájsť útulok alebo organizáciu/);
 });
 
-test("renders the breed comparison with two distinct defaults", async () => {
+renderedTest("renders the breed comparison with two distinct defaults", async () => {
   const workerUrl = new URL("../dist/server/index.js", import.meta.url);
   workerUrl.searchParams.set("comparison-test", `${process.pid}-${Date.now()}`);
   const { default: worker } = await import(workerUrl.href);
@@ -1231,7 +1233,7 @@ test("renders the breed comparison with two distinct defaults", async () => {
   assert.match(html, /Vymeniť poradie plemien/);
 });
 
-test("renders the atlas in all ten FCI groups with breed photos", async () => {
+renderedTest("renders the atlas in all ten FCI groups with breed photos", async () => {
   const workerUrl = new URL("../dist/server/index.js", import.meta.url);
   workerUrl.searchParams.set("atlas-test", `${process.pid}-${Date.now()}`);
   const { default: worker } = await import(workerUrl.href);
@@ -1266,7 +1268,7 @@ test("renders the atlas in all ten FCI groups with breed photos", async () => {
   assert.match(html, /Oficiálna nomenklatúra FCI/);
 });
 
-test("renders the public legal centre and privacy controls", async () => {
+renderedTest("renders the public legal centre and privacy controls", async () => {
   const workerUrl = new URL("../dist/server/index.js", import.meta.url);
   workerUrl.searchParams.set("legal-test", `${process.pid}-${Date.now()}`);
   const { default: worker } = await import(workerUrl.href);
@@ -1317,7 +1319,7 @@ test("renders the public legal centre and privacy controls", async () => {
   assert.match(await corrections.text(), /Opravy a podnety/);
 });
 
-test("publishes search-engine and ChatGPT discovery endpoints", async () => {
+renderedTest("publishes search-engine and ChatGPT discovery endpoints", async () => {
   const workerUrl = new URL("../dist/server/index.js", import.meta.url);
   workerUrl.searchParams.set("seo-test", `${process.pid}-${Date.now()}`);
   const { default: worker } = await import(workerUrl.href);
@@ -1372,7 +1374,7 @@ test("publishes search-engine and ChatGPT discovery endpoints", async () => {
   assert.match(await missing.text(), /<meta(?=[^>]*\bname=["']robots["'])(?=[^>]*\bcontent=["'][^"']*\bnoindex\b[^"']*["'])[^>]*>/i);
 });
 
-test("reviewer auth document shell carries the RSC route without invalid referrer metadata", async () => {
+renderedTest("reviewer auth document shell carries the RSC route without invalid referrer metadata", async () => {
   const workerUrl = new URL("../dist/server/index.js", import.meta.url);
   workerUrl.searchParams.set("reviewer-auth-render-test", `${process.pid}-${Date.now()}`);
   const { default: worker } = await import(workerUrl.href);

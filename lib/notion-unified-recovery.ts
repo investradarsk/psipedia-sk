@@ -1,7 +1,8 @@
 import { decodeBreedCursor, encodeBreedCursor } from "./notion-breed-recovery-cursor.mjs";
 import { nonMirroredBreedPredicate } from "./notion-breed-unified-policy.ts";
 import { UNIFIED_SYNC_AGENDAS, decideUnifiedField, type FieldIdentity, type UnifiedSyncAgenda } from "./notion-unified-field-sync.ts";
-import { readUnifiedFieldState } from "./notion-unified-field-state.ts";
+import { readUnifiedFieldState, claimUnifiedRecoveryField, type UnifiedRecoveryCandidate } from "./notion-unified-field-state.ts";
+import { profileAuthorityTextFieldAllowed, readProfileAuthorityOwner } from "./notion-profile-authority.ts";
 import { recoverDirectoryV2Field, directoryV2RecoveryFields, type NotionDirectorySyncBindings } from "./notion-directory-sync.ts";
 import { recoverBreedV2Field, breedV2RecoveryFields, retryBreedV2AdminField, type BreedWorkCopyBindings } from "./notion-breed-workcopy-sync.ts";
 import { recoverControlledBreedV2Field, controlledBreedV2RecoveryFields, retryControlledBreedV2AdminField, type ControlledBreedBindings } from "./notion-breed-workcopy-controlled.ts";
@@ -33,14 +34,14 @@ const mappingSql:Record<UnifiedSyncAgenda,string>={
   "lost-found":"SELECT entity_id AS id,notion_page_id AS page FROM notion_agenda_sync WHERE agenda='lost-found' AND entity_id>=? ORDER BY entity_id LIMIT 1",
   "help-cases":"SELECT entity_id AS id,notion_page_id AS page FROM notion_agenda_sync WHERE agenda='help-cases' AND entity_id>=? ORDER BY entity_id LIMIT 1",
 };
-async function fields(database:D1Database,agenda:UnifiedSyncAgenda,id:number):Promise<string[]>{
+async function fields(database:D1Database,agenda:UnifiedSyncAgenda,id:number,v3=false):Promise<string[]>{
   switch(agenda){
-    case "directory":return directoryV2RecoveryFields(database,id);
+    case "directory":return directoryV2RecoveryFields(database,id,v3);
     case "breeds":return [...breedV2RecoveryFields(),...controlledBreedV2RecoveryFields()].sort();
     case "events":return [...EVENT_NOTION_PATHS].sort();
     case "eshops":return Object.keys(ESHOP_V2_FIELDS).sort();
     case "organizations":return [...Object.keys(ORGANIZATION_V2_COLUMNS),...Object.keys(ORGANIZATION_LOCATION_V2_COLUMNS)].sort();
-    case "adoptions":return Object.keys(ADOPTION_V2_FIELDS).sort();
+    case "adoptions":return [...Object.keys(ADOPTION_V2_FIELDS),...(v3?["Galéria"]:[])].sort();
     case "lost-found":return Object.keys(LOST_FOUND_V2_FIELDS).sort();
     case "help-cases":return [...Object.keys(HELP_CASE_V2_FIELDS),...Object.keys(HELP_CASE_V2_SEO)].sort();
   }
@@ -58,6 +59,88 @@ async function observe(database:D1Database,bindings:Bindings,field:FieldIdentity
     default:return recoverEventsHelpV2Field(database,bindings,field.agenda,id,field.pageId,field.field,direction);
   }
 }
+/** A request-local D1 facade: only a single SELECT or read-only table_info
+ * is accepted. No run/exec/dump or writable statements, including in batch. */
+export function v3PreviewReadOnlyDatabase(db:D1Database):D1Database{
+  const statements=new WeakMap<object,D1PreparedStatement>();
+  function wrap(statement:D1PreparedStatement):D1PreparedStatement{
+    const facade={
+      bind:(...args:unknown[])=>wrap(statement.bind(...args)),
+      first:(...args:[])=>statement.first(...args),
+      all:()=>statement.all(),
+      raw:()=>statement.raw(),
+      run:()=>{throw Error("V3_PREVIEW_D1_WRITE_FORBIDDEN");},
+    } as unknown as D1PreparedStatement;
+    statements.set(facade,statement);return facade;
+  }
+  return {
+    prepare(sql:string){
+      if(!/^\s*(SELECT\b|PRAGMA\s+table_info\s*\()/i.test(sql)||/;|--|\/\*/.test(sql))
+        throw Error("V3_PREVIEW_D1_WRITE_FORBIDDEN");
+      return wrap(db.prepare(sql));
+    },
+    batch(items:D1PreparedStatement[]){
+      const raw=items.map(item=>{const statement=statements.get(item);if(!statement)throw Error("V3_PREVIEW_D1_WRITE_FORBIDDEN");return statement;});
+      return db.batch(raw);
+    },
+  } as unknown as D1Database;
+}
+type PreviewField={field:string;action:"unchanged"|"pull"|"review";reason?:string;wouldClear:boolean};
+const previewCode=(error:unknown)=>{
+  const message=error instanceof Error?error.message:"";
+  const code=message.split(":")[0];
+  return /^[A-Z][A-Z0-9_]{1,100}$/.test(code)?code:"OBSERVATION_FAILED";
+};
+/** Bounded stateless dry run. Explicit agenda, ID/field cursor, stable catalog
+ * signature. Results contain no property values or Notion IDs. Observation
+ * reuses the normal adapter and pure V3 decision, not the recovery journal.
+ * This is NOT apply authorization: each future write re-observes live state. */
+export async function previewV3ProfileBatch(input:{
+  database:D1Database;bindings:Bindings;agenda:UnifiedSyncAgenda;
+  id?:number;offset?:number;catalog?:string;limit?:number;
+}){
+  const {agenda}=input;
+  const id=input.id??0,offset=input.offset??0,limit=input.limit??4;
+  if(!UNIFIED_SYNC_AGENDAS.includes(agenda)||!Number.isSafeInteger(id)||id<0||
+    !Number.isSafeInteger(offset)||offset<0||!Number.isSafeInteger(limit)||limit<1||limit>4||
+    (offset>0&&!input.catalog))throw Error("V3_PREVIEW_CURSOR_INVALID");
+  const database=v3PreviewReadOnlyDatabase(input.database);
+  const mapping=await database.prepare(mappingSql[agenda]).bind(id).first<{id:number;page:string}>();
+  if(!mapping)return {readOnly:true,agenda,done:true,rows:[],next:null};
+  if(offset>0&&mapping.id!==id)throw Error("V3_PREVIEW_MAPPING_CHANGED");
+  const identity={agenda,entityId:String(mapping.id),pageId:mapping.page,field:""};
+  const owner=await readProfileAuthorityOwner(database,identity);
+  if(owner!=="notion")return {readOnly:true,agenda,id:mapping.id,owner,done:false,rows:[],next:{id:mapping.id+1,offset:0}};
+  const catalog=[...new Set(await fields(database,agenda,mapping.id,true))].filter(field=>profileAuthorityTextFieldAllowed({...identity,field})).sort();
+  // A resumed cursor is bound to the exact mapping and field catalog,
+  // not merely the numeric ID. No raw property values leave the server.
+  const bytes=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(JSON.stringify([mapping.page,catalog])));
+  const signature=Array.from(new Uint8Array(bytes),b=>b.toString(16).padStart(2,"0")).join("");
+  if(offset>catalog.length||input.catalog&&signature!==input.catalog)throw Error("V3_PREVIEW_CATALOG_CHANGED");
+  const rows:PreviewField[]=[];
+  let cursor=offset;
+  const start=Date.now();
+  for(;cursor<catalog.length&&rows.length<limit;cursor++){
+    if(rows.length&&Date.now()-start>=12_000)break;
+    const key={...identity,field:catalog[cursor]};
+    const observations:PreviewField[]=[];
+    const sourceBucket=input.bindings.BUCKET;
+    // Preview media proofs may HEAD existing objects, never put/delete.
+    const bucket=sourceBucket?{head:(key:string)=>sourceBucket.head(key)} as R2Bucket:undefined;
+    const bindings:Bindings={...input.bindings,BUCKET:bucket,NOTION_PROFILE_AUTHORITY_MODE:"validated-text",profileAuthorityPreview(row){
+      if(JSON.stringify(row.identity)!==JSON.stringify(key))throw Error("V3_PREVIEW_SCOPE_CHANGED");
+      observations.push({field:key.field,action:row.action,reason:row.reason,wouldClear:row.wouldClear});
+    }};
+    try{
+      await observe(database,bindings,key);
+      if(observations.length!==1)throw Error("V3_PREVIEW_NO_OBSERVATION");
+      rows.push(observations[0]);
+    }catch(error){rows.push({field:key.field,action:"review",reason:previewCode(error),wouldClear:false});}
+  }
+  return {readOnly:true,agenda,id:mapping.id,owner,done:false,fieldCount:catalog.length,rows,
+    next:cursor<catalog.length?{id:mapping.id,offset:cursor,catalog:signature}:{id:mapping.id+1,offset:0}};
+}
+
 async function retryVerifiedAdminEdit(database:D1Database,bindings:Bindings,identity:FieldIdentity){
   if(bindings.NOTION_TARGETED_ADMIN_WRITEBACK_ENABLED!=="true")return false;
   const state=await readUnifiedFieldState(database,identity);
@@ -135,32 +218,69 @@ async function rescheduleTransientRecovery(database:D1Database,row:Candidate,tab
     .bind(retryAt,row.agenda,row.entity_id,row.notion_page_id,row.field_key,claimedUntil).run();
 }
 
-/** Existing minute cron, hard caps: at most two expired/REVIEW fields and
- * one initialization field and one authenticated-edit probe. Never replay the original body of a failed
- * remote write. Durable claims prevent overlapping cron runs from stealing
- * the same work; a failed field cannot prevent later records from rotating. */
+/** Keep permanent policy exclusions out of provider calls. Review state
+ * stays visible; if ownership or the mapping changes, the next due check
+ * re-evaluates it rather than granting a write from historical metadata. */
+async function skipPolicyReview(database:D1Database,row:UnifiedRecoveryCandidate){
+  if(row.status!=="REVIEW")return false;
+  const key=identity(row);
+  if(row.reason==="PROTECTED_FIELD")return !profileAuthorityTextFieldAllowed(key);
+  if(row.reason==="LOCKED")return await readProfileAuthorityOwner(database,key)!=="notion";
+  return false;
+}
+async function deferV3Recovery(database:D1Database,row:Candidate,claimedUntil:string,delay:number){
+  const retryAt=new Date(Date.now()+delay).toISOString();
+  await database.prepare("UPDATE notion_unified_field_state SET recovery_after=? WHERE agenda=? AND entity_id=? AND notion_page_id=? AND field_key=? AND recovery_after=? AND status IN ('PENDING','REVIEW')")
+    .bind(retryAt,row.agenda,row.entity_id,row.notion_page_id,row.field_key,claimedUntil).run();
+}
+const HOUR=3600_000;
+/** Existing minute cron. V3 prioritizes due writes with a bounded review
+ * slot, skips provider calls for confirmed policy exclusions and defers
+ * persistent invalid/locked fields. Legacy V2 keeps its original policy. */
 export async function runNotionUnifiedRecoverySweep(input:{database:D1Database;bindings:Bindings;now?:Date}){
   const {database,bindings}=input;
   const result={checked:0,synced:0,review:0,failed:0,seeded:0};
   if(bindings.NOTION_UNIFIED_FIELD_SYNC_ENABLED!=="true")return result;
   const now=input.now??new Date(), stamp=now.toISOString();
-  const expired=new Date(now.getTime()-600_000).toISOString();
-  const next=new Date(now.getTime()+3600_000).toISOString();
-  for(let i=0;i<2;i++){
-    const row=await database.prepare(
-      "UPDATE notion_unified_field_state SET recovery_after=? WHERE rowid=("+
-      "SELECT rowid FROM notion_unified_field_state WHERE (recovery_after IS NULL OR recovery_after<=?) "+
-      "AND ((status='PENDING' AND updated_at<=?) OR status='REVIEW') "+
-      "AND NOT (agenda='breeds' AND field_key='accent') "+
-      "AND NOT (status='REVIEW' AND reason='MISSING_FIELD' AND "+nonMirroredBreedPredicate()+") "+
-      "AND NOT EXISTS(SELECT 1 FROM notion_unified_manual_fence f WHERE f.agenda=notion_unified_field_state.agenda AND f.entity_id=notion_unified_field_state.entity_id) "+
-      "ORDER BY COALESCE(recovery_after,''),updated_at,agenda,entity_id,field_key LIMIT 1) "+
-      "RETURNING agenda,entity_id,notion_page_id,field_key"
-    ).bind(next,stamp,expired).first<Candidate>();
+  const next=new Date(now.getTime()+HOUR).toISOString();
+  const v3=bindings.NOTION_PROFILE_AUTHORITY_MODE==="validated-text";
+  const retryStarted=Date.now();
+  const retryLimit=v3?4:2;
+  for(let i=0;i<retryLimit;i++){
+    if(v3&&i>0&&Date.now()-retryStarted>=15_000)break;
+    const row=await claimUnifiedRecoveryField(database,{
+      now,claimedUntil:next,v3,preferReview:v3&&i===1,
+      nonMirroredBreedSql:nonMirroredBreedPredicate(),
+    });
     if(!row)break;
     result.checked++;
-    try{const outcome=await recoverOne(database,bindings,row);result[outcome]++;}
-    catch(error){result.failed++;if(bindings.NOTION_PROFILE_AUTHORITY_MODE==="validated-text")await rescheduleTransientRecovery(database,row,"notion_unified_field_state",next,error).catch(()=>{});}
+    try{
+      if(v3&&await skipPolicyReview(database,row)){
+        result.review++;
+        await deferV3Recovery(database,row,next,24*HOUR);
+        continue;
+      }
+      const outcome=await recoverOne(database,bindings,row);result[outcome]++;
+      if(v3&&outcome==="review"){
+        const state=await readUnifiedFieldState(database,identity(row));
+        const delay=state?.status==="PENDING"?600_000:
+          state?.reason==="PROTECTED_FIELD"||state?.reason==="LOCKED"?24*HOUR:
+          state?.reason==="INVALID_NOTION_FIELD"||state?.reason==="MISSING_FIELD"?6*HOUR:HOUR;
+        await deferV3Recovery(database,row,next,delay);
+      }
+    }
+    catch(error){
+      result.failed++;
+      if(v3){
+        // A fresh reservation is retried after its existing ten-minute
+        // safety window. Provider throttling gets the existing short retry.
+        const state=await readUnifiedFieldState(database,identity(row)).catch(()=>null);
+        if(state?.status==="PENDING")await deferV3Recovery(database,row,next,600_000).catch(()=>{});
+        else if(error instanceof Error&&/LOCKED|AUTHORITY_CHANGED|MAPPING_CHANGED|PROTECTED|ARCHIVED|RECOVERY_SCOPE/.test(error.message))
+          await deferV3Recovery(database,row,next,6*HOUR).catch(()=>{});
+        else await rescheduleTransientRecovery(database,row,"notion_unified_field_state",next,error).catch(()=>{});
+      }
+    }
   }
   // Prioritize authenticated edits even when the first direct writeback failed
   // before reserving any field. No stale receipt is replayed as a mutation.
@@ -191,7 +311,6 @@ export async function runNotionUnifiedRecoverySweep(input:{database:D1Database;b
   if(!cursor)return result;
   let id=cursor.entity_id, offset=cursor.field_offset;
   let breedCatalog:string[]|null=null;
-  const v3=bindings.NOTION_PROFILE_AUTHORITY_MODE==="validated-text";
   // Rotate through existing mappings with the same durable per-agenda cursor.
   // A V3 tick may inspect twelve positions, but performs at most three
   // remote field observations here; the existing retry probes are unchanged.
@@ -206,12 +325,18 @@ export async function runNotionUnifiedRecoverySweep(input:{database:D1Database;b
       const mapping=await database.prepare(mappingSql[cursor.agenda]).bind(id).first<{id:number;page:string}>();
       if(!mapping){id=0;offset=0;break;}
       if(id!==mapping.id){id=mapping.id;offset=0;}
-      const catalog=breedCatalog??await fields(database,cursor.agenda,id);
+      const catalog=breedCatalog??await fields(database,cursor.agenda,id,v3);
       if(offset>=catalog.length){id++;offset=0;continue;}
       const key={agenda:cursor.agenda,entityId:String(id),pageId:mapping.page,field:catalog[offset]};
       const existing=await readUnifiedFieldState(database,key);
       offset++;
       if(!existing||existing.status==="SYNCED"){
+        if(v3){
+          if(!profileAuthorityTextFieldAllowed(key))continue;
+          // All fields on a reviewed/partner-owned profile share its owner.
+          // Advance to the next profile without making a provider request.
+          if(await readProfileAuthorityOwner(database,key)!=="notion"){id++;offset=0;continue;}
+        }
         observations++;
         if(!existing)result.seeded++;
         result.checked++;

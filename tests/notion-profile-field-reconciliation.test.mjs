@@ -1425,7 +1425,7 @@ test("Retired visual accent is not an editorial or recovery field", async () => 
   const page = { properties: { "Farba akcentu": { id: "accent", type: "select", select: { name: "coral" } } } };
   const schema = [{ notion: "Farba akcentu", id: "accent", type: "select", mode: "content" }];
   assert.deepEqual(breedWorkcopyEventValues(page, ["accent"], schema, true), { values: [], failures: [] });
-  for (const path of ["../lib/notion-unified-recovery.ts", "../lib/notion-unified-diagnostics.ts"]) {
+  for (const path of ["../lib/notion-unified-field-state.ts", "../lib/notion-unified-diagnostics.ts"]) {
     const source = await readFile(new URL(path, import.meta.url), "utf8");
     assert.match(source, /NOT \(agenda=\x27breeds\x27 AND field_key=\x27accent\x27\)/);
   }
@@ -1738,6 +1738,19 @@ test("authority reservation across all eight mapped agendas rejects missing raw 
       const identity={agenda,entityId:"1",pageId:"p",field};
       const input={database,identity,historicalBaseline:null,notion:present("new"),psipedia:present("old"),
         authorityBindings:{NOTION_PROFILE_AUTHORITY_MODE:"validated-text"},authorityProperty:raw};
+      const previews=[];
+      const dry={...input,direction:"observe",authorityBindings:{...input.authorityBindings,profileAuthorityPreview:row=>previews.push(row)}};
+      assert.equal(await reserveUnifiedField(dry),null);
+      assert.equal(previews.at(-1).action,"pull");
+      assert.equal(previews.at(-1).wouldClear,false);
+      assert.equal(await reserveUnifiedField({...dry,notion:present(""),authorityProperty:{type:"rich_text",rich_text:[]}}),null);
+      assert.equal(previews.at(-1).action,"pull");
+      assert.equal(previews.at(-1).wouldClear,true);
+      assert.equal(await reserveUnifiedField({...dry,authorityProperty:undefined}),null);
+      assert.equal(previews.at(-1).action,"review");
+      assert.equal(await readUnifiedFieldState(database,identity),null);
+      await assert.rejects(reserveUnifiedField({...dry,direction:"pull"}),/V3_PREVIEW_WRITE_FORBIDDEN/);
+      assert.equal(await readUnifiedFieldState(database,identity),null);
       await assert.rejects(reserveUnifiedField({...input,direction:"push"}),/NOTION_AUTHORITY_PULL_REQUIRED/);
       assert.equal(await reserveUnifiedField({...input,direction:"observe"}),null);
       assert.equal((await readUnifiedFieldState(database,identity)).reason,"NOTION_AUTHORITY_PULL_REQUIRED");
@@ -1756,6 +1769,38 @@ test("authority reservation across all eight mapped agendas rejects missing raw 
         assert.equal(clear.value,"");
         assert.equal(clear.profileAuthority,true);
       }
+      if(agenda==="adoptions"){
+        const {confirmUnifiedField}=await import("../lib/notion-unified-field-transfer.ts");
+        for(const [field,oldValue] of [["Veľkosť","MEDIUM"],["Očkovanie","UP_TO_DATE"],["Vhodný k psom","YES"]]){
+          const choiceIdentity={...identity,field};
+          const clearInput={...input,identity:choiceIdentity,direction:"pull",notion:present(""),psipedia:present(oldValue),authorityProperty:{type:"select",select:null}};
+          const clear=await reserveUnifiedField(clearInput);
+          assert.equal(clear.value,"UNKNOWN");
+          await assert.rejects(confirmUnifiedField(database,clear,present(""),present(oldValue)),/WRITEBACK_UNVERIFIED/);
+          await assert.rejects(confirmUnifiedField(database,clear,{present:false},present("UNKNOWN")),/WRITEBACK_UNVERIFIED/);
+          await confirmUnifiedField(database,clear,present(""),present("UNKNOWN"));
+          assert.equal((await readUnifiedFieldState(database,choiceIdentity)).status,"SYNCED");
+          assert.equal(await reserveUnifiedField({...clearInput,psipedia:present("UNKNOWN")}),null);
+          const restore=await reserveUnifiedField({...clearInput,notion:present(oldValue),psipedia:present("UNKNOWN"),authorityProperty:{type:"select",select:{name:oldValue}}});
+          assert.equal(restore.value,oldValue);
+          await confirmUnifiedField(database,restore,present(oldValue),present(oldValue));
+        }
+      }
+      // A live reservation still excludes another writer. An expired V3
+      // reservation is replaced only from freshly validated observations.
+      const renewedInput={...input,notion:present("latest"),authorityProperty:{type:"rich_text",rich_text:[{type:"text",plain_text:"latest"}]}};
+      await assert.rejects(reserveUnifiedField({...renewedInput,direction:"pull"}),/PENDING_RECOVERY/);
+      db.prepare("UPDATE notion_unified_field_state SET updated_at=? WHERE agenda=? AND entity_id=? AND field_key=?")
+        .run("2020-01-01T00:00:00.000Z",agenda,"1",field);
+      assert.equal(await reserveUnifiedField({...renewedInput,direction:"observe"}),null);
+      assert.equal((await readUnifiedFieldState(database,identity)).reason,"NOTION_AUTHORITY_PULL_REQUIRED");
+      db.prepare("UPDATE notion_unified_field_state SET recovery_after=? WHERE agenda=? AND entity_id=? AND field_key=?")
+        .run("2099-01-01T00:00:00.000Z",agenda,"1",field);
+      const renewed=await reserveUnifiedField({...renewedInput,direction:"pull"});
+      assert.equal(renewed.value,"latest");
+      assert.equal(db.prepare("SELECT recovery_after FROM notion_unified_field_state WHERE agenda=? AND entity_id=? AND field_key=?").get(agenda,"1",field).recovery_after,null);
+      assert.ok(renewed.version>reservation.version);
+      await assert.rejects(assertUnifiedReservationCurrent(database,reservation),/RESERVATION_INVALIDATED/);
       if(type)db.prepare("INSERT INTO admin_entity_reviews VALUES(?,1,'now','admin')").run(type);
       else db.exec("INSERT INTO directory_profile_review_state VALUES(1,'now',0)");
       await assert.rejects(assertUnifiedReservationCurrent(database,reservation),/UNIFIED_FIELD_AUTHORITY_CHANGED/);
@@ -2215,4 +2260,138 @@ test("V3 directory unlock exports system timestamps at Notion minute precision w
   assert.match(source,/"Vytvorené Psipedia":notionSystemMinuteDate\(input\.profile\.createdAt\)/);
   assert.match(source,/if\(stagedUnlock&&!sameNotionProperty\(current\.properties\?\.\["Posledný sync"\],adapted\["Posledný sync"\]\)\)/);
   assert.match(source,/assertStagedDirectoryEcho\(page,adapted\)/);
+});
+
+test("V3 adoption enum normalization is narrow and preserves zero and missing observations",async()=>{
+  const {decideUnifiedField}=await import("../lib/notion-unified-field-sync.ts");
+  const profileAuthority={owner:"notion",fieldAllowed:true,notionValidated:true};
+  const present=value=>({present:true,value});
+  const decide=(agenda,field,notion,psipedia,extra={})=>decideUnifiedField({
+    identity:{agenda,field,entityId:"1",pageId:"page"},baseline:null,
+    notion:present(notion),psipedia:present(psipedia),profileAuthority,...extra});
+  for(const field of ["Pohlavie","Veľkosť","Aktivita","Vhodný k deťom","Vhodný k psom","Vhodný k mačkám","Vhodný k iným zvieratám","Očkovanie"]){
+    assert.deepEqual(decide("adoptions",field,"","UNKNOWN"),{action:"unchanged",value:"UNKNOWN"});
+    assert.deepEqual(decide("adoptions",field,"","YES"),{action:"pull",value:"UNKNOWN"});
+    assert.equal(decide("adoptions",field,"","UNKNOWN",{notion:{present:false}}).reason,"MISSING_FIELD");
+    assert.equal(decide("adoptions",field,"","UNKNOWN",{profileAuthority:{...profileAuthority,notionValidated:false}}).reason,"INVALID_NOTION_FIELD");
+  }
+  assert.deepEqual(decide("adoptions","Vek mesiace",0,null),{action:"pull",value:0});
+  assert.deepEqual(decide("adoptions","Hmotnosť",12.34,12.3),{action:"unchanged",value:12.3});
+  assert.deepEqual(decide("adoptions","Hmotnosť",12.36,12.3),{action:"pull",value:12.4});
+  assert.deepEqual(decide("adoptions","Hmotnosť",null,0),{action:"pull",value:null});
+  assert.deepEqual(decide("adoptions","Kontaktný e-mail","TEST@EXAMPLE.SK","test@example.sk"),{action:"unchanged",value:"test@example.sk"});
+  assert.deepEqual(decide("adoptions","Veľkosť","medium","UNKNOWN"),{action:"pull",value:"MEDIUM"});
+  for(const field of ["energy","trainability","family","children","otherDogs","apartment","grooming","shedding","preyDrive"]){
+    assert.deepEqual(decide("breeds",field,null,3),{action:"pull",value:0});
+    assert.deepEqual(decide("breeds",field,null,0),{action:"unchanged",value:0});
+    assert.deepEqual(decide("breeds",field,4,0),{action:"pull",value:4});
+  }
+  assert.deepEqual(decide("breeds","controlled.weightMinKg",null,3),{action:"pull",value:null});
+  assert.deepEqual(decide("adoptions","Popis","","UNKNOWN"),{action:"pull",value:""});
+  assert.equal(decide("adoptions","Veľkosť","","UNKNOWN",{profileAuthority:undefined}).reason,"BASELINE_UNAVAILABLE");
+});
+
+test("Adoption age zero is equivalent to an omitted estimate only with matching valid birth dates",async()=>{
+  const {adoptionV2ObservedAge}=await import("../lib/notion-adoption-v2-contract.ts");
+  assert.equal(adoptionV2ObservedAge(null,0,"2024-02-29","2024-02-29"),0);
+  assert.equal(adoptionV2ObservedAge(null,0,"",""),null);
+  assert.equal(adoptionV2ObservedAge(null,0,"2024-02-29","2024-03-01"),null);
+  assert.equal(adoptionV2ObservedAge(null,0,"2023-02-29","2023-02-29"),null);
+  assert.equal(adoptionV2ObservedAge(null,1,"2024-02-29","2024-02-29"),null);
+  assert.equal(adoptionV2ObservedAge(4,0,"2024-02-29","2024-02-29"),4);
+  assert.equal(adoptionV2ObservedAge(0,null,"",""),0);
+});
+test("V3 breed rating validation accepts complete number cells only",async()=>{
+  const {isVerifiedAuthorityProperty}=await import("../lib/notion-unified-field-transfer.ts");
+  const identity={agenda:"breeds",entityId:"1",pageId:"p",field:"energy"};
+  const check=(raw,value)=>isVerifiedAuthorityProperty(raw,{present:true,value},identity);
+  assert.equal(check({type:"number",number:null},null),true);
+  assert.equal(check({type:"number",number:4},4),true);
+  for(const value of [-1,6,2.5,NaN])assert.equal(check({type:"number",number:value},value),false);
+  assert.equal(check({type:"number",number:null,has_more:true},null),false);
+  assert.equal(check({type:"select",select:null},null),false);
+});
+
+test("V3 recovery claim prioritizes expired pending work, reserves review capacity and honors fences",async()=>{
+  const {claimUnifiedRecoveryField}=await import("../lib/notion-unified-field-state.ts");
+  const db=new DatabaseSync(":memory:");
+  try{
+    db.exec(await readFile(new URL("../drizzle/0178_notion_unified_field_state.sql",import.meta.url),"utf8"));
+    const insert=db.prepare("INSERT INTO notion_unified_field_state(agenda,entity_id,notion_page_id,field_key,status,reason,updated_at,recovery_after) VALUES('adoptions',?,'p','Veľkosť',?,?,?,?)");
+    const old="2026-11-29T00:00:00.000Z",recent="2026-11-29T12:55:00.000Z";
+    insert.run("1","REVIEW","PROTECTED_FIELD",old,null);
+    insert.run("2","REVIEW","RECOVERY_DIVERGED",old,null);
+    insert.run("3","PENDING",null,"2026-11-29T10:00:00.000Z",null);
+    insert.run("4","PENDING",null,recent,null);
+    insert.run("5","PENDING",null,old,null);
+    insert.run("6","PENDING",null,old,"2026-11-29T14:00:00.000Z");
+    insert.run("7","PENDING",null,"2026-11-29T11:00:00.000Z",null);
+    db.exec("INSERT INTO notion_unified_manual_fence VALUES('adoptions','5','owner','2026-11-29T12:00:00.000Z')");
+    const database={prepare(sql){return {bind(...args){return {async first(){return db.prepare(sql).get(...args)??null}}}}}};
+    const opts={now:new Date("2026-11-29T13:00:00.000Z"),claimedUntil:"2026-11-29T14:00:00.000Z",v3:true,nonMirroredBreedSql:"0"};
+    assert.equal((await claimUnifiedRecoveryField(database,{...opts,preferReview:false})).entity_id,"3");
+    assert.equal((await claimUnifiedRecoveryField(database,{...opts,preferReview:true})).entity_id,"2");
+    assert.equal((await claimUnifiedRecoveryField(database,{...opts,preferReview:false})).entity_id,"7");
+    assert.equal((await claimUnifiedRecoveryField(database,{...opts,preferReview:false})).entity_id,"1");
+    assert.equal(await claimUnifiedRecoveryField(database,{...opts,preferReview:false}),null);
+  }finally{db.close()}
+});
+
+test("V3 explicit reviewed unlock retries safely without dropping the independent review",async()=>{
+  const {runUnifiedReviewTransition,acquireUnifiedManualFence,isUnifiedManualFenceActive,releaseFailedReviewedUnlock,releaseUnifiedManualFence}=await import("../lib/notion-unified-manual-fence.ts");
+  const db=new DatabaseSync(":memory:");
+  try{
+    db.exec(await readFile(new URL("../drizzle/0178_notion_unified_field_state.sql",import.meta.url),"utf8"));
+    db.exec("CREATE TABLE notion_unified_admin_field_edits(agenda TEXT,entity_id TEXT); CREATE TABLE admin_entity_reviews(entity_type TEXT,entity_id INTEGER,reviewed_at TEXT); INSERT INTO admin_entity_reviews VALUES('BREED',1,'review-v1')");
+    const database={prepare(sql){const wrap=args=>({sql,args,bind(...v){return wrap(v)},async first(){return db.prepare(sql).get(...args)??null}});return wrap([])},async batch(statements){
+      db.exec("BEGIN");try{const result=statements.map(({sql,args})=>({success:true,meta:{changes:Number(db.prepare(sql).run(...args).changes)}}));db.exec("COMMIT");return result;}catch(e){db.exec("ROLLBACK");throw e;}
+    }};
+    const scope={scope:"breeds",profile_id:1};
+    const active=()=>isUnifiedManualFenceActive(database,scope);
+    const insert=db.prepare("INSERT INTO notion_unified_field_state(agenda,entity_id,notion_page_id,field_key,status,updated_at) VALUES('breeds','1','page','intro','PENDING',?)");
+    insert.run(new Date().toISOString());
+    const op={kind:"unlock",retryWhileReviewed:true,async readLockedSnapshot(){return {revision:"r1",content:{intro:"current"}}},async transferAndVerify(){return false},async unlockIfCurrent(){throw Error("must not unlock")}};
+    await assert.rejects(runUnifiedReviewTransition(database,scope,op),/SCOPE_BUSY/);
+    db.exec("UPDATE notion_unified_field_state SET updated_at='2020-01-01T00:00:00.000Z'");
+    await assert.rejects(acquireUnifiedManualFence(database,scope),/SCOPE_BUSY/);
+    await assert.rejects(runUnifiedReviewTransition(database,scope,op),/TRANSFER_UNVERIFIED/);
+    assert.equal(await active(),false);
+    assert.equal(db.prepare("SELECT count(*) n FROM admin_entity_reviews").get().n,1);
+    assert.equal(db.prepare("SELECT reason FROM notion_unified_field_state").get().reason,"SCOPE_INVALIDATED");
+    await runUnifiedReviewTransition(database,scope,{...op,async transferAndVerify(){return true},async unlockIfCurrent(){db.exec("DELETE FROM admin_entity_reviews");return true}});
+    assert.equal(await active(),false);
+    assert.equal(db.prepare("SELECT count(*) n FROM admin_entity_reviews").get().n,0);
+    await assert.rejects(runUnifiedReviewTransition(database,scope,op),/SCOPE_BUSY/);
+    const generic=await acquireUnifiedManualFence(database,scope);
+    assert.equal(await releaseFailedReviewedUnlock(database,generic),false);
+    assert.equal(await active(),true);
+    await releaseUnifiedManualFence(database,generic);
+  }finally{db.close()}
+});
+
+test("Adoption gallery preserves ordered identities across signed URLs and distinguishes clear from missing",async()=>{
+  const {adoptionNotionGalleryEntries,adoptionGalleryStorage,adoptionGalleryNotionProperty,logicalAdoptionGallery,prepareAdoptionGallery}=await import("../lib/notion-profile-owned-media.ts");
+  const {isVerifiedAuthorityProperty}=await import("../lib/notion-unified-field-transfer.ts");
+  const {sameNotionProperty}=await import("../lib/notion-selective-property-patch.ts");
+  const file=url=>({type:"file",file:{url}});
+  const cell={type:"files",files:[file("https://example.org/files/a.jpg?signature=old"),{type:"external",external:{url:"https://psipedia.sk/media/adoptions/b.jpg"}}]};
+  const entries=adoptionNotionGalleryEntries(cell);
+  assert.deepEqual(entries.map(e=>e.identity),["notion-file:https://example.org/files/a.jpg","https://psipedia.sk/media/adoptions/b.jpg"]);
+  assert.equal(adoptionNotionGalleryEntries({...cell,files:[file("https://example.org/files/a.jpg?signature=new"),cell.files[1]]})[0].identity,entries[0].identity);
+  assert.equal(adoptionNotionGalleryEntries({...cell,has_more:true}),null);
+  assert.equal(adoptionNotionGalleryEntries({...cell,files:[file("https://example.org/a.jpg"),file("https://example.org/a.jpg?new=1")]}),null);
+  assert.equal(adoptionNotionGalleryEntries(undefined),null);
+  assert.deepEqual(adoptionNotionGalleryEntries({type:"files",files:[]}),[]);
+  assert.equal(adoptionGalleryStorage("bad json"),null);
+  assert.equal(adoptionGalleryStorage(null),null);
+  const id={agenda:"adoptions",field:"Galéria",entityId:"1",pageId:"p"};
+  assert.equal(isVerifiedAuthorityProperty(cell,{present:true,value:JSON.stringify(entries.map(e=>e.identity))},id),true);
+  assert.equal(isVerifiedAuthorityProperty({type:"rich_text",rich_text:[]},{present:true,value:"[]"},id),false);
+  const desired=adoptionGalleryNotionProperty('["/media/adoptions/a.jpg","/media/adoptions/b.jpg"]');
+  assert.equal(sameNotionProperty({type:"files",...desired},desired),true);
+  assert.equal(sameNotionProperty({type:"files",files:[...desired.files].reverse()},desired),false);
+  const hash=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(entries[0].identity)))).map(x=>x.toString(16).padStart(2,"0")).join("");
+  const bucket={async head(key){return {customMetadata:key.endsWith("a.jpg")?{notionFileIdentityHash:hash}:{}}}};
+  assert.equal(await logicalAdoptionGallery(["/media/adoptions/a.jpg","/media/adoptions/b.jpg"],entries,bucket),JSON.stringify(entries.map(e=>e.identity)));
+  assert.deepEqual(await prepareAdoptionGallery([],["/media/adoptions/a.jpg"],{}),[]);
 });

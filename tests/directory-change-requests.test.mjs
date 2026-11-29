@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
+import { isolatedRenderedTest } from "./isolated-rendered-test.mjs";
+const renderedTest = (name, run) => isolatedRenderedTest(import.meta.url, name, run);
 import { DatabaseSync } from "node:sqlite";
 
 function createD1Adapter(sqlite) {
@@ -329,13 +331,14 @@ function proposal(overrides = {}) {
   };
 }
 
-test("old public correction URLs redirect to profiles without revealing an anonymous form", async () => {
+const publicDetailWorkerUrl = new URL("../dist/server/index.js", import.meta.url);
+publicDetailWorkerUrl.searchParams.set("retired-public-correction", "shared-renderer");
+
+renderedTest("old public correction URLs redirect to profiles without revealing an anonymous form", async () => {
   const { d1, profiles } = createDatabase();
   const runtimeEnv = (globalThis.__CLOUDFLARE_WORKERS_ENV__ ??= {});
   Object.assign(runtimeEnv, { DB: d1, ADMIN_EMAILS: "admin@psipedia.sk" });
-  const workerUrl = new URL("../dist/server/index.js", import.meta.url);
-  workerUrl.searchParams.set("retired-public-correction", String(Date.now()));
-  const { default: worker } = await import(workerUrl.href);
+  const { default: worker } = await import(publicDetailWorkerUrl.href);
 
   for (const [slug, , category] of profiles) {
     const publicPath = `/adresar/${category}/${slug}`;
@@ -352,7 +355,7 @@ test("old public correction URLs redirect to profiles without revealing an anony
   }
 });
 
-test("retired public profile-change endpoint rejects all proposals without D1 or email writes", async () => {
+renderedTest("retired public profile-change endpoint rejects all proposals without D1 or email writes", async () => {
   const { sqlite, d1 } = createDatabase();
   const runtimeEnv = (globalThis.__CLOUDFLARE_WORKERS_ENV__ ??= {});
   Object.assign(runtimeEnv, { DB: d1, ADMIN_EMAILS: "admin@psipedia.sk", RESEND_API_KEY: "re_test_key" });
@@ -381,7 +384,7 @@ test("retired public profile-change endpoint rejects all proposals without D1 or
   assert.equal(outbound.length, 0);
 });
 
-test("editorial notifications follow successful inserts and email failures never undo stored data", async () => {
+renderedTest("editorial notifications follow successful inserts and email failures never undo stored data", async () => {
   const { sqlite, d1 } = createDatabase();
   const runtimeEnv = (globalThis.__CLOUDFLARE_WORKERS_ENV__ ??= {});
   const resendRequests = [];
@@ -568,7 +571,7 @@ test("editorial notifications follow successful inserts and email failures never
   }
 });
 
-test("remaining editorial tip and feedback flows retry once without retired public proposal writes", async () => {
+renderedTest("remaining editorial tip and feedback flows retry once without retired public proposal writes", async () => {
   const { sqlite, d1 } = createDatabase();
   const runtimeEnv = (globalThis.__CLOUDFLARE_WORKERS_ENV__ ??= {});
   Object.assign(runtimeEnv, {
@@ -670,13 +673,13 @@ test("remaining editorial tip and feedback flows retry once without retired publ
   assert.equal(sqlite.prepare("SELECT COUNT(*) AS count FROM article_feedback").get().count, 1);
 });
 
-test("retired Admin proposal page and API are gone; Partner workflow stays separate", async () => {
+renderedTest("retired Admin proposal page and API are gone; Partner workflow stays separate", async () => {
   const { sqlite, d1 } = createDatabase();
   const runtimeEnv = (globalThis.__CLOUDFLARE_WORKERS_ENV__ ??= {});
   Object.assign(runtimeEnv, { DB: d1, ADMIN_EMAILS: "admin@psipedia.sk" });
-  const workerUrl = new URL("../dist/server/index.js", import.meta.url);
-  workerUrl.searchParams.set("removed-proposal-admin", String(Date.now()));
-  const { default: worker } = await import(workerUrl.href);
+  // Reuse the renderer instance that already served the public detail pages.
+  // Cache-busting a second RSC server bundle in this process conflicts with React.
+  const { default: worker } = await import(publicDetailWorkerUrl.href);
   const mutation = {
     method: "PUT", headers: { "content-type": "application/json" },
     body: JSON.stringify({ status: "approved" }),
@@ -684,8 +687,11 @@ test("retired Admin proposal page and API are gone; Partner workflow stays separ
   for (const path of ["/api/admin/profile-change-requests", "/admin/adresar/navrhy"]) {
     const response = await request(worker, d1, path, {}, true);
     assert.equal(response.status, 404, path);
+    await response.text(); // Finish the RSC response before the next request.
   }
-  assert.equal((await request(worker, d1, "/api/admin/profile-change-requests/1", mutation, true)).status, 404);
+  const mutationResponse=await request(worker, d1, "/api/admin/profile-change-requests/1", mutation, true);
+  assert.equal(mutationResponse.status, 404);
+  await mutationResponse.text();
   assert.equal(sqlite.prepare("SELECT COUNT(*) AS count FROM directory_profile_change_requests").get().count, 0);
 });
 

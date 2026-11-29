@@ -14,6 +14,7 @@ export type EditorialArticle = {
   introRichText?: EditorialRichTextDocument | null; blocks: ArticleBlock[];
   seoTitle: string; metaDescription: string; focusKeyword: string;
   socialCaption?: string;
+  topicNames?: string[];
   ogTitle?: string; ogDescription?: string; image?: string | null;
   imageAlt?: string | null; imageCredit?: string | null; imageCreditUrl?: string | null;
 };
@@ -133,6 +134,9 @@ function richNodes(nodes: EditorialRichTextInline[]): RecordValue[] {
 }
 function documentNodes(doc: EditorialRichTextDocument | null | undefined, plain: string, expected: string) {
   if (!doc) return notionText(plain);
+  // The canonical editor normalizes an empty paragraph to an empty doc.
+  // Do not reject the entire save because a user left a blank text block.
+  if(doc.type==="doc"&&doc.content.length===0&&!plain.trim())return [];
   if (doc.type !== "doc" || doc.content.length !== 1 || doc.content[0]?.type !== expected) {
     return fail("UNSUPPORTED_RICH_TEXT_STRUCTURE");
   }
@@ -156,8 +160,18 @@ function shape(block: RemoteArticleBlock): RecordValue {
     ...(block.type === "callout" ? { icon: object(body.icon).emoji ?? "" } : {}) };
 }
 function targetBlocks(article: EditorialArticle, siteUrl: string) {
-  const all: RecordValue[] = [{ type: "paragraph",
-    rich_text: documentNodes(article.introRichText, article.intro, "paragraph") }];
+  const all: RecordValue[] = [];
+  const intro=article.introRichText;
+  if(intro?.type==="doc"&&intro.content.length>1){
+    if(intro.content.some(node=>node.type!=="paragraph"))fail("UNSUPPORTED_RICH_TEXT_STRUCTURE");
+    for(const node of intro.content){
+      if(node.type!=="paragraph")fail("UNSUPPORTED_RICH_TEXT_STRUCTURE");
+      all.push({type:"paragraph",rich_text:richNodes(node.content)});
+    }
+    // An explicit Notion-only boundary preserves the difference between
+    // a multi-paragraph introduction and the first ordinary body paragraph.
+    all.push({type:"heading_3",rich_text:notionText("Psipedia – koniec úvodu")});
+  }else all.push({type:"paragraph",rich_text:documentNodes(intro,article.intro,"paragraph")});
   for (const block of article.blocks ?? []) {
     if (block.type === "text") all.push({ type: "paragraph", rich_text: documentNodes(block.richText, block.content, "paragraph") });
     else if (block.type === "h2" || block.type === "h3")
@@ -272,13 +286,19 @@ export function editorialInsertionIds(plan:EditorialStructure,result:RemoteArtic
   if(ids.some(id=>typeof id!=="string"||!id||original.has(id))||new Set(ids).size!==ids.length)fail("NOTION_EDITORIAL_APPEND_UNCERTAIN");
   return ids;
 }
-export function notionEditorialPropertyText(rawValue: unknown, type: "title" | "rich_text" | "url") {
+export function notionEditorialPropertyText(rawValue: unknown, type: "title" | "rich_text" | "url" | "multi_select") {
   const raw = object(rawValue);
   // A Notion schema change must never be misread as an empty editor field.
   // Validate the returned property shape on both initial planning and retries.
   if (raw.has_more===true||(Array.isArray(raw[type])&&(raw[type] as unknown[]).length>=25))fail("NOTION_ARTICLE_PROPERTY_INCOMPLETE");
   if (typeof raw.type === "string" && raw.type !== type) {
     fail("NOTION_EDITORIAL_PROPERTY_TYPE_CONFLICT");
+  }
+  if(type==="multi_select"){
+    if(!Array.isArray(raw.multi_select))fail("NOTION_ARTICLE_PROPERTY_INCOMPLETE");
+    const names=raw.multi_select.map(item=>object(item).name);
+    if(names.some(name=>typeof name!=="string"||!name.trim())||new Set(names).size!==names.length)fail("NOTION_ARTICLE_PROPERTY_INCOMPLETE");
+    return JSON.stringify((names as string[]).sort());
   }
   if (type === "url") {
     if (raw.url !== null && typeof raw.url !== "string") {
@@ -350,13 +370,17 @@ export function buildNotionEditorialPlan(args: {
   const properties: RecordValue = {};
   const propertyBefore: Record<string, string> = {};
   const propertyAfter: Record<string, string> = {};
-  const fields: Array<[string, "title" | "rich_text" | "url", string]> = [
+  const fields: Array<[string, "title" | "rich_text" | "url" | "multi_select", string]> = [
     ["Názov", "title", article.title],
     ["Hlavný obrázok URL", "url", article.image ? (article.image.startsWith("/") ? args.siteUrl + article.image : article.image) : ""],
     ["Alt text obrázka", "rich_text", article.imageAlt ?? ""],
     ["Zdroj obrázka", "url", article.imageCreditUrl ?? ""],
   ];
   if (args.perex !== undefined) fields.push(["Perex", "rich_text", args.perex]);
+  if(article.topicNames!==undefined){
+    if(article.topicNames.length>=25||article.topicNames.some(name=>!name.trim()||name.includes(","))||new Set(article.topicNames).size!==article.topicNames.length)fail("NOTION_ARTICLE_TOPIC_LABEL_INVALID");
+    fields.push(["Témy článku","multi_select",JSON.stringify([...article.topicNames].sort())]);
+  }
   const permitSeo = (key: ArticleNotionSeoKey) =>
     args.seoFields === undefined || args.seoFields.includes(key);
   if (permitSeo("seoTitle")) fields.push([SEO.seoTitle.name, SEO.seoTitle.type, article.seoTitle]);
@@ -380,7 +404,7 @@ export function buildNotionEditorialPlan(args: {
     const before = notionEditorialPropertyText(raw, type);
     propertyBefore[name] = before;
     propertyAfter[name] = value;
-    if (before !== value) properties[name] = type === "url" ? { url: value || null } : {
+    if (before !== value) properties[name] = type === "multi_select" ? {multi_select:(JSON.parse(value) as string[]).map(name=>({name}))} : type === "url" ? { url: value || null } : {
       [type]: notionText(value),
     };
   }

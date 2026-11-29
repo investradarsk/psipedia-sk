@@ -40,6 +40,13 @@ export async function mirrorAdminReviewFlagToNotion(input:{
   if(!Number.isSafeInteger(input.entityId)||input.entityId<1)
     throw Error("ADMIN_REVIEW_NOTION_INVALID_ID");
   const pageId=input.page.id;
+  const assertMapping=async()=>{
+    const row=input.agenda==="events"
+      ?await input.database.prepare("SELECT notion_page_id FROM event_notion_sync WHERE event_id=?").bind(input.entityId).first<{notion_page_id:string}>()
+      :await input.database.prepare("SELECT notion_page_id FROM notion_agenda_sync WHERE agenda=? AND entity_id=?").bind(input.agenda,input.entityId).first<{notion_page_id:string}>();
+    if(row?.notion_page_id!==pageId)throw Error("ADMIN_REVIEW_NOTION_MAPPING_CHANGED");
+  };
+  if(input.bindings.NOTION_PROFILE_AUTHORITY_MODE==="validated-text")await assertMapping();
   assertMappedIdentity(input.page,{
     entityId:input.entityId,pageId,dataSourceId:input.dataSourceId,
   });
@@ -57,6 +64,7 @@ export async function mirrorAdminReviewFlagToNotion(input:{
   // Read D1 again: a Partner may have been approved since the first check.
   const stillDesired=await isAdminNotionSyncLocked(input.database,input.agenda,input.entityId);
   if(stillDesired!==desired)throw Error("ADMIN_REVIEW_CONCURRENT_CHANGE");
+  if(input.bindings.NOTION_PROFILE_AUTHORITY_MODE==="validated-text")await assertMapping();
   const echoed=await notionRequest<ReviewPage>(
     input.bindings,"/pages/"+encodeURIComponent(pageId),{
       method:"PATCH",

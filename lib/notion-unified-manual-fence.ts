@@ -32,16 +32,23 @@ function invalidationStatements(database: D1Database, agenda: UnifiedSyncAgenda,
   ];
 }
 
-export async function acquireUnifiedManualFence(database: D1Database, link: Scope) {
+export async function acquireUnifiedManualFence(database: D1Database, link: Scope, options?:{reviewedUnlock?:boolean}) {
   const {agenda, entityId} = unifiedManualScope(link);
-  const token = crypto.randomUUID();
-  // Atomic with ordinary reservation CAS. Do not steal a pending field,
-  // even if its transport lease is expired: it needs observed recovery.
+  const type=options?.reviewedUnlock?reviewTypes[agenda]:undefined;
+  // Distinguish explicit reviewed exports from generic manual fences.
+  const token = (type?"review-unlock:":"")+crypto.randomUUID();
+  const now=new Date();
+  // In V3, expired pulls cannot commit under the independently verified
+  // Admin review. Invalidate them when acquiring the explicit unlock fence.
+  // Active reservations and other manual fences still cannot be stolen.
+  const pendingGuard=type?" AND (julianday(updated_at) IS NULL OR julianday(updated_at)>julianday(?))":"";
+  const reviewGuard=type?"AND EXISTS(SELECT 1 FROM admin_entity_reviews WHERE entity_type=? AND entity_id=CAST(? AS INTEGER)) ":"";
   const claimed = await database.prepare(
     "INSERT INTO notion_unified_manual_fence(agenda,entity_id,owner_token,started_at) " +
-    "SELECT ?,?,?,? WHERE NOT EXISTS(SELECT 1 FROM notion_unified_field_state WHERE agenda=? AND entity_id=? AND status='PENDING') " +
-    "ON CONFLICT DO NOTHING RETURNING owner_token"
-  ).bind(agenda, entityId, token, new Date().toISOString(), agenda, entityId).first<{owner_token:string}>();
+    "SELECT ?,?,?,? WHERE NOT EXISTS(SELECT 1 FROM notion_unified_field_state WHERE agenda=? AND entity_id=? AND status='PENDING'"+pendingGuard+") "+
+    reviewGuard+"ON CONFLICT DO NOTHING RETURNING owner_token"
+  ).bind(agenda,entityId,token,now.toISOString(),agenda,entityId,
+    ...(type?[new Date(now.getTime()-600_000).toISOString(),type,entityId]:[])).first<{owner_token:string}>();
   if (claimed?.owner_token !== token) throw Error("TRANSFER_V2_SCOPE_BUSY");
   // If invalidation fails, keep the fence. Uncertain state must not reopen
   // automatic mutations. The diagnostic panel exposes this blocker.
@@ -79,13 +86,31 @@ async function assertFenceOwner(database: D1Database, fence: UnifiedManualFence)
   if (row?.owner_token !== fence.token) throw Error("TRANSFER_V2_FENCE_OWNER_CHANGED");
 }
 
+// An explicit review unlock only exports from the locked canonical profile.
+// A failed export may release its OWN fence if the actual review still exists.
+// Generic manual transfer/creation fences are deliberately not recoverable here.
+const reviewTypes:Partial<Record<UnifiedSyncAgenda,string>>={
+  breeds:"BREED",eshops:"ESHOP",events:"EVENT",organizations:"ORGANIZATION",
+  adoptions:"ADOPTION","lost-found":"LOST_FOUND","help-cases":"HELP_CASE",
+};
+export async function releaseFailedReviewedUnlock(database:D1Database,fence:UnifiedManualFence):Promise<boolean>{
+  const type=reviewTypes[fence.agenda];
+  if(!type||!fence.token.startsWith("review-unlock:"))return false;
+  const row=await database.prepare(
+    "DELETE FROM notion_unified_manual_fence WHERE agenda=? AND entity_id=? AND owner_token=? "+
+    "AND EXISTS(SELECT 1 FROM admin_entity_reviews WHERE entity_type=? AND entity_id=CAST(? AS INTEGER)) "+
+    "RETURNING owner_token"
+  ).bind(fence.agenda,fence.entityId,fence.token,type,fence.entityId).first<{owner_token:string}>();
+  return row?.owner_token===fence.token;
+}
+
 type LockedSnapshot<T> = { revision: string; content: T };
 
 /** Shared transition protocol. Adapters must implement canonical atomic writes
  * with their existing SQL review/partner guards, and every transport must honor
- * the persistent fence. No caller is wired until those checks are in place.
- * A failed transition deliberately keeps its fence: never reopen automatically
- * after an ambiguous provider mutation or an unconfirmed local commit. */
+ * the persistent fence. An uncertain generic operation retains its fence.
+ * A failed V3 reviewed export can release only its own tagged reservation
+ * while the independent SQL review still exists. */
 export async function runUnifiedReviewTransition<T>(
   database: D1Database,
   link: Scope,
@@ -98,6 +123,8 @@ export async function runUnifiedReviewTransition<T>(
         /** Verify canonical lock, live mapping, no partner/deletion, and read
          * the complete allowed content plus its canonical revision. */
         readLockedSnapshot: (fence: UnifiedManualFence) => Promise<LockedSnapshot<T>>;
+        /** Opt in only for adapters with an independently persistent D1 review. */
+        retryWhileReviewed?: boolean;
         /** Verify provider identity and read-back of the complete snapshot,
          * including valid clears. A partial result is false, not success. */
         transferAndVerify: (fence: UnifiedManualFence, snapshot: LockedSnapshot<T>) => Promise<boolean>;
@@ -105,7 +132,8 @@ export async function runUnifiedReviewTransition<T>(
          * remove review lock only if the exact verified snapshot still holds. */
         unlockIfCurrent: (fence: UnifiedManualFence, snapshot: LockedSnapshot<T>) => Promise<boolean> },
 ): Promise<void> {
-  const fence = await acquireUnifiedManualFence(database, link);
+  const fence = await acquireUnifiedManualFence(database, link,{reviewedUnlock:operation.kind==="unlock"&&operation.retryWhileReviewed===true});
+  try {
   await assertFenceOwner(database,fence);
   if (operation.kind === "lock") {
     if (await operation.saveAndLock(fence) !== true) throw Error("REVIEW_LOCK_NOT_CONFIRMED");
@@ -121,4 +149,11 @@ export async function runUnifiedReviewTransition<T>(
       throw Error("REVIEW_UNLOCK_REVISION_CHANGED");
   }
   await releaseUnifiedManualFence(database,fence);
+  } catch(error) {
+    // A failed operation must not reopen an unreviewed profile. Release
+    // only this attempt's token and only while SQL proves the review remains.
+    if(operation.kind==="unlock"&&operation.retryWhileReviewed)
+      await releaseFailedReviewedUnlock(database,fence).catch(()=>false);
+    throw error;
+  }
 }
