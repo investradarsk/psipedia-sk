@@ -1068,6 +1068,17 @@ function convertBodyBlocks(blocks: NotionBlock[], hasPhotoCredit = false) {
 
   let intro = "";
   let introRichText: EditorialRichTextDocument | null = null;
+  const boundaries=selected.flatMap((block,index)=>block.type==="heading_3"&&blockText(block)==="Psipedia – koniec úvodu"?[index]:[]);
+  const introBoundary=boundaries[0]??-1;
+  if(boundaries.length>1||introBoundary===0)throw Error("NOTION_ARTICLE_INTRO_BOUNDARY_INVALID");
+  if(introBoundary>0){
+    const paragraphs=selected.slice(0,introBoundary);
+    if(paragraphs.some(block=>block.type!=="paragraph"||block.has_children))throw Error("NOTION_ARTICLE_INTRO_BOUNDARY_INVALID");
+    const content=paragraphs.flatMap(block=>notionRichTextDocument(blockRichText(block),"paragraph")?.content??[]);
+    const version=content.some(node=>node.type==="paragraph"&&node.content.some(item=>item.type==="text"&&item.marks?.some(mark=>mark.type==="underline")))?EDITORIAL_RICH_TEXT_VERSION:EDITORIAL_RICH_TEXT_LEGACY_VERSION;
+    introRichText={version,type:"doc",content};
+    intro=paragraphs.map(block=>blockText(block)).filter(Boolean).join("\n\n");
+  }
   const articleBlocks: ArticleBlock[] = [];
   let listBuffer: { type: "bullet-list" | "numbered-list"; items: string[]; id: string } | null = null;
 
@@ -1078,6 +1089,7 @@ function convertBodyBlocks(blocks: NotionBlock[], hasPhotoCredit = false) {
   };
 
   selected.forEach((block, index) => {
+    if(introBoundary>=0&&index<=introBoundary)return;
     const text = blockText(block);
     if (!text && block.type !== "divider" && block.type !== "image" && block.type !== "video" && block.type !== "embed" && block.type !== "table") return;
 
