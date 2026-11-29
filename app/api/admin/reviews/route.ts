@@ -54,6 +54,9 @@ export async function PATCH(request: Request) {
           agenda:agendas[body.entityType],entityId});
         return Response.json({review:await getAdminEntityReview(body.entityType,entityId,bindings.DB)});
       }
+      // Already unchecked is a no-op in V3, never the legacy direct DELETE:
+      // a concurrent review could otherwise be removed without an export.
+      return Response.json({review:await getAdminEntityReview(body.entityType,entityId,bindings.DB)});
     }
     if((body.entityType==="BREED"||body.entityType==="ESHOP")&&body.reviewed===false)
       return Response.json({review:await getAdminEntityReview(body.entityType,entityId,bindings.DB)});
@@ -63,7 +66,7 @@ export async function PATCH(request: Request) {
     const message = error instanceof Error ? error.message : "Stav kontroly sa nepodarilo uložiť.";
     return Response.json({ error: message }, {
       status: /nenašiel/.test(message) ? 404
-        : /spravuje partner|partner.*uzamknut/i.test(message) ? 409 : 500,
+        : /spravuje partner|partner.*uzamknut|PARTNER_OWNED|SCOPE_BUSY|REVISION_CHANGED/i.test(message) ? 409 : 500,
       headers: { "cache-control": "no-store" },
     });
   }
