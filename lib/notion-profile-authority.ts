@@ -7,7 +7,10 @@ import type { FieldIdentity, ProfileAuthorityContext, UnifiedSyncAgenda } from "
 import { directoryProfileNotionSyncLocked } from "./directory-reviewed-sync-lock.ts";
 import { isAdminNotionSyncLocked, type LockableAgenda } from "./admin-notion-review-lock.ts";
 
+export type ProfileAuthorityPreviewRow = { identity:FieldIdentity; action:"unchanged"|"pull"|"review"; reason?:string; wouldClear:boolean };
 export type ProfileAuthorityBindings = {
+  /** Internal per-request callback; never a persisted runtime flag or user input. */
+  profileAuthorityPreview?: (row:ProfileAuthorityPreviewRow)=>void;
   NOTION_PROFILE_AUTHORITY_MODE?: string;
 };
 
