@@ -140,7 +140,7 @@ export function decideUnifiedField(input: {
     if (authority.owner !== "notion") return review("LOCKED");
     if (authority.fieldAllowed !== true) return review("PROTECTED_FIELD");
     if (authority.notionValidated !== true) return review("INVALID_NOTION_FIELD");
-    const n = normalizeProfileSyncValue(input.identity,input.notion.value), p = normalizeProfileSyncValue(input.identity,input.psipedia.value);
+    const n = normalizeProfileSyncValue(input.identity,input.notion.value), p = input.psipedia.value;
     // A validated blank is authoritative, just like false, zero or a list.
     // No normal profile-content push is permitted in this mode.
     return same(n, p) ? { action: "unchanged", value: p } : { action: "pull", value: n };
