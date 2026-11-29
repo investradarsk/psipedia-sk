@@ -230,8 +230,11 @@ export function isVerifiedAuthorityProperty(raw:unknown,observed:FieldObservatio
     const typedContacts:Record<string,string>={publicEmail:"email",publicPhone:"phone_number",websiteUrl:"url",facebookUrl:"url",instagramUrl:"url","seo.canonicalUrl":"url","seo.ogImage":"url"};
     const legacy=Object.hasOwn(typedContacts,identity.field)?typedContacts[identity.field]:undefined;
     if(legacy&&type!=="rich_text"&&type!==legacy)return false;
-    if(["excerpt","description","priceNote","seo.title","seo.description","seo.focusKeyword","seo.ogTitle","seo.ogDescription"].includes(identity.field)&&type!=="rich_text")return false;
+    if(["excerpt","description","priceNote","seo.title","seo.description","seo.focusKeyword","seo.ogTitle","seo.ogDescription","address","street","houseNumber","postalCode"].includes(identity.field)&&type!=="rich_text")return false;
+    if(["region","district","city","addressFormat"].includes(identity.field)&&!["rich_text","select"].includes(type))return false;
+    if(identity.field==="addressFormat"&&!["","STREET","MUNICIPALITY_NUMBER"].includes(String(observed.value)))return false;
   }
+  if(identity?.agenda==="events"&&["venue","city","region","address"].includes(identity.field)&&!["rich_text","select"].includes(type))return false;
   if(identity?.agenda==="help-cases"&&["SEO title","SEO popis","OG title","OG popis"].includes(identity.field)&&type!=="rich_text")return false;
   if(identity?.agenda==="adoptions"&&identity.field==="Krátky popis"&&type!=="rich_text")return false;
   // Choice columns may be native selects or legacy text; a cleared contact
