@@ -1781,8 +1781,11 @@ test("authority reservation across all eight mapped agendas rejects missing raw 
         .run("2020-01-01T00:00:00.000Z",agenda,"1",field);
       assert.equal(await reserveUnifiedField({...renewedInput,direction:"observe"}),null);
       assert.equal((await readUnifiedFieldState(database,identity)).reason,"NOTION_AUTHORITY_PULL_REQUIRED");
+      db.prepare("UPDATE notion_unified_field_state SET recovery_after=? WHERE agenda=? AND entity_id=? AND field_key=?")
+        .run("2099-01-01T00:00:00.000Z",agenda,"1",field);
       const renewed=await reserveUnifiedField({...renewedInput,direction:"pull"});
       assert.equal(renewed.value,"latest");
+      assert.equal(db.prepare("SELECT recovery_after FROM notion_unified_field_state WHERE agenda=? AND entity_id=? AND field_key=?").get(agenda,"1",field).recovery_after,null);
       assert.ok(renewed.version>reservation.version);
       await assert.rejects(assertUnifiedReservationCurrent(database,reservation),/RESERVATION_INVALIDATED/);
       if(type)db.prepare("INSERT INTO admin_entity_reviews VALUES(?,1,'now','admin')").run(type);
