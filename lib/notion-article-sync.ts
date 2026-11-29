@@ -1650,7 +1650,7 @@ export async function writeBackArticleBreedCategoryToNotion(args: {
     "UPDATE article_notion_sync SET content_hash = ?, notion_last_edited_time = ?, " +
     "last_synced_at = ?, updated_at = ? WHERE notion_page_id = ? AND article_id = ? " +
     "AND content_hash = ?",
-  ).bind(encodeArticleSeoReceipt(finalHash, verified), verified.last_edited_time ?? null,
+  ).bind(encodeArticleSeoReceipt(finalHash, verified,receipt.promoIds), verified.last_edited_time ?? null,
     staged?mapping.last_synced_at:now, now, verified.id, article.id, mapping.content_hash).run();
   if (receiptWrite.meta?.changes !== 1) {
     throw new Error("NOTION_ARTICLE_CATEGORY_MAPPING_CONFLICT");
@@ -2026,7 +2026,7 @@ export async function writeBackArticleSeoToNotion(args: {
   const saved = await args.database.prepare(
     "UPDATE article_notion_sync SET content_hash = ?, notion_last_edited_time = ?, " +
     "last_synced_at = ?, updated_at = ? WHERE notion_page_id = ? AND article_id = ? AND content_hash = ?",
-  ).bind(encodeArticleSeoReceipt(finalHash, verifiedPage), verifiedPage.last_edited_time ?? null,
+  ).bind(encodeArticleSeoReceipt(finalHash, verifiedPage,receipt.promoIds), verifiedPage.last_edited_time ?? null,
     staged?mapping.last_synced_at:now, now, verifiedPage.id, article.id, mapping.content_hash).run();
   if (saved.meta?.changes !== 1) throw new Error("NOTION_ARTICLE_SEO_MAPPING_CONFLICT");
   if(!staged)await updateNotionSyncState(args.bindings, verifiedPage.id, {
@@ -2192,7 +2192,7 @@ export async function writeBackDraftArticleContentToNotion(args: {
       if(remote===undefined||(JSON.stringify(remote)!==JSON.stringify(before)&&JSON.stringify(remote)!==JSON.stringify(after)))throw Error("NOTION_ARTICLE_TOPIC_CONFLICT");
     }
     const bodyProjection=scope?.body?stagedNativeArticleProjection(editorProjection):editorProjection;
-    const manifestPlan=scope?.body?planStagedArticleManifest(args.before!,article,remoteBlocks,current.blocks??[]):undefined;
+    const manifestPlan=scope?.body?planStagedArticleManifest(args.before!,article,remoteBlocks,current.blocks??[],new Set(decodeArticleSeoReceipt(mapping.content_hash).promoIds??[]),staged):undefined;
     const build=(body:boolean)=>buildNotionEditorialPlan({
       article: bodyProjection,
       ...(scope?{scope:{...scope,body},allowNonDraft:true}:{}), remoteBlocks: selected as RemoteArticleBlock[],
@@ -2474,7 +2474,8 @@ export async function writeBackDraftArticleContentToNotion(args: {
   }
   const newPayload = notionPageToManagedArticleInput(verifiedPage, verifiedBlocks, article,
     decodeArticleSeoReceipt(mapping.content_hash).seo);
-  if((plan.scope?.body||plan.manifest||plan.manifestCreate)&&JSON.stringify(manifestLayout(newPayload.blocks??[]))!==JSON.stringify(manifestLayout(article.blocks??[])))throw Error("NOTION_ARTICLE_MANIFEST_VERIFICATION_FAILED");
+  if((plan.scope?.body||plan.manifest||plan.manifestCreate)&&JSON.stringify(manifestLayout(newPayload.blocks??[]))!==JSON.stringify(manifestLayout(article.blocks??[],staged?true:undefined)))throw Error("NOTION_ARTICLE_MANIFEST_VERIFICATION_FAILED");
+  const promoReceipt=staged&&plan.scope?.body?(article.blocks??[]).filter(localPromo).map(block=>block.id):decodeArticleSeoReceipt(mapping.content_hash).promoIds;
   const finalHash = await sha256(JSON.stringify({
     payload: { ...newPayload, relatedBreedIds: [] },
     ...notionArticleBreedFingerprint(verifiedPage),
@@ -2489,10 +2490,10 @@ export async function writeBackDraftArticleContentToNotion(args: {
   const dbUpdate = await args.database.prepare(
     "UPDATE article_notion_sync SET content_hash = ?, notion_last_edited_time = ?, last_synced_at = ?, " +
     "updated_at = ? WHERE notion_page_id = ? AND article_id = ? AND content_hash IN (?, ?)",
-  ).bind(encodeArticleSeoReceipt(finalHash, verifiedPage),
+  ).bind(encodeArticleSeoReceipt(finalHash, verifiedPage,promoReceipt),
     verifiedPage.last_edited_time ?? null, new Date().toISOString(),
     new Date().toISOString(), page.id, article.id,
-    journal!.base_content_hash, encodeArticleSeoReceipt(finalHash, verifiedPage)).run();
+    journal!.base_content_hash, encodeArticleSeoReceipt(finalHash, verifiedPage,promoReceipt)).run();
   if (dbUpdate.meta?.changes !== 1) throw new Error("NOTION_EDITORIAL_MAPPING_CONFLICT");
   await renewLease();
   await updateNotionSyncState(args.bindings, page.id, {
@@ -2555,11 +2556,11 @@ function manifestComparable(block:ArticleBlock){
   const {id,...content}=block;
   return content;
 }
-function manifestLayout(blocks:readonly ArticleBlock[]){
+function manifestLayout(blocks:readonly ArticleBlock[],mirroredPromos?:ReadonlySet<string>|true){
   let index=0;const result:Array<ReturnType<typeof manifestComparable>&{beforeBlockIndex:number}>=[];
   for(const block of blocks){
-    if(localPromo(block))continue;
-    if(manifestOwned(block))result.push({...manifestComparable(block),beforeBlockIndex:index});
+    if(localPromo(block)&&mirroredPromos!==true&&!mirroredPromos?.has(block.id))continue;
+    if(manifestOwned(block)||localPromo(block))result.push({...manifestComparable(block),beforeBlockIndex:index});
     else index++;
   }
   return result;
@@ -2568,10 +2569,10 @@ function manifestRichText(value:string){
   const chars=Array.from(value),rich=[];for(let i=0;i<chars.length;i+=900)rich.push({type:"text",text:{content:chars.slice(i,i+900).join("")}});
   if(rich.length>100)throw Error("NOTION_ARTICLE_MANIFEST_LIMIT");return rich;
 }
-function planStagedArticleManifest(before:ManagedArticle,after:ManagedArticle,remote:NotionBlock[],canonicalRemote:ArticleBlock[]):Pick<NotionEditorialPlan,"manifest"|"manifestCreate">|undefined{
-  const old=manifestLayout(before.blocks??[]),next=manifestLayout(after.blocks??[]);
-  // Locally inserted promos are intentionally Admin-only (preserveArticlePromoBlocks).
-  // Their changes do not belong to the Notion manifest or block a mapped edit.
+function planStagedArticleManifest(before:ManagedArticle,after:ManagedArticle,remote:NotionBlock[],canonicalRemote:ArticleBlock[],mirroredPromos?:ReadonlySet<string>,includeLocalPromos=false):Pick<NotionEditorialPlan,"manifest"|"manifestCreate">|undefined{
+  const old=manifestLayout(before.blocks??[],mirroredPromos),next=manifestLayout(after.blocks??[],includeLocalPromos?true:undefined);
+  // Historical local-only promos are excluded from the remote preimage.
+  // The next V3 body edit exports them once, alongside other manifest blocks.
   const remoteLayout=manifestLayout(canonicalRemote);
   // Do not overwrite a separately edited manifest, even if another field is
   // the cause of this Admin save. Compare content and native position.
@@ -2656,7 +2657,7 @@ export async function ensureFirstArticleNotionCopy(args:{database:D1Database;bin
   property("Sync stav","select","Chyba");property("Sync chyba","rich_text","ARTICLE_FIRST_COPY_PENDING");
   const body=articleFirstCopyBody(stagedNativeArticleProjection({...article,blocks:article.blocks??[],seoTitle:seo?.title??"",metaDescription:seo?.description??"",focusKeyword:seo?.focusKeyword??""}),SITE_URL);
   if(body.length<2)throw Error("NOTION_ARTICLE_FIRST_COPY_INCOMPLETE");
-  const manifest=manifestLayout(article.blocks??[]);
+  const manifest=manifestLayout(article.blocks??[],true);
   if(manifest.length>100)throw Error("NOTION_ARTICLE_MANIFEST_LIMIT");
   const manifestText=JSON.stringify(manifest);
   const heading=(value:string)=>({object:"block",type:"heading_2",heading_2:{rich_text:[{type:"text",text:{content:value}}]}});
@@ -2698,7 +2699,7 @@ export async function ensureFirstArticleNotionCopy(args:{database:D1Database;bin
   const hash=await notionArticlePageContentHash(verified,blocks,article,null);
   if(!await eligible())throw Error("ADMIN_ARTICLE_REVISION_CONFLICT");
   const now=new Date().toISOString();
-  const saved=await db.prepare("UPDATE article_notion_sync SET notion_page_id=?,content_hash=?,notion_last_edited_time=?,last_synced_at=?,updated_at=? WHERE article_id=? AND notion_page_id=? AND content_hash=? AND EXISTS(SELECT 1 FROM managed_articles a WHERE id=? AND updated_at=? AND status=? AND NOT EXISTS(SELECT 1 FROM admin_record_tombstones WHERE kind='articles' AND record_id=a.id))").bind(verified.id,encodeArticleSeoReceipt(hash,verified),verified.last_edited_time??null,now,now,article.id,pendingId,intent,article.id,article.updatedAt,article.status).run();
+  const saved=await db.prepare("UPDATE article_notion_sync SET notion_page_id=?,content_hash=?,notion_last_edited_time=?,last_synced_at=?,updated_at=? WHERE article_id=? AND notion_page_id=? AND content_hash=? AND EXISTS(SELECT 1 FROM managed_articles a WHERE id=? AND updated_at=? AND status=? AND NOT EXISTS(SELECT 1 FROM admin_record_tombstones WHERE kind='articles' AND record_id=a.id))").bind(verified.id,encodeArticleSeoReceipt(hash,verified,(article.blocks??[]).filter(localPromo).map(block=>block.id)),verified.last_edited_time??null,now,now,article.id,pendingId,intent,article.id,article.updatedAt,article.status).run();
   if(saved.meta?.changes!==1)throw Error("NOTION_ARTICLE_FIRST_COPY_MAPPING_CONFLICT");
   await updateNotionSyncState(bindings,verified.id,{state:"Synchronizované",articleId:article.id,syncedAt:now});
   return {linked:true,updated:true};
@@ -2722,6 +2723,8 @@ async function upsertMapping(
   contentHash: string,
   now: string,
 ) {
+  const prior=await loadMapping(database,page.id);
+  const previous=prior?decodeArticleSeoReceipt(prior.content_hash):undefined;
   await database.prepare(`
     INSERT INTO article_notion_sync (
       notion_page_id, article_id, notion_last_edited_time, content_hash, last_synced_at, created_at, updated_at
@@ -2736,7 +2739,7 @@ async function upsertMapping(
     page.id,
     articleId,
     page.last_edited_time ?? null,
-    encodeArticleSeoReceipt(contentHash, page),
+    encodeArticleSeoReceipt(contentHash, page,previous?.promoIds),
     now,
     now,
     now,
@@ -2966,7 +2969,9 @@ async function syncOneNotionPage(
   const legacyUnapprovedReady = selectProperty(page, "Stav") === "Ready"
     && !checkboxProperty(page, "Odoslať na Psipedia")
     && richTextProperty(page, "Sync chyba").includes("Prepojený článok už nie je Draft");
-  const previousSeo = mapping ? decodeArticleSeoReceipt(mapping.content_hash).seo : null;
+  const previousReceipt=mapping?decodeArticleSeoReceipt(mapping.content_hash):null;
+  const previousSeo = previousReceipt?.seo ?? null;
+  const mirroredPromoIds=new Set(previousReceipt?.promoIds??[]);
   const mappedExisting = mapping ? await getManagedArticleById(Number(mapping.article_id)) : null;
   if(staged&&mapping&&mappedExisting&&richTextProperty(page,"Psipedia ID")!==String(mappedExisting.id))throw Error("NOTION_ARTICLE_IDENTITY_CONFLICT");
   if(staged&&mapping&&mappedExisting&&mappedExisting.updatedBy!==SYNC_ACTOR&&(!Number.isFinite(Date.parse(mapping.last_synced_at))||!Number.isFinite(Date.parse(mappedExisting.updatedAt))||Date.parse(mappedExisting.updatedAt)>Date.parse(mapping.last_synced_at))){
@@ -2981,7 +2986,7 @@ async function syncOneNotionPage(
       JSON.stringify(latestBlocks)!==JSON.stringify(freshBlocks))throw Error("ADMIN_UNACKNOWLEDGED_EDITORIAL_REVISION");
     const now=new Date().toISOString();
     const acknowledged=await database.prepare("UPDATE article_notion_sync SET content_hash=?,notion_last_edited_time=?,last_synced_at=?,updated_at=? WHERE notion_page_id=? AND article_id=? AND content_hash=? AND EXISTS(SELECT 1 FROM managed_articles WHERE id=? AND updated_at=? AND status=?) AND NOT EXISTS(SELECT 1 FROM article_notion_editorial_outbox WHERE article_id=?)")
-      .bind(encodeArticleSeoReceipt(hash,page),page.last_edited_time??null,now,now,page.id,mappedExisting.id,mapping.content_hash,mappedExisting.id,mappedExisting.updatedAt,mappedExisting.status,mappedExisting.id).run();
+      .bind(encodeArticleSeoReceipt(hash,page,decodeArticleSeoReceipt(mapping.content_hash).promoIds),page.last_edited_time??null,now,now,page.id,mappedExisting.id,mapping.content_hash,mappedExisting.id,mappedExisting.updatedAt,mappedExisting.status,mappedExisting.id).run();
     if(acknowledged.meta?.changes!==1)throw Error("ADMIN_UNACKNOWLEDGED_EDITORIAL_REVISION");
     await updateNotionSyncState(bindings,page.id,{state:"Synchronizované",articleId:mappedExisting.id,syncedAt:now});
     return "unchanged";
@@ -3203,7 +3208,7 @@ async function syncOneNotionPage(
         imageCreditUrl: existing.imageCreditUrl,
         contentUpdatedAt: now,
         showUpdated: existing.showUpdated,
-        blocks: preserveArticlePromoBlocks(existing.blocks ?? [], basePayload.blocks ?? []),
+        blocks: staged?preserveArticlePromoBlocks((existing.blocks??[]).filter(block=>!mirroredPromoIds.has(block.id)),basePayload.blocks??[]):preserveArticlePromoBlocks(existing.blocks ?? [], basePayload.blocks ?? []),
       };
       const updated = await updateManagedArticle(existing.id, publishedPayload, SYNC_ACTOR, existing, {
         updatedAt: existing.updatedAt,
@@ -3237,7 +3242,7 @@ async function syncOneNotionPage(
       sources: existing.sources,
       contentUpdatedAt: existing.contentUpdatedAt,
       showUpdated: existing.showUpdated,
-      blocks: preserveArticlePromoBlocks(existing.blocks ?? [], basePayload.blocks ?? []),
+      blocks: staged?preserveArticlePromoBlocks((existing.blocks??[]).filter(block=>!mirroredPromoIds.has(block.id)),basePayload.blocks??[]):preserveArticlePromoBlocks(existing.blocks ?? [], basePayload.blocks ?? []),
     };
     const previouslyClearedOg = previousSeo?.ogImageUrl === "" &&
       !urlProperty(page, SEO.ogImageUrl.name) &&
