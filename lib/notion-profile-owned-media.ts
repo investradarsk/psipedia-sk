@@ -154,6 +154,15 @@ export function adoptionGalleryStorage(raw:unknown):string[]|null{
       (value.startsWith("/media/")||value.startsWith("https://")))&&new Set(parsed).size===parsed.length?parsed:null;
   }catch{return null;}
 }
+export function adoptionGalleryNotionProperty(raw:unknown){
+  const gallery=adoptionGalleryStorage(raw);
+  if(gallery===null)throw Error("ADOPTION_GALLERY_CANONICAL_INVALID");
+  return {files:gallery.map((value,index)=>{
+    const url=new URL(value,"https://psipedia.sk");
+    if(url.protocol!=="https:"||url.username||url.password||url.port&&url.port!=="443")throw Error("ADOPTION_GALLERY_CANONICAL_INVALID");
+    return {name:"Fotografia "+(index+1),type:"external",external:{url:url.href}};
+  })};
+}
 export async function logicalAdoptionGallery(current:string[],entries:AdoptionNotionGalleryEntry[],bucket?:Pick<R2Bucket,"head">):Promise<string>{
   const values=await Promise.all(current.map(async(value,index)=>{
     const absolute=value.startsWith("/")?"https://psipedia.sk"+value:value;
