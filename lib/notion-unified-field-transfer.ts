@@ -46,6 +46,17 @@ export async function reserveUnifiedField(input: {
               : isVerifiedAuthorityProperty(input.authorityProperty,input.notion,identity),
     };
     const decision=decideUnifiedField({identity,baseline:null,notion:input.notion,psipedia:input.psipedia,profileAuthority:authority});
+    const preview=input.authorityBindings?.profileAuthorityPreview;
+    if(preview){
+      if(input.direction!=="observe")throw Error("V3_PREVIEW_WRITE_FORBIDDEN");
+      const age=old?.status==="PENDING"?Date.now()-Date.parse(old.updatedAt):Infinity;
+      const active=old?.status==="PENDING"&&(!Number.isFinite(age)||age<600_000);
+      const value=input.notion.present?input.notion.value:undefined;
+      preview({identity,action:active?"review":decision.action==="push"?"review":decision.action,
+        reason:active?"UNIFIED_FIELD_PENDING_RECOVERY":decision.action==="review"?decision.reason:decision.action==="push"?"V3_PREVIEW_WRITE_FORBIDDEN":undefined,
+        wouldClear:!active&&decision.action==="pull"&&(value===null||value===""||Array.isArray(value)&&!value.length||identity.agenda==="adoptions"&&identity.field==="Galéria"&&value==="[]")});
+      return null; // No reservation, baseline, receipt, or journal mutation.
+    }
     if(old?.status==="PENDING"){
       const age=Date.now()-Date.parse(old.updatedAt);
       // An active writer keeps its reservation. Once expired, the same CAS
