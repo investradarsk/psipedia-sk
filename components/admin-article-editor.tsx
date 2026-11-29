@@ -267,6 +267,7 @@ export function AdminArticleEditor({
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [qaIssues, setQaIssues] = useState<ArticleQaIssue[]>([]);
+  const [duplicateCandidates,setDuplicateCandidates]=useState<Array<{id:number;title:string}>>([]);
   const [previewOpen, setPreviewOpen] = useState(true);
   const [fullscreenPreviewOpen, setFullscreenPreviewOpen] = useState(false);
   const [activeArticleSection, setActiveArticleSection] = useState<string>("article-blocks");
@@ -555,6 +556,7 @@ export function AdminArticleEditor({
       });
       const data = (await response.json()) as {
         article?: ManagedArticle; error?: string; issues?: ArticleQaIssue[];
+        duplicateCandidates?: Array<{id:number;title:string}>;
         saveReceipt?: ArticleSaveReceipt;
       };
       receivedSaveResult = true;
@@ -585,6 +587,7 @@ export function AdminArticleEditor({
       // The API returned a successful canonical write. Any later failure is
       // a separate receipt and never a failed article save.
       savedArticleRef.current = data.article;
+      if(Array.isArray(data.duplicateCandidates))setDuplicateCandidates(data.duplicateCandidates);
       setFollowupBefore(currentArticle);
       setStatus(data.article.status);
       setConfirmedPublishedAt(data.article.publishedAt);
@@ -815,6 +818,12 @@ export function AdminArticleEditor({
       <form id="article-canonical-editor-form" noValidate className={`admin-editor-form ${editorStyles.articleForm}`} onChange={(event) => { if (!(event.target as HTMLElement).closest("dialog")) setEditorDirty(true); }} onInput={(event) => { if (!(event.target as HTMLElement).closest("dialog")) setEditorDirty(true); }} onSubmit={(event) => { event.preventDefault(); submitArticleForm(); }}>
         {(message || error || saving) && <div ref={resultRef} tabIndex={-1}>
           <AdminFormFeedback message={message} error={error} pending={saving} className="admin-editor-message" errorClassName="is-error" successClassName="is-success" />
+        </div>}
+        {duplicateCandidates.length>0&&<div className="admin-editor-message" role="status" data-admin-article-duplicate-warning>
+          <strong>Možná duplicita článku</strong>{" · "}
+          {duplicateCandidates.map(candidate=><span key={candidate.id}><Link href={`/admin/clanky/${candidate.id}`} prefetch={false}>{candidate.title}</Link>{" · "}</span>)}
+          Článok je uložený. Ide iba o upozornenie.
+          <button type="button" className="admin-secondary-action" onClick={()=>setDuplicateCandidates([])}>Zavrieť</button>
         </div>}
         {saveReceipt && <div role="status" aria-live="polite" className="admin-editor-message" data-admin-editor-save-receipt>
           <p><strong>D1:</strong> Článok, jeho stav publikovania a uložené údaje sú potvrdené (verzia {saveReceipt.d1.updatedAt}).</p>
