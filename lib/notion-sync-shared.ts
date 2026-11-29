@@ -164,7 +164,7 @@ export async function notionRequest<T>(
     throw new Error("NOTION_SDK_UNSAFE_API_PATH");
   }
   const method = (init.method ?? "GET").toLowerCase();
-  if(bindings.profileAuthorityPreview&&method!=="get"&&!(method==="post"&&/^\\/data_sources\\/[^/]+\\/query$/.test(path)))throw Error("V3_PREVIEW_NOTION_WRITE_FORBIDDEN");
+  if(bindings.profileAuthorityPreview&&method!=="get"&&!(method==="post"&&path.split("/").length===4&&path.startsWith("/data_sources/")&&path.endsWith("/query")))throw Error("V3_PREVIEW_NOTION_WRITE_FORBIDDEN");
   if (method !== "get" && method !== "post" && method !== "patch" && method !== "delete") {
     throw new Error("NOTION_SDK_UNSUPPORTED_METHOD");
   }
