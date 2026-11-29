@@ -1425,7 +1425,7 @@ test("Retired visual accent is not an editorial or recovery field", async () => 
   const page = { properties: { "Farba akcentu": { id: "accent", type: "select", select: { name: "coral" } } } };
   const schema = [{ notion: "Farba akcentu", id: "accent", type: "select", mode: "content" }];
   assert.deepEqual(breedWorkcopyEventValues(page, ["accent"], schema, true), { values: [], failures: [] });
-  for (const path of ["../lib/notion-unified-recovery.ts", "../lib/notion-unified-diagnostics.ts"]) {
+  for (const path of ["../lib/notion-unified-field-state.ts", "../lib/notion-unified-diagnostics.ts"]) {
     const source = await readFile(new URL(path, import.meta.url), "utf8");
     assert.match(source, /NOT \(agenda=\x27breeds\x27 AND field_key=\x27accent\x27\)/);
   }
@@ -2321,5 +2321,37 @@ test("V3 recovery claim prioritizes expired pending work, reserves review capaci
     assert.equal((await claimUnifiedRecoveryField(database,{...opts,preferReview:false})).entity_id,"7");
     assert.equal((await claimUnifiedRecoveryField(database,{...opts,preferReview:false})).entity_id,"1");
     assert.equal(await claimUnifiedRecoveryField(database,{...opts,preferReview:false}),null);
+  }finally{db.close()}
+});
+
+test("V3 explicit reviewed unlock retries safely without dropping the independent review",async()=>{
+  const {runUnifiedReviewTransition,acquireUnifiedManualFence,isUnifiedManualFenceActive,releaseFailedReviewedUnlock,releaseUnifiedManualFence}=await import("../lib/notion-unified-manual-fence.ts");
+  const db=new DatabaseSync(":memory:");
+  try{
+    db.exec(await readFile(new URL("../drizzle/0178_notion_unified_field_state.sql",import.meta.url),"utf8"));
+    db.exec("CREATE TABLE notion_unified_admin_field_edits(agenda TEXT,entity_id TEXT); CREATE TABLE admin_entity_reviews(entity_type TEXT,entity_id INTEGER,reviewed_at TEXT); INSERT INTO admin_entity_reviews VALUES('BREED',1,'review-v1')");
+    const database={prepare(sql){const wrap=args=>({sql,args,bind(...v){return wrap(v)},async first(){return db.prepare(sql).get(...args)??null}});return wrap([])},async batch(statements){
+      db.exec("BEGIN");try{const result=statements.map(({sql,args})=>({success:true,meta:{changes:Number(db.prepare(sql).run(...args).changes)}}));db.exec("COMMIT");return result;}catch(e){db.exec("ROLLBACK");throw e;}
+    }};
+    const scope={scope:"breeds",profile_id:1};
+    const active=()=>isUnifiedManualFenceActive(database,scope);
+    const insert=db.prepare("INSERT INTO notion_unified_field_state(agenda,entity_id,notion_page_id,field_key,status,updated_at) VALUES('breeds','1','page','intro','PENDING',?)");
+    insert.run(new Date().toISOString());
+    const op={kind:"unlock",retryWhileReviewed:true,async readLockedSnapshot(){return {revision:"r1",content:{intro:"current"}}},async transferAndVerify(){return false},async unlockIfCurrent(){throw Error("must not unlock")}};
+    await assert.rejects(runUnifiedReviewTransition(database,scope,op),/SCOPE_BUSY/);
+    db.exec("UPDATE notion_unified_field_state SET updated_at='2020-01-01T00:00:00.000Z'");
+    await assert.rejects(acquireUnifiedManualFence(database,scope),/SCOPE_BUSY/);
+    await assert.rejects(runUnifiedReviewTransition(database,scope,op),/TRANSFER_UNVERIFIED/);
+    assert.equal(await active(),false);
+    assert.equal(db.prepare("SELECT count(*) n FROM admin_entity_reviews").get().n,1);
+    assert.equal(db.prepare("SELECT reason FROM notion_unified_field_state").get().reason,"SCOPE_INVALIDATED");
+    await runUnifiedReviewTransition(database,scope,{...op,async transferAndVerify(){return true},async unlockIfCurrent(){db.exec("DELETE FROM admin_entity_reviews");return true}});
+    assert.equal(await active(),false);
+    assert.equal(db.prepare("SELECT count(*) n FROM admin_entity_reviews").get().n,0);
+    await assert.rejects(runUnifiedReviewTransition(database,scope,op),/SCOPE_BUSY/);
+    const generic=await acquireUnifiedManualFence(database,scope);
+    assert.equal(await releaseFailedReviewedUnlock(database,generic),false);
+    assert.equal(await active(),true);
+    await releaseUnifiedManualFence(database,generic);
   }finally{db.close()}
 });
