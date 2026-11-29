@@ -1,5 +1,7 @@
 "use client";
 
+import { useAdminNotionSaveWarning } from "@/components/admin-notion-save-warning";
+
 import { AdminEditorSectionPager } from "@/components/admin-editor-section-pager";
 import { AdminRecordLifecycleActions } from "@/components/admin-record-lifecycle-actions";
 import { AdminHelpNotionStatus } from "@/components/admin-help-notion-status";
@@ -56,7 +58,7 @@ const checked = (data: FormData, key: string) => data.get(key) === "on";
 export function AdminAdoptionEditor({ item, breeds, organizations, initialReview=null, automationSuggestions = [], returnHref = "/admin/adopcie" }: { item?: AdoptionDog; initialReview?:{reviewed:boolean;reviewedAt:string}|null; breeds: AdoptionAdminBreedOptionsResult; organizations: AdoptionAdminOrganizationOption[]; automationSuggestions?: CanonicalUpdateSuggestion[]; returnHref?: string }) {
   const router=useRouter();
   const [review,setReview]=useState(initialReview);
-  const [lockWithSave,setLockWithSave]=useState(true);
+  const notionSaveWarning = useAdminNotionSaveWarning();
   const [name, setName] = useState(item?.name ?? "");
   const [slug, setSlug] = useState(item?.slug ?? "");
   const [slugEdited, setSlugEdited] = useState(Boolean(item));
@@ -144,10 +146,13 @@ export function AdminAdoptionEditor({ item, breeds, organizations, initialReview
       setError("Vyplň alebo oprav: " + label + ".");
       return;
     }
+    const submittedFormData = new FormData(event.currentTarget);
+    const lockWithSave = item && review && !review.reviewed && navigation.dirty ? await notionSaveWarning.choose() : false;
+    if (lockWithSave === null) return;
     const submittedRevision = navigation.getRevision();
     setSaving(true); setError(""); setMessage("");
     try {
-      const data = new FormData(event.currentTarget);
+      const data = submittedFormData;
       const payload: ManagedAdoptionInput = {
         name, slug, status,
         sex: text(data, "sex"), birthDate: text(data, "birthDate") || null,
@@ -202,7 +207,7 @@ export function AdminAdoptionEditor({ item, breeds, organizations, initialReview
           onNavigate={setActiveAdoptionSection} layout="sidebar" mode="switch" ariaLabel="Sekcie editora adopcií" />
         <div className={styles.content} data-admin-profile-editor-content>
           <AdminFormFeedback message={message} error={error} pending={saving} className="admin-message" errorClassName="admin-message--error" />
-          {review&&!review.reviewed&&<div role="status"><p>Neodkontrolovaná adopcia: Notion môže prepísať uložené úpravy.</p><label><input type="checkbox" checked={lockWithSave} disabled={saving} onChange={e=>setLockWithSave(e.target.checked)}/> Uložiť a označiť ako Odkontrolované</label></div>}
+          {notionSaveWarning.dialog}
           <div className="admin-event-editor-grid"><div className="admin-event-fields">
       <AdminAutomationUpdateSuggestions initialSuggestions={automationSuggestions} onAccepted={applyAutomationUpdate} />
       <AdminEditorSection id="adoption-basics" className="admin-form-card admin-form-card--intro">

@@ -1,5 +1,7 @@
 "use client";
 
+import { useAdminNotionSaveWarning } from "@/components/admin-notion-save-warning";
+
 import { AdminEditorSectionPager } from "@/components/admin-editor-section-pager";
 import { AdminRecordLifecycleActions } from "@/components/admin-record-lifecycle-actions";
 import { AdminHelpNotionStatus } from "@/components/admin-help-notion-status";
@@ -110,7 +112,7 @@ function AdminHelpLabelledSourceEditor({
 export function AdminHelpEditor({ item, initialReview=null, automationSuggestions = [], returnHref = "/admin/pomoc" }: { item?: HelpCase; initialReview?:{reviewed:boolean;reviewedAt:string}|null; automationSuggestions?: CanonicalUpdateSuggestion[]; returnHref?: string }) {
   const router = useRouter();
   const [review,setReview]=useState(initialReview);
-  const [lockWithSave,setLockWithSave]=useState(true);
+  const notionSaveWarning = useAdminNotionSaveWarning();
   const [title, setTitle] = useState(item?.title ?? "");
   const titleInputRef = useRef<HTMLInputElement>(null);
   const titleDraftRef = useRef(item?.title ?? "");
@@ -222,6 +224,8 @@ export function AdminHelpEditor({ item, initialReview=null, automationSuggestion
       setError("Zbierku možno publikovať až po overení prípadu.");
       return;
     }
+    const lockWithSave = item && review && !review.reviewed && (navigation.dirty || nextStatus !== status) ? await notionSaveWarning.choose() : false;
+    if (lockWithSave === null) return;
     const submittedRevision = navigation.getRevision();
     mutationPending.current = true;
     setSaving(true); setError(""); setMessage("");
@@ -269,7 +273,7 @@ export function AdminHelpEditor({ item, initialReview=null, automationSuggestion
         layout="sidebar" mode="switch" ariaLabel="Sekcie editora Pomoc psom" />
       <div className={styles.helpEditorBody} data-admin-profile-editor-content>
         <AdminFormFeedback message={message} error={error} pending={saving} className="admin-editor-message" errorClassName="is-error" successClassName="is-success" />
-        {review&&!review.reviewed&&<div role="status"><p>Neodkontrolovaný prípad: Notion môže prepísať uložené úpravy.</p><label><input type="checkbox" checked={lockWithSave} disabled={saving} onChange={e=>setLockWithSave(e.target.checked)}/> Uložiť a označiť ako Odkontrolované</label></div>}
+        {notionSaveWarning.dialog}
         <div className="admin-event-editor-grid"><div className="admin-event-fields">
     <AdminAutomationUpdateSuggestions initialSuggestions={automationSuggestions} onAccepted={applyAutomationUpdate} />
     <AdminEditorSection id="help-basics" className="admin-form-card admin-form-card--intro"><div className="admin-card-heading"><div><span>01</span><div><h2>Základné údaje</h2><p>Názov a krátke vysvetlenie, aká pomoc je potrebná.</p></div></div></div><div className="admin-field admin-field--title"><label htmlFor="help-title">Názov prípadu alebo výzvy</label><input ref={titleInputRef} id="help-title" value={title} onChange={(event) => changeTitle(event.target.value)} placeholder="Napríklad: Ben hľadá pokojný domov" required /></div><div className="admin-field"><label htmlFor="help-excerpt">Krátky popis</label><AdminLexicalTextField id="help-excerpt" rows={3} value={excerpt} onChange={(next) => { setExcerpt(next); navigation.markDirty(); }} placeholder="Čo sa deje a aká pomoc je potrebná?" required ariaLabel="Krátky popis" /><small>{excerpt.length} znakov · odporúčame 80–180</small></div></AdminEditorSection>

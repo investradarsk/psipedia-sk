@@ -45,3 +45,17 @@ export async function resolveGeminiPublicSlug(
   }
   throw Error("GEMINI_PUBLIC_SLUG_CONFLICT");
 }
+
+/** New V3 drafts get a separate URL on a content/slug collision. Never reuse
+ * an existing canonical identity; the database UNIQUE constraint still wins. */
+export async function resolveInboundDraftSlug(database: Pick<D1Database, "prepare">, agenda: GeminiSlugAgenda | "eshops" | "breeds", args: { requestedSlug: string; name: string; notionPageId: string }): Promise<string> {
+  const table = agenda === "eshops" ? "managed_eshops" : agenda === "breeds" ? "managed_breeds" : TABLES[agenda];
+  const requested = args.requestedSlug.trim();
+  const occupied = async (slug: string) => !!(await database.prepare(`SELECT 1 AS found FROM ${table} WHERE slug=? LIMIT 1`).bind(slug).first());
+  if (requested && !geminiNeedsPublicSlug(requested) && !(await occupied(requested))) return requested;
+  for (const full of [false, true]) {
+    const slug = geminiPublicSlug(requested && !geminiNeedsPublicSlug(requested) ? requested : args.name, "", args.notionPageId, full);
+    if (!(await occupied(slug))) return slug;
+  }
+  throw Error("INBOUND_SLUG_CONFLICT");
+}

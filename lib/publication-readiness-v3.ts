@@ -17,13 +17,17 @@ export function enteringPublicStatus(agenda:ProfileDuplicateAgenda,before:unknow
  * or an explicit transition from a nonpublic status. */
 export async function assertProfilePublicationIdentity(db:D1Database,agenda:ProfileDuplicateAgenda,before:unknown,after:unknown,payload:unknown,id?:number){
  if(!publicationV3Enabled()||!enteringPublicStatus(agenda,before,after))return;
- const duplicate=await findProfileDuplicate(db,agenda,{...profileIdentityFromInput(agenda,payload),id},statuses[agenda]);
- if(duplicate)throw Error("Publikovanie zastavené – možná duplicita záznamu #"+duplicate.id+". "+duplicate.reason+".");
+ try{
+  const duplicate=await findProfileDuplicate(db,agenda,{...profileIdentityFromInput(agenda,payload),id},statuses[agenda]);
+  if(duplicate)console.warn("PUBLICATION_POSSIBLE_DUPLICATE",{agenda,id,candidateId:duplicate.id});
+ }catch{console.warn("PUBLICATION_DUPLICATE_SCAN_UNAVAILABLE",{agenda,id});}
 }
 export async function assertSavedProfilePublicationIdentity(db:D1Database,agenda:ProfileDuplicateAgenda,id:number){
  if(!publicationV3Enabled())return;
- const duplicate=await readProfileDuplicateById(db,agenda,id,statuses[agenda]);
- if(duplicate)throw Error("Publikovanie zastavené – možná duplicita záznamu #"+duplicate.id+". "+duplicate.reason+".");
+ try{
+  const duplicate=await readProfileDuplicateById(db,agenda,id,statuses[agenda]);
+  if(duplicate)console.warn("PUBLICATION_POSSIBLE_DUPLICATE",{agenda,id,candidateId:duplicate.id});
+ }catch{console.warn("PUBLICATION_DUPLICATE_SCAN_UNAVAILABLE",{agenda,id});}
 }
 // Partner approval performs a direct status mutation, so verify the saved
 // canonical public fields before that mutation. Never read private contacts.
@@ -54,18 +58,19 @@ export async function assertPartnerPublicationReady(db:D1Database,agenda:Partner
  * already public records: a single bulk request may include two duplicates. */
 export async function assertBulkPublicationIdentities(db:D1Database,agenda:ProfileDuplicateAgenda,ids:readonly number[]){
  if(!publicationV3Enabled()||!ids.length)return;
- const {rows,incomplete}=await readProfileDuplicateIdentities(db,agenda);
- if(incomplete)throw Error("Kontrola duplicít nie je úplná. Hromadné publikovanie zastavené.");
- const targets=new Set(ids);
- const selected=rows.filter(row=>targets.has(row.id));
- if(selected.length!==targets.size)throw Error("Niektorý záznam na publikovanie chýba.");
- for(const row of selected){
-  for(const candidate of rows){
-   if(!targets.has(candidate.id)&&!statuses[agenda].includes(String(candidate.status)))continue;
-   const reason=profileDuplicateReason(agenda,row,candidate);
-   if(reason)throw Error("Hromadné publikovanie zastavené – možná duplicita #"+row.id+" a #"+candidate.id+". "+reason+".");
+ try{
+  const {rows,incomplete}=await readProfileDuplicateIdentities(db,agenda);
+  if(incomplete)console.warn("BULK_DUPLICATE_SCAN_INCOMPLETE",{agenda});
+  const targets=new Set(ids);
+  const selected=rows.filter(row=>targets.has(row.id));
+  for(const row of selected){
+   for(const candidate of rows){
+    if(!targets.has(candidate.id)&&!statuses[agenda].includes(String(candidate.status)))continue;
+    const reason=profileDuplicateReason(agenda,row,candidate);
+    if(reason){console.warn("BULK_POSSIBLE_DUPLICATE",{agenda,id:row.id,candidateId:candidate.id});break;}
+   }
   }
- }
+ }catch{console.warn("BULK_DUPLICATE_SCAN_UNAVAILABLE",{agenda});}
 }
 
 /** Existing lifecycle guard table, never a shadow publication state.

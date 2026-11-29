@@ -1,5 +1,7 @@
 "use client";
 
+import { useAdminNotionSaveWarning } from "@/components/admin-notion-save-warning";
+
 import { AdminEditorSectionPager } from "@/components/admin-editor-section-pager";
 import { AdminRecordLifecycleActions } from "@/components/admin-record-lifecycle-actions";
 import { AdminHelpNotionStatus } from "@/components/admin-help-notion-status";
@@ -82,7 +84,7 @@ const transitionLabel: Record<LostFoundStatus, string> = {
 export function AdminLostFoundEditor({ report, breeds, initialReview=null, automationSuggestions = [], returnHref = "/admin/stratene-najdene" }: { report?: AdminDogReport; initialReview?:{reviewed:boolean;reviewedAt:string}|null; breeds: BreedOption[]; automationSuggestions?: CanonicalUpdateSuggestion[]; returnHref?: string }) {
   const router=useRouter();
   const [review,setReview]=useState(initialReview);
-  const [lockWithSave,setLockWithSave]=useState(true);
+  const notionSaveWarning = useAdminNotionSaveWarning();
   const [state,setState]=useState(()=>initial(report)); const [syncRevision,setSyncRevision]=useState(0); const [saving,setSaving]=useState(false); const [uploading,setUploading]=useState(false); const [message,setMessage]=useState(""); const [error,setError]=useState(""); const formRef=useRef<HTMLFormElement|null>(null);
   const [galleryUploading, setGalleryUploading] = useState(false);
   const [imageEditorOpen, setImageEditorOpen] = useState(false);
@@ -114,6 +116,8 @@ export function AdminLostFoundEditor({ report, breeds, initialReview=null, autom
       setError("Vyplň alebo oprav: " + missing.label + ".");
       return;
     }
+    const lockWithSave = report && review && !review.reviewed && (navigation.dirty || status !== state.status) ? await notionSaveWarning.choose() : false;
+    if (lockWithSave === null) return;
     const submittedRevision = navigation.getRevision();
     mutationPendingRef.current = true;
     setSaving(true);setError("");setMessage("");
@@ -186,7 +190,7 @@ export function AdminLostFoundEditor({ report, breeds, initialReview=null, autom
     <EditorUnsavedChangesGuard active={navigation.dirty} open={navigation.confirmOpen} onStay={navigation.stay} onDiscard={navigation.discard} allowNativeExitRef={navigation.allowNativeExitRef} />
     <AdminAutomationUpdateSuggestions initialSuggestions={automationSuggestions} onAccepted={applyAutomationUpdate} />
     <AdminFormFeedback message={message} error={error} pending={saving} className={styles.message} errorClassName={styles.error} />
-    {review&&!review.reviewed&&<div role="status"><p>Neodkontrolované hlásenie: Notion môže prepísať uložené úpravy.</p><label><input type="checkbox" checked={lockWithSave} disabled={saving} onChange={e=>setLockWithSave(e.target.checked)}/> Uložiť a označiť ako Odkontrolované</label></div>}
+    {notionSaveWarning.dialog}
     <AdminEditorSectionVisibility.Provider value={{ activeId: activeLostFoundSection, mode: "switch" }}>
     <div className={styles.editorLayout} data-admin-profile-editor-layout data-admin-lost-found-editor-workspace>
       <AdminSharedEditorNavigation sections={LOST_FOUND_SECTIONS} activeId={activeLostFoundSection}

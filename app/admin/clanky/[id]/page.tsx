@@ -36,6 +36,14 @@ async function SimilarArticles({article}:{article:ManagedArticle}){
   </section>;
 }
 
+async function ArticleTitleWarning({article}:{article:ManagedArticle}){
+  if((env as unknown as {NOTION_PROFILE_AUTHORITY_MODE?:string}).NOTION_PROFILE_AUTHORITY_MODE!=="validated-text")return null;
+  const db=(env as unknown as {DB?:D1Database}).DB;
+  const report=db?await findSimilarArticles(db,article,{titlesOnly:true}).catch(()=>null):null;
+  if(!report?.candidates.length)return null;
+  return <section className="admin-panel" role="status"><strong>Možná duplicita článku</strong><p>{report.candidates.map(candidate=><span key={candidate.id}><Link href={`/admin/clanky/${candidate.id}`} prefetch={false}>{candidate.title}</Link>{" · "}</span>)}</p><p>Ide len o upozornenie. Uloženie ani publikovanie nie je blokované.</p></section>;
+}
+
 export default async function EditArticlePage({ params, searchParams }: Props) {
   const { id } = await params;
   const numericId = Number.parseInt(id, 10);
@@ -68,6 +76,7 @@ export default async function EditArticlePage({ params, searchParams }: Props) {
       <Suspense fallback={null}>
         <AdminRecordViewStats entityType="ARTICLE" entityId={numericId} />
       </Suspense>
+      {query.podobne!=="1"&&<Suspense fallback={null}><ArticleTitleWarning article={article}/></Suspense>}
       {query.podobne==="1"?<Suspense fallback={<p>Kontrolujú sa podobné články…</p>}><SimilarArticles article={article}/></Suspense>:<Link className="admin-secondary-action" href={`/admin/clanky/${article.id}?podobne=1`} prefetch={false}>Skontrolovať podobné články</Link>}
       <AdminArticleEditor article={article} breedOptions={breedOptions} managedSections={managedSections} topicOptions={topicOptions} promoUtcDay={articlePromoUtcDay()} returnToCalendar={returnToCalendar} returnHref={returnHref} />
     </AdminShell>

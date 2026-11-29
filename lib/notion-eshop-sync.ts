@@ -1,4 +1,4 @@
-import { normalizeProfileIdentity, profileIdentityWebsite } from "./directory-duplicate-audit.ts";
+import { resolveInboundDraftSlug } from "./gemini-public-slug.ts";
 import { rotateNotionDiscovery, mergeNotionDiscovery } from "./notion-discovery-cursor.ts";
 import { prepareProfileMedia, profileMediaSourceAlias, type VerifiedProfileMedia } from "./notion-profile-owned-media.ts";
 import { ensureFirstProfileNotionCopy, acknowledgeInboundProfileIdentity, PROFILE_INBOUND_ID_PENDING } from "./notion-profile-first-create.ts";
@@ -481,6 +481,7 @@ async function createFromNotion(input: {
   page: NotionPage;
 }) {
   const desired = notionSnapshot(input.page);
+  if(input.bindings.NOTION_PROFILE_AUTHORITY_MODE==="validated-text") desired.slug=await resolveInboundDraftSlug(input.database,"eshops",{requestedSlug:desired.slug,name:desired.name,notionPageId:input.page.id});
   const logo = await prepareLogo(input.bindings, desired.logoUrl, null);
   try {
     // Notion is an import source, not publication authority for a new E-shop.
@@ -507,8 +508,10 @@ async function importUnmappedEshop(input: {
   let releasePage: (() => Promise<void>) | null = null;
   let canonicalWriteUncertain = false;
   try {
-    releaseAgenda = await acquireGeminiNotionLock(input.database, "notion-eshop-import");
-    if (!releaseAgenda) throw new Error("ESHOP_IMPORT_BUSY");
+    if (input.bindings.NOTION_PROFILE_AUTHORITY_MODE !== "validated-text") {
+      releaseAgenda = await acquireGeminiNotionLock(input.database, "notion-eshop-import");
+      if (!releaseAgenda) throw new Error("ESHOP_IMPORT_BUSY");
+    }
     releasePage = await acquireGeminiNotionLock(input.database, input.page.id);
     if (!releasePage) throw new Error("ESHOP_IMPORT_PAGE_BUSY");
 
@@ -523,13 +526,6 @@ async function importUnmappedEshop(input: {
       throw new Error("ESHOP_IMPORT_STALE_REVISION");
     if (!readyForCreate(latest,input.bindings.NOTION_PROFILE_AUTHORITY_MODE==="validated-text") || await notionPageIsTombstoned(input.database,latest.id)) return "not-ready";
 
-    if(input.bindings.NOTION_PROFILE_AUTHORITY_MODE==="validated-text"){
-      const draft=notionSnapshot(latest);
-      const identities=await input.database.prepare("SELECT id,slug,name,website_url FROM managed_eshops ORDER BY id LIMIT 5001").all<{id:number;slug:string;name:string;website_url:string|null}>();
-      if(!identities.success||identities.results.length>5000)throw Error("ESHOP_DUPLICATE_SCAN_INCOMPLETE");
-      const name=normalizeProfileIdentity(draft.name),site=profileIdentityWebsite(draft.websiteUrl);
-      if(identities.results.some(row=>(!!draft.slug&&row.slug===draft.slug)||(!!name&&normalizeProfileIdentity(row.name)===name)||(!!site&&profileIdentityWebsite(row.website_url)===site)))return "review-required";
-    }
     // A lost D1 create acknowledgement is ambiguous: preserve both locks,
     // rather than retrying into an accidental duplicate canonical identity.
     canonicalWriteUncertain = true;

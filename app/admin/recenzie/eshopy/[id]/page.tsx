@@ -1,3 +1,6 @@
+import { Suspense } from "react";
+import { getLiveProfileDuplicateWarning } from "@/lib/canonical-draft-flags";
+import { AdminCanonicalDraftWarning } from "@/components/admin-canonical-draft-warning";
 import { env } from "cloudflare:workers";
 import { getAdminEntityReview } from "@/lib/admin-entity-review-store";
 import Link from "next/link";
@@ -8,6 +11,11 @@ import { requireAdminPageUser } from "@/lib/admin-auth";
 import { getManagedEshopById } from "@/lib/eshop-ratings";
 
 export const dynamic = "force-dynamic";
+
+async function DuplicateWarning({id}:{id:number}){
+  const warning=await getLiveProfileDuplicateWarning("eshops",id).catch(()=>null);
+  return <AdminCanonicalDraftWarning warning={warning}/>;
+}
 
 export default async function AdminEshopEditPage({ params }: { params: Promise<{ id: string }> }) {
   const { id: rawId } = await params;
@@ -26,6 +34,7 @@ export default async function AdminEshopEditPage({ params }: { params: Promise<{
       description="Uprav verejný profil, zameranie sortimentu a logo e-shopu."
       actions={<Link href="/admin/recenzie/eshopy">← Späť na e-shopy</Link>}
     >
+      <Suspense fallback={null}><DuplicateWarning id={id}/></Suspense>
       <AdminEshopEditor shop={shop} initialReview={review} />
     </AdminShell>
   );

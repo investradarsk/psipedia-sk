@@ -1,5 +1,7 @@
 "use client";
 
+import { useAdminNotionSaveWarning } from "@/components/admin-notion-save-warning";
+
 import { AdminEditorSectionPager } from "@/components/admin-editor-section-pager";
 import { useProfileEditorSectionPager } from "@/components/admin-profile-editor-section-pager";
 
@@ -35,7 +37,7 @@ function tagsFromText(value: string) {
 
 export function AdminEshopEditor({ shop,initialReview=null }: { shop: ManagedEshop;initialReview?:{reviewed:boolean;reviewedAt:string}|null }) {
   const [review,setReview]=useState(initialReview);
-  const [lockWithSave,setLockWithSave]=useState(true);
+  const notionSaveWarning = useAdminNotionSaveWarning();
   const [activeSection, setActiveSection] = useState(ESHOP_SECTIONS[0].id);
   const navigatePager = useProfileEditorSectionPager(activeSection, setActiveSection);
   const [name, setName] = useState(shop.name);
@@ -84,6 +86,8 @@ export function AdminEshopEditor({ shop,initialReview=null }: { shop: ManagedEsh
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (saving) return;
+    const lockWithSave = review && !review.reviewed && dirty ? await notionSaveWarning.choose() : false;
+    if (lockWithSave === null) return;
     const reviewOnSave=Boolean(review&&!review.reviewed&&lockWithSave);
     setSaving(true);
     setMessage("");
@@ -137,10 +141,7 @@ export function AdminEshopEditor({ shop,initialReview=null }: { shop: ManagedEsh
   return (
     <form className={styles.editor} noValidate onSubmit={save}>
       {review&&<AdminReviewCheckbox key={String(review.reviewed)+review.reviewedAt} entityType="ESHOP" entityId={shop.id} initialReviewed={review.reviewed} initialReviewedAt={review.reviewedAt} showDate disabled={saving||dirty} onReviewChange={setReview}/>}
-      {review&&!review.reviewed&&<div role="status">
-        <p>Neodkontrolovaný e-shop: Notion môže prepísať uložené úpravy.</p>
-        <label><input type="checkbox" checked={lockWithSave} disabled={saving} onChange={event=>setLockWithSave(event.target.checked)}/> Uložiť a označiť ako Odkontrolované</label>
-      </div>}
+      {notionSaveWarning.dialog}
       <EditorWorkspace
         mode="page"
         title={"E-shop — " + (name || "Úprava profilu")}

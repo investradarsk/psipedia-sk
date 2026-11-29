@@ -1,5 +1,7 @@
 "use client";
 
+import { useAdminNotionSaveWarning } from "@/components/admin-notion-save-warning";
+
 import { AdminEditorSyncReceipt } from "@/components/admin-editor-sync-status";
 
 import { AdminEditorSectionPager } from "@/components/admin-editor-section-pager";
@@ -53,7 +55,7 @@ function slugify(value: string) {
 export function AdminEventEditor({ event, initialInternalNotes = "", initialReview=null, automationSuggestions = [], returnHref = "/admin/podujatia" }: { event?: DogEvent; initialInternalNotes?: string; initialReview?:{reviewed:boolean;reviewedAt:string}|null; automationSuggestions?: CanonicalUpdateSuggestion[]; returnHref?: string }) {
   const router = useRouter();
   const [review,setReview]=useState(initialReview);
-  const [lockWithSave,setLockWithSave]=useState(true);
+  const notionSaveWarning = useAdminNotionSaveWarning();
   const [title, setTitle] = useState(event?.title ?? "");
   const [slug, setSlug] = useState(event?.slug ?? "");
   const [slugEdited, setSlugEdited] = useState(Boolean(event));
@@ -185,6 +187,8 @@ export function AdminEventEditor({ event, initialInternalNotes = "", initialRevi
     // Missing/invalid optional contacts are warnings, never form blockers.
     const imageChanged = Boolean(event) &&
       JSON.parse(savedSnapshot).imageUrl !== imageUrl;
+    const lockWithSave = event && review && !review.reviewed && (dirty || nextStatus !== status) ? await notionSaveWarning.choose() : false;
+    if (lockWithSave === null) return;
     savePendingRef.current = true;
     setSaving(true); setError(""); setMessage("");
     try {
@@ -282,7 +286,7 @@ export function AdminEventEditor({ event, initialInternalNotes = "", initialRevi
       >
         <form id="event-editor-v3-form" noValidate className={`admin-event-editor ${styles.eventForm}`} onSubmit={(submitEvent) => { submitEvent.preventDefault(); if (!saving && !uploading) void save(status); }}>
           <AdminFormFeedback message={message} error={error} pending={saving} />
-          {review&&!review.reviewed&&<div role="status"><p>Neodkontrolované podujatie: Notion môže prepísať uložené úpravy.</p><label><input type="checkbox" checked={lockWithSave} disabled={saving} onChange={e=>setLockWithSave(e.target.checked)}/> Uložiť a označiť ako Odkontrolované</label></div>}
+          {notionSaveWarning.dialog}
           <AdminAutomationUpdateSuggestions initialSuggestions={automationSuggestions} source={event ? { entityType: "EVENT", canonicalEntityId: event.id } : undefined} onAccepted={applyAutomationUpdate} />
           <EditorSection id="event-basics" className="admin-form-card admin-form-card--intro">
             <div className="admin-card-heading"><div><span>01</span><div><h2>Základné údaje</h2><p>Názov a stručné predstavenie pre kalendár podujatí.</p></div></div></div>

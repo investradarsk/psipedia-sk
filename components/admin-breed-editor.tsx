@@ -1,5 +1,7 @@
 "use client";
 
+import { useAdminNotionSaveWarning } from "@/components/admin-notion-save-warning";
+
 import { AdminReviewCheckbox } from "@/components/admin-review-checkbox";
 
 
@@ -88,7 +90,7 @@ const subscribeToHydration=()=>()=>{};
 export function AdminBreedEditor({ breed, initialReview=null, returnHref = "/admin/plemena" }: { breed?: ManagedBreed; initialReview?:{reviewed:boolean;reviewedAt:string}|null; options: BreedEditorOptions; returnHref?: string }) {
   const router = useRouter();
   const [review,setReview]=useState(initialReview);
-  const [lockWithSave,setLockWithSave]=useState(true);
+  const notionSaveWarning = useAdminNotionSaveWarning();
   const hydrated=useSyncExternalStore(subscribeToHydration,()=>true,()=>false);
   const [form,setCanonicalForm]=useState({
     name:breed?.name??"",slug:breed?.slug??"",status:breed?.status??"draft",image:breed?.image??"",imageKey:breed?.imageKey??"",
@@ -230,6 +232,8 @@ export function AdminBreedEditor({ breed, initialReview=null, returnHref = "/adm
       changedFieldKeys.push("family");
     const submittedControlledKeys=[...controlledDirtyKeys];
     const submittedControlled=Object.fromEntries(submittedControlledKeys.map(key=>[key,controlled[key]]));
+    const lockWithSave = breed && review && !review.reviewed && (changedFieldKeys.length > 0 || submittedControlledKeys.length > 0) ? await notionSaveWarning.choose() : false;
+    if (lockWithSave === null) return;
     savePendingRef.current=true;
     setSaving(true);setError("");setMessage("");
     try{
@@ -494,7 +498,7 @@ export function AdminBreedEditor({ breed, initialReview=null, returnHref = "/adm
     <form id="breed-canonical-editor-form" inert={saving} aria-busy={saving} noValidate className={`admin-breed-editor ${styles.editorForm}`} data-admin-breed-editor-ready={hydrated ? "true" : "false"} onSubmit={(event)=>{event.preventDefault();void save(form.status==="published"?"published":"draft");}}>
     <AdminFormFeedback message={message} error={error} pending={saving} errorClassName="admin-form-error" successClassName="admin-flash" />
     {review&&breed&&<AdminReviewCheckbox key={String(review.reviewed)+review.reviewedAt} entityType="BREED" entityId={breed.id} initialReviewed={review.reviewed} initialReviewedAt={review.reviewedAt} showDate disabled={saving||dirty} onReviewChange={setReview}/>}
-    {review&&!review.reviewed&&<div role="status"><p>Neodkontrolované plemeno: Notion môže prepísať uložené úpravy.</p><label><input type="checkbox" checked={lockWithSave} disabled={saving} onChange={e=>setLockWithSave(e.target.checked)}/> Uložiť a označiť ako Odkontrolované</label></div>}
+    {notionSaveWarning.dialog}
     <div className={styles.editorTopbar}>
       <div>
         <strong>{breed ? "Plemeno #" + breed.id : "Nový profil plemena"}</strong>

@@ -1224,9 +1224,9 @@ async function assertArticlePublicationV3(database:D1Database,input:Awaited<Retu
     issues.push({code:"ARTICLE_BODY_REQUIRED",field:"blocks",severity:"BLOCKER",message:"Článok nemá redakčný obsah.",suggestedAction:"Doplň text alebo iný obsahový blok."});
   if(issues.length)throw new ArticlePublishIntegrityError(issues);
   const report=await findSimilarArticles(database,{...input,id:existing?.id}).catch(()=>null);
-  if(!report||report.incomplete)throw new ArticlePublishIntegrityError([{code:"ARTICLE_SIMILARITY_SCAN_INCOMPLETE",field:"title",severity:"BLOCKER",message:"Kontrola podobnosti článku nie je úplná.",suggestedAction:"Skús kontrolu zopakovať pred publikovaním."}]);
-  const duplicate=strongArticleDuplicate(report);
-  if(duplicate)throw new ArticlePublishIntegrityError([{code:"ARTICLE_DUPLICATE_REVIEW_REQUIRED",field:"title",severity:"BLOCKER",message:"Možná duplicita článku #"+duplicate.id+" – "+duplicate.title,suggestedAction:"Porovnaj existujúci článok a odlíš redakčný obsah."}]);
+  if(!report||report.incomplete)console.warn("ARTICLE_SIMILARITY_SCAN_INCOMPLETE",{articleId:existing?.id});
+  const duplicate=report?strongArticleDuplicate(report):null;
+  if(duplicate)console.warn("ARTICLE_POSSIBLE_DUPLICATE",{articleId:existing?.id,candidateId:duplicate.id});
 }
 
 /** Reuse the canonical publication validator for a status-only bulk action.

@@ -264,7 +264,9 @@ test("new-page webhook mode requires one signed-target scope and cannot bypass r
   assert.ok(create.includes("const liveMappings = await loadMappings("));
   assert.ok(create.includes("acquireGeminiNotionLock(input.database, page.id)"));
   assert.ok(create.includes("const latest = await notionRequest<NotionPage>"));
-  assert.ok(create.includes("if (sourceDuplicateCandidate(latest"));
+  assert.ok(create.includes("duplicate = sourceDuplicateCandidate(latest"));
+  assert.ok(create.includes("if (duplicate && !staged)"), "legacy admission remains strict; V3 treats content matches as warnings");
+  assert.ok(create.includes("upsertCanonicalPossibleDuplicateFlag"), "V3 records an advisory on the new canonical draft");
   assert.ok(create.indexOf("await saveMapping({") < create.indexOf("const written = await writeSourceToNotion({"),
     "durable mapping must be recorded before uncertain remote writeback");
   assert.ok(create.includes("if (trustedGemini) {"));
