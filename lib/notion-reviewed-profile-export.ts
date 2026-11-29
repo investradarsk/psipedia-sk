@@ -42,7 +42,13 @@ export async function mirrorStandaloneReviewFlag(input:{
   database:D1Database;bindings:NotionSyncBindings;agenda:Agenda;id:number;pageId:string;sourceId:string;
 }):Promise<void>{
   const {database:db,bindings,agenda,id,pageId,sourceId}=input;
+  const spec=specs[agenda];
+  const assertMapping=async()=>{
+    const row=await db.prepare("SELECT "+spec.page+" AS page_id FROM "+spec.mapping+" WHERE "+spec.key+"=?"+spec.extra).bind(id).first<{page_id:string}>();
+    if(row?.page_id!==pageId)throw Error("PROFILE_REVIEW_MAPPING_CHANGED");
+  };
   const read=async()=>{
+    await assertMapping();
     const page=await notionRequest<NotionPage>(bindings,"/pages/"+encodeURIComponent(pageId));
     assertIdentity(page,pageId,sourceId,id);
     assertComplete(page,{[FLAG]:{checkbox:true}});
@@ -52,6 +58,7 @@ export async function mirrorStandaloneReviewFlag(input:{
   const page=await read();
   if(sameNotionProperty(page.properties?.[FLAG],{checkbox:desired}))return;
   if(await readStandaloneReviewLock(db,agenda,id)!==desired)throw Error("PROFILE_REVIEW_CHANGED");
+  await assertMapping();
   await notionRequest<NotionPage>(bindings,"/pages/"+encodeURIComponent(pageId),{method:"PATCH",
     body:JSON.stringify({properties:{[FLAG]:{checkbox:desired}}})});
   if(!sameNotionProperty((await read()).properties?.[FLAG],{checkbox:desired}))throw Error("PROFILE_REVIEW_MIRROR_UNVERIFIED");
