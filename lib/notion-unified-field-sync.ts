@@ -77,8 +77,14 @@ export function normalizeProfileSyncValue(identity: FieldIdentity, value: unknow
   // The canonical breed draft contract reserves 0 for an unknown score;
   // this is NOT a general equivalence between zero and null.
   if(isBreedRatingField(identity)&&value===null)return 0;
-  if(identity.agenda==="adoptions" && adoptionUnknownChoices.has(identity.field) &&
-      typeof value==="string" && !value.trim()) return "UNKNOWN";
+  if(identity.agenda==="adoptions"){
+    if(adoptionUnknownChoices.has(identity.field)&&typeof value==="string")return value.trim().toUpperCase()||"UNKNOWN";
+    // These are the precise normalizations of normalizeAdoptionInput:
+    // weights have one decimal place and email addresses are lower-cased.
+    if(identity.field==="Hmotnosť"&&typeof value==="number"&&Number.isFinite(value)&&value>=0&&value<=500)
+      return Math.round(value*10)/10;
+    if(identity.field==="Kontaktný e-mail"&&typeof value==="string")return value.trim().toLowerCase();
+  }
   return value;
 }
 
