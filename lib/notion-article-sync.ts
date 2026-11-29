@@ -145,7 +145,7 @@ function stagedArticlePageOwned(bindings:NotionSyncBindings,page:NotionPage){
   return Boolean(bindings.NOTION_ARTICLES_DATA_SOURCE_ID&&page.parent?.type==="data_source_id"&&
     page.parent.data_source_id&&norm(page.parent.data_source_id)===norm(bindings.NOTION_ARTICLES_DATA_SOURCE_ID));
 }
-function articleEditorialScope(before:ManagedArticle,after:ManagedArticle){
+function articleEditorialScope(before:ManagedArticle,after:ManagedArticle,staged=false){
   const fields:[string,unknown,unknown][]=[
     ["Názov",before.title,after.title],["Perex",before.excerpt,after.excerpt],
     ["Popis na sociálne siete",before.socialCaption??"",after.socialCaption??""],
@@ -154,9 +154,29 @@ function articleEditorialScope(before:ManagedArticle,after:ManagedArticle){
     ["Kredit fotografie",before.imageCredit??"",after.imageCredit??""],
     ["Zdroj obrázka",before.imageCreditUrl??"",after.imageCreditUrl??""],
   ];
+  if(staged)fields.push(["Témy článku",articleTopicNames(before),articleTopicNames(after)]);
   const changed=(a:unknown,b:unknown)=>JSON.stringify(a)!==JSON.stringify(b);
   return {properties:fields.filter(([,a,b])=>changed(a,b)).map(([name])=>name),
     body:changed([before.intro,before.introRichText,before.blocks],[after.intro,after.introRichText,after.blocks])};
+}
+function articleTopicNames(article:ManagedArticle):string[]{
+  return (article.topics??[]).map(topic=>topic.label).sort();
+}
+function notionTopicNames(page:NotionPage):string[]|undefined{
+  if(!Object.hasOwn(page.properties??{},"Témy článku"))return undefined;
+  const raw=page.properties?.["Témy článku"] as Record<string,unknown>|undefined;
+  if(raw?.type!=="multi_select")throw Error("NOTION_ARTICLE_TOPIC_SCHEMA_MISMATCH");
+  return JSON.parse(notionEditorialPropertyText(raw,"multi_select")) as string[];
+}
+async function resolveNotionArticleTopicIds(db:D1Database,names:string[]):Promise<number[]>{
+  const ids:number[]=[];
+  for(const name of names){
+    const row=await db.prepare("SELECT id FROM article_topics WHERE label=? LIMIT 2").bind(name).all<{id:number}>();
+    if(!row.success||row.results.length!==1)throw Error("NOTION_ARTICLE_TOPIC_UNRESOLVED");
+    ids.push(row.results[0].id);
+  }
+  if(new Set(ids).size!==ids.length)throw Error("NOTION_ARTICLE_TOPIC_AMBIGUOUS");
+  return ids;
 }
 function normalizeText(value: string) {
   return value.replace(/\s+/g, " ").trim();
@@ -2045,6 +2065,7 @@ export async function writeBackDraftArticleContentToNotion(args: {
     seoTitle: article.seo?.title ?? "",
     metaDescription: article.seo?.description ?? "",
     socialCaption: article.socialCaption ?? "",
+    ...(staged?{topicNames:articleTopicNames(article)}:{}),
     focusKeyword: article.seo?.focusKeyword ?? "",
     ogTitle: article.seo?.ogTitle ?? "",
     ogDescription: article.seo?.ogDescription ?? "",
@@ -2119,8 +2140,12 @@ export async function writeBackDraftArticleContentToNotion(args: {
       blocks=>blocks?.some(block=>manifestOwned(block)||localPromo(block)));
     if(manifestLane&&(!args.before||args.before.id!==article.id||args.before.slug!==article.slug||args.before.updatedAt===article.updatedAt))
       throw Error("NOTION_ARTICLE_EDITOR_PREIMAGE_REQUIRED");
-    const scope=manifestLane?articleEditorialScope(args.before!,article):undefined;
+    const scope=manifestLane?articleEditorialScope(args.before!,article,staged):undefined;
     if(scope?.properties.includes("Perex")&&!writeExcerpt)throw Error("NOTION_ARTICLE_PEREX_REVIEW_REQUIRED");
+    if(scope?.properties.includes("Témy článku")){
+      const remote=notionTopicNames(page),before=articleTopicNames(args.before!),after=articleTopicNames(article);
+      if(remote===undefined||(JSON.stringify(remote)!==JSON.stringify(before)&&JSON.stringify(remote)!==JSON.stringify(after)))throw Error("NOTION_ARTICLE_TOPIC_CONFLICT");
+    }
     const bodyProjection=scope?.body?stagedNativeArticleProjection(editorProjection):editorProjection;
     const manifestPlan=scope?.body?planStagedArticleManifest(args.before!,article,remoteBlocks,current.blocks??[]):undefined;
     const build=(body:boolean)=>buildNotionEditorialPlan({
@@ -2278,7 +2303,7 @@ export async function writeBackDraftArticleContentToNotion(args: {
   }
   const fields: Record<string, unknown> = {};
   for (const [name, expected] of Object.entries(plan.propertyAfter)) {
-    const type = name === "Názov" ? "title" : name === "Hlavný obrázok URL" ||
+    const type = name === "Témy článku" ? "multi_select" : name === "Názov" ? "title" : name === "Hlavný obrázok URL" ||
       name === "Zdroj obrázka" ? "url" : "rich_text";
     if (!Object.hasOwn(latest.properties ?? {}, name)) throw new Error("NOTION_SCHEMA_CHANGED");
     const value = notionEditorialPropertyText(latest.properties?.[name], type);
@@ -2562,6 +2587,11 @@ export async function ensureFirstArticleNotionCopy(args:{database:D1Database;bin
   const seo=article.seo;
   const values:Record<ArticleNotionSeoKey,string|boolean|null>={seoTitle:seo?.title??"",metaDescription:seo?.description??"",focusKeyword:seo?.focusKeyword??"",canonicalUrl:seo?.canonicalUrl||null,noindex:seo?.noindex??false,ogTitle:seo?.ogTitle??"",ogDescription:seo?.ogDescription??"",ogImageUrl:absolute(seo?.ogImage)};
   for(const [key,definition] of Object.entries(SEO))property(definition.name,definition.type,values[key as ArticleNotionSeoKey]);
+  if(source.properties?.["Témy článku"]){
+    const names=articleTopicNames(article);
+    if(names.length>=25||names.some(name=>!name.trim()||name.includes(",")))throw Error("NOTION_ARTICLE_TOPIC_LABEL_INVALID");
+    property("Témy článku","multi_select",names.map(name=>({name})));
+  }else if(articleTopicNames(article).length)throw Error("NOTION_ARTICLE_TOPIC_SCHEMA_MISMATCH");
   const relations=await articleBreedWorkcopyPageIds(db,bindings,article.relatedBreedIds??[]);
   if(relations.length>=25)throw Error("NOTION_ARTICLE_FIRST_COPY_RELATION_LIMIT");
   property("Prepojené plemená","relation",relations.map(id=>({id})));
@@ -2691,7 +2721,7 @@ async function findUnmappedCanonicalArticle(
 
 const ARTICLE_EDITABLE_AUTHORITY_FIELDS = [
   "title","excerpt","intro","blocks","seoTitle","metaDescription","socialCaption","focusKeyword",
-  "canonicalUrl","noindex","ogTitle","ogDescription","ogImageUrl","imageCredit","relatedBreedIds","category",
+  "canonicalUrl","noindex","ogTitle","ogDescription","ogImageUrl","imageCredit","relatedBreedIds","category","topicIds",
 ] as const;
 type ArticleAuthorityKey=(typeof ARTICLE_EDITABLE_AUTHORITY_FIELDS)[number];
 /**
@@ -2712,6 +2742,7 @@ function articleSignedNotionFields(
     title: "Názov", excerpt: "Perex", socialCaption: "Popis na sociálne siete",
     imageCredit: "Kredit fotografie", relatedBreedIds: "Prepojené plemená",
     category: "Kategória",
+    topicIds: "Témy článku",
   } as const;
   for (const [field, name] of Object.entries(direct)) {
     const prop = propertyRecord(page, name);
@@ -2753,6 +2784,7 @@ function articleApplySignedFields(
         next.readingMinutes = incoming.readingMinutes;
       }
     } else {
+      if(key==="topicIds"&&!edited.has(key))continue;
       (next as Record<string, unknown>)[key] =
         edited.has(key) ? incoming[key] : articleCurrentField(existing, key);
       if (key === "ogImageUrl" && edited.has(key)) next.ogImageKey = incoming.ogImageKey;
@@ -2772,6 +2804,7 @@ function articleCurrentField(existing:ManagedArticle,key:ArticleAuthorityKey):un
     case "ogDescription": return existing.seo?.ogDescription??"";
     case "ogImageUrl": return existing.seo?.ogImage??null;
     case "socialCaption": return existing.socialCaption??"";
+    case "topicIds": return undefined; // Only explicitly mapped topic changes are imported.
     default: return existing[key];
   }
 }
@@ -2958,6 +2991,11 @@ async function syncOneNotionPage(
     ((mapping && signedFields !== null) || existing.relatedBreedIds.length > 0);
   sourcePayload.relatedBreedIds = preserveBreedIds
     ? existing.relatedBreedIds : await resolveNotionArticleBreedIds(database, page, existing?.relatedBreedIds);
+  if(staged&&(!existing||signedFields?.has("topicIds"))){
+    const names=notionTopicNames(page);
+    if(names===undefined&&signedFields?.has("topicIds"))throw Error("NOTION_ARTICLE_TOPIC_SCHEMA_MISMATCH");
+    if(names!==undefined)sourcePayload.topicIds=await resolveNotionArticleTopicIds(database,names);
+  }
   const articleModes = existing && mapping
     ? await readNotionFieldAuthorities(database,"articles") : {};
   // Keep the legacy source projection used in stored receipts. For D1 writes,
