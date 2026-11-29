@@ -1738,6 +1738,19 @@ test("authority reservation across all eight mapped agendas rejects missing raw 
       const identity={agenda,entityId:"1",pageId:"p",field};
       const input={database,identity,historicalBaseline:null,notion:present("new"),psipedia:present("old"),
         authorityBindings:{NOTION_PROFILE_AUTHORITY_MODE:"validated-text"},authorityProperty:raw};
+      const previews=[];
+      const dry={...input,direction:"observe",authorityBindings:{...input.authorityBindings,profileAuthorityPreview:row=>previews.push(row)}};
+      assert.equal(await reserveUnifiedField(dry),null);
+      assert.equal(previews.at(-1).action,"pull");
+      assert.equal(previews.at(-1).wouldClear,false);
+      assert.equal(await reserveUnifiedField({...dry,notion:present(""),authorityProperty:{type:"rich_text",rich_text:[]}}),null);
+      assert.equal(previews.at(-1).action,"pull");
+      assert.equal(previews.at(-1).wouldClear,true);
+      assert.equal(await reserveUnifiedField({...dry,authorityProperty:undefined}),null);
+      assert.equal(previews.at(-1).action,"review");
+      assert.equal(await readUnifiedFieldState(database,identity),null);
+      await assert.rejects(reserveUnifiedField({...dry,direction:"pull"}),/V3_PREVIEW_WRITE_FORBIDDEN/);
+      assert.equal(await readUnifiedFieldState(database,identity),null);
       await assert.rejects(reserveUnifiedField({...input,direction:"push"}),/NOTION_AUTHORITY_PULL_REQUIRED/);
       assert.equal(await reserveUnifiedField({...input,direction:"observe"}),null);
       assert.equal((await readUnifiedFieldState(database,identity)).reason,"NOTION_AUTHORITY_PULL_REQUIRED");
