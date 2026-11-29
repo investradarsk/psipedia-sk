@@ -596,6 +596,36 @@ async function prepareNotionMainImage(
   };
 }
 
+/** V3 signed hero/ALT edits must be independent of other article metadata.
+ * Require a complete URL and Files observation before accepting a clear. */
+async function prepareV3SignedArticleHero(bindings:NotionSyncBindings,page:NotionPage,payload:ManagedArticleInput,existing:ManagedArticle,fields:ReadonlySet<ArticleAuthorityKey>):Promise<PreparedNotionImage>{
+  const hasHero=fields.has("imageUrl"),hasAlt=fields.has("imageAlt");
+  const unchanged:PreparedNotionImage={payload:{...payload,imageUrl:existing.image,imageKey:existing.imageKey,imageAlt:existing.imageAlt},uploadedKey:null,replacedKeys:[]};
+  if(hasAlt){
+    const raw=propertyRecord(page,"Alt text obrázka");
+    if(raw?.type!=="rich_text")throw Error("NOTION_ARTICLE_IMAGE_ALT_SCHEMA_MISMATCH");
+    const alt=notionEditorialPropertyText(raw,"rich_text").trim();
+    if(alt.length>400)throw Error("NOTION_ARTICLE_IMAGE_ALT_LIMIT");
+    unchanged.payload.imageAlt=alt||null;
+  }
+  if(!hasHero)return unchanged;
+  const url=propertyRecord(page,"Hlavný obrázok URL"),files=propertyRecord(page,"Titulný obrázok");
+  if(url?.type!=="url"||files?.type!=="files"||files.has_more===true||!Array.isArray(files.files)||files.files.length>1)
+    throw Error("NOTION_ARTICLE_HERO_INCOMPLETE");
+  notionEditorialPropertyText(url,"url");
+  const source=notionArticleMainImageSource(page);
+  if(!source.url){
+    unchanged.payload={...unchanged.payload,imageUrl:null,imageKey:null,thumbnailImageDisplay:null,detailImageDisplay:null};
+    return unchanged;
+  }
+  // Do not re-upload an existing Psipedia asset simply because its URL was echoed.
+  if(source.kind==="url"&&existing.image&&new URL(existing.image,SITE_URL).href===new URL(source.url,SITE_URL).href)return unchanged;
+  const prepared=await prepareNotionMainImage(bindings,page,unchanged.payload,existing);
+  return {payload:{...unchanged.payload,imageUrl:prepared.payload.imageUrl,imageKey:prepared.payload.imageKey,
+    ...(prepared.payload.imageKey!==existing.imageKey?{thumbnailImageDisplay:null,detailImageDisplay:null}:{})},
+    uploadedKey:prepared.uploadedKey,replacedKeys:[]};
+}
+
 async function cleanupImageKeys(bucket: R2Bucket | undefined, keys: Array<string | null | undefined>) {
   if (!bucket) return;
   const unique = [...new Set(keys.filter((value): value is string => Boolean(value)))];
@@ -2540,6 +2570,9 @@ function manifestOwned(block:ArticleBlock){
   if(block.type==="text"&&((block.richText&&
     (block.richText.content.length!==1||block.richText.content[0]?.type!=="paragraph"))||
     !block.content.trim()||Boolean(block.alignment&&block.alignment!=="left")))return true;
+  // Native Notion image captions cannot encode separate ALT, credit, size
+  // and owned media identity. The existing manifest can preserve them exactly.
+  if(block.type==="image"&&!block.id.startsWith("notion-")&&(block.imageKey||block.credit||block.size==="wide"||block.alt!==(block.caption??"")))return true;
   if(block.type==="quote"&&(block.attribution||block.richText&&
     (block.richText.content.length!==1||block.richText.content[0]?.type!=="blockquote")))return true;
   if((block.type==="tip"||block.type==="warning")&&block.richText&&
@@ -2789,14 +2822,14 @@ const ARTICLE_EDITABLE_AUTHORITY_FIELDS = [
   "title","excerpt","intro","blocks","seoTitle","metaDescription","socialCaption","focusKeyword",
   "canonicalUrl","noindex","ogTitle","ogDescription","ogImageUrl","imageCredit","relatedBreedIds","category","topicIds",
 ] as const;
-type ArticleAuthorityKey=(typeof ARTICLE_EDITABLE_AUTHORITY_FIELDS)[number];
+type ArticleAuthorityKey=(typeof ARTICLE_EDITABLE_AUTHORITY_FIELDS)[number]|"imageUrl"|"imageAlt";
 /**
  * A Notion webhook identifies the latest user action, not a reason to replay
  * unrelated saved fields. The Notion API supplies opaque property IDs.
  * Page-content events change the body; property events change only named cells.
  */
 function articleSignedNotionFields(
-  page: NotionPage, changedPropertyIds?: readonly string[], eventType?: string,
+  page: NotionPage, changedPropertyIds?: readonly string[], eventType?: string,staged=false,
 ): ReadonlySet<ArticleAuthorityKey> | null {
   if (eventType === "page.content_updated")
     return new Set<ArticleAuthorityKey>(["intro", "blocks"]);
@@ -2815,6 +2848,12 @@ function articleSignedNotionFields(
     const id = typeof prop?.id === "string" ? prop.id : "";
     if (ids.has(name) || (id && ids.has(id)))
       changed.add(field as ArticleAuthorityKey);
+  }
+  if(staged){
+    for(const [key,name] of [["imageUrl","Hlavný obrázok URL"],["imageUrl","Titulný obrázok"],["imageAlt","Alt text obrázka"]] as const){
+      const property=propertyRecord(page,name);
+      if(ids.has(name)||typeof property?.id==="string"&&ids.has(property.id))changed.add(key);
+    }
   }
   for (const field of articleSeoSignedChangedFields(page, changedPropertyIds))
     changed.add(field);
@@ -2871,6 +2910,8 @@ function articleCurrentField(existing:ManagedArticle,key:ArticleAuthorityKey):un
     case "ogImageUrl": return existing.seo?.ogImage??null;
     case "socialCaption": return existing.socialCaption??"";
     case "topicIds": return undefined; // Only explicitly mapped topic changes are imported.
+    case "imageUrl": return existing.image;
+    case "imageAlt": return existing.imageAlt??null;
     default: return existing[key];
   }
 }
@@ -2974,7 +3015,7 @@ async function syncOneNotionPage(
   if(staged&&!stagedArticlePageOwned(bindings,page))throw Error("NOTION_ARTICLE_TARGET_UNSAFE");
   if(staged){const pending=await database.prepare("SELECT article_id FROM article_notion_sync m JOIN managed_articles a ON a.id=m.article_id WHERE m.notion_page_id LIKE 'first-copy:%' AND (CAST(m.article_id AS TEXT)=? OR a.slug=?) LIMIT 1").bind(richTextProperty(page,"Psipedia ID"),richTextProperty(page,"Slug")).first();if(pending)throw Error("NOTION_EDITORIAL_WRITEBACK_PENDING");}
   const mapping = await loadMapping(database, page.id);
-  let signedFields = articleSignedNotionFields(page, changedPropertyIds, eventType);
+  let signedFields = articleSignedNotionFields(page, changedPropertyIds, eventType,staged);
   const legacyUnapprovedReady = selectProperty(page, "Stav") === "Ready"
     && !checkboxProperty(page, "Odoslať na Psipedia")
     && richTextProperty(page, "Sync chyba").includes("Prepojený článok už nie je Draft");
@@ -3237,14 +3278,18 @@ async function syncOneNotionPage(
         showUpdated: existing.showUpdated,
         blocks: staged&&signedFields&&!signedFields.has("blocks")?existing.blocks:staged?preserveArticlePromoBlocks((existing.blocks??[]).filter(block=>!mirroredPromoIds.has(block.id)),basePayload.blocks??[]):preserveArticlePromoBlocks(existing.blocks ?? [], basePayload.blocks ?? []),
       };
-      const updated = await updateManagedArticle(existing.id, publishedPayload, SYNC_ACTOR, existing, {
+      const preparedHero=staged&&signedFields&&(signedFields.has("imageUrl")||signedFields.has("imageAlt"))
+        ?await prepareV3SignedArticleHero(bindings,page,publishedPayload,existing,signedFields):{payload:publishedPayload,uploadedKey:null,replacedKeys:[]};
+      let updated:Awaited<ReturnType<typeof updateManagedArticle>>;
+      try{updated = await updateManagedArticle(existing.id, preparedHero.payload, SYNC_ACTOR, existing, {
         updatedAt: existing.updatedAt,
         // Guard the stored lifecycle as well as updated_at. Past-due scheduled
         // content edits must not turn into a reschedule or an accidental publish.
         status: existing.status==="scheduled" ? "scheduled" : undefined,
         allowPastDueScheduledContentEdit: existing.status==="scheduled"&&effectiveArticleStatus(existing.status,existing.publishedAt)==="published",
       });
-      if (!updated) throw new Error("ARTICLE_PUBLISHED_UPDATE_FAILED");
+      }catch(error){await cleanupImageKeys(bindings.BUCKET,[preparedHero.uploadedKey]);throw error;}
+      if (!updated){await cleanupImageKeys(bindings.BUCKET,[preparedHero.uploadedKey]);throw new Error("ARTICLE_PUBLISHED_UPDATE_FAILED");}
       await upsertMapping(database, page, updated.id, contentHash, now,previousReceipt?.promoIds,topicReceipt);
       await updateNotionSyncState(bindings, page.id, {
         state: "Synchronizované", articleId: updated.id, syncedAt: now,
@@ -3274,7 +3319,7 @@ async function syncOneNotionPage(
     const previouslyClearedOg = previousSeo?.ogImageUrl === "" &&
       !urlProperty(page, SEO.ogImageUrl.name) &&
       !existing.seo?.ogImage && !existing.ogImageKey;
-    const prepared = signedFields ? {
+    let prepared = signedFields ? {
       payload: {
         ...preservedPayload,
         imageUrl: existing.image,
@@ -3286,6 +3331,8 @@ async function syncOneNotionPage(
       }, uploadedKey: null, replacedKeys: [],
     } : await prepareNotionMainImage(bindings, page, preservedPayload, existing,
       articleSeoExplicitClears(page, previousSeo).has("ogImageUrl") || previouslyClearedOg);
+    if(staged&&signedFields&&(signedFields.has("imageUrl")||signedFields.has("imageAlt")))
+      prepared=await prepareV3SignedArticleHero(bindings,page,prepared.payload,existing,signedFields);
     let updated: Awaited<ReturnType<typeof updateManagedArticle>> | null = null;
     try {
       updated = await updateManagedArticle(existing.id, prepared.payload, SYNC_ACTOR, existing, { updatedAt: existing.updatedAt, status: "draft" });
