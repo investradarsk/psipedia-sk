@@ -1,3 +1,4 @@
+import { findSimilarArticles } from "@/lib/article-similarity-review";
 import { acknowledgeAdminPublication } from "@/lib/admin-record-lifecycle";
 import { env } from "cloudflare:workers";
 import {
@@ -307,7 +308,11 @@ export async function PUT(request: Request, { params }: RouteProps) {
         notionSteps.draft = { status: "deferred", code: "WAITING_FOR_SEO" };
       }
     }
-    return Response.json({ article, ...(notionEditorialWriteback ? { notionEditorialWriteback } : {}),
+    // Advisory only, after the canonical save: show new title matches immediately.
+    const duplicateCandidates=bindings.DB&&before.title!==article.title
+      ? (await findSimilarArticles(bindings.DB,{id:article.id,title:article.title},{titlesOnly:true}).catch(()=>null))?.candidates
+      : undefined;
+    return Response.json({ article, ...(notionEditorialWriteback ? { notionEditorialWriteback } : {}), duplicateCandidates,
       saveReceipt: articleSaveReceipt(article, notionSteps, lifecycleReceipt, mediaReceipt) });
   } catch (error) {
     return updateErrorResponse(error);

@@ -263,3 +263,24 @@ test("the mapped Help Notion echo uses instant normalization for last-seen dates
   assert.match(source,/agenda === "lost-found" && field === "Naposledy videný"/);
   assert.match(source,/stableAgendaSnapshotJson\(agenda, \{ \[field\]: pageProperty\(verified, field\)/);
 });
+
+test("V3 status reflects inbound field journal while legacy outbound queue is disabled",async()=>{
+  const h=await setup();
+  h.sqlite.exec("ALTER TABLE notion_agenda_sync ADD COLUMN content_hash TEXT DEFAULT ''");
+  h.sqlite.exec(await read("drizzle/0178_notion_unified_field_state.sql"));
+  h.sqlite.exec(await read("drizzle/0145_notion_webhook_inbox.sql"));
+  Object.assign(h.bindings,{NOTION_PROFILE_AUTHORITY_MODE:"validated-text",NOTION_EVENTS_HELP_BIDIRECTIONAL_SYNC_ENABLED:"true",NOTION_TARGETED_ADMIN_WRITEBACK_ENABLED:"false",NOTION_UNIFIED_FIELD_SYNC_ENABLED:"true"});
+  const status=()=>h.api.readHelpNotionWritebackStatus(h.db,h.bindings,"adoptions",7);
+  assert.equal(await status(),"pending");
+  h.sqlite.exec("INSERT INTO notion_unified_field_state(agenda,entity_id,notion_page_id,field_key,status,updated_at) VALUES('adoptions','7','page-1','Meno','SYNCED','2026-11-29')");
+  await queue(h,"Max","Maxík");
+  assert.equal(await status(),"synced","legacy queue must not determine V3 status");
+  h.sqlite.exec("UPDATE notion_agenda_sync SET content_hash='INBOUND_ID_PENDING'");
+  assert.equal(await status(),"pending");
+  h.sqlite.exec("UPDATE notion_agenda_sync SET content_hash=''");
+  h.sqlite.exec("UPDATE notion_unified_field_state SET status='REVIEW'");
+  assert.equal(await status(),"review");
+  h.state.locked=true;
+  assert.equal(await status(),"disabled");
+  h.sqlite.close();
+});

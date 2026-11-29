@@ -61,18 +61,26 @@ export async function readHelpNotionWritebackStatus(
 ): Promise<HelpNotionWritebackState> {
   if (!AGENDAS.has(agenda) || !Number.isSafeInteger(entityId) || entityId <= 0)
     throw Error("HELP_OUTBOX_BAD_IDENTITY");
-  if (bindings.NOTION_PROFILE_AUTHORITY_MODE==="validated-text") return "disabled";
-  if (bindings.NOTION_TARGETED_ADMIN_WRITEBACK_ENABLED !== "true") return "disabled";
+  const v3=bindings.NOTION_PROFILE_AUTHORITY_MODE==="validated-text";
+  if (v3 ? !["true","1"].includes((bindings.NOTION_EVENTS_HELP_BIDIRECTIONAL_SYNC_ENABLED??"").trim().toLowerCase())
+         : bindings.NOTION_TARGETED_ADMIN_WRITEBACK_ENABLED !== "true") return "disabled";
   if (await isAdminNotionSyncLocked(database, agenda, entityId)) return "disabled";
   const mapped = await database.prepare(
-    "SELECT notion_page_id FROM notion_agenda_sync WHERE agenda=? AND entity_id=? LIMIT 1",
-  ).bind(agenda, entityId).first<{ notion_page_id: string }>();
+    "SELECT notion_page_id"+(v3?",content_hash":"")+" FROM notion_agenda_sync WHERE agenda=? AND entity_id=? LIMIT 1",
+  ).bind(agenda, entityId).first<{ notion_page_id: string;content_hash?:string }>();
   if (!mapped) return "unlinked";
   try {
-    const row = await database.prepare(
-      "SELECT status FROM notion_help_admin_writeback_outbox WHERE agenda=? AND entity_id=? LIMIT 1",
-    ).bind(agenda, entityId).first<{ status: string }>();
-    if (row) return row.status === "REVIEW" ? "review" : "pending";
+    // V3 intentionally disables legacy outbound content writes, not inbound sync.
+    // Read its actual identity receipt and field journal instead of old outbox rows.
+    if(v3){
+      if(mapped.content_hash==="INBOUND_ID_PENDING")return "pending";
+      if(bindings.NOTION_UNIFIED_FIELD_SYNC_ENABLED!=="true")return "setup";
+    }else{
+      const row = await database.prepare(
+        "SELECT status FROM notion_help_admin_writeback_outbox WHERE agenda=? AND entity_id=? LIMIT 1",
+      ).bind(agenda, entityId).first<{ status: string }>();
+      if (row) return row.status === "REVIEW" ? "review" : "pending";
+    }
     // An empty outbound queue says nothing about a failed inbound webhook
     // or the V2 field journal. Only current mapped observations count.
     if(bindings.NOTION_UNIFIED_FIELD_SYNC_ENABLED==="true"){
