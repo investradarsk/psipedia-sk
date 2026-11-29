@@ -62,6 +62,19 @@ function same(a: unknown, b: unknown): boolean {
   }).kind === "UNCHANGED";
 }
 
+/** D1 adoption enums encode an unspecified choice as UNKNOWN, not SQL NULL.
+ * Only these explicitly mapped choices have this equivalence. Never coerce
+ * numbers, other text fields, missing observations or invalid enum values. */
+const adoptionUnknownChoices = new Set([
+  "Pohlavie", "Veľkosť", "Aktivita", "Vhodný k deťom", "Vhodný k psom",
+  "Vhodný k mačkám", "Vhodný k iným zvieratám", "Očkovanie",
+]);
+export function normalizeProfileSyncValue(identity: FieldIdentity, value: unknown): unknown {
+  if(identity.agenda==="adoptions" && adoptionUnknownChoices.has(identity.field) &&
+      typeof value==="string" && !value.trim()) return "UNKNOWN";
+  return value;
+}
+
 function blank(value: unknown) {
   return value == null || (typeof value === "string" && !value.trim()) ||
     (Array.isArray(value) && value.length === 0);
@@ -127,7 +140,7 @@ export function decideUnifiedField(input: {
     if (authority.owner !== "notion") return review("LOCKED");
     if (authority.fieldAllowed !== true) return review("PROTECTED_FIELD");
     if (authority.notionValidated !== true) return review("INVALID_NOTION_FIELD");
-    const n = input.notion.value, p = input.psipedia.value;
+    const n = normalizeProfileSyncValue(input.identity,input.notion.value), p = normalizeProfileSyncValue(input.identity,input.psipedia.value);
     // A validated blank is authoritative, just like false, zero or a list.
     // No normal profile-content push is permitted in this mode.
     return same(n, p) ? { action: "unchanged", value: p } : { action: "pull", value: n };
