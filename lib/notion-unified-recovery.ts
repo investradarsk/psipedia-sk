@@ -41,7 +41,7 @@ async function fields(database:D1Database,agenda:UnifiedSyncAgenda,id:number,v3=
     case "events":return [...EVENT_NOTION_PATHS].sort();
     case "eshops":return Object.keys(ESHOP_V2_FIELDS).sort();
     case "organizations":return [...Object.keys(ORGANIZATION_V2_COLUMNS),...Object.keys(ORGANIZATION_LOCATION_V2_COLUMNS)].sort();
-    case "adoptions":return Object.keys(ADOPTION_V2_FIELDS).sort();
+    case "adoptions":return [...Object.keys(ADOPTION_V2_FIELDS),...(v3?["Galéria"]:[])].sort();
     case "lost-found":return Object.keys(LOST_FOUND_V2_FIELDS).sort();
     case "help-cases":return [...Object.keys(HELP_CASE_V2_FIELDS),...Object.keys(HELP_CASE_V2_SEO)].sort();
   }
