@@ -47,19 +47,10 @@ export async function reserveUnifiedField(input: {
     const decision=decideUnifiedField({identity,baseline:null,notion:input.notion,psipedia:input.psipedia,profileAuthority:authority});
     if(old?.status==="PENDING"){
       const age=Date.now()-Date.parse(old.updatedAt);
+      // An active writer keeps its reservation. Once expired, the same CAS
+      // below replaces the old version from fresh, validated observations.
+      // V3 never replays an old payload: Notion is the current authority.
       if(!Number.isFinite(age)||age<600_000)throw Error("UNIFIED_FIELD_PENDING_RECOVERY");
-      // Resolve uncertain earlier writes only from fresh equality. A new
-      // observation on a later attempt can then obtain a new pull reservation.
-      const equal=decision.action==="unchanged";
-      const recovered=await writeUnifiedFieldState(database,identity,old.version,{
-        baselineVersion:equal?crypto.randomUUID():old.baselineVersion,
-        baseline:equal?decision.value:old.baseline,notion:equal?decision.value:old.notion,psipedia:equal?decision.value:old.psipedia,
-        notionEdit:undefined,psipediaEdit:undefined,status:equal?"SYNCED":"REVIEW",
-        reason:equal?null:"RECOVERY_DIVERGED",
-      });
-      if(recovered===null)throw Error("UNIFIED_FIELD_CONCURRENT_RECOVERY");
-      if(equal)return null;
-      throw Error("UNIFIED_FIELD_RECOVERY_DIVERGED");
     }
     const unchanged=decision.action==="unchanged";
     const allowed=decision.action==="pull"&&input.direction==="pull";
