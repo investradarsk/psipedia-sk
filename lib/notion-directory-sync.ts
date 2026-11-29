@@ -1,3 +1,4 @@
+import { prepareGoogleSourceGeoInvalidation, reconcileGeoAfterSourceMutation } from "./geo-store";
 import { findDirectoryInboundDuplicate, type DirectoryAuditRow } from "./directory-duplicate-audit.ts";
 import { rotateNotionDiscovery, mergeNotionDiscovery } from "./notion-discovery-cursor.ts";
 import { directoryAuthorityWriteGuard, profileAuthorityTextFieldAllowed } from "./notion-profile-authority.ts";
@@ -141,6 +142,7 @@ type GeoMirrorRow = {
   google_place_id: string | null;
   google_place_source_fingerprint: string | null;
   google_maps_action: string | null;
+  manual_override: number;
   updated_at: string | null;
 };
 
@@ -507,7 +509,7 @@ function date(value: string | null | undefined) {
 async function loadGeoMirror(database: D1Database, profileId: number) {
   return database.prepare(`
     SELECT geocode_status, latitude, longitude, provider, source_fingerprint,
-           google_place_id, google_place_source_fingerprint, updated_at,
+           google_place_id, google_place_source_fingerprint, updated_at, manual_override,
            (SELECT m.action FROM moderation_events m
             WHERE m.resource_type = 'GEO_POINT'
               AND m.subject_id = CAST(geo_points.id AS TEXT)
@@ -1612,7 +1614,7 @@ async function saveBreederEditorialValue(
   // legacy "Služby" text must not be written by any editorial event.
   if (path === "services" && isDirectoryEventPilotCategory(current.category))
     throw new Error("DIRECTORY_PILOT_LEGACY_SERVICES_READ_ONLY");
-  const raw = breederReadPath(desired, path);
+  const raw = reservation?.profileAuthority?reservation.value:breederReadPath(desired, path);
   const value = typeof raw === "string" ? raw : "";
   // The name is identity-critical; other editorial fields may be cleared.
   if (path === "name" && !value.trim()) throw new Error("DIRECTORY_NAME_REQUIRED");
@@ -1672,6 +1674,8 @@ async function saveBreederEditorialValue(
   }
   if (breederSearchFields.has(path)) {
     const next = desired as unknown as EditableDirectorySnapshot;
+    // Search follows the actual normalized region selected for the SQL write.
+    if(path==="region")next.region=value;
     assignments.push("search_text = ?");
     params.push(normalizeDirectorySearchText([
       next.name, next.excerpt, next.description,
@@ -1685,6 +1689,10 @@ async function saveBreederEditorialValue(
   const previous = Date.parse(current.updatedAt);
   const now = new Date(Math.max(Date.now(), Number.isFinite(previous) ? previous + 1 : 0)).toISOString();
   const guard=reservation?.profileAuthority?directoryAuthorityWriteGuard(reservation,current.id,path):{sql:"",params:[]};
+  const locationWrite=reservation?.profileAuthority===true&&UNIFIED_DIRECTORY_LOCATION_FIELDS.has(path);
+  const geo=locationWrite?await prepareGoogleSourceGeoInvalidation("DIRECTORY_PROFILE",current.id,database,undefined,{sql:"SELECT 1 FROM directory_profiles WHERE id=? AND updated_at=?",args:[current.id,now]}):null;
+  if(locationWrite&&(current.serviceAddressConfirmation==="CONFIRMED_SERVICE_LOCATION"||geo?.current?.manualOverride))throw Error("DIRECTORY_UNIFIED_PROTECTED_FIELD");
+  const locationGuard=geo?" AND COALESCE(service_address_confirmation,'')<>'CONFIRMED_SERVICE_LOCATION' AND NOT EXISTS(SELECT 1 FROM geo_points g WHERE g.directory_profile_id=directory_profiles.id AND (g.manual_override=1 OR (length(trim(COALESCE(g.google_place_id,'')))>0 AND g.google_place_source_fingerprint=g.source_fingerprint))) AND "+geo.sourceGuard:"";
   const guardedCategory = current.category === "chovatelske-stanice"
     ? "category = 'chovatelske-stanice'" : "category = ?";
   const categoryArg = current.category === "chovatelske-stanice" ? [] : [current.category];
@@ -1693,8 +1701,8 @@ async function saveBreederEditorialValue(
     (assignments.length ? assignments.join(", ") + ", " : "") +
     "updated_at = ?, updated_by = ? " +
     "WHERE id = ? AND " + guardedCategory + " AND status <> 'archived' " +
-    "AND updated_at = ?" + guard.sql + " RETURNING id",
-  ).bind(...params, now, SYSTEM_ACTOR, current.id, ...categoryArg, current.updatedAt,...guard.params);
+    "AND updated_at = ?" + guard.sql + locationGuard + " RETURNING id",
+  ).bind(...params, now, SYSTEM_ACTOR, current.id, ...categoryArg, current.updatedAt,...guard.params,...(geo?.sourceGuardArgs??[]));
   // Notion field-events must update the EXACT 0173 SQL owner inside the same
   // D1 transaction as the guarded profile revision. Otherwise a fresh Notion SEO
   // / qualification edit would be hidden by the now SQL-first public/Admin
@@ -1726,7 +1734,7 @@ async function saveBreederEditorialValue(
     }),
   ];
   let saved:{id:number}|null = null;
-  if(mirror.length){
+  if(mirror.length||geo){
     // A stale CAS must abort the entire D1 batch, including sidecar writes.
     // The intentionally invalid json_extract fails the transaction when the
     // canonical UPDATE affected no row.
@@ -1734,10 +1742,12 @@ async function saveBreederEditorialValue(
       "SELECT CASE WHEN changes()=1 THEN 1 ELSE json_extract('DIRECTORY_FIELD_CAS_CONFLICT','$.invalid') END AS verified"
     );
     const responses=await database.batch([canonical,verify,
-      ...mirror.map(entry=>database.prepare(entry.sql).bind(...entry.bindings))]);
+      ...mirror.map(entry=>database.prepare(entry.sql).bind(...entry.bindings)),...(geo?.invalidation?[geo.invalidation]:[])]);
+    if(responses.some(response=>!response.success)||geo?.invalidation&&responses.at(-1)?.meta.changes!==1)throw Error("DIRECTORY_LOCATION_ATOMIC_WRITE_FAILED");
     saved=(responses[0]?.results?.[0]??null) as {id:number}|null;
   } else saved=await canonical.first<{id:number}>();
   if (!saved) throw new Error("BREEDER_FIELD_WRITE_CONFLICT");
+  if(geo)await reconcileGeoAfterSourceMutation({targetType:"DIRECTORY_PROFILE",targetId:current.id,actorRef:SYSTEM_ACTOR,actorType:"SYSTEM",expectedGeoRevision:geo.current?geo.now:null},database);
   const updated = await getManagedDirectoryProfileById(current.id, database);
   if (!updated) throw new Error("BREEDER_FIELD_RELOAD_FAILED");
   return updated;
@@ -2076,7 +2086,7 @@ async function syncUnifiedDirectoryEditorialFields(input: {
     const confirmedPlace = Boolean(geo?.google_place_id && geo.google_place_source_fingerprint &&
       geo.source_fingerprint && geo.google_place_source_fingerprint === geo.source_fingerprint);
     if (path === "seo.noindex" || (UNIFIED_DIRECTORY_LOCATION_FIELDS.has(path) &&
-        (confirmedPlace || current.serviceAddressConfirmation === "CONFIRMED_SERVICE_LOCATION")))
+        (confirmedPlace || geo?.manual_override===1 || current.serviceAddressConfirmation === "CONFIRMED_SERVICE_LOCATION")))
       throw Error("DIRECTORY_UNIFIED_PROTECTED_FIELD");
     return { current, page, mapping, geo, sourceImageUrl, canonical, remote,
       notion: directoryUnifiedObservation(remote, path, directoryUnifiedPropertyPresent(page, path)),
