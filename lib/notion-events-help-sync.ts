@@ -1,6 +1,7 @@
 import { upsertCanonicalPossibleDuplicateFlag, type CanonicalDraftEntityType } from "./canonical-draft-flags.ts";
 import { profileDuplicateReason } from "./profile-duplicate-review.ts";
 import { ensureFirstProfileNotionCopy, acknowledgeInboundProfileIdentity, PROFILE_INBOUND_ID_PENDING } from "./notion-profile-first-create.ts";
+import { adoptionGalleryNotionProperty } from "./notion-profile-owned-media.ts";
 import { recoverHelpV2Field } from "./notion-help-v2-field-transport.ts";
 import { recoverOrganizationV2Field } from "./notion-organization-field-v2.ts";
 import { HELP_CASE_V2_PROTECTED, helpCaseV2Kind } from "./notion-help-case-v2-contract.ts";
@@ -928,6 +929,11 @@ async function syncAgenda(input: {
             if(!revision)throw Error("PROFILE_FIRST_CREATE_REVISION_MISSING");
             const values={...current.properties,...systemProperties(current,revision)};
             const properties=encodeProperties(values,schema);
+            if(agenda==="adoptions"){
+              if(propertyType(schema["Galéria"])!=="files")throw Error("ADOPTION_GALLERY_SCHEMA_MISSING");
+              const row=await input.database.prepare("SELECT gallery_json FROM adoption_dogs WHERE id=? AND updated_at=?").bind(entityId,revision).first<{gallery_json:string}>();
+              properties["Galéria"]=adoptionGalleryNotionProperty(row?.gallery_json);
+            }
             if(agendaEditableFields[agenda].some(name=>!Object.hasOwn(values,name)||!Object.hasOwn(properties,name)))throw Error("PROFILE_FIRST_CREATE_SCHEMA_INCOMPLETE");
             return {revision,hash:await snapshotHash(agenda,editableSnapshot(agenda,current.properties,schema)),properties,
               reviewed:await isAdminNotionSyncLocked(input.database,agenda,entityId)};
@@ -2792,6 +2798,11 @@ export async function unlockReviewedEventsHelpProfile(input:{
     if(required.some(name=>!schema[name]||!Object.hasOwn(values,name)||values[name]===undefined))
       throw Error("REVIEW_UNLOCK_SCHEMA_INCOMPLETE");
     const desired=encodeProperties(values,schema);
+    if(agenda==="adoptions"){
+      if(propertyType(schema["Galéria"])!=="files")throw Error("ADOPTION_GALLERY_SCHEMA_MISSING");
+      const row=await db.prepare("SELECT gallery_json FROM adoption_dogs WHERE id=? AND updated_at=?").bind(id,local.updated_at).first<{gallery_json:string}>();
+      desired["Galéria"]=adoptionGalleryNotionProperty(row?.gallery_json);
+    }
     if(required.some(name=>!Object.hasOwn(desired,name))||propertyType(schema["Odkontrolované"])!=="checkbox")
       throw Error("REVIEW_UNLOCK_ENCODING_INCOMPLETE");
     const hash=await snapshotHash(agenda,editableSnapshot(agenda,source.properties,schema));
