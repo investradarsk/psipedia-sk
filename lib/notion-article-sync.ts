@@ -1435,6 +1435,46 @@ async function articleBreedWorkcopyPageIds(
   return result;
 }
 
+/** Prove that an unacknowledged Admin revision already exists remotely.
+ * No mutation or timestamp alone can establish equality; require complete
+ * body, manifest, mapped properties, SEO and placement. The caller still
+ * checks the canonical revision and journal before advancing the receipt. */
+async function assertRestoredArticleProjection(db:D1Database,bindings:NotionSyncBindings,article:ManagedArticle,page:NotionPage,blocks:NotionBlock[],previousSeo:ArticleSeoRemoteValues|null){
+  if(page.archived||page.in_trash||!stagedArticlePageOwned(bindings,page)||
+     richTextProperty(page,"Psipedia ID")!==String(article.id)||richTextProperty(page,"Slug")!==article.slug||
+     !articleEditorialPageApproved(bindings,article.status,page))throw Error("NOTION_ARTICLE_IDENTITY_CONFLICT");
+  const placement=notionArticleBreedPlacement(article);
+  if(!placement||!notionArticlePageMatchesPlacement(page,placement))throw Error("NOTION_ARTICLE_CATEGORY_IDENTITY_CONFLICT");
+  const expectedRelations=(await articleBreedWorkcopyPageIds(db,bindings,article.relatedBreedIds??[])).map(normalizedNotionPageId).sort();
+  const actualRelations=notionArticleBreedPageIds(page,true);
+  if(actualRelations===null||JSON.stringify(actualRelations.sort())!==JSON.stringify(expectedRelations))throw Error("NOTION_ARTICLE_BREED_RELATION_INVALID");
+  const names=notionTopicNames(page);
+  if(names===undefined||JSON.stringify(names)!==JSON.stringify(articleTopicNames(article)))throw Error("NOTION_ARTICLE_TOPIC_CONFLICT");
+  let image=article.image??null;
+  const hero=notionArticleMainImageSource(page);
+  if(article.imageKey&&hero.url&&bindings.BUCKET){
+    const object=await bindings.BUCKET.head(article.imageKey);
+    if(object?.customMetadata?.notionSourceHash===await sha256(hero.identity))image=hero.kind==="file"?null:hero.url;
+  }
+  if(hero.kind==="file"&&image!==null)throw Error("NOTION_ARTICLE_IMAGE_UNVERIFIED");
+  const seo=article.seo;
+  const absolute=(v:string|null|undefined)=>v?.startsWith("/")?SITE_URL+v:v??"";
+  const values:Record<ArticleNotionSeoKey,string|boolean>={seoTitle:seo?.title??"",metaDescription:seo?.description??"",focusKeyword:seo?.focusKeyword??"",canonicalUrl:seo?.canonicalUrl??"",noindex:seo?.noindex??false,ogTitle:seo?.ogTitle??"",ogDescription:seo?.ogDescription??"",ogImageUrl:absolute(seo?.ogImage)};
+  for(const [key,def] of Object.entries(SEO)){
+    const raw=propertyRecord(page,def.name);
+    if(!raw||raw.type!==def.type||raw.has_more===true)throw Error("NOTION_ARTICLE_PROPERTY_INCOMPLETE");
+    const actual=def.type==="checkbox"?raw.checkbox:notionEditorialPropertyText(raw,def.type);
+    if(actual!==values[key as ArticleNotionSeoKey])throw Error("NOTION_ARTICLE_SEO_CONFLICT");
+  }
+  const projection=stagedNativeArticleProjection({...article,blocks:article.blocks??[],image,topicNames:articleTopicNames(article),seoTitle:seo?.title??"",metaDescription:seo?.description??"",focusKeyword:seo?.focusKeyword??""});
+  const selected=selectNotionArticleBodyBlocks(blocks,hasCompletePublicPhotoCredit(article.imageCredit,article.imageCreditUrl));
+  const plan=buildNotionEditorialPlan({article:projection,remoteBlocks:selected,pageProperties:page.properties??{},siteUrl:SITE_URL,perex:article.excerpt,seoFields:[],allowNonDraft:true,
+    scope:{body:true,properties:["Názov","Perex","Popis na sociálne siete","Hlavný obrázok URL","Alt text obrázka","Kredit fotografie","Zdroj obrázka","Témy článku"]}});
+  const incoming=notionPageToManagedArticleInput(page,blocks,article,previousSeo);
+  if(plan.blocks.length||Object.keys(plan.properties).length||
+     JSON.stringify(manifestLayout(incoming.blocks??[]))!==JSON.stringify(manifestLayout(article.blocks??[])))throw Error("NOTION_ARTICLE_PROJECTION_DIFFERS");
+}
+
 async function notionArticlePageContentHash(
   page: NotionPage, blocks: NotionBlock[],
   existing: ExistingNotionArticlePlacement,
@@ -2107,7 +2147,12 @@ export async function writeBackDraftArticleContentToNotion(args: {
   } else {
     const remoteBlocks = await getPageBlocks(args.bindings, page.id);
     if(staged&&(!args.before||args.before.id!==article.id||args.before.slug!==article.slug||args.before.updatedAt===article.updatedAt))throw Error("NOTION_ARTICLE_EDITOR_PREIMAGE_REQUIRED");
-    if(staged&&args.before!.updatedBy!==SYNC_ACTOR&&(!mapping.last_synced_at||!Number.isFinite(Date.parse(mapping.last_synced_at))||!Number.isFinite(Date.parse(args.before!.updatedAt))||Date.parse(args.before!.updatedAt)>Date.parse(mapping.last_synced_at)))throw Error("ADMIN_UNACKNOWLEDGED_EDITORIAL_REVISION");
+    if(staged&&args.before!.updatedBy!==SYNC_ACTOR&&(!mapping.last_synced_at||!Number.isFinite(Date.parse(mapping.last_synced_at))||!Number.isFinite(Date.parse(args.before!.updatedAt))||Date.parse(args.before!.updatedAt)>Date.parse(mapping.last_synced_at))){
+      // A failed preflight followed by an editor restore must not poison all
+      // subsequent saves. Re-prove the entire preimage, not only its hash.
+      try{await assertRestoredArticleProjection(args.database,args.bindings,args.before!,page,remoteBlocks,decodeArticleSeoReceipt(mapping.content_hash).seo);}
+      catch{throw Error("ADMIN_UNACKNOWLEDGED_EDITORIAL_REVISION");}
+    }
     const current = notionPageToManagedArticleInput(page, remoteBlocks, staged?args.before:article,
       decodeArticleSeoReceipt(mapping.content_hash).seo);
     const currentContentHash = await sha256(JSON.stringify({
@@ -2924,7 +2969,23 @@ async function syncOneNotionPage(
   const previousSeo = mapping ? decodeArticleSeoReceipt(mapping.content_hash).seo : null;
   const mappedExisting = mapping ? await getManagedArticleById(Number(mapping.article_id)) : null;
   if(staged&&mapping&&mappedExisting&&richTextProperty(page,"Psipedia ID")!==String(mappedExisting.id))throw Error("NOTION_ARTICLE_IDENTITY_CONFLICT");
-  if(staged&&mapping&&mappedExisting&&mappedExisting.updatedBy!==SYNC_ACTOR&&(!Number.isFinite(Date.parse(mapping.last_synced_at))||!Number.isFinite(Date.parse(mappedExisting.updatedAt))||Date.parse(mappedExisting.updatedAt)>Date.parse(mapping.last_synced_at)))throw Error("ADMIN_UNACKNOWLEDGED_EDITORIAL_REVISION");
+  if(staged&&mapping&&mappedExisting&&mappedExisting.updatedBy!==SYNC_ACTOR&&(!Number.isFinite(Date.parse(mapping.last_synced_at))||!Number.isFinite(Date.parse(mappedExisting.updatedAt))||Date.parse(mappedExisting.updatedAt)>Date.parse(mapping.last_synced_at))){
+    const freshBlocks=await getPageBlocks(bindings,page.id);
+    try{await assertRestoredArticleProjection(database,bindings,mappedExisting,page,freshBlocks,previousSeo);}
+    catch{throw Error("ADMIN_UNACKNOWLEDGED_EDITORIAL_REVISION");}
+    const hash=await notionArticlePageContentHash(page,freshBlocks,mappedExisting,previousSeo);
+    // Re-read remote identity/content and canonical revision before the receipt.
+    const latest=await notionRequest<NotionPage>(bindings,"/pages/"+encodeURIComponent(page.id));
+    const latestBlocks=await getPageBlocks(bindings,page.id);
+    if(latest.id!==page.id||latest.last_edited_time!==page.last_edited_time||JSON.stringify(latest.properties)!==JSON.stringify(page.properties)||
+      JSON.stringify(latestBlocks)!==JSON.stringify(freshBlocks))throw Error("ADMIN_UNACKNOWLEDGED_EDITORIAL_REVISION");
+    const now=new Date().toISOString();
+    const acknowledged=await database.prepare("UPDATE article_notion_sync SET content_hash=?,notion_last_edited_time=?,last_synced_at=?,updated_at=? WHERE notion_page_id=? AND article_id=? AND content_hash=? AND EXISTS(SELECT 1 FROM managed_articles WHERE id=? AND updated_at=? AND status=?) AND NOT EXISTS(SELECT 1 FROM article_notion_editorial_outbox WHERE article_id=?)")
+      .bind(encodeArticleSeoReceipt(hash,page),page.last_edited_time??null,now,now,page.id,mappedExisting.id,mapping.content_hash,mappedExisting.id,mappedExisting.updatedAt,mappedExisting.status,mappedExisting.id).run();
+    if(acknowledged.meta?.changes!==1)throw Error("ADMIN_UNACKNOWLEDGED_EDITORIAL_REVISION");
+    await updateNotionSyncState(bindings,page.id,{state:"Synchronizované",articleId:mappedExisting.id,syncedAt:now});
+    return "unchanged";
+  }
   if (mappedExisting && signedFields && signedFields.size === 0) return "unchanged";
   // A past-due scheduled article is public but intentionally remains "scheduled"
   // in D1. Permit inbound editorial edits only for its verified published Notion
