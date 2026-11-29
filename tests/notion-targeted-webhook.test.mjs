@@ -562,3 +562,17 @@ test("V3 directory webhook skips Admin-owned noindex without rejecting changed s
   assert.ok(sync.includes('if (path === "seo.noindex" || (UNIFIED_DIRECTORY_LOCATION_FIELDS.has(path)'));
   assert.ok(sync.includes('filter(path=>path!=="seo.noindex"&&'));
 });
+
+// The production incident left valid D1 mappings with pending identity receipts.
+// Both scheduled and targeted paths must retry acknowledgement without new inserts.
+test("V3 pending profile identities bypass legacy import and field-only shortcuts", async () => {
+  const directory = await readFile(new URL("../lib/notion-directory-sync.ts", import.meta.url), "utf8");
+  const dispatch = await readFile(new URL("../lib/notion-webhook-dispatch.ts", import.meta.url), "utf8");
+  assert.ok(directory.includes("WHERE content_hash=? ORDER BY updated_at LIMIT 20"));
+  assert.ok(directory.includes("mapped&&mapped.content_hash!==PROFILE_INBOUND_ID_PENDING"));
+  assert.ok(directory.includes("!(staged&&mapping?.content_hash===PROFILE_INBOUND_ID_PENDING)"));
+  const target = directory.slice(directory.indexOf("if (input.targetProfileId !== undefined) {"),directory.indexOf("// Pending unlocks have no live Notion baseline"));
+  assert.ok(target.indexOf("await acknowledgeStagedDirectoryDraft") < target.indexOf("await syncMappedPage"));
+  assert.ok(target.includes("await acknowledgeStagedDirectoryDraft"));
+  assert.ok(dispatch.includes("mapping.content_hash===PROFILE_INBOUND_ID_PENDING"));
+});

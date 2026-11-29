@@ -12,6 +12,7 @@ import { syncEventNotionFields } from "@/lib/notion-event-field-sync";
 import { runNotionFacebookImagesSync, NOTION_FACEBOOK_IMAGES_SOURCE_ID } from "@/lib/notion-facebook-images-sync";
 import { notionRequest, type NotionPage, type NotionSyncBindings } from "@/lib/notion-sync-shared";
 import { notionPageBelongsToDataSource } from "@/lib/notion-sync-page-ownership";
+import { PROFILE_INBOUND_ID_PENDING } from "@/lib/notion-profile-first-create";
 
 /** Targeted, owner-verified reconciliation for a single signed Notion page event. */
 
@@ -82,9 +83,9 @@ export async function dispatchNotionPageChange(event: WebhookEvent, bindings: We
      notionPageBelongsToDataSource(page,bindings.NOTION_EVENTS_DATA_SOURCE_ID!) &&
      event.type==="page.properties_updated" && event.data?.updated_properties?.length){
     const mapping=await bindings.DB.prepare(
-      "SELECT event_id FROM event_notion_sync WHERE notion_page_id=? LIMIT 1"
-    ).bind(page.id).first<{event_id:number}>();
-    if(mapping)return syncEventNotionFields({
+      "SELECT event_id,content_hash FROM event_notion_sync WHERE notion_page_id=? LIMIT 1"
+    ).bind(page.id).first<{event_id:number;content_hash:string}>();
+    if(mapping&&!(bindings.NOTION_PROFILE_AUTHORITY_MODE==="validated-text"&&mapping.content_hash===PROFILE_INBOUND_ID_PENDING))return syncEventNotionFields({
       database:bindings.DB,bindings,page,updatedPropertyIds:event.data.updated_properties,
     });
   }
