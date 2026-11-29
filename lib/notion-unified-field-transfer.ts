@@ -2,7 +2,7 @@ import { getDirectoryFilterDefinition, normalizeDirectoryFilterValue } from "./d
 import { resolveBreederRelationText, sameBreederRelationIds, type BreederNameOption } from "./breeder-relation-text.ts";
 import { verifiedBreedStructuredProperty, breedStructuredAuthorityFields } from "./notion-breed-structured-authority.mjs";
 import { BREED_NOTION_SCHEMA } from "./notion-breed-property-registry.ts";
-import { decideUnifiedField, isConfirmedBlankPush, normalizeProfileSyncValue, type FieldIdentity, type FieldObservation, type ScopedFieldEdit, type ProfileAuthorityContext } from "./notion-unified-field-sync.ts";
+import { decideUnifiedField, isConfirmedBlankPush, normalizeProfileSyncValue, isBreedRatingField, type FieldIdentity, type FieldObservation, type ScopedFieldEdit, type ProfileAuthorityContext } from "./notion-unified-field-sync.ts";
 import { readProfileAuthorityOwner, profileAuthorityEnabled, profileAuthorityTextFieldAllowed, type ProfileAuthorityBindings } from "./notion-profile-authority.ts";
 import { readUnifiedFieldState, writeUnifiedFieldState } from "./notion-unified-field-state.ts";
 
@@ -248,6 +248,8 @@ export function isVerifiedAuthorityProperty(raw:unknown,observed:FieldObservatio
   if(identity?.agenda==="adoptions"&&normalizeProfileSyncValue(identity,"")==="UNKNOWN"&&
       !["select","status","rich_text"].includes(type))return false;
   const value=prop[type];
+  if(identity&&isBreedRatingField(identity))return type==="number"&&
+    (value===null||(typeof value==="number"&&Number.isInteger(value)&&value>=0&&value<=5))&&value===observed.value;
   const text=(v:unknown)=>typeof v==="string"?v.replace(/\r\n?/g,"\n").trim():null;
   if(type==="rich_text")return isVerifiedAuthorityText(raw,observed);
   if(type==="title")return isVerifiedAuthorityText({...prop,type:"rich_text",rich_text:value},observed);
