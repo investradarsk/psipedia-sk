@@ -65,6 +65,16 @@ export function sameNotionProperty(remote: unknown, desired: unknown): boolean {
     const a=ids(old.relation),b=ids(next.relation);
     return a!==null&&b!==null&&JSON.stringify(a)===JSON.stringify(b);
   }
+  if("files" in next){
+    if(old.type!=="files"||old.has_more===true)return false;
+    const urls=(value:unknown)=>{
+      if(!Array.isArray(value)||value.length>20)return null;
+      const entries=value.map(item=>{const r=obj(item);return r?.type==="external"?obj(r.external)?.url:null;});
+      return entries.every(url=>typeof url==="string"&&url.startsWith("https://"))&&new Set(entries).size===entries.length?entries:null;
+    };
+    const a=urls(old.files),b=urls(next.files);
+    return a!==null&&b!==null&&JSON.stringify(a)===JSON.stringify(b);
+  }
   if ("multi_select" in next) {
     const names = (v: unknown) => Array.isArray(v) ? v.map(x => obj(x)?.name).sort() : null;
     const a = names(old.multi_select), b = names(next.multi_select);
