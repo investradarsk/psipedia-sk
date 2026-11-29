@@ -946,8 +946,14 @@ export async function completeDirectoryReviewedOwnerUnlock(input: {
   if (released?.profile_id !== input.profileId)
     throw new Error("DIRECTORY_OWNER_UNLOCK_CONCURRENT_CHANGE");
   if(input.bindings.NOTION_PROFILE_AUTHORITY_MODE==="validated-text"){
-    const flag=await syncDirectoryReviewedWithNotion({database:input.database,bindings:input.bindings,profileId:input.profileId});
-    if(flag!=="pushed"&&flag!=="unchanged")throw Error("DIRECTORY_OWNER_UNLOCK_CHECKBOX_PENDING");
+    // Content and D1 unlock are already confirmed. Metadata-only failure
+    // must not falsely report that the canonical unlock failed.
+    try{
+      const flag=await syncDirectoryReviewedWithNotion({database:input.database,bindings:input.bindings,profileId:input.profileId});
+      if(flag!=="pushed"&&flag!=="unchanged")throw Error("DIRECTORY_OWNER_UNLOCK_CHECKBOX_PENDING");
+    }catch(error){
+      console.warn("DIRECTORY_OWNER_UNLOCK_CHECKBOX_PENDING",input.profileId,error instanceof Error?error.message:"UNKNOWN");
+    }
   }
   return "unlocked";
 }
