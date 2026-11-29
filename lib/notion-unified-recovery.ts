@@ -59,6 +59,84 @@ async function observe(database:D1Database,bindings:Bindings,field:FieldIdentity
     default:return recoverEventsHelpV2Field(database,bindings,field.agenda,id,field.pageId,field.field,direction);
   }
 }
+/** A request-local D1 facade: only a single SELECT or read-only table_info
+ * is accepted. No run/exec/dump or writable statements, including in batch. */
+export function v3PreviewReadOnlyDatabase(db:D1Database):D1Database{
+  const statements=new WeakMap<object,D1PreparedStatement>();
+  function wrap(statement:D1PreparedStatement):D1PreparedStatement{
+    const facade={
+      bind:(...args:unknown[])=>wrap(statement.bind(...args)),
+      first:(...args:[])=>statement.first(...args),
+      all:()=>statement.all(),
+      raw:()=>statement.raw(),
+      run:()=>{throw Error("V3_PREVIEW_D1_WRITE_FORBIDDEN");},
+    } as unknown as D1PreparedStatement;
+    statements.set(facade,statement);return facade;
+  }
+  return {
+    prepare(sql:string){
+      if(!/^\s*(SELECT\b|PRAGMA\s+table_info\s*\()/i.test(sql)||/;|--|\/\*/.test(sql))
+        throw Error("V3_PREVIEW_D1_WRITE_FORBIDDEN");
+      return wrap(db.prepare(sql));
+    },
+    batch(items:D1PreparedStatement[]){
+      const raw=items.map(item=>{const statement=statements.get(item);if(!statement)throw Error("V3_PREVIEW_D1_WRITE_FORBIDDEN");return statement;});
+      return db.batch(raw);
+    },
+  } as unknown as D1Database;
+}
+type PreviewField={field:string;action:"unchanged"|"pull"|"review";reason?:string;wouldClear:boolean};
+const previewCode=(error:unknown)=>{
+  const message=error instanceof Error?error.message:"";
+  const code=message.split(":")[0];
+  return /^[A-Z][A-Z0-9_]{1,100}$/.test(code)?code:"OBSERVATION_FAILED";
+};
+/** Bounded stateless dry run. Explicit agenda, ID/field cursor, stable catalog
+ * signature. Results contain no property values or Notion IDs. Observation
+ * reuses the normal adapter and pure V3 decision, not the recovery journal.
+ * This is NOT apply authorization: each future write re-observes live state. */
+export async function previewV3ProfileBatch(input:{
+  database:D1Database;bindings:Bindings;agenda:UnifiedSyncAgenda;
+  id?:number;offset?:number;catalog?:string;limit?:number;
+}){
+  const {agenda}=input;
+  const id=input.id??0,offset=input.offset??0,limit=input.limit??4;
+  if(!UNIFIED_SYNC_AGENDAS.includes(agenda)||!Number.isSafeInteger(id)||id<0||
+    !Number.isSafeInteger(offset)||offset<0||!Number.isSafeInteger(limit)||limit<1||limit>4||
+    (offset>0&&!input.catalog))throw Error("V3_PREVIEW_CURSOR_INVALID");
+  const database=v3PreviewReadOnlyDatabase(input.database);
+  const mapping=await database.prepare(mappingSql[agenda]).bind(id).first<{id:number;page:string}>();
+  if(!mapping)return {readOnly:true,agenda,done:true,rows:[],next:null};
+  if(offset>0&&mapping.id!==id)throw Error("V3_PREVIEW_MAPPING_CHANGED");
+  const identity={agenda,entityId:String(mapping.id),pageId:mapping.page,field:""};
+  const owner=await readProfileAuthorityOwner(database,identity);
+  if(owner!=="notion")return {readOnly:true,agenda,id:mapping.id,owner,done:false,rows:[],next:{id:mapping.id+1,offset:0}};
+  const catalog=[...new Set(await fields(database,agenda,mapping.id,true))].filter(field=>profileAuthorityTextFieldAllowed({...identity,field})).sort();
+  // No raw values in the signature, only the exact eligible field names.
+  const bytes=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(JSON.stringify(catalog)));
+  const signature=Array.from(new Uint8Array(bytes),b=>b.toString(16).padStart(2,"0")).join("");
+  if(offset>catalog.length||input.catalog&&signature!==input.catalog)throw Error("V3_PREVIEW_CATALOG_CHANGED");
+  const rows:PreviewField[]=[];
+  let cursor=offset;
+  const start=Date.now();
+  for(;cursor<catalog.length&&rows.length<limit;cursor++){
+    if(rows.length&&Date.now()-start>=12_000)break;
+    const key={...identity,field:catalog[cursor]};
+    const observations:PreviewField[]=[];
+    const bindings:Bindings={...input.bindings,NOTION_PROFILE_AUTHORITY_MODE:"validated-text",profileAuthorityPreview(row){
+      if(JSON.stringify(row.identity)!==JSON.stringify(key))throw Error("V3_PREVIEW_SCOPE_CHANGED");
+      observations.push({field:key.field,action:row.action,reason:row.reason,wouldClear:row.wouldClear});
+    }};
+    try{
+      await observe(database,bindings,key);
+      if(observations.length!==1)throw Error("V3_PREVIEW_NO_OBSERVATION");
+      rows.push(observations[0]);
+    }catch(error){rows.push({field:key.field,action:"review",reason:previewCode(error),wouldClear:false});}
+  }
+  return {readOnly:true,agenda,id:mapping.id,owner,done:false,fieldCount:catalog.length,rows,
+    next:cursor<catalog.length?{id:mapping.id,offset:cursor,catalog:signature}:{id:mapping.id+1,offset:0}};
+}
+
 async function retryVerifiedAdminEdit(database:D1Database,bindings:Bindings,identity:FieldIdentity){
   if(bindings.NOTION_TARGETED_ADMIN_WRITEBACK_ENABLED!=="true")return false;
   const state=await readUnifiedFieldState(database,identity);
