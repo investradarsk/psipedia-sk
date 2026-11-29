@@ -2248,6 +2248,11 @@ test("V3 adoption enum normalization is narrow and preserves zero and missing ob
     assert.equal(decide("adoptions",field,"","UNKNOWN",{profileAuthority:{...profileAuthority,notionValidated:false}}).reason,"INVALID_NOTION_FIELD");
   }
   assert.deepEqual(decide("adoptions","Vek mesiace",0,null),{action:"pull",value:0});
+  assert.deepEqual(decide("adoptions","Hmotnosť",12.34,12.3),{action:"unchanged",value:12.3});
+  assert.deepEqual(decide("adoptions","Hmotnosť",12.36,12.3),{action:"pull",value:12.4});
+  assert.deepEqual(decide("adoptions","Hmotnosť",null,0),{action:"pull",value:null});
+  assert.deepEqual(decide("adoptions","Kontaktný e-mail","TEST@EXAMPLE.SK","test@example.sk"),{action:"unchanged",value:"test@example.sk"});
+  assert.deepEqual(decide("adoptions","Veľkosť","medium","UNKNOWN"),{action:"pull",value:"MEDIUM"});
   for(const field of ["energy","trainability","family","children","otherDogs","apartment","grooming","shedding","preyDrive"]){
     assert.deepEqual(decide("breeds",field,null,3),{action:"pull",value:0});
     assert.deepEqual(decide("breeds",field,null,0),{action:"unchanged",value:0});
