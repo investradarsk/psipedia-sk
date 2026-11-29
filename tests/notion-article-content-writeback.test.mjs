@@ -432,3 +432,21 @@ test("V3 signed hero ALT edits preserve other image and SEO fields and incomplet
   assert.equal(clear.payload.ogImageKey,"og.jpg");
   assert.deepEqual(clear.replacedKeys,[]);
 });
+
+test("Multi-paragraph introduction exports native formatting and an explicit boundary",()=>{
+  const a=article();
+  a.introRichText={version:2,type:"doc",content:[
+    {type:"paragraph",content:[{type:"text",text:a.intro,marks:[{type:"bold"}]}]},
+    {type:"paragraph",content:[{type:"text",text:"Druhý odsek",marks:[{type:"underline"}]}]},
+  ]};
+  const expected=articleFirstCopyBody(a,"https://psipedia.sk");
+  assert.equal(expected.length,5);
+  assert.equal(expected[0].payload.paragraph.rich_text[0].annotations.bold,true);
+  assert.equal(expected[1].payload.paragraph.rich_text[0].annotations.underline,true);
+  assert.equal(expected[2].payload.heading_3.rich_text[0].text.content,"Psipedia – koniec úvodu");
+  const remote=originalBlocks();
+  const structure=buildEditorialStructure(a,remote,remote,"https://psipedia.sk");
+  assert.deepEqual(structure.remove.map(x=>x.id),["intro"]);
+  assert.deepEqual(structure.suffix.map(x=>x.id),["h","p"]);
+  assert.equal(structure.insert.length,3);
+});
