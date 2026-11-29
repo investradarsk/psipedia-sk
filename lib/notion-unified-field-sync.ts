@@ -3,6 +3,8 @@ import {
   type VerifiedFieldEdit,
 } from "./notion-profile-field-reconciliation.ts";
 
+import { slovakRegions } from "./events.ts";
+
 export const UNIFIED_SYNC_AGENDAS = [
   "directory", "breeds", "events", "organizations", "adoptions",
   "lost-found", "help-cases", "eshops",
@@ -77,6 +79,11 @@ export function normalizeProfileSyncValue(identity: FieldIdentity, value: unknow
   // The canonical breed draft contract reserves 0 for an unknown score;
   // this is NOT a general equivalence between zero and null.
   if(isBreedRatingField(identity)&&value===null)return 0;
+  if(identity.agenda==="directory"&&identity.field==="region"&&typeof value==="string"){
+    const text=value.trim();
+    const candidate=text.endsWith(" kraj")?text:text+" kraj";
+    if((slovakRegions as readonly string[]).includes(candidate))return candidate;
+  }
   if(identity.agenda==="adoptions"){
     if(adoptionUnknownChoices.has(identity.field)&&typeof value==="string")return value.trim().toUpperCase()||"UNKNOWN";
     // These are the precise normalizations of normalizeAdoptionInput:
