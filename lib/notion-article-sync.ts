@@ -2148,11 +2148,13 @@ export async function writeBackDraftArticleContentToNotion(args: {
   } else {
     const remoteBlocks = await getPageBlocks(args.bindings, page.id);
     if(staged&&(!args.before||args.before.id!==article.id||args.before.slug!==article.slug||args.before.updatedAt===article.updatedAt))throw Error("NOTION_ARTICLE_EDITOR_PREIMAGE_REQUIRED");
+    let restoredPreimage=false;
     if(staged&&args.before!.updatedBy!==SYNC_ACTOR&&(!mapping.last_synced_at||!Number.isFinite(Date.parse(mapping.last_synced_at))||!Number.isFinite(Date.parse(args.before!.updatedAt))||Date.parse(args.before!.updatedAt)>Date.parse(mapping.last_synced_at))){
       // A failed preflight followed by an editor restore must not poison all
       // subsequent saves. Re-prove the entire preimage, not only its hash.
       try{await assertRestoredArticleProjection(args.database,args.bindings,args.before!,page,remoteBlocks,decodeArticleSeoReceipt(mapping.content_hash).seo,decodeArticleSeoReceipt(mapping.content_hash).promoIds);}
       catch{throw Error("ADMIN_UNACKNOWLEDGED_EDITORIAL_REVISION");}
+      restoredPreimage=true;
     }
     const current = notionPageToManagedArticleInput(page, remoteBlocks, staged?args.before:article,
       decodeArticleSeoReceipt(mapping.content_hash).seo);
@@ -2166,7 +2168,7 @@ export async function writeBackDraftArticleContentToNotion(args: {
       notionImageAlt: richTextProperty(page, "Alt text obrázka"),
       notionImageCreditUrl: urlProperty(page, "Zdroj obrázka"),
     }));
-    if (decodeArticleSeoReceipt(mapping.content_hash).hash !== currentContentHash) {
+    if (decodeArticleSeoReceipt(mapping.content_hash).hash !== currentContentHash && !restoredPreimage) {
       throw new Error("NOTION_EDITORIAL_REMOTE_CONFLICT");
     }
     const selected = selectNotionArticleBodyBlocks(remoteBlocks,
@@ -2219,7 +2221,11 @@ export async function writeBackDraftArticleContentToNotion(args: {
         // only after the same verified source hash and scoped no-op checks.
         await assertCurrentDraft();
         const now=new Date().toISOString();
-        const receipt=await args.database.prepare("UPDATE article_notion_sync SET last_synced_at=?,updated_at=? WHERE notion_page_id=? AND article_id=? AND content_hash=? AND EXISTS(SELECT 1 FROM managed_articles WHERE id=? AND status=? AND updated_at=?) AND NOT EXISTS(SELECT 1 FROM article_notion_editorial_outbox WHERE article_id=?)").bind(now,now,page.id,article.id,mapping.content_hash,article.id,article.status,article.updatedAt,article.id).run();
+        const prior=decodeArticleSeoReceipt(mapping.content_hash);
+        const promoIds=scope?.body?(article.blocks??[]).filter(localPromo).map(block=>block.id):prior.promoIds;
+        const topicNames=scope?.properties.includes("Témy článku")?articleTopicNames(article):prior.topicNames;
+        const confirmed=encodeArticleSeoReceipt(currentContentHash,page,promoIds,topicNames);
+        const receipt=await args.database.prepare("UPDATE article_notion_sync SET content_hash=?,last_synced_at=?,updated_at=? WHERE notion_page_id=? AND article_id=? AND content_hash=? AND EXISTS(SELECT 1 FROM managed_articles WHERE id=? AND status=? AND updated_at=?) AND NOT EXISTS(SELECT 1 FROM article_notion_editorial_outbox WHERE article_id=?)").bind(confirmed,now,now,page.id,article.id,mapping.content_hash,article.id,article.status,article.updatedAt,article.id).run();
         if(receipt.meta?.changes!==1)throw Error("NOTION_EDITORIAL_MAPPING_CONFLICT");
         await updateNotionSyncState(args.bindings,page.id,{state:"Synchronizované",articleId:article.id,syncedAt:now});
       }
@@ -2968,7 +2974,7 @@ async function syncOneNotionPage(
   if(staged&&!stagedArticlePageOwned(bindings,page))throw Error("NOTION_ARTICLE_TARGET_UNSAFE");
   if(staged){const pending=await database.prepare("SELECT article_id FROM article_notion_sync m JOIN managed_articles a ON a.id=m.article_id WHERE m.notion_page_id LIKE 'first-copy:%' AND (CAST(m.article_id AS TEXT)=? OR a.slug=?) LIMIT 1").bind(richTextProperty(page,"Psipedia ID"),richTextProperty(page,"Slug")).first();if(pending)throw Error("NOTION_EDITORIAL_WRITEBACK_PENDING");}
   const mapping = await loadMapping(database, page.id);
-  const signedFields = articleSignedNotionFields(page, changedPropertyIds, eventType);
+  let signedFields = articleSignedNotionFields(page, changedPropertyIds, eventType);
   const legacyUnapprovedReady = selectProperty(page, "Stav") === "Ready"
     && !checkboxProperty(page, "Odoslať na Psipedia")
     && richTextProperty(page, "Sync chyba").includes("Prepojený článok už nie je Draft");
@@ -3103,7 +3109,7 @@ async function syncOneNotionPage(
   };
   const authorityPayload = existing && mapping && signedFields === null
     ? applyArticleAuthority(inboundPayload,existing,articleModes) : inboundPayload;
-  const basePayload = existing && mapping && signedFields !== null
+  let basePayload = existing && mapping && signedFields !== null
     ? (staged?preserveNotionUnrepresentableStyles(articleApplySignedFields(inboundPayload,existing,signedFields),existing,{}):articleApplySignedFields(inboundPayload, existing, signedFields))
     : existing && mapping
       ? preserveNotionUnrepresentableStyles(authorityPayload, existing, articleModes)
@@ -3131,6 +3137,12 @@ async function syncOneNotionPage(
     notionImageAlt,
     notionImageCreditUrl,
   }));
+  // A missed topic webhook may be recovered from the confirmed topic delta
+  // alone when all other remote content still matches the acknowledged hash.
+  if(staged&&existing&&mapping&&signedFields===null&&inboundTopicIds!==undefined&&decodeArticleSeoReceipt(mapping.content_hash).hash===contentHash){
+    signedFields=new Set<ArticleAuthorityKey>(["topicIds"]);
+    basePayload=articleApplySignedFields(inboundPayload,existing,signedFields);
+  }
   const now = new Date().toISOString();
 
   if (legacyUnapprovedReady) {
