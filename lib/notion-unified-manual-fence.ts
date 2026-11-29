@@ -32,16 +32,24 @@ function invalidationStatements(database: D1Database, agenda: UnifiedSyncAgenda,
   ];
 }
 
-export async function acquireUnifiedManualFence(database: D1Database, link: Scope) {
+export async function acquireUnifiedManualFence(database: D1Database, link: Scope, options?:{reviewedUnlock?:boolean}) {
   const {agenda, entityId} = unifiedManualScope(link);
   const token = crypto.randomUUID();
   // Atomic with ordinary reservation CAS. Do not steal a pending field,
   // even if its transport lease is expired: it needs observed recovery.
+  const type=options?.reviewedUnlock?reviewTypes[agenda]:undefined;
+  const now=new Date();
+  // In V3, expired pulls cannot commit under the independently verified
+  // Admin review. Invalidate them when acquiring the explicit unlock fence.
+  // Active reservations and other manual fences still cannot be stolen.
+  const pendingGuard=type?" AND (julianday(updated_at) IS NULL OR julianday(updated_at)>julianday(?))":"";
+  const reviewGuard=type?"AND EXISTS(SELECT 1 FROM admin_entity_reviews WHERE entity_type=? AND entity_id=CAST(? AS INTEGER)) ":"";
   const claimed = await database.prepare(
     "INSERT INTO notion_unified_manual_fence(agenda,entity_id,owner_token,started_at) " +
-    "SELECT ?,?,?,? WHERE NOT EXISTS(SELECT 1 FROM notion_unified_field_state WHERE agenda=? AND entity_id=? AND status='PENDING') " +
-    "ON CONFLICT DO NOTHING RETURNING owner_token"
-  ).bind(agenda, entityId, token, new Date().toISOString(), agenda, entityId).first<{owner_token:string}>();
+    "SELECT ?,?,?,? WHERE NOT EXISTS(SELECT 1 FROM notion_unified_field_state WHERE agenda=? AND entity_id=? AND status='PENDING'"+pendingGuard+") "+
+    reviewGuard+"ON CONFLICT DO NOTHING RETURNING owner_token"
+  ).bind(agenda,entityId,token,now.toISOString(),agenda,entityId,
+    ...(type?[new Date(now.getTime()-600_000).toISOString(),type,entityId]:[])).first<{owner_token:string}>();
   if (claimed?.owner_token !== token) throw Error("TRANSFER_V2_SCOPE_BUSY");
   // If invalidation fails, keep the fence. Uncertain state must not reopen
   // automatic mutations. The diagnostic panel exposes this blocker.
@@ -125,7 +133,7 @@ export async function runUnifiedReviewTransition<T>(
          * remove review lock only if the exact verified snapshot still holds. */
         unlockIfCurrent: (fence: UnifiedManualFence, snapshot: LockedSnapshot<T>) => Promise<boolean> },
 ): Promise<void> {
-  const fence = await acquireUnifiedManualFence(database, link);
+  const fence = await acquireUnifiedManualFence(database, link,{reviewedUnlock:operation.kind==="unlock"&&operation.retryWhileReviewed===true});
   try {
   await assertFenceOwner(database,fence);
   if (operation.kind === "lock") {
