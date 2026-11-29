@@ -2747,10 +2747,10 @@ export async function unlockReviewedEventsHelpProfile(input:{
     .bind(id,...mapArgs).first<{notion_page_id:string}>();
   async function snapshot(){
     if(await isActiveAdminPartnerOwner(db,type,id))throw Error("REVIEW_UNLOCK_PARTNER_OWNED");
-    const local=await db.prepare("SELECT p.updated_at,p.status FROM "+table+" p WHERE p.id=? "+
+    const local=await db.prepare("SELECT p.updated_at,p.status,(SELECT reviewed_at FROM admin_entity_reviews r WHERE r.entity_type=? AND r.entity_id=p.id) AS reviewed_at FROM "+table+" p WHERE p.id=? "+
       "AND EXISTS(SELECT 1 FROM admin_entity_reviews r WHERE r.entity_type=? AND r.entity_id=p.id) "+
       "AND NOT EXISTS(SELECT 1 FROM admin_record_tombstones t WHERE t.kind=? AND t.record_id=p.id)")
-      .bind(id,type,kind).first<{updated_at:string;status:string}>();
+      .bind(type,id,type,kind).first<{updated_at:string;status:string;reviewed_at:string}>();
     if(!local||String(local.status).toLowerCase()==="archived")throw Error("REVIEW_UNLOCK_CANONICAL_LOCK_REQUIRED");
     const mapping=await readMapping();
     if(!mapping)throw Error("REVIEW_UNLOCK_MAPPING_MISSING");
@@ -2774,7 +2774,7 @@ export async function unlockReviewedEventsHelpProfile(input:{
       throw Error("REVIEW_UNLOCK_ENCODING_INCOMPLETE");
     const hash=await snapshotHash(agenda,editableSnapshot(agenda,source.properties,schema));
     return {revision:local.updated_at,content:{pageId:mapping.notion_page_id,
-      dataSourceId:target.dataSourceId,desired,hash}};
+      dataSourceId:target.dataSourceId,desired,hash,reviewedAt:local.reviewed_at}};
   }
   // Reject obvious missing mapping/invalid schema before acquiring a durable
   // fence. Re-read inside it before any mutation.
@@ -2782,6 +2782,7 @@ export async function unlockReviewedEventsHelpProfile(input:{
   let verifiedEditedAt:string|null=null;
   await runUnifiedReviewTransition(db,{scope:agenda,profile_id:id},{
     kind:"unlock",
+    retryWhileReviewed:true,
     readLockedSnapshot:snapshot,
     async transferAndVerify(_fence,expected){
       const current=await snapshot();
@@ -2820,10 +2821,10 @@ export async function unlockReviewedEventsHelpProfile(input:{
       const guard="EXISTS(SELECT 1 FROM "+table+" p WHERE p.id=? AND p.updated_at=? AND lower(p.status)<>'archived')"+
         " AND EXISTS(SELECT 1 FROM "+mapTable+" WHERE "+mapId+"=? AND notion_page_id=?"+mapScope+")"+
         " AND EXISTS(SELECT 1 FROM notion_unified_manual_fence WHERE agenda=? AND entity_id=? AND owner_token=?)"+
-        " AND EXISTS(SELECT 1 FROM admin_entity_reviews WHERE entity_type=? AND entity_id=?)"+
+        " AND EXISTS(SELECT 1 FROM admin_entity_reviews WHERE entity_type=? AND entity_id=? AND reviewed_at=?)"+
         " AND NOT "+partnerReviewOwnerSql(type,String(id))+
         " AND NOT EXISTS(SELECT 1 FROM admin_record_tombstones WHERE kind=? AND record_id=?)";
-      const args=[id,expected.revision,id,expected.content.pageId,...mapArgs,agenda,String(id),fence.token,type,id,kind,id];
+      const args=[id,expected.revision,id,expected.content.pageId,...mapArgs,agenda,String(id),fence.token,type,id,expected.content.reviewedAt,kind,id];
       const now=new Date().toISOString();
       const requireOne=()=>db.prepare("SELECT CASE WHEN changes()=1 THEN 1 ELSE json_extract('REVIEW_UNLOCK_CAS_CONFLICT','$') END");
       const result=await db.batch([
