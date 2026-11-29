@@ -2480,6 +2480,15 @@ export async function writeBackDraftArticleContentToNotion(args: {
  * blocks, not a second database model. The positional directive references
  * the native canonical block index; legacy heading anchors remain readable. */
 function manifestOwned(block:ArticleBlock){
+  // The existing manifest can preserve a whole canonical rich-text block
+  // without flattening paragraphs, headings, alignment or an empty document.
+  if(block.type==="text"&&((block.richText&&
+    (block.richText.content.length!==1||block.richText.content[0]?.type!=="paragraph"))||
+    !block.content.trim()||Boolean(block.alignment&&block.alignment!=="left")))return true;
+  if(block.type==="quote"&&(block.attribution||block.richText&&
+    (block.richText.content.length!==1||block.richText.content[0]?.type!=="blockquote")))return true;
+  if((block.type==="tip"||block.type==="warning")&&block.richText&&
+    (block.richText.content.length!==1||block.richText.content[0]?.type!=="callout"))return true;
   return block.id.startsWith("notion-manifest-")||["cta","source","related","gallery"].includes(block.type);
 }
 function localPromo(block:ArticleBlock){return block.type==="psipedia-promo"&&!block.id.startsWith("notion-");}
