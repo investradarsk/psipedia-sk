@@ -1,3 +1,4 @@
+import { prepareGoogleSourceGeoInvalidation, reconcileGeoAfterSourceMutation } from "./geo-store";
 import { prepareProfileMedia, profileMediaSourceAlias, requireProfileMediaProof, type VerifiedProfileMedia } from "./notion-profile-owned-media.ts";
 import { isAdminNotionSyncLocked, partnerReviewOwnerSql } from "./admin-notion-review-lock";
 import type { DogEvent } from "./events.ts";
@@ -39,6 +40,7 @@ const SCALARS:Partial<Record<EventNotionField,string>>={
   contactPhone:"contact_phone",contactEmail:"contact_email",admissionFee:"admission_fee",
   websiteUrl:"website_url",registrationUrl:"registration_url",
   imageAlt:"image_alt",internalNotes:"internal_notes",
+  venue:"venue",city:"city",region:"region",address:"address",
 };
 const SEO:Partial<Record<EventNotionField,string>>={
   "seo.title":"title","seo.description":"description","seo.focusKeyword":"focusKeyword",
@@ -95,6 +97,10 @@ async function observePilotField(db: D1Database, bindings: EventFieldSyncBinding
   id: number, pageId: string, field: EventNotionField) {
   const before = await getManagedEventById(id);
   if (!before) throw Error("EVENT_CANONICAL_MISSING");
+  if(bindings.NOTION_PROFILE_AUTHORITY_MODE==="validated-text"&&EVENT_LOCATION_PATHS.has(field)){
+    const manual=await db.prepare("SELECT 1 AS locked FROM geo_points WHERE managed_event_id=? AND manual_override=1").bind(id).first();
+    if(manual||await hasCurrentGooglePlace(db,"MANAGED_EVENT",id))throw Error("EVENT_V2_LOCATION_PROTECTED");
+  }
   if (await isAdminNotionSyncLocked(db, "events", id)) throw Error("EVENT_SYNC_LOCKED");
   await confirmMapping(db, pageId, id);
   const source = await loadSource(db, id);
@@ -236,7 +242,7 @@ async function saveField(db:D1Database,id:number,path:EventNotionField,value:str
     return true;
   }
   const geo=EVENT_LOCATION_PATHS.has(path);
-  if(geo){
+  if(geo&&!reservation?.profileAuthority){
     // Never bypass the managed GEO invalidation and Google Place protection.
     if(await hasCurrentGooglePlace(db,"MANAGED_EVENT",id))
       throw Error("GOOGLE_PLACE_LOCATION_LOCKED");
@@ -258,21 +264,31 @@ async function saveField(db:D1Database,id:number,path:EventNotionField,value:str
   const assignment=owned?"image_url=?,image_key=?,thumbnail_display_json=NULL,detail_display_json=NULL":scalar?scalar+"=?":"seo_json=json_set(COALESCE(seo_json,'{}'),?,?)";
   const args=owned?[owned.url,owned.key]:scalar?[value]:["$."+seo,value];
   const authority=reservation?.profileAuthority===true;
+  const geoWrite=authority&&geo?await prepareGoogleSourceGeoInvalidation("MANAGED_EVENT",id,db,undefined,{sql:"SELECT 1 FROM managed_events WHERE id=? AND updated_at=?",args:[id,now]}):null;
+  if(geoWrite&&(geoWrite.current?.manualOverride||await hasCurrentGooglePlace(db,"MANAGED_EVENT",id)))throw Error("EVENT_V2_LOCATION_PROTECTED");
+  const geoGuard=geoWrite?" AND NOT EXISTS(SELECT 1 FROM geo_points g WHERE g.managed_event_id=managed_events.id AND (g.manual_override=1 OR (length(trim(COALESCE(g.google_place_id,'')))>0 AND g.google_place_source_fingerprint=g.source_fingerprint))) AND "+geoWrite.sourceGuard:"";
   const guard=authority
     ? " AND EXISTS(SELECT 1 FROM event_notion_sync m WHERE m.event_id=managed_events.id AND m.notion_page_id=?)"+
       " AND EXISTS(SELECT 1 FROM notion_unified_field_state s WHERE s.agenda='events' AND s.entity_id=CAST(managed_events.id AS TEXT) AND s.notion_page_id=? AND s.field_key=? AND s.version=? AND s.status='PENDING')"+
       " AND NOT EXISTS(SELECT 1 FROM notion_unified_manual_fence f WHERE f.agenda='events' AND f.entity_id=CAST(managed_events.id AS TEXT))"
     : "";
-  const saved=await db.prepare(
+  const statement=db.prepare(
     "UPDATE managed_events SET "+assignment+
     ",updated_at=?,updated_by=? WHERE id=? AND updated_at=?"+
     " AND status<>'archived' AND NOT EXISTS(SELECT 1 FROM admin_entity_reviews WHERE entity_type='EVENT' AND entity_id=managed_events.id)"+
     " AND NOT "+partnerReviewOwnerSql("EVENT","managed_events.id")+
     " AND NOT EXISTS(SELECT 1 FROM admin_record_tombstones WHERE kind='events' AND record_id=managed_events.id)"+
-    guard+" RETURNING id"
+    guard+geoGuard+" RETURNING id"
   ).bind(...args,now,SYSTEM_ACTOR,id,live.updatedAt,
-    ...(authority?[reservation!.identity.pageId,reservation!.identity.pageId,reservation!.identity.field,reservation!.version]:[])).first<{id:number}>();
+    ...(authority?[reservation!.identity.pageId,reservation!.identity.pageId,reservation!.identity.field,reservation!.version]:[]),...(geoWrite?.sourceGuardArgs??[]));
+  let saved:{id:number}|null;
+  if(geoWrite){
+    const result=await db.batch([statement,db.prepare("SELECT CASE WHEN changes()=1 THEN 1 ELSE json_extract('EVENT_LOCATION_CAS_CONFLICT','$.invalid') END"),...(geoWrite.invalidation?[geoWrite.invalidation]:[])]);
+    if(result.some(item=>!item.success)||geoWrite.invalidation&&result.at(-1)?.meta.changes!==1)throw Error("EVENT_LOCATION_ATOMIC_WRITE_FAILED");
+    saved=(result[0]?.results?.[0]??null) as {id:number}|null;
+  }else saved=await statement.first<{id:number}>();
   if(!saved)throw Error("EVENT_FIELD_CONCURRENT_UPDATE");
+  if(geoWrite)await reconcileGeoAfterSourceMutation({targetType:"MANAGED_EVENT",targetId:id,actorRef:SYSTEM_ACTOR,actorType:"SYSTEM",expectedGeoRevision:geoWrite.current?geoWrite.now:null},db);
   return true;
 }
 async function updateMetadata(bindings:EventFieldSyncBindings,page:Page,
