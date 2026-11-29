@@ -117,7 +117,7 @@ test("Ready sync requires an explicit send opt-in, even for a page returned by a
 test("retry is idempotent, protects non-drafts and preserves Admin-owned promo blocks", () => {
   assert.match(migrationSource, /notion_page_id TEXT PRIMARY KEY/);
   assert.match(migrationSource, /article_id INTEGER NOT NULL UNIQUE/);
-  assert.match(syncSource, /if \(!signedFields && mapping && decodeArticleSeoReceipt\(mapping\.content_hash\)\.hash === contentHash\)/);
+  assert.match(syncSource, /if \(!signedFields && mapping && decodeArticleSeoReceipt\(mapping\.content_hash\)\.hash === contentHash && inboundTopicIds===undefined\)/);
   assert.match(syncSource, /return "unchanged"/);
   assert.match(syncSource, /ON CONFLICT\(notion_page_id\) DO UPDATE SET/);
   assert.match(syncSource, /existing\.status !== "draft" && existing\.status !== "published"/);
