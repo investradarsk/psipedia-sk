@@ -2257,3 +2257,24 @@ test("V3 adoption enum normalization is narrow and preserves zero and missing ob
   assert.deepEqual(decide("adoptions","Popis","","UNKNOWN"),{action:"pull",value:""});
   assert.equal(decide("adoptions","Veľkosť","","UNKNOWN",{profileAuthority:undefined}).reason,"BASELINE_UNAVAILABLE");
 });
+
+test("Adoption age zero is equivalent to an omitted estimate only with matching valid birth dates",async()=>{
+  const {adoptionV2ObservedAge}=await import("../lib/notion-adoption-v2-contract.ts");
+  assert.equal(adoptionV2ObservedAge(null,0,"2024-02-29","2024-02-29"),0);
+  assert.equal(adoptionV2ObservedAge(null,0,"",""),null);
+  assert.equal(adoptionV2ObservedAge(null,0,"2024-02-29","2024-03-01"),null);
+  assert.equal(adoptionV2ObservedAge(null,0,"2023-02-29","2023-02-29"),null);
+  assert.equal(adoptionV2ObservedAge(null,1,"2024-02-29","2024-02-29"),null);
+  assert.equal(adoptionV2ObservedAge(4,0,"2024-02-29","2024-02-29"),4);
+  assert.equal(adoptionV2ObservedAge(0,null,"",""),0);
+});
+test("V3 breed rating validation accepts complete number cells only",async()=>{
+  const {isVerifiedAuthorityProperty}=await import("../lib/notion-unified-field-transfer.ts");
+  const identity={agenda:"breeds",entityId:"1",pageId:"p",field:"energy"};
+  const check=(raw,value)=>isVerifiedAuthorityProperty(raw,{present:true,value},identity);
+  assert.equal(check({type:"number",number:null},null),true);
+  assert.equal(check({type:"number",number:4},4),true);
+  for(const value of [-1,6,2.5,NaN])assert.equal(check({type:"number",number:value},value),false);
+  assert.equal(check({type:"number",number:null,has_more:true},null),false);
+  assert.equal(check({type:"select",select:null},null),false);
+});
