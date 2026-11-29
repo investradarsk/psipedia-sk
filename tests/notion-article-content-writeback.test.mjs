@@ -209,6 +209,9 @@ test("existing draft source, affiliate, gallery and related blocks stay in the m
   assert.equal(manifestLayout(a.blocks,true).length,5);
   assert.deepEqual(manifestLayout(a.blocks,new Set(["local-promo"])),manifestLayout(a.blocks,true));
   assert.equal(a.blocks.length,7);
+  const image={id:"local-image",type:"image",url:"/media/articles/photo.jpg",imageKey:"articles/photo.jpg",alt:"Pes na prechádzke",caption:"Popis fotografie",size:"normal"};
+  assert.equal(stagedNativeArticleProjection({...a,blocks:[image]}).blocks.length,0);
+  assert.deepEqual(manifestLayout([image]),[{type:"image",url:image.url,imageKey:image.imageKey,alt:image.alt,caption:image.caption,size:image.size,beforeBlockIndex:0}]);
   assert.match(sync,/const manifestLane=staged\|\|\[article\.blocks,args\.before\?\.blocks,current\.blocks\]/);
   assert.match(sync,/const scope=manifestLane\?articleEditorialScope/);
   assert.match(sync,/plan\.scope\?\.body\|\|plan\.manifest\|\|plan\.manifestCreate/);
@@ -400,4 +403,32 @@ test("empty canonical text document can be serialized as an empty Notion paragra
   a.blocks[1]={id:"notion-p",type:"text",content:"",richText:{version:1,type:"doc",content:[]}};
   const plan=build(a);
   assert.deepEqual(plan.blocks[0].payload,{paragraph:{rich_text:[]}});
+});
+
+test("V3 signed hero ALT edits preserve other image and SEO fields and incomplete hero cannot clear",async()=>{
+  const sync=await readFile(new URL("../lib/notion-article-sync.ts",import.meta.url),"utf8");
+  const helper=sync.slice(sync.indexOf("async function prepareV3SignedArticleHero("),sync.indexOf("async function cleanupImageKeys("));
+  const compiled=ts.transpileModule(helper+"\nexport { prepareV3SignedArticleHero };",{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText;
+  const helpers=`const SITE_URL="https://psipedia.sk";
+  const propertyRecord=(page,name)=>page.properties?.[name];
+  const notionEditorialPropertyText=(raw,type)=>type==="url"?raw.url??"":raw.rich_text.map(x=>x.plain_text).join("");
+  const notionArticleMainImageSource=page=>({url:page.properties["Hlavný obrázok URL"].url??"",kind:"url"});
+  const prepareNotionMainImage=()=>{throw Error("unexpected download")};\n`;
+  const {prepareV3SignedArticleHero}=await import(asUrl(helpers+compiled));
+  const before={image:"/media/article.jpg",imageKey:"article.jpg",imageAlt:"Pôvodný ALT"};
+  const payload={title:"Článok",ogImageUrl:"/media/og.jpg",ogImageKey:"og.jpg",imageCreditUrl:"https://example.org"};
+  const remote={properties:{"Alt text obrázka":{type:"rich_text",rich_text:[{plain_text:"Nový ALT"}]}}};
+  const alt=await prepareV3SignedArticleHero({},remote,payload,before,new Set(["imageAlt"]));
+  assert.deepEqual(alt.payload,{...payload,imageUrl:before.image,imageKey:before.imageKey,imageAlt:"Nový ALT"});
+  remote.properties["Alt text obrázka"].rich_text=[];
+  assert.equal((await prepareV3SignedArticleHero({},remote,payload,before,new Set(["imageAlt"]))).payload.imageAlt,null);
+  remote.properties["Hlavný obrázok URL"]={type:"url",url:null};
+  await assert.rejects(prepareV3SignedArticleHero({},remote,payload,before,new Set(["imageUrl"])),/HERO_INCOMPLETE/);
+  remote.properties["Titulný obrázok"]={type:"files",files:[]};
+  const clear=await prepareV3SignedArticleHero({},remote,payload,before,new Set(["imageUrl"]));
+  assert.equal(clear.payload.imageUrl,null);
+  assert.equal(clear.payload.imageKey,null);
+  assert.equal(clear.payload.imageAlt,before.imageAlt);
+  assert.equal(clear.payload.ogImageKey,"og.jpg");
+  assert.deepEqual(clear.replacedKeys,[]);
 });
