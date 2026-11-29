@@ -167,7 +167,7 @@ export async function runNotionUnifiedRecoverySweep(input:{database:D1Database;b
   for(let i=0;i<retryLimit;i++){
     if(v3&&i>0&&Date.now()-retryStarted>=15_000)break;
     const row=await claimUnifiedRecoveryField(database,{
-      now,claimedUntil:next,v3,preferReview:v3&&i===retryLimit-1,
+      now,claimedUntil:next,v3,preferReview:v3&&i===1,
       nonMirroredBreedSql:nonMirroredBreedPredicate(),
     });
     if(!row)break;
@@ -194,7 +194,7 @@ export async function runNotionUnifiedRecoverySweep(input:{database:D1Database;b
         // safety window. Provider throttling gets the existing short retry.
         const state=await readUnifiedFieldState(database,identity(row)).catch(()=>null);
         if(state?.status==="PENDING")await deferV3Recovery(database,row,next,600_000).catch(()=>{});
-        else if(error instanceof Error&&/LOCKED|AUTHORITY_CHANGED|MAPPING_CHANGED|PROTECTED_FIELD/.test(error.message))
+        else if(error instanceof Error&&/LOCKED|AUTHORITY_CHANGED|MAPPING_CHANGED|PROTECTED|ARCHIVED|RECOVERY_SCOPE/.test(error.message))
           await deferV3Recovery(database,row,next,6*HOUR).catch(()=>{});
         else await rescheduleTransientRecovery(database,row,"notion_unified_field_state",next,error).catch(()=>{});
       }
@@ -249,7 +249,12 @@ export async function runNotionUnifiedRecoverySweep(input:{database:D1Database;b
       const existing=await readUnifiedFieldState(database,key);
       offset++;
       if(!existing||existing.status==="SYNCED"){
-        if(v3&&!profileAuthorityTextFieldAllowed(key))continue;
+        if(v3){
+          if(!profileAuthorityTextFieldAllowed(key))continue;
+          // All fields on a reviewed/partner-owned profile share its owner.
+          // Advance to the next profile without making a provider request.
+          if(await readProfileAuthorityOwner(database,key)!=="notion"){id++;offset=0;continue;}
+        }
         observations++;
         if(!existing)result.seeded++;
         result.checked++;
