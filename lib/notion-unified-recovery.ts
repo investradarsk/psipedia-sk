@@ -112,8 +112,9 @@ export async function previewV3ProfileBatch(input:{
   const owner=await readProfileAuthorityOwner(database,identity);
   if(owner!=="notion")return {readOnly:true,agenda,id:mapping.id,owner,done:false,rows:[],next:{id:mapping.id+1,offset:0}};
   const catalog=[...new Set(await fields(database,agenda,mapping.id,true))].filter(field=>profileAuthorityTextFieldAllowed({...identity,field})).sort();
-  // No raw values in the signature, only the exact eligible field names.
-  const bytes=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(JSON.stringify(catalog)));
+  // A resumed cursor is bound to the exact mapping and field catalog,
+  // not merely the numeric ID. No raw property values leave the server.
+  const bytes=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(JSON.stringify([mapping.page,catalog])));
   const signature=Array.from(new Uint8Array(bytes),b=>b.toString(16).padStart(2,"0")).join("");
   if(offset>catalog.length||input.catalog&&signature!==input.catalog)throw Error("V3_PREVIEW_CATALOG_CHANGED");
   const rows:PreviewField[]=[];
@@ -123,7 +124,10 @@ export async function previewV3ProfileBatch(input:{
     if(rows.length&&Date.now()-start>=12_000)break;
     const key={...identity,field:catalog[cursor]};
     const observations:PreviewField[]=[];
-    const bindings:Bindings={...input.bindings,NOTION_PROFILE_AUTHORITY_MODE:"validated-text",profileAuthorityPreview(row){
+    const sourceBucket=input.bindings.BUCKET;
+    // Preview media proofs may HEAD existing objects, never put/delete.
+    const bucket=sourceBucket?{head:(key:string)=>sourceBucket.head(key)} as R2Bucket:undefined;
+    const bindings:Bindings={...input.bindings,BUCKET:bucket,NOTION_PROFILE_AUTHORITY_MODE:"validated-text",profileAuthorityPreview(row){
       if(JSON.stringify(row.identity)!==JSON.stringify(key))throw Error("V3_PREVIEW_SCOPE_CHANGED");
       observations.push({field:key.field,action:row.action,reason:row.reason,wouldClear:row.wouldClear});
     }};
