@@ -1290,11 +1290,13 @@ async function syncAgenda(input: {
           const fields=inbound
             ? changedNotionHelpFields(agenda,page.properties,input.changedPropertyIds??[])
             : [...new Set(input.adminChangedFields??[])].filter(name=>permitted.has(name));
+          const gallery=page.properties?.["Galéria"] as {id?:string}|undefined;
+          if(inbound&&input.bindings.NOTION_PROFILE_AUTHORITY_MODE==="validated-text"&&(input.changedPropertyIds??[]).some(id=>id==="Galéria"||id===gallery?.id))fields.push("Galéria");
           const result=await syncHelpV2Fields({
             database:input.database,bindings:input.bindings,agenda,entityId,pageId:page.id,
             dataSourceId:target.dataSourceId,load:loadNotionV2Adoptions,fields,
             direction:inbound?"pull":"push",protectedFields:new Set(["Slug","Stav"]),
-            kind:field=>field==="Vek mesiace"||field==="Hmotnosť"?"number":
+            kind:field=>field==="Galéria"?"gallery":field==="Vek mesiace"||field==="Hmotnosť"?"number":
               field==="Kríženec"?"checkbox":field==="Dátum narodenia"?"date":
               isAdoptionV2Field(field)||field==="Slug"||field==="Stav"?"text":undefined,
             pull:(field,value,revision,reservation,media)=>updateAdoptionV2NotionField({
@@ -2702,7 +2704,7 @@ export async function recoverEventsHelpV2Field(database:D1Database,bindings:Noti
       return;
     }
     if(agenda==="adoptions"){
-      const result=await syncHelpV2Fields({...scope,agenda,load:loadNotionV2Adoptions,fields,direction,protectedFields:new Set(["Slug","Stav"]),kind:key=>key==="Vek mesiace"||key==="Hmotnosť"?"number":key==="Kríženec"?"checkbox":key==="Dátum narodenia"?"date":isAdoptionV2Field(key)?"text":undefined,pull:(key,value,revision,reservation,media)=>updateAdoptionV2NotionField({database,id,pageId,field:key,value,revision,reservation,media}),encode:unavailable});
+      const result=await syncHelpV2Fields({...scope,agenda,load:loadNotionV2Adoptions,fields,direction,protectedFields:new Set(["Slug","Stav"]),kind:key=>key==="Galéria"?"gallery":key==="Vek mesiace"||key==="Hmotnosť"?"number":key==="Kríženec"?"checkbox":key==="Dátum narodenia"?"date":isAdoptionV2Field(key)?"text":undefined,pull:(key,value,revision,reservation,media)=>updateAdoptionV2NotionField({database,id,pageId,field:key,value,revision,reservation,media}),encode:unavailable});
       if(result.failed.length)throw Error("HELP_V2_RECOVERY_PENDING");
       return;
     }
@@ -2712,8 +2714,8 @@ export async function recoverEventsHelpV2Field(database:D1Database,bindings:Noti
   }
   if(agenda==="organizations"){await recoverOrganizationV2Field(scope,field);return;}
   if(agenda==="adoptions"){
-    if(!isAdoptionV2Field(field))throw Error("HELP_V2_RECOVERY_SCOPE");
-    const kind=field==="Vek mesiace"||field==="Hmotnosť"?"number":field==="Kríženec"?"checkbox":field==="Dátum narodenia"?"date":"text";
+    if(!isAdoptionV2Field(field)&&!(field==="Galéria"&&bindings.NOTION_PROFILE_AUTHORITY_MODE==="validated-text"))throw Error("HELP_V2_RECOVERY_SCOPE");
+    const kind=field==="Galéria"?"gallery":field==="Vek mesiace"||field==="Hmotnosť"?"number":field==="Kríženec"?"checkbox":field==="Dátum narodenia"?"date":"text";
     await recoverHelpV2Field({...scope,agenda,load:loadNotionV2Adoptions},field,kind);return;
   }
   const protectedFields=agenda==="lost-found"?LOST_FOUND_V2_PROTECTED:HELP_CASE_V2_PROTECTED;
