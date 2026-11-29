@@ -133,6 +133,9 @@ function richNodes(nodes: EditorialRichTextInline[]): RecordValue[] {
 }
 function documentNodes(doc: EditorialRichTextDocument | null | undefined, plain: string, expected: string) {
   if (!doc) return notionText(plain);
+  // The canonical editor normalizes an empty paragraph to an empty doc.
+  // Do not reject the entire save because a user left a blank text block.
+  if(doc.type==="doc"&&doc.content.length===0&&!plain.trim())return [];
   if (doc.type !== "doc" || doc.content.length !== 1 || doc.content[0]?.type !== expected) {
     return fail("UNSUPPORTED_RICH_TEXT_STRUCTURE");
   }
