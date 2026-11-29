@@ -2723,6 +2723,26 @@ export async function recoverEventsHelpV2Field(database:D1Database,bindings:Noti
 }
 
 
+/** Targeted checkbox-only write after an explicit Admin review decision. */
+export async function mirrorEventsHelpReviewById(input:{
+  database:D1Database;bindings:NotionEventsHelpSyncBindings;agenda:BidirectionalAgendaKey;entityId:number;
+}){
+  const {database,bindings,agenda,entityId}=input;
+  if(!enabled(bindings))return "disabled";
+  const definition=definitions.find(item=>item.key===agenda);
+  if(!definition)throw Error("REVIEW_MIRROR_SCOPE_INVALID");
+  const mapping=agenda==="events"
+    ? await database.prepare("SELECT notion_page_id FROM event_notion_sync WHERE event_id=?").bind(entityId).first<{notion_page_id:string}>()
+    : await database.prepare("SELECT notion_page_id FROM notion_agenda_sync WHERE agenda=? AND entity_id=?").bind(agenda,entityId).first<{notion_page_id:string}>();
+  if(!mapping)return "unmapped";
+  const target=await resolveNotionCanonicalTarget({database,bindings:bindings as NotionEventsHelpSyncBindings & Record<string,unknown>,
+    definition:canonicalTargetDefinition(definition),allowCreate:false,persist:false});
+  if(!target.dataSourceId)throw Error("REVIEW_MIRROR_TARGET_MISSING");
+  const page=await notionRequest<NotionPage>(bindings,"/pages/"+encodeURIComponent(mapping.notion_page_id));
+  if(page.id!==mapping.notion_page_id)throw Error("REVIEW_MIRROR_MAPPING_CHANGED");
+  return mirrorAdminReviewFlagToNotion({database,bindings,agenda,entityId,dataSourceId:target.dataSourceId,page});
+}
+
 /** One explicit reviewed-profile export, not an ordinary outbound sync.
  * Keep the canonical review and persistent fence throughout provider I/O.
  * The existing source loaders only export the agenda's approved projection. */
@@ -2840,6 +2860,7 @@ export async function unlockReviewedEventsHelpProfile(input:{
       return result.every(row=>row.success)&&result[2]?.meta.changes===1;
     },
   });
-  // The normal metadata mirror will publish Odkontrolované=false after this
-  // verified D1 commit. A failed mirror must never reopen an unverified profile.
+  // The verified D1 commit is complete; retry metadata independently.
+  await mirrorEventsHelpReviewById({database:db,bindings,agenda,entityId:id}).catch(error=>
+    console.warn("PROFILE_REVIEW_FLAG_PENDING",agenda,id,error instanceof Error?error.message:"UNKNOWN"));
 }
