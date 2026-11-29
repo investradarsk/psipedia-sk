@@ -1,3 +1,4 @@
+import { adoptionNotionGalleryEntries } from "./notion-profile-owned-media.ts";
 import { getDirectoryFilterDefinition, normalizeDirectoryFilterValue } from "./directory-filter-contract.ts";
 import { resolveBreederRelationText, sameBreederRelationIds, type BreederNameOption } from "./breeder-relation-text.ts";
 import { verifiedBreedStructuredProperty, breedStructuredAuthorityFields } from "./notion-breed-structured-authority.mjs";
@@ -221,6 +222,10 @@ export function isVerifiedAuthorityText(raw:unknown,observation:FieldObservation
 export function isVerifiedAuthorityProperty(raw:unknown,observed:FieldObservation,identity?:FieldIdentity):boolean{
   if(!observed.present||!raw||typeof raw!=="object")return false;
   const prop=raw as Record<string,unknown>;
+  if(identity?.agenda==="adoptions"&&identity.field==="Galéria"){
+    const entries=adoptionNotionGalleryEntries(raw);
+    return entries!==null&&observed.value===JSON.stringify(entries.map(entry=>entry.identity));
+  }
   const type=prop.type;
   if(typeof type!=="string"||prop.has_more===true||!Object.hasOwn(prop,type))return false;
   // Match known canonical field contracts, not merely a provider value
