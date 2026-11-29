@@ -79,6 +79,24 @@ async function assertFenceOwner(database: D1Database, fence: UnifiedManualFence)
   if (row?.owner_token !== fence.token) throw Error("TRANSFER_V2_FENCE_OWNER_CHANGED");
 }
 
+// An explicit review unlock only exports from the locked canonical profile.
+// A failed export may release its OWN fence if the actual review still exists.
+// Generic manual transfer/creation fences are deliberately not recoverable here.
+const reviewTypes:Partial<Record<UnifiedSyncAgenda,string>>={
+  breeds:"BREED",eshops:"ESHOP",events:"EVENT",organizations:"ORGANIZATION",
+  adoptions:"ADOPTION","lost-found":"LOST_FOUND","help-cases":"HELP_CASE",
+};
+export async function releaseFailedReviewedUnlock(database:D1Database,fence:UnifiedManualFence):Promise<boolean>{
+  const type=reviewTypes[fence.agenda];
+  if(!type)return false;
+  const row=await database.prepare(
+    "DELETE FROM notion_unified_manual_fence WHERE agenda=? AND entity_id=? AND owner_token=? "+
+    "AND EXISTS(SELECT 1 FROM admin_entity_reviews WHERE entity_type=? AND entity_id=CAST(? AS INTEGER)) "+
+    "RETURNING owner_token"
+  ).bind(fence.agenda,fence.entityId,fence.token,type,fence.entityId).first<{owner_token:string}>();
+  return row?.owner_token===fence.token;
+}
+
 type LockedSnapshot<T> = { revision: string; content: T };
 
 /** Shared transition protocol. Adapters must implement canonical atomic writes
@@ -98,6 +116,8 @@ export async function runUnifiedReviewTransition<T>(
         /** Verify canonical lock, live mapping, no partner/deletion, and read
          * the complete allowed content plus its canonical revision. */
         readLockedSnapshot: (fence: UnifiedManualFence) => Promise<LockedSnapshot<T>>;
+        /** Opt in only for adapters with an independently persistent D1 review. */
+        retryWhileReviewed?: boolean;
         /** Verify provider identity and read-back of the complete snapshot,
          * including valid clears. A partial result is false, not success. */
         transferAndVerify: (fence: UnifiedManualFence, snapshot: LockedSnapshot<T>) => Promise<boolean>;
@@ -106,6 +126,7 @@ export async function runUnifiedReviewTransition<T>(
         unlockIfCurrent: (fence: UnifiedManualFence, snapshot: LockedSnapshot<T>) => Promise<boolean> },
 ): Promise<void> {
   const fence = await acquireUnifiedManualFence(database, link);
+  try {
   await assertFenceOwner(database,fence);
   if (operation.kind === "lock") {
     if (await operation.saveAndLock(fence) !== true) throw Error("REVIEW_LOCK_NOT_CONFIRMED");
@@ -121,4 +142,11 @@ export async function runUnifiedReviewTransition<T>(
       throw Error("REVIEW_UNLOCK_REVISION_CHANGED");
   }
   await releaseUnifiedManualFence(database,fence);
+  } catch(error) {
+    // A failed operation must not reopen an unreviewed profile. Release
+    // only this attempt's token and only while SQL proves the review remains.
+    if(operation.kind==="unlock"&&operation.retryWhileReviewed)
+      await releaseFailedReviewedUnlock(database,fence).catch(()=>false);
+    throw error;
+  }
 }
