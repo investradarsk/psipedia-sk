@@ -2395,3 +2395,22 @@ test("Adoption gallery preserves ordered identities across signed URLs and disti
   assert.equal(await logicalAdoptionGallery(["/media/adoptions/a.jpg","/media/adoptions/b.jpg"],entries,bucket),JSON.stringify(entries.map(e=>e.identity)));
   assert.deepEqual(await prepareAdoptionGallery([],["/media/adoptions/a.jpg"],{}),[]);
 });
+
+
+test("historical breed aliases cannot create first copies, but repaired FCI 5 can",async()=>{
+  const source=await readFile(new URL("../lib/notion-breed-workcopy-sync.ts",import.meta.url),"utf8");
+  const predicate=source.match(/const LEGACY_BREED_SEED_SQL="([^"]+)";/)?.[1];
+  assert.ok(predicate);
+  assert.ok(source.includes('"AND NOT "+LEGACY_BREED_SEED_SQL+" "'));
+  assert.ok(source.includes('WHERE p.id=? AND "+LEGACY_BREED_SEED_SQL'));
+  const db=new DatabaseSync(":memory:");
+  try{
+    db.exec("CREATE TABLE managed_breeds(id INTEGER,slug TEXT,fci_number INTEGER)");
+    const add=db.prepare("INSERT INTO managed_breeds VALUES (?,?,?)");
+    for(const row of [[5,"madarska-vyzla",null],[13,"beagle",null],[14,"anglicky-kokerspaniel",5],[2962,"madarsky-kratkosrsty-stavac-vyzla",57],[2926,"bigl",161],[3259,"new-draft",null]])add.run(...row);
+    const query=db.prepare("SELECT id FROM managed_breeds p WHERE NOT "+predicate+" ORDER BY id");
+    assert.deepEqual(query.all().map(x=>x.id),[14,2926,2962,3259]);
+    db.exec("UPDATE managed_breeds SET slug='anglicky-koker-spaniel',fci_number=NULL WHERE id=14");
+    assert.deepEqual(query.all().map(x=>x.id),[2926,2962,3259]);
+  }finally{db.close();}
+});
