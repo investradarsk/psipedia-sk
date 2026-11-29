@@ -62,6 +62,7 @@ export async function readUnifiedFieldState(
 export async function writeUnifiedFieldState(
   db: D1Database, id: FieldIdentity, expectedVersion: number | null,
   state: Omit<UnifiedFieldState, "version" | "updatedAt">,
+  options?: { resetRecoveryAfter?: boolean },
 ): Promise<number | null> {
   const values = [
     state.baselineVersion ?? null, encode(state.baseline), encode(state.notion), encode(state.psipedia),
@@ -77,10 +78,11 @@ export async function writeUnifiedFieldState(
       ).bind(...key(id), ...values,id.agenda,id.entityId).first<{version: number}>()
     : await db.prepare(
         "UPDATE notion_unified_field_state SET baseline_version=?,baseline_json=?,notion_json=?,psipedia_json=?," +
-        "notion_edit_json=?,psipedia_edit_json=?,status=?,reason=?,updated_at=?,version=version+1 " +
+        "notion_edit_json=?,psipedia_edit_json=?,status=?,reason=?,updated_at=?,version=version+1," +
+        "recovery_after=CASE WHEN ?=1 THEN NULL ELSE recovery_after END " +
         "WHERE agenda=? AND entity_id=? AND notion_page_id=? AND field_key=? AND version=? " +
         "AND NOT EXISTS(SELECT 1 FROM notion_unified_manual_fence f WHERE f.agenda=notion_unified_field_state.agenda AND f.entity_id=notion_unified_field_state.entity_id) RETURNING version",
-      ).bind(...values, ...key(id), expectedVersion).first<{version: number}>();
+      ).bind(...values, options?.resetRecoveryAfter?1:0, ...key(id), expectedVersion).first<{version: number}>();
   return row?.version ?? null;
 }
 
