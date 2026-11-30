@@ -253,31 +253,6 @@ async function seed(database:D1Database,link:Link,page:NotionPage,_bindings:Cont
   return saved;
 }
 
-/** Called by the Admin's authenticated editor GET; never rewrites Notion. */
-export async function getBreedControlledState(args:{
-  database:D1Database;bindings:ControlledBreedBindings;breedId:number;
-}):Promise<ControlledBreedState> {
-  const row=await args.database.prepare(
-    "SELECT b.fci_group AS fciGroupSelect,b.fci_section_number AS fciSectionSelect,b.size AS sizeSelect,"+
-    "f.height_min_cm AS heightMinCm,f.height_max_cm AS heightMaxCm,f.weight_min_kg AS weightMinKg,f.weight_max_kg AS weightMaxKg,"+
-    "f.lifespan_min_years AS lifespanMinYears,f.lifespan_max_years AS lifespanMaxYears,"+
-    "f.origin_countries_json AS originCountries,f.coat_types_json AS coatTypes,f.use_types_json AS useTypes,"+
-    "COALESCE(c.revision,0) AS revision FROM managed_breeds b LEFT JOIN breed_public_facts f ON f.breed_id=b.id "+
-    "LEFT JOIN breed_notion_controlled_values c ON c.breed_id=b.id WHERE b.id=?"
-  ).bind(args.breedId).first<Record<string,unknown>>();
-  if(!row)throw Error("BREED_CONTROLLED_BREED_MISSING");
-  const values:Record<string,unknown>={...emptyBreedControlledValues()};
-  for(const field of BREED_CONTROLLED_FIELDS){
-    let value=row[field.key];
-    if(value===null||value===undefined)continue;
-    if(field.type==="multi_select")value=JSON.parse(String(value));
-    if(field.key==="fciGroupSelect")value=Number(value)===0?null:String(value);
-    if(field.type==="select"&&!field.options?.includes(String(value)))value=null;
-    values[field.key]=value;
-  }
-  return {values,revision:Number(row.revision),pendingKeys:[]};
-}
-
 /**
  * An incoming signed webhook is authoritative ONLY for its named property
  * IDs. Invalid controlled values are reported but never block other fields
@@ -544,44 +519,3 @@ export async function readReviewedBreedControlledProjection(database:D1Database,
 }
 
 
-/** Prepare the typed portion of the combined Admin save. The caller must
- * commit these statements with the exact parent CAS, never independently.
- * Shared canonical aliases are reconciled in one place, not written twice. */
-export async function prepareCombinedBreedControlledEdit(input:{
-  database:D1Database;bindings:ControlledBreedBindings;breedId:number;
-  expectedRevision:unknown;changes:unknown;canonicalPatch:Record<string,unknown>;
-}){
-  if(!input.changes||typeof input.changes!=="object"||Array.isArray(input.changes))throw Error("BREED_CONTROLLED_INPUT_INVALID");
-  const changes={...input.changes} as Record<string,unknown>;
-  const aliases={fciGroupSelect:"fciGroup",fciSectionSelect:"fciSectionNumber",sizeSelect:"size"} as const;
-  const canonicalPatch={...input.canonicalPatch};
-  for(const [key,field] of Object.entries(aliases)){
-    if(Object.hasOwn(canonicalPatch,field)){
-      const raw=canonicalPatch[field];
-      const value=validateBreedControlledValue(key,raw===""||raw===null||(key==="fciGroupSelect"&&raw===0)?null:String(raw));
-      if(Object.hasOwn(changes,key)&&!eq(validateBreedControlledValue(key,changes[key]),value))
-        throw Error("BREED_CONTROLLED_ALIAS_CONFLICT");
-      changes[key]=value;
-    }
-    if(Object.hasOwn(changes,key)){
-      const value=validateBreedControlledValue(key,changes[key]);
-      canonicalPatch[field]=key==="fciGroupSelect"?Number(value):value??"";
-    }
-  }
-  const edited=Object.keys(changes);
-  if(!edited.length)return {canonicalPatch,controlled:null,statements:(_revision:string):D1PreparedStatement[]=>[]};
-  const current=await getBreedControlledState(input);
-  const revision=current.revision;
-  if(Object.keys(input.changes as Record<string,unknown>).length&&input.expectedRevision!==revision)throw Error("BREED_CONTROLLED_EDIT_CONFLICT");
-  const values={...current.values};
-  for(const key of edited)values[key]=validateBreedControlledValue(key,changes[key]);
-  const actualChanges=Object.fromEntries(edited.filter(key=>!Object.hasOwn(aliases,key)).map(key=>[key,values[key]]));
-  const db=input.database,id=input.breedId;
-  const controlled:ControlledBreedState={values,revision:revision+1,pendingKeys:[]};
-  return {canonicalPatch,controlled,statements:(revision:string):D1PreparedStatement[]=>[
-    db.prepare("INSERT INTO breed_notion_controlled_values(breed_id,values_json,notion_values_json,revision,updated_at) VALUES(?,?,'{}',1,?) ON CONFLICT(breed_id) DO UPDATE SET values_json=excluded.values_json,revision=breed_notion_controlled_values.revision+1,updated_at=excluded.updated_at")
-      .bind(id,JSON.stringify(values),revision),
-    db.prepare("INSERT OR IGNORE INTO breed_public_facts(breed_id) VALUES(?)").bind(id),
-    ...breedSqlV2ControlledStatements(db,id,actualChanges),
-  ]};
-}
