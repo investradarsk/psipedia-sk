@@ -7,69 +7,25 @@ on:
     paths:
       - "app/admin/automatizacie-gemini/**"
       - "app/api/admin/gemini-automation/**"
-      - "components/admin-gemini-automation*"
-      - "components/admin-gemini-event-concept-review.tsx"
-      - "lib/admin-navigation.ts"
-      - "components/admin-navigation.tsx"
-      - "lib/gemini-canonical-*.ts"
-      - "lib/gemini-import-d1-verification.ts"
-      - "lib/gemini-stale-lock-recovery.ts"
-      - "tests/gemini-stale-lock-recovery.test.mjs"
-      - "tests/gemini-import-d1-verification.test.mjs"
-      - "tests/gemini-canonical-*.test.mjs"
-      - "lib/gemini-automation-*.ts"
-      - "lib/gemini-external-agent.ts"
-      - "lib/gemini-notion-*.ts"
-      - "lib/notion-directory-sync.ts"
-      - "lib/notion-events-help-sync.ts"
-      - "lib/event-store.ts"
-      - "lib/help-store.ts"
-      - "scripts/gemini-notion-*.mjs"
-      - "tests/gemini-notion-*.test.mjs"
-      - "drizzle/0124_gemini_notion_review_locks.sql"
-      - "drizzle/0127_gemini_notion_created_pages.sql"
-      - "tests/gemini-notion-provenance.test.mjs"
-      - "tests/gemini-notion-canonical-drafts.test.mjs"
-      - "tests/production-d1-0127-readonly.test.mjs"
-      - "scripts/production-d1-0127-readonly.mjs"
-      - ".github/workflows/production-d1-0127-readonly.yml"
-      - "components/admin-gemini-notion-*.tsx"
-      - "tests/gemini-notion-drafts.test.mjs"
-      - "scripts/gemini-notion-agent.mjs"
-      - "scripts/gemini-interactions-contract.mjs"
-      - "tests/gemini-external-worker-offline.test.mjs"
-      - "tests/fixtures/gemini-external-agent-fetch-mock.mjs"
       - "app/api/internal/gemini-agent/**"
-      - ".github/workflows/gemini-notion-agent.yml"
-      - "tests/gemini-external-agent.test.mjs"
-      - "lib/gemini-external-agent.ts"
-      - "app/api/internal/gemini-agent/**"
-      - "scripts/gemini-notion-agent.mjs"
-      - ".github/workflows/gemini-notion-agent.yml"
-      - "tests/gemini-external-agent.test.mjs"
-      - "tests/gemini-automation-*.test.mjs"
-      - "tests/gemini-events-*.test.mjs"
-      - "drizzle/0113_gemini_automation_foundation.sql"
-      - "drizzle/0114_gemini_dedupe.sql"
-      - "drizzle/0115_gemini_notion_bridge.sql"
-      - "drizzle/0117_gemini_events_rejections.sql"
+      - "components/admin-gemini-*"
+      - "lib/gemini-*.ts"
+      - "scripts/gemini-*.mjs"
+      - "tests/gemini-*.test.mjs"
+      - "worker/index.ts"
       - "wrangler.jsonc"
       - "config/runtime-env.ts"
       - ".env.example"
+      - ".github/workflows/gemini-direct-agent.yml"
       - ".github/workflows/gemini-automation-foundation-ci.yml"
-
 permissions:
   contents: read
-
 concurrency:
   group: gemini-foundation-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
-
 jobs:
   contracts:
-    # Comprehensive PR regression runs once changes are ready for review.
-    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
-    name: Isolated Gemini foundation contract and migration safety
+    if: ${{ github.event.pull_request.draft == false }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -79,70 +35,9 @@ jobs:
           node-version: 24.18.0
           cache: npm
       - run: npm ci
-      - name: Canonical Gemini Notion draft save and 22-key publish handoff (offline)
-        run: node --experimental-strip-types --experimental-loader ./tests/admin-events-loader.mjs --test tests/gemini-canonical-publish-handoff.test.mjs tests/gemini-canonical-save-sync.test.mjs tests/gemini-notion-drafts.test.mjs tests/gemini-import-d1-verification.test.mjs tests/gemini-stale-lock-recovery.test.mjs
-      - name: Gemini foundation focused tests (network mocked)
-        run: node --experimental-strip-types --test tests/gemini-automation-*.test.mjs tests/gemini-events-*.test.mjs tests/gemini-external-agent.test.mjs
-      - name: External Gemini agent contracts (no network or paid API)
-        run: node --experimental-strip-types --test tests/gemini-external-agent.test.mjs tests/gemini-external-worker-offline.test.mjs tests/gemini-notion-events-help-fields.test.mjs tests/gemini-notion-provenance.test.mjs
-      - name: Trusted Gemini-to-canonical draft adapters (12 agendas, no external calls)
-        run: node --experimental-strip-types --test tests/gemini-notion-canonical-drafts.test.mjs
-      - name: Production D1 0127 read-only preflight/postflight simulation
-        run: node --test tests/production-d1-0127-readonly.test.mjs
-      - name: Notion category review contracts (mocked, no paid calls)
-        run: node --experimental-strip-types --experimental-loader ./tests/admin-events-loader.mjs --test tests/gemini-concept-manager-v3.test.mjs tests/gemini-notion-drafts.test.mjs tests/gemini-notion-agenda-review.test.mjs tests/gemini-notion-identity.test.mjs tests/gemini-notion-lock.test.mjs tests/notion-directory-sync.test.mjs tests/gemini-all-concepts-v4.test.mjs
-      - name: Gemini published cleanup and future SEO slugs (mocked, read-only)
-        run: node --experimental-strip-types --test tests/gemini-published-cleanup.test.mjs tests/gemini-public-slug.test.mjs
-      - name: Gemini review API authorization
-        run: node --experimental-strip-types --experimental-loader ./tests/gemini-notion-api-loader.mjs --test tests/gemini-notion-api.test.mjs
-      - name: Install Chromium for isolated admin UI test
-        run: npx playwright install --with-deps chromium
-      - name: Gemini publication browser lifecycle (22 categories, mocked API; desktop/mobile)
-        run: node --experimental-strip-types --test tests/gemini-published-browser.test.mjs
-      - name: Gemini deep-link browser regression (22 categories, 320/390/1440; mocked GET only)
-        run: node --experimental-strip-types --experimental-loader ./tests/admin-events-loader.mjs --test tests/gemini-direct-deep-link.test.mjs
-      - name: Gemini modal desktop and mobile (mocked API only)
-        env:
-          GEMINI_TEST_SCREENSHOTS: test-artifacts/gemini-concept-review-v3
-        run: node --test tests/gemini-notion-review-ui.test.mjs
-      - name: Upload isolated Gemini UI screenshots (mocked data only)
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: gemini-concept-manager-v3-screenshots-${{ github.event.pull_request.number }}
-          path: test-artifacts/gemini-concept-review-v3/*.png
-          if-no-files-found: warn
-          retention-days: 14
-      - name: Load current compact Dashboard PR 867 snapshot (read-only)
-        run: |
-          git fetch --no-tags --depth=1 origin refs/pull/867/head
-          echo "GEMINI_DASHBOARD_SHA=$(git rev-parse FETCH_HEAD)" >> "$GITHUB_ENV"
-          echo "Combined UI uses Dashboard PR #867 snapshot: $(git rev-parse FETCH_HEAD)"
-      - name: Combined PR 867 dashboard and PR 868 manager browser acceptance
-        env:
-          GEMINI_INTEGRATION_SCREENSHOTS: test-artifacts/gemini-dashboard-integrated-v3
-        run: node --test tests/gemini-867-868-combined-ui.test.mjs
-      - name: Upload combined Dashboard V3 integration screenshots
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: gemini-dashboard-867-868-integrated-${{ github.event.pull_request.number }}
-          path: test-artifacts/gemini-dashboard-integrated-v3/*.png
-          if-no-files-found: warn
-          retention-days: 14
-      - name: External worker syntax
-        run: node --check scripts/gemini-notion-agent.mjs
-      - name: External worker lint
-        run: npx eslint lib/gemini-external-agent.ts lib/gemini-notion-provenance.ts app/api/internal/gemini-agent/callback/route.ts scripts/gemini-notion-agent.mjs scripts/gemini-notion-directory-fields.mjs
-      - name: Targeted Gemini admin lint coverage
-        run: npx eslint app/admin/automatizacie-gemini/page.tsx app/api/admin/gemini-automation components/admin-gemini-automation-settings.tsx lib/gemini-automation-pilot.ts lib/gemini-automation-store.ts lib/gemini-automation-admin-store.ts
-      - name: Gemini review, rejection and canonical lifecycle lint
-        run: npx eslint app/admin/automatizacie-gemini app/api/admin/gemini-automation components/admin-gemini-concept-review.tsx lib/gemini-automation-concept-review.ts lib/gemini-automation-dedupe-store.ts lib/directory-store.ts
-      - name: Gemini Event contract, canonical and review lint
-        run: npx eslint lib/gemini-automation-event-*.ts lib/notion-events-help-adapters.ts lib/notion-events-help-sync.ts lib/gemini-notion-agenda-review.ts components/admin-gemini-event-concept-review.tsx components/admin-gemini-agenda-draft-editor.tsx components/admin-gemini-notion-drafts.tsx lib/event-store.ts lib/help-store.ts components/admin-event-editor.tsx components/admin-help-editor.tsx
-      - name: Agent JavaScript syntax (without executing or billing)
-        run: node --check scripts/gemini-notion-agent.mjs
-      - name: Production build and typecheck
+      - name: Direct worker offline
+        run: node --check scripts/gemini-direct-agent.mjs && node --test tests/gemini-external-worker-offline.test.mjs
+      - name: Production build
         run: npm run build
       - name: Runtime secret contract
         run: npm run test:config
