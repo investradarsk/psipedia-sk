@@ -73,14 +73,12 @@ type PendingProse = { key: string; original: ArticleBlock | null; nodes: TiptapE
  *
  * A new or changed paragraph/list stays in a text ArticleBlock; unchanged body
  * widgets return their exact JSON snapshots; headings remain native h2/h3.
- * Unknown node types, missing boundary, removed protected widgets and invalid
- * rich-text marks cause a visible error rather than a partial save.
+ * Removed content is intentional. Unsupported node types and invalid rich-text
+ * marks still fail visibly rather than saving a stale or partial document.
  */
 export function continuousDocumentToArticleFields(
   value: unknown,
   options: {
-    requiredNativeBlockIds?: string[];
-    requiredNativeBlockKeys?: string[];
     originalIntro?: { intro: string; introRichText: EditorialRichTextDocument };
     onBlockPosition?: (block: ArticleBlock, nodeIndex: number) => void;
   } = {},
@@ -88,27 +86,24 @@ export function continuousDocumentToArticleFields(
   const doc = record(value, "Tiptap dokument");
   if (doc.type !== "doc" || !Array.isArray(doc.content)) throw new Error("Neplatný dokument článku.");
   const nodes = doc.content as TiptapEditorialNode[];
-  const boundaries = nodes.flatMap((node, index) =>
-    node.type === "psipediaArticleWidget" && node.attrs?.kind === "boundary" ? [index] : []);
-  if (boundaries.length !== 1) throw new Error("Editor stratil hranicu medzi úvodom a článkom.");
-  const boundary = boundaries[0];
-  if (nodes[boundary].attrs?.sourceField !== "intro-end") throw new Error("Neplatná hranica úvodu.");
-  const takeawayNode = nodes[boundary + 1];
-  if (takeawayNode?.type !== "psipediaArticleWidget" || takeawayNode.attrs?.kind !== "takeaway") {
-    throw new Error("Editor stratil blok To najdôležitejšie.");
-  }
-  if (nodes.slice(0, boundary).some(node => node.type === "psipediaArticleWidget")) {
-    throw new Error("V úvode je nepodporovaný vložený blok.");
-  }
-  const introNodes = nodes.slice(0, boundary);
+  // The visual divider is an editing aid, not required content. When it
+  // disappears, recover only the leading nodes still marked as introduction.
+  const boundary = nodes.findIndex(node => node.type === "psipediaArticleWidget" && node.attrs?.kind === "boundary");
+  const isWidget = (node: TiptapEditorialNode) => node.type === "psipediaArticleWidget";
+  const firstBody = nodes.findIndex(node => isWidget(node) || node.attrs?.sourceField !== "intro");
+  const introEnd = boundary >= 0 ? boundary : firstBody < 0 ? nodes.length : firstBody;
+  const introNodes = nodes.slice(0, introEnd).filter(node => !isWidget(node));
+  const takeawayNode = nodes.find(node => isWidget(node) && node.attrs?.kind === "takeaway");
   const parsedIntro = proseDocument(introNodes);
   const originalIntro = options.originalIntro;
   const keepOriginalIntro = Boolean(originalIntro)
     && sameEditorialContent(originalIntro!.introRichText, parsedIntro);
   const introRichText = keepOriginalIntro ? snapshot(originalIntro!.introRichText) : parsedIntro;
-  const takeawayRichText = record(takeawayNode.attrs?.document, "To najdôležitejšie") as EditorialRichTextDocument;
+  const takeawayRichText = takeawayNode
+    ? record(takeawayNode.attrs?.document, "To najdôležitejšie") as EditorialRichTextDocument
+    : legacyRichTextToDocument("");
   editorialToTiptap(takeawayRichText);
-  const takeaway = typeof takeawayNode.attrs?.rawTakeaway === "string"
+  const takeaway = typeof takeawayNode?.attrs?.rawTakeaway === "string"
     ? takeawayNode.attrs.rawTakeaway
     : editorialRichTextPlainText(takeawayRichText);
 
@@ -151,10 +146,10 @@ export function continuousDocumentToArticleFields(
     pending = null;
   };
 
-  const encounteredNative: string[] = [];
-  const encounteredNativeKeys: string[] = [];
   const usedHeadingOrigins = new Set<string>();
-  for (const [bodyIndex, node] of nodes.slice(boundary + 2).entries()) {
+  for (const [bodyIndex, node] of nodes.entries()) {
+    if (node === takeawayNode || (isWidget(node) && node.attrs?.kind === "boundary")) continue;
+    if (bodyIndex < introEnd && !isWidget(node)) continue;
     if (node.type === "psipediaArticleWidget") {
       flush();
       if (node.attrs?.kind !== "block") throw new Error("Nepodporovaný vložený prvok článku.");
@@ -164,9 +159,7 @@ export function continuousDocumentToArticleFields(
         throw new Error("Identita vloženého bloku sa zmenila. Ukladanie bolo zastavené.");
       }
       blocks.push(snapshot(block));
-      options.onBlockPosition?.(block, boundary + 2 + bodyIndex);
-      encounteredNative.push(block.id);
-      encounteredNativeKeys.push(String(node.attrs?.sourceBlockIndex) + ":" + block.id);
+      options.onBlockPosition?.(block, bodyIndex);
       continue;
     }
     if (!["paragraph", "heading", "bulletList", "orderedList", "blockquote", "psipediaCallout"].includes(node.type)) {
@@ -188,22 +181,10 @@ export function continuousDocumentToArticleFields(
       : original ? originKey!
         : node.type === "heading" ? `new-heading:${bodyIndex}` : "new";
     if (pending && pending.key !== key) flush();
-    if (!pending) pending = { key, original, nodes: [], firstNodeIndex: boundary + 2 + bodyIndex };
+    if (!pending) pending = { key, original, nodes: [], firstNodeIndex: bodyIndex };
     pending.nodes.push(node);
   }
   flush();
-  // Native atoms must be deleted through an explicit confirmed UI action.
-  // Accidental Backspace/drag mutations are never allowed to drop media/CTA.
-  for (const id of options.requiredNativeBlockIds ?? []) {
-    if (!encounteredNative.includes(id)) throw new Error(`Chýba pôvodný vložený blok ${id}. Uloženie bolo zastavené.`);
-  }
-  // Some historical records can contain duplicate block IDs. Each original
-  // widget is therefore guarded by its stable source index AND ID.
-  for (const key of options.requiredNativeBlockKeys ?? []) {
-    if (!encounteredNativeKeys.includes(key)) {
-      throw new Error(`Chýba pôvodný vložený blok ${key}. Uloženie bolo zastavené.`);
-    }
-  }
   return {
     intro: keepOriginalIntro ? originalIntro!.intro : editorialRichTextPlainText(introRichText), introRichText,
     takeaway, takeawayRichText, blocks,
