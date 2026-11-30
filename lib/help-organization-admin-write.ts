@@ -1,9 +1,7 @@
-import { assertSavedProfilePublicationIdentity, publicationV3Enabled, bulkPublicationGuardStatement } from "./publication-readiness-v3.ts";
 import { planCombinedOrganizationAddress } from "./organization-location-admin-write.ts";
 import { listOrganizationLocationsAdmin } from "./organization-location-admin-store.ts";
 import { reviewOnSaveStatements } from "./admin-review-on-save.ts";
 import { env } from "cloudflare:workers";
-import { commitOrganizationAdminEdit, nextOrganizationEditRevision } from "./notion-organization-admin-receipts.ts";
 import type { AdoptionD1Database } from "./adoption-store.ts";
 import { parseOrganizationAdminInput, type OrganizationAdminInput } from "./help-organization-admin-input.ts";
 import { getOrganizationPublicationAdminById } from "./help-organization-admin-store.ts";
@@ -11,6 +9,11 @@ import type { OrganizationPublicationPreflight } from "./help-organization-publi
 import { ensureResourceForHelpOrganization } from "./canonical-resource.ts";
 import { reconcileGeoAfterSourceMutation } from "./geo-store.ts";
 import type { ShelterInlineValues } from "./help-organization-inline-edit.ts";
+
+function nextLocalEditRevision(previous: string, now: Date) {
+  const old = Date.parse(previous);
+  return new Date(Math.max(now.getTime(), Number.isFinite(old) ? old + 1 : 0)).toISOString();
+}
 
 type RuntimeBindings = { DB?: AdoptionD1Database };
 type RunResult = { meta?: { changes?: number; last_row_id?: number }; changes?: number };
@@ -153,7 +156,7 @@ export async function updateOrganizationFromAdmin(
   expectedUpdatedAt: string,
   database?: AdoptionD1Database,
   now = new Date(),
-  recordUnifiedReceipt = false,
+  _recordUnifiedReceipt = false,
   reviewOnSave=false,
   combinedAddress?:unknown,
 ) {
@@ -167,7 +170,7 @@ export async function updateOrganizationFromAdmin(
   if (existing.status === "ARCHIVED" || existing.archivedAt) {
     throw new OrganizationPublicationTransitionError("Archivovaná organizácia je iba na čítanie. Najprv ju obnov do konceptu.");
   }
-  const timestamp = recordUnifiedReceipt ? nextOrganizationEditRevision(expectedUpdatedAt, now) : now.toISOString();
+  const timestamp = nextLocalEditRevision(expectedUpdatedAt, now);
   try {
     const atomicDb=db as unknown as D1Database;
     const addressPlan=combinedAddress===undefined?null:await planCombinedOrganizationAddress(atomicDb,id,combinedAddress);
@@ -192,168 +195,7 @@ export async function updateOrganizationFromAdmin(
     const companions=[...(reviewOnSave?reviewOnSaveStatements(atomicDb,{type:"ORGANIZATION",id,revision:timestamp,actor:editorEmail}):[]),...(addressPlan?.statements??[])];
     const result = (companions.length
       ? (await atomicDb.batch([statement as unknown as D1PreparedStatement,
-        atomicDb.prepare("SELECT CASE WHEN changes()=1 THEN 1 ELSE json_extract('ORGANIZATION_ADDRESS_CAS_FAILED','
-    const changes = Number(result.meta?.changes ?? result.changes ?? 0);
-    if (changes !== 1) throw new OrganizationConcurrentEditError();
-    const item=await getOrganizationPublicationAdminById(id, db);
-    if(!addressPlan||!item)return item;
-    const locations=await listOrganizationLocationsAdmin(id,db);
-    const location=addressPlan.locationId===null?locations[0]:locations.find(row=>row.id===addressPlan.locationId);
-    let addressGeoPending=false;
-    if(location){
-      try{await reconcileGeoAfterSourceMutation({targetType:"ORGANIZATION_LOCATION",targetId:location.id,actorRef:editorEmail,actorType:"ADMIN",expectedGeoRevision:addressPlan.geoRevision},atomicDb);}
-      catch(error){addressGeoPending=true;console.warn("ORGANIZATION_ADDRESS_GEO_PENDING",{id,locationId:location.id,code:error instanceof Error?error.message:"UNKNOWN"});}
-    }else addressGeoPending=true;
-    return {...item,combinedLocation:location??null,addressGeoPending};
-  } catch (error) {
-    if(error instanceof Error&&/ORGANIZATION_(?:ADDRESS|V2_ADMIN)_CAS_FAILED|malformed JSON/.test(error.message))throw new OrganizationConcurrentEditError();
-    if (isUniqueSlugError(error)) throw new OrganizationSlugConflictError();
-    throw error;
-  }
-}
-
-/** Atomic narrow update for the shelter grid. No slug, type, address, media,
- * publication state or other legacy fields are rewritten or revalidated. */
-export async function updateShelterInlineFieldsFromAdmin(
-  id: number,
-  changes: ShelterInlineValues,
-  editorEmail: string,
-  expectedUpdatedAt: string,
-  database?: AdoptionD1Database,
-  now = new Date(),
-  recordUnifiedReceipt = false,
-) {
-  if (!Number.isSafeInteger(id) || id <= 0) return null;
-  if (!expectedUpdatedAt?.trim()) throw new OrganizationConcurrentEditError();
-  const db = requireD1Binding(database);
-  const current = await getOrganizationPublicationAdminById(id, db);
-  if (!current) return null;
-  if (current.updatedAt !== expectedUpdatedAt) throw new OrganizationConcurrentEditError();
-  if (current.type !== "SHELTER" || current.status === "ARCHIVED" || current.archivedAt) {
-    throw new OrganizationPublicationTransitionError("Tento záznam nie je upraviteľný v tabuľke útulkov.");
-  }
-  const timestamp = recordUnifiedReceipt ? nextOrganizationEditRevision(expectedUpdatedAt, now) : now.toISOString();
-  const statement = db.prepare(`
-    UPDATE help_organizations
-    SET name=?, short_description=?, public_email=?, public_phone=?, website_url=?,
-      updated_at=?, updated_by=?
-    WHERE id=? AND updated_at=? AND type='SHELTER'
-      AND status IN ('DRAFT','PUBLISHED') AND archived_at IS NULL
-  `).bind(
-    changes.name, changes.shortDescription, changes.publicEmail, changes.publicPhone, changes.websiteUrl,
-    timestamp, editorEmail, id, expectedUpdatedAt,
-  );
-  const result = (recordUnifiedReceipt ? await commitOrganizationAdminEdit(db, statement, {
-    id, expectedRevision: expectedUpdatedAt, nextRevision: timestamp, editor: editorEmail,
-  }) : await statement.run()) as RunResult;
-  if (Number(result.meta?.changes ?? result.changes ?? 0) !== 1) {
-    throw new OrganizationConcurrentEditError();
-  }
-  return getOrganizationPublicationAdminById(id, db);
-}
-
-/** Narrow summary update used by the organization admin list, without
- * rewriting contact fields, media, locality, type, slug or lifecycle. */
-export async function updateOrganizationInlineSummaryFromAdmin(
-  id: number,
-  changes: { name: string; shortDescription: string },
-  editorEmail: string,
-  expectedUpdatedAt: string,
-  database?: AdoptionD1Database,
-  recordUnifiedReceipt = false,
-) {
-  if (!Number.isSafeInteger(id) || id <= 0) return null;
-  if (!expectedUpdatedAt?.trim()) throw new OrganizationConcurrentEditError();
-  const db = requireD1Binding(database);
-  const current = await getOrganizationPublicationAdminById(id, db);
-  if (!current) return null;
-  if (current.updatedAt !== expectedUpdatedAt) throw new OrganizationConcurrentEditError();
-  if (current.status === "ARCHIVED" || current.archivedAt) {
-    throw new OrganizationPublicationTransitionError("Archivovanú organizáciu nemožno upravovať.");
-  }
-  const timestamp = recordUnifiedReceipt ? nextOrganizationEditRevision(expectedUpdatedAt, new Date()) : new Date().toISOString();
-  const statement = db.prepare(`UPDATE help_organizations
-    SET name=?, short_description=?, updated_at=?, updated_by=?
-    WHERE id=? AND updated_at=? AND status IN ('DRAFT','PUBLISHED')
-      AND archived_at IS NULL`
-  ).bind(changes.name, changes.shortDescription, timestamp, editorEmail, id, expectedUpdatedAt);
-  const result = (recordUnifiedReceipt ? await commitOrganizationAdminEdit(db, statement, {
-    id, expectedRevision: expectedUpdatedAt, nextRevision: timestamp, editor: editorEmail,
-  }) : await statement.run()) as RunResult;
-  if (Number(result.meta?.changes ?? result.changes ?? 0) !== 1) {
-    throw new OrganizationConcurrentEditError();
-  }
-  return getOrganizationPublicationAdminById(id, db);
-}
-
-export async function changeOrganizationPublicationFromAdmin(
-  id: number,
-  action: OrganizationPublicationAction,
-  editorEmail: string,
-  expectedUpdatedAt: string,
-  database?: AdoptionD1Database,
-  now = new Date(),
-) {
-  if (!Number.isSafeInteger(id) || id <= 0) return null;
-  if (!expectedUpdatedAt?.trim()) throw new OrganizationConcurrentEditError();
-  const db = requireD1Binding(database);
-  const existing = await getOrganizationPublicationAdminById(id, db);
-  if (!existing) return null;
-  if (existing.updatedAt !== expectedUpdatedAt) throw new OrganizationConcurrentEditError();
-
-  const updatedAt = now.toISOString();
-  let statement:ReturnType<typeof db.prepare>;
-
-  if (action === "publish") {
-    if (existing.status !== "DRAFT") {
-      throw new OrganizationPublicationTransitionError("Publikovať možno iba organizáciu v stave DRAFT.");
-    }
-    if (!existing.preflight.ready) throw new OrganizationPublicationBlockedError(existing.preflight);
-    await assertSavedProfilePublicationIdentity(db as unknown as D1Database,"organizations",id);
-    statement = db.prepare(`
-      UPDATE help_organizations
-      SET status = 'PUBLISHED', published_at = ?, updated_at = ?, updated_by = ?
-      WHERE id = ? AND updated_at = ? AND status = 'DRAFT' AND archived_at IS NULL
-    `).bind(updatedAt, updatedAt, editorEmail, id, expectedUpdatedAt);
-  } else if (action === "unpublish") {
-    if (existing.status !== "PUBLISHED") {
-      throw new OrganizationPublicationTransitionError("Do konceptu možno presunúť iba publikovanú organizáciu.");
-    }
-    statement = db.prepare(`
-      UPDATE help_organizations
-      SET status = 'DRAFT', published_at = NULL, updated_at = ?, updated_by = ?
-      WHERE id = ? AND updated_at = ? AND status = 'PUBLISHED' AND archived_at IS NULL
-    `).bind(updatedAt, editorEmail, id, expectedUpdatedAt);
-  } else if (action === "archive") {
-    if (existing.status === "ARCHIVED" || existing.archivedAt) {
-      throw new OrganizationPublicationTransitionError("Organizácia už je archivovaná.");
-    }
-    statement = db.prepare(`
-      UPDATE help_organizations
-      SET status = 'ARCHIVED', published_at = NULL, archived_at = ?, updated_at = ?, updated_by = ?
-      WHERE id = ? AND updated_at = ? AND status IN ('DRAFT', 'PUBLISHED') AND archived_at IS NULL
-    `).bind(updatedAt, updatedAt, editorEmail, id, expectedUpdatedAt);
-  } else {
-    if (existing.status !== "ARCHIVED" || !existing.archivedAt) {
-      throw new OrganizationPublicationTransitionError("Obnoviť možno iba archivovanú organizáciu.");
-    }
-    statement = db.prepare(`
-      UPDATE help_organizations
-      SET status = 'DRAFT', published_at = NULL, archived_at = NULL, updated_at = ?, updated_by = ?
-      WHERE id = ? AND updated_at = ? AND status = 'ARCHIVED' AND archived_at IS NOT NULL
-    `).bind(updatedAt, editorEmail, id, expectedUpdatedAt);
-  }
-
-  const d1=db as unknown as D1Database;
-  const result=(publicationV3Enabled()
-    ?(await d1.batch([statement as unknown as D1PreparedStatement,bulkPublicationGuardStatement(d1,"organizations",[id],action==="publish",updatedAt)]))[0]
-    :await statement.run()) as RunResult;
-  const changes = Number(result.meta?.changes ?? result.changes ?? 0);
-  if (changes !== 1) throw new OrganizationConcurrentEditError();
-  await reconcileOrganizationLocationsGeo(id, editorEmail, db);
-  return getOrganizationPublicationAdminById(id, db);
-}
-) END"),
+        atomicDb.prepare("SELECT CASE WHEN changes()=1 THEN 1 ELSE json_extract('ORGANIZATION_ADDRESS_CAS_FAILED','$') END"),
         ...companions]))[0]
       : await statement.run()) as RunResult;
     const changes = Number(result.meta?.changes ?? result.changes ?? 0);
@@ -384,7 +226,7 @@ export async function updateShelterInlineFieldsFromAdmin(
   expectedUpdatedAt: string,
   database?: AdoptionD1Database,
   now = new Date(),
-  recordUnifiedReceipt = false,
+  _recordUnifiedReceipt = false,
 ) {
   if (!Number.isSafeInteger(id) || id <= 0) return null;
   if (!expectedUpdatedAt?.trim()) throw new OrganizationConcurrentEditError();
@@ -395,7 +237,7 @@ export async function updateShelterInlineFieldsFromAdmin(
   if (current.type !== "SHELTER" || current.status === "ARCHIVED" || current.archivedAt) {
     throw new OrganizationPublicationTransitionError("Tento záznam nie je upraviteľný v tabuľke útulkov.");
   }
-  const timestamp = recordUnifiedReceipt ? nextOrganizationEditRevision(expectedUpdatedAt, now) : now.toISOString();
+  const timestamp = nextLocalEditRevision(expectedUpdatedAt, now);
   const statement = db.prepare(`
     UPDATE help_organizations
     SET name=?, short_description=?, public_email=?, public_phone=?, website_url=?,
@@ -406,9 +248,7 @@ export async function updateShelterInlineFieldsFromAdmin(
     changes.name, changes.shortDescription, changes.publicEmail, changes.publicPhone, changes.websiteUrl,
     timestamp, editorEmail, id, expectedUpdatedAt,
   );
-  const result = (recordUnifiedReceipt ? await commitOrganizationAdminEdit(db, statement, {
-    id, expectedRevision: expectedUpdatedAt, nextRevision: timestamp, editor: editorEmail,
-  }) : await statement.run()) as RunResult;
+  const result = await statement.run() as RunResult;
   if (Number(result.meta?.changes ?? result.changes ?? 0) !== 1) {
     throw new OrganizationConcurrentEditError();
   }
@@ -423,7 +263,7 @@ export async function updateOrganizationInlineSummaryFromAdmin(
   editorEmail: string,
   expectedUpdatedAt: string,
   database?: AdoptionD1Database,
-  recordUnifiedReceipt = false,
+  _recordUnifiedReceipt = false,
 ) {
   if (!Number.isSafeInteger(id) || id <= 0) return null;
   if (!expectedUpdatedAt?.trim()) throw new OrganizationConcurrentEditError();
@@ -434,15 +274,13 @@ export async function updateOrganizationInlineSummaryFromAdmin(
   if (current.status === "ARCHIVED" || current.archivedAt) {
     throw new OrganizationPublicationTransitionError("Archivovanú organizáciu nemožno upravovať.");
   }
-  const timestamp = recordUnifiedReceipt ? nextOrganizationEditRevision(expectedUpdatedAt, new Date()) : new Date().toISOString();
+  const timestamp = nextLocalEditRevision(expectedUpdatedAt, new Date());
   const statement = db.prepare(`UPDATE help_organizations
     SET name=?, short_description=?, updated_at=?, updated_by=?
     WHERE id=? AND updated_at=? AND status IN ('DRAFT','PUBLISHED')
       AND archived_at IS NULL`
   ).bind(changes.name, changes.shortDescription, timestamp, editorEmail, id, expectedUpdatedAt);
-  const result = (recordUnifiedReceipt ? await commitOrganizationAdminEdit(db, statement, {
-    id, expectedRevision: expectedUpdatedAt, nextRevision: timestamp, editor: editorEmail,
-  }) : await statement.run()) as RunResult;
+  const result = await statement.run() as RunResult;
   if (Number(result.meta?.changes ?? result.changes ?? 0) !== 1) {
     throw new OrganizationConcurrentEditError();
   }
@@ -472,7 +310,7 @@ export async function changeOrganizationPublicationFromAdmin(
       throw new OrganizationPublicationTransitionError("Publikovať možno iba organizáciu v stave DRAFT.");
     }
     if (!existing.preflight.ready) throw new OrganizationPublicationBlockedError(existing.preflight);
-    await assertSavedProfilePublicationIdentity(db as unknown as D1Database,"organizations",id);
+
     statement = db.prepare(`
       UPDATE help_organizations
       SET status = 'PUBLISHED', published_at = ?, updated_at = ?, updated_by = ?
@@ -507,10 +345,7 @@ export async function changeOrganizationPublicationFromAdmin(
     `).bind(updatedAt, editorEmail, id, expectedUpdatedAt);
   }
 
-  const d1=db as unknown as D1Database;
-  const result=(publicationV3Enabled()
-    ?(await d1.batch([statement as unknown as D1PreparedStatement,bulkPublicationGuardStatement(d1,"organizations",[id],action==="publish",updatedAt)]))[0]
-    :await statement.run()) as RunResult;
+  const result = await statement.run() as RunResult;
   const changes = Number(result.meta?.changes ?? result.changes ?? 0);
   if (changes !== 1) throw new OrganizationConcurrentEditError();
   await reconcileOrganizationLocationsGeo(id, editorEmail, db);
