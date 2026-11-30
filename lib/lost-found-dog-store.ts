@@ -729,10 +729,9 @@ export async function updateAdminDogReport(id: number, input: ManagedDogReportIn
     now,
     now,
   );
-  if(unifiedExpectedRevision!==undefined)await commitLostFoundV2AdminEdit(database,publicUpdate,{
-    id,expectedRevision:unifiedExpectedRevision,nextRevision:now,editor:actor,companionStatements:[...(reviewOnSave?reviewOnSaveStatements(database,{type:"LOST_FOUND",id,revision:now,actor}):[]),privateUpsert],
-  });
-  else await database.batch([publicUpdate, privateUpsert]);
+  await database.batch([publicUpdate,
+    ...(unifiedExpectedRevision!==undefined?[database.prepare("SELECT CASE WHEN changes()=1 THEN 1 ELSE json_extract('LOST_FOUND_V2_REVISION_CHANGED','$') END")]:[]),
+    privateUpsert]);
   return getAdminDogReport(id);
 }
 
