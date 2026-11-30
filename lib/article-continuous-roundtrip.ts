@@ -108,6 +108,7 @@ export function continuousDocumentToArticleFields(
     : editorialRichTextPlainText(takeawayRichText);
 
   const blocks: ArticleBlock[] = [];
+  const usedIds = new Set<string>();
   let pending: PendingProse | null = null;
   const flush = () => {
     if (!pending) return;
@@ -125,15 +126,16 @@ export function continuousDocumentToArticleFields(
     }
     if (unchanged && original?.type === "text") {
       blocks.push(snapshot(original));
-    } else if (content.length === 1 && content[0].type === "heading") {
+    } else if (content.length === 1 && content[0].type === "heading" && content[0].attrs?.level !== 4) {
       const level = content[0].attrs?.level;
-      if (level !== 2 && level !== 3) throw new Error("Nepodporovaná úroveň nadpisu.");
+      if (level !== 2 && level !== 3 && level !== 4) throw new Error("Nepodporovaná úroveň nadpisu.");
       const text = nodeContent(content[0]);
       const id = original?.id ?? makeId();
-      blocks.push({
-        ...(original && (original.type === "h2" || original.type === "h3") ? original : {}),
-        id, type: level === 2 ? "h2" : "h3", text,
-      });
+      const heading = richText.content[0];
+      const styled = heading?.type === "heading" && (Object.keys(heading).some(key => ["textAlign", "lineHeight", "indent"].includes(key)) || heading.content.some(inline => inline.type === "text" && Boolean(inline.marks?.length)));
+      const previous = original && (original.type === "h2" || original.type === "h3") ? { ...original } : null;
+      if (previous) delete previous.richText;
+      blocks.push({ ...previous, id, type: level === 2 ? "h2" : "h3", text, ...(styled ? { richText } : {}) });
     } else {
       const id = original?.id ?? makeId();
       const inherited = original?.type === "text" ? original : null;
@@ -142,7 +144,10 @@ export function continuousDocumentToArticleFields(
         content: plainText, richText,
       });
     }
-    options.onBlockPosition?.(blocks[blocks.length - 1], firstNodeIndex);
+    const saved = blocks[blocks.length - 1];
+    if (usedIds.has(saved.id)) saved.id = makeId();
+    usedIds.add(saved.id);
+    options.onBlockPosition?.(saved, firstNodeIndex);
     pending = null;
   };
 
@@ -159,6 +164,7 @@ export function continuousDocumentToArticleFields(
         throw new Error("Identita vloženého bloku sa zmenila. Ukladanie bolo zastavené.");
       }
       blocks.push(snapshot(block));
+      usedIds.add(block.id);
       options.onBlockPosition?.(block, bodyIndex);
       continue;
     }
@@ -177,9 +183,8 @@ export function continuousDocumentToArticleFields(
     const original = splitHeading && usedHeadingOrigins.has(originKey!)
       ? null : sourceOriginal;
     if (splitHeading) usedHeadingOrigins.add(originKey!);
-    const key = splitHeading ? `split-heading:${bodyIndex}`
-      : original ? originKey!
-        : node.type === "heading" ? `new-heading:${bodyIndex}` : "new";
+    const key = splitHeading || node.type === "heading" ? `split-heading:${bodyIndex}`
+      : original ? originKey! : "new";
     if (pending && pending.key !== key) flush();
     if (!pending) pending = { key, original, nodes: [], firstNodeIndex: bodyIndex };
     pending.nodes.push(node);
