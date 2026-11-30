@@ -19,22 +19,21 @@ test("step 14: Gemini STOP, D1 queue and category scheduler handlers are preserv
   assert.match(editor, /<GeminiSettingsCard/);
   assert.match(editor, /<GeminiHistory/);
   assert.match(editor, /<GeminiQueue/);
-  assert.match(editor, /<AdminGeminiNotionDrafts/);
+  assert.match(editor, /<AdminGeminiNativeDrafts/);
   assert.match(css, /ADMIN VISUAL 14\/18/);
   assert.match(css, /\[data-admin-gemini-global-stop\]/);
 });
 
-test("step 14: Gemini concept table retains local scroll, actions and explicit import", () => {
+test("step 14: Gemini concept table retains local scroll, actions and direct native editor", () => {
   const src = read("components/admin-gemini-all-concepts.tsx");
   const css = read("components/admin-gemini-all-concepts.module.css");
   assert.match(src, /data-admin-content-module="gemini-concepts"/);
   assert.match(src, /role="search" aria-label="Filtre Gemini konceptov" data-admin-list-filters/);
   assert.match(src, /role="region" aria-label="Tabuľka Gemini konceptov" tabIndex=\{0\}/);
   assert.match(src, /data-admin-list-pagination/);
-  assert.match(src, /onClick=\{\(\) => void importPending\(\)\}/);
-  assert.match(src, /onClick=\{reload\}/);
-  assert.match(src, /onClick=\{\(\) => void trashConcept\(\)\}/);
-  assert.match(src, /role="dialog" aria-modal="true"/);
+  assert.match(src, /canonical-concepts/);
+  assert.match(src, /href=\{draft.editorUrl\}/);
+  assert.doesNotMatch(src, /import-pending|trash-concept/);
   assert.match(css, /ADMIN VISUAL 14\/18/);
   assert.match(css, /\.table tbody td:last-child\s*\{[^}]*position: sticky;/);
   assert.match(css, /\.tableScroll\s*\{[^}]*overscroll-behavior-inline: contain;/);

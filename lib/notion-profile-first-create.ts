@@ -1,3 +1,4 @@
+import { isGeminiDirectOrigin } from "./gemini-direct-origin.ts";
 import { acquireUnifiedManualFence, releaseUnifiedManualFence } from "./notion-unified-manual-fence.ts";
 import { notionRequest, notionRichTextProperty, type NotionSyncBindings, type NotionPage as BasePage } from "./notion-sync-shared.ts";
 import { notionPageBelongsToDataSource } from "./notion-sync-page-ownership.ts";
@@ -28,6 +29,7 @@ export async function ensureFirstProfileNotionCopy(input:{
   const {database:db,bindings,agenda,id,sourceId}=input;
   if(bindings.NOTION_PROFILE_AUTHORITY_MODE!=="validated-text"||!Number.isSafeInteger(id)||id<1||!sourceId)
     throw Error("PROFILE_FIRST_CREATE_SCOPE");
+  if (await isGeminiDirectOrigin(db,agenda,id)) throw Error("GEMINI_DIRECT_NOTION_EXCLUDED");
   const s=spec[agenda],shared=s.mapping==="notion_agenda_sync";
   const mappingScope=shared?" AND agenda=?":"";
   const scopeArgs=shared?[agenda]:[];

@@ -1000,7 +1000,7 @@ function helpBoundaryFixture() {
     "location_note", "reported_date", "deadline_date", "action_label",
     "action_url", "contact_note", "goal_amount", "raised_amount",
     "image_url", "urgent", "resolved", "created_at", "updated_at",
-    "published_at", "seo_json",
+    "published_at", "seo_json", "created_by",
   ];
   db.exec(`CREATE TABLE help_cases (
     ${columns.map((column) => column === "id" ? "id INTEGER PRIMARY KEY" : `"${column}" TEXT`).join(", ")}
@@ -1054,6 +1054,9 @@ test("Help domain boundary: real SQL loader only returns Admin-owned generic Hel
   try {
     const sources = await loadNotionBulkHelpCases(h.database);
     assert.deepEqual(sources.map((row) => Number(row.id)), [200, 201, 202, 203]);
+    h.db.prepare("INSERT INTO help_cases(id,slug,title,category,status,created_by) VALUES(?,?,?,?,?,?)")
+      .run(204,"gemini-offline","Direct Gemini","zbierky","draft","gemini-direct+8@psipedia.sk");
+    assert.deepEqual((await loadNotionBulkHelpCases(h.database)).map(row=>Number(row.id)),[200,201,202,203]);
     assert.equal(isHelpSyncCategoryOutOfDomain("adopcia"), true);
     assert.equal(isHelpSyncCategoryOutOfDomain("utulky"), true);
     assert.equal(isHelpSyncCategoryOutOfDomain("stratene-a-najdene"), true);

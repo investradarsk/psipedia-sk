@@ -5,11 +5,7 @@ import { requireAdminPageUser } from "@/lib/admin-auth";
 
 export const dynamic = "force-dynamic";
 
-/**
- * The global overview intentionally reuses the 22 existing per-category
- * Gemini draft endpoints. The old D1 pending-review queries show only a
- * subset of canonical draft statuses and omit the help section altogether.
- */
+/** Canonical D1 overview; no external data reads. */
 export default async function GeminiConceptReviewPage() {
   const user = await requireAdminPageUser("/admin/automatizacie-gemini/koncepty");
   return (

@@ -10,11 +10,11 @@ on:
       - "lib/gemini-global-control.ts"
       - "lib/gemini-external-agent.ts"
       - "worker/index.ts"
-      - "scripts/gemini-notion-agent.mjs"
+      - "scripts/gemini-direct-agent.mjs"
       - "scripts/production-d1-0136-schema.mjs"
       - "tests/production-d1-0136-rollout.test.mjs"
       - "app/api/admin/gemini-automation/**"
-      - "app/api/internal/gemini-agent/authorize/**"
+      - "app/api/internal/gemini-agent/**"
       - "app/admin/automatizacie-gemini/page.tsx"
       - "components/admin-gemini-automation-settings.tsx"
       - "tests/gemini-global-stop.test.mjs"
@@ -43,7 +43,7 @@ jobs:
       - run: npm ci
       - name: Offline syntax and SQLite regressions (no Gemini/Notion/network requests)
         run: |
-          node --check scripts/gemini-notion-agent.mjs
+          node --check scripts/gemini-direct-agent.mjs
           node --check tests/gemini-global-stop.test.mjs
           node --test tests/production-d1-0135-rollout.test.mjs tests/production-d1-0136-rollout.test.mjs
           node --experimental-strip-types --test tests/gemini-global-stop.test.mjs tests/gemini-scheduler-admin-v2.test.mjs tests/gemini-automation-admin.test.mjs

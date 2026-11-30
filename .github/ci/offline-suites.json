@@ -355,28 +355,19 @@
     ]
   },
   {
-    "id": "gemini22_dedupe_gate_tests",
-    "original": "gemini22-dedupe-gate-tests.yml",
+    "id": "gemini_direct_worker_tests",
+    "original": "gemini-direct-worker-tests.yml",
     "node": "22",
     "mainOnly": false,
     "manual": true,
     "paths": [
-      "app/api/internal/gemini-agent/dedupe/route.ts",
-      "app/api/internal/gemini-agent/update-proposal/route.ts",
-      "lib/gemini-external-dedupe.ts",
-      "lib/gemini-external-feed-quality.ts",
-      "lib/gemini-external-help-dedupe.ts",
-      "lib/gemini-external-quality-proposals.ts",
-      "scripts/gemini-notion-agent.mjs",
-      "scripts/gemini-notion-directory-fields.mjs",
-      "scripts/gemini-notion-preflight.mjs",
-      "tests/fixtures/gemini-external-agent-fetch-mock.mjs",
-      "tests/gemini-external-dedupe.test.mjs",
-      "tests/gemini-external-feed-quality.test.mjs",
-      "tests/gemini-external-help-dedupe.test.mjs",
-      "tests/gemini-external-quality-proposals.test.mjs",
-      "tests/gemini-external-worker-offline.test.mjs",
-      "tests/gemini-notion-preflight.test.mjs"
+      "scripts/gemini-direct-agent.mjs",
+      "scripts/gemini-interactions-contract.mjs",
+      "scripts/gemini-research-retry.mjs",
+      "lib/gemini-direct-context.ts",
+      "lib/gemini-direct-write.ts",
+      "app/api/internal/gemini-agent/create-draft/route.ts",
+      "tests/gemini-external-worker-offline.test.mjs"
     ]
   },
   {

@@ -70,7 +70,8 @@ test("Eshop, Organization and Directory editors share the same save feedback wit
   assert.match(organization, /EditorUnsavedChangesGuard active=\{dirty\}/);
   assert.match(organization, /expectedUpdatedAt/);
   assert.match(directory, /pendingLabel="Obnovujem…"/);
-  assert.match(directory, /NotionDraftFields/);
+  assert.doesNotMatch(directory, /NotionDraftFields/);
+  assert.match(directory, /<AdminEditorSectionVisibility.Provider/);
   assert.match(directory, /<AdminSingleImageUpload/);
 });
 

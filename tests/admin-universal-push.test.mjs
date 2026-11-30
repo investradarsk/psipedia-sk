@@ -239,12 +239,12 @@ test("five-minute admin push and isolated per-minute Facebook publishing preserv
   assert.match(worker,/getUTCMinutes\(\) === 0/);
   const fastBranch=worker.slice(worker.indexOf("if (!isFullHourlyScheduledSweep(controller))"),worker.indexOf("const [summary, editorial"));
   assert.match(fastBranch,/runScheduledAdminPush\(env\)/);
-  // The fast path now runs the gated Notion bootstrap probes and isolated
-  // Gemini manual queue. Old automation sweeps are no longer dispatched here.
+  // The direct Gemini queue runs before the fast path, never via the retired local worker.
   assert.match(fastBranch,/observeScheduledAutomation/);
   assert.match(fastBranch,/runNotionDirectoryBootstrapSweep/);
   assert.match(fastBranch,/runNotionEshopBootstrapSweep/);
-  assert.match(fastBranch,/runGeminiManualBackgroundSweep/);
+  assert.doesNotMatch(fastBranch,/runGeminiManualBackgroundSweep/);
+  assert.match(worker,/await sweepExternalGemini\(/);
   assert.match(fastBranch,/return;/);
   assert.match(fastBranch,/runNotionDirectoryBootstrapSweep/);
   assert.doesNotMatch(

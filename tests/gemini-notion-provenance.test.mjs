@@ -99,7 +99,6 @@ test("offline source contracts require registry and enforce private-only canonic
   const d = readFileSync(new URL("../lib/notion-directory-sync.ts", import.meta.url), "utf8");
   const h = readFileSync(new URL("../lib/notion-events-help-sync.ts", import.meta.url), "utf8");
   const a = readFileSync(new URL("../lib/notion-events-help-adapters.ts", import.meta.url), "utf8");
-  const worker = readFileSync(new URL("../scripts/gemini-notion-agent.mjs", import.meta.url), "utf8");
   assert.match(d, /gemini_notion_created_pages/);
   assert.match(d, /if \(trustedGemini\)/);
   assert.match(d, /status: "draft"/);
@@ -109,7 +108,6 @@ test("offline source contracts require registry and enforce private-only canonic
   assert.match(a, /forceDraft \? "DRAFT"/);
   assert.match(a, /"Latitude": null, "Longitude": null/);
   assert.match(a, /GEMINI_PUBLICATION_REQUIRES_CANONICAL_EDITOR/);
-  assert.match(worker, /created_pages: pageIds\.map/);
 });
 test("0127 receipt identity remains unique and the applied rollout stays guarded", async () => {
   const sql = readFileSync(new URL("../drizzle/0127_gemini_notion_created_pages.sql", import.meta.url), "utf8");

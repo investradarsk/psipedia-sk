@@ -117,11 +117,11 @@ test("scheduled discovery emits only for claimed advanced schedule", () => {
   assert.match(src, /completedAutomationRunStatus/);
   assert.match(src, /PRESERVE_SCHEDULE/);
 });
-test("Gemini scheduled, not manual or test, emits run events", () => {
-  const src = read("lib/gemini-automation-runner.ts");
-  assert.match(src, /if \(input.triggerType === "SCHEDULED"\)/);
-  assert.match(src, /status: "FAILED"/);
-  assert.match(src, /status: "SUCCESS"/);
+test("Gemini records manual and scheduled run events after persistence", () => {
+  const src = read("lib/gemini-external-agent.ts");
+  assert.match(src, /automation_run_success/);
+  assert.match(src, /automation_run_failed/);
+  assert.ok(src.indexOf("const written = await input.db.batch")<src.indexOf("await enqueueAutomationActionAdminNotification"));
 });
 test("Notion observer uses deterministic scheduledTime, no blind NO_CHANGE", () => {
   const src = read("lib/admin-scheduled-observer.ts");
