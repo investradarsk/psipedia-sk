@@ -1,4 +1,4 @@
-name: Notion schema drift guard (11 sources)
+name: Notion schema drift guard (3 sources)
 on:
   pull_request:
     paths:
@@ -32,7 +32,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Read-only check of 11 current Notion schemas
+      - name: Read-only check of 3 retained Notion schemas
         env:
           # Each integration can be authorized for a different subset of the
           # existing Notion data sources. Keep missing access as a failure if

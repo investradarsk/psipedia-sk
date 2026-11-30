@@ -5,8 +5,8 @@ import { selectOfflineSuites } from "../scripts/ci-offline-scope.mjs";
 const read = path => readFileSync(new URL("../" + path, import.meta.url), "utf8");
 const suites = JSON.parse(read(".github/ci/notion-quality-suites.json"));
 const workflow = read(".github/workflows/notion-quality-ci.yml");
-test("four former Notion workflows share one install, lint and build", () => {
-  assert.equal(suites.length,4);
+test("retained article and canonical Admin suites share one install, lint and build", () => {
+  assert.equal(suites.length,2);
   for (const suite of suites) {
     assert.equal(existsSync(new URL("../" + suite.original, import.meta.url)),false);
     for (const pattern of suite.paths) assert.ok(workflow.includes("      - " + JSON.stringify(pattern)), pattern);
@@ -24,10 +24,11 @@ test("four former Notion workflows share one install, lint and build", () => {
 test("Notion contracts remain scoped and fail closed on unknown revision",()=>{
   const ids=files=>selectOfflineSuites(suites,files).map(s=>s.id);
   assert.deepEqual(ids(["lib/notion-article-sync.ts"]),["notion_article_sync_ci"]);
-  assert.deepEqual(ids(["lib/notion-data-quality-cross-batch.ts"]),["notion_cross_batch_ci"]);
-  assert.deepEqual(ids(["lib/notion-directory-sync.ts"]),["notion_article_sync_ci","notion_events_help_sync_ci"]);
+  assert.deepEqual(ids(["lib/notion-data-quality-cross-batch.ts"]),[]);
+  assert.deepEqual(ids(["lib/notion-directory-sync.ts"]),[]);
+  assert.deepEqual(ids(["lib/breed-store.ts"]),["canonical_admin_ci"]);
   assert.deepEqual(ids(["worker/index.ts"]),[]);
   assert.deepEqual(ids(["package-lock.json"]),[]);
-  assert.equal(ids([".github/workflows/notion-quality-ci.yml"]).length,4);
-  assert.equal(selectOfflineSuites(suites,["README.md"],{trusted:false}).length,4);
+  assert.equal(ids([".github/workflows/notion-quality-ci.yml"]).length,2);
+  assert.equal(selectOfflineSuites(suites,["README.md"],{trusted:false}).length,2);
 });
