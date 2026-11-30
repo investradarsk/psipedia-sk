@@ -108,7 +108,7 @@ export function continuousDocumentToArticleFields(
     : editorialRichTextPlainText(takeawayRichText);
 
   const blocks: ArticleBlock[] = [];
-  const usedIds = new Set<string>();
+  const usedOrigins = new Set<string>();
   let pending: PendingProse | null = null;
   const flush = () => {
     if (!pending) return;
@@ -145,8 +145,10 @@ export function continuousDocumentToArticleFields(
       });
     }
     const saved = blocks[blocks.length - 1];
-    if (usedIds.has(saved.id)) saved.id = makeId();
-    usedIds.add(saved.id);
+    const originIndex = content[0]?.attrs?.sourceBlockIndex;
+    const originKey = original && typeof originIndex === "number" ? `${originIndex}:${original.id}` : null;
+    if (originKey && usedOrigins.has(originKey)) saved.id = makeId();
+    if (originKey) usedOrigins.add(originKey);
     options.onBlockPosition?.(saved, firstNodeIndex);
     pending = null;
   };
@@ -164,7 +166,6 @@ export function continuousDocumentToArticleFields(
         throw new Error("Identita vloženého bloku sa zmenila. Ukladanie bolo zastavené.");
       }
       blocks.push(snapshot(block));
-      usedIds.add(block.id);
       options.onBlockPosition?.(block, bodyIndex);
       continue;
     }
@@ -183,7 +184,12 @@ export function continuousDocumentToArticleFields(
     const original = splitHeading && usedHeadingOrigins.has(originKey!)
       ? null : sourceOriginal;
     if (splitHeading) usedHeadingOrigins.add(originKey!);
-    const key = splitHeading || node.type === "heading" ? `split-heading:${bodyIndex}`
+    const sourceNodeIndex = typeof node.attrs?.sourceNodeIndex === "number" ? node.attrs.sourceNodeIndex : -1;
+    const originalProseNode = sourceOriginal?.type === "text"
+      ? editorialToTiptap(sourceOriginal.richText ?? legacyRichTextToDocument(sourceOriginal.content)).content[sourceNodeIndex]
+      : null;
+    const newHeading = node.type === "heading" && originalProseNode?.type !== "heading";
+    const key = splitHeading || newHeading ? `split-heading:${bodyIndex}`
       : original ? originKey! : "new";
     if (pending && pending.key !== key) flush();
     if (!pending) pending = { key, original, nodes: [], firstNodeIndex: bodyIndex };
