@@ -28,7 +28,7 @@ export async function PUT(request: Request, { params }: Props) {
     const payload = await request.json() as ManagedHelpCaseInput & {expectedUpdatedAt?:unknown;reviewOnSave?:unknown};
     if(typeof payload.expectedUpdatedAt==="string"&&payload.expectedUpdatedAt!==before.updatedAt)
       return Response.json({error:"Prípad sa medzičasom zmenil. Obnov stránku."},{status:409});
-    const item = await updateManagedHelpCase(id, payload, user.email, before); if (!item) return Response.json({ error: "Prípad sa nenašiel." }, { status: 404 });
+    const item = await updateManagedHelpCase(id, payload, user.email, before, before.updatedAt); if (!item) return Response.json({ error: "Prípad sa nenašiel." }, { status: 404 });
     if (before.imageKey && before.imageKey !== item.imageKey) { const bucket = (env as unknown as UploadBindings).BUCKET; if (bucket) await bucket.delete(before.imageKey).catch(() => undefined); }
     if(payload.reviewOnSave===true)await setAdminEntityReviewed("HELP_CASE",id,true,user.email);
     await acknowledgeAdminPublication((env as unknown as {DB?:D1Database}).DB,"help",id,item.status);
