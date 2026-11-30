@@ -194,7 +194,12 @@ function TiptapColorPanel({
   );
 }
 
-function TiptapSharedToolbar({ active, insertWidget }: { active: ActiveEditor | null; insertWidget: InsertWidget | null }) {
+type ArticleWritingControls = {
+  focus: boolean; onToggleFocus: () => void;
+  zoom: number; onZoom: (zoom:number)=>void;
+  words: number; characters: number; readingMinutes: number; backupStatus: string;
+};
+function TiptapSharedToolbar({ active, insertWidget, writingControls }: { active: ActiveEditor | null; insertWidget: InsertWidget | null; writingControls?: ArticleWritingControls }) {
   const [, refresh] = useState(0);
   const [linkOpen, setLinkOpen] = useState(false);
   const [searchOpen,setSearchOpen] = useState(false);
@@ -468,6 +473,14 @@ function TiptapSharedToolbar({ active, insertWidget }: { active: ActiveEditor | 
 
   return (
     <div ref={toolbarRef} className={styles.toolbar} role="toolbar" aria-label="Spoločná lišta formátovania článku" data-admin-tiptap-toolbar>
+      {writingControls && <div className={styles.writingBar} data-article-writing-controls>
+        <button type="button" aria-pressed={writingControls.focus} onClick={writingControls.onToggleFocus}>{writingControls.focus ? "Ukončiť celú obrazovku" : "Celá obrazovka"}</button>
+        <label>Priblíženie<select aria-label="Priblíženie editora" value={writingControls.zoom} onChange={event=>writingControls.onZoom(Number(event.target.value))}>
+          {[75,90,100,110,125,150].map(value=><option key={value} value={value}>{value} %</option>)}
+        </select></label>
+        <span data-article-writing-stats>{writingControls.words} slov · {writingControls.characters} znakov · {writingControls.readingMinutes} min čítania</span>
+        {writingControls.backupStatus && <span className={styles.backupStatus} role="status">{writingControls.backupStatus}</span>}
+      </div>}
       <div className={styles.tools} role="group" tabIndex={0} aria-label="Posúvateľná lišta nástrojov formátovania">
         {insertWidget && <button ref={insertTriggerRef} type="button" className={styles.insertTrigger}
           data-article-insert-trigger aria-label="Vložiť prvok do článku"
@@ -585,7 +598,7 @@ function TiptapSharedToolbar({ active, insertWidget }: { active: ActiveEditor | 
   );
 }
 
-export function AdminTiptapArticleScope({ children, activeSectionId, readOnlyPreview = false }: { children: ReactNode; activeSectionId: string; readOnlyPreview?: boolean }) {
+export function AdminTiptapArticleScope({ children, activeSectionId, readOnlyPreview = false, writingControls }: { children: ReactNode; activeSectionId: string; readOnlyPreview?: boolean; writingControls?: ArticleWritingControls }) {
   const [active, setActive] = useState<ActiveEditor | null>(null);
   const [insertWidget, setInsertWidget] = useState<InsertWidget | null>(null);
   const registerInsertWidget = useCallback((callback: InsertWidget | null) => {
@@ -602,7 +615,7 @@ export function AdminTiptapArticleScope({ children, activeSectionId, readOnlyPre
   const formattingSection = activeSectionId === "article-basics" || activeSectionId === "article-blocks" && !readOnlyPreview;
   return <ScopeContext.Provider value={scope}>
     {formattingSection && <TiptapSharedToolbar key={visible?.id ?? "no-visible-editor"} active={visible}
-      insertWidget={activeSectionId === "article-blocks" ? insertWidget : null} />}
+      insertWidget={activeSectionId === "article-blocks" ? insertWidget : null} writingControls={writingControls} />}
     {children}
   </ScopeContext.Provider>;
 }
