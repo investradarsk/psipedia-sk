@@ -127,46 +127,7 @@ function externalTombstoneKey(kind:RecordKind,row:CanonicalRow):string|null {
   return null;
 }
 async function mappedTargets(db:D1Database,bindings:LifecycleBindings,kind:RecordKind,id:number):Promise<NotionTarget[]> {
-  if (kind==="breeds") {
-    // Work-copy links exist in SHADOW/VERIFIED long before activation and may
-    // still exist after rollback. A deletion must not leave an untrashed page
-    // with this Psipedia ID that could later be imported again. Collect every
-    // explicitly linked page together with the historical mapping (if present).
-    const tables=await db.prepare("SELECT name FROM sqlite_master WHERE type='table' "+
-      "AND name IN ('breed_notion_sync','breed_notion_workcopy_links')")
-      .all<{name:string}>();
-    const present=new Set((tables.results??[]).map(item=>item.name));
-    const targets:NotionTarget[]=[];
-    let originalSource="";
-    if(present.has("breed_notion_workcopy_links")) {
-      const work=await db.prepare(
-        "SELECT original_notion_page_id,work_notion_page_id,original_data_source_id,work_data_source_id "+
-        "FROM breed_notion_workcopy_links WHERE breed_id=? LIMIT 1")
-        .bind(id).first<{original_notion_page_id:string|null;work_notion_page_id:string;original_data_source_id:string|null;work_data_source_id:string}>();
-      if(work) {
-        originalSource=clean(work.original_data_source_id);
-        if(Boolean(work.original_notion_page_id)!==Boolean(originalSource))throw Error("NOTION_MAPPING_INVALID");
-        if(work.original_notion_page_id)targets.push({pageId:work.original_notion_page_id,sourceId:originalSource});
-        targets.push({pageId:work.work_notion_page_id,sourceId:clean(work.work_data_source_id)});
-      }
-    }
-    if(present.has("breed_notion_sync")) {
-      const legacy=await db.prepare("SELECT notion_page_id FROM breed_notion_sync WHERE breed_id=? LIMIT 1")
-        .bind(id).first<{notion_page_id:string}>();
-      if(legacy?.notion_page_id)
-        targets.push({pageId:legacy.notion_page_id,
-          sourceId:clean(bindings.NOTION_BREEDS_DATA_SOURCE_ID||originalSource)});
-    }
-    const unique=new Map<string,NotionTarget>();
-    for(const target of targets) {
-      const key=target.pageId.replaceAll("-","").toLowerCase();
-      const previous=unique.get(key);
-      if(previous) {
-        if(!sameId(previous.sourceId,target.sourceId))throw Error("NOTION_MAPPING_AMBIGUOUS");
-      }else unique.set(key,target);
-    }
-    return [...unique.values()];
-  }
+  if (kind==="breeds") return []; // Profile sync is being removed; delete locally.
   if (kind==="events") {
     // Event synchronization has two historical mapping paths: the original
     // event_notion_sync and the newer generic notion_agenda_sync. Deleting
@@ -276,7 +237,7 @@ export async function recordLifecyclePreview(db:D1Database,bindings:LifecycleBin
   };
   // A persisted tombstone is authoritative even if an administrator later
   // unlinks a Notion mapping. Do not infer identity from titles or fuzzy search.
-  const targets=removed?JSON.parse(removed.notion_targets_json) as NotionTarget[]:
+  const targets=kind==="breeds"?[]:removed?JSON.parse(removed.notion_targets_json) as NotionTarget[]:
     await mappedTargets(db,bindings,kind,id);
   const guard=await db.prepare("SELECT remote_state,error_code FROM admin_record_publication_guards WHERE kind=? AND record_id=? LIMIT 1")
     .bind(kind,id).first<{remote_state:string;error_code:string|null}>();
@@ -368,7 +329,7 @@ export async function retryPendingPublicationGuards(db:D1Database,bindings:Lifec
   const cutoff=new Date(now.getTime()-5*60*1000).toISOString();
   let rows;
   try{
-    rows=await db.prepare("SELECT kind,record_id,updated_at FROM admin_record_publication_guards WHERE remote_state='PENDING' AND updated_at<=? ORDER BY updated_at LIMIT 2").bind(cutoff).all<{kind:string;record_id:number;updated_at:string}>();
+    rows=await db.prepare("SELECT kind,record_id,updated_at FROM admin_record_publication_guards WHERE remote_state='PENDING' AND kind<>'breeds' AND updated_at<=? ORDER BY updated_at LIMIT 2").bind(cutoff).all<{kind:string;record_id:number;updated_at:string}>();
   }catch(error){
     if(error instanceof Error&&/no such table: admin_record_publication_guards/i.test(error.message))return summary;
     throw error;
@@ -422,6 +383,12 @@ export async function unpublishRecord(db:D1Database,bindings:LifecycleBindings,k
   const spec=specs[kind],now=new Date().toISOString();
   if(!spec.publicStatuses.includes(clean(row.status)) && clean(row.status)!==spec.draft)
     throw Error("RECORD_NOT_PUBLIC");
+  if(kind==="breeds"){
+    const result=await db.prepare("UPDATE managed_breeds SET status=?,updated_at=? WHERE id=?").bind(spec.draft,now,id).run();
+    if(result.meta.changes!==1)throw Error("RECORD_HIDE_NOT_CONFIRMED");
+    await clearAdminUnpublishGuard(db,kind,id);
+    return {state:"draft",updatedAt:now,notionSync:"NOT_APPLICABLE",errorCode:null};
+  }
   const guard=await db.prepare("INSERT INTO admin_record_publication_guards (kind,record_id,remote_state,error_code,updated_at) VALUES (?,?,'PENDING',NULL,?) "+
     "ON CONFLICT(kind,record_id) DO UPDATE SET remote_state='PENDING',error_code=NULL,updated_at=excluded.updated_at")
     .bind(kind,id,now);
@@ -752,7 +719,7 @@ export async function removeRecord(db:D1Database,bindings:LifecycleBindings,kind
   if(!matches(meta))throw Error("RECORD_CONFIRMATION_MISMATCH");
   let targets:NotionTarget[];
   if(prior) {
-    targets=JSON.parse(prior.notion_targets_json) as NotionTarget[];
+    targets=kind==="breeds"?[]:JSON.parse(prior.notion_targets_json) as NotionTarget[];
   }else{
     targets=await mappedTargets(db,bindings,kind,id);
     if(!targets.length&&!localOnly)throw Error("LOCAL_ONLY_CONFIRMATION_REQUIRED");
@@ -770,7 +737,7 @@ export async function removeRecord(db:D1Database,bindings:LifecycleBindings,kind
       .bind(spec.draft,now,id);
     try {
       let hideResult:D1Result;
-      if(bindings.NOTION_PROFILE_AUTHORITY_MODE==="validated-text"&&kind!=="articles"){
+      if(bindings.NOTION_PROFILE_AUTHORITY_MODE==="validated-text"&&kind!=="articles"&&kind!=="breeds"){
         if(typeof row.updated_at!=="string")throw Error("RECORD_SYNC_REVISION_MISSING");
         const guard=stagedProfileRemovalGuard(db,kind,id,row.updated_at,targets);
         const result=await db.batch([guard,insert,hide,db.prepare("SELECT CASE WHEN changes()=1 THEN 1 ELSE json_extract('RECORD_HIDE_NOT_CONFIRMED','$') END")]);
@@ -795,7 +762,7 @@ export async function removeRecord(db:D1Database,bindings:LifecycleBindings,kind
       if(raced.record_slug!==meta.slug)throw Error("RECORD_TOMBSTONE_IDENTITY_CHANGED");
       if(raced.state==="COMPLETE")return {state:"COMPLETE",id,notionTrash:raced.notion_page_id?"confirmed":"unlinked",media:{removed:0,preserved:0}};
       prior=raced;
-      targets=JSON.parse(raced.notion_targets_json) as NotionTarget[];
+      targets=kind==="breeds"?[]:JSON.parse(raced.notion_targets_json) as NotionTarget[];
     }
   }
   if(prior) {
