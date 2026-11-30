@@ -1,6 +1,7 @@
 import { env } from "cloudflare:workers";
 import { requireGeminiAdminD1 } from "@/lib/gemini-automation-admin-db";
 import { authorizeGeminiExternalWorker } from "@/lib/gemini-global-control";
+import { loadGeminiDirectContext } from "@/lib/gemini-direct-context";
 
 export const dynamic = "force-dynamic";
 const HEADERS = { "Cache-Control": "no-store" };
@@ -26,15 +27,21 @@ export async function POST(request: Request) {
   let input: unknown;
   try { input = JSON.parse(body); } catch { input = null; }
   if (!input || typeof input !== "object" || Array.isArray(input) ||
-      Object.keys(input).length !== 2 ||
+      (Object.keys(input).length !== 2 &&
+        !(Object.keys(input).length === 3 && (input as { direct_context?: unknown }).direct_context === true)) ||
       !Number.isSafeInteger((input as { job_id?: unknown }).job_id) ||
       typeof (input as { stable_key?: unknown }).stable_key !== "string")
     return Response.json({ ok: false }, { status: 400, headers: HEADERS });
   try {
-    const { job_id, stable_key } = input as { job_id: number; stable_key: string };
+    const { job_id, stable_key, direct_context } = input as { job_id: number; stable_key: string; direct_context?: boolean };
+    const db = requireGeminiAdminD1();
     const admitted = await authorizeGeminiExternalWorker({
-      db: requireGeminiAdminD1(), jobId: job_id, stableKey: stable_key,
+      db, jobId: job_id, stableKey: stable_key,
     });
+    if (admitted && direct_context) {
+      const context = await loadGeminiDirectContext(db, stable_key);
+      return Response.json({ ok: true, ...context }, { headers: HEADERS });
+    }
     return Response.json({ ok: admitted }, { status: admitted ? 200 : 409, headers: HEADERS });
   } catch {
     return Response.json({ ok: false }, { status: 503, headers: HEADERS });
