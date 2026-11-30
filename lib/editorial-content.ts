@@ -331,7 +331,7 @@ export function editorialRichTextPlainText(value: EditorialRichTextDocument | nu
     })
     // Formatting boundaries are not word boundaries: adjacent inline text
     // must join exactly, with separators only between paragraphs/list items.
-    .map((inline) => inline.map(node => node.type === "text" ? node.text : "\n").join(""))
+    .map((inline: EditorialRichTextInline[]) => inline.map((node) => node.type === "text" ? node.text : "\n").join(""))
     .join(" ")
     .replace(/\s+/g, " ")
     .trim();
