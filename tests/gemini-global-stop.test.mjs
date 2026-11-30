@@ -216,7 +216,7 @@ test("missing 0136 fails closed in API/Worker guards, not a silent enabled defau
     error => error instanceof GeminiGlobalControlError && error.code === "UNAVAILABLE");
   const worker = read("worker/index.ts");
   assert.match(worker, /geminiDispatchAllowed = await requireGeminiRunning\(env.DB\)/);
-  assert.match(worker, /geminiDispatchAllowed && geminiManualBackgroundEnabled/);
+  assert.match(worker, /externalAgentEnabled\(env\) && geminiDispatchAllowed/);
   const run = read("app/api/admin/gemini-automation/run/route.ts");
   assert.match(run, /await requireGeminiRunning\(database\)/);
   sqlite.close();
@@ -233,7 +233,7 @@ test("control endpoint requires admin GET, CSRF mutation guard, and strict JSON 
   assert.match(ui, /changeGlobalStop/);
   assert.match(ui, /globalRunning && available/);
   assert.match(ui, /Platený prepínač na GitHube: stav nie je/);
-  const githubWorker = read("scripts/gemini-notion-agent.mjs");
+  const githubWorker = read("scripts/gemini-direct-agent.mjs");
   assert.match(githubWorker, /GEMINI_AGENT_PAID_ENABLED !== "true"/);
   const external = read("lib/gemini-external-agent.ts");
   assert.match(external, /Math\.min\(5, setting\.max_new_concepts\)/);
@@ -268,9 +268,9 @@ test("dispatched but unstarted job cannot start after STOP; historical RUNNING c
   await db.prepare("UPDATE gemini_manual_background_jobs SET status='FAILED',completed_at=? WHERE id=?")
     .bind(now, id).run();
   assert.equal(sqlite.prepare("SELECT status FROM gemini_manual_background_jobs WHERE id=?").get(id).status, "FAILED");
-  const script = read("scripts/gemini-notion-agent.mjs");
-  assert.ok(script.indexOf("await authorizePaidStart();") < script.indexOf("const snapshot = await notionSnapshot("),
-    "paid discovery and Notion scan require admission first");
+  const script = read("scripts/gemini-direct-agent.mjs");
+  assert.ok(script.indexOf("await loadDirectContext(env, fetcher)") < script.indexOf("request: () => requestDirectGemini"),
+    "paid discovery requires D1 admission first");
   const endpoint = read("app/api/internal/gemini-agent/authorize/route.ts");
   assert.match(endpoint, /crypto\.subtle\.verify/);
   assert.match(endpoint, /authorizeGeminiExternalWorker/);
