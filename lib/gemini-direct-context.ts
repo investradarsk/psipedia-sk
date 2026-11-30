@@ -10,8 +10,8 @@ import { listBuiltinCatalogOverrides } from "./service-catalog-builtin-overrides
 import { directoryCategories } from "./directory.ts";
 import { dogReportTypes, dogSexes, dogSizes, chipStates } from "./lost-found-dogs.ts";
 
-type Field = { type: "string" | "number" | "boolean" | "string[]" | "object"; options?: readonly string[]; description?: string; properties?: Fields; items?: Field };
-type Fields = Record<string, Field>;
+export type Field = { type: "string" | "number" | "boolean" | "string[]" | "object"; options?: readonly string[]; description?: string; properties?: Fields; items?: Field };
+export type Fields = Record<string, Field>;
 const fields = (names: string, type: Field["type"] = "string"): Fields =>
   Object.fromEntries(names.split(" ").map(name => [name, { type }]));
 const choice = (options: readonly string[]): Field => ({ type: "string", options });
@@ -89,36 +89,48 @@ const helpFields: Fields = {
   urgent: { type: "boolean" }, seo,
 };
 
+export async function geminiDirectFields(db: Pick<D1Database,"prepare">, stableKey: string): Promise<Fields> {
+  const item = getGeminiCatalogItem(stableKey);
+  if (!item) throw Error("GEMINI_CATEGORY_UNKNOWN");
+  if (item.section === "directory") return directoryContentFields(db,item.subcategory as ServiceFilterCategory);
+  if (item.section === "events") return eventFields;
+  if (item.subcategory === "utulky") return organizationFields;
+  if (item.subcategory === "adopcia") return adoptionFields;
+  if (item.subcategory === "stratene-a-najdene") return lostFoundFields;
+  return helpFields;
+}
+
 /** Category-scoped read from the canonical tables; no status filter,
  * Notion lookup, duplicate decision, private contacts or publication metadata. */
 export async function loadGeminiDirectContext(db: Pick<D1Database, "prepare">, stableKey: string) {
   const item = getGeminiCatalogItem(stableKey);
   if (!item) throw Error("GEMINI_CATEGORY_UNKNOWN");
-  let agenda: string, schema: Fields, sql: string, args: string[] = [];
+  let agenda: string, sql: string, args: string[] = [];
+  const schema = await geminiDirectFields(db,stableKey);
   if (item.section === "directory") {
-    agenda = "directory"; schema = await directoryContentFields(db, item.subcategory as ServiceFilterCategory);
+    agenda = "directory";
     sql = `SELECT p.name, trim(coalesce(nullif(p.address,''), trim(p.street || ' ' || p.house_number)) || ' ' || p.city || ' ' || p.postal_code) AS address
       FROM directory_profiles p WHERE p.category=? OR EXISTS
       (SELECT 1 FROM directory_profile_additional_categories c WHERE c.profile_id=p.id AND c.category=?) ORDER BY p.id`;
     args = [item.subcategory, item.subcategory];
   } else if (item.section === "events") {
-    agenda = "events"; schema = eventFields;
+    agenda = "events";
     const eventType = eventTypeFromPortalSlug(item.subcategory);
     if (!eventType) throw Error("GEMINI_CATEGORY_UNKNOWN");
     sql = "SELECT title AS name,start_date AS date FROM managed_events WHERE event_type=? ORDER BY id";
     args = [eventType];
   } else if (item.subcategory === "utulky") {
-    agenda = "organizations"; schema = organizationFields;
+    agenda = "organizations";
     sql = `SELECT o.name, trim(coalesce(l.address,'') || ' ' || coalesce(nullif(l.city,''),o.city,'')) AS address
       FROM help_organizations o LEFT JOIN organization_locations l ON l.organization_id=o.id ORDER BY o.id,l.id`;
   } else if (item.subcategory === "adopcia") {
-    agenda = "adoptions"; schema = adoptionFields;
+    agenda = "adoptions";
     sql = "SELECT name,external_source_url AS source FROM adoption_dogs ORDER BY id";
   } else if (item.subcategory === "stratene-a-najdene") {
-    agenda = "lost-found"; schema = lostFoundFields;
+    agenda = "lost-found";
     sql = "SELECT city AS place,event_date AS date,source_url AS source FROM lost_found_dog_reports ORDER BY id";
   } else {
-    agenda = "help-cases"; schema = helpFields;
+    agenda = "help-cases";
     // The existing Other Help editor has actionUrl, not a separate sourceUrl.
     sql = "SELECT title AS name,action_url AS source FROM help_cases WHERE category=? ORDER BY id";
     args = [item.subcategory];
