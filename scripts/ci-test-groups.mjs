@@ -57,7 +57,6 @@ export const GROUPS = Object.freeze({
   ],
   "integrations": [
     "test:notion-events-help-sync",
-    "test:notion-bulk-backfill",
     "test:notion-data-quality-audit",
     "test:breed-concurrency",
     "test:facebook-images",
