@@ -23,11 +23,6 @@ function formatDate(value: string | null) {
   }).format(date);
 }
 
-type PilotResult = {
-  runId: number; status: "SUCCESS"; candidateCount: number; duplicateCount: number;
-  possibleDuplicateCount: number; rejectedBeforeCount: number; conceptCount: number;
-  groundedSearchQueryCount: number; model: string;
-};
 
 const outcomeLabels: Record<string, string> = {
   NO_RESULT_NO_RELEVANT_CANDIDATE: "Nenašiel sa vhodný nový subjekt",
@@ -79,7 +74,6 @@ function GeminiSettingsCard({ initial, available, externalEnabled, scheduledEnab
   const [running, setRunning] = useState(false);
   const [pilotError, setPilotError] = useState("");
   const [queuedMessage,setQueuedMessage] = useState("");
-  const [pilotResult, setPilotResult] = useState<PilotResult | null>(null);
   const requestLocked = useRef(false);
   const router = useRouter();
   const canManuallyRun = externalEnabled;
@@ -146,7 +140,6 @@ function GeminiSettingsCard({ initial, available, externalEnabled, scheduledEnab
     if (!confirming) {
       setConfirming(true);
       setPilotError("");
-      setPilotResult(null);
       setQueuedMessage("");
       return;
     }
@@ -162,7 +155,7 @@ function GeminiSettingsCard({ initial, available, externalEnabled, scheduledEnab
         credentials: "same-origin",
         body: JSON.stringify({ stable_key: setting.stableKey }),
       });
-      const data = await response.json() as { error?: string; runId?: number; status?: "QUEUED" | "SUCCESS" | "FAILED";jobId?:number; started?:boolean; alreadyQueued?:boolean } & Partial<Omit<PilotResult, "status">>;
+      const data = await response.json() as { error?: string; status?: "QUEUED";jobId?:number; started?:boolean; alreadyQueued?:boolean };
       if (response.ok && data.status === "QUEUED" && Number.isInteger(data.jobId)) {
         const label = "Gemini úloha #" + data.jobId;
         setQueuedMessage(externalEnabled
@@ -172,10 +165,8 @@ function GeminiSettingsCard({ initial, available, externalEnabled, scheduledEnab
               ? label + " sa odoslala na GitHub a začína pracovať. Stav uvidíš v histórii."
               : label + " bola zaradená do poradovníka. Po dokončení predchádzajúcej úlohy sa automaticky spustí (kontrola každých 5 minút)."
           : label + " bola zaradená na spracovanie na pozadí. Stav uvidíš v histórii.");
-      } else if (!response.ok || data.status !== "SUCCESS") {
-        setPilotError(data.error ?? "Gemini beh zlyhal. Skontroluj históriu behov.");
       } else {
-        setPilotResult(data as PilotResult);
+        setPilotError(data.error ?? "Gemini beh zlyhal. Skontroluj históriu behov.");
       }
       // The POST outcome is authoritative: a failed readback must not turn an
       // accepted paid job into an apparent failed run and invite a retry.
@@ -274,7 +265,7 @@ function GeminiSettingsCard({ initial, available, externalEnabled, scheduledEnab
         </button>
         <span role="status" aria-live="polite" className={styles.feedback}>{message}</span>
       </div>
-      {(canManuallyRun || setting.section === "help") && (
+      {(
         <div className={styles.pilot}>
           <strong>{externalEnabled ? "Spustiť externého Gemini pracovníka" : "Manuálne spustenie Gemini"}</strong>
           <p>{externalEnabled ? "GitHub Actions · úlohy sa radia do poradovníka a spúšťajú po jednej · najviac 5 konceptov na beh · zápis konceptov priamo do D1 · platený režim musí byť povolený na GitHube." : "Externý pracovník je vypnutý."}</p>
@@ -282,7 +273,7 @@ function GeminiSettingsCard({ initial, available, externalEnabled, scheduledEnab
           {!setting.saved && <p>Pred spustením najprv ulož nastavenia tejto karty.</p>}
           {!canManuallyRun && <p>Pre túto kategóriu musí byť povolený externý Gemini pracovník.</p>}
           {unsavedChanges && setting.saved && <p>Najprv ulož zmenené nastavenia.</p>}
-          {confirming && <p role="alert">{externalEnabled ? "Potvrď zaradenie do poradovníka. Ak je platený režim na GitHube povolený, po uvoľnení pracovníka sa automaticky vykonajú platené Gemini volania a môžu vzniknúť koncepty priamo v Admine." : "Potvrď spustenie: vykoná sa jedno platené API volanie a môžu vzniknúť nepublikované koncepty."}</p>}
+          {confirming && <p role="alert">Potvrď zaradenie do poradovníka. Ak je platený režim na GitHube povolený, pracovník môže vytvoriť koncepty priamo v Admine.</p>}
           <div className={styles.pilotActions}>
             <button type="button" className={styles.runButton}
               disabled={!canPilot} onClick={onPilotClick}>
@@ -296,19 +287,7 @@ function GeminiSettingsCard({ initial, available, externalEnabled, scheduledEnab
           </div>
           {pilotError && <p role="alert" className={styles.pilotError}>{pilotError}</p>}
           {queuedMessage && <p role="status" className={styles.pilotResult}>{queuedMessage}</p>}
-          {pilotResult && <div role="status" className={styles.pilotResult}>
-            <strong>Gemini beh dokončený · run #{pilotResult.runId}</strong>
-            <dl className={styles.pilotMetrics}>
-              <div><dt>Kandidáti</dt><dd>{pilotResult.candidateCount}</dd></div>
-              <div><dt>Duplicity</dt><dd>{pilotResult.duplicateCount}</dd></div>
-              <div><dt>Možné duplicity</dt><dd>{pilotResult.possibleDuplicateCount}</dd></div>
-              <div><dt>Predtým odmietnuté</dt><dd>{pilotResult.rejectedBeforeCount}</dd></div>
-              <div><dt>Nové koncepty</dt><dd>{pilotResult.conceptCount}</dd></div>
-              <div><dt>Google Search dotazy</dt><dd>{pilotResult.groundedSearchQueryCount}</dd></div>
-              <div><dt>Model</dt><dd>{pilotResult.model}</dd></div>
-            </dl>
-          </div>}
-        </div>
+    </div>
       )}
     </form>
   );
