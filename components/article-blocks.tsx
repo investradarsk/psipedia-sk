@@ -155,11 +155,13 @@ export function ArticleBlocks({
               />
             ) : null;
           if (block.type === "h2" || block.type === "h3") {
-            const Heading = block.type;
             const rich = block.richText?.content[0];
-            return block.text ? <Heading id={headingIds.get(block.id)} key={block.id} style={rich?.type === "heading" ? editorialParagraphCss(rich) : undefined}>
-              {rich?.type === "heading" ? renderInline(rich.content, block.id) : block.text}
-            </Heading> : null;
+            const style = rich?.type === "heading" ? editorialParagraphCss(rich) : undefined;
+            const content = rich?.type === "heading" ? renderInline(rich.content, block.id) : block.text;
+            if (!block.text) return null;
+            return block.type === "h2"
+              ? <h2 id={headingIds.get(block.id)} key={block.id} style={style}>{content}</h2>
+              : <h3 id={headingIds.get(block.id)} key={block.id} style={style}>{content}</h3>;
           }
           if (block.type === "image")
             return block.url ? (
