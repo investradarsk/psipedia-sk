@@ -450,3 +450,27 @@ test("Multi-paragraph introduction exports native formatting and an explicit bou
   assert.deepEqual(structure.suffix.map(x=>x.id),["h","p"]);
   assert.equal(structure.insert.length,3);
 });
+
+
+test("Notion uploaded hero fingerprint ignores signed URL expiry but detects actual changes",()=>{
+  const files=(url,id)=>({type:"files",files:[{type:"file",name:"hero.jpg",...(id?{id}:{}),file:{url,expiry_time:"2026-11-30"}}]});
+  const a=files("https://files.example/hero.jpg?signature=one");
+  const b=files("https://files.example/hero.jpg?signature=two");
+  assert.equal(notionEditorialPropertyText(a,"files"),notionEditorialPropertyText(b,"files"));
+  assert.notEqual(notionEditorialPropertyText(a,"files"),notionEditorialPropertyText(files("https://files.example/other.jpg?signature=one"),"files"));
+  assert.notEqual(notionEditorialPropertyText(a,"files"),notionEditorialPropertyText({type:"files",files:[]},"files"));
+});
+test("Hero clear or replacement removes legacy attachment; ALT-only edit preserves it",()=>{
+  const p={...page(),"Titulný obrázok":{type:"files",files:[{type:"file",name:"hero.jpg",file:{url:"https://files.example/hero.jpg?sig=1"}}]}};
+  const a=article();
+  const plan=(properties)=>buildNotionEditorialPlan({article:a,remoteBlocks:originalBlocks(),pageProperties:p,siteUrl:"https://psipedia.sk",seoFields:[],scope:{body:false,properties}});
+  a.imageAlt="Nový ALT";
+  assert.deepEqual(Object.keys(plan(["Alt text obrázka"]).properties),["Alt text obrázka"]);
+  const clear=plan(["Hlavný obrázok URL","Titulný obrázok"]);
+  assert.deepEqual(clear.properties,{"Titulný obrázok":{files:[]}});
+  a.image="/media/new.jpg";
+  assert.deepEqual(plan(["Hlavný obrázok URL","Titulný obrázok"]).properties,{"Hlavný obrázok URL":{url:"https://psipedia.sk/media/new.jpg"},"Titulný obrázok":{files:[]}});
+  p["Titulný obrázok"].files=[];
+  p["Hlavný obrázok URL"].url="https://psipedia.sk/media/new.jpg";
+  assert.deepEqual(plan(["Hlavný obrázok URL","Titulný obrázok"]).properties,{});
+});
