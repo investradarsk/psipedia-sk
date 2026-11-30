@@ -2177,9 +2177,17 @@ export async function writeBackDraftArticleContentToNotion(args: {
     "Stav", "Odoslať na Psipedia", "Titulný obrázok",
   ];
   const pageGuard = (value: NotionPage) => JSON.stringify(
-    protectedPropertyNames.map((name) => [name, value.properties?.[name] ?? null]),
+    protectedPropertyNames.filter(name=>name!=="Titulný obrázok"||!plan?.scope?.properties.includes(name)).map((name) => [name, value.properties?.[name] ?? null]),
   );
   const untouchedProperties=(value:NotionPage,names:readonly string[])=>JSON.stringify(Object.entries(value.properties??{}).filter(([name])=>!names.includes(name)&&!["Sync stav","Sync chyba","Posledný sync"].includes(name)).sort(([a],[b])=>a.localeCompare(b)));
+  // Older journals contain raw signed file URLs. Normalize both sides on comparison,
+  // without discarding their actual attachment identity or unrelated properties.
+  const stableGuard=(raw:string|undefined)=>raw===undefined?undefined:JSON.stringify((JSON.parse(raw) as [string,unknown][]).map(([name,value])=>{
+    if(name!=="Titulný obrázok"||!value||typeof value!=="object")return [name,value];
+    const property=value as Record<string,unknown>;
+    if(!Array.isArray(property.files))return [name,value];
+    return [name,{id:property.id??null,type:property.type??"files",fingerprint:notionEditorialPropertyText(property,"files")}];
+  }));
   let plan: NotionEditorialPlan;
   if (journal) {
     if (journal.article_id !== article.id || journal.article_updated_at !== article.updatedAt) {
@@ -2231,6 +2239,7 @@ export async function writeBackDraftArticleContentToNotion(args: {
     if(manifestLane&&(!args.before||args.before.id!==article.id||args.before.slug!==article.slug||args.before.updatedAt===article.updatedAt))
       throw Error("NOTION_ARTICLE_EDITOR_PREIMAGE_REQUIRED");
     const scope=manifestLane?articleEditorialScope(args.before!,article,staged):undefined;
+    if(scope?.properties.includes("Hlavný obrázok URL")&&Object.hasOwn(page.properties??{},"Titulný obrázok"))scope.properties.push("Titulný obrázok");
     if(scope?.properties.includes("Perex")&&!writeExcerpt)throw Error("NOTION_ARTICLE_PEREX_REVIEW_REQUIRED");
     if(scope?.properties.includes("Témy článku")){
       const remote=notionTopicNames(page),before=articleTopicNames(args.before!),after=articleTopicNames(article);
@@ -2251,10 +2260,11 @@ export async function writeBackDraftArticleContentToNotion(args: {
       if(!structure)throw error;
       plan=build(false);plan.structure=structure;
     }
-    plan.pageGuard = pageGuard(page);
+    if(scope)plan.scope=scope;
+    plan.pageGuard = stableGuard(pageGuard(page))!;
     if(manifestPlan)Object.assign(plan,manifestPlan);
     if(scope?.body&&!plan.structure)plan.otherBlocks=JSON.stringify(remoteBlocks.filter(block=>!selected.some(item=>item.id===block.id)));
-    if(scope){plan.scope=scope;plan.untouchedProperties=untouchedProperties(page,scope.properties);if(!scope.body)plan.untouchedBlocks=JSON.stringify(remoteBlocks);}
+    if(scope){plan.scope=scope;plan.untouchedProperties=stableGuard(untouchedProperties(page,scope.properties));if(!scope.body)plan.untouchedBlocks=JSON.stringify(remoteBlocks);}
     plan.fullBlockOrder = remoteBlocks.map((block) => block.id + ":" + block.type);
     const changed = Boolean(plan.structure||plan.manifest||plan.manifestCreate)||plan.blocks.length > 0 || Object.keys(plan.properties).length > 0;
     if (!changed){
@@ -2367,9 +2377,9 @@ export async function writeBackDraftArticleContentToNotion(args: {
     args.bindings, "/pages/" + encodeURIComponent(mapping.notion_page_id),
   );
   if (!matchesEditorialIdentity(latest)) throw new Error("NOTION_ARTICLE_IDENTITY_CONFLICT");
-  if (pageGuard(latest) !== plan.pageGuard) throw new Error("NOTION_EDITORIAL_METADATA_CONFLICT");
+  if (stableGuard(pageGuard(latest)) !== stableGuard(plan.pageGuard)) throw new Error("NOTION_EDITORIAL_METADATA_CONFLICT");
   if (!articleEditorialPageApproved(args.bindings,article.status,latest)) throw new Error("NOTION_EDITORIAL_STATUS_CONFLICT");
-  if(plan.scope&&plan.untouchedProperties!==untouchedProperties(latest,plan.scope.properties))throw Error("NOTION_EDITORIAL_PROPERTY_CONFLICT");
+  if(plan.scope&&stableGuard(plan.untouchedProperties)!==stableGuard(untouchedProperties(latest,plan.scope.properties)))throw Error("NOTION_EDITORIAL_PROPERTY_CONFLICT");
   // Inspect every planned block before the FIRST mutating request. A
   // conflict discovered in a later block must not first modify SEO fields
   // or earlier blocks. The per-block GET below still checks the latest
@@ -2397,7 +2407,7 @@ export async function writeBackDraftArticleContentToNotion(args: {
   }
   const fields: Record<string, unknown> = {};
   for (const [name, expected] of Object.entries(plan.propertyAfter)) {
-    const type = name === "Témy článku" ? "multi_select" : name === "Názov" ? "title" : name === "Hlavný obrázok URL" ||
+    const type = name === "Titulný obrázok" ? "files" : name === "Témy článku" ? "multi_select" : name === "Názov" ? "title" : name === "Hlavný obrázok URL" ||
       name === "Zdroj obrázka" ? "url" : "rich_text";
     if (!Object.hasOwn(latest.properties ?? {}, name)) throw new Error("NOTION_SCHEMA_CHANGED");
     const value = notionEditorialPropertyText(latest.properties?.[name], type);
@@ -2432,7 +2442,7 @@ export async function writeBackDraftArticleContentToNotion(args: {
     const readStructure=async()=>{
       await assertCurrentDraft();
       const freshPage=await notionRequest<NotionPage>(args.bindings,"/pages/"+encodeURIComponent(page.id));
-      if(!matchesEditorialIdentity(freshPage)||pageGuard(freshPage)!==plan.pageGuard||plan.untouchedProperties!==untouchedProperties(freshPage,plan.scope!.properties))throw Error("NOTION_EDITORIAL_METADATA_CONFLICT");
+      if(!matchesEditorialIdentity(freshPage)||stableGuard(pageGuard(freshPage))!==stableGuard(plan.pageGuard)||stableGuard(plan.untouchedProperties)!==stableGuard(untouchedProperties(freshPage,plan.scope!.properties)))throw Error("NOTION_EDITORIAL_METADATA_CONFLICT");
       return observeEditorialStructure(structure,normalizedManifestBlocks(await getPageBlocks(args.bindings,page.id)));
     };
     let progress=await readStructure();
@@ -2503,9 +2513,9 @@ export async function writeBackDraftArticleContentToNotion(args: {
     args.bindings, "/pages/" + encodeURIComponent(page.id),
   );
   if (!matchesEditorialIdentity(verifiedPage)) throw new Error("NOTION_ARTICLE_IDENTITY_CONFLICT");
-  if (pageGuard(verifiedPage) !== plan.pageGuard) throw new Error("NOTION_EDITORIAL_METADATA_CONFLICT");
+  if (stableGuard(pageGuard(verifiedPage)) !== stableGuard(plan.pageGuard)) throw new Error("NOTION_EDITORIAL_METADATA_CONFLICT");
   if (!articleEditorialPageApproved(args.bindings,article.status,verifiedPage)) throw new Error("NOTION_EDITORIAL_STATUS_CONFLICT");
-  if(plan.scope&&plan.untouchedProperties!==untouchedProperties(verifiedPage,plan.scope.properties))throw Error("NOTION_EDITORIAL_PROPERTY_CONFLICT");
+  if(plan.scope&&stableGuard(plan.untouchedProperties)!==stableGuard(untouchedProperties(verifiedPage,plan.scope.properties)))throw Error("NOTION_EDITORIAL_PROPERTY_CONFLICT");
   const verifiedBlocks = await getPageBlocks(args.bindings, page.id);
   verifySnapshot(verifiedBlocks);
   if(plan.structure&&!observeEditorialStructure(plan.structure,normalizedManifestBlocks(verifiedBlocks)).complete)throw Error("NOTION_EDITORIAL_VERIFICATION_FAILED");
