@@ -2,7 +2,6 @@ import { readNotionQueueDiagnostics } from "@/lib/notion-queue-diagnostics";
 import { env } from "cloudflare:workers";
 import { getAdminApiUser, unauthorizedAdminResponse } from "@/lib/admin-auth";
 import { readNotionSyncOverview } from "@/lib/notion-sync-overview";
-import { readNotionRunReceipts } from "@/lib/notion-sync-run-receipts";
 import { notionSyncConfigurationPreflight } from "@/lib/notion-sync-preflight";
 
 export const dynamic = "force-dynamic";
@@ -24,11 +23,9 @@ export async function GET() {
       readOnly: true,
       basis: "EXISTING_D1_MAPPING_HISTORY",
       liveNotionStatus: "UNKNOWN",
-      runBasis: "EXISTING_ADMIN_AUTOMATION_EVENTS",
       checkedAt: new Date().toISOString(),
       rows,
       queues: await readNotionQueueDiagnostics(db),
-      runs: await readNotionRunReceipts(db),
       preflight: notionSyncConfigurationPreflight(
         env as unknown as Record<string, unknown>, rows,
       ),
