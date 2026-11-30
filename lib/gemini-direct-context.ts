@@ -2,8 +2,14 @@ import { getGeminiCatalogItem } from "./gemini-automation-catalog.ts";
 import { eventTypeFromPortalSlug } from "./events.ts";
 import { adoptionSexes, adoptionSizes, adoptionActivityLevels, adoptionCompatibilityValues, adoptionVaccinationStatuses } from "./adoption.ts";
 import { organizationPublicationTypes } from "./help-organization-publication.ts";
+import { directoryPublicEditorFieldLabels, relationFields } from "./directory-public-facts.ts";
+import { serviceFiltersForCategory, type ServiceFilterCategory } from "./directory-filter-contract.ts";
+import { catalogEditorItems, eligibleProfileServiceItems } from "./service-catalog-admin-editor-view.ts";
+import { listAdminCatalogOptions, ServiceCatalogSchemaError } from "./service-catalog-admin-store.ts";
+import { listBuiltinCatalogOverrides } from "./service-catalog-builtin-overrides.ts";
+import { directoryCategories } from "./directory.ts";
 
-type Field = { type: "string" | "number" | "boolean" | "string[]" | "object"; options?: readonly string[]; description?: string };
+type Field = { type: "string" | "number" | "boolean" | "string[]" | "object"; options?: readonly string[]; description?: string; properties?: Fields; items?: Field };
 type Fields = Record<string, Field>;
 const fields = (names: string, type: Field["type"] = "string"): Fields =>
   Object.fromEntries(names.split(" ").map(name => [name, { type }]));
@@ -18,6 +24,38 @@ const directoryFields: Fields = {
   addressFormat: choice(["STREET", "MUNICIPALITY_NUMBER"]),
   seo,
 };
+/** Use the same editable categories, fact labels and active Services V3
+ * option IDs as the native Admin profile editor. Unknown values are omitted. */
+async function directoryContentFields(db: Pick<D1Database, "prepare">, category: ServiceFilterCategory): Promise<Fields> {
+  const [dynamic, overrides] = await Promise.all([
+    listAdminCatalogOptions(db),
+    listBuiltinCatalogOverrides(db).catch(error => {
+      if (error instanceof ServiceCatalogSchemaError) return [];
+      throw error;
+    }),
+  ]);
+  const options = eligibleProfileServiceItems(catalogEditorItems(dynamic, overrides), category);
+  const facts = directoryPublicEditorFieldLabels(category)
+    .filter(label => ![...relationFields, "Klub"].some(relation => relation === label));
+  const metadata = [...new Set(["Ordinačné hodiny", "Zdroj dát", "Zdroj obrázka", "Alt text obrázka", "Organizácia", "Zameranie", ...facts])];
+  const filterValues = Object.fromEntries(serviceFiltersForCategory(category).map(filter => [
+    filter.id, { ...choice(filter.allowedValues), description: filter.label },
+  ]));
+  const serviceChoices = Object.fromEntries(options.filter(option => option.valueKind === "tri_state").map(option => [
+    option.id, { ...choice(["yes", "no"]), description: option.label + ": " + option.meaning },
+  ]));
+  return {
+    ...directoryFields,
+    additionalCategories: { type: "string[]", items: choice(directoryCategories.map(item => item.slug).filter(slug => slug !== category)) },
+    pilotMetadataFields: { type: "object", properties: Object.fromEntries(metadata.map(label => [label, { type: "string" }])) },
+    filterValues: { type: "object", properties: filterValues },
+    serviceChoices: { type: "object", properties: serviceChoices, description: "Only explicitly known choices; omit unknown." },
+    ...(["chovatelske-kluby", "chovatelske-stanice"].includes(category)
+      ? { breedNames: { type: "string[]" as const, description: "Names for existing canonical breed relations; never invent an ID." } } : {}),
+    ...(category === "chovatelske-stanice"
+      ? { clubNames: { type: "string[]" as const, description: "Names for existing canonical club relations." } } : {}),
+  };
+}
 const eventFields: Fields = {
   ...fields("title excerpt startDate startTime endDate endTime venue city region address organizer description practicalInfo contactPhone contactEmail admissionFee websiteUrl registrationUrl imageUrl imageAlt"),
   seo,
@@ -50,14 +88,14 @@ const helpFields: Fields = {
   urgent: { type: "boolean" }, seo,
 };
 
-/** One category-scoped read from the canonical tables; no status filter,
+/** Category-scoped read from the canonical tables; no status filter,
  * Notion lookup, duplicate decision, private contacts or publication metadata. */
 export async function loadGeminiDirectContext(db: Pick<D1Database, "prepare">, stableKey: string) {
   const item = getGeminiCatalogItem(stableKey);
   if (!item) throw Error("GEMINI_CATEGORY_UNKNOWN");
   let agenda: string, schema: Fields, sql: string, args: string[] = [];
   if (item.section === "directory") {
-    agenda = "directory"; schema = directoryFields;
+    agenda = "directory"; schema = await directoryContentFields(db, item.subcategory as ServiceFilterCategory);
     sql = `SELECT p.name, trim(coalesce(nullif(p.address,''), trim(p.street || ' ' || p.house_number)) || ' ' || p.city || ' ' || p.postal_code) AS address
       FROM directory_profiles p WHERE p.category=? OR EXISTS
       (SELECT 1 FROM directory_profile_additional_categories c WHERE c.profile_id=p.id AND c.category=?) ORDER BY p.id`;
