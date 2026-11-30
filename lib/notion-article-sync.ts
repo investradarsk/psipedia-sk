@@ -2188,6 +2188,26 @@ export async function writeBackDraftArticleContentToNotion(args: {
     if(!Array.isArray(property.files))return [name,value];
     return [name,{id:property.id??null,type:property.type??"files",fingerprint:notionEditorialPropertyText(property,"files")}];
   }));
+  // A later save may supersede a failed journal only after proving that its
+  // complete Admin preimage already matches the live Notion projection.
+  // Do not discard uncertain structural appends or an active writer.
+  if(staged&&journal&&journal.article_id===article.id&&journal.article_updated_at!==article.updatedAt&&args.before?.id===article.id&&args.before.slug===article.slug&&args.before.updatedAt!==article.updatedAt){
+    const oldPlan=JSON.parse(journal.operations_json) as NotionEditorialPlan;
+    if(!oldPlan.structure&&!oldPlan.manifestCreate){
+      let restored=false;
+      try{
+        const prior=decodeArticleSeoReceipt(mapping.content_hash);
+        await assertRestoredArticleProjection(args.database,args.bindings,args.before,page,await getPageBlocks(args.bindings,page.id),prior.seo,prior.promoIds);
+        restored=true;
+      }catch{/* Preserve the original journal when the complete preimage differs. */}
+      if(restored){
+        await assertCurrentDraft();
+        const removed=await args.database.prepare("DELETE FROM article_notion_editorial_outbox WHERE notion_page_id=? AND article_id=? AND article_updated_at=? AND operations_json=? AND base_content_hash=? AND (lease_owner IS NULL OR lease_until<=?) AND EXISTS(SELECT 1 FROM managed_articles WHERE id=? AND status=? AND updated_at=?) AND EXISTS(SELECT 1 FROM article_notion_sync WHERE notion_page_id=? AND article_id=? AND content_hash=?)")
+          .bind(page.id,article.id,journal.article_updated_at,journal.operations_json,journal.base_content_hash,new Date().toISOString(),article.id,article.status,article.updatedAt,page.id,article.id,mapping.content_hash).run();
+        if(removed.meta?.changes===1)journal=null;
+      }
+    }
+  }
   let plan: NotionEditorialPlan;
   if (journal) {
     if (journal.article_id !== article.id || journal.article_updated_at !== article.updatedAt) {
@@ -2567,7 +2587,20 @@ export async function writeBackDraftArticleContentToNotion(args: {
   if (deleted.meta?.changes !== 1) throw new Error("NOTION_EDITORIAL_LEASE_LOST");
   return { linked: true, updated: true };
   } catch(error){
-    if(staged&&error instanceof Error){const http=/^Notion API (\d{3}):/.exec(error.message);if(http)throw Error("NOTION_ARTICLE_HTTP_"+http[1]);}
+    if(staged&&error instanceof Error){
+      // Report the failure only while this revision still owns its claim and
+      // the remote identity is still valid. Never overwrite a newer receipt.
+      try{
+        await assertCurrentDraft();
+        await renewLease();
+        const remote=await notionRequest<NotionPage>(args.bindings,"/pages/"+encodeURIComponent(page.id));
+        if(matchesEditorialIdentity(remote)){
+          const code=/^NOTION_[A-Z0-9_]+$/.test(error.message)?error.message:"EDITORIAL_WRITEBACK_FAILED";
+          await updateNotionSyncState(args.bindings,page.id,{state:"Chyba",error:code});
+        }
+      }catch{/* Preserve the original error if status cannot safely be updated. */}
+      const http=/^Notion API (\d{3}):/.exec(error.message);if(http)throw Error("NOTION_ARTICLE_HTTP_"+http[1]);
+    }
     throw error;
   } finally {
     // Failure retains immutable operations and preimages, but releases the
