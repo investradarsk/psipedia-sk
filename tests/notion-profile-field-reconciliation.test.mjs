@@ -1851,7 +1851,7 @@ test("first-create uses a durable fence, verifies the exact copy, and never retr
   const js=ts.transpileModule(section,{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.None}}).outputText;
   const sourceId="76d9ccde-5816-422c-bcfe-863ab69db080";
   const pageId="11111111-1111-4111-8111-111111111111";
-  for(const agenda of ["eshops","breeds"])for(const mode of ["success","timeout-after-create","duplicate","bad-schema","wrong-echo"]){
+  for(const agenda of ["eshops","breeds"])for(const mode of ["success","timeout-after-create","duplicate","bad-schema","wrong-echo","query-timeout"]){
     const sqlite=new DatabaseSync(":memory:");
     try{
       sqlite.exec(await readFile(new URL("../drizzle/0178_notion_unified_field_state.sql",import.meta.url),"utf8"));
@@ -1877,8 +1877,9 @@ test("first-create uses a durable fence, verifies the exact copy, and never retr
       const source={properties:{"Psipedia ID":{type:"rich_text"},"Popis":{type:"rich_text"},"Odkontrolované":{type:mode==="bad-schema"?"number":"checkbox"}}};
       const rich=value=>({rich_text:[{text:{content:value}}]});
       const snapshot=async()=>({revision:"revision",hash:"hash",reviewed:true,...(agenda==="breeds"?{breedControlledValues:{originCountries:[]}}:{}),properties:{"Psipedia ID":rich("42"),Popis:rich("text")}});
-      let posts=0,remote=null;
+      let posts=0,remote=null,queryFailed=false;
       const notionRequest=async(_bindings,path,init,options)=>{
+        if(path.endsWith("/query")&&mode==="query-timeout"&&!queryFailed){queryFailed=true;throw Error("READ_TIMEOUT");}
         if(path.endsWith("/query"))return {results:mode==="duplicate"?[{id:pageId},{id:"other"}]:remote?[remote]:[],has_more:false};
         if(path.startsWith("/data_sources/"))return source;
         if(path==="/pages"&&init.method==="POST"){
@@ -1910,8 +1911,18 @@ test("first-create uses a durable fence, verifies the exact copy, and never retr
         await assert.rejects(run());
         assert.equal(sqlite.prepare("SELECT count(*) AS n FROM "+(agenda==="breeds"?"breed_notion_workcopy_links":"eshop_notion_sync")).get().n,0);
         assert.equal(posts,mode==="timeout-after-create"||mode==="wrong-echo"?1:0);
-        if(mode!=="bad-schema"){assert.equal(sqlite.prepare("SELECT count(*) AS n FROM notion_unified_manual_fence").get().n,1);await assert.rejects(run(),/SCOPE_BUSY/);}
-        assert.equal(posts,mode==="timeout-after-create"||mode==="wrong-echo"?1:0);
+        const uncertain=mode==="timeout-after-create"||mode==="wrong-echo";
+        assert.equal(sqlite.prepare("SELECT count(*) AS n FROM notion_unified_manual_fence").get().n,uncertain?1:0);
+        if(uncertain)await assert.rejects(run(),/SCOPE_BUSY/);
+        else if(mode==="query-timeout"){
+          assert.equal((await run()).created,true);
+          assert.equal(posts,1);
+          assert.equal(sqlite.prepare("SELECT count(*) AS n FROM notion_unified_manual_fence").get().n,0);
+        }else{
+          await assert.rejects(run());
+          assert.equal(sqlite.prepare("SELECT count(*) AS n FROM notion_unified_manual_fence").get().n,0);
+        }
+        assert.equal(posts,uncertain||mode==="query-timeout"?1:0);
       }
     }finally{sqlite.close();}
   }
