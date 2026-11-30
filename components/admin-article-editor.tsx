@@ -676,8 +676,6 @@ export function AdminArticleEditor({
   function submitArticleForm() {
     const missing =
       !title.trim() ? { section: "article-blocks", label: "Vyplň názov článku." } :
-      !excerpt.trim() ? { section: "article-blocks", label: "Vyplň krátky úvod na karte." } :
-      !intro.trim() ? { section: "article-blocks", label: "Vyplň úvod článku." } :
       !slug.trim() ? { section: "article-settings", label: "Vyplň adresu článku." } :
       portalSection !== "novinky" && portalSection !== "clanky"
         && (currentAreas.length > 0 || originalAreaHidden) && !portalSubpage.trim()
