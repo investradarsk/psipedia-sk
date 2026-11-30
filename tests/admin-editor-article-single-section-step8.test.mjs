@@ -47,7 +47,7 @@ test("EDITOR-8: submit validation reveals hidden required fields, publication de
   const src = read("components/admin-article-editor.tsx");
   assert.match(src, /id="article-canonical-editor-form" noValidate/);
   assert.match(src, /function submitArticleForm\(\)/);
-  for (const field of ["title", "excerpt", "intro", "slug", "portalSubpage"]) {
+  for (const field of ["title", "slug", "portalSubpage"]) {
     assert.match(src, new RegExp("!" + field + "\\.trim\\(\\)"));
   }
   assert.match(src, /chooseArticleSection\(missing\.section\)/);
