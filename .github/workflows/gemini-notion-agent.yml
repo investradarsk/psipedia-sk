@@ -1,4 +1,4 @@
-name: Gemini Notion agent (external)
+name: Gemini D1 agent (external)
 on:
   workflow_dispatch:
     inputs:
@@ -25,7 +25,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: gemini-notion-external-agent
+  group: gemini-direct-external-agent
   cancel-in-progress: false
 jobs:
   agent:
@@ -36,22 +36,15 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Run Gemini Notion agent
+      - name: Run Gemini D1 agent
         env:
           GEMINI_AGENT_PAID_ENABLED: ${{ vars.GEMINI_AGENT_PAID_ENABLED }}
           AGENT_GEMINI_ACCESS_KEY: ${{ secrets.GEMINI_AGENT_API_KEY }}
           GEMINI_MODEL: gemini-3.8-flash
-          AGENT_NOTION_ACCESS_TOKEN: ${{ secrets.GEMINI_AGENT_NOTION_TOKEN }}
-          NOTION_DIRECTORY_DATA_SOURCE_ID: ${{ vars.NOTION_DIRECTORY_DATA_SOURCE_ID }}
-          NOTION_EVENTS_DATA_SOURCE_ID: ${{ vars.NOTION_EVENTS_DATA_SOURCE_ID }}
-          NOTION_HELP_DATA_SOURCE_ID: ${{ vars.NOTION_HELP_DATA_SOURCE_ID }}
-          NOTION_ORGANIZATIONS_DATA_SOURCE_ID: ${{ vars.NOTION_ORGANIZATIONS_DATA_SOURCE_ID }}
-          NOTION_ADOPTIONS_DATA_SOURCE_ID: ${{ vars.NOTION_ADOPTIONS_DATA_SOURCE_ID }}
-          NOTION_LOST_FOUND_DATA_SOURCE_ID: ${{ vars.NOTION_LOST_FOUND_DATA_SOURCE_ID }}
           PSIPEDIA_AGENT_CALLBACK_SECRET: ${{ secrets.PSIPEDIA_AGENT_CALLBACK_SECRET }}
           PSIPEDIA_AGENT_CALLBACK_URL: https://psipedia.sk/api/internal/gemini-agent/callback
           AGENT_JOB_ID: ${{ inputs.job_id }}
           AGENT_STABLE_KEY: ${{ inputs.stable_key }}
           AGENT_CATEGORY_PROMPT: ${{ inputs.category_prompt }}
           AGENT_MAX_NEW_CONCEPTS: ${{ inputs.max_new_concepts }}
-        run: node scripts/gemini-notion-agent.mjs
+        run: node scripts/gemini-direct-agent.mjs
