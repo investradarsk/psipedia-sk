@@ -296,3 +296,13 @@ test("Writing statistics and recovery preserve version and per-article key", asy
   assert.notEqual(articleWritingKey(undefined,"clanky",null),articleWritingKey(undefined,"novinky",null));
   assert.deepEqual(articleWritingStats({intro:"Dve slová",takeaway:"",blocks:[]}),{words:2,characters:9,readingMinutes:1});
 });
+
+test("New prose and split headings keep editor-assigned identity across edits",()=>{
+  const input=fixture();
+  const doc=articleToCanonicalContinuousDocument(input);
+  const id="c43f56ec-cc15-43b4-9cc9-7dd21e1ae044";
+  doc.content.push({type:"heading",attrs:{level:2,editorNodeId:id},content:[{type:"text",text:"Nový"}]});
+  assert.equal(convert(doc,input).blocks.at(-1).id,id);
+  doc.content.at(-1).content[0].text="Upravený";
+  assert.equal(convert(doc,input).blocks.at(-1).id,id);
+});
