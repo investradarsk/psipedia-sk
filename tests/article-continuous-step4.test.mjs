@@ -24,10 +24,9 @@ function fixture() {
     ],
   };
 }
-function convert(document, original = fixture(), requiredIds = []) {
+function convert(document, original = fixture()) {
   return continuousDocumentToArticleFields(document, {
     originalIntro: { intro: original.intro, introRichText: original.introRichText },
-    requiredNativeBlockIds: requiredIds,
   });
 }
 
@@ -147,19 +146,33 @@ test("CONTINUOUS STEP 4: empty intro is editable and becomes intro without spill
   assert.deepEqual(result.blocks, input.blocks);
 });
 
-test("CONTINUOUS STEP 4: breakage, unconfirmed deletions and unsupported content reject whole save", () => {
+test("CONTINUOUS STEP 4: deleting takeaway, divider and native widgets is a valid edit", () => {
+  const input = fixture();
+  const doc = articleToCanonicalContinuousDocument(input);
+  doc.content = doc.content.filter(node => node.attrs?.sourceBlockId !== "img"
+    && node.attrs?.kind !== "boundary" && node.attrs?.kind !== "takeaway");
+  const result = convert(doc, input);
+  assert.equal(result.intro, input.intro);
+  assert.equal(result.takeaway, "");
+  assert.deepEqual(result.blocks, input.blocks.filter(block => block.id !== "img"));
+  const blank = convert({ type: "doc", content: [{ type: "paragraph" }] }, input);
+  assert.equal(blank.intro, "");
+  assert.equal(blank.takeaway, "");
+  assert.deepEqual(blank.blocks, []);
+});
+
+test("CONTINUOUS STEP 4: moved takeaway does not consume adjacent body text", () => {
+  const input = fixture();
+  const doc = articleToCanonicalContinuousDocument(input);
+  const index = doc.content.findIndex(node => node.attrs?.kind === "takeaway");
+  doc.content.push(...doc.content.splice(index, 1));
+  assert.deepEqual(convert(doc, input).blocks, input.blocks);
+  assert.equal(convert(doc, input).takeaway, input.takeaway);
+});
+
+test("CONTINUOUS STEP 4: unsupported content still rejects unsafe partial save", () => {
   const input = fixture();
   const full = articleToCanonicalContinuousDocument(input);
-  const requiredIds = ["img", "s1", "cta", "s2", "gal", "video"];
-  const deleted = structuredClone(full);
-  deleted.content = deleted.content.filter(node => node.attrs?.sourceBlockId !== "img");
-  assert.throws(() => convert(deleted, input, requiredIds), /Chýba pôvodný vložený blok/);
-  const badBoundary = structuredClone(full);
-  badBoundary.content = badBoundary.content.filter(node => node.attrs?.kind !== "boundary");
-  assert.throws(() => convert(badBoundary, input), /hranicu/);
-  const badTakeaway = structuredClone(full);
-  badTakeaway.content = badTakeaway.content.filter(node => node.attrs?.kind !== "takeaway");
-  assert.throws(() => convert(badTakeaway, input), /To najdôležitejšie/);
   const malformed = structuredClone(full);
   malformed.content.push({ type: "customFuture", text: "NEMAZAŤ TENTO TEXT" });
   assert.throws(() => convert(malformed, input), /Nepodporovaný uzol/);
@@ -168,20 +181,12 @@ test("CONTINUOUS STEP 4: breakage, unconfirmed deletions and unsupported content
   assert.throws(() => convert(unsafe, input), /Unsupported Tiptap mark/);
 });
 
-test("CONTINUOUS STEP 4: duplicated historic native IDs cannot hide an accidental widget deletion", () => {
+test("CONTINUOUS STEP 4: one of two historical duplicate widgets can be removed", () => {
   const input = fixture();
-  input.blocks.push({ ...structuredClone(input.blocks[2]), caption: "Duplicated ID / separate source position" });
+  input.blocks.push({ ...structuredClone(input.blocks[2]), caption: "Separate source position" });
   const doc = articleToCanonicalContinuousDocument(input);
-  const keys = input.blocks.flatMap((block, index) =>
-    ["text", "h2", "h3"].includes(block.type) ? [] : [index + ":" + block.id]);
-  assert.equal(keys.at(-1), "8:img");
-  assert.equal(convert(doc, input, undefined).blocks.length, input.blocks.length);
-  const missing = structuredClone(doc);
-  missing.content = missing.content.filter(node => node.attrs?.sourceBlockIndex !== 8);
-  assert.throws(() => continuousDocumentToArticleFields(missing, {
-    originalIntro: { intro: input.intro, introRichText: input.introRichText },
-    requiredNativeBlockKeys: keys,
-  }), /Chýba pôvodný vložený blok 8:img/);
+  doc.content = doc.content.filter(node => node.attrs?.sourceBlockIndex !== 8);
+  assert.deepEqual(convert(doc, input).blocks, input.blocks.slice(0, -1));
 });
 
 test("CONTINUOUS STEPS 3–5: editable workspace exists without a new storage or Notion write path", () => {
