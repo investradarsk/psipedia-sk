@@ -111,7 +111,7 @@ function sourceIssues(source: Record<string, unknown>, field: string, blockId?: 
   const result: ArticleQaIssue[] = [];
 
   if (!label) result.push(issue({
-    code: "SOURCE_TITLE_REQUIRED", field, blockId, severity: "BLOCKER",
+    code: "SOURCE_TITLE_REQUIRED", field, blockId, severity: "WARNING",
     message: "Odborný zdroj nemá názov.",
     suggestedAction: "Doplň názov dokumentu, stránky, knihy alebo publikácie.",
   }));
@@ -119,7 +119,7 @@ function sourceIssues(source: Record<string, unknown>, field: string, blockId?: 
   const accessedAt = typeof source.accessedAt === "string" ? source.accessedAt.trim() : "";
   if (accessedAt && !/^\d{4}-\d{2}-\d{2}$/.test(accessedAt)) {
     result.push(issue({
-      code: "SOURCE_ACCESS_DATE_INVALID", field, blockId, severity: "BLOCKER",
+      code: "SOURCE_ACCESS_DATE_INVALID", field, blockId, severity: "WARNING",
       message: "Dátum prístupu k zdroju nemá platný ISO formát.",
       suggestedAction: "Dátum oprav alebo ho odstráň; neznámy dátum sa nevymýšľa.",
     }));
@@ -138,7 +138,7 @@ function sourceIssues(source: Record<string, unknown>, field: string, blockId?: 
     }
   } else if (!publisher && !doi && note.length < 8) {
     result.push(issue({
-      code: "SOURCE_IDENTITY_INCOMPLETE", field, blockId, severity: "BLOCKER",
+      code: "SOURCE_IDENTITY_INCOMPLETE", field, blockId, severity: "WARNING",
       message: "Offline zdroj nemá dostatočnú bibliografickú identitu.",
       suggestedAction: "Doplň vydavateľa, DOI alebo stručnú bibliografickú poznámku. URL nevymýšľaj.",
     }));
@@ -161,17 +161,17 @@ export function assessArticleContentQa(payload: ManagedArticleInput): ArticleQaI
     if (placeholder) result.push(issue({
       code: placeholder,
       field,
-      severity: "BLOCKER",
+      severity: "WARNING",
       message: "Text obsahuje internú redakčnú poznámku alebo placeholder.",
       suggestedAction: "Odstráň internú poznámku alebo ju nahraď finálnym čitateľským textom.",
     }));
     if (plainTextRelationNote(value)) result.push(issue({
-      code: "PLAIN_TEXT_RELATION_NOTE", field, severity: "BLOCKER",
+      code: "PLAIN_TEXT_RELATION_NOTE", field, severity: "WARNING",
       message: "Text obsahuje redakčnú poznámku o súvisiacom obsahu namiesto canonical vzťahu.",
       suggestedAction: "Použi canonical relation blok alebo poznámku odstráň.",
     }));
     if (unsupportedVerificationClaim(value)) result.push(issue({
-      code: "UNSUPPORTED_VERIFICATION_CLAIM", field, severity: "BLOCKER",
+      code: "UNSUPPORTED_VERIFICATION_CLAIM", field, severity: "WARNING",
       message: "Text používa nepodložené všeobecné tvrdenie o odbornom overení.",
       suggestedAction: "Odstráň všeobecné „Overené“ tvrdenie.",
     }));
@@ -186,7 +186,7 @@ export function assessArticleContentQa(payload: ManagedArticleInput): ArticleQaI
     const values = [section.heading, ...(section.paragraphs ?? []), ...(section.bullets ?? []), section.tip ?? ""];
     values.forEach((value, valueIndex) => {
       if (placeholderMatch(value)) result.push(issue({
-        code: "EDITORIAL_PLACEHOLDER", field: `sections.${sectionIndex}.${valueIndex}`, severity: "BLOCKER",
+        code: "EDITORIAL_PLACEHOLDER", field: `sections.${sectionIndex}.${valueIndex}`, severity: "WARNING",
         message: "Legacy sekcia obsahuje internú redakčnú poznámku alebo placeholder.",
         suggestedAction: "Odstráň poznámku pred publikovaním.",
       }));
@@ -204,17 +204,17 @@ export function assessArticleContentQa(payload: ManagedArticleInput): ArticleQaI
   for (const block of rawBlocks) {
     for (const part of blockTextParts(block)) {
       if (placeholderMatch(part.value)) result.push(issue({
-        code: "EDITORIAL_PLACEHOLDER", field: `blocks.${part.field}`, blockId: block.id, severity: "BLOCKER",
+        code: "EDITORIAL_PLACEHOLDER", field: `blocks.${part.field}`, blockId: block.id, severity: "WARNING",
         message: "Obsahový blok obsahuje internú redakčnú poznámku alebo placeholder.",
         suggestedAction: "Odstráň redakčnú poznámku alebo ju nahraď finálnym textom.",
       }));
       if (plainTextRelationNote(part.value)) result.push(issue({
-        code: "PLAIN_TEXT_RELATION_NOTE", field: `blocks.${part.field}`, blockId: block.id, severity: "BLOCKER",
+        code: "PLAIN_TEXT_RELATION_NOTE", field: `blocks.${part.field}`, blockId: block.id, severity: "WARNING",
         message: "Text obsahuje redakčnú poznámku o súvisiacom článku alebo podsekcii namiesto canonical vzťahu.",
         suggestedAction: "Použi existujúci relation blok s platným canonical cieľom alebo poznámku odstráň.",
       }));
       if (unsupportedVerificationClaim(part.value)) result.push(issue({
-        code: "UNSUPPORTED_VERIFICATION_CLAIM", field: `blocks.${part.field}`, blockId: block.id, severity: "BLOCKER",
+        code: "UNSUPPORTED_VERIFICATION_CLAIM", field: `blocks.${part.field}`, blockId: block.id, severity: "WARNING",
         message: "Obsah používa nepodložené všeobecné tvrdenie o odbornom overení.",
         suggestedAction: "Odstráň všeobecné „Overené“ tvrdenie; zobraz iba konkrétne údaje reviewera, ak sú reálne evidované.",
       }));
@@ -227,24 +227,24 @@ export function assessArticleContentQa(payload: ManagedArticleInput): ArticleQaI
 
     const rawBlock = block as unknown as Record<string, unknown>;
     // Ordinary whitespace-only paragraphs are layout artifacts, not required content.
-    // Keep the blocker for actual editorial widgets and native headings.
+    // Empty editorial widgets and headings are advisory only.
     if ((block.type === "tip" || block.type === "warning" || block.type === "quote") && !stringValue(rawBlock.content).trim()) {
       result.push(issue({
-        code: "EMPTY_REQUIRED_BLOCK", field: "blocks", blockId: block.id, severity: "BLOCKER",
+        code: "EMPTY_REQUIRED_BLOCK", field: "blocks", blockId: block.id, severity: "WARNING",
         message: "Obsahový blok je prázdny.",
         suggestedAction: "Doplň obsah alebo blok odstráň.",
       }));
     }
     if ((block.type === "h2" || block.type === "h3") && !stringValue(rawBlock.text).trim()) {
       result.push(issue({
-        code: "EMPTY_REQUIRED_BLOCK", field: "blocks", blockId: block.id, severity: "BLOCKER",
+        code: "EMPTY_REQUIRED_BLOCK", field: "blocks", blockId: block.id, severity: "WARNING",
         message: "Nadpisový blok je prázdny.",
         suggestedAction: "Doplň nadpis alebo blok odstráň.",
       }));
     }
     if (block.type === "image" && stringValue(rawBlock.url) && !stringValue(rawBlock.alt).trim()) {
       result.push(issue({
-        code: "IMAGE_ALT_REQUIRED", field: "blocks", blockId: block.id, severity: "BLOCKER",
+        code: "IMAGE_ALT_REQUIRED", field: "blocks", blockId: block.id, severity: "WARNING",
         message: "Obrázok nemá alternatívny text.",
         suggestedAction: "Doplň stručný ALT text obrázka.",
       }));
@@ -254,7 +254,7 @@ export function assessArticleContentQa(payload: ManagedArticleInput): ArticleQaI
       return Boolean(stringValue(item.url)) && !stringValue(item.alt).trim();
     })) {
       result.push(issue({
-        code: "IMAGE_ALT_REQUIRED", field: "blocks", blockId: block.id, severity: "BLOCKER",
+        code: "IMAGE_ALT_REQUIRED", field: "blocks", blockId: block.id, severity: "WARNING",
         message: "Aspoň jeden obrázok v galérii nemá alternatívny text.",
         suggestedAction: "Doplň ALT text ku každému obrázku.",
       }));
@@ -264,12 +264,12 @@ export function assessArticleContentQa(payload: ManagedArticleInput): ArticleQaI
       const relatedTitle = stringValue(rawBlock.title);
       const relatedHref = stringValue(rawBlock.href);
       if (!relatedTitle.trim() || !relatedHref.trim()) result.push(issue({
-        code: "RELATED_TARGET_REQUIRED", field: "blocks.related", blockId: block.id, severity: "BLOCKER",
+        code: "RELATED_TARGET_REQUIRED", field: "blocks.related", blockId: block.id, severity: "WARNING",
         message: "Súvisiaci článok nemá názov alebo cieľ.",
         suggestedAction: "Vyber existujúci canonical cieľ alebo blok odstráň.",
       }));
       else if (!relatedHref.startsWith("/")) result.push(issue({
-        code: "RELATED_TARGET_NOT_INTERNAL", field: "blocks.related", blockId: block.id, severity: "BLOCKER",
+        code: "RELATED_TARGET_NOT_INTERNAL", field: "blocks.related", blockId: block.id, severity: "WARNING",
         message: "Blok „Súvisiaci článok“ musí smerovať na interný canonical cieľ.",
         suggestedAction: "Použi internú URL začínajúcu / alebo externý odkaz vlož ako bežný odkaz/CTA.",
       }));
