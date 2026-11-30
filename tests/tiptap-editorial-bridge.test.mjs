@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { editorialToTiptap, tiptapToEditorial } from "../lib/tiptap-editorial-bridge.ts";
-import { normalizeEditorialRichText, legacyRichTextToDocument } from "../lib/editorial-content.ts";
+import { normalizeEditorialRichText, legacyRichTextToDocument, editorialRichTextPlainText } from "../lib/editorial-content.ts";
 
 test("audited rich text v1 nodes survive a Tiptap JSON round trip", () => {
   const original = normalizeEditorialRichText({
@@ -125,4 +125,9 @@ test("font styles reject unsafe values; stored paragraph attributes are allowlis
   }
   const doc = normalizeEditorialRichText({version:2,type:"doc",content:[{type:"paragraph",textAlign:"unsafe",lineHeight:99,indent:99,content:[{type:"text",text:"X"}]}]});
   assert.deepEqual(doc.content,[{type:"paragraph",content:[{type:"text",text:"X"}]}]);
+});
+
+test("Applying style to part of a word never inserts spaces into canonical text",()=>{
+  const rich=tiptapToEditorial({type:"doc",content:[{type:"paragraph",content:[{type:"text",text:"La"},{type:"text",text:"bra",marks:[{type:"fontSize",attrs:{value:22}}]},{type:"text",text:"dor"}]},{type:"paragraph",content:[{type:"text",text:"Druhý"},{type:"hardBreak"},{type:"text",text:"riadok"}]}]});
+  assert.equal(editorialRichTextPlainText(rich),"Labrador Druhý riadok");
 });
