@@ -284,3 +284,15 @@ test("Image width and alignment are retained by the existing article JSON normal
   assert.equal(normalized.imageKey,"original");
   assert.equal(normalizeArticleBlocks([{...block,widthPercent:1000,alignment:"bad"}])[0].widthPercent,undefined);
 });
+
+test("Writing statistics and recovery preserve version and per-article key", async () => {
+  const {articleWritingKey,articleWritingStats,readArticleWritingRecovery}=await import("../lib/article-writing-recovery.ts");
+  const input=fixture();
+  const snapshot={...input,title:"Názov",slug:"nazov",slugEdited:true,excerpt:"Perex"};
+  const recovery={version:1,base:"2026-11-30T00:00:00Z",savedAt:1,snapshot};
+  assert.deepEqual(readArticleWritingRecovery(JSON.stringify(recovery)),recovery);
+  assert.equal(readArticleWritingRecovery("{"),null);
+  assert.notEqual(articleWritingKey(42,"clanky",null),articleWritingKey(43,"clanky",null));
+  assert.notEqual(articleWritingKey(undefined,"clanky",null),articleWritingKey(undefined,"novinky",null));
+  assert.deepEqual(articleWritingStats({intro:"Dve slová",takeaway:"",blocks:[]}),{words:2,characters:9,readingMinutes:1});
+});
