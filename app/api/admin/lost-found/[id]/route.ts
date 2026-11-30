@@ -106,6 +106,7 @@ export async function PUT(request: Request, { params }: Context) {
       numericId,
       input.gallery === undefined ? { ...input, gallery: existing.gallery } : input,
       auth.user.email,
+      existing.updatedAt,
     );
 
     if (isPublicSubmission && nextStatus !== existing.status) {
