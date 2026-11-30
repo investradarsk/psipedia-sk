@@ -7,14 +7,7 @@ import { PSIPEDIA_SERVICE_CATALOG_NOTION_BINDING } from "@/lib/service-catalog-n
 type Config=Record<string,unknown> & {NOTION_API_TOKEN?:string};
 type ScopeConfig={sourceKey?:string;enabledKey:string};
 const mappings:Record<string,ScopeConfig>={
-  breeds:{sourceKey:"NOTION_BREEDS_DATA_SOURCE_ID",enabledKey:"NOTION_BREED_SYNC_ENABLED"},
   articles:{sourceKey:"NOTION_ARTICLES_DATA_SOURCE_ID",enabledKey:"NOTION_ARTICLE_SYNC_ENABLED"},
-  eshops:{sourceKey:"NOTION_ESHOPS_DATA_SOURCE_ID",enabledKey:"NOTION_ESHOP_SYNC_ENABLED"},
-  events:{enabledKey:"NOTION_EVENTS_HELP_BIDIRECTIONAL_SYNC_ENABLED"},
-  organizations:{enabledKey:"NOTION_EVENTS_HELP_BIDIRECTIONAL_SYNC_ENABLED"},
-  adoptions:{enabledKey:"NOTION_EVENTS_HELP_BIDIRECTIONAL_SYNC_ENABLED"},
-  "help-cases":{enabledKey:"NOTION_EVENTS_HELP_BIDIRECTIONAL_SYNC_ENABLED"},
-  "lost-found":{enabledKey:"NOTION_EVENTS_HELP_BIDIRECTIONAL_SYNC_ENABLED"},
   "service-catalog":{enabledKey:"SERVICE_CATALOG_NOTION_AUTO_ENABLED"},
   "facebook-images":{sourceKey:"NOTION_FACEBOOK_IMAGES_DATA_SOURCE_ID",enabledKey:"NOTION_FACEBOOK_IMAGES_SYNC_ENABLED"},
 };
@@ -25,22 +18,13 @@ export async function readNotionConnectionDiagnostic(
 ){
   const group=NOTION_AUTHORITY_GROUPS.find(g=>g.scope===scope);
   if(!group)throw Error("UNKNOWN_SCOPE");
-  const config=scope.startsWith("directory:")?
-    {sourceKey:"NOTION_DIRECTORY_DATA_SOURCE_ID",enabledKey:"NOTION_DIRECTORY_SYNC_ENABLED"}:
-    mappings[scope];
+  const config=mappings[scope];
   if(!config)throw Error("UNKNOWN_SCOPE");
   const enabled=active(env[config.enabledKey]);
   let sourceId=config.sourceKey ? String(env[config.sourceKey]??"") : "";
   if(scope==="service-catalog")sourceId=PSIPEDIA_SERVICE_CATALOG_NOTION_BINDING.dataSourceId;
-  if(["events","organizations","adoptions","help-cases","lost-found"].includes(scope)){
-    try{
-      const row=await db.prepare("SELECT data_source_id AS id FROM notion_agenda_targets WHERE agenda=? LIMIT 1")
-        .bind(scope).first<{id:string}>();
-      sourceId=row?.id??"";
-    }catch{sourceId="";}
-  }
   const configured=enabled&&uid.test(sourceId)&&Boolean(env.NOTION_API_TOKEN?.trim());
-  const area=scope.startsWith("directory:")?"directory":scope;
+  const area=scope;
   const overview=(await readNotionSyncOverview(db)).find(row=>row.area===area);
   const audit=await readNotionTransferAudit(db,scope);
   let live:"NOT_TESTED"|"PASSED"|"FAILED"|"NOT_CONFIGURED"="NOT_TESTED";

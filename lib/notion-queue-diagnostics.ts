@@ -1,5 +1,3 @@
-import { manualMappingEditorHref } from "./notion-manual-transfer-mapping.ts";
-
 type QueueState = "PENDING" | "PROCESSING" | "REVIEW";
 type Mapping = {agenda:string;entity_id:number};
 export type NotionQueueIssue = {
@@ -18,14 +16,8 @@ const timestamp=(s:unknown)=>typeof s==="string"&&Number.isFinite(Date.parse(s))
 const safeCode=(s:unknown)=>typeof s==="string"&&/^[A-Z][A-Z0-9_]{1,100}$/.test(s)?s:"UNCLASSIFIED";
 const safeId=(n:unknown):n is number=>typeof n==="number"&&Number.isSafeInteger(n)&&n>0;
 const count=(n:unknown)=>{if(typeof n!=="number"||!Number.isSafeInteger(n)||n<0)throw Error("INVALID_COUNT");return n;};
-const editors=(agenda:string,id:number)=>agenda==="articles"?"/admin/clanky/"+id:manualMappingEditorHref(agenda,id);
+const editors=(agenda:string,id:number)=>agenda==="articles"?"/admin/clanky/"+id:null;
 const mappingSpecs=[
-  ["directory","directory_notion_sync","directory_profile_id","notion_page_id"],
-  ["events","event_notion_sync","event_id","notion_page_id"],
-  ["breeds","breed_notion_sync","breed_id","notion_page_id"],
-  ["breeds","breed_notion_workcopy_links","breed_id","work_notion_page_id"],
-  ["breeds","breed_notion_workcopy_links","breed_id","original_notion_page_id"],
-  ["eshops","eshop_notion_sync","eshop_id","notion_page_id"],
   ["articles","article_notion_sync","article_id","notion_page_id"],
 ] as const;
 
@@ -43,10 +35,9 @@ export async function readNotionQueueDiagnostics(db:D1Database,now=Date.now()):P
     const names=new Set(tables.results.map(row=>row.name));
     const pieces=mappingSpecs.filter(([,table])=>names.has(table)).map(([agenda,table,id,page])=>
       "SELECT '"+agenda+"' AS agenda,"+id+" AS entity_id,"+page+" AS page_id FROM "+table);
-    if(names.has("notion_agenda_sync"))pieces.push("SELECT agenda,entity_id,notion_page_id AS page_id FROM notion_agenda_sync WHERE agenda IN ('organizations','adoptions','help-cases','lost-found')");
-    // If a mapping table is unavailable, do not assert identity uniqueness.
+    // Only article mappings provide numeric Admin editor IDs; other inbox sources remain unknown.
     mappingPieces=pieces;
-    if(pieces.length){mappingSql=pieces.join(" UNION ALL ");result.mappingAvailable=pieces.length===mappingSpecs.length+1;}
+    if(pieces.length){mappingSql=pieces.join(" UNION ALL ");result.mappingAvailable=pieces.length===mappingSpecs.length;}
   }catch{/* counts can still be available */}
   try{
     const counts=await db.prepare("SELECT COUNT(CASE WHEN status='PENDING' THEN 1 END) AS pending,"+
@@ -95,7 +86,7 @@ export async function readNotionQueueDiagnostics(db:D1Database,now=Date.now()):P
     for(const row of visible){
       const mapped=byPage.get(row.page_id.replaceAll("-","").toLowerCase())??[];
       const m=mapped.length===1&&safeId(mapped[0].entity_id)?mapped[0]:null;
-      const mappingState=mapped.length>1?"AMBIGUOUS":!result.mappingAvailable?"UNKNOWN":m?"UNIQUE":"MISSING";
+      const mappingState=mapped.length>1?"AMBIGUOUS":!result.mappingAvailable?"UNKNOWN":m?"UNIQUE":"UNKNOWN";
       const deleted=row.status==="REVIEW"&&(row.outcome==="remote-deleted"||row.event_type==="page.deleted"&&row.outcome==="review-required");
       const reason=deleted?"NOTION_REMOTE_DELETED":row.status==="PROCESSING"&&row.lease_until!==null&&row.lease_until<=seconds?"LEASE_EXPIRED":
         row.status==="REVIEW"&&row.attempts>=12&&["DISPATCH_FAILED","RECONCILIATION_DEFERRED","NOTION_SYNC_DISABLED","NOTION_SYNC_NOT_CONFIGURED"].includes(row.last_error_code??"")?"RETRY_EXHAUSTED":

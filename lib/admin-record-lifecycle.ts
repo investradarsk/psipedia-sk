@@ -180,38 +180,18 @@ async function requireOwnedNotionPage(
   }
   return page;
 }
-function notionDraftProperties(kind:RecordKind,page:Record<string,unknown>,canonicalStatus?:string) {
-  // Work-copy breeds have no publication state in their 60+2 schema:
-  // publication is D1-owned there; do not fabricate a Notion property.
-  if (kind==="breeds" && !(page.properties as Record<string,unknown>|undefined)?.["Stav"])
-    return null;
-  const name=kind==="directory"||kind==="help"||kind==="lost-found"||kind==="eshops"?"Psipedia stav":"Stav";
-  if (!(page.properties as Record<string,unknown>|undefined)?.[name])
-    throw Error("NOTION_PUBLICATION_PROPERTY_MISSING");
-  // Articles must remain Ready so the existing approved Admin republish flow can succeed.
-  // Closed cases must not be represented as fresh drafts. These are the
-  // existing canonical source mappings; no new Notion option is invented.
-  const value=kind==="lost-found"?(canonicalStatus??"DRAFT"):
-    (kind==="adoptions"||kind==="organizations"||kind==="eshops")&&["ADOPTED","ARCHIVED","archived"].includes(canonicalStatus??"")?"Archív":
-    kind==="help"?"draft":kind==="articles"?"Ready":kind==="breeds"?"Na kontrolu":"Koncept";
-  const property=(page.properties as Record<string,unknown>)[name] as {type?:string};
-  const publicationField=property.type==="status"?{status:{name:value}}:{select:{name:value}};
-  // Directory mirrors two distinct fields: Psipedia publication vs editorial
-  // readiness. Preserve the existing READY editorial transition, never leave
-  // a stale Published editorial marker after Admin unpublishes.
-  const state=(page.properties as Record<string,unknown>)["Stav"] as {type?:string}|undefined;
-  if(kind==="directory" && state){
-    const editorial=state.type==="status"?{status:{name:"Ready"}}:{select:{name:"Ready"}};
-    return {[name]:publicationField,"Stav":editorial};
-  }
-  return { [name]:publicationField };
+function notionDraftProperties(page:Record<string,unknown>) {
+  const property=(page.properties as Record<string,unknown>|undefined)?.["Stav"] as {type?:string}|undefined;
+  if(!property)throw Error("NOTION_PUBLICATION_PROPERTY_MISSING");
+  // Only article publication is mirrored. Keep Ready for explicit Admin republish.
+  return {Stav:property.type==="status"?{status:{name:"Ready"}}:{select:{name:"Ready"}}};
 }
 async function mirrorDraft(db:D1Database,bindings:LifecycleBindings,kind:RecordKind,id:number,targets:NotionTarget[],canonicalStatus?:string,assertCurrent?:()=>Promise<void>) {
-  if (!targets.length) return "UNLINKED" as const;
+  if (kind!=="articles" || !targets.length) return "UNLINKED" as const;
   let changed=0;
   for (const target of targets) {
     const page=await requireOwnedNotionPage(bindings,target,id,false);
-    const properties=notionDraftProperties(kind,page,canonicalStatus);
+    const properties=notionDraftProperties(page);
     if (!properties) continue;
     await assertCurrent?.();
     await notionRequest(bindings,"/pages/"+encodeURIComponent(target.pageId),{
@@ -356,44 +336,10 @@ export async function adminUnpublishedGuard(db:D1Database,kind:RecordKind,id:num
  * publication clears the guard. Existing field values are not deleted. */
 export async function notionPageHasAdminUnpublishGuard(db:D1Database,pageId:string) {
   if(!pageId)return false;
-  // Some deployments run this Worker before the owner executes migration
-  // 0164, and optional legacy mapping tables can be absent as well. Inspect
-  // the actual schema before preparing SQL that refers to those tables.
-  const tables=await db.prepare("SELECT name FROM sqlite_master WHERE type='table' "+
-    "AND name IN ('admin_record_publication_guards','directory_notion_sync','event_notion_sync',"+
-    "'breed_notion_sync','breed_notion_workcopy_links','article_notion_sync','notion_agenda_sync','eshop_notion_sync')")
-    .all<{name:string}>();
+  const tables=await db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name IN ('admin_record_publication_guards','article_notion_sync')").all<{name:string}>();
   const present=new Set((tables.results??[]).map(row=>row.name));
-  if(!present.has("admin_record_publication_guards"))return false;
-  const variants=notionPageIdVariants(pageId);
-  const clauses:string[]=[];
-  const params:string[]=[];
-  const add=(table:string,sql:string,count=1)=>{
-    if(!present.has(table))return;
-    clauses.push(sql);
-    for(let i=0;i<count;i++)params.push(...variants);
-  };
-  add("eshop_notion_sync","(g.kind=\'eshops\' AND EXISTS(SELECT 1 FROM eshop_notion_sync m WHERE m.notion_page_id IN (?,?) AND m.eshop_id=g.record_id))");
-  add("directory_notion_sync",
-    "(g.kind='directory' AND EXISTS(SELECT 1 FROM directory_notion_sync m WHERE m.notion_page_id IN (?,?) AND m.directory_profile_id=g.record_id))");
-  add("event_notion_sync",
-    "(g.kind='events' AND EXISTS(SELECT 1 FROM event_notion_sync m WHERE m.notion_page_id IN (?,?) AND m.event_id=g.record_id))");
-  add("breed_notion_sync",
-    "(g.kind='breeds' AND EXISTS(SELECT 1 FROM breed_notion_sync m WHERE m.notion_page_id IN (?,?) AND m.breed_id=g.record_id))");
-  add("breed_notion_workcopy_links",
-    "(g.kind='breeds' AND EXISTS(SELECT 1 FROM breed_notion_workcopy_links w WHERE w.breed_id=g.record_id "+
-    "AND (w.original_notion_page_id IN (?,?) OR w.work_notion_page_id IN (?,?))))",2);
-  add("article_notion_sync",
-    "(g.kind='articles' AND EXISTS(SELECT 1 FROM article_notion_sync m WHERE m.notion_page_id IN (?,?) AND m.article_id=g.record_id))");
-  add("notion_agenda_sync",
-    "(g.kind IN ('events','help','adoptions','lost-found','organizations') AND EXISTS("+
-    "SELECT 1 FROM notion_agenda_sync m WHERE m.notion_page_id IN (?,?) AND m.entity_id=g.record_id AND "+
-    "m.agenda=CASE g.kind WHEN 'events' THEN 'events' WHEN 'help' THEN 'help-cases' "+
-    "WHEN 'adoptions' THEN 'adoptions' WHEN 'lost-found' THEN 'lost-found' "+
-    "ELSE 'organizations' END))");
-  if(!clauses.length)return false;
-  const row=await db.prepare("SELECT 1 AS found FROM admin_record_publication_guards g WHERE "+
-    clauses.join(" OR ")+" LIMIT 1").bind(...params).first<{found:number}>();
+  if(!present.has("admin_record_publication_guards")||!present.has("article_notion_sync"))return false;
+  const row=await db.prepare("SELECT 1 AS found FROM admin_record_publication_guards g JOIN article_notion_sync m ON m.article_id=g.record_id WHERE g.kind='articles' AND m.notion_page_id IN (?,?) LIMIT 1").bind(...notionPageIdVariants(pageId)).first<{found:number}>();
   return Boolean(row?.found);
 }
 
