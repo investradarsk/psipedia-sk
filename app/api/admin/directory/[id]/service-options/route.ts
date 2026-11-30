@@ -1,9 +1,8 @@
 import {env} from "cloudflare:workers";
 import {requireAdminMutation} from "@/lib/admin-auth";
 import {saveAdminServiceChoice,resetAdminServiceChoice,ServiceCatalogConflictError,ServiceCatalogInputError,ServiceCatalogSchemaError,requireServiceCatalogAuditSchema} from "@/lib/service-catalog-admin-store";
-import {runNotionDirectorySyncSweep, type NotionDirectorySyncBindings} from "@/lib/notion-directory-sync";
 export const dynamic="force-dynamic";
-type Bindings=NotionDirectorySyncBindings & {DB?:D1Database;SERVICE_CATALOG_ADMIN_WRITES_ENABLED?:string;SERVICE_CATALOG_NOTION_MIRROR_READY?:string;NOTION_TARGETED_ADMIN_WRITEBACK_ENABLED?:string};
+type Bindings={DB?:D1Database;SERVICE_CATALOG_ADMIN_WRITES_ENABLED?:string};
 type Props={params:Promise<{id:string}>};
 export async function PATCH(request:Request,{params}:Props){
   const auth=await requireAdminMutation(request);
@@ -26,35 +25,7 @@ export async function PATCH(request:Request,{params}:Props){
     const selection=input.choice==="unknown"
       ?await resetAdminServiceChoice(cfg.DB,{profileId,optionId:input.optionId,expectedVersion:input.expectedVersion},auth.user!.email)
       :await saveAdminServiceChoice(cfg.DB,{profileId,optionId:input.optionId,choice:input.choice,expectedVersion:input.expectedVersion},auth.user!.email);
-    // The canonical choice is already saved. Reconcile ONLY this linked
-    // Directory profile and its Services V3 Notion relation immediately.
-    // A remote failure must not roll back the user's saved D1 selection.
-    let notionFieldSync:"disabled"|"unlinked"|"synced"|"unchanged"|"pending"="disabled";
-    if(cfg.NOTION_TARGETED_ADMIN_WRITEBACK_ENABLED==="true"){
-      try{
-        const result=await runNotionDirectorySyncSweep({
-          database:cfg.DB,bindings:cfg,targetProfileId:profileId,syncServiceRelations:true,
-        });
-        // Only an explicitly checked Services V3 relation can confirm the
-        // service selection: unrelated profile-field sync is not proof.
-        notionFieldSync=(!result.enabled||!result.schemaReady||result.failed)?"pending"
-          :result.serviceRelationSync==="pushed"||result.serviceRelationSync==="pulled"||result.serviceRelationSync==="merged"?"synced"
-          :result.serviceRelationSync==="unchanged"?"unchanged"
-          :result.serviceRelationSync==="skipped"?"pending":"unlinked";
-      }catch{
-        notionFieldSync="pending";
-      }
-    }
-    // HTTP 200 acknowledges only the committed D1 choice. Never hide an
-    // unavailable, unlinked or disabled Notion writer behind a success toast.
-    const needsReview=["pending","unlinked","disabled"].includes(notionFieldSync);
-    const warning=notionFieldSync==="disabled"
-      ?"Výber V3 je uložený v Psipedii, ale synchronizácia katalógovej relácie do Notionu je vypnutá."
-      :notionFieldSync==="unlinked"
-        ?"Výber V3 je uložený v Psipedii, ale profil zatiaľ nemá potvrdené prepojenie s Notionom."
-        :"Výber V3 je uložený v Psipedii, ale potvrdenie prenosu katalógovej relácie do Notionu vyžaduje kontrolu.";
-    return Response.json({selection,notionFieldSync,
-      ...(needsReview?{warning}:{})});
+    return Response.json({selection});
   }catch(error){
     return Response.json({error:error instanceof Error?error.message:"Selection failed."},
       {status:error instanceof ServiceCatalogInputError||error instanceof SyntaxError?400:error instanceof ServiceCatalogConflictError?409:error instanceof ServiceCatalogSchemaError?503:500});

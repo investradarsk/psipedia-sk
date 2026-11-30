@@ -20,7 +20,6 @@ const RUNTIME_FILES=[
   "lib/breed-import.ts",
   "lib/breed-audit.ts",
   "lib/admin-seo-quality-entities.ts",
-  "lib/notion-breed-workcopy-controlled.ts",
   "lib/breed-public-controlled.ts",
 ];
 const breedJsonFile = path =>
