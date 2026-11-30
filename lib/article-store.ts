@@ -540,7 +540,7 @@ async function relatedTargetQaIssues(
         code: "RELATED_TARGET_NOT_CANONICAL",
         field: "blocks.related",
         blockId: block.id,
-        severity: "BLOCKER",
+        severity: "WARNING",
         message: "Súvisiaci cieľ nemá podporovaný canonical tvar.",
         suggestedAction: "Vyber publikovaný článok alebo existujúcu podsekciu portálu.",
       });
@@ -565,7 +565,7 @@ async function relatedTargetQaIssues(
         code: "RELATED_TARGET_UNAVAILABLE",
         field: "blocks.related",
         blockId: block.id,
-        severity: "BLOCKER",
+        severity: "WARNING",
         message: "Súvisiaci cieľ neexistuje ako verejne dostupný publikovaný článok ani podsekcia.",
         suggestedAction: "Vyber existujúci publikovaný canonical cieľ alebo blok odstráň.",
       });
@@ -657,9 +657,6 @@ async function normalizeInput(
   if (portalSection === "starostlivost" && !portalSubpage) throw new Error("Vyber oblasť v sekcii Zdravie a starostlivosť.");
   if (portalSection === "aktivity" && !portalSubpage) throw new Error("Vyber oblasť v sekcii Výcvik a aktivity.");
   if (portalSection === "recenzie" && !portalSubpage) throw new Error("Vyber oblasť v sekcii Recenzie a testy.");
-  if (excerpt.length < 20) throw new Error("Perex by mal mať aspoň 20 znakov.");
-  if (intro.length < 20) throw new Error("Úvod by mal mať aspoň 20 znakov.");
-  if (!blocks.length) throw new Error("Pridaj aspoň jeden obsahový blok.");
   if (status === "scheduled" && (!publishedAt
     || (new Date(publishedAt).getTime() <= Date.now() && !allowPastDueScheduledContentEdit))) {
     throw new Error("Pre plánované publikovanie vyber budúci dátum a čas.");
@@ -1218,11 +1215,6 @@ async function assertArticlePublicationV3(database:D1Database,input:Awaited<Retu
   const alreadyPublic=existing?.status==="published"||
     existing?.status==="scheduled"&&!!existing.publishedAt&&Date.parse(existing.publishedAt)<=Date.now();
   if(alreadyPublic)return;
-  const issues:ArticleQaIssue[]=[];
-  if(!input.imageUrl)issues.push({code:"MAIN_IMAGE_REQUIRED",field:"imageUrl",severity:"BLOCKER",message:"Chýba hlavný obrázok článku.",suggestedAction:"Pridaj hlavný obrázok."});
-  if(!input.blocks.some(block=>["text","tip","warning","quote","bullet-list","numbered-list","table"].includes(block.type)))
-    issues.push({code:"ARTICLE_BODY_REQUIRED",field:"blocks",severity:"BLOCKER",message:"Článok nemá redakčný obsah.",suggestedAction:"Doplň text alebo iný obsahový blok."});
-  if(issues.length)throw new ArticlePublishIntegrityError(issues);
   const report=await findSimilarArticles(database,{...input,id:existing?.id}).catch(()=>null);
   if(!report||report.incomplete)console.warn("ARTICLE_SIMILARITY_SCAN_INCOMPLETE",{articleId:existing?.id});
   const duplicate=report?strongArticleDuplicate(report):null;
