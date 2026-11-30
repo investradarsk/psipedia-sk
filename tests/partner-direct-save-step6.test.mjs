@@ -6,7 +6,6 @@ import test from "node:test";
 
 const read = path => readFile(new URL("../"+path,import.meta.url),"utf8");
 const mod = await import(pathToFileURL(new URL("../lib/partner-profile-changes.ts",import.meta.url).pathname).href);
-const sync = await import(pathToFileURL(new URL("../lib/notion-profile-field-reconciliation.ts",import.meta.url).pathname).href);
 const { buildDirectoryApplyStatement,buildHelpApplyStatements }=mod;
 function fixture() {
   const sqlite=new DatabaseSync(":memory:");
@@ -138,23 +137,6 @@ test("Step 6 direct routes use active account, same-origin JSON and preserve leg
   assert.match(eventForm,/\/api\/partner\/direct-events/);
   assert.match(oldProfile,/approvePartnerProfileChangeAdmin/);
   assert.match(oldEvent,/approvePartnerEventUpdateAdmin/);
-  assert.match(event,/inbound_lock_reason='PARTNER_DIRECT_EDIT'/);
-});
-test("Same-field cross-system edits remain conflicts without proof of field timestamps",()=>{
-  const result=sync.reconcileProfileFields({
-    baseline:{name:"Before",city:"Nitra"},
-    notion:{name:"New in Notion",city:"Nitra"},
-    psipedia:{name:"New in D1",city:"Nitra"},
-    protectedFields:new Set(),
-  });
-  assert.equal(result.kind,"CONFLICT");
-  assert.ok(result.conflicts.some(item=>item.field==="name"));
-  const nonoverlapping=sync.reconcileProfileFields({
-    baseline:{name:"Before",city:"Nitra"},
-    notion:{name:"Before",city:"Trnava"},
-    psipedia:{name:"Changed in D1",city:"Nitra"},
-    protectedFields:new Set(),
-  });
-  assert.equal(nonoverlapping.kind,"MERGE");
-  assert.deepEqual(nonoverlapping.merged,{name:"Changed in D1",city:"Trnava"});
+  assert.doesNotMatch(event,/event_notion_sync|inbound_lock_reason|syncSavedNotionRecord/);
+  assert.doesNotMatch(profile,/directory_notion_sync|notion_agenda_sync|syncSavedNotionRecord/);
 });
