@@ -1,7 +1,6 @@
 import { Suspense } from "react";
 import { getLiveProfileDuplicateWarning } from "@/lib/canonical-draft-flags";
 import { AdminCanonicalDraftWarning } from "@/components/admin-canonical-draft-warning";
-import { env } from "cloudflare:workers";
 import { getAdminEntityReview } from "@/lib/admin-entity-review-store";
 import { notFound } from "next/navigation";
 import { AdminBreedEditor } from "@/components/admin-breed-editor";
@@ -28,7 +27,7 @@ export default async function EditBreedPage({ params, searchParams }: Props) {
   const breed = await getManagedBreed(numeric);
   if (!breed) notFound();
   const options = await getBreedEditorOptions(breed);
-  const review=(env as unknown as {NOTION_PROFILE_AUTHORITY_MODE?:string}).NOTION_PROFILE_AUTHORITY_MODE==="validated-text"?await getAdminEntityReview("BREED",numeric):null;
+  const review=await getAdminEntityReview("BREED",numeric);
   return (
     <AdminShell recordId={numeric} user={user} eyebrow={breed.status === "published" ? "Publikované plemeno" : "Koncept"}
       title={`Upraviť: ${breed.name}`} description="Zmeny sa na verejnom atlase ukážu po publikovaní.">
