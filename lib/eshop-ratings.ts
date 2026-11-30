@@ -299,13 +299,9 @@ export async function updateManagedEshop(
       logoUrl,logoKey,JSON.stringify(focusTags),status,now,publishedAt,actor,
       ...(unifiedExpectedRevision===undefined?[]:[unifiedExpectedRevision]),
     );
-    if(unifiedExpectedRevision!==undefined)await commitEshopV2AdminEdit(db,statement,{
-      id,expectedRevision:unifiedExpectedRevision,nextRevision:now,editor:actor,
-      companionStatements:reviewOnSave?[
-        db.prepare("INSERT OR IGNORE INTO admin_entity_reviews(entity_type,entity_id,reviewed_at,reviewed_by) SELECT \'ESHOP\',id,?,? FROM managed_eshops WHERE id=? AND updated_at=?").bind(now,actor,id,now),
-        db.prepare("SELECT CASE WHEN EXISTS(SELECT 1 FROM admin_entity_reviews WHERE entity_type=\'ESHOP\' AND entity_id=?) THEN 1 ELSE json_extract(\'ESHOP_REVIEW_LOCK_FAILED\',\'$\') END").bind(id),
-      ]:[],
-    });else await statement.run();
+    const saved=await statement.run();
+    if(unifiedExpectedRevision!==undefined&&saved.meta.changes!==1)
+      throw new EshopRatingError("E-shop sa medzičasom zmenil. Obnov stránku.",409,"ESHOP_CONFLICT");
   } catch (error) {
     if (String(error).toLowerCase().includes("unique")) {
       throw new EshopRatingError("E-shop s rovnakou adresou profilu už existuje.", 409, "ESHOP_SLUG_CONFLICT");
