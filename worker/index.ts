@@ -9,11 +9,8 @@ import { recordNotionTransfer } from "../lib/notion-transfer-audit.ts";
 import { observeScheduledAutomation } from "../lib/admin-scheduled-observer.ts";
 import { runFacebookImagePublishSweep } from "../lib/facebook-image-publisher.ts";
 import { runNotionFacebookImagesSync } from "../lib/notion-facebook-images-sync.ts";
-import {geminiManualBackgroundEnabled,runGeminiManualBackgroundSweep} from "../lib/gemini-automation-background-queue.ts";
 import { externalAgentEnabled, sweepExternalGemini } from "../lib/gemini-external-agent.ts";
 import { requireGeminiRunning } from "../lib/gemini-global-control.ts";
-import {runGeminiDirectoryCategory} from "../lib/gemini-automation-pilot.ts";
-import {runGeminiEventCategory} from "../lib/gemini-automation-event-runner.ts";
 import { breedProfileHref, canonicalBreedRedirect } from "../lib/breed-canonical";
 import { runDirectoryInquiryReminderSweep } from "../lib/directory-inquiry-notifications";
 import { runDirectoryExactGeoBacklog } from "../lib/directory-exact-geo-auto";
@@ -126,7 +123,6 @@ interface Env {
   TAVILY_API_KEY?: string;
   GEMINI_API_KEY?: string;
   GEMINI_MODEL?: string;
-  GEMINI_ASYNC_MANUAL_ENABLED?:string;
   GEMINI_EXTERNAL_AGENT_ENABLED?: string;
   GEMINI_EXTERNAL_AGENT_SCHEDULED_ENABLED?: string;
   GITHUB_ACTIONS_DISPATCH_TOKEN?: string;
@@ -579,11 +575,11 @@ const worker = {
         });
       _ctx.waitUntil(notionFacebookImagesTask);
     }
-    // Dispatch only. Paid Gemini/Notion research NEVER runs inside this Worker.
+    // Dispatch only. Paid Gemini research NEVER runs inside this Worker.
     // This feature flag is intentionally absent from wrangler.jsonc.
     // Fail closed before migration 0136 and under STOP; D1 triggers guard races.
     let geminiDispatchAllowed = false;
-    if (externalAgentEnabled(env) || geminiManualBackgroundEnabled(env)) {
+    if (externalAgentEnabled(env)) {
       geminiDispatchAllowed = await requireGeminiRunning(env.DB).then(() => true).catch(() => false);
     }
     if (externalAgentEnabled(env) && geminiDispatchAllowed) {
@@ -666,7 +662,7 @@ const worker = {
       _ctx.waitUntil(notionArticleTask);
     }
     if (!isFullHourlyScheduledSweep(controller)) {
-      const [adminPush, notionDirectoryBackfill, notionEshopBackfill, geminiManualQueue] = await Promise.all([
+      const [adminPush, notionDirectoryBackfill, notionEshopBackfill] = await Promise.all([
         runScheduledAdminPush(env),
         observeScheduledAutomation({
           database: env.DB, scheduledTime: controller.scheduledTime,
@@ -696,13 +692,7 @@ const worker = {
           }));
           return { enabled: true, schemaReady: false, selected: 0, bootstrapped: 0, failed: 1, hasMore: true };
         }),
-        geminiDispatchAllowed && geminiManualBackgroundEnabled(env) && !externalAgentEnabled(env)
-          ? runGeminiManualBackgroundSweep({database:env.DB,env,executeDirectory:runGeminiDirectoryCategory,executeEvent:runGeminiEventCategory}).catch(() => ({
-              claimed:0,processed:0,succeeded:0,failed:1,blocked:0,
-            }))
-          : Promise.resolve({claimed:0,processed:0,succeeded:0,failed:0,blocked:0}),
       ]);
-      console.info(JSON.stringify({event:"gemini_manual_background_queue_sweep",...geminiManualQueue}));
       console.info(JSON.stringify({ event: "admin_push_sweep", cadence: "five_minute", ...adminPush }));
       console.info(JSON.stringify({ event: "notion_directory_backfill_sweep", cadence: "five_minute", ...notionDirectoryBackfill }));
       console.info(JSON.stringify({ event: "notion_eshop_backfill_sweep", cadence: "five_minute", ...notionEshopBackfill }));
