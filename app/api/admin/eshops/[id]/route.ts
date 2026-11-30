@@ -52,7 +52,7 @@ export async function PUT(request: Request, { params }: Props) {
     const body = await request.json() as ManagedEshopUpdateInput & {expectedUpdatedAt?:unknown;reviewOnSave?:unknown};
     if(typeof body.expectedUpdatedAt==='string'&&body.expectedUpdatedAt!==before.updatedAt)
       return Response.json({error:'E-shop sa medzičasom zmenil. Obnov stránku.'},{status:409});
-    const shop = await updateManagedEshop(id, body, auth.user.email);
+    const shop = await updateManagedEshop(id, body, auth.user.email,undefined,before.updatedAt);
     if (!shop) return Response.json({ error: "E-shop sa nenašiel." }, { status: 404 });
 
     if(body.reviewOnSave===true)await setAdminEntityReviewed("ESHOP",id,true,auth.user.email);
