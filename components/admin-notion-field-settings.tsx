@@ -14,7 +14,7 @@ const labels:Record<Mode,string>={
 };
 export function AdminNotionFieldSettings(){
   const [result,setResult]=useState<Result|null>(null);
-  const [scope,setScope]=useState("directory:veterinari");
+  const [scope,setScope]=useState("articles");
   const [error,setError]=useState("");
   const [message,setMessage]=useState("");
   const [busy,setBusy]=useState("");
@@ -81,9 +81,6 @@ export function AdminNotionFieldSettings(){
       <p>„Výnimka: uprednostniť Notion“ a „Výnimka: uprednostniť Admin“ sú stále používané staršie režimy backendu.
       <strong> Nie sú všeobecným pravidlom poslednej zmeny.</strong> Existujúce uložené voľby zostávajú zachované;
       ich zmena ovplyvní až nasledujúce synchronizácie a nespustí okamžitý hromadný prepis.</p>
-      <p>Pre Plemená má existujúci adaptér osobitné správanie: ak nie je možné poradie preukázať,
-      režimy Automaticky/Najnovšia môžu uprednostniť Notion. Review locks, systémové polia,
-      stav publikovania a potvrdené Google Place zostávajú chránené mimo tejto tabuľky.</p>
     </div>
     {error?<p role="alert" className={styles.error}>{error}</p>:null}
     {message?<p role="status" className={styles.success}>{message}</p>:null}

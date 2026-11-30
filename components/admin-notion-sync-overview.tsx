@@ -3,7 +3,6 @@
 import { useCallback, useEffect, useState, type KeyboardEvent } from "react";
 import styles from "./admin-notion-data-quality-audit.module.css";
 import Link from "next/link";
-import { AdminNotionDataQualityAudit } from "./admin-notion-data-quality-audit";
 import { AdminNotionFieldSettings } from "./admin-notion-field-settings";
 import type { NotionQueueDiagnostics } from "@/lib/notion-queue-diagnostics";
 
@@ -465,7 +464,7 @@ export function AdminNotionWorkspace({ initialTab = "status" }: { initialTab?: N
           {tab === value && (
             <>
               {value === "status" ? <AdminNotionSyncOverview /> : null}
-              {value === "issues" ? <><AdminNotionSyncOverview view="issues" /><AdminNotionDataQualityAudit /></> : null}
+              {value === "issues" ? <AdminNotionSyncOverview view="issues" /> : null}
               {value === "fields" ? <AdminNotionFieldSettings /> : null}
             </>
           )}
