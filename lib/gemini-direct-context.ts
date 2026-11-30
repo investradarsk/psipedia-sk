@@ -8,13 +8,14 @@ import { catalogEditorItems, eligibleProfileServiceItems } from "./service-catal
 import { listAdminCatalogOptions, ServiceCatalogSchemaError } from "./service-catalog-admin-store.ts";
 import { listBuiltinCatalogOverrides } from "./service-catalog-builtin-overrides.ts";
 import { directoryCategories } from "./directory.ts";
+import { dogReportTypes, dogSexes, dogSizes, chipStates } from "./lost-found-dogs.ts";
 
 type Field = { type: "string" | "number" | "boolean" | "string[]" | "object"; options?: readonly string[]; description?: string; properties?: Fields; items?: Field };
 type Fields = Record<string, Field>;
 const fields = (names: string, type: Field["type"] = "string"): Fields =>
   Object.fromEntries(names.split(" ").map(name => [name, { type }]));
 const choice = (options: readonly string[]): Field => ({ type: "string", options });
-const seo: Field = { type: "object", description: "title, focusKeyword, description, ogTitle, ogDescription, ogImage (strings)" };
+const seo: Field = { type: "object", properties: fields("title focusKeyword description ogTitle ogDescription ogImage") };
 
 // Native Admin input names, not Notion property labels. The server owns category,
 // slug, publication status, editorial review, IDs and provenance.
@@ -47,7 +48,7 @@ async function directoryContentFields(db: Pick<D1Database, "prepare">, category:
   return {
     ...directoryFields,
     additionalCategories: { type: "string[]", items: choice(directoryCategories.map(item => item.slug).filter(slug => slug !== category)) },
-    pilotMetadataFields: { type: "object", properties: Object.fromEntries(metadata.map(label => [label, { type: "string" }])) },
+    pilotMetadataFields: { type: "object", properties: Object.fromEntries(metadata.map(label => [label, { type: "string" } as Field])) },
     filterValues: { type: "object", properties: filterValues },
     serviceChoices: { type: "object", properties: serviceChoices, description: "Only explicitly known choices; omit unknown." },
     ...(["chovatelske-kluby", "chovatelske-stanice"].includes(category)
@@ -78,9 +79,9 @@ const adoptionFields: Fields = {
   vaccinationStatus: choice(adoptionVaccinationStatuses),
 };
 const lostFoundFields: Fields = {
-  ...fields("dogName sex breed color approximateAge size shortDescription description distinguishingMarks collarDescription chipped mainImage eventDate lastSeenDateTime region district city locationDescription publicContactNote publicWebsiteUrl publicFacebookUrl publicInstagramUrl sourceUrl"),
+  ...fields("dogName breed color approximateAge shortDescription description distinguishingMarks collarDescription mainImage eventDate lastSeenDateTime region district city locationDescription publicContactNote publicWebsiteUrl publicFacebookUrl publicInstagramUrl sourceUrl"),
   breedUnknown: { type: "boolean" }, gallery: { type: "string[]" },
-  type: choice(["LOST", "FOUND"]),
+  type: choice(dogReportTypes), sex: choice(dogSexes), size: choice(dogSizes), chipped: choice(chipStates),
 };
 const helpFields: Fields = {
   ...fields("title excerpt description organization dogName breed ageNote city region locationNote reportedDate deadlineDate actionLabel actionUrl contactNote imageUrl"),
