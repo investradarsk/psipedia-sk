@@ -1,6 +1,5 @@
 "use client";
 
-import { useAdminNotionSaveWarning } from "@/components/admin-notion-save-warning";
 
 import { AdminEditorSectionPager } from "@/components/admin-editor-section-pager";
 import { AdminRecordLifecycleActions } from "@/components/admin-record-lifecycle-actions";
@@ -95,7 +94,6 @@ export function AdminOrganizationEditor({
 }) {
   const router = useRouter();
   const [review,setReview]=useState(initialReview);
-  const notionSaveWarning = useAdminNotionSaveWarning();
   const [draft, setDraft] = useState<OrganizationAdminInput>(() => organization ? organizationAdminInputFromCandidate(organization) : blankInput());
   const [location, setLocation] = useState<OrganizationLocationAdminRecord | null>(() => canonicalOrganizationLocation(initialLocations));
   const [addressDraft, setAddressDraft] = useState<OrganizationAddressDraft>(() =>
@@ -175,8 +173,6 @@ export function AdminOrganizationEditor({
       setError("Vyplň alebo oprav: " + (invalid.labels?.[0]?.textContent?.trim() || "Pole formulára") + ".");
       return;
     }
-    const lockWithSave = organization && review && !review.reviewed && dirty ? await notionSaveWarning.choose() : false;
-    if (lockWithSave === null) return;
     mutationPending.current = true;
     const submittedSnapshot = JSON.stringify(draft);
     const submittedAddressSnapshot = JSON.stringify(addressDraft);
@@ -193,13 +189,12 @@ export function AdminOrganizationEditor({
       let organizationId = organization?.id ?? createdOrganizationId.current;
       // Avoid touching an unchanged organization row just to save its address.
       // In particular, this preserves its updated_at and Notion mirror.
-      const combinedAddress=organizationId&&review&&addressChanged?{expected:location,payload:{role:location?.role??"SITE",label:location?.label??"",...addressDraft,countryCode:addressDraft.countryCode||"SK",isPrimary:location?.isPrimary??true,sortOrder:location?.sortOrder??0}}:undefined;
-      const reviewOnSave=Boolean(organizationId&&review&&!review.reviewed&&lockWithSave);
-      if (!organizationId || organizationChanged || reviewOnSave || combinedAddress) {
+      const combinedAddress=organizationId&&addressChanged?{expected:location,payload:{role:location?.role??"SITE",label:location?.label??"",...addressDraft,countryCode:addressDraft.countryCode||"SK",isPrimary:location?.isPrimary??true,sortOrder:location?.sortOrder??0}}:undefined;
+      if (!organizationId || organizationChanged || combinedAddress) {
         const response = await fetch(organizationId ? "/api/admin/organizations/" + organizationId : "/api/admin/organizations", {
           method: organizationId ? "PUT" : "POST",
           headers: { "content-type": "application/json" },
-          body: JSON.stringify(organizationId ? { payload: draft, expectedUpdatedAt,reviewOnSave,combinedAddress } : draft),
+          body: JSON.stringify(organizationId ? { payload: draft, expectedUpdatedAt,combinedAddress } : draft),
         });
         const body = await response.json() as { item?: OrganizationPublicationAdminItem & {combinedLocation?:OrganizationLocationAdminRecord|null;addressGeoPending?:boolean}; error?: string;review?:{reviewed:boolean;reviewedAt:string}|null };
         if (!response.ok || !body.item) throw new Error(body.error || "Organizáciu sa nepodarilo uložiť.");
@@ -295,7 +290,7 @@ export function AdminOrganizationEditor({
           onNavigate={setActiveOrganizationSection} layout="sidebar" mode="switch" ariaLabel="Sekcie editora organizácie" ready={hydrated} />
         <div className={styles.content} data-admin-profile-editor-content>
           <AdminFormFeedback message={message} error={error} pending={saving} className="admin-message" errorClassName="admin-message--error" />
-          {notionSaveWarning.dialog}
+
           <div className="admin-event-fields">
       {automationSuggestionsPromise
         ? <AdminOrganizationSuggestions promise={automationSuggestionsPromise} onAccepted={applyAutomationUpdate} />
