@@ -271,7 +271,7 @@ export async function getBreedControlledState(args:{
     let value=cell.value;
     if(route.format==="json-array")value=JSON.parse(String(value));
     if(key==="fciGroupSelect")value=Number(value)===0?null:String(value);
-    if(field.type==="select"&&(value===""||!field.options.includes(String(value))))value=null;
+    if(field.type==="select"&&(value===""||!field.options?.includes(String(value))))value=null;
     values[key]=validateBreedControlledValue(key,value);
   }
   return {values,revision:row?.revision??0,pendingKeys:[]};
