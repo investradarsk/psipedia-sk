@@ -13,7 +13,6 @@ import {
   type GeminiRecentRun,
 } from "@/lib/gemini-automation-admin-store";
 import {
-  geminiManualBackgroundEnabled,
   listGeminiManualBackgroundJobs,
   type GeminiQueuedJob,
 } from "@/lib/gemini-automation-background-queue";
@@ -36,10 +35,7 @@ export default async function AdminGeminiAutomationPage({ searchParams }: {
   let runs: GeminiRecentRun[] = [];
   let queuedJobs: GeminiQueuedJob[] = [];
   const externalEnabled = externalAgentEnabled(env);
-  const backgroundEnabled = geminiManualBackgroundEnabled(
-    env as unknown as { GEMINI_ASYNC_MANUAL_ENABLED?: string },
-  );
-  const queueEnabled = externalEnabled || backgroundEnabled;
+  const queueEnabled = true;
   let ready = true;
   let historyAvailable = true;
   let queueAvailable = true;
