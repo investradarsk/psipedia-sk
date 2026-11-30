@@ -28,8 +28,7 @@ test("directory quick edit exposes only name and excerpt and requires same-origi
   assert.match(route, /\["name", "excerpt"\]/);
   assert.match(route, /name\.length > 180 \|\| excerpt\.length > 700/);
   assert.match(route, /WHERE id=\?5 AND updated_at=\?6 AND status IN \('draft','published'\)/);
-  assert.match(route, /runNotionDirectorySyncSweep/);
-  assert.match(route, /targetProfileId: id/);
+  assert.doesNotMatch(route, /runNotionDirectorySyncSweep/);
   assert.doesNotMatch(route.slice(route.indexOf('if (body.action === "set-inline-editorial")'),route.indexOf('if (body.action === "set-category-filters")')), /SET (?:slug|category|source_data_json|services_json|city|region|status)=/);
 });
 
@@ -50,8 +49,8 @@ test("directory inline mutation refuses stale, archived, and foreign IDs and lea
     const block = route.slice(route.indexOf('if (body.action === "set-inline-editorial")'),route.indexOf('if (body.action === "set-category-filters")'));
     const match = block.match(/(?:const statement = |await )db\.prepare\(`(UPDATE directory_profiles[\s\S]*?RETURNING id)`\)/);
     assert.ok(match, "exact directory CAS UPDATE not found");
-    assert.match(block, /planDirectoryAdminReceipts\(db,/);
-    assert.match(block, /db\.batch<\{ id: number \}>\(\[\.\.\.receipt\.before, statement, \.\.\.receipt\.after\]\)/);
+    assert.doesNotMatch(block, /planDirectoryAdminReceipts\(db,/);
+    assert.match(block, /await statement\.first<\{ id: number \}>\(\)/);
     const stmt = db.prepare(match[1]);
     assert.equal(stmt.get("Zmenený názov", "Nový popis", "v2", "editor", 1, "stale"), undefined);
     assert.equal(stmt.get("Zmenený názov", "Nový popis", "v2", "editor", 2, "v1"), undefined);
@@ -94,5 +93,5 @@ test("events inline editing uses existing validated quick-edit endpoint without 
   assert.match(events, /method: "PATCH"/);
   assert.match(events, /setInlineEventId\(null\)/);
   assert.match(route, /quickEditManagedEvent/);
-  assert.match(route, /syncSavedNotionRecord/);
+  assert.doesNotMatch(route, /syncSavedNotionRecord/);
 });

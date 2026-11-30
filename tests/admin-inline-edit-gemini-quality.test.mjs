@@ -87,7 +87,7 @@ test("e-shop inline API is a narrow CAS mutation; slug, Lexical description, sta
   assert.match(route, /requireAdminMutation\(request,\s*\{\s*strictProvenance:\s*true\s*\}\)/);
   assert.match(route, /keys\.join\(","\) !== "expectedUpdatedAt,name,websiteUrl"/);
   assert.match(route, /updateManagedEshopInline\(id,/);
-  assert.match(route, /syncSavedNotionRecord/);
+  assert.doesNotMatch(route, /syncSavedNotionRecord/);
   assert.doesNotMatch(route.slice(route.indexOf("export async function PATCH")), /updateManagedEshop\(id,/);
   assert.match(ui, /<AdminInlineRowActions/);
   assert.match(ui, /method: "PATCH"/);
