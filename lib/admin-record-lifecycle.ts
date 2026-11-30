@@ -133,51 +133,6 @@ async function mappedTargets(db:D1Database,bindings:LifecycleBindings,kind:Recor
   if(row.notion_page_id.startsWith("first-copy:"))throw Error("NOTION_ARTICLE_FIRST_COPY_PENDING");
   return [{pageId:row.notion_page_id,sourceId:clean(bindings.NOTION_ARTICLES_DATA_SOURCE_ID)}];
 }
-/** Staged deletion and first-copy/unlock must not race. The caller already
- * resolved all owned remote targets; recheck that exact set, canonical revision
- * and absence of a scope fence in the SAME D1 batch as the tombstone and hide.
- * The existing first-copy protocol rechecks the tombstone before remote POST.
- * An unknown first-copy outcome deliberately keeps its fence and blocks delete. */
-export function stagedProfileRemovalGuard(db:D1Database,kind:Exclude<RecordKind,"articles">,id:number,revision:string,targets:readonly NotionTarget[]){
-  const agenda=kind==="help"?"help-cases":kind;
-  const table=specs[kind].table;
-  const candidates:string[]=[];
-  const args:(string|number)[]=[];
-  const append=(table:string,column:string,key:string,scope?:string)=>{
-    candidates.push("SELECT "+column+" AS page_id FROM "+table+" WHERE "+key+"=?"+(scope?" AND agenda=?":""));
-    args.push(id,...(scope?[scope]:[]));
-  };
-  if(kind==="breeds"){
-    append("breed_notion_sync","notion_page_id","breed_id");
-    append("breed_notion_workcopy_links","original_notion_page_id","breed_id");
-    append("breed_notion_workcopy_links","work_notion_page_id","breed_id");
-  }else if(kind==="events"){
-    append("event_notion_sync","notion_page_id","event_id");
-    append("notion_agenda_sync","notion_page_id","entity_id","events");
-  }else if(kind==="directory"||kind==="eshops"){
-    const map=mappingTables[kind]!;
-    append(map.table,"notion_page_id",map.entity);
-  }else append("notion_agenda_sync","notion_page_id","entity_id",agenda);
-  const expected=JSON.stringify([...new Set(targets.map(target=>target.pageId.replaceAll("-","").toLowerCase()))].sort());
-  // A provisional remote page without an acknowledged Psipedia ID is not a
-  // verified destructive target. Finish its existing identity receipt first.
-  const pending=kind==="breeds"
-    ?"EXISTS(SELECT 1 FROM breed_notion_workcopy_links WHERE breed_id=? AND work_last_error_code='INBOUND_ID_PENDING')"
-    :kind==="events"?"EXISTS(SELECT 1 FROM event_notion_sync WHERE event_id=? AND content_hash='INBOUND_ID_PENDING') OR EXISTS(SELECT 1 FROM notion_agenda_sync WHERE entity_id=? AND agenda='events' AND content_hash='INBOUND_ID_PENDING')"
-    :kind==="directory"||kind==="eshops"
-      ?"EXISTS(SELECT 1 FROM "+mappingTables[kind]!.table+" WHERE "+mappingTables[kind]!.entity+"=? AND content_hash='INBOUND_ID_PENDING')"
-      :"EXISTS(SELECT 1 FROM notion_agenda_sync WHERE entity_id=? AND agenda=? AND content_hash='INBOUND_ID_PENDING')";
-  const pendingArgs=kind==="events"?[id,id]:kind==="breeds"||kind==="directory"||kind==="eshops"?[id]:[id,agenda];
-  return db.prepare("WITH mapped AS ("+candidates.join(" UNION ALL ")+"), actual AS (SELECT DISTINCT lower(replace(page_id,'-','')) AS page_id FROM mapped WHERE page_id IS NOT NULL), expected AS (SELECT value AS page_id FROM json_each(?)) "+
-    "SELECT CASE WHEN EXISTS(SELECT 1 FROM "+table+" WHERE id=? AND updated_at=?) "+
-    "AND NOT EXISTS(SELECT 1 FROM notion_unified_manual_fence WHERE agenda=? AND entity_id=?) "+
-    "AND NOT ("+pending+") "+
-    "AND NOT EXISTS(SELECT page_id FROM actual EXCEPT SELECT page_id FROM expected) "+
-    "AND NOT EXISTS(SELECT page_id FROM expected EXCEPT SELECT page_id FROM actual) "+
-    "THEN 1 ELSE json_extract('RECORD_SYNC_SCOPE_CHANGED','$') END AS verified")
-    .bind(...args,expected,id,revision,agenda,String(id),...pendingArgs);
-}
-
 async function tombstone(db:D1Database,kind:RecordKind,id:number) {
   return db.prepare("SELECT * FROM admin_record_tombstones WHERE kind=? AND record_id=? LIMIT 1")
     .bind(kind,id).first<Tombstone>();
@@ -195,8 +150,8 @@ export async function recordLifecyclePreview(db:D1Database,bindings:LifecycleBin
   // unlinks a Notion mapping. Do not infer identity from titles or fuzzy search.
   const targets=kind!=="articles"?[]:removed?JSON.parse(removed.notion_targets_json) as NotionTarget[]:
     await mappedTargets(db,bindings,kind,id);
-  const guard=await db.prepare("SELECT remote_state,error_code FROM admin_record_publication_guards WHERE kind=? AND record_id=? LIMIT 1")
-    .bind(kind,id).first<{remote_state:string;error_code:string|null}>();
+  const guard=kind==="articles"?await db.prepare("SELECT remote_state,error_code FROM admin_record_publication_guards WHERE kind=? AND record_id=? LIMIT 1")
+    .bind(kind,id).first<{remote_state:string;error_code:string|null}>():null;
   return { ...data, notionLinked:targets.length>0, notionPages:targets.length,
     removalState:removed?.state??null, removalError:removed?.error_code??null,
     publicationSync:guard?.remote_state??null, publicationError:guard?.error_code??null };
@@ -465,7 +420,7 @@ export async function notionPageIsTombstoned(db:D1Database,pageId:string) {
   }
 }
 /** A remote deletion is NOT authorization to remove D1 content. Resolve only
- * existing canonical mapping identities, including historical breed workcopies.
+ * the existing canonical article mapping identity.
  * No provider GET is required for a trashed page that may return 404.
  * Missing tables/errors propagate so the webhook is retried, not acknowledged.
  */
