@@ -47,19 +47,29 @@ function stableKey(row: SqlRow) {
     (row.agenda==="directory"?"directory.":"help.")+row.category;
 }
 
-function sourceQuery(onlyDrafts = false) {
-  return sources.map(([agenda,table,category,name,city,creator])=>
+function sourceQuery(onlyDrafts = false, key?: string) {
+  const item = key ? getGeminiCatalogItem(key) : null;
+  // Single category reads touch only the relevant agenda and use its native key.
+  const match = item?.section === "directory" ? "directory" : item?.section === "events" ? "events" :
+    item?.subcategory === "utulky" ? "organizations" : item?.subcategory === "adopcia" ? "adoptions" :
+    item?.subcategory === "stratene-a-najdene" ? "lost-found" : item ? "help-cases" : null;
+  return sources.filter(([agenda])=>!match||agenda===match).map(([agenda,table,category,name,city,creator])=>
     "SELECT p.id,'"+agenda+"' AS agenda,"+category+" AS category,"+
     (onlyDrafts ? "NULL AS name,NULL AS city," : name+" AS name,"+city+" AS city,")+
     "p.status,p.updated_at FROM "+table+" p WHERE "+origin(agenda,creator)+
     (agenda==="help-cases"?" AND p.category IN ('docasna-opatera','zbierky','dobrovolnictvo')":"")+
-    (onlyDrafts?" AND lower(p.status)='draft'":"")
+    (onlyDrafts?" AND lower(p.status)='draft'":"")+
+    (item && (agenda==="directory"||agenda==="help-cases"||agenda==="events") ? " AND "+category+"=?" : "")
   ).join(" UNION ALL ");
 }
 
 export async function listGeminiCanonicalConcepts(db: Pick<D1Database,"prepare">, key?: string): Promise<GeminiConceptRow[]> {
   if (key && !getGeminiCatalogItem(key)) throw Error("GEMINI_CATEGORY_UNKNOWN");
-  const rows = await db.prepare(sourceQuery()+" ORDER BY updated_at DESC,id DESC").all<SqlRow>();
+  const item = key ? getGeminiCatalogItem(key) : null;
+  const query = db.prepare(sourceQuery(false,key)+" ORDER BY updated_at DESC,id DESC");
+  const value = item?.section==="events" ? eventTypeFromPortalSlug(item.subcategory) :
+    item?.section==="directory" || (item?.section==="help" && ["docasna-opatera","zbierky","dobrovolnictvo"].includes(item.subcategory)) ? item.subcategory : null;
+  const rows = await (value ? query.bind(value) : query).all<SqlRow>();
   return (rows.results ?? []).flatMap(row=>{
     const categoryKey=stableKey(row);
     if (!categoryKey || !getGeminiCatalogItem(categoryKey) || (key && categoryKey!==key)) return [];
