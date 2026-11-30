@@ -8,7 +8,7 @@ export default async function NotionFieldSettingsPage() {
   const user = await requireAdminPageUser("/admin/nastavenia/notion");
   return <AdminShell user={user} eyebrow="Nastavenia / Integrácie"
     title="Notion – synchronizácia a nastavenia"
-    description="Jedno pracovisko pre stav synchronizácie, konflikty, pravidlá polí a bezpečný ručný prenos.">
+    description="Nastavenia synchronizácie článkov a zostávajúcich integrácií.">
     <div data-admin-content-module="notion-settings"><AdminNotionWorkspace initialTab="fields" /></div>
   </AdminShell>;
 }
