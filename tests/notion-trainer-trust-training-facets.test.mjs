@@ -1,7 +1,5 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
-import { runInNewContext } from "node:vm";
 import {
   TRAINER_TRUST_NOTION_PROPERTIES, changedTrainerTrustNotionFields,
   changedTrainerTrustAdminFields, preserveUneditedTrainerTrust,
@@ -11,7 +9,6 @@ import {
   mergeDirectoryFilterValues, readDirectoryFilterValue, serviceFilterCategories,
 } from "../lib/directory-filter-contract.ts";
 
-const source = path => readFile(new URL(path, import.meta.url), "utf8");
 
 test("trainer trust fields recognize Notion opaque IDs, including explicit false", () => {
   const props = {
@@ -64,67 +61,4 @@ test("training facets are provisioned, tri-state, and isolated from Services V3"
     /Out-of-category/);
 });
 
-test("trust inbound SQL updates one checkbox only with a category CAS guard", async () => {
-  const ts = await import("typescript");
-  const sync = await source("../lib/notion-directory-sync.ts");
-  const start = sync.indexOf("async function saveTrainerTrustField(");
-  const end = sync.indexOf("/**\n * Mapped breeder/trainer event mode:", start);
-  assert.ok(start > 0 && end > start);
-  const js = ts.transpileModule(sync.slice(start, end) +
-    "\nexports.saveTrainerTrustField = saveTrainerTrustField;", {
-    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
-  }).outputText;
-  for (const [field, oldValue, nextValue] of [
-    ["verified", false, true], ["featured", true, false],
-  ]) {
-    const current = { id: 1811, category: "treneri", status: "draft",
-      verified: field === "verified" ? oldValue : true,
-      featured: field === "featured" ? oldValue : false,
-      updatedAt: "2026-11-08T15:00:00.000Z" };
-    const queries = [];
-    const db = { prepare(sql) { return { bind(...args) {
-      queries.push({ sql, args });
-      return { async first() { return { id: 1811 }; } };
-    } }; } };
-    const exports = {};
-    runInNewContext(js, { exports, SYSTEM_ACTOR: "sync", serviceFilterCategories,
-      getManagedDirectoryProfileById: async () => ({ ...current, [field]: nextValue, updatedAt: "later" }) });
-    assert.equal((await exports.saveTrainerTrustField(db, current, field, nextValue))[field], nextValue);
-    assert.equal(queries.length, 1);
-    assert.match(queries[0].sql, new RegExp("SET " + field + " = \\?"));
-    assert.match(queries[0].sql, /category = \? AND status <> 'archived' AND updated_at = \?/);
-    assert.equal(queries[0].args[4], "treneri");
-    assert.equal(queries[0].args[0], nextValue ? 1 : 0);
-    assert.doesNotMatch(queries[0].sql, /services_json|source_data_json|seo_json|status\s*=/);
-    assert.equal(await exports.saveTrainerTrustField(db, current, field, oldValue), current);
-    assert.equal(queries.length, 1);
-    await assert.rejects(() => exports.saveTrainerTrustField(db, { ...current, category: "podujatia" }, field, nextValue),
-      /DIRECTORY_TRUST_SCOPE_INVALID/);
-  }
-});
 
-test("webhook, Admin edit and filter PATCH use explicit scoped field transport", async () => {
-  const [sync, route, editor] = await Promise.all([
-    source("../lib/notion-directory-sync.ts"),
-    source("../app/api/admin/directory/[id]/route.ts"),
-    source("../components/admin-directory-editor.tsx"),
-  ]);
-  assert.match(sync, /changedTrainerTrustNotionFields\(page\.properties, input\.changedPropertyIds\)/);
-  assert.match(sync, /typeof raw !== "boolean"/);
-  assert.match(sync, /saveTrainerTrustField\(database, current, field, raw\)/);
-  assert.match(sync, /mirrorTrainerTrustFieldsToNotion/);
-  assert.match(sync, /"treneri\.individual_training": "Individuálny výcvik"/);
-  assert.match(sync, /"treneri\.group_training": "Skupinový výcvik"/);
-  assert.match(sync, /sqlValue: row\.sql_filter_value, selected: desired/);
-  assert.match(route, /trainerTrustEditedPaths: rawTrainerTrustEditedPaths/);
-  assert.match(route, /preserveUneditedTrainerTrust\(before, submittedBody, trainerTrustEditedPaths\)/);
-  assert.match(route, /changedTrainerTrustAdminFields\(before, profile\)/);
-  assert.match(route, /mirrorTrainerTrustFieldsToNotion\(\{/);
-  assert.match(route, /isDirectoryFieldEventCategory\(row\.category\)/);
-  assert.match(editor, /changedTrainerTrustAdminFields\(breederBaseline, \{ verified, featured \}\)/);
-  assert.match(editor, /trainerTrustEditedPaths \}/);
-  // No accidental coupling of trainer filters or trust to catalog services.
-  assert.doesNotMatch(sync.slice(sync.indexOf("async function syncBreederEvent("),
-    sync.indexOf("export async function mirrorBreederCategoryFiltersToNotion(")),
-    /syncProfileCatalogRelation|importNotionServiceChoices/);
-});

@@ -61,8 +61,8 @@ test("Admin sends media intent separately from editorial fields and verifies D1"
   assert.match(route, /parseDirectoryMainImageAction/);
   assert.match(route, /await bucket\.head\(mainImageAction\.imageKey\)/);
   assert.match(route, /directoryMainImageMatches\(verifiedMedia, requestedMedia\)/);
-  assert.match(route, /mirrorDirectoryMainImageToNotion/);
-  assert.match(route, /recordDirectoryNotionAlert/);
+  assert.doesNotMatch(route, /mirrorDirectoryMainImageToNotion/);
+  assert.doesNotMatch(route, /recordDirectoryNotionAlert/);
 });
 
 test("old Directory R2 photo is not deleted while another profile still references it", () => {
