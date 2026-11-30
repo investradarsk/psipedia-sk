@@ -271,13 +271,17 @@ export function AdminArticleEditor({
   const [duplicateCandidates,setDuplicateCandidates]=useState<Array<{id:number;title:string}>>([]);
   const [previewOpen, setPreviewOpen] = useState(true);
   const [fullscreenPreviewOpen, setFullscreenPreviewOpen] = useState(false);
-  const [activeArticleSection, setActiveArticleSection] = useState<string>("article-blocks");
+  const [activeArticleSection, setActiveArticleSectionState] = useState<string>("article-blocks");
   const [qaFocusRequest, setQaFocusRequest] = useState<{ sectionId: string } | null>(null);
   const [qaBlockFocusRequest, setQaBlockFocusRequest] = useState<{ blockId: string } | null>(null);
   const [dirty, setDirtyState] = useState(false);
   const editRevision = useRef(0);
   const backupWriteAllowed = useRef(false);
   const [focusWriting,setFocusWriting] = useState(false);
+  function setActiveArticleSection(id:string) {
+    setActiveArticleSectionState(id);
+    if (id !== "article-blocks") setFocusWriting(false);
+  }
   const [editorZoom,setEditorZoom] = useState(100);
   const [editorEpoch,setEditorEpoch] = useState(0);
   const [recovery,setRecovery] = useState<ArticleWritingRecovery | null>(null);
@@ -285,6 +289,7 @@ export function AdminArticleEditor({
   const [backupStatus,setBackupStatus] = useState("");
   const recoveryKey = articleWritingKey(article?.id,initialPortalSection,defaultPortalSubpage);
   const lastSavedUpdatedAtRef = useRef(article?.updatedAt ?? null);
+  const [savedVersion,setSavedVersion] = useState(article?.updatedAt ?? null);
   const allowNavigationRef = useRef(false);
   const resultRef = useRef<HTMLDivElement>(null);
   function chooseArticleSection(id: string) {
@@ -338,12 +343,15 @@ export function AdminArticleEditor({
   const writingStats = articleWritingStats(writingSnapshot);
   const initialWritingJson = useRef(writingJson);
   useEffect(()=>{
-    try {
-      if (article?.status === undefined || article.status === "draft") {
-        setRecovery(readArticleWritingRecovery(sessionStorage.getItem(recoveryKey)));
-      }
-    } catch { setBackupStatus("Lokálna záloha nie je dostupná."); }
-    setRecoveryReady(true);
+    const timer = window.setTimeout(()=>{
+      try {
+        if (article?.status === undefined || article.status === "draft") {
+          setRecovery(readArticleWritingRecovery(sessionStorage.getItem(recoveryKey)));
+        }
+      } catch { setBackupStatus("Lokálna záloha nie je dostupná."); }
+      setRecoveryReady(true);
+    },0);
+    return ()=>window.clearTimeout(timer);
   },[recoveryKey,article?.status]);
   useEffect(()=>{
     if (!recoveryReady || recovery || displayedStatus !== "draft" || !dirty || writingJson === initialWritingJson.current) return;
@@ -360,7 +368,6 @@ export function AdminArticleEditor({
         setBackupStatus("Rozpracovaný text zálohovaný v tejto karte");
       } catch { setBackupStatus("Lokálna záloha nie je dostupná."); }
     };
-    setBackupStatus("Pripravujem lokálnu zálohu…");
     const timeout=window.setTimeout(store,800);
     window.addEventListener("pagehide",store);
     return ()=>{window.clearTimeout(timeout);window.removeEventListener("pagehide",store);};
@@ -377,7 +384,6 @@ export function AdminArticleEditor({
     setIntro(restored.intro);setIntroRichText(restored.introRichText);setTakeaway(restored.takeaway);setTakeawayRichText(restored.takeawayRichText);setBlocks(restored.blocks);
     setEditorEpoch(value=>value+1);setRecovery(null);setEditorDirty(true);
   }
-  useEffect(()=>{ if (activeArticleSection !== "article-blocks") setFocusWriting(false); },[activeArticleSection]);
   useEffect(()=>{
     if (!focusWriting) return;
     const previous=document.body.style.overflow;
@@ -662,6 +668,7 @@ export function AdminArticleEditor({
       setStatus(data.article.status);
       setConfirmedPublishedAt(data.article.publishedAt);
       lastSavedUpdatedAtRef.current = data.article.updatedAt;
+      setSavedVersion(data.article.updatedAt);
       setPublishedAt(dateTimeValue(data.article.publishedAt));
       setSaveReceipt(data.saveReceipt ?? {
         d1: { status: "saved", updatedAt: data.article.updatedAt }, notion: {},
@@ -712,7 +719,8 @@ export function AdminArticleEditor({
           step && ["failed", "partial", "deferred"].includes(step.status)) ||
         data.saveReceipt?.lifecycle?.status === "failed" ||
         data.saveReceipt?.media?.status === "failed";
-      if (!newerEdits && !facebookFailed && !hasUnresolvedFollowup) {
+      if (!facebookFailed && !hasUnresolvedFollowup) {
+        if (newerEdits) return;
         if (returnToCalendar && nextStatus === "draft") {
           allowNavigationRef.current = true;
           router.replace(returnToCalendar);
@@ -873,7 +881,7 @@ export function AdminArticleEditor({
         actions={<EditorActionBar
           dirty={dirty} pending={saving} uploading={uploading}
           message={<span className="admin-editor-dirty-state">{dirty ? "Neuložené zmeny" : pendingFacebookSave ? "Článok uložený · Facebook čaká" : (article || saveReceipt?.d1.status === "saved") ? "Článok uložený v D1" : "Nový článok zatiaľ nie je uložený"}</span>}
-          destructive={article ? <AdminRecordLifecycleActions kind="articles" recordId={article.id} status={displayedStatus} disabled={saving || uploading} returnHref={returnHref} onUnpublished={(_next,updatedAt)=>{setStatus("draft");if(updatedAt)lastSavedUpdatedAtRef.current=updatedAt;}} /> : undefined}
+          destructive={article ? <AdminRecordLifecycleActions kind="articles" recordId={article.id} status={displayedStatus} disabled={saving || uploading} returnHref={returnHref} onUnpublished={(_next,updatedAt)=>{setStatus("draft");if(updatedAt){lastSavedUpdatedAtRef.current=updatedAt;setSavedVersion(updatedAt);}}} /> : undefined}
           primary={<>
             <span className={editorStyles.desktopActions}>
               <AdminActionButton variant="secondary" type="submit" form="article-canonical-editor-form" disabled={saving || uploading}>{saving ? "Ukladám…" : displayedStatus === "published" ? "Uložiť zmeny" : displayedStatus === "scheduled" ? "Uložiť plánovaný článok" : "Uložiť koncept"}</AdminActionButton>
@@ -898,8 +906,8 @@ export function AdminArticleEditor({
       <form id="article-canonical-editor-form" noValidate className={`admin-editor-form ${editorStyles.articleForm}`} onChange={(event) => { if (!(event.target as HTMLElement).closest("dialog")) setEditorDirty(true); }} onInput={(event) => { if (!(event.target as HTMLElement).closest("dialog")) setEditorDirty(true); }} onSubmit={(event) => { event.preventDefault(); submitArticleForm(); }}>
         {recovery && <div className={editorStyles.writingRecovery} role="status" data-article-writing-recovery>
           <strong>Našla sa lokálna záloha textu.</strong>
-          <span>{recovery.base === lastSavedUpdatedAtRef.current ? "Môžeš obnoviť rozpracovaný názov, perex a obsah." : "Článok v databáze má novšiu verziu. Záloha sa neprepíše do editora; môžeš si skopírovať jej text."}</span>
-          {recovery.base === lastSavedUpdatedAtRef.current && <button type="button" onClick={restoreWritingRecovery}>Obnoviť text</button>}
+          <span>{recovery.base === savedVersion ? "Môžeš obnoviť rozpracovaný názov, perex a obsah." : "Článok v databáze má novšiu verziu. Záloha sa neprepíše do editora; môžeš si skopírovať jej text."}</span>
+          {recovery.base === savedVersion && <button type="button" onClick={restoreWritingRecovery}>Obnoviť text</button>}
           <button type="button" onClick={async()=>{try{await navigator.clipboard.writeText([recovery.snapshot.title,recovery.snapshot.excerpt,recovery.snapshot.intro,recovery.snapshot.takeaway,...recovery.snapshot.blocks.flatMap(block=>block.type==="text"||block.type==="tip"||block.type==="warning"||block.type==="quote"?[block.content]:block.type==="h2"||block.type==="h3"?[block.text]:[])].join("\n\n"));setBackupStatus("Text zálohy skopírovaný.");}catch{setBackupStatus("Kopírovanie sa nepodarilo.");}}}>Kopírovať text zálohy</button>
           <button type="button" onClick={clearWritingRecovery}>Zahodiť zálohu</button>
         </div>}
@@ -979,7 +987,7 @@ export function AdminArticleEditor({
             {article && <div className={editorStyles.mobileLifecycleActions}>
               <AdminRecordLifecycleActions kind="articles" recordId={article.id} status={displayedStatus}
                 disabled={saving || uploading} returnHref={returnHref}
-                onUnpublished={(_next,updatedAt)=>{setStatus("draft");if(updatedAt)lastSavedUpdatedAtRef.current=updatedAt;}} />
+                onUnpublished={(_next,updatedAt)=>{setStatus("draft");if(updatedAt){lastSavedUpdatedAtRef.current=updatedAt;setSavedVersion(updatedAt);}}} />
             </div>}
           </div>
           <div className="admin-field-grid">
