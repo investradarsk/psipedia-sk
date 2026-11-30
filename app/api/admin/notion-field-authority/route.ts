@@ -17,10 +17,10 @@ export async function GET(){
   if(ready){
     const rows=await db.prepare("SELECT scope,field_key,mode FROM notion_field_authority ORDER BY scope,field_key LIMIT 500")
       .all<{scope:string;field_key:string;mode:string}>();
-    for(const row of rows.results??[])if(editableNotionField(row.scope,row.field_key)&&validNotionMode(row.mode))
+    for(const row of rows.results??[])if(row.scope==="articles"&&editableNotionField(row.scope,row.field_key)&&validNotionMode(row.mode))
       rules[row.scope+":"+row.field_key]=row.mode;
   }
-  return response({ready,groups:NOTION_AUTHORITY_GROUPS,rules,
+  return response({ready,groups:NOTION_AUTHORITY_GROUPS.filter(group=>group.scope==="articles"),rules,
     note:ready?"Pravidlá sú aktívne iba v podporovaných agendách.":"Najprv je potrebné nasadiť D1 migráciu 0147."});
 }
 export async function PUT(request:Request){
@@ -33,7 +33,7 @@ export async function PUT(request:Request){
   try{value=await request.json()}catch{return response({error:"Neplatné JSON."},400)}
   if(!value||typeof value!=="object"||Array.isArray(value))return response({error:"Neplatný vstup."},400);
   const {scope,field,mode,all}=value as Record<string,unknown>;
-  if(typeof scope!=="string"||!validNotionMode(mode))
+  if(scope!=="articles"||!validNotionMode(mode))
     return response({error:"Pole alebo priorita nie sú povolené."},400);
   if(all===true){
     const group=NOTION_AUTHORITY_GROUPS.find(g=>g.scope===scope && g.active);
