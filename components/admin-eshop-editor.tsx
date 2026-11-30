@@ -1,6 +1,5 @@
 "use client";
 
-import { useAdminNotionSaveWarning } from "@/components/admin-notion-save-warning";
 
 import { AdminEditorSectionPager } from "@/components/admin-editor-section-pager";
 import { useProfileEditorSectionPager } from "@/components/admin-profile-editor-section-pager";
@@ -37,7 +36,6 @@ function tagsFromText(value: string) {
 
 export function AdminEshopEditor({ shop,initialReview=null }: { shop: ManagedEshop;initialReview?:{reviewed:boolean;reviewedAt:string}|null }) {
   const [review,setReview]=useState(initialReview);
-  const notionSaveWarning = useAdminNotionSaveWarning();
   const [activeSection, setActiveSection] = useState(ESHOP_SECTIONS[0].id);
   const navigatePager = useProfileEditorSectionPager(activeSection, setActiveSection);
   const [name, setName] = useState(shop.name);
@@ -86,9 +84,6 @@ export function AdminEshopEditor({ shop,initialReview=null }: { shop: ManagedEsh
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (saving) return;
-    const lockWithSave = review && !review.reviewed && dirty ? await notionSaveWarning.choose() : false;
-    if (lockWithSave === null) return;
-    const reviewOnSave=Boolean(review&&!review.reviewed&&lockWithSave);
     setSaving(true);
     setMessage("");
     setError("");
@@ -98,7 +93,6 @@ export function AdminEshopEditor({ shop,initialReview=null }: { shop: ManagedEsh
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
           expectedUpdatedAt:persistedRevision,
-          reviewOnSave,
           name,
           slug,
           websiteUrl,
@@ -141,7 +135,7 @@ export function AdminEshopEditor({ shop,initialReview=null }: { shop: ManagedEsh
   return (
     <form className={styles.editor} noValidate onSubmit={save}>
       {review&&<AdminReviewCheckbox key={String(review.reviewed)+review.reviewedAt} entityType="ESHOP" entityId={shop.id} initialReviewed={review.reviewed} initialReviewedAt={review.reviewedAt} showDate disabled={saving||dirty} onReviewChange={setReview}/>}
-      {notionSaveWarning.dialog}
+
       <EditorWorkspace
         mode="page"
         title={"E-shop — " + (name || "Úprava profilu")}
