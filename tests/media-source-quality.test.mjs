@@ -7,8 +7,6 @@ const migration = await readFile(new URL("../drizzle/0099_media_source_quality.s
 const monitor = await readFile(new URL("../lib/media-source-monitor.ts", import.meta.url), "utf8");
 const mediaReviewDecisions = await readFile(new URL("../lib/media-source-review-decisions.ts", import.meta.url), "utf8");
 const shared = await readFile(new URL("../lib/notion-sync-shared.ts", import.meta.url), "utf8");
-const directorySync = await readFile(new URL("../lib/notion-directory-sync.ts", import.meta.url), "utf8");
-const eventSync = await readFile(new URL("../lib/notion-event-sync.ts", import.meta.url), "utf8");
 const worker = await readFile(new URL("../worker/index.ts", import.meta.url), "utf8");
 const adminPage = await readFile(new URL("../app/admin/kvalita/page.tsx", import.meta.url), "utf8");
 const adminComponent = await readFile(new URL("../components/admin-missing-quality-dashboard.tsx", import.meta.url), "utf8");
@@ -33,21 +31,7 @@ test("remote media is content-hashed and optimized before durable R2 storage", (
   assert.match(shared, /cacheControl: "public, max-age=31536000, immutable"/);
 });
 
-test("directory Notion image URLs are ingested into R2 instead of hotlinked", () => {
-  assert.match(directorySync, /prepareNotionMainImage/);
-  assert.match(directorySync, /folder: "directory"/);
-  assert.match(directorySync, /existingImageKey: current\.imageKey/);
-  assert.match(directorySync, /upsertMediaSourceMonitor/);
-  assert.match(directorySync, /sourceContentHash: prepared\.sourceContentHash/);
-  assert.match(directorySync, /for \(const key of prepared\.replacedKeys\)/);
-  assert.match(directorySync, /cleanupUnreferencedNotionUpload\(input\.database, input\.bindings\.BUCKET, key\)/);
-});
 
-test("event Notion images register their long-lived source monitor", () => {
-  assert.match(eventSync, /entityType: "MANAGED_EVENT"/);
-  assert.match(eventSync, /sourceContentHash: prepared\.sourceContentHash/);
-  assert.match(eventSync, /activeImageKey: prepared\.imageKey/);
-});
 
 test("background monitoring is bounded to one due check per source per day", () => {
   assert.match(monitor, /SOURCE_CHECK_INTERVAL_MS = 24 \* 60 \* 60 \* 1000/);

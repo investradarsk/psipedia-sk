@@ -27,7 +27,6 @@ const EXPECTED = Object.freeze([
   "lib/directory-store.ts",
   "lib/directory-multi-category.ts",
   "lib/directory-public-source-contract.ts",
-  "lib/notion-directory-sync.ts",
   "app/api/admin/directory/[id]/route.ts",
 ]);
 

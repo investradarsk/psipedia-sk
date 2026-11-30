@@ -35,7 +35,6 @@ test("scans actual app, library, components and SQL source paths, not one handpi
     "lib/directory-store.ts",
     "lib/directory-multi-category.ts",
     "lib/directory-public-source-contract.ts",
-    "lib/notion-directory-sync.ts",
     "app/api/admin/directory/[id]/route.ts",
   ]) assert.ok(report.references.some(entry=>entry.path===path),path);
   assert.ok(report.signalTotals.source_data_json>0);

@@ -185,24 +185,9 @@ test("signed Notion filter events update only SQL, including explicit clear", ()
   } finally {f.db.close();}
 });
 
-test("signed Notion events compare the SQL filter row before saving",()=>{
-  const source=readFileSync(new URL("../lib/notion-directory-sync.ts",import.meta.url),"utf8");
-  assert.match(source,/AS sql_filter_value/);
-  assert.match(source,/directoryNotionFacetRequiresSqlMirror\(\{/);
-  assert.match(source,/sqlValue: row\.sql_filter_value/);
-  const start=source.indexOf("// SQL is the only filter owner");
-  const end=source.indexOf("// Trainer trust checkboxes",start);
-  assert.ok(start>0 && end>start);
-  assert.doesNotMatch(source.slice(start,end),/source_data_json|mergeDirectoryFilterValues/);
-});
 
-test("both Admin and Notion writers batch SQL mirror with canonical update",()=>{
+test("Admin writer batches SQL mirror with canonical update",()=>{
   const admin=readFileSync(new URL("../app/api/admin/directory/[id]/route.ts",import.meta.url),"utf8");
-  const notion=readFileSync(new URL("../lib/notion-directory-sync.ts",import.meta.url),"utf8");
   assert.match(admin,/planDirectory0170FilterSqlMirror\(/);
   assert.match(admin,/const results = await db\.batch\(\[/);
-  assert.match(notion,/planDirectory0170FilterSqlMirror\(/);
-  assert.match(notion,/planDirectory0170FactSqlMirror\(/);
-  assert.match(notion,/const response = await database\.batch\(\[/);
-  assert.match(notion,/const response = await input\.database\.batch\(\[/);
 });

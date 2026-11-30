@@ -44,16 +44,13 @@ test("SQL-only record is readable without legacy JSON",()=>{
   const result=overlayDirectorySqlContacts(null,{public_email:"email"});
   assert.equal(readDirectoryPublicContacts(result).email,"email");
 });
-test("Admin create/update and Notion field events use 0170 columns in one D1 statement",()=>{
+test("Admin create/update uses 0170 columns in one D1 statement",()=>{
   const store=readFileSync("lib/directory-store.ts","utf8");
-  const notion=readFileSync("lib/notion-directory-sync.ts","utf8");
   assert.match(store,/public_phone, public_email, facebook_url, instagram_url/);
   assert.match(store,/public_phone = CASE WHEN \?=1 THEN \? ELSE public_phone END/);
   assert.match(store,/public_email = CASE WHEN \?=1 THEN \? ELSE public_email END/);
   assert.match(store,/payload\.publicPhone === undefined \? 0 : 1/);
   assert.match(store,/overlayDirectorySqlContacts\(safeImportData\(row\.source_data_json/);
-  assert.match(notion,/publicPhone: "public_phone"/);
-  assert.match(notion,/assignments\.push\(column \+ " = \?"\)/);
 });
 
 test("marking Odkontrolované changes only SQL review state and bumps revision",()=>{
@@ -110,7 +107,6 @@ test("untouched SQL-NULL contacts keep legacy data until their backfill is confi
 
 test("the canonical Admin SQL create/update never persist edited contacts to import JSON", () => {
   const store = readFileSync("lib/directory-store.ts", "utf8");
-  const notion = readFileSync("lib/notion-directory-sync.ts", "utf8");
   const createBlock=store.slice(
     store.indexOf("export function buildManagedDirectoryProfileCreateStatement("),
     store.indexOf("export async function getPublishedDirectoryProfiles("),
@@ -120,10 +116,5 @@ test("the canonical Admin SQL create/update never persist edited contacts to imp
   assert.equal(createBlock.split('"{}"').length-1,0);
   const updateBlock=store.slice(store.indexOf("export function buildManagedDirectoryProfileUpdateStatement("),store.indexOf("export async function updateManagedDirectoryProfile("));
   assert.doesNotMatch(updateBlock, /source_data_json = \?/);
-  const start = notion.indexOf("async function saveBreederEditorialValue(");
-  const finish = notion.indexOf("  } else if (path === \"seo.noindex\")", start);
-  const branch = notion.slice(start, finish);
-  assert.doesNotMatch(branch, /source_data_json = \" \+ removed/);
-  assert.doesNotMatch(branch, /source_data_json = json_set\(\" \+ removed/);
-  assert.match(branch, /assignments\.push\(column \+ \" = \?\"\)/);
+
 });

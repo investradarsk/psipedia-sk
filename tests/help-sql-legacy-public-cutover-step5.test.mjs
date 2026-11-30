@@ -54,13 +54,12 @@ test("owner-only dynamic public URL inventory excludes dedicated legacy Help ide
   assert.match(urlInventory, /from: "help_organizations o"/);
 });
 
-test("do not remove historic deep links, Notion mapping or SQL technical JSON before parity proof",()=>{
+test("do not remove historic deep links or SQL technical JSON before parity proof",()=>{
   const oldDetail = read("app/pomoc-psom/[category]/[slug]/page.tsx");
   const adoptionDetail = read("app/pomoc-psom/adopcia/[slug]/page.tsx");
   const organization = read("lib/help-organization-store.ts");
   const adoption = read("lib/adoption-store.ts");
   const reports = read("lib/lost-found-dog-store.ts");
-  const notion = read("lib/notion-events-help-sync.ts");
   assert.match(oldDetail,/getPublishedHelpCase\(category, slug\)/,
     "deep links to unmatched older generic Help cases are kept until verified redirect parity");
   assert.match(oldDetail,/permanentRedirect\(\`\/organizacie\/\$\{slug\}\`\)/);
@@ -70,7 +69,6 @@ test("do not remove historic deep links, Notion mapping or SQL technical JSON be
   assert.match(organization,/readProfileGallery/);
   assert.match(adoption,/gallery_json/);
   assert.match(reports,/gallery_json/);
-  assert.match(notion,/notion_agenda_sync/);
 });
 
 test("lost-found legacy count audit never guesses canonical identity from slug alone",()=>{
