@@ -286,13 +286,24 @@ export function editorialInsertionIds(plan:EditorialStructure,result:RemoteArtic
   if(ids.some(id=>typeof id!=="string"||!id||original.has(id))||new Set(ids).size!==ids.length)fail("NOTION_EDITORIAL_APPEND_UNCERTAIN");
   return ids;
 }
-export function notionEditorialPropertyText(rawValue: unknown, type: "title" | "rich_text" | "url" | "multi_select") {
+export function notionEditorialPropertyText(rawValue: unknown, type: "title" | "rich_text" | "url" | "multi_select" | "files") {
   const raw = object(rawValue);
   // A Notion schema change must never be misread as an empty editor field.
   // Validate the returned property shape on both initial planning and retries.
   if (raw.has_more===true||(Array.isArray(raw[type])&&(raw[type] as unknown[]).length>=25))fail("NOTION_ARTICLE_PROPERTY_INCOMPLETE");
   if (typeof raw.type === "string" && raw.type !== type) {
     fail("NOTION_EDITORIAL_PROPERTY_TYPE_CONFLICT");
+  }
+  if(type==="files"){
+    if(!Array.isArray(raw.files))fail("NOTION_ARTICLE_PROPERTY_INCOMPLETE");
+    return JSON.stringify(raw.files.map(item=>{
+      const file=object(item),kind=file.type;
+      if(kind!=="file"&&kind!=="external")fail("NOTION_EDITORIAL_PROPERTY_TYPE_CONFLICT");
+      const location=object(file[kind]);
+      if(typeof location.url!=="string")fail("NOTION_ARTICLE_PROPERTY_INCOMPLETE");
+      const url=new URL(requireRemoteHttps(location.url));
+      return [kind,file.name??null,kind==="file"?(file.id??url.origin+url.pathname):location.url];
+    }));
   }
   if(type==="multi_select"){
     if(!Array.isArray(raw.multi_select))fail("NOTION_ARTICLE_PROPERTY_INCOMPLETE");
@@ -370,12 +381,14 @@ export function buildNotionEditorialPlan(args: {
   const properties: RecordValue = {};
   const propertyBefore: Record<string, string> = {};
   const propertyAfter: Record<string, string> = {};
-  const fields: Array<[string, "title" | "rich_text" | "url" | "multi_select", string]> = [
+  const fields: Array<[string, "title" | "rich_text" | "url" | "multi_select" | "files", string]> = [
     ["Názov", "title", article.title],
     ["Hlavný obrázok URL", "url", article.image ? (article.image.startsWith("/") ? args.siteUrl + article.image : article.image) : ""],
     ["Alt text obrázka", "rich_text", article.imageAlt ?? ""],
     ["Zdroj obrázka", "url", article.imageCreditUrl ?? ""],
   ];
+  // Only a deliberate scoped hero replacement/clear removes the old attachment.
+  if(args.scope?.properties.includes("Titulný obrázok"))fields.push(["Titulný obrázok","files","[]"]);
   if (args.perex !== undefined) fields.push(["Perex", "rich_text", args.perex]);
   if(article.topicNames!==undefined){
     if(article.topicNames.length>=25||article.topicNames.some(name=>!name.trim()||name.includes(","))||new Set(article.topicNames).size!==article.topicNames.length)fail("NOTION_ARTICLE_TOPIC_LABEL_INVALID");
@@ -404,7 +417,7 @@ export function buildNotionEditorialPlan(args: {
     const before = notionEditorialPropertyText(raw, type);
     propertyBefore[name] = before;
     propertyAfter[name] = value;
-    if (before !== value) properties[name] = type === "multi_select" ? {multi_select:(JSON.parse(value) as string[]).map(name=>({name}))} : type === "url" ? { url: value || null } : {
+    if (before !== value) properties[name] = type === "files" ? {files:[]} : type === "multi_select" ? {multi_select:(JSON.parse(value) as string[]).map(name=>({name}))} : type === "url" ? { url: value || null } : {
       [type]: notionText(value),
     };
   }
