@@ -2388,10 +2388,6 @@ export async function setManagedDirectoryProfileReviewed(
     "WHERE p.id=? LIMIT 1",
   ).bind(id).first<{ id: number; updated_at: string; reviewed_at: string | null; unlock_pending: number | null }>();
   if (!row) return null;
-  // A previously reviewed profile must remain locked while its current SQL
-  // snapshot is being exported to the mapped Notion page. Retries stay pending.
-  const pendingUnlock = !reviewed &&
-    (Boolean(row.reviewed_at?.trim()) || Number(row.unlock_pending) === 1);
   if (!reviewed) {
     const manager = await database.prepare(`
       SELECT 1 AS active FROM partner_resources r
@@ -2428,8 +2424,7 @@ export async function setManagedDirectoryProfileReviewed(
       updated_by=excluded.updated_by
   `).bind(
     reviewed ? timestamp : null, reviewed ? editorEmail : null,
-    pendingUnlock ? 1 : 0,
-    pendingUnlock ? timestamp : null, pendingUnlock ? editorEmail : null,
+    0, null, null,
     timestamp, editorEmail, id, timestamp,
   );
   const responses = await database.batch([
