@@ -27,8 +27,7 @@ export async function POST(request: Request) {
   let input: unknown;
   try { input = JSON.parse(body); } catch { input = null; }
   if (!input || typeof input !== "object" || Array.isArray(input) ||
-      (Object.keys(input).length !== 2 &&
-        !(Object.keys(input).length === 3 && (input as { direct_context?: unknown }).direct_context === true)) ||
+      Object.keys(input).length !== 3 || (input as { direct_context?: unknown }).direct_context !== true ||
       !Number.isSafeInteger((input as { job_id?: unknown }).job_id) ||
       typeof (input as { stable_key?: unknown }).stable_key !== "string")
     return Response.json({ ok: false }, { status: 400, headers: HEADERS });
