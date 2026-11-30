@@ -451,11 +451,11 @@ export async function PUT(request: Request, { params }: Props) {
       publicEmail: postD1Contacts.email, facebookUrl: postD1Contacts.facebook,
       instagramUrl: postD1Contacts.instagram,
     });
-    if (contactLossBeforeNotion.length) {
-      console.error("DIRECTORY_CONTACT_SAVE_MISMATCH", id, contactLossBeforeNotion);
+    if (contactLossAfterSave.length) {
+      console.error("DIRECTORY_CONTACT_SAVE_MISMATCH", id, contactLossAfterSave);
       return Response.json({
         error: "Kontaktné údaje sa po uložení v D1 nezhodujú (" +
-          contactLossBeforeNotion.join(", ") +
+          contactLossAfterSave.join(", ") +
           "). Obnov profil a skontroluj údaje.",
       }, { status: 409, headers: { "cache-control": "no-store" } });
     }
@@ -793,8 +793,6 @@ export async function PATCH(request: Request, { params }: Props) {
       if (!database) {
         return Response.json({ error: "Databáza nie je dostupná." }, { status: 503 });
       }
-      // A previously reviewed profile stays SQL-locked on uncheck. Only a
-      // verified current D1 -> mapped Notion full export can clear pending.
       const profile = await setManagedDirectoryProfileReviewed(
         id, body.reviewed, user.email, new Date(), database,
       );
