@@ -1,8 +1,6 @@
 "use client";
 
-import { useAdminNotionSaveWarning } from "@/components/admin-notion-save-warning";
 
-import { AdminEditorSyncReceipt } from "@/components/admin-editor-sync-status";
 
 import { AdminEditorSectionPager } from "@/components/admin-editor-section-pager";
 import { AdminRecordLifecycleActions } from "@/components/admin-record-lifecycle-actions";
@@ -10,7 +8,6 @@ import { useProfileEditorSectionPager } from "@/components/admin-profile-editor-
 import { AdminEditorToolFrame } from "@/components/admin-editor-tool-frame";
 import {AdminSingleImageUpload} from "@/components/admin-single-image-upload";
 import { AdminFormFeedback } from "@/components/admin-form-feedback";
-import { AdminNotionProfileImportButton } from "@/components/admin-notion-profile-import-button";
 const AdminShareToFacebook = dynamic(() => import("@/components/admin-share-to-facebook").then(m => m.AdminShareToFacebook), { ssr: false });
 import {adminSelectedImage} from "@/lib/admin-selected-image";
 
@@ -55,7 +52,6 @@ function slugify(value: string) {
 export function AdminEventEditor({ event, initialInternalNotes = "", initialReview=null, automationSuggestions = [], returnHref = "/admin/podujatia" }: { event?: DogEvent; initialInternalNotes?: string; initialReview?:{reviewed:boolean;reviewedAt:string}|null; automationSuggestions?: CanonicalUpdateSuggestion[]; returnHref?: string }) {
   const router = useRouter();
   const [review,setReview]=useState(initialReview);
-  const notionSaveWarning = useAdminNotionSaveWarning();
   const [title, setTitle] = useState(event?.title ?? "");
   const [slug, setSlug] = useState(event?.slug ?? "");
   const [slugEdited, setSlugEdited] = useState(Boolean(event));
@@ -95,7 +91,6 @@ export function AdminEventEditor({ event, initialInternalNotes = "", initialRevi
   const savePendingRef = useRef(false);
   const [uploading, setUploading] = useState(false);
   const [message, setMessage] = useState("");
-  const [lastNotionReceipt, setLastNotionReceipt] = useState<string>();
   const [error, setError] = useState("");
   const [activeEventSection, setActiveEventSection] = useState(EVENT_SECTIONS[0].id);
   const [locationSectionVisited, setLocationSectionVisited] = useState(false);
@@ -185,17 +180,13 @@ export function AdminEventEditor({ event, initialInternalNotes = "", initialRevi
       // Even a malformed URL must not block edits to other fields.
     }
     // Missing/invalid optional contacts are warnings, never form blockers.
-    const imageChanged = Boolean(event) &&
-      JSON.parse(savedSnapshot).imageUrl !== imageUrl;
-    const lockWithSave = event && review && !review.reviewed && (dirty || nextStatus !== status) ? await notionSaveWarning.choose() : false;
-    if (lockWithSave === null) return;
     savePendingRef.current = true;
     setSaving(true); setError(""); setMessage("");
     try {
       const response = await fetch(event ? `/api/admin/events/${event.id}` : "/api/admin/events", {
         method: event ? "PUT" : "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ reviewOnSave:Boolean(event&&review&&!review.reviewed&&lockWithSave), expectedUpdatedAt: event ? expectedUpdatedAt : undefined, title, slug, excerpt, eventType, status: nextStatus, startDate, startTime, endDate: endDate || null, endTime: endTime || null, venue, city, region, address, organizer, description, practicalInfo, contactPhone: contactPhone || null, contactEmail: contactEmail || null, admissionFee, websiteUrl: websiteUrl || null, registrationUrl: registrationUrl || null, imageUrl: imageUrl || null, imageAlt, internalNotes, imageKey: imageKey || null, imageDisplay: imageDisplay, thumbnailImageDisplay, detailImageDisplay, cancelled, seo,
+        body: JSON.stringify({ expectedUpdatedAt: event ? expectedUpdatedAt : undefined, title, slug, excerpt, eventType, status: nextStatus, startDate, startTime, endDate: endDate || null, endTime: endTime || null, venue, city, region, address, organizer, description, practicalInfo, contactPhone: contactPhone || null, contactEmail: contactEmail || null, admissionFee, websiteUrl: websiteUrl || null, registrationUrl: registrationUrl || null, imageUrl: imageUrl || null, imageAlt, internalNotes, imageKey: imageKey || null, imageDisplay: imageDisplay, thumbnailImageDisplay, detailImageDisplay, cancelled, seo,
           eventEditorialChangedFields: event ? eventChangedAdminFields(
             JSON.parse(savedSnapshot) as Record<string,unknown>,
             JSON.parse(editorSnapshot) as Record<string,unknown>,
@@ -203,7 +194,7 @@ export function AdminEventEditor({ event, initialInternalNotes = "", initialRevi
       });
       const data = await response.json() as {
         event?: DogEvent; error?: string; code?: string; fieldWarnings?: string[];
-        notionFieldSync?: string; notionWarnings?: string[]; savedToD1?: boolean; review?:{reviewed:boolean;reviewedAt:string}|null;
+        savedToD1?: boolean; review?:{reviewed:boolean;reviewedAt:string}|null;
       };
       if (response.status === 409 && data.code === "EVENT_VERSION_CONFLICT") {
         // Preserve all unsaved edits. Reloading automatically would lose them.
@@ -211,7 +202,6 @@ export function AdminEventEditor({ event, initialInternalNotes = "", initialRevi
         return;
       }
       if (!response.ok || !data.event) throw new Error(data.error || "Podujatie sa nepodarilo uložiť.");
-      setLastNotionReceipt(data.notionFieldSync);
       if(data.review){setReview(data.review);if(data.review.reviewed&&!review?.reviewed)router.refresh();}
       setStatus(data.event.status);
       setExpectedUpdatedAt(data.event.updatedAt);
@@ -219,11 +209,7 @@ export function AdminEventEditor({ event, initialInternalNotes = "", initialRevi
       setMessage((data.event.status === "published"
         ? (status === "published" ? "Zmeny publikovaného podujatia sú uložené." : "Podujatie je publikované v kalendári.")
         : (status === "published" ? "Podujatie bolo stiahnuté z kalendára." : "Koncept je bezpečne uložený.")) +
-        (data.fieldWarnings?.length ? " Upozornenia: " + data.fieldWarnings.join("; ") : "") +
-        (data.notionWarnings?.length ? " Notion: " + data.notionWarnings.join(" ") : "") +
-        (imageChanged && !data.notionWarnings?.length && ["pending", "disabled", "unlinked"].includes(data.notionFieldSync ?? "")
-          ? " Fotografia je uložená v Admine, ale jej URL zatiaľ nie je potvrdená v Notione."
-          : ""));
+        (data.fieldWarnings?.length ? " Upozornenia: " + data.fieldWarnings.join("; ") : ""));
       if (!event) {
         allowNavigationRef.current = true;
         router.replace(`/admin/podujatia/${data.event.id}?vytvorene=1`);
@@ -265,13 +251,11 @@ export function AdminEventEditor({ event, initialInternalNotes = "", initialRevi
         actions={
           <EditorActionBar
             dirty={dirty} pending={saving} uploading={uploading}
-            sync={<AdminEditorSyncReceipt status={lastNotionReceipt} scope="Posledné uloženie podujatia" />}
             secondary={<>
               {event && <details className={styles.moreActions} data-admin-event-more-actions>
                 <summary>Ďalšie akcie</summary>
                 <div className={styles.moreActionsPanel}>
-                  <AdminNotionProfileImportButton scope="events" profileId={event.id}
-                    dirty={dirty} disabled={saving || uploading} />
+
                   <AdminRecordLifecycleActions kind="events" recordId={event.id} status={status} disabled={saving || uploading}
                     returnHref={returnHref} onUnpublished={(next) => setStatus(next as EventStatus)} />
                 </div>
@@ -286,7 +270,7 @@ export function AdminEventEditor({ event, initialInternalNotes = "", initialRevi
       >
         <form id="event-editor-v3-form" noValidate className={`admin-event-editor ${styles.eventForm}`} onSubmit={(submitEvent) => { submitEvent.preventDefault(); if (!saving && !uploading) void save(status); }}>
           <AdminFormFeedback message={message} error={error} pending={saving} />
-          {notionSaveWarning.dialog}
+
           <AdminAutomationUpdateSuggestions initialSuggestions={automationSuggestions} source={event ? { entityType: "EVENT", canonicalEntityId: event.id } : undefined} onAccepted={applyAutomationUpdate} />
           <EditorSection id="event-basics" className="admin-form-card admin-form-card--intro">
             <div className="admin-card-heading"><div><span>01</span><div><h2>Základné údaje</h2><p>Názov a stručné predstavenie pre kalendár podujatí.</p></div></div></div>
