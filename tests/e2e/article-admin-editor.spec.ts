@@ -145,6 +145,33 @@ test.describe("ARTICLE-ADMIN Word-like editorial editor", () => {
     await expect(page.locator('[data-article-tiptap-invalid="true"]')).toHaveCount(0);
   });
 
+  test("Writing mode, zoom and tab-local recovery keep the same editor and never publish",async({page})=>{
+    await page.setViewportSize({width:1440,height:900});
+    await page.goto("/admin/novy?sekcia=clanky",{waitUntil:"domcontentloaded"});
+    await waitForEditor(page);
+    const editor=page.locator('[data-article-continuous-document="editable"]');
+    const toolbar=page.locator("[data-admin-tiptap-toolbar]");
+    await page.locator("#article-title").fill("Lokálna záloha test");
+    await editor.locator(":scope > p").last().click();
+    await page.keyboard.insertText("Dve nové slová");
+    await expect(toolbar.locator("[data-article-writing-stats]")).toContainText("3 slov");
+    await toolbar.getByLabel("Priblíženie editora").selectOption("125");
+    await expect(page.locator("[data-article-editor-zoom]")).toHaveAttribute("data-article-editor-zoom","125");
+    await toolbar.getByRole("button",{name:"Celá obrazovka",exact:true}).click();
+    await expect(page.locator('[data-article-writing-focus="true"]')).toBeVisible();
+    await expect(editor).toHaveCount(1);
+    await toolbar.getByRole("button",{name:"Ukončiť celú obrazovku"}).click();
+    await expect(page.locator('[data-article-writing-focus="true"]')).toHaveCount(0);
+    await expect(toolbar).toContainText("Rozpracovaný text zálohovaný v tejto karte");
+    page.once("dialog",dialog=>dialog.accept());
+    await page.reload({waitUntil:"domcontentloaded"});
+    await page.locator("[data-article-writing-recovery]").getByRole("button",{name:"Obnoviť text"}).click();
+    await expect(page.locator("#article-title")).toHaveValue("Lokálna záloha test");
+    await expect(editor).toContainText("Dve nové slová");
+    await expect(page).toHaveURL(/\/admin\/novy/);
+    await page.evaluate(()=>sessionStorage.clear());
+  });
+
   test("CONTINUOUS-STEP6: insert a widget from the sticky formatting toolbar on mobile", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto("/admin/novy?sekcia=clanky", { waitUntil: "domcontentloaded" });
