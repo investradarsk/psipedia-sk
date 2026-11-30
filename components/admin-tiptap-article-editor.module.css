@@ -220,3 +220,6 @@
 .writingBar label { display:inline-flex; align-items:center; gap:.3rem; }
 .backupStatus { margin-inline-start:auto; color:#315f49; }
 @media (max-width:820px) { .writingBar{gap:.2rem .4rem;} .writingBar select{font-size:16px;} .backupStatus{width:100%;margin:0;} }
+
+.toolGroup { display:inline-flex; align-items:center; gap:.3rem; padding-inline-end:.4rem; border-inline-end:1px solid #d7e2da; flex:0 0 auto; }
+.toolGroup:last-child { border-inline-end:0; }
