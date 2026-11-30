@@ -848,8 +848,7 @@ export async function updateManagedHelpCase(
       id,
       ...(unifiedExpectedRevision === undefined ? [] : [unifiedExpectedRevision]),
     );
-  const row = unifiedExpectedRevision === undefined ? await statement.first<HelpCaseRow>() :
-    (await commitHelpCaseV2AdminEdit(database,statement,{id,expectedRevision:unifiedExpectedRevision,nextRevision:now,editor:editorEmail,companionStatements:reviewOnSave?reviewOnSaveStatements(database,{type:"HELP_CASE",id,revision:now,actor:editorEmail}):[]})).results?.[0] as HelpCaseRow | undefined;
+  const row=await statement.first<HelpCaseRow>();
   if (unifiedExpectedRevision !== undefined && !row) throw Error("HELP_CASE_V2_STALE");
   return row ? rowToHelpCase(row) : null;
 }
