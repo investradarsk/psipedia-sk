@@ -42,7 +42,7 @@ const sources = [
   ["help-cases","help_cases","p.category","p.title","p.city","p.created_by"],
 ] as const;
 const eventKeys = new Map(geminiAutomationCatalog.filter(i=>i.section==="events").map(i=>[eventTypeFromPortalSlug(i.subcategory),i.stableKey]));
-function stableKey(row: SqlRow) {
+function stableKey(row: Pick<SqlRow,"agenda"|"category">) {
   return row.agenda==="events" ? eventKeys.get(row.category as ReturnType<typeof eventTypeFromPortalSlug>) :
     (row.agenda==="directory"?"directory.":"help.")+row.category;
 }
@@ -80,9 +80,10 @@ export async function listGeminiCanonicalConcepts(db: Pick<D1Database,"prepare">
   });
 }
 export async function countGeminiCanonicalConcepts(db: Pick<D1Database,"prepare">): Promise<number> {
-  const rows = await db.prepare(sourceQuery(true)).all<SqlRow>();
-  return (rows.results ?? []).filter(row=>{
+  const rows = await db.prepare("SELECT agenda,category,COUNT(*) AS count FROM ("+sourceQuery(true)+") GROUP BY agenda,category")
+    .all<Pick<SqlRow,"agenda"|"category"> & {count:number}>();
+  return (rows.results ?? []).reduce((total,row)=>{
     const key=stableKey(row);
-    return key && getGeminiCatalogItem(key);
-  }).length;
+    return total+(key && getGeminiCatalogItem(key) ? Number(row.count) : 0);
+  },0);
 }
