@@ -202,3 +202,8 @@
   .insertPanel { padding: 0.65rem; max-height: min(60dvh, 430px); }
   .insertChoices button { min-height: 44px; }
 }
+
+.formatSelect { display: inline-flex; gap: .3rem; align-items: center; flex: 0 0 auto; font-size: .75rem; white-space: nowrap; }
+.formatSelect select { max-width: 10rem; min-height: 32px; border: 1px solid #cfded3; border-radius: 6px; background: white; color: #182d20; font-size: .8rem; padding: .2rem; }
+.editable :global(.ProseMirror h4) { font-size: 1rem; margin: .65rem 0 .4rem; }
+@media (max-width: 820px) { .formatSelect select { font-size: 16px; min-height: 44px; } }
