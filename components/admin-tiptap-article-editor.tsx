@@ -552,8 +552,8 @@ function TiptapSharedToolbar({ active, insertWidget, writingControls }: { active
           value={activeParagraph?.lineHeight ?? ""} onMouseDown={rememberSelection} onFocus={rememberSelection} onChange={event => applyParagraphStyle({ lineHeight: Number(event.target.value) || null })}>
           <option value="">Predvolené</option>{[1, 1.15, 1.5, 2].map(value => <option key={value} value={value}>{value}</option>)}
         </select></label>
-        {action("− Odsadenie", "Zmenšiť odsadenie", () => { rememberSelection(); applyParagraphStyle({ indent: Math.max(0, (activeParagraph?.indent ?? 0) - 1) || null }); }, false, topLevelTextSelection())}
-        {action("+ Odsadenie", "Zväčšiť odsadenie", () => { rememberSelection(); applyParagraphStyle({ indent: Math.min(4, (activeParagraph?.indent ?? 0) + 1) }); }, false, topLevelTextSelection())}
+        <button type="button" aria-label="Zmenšiť odsadenie" title="Zmenšiť odsadenie" disabled={!editor || !topLevelTextSelection()} onMouseDown={event=>event.preventDefault()} onClick={()=>{rememberSelection();applyParagraphStyle({indent:Math.max(0,(activeParagraph?.indent??0)-1)||null});}}>− Odsadenie</button>
+        <button type="button" aria-label="Zväčšiť odsadenie" title="Zväčšiť odsadenie" disabled={!editor || !topLevelTextSelection()} onMouseDown={event=>event.preventDefault()} onClick={()=>{rememberSelection();applyParagraphStyle({indent:Math.min(4,(activeParagraph?.indent??0)+1)});}}>+ Odsadenie</button>
         {action("•", "Odrážkový zoznam", () => toggleList("bulletList"), Boolean(editor?.isActive("bulletList")))}
         {action("1.", "Číslovaný zoznam", () => toggleList("orderedList"), Boolean(editor?.isActive("orderedList")))}
         {action("Citácia", "Citácia", () => editor?.chain().focus().toggleBlockquote().run(), Boolean(editor?.isActive("blockquote")), Boolean(active?.allowQuotes))}
