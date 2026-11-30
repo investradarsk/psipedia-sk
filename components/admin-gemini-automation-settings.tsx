@@ -588,7 +588,7 @@ export function AdminGeminiAutomationSettings({
   async function changeGlobalStop(stopped: boolean) {
     if (!available || controlPending || !liveControl) return;
     const confirmed = window.confirm(stopped
-      ? "Aktivovať hlavný STOP? Čakajúce úlohy sa zrušia bez automatickej obnovy. Už uložené koncepty zostanú zachované."
+      ? "Aktivovať hlavný STOP? Čakajúce úlohy sa zrušia bez automatickej obnovy. Rozbehnuté úlohy sa dokončia."
       : "Obnoviť nové spúšťania Gemini? Zameškané plánované termíny sa preskočia. Platené a plánované bezpečnostné prepínače zostávajú nadradené.");
     if (!confirmed) return;
     setControlPending(true);
@@ -645,7 +645,7 @@ export function AdminGeminiAutomationSettings({
         <p>Externý pracovník: {externalEnabled ? "povolený konfiguráciou Cloudflare" : "vypnutý konfiguráciou Cloudflare"}.
           {" "}Plánovaný dispatch: {scheduledEnabled ? "povolený konfiguráciou" : "vypnutý konfiguráciou"}.
           {" "}Platený prepínač na GitHube: stav nie je cez túto administráciu overiteľný; aj po obnove zostáva nadradený.</p>
-        <p>STOP neruší už uložené koncepty a zastaví ďalšie vytváranie konceptov cez externý zápis. Čakajúce schválenia sa pri STOP označia ako zrušené a po obnove sa nespustia bez nového ručného potvrdenia. Zameškané plánované termíny sa preskočia.</p>
+        <p>STOP neruší už uložené koncepty ani dokončenie rozbehnutej úlohy. Čakajúce schválenia sa pri STOP označia ako zrušené a po obnove sa nespustia bez nového ručného potvrdenia. Zameškané plánované termíny sa preskočia.</p>
         <button type="button" className="admin-primary-action"
           disabled={!available || !liveControl || controlPending}
           onClick={() => void changeGlobalStop(globalRunning)}>

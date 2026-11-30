@@ -24,7 +24,6 @@
     "FB_PAGE_ID": "1172082959332114",
     "FACEBOOK_IMAGE_PUBLISH_ENABLED": "true",
     "FACEBOOK_IMAGE_SAFE_RETRY_V2_ENABLED": "true",
-    "GEMINI_MODEL": "gemini-3.8-flash",
     "GEMINI_EXTERNAL_AGENT_ENABLED": "true",
     "GEMINI_EXTERNAL_AGENT_SCHEDULED_ENABLED": "true",
     "ACCESS_TEAM_DOMAIN": "https://autumn-sea-d25d.cloudflareaccess.com",

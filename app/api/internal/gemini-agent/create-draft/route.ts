@@ -29,11 +29,10 @@ export async function POST(request: Request) {
     return Response.json({ok:false},{status:400,headers});
   try {
     const db = requireGeminiAdminD1();
-    // Existing admitted job and configured run cap, not an editorial or duplicate gate.
+    // Existing admitted job and configured run cap. STOP prevents admission; already admitted work may finish as before.
     const job=await db.prepare("SELECT s.max_new_concepts FROM gemini_manual_background_jobs j "+
       "JOIN gemini_automation_settings s ON s.id=j.setting_id WHERE j.id=? AND j.stable_key=? "+
-      "AND j.status='RUNNING' AND j.error_code LIKE 'EXT_%' AND j.worker_started_at IS NOT NULL "+
-      "AND EXISTS(SELECT 1 FROM gemini_global_control WHERE id=1 AND state='RUNNING')")
+      "AND j.status='RUNNING' AND j.error_code LIKE 'EXT_%' AND j.worker_started_at IS NOT NULL")
       .bind(input.job_id,input.stable_key).first<{max_new_concepts:number}>();
     if (!job) return Response.json({ok:false},{status:409,headers});
     const agenda=geminiDirectAgenda(input.stable_key);
