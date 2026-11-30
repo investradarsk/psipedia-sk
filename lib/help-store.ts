@@ -714,8 +714,8 @@ export async function transitionManagedHelpCaseResolved(
   };
 }
 
-export async function createManagedHelpCase(payload: ManagedHelpCaseInput, editorEmail: string) {
-  const database = requireD1Binding();
+export async function createManagedHelpCase(payload: ManagedHelpCaseInput, editorEmail: string, databaseInput?: D1Database) {
+  const database = requireD1Binding(databaseInput);
   await ensureHelpStore(database);
   const input = normalizeInput(payload);
   await assertProfilePublicationIdentity(database,"help-cases",null,input.status,input);
