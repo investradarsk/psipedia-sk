@@ -30,6 +30,8 @@ function fixture() {
     try { sqlite.exec(readFileSync("drizzle/"+name,"utf8")); }
     catch(error){throw new Error("Local migration "+name+": "+error.message,{cause:error});}
   }
+  // The production Directory canonical completion was applied separately from the generic ledger.
+  sqlite.exec(readFileSync("db/isolated/directory_admin_sql_completion.sql","utf8"));
   const db={
     prepare(sql){
       const stmt=sqlite.prepare(sql);
