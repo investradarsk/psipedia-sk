@@ -490,17 +490,19 @@ function TiptapSharedToolbar({ active, insertWidget, writingControls }: { active
           + Vložiť prvok
         </button>}
         <span className={styles.activeLabel} aria-live="polite">{active ? "Upravuješ: " + (active.id === "article-continuous" ? "celý článok" : active.id.startsWith("block-") ? "textový blok" : active.id === "article-intro" ? "úvod" : "to najdôležitejšie") : "Klikni do textu"}</span>
-        {action("B", "Tučné (Ctrl+B)", () => toggleInlineMark("bold"), Boolean(editor?.isActive("bold")))}
-        {action("I", "Kurzíva (Ctrl+I)", () => toggleInlineMark("italic"), Boolean(editor?.isActive("italic")))}
-        {action("Odkaz", "Vložiť alebo upraviť odkaz", () => {
-          setLinkInput(String(editor?.getAttributes("link").href || "https://"));
-          setLinkOpen((value) => !value);
-        }, Boolean(editor?.isActive("link")))}
-        {action("Zrušiť odkaz", "Odstrániť odkaz", () => editor?.chain().focus().unsetLink().run(), false, Boolean(editor?.isActive("link")))}
+        <div className={styles.toolGroup} role="group" aria-label="História">
+        {action("↶", "Späť (Ctrl+Z)", () => editor?.chain().focus().undo().run())}
+        {action("↷", "Znova (Ctrl+Y)", () => editor?.chain().focus().redo().run())}
+
+        </div>
+        <div className={styles.toolGroup} role="group" aria-label="Štýl odseku">
         {action("P", "Odsek", () => editor?.chain().focus().setParagraph().run(), Boolean(editor?.isActive("paragraph")))}
         {action("H2", "Nadpis 2", () => heading(2), Boolean(editor?.isActive("heading", { level: 2 })), Boolean(active?.allowHeadings))}
         {action("H3", "Nadpis 3", () => heading(3), Boolean(editor?.isActive("heading", { level: 3 })), Boolean(active?.allowHeadings))}
         {action("H4", "Nadpis 4", () => heading(4), Boolean(editor?.isActive("heading", { level: 4 })), Boolean(active?.allowHeadings))}
+
+        </div>
+        <div className={styles.toolGroup} role="group" aria-label="Písmo">
         <label className={styles.formatSelect}>Písmo<select aria-label="Typ písma" disabled={!editor}
           value={editor?.getAttributes("fontFamily").value ?? ""} onMouseDown={rememberSelection} onFocus={rememberSelection}
           onChange={event => { const value = sanitizeEditorialFontFamily(event.target.value); const chain = selectedChain(); if (value) chain?.setMark("fontFamily", { value }).run(); else chain?.unsetMark("fontFamily").run(); }}>
@@ -511,28 +513,13 @@ function TiptapSharedToolbar({ active, insertWidget, writingControls }: { active
           onChange={event => { const value = sanitizeEditorialFontSize(Number(event.target.value)); const chain = selectedChain(); if (value) chain?.setMark("fontSize", { value }).run(); else chain?.unsetMark("fontSize").run(); }}>
           <option value="">Predvolené</option>{Array.from({ length: 37 }, (_, i) => i + 12).map(size => <option key={size} value={size}>{size} px</option>)}
         </select></label>
+        {action("B", "Tučné (Ctrl+B)", () => toggleInlineMark("bold"), Boolean(editor?.isActive("bold")))}
+        {action("I", "Kurzíva (Ctrl+I)", () => toggleInlineMark("italic"), Boolean(editor?.isActive("italic")))}
+        {action("U", "Podčiarknutie (Ctrl+U)", () => toggleInlineMark("underline"), Boolean(editor?.isActive("underline")))}
         {action("S̶", "Prečiarknutie", () => editor?.chain().focus().toggleStrike().run(), Boolean(editor?.isActive("strike")))}
         {action("x₂", "Dolný index", () => editor?.chain().focus().toggleMark("subscript").run(), Boolean(editor?.isActive("subscript")))}
         {action("x²", "Horný index", () => editor?.chain().focus().toggleMark("superscript").run(), Boolean(editor?.isActive("superscript")))}
-        <label className={styles.formatSelect}>Zarovnanie<select aria-label="Zarovnanie odseku" disabled={!topLevelTextSelection()}
-          value={activeParagraph?.textAlign ?? ""} onMouseDown={rememberSelection} onFocus={rememberSelection} onChange={event => applyParagraphStyle({ textAlign: event.target.value || null })}>
-          <option value="">Predvolené</option><option value="left">Vľavo</option><option value="center">Stred</option><option value="right">Vpravo</option><option value="justify">Do bloku</option>
-        </select></label>
-        <label className={styles.formatSelect}>Riadkovanie<select aria-label="Riadkovanie" disabled={!topLevelTextSelection()}
-          value={activeParagraph?.lineHeight ?? ""} onMouseDown={rememberSelection} onFocus={rememberSelection} onChange={event => applyParagraphStyle({ lineHeight: Number(event.target.value) || null })}>
-          <option value="">Predvolené</option>{[1, 1.15, 1.5, 2].map(value => <option key={value} value={value}>{value}</option>)}
-        </select></label>
-        {action("− Odsadenie", "Zmenšiť odsadenie", () => { rememberSelection(); applyParagraphStyle({ indent: Math.max(0, (activeParagraph?.indent ?? 0) - 1) || null }); }, false, topLevelTextSelection())}
-        {action("+ Odsadenie", "Zväčšiť odsadenie", () => { rememberSelection(); applyParagraphStyle({ indent: Math.min(4, (activeParagraph?.indent ?? 0) + 1) }); }, false, topLevelTextSelection())}
-        {action("Hľadať", "Hľadať a nahradiť", () => { setSearchOpen(value=>!value); setSearchStatus(""); }, searchOpen)}
         {action("Tx", "Vymazať formátovanie textu", () => editor?.chain().focus().unsetAllMarks().run())}
-        {action("•", "Odrážkový zoznam", () => toggleList("bulletList"), Boolean(editor?.isActive("bulletList")))}
-        {action("1.", "Číslovaný zoznam", () => toggleList("orderedList"), Boolean(editor?.isActive("orderedList")))}
-        {action("Citácia", "Citácia", () => editor?.chain().focus().toggleBlockquote().run(), Boolean(editor?.isActive("blockquote")), Boolean(active?.allowQuotes))}
-        {action("Tip", "Zvýraznený tip", () => editor?.chain().focus().toggleNode("psipediaCallout", "paragraph", { tone: "tip" }).run(), Boolean(editor?.isActive("psipediaCallout")), Boolean(active?.allowCallouts))}
-        {action("↶", "Späť (Ctrl+Z)", () => editor?.chain().focus().undo().run())}
-        {action("↷", "Znova (Ctrl+Y)", () => editor?.chain().focus().redo().run())}
-        {action("U", "Podčiarknutie (Ctrl+U)", () => toggleInlineMark("underline"), Boolean(editor?.isActive("underline")))}
         <button type="button" className={styles.colorTrigger}
           aria-label="Celá paleta farieb textu"
           title="Farba textu"
@@ -555,6 +542,34 @@ function TiptapSharedToolbar({ active, insertWidget, writingControls }: { active
             style={{ backgroundColor: sanitizeEditorialColor(editor?.getAttributes("highlight").color) || "#fff3a0" }} />
           <span aria-hidden="true">⌄</span>
         </button>
+        </div>
+        <div className={styles.toolGroup} role="group" aria-label="Odsek a zoznam">
+        <label className={styles.formatSelect}>Zarovnanie<select aria-label="Zarovnanie odseku" disabled={!topLevelTextSelection()}
+          value={activeParagraph?.textAlign ?? ""} onMouseDown={rememberSelection} onFocus={rememberSelection} onChange={event => applyParagraphStyle({ textAlign: event.target.value || null })}>
+          <option value="">Predvolené</option><option value="left">Vľavo</option><option value="center">Stred</option><option value="right">Vpravo</option><option value="justify">Do bloku</option>
+        </select></label>
+        <label className={styles.formatSelect}>Riadkovanie<select aria-label="Riadkovanie" disabled={!topLevelTextSelection()}
+          value={activeParagraph?.lineHeight ?? ""} onMouseDown={rememberSelection} onFocus={rememberSelection} onChange={event => applyParagraphStyle({ lineHeight: Number(event.target.value) || null })}>
+          <option value="">Predvolené</option>{[1, 1.15, 1.5, 2].map(value => <option key={value} value={value}>{value}</option>)}
+        </select></label>
+        {action("− Odsadenie", "Zmenšiť odsadenie", () => { rememberSelection(); applyParagraphStyle({ indent: Math.max(0, (activeParagraph?.indent ?? 0) - 1) || null }); }, false, topLevelTextSelection())}
+        {action("+ Odsadenie", "Zväčšiť odsadenie", () => { rememberSelection(); applyParagraphStyle({ indent: Math.min(4, (activeParagraph?.indent ?? 0) + 1) }); }, false, topLevelTextSelection())}
+        {action("•", "Odrážkový zoznam", () => toggleList("bulletList"), Boolean(editor?.isActive("bulletList")))}
+        {action("1.", "Číslovaný zoznam", () => toggleList("orderedList"), Boolean(editor?.isActive("orderedList")))}
+        {action("Citácia", "Citácia", () => editor?.chain().focus().toggleBlockquote().run(), Boolean(editor?.isActive("blockquote")), Boolean(active?.allowQuotes))}
+        {action("Tip", "Zvýraznený tip", () => editor?.chain().focus().toggleNode("psipediaCallout", "paragraph", { tone: "tip" }).run(), Boolean(editor?.isActive("psipediaCallout")), Boolean(active?.allowCallouts))}
+
+        </div>
+        <div className={styles.toolGroup} role="group" aria-label="Odkazy a vyhľadávanie">
+        {action("Odkaz", "Vložiť alebo upraviť odkaz", () => {
+          setLinkInput(String(editor?.getAttributes("link").href || "https://"));
+          setLinkOpen((value) => !value);
+        }, Boolean(editor?.isActive("link")))}
+        {action("Zrušiť odkaz", "Odstrániť odkaz", () => editor?.chain().focus().unsetLink().run(), false, Boolean(editor?.isActive("link")))}
+        {action("Hľadať", "Hľadať a nahradiť", () => { setSearchOpen(value=>!value); setSearchStatus(""); }, searchOpen)}
+
+        </div>
+
       </div>
       {insertOpen && insertWidget && <div ref={insertPanelRef} id="article-tiptap-insert-panel"
         className={styles.insertPanel} role="group" aria-label="Vybrať prvok do článku"
