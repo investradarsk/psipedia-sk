@@ -2425,3 +2425,31 @@ test("historical breed aliases cannot create first copies, but repaired FCI 5 ca
     assert.deepEqual(query.all().map(x=>x.id),[2926,2962,3259]);
   }finally{db.close();}
 });
+
+
+test("event and help mapping receipts confirm matching identity without D1 change counts",async()=>{
+  const {runInNewContext}=await import("node:vm");
+  const ts=(await import("typescript")).default;
+  const source=await readFile(new URL("../lib/notion-events-help-sync.ts",import.meta.url),"utf8");
+  const section=source.slice(source.indexOf("async function saveMapping("),source.indexOf("\nfunction sourceId("));
+  const context={};
+  runInNewContext(ts.transpileModule(section,{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.None}}).outputText,context);
+  const sqlite=new DatabaseSync(":memory:");
+  try{
+    const columns="notion_page_id TEXT,content_hash TEXT,notion_last_edited_time TEXT,psipedia_updated_at TEXT,last_synced_at TEXT,created_at TEXT,updated_at TEXT";
+    sqlite.exec("CREATE TABLE event_notion_sync(event_id INTEGER PRIMARY KEY,"+columns+",UNIQUE(notion_page_id)); CREATE TABLE notion_agenda_sync(agenda TEXT,entity_id INTEGER,"+columns+",PRIMARY KEY(agenda,entity_id),UNIQUE(agenda,notion_page_id));");
+    const database={prepare(sql){return {bind(...args){return {async first(){return sqlite.prepare(sql).get(...args)??null}}}}}};
+    for(const agenda of ["events","organizations","adoptions","lost-found","help-cases"]){
+      const input={database,agenda,entityId:42,pageId:"p",hash:"h",notionLastEditedTime:null,psipediaUpdatedAt:null,syncedAt:"now"};
+      await context.saveMapping(input);
+      await context.saveMapping(input);
+      await context.saveMapping({...input,hash:"updated"});
+      await assert.rejects(context.saveMapping({...input,pageId:"wrong"}),/MAPPING_REASSIGNMENT_BLOCKED/);
+      await context.saveMapping({...input,hash:"INBOUND_ID_PENDING"});
+      await assert.rejects(context.saveMapping(input),/MAPPING_REASSIGNMENT_BLOCKED/);
+      const row=agenda==="events"?sqlite.prepare("SELECT notion_page_id,content_hash FROM event_notion_sync WHERE event_id=42").get():sqlite.prepare("SELECT notion_page_id,content_hash FROM notion_agenda_sync WHERE agenda=? AND entity_id=42").get(agenda);
+      assert.equal(row.notion_page_id,"p");
+      assert.equal(row.content_hash,"INBOUND_ID_PENDING");
+    }
+  }finally{sqlite.close();}
+});
