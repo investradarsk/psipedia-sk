@@ -22,6 +22,7 @@ import styles from "./admin-article-continuous-readonly.module.css";
 
 type Props = ContinuousArticleInput & {
   currentArticleId?: number;
+  zoom?: number;
   qaBlockFocusRequest?: { blockId: string } | null;
   onChange: (fields: ContinuousArticleFields) => void;
   onUploadingChange: (pending: boolean) => void;
@@ -325,7 +326,7 @@ export function AdminArticleContinuousEditor(props: Props) {
         Pôvodný obsah zostal bez zmeny. Uloženie je zablokované, kým sa nepodporovaný blok neopraví.
       </p> : <>
       <div className={styles.paper}>
-        <EditorContent editor={editor} className={styles.prose + " " + styles.editableProse} />
+        <EditorContent editor={editor} className={styles.prose + " " + styles.editableProse} style={{ zoom: (props.zoom ?? 100) / 100 }} data-article-editor-zoom={props.zoom ?? 100} />
         {!editor && <p role="status">Pripravujem editor článku…</p>}
       </div>
       {invalid && <p role="alert" className={styles.error}>
