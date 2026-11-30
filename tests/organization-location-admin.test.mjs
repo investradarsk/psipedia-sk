@@ -173,7 +173,13 @@ test("admin routes enforce auth-before-body, JSON content type and organization-
   assert.ok(item.indexOf("getAdminApiUser()") < item.indexOf("request.json()"));
   assert.match(collection, /content-type/); assert.match(item, /content-type/);
   assert.match(write, /WHERE id = \? AND organization_id = \?/); assert.match(write, /CASE WHEN id = \? THEN 1 ELSE 0 END/);
-  assert.doesNotMatch(write, /UPDATE help_organizations[\s\S]*(address|city|district|region|country_code)/i);
+  // Parent revision may advance atomically, but address data belongs exclusively to locations.
+  const parentUpdates = [...write.matchAll(/UPDATE help_organizations\s+SET\s+([^"\x60]*?)\s+WHERE\b/gi)];
+  assert.ok(parentUpdates.length > 0, "parent CAS update must be present");
+  for (const [, assignments] of parentUpdates) {
+    assert.match(assignments, /^updated_at\s*=\s*\?,\s*updated_by\s*=\s*\?$/);
+    assert.doesNotMatch(assignments, /\b(?:address|city|district|region|country_code)\b/i);
+  }
   assert.match(page, /listOrganizationLocationsAdmin/);
 });
 
