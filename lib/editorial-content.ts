@@ -329,11 +329,9 @@ export function editorialRichTextPlainText(value: EditorialRichTextDocument | nu
       if (block.type === "bulletList" || block.type === "orderedList") return block.items;
       return [block.content];
     })
-    .flatMap((inline) => inline)
-    .filter(
-      (node): node is Extract<EditorialRichTextInline, { type: "text" }> => node.type === "text",
-    )
-    .map((node) => node.text)
+    // Formatting boundaries are not word boundaries: adjacent inline text
+    // must join exactly, with separators only between paragraphs/list items.
+    .map((inline) => inline.map(node => node.type === "text" ? node.text : "\n").join(""))
     .join(" ")
     .replace(/\s+/g, " ")
     .trim();
