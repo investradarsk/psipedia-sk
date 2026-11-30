@@ -1340,3 +1340,18 @@
     scroll-margin-bottom: calc(5rem + env(safe-area-inset-bottom));
   }
 }
+
+/* Focus writing uses the same mounted editor and save form; no second document. */
+.workspaceRoot[data-article-writing-focus="true"] { position:fixed; inset:0; z-index:1000; overflow:auto; background:#f4f6f3; padding:clamp(.4rem,2vw,1.5rem); overscroll-behavior:contain; }
+.workspaceRoot[data-article-writing-focus="true"] :global([data-editor-layout="article"]) { max-width:1100px; margin-inline:auto; width:100%; }
+.workspaceRoot[data-article-writing-focus="true"] :global([data-editor-header]),
+.workspaceRoot[data-article-writing-focus="true"] :global([data-editor-navigation]),
+.workspaceRoot[data-article-writing-focus="true"] :global([data-editor-preview]) { display:none !important; }
+.workspaceRoot[data-article-writing-focus="true"] :global([data-editor-workspace]),
+.workspaceRoot[data-article-writing-focus="true"] :global([data-editor-columns]) { display:block !important; }
+.workspaceRoot[data-article-writing-focus="true"] :global([data-editor-content]) { display:block !important; width:100%; max-width:none; }
+.workspaceRoot[data-article-writing-focus="true"] :global([data-admin-tiptap-toolbar]) { top:0; z-index:24; }
+.workspaceRoot[data-article-writing-focus="true"] :global([data-editor-actionbar]) { position:sticky; bottom:0; z-index:25; }
+.writingRecovery { display:flex; flex-wrap:wrap; align-items:center; gap:.5rem; border:1px solid #d5dfd4; background:#f8faf6; border-radius:8px; padding:.75rem; font-size:.85rem; }
+.writingRecovery span { flex-basis:100%; }
+.writingRecovery button { border:1px solid #cfded3; border-radius:6px; padding:.4rem .65rem; background:white; color:#1f4a3a; }

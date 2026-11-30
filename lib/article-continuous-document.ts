@@ -55,6 +55,10 @@ export function articleBlocksToContinuousNodes(
       }));
     }
     if (block.type === "h2" || block.type === "h3") {
+      if (block.richText) {
+        const styled = editorialToTiptap(block.richText).content[0];
+        if (styled?.type === "heading") return [withOrigin(styled, { ...origin, sourceNodeIndex: 0, sourceNodeCount: 1 })];
+      }
       return [{ type: "heading", attrs: {
         level: block.type === "h2" ? 2 : 3,
         ...origin, sourceNodeIndex: 0, sourceNodeCount: 1,

@@ -2,6 +2,7 @@ import { Fragment, type ReactNode } from "react";
 import {
   normalizeEditorialRichText,
   sanitizeEditorialHref,
+  type EditorialParagraphStyle,
   type EditorialRichTextDocument,
   type EditorialRichTextInline,
 } from "@/lib/editorial-content";
@@ -14,6 +15,11 @@ function renderInlineNode(node: EditorialRichTextInline, key: string): ReactNode
     if (mark.type === "bold") content = <strong key={`${key}-bold-${index}`}>{content}</strong>;
     if (mark.type === "italic") content = <em key={`${key}-italic-${index}`}>{content}</em>;
     if (mark.type === "underline") content = <u key={`${key}-underline-${index}`}>{content}</u>;
+    if (mark.type === "strike") content = <s key={index}>{content}</s>;
+    if (mark.type === "subscript") content = <sub key={index}>{content}</sub>;
+    if (mark.type === "superscript") content = <sup key={index}>{content}</sup>;
+    if (mark.type === "fontSize") content = <span key={index} style={{ fontSize: mark.value / 16 + "rem" }}>{content}</span>;
+    if (mark.type === "fontFamily") content = <span key={index} style={{ fontFamily: mark.value }}>{content}</span>;
     if (mark.type === "color") content = <span key={`${key}-color-${index}`} style={{ color: mark.color }}>{content}</span>;
     if (mark.type === "highlight") content = <mark key={`${key}-highlight-${index}`} style={{ backgroundColor: mark.color }}>{content}</mark>;
     if (mark.type === "link") {
@@ -26,10 +32,13 @@ function renderInlineNode(node: EditorialRichTextInline, key: string): ReactNode
   return <Fragment key={key}>{content}</Fragment>;
 }
 
-function renderInline(nodes: EditorialRichTextInline[], keyPrefix: string) {
+export function renderInline(nodes: EditorialRichTextInline[], keyPrefix: string) {
   return nodes.map((node, index) => renderInlineNode(node, `${keyPrefix}-${index}`));
 }
 
+export function editorialParagraphCss(block: EditorialParagraphStyle) {
+  return { textAlign: block.textAlign, lineHeight: block.lineHeight, paddingInlineStart: block.indent ? block.indent * 1.5 + "rem" : undefined };
+}
 export function EditorialRichText({
   document,
   className,
@@ -46,11 +55,10 @@ export function EditorialRichText({
     <div className={className}>
       {normalized.content.map((block, index) => {
         const key = `${keyPrefix}-${index}`;
-        if (block.type === "paragraph") return <p key={key}>{renderInline(block.content, key)}</p>;
+        if (block.type === "paragraph") return <p key={key} style={editorialParagraphCss(block)}>{renderInline(block.content, key)}</p>;
         if (block.type === "heading") {
-          return block.level === 3
-            ? <h3 key={key}>{renderInline(block.content, key)}</h3>
-            : <h2 key={key}>{renderInline(block.content, key)}</h2>;
+          const Heading = block.level === 4 ? "h4" : block.level === 3 ? "h3" : "h2";
+          return <Heading key={key} style={editorialParagraphCss(block)}>{renderInline(block.content, key)}</Heading>;
         }
         if (block.type === "bulletList" || block.type === "orderedList") {
           const items = block.items.map((item, itemIndex) => <li key={`${key}-item-${itemIndex}`}>{renderInline(item, `${key}-item-${itemIndex}`)}</li>);

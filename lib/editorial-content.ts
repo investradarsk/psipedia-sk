@@ -6,10 +6,29 @@ export function sanitizeEditorialColor(value: unknown): string {
   return typeof value === "string" && /^#[0-9a-f]{6}$/i.test(value) ? value.toLowerCase() : "";
 }
 
+export const EDITORIAL_FONT_FAMILIES = ["Inter", "Newsreader", "Arial", "Georgia", "Verdana", "Times New Roman"] as const;
+export type EditorialParagraphStyle = { textAlign?: "left" | "center" | "right" | "justify"; lineHeight?: number; indent?: number };
+export function sanitizeEditorialFontSize(value: unknown): number | undefined {
+  return typeof value === "number" && Number.isInteger(value) && value >= 12 && value <= 48 ? value : undefined;
+}
+export function sanitizeEditorialFontFamily(value: unknown): string | undefined {
+  return typeof value === "string" && (EDITORIAL_FONT_FAMILIES as readonly string[]).includes(value) ? value : undefined;
+}
+export function normalizeEditorialParagraphStyle(value: unknown): EditorialParagraphStyle {
+  const v = value && typeof value === "object" ? value as Record<string, unknown> : {};
+  const out: EditorialParagraphStyle = {};
+  if (v.textAlign === "left" || v.textAlign === "center" || v.textAlign === "right" || v.textAlign === "justify") out.textAlign = v.textAlign;
+  if (typeof v.lineHeight === "number" && [1, 1.15, 1.5, 2].includes(v.lineHeight)) out.lineHeight = v.lineHeight;
+  if (typeof v.indent === "number" && Number.isInteger(v.indent) && v.indent >= 1 && v.indent <= 4) out.indent = v.indent;
+  return out;
+}
 export type EditorialRichTextMark =
   | { type: "bold" }
   | { type: "italic" }
   | { type: "underline" }
+  | { type: "strike" | "subscript" | "superscript" }
+  | { type: "fontSize"; value: number }
+  | { type: "fontFamily"; value: string }
   | { type: "color"; color: string }
   | { type: "highlight"; color: string }
   | { type: "link"; href: string };
@@ -19,8 +38,8 @@ export type EditorialRichTextInline =
   | { type: "hardBreak" };
 
 export type EditorialRichTextBlock =
-  | { type: "paragraph"; content: EditorialRichTextInline[] }
-  | { type: "heading"; level: 2 | 3; content: EditorialRichTextInline[] }
+  | ({ type: "paragraph"; content: EditorialRichTextInline[] } & EditorialParagraphStyle)
+  | ({ type: "heading"; level: 2 | 3 | 4; content: EditorialRichTextInline[] } & EditorialParagraphStyle)
   | { type: "bulletList" | "orderedList"; items: EditorialRichTextInline[][] }
   | { type: "blockquote"; content: EditorialRichTextInline[] }
   | { type: "callout"; tone: "info" | "tip" | "warning"; content: EditorialRichTextInline[] };
@@ -60,7 +79,7 @@ function normalizeMarks(value: unknown, version: 1 | 2): EditorialRichTextMark[]
   let hasLink = false;
   const seenStyle = new Set<string>();
 
-  for (const raw of value.slice(0, 8)) {
+  for (const raw of value.slice(0, 16)) {
     if (!raw || typeof raw !== "object") continue;
     const mark = raw as Record<string, unknown>;
     if (mark.type === "bold" && !hasBold) {
@@ -81,9 +100,23 @@ function normalizeMarks(value: unknown, version: 1 | 2): EditorialRichTextMark[]
       }
       continue;
     }
-    if (version === 2 && mark.type === "underline" && !seenStyle.has("underline")) {
-      result.push({ type: "underline" });
-      seenStyle.add("underline");
+    if (version === 2 && (mark.type === "underline" || mark.type === "strike" || mark.type === "subscript" || mark.type === "superscript")) {
+      const key = mark.type === "subscript" || mark.type === "superscript" ? "script" : mark.type;
+      if (!seenStyle.has(key)) {
+        result.push({ type: mark.type });
+        seenStyle.add(key);
+      }
+      continue;
+    }
+    if (version === 2 && (mark.type === "fontSize" || mark.type === "fontFamily") && !seenStyle.has(mark.type)) {
+      if (mark.type === "fontSize") {
+        const value = sanitizeEditorialFontSize(mark.value);
+        if (value !== undefined) result.push({ type: "fontSize", value });
+      } else {
+        const value = sanitizeEditorialFontFamily(mark.value);
+        if (value) result.push({ type: "fontFamily", value });
+      }
+      seenStyle.add(mark.type);
       continue;
     }
     if (mark.type === "link" && !hasLink) {
@@ -136,12 +169,12 @@ export function normalizeEditorialRichText(value: unknown): EditorialRichTextDoc
     const block = raw as Record<string, unknown>;
     if (block.type === "paragraph") {
       const inline = normalizeInline(block.content, version);
-      return inline.length ? [{ type: "paragraph", content: inline }] : [];
+      return inline.length ? [{ type: "paragraph", content: inline, ...(version === 2 ? normalizeEditorialParagraphStyle(block) : {}) }] : [];
     }
     if (block.type === "heading") {
       const inline = normalizeInline(block.content, version);
-      const level = block.level === 3 ? 3 : block.level === 2 ? 2 : null;
-      return level && inline.length ? [{ type: "heading", level, content: inline }] : [];
+      const level = block.level === 3 ? 3 : block.level === 2 ? 2 : version === 2 && block.level === 4 ? 4 : null;
+      return level && inline.length ? [{ type: "heading", level, content: inline, ...(version === 2 ? normalizeEditorialParagraphStyle(block) : {}) }] : [];
     }
     if (block.type === "bulletList" || block.type === "orderedList") {
       const items = normalizeListItems(block.items, version);
@@ -296,11 +329,11 @@ export function editorialRichTextPlainText(value: EditorialRichTextDocument | nu
       if (block.type === "bulletList" || block.type === "orderedList") return block.items;
       return [block.content];
     })
-    .flatMap((inline) => inline)
-    .filter(
-      (node): node is Extract<EditorialRichTextInline, { type: "text" }> => node.type === "text",
-    )
-    .map((node) => node.text)
+    // Preserve the historical V1 plain-text projection. V2 formatting boundaries
+    // are not word boundaries: join adjacent inline text exactly.
+    .map((inline: EditorialRichTextInline[]) => doc.version === 1
+      ? inline.filter((node): node is Extract<EditorialRichTextInline, { type: "text" }> => node.type === "text").map(node => node.text).join(" ")
+      : inline.map(node => node.type === "text" ? node.text : "\n").join(""))
     .join(" ")
     .replace(/\s+/g, " ")
     .trim();

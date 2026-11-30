@@ -5,7 +5,7 @@ import Link from "next/link";
 import { Fragment, type ReactNode } from "react";
 import { articleBlockLabels } from "@/lib/article-blocks";
 import navStyles from "@/components/admin-article-preview-nav.module.css";
-import { EditorialRichText } from "@/components/editorial-rich-text";
+import { EditorialRichText, renderInline, editorialParagraphCss } from "@/components/editorial-rich-text";
 import { ArticlePromo } from "@/components/article-promo";
 import { articlePromoBlockAnchor } from "@/lib/visual-library-anchors";
 import { articleBlockHeadings, type ArticleBlock } from "@/lib/article-blocks";
@@ -154,22 +154,24 @@ export function ArticleBlocks({
                 keyPrefix={block.id}
               />
             ) : null;
-          if (block.type === "h2")
-            return block.text ? (
-              <h2 id={headingIds.get(block.id)} key={block.id}>
-                {block.text}
-              </h2>
-            ) : null;
-          if (block.type === "h3")
-            return block.text ? (
-              <h3 id={headingIds.get(block.id)} key={block.id}>
-                {block.text}
-              </h3>
-            ) : null;
+          if (block.type === "h2" || block.type === "h3") {
+            const rich = block.richText?.content[0];
+            const style = rich?.type === "heading" ? editorialParagraphCss(rich) : undefined;
+            const content = rich?.type === "heading" ? renderInline(rich.content, block.id) : block.text;
+            if (!block.text) return null;
+            return block.type === "h2"
+              ? <h2 id={headingIds.get(block.id)} key={block.id} style={style}>{content}</h2>
+              : <h3 id={headingIds.get(block.id)} key={block.id} style={style}>{content}</h3>;
+          }
           if (block.type === "image")
             return block.url ? (
               <figure
                 className={`article-block-image article-block-image--${block.size ?? "normal"}`}
+                style={block.widthPercent || block.alignment ? {
+                  width: block.widthPercent ? block.widthPercent + "%" : undefined, maxWidth: "100%",
+                  marginInlineStart: block.alignment === "left" ? 0 : "auto",
+                  marginInlineEnd: block.alignment === "right" ? 0 : "auto",
+                } : undefined}
                 key={block.id}
               >
                 <img

@@ -3012,9 +3012,10 @@ function articleAuthorityCoversDifferences(
  * native Psipedia formatting during a background inbound synchronization. */
 function hasPsipediaV2Styles(doc: EditorialRichTextDocument | null | undefined) {
   return Boolean(doc?.content.some(block => {
+    if ("textAlign" in block || "lineHeight" in block || "indent" in block || (block.type === "heading" && block.level === 4)) return true;
     const inline = "items" in block ? block.items.flat() : block.content;
     return inline.some(node => node.type === "text" &&
-      node.marks?.some(mark => mark.type === "color" || mark.type === "highlight"));
+      node.marks?.some(mark => mark.type === "color" || mark.type === "highlight" || mark.type === "strike" || mark.type === "subscript" || mark.type === "superscript" || mark.type === "fontSize" || mark.type === "fontFamily"));
   }));
 }
 function preserveNotionUnrepresentableStyles(
@@ -3029,19 +3030,24 @@ function preserveNotionUnrepresentableStyles(
   }
   if (modes.blocks !== "admin") {
     const styledOld = (existing.blocks ?? []).filter(block =>
-      "richText" in block && hasPsipediaV2Styles(block.richText));
+      ("richText" in block && (hasPsipediaV2Styles(block.richText) || ((block.type === "h2" || block.type === "h3") && Boolean(block.richText)))) || (block.type === "image" && Boolean(block.widthPercent || block.alignment)));
     if (styledOld.length) {
       const proposed = next.blocks ?? [];
       for (const block of styledOld) {
         const match = proposed.find(item => item.id === block.id);
-        if (!match || match.type !== block.type || !("content" in match) ||
-          !("content" in block) || match.content !== block.content) {
+        const compatible = match && match.type === block.type && (
+          ("content" in match && "content" in block && match.content === block.content)
+          || ((block.type === "h2" || block.type === "h3") && (match.type === "h2" || match.type === "h3") && match.text === block.text)
+          || (block.type === "image" && match.type === "image" && match.url === block.url)
+        );
+        if (!compatible) {
           throw new Error("NOTION_ARTICLE_STYLED_BLOCK_REVIEW_REQUIRED");
         }
       }
       next.blocks = proposed.map(block => {
         const old = styledOld.find(item => item.id === block.id);
-        return old && "richText" in old && "richText" in block ? { ...block, richText: old.richText } : block;
+        if (old?.type === "image" && block.type === "image") return { ...block, widthPercent: old.widthPercent, alignment: old.alignment };
+        return old && "richText" in old ? { ...block, richText: old.richText } : block;
       }) as ArticleBlock[];
     }
   }
