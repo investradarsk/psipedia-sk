@@ -4,6 +4,8 @@ import { createContext, useCallback, useContext, useEffect, useLayoutEffect, use
 import { Extension, Mark, Node, type Editor } from "@tiptap/core";
 import { EditorContent, useEditor } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
+import { pasteArticleClipboard } from "@/lib/article-rich-clipboard";
+import { findArticleTextRanges } from "@/lib/article-editor-search";
 import {
   editorialToTiptap,
   tiptapToEditorial,
@@ -195,6 +197,11 @@ function TiptapColorPanel({
 function TiptapSharedToolbar({ active, insertWidget }: { active: ActiveEditor | null; insertWidget: InsertWidget | null }) {
   const [, refresh] = useState(0);
   const [linkOpen, setLinkOpen] = useState(false);
+  const [searchOpen,setSearchOpen] = useState(false);
+  const [searchText,setSearchText] = useState("");
+  const [replacement,setReplacement] = useState("");
+  const [matchCase,setMatchCase] = useState(false);
+  const [searchStatus,setSearchStatus] = useState("");
   const [linkInput, setLinkInput] = useState("https://");
   const [linkError, setLinkError] = useState("");
   const [openColorPanel, setOpenColorPanel] = useState<ColorTarget | null>(null);
@@ -418,6 +425,29 @@ function TiptapSharedToolbar({ active, insertWidget }: { active: ActiveEditor | 
     }).run();
   };
   const activeParagraph = editor?.state.selection.$from.parent.attrs as EditorialParagraphStyle | undefined;
+  const matches = editor ? findArticleTextRanges(editor.state.doc,searchText,matchCase) : [];
+  const findNext = () => {
+    if (!editor || !matches.length) return;
+    const match = matches.find(item=>item.from >= editor.state.selection.to) ?? matches[0];
+    editor.chain().focus().setTextSelection(match).scrollIntoView().run();
+    setSearchStatus(`${matches.indexOf(match)+1} / ${matches.length}`);
+  };
+  const replaceMatches = (all: boolean) => {
+    if (!editor || !matches.length) return;
+    const selection = editor.state.selection;
+    const current = matches.find(item=>item.from===selection.from && item.to===selection.to);
+    if (!all && !current) { findNext(); return; }
+    const targets = all ? matches : [current!];
+    editor.chain().focus().command(({tr,state})=>{
+      for (const range of [...targets].reverse()) {
+        const marks = state.doc.resolve(range.from).marksAcross(state.doc.resolve(range.to)) ?? [];
+        if (replacement) tr.replaceWith(range.from,range.to,state.schema.text(replacement,marks));
+        else tr.delete(range.from,range.to);
+      }
+      return true;
+    }).run();
+    setSearchStatus(`Nahradené: ${targets.length}`);
+  };
   const action = (label: string, title: string, callback: () => void, selected = false, enabled = true) => (
     <button type="button" title={title} aria-label={title}
       aria-pressed={selected} disabled={!editor || !enabled}
@@ -481,6 +511,7 @@ function TiptapSharedToolbar({ active, insertWidget }: { active: ActiveEditor | 
         </select></label>
         {action("− Odsadenie", "Zmenšiť odsadenie", () => { rememberSelection(); applyParagraphStyle({ indent: Math.max(0, (activeParagraph?.indent ?? 0) - 1) || null }); }, false, topLevelTextSelection())}
         {action("+ Odsadenie", "Zväčšiť odsadenie", () => { rememberSelection(); applyParagraphStyle({ indent: Math.min(4, (activeParagraph?.indent ?? 0) + 1) }); }, false, topLevelTextSelection())}
+        {action("Hľadať", "Hľadať a nahradiť", () => { setSearchOpen(value=>!value); setSearchStatus(""); }, searchOpen)}
         {action("Tx", "Vymazať formátovanie textu", () => editor?.chain().focus().unsetAllMarks().run())}
         {action("•", "Odrážkový zoznam", () => toggleList("bulletList"), Boolean(editor?.isActive("bulletList")))}
         {action("1.", "Číslovaný zoznam", () => toggleList("orderedList"), Boolean(editor?.isActive("orderedList")))}
@@ -532,6 +563,16 @@ function TiptapSharedToolbar({ active, insertWidget }: { active: ActiveEditor | 
           onClear={() => removeColor(openColorPanel)}
           onClose={() => setOpenColorPanel(null)} />
       )}
+      {searchOpen && editor && <div className={styles.searchPanel} role="group" aria-label="Hľadať a nahradiť">
+        <label>Hľadať<input aria-label="Hľadaný text" value={searchText} onChange={event=>{setSearchText(event.target.value);setSearchStatus("");}} onKeyDown={event=>{if(event.key==="Enter"){event.preventDefault();findNext();}}}/></label>
+        <label>Nahradiť<input aria-label="Náhradný text" value={replacement} onChange={event=>setReplacement(event.target.value)}/></label>
+        <label><input type="checkbox" checked={matchCase} onChange={event=>setMatchCase(event.target.checked)}/> Rozlišovať veľkosť písmen</label>
+        <span aria-live="polite">{matches.length} výskytov {searchStatus}</span>
+        <button type="button" disabled={!matches.length} onClick={findNext}>Ďalší</button>
+        <button type="button" disabled={!matches.length} onClick={()=>replaceMatches(false)}>Nahradiť</button>
+        <button type="button" disabled={!matches.length} onClick={()=>replaceMatches(true)}>Nahradiť všetko</button>
+        <button type="button" onClick={()=>setSearchOpen(false)}>Zavrieť</button>
+      </div>}
       {linkOpen && editor && <div className={styles.linkBar}>
         <label htmlFor="article-tiptap-link">Odkaz</label>
         <input id="article-tiptap-link" value={linkInput} onChange={(event) => {setLinkInput(event.target.value);setLinkError("");}}
@@ -597,12 +638,7 @@ export function AdminTiptapRichTextEditor({
     editorProps: {
       attributes: { id, role: "textbox", "aria-multiline": "true", "aria-label": ariaLabel, "data-editor-ready": "true", "data-placeholder": placeholder },
       handlePaste(view, event) {
-        // Never import arbitrary clipboard HTML into the editorial JSON model.
-        const plain = event.clipboardData?.getData("text/plain");
-        if (plain === undefined) return false;
-        const { from, to } = view.state.selection;
-        view.dispatch(view.state.tr.insertText(plain.replace(/\r\n?/g, "\n"), from, to));
-        return true;
+        return pasteArticleClipboard(view,event,{allowHeadings,allowQuotes});
       },
     },
     onFocus({ editor: focused }) {
