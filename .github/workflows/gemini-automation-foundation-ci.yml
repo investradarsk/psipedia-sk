@@ -37,6 +37,8 @@ jobs:
       - run: npm ci
       - name: Direct worker offline
         run: node --check scripts/gemini-direct-agent.mjs && node --test tests/gemini-external-worker-offline.test.mjs
+      - name: All 22 native draft creation paths (isolated SQLite, no paid calls)
+        run: node --experimental-strip-types --experimental-loader ./tests/admin-events-loader.mjs --test tests/gemini-direct-d1.test.mjs
       - name: Production build
         run: npm run build
       - name: Runtime secret contract
