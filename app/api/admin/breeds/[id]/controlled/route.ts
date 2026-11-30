@@ -1,8 +1,8 @@
 import { env } from "cloudflare:workers";
 import { getAdminApiUser, requireAdminMutation, unauthorizedAdminResponse } from "@/lib/admin-auth";
-import { getManagedBreed } from "@/lib/breed-store";
+import { getManagedBreed, saveManagedBreedCombined, type ManagedBreedInput } from "@/lib/breed-store";
 import {
-  getBreedControlledState, saveBreedControlledFromAdmin,
+  getBreedControlledState, prepareCombinedBreedControlledEdit,
   type ControlledBreedBindings,
 } from "@/lib/notion-breed-workcopy-controlled";
 
@@ -49,11 +49,14 @@ export async function PUT(request:Request,{params}:Props) {
     if (!body || !Number.isSafeInteger(body.expectedRevision) ||
         !body.changes || typeof body.changes!=="object" || Array.isArray(body.changes))
       return Response.json({error:"Neplatná revízia alebo zmenené polia."},{status:400});
-    const state=await saveBreedControlledFromAdmin({
-      database:bindings.DB,bindings,breedId:id,
-      expectedRevision:body.expectedRevision as number,
-      changes:body.changes as Record<string,unknown>,
-    });
+    const before=await getManagedBreed(id);
+    if(!before)return Response.json({error:"Plemeno sa nenašlo."},{status:404});
+    const prepared=await prepareCombinedBreedControlledEdit({database:bindings.DB,bindings,breedId:id,
+      expectedRevision:body.expectedRevision,changes:body.changes,canonicalPatch:{}});
+    if(prepared.controlled)await saveManagedBreedCombined({database:bindings.DB,before,
+      patch:prepared.canonicalPatch as ManagedBreedInput,fields:Object.keys(prepared.canonicalPatch),
+      actor:auth.user.email,expectedRevision:before.updatedAt,reviewOnSave:false,controlledStatements:prepared.statements});
+    const state=await getBreedControlledState({database:bindings.DB,bindings,breedId:id});
     return Response.json(state,{headers:{"cache-control":"no-store"}});
   }catch(error){return failed(error);}
 }
