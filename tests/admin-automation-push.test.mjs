@@ -131,7 +131,7 @@ test("Notion observer uses deterministic scheduledTime, no blind NO_CHANGE", () 
   assert.match(src, /counts.created === undefined && counts.updated === undefined/);
   const worker = read("worker/index.ts");
   assert.match(worker, /observeScheduledAutomation/);
-  assert.match(worker, /notionEventsHelpEnabled/);
+  assert.doesNotMatch(worker, /notionEventsHelpEnabled/);
 });
 test("push queue is bounded and category suppression persists as terminal delivery", () => {
   const src = read("lib/admin-push.ts");

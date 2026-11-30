@@ -239,14 +239,14 @@ test("five-minute admin push and isolated per-minute Facebook publishing preserv
   assert.match(worker,/getUTCMinutes\(\) === 0/);
   const fastBranch=worker.slice(worker.indexOf("if (!isFullHourlyScheduledSweep(controller))"),worker.indexOf("const [summary, editorial"));
   assert.match(fastBranch,/runScheduledAdminPush\(env\)/);
-  // The direct Gemini queue runs before the fast path, never via the retired local worker.
-  assert.match(fastBranch,/observeScheduledAutomation/);
-  assert.match(fastBranch,/runNotionDirectoryBootstrapSweep/);
-  assert.match(fastBranch,/runNotionEshopBootstrapSweep/);
+  // The direct Gemini queue runs before the fast path; profile sync is retired.
+  assert.doesNotMatch(fastBranch,/observeScheduledAutomation/);
+  assert.doesNotMatch(fastBranch,/runNotionDirectoryBootstrapSweep/);
+  assert.doesNotMatch(fastBranch,/runNotionEshopBootstrapSweep/);
   assert.doesNotMatch(fastBranch,/runGeminiManualBackgroundSweep/);
   assert.match(worker,/await sweepExternalGemini\(/);
   assert.match(fastBranch,/return;/);
-  assert.match(fastBranch,/runNotionDirectoryBootstrapSweep/);
+  assert.doesNotMatch(fastBranch,/runNotionDirectoryBootstrapSweep/);
   assert.doesNotMatch(
     fastBranch,
     /runNotion(?:Article|Breed|Event|Directory)SyncSweep|runEditorialNotificationSweep|runPartnerNotificationSweep/,

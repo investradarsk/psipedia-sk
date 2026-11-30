@@ -16,7 +16,7 @@ test("step 16: app settings and Notion settings keep original functional compone
   assert.match(notion, /<AdminNotionWorkspace initialTab="fields"/);
   const workspace = read("components/admin-notion-sync-overview.tsx");
   assert.match(workspace, /<AdminNotionFieldSettings/);
-  assert.match(workspace, /<AdminNotionManualTransfer/);
+  assert.doesNotMatch(workspace, /<AdminNotionManualTransfer/);
   assert.match(pwa, /onClick=\{enableNotifications\}/);
   assert.match(pwa, /onClick=\{disableNotifications\}/);
   assert.match(pwa, /onClick=\{sendTestNotification\}/);

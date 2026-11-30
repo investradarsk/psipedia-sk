@@ -33,7 +33,7 @@ test("step 11: editor has one page title and keeps saving, Notion, lifecycle and
   assert.match(src, /<EditorWorkspace/);
   assert.match(src, /<EditorActionBar/);
   assert.match(src, /data-admin-event-more-actions/);
-  assert.match(src, /<AdminNotionProfileImportButton scope="events"/);
+  assert.doesNotMatch(src, /<AdminNotionProfileImportButton scope="events"/);
   assert.match(src, /<AdminRecordLifecycleActions kind="events"/);
   assert.match(src, /status === "draft" && <AdminActionButton type="submit" form="event-editor-v3-form"/);
   assert.match(src, /onClick=\{\(\) => void save\("published"\)\}/);

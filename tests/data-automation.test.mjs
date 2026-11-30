@@ -453,7 +453,7 @@ test("13. scheduled job keeps Gemini and quality search but disables older Tavil
   assert.doesNotMatch(fastBranch, /runGeminiManualBackgroundSweep\(/);
   assert.doesNotMatch(fastBranch, /runDataAutomationSweep\(|runDataAutomationDiscoverySweep\(/);
   assert.match(fastBranch, /return;/);
-  assert.match(fastBranch, /runNotionDirectoryBootstrapSweep/);
+  assert.doesNotMatch(fastBranch, /runNotionDirectoryBootstrapSweep/);
   assert.doesNotMatch(fastBranch, /runNotion(?:Article|Breed|Event|Directory)SyncSweep|runEditorialNotificationSweep|runPartnerNotificationSweep/);
   assert.match(runner, /DATA_AUTOMATION_MAX_SOURCES_PER_SWEEP = 8/);
   assert.match(runner, /for \(const source of sources\)/);

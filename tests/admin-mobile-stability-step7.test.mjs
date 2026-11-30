@@ -49,6 +49,6 @@ test("step 7: secondary breed actions stay in the viewport on 320px phones", () 
   assert.match(css, /width: min\(340px, calc\(100dvw - 24px - env\(safe-area-inset-left\) - env\(safe-area-inset-right\)\)\)/);
   assert.match(css, /overflow-y: auto;/);
   assert.match(source, /data-breed-more-actions/);
-  assert.match(source, /<AdminNotionProfileImportButton scope="breeds"/);
+  assert.doesNotMatch(source, /<AdminNotionProfileImportButton scope="breeds"/);
   assert.match(source, /<AdminRecordLifecycleActions kind="breeds"/);
 });

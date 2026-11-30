@@ -54,7 +54,7 @@ test("step 15: Notion and technical tools retain the original destinations", () 
   assert.match(notion, /<AdminNotionWorkspace initialTab="issues"/);
   const workspace = read("components/admin-notion-sync-overview.tsx");
   assert.match(workspace, /<AdminNotionSyncOverview view="issues"/);
-  assert.match(workspace, /<AdminNotionDataQualityAudit/);
+  assert.doesNotMatch(workspace, /<AdminNotionDataQualityAudit/);
   assert.match(layout, /import "\.\/admin-operations-step15\.css";/);
 });
 

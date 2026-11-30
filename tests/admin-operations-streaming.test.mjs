@@ -15,9 +15,8 @@ test("operations shell streams queue and independent unread-bell summary", () =>
   assert.match(handler, /<AdminOperationsContent attentionPromise=\{attentionPromise\}/);
   assert.match(source, /async function AdminOperationsContent/);
   assert.match(source, /const attention = await attentionPromise/);
-  assert.match(source, /async function AdminNotionAlertsPanel/);
-  assert.match(source, /<Suspense fallback=\{<p role="status" className="admin-panel">Načítavam upozornenia synchronizácie/);
-  assert.match(source, /<AdminNotionAlertsPanel promise=\{notionAlertsPromise\}/);
+  assert.doesNotMatch(source, /async function AdminNotionAlertsPanel/);
+  assert.doesNotMatch(source, /<AdminNotionAlertsPanel promise=\{notionAlertsPromise\}/);
   assert.doesNotMatch(source, /const \[attention, notionAlerts\] = await Promise\.all/);
   assert.match(source, /id="centrum-pozornosti"/);
   assert.match(source, /<AdminAttentionQueue[\s\S]*?page=\{attention\}/);

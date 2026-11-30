@@ -27,7 +27,7 @@ test("Work P2: breed edit has one accessible page heading and one published save
   assert.match(src, /type="submit" form="breed-canonical-editor-form"/);
   assert.match(src, /onClick=\{\(\)=>void save\("published"\)\}/);
   assert.doesNotMatch(src, /Uložiť a aktualizovať/);
-  assert.match(src, /<AdminNotionProfileImportButton scope="breeds"/);
+  assert.doesNotMatch(src, /<AdminNotionProfileImportButton scope="breeds"/);
   assert.match(src, /<AdminRecordLifecycleActions kind="breeds"/);
   assert.match(src, /expectedUpdatedAt/);
   const css = read("components/admin-breed-editor.module.css");
