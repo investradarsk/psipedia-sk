@@ -2,7 +2,6 @@ import { env } from "cloudflare:workers";
 import { requireAdminMutation, unauthorizedAdminResponse } from "@/lib/admin-auth";
 import { confirmHelpSourceManually, type HelpSourceEntityType } from "@/lib/help-source-daily-check";
 import { endHelpSourceCase, HelpSourceDecisionConflict } from "@/lib/admin-help-source-decision";
-import { syncSavedNotionRecord, type TargetedNotionSaveBindings } from "@/lib/notion-targeted-admin-save";
 
 export const dynamic = "force-dynamic";
 
@@ -51,12 +50,7 @@ export async function PATCH(request: Request, { params }: RouteProps) {
     if (body.action === "CONFIRM_ACTIVE") {
       const confirmed = await confirmHelpSourceManually(db, type as HelpSourceEntityType, id, new Date(), checkedAt);
       if (!confirmed) throw new HelpSourceDecisionConflict();
-      const notionFieldSync = type === "ADOPTION"
-        ? await syncSavedNotionRecord({
-          bindings: env as unknown as TargetedNotionSaveBindings, agenda: "adoptions", entityId: id,
-        })
-        : "unlinked";
-      return Response.json({ ok: true, status: "ACTIVE", notionFieldSync }, {
+      return Response.json({ ok: true, status: "ACTIVE" }, {
         headers: { "cache-control": "no-store" },
       });
     }
@@ -66,11 +60,7 @@ export async function PATCH(request: Request, { params }: RouteProps) {
       actorEmail: auth.user.email, requestId: request.headers.get("cf-ray"),
       checkedAt,
     });
-    const notionFieldSync = await syncSavedNotionRecord({
-      bindings: env as unknown as TargetedNotionSaveBindings,
-      agenda: type === "ADOPTION" ? "adoptions" : "lost-found", entityId: id,
-    });
-    return Response.json({ ok: true, status, notionFieldSync }, {
+    return Response.json({ ok: true, status }, {
       headers: { "cache-control": "no-store" },
     });
   } catch (error) {
