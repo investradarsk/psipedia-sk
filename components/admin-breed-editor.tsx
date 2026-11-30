@@ -1,16 +1,13 @@
 "use client";
 
-import { useAdminNotionSaveWarning } from "@/components/admin-notion-save-warning";
 
 import { AdminReviewCheckbox } from "@/components/admin-review-checkbox";
 
 
-import { AdminEditorSyncReceipt } from "@/components/admin-editor-sync-status";
 
 import { AdminEditorSectionPager } from "@/components/admin-editor-section-pager";
 import { AdminRecordLifecycleActions } from "@/components/admin-record-lifecycle-actions";
 import { useProfileEditorSectionPager } from "@/components/admin-profile-editor-section-pager";
-import { AdminNotionProfileImportButton } from "@/components/admin-notion-profile-import-button";
 import { responsiveMediaSrcSet } from "@/lib/responsive-media";
 import {AdminSingleImageUpload} from "@/components/admin-single-image-upload";
 import {adminSelectedImage} from "@/lib/admin-selected-image";
@@ -90,7 +87,6 @@ const subscribeToHydration=()=>()=>{};
 export function AdminBreedEditor({ breed, initialReview=null, returnHref = "/admin/plemena" }: { breed?: ManagedBreed; initialReview?:{reviewed:boolean;reviewedAt:string}|null; options: BreedEditorOptions; returnHref?: string }) {
   const router = useRouter();
   const [review,setReview]=useState(initialReview);
-  const notionSaveWarning = useAdminNotionSaveWarning();
   const hydrated=useSyncExternalStore(subscribeToHydration,()=>true,()=>false);
   const [form,setCanonicalForm]=useState({
     name:breed?.name??"",slug:breed?.slug??"",status:breed?.status??"draft",image:breed?.image??"",imageKey:breed?.imageKey??"",
@@ -116,7 +112,6 @@ export function AdminBreedEditor({ breed, initialReview=null, returnHref = "/adm
   const [uploading,setUploading]=useState(false);
   const uploadPending = useRef(false);
   const [message,setMessage]=useState("");
-  const [lastNotionReceipt, setLastNotionReceipt] = useState<string>();
   const [error,setError]=useState("");
   const [activeBreedSection,setActiveBreedSection]=useState("breed-overview");
   const chooseBreedSection = useProfileEditorSectionPager(activeBreedSection, setActiveBreedSection);
@@ -127,7 +122,6 @@ export function AdminBreedEditor({ breed, initialReview=null, returnHref = "/adm
     () => emptyBreedControlledValues() as BreedControlledValues);
   const [controlledRevision,setControlledRevision]=useState<number|null>(null);
   const [controlledDirtyKeys,setControlledDirtyKeys]=useState<string[]>([]);
-  const [controlledPendingKeys,setControlledPendingKeys]=useState<string[]>([]);
   const [controlledLoading,setControlledLoading]=useState(Boolean(breed));
   const [controlledError,setControlledError]=useState("");
   useEffect(()=>{
@@ -141,7 +135,6 @@ export function AdminBreedEditor({ breed, initialReview=null, returnHref = "/adm
       if (controller.signal.aborted) return;
       setControlled(data.values);
       setControlledRevision(data.revision);
-      setControlledPendingKeys(data.pendingKeys??[]);
       setControlledError("");
     }).catch((error:unknown)=>{
       if (!controller.signal.aborted)
@@ -232,22 +225,20 @@ export function AdminBreedEditor({ breed, initialReview=null, returnHref = "/adm
       changedFieldKeys.push("family");
     const submittedControlledKeys=[...controlledDirtyKeys];
     const submittedControlled=Object.fromEntries(submittedControlledKeys.map(key=>[key,controlled[key]]));
-    const lockWithSave = breed && review && !review.reviewed && (changedFieldKeys.length > 0 || submittedControlledKeys.length > 0) ? await notionSaveWarning.choose() : false;
-    if (lockWithSave === null) return;
     savePendingRef.current=true;
     setSaving(true);setError("");setMessage("");
     try{
       const response=await fetch(breed?`/api/admin/breeds/${breed.id}`:"/api/admin/breeds",{
         method:breed?"PUT":"POST",headers:{"content-type":"application/json"},
-        body:JSON.stringify({...form,fciNumber:form.fciNumber?Number(form.fciNumber):null,validStandardDate:form.validStandardDate||null,importKey:form.importKey||null,status,family:form.children,healthRisks:lines(form.healthRisks),goodFor:lines(form.goodFor),consider:lines(form.consider),sources:form.sources.filter((item)=>item.label.trim()||item.url.trim()),...(breed?{expectedUpdatedAt,changedFieldKeys,...(review?{reviewOnSave:!review.reviewed&&lockWithSave,expectedControlledRevision:controlledRevision,controlledChanges:submittedControlled}:{})}:{})})
+        body:JSON.stringify({...form,fciNumber:form.fciNumber?Number(form.fciNumber):null,validStandardDate:form.validStandardDate||null,importKey:form.importKey||null,status,family:form.children,healthRisks:lines(form.healthRisks),goodFor:lines(form.goodFor),consider:lines(form.consider),sources:form.sources.filter((item)=>item.label.trim()||item.url.trim()),...(breed?{expectedUpdatedAt,changedFieldKeys,expectedControlledRevision:controlledRevision,controlledChanges:submittedControlled}:{})})
       });
-      const data=await response.json() as {breed?:ManagedBreed;error?:string;rejectedDirtyFields?:string[];notionEditorialWriteback?:{status:string;code?:string};review?:{reviewed:boolean;reviewedAt:string}|null;controlled?:BreedControlledResponse|null};
+      const data=await response.json() as {breed?:ManagedBreed;error?:string;rejectedDirtyFields?:string[];review?:{reviewed:boolean;reviewedAt:string}|null;controlled?:BreedControlledResponse|null};
       if(!response.ok||!data.breed)throw new Error(data.error||"Plemeno sa nepodarilo uložiť.");
       setExpectedUpdatedAt(data.breed.updatedAt);
       if(data.review)setReview(data.review);
-      if(review&&data.controlled){
+      if(data.controlled){
         const saved=data.controlled;
-        setControlledRevision(saved.revision);setControlledPendingKeys(saved.pendingKeys??[]);
+        setControlledRevision(saved.revision);
         if(formEditRevisionRef.current===submittedRevision){setControlled(saved.values);setControlledDirtyKeys([]);}
         setControlledError("");
       }
@@ -269,58 +260,13 @@ export function AdminBreedEditor({ breed, initialReview=null, returnHref = "/adm
         }
         baseFormRef.current=revised as unknown as typeof form;
       } else baseFormRef.current=submittedForm;
-      const aliases=review&&data.controlled?{fciGroup:data.breed.fciGroup,fciSectionNumber:data.breed.fciSectionNumber,size:data.breed.size}:{};
+      const aliases=data.controlled?{fciGroup:data.breed.fciGroup,fciSectionNumber:data.breed.fciSectionNumber,size:data.breed.size}:{};
       if(formEditRevisionRef.current===submittedRevision){
         baseFormRef.current={...baseFormRef.current,...aliases};
         setCanonicalForm(current=>({...current,...aliases,status:data.breed!.status}));
       }else setCanonicalForm(current=>({...current,status:data.breed!.status}));
-      let controlledSaveFailed=false;
-      let controlledHasPending=!review&&controlledPendingKeys.length>0;
-      if (breed && submittedControlledKeys.length && !review) {
-        if (controlledRevision===null) {
-          controlledSaveFailed=true;
-          setControlledError("Kontrolované údaje neboli načítané. Ostatné údaje sú uložené.");
-        } else {
-          try {
-            const controlledResponse=await fetch(`/api/admin/breeds/${breed.id}/controlled`,{
-              method:"PUT",headers:{"content-type":"application/json"},
-              body:JSON.stringify({expectedRevision:controlledRevision,changes:submittedControlled}),
-            });
-            const result=await controlledResponse.json() as BreedControlledResponse;
-            if (!controlledResponse.ok)
-              throw Error(result.error??"Kontrolované údaje sa neuložili.");
-            setControlledRevision(result.revision);
-            setControlledPendingKeys(result.pendingKeys??[]);
-            controlledHasPending=Boolean(result.pendingKeys?.length);
-            const rejected=result.rejectedKeys??[];
-            if (formEditRevisionRef.current===submittedRevision)
-              setControlledDirtyKeys(current=>current.filter(key=>
-                !submittedControlledKeys.includes(key)||rejected.includes(key)));
-            if (rejected.length) {
-              controlledSaveFailed=true;
-              setControlledError(`Niektoré kontrolované hodnoty nie sú platné: ${rejected.join(", ")}.`);
-            } else setControlledError("");
-          }catch(caught) {
-            controlledSaveFailed=true;
-            setControlledError(caught instanceof Error?caught.message:"Kontrolované údaje sa neuložili.");
-          }
-        }
-      }
-      if (!controlledSaveFailed && !(data.rejectedDirtyFields?.length)) {
-        if (formEditRevisionRef.current === submittedRevision) setDirty(false);
-      }
-      const notionStatus=data.notionEditorialWriteback?.status;
-      setLastNotionReceipt(notionStatus);
-      const notionPending=notionStatus==="pending" ||
-        notionStatus==="workcopy-inactive" ||
-        notionStatus==="not-linked" || notionStatus==="disabled";
-      setMessage(data.rejectedDirtyFields?.length
-        ? "Časť polí sa uložila, tieto polia čakajú na opravu: "+data.rejectedDirtyFields.join(", ")
-        : controlledSaveFailed
-          ? "Pôvodný profil je uložený; zmeny kontrolovaných polí si vyžadujú opakovanie."
-        : notionPending || controlledHasPending
-          ? "Plemeno je uložené v Admine, ale prenos do Notionu zatiaľ nie je potvrdený."
-          : status==="published"?"Plemeno je publikované v atlase.":"Koncept je uložený.");
+      if (!rejectedDirtyFields.length && formEditRevisionRef.current===submittedRevision) setDirty(false);
+      setMessage(status==="published"?"Plemeno je publikované v atlase.":"Koncept je uložený.");
       if(!breed){allowNavigationRef.current=true;router.replace(`/admin/plemena/${data.breed.id}`);}
     }catch(e){setError(e instanceof Error?e.message:"Plemeno sa nepodarilo uložiť.");}
     finally{savePendingRef.current=false;setSaving(false);}
@@ -393,7 +339,7 @@ export function AdminBreedEditor({ breed, initialReview=null, returnHref = "/adm
   });
   const publicSourceName=(key:keyof typeof publicReceipt.sources)=>{
     const value=publicReceipt.sources[key] as string;
-    return value==="controlled"?"Nové pole · Admin / Notion"
+    return value==="controlled"?"Štruktúrované pole · Admin"
       :value==="fci"?"FCI štandard · záložná hodnota"
       :value==="legacy"?"Pôvodné pole profilu"
       :"Nevyplnené";
@@ -463,16 +409,12 @@ export function AdminBreedEditor({ breed, initialReview=null, returnHref = "/adm
       closeLabel={returnHref.startsWith("/admin/kvalita/seo?") ? "Späť na SEO audit" : "Späť na plemená"}
       actions={<EditorActionBar
         dirty={dirty} pending={saving} uploading={uploading}
-        sync={<AdminEditorSyncReceipt status={lastNotionReceipt} scope="Posledný prenos redakčných polí" />}
         secondary={
           <details className={styles.moreActions} data-breed-more-actions>
             <summary>Ďalšie akcie</summary>
             <div className={styles.moreActionsPanel}>
               <AdminActionButton variant="neutral" onClick={()=>chooseBreedSection("breed-fci")}>Prejsť na FCI štandard</AdminActionButton>
               {breed && <>
-                <AdminNotionProfileImportButton scope="breeds" profileId={breed.id}
-                  dirty={dirty} disabled={saving || uploading} />
-                <small>Načítanie z Notionu nahradí údaje v editore. Neuložené zmeny by sa stratili.</small>
                 <AdminRecordLifecycleActions kind="breeds" recordId={breed.id} status={form.status} disabled={saving || uploading} returnHref={returnHref}
                   onUnpublished={(_next,updatedAt) => { setCanonicalForm(current=>({...current,status:"draft"})); if(updatedAt)setExpectedUpdatedAt(updatedAt); }} />
               </>}
@@ -498,7 +440,6 @@ export function AdminBreedEditor({ breed, initialReview=null, returnHref = "/adm
     <form id="breed-canonical-editor-form" inert={saving} aria-busy={saving} noValidate className={`admin-breed-editor ${styles.editorForm}`} data-admin-breed-editor-ready={hydrated ? "true" : "false"} onSubmit={(event)=>{event.preventDefault();void save(form.status==="published"?"published":"draft");}}>
     <AdminFormFeedback message={message} error={error} pending={saving} errorClassName="admin-form-error" successClassName="admin-flash" />
     {review&&breed&&<AdminReviewCheckbox key={String(review.reviewed)+review.reviewedAt} entityType="BREED" entityId={breed.id} initialReviewed={review.reviewed} initialReviewedAt={review.reviewedAt} showDate disabled={saving||dirty} onReviewChange={setReview}/>}
-    {notionSaveWarning.dialog}
     <div className={styles.editorTopbar}>
       <div>
         <strong>{breed ? "Plemeno #" + breed.id : "Nový profil plemena"}</strong>
@@ -558,9 +499,6 @@ export function AdminBreedEditor({ breed, initialReview=null, returnHref = "/adm
           </div>
           {controlledLoading && <AdminHelpText>Načítavam číselné a výberové údaje…</AdminHelpText>}
           {controlledError && <p role="alert" className={styles.validation}>{controlledError}</p>}
-          {controlledPendingKeys.length>0 && <p role="status" className={styles.validation}>
-            Čaká na potvrdenie v Notione: {controlledPendingKeys.length} polí.
-          </p>}
           <details className={styles.legacyInfo} data-breed-public-provenance>
             <summary>Verejné údaje a ich skutočný zdroj</summary>
             {controlledError ? <p role="alert">Kontrolované polia sa nenačítali; zdroj verejnej hodnoty teraz nie je možné spoľahlivo určiť.</p>
@@ -586,7 +524,7 @@ export function AdminBreedEditor({ breed, initialReview=null, returnHref = "/adm
                     typeof controlled.fciSectionSelect==="string"&&controlled.fciSectionSelect
                       ? controlled.fciSectionSelect : form.fciSectionNumber,form.fciSection)}
                   <small style={{display:"block"}}>Zdroj: {publicReceipt.sources.fciSection==="controlled"
-                    ? "Nové pole · Admin / Notion" : "FCI zaradenie · pôvodný profil"}</small>
+                    ? "Štruktúrované pole · Admin" : "FCI zaradenie · pôvodný profil"}</small>
                 </dd></div></dl>
                 {incompleteNewFields.length>0 ? <p role="status">
                   Nové číselné polia nie sú úplné: {incompleteNewFields.join(", ")}.
@@ -624,7 +562,7 @@ export function AdminBreedEditor({ breed, initialReview=null, returnHref = "/adm
             {review&&form.fciGroup===0&&<option value={0}>Nevyplnené</option>}{FCI_GROUP_OPTIONS.map(([number,label])=><option key={number} value={number}>{number}. {label}</option>)}</select></div>
           <label className="admin-field"><span>FCI sekcia</span><input value={form.fciSection} onChange={e=>change("fciSection",e.target.value)} /></label>
           {breed && !controlledLoading && controlledRevision===null && <p role="status" className={styles.validation}>
-            Štruktúrované údaje zatiaľ nie sú pre tento profil prepojené s Notionom. Dostupné sú pôvodné polia; údaje zostanú v Admine.
+            Štruktúrované údaje sa nepodarilo načítať z databázy. Dostupné sú pôvodné polia.
             {controlledError ? " "+controlledError : ""}
           </p>}
         </div>}
@@ -757,8 +695,8 @@ export function AdminBreedEditor({ breed, initialReview=null, returnHref = "/adm
           <label className="admin-field"><span>Meta popis</span><textarea rows={3} value={form.seo.description??""} onChange={e=>change("seo",{...form.seo,description:e.target.value})}/></label>
         </div>
         <AdminHelpText>{form.status === "published"
-          ? "Tlačidlo Uložiť zmeny uloží upravené údaje publikovaného profilu. Import z Notionu a stiahnutie z publikovania nájdeš v ponuke Ďalšie akcie."
-          : "Uložiť koncept ponechá profil nezverejnený. Publikovať profil uloží zmeny a nastaví jeho verejný stav. Import z Notionu je v ponuke Ďalšie akcie."}</AdminHelpText>
+          ? "Tlačidlo Uložiť zmeny uloží upravené údaje publikovaného profilu. Stiahnutie z publikovania nájdeš v ponuke Ďalšie akcie."
+          : "Uložiť koncept ponechá profil nezverejnený. Publikovať profil uloží zmeny a nastaví jeho verejný stav."}</AdminHelpText>
       </div>
     </AdminEditorSection>
 
