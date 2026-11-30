@@ -237,3 +237,20 @@ test("CONTINUOUS: a new empty heading still maps to its precise editor node", ()
   assert.equal(last.text, "");
   assert.equal(positions.get(last.id), doc.content.length - 1);
 });
+
+test("Word heading split preserves marked selection, order, native widget and unique IDs", () => {
+  const input = fixture();
+  const doc = articleToCanonicalContinuousDocument(input);
+  const i = doc.content.findIndex(n=>n.attrs?.sourceBlockId==="t1");
+  const original = doc.content[i];
+  doc.content.splice(i,1,
+    {...original,content:[{type:"text",text:"Before"}]},
+    {type:"heading",attrs:{...original.attrs,level:2,textAlign:"center"},content:[{type:"text",text:"Selected",marks:[{type:"fontSize",attrs:{value:26}},{type:"bold"}]}]},
+    {...original,content:[{type:"text",text:"After"}]});
+  const result = convert(doc,input);
+  assert.deepEqual(result.blocks.slice(0,3).map(b=>b.type),["text","h2","text"]);
+  assert.equal(result.blocks[1].richText.content[0].content[0].marks[0].value,26);
+  assert.equal(new Set(result.blocks.map(b=>b.id)).size,result.blocks.length);
+  assert.deepEqual(result.blocks.slice(3),input.blocks.slice(1));
+  assert.deepEqual(convert(articleToCanonicalContinuousDocument(result),result).blocks,result.blocks);
+});
