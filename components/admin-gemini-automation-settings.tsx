@@ -10,7 +10,7 @@ import type { GeminiQueuedJob } from "@/lib/gemini-automation-background-queue";
 import type { GeminiRecentRun } from "@/lib/gemini-automation-admin-store";
 import type { GeminiGlobalControl } from "@/lib/gemini-global-control";
 import styles from "./admin-gemini-automation.module.css";
-import { AdminGeminiNotionDrafts } from "./admin-gemini-canonical-drafts-lazy";
+import { AdminGeminiNativeDrafts } from "./admin-gemini-canonical-drafts-lazy";
 import { AdminGeminiQuickSettings } from "./admin-gemini-quick-settings";
 import { geminiSchedulePresentation, nextVisibleGeminiSchedule } from "@/lib/gemini-schedule-presentation";
 
@@ -82,6 +82,7 @@ function GeminiSettingsCard({ initial, available, externalEnabled, scheduledEnab
   const [pilotResult, setPilotResult] = useState<PilotResult | null>(null);
   const requestLocked = useRef(false);
   const router = useRouter();
+  const [conceptCount,setConceptCount] = useState(initialConceptCount);
   const canManuallyRun = externalEnabled || setting.section === "directory" || setting.section === "events";
   const unsavedChanges = setting.enabled !== enabled ||
     setting.cadenceMinutes !== cadenceMinutes || setting.weeklyDay !== weeklyDay ||
@@ -277,12 +278,12 @@ function GeminiSettingsCard({ initial, available, externalEnabled, scheduledEnab
       {(canManuallyRun || setting.section === "help") && (
         <div className={styles.pilot}>
           <strong>{externalEnabled ? "Spustiť externého Gemini pracovníka" : "Manuálne spustenie Gemini"}</strong>
-          <p>{externalEnabled ? "GitHub Actions · úlohy sa radia do poradovníka a spúšťajú po jednej · najviac 5 konceptov na beh · zápis iba do Notionu · platený režim musí byť povolený na GitHube." : "Reálne Gemini API volanie · max. 5 kandidátov · môže vytvoriť koncepty · nič automaticky nepublikuje."}</p>
+          <p>{externalEnabled ? "GitHub Actions · úlohy sa radia do poradovníka a spúšťajú po jednej · najviac 5 konceptov na beh · zápis konceptov priamo do D1 · platený režim musí byť povolený na GitHube." : "Reálne Gemini API volanie · max. 5 kandidátov · môže vytvoriť koncepty · nič automaticky nepublikuje."}</p>
           {!globalRunning && <p role="status">Manuálne vyhľadávanie je blokované hlavným STOP alebo počas obnovy prevádzky.</p>}
           {!setting.saved && <p>Pred spustením najprv ulož nastavenia tejto karty.</p>}
           {!canManuallyRun && <p>Pre túto kategóriu musí byť povolený externý Gemini pracovník.</p>}
           {unsavedChanges && setting.saved && <p>Najprv ulož zmenené nastavenia.</p>}
-          {confirming && <p role="alert">{externalEnabled ? "Potvrď zaradenie do poradovníka. Ak je platený režim na GitHube povolený, po uvoľnení pracovníka sa automaticky vykonajú platené Gemini volania a môžu vzniknúť koncepty v Notione." : "Potvrď spustenie: vykoná sa jedno platené API volanie a môžu vzniknúť nepublikované koncepty."}</p>}
+          {confirming && <p role="alert">{externalEnabled ? "Potvrď zaradenie do poradovníka. Ak je platený režim na GitHube povolený, po uvoľnení pracovníka sa automaticky vykonajú platené Gemini volania a môžu vzniknúť koncepty priamo v Admine." : "Potvrď spustenie: vykoná sa jedno platené API volanie a môžu vzniknúť nepublikované koncepty."}</p>}
           <div className={styles.pilotActions}>
             <button type="button" className={styles.runButton}
               disabled={!canPilot} onClick={onPilotClick}>
@@ -472,7 +473,7 @@ function GeminiQueue({ jobs, currentTime }: { jobs: readonly GeminiQueuedJob[]; 
 
 export function AdminGeminiAutomationSettings({
   sections, settings, available, initialHistoryAvailable, initialQueueAvailable,
-  externalEnabled, queueEnabled, scheduledEnabled, control, initialJobs, recentRuns, initialSelectedKey, initialDraftId,
+  externalEnabled, queueEnabled, scheduledEnabled, control, initialJobs, recentRuns, initialSelectedKey, initialDraftId, initialConceptCount,
 }: {
   sections: readonly { key: GeminiSectionKey; label: string }[];
   settings: readonly GeminiSettingView[];
@@ -487,6 +488,7 @@ export function AdminGeminiAutomationSettings({
   recentRuns: readonly GeminiRecentRun[];
   initialSelectedKey?: string;
   initialDraftId?: string;
+  initialConceptCount: number | null;
 }) {
   const [remote, setRemote] = useState<{
     settings: readonly GeminiSettingView[];
@@ -552,9 +554,10 @@ export function AdminGeminiAutomationSettings({
         const data = await response.json() as {
           settings?: GeminiSettingView[]; jobs?: GeminiQueuedJob[];
           runs?: GeminiRecentRun[]; control?: GeminiGlobalControl;
-          historyAvailable?: boolean; queueAvailable?: boolean;
+          historyAvailable?: boolean; queueAvailable?: boolean; conceptCount?: number | null;
         };
         if (!cancelled) {
+          if (data.conceptCount !== undefined) setConceptCount(data.conceptCount);
           if (Array.isArray(data.settings) || Array.isArray(data.jobs) || Array.isArray(data.runs)) {
             setRemote((previous) => ({
               settings: Array.isArray(data.settings) ? data.settings : previous?.settings ?? settings,
@@ -663,7 +666,7 @@ export function AdminGeminiAutomationSettings({
         <p>Externý pracovník: {externalEnabled ? "povolený konfiguráciou Cloudflare" : "vypnutý konfiguráciou Cloudflare"}.
           {" "}Plánovaný dispatch: {scheduledEnabled ? "povolený konfiguráciou" : "vypnutý konfiguráciou"}.
           {" "}Platený prepínač na GitHube: stav nie je cez túto administráciu overiteľný; aj po obnove zostáva nadradený.</p>
-        <p>STOP neruší bežiace Notion zápisy ani koncepty. Čakajúce schválenia sa pri STOP označia ako zrušené a po obnove sa nespustia bez nového ručného potvrdenia. Zameškané plánované termíny sa preskočia.</p>
+        <p>STOP neruší už uložené koncepty a zastaví ďalšie vytváranie konceptov cez externý zápis. Čakajúce schválenia sa pri STOP označia ako zrušené a po obnove sa nespustia bez nového ručného potvrdenia. Zameškané plánované termíny sa preskočia.</p>
         <button type="button" className="admin-primary-action"
           disabled={!available || !liveControl || controlPending}
           onClick={() => void changeGlobalStop(globalRunning)}>
@@ -684,8 +687,8 @@ export function AdminGeminiAutomationSettings({
         </div>
         <div className={styles.metric}>
           <small>Koncepty na kontrolu</small>
-          <strong>Načítať podľa kategórie</strong>
-          <span>Počet sa zistí až po otvorení konceptov z Notionu</span>
+          <strong>{conceptCount === null ? "Údaje nedostupné" : conceptCount}</strong>
+          <span>Neverejné koncepty priamo z D1</span>
         </div>
         <div className={styles.metric}>
           <small>Posledný zaznamenaný beh</small>
@@ -765,7 +768,7 @@ export function AdminGeminiAutomationSettings({
                   </button>
                 )}
                 {showCategoryDrafts && (
-                  <AdminGeminiNotionDrafts key={selected.stableKey} stableKey={selected.stableKey} nativeOnly
+                  <AdminGeminiNativeDrafts key={selected.stableKey} stableKey={selected.stableKey}
                     deepLinkDraftId={selected.stableKey === initialSelectedKey ? pendingDeepLinkId : undefined} />
                 )}
               </>
