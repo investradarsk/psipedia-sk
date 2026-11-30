@@ -29,7 +29,7 @@ export type ArticleTextAlignment = "left" | "center" | "right";
 
 export type ArticleBlock =
   | { id: string; type: "text"; content: string; richText?: EditorialRichTextDocument; alignment?: ArticleTextAlignment }
-  | { id: string; type: "h2" | "h3"; text: string }
+  | { id: string; type: "h2" | "h3"; text: string; richText?: EditorialRichTextDocument }
   | ({ id: string; type: "image" } & ArticleBlockImage)
   | { id: string; type: "gallery"; images: ArticleBlockImage[] }
   | { id: string; type: "bullet-list" | "numbered-list"; items: string[] }
@@ -158,7 +158,14 @@ export function normalizeArticleBlocks(value: unknown): ArticleBlock[] {
       const content = legacyContent || editorialRichTextPlainText(richText);
       return [{ id, type, content, richText, alignment: safeAlignment(block.alignment) }];
     }
-    if (type === "h2" || type === "h3") return [{ id, type, text: safeText(block.text, 300) }];
+    if (type === "h2" || type === "h3") {
+      const richText = normalizeEditorialRichText(block.richText);
+      const heading = richText?.content[0];
+      const text = safeText(block.text, 300);
+      const compatible = richText?.content.length === 1 && heading?.type === "heading" && heading.level === (type === "h2" ? 2 : 3)
+        && editorialRichTextPlainText(richText) === text;
+      return [{ id, type, text, ...(compatible && richText ? { richText } : {}) }];
+    }
     if (type === "image") {
       const image = safeImage(block);
       return image ? [{ id, type, ...image }] : [{ id, type, url: "", imageKey: null, alt: "", caption: "", credit: "", size: "normal" }];
