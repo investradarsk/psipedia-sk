@@ -5,9 +5,7 @@ import styles from "./admin-notion-data-quality-audit.module.css";
 import Link from "next/link";
 import { AdminNotionDataQualityAudit } from "./admin-notion-data-quality-audit";
 import { AdminNotionFieldSettings } from "./admin-notion-field-settings";
-import type { UnifiedDiagnostics } from "@/lib/notion-unified-diagnostics";
 import type { NotionQueueDiagnostics } from "@/lib/notion-queue-diagnostics";
-import { AdminNotionManualTransfer } from "./admin-notion-manual-transfer";
 
 type DeliveryCase = {
   agenda: "organizations" | "adoptions" | "help-cases" | "lost-found";
@@ -84,7 +82,6 @@ type OverviewResponse = {
   preflight: NotionPreflightRow[];
   checkedAt: string;
   rows: OverviewRow[];
-  unified?: UnifiedDiagnostics;
   queues?: NotionQueueDiagnostics;
 };
 
@@ -237,7 +234,6 @@ export function AdminNotionSyncOverview({ view = "status" }: { view?: "status" |
       {error ? <p role="alert" className="admin-message admin-message--error">{error}</p> : null}
       {loading && !snapshot ? <p role="status">Načítavam evidenciu prepojení…</p> : null}
       {snapshot?.queues ? <QueueDiagnosticsView queues={snapshot.queues} view={view} /> : null}
-      {snapshot?.unified ? <UnifiedJournalView journal={snapshot.unified} view={view} /> : null}
       {snapshot && view === "status" ? (
         <>
           <p className={styles.progress}>Uložené v D1 ≠ doručené do Notionu. Čaká na Notion = otvorený outbox; Synchronizované = len potvrdený konkrétny prenos. Konflikt a trvalé zlyhanie vyžadujú osobitnú kontrolu. Samotné mapovanie ani úspešný beh automatizácie nezaručujú aktuálnu zhodu.</p>
@@ -394,53 +390,11 @@ function QueueDiagnosticsView({queues,view}:{queues:NotionQueueDiagnostics;view:
   </div>;
 }
 
-function UnifiedJournalView({journal,view}:{journal:UnifiedDiagnostics;view:"status"|"issues"}){
-  return <div className={styles.details}>
-    <h3>Synchronizácia V2 – jednotlivé polia</h3>
-    <p>{journal.enabled?"Režim V2 zapnutý":"Režim V2 vypnutý"} · {journal.schemaReady?"SQL evidencia dostupná":"SQL evidencia nedostupná alebo neúplná"}</p>
-    {!journal.schemaReady?<p>Počty nie sú overené. Neznamená to, že neexistujú konflikty.</p>:<>
-      <p className={styles.progress}>Evidencia z D1, nie živé porovnanie s Notionom. Potvrdené polia neznamenajú kompletné overenie celého profilu.</p>
-      {!!journal.historicalNonMirrored&&<p>Historická evidencia nesynchronizovaných polí plemien: {journal.historicalNonMirrored}. Údaje zostávajú uložené v D1; nejde o aktívne prenosy.</p>}
-      {!!journal.manualFences&&<p role="status">Aktívne alebo prerušené manuálne prenosy: {journal.manualFences}. Automatická synchronizácia týchto profilov je blokovaná.</p>}
-      {view==="status"?<div className={styles.tableScroll}><table className={styles.table}>
-        <thead><tr><th>Agenda</th><th>Profily v evidencii</th><th>Potvrdené polia</th><th>Čakajú</th><th>Na kontrolu</th><th>Posledná evidencia</th></tr></thead>
-        <tbody>{journal.rows.map(row=><tr key={row.agenda}><td>{unifiedLabels[row.agenda]}</td><td>{row.profiles}</td><td>{row.synced}</td><td>{row.pending}</td><td>{row.review}</td><td>{formatDate(row.lastRecordedAt)}</td></tr>)}</tbody>
-      </table></div>:journal.issues.length?<div className={styles.tableScroll}><table className={styles.table}>
-        <thead><tr><th>Agenda</th><th>Profil</th><th>Pole</th><th>Stav</th><th>Dôvod</th><th>Posledná evidencia</th><th>Ďalšia kontrola</th></tr></thead>
-        <tbody>{journal.issues.map((issue, index) => (
-          <tr key={issue.agenda + ":" + issue.entityId + ":" + issue.field + ":" + index}>
-            <td>{unifiedLabels[issue.agenda]}</td>
-            <td>
-              {issue.editorHref ? (
-                <Link
-                  href={issue.editorHref}
-                  prefetch={false}
-                  className={styles.editorLink}
-                  aria-label={`Otvoriť editor: ${unifiedLabels[issue.agenda]} #${issue.entityId}`}
-                >
-                  #{issue.entityId}
-                </Link>
-              ) : issue.entityId ? `#${issue.entityId}` : "Neznáme ID"}
-            </td>
-            <td>{issue.field}</td>
-            <td>{issue.status === "PENDING" ? "Čaká" : "Na kontrolu"}</td>
-            <td>{unifiedReasonLabels[issue.reason] ?? issue.reason}</td>
-            <td>{formatDate(issue.updatedAt)}</td>
-            <td>{formatDate(issue.retryAfter)}</td>
-          </tr>
-        ))}</tbody>
-      </table></div>:<p>V dostupnej evidencii nie sú otvorené polia.</p>}
-      {view==="issues"&&journal.truncated?<p>Zobrazených najviac 50 polí. Ďalšie zostávajú v evidencii.</p>:null}
-    </>}
-  </div>;
-}
-
-export type NotionWorkspaceTab = "status" | "issues" | "fields" | "transfer";
+export type NotionWorkspaceTab = "status" | "issues" | "fields";
 const workspaceTabs: {value:NotionWorkspaceTab;label:string}[] = [
   {value:"status",label:"Stav synchronizácie"},
   {value:"issues",label:"Chyby a konflikty"},
   {value:"fields",label:"Nastavenia polí"},
-  {value:"transfer",label:"Manuálny prenos"},
 ];
 
 export function AdminNotionWorkspace({ initialTab = "status" }: { initialTab?: NotionWorkspaceTab }) {
@@ -513,7 +467,6 @@ export function AdminNotionWorkspace({ initialTab = "status" }: { initialTab?: N
               {value === "status" ? <AdminNotionSyncOverview /> : null}
               {value === "issues" ? <><AdminNotionSyncOverview view="issues" /><AdminNotionDataQualityAudit /></> : null}
               {value === "fields" ? <AdminNotionFieldSettings /> : null}
-              {value === "transfer" ? <AdminNotionManualTransfer /> : null}
             </>
           )}
         </div>
