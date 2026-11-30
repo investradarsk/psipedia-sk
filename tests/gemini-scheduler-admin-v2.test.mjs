@@ -4,7 +4,7 @@ import { createHmac } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
 import { readFileSync } from "node:fs";
 import { geminiAutomationCatalog } from "../lib/gemini-automation-catalog.ts";
-import { externalWorkerCategorySupported } from "../scripts/gemini-notion-category.mjs";
+const externalWorkerCategorySupported = key => geminiAutomationCatalog.some(item=>item.stableKey===key);
 import { geminiSettingViews, parseGeminiSettingsInput } from "../lib/gemini-automation-admin-settings.ts";
 import { saveGeminiSetting } from "../lib/gemini-automation-admin-store.ts";
 import {
@@ -30,6 +30,7 @@ function fixture() {
     "0126_gemini_scheduler_admin_v2.sql", "0127_gemini_notion_created_pages.sql"]) {
     sqlite.exec(read("drizzle/" + file));
   }
+  for (const table of ["directory_profiles","managed_events","help_organizations","adoption_dogs","help_cases","lost_found_dog_private_details"]) sqlite.exec("CREATE TABLE "+table+"(created_by TEXT)");
   const db = {
     async batch(statements) {
       sqlite.exec("BEGIN IMMEDIATE");
@@ -68,7 +69,7 @@ function populate(db, catalog = geminiAutomationCatalog) {
 }
 async function finished(db, jobId, status = "SUCCESS", error_code = null) {
   const body = JSON.stringify({
-    job_id: jobId, status, concept_count: status === "SUCCESS" ? 1 : 0,
+    job_id: jobId, status, concept_count: 0, direct: true,
     duplicate_count: 0, request_count: 3, search_count: 1, error_code,
   });
   const signature = "sha256=" + createHmac("sha256", env.GEMINI_AGENT_CALLBACK_SECRET)
@@ -93,9 +94,9 @@ test("signed duplicate-only result persists atomically in applied 0113/0119/0127
     await noNetwork(async () => {
       const job = await dispatchExternalGemini({ db, env, stableKey: "directory.veterinari",
         trigger: "MANUAL", now });
-      const body = JSON.stringify({ job_id: job.jobId, status: "SUCCESS",
+      const body = JSON.stringify({ job_id: job.jobId, status: "SUCCESS", direct: true,
         concept_count: 0, duplicate_count: 0, request_count: 2, search_count: 1,
-        error_code: null, outcome_code: "duplicate_only", created_pages: [] });
+        error_code: null, outcome_code: "duplicate_only" });
       const signature = "sha256=" + createHmac("sha256", env.GEMINI_AGENT_CALLBACK_SECRET)
         .update(body).digest("hex");
       assert.deepEqual(await completeExternalGemini({ db, env, body, signature }), { status: 200, ok: true });
@@ -120,7 +121,7 @@ test("failed D1 run insert rolls back job completion; same signed receipt can sa
     await noNetwork(async () => {
       const job = await dispatchExternalGemini({ db, env, stableKey: "directory.veterinari",
         trigger: "MANUAL", now });
-      const body = JSON.stringify({ job_id: job.jobId, status: "SUCCESS",
+      const body = JSON.stringify({ job_id: job.jobId, status: "SUCCESS", direct: true,
         concept_count: 0, duplicate_count: 0, request_count: 2, search_count: 1,
         error_code: null, outcome_code: "duplicate_only" });
       const signature = "sha256=" + createHmac("sha256", env.GEMINI_AGENT_CALLBACK_SECRET)
