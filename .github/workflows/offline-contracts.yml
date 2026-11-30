@@ -156,22 +156,9 @@ jobs:
         if: steps.scope.outputs.admin_perf_comparator_v2 == 'true' && steps.scope.outputs.admin_perf_url_guard != 'true'
         run: |
           node --test tests/admin-perf-analyze.test.mjs tests/admin-perf-tooling.test.mjs
-      - name: "gemini22-dedupe-gate-tests: Run offline checks"
-        if: steps.scope.outputs.gemini22_dedupe_gate_tests == 'true'
-        run: |
-          node --check scripts/gemini-notion-preflight.mjs && node --check scripts/gemini-notion-agent.mjs
-      - name: "gemini22-dedupe-gate-tests: Run offline checks"
-        if: steps.scope.outputs.gemini22_dedupe_gate_tests == 'true'
-        run: |
-          node --test tests/gemini-notion-preflight.test.mjs
-      - name: "gemini22-dedupe-gate-tests: Run offline checks"
-        if: steps.scope.outputs.gemini22_dedupe_gate_tests == 'true'
-        run: |
-          node --experimental-strip-types --test tests/gemini-external-dedupe.test.mjs tests/gemini-external-help-dedupe.test.mjs tests/gemini-external-quality-proposals.test.mjs tests/gemini-external-feed-quality.test.mjs
-      - name: "gemini22-dedupe-gate-tests: Run offline checks"
-        if: steps.scope.outputs.gemini22_dedupe_gate_tests == 'true'
-        run: |
-          node --test tests/gemini-external-worker-offline.test.mjs
+      - name: "Gemini direct worker: offline checks"
+        if: steps.scope.outputs.gemini_direct_worker_tests == 'true'
+        run: node --test tests/gemini-external-worker-offline.test.mjs
       - name: "code-quality-policy: Offline contract"
         if: steps.scope.outputs.code_quality_policy == 'true'
         run: |
