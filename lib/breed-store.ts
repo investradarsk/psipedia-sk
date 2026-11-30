@@ -1691,9 +1691,9 @@ export async function createManagedBreed(input: ManagedBreedInput, user: string)
     insert, ...breedSqlV2NewBreedStatements(database, value.slug, value),
     // A genuinely new canonical breed starts with unknown numeric facts and
     // explicitly empty typed lists, not a shadow imported from another page.
-    ...((env as unknown as {NOTION_PROFILE_AUTHORITY_MODE?:string}).NOTION_PROFILE_AUTHORITY_MODE==="validated-text"?[
+    ...[
       database.prepare("INSERT INTO breed_public_facts(breed_id,origin_countries_json,coat_types_json,use_types_json) SELECT id,\'[]\',\'[]\',\'[]\' FROM managed_breeds WHERE slug=?").bind(value.slug),
-    ]:[]),
+    ],
   ]);
   const id=Number(result.meta.last_row_id);
   if(!Number.isSafeInteger(id)||id<1)throw Error("BREED_CREATE_ID_INVALID");
@@ -1874,8 +1874,7 @@ export async function saveManagedBreedCombined(input:{
       "published_at=CASE WHEN ?='published' THEN COALESCE(published_at,?) ELSE published_at END"].join(",")+
     " WHERE id=? AND updated_at=? AND status<>'archived' "+
     "AND NOT EXISTS(SELECT 1 FROM admin_record_tombstones WHERE kind='breeds' AND record_id=managed_breeds.id) "+
-    "AND NOT EXISTS(SELECT 1 FROM notion_unified_manual_fence WHERE agenda='breeds' AND entity_id=CAST(managed_breeds.id AS TEXT)) "+
-    "AND NOT EXISTS(SELECT 1 FROM breed_notion_workcopy_links WHERE breed_id=managed_breeds.id AND work_last_error_code='INBOUND_ID_PENDING') RETURNING id")
+    "RETURNING id")
     .bind(...entries.map(entry=>entry.value),now,actor,value.status,now,id,input.expectedRevision);
   const relations:D1PreparedStatement[]=[];
   for(const [field,table,key] of [
@@ -1967,7 +1966,6 @@ export async function bulkUpdateManagedBreedStatus(input: unknown, user: string)
           OR b.family NOT BETWEEN 1 AND 5 OR b.children NOT BETWEEN 1 AND 5
           OR b.other_dogs NOT BETWEEN 1 AND 5 OR b.apartment NOT BETWEEN 1 AND 5
           OR b.grooming NOT BETWEEN 1 AND 5 OR b.shedding NOT BETWEEN 1 AND 5 OR b.prey_drive NOT BETWEEN 1 AND 5
-          OR EXISTS(SELECT 1 FROM breed_notion_workcopy_links l WHERE l.breed_id=b.id AND l.work_last_error_code='INBOUND_ID_PENDING')
       ))
     RETURNING id
   `,
