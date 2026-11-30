@@ -404,7 +404,7 @@ test("CONTENT-QA dental remediation never invents a missing canonical target", (
 });
 
 
-test("CONTENT-QA ignores blank ordinary text blocks but still blocks empty required widgets and headings", () => {
+test("CONTENT-QA ignores blank ordinary text blocks and warns about empty widgets and headings", () => {
   const blocks = [
     { id: "empty", type: "text", content: "" },
     { id: "spaces", type: "text", content: " \t\n" },
@@ -414,6 +414,7 @@ test("CONTENT-QA ignores blank ordinary text blocks but still blocks empty requi
     { id: "quote", type: "quote", content: "" },
     { id: "real", type: "text", content: "Verejný obsah" },
   ];
-  const issues = blockerIssues(assessArticleContentQa(base({ blocks })));
-  assert.deepEqual(issues.filter(issue => issue.code === "EMPTY_REQUIRED_BLOCK").map(issue => issue.blockId), ["heading", "tip", "warning", "quote"]);
+  const issues = assessArticleContentQa(base({ blocks }));
+  assert.deepEqual(blockerIssues(issues), []);
+  assert.deepEqual(issues.filter(issue => issue.code === "EMPTY_REQUIRED_BLOCK" && issue.severity === "WARNING").map(issue => issue.blockId), ["heading", "tip", "warning", "quote"]);
 });
