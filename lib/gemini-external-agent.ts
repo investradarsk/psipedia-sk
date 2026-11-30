@@ -1,11 +1,9 @@
-import { externalWorkerCategorySupported } from "../scripts/gemini-notion-category.mjs";
 import { getGeminiCatalogItem } from "./gemini-automation-catalog.ts";
 import { countGeminiDirectDrafts, geminiDirectAgenda } from "./gemini-direct-origin.ts";
 import { getGeminiCategoryPrompt } from "./gemini-automation-category-prompt-store.ts";
 import { nextGeminiRunAt } from "./gemini-automation-schedule.ts";
-import { parseGeminiCreatedPages, verifyGeminiCreatedPages, registerGeminiCreatedPages, resolveGeminiCallbackSource, geminiImportAgenda, type GeminiProvenanceEnv } from "./gemini-notion-provenance.ts";
 
-export type GeminiExternalEnv = GeminiProvenanceEnv & {
+export type GeminiExternalEnv = {
   GEMINI_EXTERNAL_AGENT_ENABLED?: string;
   GEMINI_EXTERNAL_AGENT_SCHEDULED_ENABLED?: string;
   GITHUB_ACTIONS_DISPATCH_TOKEN?: string;
@@ -29,7 +27,7 @@ export class ExternalAgentError extends Error {
   }
 }
 type Setting = { id: number; max_new_concepts: number; cadence_minutes: number; weekly_day: number | null; enabled: number; next_run_at: string | null };
-const DISPATCH_URL = "https://api.github.com/repos/investradarsk/psipedia-sk/actions/workflows/gemini-notion-agent.yml/dispatches";
+const DISPATCH_URL = "https://api.github.com/repos/investradarsk/psipedia-sk/actions/workflows/gemini-direct-agent.yml/dispatches";
 
 export async function dispatchExternalGemini(input: {
   db: D1Database; env: GeminiExternalEnv; stableKey: string;
@@ -41,7 +39,7 @@ export async function dispatchExternalGemini(input: {
     throw new ExternalAgentError("DISABLED");
   if (!env.GITHUB_ACTIONS_DISPATCH_TOKEN || !env.GEMINI_AGENT_CALLBACK_SECRET)
     throw new ExternalAgentError("CONFIG");
-  if (!getGeminiCatalogItem(stableKey) || !externalWorkerCategorySupported(stableKey)) throw new ExternalAgentError("CATEGORY");
+  if (!getGeminiCatalogItem(stableKey)) throw new ExternalAgentError("CATEGORY");
   const setting = await db.prepare(
     "SELECT id,max_new_concepts,cadence_minutes,weekly_day,enabled,next_run_at FROM gemini_automation_settings WHERE stable_key=?"
   ).bind(stableKey).first<Setting>();
@@ -154,7 +152,7 @@ export async function enqueueExternalGemini(input: {
   if (!externalAgentEnabled(env)) throw new ExternalAgentError("DISABLED");
   if (!env.GITHUB_ACTIONS_DISPATCH_TOKEN || !env.GEMINI_AGENT_CALLBACK_SECRET)
     throw new ExternalAgentError("CONFIG");
-  if (!getGeminiCatalogItem(stableKey) || !externalWorkerCategorySupported(stableKey))
+  if (!getGeminiCatalogItem(stableKey))
     throw new ExternalAgentError("CATEGORY");
   const setting = await db.prepare(
     "SELECT id,max_new_concepts FROM gemini_automation_settings WHERE stable_key=?"
@@ -299,64 +297,19 @@ export async function completeExternalGemini(input: {
     "SELECT id,setting_id,error_code,stable_key,status FROM gemini_manual_background_jobs WHERE id=?"
   ).bind(jobId).first<{ id: number; setting_id: number; error_code: string; stable_key: string; status: string }>();
   if (!job) return { status: 409, ok: false };
-  if (result.direct === true) {
-    // A native record is already durable before the callback. Count D1 rows
-    // even if the worker lost the response to a successful create.
-    if (result.created_pages !== undefined) return { status: 400, ok: false };
-    count = await countGeminiDirectDrafts(input.db, geminiDirectAgenda(job.stable_key), Number(jobId));
-    if (job.status === status) return { status: 200, ok: true };
+  if (result.direct !== true || result.created_pages !== undefined) return { status: 400, ok: false };
+  // D1 is authoritative, including a write whose HTTP response was lost.
+  count = await countGeminiDirectDrafts(input.db, geminiDirectAgenda(job.stable_key), Number(jobId));
+  if (job.status === status) {
+    const prior = await input.db.prepare(
+      "SELECT concept_count,duplicate_count,request_count,grounded_search_query_count,status FROM gemini_automation_runs "+
+      "WHERE id=(SELECT run_id FROM gemini_manual_background_jobs WHERE id=?)"
+    ).bind(jobId).first<{concept_count:number;duplicate_count:number;request_count:number;grounded_search_query_count:number;status:string}>();
+    return prior && prior.status===status && prior.concept_count===count && prior.duplicate_count===duplicates &&
+      prior.request_count===requests && prior.grounded_search_query_count===searches
+      ? {status:200,ok:true} : {status:409,ok:false};
   }
-  let receiptEnv: GeminiProvenanceEnv = input.env;
-  if (result.created_pages !== undefined && Number(count) > 0) {
-    const agenda = geminiImportAgenda(job.stable_key);
-    if (!agenda) return { status: 400, ok: false };
-    try { receiptEnv = await resolveGeminiCallbackSource(input.db, input.env, agenda); }
-    catch { return { status: 503, ok: false }; }
-  }
-  // At-least-once callback transport: accept identical completed receipts,
-  // never replay state changes or accept a different list of Notion identities.
-  if (job.status === status && result.created_pages !== undefined) {
-    const parsed = parseGeminiCreatedPages(result.created_pages, job.stable_key, Number(count), receiptEnv);
-    if (!parsed) return { status: 400, ok: false };
-    const priorRun = await input.db.prepare(
-      "SELECT concept_count,duplicate_count,request_count,grounded_search_query_count,status " +
-      "FROM gemini_automation_runs WHERE id=(SELECT run_id FROM gemini_manual_background_jobs WHERE id=?)"
-    ).bind(jobId).first<{ concept_count: number; duplicate_count: number;
-      request_count: number; grounded_search_query_count: number; status: string }>();
-    if (!priorRun || priorRun.status !== status || priorRun.concept_count !== count ||
-        priorRun.duplicate_count !== duplicates || priorRun.request_count !== requests ||
-        priorRun.grounded_search_query_count !== searches) return { status: 409, ok: false };
-    const saved = await input.db.prepare(
-      "SELECT notion_page_id,stable_key,import_agenda FROM gemini_notion_created_pages WHERE job_id=?"
-    ).bind(jobId).all<{ notion_page_id: string; stable_key: string; import_agenda: string }>();
-    const expected = parsed.pages.map(page => page.notion_page_id.toLowerCase()).sort();
-    const actual = (saved.results ?? []).map(page => page.notion_page_id.toLowerCase()).sort();
-    if (actual.length !== expected.length ||
-        actual.some((id, index) => id !== expected[index]) ||
-        (saved.results ?? []).some(page =>
-          page.stable_key !== job.stable_key || page.import_agenda !== parsed.agenda))
-      return { status: 409, ok: false };
-    return { status: 200, ok: true };
-  }
-  if (job.status !== "RUNNING" || !job.error_code.startsWith("EXT_"))
-    return { status: 409, ok: false };
-  // Signed worker receipts only; old workers without created_pages stay compatible,
-  // but their pages do NOT receive the trusted origin required for auto-import.
-  if (result.created_pages !== undefined) {
-    const parsed = parseGeminiCreatedPages(result.created_pages, job.stable_key, Number(count), receiptEnv);
-    if (!parsed) return { status: 400, ok: false };
-    try {
-      // A signed zero-result receipt has no new Notion pages to read back or
-      // register. Do not require a Notion token for an empty identity set.
-      if (parsed.pages.length > 0) {
-        await verifyGeminiCreatedPages(receiptEnv, parsed.pages);
-        await registerGeminiCreatedPages(input.db, Number(jobId), parsed);
-      }
-    } catch {
-      // Never complete the job on an uncertain or foreign page receipt.
-      return { status: 503, ok: false };
-    }
-  }
+  if (job.status !== "RUNNING" || !job.error_code.startsWith("EXT_")) return { status: 409, ok: false };
   const now = new Date().toISOString();
   const trigger = job.error_code.startsWith("EXT_SCHEDULED") ? "SCHEDULED" : "MANUAL";
   // The 0113 run table deliberately restricts error_code to provider errors.
