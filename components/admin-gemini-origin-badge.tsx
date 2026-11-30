@@ -1,5 +1,6 @@
 import { env } from "cloudflare:workers";
 import { hasGeminiCanonicalOrigin, type GeminiNativeAgenda } from "@/lib/gemini-native-editor-origin";
+import { isGeminiDirectOrigin } from "@/lib/gemini-direct-origin";
 import { getGeminiImportReviewNotes } from "@/lib/gemini-import-review-notes";
 import styles from "./admin-gemini-origin-badge.module.css";
 
@@ -17,12 +18,13 @@ export async function AdminGeminiOriginBadge({ agenda, entityId }: {
     return null;
   }
   // Migration may not be applied during staggered deploys: notes are optional.
-  const review = await getGeminiImportReviewNotes(db, agenda, entityId).catch(() => null);
+  const direct = await isGeminiDirectOrigin(db,agenda,entityId).catch(() => false);
+  const review = direct ? null : await getGeminiImportReviewNotes(db, agenda, entityId).catch(() => null);
   return <div className={styles.container}>
     <span className={styles.badge}><span aria-hidden="true">✦</span> Vytvorené cez Gemini</span>
     {review?.warnings.length ? <div className={styles.review} role="note">
       <strong>Na kontrolu – upozornenia neblokujú import</strong>
-      <p>Profil je otvorený na úpravu. Chýbajúce údaje doplň pred zverejnením; originál zostáva v Notione.</p>
+      <p>Profil je otvorený na úpravu. Chýbajúce údaje doplň podľa potreby v tomto editore.</p>
       <ul>{review.warnings.map((warning, index) => <li key={index}>{warning}</li>)}</ul>
     </div> : null}
   </div>;

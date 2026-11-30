@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync, existsSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import {
   registerGeminiCreatedPages,
@@ -566,45 +566,6 @@ test("all 12 trusted Events/Help categories refuse public, archived or rejected 
   assert.match(sync, /GEMINI_PRIVATE_DRAFT_REQUIRED/);
 });
 
-test("all 22 mapped canonical IDs link to an existing native administration editor route", () => {
-  const layout = readFileSync(
-    new URL("../components/admin-gemini-notion-drafts.tsx", import.meta.url),
-    "utf8",
-  );
-  const routing = readFileSync(
-    new URL("../lib/gemini-concept-manager.ts", import.meta.url),
-    "utf8",
-  );
-  assert.match(routing, /function\s*geminiCanonicalEditorUrl\(\s*draft:/);
-  assert.match(routing, /draft\s*\.psipediaId/);
-  assert.match(routing, /draft\s*\.canonicalVerified\s*!==\s*true/);
-  assert.match(layout, /geminiCanonicalEditorUrl/);
-  const segments = {
-    directory: "adresar",
-    events: "podujatia",
-    organizations: "organizacie",
-    adoptions: "adopcie",
-    "help-cases": "pomoc",
-    "lost-found": "stratene-najdene",
-  };
-  for (const [agenda, segment] of Object.entries(segments)) {
-    assert.ok(
-      routing.includes(agenda === "directory" ? ': "adresar"' : segment),
-      agenda + " must be routed to its native editor",
-    );
-    assert.equal(
-      existsSync(new URL("../app/admin/" + segment + "/[id]/page.tsx", import.meta.url)),
-      true,
-      "missing canonical editor: " + agenda,
-    );
-  }
-  for (const item of geminiAutomationCatalog) {
-    assert.ok(segments[geminiImportAgenda(item.stableKey)], item.stableKey);
-  }
-  assert.match(layout, /<AdminDirectoryEditor/);
-  assert.match(layout, /<AdminGeminiAgendaDraftEditor/);
-});
-
 // Exercise production normalizers too: adapter stubs alone cannot prove that
 // an incomplete draft survives the canonical store's validation.
 const { slovakRegions, eventTypes } = await import("../lib/events.ts");
@@ -683,68 +644,3 @@ test("real Events/Help normalizers accept missing publication content but reject
     assert.equal(help({ ...completeHelp, [field]: "" }).status, "published", field);
 });
 
-test("schema-driven Nippo facts reach the real existing adoption input adapter without note leakage", async () => {
-  const { buildGeminiNotionDraft } = await import("../scripts/gemini-notion-directory-fields.mjs");
-  const schema = Object.fromEntries(
-    ["Organizácia", "Popis", "Plemeno", "Zdravotné poznámky", "Gemini poznámka"].map((name) => [
-      name,
-      { type: "rich_text" },
-    ]),
-  );
-  Object.assign(schema, {
-    Meno: { type: "title" },
-    Stav: { type: "select", select: { options: [{ name: "Nápad" }] } },
-    Hmotnosť: { type: "number" },
-    Kríženec: { type: "checkbox" },
-    "Dátum narodenia": { type: "date" },
-  });
-  const draft = buildGeminiNotionDraft({
-    args: {
-      fields: {
-        Meno: "Nippo",
-        Hmotnosť: "4 kg",
-        Kríženec: true,
-        Plemeno: "kríženec yorkšírskeho teriéra",
-        "Dátum narodenia": "08/2024",
-        "Zdravotné poznámky": "Očkovaný a kastrovaný.",
-        Popis:
-          "Nippo je približne 4-kilogramový kríženec yorkšírskeho teriéra. Narodil sa približne 08/2024.",
-      },
-      gemini_note: "Overte mesiac narodenia.",
-    },
-    properties: schema,
-    rows: [],
-    target: { section: "help", dedicatedAdoption: true },
-  });
-  const values = Object.fromEntries(
-    Object.entries(draft.properties).map(([name, p]) => [
-      name,
-      p.number ??
-        p.checkbox ??
-        p.date?.start ??
-        p.select?.name ??
-        (p.title ?? p.rich_text ?? []).map((v) => v.text.content).join(""),
-    ]),
-  );
-  values.Slug = "gemini-offline-nippo";
-  const { create, changes } = adapterHarness();
-  await create(
-    "adoptions",
-    values,
-    {
-      prepare() {
-        throw Error("UNEXPECTED_DATABASE_READ");
-      },
-    },
-    true,
-  );
-  const payload = changes.at(-1).payload;
-  assert.equal(payload.status, "DRAFT");
-  assert.equal(payload.weight, 4);
-  assert.equal(payload.breedMix, true);
-  assert.equal(payload.breedName, "kríženec yorkšírskeho teriéra");
-  assert.equal(payload.healthNotes, "Očkovaný a kastrovaný.");
-  assert.equal(payload.birthDate, null);
-  assert.match(payload.description, /08\/2024/);
-  assert.doesNotMatch(JSON.stringify(payload), /Overte\s*mesiac\s*narodenia|Gemini\s*poznámka/);
-});

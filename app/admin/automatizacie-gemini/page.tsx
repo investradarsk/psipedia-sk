@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { countGeminiCanonicalConcepts } from "@/lib/gemini-canonical-concepts";
 import { env } from "cloudflare:workers";
 import { AdminShell } from "@/components/admin-shell";
 import { AdminGeminiAutomationSettings } from "@/components/admin-gemini-automation-settings";
@@ -12,7 +13,6 @@ import {
   type GeminiRecentRun,
 } from "@/lib/gemini-automation-admin-store";
 import {
-  geminiManualBackgroundEnabled,
   listGeminiManualBackgroundJobs,
   type GeminiQueuedJob,
 } from "@/lib/gemini-automation-background-queue";
@@ -35,24 +35,24 @@ export default async function AdminGeminiAutomationPage({ searchParams }: {
   let runs: GeminiRecentRun[] = [];
   let queuedJobs: GeminiQueuedJob[] = [];
   const externalEnabled = externalAgentEnabled(env);
-  const backgroundEnabled = geminiManualBackgroundEnabled(
-    env as unknown as { GEMINI_ASYNC_MANUAL_ENABLED?: string },
-  );
-  const queueEnabled = externalEnabled || backgroundEnabled;
+  const queueEnabled = true;
   let ready = true;
   let historyAvailable = true;
   let queueAvailable = true;
   let control: GeminiGlobalControl | null = null;
+  let conceptCount: number | null = null;
 
   try {
     const db = requireGeminiAdminD1();
     // History and queue failures must not disable working settings or STOP.
-    const [settingsRead, historyRead, controlRead, queueRead] = await Promise.allSettled([
+    const [settingsRead, historyRead, controlRead, queueRead, conceptsRead] = await Promise.allSettled([
       listGeminiSettings(db),
       listRecentGeminiRuns(db),
       getGeminiGlobalControl(db),
       queueEnabled ? listGeminiManualBackgroundJobs(db) : Promise.resolve([]),
+      countGeminiCanonicalConcepts(db),
     ]);
+    if (conceptsRead.status === "fulfilled") conceptCount = conceptsRead.value;
     if (settingsRead.status === "fulfilled") settings = settingsRead.value;
     else ready = false;
     if (controlRead.status === "fulfilled") control = controlRead.value;
@@ -99,6 +99,7 @@ export default async function AdminGeminiAutomationPage({ searchParams }: {
         queueEnabled={queueEnabled}
         scheduledEnabled={externalAgentScheduledEnabled(env)}
         control={control}
+        initialConceptCount={conceptCount}
         initialJobs={queuedJobs}
         recentRuns={runs}
         initialSelectedKey={initialSelectedKey}

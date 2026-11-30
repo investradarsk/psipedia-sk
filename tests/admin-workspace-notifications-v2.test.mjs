@@ -34,15 +34,12 @@ test("work feed write is authenticated and only marks read, not canonical approv
  assert.doesNotMatch(feed,/UPDATE profile_reviews|UPDATE moderation_submissions/);
 });
 test("Gemini and Facebook notifications happen after persisted successes; failures stay in feed",()=>{
- const gemini=read("lib/gemini-automation-pilot.ts");
- const events=read("lib/gemini-automation-event-runner.ts");
+ const gemini=read("lib/gemini-external-agent.ts");
  const facebook=read("lib/facebook-image-publisher.ts");
  const sync=read("lib/notion-facebook-images-sync.ts");
  const quality=read("lib/data-quality-missing-hourly.ts");
- assert.ok(gemini.indexOf("finishGeminiRun(input.database")<gemini.indexOf("enqueueGeminiCreatedProfileNotification"));
- assert.ok(events.indexOf("finishGeminiRun(input.database")<events.indexOf("enqueueGeminiCreatedProfileNotification"));
- assert.match(gemini,/gemini_run_failed/);
- assert.match(events,/gemini_run_failed/);
+ assert.ok(gemini.indexOf("const written = await input.db.batch")<gemini.indexOf("await enqueueAutomationActionAdminNotification"));
+ assert.match(gemini,/automation_run_failed/);
  assert.ok(facebook.lastIndexOf("state='PUBLISHED'")<facebook.lastIndexOf("facebook_image_published"));
  assert.match(sync,/facebook_image_imported/);
  assert.match(quality,/quality_missing_found/);

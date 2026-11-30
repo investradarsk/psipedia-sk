@@ -66,7 +66,8 @@ test("single canonical Gemini navigation and new quality cron survive retirement
   assert.match(navigation, /label: "Automatizácie", href: "\/admin\/automatizacie-gemini"/);
   assert.doesNotMatch(navigation, /href: "\/admin\/automatizacie",/);
   assert.match(worker, /runQualityMissingHourly\(/);
-  assert.match(worker, /runGeminiManualBackgroundSweep\(/);
+  assert.match(worker, /sweepExternalGemini\(/);
+  assert.doesNotMatch(worker, /runGeminiManualBackgroundSweep\(/);
   assert.doesNotMatch(worker, /runDataAutomationSweep\(/);
   assert.doesNotMatch(worker, /runDataAutomationDiscoverySweep\(/);
   assert.match(quality, /TavilyAutomationSearchProvider/);

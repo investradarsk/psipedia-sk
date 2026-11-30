@@ -1893,7 +1893,8 @@ test("first-create uses a durable fence, verifies the exact copy, and never retr
         if(path==="/pages/"+pageId&&remote)return remote;
         throw Error("unexpected provider operation "+path);
       };
-      const context={acquireUnifiedManualFence,releaseUnifiedManualFence,sameNotionProperty,notionPageBelongsToDataSource,notionRequest,
+      const {isGeminiDirectOrigin}=await import("../lib/gemini-direct-origin.ts");
+      const context={isGeminiDirectOrigin,acquireUnifiedManualFence,releaseUnifiedManualFence,sameNotionProperty,notionPageBelongsToDataSource,notionRequest,
         notionRichTextProperty:(page,name)=>page.properties?.[name]?.rich_text?.map(part=>part.text.content).join("")??""};
       runInNewContext(js,context);
       const run=()=>context.ensureFirstProfileNotionCopy({database,bindings:{NOTION_PROFILE_AUTHORITY_MODE:"validated-text"},agenda,id:42,sourceId,snapshot});

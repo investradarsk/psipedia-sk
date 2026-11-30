@@ -64,9 +64,9 @@ export function defaultGeminiCategoryPrompt(item: GeminiCatalogItem): string {
         : "Vyhľadaj na Google nový aktuálny prípad alebo verejnú výzvu na pomoc psom na Slovensku.";
   return [
     "Máš existujúce záznamy Psipedie pre kategóriu „" + item.label + "“. " + task,
-    "Porovnaj kandidáta s existujúcimi záznamami a nevytváraj duplicity. " + detail,
-    "Dohľadaj verejne dostupné fakty a zdrojové odkazy, správne vyplň podporované polia Notionu a napíš prirodzený slovenský popis iba z doložených údajov.",
-    "Nevymýšľaj chýbajúce údaje. Vytvor výhradne neverejný koncept v stave Nápad. Publikovanie a schvaľovanie sú samostatné operácie mimo tejto úlohy.",
+    "Uprednostni nové záznamy podľa existujúceho zoznamu; podobnosť je iba pomôcka. " + detail,
+    "Dohľadaj verejne dostupné fakty a zdrojové odkazy, vyplň dostupné obsahové polia Psipedie a napíš prirodzený slovenský popis iba z doložených údajov.",
+    "Nevymýšľaj chýbajúce údaje. Vytvor výhradne neverejný koncept; jeho stav nastaví Psipedia. Publikovanie a schvaľovanie sú samostatné operácie mimo tejto úlohy.",
   ].join("\n\n");
 }
 

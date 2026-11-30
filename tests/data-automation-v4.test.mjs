@@ -43,7 +43,8 @@ test("scheduled worker leaves legacy discovery manual while Gemini and quality r
   assert.doesNotMatch(worker, /runDataAutomationDiscoverySweep\(/);
   assert.doesNotMatch(worker, /data_automation_discovery_sweep/);
   assert.match(worker, /runQualityMissingHourly\(/);
-  assert.match(worker, /runGeminiManualBackgroundSweep\(/);
+  assert.match(worker, /sweepExternalGemini\(/);
+  assert.doesNotMatch(worker, /runGeminiManualBackgroundSweep\(/);
   assert.deepEqual(JSON.parse(wrangler).triggers.crons, ["*/5 * * * *", "* * * * *"]);
   assert.match(worker, /isFullHourlyScheduledSweep/);
   assert.match(worker, /getUTCMinutes\(\) === 0/);
