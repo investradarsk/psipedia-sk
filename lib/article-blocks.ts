@@ -22,6 +22,8 @@ export type ArticleBlockImage = {
   caption?: string;
   credit?: string;
   size?: ArticleImageSize;
+  widthPercent?: 25 | 50 | 75 | 100;
+  alignment?: ArticleTextAlignment;
 };
 
 export type ArticleImageSize = "normal" | "wide";
@@ -141,6 +143,8 @@ function safeImage(value: unknown): ArticleBlockImage | null {
     caption: safeText(image.caption, 500) || undefined,
     credit: safeText(image.credit, 500) || undefined,
     size: safeImageSize(image.size),
+    ...([25, 50, 75, 100].includes(Number(image.widthPercent)) && typeof image.widthPercent === "number" ? { widthPercent: image.widthPercent } : {}),
+    ...(image.alignment === "left" || image.alignment === "center" || image.alignment === "right" ? { alignment: image.alignment } : {}),
   };
 }
 
