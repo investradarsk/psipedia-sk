@@ -108,7 +108,8 @@ export async function createGeminiDirectDraft(db: D1Database, stableKey: string,
       ...input, slug, category:item.subcategory, status:"draft",
     } as ManagedDirectoryProfileInput,actor,db);
     id = profile.id;
-    warnings = await saveDirectoryContent(db,profile,item.subcategory as ServiceFilterCategory,input,actor);
+    try { warnings = await saveDirectoryContent(db,profile,item.subcategory as ServiceFilterCategory,input,actor); }
+    catch { warnings.push("DIRECTORY_CONTENT_NOT_SAVED"); }
   } else if (agenda === "events") {
     const event = await createManagedEvent({
       ...input, slug, eventType:eventTypeFromPortalSlug(item.subcategory) ?? "", status:"draft",
@@ -129,10 +130,10 @@ export async function createGeminiDirectDraft(db: D1Database, stableKey: string,
     const adoption = await createAdoptionFromAdmin({...input,slug,status:"DRAFT"} as ManagedAdoptionInput,actor,db);
     id = adoption?.id;
   } else if (agenda === "lost-found") {
-    const report = await createAdminDogReport({...input,slug,status:"DRAFT"} as ManagedDogReportInput,actor);
+    const report = await createAdminDogReport({...input,slug,status:"DRAFT"} as ManagedDogReportInput,actor,db);
     id = report?.id;
   } else {
-    const help = await createManagedHelpCase({...input,slug,category:item.subcategory,status:"draft"} as ManagedHelpCaseInput,actor);
+    const help = await createManagedHelpCase({...input,slug,category:item.subcategory,status:"draft"} as ManagedHelpCaseInput,actor,db);
     id = help.id;
   }
   if (!Number.isSafeInteger(id) || Number(id)<1) throw Error("GEMINI_DRAFT_CREATE_FAILED");
