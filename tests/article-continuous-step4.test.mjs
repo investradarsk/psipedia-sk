@@ -254,3 +254,33 @@ test("Word heading split preserves marked selection, order, native widget and un
   assert.deepEqual(result.blocks.slice(3),input.blocks.slice(1));
   assert.deepEqual(convert(articleToCanonicalContinuousDocument(result),result).blocks,result.blocks);
 });
+
+
+test("Word-style table cell paste extends the grid and preserves existing cells", async () => {
+  const {pasteArticleTableCells,moveArticleTableRow,moveArticleTableColumn}=await import("../lib/article-table-edit.ts");
+  const original={id:"table",type:"table",headers:["A","B"],rows:[["a","b"],["c","d"]]};
+  const next=pasteArticleTableCells(original,0,1,"X\tY\nZ\tW");
+  assert.deepEqual(next.headers,["A","B",""]);
+  assert.deepEqual(next.rows,[["a","X","Y"],["c","Z","W"]]);
+  assert.deepEqual(moveArticleTableRow(next,0,1).rows,[["c","Z","W"],["a","X","Y"]]);
+  assert.deepEqual(moveArticleTableColumn(next,2,0).rows,[["Y","a","X"],["W","c","Z"]]);
+  assert.deepEqual(original.rows,[["a","b"],["c","d"]]);
+  assert.equal(pasteArticleTableCells(original,0,11,"a\tb"),null);
+});
+test("Word-style prose search respects exact document positions and literal punctuation",async()=>{
+  const {findArticleTextRanges}=await import("../lib/article-editor-search.ts");
+  const {Schema}=await import("@tiptap/pm/model");
+  const schema=new Schema({nodes:{doc:{content:"paragraph+"},paragraph:{content:"text*",group:"block"},text:{}},marks:{bold:{}}});
+  const doc=schema.nodeFromJSON({type:"doc",content:[{type:"paragraph",content:[{type:"text",text:"A."},{type:"text",text:"bc",marks:[{type:"bold"}]},{type:"text",text:" a.bc"}]}]});
+  assert.deepEqual(findArticleTextRanges(doc,"a.bc"),[{from:1,to:5},{from:6,to:10}]);
+  assert.deepEqual(findArticleTextRanges(doc,"a.bc",true),[{from:6,to:10}]);
+});
+test("Image width and alignment are retained by the existing article JSON normalizer",async()=>{
+  const {normalizeArticleBlocks}=await import("../lib/article-blocks.ts");
+  const block={id:"image",type:"image",url:"/media/photo.webp",alt:"ALT",imageKey:"original",size:"normal",widthPercent:50,alignment:"right"};
+  const [normalized]=normalizeArticleBlocks([block]);
+  assert.equal(normalized.widthPercent,50);
+  assert.equal(normalized.alignment,"right");
+  assert.equal(normalized.imageKey,"original");
+  assert.equal(normalizeArticleBlocks([{...block,widthPercent:1000,alignment:"bad"}])[0].widthPercent,undefined);
+});
