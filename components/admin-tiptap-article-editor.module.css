@@ -213,3 +213,10 @@
 .searchPanel input:not([type=checkbox]) { min-width:0; max-width:100%; width:12rem; border:1px solid #cfded3; padding:.4rem; border-radius:6px; }
 .searchPanel button { min-height:32px; border:1px solid #cfded3; background:white; border-radius:6px; padding:.35rem .5rem; }
 @media (max-width:820px) { .searchPanel input:not([type=checkbox]) {font-size:16px;} }
+
+/* Writing controls stay accessible without expanding the mobile tool strip. */
+.writingBar { display:flex; flex-wrap:wrap; align-items:center; gap:.3rem .6rem; padding:0 0 .35rem; margin-bottom:.3rem; border-bottom:1px solid #d7e2da; font-size:.75rem; color:#365a48; }
+.writingBar button,.writingBar select { border:1px solid #cfded3; background:white; color:#1f4a3a; border-radius:6px; min-height:32px; padding:.25rem .4rem; font:inherit; }
+.writingBar label { display:inline-flex; align-items:center; gap:.3rem; }
+.backupStatus { margin-inline-start:auto; color:#315f49; }
+@media (max-width:820px) { .writingBar{gap:.2rem .4rem;} .writingBar select{font-size:16px;} .backupStatus{width:100%;margin:0;} }
