@@ -187,7 +187,7 @@ export async function executeDirectWorker(env, fetcher = fetch) {
     const response = await psipediaAgentRequest(env,"callback",{
       job_id:jobId,status:failure?"FAILED":"SUCCESS",...metrics,
       error_code:failure,direct:true,
-      outcome_code:!failure && !metrics.concept_count ? "no_relevant_candidate" : null,
+      outcome_code:!failure && !metrics.concept_count ? "exhausted" : null,
     },fetcher);
     if (!response.ok) throw Error("CALLBACK_HTTP_" + response.status);
   } catch {
