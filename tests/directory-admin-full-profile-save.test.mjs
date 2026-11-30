@@ -43,7 +43,7 @@ test("An explicit empty value is valid; missing field is NOT an explicit clear",
   }), "missing-fields");
 });
 
-test("Concurrent Notion/Quality write must block an old full-form snapshot", () => {
+test("Concurrent canonical write must block an old full-form snapshot", () => {
   assert.equal(validateDirectoryFullProfileSave({
     expectedUpdatedAt: version, currentUpdatedAt: "2026-11-15T22:23:05.000Z", submitted: form(),
   }), "stale");
@@ -88,7 +88,6 @@ test("Editor and server use the explicit full-form contract, not only dirty path
   assert.match(route, /validateDirectoryFullProfileSave\(\{/);
   assert.match(route, /const fieldPreserved = !fullProfileSave && editedPaths/);
   assert.match(route, /const safeOptionalFields = preserveUntouchedDirectoryContacts/);
-  assert.match(route, /const confirmContactSync = rawConfirmContactSync === true/);
   assert.match(route, /fullContactPaths = scoped\.editedPaths/);
   assert.match(route, /fullProfileSave \? fullContactPaths : editedPaths \?\? \[\]/);
   assert.match(route, /directoryContactValueMismatches\(expectedContactValues/);

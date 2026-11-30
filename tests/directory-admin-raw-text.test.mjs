@@ -104,29 +104,6 @@ test("Directory editor uses text inputs and does not erase unrelated location da
   assert.doesNotMatch(editor, /inputMode="numeric"/);
 });
 
-test("all five Notion contact properties use the same plain rich-text serializer as Popis", () => {
-  const notion = readFileSync("lib/notion-directory-sync.ts", "utf8");
-  const start = notion.indexOf("function notionProfileProperties(");
-  const end = notion.indexOf("function ", start + 10);
-  assert.ok(start >= 0 && end > start);
-  const serializer = notion.slice(start, end);
-  for (const [property, field] of [
-    ["Web", "websiteUrl"],
-    ["Telefón", "publicPhone"],
-    ["E-mail", "publicEmail"],
-    ["Facebook", "facebookUrl"],
-    ["Instagram", "instagramUrl"],
-  ]) {
-    assert.ok(serializer.includes('"' + property + '": richText(snapshot.' + field + ')'),
-      property + " must accept arbitrary text, including xxx");
-  }
-  assert.ok(serializer.includes('"Popis": richText(snapshot.description)'));
-  const converterStart = notion.indexOf("function adaptDirectoryNotionTextProperties(");
-  const converterEnd = notion.indexOf("async function createNotionPage(", converterStart);
-  const converter = notion.slice(converterStart, converterEnd);
-  assert.match(converter, /Array\.isArray\(previous\?\.rich_text\)\) continue/);
-  assert.match(notion, /adaptDirectoryNotionTextProperties\(desired, page\.properties \?\? \{\}\)/);
-});
 
 test("literal xxx survives D1 contact encoding for every directory category", () => {
   for (const category of categories) {
@@ -142,27 +119,6 @@ test("literal xxx survives D1 contact encoding for every directory category", ()
   }
 });
 
-test("saving Contacts re-confirms non-empty D1 text values in Notion, including an unchanged xxx", () => {
-  assert.deepEqual([...DIRECTORY_CONTACT_EDITORIAL_PATHS], [
-    "websiteUrl", "publicPhone", "publicEmail", "facebookUrl", "instagramUrl",
-  ]);
-  const editor = readFileSync("components/admin-directory-editor.tsx", "utf8");
-  const route = readFileSync("app/api/admin/directory/[id]/route.ts", "utf8");
-  const notion = readFileSync("lib/notion-directory-sync.ts", "utf8");
-  assert.match(editor, /currentDirectorySection === "directory-contacts"/);
-  assert.match(editor, /confirmContactSync \? \{ confirmContactSync: true \} : \{\}/);
-  assert.match(editor, /breederChangedPaths\?\.length \|\| confirmContactSync/);
-  assert.match(route, /rawConfirmContactSync === true && editedPaths !== null/);
-  assert.match(route, /submittedBody\.category === before\.category/);
-  assert.match(route, /confirmContactSync[\s\S]*?DIRECTORY_CONTACT_EDITORIAL_PATHS/);
-  assert.match(route, /metadataWarnings\.push\("Kontakty sú uložené v Admine, ale prenos do Notionu nie je potvrdený\."/);
-  assert.match(notion, /for \(const path of fields\)/);
-  assert.match(notion, /adaptDirectoryNotionTextProperties\(desired, page\.properties \?\? \{\}\)/);
-  assert.match(notion, /directoryNotionFullMirrorMismatches/);
-  assert.match(notion, /let fresh = await fetchNotionPage\(bindings, page\.id\)/);
-  assert.match(notion, /const finalPage = await fetchNotionPage\(bindings, page\.id\)/);
-  assert.match(notion, /DIRECTORY_ADMIN_TO_NOTION_FULL_PARITY_FAILED/);
-});
 
 test("saving only Facebook leaves all four other live D1 contacts intact in every category", () => {
   const liveSource = {

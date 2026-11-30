@@ -37,6 +37,7 @@ function fixture({noLifecycleTables=false}={}) {
       (kind TEXT,record_id INTEGER);
   `);
   sqlite.exec(`
+    CREATE TABLE article_notion_sync (article_id INTEGER,notion_page_id TEXT);
     CREATE TABLE directory_notion_sync
       (directory_profile_id INTEGER,notion_page_id TEXT);
     CREATE TABLE breed_notion_workcopy_links
@@ -76,29 +77,25 @@ test("tombstone lookup recognizes all JSON work-copy targets across UUID spellin
   }finally{f.close();}
 });
 
-test("unpublish guard prevents dashed UUID replay of compact Directory page",async()=>{
+test("article unpublish guard prevents dashed UUID replay of compact article page",async()=>{
   const f=fixture();
   try{
-    f.sqlite.prepare("INSERT INTO admin_record_publication_guards VALUES ('directory',7)").run();
-    f.sqlite.prepare("INSERT INTO directory_notion_sync VALUES (7,?)").run(oldId);
+    f.sqlite.prepare("INSERT INTO admin_record_publication_guards VALUES ('articles',7)").run();
+    f.sqlite.prepare("INSERT INTO article_notion_sync VALUES (7,?)").run(oldId);
     assert.equal(await notionPageHasAdminUnpublishGuard(f.db,oldDashed),true);
     assert.equal(await notionPageMustSkipInboundSync(f.db,oldDashed),true);
     assert.equal(await notionPageMustSkipInboundSync(f.db,unrelated),false);
   }finally{f.close();}
 });
 
-for(const status of ["SHADOW","VERIFIED","ACTIVE","ROLLED_BACK"]) {
-  test("breed work-copy "+status+" guard protects original and work page UUID variants",async()=>{
-    const f=fixture();
-    try{
-      f.sqlite.prepare("INSERT INTO admin_record_publication_guards VALUES ('breeds',9)").run();
-      f.sqlite.prepare("INSERT INTO breed_notion_workcopy_links VALUES (9,?,?,?)")
-        .run(oldId,workDashed,status);
-      assert.equal(await notionPageHasAdminUnpublishGuard(f.db,oldDashed),true);
-      assert.equal(await notionPageHasAdminUnpublishGuard(f.db,workId),true);
-    }finally{f.close();}
-  });
-}
+test("retired profile mappings no longer act as inbound article guards",async()=>{
+  const f=fixture();
+  try{
+    f.sqlite.prepare("INSERT INTO admin_record_publication_guards VALUES ('directory',7)").run();
+    f.sqlite.prepare("INSERT INTO directory_notion_sync VALUES (7,?)").run(oldId);
+    assert.equal(await notionPageHasAdminUnpublishGuard(f.db,oldDashed),false);
+  }finally{f.close();}
+});
 
 test("unmigrated lifecycle tables do not interrupt existing Notion sync",async()=>{
   const f=fixture({noLifecycleTables:true});
@@ -113,10 +110,9 @@ test("unmigrated lifecycle tables do not interrupt existing Notion sync",async()
 test("remote deletion reviews only mapped articles without touching local records",async()=>{
   const f=fixture();
   try{
-    f.sqlite.exec("CREATE TABLE article_notion_sync(notion_page_id TEXT)");
     f.sqlite.prepare("INSERT INTO directory_notion_sync VALUES (7,?)").run(oldId);
     assert.equal(await notionRemoteDeletionNeedsReview(f.db,oldDashed),false);
-    f.sqlite.prepare("INSERT INTO article_notion_sync VALUES(?)").run(oldId);
+    f.sqlite.prepare("INSERT INTO article_notion_sync VALUES(9,?)").run(oldId);
     assert.equal(await notionRemoteDeletionNeedsReview(f.db,oldDashed),true);
     assert.equal(await notionRemoteDeletionNeedsReview(f.db,unrelated),false);
     assert.equal(f.sqlite.prepare("SELECT count(*) AS n FROM article_notion_sync").get().n,1);
