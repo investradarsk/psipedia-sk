@@ -597,11 +597,6 @@ async function completeLocalRemoval(db:D1Database,kind:RecordKind,id:number,targ
   if(kind==="directory" && present.has("directory_breeder_club_relations"))
     statements.push(db.prepare("DELETE FROM directory_breeder_club_relations WHERE station_profile_id=? OR club_profile_id=?").bind(id,id));
   if(kind==="organizations") statements.push(db.prepare("UPDATE adoption_dogs SET organization_id=NULL WHERE organization_id=?").bind(id));
-  if(present.has("notion_profile_field_baselines") &&
-      ["directory","events","organizations","adoptions","help","lost-found"].includes(kind)) {
-    statements.push(db.prepare("DELETE FROM notion_profile_field_baselines WHERE agenda=? AND entity_id=?")
-      .bind(spec.agenda??kind,id));
-  }
   // Remove stale source-check queues, never a related organization or dog.
   if(present.has("help_source_checks") && (kind==="adoptions" || kind==="lost-found")) {
     statements.push(db.prepare("DELETE FROM help_source_checks WHERE entity_type=? AND entity_id=?")
@@ -630,12 +625,6 @@ async function completeLocalRemoval(db:D1Database,kind:RecordKind,id:number,targ
       statements.push(db.prepare("DELETE FROM notion_webhook_inbox WHERE page_id=?").bind(target.pageId));
     if(present.has("gemini_notion_created_pages"))
       statements.push(db.prepare("DELETE FROM gemini_notion_created_pages WHERE notion_page_id=?").bind(target.pageId));
-    if(present.has("notion_manual_transfer_items")) {
-      statements.push(db.prepare(
-        "UPDATE notion_manual_transfer_items SET status='SKIPPED',last_error_code='RECORD_TOMBSTONED',"+
-        "finished_at=?,updated_at=? WHERE notion_page_id=? AND status NOT IN ('DONE','SKIPPED')")
-        .bind(now,now,target.pageId));
-    }
   }
   statements.push(db.prepare("DELETE FROM "+spec.table+" WHERE id=?").bind(id));
   statements.push(db.prepare("DELETE FROM admin_record_publication_guards WHERE kind=? AND record_id=?").bind(kind,id));
@@ -680,8 +669,7 @@ export async function removeRecord(db:D1Database,bindings:LifecycleBindings,kind
     const hide=db.prepare("UPDATE "+spec.table+" SET status=?,updated_at=? WHERE id=?")
       .bind(spec.draft,now,id);
     try {
-      let hideResult:D1Result;
-      [,hideResult]=await db.batch([insert,hide]);
+      const [,hideResult]=await db.batch([insert,hide]);
       if((hideResult.meta?.changes??0)!==1) {
         // Do not start irreversible Notion trash if D1 no longer contains the
         // expected row. Tombstone remains as a durable import barrier.
