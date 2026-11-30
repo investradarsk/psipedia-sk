@@ -1,4 +1,4 @@
-import { commitOrganizationLocationAdminEdit } from "./notion-organization-admin-receipts.ts";
+import { nextAdminEditRevision } from "./admin-edit-revision.ts";
 import type { AdoptionD1Database } from "./adoption-store.ts";
 import { prepareGoogleSourceGeoInvalidation, reconcileGeoAfterSourceMutation } from "./geo-store.ts";
 import {
@@ -10,6 +10,19 @@ import {
   getOrganizationLocationAdminOrganization,
   requireOrganizationLocationD1,
 } from "./organization-location-admin-store.ts";
+
+async function commitLocalOrganizationLocationEdit(database:AdoptionD1Database,statement:ReturnType<AdoptionD1Database["prepare"]>,id:number,editor:string):Promise<unknown> {
+  const db=database as unknown as D1Database;
+  const row=await db.prepare("SELECT updated_at FROM help_organizations WHERE id=?").bind(id).first<{updated_at:string}>();
+  if(!row)throw Error("ORGANIZATION_NOT_FOUND");
+  const results=await db.batch([
+    db.prepare("UPDATE help_organizations SET updated_at=?,updated_by=? WHERE id=? AND updated_at=? AND archived_at IS NULL AND status<>'ARCHIVED'").bind(nextAdminEditRevision(row.updated_at),editor,id,row.updated_at),
+    db.prepare("SELECT CASE WHEN changes()=1 THEN 1 ELSE json_extract('ORGANIZATION_LOCATION_CAS_FAILED','$') END"),
+    statement as unknown as D1PreparedStatement,
+    db.prepare("SELECT CASE WHEN changes()>0 THEN 1 ELSE json_extract('ORGANIZATION_LOCATION_CAS_FAILED','$') END"),
+  ]);
+  return results[2];
+}
 
 type RunResult = {
   meta?: { changes?: number; last_row_id?: number | bigint };
@@ -80,7 +93,7 @@ export async function createOrganizationLocationFromAdmin(
   const input = normalizeOrganizationLocationAdminInput(payload);
 
   const statement=insertStatement(db,organizationId,input);
-  const insertResult = (unifiedEditor ? await commitOrganizationLocationAdminEdit(db,statement,organizationId,unifiedEditor) : await statement.run()) as RunResult;
+  const insertResult = (unifiedEditor ? await commitLocalOrganizationLocationEdit(db,statement,organizationId,unifiedEditor) : await statement.run()) as RunResult;
   if (resultChanges(insertResult) < 1) {
     throw new OrganizationLocationMutationConflictError(
       "Organizácia už má adresu. Uprav existujúcu adresu namiesto pridania ďalšej.",
@@ -171,7 +184,7 @@ export async function updateOrganizationLocationFromAdmin(
       organizationId,
     );
   }
-  const result=(unifiedEditor ? await commitOrganizationLocationAdminEdit(db,statement,organizationId,unifiedEditor) : await statement.run()) as RunResult;
+  const result=(unifiedEditor ? await commitLocalOrganizationLocationEdit(db,statement,organizationId,unifiedEditor) : await statement.run()) as RunResult;
 
   if (resultChanges(result) < 1) return null;
   await reconcileGeoAfterSourceMutation({
@@ -277,7 +290,7 @@ export async function deleteOrganizationLocationFromAdmin(
     DELETE FROM organization_locations
     WHERE id = ? AND organization_id = ?
   `).bind(locationId, organizationId);
-  const result=(unifiedEditor ? await commitOrganizationLocationAdminEdit(db,statement,organizationId,unifiedEditor) : await statement.run()) as RunResult;
+  const result=(unifiedEditor ? await commitLocalOrganizationLocationEdit(db,statement,organizationId,unifiedEditor) : await statement.run()) as RunResult;
   return resultChanges(result) >= 1;
 }
 

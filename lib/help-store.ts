@@ -1,11 +1,6 @@
 import { assertProfilePublicationIdentity } from "./publication-readiness-v3.ts";
-import { requireProfileMediaProof, profileMediaCanonicalValue, type VerifiedProfileMedia } from "./notion-profile-owned-media.ts";
-import { helpAuthorityWriteGuard } from "./notion-profile-authority.ts";
-import type { FieldReservation } from "./notion-unified-field-transfer.ts";
 import { reviewOnSaveStatements } from "./admin-review-on-save.ts";
-import { commitHelpCaseV2AdminEdit, HELP_CASE_V2_FIELDS, HELP_CASE_V2_SEO, isHelpCaseV2Field, isHelpCaseV2SeoField, helpCaseV2Kind, helpCaseV2Value } from "./notion-help-case-v2-contract.ts";
-import { nextHelpV2Revision } from "./notion-help-v2-admin-receipts.ts";
-import { partnerReviewOwnerSql } from "./admin-notion-review-lock.ts";
+import { nextAdminEditRevision } from "./admin-edit-revision.ts";
 import { applyHelpLifecycle, activeHelpSql } from "./help-lifecycle";
 import {
   HELP_ADMIN_DOMAIN_SQL,
@@ -779,7 +774,6 @@ export async function updateManagedHelpCase(
   unifiedExpectedRevision?: string,
   reviewOnSave=false,
 ) {
-  if(reviewOnSave&&unifiedExpectedRevision===undefined)throw Error("REVIEW_ON_SAVE_REQUIRES_V2");
   const database = requireD1Binding();
   await ensureHelpStore(database);
   const existing = existingItem ?? (await getManagedHelpCaseById(id));
@@ -791,7 +785,7 @@ export async function updateManagedHelpCase(
     allowLegacyUrgent: existing.category === "urgentne-pripady",
   });
   await assertProfilePublicationIdentity(database,"help-cases",existing.status,input.status,input,id);
-  const now = unifiedExpectedRevision === undefined ? new Date().toISOString() : nextHelpV2Revision(unifiedExpectedRevision);
+  const now = unifiedExpectedRevision === undefined ? new Date().toISOString() : nextAdminEditRevision(unifiedExpectedRevision);
   const publishedAt =
     input.status === "published" ? (existing.publishedAt ?? now) : existing.publishedAt;
   const statement = database
@@ -848,7 +842,9 @@ export async function updateManagedHelpCase(
       id,
       ...(unifiedExpectedRevision === undefined ? [] : [unifiedExpectedRevision]),
     );
-  const row=await statement.first<HelpCaseRow>();
+  const row=reviewOnSave
+    ? (await database.batch<HelpCaseRow>([statement,...reviewOnSaveStatements(database,{type:"HELP_CASE",id,revision:now,actor:editorEmail})]))[0]?.results?.[0]??null
+    : await statement.first<HelpCaseRow>();
   if (unifiedExpectedRevision !== undefined && !row) throw Error("HELP_CASE_V2_STALE");
   return row ? rowToHelpCase(row) : null;
 }
@@ -869,89 +865,4 @@ export function isHelpCaseConflict(error: unknown) {
     message.includes("UNIQUE constraint failed") ||
     message.includes("help_cases.category, help_cases.slug")
   );
-}
-
-/** Field-only Notion import; do not recreate a generic Help row or edit
- * dedicated adoption/organization/Lost-Found domains. Public editorial
- * contact text is existing canonical content, not a private contact store. */
-export async function updateHelpCaseV2NotionField(input:{
-  database:D1Database;id:number;pageId:string;field:string;value:unknown;revision:string;reservation?:FieldReservation;media?:VerifiedProfileMedia;
-}) {
-  const {database,id,pageId,field,value,revision}=input;
-  const authority=helpAuthorityWriteGuard(input.reservation,"help-cases",id,pageId,field);
-  if(!isHelpCaseV2Field(field)&&!isHelpCaseV2SeoField(field))throw Error("HELP_CASE_V2_PROTECTED");
-  const row=await database.prepare("SELECT * FROM help_cases WHERE id=? AND updated_at=? AND "+HELP_ADMIN_DOMAIN_SQL)
-    .bind(id,revision).first<HelpCaseRow>();
-  if(!row||!isHelpAdminCreateCategory(row.category)&&row.category!=="urgentne-pripady")throw Error("HELP_CASE_V2_DOMAIN_OR_REVISION");
-  const kind=helpCaseV2Kind(field);
-  if(kind==="number"?value!==null&&(typeof value!=="number"||!Number.isFinite(value)):
-    kind==="checkbox"?typeof value!=="boolean":typeof value!=="string")throw Error("HELP_CASE_V2_VALUE_TYPE");
-  const assignments:string[]=[];
-  const args:unknown[]=[];
-  if(isHelpCaseV2Field(field)){
-    const [column]=HELP_CASE_V2_FIELDS[field];
-    let desired:unknown=value;
-    if(field==="Názov" && (typeof value!=="string"||!value.trim()||value.length>180))throw Error("HELP_CASE_V2_TITLE_INVALID");
-    if(field==="Cieľ"||field==="Vyzbierané"){
-      desired=normalizeAmount(value as number|null,field);
-      const goal=field==="Cieľ"?desired as number|null:row.goal_amount;
-      const raised=field==="Vyzbierané"?desired as number|null:row.raised_amount;
-      if(row.category==="zbierky"&&row.status==="published"&&(!row.verified||(goal!==null&&goal<=0)))
-        throw Error("HELP_CASE_V2_FUNDRAISER_VERIFICATION");
-      if(goal!==null&&raised!==null&&raised>goal*10)throw Error("HELP_CASE_V2_AMOUNT_RANGE");
-    }
-    if(field==="Dátum hlásenia"||field==="Deadline"){
-      desired=normalizeDate(value as string,field);
-      if(desired&&new Date(String(desired)+"T12:00:00Z").toISOString().slice(0,10)!==desired)
-        throw Error("HELP_CASE_V2_DATE_INVALID");
-    }
-    if(field==="CTA URL")desired=normalizeUrl(value as string);
-    if(field==="Kraj"&&value&&!(slovakRegions as readonly string[]).includes(value as string))throw Error("HELP_CASE_V2_REGION_INVALID");
-    if(field==="Obrázok"){
-      let image=(value as string).trim();
-      if(image.startsWith("https://psipedia.sk/"))image=image.slice("https://psipedia.sk".length);
-      if(image&&!image.startsWith("/media/")&&!image.startsWith("/images/")&&!/^https:\/\//i.test(image))
-        throw Error("HELP_CASE_V2_IMAGE_INVALID");
-      desired=image||null;
-      if(input.reservation?.profileAuthority){const media=requireProfileMediaProof("help-cases",value,input.media);desired=media.url;assignments.push("image_key=?");args.push(media.key);}
-      else assignments.push("image_key=NULL");
-      assignments.push("thumbnail_display_json=NULL","detail_display_json=NULL");
-    }
-    if(field==="Urgentné")desired=value?1:0;
-    if(field==="CTA text"&&!value)desired=defaultHelpActionLabel(row.category as HelpCategorySlug);
-    const expected=field==="Obrázok"&&input.reservation?.profileAuthority?profileMediaCanonicalValue(requireProfileMediaProof("help-cases",value,input.media)):value;
-    if(helpCaseV2Value(field,desired)!==expected)throw Error("HELP_CASE_V2_NORMALIZATION_REVIEW");
-    // Do not infer closure or reopen a collection through a text edit. The
-    // same lifecycle projection must agree before any narrow write.
-    const lifecycle=applyHelpLifecycle({
-      category:row.category,excerpt:field==="Perex"?String(desired):row.excerpt,
-      actionLabel:field==="CTA text"?String(desired):row.action_label,
-      resolved:Boolean(row.resolved),urgent:field==="Urgentné"?Boolean(desired):Boolean(row.urgent),
-    });
-    if(["Perex","CTA text","Urgentné"].includes(field) && (lifecycle.resolved!==Boolean(row.resolved)||
-      lifecycle.urgent!==(field==="Urgentné"?Boolean(desired):Boolean(row.urgent))||
-      lifecycle.actionLabel!==(field==="CTA text"?String(desired):row.action_label)))
-      throw Error("HELP_CASE_V2_LIFECYCLE_REVIEW");
-    assignments.push(column+"=?");args.push(desired);
-  }else{
-    const key=HELP_CASE_V2_SEO[field];
-    let seo:Record<string,unknown>;
-    try{seo=JSON.parse(row.seo_json||"{}");}catch{throw Error("HELP_CASE_V2_SEO_INVALID");}
-    if(!seo||typeof seo!=="object"||Array.isArray(seo))throw Error("HELP_CASE_V2_SEO_INVALID");
-    const cleaned=cleanEditableSeo({[key]:value} as EditableSeo);
-    const desired=(cleaned as Record<string,unknown>)[key];
-    if(helpCaseV2Value(field,desired)!==value)throw Error("HELP_CASE_V2_NORMALIZATION_REVIEW");
-    // Preserve every unrelated SEO key, including noindex and focusKeyword.
-    assignments.push("seo_json=?");args.push(JSON.stringify({...seo,[key]:desired}));
-  }
-  assignments.push("updated_at=?","updated_by=?");
-  args.push(nextHelpV2Revision(revision),"notion-events-help-sync@psipedia.sk");
-  const result=await database.prepare("UPDATE help_cases SET "+assignments.join(",")+
-    " WHERE id=? AND updated_at=? AND "+HELP_ADMIN_DOMAIN_SQL+
-    " AND NOT EXISTS(SELECT 1 FROM admin_entity_reviews WHERE entity_type='HELP_CASE' AND entity_id=help_cases.id)"+
-    " AND NOT "+partnerReviewOwnerSql("HELP_CASE","help_cases.id")+
-    " AND NOT EXISTS(SELECT 1 FROM admin_record_tombstones WHERE kind='help' AND record_id=help_cases.id)"+
-    " AND EXISTS(SELECT 1 FROM notion_agenda_sync WHERE agenda='help-cases' AND entity_id=help_cases.id AND notion_page_id=?)"+authority.sql)
-    .bind(...args,id,revision,pageId,...authority.params).run();
-  if(result.meta.changes!==1)throw Error("HELP_CASE_V2_WRITE_CONFLICT");
 }

@@ -1,5 +1,4 @@
 import { assertProfilePublicationIdentity } from "./publication-readiness-v3.ts";
-import { planDirectoryAdminReceipts } from "./notion-directory-admin-receipts.ts";
 import { breederPreserveUneditedFields, type BreederEditorialField } from "./notion-breeder-field-events.ts";
 import { isDirectoryPublicMetadataField, readDirectoryPublicMetadataValue } from "./directory-public-facts";
 import { approvedDirectoryFactSqlSlot, planDirectory0170FactSqlMirror } from "./directory-0170-editorial-sql-mirror";
@@ -2207,9 +2206,6 @@ export async function updateManagedDirectoryProfile(
       value:payload.trainerServicesText,
     }),
   ];
-  const receipt = guard?.unifiedEditFields && guard.expectedUpdatedAt
-    ? planDirectoryAdminReceipts(database, { id, expectedRevision: guard.expectedUpdatedAt, nextRevision: now, editor: editorEmail, fields: [...guard.unifiedEditFields, ...(payload.additionalCategories !== undefined ? ["additionalCategories" as const] : [])] })
-    : { before: [], after: [] };
   const reviewOnSave = guard?.reviewOnSave === true;
   const reviewStatements = reviewOnSave ? [
     directory0173ReviewCasGuardStatement(database),
@@ -2223,7 +2219,7 @@ export async function updateManagedDirectoryProfile(
     directory0173ReviewCasGuardStatement(database),
   ] : [];
   let row: DirectoryProfileRow | null;
-  if (reviewOnSave || payload.additionalCategories !== undefined || editorialMirror.length > 0 || presentationMirror.length > 0 || receipt.before.length > 0) {
+  if (reviewOnSave || payload.additionalCategories !== undefined || editorialMirror.length > 0 || presentationMirror.length > 0) {
     // Owner-submitted category changes commit relational SQL in the SAME
     // D1 transaction. An omitted field must never clear SQL membership.
     // The initial UPDATE is the authority/CAS and the planner fails closed
@@ -2237,15 +2233,13 @@ export async function updateManagedDirectoryProfile(
         actor: editorEmail,
       });
     const responses = await database.batch([
-      ...receipt.before,
       canonicalStatement,
       ...reviewStatements,
       ...mirror.map(item => database.prepare(item.sql).bind(...item.bindings)),
       ...editorialMirror.map(item => database.prepare(item.sql).bind(...item.bindings)),
       ...presentationMirror.map(item => database.prepare(item.sql).bind(...item.bindings)),
-      ...receipt.after,
     ]);
-    row = (responses[receipt.before.length]?.results?.[0] ?? null) as DirectoryProfileRow | null;
+    row = (responses[0]?.results?.[0] ?? null) as DirectoryProfileRow | null;
   } else {
     row = await canonicalStatement.first<DirectoryProfileRow>();
   }
