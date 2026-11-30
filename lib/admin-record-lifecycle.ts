@@ -473,20 +473,8 @@ export async function notionRemoteDeletionNeedsReview(db:D1Database,pageId:strin
   if (!NOTION_UUID.test(pageId)) throw Error("NOTION_MAPPING_INVALID");
   if (await notionPageIsTombstoned(db,pageId)) return false;
   const ids=notionPageIdVariants(pageId);
-  const mappings=[
-    ["directory_notion_sync","notion_page_id"],
-    ["event_notion_sync","notion_page_id"],
-    ["breed_notion_sync","notion_page_id"],
-    ["breed_notion_workcopy_links","work_notion_page_id"],
-    ["breed_notion_workcopy_links","original_notion_page_id"],
-    ["article_notion_sync","notion_page_id"],
-    ["eshop_notion_sync","notion_page_id"],
-    ["notion_agenda_sync","notion_page_id"],
-  ] as const;
-  // The table and column identifiers are hardcoded, never provider data.
-  const sql=mappings.map(([table,column])=>"SELECT 1 AS found FROM "+table+" WHERE "+column+" IN (?,?)").join(" UNION ALL ");
-  const row=await db.prepare("SELECT found FROM ("+sql+") LIMIT 1")
-    .bind(...mappings.flatMap(()=>ids)).first<{found:number}>();
+  const row=await db.prepare("SELECT 1 AS found FROM article_notion_sync WHERE notion_page_id IN (?,?) LIMIT 1")
+    .bind(...ids).first<{found:number}>();
   return row?.found===1;
 }
 
