@@ -70,9 +70,14 @@ export async function ensureFirstProfileNotionCopy(input:{
   }
   await snapshot(); // no durable fence for a known preflight failure
   const fence=await acquireUnifiedManualFence(db,{scope:agenda,profile_id:id});
+  // A read-only failure is retryable. Keep the fence only after a remote
+  // creation request or a local mapping commit may have taken effect.
+  let writeMayHaveStarted=false;
+  try {
   const currentMapping=await mapping();
   if(currentMapping){
     await read(currentMapping.notion_page_id);
+    writeMayHaveStarted=true; // release itself is a D1 mutation
     await releaseUnifiedManualFence(db,fence);
     return {pageId:currentMapping.notion_page_id,created:false};
   }
@@ -83,7 +88,8 @@ export async function ensureFirstProfileNotionCopy(input:{
   if(!Array.isArray(result.results)||result.has_more||result.results.length>1)throw Error("PROFILE_FIRST_CREATE_AMBIGUOUS");
   if(JSON.stringify(await snapshot())!==JSON.stringify(expected)||await mapping())throw Error("PROFILE_FIRST_CREATE_REVISION_CHANGED");
   const created=result.results.length===0;
-  if(created&&input.allowCreate===false){await releaseUnifiedManualFence(db,fence);throw Error("PROFILE_FIRST_CREATE_REMOTE_UNCERTAIN");}
+  if(created&&input.allowCreate===false)throw Error("PROFILE_FIRST_CREATE_REMOTE_UNCERTAIN");
+  if(created)writeMayHaveStarted=true;
   const page=created?await notionRequest<Page>(bindings,"/pages",{method:"POST",body:JSON.stringify({
     parent:{type:"data_source_id",data_source_id:sourceId},properties:expected.properties
   })},{retryTransient:false}):result.results[0];
@@ -97,6 +103,7 @@ export async function ensureFirstProfileNotionCopy(input:{
       throw Error("PROFILE_FIRST_CREATE_UNVERIFIED: "+name);
   }
   if(JSON.stringify(await snapshot())!==JSON.stringify(expected))throw Error("PROFILE_FIRST_CREATE_REVISION_CHANGED");
+  writeMayHaveStarted=true;
   const now=new Date().toISOString();
   let insert:D1Result;
   if(breed){
@@ -136,6 +143,10 @@ export async function ensureFirstProfileNotionCopy(input:{
     throw Error("PROFILE_FIRST_CREATE_MAPPING_CONFLICT");
   await releaseUnifiedManualFence(db,fence);
   return {pageId:verified.id,created};
+  } catch(error) {
+    if(!writeMayHaveStarted)await releaseUnifiedManualFence(db,fence).catch(()=>{});
+    throw error;
+  }
 }
 
 export const PROFILE_INBOUND_ID_PENDING="INBOUND_ID_PENDING";
