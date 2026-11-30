@@ -42,6 +42,7 @@ const AdminArticleContinuousEditor = dynamic(() => import("@/components/admin-ar
 const AdminArticleFullscreenPreview = dynamic(() => import("@/components/admin-article-fullscreen-preview").then(module => module.AdminArticleFullscreenPreview), { ssr: false });
 import { legacyArticleThumbnail, legacyArticleDetail, type ImageDisplayConfig } from "@/lib/image-display";
 import { legacyRichTextToDocument } from "@/lib/editorial-content";
+import { articleWritingKey, articleWritingStats, readArticleWritingRecovery, type ArticleWritingRecovery, type ArticleWritingSnapshot } from "@/lib/article-writing-recovery";
 import type { ArticleQaIssue } from "@/lib/article-content-qa";
 import type { ArticleTopic } from "@/lib/article-topics";
 
@@ -274,6 +275,14 @@ export function AdminArticleEditor({
   const [qaFocusRequest, setQaFocusRequest] = useState<{ sectionId: string } | null>(null);
   const [qaBlockFocusRequest, setQaBlockFocusRequest] = useState<{ blockId: string } | null>(null);
   const [dirty, setDirtyState] = useState(false);
+  const editRevision = useRef(0);
+  const [focusWriting,setFocusWriting] = useState(false);
+  const [editorZoom,setEditorZoom] = useState(100);
+  const [editorEpoch,setEditorEpoch] = useState(0);
+  const [recovery,setRecovery] = useState<ArticleWritingRecovery | null>(null);
+  const [recoveryReady,setRecoveryReady] = useState(false);
+  const [backupStatus,setBackupStatus] = useState("");
+  const recoveryKey = articleWritingKey(article?.id,initialPortalSection,defaultPortalSubpage);
   const lastSavedUpdatedAtRef = useRef(article?.updatedAt ?? null);
   const allowNavigationRef = useRef(false);
   const resultRef = useRef<HTMLDivElement>(null);
@@ -315,8 +324,63 @@ export function AdminArticleEditor({
   const [topicIds, setTopicIds] = useState(article?.topics.map((topic) => topic.id) ?? []);
 
   function setEditorDirty(value: boolean) {
+    if (value) editRevision.current++;
     setDirtyState(value);
   }
+
+  // Local writing recovery is deliberately separate from canonical save:
+  // no API, no publication, no Facebook/Notion follow-up, no remote conflict.
+  const writingSnapshot: ArticleWritingSnapshot = {title,slug,slugEdited,excerpt,intro,introRichText,takeaway,takeawayRichText,blocks};
+  const writingJson = JSON.stringify(writingSnapshot);
+  const writingStats = articleWritingStats(writingSnapshot);
+  const initialWritingJson = useRef(writingJson);
+  useEffect(()=>{
+    try {
+      if (article?.status === undefined || article.status === "draft") {
+        setRecovery(readArticleWritingRecovery(sessionStorage.getItem(recoveryKey)));
+      }
+    } catch { setBackupStatus("Lokálna záloha nie je dostupná."); }
+    setRecoveryReady(true);
+  },[recoveryKey,article?.status]);
+  useEffect(()=>{
+    if (!recoveryReady || recovery || displayedStatus !== "draft" || !dirty || writingJson === initialWritingJson.current) return;
+    const store = () => {
+      // If the editor could not convert a transaction, never advertise a
+      // stale parent snapshot as a successful backup.
+      if (document.querySelector('[data-article-tiptap-invalid="true"]')) {
+        setBackupStatus("Zálohu aktuálnej zmeny sa nepodarilo vytvoriť.");
+        return;
+      }
+      try {
+        sessionStorage.setItem(recoveryKey,JSON.stringify({version:1,base:lastSavedUpdatedAtRef.current,savedAt:Date.now(),snapshot:JSON.parse(writingJson)}));
+        setBackupStatus("Rozpracovaný text zálohovaný v tejto karte");
+      } catch { setBackupStatus("Lokálna záloha nie je dostupná."); }
+    };
+    setBackupStatus("Pripravujem lokálnu zálohu…");
+    const timeout=window.setTimeout(store,800);
+    window.addEventListener("pagehide",store);
+    return ()=>{window.clearTimeout(timeout);window.removeEventListener("pagehide",store);};
+  },[recoveryReady,recovery,displayedStatus,dirty,writingJson,recoveryKey]);
+  function clearWritingRecovery() {
+    try { sessionStorage.removeItem(recoveryKey); } catch { /* saving D1 does not depend on browser storage */ }
+    setRecovery(null);setBackupStatus("");
+  }
+  function restoreWritingRecovery() {
+    if (!recovery || recovery.base !== lastSavedUpdatedAtRef.current) return;
+    if (dirty && !window.confirm("Nahradiť aktuálny rozpracovaný text lokálnou zálohou?")) return;
+    const restored=recovery.snapshot;
+    setTitle(restored.title);setSlug(restored.slug);setSlugEdited(restored.slugEdited);setExcerpt(restored.excerpt);
+    setIntro(restored.intro);setIntroRichText(restored.introRichText);setTakeaway(restored.takeaway);setTakeawayRichText(restored.takeawayRichText);setBlocks(restored.blocks);
+    setEditorEpoch(value=>value+1);setRecovery(null);setEditorDirty(true);
+  }
+  useEffect(()=>{
+    if (!focusWriting) return;
+    const previous=document.body.style.overflow;
+    document.body.style.overflow="hidden";
+    const escape=(event:KeyboardEvent)=>{if(event.key==="Escape"&&!document.querySelector("dialog[open]"))setFocusWriting(false);};
+    window.addEventListener("keydown",escape);
+    return ()=>{document.body.style.overflow=previous;window.removeEventListener("keydown",escape);};
+  },[focusWriting]);
 
   function changeFacebook(){setFbDirty(true);setFbApprove(false);setEditorDirty(true);}
   async function makeFacebookGraphic(){
@@ -477,6 +541,7 @@ export function AdminArticleEditor({
     }
     if (savePendingRef.current || uploading) return;
     savePendingRef.current = true;
+    const revisionAtSave = editRevision.current;
     setSaving(true);
     setError("");
     setMessage("");
@@ -596,7 +661,12 @@ export function AdminArticleEditor({
       setSaveReceipt(data.saveReceipt ?? {
         d1: { status: "saved", updatedAt: data.article.updatedAt }, notion: {},
       });
-      setEditorDirty(false);
+      const newerEdits = editRevision.current !== revisionAtSave;
+      if (!newerEdits) {
+        setEditorDirty(false);
+        initialWritingJson.current = writingJson;
+        if (!recovery) clearWritingRecovery();
+      }
       const changedContent = socialCaption.trim()!==savedFacebookContent.current.caption.trim()
         || title!==savedFacebookContent.current.title || (imageKey||"")!==savedFacebookContent.current.imageKey;
       const updateFb = (fbDirty && fbPost?.status!=="published") || (!currentArticle && fbEnabled)
@@ -637,7 +707,7 @@ export function AdminArticleEditor({
           step && ["failed", "partial", "deferred"].includes(step.status)) ||
         data.saveReceipt?.lifecycle?.status === "failed" ||
         data.saveReceipt?.media?.status === "failed";
-      if (!facebookFailed && !hasUnresolvedFollowup) {
+      if (!newerEdits && !facebookFailed && !hasUnresolvedFollowup) {
         if (returnToCalendar && nextStatus === "draft") {
           allowNavigationRef.current = true;
           router.replace(returnToCalendar);
@@ -692,7 +762,7 @@ export function AdminArticleEditor({
 
   return (
     <>
-      <div className={editorStyles.workspaceRoot}>
+      <div className={editorStyles.workspaceRoot} data-article-writing-focus={focusWriting ? "true" : undefined}>
       <EditorWorkspace
         mode="page"
         title={article ? "Upraviť článok" : "Nový článok"}
@@ -700,7 +770,7 @@ export function AdminArticleEditor({
         sections={editorNavigation}
         sectionMode="switch"
         activeSectionId={activeArticleSection}
-        onSectionChange={setActiveArticleSection}
+        onSectionChange={id=>{setActiveArticleSection(id);if(id!=="article-blocks")setFocusWriting(false);}}
         dirty={dirty}
         allowNativeExitRef={allowNavigationRef}
         onClose={cancelEditing}
@@ -812,8 +882,21 @@ export function AdminArticleEditor({
           </>}
         />}
       >
-      <AdminTiptapArticleScope activeSectionId={activeArticleSection}>
+      <AdminTiptapArticleScope activeSectionId={activeArticleSection}
+        writingControls={activeArticleSection === "article-blocks" ? {
+          focus:focusWriting,onToggleFocus:()=>setFocusWriting(value=>!value),
+          zoom:editorZoom,onZoom:setEditorZoom,
+          words:writingStats.words,characters:writingStats.characters,readingMinutes:writingStats.readingMinutes,
+          backupStatus,
+        } : undefined}>
       <form id="article-canonical-editor-form" noValidate className={`admin-editor-form ${editorStyles.articleForm}`} onChange={(event) => { if (!(event.target as HTMLElement).closest("dialog")) setEditorDirty(true); }} onInput={(event) => { if (!(event.target as HTMLElement).closest("dialog")) setEditorDirty(true); }} onSubmit={(event) => { event.preventDefault(); submitArticleForm(); }}>
+        {recovery && <div className={editorStyles.writingRecovery} role="status" data-article-writing-recovery>
+          <strong>Našla sa lokálna záloha textu.</strong>
+          <span>{recovery.base === lastSavedUpdatedAtRef.current ? "Môžeš obnoviť rozpracovaný názov, perex a obsah." : "Článok v databáze má novšiu verziu. Záloha sa neprepíše do editora; môžeš si skopírovať jej text."}</span>
+          {recovery.base === lastSavedUpdatedAtRef.current && <button type="button" onClick={restoreWritingRecovery}>Obnoviť text</button>}
+          <button type="button" onClick={async()=>{try{await navigator.clipboard.writeText([recovery.snapshot.title,recovery.snapshot.excerpt,recovery.snapshot.intro,recovery.snapshot.takeaway,...recovery.snapshot.blocks.flatMap(block=>block.type==="text"||block.type==="tip"||block.type==="warning"||block.type==="quote"?[block.content]:block.type==="h2"||block.type==="h3"?[block.text]:[])].join("\n\n"));setBackupStatus("Text zálohy skopírovaný.");}catch{setBackupStatus("Kopírovanie sa nepodarilo.");}}}>Kopírovať text zálohy</button>
+          <button type="button" onClick={clearWritingRecovery}>Zahodiť zálohu</button>
+        </div>}
         {(message || error || saving) && <div ref={resultRef} tabIndex={-1}>
           <AdminFormFeedback message={message} error={error} pending={saving} className="admin-editor-message" errorClassName="is-error" successClassName="is-success" />
         </div>}
@@ -1198,6 +1281,8 @@ export function AdminArticleEditor({
             <div><span>08</span><div><h2>Editor článku</h2><p>Píš text priamo ako jeden dokument. Ostatné prvky upravuj na ich mieste.</p></div></div>
           </div>
           <AdminArticleContinuousEditor
+            key={editorEpoch}
+            zoom={editorZoom}
             intro={intro}
             introRichText={introRichText}
             takeawayRichText={takeawayRichText}
