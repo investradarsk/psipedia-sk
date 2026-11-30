@@ -82,7 +82,6 @@ function GeminiSettingsCard({ initial, available, externalEnabled, scheduledEnab
   const [pilotResult, setPilotResult] = useState<PilotResult | null>(null);
   const requestLocked = useRef(false);
   const router = useRouter();
-  const [conceptCount,setConceptCount] = useState(initialConceptCount);
   const canManuallyRun = externalEnabled || setting.section === "directory" || setting.section === "events";
   const unsavedChanges = setting.enabled !== enabled ||
     setting.cadenceMinutes !== cadenceMinutes || setting.weeklyDay !== weeklyDay ||
@@ -499,6 +498,7 @@ export function AdminGeminiAutomationSettings({
     queueAvailable: boolean;
   } | null>(null);
   const router = useRouter();
+  const [conceptCount,setConceptCount] = useState(initialConceptCount);
   const [controlPending, setControlPending] = useState(false);
   const [controlError, setControlError] = useState("");
   const [refreshError, setRefreshError] = useState("");
