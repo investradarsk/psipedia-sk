@@ -109,7 +109,8 @@ test("breed editor retains draft state across switched sections and isolates FCI
   // FCI settings are an independent section in the current eight-section editor.
   assert.match(editor, /<AdminEditorSection id="breed-fci"/);
   assert.match(editor, /\{fciSections\.map\(section=><details className=\{styles\.fciGroup\}/);
-  assert.match(editor, /if \(formEditRevisionRef\.current === submittedRevision\) setDirty\(false\)/);
+  // Preserve unsaved changes and rejected fields even after a successful partial save.
+  assert.match(editor, /if \(\s*!rejectedDirtyFields\.length\s*&&\s*formEditRevisionRef\.current\s*===\s*submittedRevision\s*\) setDirty\(false\)/);
 });
 
 test("FOSTER/HELP_ITEM warnings depend on loaded Help category, not an unrelated partner status", () => {
