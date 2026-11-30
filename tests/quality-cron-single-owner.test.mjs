@@ -12,7 +12,8 @@ test("new missing-data search is the only scheduled Tavily enrichment workflow",
   assert.doesNotMatch(worker, /TavilyAutomationSearchProvider/);
 });
 test("Gemini background, Notion synchronization, and notifications stay scheduled", () => {
-  assert.match(worker, /runGeminiManualBackgroundSweep\(/);
+  assert.match(worker, /sweepExternalGemini\(/);
+  assert.doesNotMatch(worker, /runGeminiManualBackgroundSweep\(/);
   assert.match(worker, /runNotionEventsHelpSyncSweep\(/);
   assert.match(worker, /runNotionDirectorySyncSweep\(/);
   assert.match(worker, /runNotionArticleSyncSweep\(/);
