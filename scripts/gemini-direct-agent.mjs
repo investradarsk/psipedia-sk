@@ -77,7 +77,7 @@ export async function requestDirectGemini(env, metrics, payload, phase, fetcher 
     throw Error(geminiHttpCode(response.status, details));
   }
   const interaction = await response.json();
-  const inspected = inspectInteraction(interaction, phase);
+  const inspected = inspectInteraction(interaction, phase, ["create_draft"]);
   metrics.search_count += inspected.searches;
   return interaction;
 }
@@ -99,4 +99,64 @@ export async function runDirectResearch(env, metrics, fetcher = fetch, wait = sl
     wait,
   });
   return { context, research, maxNew };
+}
+
+/** Convert the native field description into the Gemini function schema.
+ * No fields are required by the worker, and no server-owned status/ID is exposed. */
+function fieldSchema(field) {
+  const type = field.type === "string[]" ? "array" : field.type;
+  return {
+    type,
+    ...(field.description ? { description: field.description } : {}),
+    ...(field.options ? { enum: field.options } : {}),
+    ...(type === "array" ? { items: fieldSchema(field.items ?? { type: "string" }) } : {}),
+    ...(type === "object" ? { properties: Object.fromEntries(Object.entries(field.properties ?? {}).map(
+      ([name, value]) => [name, fieldSchema(value)])) } : {}),
+  };
+}
+
+export function directDraftTool(context) {
+  return {
+    type: "function", name: "create_draft",
+    description: "Create a new private Psipedia draft. Unknown optional fields are omitted. No existing records are edited.",
+    parameters: { type: "object", properties: {
+      fields: { type: "object", properties: Object.fromEntries(Object.entries(context.fields).map(
+        ([name, field]) => [name, fieldSchema(field)])) },
+    }, required: ["fields"] },
+  };
+}
+
+/** The next step wires the canonical create endpoint to this single function.
+ * Keep the existing separate Search/function phases for Interactions compatibility. */
+export async function runDirectAgent(env, metrics, createDraft, fetcher = fetch, wait = sleep) {
+  const { context, research, maxNew } = await runDirectResearch(env, metrics, fetcher, wait);
+  const tool = directDraftTool(context);
+  const instruction = "Z predchádzajúceho Google Search vytvor najviac " + maxNew +
+    " nových konceptov pomocou create_draft. Použi schému Psipedie. " +
+    "Neznáme nepovinné údaje vynechaj. Možná duplicita neblokuje uloženie. " +
+    "Ak nebol nájdený relevantný záznam, skonči bez vytvorenia konceptu.";
+  let response = await requestDirectGemini(env, metrics, {
+    input: instruction, previous_interaction_id: research.id, tools: [tool],
+  }, "functions", fetcher);
+  // Respect the existing provider-request budget and the configured concept cap.
+  for (;;) {
+    const { status, calls } = inspectInteraction(response, "functions", ["create_draft"]);
+    if (status === "completed") return;
+    if (metrics.request_count >= GEMINI_REQUEST_LIMIT) throw Error("GEMINI_REQUEST_LIMIT");
+    const results = [];
+    for (const call of calls) {
+      if (metrics.concept_count >= maxNew) return;
+      const result = await createDraft(call.arguments.fields);
+      if (result?.status === "created") {
+        metrics.concept_count++;
+        if (result.possible_duplicate) metrics.duplicate_count++;
+      }
+      results.push({ type: "function_result", name: call.name, call_id: call.id,
+        result: [{ type: "text", text: JSON.stringify(result) }] });
+    }
+    if (metrics.concept_count >= maxNew) return;
+    response = await requestDirectGemini(env, metrics, {
+      input: results, previous_interaction_id: response.id, tools: [tool],
+    }, "functions", fetcher);
+  }
 }
