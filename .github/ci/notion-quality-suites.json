@@ -53,7 +53,7 @@
     "commands": [
       "npm run test:config",
       "npm run test:migration-safety",
-      "node --test tests/notion-article-sync.test.mjs tests/notion-article-content-writeback.test.mjs tests/article-publish-notion-reconciliation.test.mjs tests/notion-directory-sync.test.mjs tests/media-source-quality.test.mjs",
+      "node --test tests/notion-article-sync.test.mjs tests/notion-article-content-writeback.test.mjs tests/article-publish-notion-reconciliation.test.mjs tests/notion-targeted-webhook.test.mjs tests/media-source-quality.test.mjs",
       "node --experimental-strip-types --test tests/notion-article-image-source.test.mjs tests/notion-article-related-publication.test.mjs",
       "node --experimental-strip-types --test tests/notion-article-content-writeback.test.mjs tests/notion-article-editorial-retry.test.mjs",
       "npm run build"
