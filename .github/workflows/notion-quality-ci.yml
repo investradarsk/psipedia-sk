@@ -122,7 +122,7 @@ jobs:
         run: "npm run test:migration-safety"
       - name: "Notion contract 3: node --test tests/notion-article-sync.test.mjs"
         if: steps.scope.outputs.notion_article_sync_ci == 'true'
-        run: "node --test tests/notion-article-sync.test.mjs tests/notion-article-content-writeback.test.mjs tests/article-publish-notion-reconciliation.test.mjs tests/notion-directory-sync.test.mjs tests/media-source-quality.test.mjs"
+        run: "node --test tests/notion-article-sync.test.mjs tests/notion-article-content-writeback.test.mjs tests/article-publish-notion-reconciliation.test.mjs tests/notion-targeted-webhook.test.mjs tests/media-source-quality.test.mjs"
       - name: "Notion contract 4: node --experimental-strip-types --test"
         if: steps.scope.outputs.notion_article_sync_ci == 'true'
         run: "node --experimental-strip-types --test tests/notion-article-image-source.test.mjs tests/notion-article-related-publication.test.mjs"
