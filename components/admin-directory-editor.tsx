@@ -26,10 +26,9 @@ import {adminSelectedImage} from "@/lib/admin-selected-image";
 import { AdminLexicalAppendButton } from "@/components/admin-lexical-append-button";
 import { appendLexicalPlainText } from "@/lib/editorial-lexical-append";
 
-import { geminiReviewLabels } from "@/lib/gemini-notion-review-state";
 
 import Link from "next/link";
-import { ChangeEvent, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { ChangeEvent, useEffect, useMemo, useRef, useState } from "react";
 import {
   AdminActionButton,
   AdminDrawer,
@@ -44,7 +43,6 @@ const AdminShareToFacebook = dynamic(() => import("@/components/admin-share-to-f
 import { AdminAutomationUpdateSuggestions } from "@/components/admin-automation-update-suggestions";
 import type { CanonicalUpdateSuggestion } from "@/lib/data-automation-update-review";
 import type { ArticleSeo } from "@/lib/content";
-import type { GeminiDirectoryDraft } from "@/lib/gemini-notion-directory-review";
 import { directoryCategories, getDirectoryCategory, type DirectoryCategorySlug, type DirectoryProfileStatus, type ManagedDirectoryProfile } from "@/lib/directory";
 import { SlovakiaLocationSelector } from "@/components/slovakia-location-selector";
 import { DirectoryCategoryFilterFields } from "@/components/directory-category-filter-fields";
@@ -71,10 +69,6 @@ import {
   type DirectoryQualityResolutionStatus,
 } from "@/lib/directory-profile-metadata";
 import styles from "./admin-directory-editor.module.css";
-
-function NotionDraftFields({ enabled, disabled, children }: { enabled: boolean; disabled: boolean; children: ReactNode }) {
-  return enabled ? <fieldset disabled={disabled} style={{ border: 0, padding: 0, margin: 0, minWidth: 0, display: "grid", gap: "1rem" }}>{children}</fieldset> : <>{children}</>;
-}
 
 const editorSections = [
   { id: "directory-main", label: "Hlavné" },
@@ -164,12 +158,10 @@ function QualityResolutionField({
 }
 
 export function AdminDirectoryEditor({
-  profile, notionDraft, onNotionSaved, automationSuggestions = [], returnHref = "/admin/adresar",
+  profile, automationSuggestions = [], returnHref = "/admin/adresar",
   partnerOwner = null, partnerOwnershipUnavailable = false, profileAuthority = false,
 }: {
   profile?: ManagedDirectoryProfile;
-  notionDraft?: GeminiDirectoryDraft;
-  onNotionSaved?: (keepEditorOpen?: boolean) => void;
   automationSuggestions?: CanonicalUpdateSuggestion[];
   returnHref?: string;
   partnerOwner?: { accountId: string; email: string; grantedAt: string; accountStatus: string } | null;
@@ -185,17 +177,10 @@ export function AdminDirectoryEditor({
   const touchContact = (field: DirectoryContactSaveField) => {
     editedContactsRef.current.add(field);
   };
-  const [reviewState, setReviewState] = useState(notionDraft?.reviewState);
-  const [canonicalEditorUrl, setCanonicalEditorUrl] = useState("");
-  const [reviewConfirm, setReviewConfirm] = useState<"reject" | "restore" | null>(null);
-  const [rejectionReason, setRejectionReason] = useState("");
-  const notionReadOnly = Boolean(notionDraft && (canonicalEditorUrl || !["NEW", "IN_PROGRESS"].includes(reviewState ?? "")));
-  const [notionVersion, setNotionVersion] = useState(notionDraft?.lastEditedAt ?? "");
-  const [logoUrl, setLogoUrl] = useState(notionDraft?.logoUrl ?? "");
-  const [name, setName] = useState(profile?.name ?? notionDraft?.name ?? "");
-  const [slug, setSlug] = useState(profile?.slug ?? notionDraft?.slug ?? (notionDraft?.name ? slugify(notionDraft.name) : ""));
-  const [slugEdited, setSlugEdited] = useState(Boolean(profile || notionDraft?.slug));
-  const [category, setCategory] = useState<DirectoryCategorySlug>(profile?.category ?? (notionDraft?.category as DirectoryCategorySlug | undefined) ?? "treneri");
+  const [name, setName] = useState(profile?.name ?? "");
+  const [slug, setSlug] = useState(profile?.slug ?? "");
+  const [slugEdited, setSlugEdited] = useState(Boolean(profile));
+  const [category, setCategory] = useState<DirectoryCategorySlug>(profile?.category ?? "treneri");
   const [additionalCategories, setAdditionalCategories] = useState<DirectoryCategorySlug[]>(profile?.additionalCategories ?? []);
   const [additionalCategoriesTouched, setAdditionalCategoriesTouched] = useState(false);
   // Physiotherapy treatments live in Services V3, not duplicate legacy category controls.
@@ -206,22 +191,22 @@ export function AdminDirectoryEditor({
   const filterOriginals = useMemo(() => filterCategory
     ? readDirectoryCategoryFilterOriginals(filterCategory, JSON.stringify(filterSourceData))
     : {}, [filterCategory, filterSourceData]);
-  const [excerpt, setExcerpt] = useState(profile?.excerpt ?? notionDraft?.summary ?? "");
-  const [description, setDescription] = useState(profile?.description ?? notionDraft?.description ?? "");
-  const [services, setServices] = useState(profile?.services.join("\n") ?? notionDraft?.services ?? "");
+  const [excerpt, setExcerpt] = useState(profile?.excerpt ?? "");
+  const [description, setDescription] = useState(profile?.description ?? "");
+  const [services, setServices] = useState(profile?.services.join("\n") ?? "");
   const [trainerServicesText, setTrainerServicesText] = useState(readTrainerServicesText(profile?.importData));
-  const [qualifications, setQualifications] = useState(profile?.qualifications.join("\n") ?? notionDraft?.qualifications ?? "");
-  const [city, setCity] = useState(profile?.city ?? notionDraft?.city ?? "");
-  const [district, setDistrict] = useState(profile?.district ?? notionDraft?.district ?? "");
-  const [region, setRegion] = useState(profile?.region ?? notionDraft?.region ?? "");
-  const [publicAddress, setPublicAddress] = useState(profile?.address ?? notionDraft?.address ?? "");
-  const [postalCode, setPostalCode] = useState(profile?.postalCode ?? notionDraft?.postalCode ?? "");
-  const [street, setStreet] = useState(profile?.street ?? notionDraft?.street ?? "");
-  const [houseNumber, setHouseNumber] = useState(profile?.houseNumber ?? notionDraft?.houseNumber ?? "");
-  const [addressFormat, setAddressFormat] = useState<DirectoryAddressFormat | "">(profile?.addressFormat ?? (notionDraft?.addressFormat as DirectoryAddressFormat | "") ?? "");
+  const [qualifications, setQualifications] = useState(profile?.qualifications.join("\n") ?? "");
+  const [city, setCity] = useState(profile?.city ?? "");
+  const [district, setDistrict] = useState(profile?.district ?? "");
+  const [region, setRegion] = useState(profile?.region ?? "");
+  const [publicAddress, setPublicAddress] = useState(profile?.address ?? "");
+  const [postalCode, setPostalCode] = useState(profile?.postalCode ?? "");
+  const [street, setStreet] = useState(profile?.street ?? "");
+  const [houseNumber, setHouseNumber] = useState(profile?.houseNumber ?? "");
+  const [addressFormat, setAddressFormat] = useState<DirectoryAddressFormat | "">(profile?.addressFormat ?? "");
   const [addressProviderResultId, setAddressProviderResultId] = useState("");
   const [numberlessLocalityConfirmed, setNumberlessLocalityConfirmed] = useState(false);
-  const [priceNote, setPriceNote] = useState(profile?.priceNote ?? notionDraft?.priceNote ?? "");
+  const [priceNote, setPriceNote] = useState(profile?.priceNote ?? "");
   // One public resolver provides current values and their actual D1 origin.
   const legacySourceProfile = profile
     ? { category: profile.category, importData: filterSourceData as ManagedDirectoryProfile["importData"] }
@@ -229,11 +214,11 @@ export function AdminDirectoryEditor({
   const legacyPublicFacts = legacySourceProfile ? directoryLegacyPublicFactSources(legacySourceProfile) : [];
   const publicHoursSource = legacySourceProfile ? directoryLegacyOpeningHoursSource(legacySourceProfile) : null;
   const contacts = readDirectoryPublicContacts(profile?.importData, profile?.websiteUrl ?? "");
-  const [websiteUrl, setWebsiteUrl] = useState(profile ? contacts.website : notionDraft?.website ?? "");
-  const [publicPhone, setPublicPhone] = useState(profile ? contacts.phone : notionDraft?.phone ?? "");
-  const [publicEmail, setPublicEmail] = useState(profile ? contacts.email : notionDraft?.email ?? "");
-  const [facebookUrl, setFacebookUrl] = useState(profile ? contacts.facebook : notionDraft?.facebook ?? "");
-  const [instagramUrl, setInstagramUrl] = useState(profile ? contacts.instagram : notionDraft?.instagram ?? "");
+  const [websiteUrl, setWebsiteUrl] = useState(profile ? contacts.website : "");
+  const [publicPhone, setPublicPhone] = useState(profile ? contacts.phone : "");
+  const [publicEmail, setPublicEmail] = useState(profile ? contacts.email : "");
+  const [facebookUrl, setFacebookUrl] = useState(profile ? contacts.facebook : "");
+  const [instagramUrl, setInstagramUrl] = useState(profile ? contacts.instagram : "");
   const pilotMetadataText = (key: string) => {
     const value = profile?.importData?.[key];
     return typeof value === "string" ? value : "";
@@ -253,13 +238,13 @@ export function AdminDirectoryEditor({
       ]),
     ),
   );
-  const [imageUrl, setImageUrl] = useState(profile?.imageUrl ?? notionDraft?.imageUrl ?? "");
+  const [imageUrl, setImageUrl] = useState(profile?.imageUrl ?? "");
   // An explicit remove action must survive a stale full-form save; null alone
   // could merely be the old value of a never-edited image field.
   const removeMainImageRequestedRef = useRef(false);
   // Remember the completed upload receipt independently of React render timing.
   const replaceMainImageRequestedRef = useRef<{ imageUrl: string; imageKey: string } | null>(null);
-  const [imageKey, setImageKey] = useState(profile?.imageKey ?? notionDraft?.imageKey ?? "");
+  const [imageKey, setImageKey] = useState(profile?.imageKey ?? "");
   const [galleryUrls, setGalleryUrls] = useState<string[]>(profile?.galleryUrls ?? []);
   const [galleryBusy, setGalleryBusy] = useState(false);
   const [breederRelationOptions, setBreederRelationOptions] = useState<{
@@ -282,7 +267,7 @@ export function AdminDirectoryEditor({
   const [thumbnailImageDisplay, setThumbnailImageDisplay] = useState<ImageDisplayConfig | null>(profile?.thumbnailImageDisplay ?? null);
   const [detailImageDisplay, setDetailImageDisplay] = useState<ImageDisplayConfig | null>(profile?.detailImageDisplay ?? null);
   const [imageEditorOpen, setImageEditorOpen] = useState(false);
-  const [qualityResolutions, setQualityResolutions] = useState<DirectoryQualityResolutionInput>(() => profile ? qualityResolutionInput(profile) : notionDraft?.qualityResolutions ?? qualityResolutionInput());
+  const [qualityResolutions, setQualityResolutions] = useState<DirectoryQualityResolutionInput>(() => profile ? qualityResolutionInput(profile) : qualityResolutionInput());
   const [qualityCheckedAt, setQualityCheckedAt] = useState<Partial<Record<DirectoryQualityField, string>>>(() => qualityCheckedAtInput(profile));
   const [reviewed, setReviewed] = useState(Boolean(profile?.reviewed || partnerOwner));
   const [reviewedAt, setReviewedAt] = useState(profile?.reviewedAt ?? "");
@@ -317,10 +302,10 @@ export function AdminDirectoryEditor({
     setFormDirty(true);
   }
   const [reviewSaving, setReviewSaving] = useState(false);
-  const [verified, setVerified] = useState(profile?.verified ?? notionDraft?.verified ?? false);
-  const [featured, setFeatured] = useState(profile?.featured ?? notionDraft?.featured ?? false);
+  const [verified, setVerified] = useState(profile?.verified ?? false);
+  const [featured, setFeatured] = useState(profile?.featured ?? false);
   const [status, setStatus] = useState<DirectoryProfileStatus>(profile?.status ?? "draft");
-  const [seo, setSeo] = useState<ArticleSeo>(profile?.seo ?? notionDraft?.seo ?? {});
+  const [seo, setSeo] = useState<ArticleSeo>(profile?.seo ?? {});
   const [advancedOpen, setAdvancedOpen] = useState(false);
   const editorSectionsForProfile = profile && ["chovatelske-stanice", "chovatelske-kluby"].includes(category)
     ? [...editorSections.slice(0, 4), { id: "directory-breeder-links", label: "Prepojenia" }, ...editorSections.slice(4)]
@@ -420,35 +405,12 @@ export function AdminDirectoryEditor({
     }
   }
 
-  async function reviewNotion() {
-    if (!notionDraft || !reviewConfirm || saving) return;
-    setSaving(true); setError("");
-    try {
-      const response = await fetch("/api/admin/gemini-automation/notion-drafts/" + encodeURIComponent(notionDraft.id), {
-        method: "PATCH", credentials: "same-origin", headers: { "content-type": "application/json" },
-        body: JSON.stringify({ action: reviewConfirm, confirm: true, lastEditedAt: notionVersion, reason: rejectionReason }),
-      });
-      const data = await response.json() as { draft?: GeminiDirectoryDraft; canonicalSave?: { state: string }; error?: string };
-      if (!response.ok || !data.draft) throw new Error(data.error || "Zmenu sa nepodarilo potvrdiť. Obnov zoznam pred opakovaním.");
-      setReviewState(data.draft.reviewState); setNotionVersion(data.draft.lastEditedAt);
-      setReviewConfirm(null);
-      setMessage(reviewConfirm === "reject" ? "Koncept bol odmietnutý." : "Koncept bol obnovený bez publikovania.");
-      // The latest review state is already in React state; avoid a full reload.
-      onNotionSaved?.();
-    } catch (cause) { setError(cause instanceof Error ? cause.message : "Zmena zlyhala."); }
-    finally { setSaving(false); }
-  }
-
   async function save(nextStatus: DirectoryProfileStatus) {
     // A newly created profile must finish navigation into its canonical D1 editor
     // before another save may run; otherwise a pending create form can POST twice.
-    if (saving || uploading || galleryBusy || savePendingRef.current || notionReadOnly || (!profile && createdProfileHref)) return;
-    if (notionDraft && nextStatus === "published") {
-      setError("Najprv bezpečne importuj koncept do D1 a publikuj v natívnom editore.");
-      return;
-    }
+    if (saving || uploading || galleryBusy || savePendingRef.current || (!profile && createdProfileHref)) return;
     // Unpublishing must remain possible even if legacy contact/SEO fields are invalid.
-    if (!(status === "published" && nextStatus === "draft" && !notionDraft)) {
+    if (!(status === "published" && nextStatus === "draft")) {
       // Inactive sections and the closed SEO drawer cannot receive native validation focus.
       // Preserve the current field constraints for both Save and Publish.
       if (!name.trim()) { setActiveDirectorySection("directory-main"); setError("Vyplň názov profilu."); setMessage(""); return; }
@@ -468,49 +430,6 @@ export function AdminDirectoryEditor({
     savePendingRef.current = true;
     setSaving(true); setError(""); setMessage("");
     try {
-      if (notionDraft) {
-        // Notion remains the source for this unsynced draft. The canonical D1
-        // editor endpoint must not create a second profile on a draft save.
-        const response = await fetch(
-          "/api/admin/gemini-automation/notion-drafts/" + encodeURIComponent(notionDraft.id), {
-            method: "PUT", headers: { "content-type": "application/json" },
-            credentials: "same-origin",
-            body: JSON.stringify({
-              lastEditedAt: notionVersion,
-              name, slug, category, excerpt: submittedExcerpt, description: submittedDescription,
-              services: isDirectoryEventPilotCategory(category)
-                ? listFromText(notionDraft.services ?? "") : listFromText(services),
-              qualifications: listFromText(qualifications),
-              address: publicAddress, city, district, region, postalCode, street,
-              houseNumber, addressFormat, priceNote, websiteUrl,
-              publicPhone, publicEmail, facebookUrl, instagramUrl,
-              imageUrl, imageKey, logoUrl, qualityResolutions, verified, featured,
-              seo: {
-                title: seo.title ?? "", description: seo.description ?? "",
-                focusKeyword: seo.focusKeyword ?? "", canonicalUrl: seo.canonicalUrl ?? "",
-                ogTitle: seo.ogTitle ?? "", ogDescription: seo.ogDescription ?? "",
-                ogImage: seo.ogImage ?? "", noindex: seo.noindex === true,
-              },
-            }),
-          },
-        );
-        const data = await response.json() as { draft?: GeminiDirectoryDraft; canonicalSave?: { state: string; editorUrl?: string }; error?: string };
-        if (!response.ok || !data.draft) throw new Error(data.error || "Koncept sa nepodarilo uložiť v Notione.");
-        setNotionVersion(data.draft.lastEditedAt);
-        setReviewState(data.draft.reviewState);
-        // The verified private D1 mapping becomes the only editor for future
-        // changes. Prevent duplicate Notion edits against a stale modal.
-        if (data.canonicalSave?.state === "CANONICAL_DRAFT_READY" &&
-            /^\/admin\/adresar\/[1-9][0-9]*$/.test(data.canonicalSave.editorUrl ?? ""))
-          setCanonicalEditorUrl(data.canonicalSave.editorUrl!);
-        setMessage(data.canonicalSave?.state === "CANONICAL_DRAFT_READY"
-          ? "Koncept uložený v Notione a prepojený s neverejným D1 profilom."
-          : "Koncept uložený v Notione; prípadný D1 import zostáva na kontrolu. Nič sa nepublikovalo.");
-        if (formEditRevisionRef.current === submittedRevision) setFormDirty(false);
-        onNotionSaved?.(Boolean(data.canonicalSave?.state === "CANONICAL_DRAFT_READY" &&
-          /^\/admin\/adresar\/[1-9][0-9]*$/.test(data.canonicalSave.editorUrl ?? "")));
-        return;
-      }
       const filterPatch = filterCategory
         ? buildDirectoryCategoryFilterPatch(filterCategory, filterOriginals, scopeDirectoryCategoryFilterChanges(filterCategory, filterChanges))
         : null;
@@ -635,7 +554,7 @@ export function AdminDirectoryEditor({
             },
             explicitlyClearedContacts,
           } : {}),
-          ...(category === "treneri" && !notionDraft ? { trainerServicesText } : {}),
+          ...(category === "treneri" ? { trainerServicesText } : {}),
           ...(trainerServicesEdited !== undefined ? { trainerServicesEdited } : {}),
           ...(trainerTrustEditedPaths.length ? { trainerTrustEditedPaths } : {}),
           ...(profile ? { mainImageAction } : {}),
@@ -989,10 +908,9 @@ export function AdminDirectoryEditor({
 
   const categoryInfo = getDirectoryCategory(category);
   return (
-    <form ref={formRef} inert={saving} aria-busy={saving} data-directory-profile-id={profile?.id ?? ""} data-admin-directory-editor noValidate data-hydrated="false" data-admin-form-system="v4" className={`admin-event-editor admin-directory-editor ${styles.editor}`} onSubmit={(event) => { event.preventDefault(); void save(status === "published" && !notionDraft ? "published" : "draft"); }}>
+    <form ref={formRef} inert={saving} aria-busy={saving} data-directory-profile-id={profile?.id ?? ""} data-admin-directory-editor noValidate data-hydrated="false" data-admin-form-system="v4" className={`admin-event-editor admin-directory-editor ${styles.editor}`} onSubmit={(event) => { event.preventDefault(); void save(status === "published" ? "published" : "draft"); }}>
 
       <AdminEditorSectionVisibility.Provider value={{ activeId: currentDirectorySection, mode: "switch" }}>
-      <NotionDraftFields enabled={Boolean(notionDraft)} disabled={notionReadOnly || saving}>
 
       <div className={styles.editorTopline} data-admin-editor-navigation-container>
         <div className={styles.toplineLabel}>Sekcia: {editorSectionsForProfile[activeDirectoryIndex]?.label ?? "Hlavné"}</div>
@@ -1192,7 +1110,7 @@ export function AdminDirectoryEditor({
             <div className="admin-card-heading"><div><span>03</span><div><h2>Obsah profilu</h2><p>Čo ponúka, skúsenosti a praktické informácie.</p></div></div></div>
             <div className="admin-field"><label htmlFor="directory-public-organization">Organizácia <small>nepovinné</small></label><input id="directory-public-organization" value={publicOrganization} onChange={(event) => { setPublicOrganization(event.target.value); setFormDirty(true); }} placeholder="Napríklad: ZŠK SR" /><small>Verejný údaj z pôvodného profilu; ostatné importované informácie zostávajú zachované.</small></div>
             <div className="admin-field"><label htmlFor="directory-public-focus">Zameranie <small>nepovinné</small></label><input id="directory-public-focus" value={publicFocus} onChange={(event) => { setPublicFocus(event.target.value); setFormDirty(true); }} placeholder="Napríklad: športová kynológia, výcvik a skúšky" /></div>
-            {profile && !notionDraft ? (
+            {profile ? (
               <details className="admin-form-card" data-directory-public-facts>
                 <summary>Ďalšie verejné informácie ({directoryPublicEditorFieldLabels(category).length} polí)</summary>
                 <p>Spoločné verejné polia aj ich pôvod v D1. Zapisuje sa iba upravený kľúč; výber plemien a katalóg Služby V3 sa ukladajú oddelene.</p>
@@ -1242,7 +1160,7 @@ export function AdminDirectoryEditor({
             <div className={isDirectoryEventPilotCategory(category) ? "" : "admin-field-grid"}>
               {!isDirectoryEventPilotCategory(category) ? (
                 category === "chovatelske-stanice" && !services.trim() ? null :
-                category === "treneri" && !notionDraft ? (
+                category === "treneri" ? (
                   <div className="admin-field">
                     <label htmlFor="directory-trainer-services-text">Služby – voľný text (Notion)</label>
                     <textarea id="directory-trainer-services-text" rows={7} value={trainerServicesText}
@@ -1263,7 +1181,7 @@ export function AdminDirectoryEditor({
               )}
               <div className="admin-field"><label htmlFor="directory-qualifications">{category === "chovatelske-stanice" ? "O chovateľovi" : category === "veterinari" ? "Kvalifikácie" : category === "fyzioterapia" ? "Odbornosť a skúsenosti" : "Skúsenosti a kvalifikácie"}</label><textarea id="directory-qualifications" rows={7} value={qualifications} onChange={(event) => setQualifications(event.target.value)} placeholder={category === "chovatelske-stanice" ? "Predstav chovateľa, skúsenosti a doterajšiu prax." : "Certifikácia alebo členstvo\nRoky praxe\nŠpecializované vzdelanie"} /><small>Jedna položka na riadok.</small></div>
             </div>
-            {profile && !notionDraft && (category !== "chovatelske-stanice" || services.trim()) ? (
+            {profile && (category !== "chovatelske-stanice" || services.trim()) ? (
               <p className="admin-field">
                 <a href="#directory-services-v3">Zobraziť katalóg Služby V3 a náhľad skutočne verejného zoznamu</a>
                 <small>Prednosť majú kanonické výbery; historický nerozpoznaný text sa nemaže.</small>
@@ -1304,7 +1222,7 @@ export function AdminDirectoryEditor({
               </>
             ) : null}
 
-            {filterCategory && !notionDraft ? (
+            {filterCategory ? (
               <DirectoryCategoryFilterFields
                 category={filterCategory}
                 originalValues={filterOriginals}
@@ -1403,8 +1321,8 @@ export function AdminDirectoryEditor({
             {profile && mediaSectionVisited && <AdminShareToFacebook title={name} imageUrl={imageUrl} publicPath={"/adresar/" + profile.category + "/" + profile.slug} />}
             <div className="admin-card-heading"><div><span>{profile && ["chovatelske-stanice", "chovatelske-kluby"].includes(category) ? "06" : "05"}</span><div><h2>Médiá a dôvera</h2><p>Obrázok, redakčné overenie a existujúce odporúčanie profilu.</p></div></div></div>
             <div className="admin-upload-row"><div className="admin-upload-preview admin-upload-preview--forest">{imageUrl ? <ImageDisplay roleHint="generic" context="thumbnail" config={thumbnailImageDisplay} src={imageUrl} alt="Náhľad profilovej fotografie" /> : <span>{categoryInfo?.icon ?? "🐾"}</span>}</div><div className="admin-upload-actions"><AdminSingleImageUpload label={imageUrl ? "Vybrať inú fotku" : "Nahrať fotku"} onFile={uploadImage} busy={uploading} onRejected={setError}/>{imageUrl && <AdminActionButton variant="neutral" onClick={() => { replaceMainImageRequestedRef.current = null; removeMainImageRequestedRef.current = true; setImageUrl(""); setImageKey(""); setThumbnailImageDisplay(null); setDetailImageDisplay(null); setFormDirty(true); }}>Odstrániť fotku</AdminActionButton>}<small>Odporúčaný pomer 4 : 3, najviac 8 MB.</small></div></div>
-            {imageUrl && !notionDraft && <button type="button" className="admin-upload-button" onClick={() => setImageEditorOpen(true)}>Upraviť zobrazenie</button>}
-            {!notionDraft && category === "chovatelske-stanice" && mediaSectionVisited ? (
+            {imageUrl && <button type="button" className="admin-upload-button" onClick={() => setImageEditorOpen(true)}>Upraviť zobrazenie</button>}
+            {category === "chovatelske-stanice" && mediaSectionVisited ? (
               <AdminPhotoGallery
                 folder="directory"
                 limit={DIRECTORY_BREEDER_GALLERY_LIMIT}
@@ -1414,7 +1332,6 @@ export function AdminDirectoryEditor({
                 onChange={(urls) => { setGalleryUrls(urls); setFormDirty(true); }}
               />
             ) : null}
-            {notionDraft && <div className="admin-field"><label htmlFor="directory-notion-logo">URL oficiálneho loga</label><input id="directory-notion-logo" type="text" value={logoUrl} onChange={(event) => setLogoUrl(event.target.value)} placeholder="https://…" /><small>Logo je samostatné od hlavnej fotografie. Nastavenie výrezu fotografie bude dostupné po synchronizácii profilu do Adresára.</small></div>}
             {!imageUrl ? (
               <QualityResolutionField
                 field="image"
@@ -1457,38 +1374,21 @@ export function AdminDirectoryEditor({
         </div>
       </AdminDrawer>
 
-      </NotionDraftFields>
       </AdminEditorSectionVisibility.Provider>
       <AdminEditorFooter dirty={formDirty} pending={saving} uploading={uploading || galleryBusy}
         activityLabel={reviewSaving ? "Mením stav kontroly…" : undefined}
       >
       <div className="admin-editor-actions">
-        <div>{notionDraft ? <span>Koncept Gemini · {reviewState ? geminiReviewLabels[reviewState] : "Notion"}</span> : <Link href={returnHref}>← Späť na adresár</Link>}</div>
-        {notionDraft && !notionDraft.psipediaId && !canonicalEditorUrl && (
-          <div>
-            {!reviewConfirm ? <AdminActionButton variant="secondary" disabled={saving} onClick={() => {
-              setReviewConfirm(reviewState === "REJECTED" ? "restore" : "reject");
-            }}>{reviewState === "REJECTED" ? "Obnoviť koncept" : "Odmietnuť koncept"}</AdminActionButton> : <>
-              <p role="alert">{reviewConfirm === "reject" ? "Odmietnuť tento koncept? Gemini ho nebude znova navrhovať." : "Obnoviť koncept na úpravy? Nebude publikovaný."}</p>
-              {reviewConfirm === "reject" && <label>Dôvod odmietnutia (voliteľný)<textarea maxLength={1500} value={rejectionReason} onChange={event => setRejectionReason(event.target.value)} /></label>}
-              <AdminActionButton variant="secondary" disabled={saving} onClick={() => void reviewNotion()}>{reviewConfirm === "reject" ? "Áno, odmietnuť" : "Áno, obnoviť"}</AdminActionButton>
-              <AdminActionButton variant="neutral" disabled={saving} onClick={() => setReviewConfirm(null)}>Zrušiť</AdminActionButton>
-            </>}
-          </div>
-        )}
-        {notionDraft && <p role="status">{canonicalEditorUrl
-          ? "Neverejný D1 profil bol overený. Ďalšie úpravy a publikovanie dokonči v kanonickom editore."
-          : "Publikovať bude možné až po overenom importe v natívnom D1 editore."}</p>}
-        {canonicalEditorUrl && <a href={canonicalEditorUrl}>Otvoriť overený D1 editor →</a>}
+        <div><Link href={returnHref}>← Späť na adresár</Link></div>
         <div>
-          {profile && !notionDraft && <AdminRecordLifecycleActions kind="directory" recordId={profile.id} status={status} disabled={saving || uploading || galleryBusy} returnHref={returnHref} onUnpublished={(next) => setStatus(next as DirectoryProfileStatus)} />}
-          {(notionDraft || status !== "published") && <AdminActionButton variant="neutral" type="submit" disabled={saving || uploading || galleryBusy || notionReadOnly}>{saving ? "Ukladám…" : "Uložiť koncept"}</AdminActionButton>}
-          {!notionDraft && <AdminActionButton variant="primary" disabled={saving || uploading || galleryBusy || Boolean(reviewConfirm)}
+          {profile && <AdminRecordLifecycleActions kind="directory" recordId={profile.id} status={status} disabled={saving || uploading || galleryBusy} returnHref={returnHref} onUnpublished={(next) => setStatus(next as DirectoryProfileStatus)} />}
+          {(status !== "published") && <AdminActionButton variant="neutral" type="submit" disabled={saving || uploading || galleryBusy}>{saving ? "Ukladám…" : "Uložiť koncept"}</AdminActionButton>}
+          {<AdminActionButton variant="primary" disabled={saving || uploading || galleryBusy}
             onClick={() => void save("published")}>{saving ? "Ukladám…" : status === "published" ? "Uložiť zmeny" : "Publikovať profil"}</AdminActionButton>}
         </div>
       </div>
       </AdminEditorFooter>
-      {!notionDraft && <Link href={createdProfileHref || "/admin/adresar"} ref={createdProfileLinkRef} hidden tabIndex={-1} aria-hidden="true">Otvoriť vytvorený profil</Link>}
+      {<Link href={createdProfileHref || "/admin/adresar"} ref={createdProfileLinkRef} hidden tabIndex={-1} aria-hidden="true">Otvoriť vytvorený profil</Link>}
       <EditorUnsavedChangesGuard
         active={formDirty}
         open={navigation.confirmOpen}

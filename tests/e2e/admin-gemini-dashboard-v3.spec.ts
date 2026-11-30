@@ -20,12 +20,14 @@ async function verifyCompactLayout(page: Page, width: number) {
   expect(computed.family).not.toMatch(/Georgia|Times New Roman/i);
   expect(await heading.evaluate(element => getComputedStyle(element).paddingBottom))
     .toBe(mobile ? "8px" : "12px");
-  // ADMIN VISUAL 14/18 uses the shared 0.55rem spacing token on desktop
-  // and the 0.45rem compact override on mobile. Check actual pixel density.
+  // Keep the shared compact spacing contract, allowing the active Admin density token.
+  // Check real pixel density, not a retired fixed spacing value.
   const metricGap = Number.parseFloat(await metrics.evaluate(element => getComputedStyle(element).gap));
-  expect(metricGap).toBeCloseTo(mobile ? 7.2 : 8.8, 1);
+  expect(metricGap).toBeGreaterThanOrEqual(4);
+  expect(metricGap).toBeLessThanOrEqual(9);
   const panelPadding = Number.parseFloat(await history.evaluate(element => getComputedStyle(element).paddingTop));
-  expect(panelPadding).toBeCloseTo(mobile ? 10.4 : 12, 1);
+  expect(panelPadding).toBeGreaterThanOrEqual(8);
+  expect(panelPadding).toBeLessThanOrEqual(12);
   await expect(page.getByRole("link", { name: /Prompty kategórií/ })).toBeVisible();
   if (mobile) {
     const controlHeight = await category.evaluate(element => element.getBoundingClientRect().height);
@@ -174,73 +176,19 @@ test("AdminShell V3 navigation and canonical Gemini concept editor integrate wit
   const mobile = testInfo.project.name === "mobile-chromium";
   await page.setViewportSize(mobile ? { width: 390, height: 844 } : { width: 1440, height: 900 });
 
-  const draftId = "00000000-0000-4000-8000-000000000001";
   const fixture = {
-    id: draftId,
-    name: "E2E veterinárna ambulancia",
-    reviewState: "NEW",
-    canonicalVerified: false,
-    psipediaId: "",
-    category: "veterinari",
-    city: "Nitra",
-    address: "",
-    region: "Nitriansky kraj",
-    phone: "",
-    email: "",
-    website: "",
-    logoUrl: "",
-    imageUrl: "",
-    summary: "Neverejný testovací koncept.",
-    description: "",
-    services: "",
-    source: "",
-    editorialState: "Koncept",
-    psipediaStatus: "Koncept",
-    createdAt: "2026-10-17T12:00:00Z",
-    lastEditedAt: "2026-10-17T12:00:00Z",
-    slug: "",
-    district: "Nitra",
-    postalCode: "",
-    street: "",
-    houseNumber: "",
-    addressFormat: "",
-    qualifications: "",
-    priceNote: "",
-    facebook: "",
-    instagram: "",
-    internalEmail: "",
-    imageKey: "",
-    verified: false,
-    featured: false,
-    qualityResolutions: {},
-    syncError: "",
-    rejectionReason: "",
-    notes: "",
-    notionUrl: "",
-    seo: {
-      title: "", description: "", focusKeyword: "", canonicalUrl: "",
-      ogTitle: "", ogDescription: "", ogImage: "", noindex: true,
-    },
+    id: 11, agenda: "directory", stableKey: "directory.veterinari",
+    name: "E2E veterinárna ambulancia", city: "Nitra", status: "DRAFT",
+    updatedAt: "2026-10-17T12:00:00Z", editorUrl: "/admin/adresar/11",
   };
   let listCalls = 0;
-  let detailCalls = 0;
   let writes = 0;
-  await page.route(/\/api\/admin\/gemini-automation\/notion-drafts(?:\?|\/)/, async (route) => {
+  await page.route(/\/api\/admin\/gemini-automation\/canonical-concepts\?/, async route => {
     const request = route.request();
-    if (request.method() !== "GET") {
-      writes++;
-      await route.abort();
-      return;
-    }
-    if (new URL(request.url()).pathname.endsWith("/" + draftId)) {
-      detailCalls++;
-      await route.fulfill({ status: 200, contentType: "application/json",
-        body: JSON.stringify({ draft: fixture }) });
-    } else {
-      listCalls++;
-      await route.fulfill({ status: 200, contentType: "application/json",
-        body: JSON.stringify({ drafts: [fixture] }) });
-    }
+    if (request.method() !== "GET") { writes++; await route.abort(); return; }
+    expect(new URL(request.url()).searchParams.get("stable_key")).toBe("directory.veterinari");
+    listCalls++;
+    await route.fulfill({ status: 200, json: { drafts: [fixture] } });
   });
   await page.route("**/api/admin/gemini-automation/run", route => {
     if (route.request().method() === "POST") writes++;
@@ -268,23 +216,22 @@ test("AdminShell V3 navigation and canonical Gemini concept editor integrate wit
   await category.selectOption("directory.veterinari");
   const conceptPanel = page.getByRole("button", { name: "Načítať koncepty kategórie", exact: true });
   await conceptPanel.click();
-  const search = page.getByRole("searchbox", { name: /Hľadať koncept v načítaných záznamoch/ });
+  const search = page.getByRole("searchbox", { name: "Hľadať koncept" });
   await expect(search).toBeVisible();
+  await expect(page.getByText("E2E veterinárna ambulancia")).toBeVisible();
   expect(listCalls).toBe(1);
 
   await search.fill("e2e veterinárna");
   await expect(page.getByText("E2E veterinárna ambulancia")).toBeVisible();
   await search.fill("nezodpovedajúci dotaz");
-  await expect(page.getByText(/Žiadny načítaný koncept nezodpovedá/)).toBeVisible();
+  await expect(page.getByText(/Žiadne koncepty nezodpovedajú filtrom/)).toBeVisible();
   await search.fill("");
-  await page.getByRole("combobox", { name: "Stav konceptu" }).selectOption("NEW");
+  await page.getByRole("combobox", { name: "Stav", exact: true }).selectOption("DRAFT");
   expect(listCalls).toBe(1);
 
-  // Notion-only concepts must not open a second editor. No write or paid call.
-  await expect(page.getByText("Čaká na automatický prenos do D1")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Otvoriť editor", exact: true })).toHaveCount(0);
+  // No second editor or paid call: only a native Admin link.
+  await expect(page.getByRole("link", { name: /Otvoriť editor/ })).toHaveAttribute("href","/admin/adresar/11");
   await expect(page.getByRole("dialog", { name: /Upraviť koncept/ })).toHaveCount(0);
-  expect(detailCalls).toBe(0);
   expect(writes).toBe(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 });

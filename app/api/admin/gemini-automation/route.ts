@@ -1,3 +1,4 @@
+import { countGeminiCanonicalConcepts } from "@/lib/gemini-canonical-concepts";
 import { getAdminApiUser, requireAdminMutation, unauthorizedAdminResponse } from "@/lib/admin-auth";
 import { getGeminiCatalogItem } from "@/lib/gemini-automation-catalog";
 import { requireGeminiAdminD1 } from "@/lib/gemini-automation-admin-db";
@@ -31,8 +32,8 @@ export async function GET(request: Request) {
       return Response.json({ setting, job }, { headers: NO_STORE });
     }
     // A broken history/queue read must not make STOP or saved settings disappear.
-    const [settingsRead, historyRead, queueRead, controlRead] = await Promise.allSettled([
-      listGeminiSettings(db), listRecentGeminiRuns(db), listGeminiManualBackgroundJobs(db, 50), getGeminiGlobalControl(db),
+    const [settingsRead, historyRead, queueRead, controlRead, conceptsRead] = await Promise.allSettled([
+      listGeminiSettings(db), listRecentGeminiRuns(db), listGeminiManualBackgroundJobs(db, 50), getGeminiGlobalControl(db), countGeminiCanonicalConcepts(db),
     ]);
     if (settingsRead.status === "rejected" || controlRead.status === "rejected") {
       return Response.json({ error: "Stav nastavení alebo hlavného STOP nie je dostupný." }, { status: 503, headers: NO_STORE });
@@ -42,6 +43,7 @@ export async function GET(request: Request) {
       runs: historyRead.status === "fulfilled" ? historyRead.value : [],
       jobs: queueRead.status === "fulfilled" ? queueRead.value : [],
       control: controlRead.value,
+      conceptCount: conceptsRead.status === "fulfilled" ? conceptsRead.value : null,
       historyAvailable: historyRead.status === "fulfilled",
       queueAvailable: queueRead.status === "fulfilled",
     }, { headers: NO_STORE });

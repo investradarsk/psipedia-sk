@@ -16,6 +16,11 @@ if (error) {
   const scope = [
     "lib/gemini-global-control.ts",
     "lib/gemini-external-agent.ts",
+    "lib/gemini-direct-context.ts",
+    "lib/gemini-direct-write.ts",
+    "lib/gemini-direct-origin.ts",
+    "lib/gemini-canonical-concepts.ts",
+    "app/api/internal/gemini-agent/create-draft/route.ts",
     "app/api/admin/gemini-automation/control/route.ts",
     "app/api/admin/gemini-automation/route.ts",
     "app/api/admin/gemini-automation/run/route.ts",

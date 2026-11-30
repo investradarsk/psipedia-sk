@@ -118,7 +118,7 @@ test("targeted runners are scoped, do not turn into full scheduled sweeps", asyn
   assert.match(help, /targetEntityId = Number\(mapping\.entity_id\)/);
   assert.match(help, /input\.definition\.load\(input\.database, targetEntityId\)/);
   const loaders = await readFile(new URL("../lib/notion-bulk-sources.ts", import.meta.url), "utf8");
-  assert.match(loaders, /WHERE managed_events\.id = \?/);
+  assert.match(loaders, /AND managed_events\.id = \?/);
   assert.match(loaders, /FROM help_cases WHERE .*AND id = \?/);
 });
 

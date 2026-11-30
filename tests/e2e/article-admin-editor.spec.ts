@@ -572,17 +572,26 @@ test.describe("ARTICLE-ADMIN Word-like editorial editor", () => {
     await expect(page.locator("[data-article-legacy-toggle]")).toHaveCount(0);
   });
 
-  test("ARTICLE ONLY: server-side publish gate identifies invalid content in new canvas", async ({ page }, info) => {
+  test("ARTICLE ONLY: optional content and editorial notes do not block publication", async ({ page }, info) => {
     await page.goto("/admin/novy?sekcia=clanky", { waitUntil: "domcontentloaded" });
-    await fillMinimumArticle(page, "Content QA gate " + projectSuffix(info.project.name));
+    await fillMinimumArticle(page, "Content QA advisory " + projectSuffix(info.project.name));
     await replaceParagraph(page, "last", "Po publikovaní bude vhodné prepojiť aj článok Ako spoznať bolesť u psa.");
+    await page.getByLabel("Krátky úvod na karte").fill("");
+    const takeaway = page.locator("[data-article-continuous-takeaway]");
+    await takeaway.getByRole("button", { name: "Odstrániť", exact: true }).click();
+    await expect(takeaway).toHaveCount(0);
+    await expect(page.locator('[data-article-tiptap-invalid="true"]')).toHaveCount(0);
     await showArticleSection(page, "article-publish");
+    const saved = page.waitForResponse(response => new URL(response.url()).pathname === "/api/admin/articles"
+      && response.request().method() === "POST");
     await publicationAction(page, "Publikovať článok").click();
-    await expect(page.getByRole("heading", { name: "Chýbajú povinné údaje" })).toBeVisible();
-    await expect(page.getByText(/internú redakčnú poznámku alebo placeholder/).first()).toBeVisible();
-    await expect(page.locator("#article-blocks")).toBeFocused();
-    await page.locator("[data-editor-actionbar]").getByRole("button", { name: "Uložiť koncept" }).click();
-    await expect(page).toHaveURL(/\/admin\/clanky\/\d+\?vytvoreny=1$/);
+    const response = await saved;
+    expect(response.ok()).toBe(true);
+    const payload = response.request().postDataJSON();
+    expect(payload.takeaway).toBe("");
+    expect(payload.excerpt).toBe("");
+    expect((await response.json()).article.status).toBe("published");
+    await expect(page.getByRole("heading", { name: "Chýbajú povinné údaje" })).toHaveCount(0);
   });
 
 

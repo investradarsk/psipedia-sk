@@ -98,7 +98,7 @@ export async function loadNotionBulkServices(database: D1Database) {
     ${directory0173QualificationsSqlExpression()} AS qualifications_json,
     city,district,region,address,postal_code,street,house_number,address_format,service_address_confirmation,price_note,
     website_url,public_phone,public_email,facebook_url,instagram_url,internal_email,image_url,image_key,verified,featured,created_at,updated_at,published_at,archived_at,${directory0173SeoSqlExpression()} AS seo_json
-    FROM directory_profiles ORDER BY id ASC`);
+    FROM directory_profiles WHERE COALESCE(created_by,'') NOT LIKE 'gemini-direct+%@psipedia.sk' ORDER BY id ASC`);
 
   return sourceRows.map((row) => {
     const contacts = readDirectorySqlBackedContacts(null, row);
@@ -187,7 +187,7 @@ export async function loadNotionBulkEvents(database: D1Database, targetId?: numb
   geo.google_place_source_fingerprint AS geo_google_place_source_fingerprint
       FROM geo_points geo WHERE geo.target_type = 'MANAGED_EVENT'
     ) geo ON geo.geo_target_id = managed_events.id
-    ${targetId === undefined ? "" : "WHERE managed_events.id = ?"} ORDER BY managed_events.id ASC`, targetId);
+    WHERE COALESCE(managed_events.created_by,'') NOT LIKE 'gemini-direct+%@psipedia.sk' ${targetId === undefined ? "" : "AND managed_events.id = ?"} ORDER BY managed_events.id ASC`, targetId);
 
   return sourceRows.map((row) => {
     const seo = (jsonObject(row.seo_json) ?? {}) as EditableSeo;
@@ -268,7 +268,7 @@ export async function loadNotionBulkOrganizations(database: D1Database, targetId
   geo.google_place_source_fingerprint AS geo_google_place_source_fingerprint
       FROM geo_points geo WHERE geo.target_type = 'ORGANIZATION_LOCATION'
     ) geo ON geo.geo_org_target_id = loc.id
-    ${targetId === undefined ? "" : "WHERE o.id = ?"} ORDER BY o.id ASC`, targetId);
+    WHERE COALESCE(o.created_by,'') NOT LIKE 'gemini-direct+%@psipedia.sk' ${targetId === undefined ? "" : "AND o.id = ?"} ORDER BY o.id ASC`, targetId);
 
   return sourceRows.map((row) => {
     const url = `${SITE_URL}/organizacie/${s(row.slug)}`;
@@ -302,7 +302,7 @@ export async function loadNotionBulkAdoptions(database: D1Database, targetId?: n
     region,district,city,organization_name,main_image,short_description,description,temperament,activity_level,health_notes,special_needs,
     suitable_for_children,suitable_for_dogs,suitable_for_cats,suitable_for_other_animals,vaccination_status,adoption_requirements,
     contact_email,contact_phone,contact_url,
-    external_source_url FROM adoption_dogs ${targetId === undefined ? "" : "WHERE id = ?"} ORDER BY id ASC`, targetId);
+    external_source_url FROM adoption_dogs WHERE COALESCE(created_by,'') NOT LIKE 'gemini-direct+%@psipedia.sk' ${targetId === undefined ? "" : "AND id = ?"} ORDER BY id ASC`, targetId);
 
   return sourceRows.map((row) => {
     const url = `${SITE_URL}/pomoc-psom/adopcia/${s(row.slug)}`;
@@ -368,7 +368,7 @@ export async function loadNotionBulkHelpCases(database: D1Database, targetId?: n
   const sourceRows = await rows(database, `SELECT id,slug,title,category,status,excerpt,description,organization,dog_name,breed,age_note,city,region,
     location_note,reported_date,deadline_date,action_label,action_url,contact_note,goal_amount,raised_amount,image_url,urgent,resolved,
     created_at,updated_at,published_at,seo_json
-    FROM help_cases WHERE ${HELP_ADMIN_DOMAIN_SQL} ${targetId === undefined ? "" : "AND id = ?"} ORDER BY id ASC`, targetId);
+    FROM help_cases WHERE ${HELP_ADMIN_DOMAIN_SQL} AND COALESCE(created_by,'') NOT LIKE 'gemini-direct+%@psipedia.sk' ${targetId === undefined ? "" : "AND id = ?"} ORDER BY id ASC`, targetId);
 
   return sourceRows.map((row) => {
     const category = s(row.category);
@@ -425,7 +425,7 @@ export async function loadNotionBulkLostFound(database: D1Database, targetId?: n
   const sourceRows = await rows(database, `SELECT id,type,status,slug,dog_name,sex,breed,color,approximate_age,size,short_description,description,distinguishing_marks,
     collar_description,chipped,main_image,event_date,last_seen_date_time,region,district,city,location_description,public_latitude,public_longitude,
     public_location_precision,public_contact_note,public_phone,public_email,public_website_url,public_facebook_url,public_instagram_url,source,source_url,updated_at,published_at,expires_at,resolved_at,duplicate_of_id,duplicate_reason
-    FROM lost_found_dog_reports ${targetId === undefined ? "" : "WHERE id = ?"} ORDER BY id ASC`, targetId);
+    FROM lost_found_dog_reports WHERE NOT EXISTS (SELECT 1 FROM lost_found_dog_private_details p WHERE p.report_id=lost_found_dog_reports.id AND p.created_by LIKE 'gemini-direct+%@psipedia.sk') ${targetId === undefined ? "" : "AND id = ?"} ORDER BY id ASC`, targetId);
 
   return sourceRows.map((row) => {
     const type = s(row.type);

@@ -10,7 +10,7 @@ import type { GeminiQueuedJob } from "@/lib/gemini-automation-background-queue";
 import type { GeminiRecentRun } from "@/lib/gemini-automation-admin-store";
 import type { GeminiGlobalControl } from "@/lib/gemini-global-control";
 import styles from "./admin-gemini-automation.module.css";
-import { AdminGeminiNotionDrafts } from "./admin-gemini-canonical-drafts-lazy";
+import { AdminGeminiNativeDrafts } from "./admin-gemini-canonical-drafts-lazy";
 import { AdminGeminiQuickSettings } from "./admin-gemini-quick-settings";
 import { geminiSchedulePresentation, nextVisibleGeminiSchedule } from "@/lib/gemini-schedule-presentation";
 
@@ -23,11 +23,6 @@ function formatDate(value: string | null) {
   }).format(date);
 }
 
-type PilotResult = {
-  runId: number; status: "SUCCESS"; candidateCount: number; duplicateCount: number;
-  possibleDuplicateCount: number; rejectedBeforeCount: number; conceptCount: number;
-  groundedSearchQueryCount: number; model: string;
-};
 
 const outcomeLabels: Record<string, string> = {
   NO_RESULT_NO_RELEVANT_CANDIDATE: "Nenašiel sa vhodný nový subjekt",
@@ -79,10 +74,9 @@ function GeminiSettingsCard({ initial, available, externalEnabled, scheduledEnab
   const [running, setRunning] = useState(false);
   const [pilotError, setPilotError] = useState("");
   const [queuedMessage,setQueuedMessage] = useState("");
-  const [pilotResult, setPilotResult] = useState<PilotResult | null>(null);
   const requestLocked = useRef(false);
   const router = useRouter();
-  const canManuallyRun = externalEnabled || setting.section === "directory" || setting.section === "events";
+  const canManuallyRun = externalEnabled;
   const unsavedChanges = setting.enabled !== enabled ||
     setting.cadenceMinutes !== cadenceMinutes || setting.weeklyDay !== weeklyDay ||
     setting.maxNewConcepts !== Number(maximum);
@@ -146,7 +140,6 @@ function GeminiSettingsCard({ initial, available, externalEnabled, scheduledEnab
     if (!confirming) {
       setConfirming(true);
       setPilotError("");
-      setPilotResult(null);
       setQueuedMessage("");
       return;
     }
@@ -162,7 +155,7 @@ function GeminiSettingsCard({ initial, available, externalEnabled, scheduledEnab
         credentials: "same-origin",
         body: JSON.stringify({ stable_key: setting.stableKey }),
       });
-      const data = await response.json() as { error?: string; runId?: number; status?: "QUEUED" | "SUCCESS" | "FAILED";jobId?:number; started?:boolean; alreadyQueued?:boolean } & Partial<Omit<PilotResult, "status">>;
+      const data = await response.json() as { error?: string; status?: "QUEUED";jobId?:number; started?:boolean; alreadyQueued?:boolean };
       if (response.ok && data.status === "QUEUED" && Number.isInteger(data.jobId)) {
         const label = "Gemini úloha #" + data.jobId;
         setQueuedMessage(externalEnabled
@@ -172,10 +165,8 @@ function GeminiSettingsCard({ initial, available, externalEnabled, scheduledEnab
               ? label + " sa odoslala na GitHub a začína pracovať. Stav uvidíš v histórii."
               : label + " bola zaradená do poradovníka. Po dokončení predchádzajúcej úlohy sa automaticky spustí (kontrola každých 5 minút)."
           : label + " bola zaradená na spracovanie na pozadí. Stav uvidíš v histórii.");
-      } else if (!response.ok || data.status !== "SUCCESS") {
-        setPilotError(data.error ?? "Gemini beh zlyhal. Skontroluj históriu behov.");
       } else {
-        setPilotResult(data as PilotResult);
+        setPilotError(data.error ?? "Gemini beh zlyhal. Skontroluj históriu behov.");
       }
       // The POST outcome is authoritative: a failed readback must not turn an
       // accepted paid job into an apparent failed run and invite a retry.
@@ -274,15 +265,15 @@ function GeminiSettingsCard({ initial, available, externalEnabled, scheduledEnab
         </button>
         <span role="status" aria-live="polite" className={styles.feedback}>{message}</span>
       </div>
-      {(canManuallyRun || setting.section === "help") && (
+      {(
         <div className={styles.pilot}>
           <strong>{externalEnabled ? "Spustiť externého Gemini pracovníka" : "Manuálne spustenie Gemini"}</strong>
-          <p>{externalEnabled ? "GitHub Actions · úlohy sa radia do poradovníka a spúšťajú po jednej · najviac 5 konceptov na beh · zápis iba do Notionu · platený režim musí byť povolený na GitHube." : "Reálne Gemini API volanie · max. 5 kandidátov · môže vytvoriť koncepty · nič automaticky nepublikuje."}</p>
+          <p>{externalEnabled ? "GitHub Actions · úlohy sa radia do poradovníka a spúšťajú po jednej · najviac 5 konceptov na beh · zápis konceptov priamo do D1 · platený režim musí byť povolený na GitHube." : "Externý pracovník je vypnutý."}</p>
           {!globalRunning && <p role="status">Manuálne vyhľadávanie je blokované hlavným STOP alebo počas obnovy prevádzky.</p>}
           {!setting.saved && <p>Pred spustením najprv ulož nastavenia tejto karty.</p>}
           {!canManuallyRun && <p>Pre túto kategóriu musí byť povolený externý Gemini pracovník.</p>}
           {unsavedChanges && setting.saved && <p>Najprv ulož zmenené nastavenia.</p>}
-          {confirming && <p role="alert">{externalEnabled ? "Potvrď zaradenie do poradovníka. Ak je platený režim na GitHube povolený, po uvoľnení pracovníka sa automaticky vykonajú platené Gemini volania a môžu vzniknúť koncepty v Notione." : "Potvrď spustenie: vykoná sa jedno platené API volanie a môžu vzniknúť nepublikované koncepty."}</p>}
+          {confirming && <p role="alert">Potvrď zaradenie do poradovníka. Ak je platený režim na GitHube povolený, pracovník môže vytvoriť koncepty priamo v Admine.</p>}
           <div className={styles.pilotActions}>
             <button type="button" className={styles.runButton}
               disabled={!canPilot} onClick={onPilotClick}>
@@ -296,19 +287,7 @@ function GeminiSettingsCard({ initial, available, externalEnabled, scheduledEnab
           </div>
           {pilotError && <p role="alert" className={styles.pilotError}>{pilotError}</p>}
           {queuedMessage && <p role="status" className={styles.pilotResult}>{queuedMessage}</p>}
-          {pilotResult && <div role="status" className={styles.pilotResult}>
-            <strong>Gemini beh dokončený · run #{pilotResult.runId}</strong>
-            <dl className={styles.pilotMetrics}>
-              <div><dt>Kandidáti</dt><dd>{pilotResult.candidateCount}</dd></div>
-              <div><dt>Duplicity</dt><dd>{pilotResult.duplicateCount}</dd></div>
-              <div><dt>Možné duplicity</dt><dd>{pilotResult.possibleDuplicateCount}</dd></div>
-              <div><dt>Predtým odmietnuté</dt><dd>{pilotResult.rejectedBeforeCount}</dd></div>
-              <div><dt>Nové koncepty</dt><dd>{pilotResult.conceptCount}</dd></div>
-              <div><dt>Google Search dotazy</dt><dd>{pilotResult.groundedSearchQueryCount}</dd></div>
-              <div><dt>Model</dt><dd>{pilotResult.model}</dd></div>
-            </dl>
-          </div>}
-        </div>
+    </div>
       )}
     </form>
   );
@@ -435,7 +414,7 @@ function GeminiQueue({ jobs, currentTime }: { jobs: readonly GeminiQueuedJob[]; 
     <section className={styles.panel} aria-labelledby="gemini-queue-title">
       <div className={styles.panelHeader}>
         <h2 id="gemini-queue-title">FIFO fronta</h2>
-        <a href="https://github.com/investradarsk/psipedia-sk/actions/workflows/gemini-notion-agent.yml"
+        <a href="https://github.com/investradarsk/psipedia-sk/actions/workflows/gemini-direct-agent.yml"
           target="_blank" rel="noreferrer">GitHub Actions ↗</a>
       </div>
       {jobs.filter((job) => job.status === "RUNNING" || job.status === "QUEUED").length === 0
@@ -472,7 +451,7 @@ function GeminiQueue({ jobs, currentTime }: { jobs: readonly GeminiQueuedJob[]; 
 
 export function AdminGeminiAutomationSettings({
   sections, settings, available, initialHistoryAvailable, initialQueueAvailable,
-  externalEnabled, queueEnabled, scheduledEnabled, control, initialJobs, recentRuns, initialSelectedKey, initialDraftId,
+  externalEnabled, queueEnabled, scheduledEnabled, control, initialJobs, recentRuns, initialSelectedKey, initialDraftId, initialConceptCount,
 }: {
   sections: readonly { key: GeminiSectionKey; label: string }[];
   settings: readonly GeminiSettingView[];
@@ -487,6 +466,7 @@ export function AdminGeminiAutomationSettings({
   recentRuns: readonly GeminiRecentRun[];
   initialSelectedKey?: string;
   initialDraftId?: string;
+  initialConceptCount: number | null;
 }) {
   const [remote, setRemote] = useState<{
     settings: readonly GeminiSettingView[];
@@ -497,6 +477,7 @@ export function AdminGeminiAutomationSettings({
     queueAvailable: boolean;
   } | null>(null);
   const router = useRouter();
+  const [conceptCount,setConceptCount] = useState(initialConceptCount);
   const [controlPending, setControlPending] = useState(false);
   const [controlError, setControlError] = useState("");
   const [refreshError, setRefreshError] = useState("");
@@ -552,9 +533,10 @@ export function AdminGeminiAutomationSettings({
         const data = await response.json() as {
           settings?: GeminiSettingView[]; jobs?: GeminiQueuedJob[];
           runs?: GeminiRecentRun[]; control?: GeminiGlobalControl;
-          historyAvailable?: boolean; queueAvailable?: boolean;
+          historyAvailable?: boolean; queueAvailable?: boolean; conceptCount?: number | null;
         };
         if (!cancelled) {
+          if (data.conceptCount !== undefined) setConceptCount(data.conceptCount);
           if (Array.isArray(data.settings) || Array.isArray(data.jobs) || Array.isArray(data.runs)) {
             setRemote((previous) => ({
               settings: Array.isArray(data.settings) ? data.settings : previous?.settings ?? settings,
@@ -663,7 +645,7 @@ export function AdminGeminiAutomationSettings({
         <p>Externý pracovník: {externalEnabled ? "povolený konfiguráciou Cloudflare" : "vypnutý konfiguráciou Cloudflare"}.
           {" "}Plánovaný dispatch: {scheduledEnabled ? "povolený konfiguráciou" : "vypnutý konfiguráciou"}.
           {" "}Platený prepínač na GitHube: stav nie je cez túto administráciu overiteľný; aj po obnove zostáva nadradený.</p>
-        <p>STOP neruší bežiace Notion zápisy ani koncepty. Čakajúce schválenia sa pri STOP označia ako zrušené a po obnove sa nespustia bez nového ručného potvrdenia. Zameškané plánované termíny sa preskočia.</p>
+        <p>STOP neruší už uložené koncepty ani dokončenie rozbehnutej úlohy. Čakajúce schválenia sa pri STOP označia ako zrušené a po obnove sa nespustia bez nového ručného potvrdenia. Zameškané plánované termíny sa preskočia.</p>
         <button type="button" className="admin-primary-action"
           disabled={!available || !liveControl || controlPending}
           onClick={() => void changeGlobalStop(globalRunning)}>
@@ -684,8 +666,8 @@ export function AdminGeminiAutomationSettings({
         </div>
         <div className={styles.metric}>
           <small>Koncepty na kontrolu</small>
-          <strong>Načítať podľa kategórie</strong>
-          <span>Počet sa zistí až po otvorení konceptov z Notionu</span>
+          <strong>{conceptCount === null ? "Údaje nedostupné" : conceptCount}</strong>
+          <span>Neverejné koncepty priamo z D1</span>
         </div>
         <div className={styles.metric}>
           <small>Posledný zaznamenaný beh</small>
@@ -765,7 +747,7 @@ export function AdminGeminiAutomationSettings({
                   </button>
                 )}
                 {showCategoryDrafts && (
-                  <AdminGeminiNotionDrafts key={selected.stableKey} stableKey={selected.stableKey} nativeOnly
+                  <AdminGeminiNativeDrafts key={selected.stableKey} stableKey={selected.stableKey}
                     deepLinkDraftId={selected.stableKey === initialSelectedKey ? pendingDeepLinkId : undefined} />
                 )}
               </>

@@ -1,41 +1,22 @@
 import { expect, test } from "@playwright/test";
 
 // Variant B screenshots exercise the real rendered page with mocked read-only
-// category responses. No external Notion, D1 production or paid Gemini calls.
+// canonical D1 response. No external Notion, production D1 or paid Gemini calls.
 test("Gemini V4 all concepts: 22 categories, 3 sections and compact mobile rows", async ({ page }, testInfo) => {
   const widths = testInfo.project.name === "mobile-chromium" ? [390, 320] : [1440];
   const calls: string[] = [];
   let writes = 0;
-  const examples: Record<string, Record<string, unknown>[]> = {
-    "directory.veterinari": [{
-      id: "00000000-0000-4000-8000-000000000011",
-      name: "E2E veterinárna ambulancia", city: "Nitra",
-      lastEditedAt: "2026-10-17T11:00:00Z", reviewState: "NEW",
-      psipediaId: "", canonicalVerified: false,
-    }],
-    "events.vystavy": [{
-      id: "00000000-0000-4000-8000-000000000022",
-      name: "E2E výstava psov", city: "Trnava",
-      lastEditedAt: "2026-10-17T12:00:00Z", reviewState: "IMPORTED",
-      agenda: "events", psipediaId: "321", canonicalVerified: true,
-    }],
-    "help.utulky": [{
-      id: "00000000-0000-4000-8000-000000000033",
-      name: "E2E útulok", city: "Bratislava",
-      lastEditedAt: "2026-10-17T13:00:00Z", reviewState: "IN_PROGRESS",
-      agenda: "organizations", psipediaId: "", canonicalVerified: false,
-    }],
-  };
-
-  await page.route(/\/api\/admin\/gemini-automation\/notion-drafts\?/, route => {
+  const examples = [
+    {id:11,agenda:"directory",stableKey:"directory.veterinari",name:"E2E veterinárna ambulancia",city:"Nitra",status:"DRAFT",updatedAt:"2026-10-17T11:00:00Z",editorUrl:"/admin/adresar/11"},
+    {id:321,agenda:"events",stableKey:"events.vystavy",name:"E2E výstava psov",city:"Trnava",status:"DRAFT",updatedAt:"2026-10-17T12:00:00Z",editorUrl:"/admin/podujatia/321"},
+    {id:33,agenda:"organizations",stableKey:"help.utulky",name:"E2E útulok",city:"Bratislava",status:"DRAFT",updatedAt:"2026-10-17T13:00:00Z",editorUrl:"/admin/organizacie/33"},
+    {id:44,agenda:"directory",stableKey:"directory.veterinari",name:"E2E publikovaný profil",city:"Nitra",status:"PUBLISHED",updatedAt:"2026-10-17T14:00:00Z",editorUrl:"/admin/adresar/44"},
+  ];
+  await page.route(/\/api\/admin\/gemini-automation\/canonical-concepts(?:\?|$)/, route => {
     const request = route.request();
-    if (request.method() !== "GET") {
-      writes++;
-      return route.abort();
-    }
-    const key = new URL(request.url()).searchParams.get("stable_key") ?? "";
-    calls.push(key);
-    return route.fulfill({ status: 200, json: { drafts: examples[key] ?? [] } });
+    if (request.method() !== "GET") { writes++; return route.abort(); }
+    calls.push(request.url());
+    return route.fulfill({ status: 200, json: { drafts: examples } });
   });
   await page.route("**/api/admin/gemini-automation/run", route => {
     if (route.request().method() === "POST") writes++;
@@ -47,8 +28,12 @@ test("Gemini V4 all concepts: 22 categories, 3 sections and compact mobile rows"
     await page.setViewportSize({ width, height: width === 1440 ? 900 : 840 });
     const response = await page.goto("/admin/automatizacie-gemini/koncepty", { waitUntil: "domcontentloaded" });
     expect(response?.status()).toBeLessThan(400);
-    await expect(page.getByText(/Načítaných všetkých 22 kategórií/)).toBeVisible();
-    expect(new Set(calls).size).toBe(22);
+    await expect(page.getByText(/Zobrazené 3 z 4 záznamov/)).toBeVisible();
+    expect(calls.length).toBe(1);
+    await expect(page.getByText("E2E publikovaný profil")).toHaveCount(0);
+    await page.getByRole("combobox",{name:"Stav",exact:true}).selectOption("ALL");
+    await expect(page.getByText("E2E publikovaný profil")).toBeVisible();
+    await page.getByRole("combobox",{name:"Stav",exact:true}).selectOption("DRAFT");
     expect(writes).toBe(0);
 
     // V4 uses one compact table rather than three section headings.
@@ -64,7 +49,7 @@ test("Gemini V4 all concepts: 22 categories, 3 sections and compact mobile rows"
     await expect(page.getByText("E2E výstava psov")).toBeVisible();
     await expect(page.getByText("E2E útulok")).toBeVisible();
     await expect(page.getByRole("row", { name: /E2E výstava psov/ })
-      .getByRole("link", { name: "Editor" }))
+      .getByRole("link", { name: /Editor/ }))
       .toHaveAttribute("href", "/admin/podujatia/321");
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth))
       .toBe(true);
@@ -85,10 +70,10 @@ test("Gemini V4 all concepts: 22 categories, 3 sections and compact mobile rows"
     await category.selectOption("help.utulky");
     await expect(page.getByText("E2E útulok")).toBeVisible();
     await expect(page.getByText("E2E výstava psov")).toHaveCount(0);
-    // A Notion-only concept does not open another Gemini editor.
+    // Every canonical row uses its existing native editor.
     await expect(page.getByRole("row", { name: /E2E útulok/ })
-      .getByRole("link", { name: "Editor" }))
-      .toHaveAttribute("href", /\/admin\/automatizacie-gemini\?stable_key=help\.utulky/);
+      .getByRole("link", { name: /Editor/ }))
+      .toHaveAttribute("href", "/admin/organizacie/33");
     await expect(page.getByRole("combobox", { name: "Kategória" })).toHaveValue("help.utulky");
     expect(writes).toBe(0);
   }

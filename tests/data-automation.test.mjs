@@ -449,7 +449,8 @@ test("13. scheduled job keeps Gemini and quality search but disables older Tavil
   assert.match(worker, /getUTCMinutes\(\) === 0/);
   const fastBranch = worker.slice(worker.indexOf("if (!isFullHourlyScheduledSweep(controller))"), worker.indexOf("const [summary, editorial"));
   assert.match(fastBranch, /runScheduledAdminPush\(env\)/);
-  assert.match(fastBranch, /runGeminiManualBackgroundSweep\(/);
+  assert.match(worker, /sweepExternalGemini\(/);
+  assert.doesNotMatch(fastBranch, /runGeminiManualBackgroundSweep\(/);
   assert.doesNotMatch(fastBranch, /runDataAutomationSweep\(|runDataAutomationDiscoverySweep\(/);
   assert.match(fastBranch, /return;/);
   assert.match(fastBranch, /runNotionDirectoryBootstrapSweep/);

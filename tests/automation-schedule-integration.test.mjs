@@ -89,7 +89,8 @@ test("five-minute cron retains Gemini, push and Notion but not legacy Tavily swe
   assert.ok(worker.includes('controller.cron === "* * * * *"'));
   assert.match(worker, /runFacebookImagePublishSweep/);
   assert.match(worker, /runQualityMissingHourly\(/);
-  assert.match(worker, /runGeminiManualBackgroundSweep\(/);
+  assert.match(worker, /sweepExternalGemini\(/);
+  assert.doesNotMatch(worker, /runGeminiManualBackgroundSweep\(/);
   assert.match(worker, /runScheduledAdminPush\(env\)/);
   assert.match(worker, /runNotionDirectoryBootstrapSweep\(/);
   assert.doesNotMatch(worker, /runDataAutomationSweep\(|runDataAutomationDiscoverySweep\(/);

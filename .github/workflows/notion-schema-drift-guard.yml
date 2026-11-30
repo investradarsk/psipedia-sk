@@ -6,8 +6,6 @@ on:
       - 'scripts/notion-schema-verify.mjs'
       - 'tests/notion-schema-contract.test.mjs'
       - '.github/workflows/notion-schema-drift-guard.yml'
-      - 'scripts/gemini-notion-directory-fields.mjs'
-      - 'lib/gemini-external-help-dedupe.ts'
   workflow_dispatch:
   schedule:
     - cron: '17 4 * * *'

@@ -458,8 +458,8 @@ export async function listAdminDogReports(filters: AdminDogReportFilters = {}) {
   return { items, total, page, pageSize, pages };
 }
 
-export async function getAdminDogReport(id: number) {
-  const database = requireD1Binding();
+export async function getAdminDogReport(id: number, databaseInput?: D1Database) {
+  const database = requireD1Binding(databaseInput);
   const row = await database.prepare(`SELECT ${await selectWithOptionalShortDescription(database, adminSelect)} FROM lost_found_dog_reports r LEFT JOIN managed_breeds b ON b.id = r.breed_id LEFT JOIN lost_found_dog_private_details p ON p.report_id = r.id WHERE r.id = ? LIMIT 1`).bind(id).first<ReportRow>();
   if (!row) return null;
   const { encryptionKey } = requirePiiKeys();
@@ -499,8 +499,8 @@ function assertNoDuplicateMutation(input: ManagedDogReportInput) {
   }
 }
 
-export async function createAdminDogReport(input: ManagedDogReportInput, actor: string) {
-  const database = requireD1Binding();
+export async function createAdminDogReport(input: ManagedDogReportInput, actor: string, databaseInput?: D1Database) {
+  const database = requireD1Binding(databaseInput);
   if (input.status !== undefined && input.status !== "DRAFT") throw new Error("Nové hlásenie možno vytvoriť iba ako DRAFT.");
   assertNoDuplicateMutation(input);
   const clean = await cleanInput(database, { ...input, status: "DRAFT" });
@@ -517,7 +517,7 @@ export async function createAdminDogReport(input: ManagedDogReportInput, actor: 
   if (!shortDescriptionReady && clean.shortDescription)
     throw new Error("Krátky popis bude možné uložiť po databázovej migrácii 0162.");
 
-  const result = await database.prepare(`INSERT INTO lost_found_dog_reports (
+  const reportInsert = database.prepare(`INSERT INTO lost_found_dog_reports (
     type,status,slug,dog_name,sex,breed_id,breed,breed_unknown,color,approximate_age,size,${shortDescriptionReady ? "short_description," : ""}description,distinguishing_marks,collar_description,chipped,
     main_image,main_image_key,thumbnail_display_json,detail_display_json,gallery_json,event_date,last_seen_date_time,region,district,city,location_description,public_latitude,public_longitude,public_location_precision,
     public_contact_note,${publicContactsReady ? "public_phone,public_email,public_website_url,public_facebook_url,public_instagram_url," : ""}source,source_url,search_text,duplicate_of_id,duplicate_reason,created_at,updated_at,published_at,expires_at,resolved_at,archived_at
@@ -529,13 +529,10 @@ export async function createAdminDogReport(input: ManagedDogReportInput, actor: 
     clean.publicContactNote,
     ...(publicContactsReady ? [clean.publicPhone, clean.publicEmail, clean.publicWebsiteUrl, clean.publicFacebookUrl, clean.publicInstagramUrl] : []),
     clean.source, clean.sourceUrl, clean.searchText, null, "", now, now, null, null, null, null
-  ).run();
-  const reportId = Number(result.meta.last_row_id);
-
-  await database.prepare(`INSERT INTO lost_found_dog_private_details (
+  );
+  const privateInsert = database.prepare(`INSERT INTO lost_found_dog_private_details (
     report_id,contact_name_encrypted,contact_phone_encrypted,contact_phone_hash,contact_email_encrypted,contact_email_hash,private_note_encrypted,created_by,updated_by,created_at,updated_at
-  ) VALUES (?,?,?,?,?,?,?,?,?,?,?)`).bind(
-    reportId,
+  ) VALUES (last_insert_rowid(),?,?,?,?,?,?,?,?,?,?)`).bind(
     privatePii.contactNameEncrypted,
     privatePii.contactPhoneEncrypted,
     privatePii.contactPhoneHash,
@@ -546,8 +543,11 @@ export async function createAdminDogReport(input: ManagedDogReportInput, actor: 
     actor,
     now,
     now,
-  ).run();
-  return getAdminDogReport(reportId);
+  );
+  // The canonical report and its existing private creator/PII row belong to one write.
+  const [result] = await database.batch([reportInsert, privateInsert]);
+  const reportId = Number(result.meta.last_row_id);
+  return getAdminDogReport(reportId, database);
 }
 
 export async function transitionAdminDogReportStatus(

@@ -30,7 +30,7 @@ type Props = ContinuousArticleInput & {
 
 type WidgetActions = Pick<Props, "onUploadingChange" | "onMessage" | "onError"> & {
   currentArticleId?: number;
-  onRemoveNative: (id: string, originalIndex: number) => void;
+  onRemoveNative: (id: string) => void;
   editingWidgetKeys: ReadonlySet<string>;
   toggleWidgetEditing: (key: string) => void;
 };
@@ -93,6 +93,7 @@ function InlineWidget({ node, updateAttributes, deleteNode }: NodeViewProps) {
           <button type="button" onPointerDown={keepDocumentFocus} onClick={toggleEditing}>
             {editing ? "Zavrieť úpravu" : "Upraviť zhrnutie"}
           </button>
+          <button type="button" className={styles.removeWidget} onClick={deleteNode}>Odstrániť</button>
         </div>
         {editing ? <RichTextInput id="article-continuous-takeaway" rows={4}
           value={rawTakeaway ?? ""} richText={document}
@@ -110,8 +111,7 @@ function InlineWidget({ node, updateAttributes, deleteNode }: NodeViewProps) {
             {editing ? "Zavrieť úpravu" : "Upraviť"}
           </button>
           <button type="button" className={styles.removeWidget} onClick={() => {
-            if (!window.confirm("Odstrániť tento vložený prvok z článku?")) return;
-            actions?.onRemoveNative(block.id, Number(node.attrs.sourceBlockIndex));
+            actions?.onRemoveNative(block.id);
             deleteNode();
           }}>Odstrániť</button>
         </div>
@@ -180,9 +180,6 @@ export function AdminArticleContinuousEditor(props: Props) {
   const scopeRef = useRef(scope);
   const callbackRef = useRef(props.onChange);
   const qaPositions = useRef(new Map<string, number>());
-  const requiredNativeKeys = useRef(new Set(props.blocks
-    .flatMap((block, index) => block.type === "text" || block.type === "h2" || block.type === "h3"
-      ? [] : [index + ":" + block.id])));
 
   useEffect(() => { scopeRef.current = scope; callbackRef.current = props.onChange; }, [scope, props.onChange]);
   // A damaged/unsupported article must never blank the Admin or discard any existing data.
@@ -230,7 +227,6 @@ export function AdminArticleContinuousEditor(props: Props) {
         const positions = new Map<string, number>();
         const fields = continuousDocumentToArticleFields(updated.getJSON(), {
           onBlockPosition: (block, nodeIndex) => { if (!positions.has(block.id)) positions.set(block.id, nodeIndex); },
-          requiredNativeBlockKeys: [...requiredNativeKeys.current],
           originalIntro: {
             intro: props.intro ?? editorialRichTextPlainText(props.introRichText),
             introRichText: props.introRichText,
@@ -280,14 +276,13 @@ export function AdminArticleContinuousEditor(props: Props) {
     const nodes = articleBlocksToContinuousNodes([block], { promoUtcDay: props.promoUtcDay });
     let boundaryEnd = 0;
     editor.state.doc.forEach((node, offset) => {
-      if (node.type.name === "psipediaArticleWidget" && node.attrs.kind === "takeaway") {
+      if (node.type.name === "psipediaArticleWidget" && (node.attrs.kind === "takeaway" || node.attrs.kind === "boundary")) {
         boundaryEnd = offset + node.nodeSize;
       }
     });
     const from = editor.state.selection.from;
     const insertAt = Math.max(from, boundaryEnd);
     editor.chain().focus().insertContentAt(insertAt, nodes).run();
-    // Only pre-existing native blocks need removal confirmation on removal.
   };
 
   // The sticky formatting toolbar owns the insert menu. Keep this callback live
@@ -313,8 +308,7 @@ export function AdminArticleContinuousEditor(props: Props) {
       else next.add(key);
       return next;
     }),
-    onRemoveNative: (id, index) => {
-      requiredNativeKeys.current.delete(index + ":" + id);
+    onRemoveNative: (id) => {
       setEditingWidgetKeys(previous => {
         const next = new Set(previous);
         next.delete("block:" + id);
