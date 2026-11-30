@@ -5,6 +5,7 @@ import {
   normalizeEditorialRichText,
   sanitizeEditorialHref,
   sanitizeEditorialColor,
+  sanitizeEditorialFontSize, sanitizeEditorialFontFamily, normalizeEditorialParagraphStyle,
   type EditorialRichTextDocument,
   type EditorialRichTextInline,
   type EditorialRichTextMark,
@@ -25,6 +26,7 @@ function fromInline(inline: EditorialRichTextInline[]): TiptapEditorialNode[] {
     const marks = node.marks?.map((mark) => {
       if (mark.type === "link") return { type: "link", attrs: { href: mark.href } };
       if (mark.type === "color") return { type: "textStyle", attrs: { color: mark.color } };
+      if (mark.type === "fontSize" || mark.type === "fontFamily") return { type: mark.type, attrs: { value: mark.value } };
       if (mark.type === "highlight") return { type: "highlight", attrs: { color: mark.color } };
       return { type: mark.type };
     });
@@ -36,9 +38,9 @@ export function editorialToTiptap(value: EditorialRichTextDocument): TiptapEdito
   const doc = normalizeEditorialRichText(value);
   if (!doc) throw new Error("Unsupported Psipedia editorial document");
   return { type: "doc", content: doc.content.map((block): TiptapEditorialNode => {
-    if (block.type === "paragraph") return { type: "paragraph", content: fromInline(block.content) };
+    if (block.type === "paragraph") { const attrs = normalizeEditorialParagraphStyle(block); return { type: "paragraph", ...(Object.keys(attrs).length ? { attrs } : {}), content: fromInline(block.content) }; }
     if (block.type === "heading") return {
-      type: "heading", attrs: { level: block.level }, content: fromInline(block.content),
+      type: "heading", attrs: { level: block.level, ...normalizeEditorialParagraphStyle(block) }, content: fromInline(block.content),
     };
     if (block.type === "bulletList" || block.type === "orderedList") return {
       type: block.type,
@@ -71,7 +73,7 @@ function parseInline(value: unknown): EditorialRichTextInline[] {
     if (node.type !== "text" || typeof node.text !== "string" || node.text.length > 20000) {
       throw new Error("Unsupported Tiptap inline node");
     }
-    const marks: EditorialRichTextMark[] = asArray(node.marks, 8).map((entry) => {
+    const marks: EditorialRichTextMark[] = asArray(node.marks, 16).map((entry) => {
       const mark = asRecord(entry);
       if (mark.type === "bold" || mark.type === "italic") return { type: mark.type };
       if (mark.type === "link") {
@@ -79,7 +81,17 @@ function parseInline(value: unknown): EditorialRichTextInline[] {
         if (!href) throw new Error("Unsafe Tiptap link");
         return { type: "link", href };
       }
-      if (mark.type === "underline") return { type: "underline" };
+      if (mark.type === "underline" || mark.type === "strike" || mark.type === "subscript" || mark.type === "superscript") return { type: mark.type };
+      if (mark.type === "fontSize") {
+        const value = sanitizeEditorialFontSize(asRecord(mark.attrs).value);
+        if (value === undefined) throw new Error("Invalid font size");
+        return { type: "fontSize", value };
+      }
+      if (mark.type === "fontFamily") {
+        const value = sanitizeEditorialFontFamily(asRecord(mark.attrs).value);
+        if (!value) throw new Error("Invalid font family");
+        return { type: "fontFamily", value };
+      }
       if (mark.type === "textStyle" || mark.type === "highlight") {
         const color = sanitizeEditorialColor(asRecord(mark.attrs).color);
         if (!color) throw new Error("Invalid Tiptap color");
@@ -97,11 +109,11 @@ export function tiptapToEditorial(value: unknown): EditorialRichTextDocument {
   if (doc.type !== "doc") throw new Error("Expected Tiptap doc");
   const content: EditorialRichTextDocument["content"] = asArray(doc.content, 250).map((entry) => {
     const node = asRecord(entry);
-    if (node.type === "paragraph") return { type: "paragraph", content: parseInline(node.content) };
+    if (node.type === "paragraph") return { type: "paragraph", content: parseInline(node.content), ...normalizeEditorialParagraphStyle(node.attrs) };
     if (node.type === "heading") {
       const level = asRecord(node.attrs).level;
-      if (level !== 2 && level !== 3) throw new Error("Unsupported heading level");
-      return { type: "heading", level, content: parseInline(node.content) };
+      if (level !== 2 && level !== 3 && level !== 4) throw new Error("Unsupported heading level");
+      return { type: "heading", level, content: parseInline(node.content), ...normalizeEditorialParagraphStyle(node.attrs) };
     }
     if (node.type === "bulletList" || node.type === "orderedList") {
       const items = asArray(node.content, 100).map((listEntry) => {
@@ -132,9 +144,10 @@ export function tiptapToEditorial(value: unknown): EditorialRichTextDocument {
     throw new Error("Unsupported Tiptap block: " + String(node.type));
   });
   const hasV2Style = content.some((block) => {
+    if ((block.type === "heading" && block.level === 4) || Object.keys(normalizeEditorialParagraphStyle(block)).length) return true;
     const inline = "items" in block ? block.items.flat() : block.content;
     return inline.some((node) => node.type === "text" &&
-      node.marks?.some((mark) => mark.type === "color" || mark.type === "highlight" || mark.type === "underline"));
+      node.marks?.some((mark) => mark.type !== "bold" && mark.type !== "italic" && mark.type !== "link"));
   });
   const normalized = normalizeEditorialRichText({
     version: hasV2Style ? EDITORIAL_RICH_TEXT_VERSION : 1, type: "doc", content,
