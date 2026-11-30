@@ -145,6 +145,44 @@ test.describe("ARTICLE-ADMIN Word-like editorial editor", () => {
     await expect(page.locator('[data-article-tiptap-invalid="true"]')).toHaveCount(0);
   });
 
+  test("Partial heading and new font styles survive canonical save and reload",async({page},info)=>{
+    await page.setViewportSize({width:1440,height:900});
+    await page.goto("/admin/novy?sekcia=clanky",{waitUntil:"domcontentloaded"});
+    await fillMinimumArticle(page,"WORD STYLE SAVE "+projectSuffix(info.project.name));
+    const editor=page.locator('[data-article-continuous-document="editable"]');
+    const body=editor.locator(":scope > p").last();
+    await body.selectText();
+    await page.keyboard.insertText("Pred nadpisom VÝCVIK za nadpisom");
+    await editor.locator(":scope > p").last().evaluate(element=>{
+      const text=element.firstChild!;
+      const range=document.createRange(), start=text.textContent!.indexOf("VÝCVIK");
+      range.setStart(text,start);range.setEnd(text,start+6);
+      const selection=window.getSelection()!;
+      selection.removeAllRanges();selection.addRange(range);
+      element.closest<HTMLElement>("[contenteditable]")?.focus();
+    });
+    const toolbar=page.locator("[data-admin-tiptap-toolbar]");
+    await toolbar.getByRole("button",{name:"Nadpis 2",exact:true}).click();
+    await expect(editor.locator(":scope > h2")).toHaveText("VÝCVIK");
+    await expect(editor.locator(":scope > p").filter({hasText:"Pred nadpisom"})).toHaveCount(1);
+    await expect(editor.locator(":scope > p").filter({hasText:"za nadpisom"})).toHaveCount(1);
+    await toolbar.getByRole("button",{name:"Tučné (Ctrl+B)",exact:true}).click();
+    await toolbar.getByLabel("Veľkosť písma").selectOption("24");
+    await expect(editor.locator(":scope > h2 strong")).toHaveText("VÝCVIK");
+    await expect(editor.locator(":scope > h2 span[style*='font-size']")).toHaveCSS("font-size","24px");
+    await expect(page.locator('[data-article-tiptap-invalid="true"]')).toHaveCount(0);
+    await page.locator("[data-editor-actionbar]").getByRole("button",{name:"Uložiť koncept",exact:true}).click();
+    await expect(page).toHaveURL(/\/admin\/clanky\/\d+\?vytvoreny=1$/);
+    await page.reload({waitUntil:"domcontentloaded"});
+    await waitForEditor(page);
+    await expect(editor.locator(":scope > h2 strong")).toHaveText("VÝCVIK");
+    await expect(editor.locator(":scope > h2 span[style*='font-size']")).toHaveCSS("font-size","24px");
+    const rail=page.locator("[data-article-editor-rail]");
+    await rail.getByRole("button",{name:"Náhľad na celú obrazovku · počítač/mobil"}).click();
+    const preview=page.locator("dialog[open]");
+    await expect(preview.locator("h2").filter({hasText:"VÝCVIK"}).locator("span[style*='font-size']")).toHaveCSS("font-size","24px");
+  });
+
   test("Writing mode, zoom and tab-local recovery keep the same editor and never publish",async({page})=>{
     await page.setViewportSize({width:1440,height:900});
     await page.goto("/admin/novy?sekcia=clanky",{waitUntil:"domcontentloaded"});
