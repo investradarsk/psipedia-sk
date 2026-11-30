@@ -5,7 +5,6 @@ import { PartnerAuthorizationError } from "@/lib/partner-platform";
 import {
   resolvePartnerLostFoundReport, PartnerLostFoundResolutionError,
 } from "@/lib/partner-lost-found-resolution";
-import type { TargetedNotionSaveBindings } from "@/lib/notion-targeted-admin-save";
 
 export const dynamic = "force-dynamic";
 
@@ -25,7 +24,6 @@ export async function PATCH(request: Request, { params }: { params: Promise<{res
     const result=await resolvePartnerLostFoundReport({
       accountId:identity.accountId,resourceId,baseRevision:values.baseRevision,
       publicOrigin:new URL(request.url).origin,
-      notionBindings:env as unknown as TargetedNotionSaveBindings,
     });
     return Response.json({success:true,result},{headers:{"Cache-Control":"private, no-store"}});
   }catch(error){
