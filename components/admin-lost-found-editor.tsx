@@ -1,6 +1,5 @@
 "use client";
 
-import { useAdminNotionSaveWarning } from "@/components/admin-notion-save-warning";
 
 import { AdminEditorSectionPager } from "@/components/admin-editor-section-pager";
 import { AdminRecordLifecycleActions } from "@/components/admin-record-lifecycle-actions";
@@ -84,7 +83,6 @@ const transitionLabel: Record<LostFoundStatus, string> = {
 export function AdminLostFoundEditor({ report, breeds, initialReview=null, automationSuggestions = [], returnHref = "/admin/stratene-najdene" }: { report?: AdminDogReport; initialReview?:{reviewed:boolean;reviewedAt:string}|null; breeds: BreedOption[]; automationSuggestions?: CanonicalUpdateSuggestion[]; returnHref?: string }) {
   const router=useRouter();
   const [review,setReview]=useState(initialReview);
-  const notionSaveWarning = useAdminNotionSaveWarning();
   const [state,setState]=useState(()=>initial(report)); const [syncRevision,setSyncRevision]=useState(0); const [saving,setSaving]=useState(false); const [uploading,setUploading]=useState(false); const [message,setMessage]=useState(""); const [error,setError]=useState(""); const formRef=useRef<HTMLFormElement|null>(null);
   const [galleryUploading, setGalleryUploading] = useState(false);
   const [imageEditorOpen, setImageEditorOpen] = useState(false);
@@ -116,8 +114,6 @@ export function AdminLostFoundEditor({ report, breeds, initialReview=null, autom
       setError("Vyplň alebo oprav: " + missing.label + ".");
       return;
     }
-    const lockWithSave = report && review && !review.reviewed && (navigation.dirty || status !== state.status) ? await notionSaveWarning.choose() : false;
-    if (lockWithSave === null) return;
     const submittedRevision = navigation.getRevision();
     mutationPendingRef.current = true;
     setSaving(true);setError("");setMessage("");
@@ -128,7 +124,7 @@ export function AdminLostFoundEditor({ report, breeds, initialReview=null, autom
         region:state.region,district:state.district,city:state.city,locationDescription:state.locationDescription,publicLatitude:state.publicLatitude||null,publicLongitude:state.publicLongitude||null,publicLocationPrecision:state.publicLocationPrecision,
         contactName:state.contactName||null,contactPhone:state.contactPhone||null,contactEmail:state.contactEmail||null,publicContactNote:state.publicContactNote,publicPhone:state.publicPhone,publicEmail:state.publicEmail,publicWebsiteUrl:state.publicWebsiteUrl,publicFacebookUrl:state.publicFacebookUrl,publicInstagramUrl:state.publicInstagramUrl,source:state.source,sourceUrl:state.sourceUrl||null,expiresAt:editedLocalInstant(state.expiresAt,report?lastPersistedStateRef.current.expiresAt:undefined),internalNote:state.internalNote,
       };
-      const res=await fetch(report?`/api/admin/lost-found/${report.id}`:"/api/admin/lost-found",{method:report?"PUT":"POST",headers:{"content-type":"application/json"},body:JSON.stringify(report?{...payload,expectedUpdatedAt:lastPersistedRevisionRef.current,reviewOnSave:Boolean(review&&!review.reviewed&&lockWithSave)}:payload)});
+      const res=await fetch(report?`/api/admin/lost-found/${report.id}`:"/api/admin/lost-found",{method:report?"PUT":"POST",headers:{"content-type":"application/json"},body:JSON.stringify(report?{...payload,expectedUpdatedAt:lastPersistedRevisionRef.current}:payload)});
       const data=await res.json() as {report?:AdminDogReport;error?:string;review?:{reviewed:boolean;reviewedAt:string}|null};
       if(!res.ok||!data.report)throw new Error(data.error||"Uloženie zlyhalo.");
       if(data.review){setReview(data.review);if(data.review.reviewed&&!review?.reviewed)router.refresh();}
@@ -190,7 +186,7 @@ export function AdminLostFoundEditor({ report, breeds, initialReview=null, autom
     <EditorUnsavedChangesGuard active={navigation.dirty} open={navigation.confirmOpen} onStay={navigation.stay} onDiscard={navigation.discard} allowNativeExitRef={navigation.allowNativeExitRef} />
     <AdminAutomationUpdateSuggestions initialSuggestions={automationSuggestions} onAccepted={applyAutomationUpdate} />
     <AdminFormFeedback message={message} error={error} pending={saving} className={styles.message} errorClassName={styles.error} />
-    {notionSaveWarning.dialog}
+
     <AdminEditorSectionVisibility.Provider value={{ activeId: activeLostFoundSection, mode: "switch" }}>
     <div className={styles.editorLayout} data-admin-profile-editor-layout data-admin-lost-found-editor-workspace>
       <AdminSharedEditorNavigation sections={LOST_FOUND_SECTIONS} activeId={activeLostFoundSection}
