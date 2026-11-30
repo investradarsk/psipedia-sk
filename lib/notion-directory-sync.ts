@@ -3,6 +3,7 @@ import { findDirectoryInboundDuplicate, type DirectoryAuditRow } from "./directo
 import { rotateNotionDiscovery, mergeNotionDiscovery } from "./notion-discovery-cursor.ts";
 import { directoryAuthorityWriteGuard, profileAuthorityTextFieldAllowed } from "./notion-profile-authority.ts";
 import { ensureFirstProfileNotionCopy, acknowledgeInboundProfileIdentity, PROFILE_INBOUND_ID_PENDING } from "./notion-profile-first-create.ts";
+import { isGeminiDirectOrigin } from "./gemini-direct-origin.ts";
 import { planDirectoryAdminReceipts, directoryMetadataReceiptField } from "./notion-directory-admin-receipts.ts";
 import { reserveUnifiedField, confirmUnifiedField, assertUnifiedReservationCurrent, isVerifiedAuthorityProperty, type FieldReservation } from "./notion-unified-field-transfer.ts";
 import { readUnifiedAdminEdit } from "./notion-unified-admin-edits.ts";
@@ -756,6 +757,7 @@ async function writeProfileToNotion(input: {
   ownerUnlock?: boolean;
 }) {
   async function assertWritePermitted() {
+    if (await isGeminiDirectOrigin(input.database,"directory",input.profile.id)) throw Error("GEMINI_DIRECT_NOTION_EXCLUDED");
     if(input.bindings.NOTION_PROFILE_AUTHORITY_MODE==="validated-text"&&!input.ownerUnlock)throw Error("PROFILE_AUTHORITY_LEGACY_TRANSFER_DISABLED");
     if (input.ownerUnlock) {
       if (!input.pageId ||
@@ -1475,6 +1477,7 @@ async function bootstrapProfileIds(database: D1Database,staged=false) {
     FROM directory_profiles dp
     LEFT JOIN directory_notion_sync dns ON dns.directory_profile_id = dp.id
     WHERE dns.directory_profile_id IS NULL
+      AND COALESCE(dp.created_by,'') NOT LIKE 'gemini-direct+%@psipedia.sk'
       AND (${staged ? "dp.status<>'archived' AND NOT EXISTS(SELECT 1 FROM notion_unified_manual_fence f WHERE f.agenda='directory' AND f.entity_id=CAST(dp.id AS TEXT)) AND NOT EXISTS(SELECT 1 FROM admin_record_tombstones t WHERE t.kind='directory' AND t.record_id=dp.id)" : "dp.category <> 'chovatelske-stanice' AND dp.category NOT IN ('veterinari','kynologicke-kluby','fyzioterapia','dalsie-sluzby')"})
     ORDER BY dp.id ASC
     LIMIT ?
