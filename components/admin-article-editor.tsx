@@ -276,6 +276,7 @@ export function AdminArticleEditor({
   const [qaBlockFocusRequest, setQaBlockFocusRequest] = useState<{ blockId: string } | null>(null);
   const [dirty, setDirtyState] = useState(false);
   const editRevision = useRef(0);
+  const backupWriteAllowed = useRef(false);
   const [focusWriting,setFocusWriting] = useState(false);
   const [editorZoom,setEditorZoom] = useState(100);
   const [editorEpoch,setEditorEpoch] = useState(0);
@@ -291,6 +292,7 @@ export function AdminArticleEditor({
     const visibleId = id === "article-basics" ? "article-blocks" : id;
     if (!editorNavigation.some((section) => section.id === visibleId)) return;
     setActiveArticleSection(visibleId);
+    if (visibleId !== "article-blocks") setFocusWriting(false);
     // Wait until React has revealed the selected panel before scrolling.
     window.requestAnimationFrame(() => {
       document.getElementById(visibleId)?.scrollIntoView({ block: "start", behavior: "smooth" });
@@ -324,7 +326,8 @@ export function AdminArticleEditor({
   const [topicIds, setTopicIds] = useState(article?.topics.map((topic) => topic.id) ?? []);
 
   function setEditorDirty(value: boolean) {
-    if (value) editRevision.current++;
+    if (value) { editRevision.current++; backupWriteAllowed.current = true; }
+    else backupWriteAllowed.current = false;
     setDirtyState(value);
   }
 
@@ -345,6 +348,7 @@ export function AdminArticleEditor({
   useEffect(()=>{
     if (!recoveryReady || recovery || displayedStatus !== "draft" || !dirty || writingJson === initialWritingJson.current) return;
     const store = () => {
+      if (!backupWriteAllowed.current) return;
       // If the editor could not convert a transaction, never advertise a
       // stale parent snapshot as a successful backup.
       if (document.querySelector('[data-article-tiptap-invalid="true"]')) {
@@ -737,6 +741,7 @@ export function AdminArticleEditor({
     // EditorWorkspace confirms discard before invoking this callback.
     allowNavigationRef.current = true;
     setEditorDirty(false);
+    clearWritingRecovery();
     if (returnToCalendar) router.push(returnToCalendar);
     else router.push(returnHref);
   }
