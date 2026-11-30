@@ -167,6 +167,11 @@ export function ArticleBlocks({
             return block.url ? (
               <figure
                 className={`article-block-image article-block-image--${block.size ?? "normal"}`}
+                style={block.widthPercent || block.alignment ? {
+                  width: block.widthPercent ? block.widthPercent + "%" : undefined, maxWidth: "100%",
+                  marginInlineStart: block.alignment === "left" ? 0 : "auto",
+                  marginInlineEnd: block.alignment === "right" ? 0 : "auto",
+                } : undefined}
                 key={block.id}
               >
                 <img
