@@ -29,7 +29,7 @@ test("e-shop navigation uses the workspace guard and retains existing persistenc
  assert.match(src,/uploadAdminImage\(file, "eshops"\)/);
 });
 
-test("Directory back navigation uses shared guard and keeps existing canonical or Notion saves", () => {
+test("Directory back navigation uses shared guard and keeps canonical saves", () => {
   const source = read("components/admin-directory-editor.tsx");
   assert.match(source, /useAdminEditorNavigationGuard/);
   assert.match(source, /open=\{navigation\.confirmOpen\}/);
@@ -40,7 +40,8 @@ test("Directory back navigation uses shared guard and keeps existing canonical o
   assert.doesNotMatch(source, /useRouter\(\)/);
   assert.doesNotMatch(source, /window\.confirm\("Zahodiť neuložené zmeny profilu/);
   assert.match(source, /setFilterSourceData\(savedProfile\.importData/);
-  assert.match(source, /onNotionSaved\?/);
+  assert.doesNotMatch(source, /onNotionSaved\?/);
+  assert.match(source, /setFilterSourceData\(savedProfile\.importData/);
 });
 
 test("All EditorUnsavedChangesGuard instances have cancel-focused accessible confirmation", () => {

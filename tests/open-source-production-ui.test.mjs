@@ -48,8 +48,8 @@ test("real admin components import libraries (not just the isolated pilot)", () 
   assert.match(gallery, /from "react-hook-form"/);
   assert.match(gallery, /from "lucide-react"/);
   assert.match(gallery, /validateAdminPhotoGalleryUrl\(url\)/);
-  assert.match(gemini, /filterGeminiConcepts\(eligible, search\)/);
-  assert.match(gemini, /const eligible = all\.filter/);
+  assert.match(gemini, /filterGeminiConcepts\(all\.filter/);
+  assert.match(gemini, /canonical-concepts/);
 });
 
 test("TanStack Table/Virtual remove the silent 200-row service catalogue truncation", () => {
