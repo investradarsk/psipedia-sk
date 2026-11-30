@@ -722,7 +722,7 @@ export async function removeRecord(db:D1Database,bindings:LifecycleBindings,kind
     targets=kind==="breeds"?[]:JSON.parse(prior.notion_targets_json) as NotionTarget[];
   }else{
     targets=await mappedTargets(db,bindings,kind,id);
-    if(!targets.length&&!localOnly)throw Error("LOCAL_ONLY_CONFIRMATION_REQUIRED");
+    if(kind!=="breeds"&&!targets.length&&!localOnly)throw Error("LOCAL_ONLY_CONFIRMATION_REQUIRED");
     assertNotionTargetsConfigured(targets);
     const spec=specs[kind];
     const insert=db.prepare("INSERT INTO admin_record_tombstones "+
