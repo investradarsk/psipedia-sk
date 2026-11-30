@@ -179,8 +179,8 @@ export async function auditConfigurationContract(root = defaultRoot) {
   );
   assert.equal(
     wrangler.vars?.NOTION_DIRECTORY_SYNC_ENABLED,
-    "true",
-    "production Notion directory sync must stay enabled in wrangler.jsonc",
+    "false",
+    "legacy profile sync must remain disabled",
   );
   assert.equal(
     wrangler.vars?.NOTION_DIRECTORY_DATA_SOURCE_ID,
