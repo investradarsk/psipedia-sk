@@ -212,6 +212,10 @@ async function reserveBreedField(database: D1Database, bindings: BreedWorkCopyBi
 }
 
 /** Import independent, previously edited Notion cells into D1. */
+// These exact seed identities predate the FCI import and have explicit public redirects.
+// Never recreate them in Notion; a repaired FCI identity (including #14) is eligible.
+const LEGACY_BREED_SEED_SQL="(p.fci_number IS NULL AND ((p.id=5 AND p.slug='madarska-vyzla') OR (p.id=13 AND p.slug='beagle') OR (p.id=14 AND p.slug='anglicky-koker-spaniel')))";
+
 export async function runNotionBreedWorkCopySyncSweep(args: {
   database: D1Database;
   bindings: BreedWorkCopyBindings;
@@ -231,6 +235,7 @@ export async function runNotionBreedWorkCopySyncSweep(args: {
   // Only the signed edited property IDs, or explicit one-profile import, apply.
   if (!args.targetPageId && args.bindings.NOTION_PROFILE_AUTHORITY_MODE==="validated-text"){
     const candidates=await args.database.prepare("SELECT p.id FROM managed_breeds p WHERE p.status<>'archived' "+
+      "AND NOT "+LEGACY_BREED_SEED_SQL+" "+
       "AND NOT EXISTS(SELECT 1 FROM breed_notion_workcopy_links WHERE breed_id=p.id) "+
       "AND NOT EXISTS(SELECT 1 FROM breed_notion_sync WHERE breed_id=p.id) "+
       "AND NOT EXISTS(SELECT 1 FROM admin_record_tombstones WHERE kind='breeds' AND record_id=p.id) "+
@@ -719,6 +724,8 @@ export async function createNewBreedWorkCopy(input:{database:D1Database;bindings
   return ensureFirstProfileNotionCopy({database:input.database,bindings:input.bindings,agenda:"breeds",
     id:input.entityId,sourceId:input.bindings.NOTION_BREEDS_WORK_DATA_SOURCE_ID!,
     async snapshot(schema){
+      const retired=await input.database.prepare("SELECT 1 AS retired FROM managed_breeds p WHERE p.id=? AND "+LEGACY_BREED_SEED_SQL).bind(input.entityId).first<{retired:number}>();
+      if(retired)throw Error("BREED_LEGACY_SEED_EXCLUDED");
       const breed=await getManagedBreed(input.entityId);
       if(!breed)throw Error("BREED_CANONICAL_MISSING");
       const values=breedFieldSnapshot(breed);
