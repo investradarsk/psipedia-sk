@@ -1,10 +1,11 @@
 import { getAdminEntityReview } from "@/lib/admin-entity-review-store";
-import { prepareCombinedBreedControlledEdit, type ControlledBreedState, type ControlledBreedBindings } from "@/lib/notion-breed-workcopy-controlled";
 import { acknowledgeAdminPublication } from "@/lib/admin-record-lifecycle";
 import { env } from "cloudflare:workers";
 import { unauthorizedAdminResponse, requireAdminMutation } from "@/lib/admin-auth";
 import {
   getManagedBreed,
+  prepareCombinedBreedControlledEdit,
+  type BreedAdminControlledState,
   updateManagedBreed,
   saveManagedBreedCombined,
   updateManagedBreedInlineIntro,
@@ -16,7 +17,7 @@ import { breedAdminSparseEdit } from "@/lib/breed-admin-dirty-patch.mjs";
 export const dynamic = "force-dynamic";
 
 type RouteProps = { params: Promise<{ id: string }> };
-type BreedRouteBindings = ControlledBreedBindings & { DB?: D1Database };
+type BreedRouteBindings = { DB?: D1Database };
 
 async function parsedId(params: RouteProps["params"]) {
   const { id } = await params;
@@ -50,9 +51,9 @@ export async function PUT(request: Request, { params }: RouteProps) {
     const bindings=env as unknown as BreedRouteBindings;
     if(!bindings.DB)throw Error("Databáza administrácie nie je dostupná.");
     let breed;
-    let controlled:ControlledBreedState|null=null;
+    let controlled:BreedAdminControlledState|null=null;
     if(dirty){
-      const prepared=await prepareCombinedBreedControlledEdit({database:bindings.DB,bindings,
+      const prepared=await prepareCombinedBreedControlledEdit({database:bindings.DB,
         breedId:id,expectedRevision:expectedControlledRevision,changes:controlledChanges??{},canonicalPatch:selected as Record<string,unknown>});
       const aliases=["fciGroup","fciSectionNumber","size"].filter(field=>Object.hasOwn(prepared.canonicalPatch,field));
       breed=await saveManagedBreedCombined({database:bindings.DB,before,patch:prepared.canonicalPatch as ManagedBreedInput,
