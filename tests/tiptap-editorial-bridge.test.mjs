@@ -108,3 +108,21 @@ test("step 1 adapter is isolated from current API and public renderer", () => {
     assert.doesNotMatch(readFileSync(new URL("../" + path, import.meta.url), "utf8"), /tiptap-editorial-bridge/);
   }
 });
+
+ test("Word-style marks, H4 and paragraph layout round-trip without losing old marks", () => {
+  const marks = [{type:"bold"}, {type:"italic"}, {type:"underline"}, {type:"strike"}, {type:"superscript"}, {type:"fontSize",attrs:{value:22}}, {type:"fontFamily",attrs:{value:"Georgia"}}, {type:"textStyle",attrs:{color:"#235743"}}, {type:"highlight",attrs:{color:"#fde68a"}}, {type:"link",attrs:{href:"/clanky"}}];
+  const document = tiptapToEditorial({type:"doc",content:[{type:"heading",attrs:{level:4,textAlign:"center",lineHeight:1.5,indent:2},content:[{type:"text",text:"Title",marks}]},{type:"paragraph",attrs:{textAlign:"justify"},content:[{type:"text",text:"x2",marks:[{type:"subscript"}]}]}]});
+  assert.equal(document.version,2);
+  assert.equal(document.content[0].level,4);
+  assert.equal(document.content[0].content[0].marks.length,10);
+  assert.equal(document.content[0].lineHeight,1.5);
+  assert.equal(document.content[1].textAlign,"justify");
+  assert.deepEqual(tiptapToEditorial(editorialToTiptap(document)),document);
+});
+test("font styles reject unsafe values; stored paragraph attributes are allowlisted", () => {
+  for (const [type,value] of [["fontSize",49],["fontSize","20px"],["fontFamily","Georgia; background: url(x)"]]) {
+    assert.throws(()=>tiptapToEditorial({type:"doc",content:[{type:"paragraph",content:[{type:"text",text:"X",marks:[{type,attrs:{value}}]}]}]}),/Invalid font/);
+  }
+  const doc = normalizeEditorialRichText({version:2,type:"doc",content:[{type:"paragraph",textAlign:"unsafe",lineHeight:99,indent:99,content:[{type:"text",text:"X"}]}]});
+  assert.deepEqual(doc.content,[{type:"paragraph",content:[{type:"text",text:"X"}]}]);
+});
