@@ -329,9 +329,11 @@ export function editorialRichTextPlainText(value: EditorialRichTextDocument | nu
       if (block.type === "bulletList" || block.type === "orderedList") return block.items;
       return [block.content];
     })
-    // Formatting boundaries are not word boundaries: adjacent inline text
-    // must join exactly, with separators only between paragraphs/list items.
-    .map((inline: EditorialRichTextInline[]) => inline.map((node) => node.type === "text" ? node.text : "\n").join(""))
+    // Preserve the historical V1 plain-text projection. V2 formatting boundaries
+    // are not word boundaries: join adjacent inline text exactly.
+    .map((inline: EditorialRichTextInline[]) => doc.version === 1
+      ? inline.filter((node): node is Extract<EditorialRichTextInline, { type: "text" }> => node.type === "text").map(node => node.text).join(" ")
+      : inline.map(node => node.type === "text" ? node.text : "\n").join(""))
     .join(" ")
     .replace(/\s+/g, " ")
     .trim();
