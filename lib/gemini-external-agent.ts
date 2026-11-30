@@ -244,7 +244,7 @@ export async function sweepExternalGemini(input: {
     "AND max_new_concepts>0 AND next_run_at IS NOT NULL AND next_run_at<=? " +
     "ORDER BY next_run_at ASC,id ASC LIMIT 22"
   ).bind(now.toISOString()).all<{ stable_key: string }>();
-  const due = (dueRows.results ?? []).find((row) => externalWorkerCategorySupported(row.stable_key));
+  const due = (dueRows.results ?? []).find((row) => getGeminiCatalogItem(row.stable_key));
   if (!due) return { dispatched: 0, ...(dueRows.results?.length ? { reason: "CATEGORY_NOT_READY" } : {}) };
   try {
     await dispatchExternalGemini({
