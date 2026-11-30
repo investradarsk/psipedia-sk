@@ -1,5 +1,3 @@
-import { commitHelpV2AdminEdit } from "./notion-help-v2-admin-receipts.ts";
-import type { AdoptionD1Database, AdoptionD1Statement } from "./adoption-store.ts";
 
 /** Only these public editorial cells can be imported. No private-details
  * column or exact-location/public-contact approval is in this allowlist. */
@@ -36,18 +34,4 @@ export function lostFoundV2Value(field:LostFoundV2Field,value:unknown):string {
     return Number.isFinite(instant.getTime())?instant.toISOString():text;
   }
   return text;
-}
-const projection="json_object("+Object.entries(LOST_FOUND_V2_FIELDS).map(([field,[column]])=>{
-  const cell="trim(COALESCE(p."+column+",''))";
-  const expr=field==="Hlavný obrázok"?"CASE WHEN substr("+cell+",1,1)='/' THEN 'https://psipedia.sk'||"+cell+" ELSE "+cell+" END"
-    :field==="Naposledy videný"?"COALESCE(strftime('%Y-%m-%dT%H:%M:%fZ',"+cell+"),"+cell+")":cell;
-  return "'"+field+"',"+expr;
-}).join(",")+")";
-
-/** Public table only. The private encrypted write can be a companion in
- * the same transaction but is never read or copied into receipts. */
-export function commitLostFoundV2AdminEdit(database:D1Database,statement:D1PreparedStatement,
-  input:{id:number;expectedRevision:string;nextRevision:string;editor:string;companionStatements?:readonly D1PreparedStatement[]}){
-  return commitHelpV2AdminEdit(database as unknown as AdoptionD1Database,statement as unknown as AdoptionD1Statement,
-    {...input,agenda:"lost-found",table:"lost_found_dog_reports",projection});
 }

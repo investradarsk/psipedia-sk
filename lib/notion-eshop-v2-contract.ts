@@ -1,6 +1,4 @@
-import { commitHelpV2AdminEdit } from "./notion-help-v2-admin-receipts.ts";
-import type { AdoptionD1Database, AdoptionD1Statement } from "./adoption-store.ts";
-import type { FieldObservation } from "./notion-unified-field-sync.ts";
+type FieldObservation = { present:false } | { present:true; value:unknown };
 
 export const ESHOP_V2_FIELDS = {
   name: "Názov",
@@ -29,20 +27,4 @@ export function observeEshopV2Property(properties: Record<string, unknown> | und
   }
   if (raw.some(item => typeof item?.plain_text !== "string")) return { present: false };
   return { present: true, value: raw.map(item => item.plain_text).join("").replace(/\r\n?/g, "\n").trim() };
-}
-
-const clean = (column: string) => "trim(replace(replace(COALESCE(p."+column+",''),char(13)||char(10),char(10)),char(13),char(10)))";
-const logo = clean("logo_url");
-const projection = "json_object('name',"+clean("name")+",'websiteUrl',"+clean("website_url")+
-  ",'description',"+clean("description")+",'sourceUrl',"+clean("source_url")+
-  ",'focusTags',json(CASE WHEN json_valid(p.focus_tags_json) THEN p.focus_tags_json ELSE 'null' END)"+
-  ",'logoUrl',CASE WHEN substr("+logo+",1,1)='/' THEN 'https://psipedia.sk'||"+logo+" ELSE "+logo+" END)";
-
-export function commitEshopV2AdminEdit(database: D1Database, statement: D1PreparedStatement, input: {
-  id: number; expectedRevision: string; nextRevision: string; editor: string;
-  companionStatements?:readonly D1PreparedStatement[];
-}) {
-  return commitHelpV2AdminEdit(database as unknown as AdoptionD1Database, statement as unknown as AdoptionD1Statement, {
-    ...input, agenda: "eshops", table: "managed_eshops", projection,
-  });
 }

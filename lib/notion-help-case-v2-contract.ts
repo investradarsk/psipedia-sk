@@ -1,6 +1,4 @@
-import { commitHelpV2AdminEdit } from "./notion-help-v2-admin-receipts.ts";
 import type { ManagedHelpCaseInput } from "./help-store.ts";
-import type { AdoptionD1Database, AdoptionD1Statement } from "./adoption-store.ts";
 import { notionSeoPropertyNames } from "./notion-seo-contract.ts";
 
 /** Existing generic Help mirror; category, publication and explicit closure
@@ -31,27 +29,4 @@ export function helpCaseV2Value(field:string,value:unknown):unknown{
   if(field==="Urgentné"||field==="Vyriešené"||field==="Noindex")return value===true||value===1;
   const text=typeof value==="string"?value.trim():"";
   return (field==="Obrázok"||field==="OG obrázok")&&text.startsWith("/")?"https://psipedia.sk"+text:text;
-}
-function imageExpression(cell:string){
-  return "CASE WHEN substr("+cell+",1,1)='/' THEN 'https://psipedia.sk'||"+cell+" ELSE "+cell+" END";
-}
-const seoDocument="CASE WHEN json_valid(p.seo_json) THEN p.seo_json ELSE '{}' END";
-const projection="json_object("+[
-  ...Object.entries(HELP_CASE_V2_FIELDS).map(([field,[column]])=>{
-    const cell="p."+column,trimmed="trim(COALESCE("+cell+",''))";
-    const expr=field==="Urgentné"?"json(CASE WHEN "+cell+"=1 THEN 'true' ELSE 'false' END)"
-      :field==="Cieľ"||field==="Vyzbierané"?cell:field==="Obrázok"?imageExpression(trimmed):trimmed;
-    return "'"+field+"',"+expr;
-  }),
-  ...Object.entries(HELP_CASE_V2_SEO).map(([field,key])=>{
-    const cell="trim(COALESCE(json_extract("+seoDocument+",'$."+key+"'),''))";
-    return "'"+field+"',"+(field==="OG obrázok"?imageExpression(cell):cell);
-  }),
-].join(",")+")";
-export function commitHelpCaseV2AdminEdit(database:D1Database,statement:D1PreparedStatement,input:{
-  id:number;expectedRevision:string;nextRevision:string;editor:string;companionStatements?:readonly D1PreparedStatement[]
-}){
-  return commitHelpV2AdminEdit(database as unknown as AdoptionD1Database,statement as unknown as AdoptionD1Statement,{
-    ...input,agenda:"help-cases",table:"help_cases",projection,
-  });
 }

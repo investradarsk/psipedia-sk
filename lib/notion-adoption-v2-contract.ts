@@ -1,6 +1,4 @@
-import type { AdoptionD1Database, AdoptionD1Statement } from "./adoption-store.ts";
 import type { ManagedAdoptionInput } from "./adoption.ts";
-import { commitHelpV2AdminEdit } from "./notion-help-v2-admin-receipts.ts";
 
 /** All existing mirrored adoption fields, except Admin-owned slug/status.
  * Column names are static; relation IDs and dependent media/search fields are
@@ -41,18 +39,4 @@ export function adoptionV2ObservedAge(canonicalAge:unknown,notionAge:unknown,can
      canonicalBirthDate!==notionBirthDate||!/^\d{4}-\d{2}-\d{2}$/.test(canonicalBirthDate))return canonicalAge;
   const date=new Date(canonicalBirthDate+"T00:00:00Z");
   return Number.isFinite(date.getTime())&&date.toISOString().slice(0,10)===canonicalBirthDate?0:canonicalAge;
-}
-
-const projection="json_object("+Object.entries(ADOPTION_V2_FIELDS).map(([field,[column]])=>{
-  const cell="p."+column, trimmed="trim(COALESCE("+cell+",''))";
-  const expression=field==="Kríženec"?"json(CASE WHEN "+cell+"=1 THEN 'true' ELSE 'false' END)"
-    :field==="Vek mesiace"||field==="Hmotnosť"?cell
-    :field==="Hlavný obrázok URL"?"CASE WHEN substr("+trimmed+",1,1)='/' THEN 'https://psipedia.sk'||"+trimmed+" ELSE "+trimmed+" END"
-    :trimmed;
-  return "'"+field+"',"+expression;
-}).join(",")+")";
-
-export function commitAdoptionV2AdminEdit(database:AdoptionD1Database,statement:AdoptionD1Statement,
-  input:{id:number;expectedRevision:string;nextRevision:string;editor:string;companionStatements?:readonly D1PreparedStatement[]}) {
-  return commitHelpV2AdminEdit(database,statement,{...input,agenda:"adoptions",table:"adoption_dogs",projection});
 }
