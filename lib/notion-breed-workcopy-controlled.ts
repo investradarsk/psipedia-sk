@@ -257,27 +257,24 @@ async function seed(database:D1Database,link:Link,page:NotionPage,_bindings:Cont
 export async function getBreedControlledState(args:{
   database:D1Database;bindings:ControlledBreedBindings;breedId:number;
 }):Promise<ControlledBreedState> {
-  requireNewEngine(args.bindings);
-  const link=await activeLink(args.database,args.breedId);
-  let row=await record(args.database,args.breedId);
-  if (!row) {
-    if(args.bindings.NOTION_PROFILE_AUTHORITY_MODE==="validated-text"||args.bindings.NOTION_UNIFIED_FIELD_SYNC_ENABLED==="true")
-      throw Error("BREED_CONTROLLED_V2_BASELINE_UNAVAILABLE");
-    const page=await notionRequest<NotionPage>(args.bindings,
-      "/pages/"+encodeURIComponent(link.work_notion_page_id));
-    await verifyPage(page,link,args.bindings);
-    row=await seed(args.database,link,page,args.bindings);
+  const row=await record(args.database,args.breedId);
+  const values:Record<string,unknown>={...emptyBreedControlledValues()};
+  // Admin reads the canonical SQL cells, never a remote page or receipt.
+  for(const key of breedControlledKeys){
+    const field=BREED_CONTROLLED_FIELDS.find(item=>item.key===key)!;
+    const sample=key==="fciGroupSelect"?1:field.type==="select"?"":field.type==="multi_select"?[]:null;
+    const route=planBreedSqlV2FieldWrite("controlled."+key,sample);
+    if(!route||!("column" in route))throw Error("BREED_CONTROLLED_SQL_OWNER_MISSING");
+    const cell=await args.database.prepare("SELECT "+route.column+" AS value FROM "+route.table+
+      " WHERE "+(route.table==="managed_breeds"?"id":"breed_id")+"=?").bind(args.breedId).first<{value:unknown}>();
+    if(cell?.value===null||cell?.value===undefined)continue;
+    let value=cell.value;
+    if(route.format==="json-array")value=JSON.parse(String(value));
+    if(key==="fciGroupSelect")value=Number(value)===0?null:String(value);
+    if(field.type==="select"&&(value===""||!field.options.includes(String(value))))value=null;
+    values[key]=validateBreedControlledValue(key,value);
   }
-  const result=state(row);
-  if(args.bindings.NOTION_PROFILE_AUTHORITY_MODE==="validated-text"){
-    const size=await canonicalControlledValue(args.database,args.breedId,"sizeSelect");
-    if((await record(args.database,args.breedId))?.revision!==row.revision)throw Error("BREED_CONTROLLED_EDIT_CONFLICT");
-    result.values.sizeSelect=size;
-    const remote=parseBreedControlledValues(row.notion_values_json);
-    result.pendingKeys=result.pendingKeys.filter(key=>key!=="sizeSelect");
-    if(!eq(size,remote.sizeSelect))result.pendingKeys.push("sizeSelect");
-  }
-  return result;
+  return {values,revision:row?.revision??0,pendingKeys:[]};
 }
 
 /**
@@ -553,8 +550,6 @@ export async function prepareCombinedBreedControlledEdit(input:{
   database:D1Database;bindings:ControlledBreedBindings;breedId:number;
   expectedRevision:unknown;changes:unknown;canonicalPatch:Record<string,unknown>;
 }){
-  requireNewEngine(input.bindings);
-  if(input.bindings.NOTION_PROFILE_AUTHORITY_MODE!=="validated-text")throw Error("BREED_COMBINED_MODE_DISABLED");
   if(!input.changes||typeof input.changes!=="object"||Array.isArray(input.changes))throw Error("BREED_CONTROLLED_INPUT_INVALID");
   const changes={...input.changes} as Record<string,unknown>;
   const aliases={fciGroupSelect:"fciGroup",fciSectionSelect:"fciSectionNumber",sizeSelect:"size"} as const;
@@ -574,18 +569,19 @@ export async function prepareCombinedBreedControlledEdit(input:{
   }
   const edited=Object.keys(changes);
   if(!edited.length)return {canonicalPatch,controlled:null,statements:(_revision:string):D1PreparedStatement[]=>[]};
-  if(!Number.isSafeInteger(input.expectedRevision)||Number(input.expectedRevision)<0)throw Error("BREED_CONTROLLED_EDIT_CONFLICT");
   const row=await record(input.database,input.breedId);
-  if(!row||row.revision!==input.expectedRevision)throw Error("BREED_CONTROLLED_EDIT_CONFLICT");
-  const values=parseBreedControlledValues(row.values_json) as Record<string,unknown>;
+  const current=await getBreedControlledState(input);
+  const revision=row?.revision??0;
+  if(Object.keys(input.changes as Record<string,unknown>).length&&input.expectedRevision!==revision)throw Error("BREED_CONTROLLED_EDIT_CONFLICT");
+  const values={...current.values};
   for(const key of edited)values[key]=validateBreedControlledValue(key,changes[key]);
   const actualChanges=Object.fromEntries(edited.filter(key=>!Object.hasOwn(aliases,key)).map(key=>[key,values[key]]));
   const db=input.database,id=input.breedId;
-  const controlled:ControlledBreedState={values,revision:row.revision+1,pendingKeys:[]};
+  const controlled:ControlledBreedState={values,revision:revision+1,pendingKeys:[]};
   return {canonicalPatch,controlled,statements:(revision:string):D1PreparedStatement[]=>[
-    db.prepare("UPDATE breed_notion_controlled_values SET values_json=?,revision=revision+1,updated_at=? WHERE breed_id=? AND revision=?")
-      .bind(JSON.stringify(values),revision,id,row.revision),
-    breedSqlV2CasGuard(db),
+    db.prepare("INSERT INTO breed_notion_controlled_values(breed_id,values_json,notion_values_json,revision,updated_at) VALUES(?,?,'{}',1,?) ON CONFLICT(breed_id) DO UPDATE SET values_json=excluded.values_json,revision=breed_notion_controlled_values.revision+1,updated_at=excluded.updated_at")
+      .bind(id,JSON.stringify(values),revision),
+    db.prepare("INSERT OR IGNORE INTO breed_public_facts(breed_id) VALUES(?)").bind(id),
     ...breedSqlV2ControlledStatements(db,id,actualChanges),
   ]};
 }
