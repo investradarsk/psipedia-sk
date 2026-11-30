@@ -55,7 +55,7 @@ test("organization editor data required for editing is never substituted by empt
   assert.match(suggestions, /<Suspense fallback=/);
 });
 
-test("article topics and Notion warnings load separately from the primary lists", () => {
+test("article topics and attention queue load separately from primary lists", () => {
   const articles = read("app/admin/clanky/page.tsx");
   const dashboard = read("components/admin-dashboard.tsx");
   const operations = read("app/admin/operations/page.tsx");
@@ -67,6 +67,6 @@ test("article topics and Notion warnings load separately from the primary lists"
   assert.match(dashboard, /const options = use\(promise\)/);
   assert.match(dashboard, /topicOptionsPromise \? \(/);
   assert.match(operations, /const attention = await attentionPromise/);
-  assert.match(operations, /AdminNotionAlertsPanel promise=\{notionAlertsPromise\}/);
+  assert.doesNotMatch(operations, /AdminNotionAlertsPanel promise=\{notionAlertsPromise\}/);
   assert.match(reviews, /<Suspense fallback=\{<AdminDataLoading label="Recenzie a testy"/);
 });

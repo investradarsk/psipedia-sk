@@ -13,8 +13,6 @@ import {canonicalPublicProfileServices,projectPublicProfileServices} from "../li
 import {
   saveAdminServiceChoice,resetAdminServiceChoice,
 } from "../lib/service-catalog-admin-store.ts";
-import {importNotionServiceIds} from "../lib/service-profile-notion-bridge.ts";
-import {planSignedCatalogRelationSync} from "../lib/service-catalog-notion-relation-plan.ts";
 
 const read=p=>readFileSync(new URL("../"+p,import.meta.url),"utf8");
 const builtin="svc.vet.vaccination";
@@ -140,31 +138,11 @@ test("Admin built-in rename/reclassification affects Notion metadata, dropdown, 
   assert.deepEqual(selected(f.sqlite,"veterinari",builtin,false),[]);
  }finally{f.close();}
 });
-test("Notion verified removal keeps unrelated historical text and a separate NO",async()=>{
- const f=fixture();
- try{
-  await saveAdminServiceChoice(f.db,{profileId:1,optionId:builtin,choice:"yes",expectedVersion:0},actor);
-  await saveAdminServiceChoice(f.db,{profileId:1,optionId:noId,choice:"no",expectedVersion:0},actor);
-  assert.deepEqual(planSignedCatalogRelationSync([builtin],[],[builtin]),{action:"pull",target:[]});
-  const removed=await importNotionServiceIds(f.db,1,"veterinari",[]);
-  assert.deepEqual(removed,{added:0,removed:1});
-  assert.deepEqual(legacy(f.sqlite),["Očkovanie","Historický text"],"Notion relation removal leaves legacy unchanged");
-  assert.deepEqual(chosen(f.sqlite).map(({option_id,choice})=>({option_id,choice})),
-    [{option_id:noId,choice:"no"}]);
-  assert.deepEqual(selected(f.sqlite,"veterinari",builtin),[]);
-  const selectedAgain=await importNotionServiceIds(f.db,1,"veterinari",[builtin]);
-  assert.deepEqual(selectedAgain,{added:1,removed:0});
-  const defs=await loadResolvedServiceDefinitions(f.db);
-  assert.deepEqual(canonicalPublicProfileServices(legacy(f.sqlite),"veterinari",
-   chosen(f.sqlite),defs),["Očkovanie","Historický text"]);
-  assert.equal(chosen(f.sqlite).find(x=>x.option_id===noId).choice,"no");
- }finally{f.close();}
-});
+
 test("map production code uses the same 0149 schema readiness and canonical option predicate",()=>{
  const map=read("lib/map-query.ts");
  const listing=read("lib/directory-store.ts");
  const detail=read("app/adresar/[category]/[slug]/page.tsx");
- const relation=read("lib/service-catalog-notion-relations.ts");
  assert.match(map,/builtinOverridesReady\s*=\s*Boolean/);
  assert.match(map,/sqlite_schema WHERE type='table' AND name='service_catalog_builtin_overrides'/);
  assert.match(map,/serviceStatement\(query, db, builtinOverridesReady\)/);
@@ -175,11 +153,9 @@ test("map production code uses the same 0149 schema readiness and canonical opti
  assert.match(listing,/SELECT option_id,choice FROM service_profile_option_choices WHERE profile_id=\?1/);
  assert.match(detail,/getPublishedDirectoryProfile\(category, resolvedSlug\)/);
  assert.match(detail,/buildDirectoryProfileJsonLd\(\{ profile, presentation/);
- assert.match(relation,/importNotionServiceIds\(db,profileId,category,plan.target\)/);
- assert.doesNotMatch(relation,/projectServiceChoiceToDirectoryNotion|ensureCanonicalServiceChoicesInLegacy|reflectPublicServiceText/);
 });
 
-test("legacy editorial service changes are independent from V3 Notion relation choices",async()=>{
+test("legacy editorial service changes are independent from local V3 choices",async()=>{
  const f=fixture();
  try{
   await saveAdminServiceChoice(f.db,{profileId:1,optionId:builtin,choice:"yes",expectedVersion:0},actor);
@@ -189,28 +165,7 @@ test("legacy editorial service changes are independent from V3 Notion relation c
   assert.deepEqual(legacy(f.sqlite),editorial);
   assert.deepEqual(chosen(f.sqlite).map(x=>x.option_id),[builtin],
    "editing old text must not change canonical V3 selections");
-  assert.deepEqual(await importNotionServiceIds(f.db,1,"veterinari",[]),{added:0,removed:1});
-  assert.deepEqual(legacy(f.sqlite),editorial,"Notion V3 removal must not edit old text");
-  assert.deepEqual(await importNotionServiceIds(f.db,1,"veterinari",[builtin]),{added:1,removed:0});
-  assert.deepEqual(legacy(f.sqlite),editorial,"Notion V3 addition must not edit old text");
  }finally{f.close();}
-});
-
-test("the two Notion service properties have isolated write paths",()=>{
- const route=read("app/api/admin/directory/[id]/service-options/route.ts");
- const directory=read("lib/notion-directory-sync.ts");
- const relation=read("lib/service-catalog-notion-relations.ts");
- const bridge=read("lib/service-profile-notion-bridge.ts");
- assert.match(directory,/"Služby": richText\(snapshot\.services\.join/);
- assert.match(directory,/path === "services" \|\| path === "qualifications"/);
- assert.doesNotMatch(directory,/importNotionServiceChoices/);
- assert.match(relation,/const PROPERTY="Služby z katalógu"/);
- assert.match(relation,/importNotionServiceIds\(db,profileId,category,plan.target\)/);
- assert.doesNotMatch(relation,/reflectPublicServiceText|ensureCanonicalServiceChoicesInLegacy|projectServiceChoiceToDirectoryNotion/);
- assert.doesNotMatch(route,/projectServiceChoiceToDirectoryNotion|notionProjection/);
- assert.doesNotMatch(bridge,/services_json\s*=|projectServiceChoiceToDirectoryNotion/);
- assert.match(bridge,/UPDATE directory_profiles SET updated_at=\?,updated_by=\?/);
- assert.doesNotMatch(bridge,/UPDATE directory_profiles SET (?!updated_at=\?,updated_by=\?)/);
 });
 
 
