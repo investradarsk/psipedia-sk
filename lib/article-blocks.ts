@@ -163,7 +163,7 @@ export function normalizeArticleBlocks(value: unknown): ArticleBlock[] {
       const heading = richText?.content[0];
       const text = safeText(block.text, 300);
       const compatible = richText?.content.length === 1 && heading?.type === "heading" && heading.level === (type === "h2" ? 2 : 3)
-        && editorialRichTextPlainText(richText) === text;
+        && heading.content.map(node => node.type === "text" ? node.text : "\n").join("").trim() === text;
       return [{ id, type, text, ...(compatible && richText ? { richText } : {}) }];
     }
     if (type === "image") {
