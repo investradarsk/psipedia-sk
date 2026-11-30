@@ -1,6 +1,7 @@
 import { getGeminiCatalogItem } from "./gemini-automation-catalog.ts";
 import { geminiDirectFields, type Field, type Fields } from "./gemini-direct-context.ts";
-import { geminiDirectActor, geminiDirectSources, type GeminiDirectAgenda } from "./gemini-direct-origin.ts";
+import { geminiDirectActor, geminiDirectAgenda } from "./gemini-direct-origin.ts";
+export { countGeminiDirectDrafts, geminiDirectAgenda } from "./gemini-direct-origin.ts";
 import { createManagedDirectoryProfile, type ManagedDirectoryProfileInput } from "./directory-store";
 import { createManagedEvent, type ManagedEventInput } from "./event-store";
 import { eventTypeFromPortalSlug } from "./events";
@@ -16,23 +17,6 @@ import { planDirectoryExtraSqlTextMirror } from "./directory-extra-sql-mirror";
 import { getDirectoryFilterDefinition, normalizeDirectoryFilterValue, type ServiceFilterCategory } from "./directory-filter-contract";
 import { saveAdminServiceChoice } from "./service-catalog-admin-store";
 import { listBreederRelationOptions, saveBreederRelationSelection } from "./breeder-profile-relations";
-
-export function geminiDirectAgenda(stableKey: string): GeminiDirectAgenda {
-  const item = getGeminiCatalogItem(stableKey);
-  if (!item) throw Error("GEMINI_CATEGORY_UNKNOWN");
-  if (item.section === "directory" || item.section === "events") return item.section;
-  if (item.subcategory === "utulky") return "organizations";
-  if (item.subcategory === "adopcia") return "adoptions";
-  if (item.subcategory === "stratene-a-najdene") return "lost-found";
-  return "help-cases";
-}
-
-export async function countGeminiDirectDrafts(db: Pick<D1Database,"prepare">, agenda: GeminiDirectAgenda, jobId: number) {
-  const source = geminiDirectSources[agenda];
-  const row = await db.prepare("SELECT COUNT(*) AS count FROM " + source.table +
-    " WHERE " + source.creator + "=?").bind(geminiDirectActor(jobId)).first<{count:number}>();
-  return Number(row?.count ?? 0);
-}
 
 const object = (value: unknown): Record<string,unknown> =>
   value && typeof value === "object" && !Array.isArray(value) ? value as Record<string,unknown> : {};
