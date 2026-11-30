@@ -1,7 +1,6 @@
 import { acknowledgeAdminPublication } from "@/lib/admin-record-lifecycle";
-import { getAdminEntityReview } from "@/lib/admin-entity-review-store";
+import { getAdminEntityReview, setAdminEntityReviewed } from "@/lib/admin-entity-review-store";
 import { env } from "cloudflare:workers";
-import { syncSavedNotionRecord, type TargetedNotionSaveBindings } from "@/lib/notion-targeted-admin-save";
 import { getAdminApiUser, requireAdminMutation, unauthorizedAdminResponse } from "@/lib/admin-auth";
 import {
   EshopRatingError,
@@ -14,7 +13,6 @@ import {
 export const dynamic = "force-dynamic";
 
 type Props = { params: Promise<{ id: string }> };
-function unifiedEshopEnabled(){return (env as unknown as TargetedNotionSaveBindings).NOTION_UNIFIED_FIELD_SYNC_ENABLED==='true';}
 type UploadBindings = { BUCKET?: R2Bucket };
 
 async function numericId(params: Props["params"]) {
@@ -52,14 +50,12 @@ export async function PUT(request: Request, { params }: Props) {
     if (!before) return Response.json({ error: "E-shop sa nenašiel." }, { status: 404 });
 
     const body = await request.json() as ManagedEshopUpdateInput & {expectedUpdatedAt?:unknown;reviewOnSave?:unknown};
-    const authority=(env as unknown as TargetedNotionSaveBindings).NOTION_PROFILE_AUTHORITY_MODE==="validated-text";
-    const reviewOnSave=authority&&body.reviewOnSave===true;
-    if(reviewOnSave&&!unifiedEshopEnabled())return Response.json({error:"Kontrola vyžaduje zapnutú synchronizáciu V2."},{status:409});
-    if(unifiedEshopEnabled()&&(typeof body.expectedUpdatedAt!=='string'||body.expectedUpdatedAt!==before.updatedAt))
+    if(typeof body.expectedUpdatedAt==='string'&&body.expectedUpdatedAt!==before.updatedAt)
       return Response.json({error:'E-shop sa medzičasom zmenil. Obnov stránku.'},{status:409});
-    const shop = await updateManagedEshop(id, body, auth.user.email,undefined,unifiedEshopEnabled()?before.updatedAt:undefined,reviewOnSave);
+    const shop = await updateManagedEshop(id, body, auth.user.email);
     if (!shop) return Response.json({ error: "E-shop sa nenašiel." }, { status: 404 });
 
+    if(body.reviewOnSave===true)await setAdminEntityReviewed("ESHOP",id,true,auth.user.email);
     const db=(env as unknown as {DB?:D1Database}).DB;
     if(db&&shop.status==="published"&&before.status!=="published")await acknowledgeAdminPublication(db,"eshops",shop.id,shop.status);
     if (before.logoKey && before.logoKey !== shop.logoKey) {
@@ -67,8 +63,7 @@ export async function PUT(request: Request, { params }: Props) {
       if (bucket) await bucket.delete(before.logoKey).catch(() => undefined);
     }
 
-    const notionFieldSync = await syncSavedNotionRecord({ bindings: env as unknown as TargetedNotionSaveBindings, agenda: "eshops", entityId: shop.id, beforeEshop: before });
-    return Response.json({ shop, notionFieldSync, ...(authority?{review:await getAdminEntityReview("ESHOP",id)}:{}) });
+    return Response.json({ shop, review:await getAdminEntityReview("ESHOP",id) });
   } catch (error) {
     return errorResponse(error);
   }
@@ -104,13 +99,8 @@ export async function PATCH(request: Request, { params }: Props) {
     const shop = await updateManagedEshopInline(id, {
       name: input.name, websiteUrl: input.websiteUrl,
       expectedUpdatedAt: input.expectedUpdatedAt,
-    }, auth.user.email,undefined,unifiedEshopEnabled());
-    // Keep the existing targeted mirror; never bypass Notion authority.
-    const notionFieldSync = await syncSavedNotionRecord({
-      bindings: env as unknown as TargetedNotionSaveBindings,
-      agenda: "eshops", entityId: shop.id, beforeEshop: before,
-    });
-    return Response.json({ shop, notionFieldSync }, { headers: { "cache-control": "no-store" } });
+    }, auth.user.email);
+    return Response.json({ shop }, { headers: { "cache-control": "no-store" } });
   } catch (error) {
     return errorResponse(error);
   }
