@@ -1,6 +1,8 @@
 import { assertProfilePublicationIdentity } from "./publication-readiness-v3.ts";
 import { planDirectoryAdminReceipts } from "./notion-directory-admin-receipts.ts";
-import type { BreederEditorialField } from "./notion-breeder-field-events.ts";
+import { breederPreserveUneditedFields, type BreederEditorialField } from "./notion-breeder-field-events.ts";
+import { isDirectoryPublicMetadataField, readDirectoryPublicMetadataValue } from "./directory-public-facts";
+import { approvedDirectoryFactSqlSlot, planDirectory0170FactSqlMirror } from "./directory-0170-editorial-sql-mirror";
 import { retryTransientPublicRead } from "@/lib/public-read-retry";
 import { overlayDirectorySqlContacts } from "./directory-sql-contacts";
 import { planDirectory0173EditorialSqlMirror } from "./directory-0173-editorial-sql-mirror";
@@ -44,7 +46,7 @@ import {
   directoryPublicFacetSql,
   type DirectoryPublicFacets,
 } from "@/lib/directory-public-filters";
-import { serviceFilterCategories } from "@/lib/directory-filter-contract";
+import { serviceFilterCategories, type ServiceFilterCategory } from "@/lib/directory-filter-contract";
 import {loadResolvedServiceDefinitions} from "./service-catalog-resolved";
 import {canonicalPublicProfileServices,type PublicServiceChoice} from "./service-catalog-public-profile-services";
 import {loadServiceProfileMembership} from "./service-catalog-profile-membership";
@@ -2654,3 +2656,89 @@ export async function deleteDirectoryInquiry(id: number) {
   return row ? rowToInquiry(row) : null;
 }
 
+
+
+/** Preserve fields absent from an older partial Admin save using the current D1 profile. */
+export function preserveLiveBreederFields(live:ManagedDirectoryProfile,submitted:ManagedDirectoryProfileInput,edited:readonly BreederEditorialField[]):ManagedDirectoryProfileInput {
+  const contacts=readDirectoryPublicContacts(live.importData,live.websiteUrl??"");
+  const snapshot={...live,websiteUrl:contacts.website,publicPhone:contacts.phone,publicEmail:contacts.email,facebookUrl:contacts.facebook,instagramUrl:contacts.instagram};
+  const preserved=breederPreserveUneditedFields(submitted as Record<string,unknown>,snapshot as unknown as Record<string,unknown>,edited) as ManagedDirectoryProfileInput;
+  return live.category==="treneri"?{...preserved,services:live.services}:preserved;
+}
+
+export async function saveDirectoryPublicMetadataField(input: {
+  database: D1Database;
+  profileId: number;
+  category: string;
+  field: string;
+  value: string;
+  expectedValue?: string;
+  actor: string;
+}): Promise<ManagedDirectoryProfile> {
+  if (!(serviceFilterCategories as readonly string[]).includes(input.category) ||
+      !isDirectoryPublicMetadataField(input.field))
+    throw new Error("DIRECTORY_PILOT_METADATA_SCOPE_INVALID");
+  const trimmed = input.value.trim();
+  // A blank value is an explicit Admin edit and must clear only this field.
+  const current = await getManagedDirectoryProfileById(input.profileId, input.database);
+  if (!current || current.category !== input.category || current.status === "archived")
+    throw new Error("DIRECTORY_PILOT_METADATA_IDENTITY_MISMATCH");
+  const currentValue = readDirectoryPublicMetadataValue(current.importData, input.field);
+  if (input.expectedValue !== undefined &&
+      currentValue !== input.expectedValue.trim() && currentValue !== trimmed) {
+    throw new Error("DIRECTORY_PUBLIC_METADATA_STALE_VALUE");
+  }
+  if (currentValue === trimmed &&
+      Object.hasOwn(current.importData ?? {}, input.field)) {
+    if (input.field !== "Ordinačné hodiny") return current;
+    // Explicit repeat edits can repair a missing 0173 SQL projection without
+    // inferring edits to unrelated profiles or historical values.
+    const rows = await input.database.prepare(
+      "SELECT day_of_week,hours_text FROM directory_profile_opening_hours WHERE profile_id=?"
+    ).bind(input.profileId).all<{ day_of_week: number; hours_text: string }>();
+    const matches = trimmed
+      ? rows.results.length === 1 &&
+        rows.results[0].day_of_week === 0 && rows.results[0].hours_text === trimmed
+      : rows.results.length === 0;
+    if (matches) return current;
+  }
+  const previousTime = Date.parse(current.updatedAt);
+  const now = new Date(Math.max(Date.now(), Number.isFinite(previousTime) ? previousTime + 1 : 0)).toISOString();
+  const actor = input.actor;
+  // Explicit field-level D1 SQL write: the compatibility JSON must not be
+  // recreated by an Admin or Notion metadata edit after legacy retirement.
+  const canonical = input.database.prepare(
+    "UPDATE directory_profiles SET updated_at = ?, updated_by = ? " +
+    "WHERE id = ? AND category = ? AND status <> 'archived' " +
+    "AND updated_at = ? RETURNING id"
+  ).bind(now, actor,
+    input.profileId, input.category, current.updatedAt);
+  const approved = approvedDirectoryFactSqlSlot(input.category as ServiceFilterCategory, input.field);
+  const isHours = input.field === "Ordinačné hodiny";
+  const mirrorIdentity = {kind:"id" as const,profileId:input.profileId,
+    updatedAt:now,actor};
+  const factMirror = approved ? planDirectory0170FactSqlMirror({
+    profileId: input.profileId, category: input.category as ServiceFilterCategory,
+    field: input.field, value: trimmed, updatedAt: now, actor,
+  }) : [];
+  const hoursMirror = isHours ? planDirectory0173EditorialSqlMirror({
+    identity: mirrorIdentity, openingHoursText: trimmed,
+  }) : [];
+  const extraMirror = !approved && !isHours ? planDirectoryExtraSqlTextMirror({
+    identity:mirrorIdentity,fieldKey:input.field,value:trimmed,
+  }) : [];
+  const guard = factMirror.length ? [] : [input.database.prepare(
+    "SELECT CASE WHEN changes()=1 THEN 1 ELSE json_extract('CAS_CONFLICT', char(36)) END AS cas_ok"
+  )];
+  const response = await input.database.batch([
+    canonical, ...guard,
+    ...factMirror.map(item => input.database.prepare(item.sql).bind(...item.bindings)),
+    ...hoursMirror.map(item => input.database.prepare(item.sql).bind(...item.bindings)),
+    ...extraMirror.map(item => input.database.prepare(item.sql).bind(...item.bindings)),
+  ]);
+  if (!(response[0]?.results?.[0] as { id?: number } | undefined)?.id)
+    throw new Error("DIRECTORY_PILOT_METADATA_WRITE_CONFLICT");
+  const next = await getManagedDirectoryProfileById(input.profileId, input.database);
+  if (!next) throw new Error("DIRECTORY_PILOT_METADATA_RELOAD_FAILED");
+  return next;
+}

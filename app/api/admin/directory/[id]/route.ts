@@ -9,7 +9,7 @@ import { DIRECTORY_FILTER_CONTRACT_VERSION, getDirectoryFilterDefinition, normal
 import { getAdminApiUser, unauthorizedAdminResponse, requireAdminMutation } from "@/lib/admin-auth";
 import { archiveManagedDirectoryProfile, getManagedDirectoryProfileById, isDirectoryProfileConflict, restoreManagedDirectoryProfile, setManagedDirectoryProfileReviewed, updateManagedDirectoryProfile, type ManagedDirectoryProfileInput } from "@/lib/directory-store";
 import { verifyDirectoryAddressSelection, verifyDirectoryNumberlessAddressSelection, verifyDirectoryNumberlessLocality } from "@/lib/directory-address-provider";
-import { preserveLiveBreederFields, savePilotDirectoryMetadataField } from "@/lib/notion-directory-sync";
+import { preserveLiveBreederFields, saveDirectoryPublicMetadataField } from "@/lib/directory-store";
 import { preserveUneditedTrainerTrust, TRAINER_TRUST_FIELDS, type TrainerTrustField } from "@/lib/notion-trainer-trust-fields";
 import { parseDirectoryMainImageAction, directoryMainImageMatches } from "@/lib/directory-main-image-action";
 import { cleanupUnreferencedNotionUpload } from "@/lib/notion-sync-shared";
@@ -509,8 +509,8 @@ export async function PUT(request: Request, { params }: Props) {
         // clears this one metadata field, not the rest of the profile.
         const value = (submitted[field] as string).trim();
         try {
-          profile = await savePilotDirectoryMetadataField({
-            database: db, profileId: id, category: profile.category, field, value,
+          profile = await saveDirectoryPublicMetadataField({
+            database: db, profileId: id, category: profile.category, field, value, actor:user.email,
             expectedValue: typeof metadataOriginalValues?.[field] === "string"
               ? (metadataOriginalValues[field] as string).trim() : undefined,
           });
