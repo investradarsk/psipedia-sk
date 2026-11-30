@@ -377,6 +377,7 @@ export function AdminArticleEditor({
     setIntro(restored.intro);setIntroRichText(restored.introRichText);setTakeaway(restored.takeaway);setTakeawayRichText(restored.takeawayRichText);setBlocks(restored.blocks);
     setEditorEpoch(value=>value+1);setRecovery(null);setEditorDirty(true);
   }
+  useEffect(()=>{ if (activeArticleSection !== "article-blocks") setFocusWriting(false); },[activeArticleSection]);
   useEffect(()=>{
     if (!focusWriting) return;
     const previous=document.body.style.overflow;
@@ -775,7 +776,7 @@ export function AdminArticleEditor({
         sections={editorNavigation}
         sectionMode="switch"
         activeSectionId={activeArticleSection}
-        onSectionChange={id=>{setActiveArticleSection(id);if(id!=="article-blocks")setFocusWriting(false);}}
+        onSectionChange={setActiveArticleSection}
         dirty={dirty}
         allowNativeExitRef={allowNavigationRef}
         onClose={cancelEditing}
