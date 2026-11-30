@@ -82,7 +82,7 @@ function GeminiSettingsCard({ initial, available, externalEnabled, scheduledEnab
   const [pilotResult, setPilotResult] = useState<PilotResult | null>(null);
   const requestLocked = useRef(false);
   const router = useRouter();
-  const canManuallyRun = externalEnabled || setting.section === "directory" || setting.section === "events";
+  const canManuallyRun = externalEnabled;
   const unsavedChanges = setting.enabled !== enabled ||
     setting.cadenceMinutes !== cadenceMinutes || setting.weeklyDay !== weeklyDay ||
     setting.maxNewConcepts !== Number(maximum);
@@ -277,7 +277,7 @@ function GeminiSettingsCard({ initial, available, externalEnabled, scheduledEnab
       {(canManuallyRun || setting.section === "help") && (
         <div className={styles.pilot}>
           <strong>{externalEnabled ? "Spustiť externého Gemini pracovníka" : "Manuálne spustenie Gemini"}</strong>
-          <p>{externalEnabled ? "GitHub Actions · úlohy sa radia do poradovníka a spúšťajú po jednej · najviac 5 konceptov na beh · zápis konceptov priamo do D1 · platený režim musí byť povolený na GitHube." : "Reálne Gemini API volanie · max. 5 kandidátov · môže vytvoriť koncepty · nič automaticky nepublikuje."}</p>
+          <p>{externalEnabled ? "GitHub Actions · úlohy sa radia do poradovníka a spúšťajú po jednej · najviac 5 konceptov na beh · zápis konceptov priamo do D1 · platený režim musí byť povolený na GitHube." : "Externý pracovník je vypnutý."}</p>
           {!globalRunning && <p role="status">Manuálne vyhľadávanie je blokované hlavným STOP alebo počas obnovy prevádzky.</p>}
           {!setting.saved && <p>Pred spustením najprv ulož nastavenia tejto karty.</p>}
           {!canManuallyRun && <p>Pre túto kategóriu musí byť povolený externý Gemini pracovník.</p>}
@@ -435,7 +435,7 @@ function GeminiQueue({ jobs, currentTime }: { jobs: readonly GeminiQueuedJob[]; 
     <section className={styles.panel} aria-labelledby="gemini-queue-title">
       <div className={styles.panelHeader}>
         <h2 id="gemini-queue-title">FIFO fronta</h2>
-        <a href="https://github.com/investradarsk/psipedia-sk/actions/workflows/gemini-notion-agent.yml"
+        <a href="https://github.com/investradarsk/psipedia-sk/actions/workflows/gemini-direct-agent.yml"
           target="_blank" rel="noreferrer">GitHub Actions ↗</a>
       </div>
       {jobs.filter((job) => job.status === "RUNNING" || job.status === "QUEUED").length === 0
@@ -609,7 +609,7 @@ export function AdminGeminiAutomationSettings({
   async function changeGlobalStop(stopped: boolean) {
     if (!available || controlPending || !liveControl) return;
     const confirmed = window.confirm(stopped
-      ? "Aktivovať hlavný STOP? Čakajúce úlohy sa zrušia bez automatickej obnovy. Rozbehnuté úlohy sa dokončia."
+      ? "Aktivovať hlavný STOP? Čakajúce úlohy sa zrušia bez automatickej obnovy. Už uložené koncepty zostanú zachované."
       : "Obnoviť nové spúšťania Gemini? Zameškané plánované termíny sa preskočia. Platené a plánované bezpečnostné prepínače zostávajú nadradené.");
     if (!confirmed) return;
     setControlPending(true);
