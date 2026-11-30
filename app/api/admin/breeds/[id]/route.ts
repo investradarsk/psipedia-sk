@@ -1,5 +1,5 @@
 import { getAdminEntityReview } from "@/lib/admin-entity-review-store";
-import { prepareCombinedBreedControlledEdit, type ControlledBreedState } from "@/lib/notion-breed-workcopy-controlled";
+import { prepareCombinedBreedControlledEdit, type ControlledBreedState, type ControlledBreedBindings } from "@/lib/notion-breed-workcopy-controlled";
 import { acknowledgeAdminPublication } from "@/lib/admin-record-lifecycle";
 import { env } from "cloudflare:workers";
 import { unauthorizedAdminResponse, requireAdminMutation } from "@/lib/admin-auth";
@@ -16,7 +16,7 @@ import { breedAdminSparseEdit } from "@/lib/breed-admin-dirty-patch.mjs";
 export const dynamic = "force-dynamic";
 
 type RouteProps = { params: Promise<{ id: string }> };
-type BreedRouteBindings = { DB?: D1Database };
+type BreedRouteBindings = ControlledBreedBindings & { DB?: D1Database };
 
 async function parsedId(params: RouteProps["params"]) {
   const { id } = await params;
