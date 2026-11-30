@@ -6,6 +6,7 @@
  */
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { Extension, Node } from "@tiptap/core";
+import { Plugin } from "@tiptap/pm/state";
 import { EditorContent, NodeViewWrapper, ReactNodeViewRenderer, useEditor, type NodeViewProps } from "@tiptap/react";
 import { pasteArticleClipboard } from "@/lib/article-rich-clipboard";
 import { ArticleBlocks } from "@/components/article-blocks";
@@ -40,10 +41,28 @@ const WidgetContext = createContext<WidgetActions | null>(null);
 
 const ArticleOrigin = Extension.create({
   name: "psipediaArticleOrigin",
+  addProseMirrorPlugins() {
+    return [new Plugin({
+      appendTransaction(transactions, _old, state) {
+        if (!transactions.some(transaction=>transaction.docChanged)) return null;
+        const seen = new Set<string>();
+        const tr = state.tr;
+        state.doc.forEach((node,pos)=>{
+          if (node.type.name === "psipediaArticleWidget") return;
+          const previous = node.attrs.editorNodeId;
+          const id = typeof previous === "string" && previous && !seen.has(previous) ? previous : crypto.randomUUID();
+          seen.add(id);
+          if (id !== previous) tr.setNodeMarkup(pos,undefined,{...node.attrs,editorNodeId:id});
+        });
+        return tr.docChanged ? tr.setMeta("addToHistory",false) : null;
+      },
+    })];
+  },
   addGlobalAttributes() {
     return [{
       types: ["paragraph", "heading", "bulletList", "orderedList", "blockquote", "psipediaCallout"],
       attributes: {
+        editorNodeId: { default: null, renderHTML: () => ({}) },
         sourceField: { default: null, renderHTML: () => ({}) },
         sourceBlockId: { default: null, renderHTML: () => ({}) },
         sourceBlockIndex: { default: null, renderHTML: () => ({}) },
