@@ -28,13 +28,29 @@ const addedPersonalToolEntries = [
   "puppy-equipment", "dog-health-calendar", "dog-calculators", "event-subscription",
 ].map(name => "node --experimental-strip-types --experimental-loader ./tests/admin-events-loader.mjs --test|tests/" + name + ".test.mjs");
 
+// Explicitly retired profile-sync suites only; keep parity for every other test.
+const retiredProfileSyncEntries = new Set([
+  "node --experimental-strip-types --test|tests/notion-bulk-backfill.test.mjs",
+  "node --test|tests/help-notion-outbox.test.mjs",
+  ...["runtime-contract", "activation-route", "cutover-window", "rebaseline-step5", "id-only-transfer"]
+    .map(name => "node --experimental-strip-types --test|tests/notion-breed-workcopy-" + name + ".test.mjs"),
+  "node --test|tests/production-breed-workcopy-stage.test.mjs",
+  "node --test|tests/production-breed-workcopy-baseline-step2.test.mjs",
+  "node --experimental-strip-types --test|tests/production-breed-workcopy-step3-postflight.test.mjs",
+  "node --experimental-strip-types --test|tests/production-breed-workcopy-step4-field-audit.test.mjs",
+  "node --experimental-strip-types --experimental-loader ./tests/admin-events-loader.mjs --test|tests/notion-eshop-sync.test.mjs",
+]);
 test("legacy scripts retain static test and command parity", () => {
   for (const name of Object.keys(baseline)) {
+    if (name === "test:notion-bulk-backfill") {
+      assert.equal(scripts[name], undefined);
+      continue;
+    }
     assert.equal(typeof scripts[name], "string", name);
     if (name !== "test" && !name.startsWith("test:")) continue;
     assert.deepEqual(
       [...new Set(expand(scripts, name))].sort(),
-      [...new Set([...expand(baseline, name), ...(name === "test" ? addedPersonalToolEntries : [])])].sort(),
+      [...new Set([...expand(baseline, name).filter(entry => !retiredProfileSyncEntries.has(entry)), ...(name === "test" ? addedPersonalToolEntries : [])])].sort(),
       name,
     );
   }
