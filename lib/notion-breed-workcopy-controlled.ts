@@ -257,24 +257,25 @@ async function seed(database:D1Database,link:Link,page:NotionPage,_bindings:Cont
 export async function getBreedControlledState(args:{
   database:D1Database;bindings:ControlledBreedBindings;breedId:number;
 }):Promise<ControlledBreedState> {
-  const row=await record(args.database,args.breedId);
+  const row=await args.database.prepare(
+    "SELECT b.fci_group AS fciGroupSelect,b.fci_section_number AS fciSectionSelect,b.size AS sizeSelect,"+
+    "f.height_min_cm AS heightMinCm,f.height_max_cm AS heightMaxCm,f.weight_min_kg AS weightMinKg,f.weight_max_kg AS weightMaxKg,"+
+    "f.lifespan_min_years AS lifespanMinYears,f.lifespan_max_years AS lifespanMaxYears,"+
+    "f.origin_countries_json AS originCountries,f.coat_types_json AS coatTypes,f.use_types_json AS useTypes,"+
+    "COALESCE(c.revision,0) AS revision FROM managed_breeds b LEFT JOIN breed_public_facts f ON f.breed_id=b.id "+
+    "LEFT JOIN breed_notion_controlled_values c ON c.breed_id=b.id WHERE b.id=?"
+  ).bind(args.breedId).first<Record<string,unknown>>();
+  if(!row)throw Error("BREED_CONTROLLED_BREED_MISSING");
   const values:Record<string,unknown>={...emptyBreedControlledValues()};
-  // Admin reads the canonical SQL cells, never a remote page or receipt.
-  for(const key of breedControlledKeys){
-    const field=BREED_CONTROLLED_FIELDS.find(item=>item.key===key)!;
-    const sample=key==="fciGroupSelect"?1:field.type==="select"?"":field.type==="multi_select"?[]:null;
-    const route=planBreedSqlV2FieldWrite("controlled."+key,sample);
-    if(!route||!("column" in route))throw Error("BREED_CONTROLLED_SQL_OWNER_MISSING");
-    const cell=await args.database.prepare("SELECT "+route.column+" AS value FROM "+route.table+
-      " WHERE "+(route.table==="managed_breeds"?"id":"breed_id")+"=?").bind(args.breedId).first<{value:unknown}>();
-    if(cell?.value===null||cell?.value===undefined)continue;
-    let value=cell.value;
-    if(route.format==="json-array")value=JSON.parse(String(value));
-    if(key==="fciGroupSelect")value=Number(value)===0?null:String(value);
-    if(field.type==="select"&&(value===""||!field.options?.includes(String(value))))value=null;
-    values[key]=validateBreedControlledValue(key,value);
+  for(const field of BREED_CONTROLLED_FIELDS){
+    let value=row[field.key];
+    if(value===null||value===undefined)continue;
+    if(field.type==="multi_select")value=JSON.parse(String(value));
+    if(field.key==="fciGroupSelect")value=Number(value)===0?null:String(value);
+    if(field.type==="select"&&!field.options?.includes(String(value)))value=null;
+    values[field.key]=value;
   }
-  return {values,revision:row?.revision??0,pendingKeys:[]};
+  return {values,revision:Number(row.revision),pendingKeys:[]};
 }
 
 /**
@@ -569,9 +570,8 @@ export async function prepareCombinedBreedControlledEdit(input:{
   }
   const edited=Object.keys(changes);
   if(!edited.length)return {canonicalPatch,controlled:null,statements:(_revision:string):D1PreparedStatement[]=>[]};
-  const row=await record(input.database,input.breedId);
   const current=await getBreedControlledState(input);
-  const revision=row?.revision??0;
+  const revision=current.revision;
   if(Object.keys(input.changes as Record<string,unknown>).length&&input.expectedRevision!==revision)throw Error("BREED_CONTROLLED_EDIT_CONFLICT");
   const values={...current.values};
   for(const key of edited)values[key]=validateBreedControlledValue(key,changes[key]);
