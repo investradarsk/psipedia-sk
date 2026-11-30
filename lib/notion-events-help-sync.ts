@@ -511,6 +511,7 @@ async function saveMapping(input: {
         updated_at=excluded.updated_at
       WHERE event_notion_sync.notion_page_id=excluded.notion_page_id
         AND (event_notion_sync.content_hash<>'INBOUND_ID_PENDING' OR excluded.content_hash='INBOUND_ID_PENDING')
+      RETURNING notion_page_id,event_id AS entity_id,content_hash
     `).bind(
       input.pageId,
       input.entityId,
@@ -520,8 +521,10 @@ async function saveMapping(input: {
       input.syncedAt,
       input.syncedAt,
       input.syncedAt,
-    ).run();
-    if(!receipt.success||receipt.meta.changes!==1)throw Error("EVENT_MAPPING_REASSIGNMENT_BLOCKED");
+    ).first<{notion_page_id:string;entity_id:number;content_hash:string}>();
+    // Verify the guarded UPSERT directly, rather than relying on a driver change counter.
+    if(!receipt||receipt.notion_page_id!==input.pageId||receipt.entity_id!==input.entityId||receipt.content_hash!==input.hash)
+      throw Error("EVENT_MAPPING_REASSIGNMENT_BLOCKED");
     if (input.snapshot) await recordProfileFieldBaseline({
       database: input.database, agenda: input.agenda, entityId: input.entityId,
       pageId: input.pageId, hash: input.hash, snapshot: input.snapshot, syncedAt: input.syncedAt,
@@ -542,6 +545,7 @@ async function saveMapping(input: {
       updated_at=excluded.updated_at
     WHERE notion_agenda_sync.notion_page_id=excluded.notion_page_id
       AND (notion_agenda_sync.content_hash<>'INBOUND_ID_PENDING' OR excluded.content_hash='INBOUND_ID_PENDING')
+    RETURNING notion_page_id,entity_id,content_hash
   `).bind(
     input.agenda,
     input.pageId,
@@ -552,8 +556,10 @@ async function saveMapping(input: {
     input.syncedAt,
     input.syncedAt,
     input.syncedAt,
-  ).run();
-  if(!receipt.success||receipt.meta.changes!==1)throw Error("HELP_MAPPING_REASSIGNMENT_BLOCKED");
+  ).first<{notion_page_id:string;entity_id:number;content_hash:string}>();
+  // Verify the guarded UPSERT directly, rather than relying on a driver change counter.
+  if(!receipt||receipt.notion_page_id!==input.pageId||receipt.entity_id!==input.entityId||receipt.content_hash!==input.hash)
+    throw Error("HELP_MAPPING_REASSIGNMENT_BLOCKED");
   if (input.snapshot) await recordProfileFieldBaseline({
     database: input.database, agenda: input.agenda, entityId: input.entityId,
     pageId: input.pageId, hash: input.hash, snapshot: input.snapshot, syncedAt: input.syncedAt,
