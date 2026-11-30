@@ -110,13 +110,16 @@ export async function ensureFirstProfileNotionCopy(input:{
         "AND EXISTS(SELECT 1 FROM admin_entity_reviews WHERE entity_type=\'BREED\' AND entity_id=p.id)=? AND "+guard+
         " AND NOT EXISTS(SELECT 1 FROM breed_notion_workcopy_links WHERE breed_id=p.id) ON CONFLICT DO NOTHING")
         .bind(verified.id,sourceId,expected.hash,now,verified.last_edited_time??now,now,now,now,now,id,expected.revision,expected.reviewed?1:0,String(id),fence.token),
-      db.prepare("SELECT CASE WHEN changes()=1 THEN 1 ELSE json_extract('BREED_FIRST_COPY_CAS_FAILED','$') END"),
+      db.prepare("SELECT CASE WHEN EXISTS(SELECT 1 FROM breed_notion_workcopy_links WHERE breed_id=? AND work_notion_page_id=? AND work_data_source_id=? AND status='ACTIVE' AND work_sync_receipt=?) THEN 1 ELSE json_extract('BREED_FIRST_COPY_CAS_FAILED','$') END").bind(id,verified.id,sourceId,expected.hash),
       db.prepare("INSERT INTO breed_notion_controlled_values(breed_id,values_json,notion_values_json,revision,updated_at) VALUES(?,?,?,0,?) ON CONFLICT(breed_id) DO NOTHING")
         .bind(id,controlledJson,controlledJson,now),
-      db.prepare("SELECT CASE WHEN EXISTS(SELECT 1 FROM breed_notion_controlled_values WHERE breed_id=? AND json(values_json)=json(?)) THEN 1 ELSE json_extract('BREED_FIRST_COPY_CONTROLLED_MISMATCH','$') END")
-        .bind(id,controlledJson),
+      db.prepare("SELECT CASE WHEN EXISTS(SELECT 1 FROM breed_notion_controlled_values WHERE breed_id=? AND json(values_json)=json(?) AND json(notion_values_json)=json(?)) THEN 1 ELSE json_extract('BREED_FIRST_COPY_CONTROLLED_MISMATCH','$') END")
+        .bind(id,controlledJson,controlledJson),
     ]);
-    insert=batch[0];
+    // Confirm both identities in the atomic batch; do not rely on a separate read or driver change counter.
+    if(batch.length!==4||batch.some(row=>!row.success))throw Error("PROFILE_FIRST_CREATE_MAPPING_CONFLICT");
+    await releaseUnifiedManualFence(db,fence);
+    return {pageId:verified.id,created};
   }else{
     insert=await db.prepare("INSERT INTO "+s.mapping+" ("+(shared?"agenda,":"")+
     "notion_page_id,"+s.key+",content_hash,notion_last_edited_time,psipedia_updated_at,last_synced_at,created_at,updated_at) "+
