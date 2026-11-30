@@ -13,7 +13,7 @@ export function geminiHttpCode(status, errorBody) {
   return "GEMINI_HTTP_" + (Number.isInteger(status) && status >= 100 && status <= 599 ? status : "ERROR");
 }
 
-export function inspectInteraction(value, phase, functionNames = ["search_notion", "create_notion_draft"]) {
+export function inspectInteraction(value, phase, functionNames = ["create_draft"]) {
   if (!value || typeof value !== "object" || typeof value.id !== "string" ||
       !value.id.trim() || !Array.isArray(value.steps)) throw Error("GEMINI_INVALID_STEPS");
   if (value.status === "failed") throw Error("GEMINI_STATE_FAILED");
