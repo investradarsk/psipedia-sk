@@ -8,7 +8,7 @@ export default async function NotionDataQualityAuditPage() {
   const user = await requireAdminPageUser("/admin/nastroje/notion-audit");
   return <AdminShell user={user} eyebrow="Admin · Nástroje · Notion"
     title="Notion – synchronizácia a diagnostika"
-    description="Spoločné pracovisko pre prehľad D1, kontrolu konfliktov, pravidlá polí a manuálne prenosy.">
+    description="Prehľad zostávajúcich integrácií Notionu.">
     <div data-admin-content-module="notion-audit"><AdminNotionWorkspace initialTab="issues" /></div>
   </AdminShell>;
 }
