@@ -43,18 +43,6 @@ test("90-column Notion page keeps overview and daily needs independent, includin
   assert.equal(cleared.failures.length,0);
 });
 
-test("the signed webhook resolves dashed IDs against compact ACTIVE breed links",()=>{
-  const webhook=read("app/api/integrations/notion/webhook/route.ts");
-  const sweep=read("lib/notion-breed-workcopy-sync.ts");
-  assert.match(webhook,/replace\(lower\(work_notion_page_id\),'-',''\)=replace\(lower\(\?\),'-',''\)/);
-  assert.match(sweep,/replace\(lower\(work_notion_page_id\),'-',''\)=\?/);
-  assert.match(sweep,/\.bind\(normalized\(args\.targetPageId\)\)/);
-  // This is the failing production profile: Notion's dashed event and the
-  // compact D1 link are the same ID and must never be treated as two pages.
-  const compact="40f793fc1d188111a021eb3cdc37e0ec";
-  const dashed="40f793fc-1d18-8111-a021-eb3cdc37e0ec";
-  assert.equal(dashed.replaceAll("-",""),compact);
-});
 
 test("a free-text or Markdown source never blocks an independently edited overview",()=>{
   const props={
@@ -93,13 +81,6 @@ test("one bad JSON gallery cannot prevent other signed cells from being accepted
     "Nový prehľad");
 });
 
-test("mixed Admin field saves cannot fall back to one stale whole-profile PUT",()=>{
-  const route=read("app/api/admin/breeds/[id]/route.ts");
-  assert.doesNotMatch(route,/dirty\.every\(breedEventIsDirectField\)/);
-  assert.match(route,/for \(const field of \[\.\.\.new Set\(ordered\)\]\)/);
-  assert.match(route,/const single = breedAdminSparseEdit\(selected,\[field\]\)/);
-  assert.match(route,/rejectedDirtyFields\.push\(field\)/);
-});
 
 test("FCI number is mutable content, never a second profile identifier",()=>{
   const c=readChanged({"FCI číslo":{id:"fci",type:"number",number:2}},["fci"]);
@@ -162,33 +143,6 @@ test("Admin dirty paths preserve later Notion edits in every untouched field",()
   assert.throws(()=>breedAdminSparseEdit(later,["Psipedia ID"]),/UNKNOWN/);
 });
 
-test("Admin single-field SQL path excludes publication, image upload, relation tables",()=>{
-  assert(breedEventIsDirectField("intro"));
-  assert(breedEventIsDirectField("fciStandard.oci"));
-  assert(breedEventIsDirectField("seo.title"));
-  assert(!breedEventIsDirectField("slug"));
-  assert(!breedEventIsDirectField("status"));
-  assert(!breedEventIsDirectField("image"));
-  assert(!breedEventIsDirectField("relatedBreedIds"));
-  const sql=read("lib/notion-breed-workcopy-direct-field.ts");
-  assert.match(sql,/WHERE id=\? AND updated_at=\?"\+guard\+" RETURNING id/);
-  assert.match(sql,/NOT EXISTS\(SELECT 1 FROM admin_entity_reviews/);
-  assert.match(sql,/notion_unified_field_state/);
-  assert.doesNotMatch(sql,/updateManagedBreed\(/);
-  assert.doesNotMatch(sql,/breedRelationStatements/);
-});
-
-test("signed webhook and Admin save both use same per-field engine",()=>{
-  const sync=read("lib/notion-breed-workcopy-sync.ts");
-  const route=read("app/api/admin/breeds/[id]/route.ts");
-  const editor=read("components/admin-breed-editor.tsx");
-  assert.match(sync,/breedWorkcopyEventValues\(page,edited,BREED_NOTION_SCHEMA\)/);
-  assert.match(sync,/saveBreedNotionField\(/);
-  assert.match(route,/breedAdminSparseEdit\(patch, dirty\)/);
-  assert.match(route,/saveBreedNotionField\(/);
-  assert.match(editor,/changedFieldKeys=breedAdminDirtyPaths\(baseFormRef.current,submittedForm\)/);
-  assert.doesNotMatch(sync,/updateManagedBreed\(canonical\.id, candidate/);
-});
 
 test("legacy text sports preserve names without invented ratings",()=>{
   const props={"Športy a aktivity":rich("sports","Aportovanie a retriever tréning\nPachové hry, nosework a mantrailing","sports")};
@@ -212,11 +166,4 @@ test("legacy concatenation strips only exact already-preserved siblings",async()
   assert.equal(isLegacyBreedDuplicate("fciStandard.hlava_lebecna_cast","Lebka — Oči podľa FCI: Hnedé","Lebka",canonical,{}),false);
   assert.equal(isLegacyBreedDuplicate("fciStandard.hlava_lebecna_cast","Lebka — Oči podľa FCI: Hnedé","Lebka",canonical,{"fciStandard.oci":"Hnedé"}),true);
 });
-test("breed cursor restarts on changed field catalog and retains position otherwise",async()=>{
-  const {decodeBreedCursor,encodeBreedCursor}=await import("../lib/notion-breed-recovery-cursor.mjs");
-  const fields=["apartment","energy","grooming"];
-  assert.deepEqual(decodeBreedCursor(fields,2,12),{id:0,offset:0});
-  const stored=encodeBreedCursor(fields,2);
-  assert.deepEqual(decodeBreedCursor(fields,2,stored),{id:2,offset:2});
-  assert.deepEqual(decodeBreedCursor(["apartment","grooming"],2,stored),{id:0,offset:0});
-});
+

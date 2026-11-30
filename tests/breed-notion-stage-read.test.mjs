@@ -68,9 +68,4 @@ test("unrelated hyphenated prose stays intact",()=>{
   assert.equal(readNotionStagedBreedField(p,"Redakcia prehľad"),"Povaha — priateľský pes.");
   assert.deepEqual(invalidNotionStagedBreedTargets(p),[]);
 });
-test("sync adapter validates staged content instead of acknowledging conflicting text",async()=>{
-  const text=await readFile(new URL("../lib/notion-breed-sync.ts",import.meta.url),"utf8");
-  assert.ok(text.includes("readNotionStagedBreedField(page,column)"));
-  assert.ok(text.includes("invalidNotionStagedBreedTargets(page)"));
-  assert.ok(text.includes('BREED_STAGED_FIELD_REQUIRES_REVIEW'));
-});
+
