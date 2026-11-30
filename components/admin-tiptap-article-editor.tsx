@@ -82,7 +82,7 @@ const PsipediaHighlight = Mark.create({
 
 const FontSize = Mark.create({
   name: "fontSize",
-  addAttributes() { return { value: { default: null, parseHTML: el => sanitizeEditorialFontSize(Number(el.style.fontSize.replace(/px$/, ""))), renderHTML: attrs => { const size = sanitizeEditorialFontSize(attrs.value); return size ? { style: "font-size: " + size / 16 + "rem" } : {}; } } }; },
+  addAttributes() { return { value: { default: null, parseHTML: el => sanitizeEditorialFontSize(el.style.fontSize.endsWith("rem") ? Number(el.style.fontSize.slice(0, -3)) * 16 : Number(el.style.fontSize.replace(/px$/, ""))), renderHTML: attrs => { const size = sanitizeEditorialFontSize(attrs.value); return size ? { style: "font-size: " + size / 16 + "rem" } : {}; } } }; },
   parseHTML() { return [{ tag: "span[style*='font-size']" }]; },
   renderHTML({ HTMLAttributes }) { return ["span", HTMLAttributes, 0]; },
 });
