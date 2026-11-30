@@ -12,10 +12,9 @@ const LazyCanonicalDrafts = dynamic(
   },
 );
 
-export function AdminGeminiNotionDrafts({ stableKey, deepLinkDraftId }: {
+export function AdminGeminiNativeDrafts({ stableKey, deepLinkDraftId }: {
   stableKey: string;
   deepLinkDraftId?: string;
-  nativeOnly?: boolean;
 }) {
   return <LazyCanonicalDrafts stableKey={stableKey}
     deepLinkDraftId={deepLinkDraftId} initiallyExpanded />;
