@@ -119,6 +119,32 @@ test.describe("ARTICLE-ADMIN Word-like editorial editor", () => {
     await expect(page.locator('[data-article-continuous-document="editable"]')).toContainText("Telo súvislého článku");
   });
 
+  test("Word-style editor imports supported rich clipboard content and replaces text", async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto("/admin/novy?sekcia=clanky", { waitUntil: "domcontentloaded" });
+    await waitForEditor(page);
+    const editor = page.locator('[data-article-continuous-document="editable"]');
+    await editor.locator(":scope > p").last().click();
+    await editor.evaluate(element => {
+      const transfer = new DataTransfer();
+      transfer.setData("text/html", '<p><strong>Pes</strong> <em>výcvik</em> <span style="font-size: 18px">Pes</span></p><table><tr><th>Údaj</th><th>Hodnota</th></tr><tr><td>Vek</td><td>2</td></tr></table><script>alert(1)</script>');
+      transfer.setData("text/plain", "Pes výcvik Pes");
+      element.dispatchEvent(new ClipboardEvent("paste",{bubbles:true,cancelable:true,clipboardData:transfer}));
+    });
+    await expect(editor.locator("strong").filter({hasText:"Pes"})).toHaveCount(1);
+    await expect(editor.locator("em").filter({hasText:"výcvik"})).toHaveCount(1);
+    await expect(editor.locator('[data-article-continuous-widget="table"]')).toContainText("Hodnota");
+    await expect(editor.locator("script")).toHaveCount(0);
+    const toolbar=page.locator("[data-admin-tiptap-toolbar]");
+    await toolbar.getByRole("button",{name:"Hľadať a nahradiť"}).click();
+    await toolbar.getByLabel("Hľadaný text").fill("Pes");
+    await toolbar.getByLabel("Náhradný text").fill("Labrador");
+    await toolbar.getByRole("button",{name:"Nahradiť všetko"}).click();
+    await expect(editor.locator("strong").filter({hasText:"Labrador"})).toHaveCount(1);
+    await expect(editor).toContainText("Labrador výcvik Labrador");
+    await expect(page.locator('[data-article-tiptap-invalid="true"]')).toHaveCount(0);
+  });
+
   test("CONTINUOUS-STEP6: insert a widget from the sticky formatting toolbar on mobile", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto("/admin/novy?sekcia=clanky", { waitUntil: "domcontentloaded" });
