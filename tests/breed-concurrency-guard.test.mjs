@@ -20,7 +20,6 @@ const read = (path) => readFileSync(new URL("../" + path, import.meta.url), "utf
 const store = read("lib/breed-store.ts");
 const api = read("app/api/admin/breeds/[id]/route.ts");
 const editor = read("components/admin-breed-editor.tsx");
-const notion = read("lib/notion-breed-sync.ts");
 
 function section(src, first, after) {
   const a = src.indexOf(first);
@@ -314,29 +313,18 @@ test("same version can commit only once, including when the same payload is retr
   }
 });
 
-test("admin and Notion call-sites must use the read version and return an actionable conflict", () => {
+test("Admin call-sites preserve optimistic concurrency and return actionable conflicts", () => {
   assert.match(api, /expectedUpdatedAt.*request\s*\.json/);
   assert.match(api, /status:\s*428/);
   assert.match(api, /error\s*instanceof\s*BreedUpdateConflictError/);
   assert.match(api, /status:\s*409/);
-  // The breeder-style Admin editor submits only changed fields.
-  // Independent editorial changes are written through per-field CAS;
-  // legacy structural saves still carry the current server-side version.
   assert.match(api, /breedAdminSparseEdit\(patch, dirty\)/);
-  assert.match(api, /saveBreedNotionField\(/);
-  // Each dirty field uses current D1 optimistic concurrency, even if another
-  // field was edited between opening the form and saving.
-  assert.match(api, /for \(const field of \[\.\.\.new Set\(ordered\)\]\)/);
-  assert.match(api, /mergeManagedBreedEdit\(current,single\), user\.email,current\.updatedAt/);
+  assert.match(api, /saveManagedBreedCombined\(/);
+  assert.match(api, /expectedRevision:expectedUpdatedAt/);
   assert.match(api, /user\.email,expectedUpdatedAt/);
   assert.match(editor, /expectedUpdatedAt,changedFieldKeys/);
   assert.match(editor, /setExpectedUpdatedAt\(\s*data\s*\.breed\s*\.updatedAt\s*\)/);
-  assert.match(
-    notion,
-    /updateManagedBreed\(\s*existing\s*\.id,\s*payload,\s*SYNC_ACTOR,\s*existing\s*\.updatedAt\s*\)/,
-  );
-  assert.match(notion, /if\s*\(\s*mapping\s*&&\s*receipt\s*\.hash\s*===\s*contentHash\s*\)/);
-  assert.match(notion, /return\s*"unchanged"/);
+  assert.doesNotMatch(api, /notion-breed-sync|notion-breed-workcopy-sync/);
   assert.match(
     store,
     /new\s*Date\(\s*Math\s*\.max\(\s*Date\s*\.now\(\s*\),\s*previous\s*\+\s*1\s*\)\s*\)\s*\.toISOString\(\s*\)/,

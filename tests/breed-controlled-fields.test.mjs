@@ -46,7 +46,7 @@ test("Admin numeric drafts cannot add new prose or a wrong unit", () => {
   assert(!isBreedNumericDraft("23–28 cm","weight"));
 });
 
-test("legacy numeric parser remains strict, but ID-matched Notion editorial changes are not range-blocked", () => {
+test("canonical numeric parser and published validation remain strict", () => {
   assert.equal(breedNumericKindForField("fciStandard.vyska_suka_cm"),"height");
   assert.equal(breedNumericKindForField("fciStandard.hmotnost_pes_kg"),"weight");
   assert.equal(breedNumericKindForField("height"),"height");
@@ -54,13 +54,7 @@ test("legacy numeric parser remains strict, but ID-matched Notion editorial chan
   assert(!isBreedStructuredMeasurement("height","Psy 50 až 60 cm"));
   assert(isBreedStructuredMeasurement("height","50–60 cm"));
   assert(isBreedStructuredMeasurement("character","Povaha je energická."));
-  const sync=read("lib/notion-breed-workcopy-sync.ts");
   const store=read("lib/breed-store.ts");
-  // Signed edits of an already ID-mapped field are content changes, not a
-  // reason to drop all other cells. The public Admin editor stays strict.
-  assert.match(sync,/breedWorkcopyEventValues\(page,edited,BREED_NOTION_SCHEMA\)/);
-  assert.doesNotMatch(sync,/isBreedStructuredMeasurement\(field, plan\.sourceSnapshot\[field\]\)/);
-  assert.match(sync,/saveBreedNotionField\(/);
   assert.match(store,/clean\(input, existing, true\)/);
   assert.match(store,/input\.status === "published" && !allowNotionEditorialValues/);
 });

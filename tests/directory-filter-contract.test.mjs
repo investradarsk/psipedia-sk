@@ -105,11 +105,9 @@ test("offline audit keeps legacy text separate from structured facets and report
 test("new fields stay disconnected from public filter GET and live Notion/import writers in phase 4", () => {
   const query = readFileSync("lib/directory-query.ts", "utf8");
   const store = readFileSync("lib/directory-store.ts", "utf8");
-  const notion = readFileSync("lib/notion-directory-sync.ts", "utf8");
   const importer = readFileSync("app/api/admin/import/route.ts", "utf8");
   assert.doesNotMatch(query, /_psipedia_filter_v1_/);
   assert.doesNotMatch(store, /_psipedia_filter_v1_/);
-  assert.doesNotMatch(notion, /_psipedia_filter_v1_/);
   assert.doesNotMatch(importer, /_psipedia_filter_v1_/);
 });
 
