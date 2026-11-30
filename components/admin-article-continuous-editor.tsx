@@ -7,6 +7,7 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { Extension, Node } from "@tiptap/core";
 import { EditorContent, NodeViewWrapper, ReactNodeViewRenderer, useEditor, type NodeViewProps } from "@tiptap/react";
+import { pasteArticleClipboard } from "@/lib/article-rich-clipboard";
 import { ArticleBlocks } from "@/components/article-blocks";
 import { AdminArticleBlockEditor, RichTextInput } from "@/components/admin-article-block-editor";
 import { articleTiptapExtensions, useArticleTiptapScope } from "@/components/admin-tiptap-article-editor";
@@ -208,11 +209,7 @@ export function AdminArticleContinuousEditor(props: Props) {
         "data-article-continuous-document": "editable",
       },
       handlePaste(view, event) {
-        const plain = event.clipboardData?.getData("text/plain");
-        if (plain === undefined) return false;
-        const { from, to } = view.state.selection;
-        view.dispatch(view.state.tr.insertText(plain.replace(/\r\n?/g, "\n"), from, to));
-        return true;
+        return pasteArticleClipboard(view,event,{continuous:true,forcePlain:false});
       },
     },
     onFocus({ editor: focused }) {
@@ -282,7 +279,9 @@ export function AdminArticleContinuousEditor(props: Props) {
     });
     const from = editor.state.selection.from;
     const insertAt = Math.max(from, boundaryEnd);
-    editor.chain().focus().insertContentAt(insertAt, nodes).run();
+    if (editor.chain().focus().insertContentAt(insertAt, nodes).run() && ["image","table","gallery"].includes(type)) {
+      setEditingWidgetKeys(previous => new Set([...previous,"block:" + block.id]));
+    }
   };
 
   // The sticky formatting toolbar owns the insert menu. Keep this callback live
