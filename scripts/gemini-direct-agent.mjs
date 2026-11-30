@@ -1,4 +1,5 @@
 import { createHmac } from "node:crypto";
+import { pathToFileURL } from "node:url";
 import { GEMINI_REQUEST_LIMIT, geminiHttpCode, inspectInteraction } from "./gemini-interactions-contract.mjs";
 import { retryInitialResearch503 } from "./gemini-research-retry.mjs";
 
@@ -126,7 +127,7 @@ export function directDraftTool(context) {
   };
 }
 
-/** The next step wires the canonical create endpoint to this single function.
+/** Direct canonical create function.
  * Keep the existing separate Search/function phases for Interactions compatibility. */
 export async function runDirectAgent(env, metrics, createDraft, fetcher = fetch, wait = sleep) {
   const { context, research, maxNew } = await runDirectResearch(env, metrics, fetcher, wait);
@@ -159,4 +160,42 @@ export async function runDirectAgent(env, metrics, createDraft, fetcher = fetch,
       input: results, previous_interaction_id: response.id, tools: [tool],
     }, "functions", fetcher);
   }
+}
+
+export async function executeDirectWorker(env, fetcher = fetch) {
+  const metrics = {concept_count:0, duplicate_count:0, request_count:0, search_count:0};
+  const jobId = Number(env.AGENT_JOB_ID);
+  const stableKey = env.AGENT_STABLE_KEY ?? "";
+  let failure = null;
+  try {
+    await runDirectAgent(env,metrics,async fields => {
+      const response = await psipediaAgentRequest(env,"create-draft",{
+        job_id:jobId,stable_key:stableKey,fields,
+      },fetcher);
+      if (!response.ok) throw Error("AGENT_CREATE_HTTP_" + response.status);
+      const result = await response.json();
+      if (result.status !== "created" || !Number.isSafeInteger(result.id)) throw Error("AGENT_CREATE_INVALID");
+      if (Array.isArray(result.warnings) && result.warnings.length)
+        console.warn("Draft saved with optional field warnings:",result.warnings.length);
+      return result;
+    },fetcher);
+  } catch (error) {
+    failure = /^[A-Z0-9_]{1,45}$/.test(error?.message ?? "") ? error.message : "AGENT_FAILED";
+    console.error("Agent failed:",failure);
+  }
+  try {
+    const response = await psipediaAgentRequest(env,"callback",{
+      job_id:jobId,status:failure?"FAILED":"SUCCESS",...metrics,
+      error_code:failure,direct:true,
+      outcome_code:!failure && !metrics.concept_count ? "no_relevant_candidate" : null,
+    },fetcher);
+    if (!response.ok) throw Error("CALLBACK_HTTP_" + response.status);
+  } catch {
+    console.error("Callback failed");
+    return false;
+  }
+  return !failure;
+}
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  if (!await executeDirectWorker(process.env)) process.exitCode = 1;
 }
