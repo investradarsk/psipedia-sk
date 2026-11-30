@@ -1,5 +1,6 @@
 import { externalWorkerCategorySupported } from "../scripts/gemini-notion-category.mjs";
 import { getGeminiCatalogItem } from "./gemini-automation-catalog.ts";
+import { countGeminiDirectDrafts, geminiDirectAgenda } from "./gemini-direct-origin.ts";
 import { getGeminiCategoryPrompt } from "./gemini-automation-category-prompt-store.ts";
 import { nextGeminiRunAt } from "./gemini-automation-schedule.ts";
 import { parseGeminiCreatedPages, verifyGeminiCreatedPages, registerGeminiCreatedPages, resolveGeminiCallbackSource, geminiImportAgenda, type GeminiProvenanceEnv } from "./gemini-notion-provenance.ts";
@@ -276,7 +277,7 @@ export async function completeExternalGemini(input: {
   catch { return { status: 400, ok: false }; }
   const jobId = result.job_id;
   const status = result.status;
-  const count = result.concept_count;
+  let count = result.concept_count;
   const duplicates = result.duplicate_count;
   const requests = result.request_count;
   const searches = result.search_count;
@@ -298,6 +299,13 @@ export async function completeExternalGemini(input: {
     "SELECT id,setting_id,error_code,stable_key,status FROM gemini_manual_background_jobs WHERE id=?"
   ).bind(jobId).first<{ id: number; setting_id: number; error_code: string; stable_key: string; status: string }>();
   if (!job) return { status: 409, ok: false };
+  if (result.direct === true) {
+    // A native record is already durable before the callback. Count D1 rows
+    // even if the worker lost the response to a successful create.
+    if (result.created_pages !== undefined) return { status: 400, ok: false };
+    count = await countGeminiDirectDrafts(input.db, geminiDirectAgenda(job.stable_key), Number(jobId));
+    if (job.status === status) return { status: 200, ok: true };
+  }
   let receiptEnv: GeminiProvenanceEnv = input.env;
   if (result.created_pages !== undefined && Number(count) > 0) {
     const agenda = geminiImportAgenda(job.stable_key);
@@ -396,7 +404,7 @@ export async function completeExternalGemini(input: {
       title: status === "SUCCESS"
         ? "Gemini — " + label : "Gemini — úloha zlyhala",
       body: status === "SUCCESS"
-        ? "Gemini vytvorilo " + count + " nových konceptov. Skontroluj ich v Notione."
+        ? "Gemini vytvorilo " + count + " nových konceptov. Skontroluj ich v Admine."
         : "Externá úloha zlyhala. Skontroluj históriu behov.",
       tag: "gemini-external-" + jobId,
       dedupeKey: "gemini-external/" + jobId + "/" + status,
