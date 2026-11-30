@@ -77,7 +77,7 @@ export function htmlToArticlePaste(html: string, options: PasteOptions = {}): Ti
   const template = document.createElement("template");
   template.innerHTML = html;
   const nodes: TiptapEditorialNode[] = [];
-  const walk = (parent: ParentNode, inherited: InlineMark[] = []) => {
+  const walk = (parent: HTMLElement | DocumentFragment, inherited: InlineMark[] = []) => {
     let pending: TiptapEditorialNode[] = [];
     const flush = () => {
       if (pending.some(n => n.type === "hardBreak" || n.text?.trim())) nodes.push({type:"paragraph",content:pending});
