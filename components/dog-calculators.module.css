@@ -24,3 +24,25 @@
 
 @media(max-width:720px) { .container,.tools { gap:.75rem; } .container { padding-block:.75rem 1.5rem; } .results { grid-template-columns:repeat(2,minmax(0,1fr)); } .results > div:only-child { grid-column:1/-1; } .results > div { padding:.5rem; } .results strong { font-size:1.1rem; overflow-wrap:anywhere; } .compare fieldset { padding:.55rem; } .links { gap:.4rem; } }
 @media(max-width:360px) { .compare .results { grid-template-columns:minmax(0,1fr); } }
+
+/* Practical tools share the homepage calculator palette; controls stay on white. */
+.tools { gap:1.25rem; }
+.calculatorPanel { padding:clamp(14px,2.2vw,22px); border-radius:18px; }
+.calculatorHeader {
+  display:flex; align-items:center; gap:14px; padding:18px 20px; margin-bottom:16px;
+  border-left:4px solid #b44939; border-radius:14px;
+  background:linear-gradient(115deg,#36735e,#235743 42%,#102f26);
+  color:#fffaf0;
+}
+.calculatorHeader > svg { flex:none; }
+.calculatorPanel .calculatorHeader h2 { color:#fffaf0; margin:0; font-size:clamp(1.25rem,2.4vw,1.8rem); font-weight:500; }
+.kicker { display:block; font-size:.72rem; color:#e5eee6; font-weight:700; letter-spacing:.04em; text-transform:uppercase; margin-bottom:4px; }
+.calculatorPanel .results > div { background:#e9f1ea; border-color:#cdded1; padding:12px; }
+.calculatorPanel .results strong { font-family:var(--ps-font-heading,Georgia,serif); font-size:clamp(1.25rem,2.5vw,1.75rem); line-height:1.2; overflow-wrap:anywhere; }
+.toolNav { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,160px),1fr)); gap:8px; }
+.toolNav a { display:flex; align-items:center; gap:10px; min-height:60px; padding:12px; border:1px solid #d5e0d7; border-radius:12px; background:#f7f2e9; color:#174d3a; text-decoration:none; font-weight:650; font-size:.85rem; }
+.toolNav a:hover { background:#e5eee6; border-color:#36735e; }
+.toolNav a > svg { flex:none; }
+.toolNav a > span { flex:1; }
+.ageSection { scroll-margin-top:120px; min-width:0; }
+@media(max-width:720px) { .toolNav { grid-template-columns:repeat(2,minmax(0,1fr)); } .toolNav a { padding:9px; gap:7px; } .toolNav a > svg:last-child { display:none; } .calculatorHeader { padding:14px; gap:10px; } .calculatorPanel .results > div { padding:8px; } }

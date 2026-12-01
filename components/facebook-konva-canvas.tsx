@@ -12,13 +12,37 @@ export type GraphicTemplate = "gradient" | "panel" | "editorial" | "clean" | "sp
 export type GraphicFormat = "portrait" | "square" | "story" | "landscape";
 export type GraphicLogo = "pill" | "wordmark" | "mark";
 export type ExtraTextId = `text:${string}`;
+export type TextAppearance = {
+  spacing: number; lineHeight: number; decoration: ""|"underline"|"line-through";
+  opacity: number; strokeColor: string; strokeWidth: number;
+  shadowColor: string; shadowBlur: number; shadowOffset: number; shadowOpacity: number;
+  background: "template"|"none"|"box"|"band";
+  backgroundColor: string; backgroundOpacity: number; paddingX: number; paddingY: number; radius: number;
+};
+export const DEFAULT_TEXT_APPEARANCE: TextAppearance = {
+  spacing:0,lineHeight:1.12,decoration:"",opacity:100,
+  strokeColor:"#000000",strokeWidth:0,shadowColor:"#000000",shadowBlur:0,shadowOffset:0,shadowOpacity:60,
+  background:"none",backgroundColor:"#235743",backgroundOpacity:90,paddingX:24,paddingY:16,radius:12,
+};
 export type ExtraText = {
+  appearance?: Partial<TextAppearance>;
   id: ExtraTextId; text: string; x: number; y: number; size: number;
   color: string; family: string; style: "normal"|"bold"|"italic"|"bold italic";
   align: "left"|"center"|"right"; width: number; opacity: number; hidden: boolean; locked: boolean;
 };
+export type GraphicShapeId = `shape:${string}`;
+export type GraphicShapeKind = "rectangle"|"band"|"ellipse"|"line"|"triangle";
+export type GraphicShape = {
+  id:GraphicShapeId; kind:GraphicShapeKind; x:number; y:number; width:number; height:number; rotation:number;
+  fill:string; gradient:boolean; gradientColor:string; gradientAngle:number;
+  opacity:number; radius:number; stroke:string; strokeWidth:number;
+  shadowColor:string; shadowBlur:number; shadowOffset:number; hidden:boolean; locked:boolean;
+};
 export type GraphicSettings = {
+  shapes?: GraphicShape[];
   extraTexts: ExtraText[];
+  headlineAppearance?: Partial<TextAppearance>;
+  headlineWidth?: number;
   layerOrder: GraphicPart[];
   headlineDecoration: ""|"underline"|"line-through";
   headlineHidden: boolean;
@@ -49,7 +73,7 @@ export type GraphicSettings = {
   logoScale: number;
   overlay: number;
 };
-export type GraphicPart = "logo" | "headline" | "photo" | ExtraTextId;
+export type GraphicPart = "logo" | "headline" | "photo" | ExtraTextId | GraphicShapeId;
 export type GraphicCanvasHandle = {exportPng(): Promise<Blob>};
 type Props = {
   settings: GraphicSettings;
@@ -58,6 +82,7 @@ type Props = {
   onWarning: (warning: string) => void;
   onSelect: (part: GraphicPart) => void;
   onEditText: (part: "headline"|ExtraTextId, text:string) => void;
+  onChangeShape: (id:GraphicShapeId,patch:Partial<GraphicShape>)=>void;
 };
 
 const W = 1080;
@@ -65,6 +90,26 @@ const GREEN = "#073b2b";
 const RED = "#c93624";
 const CREAM = "#fff8ed";
 const clamp = (x: number, min: number, max: number) => Math.max(min, Math.min(max, x));
+
+function shapeGroup(item:GraphicShape,h:number){
+  const w=item.width, height=item.height;
+  const group=new Konva.Group({name:item.id,x:item.x/100*W,y:item.y/100*h,
+    rotation:item.rotation,opacity:item.opacity/100,draggable:!item.locked,visible:!item.hidden});
+  const angle=item.gradientAngle*Math.PI/180;
+  const dx=Math.cos(angle)*w/2,dy=Math.sin(angle)*height/2;
+  const paint={fill:item.fill,fillPriority:item.gradient?"linear-gradient":"color",
+    fillLinearGradientStartPoint:{x:-dx,y:-dy},fillLinearGradientEndPoint:{x:dx,y:dy},
+    fillLinearGradientColorStops:[0,item.fill,1,item.gradientColor],
+    stroke:item.stroke,strokeWidth:item.strokeWidth,strokeEnabled:item.strokeWidth>0,
+    shadowColor:item.shadowColor,shadowBlur:item.shadowBlur,shadowOffsetX:item.shadowOffset,
+    shadowOffsetY:item.shadowOffset,shadowEnabled:item.shadowBlur>0||item.shadowOffset!==0};
+  if(item.kind==="ellipse")group.add(new Konva.Ellipse({...paint,radiusX:w/2,radiusY:height/2}));
+  else if(item.kind==="triangle")group.add(new Konva.Line({...paint,points:[0,-height/2,w/2,height/2,-w/2,height/2],closed:true}));
+  else group.add(new Konva.Rect({...paint,x:-w/2,y:-height/2,width:w,height,
+    fillLinearGradientStartPoint:{x:w/2-dx,y:height/2-dy},fillLinearGradientEndPoint:{x:w/2+dx,y:height/2+dy},
+    cornerRadius:Math.min(item.radius,w/2,height/2)}));
+  return group;
+}
 
 function createVectorMark(size: number) {
   const group = new Konva.Group({scaleX:size/64, scaleY:size/64});
@@ -112,9 +157,25 @@ function logoGroup(settings: GraphicSettings, h: number) {
   return {group,baseWidth,baseHeight};
 }
 
+function textEffects(a:TextAppearance) {
+  return {letterSpacing:a.spacing,lineHeight:a.lineHeight,textDecoration:a.decoration,
+    stroke:a.strokeWidth>0?a.strokeColor:undefined,strokeWidth:a.strokeWidth,fillAfterStrokeEnabled:true,
+    shadowColor:a.shadowColor,shadowBlur:a.shadowBlur,shadowOffsetX:a.shadowOffset,shadowOffsetY:a.shadowOffset,
+    shadowOpacity:a.shadowOpacity/100,shadowEnabled:a.shadowBlur>0||a.shadowOffset!==0};
+}
+function addTextBackground(group:Konva.Group,a:TextAppearance,width:number,height:number,contentWidth:number,align:"left"|"center"|"right"){
+  if(a.background!=="box"&&a.background!=="band")return;
+  const inner=a.background==="band"?width:Math.min(width,contentWidth);
+  const x=align==="center"?(width-inner)/2:align==="right"?width-inner:0;
+  group.add(new Konva.Rect({x:x-a.paddingX,y:-a.paddingY,width:inner+2*a.paddingX,
+    height:height+2*a.paddingY,cornerRadius:Math.min(a.radius,(height+2*a.paddingY)/2,(inner+2*a.paddingX)/2),
+    fill:a.backgroundColor,opacity:a.backgroundOpacity/100,listening:false}));
+}
 function titleGroup(settings: GraphicSettings, h: number) {
-  const fontSize = clamp(settings.fontSize,38,104);
-  const maxWidth = W-148;
+  const fontSize = clamp(settings.fontSize,16,180);
+  const maxWidth = clamp(settings.headlineWidth??W-148,120,1040);
+  const a:TextAppearance={...DEFAULT_TEXT_APPEARANCE,background:"template",spacing:-0.9,
+    lineHeight:settings.lineHeight,decoration:settings.headlineDecoration,...settings.headlineAppearance};
   let title = settings.title.trim();
   const needle = settings.emphasis.trim();
   const ix = needle ? title.toLocaleLowerCase("sk").indexOf(needle.toLocaleLowerCase("sk")) : -1;
@@ -122,8 +183,8 @@ function titleGroup(settings: GraphicSettings, h: number) {
   if (accent) title = (title.slice(0,ix)+" "+title.slice(ix+needle.length)).replace(/\s+/g," ").trim();
   const headline = new Konva.Text({
     x:0,y:0,width:maxWidth,text:title || (accent ? "" : "Nový príspevok"),
-    fontFamily:settings.fontFamily,fontStyle:settings.fontStyle,fontSize,letterSpacing:-0.9,lineHeight:settings.lineHeight,align:settings.textAlign,
-    textDecoration:settings.headlineDecoration,wrap:"word",fill:settings.textColor||(settings.template==="editorial"||settings.template==="clean"?GREEN:CREAM),
+    fontFamily:settings.fontFamily,fontStyle:settings.fontStyle,fontSize,...textEffects(a),align:settings.textAlign,
+    opacity:a.opacity/100,wrap:"word",fill:settings.textColor||(settings.template==="editorial"||settings.template==="clean"?GREEN:CREAM),
   });
   // Accent has its own line, so the highlighted words are never cut midway.
   const accentText = accent ? new Konva.Text({
@@ -138,7 +199,7 @@ function titleGroup(settings: GraphicSettings, h: number) {
     y:clamp(settings.headlineY,0,100)/100*Math.max(0,h-totalH-48)+24,
     draggable:!settings.headlineLocked,name:"headline",
   });
-  if (settings.template==="panel"||settings.template==="editorial"||settings.template==="clean") {
+  if (a.background==="template"&&(settings.template==="panel"||settings.template==="editorial"||settings.template==="clean")) {
     group.add(new Konva.Rect({
       x:-35,y:-34,width:maxWidth+70,height:totalH+68,cornerRadius:25,
       fill:settings.template==="panel"?"rgba(3,54,38,.95)":"rgba(255,249,235,.97)",
@@ -147,6 +208,7 @@ function titleGroup(settings: GraphicSettings, h: number) {
       x:-35,y:-34,width:11,height:totalH+68,cornerRadius:5,fill:RED,
     }));
   }
+  addTextBackground(group,a,maxWidth,totalH,Math.max(headline.getTextWidth(),accentText?accentText.getTextWidth()+30:0),settings.textAlign);
   if (accentText) {
     const chipW=Math.min(maxWidth+8, accentText.getTextWidth()+30);
     group.add(new Konva.Rect({x:-6,y:-7,width:chipW,height:accentHeight-1,
@@ -155,14 +217,14 @@ function titleGroup(settings: GraphicSettings, h: number) {
     group.add(accentText);
   }
   group.add(headline);
-  if (settings.template==="gradient" && !accent) group.add(new Konva.Rect({
+  if (a.background==="template" && settings.template==="gradient" && !accent) group.add(new Konva.Rect({
     y:totalH+17,x:0,width:170,height:8,cornerRadius:4,fill:RED,
   }));
   return {group, maxWidth, totalH};
 }
 
 export const FacebookKonvaCanvas = forwardRef<GraphicCanvasHandle, Props>(function FacebookKonvaCanvas(
-  {settings, bitmap, onMove, onWarning, onSelect, onEditText}, ref,
+  {settings, bitmap, onMove, onWarning, onSelect, onEditText,onChangeShape}, ref,
 ) {
   const hostRef = useRef<HTMLDivElement>(null);
   const viewportRef = useRef<HTMLDivElement>(null);
@@ -238,7 +300,9 @@ export const FacebookKonvaCanvas = forwardRef<GraphicCanvasHandle, Props>(functi
     });
     selectionLayer.add(transformer);
     const select=(group:Konva.Node)=>{
-      const movable=group.draggable();
+      const movable=group.draggable(),isShape=group.name().startsWith("shape:");
+      transformer.rotateEnabled(isShape);transformer.keepRatio(!isShape);
+      transformer.enabledAnchors(isShape?["top-left","top-center","top-right","middle-left","middle-right","bottom-left","bottom-center","bottom-right"]:["top-left","top-right","bottom-left","bottom-right"]);
       transformer.nodes(movable?[group]:[]);transformer.visible(movable);selectionLayer.batchDraw();
     };
     const guideX=new Konva.Line({points:[W/2,0,W/2,h],stroke:"#54b9e8",strokeWidth:3,dash:[12,8],listening:false,visible:false});
@@ -292,7 +356,7 @@ export const FacebookKonvaCanvas = forwardRef<GraphicCanvasHandle, Props>(functi
       onMove("headline",x,y);
     });
     title.group.on("transformend",()=>{
-      const newFont=clamp(settings.fontSize*title.group.scaleX(),38,104);
+      const newFont=clamp(settings.fontSize*title.group.scaleX(),16,180);
       const x=clamp(title.group.x()/(W-title.maxWidth)*100,0,100);
       const y=clamp((title.group.y()-24)/Math.max(1,h-title.totalH-48)*100,0,100);
       onMove("headline",x,y,newFont);
@@ -317,12 +381,13 @@ export const FacebookKonvaCanvas = forwardRef<GraphicCanvasHandle, Props>(functi
       });
     }
     for(const item of settings.extraTexts){
-      const node=new Konva.Text({name:item.id,text:item.text,
-        x:clamp(item.x,0,100)/100*Math.max(0,W-item.width),
-        y:0,width:item.width,fontSize:item.size,fontFamily:item.family,fontStyle:item.style,
-        fill:item.color,align:item.align,opacity:item.opacity/100,wrap:"word",
-        draggable:!item.locked,visible:!item.hidden});
-      node.y(clamp(item.y,0,100)/100*Math.max(0,h-node.height()));
+      const a:TextAppearance={...DEFAULT_TEXT_APPEARANCE,lineHeight:1,opacity:item.opacity,...item.appearance};
+      const label=new Konva.Text({text:item.text,width:item.width,fontSize:item.size,fontFamily:item.family,fontStyle:item.style,
+        fill:item.color,align:item.align,opacity:a.opacity/100,wrap:"word",...textEffects(a)});
+      const node=new Konva.Group({name:item.id,x:clamp(item.x,0,100)/100*Math.max(0,W-item.width),
+        y:clamp(item.y,0,100)/100*Math.max(0,h-label.height()),draggable:!item.locked,visible:!item.hidden});
+      addTextBackground(node,a,item.width,label.height(),label.getTextWidth(),item.align);
+      node.add(label);
       designLayer.add(node);nodes.set(item.id,node);
       node.on("click tap dragstart",()=>{activePart.current=item.id;select(node);onSelect(item.id);});
       node.on("dblclick dbltap",()=>editText(item.id,node,item.text,300,item.size,item.family));
@@ -330,11 +395,25 @@ export const FacebookKonvaCanvas = forwardRef<GraphicCanvasHandle, Props>(functi
       node.on("dragend",()=>{
         hideGuides();
         onMove(item.id,clamp(node.x()/Math.max(1,W-item.width)*100,0,100),
-          clamp(node.y()/Math.max(1,h-node.height())*100,0,100));
+          clamp(node.y()/Math.max(1,h-label.height())*100,0,100));
       });
       node.on("transformend",()=>{
         onMove(item.id,clamp(node.x()/Math.max(1,W-item.width)*100,0,100),
-          clamp(node.y()/Math.max(1,h-node.height())*100,0,100),clamp(item.size*node.scaleX(),16,180));
+          clamp(node.y()/Math.max(1,h-label.height())*100,0,100),clamp(item.size*node.scaleX(),16,180));
+      });
+      if(activePart.current===item.id&&!item.hidden)select(node);
+    }
+    for(const item of settings.shapes??[]){
+      const node=shapeGroup(item,h);
+      designLayer.add(node);nodes.set(item.id,node);
+      node.on("click tap dragstart",()=>{activePart.current=item.id;select(node);onSelect(item.id);});
+      node.on("dragmove",()=>guides(node));
+      const position=()=>({x:clamp(node.x()/W*100,0,100),y:clamp(node.y()/h*100,0,100)});
+      node.on("dragend",()=>{hideGuides();onChangeShape(item.id,position());});
+      node.on("transformend",()=>{
+        const patch={...position(),width:clamp(item.width*node.scaleX(),4,2160),
+          height:clamp(item.height*node.scaleY(),4,2160),rotation:((node.rotation()%360)+360)%360};
+        onChangeShape(item.id,patch);
       });
       if(activePart.current===item.id&&!item.hidden)select(node);
     }
@@ -356,7 +435,7 @@ export const FacebookKonvaCanvas = forwardRef<GraphicCanvasHandle, Props>(functi
       stage.destroy();
       host.replaceChildren();
     };
-  },[settings,bitmap,onMove,onWarning,onSelect,onEditText]);
+  },[settings,bitmap,onMove,onWarning,onSelect,onEditText,onChangeShape]);
 
   // Hide the selection handles from export without changing the preview state.
   useImperativeHandle(ref,()=>({

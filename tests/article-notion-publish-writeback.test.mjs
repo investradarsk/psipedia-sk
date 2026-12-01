@@ -3,6 +3,7 @@ import test from "node:test";
 import { readFile } from "node:fs/promises";
 import { runInNewContext } from "node:vm";
 import ts from "typescript";
+import {adminMediaIdentity} from "../lib/admin-media-library.ts";
 
 const source = await readFile(new URL("../app/api/admin/articles/[id]/route.ts", import.meta.url), "utf8");
 const compiled = ts.transpileModule(source, {
@@ -39,6 +40,7 @@ function harness({ status = "draft", target = "published", changed = false, writ
     ArticleUpdateConflictError: class ArticleUpdateConflictError extends Error {},
   };
   const services = {
+    "@/lib/admin-media-library": {adminMediaIdentity},
     "cloudflare:workers": { env },
     "@/lib/admin-record-lifecycle": {
       // Isolated article publication fixture: D1 publication acknowledgement

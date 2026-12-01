@@ -303,7 +303,7 @@ export function ArticleBlocks({
             if (block.id !== firstSourceId) return null;
             return (
               <aside className="article-block-source article-block-sources" key={block.id}>
-                <strong>{sourceHeading}</strong>
+                {sourceHeading ? <strong>{sourceHeading}</strong> : null}
                 <ul>
                   {sources.map((source) => {
                     const href = safeHref(source.url);

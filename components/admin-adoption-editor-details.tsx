@@ -1,3 +1,4 @@
+import type { AdminImageInput } from "@/lib/admin-media-selection";
 import { AdminEditorSection } from "@/components/admin-interaction-system";
 import {AdminSingleImageUpload} from "@/components/admin-single-image-upload";
 import { AdminLexicalTextField } from "@/components/admin-lexical-text-field";
@@ -31,7 +32,7 @@ export function AdminAdoptionEditorDetails({
   mainImage: string;
   uploading: boolean;
   onMainImageChange: (value: string) => void;
-  onUpload: (event: File | ChangeEvent<HTMLInputElement>) => void;
+  onUpload: (event: AdminImageInput | ChangeEvent<HTMLInputElement>) => void;
   onEditDisplay: () => void;
   onContentChange: () => void;
 }) {

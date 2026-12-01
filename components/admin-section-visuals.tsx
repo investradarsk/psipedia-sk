@@ -1,5 +1,7 @@
 "use client";
 
+import { AdminMediaPicker } from "@/components/admin-media-picker";
+import type { AdminImageInput } from "@/lib/admin-media-selection";
 import { useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from "react";
 import { arrayMove } from "@dnd-kit/sortable";
 import { AdminSortableOrderPreview } from "@/components/admin-sortable-order-preview";
@@ -168,7 +170,7 @@ export function AdminSectionVisuals({ initialVisuals, initialSections }: { initi
     if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId);
   }
 
-  async function upload(file: File | null) {
+  async function upload(file: AdminImageInput | null) {
     if (!active || !file) return;
     setUploading(true);
     setMessage("");
@@ -362,6 +364,7 @@ export function AdminSectionVisuals({ initialVisuals, initialSections }: { initi
               }}
             />
           </label>
+          <AdminMediaPicker disabled={uploading||saving} onSelect={images=>upload(images[0])}/>
         </div>
 
         <div className={styles.previewGrid}>

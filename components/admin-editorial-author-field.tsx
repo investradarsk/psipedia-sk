@@ -1,5 +1,7 @@
 "use client";
 
+import { AdminMediaPicker } from "@/components/admin-media-picker";
+import type { AdminImageInput } from "@/lib/admin-media-selection";
 import { ChangeEvent, useEffect, useMemo, useState } from "react";
 import {
   AdminActionButton,
@@ -129,8 +131,8 @@ export function AdminEditorialAuthorField({
     setDrawerOpen(true);
   }
 
-  async function uploadAvatar(event: ChangeEvent<HTMLInputElement>) {
-    const file = event.target.files?.[0];
+  async function uploadAvatar(event: AdminImageInput | ChangeEvent<HTMLInputElement>) {
+    const file = "target" in event ? event.target.files?.[0] : event;
     if (!file) return;
     setUploading(true);
     onError("");
@@ -142,7 +144,7 @@ export function AdminEditorialAuthorField({
       onError(error instanceof Error ? error.message : "Avatar sa nepodarilo nahrať.");
     } finally {
       setUploading(false);
-      event.target.value = "";
+      if("target" in event)event.target.value = "";
     }
   }
 
@@ -304,6 +306,7 @@ export function AdminEditorialAuthorField({
               <input type="file" accept="image/jpeg,image/png,image/webp,image/avif" onChange={(event) => void uploadAvatar(event)} disabled={uploading} />
               {uploading ? "Nahrávam…" : "Nahrať avatar"}
             </label>
+            <AdminMediaPicker disabled={uploading} onSelect={images=>uploadAvatar(images[0])}/>
           </div>
           <label className="admin-check">
             <input type="checkbox" checked={draft.active} disabled={draft.isDefault || Boolean(draft.id && draft.active)} onChange={(event) => setDraft((current) => ({ ...current, active: event.target.checked }))} />

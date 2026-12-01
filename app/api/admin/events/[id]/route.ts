@@ -1,3 +1,4 @@
+import { adminMediaIdentity } from "@/lib/admin-media-library";
 import { getAdminEntityReview, setAdminEntityReviewed } from "@/lib/admin-entity-review-store";
 import { acknowledgeAdminPublication } from "@/lib/admin-record-lifecycle";
 import { env } from "cloudflare:workers";
@@ -92,7 +93,7 @@ export async function PUT(request: Request, { params }: Props) {
     if (!event) return Response.json({ error: "Podujatie sa nenašlo." }, { status: 404 });
     // The D1 write has committed. Remote Notion mirroring and auxiliary
     // acknowledgements are separate outcomes, never a failed Admin save.
-    if (before.imageKey && before.imageKey !== event.imageKey) {
+    if (before.imageKey && !adminMediaIdentity(before.imageKey) && before.imageKey !== event.imageKey) {
       const bucket = (env as unknown as UploadBindings).BUCKET;
       if (bucket) await bucket.delete(before.imageKey).catch((error) => {
         console.error("event_previous_image_cleanup_failed", id, error);

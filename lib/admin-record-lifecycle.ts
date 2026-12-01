@@ -1,3 +1,4 @@
+import { adminMediaIdentity } from "./admin-media-library.ts";
 import { notionRequest, type NotionSyncBindings } from "./notion-sync-shared";
 import { notionPageBelongsToDataSource, type NotionOwnedPage } from "./notion-sync-page-ownership";
 
@@ -433,7 +434,7 @@ async function removeExclusiveMedia(db:D1Database,bindings:LifecycleBindings,rec
   let removed=0,preserved=0;
   for(const key of mediaKeys(record)) {
     try {
-      if(await keyStillReferenced(db,key)){preserved++;continue;}
+      if(adminMediaIdentity(key)||await keyStillReferenced(db,key)){preserved++;continue;}
       await bucket.delete(key);removed++;
     }catch{preserved++;} // uncertain ownership is never grounds for deletion
   }

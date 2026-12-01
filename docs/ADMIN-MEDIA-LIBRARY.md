@@ -1,0 +1,44 @@
+# Central media library — 1/4
+
+## Existing architecture
+- `app/api/admin/uploads/route.ts`: authenticated 8 MiB raster upload, known public prefixes, immutable R2 URLs. Keep this contract.
+- `app/media/[...key]/route.ts`: original bytes and finite responsive WebP widths; existing URLs must not change.
+- `media_assets`: separate partner/public-submission moderation lifecycle; do not repurpose it or import private/safe/candidate objects.
+- Canonical records retain their current image URLs, image keys, gallery order and placement-specific ALT/credit.
+- Existing Admin uses React Dropzone, AdminSingleImageUpload, AdminPhotoGallery, AdminSortableGallery; public PhotoSwipe exists. Prefer reuse over new packages.
+
+## Foundation
+0186 adds a catalogue of existing R2 keys, user galleries and many-to-many memberships. One item per key; no R2 copies. SHA-256 is nullable for future content-level deduplication (no hashing historical bytes in this stage). Archive is logical only. Deleting a gallery removes memberships only. No physical deletion endpoint. Existing media references are unchanged; global ALT is a default, not a forced update of content ALT.
+
+The bounded import helper inventories only existing canonical folder/year/file raster keys and adds default gallery membership only on first registration. Import can be resumed with a cursor. Other legacy key shapes, external URLs, static images, videos, and approved partner media outside those namespaces require an explicit reference-based inventory in a later pass; they are not silently imported. No private bucket scan or production mutations have been performed. Existing R2 metadata is not proof of copyright.
+
+## Rollout
+- Before merge, verify 0186 remains the next migration (parallel PRs may require renumbering). Keep frozen Drizzle journal/snapshots unchanged.
+- Production D1 migration requires the repository's authorized migration process; add the appropriate migration target and preflight/postflight before final rollout. Never replay a historical backlog blindly.
+- Confirm actual production R2/D1 counts and key namespaces with authorized read-only access. No claim of live inventory completeness.
+- Step 2: authenticated inventory/listing APIs, gallery CRUD, media detail, pagination, upload registration and resumable initial import. Step 3: reuse existing pickers in all Admin agendas, including Facebook. Step 4: integration/production acceptance, usage inventory, safe archive and remaining legacy assets. Never expose private moderation attachments. Do not delete physical objects without complete usage verification.
+- Focused test: `node --experimental-strip-types --test tests/admin-media-library-foundation.test.mjs`.
+
+## Step 2/4
+- Admin Redakcia → Médiá, `/admin/media`; shared authenticated JSON API with no-store reads and strict mutation provenance.
+- 48-item pages, search, MIME and date filters, multi-select gallery membership, create/rename/delete galleries, metadata editing, original downloads and logical archive/restore. Archive never removes public R2 bytes.
+- Reuse AdminGalleryDropzone and optimized uploadAdminImage, with a generic media-library R2 prefix. Existing upload route best-effort registers all newly uploaded images; explicit registration on library upload ensures chosen gallery membership; repeat inventory reconciles missed entries. Existing uploads remain usable before migration.
+- Manual inventory runs one bounded request per page and can stop between requests. No automatic production scan. Existing generic upload semantics and public URL format are unchanged. Physical deduplication, dimensions, crop/rotation, usage detection, legacy reference inventory, picker integration and production verification remain later steps. No additional npm dependencies.
+
+## Step 3/4
+Shared picker in single image, Uppy URL galleries, article blocks, breed gallery, editorial authors, section visuals, Facebook post and graphic editor. Device uploads are unchanged. Existing selection verifies active catalogue and R2 object on server before applying the existing editor state; no implicit save or publish. For legacy folder-specific validators (directory/help/breeds/section-visuals/Facebook), a deterministic derived object may be required across folders. Same source+target reuses that object; ordinary references reuse original key. Canvas downloads bytes only for actual editing. Logical deletion remains non-destructive; existing old-key cleanup skips known shared public image keys, including before initial inventory. Remaining: full usage/legacy audit and validation, dimensions, content dedup, crop UI and production migration. No live changes.
+
+## Step 4/4 — final functional additions
+- Legacy safe raster path shapes within existing public namespaces are indexed; private/candidate segments and compatibility copies are excluded. External/static assets are not imported as R2 files. Existing remote and static URLs remain intact.
+- New uploads carry SHA-256, with byte-identical active item reuse for direct library uploads; historical images without a hash are not deduplicated and are never deleted automatically. Concurrent uploads are not guaranteed to deduplicate atomically.
+- Read-only direct usage candidates across known canonical content tables; excludes private records, compatibility copies and external sites. No physical deletion based on this report.
+- Dimensions can be read explicitly from original image, orientation filter uses measured dimensions. Simple centered crop, 90° rotations and max-side resize create a new file without changing existing URLs.
+- Production remains untouched until authorized owner-only 0186 rollout, main deploy, live inventory and browser acceptance. CI fixes do not remove or bypass tests.
+
+## Owner rollout procedure
+1. Merge only once latest CI and review pass. Verify migration 0186 is still unique; if renumbered, update pinned blob and workflow together. No automatic migration or historical backlog.
+2. From main, run Actions → Production D1 Media Library 0186 (manual), mode audit, confirmation AUDIT-0186-psipedia-sk-db. Review report for absent or matching full schema; a partial schema stops.
+3. Run mode apply, confirmation APPLY-0186-psipedia-sk-db; requires production environment approval and correct database identity. Exact SQL only, recovery bookmark and postflight (3 tables, 4 explicit indexes, 11 initial galleries; empty items and memberships). Existing migration ledger unchanged, consistent with isolated 0174 pattern; generic APPLY remains disabled.
+4. Open /admin/media after deployment; load existing R2 images manually and record actual counts. Verify desktop + mobile: new gallery, upload, select in article and profile, multi-selection, Facebook graphic source, archive/restore. Do not mark production accepted until confirmed. Static/external images, videos, and private attachments remain outside this raster catalogue.
+
+Gallery ordering is persisted per gallery; arrows exchange adjacent visible entries, after normalizing the existing order. The library picker and gallery views use the same stored order. Browser E2E and production rollout remain acceptance gates.

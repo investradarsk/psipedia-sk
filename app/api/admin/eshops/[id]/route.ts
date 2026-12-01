@@ -1,3 +1,4 @@
+import { adminMediaIdentity } from "@/lib/admin-media-library";
 import { acknowledgeAdminPublication } from "@/lib/admin-record-lifecycle";
 import { getAdminEntityReview, setAdminEntityReviewed } from "@/lib/admin-entity-review-store";
 import { env } from "cloudflare:workers";
@@ -58,7 +59,7 @@ export async function PUT(request: Request, { params }: Props) {
     if(body.reviewOnSave===true)await setAdminEntityReviewed("ESHOP",id,true,auth.user.email);
     const db=(env as unknown as {DB?:D1Database}).DB;
     if(db&&shop.status==="published"&&before.status!=="published")await acknowledgeAdminPublication(db,"eshops",shop.id,shop.status);
-    if (before.logoKey && before.logoKey !== shop.logoKey) {
+    if (before.logoKey && !adminMediaIdentity(before.logoKey) && before.logoKey !== shop.logoKey) {
       const bucket = (env as unknown as UploadBindings).BUCKET;
       if (bucket) await bucket.delete(before.logoKey).catch(() => undefined);
     }

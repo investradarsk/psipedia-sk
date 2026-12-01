@@ -47,7 +47,7 @@ export function assert0139NotAlreadyApplied(targetMigration,targetApplied){
 // 0153 is eligible ONLY for a protected owner-dispatched D1 migration.
 // 0154 and 0157 are additive manual Facebook checklists; each requires the same owner-dispatched protected process.
 export const PREPARED_PRODUCTION_TARGETS = Object.freeze([]);
-// 0158–0185 are not selectable through the generic production migration runner.
+// 0158–0187 are not selectable through the generic production migration runner.
 // 0169 was installed via isolated owner dispatch; 0170 requires its own guarded cutover.
 export const UNACTIVATED_PRODUCTION_TARGETS = Object.freeze([
   "0158_admin_directory_list_indexes.sql",
@@ -79,6 +79,8 @@ export const UNACTIVATED_PRODUCTION_TARGETS = Object.freeze([
   "0183_notion_v3_eshop_lifecycle.sql",
   "0184_notion_v3_webhook_deletion.sql",
   "0185_notion_v3_discovery_cursor.sql",
+  "0186_admin_media_library.sql",
+  "0187_facebook_image_galleries.sql",
 ]);
 export const APPROVED_0151_SHA256 = PINNED_SHA256_0151;
 export function assertApproved0151Target(databaseName, sha256) {

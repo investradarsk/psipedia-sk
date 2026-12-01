@@ -165,7 +165,7 @@ test("automatic related candidates are no longer injected into the article body"
   assert.doesNotMatch(detail, /SÚVISIACI ČLÁNOK|className=\{styles\.midRelated\}/);
   assert.match(
     detail,
-    /const \{ contentBlocks, sourceBlocks, hasManualSourceSection \} = planArticleSourceDisplay\(publicBlocks\)/,
+    /const \{ contentBlocks, manualBlocks, sourceBlocks, sourceCount \} = planCollapsibleArticleSources\(publicBlocks\)/,
   );
   assert.match(
     detail,
@@ -175,11 +175,11 @@ test("automatic related candidates are no longer injected into the article body"
   assert.match(blocks, /block\.type === "related"/);
 });
 test("editor-authored related blocks stay in body flow while sources remain at the article end", () => {
-  assert.match(detail, /planArticleSourceDisplay\(publicBlocks\)/);
+  assert.match(detail, /planCollapsibleArticleSources\(publicBlocks\)/);
   assert.doesNotMatch(detail, /block\.type !== "source" && block\.type !== "related"/);
   assert.match(
     detail,
-    /sourceHeading=\{hasManualSourceSection/,
+    /data-article-sources/,
   );
   const body = indexOfOrFail(
     detail,
@@ -188,7 +188,7 @@ test("editor-authored related blocks stay in body flow while sources remain at t
   );
   const sources = indexOfOrFail(
     detail,
-    "<ArticleBlocks blocks={sourceBlocks} promoUtcDay={discovery.utcDay}",
+    "<details className={styles.sourceDetails} data-article-sources>",
     "sources are missing",
   );
   assert.ok(body < sources);
@@ -450,7 +450,7 @@ test("save and share remain available in header and at article end", () => {
 });
 
 test("TOC stays deterministic, H2-only, collapsible and accessible with anchor links", () => {
-  assert.match(detail, /articleBlockHeadings\(publicBlocks\)/);
+  assert.match(detail, /articleBlockHeadings\(contentBlocks\)/);
   assert.match(
     detail,
     /const tocHeadings = headings\.filter\(\(heading\) => heading\.level === 2\)/,

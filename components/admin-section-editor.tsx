@@ -1,5 +1,6 @@
 "use client";
 
+import type { AdminImageInput } from "@/lib/admin-media-selection";
 import Link from "next/link";
 import { useMemo, useState, useSyncExternalStore } from "react";
 import { arrayMove } from "@dnd-kit/sortable";
@@ -110,7 +111,7 @@ export function AdminSectionEditor({
     setError("");
   }
 
-  async function uploadSubpageImage(sectionSlug: string, subIndex: number, file: File) {
+  async function uploadSubpageImage(sectionSlug: string, subIndex: number, file: AdminImageInput) {
     const subpage = sections.find((item) => item.slug === sectionSlug)?.subpages[subIndex];
     if (!subpage || saving || uploading) return;
     const uploadKey = `${sectionSlug}:${subIndex}`;

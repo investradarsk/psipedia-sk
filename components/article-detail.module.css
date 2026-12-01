@@ -1135,3 +1135,84 @@
 .sidebar {
   font-size: var(--ps-type-compact, .875rem);
 }
+
+
+/* Compact, server-rendered bibliography disclosure, shared by every article. */
+.sourceDetails {
+  margin-block: 32px 0;
+  border: 1px solid rgba(23, 75, 56, 0.18);
+  border-radius: 14px;
+  background: #f7f2e9;
+  color: var(--forest);
+  min-width: 0;
+  font-family: var(--ps-font-body);
+}
+.sourceSummary {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 64px;
+  padding: 14px 18px;
+  list-style: none;
+  cursor: pointer;
+  border-radius: 14px;
+}
+.sourceSummary::-webkit-details-marker { display: none; }
+.sourceSummary > svg { flex: none; }
+.sourceSummaryText { display: grid; flex: 1; min-width: 0; gap: 2px; }
+.sourceSummaryText > strong {
+  font-family: var(--ps-font-heading);
+  font-size: 1.15rem;
+  font-weight: 600;
+  line-height: 1.3;
+}
+.sourceSummaryText > small {
+  color: var(--muted);
+  font-size: 0.77rem;
+  line-height: 1.45;
+}
+.sourceSummary::after {
+  content: "";
+  flex: none;
+  width: 8px;
+  height: 8px;
+  margin-right: 3px;
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  transform: rotate(45deg);
+  transition: transform 160ms ease;
+}
+.sourceDetails[open] > .sourceSummary::after { transform: rotate(225deg); }
+.sourceSummary:focus-visible {
+  outline: 3px solid var(--brand-focus, var(--coral-dark));
+  outline-offset: 3px;
+}
+.sourceContent {
+  margin: 0 18px;
+  padding: 14px 0 18px;
+  border-top: 1px solid rgba(23, 75, 56, 0.14);
+  overflow-wrap: anywhere;
+}
+.readingShell .sourceContent :global(.article-blocks),
+.readingShell .sourceContent :global(.article-blocks p),
+.readingShell .sourceContent :global(.article-blocks li),
+.readingShell .sourceContent :global(.article-blocks ul),
+.readingShell .sourceContent :global(.article-blocks ol) {
+  font-size: 0.85rem;
+  line-height: 1.55;
+}
+.readingShell .sourceContent :global(.article-block-sources) {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .sourceDetails[open] > .sourceContent { animation: sourceReveal 160ms ease-out; }
+  @keyframes sourceReveal {
+    from { opacity: 0; transform: translateY(-3px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sourceSummary::after { transition: none; }
+}

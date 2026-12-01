@@ -4,6 +4,7 @@ import { stripTypeScriptTypes } from "node:module";
 import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
 import vm from "node:vm";
+import {adminMediaIdentity} from "../lib/admin-media-library.ts";
 
 // Execute the production PUT and updateManagedArticle functions against real
 // SQLite. In particular, the race is injected after the route's initial read
@@ -142,6 +143,7 @@ function createHarness(status, injectConcurrentWrite = null) {
     parsedId: async () => 7,
     env: { BUCKET: { async delete(key) { deletes.push(key); } } },
     articleBlockImageKeys: () => [],
+    adminMediaIdentity,
     orphanedArticleMediaKeys: (previous, current) =>
       [...new Set(previous)].filter((key) => key && !current.includes(key)),
     isArticlePublishIntegrityError: () => false,

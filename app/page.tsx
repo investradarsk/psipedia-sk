@@ -46,6 +46,7 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import Link from "next/link";
 import styles from "./home-v2.module.css";
+import ageStyles from "@/components/dog-age-section.module.css";
 
 // Site-level positioning: the homepage is a portal, not the landing for individual services.
 const homepageSearchDescription =
@@ -408,7 +409,7 @@ async function HomeBelowHero({
       />
 
       <section className="section shell home-utility-section" data-home-calculator>
-        <div className="calculator-section">
+        <div className={`calculator-section ${ageStyles.frame}`}>
           <div className="calculator-intro">
             <span className="eyebrow eyebrow--light">Psí vek bez násobilky</span>
             <h2>Koľko „ľudských rokov“ má tvoj pes?</h2>

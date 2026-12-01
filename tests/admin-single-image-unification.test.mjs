@@ -7,6 +7,8 @@ const read=p=>readFileSync(new URL("../"+p,import.meta.url),"utf8");
 test("shared image adapter accepts File and native event, and clears selection",()=>{
   const photo={name:"dog.webp",type:"image/webp"};
   assert.equal(adminSelectedImage(photo),photo);
+  const library={kind:"library",key:"articles/2026/a.webp"};
+  assert.equal(adminSelectedImage(library),library);
   const event={target:{files:[photo],value:"selected"}};
   assert.equal(adminSelectedImage(event),photo);
   assert.equal(event.target.value,"");
@@ -48,7 +50,7 @@ test("canonical owners use one single-image component while keeping their upload
   }
   const adopt=read("components/admin-adoption-editor-details.tsx");
   assert.match(adopt,/AdminSingleImageUpload/);
-  assert.match(adopt,/onUpload: \(event: File \| ChangeEvent<HTMLInputElement>\)/);
+  assert.match(adopt,/onUpload: \(event: AdminImageInput \| ChangeEvent<HTMLInputElement>\)/);
   const article=read("components/admin-article-editor.tsx");
   assert.match(article,/onFile=\{uploadOgImage\}/);
   assert.match(article,/onFile=\{uploadImage\}/);

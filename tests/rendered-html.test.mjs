@@ -844,7 +844,11 @@ renderedTest("renders article freshness and expert sources", async () => {
   assert.equal(response.status, 200);
   const html = await response.text();
   assert.match(html, /Aktualizované/);
-  assert.match(html, /Odborné zdroje/);
+  assert.match(html, /Zdroje a literatúra/);
+  const sourcesDisclosure = html.match(/<details\b[^>]*\bdata-article-sources(?:="[^"]*")?[^>]*>/);
+  assert.ok(sourcesDisclosure, "Sources must render in a native disclosure");
+  assert.doesNotMatch(sourcesDisclosure[0], /\sopen(?:[\s=>])/);
+  assert.match(html, /2 použité zdroje/);
   assert.match(html, /<nav[^>]*aria-label="Obsah článku"/);
   assert.doesNotMatch(html, /<details[^>]*><summary>Obsah článku<\/summary>/);
   assert.match(html, /Ďalšie články k téme/);

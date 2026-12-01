@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
-import { planArticleSourceDisplay } from "../lib/article-source-dedup.ts";
+import { planArticleSourceDisplay, planCollapsibleArticleSources } from "../lib/article-source-dedup.ts";
 
 test("bibliography links already in the article are not rendered twice", () => {
   const duplicateUrl = "https://pubmed.ncbi.nlm.nih.gov/35883300/";
@@ -41,6 +41,49 @@ test("a plain article section mentioning a source URL is not treated as a biblio
   ]);
   assert.equal(plan.sourceBlocks.length, 1);
   const detail = readFileSync(new URL("../components/article-detail.tsx", import.meta.url), "utf8");
-  assert.match(detail, /planArticleSourceDisplay\(blocks\)/);
-  assert.match(detail, /sourceHeading=\{hasManualSourceSection/);
+  assert.match(detail, /planCollapsibleArticleSources\(publicBlocks\)/);
+  assert.match(detail, /data-article-sources/);
+});
+
+
+test("public bibliography merges manual and structured sources, without changing body or input", () => {
+  const input = [
+    { id: "body", type: "h2", text: "Výcvik" },
+    { id: "p", type: "text", content: "Obsah." },
+    { id: "heading", type: "h2", text: "Použité zdroje:" },
+    { id: "list", type: "bullet-list", items: ["[A](https://a.example/)", "[B](https://b.example/)"] },
+    { id: "duplicate", type: "source", label: "A", url: "https://a.example" },
+    { id: "extra", type: "source", label: "C", url: "https://c.example" },
+    { id: "related", type: "related", title: "Ďalšie čítanie", href: "/clanky" },
+    { id: "next", type: "h2", text: "Záver" },
+    { id: "last", type: "text", content: "Záver." },
+  ];
+  const before = JSON.stringify(input);
+  const plan = planCollapsibleArticleSources(input);
+  assert.deepEqual(plan.contentBlocks.map(block => block.id), ["body", "p", "related", "next", "last"]);
+  assert.deepEqual(plan.manualBlocks.map(block => block.id), ["list"]);
+  assert.deepEqual(plan.sourceBlocks.map(block => block.id), ["extra"]);
+  assert.equal(plan.sourceCount, 3);
+  assert.equal(JSON.stringify(input), before);
+});
+
+test("rich-text bibliography deduplicates link marks and counts list items", () => {
+  const input = [
+    { id: "heading", type: "h3", text: "Zdroje a literatúra" },
+    { id: "text", type: "text", content: "A B", richText: { version: 2, type: "doc", content: [
+      { type: "bulletList", items: [[{ type: "text", text: "A", marks: [{ type: "link", href: "https://a.example/" }] }], [{ type: "text", text: "B" }]] }
+    ] } },
+    { id: "dup", type: "source", label: "A", url: "https://a.example" },
+  ];
+  const plan = planCollapsibleArticleSources(input);
+  assert.equal(plan.sourceCount, 2);
+  assert.equal(plan.sourceBlocks.length, 0);
+});
+
+test("empty or invalid sources do not render a disclosure", () => {
+  const plan = planCollapsibleArticleSources([
+    { id: "h", type: "h2", text: "Zdroje" },
+    { id: "s", type: "source", label: "Invalid", url: "javascript:alert(1)" },
+  ]);
+  assert.equal(plan.sourceCount, 0);
 });
