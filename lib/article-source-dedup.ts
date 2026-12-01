@@ -52,3 +52,83 @@ export function planArticleSourceDisplay(blocks: ArticleBlock[]): {
     hasManualSourceSection,
   };
 }
+
+
+/** Public-only bibliography projection. Keep the editor's existing projection unchanged. */
+export function planCollapsibleArticleSources(blocks: ArticleBlock[]) {
+  const contentBlocks: ArticleBlock[] = [];
+  const manualBlocks: ArticleBlock[] = [];
+  const structured: SourceBlock[] = [];
+  const citedUrls = new Set<string>();
+  let inBibliography = false;
+  let manualCount = 0;
+  const isSourceHeading = (value: string) => {
+    const heading = value.normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+      .toLocaleLowerCase("sk").replace(/\s+/g, " ").trim().replace(/:$/, "").trim();
+    return sourceHeading(value) || [
+      "zdroje", "odborne zdroje", "odborne a povodne zdroje", "pouzite zdroje",
+      "zdroje a literatura", "zdroje a odkazy", "pouzita literatura",
+      "literatura", "referencie", "zdroje informacii", "pouzite a odborne zdroje",
+    ].includes(heading);
+  };
+  const rememberUrls = (value: string) => {
+    for (const match of value.matchAll(/https?:\/\/[^\s)\]]+/g)) citedUrls.add(urlKey(match[0]));
+  };
+  for (const block of blocks) {
+    if (block.type === "source") {
+      structured.push(block);
+      continue;
+    }
+    if (block.type === "h2" || block.type === "h3") {
+      inBibliography = isSourceHeading(block.text);
+      if (!inBibliography) contentBlocks.push(block);
+      continue;
+    }
+    // Never hide promos, related articles, media or other unrelated blocks.
+    if (!inBibliography || (block.type !== "text" && block.type !== "bullet-list" && block.type !== "numbered-list")) {
+      contentBlocks.push(block);
+      continue;
+    }
+    if (block.type === "bullet-list" || block.type === "numbered-list") {
+      const entries = block.items.filter(item => item.trim());
+      if (!entries.length) continue;
+      manualCount += entries.length;
+      entries.forEach(rememberUrls);
+    } else if (block.type === "text") {
+      if (!block.content.trim()) continue;
+      rememberUrls(block.content);
+      if (block.richText?.content.length) {
+        for (const node of block.richText.content) {
+          const entries = "items" in node ? node.items : [node.content];
+          for (const entry of entries) {
+            if (!entry.some(part => part.type === "text" && part.text.trim())) continue;
+            manualCount += 1;
+            for (const part of entry) {
+              if (part.type !== "text") continue;
+              for (const mark of part.marks ?? []) {
+                if (mark.type === "link") citedUrls.add(urlKey(mark.href));
+              }
+            }
+          }
+        }
+      } else {
+        manualCount += block.content.split(/\r?\n/).filter(line => line.trim()).length;
+      }
+    }
+    manualBlocks.push(block);
+  }
+  const sourceBlocks = structured.filter(source => {
+    if (!source.label.trim()) return false;
+    let validUrl = false;
+    try {
+      const url = new URL(source.url);
+      validUrl = url.protocol === "http:" || url.protocol === "https:";
+    } catch { /* note-only sources may still be useful */ }
+    if (!validUrl && !source.note?.trim()) return false;
+    const key = urlKey(source.url);
+    if (validUrl && citedUrls.has(key)) return false;
+    if (validUrl) citedUrls.add(key);
+    return true;
+  });
+  return { contentBlocks, manualBlocks, sourceBlocks, sourceCount: manualCount + sourceBlocks.length };
+}
