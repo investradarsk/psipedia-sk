@@ -382,7 +382,7 @@ export function AdminFacebookGraphicEditor({
     </div>
     <div className={styles.layout} data-admin-graphic-layout>
       <nav className={styles.toolRail} aria-label="Nástroje grafického editora">
-        {([{id:"templates",label:"Šablóny",icon:"▦"},{id:"photo",label:"Fotografia",icon:"▧"},{id:"text",label:"Text",icon:"T"},{id:"background",label:"Pozadie",icon:"◐"},{id:"logo",label:"Logo",icon:"◇"}] as const).map(item=>
+        {([{id:"templates",label:"Šablóny",icon:"▦"},{id:"photo",label:"Fotografia",icon:"▧"},{id:"text",label:"Text",icon:"T"},{id:"background",label:"Pozadie",icon:"◐"},{id:"logo",label:"Logo",icon:"◇"}] as const).filter(item=>selectedTemplate!=="profile"||item.id!=="background").map(item=>
           <button key={item.id} type="button" aria-pressed={tool===item.id} disabled={busy}
             onClick={()=>setTool(item.id)}><span aria-hidden="true">{item.icon}</span>{item.label}</button>)}
       </nav>
@@ -397,6 +397,14 @@ export function AdminFacebookGraphicEditor({
               }}>
               <strong>{item.name}</strong><small>{item.description}</small>
             </button>)}</div>
+          {selectedTemplate!=="profile"&&<div className={styles.dual}>
+            <label>Formát <select value={settings.format} onChange={e => set("format", e.target.value as Format)}>
+              <option value="portrait">Facebook príspevok 4:5 (1080 × 1350)</option>
+              <option value="square">Štvorec 1:1 (1080 × 1080)</option>
+              <option value="story">Príbeh 9:16 (1080 × 1920)</option>
+            </select></label>
+            <label className={styles.check}><input type="checkbox" checked={settings.showBrand} onChange={e => set("showBrand", e.target.checked)} />Zobraziť logo Psipedia</label>
+          </div>}
         </fieldset>
         {selectedTemplate==="profile"&&<fieldset disabled={busy} data-panel="text">
           <legend>2. Údaje predstavovaného profilu</legend>
@@ -523,7 +531,7 @@ export function AdminFacebookGraphicEditor({
           </div>
         </fieldset>}
         {selectedTemplate!=="profile"&&<fieldset disabled={busy} data-panel="text">
-          <legend>3. Uprav nadpis</legend>
+          <legend>Text a formát</legend>
           <p className={styles.hint}>Nadpis môžeš presunúť priamo v náhľade. Ťahaním rohov meníš jeho veľkosť.</p>
           <label>Nadpis príspevku<textarea ref={titleRef} rows={4} maxLength={160} value={settings.title} onChange={e => set("title", e.target.value)} /></label>
           <button type="button" className={styles.toolButton} onMouseDown={e=>e.preventDefault()} onClick={()=>{
@@ -548,14 +556,6 @@ export function AdminFacebookGraphicEditor({
           <div className={styles.dual}>
             <label>Veľkosť písma <input type="range" min="38" max="104" value={settings.fontSize} onChange={e => set("fontSize", Number(e.target.value))} /></label>
             <label>Zvislá pozícia nadpisu <input type="range" min="0" max="100" step="1" value={settings.headlineY} onChange={e => set("headlineY", Number(e.target.value))} /></label>
-          </div>
-          <div className={styles.dual}>
-            <label>Formát <select value={settings.format} onChange={e => set("format", e.target.value as Format)}>
-              <option value="portrait">Facebook príspevok 4:5 (1080 × 1350)</option>
-              <option value="square">Štvorec 1:1 (1080 × 1080)</option>
-              <option value="story">Príbeh 9:16 (1080 × 1920)</option>
-            </select></label>
-            <label className={styles.check}><input type="checkbox" checked={settings.showBrand} onChange={e => set("showBrand", e.target.checked)} />Zobraziť logo Psipedia</label>
           </div>
         </fieldset>}
         {selectedTemplate!=="profile"&&<fieldset disabled={busy} data-panel="background">
@@ -603,7 +603,7 @@ export function AdminFacebookGraphicEditor({
           <p className={styles.hint}>Logo ostáva v bezpečných okrajoch. Môžeš ho tiež úplne vypnúť v nastaveniach nadpisu.</p>
         </fieldset>}
       </div>
-      <div data-admin-graphic-preview className={[styles.previewSide,selectedTemplate==="profile"?styles.profilePreviewSide:"",
+      <div data-admin-graphic-preview data-format={selectedTemplate==="profile"?"portrait":settings.format} className={[styles.previewSide,selectedTemplate==="profile"?styles.profilePreviewSide:"",
         fullPreview?styles.previewFullscreen:""].filter(Boolean).join(" ")}>
         <div className={styles.previewToolbar>
           <strong>Živý náhľad grafiky</strong>
