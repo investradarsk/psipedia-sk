@@ -400,6 +400,9 @@ export function AdminFacebookGraphicEditor({
     finally { setBusy(false); }
   }
 
+  const previewClassName=[styles.previewSide,selectedTemplate==="profile"?styles.profilePreviewSide:"",fullPreview?styles.previewFullscreen:""].filter(Boolean).join(" ");
+  const previewFormat=selectedTemplate==="profile"?"portrait":settings.format;
+  const togglePreview=()=>setFullPreview(value=>!value);
   return <section className={styles.editor} aria-label="Grafický editor Facebook obrázkov" data-admin-content-module="facebook-graphic-editor">
     <div className={styles.top}>
       <div><h3>Grafický editor Psipedia</h3><p>Všetky šablóny sú dostupné pre každý príspevok. Vyberáš si sám.</p></div>
@@ -692,11 +695,10 @@ export function AdminFacebookGraphicEditor({
           <button type="button" className={styles.toolButton} onClick={()=>addText()}>+ Pridať text</button>
         </fieldset>}
       </div>
-      <div data-admin-graphic-preview data-format={selectedTemplate==="profile"?"portrait":settings.format} className={[styles.previewSide,selectedTemplate==="profile"?styles.profilePreviewSide:"",
-        fullPreview?styles.previewFullscreen:""].filter(Boolean).join(" ")}>
+      <div data-admin-graphic-preview data-format={previewFormat} className={previewClassName}>
         <div className={styles.previewToolbar>
           <strong>Živý náhľad grafiky</strong>
-          <button type="button" onClick={()=>setFullPreview(value=>!value)}>
+          <button type="button" onClick={togglePreview}>
             {fullPreview?"Zavrieť celý náhľad":"Zväčšiť náhľad"}
           </button>
         </div>
