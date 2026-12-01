@@ -1,5 +1,5 @@
 import type { EditableSeo } from "./content-seo.ts";
-import type { ReconciliationValue } from "./notion-bulk-reconciliation.ts";
+type ReconciliationValue = string | number | boolean | null;
 
 export const notionSeoPropertyNames = {
   events: {

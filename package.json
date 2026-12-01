@@ -14,7 +14,7 @@
     "deploy:staging": "npm run build && wrangler deploy",
     "start": "WRANGLER_LOG_PATH=.wrangler/wrangler.log vinext start",
     "config:check": "node --experimental-strip-types scripts/check-config-contract.mjs",
-    "test:config": "node --experimental-strip-types --test tests/config-contract.test.mjs",
+    "test:config": "node --experimental-strip-types --test tests/config-contract.test.mjs tests/admin-profile-editor-href.test.mjs",
     "test:functional-audit": "node --experimental-strip-types --test tests/http-response-security.test.mjs tests/admin-pwa.test.mjs tests/home-magazine-accessibility.test.mjs",
     "test:outreach-foundation": "node --experimental-strip-types --test tests/outreach-foundation.test.mjs",
     "test:ai-referral": "node --experimental-strip-types --test tests/ai-referral.test.mjs",
