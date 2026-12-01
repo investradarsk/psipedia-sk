@@ -341,3 +341,23 @@ test("Gallery staging failure never submits the feed",async()=>{
  }),/META_HTTP_429/);
  assert.equal(calls,2);
 });
+
+test("Scheduled gallery is claimed once and published as one feed post",async()=>{
+ const f=fixture();
+ try{
+   f.sqlite.exec("ALTER TABLE facebook_image_posts ADD COLUMN gallery_keys_json TEXT NOT NULL DEFAULT '[]'");
+   f.add(1,"APPROVED");
+   const cover=f.post(1).image_key,second="facebook-images/2030/def.png";
+   f.sqlite.prepare("UPDATE facebook_image_posts SET gallery_keys_json=? WHERE id=?").run(JSON.stringify([cover,second]),id(1));
+   await setPublisherEnabled(f.db,true,"admin");
+   const calls=[];
+   const galleryBindings={...bindings,BUCKET:{head:async()=>({httpMetadata:{contentType:"image/png"}})}};
+   const fetcher=async(url,options)=>{calls.push(url);return Response.json({id:calls.length===3?"123456789012345_12345":String(100+calls.length)});};
+   const result=await runFacebookImagePublishSweep({db:f.db,bindings:galleryBindings,now,fetcher});
+   assert.equal(result.published,1);
+   assert.equal(calls.length,3);
+   assert.equal(f.post(1).facebook_post_id,"123456789012345_12345");
+   await runFacebookImagePublishSweep({db:f.db,bindings:galleryBindings,now,fetcher});
+   assert.equal(calls.length,3);
+ }finally{f.close();}
+});
