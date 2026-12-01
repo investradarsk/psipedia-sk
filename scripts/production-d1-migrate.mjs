@@ -2086,15 +2086,17 @@ function assertPartnerNewProfileSchema(schema) {
   );
 }
 
-function assertPartnerEventsSchema(schema) {
+function assertPartnerEventsSchema(schema, historicalProfileSync = true) {
   const names = objectMap(schema.objects);
   invariant(names.get("partner_event_submission_metadata")?.type === "table", "Missing partner_event_submission_metadata table");
   for (const index of PARTNER_EVENT_INDEXES) invariant(names.get(index)?.type === "index", `Missing partner event index: ${index}`);
-  const columnNames = new Set(schema.eventNotionSyncColumns.map((column) => String(column.name)));
-  invariant(columnNames.has("inbound_locked_at"), "event_notion_sync.inbound_locked_at is missing");
-  invariant(columnNames.has("inbound_lock_reason"), "event_notion_sync.inbound_lock_reason is missing");
-  const syncSql = String(names.get("event_notion_sync")?.sql ?? "");
-  invariant(syncSql.includes("inbound_lock_reason") && syncSql.includes("PARTNER_MODERATION"), "event_notion_sync inbound lock signature is incomplete");
+  if (historicalProfileSync) {
+    const columnNames = new Set(schema.eventNotionSyncColumns.map((column) => String(column.name)));
+    invariant(columnNames.has("inbound_locked_at"), "event_notion_sync.inbound_locked_at is missing");
+    invariant(columnNames.has("inbound_lock_reason"), "event_notion_sync.inbound_lock_reason is missing");
+    const syncSql = String(names.get("event_notion_sync")?.sql ?? "");
+    invariant(syncSql.includes("inbound_lock_reason") && syncSql.includes("PARTNER_MODERATION"), "event_notion_sync inbound lock signature is incomplete");
+  }
   assertPartnerNotificationAuditSchema(
     schema,
     ["EVENT_SUBMITTED", "EVENT_CREATED", "EVENT_LINKED_EXISTING", "EVENT_CHANGE_APPROVED", "EVENT_REJECTED"],
@@ -2958,13 +2960,21 @@ export function assertRolloutChainSchema(schema, targetMigration) {
 }
 
 
+// 0185 is the final migration in the old profile-sync era. Historical
+// migration verification remains exact; later targets do not require retired
+// profile-only objects to be recreated on an already cleaned D1 schema.
+export function requiresHistoricalProfileSyncSchema(targetMigration) {
+  return migrationIndex(targetMigration) <= 185;
+}
+
 function assertTargetSchema(schema, targetMigration) {
+  const historicalProfileSync = requiresHistoricalProfileSyncSchema(targetMigration);
   assertFoundationSchema(schema);
   if (migrationIndex(targetMigration) >= 63) assertPartnerClaimsSchema(schema);
   if (migrationIndex(targetMigration) >= 64) assertGeoFoundationSchema(schema);
   if (migrationIndex(targetMigration) >= 65) assertPartnerProfileChangesSchema(schema);
   if (migrationIndex(targetMigration) >= 66) assertPartnerNewProfileSchema(schema);
-  if (migrationIndex(targetMigration) >= 67) assertPartnerEventsSchema(schema);
+  if (migrationIndex(targetMigration) >= 67) assertPartnerEventsSchema(schema, historicalProfileSync);
   if (migrationIndex(targetMigration) >= 68) assertPartnerCommercialSchema(schema);
   if (migrationIndex(targetMigration) >= 69) assertPartnerContactProfileSchema(schema);
   if (migrationIndex(targetMigration) >= 70) assertPartnerMultimethodAuthSchema(schema);
@@ -2986,17 +2996,17 @@ function assertTargetSchema(schema, targetMigration) {
   if (migrationIndex(targetMigration) >= 95) assertAutomationCalendarScheduleSchema(schema);
   if (migrationIndex(targetMigration) >= 96) assertAutomationUpdateReviewSchema(schema);
   if (migrationIndex(targetMigration) >= 97) assertAutomationOperationsSchema(schema);
-  if (migrationIndex(targetMigration) >= 98) assertDirectoryNotionSyncSchema(schema);
+  if (historicalProfileSync && migrationIndex(targetMigration) >= 98) assertDirectoryNotionSyncSchema(schema);
   if (migrationIndex(targetMigration) >= 99) assertMediaSourceQualitySchema(schema);
   if (migrationIndex(targetMigration) >= 100) assertEshopRatingSchema(schema);
   if (migrationIndex(targetMigration) >= 101) assertEshopProfilePresentationSchema(schema);
-  if (migrationIndex(targetMigration) >= 102) assertEshopNotionSyncSchema(schema);
+  if (historicalProfileSync && migrationIndex(targetMigration) >= 102) assertEshopNotionSyncSchema(schema);
   if (migrationIndex(targetMigration) >= 103) assertAdminEntityReviewSchema(schema);
   if (migrationIndex(targetMigration) >= 104) assertArticleTopicSchema(schema);
   if (migrationIndex(targetMigration) >= 105) assertArticlePopularitySchema(schema);
   if (migrationIndex(targetMigration) >= 106) assertSectionVisualSchema(schema);
   if (migrationIndex(targetMigration) >= 107) assertSectionHeroConfigSchema(schema);
-  if (migrationIndex(targetMigration) >= 108) assertNotionEventsHelpBidirectionalSchema(schema);
+  if (historicalProfileSync && migrationIndex(targetMigration) >= 108) assertNotionEventsHelpBidirectionalSchema(schema);
   if (migrationIndex(targetMigration) >= 109) assertDynamicEntityIdentitySchema(schema);
   if (migrationIndex(targetMigration) >= 110) assertAutomationSourceProviderUsageSchema(schema);
   if (migrationIndex(targetMigration) >= 111) assertAutomationSourceProviderDiagnosticsSchema(schema);
@@ -3026,7 +3036,7 @@ function assertTargetSchema(schema, targetMigration) {
   if (migrationIndex(targetMigration) >= 137) assertMediaReview0137Schema(schema);
   if (migrationIndex(targetMigration) >= 138) assertArticleOutbox0138Schema(schema);
   if (migrationIndex(targetMigration) >= 139) assertServicesV3Auto0139Schema(schema);
-  if (migrationIndex(targetMigration) >= 140) assertDirectoryServiceNotionRelations0140Schema(schema);
+  if (historicalProfileSync && migrationIndex(targetMigration) >= 140) assertDirectoryServiceNotionRelations0140Schema(schema);
   if (migrationIndex(targetMigration) >= 141) assertQualityMissingHourly0141Schema(schema);
   if (migrationIndex(targetMigration) >= 142) assertQualityMissingScanOutcomes0142Schema(schema);
   if (migrationIndex(targetMigration) >= 143) assertQualityManual0143Schema(schema);
@@ -3038,8 +3048,8 @@ function assertTargetSchema(schema, targetMigration) {
   if (migrationIndex(targetMigration) >= 149) assertBuiltinCatalogOverrides0149Schema(schema);
   if (migrationIndex(targetMigration) >= 151) assertContentHistory0151Schema(schema);
   if (migrationIndex(targetMigration) >= 152) assertVisualLibrary0152Schema(schema);
-  if (migrationIndex(targetMigration) >= 153) assertProfileFieldBaseline0153Schema(schema);
-  if (migrationIndex(targetMigration) >= 156) assertManualTransfer0156Schema(schema);
+  if (historicalProfileSync && migrationIndex(targetMigration) >= 153) assertProfileFieldBaseline0153Schema(schema);
+  if (historicalProfileSync && migrationIndex(targetMigration) >= 156) assertManualTransfer0156Schema(schema);
   if (migrationIndex(targetMigration) >= 157) assertFacebookWeeklyPlan0157Schema(schema);
 }
 
@@ -3545,6 +3555,7 @@ export function assertRevisionHistory0151Prerequisite(schema) {
 
 function targetState(history, schema, targetMigration, expectedHistory) {
   const targetIndex = migrationIndex(targetMigration);
+  const historicalProfileSync = requiresHistoricalProfileSyncSchema(targetMigration);
   if (targetIndex >= 152) assertRevisionHistory0151Prerequisite(schema);
   const historyNames = history.map((row) => String(row.name));
   const historyState = validateProductionTargetHistory(historyNames, expectedHistory, targetMigration);
@@ -3560,7 +3571,7 @@ function targetState(history, schema, targetMigration, expectedHistory) {
     assertServicesV3Auto0139Prerequisites(schema);
   }
   // The missing-data automation requires the real 0140 relation schema before 0141.
-  if (targetIndex >= 141) assertDirectoryServiceNotionRelations0140Schema(schema);
+  if (historicalProfileSync && targetIndex >= 141) assertDirectoryServiceNotionRelations0140Schema(schema);
   if (targetIndex >= 142) assertQualityMissingHourly0141Schema(schema);
   if (targetIndex >= 144) assertQualityManual0143Schema(schema);
   if (targetIndex >= 151) assertContentHistory0151Prerequisites(schema);
@@ -3572,7 +3583,7 @@ function targetState(history, schema, targetMigration, expectedHistory) {
     if (targetIndex > 64) assertGeoFoundationSchema(schema);
     if (targetIndex > 65) assertPartnerProfileChangesSchema(schema);
     if (targetIndex > 66) assertPartnerNewProfileSchema(schema);
-    if (targetIndex > 67) assertPartnerEventsSchema(schema);
+    if (targetIndex > 67) assertPartnerEventsSchema(schema, historicalProfileSync);
     if (targetIndex > 68) assertPartnerCommercialSchema(schema);
     if (targetIndex > 69) assertPartnerAuthCompatibilitySchema(schema);
     if (targetIndex > 70) {
@@ -3589,13 +3600,13 @@ function targetState(history, schema, targetMigration, expectedHistory) {
     }
     if (targetIndex > 100) assertEshopRatingSchema(schema);
     if (targetIndex > 101) assertEshopProfilePresentationSchema(schema);
-    if (targetIndex > 102) assertEshopNotionSyncSchema(schema);
+    if (historicalProfileSync && targetIndex > 102) assertEshopNotionSyncSchema(schema);
     if (targetIndex > 103) assertAdminEntityReviewSchema(schema);
     if (targetIndex > 104) assertArticleTopicSchema(schema);
     if (targetIndex > 105) assertArticlePopularitySchema(schema);
     if (targetIndex > 106) assertSectionVisualSchema(schema);
     if (targetIndex > 107) assertSectionHeroConfigSchema(schema);
-    if (targetIndex > 108) assertNotionEventsHelpBidirectionalSchema(schema);
+    if (historicalProfileSync && targetIndex > 108) assertNotionEventsHelpBidirectionalSchema(schema);
     if (targetIndex > 109) assertDynamicEntityIdentitySchema(schema);
     if (targetIndex > 115) {
       assertGeminiRejectionSchema(schema);

@@ -35,6 +35,7 @@ import {
   assertManualTransfer0156Schema,
   OBJECTS_0156,
   validateProductionTargetHistory,
+  requiresHistoricalProfileSyncSchema,
 } from "../scripts/production-d1-migrate.mjs";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -1662,4 +1663,37 @@ test("0156 schema guard rejects a damaged report contract without bypassing othe
       /0156 per-field report contract drift/,
     );
   } finally { db.close(); }
+});
+
+
+test("historical profile sync schema requirements end at the retired migration chain", () => {
+  assert.equal(requiresHistoricalProfileSyncSchema("0067_partner_events.sql"), true);
+  assert.equal(requiresHistoricalProfileSyncSchema("0156_notion_manual_transfer_jobs.sql"), true);
+  assert.equal(requiresHistoricalProfileSyncSchema("0185_notion_v3_discovery_cursor.sql"), true);
+  assert.equal(requiresHistoricalProfileSyncSchema("0186_future_content_migration.sql"), false);
+});
+
+test("current profile runtime has no dependency on the retired SQL mapping tables", async () => {
+  const candidates = ["notion_manual_transfer_field_results","notion_manual_transfer_items","notion_manual_transfer_runs","notion_directory_admin_edit_intent","notion_event_admin_edit_intent","notion_help_admin_edit_intent","notion_help_admin_writeback_outbox","notion_unified_admin_field_edits","notion_unified_field_state","notion_unified_manual_fence","notion_unified_recovery_cursor","notion_unified_scope_invalidation","notion_profile_field_baselines","directory_notion_sync","event_notion_sync","eshop_notion_sync","notion_agenda_sync","notion_agenda_targets","directory_service_notion_relation_sync"];
+  // This historical-only assessment is imported by retired offline tooling and
+  // its fixtures; it deliberately still describes the pre-cleanup schema.
+  const historicalOnly = new Set(["lib/help-sql-cutover-readiness.mjs"]);
+  const hits = [];
+  async function visit(dir) {
+    for (const entry of await readdir(path.join(repoRoot,dir),{withFileTypes:true})) {
+      const file = dir + "/" + entry.name;
+      if (entry.isDirectory()) await visit(file);
+      else if (/\.(?:ts|tsx|js|jsx|mjs|cjs)$/.test(file) && !historicalOnly.has(file)) {
+        const content = readFileSync(path.join(repoRoot,file),"utf8");
+        for (const name of candidates) {
+          if (new RegExp("\\b"+name+"\\b").test(content)) hits.push(file+" -> "+name);
+        }
+        if (/["'][^"'\n]*help-sql-cutover-readiness\.mjs["']/.test(content)) hits.push(file+" -> historical Help assessment");
+      }
+    }
+  }
+  for(const dir of ["app","components","worker","lib","db"]) await visit(dir);
+  assert.deepEqual(hits,[]);
+  const config = readFileSync(path.join(repoRoot,"wrangler.jsonc"),"utf8");
+  assert.doesNotMatch(config,/NOTION_(DIRECTORY|EVENTS|ESHOPS)_DATA_SOURCE_ID/);
 });

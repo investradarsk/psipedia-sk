@@ -30,6 +30,7 @@ const addedPersonalToolEntries = [
 
 // Explicitly retired profile-sync suites only; keep parity for every other test.
 const retiredProfileSyncEntries = new Set([
+  "node --experimental-strip-types --experimental-loader ./tests/admin-events-loader.mjs --test|tests/directory-reviewed-sync-lock.test.mjs",
   "node --experimental-strip-types --experimental-loader ./tests/admin-events-loader.mjs --test|tests/notion-events-help-bidirectional.test.mjs",
   "node --experimental-strip-types --experimental-loader ./tests/admin-events-loader.mjs --test|tests/notion-geo-mirror.test.mjs",
   "node --experimental-strip-types --experimental-loader ./tests/admin-events-loader.mjs --test|tests/notion-data-quality-recovery.test.mjs",

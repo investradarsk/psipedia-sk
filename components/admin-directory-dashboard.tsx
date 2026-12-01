@@ -113,12 +113,11 @@ export function AdminDirectoryDashboard({ data, filters }: {
       });
       const result = await response.json() as {
         profile?: ManagedDirectoryProfileSummary;
-        notionReviewSync?: string;
         error?: string;
       };
       if (!response.ok || !result.profile) throw new Error(result.error || "Stav kontroly sa nepodarilo uložiť.");
       setReviewedOverrides((current) => ({ ...current, [profile.id]: Boolean(result.profile?.reviewed) }));
-      setMessage(result.notionReviewSync === "pending" ? `Profil „${profile.name}“ bol zmenený v D1. Notion stále čaká na potvrdenie a zostáva chránený.` : result.profile.reviewed ? `Profil „${profile.name}“ je odkontrolovaný; Notion synchronizácia je vypnutá.` : `Kontrola profilu „${profile.name}“ bola zrušená; Notion synchronizácia je povolená.`);
+      setMessage(result.profile.reviewed ? `Profil „${profile.name}“ je odkontrolovaný.` : `Kontrola profilu „${profile.name}“ bola zrušená.`);
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Stav kontroly sa nepodarilo uložiť.");
     } finally {
@@ -300,7 +299,7 @@ export function AdminDirectoryDashboard({ data, filters }: {
       <AdminDestructiveConfirmDialog
         open={Boolean(hardDeleteTarget)}
         title="Natrvalo odstrániť profil?"
-        description={hardDeleteTarget ? `Profil „${hardDeleteTarget.name}“ sa odstráni z kanonickej D1. Prepojený Notion sa po overení presunie do koša. Ak existujú chránené partnerské alebo kontrolné väzby, operácia zostane nedokončená a nebude hlásiť úspech.` : undefined}
+        description={hardDeleteTarget ? `Profil „${hardDeleteTarget.name}“ sa odstráni z kanonickej D1. Ak existujú chránené partnerské alebo kontrolné väzby, operácia zostane nedokončená a nebude hlásiť úspech.` : undefined}
         affectedCount={hardDeleteTarget ? 1 : 0}
         affectedLabel="profil"
         confirmLabel="Natrvalo odstrániť"

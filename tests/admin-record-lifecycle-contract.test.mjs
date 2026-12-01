@@ -142,7 +142,7 @@ test("verified breed removal clears exact work-copy identity and typed receipts"
     ?.split("export async function removeRecord(")[0] ?? "";
   assert.match(cleanup, /DELETE FROM breed_notion_workcopy_links WHERE breed_id=\?/);
   assert.match(cleanup, /DELETE FROM breed_notion_controlled_values WHERE breed_id=\?/);
-  assert.match(cleanup, /DELETE FROM notion_agenda_sync WHERE agenda=\? AND entity_id=\?/);
+  assert.doesNotMatch(cleanup, /notion_agenda_sync|directory_notion_sync|event_notion_sync|eshop_notion_sync/);
   assert.match(cleanup, /if\(mapping && present\.has\(mapping\.table\)\)/);
 });
 
@@ -175,11 +175,10 @@ test("only articles resolve remote deletion targets", () => {
   assert.doesNotMatch(mapping, /event_notion_sync|notion_agenda_sync/);
 });
 
-test("unpublished breeds cannot be revived from any Notion work-copy migration stage", () => {
-  const guard = core.split("export async function notionPageHasAdminUnpublishGuard")[1]
-    ?.split("export async function notionPageMustSkipInboundSync")[0] ?? "";
-  assert.match(guard, /w\.original_notion_page_id IN \(\?,\?\) OR w\.work_notion_page_id IN \(\?,\?\)/);
-  assert.doesNotMatch(guard, /w\.status='ACTIVE'/);
+test("profile mappings no longer participate in inbound article publication guards", () => {
+  const guard = core.split("export async function notionPageHasAdminUnpublishGuard")[1]?.split("export async function notionPageMustSkipInboundSync")[0] ?? "";
+  assert.match(guard, /article_notion_sync/);
+  assert.doesNotMatch(guard, /breed_notion_workcopy_links|directory_notion_sync|event_notion_sync|notion_agenda_sync/);
 });
 
 test("Notion UUID spellings and remote provenance are checked before destructive D1 writes", () => {

@@ -251,12 +251,9 @@ test("Wrangler JSON parsing is fail-closed; recovery bookmark never exported as 
 test("workflow never migrates, deploys, backfills, deletes or exports production rows",()=>{
   const workflow=readFileSync(new URL("../.github/workflows/production-help-sql-cutover.yml",import.meta.url),"utf8");
   const script=readFileSync(new URL("../scripts/production-help-sql-cutover.mjs",import.meta.url),"utf8");
-  assert.match(workflow,/workflow_dispatch:/);
-  assert.match(workflow,/environment: production/);
-  assert.match(workflow,/group: .*production-d1-migration/);
-  assert.match(workflow,/refs\/heads\/main/);
-  assert.match(workflow,/run: node scripts\/production-editorial-storage-readonly\.mjs/);
-  assert.match(workflow,/run: node scripts\/production-help-sql-cutover\.mjs/);
+  assert.doesNotMatch(workflow,/workflow_dispatch:|environment: production|CLOUDFLARE_API_TOKEN/);
+  assert.match(workflow,/pull_request:/);
+  assert.match(workflow,/node --test/);
   assert.doesNotMatch(workflow,/d1 migrations apply|wrangler deploy|d1 export|time-travel restore/);
   assert.doesNotMatch(script,/["']d1["'],["'](?:export|restore|migrations)["']/);
   assert.doesNotMatch(script, /\.run\(|\.batch\(/);

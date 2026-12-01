@@ -1,4 +1,4 @@
-#!/usr/bin/env node
+// Historical offline fixture only. Production entrypoint retired with profile sync.
 /**
  * Owner-dispatched, SELECT-only production Directory 0170 inventory.
  * No D1 writes, Notion requests, backfill proposals or raw field values in reports.
@@ -535,12 +535,4 @@ function run() {
     issuesByType:issues,notionLiveVerified:false,transferApproved:false,
   }));
   must(stable,"CONCURRENT_DATABASE_CHANGE_RESCAN_REQUIRED");
-}
-if (process.argv[1] && resolve(process.argv[1])===fileURLToPath(import.meta.url)) {
-  try {run();}
-  catch (e) {
-    const code=e instanceof Error?e.message:"DIRECTORY_AUDIT_UNKNOWN";
-    console.error(JSON.stringify({phase:"FAILED",code:code.startsWith("DIRECTORY_AUDIT_")?code:"DIRECTORY_AUDIT_FAILED"}));
-    process.exitCode=1;
-  }
 }

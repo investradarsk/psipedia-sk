@@ -514,10 +514,6 @@ function ownerStatements(db:Database,row:DraftRow,nowIso:string,actorRef:string)
         partnerDirectoryReviewLockStatement({database:db,canonicalSql,accountId:row.accountId,actorRef,nowIso}),
       ]:[partnerAdminReviewStatement(db,{type:type==="MANAGED_EVENT"?"EVENT":"ORGANIZATION",
         entitySql:canonicalSql,nowIso,actorRef})]),
-      ...(type==="MANAGED_EVENT"?[
-        db.prepare("UPDATE event_notion_sync SET inbound_locked_at=?1,inbound_lock_reason='PARTNER_MODERATION',updated_at=?1 WHERE event_id=?2")
-          .bind(nowIso,id),
-      ]:[]),
     ];
   }
   const col=type==="ADOPTION_DOG"?"adoption_dog_id":type==="LOST_FOUND_DOG"?"lost_found_report_id":"help_case_id";

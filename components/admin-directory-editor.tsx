@@ -159,14 +159,13 @@ function QualityResolutionField({
 
 export function AdminDirectoryEditor({
   profile, automationSuggestions = [], returnHref = "/admin/adresar",
-  partnerOwner = null, partnerOwnershipUnavailable = false, profileAuthority = false,
+  partnerOwner = null, partnerOwnershipUnavailable = false,
 }: {
   profile?: ManagedDirectoryProfile;
   automationSuggestions?: CanonicalUpdateSuggestion[];
   returnHref?: string;
   partnerOwner?: { accountId: string; email: string; grantedAt: string; accountStatus: string } | null;
   partnerOwnershipUnavailable?: boolean;
-  profileAuthority?: boolean;
 }) {
   // Last saved D1 projection; supports one-field saves from a long-open editor.
   const breederSaveBaselineRef = useRef(profile);
@@ -646,8 +645,6 @@ export function AdminDirectoryEditor({
       // produce a false failure even while the public profile shows the new URL.
       const unconfirmedWebsite = Boolean(breederChangedPaths?.includes("websiteUrl") &&
         (data.profile.websiteUrl ?? "").trim() !== submittedContacts.websiteUrl.trim());
-      // A committed D1 save is always successful independently of Notion.
-      // Report any actual Notion pending state separately from D1 validation.
       // Write only explicit facet changes through the authenticated, CAS-protected endpoint.
       // The canonical profile save above continues to own all unrelated fields.
       let savedProfile = confirmedProfile;
@@ -842,12 +839,12 @@ export function AdminDirectoryEditor({
             <strong>Tento profil spravuje partner</strong>
             <span>Správca: <Link href={`/admin/partners/accounts/${partnerOwner.accountId}`}>{partnerOwner.email}</Link></span>
             <span>Prístup od: {formatProfileReviewDate(partnerOwner.grantedAt)}</span>
-            <span>Notion synchronizácia je uzamknutá. Záznam sa upravuje cez Admin a partnerský účet.</span>
+            <span>Záznam sa upravuje cez Admin a partnerský účet.</span>
             {partnerOwner.accountStatus !== "ACTIVE" && <span>Stav účtu: {partnerOwner.accountStatus} (prístup môže byť pozastavený).</span>}
             <small>Prístup odoberieš v Admin → Partneri. Odkontrolované zostane zapnuté aj po odobratí prístupu, kým ho ručne nezmeníš.</small>
           </div>
         )}
-        {partnerOwnershipUnavailable && <p role="alert">Správcu profilu nemožno overiť. Odomknutie Notionu je preventívne vypnuté.</p>}
+        {partnerOwnershipUnavailable && <p role="alert">Správcu profilu nemožno overiť. Stav kontroly teraz nemožno zmeniť.</p>}
         <AdminFormFeedback message={message} error={error} pending={saving} pendingLabel="Obnovujem…" className="admin-flash" errorClassName="admin-flash--error" />
         <AdminRecordLifecycleActions kind="directory" recordId={profile.id} status="archived" disabled={saving || uploading || galleryBusy} returnHref={returnHref} />
         <AdminActionButton variant="primary" disabled={saving} onClick={() => void restoreArchivedProfile()}>
@@ -943,12 +940,12 @@ export function AdminDirectoryEditor({
             <strong>Tento profil spravuje partner</strong>
             <span>Správca: <Link href={`/admin/partners/accounts/${partnerOwner.accountId}`}>{partnerOwner.email}</Link></span>
             <span>Prístup od: {formatProfileReviewDate(partnerOwner.grantedAt)}</span>
-            <span>Notion synchronizácia je uzamknutá. Záznam sa upravuje cez Admin a partnerský účet.</span>
+            <span>Záznam sa upravuje cez Admin a partnerský účet.</span>
             {partnerOwner.accountStatus !== "ACTIVE" && <span>Stav účtu: {partnerOwner.accountStatus} (prístup môže byť pozastavený).</span>}
             <small>Prístup odoberieš v Admin → Partneri. Odkontrolované zostane zapnuté aj po odobratí prístupu, kým ho ručne nezmeníš.</small>
           </div>
         )}
-        {partnerOwnershipUnavailable && <p role="alert">Správcu profilu nemožno overiť. Odomknutie Notionu je preventívne vypnuté.</p>}
+        {partnerOwnershipUnavailable && <p role="alert">Správcu profilu nemožno overiť. Stav kontroly teraz nemožno zmeniť.</p>}
 
       <AdminFormFeedback message={message} error={error} pending={saving} className="admin-editor-message" errorClassName="is-error" successClassName="is-success" />
       <div className={styles.editorWorkspace} data-admin-profile-editor-layout data-admin-directory-editor-workspace>
@@ -1029,7 +1026,7 @@ export function AdminDirectoryEditor({
             />
             {profile?.city && !city ? (
               <p className="admin-message" role="status" data-directory-missing-city-warning>
-                Mesto / obec je teraz prázdne. Po zmene kraja alebo okresu vyber aj mesto, inak sa prázdna hodnota uloží a prenesie do Notionu.
+                Mesto / obec je teraz prázdne. Po zmene kraja alebo okresu vyber aj mesto, inak sa uloží prázdna hodnota.
               </p>
             ) : null}
             <DirectoryAddressAutocomplete
@@ -1162,7 +1159,7 @@ export function AdminDirectoryEditor({
                 category === "chovatelske-stanice" && !services.trim() ? null :
                 category === "treneri" ? (
                   <div className="admin-field">
-                    <label htmlFor="directory-trainer-services-text">Služby – voľný text (Notion)</label>
+                    <label htmlFor="directory-trainer-services-text">Služby – voľný text</label>
                     <textarea id="directory-trainer-services-text" rows={7} value={trainerServicesText}
                       onChange={event => { setTrainerServicesText(event.target.value); setFormDirty(true); }}
                       placeholder={"Individuálny tréning\nSkupinové kurzy\nPráca so šteniatkami"} />

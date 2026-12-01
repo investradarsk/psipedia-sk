@@ -1,0 +1,724 @@
+{
+  "status": "completed-read-only-identity-audit",
+  "step": "3/10",
+  "observedAt": "2026-12-01T15:47:17.572Z",
+  "evidence": {
+    "runId": 46683254479,
+    "artifactId": 15506986184,
+    "commit": "e24bbf96dd631859965f4dc895d5fbee64af39cf",
+    "orphanListChecksum": "16c53c5e"
+  },
+  "scope": "Active queryable Notion pages and positive canonical D1 IDs only. No relation content, private values or mutations. Missing counterpart is not automatically an error.",
+  "agendas": [
+    {
+      "agenda": "directory",
+      "dataSourceId": "84e0664c-ca47-405f-9d54-31b20287bc8c",
+      "identityPropertyId": "c%3Etv",
+      "d1Table": "directory_profiles",
+      "notionRecords": 1844,
+      "d1Records": 1844,
+      "matchedUniqueIds": 1842,
+      "blankNotionIdPageIds": [
+        "3fa793fc-1d18-8108-af1b-c7dd5414a0b9",
+        "3f7793fc-1d18-81d8-a586-e7afb66972b4"
+      ],
+      "invalidNotionIdPageIds": [],
+      "nonCanonicalNumericNotionIds": [],
+      "duplicateNumericNotionIds": [],
+      "notionIdsNotInD1": [],
+      "d1IdsWithoutNotion": [
+        1848,
+        1851
+      ]
+    },
+    {
+      "agenda": "breeds",
+      "dataSourceId": "f460b1e5-4454-4a10-9200-3b35106f9e32",
+      "identityPropertyId": "%3EQ%40T",
+      "d1Table": "managed_breeds",
+      "notionRecords": 346,
+      "d1Records": 348,
+      "matchedUniqueIds": 346,
+      "blankNotionIdPageIds": [],
+      "invalidNotionIdPageIds": [],
+      "nonCanonicalNumericNotionIds": [],
+      "duplicateNumericNotionIds": [],
+      "notionIdsNotInD1": [],
+      "d1IdsWithoutNotion": [
+        5,
+        13
+      ]
+    },
+    {
+      "agenda": "events",
+      "dataSourceId": "76d9ccde-5816-422c-bcfe-863ab69db080",
+      "identityPropertyId": "%7CkOX",
+      "d1Table": "managed_events",
+      "notionRecords": 226,
+      "d1Records": 226,
+      "matchedUniqueIds": 226,
+      "blankNotionIdPageIds": [],
+      "invalidNotionIdPageIds": [],
+      "nonCanonicalNumericNotionIds": [],
+      "duplicateNumericNotionIds": [],
+      "notionIdsNotInD1": [],
+      "d1IdsWithoutNotion": []
+    },
+    {
+      "agenda": "adoptions",
+      "dataSourceId": "ca3c57e7-1342-42cd-939e-967b63d3027c",
+      "identityPropertyId": "%3Dxjp",
+      "d1Table": "adoption_dogs",
+      "notionRecords": 48,
+      "d1Records": 48,
+      "matchedUniqueIds": 48,
+      "blankNotionIdPageIds": [],
+      "invalidNotionIdPageIds": [],
+      "nonCanonicalNumericNotionIds": [],
+      "duplicateNumericNotionIds": [],
+      "notionIdsNotInD1": [],
+      "d1IdsWithoutNotion": []
+    },
+    {
+      "agenda": "lost-found",
+      "dataSourceId": "3ed793fc-1d18-8122-95b9-000b05c3c6bd",
+      "identityPropertyId": "uhrl",
+      "d1Table": "lost_found_dog_reports",
+      "notionRecords": 21,
+      "d1Records": 21,
+      "matchedUniqueIds": 21,
+      "blankNotionIdPageIds": [],
+      "invalidNotionIdPageIds": [],
+      "nonCanonicalNumericNotionIds": [],
+      "duplicateNumericNotionIds": [],
+      "notionIdsNotInD1": [],
+      "d1IdsWithoutNotion": []
+    },
+    {
+      "agenda": "organizations",
+      "dataSourceId": "6fbf8eb2-2f72-4d0c-b825-c46f6f72f92e",
+      "identityPropertyId": "rqkw",
+      "d1Table": "help_organizations",
+      "notionRecords": 163,
+      "d1Records": 163,
+      "matchedUniqueIds": 163,
+      "blankNotionIdPageIds": [],
+      "invalidNotionIdPageIds": [],
+      "nonCanonicalNumericNotionIds": [],
+      "duplicateNumericNotionIds": [],
+      "notionIdsNotInD1": [],
+      "d1IdsWithoutNotion": []
+    },
+    {
+      "agenda": "other-help",
+      "dataSourceId": "3ed793fc-1d18-819c-bb39-000b753d0002",
+      "identityPropertyId": "g%3Eb%40",
+      "d1Table": "help_cases",
+      "notionRecords": 238,
+      "d1Records": 98,
+      "matchedUniqueIds": 98,
+      "blankNotionIdPageIds": [],
+      "invalidNotionIdPageIds": [],
+      "nonCanonicalNumericNotionIds": [],
+      "duplicateNumericNotionIds": [],
+      "notionIdsNotInD1": [
+        {
+          "id": 140,
+          "pageId": "3ed793fc-1d18-8146-93a5-ed1551401342"
+        },
+        {
+          "id": 139,
+          "pageId": "3ed793fc-1d18-81b1-8bcb-de58c0d16ee9"
+        },
+        {
+          "id": 138,
+          "pageId": "3ed793fc-1d18-8124-96c4-f062a3f62d07"
+        },
+        {
+          "id": 137,
+          "pageId": "3ed793fc-1d18-8164-8ca0-c771ba8ad5a9"
+        },
+        {
+          "id": 136,
+          "pageId": "3ed793fc-1d18-817f-8762-e47db6bb9a30"
+        },
+        {
+          "id": 135,
+          "pageId": "3ed793fc-1d18-81b1-8d74-e1b46a551261"
+        },
+        {
+          "id": 134,
+          "pageId": "3ed793fc-1d18-8161-a1b6-c44065e78985"
+        },
+        {
+          "id": 133,
+          "pageId": "3ed793fc-1d18-81d9-ab76-f02459d2422d"
+        },
+        {
+          "id": 132,
+          "pageId": "3ed793fc-1d18-81f6-94d8-e85e80a1eb24"
+        },
+        {
+          "id": 131,
+          "pageId": "3ed793fc-1d18-8122-becf-d54fb81f6c95"
+        },
+        {
+          "id": 130,
+          "pageId": "3ed793fc-1d18-816a-a6bd-e1c8ddb2b142"
+        },
+        {
+          "id": 129,
+          "pageId": "3ed793fc-1d18-8125-a0d5-f5f55a84e3b8"
+        },
+        {
+          "id": 128,
+          "pageId": "3ed793fc-1d18-81b6-b3e5-cceb5f0f4373"
+        },
+        {
+          "id": 127,
+          "pageId": "3ed793fc-1d18-8161-8cd5-e8d3b546192b"
+        },
+        {
+          "id": 126,
+          "pageId": "3ed793fc-1d18-8137-905c-d99f59e64138"
+        },
+        {
+          "id": 125,
+          "pageId": "3ed793fc-1d18-812b-975f-cbe723422843"
+        },
+        {
+          "id": 124,
+          "pageId": "3ed793fc-1d18-8164-a7e8-de42b621d19d"
+        },
+        {
+          "id": 123,
+          "pageId": "3ed793fc-1d18-819c-9719-d69c5c035eab"
+        },
+        {
+          "id": 122,
+          "pageId": "3ed793fc-1d18-81c1-9cdc-ccbab3063e13"
+        },
+        {
+          "id": 121,
+          "pageId": "3ed793fc-1d18-81be-a768-e8072b717855"
+        },
+        {
+          "id": 120,
+          "pageId": "3ed793fc-1d18-81bb-8727-c9c6ab8ba3d3"
+        },
+        {
+          "id": 119,
+          "pageId": "3ed793fc-1d18-81a7-9929-f884604fda2c"
+        },
+        {
+          "id": 118,
+          "pageId": "3ed793fc-1d18-81a1-8c45-fa37dcf26c1d"
+        },
+        {
+          "id": 117,
+          "pageId": "3ed793fc-1d18-816a-b7ef-c07942bc1851"
+        },
+        {
+          "id": 116,
+          "pageId": "3ed793fc-1d18-8104-9c2e-e1723373e461"
+        },
+        {
+          "id": 115,
+          "pageId": "3ed793fc-1d18-8107-9051-f4c24d6f4e14"
+        },
+        {
+          "id": 114,
+          "pageId": "3ed793fc-1d18-81b2-9edc-e2a1013d81a9"
+        },
+        {
+          "id": 113,
+          "pageId": "3ed793fc-1d18-8166-ab7b-ff2b45fbb85a"
+        },
+        {
+          "id": 112,
+          "pageId": "3ed793fc-1d18-81f7-b4a3-f69371333528"
+        },
+        {
+          "id": 111,
+          "pageId": "3ed793fc-1d18-812d-946f-c70ab8dd7113"
+        },
+        {
+          "id": 110,
+          "pageId": "3ed793fc-1d18-81d4-88da-efd97c8e7ce8"
+        },
+        {
+          "id": 109,
+          "pageId": "3ed793fc-1d18-81d7-ab35-fe10c44ed233"
+        },
+        {
+          "id": 108,
+          "pageId": "3ed793fc-1d18-813e-b0d5-c060e864c113"
+        },
+        {
+          "id": 107,
+          "pageId": "3ed793fc-1d18-813b-b13a-dac0e2fb0ee1"
+        },
+        {
+          "id": 106,
+          "pageId": "3ed793fc-1d18-814b-8b7c-f63ec205277e"
+        },
+        {
+          "id": 105,
+          "pageId": "3ed793fc-1d18-81be-8bc0-febecd85479b"
+        },
+        {
+          "id": 104,
+          "pageId": "3ed793fc-1d18-81f5-9579-f6f3e2f177d4"
+        },
+        {
+          "id": 103,
+          "pageId": "3ed793fc-1d18-81cd-9f6d-c83696447a09"
+        },
+        {
+          "id": 102,
+          "pageId": "3ed793fc-1d18-813f-bd13-ebcf10d8bccf"
+        },
+        {
+          "id": 101,
+          "pageId": "3ed793fc-1d18-8143-b43a-e83c156e56f9"
+        },
+        {
+          "id": 100,
+          "pageId": "3ed793fc-1d18-8155-ab88-d4459b52f150"
+        },
+        {
+          "id": 99,
+          "pageId": "3ed793fc-1d18-81fe-9458-d3e7761ca5b6"
+        },
+        {
+          "id": 98,
+          "pageId": "3ed793fc-1d18-8180-9b79-e1df05434c13"
+        },
+        {
+          "id": 97,
+          "pageId": "3ed793fc-1d18-812d-9fc1-f56268a2dc69"
+        },
+        {
+          "id": 96,
+          "pageId": "3ed793fc-1d18-81b8-8831-e28f6826c235"
+        },
+        {
+          "id": 95,
+          "pageId": "3ed793fc-1d18-8125-a6f3-c60815fa18c8"
+        },
+        {
+          "id": 94,
+          "pageId": "3ed793fc-1d18-819a-ae96-eca6aab8455b"
+        },
+        {
+          "id": 93,
+          "pageId": "3ed793fc-1d18-81d1-bc43-f287459a92af"
+        },
+        {
+          "id": 92,
+          "pageId": "3ed793fc-1d18-8140-998b-c7d48baa5390"
+        },
+        {
+          "id": 91,
+          "pageId": "3ed793fc-1d18-81eb-aa54-d479dc11c358"
+        },
+        {
+          "id": 90,
+          "pageId": "3ed793fc-1d18-810b-901b-d40811058c55"
+        },
+        {
+          "id": 89,
+          "pageId": "3ed793fc-1d18-810d-9d27-c3750f0199cc"
+        },
+        {
+          "id": 88,
+          "pageId": "3ed793fc-1d18-8183-ad61-d4003f05f7a7"
+        },
+        {
+          "id": 87,
+          "pageId": "3ed793fc-1d18-810b-898d-fe64baada940"
+        },
+        {
+          "id": 86,
+          "pageId": "3ed793fc-1d18-81e7-be1a-c6ec5a90537d"
+        },
+        {
+          "id": 85,
+          "pageId": "3ed793fc-1d18-811d-bd6f-f1a769ddfc99"
+        },
+        {
+          "id": 84,
+          "pageId": "3ed793fc-1d18-81c0-88e6-d4eeddfdc1f8"
+        },
+        {
+          "id": 83,
+          "pageId": "3ed793fc-1d18-815b-811b-f4ee9a0df253"
+        },
+        {
+          "id": 82,
+          "pageId": "3ed793fc-1d18-817e-a179-c41c4f56cb22"
+        },
+        {
+          "id": 81,
+          "pageId": "3ed793fc-1d18-81e6-82ad-e6a7d91fb245"
+        },
+        {
+          "id": 80,
+          "pageId": "3ed793fc-1d18-8188-8f31-f7d7f147cd83"
+        },
+        {
+          "id": 79,
+          "pageId": "3ed793fc-1d18-81c7-81c9-cf28b4be3c26"
+        },
+        {
+          "id": 78,
+          "pageId": "3ed793fc-1d18-81ef-b367-d6bf17f1f9c2"
+        },
+        {
+          "id": 77,
+          "pageId": "3ed793fc-1d18-81ea-ae48-d26d86dcfecf"
+        },
+        {
+          "id": 76,
+          "pageId": "3ed793fc-1d18-8169-bee4-de2edea1094e"
+        },
+        {
+          "id": 75,
+          "pageId": "3ed793fc-1d18-816f-b439-c4b2beb751b4"
+        },
+        {
+          "id": 74,
+          "pageId": "3ed793fc-1d18-81a2-850a-c4de2740b204"
+        },
+        {
+          "id": 73,
+          "pageId": "3ed793fc-1d18-815e-9ced-c3af029b2826"
+        },
+        {
+          "id": 72,
+          "pageId": "3ed793fc-1d18-817d-be58-e2ca103bf329"
+        },
+        {
+          "id": 71,
+          "pageId": "3ed793fc-1d18-810f-a98b-fb1cdcb5242c"
+        },
+        {
+          "id": 70,
+          "pageId": "3ed793fc-1d18-81e1-a98d-e973a23d4580"
+        },
+        {
+          "id": 69,
+          "pageId": "3ed793fc-1d18-8109-ae5f-e37556276018"
+        },
+        {
+          "id": 68,
+          "pageId": "3ed793fc-1d18-8194-9ee3-eed87e3fe594"
+        },
+        {
+          "id": 67,
+          "pageId": "3ed793fc-1d18-81df-b2c2-d8b049c9d799"
+        },
+        {
+          "id": 66,
+          "pageId": "3ed793fc-1d18-810d-a04b-e11f6c0fb660"
+        },
+        {
+          "id": 65,
+          "pageId": "3ed793fc-1d18-8158-9c93-f4af259488de"
+        },
+        {
+          "id": 64,
+          "pageId": "3ed793fc-1d18-81e6-b184-fb0892f05b92"
+        },
+        {
+          "id": 63,
+          "pageId": "3ed793fc-1d18-819c-967b-f070eded6574"
+        },
+        {
+          "id": 62,
+          "pageId": "3ed793fc-1d18-8115-8cb3-e9f717d80e85"
+        },
+        {
+          "id": 61,
+          "pageId": "3ed793fc-1d18-81fa-9563-ce81c7752f3f"
+        },
+        {
+          "id": 60,
+          "pageId": "3ed793fc-1d18-817d-a2d6-c22f445d9386"
+        },
+        {
+          "id": 59,
+          "pageId": "3ed793fc-1d18-81cc-8d1d-f4c52b2305f1"
+        },
+        {
+          "id": 58,
+          "pageId": "3ed793fc-1d18-818e-92bd-f633ae5fa2d5"
+        },
+        {
+          "id": 57,
+          "pageId": "3ed793fc-1d18-8152-bdf6-d7df473e426b"
+        },
+        {
+          "id": 56,
+          "pageId": "3ed793fc-1d18-81bf-a1f9-ef9f7b72e215"
+        },
+        {
+          "id": 55,
+          "pageId": "3ed793fc-1d18-8151-a2b2-f50b8fc549c6"
+        },
+        {
+          "id": 54,
+          "pageId": "3ed793fc-1d18-81b6-99e2-fce6698db0f3"
+        },
+        {
+          "id": 53,
+          "pageId": "3ed793fc-1d18-811d-ac70-ff4f3a1e2ad4"
+        },
+        {
+          "id": 52,
+          "pageId": "3ed793fc-1d18-81c4-a59d-cb51b4060c47"
+        },
+        {
+          "id": 51,
+          "pageId": "3ed793fc-1d18-81bd-8bdb-f5a14385850f"
+        },
+        {
+          "id": 50,
+          "pageId": "3ed793fc-1d18-81a1-a55b-e97f4fab5053"
+        },
+        {
+          "id": 49,
+          "pageId": "3ed793fc-1d18-81b4-b65a-ddb6900e3511"
+        },
+        {
+          "id": 48,
+          "pageId": "3ed793fc-1d18-816a-812d-ce71f6332c6e"
+        },
+        {
+          "id": 47,
+          "pageId": "3ed793fc-1d18-81b6-b900-cee696bacebf"
+        },
+        {
+          "id": 46,
+          "pageId": "3ed793fc-1d18-814c-b8d7-d1b4ee61d65d"
+        },
+        {
+          "id": 45,
+          "pageId": "3ed793fc-1d18-8130-8a10-e65c19bad774"
+        },
+        {
+          "id": 44,
+          "pageId": "3ed793fc-1d18-8123-9628-d5f834749591"
+        },
+        {
+          "id": 43,
+          "pageId": "3ed793fc-1d18-8169-9fea-c2b4f9b94817"
+        },
+        {
+          "id": 42,
+          "pageId": "3ed793fc-1d18-8143-a18e-d2858c95f3c4"
+        },
+        {
+          "id": 41,
+          "pageId": "3ed793fc-1d18-81cd-9b76-d21640ebc8a1"
+        },
+        {
+          "id": 40,
+          "pageId": "3ed793fc-1d18-8124-8b77-e4add1e97b67"
+        },
+        {
+          "id": 39,
+          "pageId": "3ed793fc-1d18-81a9-8790-fc65f44ef068"
+        },
+        {
+          "id": 38,
+          "pageId": "3ed793fc-1d18-814e-97c5-dd7aa44772d8"
+        },
+        {
+          "id": 37,
+          "pageId": "3ed793fc-1d18-8160-97d6-dae164addb07"
+        },
+        {
+          "id": 36,
+          "pageId": "3ed793fc-1d18-81a6-9857-f3abba3944d8"
+        },
+        {
+          "id": 35,
+          "pageId": "3ed793fc-1d18-81d8-99fc-d80aec071a68"
+        },
+        {
+          "id": 34,
+          "pageId": "3ed793fc-1d18-81b2-988e-ccfb9fb5126d"
+        },
+        {
+          "id": 33,
+          "pageId": "3ed793fc-1d18-8166-a0b8-da76978f980f"
+        },
+        {
+          "id": 32,
+          "pageId": "3ed793fc-1d18-815f-aff9-e0f11f46124b"
+        },
+        {
+          "id": 31,
+          "pageId": "3ed793fc-1d18-8152-9385-dc41a8873f6f"
+        },
+        {
+          "id": 30,
+          "pageId": "3ed793fc-1d18-815e-940d-feb9a2f0b568"
+        },
+        {
+          "id": 29,
+          "pageId": "3ed793fc-1d18-81a2-a139-d5f3f64e7e1c"
+        },
+        {
+          "id": 28,
+          "pageId": "3ed793fc-1d18-8152-86cd-d0d27b48e072"
+        },
+        {
+          "id": 27,
+          "pageId": "3ed793fc-1d18-8153-bff4-f47baa3e0282"
+        },
+        {
+          "id": 26,
+          "pageId": "3ed793fc-1d18-81c5-b390-f18df23d104e"
+        },
+        {
+          "id": 25,
+          "pageId": "3ed793fc-1d18-815d-b080-c8097654c2b7"
+        },
+        {
+          "id": 24,
+          "pageId": "3ed793fc-1d18-8127-a356-c289df4a4c8a"
+        },
+        {
+          "id": 23,
+          "pageId": "3ed793fc-1d18-815f-82c2-d7b4840beca2"
+        },
+        {
+          "id": 22,
+          "pageId": "3ed793fc-1d18-81c2-a8e2-ef3d7960ebc5"
+        },
+        {
+          "id": 21,
+          "pageId": "3ed793fc-1d18-81ef-8996-cf06622641ea"
+        },
+        {
+          "id": 20,
+          "pageId": "3ed793fc-1d18-81ca-a3b2-f0d0664357c3"
+        },
+        {
+          "id": 19,
+          "pageId": "3ed793fc-1d18-8159-90a6-e47b7ee8a666"
+        },
+        {
+          "id": 18,
+          "pageId": "3ed793fc-1d18-8154-a8bc-f562853ad011"
+        },
+        {
+          "id": 17,
+          "pageId": "3ed793fc-1d18-8119-95a2-f769f9fb0ca0"
+        },
+        {
+          "id": 16,
+          "pageId": "3ed793fc-1d18-81ac-87b0-e7c070cab5f6"
+        },
+        {
+          "id": 15,
+          "pageId": "3ed793fc-1d18-815f-8c1d-c81270bf72c9"
+        },
+        {
+          "id": 14,
+          "pageId": "3ed793fc-1d18-8187-81f1-cd2a08b286e8"
+        },
+        {
+          "id": 13,
+          "pageId": "3ed793fc-1d18-81e6-8073-e16d8e66106d"
+        },
+        {
+          "id": 12,
+          "pageId": "3ed793fc-1d18-81e3-bf73-e39eb4b962be"
+        },
+        {
+          "id": 11,
+          "pageId": "3ed793fc-1d18-818e-8a6b-cd534e602abb"
+        },
+        {
+          "id": 10,
+          "pageId": "3ed793fc-1d18-81be-afec-fb9566eb8896"
+        },
+        {
+          "id": 9,
+          "pageId": "3ed793fc-1d18-8182-85ef-e6dad4bfa03f"
+        },
+        {
+          "id": 8,
+          "pageId": "3ed793fc-1d18-8131-ac1e-ead4b08c7532"
+        },
+        {
+          "id": 7,
+          "pageId": "3ed793fc-1d18-81f4-931f-d3cb185bf2a4"
+        },
+        {
+          "id": 6,
+          "pageId": "3ed793fc-1d18-8118-a859-c4f08351563e"
+        },
+        {
+          "id": 5,
+          "pageId": "3ed793fc-1d18-813b-b305-dd0c9623f2e0"
+        },
+        {
+          "id": 4,
+          "pageId": "3ed793fc-1d18-8157-8dce-eaba828302d5"
+        },
+        {
+          "id": 3,
+          "pageId": "3ed793fc-1d18-81b9-ad07-c2ece8fa52e9"
+        },
+        {
+          "id": 2,
+          "pageId": "3ed793fc-1d18-81e2-9724-cdf75fd0a8b2"
+        },
+        {
+          "id": 1,
+          "pageId": "3ed793fc-1d18-8155-aa18-f8cfb441e39f"
+        }
+      ],
+      "d1IdsWithoutNotion": []
+    },
+    {
+      "agenda": "eshops",
+      "dataSourceId": "24837932-2867-4809-9adb-f3f33ba47339",
+      "identityPropertyId": "%5DHI%60",
+      "d1Table": "managed_eshops",
+      "notionRecords": 6,
+      "d1Records": 7,
+      "matchedUniqueIds": 6,
+      "blankNotionIdPageIds": [],
+      "invalidNotionIdPageIds": [],
+      "nonCanonicalNumericNotionIds": [],
+      "duplicateNumericNotionIds": [],
+      "notionIdsNotInD1": [],
+      "d1IdsWithoutNotion": [
+        6
+      ]
+    }
+  ],
+  "errors": [],
+  "decisions": [
+    "Do not match blank IDs by name or guess identity.",
+    "Do not recreate, delete, archive or reassign records automatically; preserve 140 Notion-only help rows and review separately.",
+    "D1-only IDs may be intentionally excluded; no automatic first copy or content transfer.",
+    "Relation property schema has been mapped, but relation values were not compared. No synchronization activation."
+  ],
+  "totals": {
+    "notionRecords": 2892,
+    "d1Records": 2755,
+    "matchedUniqueIds": 2750,
+    "blankNotionIdPageIds": 2,
+    "invalidNotionIdPageIds": 0,
+    "nonCanonicalNumericNotionIds": 0,
+    "duplicateNumericNotionIds": 0,
+    "notionIdsNotInD1": 140,
+    "d1IdsWithoutNotion": 5
+  }
+}

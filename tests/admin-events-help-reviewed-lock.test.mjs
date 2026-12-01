@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import { readFileSync, existsSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
-import { isAdminNotionSyncLocked, partnerAdminReviewStatement, partnerReviewOwnerSql,
-  reviewTypeForAgenda, preservePartnerReviewBeforeRevoke } from "../lib/admin-notion-review-lock.ts";
+import { isActiveAdminPartnerOwner, partnerAdminReviewStatement, partnerReviewOwnerSql,
+  preservePartnerReviewBeforeRevoke } from "../lib/admin-notion-review-lock.ts";
 
 const read = path=>readFileSync(new URL("../"+path,import.meta.url),"utf8");
 
@@ -40,7 +40,6 @@ const types=[["events","EVENT",1],["organizations","ORGANIZATION",2],
   ["adoptions","ADOPTION",3],["lost-found","LOST_FOUND",4],["help-cases","HELP_CASE",5]];
 
 test("all five agenda families use the existing, fixed review schema",()=>{
-  for(const [agenda,type] of types)assert.equal(reviewTypeForAgenda(agenda),type);
   assert.match(partnerReviewOwnerSql("ADOPTION","?1"),/adoption_dog_id/);
   assert.match(partnerReviewOwnerSql("LOST_FOUND","?1"),/lost_found_report_id/);
   assert.match(partnerReviewOwnerSql("HELP_CASE","?1"),/help_case_id/);
@@ -48,34 +47,23 @@ test("all five agenda families use the existing, fixed review schema",()=>{
   assert.match(partnerReviewOwnerSql("ORGANIZATION","?1"),/help_organization_id/);
 });
 
-test("manual Odkontrolovane prevents Notion sync for each agenda without a partner",async()=>{
-  const {sqlite,database}=fixture();
-  try{
-    for(const [agenda,type,id] of types){
-      assert.equal(await isAdminNotionSyncLocked(database,agenda,id),false);
-      sqlite.prepare("INSERT INTO admin_entity_reviews VALUES(?,?,?,?)").run(type,id,"2026-11-19","admin");
-      assert.equal(await isAdminNotionSyncLocked(database,agenda,id),true);
-      sqlite.prepare("DELETE FROM admin_entity_reviews WHERE entity_type=? AND entity_id=?").run(type,id);
-      assert.equal(await isAdminNotionSyncLocked(database,agenda,id),false);
-    }
-  }finally{sqlite.close()}
-});
-
-test("active owner locks even without checkbox; revoking does not remove a reviewed marker",async()=>{
+test("active partner ownership sets the local review; revoking preserves its marker",async()=>{
   const{sqlite,database}=fixture();
   try{
     sqlite.exec("INSERT INTO partner_resources VALUES('res-event',1,NULL),('res-org',NULL,2)");
     sqlite.exec("INSERT INTO partner_memberships VALUES('mem-event','a','res-event',NULL),('mem-org','a','res-org',NULL)");
     sqlite.exec("INSERT INTO partner_help_claims VALUES('claim-a','a','APPROVED',3,NULL,NULL),('claim-l','a','APPROVED',NULL,4,NULL),('claim-h','a','APPROVED',NULL,NULL,5)");
-    for(const[agenda,,id]of types){
-      assert.equal(await isAdminNotionSyncLocked(database,agenda,id),true,agenda);
-      const type=reviewTypeForAgenda(agenda);
+    for(const[agenda,type,id]of types){
+      assert.equal(await isActiveAdminPartnerOwner(database,type,id),true,agenda);
       await partnerAdminReviewStatement(database,{type,entitySql:`SELECT ${id}`,
         nowIso:"2026-11-19T20:00:00Z",actorRef:"admin"}).run();
     }
     sqlite.exec("UPDATE partner_memberships SET revoked_at='2026-11-19'");
     sqlite.exec("UPDATE partner_help_claims SET status='REVOKED'");
-    for(const[agenda,,id]of types)assert.equal(await isAdminNotionSyncLocked(database,agenda,id),true);
+    for(const[agenda,type,id]of types){
+      assert.equal(await isActiveAdminPartnerOwner(database,type,id),false,agenda);
+      assert.equal(sqlite.prepare("SELECT count(*) n FROM admin_entity_reviews WHERE entity_type=? AND entity_id=?").get(type,id).n,1);
+    }
   }finally{sqlite.close()}
 });
 
@@ -137,13 +125,15 @@ test("revocation preserves missing legacy reviews and existing review metadata f
     assert.equal(sqlite.prepare("SELECT unlock_pending FROM directory_profile_review_state WHERE profile_id=6").get().unlock_pending,0);
     assert.equal(sqlite.prepare("SELECT count(*) n FROM directory_profile_review_state WHERE profile_id=7").get().n,0);
     await run({kind:"claim",id:"ad"});
-    assert.equal(await isAdminNotionSyncLocked(database,"adoptions",3),true);
     assert.equal(sqlite.prepare("SELECT count(*) n FROM admin_entity_reviews WHERE entity_type='ADOPTION'").get().n,1);
     await run({kind:"resource",accountId:"a",resourceId:"org"});
     assert.equal(sqlite.prepare("SELECT count(*) n FROM admin_entity_reviews WHERE entity_type='ORGANIZATION'").get().n,1);
     await run({kind:"account",id:"a"});
     sqlite.exec("UPDATE partner_memberships SET revoked_at='now' WHERE account_id='a'; UPDATE partner_help_claims SET status='REVOKED' WHERE account_id='a'");
-    for(const [agenda,,id] of types)assert.equal(await isAdminNotionSyncLocked(database,agenda,id),true,agenda);
+    for(const [agenda,type,id] of types){
+      assert.equal(await isActiveAdminPartnerOwner(database,type,id),false,agenda);
+      assert.equal(sqlite.prepare("SELECT count(*) n FROM admin_entity_reviews WHERE entity_type=? AND entity_id=?").get(type,id).n,1);
+    }
     assert.equal(sqlite.prepare("SELECT reviewed_at FROM admin_entity_reviews WHERE entity_type='EVENT'").get().reviewed_at,"original");
     assert.equal(sqlite.prepare("SELECT status FROM directory_profiles WHERE id=6").get().status,"published");
     assert.equal(sqlite.prepare("SELECT count(*) n FROM directory_profile_review_state WHERE profile_id=7").get().n,0);
