@@ -177,16 +177,27 @@ export async function auditConfigurationContract(root = defaultRoot) {
     "ae042534-c878-427e-bc76-ef587a8c61cf",
     "production Notion article sync must stay pinned to the exact Články data source",
   );
-  assert.equal(
-    wrangler.vars?.NOTION_DIRECTORY_SYNC_ENABLED,
-    "false",
-    "legacy profile sync must remain disabled",
-  );
-  assert.equal(
-    wrangler.vars?.NOTION_DIRECTORY_DATA_SOURCE_ID,
-    "84e0664c-ca47-405f-9d54-31b20287bc8c",
-    "production Notion directory sync must stay pinned to the exact Adresár data source",
-  );
+  // Retired profile sync flags must not be reintroduced by deployments.
+  for (const name of [
+    "NOTION_BREED_SYNC_ENABLED",
+    "NOTION_BREED_WORKCOPY_SYNC_ENABLED",
+    "NOTION_MANUAL_TRANSFER_ENABLED",
+    "NOTION_EVENT_SYNC_ENABLED",
+    "NOTION_EVENTS_HELP_BIDIRECTIONAL_SYNC_ENABLED",
+    "NOTION_TARGETED_ADMIN_WRITEBACK_ENABLED",
+    "NOTION_UNIFIED_FIELD_SYNC_ENABLED",
+    "NOTION_EVENTS_NOTION_PRIORITY_A_ENABLED",
+    "NOTION_GEMINI_22_PRIORITY_A_ENABLED",
+    "NOTION_DIRECTORY_SYNC_ENABLED",
+    "NOTION_ESHOP_SYNC_ENABLED",
+    "NOTION_BREED_WORKCOPY_STAGE_ENABLED",
+    "NOTION_BREED_WORKCOPY_BASELINE_ENABLED",
+    "NOTION_BREED_WORKCOPY_REBASELINE_ENABLED",
+    "NOTION_BREED_WORKCOPY_ACTIVATE_ENABLED"
+  ]) {
+    assert.equal(name in (wrangler.vars ?? {}), false, `Retired profile sync flag ${name} must not be configured`);
+    assert.equal(envExample.has(name), false, `Retired profile sync flag ${name} must not be documented as active`);
+  }
 
   for (const secretName of SECRET_ENV_NAMES) {
     assert.equal(secretName in (wrangler.vars ?? {}), false, `${secretName} must not be committed in wrangler vars`);

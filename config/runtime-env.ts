@@ -18,13 +18,7 @@ export const OPTIONAL_ENV_NAMES = [
   "PROFILE_REVIEW_EMAIL_REQUIRED",
   "NOTION_ARTICLE_SYNC_ENABLED",
   "NOTION_ARTICLES_DATA_SOURCE_ID",
-  "NOTION_BREED_SYNC_ENABLED",
-  "NOTION_BREEDS_DATA_SOURCE_ID",
-  "NOTION_EVENT_SYNC_ENABLED",
-  "NOTION_EVENTS_HELP_BIDIRECTIONAL_SYNC_ENABLED",
-  "NOTION_EVENTS_DATA_SOURCE_ID",
-  "NOTION_DIRECTORY_SYNC_ENABLED",
-  "NOTION_DIRECTORY_DATA_SOURCE_ID",
+  "NOTION_BREEDS_WORK_DATA_SOURCE_ID",
   "PROGRAMMATIC_ADS_ENABLED",
   "GOOGLE_ADSENSE_CLIENT_ID",
   "GOOGLE_MAPS_BROWSER_API_KEY",
@@ -106,10 +100,6 @@ export function validateRuntimeEnvironment(
     || configFlagEnabled(env.ORGANIZATION_SUBMISSIONS_ENABLED)
     || configFlagEnabled(env.PROFILE_REVIEW_SUBMISSIONS_ENABLED);
   const notionArticleSyncEnabled = configFlagEnabled(env.NOTION_ARTICLE_SYNC_ENABLED);
-  const notionBreedSyncEnabled = configFlagEnabled(env.NOTION_BREED_SYNC_ENABLED);
-  const notionEventSyncEnabled = configFlagEnabled(env.NOTION_EVENT_SYNC_ENABLED);
-  const notionEventsHelpBidirectionalSyncEnabled = configFlagEnabled(env.NOTION_EVENTS_HELP_BIDIRECTIONAL_SYNC_ENABLED);
-  const notionDirectorySyncEnabled = configFlagEnabled(env.NOTION_DIRECTORY_SYNC_ENABLED);
   const publicMapRequested = configFlagEnabled(env.PUBLIC_MAP_ENABLED);
 
   // Public submission flags are opt-in. Once enabled, their security material
@@ -122,20 +112,11 @@ export function validateRuntimeEnvironment(
 
   // Notion sync is also opt-in. When enabled, both the secret token and the
   // exact data-source ID are required so the sweep cannot drift to another DB.
-  if (notionArticleSyncEnabled || notionBreedSyncEnabled || notionEventSyncEnabled || notionEventsHelpBidirectionalSyncEnabled || notionDirectorySyncEnabled) {
+  if (notionArticleSyncEnabled) {
     requireValue("NOTION_API_TOKEN");
   }
   if (notionArticleSyncEnabled) {
     requireValue("NOTION_ARTICLES_DATA_SOURCE_ID");
-  }
-  if (notionBreedSyncEnabled) {
-    requireValue("NOTION_BREEDS_DATA_SOURCE_ID");
-  }
-  if (notionEventSyncEnabled || notionEventsHelpBidirectionalSyncEnabled) {
-    requireValue("NOTION_EVENTS_DATA_SOURCE_ID");
-  }
-  if (notionDirectorySyncEnabled) {
-    requireValue("NOTION_DIRECTORY_DATA_SOURCE_ID");
   }
 
   if (publicMapRequested) {
@@ -166,9 +147,6 @@ export function validateRuntimeEnvironment(
     profile,
     publicSubmissionEnabled,
     notionArticleSyncEnabled,
-    notionBreedSyncEnabled,
-    notionEventSyncEnabled,
-    notionDirectorySyncEnabled,
     publicMapEnabled: publicMapLaunchEnabled(env),
   });
 }

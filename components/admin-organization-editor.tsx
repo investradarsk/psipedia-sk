@@ -188,7 +188,7 @@ export function AdminOrganizationEditor({
     try {
       let organizationId = organization?.id ?? createdOrganizationId.current;
       // Avoid touching an unchanged organization row just to save its address.
-      // In particular, this preserves its updated_at and Notion mirror.
+      // In particular, this avoids unnecessary changes to its updated_at.
       const combinedAddress=organizationId&&addressChanged?{expected:location,payload:{role:location?.role??"SITE",label:location?.label??"",...addressDraft,countryCode:addressDraft.countryCode||"SK",isPrimary:location?.isPrimary??true,sortOrder:location?.sortOrder??0}}:undefined;
       if (!organizationId || organizationChanged || combinedAddress) {
         const response = await fetch(organizationId ? "/api/admin/organizations/" + organizationId : "/api/admin/organizations", {
@@ -314,7 +314,7 @@ export function AdminOrganizationEditor({
         <div className="admin-card-heading"><div><span>02</span><div><h2>Verejný obsah</h2><p>Krátky a podrobný popis pre návštevníkov stránky.</p></div></div></div>
         <div className="admin-field"><label htmlFor="organization-short-description">Krátky popis</label><AdminLexicalTextField id="organization-short-description" rows={3} value={draft.shortDescription} disabled={editingDisabled} onChange={(next) => patch({ shortDescription: next })} ariaLabel="Krátky popis" /></div>
         <div className="admin-field"><label htmlFor="organization-description">Verejný popis</label><AdminLexicalTextField id="organization-description" rows={10} value={draft.description} disabled={editingDisabled} onChange={(next) => patch({ description: next })} ariaLabel="Verejný popis" /><AdminLexicalAppendButton disabled={editingDisabled} onAppend={text=>patch({description:appendLexicalPlainText(draft.description,text)})}/></div>
-        <AdminHelpText term="Storage contract">Lexical rešpektuje pôvodné textové polia a obojsmernú synchronizáciu.</AdminHelpText>
+        <AdminHelpText term="Storage contract">Lexical ukladá text do existujúcich obsahových polí organizácie.</AdminHelpText>
       </AdminEditorSection>
 
       <AdminEditorSection id="organization-location-panel" className="admin-form-card">
