@@ -1,4 +1,6 @@
 "use client";
+import { AdminMediaPicker } from "@/components/admin-media-picker";
+import type { AdminImageInput } from "@/lib/admin-media-selection";
 import { responsiveMediaSrcSet } from "@/lib/responsive-media";
 import {useEffect,useRef,useState,useSyncExternalStore} from "react";
 import {calendarMonthDays,calendarMonthLabel,calendarWeekdays,moveCalendarMonth} from "@/lib/event-calendar-view";
@@ -420,12 +422,12 @@ export function AdminFacebookImages({initial,initialMonth}:{initial:Data;initial
     const abort=new AbortController();openRequest.current=abort;setOpening(true);
     fetch(`/api/admin/facebook-images/${post.id}`,{signal:abort.signal,cache:"no-store"}).then(async r=>{const body=await r.json() as {post:FacebookImagePost;error?:string};if(!r.ok)throw new Error(body.error||"Načítanie zlyhalo.");if(abort.signal.aborted)return;const next=formFor(body.post);setForm(next);setBaseline(JSON.stringify(next));setEditor({post:body.post});}).catch(e=>{if(!abort.signal.aborted)setError(e.message);}).finally(()=>{if(!abort.signal.aborted)setOpening(false);});
   }
-  async function upload(file:File):Promise<boolean>{if(lock.current)return false;lock.current=true;setBusy(true);setEditorError("");
+  async function upload(file:AdminImageInput):Promise<boolean>{if(lock.current)return false;lock.current=true;setBusy(true);setEditorError("");
     try{
       const isVideo=["video/mp4","video/quicktime"].includes(file.type)||/\\.(mp4|mov)$/i.test(file.name);
       if(!isVideo&&!["image/jpeg","image/png","image/webp"].includes(file.type))
         throw new Error("Použi obrázok JPG/PNG/WebP alebo video MP4/MOV.");
-      const media=isVideo?await uploadFacebookVideo(file):await uploadAdminImage(file,"facebook-images");
+      const media=isVideo&&!("kind" in file)?await uploadFacebookVideo(file):await uploadAdminImage(file,"facebook-images");
       setForm(old=>({...old,imageUrl:media.imageUrl,imageKey:media.imageKey}));
       return true;
     }

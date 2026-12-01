@@ -1,5 +1,7 @@
 "use client";
 
+import { AdminMediaPicker } from "@/components/admin-media-picker";
+import { loadAdminLibraryFile } from "@/lib/admin-media-selection";
 import {useCallback, useEffect, useRef, useState} from "react";
 import {useDropzone} from "react-dropzone";
 import {FacebookProfileIntroCanvas} from "./facebook-profile-intro-canvas";
@@ -453,6 +455,7 @@ export function AdminFacebookGraphicEditor({
             <strong>{profileImageFile?profileImageFile.name:profileImageDropzone.isDragActive?"Pusti obrázok sem":"Nahraj hlavný obrázok profilu"}</strong>
             <small>JPG, PNG alebo WebP do 8 MB. Môže to byť fotografia alebo logo prevádzky.</small>
           </div>
+          <AdminMediaPicker disabled={busy||imageReloading} facebookCompatible onSelect={async images=>{onLogoDrop([await loadAdminLibraryFile(images[0])]);}}/>
           <div className={styles.profileTools}>
             <button type="button" disabled={!onReloadProfileImage||imageReloading}
               onClick={()=>void reloadProfileImage()}>
@@ -558,6 +561,7 @@ export function AdminFacebookGraphicEditor({
             <strong>{photo ? photo.name : isDragActive ? "Pusti fotografiu sem" : "Klikni alebo presuň fotografiu"}</strong>
             <small>Vybraná fotografia sa načíta automaticky. Môžeš ju nahradiť (JPG, PNG, WebP · max. 8 MB).</small>
           </div>
+          <AdminMediaPicker disabled={busy} facebookCompatible onSelect={async images=>{onDrop([await loadAdminLibraryFile(images[0])],[]);}}/>
           {bitmap&&<p className={styles.hint}>Zdroj: {bitmap.width} × {bitmap.height} px</p>}
           <div className={styles.dual}>
             <label>Priblíženie fotografie <input type="range" min="100" max="200" step="5" value={settings.zoom} onChange={e => set("zoom", Number(e.target.value))} /></label>
