@@ -95,6 +95,36 @@ export async function POST(request:Request){
         const bucket=bindings().BUCKET;if(!bucket)throw new InputError("Úložisko nie je dostupné.",503);
         return reply(await importAdminMediaPage(db,bucket,prefix,b.cursor?value(b.cursor,4096,true):undefined));
       }
+      case "select":{
+        const key=mediaKey(b.key);const row=await db.prepare("SELECT object_key,filename FROM admin_media_library_items WHERE object_key=? AND archived_at IS NULL").bind(key).first<{object_key:string;filename:string}>();
+        if(!row)throw new InputError("Fotografia nie je v aktívnej knižnici.",404);
+        const bucket=bindings().BUCKET;if(!bucket)throw new InputError("Úložisko nie je dostupné.",503);
+        const source=await bucket.head(key);const item=source&&inventoryMediaObject(source);
+        if(!item)throw new InputError("Fotografia v úložisku chýba.",404);
+        const folder=b.folder?value(b.folder,50,true):"";
+        if(folder&&!ADMIN_MEDIA_PREFIXES.includes(folder as AdminMediaPrefix))throw new InputError("Neplatný cieľ.");
+        if(folder==="facebook-images"&&(!["image/jpeg","image/png","image/webp"].includes(item.mime)||item.size>8*1024*1024))
+          throw new InputError("Facebook vyžaduje JPG, PNG alebo WebP do 8 MB.");
+        // Preserve pre-existing folder-specific validation contracts.
+        let target=key;
+        const strict=["directory","help","breeds","section-visuals","facebook-images"];
+        const nativeId=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(?:jpg|png|webp|avif)$/i;
+        if(strict.includes(folder)&&(item.prefix!==folder||!nativeId.test(key.split("/").pop()??""))){
+          if(item.size>8*1024*1024)throw new InputError("Fotografia presahuje 8 MB.");
+          const digest=new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(key)));
+          const hex=Array.from(digest,b=>b.toString(16).padStart(2,"0")).join("");
+          const id=hex.slice(0,8)+"-"+hex.slice(8,12)+"-"+hex.slice(12,16)+"-"+hex.slice(16,20)+"-"+hex.slice(20,32);
+          const ext=item.mime==="image/jpeg"?"jpg":item.mime.split("/")[1];
+          target=folder+"/"+key.split("/")[1]+"/"+id+"."+ext;
+          const existing=await bucket.head(target);
+          if(existing&&(existing.customMetadata?.librarySourceKey!==key||existing.size!==item.size))throw new InputError("Konflikt odvodeného obrázka.",409);
+          if(!existing){
+            const original=await bucket.get(key);if(!original)throw new InputError("Fotografia v úložisku chýba.",404);
+            await bucket.put(target,original.body,{httpMetadata:{contentType:item.mime,cacheControl:"public, max-age=31536000, immutable"},customMetadata:{originalName:row.filename,librarySourceKey:key}});
+          }
+        }
+        return reply({imageKey:target,imageUrl:"/media/"+target,filename:row.filename,storedBytes:item.size});
+      }
       case "register":{
         const key=mediaKey(b.key);const gallery=b.gallery?value(b.gallery,100,true):"";
         if(gallery)await galleryExists(db,gallery);

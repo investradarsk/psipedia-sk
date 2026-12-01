@@ -1,11 +1,14 @@
 "use client";
+import { AdminMediaPicker } from "@/components/admin-media-picker";
+import type { AdminLibraryImage } from "@/lib/admin-media-selection";
 import {useDropzone} from "react-dropzone";
 import styles from "./admin-gallery-dropzone.module.css";
 
 /** Shared dropzone for canonical galleries, independent of their media metadata format. */
-export function AdminGalleryDropzone({label,onFiles,disabled=false,busy=false,maxFiles,multiple=true,onRejected}:{
+export function AdminGalleryDropzone({label,onFiles,onLibraryFiles,disabled=false,busy=false,maxFiles,multiple=true,onRejected}:{
   label:string;
   onFiles:(files:File[])=>void|Promise<void>;
+  onLibraryFiles?:(files:AdminLibraryImage[])=>void|Promise<void>;
   disabled?:boolean;
   busy?:boolean;
   maxFiles?:number;
@@ -49,5 +52,6 @@ export function AdminGalleryDropzone({label,onFiles,disabled=false,busy=false,ma
       {busy?"Nahrávam…":isDragActive?"Pusti fotografiu sem":label}
     </div>
     <input {...getInputProps({"aria-label":label+" – súborový vstup"})}/>
+    {onLibraryFiles&&<AdminMediaPicker disabled={locked} limit={multiple?(maxFiles??30):1} onSelect={onLibraryFiles}/> }
   </>;
 }

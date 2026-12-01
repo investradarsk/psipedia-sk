@@ -11,7 +11,7 @@ const prefixes=["articles","authors","breeds","events","directory","help","lost-
 const empty:Catalogue={items:[],galleries:[],total:0,offset:0,limit:48};
 async function command(payload:Record<string,unknown>){
   const response=await fetch("/api/admin/media-library",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(payload)});
-  const body=await response.json();
+  const body=await response.json() as {error?:string;id:string;scanned:number;inserted:number;nextCursor:string|null};
   if(!response.ok)throw new Error(body.error||"Operácia zlyhala.");
   return body;
 }
@@ -28,11 +28,12 @@ export function AdminMediaLibrary(){
   const locked=useRef(false);const stopImport=useRef(false);
   const refresh=useCallback(()=>setRevision(v=>v+1),[]);
   useEffect(()=>{
-    const controller=new AbortController();setLoading(true);
+    const controller=new AbortController();
     const timer=setTimeout(()=>{
+      setLoading(true);
       const params=new URLSearchParams({gallery,q,mime,from,to,archived:archived?"1":"0",offset:String(offset)});
       fetch("/api/admin/media-library?"+params,{cache:"no-store",signal:controller.signal})
-        .then(async r=>{const body=await r.json();if(!r.ok)throw new Error(body.error||"Načítanie zlyhalo.");return body as Catalogue;})
+        .then(async r=>{const body=await r.json() as Catalogue & {error?:string};if(!r.ok)throw new Error(body.error||"Načítanie zlyhalo.");return body as Catalogue;})
         .then(body=>{if(!controller.signal.aborted){setData(body);setLoadFailed(false);}})
         .catch(e=>{if(!controller.signal.aborted){setError(errorText(e));setLoadFailed(true);setData(empty);}})
         .finally(()=>{if(!controller.signal.aborted)setLoading(false);});

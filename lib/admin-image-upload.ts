@@ -1,5 +1,6 @@
 "use client";
 
+import { reuseAdminLibraryImage, type AdminImageInput } from "./admin-media-selection";
 export const MAX_ADMIN_IMAGE_BYTES = 8 * 1024 * 1024;
 
 const ACCEPTED_IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/webp", "image/avif"]);
@@ -12,6 +13,7 @@ export type AdminImageUpload = {
   originalBytes: number;
   storedBytes: number;
   optimized: boolean;
+  reused?: boolean;
 };
 
 function formatMegabytes(bytes: number) {
@@ -63,7 +65,8 @@ async function optimizeImage(file: File) {
   } finally { bitmap?.close(); }
 }
 
-export async function uploadAdminImage(file: File, folder: AdminImageFolder): Promise<AdminImageUpload> {
+export async function uploadAdminImage(file: AdminImageInput, folder: AdminImageFolder): Promise<AdminImageUpload> {
+  if ("kind" in file) return reuseAdminLibraryImage(file, folder);
   const originalBytes = file.size;
   const uploadFile = await optimizeImage(file);
   const response = await fetch("/api/admin/uploads", {
@@ -81,6 +84,7 @@ export async function uploadAdminImage(file: File, folder: AdminImageFolder): Pr
 }
 
 export function adminImageUploadMessage(result: AdminImageUpload, nextStep: string) {
+  if (result.reused) return `Obrázok bol vybraný z knižnice. ${nextStep}`;
   const optimization = result.optimized ? ` Optimalizovaný z ${formatMegabytes(result.originalBytes)} na ${formatMegabytes(result.storedBytes)}.` : "";
   return `Obrázok je nahratý.${optimization} ${nextStep}`;
 }
