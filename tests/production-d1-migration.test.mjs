@@ -35,6 +35,7 @@ import {
   assertManualTransfer0156Schema,
   OBJECTS_0156,
   validateProductionTargetHistory,
+  requiresHistoricalProfileSyncSchema,
 } from "../scripts/production-d1-migrate.mjs";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -1662,4 +1663,12 @@ test("0156 schema guard rejects a damaged report contract without bypassing othe
       /0156 per-field report contract drift/,
     );
   } finally { db.close(); }
+});
+
+
+test("historical profile sync schema requirements end at the retired migration chain", () => {
+  assert.equal(requiresHistoricalProfileSyncSchema("0067_partner_events.sql"), true);
+  assert.equal(requiresHistoricalProfileSyncSchema("0156_notion_manual_transfer_jobs.sql"), true);
+  assert.equal(requiresHistoricalProfileSyncSchema("0185_notion_v3_discovery_cursor.sql"), true);
+  assert.equal(requiresHistoricalProfileSyncSchema("0186_future_content_migration.sql"), false);
 });
