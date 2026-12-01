@@ -4,7 +4,7 @@
  */
 export const ADMIN_MEDIA_PREFIXES = [
   "articles", "authors", "breeds", "events", "directory", "help", "lost-found",
-  "eshops", "section-visuals", "facebook-images",
+  "eshops", "section-visuals", "facebook-images", "media-library",
 ] as const;
 export type AdminMediaPrefix = typeof ADMIN_MEDIA_PREFIXES[number];
 const extensions: Record<string, string> = {
@@ -45,20 +45,21 @@ export async function importAdminMediaPage(db: D1Database, bucket: R2Bucket, pre
     const item = inventoryMediaObject(object);
     if (!item || item.prefix !== prefix) continue;
     eligible++;
-    // One batch per page item: default membership is added ONLY for a new item.
-    // changes() refers to the immediately preceding INSERT in this D1 batch.
-    const results = await db.batch([
-      db.prepare(`INSERT INTO admin_media_library_items
-        (object_key,filename,mime_type,byte_size,uploaded_at) VALUES (?,?,?,?,?)
-        ON CONFLICT(object_key) DO NOTHING`)
-        .bind(item.key,item.filename,item.mime,item.size,item.uploadedAt),
-      db.prepare(`INSERT INTO admin_media_library_members(gallery_id,object_key)
-        SELECT id,? FROM admin_media_library_galleries
-        WHERE source_prefix=? AND changes()=1
-        ON CONFLICT(gallery_id,object_key) DO NOTHING`).bind(item.key,prefix),
-    ]);
-    if (results[0]?.meta.changes === 1) inserted++;
+    if (await registerAdminMediaObject(db,item)) inserted++;
   }
   return { scanned: page.objects.length, eligible, inserted,
     nextCursor: page.truncated ? page.cursor : null };
+}
+
+export async function registerAdminMediaObject(db: D1Database, item: NonNullable<ReturnType<typeof inventoryMediaObject>>) {
+  const results = await db.batch([
+    db.prepare(`INSERT INTO admin_media_library_items
+      (object_key,filename,mime_type,byte_size,uploaded_at) VALUES (?,?,?,?,?)
+      ON CONFLICT(object_key) DO NOTHING`).bind(item.key,item.filename,item.mime,item.size,item.uploadedAt),
+    db.prepare(`INSERT INTO admin_media_library_members(gallery_id,object_key)
+      SELECT id,? FROM admin_media_library_galleries
+      WHERE source_prefix=? AND changes()=1
+      ON CONFLICT(gallery_id,object_key) DO NOTHING`).bind(item.key,item.prefix),
+  ]);
+  return results[0]?.meta.changes === 1;
 }

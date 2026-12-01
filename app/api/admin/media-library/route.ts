@@ -1,0 +1,138 @@
+import { env } from "cloudflare:workers";
+import { getAdminApiUser, requireAdminMutation, unauthorizedAdminResponse } from "@/lib/admin-auth";
+import { ADMIN_MEDIA_PREFIXES, adminMediaIdentity, importAdminMediaPage, inventoryMediaObject, registerAdminMediaObject, type AdminMediaPrefix } from "@/lib/admin-media-library";
+export const dynamic = "force-dynamic";
+type Bindings = { DB?: D1Database; BUCKET?: R2Bucket };
+const bindings = () => env as unknown as Bindings;
+const reply = (data: unknown, status=200) => Response.json(data,{status,headers:{"cache-control":"private, no-store"}});
+class InputError extends Error { constructor(message:string, readonly status=400){super(message);} }
+async function database(){
+  const db=bindings().DB;
+  if(!db) throw new InputError("Databáza nie je dostupná.",503);
+  try { await db.prepare("SELECT object_key FROM admin_media_library_items LIMIT 0").all(); }
+  catch { throw new InputError("Knižnica médií čaká na migráciu 0186.",503); }
+  return db;
+}
+function failure(error:unknown){
+  if(error instanceof InputError)return reply({error:error.message},error.status);
+  console.error("admin_media_library_operation_failed",error);
+  return reply({error:"Operácia s médiami zlyhala."},500);
+}
+function value(input:unknown,max:number,required=false){
+  if(typeof input!=="string"||input.length>max|| (required&&!input.trim())) throw new InputError("Neplatná hodnota.");
+  return input.trim();
+}
+function mediaKey(input:unknown){
+  const key=value(input,500,true);
+  if(!adminMediaIdentity(key))throw new InputError("Neplatný kľúč fotografie.");
+  return key;
+}
+async function galleryExists(db:D1Database,id:string){
+  if(!await db.prepare("SELECT id FROM admin_media_library_galleries WHERE id=?").bind(id).first())throw new InputError("Galéria neexistuje.",404);
+}
+async function itemExists(db:D1Database,key:string){
+  if(!await db.prepare("SELECT object_key FROM admin_media_library_items WHERE object_key=?").bind(key).first())throw new InputError("Fotografia neexistuje.",404);
+}
+async function addMembership(db:D1Database,id:string,key:string){
+  await db.prepare(`INSERT INTO admin_media_library_members(gallery_id,object_key,sort_order)
+    VALUES (?,?,COALESCE((SELECT MAX(sort_order)+1 FROM admin_media_library_members WHERE gallery_id=?),0))
+    ON CONFLICT(gallery_id,object_key) DO NOTHING`).bind(id,key,id).run();
+}
+export async function GET(request:Request){
+  if(!await getAdminApiUser())return unauthorizedAdminResponse();
+  try{
+    const db=await database();const p=new URL(request.url).searchParams;
+    const gallery=p.get("gallery")||"";const q=(p.get("q")||"").trim().slice(0,160);
+    const mime=p.get("mime")||"";const archived=p.get("archived")==="1";
+    const offset=Math.min(100000,Math.max(0,Math.floor(Number(p.get("offset"))||0)));
+    const from=p.get("from")||"";const to=p.get("to")||"";
+    const conditions=[archived?"i.archived_at IS NOT NULL":"i.archived_at IS NULL"];
+    const args:string[]=[];
+    if(gallery){conditions.push("EXISTS (SELECT 1 FROM admin_media_library_members m WHERE m.object_key=i.object_key AND m.gallery_id=?)");args.push(gallery);}
+    if(q){conditions.push("(instr(lower(i.filename),lower(?))>0 OR instr(lower(i.title),lower(?))>0 OR instr(lower(i.alt_text),lower(?))>0)");args.push(q,q,q);}
+    if(mime){conditions.push("i.mime_type=?");args.push(mime);}
+    if(/^\d{4}-\d{2}-\d{2}$/.test(from)){conditions.push("i.uploaded_at>=?");args.push(from);}
+    if(/^\d{4}-\d{2}-\d{2}$/.test(to)){conditions.push("substr(i.uploaded_at,1,10)<=?");args.push(to);}
+    const where=conditions.join(" AND ");
+    const [items,galleries,total]=await Promise.all([
+      db.prepare(`SELECT i.*, '/media/'||i.object_key AS image_url FROM admin_media_library_items i WHERE ${where}
+        ORDER BY i.uploaded_at DESC,i.object_key LIMIT 48 OFFSET ?`).bind(...args,offset).all(),
+      db.prepare(`SELECT g.id,g.name,g.source_prefix,COUNT(i.object_key) AS count FROM admin_media_library_galleries g
+        LEFT JOIN admin_media_library_members m ON m.gallery_id=g.id
+        LEFT JOIN admin_media_library_items i ON i.object_key=m.object_key AND i.archived_at IS NULL
+        GROUP BY g.id,g.name,g.source_prefix ORDER BY g.name COLLATE NOCASE`).all(),
+      db.prepare(`SELECT COUNT(*) AS count FROM admin_media_library_items i WHERE ${where}`).bind(...args).first<{count:number}>(),
+    ]);
+    return reply({items:items.results,galleries:galleries.results,total:total?.count??0,offset,limit:48});
+  }catch(error){return failure(error);}
+}
+export async function POST(request:Request){
+  const auth=await requireAdminMutation(request,{strictProvenance:true});
+  if(auth.response||!auth.user)return auth.response??unauthorizedAdminResponse();
+  try{
+    const db=await database();
+    const raw=await request.text();if(raw.length>16000)throw new InputError("Príliš veľká požiadavka.",413);
+    let b:Record<string,unknown>;try{b=JSON.parse(raw);}catch{throw new InputError("Neplatná požiadavka.");}
+    if(!b||typeof b!=="object"||Array.isArray(b))throw new InputError("Neplatná požiadavka.");
+    switch(b.action){
+      case "create-gallery":{
+        const id=crypto.randomUUID();const name=value(b.name,120,true);
+        await db.prepare("INSERT INTO admin_media_library_galleries(id,name) VALUES (?,?)").bind(id,name).run();
+        return reply({id,name},201);
+      }
+      case "rename-gallery":{
+        const id=value(b.id,100,true);await galleryExists(db,id);
+        await db.prepare("UPDATE admin_media_library_galleries SET name=? WHERE id=?").bind(value(b.name,120,true),id).run();break;
+      }
+      case "delete-gallery":{
+        const id=value(b.id,100,true);await galleryExists(db,id);
+        await db.batch([db.prepare("DELETE FROM admin_media_library_members WHERE gallery_id=?").bind(id),
+          db.prepare("DELETE FROM admin_media_library_galleries WHERE id=?").bind(id)]);break;
+      }
+      case "import":{
+        const prefix=value(b.prefix,50,true) as AdminMediaPrefix;
+        if(!ADMIN_MEDIA_PREFIXES.includes(prefix))throw new InputError("Neplatný priečinok.");
+        const bucket=bindings().BUCKET;if(!bucket)throw new InputError("Úložisko nie je dostupné.",503);
+        return reply(await importAdminMediaPage(db,bucket,prefix,b.cursor?value(b.cursor,4096,true):undefined));
+      }
+      case "register":{
+        const key=mediaKey(b.key);const gallery=b.gallery?value(b.gallery,100,true):"";
+        if(gallery)await galleryExists(db,gallery);
+        const object=await bindings().BUCKET?.head(key);const item=object&&inventoryMediaObject(object);
+        if(!item)throw new InputError("Obrázok sa v úložisku nenašiel.",404);
+        await registerAdminMediaObject(db,item);
+        if(gallery)await addMembership(db,gallery,key);break;
+      }
+      case "add":
+      case "remove":{
+        const id=value(b.gallery,100,true);await galleryExists(db,id);
+        if(!Array.isArray(b.keys)||!b.keys.length||b.keys.length>48)throw new InputError("Vyber 1 až 48 fotografií.");
+        const keys=[...new Set(b.keys.map(mediaKey))];
+        for(const key of keys)await itemExists(db,key);
+        if(b.action==="add"){
+          // Preserve existing memberships; append in selection order.
+          const statements=keys.map(key=>db.prepare(`INSERT INTO admin_media_library_members(gallery_id,object_key,sort_order)
+            VALUES (?,?,COALESCE((SELECT MAX(sort_order)+1 FROM admin_media_library_members WHERE gallery_id=?),0))
+            ON CONFLICT(gallery_id,object_key) DO NOTHING`).bind(id,key,id));
+          await db.batch(statements);
+        }else await db.batch(keys.map(key=>db.prepare("DELETE FROM admin_media_library_members WHERE gallery_id=? AND object_key=?").bind(id,key)));
+        break;
+      }
+      case "edit":{
+        const key=mediaKey(b.key);await itemExists(db,key);
+        const creditUrl=value(b.credit_url,2048);
+        if(creditUrl){try{if(!["http:","https:"].includes(new URL(creditUrl).protocol))throw new Error();}catch{throw new InputError("Zdroj musí byť platná HTTP(S) URL.");}}
+        await db.prepare("UPDATE admin_media_library_items SET title=?,alt_text=?,credit=?,credit_url=? WHERE object_key=?")
+          .bind(value(b.title,200),value(b.alt_text,500),value(b.credit,500),creditUrl,key).run();break;
+      }
+      case "archive":
+      case "restore":{
+        const key=mediaKey(b.key);await itemExists(db,key);
+        await db.prepare("UPDATE admin_media_library_items SET archived_at=? WHERE object_key=?")
+          .bind(b.action==="archive"?new Date().toISOString():null,key).run();break;
+      }
+      default:throw new InputError("Neznáma operácia.");
+    }
+    return reply({ok:true});
+  }catch(error){return failure(error);}
+}

@@ -18,3 +18,9 @@ The bounded import helper inventories only existing canonical folder/year/file r
 - Confirm actual production R2/D1 counts and key namespaces with authorized read-only access. No claim of live inventory completeness.
 - Step 2: authenticated inventory/listing APIs, gallery CRUD, media detail, pagination, upload registration and resumable initial import. Step 3: reuse existing pickers in all Admin agendas, including Facebook. Step 4: integration/production acceptance, usage inventory, safe archive and remaining legacy assets. Never expose private moderation attachments. Do not delete physical objects without complete usage verification.
 - Focused test: `node --experimental-strip-types --test tests/admin-media-library-foundation.test.mjs`.
+
+## Step 2/4
+- Admin Redakcia → Médiá, `/admin/media`; shared authenticated JSON API with no-store reads and strict mutation provenance.
+- 48-item pages, search, MIME and date filters, multi-select gallery membership, create/rename/delete galleries, metadata editing, original downloads and logical archive/restore. Archive never removes public R2 bytes.
+- Reuse AdminGalleryDropzone and optimized uploadAdminImage, with a generic media-library R2 prefix. Existing upload route best-effort registers all newly uploaded images; explicit registration on library upload ensures chosen gallery membership; repeat inventory reconciles missed entries. Existing uploads remain usable before migration.
+- Manual inventory runs one bounded request per page and can stop between requests. No automatic production scan. Existing generic upload semantics and public URL format are unchanged. Physical deduplication, dimensions, crop/rotation, usage detection, legacy reference inventory, picker integration and production verification remain later steps. No additional npm dependencies.

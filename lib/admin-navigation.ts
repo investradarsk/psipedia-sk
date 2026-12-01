@@ -25,6 +25,7 @@ export const adminNavigationGroups: readonly AdminNavigationGroup[] = [
     { label: "Plemená", href: "/admin/plemena" },
     { label: "Sekcie", href: "/admin/sekcie" },
     { label: "Facebook obrázky", href: "/admin/facebook-obrazky" },
+    { label: "Médiá", href: "/admin/media" },
     { label: "Tipy", href: "/admin/tipy" },
     { label: "Hodnotenia", href: "/admin/hodnotenia" },
     { label: "Psie meniny", href: "/admin/meniny" },

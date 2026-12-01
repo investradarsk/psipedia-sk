@@ -1,0 +1,159 @@
+"use client";
+import { useCallback,useEffect,useRef,useState } from "react";
+import { AdminGalleryDropzone } from "@/components/admin-gallery-dropzone";
+import { uploadAdminImage } from "@/lib/admin-image-upload";
+import styles from "./admin-media-library.module.css";
+
+type Item={object_key:string;image_url:string;filename:string;title:string;alt_text:string;credit:string;credit_url:string;mime_type:string;byte_size:number;uploaded_at:string;width:number|null;height:number|null;archived_at:string|null};
+type Gallery={id:string;name:string;source_prefix:string|null;count:number};
+type Catalogue={items:Item[];galleries:Gallery[];total:number;offset:number;limit:number};
+const prefixes=["articles","authors","breeds","events","directory","help","lost-found","eshops","section-visuals","facebook-images","media-library"];
+const empty:Catalogue={items:[],galleries:[],total:0,offset:0,limit:48};
+async function command(payload:Record<string,unknown>){
+  const response=await fetch("/api/admin/media-library",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(payload)});
+  const body=await response.json();
+  if(!response.ok)throw new Error(body.error||"Operácia zlyhala.");
+  return body;
+}
+const errorText=(e:unknown)=>e instanceof Error?e.message:"Operácia zlyhala.";
+export function AdminMediaLibrary(){
+  const [data,setData]=useState<Catalogue>(empty);
+  const [gallery,setGallery]=useState("");const [q,setQ]=useState("");const [mime,setMime]=useState("");
+  const [from,setFrom]=useState("");const [to,setTo]=useState("");const [archived,setArchived]=useState(false);
+  const [offset,setOffset]=useState(0);const [revision,setRevision]=useState(0);
+  const [loading,setLoading]=useState(true);const [busy,setBusy]=useState(false);
+  const [error,setError]=useState("");const [notice,setNotice]=useState("");
+  const [name,setName]=useState("");const [target,setTarget]=useState("");
+  const [selected,setSelected]=useState<string[]>([]);const [detail,setDetail]=useState<Item|null>(null);
+  const locked=useRef(false);const stopImport=useRef(false);
+  const refresh=useCallback(()=>setRevision(v=>v+1),[]);
+  useEffect(()=>{
+    const controller=new AbortController();setLoading(true);
+    const timer=setTimeout(()=>{
+      const params=new URLSearchParams({gallery,q,mime,from,to,archived:archived?"1":"0",offset:String(offset)});
+      fetch("/api/admin/media-library?"+params,{cache:"no-store",signal:controller.signal})
+        .then(async r=>{const body=await r.json();if(!r.ok)throw new Error(body.error||"Načítanie zlyhalo.");return body as Catalogue;})
+        .then(body=>{if(!controller.signal.aborted)setData(body);})
+        .catch(e=>{if(!controller.signal.aborted)setError(errorText(e));})
+        .finally(()=>{if(!controller.signal.aborted)setLoading(false);});
+    },180);
+    return()=>{clearTimeout(timer);controller.abort();};
+  },[gallery,q,mime,from,to,archived,offset,revision]);
+  function resetPage(){setOffset(0);setSelected([]);setDetail(null);}
+  function chooseGallery(id:string){setGallery(id);resetPage();}
+  async function perform(task:()=>Promise<void>){
+    if(locked.current)return;locked.current=true;setBusy(true);setError("");setNotice("");
+    try{await task();}catch(e){setError(errorText(e));}
+    finally{locked.current=false;setBusy(false);refresh();}
+  }
+  async function upload(files:File[]){
+    await perform(async()=>{
+      let count=0;const failures:string[]=[];
+      for(const file of files){
+        try{
+          const uploaded=await uploadAdminImage(file,"media-library");
+          await command({action:"register",key:uploaded.imageKey,gallery:gallery||undefined});count++;
+        }catch(e){failures.push(file.name+": "+errorText(e));}
+      }
+      setNotice("Pridané fotografie: "+count+" z "+files.length+".");
+      if(failures.length)setError(failures.join(" | ")+" Ak bol súbor nahratý, môže ho doplniť import z R2.");
+      resetPage();
+    });
+  }
+  async function importExisting(){
+    await perform(async()=>{
+      stopImport.current=false;let scanned=0,inserted=0;
+      for(const prefix of prefixes){
+        let cursor:string|null=null;
+        do{
+          if(stopImport.current){setNotice("Import zastavený. Pridané: "+inserted+". Ďalšie spustenie bezpečne zopakuje kontrolu.");return;}
+          const result=await command({action:"import",prefix,cursor});
+          scanned+=result.scanned;inserted+=result.inserted;
+          setNotice("Import "+prefix+": skontrolované "+scanned+", nové "+inserted+".");
+          cursor=result.nextCursor;
+        }while(cursor);
+      }
+      setNotice("Import dokončený. Skontrolované "+scanned+", nové "+inserted+".");
+    });
+  }
+  const active=data.galleries.find(g=>g.id===gallery);
+  const disabled=busy||loading;
+  return <section className={styles.library} aria-label="Knižnica médií">
+    <div className={styles.toolbar}>
+      <AdminGalleryDropzone label="Nahrať fotografie" onFiles={upload} busy={busy} disabled={loading||archived} maxFiles={20} onRejected={setError}/>
+      <button type="button" onClick={()=>void importExisting()} disabled={disabled}>Načítať existujúce z R2</button>
+      {busy&&<button type="button" onClick={()=>{stopImport.current=true;}}>Zastaviť import</button>}
+      <button type="button" onClick={()=>{resetPage();refresh();}} disabled={busy}>Obnoviť</button>
+    </div>
+    {notice&&<p role="status" className={styles.notice}>{notice}</p>}
+    {error&&<p role="alert" className={styles.error}>{error}</p>}
+    <div className={styles.layout}>
+      <aside className={styles.sidebar}>
+        <h2>Galérie</h2>
+        <button type="button" aria-pressed={!gallery&&!archived} disabled={busy} onClick={()=>{setArchived(false);chooseGallery("");}}>Všetky médiá</button>
+        {data.galleries.map(g=><button type="button" key={g.id} aria-pressed={g.id===gallery&&!archived} disabled={busy} onClick={()=>{setArchived(false);chooseGallery(g.id);}}>{g.name} <span>{g.count}</span></button>)}
+        <button type="button" aria-pressed={archived} disabled={busy} onClick={()=>{setArchived(true);chooseGallery("");}}>Kôš (len evidencia)</button>
+        <form className={styles.create} onSubmit={e=>{e.preventDefault();void perform(async()=>{const result=await command({action:"create-gallery",name});setName("");setArchived(false);chooseGallery(result.id);});}}>
+          <label htmlFor="media-gallery-name">Nová galéria</label>
+          <input id="media-gallery-name" value={name} onChange={e=>setName(e.target.value)} maxLength={120} required placeholder="Názov galérie"/>
+          <button disabled={disabled||!name.trim()}>Vytvoriť</button>
+        </form>
+        {active&&<div className={styles.galleryActions}>
+          <button type="button" disabled={disabled} onClick={()=>{const next=window.prompt("Nový názov galérie",active.name);if(next?.trim())void perform(async()=>{await command({action:"rename-gallery",id:active.id,name:next});});}}>Premenovať</button>
+          <button type="button" disabled={disabled} onClick={()=>{if(window.confirm("Odstrániť galériu? Fotografie zostanú v knižnici."))void perform(async()=>{await command({action:"delete-gallery",id:active.id});chooseGallery("");});}}>Odstrániť galériu</button>
+        </div>}
+      </aside>
+      <main className={styles.content}>
+        <h2>{archived?"Kôš":active?.name||"Všetky médiá"}</h2>
+        <div className={styles.filters}>
+          <label>Hľadať<input value={q} placeholder="Názov alebo ALT" onChange={e=>{setQ(e.target.value);resetPage();}}/></label>
+          <label>Formát<select value={mime} onChange={e=>{setMime(e.target.value);resetPage();}}><option value="">Všetky</option>{["jpeg","png","webp","avif"].map(f=><option key={f} value={"image/"+f}>{f.toUpperCase()}</option>)}</select></label>
+          <label>Od<input type="date" value={from} onChange={e=>{setFrom(e.target.value);resetPage();}}/></label>
+          <label>Do<input type="date" value={to} onChange={e=>{setTo(e.target.value);resetPage();}}/></label>
+        </div>
+        <div className={styles.toolbar}>
+          <span>{loading?"Načítavam…":data.total+" fotografií"} · {selected.length} vybraných</span>
+          <button type="button" disabled={disabled||!data.items.length} onClick={()=>setSelected(data.items.map(i=>i.object_key))}>Vybrať stranu</button>
+          <button type="button" disabled={!selected.length||busy} onClick={()=>setSelected([])}>Zrušiť výber</button>
+          <select aria-label="Cieľová galéria" value={target} onChange={e=>setTarget(e.target.value)}><option value="">Pridať do galérie…</option>{data.galleries.map(g=><option key={g.id} value={g.id}>{g.name}</option>)}</select>
+          <button type="button" disabled={disabled||!target||!selected.length||archived} onClick={()=>void perform(async()=>{await command({action:"add",gallery:target,keys:selected});setNotice("Fotografie boli pridané do galérie.");setSelected([]);})}>Pridať</button>
+          {active&&<button type="button" disabled={disabled||!selected.length} onClick={()=>void perform(async()=>{await command({action:"remove",gallery,keys:selected});setSelected([]);})}>Odobrať z galérie</button>}
+        </div>
+        {!loading&&!data.items.length&&<p>Žiadne fotografie. Nahraj nové alebo načítaj existujúce z R2.</p>}
+        <div className={styles.grid} aria-busy={loading}>
+          {data.items.map(item=><article key={item.object_key} className={styles.tile}>
+            <button type="button" className={styles.preview} disabled={loading} onClick={()=>setDetail({...item})}>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={item.image_url+"?w=320"} alt={item.alt_text||item.title||item.filename} loading="lazy" decoding="async"/>
+            </button>
+            <label className={styles.tileLabel}><input type="checkbox" checked={selected.includes(item.object_key)} disabled={disabled} onChange={e=>setSelected(prev=>e.target.checked?[...prev,item.object_key]:prev.filter(k=>k!==item.object_key))}/><span title={item.title||item.filename}>{item.title||item.filename}</span></label>
+          </article>)}
+        </div>
+        <div className={styles.toolbar}>
+          <button type="button" disabled={disabled||offset===0} onClick={()=>{setOffset(Math.max(0,offset-48));setSelected([]);setDetail(null);}}>Predchádzajúca</button>
+          <span>{data.total?Math.min(offset+1,data.total):0}–{Math.min(offset+48,data.total)} / {data.total}</span>
+          <button type="button" disabled={disabled||offset+48>=data.total} onClick={()=>{setOffset(offset+48);setSelected([]);setDetail(null);}}>Ďalšia</button>
+        </div>
+      </main>
+      {detail&&<aside className={styles.detail} aria-label="Detail fotografie">
+        <div className={styles.toolbar}><h2>Detail fotografie</h2><button type="button" onClick={()=>setDetail(null)}>Zavrieť</button></div>
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img className={styles.detailImage} src={detail.image_url+"?w=640"} alt={detail.alt_text||detail.filename}/>
+        <p>{detail.filename} · {(detail.byte_size/1024).toFixed(0)} kB · {detail.mime_type}</p>
+        <form className={styles.create} onSubmit={e=>{e.preventDefault();void perform(async()=>{await command({action:"edit",key:detail.object_key,title:detail.title,alt_text:detail.alt_text,credit:detail.credit,credit_url:detail.credit_url});setNotice("Údaje uložené.");});}}>
+          <label>Názov<input value={detail.title} maxLength={200} onChange={e=>setDetail({...detail,title:e.target.value})}/></label>
+          <label>ALT text<textarea value={detail.alt_text} maxLength={500} onChange={e=>setDetail({...detail,alt_text:e.target.value})}/></label>
+          <label>Autor / zdroj<input value={detail.credit} maxLength={500} onChange={e=>setDetail({...detail,credit:e.target.value})}/></label>
+          <label>URL zdroja<input type="url" value={detail.credit_url} maxLength={2048} onChange={e=>setDetail({...detail,credit_url:e.target.value})}/></label>
+          <button disabled={busy}>Uložiť údaje</button>
+        </form>
+        <div className={styles.galleryActions}>
+          <button type="button" onClick={()=>void navigator.clipboard.writeText(new URL(detail.image_url,window.location.origin).href).then(()=>setNotice("URL skopírovaná.")).catch(()=>setError("URL sa nepodarilo skopírovať."))}>Kopírovať URL</button>
+          <a href={detail.image_url} download={detail.filename}>Stiahnuť originál</a>
+          <a href={detail.image_url} target="_blank" rel="noreferrer">Otvoriť originál</a>
+          <button type="button" disabled={busy} onClick={()=>void perform(async()=>{await command({action:detail.archived_at?"restore":"archive",key:detail.object_key});setNotice(detail.archived_at?"Fotografia obnovená.":"Fotografia skrytá z knižnice. Verejné odkazy sa nemenia.");setDetail(null);setSelected([]);})}>{detail.archived_at?"Obnoviť z koša":"Presunúť do koša"}</button>
+        </div>
+      </aside>}
+    </div>
+  </section>;
+}
