@@ -696,7 +696,7 @@ export function AdminFacebookGraphicEditor({
         </fieldset>}
       </div>
       <div data-admin-graphic-preview data-format={previewFormat} className={previewClassName}>
-        <div className={styles.previewToolbar>
+        <div className={styles.previewToolbar}>
           <strong>Živý náhľad grafiky</strong>
           <button type="button" onClick={togglePreview}>
             {fullPreview?"Zavrieť celý náhľad":"Zväčšiť náhľad"}
