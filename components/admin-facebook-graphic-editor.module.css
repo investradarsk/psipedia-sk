@@ -187,3 +187,11 @@
   .controls{grid-row:3}
   .previewFrame{width:min(100%,440px);margin-inline:auto}
 }
+
+.controls[data-tool=layers] fieldset[data-panel=layers]{display:grid}
+.layerRow{display:grid;grid-template-columns:minmax(0,1fr) repeat(4,32px);align-items:center;gap:3px;border:1px solid #d4dfd6;border-radius:8px;padding:4px;background:white}
+.layerRow button{min-height:36px;border:1px solid transparent;border-radius:5px;background:#f2f6f2;color:#174b38;cursor:pointer;font:inherit}
+.layerRow .layerName{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left;padding:5px;font-weight:650}
+.layerRow button[aria-pressed=true],.profileTools button[aria-pressed=true]{background:#dce9df;border-color:#aec6b5}
+.layerRow button:disabled{opacity:.35}
+@media(max-width:480px){.layerRow{grid-template-columns:minmax(0,1fr) repeat(4,30px)}}
