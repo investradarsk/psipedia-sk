@@ -11,6 +11,7 @@ import {
 } from "./facebook-profile-intro-layout";
 import {FacebookKonvaCanvas, DEFAULT_TEXT_APPEARANCE, type TextAppearance, type GraphicCanvasHandle, type GraphicPart, type ExtraText, type ExtraTextId, type GraphicShape, type GraphicShapeId, type GraphicShapeKind, type GraphicSettings, type GraphicTemplate, type GraphicFormat} from "./facebook-konva-canvas";
 import styles from "./admin-facebook-graphic-editor.module.css";
+import {readStudioTemplates,writeStudioTemplates,readStudioProject,writeStudioProject,type StudioTemplate} from "./facebook-studio-storage";
 
 type Template = GraphicTemplate | "profile";
 type Format = GraphicFormat;
@@ -90,6 +91,7 @@ function TextAppearanceControls({value,onChange,allowTemplate=false}:{value:Text
 export function AdminFacebookGraphicEditor({
   initialTitle,
   initialPhotoUrl,
+  draftKey,
   initialProfileCategory,
   initialProfileImageUrl,
   onReloadProfileImage,
@@ -98,10 +100,11 @@ export function AdminFacebookGraphicEditor({
 }: {
   initialTitle: string;
   initialPhotoUrl?: string;
+  draftKey?: string;
   initialProfileCategory?: string;
   initialProfileImageUrl?: string;
   onReloadProfileImage?: ()=>Promise<string>;
-  onUse: (file: File, title: string) => Promise<boolean>;
+  onUse: (file: File, title: string) => Promise<boolean|string>;
   onCancel: () => void;
 }) {
   const [settings, setSettings] = useState<Settings>({
@@ -240,14 +243,31 @@ export function AdminFacebookGraphicEditor({
   const [loaded, setLoaded] = useState<{ file: File; bitmap: ImageBitmap } | null>(null);
   const bitmap = loaded?.file === photo ? loaded.bitmap : null;
   const [busy, setBusy] = useState(false);
+  const [projectReady,setProjectReady]=useState(false);
+  const [storageNotice,setStorageNotice]=useState("");
+  const [templates,setTemplates]=useState<StudioTemplate[]>([]);
+  const [templateName,setTemplateName]=useState("");
+  const projectKey=draftKey?"draft:"+draftKey:initialPhotoUrl?"draft:"+initialPhotoUrl:"draft:standalone";
+  useEffect(()=>{
+    const timer=window.setTimeout(()=>setTemplates(readStudioTemplates()),0);
+    return()=>window.clearTimeout(timer);
+  },[]);
+  useEffect(()=>{
+    if(!projectReady||selectedTemplate==="profile")return;
+    void writeStudioProject(projectKey,{settings,photo}).catch(()=>setStorageNotice("Rozpracovanú grafiku sa nepodarilo lokálne uložiť."));
+  },[projectReady,projectKey,settings,photo,selectedTemplate]);
   // Display the exact image selected in the Facebook post. Normally it is
   // staged under /media/facebook-images; allow older safe Psipedia assets too.
   // Do not silently open an empty template for a selected image.
   useEffect(() => {
     const photoUrl = initialPhotoUrl;
-    if (!photoUrl) return;
     const controller = new AbortController();
     async function loadSelectedPhoto() {
+      let restored=null;
+      try{restored=await readStudioProject(projectKey)??(photoUrl?await readStudioProject("image:"+photoUrl):null);}catch{/* Storage unavailable: normal source loading still works. */}
+      if(controller.signal.aborted)return;
+      if(restored){setSettings(restored.settings);setSelectedTemplate(restored.settings.template);if(restored.photo){setPhoto(restored.photo);return;}}
+      if(!photoUrl)return;
       let localUrl: URL;
       try { localUrl = new URL(photoUrl, window.location.origin); }
       catch { throw Error("Adresa fotografie z vybraného článku nie je platná."); }
@@ -274,14 +294,28 @@ export function AdminFacebookGraphicEditor({
     void loadSelectedPhoto().catch(failure => {
       if (!controller.signal.aborted)
         setError(failure instanceof Error ? failure.message : "Obrázok sa nepodarilo načítať.");
-    });
+    }).finally(()=>{if(!controller.signal.aborted)setProjectReady(true);});
     return () => controller.abort();
-  }, [initialPhotoUrl]);
+  }, [initialPhotoUrl,projectKey]);
   const previewRef = useRef<GraphicCanvasHandle>(null);
   const [qualityWarning,setQualityWarning] = useState("");
   const changeSettings=useCallback((next:Settings)=>{
     setPast(old=>[...old,settings].slice(-60));setFuture([]);setSettings(next);
   },[settings]);
+  function saveTemplate(){
+    const name=templateName.trim();if(!name)return;
+    const next=[{id:crypto.randomUUID(),name,settings},...templates].slice(0,40);
+    try{writeStudioTemplates(next);setTemplates(next);setTemplateName("");setStorageNotice("Šablóna uložená v tomto prehliadači.");}
+    catch{setStorageNotice("Šablónu sa nepodarilo uložiť.");}
+  }
+  function removeTemplate(id:string){
+    const next=templates.filter(item=>item.id!==id);
+    try{writeStudioTemplates(next);setTemplates(next);}catch{setStorageNotice("Šablónu sa nepodarilo odstrániť.");}
+  }
+  function applyTemplate(item:StudioTemplate){
+    changeSettings({...item.settings,title:settings.title,emphasis:"",zoom:settings.zoom,photoX:settings.photoX,photoY:settings.photoY});
+    setSelectedTemplate(item.settings.template);setSelectedExtra(null);setSelectedShape(null);
+  }
   const onMove = useCallback((part: GraphicPart,x:number,y:number,scale?:number)=>{
     changeSettings(part==="photo"?{...settings,photoX:x,photoY:y}
       :part==="logo"?{...settings,logoX:x,logoY:y,logoScale:scale??settings.logoScale}
@@ -449,7 +483,13 @@ export function AdminFacebookGraphicEditor({
     setError(""); setBusy(true);
     try {
       const file = await makeFile();
-      await onUse(file, settings.title.trim());
+      const saved=await onUse(file, settings.title.trim());
+      if(saved&&selectedTemplate!=="profile"){
+        try{
+          if(typeof saved==="string")await writeStudioProject("image:/media/"+saved,{settings,photo});
+          await writeStudioProject(projectKey,null);
+        }catch{/* PNG has already been saved; local edit history is optional. */}
+      }
     } catch (e) { setError(e instanceof Error ? e.message : "Grafiku sa nepodarilo pripraviť."); }
     finally { setBusy(false); }
   }
@@ -498,6 +538,16 @@ export function AdminFacebookGraphicEditor({
               }}>
               <strong>{item.name}</strong><small>{item.description}</small>
             </button>)}</div>
+          {selectedTemplate!=="profile"&&<div className={styles.profileAdjust}>
+            <strong>Moje šablóny</strong>
+            <label>Názov vlastnej šablóny<input type="text" maxLength={80} value={templateName} onChange={event=>setTemplateName(event.target.value)} placeholder="Napr. Denný tip"/></label>
+            <button type="button" className={styles.toolButton} disabled={!templateName.trim()} onClick={saveTemplate}>Uložiť aktuálny dizajn ako šablónu</button>
+            {templates.map(item=><div key={item.id} className={styles.profileTools}>
+              <button type="button" onClick={()=>applyTemplate(item)}>{item.name}</button>
+              <button type="button" aria-label={"Odstrániť šablónu "+item.name} onClick={()=>removeTemplate(item.id)}>Odstrániť</button>
+            </div>)}
+            <p className={styles.hint}>Šablóny ukladajú grafické nastavenia, nie fotografiu. Sú dostupné v tomto prehliadači.</p>
+          </div>}
           {selectedTemplate!=="profile"&&<div className={styles.dual}>
             <label>Formát <select value={settings.format} onChange={e => set("format", e.target.value as Format)}>
               <option value="portrait">Facebook príspevok 4:5 (1080 × 1350)</option>
@@ -811,6 +861,7 @@ export function AdminFacebookGraphicEditor({
         </div>
         <p className={styles.note}>{selectedTemplate==="profile"?(profileImageBitmap?"Náhľad zodpovedá výslednému PNG.":"Nahraj hlavný obrázok profilu na dokončenie grafiky."):(bitmap?"Náhľad zodpovedá výslednému PNG.":"Nahraj fotografiu na dokončenie grafiky.")}</p>
         {selectedTemplate!=="profile"&&qualityWarning && <p className={styles.warning} role="status">{qualityWarning} Export je stále dostupný.</p>}
+        {storageNotice&&<p role="status" className={styles.note}>{storageNotice}</p>}
         {error && <p role="alert" className={styles.error}>{error}</p>}
         <div className={styles.actions}>
           <button type="button" disabled={busy || (selectedTemplate==="profile"?!profileImageReady:!bitmap)} onClick={() => void download()}>Stiahnuť PNG</button>
