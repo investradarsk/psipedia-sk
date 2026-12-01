@@ -35608,7 +35608,7 @@
  },
  "notionMappingAudit": {
   "step": "3/10",
-  "status": "field-level-audit-complete-pending-value-reconciliation-and-step4-approval",
+  "status": "step-3-audit-complete-proposed-step4-changes-not-applied",
   "path": "docs/notion-profile-v4-step-3-mapping.json",
   "schemaSnapshotPath": "docs/notion-profile-sync-v4-step-3-schema-snapshot.json",
   "restRunId": 46680792032,
@@ -35635,6 +35635,24 @@
    "required_derived_title": 1
   },
   "synchronizationEnabled": false,
-  "notes": "Audit overlay keyed by existing exact Admin field ID, with actual scoped Notion property IDs; original field definitions remain unchanged. Review proposed schema changes and value/identity reconciliation before any write."
+  "notes": "Audit overlay keyed by existing exact Admin field ID, with actual scoped Notion property IDs; original field definitions remain unchanged. Review proposed schema changes and value/identity reconciliation before any write.",
+  "identityAudit": {
+   "path": "docs/notion-profile-v4-step-3-identity-audit.json",
+   "runId": 46683254479,
+   "artifactId": 15506986184,
+   "observedAt": "2026-12-01T15:47:17.572Z",
+   "totals": {
+    "notionRecords": 2892,
+    "d1Records": 2755,
+    "matchedUniqueIds": 2750,
+    "blankNotionIdPageIds": 2,
+    "invalidNotionIdPageIds": 0,
+    "nonCanonicalNumericNotionIds": 0,
+    "duplicateNumericNotionIds": 0,
+    "notionIdsNotInD1": 140,
+    "d1IdsWithoutNotion": 5
+   },
+   "errors": []
+  }
  }
 }
