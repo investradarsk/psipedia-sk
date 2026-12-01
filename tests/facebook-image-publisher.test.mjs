@@ -4,7 +4,7 @@ import {DatabaseSync} from "node:sqlite";
 import {readFileSync} from "node:fs";
 import {
   runFacebookImagePublishSweep,setPublisherEnabled,setIndividualApproval,publisherConfig,
-  publishPhotoToMeta,publisherConfigured,setDirectPublishConsent,
+  publishPhotoToMeta,publishGalleryToMeta,publisherConfigured,setDirectPublishConsent,
 } from "../lib/facebook-image-publisher.ts";
 
 const migration128=readFileSync(new URL("../drizzle/0128_facebook_image_posts.sql",import.meta.url),"utf8");
@@ -317,4 +317,27 @@ test("safe retry V2: missing 0135 audit trigger fails closed before any Meta POS
    assert.equal(calls,0);
    assert.equal(f.attempt(1),undefined);
  }finally{f.close();}
+});
+
+test("Gallery stages ordered unpublished photos and creates one feed post",async()=>{
+ const calls=[],keys=["facebook-images/2030/abc.jpg","facebook-images/2030/def.png"];
+ const remote=await publishGalleryToMeta(keys,"Spoločný popis",bindings,async(url,options)=>{
+   calls.push({url,body:new URLSearchParams(options.body)});
+   return Response.json({id:calls.length===3?"123456789012345_12345":String(100+calls.length)});
+ });
+ assert.equal(remote,"123456789012345_12345");
+ assert.equal(calls.length,3);
+ assert.equal(calls[0].body.get("published"),"false");
+ assert.equal(calls[1].body.get("url"),"https://psipedia.sk/media/"+keys[1]);
+ assert.match(calls[2].url,/\/feed$/);
+ assert.equal(calls[2].body.get("message"),"Spoločný popis");
+ assert.deepEqual(JSON.parse(calls[2].body.get("attached_media[0]")),{media_fbid:"101"});
+ assert.deepEqual(JSON.parse(calls[2].body.get("attached_media[1]")),{media_fbid:"102"});
+});
+test("Gallery staging failure never submits the feed",async()=>{
+ let calls=0;
+ await assert.rejects(publishGalleryToMeta(["facebook-images/2030/abc.jpg","facebook-images/2030/def.png"],"x",bindings,async()=>{
+   calls++;return calls===1?Response.json({id:"101"}):new Response("",{status:429});
+ }),/META_HTTP_429/);
+ assert.equal(calls,2);
 });
