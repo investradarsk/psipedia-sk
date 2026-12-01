@@ -4,7 +4,7 @@ import { stripTypeScriptTypes } from "node:module";
 import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
 import vm from "node:vm";
-import { mergeManagedBreedEdit, mergeNotionBreedInput } from "../lib/breed-sync-preservation.ts";
+import { mergeManagedBreedEdit } from "../lib/breed-sync-preservation.ts";
 import { reviewOnSaveStatements } from "../lib/admin-review-on-save.ts";
 import { BREED_EVENT_SCALAR_COLUMNS } from "../lib/notion-breed-workcopy-field-sql.mjs";
 import { breedSqlV2DirectFieldStatements, breedSqlV2CasGuard } from "../lib/breed-sql-v2-writer.mjs";
@@ -28,7 +28,7 @@ function section(src, first, after) {
   return src.slice(a, b);
 }
 const factories =
-  section(store, "function values(", "export async function createNotionWorkOnlyBreedDraft(") +
+  section(store, "function values(", "export async function createManagedBreed(") +
   "\n" +
   section(store, "const select =", "export async function listManagedBreedSummaries(") +
   // Exercise the production SQL projection without any historic physical columns.
@@ -251,17 +251,15 @@ test("concurrent editor writes: first full update wins, stale save rolls back fi
   }
 });
 
-test("delayed Notion import cannot overwrite a newer manual edit; current retry succeeds", async () => {
+test("delayed Admin edit cannot overwrite a newer manual edit; current retry succeeds", async () => {
   const f = adapter();
   try {
     await f.write(payload({ training: "Editorovo nové tréningové usmernenie" }), stamp, later);
-    const staleNotion = mergeNotionBreedInput(payload({ updatedAt: stamp }), {
-      slug: "labrador-retriever",
-      fciNumber: 122,
-      training: "Starý Notion obsah",
+    const staleEdit = mergeManagedBreedEdit(payload({ updatedAt: stamp }), {
+      training: "Starší obsah editora",
       health: "",
     });
-    await assert.rejects(f.write(staleNotion, stamp, next), /malformed JSON/);
+    await assert.rejects(f.write(staleEdit, stamp, next), /malformed JSON/);
     assert.equal(f.row().training, "Editorovo nové tréningové usmernenie");
     const refreshed = payload({ training: "Aktualizované po ručnom zosúladení" });
     await f.write(refreshed, later, next);

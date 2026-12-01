@@ -55,8 +55,9 @@ test("canonical numeric parser and published validation remain strict", () => {
   assert(isBreedStructuredMeasurement("height","50–60 cm"));
   assert(isBreedStructuredMeasurement("character","Povaha je energická."));
   const store=read("lib/breed-store.ts");
-  assert.match(store,/clean\(input, existing, true\)/);
-  assert.match(store,/input\.status === "published" && !allowNotionEditorialValues/);
+  assert.match(store,/if \(input\.status === "published"\)/);
+  assert.match(store,/if \(preserved && value === old\) continue/);
+  assert.doesNotMatch(store,/allowNotionEditorialValues|createNotionWorkOnlyBreedDraft|validateNotionBreedCandidate/);
 });
 
 test("Admin uses constrained categories without silently replacing old source text", () => {

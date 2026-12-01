@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mergeManagedBreedEdit, mergeNotionBreedInput } from "../lib/breed-sync-preservation.ts";
+import { mergeManagedBreedEdit } from "../lib/breed-sync-preservation.ts";
 import {
   adminBreedCounts,
   breedCompletenessIssues,
@@ -166,45 +166,6 @@ test("bulk publication accepts explicit fresh snapshots only", () => {
   }), /neplatný/);
 });
 
-
-test("sparse Notion resync preserves rich FCI, cover, gallery, SEO/OG and unedited relationships", () => {
-  const existing = {
-    id: 12, name: "Labrador", slug: "labrador", status: "draft", importKey: "fci-122", fciNumber: 122,
-    image: "/media/breeds/cover.webp", imageKey: "breeds/cover.webp",
-    gallery: [{ imageUrl: "/media/breeds/gallery.webp", imageKey: "breeds/gallery.webp", alt: "Pri vode" }],
-    fciStandard: { oci: "Oči podľa normy", fci_standard_pdf: "https://fci.be/standard.pdf" },
-    editorial: { overview: "Odborný opis", heroTraits: [{ label: "Pokoj", rating: 4 }] },
-    sports: [{ key: "nosework", label: "Nosework", rating: 5 }],
-    relatedBreedIds: [11], relatedArticleIds: [10], directoryProfileIds: [9],
-    sources: [{ label: "FCI", url: "https://www.fci.be/" }],
-    accent: "gold", editorialComplete: true, health: "Pôvodný zdravotný text",
-    seo: { title: "Starý názov", description: "Overený popis", canonicalUrl: "https://psipedia.sk/plemena/labrador", ogTitle: "Ručné OG", ogDescription: "Ručný OG popis", ogImage: "/media/breeds/custom-og.webp", focusKeyword: "retriever", noindex: true },
-  };
-  const fromNotion = {
-    name: "Labrador retriever", slug: "labrador", status: "draft", fciNumber: 122,
-    image: "", gallery: [], importKey: null, fciStandard: undefined, sports: [],
-    health: "", editorialComplete: undefined, relatedArticleIds: [],
-    seo: { title: "Nový názov", description: "", ogTitle: "Automatický OG", ogDescription: "" },
-  };
-  const merged = mergeNotionBreedInput(existing, fromNotion);
-  assert.equal(merged.name, "Labrador retriever");
-  assert.equal(merged.status, "draft");
-  assert.equal(merged.importKey, "fci-122");
-  for (const field of ["gallery", "fciStandard", "editorial", "sports", "relatedBreedIds", "relatedArticleIds", "directoryProfileIds", "sources"]) {
-    assert.deepEqual(merged[field], existing[field], `notion erased ${field}`);
-  }
-  assert.equal(merged.image, existing.image);
-  assert.equal(merged.imageKey, existing.imageKey);
-  assert.equal(merged.health, existing.health);
-  assert.equal(merged.editorialComplete, true);
-  assert.equal(merged.seo.title, "Nový názov");
-  for (const field of ["description", "canonicalUrl", "ogTitle", "ogDescription", "ogImage", "focusKeyword", "noindex"]) {
-    assert.equal(merged.seo[field], existing.seo[field], `notion erased seo.${field}`);
-  }
-  assert.throws(() => mergeNotionBreedInput(existing, {slug: "different"}), /kanonickou identitou/);
-  assert.throws(() => mergeNotionBreedInput(existing, {fciNumber: 999}), /kanonickou identitou/);
-  assert.throws(() => mergeNotionBreedInput(existing, {importKey: "other"}), /kanonickou identitou/);
-});
 
 test("partial admin edits preserve untouched FCI/SEO/media; explicit clears remain possible", () => {
   const existing = {
