@@ -83,7 +83,7 @@ test("legacy category/source APIs preserve permanent Tavily retirement", async (
   assert.match(sourceRoute, /!before\.enabled && schedule\.mode === "INTERVAL"/);
 });
 
-test("five-minute cron retains Gemini, push and Notion but not legacy Tavily sweeps", async () => {
+test("five-minute cron retains Gemini, push and retained Notion integrations but not legacy profile or Tavily sweeps", async () => {
   const [worker, wrangler] = await Promise.all([read("worker/index.ts"), read("wrangler.jsonc")]);
   assert.deepEqual(JSON.parse(wrangler).triggers.crons, ["*/5 * * * *", "* * * * *"]);
   assert.ok(worker.includes('controller.cron === "* * * * *"'));
@@ -92,7 +92,10 @@ test("five-minute cron retains Gemini, push and Notion but not legacy Tavily swe
   assert.match(worker, /sweepExternalGemini\(/);
   assert.doesNotMatch(worker, /runGeminiManualBackgroundSweep\(/);
   assert.match(worker, /runScheduledAdminPush\(env\)/);
-  assert.match(worker, /runNotionDirectoryBootstrapSweep\(/);
+  assert.match(worker, /runNotionArticleSyncSweep\(/);
+  assert.match(worker, /runNotionFacebookImagesSync\(/);
+  assert.match(worker, /runNotionWebhookInboxSweep\(/);
+  assert.doesNotMatch(worker, /runNotionDirectoryBootstrapSweep\(|runNotionDirectorySyncSweep\(|runNotionEventsHelpSyncSweep\(|runNotionBreedSyncSweep\(/);
   assert.doesNotMatch(worker, /runDataAutomationSweep\(|runDataAutomationDiscoverySweep\(/);
   assert.doesNotMatch(worker, /cron.*schedule_mode|schedule_mode.*cron/i);
 });
