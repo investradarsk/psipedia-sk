@@ -6581,7 +6581,7 @@
     "finalProperties": 735,
     "convertedPropertyValuesVerified": 4594
   },
-  "note": "Step 4: All 471 canonical names and types match live Notion after requested media normalization and five choice-field corrections. No new backup, D1 write, sync implementation, activation, merge or step 5. Historical apartment property remains from prior run. Prior completionEvidence is historical, not a claim that values from subsequent in-place conversions were preserved.",
+  "note": "Step 4: All 471 canonical property IDs, names, types and configured options verified against live Notion. No new backup, D1 write, sync implementation, activation, merge or step 5. Historical apartment property remains from prior run. Prior completionEvidence is historical, not a claim that values from subsequent in-place conversions were preserved.",
   "completionEvidence": {
     "commit": "e8d50228b39e1ec59243f435f330683f9162e52b",
     "runId": 46746875607,
@@ -15891,7 +15891,7 @@
     "priorJobId": 143015259501,
     "priorResult": "failed at staged rename after directory, breeds, events and adoption media completed",
     "method": "Targeted Notion schema updates followed by live readback of all eight data sources",
-    "scope": "471 canonical property names and types matched against live Notion; select IDs and option IDs for the five requested choice fields read from live option URLs. Unchanged and in-place altered non-select IDs retained from existing mapping; independent raw API ID verification pending.",
+    "scope": "All 471 canonical property IDs, names, types and configured choice option IDs verified against live Notion REST schema across eight data sources. Zero remaining Files properties; legacy media IDs and types also verified.",
     "countsByAgenda": {
       "directory": 244,
       "events": 30,
@@ -16093,6 +16093,18 @@
         "reason": "INCOMPLETE_PRIVATE_BACKUP",
         "originalValuesPreserved": true
       }
-    ]
+    ],
+    "finalReadOnlyVerification": {
+      "commit": "77f6ae1abd9c8c033b995e819cdc769019f240e4",
+      "runId": 46757078262,
+      "jobId": 143035448378,
+      "result": "success",
+      "matched": 471,
+      "total": 471,
+      "sources": 8,
+      "errors": 0,
+      "invalidImageCleared": true,
+      "readOnly": true
+    }
   }
 }
