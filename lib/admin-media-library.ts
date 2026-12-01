@@ -87,7 +87,7 @@ const usageSpecs = [
 ] as const;
 export async function findAdminMediaUsage(db:D1Database,key:string){
   const identity=adminMediaIdentity(key);if(!identity)throw Error("Invalid media key");
-  const schemas=await db.batch(usageSpecs.map(([table])=>db.prepare("SELECT name FROM pragma_table_info(?)").bind(table)));
+  const schemas=await db.batch<{name:string}>(usageSpecs.map(([table])=>db.prepare("SELECT name FROM pragma_table_info(?)").bind(table)));
   const statements:D1PreparedStatement[]=[];
   const selectedTables:string[]=[];
   for(let i=0;i<usageSpecs.length;i++){
@@ -105,7 +105,7 @@ export async function findAdminMediaUsage(db:D1Database,key:string){
       selectedTables.push(table);
     }
   }
-  const matches=statements.length?await db.batch(statements):[];
+  const matches=statements.length?await db.batch<{id:string;title:string}>(statements):[];
   const seen=new Set<string>();const usage:{table:string;id:string;title:string}[]=[];
   for(let i=0;i<matches.length;i++)for(const row of matches[i].results??[]){
     const table=selectedTables[i],id=String(row.id),token=table+":"+id;

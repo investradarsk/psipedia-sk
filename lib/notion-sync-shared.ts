@@ -582,7 +582,8 @@ export async function cleanupUnreferencedNotionUpload(
     const referenced = await database.prepare(
       "SELECT 1 AS used FROM directory_profiles WHERE image_key = ? LIMIT 1",
     ).bind(uploadedKey).first<{ used: number }>();
-    if (!referenced) await cleanupNotionImageKeys(bucket, [uploadedKey]);
+    // This is a newly created, rejected upload, not an existing shared image.
+    if (!referenced && bucket) await bucket.delete(uploadedKey).catch(() => undefined);
   } catch {
     // Unknown D1 state: never assume a failed response means a failed commit.
   }
