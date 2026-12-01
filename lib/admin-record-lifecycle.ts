@@ -48,12 +48,9 @@ type Tombstone = {
   state:"PENDING_NOTION"|"ERROR_NOTION"|"READY_LOCAL"|"COMPLETE"; error_code:string|null;
 };
 export type LifecycleBindings = NotionSyncBindings & {
-  NOTION_DIRECTORY_DATA_SOURCE_ID?:string;
-  NOTION_EVENTS_DATA_SOURCE_ID?:string;
   NOTION_BREEDS_DATA_SOURCE_ID?:string;
   NOTION_BREEDS_WORK_DATA_SOURCE_ID?:string;
   NOTION_ARTICLES_DATA_SOURCE_ID?:string;
-  NOTION_ESHOPS_DATA_SOURCE_ID?:string;
   BUCKET?:R2Bucket;
 };
 const validateId = (id:number) => Number.isSafeInteger(id) && id>0;

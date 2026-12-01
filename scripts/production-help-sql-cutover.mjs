@@ -1,3 +1,4 @@
+// Historical offline fixture only. Production entrypoint retired with profile sync.
 #!/usr/bin/env node
 /**
  * Manual-only, production protected, SELECT-only Help SQL gate.
@@ -173,10 +174,4 @@ async function main() {
   } finally {
     await rm(temp,{recursive:true,force:true});
   }
-}
-if (process.argv[1] && resolve(process.argv[1])===fileURLToPath(import.meta.url)) {
-  main().catch(error=>{
-    console.error(error instanceof Error ? error.message : "HELP_SQL_CUTOVER_FAILED");
-    process.exitCode=1;
-  });
 }
