@@ -42,7 +42,7 @@ test("Facebook graphics offer five Konva layouts and reuse canonical upload",()=
   assert.match(editor,/id:\s*"split"/);
   assert.match(editor,/useDropzone/);
   assert.match(editor,/maxSize: MAX_BYTES/);
-  assert.match(editor,/onUse: \(file: File, title: string\) => Promise<boolean>/);
+  assert.match(editor,/onUse: \(file: File, title: string\) => Promise<boolean\|string>/);
   assert.match(editor,/FacebookKonvaCanvas/);
   assert.match(editor,/exportPng/);
   assert.match(readFileSync(new URL("../components/facebook-konva-canvas.tsx",import.meta.url),"utf8"),/image\/png/);
@@ -51,6 +51,8 @@ test("Facebook graphics offer five Konva layouts and reuse canonical upload",()=
   assert.match(editor,/Fotografia sa nedá otvoriť/);
   assert.match(source,/AdminFacebookGraphicEditor/);
   assert.match(source,/upload\(file\)/);
+  assert.match(source,/uploadPhotos\(\[file\],graphicIndex\)/);
+  assert.match(source,/return keys\[0\]\?\?false/);
   assert.match(source,/setGraphicOpen\(false\)/);
   assert.match(layout,/\.layout\{/);
   assert.match(layout,/@media\(max-width:850px\)/);
