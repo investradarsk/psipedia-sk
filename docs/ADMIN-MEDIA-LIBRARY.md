@@ -34,3 +34,9 @@ Shared picker in single image, Uppy URL galleries, article blocks, breed gallery
 - Read-only direct usage candidates across known canonical content tables; excludes private records, compatibility copies and external sites. No physical deletion based on this report.
 - Dimensions can be read explicitly from original image, orientation filter uses measured dimensions. Simple centered crop, 90° rotations and max-side resize create a new file without changing existing URLs.
 - Production remains untouched until authorized owner-only 0186 rollout, main deploy, live inventory and browser acceptance. CI fixes do not remove or bypass tests.
+
+## Owner rollout procedure
+1. Merge only once latest CI and review pass. Verify migration 0186 is still unique; if renumbered, update pinned blob and workflow together. No automatic migration or historical backlog.
+2. From main, run Actions → Production D1 Media Library 0186 (manual), mode audit, confirmation AUDIT-0186-psipedia-sk-db. Review report for absent or matching full schema; a partial schema stops.
+3. Run mode apply, confirmation APPLY-0186-psipedia-sk-db; requires production environment approval and correct database identity. Exact SQL only, recovery bookmark and postflight (3 tables, 4 explicit indexes, 11 initial galleries; empty items and memberships). Existing migration ledger unchanged, consistent with isolated 0174 pattern; generic APPLY remains disabled.
+4. Open /admin/media after deployment; load existing R2 images manually and record actual counts. Verify desktop + mobile: new gallery, upload, select in article and profile, multi-selection, Facebook graphic source, archive/restore. Do not mark production accepted until confirmed. Static/external images, videos, and private attachments remain outside this raster catalogue.

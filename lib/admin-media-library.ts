@@ -15,7 +15,8 @@ export function adminMediaIdentity(key: string) {
   if (!ADMIN_MEDIA_PREFIXES.some(prefix => prefix === segments[0]) ||
       segments.length < 2 || segments.length > 8 || key.length > 390 ||
       segments.slice(1).some(segment => !/^[a-zA-Z0-9][a-zA-Z0-9._-]*$/.test(segment) || /^(?:private|safe|quarantine|candidates|quality-missing-candidates|raw)$/i.test(segment))) return null;
-  const mime = extensions[segments.at(-1)!.split(".").pop()?.toLowerCase() ?? ""];
+  const extension=segments.at(-1)!.split(".").pop()?.toLowerCase()??"";
+  const mime = Object.hasOwn(extensions,extension)?extensions[extension]:undefined;
   if (!mime || !segments.at(-1)!.includes(".")) return null;
   return { key, prefix: segments[0] as AdminMediaPrefix, mime, url: "/media/" + key };
 }
