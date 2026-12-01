@@ -195,13 +195,11 @@ test("event media stays moderated while premium, billing and direct publication 
 });
 
 
-test("Partner approval locks inbound Notion sync but does not invoke Notion directly",()=>{
+test("Partner event approval has no retired Notion mapping dependency",()=>{
   const update=admin.slice(admin.indexOf("export async function approvePartnerEventUpdateAdmin"),admin.indexOf("export const partnerEventRejectionReasons"));
-  assert.match(migration,/ALTER TABLE `event_notion_sync` ADD COLUMN `inbound_locked_at`/);
-  assert.match(migration,/PARTNER_MODERATION/);
-  assert.match(update,/UPDATE event_notion_sync SET inbound_locked_at=/);
-  assert.match(update,/inbound_lock_reason='PARTNER_MODERATION'/);
-  assert.doesNotMatch(update,/notionRequest|runNotionEventSyncSweep|writeBackPublishedEventToNotion/);
+  assert.ok(update.length>0);
+  assert.doesNotMatch(update,/event_notion_sync|inbound_lock_reason|notionRequest|runNotionEventSyncSweep|writeBackPublishedEventToNotion/);
+  assert.match(update,/applyAtomicModerationTransition/);
 });
 
 
