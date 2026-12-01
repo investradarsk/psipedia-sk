@@ -237,3 +237,72 @@ test("CONTINUOUS: a new empty heading still maps to its precise editor node", ()
   assert.equal(last.text, "");
   assert.equal(positions.get(last.id), doc.content.length - 1);
 });
+
+test("Word heading split preserves marked selection, order, native widget and unique IDs", () => {
+  const input = fixture();
+  const doc = articleToCanonicalContinuousDocument(input);
+  const i = doc.content.findIndex(n=>n.attrs?.sourceBlockId==="t1");
+  const original = doc.content[i];
+  doc.content.splice(i,1,
+    {...original,content:[{type:"text",text:"Before"}]},
+    {type:"heading",attrs:{...original.attrs,level:2,textAlign:"center"},content:[{type:"text",text:"Selected",marks:[{type:"fontSize",attrs:{value:26}},{type:"bold"}]}]},
+    {...original,content:[{type:"text",text:"After"}]});
+  const result = convert(doc,input);
+  assert.deepEqual(result.blocks.slice(0,3).map(b=>b.type),["text","h2","text"]);
+  assert.equal(result.blocks[1].richText.content[0].content[0].marks[0].value,26);
+  assert.equal(new Set(result.blocks.map(b=>b.id)).size,result.blocks.length);
+  assert.deepEqual(result.blocks.slice(3),input.blocks.slice(1));
+  assert.deepEqual(convert(articleToCanonicalContinuousDocument(result),result).blocks,result.blocks);
+});
+
+
+test("Word-style table cell paste extends the grid and preserves existing cells", async () => {
+  const {pasteArticleTableCells,moveArticleTableRow,moveArticleTableColumn}=await import("../lib/article-table-edit.ts");
+  const original={id:"table",type:"table",headers:["A","B"],rows:[["a","b"],["c","d"]]};
+  const next=pasteArticleTableCells(original,0,1,"X\tY\nZ\tW");
+  assert.deepEqual(next.headers,["A","B",""]);
+  assert.deepEqual(next.rows,[["a","X","Y"],["c","Z","W"]]);
+  assert.deepEqual(moveArticleTableRow(next,0,1).rows,[["c","Z","W"],["a","X","Y"]]);
+  assert.deepEqual(moveArticleTableColumn(next,2,0).rows,[["Y","a","X"],["W","c","Z"]]);
+  assert.deepEqual(original.rows,[["a","b"],["c","d"]]);
+  assert.equal(pasteArticleTableCells(original,0,11,"a\tb"),null);
+});
+test("Word-style prose search respects exact document positions and literal punctuation",async()=>{
+  const {findArticleTextRanges}=await import("../lib/article-editor-search.ts");
+  const {Schema}=await import("@tiptap/pm/model");
+  const schema=new Schema({nodes:{doc:{content:"paragraph+"},paragraph:{content:"text*",group:"block"},text:{}},marks:{bold:{}}});
+  const doc=schema.nodeFromJSON({type:"doc",content:[{type:"paragraph",content:[{type:"text",text:"A."},{type:"text",text:"bc",marks:[{type:"bold"}]},{type:"text",text:" a.bc"}]}]});
+  assert.deepEqual(findArticleTextRanges(doc,"a.bc"),[{from:1,to:5},{from:6,to:10}]);
+  assert.deepEqual(findArticleTextRanges(doc,"a.bc",true),[{from:6,to:10}]);
+});
+test("Image width and alignment are retained by the existing article JSON normalizer",async()=>{
+  const {normalizeArticleBlocks}=await import("../lib/article-blocks.ts");
+  const block={id:"image",type:"image",url:"/media/photo.webp",alt:"ALT",imageKey:"original",size:"normal",widthPercent:50,alignment:"right"};
+  const [normalized]=normalizeArticleBlocks([block]);
+  assert.equal(normalized.widthPercent,50);
+  assert.equal(normalized.alignment,"right");
+  assert.equal(normalized.imageKey,"original");
+  assert.equal(normalizeArticleBlocks([{...block,widthPercent:1000,alignment:"bad"}])[0].widthPercent,undefined);
+});
+
+test("Writing statistics and recovery preserve version and per-article key", async () => {
+  const {articleWritingKey,articleWritingStats,readArticleWritingRecovery}=await import("../lib/article-writing-recovery.ts");
+  const input=fixture();
+  const snapshot={...input,title:"Názov",slug:"nazov",slugEdited:true,excerpt:"Perex"};
+  const recovery={version:1,base:"2026-11-30T00:00:00Z",savedAt:1,snapshot};
+  assert.deepEqual(readArticleWritingRecovery(JSON.stringify(recovery)),recovery);
+  assert.equal(readArticleWritingRecovery("{"),null);
+  assert.notEqual(articleWritingKey(42,"clanky",null),articleWritingKey(43,"clanky",null));
+  assert.notEqual(articleWritingKey(undefined,"clanky",null),articleWritingKey(undefined,"novinky",null));
+  assert.deepEqual(articleWritingStats({intro:"Dve slová",takeaway:"",blocks:[]}),{words:2,characters:9,readingMinutes:1});
+});
+
+test("New prose and split headings keep editor-assigned identity across edits",()=>{
+  const input=fixture();
+  const doc=articleToCanonicalContinuousDocument(input);
+  const id="c43f56ec-cc15-43b4-9cc9-7dd21e1ae044";
+  doc.content.push({type:"heading",attrs:{level:2,editorNodeId:id},content:[{type:"text",text:"Nový"}]});
+  assert.equal(convert(doc,input).blocks.at(-1).id,id);
+  doc.content.at(-1).content[0].text="Upravený";
+  assert.equal(convert(doc,input).blocks.at(-1).id,id);
+});

@@ -6,7 +6,9 @@
  */
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { Extension, Node } from "@tiptap/core";
+import { Plugin } from "@tiptap/pm/state";
 import { EditorContent, NodeViewWrapper, ReactNodeViewRenderer, useEditor, type NodeViewProps } from "@tiptap/react";
+import { pasteArticleClipboard } from "@/lib/article-rich-clipboard";
 import { ArticleBlocks } from "@/components/article-blocks";
 import { AdminArticleBlockEditor, RichTextInput } from "@/components/admin-article-block-editor";
 import { articleTiptapExtensions, useArticleTiptapScope } from "@/components/admin-tiptap-article-editor";
@@ -21,6 +23,7 @@ import styles from "./admin-article-continuous-readonly.module.css";
 
 type Props = ContinuousArticleInput & {
   currentArticleId?: number;
+  zoom?: number;
   qaBlockFocusRequest?: { blockId: string } | null;
   onChange: (fields: ContinuousArticleFields) => void;
   onUploadingChange: (pending: boolean) => void;
@@ -38,10 +41,28 @@ const WidgetContext = createContext<WidgetActions | null>(null);
 
 const ArticleOrigin = Extension.create({
   name: "psipediaArticleOrigin",
+  addProseMirrorPlugins() {
+    return [new Plugin({
+      appendTransaction(transactions, _old, state) {
+        if (!transactions.some(transaction=>transaction.docChanged)) return null;
+        const seen = new Set<string>();
+        const tr = state.tr;
+        state.doc.forEach((node,pos)=>{
+          if (node.type.name === "psipediaArticleWidget") return;
+          const previous = node.attrs.editorNodeId;
+          const id = typeof previous === "string" && previous && !seen.has(previous) ? previous : crypto.randomUUID();
+          seen.add(id);
+          if (id !== previous) tr.setNodeMarkup(pos,undefined,{...node.attrs,editorNodeId:id});
+        });
+        return tr.docChanged ? tr.setMeta("addToHistory",false) : null;
+      },
+    })];
+  },
   addGlobalAttributes() {
     return [{
       types: ["paragraph", "heading", "bulletList", "orderedList", "blockquote", "psipediaCallout"],
       attributes: {
+        editorNodeId: { default: null, renderHTML: () => ({}) },
         sourceField: { default: null, renderHTML: () => ({}) },
         sourceBlockId: { default: null, renderHTML: () => ({}) },
         sourceBlockIndex: { default: null, renderHTML: () => ({}) },
@@ -208,11 +229,7 @@ export function AdminArticleContinuousEditor(props: Props) {
         "data-article-continuous-document": "editable",
       },
       handlePaste(view, event) {
-        const plain = event.clipboardData?.getData("text/plain");
-        if (plain === undefined) return false;
-        const { from, to } = view.state.selection;
-        view.dispatch(view.state.tr.insertText(plain.replace(/\r\n?/g, "\n"), from, to));
-        return true;
+        return pasteArticleClipboard(view,event,{continuous:true,forcePlain:false});
       },
     },
     onFocus({ editor: focused }) {
@@ -282,7 +299,9 @@ export function AdminArticleContinuousEditor(props: Props) {
     });
     const from = editor.state.selection.from;
     const insertAt = Math.max(from, boundaryEnd);
-    editor.chain().focus().insertContentAt(insertAt, nodes).run();
+    if (editor.chain().focus().insertContentAt(insertAt, nodes).run() && ["image","table","gallery"].includes(type)) {
+      setEditingWidgetKeys(previous => new Set([...previous,"block:" + block.id]));
+    }
   };
 
   // The sticky formatting toolbar owns the insert menu. Keep this callback live
@@ -326,7 +345,7 @@ export function AdminArticleContinuousEditor(props: Props) {
         Pôvodný obsah zostal bez zmeny. Uloženie je zablokované, kým sa nepodporovaný blok neopraví.
       </p> : <>
       <div className={styles.paper}>
-        <EditorContent editor={editor} className={styles.prose + " " + styles.editableProse} />
+        <EditorContent editor={editor} className={styles.prose + " " + styles.editableProse} style={{ zoom: (props.zoom ?? 100) / 100 }} data-article-editor-zoom={props.zoom ?? 100} />
         {!editor && <p role="status">Pripravujem editor článku…</p>}
       </div>
       {invalid && <p role="alert" className={styles.error}>

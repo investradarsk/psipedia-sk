@@ -116,7 +116,7 @@ function richNodes(nodes: EditorialRichTextInline[]): RecordValue[] {
       if (mark.type === "link") url = requireRemoteHttps(mark.href);
       // Notion's fixed color vocabulary cannot represent arbitrary hex codes
       // or arbitrary highlights losslessly. Fail closed.
-      if (mark.type === "color" || mark.type === "highlight") {
+      if (mark.type === "color" || mark.type === "highlight" || mark.type === "strike" || mark.type === "subscript" || mark.type === "superscript" || mark.type === "fontSize" || mark.type === "fontFamily") {
         fail("UNSUPPORTED_NOTION_EDITORIAL_STYLE");
       }
     }
@@ -132,6 +132,9 @@ function richNodes(nodes: EditorialRichTextInline[]): RecordValue[] {
   if (output.length > 100) fail("NOTION_RICH_TEXT_LIMIT");
   return output;
 }
+function rejectUnsupportedParagraphLayout(block: object) {
+  if ("textAlign" in block || "lineHeight" in block || "indent" in block) fail("UNSUPPORTED_NOTION_EDITORIAL_STYLE");
+}
 function documentNodes(doc: EditorialRichTextDocument | null | undefined, plain: string, expected: string) {
   if (!doc) return notionText(plain);
   // The canonical editor normalizes an empty paragraph to an empty doc.
@@ -140,6 +143,7 @@ function documentNodes(doc: EditorialRichTextDocument | null | undefined, plain:
   if (doc.type !== "doc" || doc.content.length !== 1 || doc.content[0]?.type !== expected) {
     return fail("UNSUPPORTED_RICH_TEXT_STRUCTURE");
   }
+  rejectUnsupportedParagraphLayout(doc.content[0]);
   const nodes = (doc.content[0] as { content?: EditorialRichTextInline[] }).content;
   if (!nodes) fail("UNSUPPORTED_RICH_TEXT_STRUCTURE");
   return richNodes(nodes);
@@ -166,6 +170,7 @@ function targetBlocks(article: EditorialArticle, siteUrl: string) {
     if(intro.content.some(node=>node.type!=="paragraph"))fail("UNSUPPORTED_RICH_TEXT_STRUCTURE");
     for(const node of intro.content){
       if(node.type!=="paragraph")fail("UNSUPPORTED_RICH_TEXT_STRUCTURE");
+      rejectUnsupportedParagraphLayout(node);
       all.push({type:"paragraph",rich_text:richNodes(node.content)});
     }
     // An explicit Notion-only boundary preserves the difference between
@@ -174,8 +179,10 @@ function targetBlocks(article: EditorialArticle, siteUrl: string) {
   }else all.push({type:"paragraph",rich_text:documentNodes(intro,article.intro,"paragraph")});
   for (const block of article.blocks ?? []) {
     if (block.type === "text") all.push({ type: "paragraph", rich_text: documentNodes(block.richText, block.content, "paragraph") });
-    else if (block.type === "h2" || block.type === "h3")
+    else if (block.type === "h2" || block.type === "h3") {
+      if (block.richText) fail("UNSUPPORTED_NOTION_EDITORIAL_STYLE");
       all.push({ type: block.type === "h2" ? "heading_2" : "heading_3", rich_text: notionText(block.text) });
+    }
     else if (block.type === "quote") {
       if (block.attribution) fail("UNSUPPORTED_QUOTE_ATTRIBUTION");
       all.push({ type: "quote", rich_text: documentNodes(block.richText, block.content, "blockquote") });
@@ -188,6 +195,7 @@ function targetBlocks(article: EditorialArticle, siteUrl: string) {
         all.push({ type: block.type === "bullet-list" ? "bulleted_list_item" : "numbered_list_item", rich_text: notionText(item) });
       }
     } else if (block.type === "image") {
+      if (block.widthPercent || block.alignment) fail("UNSUPPORTED_NOTION_EDITORIAL_STYLE");
       const url = block.url.startsWith("/media/") ? siteUrl + block.url : block.url;
       if (block.alt && block.caption && block.alt !== block.caption) fail("IMAGE_ALT_CAPTION_MISMATCH");
       all.push({ type: "image", url: requireRemoteHttps(url), caption: notionText(block.caption || block.alt || "") });

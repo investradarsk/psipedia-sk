@@ -1,14 +1,16 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Mark, Node, type Editor } from "@tiptap/core";
+import { Extension, Mark, Node, type Editor } from "@tiptap/core";
 import { EditorContent, useEditor } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
+import { pasteArticleClipboard } from "@/lib/article-rich-clipboard";
+import { findArticleTextRanges } from "@/lib/article-editor-search";
 import {
   editorialToTiptap,
   tiptapToEditorial,
 } from "@/lib/tiptap-editorial-bridge";
-import { normalizeEditorialRichText, sanitizeEditorialColor, sanitizeEditorialHref, type EditorialRichTextDocument } from "@/lib/editorial-content";
+import { normalizeEditorialRichText, sanitizeEditorialColor, sanitizeEditorialHref, sanitizeEditorialFontSize, sanitizeEditorialFontFamily, normalizeEditorialParagraphStyle, EDITORIAL_FONT_FAMILIES, type EditorialParagraphStyle, type EditorialRichTextDocument } from "@/lib/editorial-content";
 import { articleBlockLabels, type ArticleBlock } from "@/lib/article-blocks";
 import styles from "./admin-tiptap-article-editor.module.css";
 
@@ -80,18 +82,41 @@ const PsipediaHighlight = Mark.create({
   renderHTML({ HTMLAttributes }) { return ["mark", HTMLAttributes, 0]; },
 });
 
+const FontSize = Mark.create({
+  name: "fontSize",
+  addAttributes() { return { value: { default: null, parseHTML: el => sanitizeEditorialFontSize(el.style.fontSize.endsWith("rem") ? Number(el.style.fontSize.slice(0, -3)) * 16 : Number(el.style.fontSize.replace(/px$/, ""))), renderHTML: attrs => { const size = sanitizeEditorialFontSize(attrs.value); return size ? { style: "font-size: " + size / 16 + "rem" } : {}; } } }; },
+  parseHTML() { return [{ tag: "span[style*='font-size']" }]; },
+  renderHTML({ HTMLAttributes }) { return ["span", HTMLAttributes, 0]; },
+});
+const FontFamily = Mark.create({
+  name: "fontFamily",
+  addAttributes() { return { value: { default: null, parseHTML: el => sanitizeEditorialFontFamily(el.style.fontFamily.replace(/['"]/g, "")), renderHTML: attrs => { const family = sanitizeEditorialFontFamily(attrs.value); return family ? { style: "font-family: " + family } : {}; } } }; },
+  parseHTML() { return [{ tag: "span[style*='font-family']" }]; },
+  renderHTML({ HTMLAttributes }) { return ["span", HTMLAttributes, 0]; },
+});
+const Subscript = Mark.create({ name: "subscript", excludes: "superscript", parseHTML: () => [{ tag: "sub" }], renderHTML: () => ["sub", 0] });
+const Superscript = Mark.create({ name: "superscript", excludes: "subscript", parseHTML: () => [{ tag: "sup" }], renderHTML: () => ["sup", 0] });
+const ParagraphStyle = Extension.create({
+  name: "articleParagraphStyle",
+  addGlobalAttributes() {
+    return [{ types: ["paragraph", "heading"], attributes: {
+      textAlign: { default: null, parseHTML: el => normalizeEditorialParagraphStyle({ textAlign: el.style.textAlign }).textAlign, renderHTML: attrs => { const value = normalizeEditorialParagraphStyle(attrs).textAlign; return value ? { style: "text-align: " + value } : {}; } },
+      lineHeight: { default: null, parseHTML: el => normalizeEditorialParagraphStyle({ lineHeight: Number(el.style.lineHeight) }).lineHeight, renderHTML: attrs => { const value = normalizeEditorialParagraphStyle(attrs).lineHeight; return value ? { style: "line-height: " + value } : {}; } },
+      indent: { default: null, parseHTML: el => normalizeEditorialParagraphStyle({ indent: Number(el.getAttribute("data-editorial-indent")) }).indent, renderHTML: attrs => { const value = normalizeEditorialParagraphStyle(attrs).indent; return value ? { "data-editorial-indent": value, style: "padding-inline-start: " + value * 1.5 + "rem" } : {}; } },
+    } }];
+  },
+});
 export const articleTiptapExtensions = [
   StarterKit.configure({
-    heading: { levels: [2, 3] },
+    heading: { levels: [2, 3, 4] },
     code: false,
     codeBlock: false,
     horizontalRule: false,
-    strike: false,
     link: { openOnClick: false, autolink: false },
   }),
   PsipediaCallout,
   PsipediaTextColor,
-  PsipediaHighlight,
+  PsipediaHighlight, FontSize, FontFamily, Subscript, Superscript, ParagraphStyle,
 ];
 
 type ColorTarget = "text" | "highlight";
@@ -169,9 +194,19 @@ function TiptapColorPanel({
   );
 }
 
-function TiptapSharedToolbar({ active, insertWidget }: { active: ActiveEditor | null; insertWidget: InsertWidget | null }) {
+type ArticleWritingControls = {
+  focus: boolean; onToggleFocus: () => void;
+  zoom: number; onZoom: (zoom:number)=>void;
+  words: number; characters: number; readingMinutes: number; backupStatus: string;
+};
+function TiptapSharedToolbar({ active, insertWidget, writingControls }: { active: ActiveEditor | null; insertWidget: InsertWidget | null; writingControls?: ArticleWritingControls }) {
   const [, refresh] = useState(0);
   const [linkOpen, setLinkOpen] = useState(false);
+  const [searchOpen,setSearchOpen] = useState(false);
+  const [searchText,setSearchText] = useState("");
+  const [replacement,setReplacement] = useState("");
+  const [matchCase,setMatchCase] = useState(false);
+  const [searchStatus,setSearchStatus] = useState("");
   const [linkInput, setLinkInput] = useState("https://");
   const [linkError, setLinkError] = useState("");
   const [openColorPanel, setOpenColorPanel] = useState<ColorTarget | null>(null);
@@ -348,6 +383,76 @@ function TiptapSharedToolbar({ active, insertWidget }: { active: ActiveEditor | 
     if (firstItemPos !== null) editor.chain().focus().setTextSelection(firstItemPos).run();
   };
 
+  const heading = (level: 2 | 3 | 4) => {
+    if (!editor) return;
+    const { $from, $to, from, to, empty } = editor.state.selection;
+    let widget = false;
+    editor.state.doc.nodesBetween(from, to, node => { if (node.type.name === "psipediaArticleWidget") widget = true; });
+    if (widget) return;
+    if (!empty && $from.sameParent($to) && $from.depth === 1 && $from.parent.type.name === "paragraph") {
+      const parent = $from.parent;
+      const start = $from.parentOffset, end = $to.parentOffset;
+      if (start > 0 || end < parent.content.size) {
+        const before = parent.cut(0, start), selected = parent.cut(start, end), after = parent.cut(end);
+        const title = editor.schema.nodes.heading.create({ ...parent.attrs, level }, selected.content);
+        const replacement = [...(before.content.size ? [before] : []), title, ...(after.content.size ? [after] : [])];
+        const pos = $from.before();
+        const titleStart = pos + (before.content.size ? before.nodeSize : 0) + 1;
+        editor.chain().focus().command(({ tr }) => { tr.replaceWith(pos, pos + parent.nodeSize, replacement); return true; })
+          .setTextSelection({ from: titleStart, to: titleStart + selected.content.size }).run();
+        return;
+      }
+    }
+    editor.chain().focus().toggleHeading({ level }).run();
+  };
+  const topLevelTextSelection = () => {
+    if (!editor) return false;
+    const { $from, $to, from, to } = editor.state.selection;
+    if ($from.depth !== 1 || $to.depth !== 1) return false;
+    let allowed = true;
+    editor.state.doc.nodesBetween(from, to, (node, _pos, parent) => {
+      if (parent === editor.state.doc && node.type.name !== "paragraph" && node.type.name !== "heading") allowed = false;
+    });
+    return allowed;
+  };
+  const applyParagraphStyle = (attrs: Record<string, unknown>) => {
+    if (!editor || !topLevelTextSelection()) return;
+    const chain = selectedChain();
+    chain?.command(({ tr }) => {
+      const { from, to } = tr.selection;
+      const positions: number[] = [];
+      tr.doc.nodesBetween(from, to, (node, pos, parent) => {
+        if (parent === tr.doc && (node.type.name === "paragraph" || node.type.name === "heading")) positions.push(pos);
+      });
+      if (!positions.length && tr.selection.$from.depth === 1) positions.push(tr.selection.$from.before());
+      for (const pos of positions) { const node = tr.doc.nodeAt(pos); if (node) tr.setNodeMarkup(pos, undefined, { ...node.attrs, ...attrs }); }
+      return true;
+    }).run();
+  };
+  const activeParagraph = editor?.state.selection.$from.parent.attrs as EditorialParagraphStyle | undefined;
+  const matches = editor ? findArticleTextRanges(editor.state.doc,searchText,matchCase) : [];
+  const findNext = () => {
+    if (!editor || !matches.length) return;
+    const match = matches.find(item=>item.from >= editor.state.selection.to) ?? matches[0];
+    editor.chain().focus().setTextSelection(match).scrollIntoView().run();
+    setSearchStatus(`${matches.indexOf(match)+1} / ${matches.length}`);
+  };
+  const replaceMatches = (all: boolean) => {
+    if (!editor || !matches.length) return;
+    const selection = editor.state.selection;
+    const current = matches.find(item=>item.from===selection.from && item.to===selection.to);
+    if (!all && !current) { findNext(); return; }
+    const targets = all ? matches : [current!];
+    editor.chain().focus().command(({tr,state})=>{
+      for (const range of [...targets].reverse()) {
+        const marks = state.doc.resolve(range.from).marksAcross(state.doc.resolve(range.to)) ?? [];
+        if (replacement) tr.replaceWith(range.from,range.to,state.schema.text(replacement,marks));
+        else tr.delete(range.from,range.to);
+      }
+      return true;
+    }).run();
+    setSearchStatus(`Nahradené: ${targets.length}`);
+  };
   const action = (label: string, title: string, callback: () => void, selected = false, enabled = true) => (
     <button type="button" title={title} aria-label={title}
       aria-pressed={selected} disabled={!editor || !enabled}
@@ -368,6 +473,14 @@ function TiptapSharedToolbar({ active, insertWidget }: { active: ActiveEditor | 
 
   return (
     <div ref={toolbarRef} className={styles.toolbar} role="toolbar" aria-label="Spoločná lišta formátovania článku" data-admin-tiptap-toolbar>
+      {writingControls && <div className={styles.writingBar} data-article-writing-controls>
+        <button type="button" aria-pressed={writingControls.focus} onClick={writingControls.onToggleFocus}>{writingControls.focus ? "Ukončiť celú obrazovku" : "Celá obrazovka"}</button>
+        <label>Priblíženie<select aria-label="Priblíženie editora" value={writingControls.zoom} onChange={event=>writingControls.onZoom(Number(event.target.value))}>
+          {[75,90,100,110,125,150].map(value=><option key={value} value={value}>{value} %</option>)}
+        </select></label>
+        <span data-article-writing-stats>{writingControls.words} slov · {writingControls.characters} znakov · {writingControls.readingMinutes} min čítania</span>
+        {writingControls.backupStatus && <span className={styles.backupStatus} role="status">{writingControls.backupStatus}</span>}
+      </div>}
       <div className={styles.tools} role="group" tabIndex={0} aria-label="Posúvateľná lišta nástrojov formátovania">
         {insertWidget && <button ref={insertTriggerRef} type="button" className={styles.insertTrigger}
           data-article-insert-trigger aria-label="Vložiť prvok do článku"
@@ -377,23 +490,36 @@ function TiptapSharedToolbar({ active, insertWidget }: { active: ActiveEditor | 
           + Vložiť prvok
         </button>}
         <span className={styles.activeLabel} aria-live="polite">{active ? "Upravuješ: " + (active.id === "article-continuous" ? "celý článok" : active.id.startsWith("block-") ? "textový blok" : active.id === "article-intro" ? "úvod" : "to najdôležitejšie") : "Klikni do textu"}</span>
-        {action("B", "Tučné (Ctrl+B)", () => toggleInlineMark("bold"), Boolean(editor?.isActive("bold")))}
-        {action("I", "Kurzíva (Ctrl+I)", () => toggleInlineMark("italic"), Boolean(editor?.isActive("italic")))}
-        {action("Odkaz", "Vložiť alebo upraviť odkaz", () => {
-          setLinkInput(String(editor?.getAttributes("link").href || "https://"));
-          setLinkOpen((value) => !value);
-        }, Boolean(editor?.isActive("link")))}
-        {action("Zrušiť odkaz", "Odstrániť odkaz", () => editor?.chain().focus().unsetLink().run(), false, Boolean(editor?.isActive("link")))}
-        {action("P", "Odsek", () => editor?.chain().focus().setParagraph().run(), Boolean(editor?.isActive("paragraph")))}
-        {action("H2", "Nadpis 2", () => editor?.chain().focus().toggleHeading({ level: 2 }).run(), Boolean(editor?.isActive("heading", { level: 2 })), Boolean(active?.allowHeadings))}
-        {action("H3", "Nadpis 3", () => editor?.chain().focus().toggleHeading({ level: 3 }).run(), Boolean(editor?.isActive("heading", { level: 3 })), Boolean(active?.allowHeadings))}
-        {action("•", "Odrážkový zoznam", () => toggleList("bulletList"), Boolean(editor?.isActive("bulletList")))}
-        {action("1.", "Číslovaný zoznam", () => toggleList("orderedList"), Boolean(editor?.isActive("orderedList")))}
-        {action("Citácia", "Citácia", () => editor?.chain().focus().toggleBlockquote().run(), Boolean(editor?.isActive("blockquote")), Boolean(active?.allowQuotes))}
-        {action("Tip", "Zvýraznený tip", () => editor?.chain().focus().toggleNode("psipediaCallout", "paragraph", { tone: "tip" }).run(), Boolean(editor?.isActive("psipediaCallout")), Boolean(active?.allowCallouts))}
+        <div className={styles.toolGroup} role="group" aria-label="História">
         {action("↶", "Späť (Ctrl+Z)", () => editor?.chain().focus().undo().run())}
         {action("↷", "Znova (Ctrl+Y)", () => editor?.chain().focus().redo().run())}
+
+        </div>
+        <div className={styles.toolGroup} role="group" aria-label="Štýl odseku">
+        {action("P", "Odsek", () => editor?.chain().focus().setParagraph().run(), Boolean(editor?.isActive("paragraph")))}
+        {action("H2", "Nadpis 2", () => heading(2), Boolean(editor?.isActive("heading", { level: 2 })), Boolean(active?.allowHeadings))}
+        {action("H3", "Nadpis 3", () => heading(3), Boolean(editor?.isActive("heading", { level: 3 })), Boolean(active?.allowHeadings))}
+        {action("H4", "Nadpis 4", () => heading(4), Boolean(editor?.isActive("heading", { level: 4 })), Boolean(active?.allowHeadings))}
+
+        </div>
+        <div className={styles.toolGroup} role="group" aria-label="Písmo">
+        <label className={styles.formatSelect}>Písmo<select aria-label="Typ písma" disabled={!editor}
+          value={editor?.getAttributes("fontFamily").value ?? ""} onMouseDown={rememberSelection} onFocus={rememberSelection}
+          onChange={event => { const value = sanitizeEditorialFontFamily(event.target.value); const chain = selectedChain(); if (value) chain?.setMark("fontFamily", { value }).run(); else chain?.unsetMark("fontFamily").run(); }}>
+          <option value="">Predvolené</option>{EDITORIAL_FONT_FAMILIES.map(font => <option key={font} value={font}>{font}</option>)}
+        </select></label>
+        <label className={styles.formatSelect}>Veľkosť<select aria-label="Veľkosť písma" disabled={!editor}
+          value={editor?.getAttributes("fontSize").value ?? ""} onMouseDown={rememberSelection} onFocus={rememberSelection}
+          onChange={event => { const value = sanitizeEditorialFontSize(Number(event.target.value)); const chain = selectedChain(); if (value) chain?.setMark("fontSize", { value }).run(); else chain?.unsetMark("fontSize").run(); }}>
+          <option value="">Predvolené</option>{Array.from({ length: 37 }, (_, i) => i + 12).map(size => <option key={size} value={size}>{size} px</option>)}
+        </select></label>
+        {action("B", "Tučné (Ctrl+B)", () => toggleInlineMark("bold"), Boolean(editor?.isActive("bold")))}
+        {action("I", "Kurzíva (Ctrl+I)", () => toggleInlineMark("italic"), Boolean(editor?.isActive("italic")))}
         {action("U", "Podčiarknutie (Ctrl+U)", () => toggleInlineMark("underline"), Boolean(editor?.isActive("underline")))}
+        {action("S̶", "Prečiarknutie", () => editor?.chain().focus().toggleStrike().run(), Boolean(editor?.isActive("strike")))}
+        {action("x₂", "Dolný index", () => editor?.chain().focus().toggleMark("subscript").run(), Boolean(editor?.isActive("subscript")))}
+        {action("x²", "Horný index", () => editor?.chain().focus().toggleMark("superscript").run(), Boolean(editor?.isActive("superscript")))}
+        {action("Tx", "Vymazať formátovanie textu", () => editor?.chain().focus().unsetAllMarks().run())}
         <button type="button" className={styles.colorTrigger}
           aria-label="Celá paleta farieb textu"
           title="Farba textu"
@@ -416,6 +542,34 @@ function TiptapSharedToolbar({ active, insertWidget }: { active: ActiveEditor | 
             style={{ backgroundColor: sanitizeEditorialColor(editor?.getAttributes("highlight").color) || "#fff3a0" }} />
           <span aria-hidden="true">⌄</span>
         </button>
+        </div>
+        <div className={styles.toolGroup} role="group" aria-label="Odsek a zoznam">
+        <label className={styles.formatSelect}>Zarovnanie<select aria-label="Zarovnanie odseku" disabled={!topLevelTextSelection()}
+          value={activeParagraph?.textAlign ?? ""} onMouseDown={rememberSelection} onFocus={rememberSelection} onChange={event => applyParagraphStyle({ textAlign: event.target.value || null })}>
+          <option value="">Predvolené</option><option value="left">Vľavo</option><option value="center">Stred</option><option value="right">Vpravo</option><option value="justify">Do bloku</option>
+        </select></label>
+        <label className={styles.formatSelect}>Riadkovanie<select aria-label="Riadkovanie" disabled={!topLevelTextSelection()}
+          value={activeParagraph?.lineHeight ?? ""} onMouseDown={rememberSelection} onFocus={rememberSelection} onChange={event => applyParagraphStyle({ lineHeight: Number(event.target.value) || null })}>
+          <option value="">Predvolené</option>{[1, 1.15, 1.5, 2].map(value => <option key={value} value={value}>{value}</option>)}
+        </select></label>
+        <button type="button" aria-label="Zmenšiť odsadenie" title="Zmenšiť odsadenie" disabled={!editor || !topLevelTextSelection()} onMouseDown={event=>event.preventDefault()} onClick={()=>{rememberSelection();applyParagraphStyle({indent:Math.max(0,(activeParagraph?.indent??0)-1)||null});}}>− Odsadenie</button>
+        <button type="button" aria-label="Zväčšiť odsadenie" title="Zväčšiť odsadenie" disabled={!editor || !topLevelTextSelection()} onMouseDown={event=>event.preventDefault()} onClick={()=>{rememberSelection();applyParagraphStyle({indent:Math.min(4,(activeParagraph?.indent??0)+1)});}}>+ Odsadenie</button>
+        {action("•", "Odrážkový zoznam", () => toggleList("bulletList"), Boolean(editor?.isActive("bulletList")))}
+        {action("1.", "Číslovaný zoznam", () => toggleList("orderedList"), Boolean(editor?.isActive("orderedList")))}
+        {action("Citácia", "Citácia", () => editor?.chain().focus().toggleBlockquote().run(), Boolean(editor?.isActive("blockquote")), Boolean(active?.allowQuotes))}
+        {action("Tip", "Zvýraznený tip", () => editor?.chain().focus().toggleNode("psipediaCallout", "paragraph", { tone: "tip" }).run(), Boolean(editor?.isActive("psipediaCallout")), Boolean(active?.allowCallouts))}
+
+        </div>
+        <div className={styles.toolGroup} role="group" aria-label="Odkazy a vyhľadávanie">
+        {action("Odkaz", "Vložiť alebo upraviť odkaz", () => {
+          setLinkInput(String(editor?.getAttributes("link").href || "https://"));
+          setLinkOpen((value) => !value);
+        }, Boolean(editor?.isActive("link")))}
+        {action("Zrušiť odkaz", "Odstrániť odkaz", () => editor?.chain().focus().unsetLink().run(), false, Boolean(editor?.isActive("link")))}
+        {action("Hľadať", "Hľadať a nahradiť", () => { setSearchOpen(value=>!value); setSearchStatus(""); }, searchOpen)}
+
+        </div>
+
       </div>
       {insertOpen && insertWidget && <div ref={insertPanelRef} id="article-tiptap-insert-panel"
         className={styles.insertPanel} role="group" aria-label="Vybrať prvok do článku"
@@ -437,6 +591,16 @@ function TiptapSharedToolbar({ active, insertWidget }: { active: ActiveEditor | 
           onClear={() => removeColor(openColorPanel)}
           onClose={() => setOpenColorPanel(null)} />
       )}
+      {searchOpen && editor && <div className={styles.searchPanel} role="group" aria-label="Hľadať a nahradiť">
+        <label>Hľadať<input aria-label="Hľadaný text" value={searchText} onChange={event=>{setSearchText(event.target.value);setSearchStatus("");}} onKeyDown={event=>{if(event.key==="Enter"){event.preventDefault();findNext();}}}/></label>
+        <label>Nahradiť<input aria-label="Náhradný text" value={replacement} onChange={event=>setReplacement(event.target.value)}/></label>
+        <label><input type="checkbox" checked={matchCase} onChange={event=>setMatchCase(event.target.checked)}/> Rozlišovať veľkosť písmen</label>
+        <span aria-live="polite">{matches.length} výskytov {searchStatus}</span>
+        <button type="button" disabled={!matches.length} onClick={findNext}>Ďalší</button>
+        <button type="button" disabled={!matches.length} onClick={()=>replaceMatches(false)}>Nahradiť</button>
+        <button type="button" disabled={!matches.length} onClick={()=>replaceMatches(true)}>Nahradiť všetko</button>
+        <button type="button" onClick={()=>setSearchOpen(false)}>Zavrieť</button>
+      </div>}
       {linkOpen && editor && <div className={styles.linkBar}>
         <label htmlFor="article-tiptap-link">Odkaz</label>
         <input id="article-tiptap-link" value={linkInput} onChange={(event) => {setLinkInput(event.target.value);setLinkError("");}}
@@ -449,7 +613,7 @@ function TiptapSharedToolbar({ active, insertWidget }: { active: ActiveEditor | 
   );
 }
 
-export function AdminTiptapArticleScope({ children, activeSectionId, readOnlyPreview = false }: { children: ReactNode; activeSectionId: string; readOnlyPreview?: boolean }) {
+export function AdminTiptapArticleScope({ children, activeSectionId, readOnlyPreview = false, writingControls }: { children: ReactNode; activeSectionId: string; readOnlyPreview?: boolean; writingControls?: ArticleWritingControls }) {
   const [active, setActive] = useState<ActiveEditor | null>(null);
   const [insertWidget, setInsertWidget] = useState<InsertWidget | null>(null);
   const registerInsertWidget = useCallback((callback: InsertWidget | null) => {
@@ -466,7 +630,7 @@ export function AdminTiptapArticleScope({ children, activeSectionId, readOnlyPre
   const formattingSection = activeSectionId === "article-basics" || activeSectionId === "article-blocks" && !readOnlyPreview;
   return <ScopeContext.Provider value={scope}>
     {formattingSection && <TiptapSharedToolbar key={visible?.id ?? "no-visible-editor"} active={visible}
-      insertWidget={activeSectionId === "article-blocks" ? insertWidget : null} />}
+      insertWidget={activeSectionId === "article-blocks" ? insertWidget : null} writingControls={writingControls} />}
     {children}
   </ScopeContext.Provider>;
 }
@@ -502,12 +666,7 @@ export function AdminTiptapRichTextEditor({
     editorProps: {
       attributes: { id, role: "textbox", "aria-multiline": "true", "aria-label": ariaLabel, "data-editor-ready": "true", "data-placeholder": placeholder },
       handlePaste(view, event) {
-        // Never import arbitrary clipboard HTML into the editorial JSON model.
-        const plain = event.clipboardData?.getData("text/plain");
-        if (plain === undefined) return false;
-        const { from, to } = view.state.selection;
-        view.dispatch(view.state.tr.insertText(plain.replace(/\r\n?/g, "\n"), from, to));
-        return true;
+        return pasteArticleClipboard(view,event,{allowHeadings,allowQuotes});
       },
     },
     onFocus({ editor: focused }) {

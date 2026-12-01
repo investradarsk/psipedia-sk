@@ -2,6 +2,7 @@
 import { responsiveMediaSrcSet } from "@/lib/responsive-media";
 
 import { ChangeEvent, Fragment, useEffect, useRef, useState } from "react";
+import { pasteArticleTableCells, moveArticleTableRow, moveArticleTableColumn } from "@/lib/article-table-edit";
 import { ArticleBlocks } from "@/components/article-blocks";
 import navStyles from "@/components/admin-article-preview-nav.module.css";
 import { ArticlePromo } from "@/components/article-promo";
@@ -316,6 +317,8 @@ export function AdminArticleBlockEditor({ blocks, onChange, currentArticleId, pr
                 <div className="admin-field"><label>Alt text</label><input value={block.alt} onChange={(event) => update(block.id, (item) => item.type === "image" ? { ...item, alt: event.target.value } : item)} placeholder="Stručne opíš, čo je na obrázku" /></div>
                 <div className="admin-field"><label>Popis pod obrázkom</label><input value={block.caption ?? ""} onChange={(event) => update(block.id, (item) => item.type === "image" ? { ...item, caption: event.target.value } : item)} /></div>
                 <div className="admin-field"><label>Kredit / zdroj fotografie</label><input value={block.credit ?? ""} onChange={(event) => update(block.id, (item) => item.type === "image" ? { ...item, credit: event.target.value } : item)} placeholder="Autor alebo zdroj" /></div>
+                <div className="admin-field"><label>Šírka obrázka<select value={block.widthPercent ?? ""} onChange={event=>update(block.id,item=>item.type==="image"?{...item,widthPercent:(Number(event.target.value)||undefined) as ArticleBlockImage["widthPercent"]}:item)}><option value="">Predvolená</option>{[25,50,75,100].map(value=><option key={value} value={value}>{value} %</option>)}</select></label></div>
+                <div className="admin-field"><label>Zarovnanie obrázka<select value={block.alignment ?? ""} onChange={event=>update(block.id,item=>item.type==="image"?{...item,alignment:(event.target.value||undefined) as ArticleTextAlignment|undefined}:item)}><option value="">Predvolené</option><option value="left">Vľavo</option><option value="center">Stred</option><option value="right">Vpravo</option></select></label></div>
                 <div className="admin-field"><label>Veľkosť na stránke</label><select value={block.size ?? "normal"} onChange={(event) => update(block.id, (item) => item.type === "image" ? { ...item, size: event.target.value === "wide" ? "wide" : "normal" } : item)}><option value="normal">Normálna</option><option value="wide">Široká</option></select></div>
               </div>
             </div>}
@@ -347,8 +350,39 @@ export function AdminArticleBlockEditor({ blocks, onChange, currentArticleId, pr
             {block.type === "quote" && <><RichTextInput id={`block-${block.id}`} rows={4} value={block.content} richText={block.richText} allowHeadings={false} onChange={(content, richText) => update(block.id, (item) => item.type === "quote" ? { ...item, content, richText } : item)} placeholder="Text citátu…" /><div className="admin-field"><label>Autor alebo zdroj citátu</label><input value={block.attribution ?? ""} onChange={(event) => update(block.id, (item) => item.type === "quote" ? { ...item, attribution: event.target.value } : item)} /></div></>}
 
             {block.type === "table" && <div className="admin-table-editor">
-              <div className="admin-table-scroll"><table><thead><tr>{block.headers.map((header, columnIndex) => <th key={columnIndex}><input value={header} onChange={(event) => update(block.id, (item) => item.type === "table" ? { ...item, headers: item.headers.map((entry, entryIndex) => entryIndex === columnIndex ? event.target.value : entry) } : item)} /><button type="button" onClick={() => update(block.id, (item) => item.type === "table" ? { ...item, headers: item.headers.filter((_, entryIndex) => entryIndex !== columnIndex), rows: item.rows.map((row) => row.filter((_, entryIndex) => entryIndex !== columnIndex)) } : item)} aria-label={`Odstrániť stĺpec ${columnIndex + 1}`}>×</button></th>)}</tr></thead><tbody>{block.rows.map((row, rowIndex) => <tr key={rowIndex}>{block.headers.map((_, columnIndex) => <td key={columnIndex}><input value={row[columnIndex] ?? ""} onChange={(event) => update(block.id, (item) => item.type === "table" ? { ...item, rows: item.rows.map((entry, entryIndex) => entryIndex === rowIndex ? item.headers.map((__, cellIndex) => cellIndex === columnIndex ? event.target.value : entry[cellIndex] ?? "") : entry) } : item)} /></td>)}<td><button type="button" onClick={() => update(block.id, (item) => item.type === "table" ? { ...item, rows: item.rows.filter((_, entryIndex) => entryIndex !== rowIndex) } : item)} aria-label={`Odstrániť riadok ${rowIndex + 1}`}>×</button></td></tr>)}</tbody></table></div>
-              <div className="admin-table-actions"><button type="button" onClick={() => update(block.id, (item) => item.type === "table" ? { ...item, headers: [...item.headers, `Stĺpec ${item.headers.length + 1}`], rows: item.rows.map((row) => [...row, ""]) } : item)}>+ Stĺpec</button><button type="button" onClick={() => update(block.id, (item) => item.type === "table" ? { ...item, rows: [...item.rows, item.headers.map(() => "")] } : item)}>+ Riadok</button></div>
+              <p>Údaje z Excelu alebo Google Sheets môžeš vložiť priamo do vybranej bunky.</p>
+              <div className="admin-table-scroll"><table><thead><tr>{block.headers.map((header,columnIndex)=><th key={columnIndex}>
+                <input aria-label={`Hlavička stĺpca ${columnIndex+1}`} value={header}
+                  onPaste={event=>{
+                    const text=event.clipboardData.getData("text/plain");
+                    if(!text.includes("\t")&&!/[\r\n]/.test(text))return;
+                    event.preventDefault();
+                    const next=pasteArticleTableCells(block,-1,columnIndex,text);
+                    if(next)update(block.id,()=>next);else onError("Vložené bunky presahujú rozmery alebo dĺžku tabuľky.");
+                  }}
+                  onChange={event=>update(block.id,item=>item.type==="table"?{...item,headers:item.headers.map((entry,i)=>i===columnIndex?event.target.value:entry)}:item)}/>
+                <button type="button" disabled={columnIndex===0} aria-label={`Presunúť stĺpec ${columnIndex+1} doľava`} onClick={()=>update(block.id,item=>item.type==="table"?moveArticleTableColumn(item,columnIndex,columnIndex-1):item)}>←</button>
+                <button type="button" disabled={columnIndex===block.headers.length-1} aria-label={`Presunúť stĺpec ${columnIndex+1} doprava`} onClick={()=>update(block.id,item=>item.type==="table"?moveArticleTableColumn(item,columnIndex,columnIndex+1):item)}>→</button>
+                <button type="button" disabled={block.headers.length<=1} onClick={()=>update(block.id,item=>item.type==="table"?{...item,headers:item.headers.filter((_,i)=>i!==columnIndex),rows:item.rows.map(row=>row.filter((_,i)=>i!==columnIndex))}:item)} aria-label={`Odstrániť stĺpec ${columnIndex+1}`}>×</button>
+              </th>)}</tr></thead><tbody>{block.rows.map((row,rowIndex)=><tr key={rowIndex}>{block.headers.map((_,columnIndex)=><td key={columnIndex}>
+                <input aria-label={`Riadok ${rowIndex+1}, stĺpec ${columnIndex+1}`} value={row[columnIndex]??""}
+                  onPaste={event=>{
+                    const text=event.clipboardData.getData("text/plain");
+                    if(!text.includes("\t")&&!/[\r\n]/.test(text))return;
+                    event.preventDefault();
+                    const next=pasteArticleTableCells(block,rowIndex,columnIndex,text);
+                    if(next)update(block.id,()=>next);else onError("Vložené bunky presahujú rozmery alebo dĺžku tabuľky.");
+                  }}
+                  onChange={event=>update(block.id,item=>item.type==="table"?{...item,rows:item.rows.map((entry,i)=>i===rowIndex?item.headers.map((__,j)=>j===columnIndex?event.target.value:entry[j]??""):entry)}:item)}/>
+              </td>)}<td>
+                <button type="button" disabled={rowIndex===0} aria-label={`Presunúť riadok ${rowIndex+1} hore`} onClick={()=>update(block.id,item=>item.type==="table"?moveArticleTableRow(item,rowIndex,rowIndex-1):item)}>↑</button>
+                <button type="button" disabled={rowIndex===block.rows.length-1} aria-label={`Presunúť riadok ${rowIndex+1} dole`} onClick={()=>update(block.id,item=>item.type==="table"?moveArticleTableRow(item,rowIndex,rowIndex+1):item)}>↓</button>
+                <button type="button" onClick={()=>update(block.id,item=>item.type==="table"?{...item,rows:item.rows.filter((_,i)=>i!==rowIndex)}:item)} aria-label={`Odstrániť riadok ${rowIndex+1}`}>×</button>
+              </td></tr>)}</tbody></table></div>
+              <div className="admin-table-actions">
+                <button type="button" disabled={block.headers.length>=12} onClick={()=>update(block.id,item=>item.type==="table"?{...item,headers:[...item.headers,`Stĺpec ${item.headers.length+1}`],rows:item.rows.map(row=>[...row,""])}:item)}>+ Stĺpec</button>
+                <button type="button" disabled={block.rows.length>=100} onClick={()=>update(block.id,item=>item.type==="table"?{...item,rows:[...item.rows,item.headers.map(()=>"")]}:item)}>+ Riadok</button>
+              </div>
             </div>}
 
             {block.type === "source" && <div className="admin-field-grid"><div className="admin-field"><label>Názov organizácie alebo článku</label><input value={block.label} onChange={(event) => update(block.id, (item) => item.type === "source" ? { ...item, label: event.target.value } : item)} placeholder="Napríklad AVMA alebo názov štúdie" /></div><div className="admin-field"><label>URL zdroja</label><input type="url" value={block.url} onChange={(event) => update(block.id, (item) => item.type === "source" ? { ...item, url: event.target.value } : item)} placeholder="https://…" /></div><div className="admin-field"><label>Dátum prístupu <small>nepovinný</small></label><input type="date" value={block.accessedAt ?? ""} onChange={(event) => update(block.id, (item) => item.type === "source" ? { ...item, accessedAt: event.target.value || undefined } : item)} /></div><div className="admin-field"><label>Poznámka <small>nepovinná</small></label><input value={block.note ?? ""} onChange={(event) => update(block.id, (item) => item.type === "source" ? { ...item, note: event.target.value } : item)} /></div></div>}
