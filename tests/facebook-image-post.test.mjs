@@ -224,3 +224,16 @@ test("Gallery normalization validates order, cover and photo-only keys",()=>{
  for(const keys of [[b,a],[a,a],[a,"facebook-images/2026/def.mp4"],[a],["https://example.com/a.jpg",b]])
   assert.throws(()=>normalizeFacebookImageInput(input({imageKey:a,imageUrl:"/media/"+a,galleryKeys:keys})));
 });
+
+test("Gallery persists in order, rejects stale saves and keeps legacy posts compatible",async t=>{
+ const{db,sqlite}=fixture(t);
+ sqlite.exec("ALTER TABLE facebook_image_posts ADD COLUMN gallery_keys_json TEXT NOT NULL DEFAULT '[]'");
+ const a=await (await upload(uploadRequest())).json(),b=await (await upload(uploadRequest())).json();
+ const original=await saveFacebookImagePost(null,input({imageUrl:a.imageUrl,imageKey:a.imageKey,galleryKeys:[a.imageKey,b.imageKey]}),"admin",db);
+ assert.deepEqual(original.galleryKeys,[a.imageKey,b.imageKey]);
+ const updated=await saveFacebookImagePost(original.id,input({imageUrl:b.imageUrl,imageKey:b.imageKey,galleryKeys:[b.imageKey,a.imageKey],expectedVersion:original.version}),"admin",db);
+ assert.deepEqual((await getFacebookImagePost(updated.id,db)).galleryKeys,[b.imageKey,a.imageKey]);
+ await assert.rejects(saveFacebookImagePost(original.id,input({imageUrl:a.imageUrl,imageKey:a.imageKey,expectedVersion:updated.version}),"admin",db),FacebookImageConflict);
+ const single=await saveFacebookImagePost(original.id,input({imageUrl:a.imageUrl,imageKey:a.imageKey,galleryKeys:[],expectedVersion:updated.version}),"admin",db);
+ assert.deepEqual(single.galleryKeys,[]);
+});
