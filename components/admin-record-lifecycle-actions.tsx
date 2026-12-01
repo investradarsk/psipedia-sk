@@ -17,8 +17,8 @@ function errorText(value:string) {
     NOTION_IDENTITY_OR_SOURCE_MISMATCH:"Identita Notion stránky alebo jej databáza nesúhlasí s profilom. Nesmie sa vymazať iná stránka.",
     NOTION_TRASH_NOT_CONFIRMED:"Notion nepotvrdil presunutie stránky do koša. Odstránenie zostáva nedokončené.",
     NOTION_PUBLICATION_NOT_CONFIRMED:"Notion nepotvrdil zmenu publikovania.",
-    D1_DELETE_PENDING:"Notion je v koši, ale dokončenie odstránenia v Psipedii čaká na opakovanie.",
-    D1_DELETE_BLOCKED_BY_REFERENCES:"Notion je v koši, ale záznam má ešte aktívne recenzie alebo partnerské väzby. Tie systém bez overenia nemaže. Záznam zostáva skrytý.",
+    D1_DELETE_PENDING:"Dokončenie odstránenia v Psipedii čaká na opakovanie.",
+    D1_DELETE_BLOCKED_BY_REFERENCES:"Záznam má ešte aktívne recenzie alebo partnerské väzby. Tie systém bez overenia nemaže. Záznam zostáva skrytý.",
     LOCAL_ONLY_CONFIRMATION_REQUIRED:"Záznam nie je overene prepojený s Notionom. Potvrď odstránenie iba z Psipedie.",
     RECORD_CONFIRMATION_MISMATCH:"Údaje profilu sa od otvorenia potvrdenia zmenili. Zatvor okno a skontroluj jeho aktuálnu podobu.",
     NOTION_MAPPING_AMBIGUOUS:"Notion má protichodné prepojenia na tento záznam. Odstránenie bolo bezpečne zastavené.",
@@ -57,14 +57,14 @@ export function AdminRecordLifecycleActions({
       setPreview(value);
       if(value.removalState&&value.removalState!=="COMPLETE"){
         setMessage("Odstránenie zostáva nedokončené. Záznam je bezpečne skrytý.");
-        setError(errorText(value.removalError??"NOTION_UNAVAILABLE"));
-      }else if(value.publicationSync==="PENDING"){
+        setError(errorText(value.removalError??(kind==="articles"?"NOTION_UNAVAILABLE":"D1_DELETE_PENDING")));
+      }else if(kind==="articles"&&value.publicationSync==="PENDING"){
         setMessage("Záznam je v Admine stiahnutý, Notion stále čaká na potvrdenie.");
         setError(errorText(value.publicationError??"NOTION_UNAVAILABLE"));
       }
     }).catch(()=>{});
     return ()=>{live=false;};
-  },[endpoint,status]);
+  },[endpoint,status,kind]);
 
   async function open(next:"unpublish"|"delete") {
     if(pending)return;
@@ -94,7 +94,7 @@ export function AdminRecordLifecycleActions({
       if(!response.ok && response.status!==202)throw Error(data.error??"LIFECYCLE_REQUEST_FAILED");
       setMode(null);
       if(currentMode==="unpublish"){
-        setPreview(current=>current?{...current,published:false,status:draftStatus,publicationSync:data.notionSync??"PENDING",publicationError:data.errorCode??null}:current);
+        setPreview(current=>current?{...current,published:false,status:draftStatus,publicationSync:data.notionSync??(kind==="articles"?"PENDING":"NOT_APPLICABLE"),publicationError:data.errorCode??null}:current);
         onUnpublished?.(draftStatus,data.updatedAt);
         setMessage(data.notionSync==="PENDING"
           ?"Záznam je stiahnutý z webu. Prenos publikačného stavu do Notionu čaká na opravu."
@@ -117,7 +117,7 @@ export function AdminRecordLifecycleActions({
     <div style={{display:"flex",flexWrap:"wrap",gap:8}}>
       {visible&&<AdminActionButton type="button" variant="secondary" disabled={disabled||pending}
         onClick={()=>void open("unpublish")}>Stiahnuť z webu</AdminActionButton>}
-      {preview?.publicationSync==="PENDING"&&<AdminActionButton type="button" variant="secondary" disabled={disabled||pending}
+      {kind==="articles"&&preview?.publicationSync==="PENDING"&&<AdminActionButton type="button" variant="secondary" disabled={disabled||pending}
         onClick={()=>void open("unpublish")}>Zopakovať prenos do Notionu</AdminActionButton>}
       <AdminActionButton type="button" variant="destructive" disabled={disabled||pending}
         onClick={()=>void open("delete")}>{preview?.removalState&&preview.removalState!=="COMPLETE"?"Zopakovať odstránenie":deleteLabel}</AdminActionButton>
@@ -147,12 +147,12 @@ export function AdminRecordLifecycleActions({
           : <>
               <p>Záznam bude odstránený z Adminu, verejného webu a príslušných D1 údajov.
                 Túto operáciu nemožno bežne vrátiť späť v Admine.</p>
-              {preview.notionLinked
+              {kind!=="articles"?<p>Odstránenie prebehne iba v D1 databáze Psipedie.</p>:preview.notionLinked
                 ?<p>Prepojené stránky ({preview.notionPages}) sa po overení presunú do koša Notion. Notion ich podľa vlastných pravidiel definitívne odstráni neskôr.</p>
                 :<p>Profil nemá overené prepojenie s Notionom. Odstráni sa iba z Psipedie; nijaká Notion stránka sa nebude hádať podľa názvu.</p>}
-              <p>Po potvrdení profil zmizne z aktívneho Adminu a nebude sa dať znova importovať. Ak dokončenie D1/Notion zlyhá, záznam zostane skrytý a chyba sa zaznamená.</p>
+              <p>Po potvrdení záznam zmizne z aktívneho Adminu. Ak dokončenie odstránenia zlyhá, zostane skrytý a chyba sa zaznamená.</p>
               {preview.removalState&&preview.removalState!=="COMPLETE"&&
-                <p role="status">Predchádzajúci pokus: {preview.removalState}. Opakovanie používa tú istú evidenciu a overuje Notion.</p>}
+                <p role="status">Predchádzajúci pokus: {preview.removalState}. Opakovanie používa tú istú evidenciu.</p>}
             </>}
       </div>}
     </AdminModalDialog>
