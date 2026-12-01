@@ -57,7 +57,7 @@ test("Editor supports hierarchical article/profile selection, link, photo and no
   assert.match(editor, /pickerCategory/);
   assert.match(editor, /Celý článok/);
   assert.match(editor, /Viac informácií/);
-  assert.match(editor, /initialPhotoUrl=\{form\.imageUrl\}/);
+  assert.match(editor, /initialPhotoUrl=\{photoKeys\[graphicIndex\]\?"\/media\/"\+photoKeys\[graphicIndex\]:form\.imageUrl\}/);
   assert.match(graphic, /fetch\(localUrl\.pathname \+ localUrl\.search/);
   assert.match(graphic, /setPhoto\(new File/);
   assert.match(editor, /Uložiť koncept/);
@@ -79,7 +79,7 @@ test("Selecting an article also stages its own photo for the Facebook graphic ed
   assert.match(picker, /"facebook-images"\)/);
   assert.match(picker, /imageUrl:selectedImage\?\.imageUrl\|\|""/);
   assert.match(picker, /imageKey:selectedImage\?\.imageKey\|\|""/);
-  assert.match(picker, /initialPhotoUrl=\{form\.imageUrl\}/);
+  assert.match(picker, /initialPhotoUrl=\{photoKeys\[graphicIndex\]\?"\/media\/"\+photoKeys\[graphicIndex\]:form\.imageUrl\}/);
   // The editor must actually load the selected local photo, not silently
   // return to the empty green template because of an overly narrow URL guard.
   assert.match(graphic, /new URL\(photoUrl, window\.location\.origin\)/);
