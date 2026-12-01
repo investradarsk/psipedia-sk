@@ -740,18 +740,19 @@ export function AdminFacebookImages({initial,initialMonth}:{initial:Data;initial
             {pickerError&&<p role="alert" className="admin-message admin-message--error">{pickerError}</p>}
           </section>
           <label>Názov<input autoFocus required maxLength={200} value={form.title} onChange={e=>setForm({...form,title:e.target.value})}/></label>
-          <label>Nahradiť celý príspevok obrázkom (JPG, PNG, WebP, max. 8 MB) alebo videom (MP4/MOV, max. 50 MB)<input type="file" accept="image/jpeg,image/png,image/webp,video/mp4,video/quicktime,.mov,.mp4" onChange={e=>{const file=e.target.files?.[0];if(file)void upload(file);e.target.value="";}}/></label>
+          <label>Obrázok (JPG, PNG, WebP, max. 8 MB) alebo video (MP4/MOV, max. 50 MB) – nahradí celý príspevok<input type="file" accept="image/jpeg,image/png,image/webp,video/mp4,video/quicktime,.mov,.mp4" onChange={e=>{const file=e.target.files?.[0];if(file)void upload(file);e.target.value="";}}/></label>
           {galleryAllowed&&!editingVideo&&<section aria-label="Galéria príspevku">
             <label>Pridať fotografie do galérie (najviac 10)<input type="file" multiple accept="image/jpeg,image/png,image/webp" disabled={photoKeys.length>=MAX_FACEBOOK_GALLERY_IMAGES} onChange={event=>{const files=Array.from(event.target.files??[]);if(files.length)void uploadPhotos(files);event.target.value="";}}/></label>
             <p>{photoKeys.length} / {MAX_FACEBOOK_GALLERY_IMAGES} fotografií · jeden spoločný príspevok</p>
             <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(120px,1fr))",gap:8}}>
               {photoKeys.map((key,index)=><div key={key} style={{display:"grid",gap:4,minWidth:0}}>
-                <img src={"/media/"+key} alt={"Fotografia "+(index+1)} style={{width:"100%",aspectRatio:"1",objectFit:"cover",borderRadius:8}}/>
+                <img src={"/media/"+key} alt={index===0?"Náhľad Facebook obrázka":"Fotografia "+(index+1)} style={{width:"100%",aspectRatio:"1",objectFit:"cover",borderRadius:8}}/>
                 <small>{index+1}. {index===0?"Hlavný obrázok":""}</small>
                 <button type="button" onClick={()=>{setGraphicIndex(index);setGraphicOpen(true);}}>Upraviť grafiku</button>
                 <div style={{display:"flex",gap:4,flexWrap:"wrap"}}>
                   <button type="button" aria-label={"Posunúť fotografiu "+(index+1)+" doľava"} disabled={index===0} onClick={()=>movePhoto(index,-1)}>←</button>
                   <button type="button" aria-label={"Posunúť fotografiu "+(index+1)+" doprava"} disabled={index===photoKeys.length-1} onClick={()=>movePhoto(index,1)}>→</button>
+                  <button type="button" disabled={photoKeys.length>=MAX_FACEBOOK_GALLERY_IMAGES} onClick={async()=>{if(lock.current)return;try{const response=await fetch("/media/"+key);if(!response.ok)throw new Error("Fotografia sa nedá načítať.");const blob=await response.blob();await uploadPhotos([new File([blob],"kopie."+key.split(".").pop(),{type:blob.type})]);}catch(error){setEditorError(error instanceof Error?error.message:"Duplikovanie zlyhalo.");}}}>Duplikovať</button>
                   <button type="button" onClick={()=>setForm(old=>withPhotoKeys(old,photoKeys.filter((_,i)=>i!==index)))}>Odstrániť</button>
                 </div>
               </div>)}
