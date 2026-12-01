@@ -2,7 +2,8 @@ import Link from "next/link";
 import { PublicHeading } from "@/components/public-heading";
 import { articleCategoryHref } from "@/lib/article-category-routes";
 import { ArticleBlocks } from "@/components/article-blocks";
-import { planArticleSourceDisplay } from "@/lib/article-source-dedup";
+import { BookOpen } from "lucide-react";
+import { planCollapsibleArticleSources } from "@/lib/article-source-dedup";
 import { ARTICLE_PARTNER_DISCLOSURE, prepareArticlePartnerDisclosure } from "@/lib/article-affiliate-disclosure";
 import { responsiveMediaSrcSet } from "@/lib/responsive-media";
 import { hasCompletePublicPhotoCredit } from "@/lib/public-editorial-guard";
@@ -132,9 +133,9 @@ export function ArticleDetail({
   const takeawayDocument = article.takeawayRichText ?? legacyRichTextToDocument(article.takeaway);
   // Remove legacy inline disclosure from the public article only. Notion/D1 remain unchanged.
   const { blocks: publicBlocks, showDisclosure } = prepareArticlePartnerDisclosure(blocks, introDocument, takeawayDocument);
-  const { contentBlocks, sourceBlocks, hasManualSourceSection } = planArticleSourceDisplay(publicBlocks);
+  const { contentBlocks, manualBlocks, sourceBlocks, sourceCount } = planCollapsibleArticleSources(publicBlocks);
   const showTakeaway = editorialRichTextPlainText(takeawayDocument).length > 0;
-  const headings = articleBlockHeadings(publicBlocks);
+  const headings = articleBlockHeadings(contentBlocks);
   const tocHeadings = headings.filter((heading) => heading.level === 2);
   const showTableOfContents = tocHeadings.length >= 3;
   const showUpdated = article.showUpdated ?? article.updatedDateIso !== article.dateIso;
@@ -374,14 +375,26 @@ export function ArticleDetail({
                 </details>
               ) : null}
               <ArticleBlocks blocks={contentBlocks} promoUtcDay={discovery.utcDay} />
-              {sourceBlocks.length > 0 ? (
-                <ArticleBlocks blocks={sourceBlocks} promoUtcDay={discovery.utcDay}
-                   sourceHeading={hasManualSourceSection ? "Ďalšie odborné zdroje" : "Odborné zdroje"} />
+              {sourceCount > 0 ? (
+                <details className={styles.sourceDetails} data-article-sources>
+                  <summary className={styles.sourceSummary}>
+                    <BookOpen size={23} strokeWidth={1.7} aria-hidden="true" />
+                    <span className={styles.sourceSummaryText}>
+                      <strong>Zdroje a literatúra</strong>
+                      <small>{sourceCount === 1 ? "1 použitý zdroj" : sourceCount < 5
+                        ? `${sourceCount} použité zdroje` : `${sourceCount} použitých zdrojov`}</small>
+                    </span>
+                  </summary>
+                  <div className={styles.sourceContent}>
+                    <ArticleBlocks blocks={[...manualBlocks, ...sourceBlocks]}
+                      promoUtcDay={discovery.utcDay} sourceHeading="" />
+                  </div>
+                </details>
               ) : null}
               <AdSlot placementId={AD_PLACEMENTS.ARTICLE_END.id} />
               <p className="article-disclaimer">
                 {section === "novinky"
-                  ? sourceBlocks.length > 0
+                  ? sourceCount > 0
                     ? `Správa vychádza z uvedených zdrojov a pri ďalšom vývoji udalosti ju aktualizujeme.${showUpdated ? " Dátum poslednej úpravy je uvedený pri titulku." : ""}`
                     : `Správu pri ďalšom vývoji udalosti priebežne aktualizujeme.${showUpdated ? " Dátum poslednej úpravy je uvedený pri titulku." : ""}`
                   : section === "recenzie"

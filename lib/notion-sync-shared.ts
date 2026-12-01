@@ -1,3 +1,4 @@
+import { adminMediaIdentity } from "./admin-media-library.ts";
 import notionSdk from "@notionhq/client";
 const { Client, LogLevel, isHTTPResponseError } = notionSdk;
 import type { ImagesBindingLike } from "@/lib/private-media";
@@ -563,7 +564,7 @@ export async function cleanupNotionImageKeys(
 ) {
   if (!bucket) return;
   const unique = [...new Set(keys.filter((value): value is string => Boolean(value)))];
-  await Promise.all(unique.map((key) => bucket.delete(key).catch(() => undefined)));
+  await Promise.all(unique.filter(key=>!adminMediaIdentity(key)).map((key) => bucket.delete(key).catch(() => undefined)));
 }
 
 /**
@@ -581,7 +582,8 @@ export async function cleanupUnreferencedNotionUpload(
     const referenced = await database.prepare(
       "SELECT 1 AS used FROM directory_profiles WHERE image_key = ? LIMIT 1",
     ).bind(uploadedKey).first<{ used: number }>();
-    if (!referenced) await cleanupNotionImageKeys(bucket, [uploadedKey]);
+    // This is a newly created, rejected upload, not an existing shared image.
+    if (!referenced && bucket) await bucket.delete(uploadedKey).catch(() => undefined);
   } catch {
     // Unknown D1 state: never assume a failed response means a failed commit.
   }

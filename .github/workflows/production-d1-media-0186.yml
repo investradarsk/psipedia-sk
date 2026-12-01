@@ -1,0 +1,69 @@
+name: Production D1 Media Library 0186 (manual)
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        type: choice
+        description: Audit or apply only the exact additive media library SQL
+        required: true
+        default: audit
+        options: [audit, apply]
+      confirmation:
+        type: string
+        description: AUDIT-0186-psipedia-sk-db or APPLY-0186-psipedia-sk-db
+        required: true
+concurrency:
+  group: production-d1-migration
+  cancel-in-progress: false
+permissions:
+  contents: read
+jobs:
+  media-0186:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    environment: production
+    env:
+      MEDIA_0186_CONFIRMATION: ${{ inputs.confirmation }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_D1_API_TOKEN }}
+      MODE: ${{ inputs.mode }}
+    steps:
+      - name: Require authorized main dispatch
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_EVENT_NAME" = workflow_dispatch
+          test "$GITHUB_REF" = refs/heads/main
+          test "$GITHUB_REPOSITORY" = investradarsk/psipedia-sk
+          test -n "$CLOUDFLARE_API_TOKEN"
+          case "$MODE" in
+            audit) test "$MEDIA_0186_CONFIRMATION" = AUDIT-0186-psipedia-sk-db ;;
+            apply) test "$MEDIA_0186_CONFIRMATION" = APPLY-0186-psipedia-sk-db ;;
+            *) exit 1 ;;
+          esac
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+      - name: Verify latest main
+        run: |
+          git fetch --no-tags origin main
+          test "$(git rev-parse HEAD)" = "$(git rev-parse origin/main)"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - name: Offline validation
+        run: |
+          npm run db:check-migrations
+          node --experimental-strip-types --test tests/admin-media-library-foundation.test.mjs
+      - name: Select production account
+        run: echo "CLOUDFLARE_ACCOUNT_ID=$(node -p 'require("./config/cloudflare-resources.json").account_id')" >> "$GITHUB_ENV"
+      - name: Audit or apply exact schema
+        run: node scripts/production-d1-media-0186.mjs "$MODE"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: media-d1-0186-${{ github.run_id }}
+          path: .production-d1-media-0186/report.json
+          retention-days: 30
+          if-no-files-found: ignore

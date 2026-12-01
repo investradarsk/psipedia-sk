@@ -1,6 +1,7 @@
 "use client";
 
 
+import type { AdminImageInput } from "@/lib/admin-media-selection";
 import { AdminEditorSectionPager } from "@/components/admin-editor-section-pager";
 import { AdminRecordLifecycleActions } from "@/components/admin-record-lifecycle-actions";
 import { useProfileEditorSectionPager } from "@/components/admin-profile-editor-section-pager";
@@ -92,7 +93,7 @@ export function AdminAdoptionEditor({ item, breeds, organizations, initialReview
     if (!slugEdited) setSlug(slugifyAdoptionSlug(value));
   }
 
-  async function uploadImage(event: File | ChangeEvent<HTMLInputElement>) {
+  async function uploadImage(event: AdminImageInput | ChangeEvent<HTMLInputElement>) {
     const file = adminSelectedImage(event);
     if (!file) return;
     setUploading(true); setError(""); setMessage("");

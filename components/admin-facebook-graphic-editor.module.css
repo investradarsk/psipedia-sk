@@ -197,3 +197,10 @@
 @media(max-width:480px){.layerRow{grid-template-columns:minmax(0,1fr) repeat(4,30px)}}
 
 @media(min-width:851px){.previewSide[data-format=landscape] .previewFrame{width:min(100%,calc((100dvh - 280px)*1.7763))}.previewFullscreen[data-format=landscape] .previewFrame{width:min(100%,calc((100dvh - 170px)*1.7763))}}
+
+.controls[data-tool=shapes] fieldset[data-panel=shapes]{display:grid}
+.shapeGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.shapeGrid button{min-height:58px;display:grid;place-items:center;gap:3px;border:1px solid #bdcfc3;border-radius:8px;background:#fff;color:#174b38;cursor:pointer;font:inherit;font-size:.8rem}
+.shapeGrid button span{font-size:1.55rem;line-height:1}
+.brandSwatches{display:flex;flex-wrap:wrap;gap:6px}
+.brandSwatches button{width:34px;height:34px;border:1px solid #81978a;border-radius:6px;cursor:pointer}

@@ -1,3 +1,4 @@
+import { adminMediaIdentity } from "./admin-media-library.ts";
 import { findSimilarArticles, strongArticleDuplicate } from "./article-similarity-review.ts";
 import { rotateNotionDiscovery, mergeNotionDiscovery } from "./notion-discovery-cursor.ts";
 import { sameNotionProperty } from "./notion-selective-property-patch";
@@ -629,7 +630,7 @@ async function prepareV3SignedArticleHero(bindings:NotionSyncBindings,page:Notio
 async function cleanupImageKeys(bucket: R2Bucket | undefined, keys: Array<string | null | undefined>) {
   if (!bucket) return;
   const unique = [...new Set(keys.filter((value): value is string => Boolean(value)))];
-  await Promise.all(unique.map((key) => bucket.delete(key).catch(() => undefined)));
+  await Promise.all(unique.filter(key=>!adminMediaIdentity(key)).map((key) => bucket.delete(key).catch(() => undefined)));
 }
 
 

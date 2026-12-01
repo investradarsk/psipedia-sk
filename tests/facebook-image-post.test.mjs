@@ -103,7 +103,9 @@ test('missing migration renders a safe disabled admin page; legacy article uploa
  const legacy=await upload(new Request('http://localhost/api/admin/uploads',{method:'POST',headers:{'content-type':'image/png','x-upload-folder':'articles','sec-fetch-site':'same-origin'},body:png}));assert.equal(legacy.status,201);assert.equal(images.size,1);
 });
 test('prepared SQL and Drizzle agree; migration adds only its own table and indexes',async t=>{
- const{sqlite}=fixture(t);const {getTableConfig}=await import('drizzle-orm/sqlite-core');const{facebookImagePosts}=await import('../db/facebook-image-schema.ts');
+ const{sqlite}=fixture(t);const {readFileSync}=await import('node:fs');
+ sqlite.exec(readFileSync(new URL('../drizzle/0187_facebook_image_galleries.sql',import.meta.url),'utf8'));
+ const {getTableConfig}=await import('drizzle-orm/sqlite-core');const{facebookImagePosts}=await import('../db/facebook-image-schema.ts');
  const columns=sqlite.prepare('PRAGMA table_info(facebook_image_posts)').all();const config=getTableConfig(facebookImagePosts);
  assert.deepEqual(columns.map(c=>c.name),config.columns.map(c=>c.name));
  for(const column of config.columns){const sql=columns.find(c=>c.name===column.name);assert.equal(sql.type.toLowerCase(),column.getSQLType());assert.equal(Boolean(sql.notnull),column.notNull);}
@@ -216,4 +218,24 @@ test("retry operator state follows the live feature flag, not just durable histo
  assert.equal((await getFacebookImagePost(item.id,db)).publicationState,"RETRY_EXHAUSTED");
  env.FACEBOOK_IMAGE_SAFE_RETRY_V2_ENABLED="false";
  assert.equal((await getFacebookImagePost(item.id,db)).publicationState,"UNCERTAIN");
+});
+
+test("Gallery normalization validates order, cover and photo-only keys",()=>{
+ const a="facebook-images/2026/abc.jpg",b="facebook-images/2026/def.png";
+ assert.deepEqual(normalizeFacebookImageInput(input({imageKey:a,imageUrl:"/media/"+a,galleryKeys:[a,b]})).galleryKeys,[a,b]);
+ for(const keys of [[b,a],[a,a],[a,"facebook-images/2026/def.mp4"],[a],["https://example.com/a.jpg",b]])
+  assert.throws(()=>normalizeFacebookImageInput(input({imageKey:a,imageUrl:"/media/"+a,galleryKeys:keys})));
+});
+
+test("Gallery persists in order, rejects stale saves and keeps legacy posts compatible",async t=>{
+ const{db,sqlite}=fixture(t);
+ sqlite.exec("ALTER TABLE facebook_image_posts ADD COLUMN gallery_keys_json TEXT NOT NULL DEFAULT '[]'");
+ const a=await (await upload(uploadRequest())).json(),b=await (await upload(uploadRequest())).json();
+ const original=await saveFacebookImagePost(null,input({imageUrl:a.imageUrl,imageKey:a.imageKey,galleryKeys:[a.imageKey,b.imageKey]}),"admin",db);
+ assert.deepEqual(original.galleryKeys,[a.imageKey,b.imageKey]);
+ const updated=await saveFacebookImagePost(original.id,input({imageUrl:b.imageUrl,imageKey:b.imageKey,galleryKeys:[b.imageKey,a.imageKey],expectedVersion:original.version}),"admin",db);
+ assert.deepEqual((await getFacebookImagePost(updated.id,db)).galleryKeys,[b.imageKey,a.imageKey]);
+ await assert.rejects(saveFacebookImagePost(original.id,input({imageUrl:a.imageUrl,imageKey:a.imageKey,expectedVersion:updated.version}),"admin",db),FacebookImageConflict);
+ const single=await saveFacebookImagePost(original.id,input({imageUrl:a.imageUrl,imageKey:a.imageKey,galleryKeys:[],expectedVersion:updated.version}),"admin",db);
+ assert.deepEqual(single.galleryKeys,[]);
 });

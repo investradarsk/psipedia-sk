@@ -42,3 +42,22 @@
 @media(max-width:720px) { .form { grid-template-columns:minmax(0,1fr); } .stats div { padding:.4rem; } }
 
 @media(max-width:720px) { .container,.tool { gap:.75rem; } .container { padding-block:.75rem 1.5rem; } .inlineForm > label { flex-basis:100%; } .entry > div:first-child { flex-basis:100%; } .stats { gap:.35rem; } .stats div { padding:.35rem; } .stats strong { font-size:1.15rem; } .stats span { overflow-wrap:anywhere; } .month { gap:2px; } .day { font-size:.875rem; } .actions { gap:.35rem; } }
+
+/* Match the practical-tool dashboard to the Psipedia editorial palette. */
+.tool { gap:1.25rem; }
+.tool .panel { border-radius:18px; }
+.tool .panel > h2:first-child,.tool .panel > .heading:first-child {
+  margin:0 0 16px; padding:15px 18px; border-left:4px solid #b44939; border-radius:14px;
+  background:linear-gradient(115deg,#36735e,#235743 42%,#102f26);
+  color:#fffaf0; font-size:clamp(1.25rem,2.4vw,1.8rem); font-weight:500;
+}
+.tool .panel > .heading:first-child h2 { color:#fffaf0; font-size:inherit; font-weight:500; }
+.tool .panel > .heading:first-child button { background:#f7f2e9; color:#174d3a; border-color:#f7f2e9; }
+.tool .stats div { background:#e9f1ea; border-color:#cdded1; padding:12px; }
+.tool .stats div:first-child { background:#f7e9e3; border-color:#e5c4ba; }
+.tool .stats div:first-child strong { color:#963b2e; }
+.tool .stats strong { font-family:var(--ps-font-heading,Georgia,serif); font-size:clamp(1.4rem,3vw,2rem); }
+.tool .day { border-radius:9px; }
+.tool .day:hover { border-color:#36735e; }
+.tool .day[aria-pressed="true"] { background:#235743; color:white; }
+@media(max-width:720px) { .tool .panel > h2:first-child,.tool .panel > .heading:first-child { padding:12px; } .tool .stats div { padding:6px; } }

@@ -27,3 +27,15 @@ test("public route, source citations, no network, existing affiliate destination
  assert.doesNotMatch(read("components/dog-calculators.tsx"),/fetch\(/);
  assert.match(read("components/dog-calculators-page.tsx"),/rel="sponsored noopener noreferrer"/);
 });
+
+test("public calculator and home age widget share the same visual frame",()=>{
+ const read=p=>readFileSync(new URL("../"+p,import.meta.url),"utf8");
+ for(const file of ["app/page.tsx","components/dog-calculators.tsx"]){
+  const source=read(file);
+  assert.match(source,/dog-age-section\.module\.css/);
+  assert.match(source,/ageStyles\.frame/);
+  assert.match(source,/Koľko „ľudských rokov“ má tvoj pes/);
+ }
+ assert.match(read("components/dog-calculators-page.tsx"),/<PublicMagazineBanner compact visual="dark"/);
+ assert.match(read("components/dog-health-calendar-page.tsx"),/<PublicMagazineBanner compact visual="dark"/);
+});

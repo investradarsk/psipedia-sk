@@ -1,4 +1,6 @@
 "use client";
+import { AdminMediaPicker } from "@/components/admin-media-picker";
+import { reuseAdminLibraryImage } from "@/lib/admin-media-selection";
 import { runAdminUploadQueue } from "@/lib/admin-upload-queue";
 
 import { useEffect, useRef, useState } from "react";
@@ -135,6 +137,13 @@ export function AdminUppyGalleryUpload({
     >
       {busy ? "Nahrávam fotografie…" : "Nahrať fotografie"}
     </button>
+    <AdminMediaPicker disabled={locked} limit={remaining} onSelect={async images=>{
+      setBusy(true);onBusyChange(true);
+      try{const accepted:AdminImageUpload[]=[];const failures:string[]=[];
+        for(const image of images){try{accepted.push(await reuseAdminLibraryImage(image));}catch(e){failures.push(e instanceof Error?e.message:String(e));}}
+        if(accepted.length)onUploaded(accepted);if(failures.length)onRejected?.(failures.join(" "));
+      }finally{setBusy(false);onBusyChange(false);}
+    }}/>
     <DashboardModal
       uppy={uppy}
       open={open}

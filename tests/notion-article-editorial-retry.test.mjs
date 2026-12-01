@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import { runInNewContext } from "node:vm";
 import test from "node:test";
 import ts from "typescript";
+import {adminMediaIdentity} from "../lib/admin-media-library.ts";
 
 function rich(value) {
   return value ? [{ type: "text", plain_text: value, text: { content: value } }] : [];
@@ -231,6 +232,7 @@ async function loadWriter(h, overrides = {}, exportName = "writeBackDraftArticle
   }).outputText;
   const exports = {};
   const dependencies = {
+    "./admin-media-library.ts": {adminMediaIdentity},
     "./article-similarity-review.ts": { findSimilarArticles: async () => { throw Error("Unexpected similarity scan during editorial retry"); }, strongArticleDuplicate: () => null },
     "./notion-discovery-cursor.ts": { rotateNotionDiscovery: async () => { throw Error("Unexpected discovery during editorial retry"); }, mergeNotionDiscovery: (a,b) => [...a,...b] },
     "./notion-selective-property-patch": {sameNotionProperty:()=>false},

@@ -1,3 +1,4 @@
+import { adminMediaIdentity } from "@/lib/admin-media-library";
 import { OrganizationLocationAdminValidationError } from "@/lib/organization-location-admin";
 import { isOrganizationLocationMutationConflict } from "@/lib/organization-location-admin-write";
 import { getAdminEntityReview } from "@/lib/admin-entity-review-store";
@@ -52,7 +53,7 @@ export async function PUT(request: Request, { params }: Props) {
     if (!item) return Response.json({ error: "Organizácia neexistuje." }, { status: 404 });
 
     const bindings = env as unknown as UploadBindings;
-    if (before.imageKey && before.imageKey !== item.imageKey && bindings.BUCKET) {
+    if (before.imageKey && !adminMediaIdentity(before.imageKey) && before.imageKey !== item.imageKey && bindings.BUCKET) {
       await bindings.BUCKET.delete(before.imageKey).catch(() => undefined);
     }
     if (before.status === "PUBLISHED" || item.status === "PUBLISHED") {

@@ -57,7 +57,7 @@ test("Editor supports hierarchical article/profile selection, link, photo and no
   assert.match(editor, /pickerCategory/);
   assert.match(editor, /Celý článok/);
   assert.match(editor, /Viac informácií/);
-  assert.match(editor, /initialPhotoUrl=\{form\.imageUrl\}/);
+  assert.match(editor, /initialPhotoUrl=\{photoKeys\[graphicIndex\]\?"\/media\/"\+photoKeys\[graphicIndex\]:form\.imageUrl\}/);
   assert.match(graphic, /fetch\(localUrl\.pathname \+ localUrl\.search/);
   assert.match(graphic, /setPhoto\(new File/);
   assert.match(editor, /Uložiť koncept/);
@@ -79,7 +79,7 @@ test("Selecting an article also stages its own photo for the Facebook graphic ed
   assert.match(picker, /"facebook-images"\)/);
   assert.match(picker, /imageUrl:selectedImage\?\.imageUrl\|\|""/);
   assert.match(picker, /imageKey:selectedImage\?\.imageKey\|\|""/);
-  assert.match(picker, /initialPhotoUrl=\{form\.imageUrl\}/);
+  assert.match(picker, /initialPhotoUrl=\{photoKeys\[graphicIndex\]\?"\/media\/"\+photoKeys\[graphicIndex\]:form\.imageUrl\}/);
   // The editor must actually load the selected local photo, not silently
   // return to the empty green template because of an overly narrow URL guard.
   assert.match(graphic, /new URL\(photoUrl, window\.location\.origin\)/);
@@ -199,3 +199,46 @@ test("Manual Facebook ledger migration accepts same-id records across different 
   } finally { db.close(); }
 });
 
+
+test("Graphic text effects and custom backgrounds are independent for headline and extra texts", () => {
+  const ui=read("components/admin-facebook-graphic-editor.tsx");
+  const canvas=read("components/facebook-konva-canvas.tsx");
+  assert.match(ui,/function TextAppearanceControls/);
+  assert.match(ui,/onChange=\{patch=>updateExtra\(extra.id,\{appearance:/);
+  assert.match(ui,/onChange=\{patch=>set\("headlineAppearance"/);
+  assert.match(canvas,/function addTextBackground/);
+  assert.match(canvas,/addTextBackground\(group,a,maxWidth,totalH/);
+  assert.match(canvas,/addTextBackground\(node,a,item.width,label.height\(\)/);
+  assert.match(canvas,/\.\.\.settings.headlineAppearance/);
+  assert.match(canvas,/\.\.\.item.appearance/);
+  assert.match(canvas,/stage.toCanvas\(\{pixelRatio:1\}\)/);
+});
+
+test("Independent graphic shapes share layer ordering, history and the PNG scene",()=>{
+  const ui=read("components/admin-facebook-graphic-editor.tsx");
+  const canvas=read("components/facebook-konva-canvas.tsx");
+  const css=read("components/admin-facebook-graphic-editor.module.css");
+  assert.match(ui,/function addShape/);
+  assert.match(ui,/function removeShape/);
+  assert.match(ui,/changeSettings\(\{\.\.\.settings,shapes:/);
+  assert.match(ui,/onChangeShape=\{updateShape\}/);
+  assert.match(ui,/updateShape\(graphicShape.id,\{locked:!locked\}/);
+  assert.match(canvas,/function shapeGroup/);
+  assert.match(canvas,/transformer.rotateEnabled\(isShape\)/);
+  assert.match(canvas,/onChangeShape\(item.id,patch\)/);
+  assert.match(canvas,/for\(const part of settings.layerOrder\)nodes.get\(part\)\?\.moveToTop/);
+  assert.match(css,/data-tool=shapes/);
+});
+
+test("Studio saves editable projects and reusable templates locally",()=>{
+  const ui=read("components/admin-facebook-graphic-editor.tsx");
+  const storage=read("components/facebook-studio-storage.ts");
+  const gallery=read("components/admin-facebook-images.tsx");
+  assert.match(storage,/indexedDB.open/);
+  assert.match(storage,/localStorage.setItem/);
+  assert.match(ui,/writeStudioProject\(projectKey,\{settings,photo\}\)/);
+  assert.match(ui,/writeStudioProject\("image:\/media\/"\+saved/);
+  assert.match(ui,/function applyTemplate/);
+  assert.match(gallery,/function reorderPhoto/);
+  assert.match(gallery,/onDrop=\{event=>\{/);
+});

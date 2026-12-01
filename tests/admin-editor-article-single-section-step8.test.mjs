@@ -64,14 +64,17 @@ test("EDITOR-8: submit validation reveals hidden required fields, publication de
   assert.match(src, /<AdminArticleTopicPicker/);
 });
 
-test("EDITOR-8: live preview, Lexical, SEO, media, FB and QA remain functional in their existing components", () => {
+test("EDITOR-8: live preview, native excerpt, SEO, media, FB and QA remain functional in their existing components", () => {
   const src = read("components/admin-article-editor.tsx");
   assert.match(src, /previewOpen, setPreviewOpen\] = useState\(true\)/);
   assert.match(src, /<AdminArticleFullscreenPreview/);
   assert.match(src, /setActiveArticleSection\(visibleId\)/);
   assert.match(src, /chooseArticleSection\("article-publish"\)/);
   assert.match(src, /firstBlocker\?\.blockId \? "article-blocks"/);
-  assert.match(src, /<AdminLexicalTextField/);
+  // Plain text uses native input semantics; the rich document remains Tiptap.
+  assert.match(src, /<textarea id="article-excerpt"[^>]*value=\{excerpt\}/);
+  assert.match(src, /excerpt: excerptInputRef\.current\?\.value \?\? excerpt/);
+  assert.match(src, /setExcerpt\(event\.target\.value\); setEditorDirty\(true\)/);
   assert.match(read("components/admin-article-continuous-editor.tsx"), /<RichTextInput/);
   assert.match(src, /<AdminSingleImageUpload/);
   assert.match(src, /<AdminRecordLifecycleActions/);

@@ -1,3 +1,4 @@
+import { adminMediaIdentity } from "@/lib/admin-media-library";
 import { getAdminEntityReview, setAdminEntityReviewed } from "@/lib/admin-entity-review-store";
 import { acknowledgeAdminPublication } from "@/lib/admin-record-lifecycle";
 import { env } from "cloudflare:workers";
@@ -29,7 +30,7 @@ export async function PUT(request: Request, { params }: Props) {
     if(typeof payload.expectedUpdatedAt==="string"&&payload.expectedUpdatedAt!==before.updatedAt)
       return Response.json({error:"Prípad sa medzičasom zmenil. Obnov stránku."},{status:409});
     const item = await updateManagedHelpCase(id, payload, user.email, before, before.updatedAt); if (!item) return Response.json({ error: "Prípad sa nenašiel." }, { status: 404 });
-    if (before.imageKey && before.imageKey !== item.imageKey) { const bucket = (env as unknown as UploadBindings).BUCKET; if (bucket) await bucket.delete(before.imageKey).catch(() => undefined); }
+    if (before.imageKey && !adminMediaIdentity(before.imageKey) && before.imageKey !== item.imageKey) { const bucket = (env as unknown as UploadBindings).BUCKET; if (bucket) await bucket.delete(before.imageKey).catch(() => undefined); }
     if(payload.reviewOnSave===true)await setAdminEntityReviewed("HELP_CASE",id,true,user.email);
     await acknowledgeAdminPublication((env as unknown as {DB?:D1Database}).DB,"help",id,item.status);
     return Response.json({ item, review:await getAdminEntityReview("HELP_CASE",id) });

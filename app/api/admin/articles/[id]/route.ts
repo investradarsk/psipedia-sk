@@ -1,3 +1,4 @@
+import { adminMediaIdentity } from "@/lib/admin-media-library";
 import { findSimilarArticles } from "@/lib/article-similarity-review";
 import { acknowledgeAdminPublication } from "@/lib/admin-record-lifecycle";
 import { env } from "cloudflare:workers";
@@ -173,7 +174,7 @@ export async function PUT(request: Request, { params }: RouteProps) {
     let mediaReceipt: ArticleFollowupReceipt = { status: "skipped" };
     if (bucket && removedKeys.length) {
       try {
-        const removed = await Promise.allSettled(removedKeys.map((key) => bucket.delete(key)));
+        const removed = await Promise.allSettled(removedKeys.filter(key=>!adminMediaIdentity(key)).map((key) => bucket.delete(key)));
         mediaReceipt = removed.some((result) => result.status === "rejected")
           ? { status: "failed", code: "R2_MEDIA_CLEANUP_FAILED" } : { status: "synced" };
       } catch {

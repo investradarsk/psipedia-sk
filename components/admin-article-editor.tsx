@@ -1,4 +1,5 @@
 "use client";
+import type { AdminImageInput } from "@/lib/admin-media-selection";
 import { AdminRecordLifecycleActions } from "@/components/admin-record-lifecycle-actions";
 import { responsiveMediaSrcSet } from "@/lib/responsive-media";
 import {AdminSingleImageUpload} from "@/components/admin-single-image-upload";
@@ -10,7 +11,6 @@ import { Blocks, CalendarDays, Camera, CheckCircle2, ChevronDown, Clock3, Eye, P
 import { useRouter } from "next/navigation";
 import { AdminTiptapArticleScope } from "@/components/admin-tiptap-article-editor";
 import dynamic from "next/dynamic";
-import { AdminLexicalTextField } from "@/components/admin-lexical-text-field";
 import { ArticleEditorCalendar } from "@/components/article-editor-calendar";
 import { AdminArticleTopicPicker } from "@/components/admin-article-topic-picker";
 import { preservedEditorArticleMetadata } from "@/components/admin-article-editor-preserve";
@@ -155,6 +155,7 @@ export function AdminArticleEditor({
   const [authorProfileId, setAuthorProfileId] = useState<number | null | undefined>(article ? article.authorProfileId : undefined);
   const [readingMinutes, setReadingMinutes] = useState(article?.readingMinutes ?? 5);
   const [excerpt, setExcerpt] = useState(article?.excerpt ?? "");
+  const excerptInputRef = useRef<HTMLTextAreaElement>(null);
   const [socialCaption,setSocialCaption] = useState(article?.socialCaption ?? "");
   const savedFacebookContent = useRef({caption:article?.socialCaption??"",title:article?.title??"",imageKey:article?.imageKey??""});
   const savedArticleRef = useRef<ManagedArticle | null>(article ?? null);
@@ -420,7 +421,7 @@ export function AdminArticleEditor({
     if (!nextAreas.some((area) => area.slug === portalSubpage)) setPortalSubpage("");
   }
 
-  async function uploadImage(event: File | ChangeEvent<HTMLInputElement>) {
+  async function uploadImage(event: AdminImageInput | ChangeEvent<HTMLInputElement>) {
     const file = adminSelectedImage(event);
     if (!file) return;
     setUploading(true);
@@ -443,7 +444,7 @@ export function AdminArticleEditor({
     }
   }
 
-  async function uploadOgImage(event: File | ChangeEvent<HTMLInputElement>) {
+  async function uploadOgImage(event: AdminImageInput | ChangeEvent<HTMLInputElement>) {
     const file = adminSelectedImage(event);
     if (!file) return;
     setUploading(true); setError(""); setMessage("");
@@ -583,7 +584,7 @@ export function AdminArticleEditor({
       author,
       authorProfileId: currentArticle && authorProfileId === currentArticle.authorProfileId && author === currentArticle.author ? undefined : authorProfileId,
       readingMinutes,
-      excerpt,
+      excerpt: excerptInputRef.current?.value ?? excerpt,
       intro,
       introRichText,
       takeaway,
@@ -1285,7 +1286,7 @@ export function AdminArticleEditor({
           </div>
           <div className="admin-field">
             <label htmlFor="article-excerpt">Krátky úvod na karte</label>
-            <AdminLexicalTextField id="article-excerpt" rows={3} value={excerpt} onChange={(next) => { setExcerpt(next); setEditorDirty(true); }} placeholder="Jednou až dvomi vetami vysvetli, čo čitateľ v článku nájde." required ariaLabel="Krátky úvod na karte" />
+            <textarea id="article-excerpt" ref={excerptInputRef} rows={3} value={excerpt} onChange={(event) => { setExcerpt(event.target.value); setEditorDirty(true); }} placeholder="Jednou až dvomi vetami vysvetli, čo čitateľ v článku nájde." />
             <small>{excerpt.length} znakov · odporúčame 90–180</small>
           </div>
         </section>

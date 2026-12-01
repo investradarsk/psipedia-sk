@@ -1,6 +1,7 @@
 "use client";
 
 
+import type { AdminImageInput } from "@/lib/admin-media-selection";
 import { AdminEditorSectionPager } from "@/components/admin-editor-section-pager";
 import { useProfileEditorSectionPager } from "@/components/admin-profile-editor-section-pager";
 
@@ -63,7 +64,7 @@ export function AdminEshopEditor({ shop,initialReview=null }: { shop: ManagedEsh
   });
   const dirty = currentSignature !== savedSignature;
 
-  async function uploadLogo(event: File | ChangeEvent<HTMLInputElement>) {
+  async function uploadLogo(event: AdminImageInput | ChangeEvent<HTMLInputElement>) {
     const file = adminSelectedImage(event);
     if (!file) return;
     setUploading(true);

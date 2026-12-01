@@ -1,4 +1,5 @@
 "use client";
+import type { AdminImageInput } from "@/lib/admin-media-selection";
 import { responsiveMediaSrcSet } from "@/lib/responsive-media";
 
 import { ChangeEvent, Fragment, useEffect, useRef, useState } from "react";
@@ -197,7 +198,7 @@ export function AdminArticleBlockEditor({ blocks, onChange, currentArticleId, pr
     </div>;
   }
 
-  async function uploadSingle(event: File | ChangeEvent<HTMLInputElement>, blockId: string) {
+  async function uploadSingle(event: AdminImageInput | ChangeEvent<HTMLInputElement>, blockId: string) {
     const file = adminSelectedImage(event);
     if (!file || singleUploadPending.current) return;
     singleUploadPending.current = true;
@@ -217,7 +218,7 @@ export function AdminArticleBlockEditor({ blocks, onChange, currentArticleId, pr
     }
   }
 
-  async function uploadGallery(event: ChangeEvent<HTMLInputElement> | File[], blockId: string) {
+  async function uploadGallery(event: ChangeEvent<HTMLInputElement> | AdminImageInput[], blockId: string) {
     const files = Array.isArray(event) ? event : [...(event.target.files ?? [])];
     if (!Array.isArray(event)) event.target.value = "";
     if (!files.length || galleryUploadPending.current) return;
@@ -324,7 +325,7 @@ export function AdminArticleBlockEditor({ blocks, onChange, currentArticleId, pr
             </div>}
 
             {block.type === "gallery" && <div className="admin-gallery-editor">
-              <AdminGalleryDropzone label="Nahrať obrázky do galérie" onFiles={files=>uploadGallery(files,block.id)} onRejected={onError} disabled={block.images.length>=24} maxFiles={12} />
+              <AdminGalleryDropzone label="Nahrať obrázky do galérie" onFiles={files=>uploadGallery(files,block.id)} onLibraryFiles={files=>uploadGallery(files,block.id)} onRejected={onError} disabled={block.images.length>=24} maxFiles={12} />
               <AdminSortableGallery urls={block.images.map(image=>image.url)} className="admin-gallery-items"
                 rowClassName="admin-gallery-item" onReorder={(from,to)=>update(block.id,item=>item.type==="gallery"?{...item,images:arrayMove(item.images,from,to)}:item)}
                 renderRow={(imageIndex,handle)=>{const image=block.images[imageIndex];return <>

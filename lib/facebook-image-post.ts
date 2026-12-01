@@ -1,9 +1,10 @@
-import {isFacebookMediaKey} from "./facebook-video.ts";
+import {isFacebookMediaKey,isFacebookPhotoKey} from "./facebook-video.ts";
 /** Scheduling is data only. This module has no publishing or provider integration. */
 export const FACEBOOK_IMAGE_TIME_ZONE = "Europe/Bratislava";
 export type FacebookImageStatus = "draft" | "scheduled" | "published";
 export type FacebookImagePost = {
   id: string; title: string; imageUrl: string; imageKey: string; caption: string;
+  galleryKeys?: string[];
   articleId?: number | null; articleImageMode?: "photo" | "graphic"; articleIncludeLink?: boolean;
   scheduledAt: string | null; status: FacebookImageStatus; version: number;
   createdAt: string; updatedAt: string;
@@ -35,11 +36,24 @@ export function facebookScheduleInstant(date: string, time: string, repeatedHour
   if (matches.length > 1 && repeatedHour !== "earlier" && repeatedHour !== "later") throw new Error("Čas sa pri zmene zimného času opakuje. Vyber prvý alebo druhý výskyt.");
   return repeatedHour === "later" ? matches[matches.length - 1] : matches[0];
 }
-export type FacebookImageInput = { title: string; imageUrl: string; imageKey: string; caption: string; scheduledAt: string | null; status: "draft" | "scheduled" };
+export const MAX_FACEBOOK_GALLERY_IMAGES=10;
+/** [] is legacy single-media mode. Galleries always include their cover as index zero. */
+export function validateFacebookGallery(value:unknown,cover:string):string[]{
+  if(value===undefined)return [];
+  if(!Array.isArray(value)||value.length>MAX_FACEBOOK_GALLERY_IMAGES)throw new Error("Galéria môže obsahovať najviac 10 fotografií.");
+  if(value.length===0)return [];
+  if(value.length<2||value[0]!==cover||value.some(key=>typeof key!=="string"||!isFacebookPhotoKey(key))||new Set(value).size!==value.length)
+    throw new Error("Galéria vyžaduje jedinečné fotografie a platný hlavný obrázok.");
+  return value as string[];
+}
+export function readFacebookGallery(raw:string|undefined|null,cover:string):string[]{
+  return validateFacebookGallery(raw==null?[]:JSON.parse(raw),cover);
+}
+export type FacebookImageInput = { galleryKeys?:string[]; title: string; imageUrl: string; imageKey: string; caption: string; scheduledAt: string | null; status: "draft" | "scheduled" };
 export function normalizeFacebookImageInput(input: unknown): FacebookImageInput {
   if (!input || typeof input !== "object" || Array.isArray(input)) throw new Error("Neplatný príspevok.");
   const row = input as Record<string, unknown>;
-  const allowed = new Set(["title","imageUrl","imageKey","caption","date","time","repeatedHour","status","expectedVersion"]);
+  const allowed = new Set(["title","imageUrl","imageKey","caption","date","time","repeatedHour","status","expectedVersion","galleryKeys"]);
   if (Object.keys(row).some(key => !allowed.has(key))) throw new Error("Príspevok obsahuje nespravované polia.");
   function text(key: string, limit: number) {
     const value = row[key] ?? "";
@@ -55,7 +69,8 @@ export function normalizeFacebookImageInput(input: unknown): FacebookImageInput 
   if (!date && time) throw new Error("Doplň dátum alebo vymaž čas.");
   const scheduledAt = date ? facebookScheduleInstant(date,time,text("repeatedHour",7)) : null;
   if (row.status === "scheduled" && (!scheduledAt || !imageKey)) throw new Error("Naplánovanie vyžaduje obrázok alebo video, dátum a čas.");
-  return {title:normalizedTitle,imageUrl,imageKey,caption,scheduledAt,status:row.status};
+  const galleryKeys=validateFacebookGallery(row.galleryKeys,imageKey);
+  return {title:normalizedTitle,imageUrl,imageKey,caption,scheduledAt,status:row.status,...(row.galleryKeys!==undefined?{galleryKeys}:{})};
 }
 export function facebookPostsForDay(items: FacebookImagePost[], date: string) {
   return items.filter(item => item.scheduledAt && facebookWallTime(item.scheduledAt).date === date);
