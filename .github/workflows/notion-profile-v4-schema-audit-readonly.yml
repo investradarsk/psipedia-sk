@@ -1,7 +1,8 @@
 name: Notion profile V4 schema audit (read-only)
 on:
-  push:
-    branches: [notion-profile-sync-v4-cleanup]
+  pull_request:
+    types: [opened, synchronize, reopened]
+    branches: [main]
     paths:
       - '.github/workflows/notion-profile-v4-schema-audit-readonly.yml'
       - 'scripts/notion-profile-v4-schema-read.mjs'
@@ -9,13 +10,14 @@ permissions:
   contents: read
 jobs:
   schema:
-    if: github.repository == 'investradarsk/psipedia-sk' && github.ref == 'refs/heads/notion-profile-sync-v4-cleanup'
+    if: github.repository == 'investradarsk/psipedia-sk' && github.event.pull_request.number == 1646 && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'notion-profile-sync-v4-cleanup'
     runs-on: ubuntu-latest
     environment: production
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: ${{ github.event.pull_request.head.sha }}
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
