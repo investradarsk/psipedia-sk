@@ -1,6 +1,7 @@
 "use client";
 
 
+import type { AdminImageInput } from "@/lib/admin-media-selection";
 import { AdminEditorSectionPager } from "@/components/admin-editor-section-pager";
 import { AdminRecordLifecycleActions } from "@/components/admin-record-lifecycle-actions";
 import { useProfileEditorSectionPager } from "@/components/admin-profile-editor-section-pager";
@@ -99,7 +100,7 @@ export function AdminLostFoundEditor({ report, breeds, initialReview=null, autom
   const privatePreview=report&&state.mainImageKey.startsWith("safe/LOST_FOUND_PUBLIC/")?`/api/admin/lost-found/${report.id}/media`:"";
   const allowedTransitions=useMemo(()=>report?allowedLostFoundTransitions(state.status) as LostFoundStatus[]:[],[report,state.status]);
   function changeName(value:string){navigation.markDirty();setState((s)=>({...s,dogName:value,slug:s.slug||slugify(`${s.type==="LOST"?"strateny":"najdeny"}-${value}`)}))}
-  async function uploadImage(e:File|ChangeEvent<HTMLInputElement>){const file=adminSelectedImage(e);if(!file)return;setUploading(true);setError("");try{const data=await uploadAdminImage(file,"lost-found");navigation.markDirty();setState(s=>({...s,mainImage:data.imageUrl,mainImageKey:data.imageKey,thumbnailImageDisplay:null,detailImageDisplay:null}));setMessage(adminImageUploadMessage(data,"Ulož hlásenie."))}catch(err){setError(err instanceof Error?err.message:"Obrázok sa nepodarilo nahrať.")}finally{setUploading(false)}}
+  async function uploadImage(e:AdminImageInput | ChangeEvent<HTMLInputElement>){const file=adminSelectedImage(e);if(!file)return;setUploading(true);setError("");try{const data=await uploadAdminImage(file,"lost-found");navigation.markDirty();setState(s=>({...s,mainImage:data.imageUrl,mainImageKey:data.imageKey,thumbnailImageDisplay:null,detailImageDisplay:null}));setMessage(adminImageUploadMessage(data,"Ulož hlásenie."))}catch(err){setError(err instanceof Error?err.message:"Obrázok sa nepodarilo nahrať.")}finally{setUploading(false)}}
   async function save(status:LostFoundStatus=state.status){
     if (saving || mutationPendingRef.current || uploading || galleryUploading) return;
     // Missing optional dog, time, place and narrative fields do not block.

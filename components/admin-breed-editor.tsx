@@ -1,6 +1,7 @@
 "use client";
 
 
+import type { AdminImageInput } from "@/lib/admin-media-selection";
 import { AdminReviewCheckbox } from "@/components/admin-review-checkbox";
 
 
@@ -154,8 +155,8 @@ export function AdminBreedEditor({ breed, initialReview=null, returnHref = "/adm
   function updateSource(index:number,patch:Partial<BreedSource>){setForm((current)=>({...current,sources:current.sources.map((item,i)=>i===index?{...item,...patch}:item)}));}
   function updateFci(key:keyof FciStandard,value:string){setForm((current)=>({...current,fciStandard:{...current.fciStandard,[key]:value}}));}
   function updateEditorial(key:keyof typeof form.editorial,value:string){setForm((current)=>({...current,editorial:{...current.editorial,[key]:value}}));}
-  async function uploadCover(event:File|ChangeEvent<HTMLInputElement>){const file=adminSelectedImage(event);if(!file||uploadPending.current||saving)return;uploadPending.current=true;setUploading(true);setError("");try{const result=await uploadAdminImage(file,"breeds");setForm((current)=>({...current,image:result.imageUrl,imageKey:result.imageKey}));setMessage(adminImageUploadMessage(result,"Ulož plemeno, aby sa titulná fotografia priradila."));}catch(e){setError(e instanceof Error?e.message:"Obrázok sa nepodarilo nahrať.");}finally{uploadPending.current=false;setUploading(false);}}
-  async function uploadGallery(event: ChangeEvent<HTMLInputElement> | File[]) {
+  async function uploadCover(event:AdminImageInput | ChangeEvent<HTMLInputElement>){const file=adminSelectedImage(event);if(!file||uploadPending.current||saving)return;uploadPending.current=true;setUploading(true);setError("");try{const result=await uploadAdminImage(file,"breeds");setForm((current)=>({...current,image:result.imageUrl,imageKey:result.imageKey}));setMessage(adminImageUploadMessage(result,"Ulož plemeno, aby sa titulná fotografia priradila."));}catch(e){setError(e instanceof Error?e.message:"Obrázok sa nepodarilo nahrať.");}finally{uploadPending.current=false;setUploading(false);}}
+  async function uploadGallery(event: ChangeEvent<HTMLInputElement> | AdminImageInput[]) {
     const files = Array.isArray(event) ? event : Array.from(event.target.files ?? []);
     if (!Array.isArray(event)) event.target.value = "";
     if (!files.length || uploadPending.current || saving) return;
@@ -645,7 +646,7 @@ export function AdminBreedEditor({ breed, initialReview=null, returnHref = "/adm
             <div className="admin-field"><span>Titulná fotografia (JPG, PNG, WebP alebo AVIF do 8 MB)</span><AdminSingleImageUpload label={form.image?"Vybrať inú titulnú fotografiu":"Nahrať titulnú fotografiu"} onFile={uploadCover} disabled={saving} busy={uploading} onRejected={setError}/><small>{uploading?"Nahrávam…":form.image||"Zatiaľ bez fotografie"}</small></div>
             {form.image&&<AdminActionButton variant="destructive" onClick={()=>setForm((current)=>({...current,image:"",imageKey:""}))}>Odstrániť titulnú fotografiu</AdminActionButton>}
             <AdminHelpText>Vyber zdrojovú fotografiu s rezervou okolo psa; focal-point schema zatiaľ neexistuje, preto tesný crop nie je možné v admine bezpečne korigovať.</AdminHelpText>
-            <div className="admin-field"><span>Ďalšie fotografie</span>{activeBreedSection === "breed-media" && <AdminGalleryDropzone label="Nahrať fotografie plemena" disabled={uploading||saving||form.gallery.length>=30} busy={uploading} onFiles={uploadGallery} onRejected={setError}/>}</div>
+            <div className="admin-field"><span>Ďalšie fotografie</span>{activeBreedSection === "breed-media" && <AdminGalleryDropzone label="Nahrať fotografie plemena" disabled={uploading||saving||form.gallery.length>=30} busy={uploading} onFiles={uploadGallery} onLibraryFiles={uploadGallery} onRejected={setError}/>}</div>
           </div>
         </div>
         {activeBreedSection === "breed-media" && <AdminSortableGallery urls={form.gallery.map(item=>item.imageUrl)} as="article"

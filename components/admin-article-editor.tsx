@@ -1,4 +1,5 @@
 "use client";
+import type { AdminImageInput } from "@/lib/admin-media-selection";
 import { AdminRecordLifecycleActions } from "@/components/admin-record-lifecycle-actions";
 import { responsiveMediaSrcSet } from "@/lib/responsive-media";
 import {AdminSingleImageUpload} from "@/components/admin-single-image-upload";
@@ -420,7 +421,7 @@ export function AdminArticleEditor({
     if (!nextAreas.some((area) => area.slug === portalSubpage)) setPortalSubpage("");
   }
 
-  async function uploadImage(event: File | ChangeEvent<HTMLInputElement>) {
+  async function uploadImage(event: AdminImageInput | ChangeEvent<HTMLInputElement>) {
     const file = adminSelectedImage(event);
     if (!file) return;
     setUploading(true);
@@ -443,7 +444,7 @@ export function AdminArticleEditor({
     }
   }
 
-  async function uploadOgImage(event: File | ChangeEvent<HTMLInputElement>) {
+  async function uploadOgImage(event: AdminImageInput | ChangeEvent<HTMLInputElement>) {
     const file = adminSelectedImage(event);
     if (!file) return;
     setUploading(true); setError(""); setMessage("");

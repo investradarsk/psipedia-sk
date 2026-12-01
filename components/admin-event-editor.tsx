@@ -2,6 +2,7 @@
 
 
 
+import type { AdminImageInput } from "@/lib/admin-media-selection";
 import { AdminEditorSectionPager } from "@/components/admin-editor-section-pager";
 import { AdminRecordLifecycleActions } from "@/components/admin-record-lifecycle-actions";
 import { useProfileEditorSectionPager } from "@/components/admin-profile-editor-section-pager";
@@ -123,7 +124,7 @@ export function AdminEventEditor({ event, initialInternalNotes = "", initialRevi
     if (!slugEdited) setSlug(slugify(value));
   }
 
-  async function uploadImage(uploadEvent: File | ChangeEvent<HTMLInputElement>) {
+  async function uploadImage(uploadEvent: AdminImageInput | ChangeEvent<HTMLInputElement>) {
     const file = adminSelectedImage(uploadEvent);
     if (!file) return;
     setUploading(true); setError(""); setMessage("");
