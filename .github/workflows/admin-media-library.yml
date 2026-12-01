@@ -1,0 +1,19 @@
+name: Admin media library
+on:
+  pull_request:
+    paths:
+      - 'lib/admin-media-library.ts'
+      - 'drizzle/0186_admin_media_library.sql'
+      - 'tests/admin-media-library-foundation.test.mjs'
+      - '.github/workflows/admin-media-library.yml'
+permissions:
+  contents: read
+jobs:
+  foundation:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --experimental-strip-types --test tests/admin-media-library-foundation.test.mjs
