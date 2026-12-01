@@ -1,4 +1,5 @@
-import {facebookVideoMime,isFacebookVideoKey} from "./facebook-video.ts";
+import {readFacebookGallery} from "./facebook-image-post.ts";
+import {facebookVideoMime,isFacebookVideoKey,isFacebookPhotoKey} from "./facebook-video.ts";
 /** Facebook Page photo publishing, single-attempt fail-closed semantics.
  * Only explicit provider-rejected throttling may be retried. A transport error
  * may mean Meta published the photo, so ambiguous results remain fail-closed.
@@ -138,6 +139,31 @@ export async function publishPhotoToMeta(photo: { imageKey:string; caption:strin
  * The page fetches the media from public /media. A timeout may be a success:
  * the caller's immutable attempt ledger must treat it as UNCERTAIN.
  */
+/** Upload unpublished photos in order, then create exactly one Page feed post.
+ * Any failure is ambiguous: do not automatically retry partially uploaded galleries. */
+export async function publishGalleryToMeta(keys:string[],caption:string,bindings:FacebookPublisherBindings,fetcher:typeof fetch=fetch,stillEnabled:()=>Promise<boolean>=async()=>true):Promise<string>{
+  if(!publisherConfigured(bindings)||keys.length<2||keys.length>10||new Set(keys).size!==keys.length||keys.some(key=>!isFacebookPhotoKey(key)))throw new Error("GALLERY_INVALID");
+  const ids:string[]=[];
+  const request=async(endpoint:string,body:URLSearchParams)=>{
+    if(!await stillEnabled())throw new Error("GALLERY_STOPPED");
+    const response=await fetcher(`https://graph.facebook.com/v26.0/${bindings.FB_PAGE_ID}/${endpoint}`,{
+      method:"POST",headers:{"authorization":`Bearer ${bindings.FB_PAGE_ACCESS_TOKEN}`,"content-type":"application/x-www-form-urlencoded"},
+      body:body.toString(),signal:AbortSignal.timeout(20000),
+    });
+    if(!response.ok)throw new Error("META_HTTP_"+response.status);
+    return await response.json() as {id?:string};
+  };
+  for(const key of keys){
+    const uploaded=await request("photos",new URLSearchParams({url:"https://psipedia.sk/media/"+key,published:"false"}));
+    if(typeof uploaded?.id!=="string"||!/^\d+$/.test(uploaded.id))throw new Error("META_AMBIGUOUS_RESPONSE");
+    ids.push(uploaded.id);
+  }
+  const body=new URLSearchParams({message:caption});
+  ids.forEach((id,index)=>body.set(`attached_media[${index}]`,JSON.stringify({media_fbid:id})));
+  const result=await request("feed",body);
+  if(typeof result?.id!=="string"||!/^\d+_\d+$/.test(result.id))throw new Error("META_AMBIGUOUS_RESPONSE");
+  return result.id;
+}
 export async function publishVideoToMeta(video:{imageKey:string;caption:string},
   bindings:FacebookPublisherBindings,fetcher:typeof fetch=fetch):Promise<string>{
   if(!publisherConfigured(bindings))throw new Error("FACEBOOK_NOT_CONFIGURED");
@@ -235,7 +261,25 @@ Promise<{configured:boolean;due:number;claimed:number;published:number;uncertain
   // The column check retains compatibility with historical 0128 fixtures.
   const articleColumns=await db.prepare("PRAGMA table_info('facebook_image_posts')").all<{name:string}>();
   const hasArticleLink=articleColumns.results.some(column=>column.name==="article_id");
+  const hasGallery=articleColumns.results.some(column=>column.name==="gallery_keys_json");
   for(const item of [...retryCandidates.results,...candidates.results]){
+    let galleryKeys:string[]=[];
+    if(hasGallery){
+      const snapshot=await db.prepare("SELECT gallery_keys_json FROM facebook_image_posts WHERE id=? AND version=?")
+        .bind(item.id,item.version).first<{gallery_keys_json:string}>();
+      if(!snapshot){summary.preflightSkipped++;continue;}
+      try{galleryKeys=readFacebookGallery(snapshot.gallery_keys_json,item.image_key);}
+      catch{summary.preflightSkipped++;continue;}
+      if(galleryKeys.length){
+        try{
+          if(!bindings.BUCKET)throw new Error("GALLERY_STORAGE_UNAVAILABLE");
+          for(const key of galleryKeys){
+            const media=await bindings.BUCKET.head(key);
+            if(!media||!["image/jpeg","image/png","image/webp"].includes(media.httpMetadata?.contentType??""))throw new Error("GALLERY_MEDIA_MISSING");
+          }
+        }catch{summary.preflightSkipped++;continue;}
+      }
+    }
     if(hasArticleLink){
       const linked=await db.prepare("SELECT article_id FROM facebook_image_posts WHERE id=?")
         .bind(item.id).first<{article_id:number|null}>();
@@ -328,7 +372,10 @@ Promise<{configured:boolean;due:number;claimed:number;published:number;uncertain
     }
     let remote:string;
     try {
-      remote=await (isFacebookVideoKey(item.image_key)?publishVideoToMeta:publishPhotoToMeta)(
+      remote=galleryKeys.length?await publishGalleryToMeta(galleryKeys,item.caption,bindings,fetcher,async()=>{
+        const gate=await db.prepare("SELECT enabled FROM facebook_image_publisher_settings WHERE id=1").first<{enabled:number}>();
+        return gate?.enabled===1;
+      }):await (isFacebookVideoKey(item.image_key)?publishVideoToMeta:publishPhotoToMeta)(
         {imageKey:item.image_key,caption:item.caption},bindings,fetcher);
     }catch(error){
       const message=error instanceof Error ? error.message : "";
