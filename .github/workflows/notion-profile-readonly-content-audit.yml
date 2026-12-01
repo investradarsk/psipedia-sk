@@ -1,0 +1,68 @@
+name: Psipedia – read-only audit Notion ↔ D1
+on:
+  workflow_dispatch:
+    inputs:
+      audit_recipient:
+        description: 'Public age recipient (age1…) for confidential JSON report; never enter a private key'
+        required: true
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: psipedia-notion-profile-readonly-content-audit
+  cancel-in-progress: false
+jobs:
+  audit:
+    if: github.repository == 'investradarsk/psipedia-sk' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Validate existing mapping and comparison rules (offline)
+        run: node scripts/notion-profile-readonly-content-audit.mjs --self-test
+      - name: Prepare protected report recipient
+        env:
+          AUDIT_RECIPIENT: ${{ inputs.audit_recipient }}
+        run: |
+          set -euo pipefail
+          [[ "$AUDIT_RECIPIENT" =~ ^age1[0-9a-z]{58}$ ]] || { echo 'A valid public age recipient is required.'; exit 1; }
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends age
+          printf 'recipient check' | age -r "$AUDIT_RECIPIENT" -o /dev/null
+      - name: Compare live content (read only)
+        id: audit
+        env:
+          NOTION_SCHEMA_TOKEN: ${{ secrets.NOTION_API_TOKEN }}
+          NOTION_SCHEMA_FALLBACK_TOKEN: ${{ secrets.GEMINI_AGENT_NOTION_TOKEN }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_D1_API_TOKEN }}
+        run: |
+          umask 077
+          node scripts/notion-profile-readonly-content-audit.mjs
+      - name: Encrypt detailed JSON before artifact upload
+        if: always() && steps.audit.outcome != 'skipped'
+        env:
+          AUDIT_RECIPIENT: ${{ inputs.audit_recipient }}
+        run: |
+          set -euo pipefail
+          umask 077
+          trap 'rm -rf notion-profile-audit-report' EXIT
+          mkdir -p audit-artifact
+          test -s notion-profile-audit-report/report.json
+          age -r "$AUDIT_RECIPIENT" -o audit-artifact/report.json.age notion-profile-audit-report/report.json
+          cp notion-profile-audit-report/summary.md audit-artifact/summary.md
+      - name: Upload summary and encrypted report
+        if: always() && steps.audit.outcome != 'skipped'
+        uses: actions/upload-artifact@v4
+        with:
+          name: notion-profile-readonly-content-audit-${{ github.run_id }}
+          path: |
+            audit-artifact/summary.md
+            audit-artifact/report.json.age
+          if-no-files-found: error
+          retention-days: 7
