@@ -1,0 +1,37 @@
+name: Notion profile V4 schema audit (read-only)
+on:
+  push:
+    branches: [notion-profile-sync-v4-cleanup]
+    paths:
+      - '.github/workflows/notion-profile-v4-schema-audit-readonly.yml'
+      - 'scripts/notion-profile-v4-schema-read.mjs'
+permissions:
+  contents: read
+jobs:
+  schema:
+    if: github.repository == 'investradarsk/psipedia-sk' && github.ref == 'refs/heads/notion-profile-sync-v4-cleanup'
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Read eight Notion data source schemas (GET only)
+        env:
+          NOTION_SCHEMA_TOKEN: ${{ secrets.NOTION_API_TOKEN }}
+          NOTION_SCHEMA_FALLBACK_TOKEN: ${{ secrets.GEMINI_AGENT_NOTION_TOKEN }}
+        run: |
+          mkdir -p audit-output
+          node scripts/notion-profile-v4-schema-read.mjs > audit-output/notion-profile-v4-rest-schema.json
+      - name: Upload schema metadata only
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: notion-profile-v4-rest-schema
+          path: audit-output/notion-profile-v4-rest-schema.json
+          retention-days: 7
+          if-no-files-found: warn
