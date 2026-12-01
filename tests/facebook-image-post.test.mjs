@@ -103,7 +103,9 @@ test('missing migration renders a safe disabled admin page; legacy article uploa
  const legacy=await upload(new Request('http://localhost/api/admin/uploads',{method:'POST',headers:{'content-type':'image/png','x-upload-folder':'articles','sec-fetch-site':'same-origin'},body:png}));assert.equal(legacy.status,201);assert.equal(images.size,1);
 });
 test('prepared SQL and Drizzle agree; migration adds only its own table and indexes',async t=>{
- const{sqlite}=fixture(t);const {getTableConfig}=await import('drizzle-orm/sqlite-core');const{facebookImagePosts}=await import('../db/facebook-image-schema.ts');
+ const{sqlite}=fixture(t);const {readFileSync}=await import('node:fs');
+ sqlite.exec(readFileSync(new URL('../drizzle/0186_facebook_image_galleries.sql',import.meta.url),'utf8'));
+ const {getTableConfig}=await import('drizzle-orm/sqlite-core');const{facebookImagePosts}=await import('../db/facebook-image-schema.ts');
  const columns=sqlite.prepare('PRAGMA table_info(facebook_image_posts)').all();const config=getTableConfig(facebookImagePosts);
  assert.deepEqual(columns.map(c=>c.name),config.columns.map(c=>c.name));
  for(const column of config.columns){const sql=columns.find(c=>c.name===column.name);assert.equal(sql.type.toLowerCase(),column.getSQLType());assert.equal(Boolean(sql.notnull),column.notNull);}
