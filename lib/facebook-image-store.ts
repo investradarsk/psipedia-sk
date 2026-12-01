@@ -1,6 +1,6 @@
 import {facebookVideoMime} from "./facebook-video.ts";
 import {env} from "cloudflare:workers";
-import {normalizeFacebookImageInput, type FacebookImagePost, type FacebookImageInput} from "@/lib/facebook-image-post";
+import {normalizeFacebookImageInput, readFacebookGallery, type FacebookImagePost, type FacebookImageInput} from "@/lib/facebook-image-post";
 import {facebookImageScheduleV2Policy} from "@/lib/facebook-image-schedule-v2";
 import {facebookSafeRetryEnabled,requireFacebookSafeRetrySchema} from "@/lib/facebook-image-publisher";
 export class FacebookImageSchemaUnavailable extends Error {
@@ -12,7 +12,7 @@ export async function requireFacebookImageSchema(db: D1Database) {
   try { await db.prepare("SELECT id,title,image_url,image_key,caption,scheduled_at,status,version,created_at,updated_at,created_by,updated_by FROM facebook_image_posts LIMIT 0").all(); }
   catch { throw new FacebookImageSchemaUnavailable(); }
 }
-type Row = {id:string;title:string;image_url:string;image_key:string;caption:string;
+type Row = {gallery_keys_json?:string;id:string;title:string;image_url:string;image_key:string;caption:string;
   scheduled_at:string|null;status:FacebookImagePost["status"];version:number;created_at:string;
   updated_at:string;approval_status:string;attempt_state?:string|null;error_code?:string|null;
   outcome_kind?:string|null;retry_not_before?:string|null;retry_count?:number|null;
@@ -27,6 +27,7 @@ function post(row:Row):FacebookImagePost {
   // Never promise an automatic retry if the live feature flag is disabled.
   const retryEnabled=facebookSafeRetryEnabled(env as unknown as {FACEBOOK_IMAGE_SAFE_RETRY_V2_ENABLED?:string});
   return {id:row.id,title:row.title,imageUrl:row.image_url,imageKey:row.image_key,
+    galleryKeys:readFacebookGallery(row.gallery_keys_json,row.image_key),
     caption:row.caption,scheduledAt:row.scheduled_at,status:row.status,version:row.version,
     articleId:row.article_id??null,articleImageMode:row.article_image_mode??"photo",
     articleIncludeLink:row.article_include_link!==0,
@@ -80,9 +81,13 @@ async function hasRetrySchema(db:D1Database) {
     throw error;
   }
 }
-function selectColumns(publisher:boolean,trash:boolean,consent:boolean,retry=false) {
+async function hasGallerySchema(db:D1Database){
+  try{await db.prepare("SELECT gallery_keys_json FROM facebook_image_posts LIMIT 0").all();return true;}
+  catch(error){if(error instanceof Error&&/no such column:\s*gallery_keys_json/i.test(error.message))return false;throw error;}
+}
+function selectColumns(publisher:boolean,trash:boolean,consent:boolean,retry=false,gallery=false) {
   const base=columns.split(",").map(name=>"p."+name).join(",");
-  return base+","+(publisher?"a.state":"NULL")+" AS attempt_state,"+
+  return base+","+(gallery?"p.gallery_keys_json":"NULL")+" AS gallery_keys_json,"+(publisher?"a.state":"NULL")+" AS attempt_state,"+
     (publisher?"a.error_code":"NULL")+" AS error_code,"+
     (retry?"a.outcome_kind":"NULL")+" AS outcome_kind,"+
     (retry?"a.retry_not_before":"NULL")+" AS retry_not_before,"+
@@ -102,7 +107,7 @@ export async function getFacebookImagePost(id:string,db=facebookImageDb()) {
   await requireFacebookImageSchema(db);
   const publisher=await hasPublisherSchema(db),trash=await hasTrashSchema(db),consent=await hasDirectConsentSchema(db);
   const retry=publisher&&await hasRetrySchema(db);
-  const row=await db.prepare(`SELECT ${selectColumns(publisher,trash,consent,retry)}
+  const row=await db.prepare(`SELECT ${selectColumns(publisher,trash,consent,retry,await hasGallerySchema(db))}
     FROM facebook_image_posts p${publisherJoin(publisher)} WHERE p.id=?`).bind(id).first<Row>();
   return row?post(row):null;
 }
@@ -139,7 +144,7 @@ export async function listFacebookImagePosts(
   else if(source==="manual")where.push("p.notion_page_id IS NULL AND p.article_id IS NULL");
   else if(source==="article")where.push("p.article_id IS NOT NULL");
   const clause=where.length?where.join(" AND "):"1=1";
-  const join=publisherJoin(publisher),select=selectColumns(publisher,trash,consent,retry);
+  const join=publisherJoin(publisher),select=selectColumns(publisher,trash,consent,retry,await hasGallerySchema(db));
   const totalRow=await db.prepare("SELECT COUNT(*) AS n FROM facebook_image_posts p"+join+
     " WHERE "+clause).bind(...values).first<{n:number}>();
   const total=totalRow?.n??0,pages=Math.max(1,Math.ceil(total/50));
@@ -172,6 +177,11 @@ async function verifyImage(input:FacebookImageInput) {
   if (!input.imageKey) return;
   const bucket=(env as unknown as {BUCKET?:R2Bucket}).BUCKET;
   if (!bucket) throw new Error("Úložisko médií nie je dostupné.");
+  for(const key of input.galleryKeys??[]){
+    const photo=await bucket.head(key);
+    if(!photo||!["image/jpeg","image/png","image/webp"].includes(photo.httpMetadata?.contentType??""))
+      throw new Error("Fotografia galérie sa v úložisku nenašla.");
+  }
   const object=await bucket.head(input.imageKey);
   const expectedVideoMime=facebookVideoMime(input.imageKey);
   const actualMime=object?.httpMetadata?.contentType??"";
@@ -222,6 +232,12 @@ export async function saveFacebookImagePost(
 ) {
   await requireFacebookImageSchema(db);
   const input=normalizeFacebookImageInput(raw);await verifyImage(input);
+  const gallery=await hasGallerySchema(db),keys=input.galleryKeys??[];
+  if(keys.length&&!gallery)throw new Error("Galérie vyžadujú schválenú D1 migráciu.");
+  if(keys.length&&articleId)throw new Error("Galéria je dostupná pre samostatný FB príspevok.");
+  // A legacy client cannot silently replace a saved gallery.
+  const galleryAssignment=gallery?",gallery_keys_json=?":"";
+  const galleryReturning=columns+(gallery?",gallery_keys_json":"");
   const policy=facebookImageScheduleV2Policy(env as unknown as Parameters<typeof facebookImageScheduleV2Policy>[0]);
   // The authenticated admin scheduling action itself is authorization in V2.
   if(policy.enabled&&input.scheduledAt&&input.imageKey)input.status="scheduled";
@@ -236,20 +252,20 @@ export async function saveFacebookImagePost(
   if(id){
     const expected=(raw as {expectedVersion?:unknown}).expectedVersion;
     if (!Number.isSafeInteger(expected) || Number(expected)<1)throw new FacebookImageConflict();
-    const row=await db.prepare(`UPDATE facebook_image_posts SET title=?,image_url=?,image_key=?,caption=?,scheduled_at=?,status=?,approval_status=?,approved_at=?,approved_by=?,article_image_mode=?,article_include_link=?,${consent?"direct_publish_consent=0,direct_consent_at=NULL,direct_consent_by=NULL,":""}version=version+1,updated_at=?,updated_by=? WHERE id=? AND version=? AND status IN ('draft','scheduled') ${articleId?"AND article_id=?":"AND article_id IS NULL"} ${await hasTrashSchema(db)?"AND deleted_at IS NULL ":""}${publisher?(safeRetry?
+    const row=await db.prepare(`UPDATE facebook_image_posts SET title=?,image_url=?,image_key=?,caption=?,scheduled_at=?,status=?,approval_status=?,approved_at=?,approved_by=?,article_image_mode=?,article_include_link=?${galleryAssignment},${consent?"direct_publish_consent=0,direct_consent_at=NULL,direct_consent_by=NULL,":""}version=version+1,updated_at=?,updated_by=? WHERE id=? AND version=? AND status IN ('draft','scheduled') ${articleId?"AND article_id=?":"AND article_id IS NULL"} ${keys.length?"AND notion_page_id IS NULL":""} ${gallery&&input.galleryKeys===undefined?"AND gallery_keys_json='[]'":""} ${await hasTrashSchema(db)?"AND deleted_at IS NULL ":""}${publisher?(safeRetry?
       "AND (NOT EXISTS (SELECT 1 FROM facebook_image_publish_attempts a WHERE a.post_id=facebook_image_posts.id) "+
       "OR EXISTS (SELECT 1 FROM facebook_image_publish_attempts a WHERE a.post_id=facebook_image_posts.id "+
         "AND a.state='UNCERTAIN' AND a.outcome_kind IN ('PROVEN_REJECTED','SUPERSEDED') "+
         "AND a.snapshot_version<=facebook_image_posts.version))":
-      "AND NOT EXISTS (SELECT 1 FROM facebook_image_publish_attempts a WHERE a.post_id=facebook_image_posts.id)"):""} RETURNING ${columns}`)
+      "AND NOT EXISTS (SELECT 1 FROM facebook_image_publish_attempts a WHERE a.post_id=facebook_image_posts.id)"):""} RETURNING ${galleryReturning}`)
       .bind(input.title,input.imageUrl,input.imageKey,input.caption,input.scheduledAt,input.status,
         approvalStatus,approvedAt,approvedBy,articleOptions?.imageMode??"photo",articleOptions?.includeLink===false?0:1,
-        now,actor,id,expected,...(articleId?[articleId]:[])).first<Row>();
+        ...(gallery?[JSON.stringify(keys)]:[]),now,actor,id,expected,...(articleId?[articleId]:[])).first<Row>();
     if(!row)throw new FacebookImageConflict();return post(row);
   }
-  const row=await db.prepare(`INSERT INTO facebook_image_posts(id,title,image_url,image_key,caption,scheduled_at,status,approval_status,approved_at,approved_by,article_id,article_image_mode,article_include_link,version,created_at,updated_at,created_by,updated_by) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,1,?,?,?,?) RETURNING ${columns}`)
+  const row=await db.prepare(`INSERT INTO facebook_image_posts(id,title,image_url,image_key,caption,scheduled_at,status,approval_status,approved_at,approved_by,article_id,article_image_mode,article_include_link,version,created_at,updated_at,created_by,updated_by${gallery?",gallery_keys_json":""}) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,1,?,?,?,?${gallery?",?":""}) RETURNING ${galleryReturning}`)
     .bind(crypto.randomUUID(),input.title,input.imageUrl,input.imageKey,input.caption,input.scheduledAt,
       input.status,approvalStatus,approvedAt,approvedBy,articleId,articleOptions?.imageMode??"photo",
-      articleOptions?.includeLink===false?0:1,now,now,actor,actor).first<Row>();
+      articleOptions?.includeLink===false?0:1,now,now,actor,actor,...(gallery?[JSON.stringify(keys)]:[])).first<Row>();
   if(!row)throw new Error("Príspevok sa nepodarilo uložiť.");return post(row);
 }
