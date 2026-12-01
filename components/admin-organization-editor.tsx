@@ -200,7 +200,12 @@ export function AdminOrganizationEditor({
         if (!response.ok || !body.item) throw new Error(body.error || "Organizáciu sa nepodarilo uložiť.");
         organizationId = body.item.id;
         if (!organization) createdOrganizationId.current = organizationId;
-        if(body.review){setReview(body.review);serverReviewChanged=body.review.reviewed!==review?.reviewed;}
+        if (body.review) {
+          setReview(body.review);
+          // The optional initial review snapshot may be null. An ordinary
+          // unreviewed save must not cause a redundant RSC refresh/remount.
+          serverReviewChanged = body.review.reviewed !== Boolean(review?.reviewed);
+        }
         setExpectedUpdatedAt(body.item.updatedAt);
         const persistedDraft = organizationAdminInputFromCandidate(body.item);
         serverIdentityChanged = Boolean(organization &&
