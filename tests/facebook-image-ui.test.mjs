@@ -10,7 +10,7 @@ import {PUT as putApproval} from '../app/api/admin/facebook-images/[id]/approval
 import {DELETE as permanentDelete} from '../app/api/admin/facebook-images/[id]/trash/route.ts';
 
 test('desktop/mobile real component + SQLite/API fixture: popup, upload, scheduling, reload, unsaved changes and conflict',async t=>{
- const {sqlite,images}=fixture(t);const dir=path.resolve('outputs/facebook-image-ui');mkdirSync(dir,{recursive:true});
+ const {sqlite,images}=fixture(t);sqlite.exec(readFileSync(new URL('../drizzle/0186_facebook_image_galleries.sql',import.meta.url),'utf8'));const dir=path.resolve('outputs/facebook-image-ui');mkdirSync(dir,{recursive:true});
  writeFileSync(path.join(dir,'entry.tsx'),`import React from 'react';import{createRoot}from'react-dom/client';import{AdminFacebookImages}from'../../components/admin-facebook-images';import'../../app/globals.css';import'../../app/admin/admin-legacy-scoped.css';import'../../app/admin/admin-workspace.css';createRoot(document.getElementById('root')!).render(<div data-admin-workspace><main className="admin-root" style={{padding:12,fontFamily:"Arial, sans-serif"}}><h1>Facebook obrázky · testovacia fixture</h1><AdminFacebookImages initial={{items:[],calendar:[],page:1,pages:1,total:0}} initialMonth="2026-10"/></main></div>);`);
  await build({entryPoints:[path.join(dir,'entry.tsx')],outfile:path.join(dir,'entry.js'),bundle:true,format:'esm',platform:'browser',jsx:'automatic',conditions:['style'],external:['/images/*','/fonts/*','/media/*','/pwa/*']});
  let deleteCalls=0;let failNextDelete=false;
@@ -43,11 +43,22 @@ test('desktop/mobile real component + SQLite/API fixture: popup, upload, schedul
   await dialog.getByLabel(/Obrázok \(JPG/).setInputFiles({name:'test.png',mimeType:'image/png',buffer:Buffer.from(png)});
   await expect(dialog.getByAltText('Náhľad Facebook obrázka')).toBeVisible();
   await expect.poll(()=>dialog.getByAltText('Náhľad Facebook obrázka').evaluate(e=>e.naturalWidth)).toBeGreaterThan(0);
+  if(width===1440){
+    const first=await dialog.getByAltText('Náhľad Facebook obrázka').getAttribute('src');
+    await dialog.getByLabel(/Pridať fotografie do galérie/).setInputFiles({name:'second.png',mimeType:'image/png',buffer:Buffer.from(png)});
+    await expect(dialog.getByAltText('Fotografia 2')).toBeVisible();
+    const second=await dialog.getByAltText('Fotografia 2').getAttribute('src');
+    assert.notEqual(first,second);
+    await dialog.getByRole('button',{name:'Posunúť fotografiu 2 doľava'}).click();
+    await expect(dialog.getByAltText('Náhľad Facebook obrázka')).toHaveAttribute('src',second);
+    await expect(dialog.getByAltText('Fotografia 2')).toHaveAttribute('src',first);
+  }
   await dialog.getByLabel('Čas (Bratislava)',{exact:true}).fill('02:30');await dialog.getByLabel(/Ak sa hodina/).selectOption('later');
   await page.screenshot({path:path.join(dir,`editor-${width}.png`)});
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth),0);
   await dialog.getByRole('button',{name:'Uložiť naplánovanie',exact:true}).click();await expect(dialog).not.toBeVisible();
   const row=sqlite.prepare('SELECT * FROM facebook_image_posts WHERE title=?').get(`Príspevok ${width}`);assert.equal(row.scheduled_at,'2026-10-25T01:30:00.000Z');assert.equal(row.status,'scheduled');
+  if(width===1440){const keys=JSON.parse(row.gallery_keys_json);assert.equal(keys.length,2);assert.equal(keys[0],row.image_key);}
   const calendar=page.getByRole('region',{name:'Kalendár Facebook obrázkov'});
   const dateControl=calendar.getByRole('button',{name:'Zobraziť príspevky 2026-10-25',exact:true});
   await expect(dateControl).toBeVisible();
@@ -56,6 +67,7 @@ test('desktop/mobile real component + SQLite/API fixture: popup, upload, schedul
   if(width<=600)await dateControl.click();
   await expect(calendar.getByRole('button').filter({hasText:`Príspevok ${width}`})).toBeVisible();
   await expect(page.locator('article button').filter({hasText:`Príspevok ${width}`})).toBeEnabled();await page.locator('article button').filter({hasText:`Príspevok ${width}`}).click();await expect(dialog).toBeVisible();
+  if(width===1440)await expect(dialog.getByAltText('Fotografia 2')).toBeVisible();
   await expect(dialog.getByLabel('Popis na Facebook',{exact:true})).toHaveValue('Uložený popis');await expect(dialog.getByLabel('Čas (Bratislava)',{exact:true})).toHaveValue('02:30');
   await expect(dialog.getByRole('button',{name:'Povoliť publikovanie',exact:true})).toBeEnabled();
   await dialog.getByRole('button',{name:'Povoliť publikovanie',exact:true}).click();
