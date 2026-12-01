@@ -12,7 +12,7 @@ import styles from "./dog-calculators.module.css";
 
 export function DogCalculatorsLink({section}:{section:PortalSection}){
  if(!section.subpages.some(s=>s.slug==="kalkulacky"&&s.visible!==false))return null;
- return <PublicMagazineBanner compact visual="dark" size="medium" testId="dog-calculators" eyebrow="Praktické nástroje" href="/starostlivost/kalkulacky" title="Psie kalkulačky" description="Vypočítaj dávku, spotrebu, náklady na krmivo a ročný rozpočet." label="Otvoriť kalkulačky" />} actionLabel="Otvoriť nástroj" />;
+ return <PublicMagazineBanner compact visual="dark" size="medium" testId="dog-calculators" eyebrow="Praktické nástroje" href="/starostlivost/kalkulacky" title="Psie kalkulačky" description="Vypočítaj dávku, spotrebu, náklady na krmivo a ročný rozpočet." label="Otvoriť kalkulačky" />;
 }
 export function DogCalculatorsPage({section,subpage}:{section:PortalSection;subpage:PortalSubpage}){
  return <PublicFoundation><main id="obsah" className={styles.page}>

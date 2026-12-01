@@ -10,7 +10,7 @@ import styles from "./dog-health-calendar.module.css";
 
 export function DogHealthCalendarLink({section}:{section:PortalSection}){
   if(!section.subpages.some(s=>s.slug==="zdravotny-kalendar"&&s.visible!==false))return null;
-  return <PublicMagazineBanner compact visual="dark" size="medium" testId="dog-health-calendar" eyebrow="Praktické nástroje" href="/starostlivost/zdravotny-kalendar" title="Zdravotný kalendár psa" description="Eviduj očkovanie, odčervenie a návštevy veterinára na jednom mieste." label="Otvoriť kalendár" />} actionLabel="Otvoriť nástroj" />;
+  return <PublicMagazineBanner compact visual="dark" size="medium" testId="dog-health-calendar" eyebrow="Praktické nástroje" href="/starostlivost/zdravotny-kalendar" title="Zdravotný kalendár psa" description="Eviduj očkovanie, odčervenie a návštevy veterinára na jednom mieste." label="Otvoriť kalendár" />;
 }
 export function DogHealthCalendarPage({section,subpage}:{section:PortalSection;subpage:PortalSubpage}){
   return <PublicFoundation><main id="obsah" className={styles.page}>
