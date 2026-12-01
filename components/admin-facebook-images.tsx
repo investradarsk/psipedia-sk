@@ -60,6 +60,7 @@ export function AdminFacebookImages({initial,initialMonth}:{initial:Data;initial
   const[deleteTarget,setDeleteTarget]=useState<FacebookImagePost|null>(null),[deleteError,setDeleteError]=useState("");
   const[graphicOpen,setGraphicOpen]=useState(false);
   const[graphicIndex,setGraphicIndex]=useState(0);
+  const galleryDrag=useRef<string|null>(null);
   const[pickerKind,setPickerKind]=useState<PickerKind>("none");
   const[pickerGroup,setPickerGroup]=useState("directory");
   const[pickerCategory,setPickerCategory]=useState("");
@@ -449,9 +450,14 @@ export function AdminFacebookImages({initial,initialMonth}:{initial:Data;initial
         keys.push((await uploadAdminImage(file,"facebook-images")).imageKey);
       }
       if(replaceIndex!==undefined)existing.splice(replaceIndex,1,...keys);else existing.push(...keys);
-      setForm(old=>withPhotoKeys(old,existing));return true;
+      setForm(old=>withPhotoKeys(old,existing));return keys[0]??false;
     }catch(error){setEditorError(error instanceof Error?error.message:"Upload zlyhal.");return false;}
     finally{lock.current=false;setBusy(false);}
+  }
+  function reorderPhoto(source:string,target:string){
+    const next=[...photoKeys],from=next.indexOf(source),to=next.indexOf(target);
+    if(from<0||to<0||from===to||lock.current||locked)return;
+    next.splice(to,0,...next.splice(from,1));setForm(old=>withPhotoKeys(old,next));
   }
   function movePhoto(index:number,direction:number){
     const next=[...photoKeys],target=index+direction;
@@ -676,6 +682,7 @@ export function AdminFacebookImages({initial,initialMonth}:{initial:Data;initial
         </div>}
         {graphicOpen?
           <AdminFacebookGraphicEditor initialTitle={form.title} initialPhotoUrl={photoKeys[graphicIndex]?"/media/"+photoKeys[graphicIndex]:form.imageUrl}
+            draftKey={(editor.post?.id??"new")+":"+(photoKeys[graphicIndex]??form.imageKey??"empty")}
             initialProfileCategory={selectedProfile?.category} initialProfileImageUrl={selectedProfile?.imageUrl}
             onReloadProfileImage={selectedProfile?reloadSelectedProfileImage:undefined}
             onUse={async(file,title)=>{const success=galleryAllowed?await uploadPhotos([file],graphicIndex):await upload(file);if(success){if(graphicIndex===0)setForm(old=>({...old,title}));setGraphicOpen(false);}return success;}}
@@ -745,9 +752,9 @@ export function AdminFacebookImages({initial,initialMonth}:{initial:Data;initial
             <label>Pridať fotografie do galérie (najviac 10)<input type="file" multiple accept="image/jpeg,image/png,image/webp" disabled={photoKeys.length>=MAX_FACEBOOK_GALLERY_IMAGES} onChange={event=>{const files=Array.from(event.target.files??[]);if(files.length)void uploadPhotos(files);event.target.value="";}}/></label>
             <p>{photoKeys.length} / {MAX_FACEBOOK_GALLERY_IMAGES} fotografií · jeden spoločný príspevok</p>
             <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(120px,1fr))",gap:8}}>
-              {photoKeys.map((key,index)=><div key={key} style={{display:"grid",gap:4,minWidth:0}}>
+              {photoKeys.map((key,index)=><div key={key} draggable={!locked&&!busy} onDragStart={event=>{galleryDrag.current=key;event.dataTransfer.effectAllowed="move";event.dataTransfer.setData("text/plain",key);}} onDragEnd={()=>{galleryDrag.current=null;}} onDragOver={event=>{if(galleryDrag.current&&!locked&&!busy){event.preventDefault();event.dataTransfer.dropEffect="move";}}} onDrop={event=>{event.preventDefault();const source=galleryDrag.current;galleryDrag.current=null;if(source)reorderPhoto(source,key);}} style={{display:"grid",gap:4,minWidth:0}}>
                 <img src={"/media/"+key} alt={index===0?"Náhľad Facebook obrázka":"Fotografia "+(index+1)} style={{width:"100%",aspectRatio:"1",objectFit:"cover",borderRadius:8}}/>
-                <small>{index+1}. {index===0?"Hlavný obrázok":""}</small>
+                <small>{index+1}. {index===0?"Hlavný obrázok":""} · Presuň myšou</small>
                 <button type="button" onClick={()=>{setGraphicIndex(index);setGraphicOpen(true);}}>Upraviť grafiku</button>
                 <div style={{display:"flex",gap:4,flexWrap:"wrap"}}>
                   <button type="button" aria-label={"Posunúť fotografiu "+(index+1)+" doľava"} disabled={index===0} onClick={()=>movePhoto(index,-1)}>←</button>
