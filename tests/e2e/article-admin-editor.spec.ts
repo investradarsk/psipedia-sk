@@ -669,7 +669,7 @@ test.describe("ARTICLE-ADMIN Word-like editorial editor", () => {
     await replaceParagraph(page, "last", "Po publikovaní bude vhodné prepojiť aj článok Ako spoznať bolesť u psa.");
     const excerptField = page.getByLabel("Krátky úvod na karte");
     await excerptField.fill("");
-    await expect(excerptField).toHaveText("");
+    await expect(excerptField).toHaveValue("");
     const takeaway = page.locator("[data-article-continuous-takeaway]");
     await takeaway.getByRole("button", { name: "Odstrániť", exact: true }).click();
     await expect(takeaway).toHaveCount(0);
