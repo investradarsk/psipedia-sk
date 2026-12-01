@@ -213,3 +213,19 @@ test("Graphic text effects and custom backgrounds are independent for headline a
   assert.match(canvas,/\.\.\.item.appearance/);
   assert.match(canvas,/stage.toCanvas\(\{pixelRatio:1\}\)/);
 });
+
+test("Independent graphic shapes share layer ordering, history and the PNG scene",()=>{
+  const ui=read("components/admin-facebook-graphic-editor.tsx");
+  const canvas=read("components/facebook-konva-canvas.tsx");
+  const css=read("components/admin-facebook-graphic-editor.module.css");
+  assert.match(ui,/function addShape/);
+  assert.match(ui,/function removeShape/);
+  assert.match(ui,/changeSettings\(\{\.\.\.settings,shapes:/);
+  assert.match(ui,/onChangeShape=\{updateShape\}/);
+  assert.match(ui,/updateShape\(graphicShape.id,\{locked:!locked\}/);
+  assert.match(canvas,/function shapeGroup/);
+  assert.match(canvas,/transformer.rotateEnabled\(isShape\)/);
+  assert.match(canvas,/onChangeShape\(item.id,patch\)/);
+  assert.match(canvas,/for\(const part of settings.layerOrder\)nodes.get\(part\)\?\.moveToTop/);
+  assert.match(css,/data-tool=shapes/);
+});
