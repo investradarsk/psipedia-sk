@@ -414,3 +414,8 @@
   .listPanel .itemActions { align-items: stretch; }
   .listPanel .itemActions :is(button,a) { flex: 1 1 9rem; justify-content: center; }
 }
+
+/* Graphic editor uses the full native dialog, without affecting post editing. */
+.dialog.graphicDialog{width:100dvw;max-width:100dvw;height:100dvh;max-height:100dvh;margin:0;padding:12px 16px;border:0;border-radius:0;box-sizing:border-box}
+.graphicDialog .dialogHeader{top:-12px;margin-bottom:8px}
+@media(max-width:600px){.dialog.graphicDialog{padding:8px}.graphicDialog .dialogHeader{top:-8px}}
