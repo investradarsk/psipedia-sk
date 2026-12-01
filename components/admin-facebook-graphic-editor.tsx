@@ -9,7 +9,7 @@ import {
   type ProfilePart,type ProfileLayout,type ProfileLogoOptions,type ProfilePlacement,
   type ProfileLogoShape,
 } from "./facebook-profile-intro-layout";
-import {FacebookKonvaCanvas, DEFAULT_TEXT_APPEARANCE, type TextAppearance, type GraphicCanvasHandle, type GraphicPart, type ExtraText, type ExtraTextId, type GraphicSettings, type GraphicTemplate, type GraphicFormat} from "./facebook-konva-canvas";
+import {FacebookKonvaCanvas, DEFAULT_TEXT_APPEARANCE, type TextAppearance, type GraphicCanvasHandle, type GraphicPart, type ExtraText, type ExtraTextId, type GraphicShape, type GraphicShapeId, type GraphicShapeKind, type GraphicSettings, type GraphicTemplate, type GraphicFormat} from "./facebook-konva-canvas";
 import styles from "./admin-facebook-graphic-editor.module.css";
 
 type Template = GraphicTemplate | "profile";
@@ -23,6 +23,14 @@ const TEMPLATES: { id: Template; name: string; description: string }[] = [
   {id:"split",name:"05 · Delená kompozícia",description:"Fotografia s oddelenou tmavozelenou spodnou sekciou"},
   {id:"profile",name:"06 · Predstavujeme profil",description:"Jednotná grafika s hlavným obrázkom profilu"},
 ];
+const SHAPE_OPTIONS: {kind:GraphicShapeKind;label:string;icon:string;width:number;height:number;radius:number}[]=[
+  {kind:"rectangle",label:"Obdĺžnik",icon:"▰",width:540,height:260,radius:0},
+  {kind:"band",label:"Farebný pás",icon:"▬",width:1080,height:160,radius:0},
+  {kind:"ellipse",label:"Kruh / elipsa",icon:"●",width:280,height:280,radius:0},
+  {kind:"line",label:"Čiara",icon:"━",width:500,height:10,radius:5},
+  {kind:"triangle",label:"Trojuholník",icon:"▲",width:300,height:280,radius:0},
+];
+const BRAND_COLORS=["#36735e","#235743","#102f26","#b44939","#f7f2e9","#ffffff","#000000"];
 const MAX_BYTES = 8 * 1024 * 1024;
 const PROFILE_LAYOUT_KEY="psipedia-facebook-profile-intro-v3";
 async function loadProfileImageFile(source:string,signal?:AbortSignal):Promise<File>{
@@ -99,6 +107,7 @@ export function AdminFacebookGraphicEditor({
   const [settings, setSettings] = useState<Settings>({
     template: "gradient",
     extraTexts: [],
+    shapes: [],
     layerOrder: ["headline","logo"],
     headlineDecoration: "",
     headlineHidden: false,
@@ -130,16 +139,18 @@ export function AdminFacebookGraphicEditor({
   });
   const [selectedTemplate,setSelectedTemplate]=useState<Template>("gradient");
   const [error, setError] = useState("");
-  const [tool,setTool]=useState<"templates"|"photo"|"text"|"background"|"logo"|"layers">("templates");
+  const [tool,setTool]=useState<"templates"|"photo"|"text"|"background"|"logo"|"layers"|"shapes">("templates");
   const [past,setPast]=useState<Settings[]>([]);
   const [future,setFuture]=useState<Settings[]>([]);
   const titleRef=useRef<HTMLTextAreaElement>(null);
   const [selectedExtra,setSelectedExtra]=useState<ExtraTextId|null>(null);
+  const [selectedShape,setSelectedShape]=useState<GraphicShapeId|null>(null);
   const selectPart=useCallback((part:GraphicPart)=>{
     if(part==="headline"){setSelectedExtra(null);setTool("text");}
     else if(part==="logo")setTool("logo");
     else if(part==="photo")setTool("photo");
-    else{setSelectedExtra(part);setTool("text");}
+    else if(part.startsWith("shape:")){setSelectedShape(part as GraphicShapeId);setTool("shapes");}
+    else{setSelectedExtra(part as ExtraTextId);setTool("text");}
   },[]);
   const [profileLayout,setProfileLayout]=useState<ProfileLayout>(DEFAULT_PROFILE_LAYOUT);
   const [profileOptions,setProfileOptions]=useState<ProfileLogoOptions>(DEFAULT_PROFILE_LOGO_OPTIONS);
@@ -298,6 +309,24 @@ export function AdminFacebookGraphicEditor({
     changeSettings({...settings,extraTexts:settings.extraTexts.filter(item=>item.id!==id),layerOrder:settings.layerOrder.filter(part=>part!==id)});
     if(selectedExtra===id)setSelectedExtra(null);
   }
+  const shape=(settings.shapes??[]).find(item=>item.id===selectedShape);
+  const updateShape=useCallback((id:GraphicShapeId,patch:Partial<GraphicShape>)=>{
+    changeSettings({...settings,shapes:(settings.shapes??[]).map(item=>item.id===id?{...item,...patch}:item)});
+  },[settings,changeSettings]);
+  function addShape(kind:GraphicShapeKind,source?:GraphicShape){
+    const option=SHAPE_OPTIONS.find(item=>item.kind===kind)!;
+    const id:GraphicShapeId=`shape:${crypto.randomUUID()}`;
+    const item:GraphicShape=source?{...source,id,x:Math.min(100,source.x+3),y:Math.min(100,source.y+3),locked:false,hidden:false}
+      :{id,kind,x:50,y:50,width:option.width,height:option.height,radius:option.radius,rotation:0,
+        fill:"#235743",gradient:false,gradientColor:"#102f26",gradientAngle:90,opacity:100,
+        stroke:"#ffffff",strokeWidth:0,shadowColor:"#000000",shadowBlur:0,shadowOffset:0,locked:false,hidden:false};
+    changeSettings({...settings,shapes:[...(settings.shapes??[]),item],layerOrder:[...settings.layerOrder,id]});
+    setSelectedShape(id);setTool("shapes");
+  }
+  function removeShape(id:GraphicShapeId){
+    changeSettings({...settings,shapes:(settings.shapes??[]).filter(item=>item.id!==id),layerOrder:settings.layerOrder.filter(part=>part!==id)});
+    if(selectedShape===id)setSelectedShape(null);
+  }
   function moveLayer(part:GraphicPart,direction:number){
     const order=[...settings.layerOrder],from=order.indexOf(part),to=from+direction;
     if(from<0||to<0||to>=order.length)return;
@@ -454,7 +483,7 @@ export function AdminFacebookGraphicEditor({
     </div>
     <div className={styles.layout} data-admin-graphic-layout>
       <nav className={styles.toolRail} aria-label="Nástroje grafického editora">
-        {([{id:"templates",label:"Šablóny",icon:"▦"},{id:"photo",label:"Fotografia",icon:"▧"},{id:"text",label:"Text",icon:"T"},{id:"background",label:"Pozadie",icon:"◐"},{id:"logo",label:"Logo",icon:"◇"},{id:"layers",label:"Vrstvy",icon:"▤"}] as const).filter(item=>selectedTemplate!=="profile"||!["background","layers"].includes(item.id)).map(item=>
+        {([{id:"templates",label:"Šablóny",icon:"▦"},{id:"photo",label:"Fotografia",icon:"▧"},{id:"text",label:"Text",icon:"T"},{id:"shapes",label:"Prvky",icon:"◇"},{id:"background",label:"Pozadie",icon:"◐"},{id:"logo",label:"Logo",icon:"◇"},{id:"layers",label:"Vrstvy",icon:"▤"}] as const).filter(item=>selectedTemplate!=="profile"||!["background","layers","shapes"].includes(item.id)).map(item=>
           <button key={item.id} type="button" aria-pressed={tool===item.id} disabled={busy}
             onClick={()=>setTool(item.id)}><span aria-hidden="true">{item.icon}</span>{item.label}</button>)}
       </nav>
@@ -661,6 +690,35 @@ export function AdminFacebookGraphicEditor({
           <TextAppearanceControls allowTemplate value={{...DEFAULT_TEXT_APPEARANCE,background:"template",spacing:-0.9,lineHeight:settings.lineHeight,decoration:settings.headlineDecoration,...settings.headlineAppearance}} onChange={patch=>set("headlineAppearance",{...settings.headlineAppearance,...patch})}/>
           </>}
         </fieldset>}
+        {selectedTemplate!=="profile"&&<fieldset disabled={busy} data-panel="shapes">
+          <legend>Grafické prvky</legend>
+          <div className={styles.shapeGrid}>{SHAPE_OPTIONS.map(option=><button type="button" key={option.kind} onClick={()=>addShape(option.kind)}><span aria-hidden="true">{option.icon}</span>{option.label}</button>)}</div>
+          <p className={styles.hint}>Prvky sú nezávislé od textu. Potiahni ich v náhľade, zmeň rozmery úchytmi alebo ich otoč. V paneli Vrstvy ich môžeš presunúť za text.</p>
+          {(settings.shapes??[]).length>0&&<label>Vybraný prvok<select value={shape?.id??""} onChange={event=>setSelectedShape(event.target.value?event.target.value as GraphicShapeId:null)}>
+            <option value="">Vyber prvok</option>{(settings.shapes??[]).map((item,i)=><option key={item.id} value={item.id}>{i+1}. {SHAPE_OPTIONS.find(option=>option.kind===item.kind)?.label}</option>)}
+          </select></label>}
+          {shape&&<>
+            <div className={styles.dual}>
+              {([["x","Vodorovná pozícia (%)",0,100],["y","Zvislá pozícia (%)",0,100],["width","Šírka (px)",4,2160],["height","Výška (px)",4,2160],["rotation","Otočenie (°)",0,360],["opacity","Priehľadnosť (%)",0,100],["radius","Zaoblenie (px)",0,150],["strokeWidth","Hrúbka obrysu",0,40],["shadowBlur","Rozmazanie tieňa",0,60],["shadowOffset","Posun tieňa",-40,40]] as const).map(([key,label,min,max])=>
+                <label key={key}>{label} · {Math.round(shape[key])}<input type="range" min={min} max={max} value={shape[key]} onChange={event=>updateShape(shape.id,{[key]:Number(event.target.value)})}/></label>)}
+              <label>Farba výplne<input type="color" value={shape.fill} onChange={event=>updateShape(shape.id,{fill:event.target.value})}/></label>
+              <label>Farba obrysu<input type="color" value={shape.stroke} onChange={event=>updateShape(shape.id,{stroke:event.target.value})}/></label>
+              <label>Farba tieňa<input type="color" value={shape.shadowColor} onChange={event=>updateShape(shape.id,{shadowColor:event.target.value})}/></label>
+            </div>
+            <div className={styles.brandSwatches} aria-label="Farby Psipedie">{BRAND_COLORS.map(color=><button key={color} type="button" aria-label={"Použiť farbu "+color} title={color} style={{backgroundColor:color}} onClick={()=>updateShape(shape.id,{fill:color})}/>)}</div>
+            <label className={styles.check}><input type="checkbox" checked={shape.gradient} onChange={event=>updateShape(shape.id,{gradient:event.target.checked})}/>Farebný prechod</label>
+            {shape.gradient&&<div className={styles.dual}>
+              <label>Druhá farba<input type="color" value={shape.gradientColor} onChange={event=>updateShape(shape.id,{gradientColor:event.target.value})}/></label>
+              <label>Smer prechodu · {shape.gradientAngle}°<input type="range" min="0" max="360" value={shape.gradientAngle} onChange={event=>updateShape(shape.id,{gradientAngle:Number(event.target.value)})}/></label>
+            </div>}
+            <div className={styles.profileTools}>
+              <button type="button" onClick={()=>updateShape(shape.id,{x:50,y:50})}>Na stred</button>
+              <button type="button" onClick={()=>updateShape(shape.id,{width:1080,x:50})}>Na celú šírku</button>
+              <button type="button" onClick={()=>addShape(shape.kind,shape)}>Duplikovať</button>
+              <button type="button" onClick={()=>removeShape(shape.id)}>Odstrániť prvok</button>
+            </div>
+          </>}
+        </fieldset>}
         {selectedTemplate!=="profile"&&<fieldset disabled={busy} data-panel="background">
           <legend>Vzhľad fotografie</legend>
           <label>Zobrazenie obrázka
@@ -710,19 +768,22 @@ export function AdminFacebookGraphicEditor({
           <p className={styles.hint}>Najvyššia vrstva je vpredu. Fotografia zostáva v pozadí.</p>
           {[...settings.layerOrder].reverse().map((part,index)=>{
             const item=settings.extraTexts.find(t=>t.id===part);
-            const label=part==="headline"?"Hlavný nadpis":part==="logo"?"Logo Psipedia":item?.text||"Text";
-            const hidden=part==="headline"?settings.headlineHidden:part==="logo"?!settings.showBrand:!!item?.hidden;
-            const locked=part==="headline"?settings.headlineLocked:part==="logo"?settings.logoLocked:!!item?.locked;
+            const graphicShape=(settings.shapes??[]).find(s=>s.id===part);
+            const label=part==="headline"?"Hlavný nadpis":part==="logo"?"Logo Psipedia":graphicShape?SHAPE_OPTIONS.find(option=>option.kind===graphicShape.kind)?.label??"Prvok":item?.text||"Text";
+            const hidden=part==="headline"?settings.headlineHidden:part==="logo"?!settings.showBrand:!!(graphicShape?.hidden??item?.hidden);
+            const locked=part==="headline"?settings.headlineLocked:part==="logo"?settings.logoLocked:!!(graphicShape?.locked??item?.locked);
             return <div key={part} className={styles.layerRow}>
               <button type="button" className={styles.layerName} onClick={()=>selectPart(part)}>{label}</button>
               <button type="button" title={hidden?"Zobraziť":"Skryť"} aria-label={hidden?"Zobraziť vrstvu":"Skryť vrstvu"} aria-pressed={hidden} onClick={()=>{
                 if(part==="headline")set("headlineHidden",!hidden);
                 else if(part==="logo")set("showBrand",hidden);
+                else if(graphicShape)updateShape(graphicShape.id,{hidden:!hidden});
                 else if(item)updateExtra(item.id,{hidden:!hidden});
               }}>{hidden?"◌":"◉"}</button>
               <button type="button" title={locked?"Odomknúť":"Zamknúť"} aria-label={locked?"Odomknúť vrstvu":"Zamknúť vrstvu"} aria-pressed={locked} onClick={()=>{
                 if(part==="headline")set("headlineLocked",!locked);
                 else if(part==="logo")set("logoLocked",!locked);
+                else if(graphicShape)updateShape(graphicShape.id,{locked:!locked});
                 else if(item)updateExtra(item.id,{locked:!locked});
               }}>{locked?"🔒":"🔓"}</button>
               <button type="button" aria-label="Vrstva dopredu" disabled={index===0} onClick={()=>moveLayer(part,1)}>↑</button>
@@ -746,7 +807,7 @@ export function AdminFacebookGraphicEditor({
               logo={displayLogoBitmap} layout={profileLayout} logoOptions={profileOptions}
               selected={selectedProfilePart} onSelect={setSelectedProfilePart}
               onChange={changeProfilePlacement} onLogoInsideChange={changeLogoInside}/>
-            :<FacebookKonvaCanvas ref={previewRef} settings={settings} bitmap={bitmap} onMove={onMove} onWarning={setQualityWarning} onSelect={selectPart} onEditText={editCanvasText}/>}
+            :<FacebookKonvaCanvas ref={previewRef} settings={settings} bitmap={bitmap} onMove={onMove} onWarning={setQualityWarning} onSelect={selectPart} onEditText={editCanvasText} onChangeShape={updateShape}/>}
         </div>
         <p className={styles.note}>{selectedTemplate==="profile"?(profileImageBitmap?"Náhľad zodpovedá výslednému PNG.":"Nahraj hlavný obrázok profilu na dokončenie grafiky."):(bitmap?"Náhľad zodpovedá výslednému PNG.":"Nahraj fotografiu na dokončenie grafiky.")}</p>
         {selectedTemplate!=="profile"&&qualityWarning && <p className={styles.warning} role="status">{qualityWarning} Export je stále dostupný.</p>}
