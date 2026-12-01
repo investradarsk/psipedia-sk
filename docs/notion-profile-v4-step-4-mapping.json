@@ -1,5 +1,5 @@
 {
-  "status": "step-4-executed-with-six-preserved-exceptions",
+  "status": "step-4-schema-normalized",
   "step": "4/10",
   "baseMapping": "docs/notion-profile-v4-step-3-mapping.json",
   "baseMappingCommit": "c567526bab6cf745a8d5e9099995bc0c89494887",
@@ -134,8 +134,8 @@
       "dataSourceId": "76d9ccde-5816-422c-bcfe-863ab69db080",
       "notionPropertyId": "%5Dloj",
       "name": "Hlavný obrázok URL",
-      "actualType": "files",
-      "expectedType": "files",
+      "actualType": "url",
+      "expectedType": "url",
       "state": "existing_schema_match",
       "step4Action": "converted",
       "syncEnabled": false
@@ -319,8 +319,8 @@
       "dataSourceId": "ca3c57e7-1342-42cd-939e-967b63d3027c",
       "notionPropertyId": "L%60G%3E",
       "name": "Hlavný obrázok URL",
-      "actualType": "files",
-      "expectedType": "files",
+      "actualType": "url",
+      "expectedType": "url",
       "state": "existing_schema_match",
       "step4Action": "converted",
       "syncEnabled": false
@@ -548,8 +548,8 @@
       "dataSourceId": "3ed793fc-1d18-8122-95b9-000b05c3c6bd",
       "notionPropertyId": "%40hNd",
       "name": "Hlavný obrázok",
-      "actualType": "files",
-      "expectedType": "files",
+      "actualType": "url",
+      "expectedType": "url",
       "state": "existing_schema_match",
       "step4Action": "converted",
       "syncEnabled": false
@@ -572,8 +572,8 @@
       "dataSourceId": "6fbf8eb2-2f72-4d0c-b825-c46f6f72f92e",
       "notionPropertyId": "g%5BFt",
       "name": "Hlavný obrázok URL",
-      "actualType": "files",
-      "expectedType": "files",
+      "actualType": "url",
+      "expectedType": "url",
       "state": "existing_schema_match",
       "step4Action": "converted",
       "syncEnabled": false
@@ -655,8 +655,8 @@
       "dataSourceId": "3ed793fc-1d18-819c-bb39-000b753d0002",
       "notionPropertyId": "Wg%5Ep",
       "name": "Obrázok",
-      "actualType": "files",
-      "expectedType": "files",
+      "actualType": "url",
+      "expectedType": "url",
       "state": "existing_schema_match",
       "step4Action": "converted",
       "syncEnabled": false
@@ -691,8 +691,8 @@
       "dataSourceId": "24837932-2867-4809-9adb-f3f33ba47339",
       "notionPropertyId": "smvd",
       "name": "Logo URL",
-      "actualType": "files",
-      "expectedType": "files",
+      "actualType": "url",
+      "expectedType": "url",
       "state": "existing_schema_match",
       "step4Action": "converted",
       "syncEnabled": false
@@ -715,8 +715,8 @@
       "dataSourceId": "f460b1e5-4454-4a10-9200-3b35106f9e32",
       "notionPropertyId": "%5BmDc",
       "name": "Titulná fotografia (JPG, PNG, WebP alebo AVIF do 8 MB)",
-      "actualType": "files",
-      "expectedType": "files",
+      "actualType": "url",
+      "expectedType": "url",
       "state": "existing_schema_match",
       "step4Action": "converted",
       "syncEnabled": false
@@ -739,8 +739,8 @@
       "dataSourceId": "76d9ccde-5816-422c-bcfe-863ab69db080",
       "notionPropertyId": "%3Ae%5EF",
       "name": "OG obrázok",
-      "actualType": "rich_text",
-      "expectedType": "rich_text",
+      "actualType": "url",
+      "expectedType": "url",
       "state": "existing_schema_match",
       "step4Action": "converted",
       "syncEnabled": false
@@ -775,8 +775,8 @@
       "dataSourceId": "3ed793fc-1d18-819c-bb39-000b753d0002",
       "notionPropertyId": "tQ%3A%3F",
       "name": "OG obrázok",
-      "actualType": "rich_text",
-      "expectedType": "rich_text",
+      "actualType": "url",
+      "expectedType": "url",
       "state": "existing_schema_match",
       "step4Action": "converted",
       "syncEnabled": false
@@ -799,8 +799,8 @@
       "dataSourceId": "84e0664c-ca47-405f-9d54-31b20287bc8c",
       "notionPropertyId": "SPVD",
       "name": "Galéria",
-      "actualType": "files",
-      "expectedType": "files",
+      "actualType": "rich_text",
+      "expectedType": "rich_text",
       "state": "existing_schema_match",
       "step4Action": "created_verified",
       "syncEnabled": false
@@ -6311,13 +6311,262 @@
         "Nie": "no"
       },
       "syncEnabled": false
+    },
+    {
+      "agenda": "directory",
+      "adminFieldId": "directory.category",
+      "dataSourceId": "84e0664c-ca47-405f-9d54-31b20287bc8c",
+      "notionPropertyId": "%3BClR",
+      "name": "Kategória",
+      "actualType": "select",
+      "expectedType": "select",
+      "state": "existing_schema_match",
+      "step4Action": "converted",
+      "syncEnabled": false,
+      "options": [
+        {
+          "id": "eb5ed9d0-defe-44b9-a3d1-834ac7717436",
+          "name": "Veterinári",
+          "value": "veterinari"
+        },
+        {
+          "id": "77d8446a-05b8-4fca-b9e8-53525c7e4d42",
+          "name": "Psí tréneri a psie školy",
+          "value": "treneri"
+        },
+        {
+          "id": "d34f3966-f8fc-4533-ba95-5b7c00873730",
+          "name": "Kynologické kluby",
+          "value": "kynologicke-kluby"
+        },
+        {
+          "id": "697014b1-ea33-4360-a172-c4fde53d3b14",
+          "name": "Chovateľské kluby",
+          "value": "chovatelske-kluby"
+        },
+        {
+          "id": "47ea5a22-16c9-4cb5-84af-c31b387e9ccb",
+          "name": "Chovateľské stanice",
+          "value": "chovatelske-stanice"
+        },
+        {
+          "id": "1a6dbd5f-c683-4ca6-a969-17c11c2ff01a",
+          "name": "Salóny",
+          "value": "salony-a-sluzby"
+        },
+        {
+          "id": "fcb0bb12-27ce-41b1-af71-d474865f9403",
+          "name": "Hotely a opatrovanie",
+          "value": "hotely-a-opatrovanie"
+        },
+        {
+          "id": "65a9598a-9305-4b55-bedf-b239e99da330",
+          "name": "Venčenie",
+          "value": "vencenie"
+        },
+        {
+          "id": "91539244-77b8-437b-8466-6ed1492c78b1",
+          "name": "Fyzioterapia",
+          "value": "fyzioterapia"
+        },
+        {
+          "id": "751047a5-8146-41aa-b6d5-1253af35321f",
+          "name": "Ďalšie služby",
+          "value": "dalsie-sluzby"
+        }
+      ]
+    },
+    {
+      "agenda": "directory",
+      "adminFieldId": "directory.imageUrl",
+      "dataSourceId": "84e0664c-ca47-405f-9d54-31b20287bc8c",
+      "notionPropertyId": "uLQ%3D",
+      "name": "Hlavný obrázok URL",
+      "actualType": "url",
+      "expectedType": "url",
+      "state": "existing_schema_match",
+      "step4Action": "converted",
+      "syncEnabled": false
+    },
+    {
+      "agenda": "adoptions",
+      "adminFieldId": "adoptions.apartmentSuitable",
+      "dataSourceId": "ca3c57e7-1342-42cd-939e-967b63d3027c",
+      "notionPropertyId": "GvMw",
+      "name": "Vhodný do bytu",
+      "actualType": "select",
+      "expectedType": "select",
+      "state": "existing_schema_match",
+      "step4Action": "converted",
+      "syncEnabled": false,
+      "options": [
+        {
+          "id": "a62fc18f-2a67-4cb6-bc5f-967b3bf6cba0",
+          "name": "Áno",
+          "value": true
+        },
+        {
+          "id": "9cc0dccf-59c5-4e14-9950-5fe95770585f",
+          "name": "Nie",
+          "value": false
+        },
+        {
+          "id": "33cc614d-007d-4a1d-a669-7b7f60b6d3f1",
+          "name": "Neoverené",
+          "value": null
+        }
+      ]
+    },
+    {
+      "agenda": "adoptions",
+      "adminFieldId": "adoptions.beginnerSuitable",
+      "dataSourceId": "ca3c57e7-1342-42cd-939e-967b63d3027c",
+      "notionPropertyId": "wnyX",
+      "name": "Vhodný pre začiatočníka",
+      "actualType": "select",
+      "expectedType": "select",
+      "state": "existing_schema_match",
+      "step4Action": "converted",
+      "syncEnabled": false,
+      "options": [
+        {
+          "id": "1b3aed94-f89c-4bb3-9688-b81d0f26f7cb",
+          "name": "Áno",
+          "value": true
+        },
+        {
+          "id": "219e22a8-674e-472a-a8a4-eaf3c31772a8",
+          "name": "Nie",
+          "value": false
+        },
+        {
+          "id": "00573c40-f395-41ba-aa55-4de1cdad3e2e",
+          "name": "Neoverené",
+          "value": null
+        }
+      ]
+    },
+    {
+      "agenda": "adoptions",
+      "adminFieldId": "adoptions.gallery",
+      "dataSourceId": "ca3c57e7-1342-42cd-939e-967b63d3027c",
+      "notionPropertyId": "Kegi",
+      "name": "Galéria",
+      "actualType": "rich_text",
+      "expectedType": "rich_text",
+      "state": "existing_schema_match",
+      "step4Action": "converted",
+      "syncEnabled": false
+    },
+    {
+      "agenda": "lost-found",
+      "adminFieldId": "lost-found.gallery",
+      "dataSourceId": "3ed793fc-1d18-8122-95b9-000b05c3c6bd",
+      "notionPropertyId": "rB%40C",
+      "name": "Galéria",
+      "actualType": "rich_text",
+      "expectedType": "rich_text",
+      "state": "existing_schema_match",
+      "step4Action": "converted",
+      "syncEnabled": false
+    },
+    {
+      "agenda": "organizations",
+      "adminFieldId": "organizations.type",
+      "dataSourceId": "6fbf8eb2-2f72-4d0c-b825-c46f6f72f92e",
+      "notionPropertyId": "S%5Eem",
+      "name": "Typ",
+      "actualType": "select",
+      "expectedType": "select",
+      "state": "existing_schema_match",
+      "step4Action": "converted",
+      "syncEnabled": false,
+      "options": [
+        {
+          "id": "746ebe10-aad4-47de-b213-706d15527815",
+          "name": "Útulok",
+          "value": "SHELTER"
+        },
+        {
+          "id": "4b9abfb4-f7ad-404d-bec0-a320eafe6756",
+          "name": "Občianske združenie",
+          "value": "CIVIC_ASSOCIATION"
+        },
+        {
+          "id": "6d8a1454-537e-49c7-8e64-a821483f6b77",
+          "name": "Záchranná organizácia",
+          "value": "RESCUE_ORGANIZATION"
+        },
+        {
+          "id": "de422425-0c70-4046-8fe1-64a1f32c8b8e",
+          "name": "Mestská/obecná organizácia",
+          "value": "MUNICIPAL_ORGANIZATION"
+        },
+        {
+          "id": "3fa91d74-8125-4d75-883e-902458316d8c",
+          "name": "Nezisková organizácia",
+          "value": "NONPROFIT"
+        },
+        {
+          "id": "13bbbc4a-af27-486f-bcf0-935f0d4f7720",
+          "name": "Iné",
+          "value": "OTHER"
+        }
+      ]
+    },
+    {
+      "agenda": "other-help",
+      "adminFieldId": "other-help.category",
+      "dataSourceId": "3ed793fc-1d18-819c-bb39-000b753d0002",
+      "notionPropertyId": "GZOq",
+      "name": "Kategória",
+      "actualType": "select",
+      "expectedType": "select",
+      "state": "existing_schema_match",
+      "step4Action": "converted",
+      "syncEnabled": false,
+      "options": [
+        {
+          "id": "5208a980-902e-436e-8eda-37271974bbc6",
+          "name": "Dočasná opatera",
+          "value": "docasna-opatera"
+        },
+        {
+          "id": "dc511131-edba-4781-9731-c512a149c854",
+          "name": "Zbierky a výzvy",
+          "value": "zbierky"
+        },
+        {
+          "id": "bbab0e76-f60d-4150-85aa-00f2305d4428",
+          "name": "Ako pomôcť",
+          "value": "dobrovolnictvo"
+        },
+        {
+          "id": "c8377700-e4e5-4f8c-b613-81afc6913a27",
+          "name": "Urgentné prípady",
+          "value": "urgentne-pripady",
+          "legacyOnly": true
+        }
+      ]
+    },
+    {
+      "agenda": "directory",
+      "adminFieldId": "directory.seo.ogImage",
+      "dataSourceId": "84e0664c-ca47-405f-9d54-31b20287bc8c",
+      "notionPropertyId": "u%60A%3A",
+      "name": "OG obrázok",
+      "actualType": "url",
+      "expectedType": "url",
+      "state": "existing_schema_match",
+      "step4Action": "converted",
+      "syncEnabled": false
     }
   ],
   "counts": {
-    "preservedPreviouslyCompatible": 225,
-    "convertedVerified": 38,
-    "conversionsSkipped": 6,
-    "remainingConversions": 6,
+    "preservedPreviouslyCompatible": 222,
+    "convertedVerified": 47,
+    "conversionsSkipped": 0,
+    "remainingConversions": 0,
     "missingFields": 0,
     "v3FieldsPending": 0,
     "created": 202,
@@ -6325,14 +6574,14 @@
     "newContentFields": 39,
     "newV3Fields": 163,
     "canonicalMappings": 471,
-    "canonicalSchemaMatches": 465,
+    "canonicalSchemaMatches": 471,
     "verifiedAgendaCount": 8,
     "profilesVerified": 2892,
     "originalPropertiesRetained": 532,
-    "finalProperties": 734,
+    "finalProperties": 735,
     "convertedPropertyValuesVerified": 4594
   },
-  "note": "Step 4 production schema work executed under owner's instruction to skip unsafe conversions. Six mappings retain actual original types/options, not certified as schema matches. Step 3 audit is immutable. No sync implementation or activation, no step 5, no merge. Future services: one new property per stable V3 service ID with exact Admin label and Áno/Nie; never create duplicated properties across categories; schema change requires deliberate operator action.",
+  "note": "Step 4: All 471 canonical names and types match live Notion after requested media normalization and five choice-field corrections. No new backup, D1 write, sync implementation, activation, merge or step 5. Historical apartment property remains from prior run. Prior completionEvidence is historical, not a claim that values from subsequent in-place conversions were preserved.",
   "completionEvidence": {
     "commit": "e8d50228b39e1ec59243f435f330683f9162e52b",
     "runId": 46746875607,
@@ -6426,52 +6675,15 @@
       "notionPropertyId": "%3A%60Ku",
       "oldName": "Informácie o zdravotných testoch",
       "name": "Informácie o zdravotných testoch – pôvodné"
-    }
-  ],
-  "exceptions": [
+    },
     {
       "agenda": "adoptions",
-      "adminFieldId": "adoptions.apartmentSuitable",
       "notionPropertyId": "yiIM",
-      "reason": "NONCANONICAL_EXISTING_VALUE",
-      "originalValuesPreserved": true
-    },
-    {
-      "agenda": "adoptions",
-      "adminFieldId": "adoptions.beginnerSuitable",
-      "notionPropertyId": "wnyX",
-      "reason": "NONCANONICAL_EXISTING_VALUE",
-      "originalValuesPreserved": true
-    },
-    {
-      "agenda": "organizations",
-      "adminFieldId": "organizations.type",
-      "notionPropertyId": "S%5Eem",
-      "reason": "NONCANONICAL_EXISTING_VALUE",
-      "originalValuesPreserved": true
-    },
-    {
-      "agenda": "other-help",
-      "adminFieldId": "other-help.category",
-      "notionPropertyId": "GZOq",
-      "reason": "NONCANONICAL_EXISTING_VALUE",
-      "originalValuesPreserved": true
-    },
-    {
-      "agenda": "directory",
-      "adminFieldId": "directory.category",
-      "notionPropertyId": "%3BClR",
-      "reason": "INCOMPLETE_PRIVATE_BACKUP",
-      "originalValuesPreserved": true
-    },
-    {
-      "agenda": "directory",
-      "adminFieldId": "directory.imageUrl",
-      "notionPropertyId": "uLQ%3D",
-      "reason": "INCOMPLETE_PRIVATE_BACKUP",
-      "originalValuesPreserved": true
+      "oldName": "Vhodný do bytu",
+      "name": "Vhodný do bytu – pôvodné"
     }
   ],
+  "exceptions": [],
   "canonicalMappings": [
     {
       "agenda": "directory",
@@ -6491,12 +6703,63 @@
       "dataSourceId": "84e0664c-ca47-405f-9d54-31b20287bc8c",
       "notionPropertyId": "%3BClR",
       "name": "Kategória",
-      "actualType": "rich_text",
+      "actualType": "select",
       "expectedType": "select",
-      "state": "conversion_skipped",
-      "step4Action": "skipped",
-      "reason": "INCOMPLETE_PRIVATE_BACKUP",
-      "syncEnabled": false
+      "state": "existing_schema_match",
+      "step4Action": "converted",
+      "syncEnabled": false,
+      "options": [
+        {
+          "id": "eb5ed9d0-defe-44b9-a3d1-834ac7717436",
+          "name": "Veterinári",
+          "value": "veterinari"
+        },
+        {
+          "id": "77d8446a-05b8-4fca-b9e8-53525c7e4d42",
+          "name": "Psí tréneri a psie školy",
+          "value": "treneri"
+        },
+        {
+          "id": "d34f3966-f8fc-4533-ba95-5b7c00873730",
+          "name": "Kynologické kluby",
+          "value": "kynologicke-kluby"
+        },
+        {
+          "id": "697014b1-ea33-4360-a172-c4fde53d3b14",
+          "name": "Chovateľské kluby",
+          "value": "chovatelske-kluby"
+        },
+        {
+          "id": "47ea5a22-16c9-4cb5-84af-c31b387e9ccb",
+          "name": "Chovateľské stanice",
+          "value": "chovatelske-stanice"
+        },
+        {
+          "id": "1a6dbd5f-c683-4ca6-a969-17c11c2ff01a",
+          "name": "Salóny",
+          "value": "salony-a-sluzby"
+        },
+        {
+          "id": "fcb0bb12-27ce-41b1-af71-d474865f9403",
+          "name": "Hotely a opatrovanie",
+          "value": "hotely-a-opatrovanie"
+        },
+        {
+          "id": "65a9598a-9305-4b55-bedf-b239e99da330",
+          "name": "Venčenie",
+          "value": "vencenie"
+        },
+        {
+          "id": "91539244-77b8-437b-8466-6ed1492c78b1",
+          "name": "Fyzioterapia",
+          "value": "fyzioterapia"
+        },
+        {
+          "id": "751047a5-8146-41aa-b6d5-1253af35321f",
+          "name": "Ďalšie služby",
+          "value": "dalsie-sluzby"
+        }
+      ]
     },
     {
       "agenda": "directory",
@@ -6685,10 +6948,9 @@
       "notionPropertyId": "uLQ%3D",
       "name": "Hlavný obrázok URL",
       "actualType": "url",
-      "expectedType": "files",
-      "state": "conversion_skipped",
-      "step4Action": "skipped",
-      "reason": "INCOMPLETE_PRIVATE_BACKUP",
+      "expectedType": "url",
+      "state": "existing_schema_match",
+      "step4Action": "converted",
       "syncEnabled": false
     },
     {
@@ -7040,8 +7302,8 @@
       "dataSourceId": "76d9ccde-5816-422c-bcfe-863ab69db080",
       "notionPropertyId": "%5Dloj",
       "name": "Hlavný obrázok URL",
-      "actualType": "files",
-      "expectedType": "files",
+      "actualType": "url",
+      "expectedType": "url",
       "state": "existing_schema_match",
       "step4Action": "converted",
       "syncEnabled": false
@@ -7415,14 +7677,30 @@
       "agenda": "adoptions",
       "adminFieldId": "adoptions.apartmentSuitable",
       "dataSourceId": "ca3c57e7-1342-42cd-939e-967b63d3027c",
-      "notionPropertyId": "yiIM",
+      "notionPropertyId": "GvMw",
       "name": "Vhodný do bytu",
       "actualType": "select",
       "expectedType": "select",
-      "state": "conversion_skipped",
-      "step4Action": "skipped",
-      "reason": "NONCANONICAL_EXISTING_VALUE",
-      "syncEnabled": false
+      "state": "existing_schema_match",
+      "step4Action": "converted",
+      "syncEnabled": false,
+      "options": [
+        {
+          "id": "a62fc18f-2a67-4cb6-bc5f-967b3bf6cba0",
+          "name": "Áno",
+          "value": true
+        },
+        {
+          "id": "9cc0dccf-59c5-4e14-9950-5fe95770585f",
+          "name": "Nie",
+          "value": false
+        },
+        {
+          "id": "33cc614d-007d-4a1d-a669-7b7f60b6d3f1",
+          "name": "Neoverené",
+          "value": null
+        }
+      ]
     },
     {
       "agenda": "adoptions",
@@ -7432,10 +7710,26 @@
       "name": "Vhodný pre začiatočníka",
       "actualType": "select",
       "expectedType": "select",
-      "state": "conversion_skipped",
-      "step4Action": "skipped",
-      "reason": "NONCANONICAL_EXISTING_VALUE",
-      "syncEnabled": false
+      "state": "existing_schema_match",
+      "step4Action": "converted",
+      "syncEnabled": false,
+      "options": [
+        {
+          "id": "1b3aed94-f89c-4bb3-9688-b81d0f26f7cb",
+          "name": "Áno",
+          "value": true
+        },
+        {
+          "id": "219e22a8-674e-472a-a8a4-eaf3c31772a8",
+          "name": "Nie",
+          "value": false
+        },
+        {
+          "id": "00573c40-f395-41ba-aa55-4de1cdad3e2e",
+          "name": "Neoverené",
+          "value": null
+        }
+      ]
     },
     {
       "agenda": "adoptions",
@@ -7587,8 +7881,8 @@
       "dataSourceId": "ca3c57e7-1342-42cd-939e-967b63d3027c",
       "notionPropertyId": "L%60G%3E",
       "name": "Hlavný obrázok URL",
-      "actualType": "files",
-      "expectedType": "files",
+      "actualType": "url",
+      "expectedType": "url",
       "state": "existing_schema_match",
       "step4Action": "converted",
       "syncEnabled": false
@@ -7599,10 +7893,10 @@
       "dataSourceId": "ca3c57e7-1342-42cd-939e-967b63d3027c",
       "notionPropertyId": "Kegi",
       "name": "Galéria",
-      "actualType": "files",
-      "expectedType": "files",
+      "actualType": "rich_text",
+      "expectedType": "rich_text",
       "state": "existing_schema_match",
-      "step4Action": "preserved",
+      "step4Action": "converted",
       "syncEnabled": false
     },
     {
@@ -8056,8 +8350,8 @@
       "dataSourceId": "3ed793fc-1d18-8122-95b9-000b05c3c6bd",
       "notionPropertyId": "%40hNd",
       "name": "Hlavný obrázok",
-      "actualType": "files",
-      "expectedType": "files",
+      "actualType": "url",
+      "expectedType": "url",
       "state": "existing_schema_match",
       "step4Action": "converted",
       "syncEnabled": false
@@ -8068,10 +8362,10 @@
       "dataSourceId": "3ed793fc-1d18-8122-95b9-000b05c3c6bd",
       "notionPropertyId": "rB%40C",
       "name": "Galéria",
-      "actualType": "files",
-      "expectedType": "files",
+      "actualType": "rich_text",
+      "expectedType": "rich_text",
       "state": "existing_schema_match",
-      "step4Action": "preserved",
+      "step4Action": "converted",
       "syncEnabled": false
     },
     {
@@ -8104,12 +8398,43 @@
       "dataSourceId": "6fbf8eb2-2f72-4d0c-b825-c46f6f72f92e",
       "notionPropertyId": "S%5Eem",
       "name": "Typ",
-      "actualType": "rich_text",
+      "actualType": "select",
       "expectedType": "select",
-      "state": "conversion_skipped",
-      "step4Action": "skipped",
-      "reason": "NONCANONICAL_EXISTING_VALUE",
-      "syncEnabled": false
+      "state": "existing_schema_match",
+      "step4Action": "converted",
+      "syncEnabled": false,
+      "options": [
+        {
+          "id": "746ebe10-aad4-47de-b213-706d15527815",
+          "name": "Útulok",
+          "value": "SHELTER"
+        },
+        {
+          "id": "4b9abfb4-f7ad-404d-bec0-a320eafe6756",
+          "name": "Občianske združenie",
+          "value": "CIVIC_ASSOCIATION"
+        },
+        {
+          "id": "6d8a1454-537e-49c7-8e64-a821483f6b77",
+          "name": "Záchranná organizácia",
+          "value": "RESCUE_ORGANIZATION"
+        },
+        {
+          "id": "de422425-0c70-4046-8fe1-64a1f32c8b8e",
+          "name": "Mestská/obecná organizácia",
+          "value": "MUNICIPAL_ORGANIZATION"
+        },
+        {
+          "id": "3fa91d74-8125-4d75-883e-902458316d8c",
+          "name": "Nezisková organizácia",
+          "value": "NONPROFIT"
+        },
+        {
+          "id": "13bbbc4a-af27-486f-bcf0-935f0d4f7720",
+          "name": "Iné",
+          "value": "OTHER"
+        }
+      ]
     },
     {
       "agenda": "organizations",
@@ -8213,8 +8538,8 @@
       "dataSourceId": "6fbf8eb2-2f72-4d0c-b825-c46f6f72f92e",
       "notionPropertyId": "g%5BFt",
       "name": "Hlavný obrázok URL",
-      "actualType": "files",
-      "expectedType": "files",
+      "actualType": "url",
+      "expectedType": "url",
       "state": "existing_schema_match",
       "step4Action": "converted",
       "syncEnabled": false
@@ -8249,12 +8574,34 @@
       "dataSourceId": "3ed793fc-1d18-819c-bb39-000b753d0002",
       "notionPropertyId": "GZOq",
       "name": "Kategória",
-      "actualType": "rich_text",
+      "actualType": "select",
       "expectedType": "select",
-      "state": "conversion_skipped",
-      "step4Action": "skipped",
-      "reason": "NONCANONICAL_EXISTING_VALUE",
-      "syncEnabled": false
+      "state": "existing_schema_match",
+      "step4Action": "converted",
+      "syncEnabled": false,
+      "options": [
+        {
+          "id": "5208a980-902e-436e-8eda-37271974bbc6",
+          "name": "Dočasná opatera",
+          "value": "docasna-opatera"
+        },
+        {
+          "id": "dc511131-edba-4781-9731-c512a149c854",
+          "name": "Zbierky a výzvy",
+          "value": "zbierky"
+        },
+        {
+          "id": "bbab0e76-f60d-4150-85aa-00f2305d4428",
+          "name": "Ako pomôcť",
+          "value": "dobrovolnictvo"
+        },
+        {
+          "id": "c8377700-e4e5-4f8c-b613-81afc6913a27",
+          "name": "Urgentné prípady",
+          "value": "urgentne-pripady",
+          "legacyOnly": true
+        }
+      ]
     },
     {
       "agenda": "other-help",
@@ -8489,8 +8836,8 @@
       "dataSourceId": "3ed793fc-1d18-819c-bb39-000b753d0002",
       "notionPropertyId": "Wg%5Ep",
       "name": "Obrázok",
-      "actualType": "files",
-      "expectedType": "files",
+      "actualType": "url",
+      "expectedType": "url",
       "state": "existing_schema_match",
       "step4Action": "converted",
       "syncEnabled": false
@@ -8585,8 +8932,8 @@
       "dataSourceId": "24837932-2867-4809-9adb-f3f33ba47339",
       "notionPropertyId": "smvd",
       "name": "Logo URL",
-      "actualType": "files",
-      "expectedType": "files",
+      "actualType": "url",
+      "expectedType": "url",
       "state": "existing_schema_match",
       "step4Action": "converted",
       "syncEnabled": false
@@ -8777,8 +9124,8 @@
       "dataSourceId": "f460b1e5-4454-4a10-9200-3b35106f9e32",
       "notionPropertyId": "%5BmDc",
       "name": "Titulná fotografia (JPG, PNG, WebP alebo AVIF do 8 MB)",
-      "actualType": "files",
-      "expectedType": "files",
+      "actualType": "url",
+      "expectedType": "url",
       "state": "existing_schema_match",
       "step4Action": "converted",
       "syncEnabled": false
@@ -8849,10 +9196,10 @@
       "dataSourceId": "84e0664c-ca47-405f-9d54-31b20287bc8c",
       "notionPropertyId": "u%60A%3A",
       "name": "OG obrázok",
-      "actualType": "rich_text",
-      "expectedType": "rich_text",
+      "actualType": "url",
+      "expectedType": "url",
       "state": "existing_schema_match",
-      "step4Action": "preserved",
+      "step4Action": "converted",
       "syncEnabled": false
     },
     {
@@ -8945,8 +9292,8 @@
       "dataSourceId": "76d9ccde-5816-422c-bcfe-863ab69db080",
       "notionPropertyId": "%3Ae%5EF",
       "name": "OG obrázok",
-      "actualType": "rich_text",
-      "expectedType": "rich_text",
+      "actualType": "url",
+      "expectedType": "url",
       "state": "existing_schema_match",
       "step4Action": "converted",
       "syncEnabled": false
@@ -9041,8 +9388,8 @@
       "dataSourceId": "3ed793fc-1d18-819c-bb39-000b753d0002",
       "notionPropertyId": "tQ%3A%3F",
       "name": "OG obrázok",
-      "actualType": "rich_text",
-      "expectedType": "rich_text",
+      "actualType": "url",
+      "expectedType": "url",
       "state": "existing_schema_match",
       "step4Action": "converted",
       "syncEnabled": false
@@ -9149,8 +9496,8 @@
       "dataSourceId": "84e0664c-ca47-405f-9d54-31b20287bc8c",
       "notionPropertyId": "SPVD",
       "name": "Galéria",
-      "actualType": "files",
-      "expectedType": "files",
+      "actualType": "rich_text",
+      "expectedType": "rich_text",
       "state": "existing_schema_match",
       "step4Action": "created_verified",
       "syncEnabled": false
@@ -15538,5 +15885,214 @@
       },
       "syncEnabled": false
     }
-  ]
+  ],
+  "finalNormalizationEvidence": {
+    "priorRunId": 46751413785,
+    "priorJobId": 143015259501,
+    "priorResult": "failed at staged rename after directory, breeds, events and adoption media completed",
+    "method": "Targeted Notion schema updates followed by live readback of all eight data sources",
+    "scope": "471 canonical property names and types matched against live Notion; select IDs and option IDs for the five requested choice fields read from live option URLs. Unchanged and in-place altered non-select IDs retained from existing mapping; independent raw API ID verification pending.",
+    "countsByAgenda": {
+      "directory": 244,
+      "events": 30,
+      "adoptions": 36,
+      "lost-found": 32,
+      "organizations": 17,
+      "other-help": 30,
+      "eshops": 6,
+      "breeds": 76
+    },
+    "changedMappings": [
+      {
+        "field": "directory.category",
+        "previousId": "%3BClR",
+        "id": "%3BClR",
+        "type": "select"
+      },
+      {
+        "field": "directory.imageUrl",
+        "previousId": "uLQ%3D",
+        "id": "uLQ%3D",
+        "type": "url"
+      },
+      {
+        "field": "events.imageUrl",
+        "previousId": "%5Dloj",
+        "id": "%5Dloj",
+        "type": "url"
+      },
+      {
+        "field": "adoptions.apartmentSuitable",
+        "previousId": "yiIM",
+        "id": "GvMw",
+        "type": "select"
+      },
+      {
+        "field": "adoptions.beginnerSuitable",
+        "previousId": "wnyX",
+        "id": "wnyX",
+        "type": "select"
+      },
+      {
+        "field": "adoptions.mainImage",
+        "previousId": "L%60G%3E",
+        "id": "L%60G%3E",
+        "type": "url"
+      },
+      {
+        "field": "adoptions.gallery",
+        "previousId": "Kegi",
+        "id": "Kegi",
+        "type": "rich_text"
+      },
+      {
+        "field": "lost-found.mainImage",
+        "previousId": "%40hNd",
+        "id": "%40hNd",
+        "type": "url"
+      },
+      {
+        "field": "lost-found.gallery",
+        "previousId": "rB%40C",
+        "id": "rB%40C",
+        "type": "rich_text"
+      },
+      {
+        "field": "organizations.type",
+        "previousId": "S%5Eem",
+        "id": "S%5Eem",
+        "type": "select"
+      },
+      {
+        "field": "organizations.imageUrl",
+        "previousId": "g%5BFt",
+        "id": "g%5BFt",
+        "type": "url"
+      },
+      {
+        "field": "other-help.category",
+        "previousId": "GZOq",
+        "id": "GZOq",
+        "type": "select"
+      },
+      {
+        "field": "other-help.imageUrl",
+        "previousId": "Wg%5Ep",
+        "id": "Wg%5Ep",
+        "type": "url"
+      },
+      {
+        "field": "eshops.logoUrl",
+        "previousId": "smvd",
+        "id": "smvd",
+        "type": "url"
+      },
+      {
+        "field": "breeds.imageUrl",
+        "previousId": "%5BmDc",
+        "id": "%5BmDc",
+        "type": "url"
+      },
+      {
+        "field": "directory.seo.ogImage",
+        "previousId": "u%60A%3A",
+        "id": "u%60A%3A",
+        "type": "url"
+      },
+      {
+        "field": "events.seo.ogImage",
+        "previousId": "%3Ae%5EF",
+        "id": "%3Ae%5EF",
+        "type": "url"
+      },
+      {
+        "field": "other-help.seo.ogImage",
+        "previousId": "tQ%3A%3F",
+        "id": "tQ%3A%3F",
+        "type": "url"
+      },
+      {
+        "field": "directory.gallery",
+        "previousId": "SPVD",
+        "id": "SPVD",
+        "type": "rich_text"
+      }
+    ],
+    "legacyMedia": [
+      {
+        "agenda": "breeds",
+        "name": "Ďalšie fotografie",
+        "notionPropertyId": "i_J%5B",
+        "type": "rich_text"
+      },
+      {
+        "agenda": "events",
+        "name": "Zdroj obrázka",
+        "notionPropertyId": "Nyf_",
+        "type": "rich_text"
+      },
+      {
+        "agenda": "adoptions",
+        "name": "Zdroj obrázka",
+        "notionPropertyId": "%5E%3BZo",
+        "type": "rich_text"
+      },
+      {
+        "agenda": "organizations",
+        "name": "Zdroj obrázka",
+        "notionPropertyId": "MMN%3F",
+        "type": "rich_text"
+      }
+    ],
+    "remainingFiles": 0,
+    "invalidDirectoryImageCleared": {
+      "psipediaId": 225,
+      "pageId": "3ea793fc-1d18-81d9-adbb-ecdf629e155b"
+    },
+    "valuePreservation": "Owner explicitly permitted loss of old content values. No additional backup or value-preservation audit. Earlier verified-value counts refer to previous run only.",
+    "oldExceptions": [
+      {
+        "agenda": "adoptions",
+        "adminFieldId": "adoptions.apartmentSuitable",
+        "notionPropertyId": "yiIM",
+        "reason": "NONCANONICAL_EXISTING_VALUE",
+        "originalValuesPreserved": true
+      },
+      {
+        "agenda": "adoptions",
+        "adminFieldId": "adoptions.beginnerSuitable",
+        "notionPropertyId": "wnyX",
+        "reason": "NONCANONICAL_EXISTING_VALUE",
+        "originalValuesPreserved": true
+      },
+      {
+        "agenda": "organizations",
+        "adminFieldId": "organizations.type",
+        "notionPropertyId": "S%5Eem",
+        "reason": "NONCANONICAL_EXISTING_VALUE",
+        "originalValuesPreserved": true
+      },
+      {
+        "agenda": "other-help",
+        "adminFieldId": "other-help.category",
+        "notionPropertyId": "GZOq",
+        "reason": "NONCANONICAL_EXISTING_VALUE",
+        "originalValuesPreserved": true
+      },
+      {
+        "agenda": "directory",
+        "adminFieldId": "directory.category",
+        "notionPropertyId": "%3BClR",
+        "reason": "INCOMPLETE_PRIVATE_BACKUP",
+        "originalValuesPreserved": true
+      },
+      {
+        "agenda": "directory",
+        "adminFieldId": "directory.imageUrl",
+        "notionPropertyId": "uLQ%3D",
+        "reason": "INCOMPLETE_PRIVATE_BACKUP",
+        "originalValuesPreserved": true
+      }
+    ]
+  }
 }
