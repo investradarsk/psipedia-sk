@@ -2,15 +2,10 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { NOTION_SCHEMA_CONTRACTS } from "../scripts/notion-schema-contract.mjs";
 import { verifyNotionSchemas } from "../scripts/notion-schema-verify.mjs";
-test("all 11 Psipedia Notion sources have independent field contracts",()=>{
- assert.equal(NOTION_SCHEMA_CONTRACTS.length,11);
- assert.equal(new Set(NOTION_SCHEMA_CONTRACTS.map(x=>x.id)).size,11);
+test("only retained Notion integrations have live schema contracts",()=>{
+ assert.deepEqual(NOTION_SCHEMA_CONTRACTS.map(x=>x.name),["Články","Facebook obrázky","Katalóg služieb V3"]);
+ assert.equal(new Set(NOTION_SCHEMA_CONTRACTS.map(x=>x.id)).size,3);
  assert.ok(NOTION_SCHEMA_CONTRACTS.every(x=>Object.keys(x.properties).length>=9));
- const help=NOTION_SCHEMA_CONTRACTS.find(x=>x.name==="Pomoc psom");
- assert.equal(help.properties["Zdroj dát"],"url");
- assert.equal(help.properties["CTA URL"],"url");
- assert.equal(help.properties["Gemini kontrola"],"select");
- assert.equal(help.properties["Psipedia stav"],"rich_text");
 });
 const sample=[{name:"Pomoc psom",id:"00000000-0000-4000-8000-000000000001",
  properties:{"Zdroj dát":"url","Psipedia stav":"rich_text","Gemini kontrola":"select"},
@@ -82,35 +77,3 @@ test("identical primary/fallback token never triggers duplicate Notion requests"
  assert.match(result.issues[0],/NOTION_HTTP_404/);
 });
 
-// These customer-facing contact/link fields are deliberately free-form text in Notion.
-// A live drift check must not flag their intended rich_text schema as a failure.
-test("directory, event and organization contact fields use plain rich_text",()=>{
- const byName=Object.fromEntries(NOTION_SCHEMA_CONTRACTS.map(entry=>[entry.name,entry]));
- const expected={
-   "Podujatia": [
-     "Web",
-     "Registrácia"
-   ],
-   "Adresár": [
-     "Web",
-     "Facebook",
-     "Instagram",
-     "Zdroj dát",
-     "E-mail",
-     "Interný e-mail",
-     "Telefón"
-   ],
-   "Organizácie": [
-     "Web",
-     "Facebook",
-     "Instagram"
-   ]
- };
- for(const [source,fields] of Object.entries(expected))
-  for(const field of fields)
-   assert.equal(byName[source].properties[field],"rich_text",source+" / "+field);
- // URL-specific system fields must remain URL properties.
- assert.equal(byName["Adresár"].properties["URL Psipedia"],"url");
- assert.equal(byName["Podujatia"].properties["Hlavný obrázok URL"],"url");
- assert.equal(byName["Organizácie"].properties["Zdroj dát"],"url");
-});

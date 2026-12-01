@@ -123,10 +123,8 @@ test("public and editor never accept trainer relation editing or JSON canonical 
   const editor=readFileSync("components/admin-directory-editor.tsx","utf8");
   const page=readFileSync("app/adresar/[category]/[slug]/page.tsx","utf8");
   const store=readFileSync("lib/breeder-profile-relations.ts","utf8");
-  const notion=readFileSync("lib/notion-directory-sync.ts","utf8");
   assert.match(editor,/\["chovatelske-stanice", "chovatelske-kluby"\]/);
   assert.match(page,/profile\.category === "treneri" \? Promise\.resolve\(\[\]\)/);
   assert.match(store,/directory_breeder_club_relations/);
   assert.doesNotMatch(store,/TRAINER_BREED_IDS_METADATA_KEY|TRAINER_CLUB_IDS_METADATA_KEY/);
-  assert.match(notion,/profile\.category === "chovatelske-kluby" && field !== "breedIds"/);
 });

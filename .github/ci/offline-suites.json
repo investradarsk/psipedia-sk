@@ -470,8 +470,6 @@
       "lib/breed-sql-v2-writer.mjs",
       "lib/breed-storage-decision.mjs",
       "lib/breed-store.ts",
-      "lib/notion-breed-workcopy-controlled.ts",
-      "lib/notion-breed-workcopy-direct-field.ts",
       "scripts/check-migration-safety.mjs",
       "scripts/production-breed-sql-v2-backfill.mjs",
       "scripts/production-breed-sql-v2-shadow-audit.mjs",

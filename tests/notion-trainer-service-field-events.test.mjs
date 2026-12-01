@@ -6,47 +6,6 @@ import { readTrainerServicesText, isDirectoryInternalMetadataKey,
   TRAINER_CLUB_IDS_METADATA_KEY } from "../lib/directory-profile-metadata.ts";
 import { getBreederRelationSelection } from "../lib/breeder-profile-relations.ts";
 
-test("trainer Notion webhook and Admin PUT reuse field events without bulk profile reconciliation", async () => {
-  const directory = await readFile(new URL("../lib/notion-directory-sync.ts", import.meta.url), "utf8");
-  const webhook = await readFile(new URL("../app/api/integrations/notion/webhook/route.ts", import.meta.url), "utf8");
-  const admin = await readFile(new URL("../app/api/admin/directory/[id]/route.ts", import.meta.url), "utf8");
-  const editor = await readFile(new URL("../components/admin-directory-editor.tsx", import.meta.url), "utf8");
-  assert.match(directory, /isDirectoryFieldEventCategory\(profile\.category\)/);
-  assert.match(directory, /relationChanged/);
-  assert.match(directory, /notionExplicitEdit/);
-  assert.match(directory, /isDirectoryFieldEventCategory\(propertyText\(page, "Kategória"\)\)\) continue/);
-  assert.match(webhook, /DIRECTORY_FIELD_EVENT_CATEGORIES/);
-  assert.match(webhook, /\.bind\(data\.entity!\.id, \.\.\.DIRECTORY_FIELD_EVENT_CATEGORIES\)/);
-  assert.match(admin, /isDirectoryFieldEventCategory\(before\.category\)/);
-  assert.match(editor, /category === profile\.category && breederBaseline/);
-});
-
-test("mapped trainer without an explicit change does not enter legacy baseline conflict resolution", async () => {
-  const source = await readFile(new URL("../lib/notion-directory-sync.ts", import.meta.url), "utf8");
-  const trainer = source.indexOf('if (profile.category === "treneri" &&');
-  const breeder = source.indexOf('if (isDirectoryFieldEventCategory(profile.category) && profile.category !== "treneri" &&', trainer);
-  const legacy = source.indexOf("LOSSLESS_FIELD_REVIEW_REQUIRED", trainer);
-  assert.ok(trainer > 0 && breeder > trainer && legacy > breeder);
-  const guard = source.slice(trainer, breeder);
-  assert.match(guard, /!input\.manualDirection/);
-  assert.match(guard, /input\.breederWebhookPropertyIds === undefined/);
-  assert.match(guard, /input\.breederAdminFields === undefined/);
-  assert.match(guard, /TRAINER_IDENTITY_MISMATCH/);
-  assert.match(guard, /return "unchanged" as const/);
-  // Actual signed field events still reach syncBreederEvent, not the no-op guard.
-  assert.match(source.slice(breeder, legacy), /return syncBreederEvent\(\{/);
-});
-
-test("signed Notion catalog changes use verified baseline, IDs and relation readback",async()=>{
- const relation=await readFile(new URL("../lib/service-catalog-notion-relations.ts",import.meta.url),"utf8");
- assert.match(relation,/planSignedCatalogRelationSync/);
- assert.match(relation,/SERVICES_RELATION_UNVERIFIED_DELETE/);
- assert.match(relation,/SERVICES_RELATION_CHANGED_BEFORE_IMPORT/);
- assert.match(relation,/importNotionServiceIds\(db,profileId,category,plan\.target\)/);
- assert.doesNotMatch(relation,/ensureCanonicalServiceChoicesInLegacy|projectServiceChoiceToDirectoryNotion|reflectPublicServiceText/);
- assert.match(relation,/SERVICES_RELATION_WRITE_NOT_VERIFIED/);
- assert.match(relation,/syncProfileCatalogRelation/);
-});
 
 test("trainer free text is separate from Services V3 and persisted without touching services_json", async () => {
   assert.equal(readTrainerServicesText(undefined), "");
@@ -55,19 +14,12 @@ test("trainer free text is separate from Services V3 and persisted without touch
   for (const key of [TRAINER_SERVICES_TEXT_METADATA_KEY, TRAINER_BREED_IDS_METADATA_KEY, TRAINER_CLUB_IDS_METADATA_KEY])
     assert.equal(isDirectoryInternalMetadataKey(key), true);
 
-  const [sync, store, editor, route] = await Promise.all([
-    readFile(new URL("../lib/notion-directory-sync.ts", import.meta.url), "utf8"),
+  const [store, editor, route] = await Promise.all([
     readFile(new URL("../lib/directory-store.ts", import.meta.url), "utf8"),
     readFile(new URL("../components/admin-directory-editor.tsx", import.meta.url), "utf8"),
     readFile(new URL("../app/api/admin/directory/[id]/route.ts", import.meta.url), "utf8"),
   ]);
   // Inbound Notion text writes only a trainer metadata key, not the service list.
-  assert.match(sync, /path === "services" && current\.category === "treneri"/);
-  assert.match(sync, /editedTrainerServicesText = text/);
-  assert.match(sync, /planDirectoryExtraSqlTextMirror/);
-  assert.match(sync, /current = await saveBreederEditorialValue\(database, current, desired, path\)/);
-  assert.doesNotMatch(sync.slice(sync.indexOf("async function syncBreederEvent"), sync.indexOf("export async function mirrorBreederCategoryFiltersToNotion")), /Trainers retain their existing validator/);
-  assert.match(sync, /path !== "services" \|\| !isDirectoryEventPilotCategory\(input\.profile\.category\)/);
   assert.match(store, /key === TRAINER_SERVICES_TEXT_METADATA_KEY \|\| !isDirectoryInternalMetadataKey\(key\)/);
   assert.match(store, /sourceData\[TRAINER_SERVICES_TEXT_METADATA_KEY\] = payload\.trainerServicesText/);
   assert.match(editor, /Služby – voľný text \(Notion\)/);
@@ -96,17 +48,14 @@ test("trainer has no breeding relations; stations and clubs retain one SQL model
   };
   assert.equal(await getBreederRelationSelection(fakeDb, 543), null);
 
-  const [relations, sync, page, detail, editor] = await Promise.all([
+  const [relations, page, detail, editor] = await Promise.all([
     readFile(new URL("../lib/breeder-profile-relations.ts", import.meta.url), "utf8"),
-    readFile(new URL("../lib/notion-directory-sync.ts", import.meta.url), "utf8"),
     readFile(new URL("../app/adresar/[category]/[slug]/page.tsx", import.meta.url), "utf8"),
     readFile(new URL("../components/directory-profile-detail.tsx", import.meta.url), "utf8"),
     readFile(new URL("../components/admin-directory-editor.tsx", import.meta.url), "utf8"),
   ]);
   assert.match(relations, /directory_breeder_club_relations/);
   assert.doesNotMatch(relations, /TRAINER_BREED_IDS_METADATA_KEY|TRAINER_CLUB_IDS_METADATA_KEY/);
-  assert.match(sync, /const relationFields = \["chovatelske-stanice", "chovatelske-kluby"\]/);
-  assert.match(sync, /mirrorBreederRelationNamesToNotion/);
   assert.match(page, /\["chovatelske-stanice", "chovatelske-kluby"\]\.includes\(profile\.category\)/);
   assert.match(detail, /const hasNamedLinks = isBreeder \|\| presentation\.category === "chovatelske-kluby"/);
   assert.match(editor, /\["chovatelske-stanice", "chovatelske-kluby"\]\.includes\(category\)/);

@@ -66,18 +66,9 @@ test("Admin writes names, not IDs; unavailable names are never silently erased",
   assert.ok(!sameBreederRelationIds([28, 17], [17]));
 });
 
-test("relationship synchronization stays independent from Notion editorial fields", async () => {
-  const sync = await readFile(new URL("../lib/notion-directory-sync.ts", import.meta.url), "utf8");
-  const route = await readFile(new URL("../app/api/admin/directory/[id]/breeder-relations/route.ts", import.meta.url), "utf8");
+test("relationship editor and profile qualifications remain independent", async () => {
   const detail = await readFile(new URL("../components/directory-profile-detail.tsx", import.meta.url), "utf8");
   const css = await readFile(new URL("../components/directory-profile-detail.module.css", import.meta.url), "utf8");
-  assert.match(sync, /breederRelationChangedFields\(page\.properties, input\.changedPropertyIds\)/);
-  assert.match(sync, /if \(!paths\.length && !relationFields\.length && !facetFields\.length && (?:!trustFields\.length && )?!pilotMetaFields\.length\s*&&\s*!imageChanged\)\s*return "unchanged"/);
-  assert.match(sync, /BREEDER_RELATION_NAME_UNMATCHED/);
-  assert.match(sync, /mirrorBreederRelationNamesToNotion/);
-  assert.match(sync, /splitQualificationLines\(propertyText\(page, "Kvalifikácie"\)\)/);
-  assert.match(route, /mirrorBreederRelationNamesToNotion/);
-  assert.match(route, /BREEDER_NOTION_RELATION_WRITEBACK_SKIPPED/);
   assert.match(detail, /Odbornosť a skúsenosti/);
   assert.match(detail, /visibleQualifications\.slice\(0, 4\)/);
   assert.match(css, /\.moreQualifications summary/);

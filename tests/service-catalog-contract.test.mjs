@@ -69,7 +69,7 @@ test("public legacy service facet IDs are exactly the validated canonical servic
  );
 });
 test("contract is not imported by live writers, filters, editors or maps",()=>{
- for(const path of["lib/directory-store.ts","lib/directory-query.ts","lib/map-query.ts","lib/notion-directory-sync.ts","components/admin-directory-editor.tsx","components/directory-page.tsx","lib/gemini-direct-write.ts"]){
+ for(const path of["lib/directory-store.ts","lib/directory-query.ts","lib/map-query.ts","components/admin-directory-editor.tsx","components/directory-page.tsx","lib/gemini-direct-write.ts"]){
   assert.ok(!readFileSync(path,"utf8").includes("service-catalog-contract"),path);
  }
 });

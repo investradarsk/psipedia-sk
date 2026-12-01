@@ -127,140 +127,12 @@ function externalTombstoneKey(kind:RecordKind,row:CanonicalRow):string|null {
   return null;
 }
 async function mappedTargets(db:D1Database,bindings:LifecycleBindings,kind:RecordKind,id:number):Promise<NotionTarget[]> {
-  if (kind==="breeds") {
-    // Work-copy links exist in SHADOW/VERIFIED long before activation and may
-    // still exist after rollback. A deletion must not leave an untrashed page
-    // with this Psipedia ID that could later be imported again. Collect every
-    // explicitly linked page together with the historical mapping (if present).
-    const tables=await db.prepare("SELECT name FROM sqlite_master WHERE type='table' "+
-      "AND name IN ('breed_notion_sync','breed_notion_workcopy_links')")
-      .all<{name:string}>();
-    const present=new Set((tables.results??[]).map(item=>item.name));
-    const targets:NotionTarget[]=[];
-    let originalSource="";
-    if(present.has("breed_notion_workcopy_links")) {
-      const work=await db.prepare(
-        "SELECT original_notion_page_id,work_notion_page_id,original_data_source_id,work_data_source_id "+
-        "FROM breed_notion_workcopy_links WHERE breed_id=? LIMIT 1")
-        .bind(id).first<{original_notion_page_id:string|null;work_notion_page_id:string;original_data_source_id:string|null;work_data_source_id:string}>();
-      if(work) {
-        originalSource=clean(work.original_data_source_id);
-        if(Boolean(work.original_notion_page_id)!==Boolean(originalSource))throw Error("NOTION_MAPPING_INVALID");
-        if(work.original_notion_page_id)targets.push({pageId:work.original_notion_page_id,sourceId:originalSource});
-        targets.push({pageId:work.work_notion_page_id,sourceId:clean(work.work_data_source_id)});
-      }
-    }
-    if(present.has("breed_notion_sync")) {
-      const legacy=await db.prepare("SELECT notion_page_id FROM breed_notion_sync WHERE breed_id=? LIMIT 1")
-        .bind(id).first<{notion_page_id:string}>();
-      if(legacy?.notion_page_id)
-        targets.push({pageId:legacy.notion_page_id,
-          sourceId:clean(bindings.NOTION_BREEDS_DATA_SOURCE_ID||originalSource)});
-    }
-    const unique=new Map<string,NotionTarget>();
-    for(const target of targets) {
-      const key=target.pageId.replaceAll("-","").toLowerCase();
-      const previous=unique.get(key);
-      if(previous) {
-        if(!sameId(previous.sourceId,target.sourceId))throw Error("NOTION_MAPPING_AMBIGUOUS");
-      }else unique.set(key,target);
-    }
-    return [...unique.values()];
-  }
-  if (kind==="events") {
-    // Event synchronization has two historical mapping paths: the original
-    // event_notion_sync and the newer generic notion_agenda_sync. Deleting
-    // locally while checking only one would orphan the other Notion page.
-    const [legacy,agenda,target]=await Promise.all([
-      db.prepare("SELECT notion_page_id FROM event_notion_sync WHERE event_id=? LIMIT 1")
-        .bind(id).first<{notion_page_id:string}>(),
-      db.prepare("SELECT notion_page_id FROM notion_agenda_sync WHERE agenda='events' AND entity_id=? LIMIT 1")
-        .bind(id).first<{notion_page_id:string}>(),
-      db.prepare("SELECT data_source_id FROM notion_agenda_targets WHERE agenda='events' LIMIT 1")
-        .first<{data_source_id:string}>(),
-    ]);
-    const primarySource=clean(bindings.NOTION_EVENTS_DATA_SOURCE_ID||target?.data_source_id);
-    const secondarySource=clean(target?.data_source_id||bindings.NOTION_EVENTS_DATA_SOURCE_ID);
-    const candidates:NotionTarget[]=[];
-    if(legacy?.notion_page_id)candidates.push({pageId:legacy.notion_page_id,sourceId:primarySource});
-    if(agenda?.notion_page_id)candidates.push({pageId:agenda.notion_page_id,sourceId:secondarySource});
-    const unique=new Map<string,NotionTarget>();
-    for(const candidate of candidates) {
-      const key=candidate.pageId.replaceAll("-","").toLowerCase();
-      const existing=unique.get(key);
-      if(existing) {
-        // Identical page identities must agree on the Notion source. A mapping
-        // conflict is not permission to delete the wrong page.
-        if(!sameId(existing.sourceId,candidate.sourceId))
-          throw Error("NOTION_MAPPING_AMBIGUOUS");
-      } else unique.set(key,candidate);
-    }
-    return [...unique.values()];
-  }
-  const map=mappingTables[kind];
-  if (map) {
-    const row=await db.prepare("SELECT notion_page_id FROM "+map.table+" WHERE "+map.entity+"=? LIMIT 1")
-      .bind(id).first<{notion_page_id:string}>();
-    if (!row?.notion_page_id) return [];
-    if(kind==="articles"&&row.notion_page_id.startsWith("first-copy:"))throw Error("NOTION_ARTICLE_FIRST_COPY_PENDING");
-    const source=kind==="directory"?bindings.NOTION_DIRECTORY_DATA_SOURCE_ID:kind==="eshops"?bindings.NOTION_ESHOPS_DATA_SOURCE_ID:bindings.NOTION_ARTICLES_DATA_SOURCE_ID;
-    return [{pageId:row.notion_page_id,sourceId:clean(source)}];
-  }
-  const agenda=specs[kind].agenda;
-  if (!agenda) return [];
-  const mapping=await db.prepare("SELECT notion_page_id FROM notion_agenda_sync WHERE agenda=? AND entity_id=? LIMIT 1")
-    .bind(agenda,id).first<{notion_page_id:string}>();
-  if (!mapping?.notion_page_id) return [];
-  const target=await db.prepare("SELECT data_source_id FROM notion_agenda_targets WHERE agenda=? LIMIT 1")
-    .bind(agenda).first<{data_source_id:string}>();
-  const source=target?.data_source_id;
-  return [{pageId:mapping.notion_page_id,sourceId:clean(source)}];
+  if(kind!=="articles")return [];
+  const row=await db.prepare("SELECT notion_page_id FROM article_notion_sync WHERE article_id=? LIMIT 1").bind(id).first<{notion_page_id:string}>();
+  if(!row?.notion_page_id)return [];
+  if(row.notion_page_id.startsWith("first-copy:"))throw Error("NOTION_ARTICLE_FIRST_COPY_PENDING");
+  return [{pageId:row.notion_page_id,sourceId:clean(bindings.NOTION_ARTICLES_DATA_SOURCE_ID)}];
 }
-/** Staged deletion and first-copy/unlock must not race. The caller already
- * resolved all owned remote targets; recheck that exact set, canonical revision
- * and absence of a scope fence in the SAME D1 batch as the tombstone and hide.
- * The existing first-copy protocol rechecks the tombstone before remote POST.
- * An unknown first-copy outcome deliberately keeps its fence and blocks delete. */
-export function stagedProfileRemovalGuard(db:D1Database,kind:Exclude<RecordKind,"articles">,id:number,revision:string,targets:readonly NotionTarget[]){
-  const agenda=kind==="help"?"help-cases":kind;
-  const table=specs[kind].table;
-  const candidates:string[]=[];
-  const args:(string|number)[]=[];
-  const append=(table:string,column:string,key:string,scope?:string)=>{
-    candidates.push("SELECT "+column+" AS page_id FROM "+table+" WHERE "+key+"=?"+(scope?" AND agenda=?":""));
-    args.push(id,...(scope?[scope]:[]));
-  };
-  if(kind==="breeds"){
-    append("breed_notion_sync","notion_page_id","breed_id");
-    append("breed_notion_workcopy_links","original_notion_page_id","breed_id");
-    append("breed_notion_workcopy_links","work_notion_page_id","breed_id");
-  }else if(kind==="events"){
-    append("event_notion_sync","notion_page_id","event_id");
-    append("notion_agenda_sync","notion_page_id","entity_id","events");
-  }else if(kind==="directory"||kind==="eshops"){
-    const map=mappingTables[kind]!;
-    append(map.table,"notion_page_id",map.entity);
-  }else append("notion_agenda_sync","notion_page_id","entity_id",agenda);
-  const expected=JSON.stringify([...new Set(targets.map(target=>target.pageId.replaceAll("-","").toLowerCase()))].sort());
-  // A provisional remote page without an acknowledged Psipedia ID is not a
-  // verified destructive target. Finish its existing identity receipt first.
-  const pending=kind==="breeds"
-    ?"EXISTS(SELECT 1 FROM breed_notion_workcopy_links WHERE breed_id=? AND work_last_error_code='INBOUND_ID_PENDING')"
-    :kind==="events"?"EXISTS(SELECT 1 FROM event_notion_sync WHERE event_id=? AND content_hash='INBOUND_ID_PENDING') OR EXISTS(SELECT 1 FROM notion_agenda_sync WHERE entity_id=? AND agenda='events' AND content_hash='INBOUND_ID_PENDING')"
-    :kind==="directory"||kind==="eshops"
-      ?"EXISTS(SELECT 1 FROM "+mappingTables[kind]!.table+" WHERE "+mappingTables[kind]!.entity+"=? AND content_hash='INBOUND_ID_PENDING')"
-      :"EXISTS(SELECT 1 FROM notion_agenda_sync WHERE entity_id=? AND agenda=? AND content_hash='INBOUND_ID_PENDING')";
-  const pendingArgs=kind==="events"?[id,id]:kind==="breeds"||kind==="directory"||kind==="eshops"?[id]:[id,agenda];
-  return db.prepare("WITH mapped AS ("+candidates.join(" UNION ALL ")+"), actual AS (SELECT DISTINCT lower(replace(page_id,'-','')) AS page_id FROM mapped WHERE page_id IS NOT NULL), expected AS (SELECT value AS page_id FROM json_each(?)) "+
-    "SELECT CASE WHEN EXISTS(SELECT 1 FROM "+table+" WHERE id=? AND updated_at=?) "+
-    "AND NOT EXISTS(SELECT 1 FROM notion_unified_manual_fence WHERE agenda=? AND entity_id=?) "+
-    "AND NOT ("+pending+") "+
-    "AND NOT EXISTS(SELECT page_id FROM actual EXCEPT SELECT page_id FROM expected) "+
-    "AND NOT EXISTS(SELECT page_id FROM expected EXCEPT SELECT page_id FROM actual) "+
-    "THEN 1 ELSE json_extract('RECORD_SYNC_SCOPE_CHANGED','$') END AS verified")
-    .bind(...args,expected,id,revision,agenda,String(id),...pendingArgs);
-}
-
 async function tombstone(db:D1Database,kind:RecordKind,id:number) {
   return db.prepare("SELECT * FROM admin_record_tombstones WHERE kind=? AND record_id=? LIMIT 1")
     .bind(kind,id).first<Tombstone>();
@@ -276,10 +148,10 @@ export async function recordLifecyclePreview(db:D1Database,bindings:LifecycleBin
   };
   // A persisted tombstone is authoritative even if an administrator later
   // unlinks a Notion mapping. Do not infer identity from titles or fuzzy search.
-  const targets=removed?JSON.parse(removed.notion_targets_json) as NotionTarget[]:
+  const targets=kind!=="articles"?[]:removed?JSON.parse(removed.notion_targets_json) as NotionTarget[]:
     await mappedTargets(db,bindings,kind,id);
-  const guard=await db.prepare("SELECT remote_state,error_code FROM admin_record_publication_guards WHERE kind=? AND record_id=? LIMIT 1")
-    .bind(kind,id).first<{remote_state:string;error_code:string|null}>();
+  const guard=kind==="articles"?await db.prepare("SELECT remote_state,error_code FROM admin_record_publication_guards WHERE kind=? AND record_id=? LIMIT 1")
+    .bind(kind,id).first<{remote_state:string;error_code:string|null}>():null;
   return { ...data, notionLinked:targets.length>0, notionPages:targets.length,
     removalState:removed?.state??null, removalError:removed?.error_code??null,
     publicationSync:guard?.remote_state??null, publicationError:guard?.error_code??null };
@@ -308,38 +180,18 @@ async function requireOwnedNotionPage(
   }
   return page;
 }
-function notionDraftProperties(kind:RecordKind,page:Record<string,unknown>,canonicalStatus?:string) {
-  // Work-copy breeds have no publication state in their 60+2 schema:
-  // publication is D1-owned there; do not fabricate a Notion property.
-  if (kind==="breeds" && !(page.properties as Record<string,unknown>|undefined)?.["Stav"])
-    return null;
-  const name=kind==="directory"||kind==="help"||kind==="lost-found"||kind==="eshops"?"Psipedia stav":"Stav";
-  if (!(page.properties as Record<string,unknown>|undefined)?.[name])
-    throw Error("NOTION_PUBLICATION_PROPERTY_MISSING");
-  // Articles must remain Ready so the existing approved Admin republish flow can succeed.
-  // Closed cases must not be represented as fresh drafts. These are the
-  // existing canonical source mappings; no new Notion option is invented.
-  const value=kind==="lost-found"?(canonicalStatus??"DRAFT"):
-    (kind==="adoptions"||kind==="organizations"||kind==="eshops")&&["ADOPTED","ARCHIVED","archived"].includes(canonicalStatus??"")?"Archív":
-    kind==="help"?"draft":kind==="articles"?"Ready":kind==="breeds"?"Na kontrolu":"Koncept";
-  const property=(page.properties as Record<string,unknown>)[name] as {type?:string};
-  const publicationField=property.type==="status"?{status:{name:value}}:{select:{name:value}};
-  // Directory mirrors two distinct fields: Psipedia publication vs editorial
-  // readiness. Preserve the existing READY editorial transition, never leave
-  // a stale Published editorial marker after Admin unpublishes.
-  const state=(page.properties as Record<string,unknown>)["Stav"] as {type?:string}|undefined;
-  if(kind==="directory" && state){
-    const editorial=state.type==="status"?{status:{name:"Ready"}}:{select:{name:"Ready"}};
-    return {[name]:publicationField,"Stav":editorial};
-  }
-  return { [name]:publicationField };
+function notionDraftProperties(page:Record<string,unknown>) {
+  const property=(page.properties as Record<string,unknown>|undefined)?.["Stav"] as {type?:string}|undefined;
+  if(!property)throw Error("NOTION_PUBLICATION_PROPERTY_MISSING");
+  // Only article publication is mirrored. Keep Ready for explicit Admin republish.
+  return {Stav:property.type==="status"?{status:{name:"Ready"}}:{select:{name:"Ready"}}};
 }
 async function mirrorDraft(db:D1Database,bindings:LifecycleBindings,kind:RecordKind,id:number,targets:NotionTarget[],canonicalStatus?:string,assertCurrent?:()=>Promise<void>) {
-  if (!targets.length) return "UNLINKED" as const;
+  if (kind!=="articles" || !targets.length) return "UNLINKED" as const;
   let changed=0;
   for (const target of targets) {
     const page=await requireOwnedNotionPage(bindings,target,id,false);
-    const properties=notionDraftProperties(kind,page,canonicalStatus);
+    const properties=notionDraftProperties(page);
     if (!properties) continue;
     await assertCurrent?.();
     await notionRequest(bindings,"/pages/"+encodeURIComponent(target.pageId),{
@@ -368,7 +220,7 @@ export async function retryPendingPublicationGuards(db:D1Database,bindings:Lifec
   const cutoff=new Date(now.getTime()-5*60*1000).toISOString();
   let rows;
   try{
-    rows=await db.prepare("SELECT kind,record_id,updated_at FROM admin_record_publication_guards WHERE remote_state='PENDING' AND updated_at<=? ORDER BY updated_at LIMIT 2").bind(cutoff).all<{kind:string;record_id:number;updated_at:string}>();
+    rows=await db.prepare("SELECT kind,record_id,updated_at FROM admin_record_publication_guards WHERE remote_state='PENDING' AND kind='articles' AND updated_at<=? ORDER BY updated_at LIMIT 2").bind(cutoff).all<{kind:string;record_id:number;updated_at:string}>();
   }catch(error){
     if(error instanceof Error&&/no such table: admin_record_publication_guards/i.test(error.message))return summary;
     throw error;
@@ -422,6 +274,12 @@ export async function unpublishRecord(db:D1Database,bindings:LifecycleBindings,k
   const spec=specs[kind],now=new Date().toISOString();
   if(!spec.publicStatuses.includes(clean(row.status)) && clean(row.status)!==spec.draft)
     throw Error("RECORD_NOT_PUBLIC");
+  if(kind!=="articles"){
+    const result=await db.prepare("UPDATE "+spec.table+" SET status=?,updated_at=? WHERE id=?").bind(spec.draft,now,id).run();
+    if(result.meta.changes!==1)throw Error("RECORD_HIDE_NOT_CONFIRMED");
+    await clearAdminUnpublishGuard(db,kind,id);
+    return {state:"draft",updatedAt:now,notionSync:"NOT_APPLICABLE",errorCode:null};
+  }
   const guard=await db.prepare("INSERT INTO admin_record_publication_guards (kind,record_id,remote_state,error_code,updated_at) VALUES (?,?,'PENDING',NULL,?) "+
     "ON CONFLICT(kind,record_id) DO UPDATE SET remote_state='PENDING',error_code=NULL,updated_at=excluded.updated_at")
     .bind(kind,id,now);
@@ -478,44 +336,10 @@ export async function adminUnpublishedGuard(db:D1Database,kind:RecordKind,id:num
  * publication clears the guard. Existing field values are not deleted. */
 export async function notionPageHasAdminUnpublishGuard(db:D1Database,pageId:string) {
   if(!pageId)return false;
-  // Some deployments run this Worker before the owner executes migration
-  // 0164, and optional legacy mapping tables can be absent as well. Inspect
-  // the actual schema before preparing SQL that refers to those tables.
-  const tables=await db.prepare("SELECT name FROM sqlite_master WHERE type='table' "+
-    "AND name IN ('admin_record_publication_guards','directory_notion_sync','event_notion_sync',"+
-    "'breed_notion_sync','breed_notion_workcopy_links','article_notion_sync','notion_agenda_sync','eshop_notion_sync')")
-    .all<{name:string}>();
+  const tables=await db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name IN ('admin_record_publication_guards','article_notion_sync')").all<{name:string}>();
   const present=new Set((tables.results??[]).map(row=>row.name));
-  if(!present.has("admin_record_publication_guards"))return false;
-  const variants=notionPageIdVariants(pageId);
-  const clauses:string[]=[];
-  const params:string[]=[];
-  const add=(table:string,sql:string,count=1)=>{
-    if(!present.has(table))return;
-    clauses.push(sql);
-    for(let i=0;i<count;i++)params.push(...variants);
-  };
-  add("eshop_notion_sync","(g.kind=\'eshops\' AND EXISTS(SELECT 1 FROM eshop_notion_sync m WHERE m.notion_page_id IN (?,?) AND m.eshop_id=g.record_id))");
-  add("directory_notion_sync",
-    "(g.kind='directory' AND EXISTS(SELECT 1 FROM directory_notion_sync m WHERE m.notion_page_id IN (?,?) AND m.directory_profile_id=g.record_id))");
-  add("event_notion_sync",
-    "(g.kind='events' AND EXISTS(SELECT 1 FROM event_notion_sync m WHERE m.notion_page_id IN (?,?) AND m.event_id=g.record_id))");
-  add("breed_notion_sync",
-    "(g.kind='breeds' AND EXISTS(SELECT 1 FROM breed_notion_sync m WHERE m.notion_page_id IN (?,?) AND m.breed_id=g.record_id))");
-  add("breed_notion_workcopy_links",
-    "(g.kind='breeds' AND EXISTS(SELECT 1 FROM breed_notion_workcopy_links w WHERE w.breed_id=g.record_id "+
-    "AND (w.original_notion_page_id IN (?,?) OR w.work_notion_page_id IN (?,?))))",2);
-  add("article_notion_sync",
-    "(g.kind='articles' AND EXISTS(SELECT 1 FROM article_notion_sync m WHERE m.notion_page_id IN (?,?) AND m.article_id=g.record_id))");
-  add("notion_agenda_sync",
-    "(g.kind IN ('events','help','adoptions','lost-found','organizations') AND EXISTS("+
-    "SELECT 1 FROM notion_agenda_sync m WHERE m.notion_page_id IN (?,?) AND m.entity_id=g.record_id AND "+
-    "m.agenda=CASE g.kind WHEN 'events' THEN 'events' WHEN 'help' THEN 'help-cases' "+
-    "WHEN 'adoptions' THEN 'adoptions' WHEN 'lost-found' THEN 'lost-found' "+
-    "ELSE 'organizations' END))");
-  if(!clauses.length)return false;
-  const row=await db.prepare("SELECT 1 AS found FROM admin_record_publication_guards g WHERE "+
-    clauses.join(" OR ")+" LIMIT 1").bind(...params).first<{found:number}>();
+  if(!present.has("admin_record_publication_guards")||!present.has("article_notion_sync"))return false;
+  const row=await db.prepare("SELECT 1 AS found FROM admin_record_publication_guards g JOIN article_notion_sync m ON m.article_id=g.record_id WHERE g.kind='articles' AND m.notion_page_id IN (?,?) LIMIT 1").bind(...notionPageIdVariants(pageId)).first<{found:number}>();
   return Boolean(row?.found);
 }
 
@@ -542,7 +366,7 @@ export async function notionPageIsTombstoned(db:D1Database,pageId:string) {
   }
 }
 /** A remote deletion is NOT authorization to remove D1 content. Resolve only
- * existing canonical mapping identities, including historical breed workcopies.
+ * the existing canonical article mapping identity.
  * No provider GET is required for a trashed page that may return 404.
  * Missing tables/errors propagate so the webhook is retried, not acknowledged.
  */
@@ -550,20 +374,8 @@ export async function notionRemoteDeletionNeedsReview(db:D1Database,pageId:strin
   if (!NOTION_UUID.test(pageId)) throw Error("NOTION_MAPPING_INVALID");
   if (await notionPageIsTombstoned(db,pageId)) return false;
   const ids=notionPageIdVariants(pageId);
-  const mappings=[
-    ["directory_notion_sync","notion_page_id"],
-    ["event_notion_sync","notion_page_id"],
-    ["breed_notion_sync","notion_page_id"],
-    ["breed_notion_workcopy_links","work_notion_page_id"],
-    ["breed_notion_workcopy_links","original_notion_page_id"],
-    ["article_notion_sync","notion_page_id"],
-    ["eshop_notion_sync","notion_page_id"],
-    ["notion_agenda_sync","notion_page_id"],
-  ] as const;
-  // The table and column identifiers are hardcoded, never provider data.
-  const sql=mappings.map(([table,column])=>"SELECT 1 AS found FROM "+table+" WHERE "+column+" IN (?,?)").join(" UNION ALL ");
-  const row=await db.prepare("SELECT found FROM ("+sql+") LIMIT 1")
-    .bind(...mappings.flatMap(()=>ids)).first<{found:number}>();
+  const row=await db.prepare("SELECT 1 AS found FROM article_notion_sync WHERE notion_page_id IN (?,?) LIMIT 1")
+    .bind(...ids).first<{found:number}>();
   return row?.found===1;
 }
 
@@ -686,11 +498,6 @@ async function completeLocalRemoval(db:D1Database,kind:RecordKind,id:number,targ
   if(kind==="directory" && present.has("directory_breeder_club_relations"))
     statements.push(db.prepare("DELETE FROM directory_breeder_club_relations WHERE station_profile_id=? OR club_profile_id=?").bind(id,id));
   if(kind==="organizations") statements.push(db.prepare("UPDATE adoption_dogs SET organization_id=NULL WHERE organization_id=?").bind(id));
-  if(present.has("notion_profile_field_baselines") &&
-      ["directory","events","organizations","adoptions","help","lost-found"].includes(kind)) {
-    statements.push(db.prepare("DELETE FROM notion_profile_field_baselines WHERE agenda=? AND entity_id=?")
-      .bind(spec.agenda??kind,id));
-  }
   // Remove stale source-check queues, never a related organization or dog.
   if(present.has("help_source_checks") && (kind==="adoptions" || kind==="lost-found")) {
     statements.push(db.prepare("DELETE FROM help_source_checks WHERE entity_type=? AND entity_id=?")
@@ -719,12 +526,6 @@ async function completeLocalRemoval(db:D1Database,kind:RecordKind,id:number,targ
       statements.push(db.prepare("DELETE FROM notion_webhook_inbox WHERE page_id=?").bind(target.pageId));
     if(present.has("gemini_notion_created_pages"))
       statements.push(db.prepare("DELETE FROM gemini_notion_created_pages WHERE notion_page_id=?").bind(target.pageId));
-    if(present.has("notion_manual_transfer_items")) {
-      statements.push(db.prepare(
-        "UPDATE notion_manual_transfer_items SET status='SKIPPED',last_error_code='RECORD_TOMBSTONED',"+
-        "finished_at=?,updated_at=? WHERE notion_page_id=? AND status NOT IN ('DONE','SKIPPED')")
-        .bind(now,now,target.pageId));
-    }
   }
   statements.push(db.prepare("DELETE FROM "+spec.table+" WHERE id=?").bind(id));
   statements.push(db.prepare("DELETE FROM admin_record_publication_guards WHERE kind=? AND record_id=?").bind(kind,id));
@@ -752,10 +553,10 @@ export async function removeRecord(db:D1Database,bindings:LifecycleBindings,kind
   if(!matches(meta))throw Error("RECORD_CONFIRMATION_MISMATCH");
   let targets:NotionTarget[];
   if(prior) {
-    targets=JSON.parse(prior.notion_targets_json) as NotionTarget[];
+    targets=kind!=="articles"?[]:JSON.parse(prior.notion_targets_json) as NotionTarget[];
   }else{
     targets=await mappedTargets(db,bindings,kind,id);
-    if(!targets.length&&!localOnly)throw Error("LOCAL_ONLY_CONFIRMATION_REQUIRED");
+    if(kind==="articles"&&!targets.length&&!localOnly)throw Error("LOCAL_ONLY_CONFIRMATION_REQUIRED");
     assertNotionTargetsConfigured(targets);
     const spec=specs[kind];
     const insert=db.prepare("INSERT INTO admin_record_tombstones "+
@@ -769,15 +570,7 @@ export async function removeRecord(db:D1Database,bindings:LifecycleBindings,kind
     const hide=db.prepare("UPDATE "+spec.table+" SET status=?,updated_at=? WHERE id=?")
       .bind(spec.draft,now,id);
     try {
-      let hideResult:D1Result;
-      if(bindings.NOTION_PROFILE_AUTHORITY_MODE==="validated-text"&&kind!=="articles"){
-        if(typeof row.updated_at!=="string")throw Error("RECORD_SYNC_REVISION_MISSING");
-        const guard=stagedProfileRemovalGuard(db,kind,id,row.updated_at,targets);
-        const result=await db.batch([guard,insert,hide,db.prepare("SELECT CASE WHEN changes()=1 THEN 1 ELSE json_extract('RECORD_HIDE_NOT_CONFIRMED','$') END")]);
-        hideResult=result[2];
-      }else{
-        [,hideResult]=await db.batch([insert,hide]);
-      }
+      const [,hideResult]=await db.batch([insert,hide]);
       if((hideResult.meta?.changes??0)!==1) {
         // Do not start irreversible Notion trash if D1 no longer contains the
         // expected row. Tombstone remains as a durable import barrier.
@@ -795,7 +588,7 @@ export async function removeRecord(db:D1Database,bindings:LifecycleBindings,kind
       if(raced.record_slug!==meta.slug)throw Error("RECORD_TOMBSTONE_IDENTITY_CHANGED");
       if(raced.state==="COMPLETE")return {state:"COMPLETE",id,notionTrash:raced.notion_page_id?"confirmed":"unlinked",media:{removed:0,preserved:0}};
       prior=raced;
-      targets=JSON.parse(raced.notion_targets_json) as NotionTarget[];
+      targets=kind!=="articles"?[]:JSON.parse(raced.notion_targets_json) as NotionTarget[];
     }
   }
   if(prior) {

@@ -76,31 +76,4 @@ test("Admin-uploaded main image URL is a dirty field and a stale image key is pr
   const properties={"Hlavný obrázok URL":{id:"PHOTO",type:"url",url:"https://psipedia.sk/media/new.webp"}};
   assert.deepEqual(eventChangedNotionFields(properties,["PHOTO"]),["imageUrl"]);
 });
-test("image mirroring is wired into targeted writeback and pending-save feedback",()=>{
-  const read=f=>readFileSync(new URL("../"+f,import.meta.url),"utf8");
-  const sync=read("lib/notion-event-field-sync.ts");
-  const editor=read("components/admin-event-editor.tsx");
-  assert.match(sync, /"imageUrl" as EventNotionField/);
-  assert.match(sync, /EVENT_NOTION_FIELDS\[path\]/);
-  assert.match(sync, /EVENT_IMAGE_URL_WRITE_FAILED/);
-  assert.match(editor, /Fotografia je uložená v Admine, ale jej URL zatiaľ nie je potvrdená v Notione/);
-});
-test("field-only sync wiring never runs mapped Event changes through whole-profile updater",()=>{
-  const read=f=>readFileSync(new URL("../"+f,import.meta.url),"utf8");
-  const dispatcher=read("lib/notion-webhook-dispatch.ts");
-  const targeted=read("lib/notion-targeted-admin-help.ts");
-  const route=read("app/api/admin/events/[id]/route.ts");
-  const sweep=read("lib/notion-events-help-sync.ts");
-  const engine=read("lib/notion-event-field-sync.ts");
-  assert.match(dispatcher,/syncEventNotionFields/);
-  assert.match(dispatcher,/updatedPropertyIds:event\.data\.updated_properties/);
-  assert.match(targeted,/syncEventAdminFields/);
-  assert.match(route,/eventPreserveUneditedAdminFields/);
-  assert.match(route,/changedEventFields/);
-  assert.match(sweep,/Existing mapped Events now use targeted field events/);
-  assert.match(engine,/for\(const path of fields\)/);
-  assert.match(engine,/try\{\s*const value=valueFromPage/);
-  assert.match(engine,/EVENT_URL_INVALID|eventValidateURL/);
-  assert.match(engine,/GOOGLE_PLACE_LOCATION_LOCKED/);
-  assert.match(engine,/NOTION_EVENTS_DATA_SOURCE_ID/);
-});
+

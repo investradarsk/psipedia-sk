@@ -4,7 +4,7 @@ import { stripTypeScriptTypes } from "node:module";
 import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
 import vm from "node:vm";
-import { mergeManagedBreedEdit, mergeNotionBreedInput } from "../lib/breed-sync-preservation.ts";
+import { mergeManagedBreedEdit } from "../lib/breed-sync-preservation.ts";
 import { reviewOnSaveStatements } from "../lib/admin-review-on-save.ts";
 import { BREED_EVENT_SCALAR_COLUMNS } from "../lib/notion-breed-workcopy-field-sql.mjs";
 import { breedSqlV2DirectFieldStatements, breedSqlV2CasGuard } from "../lib/breed-sql-v2-writer.mjs";
@@ -20,7 +20,6 @@ const read = (path) => readFileSync(new URL("../" + path, import.meta.url), "utf
 const store = read("lib/breed-store.ts");
 const api = read("app/api/admin/breeds/[id]/route.ts");
 const editor = read("components/admin-breed-editor.tsx");
-const notion = read("lib/notion-breed-sync.ts");
 
 function section(src, first, after) {
   const a = src.indexOf(first);
@@ -29,7 +28,7 @@ function section(src, first, after) {
   return src.slice(a, b);
 }
 const factories =
-  section(store, "function values(", "export async function createNotionWorkOnlyBreedDraft(") +
+  section(store, "function values(", "export async function createManagedBreed(") +
   "\n" +
   section(store, "const select =", "export async function listManagedBreedSummaries(") +
   // Exercise the production SQL projection without any historic physical columns.
@@ -252,17 +251,15 @@ test("concurrent editor writes: first full update wins, stale save rolls back fi
   }
 });
 
-test("delayed Notion import cannot overwrite a newer manual edit; current retry succeeds", async () => {
+test("delayed Admin edit cannot overwrite a newer manual edit; current retry succeeds", async () => {
   const f = adapter();
   try {
     await f.write(payload({ training: "Editorovo nové tréningové usmernenie" }), stamp, later);
-    const staleNotion = mergeNotionBreedInput(payload({ updatedAt: stamp }), {
-      slug: "labrador-retriever",
-      fciNumber: 122,
-      training: "Starý Notion obsah",
+    const staleEdit = mergeManagedBreedEdit(payload({ updatedAt: stamp }), {
+      training: "Starší obsah editora",
       health: "",
     });
-    await assert.rejects(f.write(staleNotion, stamp, next), /malformed JSON/);
+    await assert.rejects(f.write(staleEdit, stamp, next), /malformed JSON/);
     assert.equal(f.row().training, "Editorovo nové tréningové usmernenie");
     const refreshed = payload({ training: "Aktualizované po ručnom zosúladení" });
     await f.write(refreshed, later, next);
@@ -314,29 +311,18 @@ test("same version can commit only once, including when the same payload is retr
   }
 });
 
-test("admin and Notion call-sites must use the read version and return an actionable conflict", () => {
+test("Admin call-sites preserve optimistic concurrency and return actionable conflicts", () => {
   assert.match(api, /expectedUpdatedAt.*request\s*\.json/);
   assert.match(api, /status:\s*428/);
   assert.match(api, /error\s*instanceof\s*BreedUpdateConflictError/);
   assert.match(api, /status:\s*409/);
-  // The breeder-style Admin editor submits only changed fields.
-  // Independent editorial changes are written through per-field CAS;
-  // legacy structural saves still carry the current server-side version.
   assert.match(api, /breedAdminSparseEdit\(patch, dirty\)/);
-  assert.match(api, /saveBreedNotionField\(/);
-  // Each dirty field uses current D1 optimistic concurrency, even if another
-  // field was edited between opening the form and saving.
-  assert.match(api, /for \(const field of \[\.\.\.new Set\(ordered\)\]\)/);
-  assert.match(api, /mergeManagedBreedEdit\(current,single\), user\.email,current\.updatedAt/);
+  assert.match(api, /saveManagedBreedCombined\(/);
+  assert.match(api, /expectedRevision:expectedUpdatedAt/);
   assert.match(api, /user\.email,expectedUpdatedAt/);
   assert.match(editor, /expectedUpdatedAt,changedFieldKeys/);
   assert.match(editor, /setExpectedUpdatedAt\(\s*data\s*\.breed\s*\.updatedAt\s*\)/);
-  assert.match(
-    notion,
-    /updateManagedBreed\(\s*existing\s*\.id,\s*payload,\s*SYNC_ACTOR,\s*existing\s*\.updatedAt\s*\)/,
-  );
-  assert.match(notion, /if\s*\(\s*mapping\s*&&\s*receipt\s*\.hash\s*===\s*contentHash\s*\)/);
-  assert.match(notion, /return\s*"unchanged"/);
+  assert.doesNotMatch(api, /notion-breed-sync|notion-breed-workcopy-sync/);
   assert.match(
     store,
     /new\s*Date\(\s*Math\s*\.max\(\s*Date\s*\.now\(\s*\),\s*previous\s*\+\s*1\s*\)\s*\)\s*\.toISOString\(\s*\)/,

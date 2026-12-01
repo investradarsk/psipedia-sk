@@ -67,7 +67,7 @@ test("step 9: articles, breeds and reviews keep the canonical editors and compac
   assert.match(article, /<EditorActionBar/);
   assert.match(breed, /<EditorWorkspace/);
   assert.match(breed, /hidePageTitle/);
-  assert.match(breed, /<AdminNotionProfileImportButton/);
+  assert.doesNotMatch(breed, /<AdminNotionProfileImportButton/);
   assert.match(reviews, /data-admin-content-module="reviews"/);
   assert.match(reviews, /<nav aria-labelledby="reviews-workspaces-title">/);
   assert.match(reviews, /<details className=\{styles\.notes\}/);

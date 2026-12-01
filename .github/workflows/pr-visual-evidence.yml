@@ -137,8 +137,6 @@ jobs:
             echo 'WEB_PUSH_ENABLED=false'
             echo 'FACEBOOK_IMAGE_PUBLISH_ENABLED=false'
             echo 'NOTION_ARTICLE_SYNC_ENABLED=false'
-            echo 'NOTION_DIRECTORY_SYNC_ENABLED=false'
-            echo 'NOTION_EVENT_SYNC_ENABLED=false'
             echo 'NOTION_FACEBOOK_IMAGES_SYNC_ENABLED=false'
             echo 'GEMINI_EXTERNAL_AGENT_ENABLED=false'
             echo 'GEMINI_EXTERNAL_AGENT_SCHEDULED_ENABLED=false'

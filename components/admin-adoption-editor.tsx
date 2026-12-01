@@ -1,10 +1,8 @@
 "use client";
 
-import { useAdminNotionSaveWarning } from "@/components/admin-notion-save-warning";
 
 import { AdminEditorSectionPager } from "@/components/admin-editor-section-pager";
 import { AdminRecordLifecycleActions } from "@/components/admin-record-lifecycle-actions";
-import { AdminHelpNotionStatus } from "@/components/admin-help-notion-status";
 import { useProfileEditorSectionPager } from "@/components/admin-profile-editor-section-pager";
 import { AdminEditorFooter } from "@/components/admin-editor-footer";
 import { AdminSharedEditorNavigation } from "@/components/admin-shared-editor-navigation";
@@ -58,7 +56,6 @@ const checked = (data: FormData, key: string) => data.get(key) === "on";
 export function AdminAdoptionEditor({ item, breeds, organizations, initialReview=null, automationSuggestions = [], returnHref = "/admin/adopcie" }: { item?: AdoptionDog; initialReview?:{reviewed:boolean;reviewedAt:string}|null; breeds: AdoptionAdminBreedOptionsResult; organizations: AdoptionAdminOrganizationOption[]; automationSuggestions?: CanonicalUpdateSuggestion[]; returnHref?: string }) {
   const router=useRouter();
   const [review,setReview]=useState(initialReview);
-  const notionSaveWarning = useAdminNotionSaveWarning();
   const [name, setName] = useState(item?.name ?? "");
   const [slug, setSlug] = useState(item?.slug ?? "");
   const [slugEdited, setSlugEdited] = useState(Boolean(item));
@@ -147,8 +144,6 @@ export function AdminAdoptionEditor({ item, breeds, organizations, initialReview
       return;
     }
     const submittedFormData = new FormData(event.currentTarget);
-    const lockWithSave = item && review && !review.reviewed && navigation.dirty ? await notionSaveWarning.choose() : false;
-    if (lockWithSave === null) return;
     const submittedRevision = navigation.getRevision();
     setSaving(true); setError(""); setMessage("");
     try {
@@ -172,7 +167,7 @@ export function AdminAdoptionEditor({ item, breeds, organizations, initialReview
       const response = await fetch(item ? `/api/admin/adoptions/${item.id}` : "/api/admin/adoptions", {
         method: item ? "PUT" : "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify(item ? { payload, expectedUpdatedAt: version, reviewOnSave:Boolean(review&&!review.reviewed&&lockWithSave) } : { payload }),
+        body: JSON.stringify(item ? { payload, expectedUpdatedAt: version } : { payload }),
       });
       const body = await response.json() as { item?: AdoptionDog; error?: string; review?:{reviewed:boolean;reviewedAt:string}|null };
       if (!response.ok || !body.item) throw new Error(body.error || "Adopčný profil sa nepodarilo uložiť.");
@@ -207,7 +202,7 @@ export function AdminAdoptionEditor({ item, breeds, organizations, initialReview
           onNavigate={setActiveAdoptionSection} layout="sidebar" mode="switch" ariaLabel="Sekcie editora adopcií" />
         <div className={styles.content} data-admin-profile-editor-content>
           <AdminFormFeedback message={message} error={error} pending={saving} className="admin-message" errorClassName="admin-message--error" />
-          {notionSaveWarning.dialog}
+
           <div className="admin-event-editor-grid"><div className="admin-event-fields">
       <AdminAutomationUpdateSuggestions initialSuggestions={automationSuggestions} onAccepted={applyAutomationUpdate} />
       <AdminEditorSection id="adoption-basics" className="admin-form-card admin-form-card--intro">
@@ -228,8 +223,7 @@ export function AdminAdoptionEditor({ item, breeds, organizations, initialReview
       </div>
     </AdminEditorSectionVisibility.Provider>
     {imageEditorOpen && mainImage && <ImageDisplayEditor src={mainImage} alt={name || "Pes na adopciu"} title={name} entityLabel="adopčného psa" thumbnailAspectRatio="4 / 3" thumbnail={thumbnailImageDisplay} detail={detailImageDisplay} onCancel={() => setImageEditorOpen(false)} onSave={(thumbnail, detail) => { navigation.markDirty(); setThumbnailImageDisplay(thumbnail); setDetailImageDisplay(detail); setImageEditorOpen(false); }} />}
-<AdminEditorFooter dirty={navigation.dirty} pending={saving} uploading={uploading || galleryUploading}
-      sync={<AdminHelpNotionStatus agenda="adoptions" recordId={item?.id} revision={syncRevision} />}>
+<AdminEditorFooter dirty={navigation.dirty} pending={saving} uploading={uploading || galleryUploading}>
       {item && <AdminRecordLifecycleActions kind="adoptions" recordId={item.id} status={persistedStatus} disabled={saving || uploading || galleryUploading} returnHref={returnHref} onUnpublished={(_next,updatedAt)=>{setStatus("DRAFT");setPersistedStatus("DRAFT");if(updatedAt)setVersion(updatedAt);}} />}
       <div className="admin-editor-actions"><Link href={returnHref}>Zrušiť</Link><button type="submit" disabled={saving || uploading || galleryUploading}>{saving ? "Ukladám…" : item ? "Uložiť zmeny" : "Vytvoriť psa"}</button></div>
     </AdminEditorFooter>

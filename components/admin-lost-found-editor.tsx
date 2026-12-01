@@ -1,10 +1,8 @@
 "use client";
 
-import { useAdminNotionSaveWarning } from "@/components/admin-notion-save-warning";
 
 import { AdminEditorSectionPager } from "@/components/admin-editor-section-pager";
 import { AdminRecordLifecycleActions } from "@/components/admin-record-lifecycle-actions";
-import { AdminHelpNotionStatus } from "@/components/admin-help-notion-status";
 import { useProfileEditorSectionPager } from "@/components/admin-profile-editor-section-pager";
 import { AdminEditorFooter } from "@/components/admin-editor-footer";
 import { AdminSharedEditorNavigation } from "@/components/admin-shared-editor-navigation";
@@ -84,7 +82,6 @@ const transitionLabel: Record<LostFoundStatus, string> = {
 export function AdminLostFoundEditor({ report, breeds, initialReview=null, automationSuggestions = [], returnHref = "/admin/stratene-najdene" }: { report?: AdminDogReport; initialReview?:{reviewed:boolean;reviewedAt:string}|null; breeds: BreedOption[]; automationSuggestions?: CanonicalUpdateSuggestion[]; returnHref?: string }) {
   const router=useRouter();
   const [review,setReview]=useState(initialReview);
-  const notionSaveWarning = useAdminNotionSaveWarning();
   const [state,setState]=useState(()=>initial(report)); const [syncRevision,setSyncRevision]=useState(0); const [saving,setSaving]=useState(false); const [uploading,setUploading]=useState(false); const [message,setMessage]=useState(""); const [error,setError]=useState(""); const formRef=useRef<HTMLFormElement|null>(null);
   const [galleryUploading, setGalleryUploading] = useState(false);
   const [imageEditorOpen, setImageEditorOpen] = useState(false);
@@ -116,8 +113,6 @@ export function AdminLostFoundEditor({ report, breeds, initialReview=null, autom
       setError("Vyplň alebo oprav: " + missing.label + ".");
       return;
     }
-    const lockWithSave = report && review && !review.reviewed && (navigation.dirty || status !== state.status) ? await notionSaveWarning.choose() : false;
-    if (lockWithSave === null) return;
     const submittedRevision = navigation.getRevision();
     mutationPendingRef.current = true;
     setSaving(true);setError("");setMessage("");
@@ -128,7 +123,7 @@ export function AdminLostFoundEditor({ report, breeds, initialReview=null, autom
         region:state.region,district:state.district,city:state.city,locationDescription:state.locationDescription,publicLatitude:state.publicLatitude||null,publicLongitude:state.publicLongitude||null,publicLocationPrecision:state.publicLocationPrecision,
         contactName:state.contactName||null,contactPhone:state.contactPhone||null,contactEmail:state.contactEmail||null,publicContactNote:state.publicContactNote,publicPhone:state.publicPhone,publicEmail:state.publicEmail,publicWebsiteUrl:state.publicWebsiteUrl,publicFacebookUrl:state.publicFacebookUrl,publicInstagramUrl:state.publicInstagramUrl,source:state.source,sourceUrl:state.sourceUrl||null,expiresAt:editedLocalInstant(state.expiresAt,report?lastPersistedStateRef.current.expiresAt:undefined),internalNote:state.internalNote,
       };
-      const res=await fetch(report?`/api/admin/lost-found/${report.id}`:"/api/admin/lost-found",{method:report?"PUT":"POST",headers:{"content-type":"application/json"},body:JSON.stringify(report?{...payload,expectedUpdatedAt:lastPersistedRevisionRef.current,reviewOnSave:Boolean(review&&!review.reviewed&&lockWithSave)}:payload)});
+      const res=await fetch(report?`/api/admin/lost-found/${report.id}`:"/api/admin/lost-found",{method:report?"PUT":"POST",headers:{"content-type":"application/json"},body:JSON.stringify(report?{...payload,expectedUpdatedAt:lastPersistedRevisionRef.current}:payload)});
       const data=await res.json() as {report?:AdminDogReport;error?:string;review?:{reviewed:boolean;reviewedAt:string}|null};
       if(!res.ok||!data.report)throw new Error(data.error||"Uloženie zlyhalo.");
       if(data.review){setReview(data.review);if(data.review.reviewed&&!review?.reviewed)router.refresh();}
@@ -190,7 +185,7 @@ export function AdminLostFoundEditor({ report, breeds, initialReview=null, autom
     <EditorUnsavedChangesGuard active={navigation.dirty} open={navigation.confirmOpen} onStay={navigation.stay} onDiscard={navigation.discard} allowNativeExitRef={navigation.allowNativeExitRef} />
     <AdminAutomationUpdateSuggestions initialSuggestions={automationSuggestions} onAccepted={applyAutomationUpdate} />
     <AdminFormFeedback message={message} error={error} pending={saving} className={styles.message} errorClassName={styles.error} />
-    {notionSaveWarning.dialog}
+
     <AdminEditorSectionVisibility.Provider value={{ activeId: activeLostFoundSection, mode: "switch" }}>
     <div className={styles.editorLayout} data-admin-profile-editor-layout data-admin-lost-found-editor-workspace>
       <AdminSharedEditorNavigation sections={LOST_FOUND_SECTIONS} activeId={activeLostFoundSection}
@@ -221,8 +216,7 @@ export function AdminLostFoundEditor({ report, breeds, initialReview=null, autom
     </AdminEditorSectionVisibility.Provider>
     {report && state.status === "ACTIVE" && publicHref && <AdminShareToFacebook title={state.dogName || state.breed || "Pes"} publicPath={publicHref} />}
     {imageEditorOpen && state.mainImage && <ImageDisplayEditor src={state.mainImage} alt={state.dogName||"Pes"} title={state.dogName} entityLabel="strateného alebo nájdeného psa" thumbnailAspectRatio="4 / 3" thumbnail={state.thumbnailImageDisplay} detail={state.detailImageDisplay} onCancel={()=>setImageEditorOpen(false)} onSave={(thumbnail,detail)=>{navigation.markDirty();setState(s=>({...s,thumbnailImageDisplay:thumbnail,detailImageDisplay:detail}));setImageEditorOpen(false)}}/>}
-<AdminEditorFooter dirty={navigation.dirty} pending={saving} uploading={uploading || galleryUploading}
-      sync={<AdminHelpNotionStatus agenda="lost-found" recordId={report?.id} revision={syncRevision} />}>
+<AdminEditorFooter dirty={navigation.dirty} pending={saving} uploading={uploading || galleryUploading}>
       {report && <AdminRecordLifecycleActions kind="lost-found" recordId={report.id} status={state.status} disabled={saving || uploading || galleryUploading} returnHref={returnHref} onUnpublished={()=>setState(current=>({...current,status:"DRAFT"}))} />}
       <div className={styles.actions}><Link className={styles.secondary} href={returnHref}>← Späť</Link><div><button type="submit" className={styles.primary} disabled={saving||uploading||galleryUploading}>{saving?"Ukladám…":report?"Uložiť":"Vytvoriť koncept"}</button>{report&&allowedTransitions.map((status)=><button key={status} type="button" className={status==="ACTIVE"?styles.primary:styles.secondary} disabled={saving||uploading||galleryUploading} onClick={()=>void save(status)}>{transitionLabel[status]}</button>)}</div></div></AdminEditorFooter>
   </form>;

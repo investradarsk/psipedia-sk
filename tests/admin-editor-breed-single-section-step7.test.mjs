@@ -52,7 +52,7 @@ test("all critical values and saves remain supported after repositioning", () =>
   assert.match(source, /<AdminSortableGallery/);
   assert.match(source, /<AdminDrawer/);
   assert.match(source, /<AdminGalleryDropzone/);
-  assert.match(source, /<AdminNotionProfileImportButton/);
+  assert.doesNotMatch(source, /<AdminNotionProfileImportButton/);
   assert.doesNotMatch(source, /<AdminBreedRelationGroup|<AdminBreedNotionExtras/);
   assert.equal((source.match(/value=\{form\.goodFor\}/g) ?? []).length, 1);
   assert.equal((source.match(/value=\{form\.consider\}/g) ?? []).length, 1);

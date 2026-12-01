@@ -1,4 +1,3 @@
-import { planDirectoryAdminReceipts, directoryFacetReceiptField } from "@/lib/notion-directory-admin-receipts";
 import { acknowledgeAdminPublication } from "@/lib/admin-record-lifecycle";
 import { DirectoryPublicationConflictError, publishDirectoryDraftByCas } from "@/lib/admin-directory-publication";
 import { env } from "cloudflare:workers";
@@ -10,10 +9,8 @@ import { DIRECTORY_FILTER_CONTRACT_VERSION, getDirectoryFilterDefinition, normal
 import { getAdminApiUser, unauthorizedAdminResponse, requireAdminMutation } from "@/lib/admin-auth";
 import { archiveManagedDirectoryProfile, getManagedDirectoryProfileById, isDirectoryProfileConflict, restoreManagedDirectoryProfile, setManagedDirectoryProfileReviewed, updateManagedDirectoryProfile, type ManagedDirectoryProfileInput } from "@/lib/directory-store";
 import { verifyDirectoryAddressSelection, verifyDirectoryNumberlessAddressSelection, verifyDirectoryNumberlessLocality } from "@/lib/directory-address-provider";
-import { breederEditedFields, mirrorBreederCategoryFiltersToNotion, mirrorTrainerTrustFieldsToNotion, mirrorPilotDirectoryMetadataFieldsToNotion, mirrorDirectoryMainImageToNotion, preserveLiveBreederFields, runNotionDirectorySyncSweep, completeDirectoryReviewedOwnerUnlock, mirrorDirectoryAdditionalCategoriesToNotion, savePilotDirectoryMetadataField, PILOT_DIRECTORY_METADATA_FIELDS, type PilotDirectoryMetadataField } from "@/lib/notion-directory-sync";
-import { changedTrainerTrustAdminFields, preserveUneditedTrainerTrust, TRAINER_TRUST_FIELDS, type TrainerTrustField } from "@/lib/notion-trainer-trust-fields";
-import { recordDirectoryNotionAlert } from "@/lib/directory-notion-sync-alerts";
-import { syncDirectoryReviewedWithNotion, type DirectoryReviewSyncResult } from "@/lib/directory-notion-reviewed-sync";
+import { preserveLiveBreederFields, saveDirectoryPublicMetadataField } from "@/lib/directory-store";
+import { preserveUneditedTrainerTrust, TRAINER_TRUST_FIELDS, type TrainerTrustField } from "@/lib/notion-trainer-trust-fields";
 import { parseDirectoryMainImageAction, directoryMainImageMatches } from "@/lib/directory-main-image-action";
 import { cleanupUnreferencedNotionUpload } from "@/lib/notion-sync-shared";
 import { BREEDER_NOTION_EDITORIAL_FIELDS, DIRECTORY_CONTACT_EDITORIAL_PATHS, type BreederEditorialField } from "@/lib/notion-breeder-field-events";
@@ -129,8 +126,7 @@ export async function PUT(request: Request, { params }: Props) {
       ...submittedBody
     } = rawBody;
     const fullProfileSave = rawFullProfileSave === true;
-    const reviewOnSave = rawReviewOnSave === true && fullProfileSave &&
-      (env as unknown as {NOTION_PROFILE_AUTHORITY_MODE?:string}).NOTION_PROFILE_AUTHORITY_MODE==="validated-text";
+    const reviewOnSave = rawReviewOnSave === true && fullProfileSave;
     // Full visible form is authoritative, but never overwrite a newer D1 revision.
     // Missing fields from an old/partially hydrated editor are NOT clears.
     if (fullProfileSave) {
@@ -262,11 +258,6 @@ export async function PUT(request: Request, { params }: Props) {
         ...scoped.editedPaths as BreederEditorialField[],
       ])];
     }
-    // An explicit owner save from the Contacts tab may re-confirm contact values
-    // already present in D1 but missing in Notion. This never expands the
-    // full-form D1 write or resynchronizes unrelated fields.
-    const confirmContactSync = rawConfirmContactSync === true && editedPaths !== null &&
-      submittedBody.category === before.category && before.status !== "archived";
     // An explicit empty contact field is a deletion, not an omitted field in
     // an old editor. Only whitelisted, expressly edited contacts qualify.
     const clearableContactKeys = new Set([
@@ -439,8 +430,6 @@ export async function PUT(request: Request, { params }: Props) {
       id, payload, user.email, before, db, {
         expectedUpdatedAt: before.updatedAt,
         reviewOnSave,
-        unifiedEditFields: (env as unknown as { NOTION_UNIFIED_FIELD_SYNC_ENABLED?: string }).NOTION_UNIFIED_FIELD_SYNC_ENABLED === "true"
-          ? (editedPaths ?? []) : undefined,
       },
     );
     if (!profile) return Response.json({
@@ -457,22 +446,19 @@ export async function PUT(request: Request, { params }: Props) {
       instagramUrl: body.instagramUrl ?? "",
     };
     const postD1Contacts = readDirectoryPublicContacts(profile.importData, profile.websiteUrl ?? "");
-    const contactLossBeforeNotion = directoryContactValueMismatches(expectedContactValues, {
+    const contactLossAfterSave = directoryContactValueMismatches(expectedContactValues, {
       websiteUrl: postD1Contacts.website, publicPhone: postD1Contacts.phone,
       publicEmail: postD1Contacts.email, facebookUrl: postD1Contacts.facebook,
       instagramUrl: postD1Contacts.instagram,
     });
-    if (contactLossBeforeNotion.length) {
-      console.error("DIRECTORY_CONTACT_PRESERVATION_FAILED_BEFORE_NOTION", id, contactLossBeforeNotion);
+    if (contactLossAfterSave.length) {
+      console.error("DIRECTORY_CONTACT_SAVE_MISMATCH", id, contactLossAfterSave);
       return Response.json({
         error: "Kontaktné údaje sa po uložení v D1 nezhodujú (" +
-          contactLossBeforeNotion.join(", ") +
-          "). Synchronizácia do Notionu bola zastavená. Obnov profil a skontroluj údaje.",
+          contactLossAfterSave.join(", ") +
+          "). Obnov profil a skontroluj údaje.",
       }, { status: 409, headers: { "cache-control": "no-store" } });
     }
-    const changedTrainerTrustFields = serviceFilterCategories.includes(before.category as ServiceFilterCategory)
-      ? changedTrainerTrustAdminFields(before, profile).filter(field => trainerTrustEditedPaths.includes(field))
-      : [];
     // Confirm the exact media URL and key committed by D1, independently
     // of the profile's other editorial fields. A failed or raced image update
     // must never return a misleading 200/"Uložené" response.
@@ -502,8 +488,6 @@ export async function PUT(request: Request, { params }: Props) {
     }
     const mainImageChanged = before.imageUrl !== profile.imageUrl ||
       before.imageKey !== profile.imageKey;
-    const additionalCategoriesChanged =
-      JSON.stringify(before.additionalCategories ?? []) !== JSON.stringify(profile.additionalCategories ?? []);
     if (submittedBody.additionalCategories !== undefined) {
       const expected = normalizeAdditionalDirectoryCategories(submittedBody.additionalCategories, profile.category);
       if (JSON.stringify(expected) !== JSON.stringify(profile.additionalCategories ?? []))
@@ -514,7 +498,6 @@ export async function PUT(request: Request, { params }: Props) {
     }
     // Pilot metadata stays separate from profile normalization and V3 relations.
     const metadataWarnings: string[] = [...optionalWarnings];
-    const changedPilotMetadata: Partial<Record<PilotDirectoryMetadataField, string>> = {};
     if ((isDirectoryEventPilotCategory(profile.category) || serviceFilterCategories.includes(profile.category as ServiceFilterCategory)) && rawPilotMetadataFields &&
         typeof rawPilotMetadataFields === "object" && !Array.isArray(rawPilotMetadataFields)) {
       const submitted = rawPilotMetadataFields as Record<string, unknown>;
@@ -526,171 +509,15 @@ export async function PUT(request: Request, { params }: Props) {
         // clears this one metadata field, not the rest of the profile.
         const value = (submitted[field] as string).trim();
         try {
-          profile = await savePilotDirectoryMetadataField({
-            database: db, profileId: id, category: profile.category, field, value,
-            adminReceiptActor: (env as unknown as { NOTION_UNIFIED_FIELD_SYNC_ENABLED?: string }).NOTION_UNIFIED_FIELD_SYNC_ENABLED === "true" ? user.email : undefined,
+          profile = await saveDirectoryPublicMetadataField({
+            database: db, profileId: id, category: profile.category, field, value, actor:user.email,
             expectedValue: typeof metadataOriginalValues?.[field] === "string"
               ? (metadataOriginalValues[field] as string).trim() : undefined,
           });
-          // The original six pilot properties have Notion mappings.
-          // Other public facts remain Admin/D1-owned until explicit schema
-          // parity is established; do not invent missing Notion properties.
-          if ((PILOT_DIRECTORY_METADATA_FIELDS as readonly string[]).includes(field)) {
-            changedPilotMetadata[field as PilotDirectoryMetadataField] = value;
-          }
         } catch (error) {
           console.error("DIRECTORY_PILOT_METADATA_ADMIN_SAVE_FAILED", id, field, error);
           metadataWarnings.push(field + ": zmena nebola uložená");
         }
-      }
-    }
-    // Record whether an edited contact already differs immediately after the
-    // canonical D1 save, before any Notion network round-trips. This separates
-    // a D1 persistence issue from a later incoming webhook overwriting a value.
-    // Log only field names, never the user's contact values.
-    const editedContactPaths = (editedPaths ?? []).filter(
-      (path): path is typeof DIRECTORY_CONTACT_EDITORIAL_PATHS[number] =>
-        (DIRECTORY_CONTACT_EDITORIAL_PATHS as readonly string[]).includes(path),
-    );
-    const beforeNotionContactProfile = editedContactPaths.length
-      ? await getManagedDirectoryProfileById(id, db) : null;
-    const contactMismatchesBeforeNotion = beforeNotionContactProfile
-      ? directoryEditedFieldMismatches({
-          submitted: payload,
-          persisted: beforeNotionContactProfile,
-          editedPaths: editedContactPaths,
-        }) : [];
-    if (contactMismatchesBeforeNotion.length) {
-      console.warn("DIRECTORY_CONTACT_D1_MISMATCH_BEFORE_NOTION", id, contactMismatchesBeforeNotion);
-    }
-    // Saving a profile never triggers a paid Google Places search.
-    // Only the just-saved linked profile is reconciled. This does not run an
-    // entire directory scan, trigger Services V3 or affect Facebook images.
-    // The canonical Admin save is not rolled back if Notion is unavailable;
-    // per-field failures are surfaced as pending; never claim a successful sync.
-    let notionFieldSync: "synced" | "unchanged" | "pending" | "disabled" | "unlinked" = "disabled";
-    const notionEnv = env as unknown as {
-      DB?: D1Database;
-      NOTION_TARGETED_ADMIN_WRITEBACK_ENABLED?: string;
-    };
-    if (notionEnv.NOTION_TARGETED_ADMIN_WRITEBACK_ENABLED === "true") {
-      if (!notionEnv.DB) {
-        notionFieldSync = "pending";
-      } else {
-        try {
-          const result = await runNotionDirectorySyncSweep({
-            database: notionEnv.DB,
-            bindings: env as Parameters<typeof runNotionDirectorySyncSweep>[0]["bindings"],
-            targetProfileId: id,
-            // The Admin editor sends its explicit dirty field IDs. Use those
-            // rather than re-inferring a change from legacy contact aliases:
-            // the canonical D1 value was already committed above.
-            breederAdminFields: isDirectoryFieldEventCategory(before.category)
-              ? [...new Set<BreederEditorialField>([
-                  ...(editedPaths ?? breederEditedFields(before, profile)),
-                  ...(confirmContactSync ? DIRECTORY_CONTACT_EDITORIAL_PATHS.filter(field =>
-                    typeof body[field] === "string" && Boolean(body[field]?.trim())) : []),
-                ])] : undefined,
-          });
-          notionFieldSync = !result.enabled || !result.schemaReady || result.failed ? "pending"
-            : result.pushedToNotion || result.pulledFromNotion ? "synced"
-            : result.unchanged ? "unchanged" : "unlinked";
-        } catch {
-          notionFieldSync = "pending";
-        }
-      }
-    }
-    if (confirmContactSync && ["pending", "disabled", "unlinked"].includes(notionFieldSync)) {
-      metadataWarnings.push("Kontakty sú uložené v Admine, ale prenos do Notionu nie je potvrdený.");
-    }
-    if (additionalCategoriesChanged) {
-      if (notionEnv.NOTION_TARGETED_ADMIN_WRITEBACK_ENABLED !== "true" || !notionEnv.DB) {
-        notionFieldSync = "pending";
-        metadataWarnings.push("Ďalšie kategórie sú v D1, ale Notion ich zatiaľ nepotvrdil.");
-      } else {
-        try {
-          await mirrorDirectoryAdditionalCategoriesToNotion({
-            database: notionEnv.DB,
-            bindings: env as Parameters<typeof mirrorDirectoryAdditionalCategoriesToNotion>[0]["bindings"],
-            profileId: id,
-          });
-          if (notionFieldSync !== "pending") notionFieldSync = "synced";
-        } catch (error) {
-          console.error("DIRECTORY_CATEGORIES_NOTION_WRITEBACK_FAILED", id,
-            error instanceof Error ? error.message : "UNKNOWN");
-          notionFieldSync = "pending";
-          metadataWarnings.push("Ďalšie kategórie sú v D1, ale prenos do Notionu čaká.");
-        }
-      }
-    }
-    if (mainImageChanged && notionEnv.NOTION_TARGETED_ADMIN_WRITEBACK_ENABLED !== "true") {
-      notionFieldSync = "pending";
-      metadataWarnings.push("Fotografia je uložená v Admine, ale okamžitý prenos do Notionu je vypnutý.");
-    }
-    if (mainImageChanged && notionEnv.NOTION_TARGETED_ADMIN_WRITEBACK_ENABLED === "true") {
-      if (!notionEnv.DB) {
-        notionFieldSync = "pending";
-        metadataWarnings.push("Fotografia je uložená, ale prenos jej URL do Notionu čaká.");
-      } else {
-        try {
-          await mirrorDirectoryMainImageToNotion({
-            database: notionEnv.DB,
-            bindings: env as Parameters<typeof mirrorDirectoryMainImageToNotion>[0]["bindings"],
-            profileId: id,
-          });
-          if (notionFieldSync !== "pending") notionFieldSync = "synced";
-        } catch (error) {
-          console.error("DIRECTORY_IMAGE_NOTION_WRITEBACK_FAILED", id, error);
-          notionFieldSync = "pending";
-          metadataWarnings.push("Fotografia je uložená, ale URL sa nepodarilo potvrdiť v Notione.");
-        }
-      }
-    }
-    if (serviceFilterCategories.includes(profile.category as ServiceFilterCategory) && changedTrainerTrustFields.length) {
-      if (notionEnv.NOTION_TARGETED_ADMIN_WRITEBACK_ENABLED === "true" && notionEnv.DB) {
-        try {
-          const mirrored = await mirrorTrainerTrustFieldsToNotion({
-            database: notionEnv.DB,
-            bindings: env as Parameters<typeof mirrorTrainerTrustFieldsToNotion>[0]["bindings"],
-            profileId: id, fields: changedTrainerTrustFields,
-          });
-          if (mirrored && notionFieldSync !== "pending" && notionFieldSync !== "unlinked") notionFieldSync = "synced";
-        } catch (error) {
-          console.error("TRAINER_TRUST_NOTION_WRITEBACK_FAILED", id, error);
-          metadataWarnings.push("Prenos overenia alebo odporúčania do Notionu sa nepodaril");
-          notionFieldSync = "pending";
-        }
-      } else {
-        metadataWarnings.push("Notion writeback je vypnutý; overenie a odporúčanie čakajú na prenos");
-        notionFieldSync = "pending";
-      }
-    }
-    if (Object.keys(changedPilotMetadata).length > 0) {
-      if (notionEnv.NOTION_TARGETED_ADMIN_WRITEBACK_ENABLED === "true" && notionEnv.DB) {
-        try {
-          const mirrored = await mirrorPilotDirectoryMetadataFieldsToNotion({
-            database: notionEnv.DB,
-            bindings: env as Parameters<typeof mirrorPilotDirectoryMetadataFieldsToNotion>[0]["bindings"],
-            profileId: id, changed: changedPilotMetadata,
-          });
-          if (mirrored && notionFieldSync !== "pending" && notionFieldSync !== "unlinked") notionFieldSync = "synced";
-        } catch (error) {
-          console.error("DIRECTORY_PILOT_METADATA_NOTION_WRITEBACK_FAILED", id, error);
-          metadataWarnings.push("Prenos ordinačných hodín alebo zdrojov do Notionu sa nepodaril");
-          notionFieldSync = "pending";
-        }
-      } else {
-        metadataWarnings.push("Notion writeback je vypnutý; metadata čakajú na prenos");
-        notionFieldSync = "pending";
-      }
-    }
-    if (notionEnv.DB && (isDirectoryFieldEventCategory(before.category) || changedTrainerTrustFields.length || mainImageChanged)) {
-      const edited = breederEditedFields(before, profile);
-      if (edited.length || confirmContactSync || changedTrainerTrustFields.length || Object.keys(changedPilotMetadata).length || mainImageChanged) {
-        const failed = ["pending", "disabled", "unlinked"].includes(notionFieldSync);
-        await recordDirectoryNotionAlert(notionEnv.DB, id, failed ? "pending" : "resolved",
-          failed ? "Zmena profilu je uložená v Admine, ale prenos do Notionu nie je potvrdený." : "",
-          "ADMIN_TO_NOTION");
       }
     }
     if (mainImageChanged && before.imageKey && before.imageKey !== profile.imageKey) {
@@ -699,29 +526,6 @@ export async function PUT(request: Request, { params }: Props) {
         (env as unknown as UploadBindings).BUCKET, before.imageKey);
     }
     await acknowledgeAdminPublication((env as unknown as {DB?:D1Database}).DB,"directory",id,profile.status);
-    // Trainer / breeder field-event writeback does not carry publication state.
-    // An owner-triggered publish must also run a separate id-only status mirror;
-    // never let a stale Notion concept silently override the canonical decision.
-    if (before.status !== "published" && profile.status === "published" &&
-        notionEnv.NOTION_TARGETED_ADMIN_WRITEBACK_ENABLED === "true") {
-      try {
-        const statusSync = await runNotionDirectorySyncSweep({
-          database: db,
-          bindings: env as Parameters<typeof runNotionDirectorySyncSweep>[0]["bindings"],
-          targetProfileId: id,
-          // Intentionally NO breederAdminFields: run the structural publication branch.
-        });
-        notionFieldSync = !statusSync.enabled || !statusSync.schemaReady || statusSync.failed
-          ? "pending" : statusSync.pushedToNotion || statusSync.unchanged ? "synced" : "pending";
-        if (notionFieldSync === "pending") {
-          metadataWarnings.push("Publikované v Admine; stav v Notione ešte nie je potvrdený.");
-        }
-      } catch (error) {
-        console.error("DIRECTORY_PUBLICATION_NOTION_WRITEBACK_FAILED", id, error);
-        notionFieldSync = "pending";
-        metadataWarnings.push("Publikovanie je uložené v Admine, ale prenos stavu do Notionu nie je potvrdený.");
-      }
-    }
     // Re-read persisted D1 after all metadata and provider side-effects; a stale
     // intermediate projection must never be reported as the final lifecycle.
     const saved = await getManagedDirectoryProfileById(id, db);
@@ -739,20 +543,6 @@ export async function PUT(request: Request, { params }: Props) {
       return Response.json({
         error: "V D1 sa nepotvrdili verejné údaje (" + unconfirmedPublicFacts.join(", ") +
           "). Iné časti profilu už môžu byť uložené; obnov profil a skontroluj ich.",
-      }, { status: 409, headers: { "cache-control": "no-store" } });
-    }
-    const finalContacts = readDirectoryPublicContacts(saved.importData, saved.websiteUrl ?? "");
-    const contactLossAfterNotion = directoryContactValueMismatches(expectedContactValues, {
-      websiteUrl: finalContacts.website, publicPhone: finalContacts.phone,
-      publicEmail: finalContacts.email, facebookUrl: finalContacts.facebook,
-      instagramUrl: finalContacts.instagram,
-    });
-    if (contactLossAfterNotion.length) {
-      console.error("DIRECTORY_CONTACT_PRESERVATION_FAILED_AFTER_NOTION", id, contactLossAfterNotion);
-      return Response.json({
-        error: "Po uložení boli niektoré kontakty nečakane zmenené (" +
-          contactLossAfterNotion.join(", ") +
-          "). Obnov profil; údaje nie sú bezpečne potvrdené.",
       }, { status: 409, headers: { "cache-control": "no-store" } });
     }
     // Validate the actual D1 result, never a successful HTTP call or a stale
@@ -793,8 +583,7 @@ export async function PUT(request: Request, { params }: Props) {
     if (unconfirmedEditorial.length || unconfirmedTrust.length) {
       const fields = [...unconfirmedEditorial, ...unconfirmedTrust];
       console.warn("DIRECTORY_FIELDS_D1_SAVE_NOT_CONFIRMED", id, fields, {
-        contactMismatchesBeforeNotion,
-        contactMismatchAfterNotion: unconfirmedEditorial.filter(
+        contactMismatch: unconfirmedEditorial.filter(
           path => (DIRECTORY_CONTACT_EDITORIAL_PATHS as readonly string[]).includes(path),
         ),
       });
@@ -803,7 +592,7 @@ export async function PUT(request: Request, { params }: Props) {
           fields.join(", ") + "). Obnov profil a zopakuj konkrétnu úpravu.",
       }, { status: 409, headers: { "cache-control": "no-store" } });
     }
-    return Response.json({ profile: saved, notionFieldSync, metadataWarnings },
+    return Response.json({ profile: saved, metadataWarnings },
       { headers: { "cache-control": "no-store" } });
   } catch (error) { return errorResponse(error); }
 }
@@ -862,24 +651,6 @@ export async function PATCH(request: Request, { params }: Props) {
       // The explicit Admin owner action may clear a prior inbound unpublish
       // guard only after the canonical status transition is confirmed.
       await acknowledgeAdminPublication(db, "directory", id, "published");
-      let notionFieldSync: "synced" | "pending" | "disabled" = "disabled";
-      const enabled = (env as unknown as {
-        NOTION_TARGETED_ADMIN_WRITEBACK_ENABLED?: string
-      }).NOTION_TARGETED_ADMIN_WRITEBACK_ENABLED === "true";
-      if (enabled) {
-        try {
-          const result = await runNotionDirectorySyncSweep({
-            database: db,
-            bindings: env as Parameters<typeof runNotionDirectorySyncSweep>[0]["bindings"],
-            targetProfileId: id,
-          });
-          notionFieldSync = !result.enabled || !result.schemaReady || result.failed
-            ? "pending" : result.pushedToNotion || result.unchanged ? "synced" : "pending";
-        } catch (error) {
-          console.error("DIRECTORY_PUBLICATION_TARGETED_SYNC_FAILED", id, error);
-          notionFieldSync = "pending";
-        }
-      }
       const profile = await getManagedDirectoryProfileById(id, db);
       if (!profile || profile.status !== "published" ||
           profile.slug !== fields.expectedSlug ||
@@ -887,7 +658,7 @@ export async function PATCH(request: Request, { params }: Props) {
         return Response.json({ error: "Zmena publikovania sa v databáze nepotvrdila. Obnov profil." },
           { status: 409 });
       }
-      return Response.json({ profile, notionFieldSync }, { headers: { "cache-control": "no-store" } });
+      return Response.json({ profile }, { headers: { "cache-control": "no-store" } });
     }
     if (body.action === "set-inline-editorial") {
       // Quick edit is deliberately NOT the full PUT payload: it may change
@@ -918,56 +689,18 @@ export async function PATCH(request: Request, { params }: Props) {
       }
       const db = (env as unknown as { DB?: D1Database }).DB;
       if (!db) return Response.json({ error: "Databáza nie je dostupná." }, { status: 503 });
-      const breederBefore = await getManagedDirectoryProfileById(id, db);
       const previousTime = Date.parse(typed.expectedUpdatedAt);
       const now = new Date(Math.max(Date.now(), Number.isFinite(previousTime) ? previousTime + 1 : 0)).toISOString();
       const statement = db.prepare(`UPDATE directory_profiles
         SET name=?1,excerpt=?2,updated_at=?3,updated_by=?4
         WHERE id=?5 AND updated_at=?6 AND status IN ('draft','published')
         RETURNING id`).bind(name, excerpt, now, user.email, id, typed.expectedUpdatedAt);
-      const unified = (env as unknown as { NOTION_UNIFIED_FIELD_SYNC_ENABLED?: string }).NOTION_UNIFIED_FIELD_SYNC_ENABLED === "true";
-      const receipt = unified ? planDirectoryAdminReceipts(db, {
-        id, expectedRevision: typed.expectedUpdatedAt, nextRevision: now, editor: user.email,
-        fields: ["name", "excerpt"],
-      }) : { before: [], after: [] };
-      const updated = receipt.before.length
-        ? (await db.batch<{ id: number }>([...receipt.before, statement, ...receipt.after]))[receipt.before.length]?.results?.[0]
-        : await statement.first<{ id: number }>();
+      const updated = await statement.first<{ id: number }>();
       if (!updated) {
         return Response.json({ error: "Profil sa zmenil alebo je archivovaný. Obnov tabuľku." }, { status: 409 });
       }
       const profile = await getManagedDirectoryProfileById(id);
-      // Match the existing domain PUT's targeted, failure-tolerant Notion sync.
-      let notionFieldSync: "synced" | "unchanged" | "pending" | "disabled" | "unlinked" = "disabled";
-      const notionEnv = env as unknown as { DB?: D1Database; NOTION_TARGETED_ADMIN_WRITEBACK_ENABLED?: string };
-      if (notionEnv.NOTION_TARGETED_ADMIN_WRITEBACK_ENABLED === "true") {
-        try {
-          const result = await runNotionDirectorySyncSweep({
-            database: db,
-            bindings: env as Parameters<typeof runNotionDirectorySyncSweep>[0]["bindings"],
-            targetProfileId: id,
-            // Inline edits must have the same immediate per-field writeback for
-            // *all ten* Directory categories as the full editor PUT.
-            breederAdminFields: breederBefore && isDirectoryFieldEventCategory(breederBefore.category) && profile
-              ? breederEditedFields(breederBefore, profile) : undefined,
-          });
-          notionFieldSync = !result.enabled || !result.schemaReady || result.failed ? "pending"
-            : result.pushedToNotion || result.pulledFromNotion ? "synced"
-            : result.unchanged ? "unchanged" : "unlinked";
-        } catch {
-          notionFieldSync = "pending";
-        }
-      }
-      if (profile && breederBefore && notionEnv.DB && isDirectoryFieldEventCategory(profile.category)) {
-        const edited = breederEditedFields(breederBefore, profile);
-        if (edited.length) {
-          const failed = ["pending", "disabled", "unlinked"].includes(notionFieldSync);
-          await recordDirectoryNotionAlert(notionEnv.DB, id, failed ? "pending" : "resolved",
-            failed ? "Rýchla úprava je uložená v Admine, ale prenos do Notionu nie je potvrdený." : "",
-            "ADMIN_TO_NOTION");
-        }
-      }
-      return Response.json({ profile, notionFieldSync }, { headers: { "cache-control": "no-store" } });
+      return Response.json({ profile }, { headers: { "cache-control": "no-store" } });
     }
     if (body.action === "set-category-filters") {
       const patch = (body as { filterPatch?: unknown }).filterPatch;
@@ -1021,42 +754,9 @@ export async function PATCH(request: Request, { params }: Props) {
           values: normalizedValues,
           updatedAt: now, actor: user.email,
         });
-        // The revision CAS and only the changed filter rows commit together.
-        const receipt = (env as unknown as { NOTION_UNIFIED_FIELD_SYNC_ENABLED?: string }).NOTION_UNIFIED_FIELD_SYNC_ENABLED === "true"
-          ? planDirectoryAdminReceipts(db, { id, expectedRevision: row.updated_at, nextRevision: now,
-              editor: user.email, fields: [], structured: Object.keys(normalizedValues).map(field => directoryFacetReceiptField(row.category, field)) })
-          : { before: [], after: [] };
-        const results = await db.batch([
-          ...receipt.before, canonical, ...mirror.map(item=>db.prepare(item.sql).bind(...item.bindings)),
-          ...receipt.after,
-        ]);
-        if (!(results[receipt.before.length]?.results?.[0] as {id?:number}|undefined)?.id)
+        const results=await db.batch([canonical,...mirror.map(item=>db.prepare(item.sql).bind(...item.bindings))]);
+        if (!(results[0]?.results?.[0] as {id?:number}|undefined)?.id)
           return Response.json({ error: "Údaje profilu sa medzičasom zmenili. Obnovte stránku." }, { status: 409 });
-      }
-      // Category filters are a separate structured channel from free-text
-      // services and the canonical Services V3 catalog.
-      let notionFieldSync: "synced" | "unchanged" | "pending" | "disabled" = "disabled";
-      if (isDirectoryFieldEventCategory(row.category) && Object.keys(requested.updates).length) {
-        const bindings = env as Parameters<typeof mirrorBreederCategoryFiltersToNotion>[0]["bindings"];
-        const enabled = (env as unknown as { NOTION_TARGETED_ADMIN_WRITEBACK_ENABLED?: string }).NOTION_TARGETED_ADMIN_WRITEBACK_ENABLED === "true";
-        if (enabled) {
-          try {
-            const changed = await mirrorBreederCategoryFiltersToNotion({
-              database: db, bindings, profileId: id, fields: Object.keys(requested.updates),
-            });
-            notionFieldSync = changed ? "synced" : "unchanged";
-          } catch (error) {
-            console.error("DIRECTORY_NOTION_FACET_WRITEBACK_FAILED", id, error);
-            notionFieldSync = "pending";
-          }
-        }
-        if (notionFieldSync === "disabled" || notionFieldSync === "pending") {
-          await recordDirectoryNotionAlert(db, id, "pending",
-            "Výberové kategóriové filtre sú uložené v Admine, ale ich prenos do Notionu nie je potvrdený.",
-            "ADMIN_TO_NOTION");
-        } else {
-          await recordDirectoryNotionAlert(db, id, "resolved", "", "ADMIN_TO_NOTION");
-        }
       }
       // Confirm only the just-saved SQL values; an explicit "unknown" remains
       // a real choice, while null means that single SQL row was deleted.
@@ -1082,7 +782,7 @@ export async function PATCH(request: Request, { params }: Props) {
       if (!confirmedProfile) return Response.json({
         error: "Profil po zápise kategóriových filtrov nie je dostupný.",
       }, { status: 409, headers: { "cache-control": "no-store" } });
-      return Response.json({ profile: confirmedProfile, notionFieldSync },
+      return Response.json({ profile: confirmedProfile },
         { headers: { "cache-control": "no-store" } });
     }
     if (body.action === "set-reviewed") {
@@ -1093,8 +793,6 @@ export async function PATCH(request: Request, { params }: Props) {
       if (!database) {
         return Response.json({ error: "Databáza nie je dostupná." }, { status: 503 });
       }
-      // A previously reviewed profile stays SQL-locked on uncheck. Only a
-      // verified current D1 -> mapped Notion full export can clear pending.
       const profile = await setManagedDirectoryProfileReviewed(
         id, body.reviewed, user.email, new Date(), database,
       );
@@ -1102,34 +800,7 @@ export async function PATCH(request: Request, { params }: Props) {
         return Response.json({ error: "Profil sa nenašiel." }, { status: 404 });
       }
 
-      let notionReviewSync: DirectoryReviewSyncResult | "pending" = "disabled";
-      const state = !body.reviewed ? await database.prepare(
-        "SELECT unlock_pending FROM directory_profile_review_state WHERE profile_id=?",
-      ).bind(id).first<{ unlock_pending: number }>() : null;
-      try {
-        if (!body.reviewed && Number(state?.unlock_pending) === 1) {
-          const unlock = await completeDirectoryReviewedOwnerUnlock({
-            database,
-            bindings: env as Parameters<typeof completeDirectoryReviewedOwnerUnlock>[0]["bindings"],
-            profileId: id,
-          });
-          notionReviewSync = unlock === "unlocked" ? "pushed" : "pending";
-        } else {
-          // Checked profiles mirror ONLY the checkbox while editorial data
-          // remains locked. Never let a Notion failure undo a D1 review.
-          notionReviewSync = await syncDirectoryReviewedWithNotion({
-            database,
-            bindings: env as Parameters<typeof syncDirectoryReviewedWithNotion>[0]["bindings"],
-            profileId: id,
-          });
-        }
-      } catch (error) {
-        notionReviewSync = "pending";
-        console.warn("DIRECTORY_REVIEW_NOTION_WRITEBACK_PENDING", id,
-          error instanceof Error ? error.message : String(error));
-      }
-      const confirmed = await getManagedDirectoryProfileById(id, database);
-      return Response.json({ profile: confirmed ?? profile, notionReviewSync });
+      return Response.json({ profile });
     }
     if (body.action !== "restore") return Response.json({ error: "Nepodporovaná lifecycle akcia." }, { status: 400 });
     const profile = await restoreManagedDirectoryProfile(id, user.email);
@@ -1137,7 +808,7 @@ export async function PATCH(request: Request, { params }: Props) {
   } catch (error) {
     if (error instanceof Error && error.message === "DIRECTORY_PARTNER_MANAGED_REVIEW_LOCK") {
       return Response.json({
-        error: "Tento profil spravuje partner. Notion synchronizáciu možno odomknúť až po odobratí jeho prístupu.",
+        error: "Tento profil spravuje partner. Kontrolu možno zrušiť až po odobratí jeho prístupu.",
       }, { status: 409, headers: { "cache-control": "no-store" } });
     }
     return Response.json({ error: error instanceof Error ? error.message : "Profil sa nepodarilo obnoviť." }, { status: 400 });

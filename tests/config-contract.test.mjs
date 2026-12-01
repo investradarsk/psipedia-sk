@@ -107,71 +107,18 @@ test("enabled Notion article sync requires token and exact data source", () => {
   assert.equal(result.notionArticleSyncEnabled, true);
 });
 
-test("enabled Notion breed sync requires token and exact breed data source", () => {
-  assert.throws(
-    () => validateRuntimeEnvironment(
-      { NOTION_BREED_SYNC_ENABLED: "true" },
-      { profile: "runtime" },
-    ),
-    (error) => error instanceof ConfigurationError
-      && error.missing.includes("NOTION_API_TOKEN")
-      && error.missing.includes("NOTION_BREEDS_DATA_SOURCE_ID"),
-  );
-
-  const result = validateRuntimeEnvironment(
-    {
-      NOTION_BREED_SYNC_ENABLED: "true",
-      NOTION_API_TOKEN: "secret-test-token",
-      NOTION_BREEDS_DATA_SOURCE_ID: "2054d277-2e1b-45b5-aeb6-b1a5dcdf2db2",
-    },
-    { profile: "runtime" },
-  );
-  assert.equal(result.notionBreedSyncEnabled, true);
-});
-
-test("enabled Notion event sync requires token and exact event data source", () => {
-  assert.throws(
-    () => validateRuntimeEnvironment(
-      { NOTION_EVENT_SYNC_ENABLED: "true" },
-      { profile: "runtime" },
-    ),
-    (error) => error instanceof ConfigurationError
-      && error.missing.includes("NOTION_API_TOKEN")
-      && error.missing.includes("NOTION_EVENTS_DATA_SOURCE_ID"),
-  );
-
-  const result = validateRuntimeEnvironment(
-    {
-      NOTION_EVENT_SYNC_ENABLED: "true",
-      NOTION_API_TOKEN: "secret-test-token",
-      NOTION_EVENTS_DATA_SOURCE_ID: "76d9ccde-5816-422c-bcfe-863ab69db080",
-    },
-    { profile: "runtime" },
-  );
-  assert.equal(result.notionEventSyncEnabled, true);
-});
-
-
-test("enabled Notion directory sync requires token and exact directory data source", () => {
-  assert.throws(
-    () => validateRuntimeEnvironment(
-      { NOTION_DIRECTORY_SYNC_ENABLED: "true" },
-      { profile: "runtime" },
-    ),
-    (error) => error instanceof ConfigurationError
-      && error.missing.includes("NOTION_API_TOKEN")
-      && error.missing.includes("NOTION_DIRECTORY_DATA_SOURCE_ID"),
-  );
-
-  const result = validateRuntimeEnvironment(
-    {
-      NOTION_DIRECTORY_SYNC_ENABLED: "true",
-      NOTION_API_TOKEN: "secret-test-token",
-      NOTION_DIRECTORY_DATA_SOURCE_ID: "84e0664c-ca47-405f-9d54-31b20287bc8c",
-    },
-    { profile: "runtime" },
-  );
-  assert.equal(result.notionDirectorySyncEnabled, true);
+test("retired profile sync flags do not require Notion credentials or enable profile transfers", () => {
+  const result = validateRuntimeEnvironment({
+    NOTION_BREED_SYNC_ENABLED: "true",
+    NOTION_EVENT_SYNC_ENABLED: "true",
+    NOTION_EVENTS_HELP_BIDIRECTIONAL_SYNC_ENABLED: "true",
+    NOTION_DIRECTORY_SYNC_ENABLED: "true",
+    NOTION_ESHOP_SYNC_ENABLED: "true",
+  }, { profile: "runtime" });
+  assert.equal(result.notionArticleSyncEnabled, false);
+  assert.equal("notionBreedSyncEnabled" in result, false);
+  assert.equal("notionEventSyncEnabled" in result, false);
+  assert.equal("notionDirectorySyncEnabled" in result, false);
 });
 
 test("CI-only local auth path accepts isolated test PII crypto material", () => {

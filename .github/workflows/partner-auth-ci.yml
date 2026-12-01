@@ -125,7 +125,7 @@ jobs:
         run: npm run test:partner-auth
       - name: Partner LOST/FOUND intake cutover and privacy regressions
         run: node --experimental-strip-types --experimental-loader ./tests/admin-events-loader.mjs --test tests/partner-intake-step2.test.mjs tests/partner-intake-step3.test.mjs tests/partner-intake-step4.test.mjs tests/partner-intake-step5.test.mjs tests/partner-intake-step6.test.mjs tests/partner-intake-step7.test.mjs tests/partner-intake-step8.test.mjs
-      - name: Partner review lock and Notion checkbox regressions
+      - name: Partner review ownership and retired synchronization regressions
         run: node --experimental-strip-types --test tests/admin-events-help-reviewed-lock.test.mjs tests/notion-events-help-reviewed-mirror.test.mjs
       - name: Partner admin search, paging and loading regression tests
         run: node --experimental-strip-types --experimental-loader ./tests/admin-events-loader.mjs --test tests/partner-admin-search.test.mjs

@@ -14,7 +14,7 @@ test("organization inline summary reuses protected canonical API and never edits
   assert.match(api, /Object\.keys\(fields\)\.length !== 2/);
   assert.match(api, /\["name", "shortDescription"\]/);
   assert.match(api, /updateOrganizationInlineSummaryFromAdmin/);
-  assert.match(api, /agenda: "organizations"/);
+  assert.doesNotMatch(api, /agenda: "organizations"/);
   assert.match(api, /invalidateVersionedPublicHtmlCacheUrl/);
   assert.match(writer, /export async function updateOrganizationInlineSummaryFromAdmin/);
   assert.match(writer, /WHERE id=\? AND updated_at=\? AND status IN \('DRAFT','PUBLISHED'\)/);
@@ -56,7 +56,7 @@ test("lost-found name quick edit preserves moderation, private data and updates 
   assert.match(api, /requireAdminMutation\(request, \{ strictProvenance: true \}\)/);
   assert.match(api, /Object\.keys\(input\)\.length !== 3/);
   assert.match(api, /input\.action !== "set-inline-dog-name"/);
-  assert.match(api, /agenda: "lost-found"/);
+  assert.doesNotMatch(api, /agenda: "lost-found"/);
   assert.match(store, /export async function updateAdminDogReportInlineName/);
   assert.match(store, /before\.status === "ARCHIVED"/);
   assert.match(store, /before\.duplicate_of_id !== null/);

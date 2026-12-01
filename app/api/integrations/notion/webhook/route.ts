@@ -1,7 +1,6 @@
 import { env } from "cloudflare:workers";
 import { verifyNotionWebhook, UUID, EVENT_TYPES, type NotionWebhookEvent as WebhookEvent } from "@/lib/notion-webhook-contract";
 import { enqueueNotionWebhook } from "@/lib/notion-webhook-inbox";
-import { DIRECTORY_FIELD_EVENT_CATEGORIES } from "@/lib/notion-directory-field-event-scope";
 import { dispatchNotionPageChange, type WebhookBindings } from "@/lib/notion-webhook-dispatch";
 
 export { dispatchNotionPageChange } from "@/lib/notion-webhook-dispatch";
@@ -105,73 +104,6 @@ export async function POST(request: Request) {
       return new Response(null, { status: 503 });
     }
   }
-  // The existing breeder/trainer fast path also covers the three audited
-  // service categories. Only known, already-linked profiles dispatch inline.
-  // Failed/time-limited transfers retain the durable minute-queue retry below.
-  try {
-    // Reuse the same category register as the per-field sync engine.
-    // Every existing linked Directory category gets the identical inline path.
-    const placeholders = DIRECTORY_FIELD_EVENT_CATEGORIES.map(() => "?").join(",");
-    const breeder = await bindings.DB.prepare(
-      "SELECT dp.id FROM directory_notion_sync dns " +
-      "JOIN directory_profiles dp ON dp.id=dns.directory_profile_id " +
-      "WHERE dns.notion_page_id=? AND dp.category IN (" + placeholders + ") LIMIT 1",
-    ).bind(data.entity!.id, ...DIRECTORY_FIELD_EVENT_CATEGORIES).first<{ id: number }>();
-    if (breeder) {
-      const result = await dispatchNotionPageChange(data, bindings);
-      // Structured, value-free evidence for a specific Directory profile.
-      // Success here proves dispatch returned, not that an unrelated old
-      // profile-wide error or Services V3 relation was reconciled.
-      console.info(JSON.stringify({
-        event: "directory_notion_webhook",
-        profileId: breeder.id,
-        outcome: result,
-        changedPropertyCount: data.data?.updated_properties?.length ?? 0,
-      }));
-      if (result === "processed" || result === "metadata-only" || result === "ignored") {
-        return Response.json({ received: true, result }, { status: 200 });
-      }
-    }
-  } catch {
-    // A remote outage or concurrent edit is retried by the existing durable inbox.
-    console.error("notion_breeder_immediate_dispatch_deferred");
-  }
-
-  // A signed, explicit property edit to an already-linked breed can be
-  // applied immediately, exactly like the mapped directory fast path above.
-  // Never assume the page belongs to a breed: the dispatcher re-fetches
-  // Notion and verifies its data source and canonical profile identity.
-  // The old and 60-field adapters remain mutually exclusive.
-  if (data.type === "page.properties_updated" &&
-      data.data?.updated_properties?.length) {
-    try {
-      const workCopy = bindings.NOTION_BREED_WORKCOPY_SYNC_ENABLED === "true";
-      const mapping = workCopy
-        ? await bindings.DB.prepare(
-          "SELECT breed_id FROM breed_notion_workcopy_links " +
-          "WHERE replace(lower(work_notion_page_id),'-','')=replace(lower(?),'-','') "+
-          "AND status='ACTIVE' LIMIT 1",
-        ).bind(data.entity!.id).first<{ breed_id: number }>()
-        : bindings.NOTION_BREED_SYNC_ENABLED === "true"
-          ? await bindings.DB.prepare(
-            "SELECT breed_id FROM breed_notion_sync " +
-            "WHERE notion_page_id=? LIMIT 1",
-          ).bind(data.entity!.id).first<{ breed_id: number }>()
-          : null;
-      if (mapping) {
-        const result = await dispatchNotionPageChange(data, bindings);
-        if (result === "processed" || result === "metadata-only" ||
-            result === "ignored") {
-          return Response.json({ received: true, result }, { status: 200 });
-        }
-      }
-    } catch {
-      // Keep the signed property event in the durable inbox when the
-      // per-field sync or D1 query is temporarily unavailable.
-      console.error("notion_breed_immediate_dispatch_deferred");
-    }
-  }
-
   try {
     await enqueueNotionWebhook(bindings.DB, data, body);
     return Response.json({ received: true, result: "queued" }, { status: 200 });

@@ -141,13 +141,12 @@ test("read parity never mistakes empty/unknown NULL SQL slots for verified value
 
 test("production detail uses canonical SQL, historical preview is read-only",()=>{
  const store=read("lib/breed-store.ts");
- const writer=read("lib/notion-breed-workcopy-direct-field.ts");
  const preview=read("lib/breed-sql-v2-preview.ts");
  const bridge=read("lib/breed-sql-v2-bridge.mjs");
  assert.match(store,/const readSelect=breedSqlPrimaryProjection\(select\)/);
  assert.doesNotMatch(store,/await compareBreedSqlV2Detail\(/);
  assert.match(store,/breedSqlV2FullSnapshotStatements\(database,id,value\)/);
- assert.match(writer,/summarizeBreedSqlV2Write\(input.field,input.value\)/);
+ assert.doesNotMatch(store,/notion-breed-workcopy-direct-field/);
  assert.match(preview,/if\(!breedSqlV2CompareEnabled\(bindings\)\) return/);
  assert.match(preview,/SELECT \* FROM breed_fci_standard/);
  assert.match(preview,/SELECT \* FROM breed_editorial_text/);

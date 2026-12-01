@@ -2,11 +2,6 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
-import { isDirectoryAdminWritebackEcho } from "../lib/directory-notion-echo.ts";
-import {
-  BREEDER_NOTION_EDITORIAL_FIELDS, breederApplyNotionChanges,
-  breederNotionChangedFields, breederReadPath,
-} from "../lib/notion-breeder-field-events.ts";
 import { normalizeManagedDirectoryProfileInput, buildManagedDirectoryProfileUpdateStatement } from "../lib/directory-store.ts";
 import { readDirectoryPublicContacts } from "../lib/directory-profile-metadata.ts";
 import { overlayDirectorySqlContacts } from "../lib/directory-sql-contacts.ts";
@@ -61,20 +56,10 @@ test("Ten categories: explicit blank removes only its own contacts and keeps ind
   }
 });
 
-test("Notion echo for exact previously acknowledged Admin revision never reimports into D1", () => {
-  assert.equal(isDirectoryAdminWritebackEcho(
-    "2026-11-16T06:45:05.000Z", "2026-11-16T06:45:05.000Z", true), true);
-  assert.equal(isDirectoryAdminWritebackEcho(
-    "2026-11-16T06:45:06.000Z", "2026-11-16T06:45:05.000Z", true), false);
-  assert.equal(isDirectoryAdminWritebackEcho(
-    "2026-11-16T06:45:05.000Z", "2026-11-16T06:45:05.000Z", false), false);
-  assert.equal(isDirectoryAdminWritebackEcho(null, "2026-11-16T06:45:05.000Z", true), false);
-});
 
 test("Only one D1 writer for full form: no implicit field diff and no second clear SQL", () => {
   const admin = readFileSync("app/api/admin/directory/[id]/route.ts", "utf8");
   const editor = readFileSync("components/admin-directory-editor.tsx", "utf8");
-  const notion = readFileSync("lib/notion-directory-sync.ts", "utf8");
   assert.match(editor, /querySelector<HTMLInputElement>/);
   assert.match(editor, /\.\.\.submittedContacts,/);
   assert.match(admin, /fullProfileSave && isDirectoryFieldEventCategory\(before\.category\)/);
@@ -84,8 +69,7 @@ test("Only one D1 writer for full form: no implicit field diff and no second cle
   assert.match(admin, /const safeOptionalFields = preserveUntouchedDirectoryContacts/);
   assert.match(admin, /fullProfileSave \? fullContactPaths : editedPaths/);
   assert.match(admin, /directoryContactValueMismatches\(expectedContactValues/);
-  assert.match(notion, /isDirectoryAdminWritebackEcho\(/);
-  assert.match(notion, /UPDATE directory_notion_sync SET notion_last_edited_time = \?/);
+  assert.doesNotMatch(admin, /notion-directory-sync|queueDirectoryNotion/);
 });
 
 test("Real SQLite canonical UPDATE: Save all Test, change Facebook only, retain other four, then clear email", async () => {
@@ -149,47 +133,5 @@ test("Real SQLite canonical UPDATE: Save all Test, change Facebook only, retain 
   }
 });
 
-test("A signed Notion phone-only change preserves the other four saved D1 contacts", () => {
-  const current = {
-    name: "Pazúrikovo", description: "Keep existing description",
-    websiteUrl: "Test", publicPhone: "Test", publicEmail: "Test",
-    facebookUrl: "Test", instagramUrl: "Test",
-    seo: { title: "Keep title" },
-  };
-  const fromNotion = {
-    ...current, publicPhone: "Test123", websiteUrl: "",
-    publicEmail: "", facebookUrl: "", instagramUrl: "",
-    description: "", seo: { title: "" },
-  };
-  const properties = {
-    "Telefón": { id: "phone-field" },
-    "E-mail": { id: "email-field" },
-  };
-  const signed = breederNotionChangedFields(properties, ["phone-field"]);
-  assert.deepEqual(signed, ["publicPhone"]);
-  assert.deepEqual(breederApplyNotionChanges(current, fromNotion, signed),
-    { ...current, publicPhone: "Test123" });
-});
 
-test("Acknowledged Admin timestamp must NOT hide a genuine signed Notion edit", () => {
-  const source = readFileSync("lib/notion-directory-sync.ts", "utf8");
-  assert.match(source, /isDirectoryAdminWritebackEcho\(/);
-  assert.match(source, /const changedIds = input\.breederWebhookPropertyIds \?\? \[\]/);
-  assert.match(source, /const paths = breederNotionChangedFields\(page\.properties, changedIds\)/);
-  assert.match(source, /const fromNotion = notionSnapshot\(page\)/);
-  assert.match(source, /const fromD1 = profileSnapshot\(profile\)/);
-  assert.match(source, /const editorialOnly = changedIds\.every\(id => editorialIds\.has\(id\)\)/);
-  assert.match(source, /if \(editorialOnly && unchangedSignedValues\) return "unchanged"/);
-  assert.match(source, /return syncBreederEvent\(\{/);
 
-  const d1 = { publicPhone: "Test", facebookUrl: "Test" };
-  const notionSame = { publicPhone: "Test", facebookUrl: "Test" };
-  const notionChanged = { publicPhone: "Test123", facebookUrl: "Test" };
-  const signedPhone = ["publicPhone"];
-  const unchanged = (notion) => signedPhone.every(path =>
-    JSON.stringify(breederReadPath(notion, path)) ===
-    JSON.stringify(breederReadPath(d1, path)));
-  assert.equal(unchanged(notionSame), true, "our own echo can be ignored");
-  assert.equal(unchanged(notionChanged), false, "same-revision new value cannot be ignored");
-  assert.equal(Object.keys(BREEDER_NOTION_EDITORIAL_FIELDS).includes("publicPhone"), true);
-});

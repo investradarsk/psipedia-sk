@@ -1,8 +1,7 @@
 import { assertProfilePublicationIdentity } from "./publication-readiness-v3.ts";
 import { findProfileDuplicate } from "./profile-duplicate-review.ts";
-import { requireProfileMediaProof, profileMediaCanonicalValue, type VerifiedProfileMedia } from "./notion-profile-owned-media.ts";
-import { commitEshopV2AdminEdit, type EshopV2Field } from "./notion-eshop-v2-contract.ts";
-import { nextHelpV2Revision } from "./notion-help-v2-admin-receipts.ts";
+import { nextAdminEditRevision } from "./admin-edit-revision.ts";
+import { reviewOnSaveStatements } from "./admin-review-on-save.ts";
 import { env } from "cloudflare:workers";
 import type { EshopRatingField, EshopRatingInput } from "@/lib/eshop-rating-domain";
 
@@ -267,7 +266,6 @@ export async function updateManagedEshop(
   reviewOnSave=false,
 ): Promise<ManagedEshop | null> {
   if (!Number.isSafeInteger(id) || id <= 0) return null;
-  if(reviewOnSave&&unifiedExpectedRevision===undefined)throw Error("ESHOP_REVIEW_REQUIRES_REVISION");
   const db = getEshopDatabase(database);
   const current = await getManagedEshopById(id, db);
   if (!current) return null;
@@ -283,7 +281,7 @@ export async function updateManagedEshop(
   const logoKey = typeof input.logoKey === "string" && input.logoKey.trim() ? input.logoKey.trim().slice(0, 500) : null;
   const focusTags = normalizeEshopFocusTags(input.focusTags);
   const status = input.status === "published" || input.status === "archived" ? input.status : "draft";
-  const now = unifiedExpectedRevision===undefined?new Date().toISOString():nextHelpV2Revision(unifiedExpectedRevision);
+  const now = unifiedExpectedRevision===undefined?new Date().toISOString():nextAdminEditRevision(unifiedExpectedRevision);
   await assertProfilePublicationIdentity(db,"eshops",current.status,status,{name,slug,websiteUrl},id);
   const publishedAt = status === "published" ? (current.publishedAt ?? now) : current.publishedAt;
 
@@ -299,13 +297,11 @@ export async function updateManagedEshop(
       logoUrl,logoKey,JSON.stringify(focusTags),status,now,publishedAt,actor,
       ...(unifiedExpectedRevision===undefined?[]:[unifiedExpectedRevision]),
     );
-    if(unifiedExpectedRevision!==undefined)await commitEshopV2AdminEdit(db,statement,{
-      id,expectedRevision:unifiedExpectedRevision,nextRevision:now,editor:actor,
-      companionStatements:reviewOnSave?[
-        db.prepare("INSERT OR IGNORE INTO admin_entity_reviews(entity_type,entity_id,reviewed_at,reviewed_by) SELECT \'ESHOP\',id,?,? FROM managed_eshops WHERE id=? AND updated_at=?").bind(now,actor,id,now),
-        db.prepare("SELECT CASE WHEN EXISTS(SELECT 1 FROM admin_entity_reviews WHERE entity_type=\'ESHOP\' AND entity_id=?) THEN 1 ELSE json_extract(\'ESHOP_REVIEW_LOCK_FAILED\',\'$\') END").bind(id),
-      ]:[],
-    });else await statement.run();
+    const saved=reviewOnSave
+      ? (await db.batch([statement,...reviewOnSaveStatements(db,{type:"ESHOP",id,revision:now,actor})]))[0]
+      : await statement.run();
+    if(unifiedExpectedRevision!==undefined&&saved.meta.changes!==1)
+      throw new EshopRatingError("E-shop sa medzičasom zmenil. Obnov stránku.",409,"ESHOP_CONFLICT");
   } catch (error) {
     if (String(error).toLowerCase().includes("unique")) {
       throw new EshopRatingError("E-shop s rovnakou adresou profilu už existuje.", 409, "ESHOP_SLUG_CONFLICT");
@@ -327,7 +323,7 @@ export async function updateManagedEshopInline(
   input: { name: string; websiteUrl: string; expectedUpdatedAt: string },
   actor: string,
   database?: D1Database,
-  recordUnifiedReceipt=false,
+  _recordUnifiedReceipt=false,
 ): Promise<ManagedEshop> {
   if (!Number.isSafeInteger(id) || id <= 0) {
     throw new EshopRatingError("Neplatné ID e-shopu.", 400, "INVALID_ESHOP");
@@ -344,13 +340,13 @@ export async function updateManagedEshopInline(
     throw new EshopRatingError("Chýba platná verzia e-shopu.", 400, "INVALID_VERSION");
   }
   const db = getEshopDatabase(database);
-  const now = recordUnifiedReceipt?nextHelpV2Revision(input.expectedUpdatedAt):new Date().toISOString();
+  const now = nextAdminEditRevision(input.expectedUpdatedAt);
   const statement = db.prepare(`
     UPDATE managed_eshops
     SET name=?,website_url=?,updated_at=?,updated_by=?
     WHERE id=? AND updated_at=?
   `).bind(name, websiteUrl, now, actor, id, input.expectedUpdatedAt);
-  const result=recordUnifiedReceipt?await commitEshopV2AdminEdit(db,statement,{id,expectedRevision:input.expectedUpdatedAt,nextRevision:now,editor:actor}):await statement.run();
+  const result=await statement.run();
   if (!result.meta.changes) {
     throw new EshopRatingError("E-shop sa medzičasom zmenil. Obnov stránku.", 409, "ESHOP_CONFLICT");
   }
@@ -403,49 +399,4 @@ export async function createManagedEshop(
     }
     throw error;
   }
-}
-
-/** Validated field-only write, never a full-profile or ratings mutation. */
-export async function updateEshopV2NotionField(input:{
-  database:D1Database;id:number;pageId:string;revision:string;field:EshopV2Field;value:unknown;
-  logo?:{imageUrl:string|null;imageKey:string|null};
-  mediaProof?:VerifiedProfileMedia;
-  authorityReservation?: import("./notion-unified-field-transfer.ts").FieldReservation;
-}) {
-  const {database,id,pageId,revision,field,value}=input;
-  let assignments:string, args:unknown[];
-  switch(field){
-    case "name": assignments="name=?";args=[normalizedText(value,"Názov",160)];break;
-    case "websiteUrl": assignments="website_url=?";args=[normalizedUrl(value,"Web e-shopu")];break;
-    case "description": assignments="description=?";args=[normalizedOptionalText(value,"Popis",3000)];break;
-    case "sourceUrl": assignments="source_url=?";args=[normalizedUrl(value,"Zdroj")];break;
-    case "focusTags": {
-      const tags=normalizeEshopFocusTags(value);
-      if(JSON.stringify(tags)!==JSON.stringify(value))throw Error("ESHOP_V2_TAGS_NORMALIZATION_REVIEW");
-      assignments="focus_tags_json=?";args=[JSON.stringify(tags)];break;
-    }
-    case "logoUrl": {
-      if(!input.logo)throw Error("ESHOP_V2_LOGO_PREPARATION_REQUIRED");
-      const logo=normalizedOptionalUrl(input.logo.imageUrl,"Logo");
-      const expected=input.authorityReservation?.profileAuthority?profileMediaCanonicalValue(requireProfileMediaProof("eshops",value,input.mediaProof)):value;
-      if((logo?.startsWith("/")?"https://psipedia.sk"+logo:logo??"")!==expected||(input.authorityReservation?.profileAuthority&&input.logo.imageKey!==input.mediaProof?.key))throw Error("ESHOP_V2_LOGO_NORMALIZATION_REVIEW");
-      assignments="logo_url=?,logo_key=?";args=[logo,input.logo.imageKey];break;
-    }
-    default:throw Error("ESHOP_V2_PROTECTED_FIELD");
-  }
-  if(field!=="focusTags"&&field!=="logoUrl"&&(typeof args[0]!=="string"||args[0].replace(/\r\n?/g,"\n").trim()!==value))
-    throw Error("ESHOP_V2_NORMALIZATION_REVIEW");
-  const authority=input.authorityReservation?.profileAuthority===true;
-  const guard=authority
-    ? " AND NOT EXISTS(SELECT 1 FROM admin_entity_reviews WHERE entity_type='ESHOP' AND entity_id=managed_eshops.id)"+
-      " AND NOT EXISTS(SELECT 1 FROM admin_record_tombstones WHERE kind='eshops' AND record_id=managed_eshops.id)"+
-      " AND NOT EXISTS(SELECT 1 FROM notion_unified_manual_fence WHERE agenda='eshops' AND entity_id=CAST(managed_eshops.id AS TEXT))"+
-      " AND EXISTS(SELECT 1 FROM notion_unified_field_state WHERE agenda='eshops' AND entity_id=CAST(managed_eshops.id AS TEXT) AND notion_page_id=? AND field_key=? AND version=? AND status='PENDING')"
-    : "";
-  const result=await database.prepare("UPDATE managed_eshops SET "+assignments+",updated_at=?,updated_by=? "+
-    "WHERE id=? AND updated_at=? AND status<>'archived' "+
-    "AND EXISTS(SELECT 1 FROM eshop_notion_sync WHERE eshop_id=managed_eshops.id AND notion_page_id=?)"+guard)
-    .bind(...args,nextHelpV2Revision(revision),"notion-eshop-sync@psipedia.sk",id,revision,pageId,
-      ...(authority?[input.authorityReservation!.identity.pageId,input.authorityReservation!.identity.field,input.authorityReservation!.version]:[])).run();
-  if(result.meta.changes!==1)throw Error("ESHOP_V2_WRITE_CONFLICT");
 }

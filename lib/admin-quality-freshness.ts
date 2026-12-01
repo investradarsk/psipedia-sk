@@ -1,6 +1,6 @@
 import { HELP_ADMIN_DOMAIN_SQL } from "./help-admin-query.ts";
 import { qualityTodayInSlovakia } from "./data-quality-tavily-query.ts";
-import { manualMappingEditorHref } from "./notion-manual-transfer-mapping.ts";
+import { adminProfileEditorHref } from "./admin-profile-editor-href.ts";
 
 /** Read-only review reminders. Age is not proof of stale data, and
  * editorial lock ownership is not proof of external source verification. */
@@ -40,7 +40,7 @@ export async function loadFreshnessOverview(db:D1Database,agenda:string,page=1,n
    if(spec.id!==selected)return {agenda:spec.id,counts:totals,items:[],hasMore:false,page:1};
    const rows=await db.prepare(sql+"SELECT id,name,status,checked_at,reason FROM classified WHERE reason IN ('unknown','due') ORDER BY CASE reason WHEN 'unknown' THEN 0 ELSE 1 END,julianday(checked_at),id LIMIT 26 OFFSET ?4").bind(...args,(safePage-1)*25).all<Row>();
    if(!rows.success||!Array.isArray(rows.results))throw Error("FRESHNESS_UNAVAILABLE");
-   const items=rows.results.slice(0,25).map(row=>({...row,href:spec.id==="articles"?"/admin/clanky/"+row.id:manualMappingEditorHref(spec.id,row.id)}));
+   const items=rows.results.slice(0,25).map(row=>({...row,href:spec.id==="articles"?"/admin/clanky/"+row.id:adminProfileEditorHref(spec.id,row.id)}));
    return {agenda:spec.id,counts:totals,items,hasMore:rows.results.length>25,page:safePage};
   }catch{return {agenda:spec.id,counts:null,items:[],hasMore:false,page:safePage};}
  }));

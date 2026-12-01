@@ -13,7 +13,7 @@ const partnerNewForm = read("components/partner-new-profile-form.tsx");
 const publicCard = read("components/directory-card.tsx");
 const publicList = read("components/directory-page.tsx");
 const publicDetail = read("components/directory-profile-detail.tsx");
-const notion = read("lib/notion-directory-sync.ts");
+const directoryRoute = read("app/api/admin/directory/[id]/route.ts");
 const directoryDiff = read("lib/data-automation-directory-diff.ts");
 const automationApply = read("lib/data-automation-apply.ts");
 const enrichment = read("lib/data-automation-enrichment-template.ts");
@@ -46,8 +46,8 @@ test("D/E public directory card, listing and detail contain no system online bad
   }
 });
 
-test("G Notion DIRECTORY sync neither reads nor writes Online property", () => {
-  assert.doesNotMatch(notion, /propertyCheckbox\(page, "Online"\)|"Online": checkbox|profile\.online|desired\.online/);
+test("G Directory Admin does not invoke removed Notion sync", () => {
+  assert.doesNotMatch(directoryRoute, /notion-directory-sync|runNotionDirectorySyncSweep/);
 });
 
 test("H automation DIRECTORY schemas cannot propose or apply online", () => {

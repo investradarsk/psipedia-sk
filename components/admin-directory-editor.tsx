@@ -1,13 +1,10 @@
 "use client";
 
-import { useAdminNotionSaveWarning } from "@/components/admin-notion-save-warning";
 
 import { AdminEditorSectionPager } from "@/components/admin-editor-section-pager";
 import { AdminRecordLifecycleActions } from "@/components/admin-record-lifecycle-actions";
 import { useProfileEditorSectionPager } from "@/components/admin-profile-editor-section-pager";
-import { AdminEditorSyncReceipt, AdminEditorSyncStatus } from "@/components/admin-editor-sync-status";
 import { AdminEditorFooter } from "@/components/admin-editor-footer";
-import { AdminNotionProfileImportButton } from "@/components/admin-notion-profile-import-button";
 import { AdminEditorToolFrame } from "@/components/admin-editor-tool-frame";
 import { AdminSharedEditorNavigation } from "@/components/admin-shared-editor-navigation";
 import { AdminEditorSectionVisibility } from "@/components/admin-editor-section-visibility";
@@ -329,12 +326,10 @@ export function AdminDirectoryEditor({
   const navigateDirectoryPager = useProfileEditorSectionPager(currentDirectorySection, chooseDirectorySection);
   const formRef = useRef<HTMLFormElement>(null);
   const [saving, setSaving] = useState(false);
-  const [lastNotionReceipt, setLastNotionReceipt] = useState<string>();
   const savePendingRef = useRef(false);
   const [uploading, setUploading] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
-  const notionSaveWarning = useAdminNotionSaveWarning();
   const [formDirty, setFormDirtyState] = useState(false);
   const formEditRevisionRef = useRef(0);
   const setFormDirty = (next: boolean) => {
@@ -426,9 +421,6 @@ export function AdminDirectoryEditor({
     // Match Events: controlled native text fields own their value.
     // Compare the current React form against the last confirmed D1 snapshot.
     // No Lexical hydration, blur race, or auxiliary "edited" flag.
-    const reviewOnSave = profileAuthority && profile && !reviewed && !partnerOwner && (formDirty || nextStatus !== status)
-      ? await notionSaveWarning.choose() : false;
-    if (reviewOnSave === null) return;
     const submittedExcerpt = excerpt;
     const submittedDescription = description;
     const submittedRevision = formEditRevisionRef.current;
@@ -443,9 +435,6 @@ export function AdminDirectoryEditor({
         : null;
       // For legacy clients, a Contacts-tab save may explicitly reconfirm contacts.
       // Contact writes require their own interaction receipt, even on full saves.
-      // An explicit Contacts-tab reconfirmation may mirror non-empty values.
-      const confirmContactSync = Boolean(profile && category === profile.category &&
-        currentDirectorySection === "directory-contacts" && editedContactsRef.current.size === 0);
       const breederBaseline = breederSaveBaselineRef.current;
       const contactOriginal = readDirectoryPublicContacts(
         breederBaseline?.importData, breederBaseline?.websiteUrl ?? "",
@@ -550,7 +539,6 @@ export function AdminDirectoryEditor({
           // overwriting changes made in D1 while this editor was open.
           ...(profile ? {
             fullProfileSave: true,
-            reviewOnSave,
             expectedUpdatedAt: breederBaseline?.updatedAt ?? profile.updatedAt,
             contactEditedFields,
             contactOriginalValues,
@@ -566,7 +554,6 @@ export function AdminDirectoryEditor({
             },
             explicitlyClearedContacts,
           } : {}),
-          ...(confirmContactSync ? { confirmContactSync: true } : {}),
           ...(category === "treneri" ? { trainerServicesText } : {}),
           ...(trainerServicesEdited !== undefined ? { trainerServicesEdited } : {}),
           ...(trainerTrustEditedPaths.length ? { trainerTrustEditedPaths } : {}),
@@ -602,7 +589,6 @@ export function AdminDirectoryEditor({
       const data = await response.json() as { profile?: ManagedDirectoryProfile; error?: string; metadataWarnings?: string[]; notionFieldSync?: string };
       if (!response.ok || !data.profile) throw new Error(data.error || "Profil sa nepodarilo uložiť.");
       let confirmedProfile = data.profile;
-      let recoveredPublicationNotionState: string | undefined;
       // A successful full-form save may return an unconfirmed draft during a
       // concurrent Notion/metadata update. Never claim success from its HTTP
       // status. Re-read D1, then retry ONLY the owner-requested status with a
@@ -635,13 +621,12 @@ export function AdminDirectoryEditor({
             }),
           });
           const publishData = await publishResponse.json() as {
-            profile?: ManagedDirectoryProfile; error?: string; notionFieldSync?: string;
+            profile?: ManagedDirectoryProfile; error?: string; 
           };
           if (!publishResponse.ok || !publishData.profile) {
             throw new Error(publishData.error || "Publikovanie sa nepodarilo potvrdiť. Obnov profil.");
           }
           confirmedProfile = publishData.profile;
-          recoveredPublicationNotionState = publishData.notionFieldSync;
         } else {
           throw new Error("Stav profilu sa súbežne zmenil. Obnov editor.");
         }
@@ -661,12 +646,6 @@ export function AdminDirectoryEditor({
       // produce a false failure even while the public profile shows the new URL.
       const unconfirmedWebsite = Boolean(breederChangedPaths?.includes("websiteUrl") &&
         (data.profile.websiteUrl ?? "").trim() !== submittedContacts.websiteUrl.trim());
-      const pendingNotionFields = Boolean(
-        ((profile || breederChangedPaths?.length || confirmContactSync) &&
-          ["pending", "disabled", "unlinked"].includes(data.notionFieldSync ?? "")) ||
-        (recoveredPublicationNotionState &&
-          ["pending", "disabled", "unlinked"].includes(recoveredPublicationNotionState))
-      );
       // A committed D1 save is always successful independently of Notion.
       // Report any actual Notion pending state separately from D1 validation.
       // Write only explicit facet changes through the authenticated, CAS-protected endpoint.
@@ -774,18 +753,17 @@ export function AdminDirectoryEditor({
         editedContactsRef.current.clear();
         setFormDirty(false);
       }
-      setLastNotionReceipt(pendingNotionFields ? "pending" : undefined);
       setStatus(savedProfile.status);
       setReviewed(Boolean(savedProfile.reviewed || partnerOwner));
       setReviewedAt(savedProfile.reviewedAt ?? "");
       setMessage(hasNewerEdits
         ? "Predchádzajúce úpravy boli uložené. Novšie zmeny sú stále neuložené."
         : (nextStatus === "published" ? "Profil je publikovaný v adresári." : "Koncept je bezpečne uložený.") +
-          (data.metadataWarnings?.length || unconfirmedWebsite || pendingNotionFields
+          (data.metadataWarnings?.length || unconfirmedWebsite
             ? " Upozornenia: " + [
                 ...(data.metadataWarnings ?? []),
                 ...(unconfirmedWebsite ? ["Verejný web sa po uložení líši od hodnoty v databáze."] : []),
-                ...(pendingNotionFields ? ["Zmena je uložená v Admine, ale prenos do Notionu zatiaľ nie je potvrdený."] : []),
+
               ].join("; ") : ""));
       if (!profile) setCreatedProfileHref(`/admin/adresar/${data.profile.id}?vytvorene=1`);
     } catch (saveError) {
@@ -807,22 +785,12 @@ export function AdminDirectoryEditor({
       });
       const data = await response.json() as {
         profile?: ManagedDirectoryProfile;
-        notionReviewSync?: string;
         error?: string;
       };
       if (!response.ok || !data.profile) throw new Error(data.error || "Stav kontroly sa nepodarilo uložiť.");
-      setLastNotionReceipt(undefined);
       setReviewed(Boolean(data.profile.reviewed));
       setReviewedAt(data.profile.reviewedAt ?? "");
-      setMessage(
-        data.notionReviewSync === "pending"
-          ? data.profile.reviewed
-            ? "Profil je v D1 uzamknutý. Prenos checkboxu do Notionu čaká na potvrdenie."
-            : "Kontrola je v Admine zrušená. Notion zostáva zablokovaný, kým sa nepotvrdí obnova údajov z D1."
-          : data.profile.reviewed
-            ? "Profil je odkontrolovaný a synchronizácia s Notionom je vypnutá."
-            : "Kontrola bola zrušená a synchronizácia s Notionom je opäť povolená.",
-      );
+      setMessage(data.profile.reviewed ? "Profil je odkontrolovaný." : "Kontrola bola zrušená.");
     } catch (reviewError) {
       setError(reviewError instanceof Error ? reviewError.message : "Stav kontroly sa nepodarilo uložiť.");
     } finally {
@@ -941,7 +909,7 @@ export function AdminDirectoryEditor({
   const categoryInfo = getDirectoryCategory(category);
   return (
     <form ref={formRef} inert={saving} aria-busy={saving} data-directory-profile-id={profile?.id ?? ""} data-admin-directory-editor noValidate data-hydrated="false" data-admin-form-system="v4" className={`admin-event-editor admin-directory-editor ${styles.editor}`} onSubmit={(event) => { event.preventDefault(); void save(status === "published" ? "published" : "draft"); }}>
-      {notionSaveWarning.dialog}
+
       <AdminEditorSectionVisibility.Provider value={{ activeId: currentDirectorySection, mode: "switch" }}>
 
       <div className={styles.editorTopline} data-admin-editor-navigation-container>
@@ -964,8 +932,7 @@ export function AdminDirectoryEditor({
           <details className={styles.secondaryTools} data-admin-directory-secondary-tools>
             <summary>Ďalšie nástroje</summary>
             <div className={styles.secondaryToolsContent}>
-              {profile && <AdminNotionProfileImportButton scope="directory" profileId={profile.id}
-                dirty={formDirty} disabled={saving || uploading || galleryBusy} />}
+
               <AdminActionButton variant="secondary" onClick={() => setAdvancedOpen(true)}>Pokročilé a SEO</AdminActionButton>
             </div>
           </details>
@@ -1410,7 +1377,7 @@ export function AdminDirectoryEditor({
       </AdminEditorSectionVisibility.Provider>
       <AdminEditorFooter dirty={formDirty} pending={saving} uploading={uploading || galleryBusy}
         activityLabel={reviewSaving ? "Mením stav kontroly…" : undefined}
-        sync={profile && reviewed ? <AdminEditorSyncStatus state="disabled" label="Pozastavená · odkontrolovaný profil" /> : <AdminEditorSyncReceipt status={lastNotionReceipt} scope="Posledné uloženie profilu" />}>
+      >
       <div className="admin-editor-actions">
         <div><Link href={returnHref}>← Späť na adresár</Link></div>
         <div>

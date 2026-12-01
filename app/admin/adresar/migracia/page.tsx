@@ -1,6 +1,6 @@
 import { env } from "cloudflare:workers";
 import { auditProfileDuplicates, profileDuplicateAgendas, type ProfileDuplicateAgenda } from "@/lib/profile-duplicate-review";
-import { manualMappingEditorHref } from "@/lib/notion-manual-transfer-mapping";
+import { adminProfileEditorHref } from "@/lib/admin-profile-editor-href";
 import Link from "next/link";
 import { Suspense } from "react";
 import { AdminShell } from "@/components/admin-shell";
@@ -30,7 +30,7 @@ async function AuditResults() {
       <p>
         <strong>Pozor:</strong> Zhoda názvu, webu ani telefónu automaticky
         neznamená totožnú prevádzku. Najprv porovnaj adresu, pobočku,
-        recenzie, služby a Notion väzby. Žiadne údaje sa tu nemenia.
+        recenzie, služby a existujúce väzby v D1. Žiadne údaje sa tu nemenia.
       </p>
       {audit.candidates.length === 0 && <p>V tomto behu sa nenašli kandidáti.</p>}
       <div style={{ display: "grid", gap: 12 }}>
@@ -81,7 +81,7 @@ async function OtherAgendaAudits(){
       {audit.pairs.length>0?<div className="admin-table-scroll"><table className="admin-table">
       <thead><tr><th>Názov</th><th>Záznamy</th><th>Dôvod</th></tr></thead>
       <tbody>{audit.pairs.map(pair=><tr key={pair.a+":"+pair.b}><td>{pair.name}</td><td>{[pair.a,pair.b].map(id=>{
-        const href=manualMappingEditorHref(agenda,id);return <span key={id}>{href?<Link href={href} prefetch={false}>#{id}</Link>:"#"+id}{" "}</span>;
+        const href=adminProfileEditorHref(agenda,id);return <span key={id}>{href?<Link href={href} prefetch={false}>#{id}</Link>:"#"+id}{" "}</span>;
       })}</td><td>{pair.reason}</td></tr>)}</tbody></table></div>:<p>V tomto rozsahu sa nenašli kandidáti.</p>}</>:<p>Kontrola sa nepodarila; nejde o nulu duplicít.</p>}
     </details>)}
   </div>;

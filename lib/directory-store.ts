@@ -1,6 +1,7 @@
 import { assertProfilePublicationIdentity } from "./publication-readiness-v3.ts";
-import { planDirectoryAdminReceipts } from "./notion-directory-admin-receipts.ts";
-import type { BreederEditorialField } from "./notion-breeder-field-events.ts";
+import { breederPreserveUneditedFields, type BreederEditorialField } from "./notion-breeder-field-events.ts";
+import { isDirectoryPublicMetadataField, readDirectoryPublicMetadataValue } from "./directory-public-facts";
+import { approvedDirectoryFactSqlSlot, planDirectory0170FactSqlMirror } from "./directory-0170-editorial-sql-mirror";
 import { retryTransientPublicRead } from "@/lib/public-read-retry";
 import { overlayDirectorySqlContacts } from "./directory-sql-contacts";
 import { planDirectory0173EditorialSqlMirror } from "./directory-0173-editorial-sql-mirror";
@@ -44,7 +45,7 @@ import {
   directoryPublicFacetSql,
   type DirectoryPublicFacets,
 } from "@/lib/directory-public-filters";
-import { serviceFilterCategories } from "@/lib/directory-filter-contract";
+import { serviceFilterCategories, type ServiceFilterCategory } from "@/lib/directory-filter-contract";
 import {loadResolvedServiceDefinitions} from "./service-catalog-resolved";
 import {canonicalPublicProfileServices,type PublicServiceChoice} from "./service-catalog-public-profile-services";
 import {loadServiceProfileMembership} from "./service-catalog-profile-membership";
@@ -2205,9 +2206,6 @@ export async function updateManagedDirectoryProfile(
       value:payload.trainerServicesText,
     }),
   ];
-  const receipt = guard?.unifiedEditFields && guard.expectedUpdatedAt
-    ? planDirectoryAdminReceipts(database, { id, expectedRevision: guard.expectedUpdatedAt, nextRevision: now, editor: editorEmail, fields: [...guard.unifiedEditFields, ...(payload.additionalCategories !== undefined ? ["additionalCategories" as const] : [])] })
-    : { before: [], after: [] };
   const reviewOnSave = guard?.reviewOnSave === true;
   const reviewStatements = reviewOnSave ? [
     directory0173ReviewCasGuardStatement(database),
@@ -2221,7 +2219,7 @@ export async function updateManagedDirectoryProfile(
     directory0173ReviewCasGuardStatement(database),
   ] : [];
   let row: DirectoryProfileRow | null;
-  if (reviewOnSave || payload.additionalCategories !== undefined || editorialMirror.length > 0 || presentationMirror.length > 0 || receipt.before.length > 0) {
+  if (reviewOnSave || payload.additionalCategories !== undefined || editorialMirror.length > 0 || presentationMirror.length > 0) {
     // Owner-submitted category changes commit relational SQL in the SAME
     // D1 transaction. An omitted field must never clear SQL membership.
     // The initial UPDATE is the authority/CAS and the planner fails closed
@@ -2235,15 +2233,13 @@ export async function updateManagedDirectoryProfile(
         actor: editorEmail,
       });
     const responses = await database.batch([
-      ...receipt.before,
       canonicalStatement,
       ...reviewStatements,
       ...mirror.map(item => database.prepare(item.sql).bind(...item.bindings)),
       ...editorialMirror.map(item => database.prepare(item.sql).bind(...item.bindings)),
       ...presentationMirror.map(item => database.prepare(item.sql).bind(...item.bindings)),
-      ...receipt.after,
     ]);
-    row = (responses[receipt.before.length]?.results?.[0] ?? null) as DirectoryProfileRow | null;
+    row = (responses[0]?.results?.[0] ?? null) as DirectoryProfileRow | null;
   } else {
     row = await canonicalStatement.first<DirectoryProfileRow>();
   }
@@ -2388,10 +2384,6 @@ export async function setManagedDirectoryProfileReviewed(
     "WHERE p.id=? LIMIT 1",
   ).bind(id).first<{ id: number; updated_at: string; reviewed_at: string | null; unlock_pending: number | null }>();
   if (!row) return null;
-  // A previously reviewed profile must remain locked while its current SQL
-  // snapshot is being exported to the mapped Notion page. Retries stay pending.
-  const pendingUnlock = !reviewed &&
-    (Boolean(row.reviewed_at?.trim()) || Number(row.unlock_pending) === 1);
   if (!reviewed) {
     const manager = await database.prepare(`
       SELECT 1 AS active FROM partner_resources r
@@ -2428,8 +2420,7 @@ export async function setManagedDirectoryProfileReviewed(
       updated_by=excluded.updated_by
   `).bind(
     reviewed ? timestamp : null, reviewed ? editorEmail : null,
-    pendingUnlock ? 1 : 0,
-    pendingUnlock ? timestamp : null, pendingUnlock ? editorEmail : null,
+    0, null, null,
     timestamp, editorEmail, id, timestamp,
   );
   const responses = await database.batch([
@@ -2659,3 +2650,89 @@ export async function deleteDirectoryInquiry(id: number) {
   return row ? rowToInquiry(row) : null;
 }
 
+
+
+/** Preserve fields absent from an older partial Admin save using the current D1 profile. */
+export function preserveLiveBreederFields(live:ManagedDirectoryProfile,submitted:ManagedDirectoryProfileInput,edited:readonly BreederEditorialField[]):ManagedDirectoryProfileInput {
+  const contacts=readDirectoryPublicContacts(live.importData,live.websiteUrl??"");
+  const snapshot={...live,websiteUrl:contacts.website,publicPhone:contacts.phone,publicEmail:contacts.email,facebookUrl:contacts.facebook,instagramUrl:contacts.instagram};
+  const preserved=breederPreserveUneditedFields(submitted as Record<string,unknown>,snapshot as unknown as Record<string,unknown>,edited) as ManagedDirectoryProfileInput;
+  return live.category==="treneri"?{...preserved,services:live.services}:preserved;
+}
+
+export async function saveDirectoryPublicMetadataField(input: {
+  database: D1Database;
+  profileId: number;
+  category: string;
+  field: string;
+  value: string;
+  expectedValue?: string;
+  actor: string;
+}): Promise<ManagedDirectoryProfile> {
+  if (!(serviceFilterCategories as readonly string[]).includes(input.category) ||
+      !isDirectoryPublicMetadataField(input.field))
+    throw new Error("DIRECTORY_PILOT_METADATA_SCOPE_INVALID");
+  const trimmed = input.value.trim();
+  // A blank value is an explicit Admin edit and must clear only this field.
+  const current = await getManagedDirectoryProfileById(input.profileId, input.database);
+  if (!current || current.category !== input.category || current.status === "archived")
+    throw new Error("DIRECTORY_PILOT_METADATA_IDENTITY_MISMATCH");
+  const currentValue = readDirectoryPublicMetadataValue(current.importData, input.field);
+  if (input.expectedValue !== undefined &&
+      currentValue !== input.expectedValue.trim() && currentValue !== trimmed) {
+    throw new Error("DIRECTORY_PUBLIC_METADATA_STALE_VALUE");
+  }
+  if (currentValue === trimmed &&
+      Object.hasOwn(current.importData ?? {}, input.field)) {
+    if (input.field !== "Ordinačné hodiny") return current;
+    // Explicit repeat edits can repair a missing 0173 SQL projection without
+    // inferring edits to unrelated profiles or historical values.
+    const rows = await input.database.prepare(
+      "SELECT day_of_week,hours_text FROM directory_profile_opening_hours WHERE profile_id=?"
+    ).bind(input.profileId).all<{ day_of_week: number; hours_text: string }>();
+    const matches = trimmed
+      ? rows.results.length === 1 &&
+        rows.results[0].day_of_week === 0 && rows.results[0].hours_text === trimmed
+      : rows.results.length === 0;
+    if (matches) return current;
+  }
+  const previousTime = Date.parse(current.updatedAt);
+  const now = new Date(Math.max(Date.now(), Number.isFinite(previousTime) ? previousTime + 1 : 0)).toISOString();
+  const actor = input.actor;
+  // Explicit field-level D1 SQL write: the compatibility JSON must not be
+  // recreated by an Admin or Notion metadata edit after legacy retirement.
+  const canonical = input.database.prepare(
+    "UPDATE directory_profiles SET updated_at = ?, updated_by = ? " +
+    "WHERE id = ? AND category = ? AND status <> 'archived' " +
+    "AND updated_at = ? RETURNING id"
+  ).bind(now, actor,
+    input.profileId, input.category, current.updatedAt);
+  const approved = approvedDirectoryFactSqlSlot(input.category as ServiceFilterCategory, input.field);
+  const isHours = input.field === "Ordinačné hodiny";
+  const mirrorIdentity = {kind:"id" as const,profileId:input.profileId,
+    updatedAt:now,actor};
+  const factMirror = approved ? planDirectory0170FactSqlMirror({
+    profileId: input.profileId, category: input.category as ServiceFilterCategory,
+    field: input.field, value: trimmed, updatedAt: now, actor,
+  }) : [];
+  const hoursMirror = isHours ? planDirectory0173EditorialSqlMirror({
+    identity: mirrorIdentity, openingHoursText: trimmed,
+  }) : [];
+  const extraMirror = !approved && !isHours ? planDirectoryExtraSqlTextMirror({
+    identity:mirrorIdentity,fieldKey:input.field,value:trimmed,
+  }) : [];
+  const guard = factMirror.length ? [] : [input.database.prepare(
+    "SELECT CASE WHEN changes()=1 THEN 1 ELSE json_extract('CAS_CONFLICT', char(36)) END AS cas_ok"
+  )];
+  const response = await input.database.batch([
+    canonical, ...guard,
+    ...factMirror.map(item => input.database.prepare(item.sql).bind(...item.bindings)),
+    ...hoursMirror.map(item => input.database.prepare(item.sql).bind(...item.bindings)),
+    ...extraMirror.map(item => input.database.prepare(item.sql).bind(...item.bindings)),
+  ]);
+  if (!(response[0]?.results?.[0] as { id?: number } | undefined)?.id)
+    throw new Error("DIRECTORY_PILOT_METADATA_WRITE_CONFLICT");
+  const next = await getManagedDirectoryProfileById(input.profileId, input.database);
+  if (!next) throw new Error("DIRECTORY_PILOT_METADATA_RELOAD_FAILED");
+  return next;
+}

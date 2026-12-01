@@ -1,10 +1,8 @@
 "use client";
 
-import { useAdminNotionSaveWarning } from "@/components/admin-notion-save-warning";
 
 import { AdminEditorSectionPager } from "@/components/admin-editor-section-pager";
 import { AdminRecordLifecycleActions } from "@/components/admin-record-lifecycle-actions";
-import { AdminHelpNotionStatus } from "@/components/admin-help-notion-status";
 import { useProfileEditorHydrated, useProfileEditorSectionPager } from "@/components/admin-profile-editor-section-pager";
 import { AdminEditorFooter } from "@/components/admin-editor-footer";
 import { AdminSharedEditorNavigation } from "@/components/admin-shared-editor-navigation";
@@ -112,7 +110,6 @@ function AdminHelpLabelledSourceEditor({
 export function AdminHelpEditor({ item, initialReview=null, automationSuggestions = [], returnHref = "/admin/pomoc" }: { item?: HelpCase; initialReview?:{reviewed:boolean;reviewedAt:string}|null; automationSuggestions?: CanonicalUpdateSuggestion[]; returnHref?: string }) {
   const router = useRouter();
   const [review,setReview]=useState(initialReview);
-  const notionSaveWarning = useAdminNotionSaveWarning();
   const [title, setTitle] = useState(item?.title ?? "");
   const titleInputRef = useRef<HTMLInputElement>(null);
   const titleDraftRef = useRef(item?.title ?? "");
@@ -224,8 +221,6 @@ export function AdminHelpEditor({ item, initialReview=null, automationSuggestion
       setError("Zbierku možno publikovať až po overení prípadu.");
       return;
     }
-    const lockWithSave = item && review && !review.reviewed && (navigation.dirty || nextStatus !== status) ? await notionSaveWarning.choose() : false;
-    if (lockWithSave === null) return;
     const submittedRevision = navigation.getRevision();
     mutationPending.current = true;
     setSaving(true); setError(""); setMessage("");
@@ -233,7 +228,7 @@ export function AdminHelpEditor({ item, initialReview=null, automationSuggestion
       const response = await fetch(item ? `/api/admin/help/${item.id}` : "/api/admin/help", {
         method: item ? "PUT" : "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ ...(item ? { expectedUpdatedAt: persistedRevision.current,reviewOnSave:Boolean(review&&!review.reviewed&&lockWithSave) } : {}), title: titleDraftRef.current || titleInputRef.current?.value || title, slug, category, status: nextStatus, excerpt, description, organization, dogName, breed, ageNote, city, region, locationNote, reportedDate: reportedDate || null, deadlineDate: deadlineDate || null, actionLabel, actionUrl: actionUrl || null, contactNote, goalAmount: goalAmount || null, raisedAmount: raisedAmount || null, imageUrl: imageUrl || null, imageKey: imageKey || null, thumbnailImageDisplay, detailImageDisplay, verified, urgent, resolved, seo }),
+        body: JSON.stringify({ ...(item ? { expectedUpdatedAt: persistedRevision.current } : {}), title: titleDraftRef.current || titleInputRef.current?.value || title, slug, category, status: nextStatus, excerpt, description, organization, dogName, breed, ageNote, city, region, locationNote, reportedDate: reportedDate || null, deadlineDate: deadlineDate || null, actionLabel, actionUrl: actionUrl || null, contactNote, goalAmount: goalAmount || null, raisedAmount: raisedAmount || null, imageUrl: imageUrl || null, imageKey: imageKey || null, thumbnailImageDisplay, detailImageDisplay, verified, urgent, resolved, seo }),
       });
       const data = await response.json() as { item?: HelpCase; error?: string;review?:{reviewed:boolean;reviewedAt:string}|null };
       if (!response.ok || !data.item) throw new Error(data.error || "Prípad sa nepodarilo uložiť.");
@@ -273,7 +268,7 @@ export function AdminHelpEditor({ item, initialReview=null, automationSuggestion
         layout="sidebar" mode="switch" ariaLabel="Sekcie editora Pomoc psom" />
       <div className={styles.helpEditorBody} data-admin-profile-editor-content>
         <AdminFormFeedback message={message} error={error} pending={saving} className="admin-editor-message" errorClassName="is-error" successClassName="is-success" />
-        {notionSaveWarning.dialog}
+
         <div className="admin-event-editor-grid"><div className="admin-event-fields">
     <AdminAutomationUpdateSuggestions initialSuggestions={automationSuggestions} onAccepted={applyAutomationUpdate} />
     <AdminEditorSection id="help-basics" className="admin-form-card admin-form-card--intro"><div className="admin-card-heading"><div><span>01</span><div><h2>Základné údaje</h2><p>Názov a krátke vysvetlenie, aká pomoc je potrebná.</p></div></div></div><div className="admin-field admin-field--title"><label htmlFor="help-title">Názov prípadu alebo výzvy</label><input ref={titleInputRef} id="help-title" value={title} onChange={(event) => changeTitle(event.target.value)} placeholder="Napríklad: Ben hľadá pokojný domov" required /></div><div className="admin-field"><label htmlFor="help-excerpt">Krátky popis</label><AdminLexicalTextField id="help-excerpt" rows={3} value={excerpt} onChange={(next) => { setExcerpt(next); navigation.markDirty(); }} placeholder="Čo sa deje a aká pomoc je potrebná?" required ariaLabel="Krátky popis" /><small>{excerpt.length} znakov · odporúčame 80–180</small></div></AdminEditorSection>
@@ -328,7 +323,6 @@ export function AdminHelpEditor({ item, initialReview=null, automationSuggestion
         ariaLabel="Prechod medzi sekciami pomoci psom" ready={hydrated} />
   </div><aside className="admin-event-preview admin-help-preview"><span className="admin-eyebrow">Živý súhrn</span><div className="admin-event-preview-visual">{imageUrl ? <ImageDisplay roleHint="generic" context="thumbnail" config={thumbnailImageDisplay} src={imageUrl} alt="" /> : <span>{categoryInfo?.icon ?? "🐾"}</span>}</div><span className="eyebrow">{categoryInfo?.singular}{verified ? " · Overené" : ""}</span><h2>{title || "Názov prípadu"}</h2><p>{excerpt || "Krátky popis prípadu sa zobrazí tu."}</p><dl><div><dt>Lokalita</dt><dd>{city || "Mesto"} · {region}</dd></div><div><dt>Zodpovedá</dt><dd>{organization || "Organizácia"}</dd></div><div><dt>Publikovanie</dt><dd>{status === "published" ? "Publikované" : "Koncept"}</dd></div><div><dt>Vybavenie</dt><dd>{resolved ? "Vybavené" : urgent ? "Aktívne · urgentné" : "Aktívne"}</dd></div></dl></aside></div></div></div></AdminEditorSectionVisibility.Provider>{imageEditorOpen && imageUrl && <ImageDisplayEditor src={imageUrl} alt={title || "Pomoc psom"} title={title} excerpt={excerpt} entityLabel="prípadu pomoci" thumbnailAspectRatio="4 / 3"
     thumbnail={thumbnailImageDisplay} detail={detailImageDisplay} onCancel={() => setImageEditorOpen(false)}
-    onSave={(thumbnail, detail) => { navigation.markDirty(); setThumbnailImageDisplay(thumbnail); setDetailImageDisplay(detail); setImageEditorOpen(false); }} />}<AdminEditorFooter dirty={navigation.dirty} pending={saving} uploading={uploading}
-      sync={<AdminHelpNotionStatus agenda="help-cases" recordId={item?.id} revision={syncRevision} />}>
+    onSave={(thumbnail, detail) => { navigation.markDirty(); setThumbnailImageDisplay(thumbnail); setDetailImageDisplay(detail); setImageEditorOpen(false); }} />}<AdminEditorFooter dirty={navigation.dirty} pending={saving} uploading={uploading}>
       <div className="admin-editor-actions"><div><Link href={returnHref}>← Späť na prípady</Link></div><div>{item && <AdminRecordLifecycleActions kind="help" recordId={item.id} status={status} disabled={saving || uploading} returnHref={returnHref} onUnpublished={(next) => setStatus(next as HelpCaseStatus)} />}<button className="admin-save-draft" type="submit" disabled={saving || uploading}>{saving ? "Ukladám…" : status === "published" ? "Uložiť zmeny" : "Uložiť koncept"}</button>{status !== "published" && <button className="admin-publish" type="button" disabled={saving || uploading} onClick={() => void save("published")}>{saving ? "Ukladám…" : "Publikovať prípad"}</button>}</div></div></AdminEditorFooter></fieldset></form>;
 }

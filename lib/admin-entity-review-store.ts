@@ -130,9 +130,8 @@ export async function setAdminEntityReviewed(
   if (!(await adminReviewEntityExists(entityType, entityId, db))) throw new Error("Záznam sa nenašiel.");
 
   if (!reviewed) {
-    if(entityType==="BREED"||entityType==="ESHOP")throw Error("Odomknutie vyžaduje overený prenos do Notionu.");
     if(await isActiveAdminPartnerOwner(db, entityType, entityId))
-      throw new Error("Tento záznam spravuje partner. Notion možno odomknúť až po odobratí správy.");
+      throw new Error("Tento záznam spravuje partner. Kontrolu možno zrušiť až po odobratí správy.");
     try {
       // Repeat the ownership guard INSIDE DELETE to prevent a concurrent
       // partner approval from reopening Notion after the initial check.
@@ -141,7 +140,7 @@ export async function setAdminEntityReviewed(
         WHERE entity_type=?1 AND entity_id=?2 AND NOT ${guard}`)
         .bind(entityType, entityId).run();
       if(await isActiveAdminPartnerOwner(db, entityType, entityId))
-        throw new Error("Tento záznam spravuje partner. Notion zostáva uzamknutý.");
+        throw new Error("Tento záznam spravuje partner.");
     } catch (error) {
       if (!isMissingReviewTable(error)) throw error;
       throw new Error("Najprv je potrebné nasadiť migráciu admin_entity_reviews.");

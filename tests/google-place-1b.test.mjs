@@ -206,10 +206,9 @@ test("GOOGLE-PLACE-1B provider failures happen before any write batch", async ()
 
 
 test("GOOGLE-PLACE auto-match reuses strict MATCH rules and fails closed on ambiguous or stale targets", async () => {
-  const [source, adminRoute, notionSync, geoRoute] = await Promise.all([
+  const [source, adminRoute, geoRoute] = await Promise.all([
     read("lib/google-place-canary.ts"),
     read("app/api/admin/directory/[id]/route.ts"),
-    read("lib/notion-directory-sync.ts"),
     read("app/api/admin/geo/[targetType]/[id]/route.ts"),
   ]);
   const auto = source.slice(
@@ -226,7 +225,6 @@ test("GOOGLE-PLACE auto-match reuses strict MATCH rules and fails closed on ambi
   assert.match(auto, /source_fingerprint = \?/);
   assert.match(auto, /result: "ERROR"/);
   assert.doesNotMatch(adminRoute, /autoAssignGooglePlaceForDirectoryProfile/);
-  assert.doesNotMatch(notionSync, /autoAssignGooglePlaceForDirectoryProfile/);
   assert.doesNotMatch(geoRoute, /autoAssignGooglePlaceForDirectoryProfile/);
 });
 

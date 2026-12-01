@@ -49,7 +49,7 @@ test("step 10: one primary published profile save, secondary Notion/SEO tools an
   assert.match(editor, /<AdminSharedEditorNavigation/);
   assert.match(editor, /mode="switch"/);
   assert.match(editor, /<details className=\{styles.secondaryTools\} data-admin-directory-secondary-tools>/);
-  assert.match(editor, /<AdminNotionProfileImportButton scope="directory"/);
+  assert.doesNotMatch(editor, /<AdminNotionProfileImportButton scope="directory"/);
   assert.match(editor, /onClick=\{\(\) => setAdvancedOpen\(true\)\}>Pokročilé a SEO/);
   assert.match(editor, /\(status !== "published"\) && <AdminActionButton variant="neutral" type="submit"/);
   assert.match(editor, /onClick=\{\(\) => void save\("published"\)\}/);

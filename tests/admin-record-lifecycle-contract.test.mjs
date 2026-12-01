@@ -80,34 +80,12 @@ test("image files are deleted only after D1 deletion and a separate reference ch
   assert.ok(media > done);
 });
 
-test("every Notion inbound sweep honors unpublished guards and pre-migration workers remain compatible", () => {
+test("article Notion inbound sweep honors unpublished guards", () => {
   assert.match(core, /export async function notionPageMustSkipInboundSync/);
   assert.match(core, /notionPageHasAdminUnpublishGuard\(db,pageId\)/);
   assert.match(core, /no such table: admin_record_publication_guards/);
-  for (const adapter of [
-    "notion-directory-sync", "notion-events-help-sync",
-    "notion-event-sync", "notion-breed-sync", "notion-article-sync",
-  ]) {
-    const content = source("lib/" + adapter + ".ts");
-    assert.match(content, /await notionPageMustSkipInboundSync\(/,
-      adapter + " must not replay a hidden Admin record");
-  }
-  // A breed draft still receives content edits; only tombstones stop replay.
-  const breeds = source("lib/notion-breed-workcopy-sync.ts");
-  assert.match(breeds, /await notionPageIsTombstoned\(args.database,link.work_notion_page_id\)/);
-  assert.doesNotMatch(breeds, /notionPageMustSkipInboundSync\(/);
-  // Work-copy now writes one explicitly mapped field instead of resaving a
-  // complete breed: publication must remain D1-owned, never overwritten.
-  assert.match(breeds, /await saveBreedNotionField\(\{/);
-  const directField = source("lib/notion-breed-workcopy-direct-field.ts");
-  const fieldSql = source("lib/notion-breed-workcopy-field-sql.mjs");
-  assert.match(directField, /"UPDATE managed_breeds SET "\+patch\.assignments\.join\(","\)/);
-  assert.match(fieldSql, /throw Error\("BREED_EVENT_D1_FIELD_NOT_MAPPED"\)/);
-  assert.doesNotMatch(fieldSql, /^\s*status\s*:/m);
-  for (const mapping of ["directory_notion_sync","event_notion_sync","breed_notion_sync",
-    "breed_notion_workcopy_links","article_notion_sync","notion_agenda_sync"]) {
-    assert.ok(core.includes(mapping), "guard must recognize " + mapping);
-  }
+  assert.match(source("lib/notion-article-sync.ts"), /await notionPageMustSkipInboundSync\(/);
+  assert.ok(core.includes("article_notion_sync"));
 });
 
 test("unpublish mirrors the exact existing Notion status enums and tolerates unmigrated schemas", () => {
@@ -141,9 +119,7 @@ test("archived records are not silently converted into drafts by the unpublish a
 
 test("remote Notion deletion cannot begin unless the canonical D1 row was hidden", () => {
   const removal = core.split("export async function removeRecord(")[1] ?? "";
-  assert.match(removal, /const \[,legacyHideResult\]=await db\.batch\(\[insert,hide\]\)/);
-  assert.match(removal, /stagedProfileRemovalGuard\(db,kind,id,row\.updated_at,targets\)/);
-  assert.match(removal, /db\.batch\(\[guard,insert,hide,db\.prepare\(/);
+  assert.match(removal, /const \[,hideResult\]=await db\.batch\(\[insert,hide\]\)/);
   assert.match(removal, /hideResult\.meta\?\.changes/);
   const hidden = removal.indexOf("RECORD_HIDE_NOT_CONFIRMED");
   const remote = removal.indexOf("for(const target of targets)await verifyTrash");
@@ -192,16 +168,11 @@ test("destructive confirmation is bound to the exact record displayed in Admin",
   assert.match(dialog, /expectedCategory:preview\.category/);
 });
 
-test("event deletion protects both legacy and generic Notion mapping identities", () => {
+test("only articles resolve remote deletion targets", () => {
   const mapping = core.split("async function mappedTargets(")[1]?.split("async function tombstone(")[0] ?? "";
-  assert.match(mapping, /SELECT notion_page_id FROM event_notion_sync WHERE event_id=\?/);
-  assert.match(mapping, /SELECT notion_page_id FROM notion_agenda_sync WHERE agenda='events' AND entity_id=\?/);
-  assert.match(mapping, /NOTION_MAPPING_AMBIGUOUS/);
-  assert.match(mapping, /const unique=new Map<string,NotionTarget>\(\)/);
-  const guard = core.split("export async function notionPageHasAdminUnpublishGuard")[1]
-    ?.split("export async function notionPageMustSkipInboundSync")[0] ?? "";
-  assert.match(guard, /WHEN 'events' THEN 'events'/);
-  assert.match(route, /code==="NOTION_MAPPING_AMBIGUOUS"\|\|/);
+  assert.match(mapping, /if\(kind!=="articles"\)return \[\]/);
+  assert.match(mapping, /SELECT notion_page_id FROM article_notion_sync WHERE article_id=\?/);
+  assert.doesNotMatch(mapping, /event_notion_sync|notion_agenda_sync/);
 });
 
 test("unpublished breeds cannot be revived from any Notion work-copy migration stage", () => {

@@ -14,7 +14,7 @@ test("native Help inline edits preserve domain isolation and optimistic revision
   assert.match(route, /Object\.keys\(changes\)\.length !== 2/);
   assert.match(route, /\["title", "excerpt"\]/);
   assert.match(route, /AND updated_at=\?6 AND category=\?7 AND \$\{HELP_ADMIN_DOMAIN_SQL\}/);
-  assert.match(route, /agenda: "help-cases"/);
+  assert.doesNotMatch(route, /agenda: "help-cases"/);
   const grid = read("components/admin-help-unified-table.tsx");
   assert.match(grid, /canInlineEditHelp = canBulkEdit/);
   assert.match(grid, /"set-inline-editorial"/);

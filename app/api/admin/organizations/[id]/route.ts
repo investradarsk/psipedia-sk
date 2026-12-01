@@ -3,7 +3,6 @@ import { isOrganizationLocationMutationConflict } from "@/lib/organization-locat
 import { getAdminEntityReview } from "@/lib/admin-entity-review-store";
 import { acknowledgeAdminPublication } from "@/lib/admin-record-lifecycle";
 import { env } from "cloudflare:workers";
-import { captureHelpNotionSnapshot, syncSavedNotionRecord, type TargetedNotionSaveBindings } from "@/lib/notion-targeted-admin-save";
 import { unauthorizedAdminResponse, requireAdminMutation } from "@/lib/admin-auth";
 import { OrganizationAdminValidationError } from "@/lib/help-organization-admin-input";
 import { organizationInputWithShelterInlineChanges } from "@/lib/help-organization-inline-edit";
@@ -18,9 +17,6 @@ import { invalidateVersionedPublicHtmlCacheUrl } from "@/lib/public-html-cache";
 
 export const dynamic = "force-dynamic";
 type Props = { params: Promise<{ id: string }> };
-function unifiedOrganizationReceiptsEnabled() {
-  return (env as unknown as {NOTION_UNIFIED_FIELD_SYNC_ENABLED?: string}).NOTION_UNIFIED_FIELD_SYNC_ENABLED === "true";
-}
 type UploadBindings = { BUCKET?: R2Bucket; CF_VERSION_METADATA?: { id?: string } };
 
 async function numericId(params: Props["params"]) {
@@ -51,16 +47,10 @@ export async function PUT(request: Request, { params }: Props) {
   try {
     const before = await getOrganizationPublicationAdminById(id);
     if (!before) return Response.json({ error: "Organizácia neexistuje." }, { status: 404 });
-    const beforeHelpSnapshot = await captureHelpNotionSnapshot({ bindings: env as unknown as TargetedNotionSaveBindings, agenda: "organizations", entityId: id });
-    const authority=(env as unknown as TargetedNotionSaveBindings).NOTION_PROFILE_AUTHORITY_MODE==="validated-text";
-    const reviewOnSave=authority&&body.reviewOnSave===true;
-    if(body.combinedAddress!==undefined&&!authority)return Response.json({error:"Spoločné uloženie adresy ešte nie je aktivované."},{status:409});
-    if((reviewOnSave||body.combinedAddress!==undefined)&&!unifiedOrganizationReceiptsEnabled())return Response.json({error:"Kontrola vyžaduje zapnutú synchronizáciu V2."},{status:409});
     const item = await updateOrganizationFromAdmin(id, body.payload, user.email, expectedUpdatedAt,
-      undefined, new Date(), unifiedOrganizationReceiptsEnabled(),reviewOnSave,body.combinedAddress);
+      undefined, new Date(), false,body.reviewOnSave===true,body.combinedAddress);
     if (!item) return Response.json({ error: "Organizácia neexistuje." }, { status: 404 });
 
-    const notionFieldSync = await syncSavedNotionRecord({ bindings: env as unknown as TargetedNotionSaveBindings, agenda: "organizations", entityId: id, beforeHelpSnapshot });
     const bindings = env as unknown as UploadBindings;
     if (before.imageKey && before.imageKey !== item.imageKey && bindings.BUCKET) {
       await bindings.BUCKET.delete(before.imageKey).catch(() => undefined);
@@ -73,7 +63,7 @@ export async function PUT(request: Request, { params }: Props) {
       ]);
     }
     await acknowledgeAdminPublication((env as unknown as {DB?:D1Database}).DB,"organizations",id,item.status);
-    return Response.json({ item, notionFieldSync, ...(authority?{review:await getAdminEntityReview("ORGANIZATION",id).catch(()=>null)}:{}) });
+    return Response.json({ item, review:await getAdminEntityReview("ORGANIZATION",id) });
   } catch (error) {
     if (error instanceof OrganizationAdminValidationError || error instanceof OrganizationLocationAdminValidationError) {
       return Response.json({ error: error.message }, { status: 400 });
@@ -107,7 +97,6 @@ export async function PATCH(request: Request, { params }: Props) {
   try {
     const before = await getOrganizationPublicationAdminById(id);
     if (!before) return Response.json({ error: "Útulok už neexistuje." }, { status: 404 });
-    const beforeHelpSnapshot = await captureHelpNotionSnapshot({ bindings: env as unknown as TargetedNotionSaveBindings, agenda: "organizations", entityId: id });
     // The writer re-reads and uses an atomic updated_at compare-and-set.
     if (before.updatedAt !== expectedUpdatedAt) {
       return Response.json({ error: "Záznam sa medzitým zmenil. Obnov tabuľku." }, { status: 409 });
@@ -129,32 +118,24 @@ export async function PATCH(request: Request, { params }: Props) {
       }
       const item = await updateOrganizationInlineSummaryFromAdmin(
         id, { name, shortDescription }, auth.user.email, expectedUpdatedAt,
-        undefined, unifiedOrganizationReceiptsEnabled(),
+        undefined, false,
       );
       if (!item) return Response.json({ error: "Organizácia už neexistuje." }, { status: 404 });
-      const notionFieldSync = await syncSavedNotionRecord({
-        bindings: env as unknown as TargetedNotionSaveBindings,
-        agenda: "organizations", entityId: id, beforeHelpSnapshot,
-      });
+
       if (before.status === "PUBLISHED" || item.status === "PUBLISHED") {
         const version = (env as unknown as UploadBindings).CF_VERSION_METADATA?.id;
         await invalidateVersionedPublicHtmlCacheUrl(new URL(`/organizacie/${item.slug}`, request.url), version);
       }
-      return Response.json({ item, notionFieldSync }, { headers: { "cache-control": "no-store" } });
+      return Response.json({ item }, { headers: { "cache-control": "no-store" } });
     }
     if (body.action !== undefined) {
       return Response.json({ error: "Nepodporovaná akcia." }, { status: 400 });
     }
     const payload = organizationInputWithShelterInlineChanges(before, body.changes);
     const item = await updateShelterInlineFieldsFromAdmin(id, payload, auth.user.email, expectedUpdatedAt,
-      undefined, new Date(), unifiedOrganizationReceiptsEnabled());
+      undefined, new Date(), false);
     if (!item) return Response.json({ error: "Útulok už neexistuje." }, { status: 404 });
 
-    const notionFieldSync = await syncSavedNotionRecord({
-      bindings: env as unknown as TargetedNotionSaveBindings,
-      agenda: "organizations",
-      entityId: id, beforeHelpSnapshot,
-    });
     if (before.status === "PUBLISHED" || item.status === "PUBLISHED") {
       const version = (env as unknown as UploadBindings).CF_VERSION_METADATA?.id;
       await Promise.all([
@@ -162,7 +143,7 @@ export async function PATCH(request: Request, { params }: Props) {
         invalidateVersionedPublicHtmlCacheUrl(new URL(`/organizacie/${item.slug}`, request.url), version),
       ]);
     }
-    return Response.json({ item, notionFieldSync }, { headers: { "cache-control": "no-store" } });
+    return Response.json({ item }, { headers: { "cache-control": "no-store" } });
   } catch (error) {
     if (error instanceof OrganizationAdminValidationError) {
       return Response.json({ error: error.message }, { status: 400 });

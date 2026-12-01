@@ -87,32 +87,6 @@ test("only Psipedia ID is a matching identity; historical fields are not re-impo
   assert.equal(breedWorkcopyPropertyKind("FCI číslo"),"content");
 });
 
-test("live event parser and Admin writer both use the same direct resolver",()=>{
-  const event=read("lib/notion-breed-workcopy-field-values.mjs");
-  const writer=read("lib/notion-breed-workcopy-patch-bridge.mjs");
-  const preview=read("lib/notion-breed-workcopy-compatible-page.mjs");
-  assert.match(event,/breedWorkcopyPhysicalProperty\(entry.notion\)/);
-  assert.match(writer,/breedWorkcopyPhysicalProperty\(entry.notion\)/);
-  assert.match(preview,/breedWorkcopyPhysicalProperty\(field.notion\)/);
-  assert.doesNotMatch(event,/splitBreedWorkCopyField/);
-  assert.doesNotMatch(writer,/splitBreedWorkCopyField|planBreedWorkCopyMergedFieldPatch/);
-});
-
-
-test("new breed properties are encoded against actual schema types without a remote page or baseline",async()=>{
- const {encodeBreedWorkCopyCreateProperty:encode}=await import("../lib/notion-breed-workcopy-patch-bridge.mjs");
- const schema=BREED_NOTION_SCHEMA;
- const properties=Object.fromEntries(Object.entries(notion).map(([name,p])=>[name,{type:p.type==="text"?"rich_text":p.type}]));
- const title=encode({schema,properties,fieldId:"name",value:"Nové plemeno"});
- assert.equal(title.property,"Názov plemena");
- assert.equal(title.desiredProperty.title[0].text.content,"Nové plemeno");
- const empty=encode({schema,properties,fieldId:"seo.title",value:""});
- assert.deepEqual(empty.desiredProperty,{rich_text:[]});
- assert.throws(()=>encode({schema,properties:{},fieldId:"name",value:"Nové plemeno"}),/PROPERTY_TYPE_MISMATCH/);
- assert.throws(()=>encode({schema,properties,fieldId:"status",value:"published"}),/FIELD_NOT_EDITABLE/);
- assert.throws(()=>encode({schema,properties,fieldId:"name",value:null}),/TEXT_REQUIRED/);
-});
-
 
 test("a new Notion breed can be an incomplete private draft without fabricated ratings",async()=>{
   const {readInboundBreedDraft,readInboundBreedIdentity}=await import("../lib/notion-breed-inbound-draft.mjs");

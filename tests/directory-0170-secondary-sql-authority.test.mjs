@@ -168,13 +168,9 @@ test("failed create cannot leave orphan SQL membership",()=>{
   }finally{f.db.close();}
 });
 
-test("Admin, Notion and creation paths all have atomic SQL authority receipts",()=>{
+test("Admin creation and update retain atomic SQL category authority",()=>{
   const store=readFileSync(new URL("../lib/directory-store.ts",import.meta.url),"utf8");
-  const notion=readFileSync(new URL("../lib/notion-directory-sync.ts",import.meta.url),"utf8");
   assert.match(store,/payload\.additionalCategories !== undefined,/);
   assert.match(store,/sqlCategoriesConfirmed/);
   assert.match(store,/planDirectorySecondaryCategoryCreateSqlMirror/);
-  assert.doesNotMatch(notion,/DIRECTORY_ADDITIONAL_CATEGORIES_SQL_CONFIRMED_KEY/);
-  assert.match(notion,/planDirectorySecondaryCategorySqlMirror\(/);
-  assert.match(notion,/const results = await input\.database\.batch\(\[/);
 });

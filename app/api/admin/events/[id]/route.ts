@@ -1,15 +1,13 @@
-import { getAdminEntityReview } from "@/lib/admin-entity-review-store";
+import { getAdminEntityReview, setAdminEntityReviewed } from "@/lib/admin-entity-review-store";
 import { acknowledgeAdminPublication } from "@/lib/admin-record-lifecycle";
 import { env } from "cloudflare:workers";
-import { syncSavedNotionRecord, type TargetedNotionSaveBindings } from "@/lib/notion-targeted-admin-save";
 import { getAdminApiUser, unauthorizedAdminResponse, requireAdminMutation } from "@/lib/admin-auth";
 import { deleteManagedEvent, EventWriteConflictError, getManagedEventById, isEventSlugConflict, quickEditManagedEvent, updateManagedEvent, type ManagedEventInput, type ManagedEventQuickEditInput } from "@/lib/event-store";
-import { writeBackPublishedEventToNotion, type NotionEventSyncBindings } from "@/lib/notion-event-sync";
-import { eventChangedAdminFields, eventPreserveUneditedAdminFields, EVENT_NOTION_PATHS, type EventNotionField } from "@/lib/notion-event-field-contract";
+import { eventPreserveUneditedAdminFields, EVENT_NOTION_PATHS, type EventNotionField } from "@/lib/notion-event-field-contract";
 
 export const dynamic = "force-dynamic";
 type Props = { params: Promise<{ id: string }> };
-type UploadBindings = NotionEventSyncBindings & { BUCKET?: R2Bucket; DB?: D1Database };
+type UploadBindings = { BUCKET?: R2Bucket; DB?: D1Database };
 
 async function numericId(params: Props["params"]) {
   const value = Number.parseInt((await params).id, 10);
@@ -90,17 +88,10 @@ export async function PUT(request: Request, { params }: Props) {
       sanitizedFields.add("contactEmail");
       fieldWarnings.push("Neplatný nepovinný e-mail bol vynechaný");
     }
-    const unifiedEdit = (env as unknown as { NOTION_UNIFIED_FIELD_SYNC_ENABLED?: string })
-      .NOTION_UNIFIED_FIELD_SYNC_ENABLED === "true";
-    const receiptFields = unifiedEdit ? (edited ?? []).filter(field => !sanitizedFields.has(field)) : undefined;
-    const authority=(env as unknown as TargetedNotionSaveBindings).NOTION_PROFILE_AUTHORITY_MODE==="validated-text";
-    const reviewOnSave=authority&&raw.reviewOnSave===true;
-    if(reviewOnSave&&!unifiedEdit)return Response.json({error:"Kontrola vyžaduje zapnutú synchronizáciu V2."},{status:409});
-    const event = await updateManagedEvent(id, safe, user.email, before, receiptFields,reviewOnSave);
+    const event = await updateManagedEvent(id, safe, user.email, before);
     if (!event) return Response.json({ error: "Podujatie sa nenašlo." }, { status: 404 });
     // The D1 write has committed. Remote Notion mirroring and auxiliary
     // acknowledgements are separate outcomes, never a failed Admin save.
-    const notionWarnings: string[] = [];
     if (before.imageKey && before.imageKey !== event.imageKey) {
       const bucket = (env as unknown as UploadBindings).BUCKET;
       if (bucket) await bucket.delete(before.imageKey).catch((error) => {
@@ -108,41 +99,13 @@ export async function PUT(request: Request, { params }: Props) {
         fieldWarnings.push("Starý obrázok sa nepodarilo odstrániť z úložiska.");
       });
     }
-    if (before.status !== "published" && event.status === "published") {
-      const bindings = env as unknown as UploadBindings;
-      if (bindings.DB) {
-        await writeBackPublishedEventToNotion({
-          database: bindings.DB,
-          bindings,
-          event,
-        }).catch((error) => {
-          notionWarnings.push("Publikovanie sa uložilo do D1, ale potvrdenie v Notione sa nepodarilo dokončiť.");
-          console.error(JSON.stringify({
-            event: "notion_event_publish_writeback_failed",
-            eventId: event.id,
-            error: error instanceof Error ? error.message : String(error),
-          }));
-        });
-      }
-    }
-    const notionFieldSync = await syncSavedNotionRecord({
-      bindings: env as unknown as TargetedNotionSaveBindings, agenda: "events", entityId: event.id,
-      changedEventFields:edited??eventChangedAdminFields(
-        before as unknown as Record<string,unknown>,event as unknown as Record<string,unknown>),
-    }).catch((error) => {
-      console.error("event_notion_field_sync_failed", id, error);
-      return "pending" as const;
-    });
-    if (["pending", "review", "setup"].includes(notionFieldSync)) {
-      notionWarnings.push("Údaje podujatia sú uložené v D1, synchronizácia s Notionom zatiaľ nie je potvrdená.");
-    }
+    if(raw.reviewOnSave===true)await setAdminEntityReviewed("EVENT",id,true,user.email);
     await acknowledgeAdminPublication((env as unknown as {DB?:D1Database}).DB,"events",id,event.status)
       .catch((error) => {
         console.error("event_publication_acknowledgement_failed", id, error);
         fieldWarnings.push("Interné potvrdenie stavu publikovania sa nepodarilo dokončiť.");
       });
-    return Response.json({ event, savedToD1: true, notionFieldSync, notionWarnings, fieldWarnings,
-      ...(authority?{review:await getAdminEntityReview("EVENT",id).catch(()=>null)}:{}) });
+    return Response.json({ event, savedToD1: true, fieldWarnings, review:await getAdminEntityReview("EVENT",id) });
   } catch (error) { return errorResponse(error); }
 }
 
@@ -156,16 +119,8 @@ export async function PATCH(request: Request, { params }: Props) {
     return Response.json({ error: "Neplatný pôvod požiadavky." }, { status: 403 });
   }
   try {
-    const before = await getManagedEventById(id);
-    const unifiedEdit = (env as unknown as { NOTION_UNIFIED_FIELD_SYNC_ENABLED?: string })
-      .NOTION_UNIFIED_FIELD_SYNC_ENABLED === "true";
-    const event = await quickEditManagedEvent(id, await request.json() as ManagedEventQuickEditInput, user.email, unifiedEdit);
-    const notionFieldSync = event ? await syncSavedNotionRecord({
-      bindings: env as unknown as TargetedNotionSaveBindings, agenda: "events", entityId: event.id,
-      changedEventFields:before?eventChangedAdminFields(
-        before as unknown as Record<string,unknown>,event as unknown as Record<string,unknown>):[],
-    }) : "unlinked";
-    return Response.json({ event, notionFieldSync });
+    const event = await quickEditManagedEvent(id, await request.json() as ManagedEventQuickEditInput, user.email);
+    return Response.json({ event });
   } catch (error) {
     return Response.json({ error: error instanceof Error ? error.message : "Rýchla úprava zlyhala." }, { status: 409 });
   }

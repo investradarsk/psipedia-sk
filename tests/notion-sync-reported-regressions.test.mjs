@@ -120,14 +120,6 @@ test("new Notion fields preserve unrelated canonical structured content", () => 
   assert.equal(applied.candidate.editorial.healthTip, "Kontrola");
 });
 
-test("individual FCI and editorial Notion columns are included in signed webhook field mapping", async () => {
-  const source = await read("../lib/notion-breed-sync.ts");
-  assert.match(source, /FCI_NOTION_DETAIL_COLUMNS\s*\.some/);
-  assert.match(source, /BREED_NOTION_EDITORIAL_COLUMNS\s*\.some/);
-  assert.match(source, /matches\(\s*"Redakcia\s*hlavné\s*vlastnosti\s*JSON"\s*\)/);
-  assert.match(source, /fciStandard:\s*"FCI\s*štandard\s*JSON"/);
-  assert.match(source, /sports:\s*"Športy\s*JSON"/);
-});
 
 test("Wetterhoun: invalid sport list does not block healthy intro/health and is retried", () => {
   const oldSport = { key: "swim", label: "Plávanie", rating: 4, note: "" };

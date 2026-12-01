@@ -85,12 +85,6 @@ export async function savePartnerManagedEvent(input:{
         AND state='PENDING' AND deleted_at IS NULL
         AND EXISTS (SELECT 1 FROM managed_events WHERE id=?5 AND updated_at=?2)`)
       .bind(image.publicKey,nowIso,image.id,input.accountId,id)]:[]),
-    // A legacy one-way Notion sweep must not replace the Partner-updated event;
-    // modern two-way reconciliation remains the field-level sync route.
-    database.prepare(`UPDATE event_notion_sync SET inbound_locked_at=?1,
-      inbound_lock_reason='PARTNER_DIRECT_EDIT',updated_at=?1
-      WHERE event_id=?2 AND EXISTS(SELECT 1 FROM managed_events WHERE id=?2 AND updated_at=?1)`)
-      .bind(nowIso,id),
     database.prepare(`INSERT INTO partner_audit_events
       (id,actor_type,actor_ref,action,target_type,target_id,metadata_json,created_at)
       SELECT ?1,'PARTNER',?2,'EVENT_CHANGE_APPROVED','PARTNER_RESOURCE',?3,?4,?5

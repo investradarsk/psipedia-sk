@@ -3,46 +3,8 @@
 import { useCallback, useEffect, useState, type KeyboardEvent } from "react";
 import styles from "./admin-notion-data-quality-audit.module.css";
 import Link from "next/link";
-import { AdminNotionDataQualityAudit } from "./admin-notion-data-quality-audit";
 import { AdminNotionFieldSettings } from "./admin-notion-field-settings";
-import type { UnifiedDiagnostics } from "@/lib/notion-unified-diagnostics";
 import type { NotionQueueDiagnostics } from "@/lib/notion-queue-diagnostics";
-import { AdminNotionManualTransfer } from "./admin-notion-manual-transfer";
-
-type DeliveryCase = {
-  agenda: "organizations" | "adoptions" | "help-cases" | "lost-found";
-  entityId: number;
-  status: "PENDING" | "PROCESSING" | "REVIEW";
-  attempts: number;
-  errorCode: string | null;
-  updatedAt: number | null;
-};
-type DeliverySummary = {
-  pending: number; processing: number; review: number; permanentFailure: number;
-  cases: DeliveryCase[]; truncated: boolean;
-};
-const helpEditors: Record<DeliveryCase["agenda"], string> = {
-  organizations: "/admin/organizacie/", adoptions: "/admin/adopcie/",
-  "help-cases": "/admin/pomoc/", "lost-found": "/admin/stratene-najdene/",
-};
-function caseStatus(item: DeliveryCase): string {
-  if (item.status === "PENDING") return "Čaká na Notion";
-  if (item.status === "PROCESSING") return "Spracováva sa";
-  if (item.attempts >= 12 && ["NOTION_RETRY_FAILED","NOTION_RETRY_PENDING"].includes(item.errorCode ?? "")) return "Trvalé zlyhanie – vyžaduje zásah";
-  if (/CHANGED|CONFLICT|MISMATCH/.test(item.errorCode ?? "")) return "Konflikt – vyžaduje kontrolu";
-  return "Ručná kontrola";
-}
-function caseAction(item: DeliveryCase): string {
-  if (item.status === "PENDING" || item.status === "PROCESSING")
-    return "Prenos čaká alebo prebieha; pri review lock môže byť pozastavený. Pred zásahom overiť aktuálny záznam.";
-  if (["NOTION_RETRY_FAILED","NOTION_RETRY_PENDING"].includes(item.errorCode ?? "")) return "Overiť prístup a dostupnosť Notionu; po oprave preveriť záznam.";
-  if (/MAPPING|IDENTITY|CANONICAL_MISSING/.test(item.errorCode ?? ""))
-    return "Overiť Psipedia ID, Notion väzbu a kanonický záznam.";
-  if (/FIELD_CHANGED/.test(item.errorCode ?? ""))
-    return "Porovnať zmenené polia v D1 a Notione; vybrať platnú hodnotu.";
-  return "Skontrolovať dôvod zlyhania a údaje v editore; bez hromadného prepisu.";
-}
-
 
 type OverviewRow = {
   area: string;
@@ -52,18 +14,7 @@ type OverviewRow = {
   count: number | null;
   lastMappingAt: string | null;
   pendingCount: number | null;
-  pendingBasis: "REVISION_GAP" | "EDITORIAL_OUTBOX" | "NOT_RECORDED";
-  gapWithFieldIssues?: number | null;
-  delivery?: DeliverySummary | null;
-};
-
-type RunReceipt = {
-  area: "directory" | "events-help";
-  status: "UNKNOWN" | "STARTED" | "STALE" | "SUCCESS" | "NO_CHANGE" | "PARTIAL_SUCCESS" | "FAILED" | "SKIPPED" | "CANCELLED";
-  recordedAt: string | null;
-  runId: string | null;
-  conflicts: number | null;
-  errors: number | null;
+  pendingBasis: "EDITORIAL_OUTBOX" | "NOT_RECORDED";
 };
 
 type NotionPreflightRow = {
@@ -79,12 +30,9 @@ type OverviewResponse = {
   readOnly: true;
   basis: "EXISTING_D1_MAPPING_HISTORY";
   liveNotionStatus: "UNKNOWN";
-  runBasis: "EXISTING_ADMIN_AUTOMATION_EVENTS";
-  runs: Record<RunReceipt["area"], RunReceipt>;
   preflight: NotionPreflightRow[];
   checkedAt: string;
   rows: OverviewRow[];
-  unified?: UnifiedDiagnostics;
   queues?: NotionQueueDiagnostics;
 };
 
@@ -94,29 +42,6 @@ const stateLabels: Record<OverviewRow["status"], string> = {
   SCHEMA_UNAVAILABLE: "Chýba schéma",
   UNKNOWN: "Neoverené",
 };
-
-const runLabels: Record<RunReceipt["status"], string> = {
-  UNKNOWN: "Neoverené",
-  STARTED: "Prebieha",
-  STALE: "Bez aktuálneho potvrdeného behu",
-  SUCCESS: "Dokončené",
-  NO_CHANGE: "Bez zmien",
-  PARTIAL_SUCCESS: "Čiastočný úspech",
-  FAILED: "Zlyhalo",
-  SKIPPED: "Preskočené",
-  CANCELLED: "Zrušené",
-};
-
-function runForArea(area: string, runs: OverviewResponse["runs"]): RunReceipt | null {
-  if (area === "directory") return runs.directory;
-  // No per-domain durable Automation Run receipt exists for these agendas.
-  // A shared runner outcome must never be presented as independent success.
-  if (["breeds", "articles", "eshops"].includes(area)) return null;
-  if (["events", "organizations", "adoptions", "help-cases", "lost-found"].includes(area)) {
-    return runs["events-help"];
-  }
-  return null;
-}
 
 const configurationLabels: Record<NotionPreflightRow["status"], string> = {
   DISABLED: "Vypnuté",
@@ -136,10 +61,7 @@ const configurationDetailLabels: Record<NotionPreflightRow["details"], string> =
 };
 
 function pendingLabel(row: OverviewRow): string {
-  if (row.pendingCount === null || row.pendingBasis === "NOT_RECORDED") return "Neoverené";
-  if (row.pendingBasis === "EDITORIAL_OUTBOX") return String(row.pendingCount) + " v redakčnom outboxe";
-  return String(row.pendingCount) + " bez zhody revízie (z toho " +
-    (row.gapWithFieldIssues == null ? "neoverené" : row.gapWithFieldIssues) + " s evidovaným otvoreným poľom)";
+  return row.pendingCount === null || row.pendingBasis === "NOT_RECORDED" ? "Neoverené" : String(row.pendingCount) + " v redakčnom outboxe";
 }
 
 const countLabels: Record<OverviewRow["evidence"], string> = {
@@ -166,8 +88,6 @@ async function fetchOverview(): Promise<OverviewResponse> {
   const result = await response.json() as Partial<OverviewResponse>;
   if (result.readOnly !== true || result.basis !== "EXISTING_D1_MAPPING_HISTORY"
     || result.liveNotionStatus !== "UNKNOWN"
-    || result.runBasis !== "EXISTING_ADMIN_AUTOMATION_EVENTS"
-    || !result.runs || !result.runs.directory || !result.runs["events-help"]
     || !Array.isArray(result.rows) || !Array.isArray(result.preflight)
     || result.rows.some(row => !("pendingBasis" in row) || !("pendingCount" in row))) {
     throw new Error("INVALID_RESPONSE");
@@ -179,8 +99,6 @@ export function AdminNotionSyncOverview({ view = "status" }: { view?: "status" |
   const [snapshot, setSnapshot] = useState<OverviewResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const cases = snapshot?.rows.flatMap(row => row.delivery?.cases ?? []) ?? [];
-  const helpRows = snapshot?.rows.filter(row => ["organizations","adoptions","help-cases","lost-found"].includes(row.area)) ?? [];
 
   const refresh = useCallback(async () => {
     setLoading(true);
@@ -219,7 +137,7 @@ export function AdminNotionSyncOverview({ view = "status" }: { view?: "status" |
       <div className={styles.heading}>
         <div>
           <h2 id="notion-sync-overview-heading">{view === "status" ? "Stav synchronizácie Psipedia ↔ Notion" : "Chyby a čakajúce prenosy"}</h2>
-          <p>{view === "status" ? "Evidované mapovania, čakajúce zmeny a výsledky behov podľa agendy."
+          <p>{view === "status" ? "Evidované mapovania a čakajúce článkové zápisy."
             : "Nedokončené prenosy, konflikty a upozornenia zo všetkých dostupných SQL evidencií."}</p>
         </div>
         <strong className={styles.readOnly}>Len na čítanie</strong>
@@ -237,7 +155,6 @@ export function AdminNotionSyncOverview({ view = "status" }: { view?: "status" |
       {error ? <p role="alert" className="admin-message admin-message--error">{error}</p> : null}
       {loading && !snapshot ? <p role="status">Načítavam evidenciu prepojení…</p> : null}
       {snapshot?.queues ? <QueueDiagnosticsView queues={snapshot.queues} view={view} /> : null}
-      {snapshot?.unified ? <UnifiedJournalView journal={snapshot.unified} view={view} /> : null}
       {snapshot && view === "status" ? (
         <>
           <p className={styles.progress}>Uložené v D1 ≠ doručené do Notionu. Čaká na Notion = otvorený outbox; Synchronizované = len potvrdený konkrétny prenos. Konflikt a trvalé zlyhanie vyžadujú osobitnú kontrolu. Samotné mapovanie ani úspešný beh automatizácie nezaručujú aktuálnu zhodu.</p>
@@ -249,10 +166,7 @@ export function AdminNotionSyncOverview({ view = "status" }: { view?: "status" |
                   <th scope="col">Evidencia</th>
                   <th scope="col">Počet</th>
                   <th scope="col">Posledný zapísaný sync</th>
-                  <th scope="col">Rozdiel revízií / redakčný outbox</th>
-                  <th scope="col">Admin → Notion (outbox)</th>
-                  <th scope="col">Posledný beh automatizácie</th>
-                  <th scope="col">Konflikty / chyby v behu</th>
+                  <th scope="col">Redakčný outbox</th>
                 </tr>
               </thead>
               <tbody>
@@ -263,21 +177,6 @@ export function AdminNotionSyncOverview({ view = "status" }: { view?: "status" |
                     <td>{row.count === null ? "Neznámy" : String(row.count) + " " + countLabels[row.evidence]}</td>
                     <td>{row.evidence === "LINKED_POSTS" ? "Neeviduje sa" : formatDate(row.lastMappingAt)}</td>
                     <td>{pendingLabel(row)}</td>
-                    <td>{row.delivery
-                      ? `${row.delivery.pending} čaká · ${row.delivery.processing} spracováva sa · ${row.delivery.review} na kontrolu (z toho ${row.delivery.permanentFailure} po vyčerpaní pokusov)`
-                      : "Neoverené – bez dostupnej evidencie doručenia"}</td>
-                    <td>{(() => {
-                      const run = runForArea(row.area, snapshot.runs);
-                      return run
-                        ? runLabels[run.status] + (run.recordedAt ? " · " + formatDate(run.recordedAt) : "")
-                        : "Záznam behu nie je dostupný";
-                    })()}</td>
-                    <td>{(() => {
-                      const run = runForArea(row.area, snapshot.runs);
-                      return !run || (run.conflicts === null && run.errors === null)
-                        ? "Neoverené"
-                        : `${run.conflicts ?? "?"} / ${run.errors ?? "?"}`;
-                    })()}</td>
                   </tr>
                 ))}
               </tbody>
@@ -297,37 +196,8 @@ export function AdminNotionSyncOverview({ view = "status" }: { view?: "status" |
             </ul>
           </details>
           <p className={styles.progress}>
-            D1 evidencia načítaná: {formatDate(snapshot.checkedAt)}.
-            Posledný beh je doložený uloženou udalosťou automatizácie; Podujatia a päť oblastí Pomoci psom
-            zdieľajú jednu hodinovú úlohu, takže zobrazujú spoločný výsledok, nie samostatné overenie každej oblasti.
-            Ak chýba záznam, údaj zostáva neoverený. Toto nie je živý stav synchronizátora.
-            Počty „bez zhody revízie“ sú iba indikátory zmeny v D1, nie počet chybných profilov. Otvorené polia sú podmnožina s evidovaným PENDING alebo REVIEW na aktuálnom mapovaní; ostatné môžu byť historické alebo ešte neoverené. Redakčný outbox eviduje iba časť článkových úprav.
-            Nula neznamená úplnú zhodu ani prázdny Notion front.
-            Čas posledného mapovania ani úspešný beh nedokazuje aktuálnu dostupnosť Notionu či zhodu obsahu.
-            Konflikty skontroluj v audite nižšie.
+            D1 evidencia načítaná: {formatDate(snapshot.checkedAt)}. Mapovania a redakčný outbox nedokazujú aktuálnu dostupnosť Notionu ani zhodu obsahu.
           </p>
-        </>
-      ) : null}
-      {snapshot && view === "issues" ? (
-        <>
-          <p className={styles.progress}>Zápis do D1 a doručenie do Notionu sú dva samostatné kroky. Stav REVIEW môže byť konflikt, ochranné zablokovanie alebo chyba prenosu; trvalé zlyhanie označujeme pri vyčerpaných opakovaniach, nie pri dočasnej chybe.</p>
-          {helpRows.some(row => row.delivery == null)
-            ? <p role="status">Pre niektoré agendy nie je dostupná tabuľka outboxu alebo jej čítanie zlyhalo. Neznámy stav neznamená nula chýb.</p> : null}
-          {cases.length ? <div className={styles.tableScroll}>
-            <table className={styles.table}>
-              <thead><tr><th>Agenda</th><th>Záznam</th><th>Stav</th><th>Dôvod a ďalší krok</th><th>Otvoriť</th></tr></thead>
-              <tbody>{cases.map(item => <tr key={item.agenda + ":" + item.entityId}>
-                <td>{snapshot.rows.find(row => row.area === item.agenda)?.label ?? item.agenda}</td>
-                <td>#{item.entityId}</td>
-                <td>{caseStatus(item)} · pokusov {item.attempts}</td>
-                <td>{item.errorCode ? `Kód: ${item.errorCode}. ` : ""}{caseAction(item)}</td>
-                <td><Link href={helpEditors[item.agenda] + item.entityId}>Otvoriť editor</Link></td>
-              </tr>)}</tbody>
-            </table>
-          </div> : <p>V dostupnej evidencii nie sú otvorené prípady na zobrazenie; v ostatných agendách použi audit nižšie.</p>}
-          {helpRows.some(row => row.delivery?.truncated)
-            ? <p role="status">Zobrazuje sa najviac 50 najnovších alebo prioritných prípadov. Ďalšie prípady môžu zostať vo fronte.</p> : null}
-          <p className={styles.progress}>Táto obrazovka nerobí žiadne zmeny. Pred ručným prenosom skontroluj review lock, najnovšie hodnoty jednotlivých polí a potvrdené Google Place. Oprava chyby nevyžaduje meniť globálne priority.</p>
         </>
       ) : null}
     </section>
@@ -394,53 +264,11 @@ function QueueDiagnosticsView({queues,view}:{queues:NotionQueueDiagnostics;view:
   </div>;
 }
 
-function UnifiedJournalView({journal,view}:{journal:UnifiedDiagnostics;view:"status"|"issues"}){
-  return <div className={styles.details}>
-    <h3>Synchronizácia V2 – jednotlivé polia</h3>
-    <p>{journal.enabled?"Režim V2 zapnutý":"Režim V2 vypnutý"} · {journal.schemaReady?"SQL evidencia dostupná":"SQL evidencia nedostupná alebo neúplná"}</p>
-    {!journal.schemaReady?<p>Počty nie sú overené. Neznamená to, že neexistujú konflikty.</p>:<>
-      <p className={styles.progress}>Evidencia z D1, nie živé porovnanie s Notionom. Potvrdené polia neznamenajú kompletné overenie celého profilu.</p>
-      {!!journal.historicalNonMirrored&&<p>Historická evidencia nesynchronizovaných polí plemien: {journal.historicalNonMirrored}. Údaje zostávajú uložené v D1; nejde o aktívne prenosy.</p>}
-      {!!journal.manualFences&&<p role="status">Aktívne alebo prerušené manuálne prenosy: {journal.manualFences}. Automatická synchronizácia týchto profilov je blokovaná.</p>}
-      {view==="status"?<div className={styles.tableScroll}><table className={styles.table}>
-        <thead><tr><th>Agenda</th><th>Profily v evidencii</th><th>Potvrdené polia</th><th>Čakajú</th><th>Na kontrolu</th><th>Posledná evidencia</th></tr></thead>
-        <tbody>{journal.rows.map(row=><tr key={row.agenda}><td>{unifiedLabels[row.agenda]}</td><td>{row.profiles}</td><td>{row.synced}</td><td>{row.pending}</td><td>{row.review}</td><td>{formatDate(row.lastRecordedAt)}</td></tr>)}</tbody>
-      </table></div>:journal.issues.length?<div className={styles.tableScroll}><table className={styles.table}>
-        <thead><tr><th>Agenda</th><th>Profil</th><th>Pole</th><th>Stav</th><th>Dôvod</th><th>Posledná evidencia</th><th>Ďalšia kontrola</th></tr></thead>
-        <tbody>{journal.issues.map((issue, index) => (
-          <tr key={issue.agenda + ":" + issue.entityId + ":" + issue.field + ":" + index}>
-            <td>{unifiedLabels[issue.agenda]}</td>
-            <td>
-              {issue.editorHref ? (
-                <Link
-                  href={issue.editorHref}
-                  prefetch={false}
-                  className={styles.editorLink}
-                  aria-label={`Otvoriť editor: ${unifiedLabels[issue.agenda]} #${issue.entityId}`}
-                >
-                  #{issue.entityId}
-                </Link>
-              ) : issue.entityId ? `#${issue.entityId}` : "Neznáme ID"}
-            </td>
-            <td>{issue.field}</td>
-            <td>{issue.status === "PENDING" ? "Čaká" : "Na kontrolu"}</td>
-            <td>{unifiedReasonLabels[issue.reason] ?? issue.reason}</td>
-            <td>{formatDate(issue.updatedAt)}</td>
-            <td>{formatDate(issue.retryAfter)}</td>
-          </tr>
-        ))}</tbody>
-      </table></div>:<p>V dostupnej evidencii nie sú otvorené polia.</p>}
-      {view==="issues"&&journal.truncated?<p>Zobrazených najviac 50 polí. Ďalšie zostávajú v evidencii.</p>:null}
-    </>}
-  </div>;
-}
-
-export type NotionWorkspaceTab = "status" | "issues" | "fields" | "transfer";
+export type NotionWorkspaceTab = "status" | "issues" | "fields";
 const workspaceTabs: {value:NotionWorkspaceTab;label:string}[] = [
   {value:"status",label:"Stav synchronizácie"},
   {value:"issues",label:"Chyby a konflikty"},
   {value:"fields",label:"Nastavenia polí"},
-  {value:"transfer",label:"Manuálny prenos"},
 ];
 
 export function AdminNotionWorkspace({ initialTab = "status" }: { initialTab?: NotionWorkspaceTab }) {
@@ -511,9 +339,8 @@ export function AdminNotionWorkspace({ initialTab = "status" }: { initialTab?: N
           {tab === value && (
             <>
               {value === "status" ? <AdminNotionSyncOverview /> : null}
-              {value === "issues" ? <><AdminNotionSyncOverview view="issues" /><AdminNotionDataQualityAudit /></> : null}
+              {value === "issues" ? <AdminNotionSyncOverview view="issues" /> : null}
               {value === "fields" ? <AdminNotionFieldSettings /> : null}
-              {value === "transfer" ? <AdminNotionManualTransfer /> : null}
             </>
           )}
         </div>

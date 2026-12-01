@@ -85,22 +85,4 @@ test("stored snapshots distinguish missing keys from explicit null/empty lists",
   assert.throws(()=>parseBreedControlledValues('{"heightMaxCm":"50 cm"}'),/NUMBER_INVALID/);
 });
 
-test("integration uses a separate D1 sidecar and only ACTIVE targeted links",()=>{
-  const migration=source("drizzle/0163_breed_notion_controlled_values.sql");
-  const runtime=source("lib/notion-breed-workcopy-controlled.ts");
-  const sweep=source("lib/notion-breed-workcopy-sync.ts");
-  const route=source("app/api/admin/breeds/[id]/controlled/route.ts");
-  const editor=source("components/admin-breed-editor.tsx");
-  assert.match(migration,/CREATE TABLE IF NOT EXISTS breed_notion_controlled_values/);
-  assert.doesNotMatch(migration,/ALTER TABLE managed_breeds|DROP TABLE/);
-  assert.match(runtime,/status='ACTIVE'/);
-  assert.match(runtime,/revision=revision\+1/);
-  assert.match(runtime,/BREED_CONTROLLED_REMOTE_CHANGED/);
-  assert.match(runtime,/receiveBreedControlledNotionEdit/);
-  assert.match(sweep,/receiveBreedControlledNotionEdit\(/);
-  assert.match(route,/requireAdminMutation/);
-  assert.match(editor,/renderControlled\("originCountries"\)/);
-  assert.match(editor,/renderControlled\("heightMinCm"\)/);
-  assert.match(editor,/renderControlled\("weightMinKg"\)/);
-  assert.match(editor,/changeControlled\(field.key/);
-});
+

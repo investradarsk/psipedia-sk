@@ -56,7 +56,7 @@ test("Article row SQL preserves status, Lexical blocks, SEO, slug and all other 
   } finally { db.close(); }
 });
 
-test("Breeds intro editor keeps identity and relationships and uses draft Notion writeback", () => {
+test("Breeds intro editor keeps identity and relationships and remains local without draft Notion writeback", () => {
   const store = read("lib/breed-store.ts");
   const route = read("app/api/admin/breeds/[id]/route.ts");
   const ui = read("components/admin-breed-dashboard.tsx");
@@ -67,7 +67,7 @@ test("Breeds intro editor keeps identity and relationships and uses draft Notion
   assert.match(route, /requireAdminMutation\(request, \{ strictProvenance: true \}\)/);
   assert.match(route, /body\.action !== "set-inline-intro"/);
   assert.match(route, /Object\.keys\(body\)\.length !== 3/);
-  assert.match(route, /writeBackDraftBreedEditorialToNotion/);
+  assert.doesNotMatch(route, /writeBackDraftBreedEditorialToNotion/);
   assert.match(ui, /<AdminInlineRowActions/);
   assert.match(ui, /"set-inline-intro"/);
   assert.match(ui, /expectedUpdatedAt: draft\.updatedAt/);

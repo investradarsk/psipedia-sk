@@ -25,12 +25,12 @@ test("both admin surfaces offer one shared lifecycle control with manual confirm
   assert.match(query, /'sourceCheckedAt',c\.last_checked_at/);
 });
 
-test("new route requires authenticated human action and preserves targeted Notion writeback", () => {
+test("new route requires authenticated human action and does not trigger retired profile writeback", () => {
   assert.match(route, /requireAdminMutation\(request, \{ strictProvenance: true \}\)/);
   assert.match(route, /MARK_ENDED/);
   assert.match(route, /expectedCheckedAt/);
   assert.match(route, /endHelpSourceCase/);
-  assert.match(route, /syncSavedNotionRecord/);
+  assert.doesNotMatch(route, /syncSavedNotionRecord/);
   assert.match(route, /CONFIRM_ACTIVE/);
 });
 

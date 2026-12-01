@@ -101,7 +101,7 @@ test("8/10 Organization saves refresh the server shell only when identity or rev
   assert.match(org, /let serverIdentityChanged = false/);
   assert.match(org, /serverIdentityChanged = Boolean\(organization &&\s*\(body\.item\.name !== organization\.name \|\| body\.item\.slug !== organization\.slug\)\)/);
   assert.match(org, /if \(serverIdentityChanged\|\|serverReviewChanged\) router\.refresh\(\)/);
-  assert.match(org,/serverReviewChanged=body\.review\.reviewed!==review\?\.reviewed/);
+  assert.match(org, /serverReviewChanged\s*=\s*body\.review\.reviewed\s*!==\s*Boolean\(review\?\.reviewed\)/);
   assert.doesNotMatch(org, /if \(organizationSaved\) router\.refresh\(\)/);
   assert.equal((org.match(/router\.refresh\(\)/g) ?? []).length, 1, "no unconditional refresh after a text, contact, image or address save");
   assert.match(org, /setSavedAddressSnapshot\(JSON\.stringify\(savedAddress\)\)/);

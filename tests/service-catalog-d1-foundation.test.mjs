@@ -116,7 +116,8 @@ test("Admin API requires verified server auth, same-origin, and two disabled-by-
   const source=read(path);
   assert.match(source,/requireAdminMutation\(request\)/);
   assert.match(source,/SERVICE_CATALOG_ADMIN_WRITES_ENABLED/);
-  assert.match(source,/SERVICE_CATALOG_NOTION_MIRROR_READY/);
+  if(path.includes("/service-catalog/options/"))assert.match(source,/SERVICE_CATALOG_NOTION_MIRROR_READY/);
+  else assert.doesNotMatch(source,/SERVICE_CATALOG_NOTION_MIRROR_READY/);
   assert.doesNotMatch(source,/notionRequest|writeProfileToNotion|gemini/i);
  }
  const wrangler=read("wrangler.jsonc");

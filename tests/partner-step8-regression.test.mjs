@@ -7,7 +7,6 @@ import test from "node:test";
 
 const read = path => readFile(new URL("../" + path, import.meta.url),"utf8");
 const idx=await import(pathToFileURL(new URL("../lib/partner-help-search-index.ts",import.meta.url).pathname).href);
-const reconcile=await import(pathToFileURL(new URL("../lib/notion-profile-field-reconciliation.ts",import.meta.url).pathname).href);
 
 function helpSql(){
   const db=new DatabaseSync(":memory:");
@@ -59,17 +58,6 @@ test("searchable Help edit binds exactly one value per index column and preserve
     assert.equal(caseIndex.sql,"");assert.deepEqual(caseIndex.bindings,[]);
   }finally{db.close();}
 });
-test("same-field Notion and D1 changes are never silently overwritten without a trusted field revision",()=>{
-  const baseline={name:"Bela",city:"Nitra",publicPhone:"111"};
-  const result=reconcile.reconcileProfileFields({
-    baseline,
-    notion:{name:"Bela z Notionu",city:"Nitra",publicPhone:"111"},
-    psipedia:{name:"Bela z D1",city:"Nitra",publicPhone:"111"},
-    protectedFields:new Set(),
-  });
-  assert.equal(result.kind,"CONFLICT");
-  assert.ok(result.conflicts.some(x=>x.field==="name"));
-});
 test("step8 keeps prepared migrations manual and guards all approved owner canonical writes",async()=>{
   const [migrationDriver,profile,event,help,helpReview,migrations]=await Promise.all([
     "scripts/production-d1-migrate.mjs","lib/partner-direct-profile.ts",
@@ -81,6 +69,8 @@ test("step8 keeps prepared migrations manual and guards all approved owner canon
   assert.match(migrationDriver,/0172_partner_help_claim_ownership.sql/);
   assert.match(profile,/role='OWNER'/);
   assert.match(event,/role='OWNER'/);
+  assert.doesNotMatch(event,/event_notion_sync|notion-profile-field-reconciliation/);
+  assert.doesNotMatch(profile,/directory_notion_sync|notion-profile-field-reconciliation/);
   assert.match(help,/c.status='APPROVED'/);
   assert.match(helpReview,/applyAtomicModerationTransition/);
   assert.match(helpReview,/status='APPROVED'/);

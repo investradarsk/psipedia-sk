@@ -5,7 +5,7 @@ import test from "node:test";
 
 const read = path => readFileSync(new URL("../" + path, import.meta.url), "utf8");
 
-test("adoption inline edit uses protected canonical server path and Notion sync", () => {
+test("adoption inline edit uses protected canonical server path without Notion sync", () => {
   const api = read("app/api/admin/adoptions/[id]/route.ts");
   const store = read("lib/adoption-store.ts");
   const ui = read("components/admin-adoption-dashboard.tsx");
@@ -13,8 +13,8 @@ test("adoption inline edit uses protected canonical server path and Notion sync"
   assert.match(api, /requireAdminMutation\(request, \{ strictProvenance: true \}\)/);
   assert.match(api, /body\.action !== "set-inline-name"/);
   assert.match(api, /Object\.keys\(body\)\.length !== 3/);
-  assert.match(api, /updateAdoptionInlineName\(id, body\.name, body\.expectedUpdatedAt, auth\.user\.email,\s*undefined,\s*unifiedAdoptionReceiptsEnabled\(\)\)/);
-  assert.match(api, /agenda: "adoptions"/);
+  assert.match(api, /updateAdoptionInlineName\(id, body\.name, body\.expectedUpdatedAt, auth\.user\.email\)/);
+  assert.doesNotMatch(api, /agenda: "adoptions"/);
   assert.match(store, /export async function updateAdoptionInlineName/);
   assert.match(store, /buildAdoptionSearchText\(/);
   assert.match(store, /status <> 'ARCHIVED' RETURNING id/);

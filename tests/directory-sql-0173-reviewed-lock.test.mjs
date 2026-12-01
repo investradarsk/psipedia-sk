@@ -119,10 +119,8 @@ test("Notion review lock is based on SQL status, active partner and deletion", (
   }),true);
 });
 
-test("Admin and Notion reviewed sync write no old JSON or wholesale profile data", () => {
+test("Admin review and partner review write no old JSON or wholesale profile data", () => {
   const store=load("lib/directory-store.ts");
-  const mirror=load("lib/directory-notion-reviewed-sync.ts");
-  const notion=load("lib/notion-directory-sync.ts");
   const partner=load("lib/partner-new-profile-admin.ts");
   const canonical=load("lib/partner-canonical-workflow.ts");
   const writer=store.slice(store.indexOf("export async function setManagedDirectoryProfileReviewed("),
@@ -130,11 +128,6 @@ test("Admin and Notion reviewed sync write no old JSON or wholesale profile data
   assert.match(writer,/INSERT INTO directory_profile_review_state/);
   assert.match(writer,/directory0173ReviewCasGuardStatement/);
   assert.doesNotMatch(writer,/SET source_data_json/);
-  assert.match(mirror,/LEFT JOIN directory_profile_review_state/);
-  assert.doesNotMatch(mirror,/UPDATE directory_profiles/);
-  assert.match(notion,/completeDirectoryReviewedOwnerUnlock/);
-  assert.match(notion,/directoryProfileOwnerUnlockPending/);
-  assert.doesNotMatch(notion,/isDirectoryReviewUnlockPendingSource/);
   assert.equal((partner.match(/partnerDirectoryReviewLockStatement\(/g)??[]).length,2);
   assert.match(canonical,/partnerDirectoryReviewLockStatement/);
   assert.doesNotMatch(canonical,/partnerDirectory0173ReviewSqlMirrorStatement/);

@@ -2,11 +2,9 @@ import {
   downloadRemoteImage,
   optimizeRemoteImageForStorage,
   safeRemoteImageUrl,
-  notionRequest,
   type NotionSyncBindings,
 } from "@/lib/notion-sync-shared";
 
-import { directoryProfileNotionSyncLocked } from "./directory-reviewed-sync-lock";
 
 import {
   claimMediaCandidate, finalizeAcceptedMediaCandidate, finalizeRejectedMediaCandidate,
@@ -686,47 +684,6 @@ export async function listMediaSourceIssues(
   return (result.results ?? []).map(rowToMonitor);
 }
 
-async function writeAcceptedSourceBackToNotion(input: {
-  database: D1Database;
-  bindings: MonitorBindings;
-  row: MediaSourceMonitor;
-  sourceImageUrl: string;
-}) {
-  if (!input.bindings.NOTION_API_TOKEN?.trim()) return;
-  if(input.bindings.NOTION_PROFILE_AUTHORITY_MODE==="validated-text")return;
-  if (input.row.entityType === "DIRECTORY_PROFILE" &&
-      await directoryProfileNotionSyncLocked(input.database, input.row.entityId)) return;
-  const mappingTable = input.row.entityType === "MANAGED_EVENT"
-    ? "event_notion_sync"
-    : "directory_notion_sync";
-  const entityColumn = input.row.entityType === "MANAGED_EVENT"
-    ? "event_id"
-    : "directory_profile_id";
-  try {
-    const mapping = await input.database.prepare(
-      `SELECT notion_page_id FROM ${mappingTable} WHERE ${entityColumn}=? LIMIT 1`,
-    ).bind(input.row.entityId).first<{ notion_page_id: string }>();
-    if (!mapping?.notion_page_id) return;
-    if (input.row.entityType === "DIRECTORY_PROFILE" &&
-        await directoryProfileNotionSyncLocked(input.database, input.row.entityId)) return;
-    await notionRequest(input.bindings, `/pages/${encodeURIComponent(mapping.notion_page_id)}`, {
-      method: "PATCH",
-      body: JSON.stringify({
-        properties: {
-          "Hlavný obrázok URL": { url: input.sourceImageUrl },
-        },
-      }),
-    });
-  } catch (error) {
-    console.error(JSON.stringify({
-      event: "media_source_notion_writeback_failed",
-      entityType: input.row.entityType,
-      entityId: input.row.entityId,
-      error: error instanceof Error ? error.message : String(error),
-    }));
-  }
-}
-
 export async function rejectMediaSourceCandidate(input: {
   database: D1Database;
   bindings: MonitorBindings;
@@ -846,10 +803,6 @@ export async function acceptMediaSourceCandidate(input: {
     throw error;
   }
   if (!committed) throw new Error("Nerozhodnutý výsledok schvaľovania obrázka.");
-  await writeAcceptedSourceBackToNotion({
-    database: input.database, bindings: input.bindings,
-    row, sourceImageUrl: row.candidateImageUrl,
-  });
   await deleteCandidate(bucket, row.candidateImageKey);
   if (row.activeImageKey && row.activeImageKey !== key &&
       (row.activeImageKey.startsWith("directory/") || row.activeImageKey.startsWith("events/"))) {

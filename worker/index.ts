@@ -1,5 +1,4 @@
 import { retryPendingPublicationGuards } from "../lib/admin-record-lifecycle";
-import { runNotionUnifiedRecoverySweep } from "../lib/notion-unified-recovery.ts";
 import { observeWorkerResponse } from "../lib/stability-diagnostics.ts";
 import { matchOptionalPublicCache, putOptionalPublicCache } from "../lib/optional-read-recovery.ts";
 import { ensureNoSniffHeader } from "../lib/http-response-security";
@@ -23,24 +22,10 @@ import { cleanupPartnerMedia } from "../lib/partner-media";
 import { runReviewAuthorNotificationSweep } from "../lib/review-author-email";
 import { runNotionArticleSyncSweep } from "../lib/notion-article-sync";
 import { runArticlePublishNotionReconciliation } from "../lib/article-publish-notion-reconciliation";
-import { runNotionBreedSyncSweep } from "../lib/notion-breed-sync";
-import { runNotionBreedWorkCopySyncSweep } from "../lib/notion-breed-workcopy-sync";
-import { runNotionEventSyncSweep } from "../lib/notion-event-sync";
 import { runSimpleServiceCatalogSync } from "../lib/service-catalog-simple-sync.ts";
-import { notionSyncHealth, notionAgendaHealth } from "../lib/notion-sync-health.ts";
-import { runNotionEventsHelpSyncSweep } from "../lib/notion-events-help-sync";
-import { runHelpNotionWritebackRetrySweep } from "../lib/notion-help-admin-outbox";
+import { notionSyncHealth } from "../lib/notion-sync-health.ts";
 import { dispatchNotionPageChange } from "../lib/notion-webhook-dispatch";
 import { runNotionWebhookInboxSweep } from "../lib/notion-webhook-inbox";
-import { runManualTransferQueueBatch } from "../lib/notion-manual-transfer-queue";
-import {
-  runNotionDirectoryBootstrapSweep,
-  runNotionDirectorySyncSweep,
-} from "../lib/notion-directory-sync";
-import {
-  runNotionEshopBootstrapSweep,
-  runNotionEshopSyncSweep,
-} from "../lib/notion-eshop-sync";
 import { runMediaSourceMonitorSweep } from "../lib/media-source-monitor";
 import { versionedPublicHtmlCacheUrl } from "../lib/public-html-cache";
 import {
@@ -90,17 +75,6 @@ interface Env {
   VAPID_PRIVATE_KEY?: string;
   VAPID_SUBJECT?: string;
   NOTION_ARTICLE_SYNC_ENABLED?: string;
-  NOTION_BREED_SYNC_ENABLED?: string;
-  NOTION_BREED_WORKCOPY_SYNC_ENABLED?: string;
-  NOTION_MANUAL_TRANSFER_ENABLED?: string;
-  NOTION_EVENT_SYNC_ENABLED?: string;
-  NOTION_EVENTS_HELP_BIDIRECTIONAL_SYNC_ENABLED?: string;
-  NOTION_TARGETED_ADMIN_WRITEBACK_ENABLED?: string;
-  NOTION_UNIFIED_FIELD_SYNC_ENABLED?: string;
-  NOTION_EVENTS_NOTION_PRIORITY_A_ENABLED?: string;
-  NOTION_GEMINI_22_PRIORITY_A_ENABLED?: string;
-  NOTION_DIRECTORY_SYNC_ENABLED?: string;
-  NOTION_ESHOP_SYNC_ENABLED?: string;
   NOTION_FACEBOOK_IMAGES_SYNC_ENABLED?: string;
   NOTION_FACEBOOK_IMAGES_DATA_SOURCE_ID?: string;
   NOTION_FACEBOOK_IMAGES_ADMIN_AUTHORITY_ENABLED?: string;
@@ -502,33 +476,6 @@ const worker = {
           .then(summary=>console.info(JSON.stringify({event:"notion_publication_guard_recovery",...summary})))
           .catch(()=>console.error(JSON.stringify({event:"notion_publication_guard_recovery",result:"failed"}))));
       }
-      if(env.NOTION_UNIFIED_FIELD_SYNC_ENABLED==="true"){
-        _ctx.waitUntil(runNotionUnifiedRecoverySweep({database:env.DB,bindings:env})
-          .then(summary=>console.info(JSON.stringify({event:"notion_unified_recovery",...summary})))
-          .catch(()=>console.error(JSON.stringify({event:"notion_unified_recovery",result:"failed"}))));
-      }
-      // Owner-confirmed one-shot queue. OFF by default until part 3,
-      // protected migration 0156 and explicit production activation.
-      if(pushTaskEnabled(env.NOTION_MANUAL_TRANSFER_ENABLED)){
-        _ctx.waitUntil(runManualTransferQueueBatch({
-          database:env.DB,bindings:env,limit:10,
-        }).then(summary=>console.info(JSON.stringify({
-          event:"notion_manual_transfer_sweep",...summary,
-        }))).catch(()=>console.error(JSON.stringify({
-          event:"notion_manual_transfer_sweep",result:"failed",
-        }))));
-      }
-      // Existing minute cron retries saved Admin -> Notion field deltas.
-      // No whole-profile replay, new cron trigger or Notion-only auth bypass.
-      if (pushTaskEnabled(env.NOTION_TARGETED_ADMIN_WRITEBACK_ENABLED)) {
-        _ctx.waitUntil(runHelpNotionWritebackRetrySweep({
-          database:env.DB,bindings:env,limit:3,
-        }).then(result=>console.info(JSON.stringify({
-          event:"notion_help_admin_outbox_retry",...result,
-        }))).catch(()=>console.error(JSON.stringify({
-          event:"notion_help_admin_outbox_retry",result:"failed",
-        }))));
-      }
       if (pushTaskEnabled(env.NOTION_WEBHOOK_SYNC_ENABLED) && pushTaskEnabled(env.NOTION_WEBHOOK_INBOX_ENABLED)) {
         _ctx.waitUntil(runNotionWebhookInboxSweep({
           database: env.DB,
@@ -660,46 +607,13 @@ const worker = {
       _ctx.waitUntil(notionArticleTask);
     }
     if (!isFullHourlyScheduledSweep(controller)) {
-      const [adminPush, notionDirectoryBackfill, notionEshopBackfill] = await Promise.all([
+      const [adminPush] = await Promise.all([
         runScheduledAdminPush(env),
-        observeScheduledAutomation({
-          database: env.DB, scheduledTime: controller.scheduledTime,
-          system: "notion", automationId: "directory-bootstrap", label: "Notion — adresár backfill",
-          active: pushTaskEnabled(env.NOTION_DIRECTORY_SYNC_ENABLED),
-          execute: () => runNotionDirectoryBootstrapSweep({ database: env.DB, bindings: env }),
-          summarize: (r) => ({ enabled: r.enabled, schemaReady: r.schemaReady, checked: r.selected, created: r.bootstrapped, errors: r.failed }),
-        }).catch((error) => {
-          console.error(JSON.stringify({
-            event: "notion_directory_backfill_sweep",
-            result: "failed",
-            error: error instanceof Error ? error.message : String(error),
-          }));
-          return { enabled: true, schemaReady: false, selected: 0, bootstrapped: 0, failed: 1, hasMore: true };
-        }),
-        observeScheduledAutomation({
-          database: env.DB, scheduledTime: controller.scheduledTime,
-          system: "notion", automationId: "eshop-bootstrap", label: "Notion — e-shopy backfill",
-          active: pushTaskEnabled(env.NOTION_ESHOP_SYNC_ENABLED),
-          execute: () => runNotionEshopBootstrapSweep({ database: env.DB, bindings: env }),
-          summarize: (r) => ({ enabled: r.enabled, schemaReady: r.schemaReady, checked: r.selected, created: r.bootstrapped, errors: r.failed }),
-        }).catch((error) => {
-          console.error(JSON.stringify({
-            event: "notion_eshop_backfill_sweep",
-            result: "failed",
-            error: error instanceof Error ? error.message : String(error),
-          }));
-          return { enabled: true, schemaReady: false, selected: 0, bootstrapped: 0, failed: 1, hasMore: true };
-        }),
       ]);
       console.info(JSON.stringify({ event: "admin_push_sweep", cadence: "five_minute", ...adminPush }));
-      console.info(JSON.stringify({ event: "notion_directory_backfill_sweep", cadence: "five_minute", ...notionDirectoryBackfill }));
-      console.info(JSON.stringify({ event: "notion_eshop_backfill_sweep", cadence: "five_minute", ...notionEshopBackfill }));
       return;
     }
-    const notionEventsHelpEnabled = ["1", "true"].includes(
-      (env.NOTION_EVENTS_HELP_BIDIRECTIONAL_SYNC_ENABLED ?? "").trim().toLowerCase(),
-    );
-    const [summary, editorial, partnerNotifications, reviewAuthorNotifications, notionBreeds, notionEvents, notionEventsHelp, notionDirectory, notionEshops, mediaSourceQuality, partnerMediaCleanup, directoryExactGeo] = await Promise.all([
+    const [summary, editorial, partnerNotifications, reviewAuthorNotifications, mediaSourceQuality, partnerMediaCleanup, directoryExactGeo] = await Promise.all([
       runDirectoryInquiryReminderSweep({ database: env.DB, bindings: env }),
       runEditorialNotificationSweep({ database: env.DB, bindings: env }),
       runPartnerNotificationSweep({ database: env.DB, bindings: env }).catch((error) => {
@@ -717,83 +631,6 @@ const worker = {
           error: error instanceof Error ? error.name : "unknown_error",
         }));
         return { candidates: 0, sent: 0, failed: 1, expired: 0, skipped: 0 };
-      }),
-      observeScheduledAutomation({
-          database: env.DB, scheduledTime: controller.scheduledTime,
-          system: "notion", automationId: "breeds", label: "Notion — plemená",
-          active: pushTaskEnabled(env.NOTION_BREED_SYNC_ENABLED)
-            || pushTaskEnabled(env.NOTION_BREED_WORKCOPY_SYNC_ENABLED),
-          execute: () => pushTaskEnabled(env.NOTION_BREED_WORKCOPY_SYNC_ENABLED)
-            ? runNotionBreedWorkCopySyncSweep({ database: env.DB, bindings: env })
-            : runNotionBreedSyncSweep({ database: env.DB, bindings: env }),
-          summarize: (r) => ({ enabled: r.enabled, checked: r.scanned, created: r.created, updated: r.updated, errors: r.failed }),
-        }),
-      notionEventsHelpEnabled
-        ? Promise.resolve({ enabled: false, scanned: 0, created: 0, updated: 0, unchanged: 0, failed: 0, replacedByBidirectionalSync: true })
-        : observeScheduledAutomation({
-          database: env.DB, scheduledTime: controller.scheduledTime,
-          system: "notion", automationId: "events", label: "Notion — podujatia",
-          active: pushTaskEnabled(env.NOTION_EVENT_SYNC_ENABLED) && !notionEventsHelpEnabled,
-          execute: () => runNotionEventSyncSweep({ database: env.DB, bindings: env }),
-          summarize: (r) => ({ enabled: r.enabled, checked: r.scanned, created: r.created, updated: r.updated, errors: r.failed }),
-        }),
-      observeScheduledAutomation({
-          database: env.DB, scheduledTime: controller.scheduledTime,
-          system: "notion", automationId: "events-help", label: "Notion — podujatia a pomoc",
-          active: notionEventsHelpEnabled,
-          execute: () => runNotionEventsHelpSyncSweep({ database: env.DB, bindings: env }),
-          summarize: (r) => ({ enabled: r.enabled, schemaReady: r.schemaReady, checked: r.totals.scanned, created: r.totals.createdFromNotion + r.totals.createdInNotion, updated: r.totals.pulledFromNotion + r.totals.pushedToNotion, skipped: r.totals.unchanged, errors: r.totals.failed, conflicts: r.totals.conflicts }),
-        }).catch((error) => {
-        console.error(JSON.stringify({
-          event: "notion_events_help_sync_sweep",
-          result: "failed",
-          error: error instanceof Error ? error.message : String(error),
-        }));
-        return {
-          enabled: true,
-          mode: "sync" as const,
-          schemaReady: false,
-          agendas: [],
-          totals: {
-            scanned: 0,
-            bootstrapped: 0,
-            createdFromNotion: 0,
-            createdInNotion: 0,
-            pulledFromNotion: 0,
-            pushedToNotion: 0,
-            unchanged: 0,
-            conflicts: 0,
-            failed: 1,
-          },
-        };
-      }),
-      observeScheduledAutomation({
-          database: env.DB, scheduledTime: controller.scheduledTime,
-          system: "notion", automationId: "directory", label: "Notion — adresár",
-          active: pushTaskEnabled(env.NOTION_DIRECTORY_SYNC_ENABLED),
-          execute: () => runNotionDirectorySyncSweep({ database: env.DB, bindings: env }),
-          summarize: (r) => ({ enabled: r.enabled, schemaReady: r.schemaReady, checked: r.notionScanned, created: r.createdFromNotion + r.bootstrapped, updated: r.pulledFromNotion + r.pushedToNotion, skipped: r.unchanged, errors: r.failed }),
-        }).catch((error) => {
-        console.error(JSON.stringify({
-          event: "notion_directory_sync_sweep",
-          result: "failed",
-          error: error instanceof Error ? error.message : String(error),
-        }));
-        return { enabled: true, schemaReady: false, notionScanned: 0, bootstrapped: 0, pulledFromNotion: 0, pushedToNotion: 0, unchanged: 0, failed: 1 };
-      }),
-      observeScheduledAutomation({
-          database: env.DB, scheduledTime: controller.scheduledTime,
-          system: "notion", automationId: "eshops", label: "Notion — e-shopy",
-          active: pushTaskEnabled(env.NOTION_ESHOP_SYNC_ENABLED),
-          execute: () => runNotionEshopSyncSweep({ database: env.DB, bindings: env }),
-          summarize: (r) => ({ enabled: r.enabled, schemaReady: r.schemaReady, checked: r.notionScanned, created: r.createdFromNotion + r.bootstrapped, updated: r.pulledFromNotion + r.pushedToNotion, skipped: r.unchanged, errors: r.failed }),
-        }).catch((error) => {
-        console.error(JSON.stringify({
-          event: "notion_eshop_sync_sweep",
-          result: "failed",
-          error: error instanceof Error ? error.message : String(error),
-        }));
-        return { enabled: true, schemaReady: false, notionScanned: 0, bootstrapped: 0, createdFromNotion: 0, pulledFromNotion: 0, pushedToNotion: 0, unchanged: 0, failed: 1 };
       }),
       runMediaSourceMonitorSweep({ database: env.DB, bindings: env }).catch((error) => {
         console.error(JSON.stringify({
@@ -839,14 +676,6 @@ const worker = {
     console.info(JSON.stringify({ event: "editorial_notification_sweep", ...editorial }));
     console.info(JSON.stringify({ event: "partner_notification_sweep", ...partnerNotifications }));
     console.info(JSON.stringify({ event: "review_author_notification_sweep", ...reviewAuthorNotifications }));
-    console.info(JSON.stringify({ event: "notion_breed_sync_sweep", ...notionBreeds }));
-    console.info(JSON.stringify({ event: "notion_event_sync_sweep", ...notionEvents }));
-    console.info(JSON.stringify({ ...notionEventsHelp, event: "notion_events_help_sync_sweep" }));
-    console.info(JSON.stringify(notionSyncHealth("events-help", notionEventsHelp)));
-    for (const record of notionAgendaHealth(notionEventsHelp)) console.info(JSON.stringify(record));
-    console.info(JSON.stringify({ event: "notion_directory_sync_sweep", ...notionDirectory }));
-    console.info(JSON.stringify(notionSyncHealth("directory", notionDirectory)));
-    console.info(JSON.stringify({ event: "notion_eshop_sync_sweep", ...notionEshops }));
     console.info(JSON.stringify({ event: "media_source_quality_sweep", ...mediaSourceQuality }));
     console.info(JSON.stringify({ event: "partner_media_cleanup", ...partnerMediaCleanup }));
     console.info(JSON.stringify({ event: "geo_a2_auto_sweep", ...directoryExactGeo }));

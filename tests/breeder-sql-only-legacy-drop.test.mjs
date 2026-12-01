@@ -116,23 +116,23 @@ test("breeder cards load SQL-only canonical breed IDs even without a preloaded p
   }
 });
 
-test("Admin selection and Notion name reconciliation use the same SQL-only options in both directions", async () => {
+test("Admin selection and relation text resolution use the same SQL-only options", async () => {
   const { sqlite, database } = fixtureWithoutLegacyBreedJson();
   try {
     const options = await listBreederRelationOptions(database);
     assert.deepEqual(options.breeds.map(breed => breed.id).sort((a, b) => a - b), [1, 2]);
     assert.deepEqual(options.clubs.map(club => club.id), [20]);
 
-    // Notion -> Admin: resolve Notion's human-readable name against canonical SQL options.
-    const notionChoice = resolveBreederRelationText("Bígl", options.breeds);
-    assert.deepEqual(notionChoice, { status: "resolved", ids: [2], unmatched: [] });
+    // Resolve a human-readable name against canonical SQL options.
+    const resolvedChoice = resolveBreederRelationText("Bígl", options.breeds);
+    assert.deepEqual(resolvedChoice, { status: "resolved", ids: [2], unmatched: [] });
     const saved = await saveBreederRelationSelection(
-      database, 10, { breedIds: notionChoice.ids, clubIds: [20] }, "notion-sync",
+      database, 10, { breedIds: resolvedChoice.ids, clubIds: [20] }, "admin",
     );
     assert.deepEqual(saved, { breedIds: [2], clubIds: [20] });
     assert.deepEqual(await getBreederRelationSelection(database, 10), saved);
 
-    // Admin -> Notion: format the updated SQL relation using exactly the same choices.
+    // Format the updated SQL relation using exactly the same choices.
     const adminSaved = await saveBreederRelationSelection(
       database, 10, { breedIds: [1], clubIds: [20] }, "admin",
     );
@@ -140,13 +140,9 @@ test("Admin selection and Notion name reconciliation use the same SQL-only optio
     assert.deepEqual((await listPublicBreederBreedLinks(database, 10)).map(breed => breed.id), [1]);
 
     const route = readFileSync("app/api/admin/directory/[id]/breeder-relations/route.ts", "utf8");
-    const sync = readFileSync("lib/notion-directory-sync.ts", "utf8");
     assert.match(route, /const options = await listBreederRelationOptions\(database\)/);
-    assert.match(route, /mirrorBreederRelationNamesToNotion/);
-    assert.match(sync, /const options = await listBreederRelationOptions\(database\)/);
-    assert.match(sync, /resolveBreederRelationText\(text/);
-    assert.match(sync, /saveBreederRelationSelection\(database, input\.profile\.id/);
-    assert.match(sync, /formatBreederRelationText\(selected\[field\]/);
+    assert.match(route, /saveBreederRelationSelection\(database, id, selected, auth\.user\.email\)/);
+    assert.doesNotMatch(route, /mirrorBreederRelationNamesToNotion|notion-directory-sync/);
   } finally {
     sqlite.close();
   }

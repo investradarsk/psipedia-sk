@@ -4,7 +4,7 @@ import { DatabaseSync } from "node:sqlite";
 import { readFileSync } from "node:fs";
 import { hasGeminiCanonicalOrigin } from "../lib/gemini-native-editor-origin.ts";
 import { geminiAutomationCatalog } from "../lib/gemini-automation-catalog.ts";
-import { geminiImportAgenda } from "../lib/gemini-notion-provenance.ts";
+import { geminiDirectAgenda } from "../lib/gemini-direct-origin.ts";
 
 const file = path => readFileSync(new URL("../" + path, import.meta.url), "utf8");
 test("signed Gemini origin survives publication and matches only the exact D1 agenda/id", async () => {
@@ -30,7 +30,7 @@ test("all 22 categories are covered by the six existing native editor pages", ()
     adoptions: "adopcie", "help-cases": "pomoc", "lost-found": "stratene-najdene",
   };
   for (const category of geminiAutomationCatalog) {
-    const agenda = geminiImportAgenda(category.stableKey);
+    const agenda = geminiDirectAgenda(category.stableKey);
     const path = "app/admin/" + pages[agenda] + "/[id]/page.tsx";
     assert.match(file(path), /AdminGeminiOriginBadge/);
   }

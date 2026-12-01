@@ -1,6 +1,7 @@
+import { BREED_CONTROLLED_FIELDS, emptyBreedControlledValues, validateBreedControlledValue, sameBreedControlledValue } from "./breed-workcopy-controlled.mjs";
 import { assertProfilePublicationIdentity, assertBulkPublicationIdentities, publicationV3Enabled, bulkPublicationGuardStatement } from "./publication-readiness-v3.ts";
 import { reviewOnSaveStatements } from "./admin-review-on-save.ts";
-import { breedSqlV2DirectFieldStatements, breedSqlV2CasGuard } from "./breed-sql-v2-writer.mjs";
+import { breedSqlV2DirectFieldStatements, breedSqlV2CasGuard, breedSqlV2ControlledStatements } from "./breed-sql-v2-writer.mjs";
 import { BREED_EVENT_SCALAR_COLUMNS } from "./notion-breed-workcopy-field-sql.mjs";
 import { mergeManagedBreedEdit } from "./breed-sync-preservation.ts";
 import {
@@ -1301,7 +1302,7 @@ export async function getBreedDetailRelations(
   };
 }
 
-function clean(input: ManagedBreedInput, preserved?: ManagedBreed, allowNotionEditorialValues = false, allowUnknownDraft = false) {
+function clean(input: ManagedBreedInput, preserved?: ManagedBreed, allowUnknownDraft = false) {
   const text = (value: unknown, max = 1000) =>
     String(value ?? "")
       .trim()
@@ -1363,8 +1364,8 @@ function clean(input: ManagedBreedInput, preserved?: ManagedBreed, allowNotionEd
       (item) => item.severity === "error",
     );
     if (!issue) continue;
-    // A previously stored invalid value cannot block independent Notion
-    // content updates; edited invalid values still fail strict validation.
+    // An unchanged historical value must not block an unrelated Admin edit;
+    // edited invalid values still fail strict validation.
     const old =
       label === "Výška v kohútiku"
         ? preserved?.height
@@ -1379,7 +1380,7 @@ function clean(input: ManagedBreedInput, preserved?: ManagedBreed, allowNotionEd
                 : label === "FCI hmotnosť – pes"
                   ? preserved?.fciStandard?.hmotnost_pes_kg
                   : preserved?.fciStandard?.hmotnost_suka_kg;
-    if (allowNotionEditorialValues || (preserved && value === old)) continue;
+    if (preserved && value === old) continue;
     throw new Error(`${label}: ${issue.message}`);
   }
   const rawEditorial = input.editorial ?? {};
@@ -1404,9 +1405,8 @@ function clean(input: ManagedBreedInput, preserved?: ManagedBreed, allowNotionEd
           .filter((item) => item.label)
       : [],
   };
-  // During Notion sync, carry forward an unedited historical sports list
-  // byte-for-byte, even if earlier imports contained invalid duplicates.
-  // Manual edits and new Notion sports continue through strict validation.
+  // Preserve an unedited historical sports list byte-for-byte, even if
+  // earlier imports contained duplicates. Edited sports remain validated.
   const unchangedLegacySports = Boolean(
     preserved && JSON.stringify(input.sports) === JSON.stringify(preserved.sports),
   );
@@ -1447,7 +1447,7 @@ function clean(input: ManagedBreedInput, preserved?: ManagedBreed, allowNotionEd
     Number.isSafeInteger(input.fciNumber) && Number(input.fciNumber) > 0
       ? Number(input.fciNumber)
       : null;
-  if (input.status === "published" && !allowNotionEditorialValues) {
+  if (input.status === "published") {
     const publicSize = text(input.size, 160);
     const publicCoat = text(input.coat, 200);
     if (isSuspiciousNumericText(publicSize) || isSuspiciousPlaceholderText(publicSize))
@@ -1519,13 +1519,6 @@ function clean(input: ManagedBreedInput, preserved?: ManagedBreed, allowNotionEd
     ),
   };
 }
-/** Validate a Notion editorial update without performing any D1 mutations. */
-export function validateNotionBreedCandidate(input: ManagedBreedInput, existing: ManagedBreed) {
-  // Only the trusted, already ID-mapped Notion path is permissive. Admin
-  // publishing and ordinary editor saves retain their normal validation.
-  clean(input, existing, true);
-}
-
 function values(value: ReturnType<typeof clean>) {
   return [
     value.slug,
@@ -1628,50 +1621,6 @@ async function syncRelations(
 ) {
   await database.batch(breedRelationStatements(database, breedId, value, user));
 }
-/** The inbound creator supplies only validated observed fields. 0 is a
- * storage sentinel for unknown mandatory numeric draft cells, never a score.
- * The work-only mapping, parent and structured facts commit atomically.
- * No normal Admin creation path or outgoing Notion POST is called. */
-export async function createNotionWorkOnlyBreedDraft(input:{
-  database:D1Database;payload:ManagedBreedInput;controlled:Record<string,unknown>;
-  pageId:string;sourceId:string;remoteRevision:string;lockOwnerPage:string;
-}){
-  const db=input.database;
-  await ensure(db);
-  const actor="notion-breed-sync@psipedia.sk";
-  const value=clean({...input.payload,status:"draft",editorialComplete:false},undefined,false,true);
-  const now=new Date().toISOString();
-  const columns=[...BREED_ROW_VALUE_COLUMNS,"created_at","updated_at","published_at","created_by","updated_by"];
-  const raw=values(value);
-  if(raw.length!==BREED_ROW_VALUE_COLUMNS.length)throw Error("BREED_SQL_ONLY_INSERT_COLUMNS_MISMATCH");
-  const normalizedPage=input.pageId.replaceAll("-","").toLowerCase();
-  const statement=db.prepare("INSERT INTO managed_breeds ("+columns.join(",")+") SELECT "+columns.map(()=>"?").join(",")+
-    " WHERE NOT EXISTS(SELECT 1 FROM managed_breeds WHERE slug=? OR (? IS NOT NULL AND fci_number=?))"+
-    " AND NOT EXISTS(SELECT 1 FROM admin_record_tombstones WHERE kind='breeds' AND (record_slug=? OR (? IS NOT NULL AND record_external_key=CAST(? AS TEXT))))"+
-    " AND NOT EXISTS(SELECT 1 FROM breed_notion_workcopy_links WHERE replace(lower(work_notion_page_id),'-','')=? OR replace(lower(original_notion_page_id),'-','')=?)"+
-    " AND NOT EXISTS(SELECT 1 FROM breed_notion_sync WHERE replace(lower(notion_page_id),'-','')=?)"+
-    " AND EXISTS(SELECT 1 FROM gemini_notion_review_locks WHERE notion_page_id=? AND owner=?)")
-    .bind(...raw,now,now,null,actor,actor,value.slug,value.fciNumber,value.fciNumber,
-      value.slug,value.fciNumber,value.fciNumber,normalizedPage,normalizedPage,normalizedPage,normalizedPage,input.lockOwnerPage);
-  const facts=input.controlled;
-  const receipt=JSON.stringify(facts);
-  const lookup="(SELECT id FROM managed_breeds WHERE slug=?)";
-  const results=await db.batch([
-    statement,breedSqlV2CasGuard(db),
-    ...breedSqlV2NewBreedStatements(db,value.slug,value),
-    db.prepare("INSERT INTO breed_public_facts(breed_id,height_min_cm,height_max_cm,weight_min_kg,weight_max_kg,lifespan_min_years,lifespan_max_years,origin_countries_json,coat_types_json,use_types_json) VALUES("+lookup+",?,?,?,?,?,?,?,?,?)")
-      .bind(value.slug,facts.heightMinCm,facts.heightMaxCm,facts.weightMinKg,facts.weightMaxKg,facts.lifespanMinYears,facts.lifespanMaxYears,
-        JSON.stringify(facts.originCountries),JSON.stringify(facts.coatTypes),JSON.stringify(facts.useTypes)),
-    db.prepare("INSERT INTO breed_notion_controlled_values(breed_id,values_json,notion_values_json,revision,updated_at) VALUES("+lookup+",?,?,0,?)")
-      .bind(value.slug,receipt,receipt,now),
-    db.prepare("INSERT INTO breed_notion_workcopy_links(breed_id,work_notion_page_id,work_data_source_id,canonical_slug,fci_number,work_last_error_code,work_notion_last_edited_time,status,activated_at,created_at,updated_at) VALUES("+lookup+",?,?,?,?,'INBOUND_ID_PENDING',?,'ACTIVE',?,?,?)")
-      .bind(value.slug,input.pageId,input.sourceId,value.slug,value.fciNumber,input.remoteRevision,now,now,now),
-  ]);
-  const id=Number(results[0]?.meta?.last_row_id);
-  if(!results.every(row=>row.success)||!Number.isSafeInteger(id)||id<1)throw Error("BREED_INBOUND_CREATE_UNVERIFIED");
-  return {id,revision:now};
-}
-
 export async function createManagedBreed(input: ManagedBreedInput, user: string) {
   const database = requireDb();
   await ensure(database);
@@ -1691,9 +1640,9 @@ export async function createManagedBreed(input: ManagedBreedInput, user: string)
     insert, ...breedSqlV2NewBreedStatements(database, value.slug, value),
     // A genuinely new canonical breed starts with unknown numeric facts and
     // explicitly empty typed lists, not a shadow imported from another page.
-    ...((env as unknown as {NOTION_PROFILE_AUTHORITY_MODE?:string}).NOTION_PROFILE_AUTHORITY_MODE==="validated-text"?[
+    ...[
       database.prepare("INSERT INTO breed_public_facts(breed_id,origin_countries_json,coat_types_json,use_types_json) SELECT id,\'[]\',\'[]\',\'[]\' FROM managed_breeds WHERE slug=?").bind(value.slug),
-    ]:[]),
+    ],
   ]);
   const id=Number(result.meta.last_row_id);
   if(!Number.isSafeInteger(id)||id<1)throw Error("BREED_CREATE_ID_INVALID");
@@ -1718,12 +1667,8 @@ export function buildManagedBreedUpdateStatements(
   user: string,
   expectedUpdatedAt: string,
   nextUpdatedAt: string,
-  preserved?: ManagedBreed,
 ) {
-  // Only the trusted Notion sync actor may preserve unchanged historical
-  // invalid values. All Admin edits continue to use strict validation.
-  const fromNotion = user === "notion-breed-sync@psipedia.sk";
-  const value = clean(input, fromNotion ? preserved : undefined, fromNotion);
+  const value = clean(input);
   const sqlOnly=breedSqlOnlyUpdate(value);
   return [
     database.prepare(sqlOnly.sql).bind(...sqlOnly.params,nextUpdatedAt,value.status,nextUpdatedAt,user,id,expectedUpdatedAt),
@@ -1787,7 +1732,6 @@ export async function updateManagedBreed(
   input: ManagedBreedInput,
   user: string,
   expectedUpdatedAt: string,
-  options: { preserveUnchangedInvalid?: ManagedBreed } = {},
 ) {
   const database = requireDb();
   await ensure(database);
@@ -1806,7 +1750,6 @@ export async function updateManagedBreed(
         user,
         expectedUpdatedAt,
         now,
-        user === "notion-breed-sync@psipedia.sk" ? options.preserveUnchangedInvalid : undefined,
       ),
     );
     if (results[0]?.results?.length !== 1) throw new BreedUpdateConflictError();
@@ -1848,7 +1791,7 @@ export async function saveManagedBreedCombined(input:{
   }
   const merged=mergeManagedBreedEdit(before,patch);
   if(Object.hasOwn(input.patch,"status")&&input.patch.status!=="published"&&input.patch.status!=="draft")throw Error("BREED_COMBINED_STATUS_INVALID");
-  const value=clean(merged,before,false,true);
+  const value=clean(merged,before,true);
   const fieldSet=new Set(fields);
   const columns:Record<string,string>={...BREED_EVENT_SCALAR_COLUMNS,slug:"slug",status:"status",imageKey:"image_key",
     importKey:"import_key",gallery:"gallery_json",sports:"sports_json",healthRisks:"health_risks_json",
@@ -1874,8 +1817,7 @@ export async function saveManagedBreedCombined(input:{
       "published_at=CASE WHEN ?='published' THEN COALESCE(published_at,?) ELSE published_at END"].join(",")+
     " WHERE id=? AND updated_at=? AND status<>'archived' "+
     "AND NOT EXISTS(SELECT 1 FROM admin_record_tombstones WHERE kind='breeds' AND record_id=managed_breeds.id) "+
-    "AND NOT EXISTS(SELECT 1 FROM notion_unified_manual_fence WHERE agenda='breeds' AND entity_id=CAST(managed_breeds.id AS TEXT)) "+
-    "AND NOT EXISTS(SELECT 1 FROM breed_notion_workcopy_links WHERE breed_id=managed_breeds.id AND work_last_error_code='INBOUND_ID_PENDING') RETURNING id")
+    "RETURNING id")
     .bind(...entries.map(entry=>entry.value),now,actor,value.status,now,id,input.expectedRevision);
   const relations:D1PreparedStatement[]=[];
   for(const [field,table,key] of [
@@ -1967,7 +1909,6 @@ export async function bulkUpdateManagedBreedStatus(input: unknown, user: string)
           OR b.family NOT BETWEEN 1 AND 5 OR b.children NOT BETWEEN 1 AND 5
           OR b.other_dogs NOT BETWEEN 1 AND 5 OR b.apartment NOT BETWEEN 1 AND 5
           OR b.grooming NOT BETWEEN 1 AND 5 OR b.shedding NOT BETWEEN 1 AND 5 OR b.prey_drive NOT BETWEEN 1 AND 5
-          OR EXISTS(SELECT 1 FROM breed_notion_workcopy_links l WHERE l.breed_id=b.id AND l.work_last_error_code='INBOUND_ID_PENDING')
       ))
     RETURNING id
   `,
@@ -1982,4 +1923,72 @@ export async function bulkUpdateManagedBreedStatus(input: unknown, user: string)
     );
   }
   return { changed: result.results.length, status, updatedAt: now };
+}
+
+export type BreedAdminControlledState = {values:Record<string,unknown>;revision:number;pendingKeys:string[]};
+/** Called by the Admin's authenticated editor GET; only reads D1. */
+export async function getBreedControlledState(args:{
+  database:D1Database;breedId:number;
+}):Promise<BreedAdminControlledState> {
+  const row=await args.database.prepare(
+    "SELECT b.fci_group AS fciGroupSelect,b.fci_section_number AS fciSectionSelect,b.size AS sizeSelect,"+
+    "f.height_min_cm AS heightMinCm,f.height_max_cm AS heightMaxCm,f.weight_min_kg AS weightMinKg,f.weight_max_kg AS weightMaxKg,"+
+    "f.lifespan_min_years AS lifespanMinYears,f.lifespan_max_years AS lifespanMaxYears,"+
+    "f.origin_countries_json AS originCountries,f.coat_types_json AS coatTypes,f.use_types_json AS useTypes,"+
+    "COALESCE(c.revision,0) AS revision FROM managed_breeds b LEFT JOIN breed_public_facts f ON f.breed_id=b.id "+
+    "LEFT JOIN breed_notion_controlled_values c ON c.breed_id=b.id WHERE b.id=?"
+  ).bind(args.breedId).first<Record<string,unknown>>();
+  if(!row)throw Error("BREED_CONTROLLED_BREED_MISSING");
+  const values:Record<string,unknown>={...emptyBreedControlledValues()};
+  for(const field of BREED_CONTROLLED_FIELDS){
+    let value=row[field.key];
+    if(value===null||value===undefined)continue;
+    if(field.type==="multi_select")value=JSON.parse(String(value));
+    if(field.key==="fciGroupSelect")value=Number(value)===0?null:String(value);
+    if(field.type==="select"&&!field.options?.includes(String(value)))value=null;
+    values[field.key]=value;
+  }
+  return {values,revision:Number(row.revision),pendingKeys:[]};
+}
+
+/** Prepare the typed portion of the combined Admin save. The caller must
+ * commit these statements with the exact parent CAS, never independently.
+ * Shared canonical aliases are reconciled in one place, not written twice. */
+export async function prepareCombinedBreedControlledEdit(input:{
+  database:D1Database;breedId:number;
+  expectedRevision:unknown;changes:unknown;canonicalPatch:Record<string,unknown>;
+}){
+  if(!input.changes||typeof input.changes!=="object"||Array.isArray(input.changes))throw Error("BREED_CONTROLLED_INPUT_INVALID");
+  const changes={...input.changes} as Record<string,unknown>;
+  const aliases={fciGroupSelect:"fciGroup",fciSectionSelect:"fciSectionNumber",sizeSelect:"size"} as const;
+  const canonicalPatch={...input.canonicalPatch};
+  for(const [key,field] of Object.entries(aliases)){
+    if(Object.hasOwn(canonicalPatch,field)){
+      const raw=canonicalPatch[field];
+      const value=validateBreedControlledValue(key,raw===""||raw===null||(key==="fciGroupSelect"&&raw===0)?null:String(raw));
+      if(Object.hasOwn(changes,key)&&!sameBreedControlledValue(validateBreedControlledValue(key,changes[key]),value))
+        throw Error("BREED_CONTROLLED_ALIAS_CONFLICT");
+      changes[key]=value;
+    }
+    if(Object.hasOwn(changes,key)){
+      const value=validateBreedControlledValue(key,changes[key]);
+      canonicalPatch[field]=key==="fciGroupSelect"?Number(value):value??"";
+    }
+  }
+  const edited=Object.keys(changes);
+  if(!edited.length)return {canonicalPatch,controlled:null,statements:(_revision:string):D1PreparedStatement[]=>[]};
+  const current=await getBreedControlledState(input);
+  const revision=current.revision;
+  if(Object.keys(input.changes as Record<string,unknown>).length&&input.expectedRevision!==revision)throw Error("BREED_CONTROLLED_EDIT_CONFLICT");
+  const values={...current.values};
+  for(const key of edited)values[key]=validateBreedControlledValue(key,changes[key]);
+  const actualChanges=Object.fromEntries(edited.filter(key=>!Object.hasOwn(aliases,key)).map(key=>[key,values[key]]));
+  const db=input.database,id=input.breedId;
+  const controlled:BreedAdminControlledState={values,revision:revision+1,pendingKeys:[]};
+  return {canonicalPatch,controlled,statements:(revision:string):D1PreparedStatement[]=>[
+    db.prepare("INSERT INTO breed_notion_controlled_values(breed_id,values_json,notion_values_json,revision,updated_at) VALUES(?,?,'{}',1,?) ON CONFLICT(breed_id) DO UPDATE SET values_json=excluded.values_json,revision=breed_notion_controlled_values.revision+1,updated_at=excluded.updated_at")
+      .bind(id,JSON.stringify(values),revision),
+    db.prepare("INSERT OR IGNORE INTO breed_public_facts(breed_id) VALUES(?)").bind(id),
+    ...breedSqlV2ControlledStatements(db,id,actualChanges),
+  ]};
 }

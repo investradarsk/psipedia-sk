@@ -28,13 +28,63 @@ const addedPersonalToolEntries = [
   "puppy-equipment", "dog-health-calendar", "dog-calculators", "event-subscription",
 ].map(name => "node --experimental-strip-types --experimental-loader ./tests/admin-events-loader.mjs --test|tests/" + name + ".test.mjs");
 
+// Explicitly retired profile-sync suites only; keep parity for every other test.
+const retiredProfileSyncEntries = new Set([
+  "node --experimental-strip-types --experimental-loader ./tests/admin-events-loader.mjs --test|tests/notion-events-help-bidirectional.test.mjs",
+  "node --experimental-strip-types --experimental-loader ./tests/admin-events-loader.mjs --test|tests/notion-geo-mirror.test.mjs",
+  "node --experimental-strip-types --experimental-loader ./tests/admin-events-loader.mjs --test|tests/notion-data-quality-recovery.test.mjs",
+  "node --experimental-strip-types --experimental-loader ./tests/admin-events-loader.mjs --test|tests/notion-events-help-runtime-integration.test.mjs",
+  "node --experimental-strip-types --experimental-loader ./tests/admin-events-loader.mjs --test|tests/directory-notion-reviewed-sync.test.mjs",
+  "node --experimental-strip-types --experimental-loader ./tests/admin-events-loader.mjs --test|tests/notion-breeder-field-events.test.mjs",
+  "node --experimental-strip-types --experimental-loader ./tests/admin-events-loader.mjs --test|tests/notion-trainer-service-field-events.test.mjs",
+  "node --experimental-strip-types --experimental-loader ./tests/admin-events-loader.mjs --test|tests/notion-trainer-trust-training-facets.test.mjs",
+  "node --experimental-strip-types --experimental-loader ./tests/admin-events-loader.mjs --test|tests/directory-notion-full-mirror.test.mjs",
+  "node --experimental-strip-types --experimental-loader ./tests/admin-events-loader.mjs --test|tests/directory-field-sync-parity-contract.test.mjs",
+  "node --experimental-strip-types --experimental-loader ./tests/admin-events-loader.mjs --test|tests/notion-directory-runtime-atomicity.test.mjs",
+  "node --experimental-strip-types --experimental-loader ./tests/admin-events-loader.mjs --test|tests/notion-directory-apply-sql-r2-integration.test.mjs",
+  "node --experimental-strip-types --test|tests/notion-breed-identity-backfill.test.mjs",
+  "node --experimental-strip-types --test|tests/breed-notion-field-delta.test.mjs",
+  "node --experimental-strip-types --test|tests/notion-sync-reported-regressions.test.mjs",
+  "node --experimental-strip-types --test|tests/breed-notion-compact-consolidation.test.mjs",
+  "node --experimental-strip-types --test|tests/breed-notion-60-ui-fields.test.mjs",
+  "node --experimental-strip-types --test|tests/breed-notion-stage-read.test.mjs",
+  "node --experimental-strip-types --test|tests/notion-breed-workcopy-preflight.test.mjs",
+  "node --experimental-strip-types --test|tests/notion-breed-workcopy-adapter.test.mjs",
+  "node --experimental-strip-types --test|tests/notion-breed-workcopy-identity-plan.test.mjs",
+  "node --experimental-strip-types --test|tests/notion-breed-workcopy-shadow-plan.test.mjs",
+  "node --experimental-strip-types --test|tests/notion-breed-workcopy-compatible-page.test.mjs",
+  "node --experimental-strip-types --test|tests/notion-breed-workcopy-field-patch.test.mjs",
+  "node --experimental-strip-types --test|tests/notion-breed-workcopy-patch-bridge.test.mjs",
+  "node --experimental-strip-types --test|tests/notion-breed-workcopy-value.test.mjs",
+  "node --experimental-strip-types --test|tests/notion-breed-workcopy-activation-plan.test.mjs",
+  "node --experimental-strip-types --test|tests/notion-breed-workcopy-receipt.test.mjs",
+  "node --experimental-strip-types --test|tests/notion-breed-workcopy-activation-sql.test.mjs",
+  "node --experimental-strip-types --test|tests/breed-workcopy-controlled.test.mjs",
+  "node --experimental-strip-types --test|tests/breed-notion-workcopy-74-field-contract.test.mjs",
+  "node --experimental-strip-types --test|tests/notion-breed-breeder-style-field-events.test.mjs",
+  "node --experimental-strip-types --test|tests/notion-data-quality-audit-v2.test.mjs",
+
+  "node --experimental-strip-types --test|tests/notion-bulk-backfill.test.mjs",
+  "node --test|tests/help-notion-outbox.test.mjs",
+  ...["runtime-contract", "activation-route", "cutover-window", "rebaseline-step5", "id-only-transfer"]
+    .map(name => "node --experimental-strip-types --test|tests/notion-breed-workcopy-" + name + ".test.mjs"),
+  "node --test|tests/production-breed-workcopy-stage.test.mjs",
+  "node --test|tests/production-breed-workcopy-baseline-step2.test.mjs",
+  "node --experimental-strip-types --test|tests/production-breed-workcopy-step3-postflight.test.mjs",
+  "node --experimental-strip-types --test|tests/production-breed-workcopy-step4-field-audit.test.mjs",
+  "node --experimental-strip-types --experimental-loader ./tests/admin-events-loader.mjs --test|tests/notion-eshop-sync.test.mjs",
+]);
 test("legacy scripts retain static test and command parity", () => {
   for (const name of Object.keys(baseline)) {
+    if (name === "test:notion-bulk-backfill") {
+      assert.equal(scripts[name], undefined);
+      continue;
+    }
     assert.equal(typeof scripts[name], "string", name);
     if (name !== "test" && !name.startsWith("test:")) continue;
     assert.deepEqual(
       [...new Set(expand(scripts, name))].sort(),
-      [...new Set([...expand(baseline, name), ...(name === "test" ? addedPersonalToolEntries : [])])].sort(),
+      [...new Set([...expand(baseline, name).filter(entry => !retiredProfileSyncEntries.has(entry)), ...(name === "test" ? addedPersonalToolEntries : []), ...(["test", "test:config"].includes(name) ? ["node --experimental-strip-types --test|tests/admin-profile-editor-href.test.mjs"] : []), ...(name === "test:notion-data-quality-audit" ? ["node --experimental-strip-types --test|tests/notion-sync-overview.test.mjs"] : [])])].sort(),
       name,
     );
   }

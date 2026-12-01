@@ -13,7 +13,6 @@ import { serviceFilterCategories, type ServiceFilterCategory } from "@/lib/direc
 import { loadServiceProfileMembership } from "@/lib/service-catalog-profile-membership";
 import { AdminDirectoryEditor } from "@/components/admin-directory-editor";
 import { AdminRecordViewStats } from "@/components/admin-record-view-stats";
-import { AdminDirectoryNotionSyncStatus } from "@/components/admin-directory-notion-sync-status";
 import { AdminCanonicalDraftWarning } from "@/components/admin-canonical-draft-warning";
 import { AdminGeminiOriginBadge } from "@/components/admin-gemini-origin-badge";
 import { AdminPartnerCanonicalDraft } from "@/components/admin-partner-canonical-draft";
@@ -149,9 +148,7 @@ export default async function EditDirectoryProfilePage({ params, searchParams }:
     {editorialReadError
       ? <p role="alert">Kanonické SQL údaje profilu sa nepodarilo načítať. Formulár nie je dostupný; údaje sa nezmenili.</p>
       : <AdminDirectoryEditor profile={profile} returnHref={returnHref}
-          partnerOwner={partnerOwner} partnerOwnershipUnavailable={partnerOwnershipUnavailable}
-          profileAuthority={(env as unknown as {NOTION_PROFILE_AUTHORITY_MODE?:string}).NOTION_PROFILE_AUTHORITY_MODE==="validated-text"} />}
-    <Suspense fallback={null}><AdminDirectoryNotionSyncStatus profileId={profile.id} /></Suspense>
+          partnerOwner={partnerOwner} partnerOwnershipUnavailable={partnerOwnershipUnavailable} />}
     {isServiceCategory && !editorialReadError && <Suspense fallback={<p role="status">Načítavam hodnoty služieb…</p>}>
       <DirectoryServiceValues profileId={profile.id} category={profile.category as ServiceFilterCategory}
         archived={profile.status === "archived"} legacyServices={profile.services} />

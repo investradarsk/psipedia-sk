@@ -10,10 +10,6 @@ import { parseHelpResourceId } from "./partner-help-claims";
 import { PARTNER_LOST_FOUND_RESOLVE_SQL } from "./partner-lost-found-resolution-sql";
 import { requirePartnerPermission } from "./partner-platform";
 import { invalidateVersionedPublicHtmlCacheUrl } from "./public-html-cache";
-import {
-  captureHelpNotionSnapshot, syncSavedNotionRecord,
-  type TargetedNotionSaveBindings,
-} from "./notion-targeted-admin-save";
 
 export class PartnerLostFoundResolutionError extends Error {
   constructor(message: string, readonly status = 400) {
@@ -47,7 +43,6 @@ export async function resolvePartnerLostFoundReport(input: {
   now?: Date;
   publicOrigin?: string;
   workerVersionId?: string;
-  notionBindings?: TargetedNotionSaveBindings;
 }) {
   const parsed = parseHelpResourceId(input.resourceId);
   if (!parsed || parsed.entityType !== "LOST_FOUND_DOG")
@@ -72,15 +67,7 @@ export async function resolvePartnerLostFoundReport(input: {
   if (row.updatedAt !== input.baseRevision)
     throw new PartnerLostFoundResolutionError("Hlásenie sa medzitým zmenilo. Obnovte editor.", 409);
 
-  // Capture before the D1 write. Notion is a separate best-effort mirror;
-  // it must never roll back a successfully resolved case.
-  const bindings: TargetedNotionSaveBindings = {
-    ...(input.notionBindings ?? (env as unknown as TargetedNotionSaveBindings)),
-    DB: db,
-  };
-  const beforeHelpSnapshot = await captureHelpNotionSnapshot({
-    bindings, agenda:"lost-found", entityId:parsed.canonicalId,
-  });
+
   const updatedAt = nextRevision(row.updatedAt, now);
   const actor = "partner:" + input.accountId;
   const eventId = crypto.randomUUID();
@@ -124,10 +111,7 @@ export async function resolvePartnerLostFoundReport(input: {
       catch(error) { console.error("Partner lost-found public HTML invalidation failed",error); }
     }
   }
-  const notionFieldSync = await syncSavedNotionRecord({
-    bindings, agenda:"lost-found", entityId:parsed.canonicalId, beforeHelpSnapshot,
-  });
 
   return { resourceId:input.resourceId, status:"RESOLVED" as const,
-    resolvedAt:updatedAt, baseRevision:updatedAt, notionFieldSync };
+    resolvedAt:updatedAt, baseRevision:updatedAt };
 }

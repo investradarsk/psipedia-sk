@@ -1,10 +1,8 @@
 "use client";
 
-import { useAdminNotionSaveWarning } from "@/components/admin-notion-save-warning";
 
 import { AdminEditorSectionPager } from "@/components/admin-editor-section-pager";
 import { AdminRecordLifecycleActions } from "@/components/admin-record-lifecycle-actions";
-import { AdminHelpNotionStatus } from "@/components/admin-help-notion-status";
 import { useProfileEditorSectionPager } from "@/components/admin-profile-editor-section-pager";
 import { AdminEditorFooter } from "@/components/admin-editor-footer";
 import { AdminSharedEditorNavigation } from "@/components/admin-shared-editor-navigation";
@@ -95,7 +93,6 @@ export function AdminOrganizationEditor({
 }) {
   const router = useRouter();
   const [review,setReview]=useState(initialReview);
-  const notionSaveWarning = useAdminNotionSaveWarning();
   const [draft, setDraft] = useState<OrganizationAdminInput>(() => organization ? organizationAdminInputFromCandidate(organization) : blankInput());
   const [location, setLocation] = useState<OrganizationLocationAdminRecord | null>(() => canonicalOrganizationLocation(initialLocations));
   const [addressDraft, setAddressDraft] = useState<OrganizationAddressDraft>(() =>
@@ -175,8 +172,6 @@ export function AdminOrganizationEditor({
       setError("Vyplň alebo oprav: " + (invalid.labels?.[0]?.textContent?.trim() || "Pole formulára") + ".");
       return;
     }
-    const lockWithSave = organization && review && !review.reviewed && dirty ? await notionSaveWarning.choose() : false;
-    if (lockWithSave === null) return;
     mutationPending.current = true;
     const submittedSnapshot = JSON.stringify(draft);
     const submittedAddressSnapshot = JSON.stringify(addressDraft);
@@ -184,6 +179,7 @@ export function AdminOrganizationEditor({
     const addressChanged = submittedAddressSnapshot !== savedAddressSnapshot;
     let savingAddress = false;
     let organizationSaved = false;
+    let addressGeoPending = false;
     // Only server-rendered heading/public link depend on identity fields.
     // Description, contacts, media and address are already reconciled locally.
     let serverIdentityChanged = false;
@@ -192,20 +188,24 @@ export function AdminOrganizationEditor({
     try {
       let organizationId = organization?.id ?? createdOrganizationId.current;
       // Avoid touching an unchanged organization row just to save its address.
-      // In particular, this preserves its updated_at and Notion mirror.
-      const combinedAddress=organizationId&&review&&addressChanged?{expected:location,payload:{role:location?.role??"SITE",label:location?.label??"",...addressDraft,countryCode:addressDraft.countryCode||"SK",isPrimary:location?.isPrimary??true,sortOrder:location?.sortOrder??0}}:undefined;
-      const reviewOnSave=Boolean(organizationId&&review&&!review.reviewed&&lockWithSave);
-      if (!organizationId || organizationChanged || reviewOnSave || combinedAddress) {
+      // In particular, this avoids unnecessary changes to its updated_at.
+      const combinedAddress=organizationId&&addressChanged?{expected:location,payload:{role:location?.role??"SITE",label:location?.label??"",...addressDraft,countryCode:addressDraft.countryCode||"SK",isPrimary:location?.isPrimary??true,sortOrder:location?.sortOrder??0}}:undefined;
+      if (!organizationId || organizationChanged || combinedAddress) {
         const response = await fetch(organizationId ? "/api/admin/organizations/" + organizationId : "/api/admin/organizations", {
           method: organizationId ? "PUT" : "POST",
           headers: { "content-type": "application/json" },
-          body: JSON.stringify(organizationId ? { payload: draft, expectedUpdatedAt,reviewOnSave,combinedAddress } : draft),
+          body: JSON.stringify(organizationId ? { payload: draft, expectedUpdatedAt,combinedAddress } : draft),
         });
         const body = await response.json() as { item?: OrganizationPublicationAdminItem & {combinedLocation?:OrganizationLocationAdminRecord|null;addressGeoPending?:boolean}; error?: string;review?:{reviewed:boolean;reviewedAt:string}|null };
         if (!response.ok || !body.item) throw new Error(body.error || "Organizáciu sa nepodarilo uložiť.");
         organizationId = body.item.id;
         if (!organization) createdOrganizationId.current = organizationId;
-        if(body.review){setReview(body.review);serverReviewChanged=body.review.reviewed!==review?.reviewed;}
+        if (body.review) {
+          setReview(body.review);
+          // The optional initial review snapshot may be null. An ordinary
+          // unreviewed save must not cause a redundant RSC refresh/remount.
+          serverReviewChanged = body.review.reviewed !== Boolean(review?.reviewed);
+        }
         setExpectedUpdatedAt(body.item.updatedAt);
         const persistedDraft = organizationAdminInputFromCandidate(body.item);
         serverIdentityChanged = Boolean(organization &&
@@ -219,7 +219,7 @@ export function AdminOrganizationEditor({
           const savedAddress=organizationAddressDraftFromLocation(null,body.item.combinedLocation);
           setSavedAddressSnapshot(JSON.stringify(savedAddress));
           setAddressDraft(current=>JSON.stringify(current)===submittedAddressSnapshot?savedAddress:current);
-          if(body.item.addressGeoPending)setError("Adresa je uložená, mapové údaje ešte čakajú na aktualizáciu.");
+          addressGeoPending = body.item.addressGeoPending === true;
         }
         organizationSaved = true;
       setSyncRevision(v=>v+1);
@@ -262,8 +262,10 @@ export function AdminOrganizationEditor({
         router.replace(`/admin/organizacie/${organizationId}`);
         return;
       }
-      setMessage(addressChanged ? (organizationSaved ? "Údaje organizácie aj adresa sú uložené." : "Adresa organizácie je uložená.") : organizationSaved
-        ? "Údaje organizácie sú uložené." : "Žiadne neuložené zmeny.");
+      const savedMessage = addressChanged ? (organizationSaved ? "Údaje organizácie aj adresa sú uložené." : "Adresa organizácie je uložená.") : organizationSaved
+        ? "Údaje organizácie sú uložené." : "Žiadne neuložené zmeny.";
+      // A committed address is a successful save even if derived map data needs reconciliation.
+      setMessage(savedMessage + (addressGeoPending ? " Upozornenie: mapové údaje ešte čakajú na aktualizáciu." : ""));
       // The server heading and public-profile link only need a fresh RSC
       // payload when canonical name/slug changed. All other writes already
       // reconcile local form/location snapshots from their API responses.
@@ -295,7 +297,7 @@ export function AdminOrganizationEditor({
           onNavigate={setActiveOrganizationSection} layout="sidebar" mode="switch" ariaLabel="Sekcie editora organizácie" ready={hydrated} />
         <div className={styles.content} data-admin-profile-editor-content>
           <AdminFormFeedback message={message} error={error} pending={saving} className="admin-message" errorClassName="admin-message--error" />
-          {notionSaveWarning.dialog}
+
           <div className="admin-event-fields">
       {automationSuggestionsPromise
         ? <AdminOrganizationSuggestions promise={automationSuggestionsPromise} onAccepted={applyAutomationUpdate} />
@@ -317,7 +319,7 @@ export function AdminOrganizationEditor({
         <div className="admin-card-heading"><div><span>02</span><div><h2>Verejný obsah</h2><p>Krátky a podrobný popis pre návštevníkov stránky.</p></div></div></div>
         <div className="admin-field"><label htmlFor="organization-short-description">Krátky popis</label><AdminLexicalTextField id="organization-short-description" rows={3} value={draft.shortDescription} disabled={editingDisabled} onChange={(next) => patch({ shortDescription: next })} ariaLabel="Krátky popis" /></div>
         <div className="admin-field"><label htmlFor="organization-description">Verejný popis</label><AdminLexicalTextField id="organization-description" rows={10} value={draft.description} disabled={editingDisabled} onChange={(next) => patch({ description: next })} ariaLabel="Verejný popis" /><AdminLexicalAppendButton disabled={editingDisabled} onAppend={text=>patch({description:appendLexicalPlainText(draft.description,text)})}/></div>
-        <AdminHelpText term="Storage contract">Lexical rešpektuje pôvodné textové polia a obojsmernú synchronizáciu.</AdminHelpText>
+        <AdminHelpText term="Storage contract">Lexical ukladá text do existujúcich obsahových polí organizácie.</AdminHelpText>
       </AdminEditorSection>
 
       <AdminEditorSection id="organization-location-panel" className="admin-form-card">
@@ -376,8 +378,7 @@ export function AdminOrganizationEditor({
     {imageEditorOpen && draft.imageUrl && <ImageDisplayEditor src={draft.imageUrl} alt={draft.name || "Organizácia"} title={draft.name} excerpt={draft.shortDescription} entityLabel="organizácie" thumbnailAspectRatio="4 / 3"
        thumbnail={draft.thumbnailImageDisplay ?? null} detail={draft.detailImageDisplay ?? null} onCancel={() => setImageEditorOpen(false)}
        onSave={(thumbnail, detail) => { patch({ thumbnailImageDisplay: thumbnail, detailImageDisplay: detail }); setImageEditorOpen(false); }} />}
-<AdminEditorFooter dirty={dirty} pending={saving} uploading={uploading}
-      sync={<AdminHelpNotionStatus agenda="organizations" recordId={organization?.id} revision={syncRevision} />}>
+<AdminEditorFooter dirty={dirty} pending={saving} uploading={uploading}>
       {organization && <AdminRecordLifecycleActions kind="organizations" recordId={organization.id} status={organization.status} disabled={!hydrated || saving || uploading} returnHref={returnHref} />}
       <div className="admin-editor-actions">
       <div><Link href={returnHref}>← Späť na organizácie</Link></div>

@@ -1,14 +1,10 @@
 import { env } from "cloudflare:workers";
 import { getAdminApiUser, requireAdminMutation, unauthorizedAdminResponse } from "@/lib/admin-auth";
-import { getManagedBreed } from "@/lib/breed-store";
-import {
-  getBreedControlledState, saveBreedControlledFromAdmin,
-  type ControlledBreedBindings,
-} from "@/lib/notion-breed-workcopy-controlled";
+import { getManagedBreed, saveManagedBreedCombined, getBreedControlledState, prepareCombinedBreedControlledEdit, type ManagedBreedInput } from "@/lib/breed-store";
 
 export const dynamic="force-dynamic";
 type Props={params:Promise<{id:string}>};
-type Bindings=ControlledBreedBindings & {DB?:D1Database};
+type Bindings={DB?:D1Database};
 async function context(params:Props["params"]) {
   const raw=(await params).id;
   const id=Number(raw);
@@ -32,7 +28,7 @@ export async function GET(_request:Request,{params}:Props) {
   const bindings=env as unknown as Bindings;
   if (!bindings.DB) return Response.json({error:"Databáza nie je dostupná."},{status:503});
   try {
-    const state=await getBreedControlledState({database:bindings.DB,bindings,breedId:id});
+    const state=await getBreedControlledState({database:bindings.DB,breedId:id});
     return Response.json(state,{headers:{"cache-control":"no-store"}});
   }catch(error){return failed(error);}
 }
@@ -49,11 +45,14 @@ export async function PUT(request:Request,{params}:Props) {
     if (!body || !Number.isSafeInteger(body.expectedRevision) ||
         !body.changes || typeof body.changes!=="object" || Array.isArray(body.changes))
       return Response.json({error:"Neplatná revízia alebo zmenené polia."},{status:400});
-    const state=await saveBreedControlledFromAdmin({
-      database:bindings.DB,bindings,breedId:id,
-      expectedRevision:body.expectedRevision as number,
-      changes:body.changes as Record<string,unknown>,
-    });
+    const before=await getManagedBreed(id);
+    if(!before)return Response.json({error:"Plemeno sa nenašlo."},{status:404});
+    const prepared=await prepareCombinedBreedControlledEdit({database:bindings.DB,breedId:id,
+      expectedRevision:body.expectedRevision,changes:body.changes,canonicalPatch:{}});
+    if(prepared.controlled)await saveManagedBreedCombined({database:bindings.DB,before,
+      patch:prepared.canonicalPatch as ManagedBreedInput,fields:Object.keys(prepared.canonicalPatch),
+      actor:auth.user.email,expectedRevision:before.updatedAt,reviewOnSave:false,controlledStatements:prepared.statements});
+    const state=await getBreedControlledState({database:bindings.DB,breedId:id});
     return Response.json(state,{headers:{"cache-control":"no-store"}});
   }catch(error){return failed(error);}
 }

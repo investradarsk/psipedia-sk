@@ -1,14 +1,11 @@
 import {env} from "cloudflare:workers";
 import {getAdminApiUser,requireAdminMutation,unauthorizedAdminResponse} from "@/lib/admin-auth";
 import {getManagedBreed} from "@/lib/breed-store";
-import {BREED_EXTRA_FIELDS,readBreedExtraFields,writeBreedExtraField} from "@/lib/notion-breed-extras";
-import {notionRequest,type NotionPage} from "@/lib/notion-sync-shared";
-import {notionPageBelongsToDataSource} from "@/lib/notion-sync-page-ownership";
-import type {NotionBreedSyncBindings} from "@/lib/notion-breed-sync";
+import {BREED_EXTRA_FIELDS,readBreedExtraFields,saveBreedExtraFields,extraNotionPatch} from "@/lib/notion-breed-extras";
 
 export const dynamic="force-dynamic";
 type Props={params:Promise<{id:string}>};
-type Bindings=NotionBreedSyncBindings & {DB?:D1Database};
+type Bindings={DB?:D1Database};
 const json=(data:unknown,status=200)=>Response.json(data,{
   status,headers:{"Cache-Control":"no-store"},
 });
@@ -16,15 +13,10 @@ async function context(args:Props){
   const id=Number((await args.params).id);
   if(!Number.isSafeInteger(id)||id<1)throw new Error("INVALID_BREED_ID");
   const bindings=env as unknown as Bindings;
-  if(!bindings.DB||!bindings.NOTION_API_TOKEN||!bindings.NOTION_BREEDS_DATA_SOURCE_ID)
-    throw new Error("NOTION_BREEDS_NOT_CONFIGURED");
+  if(!bindings.DB)throw new Error("DATABASE_UNAVAILABLE");
   const breed=await getManagedBreed(id);
   if(!breed)throw new Error("BREED_NOT_FOUND");
-  const mapping=await bindings.DB.prepare(
-    "SELECT notion_page_id FROM breed_notion_sync WHERE breed_id=? LIMIT 1"
-  ).bind(id).first<{notion_page_id:string}>();
-  if(!mapping)throw new Error("BREED_NOT_LINKED");
-  return {id,bindings,mapping};
+  return {id,bindings};
 }
 export async function GET(_request:Request,args:Props){
   if(!(await getAdminApiUser()))return unauthorizedAdminResponse();
@@ -48,19 +40,11 @@ export async function PUT(request:Request,args:Props){
     return json({error:"FIELD_NOT_ALLOWED"},400);
   try{
     const ctx=await context(args);
-    const page=await notionRequest<NotionPage>(ctx.bindings,
-      "/pages/"+encodeURIComponent(ctx.mapping.notion_page_id));
-    if(page.id!==ctx.mapping.notion_page_id||
-       !notionPageBelongsToDataSource(page,ctx.bindings.NOTION_BREEDS_DATA_SOURCE_ID!)||
-       String((page.properties?.["Psipedia ID"] as {rich_text?:Array<{plain_text?:string}>})?.rich_text
-         ?.map(item=>item.plain_text??"").join("")??"")!==String(ctx.id))
-      throw new Error("BREED_IDENTITY_MISMATCH");
-    await writeBreedExtraField({
-      db:ctx.bindings.DB!,bindings:ctx.bindings,page,breedId:ctx.id,field,value,
-    });
+    extraNotionPatch(field,value); // existing field-type validation only
+    await saveBreedExtraFields(ctx.bindings.DB!,ctx.id,{[field]:value});
     return json({ok:true,field,value});
   }catch(e){
     const code=e instanceof Error?e.message:"WRITE_ERROR";
-    return json({error:/^BREED_[A-Z0-9_]+$/.test(code)?code:"REMOTE_WRITEBACK_FAILED"},409);
+    return json({error:/^BREED_[A-Z0-9_]+$/.test(code)?code:"WRITE_ERROR"},409);
   }
 }

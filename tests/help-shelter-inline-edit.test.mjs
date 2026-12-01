@@ -71,9 +71,9 @@ test("inline PATCH uses server-side canonical organization writer and protects c
   assert.match(route, /requireAdminMutation\(request, \{ strictProvenance: true \}\)/);
   assert.match(route, /organizationInputWithShelterInlineChanges\(before, body\.changes\)/);
   assert.match(route, /before\.updatedAt !== expectedUpdatedAt/);
-  assert.match(route, /updateShelterInlineFieldsFromAdmin\(id, payload, auth\.user\.email, expectedUpdatedAt,\s*undefined,\s*new Date\(\),\s*unifiedOrganizationReceiptsEnabled\(\)\)/);
-  assert.match(route, /syncSavedNotionRecord\(/);
-  assert.match(route, /agenda: "organizations"/);
+  assert.match(route, /updateShelterInlineFieldsFromAdmin\(id, payload, auth\.user\.email, expectedUpdatedAt,\s*undefined,\s*new Date\(\),\s*false\)/);
+  assert.doesNotMatch(route, /syncSavedNotionRecord\(/);
+  assert.doesNotMatch(route, /agenda: "organizations"/);
   assert.match(route, /invalidateVersionedPublicHtmlCacheUrl/);
   assert.match(writer, /updateShelterInlineFieldsFromAdmin\(/);
   assert.match(writer, /SET name=\?, short_description=\?, public_email=\?, public_phone=\?, website_url=\?/);

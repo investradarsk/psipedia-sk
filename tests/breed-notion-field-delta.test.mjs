@@ -163,49 +163,6 @@ test("old field receipts gain new SEO keys without invalidating every breed", ()
   assert.equal(parsed["seo.focusKeyword"], "");
 });
 
-test("legacy hashes establish baseline and immutable IDs", async () => {
-  const sync = await readFile(new URL("../lib/notion-breed-sync.ts", import.meta.url), "utf8");
-  const store = await readFile(new URL("../lib/breed-store.ts", import.meta.url), "utf8");
-  const backfill = await readFile(
-    new URL("../lib/notion-breed-identity-backfill.ts", import.meta.url),
-    "utf8",
-  );
-  assert.match(sync, /RECEIPT_PREFIX\s*=\s*"breed-field-v1:"/);
-  assert.match(sync, /decodeBreedReceipt\(\s*mapping\?\s*\.content_hash\s*\)/);
-  assert.match(sync, /WHERE\s*breed_notion_sync\s*\.breed_id\s*=\s*excluded\s*\.breed_id/);
-  assert.match(sync, /BREED_PSID_CONFLICT/);
-  assert.match(sync, /!mapping\s*&&\s*\(\s*existing\s*\.slug\s*!==\s*basePayload\s*\.slug/);
-  assert.match(sync, /planBreedNotionFieldDelta\(\s*/);
-  assert.match(sync, /advanceBreedAdminReceipt\(\s*/);
-  assert.match(
-    sync,
-    /mapping\s*\.content_hash\s*\.startsWith\(\s*"identity-pending-editorial:"\s*\)/,
-  );
-  assert.match(store, /const\s*family\s*=\s*score\(\s*input\s*\.family\s*\)/);
-  assert.match(store, /family,\s*children,\s*otherDogs/);
-  assert.match(backfill, /const\s*approved=true/);
-  assert.doesNotMatch(sync, /SELECT\s*.*notion_fields_json/);
-});
-
-test("signed Notion property IDs survive the webhook path to first-edit legacy breed patch", async () => {
-  const dispatch = await readFile(
-    new URL("../lib/notion-webhook-dispatch.ts", import.meta.url),
-    "utf8",
-  );
-  const sync = await readFile(new URL("../lib/notion-breed-sync.ts", import.meta.url), "utf8");
-  const inbox = await readFile(new URL("../lib/notion-webhook-inbox.ts", import.meta.url), "utf8");
-  assert.match(
-    dispatch,
-    /changedPropertyIds:\s*event\s*\.data\?\s*\.updated_properties\s*\?\?\s*\[\s*\]/,
-  );
-  assert.match(inbox, /changed_properties_json/);
-  assert.match(sync, /function\s*signedBreedChangedFields/);
-  assert.match(sync, /previousNotion\[\s*field\s*\]=previousAdmin\[\s*field\s*\]/);
-  assert.doesNotMatch(sync, /throw\s*new\s*Error\(\s*"BREED_LEGACY_CONCURRENT_ADMIN_EDIT"/);
-  assert.doesNotMatch(sync, /throw\s*new\s*Error\(\s*"BREED_WEBHOOK_FIELDS_UNRESOLVED"/);
-  assert.match(sync, /fields\s*=\s*touched.length/);
-  assert.match(sync, /partialBreedNotionReceipt\(\s*/);
-});
 
 test("92 independent content fields are listed; no identity or retired accent is in the editable set", () => {
   assert.equal(BREED_NOTION_EDITABLE_FIELDS.length, 92);
@@ -273,27 +230,6 @@ test("all 109 Notion Plemená properties have an explicit and unique mapping", (
   }
 });
 
-test("per-field Admin writeback handles every schema datatype without whole-page locks", async () => {
-  const sync = await readFile(new URL("../lib/notion-breed-sync.ts", import.meta.url), "utf8");
-  const extras = await readFile(new URL("../lib/notion-breed-extras.ts", import.meta.url), "utf8");
-  const route = await readFile(
-    new URL("../app/api/admin/breeds/[id]/route.ts", import.meta.url),
-    "utf8",
-  );
-  assert.match(sync, /function\s*breedNotionContentPatch/);
-  assert.match(sync, /spec.type==="number"/);
-  assert.match(sync, /spec.type==="checkbox"/);
-  assert.match(sync, /spec.type==="select"/);
-  assert.match(sync, /spec.type==="date"/);
-  assert.match(sync, /spec.type==="url"/);
-  assert.match(sync, /richTextNotionValue/);
-  assert.match(sync, /changedFieldKeys\?\?BREED_NOTION_EDITABLE_FIELDS/);
-  assert.match(sync, /baselineSnapshot:fieldReceipt.admin/);
-  assert.match(extras, /export\s*async\s*function\s*reconcileBreedExtraFields/);
-  assert.match(extras, /export\s*async\s*function\s*writeBreedExtraField/);
-  assert.match(route, /writeBackBreedEditorialToNotion/);
-  assert.match(route, /if\s*\(\s*bindings.DB\s*\)/);
-});
 
 test("Admin-owned Notion field remains pending until outbound PATCH succeeds", () => {
   const before = breedFieldSnapshot(breed({ intro: "V Notione staré", health: "Staré zdravie" }));
@@ -333,36 +269,6 @@ test("blank Notion fields never clear Admin data, while filled fields update ind
 });
 
 
-test("latest signed Notion blank edit is a valid field clear, not an absent cell", async () => {
-  const page = {
-    properties: {
-      Charakter: { id: "changedCharacter", type: "rich_text", rich_text: [] },
-      "FCI oči": { id: "changedEye", type: "rich_text", rich_text: [] },
-      Zdravie: { id: "unchangedHealth", type: "rich_text", rich_text: [{ plain_text: "Old" }] },
-      Deti: { id: "changedChildren", type: "number", number: null },
-      "SEO noindex": { id: "changedNoindex", type: "checkbox", checkbox: false },
-    },
-  };
-  const present = breedNotionPresentFieldIds(page, [
-    "changedCharacter", "changedEye", "changedChildren", "changedNoindex",
-  ]);
-  assert.equal(present.has("character"), true);
-  assert.equal(present.has("fciStandard.oci"), true);
-  assert.equal(present.has("children"), true);
-  assert.equal(present.has("seo.noindex"), true);
-  assert.equal(present.has("health"), true);
-  const existing = breed({ character: "Pôvodný text", health: "Zachovať" });
-  const old = breedFieldSnapshot(existing);
-  const imported = source({ character: "", health: "Zachovať", children: null });
-  const plan = planBreedNotionFieldDelta(existing, imported, old, old, {}, present);
-  assert.equal(plan.patch.character, "");
-  assert.equal(plan.patch.children, 3);
-  assert.equal(plan.patch.health, undefined);
-  const sourceCode = await import("node:fs/promises")
-    .then(m => m.readFile(new URL("../lib/notion-breed-sync.ts", import.meta.url), "utf8"));
-  assert.match(sourceCode, /breedNotionPresentFieldIds\(page, changedPropertyIds\)/);
-  assert.match(sourceCode, /signedFields\.has\("fciStandard"\)/);
-});
 
 test("filled legacy FCI aggregate can supply a blank individual subfield", () => {
   const present = breedNotionPresentFieldIds({

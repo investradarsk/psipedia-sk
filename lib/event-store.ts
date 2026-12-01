@@ -1,7 +1,6 @@
-import { assertProfilePublicationIdentity, assertBulkPublicationIdentities, publicationV3Enabled, bulkPublicationGuardStatement } from "./publication-readiness-v3.ts";
+import { assertProfilePublicationIdentity, assertBulkPublicationIdentities } from "./publication-readiness-v3.ts";
 import { reviewOnSaveStatements } from "./admin-review-on-save.ts";
 import { EVENT_SUBSCRIPTION_LIMIT, eventSubscriptionWindow, type EventSubscriptionFilters, type EventSubscriptionRow } from "@/lib/event-subscription";
-import { commitEventAdminEdit } from "./notion-unified-admin-edits.ts";
 import type { EventNotionField } from "./notion-event-field-contract.ts";
 import { eventListingSql, EVENT_PAGE_SIZE, type EventListingFilters } from './event-listing';
 import { publicEventCalendarSummarySql } from './event-calendar-summary-sql';
@@ -746,7 +745,7 @@ export async function createManagedEvent(payload: ManagedEventInput, editorEmail
   return event;
 }
 
-export async function updateManagedEvent(id: number, payload: ManagedEventInput, editorEmail: string, existingEvent?: DogEvent, unifiedEditFields?: readonly EventNotionField[],reviewOnSave=false) {
+export async function updateManagedEvent(id: number, payload: ManagedEventInput, editorEmail: string, existingEvent?: DogEvent, _unifiedEditFields?: readonly EventNotionField[],reviewOnSave=false) {
   const database = requireD1Binding();
   await ensureEventStore(database);
   const existing = existingEvent ?? await getManagedEventById(id);
@@ -784,11 +783,8 @@ export async function updateManagedEvent(id: number, payload: ManagedEventInput,
     JSON.stringify(payload.detailImageDisplay === undefined && input.imageUrl === existing.imageUrl ? existing.detailImageDisplay ?? null : input.detailImageDisplay ?? null),
     input.cancelled ? 1 : 0, JSON.stringify(input.seo), now, publishedAt, editorEmail, id, existing.updatedAt,
   );
-  const row = unifiedEditFields||reviewOnSave
-    ? await commitEventAdminEdit<EventRow>(database, statement, {
-      id, expectedRevision: existing.updatedAt, nextRevision: now, editor: editorEmail, fields: unifiedEditFields??[],
-      companionStatements:reviewOnSave?reviewOnSaveStatements(database,{type:"EVENT",id,revision:now,actor:editorEmail}):[],
-    })
+  const row = reviewOnSave
+    ? (await database.batch<EventRow>([statement,...reviewOnSaveStatements(database,{type:"EVENT",id,revision:now,actor:editorEmail})]))[0]?.results?.[0]??null
     : await statement.first<EventRow>();
   if (!row) throw new EventWriteConflictError();
   const event = rowToEvent(row);
@@ -828,7 +824,7 @@ export async function bulkUpdateEventStatus(input: unknown, editorEmail: string)
       field, statusValue, now,
       events.length,
     );
-  const result=publicationV3Enabled()&&field==="status"?(await db.batch<{id:number}>([statement,bulkPublicationGuardStatement(db,"events",events.map(event=>event.id),value==="published",now)]))[0]:await statement.all<{id:number}>();
+  const result=await statement.all<{id:number}>();
   if (result.results.length !== events.length) throw new Error("Výber sa medzičasom zmenil alebo bol odstránený. Žiadne podujatie nebolo zmenené; obnov zoznam a potvrď nový výber.");
   if (field === "status" || field === "cancelled") {
     const database = requireD1Binding();
@@ -848,7 +844,7 @@ export type ManagedEventQuickEditInput = {
   updatedAt?: string;
 };
 
-export async function quickEditManagedEvent(id: number, payload: ManagedEventQuickEditInput, editorEmail: string, unifiedEdit = false) {
+export async function quickEditManagedEvent(id: number, payload: ManagedEventQuickEditInput, editorEmail: string, _unifiedEdit = false) {
   const eventType = (eventTypes as readonly string[]).includes(payload.eventType ?? "") ? payload.eventType as EventType : null;
   const cancelled = payload.cancelled;
   const updatedAt = payload.updatedAt?.trim() ?? "";
@@ -863,11 +859,7 @@ export async function quickEditManagedEvent(id: number, payload: ManagedEventQui
     RETURNING id, slug, title, event_type, status, start_date, start_time, end_date, end_time,
       city, venue, region, organizer, cancelled, image_url, created_at, updated_at
   `).bind(eventType, cancelled ? 1 : 0, now, editorEmail, id, updatedAt);
-  const row = unifiedEdit
-    ? await commitEventAdminEdit<EventSummaryRow>(database, statement, {
-      id, expectedRevision: updatedAt, nextRevision: now, editor: editorEmail, fields: ["eventType"],
-    })
-    : await statement.first<EventSummaryRow>();
+  const row = await statement.first<EventSummaryRow>();
   if (!row) throw new Error("Podujatie sa medzičasom zmenilo alebo bolo odstránené. Obnov zoznam a skús úpravu znova.");
   await reconcileManagedEventGeo(id, editorEmail, requireD1Binding());
   return rowToEventSummary(row);

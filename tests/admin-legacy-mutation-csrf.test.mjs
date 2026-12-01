@@ -137,11 +137,12 @@ test("every legacy mutator has centralized guard before request parsing; GET rem
   assert.ok(total >= 35, "All known mutating handlers must be represented");
 });
 
-test("existing CAS, publication, Notion, and extra endpoint guards are still present", () => {
+test("existing CAS, article publication, and extra endpoint guards are still present", () => {
   const read = (p) => readFileSync(new URL("../app/api/admin/" + p, import.meta.url), "utf8");
   assert.match(read("articles/[id]/route.ts"), /expectedUpdatedAt/);
   assert.match(read("articles/[id]/route.ts"), /writeBackPublishedArticleToNotion/);
-  assert.match(read("events/[id]/route.ts"), /writeBackPublishedEventToNotion/);
+  assert.doesNotMatch(read("events/[id]/route.ts"), /writeBackPublishedEventToNotion/);
+  assert.match(read("events/[id]/route.ts"), /expectedUpdatedAt/);
   assert.match(read("events/[id]/route.ts"), /request\.headers\.get\("origin"\)/);
   assert.match(read("directory/[id]/route.ts"), /WHERE id=\?3 AND category=\?4 AND updated_at=\?5/);
   assert.match(read("organizations/[id]/route.ts"), /expectedUpdatedAt/);

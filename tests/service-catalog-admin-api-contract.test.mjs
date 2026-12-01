@@ -41,7 +41,8 @@ test("mutation APIs classify malformed JSON as 400 and keep the dual rollout gat
     const source=readFileSync(new URL("../"+path,import.meta.url),"utf8");
     assert.match(source,/requireAdminMutation\(request\)/);
     assert.match(source,/SERVICE_CATALOG_ADMIN_WRITES_ENABLED/);
-    assert.match(source,/SERVICE_CATALOG_NOTION_MIRROR_READY/);
+    if(path.includes("/service-catalog/options/"))assert.match(source,/SERVICE_CATALOG_NOTION_MIRROR_READY/);
+    else assert.doesNotMatch(source,/SERVICE_CATALOG_NOTION_MIRROR_READY|writeProfileToNotion|notionRequest/);
     assert.match(source,/error instanceof SyntaxError\?400/);
   }
 });
