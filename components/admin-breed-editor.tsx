@@ -369,11 +369,11 @@ export function AdminBreedEditor({ breed, initialReview=null, returnHref = "/adm
     return <label className="admin-field" key={key}>
       <span>{label}</span>
       {field.type==="number"
-        ? <input type="number" inputMode="decimal" step="any"
+        ? <input type="number" inputMode="decimal" step="any" aria-label={label}
             value={typeof value==="number"?value:""}
             onChange={event=>changeControlled(field.key,event.target.value===""?null:Number(event.target.value))}/>
         : field.type==="select"
-          ? <select value={typeof value==="string"?value:""}
+          ? <select aria-label={label} value={typeof value==="string"?value:""}
               onChange={event=>changeControlled(field.key,event.target.value||null)}>
               <option value="">Nevyplnené</option>
               {(field.options??[]).map(option=><option key={option} value={option}>{option}</option>)}

@@ -134,13 +134,12 @@ test.describe("BREEDS-ADMIN Plemená Admin 2.0", () => {
     await goToBreedEditorSection(page, "Plemeno v skratke", "breed-basic");
     await page.getByLabel("FCI skupina", { exact: true }).selectOption("8");
     const sectionField = page.getByLabel("FCI sekcia", { exact: true });
-    // New, not-yet-linked breeds use the safe canonical fallback; linked breeds
-    // have the separately versioned FCI section select.
+    // Structured D1 values use a select; the canonical fallback uses text.
     if (await sectionField.evaluate(node => node.tagName === "SELECT"))
       await sectionField.selectOption("1");
     else await sectionField.fill("Retrievery");
     await page.getByRole("button", { name: "Uložiť koncept" }).click();
-    await expect(page.getByText(/^(Koncept je uložený\.|Plemeno je uložené v Admine, ale prenos do Notionu zatiaľ nie je potvrdený\.)$/)).toBeVisible();
+    await expect(page.getByText("Koncept je uložený.", { exact: true })).toBeVisible();
     await page.reload();
     await waitForBreedEditor(page);
     await goToBreedEditorSection(page, "O plemene", "breed-overview");
@@ -149,7 +148,7 @@ test.describe("BREEDS-ADMIN Plemená Admin 2.0", () => {
     await expect(page.getByLabel("Potreba pohybu")).toContainText("Lokálny test praktického obsahu.");
   });
 
-  test("sports drawer and 60-field Notion section navigation persist", async ({ page }, testInfo) => {
+  test("sports drawer and canonical section navigation persist", async ({ page }, testInfo) => {
     await openCreatedDraft(page, testInfo);
     await goToBreedEditorSection(page, "Fotografie, športy, zdroje", "breed-media");
 
@@ -163,7 +162,7 @@ test.describe("BREEDS-ADMIN Plemená Admin 2.0", () => {
     await expect(page.locator("#breed-media").getByText("Nosework", { exact: true })).toBeVisible();
 
     await page.getByRole("button", { name: "Uložiť koncept" }).click();
-    await expect(page.getByText(/^(Koncept je uložený\.|Plemeno je uložené v Admine, ale prenos do Notionu zatiaľ nie je potvrdený\.)$/)).toBeVisible();
+    await expect(page.getByText("Koncept je uložený.", { exact: true })).toBeVisible();
     await page.reload();
     await waitForBreedEditor(page);
     await goToBreedEditorSection(page, "Fotografie, športy, zdroje", "breed-media");

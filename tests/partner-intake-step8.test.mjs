@@ -122,7 +122,7 @@ test("all six canonical record types can be returned to edit without legacy dupl
   }
 });
 
-test("new workflow preserves original moderation, ownership, Notion and email queues",()=>{
+test("new workflow preserves original moderation, ownership and email queues without profile Notion sync",()=>{
   const workflow=read("lib/partner-canonical-workflow.ts");
   const media=read("lib/partner-lost-found-resolution.ts");
   const notices=read("lib/partner-canonical-notices.ts");
@@ -130,8 +130,8 @@ test("new workflow preserves original moderation, ownership, Notion and email qu
   assert.match(workflow,/applyAtomicModerationTransition\(db/);
   assert.match(workflow,/ownerStatements\(db,row,nowIso,actorRef\)/);
   assert.match(workflow,/canonicalNoticeStatement\(db/);
-  assert.match(media,/captureHelpNotionSnapshot/);
-  assert.match(media,/syncSavedNotionRecord/);
+  assert.doesNotMatch(media,/captureHelpNotionSnapshot/);
+  assert.doesNotMatch(media,/syncSavedNotionRecord/);
   assert.match(media,/PARTNER_LOST_FOUND_RESOLVE_SQL/);
   assert.match(route,/status: 410/);
   assert.match(notices,/INSERT OR IGNORE INTO partner_notification_outbox/);

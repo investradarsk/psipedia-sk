@@ -87,18 +87,13 @@ test("Partner resolution endpoint is authenticated, CSRF-protected and accepts n
   assert.match(service,/PARTNER_LOST_FOUND_RESOLVE_CONFLICT/);
 });
 
-test("D1 commit records one audited transition and Admin notification; Notion is a separate mirrored result",()=>{
+test("D1 commit records one audited transition and Admin notification without Notion writes",()=>{
   const service=read("lib/partner-lost-found-resolution.ts");
-  const helper=read("lib/notion-targeted-admin-save.ts");
   assert.match(service,/adminNotificationEventStatement\(db/);
   assert.match(service,/partner_lost_found_resolved/);
   assert.match(service,/PROFILE_CHANGE_APPROVED/);
   assert.match(service,/mode:"LOST_FOUND_RESOLVED"/);
-  assert.match(service,/captureHelpNotionSnapshot/);
-  assert.ok(service.indexOf("captureHelpNotionSnapshot") < service.indexOf("db.batch(["));
-  assert.ok(service.indexOf("const notionFieldSync = await syncSavedNotionRecord") > service.indexOf("await db.batch(["));
-  assert.match(service,/beforeHelpSnapshot/);
-  assert.match(helper,/isAdminNotionSyncLocked/,"respect existing Notion reviewed lock");
+  assert.doesNotMatch(service,/captureHelpNotionSnapshot|syncSavedNotionRecord|beforeHelpSnapshot|notion-targeted-admin-save/);
   assert.match(service,/invalidateVersionedPublicHtmlCacheUrl/);
   assert.match(service,/\/pomoc-psom\/stratene-psy/);
   assert.match(service,/\/pomoc-psom\/najdene-psy/);
