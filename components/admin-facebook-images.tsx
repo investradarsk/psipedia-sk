@@ -424,7 +424,7 @@ export function AdminFacebookImages({initial,initialMonth}:{initial:Data;initial
   }
   async function upload(file:AdminImageInput):Promise<boolean>{if(lock.current)return false;lock.current=true;setBusy(true);setEditorError("");
     try{
-      const isVideo=["video/mp4","video/quicktime"].includes(file.type)||/\\.(mp4|mov)$/i.test(file.name);
+      const isVideo=!("kind" in file)&&(["video/mp4","video/quicktime"].includes(file.type)||/\.(mp4|mov)$/i.test(file.name));
       if(!isVideo&&!["image/jpeg","image/png","image/webp"].includes(file.type))
         throw new Error("Použi obrázok JPG/PNG/WebP alebo video MP4/MOV.");
       const media=isVideo&&!("kind" in file)?await uploadFacebookVideo(file):await uploadAdminImage(file,"facebook-images");
@@ -715,6 +715,7 @@ export function AdminFacebookImages({initial,initialMonth}:{initial:Data;initial
           </section>
           <label>Názov<input autoFocus required maxLength={200} value={form.title} onChange={e=>setForm({...form,title:e.target.value})}/></label>
           <label>Obrázok (JPG, PNG, WebP, max. 8 MB) alebo video (MP4/MOV, max. 50 MB)<input type="file" accept="image/jpeg,image/png,image/webp,video/mp4,video/quicktime,.mov,.mp4" onChange={e=>{const file=e.target.files?.[0];if(file)void upload(file);e.target.value="";}}/></label>
+          <AdminMediaPicker disabled={busy} facebookCompatible onSelect={async images=>{if(!await upload(images[0]))throw Error("Fotografiu sa nepodarilo pridať.");}}/>
           {form.imageUrl&&(editingVideo?<video className={styles.preview} src={form.imageUrl} controls playsInline preload="metadata" aria-label="Náhľad Facebook videa"/>:<img className={styles.preview} src={form.imageUrl} alt="Náhľad Facebook obrázka" decoding="async"/>)}
           <label htmlFor="facebook-caption">Popis na Facebook</label><textarea id="facebook-caption" rows={6} maxLength={15000} value={form.caption} onChange={e=>setForm({...form,caption:e.target.value})}/>
           <div className={styles.dateFields}><label>Dátum<input type="date" value={form.date} onChange={e=>setForm({...form,date:e.target.value,time:e.target.value?(form.time||"09:00"):"",repeatedHour:""})}/></label><label>Čas (Bratislava)<input type="time" value={form.time} onChange={e=>setForm({...form,time:e.target.value,repeatedHour:""})}/></label></div>

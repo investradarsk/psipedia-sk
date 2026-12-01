@@ -1,3 +1,4 @@
+import { adminMediaIdentity } from "./admin-media-library.ts";
 import notionSdk from "@notionhq/client";
 const { Client, LogLevel, isHTTPResponseError } = notionSdk;
 import type { ImagesBindingLike } from "@/lib/private-media";
@@ -563,7 +564,7 @@ export async function cleanupNotionImageKeys(
 ) {
   if (!bucket) return;
   const unique = [...new Set(keys.filter((value): value is string => Boolean(value)))];
-  await Promise.all(unique.map((key) => bucket.delete(key).catch(() => undefined)));
+  await Promise.all(unique.filter(key=>!adminMediaIdentity(key)).map((key) => bucket.delete(key).catch(() => undefined)));
 }
 
 /**
