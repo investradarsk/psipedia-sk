@@ -3,6 +3,7 @@ import test from "node:test";
 import { readFile } from "node:fs/promises";
 import { runInNewContext } from "node:vm";
 import ts from "typescript";
+import {adminMediaIdentity} from "../lib/admin-media-library.ts";
 
 async function compiledModule(path, services, globals = {}) {
   const source = await readFile(new URL(path, import.meta.url), "utf8");
@@ -20,7 +21,7 @@ async function compiledModule(path, services, globals = {}) {
       return body ? JSON.parse(body) : {};
     },
   };
-  services = { ...services, "@/lib/notion-sync-shared": notionMock };
+  services = { ...services, "@/lib/notion-sync-shared": notionMock, "./admin-media-library.ts": {adminMediaIdentity} };
   const cjsModule = { exports: {} };
   runInNewContext(compiled, {
     module: cjsModule, exports: cjsModule.exports,

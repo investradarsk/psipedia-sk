@@ -7,6 +7,8 @@ const read=p=>readFileSync(new URL("../"+p,import.meta.url),"utf8");
 test("shared image adapter accepts File and native event, and clears selection",()=>{
   const photo={name:"dog.webp",type:"image/webp"};
   assert.equal(adminSelectedImage(photo),photo);
+  const library={kind:"library",key:"articles/2026/a.webp"};
+  assert.equal(adminSelectedImage(library),library);
   const event={target:{files:[photo],value:"selected"}};
   assert.equal(adminSelectedImage(event),photo);
   assert.equal(event.target.value,"");

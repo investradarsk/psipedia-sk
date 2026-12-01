@@ -1,5 +1,5 @@
 import { env } from "cloudflare:workers";
-import { adminMediaIdentity, registerAdminMediaObject } from "@/lib/admin-media-library";
+import { adminMediaIdentity, registerAdminMediaObject, mediaContentHash } from "@/lib/admin-media-library";
 import { requireAdminMutation, unauthorizedAdminResponse } from "@/lib/admin-auth";
 
 import { facebookImageDb, requireFacebookImageSchema, FacebookImageSchemaUnavailable } from "@/lib/facebook-image-store";
@@ -25,13 +25,23 @@ export async function POST(request: Request) {
     const declaredType = request.headers.get("content-type")?.split(";",1)[0].trim().toLowerCase() ?? ""; if (!ALLOWED_TYPES.has(declaredType)) return Response.json({ error: "Použi obrázok JPG, PNG, WebP alebo AVIF." }, { status: 415 });
     const body = await request.arrayBuffer(); if (!body.byteLength) return Response.json({ error: "Vyber obrázok na nahratie." }, { status: 400 }); if (body.byteLength > MAX_FILE_SIZE) return Response.json({ error: "Obrázok môže mať najviac 8 MB." }, { status: 413 });
     const actualType = detectedImageType(new Uint8Array(body)); if (!actualType || actualType !== declaredType) return Response.json({ error: "Obsah súboru nezodpovedá obrázku JPG, PNG, WebP alebo AVIF." }, { status: 415 });
+    const db = (env as unknown as UploadBindings).DB;
+    const sha256 = await mediaContentHash(body);
+    // Exact-byte deduplication for central library uploads. Other editors retain
+    // existing folder-specific upload semantics and publishing validations.
+    if(folder==="media-library"&&db){
+      try{
+        const match=await db.prepare("SELECT object_key,filename FROM admin_media_library_items WHERE sha256=? AND byte_size=? AND archived_at IS NULL AND mime_type=? ORDER BY uploaded_at,object_key LIMIT 1").bind(sha256,body.byteLength,actualType).first<{object_key:string;filename:string}>();
+        if(match&&adminMediaIdentity(match.object_key)&&await bucket.head(match.object_key))
+          return Response.json({imageUrl:"/media/"+match.object_key,imageKey:match.object_key,filename:match.filename,storedBytes:body.byteLength,reused:true},{status:200});
+      }catch{console.warn("admin_media_dedup_lookup_deferred");}
+    }
     const extension = ALLOWED_TYPES.get(actualType)!; const originalName = safeFileName(request.headers.get("x-file-name")); const year = new Date().getUTCFullYear(); const key = `${folder}/${year}/${crypto.randomUUID()}.${extension}`;
-    await bucket.put(key, body, { httpMetadata: { contentType: actualType, cacheControl: "public, max-age=31536000, immutable" }, customMetadata: { uploadedBy: user.email, originalName } });
+    await bucket.put(key, body, { httpMetadata: { contentType: actualType, cacheControl: "public, max-age=31536000, immutable" }, customMetadata: { uploadedBy: user.email, originalName, sha256 } });
     // Catalogue is additive: never break existing uploads before migration or
     // on a transient D1 failure. The inventory can reconcile a missed entry.
-    const db = (env as unknown as UploadBindings).DB;
     if (db) {
-      try { const identity = adminMediaIdentity(key); if (identity) await registerAdminMediaObject(db, {...identity, filename:originalName, size:body.byteLength, uploadedAt:new Date().toISOString()}); }
+      try { const identity = adminMediaIdentity(key); if (identity) await registerAdminMediaObject(db, {...identity, filename:originalName, size:body.byteLength, uploadedAt:new Date().toISOString(),sha256}); }
       catch { console.warn("admin_media_catalogue_registration_deferred"); }
     }
     return Response.json({ imageUrl: `/media/${key}`, imageKey: key, filename: originalName, storedBytes: body.byteLength }, { status: 201 });

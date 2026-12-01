@@ -1,6 +1,6 @@
 import { env } from "cloudflare:workers";
 import { getAdminApiUser, requireAdminMutation, unauthorizedAdminResponse } from "@/lib/admin-auth";
-import { ADMIN_MEDIA_PREFIXES, adminMediaIdentity, importAdminMediaPage, inventoryMediaObject, registerAdminMediaObject, type AdminMediaPrefix } from "@/lib/admin-media-library";
+import { ADMIN_MEDIA_PREFIXES, adminMediaIdentity, importAdminMediaPage, inventoryMediaObject, registerAdminMediaObject, findAdminMediaUsage, type AdminMediaPrefix } from "@/lib/admin-media-library";
 export const dynamic = "force-dynamic";
 type Bindings = { DB?: D1Database; BUCKET?: R2Bucket };
 const bindings = () => env as unknown as Bindings;
@@ -42,6 +42,7 @@ export async function GET(request:Request){
   if(!await getAdminApiUser())return unauthorizedAdminResponse();
   try{
     const db=await database();const p=new URL(request.url).searchParams;
+    if(p.has("usage")){const key=mediaKey(p.get("usage"));await itemExists(db,key);return reply(await findAdminMediaUsage(db,key));}
     const gallery=p.get("gallery")||"";const q=(p.get("q")||"").trim().slice(0,160);
     const mime=p.get("mime")||"";const archived=p.get("archived")==="1";
     const offset=Math.min(100000,Math.max(0,Math.floor(Number(p.get("offset"))||0)));
@@ -109,13 +110,13 @@ export async function POST(request:Request){
         let target=key;
         const strict=["directory","help","breeds","section-visuals","facebook-images"];
         const nativeId=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(?:jpg|png|webp|avif)$/i;
-        if(strict.includes(folder)&&(item.prefix!==folder||!nativeId.test(key.split("/").pop()??""))){
+        if(strict.includes(folder)&&(item.prefix!==folder||!/^20\d{2}$/.test(key.split("/")[1])||!nativeId.test(key.split("/").pop()??""))){
           if(item.size>8*1024*1024)throw new InputError("Fotografia presahuje 8 MB.");
           const digest=new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(key)));
           const hex=Array.from(digest,b=>b.toString(16).padStart(2,"0")).join("");
           const id=hex.slice(0,8)+"-"+hex.slice(8,12)+"-"+hex.slice(12,16)+"-"+hex.slice(16,20)+"-"+hex.slice(20,32);
           const ext=item.mime==="image/jpeg"?"jpg":item.mime.split("/")[1];
-          target=folder+"/"+key.split("/")[1]+"/"+id+"."+ext;
+          target=folder+"/"+new Date(item.uploadedAt).getUTCFullYear()+"/"+id+"."+ext;
           const existing=await bucket.head(target);
           if(existing&&(existing.customMetadata?.librarySourceKey!==key||existing.size!==item.size))throw new InputError("Konflikt odvodeného obrázka.",409);
           if(!existing){
@@ -148,6 +149,12 @@ export async function POST(request:Request){
           await db.batch(statements);
         }else await db.batch(keys.map(key=>db.prepare("DELETE FROM admin_media_library_members WHERE gallery_id=? AND object_key=?").bind(id,key)));
         break;
+      }
+      case "dimensions":{
+        const key=mediaKey(b.key);await itemExists(db,key);
+        const width=Number(b.width),height=Number(b.height);
+        if(!Number.isInteger(width)||!Number.isInteger(height)||width<1||height<1||width>100000||height>100000)throw new InputError("Neplatné rozmery.");
+        await db.prepare("UPDATE admin_media_library_items SET width=?,height=? WHERE object_key=?").bind(width,height,key).run();break;
       }
       case "edit":{
         const key=mediaKey(b.key);await itemExists(db,key);
