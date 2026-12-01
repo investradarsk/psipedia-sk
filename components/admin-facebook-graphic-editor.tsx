@@ -433,6 +433,7 @@ export function AdminFacebookGraphicEditor({
               <option value="portrait">Facebook príspevok 4:5 (1080 × 1350)</option>
               <option value="square">Štvorec 1:1 (1080 × 1080)</option>
               <option value="story">Príbeh 9:16 (1080 × 1920)</option>
+              <option value="landscape">Na šírku 16:9 (1080 × 608)</option>
             </select></label>
             <label className={styles.check}><input type="checkbox" checked={settings.showBrand} onChange={e => set("showBrand", e.target.checked)} />Zobraziť logo Psipedia</label>
           </div>}
