@@ -9,14 +9,33 @@ import {forwardRef, useEffect, useImperativeHandle, useRef} from "react";
 import Konva from "konva";
 
 export type GraphicTemplate = "gradient" | "panel" | "editorial" | "clean" | "split";
-export type GraphicFormat = "portrait" | "square";
+export type GraphicFormat = "portrait" | "square" | "story" | "landscape";
 export type GraphicLogo = "pill" | "wordmark" | "mark";
+export type ExtraTextId = `text:${string}`;
+export type ExtraText = {
+  id: ExtraTextId; text: string; x: number; y: number; size: number;
+  color: string; family: string; style: "normal"|"bold"|"italic"|"bold italic";
+  align: "left"|"center"|"right"; width: number; opacity: number; hidden: boolean; locked: boolean;
+};
 export type GraphicSettings = {
+  extraTexts: ExtraText[];
+  layerOrder: GraphicPart[];
+  headlineDecoration: ""|"underline"|"line-through";
+  headlineHidden: boolean;
+  headlineLocked: boolean;
+  logoLocked: boolean;
   template: GraphicTemplate;
   format: GraphicFormat;
   title: string;
   emphasis: string;
   fontSize: number;
+  fontFamily: string;
+  fontStyle: "normal" | "bold" | "italic" | "bold italic";
+  textAlign: "left" | "center" | "right";
+  lineHeight: number;
+  textColor: string;
+  emphasisColor: string;
+  logoOpacity: number;
   headlineX: number;
   headlineY: number;
   zoom: number;
@@ -30,13 +49,15 @@ export type GraphicSettings = {
   logoScale: number;
   overlay: number;
 };
-export type GraphicPart = "logo" | "headline" | "photo";
+export type GraphicPart = "logo" | "headline" | "photo" | ExtraTextId;
 export type GraphicCanvasHandle = {exportPng(): Promise<Blob>};
 type Props = {
   settings: GraphicSettings;
   bitmap: ImageBitmap | null;
   onMove: (part: GraphicPart, x: number, y: number, scale?: number) => void;
   onWarning: (warning: string) => void;
+  onSelect: (part: GraphicPart) => void;
+  onEditText: (part: "headline"|ExtraTextId, text:string) => void;
 };
 
 const W = 1080;
@@ -67,7 +88,7 @@ function logoGroup(settings: GraphicSettings, h: number) {
   const group = new Konva.Group({
     x:24 + (W-48-baseWidth*scale)*settings.logoX/100,
     y:24 + (h-48-baseHeight*scale)*settings.logoY/100,
-    scaleX:scale,scaleY:scale,draggable:true,name:"logo",
+    scaleX:scale,scaleY:scale,opacity:settings.logoOpacity/100,draggable:!settings.logoLocked,name:"logo",
   });
   if (settings.logoStyle === "pill") group.add(new Konva.Rect({
     width:baseWidth,height:baseHeight,cornerRadius:24,fill:"rgba(255,249,235,0.97)",
@@ -101,12 +122,12 @@ function titleGroup(settings: GraphicSettings, h: number) {
   if (accent) title = (title.slice(0,ix)+" "+title.slice(ix+needle.length)).replace(/\s+/g," ").trim();
   const headline = new Konva.Text({
     x:0,y:0,width:maxWidth,text:title || (accent ? "" : "Nový príspevok"),
-    fontFamily:"Arial",fontStyle:"bold",fontSize,letterSpacing:-0.9,lineHeight:1.12,
-    wrap:"word",fill:settings.template==="editorial"||settings.template==="clean"?GREEN:CREAM,
+    fontFamily:settings.fontFamily,fontStyle:settings.fontStyle,fontSize,letterSpacing:-0.9,lineHeight:settings.lineHeight,align:settings.textAlign,
+    textDecoration:settings.headlineDecoration,wrap:"word",fill:settings.textColor||(settings.template==="editorial"||settings.template==="clean"?GREEN:CREAM),
   });
   // Accent has its own line, so the highlighted words are never cut midway.
   const accentText = accent ? new Konva.Text({
-    text:accent,fontFamily:"Arial",fontStyle:"bold",fontSize:fontSize*.72,fill:"#ffffff",
+    text:accent,fontFamily:settings.fontFamily,fontStyle:settings.fontStyle,fontSize:fontSize*.72,fill:"#ffffff",
     width:maxWidth-30,wrap:"word",lineHeight:1.1,
   }) : null;
   const accentHeight = accentText ? accentText.height()+22 : 0;
@@ -115,7 +136,7 @@ function titleGroup(settings: GraphicSettings, h: number) {
   const group = new Konva.Group({
     x:clamp(settings.headlineX,0,100)/100*(W-maxWidth),
     y:clamp(settings.headlineY,0,100)/100*Math.max(0,h-totalH-48)+24,
-    draggable:true,name:"headline",
+    draggable:!settings.headlineLocked,name:"headline",
   });
   if (settings.template==="panel"||settings.template==="editorial"||settings.template==="clean") {
     group.add(new Konva.Rect({
@@ -129,7 +150,7 @@ function titleGroup(settings: GraphicSettings, h: number) {
   if (accentText) {
     const chipW=Math.min(maxWidth+8, accentText.getTextWidth()+30);
     group.add(new Konva.Rect({x:-6,y:-7,width:chipW,height:accentHeight-1,
-      fill:RED,cornerRadius:10}));
+      fill:settings.emphasisColor,cornerRadius:10}));
     accentText.x(10);
     group.add(accentText);
   }
@@ -141,17 +162,18 @@ function titleGroup(settings: GraphicSettings, h: number) {
 }
 
 export const FacebookKonvaCanvas = forwardRef<GraphicCanvasHandle, Props>(function FacebookKonvaCanvas(
-  {settings, bitmap, onMove, onWarning}, ref,
+  {settings, bitmap, onMove, onWarning, onSelect, onEditText}, ref,
 ) {
   const hostRef = useRef<HTMLDivElement>(null);
   const viewportRef = useRef<HTMLDivElement>(null);
   const stageRef = useRef<Konva.Stage | null>(null);
-  const renderError = useRef<string>("");
+  const activePart = useRef<GraphicPart|null>(null);
+  const editingRef = useRef<HTMLTextAreaElement|null>(null);
   useEffect(()=>{
     const host=hostRef.current;
     const viewport=viewportRef.current;
     if (!host||!viewport) return;
-    const h=settings.format==="portrait"?1350:1080;
+    const h=settings.format==="landscape"?608:settings.format==="story"?1920:settings.format==="portrait"?1350:1080;
     const updateScale=()=>{
       const ratio=Math.min(1,viewport.clientWidth/W);
       host.style.transform="scale("+ratio+")";
@@ -166,7 +188,7 @@ export const FacebookKonvaCanvas = forwardRef<GraphicCanvasHandle, Props>(functi
   useEffect(()=>{
     const host=hostRef.current;
     if (!host)return;
-    const h=settings.format==="portrait"?1350:1080;
+    const h=settings.format==="landscape"?608:settings.format==="story"?1920:settings.format==="portrait"?1350:1080;
     host.replaceChildren();
     const stage=new Konva.Stage({container:host,width:W,height:h});
     stageRef.current=stage;
@@ -185,6 +207,7 @@ export const FacebookKonvaCanvas = forwardRef<GraphicCanvasHandle, Props>(functi
       const y=freeY/2+freeY*settings.photoY/200;
       const crop=new Konva.Group({clipX:0,clipY:0,clipWidth:W,clipHeight:h});
       const pic=new Konva.Image({image:bitmap,x,y,width:dw,height:dh,draggable:true,name:"photo"});
+      pic.on("dragstart",()=>{activePart.current="photo";onSelect("photo");});
       pic.on("dragend",()=>{
         const dx=freeX!==0?clamp(200*(pic.x()-freeX/2)/freeX,-100,100):0;
         const dy=freeY!==0?clamp(200*(pic.y()-freeY/2)/freeY,-100,100):0;
@@ -204,8 +227,9 @@ export const FacebookKonvaCanvas = forwardRef<GraphicCanvasHandle, Props>(functi
       designLayer.add(new Konva.Rect({x:0,y:h*.67,width:W,height:h*.33,fill:GREEN,listening:false}));
     }
     const title=titleGroup(settings,h);
-    renderError.current=title.totalH>h*.7?"Nadpis je príliš dlhý. Skráť ho alebo zmenši písmo.":"";
+    title.group.visible(!settings.headlineHidden);
     designLayer.add(title.group);
+    const nodes=new Map<GraphicPart,Konva.Node>([["headline",title.group]]);
     const transformer=new Konva.Transformer({
       rotateEnabled:false,flipEnabled:false,keepRatio:true,
       enabledAnchors:["top-left","top-right","bottom-left","bottom-right"],
@@ -213,11 +237,56 @@ export const FacebookKonvaCanvas = forwardRef<GraphicCanvasHandle, Props>(functi
       anchorSize:15,visible:false,
     });
     selectionLayer.add(transformer);
-    const select=(group:Konva.Group)=>{
-      transformer.nodes([group]);transformer.visible(true);selectionLayer.batchDraw();
+    const select=(group:Konva.Node)=>{
+      const movable=group.draggable();
+      transformer.nodes(movable?[group]:[]);transformer.visible(movable);selectionLayer.batchDraw();
     };
-    title.group.on("click tap",()=>select(title.group));
+    const guideX=new Konva.Line({points:[W/2,0,W/2,h],stroke:"#54b9e8",strokeWidth:3,dash:[12,8],listening:false,visible:false});
+    const guideY=new Konva.Line({points:[0,h/2,W,h/2],stroke:"#54b9e8",strokeWidth:3,dash:[12,8],listening:false,visible:false});
+    selectionLayer.add(guideX,guideY);
+    const guides=(node:Konva.Node)=>{
+      const box=node.getClientRect({relativeTo:stage});
+      const dx=W/2-(box.x+box.width/2),dy=h/2-(box.y+box.height/2);
+      const snapX=Math.abs(dx)<15,snapY=Math.abs(dy)<15;
+      if(snapX)node.x(node.x()+dx);
+      if(snapY)node.y(node.y()+dy);
+      guideX.visible(snapX);guideY.visible(snapY);selectionLayer.batchDraw();
+    };
+    const hideGuides=()=>{guideX.hide();guideY.hide();selectionLayer.batchDraw();};
+    function editText(part:"headline"|ExtraTextId,node:Konva.Node,value:string,limit:number,fontSize:number,family:string){
+      const viewport=viewportRef.current;
+      if(!viewport||editingRef.current||!node.draggable())return;
+      const box=node.getClientRect({relativeTo:stage});
+      const ratio=viewport.clientWidth/W;
+      const input=document.createElement("textarea");
+      input.value=value;input.maxLength=limit;input.setAttribute("aria-label","Upraviť text priamo v grafike");
+      const left=Math.max(0,Math.min(W-180,box.x))*ratio;
+      const top=Math.max(0,Math.min(h-180,box.y))*ratio;
+      Object.assign(input.style,{position:"absolute",left:left+"px",top:top+"px",
+        width:Math.max(100,Math.min(viewport.clientWidth-left,Math.max(box.width*ratio,180)))+"px",
+        height:Math.max(72,Math.min(h*ratio-top,Math.max(box.height*ratio,72)))+"px",
+        zIndex:"20",fontFamily:family,fontSize:Math.max(14,fontSize*ratio)+"px",
+        lineHeight:"1.2",padding:"6px",border:"2px solid #54b9e8",borderRadius:"3px",
+        background:"rgba(255,255,255,.97)",color:"#153e2c",resize:"none",boxSizing:"border-box"});
+      editingRef.current=input;node.hide();transformer.hide();stage.batchDraw();viewport.appendChild(input);
+      const finish=(commit:boolean)=>{
+        if(editingRef.current!==input)return;
+        editingRef.current=null;input.remove();node.show();select(node);stage.batchDraw();
+        if(commit&&input.value!==value)onEditText(part,input.value);
+      };
+      input.addEventListener("blur",()=>finish(true));
+      input.addEventListener("keydown",event=>{
+        if(event.key==="Escape"){event.preventDefault();event.stopPropagation();finish(false);}
+        if(event.key==="Enter"&&(event.ctrlKey||event.metaKey)){event.preventDefault();finish(true);}
+      });
+      input.focus();input.select();
+    }
+    title.group.on("click tap dragstart",()=>{activePart.current="headline";select(title.group);onSelect("headline");});
+    title.group.on("dblclick dbltap",()=>editText("headline",title.group,settings.title,160,settings.fontSize,settings.fontFamily));
+    title.group.on("dragmove",()=>guides(title.group));
+    if(activePart.current==="headline"&&!settings.headlineHidden)select(title.group);
     title.group.on("dragend",()=>{
+      hideGuides();
       const x=clamp(title.group.x()/(W-title.maxWidth)*100,0,100);
       const y=clamp((title.group.y()-24)/Math.max(1,h-title.totalH-48)*100,0,100);
       onMove("headline",x,y);
@@ -230,9 +299,12 @@ export const FacebookKonvaCanvas = forwardRef<GraphicCanvasHandle, Props>(functi
     });
     if (settings.showBrand) {
       const {group,baseWidth,baseHeight}=logoGroup(settings,h);
-      designLayer.add(group);
-      group.on("click tap",()=>select(group));
+      designLayer.add(group);nodes.set("logo",group);
+      group.on("dragmove",()=>guides(group));
+      group.on("click tap dragstart",()=>{activePart.current="logo";select(group);onSelect("logo");});
+      if(activePart.current==="logo")select(group);
       group.on("dragend",()=>{
+        hideGuides();
         const spaceX=Math.max(1,W-48-baseWidth*settings.logoScale/100);
         const spaceY=Math.max(1,h-48-baseHeight*settings.logoScale/100);
         onMove("logo",clamp((group.x()-24)/spaceX*100,0,100),clamp((group.y()-24)/spaceY*100,0,100));
@@ -244,8 +316,33 @@ export const FacebookKonvaCanvas = forwardRef<GraphicCanvasHandle, Props>(functi
         onMove("logo",clamp((group.x()-24)/spaceX*100,0,100),clamp((group.y()-24)/spaceY*100,0,100),scale);
       });
     }
+    for(const item of settings.extraTexts){
+      const node=new Konva.Text({name:item.id,text:item.text,
+        x:clamp(item.x,0,100)/100*Math.max(0,W-item.width),
+        y:0,width:item.width,fontSize:item.size,fontFamily:item.family,fontStyle:item.style,
+        fill:item.color,align:item.align,opacity:item.opacity/100,wrap:"word",
+        draggable:!item.locked,visible:!item.hidden});
+      node.y(clamp(item.y,0,100)/100*Math.max(0,h-node.height()));
+      designLayer.add(node);nodes.set(item.id,node);
+      node.on("click tap dragstart",()=>{activePart.current=item.id;select(node);onSelect(item.id);});
+      node.on("dblclick dbltap",()=>editText(item.id,node,item.text,300,item.size,item.family));
+      node.on("dragmove",()=>guides(node));
+      node.on("dragend",()=>{
+        hideGuides();
+        onMove(item.id,clamp(node.x()/Math.max(1,W-item.width)*100,0,100),
+          clamp(node.y()/Math.max(1,h-node.height())*100,0,100));
+      });
+      node.on("transformend",()=>{
+        onMove(item.id,clamp(node.x()/Math.max(1,W-item.width)*100,0,100),
+          clamp(node.y()/Math.max(1,h-node.height())*100,0,100),clamp(item.size*node.scaleX(),16,180));
+      });
+      if(activePart.current===item.id&&!item.hidden)select(node);
+    }
+    for(const part of settings.layerOrder)nodes.get(part)?.moveToTop();
     stage.on("click tap",(event)=>{
       if(event.target===stage||event.target.name()==="photo"){
+        activePart.current=event.target.name()==="photo"?"photo":null;
+        if(activePart.current==="photo")onSelect("photo");
         transformer.nodes([]);transformer.visible(false);selectionLayer.batchDraw();
       }
     });
@@ -254,26 +351,28 @@ export const FacebookKonvaCanvas = forwardRef<GraphicCanvasHandle, Props>(functi
     (stage as Konva.Stage & {graphicTransformer?:Konva.Transformer}).graphicTransformer=transformer;
     stage.draw();
     return ()=>{
+      if(editingRef.current){const input=editingRef.current;editingRef.current=null;input.remove();}
       if(stageRef.current===stage)stageRef.current=null;
       stage.destroy();
       host.replaceChildren();
     };
-  },[settings,bitmap,onMove,onWarning]);
+  },[settings,bitmap,onMove,onWarning,onSelect,onEditText]);
 
   // Hide the selection handles from export without changing the preview state.
   useImperativeHandle(ref,()=>({
     async exportPng(){
       const stage=stageRef.current;
       if(!stage||!bitmap)throw new Error("Najprv nahraj fotografiu.");
-      if(renderError.current)throw new Error(renderError.current);
+      if(editingRef.current)throw new Error("Najprv dokonči úpravu textu kliknutím mimo neho.");
       const tr=(stage as Konva.Stage & {graphicTransformer?:Konva.Transformer}).graphicTransformer;
-      const wasVisible=tr?.visible()??false;
-      tr?.visible(false);
+      const selection=tr?.getLayer();
+      const wasVisible=selection?.visible()??false;
+      selection?.visible(false);
       try{
         const canvas=stage.toCanvas({pixelRatio:1});
         return await new Promise<Blob>((resolve,reject)=>canvas.toBlob(
           blob=>blob?resolve(blob):reject(new Error("Export PNG sa nepodaril.")),"image/png"));
-      }finally{tr?.visible(wasVisible);}
+      }finally{selection?.visible(wasVisible);selection?.batchDraw();}
     }
   }),[bitmap]);
 
