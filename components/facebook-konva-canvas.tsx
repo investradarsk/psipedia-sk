@@ -30,7 +30,16 @@ export type ExtraText = {
   color: string; family: string; style: "normal"|"bold"|"italic"|"bold italic";
   align: "left"|"center"|"right"; width: number; opacity: number; hidden: boolean; locked: boolean;
 };
+export type GraphicShapeId = `shape:${string}`;
+export type GraphicShapeKind = "rectangle"|"band"|"ellipse"|"line"|"triangle";
+export type GraphicShape = {
+  id:GraphicShapeId; kind:GraphicShapeKind; x:number; y:number; width:number; height:number; rotation:number;
+  fill:string; gradient:boolean; gradientColor:string; gradientAngle:number;
+  opacity:number; radius:number; stroke:string; strokeWidth:number;
+  shadowColor:string; shadowBlur:number; shadowOffset:number; hidden:boolean; locked:boolean;
+};
 export type GraphicSettings = {
+  shapes?: GraphicShape[];
   extraTexts: ExtraText[];
   headlineAppearance?: Partial<TextAppearance>;
   headlineWidth?: number;
@@ -64,7 +73,7 @@ export type GraphicSettings = {
   logoScale: number;
   overlay: number;
 };
-export type GraphicPart = "logo" | "headline" | "photo" | ExtraTextId;
+export type GraphicPart = "logo" | "headline" | "photo" | ExtraTextId | GraphicShapeId;
 export type GraphicCanvasHandle = {exportPng(): Promise<Blob>};
 type Props = {
   settings: GraphicSettings;
@@ -73,6 +82,7 @@ type Props = {
   onWarning: (warning: string) => void;
   onSelect: (part: GraphicPart) => void;
   onEditText: (part: "headline"|ExtraTextId, text:string) => void;
+  onChangeShape: (id:GraphicShapeId,patch:Partial<GraphicShape>)=>void;
 };
 
 const W = 1080;
@@ -80,6 +90,26 @@ const GREEN = "#073b2b";
 const RED = "#c93624";
 const CREAM = "#fff8ed";
 const clamp = (x: number, min: number, max: number) => Math.max(min, Math.min(max, x));
+
+function shapeGroup(item:GraphicShape,h:number){
+  const w=item.width, height=item.height;
+  const group=new Konva.Group({name:item.id,x:item.x/100*W,y:item.y/100*h,
+    rotation:item.rotation,opacity:item.opacity/100,draggable:!item.locked,visible:!item.hidden});
+  const angle=item.gradientAngle*Math.PI/180;
+  const dx=Math.cos(angle)*w/2,dy=Math.sin(angle)*height/2;
+  const paint={fill:item.fill,fillPriority:item.gradient?"linear-gradient":"color",
+    fillLinearGradientStartPoint:{x:-dx,y:-dy},fillLinearGradientEndPoint:{x:dx,y:dy},
+    fillLinearGradientColorStops:[0,item.fill,1,item.gradientColor],
+    stroke:item.stroke,strokeWidth:item.strokeWidth,strokeEnabled:item.strokeWidth>0,
+    shadowColor:item.shadowColor,shadowBlur:item.shadowBlur,shadowOffsetX:item.shadowOffset,
+    shadowOffsetY:item.shadowOffset,shadowEnabled:item.shadowBlur>0||item.shadowOffset!==0};
+  if(item.kind==="ellipse")group.add(new Konva.Ellipse({...paint,radiusX:w/2,radiusY:height/2}));
+  else if(item.kind==="triangle")group.add(new Konva.Line({...paint,points:[0,-height/2,w/2,height/2,-w/2,height/2],closed:true}));
+  else group.add(new Konva.Rect({...paint,x:-w/2,y:-height/2,width:w,height,
+    fillLinearGradientStartPoint:{x:w/2-dx,y:height/2-dy},fillLinearGradientEndPoint:{x:w/2+dx,y:height/2+dy},
+    cornerRadius:Math.min(item.radius,w/2,height/2)}));
+  return group;
+}
 
 function createVectorMark(size: number) {
   const group = new Konva.Group({scaleX:size/64, scaleY:size/64});
@@ -194,7 +224,7 @@ function titleGroup(settings: GraphicSettings, h: number) {
 }
 
 export const FacebookKonvaCanvas = forwardRef<GraphicCanvasHandle, Props>(function FacebookKonvaCanvas(
-  {settings, bitmap, onMove, onWarning, onSelect, onEditText}, ref,
+  {settings, bitmap, onMove, onWarning, onSelect, onEditText,onChangeShape}, ref,
 ) {
   const hostRef = useRef<HTMLDivElement>(null);
   const viewportRef = useRef<HTMLDivElement>(null);
@@ -270,7 +300,9 @@ export const FacebookKonvaCanvas = forwardRef<GraphicCanvasHandle, Props>(functi
     });
     selectionLayer.add(transformer);
     const select=(group:Konva.Node)=>{
-      const movable=group.draggable();
+      const movable=group.draggable(),isShape=group.name().startsWith("shape:");
+      transformer.rotateEnabled(isShape);transformer.keepRatio(!isShape);
+      transformer.enabledAnchors(isShape?["top-left","top-center","top-right","middle-left","middle-right","bottom-left","bottom-center","bottom-right"]:["top-left","top-right","bottom-left","bottom-right"]);
       transformer.nodes(movable?[group]:[]);transformer.visible(movable);selectionLayer.batchDraw();
     };
     const guideX=new Konva.Line({points:[W/2,0,W/2,h],stroke:"#54b9e8",strokeWidth:3,dash:[12,8],listening:false,visible:false});
@@ -371,6 +403,20 @@ export const FacebookKonvaCanvas = forwardRef<GraphicCanvasHandle, Props>(functi
       });
       if(activePart.current===item.id&&!item.hidden)select(node);
     }
+    for(const item of settings.shapes??[]){
+      const node=shapeGroup(item,h);
+      designLayer.add(node);nodes.set(item.id,node);
+      node.on("click tap dragstart",()=>{activePart.current=item.id;select(node);onSelect(item.id);});
+      node.on("dragmove",()=>guides(node));
+      const position=()=>({x:clamp(node.x()/W*100,0,100),y:clamp(node.y()/h*100,0,100)});
+      node.on("dragend",()=>{hideGuides();onChangeShape(item.id,position());});
+      node.on("transformend",()=>{
+        const patch={...position(),width:clamp(item.width*node.scaleX(),4,2160),
+          height:clamp(item.height*node.scaleY(),4,2160),rotation:((node.rotation()%360)+360)%360};
+        onChangeShape(item.id,patch);
+      });
+      if(activePart.current===item.id&&!item.hidden)select(node);
+    }
     for(const part of settings.layerOrder)nodes.get(part)?.moveToTop();
     stage.on("click tap",(event)=>{
       if(event.target===stage||event.target.name()==="photo"){
@@ -389,7 +435,7 @@ export const FacebookKonvaCanvas = forwardRef<GraphicCanvasHandle, Props>(functi
       stage.destroy();
       host.replaceChildren();
     };
-  },[settings,bitmap,onMove,onWarning,onSelect,onEditText]);
+  },[settings,bitmap,onMove,onWarning,onSelect,onEditText,onChangeShape]);
 
   // Hide the selection handles from export without changing the preview state.
   useImperativeHandle(ref,()=>({
