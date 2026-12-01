@@ -501,80 +501,80 @@ test("V6-07 dashboard shortcuts and guarded Ctrl+K return use canonical routes",
 });
 
 
-test("V6-09 mapping diagnosis uses GET only and explains a typed collision at desktop and mobile", async ({ page }, info) => {
+test("V6-09 retained Notion workspace is read-only and no longer exposes profile transfer", async ({ page }, info) => {
   const width=info.project.name==="mobile-chromium"?390:1440;
   await page.setViewportSize({width,height:900});
-  let diagnosticRequests=0;
-  let mutations=0;
+  const methods:string[]=[];
+  let retiredRequests=0;
   await page.route("**/api/admin/notion-manual-transfer**",async route=>{
-    const url=new URL(route.request().url());
-    if(route.request().method()!=="GET"){
-      mutations++;
-      await route.abort();
-      return;
-    }
-    if(url.pathname.endsWith("/capabilities")){
-      await route.fulfill({json:{executable:false,migrationReady:true,note:"Izolovaný test",areas:[{area:"breeds",label:"Plemená",scopes:[{id:"breeds",label:"Plemená",editable:1,locked:0,fields:[]}]}]}});
-      return;
-    }
-    if(url.searchParams.get("diagnostics")==="1"){
-      diagnosticRequests++;
-      await route.fulfill({json:{readOnly:true,offset:0,hasMore:false,ambiguousSelection:false,checkedAt:"2026-11-24T12:00:00Z",items:[{
-        scope:"breeds",profileId:17,name:"Testovací profil (fixture)",editorHref:"/admin/plemena/17",mappingTable:"breed_notion_workcopy_links",
-        canonicalStatus:"published",category:null,expectedSource:"Plemená — aktívna pracovná kópia",
-        issues:["PAGE_DUPLICATE"],remote:"NOT_CHECKED",relatedMappings:[{kind:"breeds",profileId:17},{kind:"events",profileId:17}],relatedMappingsTruncated:false,
-      }]}});
-      return;
-    }
-    await route.fulfill({json:{runs:[]}});
+    retiredRequests++;
+    await route.abort();
+  });
+  await page.route("**/api/admin/notion-sync-overview",async route=>{
+    methods.push(route.request().method());
+    await route.fulfill({json:{
+      readOnly:true,basis:"EXISTING_D1_MAPPING_HISTORY",liveNotionStatus:"UNKNOWN",
+      checkedAt:"2026-11-24T12:00:00Z",preflight:[],
+      rows:[
+        {area:"articles",label:"Články",status:"RECORDED",evidence:"MAPPINGS",count:17,lastMappingAt:null,pendingCount:2,pendingBasis:"EDITORIAL_OUTBOX"},
+        {area:"facebook-images",label:"Facebook obrázky",status:"EMPTY",evidence:"LINKED_POSTS",count:0,lastMappingAt:null,pendingCount:null,pendingBasis:"NOT_RECORDED"},
+        {area:"service-catalog",label:"Katalóg služieb V3",status:"UNKNOWN",evidence:"VERIFIED_ATTEMPTS",count:null,lastMappingAt:null,pendingCount:null,pendingBasis:"NOT_RECORDED"},
+      ],
+    }});
   });
   const response=await page.goto("/admin/nastavenia/notion",{waitUntil:"domcontentloaded"});
   expect(response?.status()).toBe(200);
-  const transferTab = page.getByRole("tab",{name:"Manuálny prenos",exact:true});
-  await expect(transferTab).toBeEnabled();
-  await transferTab.click();
-  await expect(transferTab).toHaveAttribute("aria-selected","true");
-  await page.getByLabel("Psipedia ID").fill("17");
-  const panel=page.getByRole("region",{name:"Diagnostika mapovaní iba na čítanie"});
-  await panel.getByRole("button",{name:"Skontrolovať mapovania v D1"}).click();
-  await expect(panel.getByText("Testovací profil (fixture)",{exact:false})).toBeVisible();
-  await expect(panel.getByText("Rovnaká Notion stránka má viac aktívnych väzieb.",{exact:false})).toBeVisible();
-  await expect(panel.getByRole("link",{name:"Otvoriť Admin editor"})).toHaveAttribute("href","/admin/plemena/17");
-  await expect(panel.getByText("breeds #17, events #17",{exact:false})).toBeVisible();
-  expect(diagnosticRequests).toBe(1);
-  expect(mutations).toBe(0);
+  const tabs=page.getByRole("tablist",{name:"Pracovisko Notion"});
+  await expect(tabs.getByRole("tab",{name:"Manuálny prenos",exact:true})).toHaveCount(0);
+  await expect(tabs.getByRole("tab")).toHaveCount(3);
+  const status=tabs.getByRole("tab",{name:"Stav synchronizácie",exact:true});
+  await expect(status).toBeEnabled();
+  await status.click();
+  const panel=page.getByRole("region",{name:"Stav synchronizácie Psipedia ↔ Notion"});
+  await expect(panel.getByRole("row")).toHaveCount(4);
+  await expect(panel.getByRole("cell",{name:"Články",exact:true})).toBeVisible();
+  await expect(panel.getByRole("cell",{name:"Facebook obrázky",exact:true})).toBeVisible();
+  await expect(panel.getByRole("cell",{name:"Katalóg služieb V3",exact:true})).toBeVisible();
+  await expect(panel.getByText("2 v redakčnom outboxe")).toBeVisible();
+  await expect(panel.getByText("Neznámy",{exact:true})).toBeVisible();
+  expect(methods.length).toBeGreaterThan(0);
+  expect(methods.every(method=>method==="GET")).toBe(true);
+  expect(retiredRequests).toBe(0);
   await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth+1)).toBe(true);
-  await page.screenshot({path:".e2e-artifacts/admin-ia-2/v6-09-mapping-diagnostic-fixture-"+width+".png",fullPage:true,animations:"disabled"});
+  await page.screenshot({path:".e2e-artifacts/admin-ia-2/v6-09-notion-retained-overview-"+width+".png",fullPage:true,animations:"disabled"});
 });
 
-
-test("V6-08 read-only Notion audit exposes incomplete evidence without claiming success", async ({ page }, info) => {
-  const widths = info.project.name === "mobile-chromium" ? [320, 390] : [1440];
-  const requests: { method: string; payload: unknown }[] = [];
-  await page.route("**/api/admin/notion-data-quality-audit", async (route) => {
-    requests.push({ method: route.request().method(), payload: route.request().postDataJSON() });
-    await route.fulfill({ status: 503, json: {
-      error: "NOTION_AUDIT_UNAVAILABLE", stage: "D1_EVIDENCE", reason: "D1_RESPONSE_INCOMPLETE",
-    } });
+test("V6-08 retained read-only Notion diagnostics report unavailable evidence without claiming success", async ({ page }, info) => {
+  const widths=info.project.name==="mobile-chromium"?[320,390]:[1440];
+  const methods:string[]=[];
+  let retiredRequests=0;
+  await page.route("**/api/admin/notion-data-quality-audit",async route=>{
+    retiredRequests++;
+    await route.abort();
   });
-  for (const width of widths) {
-    await page.setViewportSize({ width, height: 900 });
-    const response = await page.goto("/admin/nastroje/notion-audit", { waitUntil: "domcontentloaded" });
+  await page.route("**/api/admin/notion-sync-overview",async route=>{
+    methods.push(route.request().method());
+    await route.fulfill({status:503,json:{error:"D1_UNAVAILABLE"}});
+  });
+  for(const width of widths){
+    await page.setViewportSize({width,height:900});
+    const response=await page.goto("/admin/nastroje/notion-audit",{waitUntil:"domcontentloaded"});
     expect(response?.status()).toBe(200);
-    const panel = page.getByRole("region", { name: "Bezpečná kontrola synchronizácie" });
-    const auditButton = panel.getByRole("button", { name: "Spustiť kontrolu prvých 100" });
-    await expect(auditButton).toBeEnabled();
-    await auditButton.click();
-    await expect(panel.getByRole("alert")).toContainText("D1 vrátil neúplnú odpoveď.");
-    await expect(panel.getByRole("alert")).toContainText("Žiadne údaje sa nezmenili.");
-    await expect(page.getByRole("heading", { name: /^Výsledky —/ })).toHaveCount(0);
-    await expect(panel.getByRole("button", { name: "Spustiť kontrolu prvých 100" })).toBeEnabled();
-    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1)).toBe(true);
-    await page.screenshot({ path: ".e2e-artifacts/admin-ia-2/v6-08-notion-audit-incomplete-" + width + ".png", fullPage: true, animations: "disabled" });
+    const panel=page.getByRole("region",{name:"Chyby a čakajúce prenosy"});
+    await expect(panel.getByRole("alert")).toContainText("Prehľad sa nepodarilo načítať.");
+    await expect(panel.getByText("Len na čítanie",{exact:true})).toBeVisible();
+    await expect(panel.getByRole("table")).toHaveCount(0);
+    await expect(panel.getByRole("button",{name:"Spustiť kontrolu prvých 100"})).toHaveCount(0);
+    const refresh=panel.getByRole("button",{name:"Obnoviť prehľad"});
+    await expect(refresh).toBeEnabled();
+    const before=methods.length;
+    await refresh.click();
+    await expect.poll(()=>methods.length).toBeGreaterThan(before);
+    await expect(panel.getByRole("alert")).toContainText("Prehľad sa nepodarilo načítať.");
+    await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth+1)).toBe(true);
+    await page.screenshot({path:".e2e-artifacts/admin-ia-2/v6-08-notion-overview-unavailable-"+width+".png",fullPage:true,animations:"disabled"});
   }
-  expect(requests).toHaveLength(widths.length);
-  for (const request of requests) {
-    expect(request.method).toBe("POST");
-    expect(request.payload).toMatchObject({ agenda: "directory", mode: "dry-run", pass: 1 });
-  }
+  expect(methods.length).toBeGreaterThanOrEqual(widths.length*2);
+  expect(methods.every(method=>method==="GET")).toBe(true);
+  expect(retiredRequests).toBe(0);
 });
