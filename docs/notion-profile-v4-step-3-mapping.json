@@ -1,5 +1,5 @@
 {
- "status": "field-level-audit-complete-pending-value-reconciliation-and-step4-approval",
+ "status": "step-3-audit-complete-proposed-step4-changes-not-applied",
  "step": "3/10",
  "catalogPath": "docs/notion-profile-field-catalog-v4.json",
  "snapshotPath": "docs/notion-profile-sync-v4-step-3-schema-snapshot.json",
@@ -210,13 +210,13 @@
   "All V3 profile choices remain individual option IDs. Old selects are migration evidence only. One new select proposal per V3 choice to avoid conflating legacy values. No changes to service catalog definitions or mirror.",
   "Lost-found optional dog name maps to rich_text Meno psa rather than derived required title Názov; target override recorded.",
   "Repeating groups, private data, trust and lifecycle controls remain separate; no writes authorized.",
-  "Before step 4, preserve values, inspect dependencies and reconcile selection/identity. No automatic deletion or inferred IDs."
+  "Before step 4, preserve values, inspect dependencies and reconcile selection/identity. No automatic deletion or inferred IDs.",
+  "Record identity comparison recorded 140 Notion-only IDs in other-help, two blank Notion IDs and five D1-only IDs. No automatic repair."
  ],
  "remainingEvidence": [
-  "Production D1 record ID membership and relation targets/values have not been compared against actual Notion pages; user supplied schema only.",
-  "Previous Notion ID audit covers trimmed textual duplicates and blanks, not numeric aliases or cross-system links.",
   "REST audit verified actual property IDs/types/option metadata; database parent membership and relation target URLs observed through MCP, not checked by executed REST reader.",
-  "Schema compatibility does not prove semantic value equality; legacy V3, media and repeating collections require reconciliation/approval. No runtime tests."
+  "Schema compatibility does not prove semantic value equality; legacy V3, media and repeating collections require reconciliation/approval. No runtime tests.",
+  "Record ID membership and positive integer identity validation completed in all eight agendas. Actual relation values were not compared; candidate schema/value migrations require preservation and review in step 4, not runtime activation."
  ],
  "recordAudit": {
   "directory": {
@@ -224,64 +224,136 @@
    "total": 1844,
    "blankOrWhitespaceId": 2,
    "duplicateNonblankTrimmedTextIds": 0,
-   "productionD1Reconciliation": "not performed",
-   "positiveIntegerValidation": "not completed"
+   "productionD1Reconciliation": "completed read-only, see docs/notion-profile-v4-step-3-identity-audit.json",
+   "positiveIntegerValidation": "completed",
+   "notionRecords": 1844,
+   "d1Records": 1844,
+   "matchedUniqueIds": 1842,
+   "invalidId": 0,
+   "nonCanonicalNumericId": 0,
+   "duplicateNumericId": 0,
+   "notionIdsNotInD1": 0,
+   "d1IdsWithoutNotion": 2,
+   "observedAt": "2026-12-01T15:47:17.572Z"
   },
   "breeds": {
    "observedOn": "2026-12-01",
    "total": 346,
    "blankOrWhitespaceId": 0,
    "duplicateNonblankTrimmedTextIds": 0,
-   "productionD1Reconciliation": "not performed",
-   "positiveIntegerValidation": "not completed"
+   "productionD1Reconciliation": "completed read-only, see docs/notion-profile-v4-step-3-identity-audit.json",
+   "positiveIntegerValidation": "completed",
+   "notionRecords": 346,
+   "d1Records": 348,
+   "matchedUniqueIds": 346,
+   "invalidId": 0,
+   "nonCanonicalNumericId": 0,
+   "duplicateNumericId": 0,
+   "notionIdsNotInD1": 0,
+   "d1IdsWithoutNotion": 2,
+   "observedAt": "2026-12-01T15:47:17.572Z"
   },
   "events": {
    "observedOn": "2026-12-01",
    "total": 226,
    "blankOrWhitespaceId": 0,
    "duplicateNonblankTrimmedTextIds": 0,
-   "productionD1Reconciliation": "not performed",
-   "positiveIntegerValidation": "not completed"
+   "productionD1Reconciliation": "completed read-only, see docs/notion-profile-v4-step-3-identity-audit.json",
+   "positiveIntegerValidation": "completed",
+   "notionRecords": 226,
+   "d1Records": 226,
+   "matchedUniqueIds": 226,
+   "invalidId": 0,
+   "nonCanonicalNumericId": 0,
+   "duplicateNumericId": 0,
+   "notionIdsNotInD1": 0,
+   "d1IdsWithoutNotion": 0,
+   "observedAt": "2026-12-01T15:47:17.572Z"
   },
   "adoptions": {
    "observedOn": "2026-12-01",
    "total": 48,
    "blankOrWhitespaceId": 0,
    "duplicateNonblankTrimmedTextIds": 0,
-   "productionD1Reconciliation": "not performed",
-   "positiveIntegerValidation": "not completed"
+   "productionD1Reconciliation": "completed read-only, see docs/notion-profile-v4-step-3-identity-audit.json",
+   "positiveIntegerValidation": "completed",
+   "notionRecords": 48,
+   "d1Records": 48,
+   "matchedUniqueIds": 48,
+   "invalidId": 0,
+   "nonCanonicalNumericId": 0,
+   "duplicateNumericId": 0,
+   "notionIdsNotInD1": 0,
+   "d1IdsWithoutNotion": 0,
+   "observedAt": "2026-12-01T15:47:17.572Z"
   },
   "lost-found": {
    "observedOn": "2026-12-01",
    "total": 21,
    "blankOrWhitespaceId": 0,
    "duplicateNonblankTrimmedTextIds": 0,
-   "productionD1Reconciliation": "not performed",
-   "positiveIntegerValidation": "not completed"
+   "productionD1Reconciliation": "completed read-only, see docs/notion-profile-v4-step-3-identity-audit.json",
+   "positiveIntegerValidation": "completed",
+   "notionRecords": 21,
+   "d1Records": 21,
+   "matchedUniqueIds": 21,
+   "invalidId": 0,
+   "nonCanonicalNumericId": 0,
+   "duplicateNumericId": 0,
+   "notionIdsNotInD1": 0,
+   "d1IdsWithoutNotion": 0,
+   "observedAt": "2026-12-01T15:47:17.572Z"
   },
   "organizations": {
    "observedOn": "2026-12-01",
    "total": 163,
    "blankOrWhitespaceId": 0,
    "duplicateNonblankTrimmedTextIds": 0,
-   "productionD1Reconciliation": "not performed",
-   "positiveIntegerValidation": "not completed"
+   "productionD1Reconciliation": "completed read-only, see docs/notion-profile-v4-step-3-identity-audit.json",
+   "positiveIntegerValidation": "completed",
+   "notionRecords": 163,
+   "d1Records": 163,
+   "matchedUniqueIds": 163,
+   "invalidId": 0,
+   "nonCanonicalNumericId": 0,
+   "duplicateNumericId": 0,
+   "notionIdsNotInD1": 0,
+   "d1IdsWithoutNotion": 0,
+   "observedAt": "2026-12-01T15:47:17.572Z"
   },
   "other-help": {
    "observedOn": "2026-12-01",
    "total": 238,
    "blankOrWhitespaceId": 0,
    "duplicateNonblankTrimmedTextIds": 0,
-   "productionD1Reconciliation": "not performed",
-   "positiveIntegerValidation": "not completed"
+   "productionD1Reconciliation": "completed read-only, see docs/notion-profile-v4-step-3-identity-audit.json",
+   "positiveIntegerValidation": "completed",
+   "notionRecords": 238,
+   "d1Records": 98,
+   "matchedUniqueIds": 98,
+   "invalidId": 0,
+   "nonCanonicalNumericId": 0,
+   "duplicateNumericId": 0,
+   "notionIdsNotInD1": 140,
+   "d1IdsWithoutNotion": 0,
+   "observedAt": "2026-12-01T15:47:17.572Z"
   },
   "eshops": {
    "observedOn": "2026-12-01",
    "total": 6,
    "blankOrWhitespaceId": 0,
    "duplicateNonblankTrimmedTextIds": 0,
-   "productionD1Reconciliation": "not performed",
-   "positiveIntegerValidation": "not completed"
+   "productionD1Reconciliation": "completed read-only, see docs/notion-profile-v4-step-3-identity-audit.json",
+   "positiveIntegerValidation": "completed",
+   "notionRecords": 6,
+   "d1Records": 7,
+   "matchedUniqueIds": 6,
+   "invalidId": 0,
+   "nonCanonicalNumericId": 0,
+   "duplicateNumericId": 0,
+   "notionIdsNotInD1": 0,
+   "d1IdsWithoutNotion": 1,
+   "observedAt": "2026-12-01T15:47:17.572Z"
   },
   "missingRecordIds": [
    {
@@ -294,7 +366,8 @@
     "pageId": "3fa793fc-1d18-8108-af1b-c7dd5414a0b9",
     "name": "Salón pre psov Fénix"
    }
-  ]
+  ],
+  "identityAuditPath": "docs/notion-profile-v4-step-3-identity-audit.json"
  },
  "mappings": [
   {
@@ -27360,5 +27433,23 @@
    "legacyOrWorkflowAdminFieldIds": [],
    "reason": "Mapped to approved catalog; schema/value conversion and write isolation remain separate."
   }
- ]
+ ],
+ "identityAudit": {
+  "path": "docs/notion-profile-v4-step-3-identity-audit.json",
+  "runId": 46683254479,
+  "artifactId": 15506986184,
+  "observedAt": "2026-12-01T15:47:17.572Z",
+  "totals": {
+   "notionRecords": 2892,
+   "d1Records": 2755,
+   "matchedUniqueIds": 2750,
+   "blankNotionIdPageIds": 2,
+   "invalidNotionIdPageIds": 0,
+   "nonCanonicalNumericNotionIds": 0,
+   "duplicateNumericNotionIds": 0,
+   "notionIdsNotInD1": 140,
+   "d1IdsWithoutNotion": 5
+  },
+  "errors": []
+ }
 }
