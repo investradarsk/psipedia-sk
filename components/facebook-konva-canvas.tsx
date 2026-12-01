@@ -9,7 +9,7 @@ import {forwardRef, useEffect, useImperativeHandle, useRef} from "react";
 import Konva from "konva";
 
 export type GraphicTemplate = "gradient" | "panel" | "editorial" | "clean" | "split";
-export type GraphicFormat = "portrait" | "square" | "story";
+export type GraphicFormat = "portrait" | "square" | "story" | "landscape";
 export type GraphicLogo = "pill" | "wordmark" | "mark";
 export type ExtraTextId = `text:${string}`;
 export type ExtraText = {
@@ -173,7 +173,7 @@ export const FacebookKonvaCanvas = forwardRef<GraphicCanvasHandle, Props>(functi
     const host=hostRef.current;
     const viewport=viewportRef.current;
     if (!host||!viewport) return;
-    const h=settings.format==="story"?1920:settings.format==="portrait"?1350:1080;
+    const h=settings.format==="landscape"?608:settings.format==="story"?1920:settings.format==="portrait"?1350:1080;
     const updateScale=()=>{
       const ratio=Math.min(1,viewport.clientWidth/W);
       host.style.transform="scale("+ratio+")";
@@ -188,7 +188,7 @@ export const FacebookKonvaCanvas = forwardRef<GraphicCanvasHandle, Props>(functi
   useEffect(()=>{
     const host=hostRef.current;
     if (!host)return;
-    const h=settings.format==="story"?1920:settings.format==="portrait"?1350:1080;
+    const h=settings.format==="landscape"?608:settings.format==="story"?1920:settings.format==="portrait"?1350:1080;
     host.replaceChildren();
     const stage=new Konva.Stage({container:host,width:W,height:h});
     stageRef.current=stage;
@@ -317,7 +317,7 @@ export const FacebookKonvaCanvas = forwardRef<GraphicCanvasHandle, Props>(functi
       });
     }
     for(const item of settings.extraTexts){
-      const node=new Konva.Text({name:item.id,text:item.text||"Nový text",
+      const node=new Konva.Text({name:item.id,text:item.text,
         x:clamp(item.x,0,100)/100*Math.max(0,W-item.width),
         y:0,width:item.width,fontSize:item.size,fontFamily:item.family,fontStyle:item.style,
         fill:item.color,align:item.align,opacity:item.opacity/100,wrap:"word",
