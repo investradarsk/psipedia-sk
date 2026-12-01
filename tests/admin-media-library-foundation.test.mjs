@@ -40,3 +40,37 @@ test("migration and retry preserve URLs, user metadata and membership", async ()
   assert.equal(db.prepare("SELECT count(*) n FROM admin_media_library_items").get().n,1);
   db.close();
 });
+
+test("library selection validates server receipt and never uploads bytes", async () => {
+  const {reuseAdminLibraryImage}=await import("../lib/admin-media-selection.ts");
+  const original=globalThis.fetch;
+  try {
+    let count=0;
+    globalThis.fetch=async (url,options)=>{
+      count++;
+      assert.equal(url,"/api/admin/media-library");
+      assert.equal(options.method,"POST");
+      assert.deepEqual(JSON.parse(options.body),{action:"select",key:"media-library/2026/dog.webp",folder:"articles"});
+      return Response.json({imageKey:"media-library/2026/dog.webp",imageUrl:"/media/media-library/2026/dog.webp",filename:"dog.webp",storedBytes:10});
+    };
+    const image={kind:"library",key:"media-library/2026/dog.webp",url:"/media/media-library/2026/dog.webp",name:"dog.webp",type:"image/webp",size:10,alt:"",credit:""};
+    const result=await reuseAdminLibraryImage(image,"articles");
+    assert.equal(result.imageKey,image.key);
+    assert.equal(result.reused,true);
+    assert.equal(count,1);
+    globalThis.fetch=async()=>Response.json({error:"Fotografia nie je v knižnici."},{status:404});
+    await assert.rejects(reuseAdminLibraryImage(image,"articles"),/Fotografia nie je v knižnici/);
+    globalThis.fetch=async()=>Response.json({imageKey:image.key,imageUrl:"https://other.invalid/dog.webp",storedBytes:10});
+    await assert.rejects(reuseAdminLibraryImage(image,"articles"),/Fotografia nie je dostupná/);
+  } finally {globalThis.fetch=original;}
+});
+test("shared picker is integrated in common and special editors", () => {
+  const read=p=>readFileSync(new URL("../"+p,import.meta.url),"utf8");
+  assert.match(read("components/admin-single-image-upload.tsx"),/onLibraryFiles=/);
+  assert.match(read("components/admin-gallery-dropzone.tsx"),/<AdminMediaPicker/);
+  assert.match(read("components/admin-uppy-gallery-upload.tsx"),/<AdminMediaPicker/);
+  for(const name of ["admin-article-block-editor","admin-breed-editor"])assert.match(read("components/"+name+".tsx"),/onLibraryFiles=/);
+  for(const name of ["admin-facebook-images","admin-facebook-graphic-editor","admin-editorial-author-field","admin-section-visuals"])assert.match(read("components/"+name+".tsx"),/<AdminMediaPicker/);
+  assert.match(read("app/api/admin/media-library/route.ts"),/case "select":/);
+  assert.match(read("lib/admin-record-lifecycle.ts"),/adminMediaIdentity\(key\)\|\|await keyStillReferenced/);
+});
