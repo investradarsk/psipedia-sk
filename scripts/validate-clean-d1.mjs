@@ -261,7 +261,9 @@ async function validateRetiredProfileMappings(canonicalMigrations) {
   const knownTriggers = new Set(before.filter(row => row.type === "trigger").map(row => row.name));
   for (const trigger of retiredTriggers) assert.ok(knownTriggers.has(trigger), "historical fixture missing " + trigger);
   const retained = ["directory_profiles","managed_events","managed_eshops","help_cases","help_organizations","adoption_dogs","lost_found_dog_reports","managed_breeds","managed_articles","article_notion_sync","article_notion_editorial_outbox","breed_notion_sync","breed_notion_workcopy_links","breed_article_relations","facebook_image_posts","service_catalog_admin_options","service_profile_option_choices","service_catalog_notion_auto_attempts","notion_webhook_inbox","notion_discovery_cursor","notion_transfer_audit","notion_field_authority","gemini_notion_review_locks","gemini_notion_created_pages","partner_resources","partner_memberships","admin_entity_reviews","directory_profile_review_state","admin_record_tombstones","admin_record_publication_guards"];
-  const countSql = retained.map(name => "SELECT " + sql(name) + " AS name, COUNT(*) AS n FROM " + name).join(" UNION ALL ");
+  // D1 imposes a much smaller compound-SELECT limit than desktop SQLite.
+  // Use one result row with independent scalar counts, not 30 UNION terms.
+  const countSql = "SELECT " + retained.map(name => "(SELECT COUNT(*) FROM " + name + ") AS " + name).join(", ");
   const countsBefore = query(countSql);
   const cleanup = path.join(workDir, "local-retired-profile-sync.sql");
   await fs.writeFile(cleanup, [...retiredTriggers.map(name => "DROP TRIGGER IF EXISTS " + name + ";"), ...retiredTables.map(name => "DROP TABLE IF EXISTS " + name + ";")].join("\n"));
