@@ -1,0 +1,209 @@
+name: Notion profile V4 step 4 final media and choices (one-time)
+on:
+  pull_request:
+    types: [synchronize]
+    branches: [main]
+    paths:
+      - '.github/workflows/notion-profile-v4-step4-media-finish-once.yml'
+permissions:
+  contents: read
+jobs:
+  finish:
+    if: github.repository == 'investradarsk/psipedia-sk' && github.event.pull_request.number == 1646 && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'notion-profile-sync-v4-cleanup' && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 45
+    steps:
+      - name: Apply only requested media and choice normalization with verified preservation
+        env:
+          NOTION_SCHEMA_TOKEN: ${{ secrets.NOTION_API_TOKEN }}
+          NOTION_SCHEMA_FALLBACK_TOKEN: ${{ secrets.GEMINI_AGENT_NOTION_TOKEN }}
+        run: |
+          node --input-type=module <<'JS'
+          const plans=[{"agenda":"directory","source":"84e0664c-ca47-405f-9d54-31b20287bc8c","identityId":"c%3Etv","count":1844,"fields":[{"agenda":"directory","field":"directory.imageUrl","id":"uLQ%3D","name":"Hlavný obrázok URL","from":"url","to":"url","mode":"url"},{"agenda":"directory","field":"directory.seo.ogImage","id":"u%60A%3A","name":"OG obrázok","from":"rich_text","to":"url","mode":"url"},{"agenda":"directory","field":"directory.gallery","id":"SPVD","name":"Galéria","from":"files","to":"rich_text","mode":"gallery"},{"agenda":"directory","field":"directory.category","id":"%3BClR","name":"Kategória","from":"rich_text","to":"select","mode":"select","options":[{"value":"veterinari","label":"Veterinári","aliases":["veterinari","Veterinári"]},{"value":"treneri","label":"Psí tréneri a psie školy","aliases":["treneri","Psí tréneri a psie školy"]},{"value":"kynologicke-kluby","label":"Kynologické kluby","aliases":["kynologicke-kluby","Kynologické kluby"]},{"value":"chovatelske-kluby","label":"Chovateľské kluby","aliases":["chovatelske-kluby","Chovateľské kluby"]},{"value":"chovatelske-stanice","label":"Chovateľské stanice","aliases":["chovatelske-stanice","Chovateľské stanice"]},{"value":"salony-a-sluzby","label":"Salóny","aliases":["salony-a-sluzby","Salóny"]},{"value":"hotely-a-opatrovanie","label":"Hotely a opatrovanie","aliases":["hotely-a-opatrovanie","Hotely a opatrovanie"]},{"value":"vencenie","label":"Venčenie","aliases":["vencenie","Venčenie"]},{"value":"fyzioterapia","label":"Fyzioterapia","aliases":["fyzioterapia","Fyzioterapia"]},{"value":"dalsie-sluzby","label":"Ďalšie služby","aliases":["dalsie-sluzby","Ďalšie služby"]}]}]},{"agenda":"breeds","source":"f460b1e5-4454-4a10-9200-3b35106f9e32","identityId":"%3EQ%40T","count":346,"fields":[{"agenda":"breeds","field":"breeds.imageUrl","id":"%5BmDc","name":"Titulná fotografia (JPG, PNG, WebP alebo AVIF do 8 MB)","from":"files","to":"url","mode":"url"},{"agenda":"breeds","field":"breeds.gallery","id":"i_J%5B","name":"Ďalšie fotografie","from":"rich_text","to":"rich_text","mode":"breed_gallery","nonCanonical":true}]},{"agenda":"events","source":"76d9ccde-5816-422c-bcfe-863ab69db080","identityId":"%7CkOX","count":226,"fields":[{"agenda":"events","field":"events.imageUrl","id":"%5Dloj","name":"Hlavný obrázok URL","from":"files","to":"url","mode":"url"},{"agenda":"events","field":"events.seo.ogImage","id":"%3Ae%5EF","name":"OG obrázok","from":"rich_text","to":"url","mode":"url"},{"agenda":"events","field":"legacy.events.imageSource","id":"Nyf_","name":"Zdroj obrázka","from":"url","to":"rich_text","mode":"source_text","nonCanonical":true}]},{"agenda":"adoptions","source":"ca3c57e7-1342-42cd-939e-967b63d3027c","identityId":"%3Dxjp","count":48,"fields":[{"agenda":"adoptions","field":"adoptions.mainImage","id":"L%60G%3E","name":"Hlavný obrázok URL","from":"files","to":"url","mode":"url"},{"agenda":"adoptions","field":"adoptions.gallery","id":"Kegi","name":"Galéria","from":"files","to":"rich_text","mode":"gallery"},{"agenda":"adoptions","field":"legacy.adoptions.imageSource","id":"%5E%3BZo","name":"Zdroj obrázka","from":"url","to":"rich_text","mode":"source_text","nonCanonical":true},{"agenda":"adoptions","field":"adoptions.apartmentSuitable","id":"yiIM","name":"Vhodný do bytu","from":"select","to":"select","mode":"select","options":[{"value":true,"label":"Áno","aliases":["YES","Áno"]},{"value":false,"label":"Nie","aliases":["NO","Nie"]},{"value":null,"label":"Neoverené","aliases":["UNKNOWN","Neoverené"]}]},{"agenda":"adoptions","field":"adoptions.beginnerSuitable","id":"wnyX","name":"Vhodný pre začiatočníka","from":"select","to":"select","mode":"select","options":[{"value":true,"label":"Áno","aliases":["YES","Áno"]},{"value":false,"label":"Nie","aliases":["NO","Nie"]},{"value":null,"label":"Neoverené","aliases":["UNKNOWN","Neoverené"]}]}]},{"agenda":"lost-found","source":"3ed793fc-1d18-8122-95b9-000b05c3c6bd","identityId":"uhrl","count":21,"fields":[{"agenda":"lost-found","field":"lost-found.mainImage","id":"%40hNd","name":"Hlavný obrázok","from":"files","to":"url","mode":"url"},{"agenda":"lost-found","field":"lost-found.gallery","id":"rB%40C","name":"Galéria","from":"files","to":"rich_text","mode":"gallery"}]},{"agenda":"organizations","source":"6fbf8eb2-2f72-4d0c-b825-c46f6f72f92e","identityId":"rqkw","count":163,"fields":[{"agenda":"organizations","field":"organizations.imageUrl","id":"g%5BFt","name":"Hlavný obrázok URL","from":"files","to":"url","mode":"url"},{"agenda":"organizations","field":"legacy.organizations.imageSource","id":"MMN%3F","name":"Zdroj obrázka","from":"url","to":"rich_text","mode":"source_text","nonCanonical":true},{"agenda":"organizations","field":"organizations.type","id":"S%5Eem","name":"Typ","from":"rich_text","to":"select","mode":"select","options":[{"value":"SHELTER","label":"Útulok","aliases":["SHELTER","Útulok"]},{"value":"CIVIC_ASSOCIATION","label":"Občianske združenie","aliases":["CIVIC_ASSOCIATION","Občianske združenie"]},{"value":"RESCUE_ORGANIZATION","label":"Záchranná organizácia","aliases":["RESCUE_ORGANIZATION","Záchranná organizácia"]},{"value":"MUNICIPAL_ORGANIZATION","label":"Mestská/obecná organizácia","aliases":["MUNICIPAL_ORGANIZATION","Mestská/obecná organizácia","Mestská / obecná organizácia","Mestská alebo obecná organizácia"]},{"value":"NONPROFIT","label":"Nezisková organizácia","aliases":["NONPROFIT","Nezisková organizácia"]},{"value":"OTHER","label":"Iné","aliases":["OTHER","Iné","Iný typ organizácie"]}]}]},{"agenda":"other-help","source":"3ed793fc-1d18-819c-bb39-000b753d0002","identityId":"g%3Eb%40","count":238,"fields":[{"agenda":"other-help","field":"other-help.imageUrl","id":"Wg%5Ep","name":"Obrázok","from":"files","to":"url","mode":"url"},{"agenda":"other-help","field":"other-help.seo.ogImage","id":"tQ%3A%3F","name":"OG obrázok","from":"rich_text","to":"url","mode":"url"},{"agenda":"other-help","field":"other-help.category","id":"GZOq","name":"Kategória","from":"rich_text","to":"select","mode":"select","options":[{"value":"docasna-opatera","label":"Dočasná opatera","aliases":["docasna-opatera","Dočasná opatera"]},{"value":"zbierky","label":"Zbierky a výzvy","aliases":["zbierky","Zbierky a výzvy"]},{"value":"dobrovolnictvo","label":"Ako pomôcť","aliases":["dobrovolnictvo","Ako pomôcť"]},{"value":"urgentne-pripady","label":"Urgentné prípady","aliases":["urgentne-pripady","Urgentné prípady"],"legacyOnly":true}]}]},{"agenda":"eshops","source":"24837932-2867-4809-9adb-f3f33ba47339","identityId":"%5DHI%60","count":6,"fields":[{"agenda":"eshops","field":"eshops.logoUrl","id":"smvd","name":"Logo URL","from":"files","to":"url","mode":"url"}]}];
+          const tokens=[...new Set([process.env.NOTION_SCHEMA_TOKEN,process.env.NOTION_SCHEMA_FALLBACK_TOKEN].filter(Boolean))];
+          const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+          const expect=(ok,code)=>{if(!ok)throw Error(code);};
+          const equal=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+          const byId=(s,id)=>Object.values(s.properties).find(p=>p.id===id);
+          const get=(p,id)=>Object.values(p.properties).find(v=>v.id===id);
+          const txt=p=>p.rich_text.map(t=>t.plain_text??t.text?.content??"").join("");
+          let token;
+          const path=a=>"/data_sources/"+a.source;
+          function report(o){console.log("STEP4_FINAL "+JSON.stringify(o))}
+          function errorCode(e){return /^[A-Z0-9_]+$/.test(e?.message??"")?e.message:"REQUEST_FAILED"}
+          async function request(path,method="GET",body,auth=token){
+            for(let n=0;n<6;n++){
+              const r=await fetch("https://api.notion.com/v1"+path,{method,headers:{"Authorization":"Bearer "+auth,"Notion-Version":"2025-09-03","Content-Type":"application/json"},...(body===undefined?{}:{body:JSON.stringify(body)}),signal:AbortSignal.timeout(60000)});
+              if(r.status===429){await sleep(Math.max(1000,Math.min(30000,Number(r.headers.get("retry-after")||1)*1000)));continue;}
+              if(!r.ok)throw Error("NOTION_HTTP_"+r.status);
+              await sleep(350);return r.json();
+            }throw Error("NOTION_RATE_LIMIT");
+          }
+          async function schema(a){
+            for(const candidate of [...new Set([token,...tokens].filter(Boolean))]){
+              try{const s=await request(path(a),"GET",undefined,candidate);expect(s.id===a.source,"SOURCE_ID_MISMATCH");token=candidate;return s;}catch(e){if(!["NOTION_HTTP_401","NOTION_HTTP_403","NOTION_HTTP_404"].includes(e.message))throw e;}
+            }throw Error("NOTION_ACCESS_UNAVAILABLE");
+          }
+          async function pages(a,ids){
+            const filter=[...new Set([a.identityId,...ids])];
+            const query=filter.map(id=>"filter_properties="+encodeURIComponent(decodeURIComponent(id))).join("&");
+            let all=[],cursor;
+            do{const r=await request(path(a)+"/query?"+query,"POST",{page_size:100,...(cursor?{start_cursor:cursor}:{})});
+              all.push(...r.results);cursor=r.has_more?r.next_cursor:null;
+              expect(!r.has_more||cursor,"PAGINATION_ERROR");expect(all.length<=a.count,"PROFILE_COUNT_CHANGED");
+            }while(cursor);
+            expect(all.length===a.count&&new Set(all.map(p=>p.id)).size===a.count,"PROFILE_COUNT_CHANGED");
+            expect(all.every(p=>p.object==="page"&&!p.archived&&!p.in_trash&&p.parent?.data_source_id===a.source&&get(p,a.identityId)?.type==="rich_text"),"PAGE_SCOPE_MISMATCH");
+            return all.sort((a,b)=>a.id.localeCompare(b.id));
+          }
+          const identities=(a,ps)=>ps.map(p=>[p.id,txt(get(p,a.identityId))]);
+          function raw(p){
+            expect(p&&["rich_text","url","select","files"].includes(p.type),"UNSUPPORTED_TYPE");
+            if(p.type==="rich_text")return p.rich_text.map(t=>({type:t.type,[t.type]:t[t.type],annotations:t.annotations}));
+            if(p.type==="url")return p.url;
+            if(p.type==="select")return p.select?{id:p.select.id,name:p.select.name}:null;
+            return p.files.map(f=>({name:f.name,type:f.type,[f.type]:f[f.type]}));
+          }
+          function val(p){
+            if(p.type==="rich_text")return txt(p)||null;
+            if(p.type==="select")return p.select?.name??null;
+            if(p.type==="url")return p.url??null;
+            if(p.type==="files")return p.files.map(f=>f.type==="external"?f.external.url:null);
+            throw Error("UNSUPPORTED_TYPE");
+          }
+          function stableUrl(v){
+            if(typeof v!=="string"||!/^https?:\/\/[^\s]+$/i.test(v)||v.length>2000)return false;
+            try{
+              const u=new URL(v);if(u.username||u.password||/(?:^|\.)notion-static\.com$|(?:^|\.)notion\.so$|(?:^|\.)notion\.site$|(?:^|\.)notionusercontent\.com$|prod-files-secure|secure\.notion/i.test(u.hostname))return false;
+              return ![...u.searchParams.keys()].some(k=>/^(x-amz-signature|x-amz-expires|x-goog-signature|x-goog-expires|expires|signature|token|se|sig)$/i.test(k));
+            }catch{return false;}
+          }
+          function plain(p,allowSelfLink=false){
+            if(p.type!=="rich_text")return true;
+            return p.rich_text.every(t=>t.type==="text"&&(!t.href&&!t.text?.link||allowSelfLink&&t.text?.link?.url===t.text?.content)&&(!t.annotations||Object.entries(t.annotations).every(([k,v])=>k==="color"?v==="default":v===false)));
+          }
+          function chunks(v){if(v===null||v==="")return [];const a=Array.from(v);const out=[];for(let i=0;i<a.length;i+=900)out.push({type:"text",text:{content:a.slice(i,i+900).join("")}});expect(out.length<=100,"TEXT_LIMIT");return out;}
+          function patchValue(type,v){if(type==="rich_text")return {rich_text:chunks(v)};if(type==="select")return {select:v===null?null:{name:v}};if(type==="url")return {url:v};throw Error("TARGET_TYPE_UNSUPPORTED")}
+          function oldValue(type,v){return type==="select"?{select:v===null?null:{name:v.name}}:{[type]:v};}
+          function oldDef(p){return {[p.type]:p.type==="select"?{options:p.select.options.map(o=>({name:o.name,id:o.id,color:o.color}))}:p[p.type]??{}};}
+          function targetDef(f,old){return f.to==="select"?{select:{options:f.options.map(o=>{const same=old?.select?.options?.find(x=>x.name===o.label);return {name:o.label,...(same?{id:same.id,color:same.color}:{})};})}}:{[f.to]:{}};}
+          function optionsMatch(p,f){return p.type==="select"&&equal(p.select.options.map(o=>o.name).sort(),f.options.map(o=>o.label).sort())}
+          function optInfo(p,f){return p.type==="select"?p.select.options.map(o=>({id:o.id,name:o.name,value:f.options.find(x=>x.label===o.name)?.value,...(f.options.find(x=>x.label===o.name)?.legacyOnly?{legacyOnly:true}:{})})):undefined}
+          function desired(f,p){
+            const v=val(p);
+            if(f.mode==="select"){
+              if(v===null||v==="")return {value:null,unmapped:false};
+              const o=f.options.find(o=>o.aliases.includes(v));
+              return o?{value:o.label,unmapped:false}:{value:null,unmapped:true};
+            }
+            if(f.mode==="source_text"){
+              return {value:v,unmapped:false};
+            }
+            if(f.mode==="url"){
+              if(p.type==="files"){expect(p.files.every(x=>x.type==="external"),"NATIVE_NOTION_FILES");expect(v.length<=1,"MULTIPLE_FILES_IN_SINGLE_IMAGE");if(!v.length)return {value:null};expect(stableUrl(v[0]),"NONPERSISTENT_OR_INVALID_URL");return {value:v[0]};}
+              if(v===null)return {value:null};
+              expect(plain(p,true),"STRUCTURED_IMAGE_TEXT");expect(stableUrl(v),"NONPERSISTENT_OR_INVALID_URL");return {value:v};
+            }
+            if(f.mode==="gallery"){
+              expect(p.type==="files"&&p.files.every(x=>x.type==="external"),"NATIVE_NOTION_FILES");
+              expect(v.every(stableUrl),"NONPERSISTENT_OR_INVALID_URL");const value=v.join("\n")||null;chunks(value);return {value};
+            }
+            if(f.mode==="breed_gallery"){
+              if(v===null||v==="[]"||v==="\\[\\]")return {value:null};
+              expect(plain(p,true),"STRUCTURED_GALLERY_METADATA");
+              let list;if(v.startsWith("[")){try{list=JSON.parse(v);}catch{throw Error("STRUCTURED_GALLERY_METADATA");}}else list=v.split("\n");
+              expect(Array.isArray(list)&&list.every(stableUrl),"STRUCTURED_GALLERY_METADATA");
+              const value=list.join("\n")||null;chunks(value);return {value};
+            }throw Error("UNKNOWN_MODE");
+          }
+          function verifyExpected(a,post,baseline,id,type){
+            expect(equal(identities(a,post),baseline.map(r=>[r.page,r.identity])),"PROFILE_IDENTITY_CHANGED");
+            expect(post.every((p,i)=>get(p,id)?.type===type&&equal(val(get(p,id)),baseline[i].want)),"VALUE_MISMATCH");
+          }
+          async function patchExpected(a,ps,baseline,id,type){
+            for(let i=0;i<ps.length;i++){
+              const p=ps[i],b=baseline[i];expect(p.id===b.page&&txt(get(p,a.identityId))===b.identity,"PROFILE_IDENTITY_CHANGED");
+              const prop=get(p,id);expect(prop?.type===type,"TARGET_TYPE_MISMATCH");
+              if(!equal(val(prop),b.want))await request("/pages/"+p.id,"PATCH",{properties:{[id]:patchValue(type,b.want)}});
+            }
+          }
+          async function rollback(a,f,old,baseline){
+            const s=await schema(a),p=byId(s,f.id);expect(p?.name===f.name,"ROLLBACK_ID_MISMATCH");
+            if(p.type!==old.type||old.type==="select"&&!equal(p.select.options.map(o=>o.name).sort(),old.select.options.map(o=>o.name).sort()))await request(path(a),"PATCH",{properties:{[f.id]:oldDef(old)}});
+            const ps=await pages(a,[f.id]);
+            expect(equal(identities(a,ps),baseline.map(r=>[r.page,r.identity])),"ROLLBACK_IDENTITY_CHANGED");
+            for(let i=0;i<ps.length;i++){const prop=get(ps[i],f.id);expect(prop?.type===old.type,"ROLLBACK_TYPE_MISMATCH");if(!equal(raw(prop),baseline[i].original))await request("/pages/"+ps[i].id,"PATCH",{properties:{[f.id]:oldValue(old.type,baseline[i].original)}});}
+            const after=await pages(a,[f.id]);expect(after.every((p,i)=>equal(raw(get(p,f.id)),baseline[i].original)),"ROLLBACK_VALUE_MISMATCH");
+          }
+          async function stagedSelect(a,f,old,baseline){
+            // Keep the entire old property and all its existing values, including unknowns.
+            // Never write a guessed category; incompatible rows keep their new property empty.
+            const legacy=f.name+" – pôvodné",temporary=f.name+" – V4";
+            let s=await schema(a);expect(!s.properties[legacy]&&!s.properties[temporary],"HISTORICAL_NAME_COLLISION");
+            const originalCount=Object.keys(s.properties).length;
+            await request(path(a),"PATCH",{properties:{[temporary]:targetDef(f,null)}});
+            s=await schema(a);const next=s.properties[temporary];expect(next?.type==="select"&&optionsMatch(next,f),"STAGED_SCHEMA_MISMATCH");
+            const ps=await pages(a,[f.id,next.id]);
+            expect(ps.every((p,i)=>equal(raw(get(p,f.id)),baseline[i].original)),"ORIGINAL_VALUES_CHANGED");
+            await patchExpected(a,ps,baseline,next.id,"select");
+            let after=await pages(a,[f.id,next.id]);verifyExpected(a,after,baseline,next.id,"select");
+            expect(after.every((p,i)=>equal(raw(get(p,f.id)),baseline[i].original)),"ORIGINAL_VALUES_CHANGED");
+            await request(path(a),"PATCH",{properties:{[f.id]:{name:legacy},[next.id]:{name:f.name}}});
+            s=await schema(a);expect(byId(s,f.id)?.name===legacy&&byId(s,f.id)?.type===old.type&&s.properties[f.name]?.id===next.id&&optionsMatch(s.properties[f.name],f),"STAGED_NAME_SWAP_MISMATCH");
+            after=await pages(a,[f.id,next.id]);verifyExpected(a,after,baseline,next.id,"select");expect(after.every((p,i)=>equal(raw(get(p,f.id)),baseline[i].original)),"ORIGINAL_VALUES_CHANGED");
+            expect(Object.keys(s.properties).length===originalCount+1,"UNEXPECTED_SCHEMA_CHANGE");
+            report({agenda:a.agenda,field:f.field,status:"historical_preserved",id:next.id,name:f.name,type:"select",previousId:f.id,historical:{id:f.id,name:legacy,type:old.type},profiles:after.length,unmappedPreserved:baseline.filter(r=>r.unmapped).length,options:optInfo(s.properties[f.name],f)});
+          }
+          async function processField(a,f){
+            let old,baseline,attempted=false;
+            try{
+              const s=await schema(a);old=byId(s,f.id);expect(old?.name===f.name&&old.type===f.from,"FIELD_SCHEMA_CHANGED");
+              const ps=await pages(a,[f.id]);const bad={};
+              baseline=ps.map(p=>{
+                const prop=get(p,f.id);expect(prop?.type===f.from,"PAGE_TYPE_MISMATCH");let d;
+                try{d=desired(f,prop);}catch(e){const c=errorCode(e);bad[c]=(bad[c]??0)+1;d={value:null};}
+                return {page:p.id,identity:txt(get(p,a.identityId)),original:raw(prop),want:d.value,unmapped:!!d.unmapped,complex:f.mode==="select"&&!plain(prop)};
+              });
+              if(Object.keys(bad).length){report({agenda:a.agenda,field:f.field,id:f.id,name:f.name,status:"skipped",actualType:old.type,targetType:f.to,reasons:bad,profiles:ps.length});return;}
+              // For incompatible or rich-text-decorated values, preserve the original property
+              // in place as history; for dedicated legacy Help rows never write the new field.
+              if(f.mode==="select"&&baseline.some(r=>r.unmapped||r.complex)){
+                try{await stagedSelect(a,f,old,baseline);}catch(e){report({agenda:a.agenda,field:f.field,status:"staged_not_verified",reason:errorCode(e),id:f.id});throw Error("STAGED_NOT_VERIFIED");}return;
+              }
+              const already=old.type===f.to&&(f.to!=="select"||optionsMatch(old,f))&&ps.every((p,i)=>equal(val(get(p,f.id)),baseline[i].want));
+              if(!already){
+                // A type conversion is reversible for these preflight-validated external
+                // URLs, text, and option labels. No native file URLs are converted.
+                attempted=true;
+                if(old.type!==f.to||f.to==="select"&&!optionsMatch(old,f))await request(path(a),"PATCH",{properties:{[f.id]:targetDef(f,old)}});
+                let current=await schema(a),prop=byId(current,f.id);expect(prop?.name===f.name&&prop.type===f.to,"PROPERTY_ID_OR_TYPE_CHANGED");if(f.to==="select")expect(optionsMatch(prop,f),"OPTIONS_MISMATCH");
+                let after=await pages(a,[f.id]);await patchExpected(a,after,baseline,f.id,f.to);
+                after=await pages(a,[f.id]);verifyExpected(a,after,baseline,f.id,f.to);
+              }
+              const final=await schema(a),prop=byId(final,f.id);expect(prop?.name===f.name&&prop.type===f.to,"PROPERTY_ID_OR_TYPE_CHANGED");
+              if(f.to==="select")expect(optionsMatch(prop,f),"OPTIONS_MISMATCH");
+              report({agenda:a.agenda,field:f.field,id:f.id,name:f.name,type:f.to,previousType:f.from,status:already?"verified_unchanged":"converted",profiles:baseline.length,nonempty:baseline.filter(x=>x.want!==null).length,options:optInfo(prop,f),...(f.nonCanonical?{nonCanonical:true}:{})});
+            }catch(e){
+              const reason=errorCode(e);
+              if(reason==="STAGED_NOT_VERIFIED")throw e;
+              if(!attempted){report({agenda:a.agenda,field:f.field,id:f.id,name:f.name,status:"skipped",actualType:old?.type??f.from,targetType:f.to,reason});return;}
+              try{await rollback(a,f,old,baseline);report({agenda:a.agenda,field:f.field,id:f.id,name:f.name,status:"skipped",actualType:old.type,targetType:f.to,reason,rollback:"verified"});}
+              catch(e){report({agenda:a.agenda,field:f.field,id:f.id,status:"rollback_not_verified",reason:errorCode(e)});throw Error("ROLLBACK_NOT_VERIFIED");}
+            }
+          }
+          async function main(){
+            expect(tokens.length,"NOTION_TOKEN_UNAVAILABLE");
+            for(const a of plans){
+              try{
+                const first=await schema(a);const before=identities(a,await pages(a,[]));
+                for(const f of a.fields)await processField(a,f);
+                const final=await schema(a),after=identities(a,await pages(a,[]));
+                expect(equal(before,after),"PROFILE_IDENTITY_CHANGED");
+                expect(Object.values(first.properties).every(p=>byId(final,p.id)),"ORIGINAL_PROPERTY_ID_MISSING");
+                report({agenda:a.agenda,status:"agenda_verified",profiles:after.length,propertiesBefore:Object.keys(first.properties).length,propertiesAfter:Object.keys(final.properties).length,remainingFiles:Object.values(final.properties).filter(p=>p.type==="files").map(p=>({id:p.id,name:p.name}))});
+              }catch(e){report({agenda:a.agenda,status:"agenda_blocked",reason:errorCode(e)});process.exitCode=1;if(["ROLLBACK_NOT_VERIFIED","STAGED_NOT_VERIFIED"].includes(e.message))break;}
+            }
+          }
+          await main();
+          JS
