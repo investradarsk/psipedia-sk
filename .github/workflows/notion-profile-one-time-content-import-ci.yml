@@ -1,0 +1,25 @@
+name: Notion one-time content import tests
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'scripts/notion-profile-one-time-content-import.mjs'
+      - 'tests/notion-profile-one-time-content-import.test.mjs'
+      - 'docs/notion-profile-field-catalog-v4.json'
+      - 'docs/notion-profile-v4-step-4-mapping.json'
+      - 'docs/notion-profile-sync-v4-step-3-schema-snapshot.json'
+      - '.github/workflows/notion-profile-one-time-content-import*.yml'
+permissions:
+  contents: read
+jobs:
+  offline-sql:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test tests/notion-profile-one-time-content-import.test.mjs
