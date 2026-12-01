@@ -14,25 +14,21 @@ type RecordSpec = {
   draft: string;
   publicStatuses: readonly string[];
   category?: string;
-  agenda?: string;
 };
 const specs: Record<RecordKind, RecordSpec> = {
   directory: { table:"directory_profiles", title:"name", category:"category", draft:"draft", publicStatuses:["published"] },
-  events: { table:"managed_events", title:"title", category:"event_type", draft:"draft", publicStatuses:["published"], agenda:"events" },
-  help: { table:"help_cases", title:"title", category:"category", draft:"draft", publicStatuses:["published"], agenda:"help-cases" },
+  events: { table:"managed_events", title:"title", category:"event_type", draft:"draft", publicStatuses:["published"] },
+  help: { table:"help_cases", title:"title", category:"category", draft:"draft", publicStatuses:["published"] },
   breeds: { table:"managed_breeds", title:"name", category:"fci_group", draft:"draft", publicStatuses:["published"] },
   articles: { table:"managed_articles", title:"title", category:"portal_section", draft:"draft", publicStatuses:["published","scheduled"] },
-  adoptions: { table:"adoption_dogs", title:"name", draft:"DRAFT", publicStatuses:["ACTIVE","RESERVED"], agenda:"adoptions" },
-  "lost-found": { table:"lost_found_dog_reports", title:"dog_name", category:"type", draft:"DRAFT", publicStatuses:["ACTIVE","RESOLVED","EXPIRED","ARCHIVED"], agenda:"lost-found" },
-  organizations: { table:"help_organizations", title:"name", category:"type", draft:"DRAFT", publicStatuses:["PUBLISHED"], agenda:"organizations" },
+  adoptions: { table:"adoption_dogs", title:"name", draft:"DRAFT", publicStatuses:["ACTIVE","RESERVED"] },
+  "lost-found": { table:"lost_found_dog_reports", title:"dog_name", category:"type", draft:"DRAFT", publicStatuses:["ACTIVE","RESOLVED","EXPIRED","ARCHIVED"] },
+  organizations: { table:"help_organizations", title:"name", category:"type", draft:"DRAFT", publicStatuses:["PUBLISHED"] },
   eshops: {table:"managed_eshops",title:"name",draft:"draft",publicStatuses:["published"]},
 };
 const mappingTables: Partial<Record<RecordKind, { table:string; entity:string }>> = {
-  directory: { table:"directory_notion_sync",entity:"directory_profile_id" },
-  events: { table:"event_notion_sync",entity:"event_id" },
   breeds: { table:"breed_notion_sync",entity:"breed_id" },
   articles: { table:"article_notion_sync",entity:"article_id" },
-  eshops: {table:"eshop_notion_sync",entity:"eshop_id"},
 };
 type CanonicalRow = Record<string, unknown> & { id:number; slug:string; status:string };
 type NotionTarget = { pageId:string; sourceId:string };
@@ -458,8 +454,6 @@ async function completeLocalRemoval(db:D1Database,kind:RecordKind,id:number,targ
   const mapping=syncMappings[kind];
   if(mapping && present.has(mapping.table))
     statements.push(db.prepare("DELETE FROM "+mapping.table+" WHERE "+mapping.entity+"=?").bind(id));
-  if(spec.agenda && present.has("notion_agenda_sync"))
-    statements.push(db.prepare("DELETE FROM notion_agenda_sync WHERE agenda=? AND entity_id=?").bind(spec.agenda,id));
   if(kind==="breeds") {
     // Keep deletion safe on deployments where SQLite foreign-key cascades are
     // disabled or temporarily deferred. Both are exact canonical-ID links.
