@@ -199,3 +199,17 @@ test("Manual Facebook ledger migration accepts same-id records across different 
   } finally { db.close(); }
 });
 
+
+test("Graphic text effects and custom backgrounds are independent for headline and extra texts", () => {
+  const ui=read("components/admin-facebook-graphic-editor.tsx");
+  const canvas=read("components/facebook-konva-canvas.tsx");
+  assert.match(ui,/function TextAppearanceControls/);
+  assert.match(ui,/onChange=\{patch=>updateExtra\(extra.id,\{appearance:/);
+  assert.match(ui,/onChange=\{patch=>set\("headlineAppearance"/);
+  assert.match(canvas,/function addTextBackground/);
+  assert.match(canvas,/addTextBackground\(group,a,maxWidth,totalH/);
+  assert.match(canvas,/addTextBackground\(node,a,item.width,label.height\(\)/);
+  assert.match(canvas,/\.\.\.settings.headlineAppearance/);
+  assert.match(canvas,/\.\.\.item.appearance/);
+  assert.match(canvas,/stage.toCanvas\(\{pixelRatio:1\}\)/);
+});
