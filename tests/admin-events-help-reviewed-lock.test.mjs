@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readFileSync, existsSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
 import { isAdminNotionSyncLocked, partnerAdminReviewStatement, partnerReviewOwnerSql,
@@ -79,16 +79,12 @@ test("active owner locks even without checkbox; revoking does not remove a revie
   }finally{sqlite.close()}
 });
 
-test("Notion event and Help paths enforce the same lock in both directions",()=>{
-  const sweep=read("lib/notion-events-help-sync.ts");
-  const legacy=read("lib/notion-event-sync.ts");
-  const fields=read("lib/notion-event-field-sync.ts");
-  const targeted=read("lib/notion-targeted-admin-help.ts");
-  assert.match(sweep,/if \(await isAdminNotionSyncLocked\(input.database, input.definition.key, entityId\)\)/);
-  assert.match(legacy,/isAdminNotionSyncLocked\(database,"events",existing.id\)/);
-  assert.match(fields,/isAdminNotionSyncLocked\(input.database,"events",id\)/);
-  assert.match(fields,/isAdminNotionSyncLocked\(input.database,"events",input.eventId\)/);
-  assert.match(targeted,/isAdminNotionSyncLocked\(input.database,input.agenda,input.entityId\)/);
+test("retired event and Help synchronization modules cannot bypass local partner ownership",()=>{
+  for(const path of ["lib/notion-events-help-sync.ts","lib/notion-event-sync.ts","lib/notion-event-field-sync.ts","lib/notion-targeted-admin-help.ts"]){
+    assert.equal(existsSync(new URL("../"+path,import.meta.url)),false,path);
+  }
+  const dispatch=read("lib/notion-webhook-dispatch.ts");
+  assert.doesNotMatch(dispatch,/notion-events-help-sync|notion-event-sync|notion-event-field-sync|notion-targeted-admin-help/);
 });
 
 test("every partner approval includes automatic review lock and Admin shows owner",()=>{

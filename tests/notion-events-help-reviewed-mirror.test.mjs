@@ -17,14 +17,9 @@ test("Events/Help Odkontrolované mirrors only to a mapped, verified Notion page
   assert.doesNotMatch(mirror,/UPDATE (?:managed_events|help_cases|adoption_dogs|lost_found_dog_reports|help_organizations)\b/);
 });
 
-test("review flag mirror happens before locked editorial reconciliation is skipped",()=>{
-  const sweep=read("lib/notion-events-help-sync.ts");
-  const mirrorPos=sweep.indexOf("await mirrorAdminReviewFlagToNotion({");
-  const guardPos=sweep.indexOf("if (await isAdminNotionSyncLocked(input.database, input.definition.key, entityId))");
-  assert.ok(mirrorPos>0&&guardPos>mirrorPos,"review mirror is allowed through editorial lock");
-  assert.match(sweep,/if \(mapping && input.mode === "sync"\)/);
-  assert.match(sweep,/const mappedPage = pagesById\.get\(mapping\.notion_page_id\)/);
-  assert.match(sweep,/operation: "mirror_review_checkbox"/);
+test("retained review markers no longer trigger event and Help sweeps",()=>{
+  const worker=read("worker/index.ts");
+  assert.doesNotMatch(worker,/runNotionEventsHelpSyncSweep|runNotionEventSyncSweep|mirrorAdminReviewFlagToNotion/);
 });
 
 test("the Notion checkbox is a D1-to-Notion mirror and cannot uncheck a partner-owned record",()=>{
