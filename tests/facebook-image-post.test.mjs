@@ -217,3 +217,10 @@ test("retry operator state follows the live feature flag, not just durable histo
  env.FACEBOOK_IMAGE_SAFE_RETRY_V2_ENABLED="false";
  assert.equal((await getFacebookImagePost(item.id,db)).publicationState,"UNCERTAIN");
 });
+
+test("Gallery normalization validates order, cover and photo-only keys",()=>{
+ const a="facebook-images/2026/abc.jpg",b="facebook-images/2026/def.png";
+ assert.deepEqual(normalizeFacebookImageInput(input({imageKey:a,imageUrl:"/media/"+a,galleryKeys:[a,b]})).galleryKeys,[a,b]);
+ for(const keys of [[b,a],[a,a],[a,"facebook-images/2026/def.mp4"],[a],["https://example.com/a.jpg",b]])
+  assert.throws(()=>normalizeFacebookImageInput(input({imageKey:a,imageUrl:"/media/"+a,galleryKeys:keys})));
+});
