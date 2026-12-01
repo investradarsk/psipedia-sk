@@ -16,6 +16,7 @@ export const facebookImagePosts=sqliteTable("facebook_image_posts",{
   articleId:integer("article_id").references(() => managedArticles.id, {onDelete:"set null"}),
   articleImageMode:text("article_image_mode").notNull().default("photo"),
   articleIncludeLink:integer("article_include_link").notNull().default(1),
+  galleryKeysJson:text("gallery_keys_json").notNull().default("[]"),
 },t=>[
   check("facebook_image_posts_status_check",sql`${t.status} IN ('draft','scheduled','published')`),
   check("facebook_image_posts_zone_check",sql`${t.timeZone}='Europe/Bratislava'`),check("facebook_image_posts_version_check",sql`${t.version}>=1`),

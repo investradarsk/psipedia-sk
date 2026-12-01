@@ -4,7 +4,7 @@ import type { AdminImageInput } from "@/lib/admin-media-selection";
 import { responsiveMediaSrcSet } from "@/lib/responsive-media";
 import {useEffect,useRef,useState,useSyncExternalStore} from "react";
 import {calendarMonthDays,calendarMonthLabel,calendarWeekdays,moveCalendarMonth} from "@/lib/event-calendar-view";
-import {facebookWallTime,facebookPostsForDay,type FacebookImagePost} from "@/lib/facebook-image-post";
+import {facebookWallTime,facebookPostsForDay,MAX_FACEBOOK_GALLERY_IMAGES,type FacebookImagePost} from "@/lib/facebook-image-post";
 import {uploadAdminImage} from "@/lib/admin-image-upload";
 import {uploadFacebookVideo} from "@/lib/admin-video-upload";
 import {isFacebookVideoKey} from "@/lib/facebook-video";
@@ -18,15 +18,15 @@ import styles from "./admin-facebook-images.module.css";
 type Data={items:FacebookImagePost[];calendar:FacebookImagePost[];page:number;pages:number;total:number;
   counts?:{draft:number;scheduled:number;published:number;sending:number;review:number;trash:number};
   trashAvailable?:boolean};
-type Form={title:string;imageUrl:string;imageKey:string;caption:string;date:string;time:string;repeatedHour:string};
+type Form={galleryKeys:string[];title:string;imageUrl:string;imageKey:string;caption:string;date:string;time:string;repeatedHour:string};
 type PickerKind = "none" | "article" | "profile";
 type PickerItem = {id:number;title:string;detail?:string;imageUrl:string;url:string;sharedToFacebook?:boolean};
 type PickerGroup = {id:string;label:string;categories:Array<{slug:string;label:string}>};
-const blank=(date="",time="09:00"):Form=>({title:"Nový príspevok",imageUrl:"",imageKey:"",caption:"",date,time:date?time:"",repeatedHour:""});
+const blank=(date="",time="09:00"):Form=>({galleryKeys:[],title:"Nový príspevok",imageUrl:"",imageKey:"",caption:"",date,time:date?time:"",repeatedHour:""});
 function formFor(post:FacebookImagePost):Form {
   const wall=post.scheduledAt?facebookWallTime(post.scheduledAt):{date:"",time:""};
   // Keep the stored occurrence when an unchanged autumn-hour schedule is saved.
-  return {...blank(),title:post.title,imageUrl:post.imageUrl,imageKey:post.imageKey,caption:post.caption,...wall,repeatedHour:""};
+  return {...blank(),galleryKeys:post.galleryKeys??[],title:post.title,imageUrl:post.imageUrl,imageKey:post.imageKey,caption:post.caption,...wall,repeatedHour:""};
 }
 const subscribe=()=>()=>{};
 const labels={draft:"Koncept",scheduled:"Naplánovaný",published:"Publikovaný"};
@@ -61,6 +61,8 @@ export function AdminFacebookImages({initial,initialMonth}:{initial:Data;initial
   const[editor,setEditor]=useState<{post:FacebookImagePost|null}|null>(null),[form,setForm]=useState<Form>(blank()),[baseline,setBaseline]=useState(""),[editorError,setEditorError]=useState(""),[busy,setBusy]=useState(false);
   const[deleteTarget,setDeleteTarget]=useState<FacebookImagePost|null>(null),[deleteError,setDeleteError]=useState("");
   const[graphicOpen,setGraphicOpen]=useState(false);
+  const[graphicIndex,setGraphicIndex]=useState(0);
+  const galleryDrag=useRef<string|null>(null);
   const[pickerKind,setPickerKind]=useState<PickerKind>("none");
   const[pickerGroup,setPickerGroup]=useState("directory");
   const[pickerCategory,setPickerCategory]=useState("");
@@ -211,7 +213,7 @@ export function AdminFacebookImages({initial,initialMonth}:{initial:Data;initial
         const link=linkLabel+": "+selected.url;
         if(!caption.includes(selected.url))caption=[caption,link].filter(Boolean).join("\n\n");
         return {...old,title:selected.title.slice(0,200),caption,
-          imageUrl:selectedImage?.imageUrl||"",imageKey:selectedImage?.imageKey||""};
+          galleryKeys:[],imageUrl:selectedImage?.imageUrl||"",imageKey:selectedImage?.imageKey||""};
       });
       setSelectedContentUrl(selected.url);
       const shortCategoryNames:Record<string,string>={
@@ -428,10 +430,43 @@ export function AdminFacebookImages({initial,initialMonth}:{initial:Data;initial
       if(!isVideo&&!["image/jpeg","image/png","image/webp"].includes(file.type))
         throw new Error("Použi obrázok JPG/PNG/WebP alebo video MP4/MOV.");
       const media=isVideo&&!("kind" in file)?await uploadFacebookVideo(file):await uploadAdminImage(file,"facebook-images");
-      setForm(old=>({...old,imageUrl:media.imageUrl,imageKey:media.imageKey}));
+      setForm(old=>({...old,galleryKeys:[],imageUrl:media.imageUrl,imageKey:media.imageKey}));
       return true;
     }
     catch(e){setEditorError(e instanceof Error?e.message:"Upload zlyhal.");return false;}finally{lock.current=false;setBusy(false);}
+  }
+  const photoKeys=form.galleryKeys.length?form.galleryKeys:form.imageKey&&!isFacebookVideoKey(form.imageKey)?[form.imageKey]:[];
+  const galleryAllowed=!editor?.post?.articleId&&!editor?.post?.notionPageId;
+  function withPhotoKeys(old:Form,keys:string[]):Form{
+    return {...old,galleryKeys:keys.length>1?keys:[],imageKey:keys[0]??"",imageUrl:keys[0]?"/media/"+keys[0]:""};
+  }
+  async function uploadPhotos(files:AdminImageInput[],replaceIndex?:number){
+    if(lock.current||!galleryAllowed)return false;
+    const existing=[...photoKeys];
+    if(replaceIndex===undefined&&existing.length+files.length>MAX_FACEBOOK_GALLERY_IMAGES){setEditorError("Najviac 10 fotografií.");return false;}
+    lock.current=true;setBusy(true);setEditorError("");
+    try{
+      const keys:string[]=[];
+      for(const file of files){
+        if(!["image/jpeg","image/png","image/webp"].includes(file.type))throw new Error("Použi JPG, PNG alebo WebP.");
+        keys.push((await uploadAdminImage(file,"facebook-images")).imageKey);
+      }
+      if(replaceIndex!==undefined)existing.splice(replaceIndex,1,...keys);else existing.push(...keys);
+      if(new Set(existing).size!==existing.length)throw Error("Táto fotografia už je v galérii.");
+      setForm(old=>withPhotoKeys(old,existing));return keys[0]??false;
+    }catch(error){setEditorError(error instanceof Error?error.message:"Upload zlyhal.");return false;}
+    finally{lock.current=false;setBusy(false);}
+  }
+  function reorderPhoto(source:string,target:string){
+    const next=[...photoKeys],from=next.indexOf(source),to=next.indexOf(target);
+    if(from<0||to<0||from===to||lock.current||locked)return;
+    next.splice(to,0,...next.splice(from,1));setForm(old=>withPhotoKeys(old,next));
+  }
+  function movePhoto(index:number,direction:number){
+    const next=[...photoKeys],target=index+direction;
+    if(target<0||target>=next.length)return;
+    [next[index],next[target]]=[next[target],next[index]];
+    setForm(old=>withPhotoKeys(old,next));
   }
   async function save(target:"draft"|"scheduled",cancel=false){if(lock.current||!editor)return;lock.current=true;setBusy(true);setEditorError("");
     try{
@@ -649,14 +684,15 @@ export function AdminFacebookImages({initial,initialMonth}:{initial:Data;initial
           {link&&<a href={link} target="_blank" rel="noopener noreferrer">Otvoriť na Facebooku ↗</a>}
         </div>}
         {graphicOpen?
-          <AdminFacebookGraphicEditor initialTitle={form.title} initialPhotoUrl={form.imageUrl}
+          <AdminFacebookGraphicEditor initialTitle={form.title} initialPhotoUrl={photoKeys[graphicIndex]?"/media/"+photoKeys[graphicIndex]:form.imageUrl}
+            draftKey={(editor.post?.id??"new")+":"+(photoKeys[graphicIndex]??form.imageKey??"empty")}
             initialProfileCategory={selectedProfile?.category} initialProfileImageUrl={selectedProfile?.imageUrl}
             onReloadProfileImage={selectedProfile?reloadSelectedProfileImage:undefined}
-            onUse={async(file,title)=>{const success=await upload(file);if(success){setForm(old=>({...old,title}));setGraphicOpen(false);}return success;}}
+            onUse={async(file,title)=>{const success=galleryAllowed?await uploadPhotos([file],graphicIndex):await upload(file);if(success){if(graphicIndex===0)setForm(old=>({...old,title}));setGraphicOpen(false);}return success;}}
             onCancel={()=>setGraphicOpen(false)} />:
           <form onSubmit={e=>{e.preventDefault();void save("draft");}}><fieldset disabled={busy||locked||selectionBusy||pickerMarkerBusy!==null} className={styles.fields}>
           <div className={styles.graphicIntro}><div><strong>Obrázok alebo video</strong><p>Grafický editor používa fotografie. Video MP4 alebo MOV môžeš nahrať nižšie a doplniť popis či termín publikovania.</p></div>
-            <AdminActionButton type="button" variant="secondary" disabled={editingVideo} onClick={()=>setGraphicOpen(true)}>Otvoriť editor grafiky</AdminActionButton></div>
+            <AdminActionButton type="button" variant="secondary" disabled={editingVideo} onClick={()=>{setGraphicIndex(0);setGraphicOpen(true);}}>Otvoriť editor grafiky</AdminActionButton></div>
           <section className={styles.contentPicker} aria-label="Výber obsahu z Psipedia">
             <strong>Prevziať obsah z Psipedia.sk</strong>
             <p>Vyber publikovaný článok, službu, plemeno, pomoc psom alebo podujatie. Doplníme odkaz a fotografiu, text môžeš ďalej upraviť.</p>
@@ -714,9 +750,27 @@ export function AdminFacebookImages({initial,initialMonth}:{initial:Data;initial
             {pickerError&&<p role="alert" className="admin-message admin-message--error">{pickerError}</p>}
           </section>
           <label>Názov<input autoFocus required maxLength={200} value={form.title} onChange={e=>setForm({...form,title:e.target.value})}/></label>
-          <label>Obrázok (JPG, PNG, WebP, max. 8 MB) alebo video (MP4/MOV, max. 50 MB)<input type="file" accept="image/jpeg,image/png,image/webp,video/mp4,video/quicktime,.mov,.mp4" onChange={e=>{const file=e.target.files?.[0];if(file)void upload(file);e.target.value="";}}/></label>
-          <AdminMediaPicker disabled={busy} facebookCompatible onSelect={async images=>{if(!await upload(images[0]))throw Error("Fotografiu sa nepodarilo pridať.");}}/>
-          {form.imageUrl&&(editingVideo?<video className={styles.preview} src={form.imageUrl} controls playsInline preload="metadata" aria-label="Náhľad Facebook videa"/>:<img className={styles.preview} src={form.imageUrl} alt="Náhľad Facebook obrázka" decoding="async"/>)}
+          <label>Obrázok (JPG, PNG, WebP, max. 8 MB) alebo video (MP4/MOV, max. 50 MB) – nahradí celý príspevok<input type="file" accept="image/jpeg,image/png,image/webp,video/mp4,video/quicktime,.mov,.mp4" onChange={e=>{const file=e.target.files?.[0];if(file)void upload(file);e.target.value="";}}/></label>
+          <AdminMediaPicker disabled={busy||locked} facebookCompatible onSelect={async images=>{if(!await upload(images[0]))throw Error("Fotografiu sa nepodarilo pridať.");}}/>
+          {galleryAllowed&&!editingVideo&&<section aria-label="Galéria príspevku">
+            <label>Pridať fotografie do galérie (najviac 10)<input type="file" multiple accept="image/jpeg,image/png,image/webp" disabled={photoKeys.length>=MAX_FACEBOOK_GALLERY_IMAGES} onChange={event=>{const files=Array.from(event.target.files??[]);if(files.length)void uploadPhotos(files);event.target.value="";}}/></label>
+            <AdminMediaPicker disabled={busy||locked} limit={MAX_FACEBOOK_GALLERY_IMAGES-photoKeys.length} facebookCompatible onSelect={async images=>{if(!await uploadPhotos(images))throw Error("Fotografie sa nepodarilo pridať.");}}/>
+            <p>{photoKeys.length} / {MAX_FACEBOOK_GALLERY_IMAGES} fotografií · jeden spoločný príspevok</p>
+            <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(120px,1fr))",gap:8}}>
+              {photoKeys.map((key,index)=><div key={key} draggable={!locked&&!busy} onDragStart={event=>{galleryDrag.current=key;event.dataTransfer.effectAllowed="move";event.dataTransfer.setData("text/plain",key);}} onDragEnd={()=>{galleryDrag.current=null;}} onDragOver={event=>{if(galleryDrag.current&&!locked&&!busy){event.preventDefault();event.dataTransfer.dropEffect="move";}}} onDrop={event=>{event.preventDefault();const source=galleryDrag.current;galleryDrag.current=null;if(source)reorderPhoto(source,key);}} style={{display:"grid",gap:4,minWidth:0}}>
+                <img src={"/media/"+key} alt={index===0?"Náhľad Facebook obrázka":"Fotografia "+(index+1)} style={{width:"100%",aspectRatio:"1",objectFit:"cover",borderRadius:8}}/>
+                <small>{index+1}. {index===0?"Hlavný obrázok":""} · Presuň myšou</small>
+                <button type="button" onClick={()=>{setGraphicIndex(index);setGraphicOpen(true);}}>Upraviť grafiku</button>
+                <div style={{display:"flex",gap:4,flexWrap:"wrap"}}>
+                  <button type="button" aria-label={"Posunúť fotografiu "+(index+1)+" doľava"} disabled={index===0} onClick={()=>movePhoto(index,-1)}>←</button>
+                  <button type="button" aria-label={"Posunúť fotografiu "+(index+1)+" doprava"} disabled={index===photoKeys.length-1} onClick={()=>movePhoto(index,1)}>→</button>
+                  <button type="button" disabled={photoKeys.length>=MAX_FACEBOOK_GALLERY_IMAGES} onClick={async()=>{if(lock.current)return;try{const response=await fetch("/media/"+key);if(!response.ok)throw new Error("Fotografia sa nedá načítať.");const blob=await response.blob();await uploadPhotos([new File([blob],"kopie."+key.split(".").pop(),{type:blob.type})]);}catch(error){setEditorError(error instanceof Error?error.message:"Duplikovanie zlyhalo.");}}}>Duplikovať</button>
+                  <button type="button" onClick={()=>setForm(old=>withPhotoKeys(old,photoKeys.filter((_,i)=>i!==index)))}>Odstrániť</button>
+                </div>
+              </div>)}
+            </div>
+          </section>}
+          {form.imageUrl&&(!galleryAllowed||editingVideo)&&(editingVideo?<video className={styles.preview} src={form.imageUrl} controls playsInline preload="metadata" aria-label="Náhľad Facebook videa"/>:<img className={styles.preview} src={form.imageUrl} alt="Náhľad Facebook obrázka" decoding="async"/>)}
           <label htmlFor="facebook-caption">Popis na Facebook</label><textarea id="facebook-caption" rows={6} maxLength={15000} value={form.caption} onChange={e=>setForm({...form,caption:e.target.value})}/>
           <div className={styles.dateFields}><label>Dátum<input type="date" value={form.date} onChange={e=>setForm({...form,date:e.target.value,time:e.target.value?(form.time||"09:00"):"",repeatedHour:""})}/></label><label>Čas (Bratislava)<input type="time" value={form.time} onChange={e=>setForm({...form,time:e.target.value,repeatedHour:""})}/></label></div>
           <label>Ak sa hodina pri zmene zimného času opakuje<select value={form.repeatedHour} onChange={e=>setForm({...form,repeatedHour:e.target.value})}><option value="">Vybrať pri opakovanej hodine</option><option value="earlier">Prvý výskyt (letný čas)</option><option value="later">Druhý výskyt (zimný čas)</option></select></label>

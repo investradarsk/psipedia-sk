@@ -121,12 +121,16 @@ export async function exportFacebookAdminChanges(args:{
   let consent=false;
   try{await db.prepare("SELECT direct_publish_consent FROM facebook_image_posts LIMIT 0").all();consent=true;}
   catch(error){if(!(error instanceof Error&&/no such column:\s*direct_publish_consent/i.test(error.message)))throw error;}
+  let gallery=false;
+  try{await db.prepare("SELECT gallery_keys_json FROM facebook_image_posts LIMIT 0").all();gallery=true;}
+  catch(error){if(!(error instanceof Error&&/no such column:\s*gallery_keys_json/i.test(error.message)))throw error;}
+  const galleryGuard=gallery?" AND gallery_keys_json='[]' ":" ";
   const where="updated_by<>? AND (sync_hash IS NULL OR sync_hash <> '"+ACK_PREFIX+"' || version)";
   const rows=await db.prepare("SELECT id,title,image_key,caption,scheduled_at,status,version,"+
     "approval_status,"+(consent?"direct_publish_consent":"0 AS direct_publish_consent")+
     ",notion_page_id,sync_hash,updated_by,"+
     (trash?"deleted_at":"NULL AS deleted_at")+",facebook_post_id,published_at "+
-    "FROM facebook_image_posts WHERE article_id IS NULL AND image_key NOT LIKE '%.mp4' AND image_key NOT LIKE '%.mov' AND "+where+" ORDER BY updated_at DESC,id LIMIT 100")
+    "FROM facebook_image_posts WHERE article_id IS NULL AND image_key NOT LIKE '%.mp4' AND image_key NOT LIKE '%.mov' AND "+where+galleryGuard+" ORDER BY updated_at DESC,id LIMIT 100")
     .bind(IMPORT_ACTOR).all<AdminImageRow>();
   for(const row of rows.results){
     if(result.scanned>=LIMIT)break;
@@ -134,14 +138,14 @@ export async function exportFacebookAdminChanges(args:{
     result.scanned++;
     const lease=LOCK_PREFIX+now.getTime()+":"+crypto.randomUUID();
     const claimed=await db.prepare("UPDATE facebook_image_posts SET sync_hash=? "+
-      "WHERE id=? AND version=? AND sync_hash IS ? AND updated_by<>? RETURNING id")
+      "WHERE id=? AND version=? AND sync_hash IS ? AND updated_by<>?"+galleryGuard+" RETURNING id")
       .bind(lease,row.id,row.version,row.sync_hash,IMPORT_ACTOR).first<{id:string}>();
     if(!claimed){result.skipped++;continue;}
     try{
       const remote=await writeNotionPage(bindings,row);
       if(remote.identity){
         await db.prepare("UPDATE facebook_image_posts SET notion_page_id=? WHERE id=? "+
-          "AND (notion_page_id IS NULL OR notion_page_id=?)")
+          "AND (notion_page_id IS NULL OR notion_page_id=?)"+galleryGuard)
           .bind(remote.identity,row.id,remote.identity).run();
       }
       const ack=await db.prepare("UPDATE facebook_image_posts SET sync_hash=? "+
