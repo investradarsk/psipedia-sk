@@ -259,8 +259,11 @@ test("compact finish 02: actual pages across four breakpoints, no horizontal ove
     for (const route of routes) {
       const response = await page.goto(route, { waitUntil: "domcontentloaded" });
       expect(response?.status(), route + " should render from PR code").toBe(200);
-      const main = page.locator("#obsah");
+      // A streamed route may briefly contain both its loading fallback and the real shell.
+      // Wait for the actual admin content before checking layout or taking screenshots.
+      const main = page.locator("main#obsah[data-admin-shell]");
       await expect(main).toBeVisible();
+      await expect(page.locator("main#obsah:visible")).toHaveCount(1);
       await expect(page.locator("[data-admin-workspace]")).toBeVisible();
       await expect.poll(async () => page.evaluate(
         () => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1,
