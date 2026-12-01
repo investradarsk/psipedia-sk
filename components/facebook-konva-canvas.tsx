@@ -9,7 +9,7 @@ import {forwardRef, useEffect, useImperativeHandle, useRef} from "react";
 import Konva from "konva";
 
 export type GraphicTemplate = "gradient" | "panel" | "editorial" | "clean" | "split";
-export type GraphicFormat = "portrait" | "square";
+export type GraphicFormat = "portrait" | "square" | "story";
 export type GraphicLogo = "pill" | "wordmark" | "mark";
 export type GraphicSettings = {
   template: GraphicTemplate;
@@ -17,6 +17,13 @@ export type GraphicSettings = {
   title: string;
   emphasis: string;
   fontSize: number;
+  fontFamily: string;
+  fontStyle: "normal" | "bold" | "italic" | "bold italic";
+  textAlign: "left" | "center" | "right";
+  lineHeight: number;
+  textColor: string;
+  emphasisColor: string;
+  logoOpacity: number;
   headlineX: number;
   headlineY: number;
   zoom: number;
@@ -37,6 +44,8 @@ type Props = {
   bitmap: ImageBitmap | null;
   onMove: (part: GraphicPart, x: number, y: number, scale?: number) => void;
   onWarning: (warning: string) => void;
+  onSelect: (part: GraphicPart) => void;
+  onEditHeadline: () => void;
 };
 
 const W = 1080;
@@ -67,7 +76,7 @@ function logoGroup(settings: GraphicSettings, h: number) {
   const group = new Konva.Group({
     x:24 + (W-48-baseWidth*scale)*settings.logoX/100,
     y:24 + (h-48-baseHeight*scale)*settings.logoY/100,
-    scaleX:scale,scaleY:scale,draggable:true,name:"logo",
+    scaleX:scale,scaleY:scale,opacity:settings.logoOpacity/100,draggable:true,name:"logo",
   });
   if (settings.logoStyle === "pill") group.add(new Konva.Rect({
     width:baseWidth,height:baseHeight,cornerRadius:24,fill:"rgba(255,249,235,0.97)",
@@ -101,12 +110,12 @@ function titleGroup(settings: GraphicSettings, h: number) {
   if (accent) title = (title.slice(0,ix)+" "+title.slice(ix+needle.length)).replace(/\s+/g," ").trim();
   const headline = new Konva.Text({
     x:0,y:0,width:maxWidth,text:title || (accent ? "" : "Nový príspevok"),
-    fontFamily:"Arial",fontStyle:"bold",fontSize,letterSpacing:-0.9,lineHeight:1.12,
-    wrap:"word",fill:settings.template==="editorial"||settings.template==="clean"?GREEN:CREAM,
+    fontFamily:settings.fontFamily,fontStyle:settings.fontStyle,fontSize,letterSpacing:-0.9,lineHeight:settings.lineHeight,align:settings.textAlign,
+    wrap:"word",fill:settings.textColor||(settings.template==="editorial"||settings.template==="clean"?GREEN:CREAM),
   });
   // Accent has its own line, so the highlighted words are never cut midway.
   const accentText = accent ? new Konva.Text({
-    text:accent,fontFamily:"Arial",fontStyle:"bold",fontSize:fontSize*.72,fill:"#ffffff",
+    text:accent,fontFamily:settings.fontFamily,fontStyle:settings.fontStyle,fontSize:fontSize*.72,fill:"#ffffff",
     width:maxWidth-30,wrap:"word",lineHeight:1.1,
   }) : null;
   const accentHeight = accentText ? accentText.height()+22 : 0;
@@ -129,7 +138,7 @@ function titleGroup(settings: GraphicSettings, h: number) {
   if (accentText) {
     const chipW=Math.min(maxWidth+8, accentText.getTextWidth()+30);
     group.add(new Konva.Rect({x:-6,y:-7,width:chipW,height:accentHeight-1,
-      fill:RED,cornerRadius:10}));
+      fill:settings.emphasisColor,cornerRadius:10}));
     accentText.x(10);
     group.add(accentText);
   }
@@ -141,17 +150,18 @@ function titleGroup(settings: GraphicSettings, h: number) {
 }
 
 export const FacebookKonvaCanvas = forwardRef<GraphicCanvasHandle, Props>(function FacebookKonvaCanvas(
-  {settings, bitmap, onMove, onWarning}, ref,
+  {settings, bitmap, onMove, onWarning, onSelect, onEditHeadline}, ref,
 ) {
   const hostRef = useRef<HTMLDivElement>(null);
   const viewportRef = useRef<HTMLDivElement>(null);
   const stageRef = useRef<Konva.Stage | null>(null);
   const renderError = useRef<string>("");
+  const activePart = useRef<GraphicPart|null>(null);
   useEffect(()=>{
     const host=hostRef.current;
     const viewport=viewportRef.current;
     if (!host||!viewport) return;
-    const h=settings.format==="portrait"?1350:1080;
+    const h=settings.format==="story"?1920:settings.format==="portrait"?1350:1080;
     const updateScale=()=>{
       const ratio=Math.min(1,viewport.clientWidth/W);
       host.style.transform="scale("+ratio+")";
@@ -166,7 +176,7 @@ export const FacebookKonvaCanvas = forwardRef<GraphicCanvasHandle, Props>(functi
   useEffect(()=>{
     const host=hostRef.current;
     if (!host)return;
-    const h=settings.format==="portrait"?1350:1080;
+    const h=settings.format==="story"?1920:settings.format==="portrait"?1350:1080;
     host.replaceChildren();
     const stage=new Konva.Stage({container:host,width:W,height:h});
     stageRef.current=stage;
@@ -185,6 +195,7 @@ export const FacebookKonvaCanvas = forwardRef<GraphicCanvasHandle, Props>(functi
       const y=freeY/2+freeY*settings.photoY/200;
       const crop=new Konva.Group({clipX:0,clipY:0,clipWidth:W,clipHeight:h});
       const pic=new Konva.Image({image:bitmap,x,y,width:dw,height:dh,draggable:true,name:"photo"});
+      pic.on("dragstart",()=>{activePart.current="photo";onSelect("photo");});
       pic.on("dragend",()=>{
         const dx=freeX!==0?clamp(200*(pic.x()-freeX/2)/freeX,-100,100):0;
         const dy=freeY!==0?clamp(200*(pic.y()-freeY/2)/freeY,-100,100):0;
@@ -216,7 +227,9 @@ export const FacebookKonvaCanvas = forwardRef<GraphicCanvasHandle, Props>(functi
     const select=(group:Konva.Group)=>{
       transformer.nodes([group]);transformer.visible(true);selectionLayer.batchDraw();
     };
-    title.group.on("click tap",()=>select(title.group));
+    title.group.on("click tap dragstart",()=>{activePart.current="headline";select(title.group);onSelect("headline");});
+    title.group.on("dblclick dbltap",onEditHeadline);
+    if(activePart.current==="headline")select(title.group);
     title.group.on("dragend",()=>{
       const x=clamp(title.group.x()/(W-title.maxWidth)*100,0,100);
       const y=clamp((title.group.y()-24)/Math.max(1,h-title.totalH-48)*100,0,100);
@@ -231,7 +244,8 @@ export const FacebookKonvaCanvas = forwardRef<GraphicCanvasHandle, Props>(functi
     if (settings.showBrand) {
       const {group,baseWidth,baseHeight}=logoGroup(settings,h);
       designLayer.add(group);
-      group.on("click tap",()=>select(group));
+      group.on("click tap dragstart",()=>{activePart.current="logo";select(group);onSelect("logo");});
+      if(activePart.current==="logo")select(group);
       group.on("dragend",()=>{
         const spaceX=Math.max(1,W-48-baseWidth*settings.logoScale/100);
         const spaceY=Math.max(1,h-48-baseHeight*settings.logoScale/100);
@@ -246,6 +260,8 @@ export const FacebookKonvaCanvas = forwardRef<GraphicCanvasHandle, Props>(functi
     }
     stage.on("click tap",(event)=>{
       if(event.target===stage||event.target.name()==="photo"){
+        activePart.current=event.target.name()==="photo"?"photo":null;
+        if(activePart.current==="photo")onSelect("photo");
         transformer.nodes([]);transformer.visible(false);selectionLayer.batchDraw();
       }
     });
@@ -258,7 +274,7 @@ export const FacebookKonvaCanvas = forwardRef<GraphicCanvasHandle, Props>(functi
       stage.destroy();
       host.replaceChildren();
     };
-  },[settings,bitmap,onMove,onWarning]);
+  },[settings,bitmap,onMove,onWarning,onSelect,onEditHeadline]);
 
   // Hide the selection handles from export without changing the preview state.
   useImperativeHandle(ref,()=>({
