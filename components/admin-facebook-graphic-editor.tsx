@@ -9,7 +9,7 @@ import {
   type ProfilePart,type ProfileLayout,type ProfileLogoOptions,type ProfilePlacement,
   type ProfileLogoShape,
 } from "./facebook-profile-intro-layout";
-import {FacebookKonvaCanvas, type GraphicCanvasHandle, type GraphicPart, type ExtraText, type ExtraTextId, type GraphicSettings, type GraphicTemplate, type GraphicFormat} from "./facebook-konva-canvas";
+import {FacebookKonvaCanvas, DEFAULT_TEXT_APPEARANCE, type TextAppearance, type GraphicCanvasHandle, type GraphicPart, type ExtraText, type ExtraTextId, type GraphicSettings, type GraphicTemplate, type GraphicFormat} from "./facebook-konva-canvas";
 import styles from "./admin-facebook-graphic-editor.module.css";
 
 type Template = GraphicTemplate | "profile";
@@ -40,6 +40,44 @@ async function loadProfileImageFile(source:string,signal?:AbortSignal):Promise<F
   return new File([blob],"hlavny-obrazok-profilu",{type:mime});
 }
 
+
+function TextAppearanceControls({value,onChange,allowTemplate=false}:{value:TextAppearance;onChange:(patch:Partial<TextAppearance>)=>void;allowTemplate?:boolean}){
+  const ranges = [
+    ["spacing","Medzery medzi písmenami",-5,30,0.5],
+    ["lineHeight","Riadkovanie",0.8,2.5,0.05],
+    ["opacity","Priehľadnosť textu (%)",0,100,1],
+    ["strokeWidth","Hrúbka obrysu",0,16,1],
+    ["shadowBlur","Rozmazanie tieňa",0,50,1],
+    ["shadowOffset","Posun tieňa",-30,30,1],
+    ["shadowOpacity","Priehľadnosť tieňa (%)",0,100,1],
+  ] as const;
+  const backgroundRanges = [
+    ["backgroundOpacity","Priehľadnosť pozadia (%)",0,100],
+    ["paddingX","Vodorovné odsadenie",0,100],
+    ["paddingY","Zvislé odsadenie",0,100],
+    ["radius","Zaoblenie rohov",0,100],
+  ] as const;
+  return <div className={styles.profileAdjust}>
+    <strong>Efekty textu</strong>
+    <div className={styles.dual}>
+      {ranges.map(([key,label,min,max,step])=><label key={key}>{label} · {value[key]}<input type="range" min={min} max={max} step={step} value={value[key]} onChange={event=>onChange({[key]:Number(event.target.value)})}/></label>)}
+      <label>Farba obrysu<input type="color" value={value.strokeColor} onChange={event=>onChange({strokeColor:event.target.value})}/></label>
+      <label>Farba tieňa<input type="color" value={value.shadowColor} onChange={event=>onChange({shadowColor:event.target.value})}/></label>
+      <label>Dekorácia<select value={value.decoration} onChange={event=>onChange({decoration:event.target.value as TextAppearance["decoration"]})}>
+        <option value="">Bez dekorácie</option><option value="underline">Podčiarknutie</option><option value="line-through">Prečiarknutie</option>
+      </select></label>
+    </div>
+    <strong>Pozadie za textom</strong>
+    <label>Typ pozadia<select value={value.background} onChange={event=>onChange({background:event.target.value as TextAppearance["background"]})}>
+      {allowTemplate&&<option value="template">Predvolené podľa šablóny</option>}
+      <option value="none">Bez pozadia</option><option value="box">Obdĺžnik podľa textu</option><option value="band">Pás na šírku textového bloku</option>
+    </select></label>
+    {(value.background==="box"||value.background==="band")&&<div className={styles.dual}>
+      <label>Farba pozadia<input type="color" value={value.backgroundColor} onChange={event=>onChange({backgroundColor:event.target.value})}/></label>
+      {backgroundRanges.map(([key,label,min,max])=><label key={key}>{label} · {value[key]}<input type="range" min={min} max={max} value={value[key]} onChange={event=>onChange({[key]:Number(event.target.value)})}/></label>)}
+    </div>}
+  </div>;
+}
 
 export function AdminFacebookGraphicEditor({
   initialTitle,
@@ -584,10 +622,11 @@ export function AdminFacebookGraphicEditor({
               <label>Farba<input type="color" value={extra.color} onChange={e=>updateExtra(extra.id,{color:e.target.value})}/></label>
               <label>Veľkosť · {Math.round(extra.size)} px<input type="range" min="16" max="180" value={extra.size} onChange={e=>updateExtra(extra.id,{size:Number(e.target.value)})}/></label>
               <label>Šírka · {extra.width} px<input type="range" min="120" max="1040" step="10" value={extra.width} onChange={e=>updateExtra(extra.id,{width:Number(e.target.value)})}/></label>
-              <label>Priehľadnosť · {extra.opacity}%<input type="range" min="10" max="100" value={extra.opacity} onChange={e=>updateExtra(extra.id,{opacity:Number(e.target.value)})}/></label>
+              
               <label>Vodorovne<input type="range" min="0" max="100" value={extra.x} onChange={e=>updateExtra(extra.id,{x:Number(e.target.value)})}/></label>
               <label>Zvisle<input type="range" min="0" max="100" value={extra.y} onChange={e=>updateExtra(extra.id,{y:Number(e.target.value)})}/></label>
             </div>
+            <TextAppearanceControls value={{...DEFAULT_TEXT_APPEARANCE,lineHeight:1,opacity:extra.opacity,...extra.appearance}} onChange={patch=>updateExtra(extra.id,{appearance:{...extra.appearance,...patch}})}/>
             <div className={styles.profileTools}>
               <button type="button" onClick={()=>addText(extra)}>Duplikovať</button>
               <button type="button" onClick={()=>removeText(extra.id)}>Odstrániť text</button>
@@ -608,19 +647,18 @@ export function AdminFacebookGraphicEditor({
               <option value="normal">Normálne</option><option value="bold">Tučné</option><option value="italic">Kurzíva</option><option value="bold italic">Tučná kurzíva</option></select></label>
             <label>Zarovnanie<select value={settings.textAlign} onChange={e=>set("textAlign",e.target.value as Settings["textAlign"])}>
               <option value="left">Vľavo</option><option value="center">Na stred</option><option value="right">Vpravo</option></select></label>
-            <label>Riadkovanie · {settings.lineHeight.toFixed(2)}<input type="range" min="0.9" max="1.8" step="0.05" value={settings.lineHeight} onChange={e=>set("lineHeight",Number(e.target.value))}/></label>
+
             <label>Farba textu<input type="color" value={settings.textColor||(settings.template==="editorial"||settings.template==="clean"?"#073b2b":"#fff8ed")} onChange={e=>set("textColor",e.target.value)}/></label>
             <label>Farba zvýraznenia<input type="color" value={settings.emphasisColor} onChange={e=>set("emphasisColor",e.target.value)}/></label>
           </div>
-          <div className={styles.profileTools}>
-            <button type="button" aria-pressed={settings.headlineDecoration==="underline"} onClick={()=>set("headlineDecoration",settings.headlineDecoration==="underline"?"":"underline")}>Podčiarknuť</button>
-            <button type="button" aria-pressed={settings.headlineDecoration==="line-through"} onClick={()=>set("headlineDecoration",settings.headlineDecoration==="line-through"?"":"line-through")}>Prečiarknuť</button>
-          </div>
           <button type="button" className={styles.toolButton} onClick={()=>set("textColor","")}>Predvolená farba šablóny</button>
           <div className={styles.dual}>
-            <label>Veľkosť písma <input type="range" min="38" max="104" value={settings.fontSize} onChange={e => set("fontSize", Number(e.target.value))} /></label>
+            <label>Veľkosť písma · {Math.round(settings.fontSize)} px <input type="range" min="16" max="180" value={settings.fontSize} onChange={e => set("fontSize", Number(e.target.value))} /></label>
+            <label>Šírka textového bloku · {settings.headlineWidth??932} px<input type="range" min="120" max="1040" step="1" value={settings.headlineWidth??932} onChange={e=>set("headlineWidth",Number(e.target.value))}/></label>
+            <label>Vodorovná pozícia nadpisu<input type="range" min="0" max="100" value={settings.headlineX} onChange={e=>set("headlineX",Number(e.target.value))}/></label>
             <label>Zvislá pozícia nadpisu <input type="range" min="0" max="100" step="1" value={settings.headlineY} onChange={e => set("headlineY", Number(e.target.value))} /></label>
           </div>
+          <TextAppearanceControls allowTemplate value={{...DEFAULT_TEXT_APPEARANCE,background:"template",spacing:-0.9,lineHeight:settings.lineHeight,decoration:settings.headlineDecoration,...settings.headlineAppearance}} onChange={patch=>set("headlineAppearance",{...settings.headlineAppearance,...patch})}/>
           </>}
         </fieldset>}
         {selectedTemplate!=="profile"&&<fieldset disabled={busy} data-panel="background">
