@@ -1,10 +1,12 @@
 "use client";
 import { useCallback,useEffect,useRef,useState } from "react";
+import { AdminMediaTransform } from "@/components/admin-media-transform";
 import { AdminGalleryDropzone } from "@/components/admin-gallery-dropzone";
 import { uploadAdminImage } from "@/lib/admin-image-upload";
 import styles from "./admin-media-library.module.css";
 
 type Item={object_key:string;image_url:string;filename:string;title:string;alt_text:string;credit:string;credit_url:string;mime_type:string;byte_size:number;uploaded_at:string;width:number|null;height:number|null;archived_at:string|null};
+type Usage={items:{table:string;id:string;title:string}[];truncated:boolean;scope:string;error?:string};
 type Gallery={id:string;name:string;source_prefix:string|null;count:number};
 type Catalogue={items:Item[];galleries:Gallery[];total:number;offset:number;limit:number};
 const prefixes=["articles","authors","breeds","events","directory","help","lost-found","eshops","section-visuals","facebook-images","media-library"];
@@ -19,19 +21,20 @@ const errorText=(e:unknown)=>e instanceof Error?e.message:"Operácia zlyhala.";
 export function AdminMediaLibrary(){
   const [data,setData]=useState<Catalogue>(empty);
   const [gallery,setGallery]=useState("");const [q,setQ]=useState("");const [mime,setMime]=useState("");
-  const [from,setFrom]=useState("");const [to,setTo]=useState("");const [archived,setArchived]=useState(false);
+  const [shape,setShape]=useState("");const [from,setFrom]=useState("");const [to,setTo]=useState("");const [archived,setArchived]=useState(false);
   const [offset,setOffset]=useState(0);const [revision,setRevision]=useState(0);
   const [loading,setLoading]=useState(true);const [importing,setImporting]=useState(false);const [loadFailed,setLoadFailed]=useState(false);const [busy,setBusy]=useState(false);
   const [error,setError]=useState("");const [notice,setNotice]=useState("");
   const [name,setName]=useState("");const [target,setTarget]=useState("");
   const [selected,setSelected]=useState<string[]>([]);const [detail,setDetail]=useState<Item|null>(null);
+  const [usage,setUsage]=useState<Usage|null>(null);const [usageLoading,setUsageLoading]=useState(false);
   const locked=useRef(false);const stopImport=useRef(false);
   const refresh=useCallback(()=>setRevision(v=>v+1),[]);
   useEffect(()=>{
     const controller=new AbortController();
     const timer=setTimeout(()=>{
       setLoading(true);
-      const params=new URLSearchParams({gallery,q,mime,from,to,archived:archived?"1":"0",offset:String(offset)});
+      const params=new URLSearchParams({gallery,q,mime,shape,from,to,archived:archived?"1":"0",offset:String(offset)});
       fetch("/api/admin/media-library?"+params,{cache:"no-store",signal:controller.signal})
         .then(async r=>{const body=await r.json() as Catalogue & {error?:string};if(!r.ok)throw new Error(body.error||"Načítanie zlyhalo.");return body as Catalogue;})
         .then(body=>{if(!controller.signal.aborted){setData(body);setLoadFailed(false);}})
@@ -39,8 +42,21 @@ export function AdminMediaLibrary(){
         .finally(()=>{if(!controller.signal.aborted)setLoading(false);});
     },180);
     return()=>{clearTimeout(timer);controller.abort();};
-  },[gallery,q,mime,from,to,archived,offset,revision]);
-  function resetPage(){setOffset(0);setSelected([]);setDetail(null);}
+  },[gallery,q,mime,shape,from,to,archived,offset,revision]);
+  function resetPage(){setOffset(0);setSelected([]);setDetail(null);setUsage(null);}
+  async function checkUsage(item:Item){
+    setUsageLoading(true);setUsage(null);setError("");
+    try{const response=await fetch("/api/admin/media-library?"+new URLSearchParams({usage:item.object_key}),{cache:"no-store"});const result=await response.json() as Usage;if(!response.ok)throw Error(result.error||"Kontrola použitia zlyhala.");setUsage(result);}catch(e){setError(errorText(e));}finally{setUsageLoading(false);}
+  }
+  async function measure(item:Item){
+    await perform(async()=>{const image=new Image();image.src=item.image_url;await image.decode();const width=image.naturalWidth,height=image.naturalHeight;await command({action:"dimensions",key:item.object_key,width,height});setDetail(current=>current?.object_key===item.object_key?{...current,width,height}:current);setNotice("Rozmery uložené.");});
+  }
+  async function saveVariant(item:Item,file:File){
+    const uploaded=await uploadAdminImage(file,"media-library");
+    await command({action:"register",key:uploaded.imageKey,gallery:gallery||undefined});
+    if(uploaded.imageKey!==item.object_key)await command({action:"edit",key:uploaded.imageKey,title:(item.title||item.filename).slice(0,175)+" – upravené",alt_text:item.alt_text,credit:item.credit,credit_url:item.credit_url});
+    setNotice("Upravená verzia je uložená v knižnici. Pôvodný obrázok zostal nezmenený.");refresh();
+  }
   function chooseGallery(id:string){setGallery(id);resetPage();}
   async function perform(task:()=>Promise<void>){
     if(locked.current)return;locked.current=true;setBusy(true);setError("");setNotice("");
@@ -110,6 +126,7 @@ export function AdminMediaLibrary(){
         <div className={styles.filters}>
           <label>Hľadať<input value={q} placeholder="Názov alebo ALT" onChange={e=>{setQ(e.target.value);resetPage();}}/></label>
           <label>Formát<select value={mime} onChange={e=>{setMime(e.target.value);resetPage();}}><option value="">Všetky</option>{["jpeg","png","webp","avif"].map(f=><option key={f} value={"image/"+f}>{f.toUpperCase()}</option>)}</select></label>
+          <label>Rozmery<select value={shape} onChange={e=>{setShape(e.target.value);resetPage();}}><option value="">Všetky</option><option value="landscape">Na šírku</option><option value="portrait">Na výšku</option><option value="square">Štvorec</option><option value="unknown">Nezistené</option></select></label>
           <label>Od<input type="date" value={from} onChange={e=>{setFrom(e.target.value);resetPage();}}/></label>
           <label>Do<input type="date" value={to} onChange={e=>{setTo(e.target.value);resetPage();}}/></label>
         </div>
@@ -124,7 +141,7 @@ export function AdminMediaLibrary(){
         {!loading&&!data.items.length&&<p>Žiadne fotografie. Nahraj nové alebo načítaj existujúce z R2.</p>}
         <div className={styles.grid} aria-busy={loading}>
           {data.items.map(item=><article key={item.object_key} className={styles.tile}>
-            <button type="button" className={styles.preview} disabled={loading} onClick={()=>setDetail({...item})}>
+            <button type="button" className={styles.preview} disabled={loading||usageLoading} onClick={()=>{setDetail({...item});setUsage(null);}}>
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src={item.image_url+"?w=320"} alt={item.alt_text||item.title||item.filename} loading="lazy" decoding="async"/>
             </button>
@@ -141,7 +158,11 @@ export function AdminMediaLibrary(){
         <div className={styles.toolbar}><h2>Detail fotografie</h2><button type="button" onClick={()=>setDetail(null)}>Zavrieť</button></div>
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img className={styles.detailImage} src={detail.image_url+"?w=640"} alt={detail.alt_text||detail.filename}/>
-        <p>{detail.filename} · {(detail.byte_size/1024).toFixed(0)} kB · {detail.mime_type}</p>
+        <p>{detail.filename} · {(detail.byte_size/1024).toFixed(0)} kB · {detail.mime_type} · {detail.width&&detail.height?detail.width+" × "+detail.height+" px":"Rozmery nezistené"}</p>
+        <button type="button" disabled={busy} onClick={()=>void measure(detail)}>Zistiť rozmery</button>
+        <AdminMediaTransform key={detail.object_key} source={detail.image_url} name={detail.filename} disabled={busy||!!detail.archived_at} onSave={file=>saveVariant(detail,file)}/>
+        <button type="button" disabled={busy||usageLoading} onClick={()=>void checkUsage(detail)}>{usageLoading?"Kontrolujem…":"Kde sa fotografia používa?"}</button>
+        {usage&&<div className={styles.usage}><strong>Priame odkazy v obsahu</strong>{usage.items.length?<ul>{usage.items.map(item=><li key={item.table+":"+item.id}>{item.title} <small>({item.table} · {item.id})</small></li>)}</ul>:<p>Nenašli sa priame odkazy.</p>}{usage.truncated&&<p>Zobrazená je len časť výsledkov.</p>}<small>Kontrola nezahŕňa externé weby ani kompatibilné kópie. Nie je podkladom na fyzické vymazanie.</small></div>}
         <form className={styles.create} onSubmit={e=>{e.preventDefault();void perform(async()=>{await command({action:"edit",key:detail.object_key,title:detail.title,alt_text:detail.alt_text,credit:detail.credit,credit_url:detail.credit_url});setNotice("Údaje uložené.");});}}>
           <label>Názov<input value={detail.title} maxLength={200} onChange={e=>setDetail({...detail,title:e.target.value})}/></label>
           <label>ALT text<textarea value={detail.alt_text} maxLength={500} onChange={e=>setDetail({...detail,alt_text:e.target.value})}/></label>

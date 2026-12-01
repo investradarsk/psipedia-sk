@@ -74,3 +74,28 @@ test("shared picker is integrated in common and special editors", () => {
   assert.match(read("app/api/admin/media-library/route.ts"),/case "select":/);
   assert.match(read("lib/admin-record-lifecycle.ts"),/adminMediaIdentity\(key\)\|\|await keyStillReferenced/);
 });
+
+test("legacy public image keys are accepted, private paths and compatibility copies excluded",()=>{
+  assert.equal(adminMediaIdentity("articles/og/old.jpg")?.url,"/media/articles/og/old.jpg");
+  assert.equal(adminMediaIdentity("breeds/old.webp")?.prefix,"breeds");
+  for(const key of ["articles/private/photo.webp","help/raw/photo.webp","events/safe/2026/a.jpg","articles/a/../b.webp"])assert.equal(adminMediaIdentity(key),null);
+  assert.equal(inventoryMediaObject({key:"directory/2026/derived.webp",size:5,uploaded:new Date(),customMetadata:{librarySourceKey:"articles/2026/a.webp"}}),null);
+});
+test("exact byte hashes are stable and distinguish different bytes",async()=>{
+  const {mediaContentHash}=await import("../lib/admin-media-library.ts");
+  const a=await mediaContentHash(new Uint8Array([1,2,3]).buffer);
+  assert.match(a,/^[a-f0-9]{64}$/);assert.equal(a,await mediaContentHash(new Uint8Array([1,2,3]).buffer));
+  assert.notEqual(a,await mediaContentHash(new Uint8Array([1,2,4]).buffer));
+});
+test("usage lookup detects direct references and excludes longer keys and private data",async()=>{
+  const {findAdminMediaUsage}=await import("../lib/admin-media-library.ts");
+  const db=new DatabaseSync(":memory:");db.exec("CREATE TABLE managed_articles(id INTEGER,title TEXT,image_key TEXT,blocks_json TEXT);CREATE TABLE media_assets(id TEXT,image_key TEXT)");
+  const key="articles/2026/dog.webp";
+  db.prepare("INSERT INTO managed_articles VALUES(?,?,?,?)").run(1,"Direct",key,"[]");
+  db.prepare("INSERT INTO managed_articles VALUES(?,?,?,?)").run(2,"Gallery",null,JSON.stringify([{url:"/media/"+key}]));
+  db.prepare("INSERT INTO managed_articles VALUES(?,?,?,?)").run(3,"Not equal",key+"x","[]");
+  db.prepare("INSERT INTO media_assets VALUES(?,?)").run("private",key);
+  const adapter={prepare(sql){return {bind(...args){return {sql,args}}}},async batch(statements){return statements.map(({sql,args})=>({results:db.prepare(sql).all(...args)}));}};
+  const result=await findAdminMediaUsage(adapter,key);
+  assert.deepEqual(result.items.map(x=>x.id).sort(),["1","2"]);assert.equal(result.truncated,false);db.close();
+});

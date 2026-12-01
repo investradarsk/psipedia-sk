@@ -44,7 +44,7 @@ export async function GET(request:Request){
     const db=await database();const p=new URL(request.url).searchParams;
     if(p.has("usage")){const key=mediaKey(p.get("usage"));await itemExists(db,key);return reply(await findAdminMediaUsage(db,key));}
     const gallery=p.get("gallery")||"";const q=(p.get("q")||"").trim().slice(0,160);
-    const mime=p.get("mime")||"";const archived=p.get("archived")==="1";
+    const shape=p.get("shape")||"";const mime=p.get("mime")||"";const archived=p.get("archived")==="1";
     const offset=Math.min(100000,Math.max(0,Math.floor(Number(p.get("offset"))||0)));
     const from=p.get("from")||"";const to=p.get("to")||"";
     const conditions=[archived?"i.archived_at IS NOT NULL":"i.archived_at IS NULL"];
@@ -52,6 +52,10 @@ export async function GET(request:Request){
     if(gallery){conditions.push("EXISTS (SELECT 1 FROM admin_media_library_members m WHERE m.object_key=i.object_key AND m.gallery_id=?)");args.push(gallery);}
     if(q){conditions.push("(instr(lower(i.filename),lower(?))>0 OR instr(lower(i.title),lower(?))>0 OR instr(lower(i.alt_text),lower(?))>0)");args.push(q,q,q);}
     if(mime){conditions.push("i.mime_type=?");args.push(mime);}
+    if(shape==="landscape")conditions.push("i.width>i.height");
+    else if(shape==="portrait")conditions.push("i.height>i.width");
+    else if(shape==="square")conditions.push("i.width=i.height");
+    else if(shape==="unknown")conditions.push("(i.width IS NULL OR i.height IS NULL)");
     if(/^\d{4}-\d{2}-\d{2}$/.test(from)){conditions.push("i.uploaded_at>=?");args.push(from);}
     if(/^\d{4}-\d{2}-\d{2}$/.test(to)){conditions.push("substr(i.uploaded_at,1,10)<=?");args.push(to);}
     const where=conditions.join(" AND ");

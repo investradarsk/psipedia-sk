@@ -30,7 +30,8 @@ export function inventoryMediaObject(object: R2Object) {
   if (declared && declared !== identity.mime) return null;
   const filename = object.customMetadata?.originalName?.replace(/[\r\n]/g, "").trim().slice(0,160)
     || object.key.split("/").pop()!;
-  return { ...identity, filename, size: object.size, uploadedAt: object.uploaded.toISOString() };
+  const sha256=object.customMetadata?.sha256;
+  return { ...identity, filename, size: object.size, uploadedAt: object.uploaded.toISOString(), ...(sha256&&/^[a-f0-9]{64}$/.test(sha256)?{sha256}:{}) };
 }
 
 /** A bounded, resumable import. Existing metadata, archived state and gallery

@@ -27,3 +27,10 @@ The bounded import helper inventories only existing canonical folder/year/file r
 
 ## Step 3/4
 Shared picker in single image, Uppy URL galleries, article blocks, breed gallery, editorial authors, section visuals, Facebook post and graphic editor. Device uploads are unchanged. Existing selection verifies active catalogue and R2 object on server before applying the existing editor state; no implicit save or publish. For legacy folder-specific validators (directory/help/breeds/section-visuals/Facebook), a deterministic derived object may be required across folders. Same source+target reuses that object; ordinary references reuse original key. Canvas downloads bytes only for actual editing. Logical deletion remains non-destructive; existing old-key cleanup skips known shared public image keys, including before initial inventory. Remaining: full usage/legacy audit and validation, dimensions, content dedup, crop UI and production migration. No live changes.
+
+## Step 4/4 — final functional additions
+- Legacy safe raster path shapes within existing public namespaces are indexed; private/candidate segments and compatibility copies are excluded. External/static assets are not imported as R2 files. Existing remote and static URLs remain intact.
+- New uploads carry SHA-256, with byte-identical active item reuse for direct library uploads; historical images without a hash are not deduplicated and are never deleted automatically. Concurrent uploads are not guaranteed to deduplicate atomically.
+- Read-only direct usage candidates across known canonical content tables; excludes private records, compatibility copies and external sites. No physical deletion based on this report.
+- Dimensions can be read explicitly from original image, orientation filter uses measured dimensions. Simple centered crop, 90° rotations and max-side resize create a new file without changing existing URLs.
+- Production remains untouched until authorized owner-only 0186 rollout, main deploy, live inventory and browser acceptance. CI fixes do not remove or bypass tests.
