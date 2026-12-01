@@ -379,14 +379,35 @@ export function AdminFacebookGraphicEditor({
   },[future,settings]);
   useEffect(()=>{
     function handle(event:KeyboardEvent){
-      if(selectedTemplate==="profile"||!(event.ctrlKey||event.metaKey)||event.altKey)return;
+      if(selectedTemplate==="profile"||busy||event.altKey)return;
       const target=event.target;
       if(target instanceof HTMLElement&&target.closest("input,textarea,select,[contenteditable=true]"))return;
-      if(event.key.toLowerCase()==="z"){event.preventDefault();if(event.shiftKey)redo();else undo();}
-      else if(event.key.toLowerCase()==="y"){event.preventDefault();redo();}
+      const modifier=event.ctrlKey||event.metaKey;
+      if(modifier&&event.key.toLowerCase()==="z"){event.preventDefault();if(event.shiftKey)redo();else undo();}
+      else if(modifier&&event.key.toLowerCase()==="y"){event.preventDefault();redo();}
+      else if((modifier&&event.key.toLowerCase()==="d")||(!modifier&&event.key==="Delete")){
+        const duplicate=modifier;
+        if(tool==="shapes"&&shape&&!shape.locked&&!shape.hidden){
+          event.preventDefault();
+          if(duplicate){
+            const id:GraphicShapeId=`shape:${crypto.randomUUID()}`;
+            changeSettings({...settings,shapes:[...(settings.shapes??[]),{...shape,id,x:Math.min(100,shape.x+3),y:Math.min(100,shape.y+3)}],layerOrder:[...settings.layerOrder,id]});setSelectedShape(id);
+          }else{
+            changeSettings({...settings,shapes:(settings.shapes??[]).filter(item=>item.id!==shape.id),layerOrder:settings.layerOrder.filter(part=>part!==shape.id)});setSelectedShape(null);
+          }
+        }else if(tool==="text"&&extra&&!extra.locked&&!extra.hidden){
+          event.preventDefault();
+          if(duplicate){
+            const id:ExtraTextId=`text:${crypto.randomUUID()}`;
+            changeSettings({...settings,extraTexts:[...settings.extraTexts,{...extra,id,x:Math.min(100,extra.x+4),y:Math.min(100,extra.y+4)}],layerOrder:[...settings.layerOrder,id]});setSelectedExtra(id);
+          }else{
+            changeSettings({...settings,extraTexts:settings.extraTexts.filter(item=>item.id!==extra.id),layerOrder:settings.layerOrder.filter(part=>part!==extra.id)});setSelectedExtra(null);
+          }
+        }
+      }
     }
     window.addEventListener("keydown",handle);return()=>window.removeEventListener("keydown",handle);
-  },[selectedTemplate,undo,redo]);
+  },[selectedTemplate,busy,undo,redo,tool,shape,extra,settings,changeSettings]);
 
   const onDrop = useCallback((accepted: File[], rejected: { errors: { message: string }[] }[]) => {
     if (rejected.length) { setError("Použi fotografiu JPG, PNG alebo WebP do 8 MB."); return; }
@@ -512,7 +533,7 @@ export function AdminFacebookGraphicEditor({
   const togglePreview=()=>setFullPreview(value=>!value);
   return <section className={styles.editor} aria-label="Grafický editor Facebook obrázkov" data-admin-content-module="facebook-graphic-editor">
     <div className={styles.top}>
-      <div><h3>Grafický editor Psipedia</h3><p>Všetky šablóny sú dostupné pre každý príspevok. Vyberáš si sám.</p></div>
+      <div><h3>Grafický editor Psipedia</h3><p>Všetky šablóny sú dostupné pre každý príspevok. Vyberáš si sám. Ctrl/⌘+D duplikuje vybraný prvok, Delete ho odstráni.</p></div>
       <div className={styles.workspaceActions}>
         {selectedTemplate!=="profile"&&<>
           <button type="button" onClick={undo} disabled={busy||!past.length} aria-label="Späť o krok">↶ Späť</button>
@@ -524,11 +545,11 @@ export function AdminFacebookGraphicEditor({
     <div className={styles.layout} data-admin-graphic-layout>
       <nav className={styles.toolRail} aria-label="Nástroje grafického editora">
         {([{id:"templates",label:"Šablóny",icon:"▦"},{id:"photo",label:"Fotografia",icon:"▧"},{id:"text",label:"Text",icon:"T"},{id:"shapes",label:"Prvky",icon:"◇"},{id:"background",label:"Pozadie",icon:"◐"},{id:"logo",label:"Logo",icon:"◇"},{id:"layers",label:"Vrstvy",icon:"▤"}] as const).filter(item=>selectedTemplate!=="profile"||!["background","layers","shapes"].includes(item.id)).map(item=>
-          <button key={item.id} type="button" aria-pressed={tool===item.id} disabled={busy}
+          <button key={item.id} type="button" aria-pressed={tool===item.id} disabled={busy||!projectReady}
             onClick={()=>setTool(item.id)}><span aria-hidden="true">{item.icon}</span>{item.label}</button>)}
       </nav>
       <div className={styles.controls} data-admin-graphic-controls data-tool={tool}>
-        <fieldset disabled={busy} data-panel="templates">
+        <fieldset disabled={busy||!projectReady} data-panel="templates">
           <legend>1. Vyber šablónu</legend>
           <div className={styles.templateGrid}>{TEMPLATES.map(item =>
             <button key={item.id} type="button" className={selectedTemplate === item.id ? styles.selected : ""}
@@ -558,7 +579,7 @@ export function AdminFacebookGraphicEditor({
             <label className={styles.check}><input type="checkbox" checked={settings.showBrand} onChange={e => set("showBrand", e.target.checked)} />Zobraziť logo Psipedia</label>
           </div>}
         </fieldset>
-        {selectedTemplate==="profile"&&<fieldset disabled={busy} data-panel="text">
+        {selectedTemplate==="profile"&&<fieldset disabled={busy||!projectReady} data-panel="text">
           <legend>2. Údaje predstavovaného profilu</legend>
           <p className={styles.hint}>Názov, kategória a hlavný obrázok sa načítajú z vybraného profilu. Údaje môžeš upraviť.</p>
           <label>Kategória<input type="text" maxLength={80} value={profileCategory}
@@ -578,7 +599,7 @@ export function AdminFacebookGraphicEditor({
           </div>
           <p className={styles.hint}>Ak hlavný obrázok profilu chýba, nahraj ho ručne. Úpravy sa použijú iba v tomto obrázku. Výstup: 1080 × 1350 px.</p>
         </fieldset>}
-        {selectedTemplate==="profile"&&<fieldset disabled={busy} data-panel="logo">
+        {selectedTemplate==="profile"&&<fieldset disabled={busy||!projectReady} data-panel="logo">
           <legend>3. Voľná úprava prvkov</legend>
           <p className={styles.hint}>Ťukni na prvok v náhľade a potiahni ho prstom alebo myšou. Rohy menia veľkosť; dvoma prstami môžeš zväčšovať aj posúvať.</p>
           <div className={styles.profileParts}>
@@ -620,7 +641,7 @@ export function AdminFacebookGraphicEditor({
           </div>
           <p className={styles.hint}>Rozloženie sa ukladá len do tohto prehliadača. Každý ďalší profil ho môže použiť ako základ.</p>
         </fieldset>}
-        {selectedTemplate==="profile"&&<fieldset disabled={busy} data-panel="photo">
+        {selectedTemplate==="profile"&&<fieldset disabled={busy||!projectReady} data-panel="photo">
           <legend>4. Výrez a tvar obrázka</legend>
           <label>Tvar zobrazenia
             <select value={profileOptions.shape}
@@ -668,7 +689,7 @@ export function AdminFacebookGraphicEditor({
           </label>
           <p className={styles.hint}>Odstránenie sa týka len bielej oblasti spojenej s okrajom. Pôvodný obrázok zostáva nedotknutý a zmenu môžeš kedykoľvek vypnúť.</p>
         </fieldset>}
-        {selectedTemplate!=="profile"&&<fieldset disabled={busy} data-panel="photo">
+        {selectedTemplate!=="profile"&&<fieldset disabled={busy||!projectReady} data-panel="photo">
           <legend>2. Fotografia z článku/profilu alebo vlastná</legend>
           <div {...getRootProps({ className: styles.dropzone })}>
             <input {...getInputProps()} aria-label="Fotografia do grafiky" />
@@ -682,7 +703,7 @@ export function AdminFacebookGraphicEditor({
             <label>Posun fotografie zvisle <input type="range" min="-100" max="100" value={settings.photoY} onChange={e => set("photoY", Number(e.target.value))} /></label>
           </div>
         </fieldset>}
-        {selectedTemplate!=="profile"&&<fieldset disabled={busy} data-panel="text">
+        {selectedTemplate!=="profile"&&<fieldset disabled={busy||!projectReady} data-panel="text">
           <legend>Text a formát</legend>
           <div className={styles.profileTools}>
             <button type="button" aria-pressed={!extra} onClick={()=>setSelectedExtra(null)}>Hlavný nadpis</button>
@@ -740,7 +761,7 @@ export function AdminFacebookGraphicEditor({
           <TextAppearanceControls allowTemplate value={{...DEFAULT_TEXT_APPEARANCE,background:"template",spacing:-0.9,lineHeight:settings.lineHeight,decoration:settings.headlineDecoration,...settings.headlineAppearance}} onChange={patch=>set("headlineAppearance",{...settings.headlineAppearance,...patch})}/>
           </>}
         </fieldset>}
-        {selectedTemplate!=="profile"&&<fieldset disabled={busy} data-panel="shapes">
+        {selectedTemplate!=="profile"&&<fieldset disabled={busy||!projectReady} data-panel="shapes">
           <legend>Grafické prvky</legend>
           <div className={styles.shapeGrid}>{SHAPE_OPTIONS.map(option=><button type="button" key={option.kind} onClick={()=>addShape(option.kind)}><span aria-hidden="true">{option.icon}</span>{option.label}</button>)}</div>
           <p className={styles.hint}>Prvky sú nezávislé od textu. Potiahni ich v náhľade, zmeň rozmery úchytmi alebo ich otoč. V paneli Vrstvy ich môžeš presunúť za text.</p>
@@ -769,7 +790,7 @@ export function AdminFacebookGraphicEditor({
             </div>
           </>}
         </fieldset>}
-        {selectedTemplate!=="profile"&&<fieldset disabled={busy} data-panel="background">
+        {selectedTemplate!=="profile"&&<fieldset disabled={busy||!projectReady} data-panel="background">
           <legend>Vzhľad fotografie</legend>
           <label>Zobrazenie obrázka
             <select value={settings.photoFit} onChange={e=>set("photoFit",e.target.value as Settings["photoFit"])}>
@@ -779,7 +800,7 @@ export function AdminFacebookGraphicEditor({
           </label>
           <label>Intenzita stmavenia · {settings.overlay}% <input type="range" min="0" max="95" value={settings.overlay} onChange={e=>set("overlay",Number(e.target.value))}/></label>
         </fieldset>}
-        {selectedTemplate!=="profile"&&<fieldset disabled={busy} data-panel="logo">
+        {selectedTemplate!=="profile"&&<fieldset disabled={busy||!projectReady} data-panel="logo">
           <legend>4. Logo Psipedia · voľná pozícia</legend>
           <p className={styles.hint}>Vyber jeden z troch variantov rovnakého loga. Potiahni ho priamo v náhľade prstom alebo myšou na ľubovoľné miesto.</p>
           <div className={styles.logoStyles}>
@@ -813,7 +834,7 @@ export function AdminFacebookGraphicEditor({
           <label>Priehľadnosť loga · {settings.logoOpacity}% <input type="range" min="10" max="100" value={settings.logoOpacity} onChange={e=>set("logoOpacity",Number(e.target.value))}/></label>
           <p className={styles.hint}>Logo ostáva v bezpečných okrajoch. Môžeš ho tiež úplne vypnúť v nastaveniach nadpisu.</p>
         </fieldset>}
-        {selectedTemplate!=="profile"&&<fieldset disabled={busy} data-panel="layers">
+        {selectedTemplate!=="profile"&&<fieldset disabled={busy||!projectReady} data-panel="layers">
           <legend>Vrstvy grafiky</legend>
           <p className={styles.hint}>Najvyššia vrstva je vpredu. Fotografia zostáva v pozadí.</p>
           {[...settings.layerOrder].reverse().map((part,index)=>{
