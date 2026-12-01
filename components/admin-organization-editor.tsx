@@ -179,6 +179,7 @@ export function AdminOrganizationEditor({
     const addressChanged = submittedAddressSnapshot !== savedAddressSnapshot;
     let savingAddress = false;
     let organizationSaved = false;
+    let addressGeoPending = false;
     // Only server-rendered heading/public link depend on identity fields.
     // Description, contacts, media and address are already reconciled locally.
     let serverIdentityChanged = false;
@@ -213,7 +214,7 @@ export function AdminOrganizationEditor({
           const savedAddress=organizationAddressDraftFromLocation(null,body.item.combinedLocation);
           setSavedAddressSnapshot(JSON.stringify(savedAddress));
           setAddressDraft(current=>JSON.stringify(current)===submittedAddressSnapshot?savedAddress:current);
-          if(body.item.addressGeoPending)setError("Adresa je uložená, mapové údaje ešte čakajú na aktualizáciu.");
+          addressGeoPending = body.item.addressGeoPending === true;
         }
         organizationSaved = true;
       setSyncRevision(v=>v+1);
@@ -256,8 +257,10 @@ export function AdminOrganizationEditor({
         router.replace(`/admin/organizacie/${organizationId}`);
         return;
       }
-      setMessage(addressChanged ? (organizationSaved ? "Údaje organizácie aj adresa sú uložené." : "Adresa organizácie je uložená.") : organizationSaved
-        ? "Údaje organizácie sú uložené." : "Žiadne neuložené zmeny.");
+      const savedMessage = addressChanged ? (organizationSaved ? "Údaje organizácie aj adresa sú uložené." : "Adresa organizácie je uložená.") : organizationSaved
+        ? "Údaje organizácie sú uložené." : "Žiadne neuložené zmeny.";
+      // A committed address is a successful save even if derived map data needs reconciliation.
+      setMessage(savedMessage + (addressGeoPending ? " Upozornenie: mapové údaje ešte čakajú na aktualizáciu." : ""));
       // The server heading and public-profile link only need a fresh RSC
       // payload when canonical name/slug changed. All other writes already
       // reconcile local form/location snapshots from their API responses.
