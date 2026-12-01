@@ -50,7 +50,8 @@ jobs:
           for(const row of m.canonicalMappings){
             const s=sources.get(row.dataSourceId);
             const p=s.properties[row.name];
-            const optionsOk=!row.options||p?.type==="select"&&row.options.length===p.select.options.length&&row.options.every(o=>p.select.options.some(v=>v.name===o.name&&v.id===o.id));
+            const liveOptions=p?.type==="select"?p.select.options:p?.type==="multi_select"?p.multi_select.options:null;
+            const optionsOk=!row.options||!!liveOptions&&row.options.length===liveOptions.length&&row.options.every(o=>liveOptions.some(v=>v.name===o.name&&v.id===o.id));
             if(s.id!==row.dataSourceId||!p||norm(p.id)!==norm(row.notionPropertyId)||p.type!==row.expectedType||p.type!==row.actualType||!optionsOk){
               console.log("STEP4_ID_MISMATCH "+JSON.stringify({field:row.adminFieldId,expectedId:row.notionPropertyId,actualId:p?.id,expectedType:row.expectedType,actualType:p?.type,optionsOk,actualOptions:p?.select?.options?.map(o=>({id:o.id,name:o.name}))}));
               errors++;
