@@ -21,7 +21,7 @@ export function AdminMediaLibrary(){
   const [gallery,setGallery]=useState("");const [q,setQ]=useState("");const [mime,setMime]=useState("");
   const [from,setFrom]=useState("");const [to,setTo]=useState("");const [archived,setArchived]=useState(false);
   const [offset,setOffset]=useState(0);const [revision,setRevision]=useState(0);
-  const [loading,setLoading]=useState(true);const [busy,setBusy]=useState(false);
+  const [loading,setLoading]=useState(true);const [importing,setImporting]=useState(false);const [loadFailed,setLoadFailed]=useState(false);const [busy,setBusy]=useState(false);
   const [error,setError]=useState("");const [notice,setNotice]=useState("");
   const [name,setName]=useState("");const [target,setTarget]=useState("");
   const [selected,setSelected]=useState<string[]>([]);const [detail,setDetail]=useState<Item|null>(null);
@@ -33,8 +33,8 @@ export function AdminMediaLibrary(){
       const params=new URLSearchParams({gallery,q,mime,from,to,archived:archived?"1":"0",offset:String(offset)});
       fetch("/api/admin/media-library?"+params,{cache:"no-store",signal:controller.signal})
         .then(async r=>{const body=await r.json();if(!r.ok)throw new Error(body.error||"Načítanie zlyhalo.");return body as Catalogue;})
-        .then(body=>{if(!controller.signal.aborted)setData(body);})
-        .catch(e=>{if(!controller.signal.aborted)setError(errorText(e));})
+        .then(body=>{if(!controller.signal.aborted){setData(body);setLoadFailed(false);}})
+        .catch(e=>{if(!controller.signal.aborted){setError(errorText(e));setLoadFailed(true);setData(empty);}})
         .finally(()=>{if(!controller.signal.aborted)setLoading(false);});
     },180);
     return()=>{clearTimeout(timer);controller.abort();};
@@ -61,7 +61,8 @@ export function AdminMediaLibrary(){
     });
   }
   async function importExisting(){
-    await perform(async()=>{
+    setImporting(true);
+    try{await perform(async()=>{
       stopImport.current=false;let scanned=0,inserted=0;
       for(const prefix of prefixes){
         let cursor:string|null=null;
@@ -74,15 +75,15 @@ export function AdminMediaLibrary(){
         }while(cursor);
       }
       setNotice("Import dokončený. Skontrolované "+scanned+", nové "+inserted+".");
-    });
+    });}finally{setImporting(false);}
   }
   const active=data.galleries.find(g=>g.id===gallery);
-  const disabled=busy||loading;
+  const disabled=busy||loading||loadFailed;
   return <section className={styles.library} aria-label="Knižnica médií">
     <div className={styles.toolbar}>
-      <AdminGalleryDropzone label="Nahrať fotografie" onFiles={upload} busy={busy} disabled={loading||archived} maxFiles={20} onRejected={setError}/>
+      <AdminGalleryDropzone label="Nahrať fotografie" onFiles={upload} busy={busy} disabled={loading||archived||loadFailed} maxFiles={20} onRejected={setError}/>
       <button type="button" onClick={()=>void importExisting()} disabled={disabled}>Načítať existujúce z R2</button>
-      {busy&&<button type="button" onClick={()=>{stopImport.current=true;}}>Zastaviť import</button>}
+      {importing&&<button type="button" onClick={()=>{stopImport.current=true;}}>Zastaviť import</button>}
       <button type="button" onClick={()=>{resetPage();refresh();}} disabled={busy}>Obnoviť</button>
     </div>
     {notice&&<p role="status" className={styles.notice}>{notice}</p>}
@@ -103,7 +104,7 @@ export function AdminMediaLibrary(){
           <button type="button" disabled={disabled} onClick={()=>{if(window.confirm("Odstrániť galériu? Fotografie zostanú v knižnici."))void perform(async()=>{await command({action:"delete-gallery",id:active.id});chooseGallery("");});}}>Odstrániť galériu</button>
         </div>}
       </aside>
-      <main className={styles.content}>
+      <div className={styles.content}>
         <h2>{archived?"Kôš":active?.name||"Všetky médiá"}</h2>
         <div className={styles.filters}>
           <label>Hľadať<input value={q} placeholder="Názov alebo ALT" onChange={e=>{setQ(e.target.value);resetPage();}}/></label>
@@ -134,7 +135,7 @@ export function AdminMediaLibrary(){
           <span>{data.total?Math.min(offset+1,data.total):0}–{Math.min(offset+48,data.total)} / {data.total}</span>
           <button type="button" disabled={disabled||offset+48>=data.total} onClick={()=>{setOffset(offset+48);setSelected([]);setDetail(null);}}>Ďalšia</button>
         </div>
-      </main>
+      </div>
       {detail&&<aside className={styles.detail} aria-label="Detail fotografie">
         <div className={styles.toolbar}><h2>Detail fotografie</h2><button type="button" onClick={()=>setDetail(null)}>Zavrieť</button></div>
         {/* eslint-disable-next-line @next/next/no-img-element */}

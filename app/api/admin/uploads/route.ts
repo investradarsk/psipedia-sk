@@ -1,5 +1,5 @@
 import { env } from "cloudflare:workers";
-import { inventoryMediaObject, registerAdminMediaObject } from "@/lib/admin-media-library";
+import { adminMediaIdentity, registerAdminMediaObject } from "@/lib/admin-media-library";
 import { requireAdminMutation, unauthorizedAdminResponse } from "@/lib/admin-auth";
 
 import { facebookImageDb, requireFacebookImageSchema, FacebookImageSchemaUnavailable } from "@/lib/facebook-image-store";
@@ -26,12 +26,12 @@ export async function POST(request: Request) {
     const body = await request.arrayBuffer(); if (!body.byteLength) return Response.json({ error: "Vyber obrázok na nahratie." }, { status: 400 }); if (body.byteLength > MAX_FILE_SIZE) return Response.json({ error: "Obrázok môže mať najviac 8 MB." }, { status: 413 });
     const actualType = detectedImageType(new Uint8Array(body)); if (!actualType || actualType !== declaredType) return Response.json({ error: "Obsah súboru nezodpovedá obrázku JPG, PNG, WebP alebo AVIF." }, { status: 415 });
     const extension = ALLOWED_TYPES.get(actualType)!; const originalName = safeFileName(request.headers.get("x-file-name")); const year = new Date().getUTCFullYear(); const key = `${folder}/${year}/${crypto.randomUUID()}.${extension}`;
-    const object = await bucket.put(key, body, { httpMetadata: { contentType: actualType, cacheControl: "public, max-age=31536000, immutable" }, customMetadata: { uploadedBy: user.email, originalName } });
+    await bucket.put(key, body, { httpMetadata: { contentType: actualType, cacheControl: "public, max-age=31536000, immutable" }, customMetadata: { uploadedBy: user.email, originalName } });
     // Catalogue is additive: never break existing uploads before migration or
     // on a transient D1 failure. The inventory can reconcile a missed entry.
     const db = (env as unknown as UploadBindings).DB;
-    if (db && object) {
-      try { const item = inventoryMediaObject(object); if (item) await registerAdminMediaObject(db, item); }
+    if (db) {
+      try { const identity = adminMediaIdentity(key); if (identity) await registerAdminMediaObject(db, {...identity, filename:originalName, size:body.byteLength, uploadedAt:new Date().toISOString()}); }
       catch { console.warn("admin_media_catalogue_registration_deferred"); }
     }
     return Response.json({ imageUrl: `/media/${key}`, imageKey: key, filename: originalName, storedBytes: body.byteLength }, { status: 201 });

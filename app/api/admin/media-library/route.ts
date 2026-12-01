@@ -108,7 +108,8 @@ export async function POST(request:Request){
         const id=value(b.gallery,100,true);await galleryExists(db,id);
         if(!Array.isArray(b.keys)||!b.keys.length||b.keys.length>48)throw new InputError("Vyber 1 až 48 fotografií.");
         const keys=[...new Set(b.keys.map(mediaKey))];
-        for(const key of keys)await itemExists(db,key);
+        const found=await db.prepare("SELECT COUNT(*) AS count FROM admin_media_library_items WHERE object_key IN ("+keys.map(()=>"?").join(",")+")").bind(...keys).first<{count:number}>();
+        if(found?.count!==keys.length)throw new InputError("Niektoré fotografie neexistujú.",404);
         if(b.action==="add"){
           // Preserve existing memberships; append in selection order.
           const statements=keys.map(key=>db.prepare(`INSERT INTO admin_media_library_members(gallery_id,object_key,sort_order)

@@ -37,8 +37,9 @@ export function inventoryMediaObject(object: R2Object) {
  */
 export async function importAdminMediaPage(db: D1Database, bucket: R2Bucket, prefix: AdminMediaPrefix, cursor?: string) {
   if (!ADMIN_MEDIA_PREFIXES.includes(prefix)) throw new Error("Unsupported media prefix");
-  const page = await bucket.list({prefix: prefix + "/", limit: 40, cursor,
-    include: ["httpMetadata", "customMetadata"]});
+  const options = {prefix: prefix + "/", limit: 40, cursor,
+    include: ["httpMetadata", "customMetadata"]};
+  const page = await bucket.list(options);
   let eligible = 0;
   let inserted = 0;
   for (const object of page.objects) {
