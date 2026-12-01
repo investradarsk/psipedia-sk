@@ -1,0 +1,58 @@
+name: Gemini HTTP 402 isolated diagnostic
+on:
+  push:
+    branches: [diagnostic/gemini-http-402-20261201]
+    paths: ['.github/workflows/gemini-http-402-diagnostic.yml']
+  workflow_dispatch:
+permissions: {}
+jobs:
+  diagnose:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Test existing Gemini credential without database access
+        env:
+          GEMINI_KEY: ${{ secrets.GEMINI_AGENT_API_KEY }}
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import json, os, re, urllib.request, urllib.error
+          key = os.environ.get("GEMINI_KEY", "")
+          if not key:
+              raise SystemExit("GEMINI_AGENT_API_KEY unavailable")
+          print("Key suffix:", key[-4:])
+          endpoint = "https://generativelanguage.googleapis.com/v1beta/interactions"
+          def probe(label, payload):
+              request = urllib.request.Request(endpoint, data=json.dumps(payload).encode(),
+                  headers={"x-goog-api-key": key, "Content-Type": "application/json"}, method="POST")
+              try:
+                  with urllib.request.urlopen(request, timeout=100) as response:
+                      print(label, "HTTP", response.status)
+                      return True
+              except urllib.error.HTTPError as error:
+                  print(label, "HTTP", error.code)
+                  raw = error.read(8192).decode("utf-8", errors="replace")
+                  try:
+                      obj = json.loads(raw)
+                      info = obj.get("error", obj)
+                      if not isinstance(info, dict):
+                          info = {"message": str(info)}
+                      safe = {k: info[k] for k in ("code", "status", "message") if k in info}
+                      reasons = [d.get("reason") for d in info.get("details", []) if isinstance(d, dict) and d.get("reason")]
+                      if reasons: safe["reasons"] = reasons
+                      msg = json.dumps(safe, ensure_ascii=False)
+                  except (ValueError, TypeError):
+                      msg = raw[:1000]
+                  msg = msg.replace(key, "[REDACTED]")
+                  msg = re.sub(r"AIza[0-9A-Za-z_-]{20,}", "[REDACTED]", msg)
+                  print("Provider response:", msg.replace("\n", " ")[:2000])
+                  return False
+              except Exception as error:
+                  print(label, "Network error:", type(error).__name__)
+                  return False
+          base = {"model": "gemini-3.8-flash", "input": "Reply only OK."}
+          if not probe("Basic interactions", base):
+              raise SystemExit(1)
+          if not probe("Google Search interactions", {"model": base["model"], "input": "Use Google Search to find the official Google homepage URL. Reply briefly.", "tools": [{"type": "google_search"}]}):
+              raise SystemExit(1)
+          PY
