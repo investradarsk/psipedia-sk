@@ -156,6 +156,7 @@ export function AdminArticleEditor({
   const [authorProfileId, setAuthorProfileId] = useState<number | null | undefined>(article ? article.authorProfileId : undefined);
   const [readingMinutes, setReadingMinutes] = useState(article?.readingMinutes ?? 5);
   const [excerpt, setExcerpt] = useState(article?.excerpt ?? "");
+  const excerptReaderRef = useRef<(() => string) | null>(null);
   const [socialCaption,setSocialCaption] = useState(article?.socialCaption ?? "");
   const savedFacebookContent = useRef({caption:article?.socialCaption??"",title:article?.title??"",imageKey:article?.imageKey??""});
   const savedArticleRef = useRef<ManagedArticle | null>(article ?? null);
@@ -584,7 +585,7 @@ export function AdminArticleEditor({
       author,
       authorProfileId: currentArticle && authorProfileId === currentArticle.authorProfileId && author === currentArticle.author ? undefined : authorProfileId,
       readingMinutes,
-      excerpt,
+      excerpt: excerptReaderRef.current?.() ?? excerpt,
       intro,
       introRichText,
       takeaway,
@@ -1286,7 +1287,7 @@ export function AdminArticleEditor({
           </div>
           <div className="admin-field">
             <label htmlFor="article-excerpt">Krátky úvod na karte</label>
-            <AdminLexicalTextField id="article-excerpt" rows={3} value={excerpt} onChange={(next) => { setExcerpt(next); setEditorDirty(true); }} placeholder="Jednou až dvomi vetami vysvetli, čo čitateľ v článku nájde." required ariaLabel="Krátky úvod na karte" />
+            <AdminLexicalTextField id="article-excerpt" rows={3} value={excerpt} valueReaderRef={excerptReaderRef} onChange={(next) => { setExcerpt(next); setEditorDirty(true); }} placeholder="Jednou až dvomi vetami vysvetli, čo čitateľ v článku nájde." required ariaLabel="Krátky úvod na karte" />
             <small>{excerpt.length} znakov · odporúčame 90–180</small>
           </div>
         </section>
