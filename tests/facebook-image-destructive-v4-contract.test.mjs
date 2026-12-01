@@ -55,3 +55,24 @@ test("Facebook graphics offer five Konva layouts and reuse canonical upload",()=
   assert.match(layout,/\.layout\{/);
   assert.match(layout,/@media\(max-width:850px\)/);
 });
+
+
+test("graphic workspace keeps all templates independent of content category",()=>{
+  const editor=readFileSync(new URL("../components/admin-facebook-graphic-editor.tsx",import.meta.url),"utf8");
+  assert.match(editor,/TEMPLATES\.map\(item/);
+  assert.match(editor,/useState<Template>\("gradient"\)/);
+  assert.doesNotMatch(editor,/initialProfileCategory\s*\?\s*"profile"/);
+  assert.match(editor,/setSelectedTemplate\(item\.id\)/);
+});
+
+test("graphic workspace preserves text objects in shared PNG scene and omits editor guides",()=>{
+  const editor=readFileSync(new URL("../components/admin-facebook-graphic-editor.tsx",import.meta.url),"utf8");
+  const canvas=readFileSync(new URL("../components/facebook-konva-canvas.tsx",import.meta.url),"utf8");
+  assert.match(editor,/extraTexts:\s*\[\]/);
+  assert.match(editor,/layerOrder:\s*\["headline","logo"\]/);
+  assert.match(canvas,/for\(const item of settings\.extraTexts\)/);
+  assert.match(canvas,/for\(const part of settings\.layerOrder\)nodes\.get\(part\)\?\.moveToTop\(\)/);
+  assert.match(canvas,/selection\?\.visible\(false\)/);
+  assert.match(canvas,/stage\.toCanvas\(\{pixelRatio:1\}\)/);
+  assert.match(canvas,/dblclick dbltap/);
+});
