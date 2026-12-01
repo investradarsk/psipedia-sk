@@ -1,0 +1,61 @@
+{
+  "status": "partial-step-4-pilot-verified",
+  "step": "4/10",
+  "baseMapping": "docs/notion-profile-v4-step-3-mapping.json",
+  "baseMappingCommit": "c567526bab6cf745a8d5e9099995bc0c89494887",
+  "synchronizationEnabled": false,
+  "productionD1Writes": 0,
+  "workerEvidence": {
+    "mainCommit": "43327929f2ae27976d156a155a9684b36fee470f",
+    "cloudflareSuccessfulBuildId": "761c6a9e-c5dd-4b47-bfbf-25cc0a2bed79",
+    "workerVersionId": "7caa54a8-4b49-4751-8e56-d9bf8c3a89c5",
+    "scope": "Successful production build and main source cron/webhook inspection; no direct Cloudflare traffic-split inspection."
+  },
+  "pilotEvidence": {
+    "commit": "311ae2cf452b97b65360ec8bb7d1724a581726ce",
+    "runId": 46737709776,
+    "jobId": 142965998280,
+    "restBeforeAndAfter": "PASS",
+    "notionConnectorReadback": "PASS (plain text and identical self-link Markdown representations normalized)",
+    "profilesBefore": 6,
+    "profilesAfter": 6,
+    "profileIdsPreserved": 6,
+    "valuesPreserved": 12,
+    "propertyIdsPreserved": 2,
+    "backup": "Verified private Google Drive backup; no content or private link committed."
+  },
+  "appliedMappings": [
+    {
+      "agenda": "eshops",
+      "adminFieldId": "eshops.websiteUrl",
+      "dataSourceId": "24837932-2867-4809-9adb-f3f33ba47339",
+      "notionPropertyId": "vaLu",
+      "name": "Web",
+      "previousType": "url",
+      "actualType": "rich_text",
+      "state": "existing_schema_match",
+      "syncEnabled": false
+    },
+    {
+      "agenda": "eshops",
+      "adminFieldId": "eshops.sourceUrl",
+      "dataSourceId": "24837932-2867-4809-9adb-f3f33ba47339",
+      "notionPropertyId": "yfXP",
+      "name": "Zdroj",
+      "previousType": "url",
+      "actualType": "rich_text",
+      "state": "existing_schema_match",
+      "syncEnabled": false
+    }
+  ],
+  "counts": {
+    "preservedPreviouslyCompatible": 225,
+    "convertedVerified": 2,
+    "remainingConversions": 42,
+    "missingFields": 39,
+    "v3FieldsPending": 163,
+    "created": 0,
+    "deleted": 0
+  },
+  "note": "Apply this verified delta to the immutable step-3 audit. No remaining property has been certified as converted. No runtime registry or step 5 activation."
+}
