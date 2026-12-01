@@ -200,9 +200,9 @@ export function planProfile(agenda,id,properties,now){
       if(clear.length)statements.push(stmt(fieldGroup(clear),'DELETE FROM service_profile_option_choices WHERE profile_id=? AND option_id IN (SELECT value FROM json_each(?))',
         [id,JSON.stringify(clear.map(x=>x.m.field.sql.rowKey.option_id))]));
       if(set.length)statements.push(stmt(fieldGroup(set),'INSERT INTO service_profile_option_choices (profile_id,option_id,choice,version,created_at,updated_at,created_by,updated_by) '+
-        "SELECT ?1,j.key,j.value,(SELECT COALESCE(MAX(COALESCE(next_version,prior_version)),0)+1 FROM service_catalog_admin_change_audit WHERE entity_type='choice' AND profile_id=?1 AND option_id=j.key),?3,?3,?4,?4 FROM json_each(?2) j WHERE 1 "+
+        "SELECT ?,j.key,j.value,(SELECT COALESCE(MAX(COALESCE(next_version,prior_version)),0)+1 FROM service_catalog_admin_change_audit WHERE entity_type='choice' AND profile_id=? AND option_id=j.key),?,?,?,? FROM json_each(?) j WHERE 1 "+
         'ON CONFLICT(profile_id,option_id) DO UPDATE SET choice=excluded.choice,version=service_profile_option_choices.version+1,updated_at=excluded.updated_at,updated_by=excluded.updated_by WHERE service_profile_option_choices.choice<>excluded.choice',
-        [id,JSON.stringify(Object.fromEntries(set.map(x=>[x.m.field.sql.rowKey.option_id,x.value]))),now,ACTOR]));
+        [id,id,now,now,ACTOR,ACTOR,JSON.stringify(Object.fromEntries(set.map(x=>[x.m.field.sql.rowKey.option_id,x.value])))]));
       continue;
     }
     if(['directory_profile_additional_categories','directory_profile_service_texts','directory_profile_qualifications','directory_profile_opening_hours'].includes(table)){
