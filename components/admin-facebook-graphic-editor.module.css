@@ -195,3 +195,5 @@
 .layerRow button[aria-pressed=true],.profileTools button[aria-pressed=true]{background:#dce9df;border-color:#aec6b5}
 .layerRow button:disabled{opacity:.35}
 @media(max-width:480px){.layerRow{grid-template-columns:minmax(0,1fr) repeat(4,30px)}}
+
+@media(min-width:851px){.previewSide[data-format=landscape] .previewFrame{width:min(100%,calc((100dvh - 280px)*1.7763))}.previewFullscreen[data-format=landscape] .previewFrame{width:min(100%,calc((100dvh - 170px)*1.7763))}}
