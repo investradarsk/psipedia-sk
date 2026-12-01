@@ -117,13 +117,13 @@ export function proposedDirectorySqlFilterTarget(
  * Never create a parallel catch-all JSON store for them.
  */
 export const EDITORIAL_CANONICAL_SQL_SCOPES = [
-  {scope:"directory",table:"directory_profiles",notionMapping:"directory_notion_sync"},
-  {scope:"eshops",table:"managed_eshops",notionMapping:"eshop_notion_sync"},
-  {scope:"events",table:"managed_events",notionMapping:"event_notion_sync"},
-  {scope:"help-cases",table:"help_cases",notionMapping:"notion_agenda_sync"},
-  {scope:"organizations",table:"help_organizations",notionMapping:"notion_agenda_sync"},
-  {scope:"adoptions",table:"adoption_dogs",notionMapping:"notion_agenda_sync"},
-  {scope:"lost-found",table:"lost_found_dog_reports",notionMapping:"notion_agenda_sync"},
+  {scope:"directory",table:"directory_profiles"},
+  {scope:"eshops",table:"managed_eshops"},
+  {scope:"events",table:"managed_events"},
+  {scope:"help-cases",table:"help_cases"},
+  {scope:"organizations",table:"help_organizations"},
+  {scope:"adoptions",table:"adoption_dogs"},
+  {scope:"lost-found",table:"lost_found_dog_reports"},
 ] as const;
 
 export const DIRECTORY_ADDITIONAL_CATEGORY_TARGET = relation(

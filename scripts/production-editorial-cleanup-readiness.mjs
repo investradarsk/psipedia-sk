@@ -1,3 +1,4 @@
+// Historical offline fixture only. Production entrypoint retired with profile sync.
 /**
  * Psipedia – SQL unification phase 4/4: fail-closed legacy cleanup assessment.
  *
@@ -221,11 +222,4 @@ async function main() {
   process.stdout.write(JSON.stringify({status:assessment.status,
     destructiveCleanupAllowed:false,blockers:assessment.blockers.length,
     categoryGroups:assessment.summary?.categoryGroups??null})+"\n");
-}
-if (process.argv[1] && resolve(process.argv[1])===fileURLToPath(import.meta.url)) {
-  main().catch(error=>{
-    console.error("EDITORIAL_CLEANUP_GATE_FAILED",
-      error instanceof Error?error.message:"UNEXPECTED");
-    process.exitCode=1;
-  });
 }

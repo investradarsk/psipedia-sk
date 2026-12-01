@@ -1,3 +1,4 @@
+// Historical offline fixture only. Production entrypoint retired with profile sync.
 /**
  * Phase 1: a single production D1 inventory for directory (including e-shops
  * and Services V3), events and all five help agendas.
@@ -427,10 +428,4 @@ async function main() {
   } finally {
     await rm(temporary,{recursive:true,force:true});
   }
-}
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  main().catch(error => {
-    console.error(error instanceof Error ? error.message : "EDITORIAL_STORAGE_AUDIT_FAILED");
-    process.exitCode=1;
-  });
 }

@@ -42,7 +42,7 @@ export async function AdminPartnerReviewStatus({entityType,entityId}:{
       <div>Správca: <Link href={`/admin/partners/accounts/${owner.accountId}`}>{owner.email}</Link></div>
       <div>Prístup od: {skDate(owner.grantedAt)}</div>
       {owner.accountStatus!=="ACTIVE"&&<div>Stav účtu: {owner.accountStatus}</div>}
-      <div>Synchronizácia s Notionom je uzamknutá v oboch smeroch.</div>
+      <div>Záznam sa upravuje cez Admin a partnerský účet.</div>
       <small>Po odobratí partnera zostane Odkontrolované zapnuté, kým ho ručne nezrušíš.</small>
     </div>}
   </div>;

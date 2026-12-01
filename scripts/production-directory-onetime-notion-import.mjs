@@ -1,4 +1,4 @@
-#!/usr/bin/env node
+// Historical offline fixture only. Production entrypoint retired with profile sync.
 /** Single owner-dispatched Notion -> SQL import. Legacy JSON is never the editorial source. */
 import { spawnSync } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -609,10 +609,3 @@ async function run(){
   report("POSTFLIGHT",{needsFinalSqlReadCutover:true,
     note:"No Notion write and no legacy JSON content source; unresolved protected profiles preserved"});
 }
-if(process.argv[1] && resolve(process.argv[1])===fileURLToPath(import.meta.url)) run().catch(error=>{
-  const code=error instanceof Error&&/^NOTION_D1_IMPORT_[A-Z_]+$/.test(error.message)
-    ?error.message:"NOTION_D1_IMPORT_FAILED";
-  if(stage!=="FAILED_PARTIAL")report("FAILED",{error:code});
-  console.error(JSON.stringify({phase:"FAILED",stage,error:code,imported:counts.imported}));
-  process.exitCode=1;
-});

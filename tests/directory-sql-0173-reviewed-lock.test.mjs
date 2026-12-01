@@ -4,7 +4,6 @@ import { DatabaseSync } from "node:sqlite";
 import { readFileSync } from "node:fs";
 import { directory0173ReviewCasGuardStatement } from "../lib/directory-0173-review-state-sql.ts";
 import { partnerDirectoryReviewLockStatement } from "../lib/partner-directory-review-sql.ts";
-import { directoryReviewLockedFromProjection } from "../lib/directory-reviewed-sync-lock.ts";
 
 const load = path => readFileSync(new URL("../" + path, import.meta.url), "utf8");
 
@@ -97,26 +96,6 @@ test("Admin review CAS guard rejects a stale canonical revision", () => {
     f.sqlite.prepare("UPDATE directory_profiles SET updated_at='T2' WHERE id=1").run();
     assert.equal(f.sqlite.prepare(guard.sql).get().cas_accepted,1);
   } finally { f.sqlite.close(); }
-});
-
-test("Notion review lock is based on SQL status, active partner and deletion", () => {
-  assert.equal(directoryReviewLockedFromProjection(null),true);
-  assert.equal(directoryReviewLockedFromProjection({
-    status:"published",sql_reviewed_at:null,sql_unlock_pending:0,
-    partner_active:0,deletion_pending:0,
-  }),false);
-  assert.equal(directoryReviewLockedFromProjection({
-    status:"published",sql_reviewed_at:"T2",sql_unlock_pending:0,
-    partner_active:0,deletion_pending:0,
-  }),true);
-  assert.equal(directoryReviewLockedFromProjection({
-    status:"published",sql_reviewed_at:null,sql_unlock_pending:1,
-    partner_active:0,deletion_pending:0,
-  }),true);
-  assert.equal(directoryReviewLockedFromProjection({
-    status:"published",sql_reviewed_at:null,sql_unlock_pending:0,
-    partner_active:1,deletion_pending:0,
-  }),true);
 });
 
 test("Admin review and partner review write no old JSON or wholesale profile data", () => {

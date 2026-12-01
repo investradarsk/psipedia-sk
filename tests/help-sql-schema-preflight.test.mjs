@@ -107,3 +107,13 @@ test("Help schema preflight refuses inaccessible or malformed database results",
   await assert.rejects(() => inspectHelpSqlSchema(null), /HELP_SQL_SCHEMA_DATABASE_UNAVAILABLE/);
   await assert.rejects(() => inspectHelpSqlSchema({ prepare: () => ({ all: async () => ({}) }) }), /HELP_SQL_SCHEMA_UNREADABLE/);
 });
+
+
+test("current Help schema is independent of retired Notion profile mappings", async () => {
+  const f = sqliteFixture();
+  try {
+    assert.equal(Object.hasOwn(HELP_SQL_REQUIRED_COLUMNS, "notion_agenda_sync"), false);
+    assert.equal((await inspectHelpSqlSchema(f.database)).ready, true);
+    assert.ok(f.queries.every(sql => !sql.includes("notion_agenda_sync")));
+  } finally { f.sqlite.close(); }
+});

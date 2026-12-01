@@ -100,15 +100,12 @@ export function AdminBreedDashboard({ initialBreeds }: { initialBreeds: ManagedB
       });
       const answer = await response.json() as {
         error?: string; breed?: { intro: string; updatedAt: string };
-        notionEditorialWriteback?: { status: string };
       };
       if (!response.ok || !answer.breed) throw new Error(answer.error || "Úvod sa nepodarilo uložiť.");
       setBreeds(current => current.map(item => item.id === draft.id
         ? { ...item, intro: answer.breed!.intro, updatedAt: answer.breed!.updatedAt } : item));
       setInlineDraft(null);
-      setMessage(answer.notionEditorialWriteback?.status === "blocked"
-        ? "Úvod bol uložený. Synchronizácia s Notion si vyžaduje kontrolu."
-        : "Úvod plemena bol uložený.");
+      setMessage("Úvod plemena bol uložený.");
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Rýchlu úpravu sa nepodarilo uložiť.");
     } finally {

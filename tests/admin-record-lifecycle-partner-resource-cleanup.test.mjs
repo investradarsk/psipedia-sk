@@ -59,7 +59,7 @@ function fixture() {
   runInNewContext(transpiled,{
     exports,Date,JSON,
     specs:{directory:{table:"directory_profiles",draft:"draft",agenda:"directory"}},
-    syncMappings:{directory:{table:"directory_notion_sync",entity:"directory_profile_id"}},
+    syncMappings:{breeds:{table:"breed_notion_sync",entity:"breed_id"},articles:{table:"article_notion_sync",entity:"article_id"}},
   });
   return {sql,run:()=>exports.run(db,"directory",2,[]),close:()=>sql.close()};
 }

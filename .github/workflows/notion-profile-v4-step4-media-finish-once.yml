@@ -1,0 +1,74 @@
+name: Notion profile V4 step 4 final schema verification (read-only)
+on:
+  pull_request:
+    types: [synchronize]
+    branches: [main]
+    paths:
+      - '.github/workflows/notion-profile-v4-step4-media-finish-once.yml'
+permissions:
+  contents: read
+jobs:
+  finish:
+    if: github.repository == 'investradarsk/psipedia-sk' && github.event.pull_request.number == 1646 && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'notion-profile-sync-v4-cleanup'
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Verify live Notion property IDs and types (no writes)
+        env:
+          NOTION_SCHEMA_TOKEN: ${{ secrets.NOTION_API_TOKEN }}
+          NOTION_SCHEMA_FALLBACK_TOKEN: ${{ secrets.GEMINI_AGENT_NOTION_TOKEN }}
+        run: |
+          node --input-type=module <<'JS'
+          import fs from "node:fs";
+          const m=JSON.parse(fs.readFileSync("docs/notion-profile-v4-step-4-mapping.json","utf8"));
+          const tokens=[...new Set([process.env.NOTION_SCHEMA_TOKEN,process.env.NOTION_SCHEMA_FALLBACK_TOKEN].filter(Boolean))];
+          const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+          async function get(path){
+            for(const token of tokens){
+              for(let i=0;i<5;i++){
+                const r=await fetch("https://api.notion.com/v1"+path,{method:"GET",headers:{Authorization:"Bearer "+token,"Notion-Version":"2025-09-03"},signal:AbortSignal.timeout(60000)});
+                if(r.status===429){await sleep(Math.max(1000,Math.min(30000,Number(r.headers.get("retry-after")||1)*1000)));continue;}
+                if([401,403,404].includes(r.status))break;
+                if(!r.ok)throw Error("NOTION_HTTP_"+r.status);
+                return r.json();
+              }
+            }
+            throw Error("NOTION_ACCESS_UNAVAILABLE");
+          }
+          if(m.canonicalMappings.length!==471||new Set(m.canonicalMappings.map(x=>x.adminFieldId)).size!==471)throw Error("CANONICAL_COUNT_MISMATCH");
+          const sources=new Map();
+          for(const row of m.canonicalMappings){
+            if(!sources.has(row.dataSourceId))sources.set(row.dataSourceId,await get("/data_sources/"+row.dataSourceId));
+          }
+          let count=0,errors=0;
+          const norm=id=>decodeURIComponent(id);
+          for(const row of m.canonicalMappings){
+            const s=sources.get(row.dataSourceId);
+            const p=s.properties[row.name];
+            const liveOptions=p?.type==="select"?p.select.options:p?.type==="multi_select"?p.multi_select.options:null;
+            const optionsOk=!row.options||!!liveOptions&&row.options.length===liveOptions.length&&row.options.every(o=>liveOptions.some(v=>v.name===o.name&&v.id===o.id));
+            if(s.id!==row.dataSourceId||!p||norm(p.id)!==norm(row.notionPropertyId)||p.type!==row.expectedType||p.type!==row.actualType||!optionsOk){
+              console.log("STEP4_ID_MISMATCH "+JSON.stringify({field:row.adminFieldId,expectedId:row.notionPropertyId,actualId:p?.id,expectedType:row.expectedType,actualType:p?.type,optionsOk,actualOptions:p?.select?.options?.map(o=>({id:o.id,name:o.name}))}));
+              errors++;
+            }else count++;
+          }
+          for(const [id,s] of sources){
+            const files=Object.values(s.properties).filter(p=>p.type==="files");
+            if(files.length){errors++;console.log("STEP4_FILES_REMAIN "+JSON.stringify({id,fields:files.map(p=>({id:p.id,name:p.name}))}));}
+          }
+          for(const x of m.finalNormalizationEvidence.legacyMedia){
+            const source=m.canonicalMappings.find(r=>r.agenda===x.agenda)?.dataSourceId;
+            const p=sources.get(source)?.properties[x.name];
+            if(!p||norm(p.id)!==norm(x.notionPropertyId)||p.type!==x.type){errors++;console.log("STEP4_LEGACY_MEDIA_MISMATCH "+JSON.stringify({expected:x,actualId:p?.id,actualType:p?.type}));}
+          }
+          const page=await get("/pages/"+m.finalNormalizationEvidence.invalidDirectoryImageCleared.pageId);
+          const image=Object.values(page.properties).find(p=>norm(p.id)===norm("uLQ%3D"));
+          if(image?.type!=="url"||image.url!==null){errors++;console.log("STEP4_INVALID_IMAGE_NOT_CLEARED");}
+          console.log("STEP4_SCHEMA_RESULT "+JSON.stringify({matched:count,total:471,sources:sources.size,errors,invalidImageCleared:image?.type==="url"&&image.url===null,readOnly:true}));
+          if(errors)process.exitCode=1;
+          JS
