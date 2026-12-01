@@ -1,5 +1,5 @@
 {
- "status": "rest-schema-verified-field-mapping-audited",
+ "status": "rest-schema-and-identity-audited",
  "observedOn": "2026-12-01",
  "source": "Notion MCP inventory cross-checked against authorized REST data source GET results",
  "notes": [
@@ -52,8 +52,17 @@
     "total": 1844,
     "blankOrWhitespaceId": 2,
     "duplicateNonblankTrimmedTextIds": 0,
-    "productionD1Reconciliation": "not performed",
-    "positiveIntegerValidation": "not completed"
+    "productionD1Reconciliation": "completed read-only, see docs/notion-profile-v4-step-3-identity-audit.json",
+    "positiveIntegerValidation": "completed",
+    "notionRecords": 1844,
+    "d1Records": 1844,
+    "matchedUniqueIds": 1842,
+    "invalidId": 0,
+    "nonCanonicalNumericId": 0,
+    "duplicateNumericId": 0,
+    "notionIdsNotInD1": 0,
+    "d1IdsWithoutNotion": 2,
+    "observedAt": "2026-12-01T15:47:17.572Z"
    },
    "properties": [
     {
@@ -2449,8 +2458,17 @@
     "total": 346,
     "blankOrWhitespaceId": 0,
     "duplicateNonblankTrimmedTextIds": 0,
-    "productionD1Reconciliation": "not performed",
-    "positiveIntegerValidation": "not completed"
+    "productionD1Reconciliation": "completed read-only, see docs/notion-profile-v4-step-3-identity-audit.json",
+    "positiveIntegerValidation": "completed",
+    "notionRecords": 346,
+    "d1Records": 348,
+    "matchedUniqueIds": 346,
+    "invalidId": 0,
+    "nonCanonicalNumericId": 0,
+    "duplicateNumericId": 0,
+    "notionIdsNotInD1": 0,
+    "d1IdsWithoutNotion": 2,
+    "observedAt": "2026-12-01T15:47:17.572Z"
    },
    "properties": [
     {
@@ -4477,8 +4495,17 @@
     "total": 226,
     "blankOrWhitespaceId": 0,
     "duplicateNonblankTrimmedTextIds": 0,
-    "productionD1Reconciliation": "not performed",
-    "positiveIntegerValidation": "not completed"
+    "productionD1Reconciliation": "completed read-only, see docs/notion-profile-v4-step-3-identity-audit.json",
+    "positiveIntegerValidation": "completed",
+    "notionRecords": 226,
+    "d1Records": 226,
+    "matchedUniqueIds": 226,
+    "invalidId": 0,
+    "nonCanonicalNumericId": 0,
+    "duplicateNumericId": 0,
+    "notionIdsNotInD1": 0,
+    "d1IdsWithoutNotion": 0,
+    "observedAt": "2026-12-01T15:47:17.572Z"
    },
    "properties": [
     {
@@ -5396,8 +5423,17 @@
     "total": 48,
     "blankOrWhitespaceId": 0,
     "duplicateNonblankTrimmedTextIds": 0,
-    "productionD1Reconciliation": "not performed",
-    "positiveIntegerValidation": "not completed"
+    "productionD1Reconciliation": "completed read-only, see docs/notion-profile-v4-step-3-identity-audit.json",
+    "positiveIntegerValidation": "completed",
+    "notionRecords": 48,
+    "d1Records": 48,
+    "matchedUniqueIds": 48,
+    "invalidId": 0,
+    "nonCanonicalNumericId": 0,
+    "duplicateNumericId": 0,
+    "notionIdsNotInD1": 0,
+    "d1IdsWithoutNotion": 0,
+    "observedAt": "2026-12-01T15:47:17.572Z"
    },
    "properties": [
     {
@@ -6577,8 +6613,17 @@
     "total": 21,
     "blankOrWhitespaceId": 0,
     "duplicateNonblankTrimmedTextIds": 0,
-    "productionD1Reconciliation": "not performed",
-    "positiveIntegerValidation": "not completed"
+    "productionD1Reconciliation": "completed read-only, see docs/notion-profile-v4-step-3-identity-audit.json",
+    "positiveIntegerValidation": "completed",
+    "notionRecords": 21,
+    "d1Records": 21,
+    "matchedUniqueIds": 21,
+    "invalidId": 0,
+    "nonCanonicalNumericId": 0,
+    "duplicateNumericId": 0,
+    "notionIdsNotInD1": 0,
+    "d1IdsWithoutNotion": 0,
+    "observedAt": "2026-12-01T15:47:17.572Z"
    },
    "properties": [
     {
@@ -7509,8 +7554,17 @@
     "total": 163,
     "blankOrWhitespaceId": 0,
     "duplicateNonblankTrimmedTextIds": 0,
-    "productionD1Reconciliation": "not performed",
-    "positiveIntegerValidation": "not completed"
+    "productionD1Reconciliation": "completed read-only, see docs/notion-profile-v4-step-3-identity-audit.json",
+    "positiveIntegerValidation": "completed",
+    "notionRecords": 163,
+    "d1Records": 163,
+    "matchedUniqueIds": 163,
+    "invalidId": 0,
+    "nonCanonicalNumericId": 0,
+    "duplicateNumericId": 0,
+    "notionIdsNotInD1": 0,
+    "d1IdsWithoutNotion": 0,
+    "observedAt": "2026-12-01T15:47:17.572Z"
    },
    "properties": [
     {
@@ -8230,8 +8284,17 @@
     "total": 238,
     "blankOrWhitespaceId": 0,
     "duplicateNonblankTrimmedTextIds": 0,
-    "productionD1Reconciliation": "not performed",
-    "positiveIntegerValidation": "not completed"
+    "productionD1Reconciliation": "completed read-only, see docs/notion-profile-v4-step-3-identity-audit.json",
+    "positiveIntegerValidation": "completed",
+    "notionRecords": 238,
+    "d1Records": 98,
+    "matchedUniqueIds": 98,
+    "invalidId": 0,
+    "nonCanonicalNumericId": 0,
+    "duplicateNumericId": 0,
+    "notionIdsNotInD1": 140,
+    "d1IdsWithoutNotion": 0,
+    "observedAt": "2026-12-01T15:47:17.572Z"
    },
    "properties": [
     {
@@ -9148,8 +9211,17 @@
     "total": 6,
     "blankOrWhitespaceId": 0,
     "duplicateNonblankTrimmedTextIds": 0,
-    "productionD1Reconciliation": "not performed",
-    "positiveIntegerValidation": "not completed"
+    "productionD1Reconciliation": "completed read-only, see docs/notion-profile-v4-step-3-identity-audit.json",
+    "positiveIntegerValidation": "completed",
+    "notionRecords": 6,
+    "d1Records": 7,
+    "matchedUniqueIds": 6,
+    "invalidId": 0,
+    "nonCanonicalNumericId": 0,
+    "duplicateNumericId": 0,
+    "notionIdsNotInD1": 0,
+    "d1IdsWithoutNotion": 1,
+    "observedAt": "2026-12-01T15:47:17.572Z"
    },
    "properties": [
     {
@@ -9649,5 +9721,23 @@
   "checks": "Sorted name, type and option ID/label checksums match artifact for all eight sources; candidate IDs cross-checked.",
   "scope": "Data source properties only; original MCP database IDs retained. No page content, D1 access or writes."
  },
- "mappingPath": "docs/notion-profile-v4-step-3-mapping.json"
+ "mappingPath": "docs/notion-profile-v4-step-3-mapping.json",
+ "identityAudit": {
+  "path": "docs/notion-profile-v4-step-3-identity-audit.json",
+  "runId": 46683254479,
+  "artifactId": 15506986184,
+  "observedAt": "2026-12-01T15:47:17.572Z",
+  "totals": {
+   "notionRecords": 2892,
+   "d1Records": 2755,
+   "matchedUniqueIds": 2750,
+   "blankNotionIdPageIds": 2,
+   "invalidNotionIdPageIds": 0,
+   "nonCanonicalNumericNotionIds": 0,
+   "duplicateNumericNotionIds": 0,
+   "notionIdsNotInD1": 140,
+   "d1IdsWithoutNotion": 5
+  },
+  "errors": []
+ }
 }
