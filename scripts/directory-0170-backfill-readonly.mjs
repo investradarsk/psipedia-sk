@@ -1,5 +1,4 @@
 // Historical offline fixture only. Production entrypoint retired with profile sync.
-#!/usr/bin/env node
 /**
  * Owner-dispatched, SELECT-only production Directory 0170 inventory.
  * No D1 writes, Notion requests, backfill proposals or raw field values in reports.

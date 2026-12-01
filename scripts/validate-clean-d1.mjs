@@ -243,6 +243,52 @@ function validateCriticalState() {
   assert.equal(Number(fixture.total), 36, "local legacy fixture must remain isolated to 36 rows");
 }
 
+
+/** Local-only rehearsal after the immutable historical chain has been checked.
+ * Reproduce the reported 13-table cleanup and the six proposed removals,
+ * then apply one synthetic future migration through the same local D1 ledger.
+ * Never stage this probe into drizzle/ or invoke Wrangler with --remote.
+ */
+async function validateRetiredProfileMappings(canonicalMigrations) {
+  const priorTables = ["notion_manual_transfer_field_results","notion_manual_transfer_items","notion_manual_transfer_runs","notion_directory_admin_edit_intent","notion_event_admin_edit_intent","notion_help_admin_edit_intent","notion_help_admin_writeback_outbox","notion_unified_admin_field_edits","notion_unified_field_state","notion_unified_manual_fence","notion_unified_recovery_cursor","notion_unified_scope_invalidation","notion_profile_field_baselines"];
+  const candidates = ["directory_notion_sync","event_notion_sync","eshop_notion_sync","notion_agenda_sync","notion_agenda_targets","directory_service_notion_relation_sync"];
+  const retiredTables = [...priorTables, ...candidates];
+  const retiredTriggers = ["unified_scope_directory_notion_sync_insert","unified_scope_directory_notion_sync_delete","unified_scope_directory_notion_sync_update","unified_scope_event_notion_sync_insert","unified_scope_event_notion_sync_delete","unified_scope_event_notion_sync_update","unified_scope_eshop_notion_sync_insert","unified_scope_eshop_notion_sync_delete","unified_scope_eshop_notion_sync_update","unified_scope_breed_notion_workcopy_links_insert","unified_scope_breed_notion_workcopy_links_delete","unified_scope_breed_notion_workcopy_links_update","unified_scope_notion_agenda_sync_insert","unified_scope_notion_agenda_sync_delete","unified_scope_notion_agenda_sync_update","unified_scope_admin_review_insert","unified_scope_admin_review_delete","unified_scope_directory_review_insert","unified_scope_directory_review_delete","unified_scope_directory_review_update","notion_event_admin_field_receipt","breed_workonly_publish_requires_known_values"];
+  const schemaObjects = () => query("SELECT type,name,tbl_name,sql FROM sqlite_master WHERE name NOT LIKE 'sqlite_%' ORDER BY name;");
+  const before = schemaObjects();
+  const names = new Set(before.filter(row => row.type === "table").map(row => row.name));
+  for (const table of retiredTables) assert.ok(names.has(table), "historical fixture missing " + table);
+  const knownTriggers = new Set(before.filter(row => row.type === "trigger").map(row => row.name));
+  for (const trigger of retiredTriggers) assert.ok(knownTriggers.has(trigger), "historical fixture missing " + trigger);
+  const retained = ["directory_profiles","managed_events","managed_eshops","help_cases","help_organizations","adoption_dogs","lost_found_dog_reports","managed_breeds","managed_articles","article_notion_sync","article_notion_editorial_outbox","breed_notion_sync","breed_notion_workcopy_links","breed_article_relations","facebook_image_posts","service_catalog_admin_options","service_profile_option_choices","service_catalog_notion_auto_attempts","notion_webhook_inbox","notion_discovery_cursor","notion_transfer_audit","notion_field_authority","gemini_notion_review_locks","gemini_notion_created_pages","partner_resources","partner_memberships","admin_entity_reviews","directory_profile_review_state","admin_record_tombstones","admin_record_publication_guards"];
+  const countSql = retained.map(name => "SELECT " + sql(name) + " AS name, COUNT(*) AS n FROM " + name).join(" UNION ALL ");
+  const countsBefore = query(countSql);
+  const cleanup = path.join(workDir, "local-retired-profile-sync.sql");
+  await fs.writeFile(cleanup, [...retiredTriggers.map(name => "DROP TRIGGER IF EXISTS " + name + ";"), ...retiredTables.map(name => "DROP TABLE IF EXISTS " + name + ";")].join("\n"));
+  executeSqlFile(cleanup);
+  const after = schemaObjects();
+  const retired = new Set([...retiredTables,...retiredTriggers]);
+  assert.deepEqual(after.filter(row => retired.has(row.name)), [], "retired objects must be absent");
+  const missingRetained = before.filter(row => !retired.has(row.name) && !retired.has(row.tbl_name))
+    .filter(row => !after.some(current => current.name === row.name && current.type === row.type));
+  assert.deepEqual(missingRetained, [], "unrelated schema objects must survive");
+  for (const row of after) {
+    for (const table of retiredTables) {
+      assert.ok(!new RegExp("\\b" + table + "\\b", "i").test(row.sql ?? ""), "remaining schema dependency: " + row.name + " -> " + table);
+    }
+  }
+  assert.deepEqual(query(countSql), countsBefore, "retained row counts must be unchanged");
+  validateMigrationMetadata(canonicalMigrations);
+  const next = String(Number(canonicalMigrations.at(-1).slice(0,4))+1).padStart(4,"0");
+  const probe = next + "_local_retirement_probe.sql";
+  await fs.writeFile(path.join(stagedMigrationsDir,probe), "ALTER TABLE managed_events ADD COLUMN retirement_validation_note TEXT;\nUPDATE managed_events SET retirement_validation_note = NULL WHERE 0;\n");
+  applyMigrations();
+  validateMigrationMetadata([...canonicalMigrations,probe]);
+  assert.ok(query("PRAGMA table_info('managed_events');").some(row => row.name === "retirement_validation_note"));
+  assert.deepEqual(query(countSql), countsBefore, "future migration must preserve content and integrations");
+  console.log("[clean-d1] RETIREMENT PASS — 22 old triggers, 13 previously removed tables, 6 candidate tables; retained data and next local migration verified");
+}
+
 async function main() {
   const canonicalMigrations = await listCanonicalMigrations();
   const boundaryIndex = canonicalMigrations.indexOf(adoptionBoundary);
@@ -270,6 +316,7 @@ async function main() {
   validateMigrationMetadata(canonicalMigrations);
   const tableCount = validateSchema();
   validateCriticalState();
+  await validateRetiredProfileMappings(canonicalMigrations);
 
   console.log(`[clean-d1] PASS — ${canonicalMigrations.length} migrations, ${tableCount} Drizzle tables, schema and critical state verified`);
 }

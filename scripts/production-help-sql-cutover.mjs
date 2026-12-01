@@ -1,5 +1,4 @@
 // Historical offline fixture only. Production entrypoint retired with profile sync.
-#!/usr/bin/env node
 /**
  * Manual-only, production protected, SELECT-only Help SQL gate.
  *

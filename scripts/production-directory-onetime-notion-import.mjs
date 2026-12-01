@@ -1,5 +1,4 @@
 // Historical offline fixture only. Production entrypoint retired with profile sync.
-#!/usr/bin/env node
 /** Single owner-dispatched Notion -> SQL import. Legacy JSON is never the editorial source. */
 import { spawnSync } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
