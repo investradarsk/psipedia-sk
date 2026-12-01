@@ -61,7 +61,7 @@ export async function GET(request:Request){
     const where=conditions.join(" AND ");
     const [items,galleries,total]=await Promise.all([
       db.prepare(`SELECT i.*, '/media/'||i.object_key AS image_url FROM admin_media_library_items i WHERE ${where}
-        ORDER BY i.uploaded_at DESC,i.object_key LIMIT 48 OFFSET ?`).bind(...args,offset).all(),
+        ORDER BY ${gallery?"(SELECT sort_order FROM admin_media_library_members WHERE gallery_id=? AND object_key=i.object_key),":""} i.uploaded_at DESC,i.object_key LIMIT 48 OFFSET ?`).bind(...args,...(gallery?[gallery]:[]),offset).all(),
       db.prepare(`SELECT g.id,g.name,g.source_prefix,COUNT(i.object_key) AS count FROM admin_media_library_galleries g
         LEFT JOIN admin_media_library_members m ON m.gallery_id=g.id
         LEFT JOIN admin_media_library_items i ON i.object_key=m.object_key AND i.archived_at IS NULL
@@ -153,6 +153,20 @@ export async function POST(request:Request){
           await db.batch(statements);
         }else await db.batch(keys.map(key=>db.prepare("DELETE FROM admin_media_library_members WHERE gallery_id=? AND object_key=?").bind(id,key)));
         break;
+      }
+      case "reorder":{
+        const id=value(b.gallery,100,true);await galleryExists(db,id);
+        const key=mediaKey(b.key);const other=mediaKey(b.other);
+        if(key===other)throw new InputError("Vyber dve rozdielne fotografie.");
+        const members=await db.prepare("SELECT object_key,sort_order FROM admin_media_library_members WHERE gallery_id=? AND object_key IN (?,?)").bind(id,key,other).all<{object_key:string;sort_order:number}>();
+        if(members.results.length!==2)throw new InputError("Fotografie nie sú v galérii.",404);
+        const first=members.results.find(x=>x.object_key===key)!;const second=members.results.find(x=>x.object_key===other)!;
+        if(first.sort_order===second.sort_order)throw new InputError("Najprv nastav poradie galérie.",409);
+        await db.prepare("UPDATE admin_media_library_members SET sort_order=CASE WHEN object_key=? THEN ? ELSE ? END WHERE gallery_id=? AND object_key IN (?,?)").bind(key,second.sort_order,first.sort_order,id,key,other).run();break;
+      }
+      case "normalize-order":{
+        const id=value(b.gallery,100,true);await galleryExists(db,id);
+        await db.prepare("WITH ranked AS (SELECT m.object_key,ROW_NUMBER() OVER (ORDER BY m.sort_order,i.uploaded_at DESC,m.object_key)-1 AS position FROM admin_media_library_members m JOIN admin_media_library_items i ON i.object_key=m.object_key WHERE m.gallery_id=?) UPDATE admin_media_library_members SET sort_order=(SELECT position FROM ranked WHERE ranked.object_key=admin_media_library_members.object_key) WHERE gallery_id=?").bind(id,id).run();break;
       }
       case "dimensions":{
         const key=mediaKey(b.key);await itemExists(db,key);

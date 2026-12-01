@@ -50,7 +50,7 @@ test("canonical owners use one single-image component while keeping their upload
   }
   const adopt=read("components/admin-adoption-editor-details.tsx");
   assert.match(adopt,/AdminSingleImageUpload/);
-  assert.match(adopt,/onUpload: \(event: File \| ChangeEvent<HTMLInputElement>\)/);
+  assert.match(adopt,/onUpload: \(event: AdminImageInput \| ChangeEvent<HTMLInputElement>\)/);
   const article=read("components/admin-article-editor.tsx");
   assert.match(article,/onFile=\{uploadOgImage\}/);
   assert.match(article,/onFile=\{uploadImage\}/);

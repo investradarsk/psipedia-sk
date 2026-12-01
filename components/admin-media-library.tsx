@@ -117,6 +117,7 @@ export function AdminMediaLibrary(){
           <button disabled={disabled||!name.trim()}>Vytvoriť</button>
         </form>
         {active&&<div className={styles.galleryActions}>
+          <button type="button" disabled={disabled} onClick={()=>void perform(async()=>{await command({action:"normalize-order",gallery});setNotice("Poradie galérie pripravené na úpravu.");})}>Pripraviť poradie</button>
           <button type="button" disabled={disabled} onClick={()=>{const next=window.prompt("Nový názov galérie",active.name);if(next?.trim())void perform(async()=>{await command({action:"rename-gallery",id:active.id,name:next});});}}>Premenovať</button>
           <button type="button" disabled={disabled} onClick={()=>{if(window.confirm("Odstrániť galériu? Fotografie zostanú v knižnici."))void perform(async()=>{await command({action:"delete-gallery",id:active.id});chooseGallery("");});}}>Odstrániť galériu</button>
         </div>}
@@ -140,12 +141,13 @@ export function AdminMediaLibrary(){
         </div>
         {!loading&&!data.items.length&&<p>Žiadne fotografie. Nahraj nové alebo načítaj existujúce z R2.</p>}
         <div className={styles.grid} aria-busy={loading}>
-          {data.items.map(item=><article key={item.object_key} className={styles.tile}>
+          {data.items.map((item,index)=><article key={item.object_key} className={styles.tile}>
             <button type="button" className={styles.preview} disabled={loading||usageLoading} onClick={()=>{setDetail({...item});setUsage(null);}}>
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src={item.image_url+"?w=320"} alt={item.alt_text||item.title||item.filename} loading="lazy" decoding="async"/>
             </button>
             <label className={styles.tileLabel}><input type="checkbox" checked={selected.includes(item.object_key)} disabled={disabled} onChange={e=>setSelected(prev=>e.target.checked?[...prev,item.object_key]:prev.filter(k=>k!==item.object_key))}/><span title={item.title||item.filename}>{item.title||item.filename}</span></label>
+            {active&&!archived&&<div className={styles.toolbar}><button type="button" aria-label="Posunúť fotografiu dopredu" disabled={disabled||index===0} onClick={()=>void perform(async()=>{await command({action:"normalize-order",gallery});await command({action:"reorder",gallery,key:item.object_key,other:data.items[index-1].object_key});})}>↑</button><button type="button" aria-label="Posunúť fotografiu dozadu" disabled={disabled||index===data.items.length-1} onClick={()=>void perform(async()=>{await command({action:"normalize-order",gallery});await command({action:"reorder",gallery,key:item.object_key,other:data.items[index+1].object_key});})}>↓</button></div>}
           </article>)}
         </div>
         <div className={styles.toolbar}>

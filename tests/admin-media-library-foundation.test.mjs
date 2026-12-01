@@ -99,3 +99,13 @@ test("usage lookup detects direct references and excludes longer keys and privat
   const result=await findAdminMediaUsage(adapter,key);
   assert.deepEqual(result.items.map(x=>x.id).sort(),["1","2"]);assert.equal(result.truncated,false);db.close();
 });
+
+test("media migration is owner-only and pins the exact additive file",async()=>{
+  const {createHash}=await import("node:crypto");
+  const bytes=readFileSync(new URL("../drizzle/0186_admin_media_library.sql",import.meta.url));
+  const hash=createHash("sha1").update(Buffer.concat([Buffer.from("blob "+bytes.length+"\0"),bytes])).digest("hex");
+  const script=readFileSync(new URL("../scripts/production-d1-media-0186.mjs",import.meta.url),"utf8");
+  const workflow=readFileSync(new URL("../.github/workflows/production-d1-media-0186.yml",import.meta.url),"utf8");
+  assert.ok(script.includes(hash));assert.match(script,/--file/);assert.doesNotMatch(script,/migrations","apply/);
+  assert.match(workflow,/workflow_dispatch:/);assert.match(workflow,/environment: production/);assert.match(workflow,/refs\/heads\/main/);
+});
