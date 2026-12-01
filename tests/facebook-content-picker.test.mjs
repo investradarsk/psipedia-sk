@@ -229,3 +229,16 @@ test("Independent graphic shapes share layer ordering, history and the PNG scene
   assert.match(canvas,/for\(const part of settings.layerOrder\)nodes.get\(part\)\?\.moveToTop/);
   assert.match(css,/data-tool=shapes/);
 });
+
+test("Studio saves editable projects and reusable templates locally",()=>{
+  const ui=read("components/admin-facebook-graphic-editor.tsx");
+  const storage=read("components/facebook-studio-storage.ts");
+  const gallery=read("components/admin-facebook-images.tsx");
+  assert.match(storage,/indexedDB.open/);
+  assert.match(storage,/localStorage.setItem/);
+  assert.match(ui,/writeStudioProject\(projectKey,\{settings,photo\}\)/);
+  assert.match(ui,/writeStudioProject\("image:\/media\/"\+saved/);
+  assert.match(ui,/function applyTemplate/);
+  assert.match(gallery,/function reorderPhoto/);
+  assert.match(gallery,/onDrop=\{event=>\{/);
+});
