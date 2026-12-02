@@ -69,6 +69,7 @@ export async function dispatchNotionPageChange(event: WebhookEvent, bindings: We
     try {
       const result=await v4.pullNotion(page,event);
       if (!result || ("ignored" in result && result.ignored)) return "ignored";
+      await (await import("@/lib/notion-profile-v4-publication")).receiveV4PublicationRequest(bindings.DB,page);
       return "processed";
     } catch (error) {
       // The inbox retains the event identity and retries a fresh GET.

@@ -63,6 +63,7 @@ export async function runNotionWebhookInboxSweep(input: {
   database: D1Database;
   process: (event: NotionWebhookEvent) => Promise<NotionWebhookInboxResult>;
   processAdminPush?: (job:AdminProfilePush)=>Promise<NotionWebhookInboxResult>;
+  processPublication?: (job:import("./notion-profile-v4-publication").PublicationJob)=>Promise<NotionWebhookInboxResult>;
   now?: number; limit?: number;
 }) {
   // Refresh the clock per claim and per completion, not once for the batch.
@@ -81,6 +82,7 @@ export async function runNotionWebhookInboxSweep(input: {
       "WHERE ((status='PENDING' AND next_attempt_at<=?) " +
       "OR (status='PROCESSING' AND lease_until<=?)) " +
       (input.processAdminPush?"":"AND event_key NOT LIKE 'v4-admin:%' ") +
+      (input.processPublication?"":"AND event_key NOT LIKE 'v4-publication-scheduled:%' ") +
       "AND NOT EXISTS (SELECT 1 FROM notion_webhook_inbox busy " +
       "WHERE busy.page_id=notion_webhook_inbox.page_id AND busy.status='PROCESSING' " +
       "AND busy.lease_until>?) " +
@@ -92,7 +94,11 @@ export async function runNotionWebhookInboxSweep(input: {
     let outcome: NotionWebhookInboxResult | "failed" = "failed";
     try {
       const stored = JSON.parse(row.changed_properties_json) as unknown;
-      if(row.event_key.startsWith(ADMIN_PUSH_PREFIX)){
+      if(row.event_key.startsWith("v4-publication-scheduled:")){
+        const job=stored as import("./notion-profile-v4-publication").PublicationJob;
+        if(!input.processPublication||row.event_key!=="v4-publication-scheduled:"+job.pageId||row.page_id!=="v4-publication:"+job.pageId)throw Error("V4_PUBLICATION_RECEIPT_INVALID");
+        outcome=await input.processPublication(job);
+      }else if(row.event_key.startsWith(ADMIN_PUSH_PREFIX)){
         const job=stored as {version?:number;agenda?:string;id?:number;create?:boolean};
         if(!input.processAdminPush||job?.version!==4||typeof job.agenda!=="string"||!Number.isSafeInteger(job.id)||row.page_id!==ADMIN_PUSH_PREFIX+job.agenda+":"+job.id||typeof job.create!=="boolean")throw Error("V4_OUTBOUND_RECEIPT_INVALID");
         outcome=await input.processAdminPush({agenda:job.agenda,id:job.id!,create:job.create});
@@ -143,7 +149,7 @@ export async function runNotionWebhookInboxSweep(input: {
   }
   // Never remove pending, processing or manual-review events.
   await input.database.prepare(
-    "DELETE FROM notion_webhook_inbox WHERE status='DONE' AND updated_at<?",
+    "DELETE FROM notion_webhook_inbox WHERE status='DONE' AND event_key NOT LIKE 'v4-publication-request:%' AND updated_at<?",
   ).bind(Math.floor(clock() / 1000) - COMPLETED_RETENTION_SECONDS).run();
   return totals;
 }
