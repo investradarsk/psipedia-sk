@@ -123,3 +123,20 @@ test('V4 deletion resolves exact identities in all eight agendas and rejects amb
   await assert.rejects(runtime.findNotionTarget(agenda,14),/NOTION_PAGE_SOURCE_MISMATCH/);
  }
 });
+
+test('stable identity registry has exactly three columns and refuses conflicting links',async()=>{
+ const {createIdentityRegistry,planIdentityLinks}=await import('../lib/notion-profile-v4-identity.mjs');
+ const {sqlite,db}=sqlitePort();
+ sqlite.exec(readFileSync(new URL('../drizzle/0189_notion_profile_v4_identity_links.sql',import.meta.url),'utf8'));
+ assert.deepEqual(sqlite.prepare('PRAGMA table_info(notion_profile_v4_identity_links)').all().map(r=>r.name),['agenda','profile_id','notion_page_id']);
+ const p='00000000-0000-0000-0000-000000000003',q='00000000-0000-0000-0000-000000000004';
+ const registry=createIdentityRegistry(db);
+ await registry.link('directory',14,p);await registry.link('directory',14,p);
+ assert.equal((await registry.byPage(p)).profile_id,14);
+ await assert.rejects(registry.link('directory',14,q),/V4_IDENTITY_LINK_CONFLICT/);
+ await assert.rejects(registry.link('events',14,p),/V4_IDENTITY_LINK_CONFLICT/);
+ const plan=planIdentityLinks('directory',[{pageId:p,value:'14'},{pageId:q,value:''}],[14,15]);
+ assert.equal(plan.links.length,1);assert.equal(plan.blank,1);assert.equal(plan.unpairedAdmin,1);
+ assert.throws(()=>planIdentityLinks('directory',[{pageId:p,value:'14'},{pageId:q,value:'14'}],[14]),/DUPLICATE/);
+ sqlite.close();
+});
