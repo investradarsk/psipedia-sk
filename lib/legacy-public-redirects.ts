@@ -19,6 +19,10 @@ export const legacyArticleSlugRedirects = {
     section: "novinky",
     slug: "banska-bystrica-pravidla-pre-psov-bez-vodzky",
   },
+  "spor-pes-vodzka-mala-fatra-pravidla": {
+    section: "novinky",
+    slug: "prosba-aby-dal-psa-na-vodzku-mala-skoncit-bitkou-incident-v",
+  },
 } as const;
 
 export function legacyArticleRedirectPath(slug: string) {
