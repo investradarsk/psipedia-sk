@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {DatabaseSync} from 'node:sqlite';
 import {buildProfileContract,encodeNotion,notionToAdmin as notionToAdminForTest} from '../lib/notion-profile-v4-values.mjs';
-import {pushProfile,pullProfile,propertyId,v4InboundDiagnosticCause} from '../lib/notion-profile-v4-sync.mjs';
+import {pushProfile,pullProfile,propertyId,v4InboundCallDetails,v4InboundDiagnosticCause} from '../lib/notion-profile-v4-sync.mjs';
 import {createV4Runtime} from '../lib/notion-profile-v4-ports.mjs';
 const read=p=>JSON.parse(readFileSync(new URL('../docs/'+p,import.meta.url),'utf8'));
 const catalog=read('notion-profile-field-catalog-v4.json'),mapping=read('notion-profile-v4-step-4-mapping.json'),snapshot=read('notion-profile-sync-v4-step-3-schema-snapshot.json');
@@ -156,4 +156,13 @@ test('inbound diagnostics distinguish field decode and Admin write without swall
  assert.equal(v4InboundDiagnosticCause(new Error('Notion API 429: private provider body')),'NOTION_HTTP_429');
  assert.equal(v4InboundDiagnosticCause(new Error('V4_PROPERTY_MISSING:private property detail')),'V4_PROPERTY_MISSING');
  assert.equal(v4InboundDiagnosticCause(new Error('private data or credentials')),'UNCLASSIFIED_ERROR');
+});
+
+test('inbound TypeError diagnostics disclose only fixed method names and source coordinates',()=>{
+ const e=new TypeError("payload.priceNote?.trim is not a function. PRIVATE");
+ e.stack=e.message+"\n    at privateData (/secret/worker.js:42:19)";
+ assert.deepEqual(v4InboundCallDetails(e),{call:"trim",location:"worker.js:42:19"});
+ const hidden=new TypeError("privateProfileName is not a function");
+ hidden.stack="TypeError: "+hidden.message+"\n    at fromProvider (https://private.example/profile:12:34)";
+ assert.deepEqual(v4InboundCallDetails(hidden),{});
 });
