@@ -536,3 +536,6 @@ async function run(){
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
   if(process.argv[2]==='--self-test')selfTest();else run().catch(()=>{console.error('AUDIT_REPORT_WRITE_FAILED');process.exitCode=1;});
 }
+
+// Reuse the read-only reader and mapping contract in the explicitly scoped one-time tool.
+export { contract, read, norm, uuid, reader, request, scanNotion, scanIds, reconcile, tableSpecs, scanTable, rawD1, d1Value, fullProperty, rawNotion, errorCode, sleep };
