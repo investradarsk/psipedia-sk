@@ -3,6 +3,8 @@ on:
   pull_request:
     paths:
       - 'lib/admin-media-library.ts'
+      - 'lib/admin-image-upload.ts'
+      - 'lib/facebook-profile-image.ts'
       - 'lib/admin-media-maintenance.ts'
       - 'lib/admin-media-visual-similarity.ts'
       - 'lib/admin-media-targets.ts'
