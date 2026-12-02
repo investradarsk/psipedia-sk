@@ -53,7 +53,7 @@ export async function d1Ids(agenda){
  const ids=[];let after=0;
  // Fixed allowlisted table names; ID-only keyset SELECT, no user-provided SQL.
  for(;;){
-  const r=await request(url,{Authorization:"Bearer "+d1Token},{sql:"SELECT id FROM "+table+" WHERE id > ? ORDER BY id LIMIT 500",params:[after]});
+  const r=await request(url,{Authorization:"Bearer "+d1Token},{sql:"SELECT id FROM "+table+" WHERE id > ?"+(agenda==="help"?" AND category NOT IN ('adopcia','utulky','stratene-a-najdene')":"")+" ORDER BY id LIMIT 500",params:[after]});
   if(!r.ok)throw Error("D1_QUERY_HTTP_"+r.status);
   const j=await r.json();const rows=j.result?.[0]?.results;
   if(!j.success||!j.result?.[0]?.success||!Array.isArray(rows))throw Error("D1_QUERY_FAILED");
