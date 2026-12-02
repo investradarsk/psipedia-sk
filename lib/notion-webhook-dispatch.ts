@@ -58,9 +58,22 @@ export async function dispatchNotionPageChange(event: WebhookEvent, bindings: We
     const v4=(await import("@/lib/notion-profile-v4-runtime")).runtime(bindings);
     if (!v4.hasSource(sourceId)) return "out-of-scope";
     if (page.archived || page.in_trash) return "ignored";
-    const result=await v4.pullNotion(page,event);
-    if (!result || ("ignored" in result && result.ignored)) return "ignored";
-    return "processed";
+    // V4 retries must go through the existing durable webhook inbox. The
+    // synchronous legacy fallback returns 503 for "deferred"; it must not
+    // acknowledge or apply a V4 write when the inbox is unavailable.
+    if (bindings.NOTION_WEBHOOK_INBOX_ENABLED !== "true") return "deferred";
+    try {
+      const result=await v4.pullNotion(page,event);
+      if (!result || ("ignored" in result && result.ignored)) return "ignored";
+      return "processed";
+    } catch (error) {
+      // The inbox retains the event identity and retries a fresh GET.
+      // Never log a provider response body or profile content.
+      const code=error instanceof Error && /^V4_[A-Z0-9_]+$/.test(error.message)
+        ? error.message : "V4_INBOUND_RETRY";
+      console.error("V4_NOTION_PULL_FAILED",{pageId:id,code});
+      throw error;
+    }
   }
   if (!sameSource(sourceId, bindings.NOTION_ARTICLES_DATA_SOURCE_ID) &&
       !sameSource(sourceId, NOTION_FACEBOOK_IMAGES_SOURCE_ID)) return "out-of-scope";

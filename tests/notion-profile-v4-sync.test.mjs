@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {DatabaseSync} from 'node:sqlite';
-import {buildProfileContract,encodeNotion} from '../lib/notion-profile-v4-values.mjs';
+import {buildProfileContract,encodeNotion,notionToAdmin as notionToAdminForTest} from '../lib/notion-profile-v4-values.mjs';
 import {pushProfile,pullProfile,propertyId} from '../lib/notion-profile-v4-sync.mjs';
 import {createV4Runtime} from '../lib/notion-profile-v4-ports.mjs';
 const read=p=>JSON.parse(readFileSync(new URL('../docs/'+p,import.meta.url),'utf8'));
@@ -68,4 +68,39 @@ test('runtime uses persisted service mapping, Notion API schema patch and never 
  definitions=definitions.map(d=>d.id===newId?{...d,status:'ACTIVE',categories:['treneri']}:d);await runtime().syncCatalog();
  assert.equal((await runtime().fieldsFor('directory')).fields.find(m=>m.field.optionId===newId).notionPropertyId,newColumn);
  assert.equal(creates,1);assert.equal(renames,1);sqlite.close();
+});
+
+test('retry pulls the newest complete source profile, not the failed attempt payload',async()=>{
+ const a=field('directory.name'),b=field('directory.excerpt');
+ const f=fixture([a,b],{[a.adminFieldId]:'Old',[b.adminFieldId]:'Old text'});
+ f.edit(a,'First attempt');
+ f.edit(b,'First text');
+ const failPort={
+  readProperty:async(_page,m)=>structuredClone(f.remote[m.notionPropertyId]),
+  writeFields:async()=>{throw Error('TEMPORARY_D1_FAILURE');}
+ };
+ await assert.rejects(pullProfile({fields:[a,b],page:{id:'test'},port:failPort,adminValues:f.admin}),/TEMPORARY_D1_FAILURE/);
+ assert.equal(f.admin[a.adminFieldId],'Old');
+ f.edit(a,'Newer source');f.edit(b,'Newer text');
+ assert.equal((await f.pull()).written,2);
+ assert.equal(f.admin[a.adminFieldId],'Newer source');
+ assert.equal(f.admin[b.adminFieldId],'Newer text');
+ assert.equal((await f.pull()).written,0);
+ assert.equal(f.writes.length,1);
+});
+test('retry pushes the latest Admin values, then an equal replay does not patch',async()=>{
+ const a=field('directory.name'),b=field('directory.excerpt');
+ const f=fixture([a,b],{[a.adminFieldId]:'Old',[b.adminFieldId]:'Old text'});
+ f.admin[a.adminFieldId]='First attempt';
+ const failPort={
+  readProperty:async(_page,m)=>structuredClone(f.remote[m.notionPropertyId]),
+  patchPage:async()=>{throw Error('TEMPORARY_NOTION_FAILURE');}
+ };
+ await assert.rejects(pushProfile({fields:[a,b],page:{id:'test'},port:failPort,adminValues:f.admin}),/TEMPORARY_NOTION_FAILURE/);
+ f.admin[a.adminFieldId]='Newer Admin';f.admin[b.adminFieldId]='Newer text';
+ assert.equal((await f.push()).written,2);
+ assert.equal(notionToAdminForTest(a,f.remote[a.notionPropertyId]),'Newer Admin');
+ assert.equal(notionToAdminForTest(b,f.remote[b.notionPropertyId]),'Newer text');
+ assert.equal((await f.push()).written,0);
+ assert.equal(f.patches.length,1);
 });
