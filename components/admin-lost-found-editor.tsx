@@ -1,4 +1,7 @@
 "use client";
+import { AdminMediaHandoff } from "@/components/admin-media-handoff";
+import { prepareGalleryAppend } from "@/lib/admin-media-append";
+
 
 
 import type { AdminImageInput } from "@/lib/admin-media-selection";
@@ -100,7 +103,7 @@ export function AdminLostFoundEditor({ report, breeds, initialReview=null, autom
   const privatePreview=report&&state.mainImageKey.startsWith("safe/LOST_FOUND_PUBLIC/")?`/api/admin/lost-found/${report.id}/media`:"";
   const allowedTransitions=useMemo(()=>report?allowedLostFoundTransitions(state.status) as LostFoundStatus[]:[],[report,state.status]);
   function changeName(value:string){navigation.markDirty();setState((s)=>({...s,dogName:value,slug:s.slug||slugify(`${s.type==="LOST"?"strateny":"najdeny"}-${value}`)}))}
-  async function uploadImage(e:AdminImageInput | ChangeEvent<HTMLInputElement>){const file=adminSelectedImage(e);if(!file)return;setUploading(true);setError("");try{const data=await uploadAdminImage(file,"lost-found");navigation.markDirty();setState(s=>({...s,mainImage:data.imageUrl,mainImageKey:data.imageKey,thumbnailImageDisplay:null,detailImageDisplay:null}));setMessage(adminImageUploadMessage(data,"Ulož hlásenie."))}catch(err){setError(err instanceof Error?err.message:"Obrázok sa nepodarilo nahrať.")}finally{setUploading(false)}}
+  async function uploadImage(e:AdminImageInput | ChangeEvent<HTMLInputElement>, throwOnFailure=false) {const file=adminSelectedImage(e);if(!file)return;setUploading(true);setError("");try{const data=await uploadAdminImage(file,"lost-found");navigation.markDirty();setState(s=>({...s,mainImage:data.imageUrl,mainImageKey:data.imageKey,thumbnailImageDisplay:null,detailImageDisplay:null}));setMessage(adminImageUploadMessage(data,"Ulož hlásenie."))}catch(err){setError(err instanceof Error?err.message:"Obrázok sa nepodarilo nahrať."); if(throwOnFailure)throw err;}finally{setUploading(false)}}
   async function save(status:LostFoundStatus=state.status){
     if (saving || mutationPendingRef.current || uploading || galleryUploading) return;
     // Missing optional dog, time, place and narrative fields do not block.
@@ -183,6 +186,7 @@ export function AdminLostFoundEditor({ report, breeds, initialReview=null, autom
     }catch(err){setError(err instanceof Error?err.message:"Označenie duplicity zlyhalo.")}finally{mutationPendingRef.current=false;setSaving(false)}
   }
   return <form ref={formRef} inert={saving} aria-busy={saving} noValidate data-hydrated="false" data-admin-form-system="v4" data-admin-lost-found-editor data-admin-content-module="lost-found-editor" onChangeCapture={navigation.captureChange} onSubmit={(e)=>{e.preventDefault();void save()}}>
+      <AdminMediaHandoff roles={["cover","gallery"]} disabled={saving||uploading||galleryUploading} onApply={async(role,images)=>{if(role==="gallery"){setGalleryUploading(true);try{const next=await prepareGalleryAppend(state.gallery,images,8);navigation.markDirty();set("gallery",next);}finally{setGalleryUploading(false);}}else await uploadImage(images[0],true);setActiveLostFoundSection("lost-found-media");}}/>
     <EditorUnsavedChangesGuard active={navigation.dirty} open={navigation.confirmOpen} onStay={navigation.stay} onDiscard={navigation.discard} allowNativeExitRef={navigation.allowNativeExitRef} />
     <AdminAutomationUpdateSuggestions initialSuggestions={automationSuggestions} onAccepted={applyAutomationUpdate} />
     <AdminFormFeedback message={message} error={error} pending={saving} className={styles.message} errorClassName={styles.error} />

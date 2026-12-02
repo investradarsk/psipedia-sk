@@ -1,4 +1,6 @@
 "use client";
+import { AdminMediaHandoff } from "@/components/admin-media-handoff";
+
 
 
 import type { AdminImageInput } from "@/lib/admin-media-selection";
@@ -64,7 +66,7 @@ export function AdminEshopEditor({ shop,initialReview=null }: { shop: ManagedEsh
   });
   const dirty = currentSignature !== savedSignature;
 
-  async function uploadLogo(event: AdminImageInput | ChangeEvent<HTMLInputElement>) {
+  async function uploadLogo(event: AdminImageInput | ChangeEvent<HTMLInputElement>, throwOnFailure=false) {
     const file = adminSelectedImage(event);
     if (!file) return;
     setUploading(true);
@@ -77,7 +79,7 @@ export function AdminEshopEditor({ shop,initialReview=null }: { shop: ManagedEsh
       setMessage(adminImageUploadMessage(data, "Ulož profil."));
     } catch (uploadError) {
       setError(uploadError instanceof Error ? uploadError.message : "Logo sa nepodarilo nahrať.");
-    } finally {
+     if(throwOnFailure)throw uploadError;} finally {
       setUploading(false);
     }
   }
@@ -135,6 +137,7 @@ export function AdminEshopEditor({ shop,initialReview=null }: { shop: ManagedEsh
 
   return (
     <form className={styles.editor} noValidate onSubmit={save}>
+      <AdminMediaHandoff roles={["logo"]} disabled={saving||uploading} onApply={async(_role,images)=>{await uploadLogo(images[0],true);setActiveSection("eshop-images");}}/>
       {review&&<AdminReviewCheckbox key={String(review.reviewed)+review.reviewedAt} entityType="ESHOP" entityId={shop.id} initialReviewed={review.reviewed} initialReviewedAt={review.reviewedAt} showDate disabled={saving||dirty} onReviewChange={setReview}/>}
 
       <EditorWorkspace

@@ -1,4 +1,6 @@
 "use client";
+import { AdminMediaHandoff } from "@/components/admin-media-handoff";
+
 
 
 import type { AdminImageInput } from "@/lib/admin-media-selection";
@@ -167,14 +169,14 @@ export function AdminHelpEditor({ item, initialReview=null, automationSuggestion
     if (!actionLabel || actionLabel === oldDefault) setActionLabel(defaultHelpActionLabel(value));
   }
 
-  async function uploadImage(event: AdminImageInput | ChangeEvent<HTMLInputElement>) {
+  async function uploadImage(event: AdminImageInput | ChangeEvent<HTMLInputElement>, throwOnFailure=false) {
     const file = adminSelectedImage(event); if (!file) return;
     setUploading(true); setError(""); setMessage("");
     try {
       const data = await uploadAdminImage(file, "help");
       navigation.markDirty();
       setImageUrl(data.imageUrl); setImageKey(data.imageKey); setThumbnailImageDisplay(null); setDetailImageDisplay(null); setMessage(adminImageUploadMessage(data, "Ulož prípad."));
-    } catch (uploadError) { setError(uploadError instanceof Error ? uploadError.message : "Obrázok sa nepodarilo nahrať."); }
+    } catch (uploadError) { setError(uploadError instanceof Error ? uploadError.message : "Obrázok sa nepodarilo nahrať.");  if(throwOnFailure)throw uploadError;}
     finally { setUploading(false); }
   }
 
@@ -263,7 +265,7 @@ export function AdminHelpEditor({ item, initialReview=null, automationSuggestion
   const categoryInfo = getHelpCategory(category);
   const categoryOptions = HELP_ADMIN_CREATE_CATEGORIES.map((slug) => getHelpCategory(slug)).filter((entry): entry is NonNullable<ReturnType<typeof getHelpCategory>> => Boolean(entry));
   if (item?.category === "urgentne-pripady") { const legacy = getHelpCategory("urgentne-pripady"); if (legacy) categoryOptions.push(legacy); }
-  return <form inert={saving} aria-busy={saving} noValidate data-admin-help-editor data-admin-content-module="help-editor" data-hydrated={hydrated ? "true" : "false"} data-admin-form-system="v4" className={`${styles.editor} admin-event-editor admin-help-editor`} onChangeCapture={navigation.captureChange} onSubmit={(event) => { event.preventDefault(); void save(status); }}><fieldset className="admin-profile-hydration-gate" disabled={!hydrated}><EditorUnsavedChangesGuard active={navigation.dirty} open={navigation.confirmOpen} onStay={navigation.stay} onDiscard={navigation.discard} allowNativeExitRef={navigation.allowNativeExitRef} /><div className={styles.editorBoundary} role="note"><strong>Ďalšie agendy Pomoci psom</strong><span>Samostatné editory nájdeš v odkazoch.</span><nav className={styles.moduleLinks} aria-label="Samostatné admin moduly"><Link href="/admin/adopcie">Adopcie</Link><Link href="/admin/stratene-najdene">Stratené / nájdené</Link><Link href="/admin/organizacie">Organizácie</Link></nav></div><AdminEditorSectionVisibility.Provider value={{ activeId: activeHelpSection, mode: "switch" }}>
+  return <form inert={saving} aria-busy={saving} noValidate data-admin-help-editor data-admin-content-module="help-editor" data-hydrated={hydrated ? "true" : "false"} data-admin-form-system="v4" className={`${styles.editor} admin-event-editor admin-help-editor`} onChangeCapture={navigation.captureChange} onSubmit={(event) => { event.preventDefault(); void save(status); }}><fieldset className="admin-profile-hydration-gate" disabled={!hydrated}><AdminMediaHandoff roles={["cover"]} disabled={!hydrated||saving||uploading} onApply={async(_role,images)=>{await uploadImage(images[0],true);setActiveHelpSection("help-media");}}/><EditorUnsavedChangesGuard active={navigation.dirty} open={navigation.confirmOpen} onStay={navigation.stay} onDiscard={navigation.discard} allowNativeExitRef={navigation.allowNativeExitRef} /><div className={styles.editorBoundary} role="note"><strong>Ďalšie agendy Pomoci psom</strong><span>Samostatné editory nájdeš v odkazoch.</span><nav className={styles.moduleLinks} aria-label="Samostatné admin moduly"><Link href="/admin/adopcie">Adopcie</Link><Link href="/admin/stratene-najdene">Stratené / nájdené</Link><Link href="/admin/organizacie">Organizácie</Link></nav></div><AdminEditorSectionVisibility.Provider value={{ activeId: activeHelpSection, mode: "switch" }}>
     <div className={styles.helpEditorLayout} data-admin-profile-editor-layout data-admin-help-editor-workspace>
       <AdminSharedEditorNavigation sections={HELP_SECTIONS} activeId={activeHelpSection} onNavigate={setActiveHelpSection}
         layout="sidebar" mode="switch" ariaLabel="Sekcie editora Pomoc psom" />

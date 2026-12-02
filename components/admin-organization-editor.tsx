@@ -1,4 +1,6 @@
 "use client";
+import { AdminMediaHandoff } from "@/components/admin-media-handoff";
+
 
 
 import type { AdminImageInput } from "@/lib/admin-media-selection";
@@ -139,7 +141,7 @@ export function AdminOrganizationEditor({
     setDraft((current) => ({ ...current, ...values }));
   }
 
-  async function uploadImage(event: AdminImageInput | ChangeEvent<HTMLInputElement>) {
+  async function uploadImage(event: AdminImageInput | ChangeEvent<HTMLInputElement>, throwOnFailure=false) {
     const file = adminSelectedImage(event);
     if (!file) return;
     setUploading(true); setError(""); setMessage("");
@@ -149,7 +151,7 @@ export function AdminOrganizationEditor({
       setMessage(adminImageUploadMessage(data, organization ? "Ulož zmeny organizácie." : "Vytvor organizáciu."));
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Obrázok sa nepodarilo nahrať.");
-    } finally { setUploading(false); }
+     if(throwOnFailure)throw caught;} finally { setUploading(false); }
   }
 
   function applyAutomationUpdate(values: Record<string, unknown>, updatedAt: string) {
@@ -289,6 +291,7 @@ export function AdminOrganizationEditor({
   }
 
   return <form noValidate className={`admin-event-editor ${styles.editor}`} data-admin-form-system="v4" data-admin-organization-editor="true" data-admin-content-module="organizations-editor" onSubmit={save}>
+      <AdminMediaHandoff roles={["cover"]} disabled={editingDisabled} onApply={async(_role,images)=>{await uploadImage(images[0],true);setActiveOrganizationSection("organization-media");}}/>
     <EditorUnsavedChangesGuard active={dirty} open={navigation.confirmOpen}
       onStay={navigation.stay} onDiscard={navigation.discard}
       allowNativeExitRef={navigation.allowNativeExitRef} />

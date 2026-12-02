@@ -1,4 +1,7 @@
 "use client";
+import { AdminMediaHandoff } from "@/components/admin-media-handoff";
+import { prepareGalleryAppend } from "@/lib/admin-media-append";
+
 
 
 import type { AdminImageInput } from "@/lib/admin-media-selection";
@@ -365,7 +368,7 @@ export function AdminDirectoryEditor({
     setQualityResolution(field, "");
   }
 
-  async function uploadImage(event: AdminImageInput | ChangeEvent<HTMLInputElement>) {
+  async function uploadImage(event: AdminImageInput | ChangeEvent<HTMLInputElement>, throwOnFailure=false) {
     const file = adminSelectedImage(event);
     if (!file || saving || uploading || savePendingRef.current) return;
     setUploading(true); setError(""); setMessage("");
@@ -381,7 +384,7 @@ export function AdminDirectoryEditor({
       setMessage(adminImageUploadMessage(data, "Ulož profil."));
     } catch (uploadError) {
       setError(uploadError instanceof Error ? uploadError.message : "Obrázok sa nepodarilo nahrať.");
-    } finally {
+     if(throwOnFailure)throw uploadError;} finally {
       setUploading(false);
     }
   }
@@ -907,6 +910,7 @@ export function AdminDirectoryEditor({
   const categoryInfo = getDirectoryCategory(category);
   return (
     <form ref={formRef} inert={saving} aria-busy={saving} data-directory-profile-id={profile?.id ?? ""} data-admin-directory-editor noValidate data-hydrated="false" data-admin-form-system="v4" className={`admin-event-editor admin-directory-editor ${styles.editor}`} onSubmit={(event) => { event.preventDefault(); void save(status === "published" ? "published" : "draft"); }}>
+      <AdminMediaHandoff roles={["cover","gallery"]} disabled={saving||uploading||galleryBusy} onApply={async(role,images)=>{if(role==="gallery"){if(category!=="chovatelske-stanice")throw Error("Tento profil nemá galériu.");setGalleryBusy(true);try{const next=await prepareGalleryAppend(galleryUrls,images,DIRECTORY_BREEDER_GALLERY_LIMIT);setGalleryUrls(next);setFormDirty(true);}finally{setGalleryBusy(false);}}else await uploadImage(images[0],true);chooseDirectorySection("directory-media-trust");}}/>
 
       <AdminEditorSectionVisibility.Provider value={{ activeId: currentDirectorySection, mode: "switch" }}>
 

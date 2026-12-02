@@ -1,4 +1,7 @@
 "use client";
+import { AdminMediaHandoff } from "@/components/admin-media-handoff";
+import { prepareOrderedMedia } from "@/lib/admin-media-append";
+
 
 
 import type { AdminImageInput } from "@/lib/admin-media-selection";
@@ -155,7 +158,7 @@ export function AdminBreedEditor({ breed, initialReview=null, returnHref = "/adm
   function updateSource(index:number,patch:Partial<BreedSource>){setForm((current)=>({...current,sources:current.sources.map((item,i)=>i===index?{...item,...patch}:item)}));}
   function updateFci(key:keyof FciStandard,value:string){setForm((current)=>({...current,fciStandard:{...current.fciStandard,[key]:value}}));}
   function updateEditorial(key:keyof typeof form.editorial,value:string){setForm((current)=>({...current,editorial:{...current.editorial,[key]:value}}));}
-  async function uploadCover(event:AdminImageInput | ChangeEvent<HTMLInputElement>){const file=adminSelectedImage(event);if(!file||uploadPending.current||saving)return;uploadPending.current=true;setUploading(true);setError("");try{const result=await uploadAdminImage(file,"breeds");setForm((current)=>({...current,image:result.imageUrl,imageKey:result.imageKey}));setMessage(adminImageUploadMessage(result,"Ulož plemeno, aby sa titulná fotografia priradila."));}catch(e){setError(e instanceof Error?e.message:"Obrázok sa nepodarilo nahrať.");}finally{uploadPending.current=false;setUploading(false);}}
+  async function uploadCover(event:AdminImageInput | ChangeEvent<HTMLInputElement>, throwOnFailure=false) {const file=adminSelectedImage(event);if(!file||uploadPending.current||saving)return;uploadPending.current=true;setUploading(true);setError("");try{const result=await uploadAdminImage(file,"breeds");setForm((current)=>({...current,image:result.imageUrl,imageKey:result.imageKey}));setMessage(adminImageUploadMessage(result,"Ulož plemeno, aby sa titulná fotografia priradila."));}catch(e){setError(e instanceof Error?e.message:"Obrázok sa nepodarilo nahrať."); if(throwOnFailure)throw e;}finally{uploadPending.current=false;setUploading(false);}}
   async function uploadGallery(event: ChangeEvent<HTMLInputElement> | AdminImageInput[]) {
     const files = Array.isArray(event) ? event : Array.from(event.target.files ?? []);
     if (!Array.isArray(event)) event.target.value = "";
@@ -439,6 +442,7 @@ export function AdminBreedEditor({ breed, initialReview=null, returnHref = "/adm
       />}
     >
     <form id="breed-canonical-editor-form" inert={saving} aria-busy={saving} noValidate className={`admin-breed-editor ${styles.editorForm}`} data-admin-breed-editor-ready={hydrated ? "true" : "false"} onSubmit={(event)=>{event.preventDefault();void save(form.status==="published"?"published":"draft");}}>
+      <AdminMediaHandoff roles={["cover","gallery"]} disabled={saving||uploading} onApply={async(role,images)=>{if(role==="gallery"){uploadPending.current=true;setUploading(true);try{const receipts=await prepareOrderedMedia(images,"breeds",30);const next=[...form.gallery];for(let i=0;i<receipts.length;i++){const result=receipts[i];if(!next.some(item=>item.imageKey===result.imageKey||item.imageUrl===result.imageUrl))next.push({imageUrl:result.imageUrl,imageKey:result.imageKey,alt:images[i].alt||form.name+" – ďalšia fotografia",caption:"",credit:images[i].credit});}if(next.length>30)throw Error("Galéria má limit 30 fotografií.");setForm(current=>({...current,gallery:next}));}finally{uploadPending.current=false;setUploading(false);}}else await uploadCover(images[0],true);chooseBreedSection("breed-media");}}/>
     <AdminFormFeedback message={message} error={error} pending={saving} errorClassName="admin-form-error" successClassName="admin-flash" />
     {review&&breed&&<AdminReviewCheckbox key={String(review.reviewed)+review.reviewedAt} entityType="BREED" entityId={breed.id} initialReviewed={review.reviewed} initialReviewedAt={review.reviewedAt} showDate disabled={saving||dirty} onReviewChange={setReview}/>}
     <div className={styles.editorTopbar}>
