@@ -1,5 +1,4 @@
 import {env} from "cloudflare:workers";
-import {requireAdminMutation} from "@/lib/admin-auth";
 import {enqueueAdminProfilePush} from "@/lib/notion-webhook-inbox";
 import type {V4Bindings} from "@/lib/notion-profile-v4-runtime";
 
@@ -16,6 +15,7 @@ export async function syncV4AfterCreation(agenda:string,id:number|undefined,db?:
 export async function withV4AdminSave(request:Request,agenda:string,readId:()=>Promise<number>,save:()=>Promise<Response>):Promise<Response>{
  const cfg=bindings();
  if(cfg.NOTION_PROFILE_V4_ENABLED!=="true")return save();
+ const {requireAdminMutation}=await import("@/lib/admin-auth");
  const auth=await requireAdminMutation(request,{strictProvenance:true});
  if(auth.response||!auth.user)return auth.response??new Response(null,{status:401});
  const response=await save();
