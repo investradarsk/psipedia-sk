@@ -15,6 +15,16 @@ export type NotionWebhookInboxResult =
   | "processed" | "ignored" | "metadata-only" | "out-of-scope"
   | "review-required" | "remote-deleted" | "deferred" | "disabled" | "not-configured";
 
+export type AdminProfilePush = {agenda:string;id:number;create:boolean};
+const ADMIN_PUSH_PREFIX="v4-admin:";
+export async function enqueueAdminProfilePush(database:D1Database,job:AdminProfilePush){
+ if(!/^(directory|breeds|events|adoptions|lost-found|organizations|other-help|eshops)$/.test(job.agenda)||!Number.isSafeInteger(job.id)||job.id<1)throw Error("V4_INVALID_OUTBOUND_JOB");
+ // Internal jobs share the existing lease/backoff engine, never impersonate
+ // an external signed webhook. The reserved key prefix cannot originate there.
+ const saved=await database.prepare("INSERT INTO notion_webhook_inbox (event_key,page_id,event_type,changed_properties_json) VALUES (?,?,?,?)")
+  .bind(ADMIN_PUSH_PREFIX+crypto.randomUUID(),ADMIN_PUSH_PREFIX+job.agenda+":"+job.id,"page.properties_updated",JSON.stringify({version:4,agenda:job.agenda,id:job.id,create:job.create})).run();
+ if(saved.success===false)throw Error("V4_OUTBOUND_ENQUEUE_FAILED");
+}
 type InboxRow = {
   event_key: string; page_id: string; event_type: string;
   changed_properties_json: string; attempts: number;
@@ -52,6 +62,7 @@ export async function enqueueNotionWebhook(
 export async function runNotionWebhookInboxSweep(input: {
   database: D1Database;
   process: (event: NotionWebhookEvent) => Promise<NotionWebhookInboxResult>;
+  processAdminPush?: (job:AdminProfilePush)=>Promise<NotionWebhookInboxResult>;
   now?: number; limit?: number;
 }) {
   // Refresh the clock per claim and per completion, not once for the batch.
@@ -69,6 +80,7 @@ export async function runNotionWebhookInboxSweep(input: {
       "SELECT event_key FROM notion_webhook_inbox " +
       "WHERE ((status='PENDING' AND next_attempt_at<=?) " +
       "OR (status='PROCESSING' AND lease_until<=?)) " +
+      (input.processAdminPush?"":"AND event_key NOT LIKE 'v4-admin:%' ") +
       "AND NOT EXISTS (SELECT 1 FROM notion_webhook_inbox busy " +
       "WHERE busy.page_id=notion_webhook_inbox.page_id AND busy.status='PROCESSING' " +
       "AND busy.lease_until>?) " +
@@ -80,6 +92,11 @@ export async function runNotionWebhookInboxSweep(input: {
     let outcome: NotionWebhookInboxResult | "failed" = "failed";
     try {
       const stored = JSON.parse(row.changed_properties_json) as unknown;
+      if(row.event_key.startsWith(ADMIN_PUSH_PREFIX)){
+        const job=stored as {version?:number;agenda?:string;id?:number;create?:boolean};
+        if(!input.processAdminPush||job?.version!==4||typeof job.agenda!=="string"||!Number.isSafeInteger(job.id)||row.page_id!==ADMIN_PUSH_PREFIX+job.agenda+":"+job.id||typeof job.create!=="boolean")throw Error("V4_OUTBOUND_RECEIPT_INVALID");
+        outcome=await input.processAdminPush({agenda:job.agenda,id:job.id!,create:job.create});
+      }else{
       const envelope = stored && typeof stored === "object" && !Array.isArray(stored)
         ? stored as { version?: number; properties?: unknown; id?: string; timestamp?: string; subscriptionId?: string } : null;
       const changed = Array.isArray(stored) ? stored : envelope?.version === 2 ? envelope.properties : [];
@@ -92,6 +109,7 @@ export async function runNotionWebhookInboxSweep(input: {
         data: { updated_properties: Array.isArray(changed) ? changed : [] },
       };
       outcome = await input.process(event);
+      }
     } catch {
       // Do not log provider bodies or Notion field values.
       outcome = "failed";

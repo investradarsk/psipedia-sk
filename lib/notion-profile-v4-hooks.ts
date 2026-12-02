@@ -1,8 +1,16 @@
 import {env} from "cloudflare:workers";
 import {requireAdminMutation} from "@/lib/admin-auth";
+import {enqueueAdminProfilePush} from "@/lib/notion-webhook-inbox";
 import type {V4Bindings} from "@/lib/notion-profile-v4-runtime";
 
 const bindings=()=>env as unknown as V4Bindings;
+export async function syncV4AfterCreation(agenda:string,id:number|undefined,db?:D1Database){
+ const cfg=bindings();if(cfg.NOTION_PROFILE_V4_ENABLED!=="true"||!id)return;
+ try{
+  const database=db??cfg.DB;if(!database)throw Error("V4_D1_MISSING");
+  await enqueueAdminProfilePush(database,{agenda,id,create:true});
+ }catch{console.error("V4_ADMIN_CREATION_ENQUEUE_FAILED",{agenda,id});}
+}
 
 /** Existing Admin saves remain unchanged. Read committed D1 only after success. */
 export async function withV4AdminSave(request:Request,agenda:string,readId:()=>Promise<number>,save:()=>Promise<Response>):Promise<Response>{
@@ -12,10 +20,17 @@ export async function withV4AdminSave(request:Request,agenda:string,readId:()=>P
  if(auth.response||!auth.user)return auth.response??new Response(null,{status:401});
  const response=await save();
  if(response.ok){
+  let id:number|undefined;
   try{
-   const id=await readId();
-   if(Number.isSafeInteger(id)&&id>0)await (await import("@/lib/notion-profile-v4-runtime")).runtime(cfg).pushAdmin(agenda,id);
-  }catch(error){console.error("V4_ADMIN_MIRROR_FAILED",agenda,error instanceof Error?error.message:String(error));}
+   id=await readId();
+   if(Number.isSafeInteger(id)&&id!>0)await (await import("@/lib/notion-profile-v4-runtime")).runtime(cfg).pushAdmin(agenda,id!);
+  }catch{
+   console.error("V4_ADMIN_MIRROR_FAILED",{agenda,id});
+   if(cfg.DB&&id&&Number.isSafeInteger(id)&&id>0){
+    try{await enqueueAdminProfilePush(cfg.DB,{agenda,id,create:false});}
+    catch{console.error("V4_ADMIN_RETRY_ENQUEUE_FAILED",{agenda,id});}
+   }
+  }
  }
  return response;
 }

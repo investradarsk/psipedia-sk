@@ -81,6 +81,7 @@ interface Env {
   NOTION_API_TOKEN?: string;
   NOTION_WEBHOOK_SYNC_ENABLED?: string;
   NOTION_WEBHOOK_INBOX_ENABLED?: string;
+  NOTION_PROFILE_V4_ENABLED?: string;
   NOTION_WEBHOOK_VERIFICATION_TOKEN?: string;
   NOTION_WEBHOOK_SUBSCRIPTION_ID?: string;
   SERVICE_CATALOG_ADMIN_WRITES_ENABLED?:string;
@@ -477,6 +478,7 @@ const worker = {
         _ctx.waitUntil(runNotionWebhookInboxSweep({
           database: env.DB,
           process: event => dispatchNotionPageChange(event, env),
+          ...(env.NOTION_PROFILE_V4_ENABLED==="true"?{processAdminPush:async job=>(await import("../lib/notion-profile-v4-outbound")).processV4AdminPush(env,job)}:{}),
           limit: 8,
         }).then(summary => {
           console.info(JSON.stringify({ event: "notion_webhook_inbox_sweep", ...summary }));
