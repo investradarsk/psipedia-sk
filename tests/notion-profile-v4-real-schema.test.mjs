@@ -7,7 +7,7 @@ import {buildProfileContract,encodeNotion,notionToAdmin,equivalentProfileValue} 
 import {roots,readProfileValues} from '../lib/notion-profile-v4-d1.mjs';
 import {createV4Runtime} from '../lib/notion-profile-v4-ports.mjs';
 import {propertyId,pushProfile,pullProfile} from '../lib/notion-profile-v4-sync.mjs';
-import {writeAdminProfileFields} from '../lib/notion-profile-v4-admin-write.ts';
+import {writeAdminProfileFields,createAdminProfileFromNotion} from '../lib/notion-profile-v4-admin-write.ts';
 const read=p=>JSON.parse(readFileSync(new URL('../docs/'+p,import.meta.url),'utf8'));
 const catalog=read('notion-profile-field-catalog-v4.json'),mapping=read('notion-profile-v4-step-4-mapping.json'),snapshot=read('notion-profile-sync-v4-step-3-schema-snapshot.json');
 const contract=buildProfileContract(catalog,mapping,snapshot);
@@ -28,7 +28,7 @@ function port(sqlite){
   const numbered=[...sql.matchAll(/\?(\d+)/g)].map(m=>Number(m[1])-1);
   const stmt=sqlite.prepare(sql.replace(/\?\d+/g,'?'));
   const make=args=>{const values=numbered.length?numbered.map(i=>args[i]):args;
-   const execute=()=>{if(stmt.columns().length){const results=stmt.all(...values);return {success:true,results,meta:{changes:sqlite.prepare('SELECT changes() n').get().n}};}return {success:true,results:[],meta:stmt.run(...values)};};
+   const execute=()=>{if(stmt.columns().length){const results=stmt.all(...values);return {success:true,results,meta:{changes:sqlite.prepare('SELECT changes() n').get().n}};}return {success:true,results:[],meta:((r)=>({...r,last_row_id:Number(r.lastInsertRowid)}))(stmt.run(...values))};};
    return {all:async()=>execute(),first:async(col)=>{const row=stmt.get(...values)??null;return col&&row?row[col]:row;},run:async()=>execute(),exec:execute};
   };
   return {...make([]),bind:(...args)=>make(args)};
@@ -197,4 +197,57 @@ test('real Admin service endpoint mirrors the full profile; equal webhook makes 
   assert.equal((await runtime.pullNotion(structuredClone(page),{type:'page.properties_updated',data:{}})).written,0);
   assert.equal(saves,0);
  }finally{delete globalThis.__V4_TEST_RUNTIME__;sqlite.exec('ROLLBACK TO v4_route; RELEASE v4_route');sqlite.close();}
+});
+
+test('native creation and identity acknowledgement retry for each agenda on migrated local D1',async()=>{
+ const {createIdentityRegistry}=await import('../lib/notion-profile-v4-identity.mjs');
+ const sqlite=localDatabase(),db=port(sqlite),failures=[];
+ Object.assign(globalThis.__CLOUDFLARE_WORKERS_ENV__??={}, {DB:db,PII_ENCRYPTION_KEY:Buffer.alloc(32,1).toString('base64url'),PII_HASH_KEY:Buffer.alloc(32,2).toString('base64url'),NOTION_PROFILE_V4_ENABLED:'false'});
+ sqlite.exec('SAVEPOINT v4_create_all');
+ try{
+  fixture(sqlite);
+  const registry=createIdentityRegistry(db);
+  for(const [index,agenda] of Object.keys(roots).entries()){
+   sqlite.exec('SAVEPOINT v4_create_case');
+   try{
+    const category=agenda==='directory'?'veterinari':null,fields=contract.filter(m=>applicable(m,agenda,category));
+    const source=snapshot.agendas.find(a=>a.agenda===(agenda==='other-help'?'help':agenda));
+    const page={id:'00000000-0000-0000-0000-'+String(index+100).padStart(12,'0'),parent:{type:'data_source_id',data_source_id:source.dataSourceId},properties:{identity:{id:source.identityPropertyId,type:'rich_text',rich_text:[]}}};
+    const relationPage=(a,id)=>({breeds:'10000000',directory:'20000000',organizations:'30000000'}[a]??'40000000')+'-0000-0000-0000-'+String(id).padStart(12,'0');
+    const createCtx={...ctx,idToPage:relationPage};
+    for(const m of fields)page.properties[m.notionPropertyId]={id:m.notionPropertyId,type:m.actualType,...encodeNotion(m,validSample(m,category),createCtx)};
+    let fail=true,creates=0;
+    const request=async(path,method='GET',body)=>{
+     if(path.endsWith('/query')){
+      const identity=page.properties.identity.rich_text.map(t=>t.plain_text??t.text?.content??'').join('');
+      return {results:identity===body.filter.rich_text.equals?[structuredClone(page)]:[],has_more:false};
+     }
+     if(method==='PATCH'){
+      assert.equal(path,'/pages/'+page.id);
+      if(fail){fail=false;throw Error('TEMPORARY_ID_WRITEBACK');}
+      page.properties.identity.rich_text=body.properties[source.identityPropertyId].rich_text;
+      return structuredClone(page);
+     }
+     if(path==='/pages/'+page.id)return structuredClone(page);
+     const relatedId=path.split('/').at(-1),id=Number(relatedId.slice(-12));
+     const targetAgenda=relatedId.startsWith('30000000')?'organizations':relatedId.startsWith('20000000')?'directory':'breeds';
+     const target=snapshot.agendas.find(a=>a.agenda===targetAgenda);
+     return {id:relatedId,parent:{type:'data_source_id',data_source_id:target.dataSourceId},properties:{identity:{id:target.identityPropertyId,type:'rich_text',rich_text:[{plain_text:String(id)}]}}};
+    };
+    const rt=createV4Runtime({db,request,catalog,mapping,snapshot,identityRegistry:registry,loadDefinitions:async()=>definitions,defaultHelpActionLabel:ctx.defaultHelpActionLabel,
+      createAdminProfile:async(a,p,u,expected)=>{creates++;return createAdminProfileFromNotion(db,a,p,u,expected);},writeAdminFields:(a,i,u)=>writeAdminProfileFields(db,a,i,u)});
+    const before=sqlite.prepare('SELECT COUNT(*) n FROM '+roots[agenda]).get().n;
+    await assert.rejects(rt.pullNotion(structuredClone(page),{type:'page.created'}),/TEMPORARY_ID_WRITEBACK/);
+    const link=await registry.byPage(page.id);assert.ok(link);
+    const replay=await rt.pullNotion(structuredClone(page),{type:'page.properties_updated'});
+    assert.equal(replay.created,link.profile_id);
+    assert.equal(sqlite.prepare('SELECT COUNT(*) n FROM '+roots[agenda]).get().n,before+1);
+    assert.equal(String(sqlite.prepare('SELECT status FROM '+roots[agenda]+' WHERE id=?').get(link.profile_id).status).toLowerCase(),'draft');
+    assert.equal((await rt.pullNotion(structuredClone(page),{type:'page.properties_updated'})).written,0);
+    assert.equal(creates,2); // second call recovered the existing native draft
+   }catch(error){failures.push([agenda,error.message,error.stack]);}
+   finally{sqlite.exec('ROLLBACK TO v4_create_case; RELEASE v4_create_case');}
+  }
+  console.log(JSON.stringify({creationAgendas:8-failures.length,failures}));assert.deepEqual(failures,[]);
+ }finally{sqlite.exec('ROLLBACK TO v4_create_all; RELEASE v4_create_all');sqlite.close();}
 });
