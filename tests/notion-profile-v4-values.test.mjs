@@ -37,7 +37,7 @@ function runChecks(c,m,s,api){
  }
  const f=byId("breeds.energy");yes(equivalentProfileValue(f,0,{number:null}),"rating zero");yes(!equivalentProfileValue(byId("other-help.goalAmount"),0,{number:null}),"amount zero");yes(!equivalentProfileValue(byId("directory.featured"),0,{checkbox:true}),"false stays false");yes(equivalentProfileValue(byId("adoptions.sex"),"UNKNOWN",{select:null}),"explicit UNKNOWN fallback");yes(!equivalentProfileValue(byId("lost-found.type"),"FOUND",{select:null}),"not all options empty");
  const gallery=byId("directory.gallery");yes(equivalentProfileValue(gallery,["/media/a","/images/b"],{rich_text:[{text:{content:"https://psipedia.sk/media/a\nhttps://psipedia.sk/images/b"}}]}),"gallery paths");yes(!equivalentProfileValue(gallery,["/media/a","/images/b"],{rich_text:[{text:{content:"https://psipedia.sk/images/b\nhttps://psipedia.sk/media/a"}}]}),"gallery order");
- const rich=byId("directory.description"), markdown="**Tučné** a *kurzíva*\n\n[u](https://example.com)";
+ const rich=byId("events.description"), markdown="**Tučné** a *kurzíva*\n\n[u](https://example.com)";
  const property=encodeNotion(rich,markdown);yes(property.rich_text.some(p=>p.annotations?.bold),"native bold");eq(notionToAdmin(rich,property),markdown,"format and paragraphs");
  rejects(()=>encodeNotion(byId("directory.name"),null),"required");rejects(()=>encodeNotion(byId("adoptions.approximateAgeMonths"),361),"range");rejects(()=>encodeNotion(byId("events.startDate"),"2026-02-31"),"date");rejects(()=>encodeNotion(byId("events.startTime"),"25:00"),"time");rejects(()=>encodeNotion(byId("adoptions.breedId"),2),"missing relation mapping");
  const bindings=serviceBindings(contract), props=bindings.map(b=>({id:b.propertyId,name:b.name,type:"select",select:{options:[{name:"Áno"},{name:"Nie"}]}})), defs=bindings.map(b=>({id:b.serviceId,label:b.name,status:"ACTIVE"}));
@@ -53,3 +53,38 @@ test('all 471 mapped fields and every configured select option round-trip; edge 
 test('new column ID survives restart, rename, retirement and reactivation',async()=>{const contract=api.buildProfileContract(c,m,s),seed=api.serviceBindings(contract);const props=seed.map(b=>({id:b.propertyId,name:b.name,type:'select',select:{options:[{name:'Áno'},{name:'Nie'}]}}));let saved=[];let creates=0,renames=0;const port={loadBindings:async()=>saved.slice(),readProperties:async()=>props.slice(),createProperty:async(name,schema)=>{creates++;const p={id:'new-property',name,type:'select',...schema};props.push(p);return p;},saveBinding:async b=>{saved.push(b);},renameProperty:async(id,name)=>{renames++;const p=props.find(p=>p.id===id);p.name=name;return p;}};let d={id:'svc.admin.test',label:'Nová služba',status:'ACTIVE'};await api.reconcileServiceColumns([d],seed,port);assert.equal(creates,1);await api.reconcileServiceColumns([{...d,label:'Premenovaná'}],seed,port);assert.equal(renames,1);await api.reconcileServiceColumns([{...d,label:'Premenovaná',status:'RETIRED'}],seed,port);await api.reconcileServiceColumns([{...d,label:'Premenovaná',categories:['new']}],seed,port);assert.equal(creates,1);assert.equal(renames,1);assert.equal(saved[0].propertyId,'new-property');});
 
 test('new service uses the same codec without a static mapping or code change',()=>{const d={id:'svc.admin.test',label:'Nová služba',status:'ACTIVE'},b={serviceId:d.id,propertyId:'new-property'},p={id:b.propertyId,name:d.label,type:'select',select:{options:[{id:'y',name:'Áno'},{id:'n',name:'Nie'}]}};const f=api.dynamicServiceMapping(d,b,p,c,'directory-source');assert.deepEqual(api.encodeNotion(f,'no'),{select:{id:'n'}});assert.equal(api.notionToAdmin(f,{select:null}),null);assert.equal(api.notionToAdmin(f,{select:{id:'y',name:'Áno'}}),'yes');});
+
+
+test('ordinary Admin text retains the visible text regardless of Notion presentation',()=>{
+ const contract=api.buildProfileContract(c,m,s);
+ const f=id=>contract.find(x=>x.adminFieldId===id);
+ const p=(content,url,annotations={})=>({rich_text:[{type:'text',text:{content,...(url?{link:{url}}:{})},annotations}]});
+ const checks=[
+  ['directory.publicEmail','info@example.invalid','mailto:info@example.invalid'],
+  ['directory.publicPhone','+421 900 123 456','tel:+421900123456'],
+  ['directory.websiteUrl','https://example.invalid/path','https://example.invalid/path'],
+  ['directory.imageAlt','Pes v parku','https://example.invalid'],
+  ['directory.description','Prvý odsek\nDruhý odsek','https://example.invalid'],
+  ['breeds.needs','Potreba pohybu',null],
+  ['other-help.contactNote','Kontaktujte útulok',null],
+  ['organizations.description','Verejný popis',null]
+ ];
+ for(const [id,content,url] of checks){
+  const property=p(content,url,{bold:true,italic:true,underline:true,strikethrough:true,code:true,color:'red'});
+  assert.equal(api.notionToAdmin(f(id),property),content);
+  assert.equal(api.equivalentProfileValue(f(id),content,property),true);
+ }
+ assert.equal(api.notionToAdmin(f('directory.name'),{title:[{text:{content:'Test názov'},annotations:{bold:true,color:'blue'}}]}),'Test názov');
+ assert.equal(api.notionToAdmin(f('directory.imageAlt'),{rich_text:[{type:'mention',plain_text:'Test'}]}),'Test');
+ assert.equal(api.notionToAdmin(f('directory.publicPhone'),{rich_text:[]}), '');
+ assert.equal(api.notionToAdmin(f('directory.websiteUrl'),{rich_text:[]}),null);
+ assert.deepEqual(api.notionToAdmin(f('directory.gallery'),{rich_text:[]}),[]);
+ assert.equal(api.notionToAdmin(f('directory.imageUrl'),{url:null}),null);
+ const rich=f('events.description');
+ assert.equal(api.notionToAdmin(rich,p('Odkaz','https://example.invalid',{bold:true,color:'red',underline:true})),'[**Odkaz**](https://example.invalid)');
+ assert.equal(api.notionToAdmin(rich,p('Text',null,{color:'red',code:true,strikethrough:true,underline:true})),'Text');
+ assert.equal(api.notionToAdmin(f('events.practicalInfo'),p('Text',null,{italic:true})),'*Text*');
+ const plain=f('directory.description');
+ const literal='**Existujúci text** a [odkaz](https://example.invalid)';
+ assert.equal(api.notionToAdmin(plain,api.encodeNotion(plain,literal)),literal);
+});

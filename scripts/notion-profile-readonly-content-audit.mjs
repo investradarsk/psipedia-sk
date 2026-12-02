@@ -456,14 +456,10 @@ function selfTest(){
   assert.equal(normalizationCode(new SyntaxError('private JSON')),'JSON_SYNTAX_ERROR');
   const contact=c.directory.fields.find(m=>m.adminFieldId==='directory.publicEmail');
   const alt=c.directory.fields.find(m=>m.adminFieldId==='directory.imageAlt');
-  for(const [m,value,p,code] of [
-    [contact,'test@example.invalid',{rich_text:[{text:{content:'test@example.invalid',link:{url:'mailto:test@example.invalid'}}}]},'UNSUPPORTED_TEXT_LINK'],
-    [alt,'Test',{rich_text:[{text:{content:'Test'},annotations:{bold:true}}]},'UNSUPPORTED_TEXT_FORMAT']
-  ]){
-    let caught=false;
-    try{classify(m,value,p,{},true);}catch(e){caught=true;assert.equal(normalizationCode(e),code);assert.equal(normalizationSource(m,value,{},'COMPARE'),'NOTION_NORMALIZATION');}
-    assert.equal(caught,true);
-  }
+  for(const [m,value,p] of [
+    [contact,'test@example.invalid',{rich_text:[{text:{content:'test@example.invalid',link:{url:'mailto:test@example.invalid'}}}] }],
+    [alt,'Test',{rich_text:[{text:{content:'Test'},annotations:{bold:true}}]}]
+  ])assert.equal(classify(m,value,p,{},true),'matchedDirect');
   assert.equal(equivalent(svc,null,'no'),false);assert.equal(equivalent(svc,null,null),true);
   assert.throws(()=>rawD1(svc.f,new Map([[svc.f.sql.table,{data:new Map([[1,[{option_id:svc.f.sql.rowKey.option_id,choice:null}]]])}]]),1));
   assert.equal(equivalent({actualType:'number',f:{sql:{}}},0,null),false);
