@@ -66,7 +66,7 @@ export async function registerAdminMediaObject(db: D1Database, item: NonNullable
       WHERE source_prefix=? AND changes()=1
       ON CONFLICT(gallery_id,object_key) DO NOTHING`).bind(item.key,item.prefix),
   ]);
-  if(results.length!==2||results.some(result=>result.success===false))throw Error("Catalogue registration incomplete");
+  if(results.length!==2||results.some(result=>!result.success && result.success!==undefined))throw Error("Catalogue registration incomplete");
   return results[0]?.meta.changes === 1;
 }
 
