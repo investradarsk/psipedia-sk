@@ -2147,7 +2147,7 @@ export async function updateManagedDirectoryProfile(
   editorEmail: string,
   existingProfile?: ManagedDirectoryProfile,
   databaseInput?: D1Database,
-  guard?: { expectedUpdatedAt?: string; restoreArchived?: boolean; unifiedEditFields?: readonly BreederEditorialField[]; reviewOnSave?: boolean },
+  guard?: { expectedUpdatedAt?: string; restoreArchived?: boolean; unifiedEditFields?: readonly BreederEditorialField[]; reviewOnSave?: boolean; markDiagnosticPhase?: (phase:string) => void },
 ) {
   const database = databaseInput ?? requireD1Binding();
   await ensureDirectoryStore(database);
@@ -2155,11 +2155,14 @@ export async function updateManagedDirectoryProfile(
   if (!existing) return null;
   const previousTime = Date.parse(existing.updatedAt);
   const now = new Date(Math.max(Date.now(), Number.isFinite(previousTime) ? previousTime + 1 : 0)).toISOString();
+  guard?.markDiagnosticPhase?.("normalize_directory_input");
   const normalizedForMirrors = normalizeManagedDirectoryProfileInput(payload, directoryQualitySqlSource(existing), {
     currentServiceAddressConfirmation: existing.serviceAddressConfirmation,
     legacyAddress: existing.address,
   });
+  guard?.markDiagnosticPhase?.("check_directory_publication_identity");
   await assertProfilePublicationIdentity(database,"directory",existing.status,normalizedForMirrors.status,normalizedForMirrors,id);
+  guard?.markDiagnosticPhase?.("prepare_directory_update");
   const canonicalStatement = buildManagedDirectoryProfileUpdateStatement(
     database,
     id,
@@ -2172,6 +2175,7 @@ export async function updateManagedDirectoryProfile(
   );
   // The exact same guarded canonical update is called by Admin and Notion.
   // Mirror only explicitly provided fields, never infer an empty edit.
+  guard?.markDiagnosticPhase?.("plan_directory_editorial_mirror");
   const editorialMirror = planDirectory0173EditorialSqlMirror({
     identity: { kind: "id", profileId: id, updatedAt: now, actor: editorEmail },
     ...(payload.qualifications !== undefined ? {
@@ -2191,6 +2195,7 @@ export async function updateManagedDirectoryProfile(
   // image was explicitly supplied and actually differs from the old image.
   const imageChanged = payload.imageUrl !== undefined &&
     normalizedForMirrors.imageUrl !== existing.imageUrl;
+  guard?.markDiagnosticPhase?.("plan_directory_presentation_mirror");
   const presentationMirror = [
     ...planDirectoryStep3PresentationSqlMirror({
     identity: { kind: "id", profileId: id, updatedAt: now, actor: editorEmail },
@@ -2224,6 +2229,7 @@ export async function updateManagedDirectoryProfile(
     // D1 transaction. An omitted field must never clear SQL membership.
     // The initial UPDATE is the authority/CAS and the planner fails closed
     // if it affected no row. Old source JSON is never rewritten.
+    guard?.markDiagnosticPhase?.("plan_directory_category_mirror");
     const mirror = payload.additionalCategories === undefined ? [] :
       planDirectorySecondaryCategorySqlMirror({
         profileId: id,
@@ -2232,6 +2238,7 @@ export async function updateManagedDirectoryProfile(
         updatedAt: now,
         actor: editorEmail,
       });
+    guard?.markDiagnosticPhase?.("execute_directory_batch");
     const responses = await database.batch([
       canonicalStatement,
       ...reviewStatements,
@@ -2241,9 +2248,11 @@ export async function updateManagedDirectoryProfile(
     ]);
     row = (responses[0]?.results?.[0] ?? null) as DirectoryProfileRow | null;
   } else {
+    guard?.markDiagnosticPhase?.("execute_directory_update");
     row = await canonicalStatement.first<DirectoryProfileRow>();
   }
   if (!row) return null;
+  guard?.markDiagnosticPhase?.("reconcile_directory_geo");
   await reconcileGeoAfterSourceMutation(
     {
       targetType: "DIRECTORY_PROFILE",
@@ -2254,6 +2263,7 @@ export async function updateManagedDirectoryProfile(
     database,
   );
   // Return the SQL-authoritative detail after the relational writes committed.
+  guard?.markDiagnosticPhase?.("read_back_directory_update");
   return getManagedDirectoryProfileById(row.id, database);
 }
 
