@@ -27,6 +27,7 @@ export type Directory0173MirrorInput = {
     | { kind: "category-slug"; category: string; slug: string; updatedAt: string; actor: string };
   qualifications?: readonly string[];
   seo?: Directory0173Seo;
+  partialSeo?: boolean;
   /** Explicit, already-validated gallery edit, not a backfill of old JSON. */
   galleryUrls?: readonly string[];
   /** Explicit hours edit; losslessly stored as day 0 until a reviewed day-row cutover. */
@@ -87,12 +88,15 @@ export function planDirectory0173EditorialSqlMirror(input: Directory0173MirrorIn
       "title","description","focus_keyword","canonical_url",
       "og_title","og_description","og_image_url","noindex","updated_at","updated_by",
     ];
+    const selected = input.partialSeo
+      ? names.filter((_,index)=>index>=8||Object.hasOwn(seo,[...keys,"noindex"][index]))
+      : names;
     statements.push({
       sql: "INSERT INTO directory_profile_seo (profile_id," + names.join(",") + ") " +
         "SELECT p.id," + names.map(() => "?").join(",") +
         " FROM directory_profiles p WHERE " + where +
         " ON CONFLICT(profile_id) DO UPDATE SET " +
-        names.map(column => column + "=excluded." + column).join(","),
+        selected.map(column => column + "=excluded." + column).join(","),
       bindings: [
         seo.title ?? "", seo.description ?? "", seo.focusKeyword ?? "",
         seo.canonicalUrl ?? "", seo.ogTitle ?? "", seo.ogDescription ?? "",

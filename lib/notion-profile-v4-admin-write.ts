@@ -124,20 +124,21 @@ async function writeDirectory(db:D1Database,id:number,changes:Change[]){
   return table==="directory_profile_public_facts"||table==="directory_profile_opening_hours"||(table==="directory_profile_extra_fields"&&key!=="trainerServicesText");
  });
  const relations=changes.filter(x=>x.mapping.field.adminKey?.startsWith("relations."));
- if(changes.some(x=>x.mapping.field.adminKey?.startsWith("filter.")))throw Error("V4_ADMIN_FILTER_WRITER_NOT_EXTRACTED");
- const base=changes.filter(x=>!meta.includes(x)&&!relations.includes(x));
+ const filters=changes.filter(x=>x.mapping.field.adminKey?.startsWith("filter."));
+ const base=changes.filter(x=>!meta.includes(x)&&!relations.includes(x)&&!filters.includes(x));
  if(base.length){
   const before=required(await store.getManagedDirectoryProfileById(id,db));
   const patch=patchFor(base);
   if(Object.hasOwn(patch,"imageUrl")&&patch.imageUrl!==before.imageUrl)patch.imageKey=null;
-  const payload={...before,...patch};
-  if(Object.hasOwn(patch,"seo"))payload.seo={...before.seo,...(patch.seo as object??{})};
-  else delete payload.seo;
-  if(!Object.hasOwn(patch,"galleryUrls"))delete payload.galleryUrls;
-  if(!Object.hasOwn(patch,"additionalCategories"))delete payload.additionalCategories;
+  const payload=patch;
   const addressKeys=["region","district","city","address","postalCode","street","houseNumber"];
   if(addressKeys.some(k=>Object.hasOwn(patch,k)&&patch[k]!== (before as unknown as Record<string,unknown>)[k]))Object.assign(payload,{clearServiceAddressConfirmation:true});
-  required(await store.updateManagedDirectoryProfile(id,payload,actor,before,db,{expectedUpdatedAt:before.updatedAt}));
+  required(await store.updateManagedDirectoryProfile(id,payload,actor,before,db,{expectedUpdatedAt:before.updatedAt,fields:base.map(x=>required(x.mapping.field.adminKey))}));
+ }
+ if(filters.length){
+  const before=required(await store.getManagedDirectoryProfileById(id,db));
+  const values=Object.fromEntries(filters.map(x=>[required(x.mapping.field.adminKey).slice(7),x.value]));
+  await store.saveDirectoryCategoryFilters(db,id,before.category,values,actor);
  }
  for(const change of meta){
   const before=required(await store.getManagedDirectoryProfileById(id,db));

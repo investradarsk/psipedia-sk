@@ -1,7 +1,7 @@
 import { assertProfilePublicationIdentity } from "./publication-readiness-v3.ts";
 import { breederPreserveUneditedFields, type BreederEditorialField } from "./notion-breeder-field-events.ts";
 import { isDirectoryPublicMetadataField, readDirectoryPublicMetadataValue } from "./directory-public-facts";
-import { approvedDirectoryFactSqlSlot, planDirectory0170FactSqlMirror } from "./directory-0170-editorial-sql-mirror";
+import { approvedDirectoryFactSqlSlot, planDirectory0170FactSqlMirror, planDirectory0170FilterSqlMirror } from "./directory-0170-editorial-sql-mirror";
 import { retryTransientPublicRead } from "@/lib/public-read-retry";
 import { overlayDirectorySqlContacts } from "./directory-sql-contacts";
 import { planDirectory0173EditorialSqlMirror } from "./directory-0173-editorial-sql-mirror";
@@ -45,7 +45,7 @@ import {
   directoryPublicFacetSql,
   type DirectoryPublicFacets,
 } from "@/lib/directory-public-filters";
-import { serviceFilterCategories, type ServiceFilterCategory } from "@/lib/directory-filter-contract";
+import { serviceFilterCategories, getDirectoryFilterDefinition, normalizeDirectoryFilterValue, type ServiceFilterCategory } from "@/lib/directory-filter-contract";
 import {loadResolvedServiceDefinitions} from "./service-catalog-resolved";
 import {canonicalPublicProfileServices,type PublicServiceChoice} from "./service-catalog-public-profile-services";
 import {loadServiceProfileMembership} from "./service-catalog-profile-membership";
@@ -2065,12 +2065,13 @@ export function buildManagedDirectoryProfileUpdateStatement(
     expectedUpdatedAt?: string;
     automationAddressReview?: { id: number; fingerprint: string };
     restoreArchived?: boolean;
+    fields?: readonly string[];
   },
   sqlCategoriesConfirmed = false,
 ) {
   if (existing.status === "archived" && !guard?.restoreArchived)
     throw new Error("Archivovaný profil je iba na čítanie. Najprv ho obnov do konceptu.");
-  const input = normalizeManagedDirectoryProfileInput(payload, existing.importData, {
+  const input = normalizeManagedDirectoryProfileInput(guard?.fields ? {...existing,...payload} : payload, existing.importData, {
     currentServiceAddressConfirmation: existing.serviceAddressConfirmation,
     legacyAddress: existing.address,
   });
@@ -2084,61 +2085,62 @@ export function buildManagedDirectoryProfileUpdateStatement(
   const reviewGuard = guard?.automationAddressReview
     ? " AND EXISTS (SELECT 1 FROM automation_address_review_cases WHERE id=? AND status='OPEN' AND fingerprint=?) AND NOT EXISTS (SELECT 1 FROM geo_points WHERE directory_profile_id=directory_profiles.id AND manual_override=1)"
     : "";
-  const bindings = [
-    input.slug,
-    input.name,
-    input.category,
-    input.status,
-    input.excerpt,
-    input.description,
-    input.city,
-    input.district,
-    input.region,
-    input.address,
-    input.postalCode,
-    input.street,
-    input.houseNumber,
-    input.addressFormat,
-    input.serviceAddressConfirmation,
-    0,
-    input.priceNote,
-    input.websiteUrl,
-    payload.publicPhone === undefined ? 0 : 1, input.publicPhone ?? null,
-    payload.publicEmail === undefined ? 0 : 1, input.publicEmail ?? null,
-    payload.facebookUrl === undefined ? 0 : 1, input.facebookUrl ?? null,
-    payload.instagramUrl === undefined ? 0 : 1, input.instagramUrl ?? null,
-    input.internalEmail,
-    input.imageUrl,
-    input.imageKey,
-    input.verified ? 1 : 0,
-    input.featured ? 1 : 0,
-    input.searchText,
-    now,
-    publishedAt,
-    guard?.restoreArchived ? 1 : 0,
-    editorEmail,
+  // One canonical statement for both full editor saves and sparse edits.
+  // The field selection never substitutes a separate normalizer or SQL writer.
+  const entries: Array<[string,string,unknown[]]> = [
+    ["slug","slug = ?",[input.slug]],
+    ["name","name = ?",[input.name]],
+    ["category","category = ?",[input.category]],
+    ["status","status = ?",[input.status]],
+    ["excerpt","excerpt = ?",[input.excerpt]],
+    ["description","description = ?",[input.description]],
+    ["city","city = ?",[input.city]],
+    ["district","district = ?",[input.district]],
+    ["region","region = ?",[input.region]],
+    ["address","address = ?",[input.address]],
+    ["postalCode","postal_code = ?",[input.postalCode]],
+    ["street","street = ?",[input.street]],
+    ["houseNumber","house_number = ?",[input.houseNumber]],
+    ["addressFormat","address_format = ?",[input.addressFormat]],
+    ["serviceAddressConfirmation","service_address_confirmation = ?",[input.serviceAddressConfirmation]],
+    ["online","online = ?",[0]],
+    ["priceNote","price_note = ?",[input.priceNote]],
+    ["websiteUrl","website_url = ?",[input.websiteUrl]],
+    ["publicPhone","public_phone = CASE WHEN ?=1 THEN ? ELSE public_phone END",[payload.publicPhone === undefined ? 0 : 1,input.publicPhone ?? null]],
+    ["publicEmail","public_email = CASE WHEN ?=1 THEN ? ELSE public_email END",[payload.publicEmail === undefined ? 0 : 1,input.publicEmail ?? null]],
+    ["facebookUrl","facebook_url = CASE WHEN ?=1 THEN ? ELSE facebook_url END",[payload.facebookUrl === undefined ? 0 : 1,input.facebookUrl ?? null]],
+    ["instagramUrl","instagram_url = CASE WHEN ?=1 THEN ? ELSE instagram_url END",[payload.instagramUrl === undefined ? 0 : 1,input.instagramUrl ?? null]],
+    ["internalEmail","internal_email = ?",[input.internalEmail]],
+    ["imageUrl","image_url = ?",[input.imageUrl]],
+    ["imageKey","image_key = ?",[input.imageKey]],
+    ["verified","verified = ?",[input.verified ? 1 : 0]],
+    ["featured","featured = ?",[input.featured ? 1 : 0]],
+    ["searchText","search_text = ?",[input.searchText]],
+    ["updatedAt","updated_at = ?",[now]],
+    ["status","published_at = ?",[publishedAt]],
+    ["status","archived_at = CASE WHEN ?=1 THEN NULL ELSE archived_at END",[guard?.restoreArchived ? 1 : 0]],
+    ["updatedBy","updated_by = ?",[editorEmail]],
+  ];
+  const fields = guard?.fields ? new Set(guard.fields) : null;
+  if(fields){
+    if(["name","excerpt","description","services","qualifications","city","district","region","address","postalCode","street","houseNumber"].some(key=>fields.has(key)))fields.add("searchText");
+    if(["confirmServiceAddress","clearServiceAddressConfirmation"].some(key=>Object.hasOwn(payload,key)))fields.add("serviceAddressConfirmation");
+    if(fields.has("imageUrl")&&Object.hasOwn(payload,"imageKey"))fields.add("imageKey");
+    fields.add("updatedAt");fields.add("updatedBy");
+  }
+  const selected=fields ? entries.filter(([key])=>fields.has(key)) : entries;
+  const bindings=[
+    ...selected.flatMap(([, ,args])=>args),
     id,
     ...(guard?.expectedUpdatedAt ? [guard.expectedUpdatedAt] : []),
     ...(guard?.automationAddressReview
       ? [guard.automationAddressReview.id, guard.automationAddressReview.fingerprint]
       : []),
   ];
-  return database
-    .prepare(
-      `
-    UPDATE directory_profiles SET
-      slug = ?, name = ?, category = ?, status = ?, excerpt = ?, description = ?,
-      city = ?, district = ?, region = ?, address = ?, postal_code = ?, street = ?, house_number = ?,
-      address_format = ?, service_address_confirmation = ?, online = ?, price_note = ?, website_url = ?,
-      public_phone = CASE WHEN ?=1 THEN ? ELSE public_phone END,
-      public_email = CASE WHEN ?=1 THEN ? ELSE public_email END,
-      facebook_url = CASE WHEN ?=1 THEN ? ELSE facebook_url END,
-      instagram_url = CASE WHEN ?=1 THEN ? ELSE instagram_url END,
-      internal_email = ?, image_url = ?, image_key = ?, verified = ?, featured = ?, search_text = ?, updated_at = ?, published_at = ?, archived_at = CASE WHEN ?=1 THEN NULL ELSE archived_at END, updated_by = ?
-    WHERE id = ?${updatedAtGuard}${reviewGuard} RETURNING *
-  `,
-    )
-    .bind(...bindings);
+  return database.prepare(
+    "UPDATE directory_profiles SET "+selected.map(([,sql])=>sql).join(", ")+
+    " WHERE id = ?"+updatedAtGuard+reviewGuard+" RETURNING *"
+  ).bind(...bindings);
 }
 
 export async function updateManagedDirectoryProfile(
@@ -2147,7 +2149,7 @@ export async function updateManagedDirectoryProfile(
   editorEmail: string,
   existingProfile?: ManagedDirectoryProfile,
   databaseInput?: D1Database,
-  guard?: { expectedUpdatedAt?: string; restoreArchived?: boolean; unifiedEditFields?: readonly BreederEditorialField[]; reviewOnSave?: boolean },
+  guard?: { expectedUpdatedAt?: string; restoreArchived?: boolean; unifiedEditFields?: readonly BreederEditorialField[]; reviewOnSave?: boolean; fields?: readonly string[] },
 ) {
   const database = databaseInput ?? requireD1Binding();
   await ensureDirectoryStore(database);
@@ -2155,7 +2157,7 @@ export async function updateManagedDirectoryProfile(
   if (!existing) return null;
   const previousTime = Date.parse(existing.updatedAt);
   const now = new Date(Math.max(Date.now(), Number.isFinite(previousTime) ? previousTime + 1 : 0)).toISOString();
-  const normalizedForMirrors = normalizeManagedDirectoryProfileInput(payload, directoryQualitySqlSource(existing), {
+  const normalizedForMirrors = normalizeManagedDirectoryProfileInput(guard?.fields ? {...existing,...payload} : payload, directoryQualitySqlSource(existing), {
     currentServiceAddressConfirmation: existing.serviceAddressConfirmation,
     legacyAddress: existing.address,
   });
@@ -2177,7 +2179,7 @@ export async function updateManagedDirectoryProfile(
     ...(payload.qualifications !== undefined ? {
       qualifications: normalizedForMirrors.qualifications,
     } : {}),
-    ...(payload.seo !== undefined ? { seo: payload.seo } : {}),
+    ...(payload.seo !== undefined ? { seo: payload.seo, partialSeo: Boolean(guard?.fields) } : {}),
     qualityResolutions: directoryQualitySqlPatch(payload, normalizedForMirrors.sourceData),
     ...(payload.galleryUrls !== undefined &&
       (payload.category ?? existing.category) === "chovatelske-stanice"
@@ -2735,4 +2737,44 @@ export async function saveDirectoryPublicMetadataField(input: {
   const next = await getManagedDirectoryProfileById(input.profileId, input.database);
   if (!next) throw new Error("DIRECTORY_PILOT_METADATA_RELOAD_FAILED");
   return next;
+}
+
+
+export class DirectoryCategoryFilterSaveError extends Error {
+  constructor(message:string,readonly status:number){super(message);}
+}
+
+/** The Admin filter action and the Notion adapter use the same validated write. */
+export async function saveDirectoryCategoryFilters(db:D1Database,id:number,category:string,updates:Record<string,unknown>,actor:string){
+  const row=await db.prepare("SELECT category,status,updated_at FROM directory_profiles WHERE id=?1 LIMIT 1")
+    .bind(id).first<{category:string;status:string;updated_at:string}>();
+  if(!row)throw new DirectoryCategoryFilterSaveError("Profil sa nenašiel.",404);
+  if(row.status==="archived"||row.category!==category)throw new DirectoryCategoryFilterSaveError("Kategória alebo stav profilu sa zmenili. Obnovte stránku.",409);
+  if(!(serviceFilterCategories as readonly string[]).includes(category)||!updates||Array.isArray(updates)||Object.keys(updates).length>21)
+    throw new DirectoryCategoryFilterSaveError("Neplatný balík filtrov.",400);
+  const values:Record<string,string|null>={};
+  for(const [filterId,value] of Object.entries(updates)){
+    const definition=getDirectoryFilterDefinition(filterId);
+    if(!definition||definition.category!==row.category)throw new DirectoryCategoryFilterSaveError("Neplatný filter kategórie: "+filterId,400);
+    if(value===null){values[filterId]=null;continue;}
+    const normalized=normalizeDirectoryFilterValue(definition,value);
+    if(normalized.status!=="known")throw new DirectoryCategoryFilterSaveError("Neplatná hodnota filtra: "+filterId,400);
+    values[filterId]=normalized.value;
+  }
+  if(Object.keys(values).length){
+    const previous=Date.parse(row.updated_at);
+    const now=new Date(Math.max(Date.now(),Number.isFinite(previous)?previous+1:0)).toISOString();
+    const canonical=db.prepare("UPDATE directory_profiles SET updated_at=?1,updated_by=?2 WHERE id=?3 AND category=?4 AND updated_at=?5 AND status<>'archived' RETURNING id")
+      .bind(now,actor,id,row.category,row.updated_at);
+    const mirror=planDirectory0170FilterSqlMirror({profileId:id,category:row.category as ServiceFilterCategory,values,updatedAt:now,actor});
+    const result=await db.batch([canonical,...mirror.map(item=>db.prepare(item.sql).bind(...item.bindings))]);
+    if(!(result[0]?.results?.[0] as {id?:number}|undefined)?.id)throw new DirectoryCategoryFilterSaveError("Údaje profilu sa medzičasom zmenili. Obnovte stránku.",409);
+  }
+  const saved=await db.prepare("SELECT filter_id,value_text FROM directory_profile_filter_values WHERE profile_id=? AND category=?")
+    .bind(id,category).all<{filter_id:string;value_text:string}>();
+  const byId=new Map(saved.results.map(row=>[row.filter_id,row.value_text]));
+  const profile=await getManagedDirectoryProfileById(id,db);
+  if(!profile||profile.status==="archived"||profile.category!==category||Object.entries(values).some(([key,value])=>(byId.get(key)??null)!==value))
+    throw new DirectoryCategoryFilterSaveError("Kategóriové filtre sa v D1 nepotvrdili.",409);
+  return profile;
 }
