@@ -57,6 +57,10 @@ function fixture(sqlite){
  seed(sqlite,'directory_profiles',ID,{...base,category:'veterinari',status:'draft',internal_email:'private@example.test'});
  seed(sqlite,'directory_profiles',TARGET,{...base,slug:'v4-local-club',category:'chovatelske-kluby',status:'published'});
  seed(sqlite,'managed_breeds',ID,{...base,status:'draft',fci_number:null});
+ // The canonical existing breed editor expects the already-backfilled SQL
+ // sidecars for an existing breed; mirror the deployed schema in the fixture.
+ for(const table of ['breed_public_facts','breed_editorial_text','breed_fci_standard'])
+  sqlite.prepare('INSERT OR IGNORE INTO '+table+'(breed_id) VALUES (?)').run(ID);
  seed(sqlite,'managed_breeds',TARGET,{...base,slug:'v4-local-breed',status:'published',fci_number:null});
  seed(sqlite,'managed_events',ID,{...base,title:'V4 local event',event_type:'Výstava',status:'draft',start_date:'2026-12-01',end_date:null,region:'Nitriansky kraj',internal_notes:'Unmapped private notes'});
  seed(sqlite,'help_organizations',TARGET,{...base,status:'PUBLISHED',type:'CIVIC_ASSOCIATION'});
@@ -99,23 +103,27 @@ function sample(m){
 }
 // Every fixture sends the full applicable mapped profile, not a single-field
 // SQL patch. Track all fields independently, including shared category options.
-function applicable(m,agenda,category){
+function applicable(m,agenda,category,additional=[]){
  if(m.agenda!==agenda)return false;
  if(agenda!=='directory')return true;
+ if(m.field.optionId)return m.field.categories.some(c=>c===category||additional.includes(c));
  return (!m.field.category||m.field.category===category)&&(!m.field.categories||m.field.categories.includes(category));
 }
-function validSample(m,category){
+function validSample(m,category,variant){
  const id=m.adminFieldId;
  if(id==='directory.category')return category;
- if(id==='directory.additionalCategories')return [];
+ if(id==='directory.additionalCategories')return variant==='secondary'?['treneri']:[];
  if(id==='directory.region')return 'Nitriansky kraj';
  if(id==='directory.postalCode')return '95301';
  if(id==='directory.houseNumber')return '12';
- if(id==='adoptions.approximateAgeMonths')return null; // birth date and approximate age are mutually exclusive
- if(id==='lost-found.breedUnknown')return false;
+ if(id==='adoptions.birthDate'&&variant==='age')return null;
+ if(id==='adoptions.approximateAgeMonths')return variant==='age'?12:null;
+ if(id==='lost-found.breedUnknown')return variant==='unknown';
+ if(id==='lost-found.breedId'&&variant==='unknown')return null;
  if(id==='lost-found.publicLatitude')return 48;
  if(id==='lost-found.publicLongitude')return 18;
  if(id==='other-help.category')return 'zbierky';
+ if(id==='other-help.resolved')return false;
  if(id.endsWith('.reportedDate')||id.endsWith('.deadlineDate'))return '2027-01-02';
  return sample(m);
 }
@@ -126,14 +134,14 @@ test('all 471 mapped fields round-trip as full profiles through canonical Admin 
  try{
   fixture(sqlite);
   const categories=contract.find(m=>m.adminFieldId==='directory.category').options.map(o=>o.value);
-  const cases=[...categories.map(category=>['directory',category]),...Object.keys(roots).filter(a=>a!=='directory').map(a=>[a,null])];
-  for(const [agenda,category] of cases){
+  const cases=[...categories.map(category=>['directory',category]),...Object.keys(roots).filter(a=>a!=='directory').map(a=>[a,null]),['directory','veterinari','secondary'],['adoptions',null,'age'],['lost-found',null,'unknown']];
+  for(const [agenda,category,variant] of cases){
    sqlite.exec('SAVEPOINT v4_profile');
-   const fields=contract.filter(m=>applicable(m,agenda,category));
+   const fields=contract.filter(m=>applicable(m,agenda,category,variant==='secondary'?['treneri']:[]));
    try{
     if(agenda==='directory')sqlite.prepare('UPDATE directory_profiles SET category=? WHERE id=?').run(category,ID);
     const before=await readProfileValues(db,agenda,ID,fields);
-    const page={id:'fixture'},remote=Object.fromEntries(fields.map(m=>[m.notionPropertyId,encodeNotion(m,validSample(m,category),ctx)]));
+    const page={id:'fixture'},remote=Object.fromEntries(fields.map(m=>[m.notionPropertyId,encodeNotion(m,validSample(m,category,variant),ctx)]));
     let calls=0;
     const port={readProperty:async(_page,m)=>remote[m.notionPropertyId],patchPage:async(_page,properties)=>Object.assign(remote,properties),
      writeFields:async updates=>{assert.equal(updates.length,fields.length);calls++;await writeAdminProfileFields(db,agenda,ID,updates);}};
@@ -142,14 +150,17 @@ test('all 471 mapped fields round-trip as full profiles through canonical Admin 
     const after=await readProfileValues(db,agenda,ID,fields);
     for(const m of fields){
      try{assert.ok(equivalentProfileValue(m,after.values[m.adminFieldId],remote[m.notionPropertyId],ctx),'readback');passed.add(m.adminFieldId);}
-     catch(error){failures.push([m.adminFieldId,error.message,after.values[m.adminFieldId],validSample(m,category)]);}
+     catch(error){failures.push([m.adminFieldId,error.message,after.values[m.adminFieldId],validSample(m,category,variant)]);}
     }
+    // Force an outgoing change and verify the full profile was mirrored.
+    const name=fields.find(m=>m.actualType==='title'||m.adminFieldId==='lost-found.dogName');
+    remote[name.notionPropertyId]=encodeNotion(name,'Old Notion name',ctx);
     const mirrored=await pushProfile({fields,page,port,ctx,adminValues:after.values});
-    assert.ok(mirrored.written===0||mirrored.written===fields.length);
+    assert.equal(mirrored.written,fields.length);
     assert.equal((await pullProfile({fields,page,port,ctx,adminValues:after.values})).written,0);
     if(agenda==='events')assert.equal(after.root.internal_notes,before.root.internal_notes);
     if(agenda==='directory')assert.equal(after.root.internal_email,before.root.internal_email);
-   }catch(error){failures.push([agenda,category,error.message]);}
+   }catch(error){failures.push([agenda,category,variant??null,error.message,error.stack]);}
    finally{sqlite.exec('ROLLBACK TO v4_profile; RELEASE v4_profile');}
   }
   console.log(JSON.stringify({passed:passed.size,failures,missing:contract.filter(m=>!passed.has(m.adminFieldId)).map(m=>m.adminFieldId)}));

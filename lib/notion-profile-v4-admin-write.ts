@@ -102,7 +102,7 @@ export async function writeAdminProfileFields(db:D1Database,agenda:string,id:num
    const rows=await listOrganizationLocationsAdmin(id,db);
    const old=[...rows].sort((a,b)=>Number(b.role==="SITE")-Number(a.role==="SITE")||Number(b.isPrimary)-Number(a.isPrimary)||a.sortOrder-b.sortOrder||a.id-b.id)[0];
    const payload={address:"",city:"",district:"",region:"",countryCode:"SK",...Object.fromEntries(Object.entries(location).map(([k,v])=>[k,v??(k==="countryCode"?"SK":"")]))};
-   if(old){if(Object.entries(payload).some(([k,v])=>v!==(old as unknown as Record<string,unknown>)[k]))combined={expected:old,payload};}
+   if(old){if(Object.entries(payload).some(([k,v])=>v!==(old as unknown as Record<string,unknown>)[k]))combined={expected:old,payload:{...payload,role:old.role,label:old.label,isPrimary:old.isPrimary,sortOrder:old.sortOrder}};}
    else if(Object.entries(payload).some(([k,v])=>k==="countryCode"?v!=="SK":Boolean(v)))combined={expected:null,payload:{...payload,role:"SITE",label:"",isPrimary:true,sortOrder:0}};
   }
   preserveMedia(patch,before,"imageUrl","imageKey");

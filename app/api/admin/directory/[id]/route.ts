@@ -6,7 +6,7 @@ import { readDirectory0170EditorialFields } from "@/lib/directory-0170-editorial
 import { planDirectoryStep3PresentationSqlMirror } from "@/lib/directory-sql-step3-live-mirror";
 
 import { validateDirectoryFullProfileSave } from "@/lib/directory-full-profile-save";
-import { DIRECTORY_FILTER_CONTRACT_VERSION, serviceFilterCategories } from "@/lib/directory-filter-contract";
+import { DIRECTORY_FILTER_CONTRACT_VERSION, serviceFilterCategories, type ServiceFilterCategory } from "@/lib/directory-filter-contract";
 import { getAdminApiUser, unauthorizedAdminResponse, requireAdminMutation } from "@/lib/admin-auth";
 import { archiveManagedDirectoryProfile, getManagedDirectoryProfileById, isDirectoryProfileConflict, restoreManagedDirectoryProfile, setManagedDirectoryProfileReviewed, saveDirectoryCategoryFilters, DirectoryCategoryFilterSaveError, updateManagedDirectoryProfile, type ManagedDirectoryProfileInput } from "@/lib/directory-store";
 import { verifyDirectoryAddressSelection, verifyDirectoryNumberlessAddressSelection, verifyDirectoryNumberlessLocality } from "@/lib/directory-address-provider";
