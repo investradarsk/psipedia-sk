@@ -13,7 +13,7 @@ export function validateMediaTransfer(input:unknown,path:string,now=Date.now()):
  if(t.role==="facebook"&&t.images.length>10)return null;
  const keys=new Set<string>();
  for(const image of t.images){
-  if(!image||image.kind!=="library"||typeof image.key!=="string"||!adminMediaIdentity(image.key)||image.url!=="/media/"+image.key||keys.has(image.key)||typeof image.name!=="string"||typeof image.alt!=="string"||typeof image.credit!=="string"||!Number.isSafeInteger(image.size)||image.size<=0||typeof image.type!=="string")return null;
+  if(!image||image.kind!=="library"||typeof image.key!=="string"||!adminMediaIdentity(image.key)||image.url!=="/media/"+image.key||keys.has(image.key)||typeof image.name!=="string"||typeof image.alt!=="string"||typeof image.credit!=="string"||!Number.isSafeInteger(image.size)||image.size<=0||typeof image.type!=="string"||image.type!==adminMediaIdentity(image.key)?.mime)return null;
   if((t.role==="facebook"||t.role==="graphic")&&(!["image/jpeg","image/png","image/webp"].includes(image.type)||image.size>8*1024*1024))return null;
   keys.add(image.key);
  }

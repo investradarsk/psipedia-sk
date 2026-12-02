@@ -18,6 +18,7 @@ export function rolesForTarget(target:MediaTarget,category="",count=1):TransferR
   return roles.filter(role=>(count===1||role==="gallery")&&(role!=="gallery"||target!=="directory"||category==="chovatelske-stanice"));
 }
 export function validTransferDestination(path:string,role:TransferRole){
+  if(typeof path!=="string")return false;
   if(role==="facebook"||role==="graphic")return path==="/admin/facebook-obrazky";
   return Object.values(mediaTargets).some(target=>{
     const roles:readonly string[]=target.roles;

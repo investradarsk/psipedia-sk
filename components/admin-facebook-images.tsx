@@ -1,6 +1,9 @@
 "use client";
 import { AdminMediaPicker } from "@/components/admin-media-picker";
-import type { AdminImageInput } from "@/lib/admin-media-selection";
+import type { AdminImageInput, AdminLibraryImage } from "@/lib/admin-media-selection";
+import { AdminMediaHandoff } from "@/components/admin-media-handoff";
+import { prepareOrderedMedia } from "@/lib/admin-media-append";
+import type { TransferRole } from "@/lib/admin-media-targets";
 import { responsiveMediaSrcSet } from "@/lib/responsive-media";
 import {useEffect,useRef,useState,useSyncExternalStore} from "react";
 import {calendarMonthDays,calendarMonthLabel,calendarWeekdays,moveCalendarMonth} from "@/lib/event-calendar-view";
@@ -457,6 +460,29 @@ export function AdminFacebookImages({initial,initialMonth}:{initial:Data;initial
     }catch(error){setEditorError(error instanceof Error?error.message:"Upload zlyhal.");return false;}
     finally{lock.current=false;setBusy(false);}
   }
+  async function applyLibraryTransfer(role:TransferRole,images:AdminLibraryImage[],append=false){
+    if(lock.current||busy||opening||!ready||notionBusy)throw Error("Editor je zaneprázdnený.");
+    if(append&&(!editor?.post||editor.post.status!=="draft"||!galleryAllowed||locked||editingVideo||graphicOpen))throw Error("Fotografie možno pridať len do upraviteľného ručného konceptu.");
+    if(!append&&editor)throw Error("Najprv zavri otvorený príspevok.");
+    lock.current=true;setBusy(true);setEditorError("");
+    try{
+      const receipts=await prepareOrderedMedia(images,"facebook-images",MAX_FACEBOOK_GALLERY_IMAGES);
+      const keys=receipts.map(receipt=>receipt.imageKey);
+      if(append){
+        const next=[...new Set([...photoKeys,...keys])];
+        if(next.length>MAX_FACEBOOK_GALLERY_IMAGES)throw Error("Galéria môže obsahovať najviac 10 fotografií.");
+        setForm(old=>withPhotoKeys(old,next));
+      }else{
+        const initialForm=blank();
+        origin.current=document.activeElement as HTMLElement;
+        setPickerKind("none");setPickerQuery("");setPickerPage(1);setPickerCategory("");setPickerError("");setSelectedContentUrl("");setSelectedProfile(null);
+        setBaseline(JSON.stringify(initialForm));
+        setForm(withPhotoKeys(initialForm,keys));
+        setEditor({post:null});
+        setGraphicIndex(0);setGraphicOpen(role==="graphic");
+      }
+    }finally{lock.current=false;setBusy(false);}
+  }
   function reorderPhoto(source:string,target:string){
     const next=[...photoKeys],from=next.indexOf(source),to=next.indexOf(target);
     if(from<0||to<0||from===to||lock.current||locked)return;
@@ -507,6 +533,7 @@ export function AdminFacebookImages({initial,initialMonth}:{initial:Data;initial
         </div>
         <AdminActionButton data-facebook-create-post type="button" variant="primary" disabled={loading||!!error||!ready} onClick={()=>edit(null)}>Vytvoriť príspevok</AdminActionButton>
       </header>
+      {!editor&&<AdminMediaHandoff roles={["facebook","graphic"]} disabled={loading||opening||busy||notionBusy||!ready} onApply={(role,images)=>applyLibraryTransfer(role,images)} label="Otvoriť nový príspevok alebo grafiku" description="Vytvor nový príspevok s výberom, alebo otvor existujúci ručný koncept a pridaj fotografie doň. Nič sa nezverejní automaticky."/>}
       <section className={styles.stats} aria-label="Počty príspevkov v zobrazenom mesiaci" data-admin-social-metrics>
         {(["scheduled","draft","published","sending","review"] as const).map(kind=>
           <button key={kind} type="button" className={[styles.statCard,status===kind?styles.activeStat:""].join(" ")}
@@ -683,6 +710,7 @@ export function AdminFacebookImages({initial,initialMonth}:{initial:Data;initial
           <span>Zdroj: {editor.post.source==="notion"?"Notion":"Ručne"}</span>
           {link&&<a href={link} target="_blank" rel="noopener noreferrer">Otvoriť na Facebooku ↗</a>}
         </div>}
+        {editor.post?.status==="draft"&&galleryAllowed&&!locked&&!editingVideo&&!graphicOpen&&<AdminMediaHandoff roles={["facebook"]} disabled={busy||selectionBusy||notionBusy} onApply={(role,images)=>applyLibraryTransfer(role,images,true)} label="Pridať do tohto konceptu"/>}
         {graphicOpen?
           <AdminFacebookGraphicEditor initialTitle={form.title} initialPhotoUrl={photoKeys[graphicIndex]?"/media/"+photoKeys[graphicIndex]:form.imageUrl}
             draftKey={(editor.post?.id??"new")+":"+(photoKeys[graphicIndex]??form.imageKey??"empty")}

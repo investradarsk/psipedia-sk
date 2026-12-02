@@ -58,3 +58,53 @@ test("visual similarity is bounded, deterministic and separate from exact duplic
  assert.throws(()=>compareVisualHashes(Array.from({length:49},(_,i)=>({key:String(i),hash}))),/limit/);
  assert.equal(compareVisualHashes(Array.from({length:12},(_,i)=>({key:String(i),hash}))).truncated,true);
 });
+
+test("media assignment target roles match actual editors and require numeric same-origin paths",async()=>{
+ const {rolesForTarget,validTransferDestination}=await import("../lib/admin-media-targets.ts");
+ assert.deepEqual(rolesForTarget("directory","veterinari",1),["cover"]);
+ assert.deepEqual(rolesForTarget("directory","chovatelske-stanice",3),["gallery"]);
+ assert.deepEqual(rolesForTarget("articles","",2),[]);
+ assert.deepEqual(rolesForTarget("articles","",1),["cover","og"]);
+ assert.deepEqual(rolesForTarget("eshops","",1),["logo"]);
+ assert.deepEqual(rolesForTarget("events","",1),["cover"]);
+ assert.equal(validTransferDestination("/admin/clanky/2449","og"),true);
+ for(const path of ["https://other.invalid/admin/clanky/2449","/admin/clanky/novy","/admin/clanky/2449?x=1","/admin/plemena/5","/admin/clanky/0"])assert.equal(validTransferDestination(path,"og"),false);
+ assert.equal(validTransferDestination("/admin/facebook-obrazky","facebook"),true);
+});
+test("transfer is bound to the exact editor, expiring, ordered and validates media keys and count",async()=>{
+ const {validateMediaTransfer,MEDIA_TRANSFER_TTL}=await import("../lib/admin-media-transfer.ts");
+ const now=Date.now(),image={kind:"library",key:"articles/2026/dog.webp",url:"/media/articles/2026/dog.webp",name:"dog.webp",type:"image/webp",size:10,alt:"dog",credit:""};
+ const second={...image,key:"articles/2026/dog2.webp",url:"/media/articles/2026/dog2.webp"};
+ const transfer={token:"12345678-1234-1234-1234-123456789abc",path:"/admin/plemena/5",role:"gallery",images:[image,second],createdAt:now};
+ assert.deepEqual(validateMediaTransfer(transfer,transfer.path,now)?.images,[image,second]);
+ assert.equal(validateMediaTransfer(transfer,"/admin/plemena/6",now),null);
+ assert.equal(validateMediaTransfer(transfer,transfer.path,now+MEDIA_TRANSFER_TTL+1),null);
+ assert.equal(validateMediaTransfer({...transfer,role:"cover"},transfer.path,now),null);
+ assert.equal(validateMediaTransfer({...transfer,images:[image,image]},transfer.path,now),null);
+ assert.equal(validateMediaTransfer({...transfer,images:[{...image,url:"https://other.invalid/dog.webp"}]},transfer.path,now),null);
+ assert.equal(validateMediaTransfer({...transfer,images:[{...image,key:"safe/a.webp"}]},transfer.path,now),null);
+ assert.equal(validateMediaTransfer({...transfer,path:"/admin/facebook-obrazky",role:"facebook",images:[{...image,type:"image/avif"}]},"/admin/facebook-obrazky",now),null);
+});
+test("gallery append validates server receipts, preserves existing order and avoids duplicates",async()=>{
+ const {prepareGalleryAppend}=await import("../lib/admin-media-append.ts");
+ const original=globalThis.fetch;
+ const image={kind:"library",key:"articles/2026/dog.webp",url:"/media/articles/2026/dog.webp",name:"dog.webp",type:"image/webp",size:10,alt:"dog",credit:""};
+ const second={...image,key:"articles/2026/other.webp",url:"/media/articles/2026/other.webp"};
+ const current=["/media/articles/2026/old.webp",image.url];
+ try{globalThis.fetch=async(_url,options)=>{const body=JSON.parse(options.body);return Response.json({imageKey:body.key,imageUrl:"/media/"+body.key,filename:"photo.webp",storedBytes:10});};
+ assert.deepEqual(await prepareGalleryAppend(current,[image,second],3),[...current,second.url]);
+ assert.deepEqual(current,["/media/articles/2026/old.webp",image.url]);
+ await assert.rejects(prepareGalleryAppend(current,[second],2),/limit/);
+ globalThis.fetch=async()=>Response.json({error:"Missing"},{status:404});
+ await assert.rejects(prepareGalleryAppend(current,[second],3),/Missing/);
+ }finally{globalThis.fetch=original;}
+});
+test("media transfer is wired to all nine existing content editors and Facebook without direct publish",()=>{
+ const read=p=>readFileSync(new URL("../"+p,import.meta.url),"utf8");
+ for(const n of ["directory","adoption","lost-found","breed","event","help","organization","eshop","article"]){
+  const editor=read("components/admin-"+n+"-editor.tsx");assert.match(editor,/<AdminMediaHandoff/);assert.match(editor,/throwOnFailure/);
+ }
+ const fb=read("components/admin-facebook-images.tsx");assert.match(fb,/applyLibraryTransfer\(role,images,true\)/);assert.match(fb,/setGraphicOpen\(role==="graphic"\)/);
+ const dialog=read("components/admin-media-assign-dialog.tsx");assert.match(dialog,/storeMediaTransfer/);
+ const handoff=read("components/admin-media-handoff.tsx");assert.match(handoff,/await onApply\(current.role,current.images\)/);assert.doesNotMatch(handoff,/fetch\(|\/api\/admin\/articles|\/api\/admin\/facebook-images/);
+});

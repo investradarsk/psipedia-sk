@@ -5,7 +5,7 @@ import {clearMediaTransfer,readMediaTransfer,type MediaTransfer} from "@/lib/adm
 import {roleLabel,type TransferRole} from "@/lib/admin-media-targets";
 import type {AdminLibraryImage} from "@/lib/admin-media-selection";
 import styles from "./admin-media-handoff.module.css";
-export function AdminMediaHandoff({roles,disabled=false,onApply,label="Použiť fotografie"}:{roles:readonly TransferRole[];disabled?:boolean;onApply:(role:TransferRole,images:AdminLibraryImage[])=>Promise<void>;label?:string}){
+export function AdminMediaHandoff({roles,disabled=false,onApply,label="Použiť fotografie",description}:{roles:readonly TransferRole[];disabled?:boolean;onApply:(role:TransferRole,images:AdminLibraryImage[])=>Promise<void>;label?:string;description?:string}){
  const [transfer,setTransfer]=useState<MediaTransfer|null>(null);
  const [busy,setBusy]=useState(false);const [error,setError]=useState("");const lock=useRef(false);
  useEffect(()=>{
@@ -26,7 +26,7 @@ export function AdminMediaHandoff({roles,disabled=false,onApply,label="Použiť 
  return <div className={styles.banner} data-media-transfer-banner role="region" aria-label="Fotografie z knižnice">
   <div className={styles.heading}><ImagePlus size={20}/><div><strong>{transfer.images.length} fotografií z knižnice</strong><small>{roleLabel[transfer.role]} · bez automatického uloženia</small></div><button type="button" disabled={busy} aria-label="Zrušiť prenos" onClick={()=>{clearMediaTransfer(transfer.token);setTransfer(null);}}><X size={18}/></button></div>
   <div className={styles.thumbs}>{transfer.images.map(image=><div key={image.key}>{/* eslint-disable-next-line @next/next/no-img-element */}<img src={image.url+"?w=160"} alt={image.alt||image.name}/></div>)}</div>
-  <p>Potvrď výber a skontroluj ho v editore. Zmeny uložíš bežným tlačidlom Uložiť.</p>
+  <p>{description||"Potvrď výber a skontroluj ho v editore. Zmeny uložíš bežným tlačidlom Uložiť."}</p>
   <button type="button" className={styles.apply} disabled={disabled||busy} onClick={()=>void apply()}>{busy?"Pripravujem…":label}</button>
   {error&&<p role="alert">{error}</p>}
  </div>;
