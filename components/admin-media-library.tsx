@@ -1,10 +1,13 @@
 "use client";
-import { useCallback,useEffect,useRef,useState, type MouseEvent } from "react";
+import { useEffect,useRef,useState, type MouseEvent } from "react";
 import { ArrowDown, ArrowUp, Check, ChevronDown, Copy, Folder, FolderPlus, Heart, Image as ImageIcon, Images, Info, LayoutGrid, List, Search, SlidersHorizontal, Trash2, Upload, X, Clock, GripVertical, RefreshCw, Maximize2 } from "lucide-react";
 import { AdminDrawer, AdminModalDialog } from "@/components/admin-interaction-system";
 import { AdminMediaTransform } from "@/components/admin-media-transform";
 import { AdminGalleryDropzone } from "@/components/admin-gallery-dropzone";
 import { uploadAdminImage } from "@/lib/admin-image-upload";
+import { AdminMediaAssignDialog } from "@/components/admin-media-assign-dialog";
+import { storeMediaTransfer } from "@/lib/admin-media-transfer";
+import type { AdminLibraryImage } from "@/lib/admin-media-selection";
 import { differenceHash, compareVisualHashes } from "@/lib/admin-media-visual-similarity";
 import styles from "./admin-media-library.module.css";
 
@@ -30,6 +33,7 @@ export function AdminMediaLibrary(){
   const [filtersOpen,setFiltersOpen]=useState(false);const [maintenanceOpen,setMaintenanceOpen]=useState(false);const [sidebarOpen,setSidebarOpen]=useState(true);const [reordering,setReordering]=useState(false);const [recent,setRecent]=useState(false);
   const [zoom,setZoom]=useState<Item|null>(null);const [bulkOpen,setBulkOpen]=useState(false);const [bulkField,setBulkField]=useState("credit");const [bulkValue,setBulkValue]=useState("");const [auditResults,setAuditResults]=useState<Record<string,"unused"|"used"|"unknown">>({});const [reviewOnly,setReviewOnly]=useState(false);
   const [comparison,setComparison]=useState<{rows:Item[];pairs:{left:string;right:string;distance:number}[];total:number;truncated:boolean;skipped:number}|null>(null);
+  const [assignImages,setAssignImages]=useState<AdminLibraryImage[]|null>(null);
   const selectionAnchor=useRef<string|null>(null);const dragged=useRef<string|null>(null);
   const [storage,setStorage]=useState<Storage|null>(null);const [duplicates,setDuplicates]=useState(false);const [sort,setSort]=useState("");const [removal,setRemoval]=useState<Removal|null>(null);
   const [gallery,setGallery]=useState("");const [q,setQ]=useState("");const [mime,setMime]=useState("");
@@ -41,7 +45,7 @@ export function AdminMediaLibrary(){
   const [selected,setSelected]=useState<string[]>([]);const [detail,setDetail]=useState<Item|null>(null);
   const [usage,setUsage]=useState<Usage|null>(null);const [usageLoading,setUsageLoading]=useState(false);
   const locked=useRef(false);const stopImport=useRef(false);
-  const refresh=useCallback(()=>{setOffset(0);setRevision(v=>v+1);},[]);
+  function refresh(){setOffset(0);setRevision(v=>v+1);}
   useEffect(()=>{
     const controller=new AbortController();
     const timer=setTimeout(()=>{
@@ -81,6 +85,9 @@ export function AdminMediaLibrary(){
   async function purge(keys:string[]){if(!keys.length||!window.confirm("Natrvalo vymazať "+keys.length+" fotografií z R2? Ukonči ostatné úpravy a importy. Vymažú sa iba overené fotografie v koši aspoň 24 hodín."))return;
     await perform(async()=>{let deleted=0,blocked=0;for(const key of keys){try{const result=await command({action:"purge",key,confirmation:"DELETE-R2",maintenance:true});if(result.deleted)deleted++;else blocked++;}catch{blocked++;}}setNotice("Natrvalo vymazané: "+deleted+". Zablokované alebo neoverené: "+blocked+".");resetPage();});}
   async function auditSelected(keys:string[]){await perform(async()=>{let unused=0,used=0,unknown=0;const candidates:string[]=[];const results:Record<string,"unused"|"used"|"unknown">={};for(const key of keys.slice(0,8)){try{const result=await checkRemoval(key);if(result.unused){unused++;candidates.push(key);results[key]="unused";}else{used++;results[key]="used";}}catch{unknown++;results[key]="unknown";}}setAuditResults(old=>({...old,...results}));setSelected(candidates);setNotice("Skontrolované najviac 8: nepoužívané kandidáty "+unused+", chránené "+used+", neoverené "+unknown+". Vybrané zostali iba kandidáty. Žiadne mazanie.");},false);}
+  function libraryImages(keys:string[]){const result:AdminLibraryImage[]=[];for(const key of keys){const item=data.items.find(row=>row.object_key===key)??(detail?.object_key===key?detail:null);if(!item||item.archived_at)throw Error("Niektoré fotografie už nie sú dostupné. Vyber ich znova.");result.push({kind:"library",key:item.object_key,url:item.image_url,name:item.filename,type:item.mime_type,size:item.byte_size,alt:item.alt_text,credit:item.credit});}return result;}
+  function assignContent(keys:string[]){try{setAssignImages(libraryImages(keys));}catch(e){setError(errorText(e));}}
+  function openFacebook(keys:string[],graphic=false){try{const images=libraryImages(keys);window.location.assign(storeMediaTransfer("/admin/facebook-obrazky",graphic?"graphic":"facebook",images));}catch(e){setError(errorText(e));}}
   async function compareSimilar(){
     const candidates=(selected.length>1?visibleItems.filter(item=>selected.includes(item.object_key)):visibleItems).slice(0,48);
     if(candidates.length<2)return;
@@ -212,7 +219,7 @@ export function AdminMediaLibrary(){
         {reviewOnly&&<p className={styles.hint}>Zobrazuje len kandidátov overených počas tejto návštevy. Nejde o potvrdenie bezpečného odstránenia.</p>}
         {selected.length>0&&<div className={styles.selectionBar} role="region" aria-label="Akcie výberu"><strong>{selected.length} vybraných</strong><button type="button" aria-label="Zrušiť výber" disabled={busy} onClick={()=>{setSelected([]);selectionAnchor.current=null;}}><X size={16}/></button>
           <button type="button" disabled={disabled} onClick={()=>void auditSelected(selected)}>Overiť použitie (8)</button>
-          {!archived&&<><button type="button" disabled={disabled} onClick={()=>void favorite(selected,gallery!=="favorites")}><Heart size={16}/> {gallery==="favorites"?"Odobrať obľúbené":"Obľúbené"}</button>
+          {!archived&&<><button type="button" disabled={disabled} onClick={()=>assignContent(selected)}>Priradiť k obsahu</button><button type="button" disabled={disabled||selected.length>10} onClick={()=>openFacebook(selected)}>Facebook príspevok</button>{selected.length===1&&<button type="button" disabled={disabled} onClick={()=>openFacebook(selected,true)}>Editor grafiky</button>}<button type="button" disabled={disabled} onClick={()=>void favorite(selected,gallery!=="favorites")}><Heart size={16}/> {gallery==="favorites"?"Odobrať obľúbené":"Obľúbené"}</button>
           <button type="button" disabled={disabled} onClick={()=>{setBulkValue("");setBulkOpen(true);}}>Upraviť údaje</button>
           <select aria-label="Cieľová galéria" value={target} onChange={e=>setTarget(e.target.value)}><option value="">Pridať do galérie…</option>{data.galleries.filter(g=>g.id!=="favorites").map(g=><option key={g.id} value={g.id}>{g.name}</option>)}</select>
           <button type="button" disabled={disabled||!target} onClick={()=>void perform(async()=>{await command({action:"add",gallery:target,keys:selected});setNotice("Fotografie boli pridané do galérie.");setSelected([]);})}>Pridať</button>
@@ -243,6 +250,7 @@ export function AdminMediaLibrary(){
         <img className={styles.detailImage} src={detail.image_url+"?w=640"} alt={detail.alt_text||detail.filename}/>
         <div className={styles.toolbar}><button type="button" onClick={()=>setZoom(detail)}><Maximize2 size={16}/> Zväčšiť</button>{!detail.archived_at&&<button type="button" disabled={busy} onClick={()=>void favorite([detail.object_key],!detail.favorite)}><Heart size={16} fill={detail.favorite?"currentColor":"none"}/>{detail.favorite?"Odobrať z obľúbených":"Obľúbené"}</button>}</div>
         <p>{detail.filename} · {(detail.byte_size/1024).toFixed(0)} kB · {detail.mime_type} · {detail.width&&detail.height?detail.width+" × "+detail.height+" px":"Rozmery nezistené"}</p>
+        {!detail.archived_at&&<div className={styles.transferActions}><button type="button" disabled={busy} onClick={()=>assignContent([detail.object_key])}>Priradiť k obsahu</button><button type="button" disabled={busy} onClick={()=>openFacebook([detail.object_key])}>Facebook príspevok</button><button type="button" disabled={busy} onClick={()=>openFacebook([detail.object_key],true)}>Editor grafiky</button></div>}
         <button type="button" disabled={busy} onClick={()=>void measure(detail)}>Zistiť rozmery</button>
         <AdminMediaTransform key={detail.object_key} source={detail.image_url} name={detail.filename} disabled={busy||!!detail.archived_at} onSave={file=>saveVariant(detail,file)}/>
         <button type="button" disabled={busy||usageLoading} onClick={()=>void checkUsage(detail)}>{usageLoading?"Kontrolujem…":"Kde sa fotografia používa?"}</button>
@@ -265,6 +273,7 @@ export function AdminMediaLibrary(){
         </div>
       </div></AdminDrawer>}
     {zoom&&<AdminModalDialog open title={zoom.title||"Náhľad fotografie"} className={styles.zoomDialog} onClose={()=>setZoom(null)}><div className={styles.zoomBody}>{/* eslint-disable-next-line @next/next/no-img-element */}<img src={zoom.image_url+"?w=1920"} alt={zoom.alt_text||zoom.title||zoom.filename}/></div></AdminModalDialog>}
+    {assignImages&&<AdminMediaAssignDialog images={assignImages} onClose={()=>setAssignImages(null)}/>}
     {comparison&&<AdminModalDialog open title="Vizuálne podobné fotografie" description="Orientačné porovnanie najviac 48 náhľadov. Výsledok nie je dôkaz totožnosti ani povolenie na mazanie." className={styles.zoomDialog} onClose={()=>setComparison(null)}>
       <p className={styles.hint}>{comparison.total} možných dvojíc · {comparison.skipped} neoverených náhľadov{comparison.truncated?" · zobrazených prvých 40":""}</p>
       {!comparison.pairs.length&&<p>V tomto výbere sa nenašli podobné dvojice.</p>}
