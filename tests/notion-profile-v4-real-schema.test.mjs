@@ -285,3 +285,33 @@ test('publication request needs explicit Admin approval; edited term and rejecti
   assert.equal(sqlite.prepare("SELECT status FROM managed_events WHERE id=?").get(ID).status,'draft');
  }finally{sqlite.exec('ROLLBACK TO v4_publication; RELEASE v4_publication');sqlite.close();}
 });
+
+test('manual Admin retry recovers an enqueue failure without changing the saved profile or resetting ambiguous create receipts',async()=>{
+ const {requeueV4AdminProfile}=await import('../lib/notion-profile-v4-requeue.ts');
+ const {createIdentityRegistry}=await import('../lib/notion-profile-v4-identity.mjs');
+ const sqlite=localDatabase(),db=port(sqlite);
+ sqlite.exec('SAVEPOINT v4_requeue');
+ try{
+  fixture(sqlite);
+  const bindings={DB:db,NOTION_PROFILE_V4_ENABLED:'true'};
+  const failing={...db,prepare(sql){if(sql.startsWith('INSERT INTO notion_webhook_inbox'))throw Error('TEMPORARY_D1_FAILURE');return db.prepare(sql);}};
+  const before=sqlite.prepare('SELECT * FROM managed_events WHERE id=?').get(ID);
+  await assert.rejects(requeueV4AdminProfile({...bindings,DB:failing},'events',ID),/TEMPORARY_D1_FAILURE/);
+  assert.equal(sqlite.prepare("SELECT COUNT(*) n FROM notion_webhook_inbox WHERE event_key LIKE 'v4-admin:%'").get().n,0);
+  await assert.rejects(requeueV4AdminProfile({...bindings,NOTION_PROFILE_V4_ENABLED:'false'},'events',ID),/V4_DISABLED/);
+  await requeueV4AdminProfile(bindings,'events',ID);
+  await requeueV4AdminProfile(bindings,'events',ID);
+  const key='v4-admin:create:events:'+ID;
+  let row=sqlite.prepare('SELECT * FROM notion_webhook_inbox WHERE event_key=?').get(key);
+  assert.equal(row.status,'PENDING');assert.equal(JSON.parse(row.changed_properties_json).create,true);
+  sqlite.prepare("UPDATE notion_webhook_inbox SET status='REVIEW', attempts=12, changed_properties_json=json_set(changed_properties_json,'$.createStarted',json('true')) WHERE event_key=?").run(key);
+  await requeueV4AdminProfile(bindings,'events',ID);
+  row=sqlite.prepare('SELECT * FROM notion_webhook_inbox WHERE event_key=?').get(key);
+  assert.equal(row.status,'PENDING');assert.equal(row.attempts,0);assert.equal(JSON.parse(row.changed_properties_json).createStarted,true);
+  await createIdentityRegistry(db).link('events',ID,'00000000-0000-0000-0000-000000000081');
+  await requeueV4AdminProfile(bindings,'events',ID);
+  const rows=sqlite.prepare("SELECT changed_properties_json FROM notion_webhook_inbox WHERE event_key LIKE 'v4-admin:%'").all();
+  assert.equal(rows.length,2);assert.ok(rows.some(r=>JSON.parse(r.changed_properties_json).create===false));
+  assert.deepEqual(sqlite.prepare('SELECT * FROM managed_events WHERE id=?').get(ID),before);
+ }finally{sqlite.exec('ROLLBACK TO v4_requeue; RELEASE v4_requeue');sqlite.close();}
+});

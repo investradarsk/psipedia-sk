@@ -8,6 +8,7 @@ import type { RecordKind } from "@/lib/admin-record-lifecycle";
 type Publication={request:{requestedDate:string;token:string}|null;schedule:{scheduledAt:string;status:string}|null};
 type Preview={
   notionPublication?:Publication|null;
+  notionRetryAvailable?:boolean;
   id:number; name:string; slug:string; category:string; status:string; published:boolean;
   notionLinked:boolean; notionPages:number; removalState:string|null; removalError:string|null;
   publicationSync?:string|null;publicationError?:string|null;
@@ -42,9 +43,10 @@ export function AdminRecordLifecycleActions({
   const [preview,setPreview]=useState<Preview|null>(null);
   const [mode,setMode]=useState<"unpublish"|"delete"|null>(null);
   const [pending,setPending]=useState(false);
-  const [publicationDate,setPublicationDate]=useState("");
+  const [editedDate,setEditedDate]=useState<{token:string;value:string}|null>(null);
   const proposal=preview?.notionPublication?.request;
-  useEffect(()=>{const date=proposal?.requestedDate??"";setPublicationDate(date.includes("T")?formatArticleLocalDateTime(date):date);},[proposal?.token,proposal?.requestedDate]);
+  const originalDate=proposal?.requestedDate??"";
+  const publicationDate=editedDate&&editedDate.token===proposal?.token?editedDate.value:originalDate.includes("T")?formatArticleLocalDateTime(originalDate):originalDate;
   const [message,setMessage]=useState("");
   const [error,setError]=useState("");
   const endpoint="/api/admin/record-lifecycle/"+encodeURIComponent(kind)+"/"+recordId;
@@ -119,6 +121,17 @@ export function AdminRecordLifecycleActions({
     }catch(e){setError(errorText(e instanceof Error?e.message:"LIFECYCLE_REQUEST_FAILED"));}
     finally{setPending(false);}
   }
+  async function retryNotion(){
+    if(pending)return;
+    if(!window.confirm("Odoslať aktuálne uložené údaje z Adminu do Notionu? Neuložené zmeny formulára sa neprenesú."))return;
+    setPending(true);setError("");setMessage("");
+    try{
+      const response=await fetch(endpoint,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({action:"retry-notion-profile"})});
+      const result=await response.json() as {queued?:boolean;error?:string};
+      if(!response.ok||!result.queued)throw Error(result.error??"V4_RETRY_FAILED");
+      setMessage("Prenos bol zaradený do fronty. Použijú sa aktuálne uložené údaje.");
+    }catch(e){setError(errorText(e instanceof Error?e.message:"V4_RETRY_FAILED"));}finally{setPending(false);}
+  }
   async function decidePublication(approve:boolean){
     if(!proposal||pending)return;
     const [day,time]=publicationDate.split("T");
@@ -136,13 +149,14 @@ export function AdminRecordLifecycleActions({
   return <div className="admin-record-lifecycle-actions" style={{display:"grid",gap:8,justifyItems:"start"}}>
     {proposal&&<div role="status" style={{display:"grid",gap:8}}>
       <strong>Notion navrhuje publikovanie: {proposal.requestedDate}</strong>
-      <label>Schváliť alebo upraviť termín <input type="datetime-local" value={publicationDate} onChange={event=>setPublicationDate(event.target.value)} disabled={disabled||pending}/></label>
+      <label>Schváliť alebo upraviť termín <input type="datetime-local" value={publicationDate} onChange={event=>setEditedDate({token:proposal.token,value:event.target.value})} disabled={disabled||pending}/></label>
       <div style={{display:"flex",gap:8}}><AdminActionButton type="button" variant="primary" disabled={disabled||pending} onClick={()=>void decidePublication(true)}>Schváliť termín</AdminActionButton><AdminActionButton type="button" variant="secondary" disabled={disabled||pending} onClick={()=>void decidePublication(false)}>Zamietnuť návrh</AdminActionButton></div>
     </div>}
     {preview?.notionPublication?.schedule&&<p role="status">Schválený termín: {new Date(preview.notionPublication.schedule.scheduledAt).toLocaleString("sk-SK")} ({preview.notionPublication.schedule.status})</p>}
     <div style={{display:"flex",flexWrap:"wrap",gap:8}}>
       {visible&&<AdminActionButton type="button" variant="secondary" disabled={disabled||pending}
         onClick={()=>void open("unpublish")}>Stiahnuť z webu</AdminActionButton>}
+      {preview?.notionRetryAvailable&&<AdminActionButton type="button" variant="secondary" disabled={disabled||pending} onClick={()=>void retryNotion()}>Zopakovať prenos do Notionu</AdminActionButton>}
       {kind==="articles"&&preview?.publicationSync==="PENDING"&&<AdminActionButton type="button" variant="secondary" disabled={disabled||pending}
         onClick={()=>void open("unpublish")}>Zopakovať prenos do Notionu</AdminActionButton>}
       <AdminActionButton type="button" variant="destructive" disabled={disabled||pending}

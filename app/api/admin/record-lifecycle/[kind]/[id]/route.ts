@@ -38,7 +38,7 @@ export async function GET(_request:Request,context:Context) {
     if(!await lifecycleSchemaReady(db,target.kind))return json({error:target.kind==="eshops"?"LIFECYCLE_ESHOPS_SCHEMA_REQUIRED":"LIFECYCLE_MIGRATION_0164_REQUIRED"},503);
     const preview=await recordLifecyclePreview(db,bindings,target.kind,target.id);
     if(!preview)return json({error:"RECORD_NOT_FOUND"},404);
-    if(bindings.NOTION_PROFILE_V4_ENABLED==="true"&&target.kind!=="articles")return json({...preview,notionPublication:await (await import("@/lib/notion-profile-v4-publication")).getV4Publication(db,target.kind,target.id)});
+    if(bindings.NOTION_PROFILE_V4_ENABLED==="true"&&target.kind!=="articles")return json({...preview,notionRetryAvailable:!preview.removalState,notionPublication:await (await import("@/lib/notion-profile-v4-publication")).getV4Publication(db,target.kind,target.id)});
     return json(preview);
   }catch(error){
     const code=message(error);
@@ -62,6 +62,11 @@ export async function POST(request:Request,context:Context) {
   }catch{return json({error:"INVALID_JSON"},400);}
   try{
     if(!await lifecycleSchemaReady(db,target.kind))return json({error:target.kind==="eshops"?"LIFECYCLE_ESHOPS_SCHEMA_REQUIRED":"LIFECYCLE_MIGRATION_0164_REQUIRED"},503);
+    if(body.action==="retry-notion-profile"){
+      if(bindings.NOTION_PROFILE_V4_ENABLED!=="true"||target.kind==="articles")return json({error:"V4_DISABLED"},409);
+      try{return json(await (await import("@/lib/notion-profile-v4-requeue")).requeueV4AdminProfile({...bindings,DB:db},target.kind,target.id),202);}
+      catch(error){const code=message(error);return json({error:code},code==="RECORD_NOT_FOUND"?404:code==="RECORD_REMOVAL_IN_PROGRESS"?409:503);}
+    }
     const preview=await recordLifecyclePreview(db,bindings,target.kind,target.id);
     if(!preview)return json({error:"RECORD_NOT_FOUND"},404);
     if(body.action==="approve-notion-publication"||body.action==="reject-notion-publication"){
