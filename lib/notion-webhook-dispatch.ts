@@ -11,6 +11,7 @@ import { notionPageBelongsToDataSource } from "@/lib/notion-sync-page-ownership"
 export type WebhookBindings = NotionSyncBindings & {
   DB?: D1Database;
   NOTION_WEBHOOK_SYNC_ENABLED?: string;
+  NOTION_PROFILE_V4_ENABLED?: string;
   NOTION_WEBHOOK_INBOX_ENABLED?: string;
   NOTION_WEBHOOK_VERIFICATION_TOKEN?: string;
   NOTION_WEBHOOK_HANDSHAKE_LOG_ENABLED?: string;
@@ -50,6 +51,19 @@ export async function dispatchNotionPageChange(event: WebhookEvent, bindings: We
   const page = await notionRequest<OwnedPage>(bindings, "/pages/" + encodeURIComponent(id));
   if (page.id !== id) return "ignored";
   const sourceId = page.parent?.data_source_id;
+  // V4 profile routing is independent from the existing articles/Facebook paths.
+  if (bindings.NOTION_PROFILE_V4_ENABLED === "true" &&
+      !sameSource(sourceId, bindings.NOTION_ARTICLES_DATA_SOURCE_ID) &&
+      !sameSource(sourceId, NOTION_FACEBOOK_IMAGES_SOURCE_ID)) {
+    const v4=(await import("@/lib/notion-profile-v4-runtime")).runtime(bindings);
+    if (!v4.hasSource(sourceId)) return "out-of-scope";
+    if (page.archived || page.in_trash) return "ignored";
+    const result=await v4.pullNotion(page,event);
+    if (!result || ("ignored" in result && result.ignored)) return "ignored";
+    if ("errors" in result && result.errors?.length) return "review-required";
+    if ("missingBaseline" in result && result.missingBaseline) return "deferred";
+    return "processed";
+  }
   if (!sameSource(sourceId, bindings.NOTION_ARTICLES_DATA_SOURCE_ID) &&
       !sameSource(sourceId, NOTION_FACEBOOK_IMAGES_SOURCE_ID)) return "out-of-scope";
   if (page.archived || page.in_trash)
