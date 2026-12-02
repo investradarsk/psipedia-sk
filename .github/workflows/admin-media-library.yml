@@ -3,6 +3,8 @@ on:
   pull_request:
     paths:
       - 'lib/admin-media-library.ts'
+      - 'lib/admin-media-maintenance.ts'
+      - 'tests/admin-media-maintenance.test.mjs'
       - 'lib/admin-media-selection.ts'
       - 'components/admin-media-*.tsx'
       - 'app/api/admin/media-library/**'
@@ -23,4 +25,4 @@ jobs:
         with:
           node-version: '22'
       - run: node --check scripts/production-d1-media-0186.mjs
-      - run: node --experimental-strip-types --test tests/admin-media-library-foundation.test.mjs
+      - run: node --experimental-strip-types --test tests/admin-media-library-foundation.test.mjs tests/admin-media-maintenance.test.mjs

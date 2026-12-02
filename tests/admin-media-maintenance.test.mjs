@@ -1,0 +1,39 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {DatabaseSync} from "node:sqlite";
+import {readFileSync} from "node:fs";
+import {inspectMediaReferences,inspectMediaRemoval,permanentlyRemoveMedia,hashLegacyMediaPage,mediaStorageStats} from "../lib/admin-media-maintenance.ts";
+const key="articles/2026/unique-dog.webp";
+function fixture(){
+ const sql=new DatabaseSync(":memory:");sql.exec("PRAGMA foreign_keys=ON");
+ sql.exec(readFileSync(new URL("../drizzle/0186_admin_media_library.sql",import.meta.url),"utf8"));
+ sql.exec("CREATE TABLE managed_articles(id INTEGER,blocks_json TEXT);CREATE TABLE facebook_image_posts(id TEXT,gallery_keys_json TEXT);CREATE TABLE directory_profiles(id INTEGER,image_url TEXT);CREATE TABLE arbitrary_legacy(payload TEXT)");
+ sql.prepare("INSERT INTO admin_media_library_items(object_key,filename,mime_type,byte_size,uploaded_at,archived_at) VALUES (?,?,?,?,?,?)").run(key,"dog.webp","image/webp",3,"2026-01-01",new Date(Date.now()-2*86400000).toISOString());
+ sql.prepare("INSERT INTO admin_media_library_members(gallery_id,object_key) VALUES ('articles',?)").run(key);
+ const db={prepare(query){let args=[];const named=query.includes("?1");const q=query.replaceAll("?1",":key");const bindArgs=()=>named?[{key:args[0]}]:args;const stmt={query,bind(...v){args=v;return stmt;},async first(){return sql.prepare(q).get(...bindArgs())??null;},async all(){return {success:true,results:sql.prepare(q).all(...bindArgs())};},async run(){return {success:true,meta:sql.prepare(q).run(...bindArgs())};}};return stmt;},async batch(stmts){return Promise.all(stmts.map(s=>s.query.startsWith("DELETE")?s.run():s.all()));}};
+ let exists=true;let deletes=0;const obj={size:3,etag:"etag",uploaded:new Date("2026-01-01"),customMetadata:{},async arrayBuffer(){return new Uint8Array([1,2,3]).buffer;}};
+ const bucket={async head(k){return k===key&&exists?obj:null;},async get(k){return this.head(k);},async delete(k){assert.equal(k,key);exists=false;deletes++;}};
+ return {sql,db,bucket,deletes:()=>deletes};
+}
+test("checks legacy JSON and Facebook galleries; catalogue memberships do not prevent cleanup",async()=>{
+ const f=fixture();assert.deepEqual(await inspectMediaReferences(f.db,key),[]);
+ f.sql.prepare("INSERT INTO arbitrary_legacy VALUES (?)").run(JSON.stringify({old:"https://psipedia.sk/media/"+key}));
+ f.sql.prepare("INSERT INTO facebook_image_posts VALUES (?,?)").run("draft",JSON.stringify([key]));
+ const result=await inspectMediaRemoval(f.db,f.bucket,key);
+ assert.equal(result.canDelete,false);assert.deepEqual(result.references.sort(),["arbitrary_legacy","facebook_image_posts"]);
+ assert.equal((await permanentlyRemoveMedia(f.db,f.bucket,key)).deleted,false);assert.equal(f.deletes(),0);f.sql.close();
+});
+test("active and recent trash items cannot be deleted; missing canonical schema fails closed",async()=>{
+ const f=fixture();f.sql.exec("UPDATE admin_media_library_items SET archived_at=NULL");
+ assert.equal((await inspectMediaRemoval(f.db,f.bucket,key)).canDelete,false);
+ f.sql.prepare("UPDATE admin_media_library_items SET archived_at=?").run(new Date().toISOString());
+ assert.equal((await inspectMediaRemoval(f.db,f.bucket,key)).canDelete,false);
+ f.sql.exec("DROP TABLE facebook_image_posts");await assert.rejects(inspectMediaRemoval(f.db,f.bucket,key),/Canonical reference tables missing/);assert.equal(f.deletes(),0);f.sql.close();
+});
+test("eligible archived source is removed only after reference verification; R2 absence and catalogue cleanup confirmed",async()=>{
+ const f=fixture();const result=await permanentlyRemoveMedia(f.db,f.bucket,key);assert.equal(result.deleted,true);assert.equal(f.deletes(),1);
+ assert.equal(f.sql.prepare("SELECT COUNT(*) n FROM admin_media_library_items").get().n,0);assert.equal(f.sql.prepare("SELECT COUNT(*) n FROM admin_media_library_members").get().n,0);f.sql.close();
+});
+test("legacy hashing reads bytes without replacing image and reports catalogue statistics",async()=>{
+ const f=fixture();const r=await hashLegacyMediaPage(f.db,f.bucket);assert.equal(r.hashed,1);assert.equal(f.deletes(),0);assert.match(f.sql.prepare("SELECT sha256 FROM admin_media_library_items").get().sha256,/^[a-f0-9]{64}$/);const stats=await mediaStorageStats(f.db);assert.equal(stats.bytes,3);assert.equal(stats.trash_items,1);assert.equal(stats.unhashed,0);f.sql.close();
+});
