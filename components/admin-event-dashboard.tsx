@@ -182,22 +182,30 @@ export function AdminEventDashboard({ initialPage, reviewedIds: initialReviewedI
     }
   }
 
-  // The shared table may remount an action cell while a modal is open.
-  // Restore focus to the current matching trigger, not its stale DOM node.
-  function focusCurrentQuickTrigger() {
+  // Restore the current row's trigger only after the drawer has closed and
+  // React has committed the refreshed, enabled action cell. A fixed number
+  // of frames scheduled before setBusy(false) can run against a disabled or
+  // stale node when a query refresh and a React render finish at different times.
+  useEffect(() => {
     const id = quickTriggerIdRef.current;
-    if (id === null) return;
-    requestAnimationFrame(() => requestAnimationFrame(() => {
+    if (id === null || quickEvent !== null || busy || loading || inlineEventId !== null) return;
+    const frame = requestAnimationFrame(() => {
       const trigger = document.querySelector<HTMLButtonElement>(
         '[data-admin-event-quick-trigger="' + id + '"]'
       );
-      if (trigger && !trigger.disabled) trigger.focus({ preventScroll: true });
-    }));
-  }
+      if (trigger && !trigger.disabled) {
+        trigger.focus({ preventScroll: true });
+        if (document.activeElement === trigger) quickTriggerIdRef.current = null;
+      } else if (!events.some(event => event.id === id)) {
+        // The saved row may no longer match the selected filters.
+        quickTriggerIdRef.current = null;
+      }
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [quickEvent, busy, loading, inlineEventId, events]);
 
   function closeQuickEventDrawer() {
     setQuickEvent(null);
-    focusCurrentQuickTrigger();
   }
 
   function openQuickEdit(event: AdminEventSummary) {
@@ -209,6 +217,7 @@ export function AdminEventDashboard({ initialPage, reviewedIds: initialReviewedI
   }
 
   function beginInlineEdit(event: AdminEventSummary) {
+    quickTriggerIdRef.current = null;
     setInlineEventId(event.id);
     setQuickEvent(event);
     setQuickType(event.eventType);
@@ -243,7 +252,6 @@ export function AdminEventDashboard({ initialPage, reviewedIds: initialReviewedI
       setQuickEvent(null);
       setInlineEventId(null);
       const refreshed = await reload();
-      focusCurrentQuickTrigger();
       setMessage(refreshed
         ? "Rýchla úprava podujatia bola uložená."
         : "Rýchla úprava bola uložená, ale zoznam sa nepodarilo obnoviť; použi „Skúsiť znova“.");

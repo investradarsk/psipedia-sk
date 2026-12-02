@@ -741,6 +741,8 @@ test("production D1 targets account for every canonical migration, including una
     "0185_notion_v3_discovery_cursor.sql",
     "0186_admin_media_library.sql",
     "0187_facebook_image_galleries.sql",
+    "0188_notion_profile_v4_service_columns.sql",
+    "0189_notion_profile_v4_identity_links.sql",
   ]);
   assert.equal(SUPPORTED_PRODUCTION_TARGETS.at(-1), "0157_facebook_weekly_plan_marks.sql");
   for (const target of UNACTIVATED_PRODUCTION_TARGETS) {

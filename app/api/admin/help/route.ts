@@ -20,6 +20,8 @@ export async function POST(request: Request) {
   const user = await getAdminApiUser(); if (!user) return unauthorizedAdminResponse();
   try { const payload=await request.json() as ManagedHelpCaseInput;
     const duplicate=await adminProfileDuplicateResponse("help-cases",payload);if(duplicate)return duplicate;
-    return Response.json({ item: await createManagedHelpCase(payload, user.email) }, { status: 201 }); }
+    const item=await createManagedHelpCase(payload,user.email);
+    await (await import("@/lib/notion-profile-v4-hooks")).syncV4AfterCreation("other-help",item.id);
+    return Response.json({ item }, { status: 201 }); }
   catch (error) { return errorResponse(error); }
 }

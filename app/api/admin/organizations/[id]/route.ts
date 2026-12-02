@@ -1,3 +1,4 @@
+import {withV4AdminSave} from "@/lib/notion-profile-v4-hooks";
 import { adminMediaIdentity } from "@/lib/admin-media-library";
 import { OrganizationLocationAdminValidationError } from "@/lib/organization-location-admin";
 import { isOrganizationLocationMutationConflict } from "@/lib/organization-location-admin-write";
@@ -30,6 +31,7 @@ function expectsJson(request: Request) {
 }
 
 export async function PUT(request: Request, { params }: Props) {
+  return withV4AdminSave(request,"organizations",async()=>Number((await params).id),async()=>{
   const auth = await requireAdminMutation(request, { strictProvenance: true });
   if (auth.response || !auth.user) return auth.response ?? unauthorizedAdminResponse();
   const user = auth.user;
@@ -75,12 +77,14 @@ export async function PUT(request: Request, { params }: Props) {
     console.error("Organization update failed", error);
     return Response.json({ error: "Organizáciu sa nepodarilo uložiť." }, { status: 500 });
   }
+  });
 }
 
 /** Narrow quick edit from the shared Help → Útulky grid.
  * Lifecycle, canonical type, slug, locality, media and delete remain owned by
  * the existing organization editor and its dedicated domain routes. */
 export async function PATCH(request: Request, { params }: Props) {
+  return withV4AdminSave(request,"organizations",async()=>Number((await params).id),async()=>{
   const auth = await requireAdminMutation(request, { strictProvenance: true });
   if (auth.response || !auth.user) return auth.response ?? unauthorizedAdminResponse();
   const id = await numericId(params);
@@ -155,4 +159,5 @@ export async function PATCH(request: Request, { params }: Props) {
     console.error("Shelter inline update failed", error);
     return Response.json({ error: "Rýchlu úpravu sa nepodarilo uložiť." }, { status: 500 });
   }
+  });
 }

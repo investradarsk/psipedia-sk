@@ -1,3 +1,4 @@
+import {withV4AdminSave} from "@/lib/notion-profile-v4-hooks";
 import { adminMediaIdentity } from "@/lib/admin-media-library";
 import { getAdminEntityReview, setAdminEntityReviewed } from "@/lib/admin-entity-review-store";
 import { acknowledgeAdminPublication } from "@/lib/admin-record-lifecycle";
@@ -20,6 +21,7 @@ export async function GET(_request: Request, { params }: Props) {
 }
 
 export async function PUT(request: Request, { params }: Props) {
+  return withV4AdminSave(request,"other-help",async()=>Number((await params).id),async()=>{
   const auth = await requireAdminMutation(request, { strictProvenance: true });
   if(auth.response||!auth.user)return auth.response??unauthorizedAdminResponse();
   const user=auth.user;
@@ -35,11 +37,13 @@ export async function PUT(request: Request, { params }: Props) {
     await acknowledgeAdminPublication((env as unknown as {DB?:D1Database}).DB,"help",id,item.status);
     return Response.json({ item, review:await getAdminEntityReview("HELP_CASE",id) });
   } catch (error) { return errorResponse(error); }
+  });
 }
 
 /** Row editing in the native Help categories; never accepts legacy
  * adoption, organization or lost-dog records, lifecycle or arbitrary columns. */
 export async function PATCH(request: Request, { params }: Props) {
+  return withV4AdminSave(request,"other-help",async()=>Number((await params).id),async()=>{
   const auth = await requireAdminMutation(request, { strictProvenance: true });
   if (auth.response || !auth.user) return auth.response ?? unauthorizedAdminResponse();
   const id = await numericId(params);
@@ -87,6 +91,7 @@ export async function PATCH(request: Request, { params }: Props) {
     console.error("Native Help inline update failed", error);
     return Response.json({ error: "Úpravu sa nepodarilo uložiť." }, { status: 500 });
   }
+  });
 }
 
 /** Legacy DELETE must not bypass verified Notion trash + D1 tombstones. */

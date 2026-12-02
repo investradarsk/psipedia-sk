@@ -1,4 +1,4 @@
-import { notionRemoteDeletionNeedsReview } from "@/lib/admin-record-lifecycle";
+import { notionRemoteDeletionNeedsReview, notionPageIsTombstoned } from "@/lib/admin-record-lifecycle";
 import { metadataOnlyChange, sameSource, UUID, EVENT_TYPES, type NotionWebhookEvent as WebhookEvent } from "@/lib/notion-webhook-contract";
 import type { NotionWebhookInboxResult } from "@/lib/notion-webhook-inbox";
 import { runNotionArticleSyncSweep } from "@/lib/notion-article-sync";
@@ -11,6 +11,7 @@ import { notionPageBelongsToDataSource } from "@/lib/notion-sync-page-ownership"
 export type WebhookBindings = NotionSyncBindings & {
   DB?: D1Database;
   NOTION_WEBHOOK_SYNC_ENABLED?: string;
+  NOTION_PROFILE_V4_ENABLED?: string;
   NOTION_WEBHOOK_INBOX_ENABLED?: string;
   NOTION_WEBHOOK_VERIFICATION_TOKEN?: string;
   NOTION_WEBHOOK_HANDSHAKE_LOG_ENABLED?: string;
@@ -42,14 +43,43 @@ export async function dispatchNotionPageChange(event: WebhookEvent, bindings: We
 
   // Remote trash is only a diagnostic, never a canonical delete. A deleted
   // page may be inaccessible to GET; existing D1 mapping proves scope.
-  if (event.type === "page.deleted")
-    return await notionRemoteDeletionNeedsReview(bindings.DB,id) ? "remote-deleted" : "ignored";
+  if (event.type === "page.deleted") {
+    if(await notionRemoteDeletionNeedsReview(bindings.DB,id))return "remote-deleted";
+    if(bindings.NOTION_PROFILE_V4_ENABLED==="true"&&await (await import("@/lib/notion-profile-v4-notifications")).notifyV4RemoteDeletion(bindings.DB,id))return "remote-deleted";
+    return "ignored";
+  }
 
   // A single GET also proves source ownership. Never trust an ID or category
   // just because it appeared in a signed event from this connection.
   const page = await notionRequest<OwnedPage>(bindings, "/pages/" + encodeURIComponent(id));
   if (page.id !== id) return "ignored";
   const sourceId = page.parent?.data_source_id;
+  // V4 profile routing is independent from the existing articles/Facebook paths.
+  if (bindings.NOTION_PROFILE_V4_ENABLED === "true" &&
+      !sameSource(sourceId, bindings.NOTION_ARTICLES_DATA_SOURCE_ID) &&
+      !sameSource(sourceId, NOTION_FACEBOOK_IMAGES_SOURCE_ID)) {
+    const v4=(await import("@/lib/notion-profile-v4-runtime")).runtime(bindings);
+    if (!v4.hasSource(sourceId)) return "out-of-scope";
+    if (await notionPageIsTombstoned(bindings.DB,id))return "ignored";
+    if (page.archived || page.in_trash)return await (await import("@/lib/notion-profile-v4-notifications")).notifyV4RemoteDeletion(bindings.DB,id)?"remote-deleted":"ignored";
+    // V4 retries must go through the existing durable webhook inbox. The
+    // synchronous legacy fallback returns 503 for "deferred"; it must not
+    // acknowledge or apply a V4 write when the inbox is unavailable.
+    if (bindings.NOTION_WEBHOOK_INBOX_ENABLED !== "true") return "deferred";
+    try {
+      const result=await v4.pullNotion(page,event);
+      if (!result || ("ignored" in result && result.ignored)) return "ignored";
+      await (await import("@/lib/notion-profile-v4-publication")).receiveV4PublicationRequest(bindings.DB,page);
+      return "processed";
+    } catch (error) {
+      // The inbox retains the event identity and retries a fresh GET.
+      // Never log a provider response body or profile content.
+      const code=error instanceof Error && /^V4_[A-Z0-9_]+$/.test(error.message)
+        ? error.message : "V4_INBOUND_RETRY";
+      console.error("V4_NOTION_PULL_FAILED",{pageId:id,code});
+      throw error;
+    }
+  }
   if (!sameSource(sourceId, bindings.NOTION_ARTICLES_DATA_SOURCE_ID) &&
       !sameSource(sourceId, NOTION_FACEBOOK_IMAGES_SOURCE_ID)) return "out-of-scope";
   if (page.archived || page.in_trash)

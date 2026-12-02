@@ -800,6 +800,7 @@ export async function ingestDirectEntityUrl(input: {
       }));
     }
     await ensureCanonicalSidecars(input.entityType, created.canonicalEntityId, input.database, now);
+    await (await import("./notion-profile-v4-hooks")).syncV4AfterAutomationCreation(input.entityType,created.canonicalEntityId,input.database);
     if (input.entityType === "DIRECTORY" && verifiedDirectoryAddress) {
       try {
         await applyVerifiedDirectoryGeo(created.canonicalEntityId, verifiedDirectoryAddress, input.database);

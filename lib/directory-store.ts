@@ -1,7 +1,7 @@
 import { assertProfilePublicationIdentity } from "./publication-readiness-v3.ts";
 import { breederPreserveUneditedFields, type BreederEditorialField } from "./notion-breeder-field-events.ts";
 import { isDirectoryPublicMetadataField, readDirectoryPublicMetadataValue } from "./directory-public-facts";
-import { approvedDirectoryFactSqlSlot, planDirectory0170FactSqlMirror } from "./directory-0170-editorial-sql-mirror";
+import { approvedDirectoryFactSqlSlot, planDirectory0170FactSqlMirror, planDirectory0170FilterSqlMirror } from "./directory-0170-editorial-sql-mirror";
 import { retryTransientPublicRead } from "@/lib/public-read-retry";
 import { overlayDirectorySqlContacts } from "./directory-sql-contacts";
 import { planDirectory0173EditorialSqlMirror } from "./directory-0173-editorial-sql-mirror";
@@ -45,7 +45,7 @@ import {
   directoryPublicFacetSql,
   type DirectoryPublicFacets,
 } from "@/lib/directory-public-filters";
-import { serviceFilterCategories, type ServiceFilterCategory } from "@/lib/directory-filter-contract";
+import { serviceFilterCategories, getDirectoryFilterDefinition, normalizeDirectoryFilterValue, type ServiceFilterCategory } from "@/lib/directory-filter-contract";
 import {loadResolvedServiceDefinitions} from "./service-catalog-resolved";
 import {canonicalPublicProfileServices,type PublicServiceChoice} from "./service-catalog-public-profile-services";
 import {loadServiceProfileMembership} from "./service-catalog-profile-membership";
@@ -2735,4 +2735,44 @@ export async function saveDirectoryPublicMetadataField(input: {
   const next = await getManagedDirectoryProfileById(input.profileId, input.database);
   if (!next) throw new Error("DIRECTORY_PILOT_METADATA_RELOAD_FAILED");
   return next;
+}
+
+export class DirectoryCategoryFilterSaveError extends Error {
+  readonly status:number;
+  constructor(message:string,status:number){super(message);this.status=status;}
+}
+
+/** The Admin filter action and the Notion adapter use the same validated write. */
+export async function saveDirectoryCategoryFilters(db:D1Database,id:number,category:string,updates:Record<string,unknown>,actor:string){
+  const row=await db.prepare("SELECT category,status,updated_at FROM directory_profiles WHERE id=?1 LIMIT 1")
+    .bind(id).first<{category:string;status:string;updated_at:string}>();
+  if(!row)throw new DirectoryCategoryFilterSaveError("Profil sa nenašiel.",404);
+  if(row.status==="archived"||row.category!==category)throw new DirectoryCategoryFilterSaveError("Kategória alebo stav profilu sa zmenili. Obnovte stránku.",409);
+  if(!(serviceFilterCategories as readonly string[]).includes(category)||!updates||Array.isArray(updates)||Object.keys(updates).length>21)
+    throw new DirectoryCategoryFilterSaveError("Neplatný balík filtrov.",400);
+  const values:Record<string,string|null>={};
+  for(const [filterId,value] of Object.entries(updates)){
+    const definition=getDirectoryFilterDefinition(filterId);
+    if(!definition||definition.category!==row.category)throw new DirectoryCategoryFilterSaveError("Neplatný filter kategórie: "+filterId,400);
+    if(value===null){values[filterId]=null;continue;}
+    const normalized=normalizeDirectoryFilterValue(definition,value);
+    if(normalized.status!=="known")throw new DirectoryCategoryFilterSaveError("Neplatná hodnota filtra: "+filterId,400);
+    values[filterId]=normalized.value;
+  }
+  if(Object.keys(values).length){
+    const previous=Date.parse(row.updated_at);
+    const now=new Date(Math.max(Date.now(),Number.isFinite(previous)?previous+1:0)).toISOString();
+    const canonical=db.prepare("UPDATE directory_profiles SET updated_at=?1,updated_by=?2 WHERE id=?3 AND category=?4 AND updated_at=?5 AND status<>'archived' RETURNING id")
+      .bind(now,actor,id,row.category,row.updated_at);
+    const mirror=planDirectory0170FilterSqlMirror({profileId:id,category:row.category as ServiceFilterCategory,values,updatedAt:now,actor});
+    const result=await db.batch([canonical,...mirror.map(item=>db.prepare(item.sql).bind(...item.bindings))]);
+    if(!(result[0]?.results?.[0] as {id?:number}|undefined)?.id)throw new DirectoryCategoryFilterSaveError("Údaje profilu sa medzičasom zmenili. Obnovte stránku.",409);
+  }
+  const saved=await db.prepare("SELECT filter_id,value_text FROM directory_profile_filter_values WHERE profile_id=? AND category=?")
+    .bind(id,category).all<{filter_id:string;value_text:string}>();
+  const byId=new Map(saved.results.map(row=>[row.filter_id,row.value_text]));
+  const profile=await getManagedDirectoryProfileById(id,db);
+  if(!profile||profile.status==="archived"||profile.category!==category||Object.entries(values).some(([key,value])=>(byId.get(key)??null)!==value))
+    throw new DirectoryCategoryFilterSaveError("Kategóriové filtre sa v D1 nepotvrdili.",409);
+  return profile;
 }

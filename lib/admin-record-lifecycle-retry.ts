@@ -32,10 +32,10 @@ export async function runRecordLifecycleRetrySweep(input:{
   const limit=Math.max(1,Math.min(3,Math.trunc(input.limit??2)));
   const eligible=await database.prepare(
     "SELECT kind,record_id,record_slug,record_name,record_category,created_by,updated_at,state,error_code,attempts "+
-    "FROM admin_record_tombstones WHERE (kind='articles' OR state='READY_LOCAL') AND state IN ('PENDING_NOTION','ERROR_NOTION','READY_LOCAL') "+
+    "FROM admin_record_tombstones WHERE (kind='articles' OR state='READY_LOCAL' OR (?=1 AND EXISTS (SELECT 1 FROM json_each(notion_targets_json) WHERE json_extract(value,'$.v4')=1))) AND state IN ('PENDING_NOTION','ERROR_NOTION','READY_LOCAL') "+
     "AND (error_code IS NULL OR error_code<>'D1_DELETE_BLOCKED_BY_REFERENCES') "+
     "AND updated_at<=? ORDER BY updated_at ASC LIMIT 30"
-  ).bind(new Date(now.getTime()-300_000).toISOString()).all<RetryRow>();
+  ).bind(bindings.NOTION_PROFILE_V4_ENABLED==="true"?1:0,new Date(now.getTime()-300_000).toISOString()).all<RetryRow>();
   let claimed=0,completed=0,pending=0,errors=0;
   const apply=input.apply??removeRecord;
   for(const row of eligible.results??[]) {

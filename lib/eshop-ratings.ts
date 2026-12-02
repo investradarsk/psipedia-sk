@@ -392,6 +392,7 @@ export async function createManagedEshop(
     if (!row?.id) throw new EshopRatingError("E-shop sa nepodarilo vytvoriť.", 503, "CREATE_FAILED");
     const created = await getManagedEshopById(Number(row.id), db);
     if (!created) throw new EshopRatingError("E-shop sa po vytvorení nepodarilo načítať.", 503, "CREATE_FAILED");
+    if(!actor.startsWith("notion-v4+"))await (await import("./notion-profile-v4-hooks")).syncV4AfterCreation("eshops",created.id,db);
     return created;
   } catch (error) {
     if (String(error).toLowerCase().includes("unique")) {

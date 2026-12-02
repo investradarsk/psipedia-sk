@@ -23,6 +23,7 @@ export function AdminServiceCatalogWorkspace({items,categories,writeEnabled,buil
   const [query,setQuery]=useState("");
   const [kind,setKind]=useState("all");
   const [category,setCategory]=useState("all");
+  const [showRetired,setShowRetired]=useState(false);
   const [filtersOpen,setFiltersOpen]=useState(false);
   const [selectedId,setSelectedId]=useState<string|null>(null);
   const [creating,setCreating]=useState(false);
@@ -39,8 +40,8 @@ export function AdminServiceCatalogWorkspace({items,categories,writeEnabled,buil
     return (!q||[item.label,item.group,item.meaning].some(s=>s.toLocaleLowerCase("sk").includes(q)))
       &&(kind==="all"||item.kind===kind)
       &&(category==="all"||item.categories.includes(category))
-      &&item.status!=="RETIRED";
-  }),[items,query,kind,category]);
+      &&(showRetired?item.status==="RETIRED":item.status!=="RETIRED");
+  }),[items,query,kind,category,showRetired]);
   const selected=visible.find(item=>item.id===selectedId)??visible[0]??null;
   const catalogColumns=useMemo<ColumnDef<CatalogEditorItem>[]>(()=>[
     {id:"name",accessorFn:item=>item.label},
@@ -137,17 +138,17 @@ export function AdminServiceCatalogWorkspace({items,categories,writeEnabled,buil
     setDraft({name:item.label,categories:[...item.categories],kind:item.kind,group:item.group,meaning:item.meaning});
     setEditing(item);
   }
-  async function archive(item:CatalogEditorItem){
-    if(!mayRetire(item)||busy)return;
+  async function archive(item:CatalogEditorItem,reactivate=false){
+    if(busy||!(reactivate?writeEnabled&&!loadError&&item.source==="admin"&&item.status==="RETIRED":mayRetire(item)))return;
     setBusy(true);setMessage("");setMessageIsError(false);
     try{
       const res=await fetch("/api/admin/service-catalog/options/"+encodeURIComponent(item.id),{
         method:"PATCH",headers:{"content-type":"application/json"},cache:"no-store",
-        body:JSON.stringify({action:"retire",expectedVersion:item.version}),
+        body:JSON.stringify(reactivate?{action:"reactivate",expectedVersion:item.version}:{action:"retire",expectedVersion:item.version}),
       });
       const data=await res.json() as ErrorResponse;
       if(!res.ok||!data.option?.id)throw new Error(data.error??"Archivácia sa nepodarila.");
-      setSelectedId(null);setArchiveCandidate(null);setMessage("Služba bola archivovaná.");router.refresh();
+      setSelectedId(null);setArchiveCandidate(null);setMessage(reactivate?"Služba bola znovu aktivovaná.":"Služba bola archivovaná.");router.refresh();
     }catch(e){setMessageIsError(true);setMessage(e instanceof Error?e.message:"Chyba archivácie.");}
     finally{setBusy(false);}
   }
@@ -163,6 +164,7 @@ export function AdminServiceCatalogWorkspace({items,categories,writeEnabled,buil
       <button type="button" className={styles.filterToggle} aria-expanded={filtersOpen} aria-controls="services-v3-simple-filters"
         onClick={()=>setFiltersOpen(old=>!old)}>Filtre {activeFilterCount?("("+activeFilterCount+")"):""} <span aria-hidden="true">{filtersOpen?"−":"+"}</span></button>
       <div id="services-v3-simple-filters" className={styles.advancedFilters} data-admin-list-advanced data-expanded={filtersOpen}>
+        <label><input type="checkbox" checked={showRetired} onChange={e=>setShowRetired(e.target.checked)}/> Archivované</label>
         <label>Typ<select value={kind} onChange={e=>setKind(e.target.value)}>
           <option value="all">Služby a vlastnosti</option><option value="service">Služby</option><option value="attribute">Vlastnosti</option>
         </select></label>
@@ -220,6 +222,7 @@ export function AdminServiceCatalogWorkspace({items,categories,writeEnabled,buil
           </dl>
           <div className={styles.actions}>
             <AdminActionButton disabled={!mayEdit(selected)||busy} onClick={()=>beginEdit(selected)}>Upraviť</AdminActionButton>
+            {selected.source==="admin"&&selected.status==="RETIRED"&&<AdminActionButton disabled={!writeEnabled||Boolean(loadError)||busy} onClick={()=>void archive(selected,true)}>Znovu aktivovať</AdminActionButton>}
             {selected.source==="admin"&&
               <AdminActionButton variant="destructive" disabled={!mayRetire(selected)||busy}
                 onClick={()=>setArchiveCandidate(selected)}>Archivovať</AdminActionButton>}

@@ -9,5 +9,6 @@ export async function POST(request:Request){const auth = await requireAdminMutat
     const payload=await request.json() as ManagedBreedInput;
     const duplicate=await adminProfileDuplicateResponse("breeds",payload);if(duplicate)return duplicate;
     const breed=await createManagedBreed(payload,user.email);
+    await (await import("@/lib/notion-profile-v4-hooks")).syncV4AfterCreation("breeds",breed?.id);
     return Response.json({breed},{status:201});
   }catch(error){return Response.json({error:error instanceof Error?error.message:"Plemeno sa nepodarilo uložiť."},{status:400});}}

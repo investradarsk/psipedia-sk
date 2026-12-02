@@ -610,6 +610,7 @@ export async function applyAutomationFinding(input: {
       }, db);
       const refreshed = await getAutomationFindingDetail(finding.id, db);
       if (!refreshed) throw new Error("automation_create_draft_result_missing");
+      await (await import("./notion-profile-v4-hooks")).syncV4AfterAutomationCreation(finding.entityType,created.canonicalEntityId,db as unknown as D1Database);
       return {
         finding: refreshed,
         application: {

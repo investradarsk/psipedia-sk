@@ -1,3 +1,4 @@
+import {withV4AdminSave} from "@/lib/notion-profile-v4-hooks";
 import { adminMediaIdentity } from "@/lib/admin-media-library";
 import { acknowledgeAdminPublication } from "@/lib/admin-record-lifecycle";
 import { getAdminEntityReview, setAdminEntityReviewed } from "@/lib/admin-entity-review-store";
@@ -41,6 +42,7 @@ export async function GET(_request: Request, { params }: Props) {
 }
 
 export async function PUT(request: Request, { params }: Props) {
+  return withV4AdminSave(request,"eshops",async()=>Number((await params).id),async()=>{
   const auth = await requireAdminMutation(request,{strictProvenance:true});
   if (auth.response || !auth.user) return auth.response ?? unauthorizedAdminResponse();
   const id = await numericId(params);
@@ -68,12 +70,14 @@ export async function PUT(request: Request, { params }: Props) {
   } catch (error) {
     return errorResponse(error);
   }
+  });
 }
 
 /** Only name and websiteUrl, with mandatory revision. Full-profile PUT remains
  * the canonical editor path; the inline route cannot update publication,
  * ratings, media, slug, description or a Notion-controlled identity. */
 export async function PATCH(request: Request, { params }: Props) {
+  return withV4AdminSave(request,"eshops",async()=>Number((await params).id),async()=>{
   const auth = await requireAdminMutation(request,{strictProvenance:true});
   if (auth.response || !auth.user) return auth.response ?? unauthorizedAdminResponse();
   if (!request.headers.get("content-type")?.toLowerCase().startsWith("application/json")) {
@@ -105,4 +109,5 @@ export async function PATCH(request: Request, { params }: Props) {
   } catch (error) {
     return errorResponse(error);
   }
+  });
 }
