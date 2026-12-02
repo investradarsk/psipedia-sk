@@ -4,6 +4,7 @@ import { applyAdminServiceChoice } from "@/lib/service-catalog-admin-store";
 
 type Change={mapping:{adminFieldId:string;actualType:string;field:{adminKey?:string;adminType?:string;optionId?:string;sql:{table:string;column:string;rowKey?:unknown;jsonPath?:string}}};value:unknown};
 const actor="notion-v4@psipedia.sk";
+type DiagnosticMark=(phase:string,field?:string)=>void;
 function required<T>(value:T|null|undefined):T {
  if(value==null)throw Error("V4_ADMIN_PROFILE_NOT_FOUND");
  return value;
@@ -28,13 +29,14 @@ function patchFor(changes:Change[]){
  return patch;
 }
 
-export async function writeAdminProfileFields(db:D1Database,agenda:string,id:number,updates:Change[]){
+export async function writeAdminProfileFields(db:D1Database,agenda:string,id:number,updates:Change[],mark:DiagnosticMark=()=>{}){
  if(!updates.length)return;
  if(agenda==="directory"){
   const services=updates.filter(x=>x.mapping.field.optionId);
   const other=updates.filter(x=>!x.mapping.field.optionId);
-  if(other.length)await writeDirectory(db,id,other);
+  if(other.length)await writeDirectory(db,id,other,mark);
   for(const x of services){
+   mark("write_directory_service",x.mapping.adminFieldId);
    const value=x.value;
    if(value!==null&&value!=="yes"&&value!=="no")throw Error("INVALID_SERVICE_CHOICE");
    await applyAdminServiceChoice(db,{profileId:id,optionId:required(x.mapping.field.optionId),choice:value??"unknown"},actor);
@@ -129,7 +131,7 @@ export async function writeAdminProfileFields(db:D1Database,agenda:string,id:num
  throw Error("V4_UNKNOWN_AGENDA:"+agenda);
 }
 
-async function writeDirectory(db:D1Database,id:number,changes:Change[]){
+async function writeDirectory(db:D1Database,id:number,changes:Change[],mark:DiagnosticMark){
  const store=await import("@/lib/directory-store");
  const meta=changes.filter(x=>{
   const table=x.mapping.field.sql.table,key=x.mapping.field.adminKey;
@@ -139,6 +141,7 @@ async function writeDirectory(db:D1Database,id:number,changes:Change[]){
  const filters=changes.filter(x=>x.mapping.field.adminKey?.startsWith("filter."));
  const base=changes.filter(x=>!meta.includes(x)&&!relations.includes(x)&&!filters.includes(x));
  if(base.length){
+  mark("write_directory_base");
   const before=required(await store.getManagedDirectoryProfileById(id,db));
   if(before.status==="archived")throw Error("ARCHIVED_PROFILE");
   const patch=patchFor(base);
@@ -151,17 +154,20 @@ async function writeDirectory(db:D1Database,id:number,changes:Change[]){
   required(await store.updateManagedDirectoryProfile(id,payload,actor,before,db,{expectedUpdatedAt:before.updatedAt}));
  }
  if(filters.length){
+  mark("write_directory_filters",filters.length===1?filters[0].mapping.adminFieldId:undefined);
   const before=required(await store.getManagedDirectoryProfileById(id,db));
   const values=Object.fromEntries(filters.map(x=>[required(x.mapping.field.adminKey).slice(7),x.value]));
   await store.saveDirectoryCategoryFilters(db,id,before.category,values,actor);
  }
  for(const change of meta){
+  mark("write_directory_metadata",change.mapping.adminFieldId);
   const before=required(await store.getManagedDirectoryProfileById(id,db));
   const row=change.mapping.field.sql.rowKey as {field_key?:string}|undefined;
   const field=change.mapping.field.adminKey==="openingHours"?"Ordinačné hodiny":required(row?.field_key);
   await store.saveDirectoryPublicMetadataField({database:db,profileId:id,category:before.category,field,value:String(change.value??""),actor});
  }
  if(relations.length){
+  mark("write_directory_relations",relations.length===1?relations[0].mapping.adminFieldId:undefined);
   const {getBreederRelationSelection,saveBreederRelationSelection}=await import("@/lib/breeder-profile-relations");
   const before=required(await store.getManagedDirectoryProfileById(id,db));
   const selected=required(await getBreederRelationSelection(db,id));

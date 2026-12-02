@@ -19,7 +19,7 @@ export function runtime(bindings:V4Bindings) {
   request:(path:string,method="GET",body?:unknown)=>notionRequest(bindings,path,{method,...(body===undefined?{}:{body:JSON.stringify(body)})},{retryTransient:false}),
   catalog,mapping,snapshot,defaultHelpActionLabel,
   createAdminProfile:(agenda:string,pageId:string,updates:Parameters<typeof writeAdminProfileFields>[3],expectedId?:number)=>createAdminProfileFromNotion(db,agenda,pageId,updates,expectedId),
-  writeAdminFields:(agenda:string,id:number,updates:Parameters<typeof writeAdminProfileFields>[3])=>writeAdminProfileFields(db,agenda,id,updates),
+  writeAdminFields:(agenda:string,id:number,updates:Parameters<typeof writeAdminProfileFields>[3],mark?:Parameters<typeof writeAdminProfileFields>[4])=>writeAdminProfileFields(db,agenda,id,updates,mark),
   loadDefinitions:async()=>{
    return catalogEditorItems(await listAdminCatalogOptions(db),await listBuiltinCatalogOverrides(db)).filter(d=>d.valueKind==="tri_state").map(d=>({...d,status:d.source==="built_in"?"ACTIVE":d.status}));
   },

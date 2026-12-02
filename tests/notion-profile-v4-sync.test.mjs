@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {DatabaseSync} from 'node:sqlite';
 import {buildProfileContract,encodeNotion,notionToAdmin as notionToAdminForTest} from '../lib/notion-profile-v4-values.mjs';
-import {pushProfile,pullProfile,propertyId} from '../lib/notion-profile-v4-sync.mjs';
+import {pushProfile,pullProfile,propertyId,v4InboundDiagnosticCause} from '../lib/notion-profile-v4-sync.mjs';
 import {createV4Runtime} from '../lib/notion-profile-v4-ports.mjs';
 const read=p=>JSON.parse(readFileSync(new URL('../docs/'+p,import.meta.url),'utf8'));
 const catalog=read('notion-profile-field-catalog-v4.json'),mapping=read('notion-profile-v4-step-4-mapping.json'),snapshot=read('notion-profile-sync-v4-step-3-schema-snapshot.json');
@@ -139,4 +139,21 @@ test('stable identity registry has exactly three columns and refuses conflicting
  assert.equal(plan.links.length,1);assert.equal(plan.blank,1);assert.equal(plan.unpairedAdmin,1);
  assert.throws(()=>planIdentityLinks('directory',[{pageId:p,value:'14'},{pageId:q,value:'14'}],[14]),/DUPLICATE/);
  sqlite.close();
+});
+
+test('inbound diagnostics distinguish field decode and Admin write without swallowing errors',async()=>{
+ const perex=field('directory.excerpt'),remote=encodeNotion(perex,'Návrh'),events=[];
+ const mark=(phase,key)=>events.push([phase,key]);
+ const page={id:'fixture'},adminValues={'directory.excerpt':''};
+ const fail=new Error('D1_ERROR: too many SQL variables at offset 19: SQLITE_ERROR');
+ const port={readProperty:async()=>({rich_text:null}),writeFields:async()=>{throw fail;}};
+ await assert.rejects(pullProfile({fields:[perex],page,adminValues,port,mark}),/INVALID_RICH_TEXT/);
+ assert.deepEqual(events.at(-1),['decode_property','directory.excerpt']);
+ port.readProperty=async()=>remote;
+ await assert.rejects(pullProfile({fields:[perex],page,adminValues,port,mark}),e=>e===fail);
+ assert.deepEqual(events.at(-1),['admin_write',undefined]);
+ assert.equal(v4InboundDiagnosticCause(fail),'D1_SQL_PARAMETER_LIMIT');
+ assert.equal(v4InboundDiagnosticCause(new Error('Notion API 429: private provider body')),'NOTION_HTTP_429');
+ assert.equal(v4InboundDiagnosticCause(new Error('V4_PROPERTY_MISSING:private property detail')),'V4_PROPERTY_MISSING');
+ assert.equal(v4InboundDiagnosticCause(new Error('private data or credentials')),'UNCLASSIFIED_ERROR');
 });

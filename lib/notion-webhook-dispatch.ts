@@ -1,3 +1,4 @@
+import { v4InboundDiagnosticCause } from "@/lib/notion-profile-v4-sync.mjs";
 import { notionRemoteDeletionNeedsReview, notionPageIsTombstoned } from "@/lib/admin-record-lifecycle";
 import { metadataOnlyChange, sameSource, UUID, EVENT_TYPES, type NotionWebhookEvent as WebhookEvent } from "@/lib/notion-webhook-contract";
 import type { NotionWebhookInboxResult } from "@/lib/notion-webhook-inbox";
@@ -66,9 +67,12 @@ export async function dispatchNotionPageChange(event: WebhookEvent, bindings: We
     // synchronous legacy fallback returns 503 for "deferred"; it must not
     // acknowledge or apply a V4 write when the inbox is unavailable.
     if (bindings.NOTION_WEBHOOK_INBOX_ENABLED !== "true") return "deferred";
+    let phase="notion_identity", field:string|undefined;
+    const mark=(nextPhase:string,nextField?:string)=>{phase=nextPhase;field=nextField;};
     try {
-      const result=await v4.pullNotion(page,event);
+      const result=await v4.pullNotion(page,event,mark);
       if (!result || ("ignored" in result && result.ignored)) return "ignored";
+      mark("publication_request");
       await (await import("@/lib/notion-profile-v4-publication")).receiveV4PublicationRequest(bindings.DB,page);
       return "processed";
     } catch (error) {
@@ -76,7 +80,7 @@ export async function dispatchNotionPageChange(event: WebhookEvent, bindings: We
       // Never log a provider response body or profile content.
       const code=error instanceof Error && /^V4_[A-Z0-9_]+$/.test(error.message)
         ? error.message : "V4_INBOUND_RETRY";
-      console.error("V4_NOTION_PULL_FAILED",{pageId:id,code});
+      console.error("V4_NOTION_PULL_FAILED",{pageId:id,code,phase,field,cause:v4InboundDiagnosticCause(error)});
       throw error;
     }
   }
