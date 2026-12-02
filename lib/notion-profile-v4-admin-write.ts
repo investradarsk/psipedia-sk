@@ -141,9 +141,10 @@ async function writeDirectory(db:D1Database,id:number,changes:Change[],mark:Diag
  const filters=changes.filter(x=>x.mapping.field.adminKey?.startsWith("filter."));
  const base=changes.filter(x=>!meta.includes(x)&&!relations.includes(x)&&!filters.includes(x));
  if(base.length){
-  mark("write_directory_base");
+  mark("read_directory_for_write");
   const before=required(await store.getManagedDirectoryProfileById(id,db));
   if(before.status==="archived")throw Error("ARCHIVED_PROFILE");
+  mark("assemble_directory_input");
   const patch=patchFor(base);
   preserveMedia(patch,before,"imageUrl","imageKey");
   const payload={...before,...patch,seo:{...before.seo,...(patch.seo as object??{})}};
@@ -151,7 +152,8 @@ async function writeDirectory(db:D1Database,id:number,changes:Change[],mark:Diag
   if(!Object.hasOwn(patch,"additionalCategories"))delete payload.additionalCategories;
   const addressKeys=["region","district","city","address","postalCode","street","houseNumber"];
   if(addressKeys.some(k=>Object.hasOwn(patch,k)&&patch[k]!== (before as unknown as Record<string,unknown>)[k]))Object.assign(payload,{clearServiceAddressConfirmation:true});
-  required(await store.updateManagedDirectoryProfile(id,payload,actor,before,db,{expectedUpdatedAt:before.updatedAt}));
+  mark("call_directory_update");
+  required(await store.updateManagedDirectoryProfile(id,payload,actor,before,db,{expectedUpdatedAt:before.updatedAt,markDiagnosticPhase:mark}));
  }
  if(filters.length){
   mark("write_directory_filters",filters.length===1?filters[0].mapping.adminFieldId:undefined);
