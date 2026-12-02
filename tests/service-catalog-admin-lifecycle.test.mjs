@@ -312,3 +312,15 @@ test("original built-in service edits use stable IDs, CAS, audit and expanded ca
     ).run(builtin.id),/immutable/);
   }finally{sqlite.close();}
 });
+
+test("retired dynamic service reactivates under its original ID and preserves choices",async()=>{
+ const {sqlite,db}=fixture();try{
+ const created=await createAdminCatalogOption(db,option(),actor);
+ await saveAdminServiceChoice(db,{profileId:1,optionId:created.id,choice:"yes",expectedVersion:0},actor);
+ const retired=await mutateAdminCatalogOption(db,created.id,{action:"retire",expectedVersion:created.version},actor);
+ const active=await mutateAdminCatalogOption(db,created.id,{action:"reactivate",expectedVersion:retired.version},actor);
+ assert.equal(active.id,created.id);assert.equal(active.status,"ACTIVE");assert.equal(active.notionMirrorStatus,"PENDING");
+ assert.equal(sqlite.prepare("SELECT choice FROM service_profile_option_choices WHERE option_id=?").get(created.id).choice,"yes");
+ await assert.rejects(()=>mutateAdminCatalogOption(db,created.id,{action:"reactivate",expectedVersion:active.version},actor),ServiceCatalogConflictError);
+ }finally{sqlite.close();}
+});

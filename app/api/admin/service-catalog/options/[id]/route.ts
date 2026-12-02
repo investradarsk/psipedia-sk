@@ -25,8 +25,8 @@ export async function PATCH(request:Request,{params}:Props){
     // edit ACTIVE, or retire. Legacy approve/retry operations are internal-only.
     const action=body&&typeof body==="object"&&!Array.isArray(body)
       ?(body as Record<string,unknown>).action:undefined;
-    if(action!=="edit"&&action!=="retire")
-      return Response.json({error:"Only edit and retire are available in the catalog editor."},{status:400});
+    if(action!=="edit"&&action!=="retire"&&action!=="reactivate")
+      return Response.json({error:"Only edit, retire and reactivate are available in the catalog editor."},{status:400});
     const option=isEditableBuiltinCatalogOption(id)
       ? await updateBuiltinCatalogOption(cfg.DB,id,body,auth.user!.email)
       : await mutateAdminCatalogOption(cfg.DB,id,body,auth.user!.email);

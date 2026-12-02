@@ -11,7 +11,7 @@ import {ServiceCatalogConflictError,ServiceCatalogInputError,ServiceCatalogSchem
 
 type DB=Pick<D1Database,"prepare">;
 type Row={id:string;kind:"service"|"attribute";label:string;normalized_label:string;group_name:string;meaning:string;primary_category:string;categories_json:string;status:CatalogOptionStatus;notion_mirror_status:CatalogMirrorStatus;version:number};
-type Mutation={id:string;expectedVersion:number;action:"edit"|"approve"|"retire"|"retryMirror";name?:string;category?:string;group?:string;meaning?:string};
+type Mutation={id:string;expectedVersion:number;action:"edit"|"approve"|"retire"|"reactivate"|"retryMirror";name?:string;category?:string;group?:string;meaning?:string};
 function email(value:string):string{
   const actor=value.trim().toLowerCase();
   if(!actor||actor.length>254||!actor.includes("@"))throw new ServiceCatalogInputError("Authenticated Admin actor missing.");
@@ -76,7 +76,7 @@ export async function mutateAdminCatalogOption(db:DB,idRaw:unknown,raw:unknown,a
   const actor=email(actorRaw),id=optionId(idRaw),body=inputObject(raw);
   const version=requireVersion(body.expectedVersion);
   const action=body.action;
-  if(!["edit","approve","retire","retryMirror"].includes(action as string))throw new ServiceCatalogInputError("Unknown lifecycle action.");
+  if(!["edit","approve","retire","reactivate","retryMirror"].includes(action as string))throw new ServiceCatalogInputError("Unknown lifecycle action.");
   const row=await find(db,id);
   if(row.version!==version)throw new ServiceCatalogConflictError("Option changed concurrently; reload before saving.");
   const time=now.toISOString();
@@ -113,9 +113,13 @@ export async function mutateAdminCatalogOption(db:DB,idRaw:unknown,raw:unknown,a
       if(!receipt)throw new ServiceCatalogConflictError("Canonical approval needs a verified Notion receipt for this version.");
       sql="UPDATE service_catalog_admin_options SET status='ACTIVE',version=version+1,updated_at=?1,updated_by=?2 WHERE id=?3 AND version=?4 AND status='DRAFT' AND notion_mirror_status='SYNCED' AND EXISTS (SELECT 1 FROM service_catalog_admin_notion_receipts WHERE option_id=?3 AND option_version=?4) RETURNING *";
       params=[time,actor,id,version];
+    }else if(action==="reactivate"){
+      if(row.status!=="RETIRED")throw new ServiceCatalogConflictError("Only a retired option can be reactivated.");
+      sql="UPDATE service_catalog_admin_options SET status='ACTIVE',notion_mirror_status='PENDING',version=version+1,updated_at=?1,updated_by=?2 WHERE id=?3 AND version=?4 AND status='RETIRED' RETURNING *";
+      params=[time,actor,id,version];
     }else if(action==="retire"){
       if(row.status==="RETIRED"||!canTransitionCatalogStatus(row.status,"RETIRED",row.notion_mirror_status))
-        throw new ServiceCatalogConflictError("RETIRED is terminal.");
+        throw new ServiceCatalogConflictError("Option is already retired or cannot be retired.");
       sql="UPDATE service_catalog_admin_options SET status='RETIRED',version=version+1,updated_at=?1,updated_by=?2 WHERE id=?3 AND version=?4 AND status=?5 AND notion_mirror_status=?6 RETURNING *";
       params=[time,actor,id,version,row.status,row.notion_mirror_status];
     }else{
