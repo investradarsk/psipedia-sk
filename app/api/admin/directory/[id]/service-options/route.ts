@@ -1,3 +1,4 @@
+import {withV4AdminSave} from "@/lib/notion-profile-v4-hooks";
 import {env} from "cloudflare:workers";
 import {requireAdminMutation} from "@/lib/admin-auth";
 import {saveAdminServiceChoice,resetAdminServiceChoice,ServiceCatalogConflictError,ServiceCatalogInputError,ServiceCatalogSchemaError,requireServiceCatalogAuditSchema} from "@/lib/service-catalog-admin-store";
@@ -5,6 +6,7 @@ export const dynamic="force-dynamic";
 type Bindings={DB?:D1Database;SERVICE_CATALOG_ADMIN_WRITES_ENABLED?:string};
 type Props={params:Promise<{id:string}>};
 export async function PATCH(request:Request,{params}:Props){
+  return withV4AdminSave(request,"directory",async()=>Number((await params).id),async()=>{
   const auth=await requireAdminMutation(request);
   if(auth.response)return auth.response;
   const cfg=env as unknown as Bindings;
@@ -30,4 +32,5 @@ export async function PATCH(request:Request,{params}:Props){
     return Response.json({error:error instanceof Error?error.message:"Selection failed."},
       {status:error instanceof ServiceCatalogInputError||error instanceof SyntaxError?400:error instanceof ServiceCatalogConflictError?409:error instanceof ServiceCatalogSchemaError?503:500});
   }
+  });
 }

@@ -1,3 +1,4 @@
+import {syncV4CatalogAfterSave} from "@/lib/notion-profile-v4-hooks";
 import {env} from "cloudflare:workers";
 import {requireAdminMutation} from "@/lib/admin-auth";
 import {mutateAdminCatalogOption} from "@/lib/service-catalog-admin-lifecycle";
@@ -29,6 +30,7 @@ export async function PATCH(request:Request,{params}:Props){
     const option=isEditableBuiltinCatalogOption(id)
       ? await updateBuiltinCatalogOption(cfg.DB,id,body,auth.user!.email)
       : await mutateAdminCatalogOption(cfg.DB,id,body,auth.user!.email);
+    await syncV4CatalogAfterSave();
     return Response.json({option});
   }catch(error){
     return Response.json({error:error instanceof Error?error.message:"Catalog lifecycle failed."},

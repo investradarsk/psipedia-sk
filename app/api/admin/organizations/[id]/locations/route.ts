@@ -1,3 +1,4 @@
+import {withV4AdminSave} from "@/lib/notion-profile-v4-hooks";
 import { unauthorizedAdminResponse, requireAdminMutation } from "@/lib/admin-auth";
 import { OrganizationLocationAdminValidationError } from "@/lib/organization-location-admin";
 import {
@@ -29,6 +30,7 @@ function errorResponse(error: unknown) {
 }
 
 export async function POST(request: Request, { params }: RouteContext) {
+  return withV4AdminSave(request,"organizations",async()=>Number((await params).id),async()=>{
   const auth = await requireAdminMutation(request, { strictProvenance: true });
   if (auth.response || !auth.user) return auth.response ?? unauthorizedAdminResponse();
 
@@ -54,4 +56,5 @@ export async function POST(request: Request, { params }: RouteContext) {
   } catch (error) {
     return errorResponse(error);
   }
+  });
 }
