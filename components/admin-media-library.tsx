@@ -54,7 +54,7 @@ export function AdminMediaLibrary(){
     },180);
     return()=>{clearTimeout(timer);controller.abort();};
   },[gallery,q,mime,shape,from,to,archived,offset,revision,duplicates,sort,recent]);
-  function resetPage(){setOffset(0);setSelected([]);selectionAnchor.current=null;setDetail(null);setUsage(null);setRemoval(null);setAuditResults({});setReviewOnly(false);setReordering(false);}
+  function resetPage(){setLoading(true);setRevision(v=>v+1);setOffset(0);setSelected([]);selectionAnchor.current=null;setDetail(null);setUsage(null);setRemoval(null);setAuditResults({});setReviewOnly(false);setReordering(false);}
   async function checkUsage(item:Item){
     setUsageLoading(true);setUsage(null);setError("");
     try{const response=await fetch("/api/admin/media-library?"+new URLSearchParams({usage:item.object_key}),{cache:"no-store"});const result=await response.json() as Usage;if(!response.ok)throw Error(result.error||"Kontrola použitia zlyhala.");setUsage(result);}catch(e){setError(errorText(e));}finally{setUsageLoading(false);}
@@ -68,7 +68,7 @@ export function AdminMediaLibrary(){
     if(uploaded.imageKey!==item.object_key)await command({action:"edit",key:uploaded.imageKey,title:(item.title||item.filename).slice(0,175)+" – upravené",alt_text:item.alt_text,credit:item.credit,credit_url:item.credit_url});
     setNotice("Upravená verzia je uložená v knižnici. Pôvodný obrázok zostal nezmenený.");refresh();
   }
-  function chooseGallery(id:string){setGallery(id);setDuplicates(false);setRecent(false);resetPage();}
+  function chooseGallery(id:string){setSidebarOpen(false);setGallery(id);setDuplicates(false);setRecent(false);resetPage();}
   function openDetail(item:Item){setDetail({...item});setUsage(null);setRemoval(null);}
   function chooseItem(item:Item,event:MouseEvent){const key=item.object_key;const anchor=selectionAnchor.current;const rows=visibleItems.map(i=>i.object_key);setSelected(old=>{if(event.shiftKey&&anchor&&rows.includes(anchor)){const start=rows.indexOf(anchor),end=rows.indexOf(key);return [...new Set([...old,...rows.slice(Math.min(start,end),Math.max(start,end)+1)])].slice(0,48);}if(event.ctrlKey||event.metaKey||old.length)return old.includes(key)?old.filter(k=>k!==key):[...old,key].slice(0,48);return [key];});selectionAnchor.current=key;}
   async function favorite(keys:string[],enabled=true){await perform(async()=>{await command({action:"favorite",keys,enabled});setDetail(current=>current&&keys.includes(current.object_key)?{...current,favorite:enabled?1:0}:current);setNotice(enabled?"Pridané medzi obľúbené.":"Odstránené z obľúbených.");});}
@@ -78,11 +78,11 @@ export function AdminMediaLibrary(){
   async function hashExisting(){setImporting(true);try{await perform(async()=>{stopImport.current=false;let after:string|null=null,hashed=0,skipped=0;do{if(stopImport.current)break;const result=await command({action:"hash-legacy",after});hashed+=result.hashed??0;skipped+=result.skipped??0;after=result.nextCursor;setNotice("Kontrola identických súborov: "+hashed+" vypočítaných, "+skipped+" preskočených.");}while(after);});}finally{setImporting(false);}}
   async function purge(keys:string[]){if(!keys.length||!window.confirm("Natrvalo vymazať "+keys.length+" fotografií z R2? Ukonči ostatné úpravy a importy. Vymažú sa iba overené fotografie v koši aspoň 24 hodín."))return;
     await perform(async()=>{let deleted=0,blocked=0;for(const key of keys){try{const result=await command({action:"purge",key,confirmation:"DELETE-R2",maintenance:true});if(result.deleted)deleted++;else blocked++;}catch{blocked++;}}setNotice("Natrvalo vymazané: "+deleted+". Zablokované alebo neoverené: "+blocked+".");resetPage();});}
-  async function auditSelected(keys:string[]){await perform(async()=>{let unused=0,used=0,unknown=0;const candidates:string[]=[];const results:Record<string,"unused"|"used"|"unknown">={};for(const key of keys.slice(0,8)){try{const result=await checkRemoval(key);if(result.unused){unused++;candidates.push(key);results[key]="unused";}else{used++;results[key]="used";}}catch{unknown++;results[key]="unknown";}}setAuditResults(old=>({...old,...results}));setSelected(candidates);setNotice("Skontrolované najviac 8: nepoužívané kandidáty "+unused+", chránené "+used+", neoverené "+unknown+". Vybrané zostali iba kandidáty. Žiadne mazanie.");});}
-  async function perform(task:()=>Promise<void>){
+  async function auditSelected(keys:string[]){await perform(async()=>{let unused=0,used=0,unknown=0;const candidates:string[]=[];const results:Record<string,"unused"|"used"|"unknown">={};for(const key of keys.slice(0,8)){try{const result=await checkRemoval(key);if(result.unused){unused++;candidates.push(key);results[key]="unused";}else{used++;results[key]="used";}}catch{unknown++;results[key]="unknown";}}setAuditResults(old=>({...old,...results}));setSelected(candidates);setNotice("Skontrolované najviac 8: nepoužívané kandidáty "+unused+", chránené "+used+", neoverené "+unknown+". Vybrané zostali iba kandidáty. Žiadne mazanie.");},false);}
+  async function perform(task:()=>Promise<void>,reload=true){
     if(locked.current)return;locked.current=true;setBusy(true);setError("");setNotice("");
     try{await task();}catch(e){setError(errorText(e));}
-    finally{locked.current=false;setBusy(false);refresh();}
+    finally{locked.current=false;setBusy(false);if(reload)refresh();}
   }
   async function upload(files:File[]){
     await perform(async()=>{
@@ -156,7 +156,7 @@ export function AdminMediaLibrary(){
           <button type="button" className={styles.danger} disabled={disabled} onClick={()=>{if(window.confirm("Odstrániť galériu? Fotografie zostanú v knižnici."))void perform(async()=>{await command({action:"delete-gallery",id:active.id});chooseGallery("");});}}>Odstrániť galériu</button>
         </div>}
       </aside>
-      <main className={styles.content}>
+      <div className={styles.content}>
         <div className={styles.contentHeader}><div><h2>{title}</h2><p>{loading?"Načítavam…":data.total.toLocaleString("sk-SK")+" fotografií"}{active?" · "+formatBytes(active.bytes??0):""}</p></div>
           <div className={styles.toolbar}><button type="button" aria-label="Mriežka" title="Mriežka" aria-pressed={view==="grid"} onClick={()=>setView("grid")}><LayoutGrid size={18}/></button><button type="button" aria-label="Zoznam" title="Zoznam" aria-pressed={view==="list"} onClick={()=>setView("list")}><List size={18}/></button></div>
         </div>
@@ -168,8 +168,8 @@ export function AdminMediaLibrary(){
           <button type="button" onClick={()=>{setMime("");setShape("");setFrom("");setTo("");resetPage();}}>Zrušiť filtre</button>
         </div>}
         <div className={styles.viewbar}><div className={styles.toolbar}><button type="button" disabled={disabled||!visibleItems.length} onClick={()=>setSelected(visibleItems.slice(0,48).map(i=>i.object_key))}>Vybrať (max. 48)</button>
-        {active&&!archived&&!duplicates&&<button type="button" aria-pressed={reordering} disabled={disabled||!!q||!!filterCount} onClick={()=>{setSort("");setOffset(0);setReordering(v=>!v);setSelected([]);}}><GripVertical size={17}/> {reordering?"Ukončiť zoradenie":"Upraviť poradie"}</button>}
-        <button type="button" disabled={disabled||!visibleItems.length} onClick={()=>void auditSelected(visibleItems.filter(i=>!auditResults[i.object_key]).slice(0,8).map(i=>i.object_key))}>Overiť ďalších 8</button>
+        {active&&!archived&&!duplicates&&<button type="button" aria-pressed={reordering} disabled={disabled||!!q||!!filterCount||reviewOnly} onClick={()=>{setSort("");setOffset(0);setReordering(v=>!v);setSelected([]);setRevision(v=>v+1);setLoading(true);}}><GripVertical size={17}/> {reordering?"Ukončiť zoradenie":"Upraviť poradie"}</button>}
+        <button type="button" disabled={disabled||reviewOnly||!visibleItems.some(i=>!auditResults[i.object_key])} onClick={()=>void auditSelected(visibleItems.filter(i=>!auditResults[i.object_key]).slice(0,8).map(i=>i.object_key))}>Overiť ďalších 8</button>
         <button type="button" aria-pressed={reviewOnly} disabled={busy||!Object.values(auditResults).includes("unused")} onClick={()=>{setReviewOnly(v=>!v);setSelected([]);}}>Nepoužívané kandidáty</button></div>
         <div className={styles.toolbar}>{view==="grid"&&<><select aria-label="Veľkosť náhľadov" value={density} onChange={e=>setDensity(e.target.value)}><option value="small">Malé</option><option value="medium">Stredné</option><option value="large">Veľké</option></select><button type="button" aria-pressed={fit==="contain"} onClick={()=>setFit(v=>v==="contain"?"cover":"contain")}>{fit==="contain"?"Celé fotografie":"Orezané náhľady"}</button></>}</div></div>
         {reordering&&<p className={styles.hint}>Presuň fotografiu na inú a vymeň ich poradie. Prístupnou alternatívou sú šípky. Zoradenie je uložené v galérii.</p>}
@@ -201,7 +201,7 @@ export function AdminMediaLibrary(){
           </div>;})}
         </div>
         <div className={styles.more}><span>{Math.min(data.items.length,data.total)} / {data.total} fotografií</span>{data.items.length<data.total&&<button type="button" disabled={disabled} onClick={()=>{setLoading(true);setOffset(offset+48);}}>Načítať ďalších 48</button>}</div>
-      </main>
+      </div>
     </div>
       {detail&&<AdminDrawer open title="Detail fotografie" description={detail.title||"Informácie a úprava fotografie"} onClose={()=>{if(!busy&&!usageLoading)setDetail(null);}}><div className={styles.detail}>
         {/* eslint-disable-next-line @next/next/no-img-element */}

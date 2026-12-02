@@ -37,3 +37,12 @@ test("eligible archived source is removed only after reference verification; R2 
 test("legacy hashing reads bytes without replacing image and reports catalogue statistics",async()=>{
  const f=fixture();const r=await hashLegacyMediaPage(f.db,f.bucket);assert.equal(r.hashed,1);assert.equal(f.deletes(),0);assert.match(f.sql.prepare("SELECT sha256 FROM admin_media_library_items").get().sha256,/^[a-f0-9]{64}$/);const stats=await mediaStorageStats(f.db);assert.equal(stats.bytes,3);assert.equal(stats.trash_items,1);assert.equal(stats.unhashed,0);f.sql.close();
 });
+
+test("V2 photo workspace retains bounded selection, contextual operations and reserved favorites",()=>{
+ const ui=readFileSync(new URL("../components/admin-media-library.tsx",import.meta.url),"utf8");
+ const api=readFileSync(new URL("../app/api/admin/media-library/route.ts",import.meta.url),"utf8");
+ const picker=readFileSync(new URL("../components/admin-media-picker.tsx",import.meta.url),"utf8");
+ for(const token of ["data-media-library-v2","data-view={view}","data-fit={fit}","event.shiftKey","event.ctrlKey","onDragStart","onDrop","<AdminDrawer","<AdminModalDialog","selected.length>0","Načítať ďalších 48","reviewOnly"])assert.ok(ui.includes(token),token);
+ assert.match(api,/case "favorite":/);assert.match(api,/case "bulk-edit":/);assert.match(api,/Object.hasOwn\(fields,field\)/);assert.match(api,/id==="favorites"/);assert.match(api,/b.keys.length>48/);
+ assert.match(picker,/selectedStrip/);assert.match(picker,/facebookCompatible/);assert.match(picker,/Načítať ďalších 48/);
+});

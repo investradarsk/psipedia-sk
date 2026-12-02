@@ -7,6 +7,7 @@ on:
       - 'tests/admin-media-maintenance.test.mjs'
       - 'lib/admin-media-selection.ts'
       - 'components/admin-media-*.tsx'
+      - 'components/admin-media-*.module.css'
       - 'app/api/admin/media-library/**'
       - 'app/api/admin/uploads/**'
       - 'scripts/production-d1-media-0186.mjs'
