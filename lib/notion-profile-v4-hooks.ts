@@ -14,7 +14,7 @@ function scopeFor(fields:readonly {adminFieldId:string;field:{adminKey?:string;o
   }
  };
  visit(body);
- for(const key of ["payload","changes","controlledChanges","combinedAddress","pilotMetadataFields","filterPatch"]){
+ for(const key of ["payload","changes","fields","controlledChanges","combinedAddress","pilotMetadataFields","filterPatch"]){
   const nested=body[key];visit(nested);
  }
  const rawDirty=Array.isArray(body.changedFieldKeys)?body.changedFieldKeys:Array.isArray(body.eventEditorialChangedFields)?body.eventEditorialChangedFields:null;
@@ -34,12 +34,13 @@ function scopeFor(fields:readonly {adminFieldId:string;field:{adminKey?:string;o
     k==="image"&&(paths.has("imageUrl")||paths.has("imageKey"))||
     k==="imageUrl"&&(body.clearMainImage===true||body.mainImageAction==="clear")||
     k==="galleryUrls"&&paths.has("gallery")||
+    m.adminFieldId==="directory.openingHours"&&paths.has("Ordinačné hodiny")||
     k==="controlled.fciGroupSelect"&&paths.has("fciGroup")||
     k==="controlled.fciSectionSelect"&&paths.has("fciSectionNumber")||
     k==="controlled.sizeSelect"&&paths.has("size")||
     body.field===k;
   if(!exact)return false;
-  if(dirty&&!(k.startsWith("controlled.")||k.startsWith("editorial.")||k.startsWith("fciStandard.")))return dirty.has(k)||dirty.has(m.adminFieldId);
+  if(dirty&&!(k.startsWith("controlled.")||k.startsWith("editorial.")||k.startsWith("fciStandard.")))return dirty.has(k)||dirty.has(m.adminFieldId)||k==="image"&&(dirty.has("imageUrl")||dirty.has("imageKey"))||k==="cancelled"&&paths.has("cancelled");
   return true;
  }).map(m=>m.adminFieldId));
 }
