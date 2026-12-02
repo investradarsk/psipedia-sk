@@ -3,8 +3,16 @@ on:
   pull_request:
     paths:
       - 'lib/admin-media-library.ts'
+      - 'lib/admin-media-maintenance.ts'
+      - 'lib/admin-media-visual-similarity.ts'
+      - 'lib/admin-media-targets.ts'
+      - 'lib/admin-media-transfer.ts'
+      - 'lib/admin-media-append.ts'
+      - 'tests/admin-media-maintenance.test.mjs'
+      - 'tests/e2e/admin-media-library-v2.spec.ts'
       - 'lib/admin-media-selection.ts'
       - 'components/admin-media-*.tsx'
+      - 'components/admin-media-*.module.css'
       - 'app/api/admin/media-library/**'
       - 'app/api/admin/uploads/**'
       - 'scripts/production-d1-media-0186.mjs'
@@ -12,6 +20,9 @@ on:
       - 'drizzle/0186_admin_media_library.sql'
       - 'tests/admin-media-library-foundation.test.mjs'
       - '.github/workflows/admin-media-library.yml'
+concurrency:
+  group: admin-media-library-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:
@@ -23,4 +34,40 @@ jobs:
         with:
           node-version: '22'
       - run: node --check scripts/production-d1-media-0186.mjs
-      - run: node --experimental-strip-types --test tests/admin-media-library-foundation.test.mjs
+      - run: node --experimental-strip-types --test tests/admin-media-library-foundation.test.mjs tests/admin-media-maintenance.test.mjs
+
+  browser:
+    name: Media library — desktop and mobile (local)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      PSIPEDIA_E2E_LOCAL_BOOTSTRAP: "1"
+      E2E_BASE_URL: http://localhost:5173
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24.18.0
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - name: Build and start isolated local app
+        run: bash scripts/start-public-regression-ci.sh
+      - name: Browser fixture tests — desktop and mobile
+        run: npx playwright test tests/e2e/admin-media-library-v2.spec.ts --project=desktop-chromium --project=mobile-chromium --workers=1 --retries=0
+      - name: Stop isolated local app
+        if: always()
+        run: |
+          if [ -f .e2e-artifacts/public-regression/server.pid ]; then
+            kill "$(cat .e2e-artifacts/public-regression/server.pid)" 2>/dev/null || true
+          fi
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: media-library-browser-failure
+          path: |
+            playwright-report/
+            test-results/
+            .e2e-artifacts/public-regression/
+          if-no-files-found: warn
+          retention-days: 7

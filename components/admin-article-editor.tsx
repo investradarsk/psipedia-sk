@@ -1,4 +1,6 @@
 "use client";
+import { AdminMediaHandoff } from "@/components/admin-media-handoff";
+
 import type { AdminImageInput } from "@/lib/admin-media-selection";
 import { AdminRecordLifecycleActions } from "@/components/admin-record-lifecycle-actions";
 import { responsiveMediaSrcSet } from "@/lib/responsive-media";
@@ -421,7 +423,7 @@ export function AdminArticleEditor({
     if (!nextAreas.some((area) => area.slug === portalSubpage)) setPortalSubpage("");
   }
 
-  async function uploadImage(event: AdminImageInput | ChangeEvent<HTMLInputElement>) {
+  async function uploadImage(event: AdminImageInput | ChangeEvent<HTMLInputElement>, throwOnFailure=false) {
     const file = adminSelectedImage(event);
     if (!file) return;
     setUploading(true);
@@ -439,12 +441,12 @@ export function AdminArticleEditor({
       setMessage(adminImageUploadMessage(data, "Ulož článok, aby sa zmena zachovala."));
     } catch (uploadError) {
       setError(uploadError instanceof Error ? uploadError.message : "Obrázok sa nepodarilo nahrať.");
-    } finally {
+     if(throwOnFailure)throw uploadError;} finally {
       setUploading(false);
     }
   }
 
-  async function uploadOgImage(event: AdminImageInput | ChangeEvent<HTMLInputElement>) {
+  async function uploadOgImage(event: AdminImageInput | ChangeEvent<HTMLInputElement>, throwOnFailure=false) {
     const file = adminSelectedImage(event);
     if (!file) return;
     setUploading(true); setError(""); setMessage("");
@@ -454,7 +456,7 @@ export function AdminArticleEditor({
       setMessage(adminImageUploadMessage(data, "Ulož článok, aby sa Open Graph obrázok zachoval."));
     } catch (uploadError) {
       setError(uploadError instanceof Error ? uploadError.message : "Open Graph obrázok sa nepodarilo nahrať.");
-    } finally {
+     if(throwOnFailure)throw uploadError;} finally {
       setUploading(false);
     }
   }
@@ -905,6 +907,7 @@ export function AdminArticleEditor({
           backupStatus,
         } : undefined}>
       <form id="article-canonical-editor-form" noValidate className={`admin-editor-form ${editorStyles.articleForm}`} onChange={(event) => { if (!(event.target as HTMLElement).closest("dialog")) setEditorDirty(true); }} onInput={(event) => { if (!(event.target as HTMLElement).closest("dialog")) setEditorDirty(true); }} onSubmit={(event) => { event.preventDefault(); submitArticleForm(); }}>
+      <AdminMediaHandoff roles={["cover","og"]} disabled={saving||uploading} onApply={async(role,images)=>{if(role==="og")await uploadOgImage(images[0],true);else await uploadImage(images[0],true);chooseArticleSection(role==="og"?"article-seo":"article-media");}}/>
         {recovery && <div className={editorStyles.writingRecovery} role="status" data-article-writing-recovery>
           <strong>Našla sa lokálna záloha textu.</strong>
           <span>{recovery.base === savedVersion ? "Môžeš obnoviť rozpracovaný názov, perex a obsah." : "Článok v databáze má novšiu verziu. Záloha sa neprepíše do editora; môžeš si skopírovať jej text."}</span>

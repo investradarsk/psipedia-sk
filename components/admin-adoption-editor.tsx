@@ -1,4 +1,7 @@
 "use client";
+import { AdminMediaHandoff } from "@/components/admin-media-handoff";
+import { prepareGalleryAppend } from "@/lib/admin-media-append";
+
 
 
 import type { AdminImageInput } from "@/lib/admin-media-selection";
@@ -93,7 +96,7 @@ export function AdminAdoptionEditor({ item, breeds, organizations, initialReview
     if (!slugEdited) setSlug(slugifyAdoptionSlug(value));
   }
 
-  async function uploadImage(event: AdminImageInput | ChangeEvent<HTMLInputElement>) {
+  async function uploadImage(event: AdminImageInput | ChangeEvent<HTMLInputElement>, throwOnFailure=false) {
     const file = adminSelectedImage(event);
     if (!file) return;
     setUploading(true); setError(""); setMessage("");
@@ -103,7 +106,7 @@ export function AdminAdoptionEditor({ item, breeds, organizations, initialReview
       setMessage(adminImageUploadMessage(result, "Ulož adopčný profil."));
     } catch (uploadError) {
       setError(uploadError instanceof Error ? uploadError.message : "Obrázok sa nepodarilo nahrať.");
-    } finally {
+     if(throwOnFailure)throw uploadError;} finally {
       setUploading(false);
     }
   }
@@ -196,6 +199,7 @@ export function AdminAdoptionEditor({ item, breeds, organizations, initialReview
   }
 
   return <form ref={formRef} inert={saving} aria-busy={saving} noValidate data-admin-form-system="v4" data-admin-content-module="adoptions-editor" className={`admin-event-editor ${styles.editor}`} onChangeCapture={navigation.captureChange} onSubmit={save}>
+      <AdminMediaHandoff roles={["cover","gallery"]} disabled={saving||uploading||galleryUploading} onApply={async(role,images)=>{if(role==="gallery"){setGalleryUploading(true);try{const next=await prepareGalleryAppend(gallery,images,20);navigation.markDirty();setGallery(next);}finally{setGalleryUploading(false);}}else await uploadImage(images[0],true);setActiveAdoptionSection("adoption-media");}}/>
     <EditorUnsavedChangesGuard active={navigation.dirty} open={navigation.confirmOpen} onStay={navigation.stay} onDiscard={navigation.discard} allowNativeExitRef={navigation.allowNativeExitRef} />
     <AdminEditorSectionVisibility.Provider value={{ activeId: activeAdoptionSection, mode: "switch" }}>
       <div className={styles.layout} data-admin-profile-editor-layout data-admin-adoption-editor-workspace>

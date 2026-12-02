@@ -1,4 +1,6 @@
 "use client";
+import { AdminMediaHandoff } from "@/components/admin-media-handoff";
+
 
 
 
@@ -124,7 +126,7 @@ export function AdminEventEditor({ event, initialInternalNotes = "", initialRevi
     if (!slugEdited) setSlug(slugify(value));
   }
 
-  async function uploadImage(uploadEvent: AdminImageInput | ChangeEvent<HTMLInputElement>) {
+  async function uploadImage(uploadEvent: AdminImageInput | ChangeEvent<HTMLInputElement>, throwOnFailure=false) {
     const file = adminSelectedImage(uploadEvent);
     if (!file) return;
     setUploading(true); setError(""); setMessage("");
@@ -133,7 +135,7 @@ export function AdminEventEditor({ event, initialInternalNotes = "", initialRevi
       setImageUrl(data.imageUrl); setImageKey(data.imageKey); setThumbnailImageDisplay(null); setDetailImageDisplay(null); setMessage(adminImageUploadMessage(data, "Ulož podujatie."));
     } catch (uploadError) {
       setError(uploadError instanceof Error ? uploadError.message : "Obrázok sa nepodarilo nahrať.");
-    } finally { setUploading(false); }
+     if(throwOnFailure)throw uploadError;} finally { setUploading(false); }
   }
 
   function applyAutomationUpdate(values: Record<string, unknown>) {
@@ -270,6 +272,7 @@ export function AdminEventEditor({ event, initialInternalNotes = "", initialRevi
         }
       >
         <form id="event-editor-v3-form" noValidate className={`admin-event-editor ${styles.eventForm}`} onSubmit={(submitEvent) => { submitEvent.preventDefault(); if (!saving && !uploading) void save(status); }}>
+      <AdminMediaHandoff roles={["cover"]} disabled={saving||uploading} onApply={async(_role,images)=>{await uploadImage(images[0],true);chooseEventSection("event-media");}}/>
           <AdminFormFeedback message={message} error={error} pending={saving} />
 
           <AdminAutomationUpdateSuggestions initialSuggestions={automationSuggestions} source={event ? { entityType: "EVENT", canonicalEntityId: event.id } : undefined} onAccepted={applyAutomationUpdate} />
