@@ -1,9 +1,9 @@
 import { env } from "cloudflare:workers";
 import { getAdminApiUser, requireAdminMutation, unauthorizedAdminResponse } from "@/lib/admin-auth";
 import { ADMIN_MEDIA_PREFIXES, adminMediaIdentity, importAdminMediaPage, inventoryMediaObject, registerAdminMediaObject, findAdminMediaUsage, type AdminMediaPrefix } from "@/lib/admin-media-library";
-import { inspectMediaRemoval, permanentlyRemoveMedia, hashLegacyMediaPage, mediaStorageStats } from "@/lib/admin-media-maintenance";
+import { inspectMediaRemoval, permanentlyRemoveMedia, hashLegacyMediaPage, mediaStorageStats, mediaPurgeEnabled, setMediaArchived } from "@/lib/admin-media-maintenance";
 export const dynamic = "force-dynamic";
-type Bindings = { DB?: D1Database; BUCKET?: R2Bucket };
+type Bindings = { DB?: D1Database; BUCKET?: R2Bucket; ADMIN_MEDIA_PURGE_ENABLED?: string };
 const bindings = () => env as unknown as Bindings;
 const reply = (data: unknown, status=200) => Response.json(data,{status,headers:{"cache-control":"private, no-store"}});
 class InputError extends Error { constructor(message:string, readonly status=400){super(message);} }
@@ -43,8 +43,8 @@ export async function GET(request:Request){
   if(!await getAdminApiUser())return unauthorizedAdminResponse();
   try{
     const db=await database();const p=new URL(request.url).searchParams;
-    if(p.has("storage"))return reply(await mediaStorageStats(db));
-    if(p.has("removal")){const bucket=bindings().BUCKET;if(!bucket)throw new InputError("Úložisko nie je dostupné.",503);return reply(await inspectMediaRemoval(db,bucket,mediaKey(p.get("removal"))));}
+    if(p.has("storage"))return reply({...await mediaStorageStats(db),purgeEnabled:mediaPurgeEnabled(bindings().ADMIN_MEDIA_PURGE_ENABLED)});
+    if(p.has("removal")){const bucket=bindings().BUCKET;if(!bucket)throw new InputError("Úložisko nie je dostupné.",503);const result=await inspectMediaRemoval(db,bucket,mediaKey(p.get("removal")));const enabled=mediaPurgeEnabled(bindings().ADMIN_MEDIA_PURGE_ENABLED);return reply({...result,canDelete:enabled&&result.canDelete,purgeEnabled:enabled});}
     if(p.has("usage")){const key=mediaKey(p.get("usage"));await itemExists(db,key);return reply(await findAdminMediaUsage(db,key));}
     const gallery=p.get("gallery")||"";const q=(p.get("q")||"").trim().slice(0,160);
     const shape=p.get("shape")||"";const mime=p.get("mime")||"";const archived=p.get("archived")==="1";
@@ -92,6 +92,7 @@ export async function POST(request:Request){
         return reply(await hashLegacyMediaPage(db,bucket,b.after?mediaKey(b.after):""));
       }
       case "purge":{
+        if(!mediaPurgeEnabled(bindings().ADMIN_MEDIA_PURGE_ENABLED))throw new InputError("Trvalé mazanie R2 je vypnuté. Vyžaduje režim údržby.",409);
         const key=mediaKey(b.key);if(b.confirmation!=="DELETE-R2"||b.maintenance!==true)throw new InputError("Potvrď trvalé vymazanie a ukonči ostatné úpravy.",400);
         const bucket=bindings().BUCKET;if(!bucket)throw new InputError("Úložisko nie je dostupné.",503);
         return reply(await permanentlyRemoveMedia(db,bucket,key));
@@ -159,7 +160,7 @@ export async function POST(request:Request){
         const id=value(b.gallery,100,true);await galleryExists(db,id);
         if(!Array.isArray(b.keys)||!b.keys.length||b.keys.length>48)throw new InputError("Vyber 1 až 48 fotografií.");
         const keys=[...new Set(b.keys.map(mediaKey))];
-        const found=await db.prepare("SELECT COUNT(*) AS count FROM admin_media_library_items WHERE object_key IN ("+keys.map(()=>"?").join(",")+")").bind(...keys).first<{count:number}>();
+        const found=await db.prepare("SELECT COUNT(*) AS count FROM admin_media_library_items WHERE "+(b.action==="add"?"archived_at IS NULL AND ":"")+"object_key IN ("+keys.map(()=>"?").join(",")+")").bind(...keys).first<{count:number}>();
         if(found?.count!==keys.length)throw new InputError("Niektoré fotografie neexistujú.",404);
         if(b.action==="add"){
           // Preserve existing memberships; append in selection order.
@@ -220,8 +221,7 @@ export async function POST(request:Request){
       case "archive":
       case "restore":{
         const key=mediaKey(b.key);await itemExists(db,key);
-        await db.prepare("UPDATE admin_media_library_items SET archived_at=? WHERE object_key=?")
-          .bind(b.action==="archive"?new Date().toISOString():null,key).run();break;
+        try{await setMediaArchived(db,bindings().BUCKET,key,b.action==="archive");}catch{throw new InputError("Stav fotografie sa zmenil, originál chýba alebo prebieha trvalé mazanie.",409);}break;
       }
       default:throw new InputError("Neznáma operácia.");
     }

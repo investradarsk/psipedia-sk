@@ -1,7 +1,11 @@
-import { adminMediaIdentity, mediaContentHash } from "./admin-media-library.ts";
+import { adminMediaIdentity, mediaContentHash, inventoryMediaObject } from "./admin-media-library.ts";
 
 export const MEDIA_TRASH_GRACE_MS=24*60*60*1000;
 const MAX_HASH_BYTES=8*1024*1024;
+export const MEDIA_PURGE_PREFIX="purge:";
+const REQUIRED_REFERENCE_TABLES=["managed_articles","managed_breeds","directory_profiles","managed_events","help_cases","adoption_dogs","lost_found_dog_reports","help_organizations","managed_eshops","facebook_image_posts"];
+export const mediaPurgeEnabled=(value:unknown)=>value==="1";
+export const isMediaPurgeLocked=(value:string|null|undefined)=>typeof value==="string"&&value.startsWith(MEDIA_PURGE_PREFIX);
 const libraryTables=new Set(["admin_media_library_items","admin_media_library_galleries","admin_media_library_members"]);
 type Row={object_key:string;filename:string;byte_size:number;uploaded_at:string;archived_at:string|null;sha256:string|null};
 const quoted=(name:string)=>'"'+name.replaceAll('"','""')+'"';
@@ -17,7 +21,7 @@ async function catalogueRow(db:D1Database,key:string){
  */
 export async function inspectMediaReferences(db:D1Database,key:string){
   validKey(key);
-  const schema=await db.prepare("SELECT s.name AS table_name,p.name AS column_name FROM sqlite_master s JOIN pragma_table_info(s.name) p WHERE s.type='table' AND substr(s.name,1,7)<>'sqlite_' ORDER BY s.name,p.cid").all<{table_name:string;column_name:string}>();
+  const schema=await db.prepare("SELECT s.name AS table_name,p.name AS column_name FROM sqlite_master s JOIN pragma_table_info(s.name) p WHERE s.type='table' AND substr(s.name,1,7)<>'sqlite_' AND substr(s.name,1,4)<>'_cf_' ORDER BY s.name,p.cid").all<{table_name:string;column_name:string}>();
   if(!schema.success||!schema.results?.length)throw Error("Reference schema unavailable");
   const groups=new Map<string,string[]>();
   for(const row of schema.results){
@@ -25,7 +29,7 @@ export async function inspectMediaReferences(db:D1Database,key:string){
     if(!row.table_name||!row.column_name)throw Error("Unknown reference schema");
     const columns=groups.get(row.table_name)??[];columns.push(row.column_name);groups.set(row.table_name,columns);
   }
-  if(!groups.has("managed_articles")||!groups.has("facebook_image_posts")||!groups.has("directory_profiles"))throw Error("Canonical reference tables missing");
+  if(REQUIRED_REFERENCE_TABLES.some(table=>!groups.has(table)))throw Error("Canonical reference tables missing");
   if(groups.size>500||schema.results.length>10000)throw Error("Reference schema exceeds bounded scan");
   const basename=key.split("/").at(-1)!.toLowerCase();
   const statements:D1PreparedStatement[]=[];
@@ -53,35 +57,75 @@ async function compatibilityCopies(bucket:R2Bucket,key:string,date:string,mime:s
 export async function inspectMediaRemoval(db:D1Database,bucket:R2Bucket,key:string,now=Date.now()){
   const row=await catalogueRow(db,key);
   const object=await bucket.head(key);
-  if(object&&object.customMetadata?.librarySourceKey)throw Error("Compatibility asset cannot be deleted here");
+  if(object&&(!inventoryMediaObject(object)||object.size!==row.byte_size))throw Error("Unverified or compatibility asset");
   const references=await inspectMediaReferences(db,key);
   const aliases=await compatibilityCopies(bucket,key,object?.uploaded.toISOString()??row.uploaded_at,adminMediaIdentity(key)!.mime);
-  const archiveTime=row.archived_at?Date.parse(row.archived_at):NaN;
+  const locked=isMediaPurgeLocked(row.archived_at);
+  const archiveTime=row.archived_at&&!locked?Date.parse(row.archived_at):NaN;
   const eligibleAt=Number.isFinite(archiveTime)?new Date(archiveTime+MEDIA_TRASH_GRACE_MS).toISOString():null;
   const unused=references.length===0&&aliases.length===0;
-  return {key,references,aliases,unused,eligibleAt,canDelete:unused&&eligibleAt!==null&&Date.parse(eligibleAt)<=now,exists:!!object,bytes:object?.size??0,scope:"persisted-D1-and-known-R2-compatibility-copies"};
+  return {key,references,aliases,unused,locked,eligibleAt,canDelete:!locked&&unused&&eligibleAt!==null&&Date.parse(eligibleAt)<=now,exists:!!object,bytes:object?.size??0,scope:"persisted-D1-and-known-R2-compatibility-copies"};
 }
-/** Explicit maintenance action, one archived key per request. R2/D1 are
- * not transactional: concurrent editors/imports must be stopped first.
- * Archived images cannot be selected anew. No scheduled deletion.
+/** Archive/restore uses the same atomic row-state guard as the purge claim.
+ * Re-archiving an already archived object must not restart its grace period.
+ */
+export async function setMediaArchived(db:D1Database,bucket:R2Bucket|undefined,key:string,archive:boolean){
+  const row=await catalogueRow(db,key);
+  if(isMediaPurgeLocked(row.archived_at))throw Error("Media purge locked; do not restore");
+  if(archive&&row.archived_at)return;
+  if(!archive&&!row.archived_at)return;
+  if(!archive){
+    const object=await bucket?.head(key);
+    if(!object||!inventoryMediaObject(object)||object.size!==row.byte_size)throw Error("Original media not verified");
+  }
+  const result=archive
+    ?await db.prepare("UPDATE admin_media_library_items SET archived_at=? WHERE object_key=? AND archived_at IS NULL").bind(new Date().toISOString(),key).run()
+    :await db.prepare("UPDATE admin_media_library_items SET archived_at=NULL WHERE object_key=? AND archived_at=? AND substr(archived_at,1,6)<>'purge:'").bind(key,row.archived_at).run();
+  if(!result.success||result.meta.changes!==1)throw Error("Media archive state changed");
+}
+/** Explicit maintenance action. Server opt-in is enforced by the route.
+ * Compare-and-set claims the archive row and prevents concurrent restore or
+ * second purge. It cannot atomically lock other content writers or R2 itself;
+ * the operator must first quiesce all editors and automated writers.
+ * After any uncertain R2 deletion, keep the claim and require manual recovery.
  */
 export async function permanentlyRemoveMedia(db:D1Database,bucket:R2Bucket,key:string){
   const initial=await catalogueRow(db,key);
   const original=await bucket.head(key);
   const check=await inspectMediaRemoval(db,bucket,key);
-  if(!check.canDelete)return {deleted:false,...check};
-  const current=await catalogueRow(db,key);
-  if(current.archived_at!==initial.archived_at||!current.archived_at||!Number.isFinite(Date.parse(current.archived_at)))return {deleted:false,...check,canDelete:false};
-  const latest=await bucket.head(key);
-  if((latest?.etag??null)!==(original?.etag??null))throw Error("R2 object changed");
-  if(latest)await bucket.delete(key);
-  if(await bucket.head(key))throw Error("R2 deletion not confirmed");
-  await db.batch([
-    db.prepare("DELETE FROM admin_media_library_members WHERE object_key=? AND EXISTS (SELECT 1 FROM admin_media_library_items WHERE object_key=? AND archived_at=?)").bind(key,key,current.archived_at),
-    db.prepare("DELETE FROM admin_media_library_items WHERE object_key=? AND archived_at=?").bind(key,current.archived_at),
-  ]);
-  if(await db.prepare("SELECT object_key FROM admin_media_library_items WHERE object_key=?").bind(key).first())throw Error("Catalogue deletion not confirmed");
-  return {deleted:true,...check};
+  if(!check.canDelete||!initial.archived_at||isMediaPurgeLocked(initial.archived_at))return {deleted:false,...check};
+  const marker=MEDIA_PURGE_PREFIX+crypto.randomUUID()+":"+initial.archived_at;
+  const claimed=await db.prepare("UPDATE admin_media_library_items SET archived_at=? WHERE object_key=? AND archived_at=? AND substr(archived_at,1,6)<>'purge:'").bind(marker,key,initial.archived_at).run();
+  if(!claimed.success||claimed.meta.changes!==1)return {deleted:false,...check,canDelete:false};
+  let deletionAttempted=false;
+  try{
+    // Re-read references and aliases after acquiring the claim, not just before.
+    const latest=await bucket.head(key);
+    if((latest?.etag??null)!==(original?.etag??null)||latest&&(!inventoryMediaObject(latest)||latest.size!==initial.byte_size))throw Error("R2 object changed");
+    const references=await inspectMediaReferences(db,key);
+    const aliases=await compatibilityCopies(bucket,key,latest?.uploaded.toISOString()??initial.uploaded_at,adminMediaIdentity(key)!.mime);
+    if(references.length||aliases.length)return {deleted:false,...check,references,aliases,unused:false,canDelete:false};
+    const current=await catalogueRow(db,key);
+    if(current.archived_at!==marker)throw Error("Media purge claim lost");
+    const finalObject=await bucket.head(key);
+    if((finalObject?.etag??null)!==(latest?.etag??null))throw Error("R2 object changed");
+    // From here, a lost response must not make restore available again.
+    deletionAttempted=true;
+    if(finalObject)await bucket.delete(key);
+    if(await bucket.head(key))throw Error("R2 deletion not confirmed");
+    const results=await db.batch([
+      db.prepare("DELETE FROM admin_media_library_members WHERE object_key=? AND EXISTS (SELECT 1 FROM admin_media_library_items WHERE object_key=? AND archived_at=?)").bind(key,key,marker),
+      db.prepare("DELETE FROM admin_media_library_items WHERE object_key=? AND archived_at=?").bind(key,marker),
+    ]);
+    if(results.length!==2||results.some(result=>!result.success)||results[1].meta.changes!==1)throw Error("Catalogue deletion not confirmed");
+    if(await db.prepare("SELECT object_key FROM admin_media_library_items WHERE object_key=?").bind(key).first())throw Error("Catalogue deletion not confirmed");
+    return {deleted:true,...check};
+  }finally{
+    if(!deletionAttempted){
+      const released=await db.prepare("UPDATE admin_media_library_items SET archived_at=? WHERE object_key=? AND archived_at=?").bind(initial.archived_at,key,marker).run();
+      if(!released.success||released.meta.changes!==1)throw Error("Purge claim release not confirmed");
+    }
+  }
 }
 export async function hashLegacyMediaPage(db:D1Database,bucket:R2Bucket,after=""){
   const result=await db.prepare("SELECT object_key,byte_size FROM admin_media_library_items WHERE sha256 IS NULL AND object_key>? ORDER BY object_key LIMIT 3").bind(after).all<{object_key:string;byte_size:number}>();
