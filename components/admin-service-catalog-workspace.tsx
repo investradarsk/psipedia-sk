@@ -144,7 +144,7 @@ export function AdminServiceCatalogWorkspace({items,categories,writeEnabled,buil
     try{
       const res=await fetch("/api/admin/service-catalog/options/"+encodeURIComponent(item.id),{
         method:"PATCH",headers:{"content-type":"application/json"},cache:"no-store",
-        body:JSON.stringify({action:reactivate?"reactivate":"retire",expectedVersion:item.version}),
+        body:JSON.stringify(reactivate?{action:"reactivate",expectedVersion:item.version}:{action:"retire",expectedVersion:item.version}),
       });
       const data=await res.json() as ErrorResponse;
       if(!res.ok||!data.option?.id)throw new Error(data.error??"Archivácia sa nepodarila.");
@@ -223,7 +223,7 @@ export function AdminServiceCatalogWorkspace({items,categories,writeEnabled,buil
           <div className={styles.actions}>
             <AdminActionButton disabled={!mayEdit(selected)||busy} onClick={()=>beginEdit(selected)}>Upraviť</AdminActionButton>
             {selected.source==="admin"&&selected.status==="RETIRED"&&<AdminActionButton disabled={!writeEnabled||Boolean(loadError)||busy} onClick={()=>void archive(selected,true)}>Znovu aktivovať</AdminActionButton>}
-            {selected.source==="admin"&&selected.status!=="RETIRED"&&
+            {selected.source==="admin"&&
               <AdminActionButton variant="destructive" disabled={!mayRetire(selected)||busy}
                 onClick={()=>setArchiveCandidate(selected)}>Archivovať</AdminActionButton>}
             {selected.source==="admin"&&selected.status==="DRAFT"&&
