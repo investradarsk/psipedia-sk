@@ -34,6 +34,7 @@ export async function POST(request: Request) {
     const payload=await request.json() as ManagedEventInput;
     const duplicate=await adminProfileDuplicateResponse("events",payload);if(duplicate)return duplicate;
     const event = await createManagedEvent(payload, user.email);
+    await (await import("@/lib/notion-profile-v4-hooks")).syncV4AfterCreation("events",event?.id);
     return Response.json({ event }, { status: 201 });
   } catch (error) { return errorResponse(error); }
 }

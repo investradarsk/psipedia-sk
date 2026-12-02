@@ -22,6 +22,7 @@ export async function POST(request: Request) {
     if (!isRecord(body) || !isRecord(body.payload)) return Response.json({ error: "Neplatný payload adopčného profilu." }, { status: 400 });
     const duplicate=await adminProfileDuplicateResponse("adoptions",body.payload);if(duplicate)return duplicate;
     const item = await createAdoptionFromAdmin(body.payload as ManagedAdoptionInput, user.email);
+    await (await import("@/lib/notion-profile-v4-hooks")).syncV4AfterCreation("adoptions",item?.id);
     return Response.json({ item }, { status: 201 });
   } catch (error) {
     return errorResponse(error);
