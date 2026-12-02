@@ -1,4 +1,5 @@
 import { readFile } from "node:fs/promises";
+import {pathToFileURL} from "node:url";
 // Read-only identity reconciliation. Notion POST /query and D1 POST /query are
 // read endpoints. No page content, private contact values, INSERT/UPDATE/DELETE,
 // schema mutations, publishing, synchronization or credential logging.
@@ -18,7 +19,7 @@ async function request(url,headers,body){
  }
  throw Error("READ_RETRY_EXHAUSTED");
 }
-async function notionQuery(agenda){
+export async function notionQuery(agenda){
  const url=new URL(notionApi+"data_sources/"+agenda.dataSourceId+"/query");
  // Only the record identity is requested. No other returned page values are persisted.
  url.searchParams.append("filter_properties",normalizeId(agenda.identityPropertyId));
@@ -33,7 +34,7 @@ async function notionQuery(agenda){
   const data=await response.json();
   if(!Array.isArray(data.results))throw Error("INVALID_NOTION_QUERY_RESULT");
   for(const page of data.results){
-   if(page.object!=="page"||typeof page.id!=="string")throw Error("INVALID_NOTION_PAGE");
+   if(page.object!=="page"||typeof page.id!=="string"||page.parent?.type!=="data_source_id"||page.parent.data_source_id!==agenda.dataSourceId||page.archived||page.in_trash)throw Error("INVALID_NOTION_PAGE");
    const prop=Object.values(page.properties??{}).find(p=>normalizeId(p.id)===normalizeId(agenda.identityPropertyId));
    if(!prop||prop.type!=="rich_text")throw Error("NOTION_ID_PROPERTY_NOT_RETURNED");
    const value=prop.rich_text.map(t=>t.plain_text??t.text?.content??"").join("");
@@ -45,7 +46,7 @@ async function notionQuery(agenda){
  }while(cursor);
  return pages;
 }
-async function d1Ids(agenda){
+export async function d1Ids(agenda){
  const table=tables[agenda];
  if(!table)throw Error("UNKNOWN_AGENDA");
  const url="https://api.cloudflare.com/client/v4/accounts/"+config.account_id+"/d1/database/"+config.d1.database_id+"/query";
@@ -75,7 +76,12 @@ function reconcile(pages,d1){
  }
  return {notionRecords:pages.length,d1Records:d1.length,matchedUniqueIds:[...seen.keys()].filter(id=>all.has(id)).length,blankNotionIdPageIds:blank,invalidNotionIdPageIds:invalid,nonCanonicalNumericNotionIds:nonCanonical,duplicateNumericNotionIds:[...seen.entries()].filter(([,p])=>p.length>1).map(([id,pageIds])=>({id,pageIds})),notionIdsNotInD1:orphanNotion,d1IdsWithoutNotion:d1.filter(id=>!seen.has(id))};
 }
-if(!tokens.length||!d1Token||!config.account_id||!config.d1?.database_id)throw Error("AUTHORIZED_READ_CREDENTIALS_OR_CANONICAL_CONFIG_MISSING");
+export function validateIdentityReadConfig(){
+ if(!tokens.length||!d1Token||!config.account_id||!config.d1?.database_id)throw Error("AUTHORIZED_READ_CREDENTIALS_OR_CANONICAL_CONFIG_MISSING");
+ if(sources.agendas.length!==8||sources.agendas.some(a=>!a.identityPropertyId||!tables[a.agenda]))throw Error("INVALID_SNAPSHOT");
+}
+async function main(){
+ validateIdentityReadConfig();
 if(sources.agendas.length!==8||sources.agendas.some(a=>!a.identityPropertyId||!tables[a.agenda]))throw Error("INVALID_SNAPSHOT");
 const result={status:"identity-read-only",observedAt:new Date().toISOString(),scope:"Active queryable Notion pages and positive D1 record IDs only. Missing counterpart is not automatically an error (draft/partner/direct Gemini exclusions may apply). No relations or content values read. No writes.",agendas:[],errors:[]};
 for(const a of sources.agendas){
@@ -86,3 +92,5 @@ for(const a of sources.agendas){
 }
 console.log(JSON.stringify(result,null,2));
 if(result.errors.length||result.agendas.length!==8)process.exitCode=1;
+}
+if(process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url)await main();
