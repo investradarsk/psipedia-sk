@@ -456,6 +456,8 @@ async function completeLocalRemoval(db:D1Database,kind:RecordKind,id:number,targ
   const schema=await db.prepare("SELECT name FROM sqlite_master WHERE type='table'").all<{name:string}>();
   const present=new Set((schema.results??[]).map(item=>item.name));
   const now=new Date().toISOString();
+  if(kind!=="articles"&&present.has("notion_profile_v4_identity_links"))
+    statements.push(db.prepare("DELETE FROM notion_profile_v4_identity_links WHERE agenda=? AND profile_id=?").bind(kind==="help"?"other-help":kind,id));
   const mapping=syncMappings[kind];
   if(mapping && present.has(mapping.table))
     statements.push(db.prepare("DELETE FROM "+mapping.table+" WHERE "+mapping.entity+"=?").bind(id));

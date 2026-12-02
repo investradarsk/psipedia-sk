@@ -43,8 +43,11 @@ export async function dispatchNotionPageChange(event: WebhookEvent, bindings: We
 
   // Remote trash is only a diagnostic, never a canonical delete. A deleted
   // page may be inaccessible to GET; existing D1 mapping proves scope.
-  if (event.type === "page.deleted")
-    return await notionRemoteDeletionNeedsReview(bindings.DB,id) ? "remote-deleted" : "ignored";
+  if (event.type === "page.deleted") {
+    if(await notionRemoteDeletionNeedsReview(bindings.DB,id))return "remote-deleted";
+    if(bindings.NOTION_PROFILE_V4_ENABLED==="true"&&await (await import("@/lib/notion-profile-v4-notifications")).notifyV4RemoteDeletion(bindings.DB,id))return "remote-deleted";
+    return "ignored";
+  }
 
   // A single GET also proves source ownership. Never trust an ID or category
   // just because it appeared in a signed event from this connection.
@@ -57,7 +60,8 @@ export async function dispatchNotionPageChange(event: WebhookEvent, bindings: We
       !sameSource(sourceId, NOTION_FACEBOOK_IMAGES_SOURCE_ID)) {
     const v4=(await import("@/lib/notion-profile-v4-runtime")).runtime(bindings);
     if (!v4.hasSource(sourceId)) return "out-of-scope";
-    if (page.archived || page.in_trash || await notionPageIsTombstoned(bindings.DB,id)) return "ignored";
+    if (await notionPageIsTombstoned(bindings.DB,id))return "ignored";
+    if (page.archived || page.in_trash)return await (await import("@/lib/notion-profile-v4-notifications")).notifyV4RemoteDeletion(bindings.DB,id)?"remote-deleted":"ignored";
     // V4 retries must go through the existing durable webhook inbox. The
     // synchronous legacy fallback returns 503 for "deferred"; it must not
     // acknowledge or apply a V4 write when the inbox is unavailable.
