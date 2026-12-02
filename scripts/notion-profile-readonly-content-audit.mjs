@@ -36,6 +36,7 @@ const OWNERS = Object.freeze({
 });
 const LISTS = new Set(['directory_profile_additional_categories','directory_profile_service_texts','directory_profile_qualifications','directory_profile_media','breed_directory_relations','directory_breeder_club_relations']);
 const EXTRA = {
+  directory_profile_extra_fields:['value_kind','number_value'],
   directory_profile_service_texts:['item_order'],directory_profile_qualifications:['item_order'],
   directory_profile_media:['item_order','image_key','alt_text','attribution_text'],
   directory_profile_opening_hours:['day_of_week'],
