@@ -8,6 +8,15 @@ function required<T>(value:T|null|undefined):T {
  if(value==null)throw Error("V4_ADMIN_PROFILE_NOT_FOUND");
  return value;
 }
+// Preserve an existing relative media reference when Notion's absolute URL
+// denotes the same object; changing only text must not detach image keys/crops.
+const absolute=(value:unknown)=>typeof value==="string"&&/^\/(media|images)\//.test(value)?"https://psipedia.sk"+value:value;
+function preserveMedia(patch:Record<string,unknown>,before:object,key:string,technicalKey?:string){
+ if(!Object.hasOwn(patch,key))return;
+ const old=(before as Record<string,unknown>)[key];
+ if(absolute(old)===absolute(patch[key])||(!old&&!patch[key]))patch[key]=old;
+ else if(technicalKey){patch[technicalKey]=null;patch.thumbnailImageDisplay=null;patch.detailImageDisplay=null;}
+}
 function patchFor(changes:Change[]){
  const patch:Record<string,unknown>={};
  for(const {mapping:m,value} of changes){
@@ -36,6 +45,7 @@ export async function writeAdminProfileFields(db:D1Database,agenda:string,id:num
   const store=await import("@/lib/breed-store");
   const before=required(await store.getManagedBreed(id));
   const patch=patchFor(updates),controlled=(patch.controlled??{}) as Record<string,unknown>;
+  preserveMedia(patch,before,"image");
   delete patch.controlled;
   if(Object.hasOwn(controlled,"fciGroupSelect"))controlled.fciGroupSelect=controlled.fciGroupSelect===0||controlled.fciGroupSelect==null?null:String(controlled.fciGroupSelect);
   for(const key of ["fciSectionSelect","sizeSelect"])if(controlled[key]==="")controlled[key]=null;
@@ -50,8 +60,9 @@ export async function writeAdminProfileFields(db:D1Database,agenda:string,id:num
   const [{getAdoptionById},{updateAdoptionFromAdmin}]=await Promise.all([import("@/lib/adoption-store"),import("@/lib/adoption-admin-write")]);
   const before=required(await getAdoptionById(id,db));
   const patch=patchFor(updates);
-  if(Object.hasOwn(patch,"breedId")&&patch.breedId===null)patch.breedName="";
-  if(Object.hasOwn(patch,"organizationId")&&patch.organizationId===null){patch.organizationName="";patch.organizationSlug=null;}
+  preserveMedia(patch,before,"mainImage");
+  if(Object.hasOwn(patch,"breedId")&&patch.breedId===null&&before.breedId!==null)patch.breedName="";
+  if(Object.hasOwn(patch,"organizationId")&&patch.organizationId===null&&before.organizationId!==null){patch.organizationName="";patch.organizationSlug=null;}
   required(await updateAdoptionFromAdmin(id,patch as Parameters<typeof updateAdoptionFromAdmin>[1],actor,before.updatedAt,db));
   return;
  }
@@ -60,7 +71,7 @@ export async function writeAdminProfileFields(db:D1Database,agenda:string,id:num
   const before=required(await store.getManagedEshopById(id,db));
   if(before.status==="archived")throw Error("ARCHIVED_PROFILE");
   const patch=patchFor(updates);
-  if(Object.hasOwn(patch,"logoUrl")&&patch.logoUrl!==before.logoUrl)patch.logoKey=null;
+  preserveMedia(patch,before,"logoUrl","logoKey");
   required(await store.updateManagedEshop(id,{...before,...patch},actor,db,before.updatedAt));
   return;
  }
@@ -68,7 +79,7 @@ export async function writeAdminProfileFields(db:D1Database,agenda:string,id:num
   const store=await import("@/lib/event-store");
   const before=required(await store.getManagedEventById(id));
   const patch=patchFor(updates);
-  if(Object.hasOwn(patch,"imageUrl")&&patch.imageUrl!==before.imageUrl){patch.imageKey=null;patch.thumbnailImageDisplay=null;patch.detailImageDisplay=null;}
+  preserveMedia(patch,before,"imageUrl","imageKey");
   required(await store.updateManagedEvent(id,{...before,...patch,seo:{...before.seo,...(patch.seo as object??{})}},actor,before));
   return;
  }
@@ -76,7 +87,7 @@ export async function writeAdminProfileFields(db:D1Database,agenda:string,id:num
   const store=await import("@/lib/help-store");
   const before=required(await store.getManagedHelpCaseById(id));
   const patch=patchFor(updates);
-  if(Object.hasOwn(patch,"imageUrl")&&patch.imageUrl!==before.imageUrl){patch.imageKey=null;patch.thumbnailImageDisplay=null;patch.detailImageDisplay=null;}
+  preserveMedia(patch,before,"imageUrl","imageKey");
   required(await store.updateManagedHelpCase(id,{...before,...patch,seo:{...before.seo,...(patch.seo as object??{})}},actor,before,before.updatedAt));
   return;
  }
@@ -89,11 +100,13 @@ export async function writeAdminProfileFields(db:D1Database,agenda:string,id:num
   if(location){
    const {listOrganizationLocationsAdmin}=await import("@/lib/organization-location-admin-store");
    const rows=await listOrganizationLocationsAdmin(id,db);
-   const old=required([...rows].sort((a,b)=>Number(b.role==="SITE")-Number(a.role==="SITE")||Number(b.isPrimary)-Number(a.isPrimary)||a.sortOrder-b.sortOrder||a.id-b.id)[0]);
-   combined={expected:old,payload:{...old,...location}};
+   const old=[...rows].sort((a,b)=>Number(b.role==="SITE")-Number(a.role==="SITE")||Number(b.isPrimary)-Number(a.isPrimary)||a.sortOrder-b.sortOrder||a.id-b.id)[0];
+   const payload={address:"",city:"",district:"",region:"",countryCode:"SK",...Object.fromEntries(Object.entries(location).map(([k,v])=>[k,v??(k==="countryCode"?"SK":"")]))};
+   if(old){if(Object.entries(payload).some(([k,v])=>v!==(old as unknown as Record<string,unknown>)[k]))combined={expected:old,payload};}
+   else if(Object.entries(payload).some(([k,v])=>k==="countryCode"?v!=="SK":Boolean(v)))combined={expected:null,payload:{...payload,role:"SITE",label:"",isPrimary:true,sortOrder:0}};
   }
+  preserveMedia(patch,before,"imageUrl","imageKey");
   const input={...organizationAdminInputFromCandidate(before),...patch};
-  if(Object.hasOwn(patch,"imageUrl")&&patch.imageUrl!==before.imageUrl){input.imageKey=null;input.thumbnailImageDisplay=null;input.detailImageDisplay=null;}
   required(await updateOrganizationFromAdmin(id,input,actor,before.updatedAt,db,new Date(),false,false,combined));
   return;
  }
@@ -107,8 +120,8 @@ export async function writeAdminProfileFields(db:D1Database,agenda:string,id:num
   }
   const {LOST_FOUND_PUBLIC_SOURCE}=await import("@/lib/lost-found-public-submission");
   if(Object.hasOwn(patch,"source")&&patch.source!==before.source&&(before.source===LOST_FOUND_PUBLIC_SOURCE||patch.source===LOST_FOUND_PUBLIC_SOURCE))throw Error("PROTECTED_REPORT_SOURCE");
-  if(Object.hasOwn(patch,"mainImage")&&patch.mainImage!==before.mainImage)patch.mainImageKey=null;
-  if(Object.hasOwn(patch,"breedId")&&patch.breedId===null)patch.breed="";
+  preserveMedia(patch,before,"mainImage","mainImageKey");
+  if(Object.hasOwn(patch,"breedId")&&patch.breedId===null&&before.breedId!==null)patch.breed="";
   const {duplicateOfId:_duplicate,duplicateReason:_reason,...existing}=before;
   await store.updateAdminDogReport(id,{...existing,...patch},actor,before.updatedAt);
   return;
@@ -127,10 +140,11 @@ async function writeDirectory(db:D1Database,id:number,changes:Change[]){
  const base=changes.filter(x=>!meta.includes(x)&&!relations.includes(x)&&!filters.includes(x));
  if(base.length){
   const before=required(await store.getManagedDirectoryProfileById(id,db));
+  if(before.status==="archived")throw Error("ARCHIVED_PROFILE");
   const patch=patchFor(base);
-  if(Object.hasOwn(patch,"imageUrl")&&patch.imageUrl!==before.imageUrl){patch.imageKey=null;patch.thumbnailImageDisplay=null;patch.detailImageDisplay=null;}
+  preserveMedia(patch,before,"imageUrl","imageKey");
   const payload={...before,...patch,seo:{...before.seo,...(patch.seo as object??{})}};
-  if(!Object.hasOwn(patch,"galleryUrls"))delete payload.galleryUrls;
+  if(!Object.hasOwn(patch,"galleryUrls")||JSON.stringify((patch.galleryUrls as unknown[]??[]).map(absolute))===JSON.stringify((before.galleryUrls??[]).map(absolute)))delete payload.galleryUrls;
   if(!Object.hasOwn(patch,"additionalCategories"))delete payload.additionalCategories;
   const addressKeys=["region","district","city","address","postalCode","street","houseNumber"];
   if(addressKeys.some(k=>Object.hasOwn(patch,k)&&patch[k]!== (before as unknown as Record<string,unknown>)[k]))Object.assign(payload,{clearServiceAddressConfirmation:true});
