@@ -169,7 +169,7 @@ export type BreedAtlasCard = Pick<
   | "officialFciName"
   | "searchText"
   | "editorialComplete"
->;
+> & { originCountries?: string[] };
 type BreedAtlasCardRow = {
   slug: string;
   name: string;
@@ -849,6 +849,7 @@ export async function listPublishedCanonicalBreedAtlasCards(): Promise<BreedAtla
       fciSection: publicFciSectionName(row.fci_group, row.fci_section_number, row.fci_section),
       fciSectionNumber: row.fci_section_number,
       origin: visibleBreedOrigin(row),
+      originCountries: stringArray(row.origin_countries_json ?? "[]"),
       group: row.group_name,
       officialFciName: row.official_fci_name,
       accent: "forest" as const,

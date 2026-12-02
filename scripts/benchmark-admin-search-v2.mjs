@@ -1,6 +1,6 @@
 /**
  * Deterministic, read-only-to-production Admin search query-plan experiment.
- * Execute the actual eight category SELECTs used by searchAdminRecords against
+ * Execute the actual nine category SELECTs used by searchAdminRecords against
  * synthetic in-memory SQLite. No production Cloudflare D1 binding is touched.
  * Run: node --experimental-strip-types scripts/benchmark-admin-search-v2.mjs
  */
@@ -31,6 +31,11 @@ const fixtures = [
     values: i => [label(i), city(i), date(i)] },
   { table: "managed_articles", columns: ["title","category","excerpt","updated_at"],
     values: i => [label(i), "Výcvik", "Odborný článok", date(i)] },
+  {
+    table: "managed_eshops",
+    columns: ["name", "slug", "website_url", "updated_at"],
+    values: (i) => [label(i), "obchod-" + i, "example.test", date(i)],
+  },
   { table: "managed_breeds", columns: ["name","official_fci_name","updated_at"],
     values: i => [label(i), "FCI názov", date(i)] },
 ];
@@ -78,7 +83,7 @@ export function syntheticAdminSearchDatabase(rowsPerCategory = FIXTURE_ROWS_PER_
 }
 
 function onePlan(sqlite, query) {
-  const tableMatch = query.sql.match(/\bFROM\s+(directory_profiles|managed_events|adoption_dogs|lost_found_dog_reports|help_cases|help_organizations|managed_articles|managed_breeds)\b/);
+  const tableMatch = query.sql.match(/\bFROM\s+(directory_profiles|managed_events|adoption_dogs|lost_found_dog_reports|help_cases|help_organizations|managed_articles|managed_eshops|managed_breeds)\b/);
   assert.ok(tableMatch, "Benchmark must only inspect approved Admin search tables");
   const plan = sqlite.prepare("EXPLAIN QUERY PLAN " + query.sql).all(...query.params).map(row => String(row.detail));
   const isFullScan = plan.some(line => /\bSCAN\s+(?:TABLE\s+)?(?:`?\w+`?\.)?`?\w+`?/i.test(line));
@@ -122,15 +127,15 @@ export async function benchmarkAdminSearchV2(rowsPerCategory = FIXTURE_ROWS_PER_
       const result = await searchAdminRecords(fixture.database, input, excludeRemovals);
       const snapshot = fixture.queries.map(({ sql, params }) => ({ sql, params: [...params] }));
       assert.equal(result.incomplete, false);
-      assert.equal(snapshot.length, fixtures.length, "The real search must issue eight category queries");
+      assert.equal(snapshot.length, fixtures.length, "The real search must issue nine category queries");
       assert.deepEqual(new Set(snapshot.map(entry => onePlan(fixture.sqlite, entry).table)),
         new Set(fixtures.map(entry => entry.table)));
       if (label === "substring") {
         assert.ok(result.results.some(item => item.title.toLowerCase().includes(SEARCH_TEXT)));
       } else if (label === "exactId") {
-        assert.equal(result.results.length, 8);
+        assert.equal(result.results.length, 9);
       } else {
-        assert.equal(result.results.length, 7);
+        assert.equal(result.results.length, 8);
         assert.ok(!result.results.some(item => item.category === "Služby pre psov"));
       }
       runs[label] = {

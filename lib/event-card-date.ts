@@ -1,7 +1,17 @@
 /** Compact, timezone-independent date presentation for public event previews. */
 export const EVENT_CARD_MONTHS = [
-  "JAN", "FEB", "MAR", "APR", "MÁJ", "JÚN",
-  "JÚL", "AUG", "SEP", "OKT", "NOV", "DEC",
+  "JAN",
+  "FEB",
+  "MAR",
+  "APR",
+  "MÁJ",
+  "JÚN",
+  "JÚL",
+  "AUG",
+  "SEP",
+  "OKT",
+  "NOV",
+  "DEC",
 ] as const;
 
 type EventDateRange = {
@@ -33,4 +43,27 @@ export function compactEventCardDate(event: EventDateRange): string {
     return `${start.day}. ${start.month} – ${end.day}. ${end.month} ${end.year}`;
   }
   return `${startLabel} – ${end.day}. ${end.month} ${end.year}`;
+}
+
+type EventSchedule = EventDateRange & {
+  startTime?: string | null;
+  endTime?: string | null;
+};
+
+function datedEventTime(date: string, time: string, includeYear: boolean): string {
+  const part = cardDatePart(date);
+  return `${part.day}. ${part.monthNumber}.${includeYear ? ` ${part.year}` : ""} o ${time}`;
+}
+
+/** Give each known time its own date when the two times belong to different days. */
+export function publicEventTimeLabel({ startDate, endDate, startTime, endTime }: EventSchedule) {
+  if (!endDate || endDate <= startDate) {
+    if (startTime && endTime) return `${startTime} – ${endTime}`;
+    return startTime || (endTime ? `do ${endTime}` : null);
+  }
+
+  const includeYear = startDate.slice(0, 4) !== endDate.slice(0, 4);
+  const start = startTime ? `Začiatok ${datedEventTime(startDate, startTime, includeYear)}` : null;
+  const end = endTime ? `Koniec ${datedEventTime(endDate, endTime, includeYear)}` : null;
+  return [start, end].filter(Boolean).join(" · ") || null;
 }

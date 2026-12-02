@@ -88,7 +88,7 @@ test("external event poster stays the preferred SSR image and is retried before 
   const component = readFileSync("components/event-image.tsx", "utf8");
   assert.match(component, /stage === "primary"[\s\S]*?stage: "original"/);
   assert.match(component, /stage: "fallback"/);
-  assert.match(component, /real && stage === "primary" \? responsiveMediaSrcSet/);
+  assert.match(component, /real && stage === "primary" && !usingRelay/);
   assert.match(component, /referrerPolicy=\{remote \? "no-referrer"/);
   const calendar = readFileSync("components/event-calendar.tsx", "utf8");
   const listing = readFileSync("components/event-listing-results.tsx", "utf8");
@@ -98,7 +98,7 @@ test("external event poster stays the preferred SSR image and is retried before 
   assert.match(card, /<EventImage[\s\S]*?imageUrl=\{event\.imageUrl\}/);
 });
 
-test("external event detail can retry a blocked poster using its published event ID", () => {
+test("external event detail starts on its same-origin relay and can fall back to the original", () => {
   const url = "https://www.nitradog.sk/wp-content/uploads/2026/09/banner-web-napis.jpg";
   const html = renderToStaticMarkup(
     React.createElement(EventImage, {
@@ -109,13 +109,11 @@ test("external event detail can retry a blocked poster using its published event
       alt: "Plagát",
     }),
   );
-  // The official poster remains the first choice; the proxy is only for a
-  // failure reported by the browser, not an unconditional network request.
-  assert.match(html, /banner-web-napis\.jpg/);
+  assert.doesNotMatch(html, /banner-web-napis\.jpg/);
   assert.match(html, /data-event-image-source="real"/);
-  assert.doesNotMatch(html, /\/api\/public\/events\/image\/173/);
+  assert.match(html, /src="\/api\/public\/events\/image\/173"/);
   const component = readFileSync("components/event-image.tsx", "utf8");
-  assert.match(component, /stage === "original" && proxy/);
+  assert.match(component, /startsWithRelay \|\| responsiveSources/);
   assert.match(component, /stage: "proxy"/);
   assert.match(component, /stage: "fallback"/);
   assert.match(component, /referrerPolicy=\{remote \? "no-referrer"/);
@@ -209,7 +207,7 @@ test("homepage shows published upcoming events with photographic fallback and pr
     );
 });
 
-test("blocked remote posters retry the original before the published-event relay", async () => {
+test("blocked listing posters retry on the published-event relay without re-requesting the remote URL", async () => {
   const { default: ts } = await import("typescript");
   const jsx = await import("react/jsx-runtime");
   const source = ts.transpileModule(readFileSync("components/event-image.tsx", "utf8"), {
@@ -243,9 +241,6 @@ test("blocked remote posters retry the original before the published-event relay
   const render = () =>
     exports.EventImage({ imageUrl: original, eventId: 173, eventType: "Výstava", loading: "lazy" });
   let image = render();
-  assert.equal(image.props.src, original);
-  image.props.onImageFailure();
-  image = render();
   assert.equal(image.props.src, original);
   image.props.onImageFailure();
   image = render();

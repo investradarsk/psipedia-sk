@@ -15,7 +15,7 @@ import type { SmartImageMode } from "@/lib/smart-image";
 
 type Props = Omit<ImgHTMLAttributes<HTMLImageElement>, "src" | "srcSet" | "onError"> & {
   imageUrl: string | null;
-  /** When a third-party photo fails in the browser, try the safe same-origin event relay. */
+  /** Use the published event relay for third-party photos when needed. */
   eventId?: number;
   eventType: EventType;
   mode?: SmartImageMode;
@@ -41,18 +41,27 @@ export function EventImage({
     source: string;
     stage: "original" | "proxy" | "fallback";
   } | null>(null);
-  const stage = attempt?.source === ownImage ? attempt.stage : "primary";
   const remote = Boolean(ownImage && /^https?:\/\//i.test(ownImage));
-  const proxy = remote && Number.isSafeInteger(eventId) && (eventId ?? 0) > 0
-    ? `/api/public/events/image/${eventId}`
-    : null;
+  const proxy =
+    remote && Number.isSafeInteger(eventId) && (eventId ?? 0) > 0
+      ? `/api/public/events/image/${eventId}`
+      : null;
+  // Detail heroes need a dependable first render. The same-origin relay
+  // avoids providers blocking images embedded on a different site.
+  const startsWithRelay = Boolean(proxy && context === "detail");
+  const stage = attempt?.source === ownImage ? attempt.stage : "primary";
+  const usingRelay = stage === "proxy" || (stage === "primary" && startsWithRelay);
   const real = Boolean(ownImage && stage !== "fallback");
-  const src = stage === "proxy" && proxy ? proxy : real ? ownImage! : getEventFallbackImage(eventType);
+  const src = real ? (usingRelay && proxy ? proxy : ownImage!) : getEventFallbackImage(eventType);
+  const responsiveSources =
+    real && stage === "primary" && !usingRelay
+      ? responsiveMediaSrcSet(src, [320, 480, 640, 768, 960, 1280])
+      : undefined;
   const imageProps = {
     ...props,
     src,
     // A failed resized R2 variant must not hide a working original.
-    srcSet: real && stage === "primary" ? responsiveMediaSrcSet(src, [320, 480, 640, 768, 960, 1280]) : undefined,
+    srcSet: responsiveSources,
     alt: real
       ? alt
       : alt === ""
@@ -64,19 +73,16 @@ export function EventImage({
     onImageFailure: () => {
       if (!real || !ownImage) return;
       if (stage === "primary") {
-        // Retry the canonical URL without responsive candidates. On external
-        // hosts, the retry also omits Referer to handle hotlink restrictions.
-        setAttempt({ source: ownImage, stage: "original" });
-        return;
+        if (startsWithRelay || responsiveSources) {
+          setAttempt({ source: ownImage, stage: "original" });
+          return;
+        }
+        if (proxy) {
+          setAttempt({ source: ownImage, stage: "proxy" });
+          return;
+        }
       }
-      if (stage === "original" && proxy) {
-        // Some providers allow direct navigation but block hotlinked <img>
-        // elements. Relay only a published event's stored source, not a URL
-        // supplied by the browser. The endpoint validates size and type.
-        setAttempt({ source: ownImage, stage: "proxy" });
-        return;
-      }
-      console.warn("Event photograph failed to load even after original retry; displaying category illustration.");
+      console.warn("Event photograph failed to load; displaying category illustration.");
       setAttempt({ source: ownImage, stage: "fallback" });
     },
   };

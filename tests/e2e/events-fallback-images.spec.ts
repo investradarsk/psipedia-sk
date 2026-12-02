@@ -68,3 +68,30 @@ test('detail fallback and own photo remain responsive and accessible',async({pag
     }
   }
 });
+
+test("remote event detail renders relay artwork and recovers if both sources fail", async ({
+  page,
+}) => {
+  const pattern = "**/api/public/events/image/1";
+  await page.route(pattern, (route) =>
+    route.fulfill({
+      path: "public/images/events/defaults/vystavy.webp",
+      contentType: "image/webp",
+    }),
+  );
+  await page.route("https://event-images.example.test/**", (route) => route.abort());
+  await page.goto("/?view=detail&photo=remote");
+  const image = page.locator('[data-event-image] img:not([aria-hidden="true"])');
+  await expect(image).toHaveAttribute("src", "/api/public/events/image/1");
+  await expect
+    .poll(() => image.evaluate((img: HTMLImageElement) => img.naturalWidth))
+    .toBeGreaterThan(0);
+
+  await page.unroute(pattern);
+  await page.route(pattern, (route) => route.fulfill({ status: 404 }));
+  await page.reload();
+  await expect(image).toHaveAttribute("data-event-image-source", "fallback");
+  await expect
+    .poll(() => image.evaluate((img: HTMLImageElement) => img.naturalWidth))
+    .toBeGreaterThan(0);
+});

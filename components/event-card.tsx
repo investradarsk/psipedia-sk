@@ -3,20 +3,17 @@ import type { CSSProperties } from "react";
 import Link from "next/link";
 import { ArrowIcon } from "@/components/icons";
 import { eventDateStatus, eventHref, formatEventDate, type PublicEventCard } from "@/lib/events";
-import { compactEventCardDate, EVENT_CARD_MONTHS } from "@/lib/event-card-date";
+import {
+  compactEventCardDate,
+  EVENT_CARD_MONTHS,
+  publicEventTimeLabel,
+} from "@/lib/event-card-date";
 import { publicLocationValue } from "@/lib/public-location";
 import styles from "./events-public.module.css";
 import { EventImage } from "@/components/event-image";
 import { PublicListingRowCard } from "@/components/public-listing-row-card";
 
 const MONTHS = EVENT_CARD_MONTHS;
-
-function eventTimeLabel(event: PublicEventCard) {
-  if (event.startTime && event.endTime) return event.startTime + " – " + event.endTime;
-  if (event.startTime) return event.startTime;
-  if (event.endTime) return "do " + event.endTime;
-  return null;
-}
 
 function endDateLabel(event: PublicEventCard) {
   if (!event.endDate || event.endDate === event.startDate) return null;
@@ -44,7 +41,7 @@ export function EventCard({
   const day = Number(event.startDate.slice(8, 10));
   const month = MONTHS[Number(event.startDate.slice(5, 7)) - 1] || event.startDate.slice(5, 7);
   const dateStatus = eventDateStatus(event, today);
-  const timeLabel = eventTimeLabel(event);
+  const timeLabel = publicEventTimeLabel(event);
   const location = eventLocation(event);
   const endLabel = endDateLabel(event);
   const statusLabel = event.cancelled

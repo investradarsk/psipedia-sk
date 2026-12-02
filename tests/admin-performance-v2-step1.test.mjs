@@ -47,7 +47,7 @@ test("audit has an explicit deterministic inventory and does not infer bundle si
     assert.ok(item.runtimeStaticImports >= 0, item.path);
     assert.ok(item.dynamicImportCallsites >= 0, item.path);
   }
-  assert.equal(output.evidence.searchCategoriesDeclared, 8);
+  assert.equal(output.evidence.searchCategoriesDeclared, 9);
   assert.equal(output.evidence.containsUnindexedSubstringExpression, true);
   assert.equal(output.evidence.usesD1Batch, true);
   assert.equal(output.evidence.hasSearchAbortController, true);

@@ -25,15 +25,9 @@ import {
   type DogEvent,
   type PublicEventCard,
 } from "@/lib/events";
+import { publicEventTimeLabel } from "@/lib/event-card-date";
 import { publicLocationValue } from "@/lib/public-location";
 import styles from "./events-public.module.css";
-
-function eventTimeLabel(event: DogEvent) {
-  if (event.startTime && event.endTime) return event.startTime + " – " + event.endTime;
-  if (event.startTime) return event.startTime;
-  if (event.endTime) return "do " + event.endTime;
-  return null;
-}
 
 function eventLocationLines(event: DogEvent) {
   const raw = [
@@ -58,7 +52,7 @@ export function EventDetail({
   publicMap?: PublicEntityMapResult & PublicMapRuntime;
 }) {
   const dateStatus = eventDateStatus(event);
-  const timeLabel = eventTimeLabel(event);
+  const timeLabel = publicEventTimeLabel(event);
   const locationLines = eventLocationLines(event);
   const typeHref = eventTypePortalHref(event.eventType);
   const category = eventPortalCategory(event.eventType);

@@ -5,6 +5,8 @@ import test from "node:test";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import ts from "typescript";
+import { breedOriginFilterLabels } from "../lib/breed-origin-filter.ts";
+import { filterIndexedBreeds, indexBreedSearch } from "../lib/breed-browser-search.ts";
 
 const require = createRequire(import.meta.url);
 const source = readFileSync("components/breed-browser.tsx", "utf8");
@@ -30,8 +32,9 @@ new Function("require", "exports", "window", "document", compiled)(
     if (name === "react" || name === "react/jsx-runtime") return require(name);
     if (name === "@/lib/breed-browser-search")
       return {
-        indexBreedSearch: (breeds) => breeds,
-        filterIndexedBreeds: (breeds) => breeds,
+        indexBreedSearch: (breeds) =>
+          breeds.map((breed) => ({ origins: breedOriginFilterLabels(breed.origin), breed })),
+        filterIndexedBreeds: (breeds) => breeds.map((entry) => entry.breed),
         groupVisibleBreeds: (breeds, groups) => groups.map((group) => ({ group, breeds })),
       };
     if (name === "@/lib/breed-atlas")
@@ -63,32 +66,54 @@ new Function("require", "exports", "window", "document", compiled)(
   { querySelector: () => null },
 );
 
-test("origin choices retain the qualifiers that distinguish otherwise identical country labels", () => {
-  const origins = [
-    "Čína",
-    "Čína (patronát Veľká Británia)",
-    "Čína (patronát: Veľká Británia)",
-    "Čína; patronát nad štandardom FCI má Veľká Británia.",
-    "Tibet (Čína); patronát nad štandardom: FCI",
-    "Tibet (Čína); patronát nad štandardom: Veľká Británia",
-    "Tibet (Čína); patronát Veľká Británia",
-    "Tibet (Čína); rozvoj plemena v Číne, patronát Veľká Británia",
+test("atlas displays country choices and retains exact matching for old deep links", () => {
+  const selected = "Čína; patronát nad štandardom FCI má Veľká Británia.";
+  const breeds = [
+    { name: "Prvý pes", origin: selected },
+    { name: "Druhý pes", origin: "Čína (patronát Veľká Británia)" },
+    { name: "Tretí pes", origin: "Belgicko a Francúzsko" },
   ];
-  const selected = origins[3];
   const html = renderToStaticMarkup(
     React.createElement(exports.BreedBrowser, {
-      breeds: origins.map((origin, id) => ({ origin, id })),
+      breeds,
       groups: [],
       initialFilters: { query: "", fciGroup: "", fciSection: "", origin: selected },
     }),
   );
-  const options = [...html.matchAll(/<option value="([^"]+)"([^>]*)>([^<]+)<\/option>/g)].filter(
-    (match) => origins.includes(match[1]),
+  for (const name of ["Belgicko", "Čína", "Francúzsko"]) {
+    assert.ok(html.includes(`<option value="${name}">${name}</option>`), html);
+  }
+  assert.ok(
+    html.includes(`<option value="${selected}" selected="">Pôvod z uloženého odkazu</option>`),
   );
-  assert.equal(options.length, origins.length, html);
-  assert.equal(new Set(options.map((match) => match[3])).size, origins.length);
-  for (const [, value, , label] of options) assert.equal(label, value);
-  assert.match(options.find((match) => match[1] === selected)[2], /selected/);
+  assert.doesNotMatch(html, /<option value="Spojené kráľovstvo"/);
+
+  const filters = { query: "", group: "all", section: "", origin: "Čína" };
+  const indexed = indexBreedSearch(breeds);
+  assert.deepEqual(filterIndexedBreeds(indexed, filters), breeds.slice(0, 2));
+  assert.deepEqual(
+    filterIndexedBreeds(indexed, { ...filters, origin: selected }),
+    breeds.slice(0, 1),
+  );
+  assert.deepEqual(
+    filterIndexedBreeds(indexed, { ...filters, origin: "Francúzsko" }),
+    breeds.slice(2),
+  );
+});
+
+test("structured origin wins and legacy qualifiers do not become country choices", () => {
+  assert.deepEqual(breedOriginFilterLabels("Belgicko, Francúzsko", ["Belgicko", "Francúzsko"]), [
+    "Belgicko",
+    "Francúzsko",
+  ]);
+  assert.deepEqual(breedOriginFilterLabels("Belgicko, Francúzsko", ["Slovensko"]), ["Slovensko"]);
+  assert.deepEqual(breedOriginFilterLabels("Anglicko; plemeno sa ďalej rozvíjalo v Austrálii."), [
+    "Spojené kráľovstvo",
+  ]);
+  assert.deepEqual(breedOriginFilterLabels("Bosna a Hercegovina"), ["Bosna a Hercegovina"]);
+  assert.deepEqual(breedOriginFilterLabels("Portugalsko – ostrov São Miguel, Azory."), [
+    "Portugalsko",
+  ]);
 });
 
 test("atlas filter URL synchronization preserves deep links and skips identical URLs", () => {
