@@ -2,9 +2,12 @@
 
 import { useEffect, useState } from "react";
 import { AdminActionButton, AdminModalDialog } from "@/components/admin-interaction-system";
+import {formatArticleLocalDateTime,parseArticleLocalDateTime} from "@/lib/article-schedule-time";
 import type { RecordKind } from "@/lib/admin-record-lifecycle";
 
+type Publication={request:{requestedDate:string;token:string}|null;schedule:{scheduledAt:string;status:string}|null};
 type Preview={
+  notionPublication?:Publication|null;
   id:number; name:string; slug:string; category:string; status:string; published:boolean;
   notionLinked:boolean; notionPages:number; removalState:string|null; removalError:string|null;
   publicationSync?:string|null;publicationError?:string|null;
@@ -39,6 +42,9 @@ export function AdminRecordLifecycleActions({
   const [preview,setPreview]=useState<Preview|null>(null);
   const [mode,setMode]=useState<"unpublish"|"delete"|null>(null);
   const [pending,setPending]=useState(false);
+  const [publicationDate,setPublicationDate]=useState("");
+  const proposal=preview?.notionPublication?.request;
+  useEffect(()=>{const date=proposal?.requestedDate??"";setPublicationDate(date.includes("T")?formatArticleLocalDateTime(date):date);},[proposal?.token,proposal?.requestedDate]);
   const [message,setMessage]=useState("");
   const [error,setError]=useState("");
   const endpoint="/api/admin/record-lifecycle/"+encodeURIComponent(kind)+"/"+recordId;
@@ -113,7 +119,27 @@ export function AdminRecordLifecycleActions({
     }catch(e){setError(errorText(e instanceof Error?e.message:"LIFECYCLE_REQUEST_FAILED"));}
     finally{setPending(false);}
   }
+  async function decidePublication(approve:boolean){
+    if(!proposal||pending)return;
+    const [day,time]=publicationDate.split("T");
+    const scheduledAt=approve?parseArticleLocalDateTime(day,time??""):null;
+    if(approve&&!scheduledAt){setError("Vyberte platný dátum a čas publikovania.");return;}
+    setPending(true);setError("");
+    try{
+      const response=await fetch(endpoint,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({action:approve?"approve-notion-publication":"reject-notion-publication",token:proposal.token,scheduledAt})});
+      const result=await response.json() as {notionPublication?:Publication;error?:string};
+      if(!response.ok)throw Error(result.error??"V4_PUBLICATION_DECISION_FAILED");
+      setPreview(current=>current?{...current,notionPublication:result.notionPublication}:current);
+      setMessage(approve?"Termín publikovania schválený.":"Návrh publikovania zamietnutý.");
+    }catch(e){setError(errorText(e instanceof Error?e.message:"V4_PUBLICATION_DECISION_FAILED"));}finally{setPending(false);}
+  }
   return <div className="admin-record-lifecycle-actions" style={{display:"grid",gap:8,justifyItems:"start"}}>
+    {proposal&&<div role="status" style={{display:"grid",gap:8}}>
+      <strong>Notion navrhuje publikovanie: {proposal.requestedDate}</strong>
+      <label>Schváliť alebo upraviť termín <input type="datetime-local" value={publicationDate} onChange={event=>setPublicationDate(event.target.value)} disabled={disabled||pending}/></label>
+      <div style={{display:"flex",gap:8}}><AdminActionButton type="button" variant="primary" disabled={disabled||pending} onClick={()=>void decidePublication(true)}>Schváliť termín</AdminActionButton><AdminActionButton type="button" variant="secondary" disabled={disabled||pending} onClick={()=>void decidePublication(false)}>Zamietnuť návrh</AdminActionButton></div>
+    </div>}
+    {preview?.notionPublication?.schedule&&<p role="status">Schválený termín: {new Date(preview.notionPublication.schedule.scheduledAt).toLocaleString("sk-SK")} ({preview.notionPublication.schedule.status})</p>}
     <div style={{display:"flex",flexWrap:"wrap",gap:8}}>
       {visible&&<AdminActionButton type="button" variant="secondary" disabled={disabled||pending}
         onClick={()=>void open("unpublish")}>Stiahnuť z webu</AdminActionButton>}

@@ -478,7 +478,7 @@ const worker = {
         _ctx.waitUntil(runNotionWebhookInboxSweep({
           database: env.DB,
           process: event => dispatchNotionPageChange(event, env),
-          ...(env.NOTION_PROFILE_V4_ENABLED==="true"?{processAdminPush:async (job:import('../lib/notion-webhook-inbox').AdminProfilePush)=>(await import("../lib/notion-profile-v4-outbound")).processV4AdminPush(env,job)}:{}),
+          ...(env.NOTION_PROFILE_V4_ENABLED==="true"?{processAdminPush:async (job:import('../lib/notion-webhook-inbox').AdminProfilePush)=>(await import("../lib/notion-profile-v4-outbound")).processV4AdminPush(env,job),processPublication:async (job:import("../lib/notion-profile-v4-publication").PublicationJob)=>(await import("../lib/notion-profile-v4-publish")).processV4Publication(env,job)}:{}),
           limit: 8,
         }).then(summary => {
           console.info(JSON.stringify({ event: "notion_webhook_inbox_sweep", ...summary }));

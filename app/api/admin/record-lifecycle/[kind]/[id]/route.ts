@@ -36,7 +36,9 @@ export async function GET(_request:Request,context:Context) {
   try{
     if(!await lifecycleSchemaReady(db,target.kind))return json({error:target.kind==="eshops"?"LIFECYCLE_ESHOPS_SCHEMA_REQUIRED":"LIFECYCLE_MIGRATION_0164_REQUIRED"},503);
     const preview=await recordLifecyclePreview(db,bindings,target.kind,target.id);
-    return preview?json(preview):json({error:"RECORD_NOT_FOUND"},404);
+    if(!preview)return json({error:"RECORD_NOT_FOUND"},404);
+    if(bindings.NOTION_PROFILE_V4_ENABLED==="true"&&target.kind!=="articles")return json({...preview,notionPublication:await (await import("@/lib/notion-profile-v4-publication")).getV4Publication(db,target.kind,target.id)});
+    return json(preview);
   }catch(error){
     const code=message(error);
     return json({error:code},code==="NOTION_MAPPING_AMBIGUOUS"||code==="NOTION_MAPPING_INVALID"?409:503);
@@ -61,6 +63,11 @@ export async function POST(request:Request,context:Context) {
     if(!await lifecycleSchemaReady(db,target.kind))return json({error:target.kind==="eshops"?"LIFECYCLE_ESHOPS_SCHEMA_REQUIRED":"LIFECYCLE_MIGRATION_0164_REQUIRED"},503);
     const preview=await recordLifecyclePreview(db,bindings,target.kind,target.id);
     if(!preview)return json({error:"RECORD_NOT_FOUND"},404);
+    if(body.action==="approve-notion-publication"||body.action==="reject-notion-publication"){
+      if(bindings.NOTION_PROFILE_V4_ENABLED!=="true"||target.kind==="articles")return json({error:"V4_DISABLED"},409);
+      if(preview.removalState)return json({error:"RECORD_REMOVAL_IN_PROGRESS"},409);
+      return json({notionPublication:await (await import("@/lib/notion-profile-v4-publication")).decideV4Publication(db,target.kind,target.id,{token:body.token,approve:body.action==="approve-notion-publication",scheduledAt:body.scheduledAt,actor:auth.user!.email})});
+    }
     if(body.action==="unpublish") {
       const result=await unpublishRecord(db,bindings,target.kind,target.id);
       await invalidateRecordPublicCache(target.kind,preview.slug,preview.category,(env as unknown as {CF_VERSION_METADATA?:{id?:string}}).CF_VERSION_METADATA?.id);
