@@ -5,6 +5,9 @@ on:
     branches: [main]
     paths:
       - "drizzle/**"
+      - "lib/notion-profile-v4-*"
+      - "tests/notion-profile-v4-real-schema.test.mjs"
+      - "tests/notion-profile-v4-route-loader.mjs"
       - "db/**"
       - "tests/fixtures/adoption-sql-migration-fixture.mjs"
       - "scripts/check-migration-safety.mjs"
@@ -52,3 +55,6 @@ jobs:
         run: npm run test:migration-safety
       - name: Empty local D1 → full chain → current schema
         run: npm run db:validate-clean
+
+      - name: V4 mapped SQL writes and real Admin endpoint concurrency (local only)
+        run: node --experimental-strip-types --experimental-loader ./tests/notion-profile-v4-route-loader.mjs --test tests/notion-profile-v4-real-schema.test.mjs
