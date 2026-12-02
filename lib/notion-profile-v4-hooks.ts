@@ -17,7 +17,8 @@ function scopeFor(fields:readonly {adminFieldId:string;field:{adminKey?:string;o
  for(const key of ["payload","changes","controlledChanges","combinedAddress","pilotMetadataFields","filterPatch"]){
   const nested=body[key];visit(nested);
  }
- const dirty=Array.isArray(body.changedFieldKeys)?new Set(body.changedFieldKeys.filter(x=>typeof x==="string")):null;
+ const rawDirty=Array.isArray(body.changedFieldKeys)?body.changedFieldKeys:Array.isArray(body.eventEditorialChangedFields)?body.eventEditorialChangedFields:null;
+ const dirty=rawDirty?new Set(rawDirty.filter(x=>typeof x==="string")):null;
  const option=typeof body.optionId==="string"?body.optionId:null;
  return new Set(fields.filter(m=>{
   if(m.field.optionId)return m.field.optionId===option;
@@ -25,18 +26,20 @@ function scopeFor(fields:readonly {adminFieldId:string;field:{adminKey?:string;o
   const leaf=k.split(".").at(-1)??k;
   const rowKey=m.field.sql?.rowKey;
   const keyName=rowKey&&typeof rowKey==="object"&&!Array.isArray(rowKey)?(rowKey as Record<string,unknown>).field_key:undefined;
-  const exact=paths.has(k)||paths.has(leaf)||paths.has(m.adminFieldId)||
+  const exact=paths.has(k)||paths.has(m.adminFieldId)||
+    (k.startsWith("controlled.")||k.startsWith("location.")||k.startsWith("relations."))&&paths.has(leaf)||
     typeof keyName==="string"&&paths.has(keyName)||
     k.startsWith("location.")&&paths.has("combinedAddress."+leaf)||
     k.startsWith("filter.")&&(paths.has(k.slice(7))||paths.has("filterPatch.updates."+k.slice(7)))||
     k==="image"&&(paths.has("imageUrl")||paths.has("imageKey"))||
+    k==="imageUrl"&&(body.clearMainImage===true||body.mainImageAction==="clear")||
     k==="galleryUrls"&&paths.has("gallery")||
     k==="controlled.fciGroupSelect"&&paths.has("fciGroup")||
     k==="controlled.fciSectionSelect"&&paths.has("fciSectionNumber")||
     k==="controlled.sizeSelect"&&paths.has("size")||
-    body.field===k||body.field===leaf;
+    body.field===k;
   if(!exact)return false;
-  if(dirty&&!(k.startsWith("controlled.")||k.startsWith("editorial.")||k.startsWith("fciStandard.")))return dirty.has(k)||dirty.has(leaf);
+  if(dirty&&!(k.startsWith("controlled.")||k.startsWith("editorial.")||k.startsWith("fciStandard.")))return dirty.has(k)||dirty.has(m.adminFieldId);
   return true;
  }).map(m=>m.adminFieldId));
 }
