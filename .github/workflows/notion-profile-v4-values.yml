@@ -4,9 +4,7 @@ on:
     paths:
       - 'lib/notion-profile-v4-*'
       - 'tests/notion-profile-v4-sync.test.mjs'
-      - 'tests/notion-profile-v4-initialization.test.mjs'
-      - 'scripts/notion-profile-v4-prepare-observations.mjs'
-      - 'drizzle/0188_notion_profile_v4_observations.sql'
+      - 'drizzle/0188_notion_profile_v4_service_columns.sql'
       - 'app/api/admin/**'
       - 'lib/notion-webhook-dispatch.ts'
       - 'tests/notion-profile-v4-values.test.mjs'
@@ -24,4 +22,4 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: node --test tests/notion-profile-v4-values.test.mjs tests/notion-profile-v4-sync.test.mjs tests/notion-profile-v4-initialization.test.mjs
+      - run: node --test tests/notion-profile-v4-values.test.mjs tests/notion-profile-v4-sync.test.mjs

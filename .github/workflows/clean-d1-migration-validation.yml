@@ -56,5 +56,5 @@ jobs:
       - name: Empty local D1 → full chain → current schema
         run: npm run db:validate-clean
 
-      - name: V4 mapped SQL writes and real Admin endpoint concurrency (local only)
+      - name: V4 complete profile saves through canonical Admin writers (local only)
         run: node --experimental-strip-types --experimental-loader ./tests/notion-profile-v4-route-loader.mjs --test tests/notion-profile-v4-real-schema.test.mjs

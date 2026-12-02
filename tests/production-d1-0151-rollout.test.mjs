@@ -78,7 +78,7 @@ test("0151 is approved only by pinned SHA and protected canonical DB identity", 
     "0185_notion_v3_discovery_cursor.sql",
     "0186_admin_media_library.sql",
     "0187_facebook_image_galleries.sql",
-    "0188_notion_profile_v4_observations.sql",
+    "0188_notion_profile_v4_service_columns.sql",
   ]);
   assert.ok(!SUPPORTED_PRODUCTION_TARGETS.includes("0158_admin_directory_list_indexes.sql"));
   assert.ok(!SUPPORTED_PRODUCTION_TARGETS.includes("0177_profile_review_verification_settings.sql"));

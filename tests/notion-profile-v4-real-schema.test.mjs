@@ -18,7 +18,7 @@ function localDatabase(){
  const root='.tmp/clean-d1/state';
  for(const file of readdirSync(root,{recursive:true}).filter(s=>s.endsWith('.sqlite'))){
   const db=new DatabaseSync(join(root,file));
-  if(db.prepare("SELECT COUNT(*) n FROM sqlite_master WHERE type='table' AND name IN ('managed_breeds','notion_profile_v4_observed')").get().n===2)return db;
+  if(db.prepare("SELECT COUNT(*) n FROM sqlite_master WHERE type='table' AND name IN ('managed_breeds','notion_profile_v4_service_columns')").get().n===2)return db;
   db.close();
  }
  throw Error('Fresh local migrated D1 SQLite not found; run db:validate-clean first');

@@ -60,8 +60,6 @@ export async function dispatchNotionPageChange(event: WebhookEvent, bindings: We
     if (page.archived || page.in_trash) return "ignored";
     const result=await v4.pullNotion(page,event);
     if (!result || ("ignored" in result && result.ignored)) return "ignored";
-    if ("errors" in result && result.errors?.length) return "review-required";
-    if ("missingBaseline" in result && result.missingBaseline) return "deferred";
     return "processed";
   }
   if (!sameSource(sourceId, bindings.NOTION_ARTICLES_DATA_SOURCE_ID) &&
