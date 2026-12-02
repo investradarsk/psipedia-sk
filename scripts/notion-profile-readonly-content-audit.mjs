@@ -1,8 +1,11 @@
-// Independent production reconciliation. No import/sync module is imported.
+// Independent read-only reconciliation using the pure V4 field codecs and read-only D1 reader.
 // Only Notion read endpoints and fixed, parameterized D1 SELECTs are reachable.
 import { readFileSync, mkdirSync, writeFileSync, appendFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import assert from 'node:assert/strict';
+import { buildProfileContract, equivalentProfileValue } from '../lib/notion-profile-v4-values.mjs';
+import { readProfileValues } from '../lib/notion-profile-v4-d1.mjs';
+import { defaultHelpActionLabel } from '../lib/help.ts';
 
 const read = p => JSON.parse(readFileSync(new URL('../'+p,import.meta.url),'utf8'));
 const own = (o,k) => Object.hasOwn(o,k);
@@ -58,6 +61,7 @@ function contract(){
   if(Object.keys(agendas).length!==8||final.canonicalMappings.length!==471||
     new Set(final.canonicalMappings.map(m=>m.adminFieldId)).size!==471)fail('INVALID_CANONICAL_MAPPING_COUNT');
   const categoryOptions=final.canonicalMappings.find(m=>m.adminFieldId==='directory.category')?.options;
+  const v4Fields=new Map(buildProfileContract(cat,final,snapshot).map(m=>[m.adminFieldId,m]));
   for(const a of Object.values(agendas)){
     const old=snapshot.agendas.find(s=>key(s.agenda)===a.agenda);
     if(!old||old.dataSourceId!==a.dataSourceId||norm(old.identityPropertyId)!==norm(a.identityPropertyId)||
@@ -81,7 +85,7 @@ function contract(){
       });
     }
     if(['select','multi_select'].includes(m.actualType)&&!options?.length)fail('MISSING_EXISTING_OPTIONS');
-    a.fields.push({...m,f,options,exception:exception(m,f)});
+    a.fields.push({...m,f,options,v4:v4Fields.get(m.adminFieldId),exception:exception(m,f)});
   }
   for(const a of Object.values(agendas)){
     if(a.fields.length!==COUNTS[a.agenda]||new Set(a.fields.map(m=>norm(m.notionPropertyId))).size!==a.fields.length)fail('AGENDA_MAPPING_COUNT_OR_DUPLICATE');
@@ -215,6 +219,10 @@ function tableSpecs(a){
     specs.set(s.table,cols);
   };
   a.fields.forEach(m=>add(m.f));
+  if(a.agenda==='directory'){
+    const focus=a.fields.find(m=>m.adminFieldId==='directory.focus');
+    if(focus)add({sql:{...focus.f.sql,table:'directory_profile_public_facts',column:'value_text'}});
+  }
   a.unmapped.forEach(m=>add(m.f));
   a.technicalValues.forEach(f=>add({sql:{table:f.table,column:f.column}}));
   // Root row is also needed for the name and current category; all other columns are from catalog.
@@ -387,11 +395,25 @@ function equivalent(m,d,n){
 }
 const errorCode=e=>/^[A-Z][A-Z0-9_]{2,100}$/.test(e?.message??'')?e.message:'READ_OR_DECODE_FAILED';
 const titleOf=page=>{try{return text(Object.values(page.properties).find(p=>p.type==='title').title);}catch{return null;}};
-const stats=()=>({expectedValues:0,compared:0,matched:0,different:0,unverifiable:0,agreementPercent:null});
-const sumStats=(agendas,kind)=>{const s=stats();for(const a of agendas)if(a[kind])for(const k of ['expectedValues','compared','matched','different','unverifiable'])s[k]+=a[kind][k];return finalize(s);};
+// Reuse the production read-only D1 reader against the already scanned rows. No SQL or network writes.
+function snapshotDb(tables,profileId){
+  return {prepare(sql){
+    const match=/^SELECT \* FROM "([a-z_]+)" WHERE "([a-z_]+)"=\?$/.exec(sql);
+    if(!match||OWNERS[match[1]]!==match[2])fail('UNEXPECTED_V4_READ_QUERY');
+    return {bind(id){if(id!==profileId)fail('UNEXPECTED_V4_READ_ID');return {table:match[1]};}};
+  },async batch(statements){return statements.map(({table})=>{
+    const t=tables.get(table);if(!t||t.error)fail(t?.error??'D1_TABLE_NOT_READ');
+    return {results:t.data.get(profileId)??[]};
+  });}};
+}
+function classify(m,admin,p,ctx,priorMatch){
+  return equivalentProfileValue(m.v4,admin,p,ctx)?(priorMatch?'matchedDirect':'matchedNormalized'):'different';
+}
+const stats=()=>({expectedValues:0,compared:0,matched:0,matchedDirect:0,matchedNormalized:0,different:0,normalizationErrors:0,unverifiable:0,agreementPercent:null});
+const sumStats=(agendas,kind)=>{const s=stats();for(const a of agendas)if(a[kind])for(const k of ['expectedValues','compared','matched','matchedDirect','matchedNormalized','different','normalizationErrors','unverifiable'])s[k]+=a[kind][k];return finalize(s);};
 const reasonCounts=rows=>{const counts={};for(const r of rows)for(const reason of r.reasons??[r.reason??'UNKNOWN'])counts[reason]=(counts[reason]??0)+1;return counts;};
 function finalize(s){
-  if(s.compared)s.agreementPercent=s.unverifiable&&s.matched===s.compared?null:Math.floor(s.matched/s.compared*1000000)/10000;
+  if(s.compared)s.agreementPercent=(s.unverifiable||s.normalizationErrors)&&s.matched===s.compared?null:Math.floor(s.matched/s.compared*1000000)/10000;
   return s;
 }
 function entry(a,p,m){return {agenda:a.agenda,id:p.id,name:titleOf(p.page),notionPageId:p.page.id,fieldId:m.adminFieldId,fieldName:m.name,notionPropertyId:m.notionPropertyId,d1Table:m.f.sql.table,d1Column:m.f.sql.column};}
@@ -400,6 +422,18 @@ function selfTest(){
   const c=contract();
   assert.equal(Object.values(c).reduce((n,a)=>n+a.fields.length,0),471);
   const svc=c.directory.fields.find(m=>m.f.sql.table==='service_profile_option_choices');
+  const energy=c.breeds.fields.find(m=>m.adminFieldId==='breeds.energy');
+  const image=c.breeds.fields.find(m=>m.adminFieldId==='breeds.imageUrl');
+  const sex=c.adoptions.fields.find(m=>m.adminFieldId==='adoptions.sex');
+  const age=c.adoptions.fields.find(m=>m.adminFieldId==='adoptions.approximateAgeMonths');
+  assert.equal(classify(energy,0,{number:null},{},false),'matchedNormalized');
+  assert.equal(classify(energy,3,{number:3},{},true),'matchedDirect');
+  assert.equal(classify(energy,3,{number:null},{},false),'different');
+  assert.equal(classify(image,'/media/test.jpg',{url:'https://psipedia.sk/media/test.jpg'},{},false),'matchedNormalized');
+  assert.equal(classify(sex,'UNKNOWN',{select:null},{},false),'matchedNormalized');
+  assert.equal(classify(age,0,{number:null},{},false),'different');
+  assert.throws(()=>classify(image,'not a URL',{url:null},{},false));
+  assert.equal(classify(svc,null,{select:null},{},true),'matchedDirect');
   assert.equal(equivalent(svc,null,'no'),false);assert.equal(equivalent(svc,null,null),true);
   assert.throws(()=>rawD1(svc.f,new Map([[svc.f.sql.table,{data:new Map([[1,[{option_id:svc.f.sql.rowKey.option_id,choice:null}]]])}]]),1));
   assert.equal(equivalent({actualType:'number',f:{sql:{}}},0,null),false);
@@ -422,7 +456,7 @@ async function run(){
   const out='notion-profile-audit-report';mkdirSync(out,{recursive:true});
   const report={status:'INCOMPLETE',readOnly:true,startedAt:new Date().toISOString(),commit:process.env.GITHUB_SHA??null,
     scope:'Active queryable Notion pages and positive canonical D1 IDs. Independent live reads; not a cross-system atomic snapshot. No writes. No articles.',
-    agendas:[],differences:[],unverifiable:[],exceptionDifferences:[],exceptionUnverifiable:[],unmappedExceptions:[],errors:[]};
+    agendas:[],differences:[],unverifiable:[],exceptionDifferences:[],exceptionUnverifiable:[],normalizationErrors:[],unmappedExceptions:[],errors:[]};
   const save=()=>{
     report.finishedAt=new Date().toISOString();
     writeFileSync(out+'/report.json',JSON.stringify(report,null,2)+'\n');
@@ -437,9 +471,18 @@ async function run(){
         '', '## Identity', '', '| Agenda | Iba D1 | Iba Notion (platné ID) | Bez ID | Neplatné ID | Nekanonické ID | Duplicitné ID |', '|---|---:|---:|---:|---:|---:|---:|',
         ...report.agendas.map(a=>'| '+[a.agenda,...['d1Only','notionOnly','missing','invalid','noncanonical','duplicates'].map(k=>a.identities?.[k]?.length??'?')].join(' | ')+' |'), '', 'Dôvody neoveriteľných obsahových hodnôt: '+JSON.stringify(report.unverifiableReasons??{}), '', 'Dôvody neoveriteľných mapovaných výnimiek: '+JSON.stringify(report.exceptionUnverifiableReasons??{}));
     }
+    summary.push('', '## Klasifikácia podľa V4', '', 'Priama zhoda = pôvodný audit aj V4 súhlasia (pôvodný audit už dekóduje typy); normalizovaná zhoda = V4 súhlasí, pôvodný audit nie. Chyby normalizácie a chyby čítania sú samostatné.', '', '| Agenda | Rozsah | Priama zhoda | Po normalizácii V4 | Skutočný rozdiel | Chyba normalizácie | Neoveriteľné čítanie |', '|---|---|---:|---:|---:|---:|---:|',
+      ...[...report.agendas,...(report.totals?[{agenda:'SPOLU',...report.totals}]:[])].flatMap(a=>['content','exceptions'].map(k=>'| '+[a.agenda,k,a[k].matchedDirect,a[k].matchedNormalized,a[k].different,a[k].normalizationErrors,a[k].unverifiable].join(' | ')+' |')));
+    const summaryOnly=summary.join('\n')+'\n';
+    const safeEntry=e=>({agenda:e.agenda,id:e.id,fieldId:e.fieldId,fieldName:e.fieldName});
+    const safeRows=[...report.differences,...report.exceptionDifferences];
+    summary.push('', '## Skutočné rozdiely (bez hodnôt)', '', '| Agenda | Psipedia ID | Pole |', '|---|---:|---|', ...safeRows.map(e=>'| '+[e.agenda,e.id,e.fieldName.replaceAll('|','\\|')].join(' | ')+' |'));
+    summary.push('', '## Chyby normalizácie (bez hodnôt)', '', '| Agenda | Psipedia ID | Pole |', '|---|---:|---|', ...report.normalizationErrors.map(e=>'| '+[e.agenda,e.id,e.fieldName.replaceAll('|','\\|')].join(' | ')+' |'));
+    for(const e of safeRows)console.log('AUDIT_DIFFERENCE '+JSON.stringify(safeEntry(e)));
+    for(const e of report.normalizationErrors)console.log('AUDIT_NORMALIZATION_ERROR '+JSON.stringify(safeEntry(e)));
     const md=summary.join('\n')+'\n';
     writeFileSync(out+'/summary.md',md);
-    if(process.env.GITHUB_STEP_SUMMARY)appendFileSync(process.env.GITHUB_STEP_SUMMARY,md);
+    if(process.env.GITHUB_STEP_SUMMARY)appendFileSync(process.env.GITHUB_STEP_SUMMARY,summaryOnly);
   };
   try{
     if(process.env.GITHUB_EVENT_NAME!=='workflow_dispatch'||process.env.GITHUB_REF!=='refs/heads/main'||process.env.GITHUB_REPOSITORY!=='investradarsk/psipedia-sk')fail('MANUAL_MAIN_ONLY');
@@ -470,7 +513,8 @@ async function run(){
       if(root?.data&&(ids.some(id=>!root.data.has(id))||[...root.data.keys()].some(id=>id>0&&!ids.includes(id))))report.errors.push({agenda:s.agenda,reason:'D1_ROOT_CHANGED_DURING_READ'});
       const propMap=page=>new Map(Object.values(page.properties).map(p=>[norm(p.id),p]));
       for(const pair of pairs){
-        const props=propMap(pair.page);
+        const props=propMap(pair.page),db=snapshotDb(tables,pair.id);
+        const ctx={helpCategory:root?.data?.get(pair.id)?.[0]?.category,defaultHelpActionLabel,pageToId:(agenda,pageId)=>{const target=relationIndex.get(pageId);return target?.agenda===agenda?target.id:undefined;}};
         for(const m of a.fields){
           const stat=m.exception?s.exceptions:s.content;
           const bad=m.exception?report.exceptionUnverifiable:report.unverifiable;
@@ -479,15 +523,30 @@ async function run(){
           const v3=m.f.sql.table==='service_profile_option_choices'?s.serviceV3:null;
           if(v3)v3.expectedValues++;
           const e=entry(a,pair,m);
-          let dr,nr,dv,nv;const reasons=[];
-          try{dr=rawD1(m.f,tables,pair.id);dv=d1Value(m,dr);}catch(x){reasons.push('D1:'+errorCode(x));}
-          try{const p=await fullProperty(api,pair.page,props.get(norm(m.notionPropertyId)));nr=rawNotion(p);nv=notionValue(m,p,relationIndex);}catch(x){reasons.push('Notion:'+errorCode(x));}
+          let dr,nr,p,admin,priorMatch=false;const reasons=[];
+          // Keep the earlier audit's comparator only as a baseline for classification;
+          // it does not determine the V4 result or suppress codec errors.
+          try{p=await fullProperty(api,pair.page,props.get(norm(m.notionPropertyId)));}catch(x){reasons.push('Notion:'+errorCode(x));}
+          if(!p)reasons.push('NOTION_PROPERTY_NOT_READ');
+          const needed=[a.d1Table,m.f.sql.table,...(m.adminFieldId==='directory.focus'&&ctx.helpCategory==='kynologicke-kluby'?['directory_profile_public_facts']:[])];
+          for(const table of new Set(needed))if(!tables.has(table)||tables.get(table).error)reasons.push('D1_TABLE_NOT_READ');
           if(reasons.length){
-            stat.unverifiable++;if(v3)v3.unverifiable++;bad.push({...e,d1:dr??null,notion:nr??null,d1Read:dr!==undefined,notionRead:nr!==undefined,reasons});continue;
+            stat.unverifiable++;if(v3)v3.unverifiable++;bad.push({...e,reasons});continue;
+          }
+          try{dr=rawD1(m.f,tables,pair.id);nr=rawNotion(p);priorMatch=equivalent(m,d1Value(m,dr),notionValue(m,p,relationIndex));}catch{/* V4 is authoritative; old baseline may reject an otherwise valid field. */}
+          let result;
+          try{
+            const snapshot=await readProfileValues(db,a.agenda,pair.id,[m.v4]);
+            admin=snapshot.values[m.adminFieldId];
+            result=classify(m,admin,p,ctx,priorMatch);
+          }catch(x){
+            stat.normalizationErrors++;if(v3)v3.normalizationErrors++;
+            report.normalizationErrors.push({...e,reason:errorCode(x),d1:dr??null,notion:nr??null,admin:admin??null,notionProperty:p});continue;
           }
           stat.compared++;if(v3)v3.compared++;
-          if(equivalent(m,dv,nv)){stat.matched++;if(v3)v3.matched++;continue;}
-          stat.different++;if(v3)v3.different++;dif.push({...e,d1:dr,notion:nr,d1Comparable:dv,notionComparable:nv});
+          stat[result]++;if(v3)v3[result]++;
+          if(result!=='different'){stat.matched++;if(v3)v3.matched++;continue;}
+          dif.push({...e,d1:dr??null,notion:nr??null,admin,notionProperty:p,priorMatch});
         }
         // Unmapped exceptions are intentionally not guessed or counted as content discrepancies.
         for(const {f,candidates} of a.unmapped){
@@ -515,19 +574,20 @@ async function run(){
         }
       }
       finalize(s.content);finalize(s.exceptions);finalize(s.serviceV3);
-      s.coverage=s.content.unverifiable?'INCOMPLETE':'COMPARED';
+      s.coverage=(s.content.unverifiable||s.exceptions.unverifiable||s.content.normalizationErrors||s.exceptions.normalizationErrors)?'INCOMPLETE':'COMPARED';
       console.log('AUDIT_COUNTS '+JSON.stringify({agenda:s.agenda,d1:s.d1Records,notion:s.notionRecords,paired:s.paired,content:s.content,exceptions:s.exceptions}));
     }
     report.totals={content:sumStats(report.agendas,'content'),exceptions:sumStats(report.agendas,'exceptions'),serviceV3:sumStats(report.agendas,'serviceV3'),unmappedExceptions:report.unmappedExceptions.length};
     report.unverifiableReasons=reasonCounts(report.unverifiable);
     report.exceptionUnverifiableReasons=reasonCounts(report.exceptionUnverifiable);
     const identityAmbiguity=report.agendas.some(a=>a.identities?.duplicates.length||a.identities?.invalid.length||a.identities?.noncanonical.length);
-    const incomplete=report.errors.length||loaded.length!==8||identityAmbiguity||report.totals.content.unverifiable||!report.totals.content.compared||report.agendas.some(a=>!a.paired);
+    const incomplete=report.errors.length||loaded.length!==8||identityAmbiguity||report.totals.content.unverifiable||report.totals.exceptions.unverifiable||report.totals.content.normalizationErrors||report.totals.exceptions.normalizationErrors||!report.totals.content.compared||report.agendas.some(a=>!a.paired);
     if(incomplete){
       report.status='INCOMPLETE';
       if(report.totals.content.agreementPercent===100)report.totals.content.agreementPercent=null;
       process.exitCode=1;
-    }else report.status=report.totals.content.different?'CONTENT_DIFFERENCES':'MAPPED_CONTENT_MATCH';
+    }else report.status=report.totals.content.different||report.totals.exceptions.different?'MAPPED_DIFFERENCES':'MAPPED_CONTENT_MATCH';
+    console.log('AUDIT_V4_TOTALS '+JSON.stringify(report.totals));
     // Even mapped content agreement does not imply exception agreement or identical databases.
     report.completeAllValues=report.status==='MAPPED_CONTENT_MATCH'&&!report.totals.exceptions.different&&!report.totals.exceptions.unverifiable&&!report.unmappedExceptions.length&&report.agendas.every(a=>Object.values(a.identities).every(v=>!v.length));
   }catch(e){report.errors.push({reason:errorCode(e)});process.exitCode=1;}
