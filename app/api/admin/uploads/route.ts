@@ -1,5 +1,5 @@
 import { env } from "cloudflare:workers";
-import { adminMediaIdentity, registerAdminMediaObject, mediaContentHash } from "@/lib/admin-media-library";
+import { adminMediaIdentity, registerUploadedAdminMedia, mediaContentHash } from "@/lib/admin-media-library";
 import { requireAdminMutation, unauthorizedAdminResponse } from "@/lib/admin-auth";
 
 import { facebookImageDb, requireFacebookImageSchema, FacebookImageSchemaUnavailable } from "@/lib/facebook-image-store";
@@ -33,17 +33,13 @@ export async function POST(request: Request) {
       try{
         const match=await db.prepare("SELECT object_key,filename FROM admin_media_library_items WHERE sha256=? AND byte_size=? AND archived_at IS NULL AND mime_type=? ORDER BY uploaded_at,object_key LIMIT 1").bind(sha256,body.byteLength,actualType).first<{object_key:string;filename:string}>();
         if(match&&adminMediaIdentity(match.object_key)&&await bucket.head(match.object_key))
-          return Response.json({imageUrl:"/media/"+match.object_key,imageKey:match.object_key,filename:match.filename,storedBytes:body.byteLength,reused:true},{status:200});
+          return Response.json({imageUrl:"/media/"+match.object_key,imageKey:match.object_key,filename:match.filename,storedBytes:body.byteLength,reused:true,catalogueRegistered:true},{status:200});
       }catch{console.warn("admin_media_dedup_lookup_deferred");}
     }
     const extension = ALLOWED_TYPES.get(actualType)!; const originalName = safeFileName(request.headers.get("x-file-name")); const year = new Date().getUTCFullYear(); const key = `${folder}/${year}/${crypto.randomUUID()}.${extension}`;
     await bucket.put(key, body, { httpMetadata: { contentType: actualType, cacheControl: "public, max-age=31536000, immutable" }, customMetadata: { uploadedBy: user.email, originalName, sha256 } });
-    // Catalogue is additive: never break existing uploads before migration or
-    // on a transient D1 failure. The inventory can reconcile a missed entry.
-    if (db) {
-      try { const identity = adminMediaIdentity(key); if (identity) await registerAdminMediaObject(db, {...identity, filename:originalName, size:body.byteLength, uploadedAt:new Date().toISOString(),sha256}); }
-      catch { console.warn("admin_media_catalogue_registration_deferred"); }
-    }
-    return Response.json({ imageUrl: `/media/${key}`, imageKey: key, filename: originalName, storedBytes: body.byteLength }, { status: 201 });
+    // Reconcile catalogue and native gallery immediately without writing R2 again.
+    const catalogueRegistered=await registerUploadedAdminMedia(db,bucket,key);
+    return Response.json({ imageUrl: `/media/${key}`, imageKey: key, filename: originalName, storedBytes: body.byteLength, catalogueRegistered }, { status: 201 });
   } catch (error) { if (error instanceof FacebookImageSchemaUnavailable) return Response.json({error:error.message},{status:503}); return Response.json({ error: error instanceof Error ? error.message : "Obrázok sa nepodarilo nahrať." }, { status: 500 }); }
 }

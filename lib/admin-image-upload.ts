@@ -14,6 +14,7 @@ export type AdminImageUpload = {
   storedBytes: number;
   optimized: boolean;
   reused?: boolean;
+  catalogueRegistered?: boolean;
 };
 
 function formatMegabytes(bytes: number) {
@@ -80,11 +81,20 @@ export async function uploadAdminImage(file: AdminImageInput, folder: AdminImage
     if (response.status === 413) throw new Error("Obrázok je príliš veľký. Maximum je 8 MB.");
     throw new Error(data.error || "Obrázok sa nepodarilo nahrať.");
   }
-  return { imageUrl: data.imageUrl, imageKey: data.imageKey, filename: data.filename || uploadFile.name, originalBytes, storedBytes: data.storedBytes || uploadFile.size, optimized: uploadFile.size < originalBytes };
+  let catalogueRegistered=data.catalogueRegistered;
+  if(catalogueRegistered===false){
+    // Repair only the catalogue entry, not the uploaded image.
+    try{
+      const registration=await fetch("/api/admin/media-library",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({action:"register",key:data.imageKey})});
+      catalogueRegistered=registration.ok;
+    }catch{catalogueRegistered=false;}
+  }
+  return { imageUrl: data.imageUrl, imageKey: data.imageKey, filename: data.filename || uploadFile.name, originalBytes, storedBytes: data.storedBytes || uploadFile.size, optimized: uploadFile.size < originalBytes, catalogueRegistered };
 }
 
 export function adminImageUploadMessage(result: AdminImageUpload, nextStep: string) {
   if (result.reused) return `Obrázok bol vybraný z knižnice. ${nextStep}`;
   const optimization = result.optimized ? ` Optimalizovaný z ${formatMegabytes(result.originalBytes)} na ${formatMegabytes(result.storedBytes)}.` : "";
-  return `Obrázok je nahratý.${optimization} ${nextStep}`;
+  const catalogueNotice=result.catalogueRegistered===false?" Uložený v R2, ale evidencia v knižnici zatiaľ zlyhala. Obnov ju importom z R2.":"";
+  return `Obrázok je nahratý.${optimization}${catalogueNotice} ${nextStep}`;
 }
