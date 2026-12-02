@@ -9,7 +9,7 @@ function runChecks(c,m,s,api){
  const eq=(a,b,msg)=>{if(JSON.stringify(a)!==JSON.stringify(b))throw Error(msg+": "+JSON.stringify(a)+" != "+JSON.stringify(b));};
  const yes=(v,msg)=>{if(!v)throw Error(msg);};
  const rejects=(fn,msg)=>{let failed=false;try{fn()}catch{failed=true;}yes(failed,msg);};
- const contract=buildProfileContract(c,m,s), byId=id=>contract.find(x=>x.adminFieldId===id), ctx={idToPage:(_a,id)=>"00000000-0000-0000-0000-"+String(id).padStart(12,"0"),pageToId:(_a,id)=>Number(id.slice(-12))};
+ const contract=buildProfileContract(c,m,s), byId=id=>contract.find(x=>x.adminFieldId===id), ctx={idToPage:(_a,id)=>"00000000-0000-0000-0000-"+String(id).padStart(12,"0"),pageToId:(_a,id)=>Number(id.slice(-12)),helpCategory:"zbierky",defaultHelpActionLabel:category=>category==="zbierky"?"Prispieť":null};
  eq(contract.length,471,"count");eq(new Set(contract.map(x=>x.agenda)).size,8,"agendas");eq(serviceBindings(contract).length,163,"services");
  const failures=[];let passed=0,optionCases=0;
  for(const f of contract){
