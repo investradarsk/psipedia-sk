@@ -1,0 +1,142 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {DatabaseSync} from 'node:sqlite';
+import {buildProfileContract,encodeNotion,notionToAdmin as notionToAdminForTest} from '../lib/notion-profile-v4-values.mjs';
+import {pushProfile,pullProfile,propertyId} from '../lib/notion-profile-v4-sync.mjs';
+import {createV4Runtime} from '../lib/notion-profile-v4-ports.mjs';
+const read=p=>JSON.parse(readFileSync(new URL('../docs/'+p,import.meta.url),'utf8'));
+const catalog=read('notion-profile-field-catalog-v4.json'),mapping=read('notion-profile-v4-step-4-mapping.json'),snapshot=read('notion-profile-sync-v4-step-3-schema-snapshot.json');
+const contract=buildProfileContract(catalog,mapping,snapshot);
+const field=id=>contract.find(m=>m.adminFieldId===id);
+const names={directory:['directory.name','directory.excerpt'],breeds:['breeds.name','breeds.intro'],events:['events.title','events.excerpt'],adoptions:['adoptions.name','adoptions.shortDescription'],'lost-found':['lost-found.dogName','lost-found.shortDescription'],organizations:['organizations.name','organizations.shortDescription'],'other-help':['other-help.title','other-help.excerpt'],eshops:['eshops.name','eshops.description']};
+function fixture(fields,initial){
+ const admin={...initial},remote={},writes=[],patches=[],page={id:'test'};
+ for(const m of fields)remote[m.notionPropertyId]=encodeNotion(m,admin[m.adminFieldId]);
+ const port={
+  readProperty:async(_page,m)=>structuredClone(remote[m.notionPropertyId]),
+  patchPage:async(_page,p)=>{patches.push(Object.keys(p));Object.assign(remote,structuredClone(p));},
+  writeFields:async delta=>{writes.push(delta.map(x=>x.mapping.adminFieldId));for(const x of delta)admin[x.mapping.adminFieldId]=x.value;},
+ };
+ return {admin,writes,patches,remote,edit:(m,v)=>{remote[m.notionPropertyId]=encodeNotion(m,v);},
+ push:()=>pushProfile({fields,adminValues:admin,page,port}),pull:()=>pullProfile({fields,adminValues:admin,page,port})};
+}
+for(const [agenda,ids] of Object.entries(names))test(agenda+' whole profile both directions; equal echo is a no-op',async()=>{
+ const [a,b]=ids.map(field),f=fixture([a,b],{[ids[0]]:'Pôvodný',[ids[1]]:'Text'});
+ f.admin[ids[0]]='Admin';assert.equal((await f.push()).written,2);
+ assert.deepEqual(f.patches[0],[a.notionPropertyId,b.notionPropertyId]);
+ assert.equal((await f.pull()).written,0);
+ f.edit(a,'Notion');f.edit(b,'');assert.equal((await f.pull()).written,2);
+ assert.deepEqual(f.writes[0],ids);assert.equal(f.admin[ids[1]],'');
+ assert.equal((await f.push()).written,0);assert.equal((await f.pull()).written,0);
+});
+test('whole profile is validated before any Admin save',async()=>{
+ const a=field('directory.name'),b=field('directory.excerpt'),f=fixture([a,b],{[a.adminFieldId]:'Old',[b.adminFieldId]:'Text'});
+ f.edit(b,'Changed');f.remote[a.notionPropertyId]={title:[]};
+ await assert.rejects(f.pull());assert.equal(f.writes.length,0);
+});
+function sqlitePort(){
+ const sqlite=new DatabaseSync(':memory:');
+ const db={prepare(sql){const stmt=sqlite.prepare(sql);const make=args=>({
+  all:async()=>({results:stmt.all(...args)}),first:async()=>stmt.get(...args)??null,
+  run:async()=>stmt.run(...args),exec:()=>/^\s*SELECT/i.test(sql)?{results:stmt.all(...args)}:{results:[],meta:stmt.run(...args)}
+ });return {...make([]),bind:(...args)=>make(args)};},async batch(stmts){sqlite.exec('BEGIN');try{const results=stmts.map(s=>s.exec());sqlite.exec('COMMIT');return results;}catch(e){sqlite.exec('ROLLBACK');throw e;}}};
+ return {sqlite,db};
+}
+test('runtime uses persisted service mapping, Notion API schema patch and never duplicates a column',async()=>{
+ const {sqlite,db}=sqlitePort();
+ sqlite.exec(readFileSync(new URL('../drizzle/0188_notion_profile_v4_service_columns.sql',import.meta.url),'utf8'));
+ const base=contract.filter(m=>m.field.optionId),properties=Object.fromEntries(base.map(m=>[m.name,{id:m.notionPropertyId,type:'select',select:{options:m.options.map(o=>({id:o.id,name:o.name}))}}]));
+ let definitions=base.map(m=>({id:m.field.optionId,label:m.name,categories:m.field.categories??['veterinari'],status:'ACTIVE'}));
+ const newId='svc.admin.new',newColumn='new-column-id';let creates=0,renames=0;
+ const request=async(_path,method,body)=>{
+  if(method==='PATCH'){
+   const [key,p]=Object.entries(body.properties)[0];
+   if(p.select){assert.ok(!properties[key]);properties[key]={id:newColumn,type:'select',select:{options:p.select.options.map((o,i)=>({...o,id:'option-'+i}))}};creates++;}
+   else{const name=Object.keys(properties).find(k=>propertyId(properties[k].id)===propertyId(key));assert.ok(name);properties[p.name]=properties[name];delete properties[name];renames++;}
+  }
+  return {properties};
+ };
+ const runtime=()=>createV4Runtime({db,request,catalog,mapping,snapshot,loadDefinitions:async()=>definitions,defaultHelpActionLabel:()=>''});
+ assert.equal((await runtime().syncCatalog()).plan.filter(x=>x.action==='keep').length,163);
+ definitions.push({id:newId,label:'Nová služba',categories:['veterinari'],status:'ACTIVE'});await runtime().syncCatalog();
+ assert.equal(creates,1);
+ assert.equal(sqlite.prepare('SELECT property_id FROM notion_profile_v4_service_columns WHERE service_id=?').get(newId).property_id,newColumn);
+ definitions=definitions.map(d=>d.id===newId?{...d,label:'Premenovaná služba'}:d);await runtime().syncCatalog();assert.equal(renames,1);
+ definitions=definitions.map(d=>d.id===newId?{...d,status:'RETIRED'}:d);await runtime().syncCatalog();
+ assert.equal((await runtime().fieldsFor('directory')).fields.some(m=>m.field.optionId===newId),false);
+ definitions=definitions.map(d=>d.id===newId?{...d,status:'ACTIVE',categories:['treneri']}:d);await runtime().syncCatalog();
+ assert.equal((await runtime().fieldsFor('directory')).fields.find(m=>m.field.optionId===newId).notionPropertyId,newColumn);
+ assert.equal(creates,1);assert.equal(renames,1);sqlite.close();
+});
+
+test('retry pulls the newest complete source profile, not the failed attempt payload',async()=>{
+ const a=field('directory.name'),b=field('directory.excerpt');
+ const f=fixture([a,b],{[a.adminFieldId]:'Old',[b.adminFieldId]:'Old text'});
+ f.edit(a,'First attempt');
+ f.edit(b,'First text');
+ const failPort={
+  readProperty:async(_page,m)=>structuredClone(f.remote[m.notionPropertyId]),
+  writeFields:async()=>{throw Error('TEMPORARY_D1_FAILURE');}
+ };
+ await assert.rejects(pullProfile({fields:[a,b],page:{id:'test'},port:failPort,adminValues:f.admin}),/TEMPORARY_D1_FAILURE/);
+ assert.equal(f.admin[a.adminFieldId],'Old');
+ f.edit(a,'Newer source');f.edit(b,'Newer text');
+ assert.equal((await f.pull()).written,2);
+ assert.equal(f.admin[a.adminFieldId],'Newer source');
+ assert.equal(f.admin[b.adminFieldId],'Newer text');
+ assert.equal((await f.pull()).written,0);
+ assert.equal(f.writes.length,1);
+});
+test('retry pushes the latest Admin values, then an equal replay does not patch',async()=>{
+ const a=field('directory.name'),b=field('directory.excerpt');
+ const f=fixture([a,b],{[a.adminFieldId]:'Old',[b.adminFieldId]:'Old text'});
+ f.admin[a.adminFieldId]='First attempt';
+ const failPort={
+  readProperty:async(_page,m)=>structuredClone(f.remote[m.notionPropertyId]),
+  patchPage:async()=>{throw Error('TEMPORARY_NOTION_FAILURE');}
+ };
+ await assert.rejects(pushProfile({fields:[a,b],page:{id:'test'},port:failPort,adminValues:f.admin}),/TEMPORARY_NOTION_FAILURE/);
+ f.admin[a.adminFieldId]='Newer Admin';f.admin[b.adminFieldId]='Newer text';
+ assert.equal((await f.push()).written,2);
+ assert.equal(notionToAdminForTest(a,f.remote[a.notionPropertyId]),'Newer Admin');
+ assert.equal(notionToAdminForTest(b,f.remote[b.notionPropertyId]),'Newer text');
+ assert.equal((await f.push()).written,0);
+ assert.equal(f.patches.length,1);
+});
+
+test('V4 deletion resolves exact identities in all eight agendas and rejects ambiguous or foreign pages',async()=>{
+ const pageId='00000000-0000-0000-0000-000000000003';
+ for(const source of snapshot.agendas){
+  const agenda=source.agenda==='help'?'other-help':source.agenda;
+  const page={id:pageId,parent:{type:'data_source_id',data_source_id:source.dataSourceId},properties:{identity:{id:source.identityPropertyId,type:'rich_text',rich_text:[{plain_text:'14'}]}}};
+  let result={results:[page],has_more:false};
+  const runtime=createV4Runtime({db:{},request:async(path,method,body)=>{
+   assert.equal(path,'/data_sources/'+source.dataSourceId+'/query');assert.equal(method,'POST');
+   assert.deepEqual(body.filter,{property:source.identityPropertyId,rich_text:{equals:'14'}});
+   return result;
+  },catalog,mapping,snapshot,loadDefinitions:async()=>[]});
+  assert.deepEqual(await runtime.findNotionTarget(agenda,14),{pageId,sourceId:source.dataSourceId,v4:true});
+  result={results:[],has_more:false};assert.equal(await runtime.findNotionTarget(agenda,14),null);
+  result={results:[page,page],has_more:false};await assert.rejects(runtime.findNotionTarget(agenda,14),/NOTION_IDENTITY_NOT_UNIQUE_OR_MISSING/);
+  result={results:[{...page,parent:{type:'data_source_id',data_source_id:'00000000-0000-0000-0000-000000000099'}}],has_more:false};
+  await assert.rejects(runtime.findNotionTarget(agenda,14),/NOTION_PAGE_SOURCE_MISMATCH/);
+ }
+});
+
+test('stable identity registry has exactly three columns and refuses conflicting links',async()=>{
+ const {createIdentityRegistry,planIdentityLinks}=await import('../lib/notion-profile-v4-identity.mjs');
+ const {sqlite,db}=sqlitePort();
+ sqlite.exec(readFileSync(new URL('../drizzle/0189_notion_profile_v4_identity_links.sql',import.meta.url),'utf8'));
+ assert.deepEqual(sqlite.prepare('PRAGMA table_info(notion_profile_v4_identity_links)').all().map(r=>r.name),['agenda','profile_id','notion_page_id']);
+ const p='00000000-0000-0000-0000-000000000003',q='00000000-0000-0000-0000-000000000004';
+ const registry=createIdentityRegistry(db);
+ await registry.link('directory',14,p);await registry.link('directory',14,p);
+ assert.equal((await registry.byPage(p)).profile_id,14);
+ await assert.rejects(registry.link('directory',14,q),/V4_IDENTITY_LINK_CONFLICT/);
+ await assert.rejects(registry.link('events',14,p),/V4_IDENTITY_LINK_CONFLICT/);
+ const plan=planIdentityLinks('directory',[{pageId:p,value:'14'},{pageId:q,value:''}],[14,15]);
+ assert.equal(plan.links.length,1);assert.equal(plan.blank,1);assert.equal(plan.unpairedAdmin,1);
+ assert.throws(()=>planIdentityLinks('directory',[{pageId:p,value:'14'},{pageId:q,value:'14'}],[14]),/DUPLICATE/);
+ sqlite.close();
+});

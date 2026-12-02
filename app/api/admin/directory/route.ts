@@ -115,6 +115,7 @@ export async function POST(request: Request) {
     if (verified) {
       await applyVerifiedDirectoryAddressGeo({ profileId: profile.id, verified, actorRef: user.email });
     }
+    await (await import("@/lib/notion-profile-v4-hooks")).syncV4AfterCreation("directory",profile?.id);
     return Response.json({ profile }, { status: 201 });
   } catch (error) { return errorResponse(error); }
 }

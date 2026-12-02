@@ -109,3 +109,15 @@ test("worker reuses existing 5-minute cron; no extra schedule or client retry re
   assert.match(ui,/window.location.assign\(returnHref\)/);
   assert.doesNotMatch(ui,/VYMAZAŤ|Druhé potvrdenie/);
 });
+
+test("existing cron retries V4 remote trash only while the global switch is enabled",async()=>{
+ const f=fixture();
+ try{
+  f.sqlite.prepare("UPDATE admin_record_tombstones SET state='ERROR_NOTION',notion_targets_json=?").run(JSON.stringify([{v4:true,pageId:'test',sourceId:'test'}]));
+  const apply=async()=>({state:"COMPLETE",id:2,notionTrash:"confirmed",media:{removed:0,preserved:0}});
+  const off=await runRecordLifecycleRetrySweep({database:f.db,bindings:{NOTION_PROFILE_V4_ENABLED:"false"},now:latest,apply});
+  assert.equal(off.claimed,0);
+  const on=await runRecordLifecycleRetrySweep({database:f.db,bindings:{NOTION_PROFILE_V4_ENABLED:"true"},now:latest,apply});
+  assert.equal(on.claimed,1);
+ }finally{f.sqlite.close();}
+});

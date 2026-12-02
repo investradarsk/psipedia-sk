@@ -1,3 +1,4 @@
+import {withV4AdminSave} from "@/lib/notion-profile-v4-hooks";
 import { env } from "cloudflare:workers";
 import { getAdminApiUser, requireAdminMutation, unauthorizedAdminResponse } from "@/lib/admin-auth";
 import { getManagedBreed, saveManagedBreedCombined, getBreedControlledState, prepareCombinedBreedControlledEdit, type ManagedBreedInput } from "@/lib/breed-store";
@@ -33,6 +34,7 @@ export async function GET(_request:Request,{params}:Props) {
   }catch(error){return failed(error);}
 }
 export async function PUT(request:Request,{params}:Props) {
+  return withV4AdminSave(request,"breeds",async()=>Number((await params).id),async()=>{
   const auth=await requireAdminMutation(request,{strictProvenance:true});
   if (auth.response || !auth.user) return auth.response??unauthorizedAdminResponse();
   const id=await context(params);
@@ -55,4 +57,5 @@ export async function PUT(request:Request,{params}:Props) {
     const state=await getBreedControlledState({database:bindings.DB,breedId:id});
     return Response.json(state,{headers:{"cache-control":"no-store"}});
   }catch(error){return failed(error);}
+  });
 }

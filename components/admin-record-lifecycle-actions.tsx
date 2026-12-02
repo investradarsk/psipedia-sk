@@ -2,9 +2,13 @@
 
 import { useEffect, useState } from "react";
 import { AdminActionButton, AdminModalDialog } from "@/components/admin-interaction-system";
+import {formatArticleLocalDateTime,parseArticleLocalDateTime} from "@/lib/article-schedule-time";
 import type { RecordKind } from "@/lib/admin-record-lifecycle";
 
+type Publication={request:{requestedDate:string;token:string}|null;schedule:{scheduledAt:string;status:string}|null};
 type Preview={
+  notionPublication?:Publication|null;
+  notionRetryAvailable?:boolean;
   id:number; name:string; slug:string; category:string; status:string; published:boolean;
   notionLinked:boolean; notionPages:number; removalState:string|null; removalError:string|null;
   publicationSync?:string|null;publicationError?:string|null;
@@ -37,8 +41,13 @@ export function AdminRecordLifecycleActions({
   onUnpublished?:(status:string,updatedAt?:string)=>void;returnHref:string;
 }) {
   const [preview,setPreview]=useState<Preview|null>(null);
-  const [mode,setMode]=useState<"unpublish"|"delete"|null>(null);
+  const [mode,setMode]=useState<"unpublish"|"delete"|"retry"|null>(null);
+  const [retryAvailable,setRetryAvailable]=useState(false);
   const [pending,setPending]=useState(false);
+  const [editedDate,setEditedDate]=useState<{token:string;value:string}|null>(null);
+  const proposal=preview?.notionPublication?.request;
+  const originalDate=proposal?.requestedDate??"";
+  const publicationDate=editedDate&&editedDate.token===proposal?.token?editedDate.value:originalDate.includes("T")?formatArticleLocalDateTime(originalDate):originalDate;
   const [message,setMessage]=useState("");
   const [error,setError]=useState("");
   const endpoint="/api/admin/record-lifecycle/"+encodeURIComponent(kind)+"/"+recordId;
@@ -50,6 +59,7 @@ export function AdminRecordLifecycleActions({
     fetch(endpoint,{cache:"no-store"}).then(async response=>{
       const value=await response.json() as Preview & {error?:string};
       if(!live)return;
+      setRetryAvailable(value.notionRetryAvailable===true);
       if(!response.ok) {
         if(value.error==="LIFECYCLE_MIGRATION_0164_REQUIRED")setError(errorText(value.error));
         return;
@@ -79,7 +89,9 @@ export function AdminRecordLifecycleActions({
     finally{setPending(false);}
   }
   async function confirm() {
-    if(!mode||pending||!preview)return;
+    if(!mode||pending)return;
+    if(mode==="retry"){await retryNotion();return;}
+    if(!preview)return;
     const currentMode=mode;
     setPending(true);setError("");
     try{
@@ -113,10 +125,42 @@ export function AdminRecordLifecycleActions({
     }catch(e){setError(errorText(e instanceof Error?e.message:"LIFECYCLE_REQUEST_FAILED"));}
     finally{setPending(false);}
   }
+  async function retryNotion(){
+    if(pending)return;
+    setPending(true);setError("");setMessage("");
+    try{
+      const response=await fetch(endpoint,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({action:"retry-notion-profile"})});
+      const result=await response.json() as {queued?:boolean;error?:string};
+      if(!response.ok||!result.queued)throw Error(result.error??"V4_RETRY_FAILED");
+      setMode(null);
+      setMessage("Prenos bol zaradený do fronty. Použijú sa aktuálne uložené údaje.");
+    }catch(e){setError(errorText(e instanceof Error?e.message:"V4_RETRY_FAILED"));}finally{setPending(false);}
+  }
+  async function decidePublication(approve:boolean){
+    if(!proposal||pending)return;
+    const [day,time]=publicationDate.split("T");
+    const scheduledAt=approve?parseArticleLocalDateTime(day,time??""):null;
+    if(approve&&!scheduledAt){setError("Vyberte platný dátum a čas publikovania.");return;}
+    setPending(true);setError("");
+    try{
+      const response=await fetch(endpoint,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({action:approve?"approve-notion-publication":"reject-notion-publication",token:proposal.token,scheduledAt})});
+      const result=await response.json() as {notionPublication?:Publication;error?:string};
+      if(!response.ok)throw Error(result.error??"V4_PUBLICATION_DECISION_FAILED");
+      setPreview(current=>current?{...current,notionPublication:result.notionPublication}:current);
+      setMessage(approve?"Termín publikovania schválený.":"Návrh publikovania zamietnutý.");
+    }catch(e){setError(errorText(e instanceof Error?e.message:"V4_PUBLICATION_DECISION_FAILED"));}finally{setPending(false);}
+  }
   return <div className="admin-record-lifecycle-actions" style={{display:"grid",gap:8,justifyItems:"start"}}>
+    {proposal&&<div role="status" style={{display:"grid",gap:8}}>
+      <strong>Notion navrhuje publikovanie: {proposal.requestedDate}</strong>
+      <label>Schváliť alebo upraviť termín <input type="datetime-local" value={publicationDate} onChange={event=>setEditedDate({token:proposal.token,value:event.target.value})} disabled={disabled||pending}/></label>
+      <div style={{display:"flex",gap:8}}><AdminActionButton type="button" variant="primary" disabled={disabled||pending} onClick={()=>void decidePublication(true)}>Schváliť termín</AdminActionButton><AdminActionButton type="button" variant="secondary" disabled={disabled||pending} onClick={()=>void decidePublication(false)}>Zamietnuť návrh</AdminActionButton></div>
+    </div>}
+    {preview?.notionPublication?.schedule&&<p role="status">Schválený termín: {new Date(preview.notionPublication.schedule.scheduledAt).toLocaleString("sk-SK")} ({preview.notionPublication.schedule.status})</p>}
     <div style={{display:"flex",flexWrap:"wrap",gap:8}}>
       {visible&&<AdminActionButton type="button" variant="secondary" disabled={disabled||pending}
         onClick={()=>void open("unpublish")}>Stiahnuť z webu</AdminActionButton>}
+      {retryAvailable&&<AdminActionButton type="button" variant="secondary" disabled={disabled||pending} onClick={()=>{setError("");setMessage("");setMode("retry");}}>Zopakovať prenos do Notionu</AdminActionButton>}
       {kind==="articles"&&preview?.publicationSync==="PENDING"&&<AdminActionButton type="button" variant="secondary" disabled={disabled||pending}
         onClick={()=>void open("unpublish")}>Zopakovať prenos do Notionu</AdminActionButton>}
       <AdminActionButton type="button" variant="destructive" disabled={disabled||pending}
@@ -125,8 +169,8 @@ export function AdminRecordLifecycleActions({
     {message&&<p role="status" className="admin-message">{message}</p>}
     {error&&<p role="alert" className="admin-message admin-message--error">{error}</p>}
     <AdminModalDialog
-      open={mode!==null} title={mode==="delete"?"Vymazať tento záznam?":"Stiahnuť z webu?"}
-      description={mode==="delete"?"Operácia je nevratná v Admine.":"Zmení sa iba publikačný stav, nie údaje formulára."}
+      open={mode!==null} title={mode==="retry"?"Zopakovať prenos do Notionu?":mode==="delete"?"Vymazať tento záznam?":"Stiahnuť z webu?"}
+      description={mode==="retry"?"Prenesú sa aktuálne uložené údaje z Adminu do Notionu.":mode==="delete"?"Operácia je nevratná v Admine.":"Zmení sa iba publikačný stav, nie údaje formulára."}
       onClose={()=>{if(!pending)setMode(null);}}
       footer={<>
         <AdminActionButton type="button" variant="neutral" disabled={pending}
@@ -134,11 +178,11 @@ export function AdminRecordLifecycleActions({
         <AdminActionButton type="button" variant={mode==="delete"?"destructive":"primary"}
           disabled={pending}
           onClick={()=>void confirm()}>
-          {pending?"Spracúvam…":mode==="delete"?"Potvrdiť odstránenie":"Potvrdiť stiahnutie"}
+          {pending?"Spracúvam…":mode==="retry"?"Zaradiť prenos":mode==="delete"?"Potvrdiť odstránenie":"Potvrdiť stiahnutie"}
         </AdminActionButton>
       </>}
     >
-      {preview&&<div style={{display:"grid",gap:10}}>
+      {mode==="retry"?<p>Neuložené zmeny formulára sa neprenesú. Existujúca fronta použije najnovšie uložené údaje.</p>:preview&&<div style={{display:"grid",gap:10}}>
         <p><strong>{preview.name}</strong></p>
         <p>Kategória: <strong>{preview.category}</strong> · Psipedia ID: <strong>{preview.id}</strong></p>
         {mode==="unpublish"
@@ -147,7 +191,7 @@ export function AdminRecordLifecycleActions({
           : <>
               <p>Záznam bude odstránený z Adminu, verejného webu a príslušných D1 údajov.
                 Túto operáciu nemožno bežne vrátiť späť v Admine.</p>
-              {kind!=="articles"?<p>Odstránenie prebehne iba v D1 databáze Psipedie.</p>:preview.notionLinked
+              {preview.notionLinked
                 ?<p>Prepojené stránky ({preview.notionPages}) sa po overení presunú do koša Notion. Notion ich podľa vlastných pravidiel definitívne odstráni neskôr.</p>
                 :<p>Profil nemá overené prepojenie s Notionom. Odstráni sa iba z Psipedie; nijaká Notion stránka sa nebude hádať podľa názvu.</p>}
               <p>Po potvrdení záznam zmizne z aktívneho Adminu. Ak dokončenie odstránenia zlyhá, zostane skrytý a chyba sa zaznamená.</p>

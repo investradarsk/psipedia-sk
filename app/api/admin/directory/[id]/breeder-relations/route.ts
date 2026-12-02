@@ -1,3 +1,4 @@
+import {withV4AdminSave} from "@/lib/notion-profile-v4-hooks";
 import { env } from "cloudflare:workers";
 import { getAdminApiUser, requireAdminMutation, unauthorizedAdminResponse } from "@/lib/admin-auth";
 import {
@@ -29,6 +30,7 @@ export async function GET(_request: Request, { params }: Props) {
   }
 }
 export async function PUT(request: Request, { params }: Props) {
+  return withV4AdminSave(request,"directory",async()=>Number((await params).id),async()=>{
   const auth = await requireAdminMutation(request, { strictProvenance: true });
   if (auth.response || !auth.user) return auth.response ?? unauthorizedAdminResponse();
   const id = await idOf(params);
@@ -44,4 +46,5 @@ export async function PUT(request: Request, { params }: Props) {
       error: error instanceof Error ? error.message : "Prepojenia sa nepodarilo uložiť.",
     }, { status: 400 });
   }
+  });
 }

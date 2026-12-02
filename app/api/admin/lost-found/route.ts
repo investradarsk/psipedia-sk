@@ -11,6 +11,7 @@ export async function POST(request: Request) {
     const input = await request.json() as ManagedDogReportInput;
     const duplicate=await adminProfileDuplicateResponse("lost-found",input);if(duplicate)return duplicate;
     const report = await createAdminDogReport(input, auth.user.email);
+    await (await import("@/lib/notion-profile-v4-hooks")).syncV4AfterCreation("lost-found",report?.id);
     return Response.json(
       { report },
       { status: 201, headers: { "Cache-Control": "private, no-store" } },

@@ -21,6 +21,7 @@ export async function POST(request: Request) {
     const payload=await request.json();
     const duplicate=await adminProfileDuplicateResponse("organizations",payload);if(duplicate)return duplicate;
     const item = await createOrganizationFromAdmin(payload, user.email);
+    await (await import("@/lib/notion-profile-v4-hooks")).syncV4AfterCreation("organizations",item?.id);
     return Response.json({ item }, { status: 201 });
   } catch (error) {
     if (error instanceof OrganizationAdminValidationError) {

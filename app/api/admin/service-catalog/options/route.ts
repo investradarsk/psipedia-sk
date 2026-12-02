@@ -1,3 +1,4 @@
+import {syncV4CatalogAfterSave} from "@/lib/notion-profile-v4-hooks";
 import {env} from "cloudflare:workers";
 import {getAdminApiUser,requireAdminMutation,unauthorizedAdminResponse} from "@/lib/admin-auth";
 import {createAdminCatalogOption,listAdminCatalogOptions,ServiceCatalogConflictError,ServiceCatalogInputError,ServiceCatalogSchemaError,requireServiceCatalogAuditSchema} from "@/lib/service-catalog-admin-store";
@@ -25,6 +26,7 @@ export async function POST(request:Request){
   try{
     await requireServiceCatalogAuditSchema(db);
     const option=await createAdminCatalogOption(db,await request.json(),auth.user!.email);
+    await syncV4CatalogAfterSave();
     return Response.json({option},{status:201});
   }catch(error){
     return Response.json({error:error instanceof Error?error.message:"Write failed."},

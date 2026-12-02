@@ -32,7 +32,7 @@ const mappingTables: Partial<Record<RecordKind, { table:string; entity:string }>
   articles: { table:"article_notion_sync",entity:"article_id" },
 };
 type CanonicalRow = Record<string, unknown> & { id:number; slug:string; status:string };
-type NotionTarget = { pageId:string; sourceId:string };
+type NotionTarget = { pageId:string; sourceId:string; v4?:true };
 const NOTION_UUID=/^(?:[a-f0-9]{32}|[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12})$/i;
 /** Fail before locally hiding a record if its remote identity is not
  * trustworthy enough for the mandatory GET/PATCH/GET ownership checks. */
@@ -49,6 +49,7 @@ type Tombstone = {
   state:"PENDING_NOTION"|"ERROR_NOTION"|"READY_LOCAL"|"COMPLETE"; error_code:string|null;
 };
 export type LifecycleBindings = NotionSyncBindings & {
+  NOTION_PROFILE_V4_ENABLED?:string;
   NOTION_BREEDS_DATA_SOURCE_ID?:string;
   NOTION_BREEDS_WORK_DATA_SOURCE_ID?:string;
   NOTION_ARTICLES_DATA_SOURCE_ID?:string;
@@ -121,7 +122,12 @@ function externalTombstoneKey(kind:RecordKind,row:CanonicalRow):string|null {
   return null;
 }
 async function mappedTargets(db:D1Database,bindings:LifecycleBindings,kind:RecordKind,id:number):Promise<NotionTarget[]> {
-  if(kind!=="articles")return [];
+  if(kind!=="articles"){
+    if(bindings.NOTION_PROFILE_V4_ENABLED!=="true")return [];
+    const v4=(await import("./notion-profile-v4-runtime")).runtime({...bindings,DB:db});
+    const target=await v4.findNotionTarget(kind==="help"?"other-help":kind,id);
+    return target?[{pageId:target.pageId,sourceId:target.sourceId,v4:true}]:[];
+  }
   const row=await db.prepare("SELECT notion_page_id FROM article_notion_sync WHERE article_id=? LIMIT 1").bind(id).first<{notion_page_id:string}>();
   if(!row?.notion_page_id)return [];
   if(row.notion_page_id.startsWith("first-copy:"))throw Error("NOTION_ARTICLE_FIRST_COPY_PENDING");
@@ -142,8 +148,9 @@ export async function recordLifecyclePreview(db:D1Database,bindings:LifecycleBin
   };
   // A persisted tombstone is authoritative even if an administrator later
   // unlinks a Notion mapping. Do not infer identity from titles or fuzzy search.
-  const targets=kind!=="articles"?[]:removed?JSON.parse(removed.notion_targets_json) as NotionTarget[]:
-    await mappedTargets(db,bindings,kind,id);
+  const targets=removed
+    ?(JSON.parse(removed.notion_targets_json) as NotionTarget[]).filter(target=>kind==="articles"||target.v4===true)
+    :await mappedTargets(db,bindings,kind,id);
   const guard=kind==="articles"?await db.prepare("SELECT remote_state,error_code FROM admin_record_publication_guards WHERE kind=? AND record_id=? LIMIT 1")
     .bind(kind,id).first<{remote_state:string;error_code:string|null}>():null;
   return { ...data, notionLinked:targets.length>0, notionPages:targets.length,
@@ -449,6 +456,8 @@ async function completeLocalRemoval(db:D1Database,kind:RecordKind,id:number,targ
   const schema=await db.prepare("SELECT name FROM sqlite_master WHERE type='table'").all<{name:string}>();
   const present=new Set((schema.results??[]).map(item=>item.name));
   const now=new Date().toISOString();
+  if(kind!=="articles"&&present.has("notion_profile_v4_identity_links"))
+    statements.push(db.prepare("DELETE FROM notion_profile_v4_identity_links WHERE agenda=? AND profile_id=?").bind(kind==="help"?"other-help":kind,id));
   const mapping=syncMappings[kind];
   if(mapping && present.has(mapping.table))
     statements.push(db.prepare("DELETE FROM "+mapping.table+" WHERE "+mapping.entity+"=?").bind(id));
@@ -545,7 +554,7 @@ export async function removeRecord(db:D1Database,bindings:LifecycleBindings,kind
   if(!matches(meta))throw Error("RECORD_CONFIRMATION_MISMATCH");
   let targets:NotionTarget[];
   if(prior) {
-    targets=kind!=="articles"?[]:JSON.parse(prior.notion_targets_json) as NotionTarget[];
+    targets=(JSON.parse(prior.notion_targets_json) as NotionTarget[]).filter(target=>kind==="articles"||target.v4===true);
   }else{
     targets=await mappedTargets(db,bindings,kind,id);
     if(kind==="articles"&&!targets.length&&!localOnly)throw Error("LOCAL_ONLY_CONFIRMATION_REQUIRED");
@@ -580,13 +589,15 @@ export async function removeRecord(db:D1Database,bindings:LifecycleBindings,kind
       if(raced.record_slug!==meta.slug)throw Error("RECORD_TOMBSTONE_IDENTITY_CHANGED");
       if(raced.state==="COMPLETE")return {state:"COMPLETE",id,notionTrash:raced.notion_page_id?"confirmed":"unlinked",media:{removed:0,preserved:0}};
       prior=raced;
-      targets=kind!=="articles"?[]:JSON.parse(raced.notion_targets_json) as NotionTarget[];
+      targets=(JSON.parse(raced.notion_targets_json) as NotionTarget[]).filter(target=>kind==="articles"||target.v4===true);
     }
   }
   if(prior) {
     assertNotionTargetsConfigured(targets);
     if(!matches({slug:prior.record_slug,name:prior.record_name,category:prior.record_category}))
       throw Error("RECORD_CONFIRMATION_MISMATCH");
+    if(kind!=="articles"&&prior.state!=="READY_LOCAL"&&targets.length&&bindings.NOTION_PROFILE_V4_ENABLED!=="true")
+      return {state:"ERROR_NOTION",id,notionTrash:"not-confirmed",errorCode:"V4_DISABLED",media:{removed:0,preserved:mediaKeys(row).length}};
     // A prior partial transaction or an out-of-band update must not leave the
     // canonical profile visible while remote trash proceeds. Reassert the D1
     // draft before ANY irreversible Notion mutation, including READY_LOCAL retry.

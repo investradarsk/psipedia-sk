@@ -1,3 +1,4 @@
+import {withV4AdminSave} from "@/lib/notion-profile-v4-hooks";
 import { getAdminEntityReview, setAdminEntityReviewed } from "@/lib/admin-entity-review-store";
 import { acknowledgeAdminPublication } from "@/lib/admin-record-lifecycle";
 import { env } from "cloudflare:workers";
@@ -17,6 +18,7 @@ export const dynamic = "force-dynamic";
 type Context = { params: Promise<{ id: string }> };
 
 export async function PATCH(request: Request, { params }: Context) {
+  return withV4AdminSave(request,"lost-found",async()=>Number((await params).id),async()=>{
   const auth = await requireAdminMutation(request, { strictProvenance: true });
   if (auth.response || !auth.user) return auth.response!;
   const id = Number((await params).id);
@@ -49,9 +51,11 @@ export async function PATCH(request: Request, { params }: Context) {
       error: error instanceof Error ? error.message : "Rýchla úprava zlyhala.",
     }, { status: 409, headers: { "cache-control": "no-store" } });
   }
+  });
 }
 
 export async function PUT(request: Request, { params }: Context) {
+  return withV4AdminSave(request,"lost-found",async()=>Number((await params).id),async()=>{
   const auth = await requireAdminMutation(request, { strictProvenance: true });
   if (auth.response || !auth.user) return auth.response!;
 
@@ -130,4 +134,5 @@ export async function PUT(request: Request, { params }: Context) {
       },
     );
   }
+  });
 }

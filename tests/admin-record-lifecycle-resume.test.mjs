@@ -30,7 +30,7 @@ function fixture(options={}) {
     notion_page_id:"1234567890abcdef1234567890abcdef",
     notion_targets_json:JSON.stringify([{
       pageId:"1234567890abcdef1234567890abcdef",
-      sourceId:"0123456789abcdef0123456789abcdef",
+      sourceId:"0123456789abcdef0123456789abcdef",v4:true,
     }]),
     state:options.state??"ERROR_NOTION",error_code:null,
   };
@@ -70,7 +70,7 @@ function fixture(options={}) {
   runInNewContext(js,globals,{timeout:1200});
   return {
     calls,
-    remove:()=>globals.exports.removeRecord(database,{},"events",14,"admin@example.invalid",false,
+    remove:()=>globals.exports.removeRecord(database,{NOTION_PROFILE_V4_ENABLED:options.disabled?"false":"true"},"events",14,"admin@example.invalid",false,
       {slug:data.record_slug,name:data.record_name,category:data.record_category}),
     prior:data,row,
   };
@@ -116,7 +116,7 @@ test("invalid mapped page ID is rejected BEFORE hiding a new record",async()=>{
 test("corrupted stored retry target aborts without D1 or Notion changes",async()=>{
   const f=fixture({state:"ERROR_NOTION",status:"published"});
   f.prior.notion_targets_json=JSON.stringify([{
-    pageId:"1234567890abcdef1234567890abcdef",sourceId:"missing-source",
+    pageId:"1234567890abcdef1234567890abcdef",sourceId:"missing-source",v4:true,
   }]);
   await assert.rejects(f.remove(),/NOTION_DATA_SOURCE_UNCONFIGURED/);
   assert.deepEqual(f.calls,[]);
@@ -129,4 +129,11 @@ test("a malformed 36-character dashed page ID cannot pass the deletion preflight
   }]});
   await assert.rejects(f.remove(),/NOTION_MAPPING_INVALID/);
   assert.deepEqual(f.calls,[]);
+});
+
+test("disabling V4 pauses a pending V4 remote trash without D1 writes",async()=>{
+ const f=fixture({state:"ERROR_NOTION",disabled:true});
+ const result=await f.remove();
+ assert.equal(result.errorCode,"V4_DISABLED");
+ assert.deepEqual(f.calls,[]);
 });
