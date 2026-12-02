@@ -246,11 +246,13 @@ test("internal V4 outbound jobs reuse existing inbox, pause while disabled, and 
   sqlite.exec(await readFile(new URL("../drizzle/0145_notion_webhook_inbox.sql",import.meta.url),"utf8"));
   const database={prepare(sql){const stmt=sqlite.prepare(sql);return {bind(...args){return {first:async()=>stmt.get(...args)??null,run:async()=>({success:true,meta:stmt.run(...args)})};}};}};
   await enqueueAdminProfilePush(database,{agenda:"events",id:12,create:true});
+  await enqueueAdminProfilePush(database,{agenda:"events",id:12,create:true});
+  assert.equal(sqlite.prepare("SELECT COUNT(*) AS n FROM notion_webhook_inbox").get().n,1);
   const now=1_800_000_000_000;
   const skip=await runNotionWebhookInboxSweep({database,now,process:async()=>{throw Error("external callback must not receive V4 internal job");}});
   assert.equal(skip.claimed,0);assert.equal(sqlite.prepare("SELECT attempts FROM notion_webhook_inbox").get().attempts,0);
   let name="old",calls=[];
-  const processAdminPush=async job=>{assert.deepEqual(job,{agenda:"events",id:12,create:true});calls.push(name);if(calls.length===1)throw Error("TEMPORARY");return "processed";};
+  const processAdminPush=async (job,receipt)=>{assert.deepEqual(job,{agenda:"events",id:12,create:true});calls.push(name);if(calls.length===1){assert.equal(receipt.started,false);await receipt.mark(true);throw Error("TEMPORARY");}assert.equal(receipt.started,true);return "processed";};
   const process=async()=>{throw Error("wrong dispatch");};
   const first=await runNotionWebhookInboxSweep({database,now,process,processAdminPush});
   assert.equal(first.retried,1);name="new";

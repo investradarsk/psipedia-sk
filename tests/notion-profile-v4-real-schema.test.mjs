@@ -251,3 +251,37 @@ test('native creation and identity acknowledgement retry for each agenda on migr
   console.log(JSON.stringify({creationAgendas:8-failures.length,failures}));assert.deepEqual(failures,[]);
  }finally{sqlite.exec('ROLLBACK TO v4_create_all; RELEASE v4_create_all');sqlite.close();}
 });
+
+test('publication request needs explicit Admin approval; edited term and rejection preserve the profile',async()=>{
+ const {createIdentityRegistry}=await import('../lib/notion-profile-v4-identity.mjs');
+ const {receiveV4PublicationRequest,getV4Publication,decideV4Publication}=await import('../lib/notion-profile-v4-publication.ts');
+ const sqlite=localDatabase(),db=port(sqlite);
+ sqlite.exec('SAVEPOINT v4_publication');
+ try{
+  fixture(sqlite);
+  const pageId='00000000-0000-0000-0000-000000000057';
+  await createIdentityRegistry(db).link('events',ID,pageId);
+  const req=(date)=>({id:pageId,properties:{'Publikované Psipedia':{type:'date',date:{start:'2026-01-01'}},'Naplánovať publikovanie':{type:'date',date:date?{start:date}:null}}});
+  await receiveV4PublicationRequest(db,{id:pageId,properties:{'Publikované Psipedia':{type:'date',date:{start:'2026-01-01'}}}});
+  assert.equal((await getV4Publication(db,'events',ID)).request,null);
+  const proposed=new Date(Date.now()+3600000).toISOString(),edited=new Date(Date.now()+7200000).toISOString();
+  await receiveV4PublicationRequest(db,req(proposed));
+  let view=await getV4Publication(db,'events',ID);
+  assert.equal(view.request.requestedDate,proposed);assert.equal(view.schedule,null);
+  const token=view.request.token;
+  await receiveV4PublicationRequest(db,req(proposed));
+  assert.equal((await getV4Publication(db,'events',ID)).request.token,token);
+  await assert.rejects(decideV4Publication(db,'events',ID,{token:'stale',approve:true,scheduledAt:edited,actor:'admin@example.test'}),/V4_PUBLICATION_REQUEST_CHANGED/);
+  view=await decideV4Publication(db,'events',ID,{token,approve:true,scheduledAt:edited,actor:'admin@example.test'});
+  assert.equal(view.request,null);assert.equal(view.schedule.scheduledAt,edited);
+  assert.equal(sqlite.prepare("SELECT status FROM managed_events WHERE id=?").get(ID).status,'draft');
+  await receiveV4PublicationRequest(db,req(proposed));
+  assert.equal((await getV4Publication(db,'events',ID)).request,null);
+  await receiveV4PublicationRequest(db,req(new Date(Date.now()+10800000).toISOString()));
+  view=await getV4Publication(db,'events',ID);
+  assert.equal(view.schedule.scheduledAt,edited);
+  view=await decideV4Publication(db,'events',ID,{token:view.request.token,approve:false,actor:'admin@example.test'});
+  assert.equal(view.request,null);assert.equal(view.schedule.scheduledAt,edited);
+  assert.equal(sqlite.prepare("SELECT status FROM managed_events WHERE id=?").get(ID).status,'draft');
+ }finally{sqlite.exec('ROLLBACK TO v4_publication; RELEASE v4_publication');sqlite.close();}
+});
