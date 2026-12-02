@@ -4,7 +4,7 @@ import {adminMediaIdentity} from "./admin-media-library.ts";
 export const MEDIA_TRANSFER_TTL=30*60*1000;
 const STORAGE_PREFIX="psipedia-media-transfer:";
 export type MediaTransfer={token:string;path:string;role:TransferRole;images:AdminLibraryImage[];createdAt:number};
-const validToken=(token:string)=>/^[a-f0-9-]{36}$/i.test(token);
+const validToken=(token:string)=>/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(token);
 export function validateMediaTransfer(input:unknown,path:string,now=Date.now()):MediaTransfer|null{
  if(!input||typeof input!=="object")return null;
  const t=input as MediaTransfer;
@@ -13,7 +13,7 @@ export function validateMediaTransfer(input:unknown,path:string,now=Date.now()):
  if(t.role==="facebook"&&t.images.length>10)return null;
  const keys=new Set<string>();
  for(const image of t.images){
-  if(!image||image.kind!=="library"||typeof image.key!=="string"||!adminMediaIdentity(image.key)||image.url!=="/media/"+image.key||keys.has(image.key)||typeof image.name!=="string"||typeof image.alt!=="string"||typeof image.credit!=="string"||!Number.isSafeInteger(image.size)||image.size<=0||typeof image.type!=="string"||image.type!==adminMediaIdentity(image.key)?.mime)return null;
+  if(!image||image.kind!=="library"||typeof image.key!=="string"||!adminMediaIdentity(image.key)||image.url!=="/media/"+image.key||keys.has(image.key)||typeof image.name!=="string"||image.name.length>200||typeof image.alt!=="string"||image.alt.length>500||typeof image.credit!=="string"||image.credit.length>500||!Number.isSafeInteger(image.size)||image.size<=0||typeof image.type!=="string"||image.type!==adminMediaIdentity(image.key)?.mime)return null;
   if((t.role==="facebook"||t.role==="graphic")&&(!["image/jpeg","image/png","image/webp"].includes(image.type)||image.size>8*1024*1024))return null;
   keys.add(image.key);
  }

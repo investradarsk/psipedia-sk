@@ -145,6 +145,10 @@ export async function POST(request:Request){
             await bucket.put(target,original.body,{httpMetadata:{contentType:item.mime,cacheControl:"public, max-age=31536000, immutable"},customMetadata:{originalName:row.filename,librarySourceKey:key}});
           }
         }
+        const active=await db.prepare("SELECT object_key FROM admin_media_library_items WHERE object_key=? AND archived_at IS NULL").bind(key).first();
+        if(!active)throw new InputError("Fotografia už nie je aktívna.",409);
+        const verified=await bucket.head(target);
+        if(!verified||verified.size!==item.size)throw new InputError("Fotografia v úložisku chýba alebo sa zmenila.",409);
         return reply({imageKey:target,imageUrl:"/media/"+target,filename:row.filename,storedBytes:item.size});
       }
       case "register":{
