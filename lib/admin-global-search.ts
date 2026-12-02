@@ -19,6 +19,14 @@ const groups: Group[] = [
       [contains("name"), contains("city"), contains("category")].join(" OR ") + " ORDER BY updated_at DESC LIMIT 6",
   },
   {
+    category: "E-shopy",
+    prefix: "/admin/recenzie/eshopy/",
+    sql:
+      "SELECT id,name AS title,coalesce(website_url,'') AS subtitle FROM managed_eshops WHERE " +
+      [contains("name"), contains("slug"), contains("website_url")].join(" OR ") +
+      " ORDER BY updated_at DESC LIMIT 6",
+  },
+  {
     category: "Podujatia", prefix: "/admin/podujatia/",
     sql: "SELECT id,title,trim(coalesce(city,'') || ' · ' || coalesce(venue,'')) AS subtitle FROM managed_events WHERE " +
       [contains("title"), contains("city"), contains("venue")].join(" OR ") + " ORDER BY start_date DESC LIMIT 6",
@@ -63,6 +71,7 @@ const lifecycleScope: Record<string,{kind:string;table:string}> = {
   "Pomoc psom":{kind:"help",table:"help_cases"},
   "Organizácie":{kind:"organizations",table:"help_organizations"},
   "Články":{kind:"articles",table:"managed_articles"},
+  "E-shopy": { kind: "eshops", table: "managed_eshops" },
   "Plemená":{kind:"breeds",table:"managed_breeds"},
 };
 

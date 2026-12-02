@@ -14,8 +14,24 @@ const base: DogEvent = {id:1,slug:'preview',title:'Podujatie pre milovníkov pso
 function Preview() {
   const [photo,setPhoto]=useState<string|null>(null);
   const [type,setType]=useState<DogEvent['eventType']>('Výstava');
-  const mode=new URLSearchParams(location.search).get('view');
-  if(mode==='detail') return <EventDetail event={{...base,eventType:type,imageUrl:new URLSearchParams(location.search).get('photo')==='1'?'/images/hero-labrador.webp':null}}/>;
+  const query = new URLSearchParams(location.search);
+  if (query.get("view") === "detail") {
+    const photo = query.get("photo");
+    return (
+      <EventDetail
+        event={{
+          ...base,
+          eventType: type,
+          imageUrl:
+            photo === "remote"
+              ? "https://event-images.example.test/official.jpg"
+              : photo === "1"
+                ? "/images/hero-labrador.webp"
+                : null,
+        }}
+      />
+    );
+  }
   return <main id="obsah" style={{padding:'24px',maxWidth:1440,margin:'auto'}}>
     <h1>Ilustrácie podujatí</h1>
     <div data-art-series style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(240px,1fr))',gap:16}}>{eventTypes.map(eventType=><figure key={eventType} style={{margin:0}}><img src={getEventFallbackImage(eventType)} alt={`Ilustrácia: ${eventType}`} style={{width:'100%',aspectRatio:'16/10'}}/><figcaption style={{borderLeft:`5px solid ${eventTypePresentation[eventType].color}`,padding:8}}>{eventTypePresentation[eventType].label}</figcaption></figure>)}</div>

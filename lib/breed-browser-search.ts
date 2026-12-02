@@ -1,4 +1,5 @@
 import { normalizeBreedSearchText } from "./breed-fci.ts";
+import { breedOriginFilterLabels } from "./breed-origin-filter.ts";
 import type { BreedAtlasCard } from "./breed-store";
 
 // Normalize each breed's searchable text once when the catalog changes,
@@ -6,6 +7,7 @@ import type { BreedAtlasCard } from "./breed-store";
 export type BreedSearchIndexEntry<T extends BreedSearchFields = BreedAtlasCard> = {
   breed: T;
   normalizedText: string;
+  origins: string[];
 };
 type BreedSearchFields = Pick<
   BreedAtlasCard,
@@ -18,6 +20,7 @@ type BreedSearchFields = Pick<
   | "fciGroup"
   | "fciSectionNumber"
   | "origin"
+  | "originCountries"
 >;
 
 export function indexBreedSearch<T extends BreedSearchFields>(
@@ -25,6 +28,7 @@ export function indexBreedSearch<T extends BreedSearchFields>(
 ): BreedSearchIndexEntry<T>[] {
   return breeds.map((breed) => ({
     breed,
+    origins: breedOriginFilterLabels(breed.origin, breed.originCountries),
     // Index the displayed origin even if the stored search text predates it.
     normalizedText: normalizeBreedSearchText(
       `${breed.name} ${breed.officialFciName} ${breed.group} ${breed.fciSection} ${breed.intro} ${breed.searchText} ${breed.origin}`,
@@ -43,11 +47,14 @@ export function filterIndexedBreeds<T extends BreedSearchFields>(
 ): T[] {
   const normalized = normalizeBreedSearchText(options.query);
   return index
-    .filter(({ breed, normalizedText }) => {
+    .filter(({ breed, normalizedText, origins }) => {
       const queryMatch = !normalized || normalizedText.includes(normalized);
       const groupMatch = options.group === "all" || breed.fciGroup === Number(options.group);
       const sectionMatch = !options.section || breed.fciSectionNumber === options.section;
-      const originMatch = options.origin === "all" || breed.origin === options.origin;
+      const originMatch =
+        options.origin === "all" ||
+        origins.includes(options.origin) ||
+        breed.origin === options.origin;
       return queryMatch && groupMatch && sectionMatch && originMatch;
     })
     .map(({ breed }) => breed);

@@ -276,7 +276,7 @@ export function AdminQuickNavigationDialog({ open, onOpenChange }: { open: boole
                 <span><strong>{item.label}</strong><small>{item.category}{item.subtitle ? " · " + item.subtitle : ""}</small></span>
                 <span className={styles.arrow} aria-hidden="true">↗</span>
               </button>
-            )) : !loading && !searchError && !incomplete && <p className={styles.empty}>Takúto sekciu som nenašiel. Skús iné slovo.</p>}
+            )) : !loading && !searchError && !incomplete && <p className={styles.empty}>Nenašli sa žiadne sekcie ani záznamy. Skús iný názov alebo Admin ID.</p>}
           </div>
           {loading && <p className={styles.searchFeedback} role="status">Hľadám záznamy…</p>}
           {searchError && <p className={styles.searchFeedback} role="alert">{searchError}</p>}

@@ -12,7 +12,7 @@ const NOT_FOUND = () => new Response("Not found", {
   headers: { "cache-control": "no-store", "x-content-type-options": "nosniff" },
 });
 
-/** Serve an external event poster through Psipedia only when direct browser loading failed.
+/** Serve an external event poster through Psipedia for a published event.
  *  There is no mutation of the original event, the R2 bucket or Notion.
  */
 export async function GET(_request: Request, { params }: Params) {

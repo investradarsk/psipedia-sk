@@ -85,14 +85,16 @@ export function BreedBrowser({
   const [selectedSection, setSelectedSection] = useState(() =>
     validFciSectionForGroup(breeds, initialFilters.fciGroup, initialFilters.fciSection),
   );
-  const [selectedOrigin, setSelectedOrigin] = useState(initialFilters.origin || "all");
+  const indexedBreeds = useMemo(() => indexBreedSearch(breeds), [breeds]);
   const origins = useMemo(
     () =>
-      [...new Set(breeds.map((breed) => breed.origin).filter(Boolean))].sort((a, b) =>
+      [...new Set(indexedBreeds.flatMap((entry) => entry.origins))].sort((a, b) =>
         a.localeCompare(b, "sk"),
       ),
-    [breeds],
+    [indexedBreeds],
   );
+  const [selectedOrigin, setSelectedOrigin] = useState(initialFilters.origin || "all");
+  const legacyOrigin = selectedOrigin !== "all" && !origins.includes(selectedOrigin);
   const sectionOptions = useMemo(
     () => listFciSectionOptions(breeds, selectedGroup === "all" ? "" : selectedGroup),
     [breeds, selectedGroup],
@@ -133,7 +135,6 @@ export function BreedBrowser({
     }
   }, [query, selectedGroup, selectedSection, selectedOrigin]);
 
-  const indexedBreeds = useMemo(() => indexBreedSearch(breeds), [breeds]);
   const visible = useMemo(
     () =>
       filterIndexedBreeds(indexedBreeds, {
@@ -153,7 +154,11 @@ export function BreedBrowser({
   };
   const activeSelections: Array<{ key: keyof BreedAtlasFilters; label: string; value: string }> = [
     { key: "query" as const, label: "Hľadanie", value: currentFilters.query },
-    { key: "origin" as const, label: "Pôvod", value: currentFilters.origin },
+    {
+      key: "origin" as const,
+      label: "Pôvod",
+      value: legacyOrigin ? "Z uloženého odkazu" : currentFilters.origin,
+    },
     { key: "fciGroup" as const, label: "FCI skupina", value: currentFilters.fciGroup },
     { key: "fciSection" as const, label: "FCI sekcia", value: currentFilters.fciSection },
   ].filter((entry) => Boolean(entry.value));
@@ -208,6 +213,7 @@ export function BreedBrowser({
               }}
             >
               <option value="all">Všetky krajiny pôvodu</option>
+              {legacyOrigin && <option value={selectedOrigin}>Pôvod z uloženého odkazu</option>}
               {origins.map((origin) => (
                 <option value={origin} key={origin}>
                   {origin}
