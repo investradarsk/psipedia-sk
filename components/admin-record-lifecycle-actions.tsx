@@ -147,7 +147,7 @@ export function AdminRecordLifecycleActions({
           : <>
               <p>Záznam bude odstránený z Adminu, verejného webu a príslušných D1 údajov.
                 Túto operáciu nemožno bežne vrátiť späť v Admine.</p>
-              {kind!=="articles"?<p>Odstránenie prebehne iba v D1 databáze Psipedie.</p>:preview.notionLinked
+              {preview.notionLinked
                 ?<p>Prepojené stránky ({preview.notionPages}) sa po overení presunú do koša Notion. Notion ich podľa vlastných pravidiel definitívne odstráni neskôr.</p>
                 :<p>Profil nemá overené prepojenie s Notionom. Odstráni sa iba z Psipedie; nijaká Notion stránka sa nebude hádať podľa názvu.</p>}
               <p>Po potvrdení záznam zmizne z aktívneho Adminu. Ak dokončenie odstránenia zlyhá, zostane skrytý a chyba sa zaznamená.</p>

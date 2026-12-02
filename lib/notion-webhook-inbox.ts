@@ -23,7 +23,7 @@ export async function enqueueAdminProfilePush(database:D1Database,job:AdminProfi
  // an external signed webhook. The reserved key prefix cannot originate there.
  const saved=await database.prepare("INSERT INTO notion_webhook_inbox (event_key,page_id,event_type,changed_properties_json) VALUES (?,?,?,?)")
   .bind(ADMIN_PUSH_PREFIX+crypto.randomUUID(),ADMIN_PUSH_PREFIX+job.agenda+":"+job.id,"page.properties_updated",JSON.stringify({version:4,agenda:job.agenda,id:job.id,create:job.create})).run();
- if(saved.success===false)throw Error("V4_OUTBOUND_ENQUEUE_FAILED");
+ if((saved as {success?:boolean}).success===false)throw Error("V4_OUTBOUND_ENQUEUE_FAILED");
 }
 type InboxRow = {
   event_key: string; page_id: string; event_type: string;

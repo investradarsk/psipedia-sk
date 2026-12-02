@@ -173,7 +173,7 @@ async function writeDirectory(db:D1Database,id:number,changes:Change[]){
 /** Existing creator columns allow recovery if a native create committed
  * before Notion received its identity. No duplicate profile on webhook retry. */
 export async function createAdminProfileFromNotion(db:D1Database,agenda:string,pageId:string,updates:Change[],expectedId?:number){
- const {roots}=await import("@/lib/notion-profile-v4-d1.mjs");
+ const {roots}=await import("./notion-profile-v4-d1.mjs");
  if(!Object.hasOwn(roots,agenda)||!/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(pageId))throw Error("V4_INVALID_CREATE_IDENTITY");
  const owner="notion-v4+"+pageId.toLowerCase()+"@psipedia.sk";
  const table=(roots as Record<string,string>)[agenda];
