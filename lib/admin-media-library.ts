@@ -66,7 +66,30 @@ export async function registerAdminMediaObject(db: D1Database, item: NonNullable
       WHERE source_prefix=? AND changes()=1
       ON CONFLICT(gallery_id,object_key) DO NOTHING`).bind(item.key,item.prefix),
   ]);
+  if(results.length!==2||results.some(result=>!result.success && result.success!==undefined))throw Error("Catalogue registration incomplete");
   return results[0]?.meta.changes === 1;
+}
+
+/** Register a newly stored public asset in its native gallery. Retry a
+ * transient catalogue failure once, never re-upload the object or restore
+ * archived/removed memberships. Report deferred registration to the caller.
+ */
+export async function registerUploadedAdminMedia(db:D1Database|undefined,bucket:R2Bucket,key:string):Promise<boolean>{
+  if(!db||!adminMediaIdentity(key))return false;
+  for(let attempt=0;attempt<2;attempt++){
+    try{
+      const object=await bucket.head(key);
+      const item=object&&inventoryMediaObject(object);
+      if(!item||item.key!==key)throw Error("Uploaded asset not verified");
+      await registerAdminMediaObject(db,item);
+      // A repeated registration is valid: the original transaction may have
+      // succeeded before a lost response. Preserve manual gallery changes.
+      const saved=await db.prepare("SELECT object_key FROM admin_media_library_items WHERE object_key=? AND archived_at IS NULL").bind(key).first();
+      if(saved)return true;
+    }catch{ /* A second attempt is safe and idempotent. */ }
+  }
+  console.warn("admin_media_catalogue_registration_deferred",key);
+  return false;
 }
 
 export async function mediaContentHash(body:ArrayBuffer){

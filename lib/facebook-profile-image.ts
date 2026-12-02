@@ -1,4 +1,5 @@
 import { env } from "cloudflare:workers";
+import { registerUploadedAdminMedia } from "@/lib/admin-media-library";
 import { downloadRemoteImage, optimizeRemoteImageForStorage } from "@/lib/notion-sync-shared";
 
 const MAX_BYTES = 8 * 1024 * 1024;
@@ -7,7 +8,7 @@ const validPublicAsset = /^\/(?:images|migrated-media)\/[a-z0-9][a-z0-9/_.-]{1,3
 
 /** Copy an existing profile's image into the Facebook Images namespace. */
 export async function copyFacebookProfileImage(imageUrl: string) {
-  const bindings = env as unknown as { BUCKET?: R2Bucket; ASSETS?: {fetch(request: Request): Promise<Response>} };
+  const bindings = env as unknown as { BUCKET?: R2Bucket; DB?: D1Database; ASSETS?: {fetch(request: Request): Promise<Response>} };
   const bucket = bindings.BUCKET;
   if (!bucket || !imageUrl) throw new Error("Obrázok nie je dostupný v R2.");
   let source = imageUrl;
@@ -45,5 +46,6 @@ export async function copyFacebookProfileImage(imageUrl: string) {
   if (!ext) throw new Error("Facebook obrázky prijímajú JPG, PNG alebo WebP.");
   const key = "facebook-images/" + new Date().getUTCFullYear() + "/" + crypto.randomUUID() + "." + ext;
   await bucket.put(key, bytes, { httpMetadata: { contentType: mime } });
-  return { imageKey: key, imageUrl: "/media/" + key };
+  const catalogueRegistered=await registerUploadedAdminMedia(bindings.DB,bucket,key);
+  return { imageKey: key, imageUrl: "/media/" + key, catalogueRegistered };
 }

@@ -109,3 +109,37 @@ test("media migration is owner-only and pins the exact additive file",async()=>{
   assert.ok(script.includes(hash));assert.match(script,/--file/);assert.doesNotMatch(script,/migrations","apply/);
   assert.match(workflow,/workflow_dispatch:/);assert.match(workflow,/environment: production/);assert.match(workflow,/refs\/heads\/main/);
 });
+
+test("every native Admin upload registers immediately in the matching gallery without uploading again",async()=>{
+ const {registerUploadedAdminMedia,ADMIN_MEDIA_PREFIXES}=await import("../lib/admin-media-library.ts");
+ const sql=new DatabaseSync(":memory:");sql.exec("PRAGMA foreign_keys=ON");
+ sql.exec(readFileSync(new URL("../drizzle/0186_admin_media_library.sql",import.meta.url),"utf8"));
+ let failures=1,heads=0;
+ const db={prepare(query){return {bind(...args){return {query,args,async first(){return sql.prepare(query).get(...args)??null;}}}}},async batch(stmts){
+   if(failures-->0)throw Error("Transient D1 failure");
+   sql.exec("BEGIN");try{const result=stmts.map(s=>({success:true,meta:sql.prepare(s.query).run(...s.args)}));sql.exec("COMMIT");return result;}catch(e){sql.exec("ROLLBACK");throw e;}
+ }};
+ const bucket={async head(key){heads++;return {key,size:15,uploaded:new Date("2026-12-02"),httpMetadata:{contentType:"image/webp"},customMetadata:{originalName:"photo.webp",sha256:"a".repeat(64)}};},async put(){assert.fail("Registration must never upload again");}};
+ for(const prefix of ADMIN_MEDIA_PREFIXES){
+   const key=prefix+"/2026/new.webp";assert.equal(await registerUploadedAdminMedia(db,bucket,key),true,prefix);
+   assert.equal(sql.prepare("SELECT COUNT(*) n FROM admin_media_library_items WHERE object_key=?").get(key).n,1);
+   if(prefix!=="media-library")assert.equal(sql.prepare("SELECT COUNT(*) n FROM admin_media_library_members WHERE object_key=? AND gallery_id=?").get(key,prefix).n,1,prefix);
+ }
+ assert.equal(heads,ADMIN_MEDIA_PREFIXES.length+1);
+ const key="articles/2026/new.webp";
+ sql.prepare("DELETE FROM admin_media_library_members WHERE object_key=?").run(key);
+ assert.equal(await registerUploadedAdminMedia(db,bucket,key),true);
+ assert.equal(sql.prepare("SELECT COUNT(*) n FROM admin_media_library_members WHERE object_key=?").get(key).n,0);
+ assert.equal(await registerUploadedAdminMedia(undefined,bucket,key),false);
+ assert.equal(await registerUploadedAdminMedia(db,bucket,"safe/private.webp"),false);
+ assert.equal(await registerUploadedAdminMedia(db,{...bucket,head:async()=>null},key),false);
+ sql.close();
+});
+test("shared upload and profile-to-Facebook copy call the registration helper for all public folders",()=>{
+ const read=p=>readFileSync(new URL("../"+p,import.meta.url),"utf8");
+ const upload=read("app/api/admin/uploads/route.ts");
+ assert.match(upload,/const catalogueRegistered=await registerUploadedAdminMedia\(db,bucket,key\)/);
+ assert.match(upload,/storedBytes: body.byteLength, catalogueRegistered/);
+ assert.match(read("lib/facebook-profile-image.ts"),/registerUploadedAdminMedia\(bindings.DB,bucket,key\)/);
+ assert.match(read("lib/admin-image-upload.ts"),/if\(catalogueRegistered===false\)/);
+});
