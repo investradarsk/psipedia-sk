@@ -1,6 +1,7 @@
 import { env } from "cloudflare:workers";
 import { getAdminApiUser, requireAdminMutation, unauthorizedAdminResponse } from "@/lib/admin-auth";
 import { ADMIN_MEDIA_PREFIXES, adminMediaIdentity, importAdminMediaPage, inventoryMediaObject, registerAdminMediaObject, findAdminMediaUsage, type AdminMediaPrefix } from "@/lib/admin-media-library";
+import { inspectMediaRemoval, permanentlyRemoveMedia, hashLegacyMediaPage, mediaStorageStats } from "@/lib/admin-media-maintenance";
 export const dynamic = "force-dynamic";
 type Bindings = { DB?: D1Database; BUCKET?: R2Bucket };
 const bindings = () => env as unknown as Bindings;
@@ -42,6 +43,8 @@ export async function GET(request:Request){
   if(!await getAdminApiUser())return unauthorizedAdminResponse();
   try{
     const db=await database();const p=new URL(request.url).searchParams;
+    if(p.has("storage"))return reply(await mediaStorageStats(db));
+    if(p.has("removal")){const bucket=bindings().BUCKET;if(!bucket)throw new InputError("Úložisko nie je dostupné.",503);return reply(await inspectMediaRemoval(db,bucket,mediaKey(p.get("removal"))));}
     if(p.has("usage")){const key=mediaKey(p.get("usage"));await itemExists(db,key);return reply(await findAdminMediaUsage(db,key));}
     const gallery=p.get("gallery")||"";const q=(p.get("q")||"").trim().slice(0,160);
     const shape=p.get("shape")||"";const mime=p.get("mime")||"";const archived=p.get("archived")==="1";
@@ -58,11 +61,14 @@ export async function GET(request:Request){
     else if(shape==="unknown")conditions.push("(i.width IS NULL OR i.height IS NULL)");
     if(/^\d{4}-\d{2}-\d{2}$/.test(from)){conditions.push("i.uploaded_at>=?");args.push(from);}
     if(/^\d{4}-\d{2}-\d{2}$/.test(to)){conditions.push("substr(i.uploaded_at,1,10)<=?");args.push(to);}
+    if(p.get("duplicates")==="1")conditions.push("i.sha256 IS NOT NULL AND EXISTS (SELECT 1 FROM admin_media_library_items d WHERE d.sha256=i.sha256 AND d.byte_size=i.byte_size AND d.object_key<>i.object_key)");
+    const sort=p.get("sort");
+    const order=sort==="size"?"i.byte_size DESC,i.object_key":p.get("duplicates")==="1"?"i.sha256,i.byte_size,i.object_key":(gallery?"(SELECT sort_order FROM admin_media_library_members WHERE gallery_id=? AND object_key=i.object_key),":"")+"i.uploaded_at DESC,i.object_key";
     const where=conditions.join(" AND ");
     const [items,galleries,total]=await Promise.all([
       db.prepare(`SELECT i.*, '/media/'||i.object_key AS image_url FROM admin_media_library_items i WHERE ${where}
-        ORDER BY ${gallery?"(SELECT sort_order FROM admin_media_library_members WHERE gallery_id=? AND object_key=i.object_key),":""} i.uploaded_at DESC,i.object_key LIMIT 48 OFFSET ?`).bind(...args,...(gallery?[gallery]:[]),offset).all(),
-      db.prepare(`SELECT g.id,g.name,g.source_prefix,COUNT(i.object_key) AS count FROM admin_media_library_galleries g
+        ORDER BY ${order} LIMIT 48 OFFSET ?`).bind(...args,...(gallery&&sort!=="size"&&p.get("duplicates")!=="1"?[gallery]:[]),offset).all(),
+      db.prepare(`SELECT g.id,g.name,g.source_prefix,COUNT(i.object_key) AS count,COALESCE(SUM(i.byte_size),0) AS bytes FROM admin_media_library_galleries g
         LEFT JOIN admin_media_library_members m ON m.gallery_id=g.id
         LEFT JOIN admin_media_library_items i ON i.object_key=m.object_key AND i.archived_at IS NULL
         GROUP BY g.id,g.name,g.source_prefix ORDER BY g.name COLLATE NOCASE`).all(),
@@ -80,6 +86,15 @@ export async function POST(request:Request){
     let b:Record<string,unknown>;try{b=JSON.parse(raw);}catch{throw new InputError("Neplatná požiadavka.");}
     if(!b||typeof b!=="object"||Array.isArray(b))throw new InputError("Neplatná požiadavka.");
     switch(b.action){
+      case "hash-legacy":{
+        const bucket=bindings().BUCKET;if(!bucket)throw new InputError("Úložisko nie je dostupné.",503);
+        return reply(await hashLegacyMediaPage(db,bucket,b.after?mediaKey(b.after):""));
+      }
+      case "purge":{
+        const key=mediaKey(b.key);if(b.confirmation!=="DELETE-R2"||b.maintenance!==true)throw new InputError("Potvrď trvalé vymazanie a ukonči ostatné úpravy.",400);
+        const bucket=bindings().BUCKET;if(!bucket)throw new InputError("Úložisko nie je dostupné.",503);
+        return reply(await permanentlyRemoveMedia(db,bucket,key));
+      }
       case "create-gallery":{
         const id=crypto.randomUUID();const name=value(b.name,120,true);
         await db.prepare("INSERT INTO admin_media_library_galleries(id,name) VALUES (?,?)").bind(id,name).run();
