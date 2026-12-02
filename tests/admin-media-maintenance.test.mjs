@@ -46,3 +46,15 @@ test("V2 photo workspace retains bounded selection, contextual operations and re
  assert.match(api,/case "favorite":/);assert.match(api,/case "bulk-edit":/);assert.match(api,/Object.hasOwn\(fields,field\)/);assert.match(api,/id==="favorites"/);assert.match(api,/b.keys.length>48/);
  assert.match(picker,/selectedStrip/);assert.match(picker,/facebookCompatible/);assert.match(picker,/Načítať ďalších 48/);
 });
+
+test("visual similarity is bounded, deterministic and separate from exact duplicates",async()=>{
+ const {differenceHash,compareVisualHashes}=await import("../lib/admin-media-visual-similarity.ts");
+ const pixels=new Uint8ClampedArray(9*8*4);
+ for(let y=0;y<8;y++)for(let x=0;x<9;x++){const i=(y*9+x)*4;pixels[i]=pixels[i+1]=pixels[i+2]=240-x*20;pixels[i+3]=255;}
+ const hash=differenceHash(pixels);assert.equal(hash,"1".repeat(64));
+ const near="0"+"1".repeat(63),different="0".repeat(64);
+ const result=compareVisualHashes([{key:"a",hash},{key:"b",hash:near},{key:"c",hash:different}]);
+ assert.deepEqual(result.pairs,[{left:"a",right:"b",distance:1}]);
+ assert.throws(()=>compareVisualHashes(Array.from({length:49},(_,i)=>({key:String(i),hash}))),/limit/);
+ assert.equal(compareVisualHashes(Array.from({length:12},(_,i)=>({key:String(i),hash}))).truncated,true);
+});

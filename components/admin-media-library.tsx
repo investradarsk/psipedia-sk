@@ -5,6 +5,7 @@ import { AdminDrawer, AdminModalDialog } from "@/components/admin-interaction-sy
 import { AdminMediaTransform } from "@/components/admin-media-transform";
 import { AdminGalleryDropzone } from "@/components/admin-gallery-dropzone";
 import { uploadAdminImage } from "@/lib/admin-image-upload";
+import { differenceHash, compareVisualHashes } from "@/lib/admin-media-visual-similarity";
 import styles from "./admin-media-library.module.css";
 
 type Item={object_key:string;image_url:string;filename:string;title:string;alt_text:string;credit:string;credit_url:string;mime_type:string;byte_size:number;uploaded_at:string;width:number|null;height:number|null;archived_at:string|null;sha256?:string|null;favorite?:number};
@@ -28,6 +29,7 @@ export function AdminMediaLibrary(){
   const [view,setView]=useState<"grid"|"list">("grid");const [density,setDensity]=useState("medium");const [fit,setFit]=useState<"cover"|"contain">("contain");
   const [filtersOpen,setFiltersOpen]=useState(false);const [maintenanceOpen,setMaintenanceOpen]=useState(false);const [sidebarOpen,setSidebarOpen]=useState(true);const [reordering,setReordering]=useState(false);const [recent,setRecent]=useState(false);
   const [zoom,setZoom]=useState<Item|null>(null);const [bulkOpen,setBulkOpen]=useState(false);const [bulkField,setBulkField]=useState("credit");const [bulkValue,setBulkValue]=useState("");const [auditResults,setAuditResults]=useState<Record<string,"unused"|"used"|"unknown">>({});const [reviewOnly,setReviewOnly]=useState(false);
+  const [comparison,setComparison]=useState<{rows:Item[];pairs:{left:string;right:string;distance:number}[];total:number;truncated:boolean;skipped:number}|null>(null);
   const selectionAnchor=useRef<string|null>(null);const dragged=useRef<string|null>(null);
   const [storage,setStorage]=useState<Storage|null>(null);const [duplicates,setDuplicates]=useState(false);const [sort,setSort]=useState("");const [removal,setRemoval]=useState<Removal|null>(null);
   const [gallery,setGallery]=useState("");const [q,setQ]=useState("");const [mime,setMime]=useState("");
@@ -79,6 +81,38 @@ export function AdminMediaLibrary(){
   async function purge(keys:string[]){if(!keys.length||!window.confirm("Natrvalo vymazať "+keys.length+" fotografií z R2? Ukonči ostatné úpravy a importy. Vymažú sa iba overené fotografie v koši aspoň 24 hodín."))return;
     await perform(async()=>{let deleted=0,blocked=0;for(const key of keys){try{const result=await command({action:"purge",key,confirmation:"DELETE-R2",maintenance:true});if(result.deleted)deleted++;else blocked++;}catch{blocked++;}}setNotice("Natrvalo vymazané: "+deleted+". Zablokované alebo neoverené: "+blocked+".");resetPage();});}
   async function auditSelected(keys:string[]){await perform(async()=>{let unused=0,used=0,unknown=0;const candidates:string[]=[];const results:Record<string,"unused"|"used"|"unknown">={};for(const key of keys.slice(0,8)){try{const result=await checkRemoval(key);if(result.unused){unused++;candidates.push(key);results[key]="unused";}else{used++;results[key]="used";}}catch{unknown++;results[key]="unknown";}}setAuditResults(old=>({...old,...results}));setSelected(candidates);setNotice("Skontrolované najviac 8: nepoužívané kandidáty "+unused+", chránené "+used+", neoverené "+unknown+". Vybrané zostali iba kandidáty. Žiadne mazanie.");},false);}
+  async function compareSimilar(){
+    const candidates=(selected.length>1?visibleItems.filter(item=>selected.includes(item.object_key)):visibleItems).slice(0,48);
+    if(candidates.length<2)return;
+    await perform(async()=>{
+      const hashes:{key:string;hash:string}[]=[];
+      let skipped=0,checked=0;
+      // Small, bounded thumbnail scan; no R2 writes, no original replacement.
+      for(let start=0;start<candidates.length;start+=4){
+        await Promise.all(candidates.slice(start,start+4).map(async item=>{
+          try{
+            const url=new URL(item.image_url+"?w=160",window.location.origin);
+            if(url.origin!==window.location.origin||!url.pathname.startsWith("/media/"))throw Error("Invalid thumbnail");
+            const response=await fetch(url,{signal:AbortSignal.timeout(10000),redirect:"error"});
+            if(!response.ok)throw Error("Thumbnail unavailable");
+            const blob=await response.blob();if(blob.size>8*1024*1024)throw Error("Thumbnail too large");
+            const bitmap=await createImageBitmap(blob);
+            try{
+              const canvas=document.createElement("canvas");canvas.width=9;canvas.height=8;
+              const ctx=canvas.getContext("2d",{willReadFrequently:true});if(!ctx)throw Error("Canvas unavailable");
+              ctx.drawImage(bitmap,0,0,9,8);
+              hashes.push({key:item.object_key,hash:differenceHash(ctx.getImageData(0,0,9,8).data)});
+            }finally{bitmap.close();}
+          }catch{skipped++;}
+        }));
+        checked=Math.min(start+4,candidates.length);
+        setNotice("Porovnávam náhľady: "+checked+" / "+candidates.length+".");
+      }
+      const result=compareVisualHashes(hashes);
+      setComparison({rows:candidates,...result,skipped});
+      setNotice("Vizuálne porovnanie: "+result.total+" možných dvojíc; neoverené "+skipped+".");
+    },false);
+  }
   async function perform(task:()=>Promise<void>,reload=true){
     if(locked.current)return;locked.current=true;setBusy(true);setError("");setNotice("");
     try{await task();}catch(e){setError(errorText(e));}
@@ -170,6 +204,7 @@ export function AdminMediaLibrary(){
         <div className={styles.viewbar}><div className={styles.toolbar}><button type="button" disabled={disabled||!visibleItems.length} onClick={()=>setSelected(visibleItems.slice(0,48).map(i=>i.object_key))}>Vybrať (max. 48)</button>
         {active&&!archived&&!duplicates&&<button type="button" aria-pressed={reordering} disabled={disabled||!!q||!!filterCount||reviewOnly} onClick={()=>{setSort("");setOffset(0);setReordering(v=>!v);setSelected([]);setRevision(v=>v+1);setLoading(true);}}><GripVertical size={17}/> {reordering?"Ukončiť zoradenie":"Upraviť poradie"}</button>}
         <button type="button" disabled={disabled||reviewOnly||!visibleItems.some(i=>!auditResults[i.object_key])} onClick={()=>void auditSelected(visibleItems.filter(i=>!auditResults[i.object_key]).slice(0,8).map(i=>i.object_key))}>Overiť ďalších 8</button>
+        <button type="button" disabled={disabled||visibleItems.length<2} onClick={()=>void compareSimilar()}>Porovnať podobnosť (48)</button>
         <button type="button" aria-pressed={reviewOnly} disabled={busy||!Object.values(auditResults).includes("unused")} onClick={()=>{setReviewOnly(v=>!v);setSelected([]);}}>Nepoužívané kandidáty</button></div>
         <div className={styles.toolbar}>{view==="grid"&&<><select aria-label="Veľkosť náhľadov" value={density} onChange={e=>setDensity(e.target.value)}><option value="small">Malé</option><option value="medium">Stredné</option><option value="large">Veľké</option></select><button type="button" aria-pressed={fit==="contain"} onClick={()=>setFit(v=>v==="contain"?"cover":"contain")}>{fit==="contain"?"Celé fotografie":"Orezané náhľady"}</button></>}</div></div>
         {reordering&&<p className={styles.hint}>Presuň fotografiu na inú a vymeň ich poradie. Prístupnou alternatívou sú šípky. Zoradenie je uložené v galérii.</p>}
@@ -230,6 +265,14 @@ export function AdminMediaLibrary(){
         </div>
       </div></AdminDrawer>}
     {zoom&&<AdminModalDialog open title={zoom.title||"Náhľad fotografie"} className={styles.zoomDialog} onClose={()=>setZoom(null)}><div className={styles.zoomBody}>{/* eslint-disable-next-line @next/next/no-img-element */}<img src={zoom.image_url+"?w=1920"} alt={zoom.alt_text||zoom.title||zoom.filename}/></div></AdminModalDialog>}
+    {comparison&&<AdminModalDialog open title="Vizuálne podobné fotografie" description="Orientačné porovnanie najviac 48 náhľadov. Výsledok nie je dôkaz totožnosti ani povolenie na mazanie." className={styles.zoomDialog} onClose={()=>setComparison(null)}>
+      <p className={styles.hint}>{comparison.total} možných dvojíc · {comparison.skipped} neoverených náhľadov{comparison.truncated?" · zobrazených prvých 40":""}</p>
+      {!comparison.pairs.length&&<p>V tomto výbere sa nenašli podobné dvojice.</p>}
+      <div className={styles.similarityList}>{comparison.pairs.map(pair=>{
+        const left=comparison.rows.find(row=>row.object_key===pair.left)!;const right=comparison.rows.find(row=>row.object_key===pair.right)!;
+        return <article key={pair.left+"|"+pair.right} className={styles.similarityPair}><div className={styles.similarityImages}>{[left,right].map(item=><div key={item.object_key}>{/* eslint-disable-next-line @next/next/no-img-element */}<img src={item.image_url+"?w=320"} alt={item.alt_text||item.title||item.filename}/><small>{item.title||item.alt_text||"Fotografia"} · {formatBytes(item.byte_size)}</small></div>)}</div><div className={styles.toolbar}><small>Rozdiel odtlačku: {pair.distance}/64</small><button type="button" onClick={()=>{setSelected([pair.left,pair.right]);setComparison(null);}}>Označiť obe fotografie</button></div></article>;
+      })}</div>
+    </AdminModalDialog>}
     {bulkOpen&&<AdminModalDialog open title="Hromadná úprava údajov" description={selected.length+" fotografií. Ostatné polia zostanú nezmenené."} onClose={()=>{if(!busy)setBulkOpen(false);}} footer={<button type="button" disabled={disabled||!selected.length} onClick={()=>void perform(async()=>{await command({action:"bulk-edit",keys:selected,field:bulkField,value:bulkValue});setBulkOpen(false);setNotice("Údaje uložené.");})}>Uložiť zmenu</button>}><div className={styles.create}><label>Pole<select value={bulkField} onChange={e=>{setBulkField(e.target.value);setBulkValue("");}}><option value="title">Názov</option><option value="alt_text">ALT text</option><option value="credit">Autor / zdroj</option><option value="credit_url">URL zdroja</option></select></label><label>Nová hodnota<textarea value={bulkValue} onChange={e=>setBulkValue(e.target.value)} maxLength={bulkField==="credit_url"?2048:bulkField==="title"?200:500}/></label><small>Prázdna hodnota vymaže zvolené pole.</small></div></AdminModalDialog>}
   </section>;
 }

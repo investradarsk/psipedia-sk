@@ -4,6 +4,7 @@ on:
     paths:
       - 'lib/admin-media-library.ts'
       - 'lib/admin-media-maintenance.ts'
+      - 'lib/admin-media-visual-similarity.ts'
       - 'tests/admin-media-maintenance.test.mjs'
       - 'lib/admin-media-selection.ts'
       - 'components/admin-media-*.tsx'
