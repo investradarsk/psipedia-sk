@@ -3,7 +3,7 @@
 import { readFileSync, mkdirSync, writeFileSync, appendFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import assert from 'node:assert/strict';
-import { buildProfileContract, equivalentProfileValue } from '../lib/notion-profile-v4-values.mjs';
+import { buildProfileContract, canonicalAdmin, equivalentProfileValue } from '../lib/notion-profile-v4-values.mjs';
 import { readProfileValues } from '../lib/notion-profile-v4-d1.mjs';
 import { defaultHelpActionLabel } from '../lib/help.ts';
 
@@ -394,6 +394,22 @@ function equivalent(m,d,n){
   return stable(d)===stable(n);
 }
 const errorCode=e=>/^[A-Z][A-Z0-9_]{2,100}$/.test(e?.message??'')?e.message:'READ_OR_DECODE_FAILED';
+// Explicit allowlist of existing V4 decoder and D1 reader error codes.
+// Never emit exception messages, stack traces, suffixes or raw field values.
+const normalizationCodes=new Set([
+  'AMBIGUOUS_SQL_FIELD','EXPECTED_ARRAY','EXPECTED_TEXT','INCOMPLETE_RELATION','INVALID_BOOLEAN','INVALID_DATE','INVALID_DATETIME','INVALID_IMAGE_URL','INVALID_MULTI_SELECT','INVALID_NUMBER','INVALID_PROFILE','INVALID_PROFILE_ID','INVALID_RICH_TEXT','INVALID_SELECT','INVALID_SERVICE_CHOICE','INVALID_SQL_IDENTIFIER','INVALID_SQL_JSON','INVALID_TIME','MISSING_FIELD_VALUE','MISSING_HELP_CATEGORY_DEFAULT','MISSING_OR_WRONG_NOTION_PROPERTY','NUMBER_OUT_OF_RANGE','PROFILE_NOT_FOUND','SCALAR_RELATION_MULTIPLE_TARGETS','UNKNOWN_NOTION_OPTION','UNMAPPED_SQL_OWNER','UNSUPPORTED_DATE_RANGE','UNSUPPORTED_RICH_TEXT','UNSUPPORTED_RICH_TEXT_COLOR','UNSUPPORTED_TEXT_FORMAT','UNSUPPORTED_TEXT_LINK','WRONG_HELP_DOMAIN','UNEXPECTED_V4_READ_QUERY','UNEXPECTED_V4_READ_ID','D1_TABLE_NOT_READ'
+]);
+function normalizationCode(e){
+  const prefix=typeof e?.message==='string'?e.message.split(':',1)[0]:'';
+  if(normalizationCodes.has(prefix))return prefix;
+  if(e instanceof SyntaxError)return 'JSON_SYNTAX_ERROR';
+  return 'UNCLASSIFIED_NORMALIZATION_ERROR';
+}
+function normalizationSource(m,admin,ctx,stage){
+  if(stage==='D1_READ')return stage;
+  try{canonicalAdmin(m.v4,admin,ctx);}catch{return 'D1_NORMALIZATION';}
+  return 'NOTION_NORMALIZATION';
+}
 const titleOf=page=>{try{return text(Object.values(page.properties).find(p=>p.type==='title').title);}catch{return null;}};
 // Reuse the production read-only D1 reader against the already scanned rows. No SQL or network writes.
 function snapshotDb(tables,profileId){
@@ -434,6 +450,20 @@ function selfTest(){
   assert.equal(classify(age,0,{number:null},{},false),'different');
   assert.throws(()=>classify(image,'not a URL',{url:null},{},false));
   assert.equal(classify(svc,null,{select:null},{},true),'matchedDirect');
+  assert.equal(normalizationCode(Error('UNSUPPORTED_TEXT_LINK')),'UNSUPPORTED_TEXT_LINK');
+  assert.equal(normalizationCode(Error('INVALID_SELECT:private-data')),'INVALID_SELECT');
+  assert.equal(normalizationCode(Error('SECRET_CONTACT_VALUE')),'UNCLASSIFIED_NORMALIZATION_ERROR');
+  assert.equal(normalizationCode(new SyntaxError('private JSON')),'JSON_SYNTAX_ERROR');
+  const contact=c.directory.fields.find(m=>m.adminFieldId==='directory.publicEmail');
+  const alt=c.directory.fields.find(m=>m.adminFieldId==='directory.imageAlt');
+  for(const [m,value,p,code] of [
+    [contact,'test@example.invalid',{rich_text:[{text:{content:'test@example.invalid',link:{url:'mailto:test@example.invalid'}}}]},'UNSUPPORTED_TEXT_LINK'],
+    [alt,'Test',{rich_text:[{text:{content:'Test'},annotations:{bold:true}}]},'UNSUPPORTED_TEXT_FORMAT']
+  ]){
+    let caught=false;
+    try{classify(m,value,p,{},true);}catch(e){caught=true;assert.equal(normalizationCode(e),code);assert.equal(normalizationSource(m,value,{},'COMPARE'),'NOTION_NORMALIZATION');}
+    assert.equal(caught,true);
+  }
   assert.equal(equivalent(svc,null,'no'),false);assert.equal(equivalent(svc,null,null),true);
   assert.throws(()=>rawD1(svc.f,new Map([[svc.f.sql.table,{data:new Map([[1,[{option_id:svc.f.sql.rowKey.option_id,choice:null}]]])}]]),1));
   assert.equal(equivalent({actualType:'number',f:{sql:{}}},0,null),false);
@@ -459,7 +489,7 @@ async function run(){
     agendas:[],differences:[],unverifiable:[],exceptionDifferences:[],exceptionUnverifiable:[],normalizationErrors:[],unmappedExceptions:[],errors:[]};
   const save=()=>{
     report.finishedAt=new Date().toISOString();
-    writeFileSync(out+'/report.json',JSON.stringify(report,null,2)+'\n');
+    // Detailed JSON is written after the safe aggregates are computed.
     const summary=['# Notion ↔ D1 — read-only audit','','Stav: '+report.status,'','| Agenda | D1 | Notion | Spárované | Porovnané | Zhodné | Rozdielne | Neoveriteľné | Zhoda | Výnimky: rozdielne / neoveriteľné |','|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|',
       ...report.agendas.map(a=>'| '+[a.agenda,a.d1Records??'?',a.notionRecords??'?',a.paired??'?',a.content.compared,a.content.matched,a.content.different,a.content.unverifiable,a.content.agreementPercent===null?'N/A':a.content.agreementPercent+' %',a.exceptions.different+' / '+a.exceptions.unverifiable].join(' | ')+' |'),
       '', 'Rozdiely vo výnimkách nie sú započítané do obsahového importu. Historické nespárované profily sú evidované samostatne. Neporovnateľné a nemapované výnimky nie sú potvrdená zhoda.',
@@ -473,13 +503,24 @@ async function run(){
     }
     summary.push('', '## Klasifikácia podľa V4', '', 'Priama zhoda = pôvodný audit aj V4 súhlasia (pôvodný audit už dekóduje typy); normalizovaná zhoda = V4 súhlasí, pôvodný audit nie. Chyby normalizácie a chyby čítania sú samostatné.', '', '| Agenda | Rozsah | Priama zhoda | Po normalizácii V4 | Skutočný rozdiel | Chyba normalizácie | Neoveriteľné čítanie |', '|---|---|---:|---:|---:|---:|---:|',
       ...[...report.agendas,...(report.totals?[{agenda:'SPOLU',...report.totals}]:[])].flatMap(a=>['content','exceptions'].map(k=>'| '+[a.agenda,k,a[k].matchedDirect,a[k].matchedNormalized,a[k].different,a[k].normalizationErrors,a[k].unverifiable].join(' | ')+' |')));
+    const normalizationByCode={};
+    for(const e of report.normalizationErrors){
+      const key=e.source+':'+e.reason;
+      normalizationByCode[key]=(normalizationByCode[key]??0)+1;
+    }
+    report.normalizationByCode=normalizationByCode;
+    // Only allowlisted codes and counters reach the unencrypted output.
+    summary.push('', '## Príčiny chýb normalizácie', '', '| Zdroj | Kód | Počet |', '|---|---|---:|',
+      ...Object.entries(normalizationByCode).sort((a,b)=>b[1]-a[1]).map(([k,n])=>'| '+k.replace(':',' | ')+' | '+n+' |'));
+    console.log('AUDIT_NORMALIZATION_CODES '+JSON.stringify(normalizationByCode));
     const summaryOnly=summary.join('\n')+'\n';
     const safeEntry=e=>({agenda:e.agenda,id:e.id,fieldId:e.fieldId,fieldName:e.fieldName});
     const safeRows=[...report.differences,...report.exceptionDifferences];
     summary.push('', '## Skutočné rozdiely (bez hodnôt)', '', '| Agenda | Psipedia ID | Pole |', '|---|---:|---|', ...safeRows.map(e=>'| '+[e.agenda,e.id,e.fieldName.replaceAll('|','\\|')].join(' | ')+' |'));
-    summary.push('', '## Chyby normalizácie (bez hodnôt)', '', '| Agenda | Psipedia ID | Pole |', '|---|---:|---|', ...report.normalizationErrors.map(e=>'| '+[e.agenda,e.id,e.fieldName.replaceAll('|','\\|')].join(' | ')+' |'));
+    summary.push('', '## Chyby normalizácie (bez hodnôt)', '', '| Agenda | Psipedia ID | Pole | Zdroj | Kód |', '|---|---:|---|---|---|', ...report.normalizationErrors.map(e=>'| '+[e.agenda,e.id,e.fieldName.replaceAll('|','\\|'),e.source,e.reason].join(' | ')+' |'));
     for(const e of safeRows)console.log('AUDIT_DIFFERENCE '+JSON.stringify(safeEntry(e)));
-    for(const e of report.normalizationErrors)console.log('AUDIT_NORMALIZATION_ERROR '+JSON.stringify(safeEntry(e)));
+    for(const e of report.normalizationErrors)console.log('AUDIT_NORMALIZATION_ERROR '+JSON.stringify({...safeEntry(e),source:e.source,code:e.reason}));
+    writeFileSync(out+'/report.json',JSON.stringify(report,null,2)+'\n');
     const md=summary.join('\n')+'\n';
     writeFileSync(out+'/summary.md',md);
     if(process.env.GITHUB_STEP_SUMMARY)appendFileSync(process.env.GITHUB_STEP_SUMMARY,summaryOnly);
@@ -534,14 +575,15 @@ async function run(){
             stat.unverifiable++;if(v3)v3.unverifiable++;bad.push({...e,reasons});continue;
           }
           try{dr=rawD1(m.f,tables,pair.id);nr=rawNotion(p);priorMatch=equivalent(m,d1Value(m,dr),notionValue(m,p,relationIndex));}catch{/* V4 is authoritative; old baseline may reject an otherwise valid field. */}
-          let result;
+          let result,stage='D1_READ';
           try{
             const snapshot=await readProfileValues(db,a.agenda,pair.id,[m.v4]);
             admin=snapshot.values[m.adminFieldId];
+            stage='COMPARE';
             result=classify(m,admin,p,ctx,priorMatch);
           }catch(x){
             stat.normalizationErrors++;if(v3)v3.normalizationErrors++;
-            report.normalizationErrors.push({...e,reason:errorCode(x),d1:dr??null,notion:nr??null,admin:admin??null,notionProperty:p});continue;
+            report.normalizationErrors.push({...e,reason:normalizationCode(x),source:normalizationSource(m,admin,ctx,stage),d1:dr??null,notion:nr??null,admin:admin??null,notionProperty:p});continue;
           }
           stat.compared++;if(v3)v3.compared++;
           stat[result]++;if(v3)v3[result]++;
