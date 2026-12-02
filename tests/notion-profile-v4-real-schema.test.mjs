@@ -43,6 +43,10 @@ function seed(sqlite,table,id,overrides){
  sqlite.prepare('INSERT INTO '+sqlId(table)+' ('+keys.map(sqlId).join(',')+') VALUES ('+keys.map(()=>'?').join(',')+')').run(...keys.map(k=>values[k]));
 }
 function fixture(sqlite){
+ // The Directory completion SQL is intentionally outside the generic migration
+ // ledger. Reuse the same deployed-schema fixture as the existing Admin CI;
+ // it is applied only inside each test's local rollback savepoint.
+ sqlite.exec(readFileSync(new URL('../db/isolated/directory_admin_sql_completion.sql',import.meta.url),'utf8'));
  const base={name:'V4 local test',slug:'v4-local-test',created_at:NOW,updated_at:NOW,created_by:'v4-ci@example.test',updated_by:'v4-ci@example.test'};
  seed(sqlite,'directory_profiles',ID,{...base,category:'veterinari',status:'draft'});
  seed(sqlite,'directory_profiles',TARGET,{...base,slug:'v4-local-club',category:'chovatelske-kluby',status:'published'});
@@ -64,6 +68,8 @@ function sample(m){
  if(id==='directory.category')return 'treneri';
  if(id==='directory.additionalCategories')return ['treneri'];
  if(id.endsWith('.canonicalUrl'))return 'https://psipedia.sk/v4-local-test';
+ // Some URL-valued Admin fields intentionally use Notion rich_text.
+ if(m.field.adminType==='url'||/HTTP\(S\)|HTTPS/.test(m.field.format??''))return 'https://example.test/v4';
  if(id.endsWith('.countryCode'))return 'CZ';
  if(/email/i.test(id))return 'v4@example.test';
  if(/phone/i.test(id))return '+421900000000';
