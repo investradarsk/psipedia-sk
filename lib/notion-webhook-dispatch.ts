@@ -1,4 +1,4 @@
-import { v4InboundDiagnosticCause } from "@/lib/notion-profile-v4-sync.mjs";
+import { v4InboundCallDetails, v4InboundDiagnosticCause } from "@/lib/notion-profile-v4-sync.mjs";
 import { notionRemoteDeletionNeedsReview, notionPageIsTombstoned } from "@/lib/admin-record-lifecycle";
 import { metadataOnlyChange, sameSource, UUID, EVENT_TYPES, type NotionWebhookEvent as WebhookEvent } from "@/lib/notion-webhook-contract";
 import type { NotionWebhookInboxResult } from "@/lib/notion-webhook-inbox";
@@ -80,7 +80,7 @@ export async function dispatchNotionPageChange(event: WebhookEvent, bindings: We
       // Never log a provider response body or profile content.
       const code=error instanceof Error && /^V4_[A-Z0-9_]+$/.test(error.message)
         ? error.message : "V4_INBOUND_RETRY";
-      console.error("V4_NOTION_PULL_FAILED",{pageId:id,code,phase,field,cause:v4InboundDiagnosticCause(error)});
+      console.error("V4_NOTION_PULL_FAILED",{pageId:id,code,phase,field,cause:v4InboundDiagnosticCause(error),...v4InboundCallDetails(error)});
       throw error;
     }
   }
