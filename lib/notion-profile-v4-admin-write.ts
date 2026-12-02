@@ -169,3 +169,66 @@ async function writeDirectory(db:D1Database,id:number,changes:Change[]){
   await saveBreederRelationSelection(db,id,{breedIds:patch.breedIds??selected.breedIds,clubIds:patch.clubIds??selected.clubIds},actor,{expectedRevision:before.updatedAt});
  }
 }
+
+/** Existing creator columns allow recovery if a native create committed
+ * before Notion received its identity. No duplicate profile on webhook retry. */
+export async function createAdminProfileFromNotion(db:D1Database,agenda:string,pageId:string,updates:Change[],expectedId?:number){
+ const {roots}=await import("@/lib/notion-profile-v4-d1.mjs");
+ if(!Object.hasOwn(roots,agenda)||!/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(pageId))throw Error("V4_INVALID_CREATE_IDENTITY");
+ const owner="notion-v4+"+pageId.toLowerCase()+"@psipedia.sk";
+ const table=(roots as Record<string,string>)[agenda];
+ const lookup=agenda==="lost-found"?"SELECT report_id AS id FROM lost_found_dog_private_details WHERE created_by=? LIMIT 2":"SELECT id FROM "+table+" WHERE created_by=? LIMIT 2";
+ const prior=(await db.prepare(lookup).bind(owner).all<{id:number}>()).results??[];
+ if(prior.length>1)throw Error("V4_DUPLICATE_INBOUND_CREATION");
+ if(expectedId!==undefined&&prior[0]?.id!==expectedId)throw Error("V4_EXISTING_IDENTITY_CLEARED");
+ if(prior.length===1){
+  const kind=agenda==="other-help"?"help":agenda;
+  if(await db.prepare("SELECT 1 FROM admin_record_tombstones WHERE kind=? AND record_id=?").bind(kind,prior[0].id).first())throw Error("V4_PROFILE_DELETED");
+  return prior[0].id;
+ }
+ // Only mapped base input; category-specific metadata, services, locations
+ // and controlled breed fields are subsequently saved by the same Admin
+ // writers as any other V4 profile update.
+ const payload=patchFor(updates.filter(x=>!x.mapping.field.optionId));
+ const label=String(payload.name??payload.title??payload.dogName??"profil");
+ const prefix=label.normalize("NFKD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-+|-+$/g,"").slice(0,45).replace(/-$/,"")||"profil";
+ const slug=prefix+"-"+pageId.replaceAll("-","").toLowerCase();
+ delete payload.controlled;
+ delete payload.filter;
+ delete payload.relations;
+ delete payload.location;
+ delete payload.status;
+ let created:{id:number}|null|undefined;
+ if(agenda==="directory"){
+  const store=await import("@/lib/directory-store");
+  created=await store.createManagedDirectoryProfile({...payload,slug,status:"draft"} as Parameters<typeof store.createManagedDirectoryProfile>[0],owner,db);
+ }else if(agenda==="breeds"){
+  const store=await import("@/lib/breed-store");
+  created=await store.createManagedBreed({...payload,slug,status:"draft"} as Parameters<typeof store.createManagedBreed>[0],owner);
+ }else if(agenda==="events"){
+  const store=await import("@/lib/event-store");
+  created=await store.createManagedEvent({...payload,slug,status:"draft"} as Parameters<typeof store.createManagedEvent>[0],owner,db);
+ }else if(agenda==="adoptions"){
+  const store=await import("@/lib/adoption-admin-write");
+  if(payload.birthDate)delete payload.approximateAgeMonths;
+  created=await store.createAdoptionFromAdmin({...payload,slug,status:"DRAFT"} as Parameters<typeof store.createAdoptionFromAdmin>[0],owner,db);
+ }else if(agenda==="lost-found"){
+  const {LOST_FOUND_PUBLIC_SOURCE}=await import("@/lib/lost-found-public-submission");
+  if(payload.source===LOST_FOUND_PUBLIC_SOURCE)throw Error("PROTECTED_REPORT_SOURCE");
+  const store=await import("@/lib/lost-found-dog-store");
+  created=await store.createAdminDogReport({...payload,slug,status:"DRAFT"} as Parameters<typeof store.createAdminDogReport>[0],owner,db);
+ }else if(agenda==="organizations"){
+  const store=await import("@/lib/help-organization-admin-write");
+  created=await store.createOrganizationFromAdmin({...payload,slug},owner,db);
+ }else if(agenda==="other-help"){
+  if(["adopcia","utulky","stratene-a-najdene"].includes(String(payload.category)))throw Error("WRONG_HELP_DOMAIN");
+  const store=await import("@/lib/help-store");
+  created=await store.createManagedHelpCase({...payload,slug,status:"draft"} as Parameters<typeof store.createManagedHelpCase>[0],owner,db);
+ }else if(agenda==="eshops"){
+  const store=await import("@/lib/eshop-ratings");
+  created=await store.createManagedEshop({...payload,slug,status:"draft"} as Parameters<typeof store.createManagedEshop>[0],owner,db);
+ }
+ const id=required(created).id;
+ if(!Number.isSafeInteger(id)||id<1)throw Error("V4_ADMIN_CREATION_FAILED");
+ return id;
+}
