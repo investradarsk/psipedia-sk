@@ -167,6 +167,54 @@ test('all 471 mapped fields round-trip as full profiles through canonical Admin 
   assert.deepEqual(failures,[]);assert.equal(passed.size,471);
  }finally{sqlite.exec('ROLLBACK TO v4_all; RELEASE v4_all');sqlite.close();}
 });
+test('Directory focus follows the existing Admin projection and metadata writer, including explicit clears',async()=>{
+ const sqlite=localDatabase(),db=port(sqlite);
+ Object.assign(globalThis.__CLOUDFLARE_WORKERS_ENV__??={}, {DB:db,PII_ENCRYPTION_KEY:Buffer.alloc(32,1).toString('base64url'),PII_HASH_KEY:Buffer.alloc(32,2).toString('base64url')});
+ sqlite.exec('SAVEPOINT v4_focus');
+ try{
+  fixture(sqlite);
+  const {getManagedDirectoryProfileById}=await import('../lib/directory-store.ts');
+  const focus=contract.find(m=>m.adminFieldId==='directory.focus');
+  assert.ok(focus);
+  sqlite.prepare("UPDATE directory_profiles SET category='kynologicke-kluby' WHERE id=?").run(ID);
+  const extra=()=>sqlite.prepare("SELECT text_value FROM directory_profile_extra_fields WHERE profile_id=? AND field_key='Zameranie'").get(ID)?.text_value;
+  const fact=()=>sqlite.prepare("SELECT value_text FROM directory_profile_public_facts WHERE profile_id=? AND field_key='Zameranie'").get(ID)?.value_text;
+  const expectFocus=async(expected)=>{
+   const admin=await getManagedDirectoryProfileById(ID,db);
+   const displayed=admin.importData?.Zameranie;
+   assert.equal(typeof displayed==='string'?displayed:'',expected);
+   const actual=(await readProfileValues(db,'directory',ID,[focus])).values[focus.adminFieldId];
+   assert.equal(actual,expected);
+   assert.ok(equivalentProfileValue(focus,actual,encodeNotion(focus,expected,ctx),ctx));
+  };
+  const write=value=>writeAdminProfileFields(db,'directory',ID,[{mapping:focus,value}]);
+  await expectFocus('');
+  const original='Výcvik poslušnosti, socializácia, agility, rally obedience, dogdance';
+  sqlite.prepare("INSERT INTO directory_profile_extra_fields(profile_id,field_key,value_kind,text_value,updated_at,updated_by) VALUES(?,'Zameranie','text',?,?,?)").run(ID,original,NOW,'v4-ci@example.test');
+  await expectFocus(original);
+  assert.equal(fact(),undefined);
+  await write(original);
+  assert.equal(fact(),undefined,'unchanged existing value does not create a fact');
+  await expectFocus(original);
+  await write('  Športová kynológia  ');
+  assert.equal(fact(),'Športová kynológia');
+  assert.equal(extra(),original);
+  await expectFocus('Športová kynológia');
+  await write(null);
+  assert.equal(fact(),'','explicit empty fact must not resurrect the extra');
+  assert.equal(extra(),original);
+  await expectFocus('');
+  // A different category ignores a fact not approved for that category.
+  sqlite.prepare("UPDATE directory_profiles SET category='veterinari' WHERE id=?").run(ID);
+  await expectFocus(original);
+  await write('Veterinárna starostlivosť');
+  assert.equal(extra(),'Veterinárna starostlivosť');
+  await expectFocus('Veterinárna starostlivosť');
+  await write(null);
+  assert.equal(extra(),'');
+  await expectFocus('');
+ }finally{sqlite.exec('ROLLBACK TO v4_focus; RELEASE v4_focus');sqlite.close();}
+});
 test('real Admin service endpoint mirrors the full profile; equal webhook makes no extra save',async()=>{
  const sqlite=localDatabase(),db=port(sqlite);sqlite.exec('SAVEPOINT v4_route');
  try{
