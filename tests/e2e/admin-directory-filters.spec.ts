@@ -448,8 +448,8 @@ test.describe("admin directory v2", () => {
       await expect(page.getByLabel(label), label + " lost after refresh").toHaveValue("xxx");
     }
 
-    // A second save must repair Notion contacts even though D1 already has
-    // "xxx" and no text field changed since the previous save.
+    // A repeated no-change save must preserve the canonical contacts. V4
+    // does not use the removed legacy contact-repair opt-in flag.
     const [contactRetryResponse] = await Promise.all([
       page.waitForResponse(response =>
         response.url().endsWith("/api/admin/directory/" + id) &&
@@ -458,13 +458,13 @@ test.describe("admin directory v2", () => {
       page.getByRole("button", { name: "Uložiť koncept" }).click(),
     ]);
     expect(contactRetryResponse.status()).toBe(200);
-    const contactRetryPayload = contactRetryResponse.request().postDataJSON() as {
-      confirmContactSync?: boolean; breederEditedPaths?: string[];
-    };
-    expect(contactRetryPayload.confirmContactSync).toBe(true);
     const repeatContacts = (await contactRetryResponse.json()).profile;
+    const repeatContactReadback = await page.request.get("/api/admin/directory/" + id);
+    expect(repeatContactReadback.ok()).toBeTruthy();
+    const repeatContactsStored = (await repeatContactReadback.json()).profile;
     for (const property of ["Telefón", "E-mail", "Web", "Facebook", "Instagram"]) {
       expect(repeatContacts.importData[property]).toBe("xxx");
+      expect(repeatContactsStored.importData[property]).toBe("xxx");
     }
 
     // Events-style Admin save: edit Perex without touching Popis and demand
