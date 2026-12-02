@@ -2741,7 +2741,8 @@ export async function saveDirectoryPublicMetadataField(input: {
 
 
 export class DirectoryCategoryFilterSaveError extends Error {
-  constructor(message:string,readonly status:number){super(message);}
+  readonly status:number;
+  constructor(message:string,status:number){super(message);this.status=status;}
 }
 
 /** The Admin filter action and the Notion adapter use the same validated write. */

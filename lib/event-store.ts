@@ -1,3 +1,4 @@
+import { adminProfileAssignments, type AdminProfileWriteScope } from "./admin-profile-write-scope.ts";
 import { assertProfilePublicationIdentity, assertBulkPublicationIdentities } from "./publication-readiness-v3.ts";
 import { reviewOnSaveStatements } from "./admin-review-on-save.ts";
 import { EVENT_SUBSCRIPTION_LIMIT, eventSubscriptionWindow, type EventSubscriptionFilters, type EventSubscriptionRow } from "@/lib/event-subscription";
@@ -745,7 +746,7 @@ export async function createManagedEvent(payload: ManagedEventInput, editorEmail
   return event;
 }
 
-export async function updateManagedEvent(id: number, payload: ManagedEventInput, editorEmail: string, existingEvent?: DogEvent, _unifiedEditFields?: readonly EventNotionField[],reviewOnSave=false) {
+export async function updateManagedEvent(id: number, payload: ManagedEventInput, editorEmail: string, existingEvent?: DogEvent, _unifiedEditFields?: readonly EventNotionField[],reviewOnSave=false,scope?:AdminProfileWriteScope) {
   const database = requireD1Binding();
   await ensureEventStore(database);
   const existing = existingEvent ?? await getManagedEventById(id);
@@ -760,17 +761,8 @@ export async function updateManagedEvent(id: number, payload: ManagedEventInput,
   const hasContactColumns = await eventContactColumnsReady(database, contactValues);
   const now = nextManagedEventUpdatedAt(existing.updatedAt);
   const publishedAt = input.status === "published" ? existing.publishedAt ?? now : existing.publishedAt;
-  const statement = database.prepare(`
-    UPDATE managed_events SET
-      slug = ?, title = ?, excerpt = ?, event_type = ?, status = ?, start_date = ?, start_time = ?,
-      end_date = ?, end_time = ?, venue = ?, city = ?, region = ?, address = ?, organizer = ?,
-      description = ?, practical_info = ?,
-      ${hasContactColumns ? "contact_phone = ?, contact_email = ?, admission_fee = ?," : ""}
-      website_url = ?, registration_url = ?, image_url = ?, image_key = ?, image_alt = ?,
-      ${payload.internalNotes !== undefined ? "internal_notes = ?," : ""} image_display = ?, thumbnail_display_json = ?, detail_display_json = ?,
-      cancelled = ?, seo_json = ?, updated_at = ?, published_at = ?, updated_by = ?
-    WHERE id = ? AND updated_at = ? RETURNING *
-  `).bind(
+  const columns = ["slug","title","excerpt","event_type","status","start_date","start_time","end_date","end_time","venue","city","region","address","organizer","description","practical_info",...(hasContactColumns?["contact_phone","contact_email","admission_fee"]:[]),"website_url","registration_url","image_url","image_key","image_alt",...(payload.internalNotes!==undefined?["internal_notes"]:[]),"image_display","thumbnail_display_json","detail_display_json","cancelled","seo_json","updated_at","published_at","updated_by"];
+  const values = [
     input.slug, input.title, input.excerpt, input.eventType, input.status, input.startDate, input.startTime,
     input.endDate, input.endTime, input.venue, input.city, input.region, input.address, input.organizer,
     input.description, input.practicalInfo,
@@ -781,8 +773,10 @@ export async function updateManagedEvent(id: number, payload: ManagedEventInput,
     payload.imageDisplay === undefined ? existing.imageDisplay ?? "auto" : input.imageDisplay,
     JSON.stringify(payload.thumbnailImageDisplay === undefined && input.imageUrl === existing.imageUrl ? existing.thumbnailImageDisplay ?? null : input.thumbnailImageDisplay ?? null),
     JSON.stringify(payload.detailImageDisplay === undefined && input.imageUrl === existing.imageUrl ? existing.detailImageDisplay ?? null : input.detailImageDisplay ?? null),
-    input.cancelled ? 1 : 0, JSON.stringify(input.seo), now, publishedAt, editorEmail, id, existing.updatedAt,
-  );
+    input.cancelled ? 1 : 0, JSON.stringify(input.seo), now,publishedAt,editorEmail];
+  const derived=scope?.columns.includes("image_url")&&input.imageUrl!==existing.imageUrl?["image_key","thumbnail_display_json","detail_display_json"]:[];
+  const assignments=adminProfileAssignments(columns,values,scope,derived);
+  const statement=database.prepare("UPDATE managed_events SET "+assignments.sql+" WHERE id = ? AND updated_at = ? RETURNING *").bind(...assignments.args,id,existing.updatedAt);
   const row = reviewOnSave
     ? (await database.batch<EventRow>([statement,...reviewOnSaveStatements(database,{type:"EVENT",id,revision:now,actor:editorEmail})]))[0]?.results?.[0]??null
     : await statement.first<EventRow>();

@@ -1,3 +1,4 @@
+import { adminProfileAssignments, type AdminProfileWriteScope } from "./admin-profile-write-scope.ts";
 import { assertProfilePublicationIdentity } from "./publication-readiness-v3.ts";
 import { findProfileDuplicate } from "./profile-duplicate-review.ts";
 import { nextAdminEditRevision } from "./admin-edit-revision.ts";
@@ -264,6 +265,7 @@ export async function updateManagedEshop(
   database?: D1Database,
   unifiedExpectedRevision?: string,
   reviewOnSave=false,
+  scope?:AdminProfileWriteScope,
 ): Promise<ManagedEshop | null> {
   if (!Number.isSafeInteger(id) || id <= 0) return null;
   const db = getEshopDatabase(database);
@@ -286,17 +288,12 @@ export async function updateManagedEshop(
   const publishedAt = status === "published" ? (current.publishedAt ?? now) : current.publishedAt;
 
   try {
-    const statement=db.prepare(`
-      UPDATE managed_eshops
-      SET name=?2,slug=?3,website_url=?4,description=?5,source_url=?6,
-          logo_url=?7,logo_key=?8,focus_tags_json=?9,status=?10,updated_at=?11,
-          published_at=?12,updated_by=?13
-      WHERE id=?1${unifiedExpectedRevision===undefined?"":" AND updated_at=?14"}
-    `).bind(
-      id,name,slug,websiteUrl,description,sourceUrl,
-      logoUrl,logoKey,JSON.stringify(focusTags),status,now,publishedAt,actor,
-      ...(unifiedExpectedRevision===undefined?[]:[unifiedExpectedRevision]),
-    );
+    const columns=["name","slug","website_url","description","source_url","logo_url","logo_key","focus_tags_json","status","updated_at","published_at","updated_by"];
+    const values=[name,slug,websiteUrl,description,sourceUrl,logoUrl,logoKey,JSON.stringify(focusTags),status,now,publishedAt,actor];
+    const derived=scope?.columns.includes("logo_url")&&logoUrl!==current.logoUrl?["logo_key"]:[];
+    const assignments=adminProfileAssignments(columns,values,scope,derived);
+    const statement=db.prepare("UPDATE managed_eshops SET "+assignments.sql+" WHERE id=?"+(unifiedExpectedRevision===undefined?"":" AND updated_at=?"))
+      .bind(...assignments.args,id,...(unifiedExpectedRevision===undefined?[]:[unifiedExpectedRevision]));
     const saved=reviewOnSave
       ? (await db.batch([statement,...reviewOnSaveStatements(db,{type:"ESHOP",id,revision:now,actor})]))[0]
       : await statement.run();

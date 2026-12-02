@@ -1,3 +1,4 @@
+import { adminProfileAssignments, type AdminProfileWriteScope } from "./admin-profile-write-scope.ts";
 import { assertProfilePublicationIdentity } from "./publication-readiness-v3.ts";
 import { reviewOnSaveStatements } from "./admin-review-on-save.ts";
 import { nextAdminEditRevision } from "./admin-edit-revision.ts";
@@ -773,6 +774,7 @@ export async function updateManagedHelpCase(
   existingItem?: HelpCase,
   unifiedExpectedRevision?: string,
   reviewOnSave=false,
+  scope?:AdminProfileWriteScope,
 ) {
   const database = requireD1Binding();
   await ensureHelpStore(database);
@@ -788,18 +790,8 @@ export async function updateManagedHelpCase(
   const now = unifiedExpectedRevision === undefined ? new Date().toISOString() : nextAdminEditRevision(unifiedExpectedRevision);
   const publishedAt =
     input.status === "published" ? (existing.publishedAt ?? now) : existing.publishedAt;
-  const statement = database
-    .prepare(
-      `
-    UPDATE help_cases SET
-      slug = ?, title = ?, category = ?, status = ?, excerpt = ?, description = ?, organization = ?,
-      dog_name = ?, breed = ?, age_note = ?, city = ?, region = ?, location_note = ?, reported_date = ?,
-      deadline_date = ?, action_label = ?, action_url = ?, contact_note = ?, goal_amount = ?, raised_amount = ?,
-      image_url = ?, image_key = ?, thumbnail_display_json = ?, detail_display_json = ?, verified = ?, urgent = ?, resolved = ?, seo_json = ?, updated_at = ?, published_at = ?, updated_by = ?
-    WHERE id = ? AND ${HELP_ADMIN_DOMAIN_SQL}${unifiedExpectedRevision === undefined ? "" : " AND updated_at=?"} RETURNING *
-  `,
-    )
-    .bind(
+  const columns = ["slug","title","category","status","excerpt","description","organization","dog_name","breed","age_note","city","region","location_note","reported_date","deadline_date","action_label","action_url","contact_note","goal_amount","raised_amount","image_url","image_key","thumbnail_display_json","detail_display_json","verified","urgent","resolved","seo_json","updated_at","published_at","updated_by"];
+  const values = [
       input.slug,
       input.title,
       input.category,
@@ -838,10 +830,10 @@ export async function updateManagedHelpCase(
       JSON.stringify(input.seo),
       now,
       publishedAt,
-      editorEmail,
-      id,
-      ...(unifiedExpectedRevision === undefined ? [] : [unifiedExpectedRevision]),
-    );
+      editorEmail,];
+  const derived=scope?.columns.includes("image_url")&&input.imageUrl!==existing.imageUrl?["image_key","thumbnail_display_json","detail_display_json"]:[];
+  const assignments=adminProfileAssignments(columns,values,scope,derived);
+  const statement=database.prepare("UPDATE help_cases SET "+assignments.sql+" WHERE id = ? AND "+HELP_ADMIN_DOMAIN_SQL+(unifiedExpectedRevision===undefined?"":" AND updated_at=?")+" RETURNING *").bind(...assignments.args,id,...(unifiedExpectedRevision===undefined?[]:[unifiedExpectedRevision]));
   const row=reviewOnSave
     ? (await database.batch<HelpCaseRow>([statement,...reviewOnSaveStatements(database,{type:"HELP_CASE",id,revision:now,actor:editorEmail})]))[0]?.results?.[0]??null
     : await statement.first<HelpCaseRow>();
