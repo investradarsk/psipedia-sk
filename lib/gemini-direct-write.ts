@@ -137,5 +137,6 @@ export async function createGeminiDirectDraft(db: D1Database, stableKey: string,
     id = help.id;
   }
   if (!Number.isSafeInteger(id) || Number(id)<1) throw Error("GEMINI_DRAFT_CREATE_FAILED");
+  await (await import("./notion-profile-v4-hooks")).syncV4AfterCreation(agenda==="help-cases"?"other-help":agenda,id,db);
   return {status:"created",agenda,id,warnings};
 }

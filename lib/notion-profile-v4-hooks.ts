@@ -23,7 +23,7 @@ export async function withV4AdminSave(request:Request,agenda:string,readId:()=>P
   let id:number|undefined;
   try{
    id=await readId();
-   if(Number.isSafeInteger(id)&&id!>0)await (await import("@/lib/notion-profile-v4-runtime")).runtime(cfg).pushAdmin(agenda,id!);
+   if(id!==undefined&&Number.isSafeInteger(id)&&id>0)await (await import("@/lib/notion-profile-v4-runtime")).runtime(cfg).pushAdmin(agenda,id);
   }catch{
    console.error("V4_ADMIN_MIRROR_FAILED",{agenda,id});
    if(cfg.DB&&id&&Number.isSafeInteger(id)&&id>0){
@@ -39,4 +39,9 @@ export async function syncV4CatalogAfterSave(){
  if(cfg.NOTION_PROFILE_V4_ENABLED!=="true")return;
  try{await (await import("@/lib/notion-profile-v4-runtime")).runtime(cfg).syncCatalog();}
  catch{console.error("V4_CATALOG_MIRROR_FAILED");}
+}
+
+export async function syncV4AfterAutomationCreation(entityType:string,id:number,db:D1Database){
+ const agendas:Record<string,string>={DIRECTORY:"directory",EVENT:"events",ORGANIZATION:"organizations",ADOPTION:"adoptions",LOST_FOUND:"lost-found",FOSTER:"other-help",HELP_ITEM:"other-help"};
+ const agenda=agendas[entityType];if(agenda)await syncV4AfterCreation(agenda,id,db);
 }
