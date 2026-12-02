@@ -53,3 +53,30 @@ test('all 471 mapped fields and every configured select option round-trip; edge 
 test('new column ID survives restart, rename, retirement and reactivation',async()=>{const contract=api.buildProfileContract(c,m,s),seed=api.serviceBindings(contract);const props=seed.map(b=>({id:b.propertyId,name:b.name,type:'select',select:{options:[{name:'Áno'},{name:'Nie'}]}}));let saved=[];let creates=0,renames=0;const port={loadBindings:async()=>saved.slice(),readProperties:async()=>props.slice(),createProperty:async(name,schema)=>{creates++;const p={id:'new-property',name,type:'select',...schema};props.push(p);return p;},saveBinding:async b=>{saved.push(b);},renameProperty:async(id,name)=>{renames++;const p=props.find(p=>p.id===id);p.name=name;return p;}};let d={id:'svc.admin.test',label:'Nová služba',status:'ACTIVE'};await api.reconcileServiceColumns([d],seed,port);assert.equal(creates,1);await api.reconcileServiceColumns([{...d,label:'Premenovaná'}],seed,port);assert.equal(renames,1);await api.reconcileServiceColumns([{...d,label:'Premenovaná',status:'RETIRED'}],seed,port);await api.reconcileServiceColumns([{...d,label:'Premenovaná',categories:['new']}],seed,port);assert.equal(creates,1);assert.equal(renames,1);assert.equal(saved[0].propertyId,'new-property');});
 
 test('new service uses the same codec without a static mapping or code change',()=>{const d={id:'svc.admin.test',label:'Nová služba',status:'ACTIVE'},b={serviceId:d.id,propertyId:'new-property'},p={id:b.propertyId,name:d.label,type:'select',select:{options:[{id:'y',name:'Áno'},{id:'n',name:'Nie'}]}};const f=api.dynamicServiceMapping(d,b,p,c,'directory-source');assert.deepEqual(api.encodeNotion(f,'no'),{select:{id:'n'}});assert.equal(api.notionToAdmin(f,{select:null}),null);assert.equal(api.notionToAdmin(f,{select:{id:'y',name:'Áno'}}),'yes');});
+
+test('plain text ignores visual annotations and retains real contact values and link targets',()=>{
+ const contract=api.buildProfileContract(c,m,s);
+ const f=id=>contract.find(x=>x.adminFieldId===id);
+ const p=(content,url,annotations={})=>({rich_text:[{type:'text',text:{content,...(url?{link:{url}}:{})},annotations}]});
+ const checks=[
+  ['directory.publicEmail','info@example.invalid','mailto:info@example.invalid','info@example.invalid'],
+  ['directory.publicEmail','Napíšte nám','mailto:info@example.invalid?subject=Hello','info@example.invalid'],
+  ['directory.publicPhone','+421 900 123 456','tel:+421900123456','+421 900 123 456'],
+  ['directory.publicPhone','Zavolajte','tel:+421900123456','+421900123456'],
+  ['directory.websiteUrl','Webová stránka','https://example.invalid/path?q=1','https://example.invalid/path?q=1'],
+  ['directory.websiteUrl','https://example.invalid/path','https://example.invalid/another','https://example.invalid/path'],
+  ['directory.imageAlt','Pes v parku','https://example.invalid','Pes v parku'],
+  ['directory.imageAlt','Pes v parku',null,'Pes v parku']
+ ];
+ for(const [id,content,url,expected] of checks){
+  const property=p(content,url,{bold:true,italic:true,underline:true,color:'red'});
+  assert.equal(api.notionToAdmin(f(id),property),expected);
+  assert.equal(api.equivalentProfileValue(f(id),expected,property),true);
+ }
+ const name=f('directory.name');
+ assert.equal(api.notionToAdmin(name,{title:[{text:{content:'Test názov'},annotations:{bold:true,color:'blue'}}]}),'Test názov');
+ const rich=f('directory.description');
+ assert.equal(api.notionToAdmin(rich,p('Odkaz','https://example.invalid',{bold:true})),'[**Odkaz**](https://example.invalid)');
+ assert.throws(()=>api.notionToAdmin(rich,p('Text',null,{color:'red'})),/UNSUPPORTED_RICH_TEXT_COLOR/);
+ assert.throws(()=>api.notionToAdmin(f('directory.imageAlt'),{rich_text:[{type:'mention',plain_text:'Test'}]}),/UNSUPPORTED_RICH_TEXT/);
+});
