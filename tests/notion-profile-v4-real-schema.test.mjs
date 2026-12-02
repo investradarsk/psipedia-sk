@@ -315,3 +315,80 @@ test('manual Admin retry recovers an enqueue failure without changing the saved 
   assert.deepEqual(sqlite.prepare('SELECT * FROM managed_events WHERE id=?').get(ID),before);
  }finally{sqlite.exec('ROLLBACK TO v4_requeue; RELEASE v4_requeue');sqlite.close();}
 });
+
+test('authenticated retry endpoint works even when Notion is unavailable, denies disabled and unauthorized requests',async()=>{
+ const sqlite=localDatabase(),db=port(sqlite);
+ sqlite.exec('SAVEPOINT v4_retry_route');
+ try{
+  fixture(sqlite);
+  const {GET,POST}=await import('../app/api/admin/record-lifecycle/[kind]/[id]/route.ts');
+  const env=globalThis.__CLOUDFLARE_WORKERS_ENV__??={};
+  Object.assign(env,{DB:db,NOTION_PROFILE_V4_ENABLED:'true'});
+  globalThis.__V4_TEST_RUNTIME__={findNotionTarget:async()=>{throw Error('NOTION_UNAVAILABLE');}};
+  const context={params:Promise.resolve({kind:'events',id:String(ID)})};
+  const url='https://local.test/api/admin/record-lifecycle/events/'+ID;
+  const post=()=>new Request(url,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({action:'retry-notion-profile'})});
+  const failedPreview=await GET(new Request(url),context);
+  assert.equal(failedPreview.status,503);assert.equal((await failedPreview.json()).notionRetryAvailable,true);
+  const denied=post();denied.headers.set('x-v4-test-deny','true');
+  assert.equal((await POST(denied,context)).status,401);
+  env.NOTION_PROFILE_V4_ENABLED='false';
+  assert.equal((await POST(post(),context)).status,409);
+  env.NOTION_PROFILE_V4_ENABLED='true';
+  const accepted=await POST(post(),context);
+  assert.equal(accepted.status,202);assert.deepEqual(await accepted.json(),{queued:true});
+  assert.equal(sqlite.prepare("SELECT COUNT(*) n FROM notion_webhook_inbox WHERE event_key=?").get('v4-admin:create:events:'+ID).n,1);
+ }finally{delete globalThis.__V4_TEST_RUNTIME__;sqlite.exec('ROLLBACK TO v4_retry_route; RELEASE v4_retry_route');sqlite.close();}
+});
+
+test('remote deletion notifications for all eight registered profiles never change canonical data',async()=>{
+ const {notifyV4RemoteDeletion}=await import('../lib/notion-profile-v4-notifications.ts');
+ const {createIdentityRegistry}=await import('../lib/notion-profile-v4-identity.mjs');
+ const sqlite=localDatabase(),db=port(sqlite);
+ sqlite.exec('SAVEPOINT v4_remote_delete');
+ try{
+  fixture(sqlite);
+  for(const [index,agenda] of Object.keys(roots).entries()){
+   const pageId='00000000-0000-0000-0000-'+String(index+200).padStart(12,'0');
+   await createIdentityRegistry(db).link(agenda,ID,pageId);
+   const before=sqlite.prepare('SELECT * FROM '+roots[agenda]+' WHERE id=?').get(ID);
+   assert.equal(await notifyV4RemoteDeletion(db,pageId),true);
+   assert.equal(await notifyV4RemoteDeletion(db,pageId),true);
+   assert.deepEqual(sqlite.prepare('SELECT * FROM '+roots[agenda]+' WHERE id=?').get(ID),before);
+   assert.equal(sqlite.prepare('SELECT COUNT(*) n FROM admin_notification_events WHERE dedupe_key=?').get('notion-v4/deleted/'+pageId).n,1);
+  }
+  assert.equal(await notifyV4RemoteDeletion(db,'00000000-0000-0000-0000-000000000999'),false);
+ }finally{sqlite.exec('ROLLBACK TO v4_remote_delete; RELEASE v4_remote_delete');sqlite.close();}
+});
+
+test('Admin-to-Notion creation reconciles an ambiguous POST using the original numeric identity',async()=>{
+ const {createIdentityRegistry}=await import('../lib/notion-profile-v4-identity.mjs');
+ const sqlite=localDatabase(),db=port(sqlite);
+ sqlite.exec('SAVEPOINT v4_outbound_create');
+ try{
+  fixture(sqlite);
+  const source=snapshot.agendas.find(a=>a.agenda==='events'),registry=createIdentityRegistry(db);
+  let page=null,posts=0,started=false;
+  const request=async(path,method='GET',body)=>{
+   if(path.endsWith('/query'))return {results:page?[structuredClone(page)]:[],has_more:false};
+   if(method==='POST'&&path==='/pages'){
+    posts++;assert.equal(body.parent.data_source_id,source.dataSourceId);
+    const properties={};
+    for(const [id,p] of Object.entries(body.properties))properties[id]={id,type:id===source.identityPropertyId?'rich_text':contract.find(m=>m.notionPropertyId===id&&m.agenda==='events').actualType,...p};
+    page={id:'00000000-0000-0000-0000-000000000301',parent:body.parent,properties};
+    throw Error('AMBIGUOUS_TRANSPORT');
+   }
+   if(method==='PATCH'){for(const [id,p] of Object.entries(body.properties))page.properties[id]={...page.properties[id],...p};return structuredClone(page);}
+   return structuredClone(page);
+  };
+  const runtime=createV4Runtime({db,request,catalog,mapping,snapshot,identityRegistry:registry,loadDefinitions:async()=>definitions,defaultHelpActionLabel:ctx.defaultHelpActionLabel,writeAdminFields:()=>{throw Error('OUTBOUND_MUST_NOT_WRITE_ADMIN');}});
+  await assert.rejects(runtime.pushAdmin('events',ID,true,async value=>{started=value;}),/AMBIGUOUS_TRANSPORT/);
+  assert.equal(started,true);assert.equal(posts,1);
+  sqlite.prepare('UPDATE managed_events SET title=? WHERE id=?').run('Latest saved title',ID);
+  await runtime.pushAdmin('events',ID,!started);
+  assert.equal(posts,1);assert.equal((await registry.byProfile('events',ID)).notion_page_id,page.id);
+  const title=contract.find(m=>m.adminFieldId==='events.title');
+  assert.equal(notionToAdmin(title,page.properties[title.notionPropertyId]),'Latest saved title');
+  assert.equal((await runtime.pushAdmin('events',ID,false)).written,0);
+ }finally{sqlite.exec('ROLLBACK TO v4_outbound_create; RELEASE v4_outbound_create');sqlite.close();}
+});

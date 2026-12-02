@@ -41,7 +41,8 @@ export function AdminRecordLifecycleActions({
   onUnpublished?:(status:string,updatedAt?:string)=>void;returnHref:string;
 }) {
   const [preview,setPreview]=useState<Preview|null>(null);
-  const [mode,setMode]=useState<"unpublish"|"delete"|null>(null);
+  const [mode,setMode]=useState<"unpublish"|"delete"|"retry"|null>(null);
+  const [retryAvailable,setRetryAvailable]=useState(false);
   const [pending,setPending]=useState(false);
   const [editedDate,setEditedDate]=useState<{token:string;value:string}|null>(null);
   const proposal=preview?.notionPublication?.request;
@@ -58,6 +59,7 @@ export function AdminRecordLifecycleActions({
     fetch(endpoint,{cache:"no-store"}).then(async response=>{
       const value=await response.json() as Preview & {error?:string};
       if(!live)return;
+      setRetryAvailable(value.notionRetryAvailable===true);
       if(!response.ok) {
         if(value.error==="LIFECYCLE_MIGRATION_0164_REQUIRED")setError(errorText(value.error));
         return;
@@ -87,7 +89,9 @@ export function AdminRecordLifecycleActions({
     finally{setPending(false);}
   }
   async function confirm() {
-    if(!mode||pending||!preview)return;
+    if(!mode||pending)return;
+    if(mode==="retry"){await retryNotion();return;}
+    if(!preview)return;
     const currentMode=mode;
     setPending(true);setError("");
     try{
@@ -123,12 +127,12 @@ export function AdminRecordLifecycleActions({
   }
   async function retryNotion(){
     if(pending)return;
-    if(!window.confirm("Odoslať aktuálne uložené údaje z Adminu do Notionu? Neuložené zmeny formulára sa neprenesú."))return;
     setPending(true);setError("");setMessage("");
     try{
       const response=await fetch(endpoint,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({action:"retry-notion-profile"})});
       const result=await response.json() as {queued?:boolean;error?:string};
       if(!response.ok||!result.queued)throw Error(result.error??"V4_RETRY_FAILED");
+      setMode(null);
       setMessage("Prenos bol zaradený do fronty. Použijú sa aktuálne uložené údaje.");
     }catch(e){setError(errorText(e instanceof Error?e.message:"V4_RETRY_FAILED"));}finally{setPending(false);}
   }
@@ -156,7 +160,7 @@ export function AdminRecordLifecycleActions({
     <div style={{display:"flex",flexWrap:"wrap",gap:8}}>
       {visible&&<AdminActionButton type="button" variant="secondary" disabled={disabled||pending}
         onClick={()=>void open("unpublish")}>Stiahnuť z webu</AdminActionButton>}
-      {preview?.notionRetryAvailable&&<AdminActionButton type="button" variant="secondary" disabled={disabled||pending} onClick={()=>void retryNotion()}>Zopakovať prenos do Notionu</AdminActionButton>}
+      {retryAvailable&&<AdminActionButton type="button" variant="secondary" disabled={disabled||pending} onClick={()=>{setError("");setMessage("");setMode("retry");}}>Zopakovať prenos do Notionu</AdminActionButton>}
       {kind==="articles"&&preview?.publicationSync==="PENDING"&&<AdminActionButton type="button" variant="secondary" disabled={disabled||pending}
         onClick={()=>void open("unpublish")}>Zopakovať prenos do Notionu</AdminActionButton>}
       <AdminActionButton type="button" variant="destructive" disabled={disabled||pending}
@@ -165,8 +169,8 @@ export function AdminRecordLifecycleActions({
     {message&&<p role="status" className="admin-message">{message}</p>}
     {error&&<p role="alert" className="admin-message admin-message--error">{error}</p>}
     <AdminModalDialog
-      open={mode!==null} title={mode==="delete"?"Vymazať tento záznam?":"Stiahnuť z webu?"}
-      description={mode==="delete"?"Operácia je nevratná v Admine.":"Zmení sa iba publikačný stav, nie údaje formulára."}
+      open={mode!==null} title={mode==="retry"?"Zopakovať prenos do Notionu?":mode==="delete"?"Vymazať tento záznam?":"Stiahnuť z webu?"}
+      description={mode==="retry"?"Prenesú sa aktuálne uložené údaje z Adminu do Notionu.":mode==="delete"?"Operácia je nevratná v Admine.":"Zmení sa iba publikačný stav, nie údaje formulára."}
       onClose={()=>{if(!pending)setMode(null);}}
       footer={<>
         <AdminActionButton type="button" variant="neutral" disabled={pending}
@@ -174,11 +178,11 @@ export function AdminRecordLifecycleActions({
         <AdminActionButton type="button" variant={mode==="delete"?"destructive":"primary"}
           disabled={pending}
           onClick={()=>void confirm()}>
-          {pending?"Spracúvam…":mode==="delete"?"Potvrdiť odstránenie":"Potvrdiť stiahnutie"}
+          {pending?"Spracúvam…":mode==="retry"?"Zaradiť prenos":mode==="delete"?"Potvrdiť odstránenie":"Potvrdiť stiahnutie"}
         </AdminActionButton>
       </>}
     >
-      {preview&&<div style={{display:"grid",gap:10}}>
+      {mode==="retry"?<p>Neuložené zmeny formulára sa neprenesú. Existujúca fronta použije najnovšie uložené údaje.</p>:preview&&<div style={{display:"grid",gap:10}}>
         <p><strong>{preview.name}</strong></p>
         <p>Kategória: <strong>{preview.category}</strong> · Psipedia ID: <strong>{preview.id}</strong></p>
         {mode==="unpublish"

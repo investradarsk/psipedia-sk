@@ -42,7 +42,12 @@ export async function GET(_request:Request,context:Context) {
     return json(preview);
   }catch(error){
     const code=message(error);
-    return json({error:code},code==="NOTION_MAPPING_AMBIGUOUS"||code==="NOTION_MAPPING_INVALID"?409:503);
+    // A remote preview failure must not hide the local retry action.
+    let notionRetryAvailable=false;
+    if(bindings.NOTION_PROFILE_V4_ENABLED==="true"&&target.kind!=="articles"){
+      try{await (await import("@/lib/notion-profile-v4-requeue")).checkV4RetryTarget({...bindings,DB:db},target.kind,target.id);notionRetryAvailable=true;}catch{}
+    }
+    return json({error:code,notionRetryAvailable},code==="NOTION_MAPPING_AMBIGUOUS"||code==="NOTION_MAPPING_INVALID"?409:503);
   }
 }
 export async function POST(request:Request,context:Context) {
