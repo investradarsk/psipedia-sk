@@ -188,6 +188,8 @@ test("signed Notion filter events update only SQL, including explicit clear", ()
 
 test("Admin writer batches SQL mirror with canonical update",()=>{
   const admin=readFileSync(new URL("../app/api/admin/directory/[id]/route.ts",import.meta.url),"utf8");
-  assert.match(admin,/planDirectory0170FilterSqlMirror\(/);
-  assert.match(admin,/const results\s*=\s*await db\.batch\(\[canonical,\.\.\.mirror\.map/);
+  const store=readFileSync(new URL("../lib/directory-store.ts",import.meta.url),"utf8").split("export async function saveDirectoryCategoryFilters")[1];
+  assert.match(admin,/saveDirectoryCategoryFilters\(/);
+  assert.match(store,/planDirectory0170FilterSqlMirror\(/);
+  assert.match(store,/const result\s*=\s*await db\.batch\(\[canonical,\.\.\.mirror\.map/);
 });

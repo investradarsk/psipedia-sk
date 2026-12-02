@@ -15,7 +15,7 @@ function fixture() {
     async batch(statements) {
       for (const statement of statements) {
         if (statement.sql.startsWith("UPDATE lost_found_dog_reports SET")) {
-          const columns = statement.sql.split(" SET")[1].split(" WHERE")[0].split(",").map(part=>part.trim().split("=")[0]);
+          const columns = statement.sql.split(" SET")[1].split(" WHERE")[0].split(",").map(part=>part.trim().split("=")[0].trim());
           const gallery = statement.args[columns.indexOf("gallery_json")];
           updates.push(JSON.parse(gallery)); row.gallery_json=gallery;
         }

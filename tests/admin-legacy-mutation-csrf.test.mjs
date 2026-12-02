@@ -144,7 +144,9 @@ test("existing CAS, article publication, and extra endpoint guards are still pre
   assert.doesNotMatch(read("events/[id]/route.ts"), /writeBackPublishedEventToNotion/);
   assert.match(read("events/[id]/route.ts"), /expectedUpdatedAt/);
   assert.match(read("events/[id]/route.ts"), /request\.headers\.get\("origin"\)/);
-  assert.match(read("directory/[id]/route.ts"), /WHERE id=\?3 AND category=\?4 AND updated_at=\?5/);
+  assert.match(read("directory/[id]/route.ts"), /saveDirectoryCategoryFilters\(/);
+  const directoryStore=readFileSync(new URL("../lib/directory-store.ts",import.meta.url),"utf8");
+  assert.match(directoryStore, /WHERE id=\?3 AND category=\?4 AND updated_at=\?5/);
   assert.match(read("organizations/[id]/route.ts"), /expectedUpdatedAt/);
   assert.match(read("organizations/[id]/google-place/route.ts"), /sameOriginJson\(request\)/);
 });

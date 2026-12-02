@@ -13,7 +13,8 @@ test("0162 schema, Admin save and public detail share one independent optional s
   assert.match(editor, /shortDescription:state\.shortDescription,description:state\.description/);
   assert.match(store, /shortDescription: row\.short_description \?\? ""/);
   assert.match(store, /shortDescription = cleanText\(input\.shortDescription, 500\)/);
-  assert.match(store, /short_description=\?,/);
+  assert.match(store, /"short_description"/);
+  assert.match(store, /adminProfileAssignments\(/);
   assert.match(
     detail,
     /report\.shortDescription\?\.trim\(\) &&\s*\(\s*<p className=\{styles\.detailLead\}>/,
