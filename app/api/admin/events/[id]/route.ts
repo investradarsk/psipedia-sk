@@ -1,3 +1,4 @@
+import {withV4AdminSave} from "@/lib/notion-profile-v4-hooks";
 import { adminMediaIdentity } from "@/lib/admin-media-library";
 import { getAdminEntityReview, setAdminEntityReviewed } from "@/lib/admin-entity-review-store";
 import { acknowledgeAdminPublication } from "@/lib/admin-record-lifecycle";
@@ -34,6 +35,7 @@ export async function GET(_request: Request, { params }: Props) {
 }
 
 export async function PUT(request: Request, { params }: Props) {
+  return withV4AdminSave(request,"events",async()=>Number((await params).id),async()=>{
   const auth = await requireAdminMutation(request, { strictProvenance: true });
   if (auth.response || !auth.user) return auth.response ?? unauthorizedAdminResponse();
   const user = auth.user;
@@ -108,9 +110,11 @@ export async function PUT(request: Request, { params }: Props) {
       });
     return Response.json({ event, savedToD1: true, fieldWarnings, review:await getAdminEntityReview("EVENT",id) });
   } catch (error) { return errorResponse(error); }
+  });
 }
 
 export async function PATCH(request: Request, { params }: Props) {
+  return withV4AdminSave(request,"events",async()=>Number((await params).id),async()=>{
   const auth = await requireAdminMutation(request, { strictProvenance: true });
   if (auth.response || !auth.user) return auth.response ?? unauthorizedAdminResponse();
   const user = auth.user;
@@ -125,6 +129,7 @@ export async function PATCH(request: Request, { params }: Props) {
   } catch (error) {
     return Response.json({ error: error instanceof Error ? error.message : "Rýchla úprava zlyhala." }, { status: 409 });
   }
+  });
 }
 
 /** Legacy DELETE must not bypass verified Notion trash + D1 tombstones. */

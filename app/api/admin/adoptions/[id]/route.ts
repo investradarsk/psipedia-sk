@@ -1,3 +1,4 @@
+import {withV4AdminSave} from "@/lib/notion-profile-v4-hooks";
 import { getAdminEntityReview, setAdminEntityReviewed } from "@/lib/admin-entity-review-store";
 import { acknowledgeAdminPublication } from "@/lib/admin-record-lifecycle";
 import { env } from "cloudflare:workers";
@@ -19,6 +20,7 @@ function errorResponse(error: unknown) {
 
 /** Quick in-row name update: strictly one field and optimistic version. */
 export async function PATCH(request: Request, { params }: Props) {
+  return withV4AdminSave(request,"adoptions",async()=>Number((await params).id),async()=>{
   const auth = await requireAdminMutation(request, { strictProvenance: true });
   if (auth.response || !auth.user) return auth.response ?? unauthorizedAdminResponse();
   const id = await numericId(params);
@@ -46,9 +48,11 @@ export async function PATCH(request: Request, { params }: Props) {
     const message = error instanceof Error ? error.message : "Adopciu sa nepodarilo upraviť.";
     return Response.json({ error: message }, { status: 409, headers: { "cache-control": "no-store" } });
   }
+  });
 }
 
 export async function PUT(request: Request, { params }: Props) {
+  return withV4AdminSave(request,"adoptions",async()=>Number((await params).id),async()=>{
   const auth = await requireAdminMutation(request, { strictProvenance: true });
   if (auth.response || !auth.user) return auth.response ?? unauthorizedAdminResponse();
   const user = auth.user;
@@ -67,4 +71,5 @@ export async function PUT(request: Request, { params }: Props) {
   } catch (error) {
     return errorResponse(error);
   }
+  });
 }
