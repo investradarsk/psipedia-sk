@@ -1,4 +1,4 @@
-import { notionRemoteDeletionNeedsReview } from "@/lib/admin-record-lifecycle";
+import { notionRemoteDeletionNeedsReview, notionPageIsTombstoned } from "@/lib/admin-record-lifecycle";
 import { metadataOnlyChange, sameSource, UUID, EVENT_TYPES, type NotionWebhookEvent as WebhookEvent } from "@/lib/notion-webhook-contract";
 import type { NotionWebhookInboxResult } from "@/lib/notion-webhook-inbox";
 import { runNotionArticleSyncSweep } from "@/lib/notion-article-sync";
@@ -57,7 +57,7 @@ export async function dispatchNotionPageChange(event: WebhookEvent, bindings: We
       !sameSource(sourceId, NOTION_FACEBOOK_IMAGES_SOURCE_ID)) {
     const v4=(await import("@/lib/notion-profile-v4-runtime")).runtime(bindings);
     if (!v4.hasSource(sourceId)) return "out-of-scope";
-    if (page.archived || page.in_trash) return "ignored";
+    if (page.archived || page.in_trash || await notionPageIsTombstoned(bindings.DB,id)) return "ignored";
     // V4 retries must go through the existing durable webhook inbox. The
     // synchronous legacy fallback returns 503 for "deferred"; it must not
     // acknowledge or apply a V4 write when the inbox is unavailable.

@@ -104,3 +104,22 @@ test('retry pushes the latest Admin values, then an equal replay does not patch'
  assert.equal((await f.push()).written,0);
  assert.equal(f.patches.length,1);
 });
+
+test('V4 deletion resolves exact identities in all eight agendas and rejects ambiguous or foreign pages',async()=>{
+ const pageId='00000000-0000-0000-0000-000000000003';
+ for(const source of snapshot.agendas){
+  const agenda=source.agenda==='help'?'other-help':source.agenda;
+  const page={id:pageId,parent:{type:'data_source_id',data_source_id:source.dataSourceId},properties:{identity:{id:source.identityPropertyId,type:'rich_text',rich_text:[{plain_text:'14'}]}}};
+  let result={results:[page],has_more:false};
+  const runtime=createV4Runtime({db:{},request:async(path,method,body)=>{
+   assert.equal(path,'/data_sources/'+source.dataSourceId+'/query');assert.equal(method,'POST');
+   assert.deepEqual(body.filter,{property:source.identityPropertyId,rich_text:{equals:'14'}});
+   return result;
+  },catalog,mapping,snapshot,loadDefinitions:async()=>[]});
+  assert.deepEqual(await runtime.findNotionTarget(agenda,14),{pageId,sourceId:source.dataSourceId,v4:true});
+  result={results:[],has_more:false};assert.equal(await runtime.findNotionTarget(agenda,14),null);
+  result={results:[page,page],has_more:false};await assert.rejects(runtime.findNotionTarget(agenda,14),/NOTION_IDENTITY_NOT_UNIQUE_OR_MISSING/);
+  result={results:[{...page,parent:{type:'data_source_id',data_source_id:'00000000-0000-0000-0000-000000000099'}}],has_more:false};
+  await assert.rejects(runtime.findNotionTarget(agenda,14),/NOTION_PAGE_SOURCE_MISMATCH/);
+ }
+});
