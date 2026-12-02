@@ -20,6 +20,9 @@ on:
       - 'drizzle/0186_admin_media_library.sql'
       - 'tests/admin-media-library-foundation.test.mjs'
       - '.github/workflows/admin-media-library.yml'
+concurrency:
+  group: admin-media-library-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:
