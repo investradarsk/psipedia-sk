@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs';
 import {DatabaseSync} from 'node:sqlite';
 import {buildProfileContract,encodeNotion} from '../lib/notion-profile-v4-values.mjs';
 import {pushProfileFields,pullProfileFields,seedObservedProfile,propertyId} from '../lib/notion-profile-v4-sync.mjs';
-import {roots,readProfileValues,writeProfileFields} from '../lib/notion-profile-v4-d1.mjs';
+import {roots,readProfileValues} from '../lib/notion-profile-v4-d1.mjs';
 import {createV4Runtime} from '../lib/notion-profile-v4-ports.mjs';
 const read=p=>JSON.parse(readFileSync(new URL('../docs/'+p,import.meta.url),'utf8'));
 const catalog=read('notion-profile-field-catalog-v4.json'),mapping=read('notion-profile-v4-step-4-mapping.json'),snapshot=read('notion-profile-sync-v4-step-3-schema-snapshot.json');
@@ -93,35 +93,14 @@ function sqlitePort(){
  });return {...make([]),bind:(...args)=>make(args)};},async batch(stmts){sqlite.exec('BEGIN');try{const results=stmts.map(s=>s.exec());sqlite.exec('COMMIT');return results;}catch(e){sqlite.exec('ROLLBACK');throw e;}}};
  return {sqlite,db};
 }
-test('targeted SQL writes for all eight agendas keep unrelated columns',async()=>{
+test('mapped SQL reads across eight agendas',async()=>{
  const {sqlite,db}=sqlitePort();
  for(const [agenda,id] of Object.entries(names)){
   const m=field(id),table=roots[agenda],col=m.field.sql.column;
-  // Real SQLite enforces the schema in the fixture; no mocked SQL outcomes.
-  const category=agenda==='directory'?', category TEXT NOT NULL DEFAULT \'veterinari\'':agenda==='other-help'?', category TEXT NOT NULL DEFAULT \'zbierky\'':'';
-  sqlite.exec('CREATE TABLE '+table+'(id INTEGER PRIMARY KEY,'+col+' TEXT, untouched TEXT, updated_at TEXT, status TEXT'+category+');');
-  sqlite.prepare('INSERT INTO '+table+'(id,'+col+',untouched,updated_at,status) VALUES (1,?,?,?,?)').run('Staré','Nedotknuté','old','draft');
-  const before=await readProfileValues(db,agenda,1,[m]);
-  assert.equal(before.values[id],'Staré');
-  await writeProfileFields(db,agenda,1,[m],[{mapping:m,value:'Nové'}]);
-  const after=sqlite.prepare('SELECT * FROM '+table+' WHERE id=1').get();
-  assert.equal(after[col],'Nové');assert.equal(after.untouched,'Nedotknuté');assert.equal(after.status,'draft');
+  sqlite.exec('CREATE TABLE '+table+'(id INTEGER PRIMARY KEY,'+col+' TEXT, category TEXT);');
+  sqlite.prepare('INSERT INTO '+table+' VALUES (1,?,?)').run('Staré','zbierky');
+  assert.equal((await readProfileValues(db,agenda,1,[m])).values[id],'Staré');
  }
- sqlite.close();
-});
-test('SQL JSON patch preserves sibling keys and choice reset deletes only that option',async()=>{
- const {sqlite,db}=sqlitePort();
- sqlite.exec("CREATE TABLE managed_events(id INTEGER PRIMARY KEY,seo_json TEXT,updated_at TEXT); INSERT INTO managed_events VALUES(1,'{\"title\":\"A\",\"description\":\"B\"}','old');");
- const m=field('events.seo.title');await writeProfileFields(db,'events',1,[m],[{mapping:m,value:'C'}]);
- assert.deepEqual(JSON.parse(sqlite.prepare('SELECT seo_json FROM managed_events WHERE id=1').get().seo_json),{title:'C',description:'B'});
- sqlite.exec("CREATE TABLE directory_profiles(id INTEGER PRIMARY KEY,category TEXT,status TEXT,updated_at TEXT);INSERT INTO directory_profiles VALUES(1,'veterinari','draft','old');CREATE TABLE service_profile_option_choices(profile_id INTEGER,option_id TEXT,choice TEXT,version INTEGER,created_at TEXT,updated_at TEXT,created_by TEXT,updated_by TEXT,PRIMARY KEY(profile_id,option_id));CREATE TABLE service_catalog_admin_change_audit(entity_type TEXT,operation TEXT,option_id TEXT,profile_id INTEGER,actor TEXT,occurred_at TEXT,prior_version INTEGER,next_version INTEGER,prior_json TEXT);");
- const service=field('directory.serviceChoice.svc.vet.preventive_exam'),other=field('directory.serviceChoice.svc.vet.vaccination');
- const fields=[service,other],defs=fields.map(m=>({id:m.field.optionId,status:'ACTIVE',categories:['veterinari']}));
- await writeProfileFields(db,'directory',1,fields,[{mapping:service,value:'no'},{mapping:other,value:'yes'}],{definitions:defs});
- assert.equal(sqlite.prepare('SELECT COUNT(*) AS n FROM service_profile_option_choices').get().n,2);
- await writeProfileFields(db,'directory',1,fields,[{mapping:service,value:null}],{definitions:defs});
- assert.equal(sqlite.prepare('SELECT COUNT(*) AS n FROM service_profile_option_choices').get().n,1);
- assert.equal(sqlite.prepare('SELECT choice FROM service_profile_option_choices').get().choice,'yes');
  sqlite.close();
 });
 test('runtime uses persisted service mapping, Notion API schema patch and never duplicates a column',async()=>{

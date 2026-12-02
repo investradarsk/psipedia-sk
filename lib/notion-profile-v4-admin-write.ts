@@ -75,7 +75,7 @@ export async function writeAdminProfileFields(db:D1Database,agenda:string,id:num
   const store=await import("@/lib/event-store");
   const before=required(await store.getManagedEventById(id));
   const patch=patchFor(updates);
-  if(Object.hasOwn(patch,"imageUrl")&&patch.imageUrl!==before.imageUrl)patch.imageKey=null;
+  if(Object.hasOwn(patch,"imageUrl")&&patch.imageUrl!==before.imageUrl){patch.imageKey=null;patch.thumbnailImageDisplay=null;patch.detailImageDisplay=null;}
   required(await store.updateManagedEvent(id,{...before,...patch,seo:{...before.seo,...(patch.seo as object??{})}},actor,before,undefined,false,writeScope(updates,"managed_events")));
   return;
  }
@@ -83,7 +83,7 @@ export async function writeAdminProfileFields(db:D1Database,agenda:string,id:num
   const store=await import("@/lib/help-store");
   const before=required(await store.getManagedHelpCaseById(id));
   const patch=patchFor(updates);
-  if(Object.hasOwn(patch,"imageUrl")&&patch.imageUrl!==before.imageUrl)patch.imageKey=null;
+  if(Object.hasOwn(patch,"imageUrl")&&patch.imageUrl!==before.imageUrl){patch.imageKey=null;patch.thumbnailImageDisplay=null;patch.detailImageDisplay=null;}
   required(await store.updateManagedHelpCase(id,{...before,...patch,seo:{...before.seo,...(patch.seo as object??{})}},actor,before,before.updatedAt,false,writeScope(updates,"help_cases")));
   return;
  }
@@ -135,7 +135,7 @@ async function writeDirectory(db:D1Database,id:number,changes:Change[]){
  if(base.length){
   const before=required(await store.getManagedDirectoryProfileById(id,db));
   const patch=patchFor(base);
-  if(Object.hasOwn(patch,"imageUrl")&&patch.imageUrl!==before.imageUrl)patch.imageKey=null;
+  if(Object.hasOwn(patch,"imageUrl")&&patch.imageUrl!==before.imageUrl){patch.imageKey=null;patch.thumbnailImageDisplay=null;patch.detailImageDisplay=null;}
   const payload=patch;
   const addressKeys=["region","district","city","address","postalCode","street","houseNumber"];
   if(addressKeys.some(k=>Object.hasOwn(patch,k)&&patch[k]!== (before as unknown as Record<string,unknown>)[k]))Object.assign(payload,{clearServiceAddressConfirmation:true});

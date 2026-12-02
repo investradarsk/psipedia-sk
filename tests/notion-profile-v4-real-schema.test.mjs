@@ -4,7 +4,7 @@ import {readFileSync,readdirSync} from 'node:fs';
 import {join} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
 import {buildProfileContract,encodeNotion,notionToAdmin,equivalentProfileValue} from '../lib/notion-profile-v4-values.mjs';
-import {roots,readProfileValues,writeProfileFields} from '../lib/notion-profile-v4-d1.mjs';
+import {roots,readProfileValues} from '../lib/notion-profile-v4-d1.mjs';
 import {createV4Runtime} from '../lib/notion-profile-v4-ports.mjs';
 import {propertyId} from '../lib/notion-profile-v4-sync.mjs';
 import {writeAdminProfileFields} from '../lib/notion-profile-v4-admin-write.ts';
@@ -28,7 +28,7 @@ function port(sqlite){
   const numbered=[...sql.matchAll(/\?(\d+)/g)].map(m=>Number(m[1])-1);
   const stmt=sqlite.prepare(sql.replace(/\?\d+/g,'?'));
   const make=args=>{const values=numbered.length?numbered.map(i=>args[i]):args;
-   return {all:async()=>({results:stmt.all(...values)}),first:async()=>stmt.get(...values)??null,run:async()=>({meta:stmt.run(...values)}),exec:()=>stmt.columns().length?{results:stmt.all(...values)}:{results:[],meta:stmt.run(...values)}};
+   return {all:async()=>({results:stmt.all(...values)}),first:async(col)=>{const row=stmt.get(...values)??null;return col&&row?row[col]:row;},run:async()=>({meta:stmt.run(...values)}),exec:()=>stmt.columns().length?{results:stmt.all(...values),meta:{get changes(){return sqlite.prepare('SELECT changes() n').get().n;}}}:{results:[],meta:stmt.run(...values)}};
   };
   return {...make([]),bind:(...args)=>make(args)};
  },async batch(stmts){sqlite.exec('SAVEPOINT v4_batch');try{const results=stmts.map(s=>s.exec());sqlite.exec('RELEASE v4_batch');return results;}catch(e){sqlite.exec('ROLLBACK TO v4_batch; RELEASE v4_batch');throw e;}}};
@@ -48,6 +48,10 @@ function fixture(sqlite){
  // ledger. Reuse the same deployed-schema fixture as the existing Admin CI;
  // it is applied only inside each test's local rollback savepoint.
  sqlite.exec(readFileSync(new URL('../db/isolated/directory_admin_sql_completion.sql',import.meta.url),'utf8'));
+ for(const m of contract.filter(m=>/^(svc|attr)\.admin\./.test(m.field.optionId??''))){
+  const id=m.field.optionId,cats=m.field.categories;
+  sqlite.prepare("INSERT OR IGNORE INTO service_catalog_admin_options(id,kind,label,normalized_label,group_name,meaning,primary_category,categories_json,value_kind,status,notion_mirror_status,version,created_at,updated_at,created_by,updated_by) VALUES(?,?,?,?,?,?,?,?,'tri_state','ACTIVE','PENDING',1,?,?,?,?)").run(id,id.startsWith('svc.')?'service':'attribute',m.name,id,'Test',m.name,cats[0],JSON.stringify(cats),NOW,NOW,'v4-ci@example.test','v4-ci@example.test');
+ }
  const base={name:'V4 local test',slug:'v4-local-test',created_at:NOW,updated_at:NOW,created_by:'v4-ci@example.test',updated_by:'v4-ci@example.test'};
  seed(sqlite,'directory_profiles',ID,{...base,category:'veterinari',status:'draft'});
  seed(sqlite,'directory_profiles',TARGET,{...base,slug:'v4-local-club',category:'chovatelske-kluby',status:'published'});
@@ -60,7 +64,7 @@ function fixture(sqlite){
  seed(sqlite,'adoption_dogs',ID,{...base,status:'DRAFT',sex:'UNKNOWN',size:'UNKNOWN',birth_date:null,approximate_age_months:null});
  seed(sqlite,'lost_found_dog_reports',ID,{...base,type:'LOST',status:'DRAFT',dog_name:'V4 local dog',event_date:'2026-12-01',breed_id:null,breed_unknown:0,public_latitude:48,public_longitude:18,source:'ADMIN'});
  seed(sqlite,'help_cases',ID,{...base,title:'V4 local help',category:'zbierky',status:'draft',goal_amount:null,raised_amount:null});
- seed(sqlite,'managed_eshops',ID,{...base,status:'draft',website_url:'https://example.test'});
+ seed(sqlite,'managed_eshops',ID,{...base,status:'draft',website_url:'https://example.test',source_url:'https://example.test/source'});
 }
 const ctx={helpCategory:'zbierky',defaultHelpActionLabel:()=>'Prispieť',idToPage:(_a,id)=>'00000000-0000-0000-0000-'+String(id).padStart(12,'0'),pageToId:(_a,id)=>Number(id.slice(-12))};
 function sample(m){
@@ -92,8 +96,9 @@ function sample(m){
   default:throw Error('Missing fixture value '+id);
  }
 }
-test('every one of 471 mapped SQL fields writes and reads back on fully migrated local D1',async()=>{
+test('every one of 471 mapped fields uses canonical Admin writers on fully migrated local D1',async()=>{
  const sqlite=localDatabase(),db=port(sqlite),failures=[];let passed=0;
+ Object.assign(globalThis.__CLOUDFLARE_WORKERS_ENV__??={}, {DB:db,PII_ENCRYPTION_KEY:Buffer.alloc(32,1).toString('base64url'),PII_HASH_KEY:Buffer.alloc(32,2).toString('base64url')});
  sqlite.exec('SAVEPOINT v4_all');
  try{
   fixture(sqlite);
@@ -101,13 +106,13 @@ test('every one of 471 mapped SQL fields writes and reads back on fully migrated
    sqlite.exec('SAVEPOINT v4_field');
    try{
     if(m.agenda==='directory'){
-     const category=m.field.optionId?m.field.categories[0]:m.actualType==='relation'?'chovatelske-stanice':'veterinari';
+     const category=m.field.optionId?m.field.categories[0]:m.actualType==='relation'||m.adminFieldId==='directory.gallery'?'chovatelske-stanice':m.field.category??'veterinari';
      sqlite.prepare('UPDATE directory_profiles SET category=? WHERE id=?').run(category,ID);
     }
     const fields=contract.filter(f=>f.agenda===m.agenda);
     const before=await readProfileValues(db,m.agenda,ID,fields);
     const p=encodeNotion(m,sample(m),ctx),value=notionToAdmin(m,p,ctx);
-    await writeProfileFields(db,m.agenda,ID,fields,[{mapping:m,value}],{definitions,now:NOW});
+    await writeAdminProfileFields(db,m.agenda,ID,[{mapping:m,value}]);
     const after=await readProfileValues(db,m.agenda,ID,fields);
     assert.ok(equivalentProfileValue(m,after.values[m.adminFieldId],p,ctx),'readback');
     for(const f of fields)if(f!==m)assert.deepEqual(after.values[f.adminFieldId],before.values[f.adminFieldId],'unrelated field '+f.adminFieldId);
@@ -140,7 +145,7 @@ test('real Admin service PATCH endpoint and Notion edit interleave on migrated D
    return structuredClone(page);
   };
   const runtime=createV4Runtime({db,request,catalog,mapping,snapshot,loadDefinitions:async()=>definitions,defaultHelpActionLabel:ctx.defaultHelpActionLabel,writeAdminFields:(agenda,id,updates)=>writeAdminProfileFields(db,agenda,id,updates)});
-  globalThis.__CLOUDFLARE_WORKERS_ENV__={DB:db,NOTION_PROFILE_V4_ENABLED:'true',SERVICE_CATALOG_ADMIN_WRITES_ENABLED:'true'};
+  Object.assign(globalThis.__CLOUDFLARE_WORKERS_ENV__??={}, {DB:db,NOTION_PROFILE_V4_ENABLED:'true',SERVICE_CATALOG_ADMIN_WRITES_ENABLED:'true'});
   globalThis.__V4_TEST_RUNTIME__=runtime;
   const {PATCH}=await import('../app/api/admin/directory/[id]/service-options/route.ts');
   const operation=PATCH(new Request('https://local.test/api/admin/directory/'+ID+'/service-options',{method:'PATCH',headers:{'content-type':'application/json'},body:JSON.stringify({optionId:a.field.optionId,choice:'yes',expectedVersion:0})}),{params:Promise.resolve({id:String(ID)})});
