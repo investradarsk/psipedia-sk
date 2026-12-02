@@ -1,4 +1,3 @@
-import { adminProfileAssignments, type AdminProfileWriteScope } from "./admin-profile-write-scope.ts";
 import { reviewOnSaveStatements } from "./admin-review-on-save.ts";
 import { nextAdminEditRevision } from "./admin-edit-revision.ts";
 import { env } from "cloudflare:workers";
@@ -105,7 +104,6 @@ export async function updateAdoptionFromAdmin(
   database?: AdoptionD1Database,
   _recordUnifiedReceipt = false,
   reviewOnSave=false,
-  scope?:AdminProfileWriteScope,
 ) {
   if (!Number.isSafeInteger(id) || id <= 0) return null;
   if (!expectedUpdatedAt?.trim()) throw new AdoptionConcurrentEditError();
@@ -116,14 +114,9 @@ export async function updateAdoptionFromAdmin(
 
   const prepared = await prepareAdoptionWritePayload(db, payload, editorEmail, existing,
     new Date(nextAdminEditRevision(expectedUpdatedAt)));
-  const derived:string[]=[];
-  if(scope?.columns.includes("breed_id"))derived.push("breed_name");
-  if(scope?.columns.includes("organization_id"))derived.push("organization_name","organization_slug");
-  if(scope?.columns.includes("main_image")&&prepared.mainImage!==existing.mainImage)derived.push("thumbnail_display_json","detail_display_json");
-  if(scope?.columns.some(c=>["name","breed_id","breed_name","color","region","district","city","organization_id","organization_name","short_description","temperament"].includes(c)))derived.push("search_text");
-  const assignments=adminProfileAssignments(MUTABLE_COLUMNS,writeValues(prepared),scope,derived);
-  const statement = db.prepare("UPDATE adoption_dogs SET "+assignments.sql+" WHERE id = ? AND updated_at = ?")
-    .bind(...assignments.args,id,expectedUpdatedAt);
+  const statement = db.prepare(
+    `UPDATE adoption_dogs SET ${MUTABLE_COLUMNS.map((column) => `${column} = ?`).join(", ")} WHERE id = ? AND updated_at = ?`,
+  ).bind(...writeValues(prepared), id, expectedUpdatedAt);
   const d1=db as unknown as D1Database;
   const result = (reviewOnSave
     ? (await d1.batch([statement as unknown as D1PreparedStatement,...reviewOnSaveStatements(d1,{type:"ADOPTION",id,revision:prepared.updatedAt,actor:prepared.updatedBy})]))[0]

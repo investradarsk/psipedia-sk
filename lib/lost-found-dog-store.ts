@@ -1,4 +1,3 @@
-import { adminProfileAssignments, type AdminProfileWriteScope } from "./admin-profile-write-scope.ts";
 import { assertProfilePublicationIdentity } from "./publication-readiness-v3.ts";
 import { reviewOnSaveStatements } from "./admin-review-on-save.ts";
 import { nextAdminEditRevision } from "./admin-edit-revision.ts";
@@ -649,7 +648,7 @@ export async function updateAdminDogReportInlineName(
 }
 
 export async function updateAdminDogReport(id: number, input: ManagedDogReportInput, actor: string,
-  unifiedExpectedRevision?:string,reviewOnSave=false,scope?:AdminProfileWriteScope) {
+  unifiedExpectedRevision?:string,reviewOnSave=false) {
   const database = requireD1Binding();
   const existing = await getAdminDogReport(id);
   if (!existing) throw new Error("Hlásenie neexistuje.");
@@ -672,7 +671,7 @@ export async function updateAdminDogReport(id: number, input: ManagedDogReportIn
     publicFacebookUrl: input.publicFacebookUrl ?? existing.publicFacebookUrl,
     publicInstagramUrl: input.publicInstagramUrl ?? existing.publicInstagramUrl,
   });
-  const privatePii = scope ? null : await preparePrivatePii(clean);
+  const privatePii = await preparePrivatePii(clean);
   const now = unifiedExpectedRevision!==undefined?nextAdminEditRevision(unifiedExpectedRevision):new Date().toISOString();
   const shortDescriptionReady = await hasShortDescriptionColumn(database);
   if (!shortDescriptionReady && clean.shortDescription)
@@ -683,8 +682,10 @@ export async function updateAdminDogReport(id: number, input: ManagedDogReportIn
   await assertProfilePublicationIdentity(database,"lost-found",existing.status,clean.status,clean,id);
   const lifecycle = lifecycleFields(clean.status, existing, clean.expiresAt, now);
 
-  const columns = ["type","status","slug","dog_name","sex","breed_id","breed","breed_unknown","color","approximate_age","size",...(shortDescriptionReady?["short_description"]:[]),"description","distinguishing_marks","collar_description","chipped","main_image","main_image_key","thumbnail_display_json","detail_display_json","gallery_json","event_date","last_seen_date_time","region","district","city","location_description","public_latitude","public_longitude","public_location_precision","public_contact_note",...(publicContactsReady?["public_phone","public_email","public_website_url","public_facebook_url","public_instagram_url"]:[]),"source","source_url","search_text","duplicate_of_id","duplicate_reason","updated_at","published_at","expires_at","resolved_at","archived_at"];
-  const values = [
+  const publicUpdate = database.prepare(`UPDATE lost_found_dog_reports SET
+    type=?,status=?,slug=?,dog_name=?,sex=?,breed_id=?,breed=?,breed_unknown=?,color=?,approximate_age=?,size=?,${shortDescriptionReady ? "short_description=?," : ""}description=?,distinguishing_marks=?,collar_description=?,chipped=?,
+    main_image=?,main_image_key=?,thumbnail_display_json=?,detail_display_json=?,gallery_json=?,event_date=?,last_seen_date_time=?,region=?,district=?,city=?,location_description=?,public_latitude=?,public_longitude=?,public_location_precision=?,
+    public_contact_note=?,${publicContactsReady ? "public_phone=?,public_email=?,public_website_url=?,public_facebook_url=?,public_instagram_url=?," : ""}source=?,source_url=?,search_text=?,duplicate_of_id=?,duplicate_reason=?,updated_at=?,published_at=?,expires_at=?,resolved_at=?,archived_at=? WHERE id=?${unifiedExpectedRevision!==undefined?" AND updated_at=?":""}`).bind(
     clean.type, clean.status, clean.slug, clean.dogName, clean.sex, clean.breedId, clean.breed, clean.breedUnknown ? 1 : 0, clean.color, clean.approximateAge, clean.size, ...(shortDescriptionReady ? [clean.shortDescription] : []), clean.description, clean.distinguishingMarks, clean.collarDescription, clean.chipped,
     clean.mainImage, clean.mainImageKey,
     JSON.stringify(input.thumbnailImageDisplay === undefined && clean.mainImage === existing.mainImage ? existing.thumbnailImageDisplay ?? null : clean.thumbnailImageDisplay ?? null),
@@ -692,14 +693,10 @@ export async function updateAdminDogReport(id: number, input: ManagedDogReportIn
     clean.publicContactNote,
     ...(publicContactsReady ? [clean.publicPhone, clean.publicEmail, clean.publicWebsiteUrl, clean.publicFacebookUrl, clean.publicInstagramUrl] : []),
     clean.source, clean.sourceUrl, clean.searchText, existing.duplicateOfId, existing.duplicateReason,
-    now, lifecycle.publishedAt, lifecycle.expiresAt, lifecycle.resolvedAt, lifecycle.archivedAt,];
-  const derived:string[]=[];
-  if(scope?.columns.includes("breed_id")||scope?.columns.includes("breed_unknown"))derived.push("breed","breed_id");
-  if(scope?.columns.includes("main_image")&&clean.mainImage!==existing.mainImage)derived.push("main_image_key","thumbnail_display_json","detail_display_json");
-  if(scope?.columns.some(c=>["type","dog_name","breed","breed_id","breed_unknown","color","short_description","description","distinguishing_marks","region","district","city","location_description","source"].includes(c)))derived.push("search_text");
-  const assignments=adminProfileAssignments(columns,values,scope,derived);
-  const publicUpdate=database.prepare("UPDATE lost_found_dog_reports SET "+assignments.sql+" WHERE id=?"+(unifiedExpectedRevision!==undefined?" AND updated_at=?":"")).bind(...assignments.args,id,...(unifiedExpectedRevision!==undefined?[unifiedExpectedRevision]:[]));
-  const privateUpsert = privatePii ? database.prepare(`INSERT INTO lost_found_dog_private_details (
+    now, lifecycle.publishedAt, lifecycle.expiresAt, lifecycle.resolvedAt, lifecycle.archivedAt, id,
+    ...(unifiedExpectedRevision!==undefined?[unifiedExpectedRevision]:[])
+  );
+  const privateUpsert = database.prepare(`INSERT INTO lost_found_dog_private_details (
     report_id,contact_name_encrypted,contact_phone_encrypted,contact_phone_hash,contact_email_encrypted,contact_email_hash,private_note_encrypted,created_by,updated_by,created_at,updated_at
   ) VALUES (?,?,?,?,?,?,?,?,?,?,?)
   ON CONFLICT(report_id) DO UPDATE SET
@@ -722,11 +719,11 @@ export async function updateAdminDogReport(id: number, input: ManagedDogReportIn
     actor,
     now,
     now,
-  ) : null;
+  );
   await database.batch([publicUpdate,
     ...(unifiedExpectedRevision!==undefined?[database.prepare("SELECT CASE WHEN changes()=1 THEN 1 ELSE json_extract('LOST_FOUND_V2_REVISION_CHANGED','$') END")]:[]),
     ...(reviewOnSave?reviewOnSaveStatements(database,{type:"LOST_FOUND",id,revision:now,actor}):[]),
-    ...(privateUpsert?[privateUpsert]:[])]);
+    privateUpsert]);
   return getAdminDogReport(id);
 }
 

@@ -1,7 +1,6 @@
 /** Notion is a caller of the Admin domain writers, not another persistence layer.
  * Only translates audited field IDs to existing Admin input types. */
 import { applyAdminServiceChoice } from "@/lib/service-catalog-admin-store";
-import type { AdminProfileWriteScope } from "@/lib/admin-profile-write-scope";
 
 type Change={mapping:{adminFieldId:string;actualType:string;field:{adminKey?:string;adminType?:string;optionId?:string;sql:{table:string;column:string;rowKey?:unknown;jsonPath?:string}}};value:unknown};
 const actor="notion-v4@psipedia.sk";
@@ -12,18 +11,12 @@ function required<T>(value:T|null|undefined):T {
 function patchFor(changes:Change[]){
  const patch:Record<string,unknown>={};
  for(const {mapping:m,value} of changes){
-  const key=required(m.field.adminKey),[parent,child,...rest]=key.split(".");
-  if(rest.length)throw Error("V4_UNSUPPORTED_ADMIN_FIELD:"+key);
+  const key=required(m.field.adminKey),[parent,...parts]=key.split("."),child=parts.join(".");
   const v=value!=null&&(m.actualType==="checkbox"||m.field.adminType==="tri_boolean")?Boolean(value):value;
   if(child){const group=(patch[parent]??={}) as Record<string,unknown>;group[child]=v;}
   else patch[parent]=v;
  }
  return patch;
-}
-
-function writeScope(changes:Change[],table:string):AdminProfileWriteScope{
- const fields=changes.filter(x=>x.mapping.field.sql.table===table).map(x=>x.mapping.field.sql);
- return {columns:[...new Set(fields.map(f=>f.column))],seoKeys:fields.filter(f=>f.column==="seo_json"&&f.jsonPath).map(f=>f.jsonPath!)};
 }
 
 export async function writeAdminProfileFields(db:D1Database,agenda:string,id:number,updates:Change[]){
@@ -59,7 +52,7 @@ export async function writeAdminProfileFields(db:D1Database,agenda:string,id:num
   const patch=patchFor(updates);
   if(Object.hasOwn(patch,"breedId")&&patch.breedId===null)patch.breedName="";
   if(Object.hasOwn(patch,"organizationId")&&patch.organizationId===null){patch.organizationName="";patch.organizationSlug=null;}
-  required(await updateAdoptionFromAdmin(id,patch as Parameters<typeof updateAdoptionFromAdmin>[1],actor,before.updatedAt,db,false,false,writeScope(updates,"adoption_dogs")));
+  required(await updateAdoptionFromAdmin(id,patch as Parameters<typeof updateAdoptionFromAdmin>[1],actor,before.updatedAt,db));
   return;
  }
  if(agenda==="eshops"){
@@ -68,7 +61,7 @@ export async function writeAdminProfileFields(db:D1Database,agenda:string,id:num
   if(before.status==="archived")throw Error("ARCHIVED_PROFILE");
   const patch=patchFor(updates);
   if(Object.hasOwn(patch,"logoUrl")&&patch.logoUrl!==before.logoUrl)patch.logoKey=null;
-  required(await store.updateManagedEshop(id,{...before,...patch},actor,db,before.updatedAt,false,writeScope(updates,"managed_eshops")));
+  required(await store.updateManagedEshop(id,{...before,...patch},actor,db,before.updatedAt));
   return;
  }
  if(agenda==="events"){
@@ -76,7 +69,7 @@ export async function writeAdminProfileFields(db:D1Database,agenda:string,id:num
   const before=required(await store.getManagedEventById(id));
   const patch=patchFor(updates);
   if(Object.hasOwn(patch,"imageUrl")&&patch.imageUrl!==before.imageUrl){patch.imageKey=null;patch.thumbnailImageDisplay=null;patch.detailImageDisplay=null;}
-  required(await store.updateManagedEvent(id,{...before,...patch,seo:{...before.seo,...(patch.seo as object??{})}},actor,before,undefined,false,writeScope(updates,"managed_events")));
+  required(await store.updateManagedEvent(id,{...before,...patch,seo:{...before.seo,...(patch.seo as object??{})}},actor,before));
   return;
  }
  if(agenda==="other-help"){
@@ -84,7 +77,7 @@ export async function writeAdminProfileFields(db:D1Database,agenda:string,id:num
   const before=required(await store.getManagedHelpCaseById(id));
   const patch=patchFor(updates);
   if(Object.hasOwn(patch,"imageUrl")&&patch.imageUrl!==before.imageUrl){patch.imageKey=null;patch.thumbnailImageDisplay=null;patch.detailImageDisplay=null;}
-  required(await store.updateManagedHelpCase(id,{...before,...patch,seo:{...before.seo,...(patch.seo as object??{})}},actor,before,before.updatedAt,false,writeScope(updates,"help_cases")));
+  required(await store.updateManagedHelpCase(id,{...before,...patch,seo:{...before.seo,...(patch.seo as object??{})}},actor,before,before.updatedAt));
   return;
  }
  if(agenda==="organizations"){
@@ -101,7 +94,7 @@ export async function writeAdminProfileFields(db:D1Database,agenda:string,id:num
   }
   const input={...organizationAdminInputFromCandidate(before),...patch};
   if(Object.hasOwn(patch,"imageUrl")&&patch.imageUrl!==before.imageUrl){input.imageKey=null;input.thumbnailImageDisplay=null;input.detailImageDisplay=null;}
-  required(await updateOrganizationFromAdmin(id,input,actor,before.updatedAt,db,new Date(),false,false,combined,writeScope(updates,"help_organizations")));
+  required(await updateOrganizationFromAdmin(id,input,actor,before.updatedAt,db,new Date(),false,false,combined));
   return;
  }
  if(agenda==="lost-found"){
@@ -117,7 +110,7 @@ export async function writeAdminProfileFields(db:D1Database,agenda:string,id:num
   if(Object.hasOwn(patch,"mainImage")&&patch.mainImage!==before.mainImage)patch.mainImageKey=null;
   if(Object.hasOwn(patch,"breedId")&&patch.breedId===null)patch.breed="";
   const {duplicateOfId:_duplicate,duplicateReason:_reason,...existing}=before;
-  await store.updateAdminDogReport(id,{...existing,...patch},actor,before.updatedAt,false,writeScope(updates,"lost_found_dog_reports"));
+  await store.updateAdminDogReport(id,{...existing,...patch},actor,before.updatedAt);
   return;
  }
  throw Error("V4_UNKNOWN_AGENDA:"+agenda);
@@ -136,10 +129,12 @@ async function writeDirectory(db:D1Database,id:number,changes:Change[]){
   const before=required(await store.getManagedDirectoryProfileById(id,db));
   const patch=patchFor(base);
   if(Object.hasOwn(patch,"imageUrl")&&patch.imageUrl!==before.imageUrl){patch.imageKey=null;patch.thumbnailImageDisplay=null;patch.detailImageDisplay=null;}
-  const payload=patch;
+  const payload={...before,...patch,seo:{...before.seo,...(patch.seo as object??{})}};
+  if(!Object.hasOwn(patch,"galleryUrls"))delete payload.galleryUrls;
+  if(!Object.hasOwn(patch,"additionalCategories"))delete payload.additionalCategories;
   const addressKeys=["region","district","city","address","postalCode","street","houseNumber"];
   if(addressKeys.some(k=>Object.hasOwn(patch,k)&&patch[k]!== (before as unknown as Record<string,unknown>)[k]))Object.assign(payload,{clearServiceAddressConfirmation:true});
-  required(await store.updateManagedDirectoryProfile(id,payload,actor,before,db,{expectedUpdatedAt:before.updatedAt,fields:base.map(x=>required(x.mapping.field.adminKey))}));
+  required(await store.updateManagedDirectoryProfile(id,payload,actor,before,db,{expectedUpdatedAt:before.updatedAt}));
  }
  if(filters.length){
   const before=required(await store.getManagedDirectoryProfileById(id,db));

@@ -1,4 +1,3 @@
-import { adminProfileAssignments, type AdminProfileWriteScope } from "./admin-profile-write-scope.ts";
 import { planCombinedOrganizationAddress } from "./organization-location-admin-write.ts";
 import { listOrganizationLocationsAdmin } from "./organization-location-admin-store.ts";
 import { reviewOnSaveStatements } from "./admin-review-on-save.ts";
@@ -160,7 +159,6 @@ export async function updateOrganizationFromAdmin(
   _recordUnifiedReceipt = false,
   reviewOnSave=false,
   combinedAddress?:unknown,
-  scope?:AdminProfileWriteScope,
 ) {
   if (!Number.isSafeInteger(id) || id <= 0) return null;
   if (!expectedUpdatedAt?.trim()) throw new OrganizationConcurrentEditError();
@@ -176,8 +174,15 @@ export async function updateOrganizationFromAdmin(
   try {
     const atomicDb=db as unknown as D1Database;
     const addressPlan=combinedAddress===undefined?null:await planCombinedOrganizationAddress(atomicDb,id,combinedAddress);
-  const columns = ["name","slug","legal_name","registration_number","type","short_description","description","public_email","public_phone","website_url","facebook_url","instagram_url","image_url","image_key","thumbnail_display_json","detail_display_json","source_url","updated_at","updated_by"];
-  const values = [
+    const statement = db.prepare(`
+      UPDATE help_organizations
+      SET name = ?, slug = ?, legal_name = ?, registration_number = ?, type = ?,
+        short_description = ?, description = ?, public_email = ?, public_phone = ?,
+        website_url = ?, facebook_url = ?, instagram_url = ?,
+        image_url = ?, image_key = ?, thumbnail_display_json = ?, detail_display_json = ?, source_url = ?,
+        updated_at = ?, updated_by = ?
+      WHERE id = ? AND updated_at = ? AND archived_at IS NULL
+    `).bind(
       input.name, input.slug, input.legalName, input.registrationNumber, input.type,
       input.shortDescription, input.description, input.publicEmail, input.publicPhone,
       input.websiteUrl, input.facebookUrl, input.instagramUrl,
@@ -185,10 +190,8 @@ export async function updateOrganizationFromAdmin(
       JSON.stringify(input.imageUrl === existing.imageUrl && !(payload && typeof payload === 'object' && 'thumbnailImageDisplay' in payload) ? existing.thumbnailImageDisplay ?? null : input.thumbnailImageDisplay ?? null),
       JSON.stringify(input.imageUrl === existing.imageUrl && !(payload && typeof payload === 'object' && 'detailImageDisplay' in payload) ? existing.detailImageDisplay ?? null : input.detailImageDisplay ?? null),
       input.sourceUrl,
-      timestamp, editorEmail,];
-  const derived=scope?.columns.includes("image_url")&&input.imageUrl!==existing.imageUrl?["image_key","thumbnail_display_json","detail_display_json"]:[];
-  const assignments=adminProfileAssignments(columns,values,scope,derived);
-  const statement=db.prepare("UPDATE help_organizations SET "+assignments.sql+" WHERE id = ? AND updated_at = ? AND archived_at IS NULL").bind(...assignments.args,id,expectedUpdatedAt);
+      timestamp, editorEmail, id, expectedUpdatedAt,
+    );
     const companions=[...(reviewOnSave?reviewOnSaveStatements(atomicDb,{type:"ORGANIZATION",id,revision:timestamp,actor:editorEmail}):[]),...(addressPlan?.statements??[])];
     const result = (companions.length
       ? (await atomicDb.batch([statement as unknown as D1PreparedStatement,

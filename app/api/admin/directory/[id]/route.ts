@@ -693,11 +693,17 @@ export async function PATCH(request: Request, { params }: Props) {
       }
       const db = (env as unknown as { DB?: D1Database }).DB;
       if (!db) return Response.json({ error: "Databáza nie je dostupná." }, { status: 503 });
-      const before=await getManagedDirectoryProfileById(id,db);
-      const profile=before&&before.updatedAt===typed.expectedUpdatedAt&&before.status!=="archived"
-        ? await updateManagedDirectoryProfile(id,{name,excerpt},user.email,before,db,{expectedUpdatedAt:before.updatedAt,fields:["name","excerpt"]})
-        : null;
-      if(!profile)return Response.json({error:"Profil sa zmenil alebo je archivovaný. Obnov tabuľku."},{status:409});
+      const previousTime = Date.parse(typed.expectedUpdatedAt);
+      const now = new Date(Math.max(Date.now(), Number.isFinite(previousTime) ? previousTime + 1 : 0)).toISOString();
+      const statement = db.prepare(`UPDATE directory_profiles
+        SET name=?1,excerpt=?2,updated_at=?3,updated_by=?4
+        WHERE id=?5 AND updated_at=?6 AND status IN ('draft','published')
+        RETURNING id`).bind(name, excerpt, now, user.email, id, typed.expectedUpdatedAt);
+      const updated = await statement.first<{ id: number }>();
+      if (!updated) {
+        return Response.json({ error: "Profil sa zmenil alebo je archivovaný. Obnov tabuľku." }, { status: 409 });
+      }
+      const profile = await getManagedDirectoryProfileById(id);
       return Response.json({ profile }, { headers: { "cache-control": "no-store" } });
     }
     if (body.action === "set-category-filters") {
