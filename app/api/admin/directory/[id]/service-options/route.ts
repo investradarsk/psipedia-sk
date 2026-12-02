@@ -1,7 +1,7 @@
 import {withV4AdminSave} from "@/lib/notion-profile-v4-hooks";
 import {env} from "cloudflare:workers";
 import {requireAdminMutation} from "@/lib/admin-auth";
-import {saveAdminServiceChoice,resetAdminServiceChoice,ServiceCatalogConflictError,ServiceCatalogInputError,ServiceCatalogSchemaError,requireServiceCatalogAuditSchema} from "@/lib/service-catalog-admin-store";
+import {applyAdminServiceChoice,ServiceCatalogConflictError,ServiceCatalogInputError,ServiceCatalogSchemaError} from "@/lib/service-catalog-admin-store";
 export const dynamic="force-dynamic";
 type Bindings={DB?:D1Database;SERVICE_CATALOG_ADMIN_WRITES_ENABLED?:string};
 type Props={params:Promise<{id:string}>};
@@ -18,15 +18,14 @@ export async function PATCH(request:Request,{params}:Props){
   if(!/^[1-9]\d*$/.test(rawId)||!Number.isSafeInteger(profileId))
     return Response.json({error:"Invalid profile ID."},{status:400});
   try{
-    await requireServiceCatalogAuditSchema(cfg.DB);
     const raw=await request.json();
     if(!raw||typeof raw!=="object"||Array.isArray(raw)
        ||Object.keys(raw).some(k=>!["optionId","choice","expectedVersion"].includes(k)))
       return Response.json({error:"Unsupported selection payload."},{status:400});
     const input=raw as {optionId:string;choice:"yes"|"no"|"unknown";expectedVersion:number};
-    const selection=input.choice==="unknown"
-      ?await resetAdminServiceChoice(cfg.DB,{profileId,optionId:input.optionId,expectedVersion:input.expectedVersion},auth.user!.email)
-      :await saveAdminServiceChoice(cfg.DB,{profileId,optionId:input.optionId,choice:input.choice,expectedVersion:input.expectedVersion},auth.user!.email);
+    if(!Number.isSafeInteger(input.expectedVersion)||input.expectedVersion<0)
+      return Response.json({error:"Invalid selection version."},{status:400});
+    const selection=await applyAdminServiceChoice(cfg.DB,{profileId,optionId:input.optionId,choice:input.choice,expectedVersion:input.expectedVersion},auth.user!.email);
     return Response.json({selection});
   }catch(error){
     return Response.json({error:error instanceof Error?error.message:"Selection failed."},

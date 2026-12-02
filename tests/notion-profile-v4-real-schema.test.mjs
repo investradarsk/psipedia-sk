@@ -7,6 +7,7 @@ import {buildProfileContract,encodeNotion,notionToAdmin,equivalentProfileValue} 
 import {roots,readProfileValues,writeProfileFields} from '../lib/notion-profile-v4-d1.mjs';
 import {createV4Runtime} from '../lib/notion-profile-v4-ports.mjs';
 import {propertyId} from '../lib/notion-profile-v4-sync.mjs';
+import {writeAdminProfileFields} from '../lib/notion-profile-v4-admin-write.ts';
 const read=p=>JSON.parse(readFileSync(new URL('../docs/'+p,import.meta.url),'utf8'));
 const catalog=read('notion-profile-field-catalog-v4.json'),mapping=read('notion-profile-v4-step-4-mapping.json'),snapshot=read('notion-profile-sync-v4-step-3-schema-snapshot.json');
 const contract=buildProfileContract(catalog,mapping,snapshot);
@@ -138,7 +139,7 @@ test('real Admin service PATCH endpoint and Notion edit interleave on migrated D
    }
    return structuredClone(page);
   };
-  const runtime=createV4Runtime({db,request,catalog,mapping,snapshot,loadDefinitions:async()=>definitions,defaultHelpActionLabel:ctx.defaultHelpActionLabel});
+  const runtime=createV4Runtime({db,request,catalog,mapping,snapshot,loadDefinitions:async()=>definitions,defaultHelpActionLabel:ctx.defaultHelpActionLabel,writeAdminFields:(agenda,id,updates)=>writeAdminProfileFields(db,agenda,id,updates)});
   globalThis.__CLOUDFLARE_WORKERS_ENV__={DB:db,NOTION_PROFILE_V4_ENABLED:'true',SERVICE_CATALOG_ADMIN_WRITES_ENABLED:'true'};
   globalThis.__V4_TEST_RUNTIME__=runtime;
   const {PATCH}=await import('../app/api/admin/directory/[id]/service-options/route.ts');

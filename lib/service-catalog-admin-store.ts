@@ -225,3 +225,24 @@ export async function requireServiceCatalogAuditSchema(db:DB){
     throw error;
   }
 }
+
+
+/** Both editors use the same choice/reset operations. A trusted caller without
+ * an editor form version reads the current canonical selection. */
+export async function applyAdminServiceChoice(
+  db:D1Database,
+  input:{profileId:number;optionId:string;choice:"yes"|"no"|"unknown";expectedVersion?:number},
+  actor:string,
+){
+  await requireServiceCatalogAuditSchema(db);
+  let expectedVersion=input.expectedVersion;
+  if(expectedVersion===undefined){
+    const row=await db.prepare("SELECT choice,version FROM service_profile_option_choices WHERE profile_id=? AND option_id=?")
+      .bind(input.profileId,input.optionId).first<{choice:string;version:number}>();
+    if((!row&&input.choice==="unknown")||row?.choice===input.choice)
+      return {profileId:input.profileId,optionId:input.optionId,choice:input.choice,version:row?.version??0};
+    expectedVersion=row?.version??0;
+  }
+  if(input.choice==="unknown")return resetAdminServiceChoice(db,{...input,expectedVersion},actor);
+  return saveAdminServiceChoice(db,{...input,choice:input.choice,expectedVersion},actor);
+}
