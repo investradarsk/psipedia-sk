@@ -1,0 +1,21 @@
+name: Notion profile V4 value contract
+on:
+  pull_request:
+    paths:
+      - 'lib/notion-profile-v4-values.mjs'
+      - 'tests/notion-profile-v4-values.test.mjs'
+      - 'docs/notion-profile-field-catalog-v4.json'
+      - 'docs/notion-profile-v4-step-4-mapping.json'
+      - 'docs/notion-profile-sync-v4-step-3-schema-snapshot.json'
+      - '.github/workflows/notion-profile-v4-values.yml'
+permissions:
+  contents: read
+jobs:
+  value-contract:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test tests/notion-profile-v4-values.test.mjs
