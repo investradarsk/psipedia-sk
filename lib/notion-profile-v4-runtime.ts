@@ -3,8 +3,8 @@ import mapping from "@/docs/notion-profile-v4-step-4-mapping.json";
 import snapshot from "@/docs/notion-profile-sync-v4-step-3-schema-snapshot.json";
 import { createV4Runtime } from "@/lib/notion-profile-v4-ports.mjs";
 import { notionRequest, type NotionSyncBindings } from "@/lib/notion-sync-shared";
-import { attributeCatalog } from "@/lib/service-catalog-contract";
-import { resolveBuiltInServiceDefinitions, loadResolvedBuiltinServiceOverrides } from "@/lib/service-catalog-resolved";
+import { catalogEditorItems } from "@/lib/service-catalog-admin-editor-view";
+import { listBuiltinCatalogOverrides } from "@/lib/service-catalog-builtin-overrides";
 import { listAdminCatalogOptions } from "@/lib/service-catalog-admin-store";
 import { defaultHelpActionLabel } from "@/lib/help";
 
@@ -17,9 +17,7 @@ export function runtime(bindings:V4Bindings) {
   request:(path:string,method="GET",body?:unknown)=>notionRequest(bindings,path,{method,...(body===undefined?{}:{body:JSON.stringify(body)})},{retryTransient:false}),
   catalog,mapping,snapshot,defaultHelpActionLabel,
   loadDefinitions:async()=>{
-   const builtins=resolveBuiltInServiceDefinitions(await loadResolvedBuiltinServiceOverrides(db)).map(d=>({...d,status:"ACTIVE"}));
-   const attributes=attributeCatalog.filter(d=>d.valueKind==="tri_state").map(d=>({...d,status:"ACTIVE"}));
-   return [...builtins,...attributes,...await listAdminCatalogOptions(db)];
+   return catalogEditorItems(await listAdminCatalogOptions(db),await listBuiltinCatalogOverrides(db)).filter(d=>d.valueKind==="tri_state").map(d=>({...d,status:d.source==="built_in"?"ACTIVE":d.status}));
   },
  });
 }

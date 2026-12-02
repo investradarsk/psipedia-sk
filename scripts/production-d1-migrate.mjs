@@ -81,6 +81,7 @@ export const UNACTIVATED_PRODUCTION_TARGETS = Object.freeze([
   "0185_notion_v3_discovery_cursor.sql",
   "0186_admin_media_library.sql",
   "0187_facebook_image_galleries.sql",
+  "0188_notion_profile_v4_observations.sql",
 ]);
 export const APPROVED_0151_SHA256 = PINNED_SHA256_0151;
 export function assertApproved0151Target(databaseName, sha256) {
