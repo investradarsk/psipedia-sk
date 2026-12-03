@@ -90,7 +90,7 @@ function sample(m){
  if(id==='breeds.fciNumber')return 987654;
  switch(m.actualType){
   case 'title':return 'V4 edited title';
-  case 'rich_text':return id.endsWith('.gallery')?['https://example.test/a.webp','https://example.test/b.webp']:m.field.adminType==='text_list'?['Prvý','Druhý']:m.field.adminType==='time'?'09:30':'V4 edited text';
+  case 'rich_text':return id.endsWith('.gallery')?['https://psipedia.sk/media/a.webp','https://psipedia.sk/images/b.webp']:m.field.adminType==='text_list'?['Prvý','Druhý']:m.field.adminType==='time'?'09:30':'V4 edited text';
   case 'url':return 'https://example.test/v4';
   case 'number':return 3;
   case 'checkbox':return 1;
@@ -127,7 +127,7 @@ function validSample(m,category,variant){
  if(id.endsWith('.reportedDate')||id.endsWith('.deadlineDate'))return '2027-01-02';
  return sample(m);
 }
-test('all 471 mapped fields round-trip as full profiles through canonical Admin writers on migrated D1',async()=>{
+test('all 472 mapped fields round-trip as full profiles through canonical Admin writers on migrated D1',async()=>{
  const sqlite=localDatabase(),db=port(sqlite),failures=[],passed=new Set();
  Object.assign(globalThis.__CLOUDFLARE_WORKERS_ENV__??={}, {DB:db,PII_ENCRYPTION_KEY:Buffer.alloc(32,1).toString('base64url'),PII_HASH_KEY:Buffer.alloc(32,2).toString('base64url')});
  sqlite.exec('SAVEPOINT v4_all');
@@ -164,7 +164,7 @@ test('all 471 mapped fields round-trip as full profiles through canonical Admin 
    finally{sqlite.exec('ROLLBACK TO v4_profile; RELEASE v4_profile');}
   }
   console.log(JSON.stringify({passed:passed.size,failures,missing:contract.filter(m=>!passed.has(m.adminFieldId)).map(m=>m.adminFieldId)}));
-  assert.deepEqual(failures,[]);assert.equal(passed.size,471);
+  assert.deepEqual(failures,[]);assert.equal(passed.size,472);
  }finally{sqlite.exec('ROLLBACK TO v4_all; RELEASE v4_all');sqlite.close();}
 });
 test('Directory focus follows the existing Admin projection and metadata writer, including explicit clears',async()=>{
@@ -291,6 +291,10 @@ test('native creation and identity acknowledgement retry for each agenda on migr
     assert.equal(replay.created,link.profile_id);
     assert.equal(sqlite.prepare('SELECT COUNT(*) n FROM '+roots[agenda]).get().n,before+1);
     assert.equal(String(sqlite.prepare('SELECT status FROM '+roots[agenda]+' WHERE id=?').get(link.profile_id).status).toLowerCase(),'draft');
+    if(agenda==='breeds'){
+     const stored=sqlite.prepare('SELECT gallery_json FROM managed_breeds WHERE id=?').get(link.profile_id);
+     assert.deepEqual(JSON.parse(stored.gallery_json).map(image=>image.imageUrl),['https://psipedia.sk/media/a.webp','https://psipedia.sk/images/b.webp']);
+    }
     assert.equal((await rt.pullNotion(structuredClone(page),{type:'page.properties_updated'})).written,0);
     assert.equal(creates,2); // second call recovered the existing native draft
    }catch(error){failures.push([agenda,error.message,error.stack]);}
@@ -466,4 +470,137 @@ test('Admin-to-Notion creation reconciles an ambiguous POST using the original n
   assert.equal(notionToAdmin(title,page.properties[title.notionPropertyId]),'Latest saved title');
   assert.equal((await runtime.pushAdmin('events',ID,false)).written,0);
  }finally{sqlite.exec('ROLLBACK TO v4_outbound_create; RELEASE v4_outbound_create');sqlite.close();}
+});
+
+test('breed gallery keeps retained metadata and order; only an explicit receipt may clear a linked gallery', async () => {
+  const sqlite = localDatabase();
+  const db = port(sqlite);
+  Object.assign(globalThis.__CLOUDFLARE_WORKERS_ENV__ ??= {}, { DB: db });
+  sqlite.exec('SAVEPOINT v4_breed_gallery');
+  try {
+    fixture(sqlite);
+    const gallery = contract.find(m => m.adminFieldId === 'breeds.gallery');
+    const intro = contract.find(m => m.adminFieldId === 'breeds.intro');
+    const source = snapshot.agendas.find(a => a.agenda === 'breeds');
+    const fields = contract.filter(m => m.agenda === 'breeds');
+    const a = { imageUrl: '/media/a.webp', imageKey: 'key-a', alt: 'ALT A', caption: 'Caption A', credit: 'Credit A' };
+    const b = { imageUrl: '/migrated-media/b.webp', imageKey: 'key-b', alt: 'ALT B', caption: 'Caption B', credit: 'Credit B' };
+    const duplicate = { ...a, imageKey: 'key-a-2', alt: 'ALT A2', caption: 'Caption A2', credit: 'Credit A2' };
+    const fresh = { imageUrl: 'https://psipedia.sk/images/c.webp', imageKey: null, alt: '', caption: '', credit: '' };
+    const initial = [a, b, duplicate];
+    sqlite.prepare('UPDATE managed_breeds SET gallery_json=? WHERE id=?').run(JSON.stringify(initial), ID);
+    const readGallery = () => JSON.parse(sqlite.prepare('SELECT gallery_json FROM managed_breeds WHERE id=?').get(ID).gallery_json);
+    const page = {
+      id: '00000000-0000-0000-0000-000000000323',
+      parent: { type: 'data_source_id', data_source_id: source.dataSourceId },
+      properties: {},
+    };
+    const storeProperty = (m, raw) => {
+      page.properties[m.notionPropertyId] = {
+        id: m.notionPropertyId, type: m.actualType, ...encodeNotion(m, raw, ctx),
+      };
+    };
+    const before = await readProfileValues(db, 'breeds', ID, fields);
+    for (const m of fields) storeProperty(m, before.values[m.adminFieldId]);
+    page.properties[source.identityPropertyId] = {
+      id: source.identityPropertyId, type: 'rich_text', rich_text: [{ plain_text: String(ID) }],
+    };
+    const request = async (path, method, body) => {
+      if (path.endsWith('/query')) return { results: [structuredClone(page)], has_more: false };
+      if (method === 'PATCH') {
+        for (const [id, value] of Object.entries(body.properties)) Object.assign(page.properties[id], value);
+      }
+      return structuredClone(page);
+    };
+    const runtime = createV4Runtime({
+      db, request, catalog, mapping, snapshot, loadDefinitions: async () => definitions,
+      defaultHelpActionLabel: ctx.defaultHelpActionLabel,
+      writeAdminFields: (agenda, id, updates, mark) => writeAdminProfileFields(db, agenda, id, updates, mark),
+    });
+    const receipt = (...changed) => ({
+      type: 'page.properties_updated', completeProperties: true, data: { updated_properties: changed },
+    });
+
+    storeProperty(gallery, []);
+    storeProperty(intro, 'A legitimate edit to an unrelated field');
+    await runtime.pullNotion(page, receipt(intro.notionPropertyId));
+    assert.deepEqual(readGallery(), initial, 'a stale blank cannot clear an existing Admin collection');
+    assert.equal(sqlite.prepare('SELECT intro FROM managed_breeds WHERE id=?').get(ID).intro,
+      'A legitimate edit to an unrelated field');
+
+    // Receipt arrays stored before completeness provenance must not delete.
+    await runtime.pullNotion(page, { ...receipt(gallery.notionPropertyId), completeProperties: undefined });
+    assert.deepEqual(readGallery(), initial);
+
+    // Old malformed Notion text must not block a canonical Admin push.
+    page.properties[gallery.notionPropertyId].rich_text = [{ text: { content: '[legacy JSON]' } }];
+    await runtime.pushAdmin('breeds', ID);
+    assert.deepEqual(notionToAdmin(gallery, page.properties[gallery.notionPropertyId]),
+      ['https://psipedia.sk/media/a.webp', 'https://psipedia.sk/migrated-media/b.webp', 'https://psipedia.sk/media/a.webp']);
+
+    storeProperty(intro, 'Stale text that is not part of this receipt');
+    storeProperty(gallery, [b.imageUrl, a.imageUrl, fresh.imageUrl, duplicate.imageUrl]);
+    assert.equal((await runtime.pullNotion(page, receipt(propertyId(gallery.notionPropertyId)))).written, 1);
+    assert.deepEqual(readGallery(), [b, a, fresh, duplicate]);
+    assert.equal(sqlite.prepare('SELECT intro FROM managed_breeds WHERE id=?').get(ID).intro,
+      'A legitimate edit to an unrelated field');
+
+    page.properties[gallery.notionPropertyId].rich_text = [{ text: { content: 'https://psipedia.sk/images/good.webp\ninvalid url' } }];
+    await assert.rejects(runtime.pullNotion(page, receipt(gallery.notionPropertyId)), /INVALID_IMAGE_URL/);
+    assert.deepEqual(readGallery(), [b, a, fresh, duplicate], 'never writes a partial list');
+
+    storeProperty(gallery, [duplicate.imageUrl, b.imageUrl]);
+    assert.equal((await runtime.pullNotion(page, receipt(gallery.notionPropertyId))).written, 1);
+    assert.deepEqual(readGallery(), [a, b], 'removal retains the first existing occurrence of a repeated URL');
+
+    storeProperty(gallery, []);
+    assert.equal((await runtime.pullNotion(page, receipt(gallery.notionPropertyId))).written, 1);
+    assert.deepEqual(readGallery(), [], 'an explicit Notion clear deletes all gallery rows');
+    assert.equal((await runtime.pullNotion(page, receipt(gallery.notionPropertyId))).written, 0);
+
+    const { getManagedBreed, saveManagedBreedCombined } = await import('../lib/breed-store.ts');
+    const saveAdminGallery = async images => {
+      const before = await getManagedBreed(ID);
+      await saveManagedBreedCombined({
+        database: db, before, patch: { gallery: images }, fields: ['gallery'],
+        actor: 'editor@example.test', expectedRevision: before.updatedAt, controlledStatements: () => [],
+      });
+      await runtime.pushAdmin('breeds', ID);
+    };
+    await saveAdminGallery([b, a]);
+    assert.deepEqual(notionToAdmin(gallery, page.properties[gallery.notionPropertyId]),
+      ['https://psipedia.sk/migrated-media/b.webp', 'https://psipedia.sk/media/a.webp']);
+    await saveAdminGallery([]);
+    assert.deepEqual(notionToAdmin(gallery, page.properties[gallery.notionPropertyId]), []);
+
+    // A native historical external URL may remain and retain metadata, but
+    // Notion cannot create a new URL the existing public renderer will drop.
+    const legacy = { ...a, imageUrl: 'https://legacy.example/images/a.webp', credit: 'Legacy credit' };
+    await saveAdminGallery([legacy, a]);
+    assert.deepEqual(notionToAdmin(gallery, page.properties[gallery.notionPropertyId]), [
+      'https://legacy.example/images/a.webp', 'https://psipedia.sk/media/a.webp',
+    ]);
+    storeProperty(gallery, [a.imageUrl, legacy.imageUrl]);
+    await runtime.pullNotion(page, receipt(gallery.notionPropertyId));
+    assert.deepEqual(readGallery(), [a, legacy]);
+    storeProperty(gallery, [a.imageUrl, 'https://other.example/images/new.webp']);
+    await assert.rejects(runtime.pullNotion(page, receipt(gallery.notionPropertyId)), /V4_BREED_GALLERY_IMAGE_NOT_OWNED/);
+    assert.deepEqual(readGallery(), [a, legacy]);
+
+    // Old malformed Admin galleries are left alone, never cleared or silently
+    // rewritten, while legitimate unrelated content continues to synchronize.
+    storeProperty(gallery, [a.imageUrl, legacy.imageUrl]);
+    const oldNotionGallery = structuredClone(page.properties[gallery.notionPropertyId]);
+    const malformed = { ...legacy, imageUrl: 'malformed historical reference' };
+    await saveAdminGallery([malformed]);
+    storeProperty(intro, 'Stale content to force a normal outbound patch');
+    await runtime.pushAdmin('breeds', ID);
+    assert.deepEqual(readGallery(), [malformed]);
+    assert.deepEqual(page.properties[gallery.notionPropertyId], oldNotionGallery);
+    assert.equal(notionToAdmin(intro, page.properties[intro.notionPropertyId]),
+      'A legitimate edit to an unrelated field');
+  } finally {
+    sqlite.exec('ROLLBACK TO v4_breed_gallery; RELEASE v4_breed_gallery');
+    sqlite.close();
+  }
 });

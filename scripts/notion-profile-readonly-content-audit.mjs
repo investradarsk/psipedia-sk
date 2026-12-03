@@ -20,7 +20,7 @@ const text = items => {
 };
 const key = a => a==='help'?'other-help':a;
 const ROOTS = Object.freeze({directory:'directory_profiles',breeds:'managed_breeds',events:'managed_events',adoptions:'adoption_dogs','lost-found':'lost_found_dog_reports',organizations:'help_organizations','other-help':'help_cases',eshops:'managed_eshops'});
-const COUNTS = {directory:244,breeds:76,events:30,adoptions:36,'lost-found':32,organizations:17,'other-help':30,eshops:6};
+const COUNTS = {directory:244,breeds:77,events:30,adoptions:36,'lost-found':32,organizations:17,'other-help':30,eshops:6};
 // Explicit read owners corresponding to the existing catalog, not new mappings.
 const OWNERS = Object.freeze({
   ...Object.fromEntries(Object.values(ROOTS).map(t=>[t,'id'])),
@@ -59,8 +59,8 @@ function contract(){
   const snapshot=read('docs/notion-profile-sync-v4-step-3-schema-snapshot.json');
   const fields=new Map(cat.fields.map(f=>[f.id,f]));
   const agendas=Object.fromEntries(identities.agendas.map(a=>[key(a.agenda),{...a,agenda:key(a.agenda),fields:[],unmapped:[],notionOnly:[],technical:[]}]));
-  if(Object.keys(agendas).length!==8||final.canonicalMappings.length!==471||
-    new Set(final.canonicalMappings.map(m=>m.adminFieldId)).size!==471)fail('INVALID_CANONICAL_MAPPING_COUNT');
+  if(Object.keys(agendas).length!==8||final.canonicalMappings.length!==472||
+    new Set(final.canonicalMappings.map(m=>m.adminFieldId)).size!==472)fail('INVALID_CANONICAL_MAPPING_COUNT');
   const categoryOptions=final.canonicalMappings.find(m=>m.adminFieldId==='directory.category')?.options;
   const v4Fields=new Map(buildProfileContract(cat,final,snapshot).map(m=>[m.adminFieldId,m]));
   for(const a of Object.values(agendas)){
@@ -437,7 +437,7 @@ function entry(a,p,m){return {agenda:a.agenda,id:p.id,name:titleOf(p.page),notio
 
 function selfTest(){
   const c=contract();
-  assert.equal(Object.values(c).reduce((n,a)=>n+a.fields.length,0),471);
+  assert.equal(Object.values(c).reduce((n,a)=>n+a.fields.length,0),472);
   const svc=c.directory.fields.find(m=>m.f.sql.table==='service_profile_option_choices');
   const energy=c.breeds.fields.find(m=>m.adminFieldId==='breeds.energy');
   const image=c.breeds.fields.find(m=>m.adminFieldId==='breeds.imageUrl');

@@ -10,7 +10,7 @@ function runChecks(c,m,s,api){
  const yes=(v,msg)=>{if(!v)throw Error(msg);};
  const rejects=(fn,msg)=>{let failed=false;try{fn()}catch{failed=true;}yes(failed,msg);};
  const contract=buildProfileContract(c,m,s), byId=id=>contract.find(x=>x.adminFieldId===id), ctx={idToPage:(_a,id)=>"00000000-0000-0000-0000-"+String(id).padStart(12,"0"),pageToId:(_a,id)=>Number(id.slice(-12)),helpCategory:"zbierky",defaultHelpActionLabel:category=>category==="zbierky"?"Prispieť":null};
- eq(contract.length,471,"count");eq(new Set(contract.map(x=>x.agenda)).size,8,"agendas");eq(serviceBindings(contract).length,163,"services");
+ eq(contract.length,472,"count");eq(new Set(contract.map(x=>x.agenda)).size,8,"agendas");eq(serviceBindings(contract).length,163,"services");
  const failures=[];let passed=0,optionCases=0;
  for(const f of contract){
   try{
@@ -49,7 +49,7 @@ function runChecks(c,m,s,api){
  eq(serviceChoiceOperation(1,"svc.admin.new",null).action,"delete","missing row");eq(serviceChoiceOperation(1,"svc.admin.new","no").choice,"no","no row value");
  return {passed,optionCases,failures};
 }
-test('all 471 mapped fields and every configured select option round-trip; edge and catalog cases',()=>{const r=runChecks(c,m,s,api);assert.deepEqual(r.failures,[]);assert.equal(r.passed,471);console.log(JSON.stringify(r));});
+test('all 472 mapped fields and every configured select option round-trip; edge and catalog cases',()=>{const r=runChecks(c,m,s,api);assert.deepEqual(r.failures,[]);assert.equal(r.passed,472);console.log(JSON.stringify(r));});
 test('new column ID survives restart, rename, retirement and reactivation',async()=>{const contract=api.buildProfileContract(c,m,s),seed=api.serviceBindings(contract);const props=seed.map(b=>({id:b.propertyId,name:b.name,type:'select',select:{options:[{name:'Áno'},{name:'Nie'}]}}));let saved=[];let creates=0,renames=0;const port={loadBindings:async()=>saved.slice(),readProperties:async()=>props.slice(),createProperty:async(name,schema)=>{creates++;const p={id:'new-property',name,type:'select',...schema};props.push(p);return p;},saveBinding:async b=>{saved.push(b);},renameProperty:async(id,name)=>{renames++;const p=props.find(p=>p.id===id);p.name=name;return p;}};let d={id:'svc.admin.test',label:'Nová služba',status:'ACTIVE'};await api.reconcileServiceColumns([d],seed,port);assert.equal(creates,1);await api.reconcileServiceColumns([{...d,label:'Premenovaná'}],seed,port);assert.equal(renames,1);await api.reconcileServiceColumns([{...d,label:'Premenovaná',status:'RETIRED'}],seed,port);await api.reconcileServiceColumns([{...d,label:'Premenovaná',categories:['new']}],seed,port);assert.equal(creates,1);assert.equal(renames,1);assert.equal(saved[0].propertyId,'new-property');});
 
 test('new service uses the same codec without a static mapping or code change',()=>{const d={id:'svc.admin.test',label:'Nová služba',status:'ACTIVE'},b={serviceId:d.id,propertyId:'new-property'},p={id:b.propertyId,name:d.label,type:'select',select:{options:[{id:'y',name:'Áno'},{id:'n',name:'Nie'}]}};const f=api.dynamicServiceMapping(d,b,p,c,'directory-source');assert.deepEqual(api.encodeNotion(f,'no'),{select:{id:'n'}});assert.equal(api.notionToAdmin(f,{select:null}),null);assert.equal(api.notionToAdmin(f,{select:{id:'y',name:'Áno'}}),'yes');});
@@ -87,4 +87,18 @@ test('ordinary Admin text retains the visible text regardless of Notion presenta
  const plain=f('directory.description');
  const literal='**Existujúci text** a [odkaz](https://example.invalid)';
  assert.equal(api.notionToAdmin(plain,api.encodeNotion(plain,literal)),literal);
+});
+
+test('breed gallery codecs preserve ordered URL lines and reject invalid or oversized input', () => {
+  const gallery = api.buildProfileContract(c,m,s).find(f => f.adminFieldId === 'breeds.gallery');
+  const property = text => ({ rich_text: [{ text: { content: text } }] });
+  const a = 'https://psipedia.sk/images/a.webp';
+  const b = 'https://psipedia.sk/migrated-media/b.webp';
+  assert.deepEqual(api.notionToAdmin(gallery, property(`  ${b}\r\n\r\n${a}\n${a}\n`)), [b, a, a]);
+  assert.deepEqual(api.notionToAdmin(gallery, property('   \n')), []);
+  assert.throws(() => api.notionToAdmin(gallery, property(a + '\nnot a URL')), /INVALID_IMAGE_URL/);
+  assert.throws(() => api.notionToAdmin(gallery, property('https://user@psipedia.sk/images/a.webp')), /V4_INVALID_BREED_GALLERY_URL/);
+  assert.throws(() => api.notionToAdmin(gallery, property(a + 'a'.repeat(701))), /V4_INVALID_BREED_GALLERY_URL/);
+  assert.throws(() => api.notionToAdmin(gallery, property(Array(31).fill(a).join('\n'))), /V4_BREED_GALLERY_LIMIT/);
+  assert.ok(api.equivalentProfileValue(gallery, JSON.stringify([{ imageUrl: '/images/a.webp', imageKey: 'keep', credit: 'keep' }]), property(a)));
 });

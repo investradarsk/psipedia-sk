@@ -8982,16 +8982,16 @@
    "read": "getManagedBreed",
    "write": "saveManagedBreedCombined / updateManagedBreed",
    "api": "/api/admin/breeds/{id}",
-   "notionTypeProposed": "files",
+   "notionTypeProposed": "rich_text",
    "options": null,
    "unit": null,
-   "format": "Ordered images max 30; imageUrl <=700; alt <=240, caption <=500, credit <=300",
+   "format": "Ordered URL lines, max 30 images, each URL <=700. Use Psipedia-owned media for new photos. Keys, ALT, caption and credit stay in Admin.",
    "empty": {
     "allowed": true,
     "sqlValue": "[]"
    },
    "classification": "repeating_collection",
-   "eligibleForSync": false,
+   "eligibleForSync": true,
    "atomicWriteVerified": false,
    "verification": "source-normalizer and SQL writer inspected; no production or isolated-write test",
    "sources": [
@@ -9002,11 +9002,11 @@
    ],
    "optionsSource": null,
    "sourceNormalizationChecked": true,
-   "writeIsolation": "entire JSON array replaced; nested item edit is not SQL-cell isolated",
+   "writeIsolation": "Canonical Admin writer replaces the ordered array with retained per-URL rows and their existing metadata.",
    "isolationAssessment": "source_scoped_combined_dirty_path",
    "productionSchemaVerified": true,
-   "syncDisposition": "structured_group_requires_design",
-   "requiresFutureScopedWrite": true
+   "syncDisposition": "canonical_content",
+   "requiresFutureScopedWrite": false
   },
   {
    "id": "breeds.sources",

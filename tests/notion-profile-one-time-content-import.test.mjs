@@ -74,11 +74,11 @@ function apply(db,p){
   catch(e){db.exec('ROLLBACK');throw Error('SQL fixture failure '+p.statements.map(s=>s.fields.join(',')).join(' | '),{cause:e});}
 }
 
-test('471 canonical mappings are partitioned exactly; eight agendas and all 163 V3 choices',()=>{
+test('472 canonical mappings are partitioned exactly; eight agendas and all 163 V3 choices',()=>{
   const all=Object.values(contract).flatMap(a=>a.fields);
   assert.equal(Object.keys(contract).length,8);
   assert.equal(all.length,448);
-  assert.equal(Object.values(contract).flatMap(a=>a.excluded).length,23);
+  assert.equal(Object.values(contract).flatMap(a=>a.excluded).length,24);
   assert.equal(all.filter(m=>m.field.sql.table==='service_profile_option_choices').length,163);
   assert.equal(all.filter(m=>m.actualType==='relation').length,0);
   assert.equal(all.some(m=>/image|gallery|logo/i.test(m.adminFieldId)),false);

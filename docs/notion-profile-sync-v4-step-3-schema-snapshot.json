@@ -4436,16 +4436,13 @@
      "notionApiPropertyId": "i_J%5B",
      "propertyIdCandidate": null,
      "propertyIdEvidence": "Notion REST GET verified by Actions run 46680792032",
-     "adminFieldId": null,
+     "adminFieldId": "breeds.gallery",
      "notionApiType": "rich_text",
      "adminFieldIds": [
-      "breeds.gallery",
-      "breeds.gallery[].alt",
-      "breeds.gallery[].caption",
-      "breeds.gallery[].credit"
+      "breeds.gallery"
      ],
      "legacyOrWorkflowAdminFieldIds": [],
-     "mappingDisposition": "structured_group_component"
+     "mappingDisposition": "canonical_mapped"
     },
     {
      "name": "Športy a aktivity",
