@@ -128,6 +128,17 @@ test.describe("BREEDS-ADMIN Plemená Admin 2.0", () => {
     await waitForBreedEditor(page);
 
     await goToBreedEditorSection(page, "O plemene", "breed-overview");
+    const heroIntro = page.getByRole("textbox", { name: "Krátky úvod v hero (2–4 vety)", exact: true });
+    await expect(heroIntro).toHaveText("Izolovaný lokálny koncept pre BREEDS-ADMIN E2E.");
+    await heroIntro.press("ControlOrMeta+a");
+    await heroIntro.press("Backspace");
+    await expect(heroIntro).toHaveText("");
+    await page.getByRole("button", { name: "Uložiť koncept" }).click();
+    await expect(page.getByText("Koncept je uložený.", { exact: true })).toBeVisible();
+    await page.reload();
+    await waitForBreedEditor(page);
+    await goToBreedEditorSection(page, "O plemene", "breed-overview");
+    await expect(heroIntro).toHaveText("");
     await page.getByLabel("Prehľad plemena").fill("Overený lokálny prehľad používaný iba v izolovanom CI.");
     await goToBreedEditorSection(page, "Život a starostlivosť", "breed-practical");
     await page.getByLabel("Potreba pohybu").fill("Lokálny test praktického obsahu.");
