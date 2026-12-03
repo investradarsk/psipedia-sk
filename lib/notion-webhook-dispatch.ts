@@ -1,10 +1,12 @@
+import mapping from "@/docs/notion-profile-v4-step-4-mapping.json";
+import { createIdentityRegistry } from "@/lib/notion-profile-v4-identity.mjs";
 import { v4InboundCallDetails, v4InboundDiagnosticCause } from "@/lib/notion-profile-v4-sync.mjs";
 import { notionRemoteDeletionNeedsReview, notionPageIsTombstoned } from "@/lib/admin-record-lifecycle";
-import { metadataOnlyChange, sameSource, UUID, EVENT_TYPES, type NotionWebhookEvent as WebhookEvent } from "@/lib/notion-webhook-contract";
+import { metadataOnlyChange, notionWebhookBotAuthors, sameSource, UUID, EVENT_TYPES, type NotionWebhookEvent as WebhookEvent } from "@/lib/notion-webhook-contract";
 import type { NotionWebhookInboxResult } from "@/lib/notion-webhook-inbox";
 import { runNotionArticleSyncSweep } from "@/lib/notion-article-sync";
 import { runNotionFacebookImagesSync, NOTION_FACEBOOK_IMAGES_SOURCE_ID } from "@/lib/notion-facebook-images-sync";
-import { notionRequest, type NotionPage, type NotionSyncBindings } from "@/lib/notion-sync-shared";
+import { notionRequest, notionRichTextProperty, sha256Text, type NotionPage, type NotionSyncBindings } from "@/lib/notion-sync-shared";
 import { notionPageBelongsToDataSource } from "@/lib/notion-sync-page-ownership";
 
 /** Targeted, owner-verified reconciliation for a single signed Notion page event. */
@@ -34,6 +36,51 @@ type OwnedPage = NotionPage & {
   archived?: boolean;
   in_trash?: boolean;
 };
+
+// Suppress the observed Directory service-choice echo only, not edits to
+// editorial or publication fields even if a workflow uses the same token.
+const directoryChoices = mapping.canonicalMappings.filter(
+  field => field.agenda === "directory" && field.adminFieldId.startsWith("directory.serviceChoice."),
+);
+const directoryChoicePropertyIds = new Set(directoryChoices.map(field => decodeURIComponent(field.notionPropertyId)));
+const directoryChoiceSource = directoryChoices[0]?.dataSourceId;
+const BOT_ID_TTL_MS = 10 * 60 * 1000;
+let ownBotCache: { key: string; id: string; expiresAt: number } | undefined;
+
+async function isV4DirectoryChoiceEcho(event: WebhookEvent, page: OwnedPage, bindings: WebhookBindings, db: D1Database) {
+  const properties = event.data?.updated_properties;
+  const authors = notionWebhookBotAuthors(event.type, event.authors, properties);
+  if (!authors || !sameSource(page.parent?.data_source_id, directoryChoiceSource) ||
+      !authors.every(author => author.id === authors[0].id)) return false;
+  try {
+    if (!properties?.every(property => directoryChoicePropertyIds.has(decodeURIComponent(property)))) return false;
+    const profileId = notionRichTextProperty(page, "Psipedia ID");
+    if (!/^[1-9]\d*$/.test(profileId)) return false;
+    const link = await createIdentityRegistry(db).byPage(page.id.toLowerCase());
+    if (link?.agenda !== "directory" || String(link.profile_id) !== profileId) return false;
+
+    const token = bindings.NOTION_API_TOKEN?.trim();
+    if (!token) return false;
+    const key = await sha256Text(token);
+    let ownBotId: string;
+    if (ownBotCache?.key === key && ownBotCache.expiresAt > Date.now()) {
+      ownBotId = ownBotCache.id;
+    } else {
+      const me = await notionRequest<{ object?: unknown; type?: unknown; id?: unknown }>(
+        bindings, "/users/me", {}, { retryTransient: false, timeoutMs: 2000 },
+      );
+      if (me?.object !== "user" || me.type !== "bot" || typeof me.id !== "string" || !UUID.test(me.id)) return false;
+      ownBotId = me.id.toLowerCase();
+      // Cache only settled, authenticated metadata; never share request I/O
+      // promises across Worker invocations or store the raw token.
+      ownBotCache = { key, id: ownBotId, expiresAt: Date.now() + BOT_ID_TTL_MS };
+    }
+    return authors[0].id === ownBotId;
+  } catch {
+    // A missing/unverifiable identity is not evidence that we wrote the event.
+    return false;
+  }
+}
 
 export async function dispatchNotionPageChange(event: WebhookEvent, bindings: WebhookBindings): Promise<NotionWebhookInboxResult> {
   if (!bindings.DB || !bindings.NOTION_API_TOKEN) return "not-configured";
@@ -67,6 +114,7 @@ export async function dispatchNotionPageChange(event: WebhookEvent, bindings: We
     // synchronous legacy fallback returns 503 for "deferred"; it must not
     // acknowledge or apply a V4 write when the inbox is unavailable.
     if (bindings.NOTION_WEBHOOK_INBOX_ENABLED !== "true") return "deferred";
+    if (await isV4DirectoryChoiceEcho(event, page, bindings, bindings.DB)) return "ignored";
     let phase="notion_identity", field:string|undefined;
     const mark=(nextPhase:string,nextField?:string)=>{phase=nextPhase;field=nextField;};
     try {
