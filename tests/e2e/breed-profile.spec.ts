@@ -112,6 +112,47 @@ test("breed atlas: compact header, legacy energy normalization, filters and comp
   await expectNoHorizontalOverflow(page, "Breed compare at 390px");
 });
 
+test("comparison keeps a chosen pair when shared or reloaded", async ({ page }) => {
+  await page.goto("/porovnat-plemena?utm_source=qa#obsah");
+  const first = page.getByLabel("Prvé plemeno");
+  const second = page.getByLabel("Druhé plemeno");
+  const defaultFirst = await first.inputValue();
+  const defaultSecond = await second.inputValue();
+  const alternative = await first.locator("option").evaluateAll((options, defaults) =>
+    options.map((option) => (option as HTMLOptionElement).value)
+      .find((value) => !defaults.includes(value)),
+    [defaultFirst, defaultSecond],
+  );
+  expect(alternative).toBeTruthy();
+  await first.selectOption(alternative!);
+  await expect(page).toHaveURL((url) =>
+    url.searchParams.get("prve") === alternative &&
+    url.searchParams.get("druhe") === defaultSecond &&
+    url.searchParams.get("utm_source") === "qa" &&
+    url.hash === "#obsah",
+  );
+  await page.reload();
+  await expect(first).toHaveValue(alternative!);
+  await expect(second).toHaveValue(defaultSecond);
+
+  const sharedUrl = new URL(page.url());
+  sharedUrl.searchParams.set("prve", defaultSecond);
+  sharedUrl.searchParams.set("druhe", alternative!);
+  await page.goto(sharedUrl.href);
+  await expect(first).toHaveValue(defaultSecond);
+  await expect(second).toHaveValue(alternative!);
+
+  sharedUrl.searchParams.set("druhe", defaultSecond);
+  await page.goto(sharedUrl.href);
+  await expect(first).toHaveValue(defaultSecond);
+  await expect(second).not.toHaveValue(defaultSecond);
+  sharedUrl.searchParams.set("prve", "not-a-public-breed");
+  sharedUrl.searchParams.set("druhe", "not-a-public-breed");
+  await page.goto(sharedUrl.href);
+  await expect(first).toHaveValue(defaultFirst);
+  await expect(second).toHaveValue(defaultSecond);
+});
+
 test("breed profile: representative canonical details return 200, keep canonical metadata and avoid layout overflow", async ({ page }) => {
   for (const breed of REPRESENTATIVE_BREEDS) {
     const path = `/plemena/${breed.group}/${breed.slug}`;
