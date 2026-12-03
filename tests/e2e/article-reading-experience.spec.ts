@@ -116,6 +116,38 @@ test.beforeEach(async ({ page, baseURL }) => {
   await page.addInitScript(() => localStorage.setItem("psipedia-cookie-consent", "necessary"));
 });
 
+test("closing a desktop submenu keeps its links out of the Tab order", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== "desktop-chromium", "Desktop keyboard interaction");
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/starostlivost/e2e-clanok-bez-obrazka", { waitUntil: "domcontentloaded" });
+  await expect(page.locator(".site-header [data-search-ready]")).toHaveAttribute("data-search-ready", "true");
+  const nav = page.getByRole("navigation", { name: "Hlavná navigácia" });
+  const parent = nav.getByRole("link", { name: "Šteniatka", exact: true });
+  const toggle = nav.locator('button[aria-controls="desktop-submenu-steniatka"]');
+  const submenu = nav.locator("#desktop-submenu-steniatka");
+
+  await parent.focus();
+  await expect(toggle).toHaveAttribute("aria-expanded", "true");
+  await page.keyboard.press("Tab");
+  await expect(toggle).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
+  await page.keyboard.press("Tab");
+  await expect(nav.getByRole("link", { name: "Zdravie a starostlivosť", exact: true })).toBeFocused();
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
+
+  await parent.focus();
+  await expect(toggle).toHaveAttribute("aria-expanded", "true");
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Tab");
+  await expect(submenu.locator("a").first()).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(toggle).toBeFocused();
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
+  await page.keyboard.press("Tab");
+  await expect(nav.getByRole("link", { name: "Zdravie a starostlivosť", exact: true })).toBeFocused();
+});
+
 test("ARTICLE-VISUAL-1 captures requested production references on desktop and mobile", async ({ page }, testInfo) => {
   // Six external production navigations can each consume the bounded 15s timeout.
   // Keep a separate budget for evidence collection without relaxing local UX assertions.
