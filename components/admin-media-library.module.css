@@ -6,3 +6,16 @@
 
 /* Accessible touch targets and narrow-screen layout. */
 .library button:not(.preview),.library select,.library input:not([type=checkbox]){min-height:44px}.library button:not(.preview){min-width:44px}.library .tileInfo button,.library .reorder button{min-width:44px;min-height:44px}.sidebar>button{min-height:44px}.galleryActions a{min-height:44px}.layout,.content,.searchbar,.viewbar,.toolbar,.selectionBar{min-width:0}.selectionBar>*{max-width:100%}.targetResults button{min-height:44px;overflow-wrap:anywhere}.targetResults small{white-space:normal}.sidebar>button>span{min-width:0}.library .detail textarea{max-width:100%;width:100%}@media(max-width:480px){.grid[data-density=small]{grid-template-columns:repeat(2,minmax(0,1fr))}.grid[data-view=list]{grid-template-columns:1fr}.grid[data-view=list] .preview{width:72px}.tileInfo{padding:5px}.tileMeta{min-width:0}.viewbar .toolbar{max-width:100%}.sidebar>button{padding:7px;gap:4px}}
+
+.folderNavigation button {
+  text-align: left;
+}
+
+.folderNavigation span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.folderNavigation svg {
+  flex: none;
+}

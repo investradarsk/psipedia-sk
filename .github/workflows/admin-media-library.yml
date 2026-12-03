@@ -20,6 +20,8 @@ on:
       - 'scripts/production-d1-media-0186.mjs'
       - '.github/workflows/production-d1-media-0186.yml'
       - 'drizzle/0186_admin_media_library.sql'
+      - 'drizzle/0190_admin_media_gallery_parents.sql'
+      - 'lib/admin-media-gallery-path.ts'
       - 'tests/admin-media-library-foundation.test.mjs'
       - '.github/workflows/admin-media-library.yml'
 concurrency:
@@ -47,6 +49,8 @@ jobs:
       E2E_BASE_URL: http://localhost:5173
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
       - uses: actions/setup-node@v4
         with:
           node-version: 24.18.0
@@ -57,6 +61,13 @@ jobs:
         run: bash scripts/start-public-regression-ci.sh
       - name: Browser fixture tests — desktop and mobile
         run: npx playwright test tests/e2e/admin-media-library-v2.spec.ts --project=desktop-chromium --project=mobile-chromium --workers=1 --retries=0
+      - name: Upload media subfolder screenshots
+        uses: actions/upload-artifact@v4
+        with:
+          name: media-subfolders-${{ github.event.pull_request.head.sha }}
+          path: test-results/playwright/**/media-subfolders.png
+          if-no-files-found: warn
+          retention-days: 7
       - name: Stop isolated local app
         if: always()
         run: |

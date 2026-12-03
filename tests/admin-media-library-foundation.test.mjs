@@ -143,3 +143,51 @@ test("shared upload and profile-to-Facebook copy call the registration helper fo
  assert.match(read("lib/facebook-profile-image.ts"),/registerUploadedAdminMedia\(bindings.DB,bucket,key\)/);
  assert.match(read("lib/admin-image-upload.ts"),/if\(catalogueRegistered===false\)/);
 });
+
+test("gallery hierarchy preserves existing root galleries and protects nested photos", () => {
+  const db = new DatabaseSync(":memory:");
+  try {
+    db.exec("PRAGMA foreign_keys=ON");
+    db.exec(
+      readFileSync(new URL("../drizzle/0186_admin_media_library.sql", import.meta.url), "utf8"),
+    );
+    db.exec(
+      readFileSync(
+        new URL("../drizzle/0190_admin_media_gallery_parents.sql", import.meta.url),
+        "utf8",
+      ),
+    );
+    assert.equal(
+      db
+        .prepare(
+          "SELECT COUNT(*) AS count FROM admin_media_library_galleries WHERE parent_id IS NULL",
+        )
+        .get().count,
+      11,
+    );
+    const insert = db.prepare(
+      "INSERT INTO admin_media_library_galleries(id,name,parent_id) VALUES (?,?,?)",
+    );
+    insert.run("story", "Príbeh", "articles");
+    insert.run("facebook-folder", "Facebook", "story");
+    assert.throws(() => insert.run("missing", "Chýbajúci rodič", "unknown"), /FOREIGN KEY/);
+    assert.throws(
+      () => db.exec("DELETE FROM admin_media_library_galleries WHERE id='story'"),
+      /FOREIGN KEY/,
+    );
+    db.exec(`INSERT INTO admin_media_library_items(object_key,filename,mime_type,byte_size,uploaded_at)
+      VALUES ('articles/2026/dog.webp','dog.webp','image/webp',25,'2026-12-03');
+      INSERT INTO admin_media_library_members(gallery_id,object_key) VALUES ('facebook-folder','articles/2026/dog.webp');
+      DELETE FROM admin_media_library_galleries WHERE id='facebook-folder';`);
+    assert.equal(
+      db.prepare("SELECT COUNT(*) AS count FROM admin_media_library_members").get().count,
+      0,
+    );
+    assert.equal(
+      db.prepare("SELECT COUNT(*) AS count FROM admin_media_library_items").get().count,
+      1,
+    );
+  } finally {
+    db.close();
+  }
+});
