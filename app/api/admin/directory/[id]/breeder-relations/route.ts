@@ -3,7 +3,7 @@ import { env } from "cloudflare:workers";
 import { getAdminApiUser, requireAdminMutation, unauthorizedAdminResponse } from "@/lib/admin-auth";
 import {
   getBreederRelationSelection, listBreederRelationOptions,
-  saveBreederRelationSelection, validateBreederRelations,
+  saveBreederRelationSelectionWithRevision, validateBreederRelations,
 } from "@/lib/breeder-profile-relations";
 
 export const dynamic = "force-dynamic";
@@ -38,10 +38,19 @@ export async function PUT(request: Request, { params }: Props) {
   const database = (env as { DB?: D1Database }).DB;
   if (!database) return Response.json({ error: "Databáza nie je pripojená." }, { status: 503 });
   try {
-    const selected = validateBreederRelations(await request.json());
-    const saved = await saveBreederRelationSelection(database, id, selected, auth.user.email);
-    return Response.json({ selected: saved }, { headers: { "cache-control": "no-store" } });
+    const body = await request.json() as { expectedUpdatedAt?: unknown };
+    const selected = validateBreederRelations(body);
+    const expected = body.expectedUpdatedAt;
+    if (expected !== undefined && (typeof expected !== "string" || !expected.trim())) {
+      return Response.json({ error: "Neplatná verzia profilu." }, { status: 400 });
+    }
+    const saved = await saveBreederRelationSelectionWithRevision(database, id, selected, auth.user.email,
+      typeof expected === "string" ? { expectedRevision: expected } : undefined);
+    return Response.json(saved, { headers: { "cache-control": "no-store" } });
   } catch (error) {
+    if (error instanceof Error && error.message === "DIRECTORY_RELATION_CAS_CONFLICT") {
+      return Response.json({ error: "Profil sa od otvorenia zmenil. Obnov stránku a skontroluj prepojenia." }, { status: 409 });
+    }
     return Response.json({
       error: error instanceof Error ? error.message : "Prepojenia sa nepodarilo uložiť.",
     }, { status: 400 });
