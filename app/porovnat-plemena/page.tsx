@@ -15,8 +15,12 @@ export const metadata: Metadata = buildPageMetadata({
 
 export const dynamic = "force-dynamic";
 
-export default async function CompareBreedsPage() {
-  const breeds = await listPublishedBreedsForComparison();
+type Props = { searchParams: Promise<Record<string, string | string[] | undefined>> };
+
+export default async function CompareBreedsPage({ searchParams }: Props) {
+  const [breeds, params] = await Promise.all([listPublishedBreedsForComparison(), searchParams]);
+  const first = typeof params.prve === "string" ? params.prve : undefined;
+  const second = typeof params.druhe === "string" ? params.druhe : undefined;
   return (
     <main id="obsah" className={styles.comparisonPage}>
       <UniversalPageHero
@@ -30,7 +34,7 @@ export default async function CompareBreedsPage() {
         </Link>
       </div>
       <section className="page-body shell">
-        <BreedComparison breeds={breeds} />
+        <BreedComparison breeds={breeds} key={JSON.stringify([first, second])} first={first} second={second} />
       </section>
     </main>
   );
