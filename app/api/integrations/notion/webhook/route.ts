@@ -1,7 +1,7 @@
 import { env } from "cloudflare:workers";
 import { verifyNotionWebhook, UUID, EVENT_TYPES, type NotionWebhookEvent as WebhookEvent } from "@/lib/notion-webhook-contract";
 import { enqueueNotionWebhook } from "@/lib/notion-webhook-inbox";
-import { dispatchNotionPageChange, type WebhookBindings } from "@/lib/notion-webhook-dispatch";
+import { dispatchNotionPageChange, hasOnlyCanonicalDirectoryChoiceProperties, type WebhookBindings } from "@/lib/notion-webhook-dispatch";
 
 export { dispatchNotionPageChange } from "@/lib/notion-webhook-dispatch";
 export const dynamic = "force-dynamic";
@@ -93,11 +93,15 @@ export async function POST(request: Request) {
       return new Response(null, { status: 503 });
     }
   }
+  // Behavior-neutral diagnostic on validated, choice-only signed receipts only.
+  const collectChoiceAuthorShape = bindings.NOTION_PROFILE_V4_ENABLED === "true" &&
+    data.type === "page.properties_updated" &&
+    hasOnlyCanonicalDirectoryChoiceProperties(data.data?.updated_properties);
   // V3: every signed profile event uses the same durable minute queue.
   // Avoid competing inline/cron writers and acknowledge only after D1 commit.
   if (bindings.NOTION_PROFILE_AUTHORITY_MODE === "validated-text") {
     try {
-      await enqueueNotionWebhook(bindings.DB, data, body);
+      await enqueueNotionWebhook(bindings.DB, data, body, collectChoiceAuthorShape);
       return Response.json({ received: true, result: "queued" });
     } catch {
       console.error("notion_webhook_inbox_write_failed");
@@ -105,7 +109,7 @@ export async function POST(request: Request) {
     }
   }
   try {
-    await enqueueNotionWebhook(bindings.DB, data, body);
+    await enqueueNotionWebhook(bindings.DB, data, body, collectChoiceAuthorShape);
     return Response.json({ received: true, result: "queued" }, { status: 200 });
   } catch {
     // Migration missing or D1 transient failure: ask Notion to retry. Never

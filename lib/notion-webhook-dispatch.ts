@@ -43,6 +43,16 @@ const directoryChoices = mapping.canonicalMappings.filter(
   field => field.agenda === "directory" && field.adminFieldId.startsWith("directory.serviceChoice."),
 );
 const directoryChoicePropertyIds = new Set(directoryChoices.map(field => decodeURIComponent(field.notionPropertyId)));
+/** IDs are opaque and can be delivered in encoded or decoded form. */
+export function hasOnlyCanonicalDirectoryChoiceProperties(properties: unknown) {
+  if (!Array.isArray(properties) || !properties.length || properties.length > 100) return false;
+  try {
+    return properties.every(property => typeof property === "string" && property.length > 0 &&
+      property.length <= 128 && directoryChoicePropertyIds.has(decodeURIComponent(property)));
+  } catch {
+    return false;
+  }
+}
 const directoryChoiceSource = directoryChoices[0]?.dataSourceId;
 const BOT_ID_TTL_MS = 10 * 60 * 1000;
 let ownBotCache: { key: string; id: string; expiresAt: number } | undefined;
@@ -53,7 +63,7 @@ async function isV4DirectoryChoiceEcho(event: WebhookEvent, page: OwnedPage, bin
   if (!authors || !sameSource(page.parent?.data_source_id, directoryChoiceSource) ||
       !authors.every(author => author.id === authors[0].id)) return false;
   try {
-    if (!properties?.every(property => directoryChoicePropertyIds.has(decodeURIComponent(property)))) return false;
+    if (!hasOnlyCanonicalDirectoryChoiceProperties(properties)) return false;
     const profileId = notionRichTextProperty(page, "Psipedia ID");
     if (!/^[1-9]\d*$/.test(profileId)) return false;
     const link = await createIdentityRegistry(db).byPage(page.id.toLowerCase());
