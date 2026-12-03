@@ -71,6 +71,38 @@ test.describe("PUBLIC-UX-FOUNDATION-V3 shared public shell", () => {
     }
   });
 
+  test("closing a desktop submenu keeps its links out of the Tab order", async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== "desktop-chromium", "Desktop keyboard interaction");
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto("/steniatka");
+    await expect(page.locator(".site-header [data-search-ready]")).toHaveAttribute("data-search-ready", "true");
+    const nav = page.getByRole("navigation", { name: "Hlavná navigácia" });
+    const parent = nav.getByRole("link", { name: "Šteniatka", exact: true });
+    const toggle = nav.locator('button[aria-controls="desktop-submenu-steniatka"]');
+    const submenu = nav.locator("#desktop-submenu-steniatka");
+
+    await parent.focus();
+    await expect(toggle).toHaveAttribute("aria-expanded", "true");
+    await page.keyboard.press("Tab");
+    await expect(toggle).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(toggle).toHaveAttribute("aria-expanded", "false");
+    await page.keyboard.press("Tab");
+    await expect(nav.getByRole("link", { name: "Zdravie a starostlivosť", exact: true })).toBeFocused();
+    await expect(toggle).toHaveAttribute("aria-expanded", "false");
+
+    await parent.focus();
+    await expect(toggle).toHaveAttribute("aria-expanded", "true");
+    await page.keyboard.press("Tab");
+    await page.keyboard.press("Tab");
+    await expect(submenu.locator("a").first()).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(toggle).toBeFocused();
+    await expect(toggle).toHaveAttribute("aria-expanded", "false");
+    await page.keyboard.press("Tab");
+    await expect(nav.getByRole("link", { name: "Zdravie a starostlivosť", exact: true })).toBeFocused();
+  });
+
   test("narrow menu remains scrollable, respects viewport and preserves page scroll", async ({ page }, testInfo) => {
     test.skip(testInfo.project.name !== "desktop-chromium", "Explicit mobile widths are covered once");
     test.setTimeout(90_000);

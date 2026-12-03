@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { PublicHeading } from "@/components/public-heading";
+import { articleMetadataModifiedDate } from "@/lib/article-publication-dates";
 import { articleCategoryHref } from "@/lib/article-category-routes";
 import { ArticleBlocks } from "@/components/article-blocks";
 import { BookOpen } from "lucide-react";
@@ -177,6 +178,7 @@ export function ArticleDetail({
     discovery.popularity["24h"].length > 0 || discovery.popularity["7d"].length > 0;
   const showDiscoverySidebar = hasPopularity || Boolean(discovery.promo);
 
+  const metadataModifiedDate = articleMetadataModifiedDate(article.dateIso, article.updatedDateIso);
   const schema = {
     "@context": "https://schema.org",
     "@graph": [
@@ -188,7 +190,7 @@ export function ArticleDetail({
         headline: article.title,
         description: article.excerpt,
         datePublished: article.dateIso,
-        dateModified: article.updatedDateIso,
+        dateModified: metadataModifiedDate,
         inLanguage: "sk-SK",
         isAccessibleForFree: true,
         articleSection: topicLabel,
@@ -212,7 +214,7 @@ export function ArticleDetail({
         mainEntityId: `${canonical}#article`,
         breadcrumbId: `${canonical}#breadcrumb`,
         datePublished: article.dateIso,
-        dateModified: article.updatedDateIso,
+        dateModified: metadataModifiedDate,
       }),
       {
         "@type": "BreadcrumbList",

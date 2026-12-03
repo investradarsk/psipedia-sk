@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import test from "node:test";
 
+import { articleMetadataModifiedDate } from "../lib/article-publication-dates.ts";
 import { preserveArticlePromoBlocks } from "../lib/article-promo.ts";
 import { resolveContextualArticlePromo } from "../lib/article-promo-context.ts";
 
@@ -144,7 +145,16 @@ test("hardening does not expose article topics or alter the established SEO arti
   assert.match(detail, /"@type": section === "novinky" \? "NewsArticle" : "Article"/);
   assert.match(detail, /articleSection: topicLabel/);
   assert.match(detail, /datePublished: article\.dateIso/);
-  assert.match(detail, /dateModified: article\.updatedDateIso/);
+  assert.match(detail, /dateModified: metadataModifiedDate/);
   assert.match(detail, /wordCount/);
   assert.doesNotMatch(detail, /keywords:[^\n]*article\.topics/);
+});
+
+test("public article metadata omits drafts' earlier edit days and preserves valid revisions", () => {
+  assert.equal(articleMetadataModifiedDate("2026-12-03", "2026-11-13"), undefined);
+  assert.equal(articleMetadataModifiedDate("2026-12-03", "2026-12-03"), "2026-12-03");
+  assert.equal(articleMetadataModifiedDate("2026-12-03", "2026-12-04"), "2026-12-04");
+  assert.equal(articleMetadataModifiedDate("2026-12-03", "2027-02-29"), undefined);
+  assert.equal(articleMetadataModifiedDate("2026-12-03", undefined), undefined);
+  assert.equal(articleMetadataModifiedDate(undefined, "2026-12-04"), undefined);
 });

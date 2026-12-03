@@ -549,7 +549,7 @@ export function SiteHeader({
                   onMouseDown={(event) => event.preventDefault()}
                   onClick={() => setOpenDesktopMenu((current) => current === item.id ? null : item.id)}
                 ><ChevronDownIcon className={styles.navChevron} /></button>
-                <div id={`desktop-submenu-${item.id}`} className="nav-submenu">
+                <div id={`desktop-submenu-${item.id}`} className="nav-submenu" inert={openDesktopMenu !== item.id}>
                   {item.children.map((child) => <Link href={child.href} key={child.id} data-active={isPathActive(pathname, child.href) ? "true" : undefined} aria-current={pathname === child.href ? "page" : undefined} onClick={() => setOpenDesktopMenu(null)}>{child.label}</Link>)}
                 </div>
               </div>
