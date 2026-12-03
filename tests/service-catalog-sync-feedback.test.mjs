@@ -14,6 +14,7 @@ test("verified and unchanged relation sync are reported separately from D1 save"
   assert.equal(result.confirmedCount,1);
   assert.equal(result.unchangedCount,1);
   assert.equal(result.needsAttention,false);
+  assert.equal(result.unverifiedCount,0);
   assert.match(result.message,/V Psipedii uložené: 2/);
   assert.match(result.message,/Notion: potvrdené 1, overené bez zmeny 1/);
 });
@@ -26,12 +27,14 @@ test("pending, disabled and unlinked Notion outcomes never masquerade as synced"
    {}, // A stale API response cannot prove a Notion write.
  ]);
  assert.equal(result.savedCount,5);
- assert.equal(result.pendingCount,3);
+ assert.equal(result.pendingCount,2);
+ assert.equal(result.unverifiedCount,1);
  assert.equal(result.disabledCount,1);
  assert.equal(result.unlinkedCount,1);
  assert.equal(result.confirmedCount,0);
  assert.equal(result.needsAttention,true);
- assert.match(result.message,/čaká na kontrolu 3/);
+ assert.match(result.message,/čaká na kontrolu 2/);
+ assert.match(result.message,/stav neoverený 1/);
  assert.match(result.message,/bez prepojenia 1/);
  assert.match(result.message,/synchronizácia vypnutá 1/);
 });
@@ -54,14 +57,18 @@ test("partial batch acknowledges only successful D1 selections",()=>{
   assert.doesNotMatch(feedback.message,/uložené: 2/);
   assert.equal(summarizeServiceChoiceSync([]).savedCount,0);
 });
-test("targeted service sync cannot infer confirmation from unrelated profile writes",()=>{
+test("V4 choice response confirms D1 save but supplies no Notion outcome",()=>{
  const route=read("app/api/admin/directory/[id]/service-options/route.ts");
- assert.match(route,/result\.serviceRelationSync==="pushed"/);
- assert.match(route,/result\.serviceRelationSync==="unchanged"/);
- assert.match(route,/result\.serviceRelationSync==="skipped"\?"pending":"unlinked"/);
- assert.doesNotMatch(route,/result\.pulledFromNotion\|\|result\.pushedToNotion\?"synced"/);
- assert.match(route,/\["pending","unlinked","disabled"\]\.includes\(notionFieldSync\)/);
- assert.doesNotMatch(route,/notionProjection|projectServiceChoiceToDirectoryNotion/);
+ assert.match(route,/return withV4AdminSave\(request,"directory"/);
+ assert.match(route,/return Response\.json\(\{selection\}\)/);
+ assert.doesNotMatch(route,/notionFieldSync|notionProjection|projectServiceChoiceToDirectoryNotion/);
+ const result=summarizeServiceChoiceSync([{selection:{choice:"yes"}}]);
+ assert.equal(result.savedCount,1);
+ assert.equal(result.unverifiedCount,1);
+ assert.equal(result.pendingCount,0);
+ assert.equal(result.confirmedCount,0);
+ assert.equal(result.needsAttention,false);
+ assert.equal(result.message,"V Psipedii uložené: 1. Notion: stav neoverený 1.");
 });
 test("Services V3 editor actually consumes remote outcome and displays warning",()=>{
  const profile=read("components/admin-service-profile-values.tsx");
@@ -69,7 +76,8 @@ test("Services V3 editor actually consumes remote outcome and displays warning",
  assert.match(profile,/const outcomes:ServiceChoiceSyncOutcome\[\]=\[\]/);
  assert.match(profile,/outcomes\.push\(json\)/);
  assert.match(profile,/setFeedback\(summary\)/);
- assert.match(profile,/feedback\.needsAttention\?"Notion: vyžaduje kontrolu":"Notion: potvrdené"/);
+ assert.match(profile,/feedback\.needsAttention\?"Notion: vyžaduje kontrolu":feedback\.unverifiedCount\?"Notion: stav neoverený":"Notion: potvrdené"/);
+ assert.match(profile,/feedback\.needsAttention\?"warning":feedback\.unverifiedCount\?"neutral":"success"/);
  assert.match(profile,/setWriteFailed\(true\)/);
  assert.match(profile,/setSaved\(old=>/);
  assert.match(profile,/setDraft\(old=>/);
