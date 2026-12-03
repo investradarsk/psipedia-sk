@@ -604,3 +604,76 @@ test('breed gallery keeps retained metadata and order; only an explicit receipt 
     sqlite.close();
   }
 });
+
+test('existing published breed classification saves preserve missing legacy ratings without bypassing publication rules', async () => {
+  const sqlite = localDatabase();
+  const db = port(sqlite);
+  Object.assign((globalThis.__CLOUDFLARE_WORKERS_ENV__ ??= {}), { DB: db });
+  sqlite.exec('SAVEPOINT v4_breed_legacy_ratings');
+  try {
+    fixture(sqlite);
+    const { getManagedBreed, saveManagedBreedCombined } = await import('../lib/breed-store.ts');
+    const beforeValues = [0, 3, 0, 0, 0];
+    const setRatings = (id, status, values) => sqlite.prepare(
+      'UPDATE managed_breeds SET status=?, fci_group=0, fci_section_number=?, energy=?, trainability=?, children=?, family=?, prey_drive=? WHERE id=?',
+    ).run(status, '1.1', ...values, id);
+    const read = id => sqlite.prepare(
+      'SELECT status,fci_group,fci_section_number,energy,trainability,children,family,prey_drive FROM managed_breeds WHERE id=?',
+    ).get(id);
+    const save = async (id, patch, fields = Object.keys(patch)) => {
+      const before = await getManagedBreed(id);
+      return saveManagedBreedCombined({
+        database: db, before, patch, fields, actor: 'editor@example.test',
+        expectedRevision: before.updatedAt, reviewOnSave: false, controlledStatements: () => [],
+      });
+    };
+    setRatings(ID, 'published', beforeValues);
+    await save(ID, { fciGroup: 6 });
+    assert.deepEqual({ ...read(ID) }, {
+      status: 'published', fci_group: 6, fci_section_number: '1.1',
+      energy: 0, trainability: 3, children: 0, family: 0, prey_drive: 0,
+    });
+    const fciGroup = contract.find(m => m.adminFieldId === 'breeds.controlled.fciGroupSelect');
+    await writeAdminProfileFields(db, 'breeds', ID, [{ mapping: fciGroup, value: 7 }]);
+    assert.deepEqual({ ...read(ID) }, {
+      status: 'published', fci_group: 7, fci_section_number: '1.1',
+      energy: 0, trainability: 3, children: 0, family: 0, prey_drive: 0,
+    });
+
+    const rejected = [
+      { status: 'published' },
+      { status: 'published', fciGroup: 6 },
+      { energy: 0 },
+      { trainability: 0 },
+      { children: null },
+    ];
+    const saved = read(ID);
+    for (const patch of rejected) {
+      await assert.rejects(save(ID, patch), /BREED_DRAFT_REQUIRED_RATINGS/);
+      assert.deepEqual(read(ID), saved);
+    }
+    const trainability = contract.find(m => m.field.adminKey === 'trainability' && m.agenda === 'breeds');
+    await assert.rejects(
+      writeAdminProfileFields(db, 'breeds', ID, [{ mapping: trainability, value: null }]),
+      /BREED_DRAFT_REQUIRED_RATINGS/,
+    );
+    assert.deepEqual(read(ID), saved);
+
+    await save(ID, { trainability: 4 });
+    assert.equal(read(ID).trainability, 4);
+    setRatings(ID, 'published', [4, 3, 2, 5, 4]);
+    await assert.rejects(save(ID, { children: null }), /BREED_DRAFT_REQUIRED_RATINGS/);
+    assert.equal(read(ID).children, 2);
+    assert.equal(read(ID).family, 5, 'the legacy family alias is not used to conceal a clear');
+
+    setRatings(ID, 'draft', beforeValues);
+    await save(ID, { fciGroup: 6 });
+    assert.equal(read(ID).status, 'draft');
+    assert.equal(read(ID).energy, 0);
+    await assert.rejects(save(ID, { status: 'published' }), /BREED_DRAFT_REQUIRED_RATINGS/);
+    assert.equal(read(ID).status, 'draft');
+  } finally {
+    sqlite.exec('ROLLBACK TO v4_breed_legacy_ratings; RELEASE v4_breed_legacy_ratings');
+    sqlite.close();
+  }
+});
