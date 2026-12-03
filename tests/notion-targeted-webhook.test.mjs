@@ -399,7 +399,8 @@ async function loadChoiceEchoDispatch() {
     DB: {}, NOTION_API_TOKEN: "synthetic-token", NOTION_PROFILE_V4_ENABLED: "true",
     NOTION_WEBHOOK_INBOX_ENABLED: "true", NOTION_ARTICLES_DATA_SOURCE_ID: articleSource,
   };
-  return { state, bindings, articleSource, field, dispatch: ctx.exports.dispatchNotionPageChange };
+  return { state, bindings, articleSource, field, dispatch: ctx.exports.dispatchNotionPageChange,
+    hasChoiceProperties: ctx.exports.hasOnlyCanonicalDirectoryChoiceProperties };
 }
 
 test("V4 ignores only a linked Directory service echo from the authenticated bot, preserving a newer clear", async () => {
@@ -459,4 +460,50 @@ test("V4 service echo guard preserves mixed, missing, old, unlinked, non-choice 
   assert.equal(await dispatch(webhookEvent([webhookBot()], [id]), bindings), "processed");
   assert.equal(state.articles, 1);
   assert.equal(state.ownReads, before, "legacy branches must not look up the V4 bot");
+});
+
+test("signed Directory choice receipts diagnose authors without retaining raw author data", async () => {
+  const full = { ...webhookBot(), name: "DO_NOT_RETAIN_NAME", email: "private@example.test" };
+  const person = { type: "person", id: WEBHOOK_OTHER_BOT };
+  const fixtures = [
+    [undefined, "absent", 0, 0, 0, 0, 0],
+    [null, "malformed", 0, 0, 0, 0, 0],
+    [[], "empty", 0, 0, 0, 0, 0],
+    [[full], "bot-only", 1, 1, 0, 0, 0],
+    [[person], "person-only", 1, 0, 1, 0, 0],
+    [[full, person], "mixed", 2, 1, 1, 0, 0],
+    [[full, { type: "bot", id: "compact-or-other-id" }, { id: WEBHOOK_OTHER_BOT, type: "future" }], "malformed", 3, 1, 0, 1, 1],
+    [Array.from({ length: 60 }, () => full), "overflow", 33, 0, 0, 0, 0],
+  ];
+  const payloads = [];
+  const db = { prepare: () => ({ bind: (_key, _page, _type, envelope) => ({
+    run: async () => { payloads.push(JSON.parse(envelope)); return { success: true }; },
+  }) }) };
+  for (const [authors, shape, count, bots, people, invalidId, invalidEntry] of fixtures) {
+    const event = webhookEvent(authors, ["seeded-choice-id"]);
+    await enqueueNotionWebhook(db, event, JSON.stringify(event), true);
+    const diagnostic = payloads.at(-1).choiceAuthorDiagnostic;
+    assert.deepEqual(diagnostic, {
+      version: 1, shape, count, bots, people, invalidId, invalidEntry,
+    });
+    const text = JSON.stringify(diagnostic);
+    assert.doesNotMatch(text, /private@example|DO_NOT_RETAIN_NAME|compact-or-other-id/);
+    assert.equal(text.includes(WEBHOOK_SELF_BOT) || text.includes(WEBHOOK_OTHER_BOT), false);
+  }
+  const ordinary = webhookEvent([full], ["different-property"]);
+  await enqueueNotionWebhook(db, ordinary, JSON.stringify(ordinary));
+  assert.equal(payloads.at(-1).choiceAuthorDiagnostic, undefined);
+  const created = webhookEvent([full], ["seeded-choice-id"], "page.created");
+  await enqueueNotionWebhook(db, created, JSON.stringify(created), true);
+  assert.equal(payloads.at(-1).choiceAuthorDiagnostic, undefined);
+});
+
+test("author diagnostics are eligible only for a complete seeded choice property list", async () => {
+  const { field, hasChoiceProperties } = await loadChoiceEchoDispatch();
+  assert.equal(hasChoiceProperties([field.notionPropertyId, decodeURIComponent(field.notionPropertyId)]), true);
+  assert.equal(hasChoiceProperties([field.notionPropertyId, "Naplánovať publikovanie"]), false);
+  assert.equal(hasChoiceProperties([field.notionPropertyId, "%"]), false);
+  assert.equal(hasChoiceProperties([field.notionPropertyId, null]), false);
+  assert.equal(hasChoiceProperties(Array.from({ length: 101 }, () => field.notionPropertyId)), false);
+  assert.equal(hasChoiceProperties([]), false);
 });

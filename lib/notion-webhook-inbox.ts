@@ -31,8 +31,34 @@ type InboxRow = {
   changed_properties_json: string; attempts: number;
 };
 
+/** Counts only, with a sentinel count for oversized lists. Never store raw
+ * author objects, IDs or values in this independent ingress diagnostic. */
+function choiceAuthorDiagnostic(authors: unknown) {
+  const shapeOnly = (shape: "absent" | "malformed" | "empty" | "overflow", count = 0) =>
+    ({ version: 1, shape, count, bots: 0, people: 0, invalidId: 0, invalidEntry: 0 });
+  if (authors === undefined) return shapeOnly("absent");
+  if (!Array.isArray(authors)) return shapeOnly("malformed");
+  if (!authors.length) return shapeOnly("empty");
+  if (authors.length > 32) return shapeOnly("overflow", 33);
+  let bots = 0, people = 0, invalidId = 0, invalidEntry = 0;
+  for (const author of authors) {
+    if (!author || typeof author !== "object" || Array.isArray(author) ||
+        (author.type !== "bot" && author.type !== "person")) {
+      invalidEntry++;
+    } else if (typeof author.id !== "string" || !UUID.test(author.id)) {
+      invalidId++;
+    } else if (author.type === "bot") {
+      bots++;
+    } else {
+      people++;
+    }
+  }
+  const shape = invalidEntry || invalidId ? "malformed" : bots && people ? "mixed" : bots ? "bot-only" : "person-only";
+  return { version: 1, shape, count: authors.length, bots, people, invalidId, invalidEntry };
+}
+
 export async function enqueueNotionWebhook(
-  database: D1Database, event: NotionWebhookEvent, rawBody: string,
+  database: D1Database, event: NotionWebhookEvent, rawBody: string, collectChoiceAuthorShape = false,
 ): Promise<void> {
   const pageId = event.entity?.id;
   if (!pageId || !UUID.test(pageId)) throw new Error("NOTION_WEBHOOK_ENTITY_INVALID");
@@ -48,6 +74,8 @@ export async function enqueueNotionWebhook(
   // Old queued arrays remain readable; never attach this time to a later GET value.
   const envelope = { version: 2, properties: changed,
     authors: notionWebhookBotAuthors(event.type, event.authors, event.data?.updated_properties),
+    choiceAuthorDiagnostic: collectChoiceAuthorShape && event.type === "page.properties_updated"
+      ? choiceAuthorDiagnostic(event.authors) : undefined,
     id: event.id && UUID.test(event.id) ? event.id : undefined,
     timestamp: typeof event.timestamp === "string" && event.timestamp.length <= 64 &&
       Number.isFinite(Date.parse(event.timestamp)) ? event.timestamp : undefined,
