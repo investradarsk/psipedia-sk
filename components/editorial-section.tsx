@@ -37,6 +37,7 @@ import {
   type PortalSubpage,
 } from "@/lib/portal";
 import styles from "./editorial-section.module.css";
+import publicActionStyles from "./public-visual-system/public-visual-system.module.css";
 
 type EditorialSectionSlug = "steniatka" | "starostlivost" | "aktivity";
 
@@ -396,7 +397,17 @@ function HubCallout({ sectionSlug, subpage }: { sectionSlug: EditorialSectionSlu
         title={config.urgent ? config.title : config.description}
         headingId={`${sectionSlug}-hub-callout`}
         description={config.urgent ? config.description : undefined}
-        actions={config.actions.map((action) => (
+        actions={config.actions.map((action) => action.href === "#topic-related-heading" ? (
+          // Native fragment navigation focuses the target; the router only scrolls.
+          <a
+            href={action.href}
+            className={`${publicActionStyles.action} ${publicActionStyles.actionSecondary}`}
+            data-public-action="secondary"
+            key={action.href}
+          >
+            <span>{action.label}</span>
+          </a>
+        ) : (
           <PublicActionLink
             href={action.href}
             variant={action.variant}
@@ -881,6 +892,7 @@ export async function EditorialSectionTopic({
               eyebrow="Články v oblasti"
               title={subpage.label}
               id="topic-related-heading"
+              headingTabIndex={-1}
             />
             <SectionContentList
               articles={topicArticles}

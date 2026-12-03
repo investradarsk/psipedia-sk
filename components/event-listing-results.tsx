@@ -28,7 +28,7 @@ import {
 } from "@/components/public-visual-system";
 import { eventListingParams, eventTypeBatchGroupingEnabled, EVENT_PAGE_SIZE, type EventListingFilters } from "@/lib/event-listing";
 import { publicPaginationPages } from "@/lib/public-pagination";
-import { eventTypePortalHref, eventTypes, slovakRegions, type PublicEventCard } from "@/lib/events";
+import { eventTimeFilterParam, eventTypePortalHref, eventTypes, slovakRegions, type PublicEventCard } from "@/lib/events";
 import { eventTypePresentation } from "@/lib/event-type-presentation";
 import styles from "./events-public.module.css";
 import directoryStyles from "./directory-public.module.css";
@@ -109,6 +109,9 @@ export function EventListingResults({
     if (key === "termin") next.set("termin", "vsetky");
     return target + (next.size ? `?${next.toString()}` : "") + "#events-list";
   };
+  const pastDayHiddenByUpcoming = Boolean(day && day < today && f.time === "upcoming" && !f.error);
+  const pastDayParams = new URLSearchParams(params);
+  pastDayParams.set("termin", eventTimeFilterParam("past"));
   const pages = publicPaginationPages(listing.page, listing.pages);
 
   return (
@@ -330,8 +333,22 @@ export function EventListingResults({
         ) : (
           <PublicEmptyState variant="context" className={styles.emptyState}>
             <h3>Nenašli sme zhodu</h3>
-            <p>Upravte vyhľadávanie alebo filtre.</p>
-            <Link href={pathname}>Vymazať filtre</Link>
+            {pastDayHiddenByUpcoming ? (
+              <>
+                <p>Vybraný deň je v minulosti. Filter „Najbližšie“ nezobrazuje ukončené podujatia.</p>
+                <PublicActionLink
+                  href={`${pathname}?${pastDayParams.toString()}#events-list`}
+                  variant="secondary"
+                >
+                  Zobraziť ukončené podujatia
+                </PublicActionLink>
+              </>
+            ) : (
+              <>
+                <p>Upravte vyhľadávanie alebo filtre.</p>
+                <Link href={pathname}>Vymazať filtre</Link>
+              </>
+            )}
           </PublicEmptyState>
         )}
       </section>

@@ -832,3 +832,17 @@ test("ARTICLE-CARDS-1 approved magazine rows and homepage feature remain respons
   await expect(page.getByRole("heading", { name: "Na túto stopu sme ešte nenarazili" })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1);
 });
+
+test("the topic article jump moves keyboard focus to the list heading, then into its cards", async ({ page }) => {
+  await page.goto("/aktivity/trening", { waitUntil: "domcontentloaded" });
+  const jump = page.locator("[data-section-topic-banner]").getByRole("link", { name: "Čítať články" });
+  const heading = page.locator("#topic-related-heading");
+  const firstCardLink = page.locator("[data-section-content-list] a[data-article-list-item]").first();
+  await expect(firstCardLink).toBeAttached();
+  await jump.focus();
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(/#topic-related-heading$/);
+  await expect(heading).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(firstCardLink).toBeFocused();
+});
