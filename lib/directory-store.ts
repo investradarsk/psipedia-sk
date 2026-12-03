@@ -35,6 +35,11 @@ import { cache } from "react";
 import { DIRECTORY_ADDITIONAL_CATEGORIES_SQL_CONFIRMED_KEY, directoryAdditionalCategoryJsonSql, directoryCategoryMembershipSql, mergeAdditionalDirectoryCategories, normalizeAdditionalDirectoryCategories, readAdditionalDirectoryCategories } from "./directory-multi-category";
 import { planDirectorySecondaryCategorySqlMirror, planDirectorySecondaryCategoryCreateSqlMirror } from "./directory-secondary-category-sql";
 import { directoryCatalogFilters } from "./directory-query.ts";
+import {
+  canonicalDirectoryLocation,
+  directoryLocationMatch,
+  directoryLocationOptions,
+} from "./directory-location-aliases.ts";
 import { mergeDirectoryBreederGallery, readDirectoryBreederGallery } from "./directory-breeder-gallery.ts";
 import { readProfileGallery } from "./partner-profile-gallery";
 import { attachBreederCardBreeds, breederBreedSourceLabel } from "./directory-breeder-card";
@@ -362,8 +367,8 @@ export function parseDirectoryFilters(
         ? rawCategory
         : "",
     region: normalizeDirectoryRegion(firstParam(params.region)) ?? "",
-    district: firstParam(params.district).slice(0, 100),
-    city: firstParam(params.city).slice(0, 120),
+    district: canonicalDirectoryLocation("district", firstParam(params.district).slice(0, 100)),
+    city: canonicalDirectoryLocation("city", firstParam(params.city).slice(0, 120)),
     service: firstParam(params.service).slice(0, 160),
     // Repeated canonical filter parameters must fail closed, not silently select one.
     canonicalService: Array.isArray(params.svc)
@@ -1594,8 +1599,11 @@ export async function listPublishedDirectoryProfiles(options: {
         .filter((region): region is SlovakRegion => Boolean(region)),
     ),
   ];
-  const districts = parseDirectoryFacetValues(locationFacets?.districts);
-  const cities = parseDirectoryFacetValues(locationFacets?.cities);
+  const districts = directoryLocationOptions(
+    "district",
+    parseDirectoryFacetValues(locationFacets?.districts),
+  );
+  const cities = directoryLocationOptions("city", parseDirectoryFacetValues(locationFacets?.cities));
   const region = regions.includes(options.filters.region as SlovakRegion)
     ? options.filters.region
     : "";
@@ -1615,14 +1623,14 @@ export async function listPublishedDirectoryProfiles(options: {
     bindings.push(region, region.replace(/ kraj$/, ""));
   }
   if (district) {
-    clauses.push(
-      directoryEffectiveDistrictSql() + " = ?",
-    );
-    bindings.push(district);
+    const match = directoryLocationMatch("district", directoryEffectiveDistrictSql(), district);
+    clauses.push(match.sql);
+    bindings.push(...match.values);
   }
   if (city) {
-    clauses.push("city = ?");
-    bindings.push(city);
+    const match = directoryLocationMatch("city", "city", city);
+    clauses.push(match.sql);
+    bindings.push(...match.values);
   }
   const where = clauses.join(" AND ");
   const orderBy =

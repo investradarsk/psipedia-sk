@@ -1,4 +1,5 @@
 import { directoryEffectiveDistrictSql } from "./directory-public-source-contract.ts";
+import { directoryLocationMatch } from "./directory-location-aliases.ts";
 /**
  * Read-only, request-scoped D1 facet rollups for public directory listings.
  * The option scopes intentionally differ: locations follow the active search
@@ -44,18 +45,20 @@ export function directoryLocationFacetStatement(
   district: string,
 ) {
   const regionWhere = region ? "(region = ? OR region = ?)" : "1 = 1";
-  const districtWhere = district ? `${districtExpression} = ?` : "1 = 1";
+  const districtMatch = district
+    ? directoryLocationMatch("district", districtExpression, district)
+    : { sql: "1 = 1", values: [] };
   const regionBindings = region ? [region, region.replace(/ kraj$/, "")] : [];
   const sql = [
     "SELECT",
     "  json_group_array(DISTINCT CASE WHEN region <> '' THEN region END) AS regions,",
     `  json_group_array(DISTINCT CASE WHEN ${regionWhere} AND ${districtExpression} <> '' THEN ${districtExpression} END) AS districts,`,
-    `  json_group_array(DISTINCT CASE WHEN ${regionWhere} AND ${districtWhere} AND city <> '' THEN city END) AS cities`,
+    `  json_group_array(DISTINCT CASE WHEN ${regionWhere} AND ${districtMatch.sql} AND city <> '' THEN city END) AS cities`,
     `FROM directory_profiles WHERE ${baseWhere}`,
   ].join("\n");
   return database
     .prepare(sql)
-    .bind(...regionBindings, ...regionBindings, ...(district ? [district] : []), ...baseBindings);
+    .bind(...regionBindings, ...regionBindings, ...districtMatch.values, ...baseBindings);
 }
 
 /**
