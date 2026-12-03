@@ -36,7 +36,7 @@ export function loadContract(){
   const catalog=read('docs/notion-profile-field-catalog-v4.json');
   const final=read('docs/notion-profile-v4-step-4-mapping.json');
   const snapshot=read('docs/notion-profile-sync-v4-step-3-schema-snapshot.json');
-  if(final.canonicalMappings.length!==471||new Set(final.canonicalMappings.map(x=>x.adminFieldId)).size!==471)
+  if(final.canonicalMappings.length!==472||new Set(final.canonicalMappings.map(x=>x.adminFieldId)).size!==472)
     fail('CANONICAL_MAPPING_COUNT');
   const byId=new Map(catalog.fields.map(f=>[f.id,f]));
   const agendas=Object.fromEntries(snapshot.agendas.map(a=>[a.agenda==='help'?'other-help':a.agenda,{...a,fields:[],excluded:[]}]));

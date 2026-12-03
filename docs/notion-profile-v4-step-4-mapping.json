@@ -6573,15 +6573,15 @@
     "deleted": 0,
     "newContentFields": 39,
     "newV3Fields": 163,
-    "canonicalMappings": 471,
-    "canonicalSchemaMatches": 471,
+    "canonicalMappings": 472,
+    "canonicalSchemaMatches": 472,
     "verifiedAgendaCount": 8,
     "profilesVerified": 2892,
     "originalPropertiesRetained": 532,
     "finalProperties": 735,
     "convertedPropertyValuesVerified": 4594
   },
-  "note": "Step 4: All 471 canonical property IDs, names, types and configured options verified against live Notion. No new backup, D1 write, sync implementation, activation, merge or step 5. Historical apartment property remains from prior run. Prior completionEvidence is historical, not a claim that values from subsequent in-place conversions were preserved.",
+  "note": "Step 4: All 471 canonical property IDs, names, types and configured options verified against live Notion. No new backup, D1 write, sync implementation, activation, merge or step 5. Historical apartment property remains from prior run. Prior completionEvidence is historical, not a claim that values from subsequent in-place conversions were preserved. Runtime extension: the existing breed gallery column is now mapped as ordered URL lines, without exposing Admin metadata.",
   "completionEvidence": {
     "commit": "e8d50228b39e1ec59243f435f330683f9162e52b",
     "runId": 46746875607,
@@ -9129,6 +9129,17 @@
       "state": "existing_schema_match",
       "step4Action": "converted",
       "syncEnabled": false
+    },
+    {
+      "agenda": "breeds",
+      "adminFieldId": "breeds.gallery",
+      "dataSourceId": "f460b1e5-4454-4a10-9200-3b35106f9e32",
+      "notionPropertyId": "i_J%5B",
+      "name": "Ďalšie fotografie",
+      "actualType": "rich_text",
+      "expectedType": "rich_text",
+      "state": "existing_schema_match",
+      "step4Action": "preserved"
     },
     {
       "agenda": "directory",

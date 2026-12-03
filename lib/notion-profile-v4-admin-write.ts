@@ -18,6 +18,9 @@ import { createAdminDogReport, getAdminDogReport, updateAdminDogReport } from "@
 import { assertAdminDogReportTypeChangeKeepsDuplicateInvariant } from "@/lib/lost-found-duplicate-invariant";
 import { LOST_FOUND_PUBLIC_SOURCE } from "@/lib/lost-found-public-submission";
 import { roots } from "@/lib/notion-profile-v4-d1.mjs";
+import { breedGalleryUrl } from "@/lib/notion-profile-v4-values.mjs";
+import type { BreedImage } from "@/lib/content";
+import { ownedBreedImage } from "@/lib/breed-image";
 import { listOrganizationLocationsAdmin } from "@/lib/organization-location-admin-store";
 import { applyAdminServiceChoice } from "@/lib/service-catalog-admin-store";
 
@@ -36,6 +39,28 @@ function preserveMedia(patch:Record<string,unknown>,before:object,key:string,tec
  const old=(before as Record<string,unknown>)[key];
  if(absolute(old)===absolute(patch[key])||(!old&&!patch[key]))patch[key]=old;
  else if(technicalKey){patch[technicalKey]=null;patch.thumbnailImageDisplay=null;patch.detailImageDisplay=null;}
+}
+// Compare each occurrence, rather than collapsing duplicate URLs and losing its metadata.
+function mergeBreedGallery(urls: unknown, existing: BreedImage[] = []): BreedImage[] {
+  if (!Array.isArray(urls)) throw Error("V4_INVALID_BREED_GALLERY");
+  const previous = new Map<string, BreedImage[]>();
+  for (const image of existing) {
+    let url: string;
+    try { url = breedGalleryUrl(image.imageUrl); }
+    catch { continue; } // A malformed historical reference cannot match a valid incoming URL.
+    const entries = previous.get(url) ?? [];
+    entries.push(image);
+    previous.set(url, entries);
+  }
+  return urls.map(value => {
+    const url = breedGalleryUrl(value);
+    const retained = previous.get(url)?.shift();
+    if (retained) return retained;
+    // The existing public renderer does not show third-party images.
+    // Keep an old exact match, but never accept a new invisible photo.
+    if (!ownedBreedImage(url)) throw Error("V4_BREED_GALLERY_IMAGE_NOT_OWNED");
+    return { imageUrl: url, imageKey: null, alt: "", caption: "", credit: "" };
+  });
 }
 function patchFor(changes:Change[]){
  const patch:Record<string,unknown>={};
@@ -66,6 +91,7 @@ export async function writeAdminProfileFields(db:D1Database,agenda:string,id:num
   const before=required(await getManagedBreed(id));
   const patch=patchFor(updates),controlled=(patch.controlled??{}) as Record<string,unknown>;
   preserveMedia(patch,before,"image");
+  if (Object.hasOwn(patch, "gallery")) patch.gallery = mergeBreedGallery(patch.gallery, before.gallery);
   delete patch.controlled;
   if(Object.hasOwn(controlled,"fciGroupSelect"))controlled.fciGroupSelect=controlled.fciGroupSelect===0||controlled.fciGroupSelect==null?null:String(controlled.fciGroupSelect);
   for(const key of ["fciSectionSelect","sizeSelect"])if(controlled[key]==="")controlled[key]=null;
@@ -216,6 +242,7 @@ export async function createAdminProfileFromNotion(db:D1Database,agenda:string,p
  if(agenda==="directory"){
   created=await createManagedDirectoryProfile({...payload,slug,status:"draft"} as Parameters<typeof createManagedDirectoryProfile>[0],owner,db);
  }else if(agenda==="breeds"){
+  if (Object.hasOwn(payload, "gallery")) payload.gallery = mergeBreedGallery(payload.gallery);
   created=await createManagedBreed({...payload,slug,status:"draft"} as Parameters<typeof createManagedBreed>[0],owner);
  }else if(agenda==="events"){
   created=await createManagedEvent({...payload,slug,status:"draft"} as Parameters<typeof createManagedEvent>[0],owner,db);
