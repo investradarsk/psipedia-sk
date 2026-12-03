@@ -138,7 +138,9 @@ test("closing a desktop submenu keeps its links out of the Tab order", async ({ 
 
   await parent.focus();
   await expect(toggle).toHaveAttribute("aria-expanded", "true");
+  await expect(submenu).toBeVisible();
   await page.keyboard.press("Tab");
+  await expect(toggle).toBeFocused();
   await page.keyboard.press("Tab");
   await expect(submenu.locator("a").first()).toBeFocused();
   await page.keyboard.press("Escape");

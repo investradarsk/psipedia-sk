@@ -1259,6 +1259,10 @@
   visibility: visible;
   transform: translate(-50%, 0);
 }
+.nav-group.is-open:focus-within .nav-submenu {
+  /* Do not delay keyboard access while the flyout animates in. */
+  transition-property: opacity, transform;
+}
 
 .mobile-nav-group {
   display: grid;
