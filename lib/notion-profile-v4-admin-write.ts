@@ -1,5 +1,24 @@
 /** Notion is a caller of the Admin domain writers, not another persistence layer.
  * Only translates audited field IDs to existing Admin input types. */
+// Vinext can coalesce a dynamic native store import into the Worker entry,
+// whose namespace does not expose the store methods. Bind the existing
+// canonical Admin functions at build time instead.
+import { createAdoptionFromAdmin, updateAdoptionFromAdmin } from "@/lib/adoption-admin-write";
+import { getAdoptionById } from "@/lib/adoption-store";
+import { createManagedBreed, getBreedControlledState, getManagedBreed, prepareCombinedBreedControlledEdit, saveManagedBreedCombined } from "@/lib/breed-store";
+import { getBreederRelationSelection, saveBreederRelationSelection } from "@/lib/breeder-profile-relations";
+import { createManagedDirectoryProfile, getManagedDirectoryProfileById, saveDirectoryCategoryFilters, saveDirectoryPublicMetadataField, updateManagedDirectoryProfile } from "@/lib/directory-store";
+import { createManagedEshop, getManagedEshopById, updateManagedEshop } from "@/lib/eshop-ratings";
+import { createManagedEvent, getManagedEventById, updateManagedEvent } from "@/lib/event-store";
+import { organizationAdminInputFromCandidate } from "@/lib/help-organization-admin-input";
+import { getOrganizationPublicationAdminById } from "@/lib/help-organization-admin-store";
+import { createOrganizationFromAdmin, updateOrganizationFromAdmin } from "@/lib/help-organization-admin-write";
+import { createManagedHelpCase, getManagedHelpCaseById, updateManagedHelpCase } from "@/lib/help-store";
+import { createAdminDogReport, getAdminDogReport, updateAdminDogReport } from "@/lib/lost-found-dog-store";
+import { assertAdminDogReportTypeChangeKeepsDuplicateInvariant } from "@/lib/lost-found-duplicate-invariant";
+import { LOST_FOUND_PUBLIC_SOURCE } from "@/lib/lost-found-public-submission";
+import { roots } from "@/lib/notion-profile-v4-d1.mjs";
+import { listOrganizationLocationsAdmin } from "@/lib/organization-location-admin-store";
 import { applyAdminServiceChoice } from "@/lib/service-catalog-admin-store";
 
 type Change={mapping:{adminFieldId:string;actualType:string;field:{adminKey?:string;adminType?:string;optionId?:string;sql:{table:string;column:string;rowKey?:unknown;jsonPath?:string}}};value:unknown};
@@ -44,22 +63,20 @@ export async function writeAdminProfileFields(db:D1Database,agenda:string,id:num
   return;
  }
  if(agenda==="breeds"){
-  const store=await import("@/lib/breed-store");
-  const before=required(await store.getManagedBreed(id));
+  const before=required(await getManagedBreed(id));
   const patch=patchFor(updates),controlled=(patch.controlled??{}) as Record<string,unknown>;
   preserveMedia(patch,before,"image");
   delete patch.controlled;
   if(Object.hasOwn(controlled,"fciGroupSelect"))controlled.fciGroupSelect=controlled.fciGroupSelect===0||controlled.fciGroupSelect==null?null:String(controlled.fciGroupSelect);
   for(const key of ["fciSectionSelect","sizeSelect"])if(controlled[key]==="")controlled[key]=null;
-  const state=Object.keys(controlled).length?await store.getBreedControlledState({database:db,breedId:id}):null;
-  const prepared=await store.prepareCombinedBreedControlledEdit({database:db,breedId:id,expectedRevision:state?.revision,changes:controlled,canonicalPatch:patch});
+  const state=Object.keys(controlled).length?await getBreedControlledState({database:db,breedId:id}):null;
+  const prepared=await prepareCombinedBreedControlledEdit({database:db,breedId:id,expectedRevision:state?.revision,changes:controlled,canonicalPatch:patch});
   const fields=updates.map(x=>required(x.mapping.field.adminKey)).filter(k=>!k.startsWith("controlled."));
   for(const key of ["fciGroup","fciSectionNumber","size"])if(Object.hasOwn(prepared.canonicalPatch,key))fields.push(key);
-  await store.saveManagedBreedCombined({database:db,before,patch:prepared.canonicalPatch as Parameters<typeof store.saveManagedBreedCombined>[0]["patch"],fields:[...new Set(fields)],actor,expectedRevision:before.updatedAt,reviewOnSave:false,controlledStatements:prepared.statements});
+  await saveManagedBreedCombined({database:db,before,patch:prepared.canonicalPatch as Parameters<typeof saveManagedBreedCombined>[0]["patch"],fields:[...new Set(fields)],actor,expectedRevision:before.updatedAt,reviewOnSave:false,controlledStatements:prepared.statements});
   return;
  }
  if(agenda==="adoptions"){
-  const [{getAdoptionById},{updateAdoptionFromAdmin}]=await Promise.all([import("@/lib/adoption-store"),import("@/lib/adoption-admin-write")]);
   const before=required(await getAdoptionById(id,db));
   const patch=patchFor(updates);
   preserveMedia(patch,before,"mainImage");
@@ -69,38 +86,33 @@ export async function writeAdminProfileFields(db:D1Database,agenda:string,id:num
   return;
  }
  if(agenda==="eshops"){
-  const store=await import("@/lib/eshop-ratings");
-  const before=required(await store.getManagedEshopById(id,db));
+  const before=required(await getManagedEshopById(id,db));
   if(before.status==="archived")throw Error("ARCHIVED_PROFILE");
   const patch=patchFor(updates);
   preserveMedia(patch,before,"logoUrl","logoKey");
-  required(await store.updateManagedEshop(id,{...before,...patch},actor,db,before.updatedAt));
+  required(await updateManagedEshop(id,{...before,...patch},actor,db,before.updatedAt));
   return;
  }
  if(agenda==="events"){
-  const store=await import("@/lib/event-store");
-  const before=required(await store.getManagedEventById(id));
+  const before=required(await getManagedEventById(id));
   const patch=patchFor(updates);
   preserveMedia(patch,before,"imageUrl","imageKey");
-  required(await store.updateManagedEvent(id,{...before,...patch,seo:{...before.seo,...(patch.seo as object??{})}},actor,before));
+  required(await updateManagedEvent(id,{...before,...patch,seo:{...before.seo,...(patch.seo as object??{})}},actor,before));
   return;
  }
  if(agenda==="other-help"){
-  const store=await import("@/lib/help-store");
-  const before=required(await store.getManagedHelpCaseById(id));
+  const before=required(await getManagedHelpCaseById(id));
   const patch=patchFor(updates);
   preserveMedia(patch,before,"imageUrl","imageKey");
-  required(await store.updateManagedHelpCase(id,{...before,...patch,seo:{...before.seo,...(patch.seo as object??{})}},actor,before,before.updatedAt));
+  required(await updateManagedHelpCase(id,{...before,...patch,seo:{...before.seo,...(patch.seo as object??{})}},actor,before,before.updatedAt));
   return;
  }
  if(agenda==="organizations"){
-  const [{getOrganizationPublicationAdminById},{organizationAdminInputFromCandidate},{updateOrganizationFromAdmin}]=await Promise.all([import("@/lib/help-organization-admin-store"),import("@/lib/help-organization-admin-input"),import("@/lib/help-organization-admin-write")]);
   const before=required(await getOrganizationPublicationAdminById(id,db));
   const patch=patchFor(updates),location=patch.location as Record<string,unknown>|undefined;
   delete patch.location;
   let combined:unknown;
   if(location){
-   const {listOrganizationLocationsAdmin}=await import("@/lib/organization-location-admin-store");
    const rows=await listOrganizationLocationsAdmin(id,db);
    const old=[...rows].sort((a,b)=>Number(b.role==="SITE")-Number(a.role==="SITE")||Number(b.isPrimary)-Number(a.isPrimary)||a.sortOrder-b.sortOrder||a.id-b.id)[0];
    const payload={address:"",city:"",district:"",region:"",countryCode:"SK",...Object.fromEntries(Object.entries(location).map(([k,v])=>[k,v??(k==="countryCode"?"SK":"")]))};
@@ -113,26 +125,22 @@ export async function writeAdminProfileFields(db:D1Database,agenda:string,id:num
   return;
  }
  if(agenda==="lost-found"){
-  const store=await import("@/lib/lost-found-dog-store");
-  const before=required(await store.getAdminDogReport(id,db));
+  const before=required(await getAdminDogReport(id,db));
   const patch=patchFor(updates);
   if(Object.hasOwn(patch,"type")&&patch.type!==before.type){
-   const {assertAdminDogReportTypeChangeKeepsDuplicateInvariant}=await import("@/lib/lost-found-duplicate-invariant");
    await assertAdminDogReportTypeChangeKeepsDuplicateInvariant(id,String(patch.type));
   }
-  const {LOST_FOUND_PUBLIC_SOURCE}=await import("@/lib/lost-found-public-submission");
   if(Object.hasOwn(patch,"source")&&patch.source!==before.source&&(before.source===LOST_FOUND_PUBLIC_SOURCE||patch.source===LOST_FOUND_PUBLIC_SOURCE))throw Error("PROTECTED_REPORT_SOURCE");
   preserveMedia(patch,before,"mainImage","mainImageKey");
   if(Object.hasOwn(patch,"breedId")&&patch.breedId===null&&before.breedId!==null)patch.breed="";
   const {duplicateOfId:_duplicate,duplicateReason:_reason,...existing}=before;
-  await store.updateAdminDogReport(id,{...existing,...patch},actor,before.updatedAt);
+  await updateAdminDogReport(id,{...existing,...patch},actor,before.updatedAt);
   return;
  }
  throw Error("V4_UNKNOWN_AGENDA:"+agenda);
 }
 
 async function writeDirectory(db:D1Database,id:number,changes:Change[],mark:DiagnosticMark){
- const store=await import("@/lib/directory-store");
  const meta=changes.filter(x=>{
   const table=x.mapping.field.sql.table,key=x.mapping.field.adminKey;
   return table==="directory_profile_public_facts"||table==="directory_profile_opening_hours"||(table==="directory_profile_extra_fields"&&key!=="trainerServicesText");
@@ -142,7 +150,7 @@ async function writeDirectory(db:D1Database,id:number,changes:Change[],mark:Diag
  const base=changes.filter(x=>!meta.includes(x)&&!relations.includes(x)&&!filters.includes(x));
  if(base.length){
   mark("read_directory_for_write");
-  const before=required(await store.getManagedDirectoryProfileById(id,db));
+  const before=required(await getManagedDirectoryProfileById(id,db));
   if(before.status==="archived")throw Error("ARCHIVED_PROFILE");
   mark("assemble_directory_input");
   const patch=patchFor(base);
@@ -153,25 +161,24 @@ async function writeDirectory(db:D1Database,id:number,changes:Change[],mark:Diag
   const addressKeys=["region","district","city","address","postalCode","street","houseNumber"];
   if(addressKeys.some(k=>Object.hasOwn(patch,k)&&patch[k]!== (before as unknown as Record<string,unknown>)[k]))Object.assign(payload,{clearServiceAddressConfirmation:true});
   mark("call_directory_update");
-  required(await store.updateManagedDirectoryProfile(id,payload,actor,before,db,{expectedUpdatedAt:before.updatedAt,markDiagnosticPhase:mark}));
+  required(await updateManagedDirectoryProfile(id,payload,actor,before,db,{expectedUpdatedAt:before.updatedAt,markDiagnosticPhase:mark}));
  }
  if(filters.length){
   mark("write_directory_filters",filters.length===1?filters[0].mapping.adminFieldId:undefined);
-  const before=required(await store.getManagedDirectoryProfileById(id,db));
+  const before=required(await getManagedDirectoryProfileById(id,db));
   const values=Object.fromEntries(filters.map(x=>[required(x.mapping.field.adminKey).slice(7),x.value]));
-  await store.saveDirectoryCategoryFilters(db,id,before.category,values,actor);
+  await saveDirectoryCategoryFilters(db,id,before.category,values,actor);
  }
  for(const change of meta){
   mark("write_directory_metadata",change.mapping.adminFieldId);
-  const before=required(await store.getManagedDirectoryProfileById(id,db));
+  const before=required(await getManagedDirectoryProfileById(id,db));
   const row=change.mapping.field.sql.rowKey as {field_key?:string}|undefined;
   const field=change.mapping.field.adminKey==="openingHours"?"Ordinačné hodiny":required(row?.field_key);
-  await store.saveDirectoryPublicMetadataField({database:db,profileId:id,category:before.category,field,value:String(change.value??""),actor});
+  await saveDirectoryPublicMetadataField({database:db,profileId:id,category:before.category,field,value:String(change.value??""),actor});
  }
  if(relations.length){
   mark("write_directory_relations",relations.length===1?relations[0].mapping.adminFieldId:undefined);
-  const {getBreederRelationSelection,saveBreederRelationSelection}=await import("@/lib/breeder-profile-relations");
-  const before=required(await store.getManagedDirectoryProfileById(id,db));
+  const before=required(await getManagedDirectoryProfileById(id,db));
   const selected=required(await getBreederRelationSelection(db,id));
   const patch=patchFor(relations).relations as {breedIds?:number[];clubIds?:number[]};
   await saveBreederRelationSelection(db,id,{breedIds:patch.breedIds??selected.breedIds,clubIds:patch.clubIds??selected.clubIds},actor,{expectedRevision:before.updatedAt});
@@ -181,7 +188,6 @@ async function writeDirectory(db:D1Database,id:number,changes:Change[],mark:Diag
 /** Existing creator columns allow recovery if a native create committed
  * before Notion received its identity. No duplicate profile on webhook retry. */
 export async function createAdminProfileFromNotion(db:D1Database,agenda:string,pageId:string,updates:Change[],expectedId?:number){
- const {roots}=await import("./notion-profile-v4-d1.mjs");
  if(!Object.hasOwn(roots,agenda)||!/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(pageId))throw Error("V4_INVALID_CREATE_IDENTITY");
  const owner="notion-v4+"+pageId.toLowerCase()+"@psipedia.sk";
  const table=(roots as Record<string,string>)[agenda];
@@ -208,33 +214,24 @@ export async function createAdminProfileFromNotion(db:D1Database,agenda:string,p
  delete payload.status;
  let created:{id:number}|null|undefined;
  if(agenda==="directory"){
-  const store=await import("@/lib/directory-store");
-  created=await store.createManagedDirectoryProfile({...payload,slug,status:"draft"} as Parameters<typeof store.createManagedDirectoryProfile>[0],owner,db);
+  created=await createManagedDirectoryProfile({...payload,slug,status:"draft"} as Parameters<typeof createManagedDirectoryProfile>[0],owner,db);
  }else if(agenda==="breeds"){
-  const store=await import("@/lib/breed-store");
-  created=await store.createManagedBreed({...payload,slug,status:"draft"} as Parameters<typeof store.createManagedBreed>[0],owner);
+  created=await createManagedBreed({...payload,slug,status:"draft"} as Parameters<typeof createManagedBreed>[0],owner);
  }else if(agenda==="events"){
-  const store=await import("@/lib/event-store");
-  created=await store.createManagedEvent({...payload,slug,status:"draft"} as Parameters<typeof store.createManagedEvent>[0],owner,db);
+  created=await createManagedEvent({...payload,slug,status:"draft"} as Parameters<typeof createManagedEvent>[0],owner,db);
  }else if(agenda==="adoptions"){
-  const store=await import("@/lib/adoption-admin-write");
   if(payload.birthDate)delete payload.approximateAgeMonths;
-  created=await store.createAdoptionFromAdmin({...payload,slug,status:"DRAFT"} as Parameters<typeof store.createAdoptionFromAdmin>[0],owner,db);
+  created=await createAdoptionFromAdmin({...payload,slug,status:"DRAFT"} as Parameters<typeof createAdoptionFromAdmin>[0],owner,db);
  }else if(agenda==="lost-found"){
-  const {LOST_FOUND_PUBLIC_SOURCE}=await import("@/lib/lost-found-public-submission");
   if(payload.source===LOST_FOUND_PUBLIC_SOURCE)throw Error("PROTECTED_REPORT_SOURCE");
-  const store=await import("@/lib/lost-found-dog-store");
-  created=await store.createAdminDogReport({...payload,slug,status:"DRAFT"} as Parameters<typeof store.createAdminDogReport>[0],owner,db);
+  created=await createAdminDogReport({...payload,slug,status:"DRAFT"} as Parameters<typeof createAdminDogReport>[0],owner,db);
  }else if(agenda==="organizations"){
-  const store=await import("@/lib/help-organization-admin-write");
-  created=await store.createOrganizationFromAdmin({...payload,slug},owner,db);
+  created=await createOrganizationFromAdmin({...payload,slug},owner,db);
  }else if(agenda==="other-help"){
   if(["adopcia","utulky","stratene-a-najdene"].includes(String(payload.category)))throw Error("WRONG_HELP_DOMAIN");
-  const store=await import("@/lib/help-store");
-  created=await store.createManagedHelpCase({...payload,slug,status:"draft"} as Parameters<typeof store.createManagedHelpCase>[0],owner,db);
+  created=await createManagedHelpCase({...payload,slug,status:"draft"} as Parameters<typeof createManagedHelpCase>[0],owner,db);
  }else if(agenda==="eshops"){
-  const store=await import("@/lib/eshop-ratings");
-  created=await store.createManagedEshop({...payload,slug,status:"draft"} as Parameters<typeof store.createManagedEshop>[0],owner,db);
+  created=await createManagedEshop({...payload,slug,status:"draft"} as Parameters<typeof createManagedEshop>[0],owner,db);
  }
  const id=required(created).id;
  if(!Number.isSafeInteger(id)||id<1)throw Error("V4_ADMIN_CREATION_FAILED");
