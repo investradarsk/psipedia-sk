@@ -71,10 +71,18 @@ export async function listBreederRelationOptions(database: Database) {
     clubs: (clubs.results ?? []) as BreederRelationOption[],
   };
 }
+type BreederRelationSaveOptions = { expectedRevision?: string; authenticatedAdmin?: boolean; fromNotion?: boolean };
 export async function saveBreederRelationSelection(
   database: Database, profileId: number, selection: BreederRelationSelection, actor: string,
-  unified?: { expectedRevision?: string; authenticatedAdmin?: boolean; fromNotion?: boolean },
+  unified?: BreederRelationSaveOptions,
 ) {
+  return (await saveBreederRelationSelectionWithRevision(database, profileId, selection, actor, unified)).selected;
+}
+
+export async function saveBreederRelationSelectionWithRevision(
+  database: Database, profileId: number, selection: BreederRelationSelection, actor: string,
+  unified?: BreederRelationSaveOptions,
+): Promise<{ selected: BreederRelationSelection; updatedAt: string }> {
   const profile = await breeder(database, profileId);
   if (!profile || !["chovatelske-stanice", "chovatelske-kluby"].includes(profile.category) || profile.status === "archived")
     throw Error("Chovateľská stanica alebo klub sa nenašiel.");
@@ -119,7 +127,7 @@ export async function saveBreederRelationSelection(
     const verify = database.prepare("SELECT CASE WHEN changes()=1 THEN 1 ELSE json_extract('CAS_CONFLICT','$') END AS cas_ok");
     const results = await database.batch([canonical,verify,...statements]);
     if (!(results[0]?.results ?? []).length) throw Error("DIRECTORY_RELATION_CAS_CONFLICT");
-    return chosen;
+    return { selected: chosen, updatedAt: now };
   }
   statements.push(database.prepare(
     "UPDATE directory_profiles SET updated_at=?,updated_by=? WHERE id=? AND status<>'archived' RETURNING id",
@@ -127,7 +135,7 @@ export async function saveBreederRelationSelection(
   const results = await database.batch(statements);
   if (!(results.at(-1)?.results ?? []).length)
     throw Error("Profil sa nepodarilo potvrdiť po uložení vzťahov.");
-  return chosen;
+  return { selected: chosen, updatedAt: now };
 }
 
 export async function listPublicBreederClubLinks(

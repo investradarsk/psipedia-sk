@@ -7,6 +7,7 @@ import {
   listBreederRelationOptions,
   listPublicBreederBreedLinks,
   saveBreederRelationSelection,
+  saveBreederRelationSelectionWithRevision,
 } from "../lib/breeder-profile-relations.ts";
 import { attachBreederCardBreeds } from "../lib/directory-breeder-card.ts";
 import { formatBreederRelationText, resolveBreederRelationText } from "../lib/breeder-relation-text.ts";
@@ -141,8 +142,41 @@ test("Admin selection and relation text resolution use the same SQL-only options
 
     const route = readFileSync("app/api/admin/directory/[id]/breeder-relations/route.ts", "utf8");
     assert.match(route, /const options = await listBreederRelationOptions\(database\)/);
-    assert.match(route, /saveBreederRelationSelection\(database, id, selected, auth\.user\.email\)/);
+    assert.match(route, /saveBreederRelationSelectionWithRevision\(database, id, selected, auth\.user\.email,/);
     assert.doesNotMatch(route, /mirrorBreederRelationNamesToNotion|notion-directory-sync/);
+  } finally {
+    sqlite.close();
+  }
+});
+
+
+test("breeder relation receipt lets the same Admin editor save twice and still rejects stale edits", async () => {
+  const { sqlite, database } = fixtureWithoutLegacyBreedJson();
+  try {
+    const initial = "2026-12-03T00:00:00.000Z";
+    sqlite.prepare("UPDATE directory_profiles SET updated_at=? WHERE id=10").run(initial);
+    const first = await saveBreederRelationSelectionWithRevision(
+      database, 10, { breedIds: [2], clubIds: [20] }, "admin", { expectedRevision: initial },
+    );
+    assert.notEqual(first.updatedAt, initial);
+    assert.equal(first.updatedAt, sqlite.prepare("SELECT updated_at FROM directory_profiles WHERE id=10").get().updated_at);
+    assert.deepEqual(first.selected, { breedIds: [2], clubIds: [20] });
+
+    const second = await saveBreederRelationSelectionWithRevision(
+      database, 10, { breedIds: [1], clubIds: [] }, "admin", { expectedRevision: first.updatedAt },
+    );
+    assert.ok(second.updatedAt > first.updatedAt);
+    await assert.rejects(saveBreederRelationSelectionWithRevision(
+      database, 10, { breedIds: [2], clubIds: [20] }, "admin", { expectedRevision: first.updatedAt },
+    ), /DIRECTORY_RELATION_CAS_CONFLICT/);
+    assert.deepEqual(await getBreederRelationSelection(database, 10), second.selected);
+
+    const editor = readFileSync("components/admin-directory-editor.tsx", "utf8");
+    const route = readFileSync("app/api/admin/directory/[id]/breeder-relations/route.ts", "utf8");
+    assert.match(editor, /expectedUpdatedAt:\s*savedProfile\.updatedAt/);
+    assert.match(editor, /savedProfile = \{ \.\.\.savedProfile, updatedAt: details\.updatedAt \};[\s\S]*breederSaveBaselineRef\.current = savedProfile/);
+    assert.match(route, /expectedRevision: expected/);
+    assert.match(route, /Response\.json\(saved,/);
   } finally {
     sqlite.close();
   }

@@ -676,13 +676,16 @@ export function AdminDirectoryEditor({
         const response = await fetch(`/api/admin/directory/${profile.id}/breeder-relations`, {
           method: "PUT",
           headers: { "content-type": "application/json" },
-          body: JSON.stringify(breederSelection),
+          body: JSON.stringify({ ...breederSelection, expectedUpdatedAt: savedProfile.updatedAt }),
         });
-        if (!response.ok) {
-          const details = await response.json().catch(() => ({})) as { error?: string };
-          throw new Error("Profil je uložený, ale prepojenia sa nepodarilo uložiť: " +
-            (details.error || "Neznáma chyba."));
+        const details = await response.json().catch(() => ({})) as { error?: string; updatedAt?: string };
+        if (!response.ok || typeof details.updatedAt !== "string" || !details.updatedAt) {
+          throw new Error("Profil je uložený, ale uloženie prepojení sa nepotvrdilo: " +
+            (details.error || "Chýba potvrdená verzia profilu."));
         }
+        // The second PUT changes the same canonical revision. Keep the receipt
+        // from that write, not the earlier profile write used to start it.
+        savedProfile = { ...savedProfile, updatedAt: details.updatedAt };
         if (formEditRevisionRef.current === submittedRevision) setBreederRelationsDirty(false);
       }
       // Refresh the independent V3 public preview from the actual stored text.
