@@ -26,17 +26,11 @@ import {
   type PublicEventCard,
 } from "@/lib/events";
 import { publicEventTimeLabel } from "@/lib/event-card-date";
-import { publicLocationValue } from "@/lib/public-location";
+import { publicEventLocationLines, publicLocationValue } from "@/lib/public-location";
 import styles from "./events-public.module.css";
 
 function eventLocationLines(event: DogEvent) {
-  const raw = [
-    event.venue,
-    event.address,
-    publicLocationValue(event.city, "city"),
-    publicLocationValue(event.region, "region"),
-  ];
-  const lines = [...new Set(raw.map((value) => publicLocationValue(value)).filter(Boolean))];
+  const lines = publicEventLocationLines(event);
   return lines.length
     ? lines
     : [/\bwebin[aá]r\b/iu.test(event.title) ? "Webinár" : "Miesto nie je uvedené"];

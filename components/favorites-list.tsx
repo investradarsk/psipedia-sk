@@ -77,7 +77,7 @@ export function FavoritesList() {
     return (
       <PublicEmptyState variant="context" className="empty-state favorites-empty">
         <span>♡</span>
-        <h2>Zatia tu nič nie je</h2>
+        <h2>Zatiaľ tu nič nie je</h2>
         <p>Pri článku ťukni na záložku a bezpečne si ho odlož na neskôr v tomto zariadení.</p>
         <Link href="/clanky" className="button button--dark">
           Objaviť články

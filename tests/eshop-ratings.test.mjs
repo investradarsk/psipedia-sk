@@ -117,3 +117,16 @@ test("public e-shop score stays separate from external ratings", () => {
   assert.match(profile, /Externé hodnotenia z Google,\s+Heureky ani samotného e-shopu sa do priemeru Psipedia nezapočítavajú/);
   assert.match(hub, /externé hviezdičky sa do skóre Psipedia nemiešajú/);
 });
+
+test("published e-shop profile uses its own canonical and sharing metadata", async () => {
+  const profile = read("app/recenzie/eshopy/[slug]/page.tsx");
+  assert.match(profile, /if \(!shop\) return \{\};\s*return buildPageMetadata\(\{/);
+  assert.match(profile, /path: `\/recenzie\/eshopy\/\$\{encodeURIComponent\(shop\.slug\)\}`/);
+  const { buildPageMetadata } = await importTs("lib/seo.ts");
+  const path = "/recenzie/eshopy/abc-zoo";
+  const first = buildPageMetadata({ path, title: "ABC-ZOO – hodnotenia e-shopu", description: "Hodnotenia ABC-ZOO" });
+  assert.equal(first.alternates.canonical, "https://psipedia.sk" + path);
+  assert.equal(first.openGraph.url, first.alternates.canonical);
+  assert.match(first.openGraph.title, /ABC-ZOO/);
+  assert.equal(first.openGraph.description, "Hodnotenia ABC-ZOO");
+});

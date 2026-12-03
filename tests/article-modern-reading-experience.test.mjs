@@ -475,13 +475,14 @@ test("TOC stays deterministic, H2-only, collapsible and accessible with anchor l
 test("article schema and metadata preserve canonical, dates, author and image semantics", () => {
   assert.match(detail, /"@type": section === "novinky" \? "NewsArticle" : "Article"/);
   assert.match(detail, /datePublished: article\.dateIso/);
-  assert.match(detail, /dateModified: article\.updatedDateIso/);
+  assert.match(detail, /articleMetadataModifiedDate\(article\.dateIso, article\.updatedDateIso\)/);
+  assert.equal((detail.match(/dateModified: metadataModifiedDate/g) || []).length, 2);
   assert.match(detail, /author: articleAuthorJsonLd\(authorName\)/);
   assert.match(detail, /mainEntityOfPage:/);
   assert.match(detail, /image: image \? \[image\] : undefined/);
   assert.match(articleSeo, /canonical = seo\?\.canonicalUrl \|\| articleHref\(article\)/);
   assert.match(articleSeo, /publishedTime: article\.dateIso/);
-  assert.match(articleSeo, /modifiedTime: article\.updatedDateIso/);
+  assert.match(articleSeo, /modifiedTime: articleMetadataModifiedDate\(article\.dateIso, article\.updatedDateIso\)/);
   assert.match(articleSeo, /authors: \[article\.author\]/);
 });
 

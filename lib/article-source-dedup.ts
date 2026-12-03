@@ -54,6 +54,10 @@ export function planArticleSourceDisplay(blocks: ArticleBlock[]): {
 }
 
 
+function isExplicitPhotoCredit(value: string) {
+  return /^(?:(?:ilustračná\s+)?fotografia|foto|kredit fotografie|zdroj fotografie)\s*:/iu.test(value.trim());
+}
+
 /** Public-only bibliography projection. Keep the editor's existing projection unchanged. */
 export function planCollapsibleArticleSources(blocks: ArticleBlock[]) {
   const contentBlocks: ArticleBlock[] = [];
@@ -92,7 +96,7 @@ export function planCollapsibleArticleSources(blocks: ArticleBlock[]) {
     if (block.type === "bullet-list" || block.type === "numbered-list") {
       const entries = block.items.filter(item => item.trim());
       if (!entries.length) continue;
-      manualCount += entries.length;
+      manualCount += entries.filter(entry => !isExplicitPhotoCredit(entry)).length;
       entries.forEach(rememberUrls);
     } else if (block.type === "text") {
       if (!block.content.trim()) continue;
@@ -101,8 +105,9 @@ export function planCollapsibleArticleSources(blocks: ArticleBlock[]) {
         for (const node of block.richText.content) {
           const entries = "items" in node ? node.items : [node.content];
           for (const entry of entries) {
-            if (!entry.some(part => part.type === "text" && part.text.trim())) continue;
-            manualCount += 1;
+            const text = entry.map(part => part.type === "text" ? part.text : " ").join("");
+            if (!text.trim()) continue;
+            if (!isExplicitPhotoCredit(text)) manualCount += 1;
             for (const part of entry) {
               if (part.type !== "text") continue;
               for (const mark of part.marks ?? []) {
@@ -112,7 +117,7 @@ export function planCollapsibleArticleSources(blocks: ArticleBlock[]) {
           }
         }
       } else {
-        manualCount += block.content.split(/\r?\n/).filter(line => line.trim()).length;
+        manualCount += block.content.split(/\r?\n/).filter(line => line.trim() && !isExplicitPhotoCredit(line)).length;
       }
     }
     manualBlocks.push(block);
@@ -130,5 +135,9 @@ export function planCollapsibleArticleSources(blocks: ArticleBlock[]) {
     if (validUrl) citedUrls.add(key);
     return true;
   });
-  return { contentBlocks, manualBlocks, sourceBlocks, sourceCount: manualCount + sourceBlocks.length };
+  const sourceCount = manualCount + sourceBlocks.length;
+  // A disclosure with zero sources is not rendered. Keep standalone credit
+  // visible instead of hiding it with the empty bibliography.
+  if (!sourceCount) contentBlocks.push(...manualBlocks.splice(0));
+  return { contentBlocks, manualBlocks, sourceBlocks, sourceCount };
 }

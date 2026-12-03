@@ -1,3 +1,5 @@
+import { execFileSync } from "node:child_process";
+
 const REQUIRED_FLAG = "PSIPEDIA_E2E_LOCAL_BOOTSTRAP";
 const DEFAULT_BASE_URL = "http://localhost:5173";
 
@@ -263,6 +265,32 @@ const articleFixtures = [
     showUpdated: false,
     noindex: true,
   },
+  {
+    "slug": "e2e-redakcny-blok-a-kredit",
+    "title": "E2E: verejný článok bez pracovných podkladov",
+    "excerpt": "Izolovaná vizuálna skúška bezpečného zobrazenia obsahu a odbornej bibliografie.",
+    "category": "Zdravie",
+    "portalSection": "starostlivost",
+    "portalSubpage": "zdravie",
+    "status": "published",
+    "accent": "forest",
+    "author": "Redakcia Psipedia",
+    "intro": "Overujeme zobrazenie uloženej staršej verzie článku v lokálnom prostredí.",
+    "takeaway": "",
+    "blocks": [
+      {
+        "id": "initial-copy",
+        "type": "text",
+        "content": "Verejný obsah pred redakčnou sekciou."
+      }
+    ],
+    "sections": [],
+    "sources": [],
+    "readingMinutes": 3,
+    "publishedAt": "2026-09-01T08:00:00.000Z",
+    "showUpdated": false,
+    "noindex": true
+  },
   ...sidebarFixtures,
 ];
 
@@ -371,6 +399,57 @@ async function verifyPublicRoutes(baseUrl) {
 const baseUrl = requireLocalBaseUrl();
 await materializeSections(baseUrl);
 for (const fixture of articleFixtures) await upsertArticle(baseUrl, fixture);
+// Restore one raw legacy fixture after the normal Admin save. It exercises
+// public filtering even when editorial notes predate publish validation.
+const rawLegacyBlocks = [
+  {
+    "id": "public-copy",
+    "type": "text",
+    "content": "Verejný obsah pred redakčnou sekciou. [URL článku po publikovaní]"
+  },
+  {
+    "id": "social",
+    "type": "h2",
+    "text": "Sociálne siete"
+  },
+  {
+    "id": "social-facebook",
+    "type": "text",
+    "content": "Facebook: Interný návrh obsahu. [URL článku po publikovaní] #psipedia"
+  },
+  {
+    "id": "social-instagram",
+    "type": "text",
+    "content": "Instagram: Druhý interný návrh obsahu. #psipedia"
+  },
+  {
+    "id": "source-heading",
+    "type": "h2",
+    "text": "Odborné zdroje"
+  },
+  {
+    "id": "source-list",
+    "type": "bullet-list",
+    "items": [
+      "Štúdia A",
+      "Odborná publikácia B",
+      "Odborná publikácia C",
+      "Výskum D"
+    ]
+  },
+  {
+    "id": "photo-credit",
+    "type": "text",
+    "content": "Ilustračná fotografia: Kredit zostáva čitateľný."
+  }
+];
+const sqlLiteral = (value) => "'" + value.replaceAll("'", "''") + "'";
+execFileSync(process.execPath, [
+  "node_modules/wrangler/bin/wrangler.js", "d1", "execute", "DB", "--local",
+  "--config", "dist/server/wrangler.json", "--persist-to", ".wrangler/state",
+  "--command", "UPDATE managed_articles SET blocks_json = " + sqlLiteral(JSON.stringify(rawLegacyBlocks))
+    + " WHERE slug = 'e2e-redakcny-blok-a-kredit' AND noindex = 1",
+], { stdio: "inherit" });
 await seedPopularity(baseUrl);
 await verifyPublicRoutes(baseUrl);
 console.log(`[article-ux-e2e-bootstrap] PASS: ${articleFixtures.length} isolated local article fixtures are ready at ${baseUrl}.`);

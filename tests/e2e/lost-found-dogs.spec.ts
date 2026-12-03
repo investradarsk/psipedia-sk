@@ -117,6 +117,10 @@ for (const entry of cases) {
     const response = await page.goto(entry.detailPath, { waitUntil: "domcontentloaded" });
     expect(response?.status()).toBe(200);
     await expect(page.getByRole("heading", { level: 1, name: entry.detailHeading })).toBeVisible();
+    await expect(page).toHaveTitle(`${entry.detailHeading} | Psipedia.sk`);
+    const publicContact = page.locator("#lost-found-public-contact");
+    await expect(publicContact).toContainText("Kontakt sprostredkuje Psipedia.");
+    await expect(publicContact).not.toContainText("Priamy verejný kontakt zatiaľ nie je uvedený.");
     await expect(page.locator('link[rel="canonical"]')).toHaveAttribute(
       "href",
       `https://psipedia.sk${entry.detailPath}`,

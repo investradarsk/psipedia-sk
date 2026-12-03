@@ -142,9 +142,15 @@ export function PublicSearchSuggestions({
         event.preventDefault();
         setSelection((current) => {
           const index = current.query === normalizedQuery ? current.index : -1;
-          return { query: normalizedQuery, index: event.key === "ArrowDown"
-            ? (index + 1) % suggestions.length
-            : (index - 1 + suggestions.length) % suggestions.length };
+          return {
+            query: normalizedQuery,
+            index:
+              event.key === "ArrowDown"
+                ? (index + 1) % suggestions.length
+                : index <= 0
+                  ? suggestions.length - 1
+                  : index - 1,
+          };
         });
       } else if (event.key === "Enter" && selected >= 0 && suggestions[selected]) {
         event.preventDefault();
@@ -204,7 +210,6 @@ export function PublicSearchSuggestions({
                     className={styles.option}
                     data-active={selected === index}
                     href={item.href}
-                    onMouseEnter={() => setSelection({ query: normalizedQuery, index })}
                     onClick={onNavigate}
                   >
                     <span className={styles.optionIcon}><SearchIcon size={15} /></span>
