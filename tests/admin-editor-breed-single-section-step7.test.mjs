@@ -46,7 +46,10 @@ test("all critical values and saves remain supported after repositioning", () =>
   assert.match(source, /chooseBreedSection\("breed-overview"\)/);
   assert.match(source, /chooseBreedSection\("breed-settings"\)/);
   assert.match(source, /method:breed\?"PUT":"POST"/);
-  assert.match(source, /body:JSON\.stringify\(\{\.\.\.form,/);
+  assert.match(source, /const submittedForm\s*=\s*\{\s*\.\.\.form,\s*intro:\s*introValueReaderRef\.current\?\.\(\)\s*\?\?\s*form\.intro,/);
+  assert.match(source, /value=\{form\.intro\}\s+valueReaderRef=\{introValueReaderRef\}/);
+  assert.match(source, /breedAdminDirtyPaths\(baseFormRef\.current,\s*submittedForm\)/);
+  assert.match(source, /body:JSON\.stringify\(\{\s*\.\.\.submittedForm,/);
   assert.match(source, /setExpectedUpdatedAt\(data\.breed\.updatedAt\)/);
   assert.match(source, /saveBreed|\/controlled/);
   assert.match(source, /<AdminSortableGallery/);
