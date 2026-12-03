@@ -16,12 +16,26 @@ export function isPrivateEditorialArticleHeading(value: string): boolean {
   return /^(?:psipedia bloky|pred publikovanim|synchronizacny manifest(?: psipedia bloky)?|socialne siete\s*-\s*(?:interny|redakcny) navrh|redakcne (?:poznamky|pokyny|podklady|instrukcie)(?:\s*-.*)?|redakcne prvky pre (?:administraciu|psipedia admin)|interne redakcne poznamky|technicke poznamky pre administraciu)$/.test(heading);
 }
 
-/** A generic "Sociálne siete" can be real article prose. Treat it as an
- * internal proposal only when its H3 subsections are Facebook AND Instagram. */
-export function isNotionOnlySocialDraftHeading(value: string, subsections: readonly string[]): boolean {
+const articleUrlPlaceholder = /\[URL\s+článku\s+po\s+publikovaní\]/giu;
+
+export function stripArticleUrlPlaceholder(value: string): string {
+  return value.replace(articleUrlPlaceholder, "");
+}
+
+/** A generic social heading can introduce real reader-facing prose. The
+ * legacy paragraph format also needs an explicit editorial marker to qualify. */
+export function isNotionOnlySocialDraftHeading(
+  value: string,
+  subsections: readonly string[],
+  paragraphs: readonly string[] = [],
+): boolean {
   if (normalizedEditorialText(value) !== "socialne siete") return false;
   const normalized = new Set(subsections.map(normalizedEditorialText));
-  return normalized.has("facebook") && normalized.has("instagram");
+  if (normalized.has("facebook") && normalized.has("instagram")) return true;
+  const platformPosts = paragraphs.filter(paragraph => /^(?:facebook|instagram)\s*:/.test(normalizedEditorialText(paragraph)));
+  return platformPosts.some(paragraph => /^facebook\s*:/.test(normalizedEditorialText(paragraph)))
+    && platformPosts.some(paragraph => /^instagram\s*:/.test(normalizedEditorialText(paragraph)))
+    && platformPosts.some(paragraph => stripArticleUrlPlaceholder(paragraph) !== paragraph || /(?:^|\s)#psipedia\b/i.test(paragraph));
 }
 
 export function isPhotoAttributionHeading(value: string): boolean {

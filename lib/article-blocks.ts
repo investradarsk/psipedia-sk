@@ -1,10 +1,11 @@
-import { isInternalArticleInstructionText, isNotionOnlySocialDraftHeading, isPhotoAttributionHeading, isPrivateEditorialArticleHeading } from "@/lib/public-editorial-guard";
+import { isInternalArticleInstructionText, isNotionOnlySocialDraftHeading, isPhotoAttributionHeading, isPrivateEditorialArticleHeading, stripArticleUrlPlaceholder } from "@/lib/public-editorial-guard";
 import type { ArticleSection, ArticleSource } from "@/lib/content";
 import {
   editorialRichTextPlainText,
   legacyRichTextToDocument,
   normalizeEditorialRichText,
   type EditorialRichTextDocument,
+  type EditorialRichTextInline,
 } from "@/lib/editorial-content";
 import { normalizeEditorialExternalVideo, type EditorialVideoProvider } from "@/lib/editorial-video";
 import {
@@ -249,7 +250,9 @@ export function publicArticleBlocks(
   options: { hasImageCredit?: boolean } = {},
 ): ArticleBlock[] {
   let privateTail = false;
+  let privateSocialSection = false;
   return blocks.filter((block, index) => {
+    if (block.type === "h2") privateSocialSection = false;
     if (
       (block.type === "text" || block.type === "tip" || block.type === "warning" || block.type === "quote")
       && isInternalArticleInstructionText(block.content)
@@ -258,20 +261,37 @@ export function publicArticleBlocks(
       let socialDraft = false;
       if (block.type === "h2") {
         const subsections: string[] = [];
+        const paragraphs: string[] = [];
         for (let cursor = index + 1; cursor < blocks.length; cursor += 1) {
           const next = blocks[cursor];
           if (next.type === "h2") break;
           if (next.type === "h3") subsections.push(next.text);
+          if (next.type === "text") paragraphs.push(next.content);
         }
-        socialDraft = isNotionOnlySocialDraftHeading(block.text, subsections);
+        socialDraft = isNotionOnlySocialDraftHeading(block.text, subsections, paragraphs);
       }
       if (
         isPrivateEditorialArticleHeading(block.text)
-        || socialDraft
         || (options.hasImageCredit && isPhotoAttributionHeading(block.text))
       ) privateTail = true;
+      if (socialDraft) privateSocialSection = true;
     }
-    return !privateTail;
+    // Source blocks are appended separately by the importer and may follow
+    // the social section without another H2. Do not lose that bibliography.
+    return !privateTail && (!privateSocialSection || block.type === "source");
+  }).map(block => {
+    if (block.type !== "text" && block.type !== "tip" && block.type !== "warning" && block.type !== "quote") return block;
+    const content = stripArticleUrlPlaceholder(block.content);
+    if (content === block.content) return block;
+    const richText = block.richText && {
+      ...block.richText,
+      content: block.richText.content.map(node => {
+        const clean = (inline: EditorialRichTextInline[]) =>
+          inline.map(part => part.type === "text" ? { ...part, text: stripArticleUrlPlaceholder(part.text) } : part);
+        return "items" in node ? { ...node, items: node.items.map(clean) } : { ...node, content: clean(node.content) };
+      }),
+    };
+    return { ...block, content, ...(richText ? { richText } : {}) };
   });
 }
 

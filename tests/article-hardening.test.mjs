@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import test from "node:test";
 
+import { publicArticleBlocks } from "../lib/article-blocks.ts";
 import { preserveArticlePromoBlocks } from "../lib/article-promo.ts";
 import { resolveContextualArticlePromo } from "../lib/article-promo-context.ts";
 
@@ -147,4 +148,36 @@ test("hardening does not expose article topics or alter the established SEO arti
   assert.match(detail, /dateModified: article\.updatedDateIso/);
   assert.match(detail, /wordCount/);
   assert.doesNotMatch(detail, /keywords:[^\n]*article\.topics/);
+});
+
+test("public projection removes paragraph-shaped editorial social posts but keeps bibliography", () => {
+  const blocks = [
+    { id: "body", type: "text", content: "Text pre čitateľov." },
+    { id: "social", type: "h2", text: "Sociálne siete" },
+    { id: "fb", type: "text", content: "Facebook: V článku ukazujeme nácvik. [URL článku po publikovaní] #psipedia" },
+    { id: "ig", type: "text", content: "Instagram: Krátky nácvik." },
+    { id: "bibliography", type: "source", label: "Nácvik", url: "https://example.com" },
+    { id: "after", type: "h2", text: "Záver" },
+    { id: "conclusion", type: "text", content: "Skutočný záver." },
+  ];
+  const before = JSON.stringify(blocks);
+  assert.deepEqual(publicArticleBlocks(blocks).map(block => block.id), ["body", "bibliography", "after", "conclusion"]);
+  assert.equal(JSON.stringify(blocks), before);
+  const real = [
+    { id: "social", type: "h2", text: "Sociálne siete" },
+    { id: "fb", type: "text", content: "Facebook: skupiny pomáhajú nájsť susedov." },
+    { id: "ig", type: "text", content: "Instagram: zdieľaj iba overené informácie." },
+  ];
+  assert.deepEqual(publicArticleBlocks(real), real);
+});
+
+test("literal article URL placeholder is removed without removing surrounding formatted prose", () => {
+  const mark = { type: "bold" };
+  const block = { id: "p", type: "text", content: "Nácvik. [URL článku po publikovaní]", richText: { type: "doc", version: 2, content: [
+    { type: "paragraph", content: [{ type: "text", text: "Nácvik.", marks: [mark] }, { type: "text", text: " [URL článku po publikovaní]" }] },
+  ] } };
+  const [clean] = publicArticleBlocks([block]);
+  assert.equal(clean.content.trim(), "Nácvik.");
+  assert.equal(clean.richText.content[0].content.map(part => part.text).join("").trim(), "Nácvik.");
+  assert.deepEqual(clean.richText.content[0].content[0].marks, [mark]);
 });

@@ -97,7 +97,7 @@ test("generic social-media headings stay public unless they contain both interna
   assert.equal(isNotionOnlySocialDraftHeading("Socializácia", ["Facebook", "Instagram"]), false);
   const articleBlocks = read("lib/article-blocks.ts");
   const notionSync = read("lib/notion-article-sync.ts");
-  assert.match(articleBlocks, /socialDraft = isNotionOnlySocialDraftHeading\(block\.text, subsections\)/);
+  assert.match(articleBlocks, /socialDraft = isNotionOnlySocialDraftHeading\(block\.text, subsections, paragraphs\)/);
   assert.match(notionSync, /isNotionSocialDraftSection\(blocks, index\)/);
   assert.match(notionSync, /return isNotionOnlySocialDraftHeading\(blockText\(headingBlock\), subsections\)/);
 });
@@ -109,4 +109,15 @@ test("Notion template instructions are dropped without truncating real article p
   assert.equal(isInternalArticleInstructionText("Pes potrebuje pravidelné čistenie zubov a pokojný tréning."), false);
   assert.match(read("lib/article-blocks.ts"), /isInternalArticleInstructionText\(block\.content\)/);
   assert.match(read("lib/notion-article-sync.ts"), /!isInternalArticleInstructionText\(blockText\(block\)\)/);
+});
+
+test("paragraph-format social draft requires both platform labels and an editorial marker", () => {
+  assert.equal(isNotionOnlySocialDraftHeading("Sociálne siete", [], [
+    "Facebook: krátky popis [URL článku po publikovaní]",
+    "Instagram: druhý krátky popis.",
+  ]), true);
+  assert.equal(isNotionOnlySocialDraftHeading("Sociálne siete", [], [
+    "Facebook: skupiny pomáhajú nájsť susedov.",
+    "Instagram: zdieľaj iba overené informácie.",
+  ]), false);
 });
