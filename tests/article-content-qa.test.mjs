@@ -31,6 +31,7 @@ function codes(payload) {
 test("CONTENT-QA placeholder detector catches high-confidence editorial patterns", () => {
   for (const text of [
     "TODO dopísať zdroj",
+    "Odkaz: [URL článku po publikovaní]",
     "fixme: opraviť",
     "DOPLNIŤ: finálny text",
     "doplnit - zdroj",

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { publicLocationLabel, publicLocationValue } from "../lib/public-location.ts";
+import { publicEventLocationLines, publicLocationLabel, publicLocationValue } from "../lib/public-location.ts";
 
 const read = (path) => readFileSync(new URL("../" + path, import.meta.url), "utf8");
 
@@ -75,4 +75,22 @@ test("no homepage category asserts content absence from missing approved images"
   assert.match(eventSlice, /cancelled = 0/);
   assert.doesNotMatch(eventSlice, /HOMEPAGE_REAL_IMAGE_SQL/);
   assert.doesNotMatch(home, /Nové podujatia práve dopĺňame|Momentálne tu nie je otvorená výzva/);
+});
+
+test("event detail keeps a complete location without repeating its venue and city", () => {
+  assert.deepEqual(publicEventLocationLines({
+    venue: "Lesopark Berek",
+    address: "Lesopark Berek, Nové Zámky",
+    city: "Nové Zámky",
+    region: "Nitriansky kraj",
+  }), ["Lesopark Berek, Nové Zámky", "Nitriansky kraj"]);
+  assert.deepEqual(publicEventLocationLines({
+    venue: "Športová hala",
+    address: "Hlavná 14, Nové Zámky",
+    city: "Zámky",
+  }), ["Športová hala", "Hlavná 14, Nové Zámky", "Zámky"]);
+  assert.deepEqual(publicEventLocationLines({ venue: "Lesopark Berek", city: "Nové Zámky" }), [
+    "Lesopark Berek", "Nové Zámky",
+  ]);
+  assert.match(read("components/event-detail.tsx"), /const lines = publicEventLocationLines\(event\)/);
 });

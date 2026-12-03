@@ -266,3 +266,24 @@ test("month, date and event type update in place without reloading the public do
   await expect(page.locator("html")).toHaveAttribute("data-calendar-no-reload-marker", "retained");
   await expect(page.locator("[data-public-calendar]")).toHaveAttribute("aria-busy", "false");
 });
+
+test("selected past day explains the upcoming filter and links to matching ended events", async ({ page }) => {
+  const day = "2026-10-15";
+  await page.goto(`/podujatia/vystavy?q=Calendar+phase2&region=Nitriansky+kraj&mesiac=2026-10&kalendar=2026-10&den=${day}&mesto=Nitra&zoradenie=najnovsie`);
+  const listing = page.locator(`[data-selected-day="${day}"]`);
+  await expect(page.getByRole("link", { name: "Najbližšie", exact: true })).toHaveAttribute("aria-current", "page");
+  await expect(listing.getByText("Vybraný deň je v minulosti.", { exact: false })).toBeVisible();
+  const archive = listing.getByRole("link", { name: "Zobraziť ukončené podujatia", exact: true });
+  const href = await archive.getAttribute("href");
+  const url = new URL(href!, page.url());
+  expect(url.pathname).toBe("/podujatia/vystavy");
+  expect(url.hash).toBe("#events-list");
+  expect(Object.fromEntries(url.searchParams)).toEqual({
+    q: "Calendar phase2", region: "Nitriansky kraj", mesiac: "2026-10", kalendar: "2026-10",
+    den: day, mesto: "Nitra", zoradenie: "najnovsie", termin: "ukoncene",
+  });
+  await archive.click();
+  await expect(page.getByRole("link", { name: "Ukončené", exact: true })).toHaveAttribute("aria-current", "page");
+  await expect(listing.locator("[data-event-card]")).toHaveCount(2);
+  await expect(archive).toHaveCount(0);
+});

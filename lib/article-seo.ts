@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { articleMetadataModifiedDate } from "@/lib/article-publication-dates";
 import type { Article } from "@/lib/content";
 import { articleHref } from "@/lib/portal";
 import { buildPageMetadata, searchResultTitle } from "@/lib/seo";
@@ -21,7 +22,7 @@ export function buildArticleMetadata(article: Article): Metadata {
       socialDescription: seo?.ogDescription || undefined,
       type: "article",
       publishedTime: article.dateIso,
-      modifiedTime: article.updatedDateIso,
+      modifiedTime: articleMetadataModifiedDate(article.dateIso, article.updatedDateIso),
       authors: [article.author],
       section: article.category,
       tags: seo?.focusKeyword ? [seo.focusKeyword] : undefined,

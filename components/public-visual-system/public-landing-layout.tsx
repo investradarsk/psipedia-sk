@@ -33,6 +33,7 @@ export function PublicLandingSectionHeading({
   description,
   action,
   id,
+  headingTabIndex,
   className,
   tone = "default",
 }: {
@@ -41,6 +42,7 @@ export function PublicLandingSectionHeading({
   description?: ReactNode;
   action?: ReactNode;
   id?: string;
+  headingTabIndex?: -1;
   className?: string;
   tone?: PublicLandingHeadingTone;
 }) {
@@ -59,7 +61,7 @@ export function PublicLandingSectionHeading({
         <span className={styles.eyebrow} data-public-landing-eyebrow>
           {eyebrow}
         </span>
-        <PublicHeading as="h2" role="section" id={id} data-public-landing-heading>
+        <PublicHeading as="h2" role="section" id={id} tabIndex={headingTabIndex} data-public-landing-heading>
           {title}
         </PublicHeading>
       </div>

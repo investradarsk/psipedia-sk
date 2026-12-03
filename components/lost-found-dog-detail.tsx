@@ -46,9 +46,8 @@ function dogProfileTitle(report: Parameters<typeof dogReportTitle>[0] & { status
 
 export async function lostFoundDogMetadata(type: DogReportType, slug: string): Promise<Metadata> {
   const report = await getPublicDogReport(type, slug);
-  if (!report)
-    return { title: "Hlásenie sa nenašlo | Psipedia", robots: { index: false, follow: true } };
-  const title = `${dogProfileTitle(report)} | Psipedia`;
+  if (!report) return { title: "Hlásenie sa nenašlo", robots: { index: false, follow: true } };
+  const title = dogProfileTitle(report);
   const lead = report.shortDescription?.trim() || report.description;
   const description =
     `${dogReportTypeLabel(type)} · ${report.city}${report.district ? `, ${report.district}` : ""}. ${lead}`.slice(
@@ -89,6 +88,7 @@ export async function LostFoundDogDetail({ type, slug }: { type: DogReportType; 
   const report = await getPublicDogReport(type, slug);
   if (!report) notFound();
   const active = report.status === "ACTIVE";
+  const publicContactNote = report.publicContactNote?.trim();
   const eventDate = formatDogReportDate(report.eventDate);
   const lastSeenDate = report.lastSeenDateTime
     ? formatDogReportDate(report.lastSeenDateTime, true)
@@ -423,11 +423,15 @@ export async function LostFoundDogDetail({ type, slug }: { type: DogReportType; 
             title="Verejné kontakty"
             id="lost-found-public-contact"
             contacts={publishedContacts}
-            emptyMessage="Priamy verejný kontakt zatiaľ nie je uvedený."
+            emptyMessage={
+              publicContactNote
+                ? "Podrobnosti sú vo verejnej poznámke nižšie."
+                : "Priamy verejný kontakt zatiaľ nie je uvedený."
+            }
             note={
               <>
-                {report.publicContactNote ? (
-                  <span className={styles.publicContactNote}>{report.publicContactNote}</span>
+                {publicContactNote ? (
+                  <span className={styles.publicContactNote}>{publicContactNote}</span>
                 ) : null}
                 <span>
                   Telefón a e-mail oznamovateľa nie sú automaticky publikované. Zobrazujú sa iba

@@ -37,7 +37,12 @@ function FoodCost(){
  const [kg,setKg]=useState("12"),[price,setPrice]=useState("60"),[dose,setDose]=useState("300");
  const k=decimalInput(kg,.01,1000),p=decimalInput(price,0,100000),d=decimalInput(dose,.1,10000);
  const result=k===null||p===null||d===null?null:foodCosts(k,p,d);
- return <section className={`${styles.panel} ${styles.calculatorPanel}`} id="spotreba"><header className={styles.calculatorHeader}><Package size={26} aria-hidden="true"/><div><span className={styles.kicker}>Spotreba krmiva</span><h2>Spotreba, výdrž balenia a cena kŕmenia</h2></div></header><p>Vychádzaj zo skutočnej dennej dávky. Cena a spotreba sú samostatné od odhadu energie.</p><div className={styles.fields}><Field label="Veľkosť balenia (kg)" value={kg} onChange={setKg}/><Field label="Cena balenia (€)" value={price} onChange={setPrice}/><Field label="Denná dávka (g)" value={dose} onChange={setDose}/></div><Result>{result?<><Metric label="Balenie vydrží približne" value={num(result.days,1)+" dní"}/><Metric label="Cena za kg" value={eur(result.perKg)}/><Metric label="Cena za deň" value={eur(result.daily)}/><Metric label="Za 30 dní" value={eur(result.monthly)}/><Metric label="Za 365 dní" value={eur(result.yearly)}/></>:<Invalid/>}</Result></section>;
+ const errors=[
+  k===null?'Zadaj veľkosť balenia od 0,01 do 1 000 kg.':null,
+  p===null?'Zadaj cenu balenia od 0 do 100 000 €.':null,
+  d===null?'Zadaj dennú dávku od 0,1 do 10 000 g.':null,
+ ].filter(Boolean);
+ return <section className={`${styles.panel} ${styles.calculatorPanel}`} id="spotreba"><header className={styles.calculatorHeader}><Package size={26} aria-hidden="true"/><div><span className={styles.kicker}>Spotreba krmiva</span><h2>Spotreba, výdrž balenia a cena kŕmenia</h2></div></header><p>Vychádzaj zo skutočnej dennej dávky. Cena a spotreba sú samostatné od odhadu energie.</p><div className={styles.fields}><Field label="Veľkosť balenia (kg)" value={kg} onChange={setKg}/><Field label="Cena balenia (€)" value={price} onChange={setPrice}/><Field label="Denná dávka (g)" value={dose} onChange={setDose}/></div><Result>{result?<><Metric label="Balenie vydrží približne" value={num(result.days,1)+" dní"}/><Metric label="Cena za kg" value={eur(result.perKg)}/><Metric label="Cena za deň" value={eur(result.daily)}/><Metric label="Za 30 dní" value={eur(result.monthly)}/><Metric label="Za 365 dní" value={eur(result.yearly)}/></>:<p className={styles.note}>{errors.join(" ")}</p>}</Result></section>;
 }
 function Comparison(){
  const [a,setA]=useState(["12","60","300"]),[b,setB]=useState(["10","55","250"]);

@@ -87,3 +87,27 @@ test("empty or invalid sources do not render a disclosure", () => {
   ]);
   assert.equal(plan.sourceCount, 0);
 });
+
+test("photo attribution stays visible without inflating the scholarly source count", () => {
+  const block = { id: "credit", type: "text", content: "Ilustračná fotografia: pes. Autor: redakcia." };
+  const heading = { id: "sources", type: "h2", text: "Zdroje a literatúra" };
+  const scholarly = { id: "list", type: "bullet-list", items: ["Štúdia", "Oficiálna príručka", "Veterinárna fakulta", "Fotografia pri výcviku (odborný článok)"] };
+  const plan = planCollapsibleArticleSources([heading, scholarly, block]);
+  assert.equal(plan.sourceCount, 4);
+  assert.deepEqual(plan.manualBlocks, [scholarly, block]);
+  const creditOnly = planCollapsibleArticleSources([heading, block]);
+  assert.equal(creditOnly.sourceCount, 0);
+  assert.deepEqual(creditOnly.contentBlocks, [block]);
+});
+
+test("photo attribution with a formatted prefix remains visible and uncounted", () => {
+  const plan = planCollapsibleArticleSources([
+    { id: "heading", type: "h2", text: "Zdroje" },
+    { id: "entry", type: "text", content: "Fotografia: Attribution", richText: { version: 2, type: "doc", content: [
+      { type: "paragraph", content: [{ type: "text", text: "Foto" }, { type: "text", text: "grafia:", marks: [{ type: "bold" }] }, { type: "text", text: " Attribution" }] }
+    ] } },
+    { id: "study", type: "source", label: "Research", url: "https://example.com/study" },
+  ]);
+  assert.equal(plan.sourceCount, 1);
+  assert.deepEqual(plan.manualBlocks.map(block => block.id), ["entry"]);
+});

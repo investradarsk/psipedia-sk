@@ -699,8 +699,8 @@ function MapResults({
           >
             <strong>Mapa je zatiaľ v súhrnnom pohľade.</strong>
             <span>
-              {mapResultLabel(response.meta.matched)} je zoskupených do {response.meta.count}{" "}
-              oblastí. Vyber oblasť nižšie; Google mapu nemusíš povoliť.
+              {mapAreaLabel(response.meta.count)} · {mapResultLabel(response.meta.matched)}.
+              Vyber oblasť nižšie; Google mapu nemusíš povoliť.
             </span>
           </PublicNotice>
         ) : null}
@@ -1440,7 +1440,7 @@ export function MapExperience({
 
         {clusters.length > 0 ? (
           <span className="sr-only" aria-live="polite">
-            Mapa zobrazuje {clusters.length} zoskupených oblastí.
+            Mapa zobrazuje {mapAreaLabel(clusters.length)} so zoskupenými výsledkami.
           </span>
         ) : null}
       </section>

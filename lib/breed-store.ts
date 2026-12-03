@@ -1303,14 +1303,41 @@ export async function getBreedDetailRelations(
   };
 }
 
-function clean(input: ManagedBreedInput, preserved?: ManagedBreed, allowUnknownDraft = false) {
+type BreedRatingField =
+  | "children"
+  | "family"
+  | "energy"
+  | "trainability"
+  | "otherDogs"
+  | "apartment"
+  | "grooming"
+  | "shedding"
+  | "preyDrive";
+
+function clean(
+  input: ManagedBreedInput,
+  preserved?: ManagedBreed,
+  allowUnknownDraft = false,
+  editedFields?: ReadonlySet<string>,
+) {
   const text = (value: unknown, max = 1000) =>
     String(value ?? "")
       .trim()
       .slice(0, max);
-  const score = (value: unknown) => {
-    if(allowUnknownDraft&&(value===null||value===undefined||value===0)){
-      if(input.status==="published")throw Error("BREED_DRAFT_REQUIRED_RATINGS");
+  const score = (field: BreedRatingField, value: unknown) => {
+    if (allowUnknownDraft && (value === null || value === undefined || value === 0)) {
+      if (input.status === "published") {
+        // Preserve only pre-existing zeros on unrelated edits. Explicit publication
+        // and any attempt to edit a missing rating still require scores.
+        const preserveUnknown =
+          preserved?.status === "published" &&
+          preserved[field] === 0 &&
+          value === 0 &&
+          editedFields !== undefined &&
+          !editedFields.has("status") &&
+          !editedFields.has(field);
+        if (!preserveUnknown) throw Error("BREED_DRAFT_REQUIRED_RATINGS");
+      }
       return 0;
     }
     if(allowUnknownDraft&&(!Number.isInteger(value)||Number(value)<1||Number(value)>5))throw Error("BREED_DRAFT_RATING_INVALID");
@@ -1330,8 +1357,13 @@ function clean(input: ManagedBreedInput, preserved?: ManagedBreed, allowUnknownD
     .replace(/^-|-$/g, "");
   const name = text(input.name, 120);
   if (!slug || !name) throw new Error("Názov a adresa plemena sú povinné.");
-  const children = score(input.children ?? input.family);
-  const family = score(input.family);
+  const children = score(
+    "children",
+    input.status === "published" && editedFields?.has("children")
+      ? input.children
+      : input.children ?? input.family,
+  );
+  const family = score("family", input.family);
   const gallery = Array.isArray(input.gallery)
     ? input.gallery
         .slice(0, 30)
@@ -1493,15 +1525,15 @@ function clean(input: ManagedBreedInput, preserved?: ManagedBreed, allowUnknownD
     height: text(input.height, 1000),
     lifespan: text(input.lifespan, 1000),
     coat: cleanBreedCoatDescription(input.coat),
-    energy: score(input.energy),
-    trainability: score(input.trainability),
+    energy: score("energy", input.energy),
+    trainability: score("trainability", input.trainability),
     family,
     children,
-    otherDogs: score(input.otherDogs),
-    apartment: score(input.apartment),
-    grooming: score(input.grooming),
-    shedding: score(input.shedding),
-    preyDrive: score(input.preyDrive),
+    otherDogs: score("otherDogs", input.otherDogs),
+    apartment: score("apartment", input.apartment),
+    grooming: score("grooming", input.grooming),
+    shedding: score("shedding", input.shedding),
+    preyDrive: score("preyDrive", input.preyDrive),
     intro: text(input.intro, 1200),
     character: text(input.character, 8000),
     needs: text(input.needs, 8000),
@@ -1792,8 +1824,9 @@ export async function saveManagedBreedCombined(input:{
   }
   const merged=mergeManagedBreedEdit(before,patch);
   if(Object.hasOwn(input.patch,"status")&&input.patch.status!=="published"&&input.patch.status!=="draft")throw Error("BREED_COMBINED_STATUS_INVALID");
-  const value=clean(merged,before,true);
   const fieldSet=new Set(fields);
+  const editedFields = new Set([...fieldSet, ...Object.keys(patch)]);
+  const value = clean(merged, before, true, editedFields);
   const columns:Record<string,string>={...BREED_EVENT_SCALAR_COLUMNS,slug:"slug",status:"status",imageKey:"image_key",
     importKey:"import_key",gallery:"gallery_json",sports:"sports_json",healthRisks:"health_risks_json",
     goodFor:"good_for_json",consider:"consider_json",sources:"sources_json"};
