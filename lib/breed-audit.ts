@@ -47,7 +47,7 @@ export function auditBreedRows(rows:BreedAuditRow[]) {
       for(const [key,value] of Object.entries(measurements)){
         if(value==null||value==='')continue;
         const kind=key.startsWith('vyska')?'height':'weight';
-        for(const issue of inspectBreedMeasurement(value,kind,false))add(`fci-${key}:${issue.code}`,String(value));
+        for(const issue of inspectBreedMeasurement(value,kind,{requireUnit:false}))add(`fci-${key}:${issue.code}`,String(value));
       }
     }catch{add('invalid-fci-measurements-json','');}
   }
