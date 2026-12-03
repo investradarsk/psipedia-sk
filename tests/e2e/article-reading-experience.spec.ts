@@ -832,3 +832,19 @@ test("ARTICLE-CARDS-1 approved magazine rows and homepage feature remain respons
   await expect(page.getByRole("heading", { name: "Na túto stopu sme ešte nenarazili" })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1);
 });
+
+test("legacy editorial copy is absent while four sources and the photo credit remain visible", async ({ page }, testInfo) => {
+  await page.goto("/starostlivost/e2e-redakcny-blok-a-kredit");
+  await expect(page.getByRole("heading", { name: "E2E: verejný článok bez pracovných podkladov" })).toBeVisible();
+  await expect(page.getByText("Verejný obsah pred redakčnou sekciou.", { exact: true })).toBeVisible();
+  await expect(page.getByText("Sociálne siete", { exact: true })).toHaveCount(0);
+  await expect(page.locator("main#obsah")).not.toContainText(/Interný návrh obsahu|Druhý interný návrh obsahu|URL článku po publikovaní/i);
+  const bibliography = page.locator("[data-article-sources]");
+  await expect(bibliography).toContainText("4 použité zdroje");
+  await bibliography.locator("summary").click();
+  await expect(bibliography.getByText("Ilustračná fotografia: Kredit zostáva čitateľný.")).toBeVisible();
+  await page.screenshot({
+    fullPage: true,
+    path: `.e2e-artifacts/article-ux-1/editorial-safeguards-${testInfo.project.name}.png`,
+  });
+});
