@@ -137,3 +137,51 @@ test("header search restores focus after Escape and submits the shared query con
   await expect(page).toHaveURL(/\/hladat\?q=veterin%C3%A1r%20v%20Trnave/);
   await expect(page.getByRole("link", { name: /SEARCH E2E Ambulancia 001/ })).toBeVisible();
 });
+
+test("hover does not capture Enter; ArrowUp can select the last suggestion", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(isMobile, "the regression involves a desktop pointer and keyboard");
+  await page.route(/\/api\/public\/search\/suggestions(?:\?|$)/, async (route) => {
+    await route.fulfill({
+      json: {
+        groups: [
+          {
+            id: "sections",
+            label: "Sekcie Psipedie",
+            items: [
+              { href: "/plemena", title: "Testovací návrh plemien", type: "Sekcia" },
+              { href: "/podujatia", title: "Testovací návrh podujatí", type: "Sekcia" },
+            ],
+          },
+        ],
+        total: 2,
+      },
+    });
+  });
+  const trigger = page.getByRole("button", { name: "Otvoriť vyhľadávanie" });
+  const input = page.getByRole("textbox", { name: "Hľadaný výraz" });
+  const last = page.getByRole("option", { name: /Testovací návrh podujatí/ });
+
+  await page.goto("/");
+  await expect(trigger).toHaveAttribute("data-search-ready", "true");
+  await trigger.click();
+  await input.fill("veterinár v Trnave");
+  await last.hover();
+  await expect(last).toHaveAttribute("aria-selected", "false");
+  await expect(input).not.toHaveAttribute("aria-activedescendant", /.+/);
+  await input.press("Enter");
+  await expect(page).toHaveURL(
+    (url) => url.pathname === "/hladat" && url.searchParams.get("q") === "veterinár v Trnave",
+  );
+
+  await expect(trigger).toHaveAttribute("data-search-ready", "true");
+  await trigger.click();
+  await input.fill("skúška");
+  await expect(last).toBeVisible();
+  await input.press("ArrowUp");
+  await expect(last).toHaveAttribute("aria-selected", "true");
+  await input.press("Enter");
+  await expect(page).toHaveURL((url) => url.pathname === "/podujatia");
+});
