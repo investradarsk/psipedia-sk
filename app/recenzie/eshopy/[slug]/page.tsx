@@ -6,6 +6,7 @@ import { Breadcrumbs, PageContainer } from "@/components/page-system";
 import { PublicActionLink } from "@/components/public-visual-system";
 import { ESHOP_RATING_FIELDS } from "@/lib/eshop-rating-domain";
 import { getPublishedEshopBySlug } from "@/lib/eshop-ratings";
+import { buildPageMetadata } from "@/lib/seo";
 import styles from "./eshop-profile.module.css";
 
 export const dynamic = "force-dynamic";
@@ -31,10 +32,11 @@ export async function generateMetadata({
   const { slug } = await params;
   const shop = await getPublishedEshopBySlug(slug).catch(() => null);
   if (!shop) return {};
-  return {
+  return buildPageMetadata({
     title: `${shop.name} – hodnotenia e-shopu`,
     description: `Skúsenosti používateľov Psipedia.sk s e-shopom ${shop.name}. Hodnotenie doručenia, komunikácie, sortimentu, cien a celkovej skúsenosti.`,
-  };
+    path: `/recenzie/eshopy/${encodeURIComponent(shop.slug)}`,
+  });
 }
 
 function profileExcerpt(description: string) {

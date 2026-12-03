@@ -203,3 +203,9 @@ test("public image upload stays private until moderation and 0100 is not created
   assert.match(media, /publishSafeImage/);
   assert.equal(existsSync(new URL("../drizzle/0100_lost_found_public_submission.sql", import.meta.url)), false);
 });
+
+test("public dog-report filter has grammatical accessible names for all scopes", () => {
+  const page = readFileSync(new URL("../components/lost-found-dogs-page.tsx", import.meta.url), "utf8");
+  assert.match(page, /filterLabel = type === "all" \? "Filtrovať všetky hlásenia" : type === "LOST" \? "Filtrovať stratené psy" : "Filtrovať nájdené psy"/);
+  assert.match(page, /<form[^>]+aria-label=\{filterLabel\}/);
+});

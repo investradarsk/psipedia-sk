@@ -141,7 +141,7 @@ export async function LostFoundDogsPage({
     next.delete(key);
     return basePath + (next.size ? "?" + next.toString() : "");
   };
-  const label = type === "all" ? "všetky" : dogReportTypeShortLabel(type).toLowerCase();
+  const filterLabel = type === "all" ? "Filtrovať všetky hlásenia" : type === "LOST" ? "Filtrovať stratené psy" : "Filtrovať nájdené psy";
   const title = type === "all" ? "Stratené a nájdené psy" : type === "LOST" ? "Stratené psy" : "Nájdené psy";
   const intro =
     type === "all"
@@ -253,7 +253,7 @@ export async function LostFoundDogsPage({
                   <form
                     className={styles.filters}
                     method="get"
-                    aria-label={"Filtrovať " + label + " psy"}
+                    aria-label={filterLabel}
                   >
                     <input type="hidden" name="q" value={q} />
                     <div className={styles.field}>

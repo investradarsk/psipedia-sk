@@ -20,3 +20,25 @@ export function publicLocationLabel(
 ): string {
   return [...new Set(values.map((value) => publicLocationValue(value)).filter(Boolean))].join(separator);
 }
+
+/** Event detail only: suppress a separately listed venue or city when the
+ * full address already includes it as a complete comma-separated component. */
+export function publicEventLocationLines(event: {
+  venue?: string | null;
+  address?: string | null;
+  city?: string | null;
+  region?: string | null;
+}) {
+  const venue = publicLocationValue(event.venue);
+  const address = publicLocationValue(event.address);
+  const city = publicLocationValue(event.city, "city");
+  const region = publicLocationValue(event.region, "region");
+  const key = (value: string) => value.trim().replace(/\s+/g, " ").toLocaleLowerCase("sk");
+  const addressParts = new Set(address.split(",").map(key));
+  return [...new Set([
+    addressParts.has(key(venue)) ? "" : venue,
+    address,
+    addressParts.has(key(city)) ? "" : city,
+    region,
+  ].filter(Boolean))];
+}
