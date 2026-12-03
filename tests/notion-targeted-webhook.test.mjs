@@ -7,7 +7,7 @@ import ts from "typescript";
 import { runInNewContext } from "node:vm";
 import { enqueueNotionWebhook, runNotionWebhookInboxSweep } from "../lib/notion-webhook-inbox.ts";
 import {
-  verifyNotionWebhook, metadataOnlyChange, sameSource,
+  verifyNotionWebhook, metadataOnlyChange, sameSource, notionWebhookBotAuthors, UUID, EVENT_TYPES,
 } from "../lib/notion-webhook-contract.ts";
 import {
   sameNotionProperty, selectiveNotionProperties,
@@ -260,4 +260,203 @@ test("internal V4 outbound jobs reuse existing inbox, pause while disabled, and 
   assert.equal(replay.done,1);assert.deepEqual(calls,["old","new"]);
   assert.equal(sqlite.prepare("SELECT status FROM notion_webhook_inbox").get().status,"DONE");
  }finally{sqlite.close();}
+});
+
+const WEBHOOK_SELF_BOT = "01234567-89ab-4cde-8fed-0123456789ab";
+const WEBHOOK_OTHER_BOT = "76543210-89ab-4cde-8fed-0123456789ab";
+const WEBHOOK_TEST_PAGE = "10101010-2222-4333-8444-555555555555";
+const webhookBot = (id = WEBHOOK_SELF_BOT) => ({ id, type: "bot" });
+const webhookEvent = (authors, properties, type = "page.properties_updated") => ({
+  type, authors, entity: { id: WEBHOOK_TEST_PAGE, type: "page" },
+  data: { updated_properties: properties },
+});
+
+test("signed inbox keeps minimal complete bot authors, never truncates an ambiguous event into an echo", async () => {
+  const sqlite = new DatabaseSync(":memory:");
+  try {
+    sqlite.exec(await readFile(new URL("../drizzle/0145_notion_webhook_inbox.sql", import.meta.url), "utf8"));
+    const database = {
+      prepare(sql) {
+        const statement = sqlite.prepare(sql);
+        return { bind(...args) {
+          return {
+            first: async () => statement.get(...args) ?? null,
+            run: async () => ({ success: true, meta: { changes: Number(statement.run(...args).changes) } }),
+          };
+        } };
+      },
+    };
+    const fixtures = [
+      { authors: [{ ...webhookBot(WEBHOOK_SELF_BOT.toUpperCase()), name: "Do not persist", bot: { owner: "Private" } }], want: [webhookBot()] },
+      { authors: [webhookBot(), { id: WEBHOOK_OTHER_BOT, type: "person" }] },
+      { authors: [webhookBot(), null] },
+      { authors: [webhookBot(), { type: "bot", id: "invalid" }] },
+      { authors: [webhookBot(), webhookBot(WEBHOOK_OTHER_BOT)], want: [webhookBot(), webhookBot(WEBHOOK_OTHER_BOT)] },
+      { authors: Array.from({ length: 33 }, () => webhookBot()) },
+      { authors: [webhookBot()], properties: Array.from({ length: 101 }, () => "service-id") },
+      { authors: [webhookBot()], properties: ["service-id", null] },
+      { authors: [webhookBot()], type: "page.created" },
+    ];
+    for (const [index, fixture] of fixtures.entries()) {
+      const event = {
+        ...webhookEvent(fixture.authors, fixture.properties ?? ["service-id"], fixture.type),
+        id: "aaaa1111-bbbb-4ccc-8ddd-" + String(index).padStart(12, "0"),
+      };
+      await enqueueNotionWebhook(database, event, JSON.stringify(event));
+      const { changed_properties_json: raw } = sqlite.prepare(
+        "SELECT changed_properties_json FROM notion_webhook_inbox WHERE event_key=?",
+      ).get(event.id);
+      assert.equal(raw.includes("Do not persist") || raw.includes("Private"), false);
+      assert.deepEqual(JSON.parse(raw).authors, fixture.want);
+    }
+    const seen = new Map();
+    const process = async event => { seen.set(event.id, event.authors); return "processed"; };
+    await runNotionWebhookInboxSweep({ database, process, limit: 8 });
+    await runNotionWebhookInboxSweep({ database, process, limit: 8 });
+    assert.equal(seen.size, fixtures.length);
+    for (const [index, fixture] of fixtures.entries()) {
+      assert.equal(JSON.stringify(seen.get("aaaa1111-bbbb-4ccc-8ddd-" + String(index).padStart(12, "0"))), JSON.stringify(fixture.want));
+    }
+  } finally { sqlite.close(); }
+});
+
+async function loadChoiceEchoDispatch() {
+  const file = await readFile(new URL("../lib/notion-webhook-dispatch.ts", import.meta.url), "utf8");
+  const mapping = JSON.parse(await readFile(new URL("../docs/notion-profile-v4-step-4-mapping.json", import.meta.url), "utf8"));
+  const catalog = mapping.canonicalMappings.filter(
+    field => field.agenda === "directory" && field.adminFieldId.startsWith("directory.serviceChoice."),
+  );
+  const field = catalog.find(field => field.notionPropertyId.includes("%"));
+  assert.ok(field, "fixture needs a canonical encoded Notion property ID");
+  const source = field.dataSourceId;
+  const articleSource = WEBHOOK_OTHER_BOT;
+  const state = {
+    page: { id: WEBHOOK_TEST_PAGE, parent: { data_source_id: source }, profileId: "1914" },
+    me: { object: "user", type: "bot", id: WEBHOOK_SELF_BOT },
+    link: { agenda: "directory", profile_id: 1914, notion_page_id: WEBHOOK_TEST_PAGE },
+    ownReads: 0, pulls: 0, publication: 0, articles: 0, deletions: 0,
+    adminChoice: null,
+  };
+  const ctx = {
+    exports: {}, console,
+    require(specifier) {
+      switch (specifier) {
+        case "@/docs/notion-profile-v4-step-4-mapping.json": return mapping;
+        case "@/lib/notion-profile-v4-sync.mjs": return {};
+        case "@/lib/notion-profile-v4-identity.mjs": return {
+          createIdentityRegistry: () => ({ byPage: async () => state.link }),
+        };
+        case "@/lib/admin-record-lifecycle": return {
+          notionPageIsTombstoned: async () => false,
+          notionRemoteDeletionNeedsReview: async () => { state.deletions++; return true; },
+        };
+        case "@/lib/notion-webhook-contract": return {
+          metadataOnlyChange, notionWebhookBotAuthors, UUID, sameSource, EVENT_TYPES,
+        };
+        case "@/lib/notion-article-sync": return {
+          runNotionArticleSyncSweep: async () => {
+            state.articles++;
+            return { enabled: true, failed: 0, scanned: 1, notionScanned: 1 };
+          },
+        };
+        case "@/lib/notion-facebook-images-sync": return { NOTION_FACEBOOK_IMAGES_SOURCE_ID: "unused" };
+        case "@/lib/notion-sync-shared": return {
+          notionRequest: async (_bindings, path) => {
+            if (path === "/users/me") {
+              state.ownReads++;
+              if (state.me instanceof Error) throw state.me;
+              return state.me;
+            }
+            assert.equal(path, "/pages/" + WEBHOOK_TEST_PAGE);
+            return state.page;
+          },
+          notionRichTextProperty: page => page.profileId,
+          sha256Text: async token => "synthetic-fingerprint:" + token,
+        };
+        case "@/lib/notion-sync-page-ownership": return { notionPageBelongsToDataSource: () => true };
+        case "@/lib/notion-profile-v4-runtime": return {
+          runtime: () => ({
+            hasSource: id => id === source,
+            pullNotion: async () => {
+              state.pulls++;
+              // The old echoed snapshot would restore this already cleared choice.
+              state.adminChoice = "yes";
+              return { updated: 1 };
+            },
+          }),
+        };
+        case "@/lib/notion-profile-v4-publication": return {
+          receiveV4PublicationRequest: async () => { state.publication++; },
+        };
+        default: throw new Error("Unstubbed import " + specifier);
+      }
+    },
+  };
+  runInNewContext(ts.transpileModule(file, {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, esModuleInterop: true },
+  }).outputText, ctx);
+  const bindings = {
+    DB: {}, NOTION_API_TOKEN: "synthetic-token", NOTION_PROFILE_V4_ENABLED: "true",
+    NOTION_WEBHOOK_INBOX_ENABLED: "true", NOTION_ARTICLES_DATA_SOURCE_ID: articleSource,
+  };
+  return { state, bindings, articleSource, field, dispatch: ctx.exports.dispatchNotionPageChange };
+}
+
+test("V4 ignores only a linked Directory service echo from the authenticated bot, preserving a newer clear", async () => {
+  const { state, bindings, field, dispatch } = await loadChoiceEchoDispatch();
+  for (const spelling of [field.notionPropertyId, decodeURIComponent(field.notionPropertyId)]) {
+    assert.equal(await dispatch(webhookEvent([webhookBot()], [spelling]), bindings), "ignored");
+  }
+  assert.equal(state.adminChoice, null);
+  assert.equal(state.pulls, 0);
+  assert.equal(state.publication, 0);
+  assert.equal(state.ownReads, 1, "cache settled authenticated bot identity");
+  state.me = { object: "user", type: "bot", id: WEBHOOK_OTHER_BOT };
+  assert.equal(
+    await dispatch(webhookEvent([webhookBot()], [field.notionPropertyId]), { ...bindings, NOTION_API_TOKEN: "rotated" }),
+    "processed",
+  );
+  assert.equal(state.ownReads, 2, "token rotation must not reuse a different bot identity");
+  assert.equal(state.pulls, 1);
+  assert.equal(state.publication, 1);
+});
+
+test("V4 service echo guard preserves mixed, missing, old, unlinked, non-choice and publication inputs", async () => {
+  const { state, bindings, articleSource, field, dispatch } = await loadChoiceEchoDispatch();
+  const id = field.notionPropertyId;
+  for (const event of [
+    webhookEvent(undefined, [id]),
+    webhookEvent([], [id]),
+    webhookEvent([webhookBot(), null], [id]),
+    webhookEvent([webhookBot(), { id: WEBHOOK_OTHER_BOT, type: "person" }], [id]),
+    webhookEvent([webhookBot(), webhookBot(WEBHOOK_OTHER_BOT)], [id]),
+    webhookEvent([webhookBot(WEBHOOK_OTHER_BOT)], [id]),
+    webhookEvent([webhookBot()], [id, "Naplánovať publikovanie"]),
+    webhookEvent([webhookBot()], [id, "%"]),
+    webhookEvent([webhookBot()], []),
+    webhookEvent([webhookBot()], Array.from({length: 101}, () => id)),
+    webhookEvent([webhookBot()], [id], "page.created"),
+  ]) {
+    assert.equal(await dispatch(event, bindings), "processed");
+  }
+  assert.equal(state.pulls, 11);
+  assert.equal(state.publication, 11);
+  state.link = null;
+  assert.equal(await dispatch(webhookEvent([webhookBot()], [id]), bindings), "processed");
+  state.link = { agenda: "directory", profile_id: 1914, notion_page_id: WEBHOOK_TEST_PAGE };
+  state.page.profileId = "";
+  assert.equal(await dispatch(webhookEvent([webhookBot()], [id]), bindings), "processed");
+  state.page.profileId = "1914";
+  for (const me of [new Error("unavailable"), { object: "user", type: "person", id: WEBHOOK_SELF_BOT },
+    { object: "user", type: "bot", id: "invalid" }, null]) {
+    state.me = me;
+    assert.equal(await dispatch(webhookEvent([webhookBot()], [id]), { ...bindings, NOTION_API_TOKEN: "new-token" }), "processed");
+  }
+  assert.equal(await dispatch(webhookEvent([webhookBot()], [id], "page.deleted"), bindings), "remote-deleted");
+  assert.equal(state.deletions, 1);
+  const before = state.ownReads;
+  state.page.parent.data_source_id = articleSource;
+  assert.equal(await dispatch(webhookEvent([webhookBot()], [id]), bindings), "processed");
+  assert.equal(state.articles, 1);
+  assert.equal(state.ownReads, before, "legacy branches must not look up the V4 bot");
 });
