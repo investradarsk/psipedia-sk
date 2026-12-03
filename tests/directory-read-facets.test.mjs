@@ -2,6 +2,11 @@ import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import { readFileSync } from "node:fs";
 import { readNonemptyD1Page } from "../lib/perf-d1-page-read.ts";
+import {
+  canonicalDirectoryLocation,
+  directoryLocationMatch,
+  directoryLocationOptions,
+} from "../lib/directory-location-aliases.ts";
 import { DIRECTORY_PUBLIC_SOURCE_FACETS, directoryEffectiveDistrictSql } from "../lib/directory-public-source-contract.ts";
 import test from "node:test";
 import { canonicalBreedIdsSql, readCanonicalBreedIds } from "../lib/breed-canonical.ts";
@@ -647,5 +652,78 @@ test("breeding club and station FCI filter follows canonical breed links, includ
     assert.match(form, /breedingCategory \|\| options\.fciGroups\.length > 0/);
   } finally {
     sqlite.close();
+  }
+});
+
+test("verified district aliases share one option, scoped city choices and matching profiles", async () => {
+  const { sqlite, database, close } = fixture(0);
+  try {
+    sqlite.exec(`
+      INSERT INTO directory_profiles (id, status, category, region, district, city) VALUES
+        (11, 'published', 'fyzioterapia', 'Trenčiansky kraj', 'Nové Mesto n.Váhom', 'Kočovce'),
+        (12, 'published', 'fyzioterapia', 'Trenčiansky', 'Nové Mesto nad Váhom', 'Rakoľuby'),
+        (13, 'published', 'fyzioterapia', 'Trenčiansky kraj', 'Trenčín', 'Trenčín'),
+        (14, 'draft', 'fyzioterapia', 'Trenčiansky kraj', 'Nové Mesto nad Váhom', 'Neverejná obec'),
+        (15, 'published', 'treneri', 'Trenčiansky kraj', 'Nové Mesto nad Váhom', 'Bez kategórie');
+    `);
+    const scope = "status = 'published' AND category = ?";
+    for (const value of ["Nové Mesto n.Váhom", "Nové Mesto nad Váhom"]) {
+      assert.equal(canonicalDirectoryLocation("district", value), "Nové Mesto nad Váhom");
+      const facets = await directoryLocationFacetStatement(
+        database,
+        scope,
+        ["fyzioterapia"],
+        "Trenčiansky kraj",
+        value,
+      ).first();
+      assert.deepEqual(
+        directoryLocationOptions("district", parseDirectoryFacetValues(facets.districts)),
+        ["Nové Mesto nad Váhom", "Trenčín"],
+      );
+      assert.deepEqual(parseDirectoryFacetValues(facets.cities), ["Kočovce", "Rakoľuby"]);
+      const match = directoryLocationMatch("district", districtSql, value);
+      const rows = sqlite
+        .prepare(`SELECT id FROM directory_profiles WHERE ${scope} AND ${match.sql} ORDER BY id`)
+        .all("fyzioterapia", ...match.values);
+      assert.deepEqual(
+        rows.map(({ id }) => id),
+        [11, 12],
+      );
+    }
+  } finally {
+    close();
+  }
+});
+
+test("three known Dúbravka spellings match one city without merging neighbors", () => {
+  const { sqlite, close } = fixture(0);
+  try {
+    const variants = ["Bratislava - Dúbravka", "Bratislava – Dúbravka", "Bratislava-Dúbravka"];
+    const nearby = ["Dúbravka", "Bratislava – Karlova Ves", "Bratislava – Dúbravka sever"];
+    const insert = sqlite.prepare(
+      "INSERT INTO directory_profiles (id, status, city) VALUES (?, 'published', ?)",
+    );
+    [...variants, ...nearby].forEach((value, i) => insert.run(i + 11, value));
+    assert.deepEqual(directoryLocationOptions("city", [...variants, ...nearby]), [
+      "Bratislava – Dúbravka",
+      ...nearby,
+    ]);
+    for (const value of variants) {
+      assert.equal(canonicalDirectoryLocation("city", value), "Bratislava – Dúbravka");
+      const match = directoryLocationMatch("city", "city", value);
+      const rows = sqlite
+        .prepare(`SELECT id FROM directory_profiles WHERE ${match.sql} ORDER BY id`)
+        .all(...match.values);
+      assert.deepEqual(
+        rows.map(({ id }) => id),
+        [11, 12, 13],
+      );
+    }
+    const match = directoryLocationMatch("city", "city", "Dúbravka");
+    assert.equal(match.sql, "city = ?");
+    assert.deepEqual(match.values, ["Dúbravka"]);
+    assert.deepEqual(directoryLocationOptions("city", ["Nitra", "Nitra"]), ["Nitra", "Nitra"]);
+  } finally {
+    close();
   }
 });

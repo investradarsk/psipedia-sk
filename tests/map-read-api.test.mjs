@@ -612,3 +612,20 @@ test("PUBLIC-MAPS-1 scoped read is entity-bound, provider-attributed and fails c
     (error) => error instanceof MapGeoUnavailableError,
   );
 });
+
+test("Directory map links retain service pins for both verified district spellings", async () => {
+  const services = [
+    row({ geo_point_id: 11, entity_id: 11, city: "Kočovce", district: "Nové Mesto n.Váhom" }),
+    row({ geo_point_id: 12, entity_id: 12, city: "Rakoľuby", district: "Nové Mesto nad Váhom" }),
+    row({ geo_point_id: 13, entity_id: 13, city: "Trenčín", district: "Trenčín" }),
+  ];
+  for (const district of ["Nové Mesto nad Váhom", "Nové Mesto n.Váhom"]) {
+    const result = await queryPublicMap(
+      parseMapQuery(params({ category: "services", district })),
+      fakeDb({ services }),
+      NOW,
+    );
+    assert.equal(result.mode, "items");
+    assert.deepEqual(result.items.map(({ entityId }) => entityId).sort(), [11, 12]);
+  }
+});

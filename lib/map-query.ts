@@ -3,6 +3,7 @@ import { bratislavaDateKey, eventDateTimeIso } from "./events";
 import { isGeoSchemaAvailable } from "./geo-store";
 import { normalizeDirectorySearchText, sqlNormalizedExpression } from "./directory-store";
 import { directoryPublicFacetSql } from "./directory-public-filters";
+import { canonicalDirectoryLocation } from "./directory-location-aliases.ts";
 import { canonicalPublicServiceWhere } from "./service-catalog-public-service-filter";
 import { directoryCategoryMembershipSql } from "./directory-multi-category";
 import {
@@ -617,8 +618,18 @@ function candidateMatchesQuery(candidate: MapCandidate, query: MapQueryInput, to
   if (query.subcategory && !sameText(candidate.subcategory, query.subcategory) &&
       !(candidate.entityType === "service" && query.canonicalService)) return false;
   if (query.region && !sameText(candidate.region, query.region)) return false;
-  if (query.district && !sameText(candidate.district, query.district)) return false;
-  if (query.city && !sameText(candidate.city, query.city)) return false;
+  // The Directory links here with canonical filter names. For service pins,
+  // keep both the existing normalized comparison and the verified aliases.
+  const matchesLocation = (kind: "district" | "city", value: string) => {
+    const current = candidate[kind];
+    return (
+      sameText(current, value) ||
+      (candidate.entityType === "service" &&
+        sameText(canonicalDirectoryLocation(kind, current), canonicalDirectoryLocation(kind, value)))
+    );
+  };
+  if (query.district && !matchesLocation("district", query.district)) return false;
+  if (query.city && !matchesLocation("city", query.city)) return false;
 
   if (query.eventType && candidate.entityType !== "event") return false;
   if (query.eventType && candidate.subcategory !== query.eventType) return false;
