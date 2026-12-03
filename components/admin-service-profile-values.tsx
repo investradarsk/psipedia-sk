@@ -93,8 +93,8 @@ export function AdminServiceProfileValues({profileId,categories,entries,initialC
     <div className={styles.profileHeading}><div><h2>Služby profilu</h2><p>Zaškrtni služby, ktoré profil poskytuje, a ulož.</p><div className={styles.profileBadges}><EditorStatus label={writeEnabled ? "Úpravy povolené" : "Iba na čítanie"} tone={writeEnabled ? "success" : "warning"}/>{changed.length > 0 && <EditorStatus label={"Neuložené: " + changed.length} tone="warning" />}
     {writeFailed&&<EditorStatus label="Zápis: čiastočne dokončený" tone="danger" />}
     {feedback&&feedback.savedCount>0&&<EditorStatus
-      label={feedback.needsAttention?"Notion: vyžaduje kontrolu":"Notion: potvrdené"}
-      tone={feedback.needsAttention?"warning":"success"} />}</div></div><Link href="/admin/sluzby-pre-psov/katalog">Správa katalógu →</Link></div>
+      label={feedback.needsAttention?"Notion: vyžaduje kontrolu":feedback.unverifiedCount?"Notion: stav neoverený":"Notion: potvrdené"}
+      tone={feedback.needsAttention?"warning":feedback.unverifiedCount?"neutral":"success"} />}</div></div><Link href="/admin/sluzby-pre-psov/katalog">Správa katalógu →</Link></div>
     {error&&<p className={styles.error} role="alert">{error}</p>}
     {!writeEnabled&&<p className={styles.notice}>Kanonické zápisy sú vypnuté. Aktuálne hodnoty môžeš čítať, ale nie meniť.</p>}
     <section className={styles.profileSection} aria-label="Skutočné verejné služby" data-services-v3-public-preview>
