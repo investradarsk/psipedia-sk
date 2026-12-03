@@ -463,7 +463,15 @@ test("dog calculators recalculate, reject invalid inputs and fit small screens",
   await cost.getByLabel("Denná dávka (g)").fill("300");
   await expect(cost.getByRole("status")).toContainText("40,0 dní");
   await cost.getByLabel("Denná dávka (g)").fill("0");
-  await expect(cost.getByRole("status")).toContainText("Doplň platné");
+  await expect(cost.getByRole("status")).toHaveText("Zadaj dennú dávku od 0,1 do 10 000 g.");
+  await cost.getByLabel("Denná dávka (g)").fill("300");
+  await cost.getByLabel("Veľkosť balenia (kg)").fill("0");
+  await expect(cost.getByRole("status")).toHaveText("Zadaj veľkosť balenia od 0,01 do 1 000 kg.");
+  await cost.getByLabel("Veľkosť balenia (kg)").fill("12");
+  await cost.getByLabel("Cena balenia (€)").fill("-1");
+  await expect(cost.getByRole("status")).toHaveText("Zadaj cenu balenia od 0 do 100 000 €.");
+  await cost.getByLabel("Cena balenia (€)").fill("0");
+  await expect(cost.getByRole("status")).toContainText("0,00");
   const energy=tool.locator("#energia");
   await energy.getByLabel("Hmotnosť psa (kg)").fill("16");
   await expect(energy.getByRole("status").first()).toContainText("896 kcal/deň");

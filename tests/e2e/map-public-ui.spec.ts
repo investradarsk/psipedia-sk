@@ -339,7 +339,7 @@ test.describe("MAP-1D desktop", () => {
     await expect(page.getByRole("heading", { level: 2, name: "4 oblasti · 7 výsledkov" })).toBeVisible();
     await expect(page.getByTestId("map-results-guidance")).toContainText("Vyber oblasť v zozname alebo na mape");
     await expect(page.getByTestId("map-cluster-summary")).toContainText("Mapa je zatiaľ v súhrnnom pohľade.");
-    await expect(page.getByTestId("map-cluster-summary")).toContainText("7 výsledkov je zoskupených do 4 oblastí");
+    await expect(page.getByTestId("map-cluster-summary")).toContainText("4 oblasti · 7 výsledkov");
     const groupedCluster = page.getByRole("button", { name: "Priblížiť oblasť s 2 záznamami" }).first();
     await expect(groupedCluster).toBeVisible();
     await page.screenshot({ path: ".e2e-artifacts/map-1d/desktop-clusters.png", fullPage: true });
