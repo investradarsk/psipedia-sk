@@ -105,6 +105,63 @@ test('retry pushes the latest Admin values, then an equal replay does not patch'
  assert.equal(f.patches.length,1);
 });
 
+test('Admin-created lost-and-found page receives a derived title without changing later pushes',async()=>{
+ const source=snapshot.agendas.find(a=>a.agenda==='lost-found');
+ const dogName=field('lost-found.dogName');
+ const titleId=source.properties.find(p=>p.mappingDisposition==='required_derived_title').notionApiPropertyId;
+ const pageId='00000000-0000-0000-0000-000000000033';
+ const reportId=14;
+ for(const [name,type,title] of [['QA Tami','LOST','QA Tami'],[null,'FOUND','Nájdený pes'],[null,'LOST','Stratený pes']]){
+  const row={id:reportId,dog_name:name,type};
+  let remote,linkedPage,postCount=0;
+  const patches=[];
+  const toProperties=props=>Object.fromEntries(Object.entries(props).map(([id,value])=>[id,{id,type:Object.keys(value)[0],...value}]));
+  const db={
+   prepare(sql){assert.match(sql,/SELECT \* FROM "lost_found_dog_reports" WHERE "id"=\?/);return {bind(id){assert.equal(id,reportId);return row;}};},
+   async batch(rows){return rows.map(r=>({results:[{...r}]}));},
+  };
+  const identityRegistry={
+   async byProfile(){return linkedPage;},
+   async link(agenda,id,page){assert.deepEqual([agenda,id,page],['lost-found',reportId,pageId]);linkedPage={notion_page_id:page};},
+  };
+  const request=async(path,method,body)=>{
+   if(path==='/data_sources/'+source.dataSourceId+'/query'){
+    assert.equal(method,'POST');assert.deepEqual(body.filter,{property:source.identityPropertyId,rich_text:{equals:String(reportId)}});
+    return {results:remote?[structuredClone(remote)]:[],has_more:false};
+   }
+   if(path==='/pages'&&method==='POST'){
+    postCount++;
+    assert.deepEqual(body.parent,{type:'data_source_id',data_source_id:source.dataSourceId});
+    assert.deepEqual(body.properties[titleId],{title:[{text:{content:title}}]});
+    assert.deepEqual(body.properties[dogName.notionPropertyId],encodeNotion(dogName,name));
+    remote={id:pageId,parent:body.parent,properties:toProperties(body.properties)};
+   }else{
+    assert.equal(path,'/pages/'+pageId);
+    if(method==='PATCH'){
+     patches.push(body.properties);
+     Object.assign(remote.properties,toProperties(body.properties));
+    }else{
+     assert.ok(!method||method==='GET');
+    }
+   }
+   return structuredClone(remote);
+  };
+  const runtime=createV4Runtime({db,request,identityRegistry,catalog,mapping,snapshot,loadDefinitions:async()=>[]});
+  assert.equal((await runtime.pushAdmin('lost-found',reportId,true)).written,0);
+  assert.equal(postCount,1);
+  assert.deepEqual(patches,[]);
+  row.dog_name='Nové meno';
+  const mapped=mapping.canonicalMappings.filter(m=>m.agenda==='lost-found').map(m=>m.notionPropertyId);
+  assert.equal((await runtime.pushAdmin('lost-found',reportId,true)).written,mapped.length);
+  assert.equal(patches.length,1);
+  assert.deepEqual(Object.keys(patches[0]).sort(),mapped.sort());
+  assert.deepEqual(patches[0][dogName.notionPropertyId],encodeNotion(dogName,row.dog_name));
+  assert.ok(!Object.hasOwn(patches[0],titleId));
+  assert.equal(postCount,1);
+  assert.deepEqual(remote.properties[titleId].title,[{text:{content:title}}]);
+ }
+});
+
 test('V4 deletion resolves exact identities in all eight agendas and rejects ambiguous or foreign pages',async()=>{
  const pageId='00000000-0000-0000-0000-000000000003';
  for(const source of snapshot.agendas){
