@@ -334,6 +334,33 @@ test('publication request needs explicit Admin approval; edited term and rejecti
  }finally{sqlite.exec('ROLLBACK TO v4_publication; RELEASE v4_publication');sqlite.close();}
 });
 
+test('due V4 execution invokes the canonical Directory publisher without changing the perex',async()=>{
+ const {createIdentityRegistry}=await import('../lib/notion-profile-v4-identity.mjs');
+ const {processV4Publication}=await import('../lib/notion-profile-v4-publish.ts');
+ const sqlite=localDatabase(),db=port(sqlite);
+ sqlite.exec('SAVEPOINT v4_publication_execution');
+ try{
+  fixture(sqlite);
+  const pageId='00000000-0000-0000-0000-000000000058';
+  const binding={DB:db,NOTION_PROFILE_V4_ENABLED:'true'};
+  const job={version:4,agenda:'directory',id:ID,pageId,actor:'admin@example.test',
+   scheduledAt:new Date(Date.now()+3600_000).toISOString()};
+  const read=()=>sqlite.prepare('SELECT status,excerpt FROM directory_profiles WHERE id=?').get(ID);
+  const before=read();
+  assert.equal(before.status,'draft');
+  assert.equal(await processV4Publication(binding,job),'deferred');
+  assert.deepEqual(read(),before);
+  const due={...job,scheduledAt:new Date(Date.now()-1000).toISOString()};
+  assert.equal(await processV4Publication(binding,due),'ignored');
+  assert.deepEqual(read(),before);
+  await createIdentityRegistry(db).link('directory',ID,pageId);
+  assert.equal(await processV4Publication(binding,due),'processed');
+  assert.equal(read().status,'published');
+  assert.equal(read().excerpt,before.excerpt);
+  assert.ok(sqlite.prepare("SELECT 1 FROM notion_webhook_inbox WHERE event_key LIKE 'v4-admin:%'").get());
+ }finally{sqlite.exec('ROLLBACK TO v4_publication_execution; RELEASE v4_publication_execution');sqlite.close();}
+});
+
 test('manual Admin retry recovers an enqueue failure without changing the saved profile or resetting ambiguous create receipts',async()=>{
  const {requeueV4AdminProfile}=await import('../lib/notion-profile-v4-requeue.ts');
  const {createIdentityRegistry}=await import('../lib/notion-profile-v4-identity.mjs');

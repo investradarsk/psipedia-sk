@@ -34,19 +34,23 @@ if (!worker.default || typeof worker.default.fetch !== "function") {
   throw new Error("dist/server/index.js must have an ESM default export with fetch(request, env, ctx)");
 }
 
-// The scheduled V4 handler is emitted into its own chunk. A dynamic import
-// redirected to the Worker entry loses the internal Admin store exports.
+// These scheduled V4 chunks call the existing canonical Admin operations.
+// A dynamic import redirected to the Worker entry loses those exports.
 const assets = join(dirname(workerPath), "assets");
-const v4Runtime = (await readdir(assets)).filter(name => /^notion-profile-v4-runtime-[\w-]+\.js$/.test(name));
-if (v4Runtime.length !== 1) {
-  throw new Error("Expected one prepared Notion V4 runtime chunk");
-}
-const runtimePath = join(assets, v4Runtime[0]);
-const runtime = await readFile(runtimePath, "utf8");
-const backToEntry = relative(dirname(runtimePath), resolve(workerPath));
-for (const [, specifier] of runtime.matchAll(/\bimport\s*\(\s*["']([^"']+)["']/g)) {
-  if (specifier === backToEntry) {
-    throw new Error("Prepared Notion V4 runtime dynamically imports the Worker entry instead of an Admin store");
+const files = await readdir(assets);
+for (const kind of ["runtime", "publish"]) {
+  const pattern = new RegExp(`^notion-profile-v4-${kind}-[\\w-]+\\.js$`);
+  const chunks = files.filter(name => pattern.test(name));
+  if (chunks.length !== 1) {
+    throw new Error(`Expected one prepared Notion V4 ${kind} chunk`);
+  }
+  const chunkPath = join(assets, chunks[0]);
+  const source = await readFile(chunkPath, "utf8");
+  const backToEntry = relative(dirname(chunkPath), resolve(workerPath));
+  for (const [, specifier] of source.matchAll(/\bimport\s*\(\s*["']([^"']+)["']/g)) {
+    if (specifier === backToEntry) {
+      throw new Error(`Prepared Notion V4 ${kind} dynamically imports the Worker entry instead of an Admin store`);
+    }
   }
 }
 NODE
