@@ -8,6 +8,8 @@ export type NotionWebhookEvent = {
   timestamp?: string;
   type?: string;
   subscription_id?: string;
+  /** Signed provider input. Treat missing or malformed authors as ambiguous. */
+  authors?: unknown;
   entity?: { id?: string; type?: string; entity_type?: string };
   data?: { updated_properties?: string[] };
 };
@@ -15,6 +17,26 @@ export type NotionWebhookEvent = {
 export type WebhookPageProperties = { properties?: Record<string, unknown> };
 export const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 export const EVENT_TYPES = new Set(["page.created", "page.properties_updated", "page.content_updated", "page.deleted"]);
+type NotionBotAuthor = { id: string; type: "bot" };
+
+/** Keep only complete bot-only candidates. Never filter/truncate an ambiguous
+ * author or property list into an apparently safe self-authored event. */
+export function notionWebhookBotAuthors(type: unknown, authors: unknown, properties: unknown): NotionBotAuthor[] | undefined {
+  if (type !== "page.properties_updated" || !Array.isArray(authors) ||
+      !authors.length || authors.length > 32 || !Array.isArray(properties) ||
+      !properties.length || properties.length > 100) return undefined;
+  for (const property of properties) {
+    if (typeof property !== "string" || !property.length || property.length > 128) return undefined;
+  }
+  const clean: NotionBotAuthor[] = [];
+  for (const author of authors) {
+    if (!author || typeof author !== "object" || Array.isArray(author) ||
+        author.type !== "bot" || typeof author.id !== "string" || !UUID.test(author.id)) return undefined;
+    clean.push({ id: author.id.toLowerCase(), type: "bot" });
+  }
+  return clean;
+}
+
 const SYNC_ONLY = new Set([
   "Sync stav", "Sync chyba", "Sync hash", "Posledný sync",
   "Psipedia ID", "URL Psipedia",
