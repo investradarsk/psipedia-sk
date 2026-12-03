@@ -170,12 +170,14 @@ test("nested media folders accept uploads and selected photos from their parent"
 
   await page.goto("/admin/media", { waitUntil: "domcontentloaded" });
   const library = page.getByRole("region", { name: "Knižnica médií" });
-  await expect(library.getByRole("button", { name: "Nahrať fotografie" })).toHaveAttribute(
+  await expect(library.getByRole("button", { name: "Nahrať fotografie", exact: true })).toHaveAttribute(
     "aria-disabled",
     "false",
   );
   const mobileNav = library.getByRole("button", { name: "Knižnica a galérie" });
-  if (await mobileNav.isVisible()) await mobileNav.click();
+  if ((await mobileNav.isVisible()) && (await mobileNav.getAttribute("aria-expanded")) === "false") {
+    await mobileNav.click();
+  }
   await library.getByRole("button", { name: /^Články/ }).click();
 
   for (const name of ["Príbeh", "Facebook"]) {
@@ -201,7 +203,7 @@ test("nested media folders accept uploads and selected photos from their parent"
     .getByRole("button", { name: /^Facebook/ })
     .click();
   await expect(first).toBeVisible();
-  await expect(library.getByRole("button", { name: "Nahrať fotografie" })).toHaveAttribute(
+  await expect(library.getByRole("button", { name: "Nahrať fotografie", exact: true })).toHaveAttribute(
     "aria-disabled",
     "false",
   );
