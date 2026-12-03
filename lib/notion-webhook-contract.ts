@@ -10,6 +10,8 @@ export type NotionWebhookEvent = {
   subscription_id?: string;
   /** Signed provider input. Treat missing or malformed authors as ambiguous. */
   authors?: unknown;
+  /** Internal inbox provenance, never set from a provider payload. */
+  completeProperties?: true;
   entity?: { id?: string; type?: string; entity_type?: string };
   data?: { updated_properties?: string[] };
 };
