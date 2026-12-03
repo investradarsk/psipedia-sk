@@ -105,6 +105,7 @@ export function AdminBreedEditor({ breed, initialReview=null, returnHref = "/adm
     consider:breed?.consider.join("\n")??"",editorial:breed?.editorial??{},sports:breed?.sports??[],relatedBreedIds:breed?.relatedBreedIds??[],relatedArticleIds:breed?.relatedArticleIds??[],directoryProfileIds:breed?.directoryProfileIds??[],sources:breed?.sources?.length?breed.sources:[{...emptySource}],accent:"forest",seo:breed?.seo??{},
   });
   const baseFormRef=useRef(form);
+  const introValueReaderRef=useRef<(() => string) | null>(null);
   const [dirty,setDirty]=useState(false);
   const allowNavigationRef=useRef(false);
   const formEditRevisionRef = useRef(0);
@@ -223,7 +224,9 @@ export function AdminBreedEditor({ breed, initialReview=null, returnHref = "/adm
       return;
     }
     const submittedRevision = formEditRevisionRef.current;
-    const submittedForm={...form,status};
+    // Lexical can commit the final edit before React delivers onChange.
+    // Reuse the current hero text for dirty-path detection and the payload.
+    const submittedForm={...form,intro:introValueReaderRef.current?.()??form.intro,status};
     const changedFieldKeys=breedAdminDirtyPaths(baseFormRef.current,submittedForm);
     if (changedFieldKeys.includes("children") && !changedFieldKeys.includes("family"))
       changedFieldKeys.push("family");
@@ -234,7 +237,7 @@ export function AdminBreedEditor({ breed, initialReview=null, returnHref = "/adm
     try{
       const response=await fetch(breed?`/api/admin/breeds/${breed.id}`:"/api/admin/breeds",{
         method:breed?"PUT":"POST",headers:{"content-type":"application/json"},
-        body:JSON.stringify({...form,fciNumber:form.fciNumber?Number(form.fciNumber):null,validStandardDate:form.validStandardDate||null,importKey:form.importKey||null,status,family:form.children,healthRisks:lines(form.healthRisks),goodFor:lines(form.goodFor),consider:lines(form.consider),sources:form.sources.filter((item)=>item.label.trim()||item.url.trim()),...(breed?{expectedUpdatedAt,changedFieldKeys,expectedControlledRevision:controlledRevision,controlledChanges:submittedControlled}:{})})
+        body:JSON.stringify({...submittedForm,fciNumber:form.fciNumber?Number(form.fciNumber):null,validStandardDate:form.validStandardDate||null,importKey:form.importKey||null,status,family:form.children,healthRisks:lines(form.healthRisks),goodFor:lines(form.goodFor),consider:lines(form.consider),sources:form.sources.filter((item)=>item.label.trim()||item.url.trim()),...(breed?{expectedUpdatedAt,changedFieldKeys,expectedControlledRevision:controlledRevision,controlledChanges:submittedControlled}:{})})
       });
       const data=await response.json() as {breed?:ManagedBreed;error?:string;rejectedDirtyFields?:string[];review?:{reviewed:boolean;reviewedAt:string}|null;controlled?:BreedControlledResponse|null};
       if(!response.ok||!data.breed)throw new Error(data.error||"Plemeno sa nepodarilo uložiť.");
@@ -459,7 +462,7 @@ export function AdminBreedEditor({ breed, initialReview=null, returnHref = "/adm
       <div className="admin-form-card">
         <div className={styles.heading} data-admin-profile-heading><div><h2>01 · O plemene</h2><p>Štyri samostatné texty: úvod, prehľad, charakter a história.</p></div></div>
         <label className="admin-field"><span>Názov plemena</span><input required value={form.name} onChange={e=>changeName(e.target.value)}/></label>
-        <label className="admin-field"><span>Krátky úvod v hero (2–4 vety)</span><AdminLexicalTextField rows={3} value={form.intro} onChange={next=>change("intro",next)} ariaLabel="Krátky úvod v hero (2–4 vety)" /></label>
+        <label className="admin-field"><span>Krátky úvod v hero (2–4 vety)</span><AdminLexicalTextField rows={3} value={form.intro} valueReaderRef={introValueReaderRef} onChange={next=>change("intro",next)} ariaLabel="Krátky úvod v hero (2–4 vety)" /></label>
         <label className="admin-field"><span>Prehľad plemena</span><AdminLexicalTextField rows={5} value={form.editorial.overview??""} onChange={next=>updateEditorial("overview",next)} ariaLabel="Prehľad plemena" /></label>
         <label className="admin-field"><span>Povaha a temperament</span><AdminLexicalTextField rows={5} value={form.character} onChange={next=>change("character",next)} ariaLabel="Povaha" /></label>
         <label className="admin-field"><span>História a pôvod plemena</span><AdminLexicalTextField rows={5} value={form.history} onChange={next=>change("history",next)} ariaLabel="História" /></label>
