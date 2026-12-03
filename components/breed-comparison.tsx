@@ -70,9 +70,24 @@ function BreedHeading({ breed }: { breed: BreedComparisonItem }) {
   );
 }
 
-export function BreedComparison({ breeds }: { breeds: BreedComparisonItem[] }) {
-  const [firstSlug, setFirstSlug] = useState(breeds[0]?.slug ?? "");
-  const [secondSlug, setSecondSlug] = useState(breeds[2]?.slug ?? breeds[1]?.slug ?? "");
+export function BreedComparison({
+  breeds,
+  first: requestedFirst,
+  second: requestedSecond,
+}: {
+  breeds: BreedComparisonItem[];
+  first?: string;
+  second?: string;
+}) {
+  const [[firstSlug, secondSlug], setSlugs] = useState<[string, string]>(() => {
+    const linkedFirst = breeds.find((breed) => breed.slug === requestedFirst);
+    const linkedSecond = breeds.find((breed) => breed.slug === requestedSecond);
+    const first = linkedFirst ?? breeds.find((breed) => breed !== linkedSecond) ?? breeds[0];
+    const second = [linkedSecond, breeds[2], breeds[1], breeds[0]].find(
+      (breed) => breed && breed !== first,
+    ) ?? first;
+    return [first?.slug ?? "", second?.slug ?? ""];
+  });
 
   const first = useMemo(
     () => breeds.find((breed) => breed.slug === firstSlug) ?? breeds[0],
@@ -102,9 +117,18 @@ export function BreedComparison({ breeds }: { breeds: BreedComparisonItem[] }) {
     { label: "Srsť", first: first.coat, second: second.coat },
   ];
 
-  function swapBreeds() {
-    setFirstSlug(secondSlug);
-    setSecondSlug(firstSlug);
+  function selectBreeds(nextFirst: string, nextSecond: string) {
+    if (
+      nextFirst === nextSecond ||
+      !breeds.some((breed) => breed.slug === nextFirst) ||
+      !breeds.some((breed) => breed.slug === nextSecond)
+    ) return;
+
+    setSlugs([nextFirst, nextSecond]);
+    const url = new URL(window.location.href);
+    url.searchParams.set("prve", nextFirst);
+    url.searchParams.set("druhe", nextSecond);
+    window.history.replaceState(window.history.state, "", url);
   }
 
   return (
@@ -115,7 +139,7 @@ export function BreedComparison({ breeds }: { breeds: BreedComparisonItem[] }) {
           <PublicSelect
             appearance="context"
             value={firstSlug}
-            onChange={(event) => setFirstSlug(event.target.value)}
+            onChange={(event) => selectBreeds(event.target.value, secondSlug)}
           >
             {breeds.map((breed) => (
               <option key={breed.slug} value={breed.slug} disabled={breed.slug === secondSlug}>
@@ -127,7 +151,7 @@ export function BreedComparison({ breeds }: { breeds: BreedComparisonItem[] }) {
         <button
           type="button"
           className="compare-swap"
-          onClick={swapBreeds}
+          onClick={() => selectBreeds(secondSlug, firstSlug)}
           aria-label="Vymeniť poradie plemien"
           title="Vymeniť poradie"
         >
@@ -138,7 +162,7 @@ export function BreedComparison({ breeds }: { breeds: BreedComparisonItem[] }) {
           <PublicSelect
             appearance="context"
             value={secondSlug}
-            onChange={(event) => setSecondSlug(event.target.value)}
+            onChange={(event) => selectBreeds(firstSlug, event.target.value)}
           >
             {breeds.map((breed) => (
               <option key={breed.slug} value={breed.slug} disabled={breed.slug === firstSlug}>
