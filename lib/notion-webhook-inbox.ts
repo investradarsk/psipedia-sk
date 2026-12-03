@@ -1,4 +1,4 @@
-import { UUID, type NotionWebhookEvent } from "./notion-webhook-contract.ts";
+import { notionWebhookBotAuthors, UUID, type NotionWebhookEvent } from "./notion-webhook-contract.ts";
 
 const MAX_ATTEMPTS = 12;
 const CLAIM_SECONDS = 600;
@@ -47,6 +47,7 @@ export async function enqueueNotionWebhook(
   // Versioned envelope retains signed event provenance without a new schema.
   // Old queued arrays remain readable; never attach this time to a later GET value.
   const envelope = { version: 2, properties: changed,
+    authors: notionWebhookBotAuthors(event.type, event.authors, event.data?.updated_properties),
     id: event.id && UUID.test(event.id) ? event.id : undefined,
     timestamp: typeof event.timestamp === "string" && event.timestamp.length <= 64 &&
       Number.isFinite(Date.parse(event.timestamp)) ? event.timestamp : undefined,
@@ -111,13 +112,14 @@ export async function runNotionWebhookInboxSweep(input: {
         });
       }else{
       const envelope = stored && typeof stored === "object" && !Array.isArray(stored)
-        ? stored as { version?: number; properties?: unknown; id?: string; timestamp?: string; subscriptionId?: string } : null;
+        ? stored as { version?: number; properties?: unknown; authors?: unknown; id?: string; timestamp?: string; subscriptionId?: string } : null;
       const changed = Array.isArray(stored) ? stored : envelope?.version === 2 ? envelope.properties : [];
       const event: NotionWebhookEvent = {
         id: envelope?.version === 2 ? envelope.id : UUID.test(row.event_key) ? row.event_key : undefined,
         timestamp: envelope?.version === 2 ? envelope.timestamp : undefined,
         subscription_id: envelope?.version === 2 ? envelope.subscriptionId : undefined,
         type: row.event_type,
+        authors: envelope?.version === 2 ? notionWebhookBotAuthors(row.event_type, envelope.authors, changed) : undefined,
         entity: { id: row.page_id, type: "page" },
         data: { updated_properties: Array.isArray(changed) ? changed : [] },
       };
