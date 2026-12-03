@@ -66,13 +66,16 @@ export async function enqueueNotionWebhook(
   const key = event.id && UUID.test(event.id) ? event.id.toLowerCase()
     : "sha256-" + [...new Uint8Array(await crypto.subtle.digest("SHA-256",
       new TextEncoder().encode(rawBody)))].map(n => n.toString(16).padStart(2, "0")).join("");
-  const changed = Array.isArray(event.data?.updated_properties)
-    ? event.data.updated_properties.filter((id): id is string =>
+  const supplied = event.data?.updated_properties;
+  const changed = Array.isArray(supplied)
+    ? supplied.filter((id): id is string =>
         typeof id === "string" && id.length <= 128).slice(0, 100)
     : [];
   // Versioned envelope retains signed event provenance without a new schema.
   // Old queued arrays remain readable; never attach this time to a later GET value.
   const envelope = { version: 2, properties: changed,
+    completeProperties: event.type === "page.properties_updated" && Array.isArray(supplied) && supplied.length > 0 &&
+      supplied.length === changed.length && changed.every(id => id.length > 0) ? true : undefined,
     authors: notionWebhookBotAuthors(event.type, event.authors, event.data?.updated_properties),
     choiceAuthorDiagnostic: collectChoiceAuthorShape && event.type === "page.properties_updated"
       ? choiceAuthorDiagnostic(event.authors) : undefined,
@@ -140,7 +143,7 @@ export async function runNotionWebhookInboxSweep(input: {
         });
       }else{
       const envelope = stored && typeof stored === "object" && !Array.isArray(stored)
-        ? stored as { version?: number; properties?: unknown; authors?: unknown; id?: string; timestamp?: string; subscriptionId?: string } : null;
+        ? stored as { version?: number; properties?: unknown; completeProperties?: true; authors?: unknown; id?: string; timestamp?: string; subscriptionId?: string } : null;
       const changed = Array.isArray(stored) ? stored : envelope?.version === 2 ? envelope.properties : [];
       const event: NotionWebhookEvent = {
         id: envelope?.version === 2 ? envelope.id : UUID.test(row.event_key) ? row.event_key : undefined,
@@ -148,6 +151,7 @@ export async function runNotionWebhookInboxSweep(input: {
         subscription_id: envelope?.version === 2 ? envelope.subscriptionId : undefined,
         type: row.event_type,
         authors: envelope?.version === 2 ? notionWebhookBotAuthors(row.event_type, envelope.authors, changed) : undefined,
+        completeProperties: envelope?.version === 2 && envelope.completeProperties === true ? true : undefined,
         entity: { id: row.page_id, type: "page" },
         data: { updated_properties: Array.isArray(changed) ? changed : [] },
       };

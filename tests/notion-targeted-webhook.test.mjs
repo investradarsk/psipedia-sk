@@ -129,7 +129,7 @@ test("durable Notion receipts deduplicate by event ID and store no values", asyn
   assert.ok(statements.every(s => s.sql.includes("ON CONFLICT(event_key) DO NOTHING")));
   assert.equal(statements[0].args[0], statements[1].args[0]);
   assert.equal(statements[0].args[0], event.id);
-  assert.deepEqual(JSON.parse(statements[0].args[3]), {version:2,properties:["Phone","abc123"],id:event.id});
+  assert.deepEqual(JSON.parse(statements[0].args[3]), {version:2,properties:["Phone","abc123"],completeProperties:true,id:event.id});
   assert.equal(JSON.stringify(statements).includes("0900"), false);
 });
 
@@ -308,14 +308,16 @@ test("signed inbox keeps minimal complete bot authors, never truncates an ambigu
       ).get(event.id);
       assert.equal(raw.includes("Do not persist") || raw.includes("Private"), false);
       assert.deepEqual(JSON.parse(raw).authors, fixture.want);
+      assert.equal(JSON.parse(raw).completeProperties, index >= 6 ? undefined : true);
     }
     const seen = new Map();
-    const process = async event => { seen.set(event.id, event.authors); return "processed"; };
+    const process = async event => { seen.set(event.id, { authors: event.authors, complete: event.completeProperties }); return "processed"; };
     await runNotionWebhookInboxSweep({ database, process, limit: 8 });
     await runNotionWebhookInboxSweep({ database, process, limit: 8 });
     assert.equal(seen.size, fixtures.length);
     for (const [index, fixture] of fixtures.entries()) {
-      assert.equal(JSON.stringify(seen.get("aaaa1111-bbbb-4ccc-8ddd-" + String(index).padStart(12, "0"))), JSON.stringify(fixture.want));
+      assert.equal(JSON.stringify(seen.get("aaaa1111-bbbb-4ccc-8ddd-" + String(index).padStart(12, "0")).authors), JSON.stringify(fixture.want));
+      assert.equal(seen.get("aaaa1111-bbbb-4ccc-8ddd-" + String(index).padStart(12, "0")).complete, index >= 6 ? undefined : true);
     }
   } finally { sqlite.close(); }
 });
@@ -377,7 +379,8 @@ async function loadChoiceEchoDispatch() {
         case "@/lib/notion-profile-v4-runtime": return {
           runtime: () => ({
             hasSource: id => id === source,
-            pullNotion: async () => {
+            pullNotion: async (_page, _event, _mark, choiceProperties) => {
+              state.choiceProperties = choiceProperties;
               state.pulls++;
               // The old echoed snapshot would restore this already cleared choice.
               state.adminChoice = "yes";
@@ -506,4 +509,19 @@ test("author diagnostics are eligible only for a complete seeded choice property
   assert.equal(hasChoiceProperties([field.notionPropertyId, null]), false);
   assert.equal(hasChoiceProperties(Array.from({ length: 101 }, () => field.notionPropertyId)), false);
   assert.equal(hasChoiceProperties([]), false);
+});
+
+test("V4 applies signed complete Directory choice events without narrowing mixed, legacy or malformed receipts", async () => {
+  const { state, bindings, field, dispatch } = await loadChoiceEchoDispatch();
+  const person = { type: "person", id: WEBHOOK_OTHER_BOT };
+  const id = field.notionPropertyId;
+  for (const [properties, complete, expected] of [
+    [[id], true, [id]], [[id, "scheduled-property"], true, undefined],
+    [[id], undefined, undefined], [["%"], true, undefined], [[], true, undefined],
+  ]) {
+    assert.equal(await dispatch({ ...webhookEvent([person], properties), completeProperties: complete }, bindings), "processed");
+    assert.deepEqual(state.choiceProperties, expected);
+  }
+  assert.equal(state.publication, 5);
+  assert.equal(state.ownReads, 0);
 });

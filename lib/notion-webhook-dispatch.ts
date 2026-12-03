@@ -128,7 +128,11 @@ export async function dispatchNotionPageChange(event: WebhookEvent, bindings: We
     let phase="notion_identity", field:string|undefined;
     const mark=(nextPhase:string,nextField?:string)=>{phase=nextPhase;field=nextField;};
     try {
-      const result=await v4.pullNotion(page,event,mark);
+      const changed = event.data?.updated_properties;
+      const choiceProperties = event.type === "page.properties_updated" && event.completeProperties === true &&
+        sameSource(sourceId, directoryChoiceSource) && hasOnlyCanonicalDirectoryChoiceProperties(changed)
+        ? changed : undefined;
+      const result=await v4.pullNotion(page,event,mark,choiceProperties);
       if (!result || ("ignored" in result && result.ignored)) return "ignored";
       mark("publication_request");
       await (await import("@/lib/notion-profile-v4-publication")).receiveV4PublicationRequest(bindings.DB,page);

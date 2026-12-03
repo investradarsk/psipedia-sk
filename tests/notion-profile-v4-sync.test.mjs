@@ -223,3 +223,52 @@ test('inbound TypeError diagnostics disclose only fixed method names and source 
  hidden.stack="TypeError: "+hidden.message+"\n    at fromProvider (https://private.example/profile:12:34)";
  assert.deepEqual(v4InboundCallDetails(hidden),{});
 });
+
+test('verified Directory choice receipt applies its current value without restoring an unrelated Admin clear',async()=>{
+ const source=snapshot.agendas.find(a=>a.agenda==='directory');
+ const pageId='00000000-0000-0000-0000-000000000033';
+ const [touched,cleared]=contract.filter(m=>m.field.optionId&&m.field.categories?.includes('veterinari'));
+ const category=field('directory.category'),additional=field('directory.additionalCategories');
+ const prop=(m,v)=>({id:m.notionPropertyId,type:m.actualType,...encodeNotion(m,v)});
+ const page={id:pageId,parent:{type:'data_source_id',data_source_id:source.dataSourceId},properties:{
+  identity:{id:source.identityPropertyId,type:'rich_text',rich_text:[{plain_text:'14'}]},
+  category:prop(category,'veterinari'),additional:prop(additional,[]),
+  choice:prop(touched,'no'),unrelated:prop(cleared,'yes'),
+ }};
+ const stale={...page,properties:{...page.properties,choice:prop(touched,'yes')}};
+ const rows={directory_profiles:[{id:14,category:'veterinari'}],service_profile_option_choices:[]};
+ const writes=[];
+ const db={prepare(sql){return {all:async()=>({results:[]}),bind:id=>({sql,id})};},batch:async statements=>
+  statements.map(({sql,id})=>({results:rows[/FROM "([^"]+)"/.exec(sql)[1]]?.filter(r=>(r.id??r.profile_id)===id)??[]}))};
+ const runtime=createV4Runtime({db,catalog,mapping,snapshot,defaultHelpActionLabel:()=>'',loadDefinitions:async()=>
+  [touched,cleared].map(m=>({id:m.field.optionId,categories:['veterinari']})),
+  request:async(path,method)=>{
+   assert.equal(path,'/data_sources/'+source.dataSourceId+'/query');assert.equal(method,'POST');
+   return {results:[page],has_more:false};
+  },
+  writeAdminFields:async(agenda,id,updates)=>{
+   assert.equal(agenda,'directory');assert.equal(id,14);
+   writes.push(updates.map(x=>[x.mapping.adminFieldId,x.value]));
+   for(const {mapping,value} of updates){
+    const optionId=mapping.field.optionId;
+    rows.service_profile_option_choices=rows.service_profile_option_choices.filter(r=>r.option_id!==optionId);
+    if(value!==null)rows.service_profile_option_choices.push({profile_id:14,option_id:optionId,choice:value});
+   }
+  }
+ });
+ const event={type:'page.properties_updated',authors:[{type:'person'}]};
+ for(const spelling of [touched.notionPropertyId,propertyId(touched.notionPropertyId)]){
+  rows.service_profile_option_choices=[];
+  assert.deepEqual(await runtime.pullNotion(stale,event,undefined,[spelling]),{written:1});
+  assert.deepEqual(writes.at(-1),[[touched.adminFieldId,'no']]);
+ }
+ page.properties.choice=prop(touched,null);
+ assert.deepEqual(await runtime.pullNotion(stale,event,undefined,[touched.notionPropertyId]),{written:1});
+ assert.deepEqual(writes.at(-1),[[touched.adminFieldId,null]]);
+ assert.deepEqual(rows.service_profile_option_choices,[]);
+ assert.deepEqual(await runtime.pullNotion(stale,event,undefined,[touched.notionPropertyId]),{written:0});
+ // Without proven scope the existing full path validates unrelated mapped fields
+ // before writing, so this intentionally incomplete fixture must fail.
+ await assert.rejects(runtime.pullNotion(stale,event),/V4_PROPERTY_MISSING:directory\./);
+ assert.equal(writes.length,3);
+});
