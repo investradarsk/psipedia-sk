@@ -13,6 +13,7 @@ export type ServiceChoiceSyncFeedback=Readonly<{
   confirmedCount:number;
   unchangedCount:number;
   pendingCount:number;
+  unverifiedCount:number;
   unlinkedCount:number;
   disabledCount:number;
   needsAttention:boolean;
@@ -20,16 +21,16 @@ export type ServiceChoiceSyncFeedback=Readonly<{
 }>;
 
 export function summarizeServiceChoiceSync(outcomes:readonly ServiceChoiceSyncOutcome[]):ServiceChoiceSyncFeedback{
-  let confirmedCount=0,unchangedCount=0,pendingCount=0,unlinkedCount=0,disabledCount=0;
+  let confirmedCount=0,unchangedCount=0,pendingCount=0,unverifiedCount=0,unlinkedCount=0,disabledCount=0;
   for(const outcome of outcomes){
-    // Missing fields from a stale or partial API response are not proof of sync.
-    const state=outcome.notionFieldSync??"pending";
-    switch(state){
+    // A D1-only response does not tell us whether Notion is pending or synced.
+    switch(outcome.notionFieldSync){
       case "synced":confirmedCount++;break;
       case "unchanged":unchangedCount++;break;
       case "unlinked":unlinkedCount++;break;
       case "disabled":disabledCount++;break;
-      default:pendingCount++;
+      case "pending":pendingCount++;break;
+      default:unverifiedCount++;
     }
   }
   const savedCount=outcomes.length;
@@ -37,12 +38,13 @@ export function summarizeServiceChoiceSync(outcomes:readonly ServiceChoiceSyncOu
   if(confirmedCount)notices.push(`potvrdené ${confirmedCount}`);
   if(unchangedCount)notices.push(`overené bez zmeny ${unchangedCount}`);
   if(pendingCount)notices.push(`čaká na kontrolu ${pendingCount}`);
+  if(unverifiedCount)notices.push(`stav neoverený ${unverifiedCount}`);
   if(unlinkedCount)notices.push(`bez prepojenia ${unlinkedCount}`);
   if(disabledCount)notices.push(`synchronizácia vypnutá ${disabledCount}`);
   const warnings=[...new Set(outcomes.map(x=>x.warning).filter((x):x is string=>typeof x==="string"&&x.trim().length>0))];
   const needsAttention=pendingCount>0||unlinkedCount>0||disabledCount>0||warnings.length>0;
   return {
-    savedCount,confirmedCount,unchangedCount,pendingCount,unlinkedCount,disabledCount,needsAttention,
+    savedCount,confirmedCount,unchangedCount,pendingCount,unverifiedCount,unlinkedCount,disabledCount,needsAttention,
     message:`V Psipedii uložené: ${savedCount}. ${savedCount?`Notion: ${notices.join(", ")}.`:""}`
       +(warnings.length?` ${warnings.join(" ")}`:"")
       +(needsAttention?" Skontroluj prepojenie alebo stav synchronizácie v Notione.":""),
