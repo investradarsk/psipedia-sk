@@ -171,8 +171,17 @@ function addLocationWhere(
   if (location.level === "city") {
     const city = normalizePortalSearch(location.city);
     const citySql = normalizedSql(fields.city);
-    bindings.push(city, `${city} %`);
-    alternatives.push(`${citySql} = ?`, `${citySql} LIKE ?`);
+    bindings.push(city);
+    alternatives.push(`${citySql} = ?`);
+    // Bratislava and Košice can be stored with a city-district suffix.
+    if (!parsed.exactCityFilter || city === "bratislava" || city === "kosice") {
+      bindings.push(`${city} %`);
+      alternatives.push(`${citySql} LIKE ?`);
+    }
+    if (parsed.exactCityFilter) {
+      clauses.push(`(${alternatives.join(" OR ")})`);
+      return;
+    }
   }
   if ((location.level === "city" || location.level === "district") && location.district && fields.district) {
     bindings.push(normalizePortalSearch(location.district));

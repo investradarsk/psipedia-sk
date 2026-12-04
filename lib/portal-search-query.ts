@@ -79,6 +79,7 @@ export type ParsedPortalSearchQuery = {
   eventType: PortalSearchEventType | null;
   entityIntent: PortalSearchEntityIntent;
   location: PortalSearchLocation | null;
+  exactCityFilter?: boolean;
 };
 
 export type PortalSearchFilterOverrides = {
@@ -410,6 +411,7 @@ export function applyPortalSearchFilterOverrides(
     eventType,
     entityIntent,
     location,
+    exactCityFilter: overrides.locationProvided ? location?.level === "city" : parsed.exactCityFilter,
   };
 }
 
