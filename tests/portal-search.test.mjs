@@ -215,6 +215,21 @@ test("recognized entity type scopes server queries while clearing it restores cr
   assert.ok(cleared.some((spec) => /FROM managed_articles a/.test(spec.sql)));
 });
 
+test("explicit city filters do not include district or regional matches", () => {
+  const query = "veterinár Zlaté Moravce";
+  const where = (location) => buildPortalSearchQuerySpecsForTest(query, 24, location === undefined
+    ? {}
+    : { locationProvided: true, location })[0].sql.split("WHERE p.status")[1].split("ORDER BY")[0];
+
+  assert.match(where(), /p\.district[\s\S]*p\.region/);
+  const city = where("Zlaté Moravce");
+  assert.match(city, /p\.city[\s\S]* = \?/);
+  assert.doesNotMatch(city, /p\.district|p\.region| LIKE /);
+  assert.match(where("mesto:Bratislava"), /p\.city[\s\S]* = \? OR [\s\S]* LIKE \?/);
+  assert.doesNotMatch(where("mesto:Bratislava"), /p\.district|p\.region/);
+  assert.doesNotMatch(where(""), /p\.city|p\.district|p\.region/);
+});
+
 test("URL-filtered query specs keep SEARCH-1 SQL, binding and visibility caps", () => {
   const specs = buildPortalSearchQuerySpecsForTest(
     "pohotovosť",
