@@ -35,6 +35,35 @@ test('whole profile is validated before any Admin save',async()=>{
  f.edit(b,'Changed');f.remote[a.notionPropertyId]={title:[]};
  await assert.rejects(f.pull());assert.equal(f.writes.length,0);
 });
+test('lost-and-found date-only last seen can be repaired from an exact Admin instant',async()=>{
+ const lastSeen=field('lost-found.lastSeenDateTime'),eventDate=field('lost-found.eventDate');
+ const fields=[eventDate,lastSeen],f=fixture(fields,{[eventDate.adminFieldId]:'2026-11-29',[lastSeen.adminFieldId]:null});
+ f.edit(eventDate,'2026-12-01');
+ const invalid={date:{start:'2026-11-30',end:null,time_zone:null}};
+ f.remote[lastSeen.notionPropertyId]=invalid;
+ // Notion must not invent a time or commit a partial profile.
+ await assert.rejects(f.pull(),/INVALID_DATETIME/);
+ assert.equal(f.writes.length,0);
+ assert.equal(f.admin[eventDate.adminFieldId],'2026-11-29');
+ // Missing Admin timestamp is not authorization to erase a date.
+ await assert.rejects(f.push(),/INVALID_DATETIME/);
+ assert.equal(f.patches.length,0);
+ assert.deepEqual(f.remote[lastSeen.notionPropertyId],invalid);
+ f.admin[eventDate.adminFieldId]='2026-12-01';
+ f.admin[lastSeen.adminFieldId]='2026-11-30T15:15:00+01:00';
+ assert.equal((await f.push()).written,2);
+ assert.deepEqual(f.remote[eventDate.notionPropertyId],{date:{start:'2026-12-01'}});
+ assert.deepEqual(f.remote[lastSeen.notionPropertyId],{date:{start:'2026-11-30T14:15:00.000Z'}});
+ assert.equal((await f.push()).written,0);
+ assert.equal((await f.pull()).written,0);
+ // A valid zoned Notion edit and a deliberate clear still round-trip.
+ f.edit(lastSeen,'2026-12-01T04:30:00+01:00');
+ assert.equal((await f.pull()).written,2);
+ assert.equal(f.admin[lastSeen.adminFieldId],'2026-12-01T03:30:00.000Z');
+ f.admin[lastSeen.adminFieldId]=null;
+ assert.equal((await f.push()).written,2);
+ assert.deepEqual(f.remote[lastSeen.notionPropertyId],{date:null});
+});
 function sqlitePort(){
  const sqlite=new DatabaseSync(':memory:');
  const db={prepare(sql){const stmt=sqlite.prepare(sql);const make=args=>({
