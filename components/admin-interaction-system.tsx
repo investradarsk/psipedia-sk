@@ -235,6 +235,7 @@ export function AdminDestructiveConfirmDialog({
   cancelLabel = "Zrušiť",
   confirmVariant = "destructive",
   pending = false,
+  error,
   onCancel,
   onConfirm,
 }: {
@@ -247,6 +248,7 @@ export function AdminDestructiveConfirmDialog({
   cancelLabel?: string;
   confirmVariant?: "primary" | "destructive";
   pending?: boolean;
+  error?: string;
   onCancel: () => void;
   onConfirm: () => void;
 }) {
@@ -273,6 +275,11 @@ export function AdminDestructiveConfirmDialog({
       <p className={styles.impactSummary}>
         Táto akcia ovplyvní <strong>{affectedCount}</strong> {affectedLabel}.
       </p>
+      {error !== undefined && (
+        <div role="alert">
+          {error && <p className="admin-flash admin-flash--error">{error}</p>}
+        </div>
+      )}
     </AdminModalDialog>
   );
 }
