@@ -10,6 +10,7 @@ export type BulkSelectionMode = (typeof BULK_SELECTION_MODES)[number];
 export type BulkSkipReason =
   | "already-target-state"
   | "record-no-longer-exists"
+  | "article-perex-too-short"
   | "invalid-lifecycle"
   | "record-changed-since-snapshot";
 
@@ -17,6 +18,7 @@ export type BulkResolvedRecord = {
   id: string;
   status: string;
   updatedAt: string | null;
+  excerpt?: string;
 };
 
 export type BulkEligibility = {
