@@ -19,7 +19,8 @@ function unmodifiedClick(event: MouseEvent) {
   return event.button === 0 && !event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey;
 }
 
-export function AdminNotificationPreview({ label, children }: { label: string; children: ReactNode }) {
+export function AdminNotificationPreview({ icon, children }: { icon: ReactNode; children: ReactNode }) {
+  const labelId = useId();
   const panelId = useId();
   const headingId = useId();
   const trigger = useRef<HTMLAnchorElement>(null);
@@ -89,11 +90,12 @@ export function AdminNotificationPreview({ label, children }: { label: string; c
   return (
     <>
       <Link ref={trigger} href="/admin/operations" prefetch={false}
-        className={shell.notificationLink} aria-label={label} title="Otvoriť upozornenia"
+        className={shell.notificationLink} aria-labelledby={labelId} title="Otvoriť upozornenia"
         data-testid="admin-notification-bell" data-admin-notification-ready={hydrated ? "true" : undefined}
         aria-controls={open ? panelId : undefined} aria-haspopup={hydrated ? "dialog" : undefined}
         aria-expanded={hydrated ? open : undefined} onClick={openPanel}>
-        {children}
+        {icon}
+        <span id={labelId}>{children}</span>
       </Link>
       {open && <dialog ref={panel} id={panelId} aria-labelledby={headingId} className={styles.panel}
         onClose={() => { setOpen(false); trigger.current?.focus(); }} onClick={outsideClick}>

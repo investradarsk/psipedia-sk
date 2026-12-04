@@ -35,7 +35,7 @@ test("alerts center, shared bell and four inbox views are accessible and respons
   const bell = page.getByTestId("admin-notification-bell");
   await expect(bell).toBeVisible();
   await expect(bell).toHaveAttribute("href", "/admin/operations");
-  await expect(bell).toHaveAttribute("aria-label", /^Upozornenia:/);
+  await expect(bell).toHaveAccessibleName(/^Upozornenia:/);
   const bellBox = await bell.boundingBox();
   expect(bellBox?.width ?? 0).toBeGreaterThanOrEqual(44);
   expect(bellBox?.height ?? 0).toBeGreaterThanOrEqual(44);
@@ -131,7 +131,7 @@ test("Attention pagination reaches items beyond the former source cap and ignore
   const initialResultText = await resultStatus.textContent();
   const initialResultCount = Number(initialResultText?.match(/Nájdené(?: v dostupných zdrojoch)?:\s*(\d+)/)?.[1] ?? 0);
   expect(initialResultCount).toBeGreaterThan(50);
-  const initialBellLabel = await page.getByTestId("admin-notification-bell").getAttribute("aria-label");
+  const initialBellLabel = await page.getByTestId("admin-notification-bell").locator("[data-admin-notification-label]").textContent();
   const initialBellCount = Number(initialBellLabel?.match(/(\d+)/)?.[1] ?? 0);
   expect(initialBellCount).toBeGreaterThanOrEqual(initialResultCount);
 
@@ -179,7 +179,7 @@ test("Attention pagination reaches items beyond the former source cap and ignore
   const resolvedResultText = await page.getByRole("status").filter({ hasText: "Nájdené" }).textContent();
   const resolvedResultCount = Number(resolvedResultText?.match(/Nájdené(?: v dostupných zdrojoch)?:\s*(\d+)/)?.[1] ?? -1);
   expect(resolvedResultCount).toBe(initialResultCount - 1);
-  const resolvedBellLabel = await page.getByTestId("admin-notification-bell").getAttribute("aria-label");
+  const resolvedBellLabel = await page.getByTestId("admin-notification-bell").locator("[data-admin-notification-label]").textContent();
   const resolvedBellCount = Number(resolvedBellLabel?.match(/(\d+)/)?.[1] ?? -1);
   expect(resolvedBellCount).toBe(initialBellCount - 1);
 

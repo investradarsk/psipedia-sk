@@ -20,22 +20,11 @@ function BellIcon() {
   );
 }
 
-function AdminNotificationBellPending() {
-  // Keep the bell actionable while the current (never cached) D1 count streams in.
-  return (
-    <Link
-      href="/admin/operations"
-      className={styles.notificationLink}
-      aria-label="Upozornenia: načítava sa počet neprečítaných upozornení"
-      title="Otvoriť upozornenia"
-      data-testid="admin-notification-bell"
-    >
-      <BellIcon />
-    </Link>
-  );
+function AdminNotificationCountPending() {
+  return <span data-admin-notification-label className={styles.notificationLabel}>Upozornenia: načítava sa počet neprečítaných upozornení</span>;
 }
 
-async function AdminNotificationBell({
+async function AdminNotificationCount({
   count, partial = false, summaryPromise,
 }: {
   count?: number;
@@ -65,10 +54,10 @@ async function AdminNotificationBell({
     : incomplete ? "!" : null;
 
   return (
-    <AdminNotificationPreview label={label}>
-      <BellIcon />
+    <>
+      <span data-admin-notification-label className={styles.notificationLabel}>{label}</span>
       {badge && <span className={styles.badge} aria-hidden="true">{badge}</span>}
-    </AdminNotificationPreview>
+    </>
   );
 }
 
@@ -126,9 +115,12 @@ export function AdminShell({
                 <AdminQuickNavigation />
                 <AdminTourButton />
                 <Link href="/" className={styles.backToWeb} aria-label="Návrat na Psipedia.sk">↗ <span>Späť na web</span></Link>
-                <Suspense fallback={<AdminNotificationBellPending />}>
-                  <AdminNotificationBell count={attentionCount} partial={attentionCountPartial} summaryPromise={attentionSummaryPromise} />
-                </Suspense>
+                {/* Keep the interactive bell in the stable shell. Only its count streams. */}
+                <AdminNotificationPreview icon={<BellIcon />}>
+                  <Suspense fallback={<AdminNotificationCountPending />}>
+                    <AdminNotificationCount count={attentionCount} partial={attentionCountPartial} summaryPromise={attentionSummaryPromise} />
+                  </Suspense>
+                </AdminNotificationPreview>
                 <div className={`admin-account ${styles.account}`}>
                   <span><small>Prihlásený používateľ</small><strong>{user.displayName}</strong></span>
                   <a href={chatGPTSignOutPath("/", user.authProvider)} aria-label="Odhlásiť">
