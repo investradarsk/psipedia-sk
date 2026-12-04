@@ -18,9 +18,9 @@ export function articleBulkEligibility(action: BulkAction, record: BulkResolvedR
     return { eligible: false, reason: "invalid-lifecycle" };
   }
   if (action === "publish") {
-    return record.status === "published"
-      ? { eligible: false, reason: "already-target-state" }
-      : { eligible: true };
+    if (record.status === "published") return { eligible: false, reason: "already-target-state" };
+    if ((record.excerpt?.trim().length ?? 0) < 20) return { eligible: false, reason: "article-perex-too-short" };
+    return { eligible: true };
   }
   return record.status === "draft"
     ? { eligible: false, reason: "already-target-state" }
@@ -32,13 +32,14 @@ export async function resolveArticleExplicit(
   ids: readonly number[],
 ): Promise<BulkResolvedRecord[]> {
   if (!ids.length) return [];
-  const result = await database.prepare(`SELECT id, status, updated_at
+  const result = await database.prepare(`SELECT id, status, updated_at, excerpt
     FROM managed_articles WHERE id IN (SELECT CAST(value AS INTEGER) FROM json_each(?)) ORDER BY id`)
-    .bind(JSON.stringify(ids)).all<{ id: number; status: string; updated_at: string | null }>();
+    .bind(JSON.stringify(ids)).all<{ id: number; status: string; updated_at: string | null; excerpt: string }>();
   return result.results.map((row) => ({
     id: String(row.id),
     status: row.status,
     updatedAt: row.updated_at,
+    excerpt: row.excerpt,
   }));
 }
 

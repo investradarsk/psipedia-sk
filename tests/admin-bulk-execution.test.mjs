@@ -9,13 +9,14 @@ import {
 import { articleBulkEligibility } from "../lib/admin-bulk/article-adapter.ts";
 import { runArticleBulkExecution } from "../lib/admin-bulk/execution.ts";
 
+const validExcerpt = "Platný testovací perex článku.";
 const future = "2099-01-01T00:00:00.000Z";
 
 function makeDatabase({ articles, action = "publish", captured = articles, failIds = [], raceIds = [] }) {
   const articleMap = new Map(articles.map((article) => [article.id, { ...article }]));
   const capturedItems = materializeBulkSelection(
     captured.map((article) => String(article.id)),
-    captured.map((article) => ({ id: String(article.id), status: article.status, updatedAt: article.updated_at })),
+    captured.map((article) => ({ id: String(article.id), status: article.status, updatedAt: article.updated_at, excerpt: article.excerpt ?? validExcerpt })),
     (record) => articleBulkEligibility(action, record),
   );
   const fail = new Set(failIds);
@@ -56,7 +57,7 @@ function makeDatabase({ articles, action = "publish", captured = articles, failI
             const ids = sql.includes("json_each(?)") ? JSON.parse(values[0]).map(Number) : values.map(Number);
             return { results: ids.flatMap((id) => {
               const article = articleMap.get(id);
-              return article ? [{ id, status: article.status, updated_at: article.updated_at }] : [];
+              return article ? [{ id, status: article.status, updated_at: article.updated_at, excerpt: article.excerpt ?? validExcerpt }] : [];
             }) };
           }
           return { results: [] };
@@ -127,12 +128,24 @@ test("execution parser accepts article explicit and directory explicit/all-match
 });
 
 test("canonical eligibility handles draft/published/scheduled target states", () => {
-  assert.equal(articleBulkEligibility("publish", { id: "1", status: "draft", updatedAt: "v1" }).eligible, true);
-  assert.equal(articleBulkEligibility("publish", { id: "1", status: "scheduled", updatedAt: "v1" }).eligible, true);
+  assert.equal(articleBulkEligibility("publish", { id: "1", status: "draft", updatedAt: "v1", excerpt: validExcerpt }).eligible, true);
+  assert.equal(articleBulkEligibility("publish", { id: "1", status: "scheduled", updatedAt: "v1", excerpt: validExcerpt }).eligible, true);
   assert.deepEqual(articleBulkEligibility("publish", { id: "1", status: "published", updatedAt: "v1" }), { eligible: false, reason: "already-target-state" });
   assert.equal(articleBulkEligibility("move-to-draft", { id: "1", status: "published", updatedAt: "v1" }).eligible, true);
   assert.equal(articleBulkEligibility("move-to-draft", { id: "1", status: "scheduled", updatedAt: "v1" }).eligible, true);
   assert.deepEqual(articleBulkEligibility("move-to-draft", { id: "1", status: "draft", updatedAt: "v1" }), { eligible: false, reason: "already-target-state" });
+});
+
+test("bulk publish leaves a draft with an empty perex unpublished", async () => {
+  const { database, articleMap } = makeDatabase({ articles: [
+    { id: 1, status: "draft", updated_at: "v1", excerpt: "  " },
+    { id: 2, status: "draft", updated_at: "v2", excerpt: validExcerpt },
+  ] });
+  const result = await runArticleBulkExecution(database, "actor-1", "admin@example.test",
+    executionPayload("publish", [1, 2]), new Date("2026-09-17T07:30:00.000Z"));
+  assert.deepEqual(result.skipped, [{ id: 1, reason: "article-perex-too-short" }]);
+  assert.equal(articleMap.get(1).status, "draft");
+  assert.equal(articleMap.get(2).status, "published");
 });
 
 test("publishes eligible draft and scheduled records, skips already-published deterministically", async () => {

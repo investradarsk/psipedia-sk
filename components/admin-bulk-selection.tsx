@@ -17,7 +17,7 @@ export type AdminBulkSelectionState =
   | { mode: "explicit"; ids: number[] }
   | { mode: "all-matching" };
 
-type SkipReason = "already-target-state" | "record-no-longer-exists" | "invalid-lifecycle" | "record-changed-since-snapshot";
+type SkipReason = "already-target-state" | "record-no-longer-exists" | "article-perex-too-short" | "invalid-lifecycle" | "record-changed-since-snapshot";
 
 type PreflightResult = {
   snapshot: {
@@ -48,6 +48,7 @@ type ExecutionResult = {
 const skipLabels: Record<SkipReason, string> = {
   "already-target-state": "už sú v cieľovom stave",
   "record-no-longer-exists": "záznam už neexistuje",
+  "article-perex-too-short": "perex musí mať aspoň 20 znakov",
   "invalid-lifecycle": "aktuálny stav neumožňuje túto zmenu",
   "record-changed-since-snapshot": "záznam sa od kontroly zmenil",
 };
