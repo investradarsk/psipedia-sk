@@ -294,7 +294,7 @@ export function AdminMediaLibrary(){
           <button type="button" onClick={()=>{setMime("");setShape("");setFrom("");setTo("");resetPage();}}>Zrušiť filtre</button>
         </div>}
         <div className={styles.viewbar}><div className={styles.toolbar}><button type="button" disabled={disabled||!visibleItems.length} onClick={()=>setSelected(visibleItems.slice(0,48).map(i=>i.object_key))}>Vybrať (max. 48)</button>
-        {active&&!archived&&!duplicates&&<button type="button" aria-pressed={reordering} disabled={disabled||!!q||!!filterCount||reviewOnly} onClick={()=>{setSort("");setOffset(0);setReordering(v=>!v);setSelected([]);setRevision(v=>v+1);setLoading(true);}}><GripVertical size={17}/> {reordering?"Ukončiť zoradenie":"Upraviť poradie"}</button>}
+        {active&&!archived&&!duplicates&&<button type="button" aria-pressed={reordering} disabled={disabled||!!q||!!filterCount||reviewOnly||(!reordering&&data.total<2)} onClick={()=>{setSort("");setOffset(0);setReordering(v=>!v);setSelected([]);setRevision(v=>v+1);setLoading(true);}}><GripVertical size={17}/> {reordering?"Ukončiť zoradenie":"Upraviť poradie"}</button>}
         <button type="button" disabled={disabled||reviewOnly||!visibleItems.some(i=>!auditResults[i.object_key])} onClick={()=>void auditSelected(visibleItems.filter(i=>!auditResults[i.object_key]).slice(0,8).map(i=>i.object_key))}>Overiť ďalších 8</button>
         <button type="button" disabled={disabled||visibleItems.length<2} onClick={()=>void compareSimilar()}>Porovnať podobnosť (48)</button>
         <button type="button" aria-pressed={reviewOnly} disabled={busy||!Object.values(auditResults).includes("unused")} onClick={()=>{setReviewOnly(v=>!v);setSelected([]);}}>Nepoužívané kandidáty</button></div>
