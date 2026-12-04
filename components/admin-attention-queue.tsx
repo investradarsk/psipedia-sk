@@ -117,7 +117,7 @@ export function AdminAttentionQueue({
         {inboxViews.map((view) => (
           <Link key={view.value} href={queueHref({ ...filters, view: view.value })}
             aria-current={currentView === view.value ? "page" : undefined}>
-            {view.label} · {page.availability === "UNAVAILABLE" ? "—" : view.count}
+            {view.label} · {page.availability === "UNAVAILABLE" ? "—" : page.availability === "PARTIAL" ? `${view.count}+` : view.count}
           </Link>
         ))}
         <Link href={queueHref({ ...filters, view: "all" })} aria-current={currentView === "all" ? "page" : undefined}>Všetko</Link>
