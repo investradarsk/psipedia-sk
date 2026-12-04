@@ -180,11 +180,14 @@ test("nested media folders accept uploads and selected photos from their parent"
   }
   await library.getByRole("button", { name: /^Články/ }).click();
 
+  const reorder = library.getByRole("button", { name: "Upraviť poradie", exact: true });
   for (const name of ["Príbeh", "Facebook"]) {
     await library.getByRole("button", { name: "Nový priečinok" }).click();
     await library.getByLabel("Názov priečinka").fill(name);
     await library.getByRole("button", { name: "Vytvoriť priečinok" }).click();
     await expect(library.getByRole("heading", { name, exact: true })).toBeVisible();
+    await expect(library.getByRole("heading", { name: "Žiadne fotografie", exact: true })).toBeVisible();
+    await expect(reorder).toBeDisabled();
   }
   const path = library.getByRole("navigation", { name: "Cesta k priečinku" });
   await expect(path).toContainText("Príbeh");
@@ -203,6 +206,7 @@ test("nested media folders accept uploads and selected photos from their parent"
     .getByRole("button", { name: /^Facebook/ })
     .click();
   await expect(first).toBeVisible();
+  await expect(reorder).toBeDisabled();
   await expect(library.getByRole("button", { name: "Nahrať fotografie", exact: true })).toHaveAttribute(
     "aria-disabled",
     "false",
@@ -215,6 +219,11 @@ test("nested media folders accept uploads and selected photos from their parent"
   await expect(
     library.getByRole("button", { name: "Vybrať Nová fotka", exact: true }),
   ).toBeVisible();
+  await expect(reorder).toBeEnabled();
+  await reorder.click();
+  await expect(library.getByRole("button", { name: "Ukončiť zoradenie", exact: true })).toBeEnabled();
+  await library.getByRole("button", { name: "Ukončiť zoradenie", exact: true }).click();
+  await expect(reorder).toBeEnabled();
   await page.screenshot({ path: info.outputPath("media-subfolders.png"), fullPage: true });
   expect(writes).toEqual([
     { action: "create-gallery", name: "Príbeh", parentId: "articles" },
