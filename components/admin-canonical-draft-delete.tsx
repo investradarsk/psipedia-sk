@@ -43,7 +43,6 @@ export function AdminCanonicalDraftDelete({
     <section className="admin-form-card" data-canonical-draft-delete>
       <h2>Odstránenie konceptu</h2>
       <p>Permanentne odstráni iba tento rozpracovaný canonical koncept. Publikované záznamy týmto spôsobom vymazať nemožno.</p>
-      {error && <p className="admin-flash admin-flash--error" role="alert">{error}</p>}
       <AdminActionButton variant="destructive" onClick={() => { setError(""); setOpen(true); }}>
         Vymazať koncept
       </AdminActionButton>
@@ -55,8 +54,12 @@ export function AdminCanonicalDraftDelete({
         affectedLabel="koncept"
         confirmLabel="Vymazať koncept"
         pending={pending}
+        error={error}
         onCancel={() => {
-          if (!pending) setOpen(false);
+          if (!pending) {
+            setError("");
+            setOpen(false);
+          }
         }}
         onConfirm={() => void confirmDelete()}
       />
