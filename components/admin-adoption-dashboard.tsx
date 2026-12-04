@@ -69,6 +69,8 @@ export function AdminAdoptionDashboard({ result, filters, reviewedIds = [], bulk
     filters.region,
     filters.locality,
   ].filter(Boolean).length;
+  const advancedToggleLabel = (advancedFiltersOpen ? "Skryť filtre" : "Ďalšie filtre")
+    + (advancedActiveCount > 0 ? ` (${advancedActiveCount})` : "");
   function clearAdvancedHref(query = filters.q) {
     return adminHref(filters, { q: query, status: "", freshness: "all", breed: "", region: "", locality: "", page: 1 });
   }
@@ -120,9 +122,8 @@ export function AdminAdoptionDashboard({ result, filters, reviewedIds = [], bulk
       <input ref={searchInput} data-admin-list-search name="q" defaultValue={filters.q} aria-label="Vyhľadávanie" placeholder="Meno, organizácia, mesto…" />
       <div className={styles.advancedFilterActions}>
         <button type="button" className={styles.advancedToggle} data-admin-list-toggle aria-controls="admin-adoption-advanced-filters"
-          aria-expanded={advancedFiltersOpen} onClick={() => setAdvancedFiltersOpen(open => !open)}>
-          {advancedFiltersOpen ? "Skryť filtre" : "Ďalšie filtre"}
-          {advancedActiveCount > 0 ? ` (${advancedActiveCount})` : null}
+          aria-label={advancedToggleLabel} aria-expanded={advancedFiltersOpen} onClick={() => setAdvancedFiltersOpen(open => !open)}>
+          {advancedToggleLabel}
         </button>
         {advancedActiveCount > 0 && (
           <Link className={styles.clearAdvancedFilters} href={clearAdvancedHref()} prefetch={false}
