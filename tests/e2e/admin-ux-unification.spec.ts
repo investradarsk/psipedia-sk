@@ -442,3 +442,24 @@ for (const width of [1440, 1024, 390, 320]) {
     await noOverflow(page);
   });
 }
+
+
+test("mobile adoption filters show hidden constraints and clear them without losing typed search", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const params = new URLSearchParams({ q: "Brezno", region: "Banskobystrický kraj", breed: "labrador", sort: "name-asc" });
+  await page.goto("/admin/adopcie?" + params.toString());
+  const form = page.getByRole("search", { name: "Filtrovať adopcie" });
+  const toggle = form.getByRole("button", { name: "Ďalšie filtre (2)", exact: true });
+  const search = form.getByRole("textbox", { name: "Vyhľadávanie" });
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
+  await expect(form.getByLabel("Kraj", { exact: true })).toBeHidden();
+  await expect(search).toHaveValue("Brezno");
+  await expect(page.locator("[data-admin-sidebar]")).toHaveAttribute("data-admin-hydrated", "true");
+  await search.fill("Brezno a okolie");
+  await form.getByRole("link", { name: "Vyčistiť rozšírené filtre" }).click();
+  await expect.poll(() => Object.fromEntries(new URL(page.url()).searchParams)).toEqual({ q: "Brezno a okolie", sort: "name-asc" });
+  await expect(search).toHaveValue("Brezno a okolie");
+  await expect(form.getByRole("link", { name: "Vyčistiť rozšírené filtre" })).toHaveCount(0);
+  await expect(form.getByRole("button", { name: "Ďalšie filtre", exact: true })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(391);
+});
