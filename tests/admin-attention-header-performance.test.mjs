@@ -188,3 +188,12 @@ test("shared admin shell streams independently of a slow attention summary", () 
   assert.match(shell, /data-testid="admin-notification-bell"/g);
   assert.doesNotMatch(shell.match(/function AdminNotificationBellPending\(\) \{([\s\S]*?)\n\}/)?.[1] ?? "", /loadExactAdminAttentionSummary/);
 });
+
+test("live bell preview is authenticated, bounded and fetched only after opening", () => {
+  const route = readFileSync(new URL("../app/api/admin/attention/preview/route.ts", import.meta.url), "utf8");
+  const panel = readFileSync(new URL("../components/admin-notification-preview.tsx", import.meta.url), "utf8");
+  assert.match(route, /if \(!user\) return unauthorizedAdminResponse\(\);[\s\S]*loadAdminAttentionPage\(\{ filters: \{ view \}, pageSize: 6 \}\)/);
+  assert.match(route, /"Cache-Control": "private, no-store"/);
+  assert.doesNotMatch(route, /export async function (?:POST|PATCH|DELETE)|item\.metadata|item\.sourceUrl|item\.reason/);
+  assert.match(panel, /if \(!open\) return;[\s\S]*fetch\(/);
+});
