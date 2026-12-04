@@ -8,7 +8,6 @@ import { AdminStickyMetrics } from "./admin-sticky-metrics";
 import { AdminHomeBrandLink } from "./admin-home-brand-link";
 import { AdminQuickNavigation } from "./admin-quick-navigation";
 import { AdminTourButton } from "./admin-tour-button";
-import { AdminNotificationPreview } from "./admin-notification-preview";
 import { PawMark } from "./icons";
 import styles from "./admin-shell.module.css";
 
@@ -20,11 +19,22 @@ function BellIcon() {
   );
 }
 
-function AdminNotificationCountPending() {
-  return <span data-admin-notification-label className={styles.notificationLabel}>Upozornenia: načítava sa počet neprečítaných upozornení</span>;
+function AdminNotificationBellPending() {
+  // Keep the bell actionable while the current (never cached) D1 count streams in.
+  return (
+    <Link
+      href="/admin/operations"
+      className={styles.notificationLink}
+      aria-label="Upozornenia: načítava sa počet neprečítaných upozornení"
+      title="Otvoriť upozornenia"
+      data-testid="admin-notification-bell"
+    >
+      <BellIcon />
+    </Link>
+  );
 }
 
-async function AdminNotificationCount({
+async function AdminNotificationBell({
   count, partial = false, summaryPromise,
 }: {
   count?: number;
@@ -54,10 +64,16 @@ async function AdminNotificationCount({
     : incomplete ? "!" : null;
 
   return (
-    <>
-      <span data-admin-notification-label className={styles.notificationLabel}>{label}</span>
+    <Link
+      href="/admin/operations"
+      className={styles.notificationLink}
+      aria-label={label}
+      title="Otvoriť upozornenia"
+      data-testid="admin-notification-bell"
+    >
+      <BellIcon />
       {badge && <span className={styles.badge} aria-hidden="true">{badge}</span>}
-    </>
+    </Link>
   );
 }
 
@@ -115,12 +131,9 @@ export function AdminShell({
                 <AdminQuickNavigation />
                 <AdminTourButton />
                 <Link href="/" className={styles.backToWeb} aria-label="Návrat na Psipedia.sk">↗ <span>Späť na web</span></Link>
-                {/* Keep the interactive bell in the stable shell. Only its count streams. */}
-                <AdminNotificationPreview icon={<BellIcon />}>
-                  <Suspense fallback={<AdminNotificationCountPending />}>
-                    <AdminNotificationCount count={attentionCount} partial={attentionCountPartial} summaryPromise={attentionSummaryPromise} />
-                  </Suspense>
-                </AdminNotificationPreview>
+                <Suspense fallback={<AdminNotificationBellPending />}>
+                  <AdminNotificationBell count={attentionCount} partial={attentionCountPartial} summaryPromise={attentionSummaryPromise} />
+                </Suspense>
                 <div className={`admin-account ${styles.account}`}>
                   <span><small>Prihlásený používateľ</small><strong>{user.displayName}</strong></span>
                   <a href={chatGPTSignOutPath("/", user.authProvider)} aria-label="Odhlásiť">

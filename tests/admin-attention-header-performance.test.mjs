@@ -178,15 +178,15 @@ test("requests run concurrently, without global caching or stale counts", async 
 test("shared admin shell streams independently of a slow attention summary", () => {
   const shell = readFileSync(new URL("../components/admin-shell.tsx", import.meta.url), "utf8");
   assert.match(shell, /import \{ Suspense, type ReactNode \} from "react"/);
-  assert.match(shell, /<AdminNotificationPreview icon=\{<BellIcon \/>\}>\s*<Suspense fallback=\{<AdminNotificationCountPending \/>\}>\s*<AdminNotificationCount count=\{attentionCount\} partial=\{attentionCountPartial\} summaryPromise=\{attentionSummaryPromise\} \/>\s*<\/Suspense>\s*<\/AdminNotificationPreview>/);
-  assert.match(shell, /Upozornenia: načítava sa počet neprečítaných upozornení/);
-  assert.match(shell, /function AdminNotificationCountPending\(\) \{/);
+  assert.match(shell, /<Suspense fallback=\{<AdminNotificationBellPending \/>\}>\s*<AdminNotificationBell count=\{attentionCount\} partial=\{attentionCountPartial\} summaryPromise=\{attentionSummaryPromise\} \/>\s*<\/Suspense>/);
+  assert.match(shell, /aria-label="Upozornenia: načítava sa počet neprečítaných upozornení"/);
+  assert.match(shell, /function AdminNotificationBellPending\(\) \{/);
   assert.match(shell, /if \(activeCount === undefined\) \{\s*const summary = await \(summaryPromise \?\? loadRequestAdminAttentionSummary\(\)\)/);
   const requestLoader = readFileSync(new URL("../lib/admin-attention-request.ts", import.meta.url), "utf8");
   assert.match(requestLoader, /cache\(/);
   assert.match(requestLoader, /loadExactAdminAttentionSummary\(\)/);
-  assert.match(readFileSync(new URL("../components/admin-notification-preview.tsx", import.meta.url), "utf8"), /data-testid="admin-notification-bell"/);
-  assert.doesNotMatch(shell.match(/function AdminNotificationCountPending\(\) \{([\s\S]*?)\n\}/)?.[1] ?? "", /loadExactAdminAttentionSummary/);
+  assert.match(shell, /data-testid="admin-notification-bell"/g);
+  assert.doesNotMatch(shell.match(/function AdminNotificationBellPending\(\) \{([\s\S]*?)\n\}/)?.[1] ?? "", /loadExactAdminAttentionSummary/);
 });
 
 test("live bell preview is authenticated, bounded and fetched only after opening", () => {

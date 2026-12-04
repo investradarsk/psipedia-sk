@@ -339,24 +339,6 @@ renderedTest("failed Resend preserves inquiry and failed outbox, then retry succ
 });
 
 renderedTest("central attention badge counts unresolved inquiries and read remains in progress", async () => {
-  function assertBellLabel(html) {
-    const trigger = html.match(/<a\b[^>]*\bdata-testid="admin-notification-bell"[^>]*>/)?.[0];
-    const labelId = trigger?.match(/\baria-labelledby="([^"]+)"/)?.[1];
-    assert.ok(labelId, "the rendered notification link must reference its accessible label");
-    const start = html.indexOf('<span id="' + labelId + '">');
-    assert.ok(start >= 0, "the accessible label target must exist in the rendered page");
-    let label = html.slice(start, html.indexOf("</a>", start));
-    const boundary = label.match(/<template id="B:([^"]+)"><\/template>/)?.[1];
-    if (boundary) {
-      // The completed count can arrive after the initial HTML shell.
-      const streamed = html.indexOf('<div hidden id="S:' + boundary + '">');
-      assert.ok(streamed >= 0, "the bell's streamed label completes its initial boundary");
-      label = html.slice(streamed, html.indexOf("</div>", streamed));
-    }
-    assert.match(label, /<span data-admin-notification-label="true"[^>]*>Upozornenia: najmenej 3 neprečítaných upozornení; niektoré zdroje nie sú dostupné<\/span>/);
-    assert.doesNotMatch(label, /najmenej 2 neprečítaných upozornení/);
-  }
-
   const { sqlite, d1 } = createDatabase();
   const firstId = seedInquiry(sqlite, { status: "new" });
   seedInquiry(sqlite, { status: "new" });
@@ -368,7 +350,7 @@ renderedTest("central attention badge counts unresolved inquiries and read remai
   const before = await request(worker, d1, "/admin/dopyty", { method: "GET" }, true);
   assert.equal(before.status, 200);
   const beforeHtml = await before.text();
-  assertBellLabel(beforeHtml);
+  assert.match(beforeHtml, /aria-label="Upozornenia: najmenej 3 neprečítaných upozornení; niektoré zdroje nie sú dostupné"/);
 
   const update = await request(worker, d1, `/api/admin/inquiries/${firstId}`, {
     method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ status: "read" }),
@@ -377,7 +359,8 @@ renderedTest("central attention badge counts unresolved inquiries and read remai
   const after = await request(worker, d1, "/admin/dopyty", { method: "GET" }, true);
   assert.equal(after.status, 200);
   const afterHtml = await after.text();
-  assertBellLabel(afterHtml);
+  assert.match(afterHtml, /aria-label="Upozornenia: najmenej 3 neprečítaných upozornení; niektoré zdroje nie sú dostupné"/);
+  assert.doesNotMatch(afterHtml, /aria-label="Upozornenia: najmenej 2 neprečítaných upozornení/);
 });
 
 renderedTest("an older admin view cannot overwrite a newer inquiry status", async () => {

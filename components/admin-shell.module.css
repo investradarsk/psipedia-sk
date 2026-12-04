@@ -299,12 +299,3 @@
   line-height: 1.35;
   letter-spacing: 0;
 }
-
-.notificationLabel {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}

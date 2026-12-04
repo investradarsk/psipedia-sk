@@ -356,9 +356,7 @@ test("operations page uses server pagination while shared bell uses the exact ty
   assert.match(requestCache, /cache\(/);
   assert.match(requestCache, /loadExactAdminAttentionSummary\(\)/);
   assert.match(shell, /niektoré zdroje nie sú dostupné/);
-  const bell = readFileSync(new URL("../components/admin-notification-preview.tsx", import.meta.url), "utf8");
-  assert.match(shell, /<AdminNotificationPreview/);
-  assert.match(bell, /<Link ref=\{trigger\} href="\/admin\/operations"/);
+  assert.match(shell, /href="\/admin\/operations"/);
   assert.doesNotMatch(shell, /getNewDirectoryInquiryCount/);
   assert.match(component, /<form[^>]+method="get"/);
   assert.match(component, /nextCursor/);

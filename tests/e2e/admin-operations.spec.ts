@@ -35,7 +35,7 @@ test("alerts center, shared bell and four inbox views are accessible and respons
   const bell = page.getByTestId("admin-notification-bell");
   await expect(bell).toBeVisible();
   await expect(bell).toHaveAttribute("href", "/admin/operations");
-  await expect(bell).toHaveAccessibleName(/^Upozornenia:/);
+  await expect(bell).toHaveAttribute("aria-label", /^Upozornenia:/);
   const bellBox = await bell.boundingBox();
   expect(bellBox?.width ?? 0).toBeGreaterThanOrEqual(44);
   expect(bellBox?.height ?? 0).toBeGreaterThanOrEqual(44);
@@ -131,7 +131,7 @@ test("Attention pagination reaches items beyond the former source cap and ignore
   const initialResultText = await resultStatus.textContent();
   const initialResultCount = Number(initialResultText?.match(/Nájdené(?: v dostupných zdrojoch)?:\s*(\d+)/)?.[1] ?? 0);
   expect(initialResultCount).toBeGreaterThan(50);
-  const initialBellLabel = await page.getByTestId("admin-notification-bell").locator("[data-admin-notification-label]").textContent();
+  const initialBellLabel = await page.getByTestId("admin-notification-bell").getAttribute("aria-label");
   const initialBellCount = Number(initialBellLabel?.match(/(\d+)/)?.[1] ?? 0);
   expect(initialBellCount).toBeGreaterThanOrEqual(initialResultCount);
 
@@ -179,7 +179,7 @@ test("Attention pagination reaches items beyond the former source cap and ignore
   const resolvedResultText = await page.getByRole("status").filter({ hasText: "Nájdené" }).textContent();
   const resolvedResultCount = Number(resolvedResultText?.match(/Nájdené(?: v dostupných zdrojoch)?:\s*(\d+)/)?.[1] ?? -1);
   expect(resolvedResultCount).toBe(initialResultCount - 1);
-  const resolvedBellLabel = await page.getByTestId("admin-notification-bell").locator("[data-admin-notification-label]").textContent();
+  const resolvedBellLabel = await page.getByTestId("admin-notification-bell").getAttribute("aria-label");
   const resolvedBellCount = Number(resolvedBellLabel?.match(/(\d+)/)?.[1] ?? -1);
   expect(resolvedBellCount).toBe(initialBellCount - 1);
 
@@ -279,6 +279,15 @@ test("header bell lazily opens unread notifications and the existing history", a
   await expect(bell).toBeFocused();
   await expect(bell).toHaveAttribute("aria-expanded", "false");
   expect(reads).toEqual(["unread", "history"]);
+});
+
+test("the bell opens from the streamed Admin home", async ({ page }) => {
+  await page.goto("/admin", { waitUntil: "domcontentloaded" });
+  const bell = page.getByTestId("admin-notification-bell");
+  await expect(bell).toHaveAttribute("data-admin-notification-ready", "true");
+  await bell.press("Enter");
+  await expect(page.getByRole("dialog", { name: "Upozornenia", exact: true })).toBeVisible();
+  await expect(page).toHaveURL(/\/admin\/?$/);
 });
 
 test("the pending shortcut opens outstanding work and clearing filters keeps the current view", async ({ page }) => {

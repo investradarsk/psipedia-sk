@@ -1,8 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useId, useRef, useState, useSyncExternalStore, type MouseEvent, type ReactNode } from "react";
-import shell from "./admin-shell.module.css";
+import { useEffect, useId, useRef, useState, type MouseEvent as ReactMouseEvent } from "react";
 import styles from "./admin-notification-preview.module.css";
 
 type View = "unread" | "history";
@@ -10,27 +9,64 @@ type Entry = { key: string; title: string; source: string; date: string; href: s
 type Preview = { availability: "OK" | "EMPTY" | "PARTIAL" | "UNAVAILABLE"; items: Entry[] };
 type State = { status: "loading" } | { status: "error" } | { status: "ready"; preview: Preview };
 
-const subscribeToHydration = () => () => {};
-const clientReady = () => true;
-const serverPending = () => false;
+const bellSelector = 'a[data-testid="admin-notification-bell"]';
 
-
-function unmodifiedClick(event: MouseEvent) {
+function unmodifiedClick(event: Pick<MouseEvent, "button" | "metaKey" | "ctrlKey" | "altKey" | "shiftKey">) {
   return event.button === 0 && !event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey;
 }
 
-export function AdminNotificationPreview({ icon, children }: { icon: ReactNode; children: ReactNode }) {
-  const labelId = useId();
+export function AdminNotificationPreview() {
   const panelId = useId();
   const headingId = useId();
-  const trigger = useRef<HTMLAnchorElement>(null);
+  const trigger = useRef<HTMLAnchorElement | null>(null);
   const panel = useRef<HTMLDialogElement>(null);
-  const hydrated = useSyncExternalStore(subscribeToHydration, clientReady, serverPending);
   const [panelTop, setPanelTop] = useState(66);
   const [open, setOpen] = useState(false);
   const [view, setView] = useState<View>("unread");
   const [retry, setRetry] = useState(0);
   const [state, setState] = useState<State>({ status: "loading" });
+
+  useEffect(() => {
+    if (typeof HTMLDialogElement === "undefined" || typeof HTMLDialogElement.prototype.showModal !== "function") return;
+    const topbar = document.querySelector<HTMLElement>("[data-admin-shell] [data-admin-topbar]");
+    if (!topbar) return;
+    function annotateBell() {
+      const bell = topbar?.querySelector<HTMLAnchorElement>(bellSelector);
+      if (!bell) return;
+      bell.dataset.adminNotificationReady = "true";
+      bell.setAttribute("aria-haspopup", "dialog");
+      bell.setAttribute("aria-expanded", String(open));
+      if (open) bell.setAttribute("aria-controls", panelId);
+      else bell.removeAttribute("aria-controls");
+    }
+    const observer = new MutationObserver(annotateBell);
+    observer.observe(topbar, { childList: true, subtree: true });
+    annotateBell();
+
+    function openFromBell(event: MouseEvent) {
+      if (event.defaultPrevented || !unmodifiedClick(event) || !(event.target instanceof Element)) return;
+      const bell = event.target.closest<HTMLAnchorElement>(bellSelector);
+      if (!bell || !topbar?.contains(bell)) return;
+      event.preventDefault();
+      if (open) return;
+      trigger.current = bell;
+      const top = Math.min(bell.getBoundingClientRect().bottom + 8, Math.max(8, window.innerHeight - 160));
+      setPanelTop(Math.round(top));
+      setView("unread");
+      setState({ status: "loading" });
+      setOpen(true);
+    }
+    topbar.addEventListener("click", openFromBell, true);
+    return () => {
+      observer.disconnect();
+      topbar.removeEventListener("click", openFromBell, true);
+      const bell = topbar.querySelector<HTMLAnchorElement>(bellSelector);
+      bell?.removeAttribute("data-admin-notification-ready");
+      bell?.removeAttribute("aria-haspopup");
+      bell?.removeAttribute("aria-expanded");
+      bell?.removeAttribute("aria-controls");
+    };
+  }, [open, panelId]);
 
   useEffect(() => {
     const dialog = panel.current;
@@ -58,18 +94,6 @@ export function AdminNotificationPreview({ icon, children }: { icon: ReactNode; 
     return () => controller.abort();
   }, [open, view, retry]);
 
-  function openPanel(event: MouseEvent<HTMLAnchorElement>) {
-    if (!hydrated || !unmodifiedClick(event) || typeof HTMLDialogElement === "undefined"
-      || typeof HTMLDialogElement.prototype.showModal !== "function") return;
-    event.preventDefault();
-    if (open) return;
-    const top = Math.min(event.currentTarget.getBoundingClientRect().bottom + 8, Math.max(8, window.innerHeight - 160));
-    setPanelTop(Math.round(top));
-    setView("unread");
-    setState({ status: "loading" });
-    setOpen(true);
-  }
-
   function closePanel() {
     panel.current?.close();
   }
@@ -80,7 +104,7 @@ export function AdminNotificationPreview({ icon, children }: { icon: ReactNode; 
     setView(next);
   }
 
-  function outsideClick(event: MouseEvent<HTMLDialogElement>) {
+  function outsideClick(event: ReactMouseEvent<HTMLDialogElement>) {
     if (event.currentTarget !== event.target) return;
     const box = event.currentTarget.getBoundingClientRect();
     if (event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom) closePanel();
@@ -88,17 +112,12 @@ export function AdminNotificationPreview({ icon, children }: { icon: ReactNode; 
 
   const unavailable = state.status === "ready" && state.preview.availability === "UNAVAILABLE";
   return (
-    <>
-      <Link ref={trigger} href="/admin/operations" prefetch={false}
-        className={shell.notificationLink} aria-labelledby={labelId} title="Otvoriť upozornenia"
-        data-testid="admin-notification-bell" data-admin-notification-ready={hydrated ? "true" : undefined}
-        aria-controls={open ? panelId : undefined} aria-haspopup={hydrated ? "dialog" : undefined}
-        aria-expanded={hydrated ? open : undefined} onClick={openPanel}>
-        {icon}
-        <span id={labelId}>{children}</span>
-      </Link>
-      {open && <dialog ref={panel} id={panelId} aria-labelledby={headingId} className={styles.panel}
-        onClose={() => { setOpen(false); trigger.current?.focus(); }} onClick={outsideClick}>
+    open ? <dialog ref={panel} id={panelId} aria-labelledby={headingId} className={styles.panel}
+      onClose={() => {
+        setOpen(false);
+        const bell = trigger.current?.isConnected ? trigger.current : document.querySelector<HTMLAnchorElement>(bellSelector);
+        bell?.focus();
+      }} onClick={outsideClick}>
         <div className={styles.content}>
           <div className={styles.heading}>
             <h2 id={headingId}>Upozornenia</h2>
@@ -143,7 +162,6 @@ export function AdminNotificationPreview({ icon, children }: { icon: ReactNode; 
             {view === "history" ? "Otvoriť celú históriu" : "Otvoriť všetky upozornenia"}
           </Link>
         </div>
-      </dialog>}
-    </>
+    </dialog> : null
   );
 }
