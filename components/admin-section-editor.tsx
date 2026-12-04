@@ -56,6 +56,15 @@ type SettingsTarget = { sectionSlug: string; subIndex: number } | null;
 // Otherwise an early click can be silently lost before the drawer handler attaches.
 const subscribeToHydration = () => () => {};
 
+function nextDefaultSubpageSlug(subpages: readonly Pick<PortalSubpage, "slug">[]) {
+  const base = "nova-podsekcia";
+  const used = new Set(subpages.map(({ slug }) => slug.trim().replace(/^\/+|\/+$/g, "").slice(0, 80)));
+  if (!used.has(base)) return base;
+  let suffix = 2;
+  while (used.has(`${base}-${suffix}`)) suffix += 1;
+  return `${base}-${suffix}`;
+}
+
 
 export function AdminSectionEditor({
   initialSections,
@@ -165,7 +174,7 @@ export function AdminSectionEditor({
 
   function addSubpage(slug: string) {
     updateSections((current) => current.map((section) => section.slug === slug
-      ? { ...section, subpages: [...section.subpages, { slug: "nova-podsekcia", label: "Nová podsekcia", description: "" }] }
+      ? { ...section, subpages: [...section.subpages, { slug: nextDefaultSubpageSlug(section.subpages), label: "Nová podsekcia", description: "" }] }
       : section));
   }
 

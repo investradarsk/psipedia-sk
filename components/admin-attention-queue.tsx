@@ -96,14 +96,14 @@ export function AdminAttentionQueue({
   const selectedEmpty = selectedSource?.state === "EMPTY"
     && (filters.view ?? "unread") === "unread"
     && (!filters.priority || filters.priority === "all");
-  // A forest of zero-count chips is not actionable. Preserve an explicit
-  // selection and unavailable sources; the source dropdown still offers all.
-  const visibleSources = adminAttentionQueueSourceTypes.filter((sourceType) => {
+  const currentView = filters.view === "active" ? "pending" : filters.view ?? "unread";
+  // These are all active items per source, not counts for unread, history,
+  // snoozed, or an active list filtered by priority. The dropdown supports every view.
+  const showActiveSourceCounts = currentView === "pending" && (!filters.priority || filters.priority === "all");
+  const visibleSources = showActiveSourceCounts ? adminAttentionQueueSourceTypes.filter((sourceType) => {
     const count = page.summary.bySource[sourceType];
     return count === null || (count ?? 0) > 0 || filters.sourceType === sourceType;
-  });
-
-  const currentView = filters.view === "active" ? "pending" : filters.view ?? "unread";
+  }) : [];
   const inboxViews = [
     { value: "unread", label: "Neprečítané", count: page.summary.unread },
     { value: "pending", label: "Na vybavenie", count: page.summary.active },
@@ -117,7 +117,7 @@ export function AdminAttentionQueue({
         {inboxViews.map((view) => (
           <Link key={view.value} href={queueHref({ ...filters, view: view.value })}
             aria-current={currentView === view.value ? "page" : undefined}>
-            {view.label} · {page.availability === "UNAVAILABLE" ? "—" : view.count}
+            {view.label} · {page.availability === "UNAVAILABLE" ? "—" : page.availability === "PARTIAL" ? `${view.count}+` : view.count}
           </Link>
         ))}
         <Link href={queueHref({ ...filters, view: "all" })} aria-current={currentView === "all" ? "page" : undefined}>Všetko</Link>
@@ -142,22 +142,24 @@ export function AdminAttentionQueue({
         </div>
       )}
 
-      <ul className={styles.sourceCounts} aria-label="Aktívne upozornenia podľa zdroja">
-        {visibleSources.map((sourceType) => {
-          const selected = filters.sourceType === sourceType;
-          return (
-            <li key={sourceType}>
-              <Link
-                href={queueHref({ ...filters, sourceType })}
-                aria-current={selected ? "page" : undefined}
-              >
-                <span>{adminAttentionSourceLabels[sourceType]}</span>
-                <strong>{page.summary.bySource[sourceType] ?? "—"}</strong>
-              </Link>
-            </li>
-          );
-        })}
-      </ul>
+      {visibleSources.length > 0 && (
+        <ul className={styles.sourceCounts} aria-label="Aktívne upozornenia podľa zdroja">
+          {visibleSources.map((sourceType) => {
+            const selected = filters.sourceType === sourceType;
+            return (
+              <li key={sourceType}>
+                <Link
+                  href={queueHref({ ...filters, sourceType })}
+                  aria-current={selected ? "page" : undefined}
+                >
+                  <span>{adminAttentionSourceLabels[sourceType]}</span>
+                  <strong>{page.summary.bySource[sourceType] ?? "—"}</strong>
+                </Link>
+              </li>
+            );
+          })}
+        </ul>
+      )}
 
       <form className={styles.filters} method="get" action="/admin/operations" role="search" aria-label="Filtrovať upozornenia" data-admin-list-filters>
         <input type="hidden" name="view" value={currentView} />

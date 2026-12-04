@@ -23,6 +23,10 @@ test("workspace dashboard is responsive, accessible and has canonical queue link
 
   await expect(page.getByRole("heading", { name: "Pracovný prehľad", exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Čo potrebuje pozornosť", exact: true })).toBeVisible();
+  await expect(page.locator("[data-admin-dashboard-shortcuts]")).toBeVisible();
+  const dashboardOrder = await page.locator("#admin-priority-title, [data-admin-dashboard-shortcuts], #admin-community-title")
+    .evaluateAll(nodes => nodes.map(node => node.id || "shortcuts"));
+  expect(dashboardOrder).toEqual(["admin-priority-title", "shortcuts", "admin-community-title"]);
 
   await expect(page.locator('a[href="/admin/operations"][class*="metricCard"]')).toHaveAttribute("href", "/admin/operations");
   // Old Tavily attention cards are retired: Gemini and Quality own active work.

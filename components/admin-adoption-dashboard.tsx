@@ -8,7 +8,7 @@ import { AdminRecordBulkDelete } from "@/components/admin-record-bulk-delete";
 import { AdminRecordId } from "./admin-record-id";
 import { AdminRecordTable } from "./admin-record-table";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { AdminInlineDraftGuard } from "@/components/admin-inline-draft-guard";
 import { inlineSaveMessage } from "@/lib/admin-inline-save-status";
 import { AdminInlineRowActions, AdminInlineCellInput } from "@/components/admin-inline-edit-controls";
@@ -61,6 +61,19 @@ export function AdminAdoptionDashboard({ result, filters, reviewedIds = [], bulk
   const router = useRouter();
   const listReturnHref = adminHref({ ...filters, page: result.pagination.page });
   const [advancedFiltersOpen, setAdvancedFiltersOpen] = useState(false);
+  const searchInput = useRef<HTMLInputElement>(null);
+  const advancedActiveCount = [
+    filters.status,
+    filters.freshness && filters.freshness !== "all",
+    filters.breed,
+    filters.region,
+    filters.locality,
+  ].filter(Boolean).length;
+  const advancedToggleLabel = (advancedFiltersOpen ? "Skryť filtre" : "Ďalšie filtre")
+    + (advancedActiveCount > 0 ? ` (${advancedActiveCount})` : "");
+  function clearAdvancedHref(query = filters.q) {
+    return adminHref(filters, { q: query, status: "", freshness: "all", breed: "", region: "", locality: "", page: 1 });
+  }
   const reviewed = reviewedIds === null ? null : new Set(reviewedIds);
   const [inlineDraft, setInlineDraft] = useState<{ id: number; key: string; updatedAt: string; name: string } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -106,11 +119,26 @@ export function AdminAdoptionDashboard({ result, filters, reviewedIds = [], bulk
     <AdminInlineDraftGuard active={Boolean(inlineDraft)} stale={Boolean(inlineDraft && !activeInline)} busy={busy} onCancel={() => setInlineDraft(null)} />
     <nav className={`${styles.tabs} ${styles.adoptionTabs}`} aria-label="Globálne počty adopcií">{stats.map((stat)=><Link key={stat.key} data-active={stat.active} href={stat.href}>{stat.label} <strong>{stat.count}</strong></Link>)}</nav>
     <form className={styles.filters} method="get" role="search" aria-label="Filtrovať adopcie" data-admin-list-filters data-admin-content-module="adoptions-list">
-      <input data-admin-list-search name="q" defaultValue={filters.q} aria-label="Vyhľadávanie" placeholder="Meno, organizácia, mesto…" />
-      <button type="button" className={styles.advancedToggle} data-admin-list-toggle aria-controls="admin-adoption-advanced-filters"
-        aria-expanded={advancedFiltersOpen} onClick={() => setAdvancedFiltersOpen(open => !open)}>
-        {advancedFiltersOpen ? "Skryť filtre" : "Ďalšie filtre"}
-      </button>
+      <input ref={searchInput} data-admin-list-search name="q" defaultValue={filters.q} aria-label="Vyhľadávanie" placeholder="Meno, organizácia, mesto…" />
+      <div className={styles.advancedFilterActions}>
+        <button type="button" className={styles.advancedToggle} data-admin-list-toggle aria-controls="admin-adoption-advanced-filters"
+          aria-label={advancedToggleLabel} aria-expanded={advancedFiltersOpen} onClick={() => setAdvancedFiltersOpen(open => !open)}>
+          {advancedToggleLabel}
+        </button>
+        {advancedActiveCount > 0 && (
+          <Link className={styles.clearAdvancedFilters} href={clearAdvancedHref()} prefetch={false}
+            aria-label="Vyčistiť rozšírené filtre"
+            onClick={event => {
+              if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
+              const query = searchInput.current?.value ?? filters.q;
+              if (query === filters.q) return;
+              event.preventDefault();
+              router.push(clearAdvancedHref(query));
+            }}>
+            Vyčistiť
+          </Link>
+        )}
+      </div>
       <div id="admin-adoption-advanced-filters" className={styles.advancedFilters} data-admin-list-advanced data-expanded={advancedFiltersOpen}>
       <select name="status" defaultValue={filters.status ?? ""} aria-label="Stav adopcie"><option value="">Všetky stavy</option>{adoptionStatuses.map((status)=><option key={status} value={status}>{adoptionStatusLabels[status]}</option>)}</select>
       <select name="freshness" defaultValue={filters.freshness ?? "all"} aria-label="Overenie"><option value="all">Všetky overenia</option><option value="stale">Treba overiť</option><option value="fresh">Čerstvo overené</option></select>

@@ -425,6 +425,7 @@ export function AdminEventDashboard({ initialPage, reviewedIds: initialReviewedI
           columns={[
             { id: "title", label: "Podujatie", width: 270, sortValue: (event) => event.title, cell: (event) => <Link prefetch={false} href={`/admin/podujatia/${event.id}`}><strong>{event.title}</strong></Link> },
             { id: "date", label: "Termín", width: 170, sortValue: (event) => event.startDate + event.startTime, cell: (event) => formatEventDate(event) + (event.startTime ? " · " + event.startTime : "") },
+            { id: "status", label: "Publikácia", width: 130, sortValue: (event) => event.status, cell: (event) => <span className={"admin-status admin-status--" + event.status}>{event.status === "published" ? "Publikované" : "Koncept"}</span> },
             { id: "city", label: "Mesto", width: 145, sortValue: (event) => event.city || "", cell: (event) => event.city || "—" },
             { id: "type", label: "Typ", width: 160, sortValue: (event) => event.eventType,
               cell: (event) => visibleInlineId === event.id
@@ -433,7 +434,6 @@ export function AdminEventDashboard({ initialPage, reviewedIds: initialReviewedI
                     disabled={busy || loading}
                     options={eventTypes.map(value => ({ value, label: value }))} />
                 : event.eventType },
-            { id: "status", label: "Publikácia", width: 130, sortValue: (event) => event.status, cell: (event) => <span className={"admin-status admin-status--" + event.status}>{event.status === "published" ? "Publikované" : "Koncept"}</span> },
             { id: "timeState", label: "Časový stav", width: 135,
               cell: (event) => visibleInlineId === event.id
                 ? <label><input type="checkbox" aria-label={"Zrušené podujatie " + event.title}

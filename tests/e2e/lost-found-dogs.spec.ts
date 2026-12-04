@@ -537,3 +537,63 @@ test("retired anonymous POST never creates reports; historic Admin rows remain u
   });
   await expect(page.locator("tr").filter({ hasText: unique })).toHaveCount(0);
 });
+
+test("protected Lost/Found draft shows the actual deletion error inside its confirmation dialog", async ({
+  page,
+  baseURL,
+}, testInfo) => {
+  const localUrl = baseURL ? new URL(baseURL) : null;
+  test.skip(!localUrl || !["localhost", "127.0.0.1", "[::1]"].includes(localUrl.hostname), "Only isolated local D1 fixtures");
+  const unique = `${testInfo.project.name}-${Date.now()}-${testInfo.retry}`;
+  const create = await page.request.post("/api/admin/lost-found", {
+    data: {
+      type: "FOUND",
+      status: "DRAFT",
+      slug: `najdeny-e2e-dialog-${unique}`,
+      dogName: `E2E dialog ${unique}`,
+      contactEmail: `draft-${unique}@example.invalid`,
+      source: "EDITORIAL",
+    },
+  });
+  expect(create.status()).toBe(201);
+  const { report } = (await create.json()) as { report: { id: number; status: string } };
+  expect(report.status).toBe("DRAFT");
+  const reportPath = `/admin/stratene-najdene/${report.id}`;
+  const response = await page.goto(reportPath, { waitUntil: "domcontentloaded" });
+  expect(response?.status()).toBe(200);
+  await expect(page.locator("form[data-admin-lost-found-editor]")).toHaveAttribute("data-hydrated", "true");
+  const guard = page.locator("[data-canonical-draft-delete]");
+  const opener = guard.getByRole("button", { name: "Vymazať koncept", exact: true });
+  const modal = page.getByRole("dialog", { name: "Naozaj chcete tento koncept úplne vymazať?" });
+
+  await opener.click();
+  const confirm = modal.getByRole("button", { name: "Vymazať koncept", exact: true });
+  const error = modal.getByRole("alert");
+  await expect(modal).toBeVisible();
+  const rejected = page.waitForResponse((response) =>
+    new URL(response.url()).pathname === `/api/admin/canonical-drafts/LOST_FOUND/${report.id}` &&
+    response.request().method() === "DELETE",
+  );
+  await confirm.click();
+  const denial = await rejected;
+  const { error: serverMessage } = (await denial.json()) as { error: string };
+  expect(denial.status()).toBe(409);
+  expect(serverMessage).toContain("Koncept má naviazané používateľské údaje");
+  await expect(modal).toBeVisible();
+  await expect(error).toBeVisible();
+  await expect(error).toHaveText(serverMessage);
+  await expect(confirm).toBeEnabled();
+
+  const cancel = modal.getByRole("button", { name: "Zrušiť", exact: true });
+  await expect(cancel).toBeEnabled();
+  await cancel.click();
+  await expect(modal).toBeHidden();
+  await expect(guard.getByText(serverMessage, { exact: true })).toBeHidden();
+  await opener.click();
+  await expect(modal).toBeVisible();
+  await expect(error).toBeEmpty();
+  await page.keyboard.press("Escape");
+  await expect(modal).toBeHidden();
+  await expect(opener).toBeFocused();
+  expect(new URL(page.url()).pathname).toBe(reportPath);
+});

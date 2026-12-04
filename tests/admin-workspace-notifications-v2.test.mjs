@@ -99,7 +99,7 @@ test("dashboard prioritizes real queues and quick agendas over the activity feed
   const community = dashboard.indexOf("<WorkspaceCommunity promise={attentionPromise} />");
   const quick = dashboard.indexOf('aria-label="Rýchla správa"');
   const feed = dashboard.indexOf("<WorkspaceActivityPanel promise={activityPromise} />");
-  assert.ok(attention !== -1 && attention < community && community < quick && quick < feed);
+  assert.ok(attention !== -1 && attention < quick && quick < community && community < feed);
   assert.match(activity, /Automatizácie a ďalšie nástroje/);
   assert.doesNotMatch(activity, /href="\/admin\/operations"/);
   assert.match(activity, /href="\/admin\/mapy"/);
