@@ -246,3 +246,23 @@ test("PUT requires an optimistic version before touching SQL or R2", async () =>
     h.sqlite.close();
   }
 });
+
+test("publication and scheduling require 20 perex characters without blocking unchanged legacy articles", async () => {
+  const gate = vm.runInNewContext(stripTypeScriptTypes(breedSync + "\nassertArticlePublicationV3"), {
+    publicationV3Enabled: () => false,
+  });
+  const excerpt = "x".repeat(20);
+  const formerDraft = { status: "draft", excerpt: "" };
+  const publish = { status: "published", excerpt: "" };
+  const schedule = { status: "scheduled", publishedAt: "2099-01-01T08:00:00.000Z", excerpt: "" };
+  await assert.doesNotReject(() => gate(null, formerDraft));
+  await assert.rejects(() => gate(null, publish), /perex aspoň 20 znakov/);
+  await assert.rejects(() => gate(null, publish, formerDraft), /perex aspoň 20 znakov/);
+  await assert.rejects(() => gate(null, schedule, formerDraft), /perex aspoň 20 znakov/);
+  await assert.rejects(() => gate(null, publish, { ...publish, excerpt }), /perex aspoň 20 znakov/);
+  await assert.doesNotReject(() => gate(null, { ...publish, excerpt }, formerDraft));
+  await assert.doesNotReject(() => gate(null, publish, publish));
+  await assert.doesNotReject(() => gate(null, schedule, schedule));
+  await assert.rejects(() => gate(null, { ...schedule, publishedAt: "2099-01-02T08:00:00.000Z" }, schedule),
+    /perex aspoň 20 znakov/);
+});

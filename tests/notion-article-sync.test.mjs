@@ -24,6 +24,49 @@ test("Ready Notion articles auto-flow into Psipedia as draft only", () => {
   assert.doesNotMatch(syncSource, /SEO skontrolované/);
 });
 
+test("only an explicit and complete Notion Perex clear on a linked draft writes an empty excerpt", () => {
+  const block = syncSource.slice(
+    syncSource.indexOf('  const perex = richTextProperty(page, "Perex").trim();'),
+    syncSource.indexOf("  const authorityPayload ="),
+  );
+  assert.ok(block.includes("const inboundPayload"));
+  const project = runInNewContext(`(function ({ page, mapping, existing, signedFields }) {
+    const sourcePayload = { excerpt: "Fallback from the body" };
+    const inboundTopicIds = undefined;
+    ${block}
+    return inboundPayload.excerpt;
+  })`, {
+    propertyRecord: (page, name) => page[name] ?? null,
+    richTextProperty: (page, name) => (page[name]?.rich_text ?? []).map(part => part.plain_text).join(""),
+    selectProperty: (page, name) => page[name],
+  });
+  const draft = { status: "draft", excerpt: "Previous published-quality excerpt" };
+  const blank = { type: "rich_text", rich_text: [] };
+  const input = {
+    page: { Stav: "Ready", Perex: blank }, mapping: {}, existing: draft,
+    signedFields: new Set(["excerpt"]),
+  };
+  assert.equal(project(input), "");
+  assert.equal(project({ ...input, signedFields: null }), draft.excerpt);
+  assert.equal(project({ ...input, signedFields: new Set(["socialCaption"]) }), draft.excerpt);
+  assert.equal(project({ ...input, existing: null, mapping: null, signedFields: null }), "Fallback from the body");
+  for (const status of ["published", "scheduled"]) {
+    assert.throws(() => project({ ...input, existing: { ...draft, status } }), /aspoň 20/);
+  }
+  assert.throws(() => project({ ...input, mapping: null }), /aspoň 20/);
+  assert.throws(() => project({ ...input, page: { Stav: "Publikované", Perex: blank } }), /aspoň 20/);
+  for (const property of [
+    undefined,
+    { ...blank, has_more: true },
+    { ...blank, type: "title" },
+    { ...blank, rich_text: [{ plain_text: "Príliš krátky" }] },
+  ]) {
+    assert.throws(() => project({ ...input, page: { ...input.page, Perex: property } }), /aspoň 20/);
+  }
+  const valid = "Nový platný perex text";
+  assert.equal(project({ ...input, page: { Stav: "Ready", Perex: { ...blank, rich_text: [{ plain_text: valid }] } } }), valid);
+});
+
 test("past-due scheduled articles import editorial changes only through verified published mappings", () => {
   const start = syncSource.indexOf('  const dueScheduledPublishedMapping = Boolean(');
   const end = syncSource.indexOf("  // Unapproved legacy Ready rows", start);

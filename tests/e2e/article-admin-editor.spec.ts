@@ -663,7 +663,7 @@ test.describe("ARTICLE-ADMIN Word-like editorial editor", () => {
     await expect(page.locator("[data-article-legacy-toggle]")).toHaveCount(0);
   });
 
-  test("ARTICLE ONLY: optional content and editorial notes do not block publication", async ({ page }, info) => {
+  test("ARTICLE ONLY: publication requires a perex but not the optional summary", async ({ page }, info) => {
     await page.goto("/admin/novy?sekcia=clanky", { waitUntil: "domcontentloaded" });
     await fillMinimumArticle(page, "Content QA advisory " + projectSuffix(info.project.name));
     await replaceParagraph(page, "last", "Po publikovaní bude vhodné prepojiť aj článok Ako spoznať bolesť u psa.");
@@ -675,14 +675,25 @@ test.describe("ARTICLE-ADMIN Word-like editorial editor", () => {
     await expect(takeaway).toHaveCount(0);
     await expect(page.locator('[data-article-tiptap-invalid="true"]')).toHaveCount(0);
     await showArticleSection(page, "article-publish");
-    const saved = page.waitForResponse(response => new URL(response.url()).pathname === "/api/admin/articles"
+    const awaitSave = () => page.waitForResponse(response => new URL(response.url()).pathname === "/api/admin/articles"
       && response.request().method() === "POST");
+    const refused = awaitSave();
+    await publicationAction(page, "Publikovať článok").click();
+    const refusedResponse = await refused;
+    expect(refusedResponse.status()).toBe(400);
+    expect((await refusedResponse.json()).error).toMatch(/perex aspoň 20 znakov/);
+
+    const validExcerpt = "Doplnený platný perex pred publikovaním.";
+    await showArticleSection(page, "article-blocks");
+    await excerptField.fill(validExcerpt);
+    await showArticleSection(page, "article-publish");
+    const saved = awaitSave();
     await publicationAction(page, "Publikovať článok").click();
     const response = await saved;
     expect(response.ok()).toBe(true);
     const payload = response.request().postDataJSON();
     expect(payload.takeaway).toBe("");
-    expect(payload.excerpt).toBe("");
+    expect(payload.excerpt).toBe(validExcerpt);
     expect((await response.json()).article.status).toBe("published");
     await expect(page.getByRole("heading", { name: "Chýbajú povinné údaje" })).toHaveCount(0);
   });

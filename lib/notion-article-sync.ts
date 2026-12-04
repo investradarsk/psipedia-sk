@@ -3200,13 +3200,19 @@ async function syncOneNotionPage(
   // use the separate Perex cell on import or after a scoped property edit.
   // A sweep or unrelated edit cannot replace an existing canonical excerpt.
   const perex = richTextProperty(page, "Perex").trim();
-  if (signedFields?.has("excerpt") && perex.length < 20) {
+  const explicitPerexEdit = signedFields?.has("excerpt");
+  const perexProperty = propertyRecord(page, "Perex");
+  const clearDraftPerex = explicitPerexEdit && mapping && existing?.status === "draft"
+    && selectProperty(page, "Stav") === "Ready"
+    && perexProperty?.type === "rich_text" && perexProperty.has_more !== true
+    && Array.isArray(perexProperty.rich_text) && perexProperty.rich_text.length === 0;
+  if (explicitPerexEdit && !clearDraftPerex && perex.length < 20) {
     throw new Error("Perex v Notione musí mať aspoň 20 znakov.");
   }
   const inboundPayload = {
     ...sourcePayload,
     ...(inboundTopicIds!==undefined?{topicIds:inboundTopicIds}:{}),
-    excerpt: signedFields?.has("excerpt") || !existing
+    excerpt: clearDraftPerex ? "" : explicitPerexEdit || !existing
       ? (perex.length >= 20 ? perex : sourcePayload.excerpt)
       : existing.excerpt,
   };
