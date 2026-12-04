@@ -3,9 +3,10 @@ import {useEffect,useState} from "react";
 import { Check, Heart, Images, Search, X } from "lucide-react";
 import {AdminModalDialog} from "@/components/admin-interaction-system";
 import type {AdminLibraryImage} from "@/lib/admin-media-selection";
+import { mediaGalleryPath, type MediaGalleryPathEntry } from "@/lib/admin-media-gallery-path";
 import styles from "./admin-media-picker.module.css";
 type Row={object_key:string;image_url:string;filename:string;title:string;alt_text:string;credit:string;mime_type:string;byte_size:number;favorite?:number};
-type Page={items:Row[];galleries:{id:string;name:string}[];total:number;error?:string};
+type Page={items:Row[];galleries:MediaGalleryPathEntry[];total:number;error?:string};
 export function AdminMediaPicker({disabled=false,limit=1,facebookCompatible=false,onSelect}:{disabled?:boolean;limit?:number;facebookCompatible?:boolean;onSelect:(images:AdminLibraryImage[])=>void|Promise<void>}){
   const [open,setOpen]=useState(false);
   return <><button type="button" className="admin-upload-button" disabled={disabled||limit<=0} onClick={()=>setOpen(true)}>Z knižnice médií</button>
@@ -36,9 +37,14 @@ function PickerDialog({limit,facebookCompatible,onSelect,onClose}:{limit:number;
     if(!selected.length||busy)return;setBusy(true);setError("");
     try{await onSelect(selected);onClose();}catch(e){setError(e instanceof Error?e.message:"Výber zlyhal.");}finally{setBusy(false);}
   }
+  const galleriesById = new Map(page.galleries.map((entry) => [entry.id, entry]));
   return <AdminModalDialog open title="Vybrať z knižnice médií" description="Použi už uložené fotografie. Výber ešte neukladá ani nepublikuje profil." onClose={()=>{if(!busy)onClose();}} className={styles.dialog}
     footer={<div className={styles.toolbar}><span>Vybrané: {selected.length}/{limit}</span><button type="button" disabled={busy} onClick={()=>setSelected([])}>Zrušiť výber</button><button type="button" disabled={busy||!selected.length} onClick={()=>void confirm()}>{busy?"Pripravujem…":"Použiť výber"}</button></div>}>
-    <div className={styles.toolbar}><label><span><Images size={15}/> Galéria</span><select value={gallery} disabled={busy} onChange={e=>{setGallery(e.target.value);setOffset(0);setLoading(true);}}><option value="">Všetky médiá</option><option value="favorites">Obľúbené</option>{page.galleries.filter(g=>g.id!=="favorites").map(g=><option key={g.id} value={g.id}>{g.name}</option>)}</select></label>
+    <div className={styles.toolbar}><label><span><Images size={15}/> Galéria</span><select value={gallery} disabled={busy} onChange={e=>{setGallery(e.target.value);setOffset(0);setLoading(true);}}><option value="">Všetky médiá</option><option value="favorites">Obľúbené</option>{page.galleries.filter((entry) => entry.id !== "favorites").map((entry) => (
+      <option key={entry.id} value={entry.id}>
+        {mediaGalleryPath(galleriesById, entry.id).map((part) => part.name).join(" / ")}
+      </option>
+    ))}</select></label>
       <label><span><Search size={15}/> Hľadať</span><input value={q} disabled={busy} onChange={e=>{setQ(e.target.value);setOffset(0);setLoading(true);}} placeholder="Názov alebo ALT"/></label><label>Zoradenie<select value={sort} disabled={busy} onChange={e=>{setSort(e.target.value);setOffset(0);setLoading(true);}}><option value="">Predvolené</option><option value="recent">Najnovšie</option><option value="oldest">Najstaršie</option><option value="size">Najväčšie</option></select></label><button type="button" aria-pressed={fit==="contain"} onClick={()=>setFit(v=>v==="contain"?"cover":"contain")}>{fit==="contain"?"Celé fotografie":"Orezané náhľady"}</button></div>
     {selected.length>0&&<div className={styles.selectedStrip} aria-label="Poradie vybraných fotografií">{selected.map((item,index)=><button type="button" disabled={busy} key={item.key} title={"Odobrať: "+item.name} aria-label={"Odobrať fotografiu "+(index+1)} onClick={()=>setSelected(old=>old.filter(x=>x.key!==item.key))}>{/* eslint-disable-next-line @next/next/no-img-element */}<img src={item.url+"?w=160"} alt={item.alt||item.name}/><span>{index+1}</span><X size={12}/></button>)}</div>}
     {error&&<p role="alert">{error}</p>}{loading&&<p role="status">Načítavam…</p>}

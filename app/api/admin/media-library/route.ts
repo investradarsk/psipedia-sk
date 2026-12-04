@@ -69,10 +69,11 @@ export async function GET(request:Request){
     const [items,galleries,total]=await Promise.all([
       db.prepare(`SELECT i.*, EXISTS(SELECT 1 FROM admin_media_library_members f WHERE f.gallery_id='favorites' AND f.object_key=i.object_key) AS favorite, '/media/'||i.object_key AS image_url FROM admin_media_library_items i WHERE ${where}
         ORDER BY ${order} LIMIT 48 OFFSET ?`).bind(...args,...(customOrder?[gallery]:[]),offset).all(),
-      db.prepare(`SELECT g.id,g.name,g.source_prefix,COUNT(i.object_key) AS count,COALESCE(SUM(i.byte_size),0) AS bytes FROM admin_media_library_galleries g
+      // Include parent_id when migration 0190 is present. Older databases still list root galleries.
+      db.prepare(`SELECT g.*,COUNT(i.object_key) AS count,COALESCE(SUM(i.byte_size),0) AS bytes FROM admin_media_library_galleries g
         LEFT JOIN admin_media_library_members m ON m.gallery_id=g.id
         LEFT JOIN admin_media_library_items i ON i.object_key=m.object_key AND i.archived_at IS NULL
-        GROUP BY g.id,g.name,g.source_prefix ORDER BY g.name COLLATE NOCASE`).all(),
+        GROUP BY g.id ORDER BY g.name COLLATE NOCASE`).all(),
       db.prepare(`SELECT COUNT(*) AS count FROM admin_media_library_items i WHERE ${where}`).bind(...args).first<{count:number}>(),
     ]);
     return reply({items:items.results,galleries:galleries.results,total:total?.count??0,offset,limit:48});
@@ -99,8 +100,23 @@ export async function POST(request:Request){
       }
       case "create-gallery":{
         const id=crypto.randomUUID();const name=value(b.name,120,true);
-        await db.prepare("INSERT INTO admin_media_library_galleries(id,name) VALUES (?,?)").bind(id,name).run();
-        return reply({id,name},201);
+        const parentId = b.parentId == null ? null : value(b.parentId, 100, true);
+        if (parentId) {
+          if (parentId === "favorites") throw new InputError("Obľúbené je systémová galéria.");
+          const parent = await db.prepare("SELECT * FROM admin_media_library_galleries WHERE id=?")
+            .bind(parentId).first<{ id: string; parent_id?: string | null }>();
+          if (!parent) throw new InputError("Nadradená galéria neexistuje.", 404);
+          if (!Object.hasOwn(parent, "parent_id")) {
+            throw new InputError("Podpriečinky čakajú na migráciu 0190.", 503);
+          }
+          const created = await db.prepare(`INSERT INTO admin_media_library_galleries(id,name,parent_id)
+            SELECT ?,?,id FROM admin_media_library_galleries WHERE id=?`)
+            .bind(id, name, parentId).run();
+          if (!created.meta.changes) throw new InputError("Nadradená galéria neexistuje.", 404);
+        } else {
+          await db.prepare("INSERT INTO admin_media_library_galleries(id,name) VALUES (?,?)").bind(id,name).run();
+        }
+        return reply({ id, name, parent_id: parentId }, 201);
       }
       case "rename-gallery":{
         const id=value(b.id,100,true);if(id==="favorites")throw new InputError("Obľúbené je systémová galéria.");await galleryExists(db,id);
@@ -108,8 +124,15 @@ export async function POST(request:Request){
       }
       case "delete-gallery":{
         const id=value(b.id,100,true);if(id==="favorites")throw new InputError("Obľúbené je systémová galéria.");await galleryExists(db,id);
-        await db.batch([db.prepare("DELETE FROM admin_media_library_members WHERE gallery_id=?").bind(id),
-          db.prepare("DELETE FROM admin_media_library_galleries WHERE id=?").bind(id)]);break;
+        try {
+          await db.prepare("DELETE FROM admin_media_library_galleries WHERE id=?").bind(id).run();
+        } catch (error) {
+          if (error instanceof Error && error.message.includes("FOREIGN KEY constraint failed")) {
+            throw new InputError("Najprv odstráň podpriečinky tejto galérie.", 409);
+          }
+          throw error;
+        }
+        break;
       }
       case "import":{
         const prefix=value(b.prefix,50,true) as AdminMediaPrefix;
@@ -158,6 +181,49 @@ export async function POST(request:Request){
         if(!item)throw new InputError("Obrázok sa v úložisku nenašiel.",404);
         await registerAdminMediaObject(db,item);
         if(gallery)await addMembership(db,gallery,key);break;
+      }
+      case "move": {
+        const source = value(b.source, 100, true);
+        const destination = value(b.gallery, 100, true);
+        if (source === destination || source === "favorites" || destination === "favorites") {
+          throw new InputError("Vyber dve rozdielne galérie mimo Obľúbených.");
+        }
+        await Promise.all([galleryExists(db, source), galleryExists(db, destination)]);
+        if (!Array.isArray(b.keys) || !b.keys.length || b.keys.length > 48) {
+          throw new InputError("Vyber 1 až 48 fotografií.");
+        }
+        const keys = [...new Set(b.keys.map(mediaKey))];
+        const placeholders = keys.map(() => "?").join(",");
+        const eligible = `SELECT i.object_key FROM admin_media_library_items i
+          WHERE i.archived_at IS NULL AND i.object_key IN (${placeholders})
+            AND EXISTS (SELECT 1 FROM admin_media_library_members m
+              WHERE m.gallery_id IN (?,?) AND m.object_key=i.object_key)`;
+        const eligibilityArgs = [...keys, source, destination];
+        // D1 batches commit together. Eligibility includes completed moves so retries are safe.
+        const [verified] = await db.batch<{ count: number }>([
+          db.prepare(`SELECT COUNT(*) AS count FROM (${eligible})`).bind(...eligibilityArgs),
+          db.prepare(`WITH eligible AS (${eligible})
+            INSERT INTO admin_media_library_members(gallery_id,object_key,sort_order)
+            SELECT ?,m.object_key,
+              COALESCE((SELECT MAX(sort_order) FROM admin_media_library_members WHERE gallery_id=?),-1)
+              + ROW_NUMBER() OVER (ORDER BY m.sort_order,m.object_key)
+            FROM admin_media_library_members m
+            WHERE m.gallery_id=? AND m.object_key IN (SELECT object_key FROM eligible)
+              AND (SELECT COUNT(*) FROM eligible)=?
+            ON CONFLICT(gallery_id,object_key) DO NOTHING`)
+            .bind(...eligibilityArgs, destination, destination, source, keys.length),
+          db.prepare(`WITH eligible AS MATERIALIZED (${eligible})
+            DELETE FROM admin_media_library_members
+            WHERE gallery_id=? AND object_key IN (SELECT object_key FROM eligible)
+              AND (SELECT COUNT(*) FROM eligible)=?
+              AND EXISTS (SELECT 1 FROM admin_media_library_members target
+                WHERE target.gallery_id=? AND target.object_key=admin_media_library_members.object_key)`)
+            .bind(...eligibilityArgs, source, keys.length, destination),
+        ]);
+        if (verified.results[0]?.count !== keys.length) {
+          throw new InputError("Niektoré fotografie už nie sú vo vybranej galérii alebo nie sú aktívne.", 409);
+        }
+        break;
       }
       case "add":
       case "remove":{

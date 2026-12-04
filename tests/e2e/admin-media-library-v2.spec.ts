@@ -106,3 +106,120 @@ test("Facebook handoff prepares ordered unsaved gallery in real local editor wit
  expect(operations).toEqual(["select","select"]);expect(writes).toEqual([]);
  await expect(page).not.toHaveURL(/mediaTransfer=/);
 });
+
+test("nested media folders accept uploads and selected photos from their parent", async ({
+  page,
+}, info) => {
+  await page.setViewportSize(
+    info.project.name === "mobile-chromium"
+      ? { width: 390, height: 844 }
+      : { width: 1440, height: 1000 },
+  );
+  await fixture(page);
+  const galleryRows = [{ ...galleries[0], parent_id: null as string | null }];
+  const folders = new Map<string, typeof photos>([["articles", [photos[0]]]]);
+  const uploaded = { ...photos[1], title: "Nová fotka" };
+  const writes: unknown[] = [];
+  await page.route("**/api/admin/uploads", (route) =>
+    route.fulfill({ json: { imageKey: uploaded.object_key, imageUrl: uploaded.image_url } }),
+  );
+  await page.route("**/api/admin/media-library**", async (route) => {
+    const request = route.request();
+    const url = new URL(request.url());
+    if (url.pathname !== "/api/admin/media-library" || url.searchParams.has("storage")) {
+      return route.fallback();
+    }
+    if (request.method() === "POST") {
+      const input = request.postDataJSON();
+      writes.push(input);
+      if (input.action === "create-gallery") {
+        const id = "folder-" + galleryRows.length;
+        galleryRows.push({
+          id,
+          name: input.name,
+          parent_id: input.parentId,
+          count: 0,
+          bytes: 0,
+          source_prefix: "",
+        });
+        folders.set(id, []);
+        return route.fulfill({ status: 201, json: { id } });
+      }
+      if (input.action === "move") {
+        const source = folders.get(input.source) ?? [];
+        folders
+          .get(input.gallery)
+          ?.push(...source.filter((photo) => input.keys.includes(photo.object_key)));
+        folders.set(
+          input.source,
+          source.filter((photo) => !input.keys.includes(photo.object_key)),
+        );
+        return route.fulfill({ json: { ok: true } });
+      }
+      if (input.action === "register") {
+        folders.get(input.gallery)?.push(uploaded);
+        return route.fulfill({ json: { ok: true } });
+      }
+      return route.fulfill({ status: 400, json: { error: "Unexpected fixture mutation" } });
+    }
+    const items = folders.get(url.searchParams.get("gallery") ?? "") ?? [];
+    return route.fulfill({
+      json: { items, galleries: galleryRows, total: items.length, offset: 0, limit: 48 },
+    });
+  });
+
+  await page.goto("/admin/media", { waitUntil: "domcontentloaded" });
+  const library = page.getByRole("region", { name: "Knižnica médií" });
+  await expect(library.getByRole("button", { name: "Nahrať fotografie", exact: true })).toHaveAttribute(
+    "aria-disabled",
+    "false",
+  );
+  const mobileNav = library.getByRole("button", { name: "Knižnica a galérie" });
+  if ((await mobileNav.isVisible()) && (await mobileNav.getAttribute("aria-expanded")) === "false") {
+    await mobileNav.click();
+  }
+  await library.getByRole("button", { name: /^Články/ }).click();
+
+  for (const name of ["Príbeh", "Facebook"]) {
+    await library.getByRole("button", { name: "Nový priečinok" }).click();
+    await library.getByLabel("Názov priečinka").fill(name);
+    await library.getByRole("button", { name: "Vytvoriť priečinok" }).click();
+    await expect(library.getByRole("heading", { name, exact: true })).toBeVisible();
+  }
+  const path = library.getByRole("navigation", { name: "Cesta k priečinku" });
+  await expect(path).toContainText("Príbeh");
+  await path.getByRole("button", { name: "Články" }).click();
+  const first = library.getByRole("button", { name: "Vybrať Test foto 01", exact: true });
+  await first.click();
+  await library
+    .getByRole("combobox", { name: "Cieľová galéria" })
+    .selectOption({ label: "Články / Príbeh / Facebook" });
+  await library.getByRole("button", { name: "Presunúť", exact: true }).click();
+  await expect(first).toHaveCount(0);
+
+  await library.getByRole("button", { name: /^Príbeh/ }).click();
+  await library
+    .getByRole("group", { name: "Podpriečinky" })
+    .getByRole("button", { name: /^Facebook/ })
+    .click();
+  await expect(first).toBeVisible();
+  await expect(library.getByRole("button", { name: "Nahrať fotografie", exact: true })).toHaveAttribute(
+    "aria-disabled",
+    "false",
+  );
+  await library.getByLabel("Nahrať fotografie – súborový vstup").setInputFiles({
+    name: "nova.webp",
+    mimeType: "image/webp",
+    buffer: Buffer.from("fixture"),
+  });
+  await expect(
+    library.getByRole("button", { name: "Vybrať Nová fotka", exact: true }),
+  ).toBeVisible();
+  await page.screenshot({ path: info.outputPath("media-subfolders.png"), fullPage: true });
+  expect(writes).toEqual([
+    { action: "create-gallery", name: "Príbeh", parentId: "articles" },
+    { action: "create-gallery", name: "Facebook", parentId: "folder-1" },
+    { action: "move", source: "articles", gallery: "folder-2", keys: [photos[0].object_key] },
+    { action: "register", gallery: "folder-2", key: uploaded.object_key },
+  ]);
+});
