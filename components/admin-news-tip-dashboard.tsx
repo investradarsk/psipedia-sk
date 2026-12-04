@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { AdminCommunityPagination, COMMUNITY_PAGE_SIZE } from "@/components/admin-community-pagination";
 import { SearchIcon } from "@/components/icons";
 import { AdminInlineRowActions, AdminInlineCellSelect } from "@/components/admin-inline-edit-controls";
@@ -15,6 +15,7 @@ import {
 } from "@/lib/news-tip";
 
 type StatusFilter = "all" | NewsTipStatus;
+const subscribeToHydration = () => () => {};
 
 function formatDate(value: string) {
   return new Intl.DateTimeFormat("sk-SK", { dateStyle: "medium", timeStyle: "short", timeZone: "Europe/Bratislava" }).format(new Date(value));
@@ -31,6 +32,7 @@ export function AdminNewsTipDashboard({ initialTips }: { initialTips: NewsTip[] 
   const [page, setPage] = useState(1);
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState<StatusFilter>("all");
+  const filtersReady = useSyncExternalStore(subscribeToHydration, () => true, () => false);
   const [notes, setNotes] = useState<Record<number, string>>(() => Object.fromEntries(initialTips.map((tip) => [tip.id, tip.internalNote])));
   const [busyId, setBusyId] = useState<number | null>(null);
   const [message, setMessage] = useState("");
@@ -135,9 +137,9 @@ export function AdminNewsTipDashboard({ initialTips }: { initialTips: NewsTip[] 
       <section className="admin-panel" data-admin-content-module="community-tips">
         <div className="admin-toolbar">
           <label className="admin-search"><SearchIcon size={19} /><span className="sr-only">Hľadať tip</span><input value={query} onChange={(event) => { setQuery(event.target.value); setPage(1); }} placeholder="Názov, téma, miesto alebo kontakt" /></label>
-          <div className="admin-status-filter" aria-label="Filtrovať podľa stavu">
-            <button type="button" className={status === "all" ? "is-active" : ""} onClick={() => { setStatus("all"); setPage(1); }}>Všetky</button>
-            {newsTipStatusOptions.map((option) => <button type="button" className={status === option.value ? "is-active" : ""} onClick={() => { setStatus(option.value); setPage(1); }} key={option.value}>{option.label}</button>)}
+          <div className="admin-status-filter" role="group" aria-label="Filtrovať podľa stavu">
+            <button type="button" disabled={!filtersReady} aria-pressed={status === "all"} className={status === "all" ? "is-active" : ""} onClick={() => { setStatus("all"); setPage(1); }}>Všetky</button>
+            {newsTipStatusOptions.map((option) => <button type="button" disabled={!filtersReady} aria-pressed={status === option.value} className={status === option.value ? "is-active" : ""} onClick={() => { setStatus(option.value); setPage(1); }} key={option.value}>{option.label}</button>)}
           </div>
         </div>
         {message && <p className="admin-flash" role="status">{message}</p>}

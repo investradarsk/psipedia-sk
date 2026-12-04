@@ -33,6 +33,16 @@ function statusLabel(status: EditorialCalendarItem["status"] | ManagedArticle["s
   return status === "published" ? "Publikované" : status === "scheduled" ? "Naplánované" : "Koncept";
 }
 
+const emptyMonthMessage = {
+  all: "V tomto mesiaci nie sú publikované ani naplánované články.",
+  published: "V tomto mesiaci nie sú žiadne publikované články.",
+  scheduled: "V tomto mesiaci nie sú žiadne naplánované články.",
+};
+
+function articleCountLabel(count: number) {
+  return `${count} ${count === 1 ? "článok" : count >= 2 && count <= 4 ? "články" : "článkov"}`;
+}
+
 function CalendarArticleEntries({
   articles, onOpen, selectedId, loadingId,
 }: {
@@ -288,7 +298,7 @@ export function AdminEditorialCalendar({
           ))}
         </fieldset>
       </div>
-      <p className={styles.summary} role="status">{total === 0 ? "V tomto mesiaci nie sú publikované ani naplánované články." : `V tomto mesiaci: ${total} článkov.`}</p>
+      <p className={styles.summary} role="status">{total === 0 ? emptyMonthMessage[filter] : `V tomto mesiaci: ${articleCountLabel(total)}.`}</p>
       <div className={styles.grid} role="group" aria-label={monthFormat.format(first)}>
         {weekdays.map((day) => <div key={day} className={styles.weekday}>{day}</div>)}
         {cells.map((day, index) => {
@@ -299,7 +309,7 @@ export function AdminEditorialCalendar({
           return (
             <div key={key} className={`${styles.day} ${key === today ? styles.currentDay : ""} ${selectedDay === key ? styles.expandedDay : ""}`}>
               <div className={styles.dayHeader}>
-                <button type="button" className={styles.dayButton} aria-label={`${dateLabel}, ${articles.length} článkov`}
+                <button type="button" className={styles.dayButton} aria-label={`${dateLabel}, ${articleCountLabel(articles.length)}`}
                   aria-expanded={selectedDay === key} onClick={() => setSelectedDay(selectedDay === key ? null : key)}>
                   <time dateTime={key}>{day}</time>
                   {articles.length > 0 && <span className={styles.count}>{articles.length}</span>}

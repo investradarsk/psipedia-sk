@@ -317,3 +317,20 @@ test("the pending shortcut opens outstanding work and clearing filters keeps the
   await expect(filter.getByLabel("Zdroj")).toBeVisible();
   await expect(filter.getByLabel("Priorita")).toHaveValue("HIGH");
 });
+
+test("editorial tips expose one active status filter when operated by keyboard", async ({ page }) => {
+  const response = await page.goto("/admin/tipy", { waitUntil: "load" });
+  expect(response?.ok()).toBe(true);
+  const filters = page.getByRole("group", { name: "Filtrovať podľa stavu" });
+  const all = filters.getByRole("button", { name: "Všetky", exact: true });
+  const next = filters.getByRole("button", { name: "Nový", exact: true });
+  await expect(all).toHaveAttribute("aria-pressed", "true");
+  await expect(next).toBeEnabled();
+  await next.press("Enter");
+  await expect(next).toHaveAttribute("aria-pressed", "true");
+  await expect(all).toHaveAttribute("aria-pressed", "false");
+  await expect(filters.getByRole("button", { pressed: true })).toHaveCount(1);
+  await all.press("Space");
+  await expect(all).toHaveAttribute("aria-pressed", "true");
+  await expect(next).toHaveAttribute("aria-pressed", "false");
+});
