@@ -75,6 +75,7 @@ test("article inline edit focuses the perex and returns to the same row on cance
   const row = page.locator("[data-admin-article-row]").filter({ has: page.getByRole("heading", { name: title }) });
   const edit = row.getByRole("button", { name: "Upraviť v tabuľke", exact: true });
   const excerpt = row.getByRole("textbox", { name: `Krátky popis článku ${title}` });
+  await expect(edit).toBeEnabled();
   await edit.press("Enter");
   await expect(excerpt).toBeFocused();
   await excerpt.fill("Dočasný text, ktorý sa nesmie uložiť.");

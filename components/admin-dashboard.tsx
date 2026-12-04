@@ -5,7 +5,7 @@ import { AdminRecordBulkDelete } from "@/components/admin-record-bulk-delete";
 import { removeAdminRecordFromList, adminListRemovalMessage } from "@/lib/admin-record-list-delete";
 import { AdminRecordTable } from "./admin-record-table";
 import { useRouter } from "next/navigation";
-import { Suspense, use, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Suspense, use, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import {
   AdminBulkSelectionControls,
   useAdminBulkSelection,
@@ -30,6 +30,8 @@ import { articleHref, articlePortalSectionOptions, portalSectionLabel } from "@/
 import { AdminPagination } from "./admin-pagination";
 import { SearchIcon } from "./icons";
 import styles from "./admin-article-dashboard.module.css";
+
+const subscribeToHydration = () => () => {};
 
 function formattedDate(value: string) {
   const date = new Date(value);
@@ -130,6 +132,7 @@ export function AdminDashboard({
   });
   const filterFormRef = useRef<HTMLFormElement>(null);
   const inlineIdPrefix = useId();
+  const inlineReady = useSyncExternalStore(subscribeToHydration, () => true, () => false);
   const inlineExcerptRef = useRef<HTMLInputElement>(null);
   const inlineReturnId = useRef<number | null>(null);
   const routePath = fixedPortalSection ? "/admin/steniatka" : listPath;
@@ -436,7 +439,7 @@ export function AdminDashboard({
                     <span className={styles.inlineDesktop}><AdminInlineRowActions
                       editing={activeInline?.id === article.id} busy={inlineBusy}
                       editButtonId={`${inlineIdPrefix}-inline-edit-${article.id}`}
-                      disabled={Boolean(activeInline && activeInline.id !== article.id) || deletingId !== null}
+                      disabled={!inlineReady || Boolean(activeInline && activeInline.id !== article.id) || deletingId !== null}
                       onEdit={() => beginInline(article)}
                       onSave={() => void saveInline()}
                       onCancel={() => { if (!inlineBusy) closeInline(article.id); }}

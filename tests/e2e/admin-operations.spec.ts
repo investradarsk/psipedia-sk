@@ -325,6 +325,7 @@ test("editorial tips expose one active status filter when operated by keyboard",
   const all = filters.getByRole("button", { name: "Všetky", exact: true });
   const next = filters.getByRole("button", { name: "Nový", exact: true });
   await expect(all).toHaveAttribute("aria-pressed", "true");
+  await expect(next).toBeEnabled();
   await next.press("Enter");
   await expect(next).toHaveAttribute("aria-pressed", "true");
   await expect(all).toHaveAttribute("aria-pressed", "false");
