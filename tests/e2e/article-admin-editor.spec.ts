@@ -684,6 +684,7 @@ test.describe("ARTICLE-ADMIN Word-like editorial editor", () => {
     expect((await refusedResponse.json()).error).toMatch(/perex aspoň 20 znakov/);
 
     const validExcerpt = "Doplnený platný perex pred publikovaním.";
+    await showArticleSection(page, "article-blocks");
     await excerptField.fill(validExcerpt);
     await showArticleSection(page, "article-publish");
     const saved = awaitSave();
