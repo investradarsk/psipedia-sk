@@ -229,6 +229,53 @@ test("technical tools and maps have separate working admin entries without horiz
 });
 
 
+test("header bell lazily opens unread notifications and the existing history", async ({ page }) => {
+  const reads: string[] = [];
+  page.on("request", request => {
+    const url = new URL(request.url());
+    if (url.pathname === "/api/admin/attention/preview") reads.push(url.searchParams.get("view") ?? "");
+  });
+  await page.goto("/admin/operations", { waitUntil: "domcontentloaded" });
+  const bell = page.getByTestId("admin-notification-bell");
+  await expect(bell).toHaveAttribute("aria-haspopup", "dialog");
+  await expect(bell).toHaveAttribute("aria-expanded", "false");
+  expect(reads).toEqual([]);
+
+  const preview = page.getByRole("dialog", { name: "Upozornenia", exact: true });
+  const unreadResponse = page.waitForResponse(response => response.url().includes("/api/admin/attention/preview?view=unread"));
+  await bell.press("Enter");
+  await expect(preview).toBeVisible();
+  expect((await unreadResponse).status()).toBe(200);
+  await expect(preview.getByRole("button", { name: "Neprečítané", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await expect(preview.getByRole("link", { name: "Otvoriť všetky upozornenia" })).toHaveAttribute("href", "/admin/operations");
+
+  const historyResponse = page.waitForResponse(response => response.url().includes("/api/admin/attention/preview?view=history"));
+  const history = preview.getByRole("button", { name: "História", exact: true });
+  await history.click();
+  const response = await historyResponse;
+  expect(response.status()).toBe(200);
+  expect(response.headers()["cache-control"]).toContain("no-store");
+  const payload = await response.json() as { items: Array<Record<string, unknown>> };
+  expect(payload.items.length).toBeLessThanOrEqual(6);
+  for (const item of payload.items) {
+    expect(Object.keys(item).sort()).toEqual(["date", "href", "key", "source", "title"]);
+    expect(item.href).toMatch(/^\/admin\//);
+  }
+  await expect(preview.getByRole("link", { name: "Otvoriť celú históriu" })).toHaveAttribute("href", "/admin/operations?view=history#centrum-pozornosti");
+  await expect(history).toHaveAttribute("aria-pressed", "true");
+  await expect(preview.getByText("Načítavajú sa upozornenia…")).toHaveCount(0);
+  expect(await preview.evaluate(dialog => {
+    const box = dialog.getBoundingClientRect();
+    return box.left >= 0 && box.right <= document.documentElement.clientWidth;
+  })).toBe(true);
+  await expectAxeClean(page);
+  await page.keyboard.press("Escape");
+  await expect(preview).toBeHidden();
+  await expect(bell).toBeFocused();
+  await expect(bell).toHaveAttribute("aria-expanded", "false");
+  expect(reads).toEqual(["unread", "history"]);
+});
+
 test("the pending shortcut opens outstanding work and clearing filters keeps the current view", async ({ page }) => {
   await page.goto("/admin/operations?view=history&priority=HIGH");
   const filter = page.getByRole("search", { name: "Filtrovať upozornenia" });
