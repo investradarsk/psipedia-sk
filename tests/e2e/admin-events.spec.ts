@@ -78,6 +78,19 @@ test('all 175 events, global counts, filters, pagination and responsive list', a
   await expect(page.locator('[data-count="published"] strong')).toHaveText('4');
   await expect(page.locator('[data-count="draft"] strong')).toHaveText('171');
   await expect(page.locator('[data-testid="admin-record-row"]')).toHaveCount(50);
+  const recordTable = page.getByRole('region', { name: 'Zoznam podujatí – tabuľka', exact: true });
+  const firstStatus = recordTable.getByTestId('admin-record-row').first().locator('[data-column-id="status"]');
+  await expect(firstStatus).toBeVisible();
+  if (!(await page.evaluate(() => window.matchMedia('(max-width: 700px)').matches))) {
+    // Keep publication next to the date instead of under the sticky actions at desktop widths.
+    await expect(recordTable.locator('thead th[data-column-id="date"] + th[data-column-id="status"]')).toBeVisible();
+    const geometry = await recordTable.evaluate(region => {
+      const status = region.querySelector('thead th[data-column-id="status"]')!.getBoundingClientRect();
+      const actions = region.querySelector('thead th[data-column-id="actions"]')!.getBoundingClientRect();
+      return { statusEnd: status.right, actionsStart: actions.left };
+    });
+    expect(geometry.statusEnd).toBeLessThanOrEqual(geometry.actionsStart + 1);
+  }
   await page.getByRole('button',{name:'Nasledujúca',exact:true}).click();
   await page.getByRole('button',{name:'Nasledujúca',exact:true}).click();
   await expect(page.getByText('Strana 3 z 4',{exact:true})).toBeVisible();

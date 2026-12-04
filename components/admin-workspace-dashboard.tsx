@@ -261,7 +261,6 @@ export function AdminWorkspaceDashboard({
           </Suspense>
         </div>
       </section>
-      <WorkspaceCommunity promise={attentionPromise} />
       <section className={styles.panel} aria-label="Rýchla správa">
         <div className={styles.panelHeading}>
           <div>
@@ -277,6 +276,7 @@ export function AdminWorkspaceDashboard({
           <Link prefetch={false} href="/admin/partners">Partneri</Link>
         </div>
       </section>
+      <WorkspaceCommunity promise={attentionPromise} />
       {/* Scheduling and secondary tools follow actionable queues. */}
       <Suspense fallback={<p role="status">Načítava sa plán automatizácií…</p>}>
         <WorkspaceActivityPanel promise={activityPromise} />

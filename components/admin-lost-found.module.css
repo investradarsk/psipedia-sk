@@ -496,7 +496,7 @@
    The full desktop form remains unchanged; hidden mobile filters are still
    real form controls and are included in GET submissions. */
 .advancedFilters { display: contents; }
-.advancedToggle { display: none; }
+.advancedToggle, .advancedFilterActions { display: none; }
 @media (max-width: 760px) {
   .filters {
     padding: 0.65rem;
@@ -519,6 +519,20 @@
     font-weight: 750;
     cursor: pointer;
   }
+  .advancedFilterActions { display: flex; align-items: stretch; gap: .45rem; }
+  .advancedFilterActions .advancedToggle { flex: 1 1 auto; min-width: 0; gap: .4rem; }
+  .clearAdvancedFilters {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 44px;
+    padding: .45rem .7rem;
+    color: #214839;
+    font-size: .82rem;
+    font-weight: 750;
+    white-space: nowrap;
+  }
+  .clearAdvancedFilters:focus-visible { outline: 3px solid #a26a1b; outline-offset: 2px; }
   .advancedToggle::after { content: "⌄"; }
   .advancedToggle[aria-expanded="true"]::after { content: "⌃"; }
   .advancedToggle:focus-visible { outline: 3px solid #a26a1b; outline-offset: 2px; }

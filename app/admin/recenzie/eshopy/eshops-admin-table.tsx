@@ -75,9 +75,9 @@ export function AdminEshopTable({ shops, bulkStatusEnabled=false }: { shops: Man
         { id: "photo", label: "Logo", width: 62, cell: item => <span className={styles.tableLogo}>{item.logoUrl ? <img src={item.logoUrl} alt="" /> : "—"}</span> },
         { id: "name", label: "Názov", width: 240, sortValue: item => item.name, cell: item => <Link href={`/admin/recenzie/eshopy/${item.id}`}>{item.name}</Link> },
         { id: "status", label: "Publikácia", width: 132, sortValue: item => item.status, cell: item => <span className={"admin-status admin-status--" + item.status}>{statusLabel[item.status]}</span> },
-        { id: "focus", label: "Zameranie", width: 220, cell: item => <span title={item.focusTags.join(", ")}>{item.focusTags.join(", ") || "—"}</span> },
         { id: "rating", label: "Hodnotenie", width: 120, sortValue: item => item.averages?.overall ?? -1, cell: item => item.averages ? format(item.averages.overall) + " ★" : "—" },
         { id: "ratingCount", label: "Počet hodnotení", width: 135, sortValue: item => item.ratingCount, cell: item => item.ratingCount },
+        { id: "focus", label: "Zameranie", width: 220, cell: item => <span title={item.focusTags.join(", ")}>{item.focusTags.join(", ") || "—"}</span> },
         { id: "actions", label: "Akcie", width: 260, cell: item => <div className={styles.tableActions}>
           <Link href={`/admin/recenzie/eshopy/${item.id}`}>Upraviť</Link>
           {item.status === "published" && <Link href={`/recenzie/eshopy/${item.slug}`} target="_blank" rel="noreferrer">Verejný profil ↗</Link>}

@@ -1,10 +1,21 @@
 "use client";
-import { useEffect } from "react";
+import { useEffect, useState, type ComponentType } from "react";
 import { usePathname } from "next/navigation";
 
 /** Measure the actual stacked sticky controls across desktop/mobile widths. */
 export function AdminStickyMetrics() {
   const pathname = usePathname();
+  const [NotificationPreview, setNotificationPreview] = useState<ComponentType | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    // Keep the optional preview out of the initial Admin shell hydration.
+    void import("./admin-notification-preview").then(({ AdminNotificationPreview }) => {
+      if (!cancelled) setNotificationPreview(() => AdminNotificationPreview);
+    }).catch(() => {
+      // The server-rendered bell still opens the full notifications page.
+    });
+    return () => { cancelled = true; };
+  }, []);
   useEffect(() => {
     const root = document.querySelector<HTMLElement>("[data-admin-shell]");
     const topbar = root?.querySelector<HTMLElement>("[data-admin-topbar]");
@@ -36,5 +47,5 @@ export function AdminStickyMetrics() {
       root.style.removeProperty("--admin-editor-nav-height");
     };
   }, [pathname]);
-  return null;
+  return NotificationPreview ? <NotificationPreview key={pathname} /> : null;
 }

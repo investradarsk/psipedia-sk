@@ -65,3 +65,13 @@ test("scoped responsive styles address narrow 390/320 profiles without global CS
   assert.match(eshop, /\.uploadButton:focus-within/);
   assert.match(services, /safe-area-inset-bottom/);
 });
+
+
+test("e-shop table keeps score and its rating count together before the wide tags column", () => {
+  const ui = read("app/admin/recenzie/eshopy/eshops-admin-table.tsx");
+  const order = Array.from(ui.matchAll(/\{ id: "([^"]+)", label:/g), match => match[1]);
+  assert.deepEqual(order.slice(order.indexOf("name"), order.indexOf("focus") + 1), ["name", "status", "rating", "ratingCount", "focus"]);
+  assert.match(ui, /stickyActions/);
+  assert.match(ui, /id: "rating".*sortValue: item => item\.averages\?\.overall/);
+  assert.match(ui, /id: "ratingCount".*sortValue: item => item\.ratingCount/);
+});

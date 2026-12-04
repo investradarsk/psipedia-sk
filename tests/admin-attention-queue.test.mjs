@@ -349,8 +349,8 @@ test("operations page uses server pagination while shared bell uses the exact ty
   assert.match(page, /cursor:/);
   assert.match(page, /attentionSummaryPromise=\{attentionSummaryPromise\}/);
   assert.match(page, /attentionSummaryPromise = loadRequestAdminAttentionSummary\(\)/);
-  assert.match(page, /attention\.availability === "PARTIAL"/);
-  assert.match(page, /attention\.availability === "UNAVAILABLE"/);
+  assert.match(component, /page\.availability === "PARTIAL" \? `\$\{view\.count\}\+` : view\.count/);
+  assert.match(component, /page\.availability === "UNAVAILABLE" \? "—"/);
   assert.match(shell, /loadRequestAdminAttentionSummary/);
   const requestCache = readFileSync(new URL("../lib/admin-attention-request.ts", import.meta.url), "utf8");
   assert.match(requestCache, /cache\(/);
@@ -480,14 +480,16 @@ test("attention source count chips filter the queue directly", () => {
   const page = readFileSync(new URL("../app/admin/operations/page.tsx", import.meta.url), "utf8");
   const component = readFileSync(new URL("../components/admin-attention-queue.tsx", import.meta.url), "utf8");
   assert.match(component, /href=\{queueHref\(\{ \.\.\.filters, sourceType \}\)\}/);
-  assert.match(component, /const visibleSources = adminAttentionQueueSourceTypes\.filter/);
+  assert.match(component, /const showActiveSourceCounts = currentView === "pending" && \(!filters\.priority \|\| filters\.priority === "all"\)/);
+  assert.match(component, /const visibleSources = showActiveSourceCounts \? adminAttentionQueueSourceTypes\.filter/);
   assert.match(component, /count === null \|\| \(count \?\? 0\) > 0/);
   assert.match(component, /visibleSources\.map\(\(sourceType\) =>/);
   assert.match(component, /adminAttentionQueueSourceTypes\.map\(\(sourceType\) =>/);
   assert.doesNotMatch(page, /Automatické udalosti — história behov/);
   assert.match(component, /aria-current=\{selected \? "page" : undefined\}/);
   assert.doesNotMatch(page, /href="\/admin\/operations\?source=AUTOMATION_ACTION#centrum-pozornosti"/);
-  assert.ok(page.includes('href="/admin/operations?view=pending#centrum-pozornosti"'));
+  assert.match(component, /\{ value: "pending", label: "Na vybavenie", count: page\.summary\.active \}/);
+  assert.match(component, /href=\{queueHref\(\{ \.\.\.filters, view: view\.value \}\)\}/);
 });
 
 

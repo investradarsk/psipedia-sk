@@ -281,6 +281,7 @@ export const getManagedPortalSubpage = cache(async function getManagedPortalSubp
 
 function cleanSubpages(value: unknown): PortalSubpage[] {
   if (!Array.isArray(value)) return [];
+  const usedSlugs = new Set<string>();
   return value.slice(0, 30).map((raw) => {
     const item = raw as Partial<PortalSubpage>;
     const slug = String(item.slug ?? "").trim().replace(/^\/+|\/+$/g, "").slice(0, 80);
@@ -306,6 +307,8 @@ function cleanSubpages(value: unknown): PortalSubpage[] {
     const metaDescription = item.metaDescription ? String(item.metaDescription).trim().slice(0, 200) : undefined;
     if (!slug || !label) throw new Error("Každá podsekcia musí mať názov a adresu.");
     if (!/^[a-z0-9](?:[a-z0-9-]{0,78}[a-z0-9])?$/.test(slug)) throw new Error("Adresa podsekcie musí byť platný slug bez úvodnej alebo koncovej pomlčky.");
+    if (usedSlugs.has(slug)) throw new Error(`Adresa podsekcie „${slug}“ sa opakuje. Každá podsekcia v jednej sekcii musí mať vlastnú adresu.`);
+    usedSlugs.add(slug);
     if (adminFieldLabels.has(normalizedLabel) || normalizedLabel.endsWith(" adresa url")) throw new Error("Názov podsekcie obsahuje technický názov administračného poľa. Zadaj verejný názov podsekcie.");
     if (imageUrl && !imageUrl.startsWith("/media/") && !imageUrl.startsWith("/images/") && !/^https:\/\//i.test(imageUrl)) throw new Error("Adresa obrázka oblasti nie je platná.");
     return {
@@ -327,18 +330,20 @@ export async function saveManagedPortalSections(payload: unknown, user: string) 
   if (!Array.isArray(payload)) throw new Error("Zoznam sekcií nie je platný.");
   const db = database();
   if (!db) throw new Error("Databáza sekcií nie je pripojená.");
-  await ensure(db);
   const allowed = new Set(portalSections.map((section) => section.slug));
-  const now = new Date().toISOString();
-  const statements = payload.map((raw, position) => {
+  const prepared = payload.map((raw) => {
     const item = raw as Partial<ManagedPortalSection>;
     if (!item.slug || !allowed.has(item.slug)) throw new Error("Neznáma sekcia.");
     const label = String(item.label ?? "").trim().slice(0, 100);
     if (!label) throw new Error("Názov sekcie nemôže byť prázdny.");
-    const heroConfig = cleanHeroConfig(item.heroConfig, true);
-    return db.prepare(`UPDATE portal_section_settings SET label=?,eyebrow=?,description=?,intro=?,hero_config_json=?,subpages_json=?,position=?,visible=?,updated_at=?,updated_by=? WHERE slug=?`)
-      .bind(label, String(item.eyebrow ?? "").trim().slice(0, 160), String(item.description ?? "").trim().slice(0, 500), String(item.intro ?? "").trim().slice(0, 1200), JSON.stringify(heroConfig), JSON.stringify(cleanSubpages(item.subpages)), position, item.visible === false ? 0 : 1, now, user, item.slug);
+    return { item, label, heroConfig: cleanHeroConfig(item.heroConfig, true), subpages: cleanSubpages(item.subpages) };
   });
+  await ensure(db);
+  const now = new Date().toISOString();
+  const statements = prepared.map(({ item, label, heroConfig, subpages }, position) =>
+    db.prepare(`UPDATE portal_section_settings SET label=?,eyebrow=?,description=?,intro=?,hero_config_json=?,subpages_json=?,position=?,visible=?,updated_at=?,updated_by=? WHERE slug=?`)
+      .bind(label, String(item.eyebrow ?? "").trim().slice(0, 160), String(item.description ?? "").trim().slice(0, 500), String(item.intro ?? "").trim().slice(0, 1200), JSON.stringify(heroConfig), JSON.stringify(subpages), position, item.visible === false ? 0 : 1, now, user, item.slug));
+
   try {
     await db.batch(statements);
   } catch (error) {

@@ -550,3 +550,12 @@
    widths, including compact global buttons with a previous 40px minimum. */
 .workspace button,
 .workspace a { min-height: 44px; }
+
+/* Keep every section shortcut visible without changing other editors or the mobile selector. */
+@media (min-width: 961px) {
+  :global([data-editor-workspace]):has(.workspace)
+    :global([data-admin-shared-editor-navigation][data-editor-navigation-layout="horizontal"]) > :global(div) {
+    flex-wrap: wrap;
+    overflow: visible;
+  }
+}
