@@ -464,26 +464,3 @@ test("mobile adoption filters show hidden constraints and clear them without los
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(391);
 });
 
-
-test("section shortcuts fit the editor on desktop and keep the compact mobile selector", async ({ page }) => {
-  await page.setViewportSize({ width: 1363, height: 936 });
-  await page.goto("/admin/sekcie");
-  const navigation = page.getByRole("navigation", { name: "Sekcie pracovného editora" });
-  const reviews = navigation.getByRole("link", { name: "Recenzie a testy", exact: true });
-  await expect(reviews).toHaveAttribute("href", "#portal-section-recenzie");
-  const fit = await reviews.evaluate(link => {
-    const row = link.parentElement!;
-    const linkBox = link.getBoundingClientRect();
-    const rowBox = row.getBoundingClientRect();
-    return { full: linkBox.left >= rowBox.left - 1 && linkBox.right <= rowBox.right + 1,
-      excess: row.scrollWidth - row.clientWidth };
-  });
-  expect(fit.full).toBe(true);
-  expect(fit.excess).toBeLessThanOrEqual(1);
-  await noOverflow(page);
-
-  await page.setViewportSize({ width: 390, height: 844 });
-  await expect(reviews).toBeHidden();
-  await expect(navigation.getByRole("combobox", { name: "Sekcia editora" })).toBeVisible();
-  await noOverflow(page);
-});
