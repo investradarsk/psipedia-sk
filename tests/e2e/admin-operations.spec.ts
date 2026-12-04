@@ -20,7 +20,7 @@ test("alerts center, shared bell and four inbox views are accessible and respons
   expect(response?.status()).toBeLessThan(400);
 
   await expect(page.getByRole("heading", { name: "Upozornenia", exact: true })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Aktívne upozornenia", exact: true })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Overovanie zdrojov psov", exact: true })).toHaveAttribute("href", "/admin/operations/overovanie-zdrojov");
   // Old automation source discoveries and change suggestions are no longer
   // operational alerts; their historical data must not inflate the bell.
   await expect(page.getByRole("heading", { name: "Automatizácie", exact: true })).toHaveCount(0);
@@ -29,8 +29,7 @@ test("alerts center, shared bell and four inbox views are accessible and respons
   await expect(page.getByRole("heading", { name: "Neisté zhody entít", exact: true })).toHaveCount(0);
   await expect(page.getByTestId("admin-attention-queue")).toBeVisible();
 
-  const sourceCounts = page.getByRole("list", { name: "Aktívne upozornenia podľa zdroja" });
-  await expect(sourceCounts.getByRole("listitem").filter({ hasText: "Automatizácie" })).toHaveCount(0);
+  await expect(page.getByRole("list", { name: "Aktívne upozornenia podľa zdroja" })).toHaveCount(0);
   await expect(page.locator('[data-source="AUTOMATION_ACTION"]')).toHaveCount(0);
 
   const bell = page.getByTestId("admin-notification-bell");
@@ -103,7 +102,7 @@ test("alerts center, shared bell and four inbox views are accessible and respons
 });
 
 test("retired automation alerts cannot be selected or counted in the active queue", async ({ page }) => {
-  const response = await page.goto("/admin/operations?source=AUTOMATION_ACTION", { waitUntil: "domcontentloaded" });
+  const response = await page.goto("/admin/operations?view=pending&source=AUTOMATION_ACTION", { waitUntil: "domcontentloaded" });
   expect(response).not.toBeNull();
   expect(response?.status()).toBeLessThan(400);
 
@@ -114,7 +113,7 @@ test("retired automation alerts cannot be selected or counted in the active queu
   const sourceCounts = page.getByRole("list", { name: "Aktívne upozornenia podľa zdroja" });
   await expect(sourceCounts.getByRole("listitem").filter({ hasText: "Automatizácie" })).toHaveCount(0);
   await expect(page.locator('[data-source="AUTOMATION_ACTION"]')).toHaveCount(0);
-  await expect(page.getByRole("heading", { name: "Aktívne upozornenia", exact: true })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Overovanie zdrojov psov", exact: true })).toHaveAttribute("href", "/admin/operations/overovanie-zdrojov");
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   await expectAxeClean(page);
 });
@@ -194,7 +193,7 @@ test("Attention pagination reaches items beyond the former source cap and ignore
   const retiredFilter = page.getByRole("search", { name: "Filtrovať upozornenia" }).getByLabel("Zdroj");
   await expect(retiredFilter).toHaveValue("all");
   await expect(retiredFilter.locator('option[value="DIRECTORY_CHANGE_REQUEST"]')).toHaveCount(0);
-  await expect(page.getByRole("heading", { name: "Aktívne upozornenia", exact: true })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Overovanie zdrojov psov", exact: true })).toHaveAttribute("href", "/admin/operations/overovanie-zdrojov");
 
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   await expectAxeClean(page);
@@ -235,7 +234,25 @@ test("the pending shortcut opens outstanding work and clearing filters keeps the
   const filter = page.getByRole("search", { name: "Filtrovať upozornenia" });
   await filter.getByRole("link", { name: "Vyčistiť filtre" }).click();
   await expect(page).toHaveURL(/view=history#centrum-pozornosti$/);
-  await page.getByRole("link", { name: /Otvoriť úlohy na vybavenie/ }).click();
+  const sourceCounts = page.getByRole("list", { name: "Aktívne upozornenia podľa zdroja" });
+  await expect(sourceCounts).toHaveCount(0);
+  await expect(filter.getByLabel("Zdroj")).toBeVisible();
+
+  const pending = page.getByRole("navigation", { name: "Zobrazenie upozornení" }).getByRole("link", { name: /^Na vybavenie/ });
+  await pending.click();
   await expect(page).toHaveURL(/view=pending#centrum-pozornosti$/);
-  await expect(page.getByRole("navigation", { name: "Zobrazenie upozornení" }).getByRole("link", { name: /^Na vybavenie/ })).toHaveAttribute("aria-current", "page");
+  await expect(pending).toHaveAttribute("aria-current", "page");
+  const tips = sourceCounts.getByRole("link", { name: /^Tipy pre redakciu/ });
+  await expect(tips).toBeVisible();
+  const activeTipCount = Number((await tips.textContent())?.match(/\d+$/)?.[0] ?? 0);
+  expect(activeTipCount).toBeGreaterThan(0);
+  await tips.click();
+  await expect(page).toHaveURL(/view=pending&source=NEWS_TIP#centrum-pozornosti$/);
+  const resultStatus = page.getByRole("status").filter({ hasText: "Nájdené" });
+  await expect(resultStatus).toContainText(new RegExp(`:\\s*${activeTipCount}\\b`));
+
+  await page.goto("/admin/operations?view=pending&priority=HIGH");
+  await expect(sourceCounts).toHaveCount(0);
+  await expect(filter.getByLabel("Zdroj")).toBeVisible();
+  await expect(filter.getByLabel("Priorita")).toHaveValue("HIGH");
 });
