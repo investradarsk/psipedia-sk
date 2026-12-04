@@ -9,11 +9,12 @@ import { AdminMediaAssignDialog } from "@/components/admin-media-assign-dialog";
 import { storeMediaTransfer } from "@/lib/admin-media-transfer";
 import type { AdminLibraryImage } from "@/lib/admin-media-selection";
 import { differenceHash, compareVisualHashes } from "@/lib/admin-media-visual-similarity";
+import { mediaGalleryPath, type MediaGalleryPathEntry } from "@/lib/admin-media-gallery-path";
 import styles from "./admin-media-library.module.css";
 
 type Item={object_key:string;image_url:string;filename:string;title:string;alt_text:string;credit:string;credit_url:string;mime_type:string;byte_size:number;uploaded_at:string;width:number|null;height:number|null;archived_at:string|null;sha256?:string|null;favorite?:number};
 type Usage={items:{table:string;id:string;title:string}[];truncated:boolean;scope:string;error?:string};
-type Gallery={id:string;name:string;source_prefix:string|null;count:number;bytes?:number};
+type Gallery = MediaGalleryPathEntry & { source_prefix: string | null; count: number; bytes?: number };
 type Storage={purgeEnabled?:boolean;items:number;bytes:number;trash_bytes:number;trash_items:number;unhashed:number;duplicates:{groups:number;copies:number;potential_bytes:number}|null};
 type Removal={key:string;references:string[];aliases:string[];unused:boolean;locked?:boolean;purgeEnabled?:boolean;eligibleAt:string|null;canDelete:boolean;exists:boolean;bytes:number;deleted?:boolean};
 const formatBytes=(n:number)=>n>=1e9?(n/1e9).toFixed(2)+" GB":(n/1e6).toFixed(1)+" MB";
@@ -42,6 +43,8 @@ export function AdminMediaLibrary(){
   const [loading,setLoading]=useState(true);const [importing,setImporting]=useState(false);const [loadFailed,setLoadFailed]=useState(false);const [busy,setBusy]=useState(false);
   const [error,setError]=useState("");const [notice,setNotice]=useState("");
   const [name,setName]=useState("");const [target,setTarget]=useState("");
+  const [folderName, setFolderName] = useState("");
+  const [creatingFolder, setCreatingFolder] = useState(false);
   const [selected,setSelected]=useState<string[]>([]);const [detail,setDetail]=useState<Item|null>(null);
   const [usage,setUsage]=useState<Usage|null>(null);const [usageLoading,setUsageLoading]=useState(false);
   const locked=useRef(false);const stopImport=useRef(false);
@@ -74,7 +77,16 @@ export function AdminMediaLibrary(){
     if(uploaded.imageKey!==item.object_key)await command({action:"edit",key:uploaded.imageKey,title:(item.title||item.filename).slice(0,175)+" – upravené",alt_text:item.alt_text,credit:item.credit,credit_url:item.credit_url});
     setNotice("Upravená verzia je uložená v knižnici. Pôvodný obrázok zostal nezmenený.");refresh();
   }
-  function chooseGallery(id:string){setSidebarOpen(false);setGallery(id);setDuplicates(false);setRecent(false);resetPage();}
+  function chooseGallery(id: string) {
+    setSidebarOpen(false);
+    setGallery(id);
+    setDuplicates(false);
+    setRecent(false);
+    setCreatingFolder(false);
+    setFolderName("");
+    setTarget("");
+    resetPage();
+  }
   function openDetail(item:Item){setDetail({...item});setUsage(null);setRemoval(null);}
   function chooseItem(item:Item,event:MouseEvent){const key=item.object_key;const anchor=selectionAnchor.current;const rows=visibleItems.map(i=>i.object_key);setSelected(old=>{if(event.shiftKey&&anchor&&rows.includes(anchor)){const start=rows.indexOf(anchor),end=rows.indexOf(key);return [...new Set([...old,...rows.slice(Math.min(start,end),Math.max(start,end)+1)])].slice(0,48);}if(event.ctrlKey||event.metaKey||old.length)return old.includes(key)?old.filter(k=>k!==key):[...old,key].slice(0,48);return [key];});selectionAnchor.current=key;}
   async function favorite(keys:string[],enabled=true){await perform(async()=>{await command({action:"favorite",keys,enabled});setDetail(current=>current&&keys.includes(current.object_key)?{...current,favorite:enabled?1:0}:current);setNotice(enabled?"Pridané medzi obľúbené.":"Odstránené z obľúbených.");});}
@@ -156,7 +168,13 @@ export function AdminMediaLibrary(){
       setNotice("Import dokončený. Skontrolované "+scanned+", nové "+inserted+".");
     });}finally{setImporting(false);}
   }
-  const active=data.galleries.find(g=>g.id===gallery);
+  const galleriesById = new Map(data.galleries.map((entry) => [entry.id, entry]));
+  const active = galleriesById.get(gallery);
+  const folders = data.galleries.filter((entry) => entry.id !== "favorites");
+  const rootGalleries = folders.filter((entry) => !entry.parent_id);
+  const folderPath = mediaGalleryPath(galleriesById, gallery);
+  const childFolders = active ? folders.filter((entry) => entry.parent_id === active.id) : [];
+  const canCreateFolder = active && active.id !== "favorites" && Object.hasOwn(active, "parent_id");
   const disabled=busy||loading||loadFailed;
   const visibleItems=reviewOnly?data.items.filter(item=>auditResults[item.object_key]==="unused"):data.items;
   const title=archived?"Kôš":duplicates?"Identické fotografie":recent?"Nedávne":gallery==="favorites"?"Obľúbené":active?.name||"Všetky médiá";
@@ -187,20 +205,87 @@ export function AdminMediaLibrary(){
         <button type="button" aria-pressed={gallery==="favorites"&&!archived} disabled={busy} onClick={()=>{setArchived(false);chooseGallery("favorites");}} onDragOver={e=>{if(dragged.current&&!archived)e.preventDefault();}} onDrop={e=>{e.preventDefault();void addDragged("favorites");}}><Heart size={17}/> Obľúbené <span>{data.galleries.find(g=>g.id==="favorites")?.count??0}</span></button>
         <button type="button" aria-pressed={duplicates} disabled={busy} onClick={()=>{setArchived(false);chooseGallery("");setDuplicates(true);setSort("");}}><Copy size={17}/> Duplicity</button>
         <button type="button" aria-pressed={archived} disabled={busy} onClick={()=>{setArchived(true);chooseGallery("");}}><Trash2 size={17}/> Kôš <span>{storage?.trash_items??0}</span></button>
-        <div className={styles.sidebarHeading}><h2>Galérie</h2><span>{data.galleries.filter(g=>g.id!=="favorites").length}</span></div>
-        {data.galleries.filter(g=>g.id!=="favorites").map(g=><button type="button" key={g.id} aria-pressed={g.id===gallery&&!archived} disabled={busy} onClick={()=>{setArchived(false);chooseGallery(g.id);}} onDragOver={e=>{if(dragged.current&&!archived)e.preventDefault();}} onDrop={e=>{e.preventDefault();void addDragged(g.id);}}><Folder size={17}/><span className={styles.galleryName}>{g.name}</span><span title={formatBytes(g.bytes??0)}>{g.count}</span></button>)}
+        <div className={styles.sidebarHeading}><h2>Galérie</h2><span>{rootGalleries.length}</span></div>
+        {rootGalleries.map(g=><button type="button" key={g.id} aria-pressed={g.id===gallery&&!archived} disabled={busy} onClick={()=>{setArchived(false);chooseGallery(g.id);}} onDragOver={e=>{if(dragged.current&&!archived)e.preventDefault();}} onDrop={e=>{e.preventDefault();void addDragged(g.id);}}><Folder size={17}/><span className={styles.galleryName}>{g.name}</span><span title={formatBytes(g.bytes??0)}>{g.count}</span></button>)}
         <form className={styles.create} onSubmit={e=>{e.preventDefault();void perform(async()=>{const result=await command({action:"create-gallery",name});setName("");setArchived(false);chooseGallery(result.id);});}}>
           <label htmlFor="media-gallery-name">Nová galéria</label><input id="media-gallery-name" value={name} onChange={e=>setName(e.target.value)} maxLength={120} required placeholder="Názov galérie"/><button disabled={disabled||!name.trim()}><FolderPlus size={16}/> Vytvoriť</button>
         </form>
         {active&&active.id!=="favorites"&&<div className={styles.galleryActions}>
           <button type="button" disabled={disabled} onClick={()=>{const next=window.prompt("Nový názov galérie",active.name);if(next?.trim())void perform(async()=>{await command({action:"rename-gallery",id:active.id,name:next});});}}>Premenovať galériu</button>
-          <button type="button" className={styles.danger} disabled={disabled} onClick={()=>{if(window.confirm("Odstrániť galériu? Fotografie zostanú v knižnici."))void perform(async()=>{await command({action:"delete-gallery",id:active.id});chooseGallery("");});}}>Odstrániť galériu</button>
+          <button type="button" className={styles.danger} disabled={disabled || childFolders.length > 0}
+            title={childFolders.length ? "Najprv odstráň podpriečinky." : undefined}
+            onClick={()=>{if(window.confirm("Odstrániť galériu? Fotografie zostanú v knižnici."))void perform(async()=>{await command({action:"delete-gallery",id:active.id});chooseGallery(active.parent_id ?? "");});}}>Odstrániť galériu</button>
         </div>}
       </aside>
       <div className={styles.content}>
         <div className={styles.contentHeader}><div><h2>{title}</h2><p>{loading?"Načítavam…":data.total.toLocaleString("sk-SK")+" fotografií"}{active?" · "+formatBytes(active.bytes??0):""}</p></div>
           <div className={styles.toolbar}><button type="button" aria-label="Mriežka" title="Mriežka" aria-pressed={view==="grid"} onClick={()=>setView("grid")}><LayoutGrid size={18}/></button><button type="button" aria-label="Zoznam" title="Zoznam" aria-pressed={view==="list"} onClick={()=>setView("list")}><List size={18}/></button></div>
         </div>
+        {active && active.id !== "favorites" && (
+          <>
+            {folderPath.length > 1 && (
+              <nav className={styles.toolbar + " " + styles.folderNavigation} aria-label="Cesta k priečinku">
+                {folderPath.slice(0, -1).map((entry) => (
+                  <button type="button" key={entry.id} disabled={busy} onClick={() => chooseGallery(entry.id)}>
+                    <span>{entry.name}</span>
+                  </button>
+                ))}
+                <span aria-current="location">{active.name}</span>
+              </nav>
+            )}
+            {(childFolders.length > 0 || canCreateFolder) && (
+              <div className={styles.toolbar + " " + styles.folderNavigation} role="group" aria-label="Podpriečinky">
+                {childFolders.map((entry) => (
+                  <button
+                    type="button"
+                    key={entry.id}
+                    disabled={disabled}
+                    onClick={() => chooseGallery(entry.id)}
+                    onDragOver={(event) => {
+                      if (dragged.current && !archived) event.preventDefault();
+                    }}
+                    onDrop={(event) => {
+                      event.preventDefault();
+                      void addDragged(entry.id);
+                    }}
+                  >
+                    <Folder size={17} aria-hidden="true" />
+                    <span>{entry.name}</span>
+                    <span>({entry.count})</span>
+                  </button>
+                ))}
+                {canCreateFolder && !creatingFolder && (
+                  <button type="button" disabled={disabled} onClick={() => setCreatingFolder(true)}>
+                    <FolderPlus size={16} aria-hidden="true" /> Nový priečinok
+                  </button>
+                )}
+              </div>
+            )}
+            {canCreateFolder && creatingFolder && (
+              <form
+                className={styles.toolbar}
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  void perform(async () => {
+                    const result = await command({ action: "create-gallery", name: folderName, parentId: active.id });
+                    chooseGallery(result.id);
+                  });
+                }}
+              >
+                <label htmlFor="media-subfolder-name">Názov priečinka</label>
+                <input
+                  id="media-subfolder-name"
+                  value={folderName}
+                  onChange={(event) => setFolderName(event.target.value)}
+                  maxLength={120}
+                  required
+                />
+                <button type="submit" disabled={disabled || !folderName.trim()}>Vytvoriť priečinok</button>
+                <button type="button" disabled={busy} onClick={() => setCreatingFolder(false)}>Zrušiť</button>
+              </form>
+            )}
+          </>
+        )}
         <div className={styles.searchbar}><label className={styles.search}><Search size={18}/><input aria-label="Hľadať fotografie" value={q} placeholder="Hľadať podľa názvu alebo ALT…" onChange={e=>{setQ(e.target.value);resetPage();}}/></label><button type="button" aria-expanded={filtersOpen} onClick={()=>setFiltersOpen(v=>!v)}><SlidersHorizontal size={17}/> Filtre{filterCount?" ("+filterCount+")":""}</button><select aria-label="Zoradenie" value={sort} disabled={recent||reordering} onChange={e=>{setSort(e.target.value);resetPage();}}><option value="">Predvolené</option><option value="recent">Najnovšie</option><option value="oldest">Najstaršie</option><option value="size">Najväčšie</option></select></div>
         {filtersOpen&&<div className={styles.filters}>
           <label>Formát<select value={mime} onChange={e=>{setMime(e.target.value);resetPage();}}><option value="">Všetky</option>{["jpeg","png","webp","avif"].map(f=><option key={f} value={"image/"+f}>{f.toUpperCase()}</option>)}</select></label>
@@ -221,8 +306,20 @@ export function AdminMediaLibrary(){
           <button type="button" disabled={disabled} onClick={()=>void auditSelected(selected)}>Overiť použitie (8)</button>
           {!archived&&<><button type="button" disabled={disabled} onClick={()=>assignContent(selected)}>Priradiť k obsahu</button><button type="button" disabled={disabled||selected.length>10} onClick={()=>openFacebook(selected)}>Facebook príspevok</button>{selected.length===1&&<button type="button" disabled={disabled} onClick={()=>openFacebook(selected,true)}>Editor grafiky</button>}<button type="button" disabled={disabled} onClick={()=>void favorite(selected,gallery!=="favorites")}><Heart size={16}/> {gallery==="favorites"?"Odobrať obľúbené":"Obľúbené"}</button>
           <button type="button" disabled={disabled} onClick={()=>{setBulkValue("");setBulkOpen(true);}}>Upraviť údaje</button>
-          <select aria-label="Cieľová galéria" value={target} onChange={e=>setTarget(e.target.value)}><option value="">Pridať do galérie…</option>{data.galleries.filter(g=>g.id!=="favorites").map(g=><option key={g.id} value={g.id}>{g.name}</option>)}</select>
+          <select aria-label="Cieľová galéria" value={target} onChange={e=>setTarget(e.target.value)}><option value="">Vybrať cieľovú galériu…</option>{folders.filter((entry) => entry.id !== gallery).map((entry) => (
+            <option key={entry.id} value={entry.id}>
+              {mediaGalleryPath(galleriesById, entry.id).map((part) => part.name).join(" / ")}
+            </option>
+          ))}</select>
           <button type="button" disabled={disabled||!target} onClick={()=>void perform(async()=>{await command({action:"add",gallery:target,keys:selected});setNotice("Fotografie boli pridané do galérie.");setSelected([]);})}>Pridať</button>
+          {active && active.id !== "favorites" && (
+            <button type="button" disabled={disabled || !target} onClick={() => void perform(async () => {
+              await command({ action: "move", source: gallery, gallery: target, keys: selected });
+              setNotice("Fotografie boli presunuté.");
+            })}>
+              Presunúť
+            </button>
+          )}
           {active&&<button type="button" disabled={disabled} onClick={()=>void perform(async()=>{await command({action:"remove",gallery,keys:selected});setSelected([]);})}>Odobrať z galérie</button>}
           <button type="button" className={styles.danger} disabled={disabled} onClick={()=>void perform(async()=>{for(const key of selected)await command({action:"archive",key});setNotice("Fotografie presunuté do koša.");resetPage();})}><Trash2 size={16}/> Do koša</button></>}
           {archived&&<><button type="button" disabled={disabled} onClick={()=>void perform(async()=>{for(const key of selected)await command({action:"restore",key});resetPage();})}>Obnoviť výber</button><button type="button" className={styles.danger} disabled={disabled||!storage?.purgeEnabled} onClick={()=>void purge(selected)}>Natrvalo vymazať</button></>}
