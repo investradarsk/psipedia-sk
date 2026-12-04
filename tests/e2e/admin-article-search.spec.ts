@@ -65,3 +65,20 @@ test("article admin list is keyboard-usable, axe-clean and fits desktop/mobile v
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   }
 });
+
+test("article inline edit focuses the perex and returns to the same row on cancel", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name === "mobile-chromium", "Inline table editing is desktop-only.");
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const result = await page.goto("/admin/clanky?query=zubky&status=draft&section=clanky", { waitUntil: "load" });
+  expect(result?.ok()).toBe(true);
+  const title = "Žlté zúbky ADMIN SEARCH cieľ";
+  const row = page.locator("[data-admin-article-row]").filter({ has: page.getByRole("heading", { name: title }) });
+  const edit = row.getByRole("button", { name: "Upraviť v tabuľke", exact: true });
+  const excerpt = row.getByRole("textbox", { name: `Krátky popis článku ${title}` });
+  await edit.press("Enter");
+  await expect(excerpt).toBeFocused();
+  await excerpt.fill("Dočasný text, ktorý sa nesmie uložiť.");
+  await row.getByRole("button", { name: "Zrušiť", exact: true }).press("Enter");
+  await expect(edit).toBeFocused();
+  await expect(row.getByText("Dočasný text, ktorý sa nesmie uložiť.")).toHaveCount(0);
+});

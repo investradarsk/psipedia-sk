@@ -135,9 +135,9 @@ export function AdminNewsTipDashboard({ initialTips }: { initialTips: NewsTip[] 
       <section className="admin-panel" data-admin-content-module="community-tips">
         <div className="admin-toolbar">
           <label className="admin-search"><SearchIcon size={19} /><span className="sr-only">Hľadať tip</span><input value={query} onChange={(event) => { setQuery(event.target.value); setPage(1); }} placeholder="Názov, téma, miesto alebo kontakt" /></label>
-          <div className="admin-status-filter" aria-label="Filtrovať podľa stavu">
-            <button type="button" className={status === "all" ? "is-active" : ""} onClick={() => { setStatus("all"); setPage(1); }}>Všetky</button>
-            {newsTipStatusOptions.map((option) => <button type="button" className={status === option.value ? "is-active" : ""} onClick={() => { setStatus(option.value); setPage(1); }} key={option.value}>{option.label}</button>)}
+          <div className="admin-status-filter" role="group" aria-label="Filtrovať podľa stavu">
+            <button type="button" aria-pressed={status === "all"} className={status === "all" ? "is-active" : ""} onClick={() => { setStatus("all"); setPage(1); }}>Všetky</button>
+            {newsTipStatusOptions.map((option) => <button type="button" aria-pressed={status === option.value} className={status === option.value ? "is-active" : ""} onClick={() => { setStatus(option.value); setPage(1); }} key={option.value}>{option.label}</button>)}
           </div>
         </div>
         {message && <p className="admin-flash" role="status">{message}</p>}

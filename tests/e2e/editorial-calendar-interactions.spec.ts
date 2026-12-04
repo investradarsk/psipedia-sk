@@ -249,3 +249,15 @@ test("article editor opens month overview, exposes same-time conflict and keeps 
   await expect(trigger).toBeFocused();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 });
+
+test("empty calendar message follows the selected publication filter", async ({ page }) => {
+  const calendar = await calendarForMonth(page, new Date(2048, 1, 1));
+  const summary = calendar.getByRole("status");
+  await expect(summary).toHaveText("V tomto mesiaci nie sú publikované ani naplánované články.");
+  await calendar.getByRole("button", { name: "Naplánované", exact: true }).click();
+  await expect(summary).toHaveText("V tomto mesiaci nie sú žiadne naplánované články.");
+  await calendar.getByRole("button", { name: "Publikované", exact: true }).click();
+  await expect(summary).toHaveText("V tomto mesiaci nie sú žiadne publikované články.");
+  await calendar.getByRole("button", { name: "Všetko", exact: true }).click();
+  await expect(summary).toHaveText("V tomto mesiaci nie sú publikované ani naplánované články.");
+});

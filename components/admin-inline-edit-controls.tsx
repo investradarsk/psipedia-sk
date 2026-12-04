@@ -1,12 +1,12 @@
 "use client";
 
-import type { ReactNode } from "react";
+import type { ReactNode, Ref } from "react";
 import styles from "./admin-inline-edit-controls.module.css";
 
 /** Shared desktop row-edit affordances. Domain modules own their API and field
  * allowlist; this component never invents a generic write endpoint. */
 export function AdminInlineRowActions({
-  editing, busy = false, disabled = false, onEdit, onSave, onCancel, children,
+  editing, busy = false, disabled = false, onEdit, onSave, onCancel, children, editButtonId,
 }: {
   editing: boolean;
   busy?: boolean;
@@ -15,6 +15,7 @@ export function AdminInlineRowActions({
   onSave: () => void;
   onCancel: () => void;
   children?: ReactNode;
+  editButtonId?: string;
 }) {
   return <span className={styles.actions}>
     {editing ? <>
@@ -23,7 +24,7 @@ export function AdminInlineRowActions({
       </button>
       <button type="button" className={styles.cancel} disabled={busy} onClick={onCancel}>Zrušiť</button>
     </> : <>
-      <button type="button" className={styles.edit} disabled={busy || disabled}
+      <button id={editButtonId} type="button" className={styles.edit} disabled={busy || disabled}
         onClick={onEdit}>Upraviť v tabuľke</button>
       {children}
     </>}
@@ -31,7 +32,7 @@ export function AdminInlineRowActions({
 }
 
 export function AdminInlineCellInput({
-  label, value, onChange, disabled = false, maxLength = 180, required = false,
+  label, value, onChange, disabled = false, maxLength = 180, required = false, inputRef,
 }: {
   label: string;
   value: string;
@@ -39,8 +40,9 @@ export function AdminInlineCellInput({
   disabled?: boolean;
   maxLength?: number;
   required?: boolean;
+  inputRef?: Ref<HTMLInputElement>;
 }) {
-  return <input className={styles.input} type="text" aria-label={label}
+  return <input ref={inputRef} className={styles.input} type="text" aria-label={label}
     value={value} maxLength={maxLength} required={required} disabled={disabled}
     onChange={event => onChange(event.target.value)} />;
 }

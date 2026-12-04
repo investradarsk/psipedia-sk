@@ -5,7 +5,7 @@ import { AdminRecordBulkDelete } from "@/components/admin-record-bulk-delete";
 import { removeAdminRecordFromList, adminListRemovalMessage } from "@/lib/admin-record-list-delete";
 import { AdminRecordTable } from "./admin-record-table";
 import { useRouter } from "next/navigation";
-import { Suspense, use, useMemo, useRef, useState } from "react";
+import { Suspense, use, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   AdminBulkSelectionControls,
   useAdminBulkSelection,
@@ -129,12 +129,34 @@ export function AdminDashboard({
     supportsAllMatching: false,
   });
   const filterFormRef = useRef<HTMLFormElement>(null);
+  const inlineIdPrefix = useId();
+  const inlineExcerptRef = useRef<HTMLInputElement>(null);
+  const inlineReturnId = useRef<number | null>(null);
   const routePath = fixedPortalSection ? "/admin/steniatka" : listPath;
   const paginationBase = articleAdminListHref(routePath, { ...filters, page: 1 });
   const inlineKey = JSON.stringify([routePath, filters, pagination.page, articles.map(item => item.id)]);
   const activeInline = inlineDraft?.key === inlineKey &&
     articles.some(item => item.id === inlineDraft.id && item.updatedAt === inlineDraft.updatedAt)
       ? inlineDraft : null;
+
+  const activeInlineId = activeInline?.id;
+  useLayoutEffect(() => {
+    if (activeInlineId !== undefined) {
+      inlineExcerptRef.current?.focus();
+      return;
+    }
+    const returnId = inlineReturnId.current;
+    inlineReturnId.current = null;
+    // Do not steal focus if the user moved elsewhere while saving.
+    if (returnId !== null && document.activeElement === document.body) {
+      document.getElementById(`${inlineIdPrefix}-inline-edit-${returnId}`)?.focus();
+    }
+  }, [activeInlineId, inlineIdPrefix]);
+
+  function closeInline(id: number) {
+    inlineReturnId.current = id;
+    setInlineDraft(null);
+  }
 
   function beginInline(article: ManagedArticleSummary) {
     if (inlineBusy || deletingId !== null) return;
@@ -163,7 +185,7 @@ export function AdminDashboard({
       if (!response.ok || !answer.article) throw new Error(answer.error || "Krátky popis sa nepodarilo uložiť.");
       setArticles(current => current.map(item => item.id === draft.id
         ? { ...item, excerpt: answer.article!.excerpt, updatedAt: answer.article!.updatedAt } : item));
-      setInlineDraft(null);
+      closeInline(draft.id);
       setMessage(answer.notionEditorialWriteback?.status === "blocked"
         ? "Popis uložený. Synchronizácia s Notion potrebuje kontrolu."
         : "Krátky popis bol uložený.");
@@ -402,7 +424,7 @@ export function AdminDashboard({
                 { id: "excerpt", label: "Krátky popis", width: 190, cell: article =>
                   activeInline?.id === article.id
                     ? <AdminInlineCellInput label={`Krátky popis článku ${article.title}`}
-                        value={activeInline.excerpt} maxLength={700} disabled={inlineBusy}
+                        inputRef={inlineExcerptRef} value={activeInline.excerpt} maxLength={700} disabled={inlineBusy}
                         onChange={excerpt => setInlineDraft(current => current ? { ...current, excerpt } : null)} />
                     : <span className={styles.inlineDesktop} title={article.excerpt || ""}>
                         {article.excerpt || "Bez krátkeho popisu"}</span> },
@@ -413,10 +435,11 @@ export function AdminDashboard({
                     {article.status === "published" && <Link href={articleHref(article)} target="_blank">Web ↗</Link>}
                     <span className={styles.inlineDesktop}><AdminInlineRowActions
                       editing={activeInline?.id === article.id} busy={inlineBusy}
+                      editButtonId={`${inlineIdPrefix}-inline-edit-${article.id}`}
                       disabled={Boolean(activeInline && activeInline.id !== article.id) || deletingId !== null}
                       onEdit={() => beginInline(article)}
                       onSave={() => void saveInline()}
-                      onCancel={() => { if (!inlineBusy) setInlineDraft(null); }}
+                      onCancel={() => { if (!inlineBusy) closeInline(article.id); }}
                     /></span>
                     <Link href={`/admin/clanky/${article.id}`}>Upraviť</Link>
                     <button type="button" disabled={deletingId === article.id}
