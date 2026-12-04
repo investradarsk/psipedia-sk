@@ -8,6 +8,7 @@ import { AdminStickyMetrics } from "./admin-sticky-metrics";
 import { AdminHomeBrandLink } from "./admin-home-brand-link";
 import { AdminQuickNavigation } from "./admin-quick-navigation";
 import { AdminTourButton } from "./admin-tour-button";
+import { AdminNotificationPreview } from "./admin-notification-preview";
 import { PawMark } from "./icons";
 import styles from "./admin-shell.module.css";
 
@@ -64,16 +65,10 @@ async function AdminNotificationBell({
     : incomplete ? "!" : null;
 
   return (
-    <Link
-      href="/admin/operations"
-      className={styles.notificationLink}
-      aria-label={label}
-      title="Otvoriť upozornenia"
-      data-testid="admin-notification-bell"
-    >
+    <AdminNotificationPreview label={label}>
       <BellIcon />
       {badge && <span className={styles.badge} aria-hidden="true">{badge}</span>}
-    </Link>
+    </AdminNotificationPreview>
   );
 }
 
