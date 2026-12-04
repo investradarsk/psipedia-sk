@@ -252,6 +252,11 @@ export function AdminDestructiveConfirmDialog({
   onCancel: () => void;
   onConfirm: () => void;
 }) {
+  const impactSummary = (
+    <p className={styles.impactSummary}>
+      Táto akcia ovplyvní <strong>{affectedCount}</strong> {affectedLabel}.
+    </p>
+  );
   return (
     <AdminModalDialog
       open={open}
@@ -272,12 +277,12 @@ export function AdminDestructiveConfirmDialog({
         </>
       )}
     >
-      <p className={styles.impactSummary}>
-        Táto akcia ovplyvní <strong>{affectedCount}</strong> {affectedLabel}.
-      </p>
-      {error !== undefined && (
-        <div role="alert">
-          {error && <p className="admin-flash admin-flash--error">{error}</p>}
+      {error === undefined ? impactSummary : (
+        <div>
+          {impactSummary}
+          <div role="alert">
+            {error && <p className="admin-flash admin-flash--error">{error}</p>}
+          </div>
         </div>
       )}
     </AdminModalDialog>
