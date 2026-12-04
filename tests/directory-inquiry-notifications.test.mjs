@@ -339,6 +339,17 @@ renderedTest("failed Resend preserves inquiry and failed outbox, then retry succ
 });
 
 renderedTest("central attention badge counts unresolved inquiries and read remains in progress", async () => {
+  function assertBellLabel(html) {
+    const trigger = html.match(/<a\b[^>]*\bdata-testid="admin-notification-bell"[^>]*>/)?.[0];
+    const labelId = trigger?.match(/\baria-labelledby="([^"]+)"/)?.[1];
+    assert.ok(labelId, "the rendered notification link must reference its accessible label");
+    const start = html.indexOf('<span id="' + labelId + '">');
+    assert.ok(start >= 0, "the accessible label target must exist in the rendered page");
+    const label = html.slice(start, html.indexOf("</a>", start));
+    assert.match(label, /<span data-admin-notification-label="true"[^>]*>Upozornenia: najmenej 3 neprečítaných upozornení; niektoré zdroje nie sú dostupné<\/span>/);
+    assert.doesNotMatch(label, /najmenej 2 neprečítaných upozornení/);
+  }
+
   const { sqlite, d1 } = createDatabase();
   const firstId = seedInquiry(sqlite, { status: "new" });
   seedInquiry(sqlite, { status: "new" });
@@ -350,7 +361,7 @@ renderedTest("central attention badge counts unresolved inquiries and read remai
   const before = await request(worker, d1, "/admin/dopyty", { method: "GET" }, true);
   assert.equal(before.status, 200);
   const beforeHtml = await before.text();
-  assert.match(beforeHtml, /aria-label="Upozornenia: najmenej 3 neprečítaných upozornení; niektoré zdroje nie sú dostupné"/);
+  assertBellLabel(beforeHtml);
 
   const update = await request(worker, d1, `/api/admin/inquiries/${firstId}`, {
     method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ status: "read" }),
@@ -359,8 +370,7 @@ renderedTest("central attention badge counts unresolved inquiries and read remai
   const after = await request(worker, d1, "/admin/dopyty", { method: "GET" }, true);
   assert.equal(after.status, 200);
   const afterHtml = await after.text();
-  assert.match(afterHtml, /aria-label="Upozornenia: najmenej 3 neprečítaných upozornení; niektoré zdroje nie sú dostupné"/);
-  assert.doesNotMatch(afterHtml, /aria-label="Upozornenia: najmenej 2 neprečítaných upozornení/);
+  assertBellLabel(afterHtml);
 });
 
 renderedTest("an older admin view cannot overwrite a newer inquiry status", async () => {
