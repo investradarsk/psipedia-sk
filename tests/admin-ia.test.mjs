@@ -121,7 +121,9 @@ test("admin shell renders shared active navigation, breadcrumbs, sticky position
   assert.match(shell, /loadRequestAdminAttentionSummary/);
   const attentionRequest = read("lib/admin-attention-request.ts");
   assert.match(attentionRequest, /cache\(\s*\(\) => loadExactAdminAttentionSummary\(\)/);
-  assert.match(shell, /href="\/admin\/operations"/);
+  const bell = read("components/admin-notification-preview.tsx");
+  assert.match(shell, /<AdminNotificationPreview/);
+  assert.match(bell, /<Link ref=\{trigger\} href="\/admin\/operations"/);
   assert.match(shell, /activeCount > 99 \? "99\+" : activeCount/);
   assert.match(shellCss, /\.stickyNav\s*\{[^}]*position:\s*sticky;[^}]*top:\s*var\(--admin-sticky-top,\s*76px\);/s);
   assert.match(shellCss, /@media \(max-width:\s*760px\)[\s\S]*\.stickyNav\s*\{[^}]*top:\s*var\(--admin-sticky-top,\s*68px\);/);
