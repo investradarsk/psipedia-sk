@@ -1211,7 +1211,15 @@ async function syncArticleBreeds(database:D1Database,articleId:number,breedIds:n
  * Published and already-due scheduled content stays editable; no retroactive
  * duplicate block on ordinary repairs of an existing public article. */
 async function assertArticlePublicationV3(database:D1Database,input:Awaited<ReturnType<typeof normalizeInput>>,existing?:ManagedArticle){
-  if(!publicationV3Enabled()||(input.status!=="published"&&input.status!=="scheduled"))return;
+  if (input.status !== "published" && input.status !== "scheduled") return;
+  // Do not block unrelated edits to legacy articles that are already public,
+  // or to an unchanged schedule. New publication still needs a real excerpt.
+  if (input.excerpt.length < 20 && !(existing?.status === input.status
+    && existing.excerpt.trim() === input.excerpt
+    && (input.status === "published" || existing.publishedAt === input.publishedAt))) {
+    throw new Error("Na publikovanie musí mať perex aspoň 20 znakov.");
+  }
+  if (!publicationV3Enabled()) return;
   const alreadyPublic=existing?.status==="published"||
     existing?.status==="scheduled"&&!!existing.publishedAt&&Date.parse(existing.publishedAt)<=Date.now();
   if(alreadyPublic)return;
