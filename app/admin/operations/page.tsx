@@ -3,7 +3,6 @@ import { Suspense } from "react";
 import { AdminAttentionQueue } from "@/components/admin-attention-queue";
 import { AdminAttentionHistorySync } from "@/components/admin-attention-history-sync";
 import { AdminShell } from "@/components/admin-shell";
-import styles from "@/components/admin-operations-ux.module.css";
 import {
   isAdminAttentionPriority,
   isAdminAttentionQueueSourceType,
@@ -32,23 +31,6 @@ async function AdminOperationsContent({
 
   return (
     <>
-      <section className={styles.hubGrid} aria-label="Rýchly prehľad upozornení">
-        <Link className={`${styles.hubCard} ${attention.summary.active > 0 ? styles.hubCardPrimary : styles.hubCardGood}`} href="/admin/operations?view=pending#centrum-pozornosti">
-          <span className={styles.hubKicker}>Na vybavenie</span>
-          <div className={styles.hubMetric}>
-            <strong>{attention.availability === "UNAVAILABLE" ? "—" : attention.summary.active}</strong>
-            <span>{attention.availability === "PARTIAL" ? "aktívnych úloh v dostupných zdrojoch" : "aktívnych úloh"}</span>
-          </div>
-          <h2>Aktívne upozornenia</h2>
-          <p>Žiadosti, moderácia, partneri a adopcie. Zobrazené sú len aktuálne úlohy, ktoré ešte treba vyriešiť.</p>
-          <span className={styles.hubOpen}>Otvoriť úlohy na vybavenie</span>
-        </Link>
-
-
-      </section>
-
-      <p className="admin-panel"><Link href="/admin/operations/overovanie-zdrojov">Overovanie zdrojov psov – výsledky denných automatických kontrol →</Link></p>
-
       <AdminAttentionHistorySync cursor={cursor ?? ""} />
       <div id="centrum-pozornosti">
         <AdminAttentionQueue
@@ -85,6 +67,11 @@ export default async function AdminOperationsPage({ searchParams }: { searchPara
       eyebrow="Admin"
       title="Upozornenia"
       description="Žiadosti, podania a ďalšie úlohy na kontrolu."
+      actions={
+        <Link className="admin-secondary-action" href="/admin/operations/overovanie-zdrojov">
+          Overovanie zdrojov psov
+        </Link>
+      }
       attentionSummaryPromise={attentionSummaryPromise}
     >
       <Suspense fallback={
