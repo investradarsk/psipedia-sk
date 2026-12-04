@@ -345,7 +345,14 @@ renderedTest("central attention badge counts unresolved inquiries and read remai
     assert.ok(labelId, "the rendered notification link must reference its accessible label");
     const start = html.indexOf('<span id="' + labelId + '">');
     assert.ok(start >= 0, "the accessible label target must exist in the rendered page");
-    const label = html.slice(start, html.indexOf("</a>", start));
+    let label = html.slice(start, html.indexOf("</a>", start));
+    const boundary = label.match(/<template id="B:([^"]+)"><\/template>/)?.[1];
+    if (boundary) {
+      // The completed count can arrive after the initial HTML shell.
+      const streamed = html.indexOf('<div hidden id="S:' + boundary + '">');
+      assert.ok(streamed >= 0, "the bell's streamed label completes its initial boundary");
+      label = html.slice(streamed, html.indexOf("</div>", streamed));
+    }
     assert.match(label, /<span data-admin-notification-label="true"[^>]*>Upozornenia: najmenej 3 neprečítaných upozornení; niektoré zdroje nie sú dostupné<\/span>/);
     assert.doesNotMatch(label, /najmenej 2 neprečítaných upozornení/);
   }
