@@ -28,14 +28,26 @@ test("workspace dashboard is responsive, accessible and has canonical queue link
     .evaluateAll(nodes => nodes.map(node => node.id || "shortcuts"));
   expect(dashboardOrder).toEqual(["admin-priority-title", "shortcuts", "admin-community-title"]);
 
-  await expect(page.locator('a[href="/admin/operations"][class*="metricCard"]')).toHaveAttribute("href", "/admin/operations");
-  // Old Tavily attention cards are retired: Gemini and Quality own active work.
+  const shortcuts = page.locator("[data-admin-dashboard-shortcuts]");
+  await expect(shortcuts.getByRole("link")).toHaveText(["Články", "Kalendár", "Adresár", "Podujatia", "Médiá"]);
+  await expect(shortcuts.getByRole("link", { name: "Kalendár" })).toHaveAttribute("href", "/admin/clanky/kalendar");
+  await expect(shortcuts.getByRole("link", { name: "Médiá" })).toHaveAttribute("href", "/admin/media");
+  const priority = page.getByRole("region", { name: "Čo potrebuje pozornosť", exact: true });
+  await expect(priority.getByRole("link", { name: /Všetky nevybavené úlohy/ })).toHaveAttribute("href", "/admin/operations?view=pending");
+  const bell = page.getByRole("link", { name: /^Upozornenia:/ });
+  await expect(bell).toBeVisible();
+  const attentionCard = priority.locator('a[href="/admin/operations"]');
+  if ((await bell.getAttribute("aria-label"))?.includes("žiadne neprečítané upozornenia")) {
+    await expect(attentionCard).toHaveCount(0);
+  } else {
+    await expect(attentionCard).toBeVisible();
+  }
   await expect(page.getByRole("link", { name: /Automatizácie na kontrolu/ })).toHaveCount(0);
   await expect(page.locator('a[href="/admin/automatizacie-gemini"][class*="linkCard"]')).toHaveAttribute("href", "/admin/automatizacie-gemini");
-  // Quality has one priority shortcut; known empty queues live in a compact disclosure.
+  await expect(page.getByRole("navigation", { name: "Ďalšie agendy" }).getByRole("link")).toHaveText(["Recenzie a testy", "Plemená", "Partneri"]);
   await expect(page.locator('a[href="/admin/operations?source=PARTNER_CLAIM_REVIEW"]')).toHaveAttribute("href", "/admin/operations?source=PARTNER_CLAIM_REVIEW");
   await expect(page.getByRole("link", { name: "Kvalita údajov →", exact: true })).toHaveCount(0);
-  await expect(page.locator('a[href="/admin/kvalita#navrhy-na-schvalenie"][class*="metricCard"]')).toHaveAttribute("href", "/admin/kvalita#navrhy-na-schvalenie");
+  await expect(priority.getByRole("link", { name: /Kvalita údajov\s*0\s*návrhov/ })).toHaveCount(0);
   const completedQueues = page.locator("[data-admin-completed-queues]");
   if (await completedQueues.count()) {
     await expect(completedQueues.locator("summary")).toBeVisible();

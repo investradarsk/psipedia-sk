@@ -127,34 +127,34 @@ async function WorkspaceReliabilityPanel({ promise }: { promise: QualityPromise 
 async function WorkspaceAttentionMetrics({ promise }: { promise: AttentionPromise }) {
   const attention = await promise;
   const overallAttentionStatus = attentionStatus(attention);
+  // The permanent header bell already covers a confirmed empty inbox.
+  // Never hide partial or unavailable counts, even when the known count is zero.
+  if (overallAttentionStatus === "EMPTY") return null;
   return (
-    <>
-          <MetricCard
-            emphasized={overallAttentionStatus !== "UNAVAILABLE" && attention.active > 0}
-            title="Neprečítané upozornenia"
-            description="Otvoriť neprečítané upozornenia"
-            href="/admin/operations"
-            value={attention.active}
-            status={overallAttentionStatus}
-            valueLabel={overallAttentionStatus === "PARTIAL" ? "neprečítaných v dostupných zdrojoch" : "neprečítaných"}
-          />
-    </>
+    <MetricCard
+      emphasized={overallAttentionStatus !== "UNAVAILABLE" && attention.active > 0}
+      title="Neprečítané upozornenia"
+      description="Otvoriť neprečítané upozornenia"
+      href="/admin/operations"
+      value={attention.active}
+      status={overallAttentionStatus}
+      valueLabel={overallAttentionStatus === "PARTIAL" ? "neprečítaných v dostupných zdrojoch" : "neprečítaných"}
+    />
   );
 }
 
 async function WorkspaceQualityMetric({ promise }: { promise: QualityPromise }) {
-  const qualityRead = await promise;
-  const quality = { status: qualityRead.status, data: qualityRead.data };
+  const quality = await promise;
+  if (quality.status === "EMPTY") return null;
   return (
-          <MetricCard
-            title="Kvalita údajov"
-            description="Skontrolovať návrhy na doplnenie údajov"
-            href="/admin/kvalita#navrhy-na-schvalenie"
-            value={quality.status === "UNAVAILABLE" ? null : quality.data.pendingProposals}
-            status={quality.status}
-            valueLabel="návrhov na schválenie"
-          />
-
+    <MetricCard
+      title="Kvalita údajov"
+      description="Skontrolovať návrhy na doplnenie údajov"
+      href="/admin/kvalita#navrhy-na-schvalenie"
+      value={quality.status === "UNAVAILABLE" ? null : quality.data.pendingProposals}
+      status={quality.status}
+      valueLabel="návrhov na schválenie"
+    />
   );
 }
 
@@ -247,7 +247,7 @@ export function AdminWorkspaceDashboard({
       <section aria-labelledby="admin-priority-title">
         <div className={styles.sectionHeading}>
           <div>
-            <span>Teraz</span>
+            <span>Na vybavenie</span>
             <h2 id="admin-priority-title">Čo potrebuje pozornosť</h2>
           </div>
           <Link prefetch={false} href="/admin/operations?view=pending">Všetky nevybavené úlohy →</Link>
@@ -264,16 +264,15 @@ export function AdminWorkspaceDashboard({
       <section className={styles.panel} aria-label="Rýchla správa">
         <div className={styles.panelHeading}>
           <div>
-            <h2>Najčastejšie agendy</h2>
+            <h2>Rýchle skratky</h2>
           </div>
         </div>
         <div className={styles.quickLinks} data-admin-dashboard-shortcuts>
           <Link prefetch={false} href="/admin/clanky">Články</Link>
-          <Link prefetch={false} href="/admin/recenzie">Recenzie a testy</Link>
-          <Link prefetch={false} href="/admin/plemena">Plemená</Link>
-          <Link prefetch={false} href={ADMIN_PROFILE_HOME}>Všetky profily</Link>
+          <Link prefetch={false} href="/admin/clanky/kalendar">Kalendár</Link>
+          <Link prefetch={false} href={ADMIN_PROFILE_HOME}>Adresár</Link>
           <Link prefetch={false} href="/admin/podujatia">Podujatia</Link>
-          <Link prefetch={false} href="/admin/partners">Partneri</Link>
+          <Link prefetch={false} href="/admin/media">Médiá</Link>
         </div>
       </section>
       <WorkspaceCommunity promise={attentionPromise} />
