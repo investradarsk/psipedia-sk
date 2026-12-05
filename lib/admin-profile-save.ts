@@ -1,4 +1,4 @@
-import { enqueueAdminProfilePush } from "./notion-webhook-inbox.ts";
+import { enqueueAdminProfilePush } from "./notion-admin-profile-queue.ts";
 
 /** Canonical profile writers register their committed changes here. This is
  * the sole outbound profile-save boundary; the existing inbox worker compares

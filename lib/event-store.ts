@@ -831,6 +831,7 @@ export async function bulkUpdateEventStatus(input: unknown, editorEmail: string)
     );
   const result=await statement.all<{id:number}>();
   if (result.results.length !== events.length) throw new Error("Výber sa medzičasom zmenil alebo bol odstránený. Žiadne podujatie nebolo zmenené; obnov zoznam a potvrď nový výber.");
+  if(field!=="status")for(const row of result.results)await registerCommittedProfileSave("events",row.id,db,editorEmail);
   if (field === "status" || field === "cancelled") {
     const database = requireD1Binding();
     for (const event of events) await reconcileManagedEventGeo(event.id, editorEmail, database);
