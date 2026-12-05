@@ -68,11 +68,11 @@ test("accessible semantic navigation, details, keyboard focus and touch targets"
 
 test("categories use the existing section editor and dashboard navigation", () => {
   const navigation = read("lib/admin-navigation.ts");
-  const dashboard = read("components/admin-workspace-dashboard.tsx");
+  const dashboardTools = read("components/admin-workspace-activity.tsx");
   const page = read("app/admin/sekcie/page.tsx");
   const editor = read("components/admin-section-editor.tsx");
   assert.match(navigation, /Recenzie a testy", href: "\/admin\/recenzie"/);
-  assert.match(dashboard, /href="\/admin\/recenzie">Recenzie a testy/);
+  assert.match(dashboardTools, /href="\/admin\/recenzie">Recenzie a testy/);
   assert.match(page, /searchParams: Promise<\{ sekcia\?: string \| string\[\] \}>/);
   assert.match(page, /initialOpenSlug=\{initialOpenSlug\}/);
   assert.match(editor, /initialOpenSlug\?: string/);

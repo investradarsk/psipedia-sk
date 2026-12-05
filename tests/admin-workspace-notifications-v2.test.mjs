@@ -105,3 +105,13 @@ test("dashboard prioritizes real queues and quick agendas over the activity feed
   assert.match(activity, /href="\/admin\/mapy"/);
   assert.doesNotMatch(activity, /Prečítané|shown\.map|hiddenIds/);
 });
+
+test("compact dashboard only hides confirmed empty work, not degraded reads", () => {
+  const ui = read("components/admin-workspace-dashboard.tsx");
+  assert.match(ui, /if \(summary\.availability === "UNAVAILABLE"\) return "UNAVAILABLE"/);
+  assert.match(ui, /if \(summary\.availability === "PARTIAL"\) return "PARTIAL"/);
+  assert.match(ui, /summary\.active === 0 \? "EMPTY" : "OK"/);
+  assert.match(ui, /if \(overallAttentionStatus === "EMPTY"\) return null/);
+  assert.match(ui, /if \(quality\.status === "EMPTY"\) return null/);
+  assert.match(ui, /status === "UNAVAILABLE" \|\| value === null/);
+});
