@@ -13,6 +13,7 @@ const PAGE_SIZE = 25;
 export function AdminGeminiAllConcepts() {
   const [rows,setRows] = useState<GeminiConceptRow[]>([]);
   const [loading,setLoading] = useState(true);
+  const [hasLoaded,setHasLoaded] = useState(false);
   const [error,setError] = useState("");
   const [revision,setRevision] = useState(0);
   const [search,setSearch] = useState("");
@@ -29,7 +30,7 @@ export function AdminGeminiAllConcepts() {
           {credentials:"same-origin",cache:"no-store",signal:controller.signal});
         const data = await response.json() as {drafts?:GeminiConceptRow[];error?:string};
         if(!response.ok || !Array.isArray(data.drafts)) throw Error(data.error || "Načítanie zlyhalo.");
-        if(!controller.signal.aborted) setRows(data.drafts);
+        if(!controller.signal.aborted) { setRows(data.drafts); setHasLoaded(true); }
       } catch(cause) {
         if(!controller.signal.aborted) setError(cause instanceof Error?cause.message:"Načítanie zlyhalo.");
       } finally { if(!controller.signal.aborted) setLoading(false); }
@@ -71,12 +72,12 @@ export function AdminGeminiAllConcepts() {
       </select></label>
       <button type="button" className={styles.reload} disabled={loading} onClick={()=>setRevision(n=>n+1)}>↻ Obnoviť</button>
     </div>
-    {error&&<p role="alert" className={styles.warning}>{error} Zobrazené údaje môžu byť neaktuálne.</p>}
-    <p className={styles.progress} role="status">{loading?"Načítavam koncepty…":`Zobrazené ${visible.length} z ${rows.length} záznamov.`}</p>
+    {error&&<p role="alert" className={styles.warning}>{error} {hasLoaded?"Zobrazené údaje môžu byť neaktuálne.":"Údaje nie sú dostupné."}</p>}
+    <p className={styles.progress} role="status">{loading?"Načítavam koncepty…":!hasLoaded?"Počet záznamov nie je dostupný.":`Zobrazené ${visible.length} z ${rows.length} záznamov.`}</p>
     <div className={styles.tableToolbar}><strong>Koncepty</strong>
       <label>Zoradiť podľa <select value={sortBy} onChange={e=>{setSortBy(e.target.value);setPage(1);}}>
         <option value="date">Posledná úprava</option><option value="name">Názov A–Z</option><option value="category">Kategória A–Z</option>
-      </select></label><span>{visible.length} výsledkov · Strana {currentPage} z {maxPage}</span></div>
+      </select></label><span>{hasLoaded?`${visible.length} výsledkov · Strana ${currentPage} z ${maxPage}`:"—"}</span></div>
     <div className={styles.tableScroll} role="region" aria-label="Tabuľka Gemini konceptov" tabIndex={0} data-admin-list-table>
       <table className={styles.table}><thead><tr><th>Názov</th><th>Kategória</th><th>Mesto</th><th>Stav</th><th>Upravené</th><th>Akcie</th></tr></thead>
         <tbody>{displayed.map(({item,draft})=><tr key={draft.agenda+":"+draft.id}>
@@ -90,7 +91,7 @@ export function AdminGeminiAllConcepts() {
     </div>
     <div className={styles.pager} data-admin-list-pagination>
       <button type="button" disabled={currentPage<=1} onClick={()=>setPage(currentPage-1)}>Predchádzajúca</button>
-      <span>Strana {currentPage} / {maxPage}</span>
+      <span>{hasLoaded?`Strana ${currentPage} / ${maxPage}`:"—"}</span>
       <button type="button" disabled={currentPage>=maxPage} onClick={()=>setPage(currentPage+1)}>Ďalšia</button>
     </div>
     <p className={styles.footnote}>Úpravu, zverejnenie aj odstránenie vykonáš v existujúcom editore záznamu. Nič sa automaticky nepublikuje.</p>
