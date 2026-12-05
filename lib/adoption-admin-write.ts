@@ -1,3 +1,4 @@
+import { registerCommittedProfileSave } from "./admin-profile-save.ts";
 import { reviewOnSaveStatements } from "./admin-review-on-save.ts";
 import { nextAdminEditRevision } from "./admin-edit-revision.ts";
 import { env } from "cloudflare:workers";
@@ -93,7 +94,9 @@ export async function createAdoptionFromAdmin(payload: ManagedAdoptionInput, edi
   const safePayload = payload.status === undefined || payload.status === null || payload.status === ""
     ? { ...payload, status: "DRAFT" }
     : payload;
-  return createManagedAdoption(safePayload, editorEmail, db);
+  const created=await createManagedAdoption(safePayload,editorEmail,db);
+  await registerCommittedProfileSave("adoptions",created?.id,db as unknown as D1Database,editorEmail,true);
+  return created;
 }
 
 export async function updateAdoptionFromAdmin(
@@ -123,5 +126,6 @@ export async function updateAdoptionFromAdmin(
     : await statement.run()) as RunResult;
   const changes = Number(result.meta?.changes ?? result.changes ?? 0);
   if (changes !== 1) throw new AdoptionConcurrentEditError();
+  await registerCommittedProfileSave("adoptions",id,d1,editorEmail);
   return getAdoptionById(id, db);
 }

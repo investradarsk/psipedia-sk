@@ -215,7 +215,7 @@ test('Directory focus follows the existing Admin projection and metadata writer,
   await expectFocus('');
  }finally{sqlite.exec('ROLLBACK TO v4_focus; RELEASE v4_focus');sqlite.close();}
 });
-test('real Admin service endpoint mirrors the full profile; equal webhook makes no extra save',async()=>{
+test('real Admin service endpoint queues and mirrors the full profile; equal webhook makes no extra save',async()=>{
  const sqlite=localDatabase(),db=port(sqlite);sqlite.exec('SAVEPOINT v4_route');
  try{
   fixture(sqlite);
@@ -240,11 +240,19 @@ test('real Admin service endpoint mirrors the full profile; equal webhook makes 
   globalThis.__V4_TEST_RUNTIME__=runtime;
   const {PATCH}=await import('../app/api/admin/directory/[id]/service-options/route.ts');
   const response=await PATCH(new Request('https://local.test/api/admin/directory/'+ID+'/service-options',{method:'PATCH',headers:{'content-type':'application/json'},body:JSON.stringify({optionId:a.field.optionId,choice:'yes',expectedVersion:0})}),{params:Promise.resolve({id:String(ID)})});
-  assert.equal(response.status,200);assert.equal(patches,1);
+  assert.equal(response.status,200);assert.equal(patches,0);
+  const queued=sqlite.prepare("SELECT status,changed_properties_json FROM notion_webhook_inbox WHERE page_id=?").all("v4-admin:directory:"+ID);
+  assert.equal(queued.length,1);assert.equal(queued[0].status,"PENDING");
+  assert.deepEqual(JSON.parse(queued[0].changed_properties_json),{version:4,agenda:"directory",id:ID,create:false});
+  const {runNotionWebhookInboxSweep}=await import("../lib/notion-webhook-inbox.ts");
+  const {processV4AdminPush}=await import("../lib/notion-profile-v4-outbound.ts");
+  const summary=await runNotionWebhookInboxSweep({database:db,process:async()=>{throw Error("unexpected inbound job");},processAdminPush:(job,receipt)=>processV4AdminPush({DB:db,NOTION_PROFILE_V4_ENABLED:"true"},job,receipt)});
+  assert.equal(summary.done,1);assert.equal(patches,1);
   assert.equal(notionToAdmin(a,page.properties[a.notionPropertyId]),'yes');
   assert.equal((await runtime.pullNotion(structuredClone(page),{type:'page.properties_updated',data:{}})).written,0);
   assert.equal(saves,0);
- }finally{delete globalThis.__V4_TEST_RUNTIME__;sqlite.exec('ROLLBACK TO v4_route; RELEASE v4_route');sqlite.close();}
+  assert.equal(sqlite.prepare("SELECT COUNT(*) n FROM notion_webhook_inbox WHERE page_id=? AND status='PENDING'").get("v4-admin:directory:"+ID).n,0);
+ }finally{delete globalThis.__V4_TEST_RUNTIME__;globalThis.__CLOUDFLARE_WORKERS_ENV__.NOTION_PROFILE_V4_ENABLED="false";sqlite.exec('ROLLBACK TO v4_route; RELEASE v4_route');sqlite.close();}
 });
 
 test('native creation and identity acknowledgement retry for each agenda on migrated local D1',async()=>{

@@ -1,3 +1,4 @@
+import { registerCommittedProfileSave } from "./admin-profile-save.ts";
 import { assertProfilePublicationIdentity, assertBulkPublicationIdentities } from "./publication-readiness-v3.ts";
 import { reviewOnSaveStatements } from "./admin-review-on-save.ts";
 import { EVENT_SUBSCRIPTION_LIMIT, eventSubscriptionWindow, type EventSubscriptionFilters, type EventSubscriptionRow } from "@/lib/event-subscription";
@@ -663,6 +664,7 @@ export async function updateManagedEventLocationFromGooglePlace(
   const updated = results[0]?.results?.[0] as { id: number } | undefined;
   if (!updated) throw new Error("GOOGLE_CONFIRMATION_CONFLICT");
   if (geo.invalidation && results[1]?.meta?.changes !== 1) throw new Error("GOOGLE_CONFIRMATION_REPAIR_REQUIRED");
+  await registerCommittedProfileSave("events",id,database,editorEmail);
   try {
     const reconciled = await reconcileGeoAfterSourceMutation({
       targetType: "MANAGED_EVENT", targetId: id, actorRef: editorEmail, actorType: "ADMIN", expectedGeoRevision: geo.current ? geo.now : null,
@@ -703,6 +705,7 @@ export async function transitionManagedEventCancellation(
       expectedUpdatedAt,
     ).first<{ id: number; status: string; cancelled: number; updated_at: string }>();
   if (!row) throw new Error("event_lifecycle_stale");
+  await registerCommittedProfileSave("events",id,database,editorEmail);
   return { id: Number(row.id), status: row.status, cancelled: Boolean(row.cancelled), updatedAt: row.updated_at };
 }
 
@@ -742,6 +745,7 @@ export async function createManagedEvent(payload: ManagedEventInput, editorEmail
   if (!row) throw new Error("Podujatie sa nepodarilo vytvoriť.");
   const event = rowToEvent(row);
   await reconcileManagedEventGeo(event.id, editorEmail, database);
+  await registerCommittedProfileSave("events",event.id,database,editorEmail,true);
   return event;
 }
 
@@ -787,6 +791,7 @@ export async function updateManagedEvent(id: number, payload: ManagedEventInput,
     ? (await database.batch<EventRow>([statement,...reviewOnSaveStatements(database,{type:"EVENT",id,revision:now,actor:editorEmail})]))[0]?.results?.[0]??null
     : await statement.first<EventRow>();
   if (!row) throw new EventWriteConflictError();
+  await registerCommittedProfileSave("events",id,database,editorEmail);
   const event = rowToEvent(row);
   if (managedEventGeoSourceChanged(existing, event)) {
     await reconcileManagedEventGeo(event.id, editorEmail, database);
@@ -861,6 +866,7 @@ export async function quickEditManagedEvent(id: number, payload: ManagedEventQui
   `).bind(eventType, cancelled ? 1 : 0, now, editorEmail, id, updatedAt);
   const row = await statement.first<EventSummaryRow>();
   if (!row) throw new Error("Podujatie sa medzičasom zmenilo alebo bolo odstránené. Obnov zoznam a skús úpravu znova.");
+  await registerCommittedProfileSave("events",id,database,editorEmail);
   await reconcileManagedEventGeo(id, editorEmail, requireD1Binding());
   return rowToEventSummary(row);
 }

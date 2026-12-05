@@ -1,3 +1,4 @@
+import { registerCommittedProfileSave } from "./admin-profile-save.ts";
 import { BREED_CONTROLLED_FIELDS, emptyBreedControlledValues, validateBreedControlledValue, sameBreedControlledValue } from "./breed-workcopy-controlled.mjs";
 import { assertProfilePublicationIdentity, assertBulkPublicationIdentities, publicationV3Enabled, bulkPublicationGuardStatement } from "./publication-readiness-v3.ts";
 import { reviewOnSaveStatements } from "./admin-review-on-save.ts";
@@ -1680,6 +1681,7 @@ export async function createManagedBreed(input: ManagedBreedInput, user: string)
   const id=Number(result.meta.last_row_id);
   if(!Number.isSafeInteger(id)||id<1)throw Error("BREED_CREATE_ID_INVALID");
   await syncRelations(database, id, value, user);
+  await registerCommittedProfileSave("breeds",id,database,user,true);
   return getManagedBreed(id);
 }
 function nextBreedVersion(expectedUpdatedAt: string) {
@@ -1757,6 +1759,7 @@ export async function updateManagedBreedInlineIntro(
     .bind(intro, updatedAt, id, expectedUpdatedAt)
     .first<{ id: number }>();
   if (!result) throw new BreedUpdateConflictError();
+  await registerCommittedProfileSave("breeds",result.id,database);
   return getManagedBreed(result.id);
 }
 
@@ -1789,6 +1792,7 @@ export async function updateManagedBreed(
     const [breedResult, articleResult, directoryResult] = results.slice(-3);
     const row = (breedResult.results?.[0] ?? null) as unknown as Row | null;
     if (!row) throw new BreedUpdateConflictError();
+    await registerCommittedProfileSave("breeds",id,database,user);
     return fromRow(row, {
       articles: (articleResult.results as RelationIdRow[]).map((item) => item.id),
       directory: (directoryResult.results as RelationIdRow[]).map((item) => item.id),
@@ -1886,6 +1890,7 @@ export async function saveManagedBreedCombined(input:{
   const [breedResult,articleResult,directoryResult]=results.slice(-3);
   const row=breedResult.results?.[0] as unknown as Row|undefined;
   if(!row)throw Error("BREED_COMBINED_RELOAD_FAILED");
+  await registerCommittedProfileSave("breeds",id,db,actor);
   return fromRow(row,{articles:(articleResult.results as RelationIdRow[]).map(item=>item.id),
     directory:(directoryResult.results as RelationIdRow[]).map(item=>item.id)});
 }

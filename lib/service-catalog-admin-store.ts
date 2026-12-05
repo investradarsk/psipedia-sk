@@ -1,3 +1,4 @@
+import { registerCommittedProfileSave } from "./admin-profile-save.ts";
 /**
  * SERVICES V3, phase 2: canonical D1 store only.
  * A caller MUST first enforce trusted Admin authorization and the rollout gates.
@@ -243,6 +244,9 @@ export async function applyAdminServiceChoice(
       return {profileId:input.profileId,optionId:input.optionId,choice:input.choice,version:row?.version??0};
     expectedVersion=row?.version??0;
   }
-  if(input.choice==="unknown")return resetAdminServiceChoice(db,{...input,expectedVersion},actor);
-  return saveAdminServiceChoice(db,{...input,choice:input.choice,expectedVersion},actor);
+  const selection=input.choice==="unknown"
+    ? await resetAdminServiceChoice(db,{...input,expectedVersion},actor)
+    : await saveAdminServiceChoice(db,{...input,choice:input.choice,expectedVersion},actor);
+  await registerCommittedProfileSave("directory",input.profileId,db,actor);
+  return selection;
 }

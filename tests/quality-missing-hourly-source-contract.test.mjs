@@ -33,3 +33,18 @@ test("decisions are manual, rejecting cannot change canonical data", () => {
   assert.match(page, /router\.refresh\(\)/);
   assert.match(page, /Zamietnuť všetky zobrazené/);
 });
+
+test("accepted quality proposals share the editor V4 post-commit boundary", () => {
+  const hooks = readFileSync(new URL("../lib/notion-profile-v4-hooks.ts", import.meta.url), "utf8");
+  const reviewer = engine.slice(engine.indexOf("export async function reviewMissingQualityProposal"));
+  const approval = reviewer.indexOf("await syncV4AfterAutomationUpdate(p.entity_type,p.entity_id,db)");
+  assert.ok(approval > reviewer.indexOf("if(!canonicalUpdated || !decisionResult.meta.changes)"));
+  assert.ok(approval > reviewer.indexOf("throw error;"));
+  assert.doesNotMatch(reviewer.slice(0, reviewer.indexOf("const config=SPECS")), /syncV4AfterAutomationUpdate/);
+  assert.match(hooks, /if\(response\.ok\)\{\s*try\{await syncV4AfterCommittedSave\(agenda,await readId\(\)\)/);
+  assert.match(hooks, /if\(agenda\)await syncV4AfterCommittedSave\(agenda,id,db\)/);
+  const saver=readFileSync(new URL("../lib/admin-profile-save.ts",import.meta.url),"utf8");
+  assert.match(hooks,/registerCommittedProfileSave\(agenda,id,db\)/);
+  assert.match(saver,/enqueueAdminProfilePush\(db,\{agenda,id,create\},false,!create\)/);
+  assert.match(hooks, /DIRECTORY:"directory",EVENT:"events",ORGANIZATION:"organizations",ADOPTION:"adoptions",LOST_FOUND:"lost-found",FOSTER:"other-help",HELP_ITEM:"other-help"/);
+});

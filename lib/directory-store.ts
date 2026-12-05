@@ -1,3 +1,4 @@
+import { registerCommittedProfileSave } from "./admin-profile-save.ts";
 import { assertProfilePublicationIdentity } from "./publication-readiness-v3.ts";
 import { breederPreserveUneditedFields, type BreederEditorialField } from "./notion-breeder-field-events.ts";
 import { isDirectoryPublicMetadataField, readDirectoryPublicMetadataValue } from "./directory-public-facts";
@@ -2059,6 +2060,7 @@ export async function createManagedDirectoryProfile(
   // structured editorial fields created in the same transaction.
   const created = await getManagedDirectoryProfileById(row.id, database);
   if (!created) throw new Error("DIRECTORY_CREATE_SQL_RELOAD_FAILED");
+  await registerCommittedProfileSave("directory",created.id,database,editorEmail,true);
   return created;
 }
 
@@ -2260,6 +2262,7 @@ export async function updateManagedDirectoryProfile(
     row = await canonicalStatement.first<DirectoryProfileRow>();
   }
   if (!row) return null;
+  await registerCommittedProfileSave("directory",row.id,database,editorEmail);
   guard?.markDiagnosticPhase?.("reconcile_directory_geo");
   await reconcileGeoAfterSourceMutation(
     {
@@ -2362,6 +2365,7 @@ export async function updateManagedDirectoryProfileLocationFromGooglePlace(
   if (!row) throw new Error("GOOGLE_CONFIRMATION_CONFLICT");
   if (geo.invalidation && results[1]?.meta?.changes !== 1)
     throw new Error("GOOGLE_CONFIRMATION_REPAIR_REQUIRED");
+  await registerCommittedProfileSave("directory",id,database,editorEmail);
 
   try {
     const geoReconciliation = await reconcileGeoAfterSourceMutation(
@@ -2750,6 +2754,7 @@ export async function saveDirectoryPublicMetadataField(input: {
   ]);
   if (!(response[0]?.results?.[0] as { id?: number } | undefined)?.id)
     throw new Error("DIRECTORY_PILOT_METADATA_WRITE_CONFLICT");
+  await registerCommittedProfileSave("directory",input.profileId,input.database,actor);
   const next = await getManagedDirectoryProfileById(input.profileId, input.database);
   if (!next) throw new Error("DIRECTORY_PILOT_METADATA_RELOAD_FAILED");
   return next;
@@ -2785,6 +2790,7 @@ export async function saveDirectoryCategoryFilters(db:D1Database,id:number,categ
     const mirror=planDirectory0170FilterSqlMirror({profileId:id,category:row.category as ServiceFilterCategory,values,updatedAt:now,actor});
     const result=await db.batch([canonical,...mirror.map(item=>db.prepare(item.sql).bind(...item.bindings))]);
     if(!(result[0]?.results?.[0] as {id?:number}|undefined)?.id)throw new DirectoryCategoryFilterSaveError("Údaje profilu sa medzičasom zmenili. Obnovte stránku.",409);
+    await registerCommittedProfileSave("directory",id,db,actor);
   }
   const saved=await db.prepare("SELECT filter_id,value_text FROM directory_profile_filter_values WHERE profile_id=? AND category=?")
     .bind(id,category).all<{filter_id:string;value_text:string}>();

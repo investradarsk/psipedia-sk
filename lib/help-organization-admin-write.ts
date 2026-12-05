@@ -1,3 +1,4 @@
+import { registerCommittedProfileSave } from "./admin-profile-save.ts";
 import { planCombinedOrganizationAddress } from "./organization-location-admin-write.ts";
 import { listOrganizationLocationsAdmin } from "./organization-location-admin-store.ts";
 import { reviewOnSaveStatements } from "./admin-review-on-save.ts";
@@ -142,6 +143,7 @@ export async function createOrganizationFromAdmin(
     const id = Number(result.meta?.last_row_id ?? 0);
     if (!Number.isSafeInteger(id) || id <= 0) throw new Error("Databáza nevrátila ID novej organizácie.");
     await ensureResourceForHelpOrganization(id, db, now);
+    await registerCommittedProfileSave("organizations",id,db as unknown as D1Database,editorEmail,true);
     return getOrganizationPublicationAdminById(id, db);
   } catch (error) {
     if (isUniqueSlugError(error)) throw new OrganizationSlugConflictError();
@@ -200,6 +202,7 @@ export async function updateOrganizationFromAdmin(
       : await statement.run()) as RunResult;
     const changes = Number(result.meta?.changes ?? result.changes ?? 0);
     if (changes !== 1) throw new OrganizationConcurrentEditError();
+    await registerCommittedProfileSave("organizations",id,atomicDb,editorEmail);
     const item=await getOrganizationPublicationAdminById(id, db);
     if(!addressPlan||!item)return item;
     const locations=await listOrganizationLocationsAdmin(id,db);
@@ -252,6 +255,7 @@ export async function updateShelterInlineFieldsFromAdmin(
   if (Number(result.meta?.changes ?? result.changes ?? 0) !== 1) {
     throw new OrganizationConcurrentEditError();
   }
+  await registerCommittedProfileSave("organizations",id,db as unknown as D1Database,editorEmail);
   return getOrganizationPublicationAdminById(id, db);
 }
 
@@ -284,6 +288,7 @@ export async function updateOrganizationInlineSummaryFromAdmin(
   if (Number(result.meta?.changes ?? result.changes ?? 0) !== 1) {
     throw new OrganizationConcurrentEditError();
   }
+  await registerCommittedProfileSave("organizations",id,db as unknown as D1Database,editorEmail);
   return getOrganizationPublicationAdminById(id, db);
 }
 

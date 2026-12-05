@@ -1,3 +1,4 @@
+import { registerCommittedProfileSave } from "./admin-profile-save.ts";
 import { assertProfilePublicationIdentity } from "./publication-readiness-v3.ts";
 import { reviewOnSaveStatements } from "./admin-review-on-save.ts";
 import { nextAdminEditRevision } from "./admin-edit-revision.ts";
@@ -763,6 +764,7 @@ export async function createManagedHelpCase(payload: ManagedHelpCaseInput, edito
     )
     .first<HelpCaseRow>();
   if (!row) throw new Error("Prípad sa nepodarilo vytvoriť.");
+  await registerCommittedProfileSave("other-help",row.id,database,editorEmail,true);
   return rowToHelpCase(row);
 }
 
@@ -846,6 +848,7 @@ export async function updateManagedHelpCase(
     ? (await database.batch<HelpCaseRow>([statement,...reviewOnSaveStatements(database,{type:"HELP_CASE",id,revision:now,actor:editorEmail})]))[0]?.results?.[0]??null
     : await statement.first<HelpCaseRow>();
   if (unifiedExpectedRevision !== undefined && !row) throw Error("HELP_CASE_V2_STALE");
+  if(row)await registerCommittedProfileSave("other-help",id,database,editorEmail);
   return row ? rowToHelpCase(row) : null;
 }
 
