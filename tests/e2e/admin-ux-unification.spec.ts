@@ -443,6 +443,29 @@ for (const width of [1440, 1024, 390, 320]) {
   });
 }
 
+test("e-shop review count sort indicator clears sticky actions at 1363px", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name === "mobile-chromium", "Desktop overlap occurs in the full table.");
+  await page.setViewportSize({ width: 1363, height: 900 });
+  const response = await page.goto("/admin/recenzie/eshopy", { waitUntil: "domcontentloaded" });
+  expect(response?.status()).toBe(200);
+  const filters = page.getByRole("search", { name: "Filtrovať e-shopy" });
+  await expect(filters).toHaveAttribute("data-admin-eshop-ready", "true");
+  const tableRegion = page.getByRole("region", { name: "E-shopy – tabuľka" });
+  const sort = tableRegion.getByRole("button", { name: "Zoradiť podľa Počet hodnotení vzostupne" });
+  await expect(sort).toBeVisible();
+  const arrow = await sort.locator('span[aria-hidden="true"]').boundingBox();
+  const actions = await tableRegion.getByRole("columnheader", { name: /Akcie/ }).boundingBox();
+  expect(await tableRegion.evaluate(el => el.scrollLeft)).toBe(0);
+  expect(arrow).not.toBeNull();
+  expect(actions).not.toBeNull();
+  expect(arrow!.x + arrow!.width).toBeLessThanOrEqual(actions!.x);
+  await expect(tableRegion.getByRole("link", { name: "Upraviť", exact: true }).first()).toBeVisible();
+  await expect(tableRegion.getByRole("link", { name: "Verejný profil ↗", exact: true }).first()).toBeVisible();
+  await expect(tableRegion.getByRole("button", { name: "Detail e-shopu", exact: true }).first()).toBeVisible();
+  await sort.click();
+  await expect(tableRegion.locator('th[data-column-id="ratingCount"]')).toHaveAttribute("aria-sort", "ascending");
+});
+
 
 test("mobile adoption filters show hidden constraints and clear them without losing typed search", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
