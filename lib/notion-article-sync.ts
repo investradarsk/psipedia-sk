@@ -4,6 +4,7 @@ import { rotateNotionDiscovery, mergeNotionDiscovery } from "./notion-discovery-
 import { sameNotionProperty } from "./notion-selective-property-patch";
 import { notionPageMustSkipInboundSync } from "./admin-record-lifecycle";
 import { effectiveArticleStatus } from "@/lib/article-effective-status";
+import { isIsoDay } from "@/lib/article-publication-dates";
 import { ARTICLE_NOTION_SEO_PROPERTIES as SEO, articleSeoFromNotion, articleSeoExplicitClears, articleSeoSignedChangedFields, type ArticleSeoRemoteValues, type ArticleNotionSeoKey } from "./notion-article-seo-properties";
 import { decodeArticleSeoReceipt, encodeArticleSeoReceipt } from "./notion-article-seo-receipt";
 import { articleSeoChangedFields, articleSeoUnacknowledgedRemoteFields, planArticleSeoIndependentWriteback, projectArticleSeoConfirmedBaseline, verifyArticleSeoPatch, type ArticleSeoFieldFailure } from "./notion-article-seo-writeback";
@@ -291,6 +292,57 @@ function selectProperty(page: NotionPage, name: string) {
 
 function checkboxProperty(page: NotionPage, name: string) {
   return propertyRecord(page, name)?.checkbox === true;
+}
+
+const ARTICLE_NOTION_METADATA = {
+  imageCaption: "Popis fotografie",
+  contentUpdatedAt: "Dátum poslednej aktualizácie",
+  showUpdated: "Zobraziť aktualizáciu",
+} as const;
+
+type ArticleNotionMetadataKey = keyof typeof ARTICLE_NOTION_METADATA;
+
+function notionArticleMetadata(
+  page: NotionPage,
+  edited?: ReadonlySet<ArticleAuthorityKey> | null,
+): Pick<ManagedArticleInput, ArticleNotionMetadataKey> {
+  const caption = propertyRecord(page, ARTICLE_NOTION_METADATA.imageCaption);
+  const updated = propertyRecord(page, ARTICLE_NOTION_METADATA.contentUpdatedAt);
+  const label = propertyRecord(page, ARTICLE_NOTION_METADATA.showUpdated);
+  const values: Pick<ManagedArticleInput, ArticleNotionMetadataKey> = {};
+
+  if (
+    caption?.type === "rich_text" &&
+    caption.has_more !== true &&
+    Array.isArray(caption.rich_text) &&
+    caption.rich_text.length < 25
+  ) {
+    const value = notionEditorialPropertyText(caption, "rich_text").trim().slice(0, 600);
+    if (value || edited?.has("imageCaption")) values.imageCaption = value || null;
+  } else if (edited?.has("imageCaption")) {
+    throw new Error("NOTION_ARTICLE_PROPERTY_INCOMPLETE");
+  }
+
+  if (updated?.type === "date" && updated.date === null) {
+    if (edited?.has("contentUpdatedAt")) values.contentUpdatedAt = null;
+  } else if (updated?.type === "date" && updated.date && typeof updated.date === "object") {
+    const { start } = updated.date as { start?: unknown };
+    const day = typeof start === "string" ? start.slice(0, 10) : undefined;
+    if (isIsoDay(day) && typeof start === "string" && Number.isFinite(Date.parse(start))) {
+      values.contentUpdatedAt = day;
+    } else if (edited?.has("contentUpdatedAt")) {
+      throw new Error("Dátum poslednej aktualizácie v Notione nie je platný.");
+    }
+  } else if (edited?.has("contentUpdatedAt")) {
+    throw new Error("NOTION_ARTICLE_PROPERTY_INCOMPLETE");
+  }
+
+  if (label?.type === "checkbox" && typeof label.checkbox === "boolean") {
+    if (label.checkbox || edited?.has("showUpdated")) values.showUpdated = label.checkbox;
+  } else if (edited?.has("showUpdated")) {
+    throw new Error("NOTION_ARTICLE_PROPERTY_INCOMPLETE");
+  }
+  return values;
 }
 
 
@@ -1257,6 +1309,7 @@ export function notionPageToManagedArticleInput(
     readingMinutes: estimateReadingMinutes(intro, articleBlocks),
     publishedAt: null,
     showUpdated: false,
+    ...notionArticleMetadata(page),
     ...seoFields,
     socialCaption,
     relatedBreedIds: [],
@@ -2877,6 +2930,7 @@ async function findUnmappedCanonicalArticle(
 const ARTICLE_EDITABLE_AUTHORITY_FIELDS = [
   "title","excerpt","intro","blocks","seoTitle","metaDescription","socialCaption","focusKeyword",
   "canonicalUrl","noindex","ogTitle","ogDescription","ogImageUrl","imageCredit","relatedBreedIds","category","topicIds",
+  "imageCaption", "contentUpdatedAt", "showUpdated",
 ] as const;
 type ArticleAuthorityKey=(typeof ARTICLE_EDITABLE_AUTHORITY_FIELDS)[number]|"imageUrl"|"imageAlt";
 /**
@@ -2896,6 +2950,7 @@ function articleSignedNotionFields(
   const direct = {
     title: "Názov", excerpt: "Perex", socialCaption: "Popis na sociálne siete",
     imageCredit: "Kredit fotografie", relatedBreedIds: "Prepojené plemená",
+    ...ARTICLE_NOTION_METADATA,
     category: "Kategória",
     topicIds: "Témy článku",
   } as const;
@@ -3088,7 +3143,16 @@ async function syncOneNotionPage(
   if(staged&&mapping&&mappedExisting&&richTextProperty(page,"Psipedia ID")!==String(mappedExisting.id))throw Error("NOTION_ARTICLE_IDENTITY_CONFLICT");
   if(staged&&mapping&&mappedExisting&&mappedExisting.updatedBy!==SYNC_ACTOR&&(!Number.isFinite(Date.parse(mapping.last_synced_at))||!Number.isFinite(Date.parse(mappedExisting.updatedAt))||Date.parse(mappedExisting.updatedAt)>Date.parse(mapping.last_synced_at))){
     const freshBlocks=await getPageBlocks(bindings,page.id);
-    try{await assertRestoredArticleProjection(database,bindings,mappedExisting,page,freshBlocks,previousSeo,previousReceipt?.promoIds);}
+    try {
+      await assertRestoredArticleProjection(database,bindings,mappedExisting,page,freshBlocks,previousSeo,previousReceipt?.promoIds);
+      const metadata = notionArticleMetadata(page, signedFields);
+      for (const [key, value] of Object.entries(metadata)) {
+        const current = key === "contentUpdatedAt"
+          ? mappedExisting.contentUpdatedAt?.slice(0, 10) ?? null
+          : mappedExisting[key as "imageCaption" | "showUpdated"] ?? null;
+        if (value !== current) throw new Error("NOTION_ARTICLE_PROJECTION_DIFFERS");
+      }
+    }
     catch{throw Error("ADMIN_UNACKNOWLEDGED_EDITORIAL_REVISION");}
     const hash=await notionArticlePageContentHash(page,freshBlocks,mappedExisting,previousSeo);
     // Re-read remote identity/content and canonical revision before the receipt.
@@ -3216,6 +3280,13 @@ async function syncOneNotionPage(
       ? (perex.length >= 20 ? perex : sourcePayload.excerpt)
       : existing.excerpt,
   };
+  const metadata = notionArticleMetadata(page, signedFields);
+  Object.assign(inboundPayload, metadata, {
+    // On a sweep, an empty legacy property does not clear an Admin value.
+    imageCaption: metadata.imageCaption === undefined ? existing?.imageCaption : metadata.imageCaption,
+    contentUpdatedAt: metadata.contentUpdatedAt === undefined ? existing?.contentUpdatedAt : metadata.contentUpdatedAt,
+    showUpdated: metadata.showUpdated ?? existing?.showUpdated ?? false,
+  });
   const authorityPayload = existing && mapping && signedFields === null
     ? applyArticleAuthority(inboundPayload,existing,articleModes) : inboundPayload;
   let basePayload = existing && mapping && signedFields !== null
@@ -3342,8 +3413,9 @@ async function syncOneNotionPage(
         // webhook explicitly reports an edit to the credit text.
         imageCredit: signedFields?.has("imageCredit") ? basePayload.imageCredit : existing.imageCredit,
         imageCreditUrl: existing.imageCreditUrl,
-        contentUpdatedAt: now,
-        showUpdated: existing.showUpdated,
+        contentUpdatedAt: propertyRecord(page, ARTICLE_NOTION_METADATA.contentUpdatedAt)
+          ? basePayload.contentUpdatedAt
+          : now,
         blocks: staged&&signedFields&&!signedFields.has("blocks")?existing.blocks:staged?preserveArticlePromoBlocks((existing.blocks??[]).filter(block=>!mirroredPromoIds.has(block.id)),basePayload.blocks??[]):preserveArticlePromoBlocks(existing.blocks ?? [], basePayload.blocks ?? []),
       };
       const preparedHero=staged&&signedFields&&(signedFields.has("imageUrl")||signedFields.has("imageAlt"))
@@ -3355,6 +3427,7 @@ async function syncOneNotionPage(
         // content edits must not turn into a reschedule or an accidental publish.
         status: existing.status==="scheduled" ? "scheduled" : undefined,
         allowPastDueScheduledContentEdit: existing.status==="scheduled"&&effectiveArticleStatus(existing.status,existing.publishedAt)==="published",
+        keepEmptyContentUpdatedAt: publishedPayload.contentUpdatedAt === null,
       });
       }catch(error){await cleanupImageKeys(bindings.BUCKET,[preparedHero.uploadedKey]);throw error;}
       if (!updated){await cleanupImageKeys(bindings.BUCKET,[preparedHero.uploadedKey]);throw new Error("ARTICLE_PUBLISHED_UPDATE_FAILED");}
@@ -3380,8 +3453,7 @@ async function syncOneNotionPage(
       takeawayRichText: existing.takeawayRichText,
       sections: existing.sections,
       sources: existing.sources,
-      contentUpdatedAt: existing.contentUpdatedAt,
-      showUpdated: existing.showUpdated,
+      contentUpdatedAt: basePayload.contentUpdatedAt === undefined ? existing.contentUpdatedAt : basePayload.contentUpdatedAt,
       blocks: staged&&signedFields&&!signedFields.has("blocks")?existing.blocks:staged?preserveArticlePromoBlocks((existing.blocks??[]).filter(block=>!mirroredPromoIds.has(block.id)),basePayload.blocks??[]):preserveArticlePromoBlocks(existing.blocks ?? [], basePayload.blocks ?? []),
     };
     const previouslyClearedOg = previousSeo?.ogImageUrl === "" &&
@@ -3403,7 +3475,11 @@ async function syncOneNotionPage(
       prepared=await prepareV3SignedArticleHero(bindings,page,prepared.payload,existing,signedFields);
     let updated: Awaited<ReturnType<typeof updateManagedArticle>> | null = null;
     try {
-      updated = await updateManagedArticle(existing.id, prepared.payload, SYNC_ACTOR, existing, { updatedAt: existing.updatedAt, status: "draft" });
+      updated = await updateManagedArticle(existing.id, prepared.payload, SYNC_ACTOR, existing, {
+        updatedAt: existing.updatedAt,
+        status: "draft",
+        keepEmptyContentUpdatedAt: prepared.payload.contentUpdatedAt === null,
+      });
     } catch (error) {
       await cleanupImageKeys(bindings.BUCKET, [prepared.uploadedKey]);
       throw error;
