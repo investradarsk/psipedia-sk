@@ -479,7 +479,7 @@ const worker = {
           database: env.DB,
           process: event => dispatchNotionPageChange(event, env),
           ...(env.NOTION_PROFILE_V4_ENABLED==="true"?{processAdminPush:async (job:import('../lib/notion-webhook-inbox').AdminProfilePush,receipt:import('../lib/notion-webhook-inbox').AdminCreateReceipt)=>(await import("../lib/notion-profile-v4-outbound")).processV4AdminPush(env,job,receipt),processPublication:async (job:import("../lib/notion-profile-v4-publication").PublicationJob)=>(await import("../lib/notion-profile-v4-publish")).processV4Publication(env,job)}:{}),
-          limit: 8,
+          ...(env.NOTION_PROFILE_V4_ENABLED === "true" ? { fairV4Batch: true } : { limit: 8 }),
         }).then(summary => {
           console.info(JSON.stringify({ event: "notion_webhook_inbox_sweep", ...summary }));
         }).catch(() => {
