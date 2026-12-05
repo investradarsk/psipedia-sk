@@ -13,7 +13,8 @@ export async function GET(request: Request) {
   try {
     const drafts = await listGeminiCanonicalConcepts(requireGeminiAdminD1(),key);
     return Response.json({drafts},{headers});
-  } catch {
+  } catch (error) {
+    console.error("[gemini-canonical-concepts] D1 read failed", error);
     return Response.json({error:"Koncepty z D1 sa nepodarilo načítať. Skús obnovenie."},{status:503,headers});
   }
 }
