@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { publicEventLocationLines, publicLocationLabel, publicLocationValue } from "../lib/public-location.ts";
+import { publicEventLocationLines, publicHelpAddressLabel, publicLocationLabel, publicLocationValue } from "../lib/public-location.ts";
 
 const read = (path) => readFileSync(new URL("../" + path, import.meta.url), "utf8");
 
@@ -93,4 +93,40 @@ test("event detail keeps a complete location without repeating its venue and cit
     "Lesopark Berek", "Nové Zámky",
   ]);
   assert.match(read("components/event-detail.tsx"), /const lines = publicEventLocationLines\(event\)/);
+});
+
+test("event detail keeps GPS coordinates without repeating the city in the address", () => {
+  const address = "Most pri Bratislave (GPS: 48.154485, 17.259921)";
+  assert.deepEqual(publicEventLocationLines({
+    venue: "CANIS arena", address, city: "Most pri Bratislave", region: "Bratislavský kraj",
+  }), ["CANIS arena", address, "Bratislavský kraj"]);
+  assert.deepEqual(publicEventLocationLines({
+    address: "Hlavná 14, Nové Zámky (gps: 47.99, 18.16)", city: "  nové  zámky ",
+  }), ["Hlavná 14, Nové Zámky (gps: 47.99, 18.16)"]);
+  assert.deepEqual(publicEventLocationLines({
+    address: "Námestie SNP (GPS: 48.15, 17.26)", city: "Bratislava",
+  }), ["Námestie SNP (GPS: 48.15, 17.26)", "Bratislava"]);
+  assert.deepEqual(publicEventLocationLines({
+    address: "Nové Zámky (zóna centra)", city: "Nové Zámky",
+  }), ["Nové Zámky (zóna centra)", "Nové Zámky"]);
+});
+
+test("help detail keeps a full Piešťany address and region without repeating the city", () => {
+  assert.equal(publicHelpAddressLabel("Priemyselná 12a, Piešťany.", "Piešťany", "Trnavský kraj"),
+    "Priemyselná 12a, Piešťany. · Trnavský kraj");
+  assert.equal(publicHelpAddressLabel("Priemyselná 12a, PIEŠŤANY. ", "Piešťany", "Trnavský kraj"),
+    "Priemyselná 12a, PIEŠŤANY. · Trnavský kraj");
+  assert.equal(publicHelpAddressLabel(null, "Piešťany", "Trnavský kraj"), "Piešťany · Trnavský kraj");
+});
+
+test("help detail requires a complete city component and preserves explicit delivery instructions", () => {
+  assert.equal(publicHelpAddressLabel("Hlavná 14, Nové Zámky.", "Zámky", "Nitriansky kraj"),
+    "Hlavná 14, Nové Zámky. · Zámky · Nitriansky kraj");
+  assert.equal(publicHelpAddressLabel("Priemyselná 12a, Piešťany.", "Banka", "Trnavský kraj"),
+    "Priemyselná 12a, Piešťany. · Banka · Trnavský kraj");
+  assert.equal(publicHelpAddressLabel("Priemyselná 12a", "Online", "Slovensko"), "Priemyselná 12a");
+  const types = read("components/help-details/help-detail-types.tsx");
+  assert.match(types, /return publicHelpAddressLabel\(usefulHelpValue\(item\.locationNote\), item\.city, item\.region\)/);
+  assert.match(types, /return volunteerDeliveryInstructions\(item\)\s*\? publicLocationLabel\(\[publicLocationValue\(item\.city, "city"\), publicLocationValue\(item\.region, "region"\)\]\)\s*: location\(item\)/);
+  assert.match(types, /textFact\("Pokyny na poskytnutie pomoci", volunteerDeliveryInstructions\(item\)\)/);
 });
