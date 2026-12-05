@@ -173,6 +173,48 @@ test("event map labels keep coordinates and omit a city already present in an ex
     address + " · Most pri Bratislave · Bratislavský kraj");
 });
 
+test("exact service map labels preserve the original address with postal code and omit duplicate city and district", () => {
+  const address = "Ľ. Podjavorinskej 1809/125, 953 01 Zlaté Moravce";
+  const service = {
+    entityType: "service",
+    publicVisibility: "EXACT_PUBLIC",
+    address,
+    city: "Zlaté Moravce",
+    district: "Zlaté Moravce",
+    region: "Nitriansky kraj",
+  };
+  assert.equal(publicDisplayLocation(service), address + " · Nitriansky kraj");
+  assert.equal(
+    publicDisplayLocation({ ...service, district: "Nitra" }),
+    address + " · Nitra · Nitriansky kraj",
+  );
+  for (const publicVisibility of ["APPROXIMATE_PUBLIC", "PRIVATE"]) {
+    assert.equal(publicDisplayLocation({ ...service, publicVisibility }), "Zlaté Moravce · Nitriansky kraj");
+  }
+  for (const entityType of ["event", "organization"]) {
+    assert.equal(
+      publicDisplayLocation({ ...service, entityType }),
+      address + " · Zlaté Moravce · Nitriansky kraj",
+    );
+  }
+});
+
+test("service city matching requires a full address component and keeps punctuation on display", () => {
+  const service = {
+    entityType: "service",
+    publicVisibility: "EXACT_PUBLIC",
+    city: "Zlaté Moravce",
+    district: "",
+    region: "Nitriansky kraj",
+  };
+  for (const address of ["Hlavná 1, 95301 Zlaté Moravce.", "Hlavná 1, Zlaté Moravce."]) {
+    assert.equal(publicDisplayLocation({ ...service, address }), address + " · Nitriansky kraj");
+  }
+  for (const address of ["Hlavná 1, 953 01 Zlaté Moravce - Prílepy", "Hlavná 1, Nitra"]) {
+    assert.equal(publicDisplayLocation({ ...service, address }), address + " · Zlaté Moravce · Nitriansky kraj");
+  }
+});
+
 test("linked organization-directory dedup prefers organization only with explicit relationship and same marker", () => {
   const service = {
     geoPointId: 1, entityType: "service", entityId: 15, organizationLocationId: null, linkedDirectoryProfileId: null,
