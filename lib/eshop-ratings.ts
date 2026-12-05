@@ -1,3 +1,4 @@
+import { registerCommittedProfileSave } from "./admin-profile-save.ts";
 import { assertProfilePublicationIdentity } from "./publication-readiness-v3.ts";
 import { findProfileDuplicate } from "./profile-duplicate-review.ts";
 import { nextAdminEditRevision } from "./admin-edit-revision.ts";
@@ -302,6 +303,7 @@ export async function updateManagedEshop(
       : await statement.run();
     if(unifiedExpectedRevision!==undefined&&saved.meta.changes!==1)
       throw new EshopRatingError("E-shop sa medzičasom zmenil. Obnov stránku.",409,"ESHOP_CONFLICT");
+    if(saved.meta.changes===1)await registerCommittedProfileSave("eshops",id,db,actor);
   } catch (error) {
     if (String(error).toLowerCase().includes("unique")) {
       throw new EshopRatingError("E-shop s rovnakou adresou profilu už existuje.", 409, "ESHOP_SLUG_CONFLICT");
@@ -350,6 +352,7 @@ export async function updateManagedEshopInline(
   if (!result.meta.changes) {
     throw new EshopRatingError("E-shop sa medzičasom zmenil. Obnov stránku.", 409, "ESHOP_CONFLICT");
   }
+  await registerCommittedProfileSave("eshops",id,db,actor);
   const saved = await getManagedEshopById(id, db);
   if (!saved) throw new EshopRatingError("E-shop sa nenašiel.", 404, "ESHOP_NOT_FOUND");
   return saved;
@@ -392,7 +395,7 @@ export async function createManagedEshop(
     if (!row?.id) throw new EshopRatingError("E-shop sa nepodarilo vytvoriť.", 503, "CREATE_FAILED");
     const created = await getManagedEshopById(Number(row.id), db);
     if (!created) throw new EshopRatingError("E-shop sa po vytvorení nepodarilo načítať.", 503, "CREATE_FAILED");
-    if(!actor.startsWith("notion-v4+"))await (await import("./notion-profile-v4-hooks")).syncV4AfterCreation("eshops",created.id,db);
+    await registerCommittedProfileSave("eshops",created.id,db,actor,true);
     return created;
   } catch (error) {
     if (String(error).toLowerCase().includes("unique")) {

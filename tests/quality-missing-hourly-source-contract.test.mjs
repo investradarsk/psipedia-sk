@@ -43,6 +43,8 @@ test("accepted quality proposals share the editor V4 post-commit boundary", () =
   assert.doesNotMatch(reviewer.slice(0, reviewer.indexOf("const config=SPECS")), /syncV4AfterAutomationUpdate/);
   assert.match(hooks, /if\(response\.ok\)\{\s*try\{await syncV4AfterCommittedSave\(agenda,await readId\(\)\)/);
   assert.match(hooks, /if\(agenda\)await syncV4AfterCommittedSave\(agenda,id,db\)/);
-  assert.match(hooks, /enqueueAdminProfilePush\(database,\{agenda,id,create:false\}\)/);
+  const saver=readFileSync(new URL("../lib/admin-profile-save.ts",import.meta.url),"utf8");
+  assert.match(hooks,/registerCommittedProfileSave\(agenda,id,db\)/);
+  assert.match(saver,/enqueueAdminProfilePush\(db,\{agenda,id,create\},false,!create\)/);
   assert.match(hooks, /DIRECTORY:"directory",EVENT:"events",ORGANIZATION:"organizations",ADOPTION:"adoptions",LOST_FOUND:"lost-found",FOSTER:"other-help",HELP_ITEM:"other-help"/);
 });

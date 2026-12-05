@@ -1,3 +1,4 @@
+import { registerCommittedProfileSave } from "./admin-profile-save.ts";
 import { assertProfilePublicationIdentity } from "./publication-readiness-v3.ts";
 import { nextAdminEditRevision } from "./admin-edit-revision.ts";
 import { readImageDisplayConfig } from "./image-display.ts";
@@ -536,6 +537,7 @@ export async function updateAdoptionInlineName(
     .bind(name, searchText, timestamp, editor, id, expectedUpdatedAt);
   const updated=await statement.first<{id:number}>();
   if (!updated) throw new Error("Adopcia sa medzitým zmenila. Obnov tabuľku.");
+  await registerCommittedProfileSave("adoptions",id,database as unknown as D1Database,editorEmail);
   return updated.id;
 }
 

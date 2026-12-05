@@ -1,3 +1,4 @@
+import { registerCommittedProfileSave } from "./admin-profile-save.ts";
 import { assertProfilePublicationIdentity } from "./publication-readiness-v3.ts";
 import { reviewOnSaveStatements } from "./admin-review-on-save.ts";
 import { nextAdminEditRevision } from "./admin-edit-revision.ts";
@@ -542,6 +543,7 @@ export async function createAdminDogReport(input: ManagedDogReportInput, actor: 
   // The canonical report and its existing private creator/PII row belong to one write.
   const [result] = await database.batch([reportInsert, privateInsert]);
   const reportId = Number(result.meta.last_row_id);
+  await registerCommittedProfileSave("lost-found",reportId,database,actor,true);
   return getAdminDogReport(reportId, database);
 }
 
@@ -644,6 +646,7 @@ export async function updateAdminDogReportInlineName(
     .bind(name, searchText, revision, id, expectedUpdatedAt);
   const result=await statement.first<{id:number}>();
   if (!result) throw new Error("Hlásenie sa medzitým zmenilo. Obnov tabuľku.");
+  await registerCommittedProfileSave("lost-found",id,database,_unifiedEditor);
   return result.id;
 }
 
@@ -724,6 +727,7 @@ export async function updateAdminDogReport(id: number, input: ManagedDogReportIn
     ...(unifiedExpectedRevision!==undefined?[database.prepare("SELECT CASE WHEN changes()=1 THEN 1 ELSE json_extract('LOST_FOUND_V2_REVISION_CHANGED','$') END")]:[]),
     ...(reviewOnSave?reviewOnSaveStatements(database,{type:"LOST_FOUND",id,revision:now,actor}):[]),
     privateUpsert]);
+  await registerCommittedProfileSave("lost-found",id,database,actor);
   return getAdminDogReport(id);
 }
 

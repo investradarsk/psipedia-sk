@@ -1,33 +1,15 @@
 import {env} from "cloudflare:workers";
-import {enqueueAdminProfilePush} from "@/lib/notion-webhook-inbox";
+import {registerCommittedProfileSave} from "@/lib/admin-profile-save";
 import type {V4Bindings} from "@/lib/notion-profile-v4-runtime";
 
 const bindings=()=>env as unknown as V4Bindings;
 export async function syncV4AfterCreation(agenda:string,id:number|undefined,db?:D1Database){
- const cfg=bindings();if(cfg.NOTION_PROFILE_V4_ENABLED!=="true"||!id)return;
- try{
-  const database=db??cfg.DB;if(!database)throw Error("V4_D1_MISSING");
-  await enqueueAdminProfilePush(database,{agenda,id,create:true});
- }catch{console.error("V4_ADMIN_CREATION_ENQUEUE_FAILED",{agenda,id});}
+ await registerCommittedProfileSave(agenda,id,db,undefined,true);
 }
 
-/** Common post-commit boundary for Admin-originated profile edits.
- * Notion-originated writes must not call this boundary. A failed mirror
- * must not turn a successfully committed Admin save into a failed save.
- */
+/** Compound Admin API writes use the same boundary as domain stores. */
 export async function syncV4AfterCommittedSave(agenda:string,id:number|undefined,db?:D1Database){
- const cfg=bindings();
- if(cfg.NOTION_PROFILE_V4_ENABLED!=="true"||id===undefined||!Number.isSafeInteger(id)||id<1)return;
- try{
-  await (await import("@/lib/notion-profile-v4-runtime")).runtime(cfg).pushAdmin(agenda,id);
- }catch{
-  console.error("V4_ADMIN_MIRROR_FAILED",{agenda,id});
-  const database=db??cfg.DB;
-  if(database){
-   try{await enqueueAdminProfilePush(database,{agenda,id,create:false});}
-   catch{console.error("V4_ADMIN_RETRY_ENQUEUE_FAILED",{agenda,id});}
-  }
- }
+ await registerCommittedProfileSave(agenda,id,db);
 }
 
 /** Existing Admin saves remain unchanged. Read committed D1 only after success. */
