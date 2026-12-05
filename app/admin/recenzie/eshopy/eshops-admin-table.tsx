@@ -78,7 +78,7 @@ export function AdminEshopTable({ shops, bulkStatusEnabled=false }: { shops: Man
         { id: "rating", label: "Hodnotenie", width: 120, sortValue: item => item.averages?.overall ?? -1, cell: item => item.averages ? format(item.averages.overall) + " ★" : "—" },
         { id: "ratingCount", label: "Počet hodnotení", width: 135, sortValue: item => item.ratingCount, cell: item => item.ratingCount },
         { id: "focus", label: "Zameranie", width: 220, cell: item => <span title={item.focusTags.join(", ")}>{item.focusTags.join(", ") || "—"}</span> },
-        { id: "actions", label: "Akcie", width: 260, cell: item => <div className={styles.tableActions}>
+        { id: "actions", label: "Akcie", width: 224, cell: item => <div className={styles.tableActions}>
           <Link href={`/admin/recenzie/eshopy/${item.id}`}>Upraviť</Link>
           {item.status === "published" && <Link href={`/recenzie/eshopy/${item.slug}`} target="_blank" rel="noreferrer">Verejný profil ↗</Link>}
           <button type="button" disabled={!hydrated || editing} aria-expanded={selectedId === item.id} aria-controls={selectedId === item.id && shop ? "eshop-list-detail" : undefined} onClick={event => { openerRef.current = event.currentTarget; setSelectedId(item.id); if (selectedId === item.id) detailRef.current?.focus(); }}>Detail e-shopu</button>
