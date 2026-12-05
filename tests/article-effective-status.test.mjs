@@ -90,7 +90,7 @@ test("Notion creates new articles only as drafts and keeps existing published ar
   assert.match(notion, /existing\.status !== "draft" && existing\.status !== "published"/);
   assert.match(notion, /status: existing\.status/);
   assert.match(notion, /ARTICLE_CREATE_REQUIRES_READY/);
-  assert.match(notion, /updatedAt: existing.updatedAt, status: "draft"/);
+  assert.match(notion, /updatedAt: existing\.updatedAt,\s+status: "draft"/);
   assert.doesNotMatch(notion, /status: "scheduled",/);
   assert.match(worker, /runNotionArticleSyncSweep/);
   assert.doesNotMatch(worker, /UPDATE managed_articles SET status = 'published'/);
