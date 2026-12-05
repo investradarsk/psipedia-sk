@@ -525,3 +525,22 @@ test("V4 applies signed complete Directory choice events without narrowing mixed
   assert.equal(state.publication, 5);
   assert.equal(state.ownReads, 0);
 });
+
+test("canonical profile writes coalesce only ready jobs, never an in-flight or delayed retry",async()=>{
+ const {enqueueAdminProfilePush}=await import("../lib/notion-webhook-inbox.ts");
+ const sqlite=new DatabaseSync(":memory:");
+ try{
+  sqlite.exec(await readFile(new URL("../drizzle/0145_notion_webhook_inbox.sql",import.meta.url),"utf8"));
+  const database={prepare(sql){const stmt=sqlite.prepare(sql);return {bind(...args){return {run:async()=>({success:true,meta:stmt.run(...args)})};}};}};
+  const job={agenda:"directory",id:12,create:false};
+  const push=()=>enqueueAdminProfilePush(database,job,false,true);
+  const count=()=>sqlite.prepare("SELECT COUNT(*) AS n FROM notion_webhook_inbox").get().n;
+  await push();await push();assert.equal(count(),1);
+  sqlite.exec("UPDATE notion_webhook_inbox SET status='PROCESSING',lease_until=unixepoch()+600");
+  await push();await push();assert.equal(count(),2);
+  sqlite.exec("UPDATE notion_webhook_inbox SET next_attempt_at=unixepoch()+600 WHERE status='PENDING'");
+  await push();assert.equal(count(),3);
+  await enqueueAdminProfilePush(database,{agenda:"directory",id:13,create:false},false,true);
+  assert.equal(count(),4);
+ }finally{sqlite.close();}
+});
