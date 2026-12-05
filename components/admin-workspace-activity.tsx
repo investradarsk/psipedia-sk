@@ -42,6 +42,11 @@ export function AdminWorkspaceActivity({ initial }: { initial: WorkspaceOverview
           <b>Otvoriť Facebook obrázky →</b>
         </Link>
       </div>
+      <nav className={styles.secondaryLinks} aria-label="Ďalšie agendy">
+        <Link prefetch={false} href="/admin/recenzie">Recenzie a testy</Link>
+        <Link prefetch={false} href="/admin/plemena">Plemená</Link>
+        <Link prefetch={false} href="/admin/partners">Partneri</Link>
+      </nav>
       {initial.status === "UNAVAILABLE" &&
         <p role="status" className={styles.note}>Termín najbližšej automatizácie sa nepodarilo načítať. Pracovné sekcie môžeš stále otvoriť.</p>}
     </section>

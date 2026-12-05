@@ -34,3 +34,13 @@
   .links { grid-template-columns: minmax(0, 1fr); gap: 8px; }
   .linkCard { min-height: 44px; padding: 11px 12px; }
 }
+
+.secondaryLinks { display: flex; flex-wrap: wrap; gap: 4px 12px; }
+.secondaryLinks a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--admin-ink, #17352b);
+  font-size: .8rem;
+  font-weight: 750;
+}
