@@ -21,6 +21,17 @@ export function publicLocationLabel(
   return [...new Set(values.map((value) => publicLocationValue(value)).filter(Boolean))].join(separator);
 }
 
+const eventLocationKey = (value: string) =>
+  value.trim().replace(/\s+/g, " ").toLocaleLowerCase("sk");
+
+/** Ignore a trailing labeled coordinate pair for comparisons, not display. */
+export function publicEventAddressHasPart(address: string, value: string) {
+  const part = eventLocationKey(value);
+  if (!part) return false;
+  const comparable = address.replace(/\s*\(GPS:\s*[+-]?\d{1,2}(?:\.\d+)?\s*,\s*[+-]?\d{1,3}(?:\.\d+)?\s*\)\s*$/iu, "");
+  return comparable.split(",").some((component) => eventLocationKey(component) === part);
+}
+
 /** Event detail only: suppress a separately listed venue or city when the
  * full address already includes it as a complete comma-separated component. */
 export function publicEventLocationLines(event: {
@@ -33,12 +44,10 @@ export function publicEventLocationLines(event: {
   const address = publicLocationValue(event.address);
   const city = publicLocationValue(event.city, "city");
   const region = publicLocationValue(event.region, "region");
-  const key = (value: string) => value.trim().replace(/\s+/g, " ").toLocaleLowerCase("sk");
-  const addressParts = new Set(address.split(",").map(key));
   return [...new Set([
-    addressParts.has(key(venue)) ? "" : venue,
+    publicEventAddressHasPart(address, venue) ? "" : venue,
     address,
-    addressParts.has(key(city)) ? "" : city,
+    publicEventAddressHasPart(address, city) ? "" : city,
     region,
   ].filter(Boolean))];
 }
