@@ -50,6 +50,17 @@ export function publicEventAddressHasPart(address: string, value: string) {
   return comparable.split(",").some((component) => eventLocationKey(component) === part);
 }
 
+/** Compare a full city component, optionally preceded by a Slovak postal code. */
+export function publicServiceAddressHasCity(address: string, city: string) {
+  const componentKey = (value: string) => eventLocationKey(value.trim().replace(/\.$/u, ""));
+  const cityKey = componentKey(city);
+  if (!cityKey) return false;
+  return address.split(",").some((component) => {
+    const withoutPostalCode = component.trim().replace(/^\d{3}\s?\d{2}\s+/u, "");
+    return componentKey(withoutPostalCode) === cityKey;
+  });
+}
+
 /** Event detail only: suppress a separately listed venue or city when the
  * full address already includes it as a complete comma-separated component. */
 export function publicEventLocationLines(event: {

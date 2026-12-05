@@ -4,7 +4,7 @@ import { isGeoSchemaAvailable } from "./geo-store";
 import { normalizeDirectorySearchText, sqlNormalizedExpression } from "./directory-store";
 import { directoryPublicFacetSql } from "./directory-public-filters";
 import { canonicalDirectoryLocation } from "./directory-location-aliases.ts";
-import { publicEventAddressHasPart } from "./public-location.ts";
+import { publicEventAddressHasPart, publicServiceAddressHasCity } from "./public-location.ts";
 import { canonicalPublicServiceWhere } from "./service-catalog-public-service-filter";
 import { directoryCategoryMembershipSql } from "./directory-multi-category";
 import {
@@ -707,9 +707,18 @@ export function publicDisplayLocation(
   const exact = candidate.publicVisibility === "EXACT_PUBLIC";
   const repeatEventCity = exact && candidate.entityType === "event"
     && publicEventAddressHasPart(candidate.address, candidate.city);
+  const repeatServiceCity =
+    exact && candidate.entityType === "service" && publicServiceAddressHasCity(candidate.address, candidate.city);
+  const city = repeatEventCity || repeatServiceCity ? "" : candidate.city;
+  // Suppressing the city must not expose an identical district as a second copy.
+  const district =
+    repeatServiceCity &&
+    normalizeDirectorySearchText(candidate.district) === normalizeDirectorySearchText(candidate.city)
+      ? ""
+      : candidate.district;
   const values = exact
-      ? [candidate.address, repeatEventCity ? "" : candidate.city, candidate.district, candidate.region]
-      : [candidate.city, candidate.district, candidate.region];
+    ? [candidate.address, city, district, candidate.region]
+    : [candidate.city, candidate.district, candidate.region];
   return uniqueLocationParts(values).join(" · ") || undefined;
 }
 
