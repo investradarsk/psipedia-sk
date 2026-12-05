@@ -527,7 +527,7 @@ test("V4 applies signed complete Directory choice events without narrowing mixed
 });
 
 test("canonical profile writes coalesce only ready jobs, never an in-flight or delayed retry",async()=>{
- const {enqueueAdminProfilePush}=await import("../lib/notion-webhook-inbox.ts");
+ const {enqueueAdminProfilePush}=await import("../lib/notion-admin-profile-queue.ts");
  const sqlite=new DatabaseSync(":memory:");
  try{
   sqlite.exec(await readFile(new URL("../drizzle/0145_notion_webhook_inbox.sql",import.meta.url),"utf8"));
