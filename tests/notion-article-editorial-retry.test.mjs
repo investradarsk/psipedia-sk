@@ -5,7 +5,6 @@ import test from "node:test";
 import ts from "typescript";
 import {adminMediaIdentity} from "../lib/admin-media-library.ts";
 import { isIsoDay } from "../lib/article-publication-dates.ts";
-import { notionEditorialPropertyText } from "../lib/notion-article-content-plan.ts";
 
 function rich(value) {
   return value ? [{ type: "text", plain_text: value, text: { content: value } }] : [];
@@ -290,7 +289,7 @@ async function loadWriter(h, overrides = {}, exportName = "writeBackDraftArticle
       notionArticleBreedPlacement: () => null,
     },
     "@/config/public-site": { SITE_URL: "https://psipedia.sk" },
-    "@/lib/notion-article-content-plan": { notionEditorialPropertyText, ...h.planner },
+    "@/lib/notion-article-content-plan": h.planner,
     // The article module now uses the shared transport for retries. Keep
     // this behavioral test's mocked Notion HTTP state machine unchanged.
     "@/lib/notion-sync-shared": {
