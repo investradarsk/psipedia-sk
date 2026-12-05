@@ -21,6 +21,24 @@ export function publicLocationLabel(
   return [...new Set(values.map((value) => publicLocationValue(value)).filter(Boolean))].join(separator);
 }
 
+/** Help detail: fold a redundant city into the existing address, without
+ * rewriting the displayed address or guessing from a partial match. */
+export function publicHelpAddressLabel(
+  address: string | null | undefined,
+  cityValue: string | null | undefined,
+  regionValue: string | null | undefined,
+) {
+  const cleanAddress = publicLocationValue(address);
+  const city = publicLocationValue(cityValue, "city");
+  const region = publicLocationValue(regionValue, "region");
+  const key = (value: string) => value.trim().replace(/\.$/u, "").trim()
+    .replace(/\s+/gu, " ").toLocaleLowerCase("sk");
+  const cityKey = key(city);
+  const addressAlreadyNamesCity = cityKey !== "" && cleanAddress.split(",")
+    .some((component) => key(component) === cityKey);
+  return publicLocationLabel([cleanAddress, addressAlreadyNamesCity ? "" : city, region]);
+}
+
 const eventLocationKey = (value: string) =>
   value.trim().replace(/\s+/g, " ").toLocaleLowerCase("sk");
 

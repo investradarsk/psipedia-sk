@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { publicEventLocationLines, publicLocationLabel, publicLocationValue } from "../lib/public-location.ts";
+import { publicEventLocationLines, publicHelpAddressLabel, publicLocationLabel, publicLocationValue } from "../lib/public-location.ts";
 
 const read = (path) => readFileSync(new URL("../" + path, import.meta.url), "utf8");
 
@@ -109,4 +109,24 @@ test("event detail keeps GPS coordinates without repeating the city in the addre
   assert.deepEqual(publicEventLocationLines({
     address: "Nové Zámky (zóna centra)", city: "Nové Zámky",
   }), ["Nové Zámky (zóna centra)", "Nové Zámky"]);
+});
+
+test("help detail keeps a full Piešťany address and region without repeating the city", () => {
+  assert.equal(publicHelpAddressLabel("Priemyselná 12a, Piešťany.", "Piešťany", "Trnavský kraj"),
+    "Priemyselná 12a, Piešťany. · Trnavský kraj");
+  assert.equal(publicHelpAddressLabel("Priemyselná 12a, PIEŠŤANY. ", "Piešťany", "Trnavský kraj"),
+    "Priemyselná 12a, PIEŠŤANY. · Trnavský kraj");
+  assert.equal(publicHelpAddressLabel(null, "Piešťany", "Trnavský kraj"), "Piešťany · Trnavský kraj");
+});
+
+test("help detail requires a complete city component and preserves explicit delivery instructions", () => {
+  assert.equal(publicHelpAddressLabel("Hlavná 14, Nové Zámky.", "Zámky", "Nitriansky kraj"),
+    "Hlavná 14, Nové Zámky. · Zámky · Nitriansky kraj");
+  assert.equal(publicHelpAddressLabel("Priemyselná 12a, Piešťany.", "Banka", "Trnavský kraj"),
+    "Priemyselná 12a, Piešťany. · Banka · Trnavský kraj");
+  assert.equal(publicHelpAddressLabel("Priemyselná 12a", "Online", "Slovensko"), "Priemyselná 12a");
+  const types = read("components/help-details/help-detail-types.tsx");
+  assert.match(types, /return publicHelpAddressLabel\(usefulHelpValue\(item\.locationNote\), item\.city, item\.region\)/);
+  assert.match(types, /return volunteerDeliveryInstructions\(item\)\s*\? publicLocationLabel\(\[publicLocationValue\(item\.city, "city"\), publicLocationValue\(item\.region, "region"\)\]\)\s*: location\(item\)/);
+  assert.match(types, /textFact\("Pokyny na poskytnutie pomoci", volunteerDeliveryInstructions\(item\)\)/);
 });

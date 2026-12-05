@@ -1,7 +1,7 @@
 import type { ComponentType } from "react";
 import { formatHelpDate, type HelpCase, type HelpCategorySlug } from "@/lib/help";
 import { getHelpPresentation, usefulHelpValue } from "@/lib/help-detail-presentation";
-import { publicLocationLabel, publicLocationValue } from "@/lib/public-location";
+import { publicHelpAddressLabel, publicLocationLabel, publicLocationValue } from "@/lib/public-location";
 import {
   HelpContactsCard,
   HelpDetailShell,
@@ -16,7 +16,7 @@ import {
 type Props = { item: HelpCase };
 
 function location(item: HelpCase) {
-  return publicLocationLabel([usefulHelpValue(item.locationNote), publicLocationValue(item.city, "city"), publicLocationValue(item.region, "region")]);
+  return publicHelpAddressLabel(usefulHelpValue(item.locationNote), item.city, item.region);
 }
 
 /** An imported instruction must not be presented as a geographical locality. */
