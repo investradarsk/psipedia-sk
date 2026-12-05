@@ -357,12 +357,14 @@ test("staged combined breed editor rolls back canonical, controlled and review c
       INSERT INTO breed_editorial_text(breed_id) VALUES(1);
     `);
     const code=section(store,"export async function saveManagedBreedCombined(","export async function deleteManagedBreed(").replace(/^export /,"");
+    const committed=[];
     const combined=vm.runInNewContext(stripTypeScriptTypes(
       section(store,"function values(","function breedSqlOnlyUpdate(")+"\n"+
       code+"\n({saveManagedBreedCombined})"
     ),{JSON,Date,clean:v=>v,mergeManagedBreedEdit,reviewOnSaveStatements,
       BREED_EVENT_SCALAR_COLUMNS,breedSqlV2DirectFieldStatements,breedSqlV2CasGuard,
       nextBreedVersion:()=>next,BreedUpdateConflictError:Error,
+      registerCommittedProfileSave:async(agenda,id,database,actor)=>{assert.equal(database,db);committed.push({agenda,id,actor});},
       readSelect:"SELECT * FROM managed_breeds",fromRow:(row,relations)=>({row,relations})}).saveManagedBreedCombined;
     const before={...payload(),id:1,updatedAt:stamp};
     const attempt=expectedControl=>combined({database:db,before,patch:{intro:"Nový úvod",editorial:{overview:"Nový text"}},
@@ -377,7 +379,9 @@ test("staged combined breed editor rolls back canonical, controlled and review c
     assert.equal(sqlite.prepare("SELECT revision FROM breed_notion_controlled_values").get().revision,3);
     assert.deepEqual(fixture.articleLinks(),[10]);
     assert.deepEqual(fixture.directoryLinks(),[20]);
+    assert.deepEqual(committed,[]);
     await attempt(3);
+    assert.deepEqual(committed,[{agenda:"breeds",id:1,actor:"owner"}]);
     assert.equal(fixture.row().intro,"Nový úvod");
     assert.equal(fixture.row().updated_at,next);
     assert.equal(sqlite.prepare("SELECT revision FROM breed_notion_controlled_values").get().revision,4);
@@ -385,6 +389,7 @@ test("staged combined breed editor rolls back canonical, controlled and review c
     assert.equal(sqlite.prepare("SELECT created_at FROM breed_article_relations").get().created_at,"first");
     assert.equal(sqlite.prepare("SELECT created_at FROM breed_directory_relations").get().created_at,"first");
     await assert.rejects(attempt(4));
+    assert.equal(committed.length,1);
     assert.equal(sqlite.prepare("SELECT revision FROM breed_notion_controlled_values").get().revision,4);
   }finally{sqlite.close();}
 });

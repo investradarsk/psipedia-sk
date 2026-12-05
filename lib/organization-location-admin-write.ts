@@ -259,7 +259,7 @@ export async function updateOrganizationLocationFromGooglePlace(
   const results = await atomicDb.batch([sourceStatement, ...(geo.invalidation ? [geo.invalidation] : [])]);
   if (resultChanges(results[0] as RunResult) < 1) throw new Error("GOOGLE_CONFIRMATION_CONFLICT");
   if (geo.invalidation && resultChanges(results[1] as RunResult) !== 1) throw new Error("GOOGLE_CONFIRMATION_REPAIR_REQUIRED");
-  await registerCommittedProfileSave("organizations",organizationId,atomicDb,actorRef);
+  await registerCommittedProfileSave("organizations",organizationId,atomicDb as unknown as D1Database,actorRef);
 
   let googleConfirmationGeoRevision: string | null = null;
   try {

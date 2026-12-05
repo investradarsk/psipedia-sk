@@ -128,7 +128,7 @@ export async function saveBreederRelationSelectionWithRevision(
     const verify = database.prepare("SELECT CASE WHEN changes()=1 THEN 1 ELSE json_extract('CAS_CONFLICT','$') END AS cas_ok");
     const results = await database.batch([canonical,verify,...statements]);
     if (!(results[0]?.results ?? []).length) throw Error("DIRECTORY_RELATION_CAS_CONFLICT");
-    await registerCommittedProfileSave("directory",profileId,database as unknown as D1Database,actor);
+    if(!unified?.fromNotion)await registerCommittedProfileSave("directory",profileId,database as unknown as D1Database,actor);
     return { selected: chosen, updatedAt: now };
   }
   statements.push(database.prepare(
@@ -137,7 +137,7 @@ export async function saveBreederRelationSelectionWithRevision(
   const results = await database.batch(statements);
   if (!(results.at(-1)?.results ?? []).length)
     throw Error("Profil sa nepodarilo potvrdiť po uložení vzťahov.");
-  await registerCommittedProfileSave("directory",profileId,database as unknown as D1Database,actor);
+  if(!unified?.fromNotion)await registerCommittedProfileSave("directory",profileId,database as unknown as D1Database,actor);
   return { selected: chosen, updatedAt: now };
 }
 
