@@ -94,3 +94,19 @@ test("event detail keeps a complete location without repeating its venue and cit
   ]);
   assert.match(read("components/event-detail.tsx"), /const lines = publicEventLocationLines\(event\)/);
 });
+
+test("event detail keeps GPS coordinates without repeating the city in the address", () => {
+  const address = "Most pri Bratislave (GPS: 48.154485, 17.259921)";
+  assert.deepEqual(publicEventLocationLines({
+    venue: "CANIS arena", address, city: "Most pri Bratislave", region: "Bratislavský kraj",
+  }), ["CANIS arena", address, "Bratislavský kraj"]);
+  assert.deepEqual(publicEventLocationLines({
+    address: "Hlavná 14, Nové Zámky (gps: 47.99, 18.16)", city: "  nové  zámky ",
+  }), ["Hlavná 14, Nové Zámky (gps: 47.99, 18.16)"]);
+  assert.deepEqual(publicEventLocationLines({
+    address: "Námestie SNP (GPS: 48.15, 17.26)", city: "Bratislava",
+  }), ["Námestie SNP (GPS: 48.15, 17.26)", "Bratislava"]);
+  assert.deepEqual(publicEventLocationLines({
+    address: "Nové Zámky (zóna centra)", city: "Nové Zámky",
+  }), ["Nové Zámky (zóna centra)", "Nové Zámky"]);
+});

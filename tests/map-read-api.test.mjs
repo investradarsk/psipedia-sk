@@ -160,6 +160,19 @@ test("approximate public display never includes source street while exact may in
   assert.equal(publicDisplayLocation({ ...base, publicVisibility: "EXACT_PUBLIC" }), "Súkromná 99 · Nitra · Nitriansky kraj");
 });
 
+test("event map labels keep coordinates and omit a city already present in an exact address", () => {
+  const address = "Most pri Bratislave (GPS: 48.154485, 17.259921)";
+  const event = {
+    entityType: "event", publicVisibility: "EXACT_PUBLIC", address, city: "Most pri Bratislave",
+    district: "", region: "Bratislavský kraj",
+  };
+  assert.equal(publicDisplayLocation(event), address + " · Bratislavský kraj");
+  assert.equal(publicDisplayLocation({ ...event, publicVisibility: "APPROXIMATE_PUBLIC" }),
+    "Most pri Bratislave · Bratislavský kraj");
+  assert.equal(publicDisplayLocation({ ...event, entityType: "service" }),
+    address + " · Most pri Bratislave · Bratislavský kraj");
+});
+
 test("linked organization-directory dedup prefers organization only with explicit relationship and same marker", () => {
   const service = {
     geoPointId: 1, entityType: "service", entityId: 15, organizationLocationId: null, linkedDirectoryProfileId: null,

@@ -4,6 +4,7 @@ import { isGeoSchemaAvailable } from "./geo-store";
 import { normalizeDirectorySearchText, sqlNormalizedExpression } from "./directory-store";
 import { directoryPublicFacetSql } from "./directory-public-filters";
 import { canonicalDirectoryLocation } from "./directory-location-aliases.ts";
+import { publicEventAddressHasPart } from "./public-location.ts";
 import { canonicalPublicServiceWhere } from "./service-catalog-public-service-filter";
 import { directoryCategoryMembershipSql } from "./directory-multi-category";
 import {
@@ -700,11 +701,14 @@ function uniqueLocationParts(values: string[]) {
 }
 
 export function publicDisplayLocation(
-  candidate: Pick<MapCandidate, "publicVisibility" | "address" | "city" | "district" | "region">,
+  candidate: Pick<MapCandidate, "publicVisibility" | "address" | "city" | "district" | "region">
+    & Partial<Pick<MapCandidate, "entityType">>,
 ) {
-  const values =
-    candidate.publicVisibility === "EXACT_PUBLIC"
-      ? [candidate.address, candidate.city, candidate.district, candidate.region]
+  const exact = candidate.publicVisibility === "EXACT_PUBLIC";
+  const repeatEventCity = exact && candidate.entityType === "event"
+    && publicEventAddressHasPart(candidate.address, candidate.city);
+  const values = exact
+      ? [candidate.address, repeatEventCity ? "" : candidate.city, candidate.district, candidate.region]
       : [candidate.city, candidate.district, candidate.region];
   return uniqueLocationParts(values).join(" · ") || undefined;
 }
