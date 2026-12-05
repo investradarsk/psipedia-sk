@@ -88,7 +88,21 @@ test("22 category native drafts, existing-record index and Admin overview on iso
       assert.ok(context.records.length>0,item.stableKey);
       assert.ok(context.records.every(record=>!Object.hasOwn(record,"status")),item.stableKey);
     }
-    assert.equal(await countGeminiCanonicalConcepts(db),before+22);
+    // Exercise the aggregate endpoint with a D1-style bounded SELECT adapter.
+    const boundedDb={prepare(sql){
+      assert.doesNotMatch(sql,/\bUNION\s+ALL\b/i,"canonical concepts must use independent agenda reads");
+      return db.prepare(sql);
+    }};
+    assert.equal(await countGeminiCanonicalConcepts(boundedDb),before+22);
+    const all=await listGeminiCanonicalConcepts(boundedDb);
+    assert.equal(all.filter(row=>row.status==="DRAFT").length,before+22);
+    for(const item of geminiAutomationCatalog){
+      assert.ok(all.some(row=>row.stableKey===item.stableKey&&row.status==="DRAFT"),item.stableKey);
+    }
+    for(let i=1;i<all.length;i++){
+      const a=all[i-1],b=all[i];
+      assert.ok(a.updatedAt>b.updatedAt||(a.updatedAt===b.updatedAt&&a.id>=b.id),"global ordering");
+    }
     const a=await createGeminiDirectDraft(db,"directory.veterinari",999999,{name:"Offline duplicate"});
     const b=await createGeminiDirectDraft(db,"directory.veterinari",999999,{name:"Offline duplicate"});
     assert.notEqual(a.id,b.id);
