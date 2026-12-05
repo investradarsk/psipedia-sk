@@ -1,4 +1,5 @@
 import { env } from "cloudflare:workers";
+import { syncV4AfterAutomationUpdate } from "@/lib/notion-profile-v4-hooks";
 import { TavilyAutomationSearchProvider } from "./data-automation-search-tavily.ts";
 import { AutomationSearchProviderError } from "./data-automation-discovery.ts";
 import { isSafeAutomationSourceUrl, normalizeAutomationIdentity } from "./data-automation.ts";
@@ -871,6 +872,9 @@ export async function reviewMissingQualityProposal(db:Database,id:number,action:
       await (env as unknown as {BUCKET?:R2Bucket}).BUCKET?.delete(reviewedImage.key).catch(()=>{});
     throw error;
   }
+  // Approval and canonical update have committed together. Use the same V4
+  // post-commit boundary as the profile editor; never mirror a rejection.
+  await syncV4AfterAutomationUpdate(p.entity_type,p.entity_id,db);
   if(stagedKey)await (env as unknown as {BUCKET?:R2Bucket}).BUCKET?.delete(stagedKey).catch(()=>undefined);
 }
 export function getQualityMissingDatabase(){
