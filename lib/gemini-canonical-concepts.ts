@@ -47,7 +47,7 @@ function stableKey(row: Pick<SqlRow,"agenda"|"category">) {
     (row.agenda==="directory"?"directory.":"help.")+row.category;
 }
 
-function sourceQuery(onlyDrafts = false, key?: string) {
+function sourceQueries(onlyDrafts = false, key?: string) {
   const item = key ? getGeminiCatalogItem(key) : null;
   // Single category reads touch only the relevant agenda and use its native key.
   const match = item?.section === "directory" ? "directory" : item?.section === "events" ? "events" :
@@ -60,17 +60,25 @@ function sourceQuery(onlyDrafts = false, key?: string) {
     (agenda==="help-cases"?" AND p.category IN ('docasna-opatera','zbierky','dobrovolnictvo')":"")+
     (onlyDrafts?" AND lower(p.status)='draft'":"")+
     (item && (agenda==="directory"||agenda==="help-cases"||agenda==="events") ? " AND "+category+"=?" : "")
-  ).join(" UNION ALL ");
+  );
 }
 
 export async function listGeminiCanonicalConcepts(db: Pick<D1Database,"prepare">, key?: string): Promise<GeminiConceptRow[]> {
   if (key && !getGeminiCatalogItem(key)) throw Error("GEMINI_CATEGORY_UNKNOWN");
   const item = key ? getGeminiCatalogItem(key) : null;
-  const query = db.prepare(sourceQuery(false,key)+" ORDER BY updated_at DESC,id DESC");
   const value = item?.section==="events" ? eventTypeFromPortalSlug(item.subcategory) :
     item?.section==="directory" || (item?.section==="help" && ["docasna-opatera","zbierky","dobrovolnictvo"].includes(item.subcategory)) ? item.subcategory : null;
-  const rows = await (value ? query.bind(value) : query).all<SqlRow>();
-  return (rows.results ?? []).flatMap(row=>{
+  // D1 has a lower compound SELECT budget than desktop SQLite. Query each
+  // canonical agenda separately, then restore the original global ordering.
+  const groups = await Promise.all(sourceQueries(false,key).map(async sql=>{
+    const query = db.prepare(sql);
+    const result = await (value ? query.bind(value) : query).all<SqlRow>();
+    if (!result.success) throw Error("GEMINI_CANONICAL_CONCEPT_READ_FAILED");
+    return result.results ?? [];
+  }));
+  const rows = groups.flat().sort((a,b)=>
+    a.updated_at === b.updated_at ? b.id-a.id : a.updated_at < b.updated_at ? 1 : -1);
+  return rows.flatMap(row=>{
     const categoryKey=stableKey(row);
     if (!categoryKey || !getGeminiCatalogItem(categoryKey) || (key && categoryKey!==key)) return [];
     return [{
@@ -80,9 +88,13 @@ export async function listGeminiCanonicalConcepts(db: Pick<D1Database,"prepare">
   });
 }
 export async function countGeminiCanonicalConcepts(db: Pick<D1Database,"prepare">): Promise<number> {
-  const rows = await db.prepare("SELECT agenda,category,COUNT(*) AS count FROM ("+sourceQuery(true)+") GROUP BY agenda,category")
-    .all<Pick<SqlRow,"agenda"|"category"> & {count:number}>();
-  return (rows.results ?? []).reduce((total,row)=>{
+  const groups = await Promise.all(sourceQueries(true).map(async sql=>{
+    const result = await db.prepare("SELECT agenda,category,COUNT(*) AS count FROM ("+sql+") GROUP BY agenda,category")
+      .all<Pick<SqlRow,"agenda"|"category"> & {count:number}>();
+    if (!result.success) throw Error("GEMINI_CANONICAL_CONCEPT_COUNT_FAILED");
+    return result.results ?? [];
+  }));
+  return groups.flat().reduce((total,row)=>{
     const key=stableKey(row);
     return total+(key && getGeminiCatalogItem(key) ? Number(row.count) : 0);
   },0);
