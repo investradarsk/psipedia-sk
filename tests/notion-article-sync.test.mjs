@@ -27,7 +27,7 @@ test("Ready Notion articles auto-flow into Psipedia as draft only", () => {
 test("only an explicit and complete Notion Perex clear on a linked draft writes an empty excerpt", () => {
   const block = syncSource.slice(
     syncSource.indexOf('  const perex = richTextProperty(page, "Perex").trim();'),
-    syncSource.indexOf("  const authorityPayload ="),
+    syncSource.indexOf("\n  const metadata = notionArticleMetadata(page, signedFields);"),
   );
   assert.ok(block.includes("const inboundPayload"));
   const project = runInNewContext(`(function ({ page, mapping, existing, signedFields }) {
@@ -220,7 +220,7 @@ test("markerless Editorial Hub articles keep complete prose without importing ad
 test("Notion retry cannot overwrite a manually edited or concurrently updated Admin draft", () => {
   assert.match(syncSource, /if \(mapping && existing\.updatedBy !== SYNC_ACTOR[\s\S]{0,170}articleAuthorityCoversDifferences/);
   assert.match(syncSource, /Prepojený koncept bol upravený v administrácii/);
-  assert.match(syncSource, /updateManagedArticle\(existing\.id, prepared\.payload, SYNC_ACTOR, existing, \{ updatedAt: existing\.updatedAt, status: "draft" \}\)/);
+  assert.match(syncSource, /updateManagedArticle\(existing\.id, prepared\.payload, SYNC_ACTOR, existing, \{\s*updatedAt: existing\.updatedAt,\s*status: "draft",\s*keepEmptyContentUpdatedAt: prepared\.payload\.contentUpdatedAt === null,\s*\}\)/);
   assert.match(articleStoreSource, /WHERE id = \?/);
   assert.match(articleStoreSource, /AND \(\? IS NULL OR updated_at = \?\)/);
   assert.match(articleStoreSource, /AND \(\? IS NULL OR status = \?\)/);

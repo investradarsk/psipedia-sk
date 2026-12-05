@@ -580,6 +580,7 @@ async function normalizeInput(
   database: D1Database,
   existingAuthorProfileId: number | null = null,
   allowPastDueScheduledContentEdit = false,
+  keepEmptyContentUpdatedAt = false,
 ) {
   const title = payload.title?.trim() ?? "";
   const slug = slugifyArticleTitle(payload.slug?.trim() || title);
@@ -638,7 +639,9 @@ async function normalizeInput(
   const accent = "forest" as const;
   const readingMinutes = Math.min(60, Math.max(1, Math.round(Number(payload.readingMinutes) || 5)));
   const publishedAt = payload.publishedAt ? new Date(payload.publishedAt).toISOString() : null;
-  const contentUpdatedAt = payload.contentUpdatedAt ? new Date(payload.contentUpdatedAt).toISOString() : payload.showUpdated ? new Date().toISOString() : null;
+  const contentUpdatedAt = payload.contentUpdatedAt
+    ? new Date(payload.contentUpdatedAt).toISOString()
+    : payload.showUpdated && !keepEmptyContentUpdatedAt ? new Date().toISOString() : null;
   const sections: ArticleSection[] = [];
   const blocks = canonicalBlocks;
   const relatedBreedIds=[...new Set((payload.relatedBreedIds??[]).map(Number).filter((id)=>Number.isSafeInteger(id)&&id>0))].slice(0,50);
@@ -1361,6 +1364,7 @@ export async function updateManagedArticle(
     updatedAt: string;
     status?: "draft" | "scheduled";
     allowPastDueScheduledContentEdit?: boolean;
+    keepEmptyContentUpdatedAt?: boolean;
   },
 ) {
   const database = requireD1Binding();
@@ -1378,7 +1382,8 @@ export async function updateManagedArticle(
     && !!existing.publishedAt
     && payload.publishedAt === existing.publishedAt
     && Date.parse(existing.publishedAt) <= Date.now();
-  const input = await normalizeInput(payload, database, existing.authorProfileId, allowPastDueScheduledContentEdit);
+  const input = await normalizeInput(payload, database, existing.authorProfileId, allowPastDueScheduledContentEdit,
+    schedulingPrecondition?.keepEmptyContentUpdatedAt === true);
   await assertArticlePublicationV3(database,input,existing);
   const topicIds = payload.topicIds === undefined ? undefined : await validateArticleTopicIds(database, payload.topicIds);
   // Give every successful update a version newer than the one read.

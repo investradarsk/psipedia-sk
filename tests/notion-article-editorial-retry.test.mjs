@@ -4,6 +4,7 @@ import { runInNewContext } from "node:vm";
 import test from "node:test";
 import ts from "typescript";
 import {adminMediaIdentity} from "../lib/admin-media-library.ts";
+import { isIsoDay } from "../lib/article-publication-dates.ts";
 
 function rich(value) {
   return value ? [{ type: "text", plain_text: value, text: { content: value } }] : [];
@@ -263,6 +264,7 @@ async function loadWriter(h, overrides = {}, exportName = "writeBackDraftArticle
       return Number.isFinite(due) && Number.isFinite(clock) && due <= clock ? "published" : "scheduled";
     },
   },
+    "@/lib/article-publication-dates": { isIsoDay },
     "@/lib/notion-field-authority": {readNotionFieldAuthorities:async()=>({})},
     "@/lib/notion-transfer-audit": {recordNotionTransfer:async()=>{}},
     "@/lib/article-store": {},
@@ -401,6 +403,47 @@ for (const status of ["draft", "published"]) {
     h.notion.properties["Prepojené plemená"].relation = [];
     assert.equal((await send("opaque-breeds")).updated, 1);
     assert.deepEqual(Array.from(stored.relatedBreedIds), []);
+
+    h.notion.properties["Popis fotografie"] = {
+      id: "opaque-caption", type: "rich_text", rich_text: rich("Popis titulnej fotografie z Notionu"),
+    };
+    h.notion.properties["Dátum poslednej aktualizácie"] = {
+      id: "opaque-date", type: "date", date: { start: "2026-12-03T23:30:00-03:00", end: null },
+    };
+    h.notion.properties["Zobraziť aktualizáciu"] = {
+      id: "opaque-label", type: "checkbox", checkbox: true,
+    };
+    h.notion.properties["Zobraziť aktualizáciu"].checkbox = false;
+    assert.equal((await send("opaque-label")).updated, 1);
+    assert.equal(stored.showUpdated, false);
+    h.notion.properties["Zobraziť aktualizáciu"].checkbox = true;
+    const previousDate = stored.contentUpdatedAt;
+    assert.equal((await send("opaque-caption")).updated, 1);
+    assert.equal(stored.imageCaption, "Popis titulnej fotografie z Notionu");
+    assert.equal(stored.contentUpdatedAt, previousDate);
+    assert.equal(stored.showUpdated, false);
+    assert.equal((await send("opaque-date")).updated, 1);
+    assert.equal(stored.contentUpdatedAt, "2026-12-03");
+    assert.equal((await send("opaque-label")).updated, 1);
+    assert.equal(stored.showUpdated, true);
+    assert.equal(stored.imageKey, local.imageKey);
+    assert.equal(stored.status, status);
+    assert.equal(stored.publishedAt, local.publishedAt);
+
+    h.notion.properties["Dátum poslednej aktualizácie"].date = { start: "2026-02-30", end: null };
+    assert.equal((await send("opaque-date")).failed, 1);
+    assert.equal(stored.contentUpdatedAt, "2026-12-03");
+    h.notion.properties["Popis fotografie"].rich_text = [];
+    assert.equal((await send("opaque-caption")).updated, 1);
+    assert.equal(stored.imageCaption, null);
+    h.notion.properties["Dátum poslednej aktualizácie"].date = null;
+    assert.equal((await send("opaque-date")).updated, 1);
+    assert.equal(stored.contentUpdatedAt, null);
+    assert.equal(stored.showUpdated, true);
+    h.notion.properties["Zobraziť aktualizáciu"].checkbox = false;
+    assert.equal((await send("opaque-label")).updated, 1);
+    assert.equal(stored.showUpdated, false);
+    assert.equal(stored.contentUpdatedAt, null);
   });
 }
 test("regular Notion article sync retains draft fields maintained by the Admin editor", async () => {

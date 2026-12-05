@@ -1,3 +1,4 @@
+import { isIsoDay } from "../lib/article-publication-dates.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { readFile } from "node:fs/promises";
@@ -39,6 +40,7 @@ const syncDependencies = {
   "./article-similarity-review.ts": { findSimilarArticles: async () => {throw Error("Unexpected similarity scan in publication reconciliation");}, strongArticleDuplicate: () => null },
   "./notion-discovery-cursor.ts": { rotateNotionDiscovery: async () => {throw Error("Unexpected discovery scan in publication reconciliation");}, mergeNotionDiscovery: (a,b) => [...a,...b] },
   "./admin-record-lifecycle": { notionPageIsTombstoned: async () => false, notionPageMustSkipInboundSync: async () => false },
+  "@/lib/article-publication-dates": { isIsoDay },
   "@/lib/article-effective-status": {
     effectiveArticleStatus(status, publishedAt, now = Date.now()) {
       if (status !== "scheduled" || !publishedAt) return status;
