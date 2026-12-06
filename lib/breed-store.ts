@@ -681,7 +681,7 @@ function fromIndexRow(row: IndexRow): ManagedBreedIndexItem {
 }
 
 const select = `SELECT id,slug,name,status,image_url,image_key,gallery_json,fci_number,fci_group,fci_section,fci_section_number,official_fci_name,
-valid_standard_date,working_trial,import_key,fci_standard_json,editorial_json,sports_json,related_breeds_json,search_text,editorial_complete,origin,(SELECT f.origin_countries_json FROM breed_public_facts f WHERE f.breed_id=managed_breeds.id) AS origin_countries_json,group_name,size,weight,height,(SELECT c.values_json FROM breed_notion_controlled_values c WHERE c.breed_id=managed_breeds.id) AS controlled_values_json,
+valid_standard_date,working_trial,import_key,fci_standard_json,editorial_json,sports_json,related_breeds_json,search_text,editorial_complete,origin,(SELECT f.origin_countries_json FROM breed_public_facts f WHERE f.breed_id=managed_breeds.id) AS origin_countries_json,group_name,size,weight,height,
 lifespan,coat,energy,trainability,family,children,other_dogs,apartment,grooming,shedding,prey_drive,intro,character,needs,
 history,exercise,training,health,health_risks_json,good_for_json,consider_json,sources_json,accent,created_at,updated_at,published_at,seo_json FROM managed_breeds`;
 const sqlBreedSummarySql = `SELECT id,slug,name,status,image_url,fci_number,fci_group,fci_section,fci_section_number,origin,(SELECT f.origin_countries_json FROM breed_public_facts f WHERE f.breed_id=managed_breeds.id) AS origin_countries_json,group_name,official_fci_name,accent,intro,updated_at,sports_json,needs,exercise,training,health,
@@ -702,6 +702,10 @@ export async function listManagedBreedSummaries(limit = 500) {
 const canonicalBreedIdsForRuntime=canonicalBreedIdsSqlV2;
 const canonicalBreedWinnerForRuntime=canonicalBreedWinnerSqlV2;
 const readSelect=breedSqlPrimaryProjection(select);
+const publicReadSelect=breedSqlPrimaryProjection(select.replace(
+  " FROM managed_breeds",
+  ",(SELECT c.values_json FROM breed_notion_controlled_values c WHERE c.breed_id=managed_breeds.id) AS controlled_values_json FROM managed_breeds",
+));
 const primaryProjection=breedSqlPrimaryProjection;
 // Article relations need only identifiers and FCI labels, not all the
 // completeness, image, editorial JSON and relation-count fields required by
@@ -991,7 +995,7 @@ export async function listPublishedBreeds() {
   const database = db();
   if (!database) return seedBreeds;
   const result = await database
-    .prepare(`${readSelect} WHERE id IN (${canonicalBreedIdsForRuntime}) ORDER BY fci_group,name`)
+    .prepare(`${publicReadSelect} WHERE id IN (${canonicalBreedIdsForRuntime}) ORDER BY fci_group,name`)
     .all<Row>();
   return withAvailableBreedImages(
     result.results.map((row) => fromRow(row, { public: true })),
@@ -1003,7 +1007,7 @@ export async function listFeaturedBreeds(limit = 3) {
   const database = db();
   if (!database) return seedBreeds.slice(0, safeLimit);
   const result = await database
-    .prepare(`${readSelect} WHERE id IN (${canonicalBreedIdsForRuntime}) ORDER BY fci_group,name LIMIT ?`)
+    .prepare(`${publicReadSelect} WHERE id IN (${canonicalBreedIdsForRuntime}) ORDER BY fci_group,name LIMIT ?`)
     .bind(safeLimit)
     .all<Row>();
   return withAvailableBreedImages(
@@ -1087,7 +1091,7 @@ const getPublishedBreedUncached = async (slug: string) => {
   const database = db();
   if (!database) return seedBreeds.find((breed) => breed.slug === slug) ?? null;
   const row = await retryTransientPublicRead(() => database
-    .prepare(`${readSelect} WHERE slug=? AND ${canonicalBreedWinnerForRuntime("managed_breeds")} LIMIT 1`)
+    .prepare(`${publicReadSelect} WHERE slug=? AND ${canonicalBreedWinnerForRuntime("managed_breeds")} LIMIT 1`)
     .bind(slug)
     .first<Row>());
   if (!row) return null;
