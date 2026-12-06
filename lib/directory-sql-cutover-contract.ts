@@ -52,6 +52,7 @@ export const DIRECTORY_NOTION_COMMON_SQL_SLOTS: Readonly<Record<string, Proposed
   "Facebook":added("facebook_url"),
   "Instagram":added("instagram_url"),
   "Kvalifikácie":structured("qualifications_json"),
+  "Ordinačné hodiny":relation("directory_profile_opening_hours"),
   // Free-text legacy Services and canonical Services V3 cannot be collapsed
   // without a field-by-field, category-specific review.
   "Služby":review("Services V3 relations vs. historic services_json"),
@@ -78,8 +79,7 @@ export function proposedDirectorySqlPlacement(
 
   const filterMatches = serviceFiltersForCategory(category)
     .filter(item => item.notion.property === notionProperty);
-  const hasPublicFact = notionProperty === "Ordinačné hodiny" ||
-    notionProperty === "Pokrytie" ||
+  const hasPublicFact = notionProperty === "Pokrytie" ||
     directoryPublicFactLabels(category).includes(notionProperty);
 
   if (RELATION_OWNED_FACTS.has(notionProperty))

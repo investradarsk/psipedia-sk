@@ -62,11 +62,11 @@ test("CAS transaction persists selected SQL fields and keeps every unrelated val
     const result=await applyDirectorySqlCutoverPatch(d1(db),patch({
       contacts:{publicPhone:"abc",publicEmail:"",facebookUrl:"https://example.invalid/page"},
       additionalCategories:["treneri"],
-      facts:{"Ordinačné hodiny":"Po-Pi 9-17","Pokrytie":"online"},
+      facts:{"Pokrytie":"online"},
       filters:{"veterinari.emergency":"no"},
     }));
     assert.equal(result.profileId,1);
-    assert.equal(result.fields,7);
+    assert.equal(result.fields,6);
     const row=db.prepare("SELECT * FROM directory_profiles WHERE id=1").get();
     assert.equal(row.public_phone,"abc");
     assert.equal(row.public_email,"");

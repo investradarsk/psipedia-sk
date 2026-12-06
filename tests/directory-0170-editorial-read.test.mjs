@@ -8,16 +8,16 @@ import {
 import { readDirectoryPublicMetadataSource } from "../lib/directory-public-facts.ts";
 
 const base = {
-  "Ordinačné hodiny": "Staré hodiny",
+  "Pokrytie": "Staré hodiny",
   "Pohotovosť": "Legacy text",
   "Plemená": "Retriever",
   "Zdroj dát": "Source provenance",
-  "Otváracia doba": "Stará aliasová hodnota",
+  "Oblasť pôsobenia": "Stará aliasová hodnota",
   "_psipedia_filter_v1_veterinari_emergency": "yes",
   "_psipedia_additional_categories": '["fyzioterapia"]',
 };
 const facts = [
-  {field_key:"Ordinačné hodiny",value_text:""},
+  {field_key:"Pokrytie",value_text:""},
   {field_key:"Pohotovosť",value_text:"SQL must not override select/legacy collision"},
   {field_key:"Plemená",value_text:"SQL text must not override relation"},
   {field_key:"Zdroj dát",value_text:"not an approved SQL public fact"},
@@ -33,16 +33,16 @@ test("confirmed SQL fact is authoritative, INCLUDING a deliberate blank; legacy 
     category:"veterinari",source:base,facts,filters,audience:"public",
   });
   assert(result);
-  assert.equal(result["Ordinačné hodiny"],"");
-  assert.deepEqual(readDirectoryPublicMetadataSource(result,"Ordinačné hodiny"),{
-    sourceKey:"Ordinačné hodiny",value:"",
+  assert.equal(result["Pokrytie"],"");
+  assert.deepEqual(readDirectoryPublicMetadataSource(result,"Pokrytie"),{
+    sourceKey:"Pokrytie",value:"",
   });
   assert.equal(result["Pohotovosť"],"Nie", "public detail reads the SQL select, not legacy free text");
   assert.equal(result["Plemená"],"Retriever");
   assert.equal(result["Zdroj dát"],"Source provenance");
   assert.equal(result["_psipedia_filter_v1_veterinari_emergency"],undefined,
     "public response cannot expose retired JSON filter keys");
-  assert.equal(base["Ordinačné hodiny"],"Staré hodiny","input is immutable");
+  assert.equal(base["Pokrytie"],"Staré hodiny","input is immutable");
 });
 
 test("public detail renders a SQL emergency choice as a translated fact",()=> {
@@ -106,13 +106,13 @@ test("no SQL rows preserve unrelated historical facts but discard retired filter
 test("invalid or mismatched SQL records cannot be promoted to editable or public values",()=>{
   const result=overlayDirectory0170EditorialFields({
     category:"veterinari",source:base,
-    facts:[...facts,{field_key:"Ordinačné hodiny",value_text:42},
+    facts:[...facts,{field_key:"Pokrytie",value_text:42},
       {field_key:"Služby",value_text:"Unapproved"},{field_key:"",value_text:"Ignored"}],
     filters:[{category:"veterinari",filter_id:"veterinari.emergency",value_text:"invalid"},
       {category:"treneri",filter_id:"treneri.group_training",value_text:"yes"}],
     audience:"admin",
   });
-  assert.equal(result?.["Ordinačné hodiny"],"");
+  assert.equal(result?.["Pokrytie"],"");
   assert.equal(result?.["Služby"],undefined);
   assert.equal(result?.["_psipedia_filter_v1_veterinari_emergency"],undefined);
 });
@@ -129,7 +129,7 @@ test("D1 query reads existing per-profile SQL rows and leaves unedited legacy va
         "profile_id INTEGER,field_key TEXT,value_kind TEXT,text_value TEXT,number_value REAL);"
     );
     sql.prepare("INSERT INTO directory_profile_public_facts VALUES(?,?,?)")
-      .run(42,"Ordinačné hodiny","Nové hodiny");
+      .run(42,"Pokrytie","Nové hodiny");
     sql.prepare("INSERT INTO directory_profile_filter_values VALUES(?,?,?,?)")
       .run(42,"veterinari","veterinari.emergency","no");
     const db={
@@ -142,13 +142,13 @@ test("D1 query reads existing per-profile SQL rows and leaves unedited legacy va
     const result=await readDirectory0170EditorialFields(db,{
       profileId:42,category:"veterinari",source:base,audience:"admin",
     });
-    assert.equal(result?.["Ordinačné hodiny"],"Nové hodiny");
+    assert.equal(result?.["Pokrytie"],"Nové hodiny");
     assert.equal(result?.["_psipedia_filter_v1_veterinari_emergency"],"no");
     assert.equal(result?.["Zdroj dát"],"Source provenance");
     const untouched=await readDirectory0170EditorialFields(db,{
       profileId:43,category:"veterinari",source:base,audience:"public",
     });
-    assert.equal(untouched?.["Ordinačné hodiny"],"Staré hodiny");
+    assert.equal(untouched?.["Pokrytie"],"Staré hodiny");
     await assert.rejects(()=>readDirectory0170EditorialFields(db,{
       profileId:0,category:"veterinari",source:base,audience:"admin",
     }),/INVALID_ID/);
@@ -157,6 +157,19 @@ test("D1 query reads existing per-profile SQL rows and leaves unedited legacy va
       profileId:42,category:"veterinari",source:base,audience:"admin",
     }),/D1_unavailable/);
   }finally{sql.close();}
+});
+
+test("retired hours in generic facts cannot replace or resurrect the dedicated schedule",()=>{
+  const retired = [{field_key:"Ordinačné hodiny",value_text:"Staré hodiny"}];
+  for (const audience of ["public","admin"]) {
+    assert.equal(overlayDirectory0170EditorialFields({
+      category:"veterinari", source:null, facts:retired, filters:[], audience,
+    }),null);
+    const current={"Ordinačné hodiny":"09:00–15:00"};
+    assert.deepEqual(overlayDirectory0170EditorialFields({
+      category:"veterinari", source:current, facts:retired, filters:[], audience,
+    }),current);
+  }
 });
 
 test("canonical profile detail SQL includes address fields and never selects the raw legacy JSON column",()=>{

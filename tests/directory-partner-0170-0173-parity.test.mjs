@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import {
-  planDirectory0170FactSqlMirror, planDirectory0170FilterSqlMirror,
+  planDirectory0170FilterSqlMirror,
 } from "../lib/directory-0170-editorial-sql-mirror.ts";
 import { planDirectorySecondaryCategorySqlMirror } from "../lib/directory-secondary-category-sql.ts";
 import { planDirectory0173EditorialSqlMirror } from "../lib/directory-0173-editorial-sql-mirror.ts";
@@ -41,9 +41,6 @@ function simulatePartnerSave(db,{previous,next,source,actor="partner:owner",extr
   if(additionalCategories!==undefined)mirror.push(planDirectorySecondaryCategorySqlMirror({
     profileId:1,primaryCategory:"veterinari",
     submitted:additionalCategories,updatedAt:next,actor,
-  }));
-  if(openingHours!==undefined)mirror.push(planDirectory0170FactSqlMirror({
-    ...p,field:"Ordinačné hodiny",value:openingHours,
   }));
   const editorial=planDirectory0173EditorialSqlMirror({
     identity:{kind:"id",profileId:1,updatedAt:next,actor},
@@ -85,7 +82,7 @@ test("partner SQL 0170+0173 follows exactly one canonical CAS, then keeps all pr
       galleryUrls:["/media/directory/gallery.webp"]});
     assert.deepEqual(values(db,"directory_profile_additional_categories","category"),["treneri"]);
     assert.deepEqual(values(db,"directory_profile_filter_values","value_text"),["yes"]);
-    assert.deepEqual(values(db,"directory_profile_public_facts","value_text"),["Po–Pi: podľa dohody"]);
+    assert.deepEqual(values(db,"directory_profile_public_facts","value_text"),[]);
     assert.deepEqual(values(db,"directory_profile_opening_hours","hours_text"),["Po–Pi: podľa dohody"]);
     assert.deepEqual(values(db,"directory_profile_media","image_url"),["/media/directory/gallery.webp"]);
     assert.equal(db.prepare("SELECT COUNT(*) n FROM directory_profile_media WHERE profile_id=2").get().n,0);
@@ -113,7 +110,7 @@ test("explicit clears remove only selected partner facets, gallery, hours and me
       openingHours:"",galleryUrls:[]});
     assert.deepEqual(values(db,"directory_profile_additional_categories","category"),[]);
     assert.deepEqual(values(db,"directory_profile_filter_values","value_text"),["no"]);
-    assert.deepEqual(values(db,"directory_profile_public_facts","value_text"),[""]);
+    assert.deepEqual(values(db,"directory_profile_public_facts","value_text"),[]);
     assert.deepEqual(values(db,"directory_profile_opening_hours","hours_text"),[]);
     assert.deepEqual(values(db,"directory_profile_media","image_url"),[]);
     assert.equal(db.prepare("SELECT source_data_json FROM directory_profiles WHERE id=1").get().source_data_json,JSON.stringify(cleared));
@@ -142,8 +139,9 @@ test("both owner and moderated partner writers use same SQL projections, not a s
   for(const src of [owner,moderated]) {
     for(const functionName of [
       "planDirectory0170FilterSqlMirror","planDirectorySecondaryCategorySqlMirror",
-      "planDirectory0170FactSqlMirror","planDirectory0173EditorialSqlMirror",
+      "planDirectory0173EditorialSqlMirror",
     ])assert(src.includes(functionName),functionName);
+    assert.doesNotMatch(src,/planDirectory0170FactSqlMirror/);
     assert.match(src,/galleryUrls:effectivePatch\.galleryUrls as readonly string\[\]/);
     assert.match(src,/openingHoursText:String\(effectivePatch\.openingHours\?\?""\)/);
     assert.match(src,/const guard=plans\.length\?plans\[0\]\[0\]:\{/);

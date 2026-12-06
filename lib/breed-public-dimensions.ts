@@ -2,8 +2,8 @@ import { combinedFciMeasurement, publicBreedMeasurement, type FciStandard } from
 import { resolvePublicBreedFacts } from "./breed-public-facts.mjs";
 import { parseBreedControlledValues } from "./breed-workcopy-controlled.mjs";
 
-export function visibleBreedDimensions(
-  row: { height?: string; weight: string; controlled_values_json: string | null },
+export function visibleBreedMeasurements(
+  row: { height?: string; weight: string; lifespan?: string; controlled_values_json: string | null },
   standard: FciStandard,
 ) {
   const cleanFallback = (text: string) => text.replace(/^\s*podľa\s+fci\b\s*:?\s*/iu, "");
@@ -21,7 +21,15 @@ export function visibleBreedDimensions(
   } catch {
     // Use the published fallback until the receipt can be repaired.
   }
-  const facts = resolvePublicBreedFacts({ height, weight }, controlled);
-  return { height: facts.height, weight: facts.weight };
+  const lifespan = publicBreedMeasurement(row.lifespan, "lifespan");
+  const facts = resolvePublicBreedFacts({ height, weight, lifespan }, controlled);
+  return { height: facts.height, weight: facts.weight, lifespan: facts.lifespan };
 }
 
+export function visibleBreedDimensions(
+  row: Parameters<typeof visibleBreedMeasurements>[0],
+  standard: FciStandard,
+) {
+  const { height, weight } = visibleBreedMeasurements(row, standard);
+  return { height, weight };
+}

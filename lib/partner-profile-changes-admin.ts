@@ -7,7 +7,7 @@ import { decryptPii } from "@/lib/pii-crypto";
 import { getPartnerDatabase } from "@/lib/partner-auth-store";
 import { planDirectory0173EditorialSqlMirror } from "@/lib/directory-0173-editorial-sql-mirror";
 import { planDirectoryStep3PresentationSqlMirror } from "@/lib/directory-sql-step3-live-mirror";
-import { approvedDirectoryFactSqlSlot, planDirectory0170FactSqlMirror, planDirectory0170FilterSqlMirror } from "@/lib/directory-0170-editorial-sql-mirror";
+import { planDirectory0170FilterSqlMirror } from "@/lib/directory-0170-editorial-sql-mirror";
 import { planDirectorySecondaryCategorySqlMirror } from "@/lib/directory-secondary-category-sql";
 import {
   buildDirectoryApplyStatement,
@@ -352,12 +352,6 @@ export async function approvePartnerProfileChangeAdmin(input:{
         updatedAt:nowIso,actor:actorRef,
       }));
     const hoursEdited=Object.hasOwn(effectivePatch, "openingHours");
-    if(hoursEdited && approvedDirectoryFactSqlSlot(category,"Ordinačné hodiny"))
-      plans.push(planDirectory0170FactSqlMirror({
-        profileId:canonical.canonicalId,category,field:"Ordinačné hodiny",
-        value:String(effectivePatch.openingHours??""),
-        updatedAt:nowIso,actor:actorRef,
-      }));
     const galleryEdited=Object.hasOwn(effectivePatch,"galleryUrls");
     const servicesEdited=Object.hasOwn(effectivePatch,"services");
     const qualificationsEdited=Object.hasOwn(effectivePatch,"qualifications");

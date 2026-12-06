@@ -807,7 +807,7 @@ renderedTest("344-record FCI import remains idempotent and production routes pre
   );
   assert.equal(editResponse.status, 200);
 
-  const structuredDimensions = JSON.stringify({ heightMinCm: 49, heightMaxCm: 63, weightMinKg: 21, weightMaxKg: 34 });
+  const structuredDimensions = JSON.stringify({ heightMinCm: 49, heightMaxCm: 63, weightMinKg: 21, weightMaxKg: 34, lifespanMinYears: 11, lifespanMaxYears: 14 });
   sqlite.prepare("INSERT INTO breed_notion_controlled_values (breed_id, values_json, notion_values_json) VALUES (?, ?, ?)")
     .run(labradorId, structuredDimensions, structuredDimensions);
   const detail = await get(worker, d1, "/plemena/retrievery-sliedice-vodne/labradorsky-retriever");
@@ -816,6 +816,12 @@ renderedTest("344-record FCI import remains idempotent and production routes pre
   assert.match(detailHtml, /Plemeno v skratke/);
   assert.match(detailHtml, /49–63 cm/);
   assert.match(detailHtml, /21–34 kg/);
+  assert.match(detailHtml, /11–14 rokov/);
+  const comparison = await get(worker, d1, "/porovnat-plemena?prve=labradorsky-retriever&druhe=nova-scotia-duck-tolling-retriever");
+  assert.equal(comparison.status, 200);
+  const comparisonHtml = await comparison.text();
+  assert.match(comparisonHtml, /Porovnaj dve plemená psov/);
+  assert.match(comparisonHtml, /11–14 rokov/);
   assert.match(detailHtml, /O plemene/);
   assert.match(detailHtml, /Hodí sa pre/);
   assert.match(detailHtml, /Treba zvážiť/);

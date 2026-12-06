@@ -57,7 +57,8 @@ function fixture() {
 test("approved fact values and explicit empty clears are kept distinct",()=>{
   const f=fixture();
   try {
-    assert(approvedDirectoryFactSqlSlot("veterinari","Ordinačné hodiny"));
+    assert(!approvedDirectoryFactSqlSlot("veterinari","Ordinačné hodiny"));
+    assert(approvedDirectoryFactSqlSlot("veterinari","Pokrytie"));
     assert(!approvedDirectoryFactSqlSlot("veterinari","Pohotovosť"));
     assert(!approvedDirectoryFactSqlSlot("chovatelske-stanice","Plemená"));
     assert.throws(()=>planDirectory0170FactSqlMirror({
@@ -65,12 +66,12 @@ test("approved fact values and explicit empty clears are kept distinct",()=>{
       updatedAt:after,actor:"admin",
     }),/NOT_APPROVED/);
     const plan=planDirectory0170FactSqlMirror({
-      profileId:1,category:"veterinari",field:"Ordinačné hodiny",value:"",
+      profileId:1,category:"veterinari",field:"Pokrytie",value:"",
       updatedAt:after,actor:"admin",
     });
     f.run("veterinari",plan);
-    assert.equal(f.fact(1,"Ordinačné hodiny"),"");
-    assert.equal(f.fact(2,"Ordinačné hodiny"),undefined);
+    assert.equal(f.fact(1,"Pokrytie"),"");
+    assert.equal(f.fact(2,"Pokrytie"),undefined);
   } finally {f.db.close();}
 });
 
