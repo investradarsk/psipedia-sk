@@ -1,5 +1,5 @@
 import { registerCommittedProfileSave } from "./admin-profile-save.ts";
-import { BREED_CONTROLLED_FIELDS, emptyBreedControlledValues, parseBreedControlledValues, validateBreedControlledValue, sameBreedControlledValue } from "./breed-workcopy-controlled.mjs";
+import { BREED_CONTROLLED_FIELDS, emptyBreedControlledValues, validateBreedControlledValue, sameBreedControlledValue } from "./breed-workcopy-controlled.mjs";
 import { assertProfilePublicationIdentity, assertBulkPublicationIdentities, publicationV3Enabled, bulkPublicationGuardStatement } from "./publication-readiness-v3.ts";
 import { reviewOnSaveStatements } from "./admin-review-on-save.ts";
 import { breedSqlV2DirectFieldStatements, breedSqlV2CasGuard, breedSqlV2ControlledStatements } from "./breed-sql-v2-writer.mjs";
@@ -195,7 +195,6 @@ type BreedAtlasCardRow = {
   standard_bitch_height: string | null;
   standard_dog_weight: string | null;
   standard_bitch_weight: string | null;
-  controlled_values_json: string | null;
 };
 
 export type BreedComparisonItem = Pick<
@@ -837,50 +836,47 @@ export async function listPublishedCanonicalBreedAtlasCards(): Promise<BreedAtla
       (SELECT f.fci_vyska_pes_cm FROM breed_fci_standard f WHERE f.breed_id=managed_breeds.id) AS standard_dog_height,
       (SELECT f.fci_vyska_suka_cm FROM breed_fci_standard f WHERE f.breed_id=managed_breeds.id) AS standard_bitch_height,
       (SELECT f.fci_hmotnost_pes_kg FROM breed_fci_standard f WHERE f.breed_id=managed_breeds.id) AS standard_dog_weight,
-      (SELECT f.fci_hmotnost_suka_kg FROM breed_fci_standard f WHERE f.breed_id=managed_breeds.id) AS standard_bitch_weight,
-      (SELECT c.values_json FROM breed_notion_controlled_values c WHERE c.breed_id=managed_breeds.id) AS controlled_values_json
+      (SELECT f.fci_hmotnost_suka_kg FROM breed_fci_standard f WHERE f.breed_id=managed_breeds.id) AS standard_bitch_weight
     FROM managed_breeds WHERE id IN (${canonicalBreedIdsForRuntime}) ORDER BY fci_group,name
   `,
     )
     .all<BreedAtlasCardRow>());
   return result.results.map(
-    (row): BreedAtlasCard => {
-      let controlled: ReturnType<typeof parseBreedControlledValues> | null = null;
-      try {
-        controlled = row.controlled_values_json ? parseBreedControlledValues(row.controlled_values_json) : null;
-      } catch {
-        // The public detail also falls back when the verified sidecar is invalid.
-      }
-      const measurements = resolvePublicBreedFacts({
-        height: publicBreedMeasurement(row.height, "height", combinedFciMeasurement(
-          [row.standard_dog_height ?? undefined, row.standard_bitch_height ?? undefined], "cm",
-        )),
-        weight: publicBreedMeasurement(row.weight, "weight", combinedFciMeasurement(
-          [row.standard_dog_weight ?? undefined, row.standard_bitch_weight ?? undefined], "kg",
-        )),
-      }, controlled);
-      return {
-        slug: row.slug,
-        name: row.name,
-        image: ownedBreedImage(row.image_url),
-        fciGroup: row.fci_group,
-        fciSection: publicFciSectionName(row.fci_group, row.fci_section_number, row.fci_section),
-        fciSectionNumber: row.fci_section_number,
-        origin: visibleBreedOrigin(row),
-        originCountries: stringArray(row.origin_countries_json ?? "[]"),
-        group: row.group_name,
-        officialFciName: row.official_fci_name,
-        accent: "forest" as const,
-        height: measurements.height,
-        weight: measurements.weight,
-        intro: row.intro,
-        energy: row.energy,
-        trainability: row.trainability,
-        family: row.family,
-        searchText: row.search_text,
-        editorialComplete: row.editorial_complete === 1,
-      };
-    },
+    (row): BreedAtlasCard => ({
+      slug: row.slug,
+      name: row.name,
+      image: ownedBreedImage(row.image_url),
+      fciGroup: row.fci_group,
+      fciSection: publicFciSectionName(row.fci_group, row.fci_section_number, row.fci_section),
+      fciSectionNumber: row.fci_section_number,
+      origin: visibleBreedOrigin(row),
+      originCountries: stringArray(row.origin_countries_json ?? "[]"),
+      group: row.group_name,
+      officialFciName: row.official_fci_name,
+      accent: "forest" as const,
+      height: publicBreedMeasurement(
+        row.height,
+        "height",
+        combinedFciMeasurement(
+          [row.standard_dog_height ?? undefined, row.standard_bitch_height ?? undefined],
+          "cm",
+        ),
+      ),
+      weight: publicBreedMeasurement(
+        row.weight,
+        "weight",
+        combinedFciMeasurement(
+          [row.standard_dog_weight ?? undefined, row.standard_bitch_weight ?? undefined],
+          "kg",
+        ),
+      ),
+      intro: row.intro,
+      energy: row.energy,
+      trainability: row.trainability,
+      family: row.family,
+      searchText: row.search_text,
+      editorialComplete: row.editorial_complete === 1,
+    }),
   );
 }
 

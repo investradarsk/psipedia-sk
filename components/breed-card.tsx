@@ -2,7 +2,6 @@ import { breedProfileHref } from "@/lib/breed-canonical";
 import { BreedPhoto } from "@/components/breed-photo";
 import Link from "next/link";
 import type { BreedAtlasCard } from "@/lib/breed-store";
-import { compactBreedDimension } from "@/lib/breed-comparison-values";
 import { ArrowIcon } from "./icons";
 import { PublicMediaFallback } from "@/components/public-visual-system/public-media-fallback";
 import { PublicActionLink } from "@/components/public-visual-system";
@@ -18,10 +17,14 @@ export function RatingDots({ value, label }: { value: number; label: string }) {
   );
 }
 
+function stripFciPrefix(value: string) {
+  return value.replace(/^\s*podľa\s+fci\b\s*(?::\s*)?/iu, "");
+}
+
 export function BreedCard({ breed }: { breed: BreedAtlasCard }) {
   const profileHref = breedProfileHref(breed.slug, breed.fciGroup);
-  const height = compactBreedDimension(breed.height, "height");
-  const weight = compactBreedDimension(breed.weight, "weight");
+  const height = stripFciPrefix(breed.height);
+  const weight = stripFciPrefix(breed.weight);
   return (
     <article className="breed-card breed-card--forest" data-public-card="breed">
       <Link href={profileHref} className="breed-card-media" aria-label={`Otvoriť profil: ${breed.name}`}>
