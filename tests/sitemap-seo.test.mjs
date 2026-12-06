@@ -1092,3 +1092,22 @@ test("public breed atlas uses trusted image paths without blocking HTML on R2 pr
   );
   assert.match(photo, /failed\s*===\s*props\s*\.src/);
 });
+
+test("confirmed directory club duplicates redirect to canonical profiles and stay out of sitemap", () => {
+  const page = fs.readFileSync(new URL("../app/adresar/[category]/[slug]/page.tsx", import.meta.url), "utf8");
+  const category = "kynologicke-kluby";
+  const pairs = [
+    ["kynologicky-klub-kosice-krasna-nad-hornadom-kosice-iv-244", "kynologicky-klub-kosice-krasna-nad-hornadom-kosice-iv"],
+    ["mestsky-kynologicky-klub-nitra-mesto-nitra-226", "mestsky-kynologicky-klub-nitra-mesto-nitra"],
+    ["kynologicky-klub-handlova-strelnica-prievidza-246", "kynologicky-klub-handlova-strelnica-prievidza"],
+  ];
+  for (const [source, target] of pairs) {
+    const from = `/adresar/${category}/${source}`;
+    const to = `/adresar/${category}/${target}`;
+    assert.ok(page.includes(`"${category}/${source}": "${target}"`));
+    assert.ok(SITEMAP_REDIRECT_SOURCES.has(from));
+    assert.ok(!SITEMAP_REDIRECT_SOURCES.has(to));
+    assert.throws(() => assertValidSitemap([{ url: `${SITE_URL}${from}` }]), /sitemap-redirect-source/);
+    assert.doesNotThrow(() => assertValidSitemap([{ url: `${SITE_URL}${to}` }]));
+  }
+});
