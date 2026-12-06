@@ -21,3 +21,33 @@ export function breedComparisonValue(value: string, kind?: "height" | "weight" |
   // Do not cut prose mid-word, nor fabricate a measurement when none was supplied.
   return { summary: "Pozrieť podrobnosti", explanation: text };
 }
+
+/** Compact dimensions shared by atlas cards and the public profile.
+ * Keep actual measurements, bounds and their labels; never turn a tolerance
+ * into a height or manufacture one interval from two sex-specific facts.
+ */
+export function compactBreedDimension(value: string, kind: "height" | "weight"): string {
+  const unit = kind === "height" ? "cm" : "kg";
+  const original = value.replace(/\s+/g, " ").trim();
+  if (!original || /(?:neurčuje|nie je určen[áý]|neuvádza)/iu.test(original)) return "";
+  const text = original
+    .replace(/\([^)]*(?:toleranci|odchýlk|±)[^)]*\)/giu, "")
+    .replace(/(?:±|\+\/-)\s*\d+(?:[.,]\d+)?\s*(?:cm|kg)\b/giu, "");
+  const number = "\\d+(?:[.,]\\d+)?";
+  const qualifier = "(?:do|od|minimálne|maximálne|najmenej|najviac|približne|orientačne|zvyčajne|cca\\.?|až)";
+  const measured = new RegExp(
+    "(?<![\\p{L}\\d.,+−-])(?:(" + qualifier + ")\\s+)?(" + number + ")" +
+    "(?:\\s*(?:[–—-]|až)\\s*(" + number + "))?\\s*" + unit + "(?![\\p{L}])",
+    "giu",
+  );
+  const spans = [...text.matchAll(measured)];
+  if (!spans.length || spans.length > 2) return "";
+  const values = spans.map((match, index) => {
+    const prefix = text.slice(index ? spans[index - 1].index! + spans[index - 1][0].length : 0, match.index);
+    const sex = spans.length === 2 ? /\b(pes|psy|suka|suky|sučky|sučka)\s*:?\s*$/iu.exec(prefix)?.[1] : "";
+    const lo = match[2].replace(".", ",");
+    const hi = match[3]?.replace(".", ",");
+    return [sex, match[1]?.toLowerCase(), lo + (hi && hi !== lo ? "–" + hi : "") + " " + unit].filter(Boolean).join(" ");
+  });
+  return [...new Set(values)].join(" / ");
+}
