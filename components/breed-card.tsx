@@ -2,6 +2,7 @@ import { breedProfileHref } from "@/lib/breed-canonical";
 import { BreedPhoto } from "@/components/breed-photo";
 import Link from "next/link";
 import type { BreedAtlasCard } from "@/lib/breed-store";
+import { compactBreedDimension } from "@/lib/breed-comparison-values";
 import { ArrowIcon } from "./icons";
 import { PublicMediaFallback } from "@/components/public-visual-system/public-media-fallback";
 import { PublicActionLink } from "@/components/public-visual-system";
@@ -19,6 +20,8 @@ export function RatingDots({ value, label }: { value: number; label: string }) {
 
 export function BreedCard({ breed }: { breed: BreedAtlasCard }) {
   const profileHref = breedProfileHref(breed.slug, breed.fciGroup);
+  const height = compactBreedDimension(breed.height, "height");
+  const weight = compactBreedDimension(breed.weight, "weight");
   return (
     <article className="breed-card breed-card--forest" data-public-card="breed">
       <Link href={profileHref} className="breed-card-media" aria-label={`Otvoriť profil: ${breed.name}`}>
@@ -30,8 +33,8 @@ export function BreedCard({ breed }: { breed: BreedAtlasCard }) {
         <h3 data-public-card-title><Link href={profileHref}>{breed.name}</Link></h3>
         <dl className="breed-card-facts">
           {breed.origin && <div><dt>Pôvod</dt><dd>{breed.origin}</dd></div>}
-          {breed.height && <div><dt>Výška</dt><dd>{breed.height}</dd></div>}
-          {breed.weight && <div><dt>Hmotnosť</dt><dd>{breed.weight}</dd></div>}
+          {height && <div><dt>Výška</dt><dd>{height}</dd></div>}
+          {weight && <div><dt>Hmotnosť</dt><dd>{weight}</dd></div>}
         </dl>
         {(breed.intro || breed.officialFciName) && <p>{breed.intro || breed.officialFciName}</p>}
         {breed.editorialComplete && <div className="breed-ratings">
