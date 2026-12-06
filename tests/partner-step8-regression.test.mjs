@@ -100,7 +100,10 @@ test("0170 SQL first public filters, secondary categories and contact clears are
     "lib/directory-sql-contacts.ts","scripts/partner-self-service-0171-0172-preflight.sql",
   ].map(read));
   assert.match(direct,/planDirectory0170FilterSqlMirror/);
-  assert.match(direct,/planDirectory0170FactSqlMirror/);
+  // Opening hours are written by the canonical editorial relation, not by generic facts.
+  assert.match(direct,/planDirectory0173EditorialSqlMirror\(\{/);
+  assert.match(direct,/hoursEdited\?\{openingHoursText:String\(effectivePatch\.openingHours\?\?""\)\}/);
+  assert.doesNotMatch(direct,/planDirectory0170FactSqlMirror/);
   assert.match(direct,/planDirectorySecondaryCategorySqlMirror/);
   assert.match(direct,/const guard=plans\.length\?plans\[0\]\[0\]:\{/);
   assert.match(direct,/statements\.push\(database\.prepare\(guard\.sql\)/);
