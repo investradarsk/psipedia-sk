@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { combinedFciMeasurement, publicBreedMeasurement } from "../lib/breed-fci.ts";
+import { visibleBreedDimensions } from "../lib/breed-public-dimensions.ts";
 import test from "node:test";
 import { resolvePublicBreedFacts } from "../lib/breed-public-facts.mjs";
 
@@ -82,6 +83,11 @@ test("atlas SQL scalar FCI projections preserve measurement fallbacks without hi
     db.prepare("INSERT INTO breed_fci_standard VALUES (?,?,?,?,?)").run(1, "48–51", "45–48", "20–23", "17–20");
     db.exec("CREATE TABLE breed_public_facts(breed_id INTEGER PRIMARY KEY,origin_countries_json TEXT)");
     db.prepare("INSERT INTO breed_public_facts VALUES (?,?)").run(1,JSON.stringify(["Belgicko"]));
+    db.exec("CREATE TABLE breed_notion_controlled_values(breed_id INTEGER PRIMARY KEY,values_json TEXT)");
+    db.prepare("INSERT INTO breed_notion_controlled_values VALUES (?,?)").run(1, JSON.stringify({
+      heightMinCm: 30, heightMaxCm: 50, weightMinKg: 22, weightMaxKg: 36,
+    }));
+    db.prepare("INSERT INTO breed_notion_controlled_values VALUES (?,?)").run(2, "malformed");
     const insert = db.prepare("INSERT INTO managed_breeds VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)");
     const basics = (id, height, weight, status="published") => [
       id, "breed-"+id, "Breed "+id, "", 8, "Retrievers", "1",
@@ -102,12 +108,31 @@ test("atlas SQL scalar FCI projections preserve measurement fallbacks without hi
         combinedFciMeasurement([item.standard_dog_height ?? undefined, item.standard_bitch_height ?? undefined], "cm")), "45–51 cm");
       assert.equal(publicBreedMeasurement(item.weight, "weight",
         combinedFciMeasurement([item.standard_dog_weight ?? undefined, item.standard_bitch_weight ?? undefined], "kg")), "17–23 kg");
+      assert.deepEqual(visibleBreedDimensions(item, {
+        vyska_pes_cm:item.standard_dog_height, vyska_suka_cm:item.standard_bitch_height,
+        hmotnost_pes_kg:item.standard_dog_weight, hmotnost_suka_kg:item.standard_bitch_weight,
+      }), {height:"30–50 cm", weight:"22–36 kg"});
       const corrupt = rows.find(row => row.slug === "breed-2");
       assert.equal(corrupt.standard_dog_height, null);
+      assert.deepEqual(visibleBreedDimensions(corrupt, {}), {height:"52–62 cm", weight:"25–30 kg"});
       assert.equal(publicBreedMeasurement(corrupt.height, "height",
         combinedFciMeasurement([corrupt.standard_dog_height ?? undefined, corrupt.standard_bitch_height ?? undefined], "cm")), "52–62 cm");
       assert.equal(publicBreedMeasurement(corrupt.weight, "weight",
         combinedFciMeasurement([corrupt.standard_dog_weight ?? undefined, corrupt.standard_bitch_weight ?? undefined], "kg")), "25–30 kg");
     }
   } finally { db.close(); }
+});
+
+
+test("controlled dimensions supersede conflicting historical text independently", () => {
+  const historical = { height:"Podľa FCI: psy 56–62 cm, sučky 52–56 cm", weight:"Podľa FCI: 28–35 kg" };
+  assert.deepEqual(visibleBreedDimensions({
+    ...historical,
+    controlled_values_json: JSON.stringify({heightMinCm:30,heightMaxCm:50,weightMinKg:22}),
+  }, {}), {height:"30–50 cm",weight:"28–35 kg"});
+  const store = readFileSync("lib/breed-store.ts", "utf8");
+  const comparison = store.slice(store.indexOf("export async function listPublishedBreedsForComparison"),
+    store.indexOf("export async function getBreedOfTheDay"));
+  assert.match(comparison, /breed_notion_controlled_values/);
+  assert.match(comparison, /weight: visibleBreedDimensions\(row, standard\)\.weight/);
 });

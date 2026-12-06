@@ -31,7 +31,6 @@ import { breeds as seedBreeds, type Breed, type BreedImage, type BreedSource } f
 import { cleanEditableSeo, type EditableSeo } from "@/lib/content-seo";
 import {
   cleanFciStandard,
-  combinedFciMeasurement,
   inspectBreedMeasurement,
   normalizeBreedSearchText,
   publicBreedMeasurement,
@@ -48,6 +47,7 @@ import {
 import { isSuspiciousNumericText, isSuspiciousPlaceholderText } from "./public-integrity.ts";
 import { cleanBreedCoatDescription, cleanBreedEditorialList } from "./breed-long-description.ts";
 import { resolvePublicBreedFacts } from "./breed-public-facts.mjs";
+import { visibleBreedDimensions } from "./breed-public-dimensions.ts";
 import {breedSqlPrimaryProjection}
   from "./breed-sql-v2-primary-read.mjs";
 import {
@@ -172,6 +172,7 @@ export type BreedAtlasCard = Pick<
   | "editorialComplete"
 > & { originCountries?: string[] };
 type BreedAtlasCardRow = {
+  controlled_values_json: string | null;
   slug: string;
   name: string;
   image_url: string;
@@ -249,6 +250,7 @@ export type ManagedBreedInput = Partial<Breed> &
     >
   > & { status?: string; imageKey?: string | null };
 type Row = {
+  controlled_values_json: string | null;
   id: number;
   slug: string;
   name: string;
@@ -333,6 +335,7 @@ type SummaryRow = {
   directory_relation_count: number;
 };
 type IndexRow = {
+  controlled_values_json: string | null;
   id: number;
   slug: string;
   name: string;
@@ -360,6 +363,7 @@ type IndexRow = {
   updated_at: string;
 };
 type ComparisonRow = {
+  controlled_values_json: string | null;
   slug: string;
   name: string;
   image_url: string;
@@ -567,20 +571,9 @@ function fromRow(
     origin: relations.public ? visibleBreedOrigin(row) : row.origin,
     group: row.group_name,
     size: relations.public ? publicBreedSize(row.size) : row.size,
-    weight: relations.public
-      ? publicBreedMeasurement(
-          row.weight,
-          "weight",
-          combinedFciMeasurement([fciStandard.hmotnost_pes_kg, fciStandard.hmotnost_suka_kg], "kg"),
-        )
-      : row.weight,
-    height: relations.public
-      ? publicBreedMeasurement(
-          row.height,
-          "height",
-          combinedFciMeasurement([fciStandard.vyska_pes_cm, fciStandard.vyska_suka_cm], "cm"),
-        )
-      : row.height,
+    ...(relations.public
+      ? visibleBreedDimensions(row, fciStandard)
+      : { height: row.height, weight: row.weight }),
     lifespan: relations.public ? publicBreedMeasurement(row.lifespan, "lifespan") : row.lifespan,
     coat: row.coat,
     energy: row.energy,
@@ -675,16 +668,7 @@ function fromIndexRow(row: IndexRow): ManagedBreedIndexItem {
     group: row.group_name,
     officialFciName: row.official_fci_name,
     accent: "forest" as const,
-    height: publicBreedMeasurement(
-      row.height,
-      "height",
-      combinedFciMeasurement([standard.vyska_pes_cm, standard.vyska_suka_cm], "cm"),
-    ),
-    weight: publicBreedMeasurement(
-      row.weight,
-      "weight",
-      combinedFciMeasurement([standard.hmotnost_pes_kg, standard.hmotnost_suka_kg], "kg"),
-    ),
+    ...visibleBreedDimensions(row, standard),
     intro: row.intro,
     energy: row.energy,
     trainability: row.trainability,
@@ -718,6 +702,10 @@ export async function listManagedBreedSummaries(limit = 500) {
 const canonicalBreedIdsForRuntime=canonicalBreedIdsSqlV2;
 const canonicalBreedWinnerForRuntime=canonicalBreedWinnerSqlV2;
 const readSelect=breedSqlPrimaryProjection(select);
+const publicReadSelect=breedSqlPrimaryProjection(select.replace(
+  " FROM managed_breeds",
+  ",(SELECT c.values_json FROM breed_notion_controlled_values c WHERE c.breed_id=managed_breeds.id) AS controlled_values_json FROM managed_breeds",
+));
 const primaryProjection=breedSqlPrimaryProjection;
 // Article relations need only identifiers and FCI labels, not all the
 // completeness, image, editorial JSON and relation-count fields required by
@@ -755,7 +743,7 @@ export async function listPublishedBreedIndex() {
     }));
   const result = await database
     .prepare(
-      primaryProjection(`SELECT id,slug,name,status,image_url,fci_number,fci_group,fci_section,fci_section_number,fci_standard_json,origin,(SELECT f.origin_countries_json FROM breed_public_facts f WHERE f.breed_id=managed_breeds.id) AS origin_countries_json,group_name,official_fci_name,accent,height,weight,intro,energy,trainability,family,search_text,editorial_complete,seo_json,updated_at FROM managed_breeds WHERE id IN (${canonicalBreedIdsForRuntime}) ORDER BY fci_group,name`),
+      primaryProjection(`SELECT id,slug,name,status,image_url,fci_number,fci_group,fci_section,fci_section_number,fci_standard_json,origin,(SELECT f.origin_countries_json FROM breed_public_facts f WHERE f.breed_id=managed_breeds.id) AS origin_countries_json,group_name,official_fci_name,accent,height,weight,(SELECT c.values_json FROM breed_notion_controlled_values c WHERE c.breed_id=managed_breeds.id) AS controlled_values_json,intro,energy,trainability,family,search_text,editorial_complete,seo_json,updated_at FROM managed_breeds WHERE id IN (${canonicalBreedIdsForRuntime}) ORDER BY fci_group,name`),
     )
     .all<IndexRow>();
   return withAvailableBreedImages(result.results.map(fromIndexRow), env);
@@ -765,7 +753,7 @@ export async function listPublishedCanonicalBreedIndex() {
   if (!database) return listPublishedBreedIndex();
   const result = await database
     .prepare(
-      primaryProjection(`SELECT id,slug,name,status,image_url,fci_number,fci_group,fci_section,fci_section_number,fci_standard_json,origin,(SELECT f.origin_countries_json FROM breed_public_facts f WHERE f.breed_id=managed_breeds.id) AS origin_countries_json,group_name,official_fci_name,accent,height,weight,intro,energy,trainability,family,search_text,editorial_complete,seo_json,updated_at FROM managed_breeds WHERE id IN (${canonicalBreedIdsForRuntime}) ORDER BY fci_group,name`),
+      primaryProjection(`SELECT id,slug,name,status,image_url,fci_number,fci_group,fci_section,fci_section_number,fci_standard_json,origin,(SELECT f.origin_countries_json FROM breed_public_facts f WHERE f.breed_id=managed_breeds.id) AS origin_countries_json,group_name,official_fci_name,accent,height,weight,(SELECT c.values_json FROM breed_notion_controlled_values c WHERE c.breed_id=managed_breeds.id) AS controlled_values_json,intro,energy,trainability,family,search_text,editorial_complete,seo_json,updated_at FROM managed_breeds WHERE id IN (${canonicalBreedIdsForRuntime}) ORDER BY fci_group,name`),
     )
     .all<IndexRow>();
   // The public atlas displays hundreds of breeds. Waiting for R2 listings and
@@ -833,6 +821,7 @@ export async function listPublishedCanonicalBreedAtlasCards(): Promise<BreedAtla
       `
     SELECT slug,name,image_url,fci_group,fci_section,fci_section_number,origin,(SELECT f.origin_countries_json FROM breed_public_facts f WHERE f.breed_id=managed_breeds.id) AS origin_countries_json,group_name,
       official_fci_name,accent,height,weight,intro,energy,trainability,family,search_text,editorial_complete,
+      (SELECT c.values_json FROM breed_notion_controlled_values c WHERE c.breed_id=managed_breeds.id) AS controlled_values_json,
       (SELECT f.fci_vyska_pes_cm FROM breed_fci_standard f WHERE f.breed_id=managed_breeds.id) AS standard_dog_height,
       (SELECT f.fci_vyska_suka_cm FROM breed_fci_standard f WHERE f.breed_id=managed_breeds.id) AS standard_bitch_height,
       (SELECT f.fci_hmotnost_pes_kg FROM breed_fci_standard f WHERE f.breed_id=managed_breeds.id) AS standard_dog_weight,
@@ -854,22 +843,12 @@ export async function listPublishedCanonicalBreedAtlasCards(): Promise<BreedAtla
       group: row.group_name,
       officialFciName: row.official_fci_name,
       accent: "forest" as const,
-      height: publicBreedMeasurement(
-        row.height,
-        "height",
-        combinedFciMeasurement(
-          [row.standard_dog_height ?? undefined, row.standard_bitch_height ?? undefined],
-          "cm",
-        ),
-      ),
-      weight: publicBreedMeasurement(
-        row.weight,
-        "weight",
-        combinedFciMeasurement(
-          [row.standard_dog_weight ?? undefined, row.standard_bitch_weight ?? undefined],
-          "kg",
-        ),
-      ),
+      ...visibleBreedDimensions(row, {
+        vyska_pes_cm: row.standard_dog_height ?? undefined,
+        vyska_suka_cm: row.standard_bitch_height ?? undefined,
+        hmotnost_pes_kg: row.standard_dog_weight ?? undefined,
+        hmotnost_suka_kg: row.standard_bitch_weight ?? undefined,
+      }),
       intro: row.intro,
       energy: row.energy,
       trainability: row.trainability,
@@ -936,7 +915,7 @@ export async function listPublishedBreedsForComparison(): Promise<BreedCompariso
   if (!database) return seedBreeds;
   const result = await database
     .prepare(
-      primaryProjection(`SELECT slug,name,image_url,fci_group,fci_section,fci_section_number,fci_standard_json,origin,(SELECT f.origin_countries_json FROM breed_public_facts f WHERE f.breed_id=managed_breeds.id) AS origin_countries_json,accent,size,weight,lifespan,coat,energy,trainability,family,intro,good_for_json,consider_json FROM managed_breeds WHERE id IN (${canonicalBreedIdsForRuntime}) ORDER BY fci_group,name`),
+      primaryProjection(`SELECT slug,name,image_url,fci_group,fci_section,fci_section_number,fci_standard_json,origin,(SELECT f.origin_countries_json FROM breed_public_facts f WHERE f.breed_id=managed_breeds.id) AS origin_countries_json,accent,size,weight,(SELECT c.values_json FROM breed_notion_controlled_values c WHERE c.breed_id=managed_breeds.id) AS controlled_values_json,lifespan,coat,energy,trainability,family,intro,good_for_json,consider_json FROM managed_breeds WHERE id IN (${canonicalBreedIdsForRuntime}) ORDER BY fci_group,name`),
     )
     .all<ComparisonRow>();
   return withAvailableBreedImages(
@@ -951,11 +930,7 @@ export async function listPublishedBreedsForComparison(): Promise<BreedCompariso
         origin: visibleBreedOrigin(row),
         accent: "forest" as const,
         size: publicBreedSize(row.size),
-        weight: publicBreedMeasurement(
-          row.weight,
-          "weight",
-          combinedFciMeasurement([standard.hmotnost_pes_kg, standard.hmotnost_suka_kg], "kg"),
-        ),
+        weight: visibleBreedDimensions(row, standard).weight,
         lifespan: publicBreedMeasurement(row.lifespan, "lifespan"),
         coat: row.coat,
         energy: row.energy,
@@ -1020,7 +995,7 @@ export async function listPublishedBreeds() {
   const database = db();
   if (!database) return seedBreeds;
   const result = await database
-    .prepare(`${readSelect} WHERE id IN (${canonicalBreedIdsForRuntime}) ORDER BY fci_group,name`)
+    .prepare(`${publicReadSelect} WHERE id IN (${canonicalBreedIdsForRuntime}) ORDER BY fci_group,name`)
     .all<Row>();
   return withAvailableBreedImages(
     result.results.map((row) => fromRow(row, { public: true })),
@@ -1032,7 +1007,7 @@ export async function listFeaturedBreeds(limit = 3) {
   const database = db();
   if (!database) return seedBreeds.slice(0, safeLimit);
   const result = await database
-    .prepare(`${readSelect} WHERE id IN (${canonicalBreedIdsForRuntime}) ORDER BY fci_group,name LIMIT ?`)
+    .prepare(`${publicReadSelect} WHERE id IN (${canonicalBreedIdsForRuntime}) ORDER BY fci_group,name LIMIT ?`)
     .bind(safeLimit)
     .all<Row>();
   return withAvailableBreedImages(
