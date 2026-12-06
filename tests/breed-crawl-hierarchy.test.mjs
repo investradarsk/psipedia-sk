@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { combinedFciMeasurement, publicBreedMeasurement } from "../lib/breed-fci.ts";
+import { compactBreedDimension } from "../lib/breed-comparison-values.ts";
+import { parseBreedControlledValues } from "../lib/breed-workcopy-controlled.mjs";
 import test from "node:test";
 import { resolvePublicBreedFacts } from "../lib/breed-public-facts.mjs";
 
@@ -81,6 +83,8 @@ test("atlas SQL scalar FCI projections preserve measurement fallbacks without hi
       "fci_hmotnost_pes_kg TEXT, fci_hmotnost_suka_kg TEXT)");
     db.prepare("INSERT INTO breed_fci_standard VALUES (?,?,?,?,?)").run(1, "48–51", "45–48", "20–23", "17–20");
     db.exec("CREATE TABLE breed_public_facts(breed_id INTEGER PRIMARY KEY,origin_countries_json TEXT)");
+    db.exec("CREATE TABLE breed_notion_controlled_values(breed_id INTEGER PRIMARY KEY,values_json TEXT)");
+    db.prepare("INSERT INTO breed_notion_controlled_values VALUES (?,?)").run(1, JSON.stringify({heightMinCm: 45, heightMaxCm: 55, weightMinKg: 20, weightMaxKg: 25}));
     db.prepare("INSERT INTO breed_public_facts VALUES (?,?)").run(1,JSON.stringify(["Belgicko"]));
     const insert = db.prepare("INSERT INTO managed_breeds VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)");
     const basics = (id, height, weight, status="published") => [
@@ -98,6 +102,9 @@ test("atlas SQL scalar FCI projections preserve measurement fallbacks without hi
       const item = rows.find(row => row.slug === "breed-1");
       assert.equal(resolvePublicBreedFacts({origin:item.origin},{originCountries:JSON.parse(item.origin_countries_json)}).origin,"Belgicko");
       assert.equal(item.origin,"Slovensko","historical origin not mutated");
+      const facts = resolvePublicBreedFacts({height: "Podľa FCI: 56–62 cm", weight: "28–35 kg"}, parseBreedControlledValues(item.controlled_values_json));
+      assert.equal(compactBreedDimension(facts.height, "height"), "45–55 cm");
+      assert.equal(compactBreedDimension(facts.weight, "weight"), "20–25 kg");
       assert.equal(publicBreedMeasurement(item.height, "height",
         combinedFciMeasurement([item.standard_dog_height ?? undefined, item.standard_bitch_height ?? undefined], "cm")), "45–51 cm");
       assert.equal(publicBreedMeasurement(item.weight, "weight",
@@ -110,4 +117,14 @@ test("atlas SQL scalar FCI projections preserve measurement fallbacks without hi
         combinedFciMeasurement([corrupt.standard_dog_weight ?? undefined, corrupt.standard_bitch_weight ?? undefined], "kg")), "25–30 kg");
     }
   } finally { db.close(); }
+});
+
+test("public dimensions remove FCI prose but keep qualifiers and valid separate ranges", () => {
+  assert.equal(compactBreedDimension("Podľa FCI: 45-55cm v kohútiku (tolerancia ±1 cm).", "height"), "45–55 cm");
+  assert.equal(compactBreedDimension("Podľa FCI: psy 56–62 cm, sučky 52–56 cm.", "height"), "psy 56–62 cm / sučky 52–56 cm");
+  assert.equal(compactBreedDimension("Približne 2.5–4kg.", "weight"), "približne 2,5–4 kg");
+  assert.equal(compactBreedDimension("Hmotnosť do 30 kg", "weight"), "do 30 kg");
+  assert.equal(compactBreedDimension("FCI hmotnosť neurčuje.", "weight"), "");
+  assert.equal(compactBreedDimension("Tolerancia (±1 cm).", "height"), "");
+  assert.equal(compactBreedDimension("Záznam od 2026.", "height"), "");
 });
