@@ -5,6 +5,9 @@ import { SITE_URL } from "./seo.ts";
 export const SITEMAP_REDIRECT_SOURCES = new Set([
   "/adresar/psie-skoly",
   "/adresar/veterinari/veterinarna-poliklinka-althea",
+  "/adresar/kynologicke-kluby/kynologicky-klub-kosice-krasna-nad-hornadom-kosice-iv-244",
+  "/adresar/kynologicke-kluby/mestsky-kynologicky-klub-nitra-mesto-nitra-226",
+  "/adresar/kynologicke-kluby/kynologicky-klub-handlova-strelnica-prievidza-246",
   "/aktivity/-vycvik-a-aktivity-trening",
   "/recenzie/vybava",
   "/podujatia/kalendar",
