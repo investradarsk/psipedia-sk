@@ -382,6 +382,7 @@ async function loadChoiceEchoDispatch() {
             pullNotion: async (_page, _event, _mark, choiceProperties) => {
               state.choiceProperties = choiceProperties;
               state.pulls++;
+              if (state.deferPull) return { deferred: true };
               // The old echoed snapshot would restore this already cleared choice.
               state.adminChoice = "yes";
               return { updated: 1 };
@@ -706,4 +707,16 @@ test("preferred slots preserve the order of eligible jobs for the same profile",
     assert.equal(state.get(older).status, "DONE");
     assert.equal(state.get(newer).status, "PENDING");
   });
+});
+
+test("V4 dispatcher retries a deferred profile pull before processing publication", async () => {
+  const { state, bindings, dispatch } = await loadChoiceEchoDispatch();
+  const event = webhookEvent(undefined, ["perex"]);
+  state.deferPull = true;
+  assert.equal(await dispatch(event, bindings), "deferred");
+  assert.equal(state.publication, 0);
+  state.deferPull = false;
+  assert.equal(await dispatch(event, bindings), "processed");
+  assert.equal(state.pulls, 2);
+  assert.equal(state.publication, 1);
 });

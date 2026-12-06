@@ -255,6 +255,98 @@ test('real Admin service endpoint queues and mirrors the full profile; equal web
  }finally{delete globalThis.__V4_TEST_RUNTIME__;globalThis.__CLOUDFLARE_WORKERS_ENV__.NOTION_PROFILE_V4_ENABLED="false";sqlite.exec('ROLLBACK TO v4_route; RELEASE v4_route');sqlite.close();}
 });
 
+test("delayed Notion echo waits for a newer coalesced Admin edit and retries from the current page", async () => {
+  const sqlite = localDatabase();
+  const db = port(sqlite);
+  sqlite.exec("SAVEPOINT v4_stale_echo");
+  try {
+    fixture(sqlite);
+    const fields = contract.filter(field => applicable(field, "directory", "veterinari"));
+    const excerpt = fields.find(field => field.adminFieldId === "directory.excerpt");
+    const source = snapshot.agendas.find(agenda => agenda.agenda === "directory");
+    const page = {
+      id: "00000000-0000-0000-0000-000000000038",
+      parent: { type: "data_source_id", data_source_id: source.dataSourceId },
+      properties: { identity: { id: source.identityPropertyId, type: "rich_text", rich_text: [{ plain_text: String(ID) }] } },
+    };
+    const setProperty = (field, value) => {
+      page.properties[field.notionPropertyId] = {
+        id: field.notionPropertyId, type: field.actualType, ...encodeNotion(field, value, ctx),
+      };
+    };
+    const before = await readProfileValues(db, "directory", ID, fields);
+    for (const field of fields) setProperty(field, before.values[field.adminFieldId]);
+    setProperty(excerpt, "Prvá úprava z Adminu");
+
+    const { enqueueAdminProfilePush } = await import("../lib/notion-webhook-inbox.ts");
+    const adminJob = { agenda: "directory", id: ID, create: false };
+    const queueKey = "v4-admin:directory:" + ID;
+    const event = { type: "page.properties_updated", timestamp: "2026-12-05T21:15:15.953Z" };
+    await enqueueAdminProfilePush(db, adminJob, false, true);
+    sqlite.prepare("UPDATE notion_webhook_inbox SET received_at = unixepoch('2026-12-05T21:15:00Z') WHERE page_id = ?").run(queueKey);
+    sqlite.prepare("UPDATE directory_profiles SET excerpt = ?, updated_at = ? WHERE id = ?")
+      .run("Druhá úprava z Adminu", "2026-12-05T21:15:28.000Z", ID);
+    await enqueueAdminProfilePush(db, adminJob, false, true);
+    assert.equal(sqlite.prepare("SELECT COUNT(*) AS n FROM notion_webhook_inbox WHERE page_id = ?").get(queueKey).n, 1);
+
+    let writes = 0;
+    let completeDuringRead = false;
+    const finishJob = (status, completedAt) => sqlite.prepare(
+      "UPDATE notion_webhook_inbox SET status = ?, updated_at = ?, outcome = ? WHERE page_id = ?",
+    ).run(status, completedAt, status === "DONE" ? "processed" : null, queueKey);
+    const runtime = createV4Runtime({
+      db, catalog, mapping, snapshot, loadDefinitions: async () => definitions,
+      defaultHelpActionLabel: ctx.defaultHelpActionLabel,
+      request: async (path, method, body) => {
+        if (method === "PATCH") {
+          for (const [id, value] of Object.entries(body.properties)) {
+            page.properties[id] = { ...page.properties[id], ...value };
+          }
+        }
+        const read = structuredClone(page);
+        if (completeDuringRead) {
+          finishJob("DONE", Math.floor(Date.now() / 1000));
+          completeDuringRead = false;
+        }
+        return path.endsWith("/query") ? { results: [read], has_more: false } : read;
+      },
+      writeAdminFields: async (agenda, id, updates) => {
+        writes++;
+        await writeAdminProfileFields(db, agenda, id, updates);
+      },
+    });
+    const readAdmin = () => sqlite.prepare("SELECT excerpt, internal_email FROM directory_profiles WHERE id = ?").get(ID);
+    const pull = currentEvent => runtime.pullNotion(structuredClone(page), currentEvent);
+
+    assert.deepEqual(await pull(event), { deferred: true });
+    const inProgressAt = Math.floor(Date.now() / 1000);
+    finishJob("REVIEW", inProgressAt);
+    assert.deepEqual(await pull(event), { deferred: true });
+    finishJob("PROCESSING", inProgressAt);
+    completeDuringRead = true;
+    assert.deepEqual(await pull(event), { deferred: true });
+    assert.equal(writes, 0);
+    assert.equal(readAdmin().excerpt, "Druhá úprava z Adminu");
+
+    await runtime.pushAdmin("directory", ID);
+    finishJob("DONE", Math.floor(Date.now() / 1000) - 2);
+    assert.equal(notionToAdmin(excerpt, page.properties[excerpt.notionPropertyId]), "Druhá úprava z Adminu");
+    assert.deepEqual(await pull(event), { written: 0 });
+    assert.equal(writes, 0);
+
+    finishJob("PENDING", inProgressAt);
+    setProperty(excerpt, "");
+    const laterEdit = { ...event, timestamp: "2026-12-05T21:15:30.000Z" };
+    assert.ok((await pull(laterEdit)).written > 0);
+    assert.equal(writes, 1);
+    assert.equal(readAdmin().excerpt ?? "", "");
+    assert.equal(readAdmin().internal_email, "private@example.test");
+  } finally {
+    sqlite.exec("ROLLBACK TO v4_stale_echo; RELEASE v4_stale_echo");
+    sqlite.close();
+  }
+});
+
 test('native creation and identity acknowledgement retry for each agenda on migrated local D1',async()=>{
  const {createIdentityRegistry}=await import('../lib/notion-profile-v4-identity.mjs');
  const sqlite=localDatabase(),db=port(sqlite),failures=[];

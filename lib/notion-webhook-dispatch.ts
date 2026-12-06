@@ -134,6 +134,7 @@ export async function dispatchNotionPageChange(event: WebhookEvent, bindings: We
         ? changed : undefined;
       const result=await v4.pullNotion(page,event,mark,choiceProperties);
       if (!result || ("ignored" in result && result.ignored)) return "ignored";
+      if ("deferred" in result && result.deferred) return "deferred";
       mark("publication_request");
       await (await import("@/lib/notion-profile-v4-publication")).receiveV4PublicationRequest(bindings.DB,page);
       return "processed";
