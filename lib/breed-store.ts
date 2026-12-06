@@ -1091,7 +1091,7 @@ const getPublishedBreedUncached = async (slug: string) => {
   const database = db();
   if (!database) return seedBreeds.find((breed) => breed.slug === slug) ?? null;
   const row = await retryTransientPublicRead(() => database
-    .prepare(`${publicReadSelect} WHERE slug=? AND ${canonicalBreedWinnerForRuntime("managed_breeds")} LIMIT 1`)
+    .prepare(`${readSelect} WHERE slug=? AND ${canonicalBreedWinnerForRuntime("managed_breeds")} LIMIT 1`)
     .bind(slug)
     .first<Row>());
   if (!row) return null;

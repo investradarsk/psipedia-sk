@@ -146,6 +146,7 @@ function database() {
   // its content promise rejects and the homepage breed section never renders.
   applyMigration(sqlite, "../drizzle/0173_directory_structured_sql_foundation.sql");
   applyMigration(sqlite, "../db/isolated/directory_admin_sql_completion.sql");
+  applyMigration(sqlite, "../drizzle/0163_breed_notion_controlled_values.sql");
   applyMigration(sqlite, "../drizzle/0174_breeds_sql_json_foundation.sql");
   for (const column of ["fci_standard_json", "editorial_json", "seo_json", "related_breeds_json"]) sqlite.exec("ALTER TABLE managed_breeds DROP COLUMN "+column);
   return { sqlite, d1: createD1Adapter(sqlite) };
@@ -806,10 +807,15 @@ renderedTest("344-record FCI import remains idempotent and production routes pre
   );
   assert.equal(editResponse.status, 200);
 
+  const structuredDimensions = JSON.stringify({ heightMinCm: 49, heightMaxCm: 63, weightMinKg: 21, weightMaxKg: 34 });
+  sqlite.prepare("INSERT INTO breed_notion_controlled_values (breed_id, values_json, notion_values_json) VALUES (?, ?, ?)")
+    .run(labradorId, structuredDimensions, structuredDimensions);
   const detail = await get(worker, d1, "/plemena/retrievery-sliedice-vodne/labradorsky-retriever");
   assert.equal(detail.status, 200);
   const detailHtml = await detail.text();
   assert.match(detailHtml, /Plemeno v skratke/);
+  assert.match(detailHtml, /49–63 cm/);
+  assert.match(detailHtml, /21–34 kg/);
   assert.match(detailHtml, /O plemene/);
   assert.match(detailHtml, /Hodí sa pre/);
   assert.match(detailHtml, /Treba zvážiť/);
@@ -909,7 +915,10 @@ renderedTest("344-record FCI import remains idempotent and production routes pre
   duplicateBreedAsLegacy(sqlite, 161, "beagle");
   duplicateBreedAsLegacy(sqlite, 57, "madarska-vyzla");
   const canonicalAtlas = await get(worker, d1, "/plemena");
+  assert.equal(canonicalAtlas.status, 200);
   const canonicalAtlasHtml = await canonicalAtlas.text();
+  assert.match(canonicalAtlasHtml, /49–63 cm/);
+  assert.match(canonicalAtlasHtml, /21–34 kg/);
   assert.doesNotMatch(canonicalAtlasHtml, /href="\/plemena\/beagle"/);
   assert.doesNotMatch(canonicalAtlasHtml, /href="\/plemena\/madarska-vyzla"/);
   assert.doesNotMatch(canonicalAtlasHtml, /href="\/plemena\/anglicky-koker-spaniel"/);
