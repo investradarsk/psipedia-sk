@@ -48,6 +48,9 @@ function scalar(value: string | string[] | undefined) {
 
 const LEGACY_DIRECTORY_SLUGS: Record<string, string> = {
   "veterinari/veterinarna-poliklinka-althea": "veterinarna-poliklinika-althea",
+  "kynologicke-kluby/kynologicky-klub-kosice-krasna-nad-hornadom-kosice-iv-244": "kynologicky-klub-kosice-krasna-nad-hornadom-kosice-iv",
+  "kynologicke-kluby/mestsky-kynologicky-klub-nitra-mesto-nitra-226": "mestsky-kynologicky-klub-nitra-mesto-nitra",
+  "kynologicke-kluby/kynologicky-klub-handlova-strelnica-prievidza-246": "kynologicky-klub-handlova-strelnica-prievidza",
 };
 
 function resolveDirectorySlug(category: string, slug: string) {
