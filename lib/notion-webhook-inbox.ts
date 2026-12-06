@@ -4,6 +4,10 @@ import { notionWebhookBotAuthors, UUID, type NotionWebhookEvent } from "./notion
 
 const MAX_ATTEMPTS = 12;
 const CLAIM_SECONDS = 600;
+const DEFAULT_SWEEP_LIMIT = 8;
+const V4_SWEEP_LIMIT = 16;
+const V4_NEW_ADMIN_SLOT_INTERVAL = 4;
+const V4_SWEEP_CLAIM_BUDGET_MS = 40_000;
 const COMPLETED_RETENTION_SECONDS = 7 * 24 * 3600;
 function retryCode(outcome: NotionWebhookInboxResult | "failed") {
   if (outcome === "remote-deleted") return "NOTION_REMOTE_DELETED";
@@ -88,16 +92,37 @@ export async function runNotionWebhookInboxSweep(input: {
   process: (event: NotionWebhookEvent) => Promise<NotionWebhookInboxResult>;
   processAdminPush?: (job:AdminProfilePush,receipt:AdminCreateReceipt)=>Promise<NotionWebhookInboxResult>;
   processPublication?: (job:import("./notion-profile-v4-publication").PublicationJob)=>Promise<NotionWebhookInboxResult>;
-  now?: number; limit?: number;
+  now?: number;
+  limit?: number;
+  fairV4Batch?: boolean;
 }) {
   // Refresh the clock per claim and per completion, not once for the batch.
   // A slow preceding remote request must not shorten the next event's lease
   // or make its retry eligible earlier than the intended backoff.
   const clock = () => input.now ?? Date.now();
-  const limit = Math.min(8, Math.max(1, input.limit ?? 5));
+  const fairV4Batch = input.fairV4Batch === true && Boolean(input.processAdminPush);
+  const ceiling = fairV4Batch ? V4_SWEEP_LIMIT : DEFAULT_SWEEP_LIMIT;
+  const limit = Math.min(ceiling, Math.max(1, input.limit ?? (fairV4Batch ? ceiling : 5)));
+  const startedAt = clock();
   const totals = { claimed: 0, done: 0, review: 0, retried: 0 };
   for (let i = 0; i < limit; i += 1) {
-    const now = Math.floor(clock() / 1000);
+    const claimAt = clock();
+    // Stop taking new work before the next tick. A leased item still finishes
+    // normally, with the same per-profile exclusion and retry policy.
+    if (fairV4Batch && claimAt - startedAt >= V4_SWEEP_CLAIM_BUDGET_MS) break;
+    const now = Math.floor(claimAt / 1000);
+    // Interleave up to four preferred starts with the normal FIFO order.
+    // If no fresh Admin change is ready, the slot falls back to FIFO.
+    const preferFreshAdmin = fairV4Batch && i % V4_NEW_ADMIN_SLOT_INTERVAL === 0;
+    const priority = preferFreshAdmin
+      ? "CASE WHEN status='PENDING' AND attempts=0 AND event_key LIKE 'v4-admin:%' " +
+        "AND NOT EXISTS (SELECT 1 FROM notion_webhook_inbox older " +
+        "WHERE older.page_id=notion_webhook_inbox.page_id AND " +
+        "((older.status='PENDING' AND older.next_attempt_at<=?) " +
+        "OR (older.status='PROCESSING' AND older.lease_until<=?)) AND " +
+        "(older.received_at,older.event_key)<(notion_webhook_inbox.received_at,notion_webhook_inbox.event_key)) " +
+        "THEN 0 ELSE 1 END,"
+      : "";
     // One atomic claim; a concurrent cron cannot claim the same row.
     const row = await input.database.prepare(
       "UPDATE notion_webhook_inbox SET status='PROCESSING', attempts=attempts+1, " +
@@ -110,9 +135,11 @@ export async function runNotionWebhookInboxSweep(input: {
       "AND NOT EXISTS (SELECT 1 FROM notion_webhook_inbox busy " +
       "WHERE busy.page_id=notion_webhook_inbox.page_id AND busy.status='PROCESSING' " +
       "AND busy.lease_until>?) " +
-      "ORDER BY received_at,event_key LIMIT 1) " +
+      "ORDER BY " + priority + "received_at,event_key LIMIT 1) " +
       "RETURNING event_key,page_id,event_type,changed_properties_json,attempts",
-    ).bind(now + CLAIM_SECONDS, now, now, now, now).first<InboxRow>();
+    )
+      .bind(now + CLAIM_SECONDS, now, now, now, now, ...(preferFreshAdmin ? [now, now] : []))
+      .first<InboxRow>();
     if (!row) break;
     totals.claimed += 1;
     let outcome: NotionWebhookInboxResult | "failed" = "failed";

@@ -544,3 +544,166 @@ test("canonical profile writes coalesce only ready jobs, never an in-flight or d
   assert.equal(count(),4);
  }finally{sqlite.close();}
 });
+async function withV4SweepFixture(run) {
+  const sqlite = new DatabaseSync(":memory:");
+  try {
+    sqlite.exec(
+      await readFile(new URL("../drizzle/0145_notion_webhook_inbox.sql", import.meta.url), "utf8"),
+    );
+    const database = {
+      prepare(sql) {
+        const statement = sqlite.prepare(sql);
+        return {
+          bind(...args) {
+            return {
+              first: async () => statement.get(...args) ?? null,
+              run: async () => ({
+                success: true,
+                meta: statement.run(...args),
+              }),
+            };
+          },
+        };
+      },
+    };
+    const now = 1_800_000_000_000;
+    const seconds = now / 1000;
+    const insert = sqlite.prepare(
+      "INSERT INTO notion_webhook_inbox (event_key,page_id,event_type,changed_properties_json,status,attempts,received_at,next_attempt_at,lease_until) VALUES (?,?,'page.properties_updated',?,?,?,?,?,?)",
+    );
+    function inbound(id, age = id) {
+      insert.run("inbound:" + id, "notion:" + id, "[]", "PENDING", 0, seconds - age, seconds, null);
+    }
+    function outbound(
+      id,
+      { age = 1, attempts = 0, status = "PENDING", ready = seconds, lease = null } = {},
+    ) {
+      const key = "v4-admin:fixture:" + id + ":" + attempts;
+      const body = JSON.stringify({
+        version: 4,
+        agenda: "events",
+        id,
+        create: false,
+      });
+      insert.run(key, "v4-admin:events:" + id, body, status, attempts, seconds - age, ready, lease);
+      return key;
+    }
+    const seen = [];
+    const sweep = (options = {}) =>
+      runNotionWebhookInboxSweep({
+        database,
+        now,
+        fairV4Batch: true,
+        processAdminPush: async ({ id }) => {
+          seen.push("admin:" + id);
+          return "processed";
+        },
+        process: async (event) => {
+          seen.push(event.entity.id);
+          return "processed";
+        },
+        ...options,
+      });
+    await run({ sqlite, inbound, outbound, seen, sweep, seconds, now });
+  } finally {
+    sqlite.close();
+  }
+}
+
+test("V4 minute sweep interleaves four fresh Admin saves without starving older Notion work", async () => {
+  await withV4SweepFixture(async ({ inbound, outbound, seen, sweep, seconds, sqlite }) => {
+    for (let id = 1; id <= 20; id++) inbound(id, 100 - id);
+    for (let id = 1; id <= 5; id++) outbound(id, { age: 20 - id });
+    outbound(90, { attempts: 2, age: 200 });
+    const future = outbound(91, { age: 300, ready: seconds + 60 });
+    outbound(92, {
+      status: "PROCESSING",
+      attempts: 1,
+      age: 300,
+      lease: seconds + 60,
+    });
+    const blocked = outbound(92, { age: 290 });
+    const result = await sweep({ limit: 50 });
+    assert.deepEqual(result, {
+      claimed: 16,
+      done: 16,
+      review: 0,
+      retried: 0,
+    });
+    assert.deepEqual(seen, [
+      "admin:1",
+      "admin:90",
+      "notion:1",
+      "notion:2",
+      "admin:2",
+      "notion:3",
+      "notion:4",
+      "notion:5",
+      "admin:3",
+      "notion:6",
+      "notion:7",
+      "notion:8",
+      "admin:4",
+      "notion:9",
+      "notion:10",
+      "notion:11",
+    ]);
+    const getAttempts = sqlite.prepare(
+      "SELECT attempts FROM notion_webhook_inbox WHERE event_key=?",
+    );
+    assert.equal(getAttempts.get(future).attempts, 0);
+    assert.equal(getAttempts.get(blocked).attempts, 0);
+  });
+});
+
+test("unused preferred slots return to the current queue, and V4-off keeps the old cap", async () => {
+  await withV4SweepFixture(async ({ inbound, outbound, seen, sweep, seconds }) => {
+    for (let id = 1; id <= 30; id++) inbound(id, 100 - id);
+    outbound(1, { ready: seconds + 60 });
+    assert.equal((await sweep()).done, 16);
+    assert.deepEqual(
+      seen,
+      Array.from({ length: 16 }, (_, index) => "notion:" + (index + 1)),
+    );
+    assert.equal((await sweep({ processAdminPush: undefined, limit: 50 })).done, 8);
+    assert.equal(seen.at(-1), "notion:24");
+  });
+});
+
+test("V4 sweep finishes the leased item but leaves the next row pending once claim time is spent", async (t) => {
+  await withV4SweepFixture(async ({ inbound, sweep, sqlite, now }) => {
+    inbound(1, 200);
+    inbound(2, 100);
+    let time = now;
+    t.mock.method(Date, "now", () => time);
+    const result = await sweep({
+      now: undefined,
+      process: async () => {
+        time += 41_000;
+        return "processed";
+      },
+    });
+    assert.deepEqual(result, { claimed: 1, done: 1, review: 0, retried: 0 });
+    const get = sqlite.prepare(
+      "SELECT status,attempts FROM notion_webhook_inbox WHERE event_key=?",
+    );
+    assert.equal(get.get("inbound:1").status, "DONE");
+    assert.equal(get.get("inbound:2").attempts, 0);
+  });
+});
+
+test("preferred slots preserve the order of eligible jobs for the same profile", async () => {
+  await withV4SweepFixture(async ({ inbound, outbound, seen, sweep, sqlite }) => {
+    inbound(1, 200);
+    const older = outbound(1, { age: 100, attempts: 1 });
+    const newer = outbound(1);
+    // A different profile may jump ahead, but the newer update must not
+    // outrank the already-due job for its own profile.
+    outbound(2);
+    assert.equal((await sweep({ limit: 3 })).done, 3);
+    assert.deepEqual(seen, ["admin:2", "notion:1", "admin:1"]);
+    const state = sqlite.prepare("SELECT status FROM notion_webhook_inbox WHERE event_key=?");
+    assert.equal(state.get(older).status, "DONE");
+    assert.equal(state.get(newer).status, "PENDING");
+  });
+});
