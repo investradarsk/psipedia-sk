@@ -1,4 +1,4 @@
-import { breedComparisonValue } from "@/lib/breed-comparison-values";
+import { breedComparisonValue, compactBreedDimension } from "@/lib/breed-comparison-values";
 
 type BreedMeasurementKind = "height" | "weight" | "lifespan";
 
@@ -10,7 +10,10 @@ export function BreedMeasurementFact({
   kind: BreedMeasurementKind;
   value: string;
 }) {
-  const display = breedComparisonValue(value, kind);
+  const compact = kind === "lifespan" ? "" : compactBreedDimension(value, kind);
+  const display = compact
+    ? { summary: compact, explanation: compact === value.trim() ? "" : value }
+    : breedComparisonValue(value, kind);
   return (
     <span data-breed-measurement-fact={kind}>
       <span>{display.summary}</span>
