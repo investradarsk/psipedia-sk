@@ -12,7 +12,6 @@ import { partnerFieldDiff } from "@/lib/partner-audit-diff";
 import { planDirectory0173EditorialSqlMirror } from "@/lib/directory-0173-editorial-sql-mirror";
 import { planDirectoryStep3PresentationSqlMirror } from "@/lib/directory-sql-step3-live-mirror";
 import {
-  approvedDirectoryFactSqlSlot, planDirectory0170FactSqlMirror,
   planDirectory0170FilterSqlMirror, type Directory0170SqlStatement,
 } from "@/lib/directory-0170-editorial-sql-mirror";
 import {
@@ -105,13 +104,6 @@ export async function savePartnerManagedProfile(input: {
         submitted:effectivePatch.additionalCategories as string[],
         updatedAt:nowIso,actor:actorRef,
       })]);
-    }
-    if("openingHours" in effectivePatch && approvedDirectoryFactSqlSlot(category,"Ordinačné hodiny")){
-      (plans as Directory0170SqlStatement[][]).push(
-        [...planDirectory0170FactSqlMirror({profileId:canonical.canonicalId,category,
-          field:"Ordinačné hodiny",value:String(effectivePatch.openingHours??""),
-          updatedAt:nowIso,actor:actorRef})]
-      );
     }
     const hoursEdited=Object.hasOwn(effectivePatch,"openingHours");
     const galleryEdited=Object.hasOwn(effectivePatch,"galleryUrls");

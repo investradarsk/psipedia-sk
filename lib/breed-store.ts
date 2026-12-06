@@ -33,7 +33,6 @@ import {
   cleanFciStandard,
   inspectBreedMeasurement,
   normalizeBreedSearchText,
-  publicBreedMeasurement,
   publicBreedSize,
   publicFciSectionName,
   breedSectionForView,
@@ -47,7 +46,7 @@ import {
 import { isSuspiciousNumericText, isSuspiciousPlaceholderText } from "./public-integrity.ts";
 import { cleanBreedCoatDescription, cleanBreedEditorialList } from "./breed-long-description.ts";
 import { resolvePublicBreedFacts } from "./breed-public-facts.mjs";
-import { visibleBreedDimensions } from "./breed-public-dimensions.ts";
+import { visibleBreedDimensions, visibleBreedMeasurements } from "./breed-public-dimensions.ts";
 import {breedSqlPrimaryProjection}
   from "./breed-sql-v2-primary-read.mjs";
 import {
@@ -572,9 +571,8 @@ function fromRow(
     group: row.group_name,
     size: relations.public ? publicBreedSize(row.size) : row.size,
     ...(relations.public
-      ? visibleBreedDimensions(row, fciStandard)
-      : { height: row.height, weight: row.weight }),
-    lifespan: relations.public ? publicBreedMeasurement(row.lifespan, "lifespan") : row.lifespan,
+      ? visibleBreedMeasurements(row, fciStandard)
+      : { height: row.height, weight: row.weight, lifespan: row.lifespan }),
     coat: row.coat,
     energy: row.energy,
     trainability: row.trainability,
@@ -921,6 +919,7 @@ export async function listPublishedBreedsForComparison(): Promise<BreedCompariso
   return withAvailableBreedImages(
     result.results.map((row: ComparisonRow) => {
       const standard = parseObject<FciStandard>(row.fci_standard_json);
+      const measurements = visibleBreedMeasurements(row, standard);
       return {
         slug: row.slug,
         name: row.name,
@@ -930,8 +929,8 @@ export async function listPublishedBreedsForComparison(): Promise<BreedCompariso
         origin: visibleBreedOrigin(row),
         accent: "forest" as const,
         size: publicBreedSize(row.size),
-        weight: visibleBreedDimensions(row, standard).weight,
-        lifespan: publicBreedMeasurement(row.lifespan, "lifespan"),
+        weight: measurements.weight,
+        lifespan: measurements.lifespan,
         coat: row.coat,
         energy: row.energy,
         trainability: row.trainability,

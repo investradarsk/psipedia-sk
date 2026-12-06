@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { combinedFciMeasurement, publicBreedMeasurement } from "../lib/breed-fci.ts";
-import { visibleBreedDimensions } from "../lib/breed-public-dimensions.ts";
+import { visibleBreedDimensions, visibleBreedMeasurements } from "../lib/breed-public-dimensions.ts";
 import test from "node:test";
 import { resolvePublicBreedFacts } from "../lib/breed-public-facts.mjs";
 
@@ -134,5 +134,16 @@ test("controlled dimensions supersede conflicting historical text independently"
   const comparison = store.slice(store.indexOf("export async function listPublishedBreedsForComparison"),
     store.indexOf("export async function getBreedOfTheDay"));
   assert.match(comparison, /breed_notion_controlled_values/);
-  assert.match(comparison, /weight: visibleBreedDimensions\(row, standard\)\.weight/);
+  assert.match(comparison, /const measurements = visibleBreedMeasurements\(row, standard\)/);
+  assert.match(comparison, /lifespan: measurements\.lifespan/);
+});
+
+test("comparison prefers a synchronized lifespan without losing a valid legacy fallback", () => {
+  const row = {weight:"20–24 kg", lifespan:"10–12 rokov"};
+  assert.equal(visibleBreedMeasurements({...row, controlled_values_json:JSON.stringify({
+    lifespanMinYears:12, lifespanMaxYears:15,
+  })}, {}).lifespan, "12–15 rokov");
+  assert.equal(visibleBreedMeasurements({...row, controlled_values_json:JSON.stringify({
+    lifespanMinYears:12,
+  })}, {}).lifespan, "10–12 rokov");
 });
