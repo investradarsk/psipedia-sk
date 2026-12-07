@@ -1362,7 +1362,7 @@ export async function updateManagedArticle(
   existingArticle?: ManagedArticle,
   schedulingPrecondition?: {
     updatedAt: string;
-    status?: "draft" | "scheduled";
+    status?: "draft" | "scheduled" | "published";
     allowPastDueScheduledContentEdit?: boolean;
     keepEmptyContentUpdatedAt?: boolean;
   },
