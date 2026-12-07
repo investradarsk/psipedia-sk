@@ -125,7 +125,7 @@ test("published articles preserve identity and media while importing mapped SEO 
   assert.doesNotMatch(syncSource, /canonicalUrl: existing\.canonicalUrl/);
   assert.doesNotMatch(syncSource, /noindex: existing\.noindex/);
   assert.doesNotMatch(syncSource, /ogImageUrl: existing\.ogImage/);
-  assert.match(syncSource, /ARTICLE_ADMIN_REVISION_NOT_SYNCED/);
+  assert.doesNotMatch(syncSource, /ARTICLE_ADMIN_REVISION_NOT_SYNCED/);
 });
 
 test("Notion query automatically scans Ready articles in the exact data source", () => {
@@ -222,9 +222,10 @@ test("markerless Editorial Hub articles keep complete prose without importing ad
   assert.deepEqual(Array.from(select([])), []);
 });
 
-test("Notion retry cannot overwrite a manually edited or concurrently updated Admin draft", () => {
-  assert.match(syncSource, /if \(mapping && existing\.updatedBy !== SYNC_ACTOR[\s\S]{0,170}articleAuthorityCoversDifferences/);
-  assert.match(syncSource, /Prepojený koncept bol upravený v administrácii/);
+test("Changed Notion content can overwrite previous Admin revisions but not concurrent writes", () => {
+  const inbound = syncSource.slice(syncSource.indexOf("async function syncOneNotionPage("));
+  assert.doesNotMatch(inbound, /ADMIN_UNACKNOWLEDGED_EDITORIAL_REVISION|ARTICLE_ADMIN_REVISION_NOT_SYNCED|Prepojený koncept bol upravený v administrácii/);
+  assert.match(inbound, /adminTime > receiptTime\)\) \{\s*return "unchanged";/);
   assert.match(syncSource, /updateManagedArticle\(existing\.id, prepared\.payload, SYNC_ACTOR, existing, \{\s*updatedAt: existing\.updatedAt,\s*status: "draft",\s*keepEmptyContentUpdatedAt: prepared\.payload\.contentUpdatedAt === null,\s*\}\)/);
   assert.match(articleStoreSource, /WHERE id = \?/);
   assert.match(articleStoreSource, /AND \(\? IS NULL OR updated_at = \?\)/);
@@ -542,7 +543,7 @@ test("legacy Ready error retry only acknowledges identical published article con
   assert.match(syncSource, /ARTICLE_LEGACY_READY_IDENTITY_REVIEW_REQUIRED/);
   assert.match(syncSource, /decodeArticleSeoReceipt\(mapping\.content_hash\)\.hash !== contentHash/);
   assert.match(syncSource, /ARTICLE_LEGACY_READY_CONTENT_REVIEW_REQUIRED/);
-  assert.match(syncSource, /ADMIN_UNACKNOWLEDGED_EDITORIAL_REVISION/);
+  assert.doesNotMatch(syncSource.slice(syncSource.indexOf("async function syncOneNotionPage(")), /ADMIN_UNACKNOWLEDGED_EDITORIAL_REVISION/);
   assert.match(syncSource, /if \(legacyUnapprovedReady\) \{[\s\S]*?await updateNotionSyncState\(bindings, page\.id, \{/);
   assert.match(syncSource, /state: "Synchronizované", articleId: existing\.id, syncedAt: now/);
 });
