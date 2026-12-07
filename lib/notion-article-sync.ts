@@ -1301,8 +1301,8 @@ function validateSyncGate(page: NotionPage, existingPublished = false) {
   // Canonical publication authorizes editorial edits regardless of whether
   // the Notion row still says "Na kontrolu". New publication still needs Ready.
   if (existingPublished || selectProperty(page, "Stav") === "Publikované") return;
-  if (selectProperty(page, "Stav") !== "Ready") {
-    throw new Error("Článok nie je v stave Ready na automatický prenos do adminu.");
+  if (selectProperty(page, "Stav") !== "Ready" && selectProperty(page, "Stav") !== "Draft") {
+    throw new Error("Článok nie je v stave Ready alebo Draft na automatický prenos do adminu.");
   }
   if (!checkboxProperty(page, "Odoslať na Psipedia")) {
     throw new Error("Automatický prenos článku nie je povolený (Odoslať na Psipedia).");
@@ -1358,6 +1358,10 @@ async function listReadyNotionPages(bindings: NotionSyncBindings) {
             or: [
               { and: [
                 { property: "Stav", select: { equals: "Ready" } },
+                { property: "Odoslať na Psipedia", checkbox: { equals: true } },
+              ] },
+              { and: [
+                { property: "Stav", select: { equals: "Draft" } },
                 { property: "Odoslať na Psipedia", checkbox: { equals: true } },
               ] },
               { property: "Stav", select: { equals: "Publikované" } },
@@ -3541,8 +3545,8 @@ async function syncOneNotionPage(
     return "updated";
   }
 
-  if (selectProperty(page, "Stav") !== "Ready" || !checkboxProperty(page, "Odoslať na Psipedia")) {
-    throw new Error("ARTICLE_CREATE_REQUIRES_READY");
+  if ((selectProperty(page, "Stav") !== "Ready" && selectProperty(page, "Stav") !== "Draft") || !checkboxProperty(page, "Odoslať na Psipedia")) {
+    throw new Error("ARTICLE_CREATE_REQUIRES_READY_OR_DRAFT");
   }
   if(staged){
     const similarity=await findSimilarArticles(database,basePayload).catch(()=>null);
@@ -3615,6 +3619,8 @@ export async function runNotionArticleSyncSweep(args: {
           sourceId:args.bindings.NOTION_ARTICLES_DATA_SOURCE_ID!,limit:20,
           filter:{or:[
             {and:[{property:"Stav",select:{equals:"Ready"}},
+              {property:"Odoslať na Psipedia",checkbox:{equals:true}}]},
+            {and:[{property:"Stav",select:{equals:"Draft"}},
               {property:"Odoslať na Psipedia",checkbox:{equals:true}}]},
             {property:"Stav",select:{equals:"Publikované"}},
             {property:"Stav",select:{equals:"Na kontrolu"}},
