@@ -702,7 +702,7 @@ const canonicalBreedWinnerForRuntime=canonicalBreedWinnerSqlV2;
 const readSelect=breedSqlPrimaryProjection(select);
 const publicReadSelect=breedSqlPrimaryProjection(select.replace(
   " FROM managed_breeds",
-  ",(SELECT c.values_json FROM breed_notion_controlled_values c WHERE c.breed_id=managed_breeds.id) AS controlled_values_json FROM managed_breeds",
+  ",(SELECT json_object('heightMinCm',f.height_min_cm,'heightMaxCm',f.height_max_cm,'weightMinKg',f.weight_min_kg,'weightMaxKg',f.weight_max_kg,'lifespanMinYears',f.lifespan_min_years,'lifespanMaxYears',f.lifespan_max_years) FROM breed_public_facts f WHERE f.breed_id=managed_breeds.id) AS controlled_values_json FROM managed_breeds",
 ));
 const primaryProjection=breedSqlPrimaryProjection;
 // Article relations need only identifiers and FCI labels, not all the
@@ -741,7 +741,7 @@ export async function listPublishedBreedIndex() {
     }));
   const result = await database
     .prepare(
-      primaryProjection(`SELECT id,slug,name,status,image_url,fci_number,fci_group,fci_section,fci_section_number,fci_standard_json,origin,(SELECT f.origin_countries_json FROM breed_public_facts f WHERE f.breed_id=managed_breeds.id) AS origin_countries_json,group_name,official_fci_name,accent,height,weight,(SELECT c.values_json FROM breed_notion_controlled_values c WHERE c.breed_id=managed_breeds.id) AS controlled_values_json,intro,energy,trainability,family,search_text,editorial_complete,seo_json,updated_at FROM managed_breeds WHERE id IN (${canonicalBreedIdsForRuntime}) ORDER BY fci_group,name`),
+      primaryProjection(`SELECT id,slug,name,status,image_url,fci_number,fci_group,fci_section,fci_section_number,fci_standard_json,origin,(SELECT f.origin_countries_json FROM breed_public_facts f WHERE f.breed_id=managed_breeds.id) AS origin_countries_json,group_name,official_fci_name,accent,height,weight,(SELECT json_object('heightMinCm',f.height_min_cm,'heightMaxCm',f.height_max_cm,'weightMinKg',f.weight_min_kg,'weightMaxKg',f.weight_max_kg,'lifespanMinYears',f.lifespan_min_years,'lifespanMaxYears',f.lifespan_max_years) FROM breed_public_facts f WHERE f.breed_id=managed_breeds.id) AS controlled_values_json,intro,energy,trainability,family,search_text,editorial_complete,seo_json,updated_at FROM managed_breeds WHERE id IN (${canonicalBreedIdsForRuntime}) ORDER BY fci_group,name`),
     )
     .all<IndexRow>();
   return withAvailableBreedImages(result.results.map(fromIndexRow), env);
@@ -751,7 +751,7 @@ export async function listPublishedCanonicalBreedIndex() {
   if (!database) return listPublishedBreedIndex();
   const result = await database
     .prepare(
-      primaryProjection(`SELECT id,slug,name,status,image_url,fci_number,fci_group,fci_section,fci_section_number,fci_standard_json,origin,(SELECT f.origin_countries_json FROM breed_public_facts f WHERE f.breed_id=managed_breeds.id) AS origin_countries_json,group_name,official_fci_name,accent,height,weight,(SELECT c.values_json FROM breed_notion_controlled_values c WHERE c.breed_id=managed_breeds.id) AS controlled_values_json,intro,energy,trainability,family,search_text,editorial_complete,seo_json,updated_at FROM managed_breeds WHERE id IN (${canonicalBreedIdsForRuntime}) ORDER BY fci_group,name`),
+      primaryProjection(`SELECT id,slug,name,status,image_url,fci_number,fci_group,fci_section,fci_section_number,fci_standard_json,origin,(SELECT f.origin_countries_json FROM breed_public_facts f WHERE f.breed_id=managed_breeds.id) AS origin_countries_json,group_name,official_fci_name,accent,height,weight,(SELECT json_object('heightMinCm',f.height_min_cm,'heightMaxCm',f.height_max_cm,'weightMinKg',f.weight_min_kg,'weightMaxKg',f.weight_max_kg,'lifespanMinYears',f.lifespan_min_years,'lifespanMaxYears',f.lifespan_max_years) FROM breed_public_facts f WHERE f.breed_id=managed_breeds.id) AS controlled_values_json,intro,energy,trainability,family,search_text,editorial_complete,seo_json,updated_at FROM managed_breeds WHERE id IN (${canonicalBreedIdsForRuntime}) ORDER BY fci_group,name`),
     )
     .all<IndexRow>();
   // The public atlas displays hundreds of breeds. Waiting for R2 listings and
@@ -819,7 +819,7 @@ export async function listPublishedCanonicalBreedAtlasCards(): Promise<BreedAtla
       `
     SELECT slug,name,image_url,fci_group,fci_section,fci_section_number,origin,(SELECT f.origin_countries_json FROM breed_public_facts f WHERE f.breed_id=managed_breeds.id) AS origin_countries_json,group_name,
       official_fci_name,accent,height,weight,intro,energy,trainability,family,search_text,editorial_complete,
-      (SELECT c.values_json FROM breed_notion_controlled_values c WHERE c.breed_id=managed_breeds.id) AS controlled_values_json,
+      (SELECT json_object('heightMinCm',f.height_min_cm,'heightMaxCm',f.height_max_cm,'weightMinKg',f.weight_min_kg,'weightMaxKg',f.weight_max_kg,'lifespanMinYears',f.lifespan_min_years,'lifespanMaxYears',f.lifespan_max_years) FROM breed_public_facts f WHERE f.breed_id=managed_breeds.id) AS controlled_values_json,
       (SELECT f.fci_vyska_pes_cm FROM breed_fci_standard f WHERE f.breed_id=managed_breeds.id) AS standard_dog_height,
       (SELECT f.fci_vyska_suka_cm FROM breed_fci_standard f WHERE f.breed_id=managed_breeds.id) AS standard_bitch_height,
       (SELECT f.fci_hmotnost_pes_kg FROM breed_fci_standard f WHERE f.breed_id=managed_breeds.id) AS standard_dog_weight,
@@ -913,7 +913,7 @@ export async function listPublishedBreedsForComparison(): Promise<BreedCompariso
   if (!database) return seedBreeds;
   const result = await database
     .prepare(
-      primaryProjection(`SELECT slug,name,image_url,fci_group,fci_section,fci_section_number,fci_standard_json,origin,(SELECT f.origin_countries_json FROM breed_public_facts f WHERE f.breed_id=managed_breeds.id) AS origin_countries_json,accent,size,weight,(SELECT c.values_json FROM breed_notion_controlled_values c WHERE c.breed_id=managed_breeds.id) AS controlled_values_json,lifespan,coat,energy,trainability,family,intro,good_for_json,consider_json FROM managed_breeds WHERE id IN (${canonicalBreedIdsForRuntime}) ORDER BY fci_group,name`),
+      primaryProjection(`SELECT slug,name,image_url,fci_group,fci_section,fci_section_number,fci_standard_json,origin,(SELECT f.origin_countries_json FROM breed_public_facts f WHERE f.breed_id=managed_breeds.id) AS origin_countries_json,accent,size,weight,(SELECT json_object('heightMinCm',f.height_min_cm,'heightMaxCm',f.height_max_cm,'weightMinKg',f.weight_min_kg,'weightMaxKg',f.weight_max_kg,'lifespanMinYears',f.lifespan_min_years,'lifespanMaxYears',f.lifespan_max_years) FROM breed_public_facts f WHERE f.breed_id=managed_breeds.id) AS controlled_values_json,lifespan,coat,energy,trainability,family,intro,good_for_json,consider_json FROM managed_breeds WHERE id IN (${canonicalBreedIdsForRuntime}) ORDER BY fci_group,name`),
     )
     .all<ComparisonRow>();
   return withAvailableBreedImages(
