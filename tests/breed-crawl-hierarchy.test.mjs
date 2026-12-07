@@ -58,7 +58,7 @@ test("atlas projection avoids full FCI and SEO blobs while retaining canonical i
   assert.match(store, /export type BreedAtlasCard\s*=\s*Pick<\s*ManagedBreedIndexItem\s*,/);
 });
 
-test("atlas SQL scalar FCI projections preserve measurement fallbacks without historic JSON", () => {
+test("atlas SQL reads canonical dimensions without historic fallback", () => {
   const store = readFileSync("lib/breed-store.ts", "utf8");
   const start = store.indexOf("export async function listPublishedCanonicalBreedAtlasCards");
   const part = store.slice(start, store.indexOf("export type BreedSitemapIndexItem", start));
@@ -81,8 +81,8 @@ test("atlas SQL scalar FCI projections preserve measurement fallbacks without hi
       "breed_id INTEGER PRIMARY KEY, fci_vyska_pes_cm TEXT, fci_vyska_suka_cm TEXT," +
       "fci_hmotnost_pes_kg TEXT, fci_hmotnost_suka_kg TEXT)");
     db.prepare("INSERT INTO breed_fci_standard VALUES (?,?,?,?,?)").run(1, "48–51", "45–48", "20–23", "17–20");
-    db.exec("CREATE TABLE breed_public_facts(breed_id INTEGER PRIMARY KEY,origin_countries_json TEXT)");
-    db.prepare("INSERT INTO breed_public_facts VALUES (?,?)").run(1,JSON.stringify(["Belgicko"]));
+    db.exec("CREATE TABLE breed_public_facts(breed_id INTEGER PRIMARY KEY,origin_countries_json TEXT,height_min_cm REAL,height_max_cm REAL,weight_min_kg REAL,weight_max_kg REAL,lifespan_min_years REAL,lifespan_max_years REAL)");
+    db.prepare("INSERT INTO breed_public_facts(breed_id,origin_countries_json,height_min_cm,height_max_cm,weight_min_kg,weight_max_kg) VALUES (?,?,30,50,22,36)").run(1,JSON.stringify(["Belgicko"]));
     db.exec("CREATE TABLE breed_notion_controlled_values(breed_id INTEGER PRIMARY KEY,values_json TEXT)");
     db.prepare("INSERT INTO breed_notion_controlled_values VALUES (?,?)").run(1, JSON.stringify({
       heightMinCm: 30, heightMaxCm: 50, weightMinKg: 22, weightMaxKg: 36,
@@ -114,7 +114,7 @@ test("atlas SQL scalar FCI projections preserve measurement fallbacks without hi
       }), {height:"30–50 cm", weight:"22–36 kg"});
       const corrupt = rows.find(row => row.slug === "breed-2");
       assert.equal(corrupt.standard_dog_height, null);
-      assert.deepEqual(visibleBreedDimensions(corrupt, {}), {height:"52–62 cm", weight:"25–30 kg"});
+      assert.deepEqual(visibleBreedDimensions(corrupt, {}), {height:"", weight:""});
       assert.equal(publicBreedMeasurement(corrupt.height, "height",
         combinedFciMeasurement([corrupt.standard_dog_height ?? undefined, corrupt.standard_bitch_height ?? undefined], "cm")), "52–62 cm");
       assert.equal(publicBreedMeasurement(corrupt.weight, "weight",
@@ -129,21 +129,21 @@ test("controlled dimensions supersede conflicting historical text independently"
   assert.deepEqual(visibleBreedDimensions({
     ...historical,
     controlled_values_json: JSON.stringify({heightMinCm:30,heightMaxCm:50,weightMinKg:22}),
-  }, {}), {height:"30–50 cm",weight:"28–35 kg"});
+  }, {}), {height:"30–50 cm",weight:""});
   const store = readFileSync("lib/breed-store.ts", "utf8");
   const comparison = store.slice(store.indexOf("export async function listPublishedBreedsForComparison"),
     store.indexOf("export async function getBreedOfTheDay"));
-  assert.match(comparison, /breed_notion_controlled_values/);
+  assert.match(comparison, /breed_public_facts/);
   assert.match(comparison, /const measurements = visibleBreedMeasurements\(row, standard\)/);
   assert.match(comparison, /lifespan: measurements\.lifespan/);
 });
 
-test("comparison prefers a synchronized lifespan without losing a valid legacy fallback", () => {
+test("comparison only renders complete canonical lifespan", () => {
   const row = {weight:"20–24 kg", lifespan:"10–12 rokov"};
   assert.equal(visibleBreedMeasurements({...row, controlled_values_json:JSON.stringify({
     lifespanMinYears:12, lifespanMaxYears:15,
   })}, {}).lifespan, "12–15 rokov");
   assert.equal(visibleBreedMeasurements({...row, controlled_values_json:JSON.stringify({
     lifespanMinYears:12,
-  })}, {}).lifespan, "10–12 rokov");
+  })}, {}).lifespan, "");
 });
