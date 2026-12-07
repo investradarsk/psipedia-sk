@@ -12,6 +12,9 @@ test("mobile menu height is viewport-aware and never feeds its own height into t
   assert.doesNotMatch(header, /Math\.ceil\(header\.getBoundingClientRect\(\)\.height\)/);
   assert.match(css, /100dvh - var\(--psipedia-mobile-menu-top/);
   assert.match(css, /safe-area-inset-bottom/);
+  assert.ok(nav.includes("data-article-reading-end"));
+  assert.ok(nav.includes("data-reading-hidden"));
+  assert.ok(css.includes('[data-reading-hidden="true"]:not(:focus-within)'));
 });
 
 test("shared mobile hero stays edge-to-edge without changing visual resolution or public search", () => {
