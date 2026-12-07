@@ -1213,12 +1213,12 @@ async function syncArticleBreeds(database:D1Database,articleId:number,breedIds:n
 /** Same final gate for publish, schedule and calendar reschedule.
  * Published and already-due scheduled content stays editable; no retroactive
  * duplicate block on ordinary repairs of an existing public article. */
-async function assertArticlePublicationV3(database:D1Database,input:Awaited<ReturnType<typeof normalizeInput>>,existing?:ManagedArticle){
+async function assertArticlePublicationV3(database:D1Database,input:Awaited<ReturnType<typeof normalizeInput>>,existing?:ManagedArticle,notionContentSync=false){
   if (input.status !== "published" && input.status !== "scheduled") return;
   // Do not block unrelated edits to legacy articles that are already public,
   // or to an unchanged schedule. New publication still needs a real excerpt.
   if (input.excerpt.length < 20 && !(existing?.status === input.status
-    && existing.excerpt.trim() === input.excerpt
+    && (notionContentSync || existing.excerpt.trim() === input.excerpt)
     && (input.status === "published" || existing.publishedAt === input.publishedAt))) {
     throw new Error("Na publikovanie musí mať perex aspoň 20 znakov.");
   }
@@ -1384,7 +1384,7 @@ export async function updateManagedArticle(
     && Date.parse(existing.publishedAt) <= Date.now();
   const input = await normalizeInput(payload, database, existing.authorProfileId, allowPastDueScheduledContentEdit,
     schedulingPrecondition?.keepEmptyContentUpdatedAt === true);
-  await assertArticlePublicationV3(database,input,existing);
+  await assertArticlePublicationV3(database,input,existing,editorEmail === "notion-sync@psipedia.sk");
   const topicIds = payload.topicIds === undefined ? undefined : await validateArticleTopicIds(database, payload.topicIds);
   // Give every successful update a version newer than the one read.
   const previousMillis = Date.parse(existing.updatedAt);
