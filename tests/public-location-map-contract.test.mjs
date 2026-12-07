@@ -31,6 +31,8 @@ test("PUBLIC-MAPS-1 reusable detail map reuses renderer, consent and MAP-UX coor
   assert.match(component, /!isApproximateMapItem\(selected\)/);
   assert.match(component, /Približná poloha/);
   assert.match(component, />\s*Navigovať\s*</);
+  assert.match(component, /\{directionsUrl \? \([\s\S]*?\) : placeUrl \? \(/);
+  assert.doesNotMatch(component, />\s*Otvoriť v Google Maps\s*</);
   assert.doesNotMatch(component, /fetch\(|\/api\/map|Geoapify|Places|Geocoder/i);
   assert.match(renderer, /let googleLoaderPromise/);
   assert.match(renderer, /script\[data-psipedia-google-maps\]/);
