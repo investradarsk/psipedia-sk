@@ -3488,7 +3488,8 @@ async function syncOneNotionPage(
         updatedAt: existing.updatedAt,
         // Guard the stored lifecycle as well as updated_at. Past-due scheduled
         // content edits must not turn into a reschedule or an accidental publish.
-        status: scopedPublishedEdit ? "published" : existing.status==="scheduled" ? "scheduled" : undefined,
+        status: existing.status==="scheduled" ? "scheduled" : undefined,
+        ...(scopedPublishedEdit ? { status: "published" as const } : {}),
         allowPastDueScheduledContentEdit: existing.status==="scheduled"&&effectiveArticleStatus(existing.status,existing.publishedAt)==="published",
         keepEmptyContentUpdatedAt: publishedPayload.contentUpdatedAt === null,
       });
