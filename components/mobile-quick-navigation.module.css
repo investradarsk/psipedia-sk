@@ -24,6 +24,10 @@
     backdrop-filter: blur(12px);
     font-family: var(--ps-font-body, system-ui, sans-serif);
   }
+  .bar[data-reading-hidden="true"]:not(:focus-within) {
+    visibility: hidden;
+    pointer-events: none;
+  }
   .bar[data-obscured="true"],
   :global(body:has(.cookie-consent, [aria-modal="true"], dialog[open])) .bar {
     visibility: hidden;
