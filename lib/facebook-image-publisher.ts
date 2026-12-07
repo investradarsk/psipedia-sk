@@ -412,7 +412,7 @@ Promise<{configured:boolean;due:number;claimed:number;published:number;uncertain
           await (await import("./admin-notifications.ts")).enqueueAdminNotificationEvent(db,{
             eventType:"facebook_image_failed",sourceType:"FACEBOOK_IMAGE",
             resourceType:"facebook_image",resourceRef:item.id,actorType:"AUTOMATION",
-            actorRef:"facebook-image-publisher",targetUrl:"/admin/facebook-images",
+            actorRef:"facebook-image-publisher",targetUrl:"/admin/facebook-obrazky",
             title:"Facebook publikovanie vyžaduje kontrolu",
             body:"Výsledok nie je potvrdený. Pred akýmkoľvek opakovaním over Facebook.",
             tag:"facebook-attention-"+item.id,
@@ -436,7 +436,7 @@ Promise<{configured:boolean;due:number;claimed:number;published:number;uncertain
         eventType:"facebook_image_published",sourceType:"FACEBOOK_IMAGE",
         resourceType:"facebook_image",resourceRef:item.id,
         actorType:"AUTOMATION",actorRef:"facebook-image-publisher",
-        targetUrl:"/admin/facebook-images",title:"Obrázok publikovaný na Facebooku",
+        targetUrl:"/admin/facebook-obrazky",title:"Obrázok publikovaný na Facebooku",
         body:"Facebook potvrdil úspešné publikovanie obrázka.",
         tag:"facebook-published-"+item.id,
         dedupeKey:"facebook/published/"+item.id,
