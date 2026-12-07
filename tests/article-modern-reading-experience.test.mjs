@@ -609,15 +609,15 @@ test("ARTICLE-READING-EDITORIAL-2 keeps original editor blocks and makes two-col
 test("ARTICLE-READING-COMPACT-3 reduces only prose and paragraph spacing without changing editorial blocks", () => {
   assert.match(
     styles,
-    /\.readingShell :global\(\.article-block-text\),\s*\.readingShell :global\(\.article-block-rich-content\)\s*\{\s*gap:\s*0\.7em;/,
+    /\.readingShell :global\(\.article-block-text\)\s*\{\s*gap:\s*var\(--ps-reading-paragraph-gap\);/,
   );
   assert.match(
     styles,
-    /\.readingShell :global\(\.article-prose \.article-intro\)\s*\{[^}]*gap:\s*9px;[^}]*margin-bottom:\s*20px;[^}]*line-height:\s*var\(--ps-reading-leading\);/s,
+    /\.readingShell :global\(\.article-prose \.article-intro\)\s*\{[^}]*gap:\s*var\(--ps-reading-paragraph-gap\);[^}]*margin-bottom:\s*var\(--ps-reading-paragraph-gap\);[^}]*line-height:\s*var\(--ps-reading-leading\);/s,
   );
   assert.match(
     styles,
-    /@media \(max-width: 767px\)[\s\S]*\.readingShell :global\(\.article-prose \.article-intro\)\s*\{[^}]*margin-bottom:\s*14px;[^}]*line-height:\s*var\(--ps-reading-leading\);/s,
+    /@media \(max-width: 767px\)[\s\S]*\.readingShell :global\(\.article-prose \.article-intro\)\s*\{[^}]*margin-bottom:\s*var\(--ps-reading-paragraph-gap\);[^}]*line-height:\s*var\(--ps-reading-leading\);/s,
   );
   assert.match(
     styles,
@@ -673,7 +673,7 @@ test("PUBLIC-MOBILE-GUTTER-1 keeps titles and prose aligned with the homepage mo
   assert.match(mobile, /\.articleLayout\s*\{[^}]*padding-inline:\s*0;/s);
   assert.match(mobile, /\.article-intro > p\)[\s\S]*?margin-inline:\s*0;/);
   assert.match(mobile, /\.readingShell :global\(\.article-blocks\)\s*\{\s*gap:\s*var\(--ps-reading-paragraph-gap\);/);
-  assert.match(mobile, /\.readingShell :global\(\.article-block-text\)\s*\{\s*gap:\s*0\.55em;/);
+  assert.match(mobile, /\.readingShell :global\(\.article-block-text\)\s*\{\s*gap:\s*var\(--ps-reading-paragraph-gap\);/);
   assert.match(
     mobile,
     /\.article-blocks h2\)\s*\{[^}]*margin-top:\s*0\.38em;[^}]*margin-bottom:\s*0;/s,
