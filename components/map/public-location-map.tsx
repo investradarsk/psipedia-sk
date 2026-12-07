@@ -221,7 +221,7 @@ export function PublicLocationMap({
             <MapConsentState
               testId="detail-map-consent-gate"
               alreadyGranted={consentGranted}
-              alternative="Adresa a odkazy na navigáciu sú dostupné aj bez nej."
+              alternative="Adresa a odkaz na Google Maps sú dostupné aj bez nej."
               onGrant={() => {
                 if (!consentGranted) setGoogleMapsConsent(true);
                 setConsentGranted(true);
@@ -244,16 +244,13 @@ export function PublicLocationMap({
 
         {selected ? (
           <div className={styles.actions} aria-label="Mapové odkazy">
-            {placeUrl ? (
-              <a href={placeUrl} target="_blank" rel="noreferrer">
-                {isApproximateMapItem(selected)
-                  ? "Otvoriť približnú polohu v Google Maps"
-                  : "Otvoriť v Google Maps"}
-              </a>
-            ) : null}
             {directionsUrl ? (
               <a href={directionsUrl} target="_blank" rel="noreferrer">
                 Navigovať
+              </a>
+            ) : placeUrl ? (
+              <a href={placeUrl} target="_blank" rel="noreferrer">
+                Otvoriť približnú polohu v Google Maps
               </a>
             ) : null}
           </div>

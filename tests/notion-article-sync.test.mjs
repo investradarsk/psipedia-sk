@@ -24,7 +24,7 @@ test("Ready Notion articles auto-flow into Psipedia as draft only", () => {
   assert.doesNotMatch(syncSource, /SEO skontrolované/);
 });
 
-test("only an explicit and complete Notion Perex clear on a linked draft writes an empty excerpt", () => {
+test("Notion imports short or empty complete perex values without inventing text", () => {
   const block = syncSource.slice(
     syncSource.indexOf('  const perex = richTextProperty(page, "Perex").trim();'),
     syncSource.indexOf("\n  const metadata = notionArticleMetadata(page, signedFields);"),
@@ -49,20 +49,20 @@ test("only an explicit and complete Notion Perex clear on a linked draft writes 
   assert.equal(project(input), "");
   assert.equal(project({ ...input, signedFields: null }), draft.excerpt);
   assert.equal(project({ ...input, signedFields: new Set(["socialCaption"]) }), draft.excerpt);
-  assert.equal(project({ ...input, existing: null, mapping: null, signedFields: null }), "Fallback from the body");
+  assert.equal(project({ ...input, existing: null, mapping: null, signedFields: null }), "");
   for (const status of ["published", "scheduled"]) {
-    assert.throws(() => project({ ...input, existing: { ...draft, status } }), /aspoň 20/);
+    assert.equal(project({ ...input, existing: { ...draft, status } }), "");
   }
-  assert.throws(() => project({ ...input, mapping: null }), /aspoň 20/);
-  assert.throws(() => project({ ...input, page: { Stav: "Publikované", Perex: blank } }), /aspoň 20/);
+  assert.equal(project({ ...input, mapping: null }), "");
+  assert.equal(project({ ...input, page: { Stav: "Publikované", Perex: blank } }), "");
   for (const property of [
     undefined,
     { ...blank, has_more: true },
     { ...blank, type: "title" },
-    { ...blank, rich_text: [{ plain_text: "Príliš krátky" }] },
   ]) {
-    assert.throws(() => project({ ...input, page: { ...input.page, Perex: property } }), /aspoň 20/);
+    assert.throws(() => project({ ...input, page: { ...input.page, Perex: property } }), /NOTION_ARTICLE_PROPERTY_INCOMPLETE/);
   }
+  assert.equal(project({ ...input, page: { ...input.page, Perex: { ...blank, rich_text: [{ plain_text: "Krátky" }] } } }), "Krátky");
   const valid = "Nový platný perex text";
   assert.equal(project({ ...input, page: { Stav: "Ready", Perex: { ...blank, rich_text: [{ plain_text: valid }] } } }), valid);
 });
@@ -125,7 +125,7 @@ test("published articles preserve identity and media while importing mapped SEO 
   assert.doesNotMatch(syncSource, /canonicalUrl: existing\.canonicalUrl/);
   assert.doesNotMatch(syncSource, /noindex: existing\.noindex/);
   assert.doesNotMatch(syncSource, /ogImageUrl: existing\.ogImage/);
-  assert.match(syncSource, /ARTICLE_ADMIN_REVISION_NOT_SYNCED/);
+  assert.doesNotMatch(syncSource, /ARTICLE_ADMIN_REVISION_NOT_SYNCED/);
 });
 
 test("Notion query automatically scans Ready articles in the exact data source", () => {
@@ -154,7 +154,8 @@ test("Ready sync requires an explicit send opt-in, even for a page returned by a
   assert.throws(() => validate({ state: "Na kontrolu", send: false }), /nie je v stave Ready/);
   assert.throws(() => validate({ state: "Ready", send: false }), /Odoslať na Psipedia/);
   assert.throws(() => validate({ state: "Ready" }), /Odoslať na Psipedia/);
-  assert.throws(() => validate({ state: "Draft", send: true }), /nie je v stave Ready/);
+  assert.doesNotThrow(() => validate({ state: "Draft", send: true }));
+  assert.throws(() => validate({ state: "Draft", send: false }), /Odoslať na Psipedia/);
 });
 
 test("retry is idempotent, protects non-drafts and preserves Admin-owned promo blocks", () => {
@@ -212,14 +213,19 @@ test("markerless Editorial Hub articles keep complete prose without importing ad
   assert.deepEqual(Array.from(select([intro, a, body, b, social, facebook, instagram])), [intro, a, body, b]);
   const instruction = { type: "callout", text: "Táto sekcia je zdrojom obsahu pre synchronizáciu do Psipedia.sk." };
   assert.deepEqual(Array.from(select([heading("Článok — draft"), instruction, intro, a, body, b])), [intro, a, body, b]);
-  assert.throws(() => select([intro, a]), /aspoň dva obsahové nadpisy/);
-  assert.throws(() => select([heading("Redakčné pokyny"), intro, a, b]), /bezpečný úvod/);
-  assert.throws(() => select([paragraph("krátky"), a, b]), /bezpečný úvod/);
+  assert.deepEqual(Array.from(select([intro, a])), [intro, a]);
+  assert.deepEqual(Array.from(select([heading("Redakčné pokyny"), intro, a, b])), []);
+  const short = paragraph("krátky");
+  assert.deepEqual(Array.from(select([short, a, b])), [short, a, b]);
+  assert.deepEqual(Array.from(select([a, body, b])), [a, body, b]);
+  assert.deepEqual(Array.from(select([short])), [short]);
+  assert.deepEqual(Array.from(select([])), []);
 });
 
-test("Notion retry cannot overwrite a manually edited or concurrently updated Admin draft", () => {
-  assert.match(syncSource, /if \(mapping && existing\.updatedBy !== SYNC_ACTOR[\s\S]{0,170}articleAuthorityCoversDifferences/);
-  assert.match(syncSource, /Prepojený koncept bol upravený v administrácii/);
+test("Changed Notion content can overwrite previous Admin revisions but not concurrent writes", () => {
+  const inbound = syncSource.slice(syncSource.indexOf("async function syncOneNotionPage("));
+  assert.doesNotMatch(inbound, /ADMIN_UNACKNOWLEDGED_EDITORIAL_REVISION|ARTICLE_ADMIN_REVISION_NOT_SYNCED|Prepojený koncept bol upravený v administrácii/);
+  assert.match(inbound, /adminTime > receiptTime\)\) \{\s*return "unchanged";/);
   assert.match(syncSource, /updateManagedArticle\(existing\.id, prepared\.payload, SYNC_ACTOR, existing, \{\s*updatedAt: existing\.updatedAt,\s*status: "draft",\s*keepEmptyContentUpdatedAt: prepared\.payload\.contentUpdatedAt === null,\s*\}\)/);
   assert.match(articleStoreSource, /WHERE id = \?/);
   assert.match(articleStoreSource, /AND \(\? IS NULL OR updated_at = \?\)/);
@@ -537,7 +543,7 @@ test("legacy Ready error retry only acknowledges identical published article con
   assert.match(syncSource, /ARTICLE_LEGACY_READY_IDENTITY_REVIEW_REQUIRED/);
   assert.match(syncSource, /decodeArticleSeoReceipt\(mapping\.content_hash\)\.hash !== contentHash/);
   assert.match(syncSource, /ARTICLE_LEGACY_READY_CONTENT_REVIEW_REQUIRED/);
-  assert.match(syncSource, /ADMIN_UNACKNOWLEDGED_EDITORIAL_REVISION/);
+  assert.doesNotMatch(syncSource.slice(syncSource.indexOf("async function syncOneNotionPage(")), /ADMIN_UNACKNOWLEDGED_EDITORIAL_REVISION/);
   assert.match(syncSource, /if \(legacyUnapprovedReady\) \{[\s\S]*?await updateNotionSyncState\(bindings, page\.id, \{/);
   assert.match(syncSource, /state: "Synchronizované", articleId: existing\.id, syncedAt: now/);
 });

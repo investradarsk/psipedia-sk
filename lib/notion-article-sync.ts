@@ -1079,8 +1079,7 @@ function isNotionSocialDraftSection(blocks: NotionBlock[], index: number): boole
   return isNotionOnlySocialDraftHeading(blockText(headingBlock), subsections);
 }
 
-// The Editorial Hub also contains complete, markerless articles. Accept them
-// only when the page clearly starts with article prose and has a real H2 outline.
+// Import free-form article content, with or without a legacy draft marker.
 // Never import editorial-only notes, SEO fields or Admin block manifests as prose.
 function selectNotionArticleBodyBlocks(blocks: NotionBlock[], hasPhotoCredit = false) {
   const markerIndex = blocks.findIndex((block) =>
@@ -1106,13 +1105,6 @@ function selectNotionArticleBodyBlocks(blocks: NotionBlock[], hasPhotoCredit = f
   }
   const selected = blocks.slice(from, until).filter((block) =>
     !isInternalArticleInstructionText(blockText(block)));
-  if (markerIndex < 0) {
-    const first = selected.find((block) => blockText(block).length > 0);
-    const headingCount = selected.filter((block) => block.type === "heading_2" && blockText(block)).length;
-    if (!first || first.type !== "paragraph" || blockText(first).length < 20 || headingCount < 2) {
-      throw new Error("Článok potrebuje nadpis „Článok — draft“ alebo bezpečný úvod a aspoň dva obsahové nadpisy H2.");
-    }
-  }
   return selected;
 }
 
@@ -1123,10 +1115,10 @@ function convertBodyBlocks(blocks: NotionBlock[], hasPhotoCredit = false) {
   let introRichText: EditorialRichTextDocument | null = null;
   const boundaries=selected.flatMap((block,index)=>block.type==="heading_3"&&blockText(block)==="Psipedia – koniec úvodu"?[index]:[]);
   const introBoundary=boundaries[0]??-1;
-  if(boundaries.length>1||introBoundary===0)throw Error("NOTION_ARTICLE_INTRO_BOUNDARY_INVALID");
-  if(introBoundary>0){
+  const validIntroBoundary = boundaries.length === 1 && introBoundary >= 0
+    && selected.slice(0,introBoundary).every(block=>block.type==="paragraph"&&!block.has_children);
+  if(validIntroBoundary && introBoundary>0){
     const paragraphs=selected.slice(0,introBoundary);
-    if(paragraphs.some(block=>block.type!=="paragraph"||block.has_children))throw Error("NOTION_ARTICLE_INTRO_BOUNDARY_INVALID");
     const content=paragraphs.flatMap(block=>notionRichTextDocument(blockRichText(block),"paragraph")?.content??[]);
     const version=content.some(node=>node.type==="paragraph"&&node.content.some(item=>item.type==="text"&&item.marks?.some(mark=>mark.type==="underline")))?EDITORIAL_RICH_TEXT_VERSION:EDITORIAL_RICH_TEXT_LEGACY_VERSION;
     introRichText={version,type:"doc",content};
@@ -1142,14 +1134,10 @@ function convertBodyBlocks(blocks: NotionBlock[], hasPhotoCredit = false) {
   };
 
   selected.forEach((block, index) => {
-    if(introBoundary>=0&&index<=introBoundary)return;
+    if(validIntroBoundary && index<=introBoundary)return;
+    if(boundaries.includes(index))return;
     const text = blockText(block);
     if (!text && block.type !== "divider" && block.type !== "image" && block.type !== "video" && block.type !== "embed" && block.type !== "table") return;
-
-    if (block.type === "heading_1") {
-      flushList();
-      return;
-    }
 
     if (block.type === "bulleted_list_item" || block.type === "numbered_list_item") {
       const type = block.type === "bulleted_list_item" ? "bullet-list" : "numbered-list";
@@ -1166,7 +1154,7 @@ function convertBodyBlocks(blocks: NotionBlock[], hasPhotoCredit = false) {
 
     if (block.type === "paragraph") {
       const richText = notionRichTextDocument(blockRichText(block), "paragraph");
-      if (!intro && text.length >= 20) {
+      if (!validIntroBoundary && !intro && articleBlocks.length === 0 && text) {
         intro = text;
         introRichText = richText;
         return;
@@ -1179,7 +1167,7 @@ function convertBodyBlocks(blocks: NotionBlock[], hasPhotoCredit = false) {
       });
       return;
     }
-    if (block.type === "heading_2") {
+    if (block.type === "heading_1" || block.type === "heading_2") {
       articleBlocks.push({ id: notionBlockId(block, index), type: "h2", text });
       return;
     }
@@ -1223,13 +1211,6 @@ function convertBodyBlocks(blocks: NotionBlock[], hasPhotoCredit = false) {
     if (table) articleBlocks.push(table);
   });
   flushList();
-
-  if (intro.length < 20) {
-    throw new Error("Synchronizovaná časť článku potrebuje úvodný odsek s aspoň 20 znakmi.");
-  }
-  if (!articleBlocks.length) {
-    throw new Error("Synchronizovaná časť článku neobsahuje žiadny podporovaný obsahový blok.");
-  }
 
   const manifest = parseAdminManifest(blocks);
   return {
@@ -1320,8 +1301,8 @@ function validateSyncGate(page: NotionPage, existingPublished = false) {
   // Canonical publication authorizes editorial edits regardless of whether
   // the Notion row still says "Na kontrolu". New publication still needs Ready.
   if (existingPublished || selectProperty(page, "Stav") === "Publikované") return;
-  if (selectProperty(page, "Stav") !== "Ready") {
-    throw new Error("Článok nie je v stave Ready na automatický prenos do adminu.");
+  if (selectProperty(page, "Stav") !== "Ready" && selectProperty(page, "Stav") !== "Draft") {
+    throw new Error("Článok nie je v stave Ready alebo Draft na automatický prenos do adminu.");
   }
   if (!checkboxProperty(page, "Odoslať na Psipedia")) {
     throw new Error("Automatický prenos článku nie je povolený (Odoslať na Psipedia).");
@@ -1377,6 +1358,10 @@ async function listReadyNotionPages(bindings: NotionSyncBindings) {
             or: [
               { and: [
                 { property: "Stav", select: { equals: "Ready" } },
+                { property: "Odoslať na Psipedia", checkbox: { equals: true } },
+              ] },
+              { and: [
+                { property: "Stav", select: { equals: "Draft" } },
                 { property: "Odoslať na Psipedia", checkbox: { equals: true } },
               ] },
               { property: "Stav", select: { equals: "Publikované" } },
@@ -3070,22 +3055,6 @@ function applyArticleAuthority(
   }
   return next;
 }
-/** Never treat an article-wide updatedAt as proof of a field-level winner.
- * A locally changed field may be overwritten only by an explicit Notion decision;
- * Admin ownership preserves the local value. Other differing fields fail closed.
- */
-function articleAuthorityCoversDifferences(
-  incoming:ManagedArticleInput,existing:ManagedArticle,
-  modes:Readonly<Record<string,NotionFieldMode>>,
-):boolean{
-  if(!Object.keys(modes).length)return false;
-  return ARTICLE_EDITABLE_AUTHORITY_FIELDS.every(key=>{
-    if(modes[key]==="admin"||modes[key]==="notion")return true;
-    return JSON.stringify(articleCurrentField(existing,key)??null)===
-      JSON.stringify(incoming[key]??null);
-  });
-}
-
 /** Preserve rich HEX styling when Notion changes unrelated fields.
  * If source text actually differs, require explicit review instead of erasing
  * native Psipedia formatting during a background inbound synchronization. */
@@ -3167,7 +3136,7 @@ async function syncOneNotionPage(
   if (mappedExisting?.status === "published" && signedFields?.size && !matchingPublished)
     throw new Error("NOTION_ARTICLE_IDENTITY_CONFLICT");
   // A verified edit to editorial content in Notion wins on that exact field,
-  // not on the entire article. Unsigned sweeps still respect revision protection.
+  // not on the entire article. Unsigned sweeps apply changed Notion revisions.
   const scopedPublishedEdit = mayApplyPublishedNotionEdit({
     published: mappedExisting?.status === "published",
     matchesIdentity: matchingPublished,
@@ -3178,32 +3147,10 @@ async function syncOneNotionPage(
   const legacyUnapprovedReady = !scopedPublishedEdit && selectProperty(page, "Stav") === "Ready"
     && !checkboxProperty(page, "Odoslať na Psipedia")
     && richTextProperty(page, "Sync chyba").includes("Prepojený článok už nie je Draft");
-  if(!scopedPublishedEdit&&staged&&mapping&&mappedExisting&&mappedExisting.updatedBy!==SYNC_ACTOR&&(!Number.isFinite(Date.parse(mapping.last_synced_at))||!Number.isFinite(Date.parse(mappedExisting.updatedAt))||Date.parse(mappedExisting.updatedAt)>Date.parse(mapping.last_synced_at))){
-    const freshBlocks=await getPageBlocks(bindings,page.id);
-    try {
-      await assertRestoredArticleProjection(database,bindings,mappedExisting,page,freshBlocks,previousSeo,previousReceipt?.promoIds);
-      const metadata = notionArticleMetadata(page, signedFields);
-      for (const [key, value] of Object.entries(metadata)) {
-        const current = key === "contentUpdatedAt"
-          ? mappedExisting.contentUpdatedAt?.slice(0, 10) ?? null
-          : mappedExisting[key as "imageCaption" | "showUpdated"] ?? null;
-        if (value !== current) throw new Error("NOTION_ARTICLE_PROJECTION_DIFFERS");
-      }
-    }
-    catch{throw Error("ADMIN_UNACKNOWLEDGED_EDITORIAL_REVISION");}
-    const hash=await notionArticlePageContentHash(page,freshBlocks,mappedExisting,previousSeo);
-    // Re-read remote identity/content and canonical revision before the receipt.
-    const latest=await notionRequest<NotionPage>(bindings,"/pages/"+encodeURIComponent(page.id));
-    const latestBlocks=await getPageBlocks(bindings,page.id);
-    if(latest.id!==page.id||latest.last_edited_time!==page.last_edited_time||JSON.stringify(latest.properties)!==JSON.stringify(page.properties)||
-      JSON.stringify(latestBlocks)!==JSON.stringify(freshBlocks))throw Error("ADMIN_UNACKNOWLEDGED_EDITORIAL_REVISION");
-    const now=new Date().toISOString();
-    const acknowledged=await database.prepare("UPDATE article_notion_sync SET content_hash=?,notion_last_edited_time=?,last_synced_at=?,updated_at=? WHERE notion_page_id=? AND article_id=? AND content_hash=? AND EXISTS(SELECT 1 FROM managed_articles WHERE id=? AND updated_at=? AND status=?) AND NOT EXISTS(SELECT 1 FROM article_notion_editorial_outbox WHERE article_id=?)")
-      .bind(encodeArticleSeoReceipt(hash,page,previousReceipt?.promoIds,articleTopicNames(mappedExisting)),page.last_edited_time??null,now,now,page.id,mappedExisting.id,mapping.content_hash,mappedExisting.id,mappedExisting.updatedAt,mappedExisting.status,mappedExisting.id).run();
-    if(acknowledged.meta?.changes!==1)throw Error("ADMIN_UNACKNOWLEDGED_EDITORIAL_REVISION");
-    await updateNotionSyncState(bindings,page.id,{state:"Synchronizované",articleId:mappedExisting.id,syncedAt:now});
-    return "unchanged";
-  }
+  // A prior Admin edit is not an inbound conflict. Notion editorial changes
+  // are authoritative; the actual write still checks the current D1 revision.
+  // Leave an explicitly withdrawn draft alone, rather than recording a failure.
+  if (mappedExisting?.status === "draft" && !checkboxProperty(page, "Odoslať na Psipedia")) return "unchanged";
   if (mappedExisting && signedFields && signedFields.size === 0) return "unchanged";
   // A past-due scheduled article is public but intentionally remains "scheduled"
   // in D1. Permit inbound editorial edits only for its verified published Notion
@@ -3303,18 +3250,16 @@ async function syncOneNotionPage(
   const perex = richTextProperty(page, "Perex").trim();
   const explicitPerexEdit = signedFields?.has("excerpt");
   const perexProperty = propertyRecord(page, "Perex");
-  const clearDraftPerex = explicitPerexEdit && mapping && existing?.status === "draft"
-    && selectProperty(page, "Stav") === "Ready"
-    && perexProperty?.type === "rich_text" && perexProperty.has_more !== true
-    && Array.isArray(perexProperty.rich_text) && perexProperty.rich_text.length === 0;
-  if (explicitPerexEdit && !clearDraftPerex && perex.length < 20) {
-    throw new Error("Perex v Notione musí mať aspoň 20 znakov.");
+  const completePerex = perexProperty?.type === "rich_text" && perexProperty.has_more !== true
+    && Array.isArray(perexProperty.rich_text);
+  if (explicitPerexEdit && !completePerex) {
+    throw new Error("NOTION_ARTICLE_PROPERTY_INCOMPLETE");
   }
   const inboundPayload = {
     ...sourcePayload,
     ...(inboundTopicIds!==undefined?{topicIds:inboundTopicIds}:{}),
-    excerpt: clearDraftPerex ? "" : explicitPerexEdit || !existing
-      ? (perex.length >= 20 ? perex : sourcePayload.excerpt)
+    excerpt: explicitPerexEdit || !existing
+      ? (completePerex ? perex : sourcePayload.excerpt)
       : existing.excerpt,
   };
   const metadata = notionArticleMetadata(page, signedFields);
@@ -3376,7 +3321,8 @@ async function syncOneNotionPage(
     if (existing.updatedBy !== SYNC_ACTOR
       && (!Number.isFinite(receiptTime) || !Number.isFinite(adminTime)
         || adminTime > receiptTime)) {
-      throw new Error("ADMIN_UNACKNOWLEDGED_EDITORIAL_REVISION");
+      // Receipt-only repair is not permission to overwrite or acknowledge a newer Admin edit.
+      return "unchanged";
     }
     await upsertMapping(database, page, existing.id, contentHash, now,previousReceipt?.promoIds,topicReceipt);
     await updateNotionSyncState(bindings, page.id, {
@@ -3387,15 +3333,13 @@ async function syncOneNotionPage(
 
   if (existing) {
     if (!signedFields && mapping && decodeArticleSeoReceipt(mapping.content_hash).hash === contentHash && inboundTopicIds===undefined) {
-      // Hash equality proves only that Notion did not change. It does NOT
-      // prove a newer human Admin edit was written back successfully.
-      // Keep the last-success receipt intact until the editor revision has
-      // an acknowledged writeback, rather than falsely marking "synced".
+      // No new Notion edit: do not overwrite or acknowledge a newer Admin
+      // revision. A subsequent Notion edit can flow in normally.
       const receiptTime = Date.parse(mapping.last_synced_at);
       const adminTime = Date.parse(existing.updatedAt);
       if (existing.updatedBy !== SYNC_ACTOR &&
         (!Number.isFinite(receiptTime) || !Number.isFinite(adminTime) || adminTime > receiptTime)) {
-        throw new Error("ADMIN_UNACKNOWLEDGED_EDITORIAL_REVISION");
+        return "unchanged";
       }
       if (selectProperty(page, "Sync stav") === "Synchronizované"
         && richTextProperty(page, "Psipedia ID") === String(existing.id)) {
@@ -3413,18 +3357,11 @@ async function syncOneNotionPage(
       return "unchanged";
     }
 
-    // A locally edited draft belongs to the editor, not to the next Notion sweep.
-    // Hash-only checks cannot detect admin edits after the previous import.
+    // A changed Notion revision can update editorial fields regardless of prior Admin edits.
     if (existing.status === "published" || dueScheduledPublishedMapping||stagedScheduled) {
       // The article remains public with its original URL, assets, topic
       // relations, author and moderation state. Only Notion editorial fields
       // (body, intro, title, excerpt, SEO and social caption) flow inbound.
-      if (mapping && existing.updatedBy !== SYNC_ACTOR
-        && (!Number.isFinite(Date.parse(mapping.last_synced_at))
-          || Date.parse(existing.updatedAt) > Date.parse(mapping.last_synced_at) + 2_000)
-        && !signedFields && !articleAuthorityCoversDifferences(inboundPayload,existing,articleModes)) {
-        throw new Error("ARTICLE_ADMIN_REVISION_NOT_SYNCED");
-      }
       const publishedPayload: ManagedArticleInput = {
         ...existing,
         ...basePayload,
@@ -3501,11 +3438,6 @@ async function syncOneNotionPage(
       });
       return "updated";
     }
-    // Drafts retain the existing Admin-authority conflict contract.
-    if (mapping && existing.updatedBy !== SYNC_ACTOR && !signedFields
-      && !articleAuthorityCoversDifferences(inboundPayload,existing,articleModes)) {
-      throw new Error("Prepojený koncept bol upravený v administrácii. Automatický sync ho neprepíše; zmeny treba zosúladiť ručne.");
-    }
     const preservedPayload: ManagedArticleInput = {
       ...basePayload,
       // The Notion parser supplies creation defaults for these Admin fields.
@@ -3562,8 +3494,8 @@ async function syncOneNotionPage(
     return "updated";
   }
 
-  if (selectProperty(page, "Stav") !== "Ready" || !checkboxProperty(page, "Odoslať na Psipedia")) {
-    throw new Error("ARTICLE_CREATE_REQUIRES_READY");
+  if ((selectProperty(page, "Stav") !== "Ready" && selectProperty(page, "Stav") !== "Draft") || !checkboxProperty(page, "Odoslať na Psipedia")) {
+    throw new Error("ARTICLE_CREATE_REQUIRES_READY_OR_DRAFT");
   }
   if(staged){
     const similarity=await findSimilarArticles(database,basePayload).catch(()=>null);
@@ -3636,6 +3568,8 @@ export async function runNotionArticleSyncSweep(args: {
           sourceId:args.bindings.NOTION_ARTICLES_DATA_SOURCE_ID!,limit:20,
           filter:{or:[
             {and:[{property:"Stav",select:{equals:"Ready"}},
+              {property:"Odoslať na Psipedia",checkbox:{equals:true}}]},
+            {and:[{property:"Stav",select:{equals:"Draft"}},
               {property:"Odoslať na Psipedia",checkbox:{equals:true}}]},
             {property:"Stav",select:{equals:"Publikované"}},
             {property:"Stav",select:{equals:"Na kontrolu"}},

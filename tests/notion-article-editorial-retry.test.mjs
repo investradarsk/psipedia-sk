@@ -323,7 +323,7 @@ for (const status of ["draft", "published"]) {
     const pageId = h.notion.id;
     h.notion.parent = { type: "data_source_id", data_source_id: "synthetic-articles" };
     h.notion.properties.Stav.select.name = status === "published" ? "Publikované" : "Ready";
-    h.notion.properties.Perex = { id: "opaque-perex", ...(status === "published" ? { type: "rich_text" } : {}), rich_text: rich("Samostatný redakčný perex článku.") };
+    h.notion.properties.Perex = { id: "opaque-perex", type: "rich_text", rich_text: rich("Samostatný redakčný perex článku.") };
     h.notion.properties["Meta description"].id = "opaque-seo";
     h.notion.properties["Prepojené plemená"] = {
       id: "opaque-breeds",
@@ -392,8 +392,8 @@ for (const status of ["draft", "published"]) {
     assert.equal(stored.intro, "Úvod článku má teraz úplne iný obsah ako publikovaný perex.");
     assertUntouched();
     h.notion.properties.Perex.rich_text = rich("");
-    assert.equal((await send("opaque-perex")).failed, 1);
-    assert.equal(stored.excerpt, "Samostatný redakčný perex článku.");
+    assert.equal((await send("opaque-perex")).updated, 1);
+    assert.equal(stored.excerpt, "");
     assert.equal(stored.imageKey, local.imageKey);
     assert.deepEqual(stored.relatedBreedIds, [160]);
     assert.equal(h.calls.some(([method, sql]) =>
