@@ -68,7 +68,7 @@ test.describe("PUBLIC-MAPS-1 canonical detail maps", () => {
 
     const google = map.getByRole("link", { name: "Otvoriť v Google Maps" });
     const navigate = map.getByRole("link", { name: "Navigovať" });
-    await expect(google).toHaveAttribute("href", /query=48\.306%2C18\.086/);
+    await expect(google).toHaveCount(0);
     await expect(navigate).toHaveAttribute("href", /destination=48\.306%2C18\.086/);
     expect(apiMapRequests).toEqual([]);
     await expect(page.locator("script[data-psipedia-google-maps]")).toHaveCount(0);
