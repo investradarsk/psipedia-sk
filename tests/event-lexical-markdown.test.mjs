@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { renderEventMarkdown } from "../lib/event-markdown.ts";
 import {
   editorialToEventMarkdown, eventMarkdownToEditorial,
 } from "../lib/event-lexical-markdown.ts";
@@ -50,4 +51,32 @@ test("Lexical changes continue to be saved as Markdown strings without API migra
 
 test("huge source is never silently truncated during a Lexical conversion", () => {
   assert.equal(eventMarkdownToEditorial("x".repeat(20_001)), null);
+});
+
+const nitradogDate = "20. decembra je kvalifikačná výstava na Crufts 2027.";
+
+test("NITRADOG's Slovak date retains its day in a public paragraph", () => {
+  const [node] = renderEventMarkdown(nitradogDate);
+  assert.equal(node.type, "p");
+  assert.equal(node.props.children, nitradogDate);
+});
+
+test("date-like prose does not swallow adjacent ordered or bullet lists", () => {
+  const source = "1. Príchod\n2. Štart\n" + nitradogDate + "\n- Doklady\n- Očkovanie";
+  const blocks = renderEventMarkdown(source);
+  assert.deepEqual(blocks.map((block) => block.type), ["ol", "p", "ul"]);
+  assert.deepEqual(blocks[0].props.children.map((item) => item.props.children), ["Príchod", "Štart"]);
+  assert.equal(blocks[1].props.children, nitradogDate);
+  for (const source of ["20. Doklady", "20. decembrová kontrola", "1. 20. decembra"]) {
+    assert.equal(renderEventMarkdown(source)[0].type, "ol");
+  }
+  assert.equal(renderEventMarkdown("1. mája je štart.")[0].type, "p");
+});
+
+test("visual editor round-trips the date as prose and retains genuine list blocks", () => {
+  const source = "1. Príchod\n2. Štart\n\n" + nitradogDate + "\n\n- Doklady\n- Očkovanie";
+  const doc = eventMarkdownToEditorial(source);
+  assert.ok(doc);
+  assert.deepEqual(doc.content.map((block) => block.type), ["orderedList", "paragraph", "bulletList"]);
+  assert.equal(editorialToEventMarkdown(doc), source);
 });

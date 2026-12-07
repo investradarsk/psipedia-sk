@@ -43,11 +43,18 @@ const eventLocationKey = (value: string) =>
   value.trim().replace(/\s+/g, " ").toLocaleLowerCase("sk");
 
 /** Ignore a trailing labeled coordinate pair for comparisons, not display. */
+const comparableEventAddress = (address: string) =>
+  address.replace(/\s*\(GPS:\s*[+-]?\d{1,2}(?:\.\d+)?\s*,\s*[+-]?\d{1,3}(?:\.\d+)?\s*\)\s*$/iu, "");
+
 export function publicEventAddressHasPart(address: string, value: string) {
   const part = eventLocationKey(value);
   if (!part) return false;
-  const comparable = address.replace(/\s*\(GPS:\s*[+-]?\d{1,2}(?:\.\d+)?\s*,\s*[+-]?\d{1,3}(?:\.\d+)?\s*\)\s*$/iu, "");
-  return comparable.split(",").some((component) => eventLocationKey(component) === part);
+  return comparableEventAddress(address).split(",").some((component) => eventLocationKey(component) === part);
+}
+
+/** Only a city, not a venue, can match an address component prefixed with a postal code. */
+export function publicEventAddressHasCity(address: string, city: string) {
+  return publicEventAddressHasPart(address, city) || publicServiceAddressHasCity(comparableEventAddress(address), city);
 }
 
 /** Compare a full city component, optionally preceded by a Slovak postal code. */
@@ -76,7 +83,7 @@ export function publicEventLocationLines(event: {
   return [...new Set([
     publicEventAddressHasPart(address, venue) ? "" : venue,
     address,
-    publicEventAddressHasPart(address, city) ? "" : city,
+    publicEventAddressHasCity(address, city) ? "" : city,
     region,
   ].filter(Boolean))];
 }

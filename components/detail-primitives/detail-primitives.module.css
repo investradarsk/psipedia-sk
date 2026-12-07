@@ -1208,9 +1208,11 @@
   }
 }
 
-/* One Help profile hero: identical geometry for organizations, adoptions,
-   lost/found and other Help cases. Directory, events and breeds are unaffected. */
+/* One public profile hero: identical geometry for services, events, organizations,
+   adoptions, lost/found and other Help cases. Breed portraits remain independent. */
 .hero:is(
+    [data-public-detail-hero="directory"],
+    [data-public-detail-hero="event"],
     [data-public-detail-hero="help"],
     [data-public-detail-hero="adoption"],
     [data-public-detail-hero="lost-found"],
@@ -1219,8 +1221,12 @@
   .heroFrame {
   align-items: start;
   grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+  gap: clamp(14px, 2vw, 22px);
+  padding: clamp(14px, 1.7vw, 20px);
 }
 .hero:is(
+    [data-public-detail-hero="directory"],
+    [data-public-detail-hero="event"],
     [data-public-detail-hero="help"],
     [data-public-detail-hero="adoption"],
     [data-public-detail-hero="lost-found"],
@@ -1230,6 +1236,8 @@
   align-self: start;
 }
 .hero:is(
+    [data-public-detail-hero="directory"],
+    [data-public-detail-hero="event"],
     [data-public-detail-hero="help"],
     [data-public-detail-hero="adoption"],
     [data-public-detail-hero="lost-found"],
@@ -1237,10 +1245,16 @@
   )
   .heroMedia {
   align-self: start;
+  justify-self: stretch;
+  width: 100%;
+  height: auto;
+  max-width: none;
   aspect-ratio: 4 / 3;
   max-height: 390px;
 }
 .hero:is(
+    [data-public-detail-hero="directory"],
+    [data-public-detail-hero="event"],
     [data-public-detail-hero="help"],
     [data-public-detail-hero="adoption"],
     [data-public-detail-hero="lost-found"],
@@ -1254,6 +1268,8 @@
   background: var(--sage-light, #edf3e9);
 }
 .hero:is(
+    [data-public-detail-hero="directory"],
+    [data-public-detail-hero="event"],
     [data-public-detail-hero="help"],
     [data-public-detail-hero="adoption"],
     [data-public-detail-hero="lost-found"],
@@ -1262,6 +1278,8 @@
   .heroMedia
   [data-image-display="natural"],
 .hero:is(
+    [data-public-detail-hero="directory"],
+    [data-public-detail-hero="event"],
     [data-public-detail-hero="help"],
     [data-public-detail-hero="adoption"],
     [data-public-detail-hero="lost-found"],
@@ -1273,6 +1291,8 @@
   max-height: 390px;
 }
 .hero:is(
+    [data-public-detail-hero="directory"],
+    [data-public-detail-hero="event"],
     [data-public-detail-hero="help"],
     [data-public-detail-hero="adoption"],
     [data-public-detail-hero="lost-found"],
@@ -1288,6 +1308,8 @@
 }
 @media (max-width: 800px) {
   .hero:is(
+      [data-public-detail-hero="directory"],
+      [data-public-detail-hero="event"],
       [data-public-detail-hero="help"],
       [data-public-detail-hero="adoption"],
       [data-public-detail-hero="lost-found"],
@@ -1295,8 +1317,12 @@
     )
     .heroFrame {
     grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+    padding: 14px;
   }
   .hero:is(
+      [data-public-detail-hero="directory"],
+      [data-public-detail-hero="event"],
       [data-public-detail-hero="help"],
       [data-public-detail-hero="adoption"],
       [data-public-detail-hero="lost-found"],
@@ -1304,6 +1330,8 @@
     )
     .heroMedia,
   .hero:is(
+      [data-public-detail-hero="directory"],
+      [data-public-detail-hero="event"],
       [data-public-detail-hero="help"],
       [data-public-detail-hero="adoption"],
       [data-public-detail-hero="lost-found"],
@@ -1311,9 +1339,12 @@
     )
     .heroMedia:has([data-image-display="natural"]) {
     grid-row: 1;
+    aspect-ratio: 16 / 10;
     max-height: 300px;
   }
   .hero:is(
+      [data-public-detail-hero="directory"],
+      [data-public-detail-hero="event"],
       [data-public-detail-hero="help"],
       [data-public-detail-hero="adoption"],
       [data-public-detail-hero="lost-found"],
@@ -1322,6 +1353,8 @@
     .heroMedia
     [data-image-display="natural"],
   .hero:is(
+      [data-public-detail-hero="directory"],
+      [data-public-detail-hero="event"],
       [data-public-detail-hero="help"],
       [data-public-detail-hero="adoption"],
       [data-public-detail-hero="lost-found"],
@@ -1333,6 +1366,8 @@
     max-height: 300px;
   }
   .hero:is(
+      [data-public-detail-hero="directory"],
+      [data-public-detail-hero="event"],
       [data-public-detail-hero="help"],
       [data-public-detail-hero="adoption"],
       [data-public-detail-hero="lost-found"],
@@ -1351,60 +1386,6 @@
 .hero[data-public-detail-hero="breed"] .heroCopy,
 .hero[data-public-detail-hero="breed"] .heroMedia {
   align-self: start;
-}
-
-/* Preserve the aspect ratio of natural directory photos on desktop. */
-.hero[data-public-detail-hero="directory"]
-  .heroFrame[data-media-presentation="compact"]:has([data-image-display="natural"]) {
-  grid-template-columns: minmax(0, 1fr) minmax(220px, 340px);
-}
-.hero[data-public-detail-hero="directory"]
-  .heroFrame[data-media-presentation="compact"]
-  .heroMedia:has([data-image-display="natural"]) {
-  max-width: 340px;
-  max-height: none;
-  aspect-ratio: auto;
-  background: transparent;
-}
-.hero[data-public-detail-hero="directory"]
-  .heroFrame[data-media-presentation="compact"]
-  .heroMedia
-  [data-image-display="natural"] {
-  height: auto;
-}
-.hero[data-public-detail-hero="directory"]
-  .heroFrame[data-media-presentation="compact"]
-  .heroMedia
-  [data-image-display="natural"]
-  img {
-  width: 100%;
-  max-height: 340px;
-}
-@media (max-width: 800px) {
-  .hero[data-public-detail-hero="directory"]
-    .heroFrame[data-media-presentation="compact"]:has([data-image-display="natural"]) {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .hero:is([data-public-detail-hero="directory"], [data-public-detail-hero="organization"])
-    .heroFrame[data-media-presentation="compact"]
-    .heroMedia:has([data-image-display="natural"]) {
-    height: auto;
-    justify-self: center;
-  }
-  .hero:is([data-public-detail-hero="directory"], [data-public-detail-hero="organization"])
-    .heroFrame[data-media-presentation="compact"]
-    .heroMedia
-    [data-image-display="natural"] {
-    height: auto;
-  }
-  .hero:is([data-public-detail-hero="directory"], [data-public-detail-hero="organization"])
-    .heroFrame[data-media-presentation="compact"]
-    .heroMedia
-    [data-image-display="natural"]
-    img {
-    width: auto;
-    max-height: 240px;
-  }
 }
 
 /* Contact details must remain readable across directory, adoption and Help profiles. */
@@ -1491,4 +1472,104 @@
 .socialLinks > span {
   min-width: 0;
   max-width: 100%;
+}
+
+/* Unified profile contract: one title scale, media frame, action rhythm and
+   responsive gutter for all six public detail families. Data and image modes
+   remain owned by their original components. */
+.hero:not([data-public-detail-hero="breed"]) .heroFrame[data-has-media="false"] {
+  grid-template-columns: minmax(0, 1fr);
+}
+.hero:not([data-public-detail-hero="breed"]) .heroCopy h1 {
+  margin-block: 10px 8px;
+  font: 500 clamp(1.85rem, 3.15vw, 3rem)/1.12 var(--ps-font-heading, Georgia, serif);
+  letter-spacing: -0.035em;
+}
+.hero:not([data-public-detail-hero="breed"]) .heroCopy h1[data-long-title] {
+  font-size: clamp(1.7rem, 2.45vw, 2.35rem);
+  line-height: 1.19;
+  letter-spacing: -0.025em;
+}
+.hero:not([data-public-detail-hero="breed"]) .heroMedia:has([data-image-display="natural"]) {
+  aspect-ratio: auto;
+  height: auto;
+}
+.hero:not([data-public-detail-hero="breed"]) .heroMedia [data-image-display="natural"] {
+  width: 100%;
+  height: auto;
+}
+.hero:not([data-public-detail-hero="breed"]) .heroMedia [data-image-display="natural"] img {
+  width: auto;
+  height: auto;
+  max-width: 100%;
+  object-fit: contain;
+}
+.hero:not([data-public-detail-hero="breed"]) .heroActions {
+  margin-top: 12px;
+  gap: 8px;
+}
+.hero:not([data-public-detail-hero="breed"]) .heroActions :is(.primaryAction, .secondaryAction) {
+  min-height: 44px;
+  padding: 10px 14px;
+  font-size: var(--ps-type-compact, .875rem);
+  white-space: normal;
+}
+@media (max-width: 800px) {
+  .hero:not([data-public-detail-hero="breed"]) .shell {
+    width: min(100% - 24px, 520px);
+  }
+  .hero:not([data-public-detail-hero="breed"]) .heroCopy h1 {
+    font-size: clamp(1.9rem, 7vw, 2.7rem);
+  }
+  .hero:not([data-public-detail-hero="breed"]) .heroCopy h1[data-long-title] {
+    font-size: clamp(1.65rem, 6vw, 2.15rem);
+  }
+  .hero:not([data-public-detail-hero="breed"]) .heroFrame[data-has-media="false"] .heroCopy {
+    grid-row: auto;
+  }
+  .hero:not([data-public-detail-hero="breed"]) .heroActions {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 100px), 1fr));
+  }
+  .hero:not([data-public-detail-hero="breed"]) .heroActions > :first-child {
+    grid-column: auto;
+  }
+  .hero:not([data-public-detail-hero="breed"]) .heroActions:has(> :only-child) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .hero:not([data-public-detail-hero="breed"]) .heroActions:has(> :nth-child(2):last-child) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .hero:not([data-public-detail-hero="breed"]) .heroActions :is(.primaryAction, .secondaryAction) {
+    width: 100%;
+    min-width: 0;
+    padding: 8px 6px;
+  }
+  .publicDetailInline > .flowGrid {
+    gap: 12px;
+  }
+}
+
+/* Do not inherit compact-logo wrapper dimensions when rendering the shared
+   full-width profile media slot. Keep each ImageDisplay crop mode intact. */
+.hero:not([data-public-detail-hero="breed"]) .heroFrame .heroMedia {
+  display: grid;
+  place-items: stretch;
+  align-content: stretch;
+  border-radius: var(--ps-radius-media);
+}
+.hero:not([data-public-detail-hero="breed"]) .heroFrame .heroMedia:has([data-image-display="natural"]) > :first-child {
+  min-height: 0;
+  height: auto;
+}
+.publicDetailShell .section h2,
+.publicDetailShell .card h2 {
+  margin: 0 0 10px;
+  font: 600 var(--ps-type-card-heading, 1rem)/1.4 var(--ps-font-body);
+  color: var(--coral-dark);
+  letter-spacing: normal;
+  text-transform: none;
+}
+.publicDetailShell .section {
+  padding: var(--ps-reading-card-padding, 16px);
 }

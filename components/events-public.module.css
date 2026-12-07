@@ -3494,26 +3494,8 @@
 
 /* Detail primitives and location map retain their shared layout and renderer.
    The event root alone consumes these local visual overrides. */
-.detailPage {
-  --detail-ink: var(--ink);
-  --detail-muted: var(--ink-2);
-  --detail-green: var(--forest);
-  --detail-border: var(--ps-border-soft);
-  --detail-surface: var(--paper);
-  --detail-radius: var(--ps-radius-card);
-  --ps-detail-photo-radius: var(--ps-radius-media);
-  background: var(--cream);
-}
-.detailPage :global([data-event-detail-header] h1),
-.detailPage :global([data-public-detail-main] h2),
-.detailPage :global([data-testid="public-location-map"] h2) {
-  font-family: var(--ps-font-heading);
-  font-weight: 500;
-}
-.detailPage :global([data-event-facts] > div) {
-  border-radius: var(--ps-radius-control);
-  background: var(--paper);
-}
+/* Detail presentation inherits the public profile tokens. Keep event-specific
+   status, calendar and registration styling local. */
 .detailPage :global([data-event-facts] dt),
 .detailPage :global([data-event-facts] dd),
 .detailPage :global([data-detail-state]),

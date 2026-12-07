@@ -95,7 +95,7 @@ test("7/7 – breed public/FCI source is inspectable with unchanged values and c
   const receipt = resolvePublicBreedFactsWithSources(legacy,numeric,{height:fci.source});
   assert.equal(receipt.facts.height,"54–61 cm");
   assert.equal(receipt.sources.height,"controlled");
-  assert.equal(receipt.sources.weight,"legacy");
+  assert.equal(receipt.sources.weight,"none");
   assert.deepEqual(receipt.facts,resolvePublicBreedFacts(legacy,numeric));
   assert.equal(legacy.height,"53–60 cm");
 });

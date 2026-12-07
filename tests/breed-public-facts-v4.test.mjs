@@ -33,7 +33,7 @@ test("new Admin fields take precedence over old textual descriptions, without ch
   assert.equal(JSON.stringify({legacy,values}),before,"public read must not mutate persistent values");
 });
 
-test("partial controlled values never make a known historic public fact disappear",()=>{
+test("partial controlled dimensions never display historical prose",()=>{
   const result=resolvePublicBreedFacts(legacy,{
     heightMinCm:52,heightMaxCm:null,weightMinKg:22,
     weightMaxKg:200,lifespanMinYears:null,lifespanMaxYears:null,
@@ -42,9 +42,9 @@ test("partial controlled values never make a known historic public fact disappea
   });
   assert.equal(result.origin,legacy.origin);
   assert.equal(result.size,legacy.size);
-  assert.equal(result.height,legacy.height);
-  assert.equal(result.weight,legacy.weight);
-  assert.equal(result.lifespan,legacy.lifespan);
+  assert.equal(result.height,"");
+  assert.equal(result.weight,"");
+  assert.equal(result.lifespan,"");
   assert.equal(result.coatTypes,"");
   assert.equal(result.useTypes,"");
 });
@@ -54,7 +54,7 @@ test("no Notion fetch, auto-seed, writes or schema mutation in public rendering"
   const helper=read("lib/breed-public-controlled.ts");
   const publicProfile=read("app/plemena/[slug]/page.tsx");
   const reference=read("app/plemena/[slug]/fci-standard/page.tsx");
-  assert.match(helper,/SELECT values_json FROM breed_notion_controlled_values/);
+  assert.match(helper,/FROM managed_breeds b LEFT JOIN breed_public_facts/);
   assert.doesNotMatch(helper,/INSERT|UPDATE|DELETE|notionRequest|getBreedControlledState/);
   assert.match(publicProfile,/readPublicBreedControlledValues\(managedBreed\.id\)/);
   assert.match(reference,/readPublicBreedControlledValues\(managed\.id\)/);
@@ -68,8 +68,8 @@ test("Admin and public use identical fact values with visible source provenance"
   const original=JSON.stringify(legacy);
   const fallback=resolvePublicBreedFactsWithSources(legacy,{heightMinCm:55,heightMaxCm:null,originCountries:[]});
   assert.deepEqual(fallback.facts,resolvePublicBreedFacts(legacy,{heightMinCm:55,heightMaxCm:null,originCountries:[]}));
-  assert.equal(fallback.facts.height,"55–65 cm");
-  assert.equal(fallback.sources.height,"legacy");
+  assert.equal(fallback.facts.height,"");
+  assert.equal(fallback.sources.height,"none");
   assert.equal(fallback.sources.origin,"legacy");
   assert.equal(fallback.sources.coatTypes,"none");
   const controlled=resolvePublicBreedFactsWithSources(legacy,
@@ -79,16 +79,16 @@ test("Admin and public use identical fact values with visible source provenance"
   assert.equal(JSON.stringify(legacy),original,"the provenance resolver must never write history");
 });
 
-test("FCI fallback is identified distinctly from legacy prose and cannot override valid Admin choices",()=>{
+test("FCI standard remains separate and cannot supply missing public numeric values",()=>{
   const base={...legacy,height:"60–65 cm",weight:"28–36 kg"};
   const fci=resolvePublicBreedFactsWithSources(base,{}, {height:"fci",weight:"fci"});
-  assert.equal(fci.sources.height,"fci");
-  assert.equal(fci.sources.weight,"fci");
+  assert.equal(fci.sources.height,"none");
+  assert.equal(fci.sources.weight,"none");
   const selected=resolvePublicBreedFactsWithSources(base,
     {heightMinCm:57,heightMaxCm:64},{height:"fci",weight:"fci"});
   assert.equal(selected.facts.height,"57–64 cm");
   assert.equal(selected.sources.height,"controlled");
-  assert.equal(selected.sources.weight,"fci");
+  assert.equal(selected.sources.weight,"none");
 });
 
 test("public FCI fallback and Admin provenance use one measured-value resolver",()=>{
