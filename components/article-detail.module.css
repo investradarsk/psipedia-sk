@@ -1,6 +1,5 @@
 .modernArticle {
-  /* Keep the article's shared prose measure aligned with its 800px editorial grid. */
-  --ps-reading-measure: 800px;
+  /* Use the canonical public reading measure for the editorial grid. */
   --article-reading-width: min(800px, var(--ps-reading-measure));
   --article-sidebar-width: 290px;
   --article-layout-gap: clamp(20px, 2vw, 30px);
@@ -248,8 +247,8 @@
 }
 
 .readingShell :global(.article-prose .article-intro) {
-  gap: 9px;
-  margin-bottom: 20px;
+  gap: var(--ps-reading-paragraph-gap);
+  margin-bottom: var(--ps-reading-paragraph-gap);
   color: inherit;
   font-size: 1em;
   line-height: var(--ps-reading-leading);
@@ -413,7 +412,9 @@
   margin-inline: 0;
 }
 
-.readingShell :global(.article-block-text),
+.readingShell :global(.article-block-text) {
+  gap: var(--ps-reading-paragraph-gap);
+}
 .readingShell :global(.article-block-rich-content) {
   gap: 0.7em;
 }
@@ -857,8 +858,8 @@
   }
 
   .readingShell :global(.article-prose .article-intro) {
-    gap: 7px;
-    margin-bottom: 14px;
+    gap: var(--ps-reading-paragraph-gap);
+    margin-bottom: var(--ps-reading-paragraph-gap);
     font-size: 1em;
     line-height: var(--ps-reading-leading);
   }
@@ -868,7 +869,7 @@
   }
 
   .readingShell :global(.article-block-text) {
-    gap: 0.55em;
+    gap: var(--ps-reading-paragraph-gap);
   }
 
   /* The canonical mobile shell is now wide enough for ordinary prose.
@@ -1108,17 +1109,17 @@
   min-width: 0;
 }
 
-/* Increase mobile article body and lead text by 5%; keep desktop and sidebar unchanged. */
+/* Shared responsive reading scale; sidebar and controls retain their own sizes. */
 .modernArticle .readingShell {
-  --ps-reading-size: calc(var(--ps-type-article-mobile, 0.84375rem) * 1.05);
-  --ps-reading-lead-size: calc(var(--ps-type-article-lead-mobile, 0.9rem) * 1.05);
+  --ps-reading-size: var(--ps-type-article-mobile, 1.0625rem);
+  --ps-reading-lead-size: var(--ps-type-article-lead-mobile, 1.125rem);
 }
 
 /* Desktop keeps its separate reading scale. */
 @media (min-width: 801px) {
   .modernArticle .readingShell {
-    --ps-reading-size: var(--ps-type-article-desktop, 1.06875rem);
-    --ps-reading-lead-size: var(--ps-type-article-lead-desktop, 1.125rem);
+    --ps-reading-size: var(--ps-type-article-desktop, 1.125rem);
+    --ps-reading-lead-size: var(--ps-type-article-lead-desktop, 1.1875rem);
     --ps-reading-leading: 1.7;
   }
 }
