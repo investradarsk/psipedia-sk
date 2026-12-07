@@ -194,6 +194,16 @@ test("editor-authored related blocks stay in body flow while sources remain at t
   assert.ok(body < sources);
   assert.match(blocks, /article-block-related/);
 });
+test("a related article is a distinct recommendation with an accessible text link", () => {
+  const relatedCard = styles.match(/\.readingShell :global\(\.article-block-related\) \{([^}]*background:[^}]*)\}/s)?.[1];
+  assert.ok(relatedCard, "related article must have its own styled card");
+  assert.match(relatedCard, /border-inline-start:\s*4px solid/);
+  assert.match(relatedCard, /border-radius:\s*var\(--ps-radius-card\)/);
+  assert.match(relatedCard, /background:\s*#[0-9a-f]{6};/i);
+  assert.match(styles, /\.article-block-related > a\)\s*\{[^}]*min-height:\s*44px;[^}]*text-decoration:\s*none;/s);
+  assert.match(styles, /\.article-block-related > a > strong\)\s*\{[^}]*text-decoration:\s*underline;/s);
+  assert.match(styles, /\.article-block-related > a:focus-visible\)\s*\{[^}]*outline:\s*2px solid/s);
+});
 test("article header follows compact editorial hierarchy and aligns with the reading grid", () => {
   const kicker = indexOfOrFail(detail, "className={styles.kicker}", "category kicker is missing");
   const title = indexOfOrFail(detail, "<h1>{article.title}</h1>", "headline is missing");

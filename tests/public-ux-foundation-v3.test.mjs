@@ -12,9 +12,6 @@ test("mobile menu height is viewport-aware and never feeds its own height into t
   assert.doesNotMatch(header, /Math\.ceil\(header\.getBoundingClientRect\(\)\.height\)/);
   assert.match(css, /100dvh - var\(--psipedia-mobile-menu-top/);
   assert.match(css, /safe-area-inset-bottom/);
-  assert.ok(nav.includes("data-article-reading-end"));
-  assert.ok(nav.includes("data-reading-hidden"));
-  assert.ok(css.includes('[data-reading-hidden="true"]:not(:focus-within)'));
 });
 
 test("shared mobile hero stays edge-to-edge without changing visual resolution or public search", () => {
@@ -55,4 +52,15 @@ test("approved mobile quick navigation has four public links and leaves private 
   assert.match(css, /\[aria-modal="true"\]/);
   assert.match(nav, /"\/mapa"/, "dedicated map retains its own bottom sheet");
   assert.doesNotMatch(source("components/map/map-public.module.css"), /var\(--ps-mobile-quick-nav-height/);
+});
+
+test("mobile article navigation hides only in the reading body and resets on route change", () => {
+  const nav = source("components/mobile-quick-navigation.tsx");
+  const css = source("components/mobile-quick-navigation.module.css");
+  assert.match(nav, /<MobileQuickNavigationBar key=\{path\}/);
+  assert.match(nav, /document\.querySelector[^\n]*data-article-reading-end/);
+  assert.match(nav, /direction > 0[^\n]*setReadingHidden\(true\)/);
+  assert.match(nav, /direction < 0[^\n]*setReadingHidden\(false\)/);
+  assert.match(nav, /data-reading-hidden=\{readingHidden/);
+  assert.ok(css.includes('[data-reading-hidden="true"]:not(:focus-within)'));
 });

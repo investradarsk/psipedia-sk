@@ -18,9 +18,16 @@ function isWithin(path: string, root: string) {
 
 export function MobileQuickNavigation({ pathname, obscured }: { pathname: string; obscured: boolean }) {
   const path = pathname.replace(/\/+$/, "") || "/";
+  // The dedicated map already has its own interactive bottom sheet.
+  if (path === "/" || ["/admin", "/partner", "/recenzia", "/api", "/mapa"].some(root => isWithin(path, root))) return null;
+
+  // A new route should not inherit the previous article's hidden state.
+  return <MobileQuickNavigationBar key={path} path={path} obscured={obscured} />;
+}
+
+function MobileQuickNavigationBar({ path, obscured }: { path: string; obscured: boolean }) {
   const [readingHidden, setReadingHidden] = useState(false);
   useEffect(() => {
-    setReadingHidden(false);
     const media = window.matchMedia("(max-width: 620px)");
     let previousY = Math.max(0, window.scrollY);
     let anchorY = previousY;
@@ -57,9 +64,7 @@ export function MobileQuickNavigation({ pathname, obscured }: { pathname: string
       window.removeEventListener("scroll", onScroll);
       media.removeEventListener("change", reset);
     };
-  }, [path]);
-  // The dedicated map already has its own interactive bottom sheet.
-  if (path === "/" || ["/admin", "/partner", "/recenzia", "/api", "/mapa"].some(root => isWithin(path, root))) return null;
+  }, []);
 
   return (
     <nav className={styles.bar} data-mobile-quick-navigation data-reading-hidden={readingHidden ? "true" : undefined} data-obscured={obscured ? "true" : undefined} aria-label="Rýchla mobilná navigácia">
