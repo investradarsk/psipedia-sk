@@ -1079,8 +1079,7 @@ function isNotionSocialDraftSection(blocks: NotionBlock[], index: number): boole
   return isNotionOnlySocialDraftHeading(blockText(headingBlock), subsections);
 }
 
-// The Editorial Hub also contains complete, markerless articles. Accept them
-// only when the page clearly starts with article prose and has a real H2 outline.
+// Import free-form article content, with or without a legacy draft marker.
 // Never import editorial-only notes, SEO fields or Admin block manifests as prose.
 function selectNotionArticleBodyBlocks(blocks: NotionBlock[], hasPhotoCredit = false) {
   const markerIndex = blocks.findIndex((block) =>
@@ -1106,13 +1105,6 @@ function selectNotionArticleBodyBlocks(blocks: NotionBlock[], hasPhotoCredit = f
   }
   const selected = blocks.slice(from, until).filter((block) =>
     !isInternalArticleInstructionText(blockText(block)));
-  if (markerIndex < 0) {
-    const first = selected.find((block) => blockText(block).length > 0);
-    const headingCount = selected.filter((block) => block.type === "heading_2" && blockText(block)).length;
-    if (!first || first.type !== "paragraph" || blockText(first).length < 20 || headingCount < 2) {
-      throw new Error("Článok potrebuje nadpis „Článok — draft“ alebo bezpečný úvod a aspoň dva obsahové nadpisy H2.");
-    }
-  }
   return selected;
 }
 
@@ -1123,10 +1115,10 @@ function convertBodyBlocks(blocks: NotionBlock[], hasPhotoCredit = false) {
   let introRichText: EditorialRichTextDocument | null = null;
   const boundaries=selected.flatMap((block,index)=>block.type==="heading_3"&&blockText(block)==="Psipedia – koniec úvodu"?[index]:[]);
   const introBoundary=boundaries[0]??-1;
-  if(boundaries.length>1||introBoundary===0)throw Error("NOTION_ARTICLE_INTRO_BOUNDARY_INVALID");
-  if(introBoundary>0){
+  const validIntroBoundary = boundaries.length === 1 && introBoundary >= 0
+    && selected.slice(0,introBoundary).every(block=>block.type==="paragraph"&&!block.has_children);
+  if(validIntroBoundary && introBoundary>0){
     const paragraphs=selected.slice(0,introBoundary);
-    if(paragraphs.some(block=>block.type!=="paragraph"||block.has_children))throw Error("NOTION_ARTICLE_INTRO_BOUNDARY_INVALID");
     const content=paragraphs.flatMap(block=>notionRichTextDocument(blockRichText(block),"paragraph")?.content??[]);
     const version=content.some(node=>node.type==="paragraph"&&node.content.some(item=>item.type==="text"&&item.marks?.some(mark=>mark.type==="underline")))?EDITORIAL_RICH_TEXT_VERSION:EDITORIAL_RICH_TEXT_LEGACY_VERSION;
     introRichText={version,type:"doc",content};
@@ -1142,14 +1134,10 @@ function convertBodyBlocks(blocks: NotionBlock[], hasPhotoCredit = false) {
   };
 
   selected.forEach((block, index) => {
-    if(introBoundary>=0&&index<=introBoundary)return;
+    if(validIntroBoundary && index<=introBoundary)return;
+    if(boundaries.includes(index))return;
     const text = blockText(block);
     if (!text && block.type !== "divider" && block.type !== "image" && block.type !== "video" && block.type !== "embed" && block.type !== "table") return;
-
-    if (block.type === "heading_1") {
-      flushList();
-      return;
-    }
 
     if (block.type === "bulleted_list_item" || block.type === "numbered_list_item") {
       const type = block.type === "bulleted_list_item" ? "bullet-list" : "numbered-list";
@@ -1166,7 +1154,7 @@ function convertBodyBlocks(blocks: NotionBlock[], hasPhotoCredit = false) {
 
     if (block.type === "paragraph") {
       const richText = notionRichTextDocument(blockRichText(block), "paragraph");
-      if (!intro && text.length >= 20) {
+      if (!validIntroBoundary && !intro && articleBlocks.length === 0 && text) {
         intro = text;
         introRichText = richText;
         return;
@@ -1179,7 +1167,7 @@ function convertBodyBlocks(blocks: NotionBlock[], hasPhotoCredit = false) {
       });
       return;
     }
-    if (block.type === "heading_2") {
+    if (block.type === "heading_1" || block.type === "heading_2") {
       articleBlocks.push({ id: notionBlockId(block, index), type: "h2", text });
       return;
     }
@@ -1223,13 +1211,6 @@ function convertBodyBlocks(blocks: NotionBlock[], hasPhotoCredit = false) {
     if (table) articleBlocks.push(table);
   });
   flushList();
-
-  if (intro.length < 20) {
-    throw new Error("Synchronizovaná časť článku potrebuje úvodný odsek s aspoň 20 znakmi.");
-  }
-  if (!articleBlocks.length) {
-    throw new Error("Synchronizovaná časť článku neobsahuje žiadny podporovaný obsahový blok.");
-  }
 
   const manifest = parseAdminManifest(blocks);
   return {
@@ -3303,18 +3284,16 @@ async function syncOneNotionPage(
   const perex = richTextProperty(page, "Perex").trim();
   const explicitPerexEdit = signedFields?.has("excerpt");
   const perexProperty = propertyRecord(page, "Perex");
-  const clearDraftPerex = explicitPerexEdit && mapping && existing?.status === "draft"
-    && selectProperty(page, "Stav") === "Ready"
-    && perexProperty?.type === "rich_text" && perexProperty.has_more !== true
-    && Array.isArray(perexProperty.rich_text) && perexProperty.rich_text.length === 0;
-  if (explicitPerexEdit && !clearDraftPerex && perex.length < 20) {
-    throw new Error("Perex v Notione musí mať aspoň 20 znakov.");
+  const completePerex = perexProperty?.type === "rich_text" && perexProperty.has_more !== true
+    && Array.isArray(perexProperty.rich_text);
+  if (explicitPerexEdit && !completePerex) {
+    throw new Error("NOTION_ARTICLE_PROPERTY_INCOMPLETE");
   }
   const inboundPayload = {
     ...sourcePayload,
     ...(inboundTopicIds!==undefined?{topicIds:inboundTopicIds}:{}),
-    excerpt: clearDraftPerex ? "" : explicitPerexEdit || !existing
-      ? (perex.length >= 20 ? perex : sourcePayload.excerpt)
+    excerpt: explicitPerexEdit || !existing
+      ? (completePerex ? perex : sourcePayload.excerpt)
       : existing.excerpt,
   };
   const metadata = notionArticleMetadata(page, signedFields);
