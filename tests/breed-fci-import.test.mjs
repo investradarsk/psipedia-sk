@@ -807,9 +807,12 @@ renderedTest("344-record FCI import remains idempotent and production routes pre
   );
   assert.equal(editResponse.status, 200);
 
-  const structuredDimensions = JSON.stringify({ heightMinCm: 49, heightMaxCm: 63, weightMinKg: 21, weightMaxKg: 34, lifespanMinYears: 11, lifespanMaxYears: 14 });
+  // Canonical SQL, not the historical receipt, supplies public numeric facts.
+  sqlite.prepare("INSERT INTO breed_public_facts (breed_id,height_min_cm,height_max_cm,weight_min_kg,weight_max_kg,lifespan_min_years,lifespan_max_years) VALUES (?,?,?,?,?,?,?) ON CONFLICT(breed_id) DO UPDATE SET height_min_cm=excluded.height_min_cm,height_max_cm=excluded.height_max_cm,weight_min_kg=excluded.weight_min_kg,weight_max_kg=excluded.weight_max_kg,lifespan_min_years=excluded.lifespan_min_years,lifespan_max_years=excluded.lifespan_max_years")
+    .run(labradorId,49,63,21,34,11,14);
+  const staleDimensions = JSON.stringify({ heightMinCm: 48, heightMaxCm: 64, weightMinKg: 20, weightMaxKg: 35, lifespanMinYears: 10, lifespanMaxYears: 15 });
   sqlite.prepare("INSERT INTO breed_notion_controlled_values (breed_id, values_json, notion_values_json) VALUES (?, ?, ?)")
-    .run(labradorId, structuredDimensions, structuredDimensions);
+    .run(labradorId, staleDimensions, staleDimensions);
   const detail = await get(worker, d1, "/plemena/retrievery-sliedice-vodne/labradorsky-retriever");
   assert.equal(detail.status, 200);
   const detailHtml = await detail.text();
