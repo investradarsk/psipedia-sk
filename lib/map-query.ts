@@ -4,7 +4,7 @@ import { isGeoSchemaAvailable } from "./geo-store";
 import { normalizeDirectorySearchText, sqlNormalizedExpression } from "./directory-store";
 import { directoryPublicFacetSql } from "./directory-public-filters";
 import { canonicalDirectoryLocation } from "./directory-location-aliases.ts";
-import { publicEventAddressHasPart, publicServiceAddressHasCity } from "./public-location.ts";
+import { publicEventAddressHasCity, publicServiceAddressHasCity } from "./public-location.ts";
 import { canonicalPublicServiceWhere } from "./service-catalog-public-service-filter";
 import { directoryCategoryMembershipSql } from "./directory-multi-category";
 import {
@@ -706,7 +706,7 @@ export function publicDisplayLocation(
 ) {
   const exact = candidate.publicVisibility === "EXACT_PUBLIC";
   const repeatEventCity = exact && candidate.entityType === "event"
-    && publicEventAddressHasPart(candidate.address, candidate.city);
+    && publicEventAddressHasCity(candidate.address, candidate.city);
   const repeatServiceCity =
     exact && candidate.entityType === "service" && publicServiceAddressHasCity(candidate.address, candidate.city);
   const city = repeatEventCity || repeatServiceCity ? "" : candidate.city;
