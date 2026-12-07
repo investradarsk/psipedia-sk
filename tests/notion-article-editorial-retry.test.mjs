@@ -93,6 +93,7 @@ function setup({ enabled = true, inactiveAtRead = null } = {}) {
               calls.push(["sql-first", sql]);
               if (sql.includes("SELECT notion_page_id, article_id, content_hash")) return { ...mapping };
               if (sql.includes("SELECT article_id, content_hash, last_synced_at")) return { ...mapping };
+              if (sql.includes("m.notion_page_id LIKE 'first-copy:%'")) return null;
               if (sql.includes("SELECT breed_id FROM breed_notion_")) return null;
               if (sql.includes("SELECT status, updated_at FROM managed_articles"))
                 return { status: article.status, updated_at: article.updatedAt };
@@ -280,7 +281,10 @@ async function loadWriter(h, overrides = {}, exportName = "writeBackDraftArticle
     "@/lib/article-promo": {},
     "@/lib/notion-article-image-source": { notionArticleMainImageSource: () => ({ url: "", identity: "", fileIdentity: null, kind: "none" }) },
     "@/lib/notion-article-related-publication": { assertPublishedRelatedBlocks: async () => {} },
-    "@/lib/editorial-content": { EDITORIAL_RICH_TEXT_VERSION: 1 },
+    "@/lib/editorial-content": {
+      EDITORIAL_RICH_TEXT_VERSION: 1,
+      sanitizeEditorialHref: (value) => String(value).startsWith("https://") ? value : "",
+    },
     "@/lib/portal": {},
     "@/lib/article-subsection-taxonomy": {},
     "@/lib/notion-article-breed-placement": {
@@ -308,7 +312,7 @@ async function loadWriter(h, overrides = {}, exportName = "writeBackDraftArticle
       return { ...dependencies[name], ...overrides[name] };
     },
     fetch: h.fetchMock, Response, Request, Headers, URL, URLSearchParams,
-    TextEncoder, crypto, Date, JSON, console,
+    TextEncoder, TextDecoder, crypto, Date, JSON, console,
   }, { timeout: 1500 });
   return exports[exportName];
 }
@@ -319,7 +323,7 @@ for (const status of ["draft", "published"]) {
     const pageId = h.notion.id;
     h.notion.parent = { type: "data_source_id", data_source_id: "synthetic-articles" };
     h.notion.properties.Stav.select.name = status === "published" ? "Publikované" : "Ready";
-    h.notion.properties.Perex = { id: "opaque-perex", rich_text: rich("Samostatný redakčný perex článku.") };
+    h.notion.properties.Perex = { id: "opaque-perex", ...(status === "published" ? { type: "rich_text" } : {}), rich_text: rich("Samostatný redakčný perex článku.") };
     h.notion.properties["Meta description"].id = "opaque-seo";
     h.notion.properties["Prepojené plemená"] = {
       id: "opaque-breeds",
@@ -377,7 +381,7 @@ for (const status of ["draft", "published"]) {
     assert.equal(stored.seo.description, "Samostatný upravený opis pre SEO.");
     assertUntouched();
     h.notion.properties["Kredit fotografie"] = {
-      id: "opaque-credit", rich_text: rich("Autor doplnený v Notione"),
+      id: "opaque-credit", type: "rich_text", rich_text: rich("Autor doplnený v Notione"),
     };
     assert.equal((await send("opaque-credit")).updated, 1);
     assert.equal(stored.imageCredit, "Autor doplnený v Notione");
@@ -756,4 +760,102 @@ test("failed final Notion acknowledgement retains journal and cannot claim SYNCE
   assert.equal(h.notion.properties["Sync stav"].select.name, "Synchronizované");
   assert.equal(h.calls.filter(([verb, path]) =>
     verb === "PATCH" && path.endsWith("/heading-a")).length, firstBlockPatchCount);
+});
+
+test("published article uses a signed Notion edit even after a newer Admin revision", async () => {
+  const h = setup();
+  h.notion.parent = { type: "data_source_id", data_source_id: "synthetic-articles" };
+  h.notion.properties["Odoslať na Psipedia"].checkbox = false;
+  h.mapping.last_synced_at = "2026-12-01T10:00:00Z";
+  const local = {
+    ...h.article, status: "published", publishedAt: "2026-10-01T08:03:00Z",
+    updatedAt: "2026-12-06T10:00:00Z", updatedBy: "editor@example.test",
+    category: "Výživa", portalSection: "starostlivost", portalSubpage: "vyziva",
+    relatedBreedIds: [160], topics: [], excerpt: "Novší perex v Admine zostane.", 
+    image: "/original.webp", imageKey: "original.webp", imageCredit: "Pôvodný autor",
+    imageCreditUrl: "https://example.test/credits", imageAlt: "Pôvodný alt",
+    imageCaption: "Pôvodný popis", contentUpdatedAt: "2026-12-05", showUpdated: true,
+  };
+  let stored = { ...local };
+  let writes = 0;
+  let compareAndSwapConflict = false;
+  const remoteFetch = h.fetchMock;
+  h.fetchMock = (url, init) => new URL(url).hostname === "images.example.test"
+    ? Promise.resolve(new Response(Buffer.from(
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+WRekAAAAASUVORK5CYII=", "base64")))
+    : remoteFetch(url, init);
+  const uploads = [];
+  const sweep = await loadWriter(h, {
+    "./notion-article-seo-properties": { articleSeoSignedChangedFields: () => new Set() },
+    "@/lib/notion-article-image-source": { notionArticleMainImageSource: (page) => {
+      const url = page.properties["Hlavný obrázok URL"]?.url ?? "";
+      return { url, identity: url, fileIdentity: null, kind: url ? "url" : "none" };
+    } },
+    "@/lib/article-store": {
+      getManagedArticleById: async () => stored,
+      updateManagedArticle: async (id, data, _actor, _before, guard) => {
+        assert.equal(id, local.id);
+        assert.equal(guard.status, "published");
+        assert.equal(guard.updatedAt, stored.updatedAt);
+        if (compareAndSwapConflict) return null;
+        writes++;
+        stored = { ...stored, ...data, image: data.imageUrl, updatedBy: local.updatedBy };
+        return stored;
+      },
+    },
+    "@/lib/article-promo": { preserveArticlePromoBlocks: (_old, incoming) => incoming },
+  }, "runNotionArticleSyncSweep");
+  const bindings = { ...h.bindings, NOTION_ARTICLES_DATA_SOURCE_ID: "synthetic-articles",
+    NOTION_PROFILE_AUTHORITY_MODE: "validated-text",
+    BUCKET: { head: async () => null, put: async key => uploads.push(key), delete: async () => {} },
+  };
+  const send = (eventType, ...changedPropertyIds) => sweep({
+    database: h.db, bindings, targetPageId: h.notion.id, eventType, changedPropertyIds,
+  });
+  const snapshots = ["id", "status", "publishedAt", "slug", "portalSection", "relatedBreedIds"];
+  const stable = () => { for (const key of snapshots) assert.deepEqual(stored[key], local[key]); };
+  h.blocks[0].paragraph.rich_text = rich("Úvod opravený v Notione bez opätovného zverejnenia.");
+  assert.equal((await send(undefined)).failed, 1);
+  assert.equal(writes, 0);
+  assert.equal((await send("page.content_updated")).updated, 1);
+  assert.equal(stored.intro, "Úvod opravený v Notione bez opätovného zverejnenia.");
+  assert.equal(stored.excerpt, local.excerpt);
+  assert.equal(stored.contentUpdatedAt, local.contentUpdatedAt);
+  stable();
+
+  h.notion.properties["Popis fotografie"] = { id: "caption", type: "rich_text", rich_text: [] };
+  h.notion.properties["Dátum poslednej aktualizácie"] = { id: "date", type: "date", date: null };
+  h.notion.properties["Zobraziť aktualizáciu"] = { id: "show", type: "checkbox", checkbox: false };
+  assert.equal((await send("page.properties_updated", "caption", "date", "show")).updated, 1);
+  assert.equal(stored.imageCaption, null);
+  assert.equal(stored.contentUpdatedAt, null);
+  assert.equal(stored.showUpdated, false);
+  assert.equal(stored.imageKey, local.imageKey);
+
+  h.notion.properties["Hlavný obrázok URL"] = { id: "image", type: "url", url: "https://images.example.test/dog.png" };
+  h.notion.properties["Titulný obrázok"] = { type: "files", files: [] };
+  h.notion.properties["Kredit fotografie"] = { id: "credit", type: "rich_text", rich_text: rich("Nový autor") };
+  h.notion.properties["Zdroj obrázka"] = { id: "credit-link", type: "url", url: "https://example.test/new-credits" };
+  assert.equal((await send("page.properties_updated", "image", "credit", "credit-link")).updated, 1);
+  assert.equal(uploads.length, 1);
+  assert.equal(stored.imageKey, uploads[0]);
+  assert.equal(stored.imageCredit, "Nový autor");
+  assert.equal(stored.imageCreditUrl, "https://example.test/new-credits");
+  assert.equal(stored.imageAlt, null);
+  stable();
+
+  h.notion.properties["Hlavný obrázok URL"].url = null;
+  assert.equal((await send("page.properties_updated", "image")).updated, 1);
+  assert.equal(stored.imageKey, null);
+  assert.equal(stored.imageCredit, null);
+  assert.equal(stored.imageCreditUrl, null);
+  stable();
+
+  compareAndSwapConflict = true;
+  assert.equal((await send("page.content_updated")).failed, 1);
+  assert.equal(writes, 4);
+  compareAndSwapConflict = false;
+  h.notion.properties["Slug"].rich_text = rich("mismatched-slug");
+  assert.equal((await send("page.content_updated")).failed, 1);
+  assert.equal(writes, 4);
 });
