@@ -24,15 +24,17 @@ test("long-form reading values have one canonical public token source", () => {
   ]) {
     assert.match(foundation, new RegExp("--ps-reading-" + token + ":"));
   }
-  assert.match(foundation, /--ps-reading-size:\s*0\.9375rem;/);
-  assert.match(foundation, /--ps-reading-lead-size:\s*1rem;/);
-  assert.match(foundation, /--ps-reading-leading:\s*1\.55;/);
-  assert.match(foundation, /--ps-reading-paragraph-gap:\s*0\.75rem;/);
-  assert.match(foundation, /--ps-reading-measure:\s*70ch/);
-  assert.match(foundation, /--ps-reading-color:\s*var\(--ink-2\)/);
+  assert.match(foundation, /--ps-reading-mobile-size:\s*1\.0625rem;/);
+  assert.match(foundation, /--ps-reading-desktop-size:\s*1\.125rem;/);
+  assert.match(foundation, /--ps-reading-size:\s*var\(--ps-reading-mobile-size\);/);
+  assert.match(foundation, /--ps-reading-lead-size:\s*var\(--ps-reading-mobile-lead\);/);
+  assert.match(foundation, /--ps-reading-leading:\s*1\.7;/);
+  assert.match(foundation, /--ps-reading-paragraph-gap:\s*1\.5rem;/);
+  assert.match(foundation, /--ps-reading-measure:\s*760px/);
+  assert.match(foundation, /--ps-reading-color:\s*#242424;/);
 });
 
-test("articles share green high-contrast prose, legible mobile size and reading measure", () => {
+test("articles share dark high-contrast prose, legible mobile size and reading measure", () => {
   assert.match(
     articles,
     /\.readingShell :global\(\.article-prose\)[^{]*\{[^}]*max-width:\s*var\(--ps-reading-measure\)/s,
@@ -91,13 +93,13 @@ test("informational pages opt into readability without globally enlarging contro
 test("Typography shares semantic roles while keeping navigation and detail prose on independent scales", () => {
   const premium = read("app/premium-foundation.css");
   const tokens = {
-    "article-desktop": "1.06875rem",
-    "article-lead-desktop": "1.125rem",
-    "article-mobile": "0.84375rem",
-    "article-lead-mobile": "0.9rem",
+    "article-desktop": "var(--ps-reading-desktop-size)",
+    "article-lead-desktop": "var(--ps-reading-desktop-lead)",
+    "article-mobile": "var(--ps-reading-mobile-size)",
+    "article-lead-mobile": "var(--ps-reading-mobile-lead)",
     profile: "1rem",
-    "profile-detail": "0.9rem",
-    "profile-detail-lead": "0.9rem",
+    "profile-detail": "var(--ps-reading-mobile-size)",
+    "profile-detail-lead": "var(--ps-reading-mobile-lead)",
     navigation: "0.7875rem",
     compact: ".875rem",
     "sidebar-title": ".9375rem",
