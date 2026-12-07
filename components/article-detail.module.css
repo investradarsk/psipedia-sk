@@ -843,6 +843,8 @@
   .modernArticle .readingShell {
     max-width: none;
     padding: 14px 0 56px;
+    /* The mobile shell has a 12px gutter; add 4px for the reader. */
+    padding-inline: 4px;
   }
 
   .articleLayout {
