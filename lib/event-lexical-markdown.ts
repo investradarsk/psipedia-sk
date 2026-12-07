@@ -5,7 +5,7 @@ import {
   type EditorialRichTextInline,
   type EditorialRichTextMark,
 } from "./editorial-content";
-import { safeEventLink } from "./event-markdown";
+import { eventMarkdownListMarker, safeEventLink } from "./event-markdown";
 
 /**
  * Keep the existing event Markdown API and D1/Notion format unchanged.
@@ -85,20 +85,21 @@ export function eventMarkdownToEditorial(source: string): EditorialRichTextDocum
       content.push({ type: "heading", level: line.startsWith("### ") ? 3 : 2, content: inline });
       continue;
     }
-    const listMarker = /^(?:[-*] |[0-9]+\. )/;
-    if (listMarker.test(lines[index])) {
-      const ordered = /^[0-9]+\. /.test(lines[index]);
+    let marker = eventMarkdownListMarker(lines[index]);
+    if (marker) {
+      const ordered = /^[0-9]/.test(marker);
       const items: EditorialRichTextInline[][] = [];
-      while (index < lines.length && listMarker.test(lines[index]) && ordered === /^[0-9]+\. /.test(lines[index])) {
-        const inline = parseInline(lines[index++].replace(listMarker, ""));
+      while (marker && ordered === /^[0-9]/.test(marker)) {
+        const inline = parseInline(lines[index++].slice(marker.length));
         if (!inline?.length) return null;
         items.push(inline);
+        marker = index < lines.length ? eventMarkdownListMarker(lines[index]) : "";
       }
       content.push({ type: ordered ? "orderedList" : "bulletList", items });
       continue;
     }
     const paragraph: string[] = [];
-    while (index < lines.length && lines[index].trim() && !/^#{2,3} /.test(lines[index]) && !listMarker.test(lines[index])) {
+    while (index < lines.length && lines[index].trim() && !/^#{2,3} /.test(lines[index]) && !eventMarkdownListMarker(lines[index])) {
       paragraph.push(lines[index++]);
     }
     const inline: EditorialRichTextInline[] = [];
