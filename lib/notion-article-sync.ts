@@ -1,4 +1,3 @@
-import { mayApplyPublishedNotionEdit } from "./notion-article-signed-authority.ts";
 import { adminMediaIdentity } from "./admin-media-library.ts";
 import { findSimilarArticles, strongArticleDuplicate } from "./article-similarity-review.ts";
 import { rotateNotionDiscovery, mergeNotionDiscovery } from "./notion-discovery-cursor.ts";
@@ -1536,12 +1535,10 @@ async function articleBreedWorkcopyPageIds(
  * No mutation or timestamp alone can establish equality; require complete
  * body, manifest, mapped properties, SEO and placement. The caller still
  * checks the canonical revision and journal before advancing the receipt. */
-async function assertRestoredArticleProjection(db:D1Database,bindings:NotionSyncBindings,article:ManagedArticle,page:NotionPage,blocks:NotionBlock[],previousSeo:ArticleSeoRemoteValues|null,mirroredPromoIds?:readonly string[],allowPublishedReady=false){
+async function assertRestoredArticleProjection(db:D1Database,bindings:NotionSyncBindings,article:ManagedArticle,page:NotionPage,blocks:NotionBlock[],previousSeo:ArticleSeoRemoteValues|null,mirroredPromoIds?:readonly string[]){
   if(page.archived||page.in_trash||!stagedArticlePageOwned(bindings,page)||
      richTextProperty(page,"Psipedia ID")!==String(article.id)||richTextProperty(page,"Slug")!==article.slug||
-     !(articleEditorialPageApproved(bindings,article.status,page) ||
-       (allowPublishedReady && article.status === "published" && selectProperty(page,"Stav") === "Ready")))
-    throw Error("NOTION_ARTICLE_IDENTITY_CONFLICT");
+     !articleEditorialPageApproved(bindings,article.status,page))throw Error("NOTION_ARTICLE_IDENTITY_CONFLICT");
   const placement=notionArticleBreedPlacement(article);
   if(!placement||!notionArticlePageMatchesPlacement(page,placement))throw Error("NOTION_ARTICLE_CATEGORY_IDENTITY_CONFLICT");
   const expectedRelations=(await articleBreedWorkcopyPageIds(db,bindings,article.relatedBreedIds??[])).map(normalizedNotionPageId).sort();
@@ -2935,14 +2932,33 @@ const ARTICLE_EDITABLE_AUTHORITY_FIELDS = [
   "canonicalUrl","noindex","ogTitle","ogDescription","ogImageUrl","imageCredit","relatedBreedIds","category","topicIds",
   "imageCaption", "contentUpdatedAt", "showUpdated",
 ] as const;
-type ArticleAuthorityKey=(typeof ARTICLE_EDITABLE_AUTHORITY_FIELDS)[number]|"imageUrl"|"imageAlt";
+type ArticleAuthorityKey=(typeof ARTICLE_EDITABLE_AUTHORITY_FIELDS)[number]|"imageUrl"|"imageAlt"|"imageCreditUrl";
+
+const PUBLISHED_NOTION_EDITORIAL_FIELDS = new Set<ArticleAuthorityKey>([
+  "title", "excerpt", "intro", "blocks", "socialCaption", "imageUrl", "imageAlt",
+  "imageCaption", "imageCredit", "imageCreditUrl", "contentUpdatedAt", "showUpdated",
+  "seoTitle", "metaDescription", "focusKeyword", "ogTitle", "ogDescription",
+]);
+
+function mayApplyPublishedNotionEdit(input: {
+  published: boolean;
+  matchesIdentity: boolean;
+  activeNotionPage: boolean;
+  notionState: string;
+  signedFields: ReadonlySet<ArticleAuthorityKey> | null;
+}): boolean {
+  const { published, matchesIdentity, activeNotionPage, notionState, signedFields } = input;
+  return published && matchesIdentity && activeNotionPage &&
+    ["Publikované", "Ready", "Na kontrolu"].includes(notionState) &&
+    Boolean(signedFields?.size && [...signedFields].every(field => PUBLISHED_NOTION_EDITORIAL_FIELDS.has(field)));
+}
 /**
  * A Notion webhook identifies the latest user action, not a reason to replay
  * unrelated saved fields. The Notion API supplies opaque property IDs.
  * Page-content events change the body; property events change only named cells.
  */
 function articleSignedNotionFields(
-  page: NotionPage, changedPropertyIds?: readonly string[], eventType?: string,staged=false,
+  page: NotionPage, changedPropertyIds?: readonly string[], eventType?: string,staged=false, published=false,
 ): ReadonlySet<ArticleAuthorityKey> | null {
   if (eventType === "page.content_updated")
     return new Set<ArticleAuthorityKey>(["intro", "blocks"]);
@@ -2963,8 +2979,12 @@ function articleSignedNotionFields(
     if (ids.has(name) || (id && ids.has(id)))
       changed.add(field as ArticleAuthorityKey);
   }
-  if(staged){
-    for(const [key,name] of [["imageUrl","Hlavný obrázok URL"],["imageUrl","Titulný obrázok"],["imageAlt","Alt text obrázka"]] as const){
+  if(staged || published){
+    const mediaFields: Array<[ArticleAuthorityKey,string]> = [
+      ["imageUrl","Hlavný obrázok URL"],["imageUrl","Titulný obrázok"],["imageAlt","Alt text obrázka"],
+    ];
+    if (published) mediaFields.push(["imageCreditUrl", "Zdroj obrázka"]);
+    for(const [key,name] of mediaFields){
       const property=propertyRecord(page,name);
       if(ids.has(name)||typeof property?.id==="string"&&ids.has(property.id))changed.add(key);
     }
@@ -3135,32 +3155,30 @@ async function syncOneNotionPage(
   if(staged&&!stagedArticlePageOwned(bindings,page))throw Error("NOTION_ARTICLE_TARGET_UNSAFE");
   if(staged){const pending=await database.prepare("SELECT article_id FROM article_notion_sync m JOIN managed_articles a ON a.id=m.article_id WHERE m.notion_page_id LIKE 'first-copy:%' AND (CAST(m.article_id AS TEXT)=? OR a.slug=?) LIMIT 1").bind(richTextProperty(page,"Psipedia ID"),richTextProperty(page,"Slug")).first();if(pending)throw Error("NOTION_EDITORIAL_WRITEBACK_PENDING");}
   const mapping = await loadMapping(database, page.id);
-  let signedFields = articleSignedNotionFields(page, changedPropertyIds, eventType,staged);
-  const legacyUnapprovedReady = selectProperty(page, "Stav") === "Ready"
-    && !checkboxProperty(page, "Odoslať na Psipedia")
-    && richTextProperty(page, "Sync chyba").includes("Prepojený článok už nie je Draft");
   const previousReceipt=mapping?decodeArticleSeoReceipt(mapping.content_hash):null;
   const previousSeo = previousReceipt?.seo ?? null;
   const mirroredPromoIds=new Set(previousReceipt?.promoIds??[]);
   const mappedExisting = mapping ? await getManagedArticleById(Number(mapping.article_id)) : null;
   if(staged&&mapping&&mappedExisting&&richTextProperty(page,"Psipedia ID")!==String(mappedExisting.id))throw Error("NOTION_ARTICLE_IDENTITY_CONFLICT");
-  let scopedPublishedEdit = false;
-  if(staged&&mapping&&mappedExisting&&mappedExisting.updatedBy!==SYNC_ACTOR&&(!Number.isFinite(Date.parse(mapping.last_synced_at))||!Number.isFinite(Date.parse(mappedExisting.updatedAt))||Date.parse(mappedExisting.updatedAt)>Date.parse(mapping.last_synced_at))){
-    if (!legacyUnapprovedReady && mappedExisting.status === "published" && signedFields?.size) {
-      scopedPublishedEdit = mayApplyPublishedNotionEdit({
-        published: true,
-        matchesIdentity: richTextProperty(page, "Psipedia ID") === String(mappedExisting.id)
-          && richTextProperty(page, "Slug") === mappedExisting.slug,
-        activeNotionPage: !page.archived && !page.in_trash,
-        notionState: selectProperty(page, "Stav") ?? "",
-        signedFields,
-        modes: await readNotionFieldAuthorities(database, "articles"),
-      });
-    }
-  }
-  if (!scopedPublishedEdit && staged && mapping && mappedExisting && mappedExisting.updatedBy !== SYNC_ACTOR &&
-      (!Number.isFinite(Date.parse(mapping.last_synced_at)) || !Number.isFinite(Date.parse(mappedExisting.updatedAt)) ||
-        Date.parse(mappedExisting.updatedAt) > Date.parse(mapping.last_synced_at))) {
+  const matchingPublished = mappedExisting?.status === "published" &&
+    richTextProperty(page,"Psipedia ID") === String(mappedExisting.id) &&
+    richTextProperty(page,"Slug") === mappedExisting.slug;
+  let signedFields = articleSignedNotionFields(page, changedPropertyIds, eventType, staged, matchingPublished);
+  if (mappedExisting?.status === "published" && signedFields?.size && !matchingPublished)
+    throw new Error("NOTION_ARTICLE_IDENTITY_CONFLICT");
+  // A verified edit to editorial content in Notion wins on that exact field,
+  // not on the entire article. Unsigned sweeps still respect revision protection.
+  const scopedPublishedEdit = mayApplyPublishedNotionEdit({
+    published: mappedExisting?.status === "published",
+    matchesIdentity: matchingPublished,
+    activeNotionPage: !page.archived && !page.in_trash,
+    notionState: selectProperty(page,"Stav"),
+    signedFields,
+  });
+  const legacyUnapprovedReady = !scopedPublishedEdit && selectProperty(page, "Stav") === "Ready"
+    && !checkboxProperty(page, "Odoslať na Psipedia")
+    && richTextProperty(page, "Sync chyba").includes("Prepojený článok už nie je Draft");
+  if(!scopedPublishedEdit&&staged&&mapping&&mappedExisting&&mappedExisting.updatedBy!==SYNC_ACTOR&&(!Number.isFinite(Date.parse(mapping.last_synced_at))||!Number.isFinite(Date.parse(mappedExisting.updatedAt))||Date.parse(mappedExisting.updatedAt)>Date.parse(mapping.last_synced_at))){
     const freshBlocks=await getPageBlocks(bindings,page.id);
     try {
       await assertRestoredArticleProjection(database,bindings,mappedExisting,page,freshBlocks,previousSeo,previousReceipt?.promoIds);
@@ -3216,7 +3234,7 @@ async function syncOneNotionPage(
   // correct fallback; do not parse a mapped page without that context.
   const explicitSeo = signedFields
     ? articleSeoSignedChangedFields(page, changedPropertyIds ?? []) : undefined;
-  if(staged&&signedFields){
+  if((staged || scopedPublishedEdit)&&signedFields){
     const fields:Record<string,[string,"title"|"rich_text"]>={title:["Názov","title"],excerpt:["Perex","rich_text"],socialCaption:["Popis na sociálne siete","rich_text"],imageCredit:["Kredit fotografie","rich_text"]};
     for(const key of signedFields){const field=fields[key];if(field){const raw=propertyRecord(page,field[0]);if(!raw||raw.type!==field[1]||raw.has_more===true||!Array.isArray(raw[field[1]])||(raw[field[1]] as unknown[]).length>=25)throw Error("NOTION_ARTICLE_PROPERTY_INCOMPLETE");notionEditorialPropertyText(raw,field[1]);}}
   }
@@ -3432,40 +3450,41 @@ async function syncOneNotionPage(
         // webhook explicitly reports an edit to the credit text.
         imageCredit: signedFields?.has("imageCredit") ? basePayload.imageCredit : existing.imageCredit,
         imageCreditUrl: existing.imageCreditUrl,
-        contentUpdatedAt: scopedPublishedEdit ? existing.contentUpdatedAt
+        contentUpdatedAt: scopedPublishedEdit && !signedFields?.has("contentUpdatedAt")
+          ? existing.contentUpdatedAt
           : propertyRecord(page, ARTICLE_NOTION_METADATA.contentUpdatedAt) ? basePayload.contentUpdatedAt : now,
         blocks: staged&&signedFields&&!signedFields.has("blocks")?existing.blocks:staged?preserveArticlePromoBlocks((existing.blocks??[]).filter(block=>!mirroredPromoIds.has(block.id)),basePayload.blocks??[]):preserveArticlePromoBlocks(existing.blocks ?? [], basePayload.blocks ?? []),
       };
-      if (scopedPublishedEdit) {
-        // Prove the existing Admin projection plus just this Notion body edit
-        // matches the page. Otherwise a full receipt could make old remote
-        // values look safe to apply on a later sweep.
-        try {
-          const scopedProjection: ManagedArticle = {
-            ...existing,
-            intro: publishedPayload.intro ?? existing.intro,
-            introRichText: publishedPayload.introRichText ?? existing.introRichText,
-            blocks: publishedPayload.blocks ?? existing.blocks,
-            readingMinutes: publishedPayload.readingMinutes ?? existing.readingMinutes,
-          };
-          await assertRestoredArticleProjection(database,bindings,scopedProjection,page,blocks,previousSeo,previousReceipt?.promoIds,true);
-          const freshPage = await notionRequest<NotionPage>(bindings,"/pages/"+encodeURIComponent(page.id));
-          const freshBlocks = await getPageBlocks(bindings,page.id);
-          if (freshPage.id !== page.id || freshPage.last_edited_time !== page.last_edited_time ||
-              JSON.stringify(freshPage.properties) !== JSON.stringify(page.properties) ||
-              JSON.stringify(freshBlocks) !== JSON.stringify(blocks)) throw new Error("NOTION_ARTICLE_PROJECTION_DIFFERS");
-          const currentMetadata = notionArticleMetadata(page);
-          for (const [key,value] of Object.entries(currentMetadata)) {
-            const current = key === "contentUpdatedAt" ? existing.contentUpdatedAt?.slice(0,10) ?? null
-              : existing[key as "imageCaption" | "showUpdated"] ?? null;
-            if (value !== current) throw new Error("NOTION_ARTICLE_PROJECTION_DIFFERS");
-          }
-        } catch { throw new Error("ADMIN_UNACKNOWLEDGED_EDITORIAL_REVISION"); }
+      if (scopedPublishedEdit && signedFields?.has("imageCreditUrl")) {
+        const source = propertyRecord(page, "Zdroj obrázka");
+        if (source?.type !== "url" || (source.url !== null && typeof source.url !== "string"))
+          throw new Error("NOTION_ARTICLE_PROPERTY_INCOMPLETE");
+        const raw = urlProperty(page, "Zdroj obrázka");
+        const valid = raw ? sanitizeEditorialHref(raw, false) : "";
+        if (raw && !valid) throw new Error("NOTION_ARTICLE_IMAGE_SOURCE_INVALID");
+        publishedPayload.imageCreditUrl = valid || null;
       }
-      const preparedHero=staged&&signedFields&&(signedFields.has("imageUrl")||signedFields.has("imageAlt"))
+      const preparedHero=(staged||scopedPublishedEdit)&&signedFields&&(signedFields.has("imageUrl")||signedFields.has("imageAlt"))
         ?await prepareV3SignedArticleHero(bindings,page,publishedPayload,existing,signedFields):{payload:publishedPayload,uploadedKey:null,replacedKeys:[]};
       let updated:Awaited<ReturnType<typeof updateManagedArticle>>;
-      try{updated = await updateManagedArticle(existing.id, preparedHero.payload, SYNC_ACTOR, existing, {
+      try {
+        if (scopedPublishedEdit) {
+          const latest = await notionRequest<NotionPage>(bindings,"/pages/"+encodeURIComponent(page.id));
+          const latestBlocks = await getPageBlocks(bindings,page.id);
+          if (latest.id !== page.id || latest.archived || latest.in_trash || latest.last_edited_time !== page.last_edited_time ||
+              JSON.stringify(latest.properties) !== JSON.stringify(page.properties) ||
+              JSON.stringify(latestBlocks) !== JSON.stringify(blocks)) throw new Error("NOTION_ARTICLE_EDITORIAL_CHANGED_DURING_SYNC");
+          const replacedHero = signedFields?.has("imageUrl") &&
+            (preparedHero.payload.imageUrl !== existing.image || preparedHero.payload.imageKey !== existing.imageKey);
+          if (replacedHero) {
+            // Do not attribute a replacement image to the previous photographer.
+            if (!signedFields?.has("imageCredit")) preparedHero.payload.imageCredit = null;
+            if (!signedFields?.has("imageCreditUrl")) preparedHero.payload.imageCreditUrl = null;
+            if (!signedFields?.has("imageCaption")) preparedHero.payload.imageCaption = null;
+            if (!signedFields?.has("imageAlt")) preparedHero.payload.imageAlt = null;
+          }
+        }
+        updated = await updateManagedArticle(existing.id, preparedHero.payload, SYNC_ACTOR, existing, {
         updatedAt: existing.updatedAt,
         // Guard the stored lifecycle as well as updated_at. Past-due scheduled
         // content edits must not turn into a reschedule or an accidental publish.
