@@ -1139,8 +1139,9 @@ function convertBodyBlocks(blocks: NotionBlock[], hasPhotoCredit = false) {
     const text = blockText(block);
     if (!text && block.type !== "divider" && block.type !== "image" && block.type !== "video" && block.type !== "embed" && block.type !== "table") return;
 
-    if (block.type === "bulleted_list_item" || block.type === "numbered_list_item") {
-      const type = block.type === "bulleted_list_item" ? "bullet-list" : "numbered-list";
+    // Checklist text is public content; the editor's checked state is not.
+    if (block.type === "bulleted_list_item" || block.type === "numbered_list_item" || block.type === "to_do") {
+      const type = block.type === "numbered_list_item" ? "numbered-list" : "bullet-list";
       if (!listBuffer || listBuffer.type !== type) {
         flushList();
         listBuffer = { id: notionBlockId(block, index), type, items: [] };

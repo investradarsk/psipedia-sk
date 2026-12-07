@@ -906,3 +906,63 @@ test("published article uses a signed Notion edit even after a newer Admin revis
   assert.equal((await send("page.content_updated")).failed, 1);
   assert.equal(writes, 4);
 });
+
+test("native Notion checklist retains all ten public items in order without importing editorial tasks", async () => {
+  const { register } = await import("node:module");
+  register(new URL("./admin-events-loader.mjs", import.meta.url));
+  const { notionPageToManagedArticleInput } = await import("../lib/notion-article-sync.ts");
+  const { normalizeArticleBlocks, publicArticleBlocks } = await import("../lib/article-blocks.ts");
+
+  const page = {
+    id: "checklist-test",
+    properties: {
+      "Názov": { title: rich("Cestovanie autom") },
+      "Slug": { rich_text: rich("cestovanie-autom") },
+      "Kategória": { select: { name: "Výcvik a aktivity" } },
+      "Podsekcia": { select: { name: "Dovolenka so psom" } },
+    },
+  };
+  const expected = [
+    "**Pes je bezpečne zaistený.**",
+    "[Zádržný systém](https://psipedia.sk/aktivity) nezasahuje do krku.",
+    "Prepravka je upevnená.",
+    "Auto je vyvetrané a primerane chladné.",
+    "Mám vodu a misku.",
+    "Vodidlo je dostupné ešte pred otvorením dverí.",
+    "Viem, kde spravím prestávky.",
+    "Pes necestuje prvýkrát rovno niekoľko hodín.",
+    "Pri sklone k nevoľnosti mám plán od veterinára.",
+    "Psa nenechám samého v teplom aute.",
+  ];
+  const checklist = expected.map((value, index) => {
+    const item = node(`todo-${index}`, "to_do", value);
+    item.to_do.checked = index === 0;
+    return item;
+  });
+  checklist[0].to_do.rich_text = [{ ...rich("Pes je bezpečne zaistený.")[0], annotations: { bold: true } }];
+  checklist[1].to_do.rich_text = [
+    { ...rich("Zádržný systém")[0], href: "https://psipedia.sk/aktivity" },
+    ...rich(" nezasahuje do krku."),
+  ];
+  const source = [
+    node("intro", "paragraph", "Úvod, ktorý sa nestratí."),
+    node("before", "bulleted_list_item", "Obyčajná odrážka."),
+    node("checklist", "heading_2", "Rýchly checklist pred odjazdom"),
+    ...checklist,
+    node("empty-todo", "to_do", ""),
+    node("faq", "heading_2", "Najčastejšie otázky"),
+    node("numbered", "numbered_list_item", "Obyčajná číslovaná položka."),
+    node("private", "heading_2", "Pred publikovaním"),
+    node("private-task", "to_do", "Neverejná redakčná úloha."),
+  ];
+
+  const article = notionPageToManagedArticleInput(page, source);
+  assert.equal(article.intro, "Úvod, ktorý sa nestratí.");
+  assert.deepEqual(publicArticleBlocks(normalizeArticleBlocks(article.blocks)), [
+    { id: "notion-before", type: "bullet-list", items: ["Obyčajná odrážka."] },
+    { id: "notion-checklist", type: "h2", text: "Rýchly checklist pred odjazdom" },
+    { id: "notion-todo-0", type: "bullet-list", items: expected },
+    { id: "notion-faq", type: "h2", text: "Najčastejšie otázky" },
+    { id: "notion-numbered", type: "numbered-list", items: ["Obyčajná číslovaná položka."] },
+  ]);
+});
