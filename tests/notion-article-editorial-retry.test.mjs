@@ -488,6 +488,53 @@ test("regular Notion article sync retains draft fields maintained by the Admin e
   for (const [key, value] of Object.entries(untouched)) assert.deepEqual(written[key], value, key);
 });
 
+test("retry recovers an exact already public Ready article without opt-in or rescheduling", async () => {
+  const h = setup();
+  h.notion.parent = { type: "data_source_id", data_source_id: "synthetic-articles" };
+  h.notion.properties["Odoslať na Psipedia"].checkbox = false;
+  h.notion.properties["Sync chyba"] = { rich_text: rich("ARTICLE_STATUS_REVIEW_REQUIRED") };
+  h.blocks[0].paragraph.rich_text = rich("Nový úvod upravený v Notione pre už zverejnený článok.");
+  const baseline = {
+    ...h.article, status: "scheduled", publishedAt: "2026-10-10T09:34:00.000Z",
+    category: "Výživa", portalSection: "starostlivost", portalSubpage: "vyziva",
+    relatedBreedIds: [],
+  };
+  let local = { ...baseline, slug: "ina-url" };
+  let writes = 0;
+  const sweep = await loadWriter(h, {
+    "@/lib/article-promo": { preserveArticlePromoBlocks: (_old, incoming) => incoming },
+    "@/lib/article-store": {
+      getManagedArticleById: async () => local,
+      updateManagedArticle: async (id, data, _actor, _existing, guard) => {
+        ++writes;
+        assert.equal(id, baseline.id);
+        assert.equal(data.slug, baseline.slug);
+        assert.equal(data.status, "scheduled");
+        assert.equal(data.publishedAt, baseline.publishedAt);
+        assert.equal(guard.status, "scheduled");
+        assert.equal(guard.updatedAt, baseline.updatedAt);
+        assert.equal(guard.allowPastDueScheduledContentEdit, true);
+        assert.match(data.intro, /Nový úvod upravený v Notione/);
+        return { ...local, ...data, id };
+      },
+    },
+  }, "runNotionArticleSyncSweep");
+  const run = () => sweep({
+    database: h.db, bindings: { ...h.bindings, NOTION_ARTICLES_DATA_SOURCE_ID: "synthetic-articles" },
+    targetPageId: h.notion.id,
+  });
+  assert.equal((await run()).unchanged, 1);
+  assert.equal(writes, 0);
+  local = { ...baseline, publishedAt: "2099-01-01T00:00:00.000Z" };
+  assert.equal((await run()).unchanged, 1);
+  assert.equal(writes, 0);
+  local = baseline;
+  assert.equal((await run()).updated, 1);
+  assert.equal(writes, 1);
+  assert.equal(h.notion.properties.Stav.select.name, "Ready");
+  assert.equal(h.notion.properties["Odoslať na Psipedia"].checkbox, false);
+});
+
 test("regular Notion article sync retains attribution for the published Admin photo", async () => {
   const h = setup();
   h.notion.properties.Stav.select.name = "Publikované";

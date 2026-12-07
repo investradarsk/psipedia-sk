@@ -69,7 +69,7 @@ test("Notion imports short or empty complete perex values without inventing text
 
 test("past-due scheduled articles import editorial changes only through verified published mappings", () => {
   const start = syncSource.indexOf('  const dueScheduledPublishedMapping = Boolean(');
-  const end = syncSource.indexOf("  // Unapproved legacy Ready rows", start);
+  const end = syncSource.indexOf("  // Candidates discovered through the new error retry", start);
   const bodyLoad = syncSource.indexOf("  const blocks = await getPageBlocks(bindings, page.id);", start);
   assert.ok(start >= 0 && end > start && bodyLoad > end, "the identity gate must run before parsing article content");
   const guard = syncSource.slice(start, end);
@@ -87,13 +87,21 @@ test("past-due scheduled articles import editorial changes only through verified
         ? "published" : status
     ),
     selectProperty: (page, property) => property === "Stav" ? page.status : "",
-    richTextProperty: (page, property) => property === "Psipedia ID" ? page.articleId : "",
+    richTextProperty: (page, property) => property === "Psipedia ID" ? page.articleId : page.slug,
   }, { timeout: 500 });
-  const stored = { id: 2272, status: "scheduled", publishedAt: "2026-11-21T08:00:00.000Z" };
-  const remote = { status: "Publikované", articleId: "2272" };
+  const stored = { id: 2272, slug: "presny-clanok", status: "scheduled", publishedAt: "2026-11-21T08:00:00.000Z" };
+  const remote = { status: "Publikované", articleId: "2272", slug: "presny-clanok" };
   assert.equal(verified(stored, remote), true);
-  assert.equal(verified({ ...stored, publishedAt: "2026-12-19T16:00:00.000Z" }, remote), false);
-  assert.equal(verified(stored, { ...remote, status: "Ready" }), false);
+  const ready = { ...remote, status: "Ready" };
+  assert.equal(verified(stored, ready), true);
+  assert.equal(verified({ ...stored, publishedAt: "2026-12-19T16:00:00.000Z" }, ready), false);
+  assert.equal(verified(stored, { ...ready, slug: "iny-clanok" }), false);
+  assert.equal(verified(stored, { ...ready, articleId: "other" }), false);
+  assert.equal(verified(stored, { ...ready, archived: true }), false);
+  assert.equal(verified(stored, { ...ready, in_trash: true }), false);
+  assert.equal(verified(stored, { ...ready, status: "Draft" }), false);
+  assert.match(syncSource, /equals: "ARTICLE_STATUS_REVIEW_REQUIRED"/);
+  assert.match(syncSource, /&& !dueScheduledPublishedMapping\) return "unchanged"/);
   assert.equal(verified(stored, { ...remote, articleId: "other" }), false);
   assert.equal(verified({ ...stored, status: "draft" }, remote), false);
   assert.equal(verified(null, remote), false);

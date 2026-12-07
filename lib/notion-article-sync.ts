@@ -1324,8 +1324,8 @@ async function listReadyNotionPages(bindings: NotionSyncBindings) {
   const dataSourceId = bindings.NOTION_ARTICLES_DATA_SOURCE_ID?.trim();
   if (!dataSourceId) throw new Error("NOTION_ARTICLES_DATA_SOURCE_ID nie je nakonfigurovaný.");
 
-  // Retry legacy unapproved Ready errors for receipt-only reconciliation.
-  // A matching published canonical article and unchanged hash are mandatory.
+  // Revisit only known Ready errors without broadening draft discovery.
+  // The importer verifies stored publication and identity before editing.
   const legacy = await notionRequest<NotionQueryResponse>(
     bindings,
     `/data_sources/${encodeURIComponent(dataSourceId)}/query`,
@@ -1336,7 +1336,10 @@ async function listReadyNotionPages(bindings: NotionSyncBindings) {
           { property: "Stav", select: { equals: "Ready" } },
           { property: "Odoslať na Psipedia", checkbox: { equals: false } },
           { property: "Psipedia ID", rich_text: { is_not_empty: true } },
-          { property: "Sync chyba", rich_text: { contains: "Prepojený článok už nie je Draft" } },
+          { or: [
+            { property: "Sync chyba", rich_text: { contains: "Prepojený článok už nie je Draft" } },
+            { property: "Sync chyba", rich_text: { equals: "ARTICLE_STATUS_REVIEW_REQUIRED" } },
+          ] },
         ] },
         sorts: [{ timestamp: "last_edited_time", direction: "ascending" }],
         page_size: MAX_LEGACY_READY_RECEIPTS_PER_SWEEP,
@@ -3153,12 +3156,21 @@ async function syncOneNotionPage(
   if (mappedExisting?.status === "draft" && !checkboxProperty(page, "Odoslať na Psipedia")) return "unchanged";
   if (mappedExisting && signedFields && signedFields.size === 0) return "unchanged";
   // A past-due scheduled article is public but intentionally remains "scheduled"
-  // in D1. Permit inbound editorial edits only for its verified published Notion
-  // mapping; publication metadata stays owned by publish reconciliation.
+  // in D1. A verified Ready link can edit that already public article without
+  // changing either system's publication state or opting a draft into import.
   const dueScheduledPublishedMapping = Boolean(mappedExisting?.status === "scheduled"
     && effectiveArticleStatus(mappedExisting.status, mappedExisting.publishedAt) === "published"
-    && selectProperty(page, "Stav") === "Publikované"
-    && richTextProperty(page, "Psipedia ID") === String(mappedExisting.id));
+    && !page.archived && !page.in_trash
+    && richTextProperty(page, "Psipedia ID") === String(mappedExisting.id)
+    && (selectProperty(page, "Stav") === "Publikované"
+      || (selectProperty(page, "Stav") === "Ready"
+        && richTextProperty(page, "Slug") === mappedExisting.slug)));
+  // Candidates discovered through the new error retry cannot create drafts,
+  // edit future schedules, or fall back to another article identity.
+  if (!eventType && selectProperty(page, "Stav") === "Ready"
+    && !checkboxProperty(page, "Odoslať na Psipedia")
+    && richTextProperty(page, "Sync chyba") === "ARTICLE_STATUS_REVIEW_REQUIRED"
+    && !dueScheduledPublishedMapping) return "unchanged";
   // Unapproved legacy Ready rows must never create a new draft or publish.
   if (legacyUnapprovedReady && (!mapping || mappedExisting?.status !== "published")) {
     return "unchanged";
