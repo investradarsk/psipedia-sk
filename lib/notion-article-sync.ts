@@ -3055,22 +3055,6 @@ function applyArticleAuthority(
   }
   return next;
 }
-/** Never treat an article-wide updatedAt as proof of a field-level winner.
- * A locally changed field may be overwritten only by an explicit Notion decision;
- * Admin ownership preserves the local value. Other differing fields fail closed.
- */
-function articleAuthorityCoversDifferences(
-  incoming:ManagedArticleInput,existing:ManagedArticle,
-  modes:Readonly<Record<string,NotionFieldMode>>,
-):boolean{
-  if(!Object.keys(modes).length)return false;
-  return ARTICLE_EDITABLE_AUTHORITY_FIELDS.every(key=>{
-    if(modes[key]==="admin"||modes[key]==="notion")return true;
-    return JSON.stringify(articleCurrentField(existing,key)??null)===
-      JSON.stringify(incoming[key]??null);
-  });
-}
-
 /** Preserve rich HEX styling when Notion changes unrelated fields.
  * If source text actually differs, require explicit review instead of erasing
  * native Psipedia formatting during a background inbound synchronization. */
@@ -3152,7 +3136,7 @@ async function syncOneNotionPage(
   if (mappedExisting?.status === "published" && signedFields?.size && !matchingPublished)
     throw new Error("NOTION_ARTICLE_IDENTITY_CONFLICT");
   // A verified edit to editorial content in Notion wins on that exact field,
-  // not on the entire article. Unsigned sweeps still respect revision protection.
+  // not on the entire article. Unsigned sweeps apply changed Notion revisions.
   const scopedPublishedEdit = mayApplyPublishedNotionEdit({
     published: mappedExisting?.status === "published",
     matchesIdentity: matchingPublished,
@@ -3163,32 +3147,10 @@ async function syncOneNotionPage(
   const legacyUnapprovedReady = !scopedPublishedEdit && selectProperty(page, "Stav") === "Ready"
     && !checkboxProperty(page, "Odoslať na Psipedia")
     && richTextProperty(page, "Sync chyba").includes("Prepojený článok už nie je Draft");
-  if(!scopedPublishedEdit&&staged&&mapping&&mappedExisting&&mappedExisting.updatedBy!==SYNC_ACTOR&&(!Number.isFinite(Date.parse(mapping.last_synced_at))||!Number.isFinite(Date.parse(mappedExisting.updatedAt))||Date.parse(mappedExisting.updatedAt)>Date.parse(mapping.last_synced_at))){
-    const freshBlocks=await getPageBlocks(bindings,page.id);
-    try {
-      await assertRestoredArticleProjection(database,bindings,mappedExisting,page,freshBlocks,previousSeo,previousReceipt?.promoIds);
-      const metadata = notionArticleMetadata(page, signedFields);
-      for (const [key, value] of Object.entries(metadata)) {
-        const current = key === "contentUpdatedAt"
-          ? mappedExisting.contentUpdatedAt?.slice(0, 10) ?? null
-          : mappedExisting[key as "imageCaption" | "showUpdated"] ?? null;
-        if (value !== current) throw new Error("NOTION_ARTICLE_PROJECTION_DIFFERS");
-      }
-    }
-    catch{throw Error("ADMIN_UNACKNOWLEDGED_EDITORIAL_REVISION");}
-    const hash=await notionArticlePageContentHash(page,freshBlocks,mappedExisting,previousSeo);
-    // Re-read remote identity/content and canonical revision before the receipt.
-    const latest=await notionRequest<NotionPage>(bindings,"/pages/"+encodeURIComponent(page.id));
-    const latestBlocks=await getPageBlocks(bindings,page.id);
-    if(latest.id!==page.id||latest.last_edited_time!==page.last_edited_time||JSON.stringify(latest.properties)!==JSON.stringify(page.properties)||
-      JSON.stringify(latestBlocks)!==JSON.stringify(freshBlocks))throw Error("ADMIN_UNACKNOWLEDGED_EDITORIAL_REVISION");
-    const now=new Date().toISOString();
-    const acknowledged=await database.prepare("UPDATE article_notion_sync SET content_hash=?,notion_last_edited_time=?,last_synced_at=?,updated_at=? WHERE notion_page_id=? AND article_id=? AND content_hash=? AND EXISTS(SELECT 1 FROM managed_articles WHERE id=? AND updated_at=? AND status=?) AND NOT EXISTS(SELECT 1 FROM article_notion_editorial_outbox WHERE article_id=?)")
-      .bind(encodeArticleSeoReceipt(hash,page,previousReceipt?.promoIds,articleTopicNames(mappedExisting)),page.last_edited_time??null,now,now,page.id,mappedExisting.id,mapping.content_hash,mappedExisting.id,mappedExisting.updatedAt,mappedExisting.status,mappedExisting.id).run();
-    if(acknowledged.meta?.changes!==1)throw Error("ADMIN_UNACKNOWLEDGED_EDITORIAL_REVISION");
-    await updateNotionSyncState(bindings,page.id,{state:"Synchronizované",articleId:mappedExisting.id,syncedAt:now});
-    return "unchanged";
-  }
+  // A prior Admin edit is not an inbound conflict. Notion editorial changes
+  // are authoritative; the actual write still checks the current D1 revision.
+  // Leave an explicitly withdrawn draft alone, rather than recording a failure.
+  if (mappedExisting?.status === "draft" && !checkboxProperty(page, "Odoslať na Psipedia")) return "unchanged";
   if (mappedExisting && signedFields && signedFields.size === 0) return "unchanged";
   // A past-due scheduled article is public but intentionally remains "scheduled"
   // in D1. Permit inbound editorial edits only for its verified published Notion
@@ -3359,7 +3321,8 @@ async function syncOneNotionPage(
     if (existing.updatedBy !== SYNC_ACTOR
       && (!Number.isFinite(receiptTime) || !Number.isFinite(adminTime)
         || adminTime > receiptTime)) {
-      throw new Error("ADMIN_UNACKNOWLEDGED_EDITORIAL_REVISION");
+      // Receipt-only repair is not permission to overwrite or acknowledge a newer Admin edit.
+      return "unchanged";
     }
     await upsertMapping(database, page, existing.id, contentHash, now,previousReceipt?.promoIds,topicReceipt);
     await updateNotionSyncState(bindings, page.id, {
@@ -3370,15 +3333,13 @@ async function syncOneNotionPage(
 
   if (existing) {
     if (!signedFields && mapping && decodeArticleSeoReceipt(mapping.content_hash).hash === contentHash && inboundTopicIds===undefined) {
-      // Hash equality proves only that Notion did not change. It does NOT
-      // prove a newer human Admin edit was written back successfully.
-      // Keep the last-success receipt intact until the editor revision has
-      // an acknowledged writeback, rather than falsely marking "synced".
+      // No new Notion edit: do not overwrite or acknowledge a newer Admin
+      // revision. A subsequent Notion edit can flow in normally.
       const receiptTime = Date.parse(mapping.last_synced_at);
       const adminTime = Date.parse(existing.updatedAt);
       if (existing.updatedBy !== SYNC_ACTOR &&
         (!Number.isFinite(receiptTime) || !Number.isFinite(adminTime) || adminTime > receiptTime)) {
-        throw new Error("ADMIN_UNACKNOWLEDGED_EDITORIAL_REVISION");
+        return "unchanged";
       }
       if (selectProperty(page, "Sync stav") === "Synchronizované"
         && richTextProperty(page, "Psipedia ID") === String(existing.id)) {
@@ -3396,18 +3357,11 @@ async function syncOneNotionPage(
       return "unchanged";
     }
 
-    // A locally edited draft belongs to the editor, not to the next Notion sweep.
-    // Hash-only checks cannot detect admin edits after the previous import.
+    // A changed Notion revision can update editorial fields regardless of prior Admin edits.
     if (existing.status === "published" || dueScheduledPublishedMapping||stagedScheduled) {
       // The article remains public with its original URL, assets, topic
       // relations, author and moderation state. Only Notion editorial fields
       // (body, intro, title, excerpt, SEO and social caption) flow inbound.
-      if (mapping && existing.updatedBy !== SYNC_ACTOR
-        && (!Number.isFinite(Date.parse(mapping.last_synced_at))
-          || Date.parse(existing.updatedAt) > Date.parse(mapping.last_synced_at) + 2_000)
-        && !signedFields && !articleAuthorityCoversDifferences(inboundPayload,existing,articleModes)) {
-        throw new Error("ARTICLE_ADMIN_REVISION_NOT_SYNCED");
-      }
       const publishedPayload: ManagedArticleInput = {
         ...existing,
         ...basePayload,
@@ -3483,11 +3437,6 @@ async function syncOneNotionPage(
         state: "Synchronizované", articleId: updated.id, syncedAt: now,
       });
       return "updated";
-    }
-    // Drafts retain the existing Admin-authority conflict contract.
-    if (mapping && existing.updatedBy !== SYNC_ACTOR && !signedFields
-      && !articleAuthorityCoversDifferences(inboundPayload,existing,articleModes)) {
-      throw new Error("Prepojený koncept bol upravený v administrácii. Automatický sync ho neprepíše; zmeny treba zosúladiť ručne.");
     }
     const preservedPayload: ManagedArticleInput = {
       ...basePayload,
