@@ -244,14 +244,14 @@
 
 /* Typography V1 — semantic sizes for public/Partner, never Admin. */
 :root:not(:has([data-admin-workspace])) {
-  --ps-type-article-desktop: 1.06875rem;
-  --ps-type-article-lead-desktop: 1.125rem;
-  --ps-type-article-mobile: 0.84375rem;
-  --ps-type-article-lead-mobile: 0.9rem;
+  --ps-type-article-desktop: var(--ps-reading-desktop-size);
+  --ps-type-article-lead-desktop: var(--ps-reading-desktop-lead);
+  --ps-type-article-mobile: var(--ps-reading-mobile-size);
+  --ps-type-article-lead-mobile: var(--ps-reading-mobile-lead);
   --ps-type-profile: 1rem;
   --ps-type-profile-lead: 1rem;
-  --ps-type-profile-detail: 0.9rem;
-  --ps-type-profile-detail-lead: 0.9rem;
+  --ps-type-profile-detail: var(--ps-reading-mobile-size);
+  --ps-type-profile-detail-lead: var(--ps-reading-mobile-lead);
   --ps-type-navigation: 0.7875rem;
   --ps-type-page-heading: 1.75rem;
   --ps-type-section-heading: 1.5rem;
@@ -279,7 +279,8 @@
   :root:not(:has([data-admin-workspace])) {
     --ps-type-card-heading: 1.125rem;
     --ps-type-profile-lead: 1.0625rem;
-    --ps-type-profile-detail-lead: 0.95625rem;
+    --ps-type-profile-detail: var(--ps-reading-desktop-size);
+    --ps-type-profile-detail-lead: var(--ps-reading-desktop-lead);
     --ps-type-page-heading: 2.25rem;
     --ps-type-section-heading: 1.75rem;
     --ps-type-subheading: 1.375rem;
