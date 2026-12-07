@@ -376,12 +376,7 @@
   letter-spacing: 0.05em;
 }
 .detailLead {
-  color: #234735;
-  font-size: var(--ps-reading-lead-size);
-  font-weight: 500;
-  line-height: var(--ps-reading-leading);
-  max-width: 70ch;
-  margin: 0;
+  composes: lead from "./detail-primitives/detail-primitives.module.css";
   white-space: pre-line;
 }
 .detailActions {
@@ -961,7 +956,7 @@
 @media (max-width: 650px) {
   .detailCopy,
   .detailAside {
-    gap: 10px;
+    gap: 12px;
   }
   .detailCopy .panel,
   .detailAside .panel {
@@ -987,12 +982,7 @@
 }
 /* V2-10: editorial headline, shared with adoption and generic Help. */
 .detail .reportTitle {
-  margin: 8px 0;
-  font-family: var(--ps-font-heading, Georgia, serif);
-  font-size: clamp(1.8rem, 3vw, 2.7rem);
-  font-weight: var(--ps-component-heading-weight, 500);
-  line-height: 1.1;
-  letter-spacing: -0.025em;
+  overflow-wrap: anywhere;
 }
 
 .filters, .card, .panel { border-radius: var(--ps-radius-card); background: var(--paper); box-shadow: var(--ps-ds5-card-shadow); }

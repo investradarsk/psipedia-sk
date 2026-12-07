@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { publicEventLocationLines, publicHelpAddressLabel, publicLocationLabel, publicLocationValue } from "../lib/public-location.ts";
+import { publicEventAddressHasCity, publicEventLocationLines, publicHelpAddressLabel, publicLocationLabel, publicLocationValue } from "../lib/public-location.ts";
 
 const read = (path) => readFileSync(new URL("../" + path, import.meta.url), "utf8");
 
@@ -129,4 +129,21 @@ test("help detail requires a complete city component and preserves explicit deli
   assert.match(types, /return publicHelpAddressLabel\(usefulHelpValue\(item\.locationNote\), item\.city, item\.region\)/);
   assert.match(types, /return volunteerDeliveryInstructions\(item\)\s*\? publicLocationLabel\(\[publicLocationValue\(item\.city, "city"\), publicLocationValue\(item\.region, "region"\)\]\)\s*: location\(item\)/);
   assert.match(types, /textFact\("Pokyny na poskytnutie pomoci", volunteerDeliveryInstructions\(item\)\)/);
+});
+
+test("event detail and exact map summary distinguish a postal-coded city from a venue or an approximate location", () => {
+  const address = "Drevárska 23, 902 01 Pezinok";
+  assert.deepEqual(publicEventLocationLines({ address, city: "Pezinok", region: "Bratislavský kraj" }), [
+    address, "Bratislavský kraj",
+  ]);
+  assert.equal(publicEventAddressHasCity("Drevárska 23, 90201 Pezinok", "Pezinok"), true);
+  assert.equal(publicEventAddressHasCity("Drevárska 23, 902 01 Pezinok (GPS: 48.29, 17.27)", "Pezinok"), true);
+  assert.equal(publicEventAddressHasCity(address, "Pezinok – Grinava"), false);
+  assert.equal(publicEventAddressHasCity("Drevárska 23, 902 01 Pezinok – Grinava", "Pezinok"), false);
+  assert.deepEqual(publicEventLocationLines({ address, venue: "Pezinok", city: "Pezinok" }), [
+    "Pezinok", address,
+  ]);
+  const map = read("lib/map-query.ts");
+  assert.match(map, /const repeatEventCity = exact && candidate\.entityType === "event"\s*&& publicEventAddressHasCity\(candidate\.address, candidate\.city\)/);
+  assert.match(map, /const city = repeatEventCity \|\| repeatServiceCity \? "" : candidate\.city/);
 });

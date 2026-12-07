@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { DetailHero, DetailProfileTitle, PublicDetailLayout } from "@/components/detail-primitives/detail-primitives";
+import { DetailHero, DetailHeroActions, DetailProfileTitle, PublicDetailLayout } from "@/components/detail-primitives/detail-primitives";
 import { Breadcrumbs } from "@/components/page-system";
 import { ImageDisplay } from "@/components/image-display";
 import { responsiveMediaSrcSet } from "@/lib/responsive-media";
@@ -69,7 +69,7 @@ export function PublicProfileHero({
           {location ? <p className={styles.location}>{location}</p> : null}
           {lead ? <p className={styles.lead}>{lead}</p> : null}
           {actions.length > 0 ? (
-            <nav className={styles.actions} aria-label="Akcie profilu">
+            <DetailHeroActions className={styles.actions} label="Akcie profilu">
               {actions.map((action) => (
                 <a
                   key={action.href + action.label}
@@ -82,7 +82,7 @@ export function PublicProfileHero({
                   {action.label}
                 </a>
               ))}
-            </nav>
+            </DetailHeroActions>
           ) : null}
         </>
       }

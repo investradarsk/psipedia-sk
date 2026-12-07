@@ -313,6 +313,20 @@ async function seed() {
   // public SQL-primary reader sees genuine structured FCI/editorial/SEO data.
   // The script is guarded by PSIPEDIA_E2E_LOCAL_BOOTSTRAP and localhost only.
   for (const statement of BREED_V2_BACKFILL_STATEMENTS) runLocalD1(statement);
+  // The historical import has no active Notion link for this local fixture.
+  // Populate the canonical facts narrowly for the rich profile; the sparse
+  // Burgos profile deliberately still has no canonical numeric ranges.
+  runLocalD1(`
+    INSERT INTO breed_public_facts
+      (breed_id,height_min_cm,height_max_cm,weight_min_kg,weight_max_kg,lifespan_min_years,lifespan_max_years)
+    SELECT id,53,66,25,40,12,14 FROM managed_breeds
+    WHERE fci_number=${WHITE_SWISS_FCI} AND slug='${WHITE_SWISS_SLUG}'
+    ON CONFLICT(breed_id) DO UPDATE SET
+      height_min_cm=excluded.height_min_cm,height_max_cm=excluded.height_max_cm,
+      weight_min_kg=excluded.weight_min_kg,weight_max_kg=excluded.weight_max_kg,
+      lifespan_min_years=excluded.lifespan_min_years,lifespan_max_years=excluded.lifespan_max_years;
+  `);
+
 
   runLocalD1(`UPDATE managed_breeds SET image_url='${LOCAL_IMAGE_PATH}' WHERE fci_number=${WHITE_SWISS_FCI} AND slug='${WHITE_SWISS_SLUG}';`);
 

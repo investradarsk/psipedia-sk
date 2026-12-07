@@ -261,6 +261,36 @@ test(
           const hero = page.locator("[data-public-detail-hero]");
           assert.equal(await hero.count(), 1);
           assert.equal(await page.locator("main h1").count(), 1);
+          // All six profile families must keep identical hero and content geometry.
+          // Compare computed layout, not CSS module names or screenshots alone.
+          const geometry = await hero.evaluate((root) => {
+            const frame = root.querySelector("[data-has-media]");
+            const shell = frame.parentElement;
+            const layout = document.querySelector("[data-public-detail-layout]");
+            const rect = frame.getBoundingClientRect();
+            const style = getComputedStyle(frame);
+            const columns = style.gridTemplateColumns.split(/\s+/).map(parseFloat);
+            return {
+              hasMedia: frame.dataset.hasMedia === "true",
+              columns,
+              heroWidth: shell.getBoundingClientRect().width,
+              contentWidth: layout?.getBoundingClientRect().width ?? 0,
+              frameWidth: rect.width,
+              gap: parseFloat(style.columnGap),
+              padding: parseFloat(style.paddingLeft),
+            };
+          });
+          assert.ok(Math.abs(geometry.heroWidth - geometry.contentWidth) <= 2,
+            `${name} ${width} hero and content use the same gutters: ${JSON.stringify(geometry)}`);
+          assert.ok(geometry.frameWidth > 0 && geometry.padding >= 14);
+          if (width <= 800) {
+            assert.equal(geometry.columns.length, 1, `${name} mobile hero is single-column`);
+            assert.equal(geometry.gap, 14, `${name} mobile hero uses shared spacing`);
+          } else if (geometry.hasMedia) {
+            assert.equal(geometry.columns.length, 2, `${name} desktop hero has two columns`);
+            assert.ok(Math.abs(geometry.columns[0] / geometry.columns[1] - 1.4) < 0.02,
+              `${name} desktop hero uses 1.4:1 shared columns`);
+          }
           // STEP-16: service and event details use exactly one shared hero action template.
           // Minimal events may have no external actions, but services always expose inquiry.
           if (name.startsWith("directory") || name === "event") {

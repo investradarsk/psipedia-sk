@@ -29,24 +29,32 @@ function inline(value: string, depth = 0): ReactNode[] {
   nodes.push(value.slice(cursor));
   return nodes;
 }
+// A Slovak date at the start of a line is prose, not a numbered list item.
+const slovakCalendarDate = /^(?:0?[1-9]|[12]\d|3[01])\.\s+(?:januára|februára|marca|apríla|mája|júna|júla|augusta|septembra|októbra|novembra|decembra)(?![\p{L}\p{N}_])/iu;
+
+export function eventMarkdownListMarker(line: string): string {
+  return slovakCalendarDate.test(line) ? "" : /^(?:[-*] |\d+\. )/.exec(line)?.[0] ?? "";
+}
+
 export function renderEventMarkdown(value: string): ReactNode[] {
   const lines = value.replace(/\r\n?/g, "\n").split("\n");
   const result: ReactNode[] = [];
-  const listLine = (line: string) => /^(?:[-*] |\d+\. )/.test(line);
   for (let i = 0; i < lines.length;) {
     const key = i;
     if (!lines[i].trim()) { i++; continue; }
     if (/^#{2,3} /.test(lines[i])) { result.push(h("h3", { key }, ...inline(lines[i++].replace(/^#{2,3} /, "")))); continue; }
-    if (listLine(lines[i])) {
-      const ordered = /^\d+\. /.test(lines[i]);
+    let marker = eventMarkdownListMarker(lines[i]);
+    if (marker) {
+      const ordered = /^\d/.test(marker);
       const items: ReactNode[] = [];
-      while (i < lines.length && listLine(lines[i]) && ordered === /^\d+\. /.test(lines[i])) {
-        items.push(h("li", { key: i }, ...inline(lines[i++].replace(/^(?:[-*] |\d+\. )/, ""))));
+      while (marker && ordered === /^\d/.test(marker)) {
+        items.push(h("li", { key: i }, ...inline(lines[i++].slice(marker.length))));
+        marker = i < lines.length ? eventMarkdownListMarker(lines[i]) : "";
       }
       result.push(h(ordered ? "ol" : "ul", { key }, ...items)); continue;
     }
     const paragraph: string[] = [];
-    while (i < lines.length && lines[i].trim() && !/^#{2,3} /.test(lines[i]) && !listLine(lines[i])) paragraph.push(lines[i++]);
+    while (i < lines.length && lines[i].trim() && !/^#{2,3} /.test(lines[i]) && !eventMarkdownListMarker(lines[i])) paragraph.push(lines[i++]);
     result.push(h("p", { key }, ...inline(paragraph.join("\n"))));
   }
   return result;
