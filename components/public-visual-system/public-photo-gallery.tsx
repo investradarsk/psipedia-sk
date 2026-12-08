@@ -1,6 +1,6 @@
 import { Fragment, type HTMLAttributes, type ReactNode } from "react";
 import styles from "./public-photo-gallery.module.css";
-import { PublicPhotoSwipeEnhancer } from "./public-photoswipe-enhancer";
+import { PublicPhotoSwipeEnhancer } from "./public-photo-enhancement";
 import { responsiveMediaSrcSet } from "@/lib/responsive-media";
 
 export type PublicPhotoGalleryImage = {

@@ -30,7 +30,7 @@ test("every public profile hero uses the existing PhotoSwipe controller rather t
     const source = read(path);
     assert.match(
       source,
-      /<PublicPhotoLightboxLink src=\{/,
+      /<PublicPhotoLightboxLink\s+src=\{/,
       `Missing shared hero photo link in ${path}`,
     );
     assert.match(source, /<\/PublicPhotoLightboxLink>/);
@@ -59,7 +59,7 @@ test("profile photo link keeps a native full-size image URL and omits links for 
     if (name === "react") return React;
     if (name === "react/jsx-runtime") return jsx;
     if (name === "@/lib/responsive-media") return { responsiveMediaSrcSet: () => undefined };
-    if (name === "./public-photoswipe-enhancer")
+    if (name === "./public-photo-enhancement")
       return { PublicPhotoSwipeEnhancer: ({ children }) => children };
     if (name.endsWith(".module.css"))
       return { __esModule: true, default: new Proxy({}, { get: (_, key) => key }) };
@@ -155,14 +155,6 @@ test("hero lightboxes defer requests until intent, handle cold clicks and clean 
     const exports = {};
     new Function("require", "exports", "Element", "IntersectionObserver", "window", compiled)(
       (name) => {
-        if (name === "react")
-          return {
-            useRef: () => ({ current: gallery }),
-            useEffect: (effect) => {
-              cleanup = effect();
-            },
-          };
-        if (name === "react/jsx-runtime") return { jsx: () => null };
         if (name === "photoswipe/style.css") return {};
         if (name === "photoswipe/lightbox") {
           counts.imports++;
@@ -196,7 +188,7 @@ test("hero lightboxes defer requests until intent, handle cold clicks and clean 
         },
       },
     );
-    exports.PublicPhotoSwipeEnhancer({ children: null });
+    cleanup = exports.enhancePhotoSwipe(gallery);
     return {
       counts,
       handlers,
@@ -248,4 +240,35 @@ test("hero lightboxes defer requests until intent, handle cold clicks and clean 
   const gallery = mount({ hero: false });
   assert.equal(gallery.counts.observers, 1, "galleries retain viewport preparation");
   gallery.cleanup();
+});
+
+test("failed optional enhancer download does not hide server-rendered photo links", async () => {
+  const { default: ts } = await import("typescript");
+  const source = read("components/public-visual-system/public-photo-enhancement.tsx");
+  assert.doesNotMatch(source, /^import .*from ["']\.\/public-photoswipe-enhancer["']/m);
+  const compiled = ts.transpileModule(source, {
+    compilerOptions: { jsx: ts.JsxEmit.ReactJSX, module: ts.ModuleKind.CommonJS },
+  }).outputText;
+  const exports = {};
+  let attempted = 0;
+  let stop;
+  new Function("require", "exports", compiled)((name) => {
+    if (name === "react") {
+      return {
+        useRef: () => ({ current: {} }),
+        useEffect: (effect) => { stop = effect(); },
+      };
+    }
+    if (name === "react/jsx-runtime") return { jsx: (_tag, props) => props.children };
+    if (name === "./public-photoswipe-enhancer") {
+      attempted++;
+      throw new TypeError("Failed to fetch dynamically imported module");
+    }
+    throw Error("Unexpected import: " + name);
+  }, exports);
+  const nativeLink = { href: "/media/profile.jpg" };
+  assert.equal(exports.PublicPhotoSwipeEnhancer({ children: nativeLink }), nativeLink);
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(attempted, 1);
+  assert.doesNotThrow(stop);
 });

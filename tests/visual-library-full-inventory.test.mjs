@@ -25,7 +25,7 @@ test("complete source inventory includes every public or shared component file e
     "Source inventory is stale: update the file list, not the count alone");
   assert.equal(new Set(paths).size,paths.length);
   assert.equal(inventory.version,1);
-  assert.equal(paths.length,202);
+  assert.equal(paths.length,203);
 });
 
 test("real visual previews and server examples are accounted for without mislabeling helper files", () => {
@@ -41,6 +41,7 @@ test("real visual previews and server examples are accounted for without mislabe
   assert.equal(byPath.get("components/public-visual-system/unified-section-hero.tsx").coverage,"server-preview");
   assert.equal(byPath.get("components/article-list-item.tsx").coverage,"server-preview");
   assert.equal(byPath.get("components/structured-data.tsx").coverage,"nonvisual");
+  assert.equal(byPath.get("components/public-visual-system/public-photo-enhancement.tsx").coverage,"nonvisual");
   assert.equal(byPath.get("components/google-maps-consent-controls.tsx").coverage,"needs-preview");
   assert.equal(byPath.get("components/navigation-recovery.tsx").coverage,"needs-preview");
   assert.equal(byPath.get("components/mobile-quick-navigation.tsx").coverage,"needs-preview");
