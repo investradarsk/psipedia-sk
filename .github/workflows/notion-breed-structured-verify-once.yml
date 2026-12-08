@@ -1,0 +1,52 @@
+name: Psipedia – verify the breed 2930 transfer (read only)
+on:
+  push:
+    branches: [main]
+    paths: ['.github/operations/psipedia-breed-2930-verify-20261208.json']
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/operations/psipedia-breed-2930-verify-20261208.json'
+      - '.github/workflows/notion-breed-structured-verify-once.yml'
+      - 'scripts/notion-breed-structured-verify-once.mjs'
+      - 'scripts/notion-breed-structured-reconcile-once.mjs'
+      - 'tests/notion-breed-structured-reconcile-once.test.mjs'
+      - 'tests/notion-breed-structured-verify-once.test.mjs'
+      - 'lib/notion-breed-structured-one-shot*'
+permissions:
+  contents: read
+jobs:
+  contracts:
+    if: github.repository == 'investradarsk/psipedia-sk'
+    runs-on: ubuntu-latest
+    timeout-minutes: 7
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: |
+          node --experimental-strip-types --test tests/notion-breed-structured-reconcile-once.test.mjs
+          node --check scripts/notion-breed-structured-verify-once.mjs
+          node --experimental-strip-types --test tests/notion-breed-structured-verify-once.test.mjs
+  verify:
+    if: github.repository == 'investradarsk/psipedia-sk' && github.ref == 'refs/heads/main' && github.event_name == 'push' && github.run_attempt == 1
+    needs: contracts
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 7
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify one exact D1 commit and compare Notion values (no writes)
+        env:
+          NOTION_SCHEMA_TOKEN: ${{ secrets.NOTION_API_TOKEN }}
+          NOTION_SCHEMA_FALLBACK_TOKEN: ${{ secrets.GEMINI_AGENT_NOTION_TOKEN }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_D1_API_TOKEN }}
+        run: node --experimental-strip-types scripts/notion-breed-structured-verify-once.mjs
