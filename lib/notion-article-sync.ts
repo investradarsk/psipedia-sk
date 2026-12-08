@@ -1801,7 +1801,7 @@ async function publicationStep<T>(operation: PublicationOperation, work: () => P
         ? error.message : "";
       const match = /^Notion API ([45][0-9]{2}):/.exec(message);
       throw new ArticlePublicationFailure(
-        match ? "NOTION_PUBLICATION_API_ERROR" : "NOTION_PUBLICATION_TRANSPORT_ERROR",
+        match ? `NOTION_ARTICLE_HTTP_${match[1]}` : "NOTION_PUBLICATION_TRANSPORT_ERROR",
         operation, match ? "notion_api" : "notion_transport", undefined, match ? Number(match[1]) : undefined,
       );
     }

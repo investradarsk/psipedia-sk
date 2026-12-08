@@ -327,7 +327,7 @@ test("Notion PATCH failure returns a safe operation/status and does not advance 
     database: h.DB, bindings: h.bindings, article: h.article, now: "2026-10-15T10:00:00Z",
   }), (error) => {
     const fields = JSON.parse(JSON.stringify(notionSync.articlePublicationFailureDetails(error)));
-    assert.deepEqual(fields, {operation: "patch_publication", category: "notion_api", code: "NOTION_PUBLICATION_API_ERROR", httpStatus: 503});
+    assert.deepEqual(fields, {operation: "patch_publication", category: "notion_api", code: "NOTION_ARTICLE_HTTP_503", httpStatus: 503});
     assert.doesNotMatch(JSON.stringify(error) + error.message, /private token 123/);
     return true;
   });
