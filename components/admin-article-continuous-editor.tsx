@@ -33,7 +33,7 @@ type Props = ContinuousArticleInput & {
   onError: (message: string) => void;
 };
 
-type WidgetActions = Pick<Props, "onUploadingChange" | "onMessage" | "onError"> & {
+type WidgetActions = Pick<Props, "onUploadingChange" | "onMessage" | "onError" | "breedOptions"> & {
   currentArticleId?: number;
   onRemoveNative: (id: string) => void;
   editingWidgetKeys: ReadonlySet<string>;
