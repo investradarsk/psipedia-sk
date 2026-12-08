@@ -202,23 +202,31 @@ function contactFromField(label: string, value: string | null): HelpContact | nu
 }
 
 /** Only standalone contact tokens are promoted; prose may negate or qualify a contact. */
+function standaloneContact(token: string): HelpContact | null {
+  if (/^[A-Z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Z0-9-]+(?:\.[A-Z0-9-]+)+$/i.test(token)) {
+    return contactFromField("E-mail", token);
+  }
+  if (/^\+?\d[\d ()-]*\d$/.test(token)) {
+    const digits = token.replace(/\D/g, "");
+    if (digits.length >= 9 && digits.length <= 15) return contactFromField("Telefón", token);
+  }
+  return null;
+}
+
 function unlabelledContacts(value: string | null) {
   const contacts: HelpContact[] = [];
   const notes: string[] = [];
   for (const part of value?.split(/[;\n]+/) ?? []) {
     const token = part.trim();
     if (!token) continue;
-    let contact: HelpContact | null = null;
-    if (/^[A-Z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Z0-9-]+(?:\.[A-Z0-9-]+)+$/i.test(token)) {
-      contact = contactFromField("E-mail", token);
-    } else if (/^\+?\d[\d ()-]*\d$/.test(token)) {
-      const digits = token.replace(/\D/g, "");
-      if (digits.length >= 9 && digits.length <= 15) {
-        contact = contactFromField("Telefón", token);
-      }
+    // Comma-separated lists are promoted only if EVERY part is a standalone
+    // contact. Never extract a number from a sentence or a negated instruction.
+    const candidates = token.split(",").map((entry) => standaloneContact(entry.trim()));
+    if (candidates.every((candidate): candidate is HelpContact => candidate !== null)) {
+      contacts.push(...candidates);
+    } else {
+      notes.push(token);
     }
-    if (contact) contacts.push(contact);
-    else notes.push(token);
   }
   return { contacts, note: notes.length ? notes.join("\n") : null };
 }

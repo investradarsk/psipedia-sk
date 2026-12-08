@@ -185,3 +185,28 @@ test("hover does not capture Enter; ArrowUp can select the last suggestion", asy
   await input.press("Enter");
   await expect(page).toHaveURL((url) => url.pathname === "/podujatia");
 });
+
+test("long zero-result query does not overlap empty-state heading", async ({ page }) => {
+  const query = "zzzxxyy-neexistujuci-vysledok Dobrovoľníctvo a venčenie psov v Útulku Skalica";
+  await page.goto(`/hladat?q=${encodeURIComponent(query)}&typ=&lokalita=`);
+  const state = page.locator(".portal-search-start");
+  const label = state.getByText(`Výsledky pre „${query}“`, { exact: true });
+  const heading = state.getByRole("heading", { name: "Nenašli sme presnú zhodu" });
+  await expect(label).toBeVisible();
+  await expect(heading).toBeVisible();
+  await expect(label).toHaveCSS("display", "block");
+  const bounds = await label.evaluate((element) => {
+    const rect = element.getBoundingClientRect();
+    const range = document.createRange();
+    range.selectNodeContents(element);
+    const text = range.getBoundingClientRect();
+    return { bottom: Math.max(rect.bottom, text.bottom), right: text.right };
+  });
+  const headingBounds = await heading.boundingBox();
+  const stateBounds = await state.boundingBox();
+  expect(headingBounds).not.toBeNull();
+  expect(stateBounds).not.toBeNull();
+  expect(bounds.bottom).toBeLessThanOrEqual(headingBounds!.y + 1);
+  expect(bounds.right).toBeLessThanOrEqual(stateBounds!.x + stateBounds!.width + 1);
+  await expectNoHorizontalOverflow(page, "long empty-state query");
+});

@@ -117,19 +117,12 @@ test("PUBLIC-MAPS-1 canonical detail routes use scoped server GEO reads and degr
 
 test("PUBLIC-MAPS-1 directory detail only offers directions for an approved exact GEO point", async () => {
   const detail = await read("components/directory-profile-detail.tsx");
-  // PROFILE-UX now puts the directions action in the hero rather than the map section.
-  // No address-text navigation fallback is allowed, even when publicMap is empty.
-  assert.match(detail, /const mapItem = publicMap\?\.items\[0\]/);
-  assert.match(detail, /mapItem && !isApproximateMapItem\(mapItem\)/);
-  assert.match(
-    detail,
-    /buildGoogleMapsDirectionsUrl\(mapItem\.latitude, mapItem\.longitude, mapItem\.googlePlaceId\)/,
-  );
-  assert.match(detail, /navigationHref=\{navigationHref\}/);
-  assert.match(
-    detail,
-    /\{navigationHref \? \(\s*<a[\s\S]*?href=\{navigationHref\}[\s\S]*?>\s*Navigovať\s*<\/a>\s*\) : null\}/,
-  );
+  // One owner for navigation: the shared map, not the directory hero.
+  const map = await read("components/map/public-location-map.tsx");
+  assert.doesNotMatch(detail, /navigationHref|buildGoogleMapsDirectionsUrl|>\s*Navigovať\s*<\/a>/);
+  assert.match(map, /!isApproximateMapItem\(selected\)/);
+  assert.match(map, /buildGoogleMapsDirectionsUrl\(selected\.latitude, selected\.longitude, selected\.googlePlaceId\)/);
+  assert.match(map, />\s*Navigovať\s*<\/a>/);
   assert.doesNotMatch(detail, /presentation\.navigationUrl/);
   assert.match(detail, /publicMap\?\.items\.length \? \(/);
   assert.match(detail, /title="Kde nás nájdete"/);
