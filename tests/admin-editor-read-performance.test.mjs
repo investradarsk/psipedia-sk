@@ -139,7 +139,7 @@ test("article editor's breed picker transfers only scalar relation and banner me
   const end = store.indexOf("export async function listPublishedBreedIndex()", begin);
   assert.ok(begin > 0 && end > begin);
   const definition = store.slice(begin, end);
-  assert.match(definition, /SELECT id,name,fci_number AS fciNumber FROM managed_breeds ORDER BY fci_group,name LIMIT \?/);
+  assert.match(definition, /SELECT id,name,fci_number AS fciNumber,slug,fci_group AS fciGroup,image_url AS image,status FROM managed_breeds ORDER BY fci_group,name LIMIT \?/);
   assert.doesNotMatch(definition, /sports_json|editorial_json|fci_standard_json|breed_article_relations|breed_directory_relations/);
   assert.match(page, /listAdminArticleBreedOptions\(500\)/);
   assert.doesNotMatch(page, /listManagedBreedSummaries/);
