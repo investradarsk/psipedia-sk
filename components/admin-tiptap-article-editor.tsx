@@ -31,7 +31,7 @@ type EditorScope = {
 
 const articleInsertTypes: ArticleBlock["type"][] = [
   "text", "h2", "h3", "image", "gallery", "bullet-list", "numbered-list",
-  "tip", "warning", "quote", "table", "source", "related", "psipedia-promo", "cta", "embed",
+  "tip", "warning", "quote", "table", "source", "related", "psipedia-promo", "breed-banner", "cta", "embed",
 ];
 const ScopeContext = createContext<EditorScope | null>(null);
 export function useArticleTiptapScope() { return useContext(ScopeContext); }
