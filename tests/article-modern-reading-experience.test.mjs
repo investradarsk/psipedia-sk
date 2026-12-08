@@ -194,6 +194,16 @@ test("editor-authored related blocks stay in body flow while sources remain at t
   assert.ok(body < sources);
   assert.match(blocks, /article-block-related/);
 });
+test("a related article is a distinct recommendation with an accessible text link", () => {
+  const relatedCard = styles.match(/\.readingShell :global\(\.article-block-related\) \{([^}]*background:[^}]*)\}/s)?.[1];
+  assert.ok(relatedCard, "related article must have its own styled card");
+  assert.match(relatedCard, /border-inline-start:\s*4px solid/);
+  assert.match(relatedCard, /border-radius:\s*var\(--ps-radius-card\)/);
+  assert.match(relatedCard, /background:\s*#[0-9a-f]{6};/i);
+  assert.match(styles, /\.article-block-related > a\)\s*\{[^}]*min-height:\s*44px;[^}]*text-decoration:\s*none;/s);
+  assert.match(styles, /\.article-block-related > a > strong\)\s*\{[^}]*text-decoration:\s*underline;/s);
+  assert.match(styles, /\.article-block-related > a:focus-visible\)\s*\{[^}]*outline:\s*2px solid/s);
+});
 test("article header follows compact editorial hierarchy and aligns with the reading grid", () => {
   const kicker = indexOfOrFail(detail, "className={styles.kicker}", "category kicker is missing");
   const title = indexOfOrFail(detail, "<h1>{article.title}</h1>", "headline is missing");
@@ -609,15 +619,15 @@ test("ARTICLE-READING-EDITORIAL-2 keeps original editor blocks and makes two-col
 test("ARTICLE-READING-COMPACT-3 reduces only prose and paragraph spacing without changing editorial blocks", () => {
   assert.match(
     styles,
-    /\.readingShell :global\(\.article-block-text\),\s*\.readingShell :global\(\.article-block-rich-content\)\s*\{\s*gap:\s*0\.7em;/,
+    /\.readingShell :global\(\.article-block-text\)\s*\{\s*gap:\s*var\(--ps-reading-paragraph-gap\);/,
   );
   assert.match(
     styles,
-    /\.readingShell :global\(\.article-prose \.article-intro\)\s*\{[^}]*gap:\s*9px;[^}]*margin-bottom:\s*20px;[^}]*line-height:\s*var\(--ps-reading-leading\);/s,
+    /\.readingShell :global\(\.article-prose \.article-intro\)\s*\{[^}]*gap:\s*var\(--ps-reading-paragraph-gap\);[^}]*margin-bottom:\s*var\(--ps-reading-paragraph-gap\);[^}]*line-height:\s*var\(--ps-reading-leading\);/s,
   );
   assert.match(
     styles,
-    /@media \(max-width: 767px\)[\s\S]*\.readingShell :global\(\.article-prose \.article-intro\)\s*\{[^}]*margin-bottom:\s*14px;[^}]*line-height:\s*var\(--ps-reading-leading\);/s,
+    /@media \(max-width: 767px\)[\s\S]*\.readingShell :global\(\.article-prose \.article-intro\)\s*\{[^}]*margin-bottom:\s*var\(--ps-reading-paragraph-gap\);[^}]*line-height:\s*var\(--ps-reading-leading\);/s,
   );
   assert.match(
     styles,
@@ -673,7 +683,7 @@ test("PUBLIC-MOBILE-GUTTER-1 keeps titles and prose aligned with the homepage mo
   assert.match(mobile, /\.articleLayout\s*\{[^}]*padding-inline:\s*0;/s);
   assert.match(mobile, /\.article-intro > p\)[\s\S]*?margin-inline:\s*0;/);
   assert.match(mobile, /\.readingShell :global\(\.article-blocks\)\s*\{\s*gap:\s*var\(--ps-reading-paragraph-gap\);/);
-  assert.match(mobile, /\.readingShell :global\(\.article-block-text\)\s*\{\s*gap:\s*0\.55em;/);
+  assert.match(mobile, /\.readingShell :global\(\.article-block-text\)\s*\{\s*gap:\s*var\(--ps-reading-paragraph-gap\);/);
   assert.match(
     mobile,
     /\.article-blocks h2\)\s*\{[^}]*margin-top:\s*0\.38em;[^}]*margin-bottom:\s*0;/s,

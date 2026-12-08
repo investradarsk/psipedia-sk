@@ -1,6 +1,15 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 
+const mobileReadingSize = 17;
+const desktopReadingSize = 18;
+const readingLeading = 1.7;
+const readingMeasure = 760;
+const readingColor = "rgb(36, 36, 36)";
+const readingFont = /^"?Psipedia Inter"?,/;
+const mobileShellGutter = 12;
+const mobileReadingInset = 4;
+
 const cases = [
   {
     id: "bikejoring",
@@ -235,6 +244,7 @@ for (const articleCase of cases) {
         imageNaturalRatio: image instanceof HTMLImageElement && image.naturalHeight > 0 ? image.naturalWidth / image.naturalHeight : null,
         imageMode: image?.closest("[data-image-display]")?.getAttribute("data-image-display") ?? null,
         proseWidth: prose.getBoundingClientRect().width,
+        standfirstSize: Number.parseFloat(getComputedStyle(excerpt).fontSize),
         proseSize: Number.parseFloat(getComputedStyle(prose).fontSize),
         canvasColor: getComputedStyle(document.querySelector<HTMLElement>('main#obsah')!).backgroundColor,
         bodyColor: getComputedStyle(prose).color,
@@ -279,28 +289,27 @@ for (const articleCase of cases) {
       expect(metrics.imageRatio).toBeNull();
       expect(metrics.noImageGap).toBeLessThanOrEqual(32);
     }
-    expect(metrics.proseWidth).toBeLessThanOrEqual(390 - 24 + 1);
-    // Approved 5% increase from 13.5px; retain the original tight tolerance.
-    expect(Math.abs(metrics.proseSize - 13.5 * 1.05)).toBeLessThanOrEqual(0.1);
+    expect(metrics.proseWidth).toBeCloseTo(390 - 2 * (mobileShellGutter + mobileReadingInset), 0);
+    expect(metrics.proseSize).toBe(mobileReadingSize);
+    expect(metrics.standfirstSize).toBe(18);
     expect(metrics.canvasColor).toBe("rgb(247, 242, 233)");
-    expect(metrics.bodyColor).toBe("rgb(41, 72, 62)");
-    expect(metrics.proseFontFamily).toMatch(/^"?Psipedia Inter"?,/);
-    expect(metrics.readingFontFamily).toMatch(/^"?Psipedia Inter"?,/);
-    expect(metrics.readingColor).toBe("rgb(41, 72, 62)");
+    expect(metrics.bodyColor).toBe(readingColor);
+    expect(metrics.proseFontFamily).toMatch(readingFont);
+    expect(metrics.readingFontFamily).toMatch(readingFont);
+    expect(metrics.readingColor).toBe(readingColor);
     expect(metrics.readingMargin).toBe(0);
     expect(Math.abs(metrics.readingExtraWidth ?? 100)).toBeLessThanOrEqual(1);
-    expect(metrics.titleLeft).toBeGreaterThanOrEqual(11);
-    expect(metrics.titleLeft).toBeLessThanOrEqual(13);
-    expect(Math.abs((metrics.readingLeft ?? 100) - metrics.titleLeft)).toBeLessThanOrEqual(1);
+    expect(metrics.titleLeft).toBeCloseTo(mobileShellGutter, 0);
+    expect(metrics.readingLeft).not.toBeNull();
+    expect(metrics.readingLeft! - metrics.titleLeft).toBeCloseTo(mobileReadingInset, 0);
     if (metrics.firstSectionHeadingLeft !== null) {
-      expect(Math.abs(metrics.firstSectionHeadingLeft - metrics.titleLeft)).toBeLessThanOrEqual(1);
+      expect(metrics.firstSectionHeadingLeft).toBeCloseTo(metrics.readingLeft!, 0);
     }
     expect(metrics.introTextAlign).toBe("left");
     expect(metrics.introHyphens).toBe("none");
     if (metrics.bodyTextAlign !== null) expect(metrics.bodyTextAlign).toBe("left");
     if (metrics.bodyHyphens !== null) expect(metrics.bodyHyphens).toBe("none");
-    expect(metrics.proseLineHeight / metrics.proseSize).toBeGreaterThanOrEqual(1.53);
-    expect(metrics.proseLineHeight / metrics.proseSize).toBeLessThanOrEqual(1.57);
+    expect(metrics.proseLineHeight / metrics.proseSize).toBeCloseTo(readingLeading, 2);
     expect(metrics.introTop).toBeLessThan(metrics.takeawayTop);
 
     if (articleCase.id === "bikejoring") {
@@ -457,6 +466,7 @@ for (const articleCase of cases) {
         proseLeft: prose.getBoundingClientRect().left,
         proseWidth: prose.getBoundingClientRect().width,
         proseSize: Number.parseFloat(getComputedStyle(prose).fontSize),
+        standfirstSize: Number.parseFloat(getComputedStyle(document.querySelector<HTMLElement>("[data-article-standfirst]")!).fontSize),
         canvasColor: getComputedStyle(document.querySelector<HTMLElement>('main#obsah')!).backgroundColor,
         bodyColor: getComputedStyle(prose).color,
         proseLineHeight: Number.parseFloat(getComputedStyle(prose).lineHeight),
@@ -484,13 +494,11 @@ for (const articleCase of cases) {
         expect(metrics.imageHeight!).toBeGreaterThan(0);
         expect(metrics.imageHeight!).toBeLessThanOrEqual(680);
         expect(metrics.imageWidth!).toBeGreaterThan(0);
-        expect(metrics.imageWidth!).toBeLessThanOrEqual(805);
+        expect(metrics.imageWidth!).toBeLessThanOrEqual(readingMeasure + 1);
       } else {
         // Crop/blur modes retain the intentional 16:9 hero geometry.
-        expect(metrics.imageHeight!).toBeGreaterThanOrEqual(443);
-        expect(metrics.imageHeight!).toBeLessThanOrEqual(453);
-        expect(metrics.imageWidth).toBeGreaterThanOrEqual(790);
-        expect(metrics.imageWidth).toBeLessThanOrEqual(805);
+        expect(metrics.imageWidth!).toBeCloseTo(readingMeasure, 0);
+        expect(metrics.imageHeight!).toBeCloseTo(readingMeasure * 9 / 16, 0);
         expect(metrics.imageRatio!).toBeGreaterThan(1.74);
         expect(metrics.imageRatio!).toBeLessThan(1.81);
       }
@@ -499,12 +507,10 @@ for (const articleCase of cases) {
       expect(metrics.imageRatio).toBeNull();
       expect(metrics.noImageGap).toBeLessThanOrEqual(40);
     }
-    expect(metrics.proseWidth).toBeGreaterThanOrEqual(790);
-    expect(metrics.proseWidth).toBeLessThanOrEqual(805);
-    expect(metrics.proseSize).toBeGreaterThanOrEqual(17.0);
-    expect(metrics.proseSize).toBeLessThanOrEqual(17.2);
-    expect(metrics.proseLineHeight / metrics.proseSize).toBeGreaterThanOrEqual(1.68);
-    expect(metrics.proseLineHeight / metrics.proseSize).toBeLessThanOrEqual(1.72);
+    expect(metrics.proseWidth).toBeCloseTo(readingMeasure, 0);
+    expect(metrics.proseSize).toBe(desktopReadingSize);
+    expect(metrics.standfirstSize).toBe(19);
+    expect(metrics.proseLineHeight / metrics.proseSize).toBeCloseTo(readingLeading, 2);
     expect(Math.abs(metrics.headingLeft - metrics.proseLeft)).toBeLessThanOrEqual(2);
     // Natural photos may be narrower than the article column to preserve their full aspect ratio.
     if (articleCase.hasImage) {
@@ -516,8 +522,8 @@ for (const articleCase of cases) {
     expect(metrics.sidebarTop, "Desktop sidebar should start in the title/meta zone").toBeLessThanOrEqual(metrics.headingTop);
     expect(metrics.sidebarRightOfHero, "Desktop sidebar should occupy the right rail beside the article").toBe(true);
     expect(metrics.canvasColor).toBe("rgb(247, 242, 233)");
-    expect(metrics.bodyColor).toBe("rgb(41, 72, 62)");
-    expect(metrics.proseFontFamily).toMatch(/^"?Psipedia Inter"?,/);
+    expect(metrics.bodyColor).toBe(readingColor);
+    expect(metrics.proseFontFamily).toMatch(readingFont);
     expect(metrics.introTextAlign).toBe("left");
     expect(metrics.headingTextAlign).not.toBe("justify");
     expect(metrics.disclaimerTextAlign).not.toBe("justify");
@@ -613,14 +619,16 @@ test("ARTICLE-ALIGNMENT-PROGRESS-1 breakpoint matrix keeps the article axis stab
       };
     });
     expect(metrics.overflow, `overflow at ${viewport.width}px`).toBeLessThanOrEqual(1);
-    expect(Math.abs(metrics.h1Left - metrics.proseLeft), `title axis at ${viewport.width}px`).toBeLessThanOrEqual(2);
-    // Intrinsic-size photos can be narrower and centered without an artificial crop.
-    // Keep their full bounds inside the reading column at every breakpoint.
-    expect(metrics.heroLeft, `hero left bound at ${viewport.width}px`).toBeGreaterThanOrEqual(metrics.proseLeft - 2);
+    const readingInset = viewport.width < 768 ? mobileReadingInset : 0;
+    expect(metrics.proseLeft - metrics.h1Left, `title axis at ${viewport.width}px`).toBeCloseTo(readingInset, 0);
+    // Full-width mobile heroes retain the shell gutter. Natural photos may be
+    // narrower; neither kind may extend outside the title/hero column.
+    const heroColumnWidth = metrics.proseWidth + 2 * readingInset;
+    expect(metrics.heroLeft, `hero left bound at ${viewport.width}px`).toBeGreaterThanOrEqual(metrics.h1Left - 2);
     expect(metrics.heroLeft + metrics.heroWidth, `hero right bound at ${viewport.width}px`)
-      .toBeLessThanOrEqual(metrics.proseLeft + metrics.proseWidth + 2);
-    if (metrics.heroWidth >= metrics.proseWidth - 2) {
-      expect(Math.abs(metrics.heroLeft - metrics.proseLeft), `full-width hero axis at ${viewport.width}px`)
+      .toBeLessThanOrEqual(metrics.h1Left + heroColumnWidth + 2);
+    if (metrics.heroWidth >= heroColumnWidth - 2) {
+      expect(Math.abs(metrics.heroLeft - metrics.h1Left), `full-width hero axis at ${viewport.width}px`)
         .toBeLessThanOrEqual(2);
     }
     if (viewport.width >= 1200) {
@@ -638,6 +646,28 @@ test("ARTICLE-ALIGNMENT-PROGRESS-1 breakpoint matrix keeps the article axis stab
   }
 });
 
+test("mobile quick navigation yields to reading and returns on upward scroll", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== "mobile-chromium", "Mobile-only quick navigation");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(cases[0].path, { waitUntil: "domcontentloaded" });
+  await expect(page.locator(".site-header [data-search-ready]")).toHaveAttribute("data-search-ready", "true");
+  const quickNavigation = page.getByRole("navigation", { name: "Rýchla mobilná navigácia", includeHidden: true });
+  await expect(quickNavigation).toBeVisible();
+
+  const readingPosition = await page.locator("[data-article-reading-end]").evaluate((node) =>
+    Math.ceil(window.scrollY + node.getBoundingClientRect().top + 80),
+  );
+  for (const top of [readingPosition, readingPosition + 80]) {
+    await page.evaluate((position) => window.scrollTo({ top: position, behavior: "instant" }), top);
+    await expect.poll(() => page.evaluate(() => Math.round(window.scrollY))).toBe(top);
+  }
+  await expect(quickNavigation).toBeHidden();
+
+  await page.evaluate((position) => window.scrollTo({ top: position, behavior: "instant" }), readingPosition);
+  await expect(quickNavigation).toBeVisible();
+  await expect(quickNavigation.getByRole("link", { name: "Plemená" })).toHaveAttribute("href", "/plemena");
+});
+
 test("ARTICLE-READING-UX-2 manual related stays editorial while automatic related moves to end recommendations", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   const bikePath = "/aktivity/bikejoring-so-psom-kompletny-sprievodca-od-prveho-treningu-az-po-preteky-na-slovensku";
@@ -647,7 +677,28 @@ test("ARTICLE-READING-UX-2 manual related stays editorial while automatic relate
   const manualRelated = page.locator(".article-block-related");
   await expect(manualRelated).toHaveCount(1);
   await expect(manualRelated.getByText("Súvisiaci článok", { exact: true })).toBeVisible();
-  await expect(manualRelated.getByRole("link")).toHaveAttribute("href", stimulusPath);
+  const manualLink = manualRelated.getByRole("link");
+  await expect(manualLink).toHaveCount(1);
+  await expect(manualLink).toHaveAttribute("href", stimulusPath);
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
+    await expect(manualRelated).toHaveCSS("background-color", "rgb(232, 242, 235)");
+    await expect(manualRelated).toHaveCSS("border-inline-start-width", "4px");
+    await expect(manualLink.locator("strong")).toHaveCSS("text-decoration-line", "underline");
+    await expect(manualLink.locator("small")).toHaveCSS("text-decoration-line", "none");
+    expect((await manualLink.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    const overflow = await page.evaluate(() =>
+      document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    );
+    expect(overflow).toBeLessThanOrEqual(1);
+    // Keyboard has been used regardless of how Playwright positions focus.
+    await page.keyboard.press("Tab");
+    await manualLink.focus();
+    await expect(manualLink).toBeFocused();
+    await expect(manualLink).toHaveCSS("outline-style", "solid");
+    await expect(manualLink).toHaveCSS("outline-width", "2px");
+  }
+  await page.setViewportSize({ width: 1440, height: 900 });
   await expect(page.locator('aside[aria-label="Súvisiaci článok"]')).toHaveCount(0);
   await expect(page.getByText("E2E nepublikovaný related kandidát", { exact: true })).toHaveCount(0);
 

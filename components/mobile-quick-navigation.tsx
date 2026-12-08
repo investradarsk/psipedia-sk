@@ -1,4 +1,7 @@
+"use client";
+
 import Link from "next/link";
+import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import styles from "./mobile-quick-navigation.module.css";
 
@@ -18,8 +21,53 @@ export function MobileQuickNavigation({ pathname, obscured }: { pathname: string
   // The dedicated map already has its own interactive bottom sheet.
   if (path === "/" || ["/admin", "/partner", "/recenzia", "/api", "/mapa"].some(root => isWithin(path, root))) return null;
 
+  // A new route should not inherit the previous article's hidden state.
+  return <MobileQuickNavigationBar key={path} path={path} obscured={obscured} />;
+}
+
+function MobileQuickNavigationBar({ path, obscured }: { path: string; obscured: boolean }) {
+  const [readingHidden, setReadingHidden] = useState(false);
+  useEffect(() => {
+    const media = window.matchMedia("(max-width: 620px)");
+    let previousY = Math.max(0, window.scrollY);
+    let anchorY = previousY;
+    let direction = 0;
+    const onScroll = () => {
+      const y = Math.max(0, window.scrollY);
+      const delta = y - previousY;
+      if (!delta) return;
+      const nextDirection = Math.sign(delta);
+      if (nextDirection !== direction) {
+        direction = nextDirection;
+        anchorY = previousY;
+      }
+      previousY = y;
+      const article = document.querySelector<HTMLElement>("[data-article-reading-end]");
+      const rect = article?.getBoundingClientRect();
+      if (!media.matches || !rect || rect.top > window.innerHeight * 0.5 || rect.bottom < window.innerHeight || y < 80) {
+        setReadingHidden(false);
+        anchorY = y;
+        return;
+      }
+      if (direction > 0 && y - anchorY >= 32) setReadingHidden(true);
+      if (direction < 0 && anchorY - y >= 16) setReadingHidden(false);
+    };
+    const reset = () => {
+      previousY = Math.max(0, window.scrollY);
+      anchorY = previousY;
+      direction = 0;
+      setReadingHidden(false);
+    };
+    window.addEventListener("scroll", onScroll, { passive: true });
+    media.addEventListener("change", reset);
+    return () => {
+      window.removeEventListener("scroll", onScroll);
+      media.removeEventListener("change", reset);
+    };
+  }, []);
+
   return (
-    <nav className={styles.bar} data-mobile-quick-navigation data-obscured={obscured ? "true" : undefined} aria-label="Rýchla mobilná navigácia">
+    <nav className={styles.bar} data-mobile-quick-navigation data-reading-hidden={readingHidden ? "true" : undefined} data-obscured={obscured ? "true" : undefined} aria-label="Rýchla mobilná navigácia">
       {items.map(item => {
         const active = [item.href, ...(item.aliases ?? [])].some(root => isWithin(path, root));
         return (

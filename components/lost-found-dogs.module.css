@@ -905,8 +905,13 @@
   margin: 12px 0 5px;
 }
 .detailCopy .panel p {
+  max-width: var(--ps-reading-measure);
+  color: var(--ps-reading-color);
   font-size: var(--ps-reading-size);
   line-height: var(--ps-reading-leading);
+}
+.detailCopy .panel p + p {
+  margin-top: var(--ps-reading-paragraph-gap);
 }
 .detailCopy .panel {
   padding: var(--ps-reading-card-padding);
