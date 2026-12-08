@@ -68,7 +68,7 @@ test("Domain-specific upload and rich-text persistence formats remain intentiona
   // The event Markdown editor delegates link validation to the lossless adapter.
   assert.match(markdown, /eventMarkdownToEditorial/);
   const adapter = read("lib/event-lexical-markdown.ts");
-  assert.match(adapter, /import \{[^}]*\bsafeEventLink\b[^}]*\} from "\.\/event-markdown"/);
+  assert.match(adapter, /import\s*\{[^}]*\bsafeEventLink\b[^}]*\}\s*from "\.\/event-markdown"/);
   assert.match(adapter, /safeEventLink\(href\) !== href/);
   assert.match(adapter, /sanitizeEditorialHref\(href\) !== href/);
 });

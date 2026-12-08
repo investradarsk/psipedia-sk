@@ -1,4 +1,8 @@
 import {auditArticleMigration} from "./notion-article-migration-preflight.mjs";
+export const articleInventoryScopes=Object.freeze({
+  metadata:"article_identity_seo_metadata_and_effective_publication",
+  text:"article_identity_seo_text_and_effective_publication",
+});
 const uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 const iso=/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?(?:Z|[+-]\d{2}:\d{2})$/;
 const timestamp=x=>typeof x==="string"&&iso.test(x)&&Number.isFinite(Date.parse(x));
@@ -117,7 +121,7 @@ function adminRow(r,now){
   return {id:r?.id,slug:r?.slug,fields:{...adminMeta(r),slug:typeof r?.slug==="string"?val(r.slug):unknown,
     status:effective?val(effective):unknown,publishedAt:d===null?empty:timestamp(d)?val(d):unknown}};
 }
-async function scanNotion(request,source,limit) {
+async function scanNotion(request,source,limit,observed) {
   const cursors=new Set(), pages=[];
   let cursor;
   do{
@@ -127,7 +131,7 @@ async function scanNotion(request,source,limit) {
     if(response?.object!=="list"||!Array.isArray(response.results)||
       response.results.length>100||typeof response.has_more!=="boolean")
       throw Error("NOTION_ARTICLE_INVALID_RESPONSE");
-    for(const row of response.results) pages.push(notionRow(row,source));
+    for(const row of response.results){pages.push(notionRow(row,source)); observed?.push(row);}
     if(pages.length>limit) throw Error("NOTION_ARTICLE_LIMIT");
     if(!response.has_more) {
       if(response.next_cursor!==null) throw Error("NOTION_ARTICLE_INVALID_CURSOR");
@@ -145,25 +149,81 @@ async function counts(readD1) {
     throw Error("D1_ARTICLE_INVALID_COUNTS");
   return r[0];
 }
+function compact(id) {
+  return typeof id==="string"&&(uuid.test(id)||/^[a-f0-9]{32}$/i.test(id)) ?id.replaceAll("-","").toLowerCase():null;
+}
+function index(rows,key){
+  const m=new Map();
+  for(const row of rows){
+    const value=key(row);
+    if(value===null||value===undefined)continue;
+    if(!m.has(value))m.set(value,[]);
+    m.get(value).push(row);
+  }
+  return m;
+}
+function declared(row){
+  const stored=row.psipediaId;
+  if(stored?.state!=="value"||typeof stored.value!=="string"||!/^[1-9]\d*$/.test(stored.value))return null;
+  const id=Number(stored.value);
+  return Number.isSafeInteger(id)?id:null;
+}
+async function observeBodies(notion,observed,articles,registry,source,projectBody) {
+  const valid=notion.filter(p=>!p.archived&&!p.inTrash);
+  const byPage=index(valid,p=>compact(p.id)), byId=index(valid,declared);
+  const toPage=index(registry,r=>compact(r.notion_page_id)), toId=index(registry,r=>r.article_id);
+  const admin=index(articles,r=>r.id), raw=index(observed,p=>compact(p.id));
+  const evidence={attempted:0,bodyComparable:0,perexComparable:0,unverifiedReasons:{}};
+  const take=["excerpt","intro","introRichText","blocks"];
+  const project=(from,to)=>{for(const key of take)if(from?.[key])to.fields[key]=from[key];};
+  for(const p of valid){
+    const page=compact(p.id), articleId=declared(p), owner=toPage.get(page), target=admin.get(articleId);
+    if(!page||!articleId||byPage.get(page)?.length!==1||byId.get(articleId)?.length!==1||
+       owner?.length!==1||owner[0].article_id!==articleId||toId.get(articleId)?.length!==1||
+       target?.length!==1||raw.get(page)?.length!==1)continue;
+    evidence.attempted++;
+    let result;
+    try{result=await projectBody({page:raw.get(page)[0],articleId,dataSourceId:source});}
+    catch{result={reason:"canonical_body_read_failed"};}
+    const reason=result?.reason;
+    if(reason!==null){
+      const safe=/^[a-z_]{3,80}$/.test(reason??"")?reason:"invalid_body_observation";
+      evidence.unverifiedReasons[safe]=(evidence.unverifiedReasons[safe]??0)+1;
+    }else if(result?.notion?.blocks?.state==="value"&&result?.admin?.blocks?.state==="value")evidence.bodyComparable++;
+    if(["value","empty"].includes(result?.notion?.excerpt?.state)&&
+      ["value","empty"].includes(result?.admin?.excerpt?.state))evidence.perexComparable++;
+    project(result?.notion,p);
+    project(result?.admin,target[0]);
+  }
+  return evidence;
+}
 /**
  * Transports are injected and already authorized. readD1 returns rows only,
  * throwing on partial updates/errors; adapter SQL and route are fixed. Number
  * stability is checked, not cross-system atomicity or production parity.
  */
-export async function inspectArticleMigrationReadOnly({dataSourceId,requestNotion,readD1,asOf,limit=5000}) {
+export async function inspectArticleMigrationReadOnly({dataSourceId,requestNotion,readD1,asOf,limit=5000,projectBody}) {
   if(typeof dataSourceId!=="string"||!uuid.test(dataSourceId)||typeof requestNotion!=="function"||
      typeof readD1!=="function"||!timestamp(asOf)||!Number.isSafeInteger(limit)||limit<1||limit>20000)
     throw Error("INVALID_ARTICLE_PREFLIGHT_CONFIG");
   const source=dataSourceId.toLowerCase(), t=Date.parse(asOf);
   const a=await counts(readD1);
   if(a.articles>limit||a.registry>limit) throw Error("D1_ARTICLE_LIMIT");
-  const notion=await scanNotion(requestNotion,source,limit);
+  if(projectBody!==undefined&&typeof projectBody!=="function")throw Error("INVALID_ARTICLE_BODY_PROJECTOR");
+  const observed=projectBody?[]:undefined;
+  const notion=await scanNotion(requestNotion,source,limit,observed);
   const articles=await readD1(queries.articles,[limit+1]), registry=await readD1(queries.registry,[limit+1]);
+  if(!Array.isArray(articles)||!Array.isArray(registry)||articles.length!==a.articles||registry.length!==a.registry)
+    throw Error("D1_ARTICLE_CHANGED_OR_TRUNCATED");
+  const projected=articles.map(row=>adminRow(row,t));
+  const bodyEvidence=projectBody?await observeBodies(notion,observed,projected,registry,source,projectBody):null;
   const b=await counts(readD1);
   if(!Array.isArray(articles)||!Array.isArray(registry)||articles.length!==a.articles||
     registry.length!==a.registry||b.articles!==a.articles||b.registry!==a.registry)
     throw Error("D1_ARTICLE_CHANGED_OR_TRUNCATED");
-  return {scope:"article_identity_seo_metadata_and_effective_publication",asOf:new Date(t).toISOString(),
-    comparison:auditArticleMigration({notion,articles:articles.map(row=>adminRow(row,t)),
+  return {scope:projectBody?articleInventoryScopes.text:articleInventoryScopes.metadata,asOf:new Date(t).toISOString(),
+    ...(bodyEvidence?{bodyEvidence}:{}),
+    comparison:auditArticleMigration({notion,articles:projected,
       registry,dataSourceId:source,inventoryComplete:true})};
 }
+

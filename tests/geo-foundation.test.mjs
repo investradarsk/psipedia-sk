@@ -4,6 +4,7 @@ import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
 import {
   buildGeoQuery,
+  canPreserveConfirmedEventGeo,
   classifyGeoSource,
   geoFingerprintInput,
   isGeoRecordStale,
@@ -739,4 +740,19 @@ test("generic geo foundation never targets lost/found and MAP-1D keeps the publi
   assert.doesNotMatch(publicMapRoute + publicMapQuery, /lost_found_dog_private_details|private_latitude|private_longitude/i);
   assert.equal(existsSync(new URL("../app/mapa/page.tsx", import.meta.url)), true);
   assert.equal(existsSync(new URL("../app/api/map/route.ts", import.meta.url)), true);
+});
+
+ test("confirmed event Google venue survives repeat review but never a changed or private location", async () => {
+  const source = { targetType: "MANAGED_EVENT", targetId: 241, label: "Výstava", address: "Výstavná 4", city: "Nitra", region: "Nitriansky kraj", countryCode: "SK", published: true };
+  const fingerprint = await sourceGeoFingerprint(geoFingerprintInput(source, "EXACT_PUBLIC", "EXACT"));
+  const point = { provider: "google_places", publicVisibility: "EXACT_PUBLIC", publicPrecision: "EXACT", geocodeStatus: "RESOLVED", sourceFingerprint: fingerprint, resolvedSourceFingerprint: fingerprint, latitude: 48.3, longitude: 18.1, manualOverride: false };
+  assert.equal(await canPreserveConfirmedEventGeo(source, point), true);
+  assert.equal(await canPreserveConfirmedEventGeo({ ...source, label: "Nový názov", published: false }, point), true);
+  for (const changed of [{ address: "Iná 5" }, { city: "Trnava" }, { online: true }, { address: "", venue: "" }, { targetType: "ORGANIZATION_LOCATION" }]) {
+    assert.equal(await canPreserveConfirmedEventGeo({ ...source, ...changed }, point), false);
+  }
+  for (const changed of [{ publicVisibility: "HIDDEN" }, { geocodeStatus: "STALE" }, { provider: null }, { latitude: null }, { longitude: 200 }, { resolvedSourceFingerprint: null }, { manualOverride: true }]) {
+    assert.equal(await canPreserveConfirmedEventGeo(source, { ...point, ...changed }), false);
+  }
+  assert.match(geoStore, /if \(requiresUnclassifiedReview && await canPreserveConfirmedEventGeo\(source, current\)\) return current;/);
 });
