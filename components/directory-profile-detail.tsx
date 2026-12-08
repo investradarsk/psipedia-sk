@@ -409,18 +409,9 @@ export function DirectoryProfileDetail({
           title="Adresa a kontakt"
           noteTone="neutral"
           contacts={practicalRows}
-          note={
-            <>
-              {!presentation.phone && !presentation.emails.length && !presentation.websiteText ? (
-                <span data-public-contact-empty>Priamy kontakt zatiaľ nie je uvedený. </span>
-              ) : null}
-              {updatedAt ? (
-                <span>
-                  <time dateTime={presentation.updatedAt}>{updatedAt}</time>
-                </span>
-              ) : null}
-            </>
-          }
+          note={updatedAt && practicalRows.length ? (
+            <time dateTime={presentation.updatedAt}>{updatedAt}</time>
+          ) : null}
         />
       ),
     },
