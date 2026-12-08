@@ -2878,3 +2878,67 @@
   min-height: 44px;
   padding-top: 0;
 }
+
+/* Practical tools use a quiet, intrinsic-height card rather than an ad banner. */
+.homeV2 :global(.home-magazine-side .home-practical-tools) {
+  flex: 0 0 auto;
+  align-self: start;
+  width: 100%;
+  box-sizing: border-box;
+  overflow: hidden;
+}
+.homeV2 :global(.home-practical-tools h3) {
+  margin: 0;
+  padding: 14px;
+  color: var(--forest-dark);
+  font: 500 var(--ps-type-sidebar-heading, 1.375rem)/1.2 var(--ps-font-heading, Georgia, serif);
+  border-bottom: 1px solid var(--ps-border-soft, #dfe7e4);
+}
+.homeV2 :global(.home-practical-tools ul) {
+  margin: 0;
+  padding: 0 12px;
+  list-style: none;
+}
+.homeV2 :global(.home-practical-tools li + li) {
+  border-top: 1px solid var(--ps-border-soft, #dfe7e4);
+}
+.homeV2 :global(.home-practical-tool) {
+  display: grid;
+  grid-template-columns: 42px minmax(0, 1fr) 16px;
+  align-items: center;
+  gap: 10px;
+  min-height: 64px;
+  padding: 10px 0;
+  color: var(--forest-dark);
+  text-decoration: none;
+}
+.homeV2 :global(.home-practical-tool-icon) {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  border-radius: var(--ps-radius-control, 9px);
+  background: var(--sage-light, #edf3e9);
+  color: var(--forest);
+}
+.homeV2 :global(.home-practical-tool-copy) {
+  display: grid;
+  min-width: 0;
+  gap: 3px;
+  overflow-wrap: anywhere;
+}
+.homeV2 :global(.home-practical-tool-copy strong) {
+  font: 600 var(--ps-type-sidebar-title, .9375rem)/1.3 var(--ps-font-body, system-ui, sans-serif);
+}
+.homeV2 :global(.home-practical-tool-copy small) {
+  color: var(--muted, #526158);
+  font: 400 var(--ps-type-meta, .75rem)/1.4 var(--ps-font-body, system-ui, sans-serif);
+}
+.homeV2 :global(.home-practical-tool:hover strong) {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.homeV2 :global(.home-practical-tool:focus-visible) {
+  outline: 3px solid var(--brand-focus, #b44939);
+  outline-offset: -2px;
+}
