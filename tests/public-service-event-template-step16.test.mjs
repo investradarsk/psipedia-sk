@@ -41,8 +41,10 @@ test("STEP-16: directory category-specific facts, safe directions, privacy and i
   assert.match(directory, /<DirectoryContactForm profileId=\{presentation\.id\}/);
   assert.match(directory, /href="#kontakt"/);
   assert.match(directory, /presentation\.phone\?\.href|presentation\.phone\.href/);
-  assert.match(directory, /isApproximateMapItem\(mapItem\)/);
-  assert.match(directory, /buildGoogleMapsDirectionsUrl/);
+  const map = read("components/map/public-location-map.tsx");
+  assert.doesNotMatch(directory, /buildGoogleMapsDirectionsUrl|navigationHref/);
+  assert.match(map, /isApproximateMapItem\(selected\)/);
+  assert.match(map, /buildGoogleMapsDirectionsUrl/);
   assert.match(directory, /<PublicLocationMap/);
   assert.match(directory, /premiumBadge|sponsoredBadge/);
   assert.match(directory, /presentation\.detailImageDisplay/);

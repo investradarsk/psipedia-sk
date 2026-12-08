@@ -82,14 +82,12 @@ export function DetailContactsCard({
   contacts,
   note,
   noteTone = "highlight",
-  emptyMessage = "Priamy kontakt zatiaľ nie je uvedený.",
   id,
 }: {
   title: string;
   contacts: DetailContact[];
   note?: ReactNode;
   noteTone?: "highlight" | "neutral";
-  emptyMessage?: string;
   id?: string;
 }) {
   const visible = contacts.filter((contact) => hasContent(contact.value));
@@ -105,6 +103,8 @@ export function DetailContactsCard({
     });
   }
 
+  if (!visible.length && !hasContent(note)) return null;
+
   return (
     <section className={styles.card} id={id} data-public-contact-panel>
       <PublicHeading role="panel" as="h2">
@@ -114,9 +114,7 @@ export function DetailContactsCard({
         <DetailFactList
           facts={facts}
         />
-      ) : (
-        <p data-public-contact-empty>{emptyMessage}</p>
-      )}
+      ) : null}
       {hasContent(note) && <p className={noteTone === "neutral" ? styles.noteNeutral : styles.note}>{note}</p>}
     </section>
   );

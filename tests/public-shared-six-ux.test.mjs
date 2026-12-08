@@ -84,13 +84,14 @@ test("up to six categories stay visible; larger directory groups swipe by six on
   assert.match(sharedTabs, /scroll-snap-type:\s*x mandatory/);
 });
 
-test("all opt-in service profiles use a wide contain photo and three accessible hero actions", () => {
+test("all opt-in service profiles use a wide contain photo and accessible contact actions without duplicate navigation", () => {
   assert.match(factStyles, /data-media-presentation="compact"/);
   assert.match(factStyles, /grid-template-columns:\s*repeat\(3,\s*minmax\(0,\s*1fr\)\)/);
   assert.match(factStyles, /object-fit: contain/);
   assert.match(detail, /href="#kontakt"\s*>\s*Poslať dopyt\s*<\/a>/);
   assert.match(detail, />\s*Zavolať\s*<\/a>/);
-  assert.match(detail, />\s*Navigovať\s*<\/a>/);
+  assert.doesNotMatch(detail, />\s*Navigovať\s*<\/a>/);
+  assert.match(source("components/map/public-location-map.tsx"), />\s*Navigovať\s*<\/a>/);
   assert.doesNotMatch(detail, /className=\{styles.secondaryAction\} href=\{presentation.websiteUrl\}/);
   assert.match(detail, /Otvoriť web/);
 });

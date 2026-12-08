@@ -1,0 +1,8 @@
+{
+  "request": "psipedia-breed-weights-pilot-20261208",
+  "source": "notion",
+  "kind": "weight",
+  "limit": 10,
+  "backupWorkflowRun": 48157095606,
+  "expiresAt": "2026-12-09T03:00:00.000Z"
+}

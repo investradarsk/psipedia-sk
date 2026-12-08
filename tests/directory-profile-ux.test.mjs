@@ -81,8 +81,7 @@ test("semantic mobile order follows description, contact, services, specialist d
 });
 
 test("map gate, CTA, real reviews and inquiry form remain wired to existing components", () => {
-  assert.match(source, /isApproximateMapItem\(mapItem\)/);
-  assert.match(source, /buildGoogleMapsDirectionsUrl/);
+  assert.doesNotMatch(source, /buildGoogleMapsDirectionsUrl|navigationHref/);
   assert.match(source, /href="#kontakt"/);
   assert.match(source, /<PublicLocationMap/);
   assert.match(source, /<ProfileReviewSection/);
