@@ -21,6 +21,24 @@ for (const width of [1280, 1440]) {
       expect(lastRow).not.toBeNull();
       expect(link).not.toBeNull();
       expect(link!.y - lastRow!.y - lastRow!.height).toBeLessThanOrEqual(24);
+      const metrics = await rail.evaluate((element) => {
+        const panel = element.getBoundingClientRect();
+        const header = element.querySelector(".home-magazine-sidebar-heading")!.getBoundingClientRect();
+        const action = element.querySelector(".home-magazine-sidebar-action")!.getBoundingClientRect();
+        const rows = [...element.querySelectorAll("[data-home-sidebar-row]")]
+          .map(row => row.getBoundingClientRect()).filter(row => row.height > 0);
+        const gaps = rows.slice(1).map((row, i) => row.top - rows[i].bottom);
+        return {
+          maxGap: Math.max(0, ...gaps),
+          firstGap: rows.length ? rows[0].top - header.bottom : 0,
+          bottomGap: panel.bottom - action.bottom,
+          flexGrow: getComputedStyle(element).flexGrow,
+        };
+      });
+      expect(metrics.flexGrow).toBe("0");
+      expect(metrics.maxGap).toBeLessThanOrEqual(8);
+      expect(metrics.firstGap).toBeLessThanOrEqual(12);
+      expect(metrics.bottomGap).toBeLessThanOrEqual(16);
     }
     const rows = page.locator(".home-magazine-main .home-latest-item > [data-article-list-item]");
     expect(await rows.count()).toBeGreaterThan(0);
