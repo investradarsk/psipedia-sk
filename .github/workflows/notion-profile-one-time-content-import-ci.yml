@@ -5,6 +5,8 @@ on:
     paths:
       - 'scripts/notion-profile-one-time-content-import.mjs'
       - 'tests/notion-profile-one-time-content-import.test.mjs'
+      - 'scripts/notion-breed-range-reconcile-once.mjs'
+      - 'tests/notion-breed-range-reconcile-once.test.mjs'
       - 'docs/notion-profile-field-catalog-v4.json'
       - 'docs/notion-profile-v4-step-4-mapping.json'
       - 'docs/notion-profile-sync-v4-step-3-schema-snapshot.json'
@@ -22,4 +24,4 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: node --test tests/notion-profile-one-time-content-import.test.mjs
+      - run: node --test tests/notion-profile-one-time-content-import.test.mjs tests/notion-breed-range-reconcile-once.test.mjs
