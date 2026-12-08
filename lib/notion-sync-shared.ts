@@ -24,7 +24,7 @@ type NotionQueryResponse = {
 
 const NOTION_API_BASE = "https://api.notion.com/v1/";
 const NOTION_VERSION = "2025-09-03";
-const MAX_REMOTE_IMAGE_BYTES = 8 * 1024 * 1024;
+const MAX_REMOTE_IMAGE_BYTES = 20 * 1024 * 1024;
 const MAX_REMOTE_IMAGE_REDIRECTS = 3;
 const REMOTE_IMAGE_EXTENSIONS = new Map([
   ["image/jpeg", "jpg"],
@@ -358,7 +358,7 @@ async function readRemoteImageBody(response: Response) {
       total += value.byteLength;
       if (total > MAX_REMOTE_IMAGE_BYTES) {
         await reader.cancel();
-        throw new Error("Hlavný obrázok môže mať najviac 8 MB.");
+        throw new Error("Hlavný obrázok môže mať najviac 20 MB.");
       }
       chunks.push(value);
     }
@@ -404,7 +404,7 @@ export async function downloadRemoteImage(sourceUrl: string) {
 
     const declaredLength = Number(response.headers.get("content-length") || "0");
     if (Number.isFinite(declaredLength) && declaredLength > MAX_REMOTE_IMAGE_BYTES) {
-      throw new Error("Hlavný obrázok môže mať najviac 8 MB.");
+      throw new Error("Hlavný obrázok môže mať najviac 20 MB.");
     }
 
     const bytes = await readRemoteImageBody(response);

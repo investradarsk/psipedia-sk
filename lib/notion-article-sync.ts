@@ -117,7 +117,7 @@ const SYNC_ACTOR = "notion-sync@psipedia.sk";
 const MAX_SYNC_ITEMS = 100;
 const MAX_LEGACY_READY_RECEIPTS_PER_SWEEP = 30;
 const MAX_EDITORIAL_UPDATES_PER_SWEEP = 20;
-const MAX_REMOTE_IMAGE_BYTES = 8 * 1024 * 1024;
+const MAX_REMOTE_IMAGE_BYTES = 20 * 1024 * 1024;
 const MAX_REMOTE_IMAGE_REDIRECTS = 3;
 const REMOTE_IMAGE_ACCEPT = "image/avif,image/webp,image/png,image/jpeg";
 const WIKIMEDIA_USER_AGENT = "PsipediaBot/1.0 (https://psipedia.sk/kontakt)";
@@ -460,7 +460,7 @@ async function readRemoteImageBody(response: Response) {
       total += value.byteLength;
       if (total > MAX_REMOTE_IMAGE_BYTES) {
         await reader.cancel();
-        throw new Error("Hlavný obrázok môže mať najviac 8 MB.");
+        throw new Error("Hlavný obrázok môže mať najviac 20 MB.");
       }
       chunks.push(value);
     }
@@ -518,7 +518,7 @@ async function downloadRemoteImage(sourceUrl: string) {
 
     const declaredLength = Number(response.headers.get("content-length") || "0");
     if (Number.isFinite(declaredLength) && declaredLength > MAX_REMOTE_IMAGE_BYTES) {
-      throw new Error("Hlavný obrázok môže mať najviac 8 MB.");
+      throw new Error("Hlavný obrázok môže mať najviac 20 MB.");
     }
 
     const bytes = await readRemoteImageBody(response);

@@ -425,7 +425,7 @@ test("Notion main image URL is downloaded safely and persisted to R2", () => {
   assert.match(syncSource, /Hlavný obrázok URL/);
   assert.match(syncSource, /Zdroj obrázka/);
   assert.match(syncSource, /Alt text obrázka/);
-  assert.match(syncSource, /MAX_REMOTE_IMAGE_BYTES = 8 \* 1024 \* 1024/);
+  assert.match(syncSource, /MAX_REMOTE_IMAGE_BYTES = 20 \* 1024 \* 1024/);
   assert.match(syncSource, /url\.protocol !== "https:"/);
   assert.match(syncSource, /redirect: "manual"/);
   assert.match(syncSource, /detectedRemoteImageType/);
