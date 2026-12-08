@@ -1,0 +1,63 @@
+name: Psipedia – production D1 migration backup
+on:
+  workflow_dispatch:
+    inputs:
+      backup_recipient:
+        description: 'Public age recipient (age1…) for backup; never enter a private key'
+        required: true
+        type: string
+      mode:
+        description: 'bookmark does not interrupt serving; export may temporarily interrupt D1 queries'
+        type: choice
+        options: [bookmark, export]
+        default: bookmark
+      maintenance_window_confirmed:
+        description: 'Confirm maintenance window and temporary availability impact (export only)'
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: psipedia-notion-one-time-content-import
+  cancel-in-progress: false
+jobs:
+  backup:
+    if: github.repository == 'investradarsk/psipedia-sk' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Validate backup contracts offline
+        run: node --test tests/production-d1-migration-backup.test.mjs
+      - name: Prepare runner encryption
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends age
+      - name: Capture the verified restore point or encrypted export
+        env:
+          BACKUP_MODE: ${{ inputs.mode }}
+          BACKUP_MAINTENANCE_CONFIRMED: ${{ inputs.maintenance_window_confirmed }}
+          BACKUP_RECIPIENT: ${{ inputs.backup_recipient }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_D1_API_TOKEN }}
+        run: |
+          umask 077
+          node scripts/production-d1-migration-backup.mjs
+      - name: Verify artifact checksum before upload
+        working-directory: d1-migration-backup-artifact
+        run: sha256sum --strict --check SHA256SUMS
+      - name: Upload encrypted backup and checksums
+        uses: actions/upload-artifact@v4
+        with:
+          name: psipedia-d1-migration-backup-${{ github.run_id }}
+          path: |
+            d1-migration-backup-artifact/*.age
+            d1-migration-backup-artifact/SHA256SUMS
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0
