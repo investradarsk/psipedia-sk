@@ -11,22 +11,34 @@ import {pathToFileURL} from "node:url";
 
 const databaseName = "psipedia-sk-db";
 const repo = "investradarsk/psipedia-sk";
+const singleRequestFile = "../.github/operations/psipedia-d1-recovery-point-20261208.json";
+const singleRequestDigest = "96db5c49de604170278df4ea606d301d670a3dbc9adf4fc8c7b7785c63f60b8e";
+export function verifiedPushRequest(bytes, now = Date.now()) {
+  need(Buffer.isBuffer(bytes)&&createHash("sha256").update(bytes).digest("hex")===singleRequestDigest,"UNVERIFIED_PUSH_REQUEST");
+  const marker=JSON.parse(bytes.toString("utf8"));
+  need(marker.request==="psipedia-d1-pre-migration-20261208"&&marker.mode==="bookmark"&&
+      recipientPattern.test(marker.publicRecipient)&&Number.isFinite(now)&&now<Date.parse(marker.expiresAt),"PUSH_REQUEST_EXPIRED");
+  return marker;
+}
 const bookmarkPattern = /^[a-f0-9]{8}(?:-[a-f0-9]{8})?-[a-f0-9]{8}-[a-f0-9]{32}$/i;
 const recipientPattern = /^age1[023456789acdefghjklmnpqrstuvwxyz]{58}$/;
 const uuidPattern = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 const need = (condition,code) => {if (!condition) throw new Error(code);};
 
-export function verifyInput({config,env}) {
-  need(env.GITHUB_EVENT_NAME==="workflow_dispatch"&&env.GITHUB_REF==="refs/heads/main"&&
+export function verifyInput({config,env,pushRequestBytes,now}) {
+  const push=env.GITHUB_EVENT_NAME==="push";
+  need((env.GITHUB_EVENT_NAME==="workflow_dispatch"||push)&&env.GITHUB_REF==="refs/heads/main"&&
     env.GITHUB_REPOSITORY===repo,"MANUAL_PRODUCTION_MAIN_ONLY");
+  const request=push?verifiedPushRequest(pushRequestBytes,now):null;
   need(config.d1?.database_name===databaseName&&config.d1.binding==="DB"&&
     uuidPattern.test(config.d1.database_id)&&/^[a-f0-9]{32}$/i.test(config.account_id),"UNEXPECTED_D1_CONFIG");
-  const mode=env.BACKUP_MODE??"bookmark";
+  const mode=push?"bookmark":(env.BACKUP_MODE??"bookmark");
   need(mode==="bookmark"||mode==="export","INVALID_MODE");
   need(mode!=="export"||env.BACKUP_MAINTENANCE_CONFIRMED==="true","EXPORT_MAINTENANCE_WINDOW_REQUIRED");
-  need(recipientPattern.test(env.BACKUP_RECIPIENT??""),"INVALID_AGE_RECIPIENT");
+  const recipient=push?request.publicRecipient:env.BACKUP_RECIPIENT;
+  need(recipientPattern.test(recipient??""),"INVALID_AGE_RECIPIENT");
   need(Boolean(env.CLOUDFLARE_API_TOKEN),"D1_TOKEN_NOT_CONFIGURED");
-  return {mode,db:config.d1.database_id,account:config.account_id,recipient:env.BACKUP_RECIPIENT,token:env.CLOUDFLARE_API_TOKEN};
+  return {mode,db:config.d1.database_id,account:config.account_id,recipient,token:env.CLOUDFLARE_API_TOKEN};
 }
 
 export function checkedDownloadUrl(raw) {
@@ -94,7 +106,8 @@ async function sha256File(path){
 
 async function main(){
   const cfg=JSON.parse(await readFile(new URL("../config/cloudflare-resources.json",import.meta.url),"utf8"));
-  const input=verifyInput({config:cfg,env:process.env});
+  const pushRequestBytes=process.env.GITHUB_EVENT_NAME==="push"?await readFile(new URL(singleRequestFile,import.meta.url)):undefined;
+  const input=verifyInput({config:cfg,env:process.env,pushRequestBytes});
   const out="d1-migration-backup-artifact";
   // A fresh job is required; never mix artifacts or delete a pre-existing directory.
   await mkdir(out,{mode:0o700});
