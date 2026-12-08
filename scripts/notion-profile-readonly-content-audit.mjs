@@ -3,7 +3,7 @@
 import { readFileSync, mkdirSync, writeFileSync, appendFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import assert from 'node:assert/strict';
-import { buildProfileContract, canonicalAdmin, equivalentProfileValue } from '../lib/notion-profile-v4-values.mjs';
+import { buildProfileContract, canonicalAdmin, equivalentProfileValue, notionToAdmin } from '../lib/notion-profile-v4-values.mjs';
 import { readProfileValues } from '../lib/notion-profile-v4-d1.mjs';
 import { defaultHelpActionLabel } from '../lib/help.ts';
 
@@ -208,6 +208,93 @@ function reconcile(a,pages,ids){
   }
   issues.d1Only=ids.filter(id=>!byId.has(id));
   return {pairs,issues,pageIndex};
+}
+// Strict migration uses the deployed identity registry, not a mutable Notion page property alone.
+async function scanMigrationIdentity(api){
+  const readAll=async (sql)=>{
+    const rows=[];
+    for(let offset=0;;offset+=500){
+      const page=await api.select(sql,[offset]);
+      if(!Array.isArray(page)||page.length>500)fail('INVALID_STRICT_IDENTITY_PAGE');
+      rows.push(...page);
+      if(page.length<500)return rows;
+    }
+  };
+  const links=await readAll('SELECT agenda,profile_id,notion_page_id FROM notion_profile_v4_identity_links ORDER BY agenda,profile_id LIMIT 500 OFFSET ?');
+  const removed=await readAll('SELECT kind,record_id,notion_page_id,notion_targets_json FROM admin_record_tombstones ORDER BY kind,record_id LIMIT 500 OFFSET ?');
+  return migrationIdentityIndex(links,removed);
+}
+function migrationIdentityIndex(links,removed){
+  const byPage=new Map(),byOwner=new Map(),tombstonePages=new Set(),tombstoneOwners=new Set();
+  for(const {agenda,profile_id,notion_page_id} of links){
+    if(!own(ROOTS,agenda)||!Number.isSafeInteger(profile_id)||profile_id<=0||!uuid(notion_page_id))fail('INVALID_REGISTRY_ROW');
+    const page=notion_page_id.toLowerCase(),owner=agenda+':'+profile_id;
+    if(byPage.has(page)||byOwner.has(owner))fail('DUPLICATE_REGISTRY_ROW');
+    byPage.set(page,owner);
+    byOwner.set(owner,page);
+  }
+  for(const {kind,record_id,notion_page_id,notion_targets_json} of removed){
+    const owner=key(kind)+':'+record_id;
+    if(!Number.isSafeInteger(record_id)||record_id<=0||tombstoneOwners.has(owner))fail('INVALID_TOMBSTONE_ROW');
+    tombstoneOwners.add(owner);
+    if(notion_page_id!==null){
+      if(!uuid(notion_page_id))fail('INVALID_TOMBSTONE_PAGE');
+      tombstonePages.add(notion_page_id.toLowerCase());
+    }
+    const targets=JSON.parse(notion_targets_json);
+    if(!Array.isArray(targets)||targets.some(t=>!uuid(t?.pageId)))fail('INVALID_TOMBSTONE_TARGETS');
+    for(const t of targets)tombstonePages.add(t.pageId.toLowerCase());
+  }
+  return {byPage,byOwner,tombstonePages,tombstoneOwners,serialized:JSON.stringify([links,removed])};
+}
+function reconcileStrict(a,pages,ids,registry){
+  if(pages.some(p=>!uuid(p.id))||new Set(pages.map(p=>p.id.toLowerCase())).size!==pages.length)fail('INVALID_STRICT_PAGE_IDENTITY');
+  const loose=reconcile(a,pages,ids),issues={...loose.issues,noRegistry:[],registryConflicts:[],tombstonedSources:[],tombstonedD1:[]};
+  const pageIndex=new Map(),pairs=[],pageIds=new Set(pages.map(p=>p.id.toLowerCase()));
+  const noncanonical=new Set(issues.noncanonical.map(x=>x.pageId));
+  const owner=id=>a.agenda+':'+id;
+  const removed=(id,page)=>registry.tombstoneOwners.has(owner(id))||registry.tombstonePages.has(page);
+  const knownIds=new Map([...loose.pairs.map(({id,page})=>[page.id,id]),...issues.notionOnly.map(x=>[x.pageId,x.id])]);
+  for(const {id,page} of loose.pairs){
+    const pageId=page.id.toLowerCase(),recordOwner=owner(id);
+    if(removed(id,pageId)){issues.tombstonedSources.push({id,pageId});continue;}
+    if(noncanonical.has(page.id))continue;
+    const linkPage=registry.byOwner.get(recordOwner),linkOwner=registry.byPage.get(pageId);
+    if(!linkPage&&!linkOwner){issues.noRegistry.push({id,pageId});continue;}
+    if(linkPage!==pageId||linkOwner!==recordOwner){issues.registryConflicts.push({id,pageId});continue;}
+    pairs.push({id,page});pageIndex.set(page.id,id);
+  }
+  const classified=new Set(loose.pairs.map(x=>x.page.id));
+  for(const page of pages){
+    if(classified.has(page.id))continue;
+    const pageId=page.id.toLowerCase(),id=knownIds.get(page.id),linkOwner=registry.byPage.get(pageId);
+    if(removed(id,pageId)||(linkOwner&&registry.tombstoneOwners.has(linkOwner)))issues.tombstonedSources.push({id,pageId});
+    else if(linkOwner||(id&&registry.byOwner.has(owner(id))))issues.registryConflicts.push({id,pageId});
+  }
+  issues.tombstonedD1=ids.filter(id=>removed(id,registry.byOwner.get(owner(id))));
+  const retiredIds=new Set(issues.tombstonedD1);
+  // A registered active page claiming a different number is a conflict, not evidence that D1 is orphaned.
+  issues.d1Only=issues.d1Only.filter(id=>!retiredIds.has(id)&&!pageIds.has(registry.byOwner.get(owner(id))));
+  return {pairs,issues,pageIndex};
+}
+function directoryApplicability(a,props){
+  const decode=key=>{
+    const m=a.fields.find(m=>m.adminFieldId==='directory.'+key);
+    const p=m&&props.get(norm(m.notionPropertyId));
+    if(!p||p.type!==m.actualType||!own(p,p.type))fail('DIRECTORY_SCOPE_NOT_READ');
+    return notionToAdmin(m.v4,p);
+  };
+  try{
+    const category=decode('category'),additional=decode('additionalCategories');
+    if(typeof category!=='string'||!category||!Array.isArray(additional))return null;
+    return f=>f.optionId?Boolean(f.categories?.some(c=>c===category||additional.includes(c))):
+      f.category?f.category===category:f.categories?f.categories.includes(category):true;
+  }catch{return null;}
+}
+function strictCoverageIncomplete(agendas){
+  return agendas.some(a=>a.coverage!=='COMPARED'||a.paired!==a.notionRecords||
+    ['missing','invalid','noncanonical','duplicates','notionOnly','noRegistry','registryConflicts','tombstonedSources']
+      .some(k=>a.identities?.[k]?.length));
 }
 function tableSpecs(a){
   const specs=new Map();
@@ -479,10 +566,11 @@ function selfTest(){
   console.log('Read-only audit contract and comparison self-tests passed');
 }
 
-async function run(){
+async function run(strict=false){
   const out='notion-profile-audit-report';mkdirSync(out,{recursive:true});
   const report={status:'INCOMPLETE',readOnly:true,startedAt:new Date().toISOString(),commit:process.env.GITHUB_SHA??null,
     scope:'Active queryable Notion pages and positive canonical D1 IDs. Independent live reads; not a cross-system atomic snapshot. No writes. No articles.',
+    ...(strict?{migrationStrict:true,strictMappedParity:false}:{}),
     agendas:[],differences:[],unverifiable:[],exceptionDifferences:[],exceptionUnverifiable:[],normalizationErrors:[],unmappedExceptions:[],errors:[]};
   const save=()=>{
     report.finishedAt=new Date().toISOString();
@@ -498,6 +586,9 @@ async function run(){
         '', '## Identity', '', '| Agenda | Iba D1 | Iba Notion (platné ID) | Bez ID | Neplatné ID | Nekanonické ID | Duplicitné ID |', '|---|---:|---:|---:|---:|---:|---:|',
         ...report.agendas.map(a=>'| '+[a.agenda,...['d1Only','notionOnly','missing','invalid','noncanonical','duplicates'].map(k=>a.identities?.[k]?.length??'?')].join(' | ')+' |'), '', 'Dôvody neoveriteľných obsahových hodnôt: '+JSON.stringify(report.unverifiableReasons??{}), '', 'Dôvody neoveriteľných mapovaných výnimiek: '+JSON.stringify(report.exceptionUnverifiableReasons??{}));
     }
+    if(strict)summary.push('', '## Prísna kontrola migrácie', '', 'Iba overené aktívne páry; položky výlučne v D1 sa nemažú. Neúplný rozsah nepreukazuje zhodu.', '',
+      '| Agenda | Bez registra | Konflikt registra | Odstránené v zdroji | Odstránené v D1 | Polia mimo kategórie |', '|---|---:|---:|---:|---:|---:|',
+      ...report.agendas.map(a=>'| '+[a.agenda,...['noRegistry','registryConflicts','tombstonedSources','tombstonedD1'].map(k=>a.identities?.[k]?.length??'?'),a.notApplicable??'?'].join(' | ')+' |'));
     summary.push('', '## Klasifikácia podľa V4', '', 'Priama zhoda = pôvodný audit aj V4 súhlasia (pôvodný audit už dekóduje typy); normalizovaná zhoda = V4 súhlasí, pôvodný audit nie. Chyby normalizácie a chyby čítania sú samostatné.', '', '| Agenda | Rozsah | Priama zhoda | Po normalizácii V4 | Skutočný rozdiel | Chyba normalizácie | Neoveriteľné čítanie |', '|---|---|---:|---:|---:|---:|---:|',
       ...[...report.agendas,...(report.totals?[{agenda:'SPOLU',...report.totals}]:[])].flatMap(a=>['content','exceptions'].map(k=>'| '+[a.agenda,k,a[k].matchedDirect,a[k].matchedNormalized,a[k].different,a[k].normalizationErrors,a[k].unverifiable].join(' | ')+' |')));
     const normalizationByCode={};
@@ -529,6 +620,7 @@ async function run(){
     const tokens=[...new Set([process.env.NOTION_SCHEMA_TOKEN,process.env.NOTION_SCHEMA_FALLBACK_TOKEN].filter(Boolean))];
     if(!tokens.length||!process.env.CLOUDFLARE_API_TOKEN)fail('MISSING_EXISTING_SECRETS');
     const a=contract(),api=reader(config,tokens,process.env.CLOUDFLARE_API_TOKEN),relationIndex=new Map(),loaded=[];
+    const registry=strict?await scanMigrationIdentity(api):null;
     // Load both identity sides first; relation exceptions can resolve IDs across agendas.
     for(const agenda of Object.values(a)){
       const s={agenda:agenda.agenda,d1Records:null,notionRecords:null,paired:null,mappedFields:agenda.fields.length,content:stats(),exceptions:stats(),serviceV3:stats(),unmappedExceptionValues:0,identities:null,technicalExceptions:agenda.technical};
@@ -537,7 +629,8 @@ async function run(){
       if(n.status==='fulfilled')s.notionRecords=n.value.length;else report.errors.push({agenda:s.agenda,source:'notion',reason:errorCode(n.reason)});
       if(d.status==='fulfilled')s.d1Records=d.value.length;else report.errors.push({agenda:s.agenda,source:'D1 identities',reason:errorCode(d.reason)});
       if(n.status!=='fulfilled'||d.status!=='fulfilled'){s.coverage='UNKNOWN_PAIRS';continue;}
-      const r=reconcile(agenda,n.value,d.value);s.paired=r.pairs.length;s.identities=r.issues;
+      const r=strict?reconcileStrict(agenda,n.value,d.value,registry):reconcile(agenda,n.value,d.value);s.paired=r.pairs.length;s.identities=r.issues;
+      if(strict)s.notApplicable=0;
       for(const [pageId,id] of r.pageIndex)relationIndex.set(pageId,{agenda:s.agenda,id});
       loaded.push({agenda,s,...r,ids:d.value});
     }
@@ -552,8 +645,11 @@ async function run(){
       const propMap=page=>new Map(Object.values(page.properties).map(p=>[norm(p.id),p]));
       for(const pair of pairs){
         const props=propMap(pair.page),db=snapshotDb(tables,pair.id);
+        const inScope=strict&&a.agenda==='directory'?directoryApplicability(a,props):null;
         const ctx={helpCategory:root?.data?.get(pair.id)?.[0]?.category,defaultHelpActionLabel,pageToId:(agenda,pageId)=>{const target=relationIndex.get(pageId);return target?.agenda===agenda?target.id:undefined;}};
         for(const m of a.fields){
+          const scoped=Boolean(m.f.category||m.f.categories||m.f.optionId);
+          if(strict&&a.agenda==='directory'&&scoped&&inScope&&!inScope(m.f)){s.notApplicable++;continue;}
           const stat=m.exception?s.exceptions:s.content;
           const bad=m.exception?report.exceptionUnverifiable:report.unverifiable;
           const dif=m.exception?report.exceptionDifferences:report.differences;
@@ -562,10 +658,11 @@ async function run(){
           if(v3)v3.expectedValues++;
           const e=entry(a,pair,m);
           let dr,nr,p,admin,priorMatch=false;const reasons=[];
+          if(strict&&a.agenda==='directory'&&scoped&&!inScope)reasons.push('NOTION_DIRECTORY_SCOPE_NOT_READ');
           // Keep the earlier audit's comparator only as a baseline for classification;
           // it does not determine the V4 result or suppress codec errors.
           try{p=await fullProperty(api,pair.page,props.get(norm(m.notionPropertyId)));}catch(x){reasons.push('Notion:'+errorCode(x));}
-          if(!p)reasons.push('NOTION_PROPERTY_NOT_READ');
+          if(!p||(strict&&(p.type!==m.actualType||!own(p,p.type))))reasons.push('NOTION_PROPERTY_NOT_READ');
           const needed=[a.d1Table,m.f.sql.table,...(m.adminFieldId==='directory.focus'&&ctx.helpCategory==='kynologicke-kluby'?['directory_profile_public_facts']:[])];
           for(const table of new Set(needed))if(!tables.has(table)||tables.get(table).error)reasons.push('D1_TABLE_NOT_READ');
           if(reasons.length){
@@ -616,16 +713,25 @@ async function run(){
       s.coverage=(s.content.unverifiable||s.exceptions.unverifiable||s.content.normalizationErrors||s.exceptions.normalizationErrors)?'INCOMPLETE':'COMPARED';
       console.log('AUDIT_COUNTS '+JSON.stringify({agenda:s.agenda,d1:s.d1Records,notion:s.notionRecords,paired:s.paired,content:s.content,exceptions:s.exceptions}));
     }
+    if(strict){
+      try{if((await scanMigrationIdentity(api)).serialized!==registry.serialized)report.errors.push({reason:'D1_REGISTRY_CHANGED_DURING_READ'});}
+      catch(e){report.errors.push({reason:errorCode(e)});}
+    }
     report.totals={content:sumStats(report.agendas,'content'),exceptions:sumStats(report.agendas,'exceptions'),serviceV3:sumStats(report.agendas,'serviceV3'),unmappedExceptions:report.unmappedExceptions.length};
     report.unverifiableReasons=reasonCounts(report.unverifiable);
     report.exceptionUnverifiableReasons=reasonCounts(report.exceptionUnverifiable);
     const identityAmbiguity=report.agendas.some(a=>a.identities?.duplicates.length||a.identities?.invalid.length||a.identities?.noncanonical.length);
-    const incomplete=report.errors.length||loaded.length!==8||identityAmbiguity||report.totals.content.unverifiable||report.totals.exceptions.unverifiable||report.totals.content.normalizationErrors||report.totals.exceptions.normalizationErrors||!report.totals.content.compared||report.agendas.some(a=>!a.paired);
+    const incomplete=report.errors.length||loaded.length!==8||identityAmbiguity||(strict&&strictCoverageIncomplete(report.agendas))||report.totals.content.unverifiable||report.totals.exceptions.unverifiable||report.totals.content.normalizationErrors||report.totals.exceptions.normalizationErrors||!report.totals.content.compared||report.agendas.some(a=>!a.paired);
     if(incomplete){
       report.status='INCOMPLETE';
       if(report.totals.content.agreementPercent===100)report.totals.content.agreementPercent=null;
       process.exitCode=1;
     }else report.status=report.totals.content.different||report.totals.exceptions.different?'MAPPED_DIFFERENCES':'MAPPED_CONTENT_MATCH';
+    if(strict){
+      for(const row of [...report.agendas,report.totals])for(const field of ['content','exceptions','serviceV3'])
+        if(incomplete&&row[field]?.agreementPercent===100)row[field].agreementPercent=null;
+      report.strictMappedParity=!incomplete&&report.status==='MAPPED_CONTENT_MATCH';
+    }
     console.log('AUDIT_V4_TOTALS '+JSON.stringify(report.totals));
     // Even mapped content agreement does not imply exception agreement or identical databases.
     report.completeAllValues=report.status==='MAPPED_CONTENT_MATCH'&&!report.totals.exceptions.different&&!report.totals.exceptions.unverifiable&&!report.unmappedExceptions.length&&report.agendas.every(a=>Object.values(a.identities).every(v=>!v.length));
@@ -633,8 +739,8 @@ async function run(){
   finally{save();}
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
-  if(process.argv[2]==='--self-test')selfTest();else run().catch(()=>{console.error('AUDIT_REPORT_WRITE_FAILED');process.exitCode=1;});
+  if(process.argv[2]==='--self-test')selfTest();else run(process.argv[2]==='--strict-migration'||process.env.NOTION_PROFILE_AUDIT_STRICT_MIGRATION==='true').catch(()=>{console.error('AUDIT_REPORT_WRITE_FAILED');process.exitCode=1;});
 }
 
 // Reuse the read-only reader and mapping contract in the explicitly scoped one-time tool.
-export { contract, read, norm, uuid, reader, request, scanNotion, scanIds, reconcile, tableSpecs, scanTable, rawD1, d1Value, fullProperty, rawNotion, errorCode, sleep };
+export { contract, read, norm, uuid, reader, request, scanNotion, scanIds, reconcile, reconcileStrict, scanMigrationIdentity, migrationIdentityIndex, directoryApplicability, strictCoverageIncomplete, tableSpecs, scanTable, rawD1, d1Value, fullProperty, rawNotion, errorCode, sleep };

@@ -15,6 +15,19 @@ const own = (o,k) => Object.hasOwn(o,k);
 const normalized = id => typeof id==="string" ? decodeURIComponent(id) : "";
 const prop = (page,id) => Object.values(page.properties).find(p=>normalized(p.id)===normalized(id));
 const writeLimit = 19;
+const pilotFile = "../.github/operations/psipedia-breed-weights-pilot-20261208.json";
+const pilotDigest = "d7991af826cb1b1cd6f96ac11647ea967151b7570ee5ce1c3bad519addf4529a";
+export function verifyPilotRequest({env,bytes,now=Date.now()}) {
+  check(env.GITHUB_EVENT_NAME==="push"&&env.GITHUB_REF==="refs/heads/main"&&
+    env.GITHUB_REPOSITORY==="investradarsk/psipedia-sk","PILOT_PRODUCTION_MAIN_ONLY");
+  check(env.GITHUB_RUN_ATTEMPT==="1","PILOT_RERUN_BLOCKED");
+  check(Buffer.isBuffer(bytes)&&createHash("sha256").update(bytes).digest("hex")===pilotDigest,"PILOT_REQUEST_UNVERIFIED");
+  const marker=JSON.parse(bytes.toString("utf8"));
+  check(marker.request==="psipedia-breed-weights-pilot-20261208"&&marker.source==="notion"&&
+    marker.kind==="weight"&&marker.limit===10&&marker.backupWorkflowRun===48157095606&&
+    Number.isFinite(now)&&now<Date.parse(marker.expiresAt),"PILOT_REQUEST_EXPIRED");
+  return {kind:marker.kind,limit:marker.limit};
+}
 
 export function makePlan({kind,limit,snapshots,pages,agenda}) {
   check(own(fields,kind),"INVALID_RANGE_KIND");
@@ -114,20 +127,33 @@ export async function reconcile({mode,kind,limit,digest,agenda,notion,d1}) {
   return {eligible:current.eligible,selected:current.entries.length,digest,verified:ids.length,skipped:current.entries.length-ids.length};
 }
 
+export async function runWeightPilot({pilot,agenda,notion,d1}) {
+  check(pilot?.kind==="weight"&&pilot?.limit===10,"INVALID_PILOT_SCOPE");
+  const args={kind:"weight",limit:10,agenda,notion,d1};
+  const plan=await reconcile({...args,mode:"plan"});
+  if(!plan.selected)return plan;
+  // Re-run the existing guarded apply with the exact plan digest, then the
+  // existing final independent D1 readback. Never retry a write.
+  return reconcile({...args,mode:"apply",digest:plan.digest});
+}
+
 async function main(){
-  check(process.env.GITHUB_EVENT_NAME==="workflow_dispatch"&&process.env.GITHUB_REF==="refs/heads/main"&&
-    process.env.GITHUB_REPOSITORY==="investradarsk/psipedia-sk","MANUAL_MAIN_ONLY");
+  const env=process.env;
+  const pilot=env.GITHUB_EVENT_NAME==="push"
+    ?verifyPilotRequest({env,bytes:readFileSync(new URL(pilotFile,import.meta.url))}):null;
+  check((env.GITHUB_EVENT_NAME==="workflow_dispatch"||pilot)&&env.GITHUB_REF==="refs/heads/main"&&
+    env.GITHUB_REPOSITORY==="investradarsk/psipedia-sk","MANUAL_MAIN_ONLY");
   const cfg=JSON.parse(readFileSync(new URL("../config/cloudflare-resources.json",import.meta.url),"utf8"));
   check(cfg.d1?.database_name==="psipedia-sk-db"&&uuid.test(cfg.d1.database_id)&&/^[0-9a-f]{32}$/i.test(cfg.account_id),"INVALID_D1_CONFIG");
   const nt=[...new Set([process.env.NOTION_SCHEMA_TOKEN,process.env.NOTION_SCHEMA_FALLBACK_TOKEN].filter(Boolean))];
   const ct=process.env.CLOUDFLARE_API_TOKEN;
   check(nt.length&&ct,"MISSING_EXISTING_SECRETS");
-  const mode=process.env.RECONCILE_MODE||"plan",kind=process.env.RECONCILE_KIND||"weight";
-  const limit=Number(process.env.RECONCILE_LIMIT||"10"),digest=process.env.RECONCILE_CONFIRM_DIGEST||"";
+  const mode=pilot?"pilot":(env.RECONCILE_MODE||"plan"),kind=pilot?.kind??(env.RECONCILE_KIND||"weight");
+  const limit=pilot?.limit??Number(env.RECONCILE_LIMIT||"10"),digest=env.RECONCILE_CONFIRM_DIGEST||"";
   const agenda=loadContract().breeds;
   const endpoint=`https://api.cloudflare.com/client/v4/accounts/${cfg.account_id}/d1/database/${cfg.d1.database_id}/query`;
   const d1=async (body,{write=false}={})=>{
-    if(write)check(mode==="apply","WRITE_NOT_ALLOWED");
+    if(write)check(mode==="apply"||pilot,"WRITE_NOT_ALLOWED");
     try {
       const r=await fetch(endpoint,{method:"POST",headers:{Authorization:"Bearer "+ct,"Content-Type":"application/json"},
         body:JSON.stringify(body),redirect:"error",signal:AbortSignal.timeout(60000)});
@@ -137,7 +163,10 @@ async function main(){
     } catch {throw Error(write?"D1_WRITE_RESULT_UNKNOWN_NO_RETRY":"D1_READ_FAILED");}
   };
   let result;
-  try {result=await reconcile({mode,kind,limit,digest,agenda,notion:()=>scanNotion(agenda,nt),d1});}
+  try {
+    const input={agenda,notion:()=>scanNotion(agenda,nt),d1};
+    result=pilot?await runWeightPilot({...input,pilot}):await reconcile({...input,mode,kind,limit,digest});
+  }
   catch(e) {throw Error(/^[A-Z_\d]{3,80}$/.test(e?.message)?e.message:"RECONCILE_FAILED");}
   const out=JSON.stringify({mode,kind,...result});
   console.log("BREED_RANGE_RECONCILE "+out);
