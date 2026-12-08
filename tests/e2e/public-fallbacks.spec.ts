@@ -184,14 +184,13 @@ test("compact event calendar stays left and results begin alongside it", async (
     fullPage: true,
   });
 });
-test("banners share text and CTA structure; missing direct contact is explicit", async ({
+test("banners share text and CTA structure; missing direct contact does not create placeholder text", async ({
   page,
 }) => {
   await page.goto(fixture + "?view=banners");
   await expect(page.locator("[data-public-banner-content]")).toHaveCount(3);
-  await expect(page.locator("[data-public-contact-empty]")).toHaveText(
-    "Priamy kontakt zatiaľ nie je uvedený.",
-  );
+  await expect(page.locator("[data-public-contact-empty]")).toHaveCount(0);
+  await expect(page.getByText("Poznámka bez priameho kontaktu.", { exact: true })).toBeVisible();
   await expect(page.locator("[data-public-fact-list] a")).toHaveAttribute(
     "href",
     "tel:+421900000000",

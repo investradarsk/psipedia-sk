@@ -52,6 +52,8 @@ test.describe("PUBLIC-MAPS-1 canonical detail maps", () => {
     await expect(map).not.toContainText("Interaktívna mapa momentálne nie je dostupná");
     await expect(page.locator("script[data-psipedia-google-maps]")).toHaveCount(0);
     await expect(map).toHaveAttribute("data-hydrated", "true");
+    await expect(page.getByRole("link", { name: "Navigovať", exact: true })).toHaveCount(1);
+    await expect(map.getByRole("link", { name: "Navigovať", exact: true })).toBeVisible();
 
     const consentButton = page.getByRole("button", { name: "Povoliť Google Maps" });
     await consentButton.focus();
@@ -70,6 +72,7 @@ test.describe("PUBLIC-MAPS-1 canonical detail maps", () => {
     const navigate = map.getByRole("link", { name: "Navigovať" });
     await expect(google).toHaveCount(0);
     await expect(navigate).toHaveAttribute("href", /destination=48\.306%2C18\.086/);
+    await expect(page.getByRole("link", { name: "Navigovať", exact: true })).toHaveCount(1);
     expect(apiMapRequests).toEqual([]);
     await expect(page.locator("script[data-psipedia-google-maps]")).toHaveCount(0);
     expect(await page.evaluate((key) => localStorage.getItem(key), GOOGLE_CONSENT)).toBe("granted");
@@ -98,6 +101,7 @@ test.describe("PUBLIC-MAPS-1 canonical detail maps", () => {
     await expect(page.getByTestId("marker-organization:991101:location:991111")).toBeVisible();
     await expect(page.getByTestId("marker-organization:991101:location:991112")).toHaveCount(0);
     await expect(map.getByText("Približná poloha")).toHaveCount(0);
+    await expect(page.getByRole("link", { name: "Navigovať", exact: true })).toHaveCount(1);
     await expect(map).not.toContainText("Neverejná service-area 8");
     await expect(map).not.toContainText("Šaľa");
     await expect(page.getByTestId("map-test-renderer")).toHaveAttribute("data-map-init-count", "1");
@@ -114,6 +118,7 @@ test.describe("PUBLIC-MAPS-1 canonical detail maps", () => {
     await expect(page.getByRole("heading", { level: 1, name: "MAP E2E Budúca výstava" })).toBeVisible();
     await expect(page.getByRole("heading", { name: "Miesto podujatia" })).toBeVisible();
     await expect(page.getByTestId("marker-event:991200")).toBeVisible();
+    await expect(page.getByRole("link", { name: "Navigovať", exact: true })).toHaveCount(1);
     await expectNoHorizontalOverflow(page);
     await expectNoSeriousAxe(page);
 

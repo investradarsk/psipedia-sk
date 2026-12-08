@@ -423,11 +423,6 @@ export async function LostFoundDogDetail({ type, slug }: { type: DogReportType; 
             title="Verejné kontakty"
             id="lost-found-public-contact"
             contacts={publishedContacts}
-            emptyMessage={
-              publicContactNote
-                ? "Podrobnosti sú vo verejnej poznámke nižšie."
-                : "Priamy verejný kontakt zatiaľ nie je uvedený."
-            }
             note={
               <>
                 {publicContactNote ? (

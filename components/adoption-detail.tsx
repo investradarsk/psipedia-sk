@@ -333,9 +333,8 @@ export function AdoptionDetail({
             title="Adresa a kontakt"
             id="adoption-contact"
             contacts={contacts}
-            emptyMessage="Priamy kontakt k adopcii zatiaľ nie je uvedený."
             note={
-              dog.status === "ACTIVE"
+              !contacts.length ? null : dog.status === "ACTIVE"
                 ? "O dostupnosti a podmienkach adopcie rozhoduje uvedená organizácia alebo zodpovedná osoba."
                 : "Profil je rezervovaný. Aktuálny stav si overte priamo u uvedeného kontaktu."
             }
