@@ -2,6 +2,11 @@ name: Psipedia – read-only audit Notion ↔ D1
 on:
   workflow_dispatch:
     inputs:
+      strict_migration:
+        description: 'Require exact Notion page ↔ D1 registry identity and applicable fields'
+        required: false
+        default: false
+        type: boolean
       audit_recipient:
         description: 'Public age recipient (age1…) for confidential JSON report; never enter a private key'
         required: true
@@ -25,7 +30,9 @@ jobs:
         with:
           node-version: '22'
       - name: Validate existing mapping and comparison rules (offline)
-        run: node scripts/notion-profile-readonly-content-audit.mjs --self-test
+        run: |
+          node scripts/notion-profile-readonly-content-audit.mjs --self-test
+          node --test tests/notion-profile-readonly-migration-identity.test.mjs
       - name: Prepare protected report recipient
         env:
           AUDIT_RECIPIENT: ${{ inputs.audit_recipient }}
@@ -38,6 +45,7 @@ jobs:
       - name: Compare live content (read only)
         id: audit
         env:
+          NOTION_PROFILE_AUDIT_STRICT_MIGRATION: ${{ inputs.strict_migration }}
           NOTION_SCHEMA_TOKEN: ${{ secrets.NOTION_API_TOKEN }}
           NOTION_SCHEMA_FALLBACK_TOKEN: ${{ secrets.GEMINI_AGENT_NOTION_TOKEN }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_D1_API_TOKEN }}
