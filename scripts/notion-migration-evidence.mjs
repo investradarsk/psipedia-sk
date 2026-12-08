@@ -2,7 +2,6 @@
 export const migrationAgendas=Object.freeze([
   "directory","breeds","events","adoptions","lost-found","organizations","other-help","eshops","articles",
 ]);
-const lanes=Object.freeze(["profilesInbound","profilesOutbound","articlesInbound","articlesWriteback","serviceCatalog"]);
 const count=n=>Number.isSafeInteger(n)&&n>=0;
 const hash=s=>typeof s==="string"&&/^[a-f0-9]{64}$/.test(s);
 const validTime=s=>typeof s==="string"&&/^\d{4}-\d{2}-\d{2}T.*Z$/.test(s)&&Number.isFinite(Date.parse(s));
@@ -13,16 +12,16 @@ const stop=(code)=>Object.freeze({allowed:false,code});
 
 export function authorizeMigrationBatch(e, approvedDigest, now){
   if(!validTime(now)||!e||!uuid(e.productionDatabaseId))return stop("WRONG_ENVIRONMENT");
-  const b=e.backup,p=e.pause;
+  const b=e.backup,p=e.liveSafety;
   if(!b||b.kind!=="d1-time-travel"||b.verified!==true||b.databaseId!==e.productionDatabaseId||
      !hash(b.artifactSha256)||!validTime(b.capturedAt)||!validTime(b.validUntil)||
      Date.parse(b.capturedAt)>Date.parse(now)||Date.parse(b.validUntil)<=Date.parse(now))
     return stop("BACKUP_UNVERIFIED");
   if(!p||p.databaseId!==e.productionDatabaseId||!validBuild(p.deployedCommit)||p.trafficPercent!==100||
      !validTime(p.verifiedAt)||Date.parse(p.verifiedAt)<Date.parse(b.capturedAt)||Date.parse(p.verifiedAt)>Date.parse(now)||
-     !lanes.every(k=>p.stopped?.[k]===true)||p.receiptIntakeHealthy!==true||
-     p.processingReceipts!==0||p.otherWritersQuiesced!==true)
-    return stop("PAUSE_UNVERIFIED");
+     p.syncKeptOn!==true||p.exactSourceRevisionsVerified!==true||
+     p.atomicIdleIdentityRevisionGuard!==true||p.uncertainWritesNeverRetried!==true)
+    return stop("LIVE_WRITE_SAFETY_UNVERIFIED");
   const a=e.audit;
   if(!a||a.independent!==true||a.databaseId!==e.productionDatabaseId||!validTime(a.readAt)||
      Date.parse(a.readAt)<Date.parse(p.verifiedAt)||Date.parse(a.readAt)>Date.parse(now)||!uniq(a.agendas)||
@@ -56,7 +55,7 @@ export function summarizeFinalMigration({databaseId,postAudit,writeVerifiedAt,ex
     agreementPercent:r.unknown===0&&r.missing===0&&r.duplicates===0&&r.adminMatched===r.notionActive&&r.fieldsCompared>0
       ? 100*r.fieldsMatched/r.fieldsCompared : null}));
   const complete=postAudit.publicSampleVerified===true&&postAudit.adminSampleVerified===true&&
-    postAudit.lifecycleVerified===true&&postAudit.pausedStillVerified===true&&
+    postAudit.lifecycleVerified===true&&postAudit.syncStateUnchangedVerified===true&&
     normalized.every(r=>r.adminMatched===r.notionActive&&r.unknown===0&&r.differences===0&&r.missing===0&&r.duplicates===0&&
       (r.notionActive===0||r.fieldsCompared>0));
   return {complete,reason:complete?"COMPLETE":"INCOMPLETE",rows:normalized};
