@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {DatabaseSync} from "node:sqlite";
 import {readFileSync} from "node:fs";
-import {makePlan,reconcile,snapshotSql} from "../scripts/notion-breed-range-reconcile-once.mjs";
+import {makePlan,reconcile,snapshotSql,runWeightPilot,verifyPilotRequest} from "../scripts/notion-breed-range-reconcile-once.mjs";
 import {loadContract} from "../scripts/notion-profile-one-time-content-import.mjs";
 
 const agenda=loadContract().breeds, page="18aaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee", rev="2026-01-02T03:04:05.000Z";
@@ -114,4 +114,39 @@ test("preserves protected manual workflow and requires plan by default",()=>{
  assert.match(workflow,/environment: production/);
  assert.match(workflow,/refs\/heads\/main/);
  assert.doesNotMatch(workflow,/run: node scripts\/notion-profile-one-time-content-import\.mjs/);
+});
+
+test("pilot only accepts the reviewed short-lived main request, never supplied overrides",()=>{
+ const bytes=readFileSync(new URL("../.github/operations/psipedia-breed-weights-pilot-20261208.json",import.meta.url));
+ const env={GITHUB_EVENT_NAME:"push",GITHUB_RUN_ATTEMPT:"1",GITHUB_REPOSITORY:"investradarsk/psipedia-sk",GITHUB_REF:"refs/heads/main",RECONCILE_KIND:"lifespan",RECONCILE_LIMIT:"19"};
+ const now=Date.parse("2026-12-08T20:50:00Z");
+ assert.deepEqual(verifyPilotRequest({env,bytes,now}),{kind:"weight",limit:10});
+ for(const overrides of [{GITHUB_EVENT_NAME:"pull_request"},{GITHUB_REPOSITORY:"outside/fork"},{GITHUB_REF:"refs/heads/test"}])
+  assert.throws(()=>verifyPilotRequest({env:{...env,...overrides},bytes,now}),/PILOT_PRODUCTION_MAIN_ONLY/);
+ assert.throws(()=>verifyPilotRequest({env:{...env,GITHUB_RUN_ATTEMPT:"2"},bytes,now}),/PILOT_RERUN_BLOCKED/);
+ assert.throws(()=>verifyPilotRequest({env,bytes:Buffer.concat([bytes,Buffer.from(" ")]),now}),/PILOT_REQUEST_UNVERIFIED/);
+ assert.throws(()=>verifyPilotRequest({env,bytes,now:Date.parse("2026-12-09T03:00:00Z")}),/PILOT_REQUEST_EXPIRED/);
+});
+
+test("one approved pilot applies freshly checked missing weights only and does not replay",async()=>{
+ const {input,db,writes}=init(), pilot={kind:"weight",limit:10};
+ const result=await runWeightPilot({...input,pilot});
+ assert.equal(result.verified,1);assert.equal(writes.length,1);
+ const row=db.prepare("SELECT * FROM breed_public_facts WHERE breed_id=11").get();
+ assert.deepEqual([row.weight_min_kg,row.weight_max_kg,row.height_min_cm,row.lifespan_min_years],[20,25,null,null]);
+ const second=await runWeightPilot({...input,pilot});
+ assert.equal(second.verified,0);assert.equal(writes.length,1);
+});
+
+test("active receipt or a shifted source aborts or skips instead of concurrent write",async()=>{
+ const pilot={kind:"weight",limit:10};
+ const busy=init();busy.db.exec(`INSERT INTO notion_webhook_inbox VALUES('${page}','PENDING')`);
+ assert.equal((await runWeightPilot({...busy.input,pilot})).verified,0);
+ assert.equal(busy.writes.length,0);
+ const moved=init();let reads=0;
+ await assert.rejects(runWeightPilot({...moved.input,pilot,notion:async()=>{
+   const p=sample();if(++reads>1)p.properties.to.number=26;
+   return [p];
+ }}),/PLAN_CHANGED/);
+ assert.equal(moved.writes.length,0);
 });
