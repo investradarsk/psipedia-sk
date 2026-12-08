@@ -19,7 +19,6 @@ import type { BreederPublicLink } from "@/lib/breeder-profile-relations";
 import type { DirectoryPublicCatalogAttribute } from "@/lib/directory-public-catalog-attributes";
 import { RelatedEntityLinks } from "@/components/related-entity-links";
 import { PublicLocationMap } from "@/components/map/public-location-map";
-import { buildGoogleMapsDirectionsUrl, isApproximateMapItem } from "@/lib/map-public-ui";
 import type { PublicEntityMapResult } from "@/lib/map-query";
 import type { PublicMapRuntime } from "@/lib/public-map-runtime";
 import {
@@ -52,13 +51,11 @@ function DirectoryProfileHero({
   presentation,
   categoryLabels,
   commercial,
-  navigationHref,
   showExcerpt,
 }: {
   presentation: DirectoryDetailPresentation;
   categoryLabels: string[];
   commercial?: { premium: boolean; promoted: boolean; sponsoredLabel: string | null };
-  navigationHref: string | null;
   showExcerpt: boolean;
 }) {
   const hasLocation = Boolean(presentation.city || presentation.district || presentation.region);
@@ -151,16 +148,6 @@ function DirectoryProfileHero({
                 Zavolať
               </a>
             ) : null}
-            {navigationHref ? (
-              <a
-                className={styles.secondaryAction}
-                href={navigationHref}
-                target="_blank"
-                rel="noreferrer"
-              >
-                Navigovať
-              </a>
-            ) : null}
           </DetailHeroActions>
         </>
       }
@@ -193,13 +180,6 @@ export function DirectoryProfileDetail({
   locationDiscoveryLinks?: InternalDiscoveryLink[];
   management?: ReactNode;
 }) {
-  const mapItem = publicMap?.items[0];
-  // Exactly the same GEO gate as PublicLocationMap: no directions for approximate points.
-  const navigationHref =
-    mapItem && !isApproximateMapItem(mapItem)
-      ? buildGoogleMapsDirectionsUrl(mapItem.latitude, mapItem.longitude, mapItem.googlePlaceId)
-      : null;
-
   const practicalRows: DetailRow[] = [
     ...(presentation.address ? [{ label: "Adresa", value: presentation.address }] : []),
     ...(presentation.city ? [{ label: "Mesto / obec", value: presentation.city }] : []),
@@ -621,7 +601,6 @@ export function DirectoryProfileDetail({
           presentation={presentation}
           categoryLabels={directoryProfileCategoryLabels(presentation)}
           commercial={commercial}
-          navigationHref={navigationHref}
           showExcerpt={
             !isDuplicatedDirectoryDescription(presentation.excerpt, presentation.description)
           }
