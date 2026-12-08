@@ -111,6 +111,10 @@ function publicationHarness({
   concurrentChange = false,
   alreadyPublished = false,
   remoteUrl = null,
+  legacyConflict = false,
+  actualParent = "article-source",
+  remoteSlug = "moj-clanok",
+  remoteDate = null,
 } = {}) {
   const article = {
     id: 12, slug: "moj-clanok", portalSection: "zdravie",
@@ -119,13 +123,18 @@ function publicationHarness({
   const url = "https://psipedia.sk/zdravie/moj-clanok";
   const remote = {
     id: "page-12",
+    parent: { type: "data_source_id", data_source_id: actualParent },
     properties: {
+      "Psipedia ID": { rich_text: [{ plain_text: String(article.id) }] },
+      "Slug": { rich_text: [{ plain_text: remoteSlug }] },
+      "Názov": { title: [{ plain_text: "Unacknowledged Notion edit" }] },
       "Stav": { select: { name: alreadyPublished ? "Publikované" : pageState } },
       "Odoslať na Psipedia": { checkbox: send },
-      "Dátum publikácie": { date: alreadyPublished ? { start: publishedAt } : null },
+      "Dátum publikácie": { date: alreadyPublished ? { start: publishedAt } : remoteDate },
       "URL Psipedia": { url: remoteUrl ?? (alreadyPublished ? url : null) },
-      "Sync stav": { select: { name: alreadyPublished ? "Synchronizované" : "Čaká na sync" } },
-      "Sync chyba": { rich_text: [] },
+      "Sync stav": { select: { name: legacyConflict ? "Chyba" : alreadyPublished ? "Synchronizované" : "Čaká na sync" } },
+      "Sync chyba": { rich_text: legacyConflict ? [{ plain_text: "ADMIN_UNACKNOWLEDGED_EDITORIAL_REVISION" }] : [] },
+      "Posledný sync": { date: { start: "2026-10-07T21:00:00.000Z" } },
     },
   };
   const calls = [];
@@ -146,12 +155,18 @@ function publicationHarness({
           if (sql.startsWith("UPDATE article_notion_sync SET last_synced_at")) {
             return { async run() { calls.push(["ack", ...values]); return { success: true }; } };
           }
+          if (sql.startsWith("UPDATE article_notion_sync SET updated_at")) {
+            return { async run() { calls.push(["attempt", ...values]); return { success: true }; } };
+          }
           throw new Error("Unexpected SQL: " + sql);
         },
       };
     },
   };
-  const bindings = { NOTION_ARTICLE_SYNC_ENABLED: enabled ? "true" : "false", NOTION_API_TOKEN: "local-test-token" };
+  const bindings = {
+    NOTION_ARTICLE_SYNC_ENABLED: enabled ? "true" : "false", NOTION_API_TOKEN: "local-test-token",
+    NOTION_ARTICLES_DATA_SOURCE_ID: "article-source",
+  };
   const fetchMock = async (endpoint, options = {}) => {
     if (apiDown) throw new Error("secret must never be logged");
     const method = options.method ?? "GET";
@@ -162,6 +177,7 @@ function publicationHarness({
     }
     assert.equal(method, "PATCH");
     const properties = JSON.parse(options.body).properties;
+    calls.push(["patch-keys", ...Object.keys(properties)]);
     Object.assign(remote.properties, properties);
     return new Response(JSON.stringify(remote), { status: 200 });
   };
@@ -243,7 +259,7 @@ test("Notion failure does not acknowledge and a later hourly run retries success
   });
   await assert.rejects(
     services.writeBackPublishedArticleToNotion({ database: h.DB, bindings: h.bindings, article: h.article }),
-    /provider down/,
+    /NOTION_PUBLICATION_TRANSPORT_ERROR/,
   );
   assert.equal(h.calls.filter(([op]) => op === "ack").length, 0);
   fail = false;
@@ -260,6 +276,63 @@ test("manual revocation and Notion state conflicts fail closed", async () => {
     await assert.rejects(h.run(), /NOTION_PUBLICATION/);
     assert.equal(h.calls.filter(([op]) => op === "PATCH" || op === "ack").length, 0);
   }
+});
+
+test("legacy already-public article with Ready/send-off catches up only the three publication fields", async () => {
+  for (const status of ["scheduled", "published"]) {
+    const h = publicationHarness({ status, send: false, legacyConflict: true });
+    const first = await h.run();
+    const second = await h.run("2026-10-15T11:00:00Z");
+    assert.equal(first.updated, true);
+    assert.equal(second.updated, false, "once corrected, do not overwrite the outstanding editorial error");
+    assert.equal(h.remote.properties["Stav"].select.name, "Publikované");
+    assert.equal(h.remote.properties["Dátum publikácie"].date.start, h.article.publishedAt);
+    assert.equal(h.remote.properties["URL Psipedia"].url, "https://psipedia.sk/zdravie/moj-clanok");
+    assert.equal(h.remote.properties["Odoslať na Psipedia"].checkbox, false);
+    assert.equal(h.remote.properties["Sync stav"].select.name, "Chyba");
+    assert.equal(h.remote.properties["Sync chyba"].rich_text[0].plain_text, "ADMIN_UNACKNOWLEDGED_EDITORIAL_REVISION");
+    assert.equal(h.remote.properties["Posledný sync"].date.start, "2026-10-07T21:00:00.000Z");
+    assert.equal(h.remote.properties["Názov"].title[0].plain_text, "Unacknowledged Notion edit");
+    assert.deepEqual(h.calls.filter(([op]) => op === "patch-keys"), [["patch-keys", "Stav", "Dátum publikácie", "URL Psipedia"]]);
+    assert.equal(h.calls.filter(([op]) => op === "ack").length, 0);
+    assert.equal(h.calls.filter(([op]) => op === "attempt").length, 2);
+  }
+});
+
+test("legacy editorial errors do not bypass privacy, revocation, identity or conflicting metadata", async () => {
+  for (const options of [
+    { status: "draft" },
+    { publishedAt: "2026-10-30T00:00:00.000Z" },
+    { pageState: "Draft" },
+    { actualParent: "foreign-source" },
+    { remoteSlug: "other-article" },
+    { remoteUrl: "https://psipedia.sk/ine/" },
+    { remoteDate: {start: "2026-10-10T12:00:00.000Z"} },
+    { concurrentChange: true },
+  ]) {
+    const h = publicationHarness({ send: false, legacyConflict: true, ...options });
+    await h.run().catch((error) => assert.match(error.message, /NOTION_PUBLICATION_NOT_APPROVED|D1_PUBLICATION_CHANGED/));
+    assert.equal(h.calls.filter(([op]) => op === "PATCH" || op === "ack" || op === "attempt").length, 0);
+  }
+});
+
+test("Notion PATCH failure returns a safe operation/status and does not advance editorial or attempt receipt", async () => {
+  const h = publicationHarness({ send: false, legacyConflict: true });
+  const notionSync = await compiledModule("../lib/notion-article-sync.ts", syncDependencies, {
+    fetch: async (_url, init) => init.method === "PATCH"
+      ? new Response("private token 123", {status: 503})
+      : new Response(JSON.stringify(h.remote), {status: 200}),
+  });
+  await assert.rejects(notionSync.writeBackPublishedArticleToNotion({
+    database: h.DB, bindings: h.bindings, article: h.article, now: "2026-10-15T10:00:00Z",
+  }), (error) => {
+    const fields = JSON.parse(JSON.stringify(notionSync.articlePublicationFailureDetails(error)));
+    assert.deepEqual(fields, {operation: "patch_publication", category: "notion_api", code: "NOTION_ARTICLE_HTTP_503", httpStatus: 503});
+    assert.doesNotMatch(JSON.stringify(error) + error.message, /private token 123/);
+    return true;
+  });
+  assert.equal(h.calls.filter(([op]) => op === "ack" || op === "attempt").length, 0);
+  assert.equal(h.remote.properties["Stav"].select.name, "Ready");
 });
 
 test("concurrent D1 editor change is detected after remote GET and before PATCH", async () => {
@@ -289,8 +362,10 @@ test("hourly candidate query follows public scheduled visibility and rotates fai
   };
   const seen = [];
   const logs = [];
+  const { articlePublicationFailureDetails } = await compiledModule("../lib/notion-article-sync.ts", syncDependencies);
   const reconciliationModule = await compiledModule("../lib/article-publish-notion-reconciliation.ts", {
     "@/lib/notion-article-sync": {
+      articlePublicationFailureDetails,
       async writeBackPublishedArticleToNotion({ article }) {
         seen.push(article);
         if (article.id === 11) throw new Error("private_token_123");
@@ -310,6 +385,10 @@ test("hourly candidate query follows public scheduled visibility and rotates fai
   });
   assert.equal(calls.filter(([op]) => op === "failure-cursor").length, 1);
   assert.doesNotMatch(JSON.stringify(logs), /private_token_123/);
+  assert.deepEqual(JSON.parse(JSON.stringify(logs[0][1])), {
+    agenda: "articles", articleId: 11, operation: "publication_writeback",
+    category: "unclassified", code: "ARTICLE_PUBLICATION_UNCLASSIFIED",
+  });
 });
 
 test("two hourly reconciler runs skip legacy NULL published_at and avoid a duplicate Notion PATCH", async () => {

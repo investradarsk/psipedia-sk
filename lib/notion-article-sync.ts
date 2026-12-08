@@ -142,7 +142,9 @@ function articleEditorialPageApproved(bindings:NotionSyncBindings,status:string,
     (ready||state==="Publikované"||status==="published"&&state==="Na kontrolu");
 }
 function stagedArticlePageOwned(bindings:NotionSyncBindings,page:NotionPage){
-  if(bindings.NOTION_PROFILE_AUTHORITY_MODE!=="validated-text")return true;
+  return bindings.NOTION_PROFILE_AUTHORITY_MODE!=="validated-text" || articlePageOwned(bindings,page);
+}
+function articlePageOwned(bindings:NotionSyncBindings,page:NotionPage){
   const norm=(id:string)=>id.replaceAll("-","").toLowerCase();
   return Boolean(bindings.NOTION_ARTICLES_DATA_SOURCE_ID&&page.parent?.type==="data_source_id"&&
     page.parent.data_source_id&&norm(page.parent.data_source_id)===norm(bindings.NOTION_ARTICLES_DATA_SOURCE_ID));
@@ -1747,13 +1749,74 @@ export async function writeBackArticleBreedCategoryToNotion(args: {
   return { linked: true, updated: !alreadyNew || !newRelationMatches };
 }
 
+type PublicationOperation =
+  | "read_mapping" | "read_notion_page" | "verify_identity" | "read_editorial_outbox"
+  | "check_publication_approval" | "recheck_d1_revision" | "patch_publication"
+  | "verify_publication_echo" | "record_publication_receipt";
+
+type PublicationCategory = "identity_conflict" | "publication_conflict" | "editorial_pending"
+  | "revision_conflict" | "echo_mismatch" | "notion_api" | "notion_transport" | "d1";
+
+class ArticlePublicationFailure extends Error {
+  readonly operation: PublicationOperation;
+  readonly category: PublicationCategory;
+  readonly field?: string;
+  readonly httpStatus?: number;
+
+  constructor(
+    code: string,
+    operation: PublicationOperation,
+    category: PublicationCategory,
+    field?: string,
+    httpStatus?: number,
+  ) {
+    super(code);
+    this.name = "ArticlePublicationFailure";
+    this.operation = operation;
+    this.category = category;
+    this.field = field;
+    this.httpStatus = httpStatus;
+  }
+}
+
+/** Safe for logs: only codes created here; never serialize a provider error. */
+export function articlePublicationFailureDetails(error: unknown) {
+  if (!(error instanceof ArticlePublicationFailure)) {
+    return { operation: "publication_writeback", category: "unclassified", code: "ARTICLE_PUBLICATION_UNCLASSIFIED" };
+  }
+  return {
+    operation: error.operation, category: error.category, code: error.message,
+    ...(error.field ? { field: error.field } : {}),
+    ...(error.httpStatus ? { httpStatus: error.httpStatus } : {}),
+  };
+}
+
+async function publicationStep<T>(operation: PublicationOperation, work: () => Promise<T>): Promise<T> {
+  try {
+    return await work();
+  } catch (error) {
+    if (operation === "read_notion_page" || operation === "patch_publication") {
+      // The shared adapter prefixes HTTP errors with a status; never retain its raw body.
+      const message = error && typeof error === "object" && "message" in error && typeof error.message === "string"
+        ? error.message : "";
+      const match = /^Notion API ([45][0-9]{2}):/.exec(message);
+      throw new ArticlePublicationFailure(
+        match ? `NOTION_ARTICLE_HTTP_${match[1]}` : "NOTION_PUBLICATION_TRANSPORT_ERROR",
+        operation, match ? "notion_api" : "notion_transport", undefined, match ? Number(match[1]) : undefined,
+      );
+    }
+    throw new ArticlePublicationFailure("D1_PUBLICATION_OPERATION_FAILED", operation, "d1");
+  }
+}
+
 /**
  * A D1 publication is authoritative. Scheduled rows remain "scheduled" in D1
  * even after published_at; public GET routes intentionally do not write to D1.
  *
  * This helper is shared by explicit Admin publishes and the hourly Cron repair.
- * Read Notion before PATCH so a replay is harmless and editorial revocations
- * (Draft / unchecked send) are never silently overwritten.
+ * Read Notion before PATCH so a replay is harmless. Drafts and unchecked-send
+ * pages never opt in; only an already-public legacy mapping can repair its
+ * publication mirror without approving editorial transfer.
  */
 export async function writeBackPublishedArticleToNotion(args: {
   database: D1Database;
@@ -1789,31 +1852,43 @@ export async function writeBackPublishedArticleToNotion(args: {
     return { linked: false, updated: false, reason: "missing-publication-date" as const };
   }
 
-  const mapping = await args.database.prepare(
+  const mapping = await publicationStep("read_mapping", () => args.database.prepare(
     "SELECT notion_page_id FROM article_notion_sync WHERE article_id = ? LIMIT 1",
-  ).bind(args.article.id).first<{ notion_page_id: string }>();
+  ).bind(args.article.id).first<{ notion_page_id: string }>());
   if (!mapping?.notion_page_id) {
     return { linked: false, updated: false, reason: "not-linked" as const };
   }
 
-  if(mapping.notion_page_id.startsWith("first-copy:"))throw Error("NOTION_ARTICLE_FIRST_COPY_PENDING");
+  if (mapping.notion_page_id.startsWith("first-copy:")) {
+    throw new ArticlePublicationFailure("NOTION_ARTICLE_FIRST_COPY_PENDING", "verify_identity", "editorial_pending");
+  }
   const publicUrl = SITE_URL + articleHref({
     slug: args.article.slug,
     portalSection: args.article.portalSection,
   });
-  const page = await notionRequest<NotionPage>(
+  const page = await publicationStep("read_notion_page", () => notionRequest<NotionPage>(
     args.bindings,
     "/pages/" + encodeURIComponent(mapping.notion_page_id),
-  );
+  ));
   // A mapped page may have been moved/archived or re-linked since mapping
   // creation. Never PATCH a foreign page or acknowledge it in D1.
   if (page.id !== mapping.notion_page_id || page.archived || page.in_trash
     || (richTextProperty(page, "Psipedia ID")
       && richTextProperty(page, "Psipedia ID") !== String(args.article.id))) {
-    throw new Error("NOTION_ARTICLE_PUBLICATION_IDENTITY_CONFLICT");
+    throw new ArticlePublicationFailure("NOTION_ARTICLE_PUBLICATION_IDENTITY_CONFLICT", "verify_identity", "identity_conflict");
   }
-  if(staged&&(!stagedArticlePageOwned(args.bindings,page)||richTextProperty(page,"Psipedia ID")!==String(args.article.id)||richTextProperty(page,"Slug")!==args.article.slug))throw Error("NOTION_ARTICLE_PUBLICATION_IDENTITY_CONFLICT");
-  if(staged){const pending=await args.database.prepare("SELECT article_id FROM article_notion_editorial_outbox WHERE notion_page_id=? LIMIT 1").bind(page.id).first<{article_id:number}>();if(pending)throw Error("NOTION_EDITORIAL_WRITEBACK_PENDING");}
+  const exactOwnedIdentity = articlePageOwned(args.bindings, page)
+    && richTextProperty(page, "Psipedia ID") === String(args.article.id)
+    && richTextProperty(page, "Slug") === args.article.slug;
+  if (staged && !exactOwnedIdentity) {
+    throw new ArticlePublicationFailure("NOTION_ARTICLE_PUBLICATION_IDENTITY_CONFLICT", "verify_identity", "identity_conflict");
+  }
+  if (staged) {
+    const pending = await publicationStep("read_editorial_outbox", () => args.database.prepare(
+      "SELECT article_id FROM article_notion_editorial_outbox WHERE notion_page_id=? LIMIT 1",
+    ).bind(page.id).first<{ article_id: number }>());
+    if (pending) throw new ArticlePublicationFailure("NOTION_EDITORIAL_WRITEBACK_PENDING", "read_editorial_outbox", "editorial_pending");
+  }
   const notionState = selectProperty(page, "Stav");
   const remoteUrl = urlProperty(page, "URL Psipedia");
   const date = propertyRecord(page, "Dátum publikácie")?.date;
@@ -1825,21 +1900,34 @@ export async function writeBackPublishedArticleToNotion(args: {
   const publishedMatches = notionState === "Publikované"
     && remoteUrl === publicUrl && sameDate;
 
+  // Legacy editorial failures can leave a mapped, actually public article
+  // stranded in Notion Ready with send off. Repair the publication mirror only:
+  // do not opt in, publish a private D1 article, or acknowledge editorial sync.
+  const legacyEditorialConflict = selectProperty(page, "Sync stav") === "Chyba"
+    && richTextProperty(page, "Sync chyba") === "ADMIN_UNACKNOWLEDGED_EDITORIAL_REVISION";
+  const send = propertyRecord(page, "Odoslať na Psipedia")?.checkbox;
+  const legacyPublicationCatchup = exactOwnedIdentity && legacyEditorialConflict
+    && notionState === "Ready" && send === false
+    && propertyRecord(page, "URL Psipedia")?.url === null && date === null;
+  const publicationOnly = staged || legacyEditorialConflict;
+
   if (notionState === "Publikované" && !publishedMatches) {
-    throw new Error("NOTION_PUBLICATION_CONFLICT");
+    throw new ArticlePublicationFailure("NOTION_PUBLICATION_CONFLICT", "check_publication_approval",
+      "publication_conflict", remoteUrl !== publicUrl ? "URL Psipedia" : "Dátum publikácie");
   }
-  if (!publishedMatches && (notionState !== "Ready" || !checkboxProperty(page, "Odoslať na Psipedia"))) {
-    throw new Error("NOTION_PUBLICATION_NOT_APPROVED");
+  if (!publishedMatches && !legacyPublicationCatchup && (notionState !== "Ready" || send !== true)) {
+    throw new ArticlePublicationFailure("NOTION_PUBLICATION_NOT_APPROVED", "check_publication_approval",
+      "publication_conflict", notionState === "Ready" ? "Odoslať na Psipedia" : "Stav");
   }
 
   // Re-read after the network request: a concurrent reschedule, unpublish or
   // edit must not be acknowledged based on the stale Cron/Admin snapshot.
-  const current = await args.database.prepare(
+  const current = await publicationStep("recheck_d1_revision", () => args.database.prepare(
     "SELECT slug, portal_section, status, published_at, updated_at FROM managed_articles WHERE id = ? LIMIT 1",
   ).bind(args.article.id).first<{
     slug: string; portal_section: string; status: string;
     published_at: string | null; updated_at: string;
-  }>();
+  }>());
   if (!current
     || current.slug !== args.article.slug
     || current.portal_section !== args.article.portalSection
@@ -1847,17 +1935,17 @@ export async function writeBackPublishedArticleToNotion(args: {
     || current.published_at !== args.article.publishedAt
     || (args.article.updatedAt && current.updated_at !== args.article.updatedAt)
     || (current.status === "scheduled" && (!current.published_at || Date.parse(current.published_at) > Date.parse(now)))) {
-    throw new Error("D1_PUBLICATION_CHANGED");
+    throw new ArticlePublicationFailure("D1_PUBLICATION_CHANGED", "recheck_d1_revision", "revision_conflict");
   }
 
   const alreadySynced = publishedMatches
-    && (staged||(selectProperty(page, "Sync stav") === "Synchronizované"
+    && (publicationOnly||(selectProperty(page, "Sync stav") === "Synchronizované"
     && !richTextProperty(page, "Sync chyba")));
   if (!alreadySynced) {
     // Read-before-write alone cannot prove the remote PATCH completed.
     // Verify the returned page ID and exact canonical publication properties
     // before advancing the D1 receipt; a partial response is not success.
-    const echoed = await notionRequest<NotionPage>(
+    const echoed = await publicationStep("patch_publication", () => notionRequest<NotionPage>(
       args.bindings,
       "/pages/" + encodeURIComponent(mapping.notion_page_id),
       {
@@ -1867,13 +1955,15 @@ export async function writeBackPublishedArticleToNotion(args: {
             "Stav": { select: { name: "Publikované" } },
             "Dátum publikácie": { date: { start: publishedAt } },
             "URL Psipedia": { url: publicUrl },
-            ...(staged?{}:{"Sync stav": { select: { name: "Synchronizované" } },
-            "Sync chyba": notionTextValue(""),
-            "Posledný sync": { date: { start: now } }}),
+            ...(publicationOnly ? {} : {
+              "Sync stav": { select: { name: "Synchronizované" } },
+              "Sync chyba": notionTextValue(""),
+              "Posledný sync": { date: { start: now } },
+            }),
           },
         }),
       },
-    );
+    ));
     const echoedDate = propertyRecord(echoed, "Dátum publikácie")?.date;
     const echoedPublishedAt = echoedDate && typeof echoedDate === "object"
       ? (echoedDate as { start?: unknown }).start : null;
@@ -1881,23 +1971,24 @@ export async function writeBackPublishedArticleToNotion(args: {
       || !echoed.properties
       || (richTextProperty(echoed, "Psipedia ID")
         && richTextProperty(echoed, "Psipedia ID") !== String(args.article.id))
-      || (staged&&(!stagedArticlePageOwned(args.bindings,echoed)||richTextProperty(echoed,"Psipedia ID")!==String(args.article.id)||richTextProperty(echoed,"Slug")!==args.article.slug))
+      || ((staged || legacyPublicationCatchup)&&(!articlePageOwned(args.bindings,echoed)||richTextProperty(echoed,"Psipedia ID")!==String(args.article.id)||richTextProperty(echoed,"Slug")!==args.article.slug))
       || selectProperty(echoed, "Stav") !== "Publikované"
       || urlProperty(echoed, "URL Psipedia") !== publicUrl
       || typeof echoedPublishedAt !== "string"
       || Date.parse(echoedPublishedAt) !== Date.parse(publishedAt)) {
-      throw new Error("NOTION_ARTICLE_PUBLICATION_ECHO_UNVERIFIED");
+      throw new ArticlePublicationFailure("NOTION_ARTICLE_PUBLICATION_ECHO_UNVERIFIED", "verify_publication_echo", "echo_mismatch");
     }
   }
 
   // Mark only a successfully repaired/already correct mapping. This timestamp
   // also rotates the bounded Cron scan instead of repeatedly checking page 1.
-  if(staged){
+  await publicationStep("record_publication_receipt", () => publicationOnly
     // Publication is not evidence that editorial content matches D1.
-    await args.database.prepare("UPDATE article_notion_sync SET updated_at = ? WHERE notion_page_id = ? AND article_id = ?").bind(now,mapping.notion_page_id,args.article.id).run();
-  }else await args.database.prepare(
-    "UPDATE article_notion_sync SET last_synced_at = ?, updated_at = ? WHERE notion_page_id = ? AND article_id = ?",
-  ).bind(now, now, mapping.notion_page_id, args.article.id).run();
+    ? args.database.prepare("UPDATE article_notion_sync SET updated_at = ? WHERE notion_page_id = ? AND article_id = ?")
+      .bind(now, mapping.notion_page_id, args.article.id).run()
+    : args.database.prepare(
+      "UPDATE article_notion_sync SET last_synced_at = ?, updated_at = ? WHERE notion_page_id = ? AND article_id = ?",
+    ).bind(now, now, mapping.notion_page_id, args.article.id).run());
 
   return {
     linked: true,

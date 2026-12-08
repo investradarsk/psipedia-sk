@@ -88,17 +88,23 @@ export async function writeAdminProfileFields(db:D1Database,agenda:string,id:num
   return;
  }
  if(agenda==="breeds"){
+  mark("read_breed_for_write");
   const before=required(await getManagedBreed(id));
   const patch=patchFor(updates),controlled=(patch.controlled??{}) as Record<string,unknown>;
   preserveMedia(patch,before,"image");
-  if (Object.hasOwn(patch, "gallery")) patch.gallery = mergeBreedGallery(patch.gallery, before.gallery);
+  if (Object.hasOwn(patch, "gallery")) {
+   mark("validate_breed_gallery","breeds.gallery");
+   patch.gallery = mergeBreedGallery(patch.gallery, before.gallery);
+  }
   delete patch.controlled;
   if(Object.hasOwn(controlled,"fciGroupSelect"))controlled.fciGroupSelect=controlled.fciGroupSelect===0||controlled.fciGroupSelect==null?null:String(controlled.fciGroupSelect);
   for(const key of ["fciSectionSelect","sizeSelect"])if(controlled[key]==="")controlled[key]=null;
+  mark("prepare_breed_write");
   const state=Object.keys(controlled).length?await getBreedControlledState({database:db,breedId:id}):null;
   const prepared=await prepareCombinedBreedControlledEdit({database:db,breedId:id,expectedRevision:state?.revision,changes:controlled,canonicalPatch:patch});
   const fields=updates.map(x=>required(x.mapping.field.adminKey)).filter(k=>!k.startsWith("controlled."));
   for(const key of ["fciGroup","fciSectionNumber","size"])if(Object.hasOwn(prepared.canonicalPatch,key))fields.push(key);
+  mark("save_breed_combined");
   await saveManagedBreedCombined({database:db,before,patch:prepared.canonicalPatch as Parameters<typeof saveManagedBreedCombined>[0]["patch"],fields:[...new Set(fields)],actor,expectedRevision:before.updatedAt,reviewOnSave:false,controlledStatements:prepared.statements});
   return;
  }

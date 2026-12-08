@@ -1,5 +1,6 @@
 import {
   writeBackPublishedArticleToNotion,
+  articlePublicationFailureDetails,
   type NotionSyncBindings,
 } from "@/lib/notion-article-sync";
 
@@ -80,10 +81,12 @@ export async function runArticlePublishNotionReconciliation(args: {
       if (!outcome.linked) summary.skipped += 1;
       else if (outcome.updated) summary.updated += 1;
       else summary.unchanged += 1;
-    } catch {
+    } catch (error) {
       summary.failed += 1;
       // Neither page contents nor provider errors/tokens belong in logs.
-      console.error("notion_article_publication_reconciliation_failed", { articleId: candidate.id });
+      console.error("notion_article_publication_reconciliation_failed", {
+        agenda: "articles", articleId: candidate.id, ...articlePublicationFailureDetails(error),
+      });
       try {
         // Update the attempt cursor only, NEVER claim a failed remote sync.
         // CAS protects a newer mapping revision written by another worker.
@@ -93,7 +96,10 @@ export async function runArticlePublishNotionReconciliation(args: {
         ).bind(now, candidate.id, candidate.notion_page_id, candidate.mapping_updated_at).run();
       } catch {
         // The next Cron can still retry; do not abort the rest of this batch.
-        console.error("notion_article_publication_attempt_cursor_failed", { articleId: candidate.id });
+        console.error("notion_article_publication_attempt_cursor_failed", {
+          agenda: "articles", articleId: candidate.id, operation: "advance_attempt_cursor",
+          category: "d1", code: "D1_PUBLICATION_CURSOR_FAILED",
+        });
       }
     }
   }
