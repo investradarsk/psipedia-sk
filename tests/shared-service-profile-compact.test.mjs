@@ -38,7 +38,8 @@ test("directory contact, copy, service list and map stay wired to one shared tem
   assert.match(directory, /<PublicLocationMap/);
   assert.doesNotMatch(directory, /showDirections=/);
   // Exact GEO keeps its canonical map directions, including mobile and desktop.
-  assert.match(directory, /isApproximateMapItem\(mapItem\)/);
+  assert.doesNotMatch(directory, /buildGoogleMapsDirectionsUrl|navigationHref/);
+  assert.match(map, /isApproximateMapItem\(selected\)/);
   assert.match(directory, /href="#kontakt"/);
   assert.match(directory, /<DirectoryServicesList services=\{presentation\.services\}/);
   assert.match(directoryCss, /\.servicesColumns \{/);
@@ -47,7 +48,7 @@ test("directory contact, copy, service list and map stay wired to one shared tem
   assert.match(css, /\[data-testid="public-location-map"\]/);
 });
 
-test("map uses an opt-out only for duplicate directory directions and preserves privacy", () => {
+test("map owns directions without per-page opt-outs and preserves privacy", () => {
   assert.match(map, /\{directionsUrl \? \(/);
   assert.doesNotMatch(map, /showDirections\?: boolean/);
   assert.match(map, /hasGoogleMapsConsent/);
