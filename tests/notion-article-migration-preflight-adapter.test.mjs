@@ -123,10 +123,11 @@ test("human report gives scope and counters, never calls a partial comparison fu
   const comparison={activeNotion:1,admin:1,paired:1,missingAdminCandidates:0,adminOnlyCandidates:0,
     unresolvedNotion:0,unresolvedAdmin:0,totals:{compared:1,matched:1,different:0,unknown:28},
     rawPrivateBody:"do not print"};
-  const report={scope:"article_identity_metadata_and_effective_publication",readOnly:true,fullParityVerified:false,comparison};
+  const report={scope:"article_identity_seo_metadata_and_effective_publication",readOnly:true,fullParityVerified:false,comparison};
   const formatted=articleInventoryMarkdown(report);
   assert.match(formatted,/Neoverené hodnoty: 28/);
   assert.match(formatted,/nie sú overené/i);
   assert.doesNotMatch(formatted,/do not print|100/);
   assert.throws(()=>articleInventoryMarkdown({...report,fullParityVerified:true}),/INVALID_ARTICLE_INVENTORY_REPORT/);
 });
+
