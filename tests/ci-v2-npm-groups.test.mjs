@@ -85,7 +85,7 @@ test("legacy scripts retain static test and command parity", () => {
     if (name !== "test" && !name.startsWith("test:")) continue;
     assert.deepEqual(
       [...new Set(expand(scripts, name))].sort(),
-      [...new Set([...expand(baseline, name).filter(entry => !retiredProfileSyncEntries.has(entry)), ...(name === "test" ? addedPersonalToolEntries : []), ...(["test", "test:config"].includes(name) ? ["node --experimental-strip-types --test|tests/admin-profile-editor-href.test.mjs"] : []), ...(name === "test:notion-data-quality-audit" ? ["node --experimental-strip-types --test|tests/notion-sync-overview.test.mjs"] : [])])].sort(),
+      [...new Set([...expand(baseline, name).filter(entry => !retiredProfileSyncEntries.has(entry)), ...(name === "test" ? addedPersonalToolEntries : []), ...(["test", "test:config"].includes(name) ? ["node --experimental-strip-types --test|tests/admin-profile-editor-href.test.mjs"] : []), ...(name === "test:notion-data-quality-audit" ? ["node --experimental-strip-types --test|tests/notion-sync-overview.test.mjs"] : []), ...(["test", "test:foundation", "test:article-promo"].includes(name) ? ["node --experimental-strip-types --experimental-loader ./tests/cloudflare-loader.mjs --test|tests/article-breed-banner.test.mjs"] : [])])].sort(),
       name,
     );
   }
