@@ -102,3 +102,11 @@ test('breed gallery codecs preserve ordered URL lines and reject invalid or over
   assert.throws(() => api.notionToAdmin(gallery, property(Array(31).fill(a).join('\n'))), /V4_BREED_GALLERY_LIMIT/);
   assert.ok(api.equivalentProfileValue(gallery, JSON.stringify([{ imageUrl: '/images/a.webp', imageKey: 'keep', credit: 'keep' }]), property(a)));
 });
+
+test('breed origin Taliansko uses the real Notion option in both directions', () => {
+  const field = api.buildProfileContract(c,m,s).find(f => f.adminFieldId === 'breeds.controlled.originCountries');
+  const id = '0084be7c-be1f-4f56-9436-1256078356d7';
+  assert.deepEqual(api.notionToAdmin(field,{multi_select:[{id,name:'Taliansko'}]}),['Taliansko']);
+  assert.deepEqual(api.encodeNotion(field,['Taliansko']),{multi_select:[{id}]});
+  assert.throws(() => api.notionToAdmin(field,{multi_select:[{id,name:'Iná krajina'}]}),/UNKNOWN_NOTION_OPTION/);
+});

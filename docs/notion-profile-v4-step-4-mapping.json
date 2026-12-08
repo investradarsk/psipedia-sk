@@ -1481,6 +1481,11 @@
           "value": "Taiwan"
         },
         {
+          "id": "0084be7c-be1f-4f56-9436-1256078356d7",
+          "name": "Taliansko",
+          "value": "Taliansko"
+        },
+        {
           "id": "ca286217-3170-4db4-bff0-3475184a53a3",
           "name": "Thajsko",
           "value": "Thajsko"
@@ -10355,6 +10360,11 @@
           "id": "c51e1376-54f1-4111-a02b-90d2f7238cd7",
           "name": "Taiwan",
           "value": "Taiwan"
+        },
+        {
+          "id": "0084be7c-be1f-4f56-9436-1256078356d7",
+          "name": "Taliansko",
+          "value": "Taliansko"
         },
         {
           "id": "ca286217-3170-4db4-bff0-3475184a53a3",
