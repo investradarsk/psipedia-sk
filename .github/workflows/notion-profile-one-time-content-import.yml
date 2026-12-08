@@ -1,5 +1,8 @@
 name: Psipedia – kontrolované dorovnanie rozsahov Notion → Admin
 on:
+  push:
+    branches: [main]
+    paths: ['.github/operations/psipedia-breed-weights-pilot-20261208.json']
   workflow_dispatch:
     inputs:
       mode:
