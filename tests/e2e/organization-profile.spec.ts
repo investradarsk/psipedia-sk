@@ -434,8 +434,6 @@ test("PUBLIC-PROFILE-UX-UNIFICATION-1: mobile-first organization profile preserv
     "href",
     "/organizacie",
   );
-  await expect(empty.getByRole("heading", { name: "Kontakty", exact: true })).toHaveCount(1);
-  await expect(
-    empty.getByText("Priamy kontakt zatiaľ nie je uvedený.", { exact: true }),
-  ).toBeVisible();
+  await expect(empty.getByRole("heading", { name: "Kontakty", exact: true })).toHaveCount(0);
+  await expect(empty.locator("[data-public-contact-empty]")).toHaveCount(0);
 });
