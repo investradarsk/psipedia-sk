@@ -918,6 +918,68 @@ test('Notion breed origin Taliansko reaches the canonical Admin writer', async (
   }
 });
 
+test('complete independent editorial receipts isolate unrelated invalid properties in all eight agendas', async () => {
+ const sqlite=localDatabase(),db=port(sqlite);
+ Object.assign(globalThis.__CLOUDFLARE_WORKERS_ENV__??={},{
+  DB:db,PII_ENCRYPTION_KEY:Buffer.alloc(32,1).toString('base64url'),PII_HASH_KEY:Buffer.alloc(32,2).toString('base64url')
+ });
+ sqlite.exec('SAVEPOINT v4_scoped_editorial');
+ try {
+  fixture(sqlite);
+  const keys={
+   directory:'directory.excerpt',breeds:'breeds.intro',events:'events.excerpt',
+   adoptions:'adoptions.shortDescription','lost-found':'lost-found.shortDescription',
+   organizations:'organizations.shortDescription','other-help':'other-help.excerpt',
+   eshops:'eshops.description'
+  };
+  for(const [agenda,key] of Object.entries(keys)){
+   const category=agenda==='directory'?'veterinari':null;
+   const fields=contract.filter(m=>applicable(m,agenda,category));
+   const target=fields.find(m=>m.adminFieldId===key);
+   const other=fields.find(m=>m.actualType==='title'||m.adminFieldId==='lost-found.dogName');
+   assert.ok(target&&other&&target!==other);
+   await writeAdminProfileFields(db,agenda,ID,fields.map(mapping=>({mapping,value:validSample(mapping,category)})));
+   const before=await readProfileValues(db,agenda,ID,fields);
+   const source=snapshot.agendas.find(a=>(a.agenda==='help'?'other-help':a.agenda)===agenda);
+   const page={id:'00000000-0000-0000-0000-000000000033',parent:{type:'data_source_id',data_source_id:source.dataSourceId},properties:{
+    [source.identityPropertyId]:{id:source.identityPropertyId,type:'rich_text',rich_text:[{plain_text:String(ID)}]},
+    [other.notionPropertyId]:{id:other.notionPropertyId,type:other.actualType,[other.actualType]:null}
+   }};
+   const setTarget=value=>{page.properties[target.notionPropertyId]={id:target.notionPropertyId,type:target.actualType,...encodeNotion(target,value,ctx)};};
+   const writes=[];
+   const runtime=createV4Runtime({db,catalog,mapping,snapshot,loadDefinitions:async()=>definitions,
+    defaultHelpActionLabel:ctx.defaultHelpActionLabel,
+    request:async(path,method)=>{
+     assert.equal(path,'/data_sources/'+source.dataSourceId+'/query');assert.equal(method,'POST');
+     return {results:[structuredClone(page)],has_more:false};
+    },
+    writeAdminFields:async(a,id,updates,mark)=>{
+     writes.push(updates.map(x=>x.mapping.adminFieldId));
+     await writeAdminProfileFields(db,a,id,updates,mark);
+    }
+   });
+   const receipt={type:'page.properties_updated',completeProperties:true,data:{updated_properties:[propertyId(target.notionPropertyId)]}};
+   setTarget('New editorial text from a verified independent receipt.');
+   assert.equal((await runtime.pullNotion(page,receipt)).written,1,agenda);
+   let after=await readProfileValues(db,agenda,ID,fields);
+   assert.equal(after.values[key],'New editorial text from a verified independent receipt.',agenda);
+   assert.deepEqual(after.values[other.adminFieldId],before.values[other.adminFieldId],agenda);
+   assert.equal((await runtime.pullNotion(page,receipt)).written,0,agenda);
+   setTarget('');
+   assert.equal((await runtime.pullNotion(page,receipt)).written,1,agenda);
+   after=await readProfileValues(db,agenda,ID,fields);
+   assert.equal(after.values[key],'',agenda);
+   assert.deepEqual(writes,[[key],[key]],agenda);
+   // A legacy or ambiguous receipt must not silently narrow the existing
+   // full-profile validation and may not acknowledge missing values.
+   setTarget('Must not write from an incomplete receipt.');
+   await assert.rejects(runtime.pullNotion(page,{...receipt,completeProperties:undefined}));
+   assert.deepEqual(writes,[[key],[key]],agenda);
+   assert.equal((await readProfileValues(db,agenda,ID,fields)).values[key],'',agenda);
+  }
+ }finally{sqlite.exec('ROLLBACK TO v4_scoped_editorial; RELEASE v4_scoped_editorial');sqlite.close();}
+});
+
 test('complete breed range receipts update only the named numbers through the canonical Admin writer', async () => {
   const sqlite = localDatabase();
   const db = port(sqlite);
@@ -970,7 +1032,7 @@ test('complete breed range receipts update only the named numbers through the ca
     ).get(ID));
     const ids = ranges.map((m, i) => i % 2 ? propertyId(m.notionPropertyId) : m.notionPropertyId);
     await assert.rejects(runtime.pullNotion(page, { ...receipt(...ids), completeProperties: false }), /UNKNOWN_NOTION_OPTION/);
-    await assert.rejects(runtime.pullNotion(page, receipt(...ids, intro.notionPropertyId)), /UNKNOWN_NOTION_OPTION/);
+    await assert.rejects(runtime.pullNotion(page, receipt(...ids, origin.notionPropertyId)), /UNKNOWN_NOTION_OPTION/);
     assert.deepEqual(currentRanges(), [null, null, null, null]);
     assert.deepEqual(await runtime.pullNotion(page, receipt(...ids)), { written: 4 });
     assert.deepEqual(currentRanges(), [23, 32, 11, 14]);
@@ -983,8 +1045,75 @@ test('complete breed range receipts update only the named numbers through the ca
     set(ranges[0], null);
     assert.deepEqual(await runtime.pullNotion(page, receipt(ids[0])), { written: 1 });
     assert.deepEqual(currentRanges(), [null, 32, 11, 14], 'preserve an intentional clear of the named endpoint');
+    set(intro, 'A verified mixed editorial and range edit');
+    set(ranges[0], 25);
+    assert.deepEqual(await runtime.pullNotion(page, receipt(ids[0], intro.notionPropertyId)), { written: 2 });
+    assert.deepEqual(currentRanges(), [25, 32, 11, 14]);
+    assert.equal(sqlite.prepare('SELECT intro FROM managed_breeds WHERE id=?').get(ID).intro, 'A verified mixed editorial and range edit');
+    const coat = fields.find(m => m.adminFieldId === 'breeds.controlled.coatTypes');
+    const use = fields.find(m => m.adminFieldId === 'breeds.controlled.useTypes');
+    const name = fields.find(m => m.adminFieldId === 'breeds.name');
+    page.properties[name.notionPropertyId].title = null;
+    set(origin, ['Taliansko']);
+    set(coat, ['Krátka']);
+    set(use, ['Spoločenský']);
+    const choiceIds = [origin, coat, use].map(m=>m.notionPropertyId);
+    assert.deepEqual(await runtime.pullNotion(page, receipt(...choiceIds)), { written: 3 });
+    let after = await readProfileValues(db, 'breeds', ID, fields);
+    for(const [field, expected] of [[origin,['Taliansko']],[coat,['Krátka']],[use,['Spoločenský']]]) {
+      assert.deepEqual(apiList(after.values[field.adminFieldId]), expected);
+    }
+    function apiList(value){return typeof value==='string'?JSON.parse(value):value;}
+    assert.deepEqual(await runtime.pullNotion(page, receipt(...choiceIds)), { written: 0 });
+    set(origin, []);
+    assert.deepEqual(await runtime.pullNotion(page, receipt(origin.notionPropertyId)), { written: 1 });
+    after = await readProfileValues(db, 'breeds', ID, fields);
+    assert.ok(equivalentProfileValue(origin,after.values[origin.adminFieldId],page.properties[origin.notionPropertyId],ctx));
+    assert.deepEqual(apiList(after.values[coat.adminFieldId]), ['Krátka']);
+
   } finally {
     sqlite.exec('ROLLBACK TO v4_breed_ranges; RELEASE v4_breed_ranges');
     sqlite.close();
   }
+});
+
+test('verified organization address edits retain all omitted location inputs and confirm explicit clears',async()=>{
+ const sqlite=localDatabase(),db=port(sqlite);
+ Object.assign(globalThis.__CLOUDFLARE_WORKERS_ENV__??={}, {DB:db});
+ sqlite.exec('SAVEPOINT v4_sparse_location');
+ try {
+  fixture(sqlite);
+  const fields=contract.filter(m=>m.agenda==='organizations');
+  const source=snapshot.agendas.find(a=>a.agenda==='organizations');
+  const city=fields.find(m=>m.adminFieldId==='organizations.location.city');
+  const address=fields.find(m=>m.adminFieldId==='organizations.location.address');
+  const name=fields.find(m=>m.adminFieldId==='organizations.name');
+  sqlite.prepare('UPDATE organization_locations SET address=?,city=?,district=?,region=?,country_code=? WHERE id=?')
+   .run('Original street 10','Original city','Original district','Original region','CZ',ID);
+  const readLocation=()=>({...sqlite.prepare('SELECT * FROM organization_locations WHERE id=?').get(ID)});
+  const before=readLocation();
+  const page={id:'00000000-0000-0000-0000-000000000033',parent:{type:'data_source_id',data_source_id:source.dataSourceId},properties:{
+   [source.identityPropertyId]:{id:source.identityPropertyId,type:'rich_text',rich_text:[{plain_text:String(ID)}]},
+   [name.notionPropertyId]:{id:name.notionPropertyId,type:name.actualType,[name.actualType]:null},
+  }};
+  const set=(m,value)=>{page.properties[m.notionPropertyId]={id:m.notionPropertyId,type:m.actualType,...encodeNotion(m,value,ctx)};};
+  const receipt=m=>({type:'page.properties_updated',completeProperties:true,data:{updated_properties:[propertyId(m.notionPropertyId)]}});
+  const rt=createV4Runtime({db,catalog,mapping,snapshot,loadDefinitions:async()=>definitions,
+   request:async(path,method)=>{
+    assert.equal(path,'/data_sources/'+source.dataSourceId+'/query');assert.equal(method,'POST');
+    return {results:[structuredClone(page)],has_more:false};
+   },
+   writeAdminFields:(agenda,id,updates,mark)=>writeAdminProfileFields(db,agenda,id,updates,mark)
+  });
+  set(city,'New city');
+  assert.deepEqual(await rt.pullNotion(page,receipt(city)),{written:1});
+  assert.deepEqual(await rt.pullNotion(page,receipt(city)),{written:0});
+  set(address,'');
+  assert.deepEqual(await rt.pullNotion(page,receipt(address)),{written:1});
+  const after=readLocation();
+  for(const key of ['id','organization_id','role','label','is_primary','sort_order','district','region','country_code'])
+   assert.deepEqual(after[key],before[key],key);
+  assert.equal(after.city,'New city');
+  assert.equal(after.address,'');
+ }finally{sqlite.exec('ROLLBACK TO v4_sparse_location; RELEASE v4_sparse_location');sqlite.close();}
 });
