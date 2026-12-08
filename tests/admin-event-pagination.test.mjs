@@ -166,3 +166,16 @@ test("events admin SQL avoids a duplicate unfiltered COUNT but preserves all oth
   assert.match(method,/page === requestedPage/i);
   assert.doesNotMatch(method,/\b(?:INSERT INTO|UPDATE \w+ SET|DELETE FROM)\b/i);
 });
+
+ test("review filter works across the entire event table, independent of other entity reviews", () => {
+  const db = fixture();
+  try {
+    db.exec("CREATE TABLE admin_entity_reviews (entity_type TEXT, entity_id INTEGER, PRIMARY KEY(entity_type, entity_id))");
+    db.exec("INSERT INTO admin_entity_reviews VALUES ('EVENT',651),('BREED',652)");
+    assert.deepEqual(list(db, query({ reviewed: "yes" })).rows, [651]);
+    assert.equal(list(db, query({ reviewed: "no" })).total, 651);
+    assert.deepEqual(list(db, query({ reviewed: "no", query: "zrusene" })).rows, [652]);
+    assert.equal(list(db, query({ reviewed: "invalid" })).total, 652);
+    assert.equal(list(db, query({ reviewed: "yes", status: "draft" })).total, 0);
+  } finally { db.close(); }
+});

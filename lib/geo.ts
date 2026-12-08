@@ -350,3 +350,26 @@ export function safeGeoErrorStatus(code: GeoErrorCode, attemptCount: number, max
 export function geoSensitiveDirectoryCategory(category: string | null | undefined) {
   return ["chovatelske-stanice", "chovatelske-kluby", "treneri", "vencenie", "kynologicke-kluby"].includes(category ?? "");
 }
+
+/** A previously confirmed public event venue stays confirmed only for the same location. */
+export async function canPreserveConfirmedEventGeo(source: GeoSourceLocation, point: {
+  provider: string | null;
+  publicVisibility: GeoPublicVisibility | null;
+  publicPrecision: GeoPublicPrecision | null;
+  geocodeStatus: GeoStatus;
+  sourceFingerprint: string;
+  resolvedSourceFingerprint: string | null;
+  latitude: number | null;
+  longitude: number | null;
+  manualOverride: boolean;
+}) {
+  if (source.targetType !== "MANAGED_EVENT" || point.manualOverride
+    || point.provider !== "google_places" || point.geocodeStatus !== "RESOLVED"
+    || point.publicVisibility !== "EXACT_PUBLIC" || point.publicPrecision !== "EXACT"
+    || !point.resolvedSourceFingerprint || point.resolvedSourceFingerprint !== point.sourceFingerprint
+    || point.latitude === null || !Number.isFinite(point.latitude) || Math.abs(point.latitude) > 90
+    || point.longitude === null || !Number.isFinite(point.longitude) || Math.abs(point.longitude) > 180) return false;
+  const classification = classifyGeoSource(source);
+  if (classification.proposedVisibility !== "EXACT_PUBLIC" || classification.proposedPrecision !== "EXACT") return false;
+  return point.sourceFingerprint === await sourceGeoFingerprint(geoFingerprintInput(source, "EXACT_PUBLIC", "EXACT"));
+}
