@@ -1050,6 +1050,27 @@ test('complete breed range receipts update only the named numbers through the ca
     assert.deepEqual(await runtime.pullNotion(page, receipt(ids[0], intro.notionPropertyId)), { written: 2 });
     assert.deepEqual(currentRanges(), [25, 32, 11, 14]);
     assert.equal(sqlite.prepare('SELECT intro FROM managed_breeds WHERE id=?').get(ID).intro, 'A verified mixed editorial and range edit');
+    const coat = fields.find(m => m.adminFieldId === 'breeds.controlled.coatTypes');
+    const use = fields.find(m => m.adminFieldId === 'breeds.controlled.useTypes');
+    const name = fields.find(m => m.adminFieldId === 'breeds.name');
+    page.properties[name.notionPropertyId].title = null;
+    set(origin, ['Taliansko']);
+    set(coat, ['Krátka']);
+    set(use, ['Spoločenský']);
+    const choiceIds = [origin, coat, use].map(m=>m.notionPropertyId);
+    assert.deepEqual(await runtime.pullNotion(page, receipt(...choiceIds)), { written: 3 });
+    let after = await readProfileValues(db, 'breeds', ID, fields);
+    for(const [field, expected] of [[origin,['Taliansko']],[coat,['Krátka']],[use,['Spoločenský']]]) {
+      assert.deepEqual(apiList(after.values[field.adminFieldId]), expected);
+    }
+    function apiList(value){return typeof value==='string'?JSON.parse(value):value;}
+    assert.deepEqual(await runtime.pullNotion(page, receipt(...choiceIds)), { written: 0 });
+    set(origin, []);
+    assert.deepEqual(await runtime.pullNotion(page, receipt(origin.notionPropertyId)), { written: 1 });
+    after = await readProfileValues(db, 'breeds', ID, fields);
+    assert.ok(equivalentProfileValue(origin,after.values[origin.adminFieldId],page.properties[origin.notionPropertyId],ctx));
+    assert.deepEqual(apiList(after.values[coat.adminFieldId]), ['Krátka']);
+
   } finally {
     sqlite.exec('ROLLBACK TO v4_breed_ranges; RELEASE v4_breed_ranges');
     sqlite.close();
