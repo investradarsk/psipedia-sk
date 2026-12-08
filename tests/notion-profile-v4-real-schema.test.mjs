@@ -917,3 +917,65 @@ test('Notion breed origin Taliansko reaches the canonical Admin writer', async (
     sqlite.close();
   }
 });
+
+test('complete independent editorial receipts isolate unrelated invalid properties in all eight agendas', async () => {
+ const sqlite=localDatabase(),db=port(sqlite);
+ Object.assign(globalThis.__CLOUDFLARE_WORKERS_ENV__??={},{
+  DB:db,PII_ENCRYPTION_KEY:Buffer.alloc(32,1).toString('base64url'),PII_HASH_KEY:Buffer.alloc(32,2).toString('base64url')
+ });
+ sqlite.exec('SAVEPOINT v4_scoped_editorial');
+ try {
+  fixture(sqlite);
+  const keys={
+   directory:'directory.excerpt',breeds:'breeds.intro',events:'events.excerpt',
+   adoptions:'adoptions.shortDescription','lost-found':'lost-found.shortDescription',
+   organizations:'organizations.shortDescription','other-help':'other-help.excerpt',
+   eshops:'eshops.description'
+  };
+  for(const [agenda,key] of Object.entries(keys)){
+   const category=agenda==='directory'?'veterinari':null;
+   const fields=contract.filter(m=>applicable(m,agenda,category));
+   const target=fields.find(m=>m.adminFieldId===key);
+   const other=fields.find(m=>m.actualType==='title'||m.adminFieldId==='lost-found.dogName');
+   assert.ok(target&&other&&target!==other);
+   await writeAdminProfileFields(db,agenda,ID,fields.map(mapping=>({mapping,value:validSample(mapping,category)})));
+   const before=await readProfileValues(db,agenda,ID,fields);
+   const source=snapshot.agendas.find(a=>(a.agenda==='help'?'other-help':a.agenda)===agenda);
+   const page={id:'00000000-0000-0000-0000-000000000033',parent:{type:'data_source_id',data_source_id:source.dataSourceId},properties:{
+    [source.identityPropertyId]:{id:source.identityPropertyId,type:'rich_text',rich_text:[{plain_text:String(ID)}]},
+    [other.notionPropertyId]:{id:other.notionPropertyId,type:other.actualType,[other.actualType]:null}
+   }};
+   const setTarget=value=>{page.properties[target.notionPropertyId]={id:target.notionPropertyId,type:target.actualType,...encodeNotion(target,value,ctx)};};
+   const writes=[];
+   const runtime=createV4Runtime({db,catalog,mapping,snapshot,loadDefinitions:async()=>definitions,
+    defaultHelpActionLabel:ctx.defaultHelpActionLabel,
+    request:async(path,method)=>{
+     assert.equal(path,'/data_sources/'+source.dataSourceId+'/query');assert.equal(method,'POST');
+     return {results:[structuredClone(page)],has_more:false};
+    },
+    writeAdminFields:async(a,id,updates,mark)=>{
+     writes.push(updates.map(x=>x.mapping.adminFieldId));
+     await writeAdminProfileFields(db,a,id,updates,mark);
+    }
+   });
+   const receipt={type:'page.properties_updated',completeProperties:true,data:{updated_properties:[propertyId(target.notionPropertyId)]}};
+   setTarget('New editorial text from a verified independent receipt.');
+   assert.equal((await runtime.pullNotion(page,receipt)).written,1,agenda);
+   let after=await readProfileValues(db,agenda,ID,fields);
+   assert.equal(after.values[key],'New editorial text from a verified independent receipt.',agenda);
+   assert.deepEqual(after.values[other.adminFieldId],before.values[other.adminFieldId],agenda);
+   assert.equal((await runtime.pullNotion(page,receipt)).written,0,agenda);
+   setTarget('');
+   assert.equal((await runtime.pullNotion(page,receipt)).written,1,agenda);
+   after=await readProfileValues(db,agenda,ID,fields);
+   assert.equal(after.values[key],'',agenda);
+   assert.deepEqual(writes,[[key],[key]],agenda);
+   // A legacy or ambiguous receipt must not silently narrow the existing
+   // full-profile validation and may not acknowledge missing values.
+   setTarget('Must not write from an incomplete receipt.');
+   await assert.rejects(runtime.pullNotion(page,{...receipt,completeProperties:undefined}));
+   assert.deepEqual(writes,[[key],[key]],agenda);
+   assert.equal((await readProfileValues(db,agenda,ID,fields)).values[key],'',agenda);
+  }
+ }finally{sqlite.exec('ROLLBACK TO v4_scoped_editorial; RELEASE v4_scoped_editorial');sqlite.close();}
+});
