@@ -20,7 +20,7 @@ test("profile conditional data, mobile ordering and narrow service layout remain
   assert.ok(offsets.every((n,i) => n >= 0 && (i === 0 || n > offsets[i-1])));
   assert.match(source, /directoryProfileCategoryLabels\(presentation\)/);
   assert.match(source, /<PublicMediaFallback/);
-  assert.match(source, /data-public-contact-empty/);
+  assert.doesNotMatch(source, /data-public-contact-empty/);
   assert.match(source, /presentation\.openingHours \? \(/);
   assert.match(read("components/directory-profile-detail.module.css"), /@media \(max-width: 360px\)\s*\{\s*\.servicesColumns\s*\{\s*grid-template-columns: minmax\(0, 1fr\)/);
   assert.match(read("components/directory-filter-form.module.css"), /border-radius: var\(--ps-radius-control\)/);
