@@ -2,12 +2,12 @@ import type { Metadata } from "next";
 import { articleMetadataModifiedDate } from "@/lib/article-publication-dates";
 import type { Article } from "@/lib/content";
 import { articleHref } from "@/lib/portal";
-import { buildPageMetadata, searchResultTitle } from "@/lib/seo";
+import { buildPageMetadata, searchResultDescription, searchResultTitle } from "@/lib/seo";
 
 export function buildArticleMetadata(article: Article): Metadata {
   const seo = article.seo;
   const title = seo?.title || searchResultTitle(article.title);
-  const description = seo?.description || article.excerpt;
+  const description = searchResultDescription(seo?.description || article.excerpt);
   const canonical = seo?.canonicalUrl || articleHref(article);
 
   return {

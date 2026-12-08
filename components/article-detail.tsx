@@ -50,6 +50,7 @@ import {
 import {
   articleBlockHeadings,
   articleBlockPlainText,
+  buildArticleFaqJsonLd,
   legacyArticleBlocks,
   publicArticleBlocks,
 } from "@/lib/article-blocks";
@@ -179,6 +180,7 @@ export function ArticleDetail({
   const showDiscoverySidebar = hasPopularity || Boolean(discovery.promo);
 
   const metadataModifiedDate = articleMetadataModifiedDate(article.dateIso, article.updatedDateIso);
+  const faqJsonLd = buildArticleFaqJsonLd(contentBlocks, canonical);
   const schema = {
     "@context": "https://schema.org",
     "@graph": [
@@ -231,6 +233,7 @@ export function ArticleDetail({
           { "@type": "ListItem", position: 4, name: article.title, item: canonical },
         ],
       },
+      ...(faqJsonLd ? [faqJsonLd] : []),
     ],
   };
   const shareLabel =
