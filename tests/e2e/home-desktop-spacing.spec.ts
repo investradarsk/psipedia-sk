@@ -109,3 +109,22 @@ for (const width of [1280, 1440, 1920]) {
     expect(adBox.y).toBeGreaterThanOrEqual(eventBox.y + eventBox.height);
   });
 }
+
+for (const width of [390, 1440]) {
+  test(`homepage practical tools are accessible and grouped by topic at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto("/", { waitUntil: "domcontentloaded" });
+    const puppy = page.locator('[data-home-editorial="steniatka"] [data-home-practical-tools]');
+    const care = page.locator('[data-home-editorial="starostlivost"] [data-home-practical-tools]');
+    for (const [card, paths] of [
+      [puppy, ["/steniatka/vybava", "/porovnat-plemena"]],
+      [care, ["/starostlivost/zdravotny-kalendar", "/starostlivost/kalkulacky"]],
+    ] as const) {
+      await expect(card).toBeVisible();
+      await expect(card.getByRole("heading", { name: "Praktické nástroje" })).toBeVisible();
+      for (const href of paths) await expect(card.locator(`a[href="${href}"]`)).toBeVisible();
+      await expect(card.getByRole("link")).toHaveCount(paths.length);
+      expect(await card.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+    }
+  });
+}
