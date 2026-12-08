@@ -1076,3 +1076,44 @@ test('complete breed range receipts update only the named numbers through the ca
     sqlite.close();
   }
 });
+
+test('verified organization address edits retain all omitted location inputs and confirm explicit clears',async()=>{
+ const sqlite=localDatabase(),db=port(sqlite);
+ Object.assign(globalThis.__CLOUDFLARE_WORKERS_ENV__??={}, {DB:db});
+ sqlite.exec('SAVEPOINT v4_sparse_location');
+ try {
+  fixture(sqlite);
+  const fields=contract.filter(m=>m.agenda==='organizations');
+  const source=snapshot.agendas.find(a=>a.agenda==='organizations');
+  const city=fields.find(m=>m.adminFieldId==='organizations.location.city');
+  const address=fields.find(m=>m.adminFieldId==='organizations.location.address');
+  const name=fields.find(m=>m.adminFieldId==='organizations.name');
+  sqlite.prepare('UPDATE organization_locations SET address=?,city=?,district=?,region=?,country_code=? WHERE id=?')
+   .run('Original street 10','Original city','Original district','Original region','CZ',ID);
+  const readLocation=()=>({...sqlite.prepare('SELECT * FROM organization_locations WHERE id=?').get(ID)});
+  const before=readLocation();
+  const page={id:'00000000-0000-0000-0000-000000000033',parent:{type:'data_source_id',data_source_id:source.dataSourceId},properties:{
+   [source.identityPropertyId]:{id:source.identityPropertyId,type:'rich_text',rich_text:[{plain_text:String(ID)}]},
+   [name.notionPropertyId]:{id:name.notionPropertyId,type:name.actualType,[name.actualType]:null},
+  }};
+  const set=(m,value)=>{page.properties[m.notionPropertyId]={id:m.notionPropertyId,type:m.actualType,...encodeNotion(m,value,ctx)};};
+  const receipt=m=>({type:'page.properties_updated',completeProperties:true,data:{updated_properties:[propertyId(m.notionPropertyId)]}});
+  const rt=createV4Runtime({db,catalog,mapping,snapshot,loadDefinitions:async()=>definitions,
+   request:async(path,method)=>{
+    assert.equal(path,'/data_sources/'+source.dataSourceId+'/query');assert.equal(method,'POST');
+    return {results:[structuredClone(page)],has_more:false};
+   },
+   writeAdminFields:(agenda,id,updates,mark)=>writeAdminProfileFields(db,agenda,id,updates,mark)
+  });
+  set(city,'New city');
+  assert.deepEqual(await rt.pullNotion(page,receipt(city)),{written:1});
+  assert.deepEqual(await rt.pullNotion(page,receipt(city)),{written:0});
+  set(address,'');
+  assert.deepEqual(await rt.pullNotion(page,receipt(address)),{written:1});
+  const after=readLocation();
+  for(const key of ['id','organization_id','role','label','is_primary','sort_order','district','region','country_code'])
+   assert.deepEqual(after[key],before[key],key);
+  assert.equal(after.city,'New city');
+  assert.equal(after.address,'');
+ }finally{sqlite.exec('ROLLBACK TO v4_sparse_location; RELEASE v4_sparse_location');sqlite.close();}
+});
