@@ -65,13 +65,65 @@ test("foreign source, duplicate cursor, changed D1 counts fail without returning
   const changed=base({finalCounts:{articles:2,registry:1}});
   await assert.rejects(inspectArticleMigrationReadOnly(changed.input),/CHANGED_OR_TRUNCATED/);
 });
-
+test("established SEO and article metadata project conservatively; no text data leaves adapter",async()=>{
+  const text=(...xs)=>rich(...xs), check=checkbox=>({type:"checkbox",checkbox}), url=url=>({type:"url",url});
+  const props={
+    Názov:{type:"title",title:rich(" Hidden fixture title ").rich_text},
+    "Popis na sociálne siete":text("Popis"),
+    "SEO title":text("  Správny nadpis  "),
+    "Meta description":text("Dlhší predpis"),
+    "Hlavné kľúčové slovo":text("postroj"),
+    "Canonical URL":url("https://psipedia.sk/recenzie/postroj"),
+    Noindex:check(false),
+    "OG title":text("Titulok"),
+    "OG popis":text("Popis pri zdieľaní"),
+    "Alt text obrázka":text("Popis psa"),
+    "Popis fotografie":text(),
+    "Kredit fotografie":text("Autor"),
+    "Zdroj obrázka":url("https://example.test/credits"),
+    "Dátum poslednej aktualizácie":{type:"date",date:{start:"2026-12-01"}},
+    "Zobraziť aktualizáciu":check(true),
+  };
+  const existing={...row,title:"Hidden fixture title",social_caption:"Popis",seo_title:"Správny nadpis",
+    meta_description:"Dlhší predpis",focus_keyword:"postroj",canonical_url:"https://psipedia.sk/recenzie/postroj",noindex:1,
+    og_title:"Titulok",og_description:"Popis pri zdieľaní",image_alt:"Popis psa",image_caption:"Starý popis",
+    image_credit:"Autor",image_credit_url:"https://example.test/credits",content_updated_at:"2026-12-01T00:00:00.000Z",
+    show_updated_label:1};
+  const fixture=base({notion:[list([page(0,props)])],articles:[existing]});
+  const report=await inspectArticleMigrationReadOnly(fixture.input), c=report.comparison;
+  assert.equal(c.groups.seo.compared,7);
+  assert.equal(c.groups.seo.different,1); // false compared to true
+  assert.equal(c.groups.media.compared,4);
+  assert.equal(c.groups.media.sourceClears,1);
+  assert.equal(c.groups.media.unknown,2); // original/OG image assets not read
+  assert.equal(c.groups.content.compared,5); // title, slug, social, updated date/label
+  assert.equal(c.groups.content.different,0);
+  assert.equal(c.totals.compared,18);
+  assert.equal(c.verifiedMappedParity,false);
+  assert.doesNotMatch(JSON.stringify(report),/Hidden fixture title|Správny nadpis|example.test/);
+});
+test("missing and unsafe URL, malformed false, truncated text and invalid calendar day remain unknown",async()=>{
+  const fixture=base({notion:[list([page(0,{
+    "Canonical URL":{type:"url",url:"https://psipedia.sk.attacker.example/"},
+    "SEO title":{...rich("incomplete"),has_more:true},
+    "OG title":rich("X".repeat(181)),
+    Noindex:{type:"checkbox",checkbox:"false"},
+    "Dátum poslednej aktualizácie":{type:"date",date:{start:"2026-02-30"}},
+    "Zdroj obrázka":{type:"url"},
+  })])],articles:[{...row,canonical_url:null,seo_title:"current",og_title:"current",noindex:0,
+    content_updated_at:null,image_credit_url:null}]});
+  const c=(await inspectArticleMigrationReadOnly(fixture.input)).comparison;
+  assert.equal(c.groups.seo.compared,0);
+  assert.equal(c.groups.seo.sourceClears,0);
+  assert.equal(c.groups.media.sourceClears,0);
+  assert.equal(c.groups.content.compared,1);
+});
 test("human report gives scope and counters, never calls a partial comparison full parity", async () => {
   const {articleInventoryMarkdown}=await import("../scripts/notion-article-migration-inventory-once.mjs");
   const comparison={activeNotion:1,admin:1,paired:1,missingAdminCandidates:0,adminOnlyCandidates:0,
     unresolvedNotion:0,unresolvedAdmin:0,totals:{compared:1,matched:1,different:0,unknown:28},
     rawPrivateBody:"do not print"};
-  const report={scope:"article_identity_and_effective_publication_only",readOnly:true,fullParityVerified:false,comparison};
+  const report={scope:"article_identity_metadata_and_effective_publication",readOnly:true,fullParityVerified:false,comparison};
   const formatted=articleInventoryMarkdown(report);
   assert.match(formatted,/Neoverené hodnoty: 28/);
   assert.match(formatted,/nie sú overené/i);

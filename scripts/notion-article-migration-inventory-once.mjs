@@ -6,7 +6,7 @@ import {read,reader,uuid} from "./notion-profile-readonly-content-audit.mjs";
 const sourceId="ae042534-c878-427e-bc76-ef587a8c61cf";
 const repo="investradarsk/psipedia-sk";
 const boundedKey=/^[A-Z_\d]{3,80}$/;
-const modes=new Set(["article_identity_and_effective_publication_only"]);
+const modes=new Set(["article_identity_metadata_and_effective_publication"]);
 
 export function articleInventoryMarkdown(report) {
   if(!modes.has(report?.scope)||report.readOnly!==true||report.fullParityVerified!==false||!report.comparison)
@@ -27,7 +27,7 @@ export function articleInventoryMarkdown(report) {
   };
   if(Object.values(measures).some(n=>!Number.isSafeInteger(n)||n<0))throw Error("INVALID_ARTICLE_INVENTORY_COUNTS");
   return "# Články: read-only inventár pred migráciou\n\n"+
-    "Porovnávajú sa identity, slug a porovnateľný účinný publikačný stav. Telo, SEO, médiá a ďalšie polia nie sú overené. Nie je to dôkaz plnej zhody ani opravy. Do produkcie sa nezapisovalo.\n\n"+
+    "Porovnávajú sa identity, dostupné SEO a fotografické metadáta a porovnateľný účinný publikačný stav. Telo, umiestnenie, samotné fotografie a prepojenia nie sú overené. Nie je to dôkaz plnej zhody ani opravy. Do produkcie sa nezapisovalo.\n\n"+
     Object.entries(measures).map(([k,n])=>"- "+k+": "+n).join("\n")+"\n";
 }
 

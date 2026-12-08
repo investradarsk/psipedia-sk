@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
     inputs:
       audit_scope:
-        description: 'Profiles, or a limited article identity and publication inventory (no writes)'
+        description: 'Profiles, or a limited article identity, SEO metadata, and publication inventory (no writes)'
         type: choice
         options: [profiles, article_inventory]
         default: profiles
