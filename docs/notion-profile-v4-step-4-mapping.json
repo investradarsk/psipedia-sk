@@ -1514,6 +1514,46 @@
           "id": "cbbe9f25-daab-4fa3-8ef3-b665c9a36488",
           "name": "Vietnam",
           "value": "Vietnam"
+        },
+        {
+          "id": "c79e12fa-2c98-4e05-95c3-8047ac6c6e87",
+          "name": "Severné Macedónsko",
+          "value": "Severné Macedónsko"
+        },
+        {
+          "id": "0734daf3-c9b7-4f9a-ac33-8361c6065f97",
+          "name": "Mali",
+          "value": "Mali"
+        },
+        {
+          "id": "6053ce90-b65a-458b-bfb6-3fd4bfbda0b8",
+          "name": "Niger",
+          "value": "Niger"
+        },
+        {
+          "id": "b328cfff-d5a0-4de4-b52a-39a15370f325",
+          "name": "Burkina Faso",
+          "value": "Burkina Faso"
+        },
+        {
+          "id": "f2ee70c2-61d9-44e9-bc63-e2430f031304",
+          "name": "Konžská demokratická republika",
+          "value": "Konžská demokratická republika"
+        },
+        {
+          "id": "388715c8-968c-41ba-8070-200b28363ff2",
+          "name": "Južný Sudán",
+          "value": "Južný Sudán"
+        },
+        {
+          "id": "d481ce93-aa91-44e0-bf24-561f58c1e1dd",
+          "name": "Južná Afrika",
+          "value": "Južná Afrika"
+        },
+        {
+          "id": "eee39bb6-a84c-4567-98a8-27014fb191ec",
+          "name": "Zimbabwe",
+          "value": "Zimbabwe"
         }
       ],
       "syncEnabled": false
@@ -10395,6 +10435,56 @@
           "id": "cbbe9f25-daab-4fa3-8ef3-b665c9a36488",
           "name": "Vietnam",
           "value": "Vietnam"
+        },
+        {
+          "id": "c79e12fa-2c98-4e05-95c3-8047ac6c6e87",
+          "name": "Severné Macedónsko",
+          "value": "Severné Macedónsko"
+        },
+        {
+          "id": "0734daf3-c9b7-4f9a-ac33-8361c6065f97",
+          "name": "Mali",
+          "value": "Mali"
+        },
+        {
+          "id": "6053ce90-b65a-458b-bfb6-3fd4bfbda0b8",
+          "name": "Niger",
+          "value": "Niger"
+        },
+        {
+          "id": "b328cfff-d5a0-4de4-b52a-39a15370f325",
+          "name": "Burkina Faso",
+          "value": "Burkina Faso"
+        },
+        {
+          "id": "f2ee70c2-61d9-44e9-bc63-e2430f031304",
+          "name": "Konžská demokratická republika",
+          "value": "Konžská demokratická republika"
+        },
+        {
+          "id": "388715c8-968c-41ba-8070-200b28363ff2",
+          "name": "Južný Sudán",
+          "value": "Južný Sudán"
+        },
+        {
+          "id": "d481ce93-aa91-44e0-bf24-561f58c1e1dd",
+          "name": "Južná Afrika",
+          "value": "Južná Afrika"
+        },
+        {
+          "id": "eee39bb6-a84c-4567-98a8-27014fb191ec",
+          "name": "Zimbabwe",
+          "value": "Zimbabwe"
+        },
+        {
+          "id": "e95fc8bb-8e59-413f-a27a-05e09f8c1190",
+          "name": "Madagaskar",
+          "value": "Madagaskar"
+        },
+        {
+          "id": "14b01c29-02c0-4c84-aef6-c004b981bda1",
+          "name": "Grónsko",
+          "value": "Grónsko"
         }
       ],
       "syncEnabled": false

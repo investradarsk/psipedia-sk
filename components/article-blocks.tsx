@@ -8,7 +8,7 @@ import navStyles from "@/components/admin-article-preview-nav.module.css";
 import { EditorialRichText, renderInline, editorialParagraphCss } from "@/components/editorial-rich-text";
 import { ArticlePromo } from "@/components/article-promo";
 import { articlePromoBlockAnchor } from "@/lib/visual-library-anchors";
-import { articleBlockHeadings, type ArticleBlock } from "@/lib/article-blocks";
+import { articleBlockHeadings, cleanBulletListItems, cleanNumberedListItems, type ArticleBlock } from "@/lib/article-blocks";
 import { legacyRichTextToDocument } from "@/lib/editorial-content";
 import { normalizeEditorialExternalVideo } from "@/lib/editorial-video";
 import videoStyles from "./article-video-embed.module.css";
@@ -222,7 +222,7 @@ export function ArticleBlocks({
           if (block.type === "bullet-list")
             return block.items.length ? (
               <ul key={block.id}>
-                {block.items.map((item, index) => (
+                {cleanBulletListItems(block.items).map((item, index) => (
                   <li key={index}>{richText(item)}</li>
                 ))}
               </ul>
@@ -230,7 +230,7 @@ export function ArticleBlocks({
           if (block.type === "numbered-list")
             return block.items.length ? (
               <ol key={block.id}>
-                {block.items.map((item, index) => (
+                {cleanNumberedListItems(block.items).map((item, index) => (
                   <li key={index}>{richText(item)}</li>
                 ))}
               </ol>

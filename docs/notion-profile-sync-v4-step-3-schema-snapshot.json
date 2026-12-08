@@ -3539,6 +3539,12 @@
        "notionApiOptionId": "3c0bf575-28cf-44fa-bfbf-975571388b9a"
       },
       {
+       "name": "Kazachstan",
+       "color": "default",
+       "sourceUrl": "collectionPropertyOption://f460b1e5-4454-4a10-9200-3b35106f9e32/YG5VXw/ZmM4NzgxMmItZmVlMC00Yzc2LWIwZjktNDFkYTdjMGQ5MzA2",
+       "notionApiOptionId": "fc87812b-fee0-4c76-b0f9-41da7c0d9306"
+      },
+      {
        "name": "Kuba",
        "color": "gray",
        "sourceUrl": "collectionPropertyOption://f460b1e5-4454-4a10-9200-3b35106f9e32/YG5VXw/NjhlZmMxMWUtMDNiNi00ZmYzLWEzZTItNTdhNTYyMGQ1ZDI3",
@@ -3695,6 +3701,12 @@
        "notionApiOptionId": "c51e1376-54f1-4111-a02b-90d2f7238cd7"
       },
       {
+       "name": "Taliansko",
+       "color": "default",
+       "sourceUrl": "collectionPropertyOption://f460b1e5-4454-4a10-9200-3b35106f9e32/YG5VXw/MDA4NGJlN2MtYmUxZi00ZjU2LTk0MzYtMTI1NjA3ODM1NmQ3",
+       "notionApiOptionId": "0084be7c-be1f-4f56-9436-1256078356d7"
+      },
+      {
        "name": "Thajsko",
        "color": "gray",
        "sourceUrl": "collectionPropertyOption://f460b1e5-4454-4a10-9200-3b35106f9e32/YG5VXw/Y2EyODYyMTctMzE3MC00ZGI0LWJmZjAtMzQ3NTE4NGE1M2Ez",
@@ -3729,6 +3741,66 @@
        "color": "gray",
        "sourceUrl": "collectionPropertyOption://f460b1e5-4454-4a10-9200-3b35106f9e32/YG5VXw/Y2JiZTlmMjUtZGFhYi00ZmEzLThlZjMtYjY2NWM5YTM2NDg4",
        "notionApiOptionId": "cbbe9f25-daab-4fa3-8ef3-b665c9a36488"
+      },
+      {
+       "name": "Severné Macedónsko",
+       "color": "gray",
+       "sourceUrl": "collectionPropertyOption://f460b1e5-4454-4a10-9200-3b35106f9e32/YG5VXw/Yzc5ZTEyZmEtMmM5OC00ZTA1LTk1YzMtODA0N2FjNmM2ZTg3",
+       "notionApiOptionId": "c79e12fa-2c98-4e05-95c3-8047ac6c6e87"
+      },
+      {
+       "name": "Mali",
+       "color": "gray",
+       "sourceUrl": "collectionPropertyOption://f460b1e5-4454-4a10-9200-3b35106f9e32/YG5VXw/MDczNGRhZjMtYzliNy00ZjlhLWFjMzMtODM2MWM2MDY1Zjk3",
+       "notionApiOptionId": "0734daf3-c9b7-4f9a-ac33-8361c6065f97"
+      },
+      {
+       "name": "Niger",
+       "color": "gray",
+       "sourceUrl": "collectionPropertyOption://f460b1e5-4454-4a10-9200-3b35106f9e32/YG5VXw/NjA1M2NlOTAtYjY1YS00NThiLWJmYjYtM2ZkNGJmYmRhMGI4",
+       "notionApiOptionId": "6053ce90-b65a-458b-bfb6-3fd4bfbda0b8"
+      },
+      {
+       "name": "Burkina Faso",
+       "color": "gray",
+       "sourceUrl": "collectionPropertyOption://f460b1e5-4454-4a10-9200-3b35106f9e32/YG5VXw/YjMyOGNmZmYtZDVhMC00ZGU0LWI1MmEtMzlhMTUzNzBmMzI1",
+       "notionApiOptionId": "b328cfff-d5a0-4de4-b52a-39a15370f325"
+      },
+      {
+       "name": "Konžská demokratická republika",
+       "color": "gray",
+       "sourceUrl": "collectionPropertyOption://f460b1e5-4454-4a10-9200-3b35106f9e32/YG5VXw/ZjJlZTcwYzItNjFkOS00NGU5LWJjNjMtZTI0MzBmMDMxMzA0",
+       "notionApiOptionId": "f2ee70c2-61d9-44e9-bc63-e2430f031304"
+      },
+      {
+       "name": "Južný Sudán",
+       "color": "gray",
+       "sourceUrl": "collectionPropertyOption://f460b1e5-4454-4a10-9200-3b35106f9e32/YG5VXw/Mzg4NzE1YzgtOTY4Yy00MWJhLTgwNzAtMjAwYjI4MzYzZmYy",
+       "notionApiOptionId": "388715c8-968c-41ba-8070-200b28363ff2"
+      },
+      {
+       "name": "Južná Afrika",
+       "color": "gray",
+       "sourceUrl": "collectionPropertyOption://f460b1e5-4454-4a10-9200-3b35106f9e32/YG5VXw/ZDQ4MWNlOTMtYWE5MS00NGUwLWJmMjQtNTYxZjU4YzFlMWRk",
+       "notionApiOptionId": "d481ce93-aa91-44e0-bf24-561f58c1e1dd"
+      },
+      {
+       "name": "Zimbabwe",
+       "color": "gray",
+       "sourceUrl": "collectionPropertyOption://f460b1e5-4454-4a10-9200-3b35106f9e32/YG5VXw/ZWVlMzliYjYtYTg0Yy00NTY3LTk4YTgtMjcwMTRmYjE5MWVj",
+       "notionApiOptionId": "eee39bb6-a84c-4567-98a8-27014fb191ec"
+      },
+      {
+       "name": "Madagaskar",
+       "color": "default",
+       "sourceUrl": "collectionPropertyOption://f460b1e5-4454-4a10-9200-3b35106f9e32/YG5VXw/ZTk1ZmM4YmItOGU1OS00MTNmLWEyN2EtMDVlMDlmOGMxMTkw",
+       "notionApiOptionId": "e95fc8bb-8e59-413f-a27a-05e09f8c1190"
+      },
+      {
+       "name": "Grónsko",
+       "color": "default",
+       "sourceUrl": "collectionPropertyOption://f460b1e5-4454-4a10-9200-3b35106f9e32/YG5VXw/MTRiMDFjMjktMDJjMC00Yzg0LWFlZjYtYzAwNGI5ODFiZGEx",
+       "notionApiOptionId": "14b01c29-02c0-4c84-aef6-c004b981bda1"
       }
      ],
      "notionApiType": "multi_select",

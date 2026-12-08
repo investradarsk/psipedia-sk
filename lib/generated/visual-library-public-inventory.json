@@ -708,6 +708,10 @@
       "coverage": "live-preview"
     },
     {
+      "path": "components/public-visual-system/public-photo-enhancement.tsx",
+      "coverage": "nonvisual"
+    },
+    {
       "path": "components/public-visual-system/public-photo-gallery.tsx",
       "coverage": "live-preview"
     },

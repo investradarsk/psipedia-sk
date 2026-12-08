@@ -128,3 +128,16 @@ test('every mapped breed controlled choice is accepted by the canonical Admin va
   assert.deepEqual(validateBreedControlledValue(definition.key,empty),empty);
  }
 });
+
+test('Madagaskar and Grónsko round-trip through the canonical breed origin mapping', async () => {
+  const {validateBreedControlledValue}=await import('../lib/breed-workcopy-controlled.mjs');
+  const field=api.buildProfileContract(c,m,s).find(f=>f.adminFieldId==='breeds.controlled.originCountries');
+  for(const [name,id] of [
+    ['Madagaskar','e95fc8bb-8e59-413f-a27a-05e09f8c1190'],
+    ['Grónsko','14b01c29-02c0-4c84-aef6-c004b981bda1'],
+  ]){
+    assert.deepEqual(validateBreedControlledValue('originCountries',[name]),[name]);
+    assert.deepEqual(api.notionToAdmin(field,{multi_select:[{id,name}]}),[name]);
+    assert.deepEqual(api.encodeNotion(field,[name]),{multi_select:[{id}]});
+  }
+});

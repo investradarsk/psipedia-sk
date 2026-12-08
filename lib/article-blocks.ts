@@ -333,3 +333,99 @@ export function articleBlockPlainText(blocks: ArticleBlock[]) {
     return [];
   }).join(" ").replace(/[\[\]_*`]/g, " ");
 }
+
+const BULLET_MARKER_PATTERN = /^\s*[-*•]\s+(?=\S)/u;
+const NUMBERED_MARKER_PATTERN = /^(\d+)[.)]\s+(?=\S)/u;
+
+/**
+ * Stored list items sometimes carry their own marker (imported from Notion):
+ * bullet items start with "- ", "* " or "• ", numbered items with "1. ", "2. ".
+ * The renderer already draws the marker, so strip the stored one at render
+ * time. The stored data in D1 is never modified here.
+ */
+export function stripBulletListMarker(item: string): string {
+  return item.replace(BULLET_MARKER_PATTERN, "").trim();
+}
+
+export function cleanBulletListItems(items: string[]): string[] {
+  return items.map(stripBulletListMarker);
+}
+
+/**
+ * Strip a stored "N. " / "N) " prefix only when N is the running expected
+ * number (starting at 1). Items without a prefix do not change the expected
+ * number, so interleaved "1. …", "…" , "2. …" data is repaired in order,
+ * while legitimate numbers (e.g. "2. svetová vojna" as the first item) stay.
+ */
+export function cleanNumberedListItems(items: string[]): string[] {
+  let expected = 1;
+  return items.map((item) => {
+    const match = item.match(NUMBERED_MARKER_PATTERN);
+    if (!match || Number(match[1]) !== expected) return item;
+    expected += 1;
+    return item.slice(match[0].length).trim();
+  });
+}
+
+export type ArticleFaqItem = { question: string; answer: string };
+
+function normalizeFaqHeading(value: string) {
+  return value
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+/**
+ * Extract the "Najčastejšie otázky" section (h2, diacritics-insensitive)
+ * as question/answer pairs: each h3 is a question, the following blocks
+ * until the next h3/h2 are its answer as plain text. Returns null when
+ * there is no complete pair.
+ */
+export function extractArticleFaq(blocks: ArticleBlock[]): ArticleFaqItem[] | null {
+  if (!Array.isArray(blocks)) return null;
+  const faqIndex = blocks.findIndex(
+    (block) => block.type === "h2" && normalizeFaqHeading(block.text) === "najcastejsie otazky",
+  );
+  if (faqIndex === -1) return null;
+  const items: ArticleFaqItem[] = [];
+  let question: string | null = null;
+  let answerBlocks: ArticleBlock[] = [];
+  const flush = () => {
+    if (question) {
+      const answer = articleBlockPlainText(answerBlocks).replace(/\s+/g, " ").trim();
+      if (answer) items.push({ question, answer });
+    }
+    question = null;
+    answerBlocks = [];
+  };
+  for (let index = faqIndex + 1; index < blocks.length; index += 1) {
+    const block = blocks[index];
+    if (block.type === "h2") break;
+    if (block.type === "h3") {
+      flush();
+      const text = block.text.trim();
+      if (text) question = text;
+      continue;
+    }
+    if (question) answerBlocks.push(block);
+  }
+  flush();
+  return items.length ? items : null;
+}
+
+export function buildArticleFaqJsonLd(blocks: ArticleBlock[], canonical: string) {
+  const faq = extractArticleFaq(blocks);
+  if (!faq) return null;
+  return {
+    "@type": "FAQPage",
+    "@id": `${canonical}#faq`,
+    mainEntity: faq.map((item) => ({
+      "@type": "Question",
+      name: item.question,
+      acceptedAnswer: { "@type": "Answer", text: item.answer },
+    })),
+  };
+}
