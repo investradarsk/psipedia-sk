@@ -889,3 +889,31 @@ test('published breed Notion pull preserves untouched required ratings, but reje
     sqlite.close();
   }
 });
+
+test('Notion breed origin Taliansko reaches the canonical Admin writer', async () => {
+  const sqlite = localDatabase();
+  const db = port(sqlite);
+  Object.assign((globalThis.__CLOUDFLARE_WORKERS_ENV__ ??= {}), { DB: db });
+  sqlite.exec('SAVEPOINT v4_breed_italian_origin');
+  try {
+    fixture(sqlite);
+    const origin = contract.find(m => m.adminFieldId === 'breeds.controlled.originCountries');
+    const decoded = notionToAdmin(origin, {
+      multi_select: [{ id: '0084be7c-be1f-4f56-9436-1256078356d7', name: 'Taliansko' }],
+    });
+    const readOrigin = () => JSON.parse(sqlite.prepare(
+      'SELECT origin_countries_json FROM breed_public_facts WHERE breed_id=?',
+    ).get(ID).origin_countries_json);
+    assert.equal(readOrigin(), null);
+    await writeAdminProfileFields(db, 'breeds', ID, [{ mapping: origin, value: decoded }]);
+    assert.deepEqual(readOrigin(), ['Taliansko']);
+    await assert.rejects(
+      writeAdminProfileFields(db, 'breeds', ID, [{ mapping: origin, value: ['Neexistujúca krajina'] }]),
+      /BREED_CONTROLLED_MULTI_SELECT_INVALID/,
+    );
+    assert.deepEqual(readOrigin(), ['Taliansko']);
+  } finally {
+    sqlite.exec('ROLLBACK TO v4_breed_italian_origin; RELEASE v4_breed_italian_origin');
+    sqlite.close();
+  }
+});
