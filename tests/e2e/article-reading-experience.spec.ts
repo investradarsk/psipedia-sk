@@ -926,7 +926,14 @@ test("legacy editorial copy is absent while four sources and the photo credit re
   await expect(page.locator("main#obsah")).not.toContainText(/Interný návrh obsahu|Druhý interný návrh obsahu|URL článku po publikovaní/i);
   const bibliography = page.locator("[data-article-sources]");
   await expect(bibliography).toContainText("4 použité zdroje");
-  await bibliography.locator("summary").click();
+  const summary = bibliography.locator("summary");
+  await expect(summary).toBeVisible();
+  await expect(bibliography).not.toHaveAttribute("open", "");
+  // Center the native disclosure away from the sticky mobile navigation.
+  await summary.evaluate((element) => element.scrollIntoView({ block: "center", behavior: "instant" }));
+  if (testInfo.project.use.hasTouch) await summary.tap();
+  else await summary.click();
+  await expect(bibliography).toHaveAttribute("open", "");
   await expect(bibliography.getByText("Ilustračná fotografia: Kredit zostáva čitateľný.")).toBeVisible();
   await page.screenshot({
     fullPage: true,
