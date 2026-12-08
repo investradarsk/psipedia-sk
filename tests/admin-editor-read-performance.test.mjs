@@ -131,7 +131,7 @@ test("adoption's selected breed remains dependent on the canonical item's breed 
   assert.ok(loaded >= 0 && selected > loaded && breeds > selected);
 });
 
-test("article editor's breed picker transfers only the scalar values its checkboxes display", () => {
+test("article editor's breed picker transfers only scalar relation and banner metadata", () => {
   const store = read("lib/breed-store.ts");
   const page = read(paths.article);
   const editor = read("components/admin-article-editor.tsx");
@@ -148,18 +148,18 @@ test("article editor's breed picker transfers only the scalar values its checkbo
   assert.match(editor, /item\.fciNumber \? <small>FCI \{item\.fciNumber\}<\/small>/);
   const db = new DatabaseSync(":memory:");
   try {
-    db.exec("CREATE TABLE managed_breeds (id INTEGER PRIMARY KEY,name TEXT,fci_number INTEGER,fci_group INTEGER, editorial_json TEXT)");
-    const insert = db.prepare("INSERT INTO managed_breeds VALUES(?,?,?,?,?)");
-    insert.run(10,"Biely švajčiarsky ovčiak",347,1,"{".repeat(12000));
-    insert.run(11,"Burgoský stavač",null,7,"{".repeat(12000));
-    insert.run(12,"Beagle",161,6,"{".repeat(12000));
-    const rows = db.prepare("SELECT id,name,fci_number AS fciNumber FROM managed_breeds ORDER BY fci_group,name LIMIT ?").all(500);
+    db.exec("CREATE TABLE managed_breeds (id INTEGER PRIMARY KEY,name TEXT,fci_number INTEGER,fci_group INTEGER, editorial_json TEXT, slug TEXT, image_url TEXT, status TEXT)");
+    const insert = db.prepare("INSERT INTO managed_breeds VALUES(?,?,?,?,?,?,?,?)");
+    insert.run(10,"Biely švajčiarsky ovčiak",347,1,"{".repeat(12000),"biely-svajciarsky-ovciak","/images/ovciak.webp","published");
+    insert.run(11,"Burgoský stavač",null,7,"{".repeat(12000),"burgosky-stavac","","draft");
+    insert.run(12,"Beagle",161,6,"{".repeat(12000),"beagle","/images/beagle.webp","published");
+    const rows = db.prepare("SELECT id,name,fci_number AS fciNumber,slug,fci_group AS fciGroup,image_url AS image,status FROM managed_breeds ORDER BY fci_group,name LIMIT ?").all(500);
     assert.deepEqual(rows.map(row => ({...row})), [
-      {id:10,name:"Biely švajčiarsky ovčiak",fciNumber:347},
-      {id:12,name:"Beagle",fciNumber:161},
-      {id:11,name:"Burgoský stavač",fciNumber:null},
+      {id:10,name:"Biely švajčiarsky ovčiak",fciNumber:347,slug:"biely-svajciarsky-ovciak",fciGroup:1,image:"/images/ovciak.webp",status:"published"},
+      {id:12,name:"Beagle",fciNumber:161,slug:"beagle",fciGroup:6,image:"/images/beagle.webp",status:"published"},
+      {id:11,name:"Burgoský stavač",fciNumber:null,slug:"burgosky-stavac",fciGroup:7,image:"",status:"draft"},
     ]);
-    assert.ok(rows.every(row => Object.keys(row).length === 3));
+    assert.ok(rows.every(row => Object.keys(row).length === 7));
   } finally { db.close(); }
 });
 
