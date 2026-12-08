@@ -187,7 +187,7 @@ test("approved manifest triggers only existing minute tick and never ordinary la
  const {dueBreedStructuredOneShot,runBreedStructuredOneShot}=await import("../lib/notion-breed-structured-one-shot.mjs");
  const controller={cron:"* * * * *",scheduledTime:now};
  const manifest={...req,id:"breed-restore-fixture-001",action:"plan",scheduledAt:new Date(now).toISOString()};
- assert.equal(dueBreedStructuredOneShot(controller,now),false); // actual deployed null request
+ assert.equal(dueBreedStructuredOneShot(controller,now),false); // deployment manifest is never due in the fixture slot
  assert.equal(dueBreedStructuredOneShot(controller,now,manifest),true);
  assert.equal(dueBreedStructuredOneShot({...controller,cron:"*/5 * * * *"},now,manifest),false);
  assert.equal(dueBreedStructuredOneShot({...controller,scheduledTime:now+60_000},now+60_000,manifest),false);
@@ -227,6 +227,7 @@ test("actual one-shot with real SQLite transaction: plan, exact apply, duplicate
  assert.doesNotMatch(JSON.stringify(planned),/aaaa-aaaa|Potvrdený text|Historický súhrn/);
  assert.equal(f.writes(),0);
  const reviewed={...request,action:"apply",approvedDigest:planned.digest};
+ delete reviewed.pageId; // public marker resolves the exact source from the production-equivalent registry
  const report=await runBreedStructuredOneShot({...opts,manifest:reviewed});
  assert.equal(report.status,"applied_verified");
  assert.equal(report.verified,2);
@@ -274,5 +275,22 @@ test("preexisting ordinary sync work produces a safe blocked reason even in plan
  const m={...req,id:"breed-restore-fixture-005",action:"plan",scheduledAt:new Date(now).toISOString()};
  assert.deepEqual(await runBreedStructuredOneShot({...opts,manifest:m}),{requestId:m.id,action:"plan",verified:0,
    status:"blocked_no_write",code:"BREED_TARGET_HAS_ACTIVE_SYNC"});
+ assert.equal(f.writes(),0);
+});
+
+test("public marker binds the unique resolved Notion identity before attempting any write",async t=>{
+ const {runBreedStructuredOneShot}=await import("../lib/notion-breed-structured-one-shot.mjs");
+ const f=fixture(t),opts=oneShotFixture(f);
+ const request={...req,id:"breed-restore-fixture-identity",action:"plan",scheduledAt:new Date(now).toISOString()};
+ const planned=await runBreedStructuredOneShot({...opts,manifest:request});
+ const reviewed={...request,action:"apply",approvedDigest:planned.digest};
+ delete reviewed.pageId;
+ const database={...f.binding,prepare(sql){
+   if(sql.startsWith("SELECT notion_page_id FROM"))return {bind(){return {async all(){return {success:true,results:[{notion_page_id:pageId},{notion_page_id:wrongPage}]};}};}};
+   return f.binding.prepare(sql);
+ }};
+ const report=await runBreedStructuredOneShot({...opts,database,manifest:reviewed});
+ assert.equal(report.status,"blocked_no_write");
+ assert.equal(report.code,"BREED_TARGET_OR_REGISTRY_UNVERIFIED");
  assert.equal(f.writes(),0);
 });

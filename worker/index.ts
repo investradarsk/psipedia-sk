@@ -27,6 +27,8 @@ import { runSimpleServiceCatalogSync } from "../lib/service-catalog-simple-sync.
 import { notionSyncHealth } from "../lib/notion-sync-health.ts";
 import { dispatchNotionPageChange } from "../lib/notion-webhook-dispatch";
 import { runNotionWebhookInboxSweep } from "../lib/notion-webhook-inbox";
+import { notionRequest } from "../lib/notion-sync-shared";
+import { dueBreedStructuredOneShot,runBreedStructuredOneShot } from "../lib/notion-breed-structured-one-shot.mjs";
 import { runMediaSourceMonitorSweep } from "../lib/media-source-monitor";
 import { versionedPublicHtmlCacheUrl } from "../lib/public-html-cache";
 import {
@@ -80,6 +82,8 @@ interface Env {
   NOTION_FACEBOOK_IMAGES_DATA_SOURCE_ID?: string;
   NOTION_FACEBOOK_IMAGES_ADMIN_AUTHORITY_ENABLED?: string;
   NOTION_API_TOKEN?: string;
+  BREED_SQL_V2_READ_MODE?: string;
+  BREED_SQL_V2_WRITE_MODE?: string;
   NOTION_MIGRATION_PAUSED?: string;
   NOTION_WEBHOOK_SYNC_ENABLED?: string;
   NOTION_WEBHOOK_INBOX_ENABLED?: string;
@@ -452,6 +456,17 @@ const worker = {
   },
 
   async scheduled(controller: { cron?: string; scheduledTime?: number }, env: Env, _ctx: ExecutionContext): Promise<void> {
+    // Dormant with the checked-in null request. One exact authorized slot,
+    // only while ordinary Notion processing is paused.
+    if (env.NOTION_MIGRATION_PAUSED === "true" && env.BREED_SQL_V2_READ_MODE==="sql" && env.BREED_SQL_V2_WRITE_MODE==="sql" && dueBreedStructuredOneShot(controller)) {
+      _ctx.waitUntil(runBreedStructuredOneShot({
+        controller,database:env.DB,
+        requestNotion:(path:string,method:string,body?:unknown)=>notionRequest(env,path,{
+          method,...(body===undefined?{}:{body:JSON.stringify(body)}),
+        },{retryTransient:false,timeoutMs:8000}),
+      }).then(summary=>console.info(JSON.stringify({event:"breed_structured_one_shot",...summary}))));
+    }
+
     const migrationPaused = notionMigrationPaused(env);
     // Exactly one existing-profile research attempt per area per hour.
     // All three areas share the existing hourly trigger; database claims prevent double scans.
