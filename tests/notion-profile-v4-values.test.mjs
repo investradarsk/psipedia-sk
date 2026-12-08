@@ -110,3 +110,21 @@ test('breed origin Taliansko uses the real Notion option in both directions', ()
   assert.deepEqual(api.encodeNotion(field,['Taliansko']),{multi_select:[{id}]});
   assert.throws(() => api.notionToAdmin(field,{multi_select:[{id,name:'Iná krajina'}]}),/UNKNOWN_NOTION_OPTION/);
 });
+
+test('every mapped breed controlled choice is accepted by the canonical Admin validator, and vice versa', async () => {
+ const {BREED_CONTROLLED_FIELDS,validateBreedControlledValue}=await import('../lib/breed-workcopy-controlled.mjs');
+ const fields=api.buildProfileContract(c,m,s);
+ for(const definition of BREED_CONTROLLED_FIELDS.filter(f=>Array.isArray(f.options))){
+  const field=fields.find(f=>f.adminFieldId==='breeds.controlled.'+definition.key);
+  assert.ok(field,definition.key);
+  assert.deepEqual(field.options.map(o=>String(o.value)).sort(),[...definition.options].sort(),definition.key);
+  for(const option of field.options){
+   const cell={id:option.id,name:option.name};
+   const decoded=api.notionToAdmin(field,field.actualType==='multi_select'?{multi_select:[cell]}:{select:cell});
+   const writerValue=definition.type==='multi_select'?decoded:String(decoded);
+   assert.deepEqual(validateBreedControlledValue(definition.key,writerValue),writerValue,definition.key+': '+option.name);
+  }
+  const empty=definition.type==='multi_select'?[]:null;
+  assert.deepEqual(validateBreedControlledValue(definition.key,empty),empty);
+ }
+});
