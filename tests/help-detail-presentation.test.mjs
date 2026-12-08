@@ -179,3 +179,14 @@ test("empty labelled value remains visible in Admin until an explicit remove", (
   assert.deepEqual(getHelpPresentation(helpCase({description:emptied})).helpOptions,
     [{label:"Materiálna pomoc",value:"deky"}]);
 });
+
+test("comma-separated public email and phone become links without a redundant note", () => {
+  const presentation = getHelpPresentation(helpCase({ contactNote: "pomoc@example.org, +421 900 123 456" }));
+  assert.deepEqual(presentation.contacts.map((entry) => entry.href),
+    ["mailto:pomoc@example.org", "tel:+421900123456"]);
+  assert.equal(presentation.contactNote, null);
+  const prose = "Nepoužívajte starý kontakt, +421 900 123 456";
+  const restricted = getHelpPresentation(helpCase({ contactNote: prose }));
+  assert.deepEqual(restricted.contacts, []);
+  assert.equal(restricted.contactNote, prose);
+});
