@@ -1,11 +1,15 @@
 name: Psipedia – read-only audit Notion ↔ D1
 on:
+  push:
+    branches: [main]
+    paths:
+      - .github/operations/psipedia-full-migration-article-audit-20261208.json
   workflow_dispatch:
     inputs:
       audit_scope:
-        description: 'Profiles, or a limited article identity, SEO metadata, and publication inventory (no writes)'
+        description: 'Profiles, article metadata, or metadata plus supported canonical article text (no writes)'
         type: choice
-        options: [profiles, article_inventory]
+        options: [profiles, article_inventory, article_full_text]
         default: profiles
       strict_migration:
         description: 'Require exact Notion page ↔ D1 registry identity and applicable fields'
@@ -34,13 +38,40 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - name: Select approved audit scope (read only)
+        id: request
+        env:
+          REQUEST_SCOPE: ${{ inputs.audit_scope }}
+          REQUEST_STRICT: ${{ inputs.strict_migration }}
+          REQUEST_RECIPIENT: ${{ inputs.audit_recipient }}
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            [[ "$GITHUB_RUN_ATTEMPT" == 1 && "$(date -u +%s)" -lt "$(date -u -d '2026-12-09T04:00:00Z' +%s)" ]]
+            request=.github/operations/psipedia-full-migration-article-audit-20261208.json
+            printf '%s  %s\n' c80d91d87e3fefcb0f2557f7f7969fee6bdf4b4b0d28b3b21092c0e61867d5fc "$request" | sha256sum --check --status
+            REQUEST_SCOPE=article_full_text
+            REQUEST_STRICT=false
+            REQUEST_RECIPIENT=$(node -p 'JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")).recipient' "$request")
+          else
+            [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]
+          fi
+          case "$REQUEST_SCOPE" in profiles|article_inventory|article_full_text) ;; *) exit 1 ;; esac
+          case "$REQUEST_STRICT" in true|false) ;; *) exit 1 ;; esac
+          [[ "$REQUEST_RECIPIENT" =~ ^age1[0-9a-z]{58}$ ]]
+          printf 'scope=%s\nstrict=%s\nrecipient=%s\n' "$REQUEST_SCOPE" "$REQUEST_STRICT" "$REQUEST_RECIPIENT" >> "$GITHUB_OUTPUT"
+      - name: Install locked canonical-converter dependencies without scripts
+        if: steps.request.outputs.scope == 'article_full_text'
+        run: npm ci --include=dev --ignore-scripts --no-audit --fund=false
       - name: Validate existing mapping and comparison rules (offline)
+        env:
+          ARTICLE_AUDIT_BODY_ENABLED: ${{ steps.request.outputs.scope == 'article_full_text' }}
         run: |
           node scripts/notion-profile-readonly-content-audit.mjs --self-test
           node --test tests/notion-profile-readonly-migration-identity.test.mjs tests/notion-profile-migration-*.test.mjs tests/notion-article-migration-*.test.mjs tests/notion-migration-evidence.test.mjs
       - name: Prepare protected report recipient
         env:
-          AUDIT_RECIPIENT: ${{ inputs.audit_recipient }}
+          AUDIT_RECIPIENT: ${{ steps.request.outputs.recipient }}
         run: |
           set -euo pipefail
           [[ "$AUDIT_RECIPIENT" =~ ^age1[0-9a-z]{58}$ ]] || { echo 'A valid public age recipient is required.'; exit 1; }
@@ -50,8 +81,8 @@ jobs:
       - name: Compare live content (read only)
         id: audit
         env:
-          AUDIT_SCOPE: ${{ inputs.audit_scope }}
-          NOTION_PROFILE_AUDIT_STRICT_MIGRATION: ${{ inputs.strict_migration }}
+          AUDIT_SCOPE: ${{ steps.request.outputs.scope }}
+          NOTION_PROFILE_AUDIT_STRICT_MIGRATION: ${{ steps.request.outputs.strict }}
           NOTION_SCHEMA_TOKEN: ${{ secrets.NOTION_API_TOKEN }}
           NOTION_SCHEMA_FALLBACK_TOKEN: ${{ secrets.GEMINI_AGENT_NOTION_TOKEN }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_D1_API_TOKEN }}
@@ -59,13 +90,13 @@ jobs:
           umask 077
           case "$AUDIT_SCOPE" in
             profiles|"") node scripts/notion-profile-readonly-content-audit.mjs ;;
-            article_inventory) node scripts/notion-article-migration-inventory-once.mjs ;;
+            article_inventory|article_full_text) ARTICLE_AUDIT_BODY_ENABLED="$([[ "$AUDIT_SCOPE" == article_full_text ]] && echo true || echo false)" node scripts/notion-article-migration-inventory-once.mjs ;;
             *) echo 'Invalid read-only audit scope'; exit 1 ;;
           esac
       - name: Encrypt detailed JSON before artifact upload
         if: always() && steps.audit.outcome != 'skipped'
         env:
-          AUDIT_RECIPIENT: ${{ inputs.audit_recipient }}
+          AUDIT_RECIPIENT: ${{ steps.request.outputs.recipient }}
         run: |
           set -euo pipefail
           umask 077
