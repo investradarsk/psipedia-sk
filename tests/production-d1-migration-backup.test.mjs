@@ -83,3 +83,14 @@ test("workflow requires the protected production environment and gates uploaded 
   assert.match(y,/d1-migration-backup-artifact\/\*\.age/);
   assert.doesNotMatch(y,/path:\s*d1-migration-backup-artifact\/?\s*$/m);
 });
+
+test("protected main push consumes only the exact short-lived request and cannot export", async () => {
+  const {readFile}=await import("node:fs/promises");
+  const bytes=await readFile(new URL("../.github/operations/psipedia-d1-recovery-point-20261208.json",import.meta.url));
+  const push={...env,GITHUB_EVENT_NAME:"push",BACKUP_MODE:"export",BACKUP_MAINTENANCE_CONFIRMED:"true"};
+  const expected=verifyInput({config,env:push,pushRequestBytes:bytes,now:Date.parse("2026-12-08T20:20:00Z")});
+  assert.equal(expected.mode,"bookmark");
+  assert.throws(()=>verifyInput({config,env:push,pushRequestBytes:Buffer.concat([bytes,Buffer.from(" ")]),now:Date.parse("2026-12-08T20:20:00Z")}),/UNVERIFIED_PUSH_REQUEST/);
+  assert.throws(()=>verifyInput({config,env:push,pushRequestBytes:bytes,now:Date.parse("2026-12-09T02:00:00Z")}),/PUSH_REQUEST_EXPIRED/);
+  assert.throws(()=>verifyInput({config,env:{...push,GITHUB_REF:"refs/heads/other"},pushRequestBytes:bytes}),/MANUAL_PRODUCTION_MAIN_ONLY/);
+});
