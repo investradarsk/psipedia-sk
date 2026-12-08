@@ -12,6 +12,7 @@ import { articleBlockHeadings, cleanBulletListItems, cleanNumberedListItems, typ
 import { legacyRichTextToDocument } from "@/lib/editorial-content";
 import { normalizeEditorialExternalVideo } from "@/lib/editorial-video";
 import videoStyles from "./article-video-embed.module.css";
+import breedBannerStyles from "./article-breed-banner.module.css";
 
 function safeHref(value: string, allowInternal = false) {
   if (allowInternal && value.startsWith("/")) return value;
@@ -352,6 +353,18 @@ export function ArticleBlocks({
                 </Link>
               </aside>
             ) : null;
+          }
+          if (block.type === "breed-banner") {
+            if (!block.breedId || !block.title || !/^\/plemena\/[a-z0-9-]+(?:\/[a-z0-9-]+)?$/.test(block.href)) return preview ? <p key={block.id}>Vyber plemeno v nastaveniach prvku.</p> : null;
+            return <aside key={block.id} className={breedBannerStyles.banner} data-article-breed-banner>
+              <div className={breedBannerStyles.copy}>
+                <span className={breedBannerStyles.kicker}>Encyklopédia plemien</span>
+                <strong className={breedBannerStyles.name}>{block.title}</strong>
+                <span className={breedBannerStyles.description}>Povaha, vzhľad, zdravie a starostlivosť o plemeno.</span>
+                <Link className={breedBannerStyles.action} href={block.href}>Zobraziť profil plemena <span aria-hidden="true">→</span></Link>
+              </div>
+              {block.image && <img className={breedBannerStyles.image} src={block.image} alt="" loading="lazy" decoding="async" />}
+            </aside>;
           }
           if (block.type === "psipedia-promo") {
             return (

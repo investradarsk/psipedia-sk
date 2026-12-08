@@ -2769,7 +2769,7 @@ function manifestOwned(block:ArticleBlock){
     (block.richText.content.length!==1||block.richText.content[0]?.type!=="callout"))return true;
   return block.id.startsWith("notion-manifest-")||["cta","source","related","gallery"].includes(block.type);
 }
-function localPromo(block:ArticleBlock){return block.type==="psipedia-promo"&&!block.id.startsWith("notion-");}
+function localPromo(block:ArticleBlock){return (block.type==="psipedia-promo"||block.type==="breed-banner")&&!block.id.startsWith("notion-");}
 function stagedNativeArticleProjection(article:Parameters<typeof buildNotionEditorialPlan>[0]["article"]){
   return {...article,blocks:article.blocks.filter(block=>!manifestOwned(block)&&!localPromo(block))};
 }
