@@ -10475,6 +10475,16 @@
           "id": "eee39bb6-a84c-4567-98a8-27014fb191ec",
           "name": "Zimbabwe",
           "value": "Zimbabwe"
+        },
+        {
+          "id": "e95fc8bb-8e59-413f-a27a-05e09f8c1190",
+          "name": "Madagaskar",
+          "value": "Madagaskar"
+        },
+        {
+          "id": "14b01c29-02c0-4c84-aef6-c004b981bda1",
+          "name": "Grónsko",
+          "value": "Grónsko"
         }
       ],
       "syncEnabled": false
