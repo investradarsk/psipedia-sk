@@ -41,7 +41,7 @@ export async function runArticlePublishNotionReconciliation(args: {
   now?: string;
   limit?: number;
 }): Promise<ArticlePublishNotionReconciliationSummary> {
-  const enabled = ["true", "1"].includes((args.bindings.NOTION_ARTICLE_SYNC_ENABLED ?? "").trim().toLowerCase());
+  const enabled = (args.bindings.NOTION_MIGRATION_PAUSED ?? "false") === "false" && ["true", "1"].includes((args.bindings.NOTION_ARTICLE_SYNC_ENABLED ?? "").trim().toLowerCase());
   const summary: ArticlePublishNotionReconciliationSummary = {
     enabled, checked: 0, updated: 0, unchanged: 0, skipped: 0, failed: 0,
   };

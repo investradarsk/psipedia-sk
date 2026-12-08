@@ -4,6 +4,7 @@
  * Non-prose widgets edit in place with the existing native block field controls.
  * The parent article form remains the sole save/publish/Notion entrypoint.
  */
+import type { AdminArticleBreedOption } from "@/lib/breed-store";
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { Extension, Node } from "@tiptap/core";
 import { Plugin } from "@tiptap/pm/state";
@@ -23,6 +24,7 @@ import styles from "./admin-article-continuous-readonly.module.css";
 
 type Props = ContinuousArticleInput & {
   currentArticleId?: number;
+  breedOptions?: AdminArticleBreedOption[];
   zoom?: number;
   qaBlockFocusRequest?: { blockId: string } | null;
   onChange: (fields: ContinuousArticleFields) => void;
@@ -31,7 +33,7 @@ type Props = ContinuousArticleInput & {
   onError: (message: string) => void;
 };
 
-type WidgetActions = Pick<Props, "onUploadingChange" | "onMessage" | "onError"> & {
+type WidgetActions = Pick<Props, "onUploadingChange" | "onMessage" | "onError" | "breedOptions"> & {
   currentArticleId?: number;
   onRemoveNative: (id: string) => void;
   editingWidgetKeys: ReadonlySet<string>;
@@ -141,6 +143,7 @@ function InlineWidget({ node, updateAttributes, deleteNode }: NodeViewProps) {
         <AdminArticleBlockEditor
           inlineWidgetMode blocks={[block]}
           currentArticleId={actions.currentArticleId}
+          breedOptions={actions.breedOptions}
           promoUtcDay={promoUtcDay}
           onUploadingChange={actions.onUploadingChange}
           onMessage={actions.onMessage}
@@ -299,7 +302,7 @@ export function AdminArticleContinuousEditor(props: Props) {
     });
     const from = editor.state.selection.from;
     const insertAt = Math.max(from, boundaryEnd);
-    if (editor.chain().focus().insertContentAt(insertAt, nodes).run() && ["image","table","gallery"].includes(type)) {
+    if (editor.chain().focus().insertContentAt(insertAt, nodes).run() && ["image","table","gallery","breed-banner"].includes(type)) {
       setEditingWidgetKeys(previous => new Set([...previous,"block:" + block.id]));
     }
   };
@@ -317,6 +320,7 @@ export function AdminArticleContinuousEditor(props: Props) {
 
   const widgetActions = useMemo<WidgetActions>(() => ({
     currentArticleId: props.currentArticleId,
+    breedOptions: props.breedOptions,
     onUploadingChange: props.onUploadingChange,
     onMessage: props.onMessage,
     onError: props.onError,
@@ -334,7 +338,7 @@ export function AdminArticleContinuousEditor(props: Props) {
         return next;
       });
     },
-  }), [props.currentArticleId, props.onUploadingChange, props.onMessage, props.onError, editingWidgetKeys]);
+  }), [props.currentArticleId, props.breedOptions, props.onUploadingChange, props.onMessage, props.onError, editingWidgetKeys]);
 
   return <WidgetContext.Provider value={widgetActions}>
     <div className={styles.editableWorkspace} data-article-continuous-editable

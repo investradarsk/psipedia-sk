@@ -48,6 +48,7 @@ export function parseAdminEventListQuery(params: URLSearchParams): AdminEventLis
       query: (params.get("query") ?? "").slice(0, 160).trim(),
       time: pick("time", ["all", "upcoming", "current", "past", "cancelled"], "all"),
       status: pick("status", ["all", "published", "draft"], "all"),
+      ...(params.get("reviewed") === "yes" || params.get("reviewed") === "no" ? { reviewed: params.get("reviewed")! } : {}),
       type: pick("type", ["", ...eventTypes], ""),
       region: pick("region", ["", ...slovakRegions], ""),
       month: pick("month", ["", ...Array.from({ length: 12 }, (_, i) => String(i + 1).padStart(2, "0"))], ""),
@@ -101,6 +102,10 @@ export function buildAdminEventPageSql(input: AdminEventListQuery, today: string
     }
   }
   if (filters.status !== "all") { conditions.push("status = ?"); values.push(filters.status); }
+  if (filters.reviewed === "yes" || filters.reviewed === "no") {
+    const reviewed = "EXISTS (SELECT 1 FROM admin_entity_reviews r WHERE r.entity_type = 'EVENT' AND r.entity_id = managed_events.id)";
+    conditions.push(filters.reviewed === "yes" ? reviewed : "NOT " + reviewed);
+  }
   if (filters.type) { conditions.push("event_type = ?"); values.push(filters.type); }
   if (filters.region) { conditions.push("region = ?"); values.push(filters.region); }
   if (filters.month) { conditions.push("substr(start_date, 6, 2) = ?"); values.push(filters.month); }

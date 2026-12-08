@@ -144,7 +144,10 @@ test("manual text alone never fabricates an exact GEO point", () => {
     serviceAddressConfirmation: "LEGACY_UNCONFIRMED",
   }), null);
   assert.match(store, /reconcileGeoAfterSourceMutation/);
-  assert.match(publicDetail, /mapItem && !isApproximateMapItem\(mapItem\)/);
+  const map = read("components/map/public-location-map.tsx");
+  assert.match(publicDetail, /<PublicLocationMap\b/);
+  assert.doesNotMatch(publicDetail, /buildGoogleMapsDirectionsUrl|navigationHref/);
+  assert.match(map, /selected && !isApproximateMapItem\(selected\)\s*\?\s*buildGoogleMapsDirectionsUrl\(selected\.latitude, selected\.longitude, selected\.googlePlaceId\)\s*:\s*null/);
 });
 
 test("Google-first flow uses editorial address as a discovery hint and confirmation can upgrade canonical address and GEO", () => {

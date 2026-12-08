@@ -1,4 +1,6 @@
 "use client";
+import type { AdminArticleBreedOption } from "@/lib/breed-store";
+import { breedProfileHref } from "@/lib/breed-canonical";
 import type { AdminImageInput } from "@/lib/admin-media-selection";
 import { responsiveMediaSrcSet } from "@/lib/responsive-media";
 
@@ -38,6 +40,7 @@ type Props = {
   blocks: ArticleBlock[];
   onChange: (blocks: ArticleBlock[]) => void;
   currentArticleId?: number;
+  breedOptions?: AdminArticleBreedOption[];
   promoUtcDay?: string;
   onUploadingChange: (uploading: boolean) => void;
   onMessage: (message: string) => void;
@@ -60,6 +63,7 @@ function blockIcon(type: ArticleBlock["type"]) {
   if (type === "source") return "↗";
   if (type === "related") return "→";
   if (type === "psipedia-promo") return "P";
+  if (type === "breed-banner") return "♧";
   if (type === "cta") return "CTA";
   if (type === "bullet-list") return "•";
   if (type === "numbered-list") return "1.";
@@ -130,7 +134,7 @@ export function RichTextInput({
   );
 }
 
-export function AdminArticleBlockEditor({ blocks, onChange, currentArticleId, promoUtcDay, onUploadingChange, onMessage, onError, inlineWidgetMode = false }: Props) {
+export function AdminArticleBlockEditor({ blocks, onChange, currentArticleId, breedOptions = [], promoUtcDay, onUploadingChange, onMessage, onError, inlineWidgetMode = false }: Props) {
   const [pickerIndex, setPickerIndex] = useState<number | null>(null);
   const [dragIndex, setDragIndex] = useState<number | null>(null);
   const [articles, setArticles] = useState<ManagedArticleSummary[]>([]);
@@ -389,6 +393,22 @@ export function AdminArticleBlockEditor({ blocks, onChange, currentArticleId, pr
             {block.type === "source" && <div className="admin-field-grid"><div className="admin-field"><label>Názov organizácie alebo článku</label><input value={block.label} onChange={(event) => update(block.id, (item) => item.type === "source" ? { ...item, label: event.target.value } : item)} placeholder="Napríklad AVMA alebo názov štúdie" /></div><div className="admin-field"><label>URL zdroja</label><input type="url" value={block.url} onChange={(event) => update(block.id, (item) => item.type === "source" ? { ...item, url: event.target.value } : item)} placeholder="https://…" /></div><div className="admin-field"><label>Dátum prístupu <small>nepovinný</small></label><input type="date" value={block.accessedAt ?? ""} onChange={(event) => update(block.id, (item) => item.type === "source" ? { ...item, accessedAt: event.target.value || undefined } : item)} /></div><div className="admin-field"><label>Poznámka <small>nepovinná</small></label><input value={block.note ?? ""} onChange={(event) => update(block.id, (item) => item.type === "source" ? { ...item, note: event.target.value } : item)} /></div></div>}
 
             {block.type === "related" && <div className="admin-field-grid"><div className="admin-field admin-field--full"><label>Vybrať existujúci článok</label><select value={articles.find((item) => articleHref(item) === block.href)?.id ?? ""} onChange={(event) => { const selected = articles.find((item) => item.id === Number(event.target.value)); if (selected) update(block.id, (item) => item.type === "related" ? { ...item, title: selected.title, href: articleHref(selected), description: selected.excerpt } : item); }}><option value="">Vyber článok…</option>{articles.map((item) => <option key={item.id} value={item.id}>{item.title}</option>)}</select></div><div className="admin-field"><label>Názov</label><input value={block.title} onChange={(event) => update(block.id, (item) => item.type === "related" ? { ...item, title: event.target.value } : item)} /></div><div className="admin-field"><label>Odkaz</label><input value={block.href} onChange={(event) => update(block.id, (item) => item.type === "related" ? { ...item, href: event.target.value } : item)} placeholder="/sekcia/adresa" /></div></div>}
+            {block.type === "breed-banner" && <div className="admin-field-grid">
+              <div className="admin-field admin-field--full">
+                <label htmlFor={`breed-banner-${block.id}`}>Vybrať publikované plemeno</label>
+                <select id={`breed-banner-${block.id}`} value={block.breedId || ""} onChange={event => {
+                  const selected = breedOptions.find(item => item.id === Number(event.target.value) && item.status === "published" && item.slug);
+                  update(block.id, item => item.type === "breed-banner" ? selected && selected.slug
+                    ? { ...item, breedId: selected.id, title: selected.name, href: breedProfileHref(selected.slug, selected.fciGroup), image: selected.image ?? "" }
+                    : { ...item, breedId: 0, title: "", href: "", image: "" } : item);
+                }}>
+                  <option value="">Vyber plemeno…</option>
+                  {breedOptions.filter(item => item.status === "published" && item.slug).map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
+                </select>
+                <small>Banner použije názov, fotografiu a odkaz vybraného profilu. Umiestnenie určuje pozícia prvku v článku.</small>
+              </div>
+              <div className="admin-field admin-field--full"><ArticleBlocks blocks={[block]} preview /></div>
+            </div>}
             {block.type === "psipedia-promo" && (() => {
               const target = articlePromoRegistry[block.promoKey];
               const preview = resolveArticlePromo(block.promoKey, block.variant, block.id, promoUtcDay);

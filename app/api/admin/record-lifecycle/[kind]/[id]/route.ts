@@ -65,6 +65,12 @@ export async function POST(request:Request,context:Context) {
     if(!parsed||typeof parsed!=="object"||Array.isArray(parsed))throw Error();
     body=parsed as Record<string,unknown>;
   }catch{return json({error:"INVALID_JSON"},400);}
+  if ((bindings.NOTION_MIGRATION_PAUSED ?? "false") !== "false" &&
+      (body.action === "delete" || body.action === "retry-notion-profile" ||
+       body.action === "approve-notion-publication" || body.action === "reject-notion-publication" ||
+       (body.action === "unpublish" && target.kind === "articles"))) {
+    return json({error:"NOTION_MIGRATION_PAUSED"},503);
+  }
   try{
     if(!await lifecycleSchemaReady(db,target.kind))return json({error:target.kind==="eshops"?"LIFECYCLE_ESHOPS_SCHEMA_REQUIRED":"LIFECYCLE_MIGRATION_0164_REQUIRED"},503);
     if(body.action==="retry-notion-profile"){

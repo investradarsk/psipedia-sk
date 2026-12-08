@@ -28,7 +28,7 @@ export async function withV4AdminSave(request:Request,agenda:string,readId:()=>P
 }
 export async function syncV4CatalogAfterSave(){
  const cfg=bindings();
- if(cfg.NOTION_PROFILE_V4_ENABLED!=="true")return;
+ if((cfg.NOTION_MIGRATION_PAUSED ?? "false") !== "false"||cfg.NOTION_PROFILE_V4_ENABLED!=="true")return;
  try{await (await import("@/lib/notion-profile-v4-runtime")).runtime(cfg).syncCatalog();}
  catch{console.error("V4_CATALOG_MIRROR_FAILED");}
 }

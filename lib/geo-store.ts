@@ -2,6 +2,7 @@ import { env } from "cloudflare:workers";
 import { adminNotificationAdminActorRef, enqueueAdminNotificationEvent } from "@/lib/admin-notifications";
 import {
   buildGeoQuery,
+  canPreserveConfirmedEventGeo,
   classifyGeoSource,
   geoFingerprintInput,
   geoQueryFingerprint,
@@ -800,6 +801,10 @@ export async function syncGeoPointAfterSourceChange(targetType: GeoTargetType, t
   }
 
   const requiresUnclassifiedReview = !desiredVisibility || classification.requiresReview;
+
+  // A repeated review of an unchanged, explicitly confirmed Google venue must
+  // not erase its valid public coordinates. A changed location still fails closed.
+  if (requiresUnclassifiedReview && await canPreserveConfirmedEventGeo(source, current)) return current;
 
   // Manual coordinates remain protected. Any source/classification mutation is
   // made observable as STALE/MANUAL_REVIEW while retaining the manual point.

@@ -21,7 +21,7 @@ export type ContinuousArticleInput = {
 
 const WIDGET_BLOCK_TYPES = new Set<ArticleBlock["type"]>([
   "image", "gallery", "bullet-list", "numbered-list", "tip", "warning",
-  "quote", "table", "source", "related", "psipedia-promo", "cta", "embed",
+  "quote", "table", "source", "related", "psipedia-promo", "breed-banner", "cta", "embed",
 ]);
 
 function snapshotBlock(block: ArticleBlock): ArticleBlock {
