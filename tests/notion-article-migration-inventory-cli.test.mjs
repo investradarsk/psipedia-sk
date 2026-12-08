@@ -27,12 +27,13 @@ const block=(i,type,plain)=>({object:"block",id:blockId(i),archived:false,in_tra
 const admin={id:10,slug:"priklad",title:"TEST ONLY private article",status:"published",published_at:update,updated_at:update,
   excerpt:"Starý perex",intro:"Môj úvod.",intro_rich_text_json:null,blocks_json:JSON.stringify([{id:"editor",type:"bullet-list",items:["Voda"]}]),
   notion_page_id:pageId,category:"Život so psom",portal_section:"clanky",image_credit:null,image_credit_url:null};
-async function runCLI(enabled,changed=false){
+async function runCLI(enabled,changed=false,push=false){
   const dir=await mkdtemp(join(tmpdir(),"psipedia-inventory-cli-"));
   const fixture=join(dir,"fetch.mjs");
   const script=fileURLToPath(new URL("../scripts/notion-article-migration-inventory-once.mjs",import.meta.url));
   try{
     await writeFile(fixture,`
+      ${push?"Date.now=()=>Date.parse('2026-12-08T22:00:00Z');":""}
       const page=${JSON.stringify(page)}, admin=${JSON.stringify(admin)};
       const list=(results,next_cursor=null)=>Response.json({object:"list",results,next_cursor,has_more:next_cursor!==null});
       globalThis.fetch=async (href, opts)=>{
@@ -57,7 +58,8 @@ async function runCLI(enabled,changed=false){
         throw Error("TEST_NETWORK_DISABLED");
       };`);
     const p=spawnSync(process.execPath,["--import",pathToFileURL(fixture).href,script],{
-      cwd:dir,encoding:"utf8",env:{PATH:process.env.PATH,GITHUB_EVENT_NAME:"workflow_dispatch",GITHUB_REF:"refs/heads/main",
+      cwd:dir,encoding:"utf8",env:{PATH:process.env.PATH,GITHUB_EVENT_NAME:push?"push":"workflow_dispatch",GITHUB_REF:"refs/heads/main",
+        ...(push?{GITHUB_RUN_ATTEMPT:"1",PSIPEDIA_MIGRATION_AUDIT_SCOPE:"article_full_text"}:{}),
         GITHUB_REPOSITORY:"investradarsk/psipedia-sk",NOTION_SCHEMA_TOKEN:"mock-notion",CLOUDFLARE_API_TOKEN:"mock-cf",
         ...(enabled?{ARTICLE_AUDIT_BODY_ENABLED:"true"}:{})},timeout:30000,
     });
@@ -75,7 +77,7 @@ test("metadata-only CLI accepts the real scope and writes a redacted report",asy
   assert.match(md,/Telo nie je overené/);
 });
 test("body mode CLI paginates exact Notion reads, uses real renderer and reports perex difference", {skip:!available}, async()=>{
-  const {report,md}=await runCLI(true);
+  const {report,md}=await runCLI(true,false,true);
   assert.equal(report.bodyEvidence.attempted,1);
   assert.equal(report.bodyEvidence.bodyComparable,1);
   assert.equal(report.bodyEvidence.perexComparable,1);

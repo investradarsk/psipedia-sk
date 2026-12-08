@@ -3,8 +3,9 @@ import {pathToFileURL} from "node:url";
 import {articleInventoryScopes,inspectArticleMigrationReadOnly} from "./notion-article-migration-preflight-adapter.mjs";
 import {read,reader,request,uuid} from "./notion-profile-readonly-content-audit.mjs";
 
+import {assertMigrationAuditTrigger} from "./notion-full-migration-audit-trigger.mjs";
+
 const sourceId="ae042534-c878-427e-bc76-ef587a8c61cf";
-const repo="investradarsk/psipedia-sk";
 const boundedKey=/^[A-Z_\d]{3,80}$/;
 const {metadata:metaScope,text:textScope}=articleInventoryScopes;
 const modes=new Set([metaScope,textScope]);
@@ -62,8 +63,7 @@ export function articleInventoryMarkdown(report) {
 
 async function main(){
   const env=process.env;
-  if(env.GITHUB_EVENT_NAME!=="workflow_dispatch"||env.GITHUB_REF!=="refs/heads/main"||env.GITHUB_REPOSITORY!==repo)
-    throw Error("MANUAL_MAIN_ONLY");
+  assertMigrationAuditTrigger(env.ARTICLE_AUDIT_BODY_ENABLED==="true"?"article_full_text":"article_inventory",env);
   const cfg=read("config/cloudflare-resources.json");
   if(cfg.d1?.database_name!=="psipedia-sk-db"||cfg.d1?.binding!=="DB"||!uuid(cfg.d1.database_id)||!/^[a-f0-9]{32}$/i.test(cfg.account_id))
     throw Error("INVALID_D1_CONFIG");
