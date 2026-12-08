@@ -8,6 +8,7 @@ import { articlePortalSection } from "@/lib/portal";
 import { ArticleCard } from "@/components/article-card";
 import { BreedPhoto } from "@/components/breed-photo";
 import { ArrowIcon } from "@/components/icons";
+import { Calculator, CalendarHeart, ClipboardCheck, GitCompare } from "lucide-react";
 import sidebarStyles from "./article-popularity-sidebar.module.css";
 
 function HomeArticleFeatureLayout({
@@ -134,6 +135,43 @@ export function HomeMagazineSidebar({
       <Link prefetch={false} href={href} className="home-magazine-sidebar-action">
         {actionLabel} <ArrowIcon size={16} />
       </Link>
+    </section>
+  );
+}
+
+const homeToolIcons = {
+  calculator: Calculator,
+  health: CalendarHeart,
+  checklist: ClipboardCheck,
+  comparison: GitCompare,
+};
+
+export type HomePracticalTool = {
+  href: string;
+  title: string;
+  description: string;
+  icon: keyof typeof homeToolIcons;
+};
+
+export function HomePracticalTools({ tools }: { tools: HomePracticalTool[] }) {
+  if (!tools.length) return null;
+  return (
+    <section className={`home-practical-tools ${sidebarStyles.panelSurface}`} data-home-practical-tools>
+      <h3>Praktické nástroje</h3>
+      <ul>
+        {tools.map((tool) => {
+          const Icon = homeToolIcons[tool.icon];
+          return (
+            <li key={tool.href}>
+              <Link prefetch={false} href={tool.href} className="home-practical-tool">
+                <span className="home-practical-tool-icon" aria-hidden="true"><Icon size={22} strokeWidth={1.7} /></span>
+                <span className="home-practical-tool-copy"><strong>{tool.title}</strong><small>{tool.description}</small></span>
+                <span className="home-practical-tool-arrow" aria-hidden="true"><ArrowIcon size={16} /></span>
+              </Link>
+            </li>
+          );
+        })}
+      </ul>
     </section>
   );
 }
