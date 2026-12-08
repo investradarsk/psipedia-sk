@@ -979,3 +979,79 @@ test('complete independent editorial receipts isolate unrelated invalid properti
   }
  }finally{sqlite.exec('ROLLBACK TO v4_scoped_editorial; RELEASE v4_scoped_editorial');sqlite.close();}
 });
+
+test('complete breed range receipts update only the named numbers through the canonical Admin writer', async () => {
+  const sqlite = localDatabase();
+  const db = port(sqlite);
+  Object.assign(globalThis.__CLOUDFLARE_WORKERS_ENV__ ??= {}, { DB: db });
+  sqlite.exec('SAVEPOINT v4_breed_ranges');
+  try {
+    fixture(sqlite);
+    const fields = contract.filter(m => m.agenda === 'breeds');
+    const source = snapshot.agendas.find(a => a.agenda === 'breeds');
+    const before = await readProfileValues(db, 'breeds', ID, fields);
+    const page = {
+      id: '00000000-0000-0000-0000-000000000398',
+      parent: { type: 'data_source_id', data_source_id: source.dataSourceId },
+      properties: {},
+    };
+    const set = (m, value) => {
+      page.properties[m.notionPropertyId] = {
+        id: m.notionPropertyId, type: m.actualType, ...encodeNotion(m, value, ctx),
+      };
+    };
+    for (const m of fields) set(m, before.values[m.adminFieldId]);
+    page.properties[source.identityPropertyId] = {
+      id: source.identityPropertyId, type: 'rich_text', rich_text: [{ plain_text: String(ID) }],
+    };
+    const request = async (path, method) => {
+      assert.notEqual(method, 'PATCH', 'the inbound update must not be sent back to Notion');
+      if (path.endsWith('/query')) return { results: [structuredClone(page)], has_more: false };
+      return structuredClone(page);
+    };
+    const runtime = createV4Runtime({
+      db, request, catalog, mapping, snapshot, loadDefinitions: async () => definitions,
+      defaultHelpActionLabel: ctx.defaultHelpActionLabel,
+      writeAdminFields: (agenda, id, updates, mark) => writeAdminProfileFields(db, agenda, id, updates, mark),
+    });
+    const intro = fields.find(m => m.adminFieldId === 'breeds.intro');
+    const origin = fields.find(m => m.adminFieldId === 'breeds.controlled.originCountries');
+    set(intro, 'Unrelated Notion draft text');
+    page.properties[origin.notionPropertyId].multi_select = [{ id: 'unknown', name: 'Unknown' }];
+    const changes = [['weightMinKg', 23], ['weightMaxKg', 32], ['lifespanMinYears', 11], ['lifespanMaxYears', 14]];
+    const ranges = changes.map(([suffix, value]) => {
+      const field = fields.find(m => m.adminFieldId === 'breeds.controlled.' + suffix);
+      set(field, value);
+      return field;
+    });
+    const receipt = (...changed) => ({
+      type: 'page.properties_updated', completeProperties: true, data: { updated_properties: changed },
+    });
+    const currentRanges = () => Object.values(sqlite.prepare(
+      'SELECT weight_min_kg,weight_max_kg,lifespan_min_years,lifespan_max_years FROM breed_public_facts WHERE breed_id=?'
+    ).get(ID));
+    const ids = ranges.map((m, i) => i % 2 ? propertyId(m.notionPropertyId) : m.notionPropertyId);
+    await assert.rejects(runtime.pullNotion(page, { ...receipt(...ids), completeProperties: false }), /UNKNOWN_NOTION_OPTION/);
+    await assert.rejects(runtime.pullNotion(page, receipt(...ids, origin.notionPropertyId)), /UNKNOWN_NOTION_OPTION/);
+    assert.deepEqual(currentRanges(), [null, null, null, null]);
+    assert.deepEqual(await runtime.pullNotion(page, receipt(...ids)), { written: 4 });
+    assert.deepEqual(currentRanges(), [23, 32, 11, 14]);
+    assert.equal(sqlite.prepare('SELECT intro FROM managed_breeds WHERE id=?').get(ID).intro, before.values[intro.adminFieldId]);
+    assert.deepEqual(await runtime.pullNotion(page, receipt(...ids)), { written: 0 });
+    set(ranges[0], 24);
+    set(ranges[1], 33);
+    assert.deepEqual(await runtime.pullNotion(page, receipt(ids[0])), { written: 1 });
+    assert.deepEqual(currentRanges(), [24, 32, 11, 14], 'do not write the unnamed endpoint');
+    set(ranges[0], null);
+    assert.deepEqual(await runtime.pullNotion(page, receipt(ids[0])), { written: 1 });
+    assert.deepEqual(currentRanges(), [null, 32, 11, 14], 'preserve an intentional clear of the named endpoint');
+    set(intro, 'A verified mixed editorial and range edit');
+    set(ranges[0], 25);
+    assert.deepEqual(await runtime.pullNotion(page, receipt(ids[0], intro.notionPropertyId)), { written: 2 });
+    assert.deepEqual(currentRanges(), [25, 32, 11, 14]);
+    assert.equal(sqlite.prepare('SELECT intro FROM managed_breeds WHERE id=?').get(ID).intro, 'A verified mixed editorial and range edit');
+  } finally {
+    sqlite.exec('ROLLBACK TO v4_breed_ranges; RELEASE v4_breed_ranges');
+    sqlite.close();
+  }
+});
