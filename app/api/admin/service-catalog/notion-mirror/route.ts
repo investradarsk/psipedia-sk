@@ -21,6 +21,7 @@ type Bindings={
   SERVICE_CATALOG_ADMIN_WRITES_ENABLED?:string;
   SERVICE_CATALOG_NOTION_MIRROR_READY?:string;
   SERVICE_CATALOG_NOTION_EXECUTOR_ENABLED?:string;
+  NOTION_MIGRATION_PAUSED?:string;
   SERVICE_CATALOG_NOTION_PAGE_CREATES_ENABLED?:string;
 };
 const DYNAMIC=/^(svc|attr)\.admin\.[a-f0-9]{32}$/;
@@ -48,6 +49,7 @@ export async function POST(request:Request){
   if(auth.response)return auth.response;
   const settings=cfg();
   if(!settings.DB)return blocked("D1_UNAVAILABLE");
+  if((settings.NOTION_MIGRATION_PAUSED ?? "false") !== "false")return blocked("NOTION_MIGRATION_PAUSED");
   // All writes remain OFF until separately approved production activation.
   if(settings.SERVICE_CATALOG_ADMIN_WRITES_ENABLED!=="true"||
      settings.SERVICE_CATALOG_NOTION_MIRROR_READY!=="true"||
