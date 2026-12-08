@@ -302,3 +302,26 @@ test('verified Directory choice receipt applies its current value without restor
  await assert.rejects(runtime.pullNotion(stale,event),/V4_PROPERTY_MISSING:directory\./);
  assert.equal(writes.length,3);
 });
+
+test('inbound readback rejects a silent writer no-op, then confirms the actual persisted change',async()=>{
+ const m=field('directory.excerpt'),key=m.adminFieldId;
+ const page={id:'fixture'},adminValues={[key]:'Old'};
+ const remote=encodeNotion(m,'New'),trace=[];
+ let actual='Old',writes=0,reads=0,commit=false;
+ const port={
+  readProperty:async()=>remote,
+  writeFields:async updates=>{writes++;if(commit)actual=updates[0].value;}
+ };
+ const pull=()=>pullProfile({fields:[m],page,port,adminValues,mark:(phase,key)=>trace.push([phase,key]),
+  readAdminAfterWrite:async mappings=>{reads++;assert.deepEqual(mappings,[m]);return {[key]:actual};}});
+ await assert.rejects(pull(),/V4_ADMIN_VALUE_NOT_CONFIRMED:directory.excerpt/);
+ assert.equal(actual,'Old');
+ assert.deepEqual(trace.at(-1),['verify_admin_property',key]);
+ commit=true;
+ assert.deepEqual(await pull(),{written:1});
+ assert.equal(actual,'New');
+ adminValues[key]=actual;
+ assert.deepEqual(await pull(),{written:0});
+ assert.deepEqual([writes,reads],[2,2]);
+ assert.equal(v4InboundDiagnosticCause(new Error('V4_ADMIN_VALUE_NOT_CONFIRMED:directory.excerpt')),'V4_ADMIN_VALUE_NOT_CONFIRMED');
+});
