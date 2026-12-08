@@ -1,0 +1,46 @@
+name: Psipedia – verify live Notion pause and queue (read only)
+on:
+  push:
+    branches: [main]
+    paths: ['.github/operations/psipedia-notion-pause-verify-20261208.json']
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/operations/psipedia-notion-pause-verify-20261208.json'
+      - '.github/workflows/psipedia-notion-pause-verify-once.yml'
+      - 'scripts/verify-production-notion-pause-once.mjs'
+      - 'tests/verify-production-notion-pause-once.test.mjs'
+permissions:
+  contents: read
+jobs:
+  contracts:
+    if: github.repository == 'investradarsk/psipedia-sk'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test tests/verify-production-notion-pause-once.test.mjs
+  evidence:
+    if: github.repository == 'investradarsk/psipedia-sk' && github.ref == 'refs/heads/main' && github.event_name == 'push' && github.run_attempt == 1
+    needs: contracts
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Read effective Cloudflare configuration and queue counts
+        env:
+          CLOUDFLARE_WORKERS_READ_TOKEN: ${{ secrets.CLOUDFLARE_WORKERS_READ_TOKEN }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_D1_API_TOKEN: ${{ secrets.CLOUDFLARE_D1_API_TOKEN }}
+        run: node scripts/verify-production-notion-pause-once.mjs
