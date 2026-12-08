@@ -1309,6 +1309,7 @@ export function AdminArticleEditor({
             qaBlockFocusRequest={activeArticleSection === "article-blocks" ? qaBlockFocusRequest : null}
             promoUtcDay={promoUtcDay}
             currentArticleId={article?.id}
+            breedOptions={breedOptions}
             onUploadingChange={setUploading}
             onMessage={setMessage}
             onError={setError}

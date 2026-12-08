@@ -249,12 +249,16 @@ type AnchoredBlock = {
   type: string;
 };
 
+function isLocalBanner(block: AnchoredBlock) {
+  return block.type === "psipedia-promo" || block.type === "breed-banner";
+}
+
 function isNotionOwnedBlock(block: AnchoredBlock) {
-  return block.type !== "psipedia-promo" && block.id.startsWith("notion-");
+  return !isLocalBanner(block) && block.id.startsWith("notion-");
 }
 
 /**
- * Preserves only manual Psipedia promo blocks when a Notion sync replaces the
+ * Preserves manual Psipedia promo and breed banner blocks when a Notion sync replaces the
  * Notion-owned article body. The previous stable Notion block id is the primary
  * anchor; the next surviving Notion block is the secondary anchor. If neither
  * survives, promo blocks are appended in their original order.
@@ -265,7 +269,7 @@ export function preserveArticlePromoBlocks<T extends AnchoredBlock>(
 ): T[] {
   const promos = existingBlocks
     .map((block, index) => ({ block, index }))
-    .filter((entry) => entry.block.type === "psipedia-promo" && !entry.block.id.startsWith("notion-"));
+    .filter((entry) => isLocalBanner(entry.block) && !entry.block.id.startsWith("notion-"));
   if (!promos.length) return [...nextNotionBlocks];
 
   const nextIds = new Set(nextNotionBlocks.filter(isNotionOwnedBlock).map((block) => block.id));

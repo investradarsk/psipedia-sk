@@ -708,7 +708,7 @@ const primaryProjection=breedSqlPrimaryProjection;
 // Article relations need only identifiers and FCI labels, not all the
 // completeness, image, editorial JSON and relation-count fields required by
 // the breed administration dashboard. Keep the same 500-row order/limit.
-export type AdminArticleBreedOption = { id: number; name: string; fciNumber: number | null };
+export type AdminArticleBreedOption = { id: number; name: string; fciNumber: number | null; slug?: string; fciGroup?: number; image?: string; status?: string };
 export async function listAdminArticleBreedOptions(
   limit = 500,
 ): Promise<AdminArticleBreedOption[]> {
@@ -716,7 +716,7 @@ export async function listAdminArticleBreedOptions(
   const safeLimit = Math.max(1, Math.min(500, Math.trunc(limit)));
   const result = await database
     .prepare(
-      "SELECT id,name,fci_number AS fciNumber FROM managed_breeds ORDER BY fci_group,name LIMIT ?",
+      "SELECT id,name,fci_number AS fciNumber,slug,fci_group AS fciGroup,image_url AS image,status FROM managed_breeds ORDER BY fci_group,name LIMIT ?",
     )
     .bind(safeLimit)
     .all<AdminArticleBreedOption>();
