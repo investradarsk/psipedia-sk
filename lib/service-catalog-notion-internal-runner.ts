@@ -14,6 +14,7 @@ import {provisionServiceCatalogNotionPage} from "./service-catalog-notion-page-p
 import {executeServiceCatalogNotionMirror} from "./service-catalog-notion-mirror-executor.ts";
 
 type Env={
+  NOTION_MIGRATION_PAUSED?:string;
   NOTION_API_TOKEN?:string;
   SERVICE_CATALOG_ADMIN_WRITES_ENABLED?:string;
   SERVICE_CATALOG_NOTION_MIRROR_READY?:string;
@@ -60,6 +61,7 @@ export async function runServicesV3CatalogInternal(input:Input):Promise<CatalogI
     allowPageProvisioning:env.SERVICE_CATALOG_NOTION_PAGE_CREATES_ENABLED,
   };
   if(action!=="INVENTORY"){
+    if((env.NOTION_MIGRATION_PAUSED ?? "false") !== "false")return {state:"BLOCKED",reason:"NOTION_MIGRATION_PAUSED",action};
     // Production currently has NONE of these Services V3 vars enabled.
     if(!enabled(flags.adminWrites)||!enabled(flags.notionMirrorReady)||!enabled(flags.mirrorExecutor))
       return {state:"BLOCKED",reason:"FEATURE_DISABLED",action};

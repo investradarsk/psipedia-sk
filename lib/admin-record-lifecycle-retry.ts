@@ -27,6 +27,7 @@ export async function runRecordLifecycleRetrySweep(input:{
   apply?:typeof removeRecord;
 }) {
   const {database,bindings}=input;
+  if((bindings.NOTION_MIGRATION_PAUSED ?? "false") !== "false")return {enabled:false,scanned:0,claimed:0,completed:0,pending:0,errors:0};
   const now=input.now??new Date();
   if(!await lifecycleSchemaReady(database))return {enabled:false,scanned:0,claimed:0,completed:0,pending:0,errors:0};
   const limit=Math.max(1,Math.min(3,Math.trunc(input.limit??2)));
