@@ -777,3 +777,115 @@ test('existing published breed classification saves preserve missing legacy rati
     sqlite.close();
   }
 });
+
+test('published breed Notion pull preserves untouched required ratings, but rejects an explicit clear', async () => {
+  const sqlite = localDatabase();
+  const db = port(sqlite);
+  Object.assign((globalThis.__CLOUDFLARE_WORKERS_ENV__ ??= {}), { DB: db });
+  sqlite.exec('SAVEPOINT v4_breed_sparse_page');
+  try {
+    fixture(sqlite);
+    const source = snapshot.agendas.find(a => a.agenda === 'breeds');
+    const pageId = '00000000-0000-0000-0000-000000000033';
+    const fields = contract.filter(m => m.agenda === 'breeds');
+    const field = key => fields.find(m => m.adminFieldId === 'breeds.' + key);
+    const history = field('history'), training = field('training'), summary = field('fciStandard.historicky_suhrn'), energy = field('energy');
+    const editedPropertyIds = [history, training, summary].map(m => m.notionPropertyId);
+    const ratings = fields.filter(m => m.field.empty?.condition?.startsWith('draft combined edit'));
+    assert.equal(ratings.length, 8);
+    sqlite.prepare(`UPDATE managed_breeds SET status='published',fci_group=2,fci_section_number='2.2',
+      energy=0,trainability=0,children=0,family=3,other_dogs=0,apartment=0,grooming=0,shedding=0,prey_drive=0 WHERE id=?`).run(ID);
+    const before = await readProfileValues(db, 'breeds', ID, fields);
+    const page = { id: pageId, parent: { type: 'data_source_id', data_source_id: source.dataSourceId }, properties: {
+      [source.identityPropertyId]: { id: source.identityPropertyId, type: 'rich_text', rich_text: [{ plain_text: String(ID) }] },
+    } };
+    const storeProperty = (m, value) => {
+      page.properties[m.notionPropertyId] = { id: m.notionPropertyId, type: m.actualType, ...encodeNotion(m, value) };
+    };
+    for (const m of fields) storeProperty(m, before.values[m.adminFieldId]);
+    for (const m of ratings) storeProperty(m, null);
+    storeProperty(history, 'New breed history from Notion.');
+    storeProperty(training, 'New training guidance from Notion.');
+    storeProperty(summary, 'New FCI history from Notion.');
+
+    // Reproduce the original full-profile handoff against the unchanged
+    // canonical Admin writer: the draft sentinel is not a valid published edit.
+    const rejectedFullProfile = fields.map(m => ({ mapping: m, value: notionToAdmin(m, page.properties[m.notionPropertyId]) }));
+    await assert.rejects(writeAdminProfileFields(db, 'breeds', ID, rejectedFullProfile), /BREED_DRAFT_REQUIRED_RATINGS/);
+    const untouched = await readProfileValues(db, 'breeds', ID, fields);
+    assert.deepEqual(untouched.values, before.values);
+
+    let writes = 0;
+    const runtime = createV4Runtime({
+      db, request: async path => {
+        assert.match(path, /\/query$/);
+        return { results: [structuredClone(page)], has_more: false };
+      },
+      catalog, mapping, snapshot, loadDefinitions: async () => definitions,
+      defaultHelpActionLabel: ctx.defaultHelpActionLabel,
+      writeAdminFields: (agenda, id, updates, mark) => {
+        writes++;
+        return writeAdminProfileFields(db, agenda, id, updates, mark);
+      },
+    });
+    const receipt = (...changed) => ({
+      type: 'page.properties_updated', completeProperties: true, data: { updated_properties: changed },
+    });
+    // An already failed durable receipt is not removed or acknowledged
+    // optimistically: the next normal sweep writes, then clears its error.
+    const { runNotionWebhookInboxSweep } = await import('../lib/notion-webhook-inbox.ts');
+    const eventId = '00000000-0000-0000-0000-000000000034';
+    const due = Math.floor(Date.now() / 1000);
+    sqlite.prepare(`INSERT INTO notion_webhook_inbox
+      (event_key,page_id,event_type,changed_properties_json,status,attempts,next_attempt_at,last_error_code)
+      VALUES (?,?,'page.properties_updated',?,'PENDING',1,?,'DISPATCH_FAILED')`).run(
+      eventId, page.id,
+      JSON.stringify({ version: 2, properties: editedPropertyIds, completeProperties: true }), due,
+    );
+    const sweep = await runNotionWebhookInboxSweep({ database: db, now: due * 1000, limit: 1, process: async event => {
+      await runtime.pullNotion(page, event);
+      return 'processed';
+    } });
+    assert.deepEqual(sweep, { claimed: 1, done: 1, review: 0, retried: 0 });
+    const job = sqlite.prepare('SELECT status, outcome, attempts, last_error_code FROM notion_webhook_inbox WHERE event_key=?').get(eventId);
+    assert.deepEqual({ ...job }, { status: 'DONE', outcome: 'processed', attempts: 2, last_error_code: null });
+
+    const after = await readProfileValues(db, 'breeds', ID, fields);
+    assert.equal(after.values[history.adminFieldId], 'New breed history from Notion.');
+    assert.equal(after.values[training.adminFieldId], 'New training guidance from Notion.');
+    assert.equal(after.values[summary.adminFieldId], 'New FCI history from Notion.');
+    for (const m of ratings) assert.equal(after.values[m.adminFieldId], 0);
+    assert.equal(after.root.family, 3, 'retain the legacy visual fallback without creating persisted scores');
+    assert.equal((await runtime.pullNotion(page, receipt(...editedPropertyIds))).written, 0);
+    assert.equal(writes, 1, 'replaying the same event does not rewrite the profile');
+
+    // With an exact property receipt, clearing a required rating must stay
+    // visible as a failure, even if another field was edited in the same event.
+    storeProperty(history, 'Do not write while the requested clear is invalid.');
+    const trace = [];
+    await assert.rejects(runtime.pullNotion(page, receipt(history.notionPropertyId, propertyId(energy.notionPropertyId)),
+      (phase, key, context) => trace.push({ phase, key, context })), /BREED_DRAFT_REQUIRED_RATINGS/);
+    assert.deepEqual(trace.at(-1), {
+      phase: 'validate_breed_rating', key: 'breeds.energy', context: { agenda: 'breeds', profileId: ID },
+    });
+    assert.equal(writes, 1);
+
+    // Resolving the same event with a legitimate rating writes both changes,
+    // with no special record IDs and no bypass of the existing retry path.
+    storeProperty(energy, 4);
+    await runtime.pullNotion(page, receipt(history.notionPropertyId, energy.notionPropertyId));
+    const fixed = await readProfileValues(db, 'breeds', ID, fields);
+    assert.equal(fixed.values[energy.adminFieldId], 4);
+    assert.equal(fixed.values[history.adminFieldId], 'Do not write while the requested clear is invalid.');
+    assert.equal(writes, 2);
+
+    sqlite.prepare("UPDATE managed_breeds SET status='draft' WHERE id=?").run(ID);
+    storeProperty(energy, null);
+    await runtime.pullNotion(page, receipt(energy.notionPropertyId));
+    const draft = await readProfileValues(db, 'breeds', ID, fields);
+    assert.equal(draft.values[energy.adminFieldId], 0, 'draft clears remain supported');
+  } finally {
+    sqlite.exec('ROLLBACK TO v4_breed_sparse_page; RELEASE v4_breed_sparse_page');
+    sqlite.close();
+  }
+});

@@ -241,6 +241,7 @@ test('inbound diagnostics distinguish field decode and Admin write without swall
  assert.equal(v4InboundDiagnosticCause(fail),'D1_SQL_PARAMETER_LIMIT');
  assert.equal(v4InboundDiagnosticCause(new Error('Notion API 429: private provider body')),'NOTION_HTTP_429');
  assert.equal(v4InboundDiagnosticCause(new Error('V4_PROPERTY_MISSING:private property detail')),'V4_PROPERTY_MISSING');
+ assert.equal(v4InboundDiagnosticCause(new Error('BREED_DRAFT_REQUIRED_RATINGS:private detail')),'BREED_DRAFT_REQUIRED_RATINGS');
  assert.equal(v4InboundDiagnosticCause(new Error('private data or credentials')),'UNCLASSIFIED_ERROR');
 });
 

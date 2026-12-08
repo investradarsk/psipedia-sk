@@ -126,7 +126,11 @@ export async function dispatchNotionPageChange(event: WebhookEvent, bindings: We
     if (bindings.NOTION_WEBHOOK_INBOX_ENABLED !== "true") return "deferred";
     if (await isV4DirectoryChoiceEcho(event, page, bindings, bindings.DB)) return "ignored";
     let phase="notion_identity", field:string|undefined;
-    const mark=(nextPhase:string,nextField?:string)=>{phase=nextPhase;field=nextField;};
+    let agenda:string|undefined,profileId:number|undefined;
+    const mark=(nextPhase:string,nextField?:string,context?:{agenda:string;profileId?:number})=>{
+      phase=nextPhase;field=nextField;
+      if(context){agenda=context.agenda;profileId=context.profileId;}
+    };
     try {
       const changed = event.data?.updated_properties;
       const choiceProperties = event.type === "page.properties_updated" && event.completeProperties === true &&
@@ -143,7 +147,7 @@ export async function dispatchNotionPageChange(event: WebhookEvent, bindings: We
       // Never log a provider response body or profile content.
       const code=error instanceof Error && /^V4_[A-Z0-9_]+$/.test(error.message)
         ? error.message : "V4_INBOUND_RETRY";
-      console.error("V4_NOTION_PULL_FAILED",{pageId:id,code,phase,field,cause:v4InboundDiagnosticCause(error),...v4InboundCallDetails(error)});
+      console.error("V4_NOTION_PULL_FAILED",{pageId:id,code,operation:"notion_to_admin",agenda,profileId,phase,field,cause:v4InboundDiagnosticCause(error),...v4InboundCallDetails(error)});
       throw error;
     }
   }
