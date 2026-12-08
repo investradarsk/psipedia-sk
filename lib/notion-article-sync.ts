@@ -59,6 +59,7 @@ import {
 import { SITE_URL } from "@/config/public-site";
 
 export type NotionSyncBindings = {
+  NOTION_MIGRATION_PAUSED?: string;
   NOTION_ARTICLE_SYNC_ENABLED?: string;
   NOTION_ARTICLE_CONTENT_WRITEBACK_ENABLED?: string;
   NOTION_PROFILE_AUTHORITY_MODE?: string;
@@ -1590,7 +1591,7 @@ export async function writeBackArticleBreedCategoryToNotion(args: {
   if (!isBreedArticleNotionChange(before, article)) {
     return { linked: false, updated: false, reason: "unchanged" };
   }
-  if (!flagEnabled(bindings.NOTION_ARTICLE_SYNC_ENABLED) ||
+  if ((bindings.NOTION_MIGRATION_PAUSED ?? "false") !== "false" || !flagEnabled(bindings.NOTION_ARTICLE_SYNC_ENABLED) ||
       !flagEnabled(bindings.NOTION_ARTICLE_CONTENT_WRITEBACK_ENABLED)) {
     return { linked: false, updated: false, reason: "disabled" };
   }
@@ -1831,7 +1832,7 @@ export async function writeBackPublishedArticleToNotion(args: {
   };
   now?: string;
 }) {
-  if (!flagEnabled(args.bindings.NOTION_ARTICLE_SYNC_ENABLED)) {
+  if ((args.bindings.NOTION_MIGRATION_PAUSED ?? "false") !== "false" || !flagEnabled(args.bindings.NOTION_ARTICLE_SYNC_ENABLED)) {
     return { linked: false, updated: false, reason: "disabled" as const };
   }
   const staged=args.bindings.NOTION_PROFILE_AUTHORITY_MODE==="validated-text";
@@ -2010,7 +2011,7 @@ export async function writeBackArticleSeoToNotion(args: {
   before: ManagedArticle;
   article: ManagedArticle;
 }): Promise<{ linked: boolean; updated: boolean; reason?: string; failedFields?: ArticleSeoFieldFailure[] }> {
-  if (!flagEnabled(args.bindings.NOTION_ARTICLE_SYNC_ENABLED) ||
+  if ((args.bindings.NOTION_MIGRATION_PAUSED ?? "false") !== "false" || !flagEnabled(args.bindings.NOTION_ARTICLE_SYNC_ENABLED) ||
       !flagEnabled(args.bindings.NOTION_ARTICLE_CONTENT_WRITEBACK_ENABLED)) {
     return { linked: false, updated: false, reason: "disabled" };
   }
@@ -2233,7 +2234,7 @@ export async function writeBackDraftArticleContentToNotion(args: {
   if (article.status !== "draft") {
     if(!articleEditorialWritebackEligible(args.bindings,article.status))return {linked:false,updated:false,reason:"not-editable"};
   }
-  if (!flagEnabled(args.bindings.NOTION_ARTICLE_SYNC_ENABLED)) {
+  if ((args.bindings.NOTION_MIGRATION_PAUSED ?? "false") !== "false" || !flagEnabled(args.bindings.NOTION_ARTICLE_SYNC_ENABLED)) {
     return { linked: false, updated: false, reason: "import-disabled" };
   }
   const mapping = await args.database.prepare(
@@ -2832,7 +2833,7 @@ function planStagedArticleManifest(before:ManagedArticle,after:ManagedArticle,re
  * A first-copy: prefix is NOT a remote ID. An ambiguous POST is never replayed. */
 export async function ensureFirstArticleNotionCopy(args:{database:D1Database;bindings:NotionSyncBindings;article:ManagedArticle}):Promise<{linked:boolean;updated:boolean;reason?:string}>{
   const {database:db,bindings,article}=args;
-  if(bindings.NOTION_PROFILE_AUTHORITY_MODE!=="validated-text"||!flagEnabled(bindings.NOTION_ARTICLE_SYNC_ENABLED)||!flagEnabled(bindings.NOTION_ARTICLE_CONTENT_WRITEBACK_ENABLED))return {linked:false,updated:false,reason:"disabled"};
+  if(bindings.NOTION_PROFILE_AUTHORITY_MODE!=="validated-text"||(bindings.NOTION_MIGRATION_PAUSED ?? "false") !== "false" || !flagEnabled(bindings.NOTION_ARTICLE_SYNC_ENABLED)||!flagEnabled(bindings.NOTION_ARTICLE_CONTENT_WRITEBACK_ENABLED))return {linked:false,updated:false,reason:"disabled"};
   if(!articleEditorialWritebackEligible(bindings,article.status))return {linked:false,updated:false,reason:"not-editable"};
   const sourceId=bindings.NOTION_ARTICLES_DATA_SOURCE_ID?.trim();
   if(!sourceId)throw Error("NOTION_ARTICLE_SOURCE_MISSING");
@@ -3643,7 +3644,7 @@ export async function runNotionArticleSyncSweep(args: {
   eventType?: string;
 }): Promise<NotionArticleSyncSummary> {
   const summary: NotionArticleSyncSummary = {
-    enabled: flagEnabled(args.bindings.NOTION_ARTICLE_SYNC_ENABLED),
+    enabled: (args.bindings.NOTION_MIGRATION_PAUSED ?? "false") === "false" && flagEnabled(args.bindings.NOTION_ARTICLE_SYNC_ENABLED),
     scanned: 0,
     created: 0,
     updated: 0,

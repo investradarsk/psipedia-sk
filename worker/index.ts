@@ -1,3 +1,4 @@
+import { notionMigrationPaused } from "../lib/notion-migration-pause.ts";
 import { retryPendingPublicationGuards } from "../lib/admin-record-lifecycle";
 import { observeWorkerResponse } from "../lib/stability-diagnostics.ts";
 import { matchOptionalPublicCache, putOptionalPublicCache } from "../lib/optional-read-recovery.ts";
@@ -79,6 +80,7 @@ interface Env {
   NOTION_FACEBOOK_IMAGES_DATA_SOURCE_ID?: string;
   NOTION_FACEBOOK_IMAGES_ADMIN_AUTHORITY_ENABLED?: string;
   NOTION_API_TOKEN?: string;
+  NOTION_MIGRATION_PAUSED?: string;
   NOTION_WEBHOOK_SYNC_ENABLED?: string;
   NOTION_WEBHOOK_INBOX_ENABLED?: string;
   NOTION_PROFILE_V4_ENABLED?: string;
@@ -450,6 +452,7 @@ const worker = {
   },
 
   async scheduled(controller: { cron?: string; scheduledTime?: number }, env: Env, _ctx: ExecutionContext): Promise<void> {
+    const migrationPaused = notionMigrationPaused(env);
     // Exactly one existing-profile research attempt per area per hour.
     // All three areas share the existing hourly trigger; database claims prevent double scans.
     if (isFullHourlyScheduledSweep(controller)) {
@@ -469,12 +472,12 @@ const worker = {
     // Independent waitUntil means Facebook publication cannot delay or cancel
     // one-record Notion imports. The hourly scan remains a safety net.
     if (controller.cron === "* * * * *") {
-      if((env as Env&{NOTION_PROFILE_AUTHORITY_MODE?:string}).NOTION_PROFILE_AUTHORITY_MODE==="validated-text"){
+      if(!migrationPaused && (env as Env&{NOTION_PROFILE_AUTHORITY_MODE?:string}).NOTION_PROFILE_AUTHORITY_MODE==="validated-text"){
         _ctx.waitUntil(retryPendingPublicationGuards(env.DB,env)
           .then(summary=>console.info(JSON.stringify({event:"notion_publication_guard_recovery",...summary})))
           .catch(()=>console.error(JSON.stringify({event:"notion_publication_guard_recovery",result:"failed"}))));
       }
-      if (pushTaskEnabled(env.NOTION_WEBHOOK_SYNC_ENABLED) && pushTaskEnabled(env.NOTION_WEBHOOK_INBOX_ENABLED)) {
+      if (!migrationPaused && pushTaskEnabled(env.NOTION_WEBHOOK_SYNC_ENABLED) && pushTaskEnabled(env.NOTION_WEBHOOK_INBOX_ENABLED)) {
         _ctx.waitUntil(runNotionWebhookInboxSweep({
           database: env.DB,
           process: event => dispatchNotionPageChange(event, env),
@@ -499,7 +502,7 @@ const worker = {
     // Resume ONLY previously owner-confirmed deletions. Tombstone CAS + bounded
     // exponential backoff means one click suffices for transient D1/Notion errors.
     // A permanent FK/partner/review dependency is never erased automatically.
-    if (controller.cron === "*/5 * * * *") {
+    if (!migrationPaused && controller.cron === "*/5 * * * *") {
       _ctx.waitUntil(runRecordLifecycleRetrySweep({database:env.DB,bindings:env,limit:2})
         .then(summary=>console.info(JSON.stringify({event:"record_lifecycle_delete_retry",...summary})))
         .catch(()=>console.error(JSON.stringify({event:"record_lifecycle_delete_retry",result:"failed"}))));
@@ -534,7 +537,7 @@ const worker = {
     }
     // Services V3: one-way Admin/D1 -> Notion, no separate approval step.
     // Reuse the existing five-minute cron; only new/changed options are written.
-    if (controller.cron === ADMIN_PUSH_CRON && env.SERVICE_CATALOG_NOTION_AUTO_ENABLED==="true") {
+    if (!migrationPaused && controller.cron === ADMIN_PUSH_CRON && env.SERVICE_CATALOG_NOTION_AUTO_ENABLED==="true") {
       _ctx.waitUntil(runSimpleServiceCatalogSync({
         db:env.DB,env,maxWrites:8,now:new Date(controller.scheduledTime??Date.now()),
       }).then(async summary=>{
@@ -553,7 +556,7 @@ const worker = {
         event: "notion_article_sync_started",
         scheduledTime: notionArticleRunId,
         configured: {
-          enabled: pushTaskEnabled(env.NOTION_ARTICLE_SYNC_ENABLED),
+          enabled: !migrationPaused && pushTaskEnabled(env.NOTION_ARTICLE_SYNC_ENABLED),
           database: Boolean(env.DB),
           bucket: Boolean(env.BUCKET),
           notionToken: Boolean(env.NOTION_API_TOKEN?.trim()),
@@ -563,7 +566,7 @@ const worker = {
       const notionArticleTask = observeScheduledAutomation({
         database: env.DB, scheduledTime: controller.scheduledTime,
         system: "notion", automationId: "articles", label: "Notion — články",
-        active: pushTaskEnabled(env.NOTION_ARTICLE_SYNC_ENABLED),
+        active: !migrationPaused && pushTaskEnabled(env.NOTION_ARTICLE_SYNC_ENABLED),
         execute: async () => {
           // Reconcile the canonical D1 publication before importing Ready Notion
           // drafts. This prevents a due scheduled article from being marked as an

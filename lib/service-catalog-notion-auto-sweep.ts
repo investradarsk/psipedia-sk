@@ -10,6 +10,7 @@
 import {runServicesV3CatalogInternal} from "./service-catalog-notion-internal-runner.ts";
 
 type Config={
+  NOTION_MIGRATION_PAUSED?:string;
   NOTION_API_TOKEN?:string;
   SERVICE_CATALOG_ADMIN_WRITES_ENABLED?:string;
   SERVICE_CATALOG_NOTION_MIRROR_READY?:string;
@@ -39,7 +40,7 @@ export async function runServicesV3CatalogAutoSweep(input:{
   run?:Run;
 }):Promise<ServicesV3AutoSummary>{
   const {db,bindings}=input;
-  if(!bindings||!truth(bindings.SERVICE_CATALOG_NOTION_AUTO_ENABLED))
+  if(!bindings||(bindings.NOTION_MIGRATION_PAUSED ?? "false") !== "false"||!truth(bindings.SERVICE_CATALOG_NOTION_AUTO_ENABLED))
     return {state:"DISABLED"};
   // No writes if *any* established Admin/Notion guard is absent.
   if(!db?.prepare||!bindings.NOTION_API_TOKEN?.trim()||
