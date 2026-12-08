@@ -3,6 +3,7 @@
 import { readFileSync, mkdirSync, writeFileSync, appendFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import assert from 'node:assert/strict';
+import {assertMigrationAuditTrigger} from './notion-full-migration-audit-trigger.mjs';
 import { buildProfileContract, canonicalAdmin, equivalentProfileValue, notionToAdmin } from '../lib/notion-profile-v4-values.mjs';
 import { readProfileValues } from '../lib/notion-profile-v4-d1.mjs';
 import { defaultHelpActionLabel } from '../lib/help.ts';
@@ -606,15 +607,15 @@ async function run(strict=false){
     const safeRows=[...report.differences,...report.exceptionDifferences];
     summary.push('', '## Skutočné rozdiely (bez hodnôt)', '', '| Agenda | Psipedia ID | Pole |', '|---|---:|---|', ...safeRows.map(e=>'| '+[e.agenda,e.id,e.fieldName.replaceAll('|','\\|')].join(' | ')+' |'));
     summary.push('', '## Chyby normalizácie (bez hodnôt)', '', '| Agenda | Psipedia ID | Pole | Zdroj | Kód |', '|---|---:|---|---|---|', ...report.normalizationErrors.map(e=>'| '+[e.agenda,e.id,e.fieldName.replaceAll('|','\\|'),e.source,e.reason].join(' | ')+' |'));
-    for(const e of safeRows)console.log('AUDIT_DIFFERENCE '+JSON.stringify(safeEntry(e)));
-    for(const e of report.normalizationErrors)console.log('AUDIT_NORMALIZATION_ERROR '+JSON.stringify({...safeEntry(e),source:e.source,code:e.reason}));
+    if(process.env.GITHUB_EVENT_NAME!=='push') for(const e of safeRows)console.log('AUDIT_DIFFERENCE '+JSON.stringify(safeEntry(e)));
+    if(process.env.GITHUB_EVENT_NAME!=='push') for(const e of report.normalizationErrors)console.log('AUDIT_NORMALIZATION_ERROR '+JSON.stringify({...safeEntry(e),source:e.source,code:e.reason}));
     writeFileSync(out+'/report.json',JSON.stringify(report,null,2)+'\n');
-    const md=summary.join('\n')+'\n';
+    const md=process.env.GITHUB_EVENT_NAME==='push'?summaryOnly:summary.join('\n')+'\n';
     writeFileSync(out+'/summary.md',md);
     if(process.env.GITHUB_STEP_SUMMARY)appendFileSync(process.env.GITHUB_STEP_SUMMARY,summaryOnly);
   };
   try{
-    if(process.env.GITHUB_EVENT_NAME!=='workflow_dispatch'||process.env.GITHUB_REF!=='refs/heads/main'||process.env.GITHUB_REPOSITORY!=='investradarsk/psipedia-sk')fail('MANUAL_MAIN_ONLY');
+    assertMigrationAuditTrigger(strict?'profiles':'legacy-profiles');
     const config=read('config/cloudflare-resources.json');
     if(config.d1?.database_name!=='psipedia-sk-db'||!uuid(config.d1.database_id)||!config.account_id)fail('INVALID_D1_CONFIG');
     const tokens=[...new Set([process.env.NOTION_SCHEMA_TOKEN,process.env.NOTION_SCHEMA_FALLBACK_TOKEN].filter(Boolean))];
