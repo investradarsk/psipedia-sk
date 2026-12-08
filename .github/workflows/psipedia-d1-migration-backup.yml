@@ -1,5 +1,8 @@
 name: Psipedia – production D1 migration backup
 on:
+  push:
+    branches: [main]
+    paths: ['.github/operations/psipedia-d1-recovery-point-20261208.json']
   workflow_dispatch:
     inputs:
       backup_recipient:
