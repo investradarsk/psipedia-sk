@@ -93,6 +93,37 @@ export function projectAdminPlainTakeaway(text: unknown, rich: unknown): string 
   return text || null;
 }
 
+function canonicalTopicLabels(values: unknown[]): string[] | undefined {
+  if (values.length >= 25) return undefined;
+  const labels: string[] = [], keys = new Set<string>();
+  for (const value of values) {
+    if (typeof value !== "string" || !value || value.length > 120 || /[\u0000-\u001f\u007f]/.test(value) ||
+        value !== value.trim().replace(/\s+/g, " ").normalize("NFC")) return undefined;
+    const key = value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+    if (keys.has(key)) return undefined;
+    keys.add(key); labels.push(value);
+  }
+  return labels.sort();
+}
+
+function notionTopics(value: unknown): string[] | undefined {
+  const prop = record(value);
+  if (!prop || prop.type !== "multi_select" || prop.has_more === true || !Array.isArray(prop.multi_select)) return undefined;
+  return canonicalTopicLabels(prop.multi_select.map(raw => record(raw)?.name));
+}
+
+function adminTopics(value: unknown): string[] | undefined {
+  if (!Array.isArray(value)) return undefined;
+  const ids = new Set<number>(), labels: unknown[] = [];
+  for (const raw of value) {
+    const topic = record(raw);
+    if (!topic || topic.isActive !== true || typeof topic.id !== "number" ||
+        !Number.isSafeInteger(topic.id) || topic.id <= 0 || ids.has(topic.id)) return undefined;
+    ids.add(topic.id); labels.push(topic.label);
+  }
+  return canonicalTopicLabels(labels);
+}
+
 function dateOnly(value: unknown): string | null | undefined {
   if (value === null || value === "") return null;
   if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return undefined;
@@ -144,6 +175,7 @@ export function projectNotionArticleEditorialValues(
   for (const [group, [name, type]] of Object.entries(notionCells)) {
     put(result, group as ArticleEditorialGroup, plainNotionCell(properties, name, type));
   }
+  put(result, "topics", notionTopics(properties["Témy článku"]));
   const takeaway = plainNotionCell(properties, takeawayNotionName, "rich_text", true);
   if (takeaway !== undefined) put(result, "takeaway", projectAdminPlainTakeaway(takeaway ?? "", null));
   const updateDate = record(properties["Dátum poslednej aktualizácie"]);
@@ -179,6 +211,7 @@ export function projectAdminArticleEditorialValues(
     put(result, group as ArticleEditorialGroup,
       group === "noindex" ? typeof value === "boolean" ? value : undefined : cleanText(value));
   }
+  put(result, "topics", adminTopics(article.topics));
   put(result, "takeaway", projectAdminPlainTakeaway(article.takeaway, article.takeawayRichText));
   const rawDay = article.contentUpdatedAt;
   // D1 stores an ISO start-of-day instant for this day-only Admin field.

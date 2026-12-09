@@ -1562,6 +1562,12 @@ async function updateManagedArticleFixtureTakeaway(
   return { ...existing, ...fields, updatedAt, updatedBy: editor };
 }
 
+type FixtureTopicGuard = {
+  notionPageId: string; contentHash: string;
+  previous: readonly import("./article-editorial-fixture-topics.ts").FixtureArticleTopicRef[];
+  desired: readonly import("./article-editorial-fixture-topics.ts").FixtureArticleTopicRef[];
+};
+
 export async function updateManagedArticle(
   id: number,
   payload: ManagedArticleInput,
@@ -1577,12 +1583,28 @@ export async function updateManagedArticle(
     fixtureHero?: FixtureHeroPrecondition;
     fixtureUpdatedLabel?: FixtureUpdatedLabelGuard;
     fixtureTakeaway?: FixtureTakeawayGuard;
+    fixtureTopics?: FixtureTopicGuard;
   },
 ) {
   const database = requireD1Binding();
   await ensureArticleStore(database);
   const existing = existingArticle ?? await getManagedArticleById(id);
   if (!existing) return null;
+  if (schedulingPrecondition?.fixtureTopics) {
+    const { desired, ...guard } = schedulingPrecondition.fixtureTopics;
+    if (schedulingPrecondition.status !== "draft" || schedulingPrecondition.fixtureUpdatedLabel || schedulingPrecondition.fixtureHero ||
+        schedulingPrecondition.fixtureBody || schedulingPrecondition.fixtureScalar || schedulingPrecondition.fixtureTakeaway ||
+        existing.id !== id || existing.status !== "draft" || existing.publishedAt !== null ||
+        !Array.isArray(payload.topicIds) || Object.keys(payload).length !== 1 ||
+        payload.topicIds.length !== desired.length || payload.topicIds.some((topicId, i) => topicId !== desired[i]?.id))
+      throw new ArticleUpdateConflictError();
+    const { replaceFixtureArticleTopics } = await import("./article-editorial-fixture-topics.ts");
+    const updatedAt = await replaceFixtureArticleTopics({
+      database, articleId: id, editor: editorEmail, guard: { ...guard, updatedAt: schedulingPrecondition.updatedAt }, desired,
+    });
+    const topics = await getArticleTopicsByArticleId(database, id);
+    return { ...existing, topics, updatedAt, updatedBy: editorEmail };
+  }
   if (schedulingPrecondition?.fixtureTakeaway) {
     if (schedulingPrecondition.status !== "draft" || schedulingPrecondition.fixtureUpdatedLabel || schedulingPrecondition.fixtureHero ||
         schedulingPrecondition.fixtureBody || schedulingPrecondition.fixtureScalar) throw new ArticleUpdateConflictError();

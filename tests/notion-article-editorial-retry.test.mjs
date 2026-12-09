@@ -1105,6 +1105,7 @@ test("outbound fixture sends verified same-shape body, SEO title, and stable pho
   });
   vmModules["@/lib/article-editorial-shadow-media"] = media;
   vmModules["@/lib/article-editorial-imported-hero"] = importedHero;
+  vmModules["@/lib/article-editorial-fixture-topic-witness"] = await import("../lib/article-editorial-fixture-topic-witness.ts");
   vmModules["@/lib/article-editorial-projection"] = projection;
   vmModules["@/lib/article-editorial-sync-plan"] = groups;
   vmModules["@/lib/notion-article-editorial-shadow"] = articleEditorialShadow;
@@ -1114,7 +1115,8 @@ test("outbound fixture sends verified same-shape body, SEO title, and stable pho
   for (const race of ["none","remote","identity","receipt","resume","unsupported","replace","replace-empty","replace-hosted","same-hosted-signed","changed-hosted-id","changed-hosted-legacy-acked","missing-hosted-proof","mismatched-hosted-proof","old-raw-receipt","rich-supported","rich-partial","marked","inline-manifest","remote-manifest","changed-old-object","foreign-url","scalar-only","scalar-conflict","short-perex",
     "label-set","label-change","label-clear","label-toggle","label-stale","label-range","label-time","label-missing",
     "noindex-set","noindex-clear","noindex-already-target","noindex-malformed","noindex-missing","noindex-admin-unknown",
-    "takeaway-set","takeaway-change","takeaway-clear","takeaway-rich","takeaway-remote-marked","takeaway-stale"]) {
+    "takeaway-set","takeaway-change","takeaway-clear","takeaway-rich","takeaway-remote-marked","takeaway-stale",
+    "topic-set","topic-change","topic-clear","topic-unknown","topic-bad-id","topic-stale","topic-late-admin"]) {
     const h = setup();
     h.failSecond = false;
     const source = "e2222222-2222-4222-8222-222222222222";
@@ -1172,6 +1174,20 @@ test("outbound fixture sends verified same-shape body, SEO title, and stable pho
     const after = {...before, updatedAt:"rev-after", imageCaption:"Upravený popis.", seo:{...before.seo,title:"Nový SEO"},
       blocks:before.blocks.map(block => block.id === "paragraph-a" ? {...block,content:"Nový obsah."} : block),
     };
+    const topicsCase = race.startsWith("topic-");
+    const topicProperty = "Témy článku", stableTopicPropertyId = "Tp%3A1";
+    const catalogue = [{ id: "opt-a", name: "Výchova" }, { id: "opt-b", name: "Zdravie" }, { id: "opt-c", name: "Výživa" }];
+    const topicIdEdits = [];
+    let topicSchemaReads = 0;
+    if (topicsCase) {
+      before.topics = race === "topic-set" ? [] : [{ id: 1, label: "Výchova", isActive: true }];
+      const label = race === "topic-unknown" ? "Neznáma téma" : "Zdravie";
+      const chosen = race === "topic-clear" ? [] : [{ id: 2, label, isActive: true }];
+      props[topicProperty] = { id: stableTopicPropertyId, type: "multi_select",
+        multi_select: before.topics.map(() => ({ ...catalogue[0], ...(race === "topic-bad-id" ? { id: "wrong" } : {}) })),
+      };
+      Object.assign(after, { topics: chosen, blocks: before.blocks, seo: before.seo, imageCaption: before.imageCaption });
+    }
     const scalar = ["scalar-only", "scalar-conflict", "short-perex"].includes(race);
     if (scalar) {
       before.excerpt = "Pôvodný overený perex článku.";
@@ -1279,10 +1295,18 @@ test("outbound fixture sends verified same-shape body, SEO title, and stable pho
       INSERT INTO managed_articles VALUES (123,'draft','rev-after',NULL);
     `);
     sqlite.prepare("INSERT INTO article_notion_sync(notion_page_id,article_id,content_hash) VALUES(?,123,?)").run(h.notion.id,receipt);
+    if (topicsCase) {
+      sqlite.exec("CREATE TABLE article_topics (id INTEGER PRIMARY KEY,label TEXT,is_active INTEGER); CREATE TABLE article_topic_assignments (article_id INTEGER,topic_id INTEGER);");
+      for (const [i, opt] of catalogue.entries())
+        sqlite.prepare("INSERT INTO article_topics VALUES (?, ?, 1)").run(i + 1, i === 1 && race === "topic-unknown" ? "Neznáma téma" : opt.name);
+      for (const topic of after.topics) sqlite.prepare("INSERT INTO article_topic_assignments VALUES (123, ?)").run(topic.id);
+    }
     const db = { prepare(sql) {
       return { bind(...args) {return {
         async first() { return sqlite.prepare(sql).get(...args) ?? null; },
         async run() {
+          if (race === "topic-late-admin" && sql.startsWith("UPDATE article_notion_sync SET"))
+            sqlite.exec("UPDATE article_topics SET label='Iný názov' WHERE id=2");
           if (race === "receipt" && sql.startsWith("UPDATE article_notion_sync SET")) {
             sqlite.exec("UPDATE managed_articles SET published_at='future' WHERE id=123");
           }
@@ -1292,6 +1316,13 @@ test("outbound fixture sends verified same-shape body, SEO title, and stable pho
     } };
     const platform = h.fetchMock;
     h.fetchMock = async (endpoint,options={}) => {
+      if (topicsCase && new URL(endpoint).pathname === "/v1/data_sources/" + source) {
+        assert.equal(options.method ?? "GET", "GET");
+        topicSchemaReads++;
+        return Response.json({ object: "data_source", id: source,
+          properties: { [topicProperty]: { id: stableTopicPropertyId, type: "multi_select", multi_select: { options: catalogue } } },
+        });
+      }
       if (race === "rich-partial" && new URL(endpoint).pathname === "/v1/blocks/" + h.notion.id + "/children") {
         return Response.json({ results:structuredClone(h.blocks) });
       }
@@ -1305,9 +1336,25 @@ test("outbound fixture sends verified same-shape body, SEO title, and stable pho
         if (race === "noindex-already-target") props.Noindex.checkbox = after.seo.noindex;
         if (race === "takeaway-remote-marked") props[takeawayName].rich_text[0].annotations = { italic:true };
         if (race === "takeaway-stale") props[takeawayName].rich_text = rich("Medzitým uložené v Notione.");
+        if (race === "topic-stale") props[topicProperty].multi_select = [{ ...catalogue[2] }];
       }
       if (options.method === "PATCH" && pageUrl) {
         const updated = JSON.parse(options.body).properties;
+        if (topicsCase && Object.hasOwn(updated, stableTopicPropertyId)) {
+          assert.deepEqual(Object.keys(updated), [stableTopicPropertyId]);
+          const selections = updated[stableTopicPropertyId].multi_select;
+          for (const option of selections) assert.deepEqual(Object.keys(option), ["id"]);
+          const chosen = selections.map(({ id }) => {
+            const option = catalogue.find(opt => opt.id === id);
+            assert.ok(option, "must reuse an existing provider option ID");
+            return { ...option };
+          });
+          topicIdEdits.push(updated);
+          h.calls.push(["PATCH", new URL(endpoint).pathname]);
+          props[topicProperty] = { ...props[topicProperty], multi_select: chosen };
+          return Response.json(structuredClone(h.notion));
+        }
+        assert.ok(!topicsCase || !Object.hasOwn(updated, topicProperty));
         const result = await platform(endpoint,options);
         if (Object.hasOwn(updated,"Noindex")) noindexEdits.push(updated);
         if (Object.hasOwn(updated,takeawayName)) takeawayEdits.push(updated);
@@ -1350,7 +1397,26 @@ test("outbound fixture sends verified same-shape body, SEO title, and stable pho
       h.failFinalReceipt = false;
       work = run();
     }
-    if (["takeaway-set","takeaway-change","takeaway-clear"].includes(race)) {
+    if (["topic-set", "topic-change", "topic-clear"].includes(race)) {
+      assert.equal((await work).updated, true);
+      assert.deepEqual(topicIdEdits, [{ [stableTopicPropertyId]: { multi_select: race === "topic-clear" ? [] : [{ id: "opt-b" }] } }]);
+      assert.equal(topicSchemaReads, 3);
+      assert.equal(props["Dátum publikácie"].date, null);
+      assert.equal(props["URL Psipedia"].url, null);
+      assert.equal(props.Stav.select.name, "Ready");
+      const next = decodeArticleSeoReceipt(sqlite.prepare("SELECT content_hash FROM article_notion_sync").get().content_hash);
+      const expected = await projection.digestArticleEditorialValues(projection.projectNotionArticleEditorialValues(props));
+      assert.equal(next.agreedEditorial.topics, expected.topics);
+      assert.notEqual(next.agreedEditorial.topics, agreed.topics);
+      assert.equal(next.agreedEditorial.body, agreed.body);
+    } else if (topicsCase) {
+      const expected = { "topic-unknown": /TOPIC_OPTION_UNKNOWN/, "topic-bad-id": /TOPIC_SELECTION_UNVERIFIED/,
+        "topic-stale": /PROPERTY_CONFLICT/, "topic-late-admin": /MAPPING_CONFLICT/ };
+      await assert.rejects(work, expected[race], race);
+      assert.equal(sqlite.prepare("SELECT content_hash FROM article_notion_sync").get().content_hash, receipt);
+      if (race === "topic-late-admin") assert.equal(topicIdEdits.length, 1);
+      else assert.equal(h.calls.some(([verb]) => verb === "PATCH"), false);
+    } else if (["takeaway-set","takeaway-change","takeaway-clear"].includes(race)) {
       assert.equal((await work).updated,true);
       assert.equal(props[takeawayName].rich_text.map(part=>part.plain_text).join(""),after.takeaway);
       assert.equal(takeawayEdits.length,1);
@@ -1494,4 +1560,28 @@ test("outbound fixture sends verified same-shape body, SEO title, and stable pho
     }
     sqlite.close();
   }
+});
+
+test("topic option witness rejects schema ambiguity, replacement and the wrong source", async () => {
+  const { proveEditorialTopicOptions } = await import("../lib/article-editorial-fixture-topic-witness.ts");
+  const sourceId = "e2222222-2222-4222-8222-222222222222";
+  const name = "Témy článku", id = "topic-prop";
+  const options = [{ id: "first", name: "Výchova" }, { id: "second", name: "Výživa" }];
+  const page = { id, type: "multi_select", multi_select: [options[0]] };
+  const make = values => ({ object: "data_source", id: sourceId,
+    properties: { [name]: { id, type: "multi_select", multi_select: { options: values } } },
+  });
+  const first = proveEditorialTopicOptions(make(options), sourceId, page, ["Výživa"]);
+  assert.deepEqual(first.desired, [options[1]]);
+  assert.throws(() => proveEditorialTopicOptions(make([...options, { id: "other", name: "Vychova" }]),
+    sourceId, page, ["Výživa"]), /SCHEMA_AMBIGUOUS/);
+  assert.throws(() => proveEditorialTopicOptions(make([options[0], { ...options[1], id: "new-id" }]),
+    sourceId, page, ["Výživa"], { ...first, admin: "test" }), /SCHEMA_CHANGED/);
+  assert.throws(() => proveEditorialTopicOptions({ ...make(options), id: "d2222222-2222-4222-8222-222222222222" },
+    sourceId, page, ["Výživa"]), /SCHEMA_UNVERIFIED/);
+  assert.throws(() => proveEditorialTopicOptions(make(options), sourceId, { ...page, id: "wrong" }, ["Výživa"]),
+    /SCHEMA_UNVERIFIED/);
+  const schema = make(options);
+  schema.properties.Other = { id };
+  assert.throws(() => proveEditorialTopicOptions(schema, sourceId, page, ["Výživa"]), /SCHEMA_UNVERIFIED/);
 });

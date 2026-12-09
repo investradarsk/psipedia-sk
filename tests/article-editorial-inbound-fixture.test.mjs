@@ -17,6 +17,10 @@ const { isIsoDay } = await import("../lib/article-publication-dates.ts");
 const editorial = await import("../lib/editorial-content.ts");
 const blockCodec = await import("../lib/article-blocks.ts");
 const publicGuard = await import("../lib/public-editorial-guard.ts");
+const topicFixture = await import("../lib/article-editorial-fixture-topics.ts");
+const { getArticleTopicsByArticleId, normalizeArticleTopicKey } = await import("../lib/article-topics.ts");
+const { notionEditorialPropertyText } = await import("../lib/notion-article-content-plan.ts");
+
 
 
 const read = path => readFileSync(new URL("../" + path, import.meta.url), "utf8");
@@ -83,6 +87,10 @@ function takeawayCell(value, annotations) {
   }] : [] } };
 }
 
+const topicName = "Témy článku";
+const topicLabels = ["Výživa", 'Výcvik "A"', "Šteňatá", "Zdravie"];
+const topicsCell = (labels, extra) => ({ [topicName]: { type: "multi_select", multi_select: labels.map((name, i) => ({ id: "option" + i, name, color: "default" })), ...extra } });
+
 async function setup({ expected = "Notion SEO", d1Title = "Old SEO", race = "", body = false, remoteBody = draftBody,
   hero = false, targetFile = hostedFile, previousFile = formerFile, domain = host,
   group = "seoTitle", previousScalar = "Baseline pre vybrané pole", canonicalBase = previousScalar, rawNotion,
@@ -90,6 +98,7 @@ async function setup({ expected = "Notion SEO", d1Title = "Old SEO", race = "", 
   previousLabelDate = "2024-02-28T00:00:00.000Z", previousLabelShow = 0,
   takeaway = false, takeawayText = "Nové stručné zhrnutie", rawTakeaway,
   previousTakeaway = "Pôvodné stručné zhrnutie", previousTakeawayRich = null,
+  topics = false, targetTopicLabels = [topicLabels[2], topicLabels[1]], rawTopics, previousTopics = [1, 2], inactiveTopics = [],
 } = {}) {
   const sql = new DatabaseSync(":memory:");
   sql.exec(`CREATE TABLE managed_articles (
@@ -106,6 +115,7 @@ async function setup({ expected = "Notion SEO", d1Title = "Old SEO", race = "", 
   `);
   sql.exec(read("drizzle/0044_notion_article_sync.sql"));
   sql.exec(read("drizzle/0138_article_editorial_outbox.sql"));
+  if (topics) sql.exec(read("drizzle/0104_article_topics.sql"));
   sql.prepare("INSERT INTO managed_articles (id, slug, status, published_at, updated_at, updated_by, seo_title, meta_description, canonical_url, blocks_json, image_key, intro, intro_rich_text_json, image_url, image_alt, image_caption, image_credit, image_credit_url, og_image_key, image_display) VALUES (?, 'draft', 'draft', NULL, ?, 'original', ?, 'other SEO', 'https://psipedia.sk/original', 'blocks', 'image', NULL, NULL, NULL, NULL, NULL, NULL, NULL, 'og-original', 'cover')").run(id, revision, d1Title);
   if (body) sql.prepare("UPDATE managed_articles SET intro=?, blocks_json=?").run(oldBody.intro, JSON.stringify(oldBody.blocks));
   const objects = new Map(), downloads = [], uploads = [];
@@ -137,7 +147,17 @@ async function setup({ expected = "Notion SEO", d1Title = "Old SEO", race = "", 
     .run(previousLabelDate, previousLabelShow);
   if (takeaway) sql.prepare("UPDATE managed_articles SET takeaway=?, takeaway_rich_text_json=?")
     .run(previousTakeaway, previousTakeawayRich);
+  if (topics) {
+    const insert = sql.prepare("INSERT INTO article_topics VALUES (?, ?, ?, ?, ?, 'now', 'now', 'editor', 'editor')");
+    for (const [i, label] of topicLabels.entries())
+      insert.run(i + 1, "slug-" + i, label, normalizeArticleTopicKey(label), inactiveTopics.includes(i + 1) ? 0 : 1);
+    const assign = sql.prepare("INSERT INTO article_topic_assignments VALUES (?, ?, ?)");
+    for (const topic of previousTopics) assign.run(id, topic, "created-" + topic);
+    sql.prepare("INSERT INTO managed_articles (id) VALUES (?)").run(456);
+    assign.run(456, 1, "other-article");
+  }
   const old = await projection.digestArticleEditorialValues({ seoTitle: d1Title || null,
+    ...(topics ? { topics: previousTopics.map(i => topicLabels[i - 1]).sort() } : {}),
     ...(takeaway ? { takeaway: previousTakeaway || null } : {}),
     ...(label ? projection.projectAdminArticleEditorialValues({
       contentUpdatedAt: previousLabelDate, showUpdated: previousLabelShow === 1,
@@ -152,16 +172,38 @@ async function setup({ expected = "Notion SEO", d1Title = "Old SEO", race = "", 
   const notionPage = { id: pageId, last_edited_time: "remote-revision", parent: { type: "data_source_id", data_source_id: dataSource },
     properties: { "Psipedia ID": rich(String(id)), Slug: rich("draft"), Stav: { type: "select", select: { name: "Draft" } },
       "Dátum publikácie": { type: "date", date: null }, "URL Psipedia": { type: "url", url: null }, ...(rawNotion !== undefined ? rawNotion : scalarCell(group, expected)),
-      ...(label ? rawLabel ?? labelCells(labelDay, labelShow) : {}), ...(takeaway ? rawTakeaway ?? takeawayCell(takeawayText) : {}), ...(hero ? heroProps(targetFile, "initial", "Nový popis", domain) : {}) } };
+      ...(label ? rawLabel ?? labelCells(labelDay, labelShow) : {}), ...(takeaway ? rawTakeaway ?? takeawayCell(takeawayText) : {}), ...(topics ? rawTopics ?? topicsCell(targetTopicLabels) : {}), ...(hero ? heroProps(targetFile, "initial", "Nový popis", domain) : {}) } };
   const writes = [];
-  const db = { prepare(query) {
+  let insideBatch = false;
+  const db = { async batch(statements) {
+    if (race === "topic-catalog") sql.exec("UPDATE article_topics SET label='Téma premenovaná' WHERE id=3");
+    if (race === "topic-old-set") sql.prepare("INSERT INTO article_topic_assignments VALUES (?, 4, 'other-editor')").run(id);
+    if (race === "topic-cas-version") sql.exec("UPDATE managed_articles SET updated_at='other-editor' WHERE id=123");
+    if (race === "topic-cas-mapping") sql.exec("UPDATE article_notion_sync SET content_hash='different'");
+    if (race === "topic-cas-outbox") sql.prepare("INSERT INTO article_notion_editorial_outbox VALUES (?, ?, ?, ?, '{}', NULL, NULL, 'created', 'updated')").run(pageId, id, revision, hash);
+    if (race === "topic-cas-published") sql.exec("UPDATE managed_articles SET status='published', published_at='now' WHERE id=123");
+    if (race === "topic-batch-fail") sql.exec("CREATE TRIGGER reject_fixture_insert BEFORE INSERT ON article_topic_assignments BEGIN SELECT RAISE(ABORT, 'fixture failure'); END");
+    sql.exec("BEGIN");
+    insideBatch = true;
+    try {
+      const results = [];
+      for (const statement of statements) results.push(await statement.run());
+      sql.exec("COMMIT");
+      if (race === "topic-post-read") sql.exec("DELETE FROM article_topic_assignments WHERE article_id=123 AND topic_id=3");
+      return results;
+    } catch (error) {
+      sql.exec("ROLLBACK");
+      throw error;
+    } finally { insideBatch = false; }
+  }, prepare(query) {
     return { bind(...args) {
       const statement = sql.prepare(query);
       const params = query.includes("?1") ? [Object.fromEntries(args.map((a, i) => ["?" + (i + 1), a]))] : args;
       return {
         async first() { return statement.get(...params) ?? null; },
+        async all() { return { success: true, results: statement.all(...params) }; },
         async run() {
-          if (query.includes("UPDATE managed_articles")) {
+          if (!insideBatch && query.includes("UPDATE managed_articles")) {
             if (race === "mapping") sql.exec("UPDATE article_notion_sync SET content_hash='different'");
             if (race === "admin-version") sql.exec("UPDATE managed_articles SET updated_at='other-editor'");
             if (race === "outbox") sql.prepare("INSERT INTO article_notion_editorial_outbox VALUES (?, ?, ?, ?, '{}', NULL, NULL, 'created', 'updated')").run(pageId, id, revision, hash);
@@ -194,27 +236,29 @@ async function setup({ expected = "Notion SEO", d1Title = "Old SEO", race = "", 
       };
     } };
   } };
-  const row = () => sql.prepare("SELECT * FROM managed_articles").get();
+  const row = () => sql.prepare("SELECT * FROM managed_articles WHERE id = 123").get();
   const mapping = () => sql.prepare("SELECT * FROM article_notion_sync").get();
   const getManagedArticleById = async () => ({ id, slug: row().slug, status: row().status,
-    publishedAt: row().published_at, updatedAt: row().updated_at, seo: { title: row().seo_title || undefined } });
+    publishedAt: row().published_at, updatedAt: row().updated_at, seo: { title: row().seo_title || undefined },
+    topics: topics ? await getArticleTopicsByArticleId(db, id) : undefined });
   // Load the real store entry and scoped SQL branch, while the unrelated
   // legacy full-save branch has no injected dependencies and cannot run.
   const store = read("lib/article-store.ts");
   const take = (source, begin, end) => source.slice(source.indexOf(begin), source.indexOf(end, source.indexOf(begin)));
   const replaceImports = source => source.replace(/await import\("([^"]+)"\)/g, 'deps["$1"]');
   const deps = { "./article-editorial-shadow-media.ts": bodyProof, "./article-editorial-projection.ts": projection,
-    "./article-editorial-imported-hero.ts": heroProof, "./article-editorial-fixture-scalars.ts": scalars };
+    "./article-editorial-imported-hero.ts": heroProof, "./article-editorial-fixture-scalars.ts": scalars, "./article-editorial-fixture-topics.ts": topicFixture };
   const normalize = take(store, "function normalizeArticleSeoTitle(", "async function normalizeInput(");
   const section = replaceImports(normalize + take(store, "type FixtureScalarGuard = ", "\n/**\n * Calendar-only scheduling adapter"))
     .replace("export async function updateManagedArticle", "async function updateManagedArticle");
-  const normalizeArgs = { ...editorial, ...blockCodec, isIsoDay, hasCompletePublicPhotoCredit: publicGuard.hasCompletePublicPhotoCredit };
+  const normalizeArgs = { ...editorial, ...blockCodec, getArticleTopicsByArticleId, isIsoDay, hasCompletePublicPhotoCredit: publicGuard.hasCompletePublicPhotoCredit };
   const updateManagedArticle = new Function("requireD1Binding", "ensureArticleStore", "ArticleUpdateConflictError",
     "deps", ...Object.keys(normalizeArgs), stripTypeScriptTypes(section) + "\nreturn updateManagedArticle;")(
     () => db, async () => {}, class extends Error { constructor() { super("CAS_CONFLICT"); } }, deps, ...Object.values(normalizeArgs));
   const source = read("lib/notion-article-sync.ts");
   const converter = [
     take(source, "function normalizeText(", "function propertyRecord("),
+    take(source, "function notionTopicNames(", "function normalizeText("),
     take(source, "function blockPayload(", "type NotionArticlePlacement"),
     take(source, "function isStartHeading(", "function estimateReadingMinutes("),
     take(source, "async function getBlockChildren(", "function notionTextValue("),
@@ -231,6 +275,7 @@ async function setup({ expected = "Notion SEO", d1Title = "Old SEO", race = "", 
     isPhotoAttributionHeading: publicGuard.isPhotoAttributionHeading,
     isPrivateEditorialArticleHeading: publicGuard.isPrivateEditorialArticleHeading,
     notionArticleMainImageSource,
+    notionEditorialPropertyText,
     fetch: async (target, options) => {
       downloads.push({ target, options });
       if (race === "hero-redirect") return new Response(null, { status: 302, headers: { location: "https://example.com/outside.png" } });
@@ -259,6 +304,9 @@ async function setup({ expected = "Notion SEO", d1Title = "Old SEO", race = "", 
     requests++;
     if (race === "remote" && requests === 1 || race === "hero-pre-page" && requests === 2)
       return { ...notionPage, last_edited_time: "changed" };
+    if (race === "topic-source-race" && requests === 2) return { ...notionPage, properties: {
+      ...notionPage.properties, ...topicsCell([topicLabels[3]]),
+    } };
     if (race === "takeaway-source-race" && requests === 1) return { ...notionPage, properties: {
       ...notionPage.properties, ...takeawayCell("Iný nový text"),
     } };
@@ -273,7 +321,7 @@ async function setup({ expected = "Notion SEO", d1Title = "Old SEO", race = "", 
     } } : notionPage;
   }, decodeArticleSeoReceipt, updateManagedArticle, "notion-sync@psipedia.sk", ...Object.values(converterArgs));
   return { row, mapping, writes, sql, objects, uploads, downloads, notionPage,
-    sync: (fixture = { pair, group: hero ? "hero" : body ? "body" : label ? "updatedLabel" : takeaway ? "takeaway" : group }) =>
+    sync: (fixture = { pair, group: hero ? "hero" : body ? "body" : label ? "updatedLabel" : takeaway ? "takeaway" : topics ? "topics" : group }) =>
     sync(db, { NOTION_ARTICLES_DATA_SOURCE_ID: dataSource, ...(hero ? { BUCKET: bucket } : {}) }, notionPage, undefined, undefined, fixture),
     legacy: () => sync(db, { NOTION_ARTICLES_DATA_SOURCE_ID: dataSource }, notionPage) };
 }
@@ -627,5 +675,67 @@ for (const race of ["takeaway-target-text", "takeaway-target-rich", "takeaway-so
     const f = await setup({ takeaway: true, race });
     await assert.rejects(f.sync(), /PREIMAGE_CHANGED|READBACK_UNVERIFIED|CAS_CONFLICT/);
     assert.ok(f.writes.every(([sql]) => !sql.includes("UPDATE article_notion_sync")));
+  });
+}
+
+
+const assignments = (f, articleId = id) => f.sql.prepare(
+  "SELECT topic_id, created_at FROM article_topic_assignments WHERE article_id=? ORDER BY topic_id",
+).all(articleId).map(row => [row.topic_id, row.created_at]);
+
+test("atomically replaces exact topic labels only, keeps existing link metadata, and verifies both article stores", async () => {
+  const f = await setup({ topics: true });
+  const before = f.row();
+  assert.equal(await f.sync(), "updated");
+  const after = f.row();
+  assert.deepEqual(assignments(f), [[2, "created-2"], [3, after.updated_at]]);
+  assert.deepEqual(assignments(f, 456), [[1, "other-article"]]);
+  assert.equal(after.updated_by, "notion-sync@psipedia.sk");
+  for (const key of Object.keys(before).filter(key => !["updated_at", "updated_by"].includes(key))) assert.equal(after[key], before[key], key);
+  assert.equal(f.sql.prepare("SELECT breed_id FROM relations").get().breed_id, 32);
+  const proof = await projection.digestArticleEditorialValues({ topics: [topicLabels[2], topicLabels[1]].sort() });
+  assert.equal(decodeArticleSeoReceipt(f.mapping().content_hash).agreedEditorial.topics, proof.topics);
+  assert.equal(await f.sync(), "unchanged");
+  assert.equal(f.writes.length, 5);
+});
+
+test("supports explicitly clearing all topic links, and ignores a different order of the same set", async () => {
+  const clear = await setup({ topics: true, targetTopicLabels: [] });
+  assert.equal(await clear.sync(), "updated");
+  assert.deepEqual(assignments(clear), []);
+  const proof = await projection.digestArticleEditorialValues({ topics: [] });
+  assert.equal(decodeArticleSeoReceipt(clear.mapping().content_hash).agreedEditorial.topics, proof.topics);
+  const reorder = await setup({ topics: true, targetTopicLabels: [topicLabels[1], topicLabels[0]] });
+  assert.equal(await reorder.sync(), "unchanged");
+  assert.deepEqual(reorder.writes, []);
+});
+
+test("missing, partial, trimmed, equivalent, unknown and inactive topics cannot clear or silently replace", async () => {
+  for (const config of [
+    { rawTopics: {} },
+    { rawTopics: { [topicName]: { type: "rich_text", rich_text: [] } } },
+    { rawTopics: topicsCell([], { has_more: true }) },
+    { targetTopicLabels: Array.from({ length: 25 }, (_, i) => "Téma " + i) },
+    { targetTopicLabels: [" " + topicLabels[0]] },
+    { targetTopicLabels: ["Výcvik", "Vycvik"] },
+    { targetTopicLabels: ["Nesprávna alebo neznáma téma"] },
+    { inactiveTopics: [1] },
+    { inactiveTopics: [3] },
+  ]) {
+    const f = await setup({ topics: true, ...config });
+    await assert.rejects(f.sync(), /REVIEW_REQUIRED|TOPICS_ADMIN_UNVERIFIED|TOPIC_UNRESOLVED|TOPICS_WRITE_CONFLICT/);
+    assert.deepEqual(assignments(f), [[1, "created-1"], [2, "created-2"]]);
+    assert.ok(f.writes.every(([sql]) => !sql.includes("UPDATE article_notion_sync")));
+  }
+});
+
+for (const race of ["topic-catalog", "topic-old-set", "topic-cas-version", "topic-cas-mapping", "topic-cas-outbox", "topic-cas-published", "topic-source-race", "topic-post-read", "topic-batch-fail"]) {
+  test("does not acknowledge concurrent topic changes or transactional failures: " + race, async () => {
+    const f = await setup({ topics: true, race });
+    await assert.rejects(f.sync(), /PREIMAGE_CHANGED|READBACK_UNVERIFIED|TOPICS_WRITE_CONFLICT|fixture failure/);
+    assert.ok(f.writes.every(([sql]) => !sql.includes("UPDATE article_notion_sync")));
+    assert.equal(f.row().updated_by.startsWith("article-topic-fixture:"), false);
+    if (race === "topic-old-set") assert.deepEqual(assignments(f), [[1, "created-1"], [2, "created-2"], [4, "other-editor"]]);
+    else if (race !== "topic-post-read") assert.deepEqual(assignments(f), [[1, "created-1"], [2, "created-2"]]);
   });
 }

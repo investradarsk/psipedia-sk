@@ -2266,10 +2266,15 @@ export async function writeBackDraftArticleContentToNotion(args: {
     ogTitle: "ogTitle", ogDescription: "ogDescription", noindex: "noindex",
   } as const;
   const takePilotSeo = (groups?: readonly string[]) => pilotSeoFields.filter(key => groups?.includes(key));
-  type PilotGroup = typeof pilotSeoFields[number] | "body" | "hero" | "title" | "excerpt" | "socialCaption" | "updatedLabel" | "takeaway";
+  type PilotGroup = typeof pilotSeoFields[number] | "body" | "hero" | "title" | "excerpt" | "socialCaption" | "updatedLabel" | "takeaway" | "topics";
   const takeawayProperty = "To najdôležitejšie";
+  const topicsProperty = "Témy článku";
+  const topicFixture = pilot && args.before && JSON.stringify(args.before.topics) !== JSON.stringify(article.topics)
+    ? await import("@/lib/article-editorial-fixture-topic-witness") : null;
+  type TopicWitness = import("@/lib/article-editorial-fixture-topic-witness").EditorialTopicWitness;
   const pilotGroups: PilotGroup[] = ["body", "seoTitle", "hero"];
   if (pilot && args.before) {
+    if (topicFixture) pilotGroups.push("topics");
     if (args.before.title !== article.title) pilotGroups.push("title");
     if (args.before.excerpt !== article.excerpt) pilotGroups.push("excerpt");
     if ((args.before.socialCaption ?? "") !== (article.socialCaption ?? "")) pilotGroups.push("socialCaption");
@@ -2294,6 +2299,20 @@ export async function writeBackDraftArticleContentToNotion(args: {
       dataSourceId: args.bindings.NOTION_ARTICLES_DATA_SOURCE_ID, mapping, article: local, page: value,
     })) throw Error("NOTION_ARTICLE_FIXTURE_PAIR_MISMATCH");
   }
+  async function proveFixtureTopics(page: NotionPage, local: ManagedArticle, previous?: TopicWitness): Promise<TopicWitness> {
+    assertPilotPage(page, local);
+    const sourceId = args.bindings.NOTION_ARTICLES_DATA_SOURCE_ID;
+    const signature = topicFixture?.editorialTopicAssignments(local.topics);
+    if (!topicFixture || !sourceId || !signature || (previous && signature !== previous.admin))
+      throw Error("NOTION_ARTICLE_FIXTURE_TOPIC_ADMIN_CONFLICT");
+    const observed = await args.database.prepare(topicFixture.editorialTopicAssignmentQuery)
+      .bind(local.id).first<{ topics: string }>();
+    if (observed?.topics !== signature) throw Error("NOTION_ARTICLE_FIXTURE_TOPIC_ADMIN_CONFLICT");
+    const schema = await notionRequest<unknown>(args.bindings, "/data_sources/" + encodeURIComponent(sourceId));
+    return { ...topicFixture.proveEditorialTopicOptions(schema, sourceId, propertyRecord(page, topicsProperty),
+      articleTopicNames(local), previous), admin: signature };
+  }
+
   async function observePilot(local: ManagedArticle, remote: NotionPage, blocks: NotionBlock[]) {
     if (!pilot || !pilotProjection || !importedHero) throw Error("NOTION_ARTICLE_FIXTURE_INACTIVE");
     assertPilotPage(remote, local);
@@ -2327,6 +2346,7 @@ export async function writeBackDraftArticleContentToNotion(args: {
   }
   type PilotPlan = NotionEditorialPlan & { fixtureGroups?: PilotGroup[]; fixtureTarget?: Record<string, unknown>;
     fixturePreviousHero?: { key: string; identity: string };
+    fixtureTopics?: TopicWitness;
   };
 
   type Journal = {
@@ -2400,7 +2420,7 @@ export async function writeBackDraftArticleContentToNotion(args: {
     seoTitle: article.seo?.title ?? "",
     metaDescription: article.seo?.description ?? "",
     socialCaption: article.socialCaption ?? "",
-    ...(staged?{topicNames:articleTopicNames(article)}:{}),
+    ...(staged || topicFixture ? { topicNames: articleTopicNames(article) } : {}),
     focusKeyword: article.seo?.focusKeyword ?? "",
     ogTitle: article.seo?.ogTitle ?? "",
     ogDescription: article.seo?.ogDescription ?? "",
@@ -2509,6 +2529,7 @@ export async function writeBackDraftArticleContentToNotion(args: {
     let fixtureGroups: PilotGroup[] | undefined;
     let fixtureTarget: Record<string, unknown> | undefined;
     let fixturePreviousHero: PilotPlan["fixturePreviousHero"];
+    let fixtureTopics: TopicWitness | undefined;
     let fixtureHeroReplacement = false;
     if (pilot && pilotPlanner) {
       const before = args.before;
@@ -2545,6 +2566,10 @@ export async function writeBackDraftArticleContentToNotion(args: {
       if (planned.toNotion.some(item => item.group === "updatedLabel")) {
         permittedProperties.add(ARTICLE_NOTION_METADATA.contentUpdatedAt);
         permittedProperties.add(ARTICLE_NOTION_METADATA.showUpdated);
+      }
+      if (planned.toNotion.some(item => item.group === "topics")) {
+        permittedProperties.add(topicsProperty);
+        fixtureTopics = await proveFixtureTopics(page, article);
       }
       const protectedSeo = (value: ManagedArticle["seo"]) => {
         const protectedFields = { ...value };
@@ -2586,6 +2611,7 @@ export async function writeBackDraftArticleContentToNotion(args: {
         ...(fixtureGroups.includes("socialCaption") ? ["Popis na sociálne siete"] : []),
         ...takePilotSeo(fixtureGroups).map(key => SEO[key].name),
         ...(fixtureGroups.includes("takeaway") ? [takeawayProperty] : []),
+        ...(fixtureGroups.includes("topics") ? [topicsProperty] : []),
         ...(fixtureGroups.includes("updatedLabel")
           ? [ARTICLE_NOTION_METADATA.contentUpdatedAt, ARTICLE_NOTION_METADATA.showUpdated] : []),
         ...(fixtureGroups.includes("hero") ? ["Popis fotografie", ...(fixtureHeroReplacement
@@ -2626,6 +2652,11 @@ export async function writeBackDraftArticleContentToNotion(args: {
     }
     if(fixtureGroups){ plan.fixtureGroups=fixtureGroups; plan.fixtureTarget=fixtureTarget;
       if (fixturePreviousHero) plan.fixturePreviousHero=fixturePreviousHero;
+      if (fixtureTopics) {
+        if (!Object.hasOwn(plan.properties, topicsProperty)) throw Error("NOTION_ARTICLE_FIXTURE_TOPIC_PLAN_UNVERIFIED");
+        plan.fixtureTopics = fixtureTopics;
+        plan.properties[topicsProperty] = { multi_select: fixtureTopics.desired.map(({ id }) => ({ id })) };
+      }
     }
     if(scope)plan.scope=scope;
     plan.pageGuard = stableGuard(pageGuard(page))!;
@@ -2764,6 +2795,13 @@ export async function writeBackDraftArticleContentToNotion(args: {
   if (stableGuard(pageGuard(latest)) !== stableGuard(plan.pageGuard)) throw new Error("NOTION_EDITORIAL_METADATA_CONFLICT");
   if (!articleEditorialPageApproved(args.bindings,article.status,latest)) throw new Error("NOTION_EDITORIAL_STATUS_CONFLICT");
   if(plan.scope&&stableGuard(plan.untouchedProperties)!==stableGuard(untouchedProperties(latest,plan.scope.properties)))throw Error("NOTION_EDITORIAL_PROPERTY_CONFLICT");
+  if (pilot && plan.fixtureGroups?.includes("topics")) {
+    const witness = plan.fixtureTopics;
+    if (!witness || JSON.stringify(plan.properties[topicsProperty]) !==
+        JSON.stringify({ multi_select: witness.desired.map(({ id }) => ({ id })) }))
+      throw Error("NOTION_ARTICLE_FIXTURE_TOPIC_PLAN_UNVERIFIED");
+    await proveFixtureTopics(latest, article, witness);
+  }
   // Inspect every planned block before the FIRST mutating request. A
   // conflict discovered in a later block must not first modify SEO fields
   // or earlier blocks. The per-block GET below still checks the latest
@@ -2804,7 +2842,7 @@ export async function writeBackDraftArticleContentToNotion(args: {
     if (value === expected) continue;
     if (value !== plan.propertyBefore[name]) throw new Error("NOTION_EDITORIAL_PROPERTY_CONFLICT");
     if (!Object.hasOwn(plan.properties, name)) throw new Error("NOTION_EDITORIAL_PROPERTY_CONFLICT");
-    fields[name] = plan.properties[name];
+    fields[name === topicsProperty && plan.fixtureTopics ? plan.fixtureTopics.propertyId : name] = plan.properties[name];
   }
   // Before the FIRST content mutation, replace any stale previous
   // "Synchronizované" receipt. A partial operation must visibly remain
@@ -2927,7 +2965,8 @@ export async function writeBackDraftArticleContentToNotion(args: {
   if((plan.scope?.body||plan.manifest||plan.manifestCreate)&&JSON.stringify(manifestLayout(newPayload.blocks??[]))!==JSON.stringify(manifestLayout(article.blocks??[],staged?true:undefined)))throw Error("NOTION_ARTICLE_MANIFEST_VERIFICATION_FAILED");
   const priorReceipt=decodeArticleSeoReceipt(mapping.content_hash);
   const promoReceipt=staged&&plan.scope?.body?(article.blocks??[]).filter(localPromo).map(block=>block.id):priorReceipt.promoIds;
-  const topicReceipt=staged&&plan.scope?.properties.includes("Témy článku")?articleTopicNames(article):priorReceipt.topicNames;
+  const topicReceipt = (staged || plan.fixtureGroups?.includes("topics")) && plan.scope?.properties.includes(topicsProperty)
+    ? articleTopicNames(article) : priorReceipt.topicNames;
   const finalHash = await sha256(JSON.stringify({
     payload: { ...newPayload, relatedBreedIds: [] },
     ...notionArticleBreedFingerprint(verifiedPage),
@@ -2942,6 +2981,7 @@ export async function writeBackDraftArticleContentToNotion(args: {
     const verifiedAdmin = await getManagedArticleById(article.id);
     if (!verifiedAdmin || verifiedAdmin.updatedAt !== article.updatedAt || !plan.fixtureGroups?.length)
       throw Error("ADMIN_ARTICLE_REVISION_CONFLICT");
+    if (plan.fixtureTopics) await proveFixtureTopics(verifiedPage, verifiedAdmin, plan.fixtureTopics);
     const observed = await observePilot(verifiedAdmin, verifiedPage, verifiedBlocks);
     const { confirmedEqual } = pilotPlanner.planArticleEditorialSync(
       observed.notion, observed.admin, pilotAgreed ?? {}, plan.fixtureGroups,
@@ -2961,13 +3001,15 @@ export async function writeBackDraftArticleContentToNotion(args: {
     "UPDATE article_notion_sync SET content_hash = ?, notion_last_edited_time = ?, last_synced_at = ?, " +
     "updated_at = ? WHERE notion_page_id = ? AND article_id = ? AND content_hash IN (?, ?)" +
     (pilot ? " AND EXISTS (SELECT 1 FROM managed_articles WHERE id = ? AND status = 'draft' AND published_at IS NULL AND updated_at = ?)" +
-      " AND EXISTS (SELECT 1 FROM article_notion_editorial_outbox WHERE notion_page_id = ? AND article_id = ? AND article_updated_at = ? AND base_content_hash = ? AND operations_json = ? AND lease_owner = ? AND lease_until > ?)" : ""),
+      " AND EXISTS (SELECT 1 FROM article_notion_editorial_outbox WHERE notion_page_id = ? AND article_id = ? AND article_updated_at = ? AND base_content_hash = ? AND operations_json = ? AND lease_owner = ? AND lease_until > ?)" : "") +
+    (plan.fixtureTopics && topicFixture ? " AND (" + topicFixture.editorialTopicAssignmentQuery + ") = ?" : ""),
   ).bind(finalReceipt,
     verifiedPage.last_edited_time ?? null, new Date().toISOString(),
     new Date().toISOString(), page.id, article.id,
     journal!.base_content_hash, pilot ? mapping.content_hash :
       encodeArticleSeoReceipt(finalHash, verifiedPage,promoReceipt,topicReceipt,priorReceipt.agreedEditorial),
-    ...(pilot ? [article.id,article.updatedAt,page.id,article.id,article.updatedAt,journal!.base_content_hash,journal!.operations_json,leaseOwner,new Date().toISOString()] : [])).run();
+    ...(pilot ? [article.id,article.updatedAt,page.id,article.id,article.updatedAt,journal!.base_content_hash,journal!.operations_json,leaseOwner,new Date().toISOString()] : []),
+    ...(plan.fixtureTopics && topicFixture ? [article.id, plan.fixtureTopics.admin] : [])).run();
   if (dbUpdate.meta?.changes !== 1) throw new Error("NOTION_EDITORIAL_MAPPING_CONFLICT");
   if (pilot) fixtureCommittedHash = finalReceipt;
   await renewLease();
@@ -3553,7 +3595,7 @@ async function syncInboundEditorialFixture(
   const { group } = fixture;
   const { isArticleEditorialFixtureScalar, articleFixtureScalarColumn, projectArticleFixtureScalarRow } =
     await import("./article-editorial-fixture-scalars.ts");
-  if (group !== "body" && group !== "hero" && group !== "updatedLabel" && group !== "takeaway" && !isArticleEditorialFixtureScalar(group))
+  if (group !== "body" && group !== "hero" && group !== "updatedLabel" && group !== "takeaway" && group !== "topics" && !isArticleEditorialFixtureScalar(group))
     throw new Error("NOTION_ARTICLE_FIXTURE_GROUP_UNSUPPORTED");
   const { matchesArticleEditorialShadowPair } = await import("@/lib/notion-article-editorial-shadow");
   const { projectNotionArticleEditorialValues, projectAdminArticleEditorialValues, digestArticleEditorialValues } = await import("./article-editorial-projection.ts");
@@ -3682,6 +3724,15 @@ async function syncInboundEditorialFixture(
       }));
       return { article, observation, takeawayPreimage: { text: row.takeaway, richJson: row.takeaway_rich_text_json } };
     }
+    if (group === "topics") {
+      const { readFixtureArticleTopics } = await import("./article-editorial-fixture-topics.ts");
+      const topics = await readFixtureArticleTopics(database, articleId);
+      const observation = await digestArticleEditorialValues(projectAdminArticleEditorialValues({ topics }));
+      const canonical = await digestArticleEditorialValues(projectAdminArticleEditorialValues({ topics: article.topics }));
+      if (!observation.topics || canonical.topics !== observation.topics)
+        throw new Error("NOTION_ARTICLE_FIXTURE_TOPICS_ADMIN_UNVERIFIED");
+      return { article, observation, topicPreimage: topics };
+    }
     if (!isArticleEditorialFixtureScalar(group)) throw new Error("NOTION_ARTICLE_FIXTURE_GROUP_UNSUPPORTED");
     // Read the exact column: the UI adapter folds empty stored strings into
     // undefined. A checkbox must be a canonical 0/1, not a coerced bad cell.
@@ -3716,6 +3767,7 @@ async function syncInboundEditorialFixture(
     throw new Error("NOTION_ARTICLE_FIXTURE_PREIMAGE_CHANGED");
 
   let expectedAdminRevision = currentAdmin.article.updatedAt;
+  let expectedTopicIds = currentAdmin.topicPreimage?.map(topic => topic.id);
   let expectedHeroPointer = currentAdmin.hero ? { image: currentAdmin.image, imageKey: currentAdmin.imageKey } : undefined;
   if (preimages.toWrite.length) {
     const precondition = { status: "draft" as const, updatedAt: currentAdmin.article.updatedAt };
@@ -3771,6 +3823,20 @@ async function syncInboundEditorialFixture(
         throw new Error("NOTION_ARTICLE_FIXTURE_TAKEAWAY_NOTION_UNVERIFIED");
       updated = await updateManagedArticle(articleId, { takeaway: value ?? "" }, SYNC_ACTOR, currentAdmin.article,
         { ...precondition, fixtureTakeaway: { ...guard, previous } });
+    } else if (group === "topics") {
+      const labels = notionTopicNames(currentNotion);
+      const previous = currentAdmin.topicPreimage;
+      if (!labels || !previous || JSON.stringify(labels) !== JSON.stringify(values.topics))
+        throw new Error("NOTION_ARTICLE_FIXTURE_TOPICS_NOTION_UNVERIFIED");
+      const topicIds = await resolveNotionArticleTopicIds(database, labels);
+      const sameSource = await readSameNotion();
+      const lastSource = await digestArticleEditorialValues(projectNotionArticleEditorialValues(sameSource.properties ?? {}));
+      if (lastSource.topics !== currentNotionObservation.topics)
+        throw new Error("NOTION_ARTICLE_FIXTURE_PREIMAGE_CHANGED");
+      const desired = topicIds.map((id, i) => ({ id, label: labels[i], isActive: true as const }));
+      expectedTopicIds = [...topicIds].sort((a, b) => a - b);
+      updated = await updateManagedArticle(articleId, { topicIds }, SYNC_ACTOR, currentAdmin.article,
+        { ...precondition, fixtureTopics: { ...guard, previous, desired } });
     } else {
       const value = values[group];
       const previousValue = currentAdmin.scalarValue;
@@ -3792,6 +3858,7 @@ async function syncInboundEditorialFixture(
   const verified = verifyArticleEditorialReadback(plan, "toAdmin", freshNotion, freshAdmin.observation);
   if (freshAdmin.article.updatedAt !== expectedAdminRevision ||
       (expectedHeroPointer && (freshAdmin.image !== expectedHeroPointer.image || freshAdmin.imageKey !== expectedHeroPointer.imageKey)) ||
+      (expectedTopicIds && JSON.stringify(freshAdmin.topicPreimage?.map(topic => topic.id)) !== JSON.stringify(expectedTopicIds)) ||
       verified.unverified.length ||
       !Object.hasOwn(verified.confirmedEqual, group)) throw new Error("NOTION_ARTICLE_FIXTURE_READBACK_UNVERIFIED");
   const receipt = await commitVerifiedArticleEditorialReceipt({ database, expectedMapping, readback: {
