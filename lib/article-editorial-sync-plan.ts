@@ -78,3 +78,71 @@ export function planArticleEditorialSync(
   }
   return { ...result, confirmedEqual: confirmed };
 }
+
+export type EditorialReadbackResult = {
+  confirmedEqual: EditorialObservation;
+  /** A verified re-read diverged from the proposed value or was incomplete. */
+  unverified: ArticleEditorialGroup[];
+};
+
+/**
+ * Verify only the groups this operation attempted or observed equal.
+ * The caller must pass fresh, complete reads of the same linked article
+ * and use a revision-guarded receipt write. Unattempted groups from the
+ * other direction do not advance simply because they now happen to match.
+ */
+export function verifyArticleEditorialReadback(
+  plan: EditorialSyncPlan,
+  direction: "toAdmin" | "toNotion",
+  notion: EditorialObservation,
+  admin: EditorialObservation,
+): EditorialReadbackResult {
+  const confirmed: Partial<Record<ArticleEditorialGroup, EditorialDigest>> = {};
+  const unverified: ArticleEditorialGroup[] = [];
+  const attempted = new Map(plan[direction].map(transfer => [transfer.group, transfer.expected]));
+  const review = new Set(plan.review.map(item => item.group));
+  for (const group of ARTICLE_EDITORIAL_GROUPS) {
+    if (review.has(group)) continue;
+    const value = attempted.has(group) ? attempted.get(group) : digestAt(plan.confirmedEqual, group);
+    if (value === undefined) continue;
+    if (digestAt(notion, group) === value && digestAt(admin, group) === value) {
+      confirmed[group] = value;
+    } else {
+      unverified.push(group);
+    }
+  }
+  return { confirmedEqual: confirmed, unverified };
+}
+
+/**
+ * Drop any stale operation before sending writes. The caller still needs
+ * the destination's concurrency guard or a preimage re-read immediately
+ * before transport; this helper does not establish atomicity across systems.
+ */
+export function recheckArticleEditorialPreimages(
+  plan: EditorialSyncPlan,
+  direction: "toAdmin" | "toNotion",
+  notion: EditorialObservation,
+  admin: EditorialObservation,
+): { toWrite: EditorialTransfer[]; alreadyAtTarget: ArticleEditorialGroup[]; stale: ArticleEditorialGroup[] } {
+  const toWrite: EditorialTransfer[] = [];
+  const alreadyAtTarget: ArticleEditorialGroup[] = [];
+  const stale: ArticleEditorialGroup[] = [];
+  for (const transfer of plan[direction]) {
+    const { group, expected, observedNotion, observedAdmin } = transfer;
+    const inbound = direction === "toAdmin";
+    const source = digestAt(inbound ? notion : admin, group);
+    const target = digestAt(inbound ? admin : notion, group);
+    const targetPreimage = inbound ? observedAdmin : observedNotion;
+    if (source !== expected) {
+      stale.push(group);
+    } else if (target === expected) {
+      alreadyAtTarget.push(group);
+    } else if (target === targetPreimage) {
+      toWrite.push(transfer);
+    } else {
+      stale.push(group);
+    }
+  }
+  return { toWrite, alreadyAtTarget, stale };
+}

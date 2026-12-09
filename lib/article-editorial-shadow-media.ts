@@ -1,0 +1,177 @@
+import type { VerifiedEditorialBody, VerifiedEditorialMedia } from "./article-editorial-projection.ts";
+import { notionArticleMainImageSource } from "./notion-article-image-source.ts";
+import {
+  isInternalArticleInstructionText, isNotionOnlySocialDraftHeading,
+  isPhotoAttributionHeading, isPrivateEditorialArticleHeading,
+} from "./public-editorial-guard.ts";
+
+type Row = Record<string, unknown>;
+function record(value: unknown): Row | undefined {
+  return value && typeof value === "object" && !Array.isArray(value) ? value as Row : undefined;
+}
+function only(value: Row, keys: string[]) {
+  return Object.keys(value).every(key => keys.includes(key));
+}
+function text(value: unknown): value is string {
+  return typeof value === "string" && value === value.normalize("NFC").trim() && !/[\r\n\t]/.test(value);
+}
+function plainNotion(value: unknown, limit: number): string | undefined {
+  if (!Array.isArray(value) || value.length >= limit) return;
+  let result = "";
+  for (const raw of value) {
+    const item = record(raw), content = record(item?.text), marks = record(item?.annotations);
+    if (!item || item.type !== "text" || !content || typeof content.content !== "string" ||
+        content.content !== item.plain_text || !(item.href == null && content.link == null) ||
+        (item.annotations !== undefined && (!marks || Object.entries(marks).some(([name, value]) =>
+          name === "color" ? value !== "default" : !["bold","italic","strikethrough","underline","code"].includes(name) || value !== false)))) return;
+    result += content.content;
+  }
+  return text(result) ? result : undefined;
+}
+function plainDoc(value: unknown, expected: string) {
+  if (value == null) return true;
+  const doc = record(value);
+  if (!doc || !only(doc, ["type","version","content"]) || doc.type !== "doc" ||
+      (doc.version !== 1 && doc.version !== 2) || !Array.isArray(doc.content) || doc.content.length !== 1) return false;
+  const p = record(doc.content[0]);
+  if (!p || !only(p, ["type","content"]) || p.type !== "paragraph" || !Array.isArray(p.content)) return false;
+  let result = "";
+  for (const raw of p.content) {
+    const node = record(raw);
+    if (!node || !only(node, ["type","text","marks"]) || node.type !== "text" || typeof node.text !== "string" ||
+        (node.marks !== undefined && (!Array.isArray(node.marks) || node.marks.length))) return false;
+    result += node.text;
+  }
+  return result === expected;
+}
+function supportedBodyText(value: unknown): value is string {
+  return text(value) && !!value && !isInternalArticleInstructionText(value) &&
+    // Plain editor strings may be parsed as legacy Markdown by the Admin renderer.
+    !/[\[\]*_<>\\`]/.test(value) && value === value.replace(/\s+/g," ") &&
+    !/^(?:#{2,3}|[-•]|\d+[.)])\s/.test(value);
+}
+function ordinaryHeading(value: string) {
+  return !isPrivateEditorialArticleHeading(value) && !isPhotoAttributionHeading(value) &&
+    !isNotionOnlySocialDraftHeading(value, ["Facebook","Instagram"]) &&
+    !/^(?:seo|článok [—-] draft|obsah článku|osnova článku|psipedia – koniec úvodu)$/iu.test(value);
+}
+
+/** Deliberately narrow read-only proof: no manifests, multi-para intro,
+ * lists, inline images, attachments, styled nodes or implicit missing body. */
+export function projectAdminShadowBody(article: Row): VerifiedEditorialBody | undefined {
+  if (!supportedBodyText(article.intro) || !plainDoc(article.introRichText, article.intro) || !Array.isArray(article.blocks)) return;
+  const blocks: Row[] = [];
+  for (const raw of article.blocks) {
+    const block = record(raw);
+    if (!block) return;
+    if (block.type === "text" && only(block, ["id","type","content","richText","alignment"]) &&
+        (block.alignment === undefined || block.alignment === "left") &&
+        supportedBodyText(block.content) && plainDoc(block.richText, block.content)) {
+      blocks.push({ type:"text", content:block.content });
+    } else if ((block.type === "h2" || block.type === "h3") && only(block, ["id","type","text"]) &&
+        supportedBodyText(block.text) && ordinaryHeading(block.text)) {
+      blocks.push({ type:block.type, text:block.text });
+    } else return;
+  }
+  return { intro:article.intro, introRichText:null, blocks };
+}
+
+/** `complete` is set only by the caller that exhausted pagination; pass the
+ * entire provider block stream, not just the blocks the importer kept. */
+export function projectNotionShadowBody(input: { blocks: readonly unknown[]; complete: boolean }): VerifiedEditorialBody | undefined {
+  if (input.complete !== true || input.blocks.length === 0) return;
+  let intro: string | undefined;
+  const blocks: Row[] = [], ids = new Set<string>();
+  for (const raw of input.blocks) {
+    const node = record(raw);
+    if (!node || node.has_children !== false || node.archived === true || node.in_trash === true ||
+        typeof node.id !== "string" || !node.id || ids.has(node.id) || node.children !== undefined) return;
+    ids.add(node.id);
+    if (node.type !== "paragraph" && node.type !== "heading_2" && node.type !== "heading_3") return;
+    const body = record(node[node.type]);
+    if (!body || !only(body, ["rich_text","color","is_toggleable"]) ||
+        !(body.color === undefined || body.color === "default") ||
+        !(body.is_toggleable === undefined || body.is_toggleable === false)) return;
+    const value = plainNotion(body.rich_text, 100);
+    if (!supportedBodyText(value)) return;
+    if (intro === undefined) {
+      if (node.type !== "paragraph") return;
+      intro = value;
+    } else if (node.type === "paragraph") blocks.push({ type:"text", content:value });
+    else if (ordinaryHeading(value)) blocks.push({ type:node.type === "heading_2" ? "h2" : "h3", text:value });
+    else return;
+  }
+  return intro === undefined ? undefined : { intro, introRichText:null, blocks };
+}
+
+function https(value: unknown): value is string {
+  if (!text(value) || !value) return false;
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:" && !url.username && !url.password;
+  } catch { return false; }
+}
+function field(props: Row, name: string, type: string) {
+  const prop = record(props[name]);
+  return prop?.type === type && prop.has_more !== true ? prop : undefined;
+}
+function asNullable(value: unknown, limit: number) {
+  if (value === null || value === "") return null;
+  return text(value) && value.length <= limit ? value : undefined;
+}
+
+export function projectNotionShadowHero(page: { properties?: Row }): VerifiedEditorialMedia | undefined {
+  const props = page.properties;
+  if (!props) return;
+  const url = field(props, "Hlavný obrázok URL", "url")?.url;
+  const files = field(props, "Titulný obrázok", "files")?.files;
+  // URL imports, multiple assets, missing properties and external files cannot
+  // prove the same versioned asset after conversion to owned R2.
+  if (url !== null || !Array.isArray(files) || files.length > 1) return;
+  let identity: string | null = null;
+  if (files.length === 1) {
+    const file = record(files[0]);
+    if (file?.type !== "file" || typeof file.id !== "string" ||
+        !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(file.id) ||
+        !https(record(file.file)?.url)) return;
+    try {
+      const provider = notionArticleMainImageSource(page);
+      if (provider.kind !== "file" || provider.identity !== "notion-file:" + file.id) return;
+      identity = provider.identity;
+    } catch { return; }
+  }
+  const alt = asNullable(plainNotion(field(props,"Alt text obrázka","rich_text")?.rich_text, 25),250);
+  const caption = asNullable(plainNotion(field(props,"Popis fotografie","rich_text")?.rich_text, 25),600);
+  const credit = asNullable(plainNotion(field(props,"Kredit fotografie","rich_text")?.rich_text, 25),240);
+  const creditUrl = field(props, "Zdroj obrázka", "url")?.url;
+  if (alt === undefined || caption === undefined || credit === undefined || !(creditUrl === null || https(creditUrl))) return;
+  return { identity, alt, caption, credit, creditUrl: https(creditUrl) ? creditUrl : null };
+}
+
+export type ShadowHeroProvenance = {
+  /** The source ID from the trusted provider observation and R2 HEAD of the exact key. */
+  sourceIdentity: string;
+  object: { key: string; customMetadata?: Record<string, string> };
+};
+
+export async function projectAdminShadowHero(article: Row, evidence?: ShadowHeroProvenance): Promise<VerifiedEditorialMedia | undefined> {
+  const alt = asNullable(article.imageAlt,250), caption = asNullable(article.imageCaption,600);
+  const credit = asNullable(article.imageCredit,240), creditUrl = article.imageCreditUrl;
+  if (alt === undefined || caption === undefined || credit === undefined || !(creditUrl === null || https(creditUrl))) return;
+  // Admin-only crop and separate social images are not part of this proof.
+  let identity: string | null = null;
+  if (!(article.image === null && article.imageKey === null)) {
+    const key = article.imageKey;
+    if (!evidence || typeof key !== "string" ||
+        !/^articles\/\d{4}\/[a-f0-9-]{36}\.[a-z0-9]+$/i.test(key) ||
+        article.image !== "/media/" + key || evidence.object.key !== key ||
+        !/^notion-file:[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(evidence.sourceIdentity)) return;
+    const metadata = evidence.object.customMetadata;
+    if (metadata?.source !== "notion-sync") return;
+    const bytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(evidence.sourceIdentity));
+    const hash = Array.from(new Uint8Array(bytes), x => x.toString(16).padStart(2,"0")).join("");
+    if (metadata.notionSourceHash !== hash) return;
+    identity = evidence.sourceIdentity;
+  }
+  return { identity, alt, caption, credit, creditUrl: https(creditUrl) ? creditUrl : null };
+}
