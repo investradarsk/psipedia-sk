@@ -16,6 +16,7 @@ export type EditorialArticle = {
   socialCaption?: string;
   topicNames?: string[];
   ogTitle?: string; ogDescription?: string; image?: string | null;
+  imageCaption?: string | null; contentUpdatedAt?: string | null; showUpdated?: boolean;
   imageAlt?: string | null; imageCredit?: string | null; imageCreditUrl?: string | null;
 };
 export type NotionEditorialOperation = {
@@ -294,7 +295,13 @@ export function editorialInsertionIds(plan:EditorialStructure,result:RemoteArtic
   if(ids.some(id=>typeof id!=="string"||!id||original.has(id))||new Set(ids).size!==ids.length)fail("NOTION_EDITORIAL_APPEND_UNCERTAIN");
   return ids;
 }
-export function notionEditorialPropertyText(rawValue: unknown, type: "title" | "rich_text" | "url" | "multi_select" | "files") {
+type EditorialPropertyType = "title" | "rich_text" | "url" | "multi_select" | "files" | "date" | "checkbox";
+function isEditorialIsoDay(value: unknown): value is string {
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const date = new Date(value + "T00:00:00.000Z");
+  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value;
+}
+export function notionEditorialPropertyText(rawValue: unknown, type: EditorialPropertyType) {
   const raw = object(rawValue);
   // A Notion schema change must never be misread as an empty editor field.
   // Validate the returned property shape on both initial planning and retries.
@@ -318,6 +325,19 @@ export function notionEditorialPropertyText(rawValue: unknown, type: "title" | "
     const names=raw.multi_select.map(item=>object(item).name);
     if(names.some(name=>typeof name!=="string"||!name.trim())||new Set(names).size!==names.length)fail("NOTION_ARTICLE_PROPERTY_INCOMPLETE");
     return JSON.stringify((names as string[]).sort());
+  }
+  if (type === "checkbox") {
+    if (typeof raw.checkbox !== "boolean") fail("NOTION_ARTICLE_PROPERTY_INCOMPLETE");
+    return String(raw.checkbox);
+  }
+  if (type === "date") {
+    if (raw.date === null) return "";
+    const observed = object(raw.date);
+    if (!isEditorialIsoDay(observed.start) || observed.end != null || observed.time_zone != null) {
+      // The Admin field is day-only. Never use a truncated time/range as a preimage.
+      fail("NOTION_ARTICLE_EDITORIAL_DATE_REVIEW_REQUIRED");
+    }
+    return String(observed.start);
   }
   if (type === "url") {
     if (raw.url !== null && typeof raw.url !== "string") {
@@ -389,12 +409,23 @@ export function buildNotionEditorialPlan(args: {
   const properties: RecordValue = {};
   const propertyBefore: Record<string, string> = {};
   const propertyAfter: Record<string, string> = {};
-  const fields: Array<[string, "title" | "rich_text" | "url" | "multi_select" | "files", string]> = [
+  const fields: Array<[string, EditorialPropertyType, string]> = [
     ["Názov", "title", article.title],
     ["Hlavný obrázok URL", "url", article.image ? (article.image.startsWith("/") ? args.siteUrl + article.image : article.image) : ""],
     ["Alt text obrázka", "rich_text", article.imageAlt ?? ""],
     ["Zdroj obrázka", "url", article.imageCreditUrl ?? ""],
   ];
+  if (args.scope?.properties.includes("Popis fotografie") && article.imageCaption !== undefined) {
+    fields.push(["Popis fotografie", "rich_text", article.imageCaption ?? ""]);
+  }
+  if (args.scope?.properties.includes("Dátum poslednej aktualizácie") && article.contentUpdatedAt !== undefined) {
+    const day = article.contentUpdatedAt?.slice(0, 10) ?? "";
+    if (day && !isEditorialIsoDay(day)) fail("NOTION_ARTICLE_EDITORIAL_DATE_REVIEW_REQUIRED");
+    fields.push(["Dátum poslednej aktualizácie", "date", day]);
+  }
+  if (args.scope?.properties.includes("Zobraziť aktualizáciu") && article.showUpdated !== undefined) {
+    fields.push(["Zobraziť aktualizáciu", "checkbox", String(article.showUpdated)]);
+  }
   // Only a deliberate scoped hero replacement/clear removes the old attachment.
   if(args.scope?.properties.includes("Titulný obrázok"))fields.push(["Titulný obrázok","files","[]"]);
   if (args.perex !== undefined) fields.push(["Perex", "rich_text", args.perex]);
@@ -425,7 +456,9 @@ export function buildNotionEditorialPlan(args: {
     const before = notionEditorialPropertyText(raw, type);
     propertyBefore[name] = before;
     propertyAfter[name] = value;
-    if (before !== value) properties[name] = type === "files" ? {files:[]} : type === "multi_select" ? {multi_select:(JSON.parse(value) as string[]).map(name=>({name}))} : type === "url" ? { url: value || null } : {
+    if (before !== value) properties[name] = type === "date" ? { date: value ? { start: value } : null }
+      : type === "checkbox" ? { checkbox: value === "true" }
+      : type === "files" ? {files:[]} : type === "multi_select" ? {multi_select:(JSON.parse(value) as string[]).map(name=>({name}))} : type === "url" ? { url: value || null } : {
       [type]: notionText(value),
     };
   }
