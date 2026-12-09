@@ -1,3 +1,4 @@
+import * as articleEditorialShadow from "../lib/notion-article-editorial-shadow.ts";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { runInNewContext } from "node:vm";
@@ -98,6 +99,7 @@ function setup({ enabled = true, inactiveAtRead = null } = {}) {
               if (sql.includes("SELECT status, updated_at FROM managed_articles"))
                 return { status: article.status, updated_at: article.updatedAt };
               if (sql.includes("SELECT * FROM article_notion_editorial_outbox")) return journal.deleted ? null : { ...journal };
+              if (sql.includes("SELECT article_id FROM article_notion_editorial_outbox")) return journal.deleted ? null : { article_id: journal.article_id };
               throw Error("Unexpected SELECT: " + sql);
             },
             async run() {
@@ -227,13 +229,14 @@ function setup({ enabled = true, inactiveAtRead = null } = {}) {
     set unsafeRemoteChange(v) { unsafeRemoteChange = v; },
     planner, fetchMock };
 }
-async function loadWriter(h, overrides = {}, exportName = "writeBackDraftArticleContentToNotion") {
+async function loadWriter(h, overrides = {}, exportName = "writeBackDraftArticleContentToNotion", fixtureConsole = console) {
   const source = await readFile(new URL("../lib/notion-article-sync.ts", import.meta.url), "utf8");
   const compiled = ts.transpileModule(source, {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
   }).outputText;
   const exports = {};
   const dependencies = {
+    "@/lib/notion-article-editorial-shadow": articleEditorialShadow,
     "./admin-media-library.ts": {adminMediaIdentity},
     "./article-similarity-review.ts": { findSimilarArticles: async () => { throw Error("Unexpected similarity scan during editorial retry"); }, strongArticleDuplicate: () => null },
     "./notion-discovery-cursor.ts": { rotateNotionDiscovery: async () => { throw Error("Unexpected discovery during editorial retry"); }, mergeNotionDiscovery: (a,b) => [...a,...b] },
@@ -312,7 +315,7 @@ async function loadWriter(h, overrides = {}, exportName = "writeBackDraftArticle
       return { ...dependencies[name], ...overrides[name] };
     },
     fetch: h.fetchMock, Response, Request, Headers, URL, URLSearchParams,
-    TextEncoder, TextDecoder, crypto, Date, JSON, console,
+    TextEncoder, TextDecoder, crypto, Date, JSON, console: fixtureConsole,
   }, { timeout: 1500 });
   return exports[exportName];
 }
@@ -907,6 +910,71 @@ test("published article uses a signed Notion edit even after a newer Admin revis
   assert.equal(writes, 4);
 });
 
+test("exact never-public article shadow holds webhook with zero D1, receipt, or Notion writes", async () => {
+  const h = setup();
+  const sourceId = "feeeeeee-eeee-4eee-8eee-eeeeeeeeeeee";
+  h.notion.parent = { type: "data_source_id", data_source_id: sourceId };
+  h.notion.properties.Stav = { type: "select", select: { name: "Draft" } };
+  h.notion.properties["Psipedia ID"].type = "rich_text";
+  h.notion.properties.Slug.type = "rich_text";
+  h.notion.properties["Dátum publikácie"] = { type: "date", date: null };
+  h.notion.properties["URL Psipedia"] = { type: "url", url: null };
+  h.notion.properties.Názov.type = "title";
+  h.notion.properties.Perex = { id: "excerpt-id", type: "rich_text", rich_text: rich("Notion obsah pre test.") };
+  h.journal.deleted = true;
+  let article = { ...h.article, publishedAt: null, excerpt: "Admin obsah pre test." };
+  let reads = 0;
+  const observations = [];
+  let writes = 0;
+  const sweep = await loadWriter(h, {
+    "@/lib/article-store": {
+      getManagedArticleById: async () => { reads++; return article; },
+      updateManagedArticle: async () => { writes++; throw Error("the shadow must not write"); },
+    },
+    "@/lib/notion-article-editorial-shadow": {
+      async observeArticleEditorialShadow(input) {
+        const result = await articleEditorialShadow.observeArticleEditorialShadow(input);
+        observations.push(result);
+        return result;
+      },
+    },
+    "@/lib/notion-transfer-audit": {
+      recordNotionTransfer: async (_db, _scope, _direction, count) => assert.equal(count, 0),
+    },
+  }, "runNotionArticleSyncSweep");
+  const bindings = { ...h.bindings, NOTION_ARTICLES_DATA_SOURCE_ID: sourceId,
+    NOTION_ARTICLE_EDITORIAL_SHADOW_PAIR: h.article.id + ":" + h.notion.id,
+  };
+  const send = () => sweep({ database: h.db, bindings, targetPageId: h.notion.id,
+    eventType: "page.properties_updated", changedPropertyIds: ["excerpt-id"] });
+  for (const [phase, expectedReads, expectedObservations] of [
+    ["eligible", 1, 1], ["in-flight outbox", 2, 1], ["published", 3, 1], ["wrong mapped ID", 3, 1],
+  ]) {
+    if (phase === "in-flight outbox") h.journal.deleted = false;
+    if (phase === "published") {
+      h.journal.deleted = true;
+      article = { ...article, status: "published", publishedAt: "2026-10-01T08:03:00Z" };
+    }
+    if (phase === "wrong mapped ID") h.mapping.article_id = 456;
+    const result = await send();
+    assert.equal(result.reviewRequired, 1, phase);
+    assert.equal(result.updated, 0, phase);
+    assert.equal(result.created, 0, phase);
+    assert.equal(result.failed, 0, phase);
+    assert.equal(reads, expectedReads, phase);
+    assert.equal(observations.length, expectedObservations, phase);
+  }
+  assert.equal(observations[0].direction, "notion-to-admin");
+  assert.deepEqual(observations[0].toAdmin, []);
+  assert.deepEqual(observations[0].toNotion, []);
+  assert.equal(observations[0].equal.includes("title"), true);
+  assert.equal(observations[0].review.some(r => r.group === "excerpt" && r.reason === "BASELINE_REQUIRED"), true);
+  assert.equal(writes, 0);
+  assert.equal(h.mapping.content_hash, "baseline-hash");
+  assert.equal(h.calls.some(([verb, path]) => verb === "sql-run" || verb === "PATCH" || verb === "POST" ||
+    verb === "DELETE" || (verb === "GET" && path.includes("/blocks/"))), false);
+});
+
 test("native Notion checklist retains all ten public items in order without importing editorial tasks", async () => {
   const { register } = await import("node:module");
   register(new URL("./admin-events-loader.mjs", import.meta.url));
@@ -965,4 +1033,45 @@ test("native Notion checklist retains all ten public items in order without impo
     { id: "notion-faq", type: "h2", text: "Najčastejšie otázky" },
     { id: "notion-numbered", type: "numbered-list", items: ["Obyčajná číslovaná položka."] },
   ]);
+});
+
+test("outbound shadow runs only on the exact never-public pair without changing legacy writes", async () => {
+  const shape = async (select) => {
+    const h = setup();
+    h.failSecond = false;
+    h.article.publishedAt = null;
+    const source = "e2222222-2222-4222-8222-222222222222";
+    h.bindings.NOTION_ARTICLES_DATA_SOURCE_ID = source;
+    h.notion.parent = { type: "data_source_id", data_source_id: source };
+    for (const [name, type] of [
+      ["Stav", "select"], ["Psipedia ID", "rich_text"], ["Slug", "rich_text"],
+      ["Odoslať na Psipedia", "checkbox"], ["SEO title", "rich_text"],
+    ]) h.notion.properties[name].type = type;
+    h.notion.properties["Dátum publikácie"] = { type: "date", date: null };
+    h.notion.properties["URL Psipedia"] = { type: "url", url: null };
+    const plan = JSON.parse(h.journal.operations_json);
+    plan.pageGuard = JSON.stringify(JSON.parse(plan.pageGuard).map(([name]) => [name, h.notion.properties[name] ?? null]));
+    h.journal.operations_json = JSON.stringify(plan);
+    if (select === "exact") h.bindings.NOTION_ARTICLE_EDITORIAL_SHADOW_PAIR = "123:" + h.notion.id;
+    if (select === "wrong") h.bindings.NOTION_ARTICLE_EDITORIAL_SHADOW_PAIR = "124:" + h.notion.id;
+    const logs = [];
+    const writer = await loadWriter(h, {}, "writeBackDraftArticleContentToNotion", {
+      info(...entry) { logs.push(entry); },
+      warn(...entry) { logs.push(entry); },
+    });
+    const result = await writer({ database: h.db, bindings: h.bindings, article: h.article });
+    return { result: JSON.stringify(result), logs, writes: h.calls.filter(([verb]) => verb === "PATCH" || verb === "sql-run") };
+  };
+  const neutral = await shape("unset");
+  const wrong = await shape("wrong");
+  const exact = await shape("exact");
+  assert.deepEqual(wrong, neutral);
+  assert.equal(exact.result, neutral.result);
+  assert.deepEqual(exact.writes, neutral.writes);
+  assert.equal(exact.logs.length, 1);
+  assert.equal(exact.logs[0][0], "notion_article_editorial_shadow_observed");
+  assert.equal(exact.logs[0][1].articleId, 123);
+  assert.equal(exact.logs[0][1].direction, "admin-to-notion");
+  assert.ok(exact.logs[0][1].review.some(x => x.group === "seoTitle" && x.reason === "BASELINE_REQUIRED"));
+  assert.doesNotMatch(JSON.stringify(exact.logs), /Old SEO|New SEO|synthetic-token/);
 });

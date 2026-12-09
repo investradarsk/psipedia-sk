@@ -1,5 +1,5 @@
 # Obojsmerný redakčný prenos jedného článku
-Status: draft; document and isolated decision tests only. No configuration or runtime change.
+Status: draft. Article-only observation hooks exist but are disabled by default. No production configuration or deployment.
 
 ## Contract
 One editor save or a verified Notion event evaluates a complete, supported article revision. The transfer includes the article body and its formatting/links/photos where representable, perex, hero image with caption/ALT/credit, SEO and other supported editorial properties. It does not blindly rewrite matching or independently edited fields. Publication, public route, flags authorizing publication, deletion, and creating an unpaired record are separate workflows. Rollout is limited to already-linked active records.
@@ -14,3 +14,6 @@ On a complete observation, equal groups establish or advance the common baseline
 - The outbound plan must cover hero caption, media, SEO, and other missing properties with strict type validation and preimages. Existing markers for local-only formats, page guards, publication guards, media source validation, and protection for unsupported styling stay in force.
 - Recheck source and target revisions before applying, including after any await that widens the race window. Keep idempotent retry of known operations; surface uncertain non-idempotent appends, partial Notion writes and failed read-back. Preserve immutable IDs, article URL and publication. Do not use blanket column/record rewrites.
 - Use a single reversible test concept for body, photos with metadata, SEO, multiple simultaneous fields, and validated clears in both directions. Test a conflict, reordered/repeated notification, missing property and partial provider write. Then verify a harmless published-case edit without re-publishing or URL changes. Baseline seeding for existing differences and importing unpaired records are separate operations and not authorized by activation.
+
+## Isolated observation
+`NOTION_ARTICLE_EDITORIAL_SHADOW_PAIR` selects one known, linked, never-published draft (`<article ID>:<Notion UUID>`). Leave it unset outside the isolated fixture. The inbound hook holds the selected event for review instead of reporting a transfer; the outbound hook emits an advisory observation and does not change the existing writer. Neither observer writes data or advances a shared receipt. Log only the direction, groups and review reasons, never values or hashes. Until verified body and image projections, guarded mutations and successful two-sided read-back are available, do not enable this on production.

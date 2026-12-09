@@ -62,6 +62,7 @@ export type NotionSyncBindings = {
   NOTION_MIGRATION_PAUSED?: string;
   NOTION_ARTICLE_SYNC_ENABLED?: string;
   NOTION_ARTICLE_CONTENT_WRITEBACK_ENABLED?: string;
+  NOTION_ARTICLE_EDITORIAL_SHADOW_PAIR?: string;
   NOTION_PROFILE_AUTHORITY_MODE?: string;
   NOTION_API_TOKEN?: string;
   NOTION_ARTICLES_DATA_SOURCE_ID?: string;
@@ -2267,6 +2268,34 @@ export async function writeBackDraftArticleContentToNotion(args: {
   const page = await notionRequest<NotionPage>(
     args.bindings, "/pages/" + encodeURIComponent(mapping.notion_page_id),
   );
+  if (args.bindings.NOTION_ARTICLE_EDITORIAL_SHADOW_PAIR) {
+    const { matchesArticleEditorialShadowPair, observeArticleEditorialShadow, parseArticleEditorialShadowPair } =
+      await import("@/lib/notion-article-editorial-shadow");
+    const shadowPair = parseArticleEditorialShadowPair(args.bindings.NOTION_ARTICLE_EDITORIAL_SHADOW_PAIR);
+    if (matchesArticleEditorialShadowPair({
+      pair: shadowPair, dataSourceId: args.bindings.NOTION_ARTICLES_DATA_SOURCE_ID, page, article, mapping,
+    })) {
+      try {
+        const report = await observeArticleEditorialShadow({
+          article: { ...article }, page, direction: "admin-to-notion",
+          agreed: decodeArticleSeoReceipt(mapping.content_hash).agreedEditorial,
+        });
+        // The advisory report must describe the captured stored revision and
+        // acknowledged mapping, not a save that raced either observation.
+        await assertCurrentDraft();
+        const currentMapping = await args.database.prepare(
+          "SELECT notion_page_id, article_id, content_hash FROM article_notion_sync WHERE article_id = ? LIMIT 1",
+        ).bind(article.id).first<{ notion_page_id: string; article_id: number; content_hash: string }>();
+        if (currentMapping?.article_id === article.id && currentMapping.notion_page_id === mapping.notion_page_id &&
+            currentMapping.content_hash === mapping.content_hash) {
+          console.info("notion_article_editorial_shadow_observed", { articleId: article.id, ...report });
+        }
+      } catch {
+        // Observation never changes the legacy writer's outcomes or receipt.
+        console.warn("notion_article_editorial_shadow_unavailable", { articleId: article.id, direction: "admin-to-notion" });
+      }
+    }
+  }
   if (page.id !== mapping.notion_page_id || !articleEditorialPageApproved(args.bindings,article.status,page)) {
     throw new Error("NOTION_DRAFT_WRITEBACK_NOT_APPROVED");
   }
@@ -3222,13 +3251,61 @@ function preserveNotionUnrepresentableStyles(
   return next;
 }
 
+/** Observe only. The explicitly selected draft must never fall through to the
+ * legacy writer (including its error acknowledgement) or advance either receipt. */
+async function observeInboundEditorialShadow(
+  database: D1Database,
+  bindings: NotionSyncBindings,
+  page: NotionPage,
+  pair: import("@/lib/notion-article-editorial-shadow").ArticleEditorialShadowPair,
+  shadow: typeof import("@/lib/notion-article-editorial-shadow"),
+): Promise<void> {
+  const log = { event: "notion_article_inbound_shadow_preview", articleId: pair.articleId };
+  try {
+    const mapping = await loadMapping(database, page.id);
+    // Do not load an unrelated article even when the Notion page is incorrectly linked.
+    const article = mapping?.article_id === pair.articleId ? await getManagedArticleById(pair.articleId) : null;
+    if (!mapping || !article || !shadow.matchesArticleEditorialShadowPair({
+      pair, dataSourceId: bindings.NOTION_ARTICLES_DATA_SOURCE_ID, page, article,
+      mapping: { article_id: mapping.article_id, notion_page_id: page.id },
+    })) {
+      console.info(JSON.stringify({ ...log, outcome: "identity-or-lifecycle-mismatch" }));
+      return;
+    }
+    const pending = await database.prepare(
+      "SELECT article_id FROM article_notion_editorial_outbox WHERE notion_page_id = ? LIMIT 1",
+    ).bind(page.id).first<{ article_id: number }>();
+    if (pending) {
+      console.info(JSON.stringify({ ...log, outcome: "existing-writeback-pending" }));
+      return;
+    }
+    const observed = await shadow.observeArticleEditorialShadow({
+      article: { ...article }, page, agreed: decodeArticleSeoReceipt(mapping.content_hash).agreedEditorial ?? {},
+      direction: "notion-to-admin",
+    });
+    console.info(JSON.stringify({ ...log, outcome: "observed-not-applied", ...observed }));
+  } catch {
+    // A corrupt receipt or transient read still cannot put the canary through the
+    // old writer. Do not log provider errors, editorial values, or digests.
+    console.warn(JSON.stringify({ ...log, outcome: "observation-unavailable" }));
+  }
+}
+
 async function syncOneNotionPage(
   database: D1Database,
   bindings: NotionSyncBindings,
   page: NotionPage,
   changedPropertyIds?: readonly string[],
   eventType?: string,
-): Promise<"created" | "updated" | "unchanged"> {
+): Promise<"created" | "updated" | "unchanged" | "shadowObserved"> {
+  if (bindings.NOTION_ARTICLE_EDITORIAL_SHADOW_PAIR) {
+    const shadow = await import("@/lib/notion-article-editorial-shadow");
+    const pair = shadow.parseArticleEditorialShadowPair(bindings.NOTION_ARTICLE_EDITORIAL_SHADOW_PAIR);
+    if (pair && page.id.replaceAll("-", "").toLowerCase() === pair.notionPageId) {
+      await observeInboundEditorialShadow(database, bindings, page, pair, shadow);
+      return "shadowObserved";
+    }
+  }
   // An in-flight editor writeback is not a valid Notion import baseline.
   // Check schema existence to keep legacy imports safe while the article outbox is only an unnumbered proposal.
   const journalTable = await database.prepare(
@@ -3720,7 +3797,9 @@ export async function runNotionArticleSyncSweep(args: {
     try {
       const result = await syncOneNotionPage(args.database, args.bindings, page,
         args.changedPropertyIds, args.eventType);
-      summary[result] += 1;
+      // The durable inbox treats reviewRequired as a held event, not a transfer.
+      if (result === "shadowObserved") summary.reviewRequired = (summary.reviewRequired ?? 0) + 1;
+      else summary[result] += 1;
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       if(message.startsWith("ARTICLE_DUPLICATE_REVIEW_REQUIRED:")){
