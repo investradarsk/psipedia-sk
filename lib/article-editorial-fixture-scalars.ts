@@ -3,7 +3,7 @@ import { projectAdminArticleEditorialValues } from "./article-editorial-projecti
 const columns = {
   title: "title", excerpt: "excerpt", socialCaption: "social_caption",
   seoTitle: "seo_title", metaDescription: "meta_description", focusKeyword: "focus_keyword",
-  ogTitle: "og_title", ogDescription: "og_description", noindex: "noindex",
+  ogTitle: "og_title", ogDescription: "og_description", noindex: "noindex", canonicalOverride: "canonical_url",
 } as const;
 
 export type ArticleEditorialFixtureScalar = keyof typeof columns;
@@ -18,9 +18,13 @@ export function articleFixtureScalarColumn(group: ArticleEditorialFixtureScalar)
   return columns[group];
 }
 
+export function articleFixtureScalarInputKey(group: ArticleEditorialFixtureScalar) {
+  return group === "canonicalOverride" ? "canonicalUrl" : group;
+}
+
 const seoKeys = {
   seoTitle: "title", metaDescription: "description", focusKeyword: "focusKeyword",
-  ogTitle: "ogTitle", ogDescription: "ogDescription",
+  ogTitle: "ogTitle", ogDescription: "ogDescription", canonicalOverride: "canonicalUrl",
 } as const;
 
 /** A loaded empty text and an explicit numeric checkbox are valid observations.

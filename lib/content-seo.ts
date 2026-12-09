@@ -1,6 +1,9 @@
 import type { Metadata } from "next";
 import type { ArticleSeo } from "@/lib/content";
-import { absoluteUrl, buildPageMetadata, compactPageTitle, FALLBACK_PAGE_TITLE_MAX_LENGTH, searchResultDescription, SITE_URL } from "@/lib/seo";
+import { absoluteUrl, buildPageMetadata, compactPageTitle, FALLBACK_PAGE_TITLE_MAX_LENGTH, searchResultDescription } from "@/lib/seo";
+
+import { normalizeCanonical } from "./seo-canonical-url.ts";
+export { normalizeCanonical } from "./seo-canonical-url.ts";
 
 export type EditableSeo = ArticleSeo;
 
@@ -24,15 +27,6 @@ function normalizeImage(value: string) {
   throw new Error("Adresa Open Graph obrázka nie je platná.");
 }
 
-export function normalizeCanonical(value: string | undefined | null) {
-  if (!value?.trim()) return "";
-  let url: URL;
-  try { url = new URL(value.trim(), SITE_URL); } catch { throw new Error("Canonical URL nie je platná."); }
-  if (url.protocol !== "https:" || url.hostname !== "psipedia.sk") {
-    throw new Error("Canonical URL musí používať doménu https://psipedia.sk.");
-  }
-  return `${SITE_URL}${url.pathname}`;
-}
 
 function safeMetadataImage(value: string | undefined | null) {
   const image = value?.trim() || "";

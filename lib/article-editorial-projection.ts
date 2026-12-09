@@ -1,3 +1,4 @@
+import { projectArticleCanonicalOverride } from "./seo-canonical-url.ts";
 import { legacyRichTextToDocument, normalizeEditorialRichText } from "./editorial-content.ts";
 import {
   ARTICLE_EDITORIAL_GROUPS, type ArticleEditorialGroup, type EditorialDigest, type EditorialObservation,
@@ -178,6 +179,9 @@ export function projectNotionArticleEditorialValues(
   put(result, "topics", notionTopics(properties["Témy článku"]));
   const takeaway = plainNotionCell(properties, takeawayNotionName, "rich_text", true);
   if (takeaway !== undefined) put(result, "takeaway", projectAdminPlainTakeaway(takeaway ?? "", null));
+  const canonical = record(properties["Canonical URL"]);
+  if (canonical?.type === "url" && canonical.has_more !== true && canonical.url !== "")
+    put(result, "canonicalOverride", projectArticleCanonicalOverride(canonical.url));
   const updateDate = record(properties["Dátum poslednej aktualizácie"]);
   const date = record(updateDate?.date);
   const updatedLabel = plainNotionCell(properties, "Zobraziť aktualizáciu", "checkbox");
@@ -213,6 +217,10 @@ export function projectAdminArticleEditorialValues(
   }
   put(result, "topics", adminTopics(article.topics));
   put(result, "takeaway", projectAdminPlainTakeaway(article.takeaway, article.takeawayRichText));
+  if (seo && verified.storedAdminScalars && seo.canonicalUrl === undefined)
+    put(result, "canonicalOverride", null);
+  else if (seo && Object.hasOwn(seo, "canonicalUrl"))
+    put(result, "canonicalOverride", projectArticleCanonicalOverride(seo.canonicalUrl));
   const rawDay = article.contentUpdatedAt;
   // D1 stores an ISO start-of-day instant for this day-only Admin field.
   const day = dateOnly(typeof rawDay === "string" && /^\d{4}-\d{2}-\d{2}T00:00:00(?:\.000)?Z$/.test(rawDay)

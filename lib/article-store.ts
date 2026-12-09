@@ -1394,16 +1394,22 @@ async function updateManagedArticleFixtureScalar(
   guard: FixtureScalarGuard & { updatedAt: string }, existing: ManagedArticle,
 ) {
   const { group } = guard;
-  const { articleFixtureScalarColumn } = await import("./article-editorial-fixture-scalars.ts");
+  const { articleFixtureScalarColumn, articleFixtureScalarInputKey } = await import("./article-editorial-fixture-scalars.ts");
   const column = articleFixtureScalarColumn(group);
+  const inputKey = articleFixtureScalarInputKey(group);
   if (existing.id !== id || existing.status !== "draft" || existing.publishedAt !== null ||
-      !Object.hasOwn(payload, group) || Object.keys(payload).length !== 1) throw new ArticleUpdateConflictError();
+      !Object.hasOwn(payload, inputKey) || Object.keys(payload).length !== 1) throw new ArticleUpdateConflictError();
 
-  const candidate = payload[group];
+  const candidate = payload[inputKey];
   let value: string | number;
   if (group === "noindex") {
     if (typeof candidate !== "boolean") throw new Error("NOTION_ARTICLE_FIXTURE_SCALAR_INVALID");
     value = candidate ? 1 : 0;
+  } else if (group === "canonicalOverride") {
+    const { projectArticleCanonicalOverride } = await import("./seo-canonical-url.ts");
+    if (typeof candidate !== "string" || projectArticleCanonicalOverride(candidate) === undefined)
+      throw new Error("NOTION_ARTICLE_FIXTURE_CANONICAL_UNSAFE");
+    value = candidate;
   } else {
     if (typeof candidate !== "string" || candidate.includes("\0") || (group === "title" && !candidate))
       throw new Error("NOTION_ARTICLE_FIXTURE_SCALAR_INVALID");
@@ -1422,7 +1428,8 @@ async function updateManagedArticleFixtureScalar(
     [value], undefined, { column, value: guard.previousValue });
   const next = { ...existing, updatedAt, updatedBy: editor };
   if (group === "title" || group === "excerpt" || group === "socialCaption") return { ...next, [group]: String(value) };
-  const key = group === "seoTitle" ? "title" : group === "metaDescription" ? "description" : group;
+  const key = group === "seoTitle" ? "title" : group === "metaDescription" ? "description"
+    : group === "canonicalOverride" ? "canonicalUrl" : group;
   return { ...next, seo: { ...existing.seo, [key]: group === "noindex" ? candidate : candidate || undefined } };
 }
 

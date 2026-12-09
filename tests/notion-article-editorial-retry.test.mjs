@@ -1116,7 +1116,8 @@ test("outbound fixture sends verified same-shape body, SEO title, and stable pho
     "label-set","label-change","label-clear","label-toggle","label-stale","label-range","label-time","label-missing",
     "noindex-set","noindex-clear","noindex-already-target","noindex-malformed","noindex-missing","noindex-admin-unknown",
     "takeaway-set","takeaway-change","takeaway-clear","takeaway-rich","takeaway-remote-marked","takeaway-stale",
-    "topic-set","topic-change","topic-clear","topic-unknown","topic-bad-id","topic-stale","topic-late-admin"]) {
+    "topic-set","topic-change","topic-clear","topic-unknown","topic-bad-id","topic-stale","topic-late-admin",
+    "canonical-set","canonical-change","canonical-clear","canonical-missing","canonical-stale","canonical-query"]) {
     const h = setup();
     h.failSecond = false;
     const source = "e2222222-2222-4222-8222-222222222222";
@@ -1174,6 +1175,18 @@ test("outbound fixture sends verified same-shape body, SEO title, and stable pho
     const after = {...before, updatedAt:"rev-after", imageCaption:"Upravený popis.", seo:{...before.seo,title:"Nový SEO"},
       blocks:before.blocks.map(block => block.id === "paragraph-a" ? {...block,content:"Nový obsah."} : block),
     };
+    const canonicalCase = race.startsWith("canonical-");
+    const canonicalEdits = [];
+    if (canonicalCase) {
+      const previous = race === "canonical-set" ? null : "https://psipedia.sk/clanky/prvy-kanonicky-clanok";
+      const desired = race === "canonical-clear" ? null : race === "canonical-query"
+        ? "https://psipedia.sk/clanky/novy-kanonicky-clanok?utm_source=bad"
+        : "https://psipedia.sk/clanky/novy-kanonicky-clanok";
+      props["Canonical URL"] = { type: "url", url: previous };
+      before.seo = { ...before.seo, canonicalUrl: previous ?? undefined, ogImage: "/media/preserved-og.webp" };
+      Object.assign(after, { seo: { ...before.seo, canonicalUrl: desired ?? undefined },
+        blocks: before.blocks, imageCaption: before.imageCaption });
+    }
     const topicsCase = race.startsWith("topic-");
     const topicProperty = "Témy článku", stableTopicPropertyId = "Tp%3A1";
     const catalogue = [{ id: "opt-a", name: "Výchova" }, { id: "opt-b", name: "Zdravie" }, { id: "opt-c", name: "Výživa" }];
@@ -1277,7 +1290,9 @@ test("outbound fixture sends verified same-shape body, SEO title, and stable pho
       ? await media.projectAdminShadowHero(storedHero, canonical ? undefined : { sourceIdentity:identity,object },
         canonical ? {siteOrigin:"https://psipedia.sk",object:stableOld} : undefined)
       : importedHero.projectImportedAdminHero(storedHero, object);
-    const agreed = await projection.digestArticleEditorialValues(projection.projectAdminArticleEditorialValues(before,{body,hero}));
+    const agreed = await projection.digestArticleEditorialValues(projection.projectAdminArticleEditorialValues(
+      before, { body, hero, storedAdminScalars: canonicalCase },
+    ));
     if (race === "remote-manifest") h.blocks.push(
       node("manifest-heading","heading_2","Psipedia bloky"),
       node("manifest-json","code","{}"),
@@ -1337,6 +1352,8 @@ test("outbound fixture sends verified same-shape body, SEO title, and stable pho
         if (race === "takeaway-remote-marked") props[takeawayName].rich_text[0].annotations = { italic:true };
         if (race === "takeaway-stale") props[takeawayName].rich_text = rich("Medzitým uložené v Notione.");
         if (race === "topic-stale") props[topicProperty].multi_select = [{ ...catalogue[2] }];
+        if (race === "canonical-missing") delete props["Canonical URL"];
+        if (race === "canonical-stale") props["Canonical URL"].url = "https://psipedia.sk/clanky/suhlasny-novsi-clanok";
       }
       if (options.method === "PATCH" && pageUrl) {
         const updated = JSON.parse(options.body).properties;
@@ -1357,6 +1374,10 @@ test("outbound fixture sends verified same-shape body, SEO title, and stable pho
         assert.ok(!topicsCase || !Object.hasOwn(updated, topicProperty));
         const result = await platform(endpoint,options);
         if (Object.hasOwn(updated,"Noindex")) noindexEdits.push(updated);
+        if (Object.hasOwn(updated,"Canonical URL")) {
+          canonicalEdits.push(updated);
+          h.notion.properties["Canonical URL"].type = "url";
+        }
         if (Object.hasOwn(updated,takeawayName)) takeawayEdits.push(updated);
         if (Object.hasOwn(updated,dateName) || Object.hasOwn(updated,checkboxName)) dateEdits.push(updated);
         for (const name of Object.keys(updated)) {
@@ -1397,7 +1418,24 @@ test("outbound fixture sends verified same-shape body, SEO title, and stable pho
       h.failFinalReceipt = false;
       work = run();
     }
-    if (["topic-set", "topic-change", "topic-clear"].includes(race)) {
+    if (["canonical-set", "canonical-change", "canonical-clear"].includes(race)) {
+      assert.equal((await work).updated, true);
+      assert.deepEqual(canonicalEdits, [{ "Canonical URL": { url: after.seo.canonicalUrl ?? null } }]);
+      assert.equal(props["Canonical URL"].url, after.seo.canonicalUrl ?? null);
+      assert.equal(props.Slug.rich_text[0].plain_text, before.slug);
+      assert.equal(props["URL Psipedia"].url, null);
+      assert.equal(props["Dátum publikácie"].date, null);
+      assert.equal(props.Stav.select.name, "Ready");
+      const next = decodeArticleSeoReceipt(sqlite.prepare("SELECT content_hash FROM article_notion_sync").get().content_hash);
+      const actual = await projection.digestArticleEditorialValues(projection.projectNotionArticleEditorialValues(props));
+      assert.ok(Object.hasOwn(actual, "canonicalOverride"));
+      assert.equal(next.agreedEditorial.canonicalOverride, actual.canonicalOverride);
+      assert.equal(next.agreedEditorial.hero, agreed.hero);
+    } else if (canonicalCase) {
+      await assert.rejects(work, race === "canonical-stale" ? /PROPERTY_CONFLICT/ : /PROJECTION_INCOMPLETE/);
+      assert.equal(sqlite.prepare("SELECT content_hash FROM article_notion_sync").get().content_hash, receipt);
+      assert.equal(h.calls.some(([verb]) => verb === "PATCH"), false);
+    } else if (["topic-set", "topic-change", "topic-clear"].includes(race)) {
       assert.equal((await work).updated, true);
       assert.deepEqual(topicIdEdits, [{ [stableTopicPropertyId]: { multi_select: race === "topic-clear" ? [] : [{ id: "opt-b" }] } }]);
       assert.equal(topicSchemaReads, 3);

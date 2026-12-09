@@ -17,7 +17,7 @@ export type EditorialArticle = {
   noindex?: boolean;
   takeaway?: string;
   topicNames?: string[];
-  ogTitle?: string; ogDescription?: string; image?: string | null;
+  ogTitle?: string; ogDescription?: string; image?: string | null; canonicalUrl?: string | null;
   imageCaption?: string | null; contentUpdatedAt?: string | null; showUpdated?: boolean;
   imageAlt?: string | null; imageCredit?: string | null; imageCreditUrl?: string | null;
 };
@@ -444,6 +444,12 @@ export function buildNotionEditorialPlan(args: {
   if (args.scope?.properties.includes(SEO.noindex.name) && args.seoFields?.includes("noindex") &&
       typeof article.noindex === "boolean")
     fields.push([SEO.noindex.name, SEO.noindex.type, String(article.noindex)]);
+  if (args.scope?.properties.includes(SEO.canonicalUrl.name) && args.seoFields?.includes("canonicalUrl") &&
+      (article.canonicalUrl === null || typeof article.canonicalUrl === "string")) {
+    if (article.canonicalUrl !== null && new URL(requireRemoteHttps(article.canonicalUrl)).origin !== new URL(args.siteUrl).origin)
+      fail("NOTION_ARTICLE_FIXTURE_CANONICAL_ORIGIN_MISMATCH");
+    fields.push([SEO.canonicalUrl.name, SEO.canonicalUrl.type, article.canonicalUrl ?? ""]);
+  }
   if (permitSeo("seoTitle")) fields.push([SEO.seoTitle.name, SEO.seoTitle.type, article.seoTitle]);
   if (permitSeo("metaDescription")) fields.push([SEO.metaDescription.name, SEO.metaDescription.type, article.metaDescription]);
   if (permitSeo("focusKeyword")) fields.push([SEO.focusKeyword.name, SEO.focusKeyword.type, article.focusKeyword]);

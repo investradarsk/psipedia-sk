@@ -13,6 +13,7 @@ const bodyProof = await import("../lib/article-editorial-shadow-media.ts");
 const heroProof = await import("../lib/article-editorial-imported-hero.ts");
 const { notionArticleMainImageSource } = await import("../lib/notion-article-image-source.ts");
 const scalars = await import("../lib/article-editorial-fixture-scalars.ts");
+const canonicalProof = await import("../lib/seo-canonical-url.ts");
 const { isIsoDay } = await import("../lib/article-publication-dates.ts");
 const editorial = await import("../lib/editorial-content.ts");
 const blockCodec = await import("../lib/article-blocks.ts");
@@ -66,11 +67,12 @@ const scalarCells = {
   title: ["Názov", "title"], excerpt: ["Perex", "rich_text"], socialCaption: ["Popis na sociálne siete", "rich_text"],
   seoTitle: ["SEO title", "rich_text"], metaDescription: ["Meta description", "rich_text"],
   focusKeyword: ["Hlavné kľúčové slovo", "rich_text"], ogTitle: ["OG title", "rich_text"],
-  ogDescription: ["OG popis", "rich_text"], noindex: ["Noindex", "checkbox"],
+  ogDescription: ["OG popis", "rich_text"], noindex: ["Noindex", "checkbox"], canonicalOverride: ["Canonical URL", "url"],
 };
 function scalarCell(group, value) {
   const [name, type] = scalarCells[group];
-  return { [name]: type === "checkbox" ? { type, checkbox: value } : { type, [type]: rich(value).rich_text } };
+  return { [name]: type === "checkbox" ? { type, checkbox: value }
+    : type === "url" ? { type, url: value } : { type, [type]: rich(value).rich_text } };
 }
 
 function labelCells(day, show) {
@@ -247,7 +249,8 @@ async function setup({ expected = "Notion SEO", d1Title = "Old SEO", race = "", 
   const take = (source, begin, end) => source.slice(source.indexOf(begin), source.indexOf(end, source.indexOf(begin)));
   const replaceImports = source => source.replace(/await import\("([^"]+)"\)/g, 'deps["$1"]');
   const deps = { "./article-editorial-shadow-media.ts": bodyProof, "./article-editorial-projection.ts": projection,
-    "./article-editorial-imported-hero.ts": heroProof, "./article-editorial-fixture-scalars.ts": scalars, "./article-editorial-fixture-topics.ts": topicFixture };
+    "./article-editorial-imported-hero.ts": heroProof, "./article-editorial-fixture-scalars.ts": scalars, "./article-editorial-fixture-topics.ts": topicFixture,
+    "./seo-canonical-url.ts": canonicalProof };
   const normalize = take(store, "function normalizeArticleSeoTitle(", "async function normalizeInput(");
   const section = replaceImports(normalize + take(store, "type FixtureScalarGuard = ", "\n/**\n * Calendar-only scheduling adapter"))
     .replace("export async function updateManagedArticle", "async function updateManagedArticle");
@@ -739,3 +742,71 @@ for (const race of ["topic-catalog", "topic-old-set", "topic-cas-version", "topi
     else if (race !== "topic-post-read") assert.deepEqual(assignments(f), [[1, "created-1"], [2, "created-2"]]);
   });
 }
+
+
+const oldCanonical = "https://psipedia.sk/clanky/stary-clanok";
+const newCanonical = "https://psipedia.sk/clanky/novsi-clanok";
+
+for (const [description, previous, next] of [
+  ["sets", "", newCanonical],
+  ["changes", oldCanonical, newCanonical],
+  ["clears", oldCanonical, null],
+]) {
+  test(description + " only the explicit same-origin canonical override", async () => {
+    const f = await setup({ group: "canonicalOverride", previousScalar: previous, expected: next });
+    const before = f.row();
+    assert.equal(await f.sync(), "updated");
+    const after = f.row();
+    assert.equal(after.canonical_url, next ?? "");
+    for (const key of Object.keys(before).filter(key => !["canonical_url", "updated_at", "updated_by"].includes(key))) {
+      assert.equal(after[key], before[key], key);
+    }
+    const proof = await projection.digestArticleEditorialValues({ canonicalOverride: next });
+    assert.equal(decodeArticleSeoReceipt(f.mapping().content_hash).agreedEditorial.canonicalOverride, proof.canonicalOverride);
+    assert.equal(await f.sync(), "unchanged");
+    assert.equal(f.writes.length, 2);
+  });
+}
+
+test("unsafe canonical paths, incomplete properties and malformed values cannot overwrite or masquerade as clears", async () => {
+  for (const expected of [
+    "", "https://example.com/clanky/a", "https://www.psipedia.sk/clanky/a", "http://psipedia.sk/clanky/a",
+    "https://user:pass@psipedia.sk/clanky/a", "https://psipedia.sk:443/clanky/a",
+    "https://psipedia.sk/clanky/a?tracking=1", "https://psipedia.sk/clanky/a#fragment",
+    "/clanky/a", "https://psipedia.sk/clanky/../b", "https://psipedia.sk/clanky/%2e%2e/b",
+    "https://psipedia.sk/clanky/%2fother", "https://psipedia.sk//clanky/b", "https://psipedia.sk/api/x",
+    "https://psipedia.sk/partner/prihlasenie", "https://psipedia.sk/",
+    "https://psipedia.sk/clanky/a/", " https://psipedia.sk/clanky/a", "https://psipedia.sk/clanky/" + "a".repeat(701),
+    { invalid: true },
+  ]) {
+    const f = await setup({ group: "canonicalOverride", previousScalar: oldCanonical, expected });
+    await assert.rejects(f.sync(), /REVIEW_REQUIRED/);
+    assert.deepEqual(f.writes, []);
+    assert.equal(f.row().canonical_url, oldCanonical);
+  }
+  for (const rawNotion of [
+    {}, { "Canonical URL": { type: "rich_text", rich_text: [] } },
+    { "Canonical URL": { type: "url", has_more: true, url: null } },
+  ]) {
+    const f = await setup({ group: "canonicalOverride", previousScalar: oldCanonical, rawNotion });
+    await assert.rejects(f.sync(), /REVIEW_REQUIRED/);
+    assert.deepEqual(f.writes, []);
+  }
+  const unsafeAdmin = await setup({ group: "canonicalOverride", previousScalar: "https://example.com/a", expected: newCanonical });
+  await assert.rejects(unsafeAdmin.sync(), /REVIEW_REQUIRED/);
+  assert.deepEqual(unsafeAdmin.writes, []);
+});
+
+test("distinguishes hidden mapped canonical field in a full Admin DTO from a partial observation", () => {
+  assert.equal(projection.projectAdminArticleEditorialValues({ seo: {} }).canonicalOverride, undefined);
+  assert.equal(projection.projectAdminArticleEditorialValues({ seo: {} }, { storedAdminScalars: true }).canonicalOverride, null);
+  assert.equal(projection.projectAdminArticleEditorialValues({}, { storedAdminScalars: true }).canonicalOverride, undefined);
+});
+
+test("does not acknowledge same-revision destination changes or source races", async () => {
+  for (const race of ["scalar-race", "scalar-source-race", "mapping", "outbox", "published"]) {
+    const f = await setup({ group: "canonicalOverride", previousScalar: oldCanonical, expected: newCanonical, race });
+    await assert.rejects(f.sync(), /CAS_CONFLICT|PREIMAGE_CHANGED/);
+    assert.ok(f.writes.every(([sql]) => !sql.includes("UPDATE article_notion_sync")));
+  }
+});

@@ -2265,8 +2265,11 @@ export async function writeBackDraftArticleContentToNotion(args: {
     seoTitle: "title", metaDescription: "description", focusKeyword: "focusKeyword",
     ogTitle: "ogTitle", ogDescription: "ogDescription", noindex: "noindex",
   } as const;
-  const takePilotSeo = (groups?: readonly string[]) => pilotSeoFields.filter(key => groups?.includes(key));
-  type PilotGroup = typeof pilotSeoFields[number] | "body" | "hero" | "title" | "excerpt" | "socialCaption" | "updatedLabel" | "takeaway" | "topics";
+  const takePilotSeo = (groups?: readonly string[]): ArticleNotionSeoKey[] => [
+    ...pilotSeoFields.filter(key => groups?.includes(key)),
+    ...(groups?.includes("canonicalOverride") ? ["canonicalUrl" as const] : []),
+  ];
+  type PilotGroup = typeof pilotSeoFields[number] | "body" | "hero" | "title" | "excerpt" | "socialCaption" | "updatedLabel" | "takeaway" | "topics" | "canonicalOverride";
   const takeawayProperty = "To najdôležitejšie";
   const topicsProperty = "Témy článku";
   const topicFixture = pilot && args.before && JSON.stringify(args.before.topics) !== JSON.stringify(article.topics)
@@ -2275,6 +2278,7 @@ export async function writeBackDraftArticleContentToNotion(args: {
   const pilotGroups: PilotGroup[] = ["body", "seoTitle", "hero"];
   if (pilot && args.before) {
     if (topicFixture) pilotGroups.push("topics");
+    if ((args.before.seo?.canonicalUrl ?? "") !== (article.seo?.canonicalUrl ?? "")) pilotGroups.push("canonicalOverride");
     if (args.before.title !== article.title) pilotGroups.push("title");
     if (args.before.excerpt !== article.excerpt) pilotGroups.push("excerpt");
     if ((args.before.socialCaption ?? "") !== (article.socialCaption ?? "")) pilotGroups.push("socialCaption");
@@ -2418,6 +2422,7 @@ export async function writeBackDraftArticleContentToNotion(args: {
     intro: article.intro, introRichText: article.introRichText,
     blocks: article.blocks ?? [],
     seoTitle: article.seo?.title ?? "",
+    ...(pilotGroups.includes("canonicalOverride") ? { canonicalUrl: article.seo?.canonicalUrl ?? null } : {}),
     metaDescription: article.seo?.description ?? "",
     socialCaption: article.socialCaption ?? "",
     ...(staged || topicFixture ? { topicNames: articleTopicNames(article) } : {}),
@@ -2574,6 +2579,7 @@ export async function writeBackDraftArticleContentToNotion(args: {
       const protectedSeo = (value: ManagedArticle["seo"]) => {
         const protectedFields = { ...value };
         for (const field of pilotSeoFields) delete protectedFields[pilotAdminSeoKeys[field]];
+        if (planned.toNotion.some(item => item.group === "canonicalOverride")) delete protectedFields.canonicalUrl;
         return protectedFields;
       };
       if (changed.properties.some(name => !permittedProperties.has(name)) ||
@@ -2835,6 +2841,7 @@ export async function writeBackDraftArticleContentToNotion(args: {
   for (const [name, expected] of Object.entries(plan.propertyAfter)) {
     const type = name === "Dátum poslednej aktualizácie" ? "date" : name === "Zobraziť aktualizáciu" ? "checkbox"
       : plan.fixtureGroups?.includes("noindex") && name === SEO.noindex.name ? "checkbox"
+      : plan.fixtureGroups?.includes("canonicalOverride") && name === SEO.canonicalUrl.name ? "url"
       : name === "Titulný obrázok" ? "files" : name === "Témy článku" ? "multi_select" : name === "Názov" ? "title" : name === "Hlavný obrázok URL" ||
       name === "Zdroj obrázka" ? "url" : "rich_text";
     if (!Object.hasOwn(latest.properties ?? {}, name)) throw new Error("NOTION_SCHEMA_CHANGED");
@@ -3593,7 +3600,7 @@ async function syncInboundEditorialFixture(
   database: D1Database, bindings: NotionSyncBindings, page: NotionPage, fixture: InboundEditorialFixture,
 ): Promise<"updated" | "unchanged"> {
   const { group } = fixture;
-  const { isArticleEditorialFixtureScalar, articleFixtureScalarColumn, projectArticleFixtureScalarRow } =
+  const { isArticleEditorialFixtureScalar, articleFixtureScalarColumn, articleFixtureScalarInputKey, projectArticleFixtureScalarRow } =
     await import("./article-editorial-fixture-scalars.ts");
   if (group !== "body" && group !== "hero" && group !== "updatedLabel" && group !== "takeaway" && group !== "topics" && !isArticleEditorialFixtureScalar(group))
     throw new Error("NOTION_ARTICLE_FIXTURE_GROUP_UNSUPPORTED");
@@ -3844,7 +3851,7 @@ async function syncInboundEditorialFixture(
         throw new Error("NOTION_ARTICLE_FIXTURE_ADMIN_UNVERIFIED");
       if (group === "noindex" ? typeof value !== "boolean" : value !== null && typeof value !== "string")
         throw new Error("NOTION_ARTICLE_FIXTURE_NOTION_INCOMPLETE");
-      updated = await updateManagedArticle(articleId, { [group]: value ?? "" }, SYNC_ACTOR, currentAdmin.article, {
+      updated = await updateManagedArticle(articleId, { [articleFixtureScalarInputKey(group)]: value ?? "" }, SYNC_ACTOR, currentAdmin.article, {
         ...precondition, fixtureScalar: { ...guard, group, previousValue },
       });
     }
