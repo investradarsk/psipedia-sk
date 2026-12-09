@@ -28,24 +28,67 @@ function plainNotion(value: unknown, limit: number): string | undefined {
   }
   return text(result) ? result : undefined;
 }
-function plainDoc(value: unknown, expected: string) {
-  if (value == null) return true;
+type BodyRun = { text: string; bold: boolean; italic: boolean; href: string | null };
+
+function addRun(runs: BodyRun[], value: BodyRun) {
+  const prior = runs.at(-1);
+  if (prior && prior.bold === value.bold && prior.italic === value.italic && prior.href === value.href) {
+    prior.text += value.text;
+  } else runs.push(value);
+}
+function richEvidence(runs: BodyRun[]): BodyRun[] | null {
+  return runs.some(run => run.bold || run.italic || run.href !== null) ? runs : null;
+}
+function canonicalHref(value: unknown): value is string {
+  return https(value) && value.length <= 2000 && new URL(value).toString() === value;
+}
+function adminParagraphEvidence(value: unknown, expected: string): BodyRun[] | null | undefined {
+  if (value == null) return null;
   const doc = record(value);
   if (!doc || !only(doc, ["type","version","content"]) || doc.type !== "doc" ||
-      (doc.version !== 1 && doc.version !== 2) || !Array.isArray(doc.content) || doc.content.length !== 1) return false;
+      (doc.version !== 1 && doc.version !== 2) || !Array.isArray(doc.content) || doc.content.length !== 1) return;
   const p = record(doc.content[0]);
-  if (!p || !only(p, ["type","content"]) || p.type !== "paragraph" || !Array.isArray(p.content)) return false;
-  let result = "";
+  if (!p || !only(p, ["type","content"]) || p.type !== "paragraph" ||
+      !Array.isArray(p.content) || !p.content.length || p.content.length >= 100) return;
+  const runs: BodyRun[] = [];
   for (const raw of p.content) {
     const node = record(raw);
     if (!node || !only(node, ["type","text","marks"]) || node.type !== "text" || typeof node.text !== "string" ||
-        (node.marks !== undefined && (!Array.isArray(node.marks) || node.marks.length))) return false;
-    result += node.text;
+        !node.text || /[\r\n\t]/.test(node.text) || (node.marks !== undefined && !Array.isArray(node.marks))) return;
+    const run: BodyRun = { text:node.text, bold:false, italic:false, href:null };
+    for (const rawMark of (node.marks ?? []) as unknown[]) {
+      const mark = record(rawMark);
+      if (!mark) return;
+      if (mark.type === "bold" && !run.bold && only(mark, ["type"])) run.bold = true;
+      else if (mark.type === "italic" && !run.italic && only(mark, ["type"])) run.italic = true;
+      else if (mark.type === "link" && run.href === null && only(mark, ["type","href"]) && canonicalHref(mark.href)) run.href = mark.href;
+      else return;
+    }
+    addRun(runs, run);
   }
-  return result === expected;
+  return runs.map(run => run.text).join("") === expected ? richEvidence(runs) : undefined;
+}
+function notionParagraphEvidence(value: unknown): { plain: string; rich: BodyRun[] | null } | undefined {
+  if (!Array.isArray(value) || !value.length || value.length >= 100) return;
+  const runs: BodyRun[] = [];
+  for (const raw of value) {
+    const item = record(raw), content = record(item?.text), marks = record(item?.annotations);
+    if (!item || item.type !== "text" || !content || typeof content.content !== "string" ||
+        !content.content || content.content !== item.plain_text || /[\r\n\t]/.test(content.content)) return;
+    if (item.annotations !== undefined && (!marks || Object.entries(marks).some(([name, value]) => {
+      if (name === "color") return value !== "default";
+      if (name === "bold" || name === "italic") return typeof value !== "boolean";
+      return !["strikethrough","underline","code"].includes(name) || value !== false;
+    }))) return;
+    const link = record(content.link);
+    const href = content.link == null ? null : link && only(link, ["url"]) && canonicalHref(link.url) ? link.url : undefined;
+    if (href === undefined || item.href !== undefined && item.href !== href) return;
+    addRun(runs, { text:content.content, bold:marks?.bold === true, italic:marks?.italic === true, href });
+  }
+  return { plain:runs.map(run => run.text).join(""), rich:richEvidence(runs) };
 }
 function supportedBodyText(value: unknown): value is string {
-  return text(value) && !!value && !isInternalArticleInstructionText(value) &&
+  return text(value) && !!value && value.length <= 20_000 && !isInternalArticleInstructionText(value) &&
     // Plain editor strings may be parsed as legacy Markdown by the Admin renderer.
     !/[\[\]*_<>\\`]/.test(value) && value === value.replace(/\s+/g," ") &&
     !/^(?:#{2,3}|[-•]|\d+[.)])\s/.test(value);
@@ -56,24 +99,33 @@ function ordinaryHeading(value: string) {
     !/^(?:seo|článok [—-] draft|obsah článku|osnova článku|psipedia – koniec úvodu)$/iu.test(value);
 }
 
-/** Deliberately narrow read-only proof: no manifests, multi-para intro,
- * lists, inline images, attachments, styled nodes or implicit missing body. */
+/** Narrow proof: native paragraphs can preserve bold, italic and canonical
+ * HTTPS links. The existing importer flattens heading/list marks, nested
+ * lists, templates and manifests, so these still require review. */
 export function projectAdminShadowBody(article: Row): VerifiedEditorialBody | undefined {
-  if (!supportedBodyText(article.intro) || !plainDoc(article.introRichText, article.intro) || !Array.isArray(article.blocks)) return;
+  if (!supportedBodyText(article.intro) || !Array.isArray(article.blocks) || article.blocks.length > 250) return;
+  const introRichText = adminParagraphEvidence(article.introRichText, article.intro);
+  if (introRichText === undefined) return;
   const blocks: Row[] = [];
   for (const raw of article.blocks) {
     const block = record(raw);
     if (!block) return;
     if (block.type === "text" && only(block, ["id","type","content","richText","alignment"]) &&
-        (block.alignment === undefined || block.alignment === "left") &&
-        supportedBodyText(block.content) && plainDoc(block.richText, block.content)) {
-      blocks.push({ type:"text", content:block.content });
+        (block.alignment === undefined || block.alignment === "left") && supportedBodyText(block.content)) {
+      const rich = adminParagraphEvidence(block.richText, block.content);
+      if (rich === undefined) return;
+      blocks.push({ type:"text", content:block.content, ...(rich ? { richText:rich } : {}) });
     } else if ((block.type === "h2" || block.type === "h3") && only(block, ["id","type","text"]) &&
-        supportedBodyText(block.text) && ordinaryHeading(block.text)) {
+        supportedBodyText(block.text) && block.text.length <= 300 && ordinaryHeading(block.text)) {
       blocks.push({ type:block.type, text:block.text });
+    } else if ((block.type === "bullet-list" || block.type === "numbered-list") && only(block, ["id","type","items"]) &&
+        Array.isArray(block.items) && block.items.length > 0 && block.items.length <= 100 &&
+        block.items.every(item => supportedBodyText(item) && item.length <= 2000) && blocks.at(-1)?.type !== block.type) {
+      // The importer coalesces adjacent list blocks of the same kind.
+      blocks.push({ type:block.type, items:[...block.items] });
     } else return;
   }
-  return { intro:article.intro, introRichText:null, blocks };
+  return { intro:article.intro, introRichText, blocks };
 }
 
 /** `complete` is set only by the caller that exhausted pagination; pass the
@@ -81,27 +133,41 @@ export function projectAdminShadowBody(article: Row): VerifiedEditorialBody | un
 export function projectNotionShadowBody(input: { blocks: readonly unknown[]; complete: boolean }): VerifiedEditorialBody | undefined {
   if (input.complete !== true || input.blocks.length === 0) return;
   let intro: string | undefined;
+  let introRichText: BodyRun[] | null = null;
   const blocks: Row[] = [], ids = new Set<string>();
   for (const raw of input.blocks) {
     const node = record(raw);
     if (!node || node.has_children !== false || node.archived === true || node.in_trash === true ||
         typeof node.id !== "string" || !node.id || ids.has(node.id) || node.children !== undefined) return;
     ids.add(node.id);
-    if (node.type !== "paragraph" && node.type !== "heading_2" && node.type !== "heading_3") return;
+    if (node.type !== "paragraph" && node.type !== "heading_2" && node.type !== "heading_3" &&
+        node.type !== "bulleted_list_item" && node.type !== "numbered_list_item") return;
     const body = record(node[node.type]);
     if (!body || !only(body, ["rich_text","color","is_toggleable"]) ||
         !(body.color === undefined || body.color === "default") ||
         !(body.is_toggleable === undefined || body.is_toggleable === false)) return;
-    const value = plainNotion(body.rich_text, 100);
-    if (!supportedBodyText(value)) return;
+    const paragraph = notionParagraphEvidence(body.rich_text);
+    if (!paragraph || !supportedBodyText(paragraph.plain) || (node.type !== "paragraph" && paragraph.rich)) return;
+    const { plain:value, rich } = paragraph;
     if (intro === undefined) {
       if (node.type !== "paragraph") return;
       intro = value;
-    } else if (node.type === "paragraph") blocks.push({ type:"text", content:value });
-    else if (ordinaryHeading(value)) blocks.push({ type:node.type === "heading_2" ? "h2" : "h3", text:value });
+      introRichText = rich;
+    } else if (node.type === "paragraph") {
+      blocks.push({ type:"text", content:value, ...(rich ? { richText:rich } : {}) });
+    } else if (node.type === "bulleted_list_item" || node.type === "numbered_list_item") {
+      if (value.length > 2000) return;
+      const type = node.type === "bulleted_list_item" ? "bullet-list" : "numbered-list";
+      const prior = blocks.at(-1);
+      if (prior?.type === type) {
+        const items = prior.items as string[];
+        if (items.length >= 100) return;
+        items.push(value);
+      } else blocks.push({ type, items:[value] });
+    } else if (value.length <= 300 && ordinaryHeading(value)) blocks.push({ type:node.type === "heading_2" ? "h2" : "h3", text:value });
     else return;
   }
-  return intro === undefined ? undefined : { intro, introRichText:null, blocks };
+  return intro === undefined || blocks.length > 250 ? undefined : { intro, introRichText, blocks };
 }
 
 function https(value: unknown): value is string {

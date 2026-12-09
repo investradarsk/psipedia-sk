@@ -231,7 +231,7 @@ function setup({ enabled = true, inactiveAtRead = null } = {}) {
 }
 async function loadWriter(h, overrides = {}, exportName = "writeBackDraftArticleContentToNotion", fixtureConsole = console) {
   const source = await readFile(new URL("../lib/notion-article-sync.ts", import.meta.url), "utf8");
-  const compiled = ts.transpileModule(source + "\nexport { notionArticlePageContentHash };", {
+  const compiled = ts.transpileModule(source + "\nexport { notionArticlePageContentHash, convertBodyBlocks };", {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
   }).outputText;
   const exports = {};
@@ -1084,7 +1084,9 @@ test("outbound fixture sends verified same-shape body, SEO title, and stable pho
   const image = await import("../lib/notion-article-image-source.ts");
   const importedHero = await import("../lib/article-editorial-imported-hero.ts");
   const seoDefs = await import("../lib/notion-article-seo-properties.ts");
-  const vmModules = {};
+  const vmModules = {
+    "./notion-article-seo-properties": { ARTICLE_NOTION_SEO_PROPERTIES: seoDefs.ARTICLE_NOTION_SEO_PROPERTIES },
+  };
   async function loadReal(name, imports) {
     const source = await readFile(new URL("../lib/" + name + ".ts", import.meta.url), "utf8");
     const exports = {};
@@ -1107,8 +1109,9 @@ test("outbound fixture sends verified same-shape body, SEO title, and stable pho
   vmModules["@/lib/article-editorial-sync-plan"] = groups;
   vmModules["@/lib/notion-article-editorial-shadow"] = articleEditorialShadow;
   vmModules["@/lib/notion-article-image-source"] = image;
+  vmModules["@/lib/editorial-content"] = await import("../lib/editorial-content.ts");
   const { encodeArticleSeoReceipt, decodeArticleSeoReceipt } = vmModules["./notion-article-seo-receipt"];
-  for (const race of ["none","remote","identity","receipt","resume","unsupported","replace","replace-empty","replace-hosted","same-hosted-signed","changed-hosted-id","changed-hosted-legacy-acked","missing-hosted-proof","mismatched-hosted-proof","old-raw-receipt","marked","inline-manifest","remote-manifest","changed-old-object","foreign-url"]) {
+  for (const race of ["none","remote","identity","receipt","resume","unsupported","replace","replace-empty","replace-hosted","same-hosted-signed","changed-hosted-id","changed-hosted-legacy-acked","missing-hosted-proof","mismatched-hosted-proof","old-raw-receipt","rich-supported","rich-partial","marked","inline-manifest","remote-manifest","changed-old-object","foreign-url","scalar-only","scalar-conflict","short-perex"]) {
     const h = setup();
     h.failSecond = false;
     const source = "e2222222-2222-4222-8222-222222222222";
@@ -1166,10 +1169,46 @@ test("outbound fixture sends verified same-shape body, SEO title, and stable pho
     const after = {...before, updatedAt:"rev-after", imageCaption:"Upravený popis.", seo:{...before.seo,title:"Nový SEO"},
       blocks:before.blocks.map(block => block.id === "paragraph-a" ? {...block,content:"Nový obsah."} : block),
     };
+    const scalar = ["scalar-only", "scalar-conflict", "short-perex"].includes(race);
+    if (scalar) {
+      before.excerpt = "Pôvodný overený perex článku.";
+      props.Perex = { type: "rich_text", rich_text: rich(before.excerpt) };
+      before.socialCaption = "Pôvodný text pre sociálne siete.";
+      props["Popis na sociálne siete"] = { type: "rich_text", rich_text: rich(before.socialCaption) };
+      Object.assign(before.seo, { ogTitle: "Pôvodný OG titulok", ogDescription: "Pôvodný OG popis" });
+      for (const [name, value] of [["OG title", before.seo.ogTitle], ["OG popis", before.seo.ogDescription]]) {
+        props[name] = { type: "rich_text", rich_text: rich(value) };
+      }
+      for (const name of ["Meta description", "Hlavné kľúčové slovo"]) props[name].type = "rich_text";
+      Object.assign(after, { title: "Nový redakčný názov", excerpt:
+        race === "short-perex" ? "Krátke." : "Nový samostatný perex článku pripravený v Admine.",
+        socialCaption: undefined, seo: { ...before.seo, description: "Aktualizovaný meta popis článku.",
+          ogTitle: "Nadpis pri zdieľaní", ogDescription: "Aktualizovaný OG popis", focusKeyword: undefined },
+        blocks: before.blocks, imageCaption: before.imageCaption });
+    }
     if (replacing) Object.assign(after, {
       image:"/media/" + nextKey, imageKey:nextKey, imageAlt:"Nová fotografia.",
       imageCredit:"Fotografka",imageCreditUrl:"https://example.com/licencia",
     });
+    if (race === "rich-supported") {
+      h.blocks.push(
+        node("bullet-1","bulleted_list_item","Prvá položka"),
+        node("bullet-2","bulleted_list_item","Druhá položka"),
+        node("numbered-1","numbered_list_item","Jeden"),
+      );
+      before.blocks.push(
+        {id:"bullet-old",type:"bullet-list",items:["Prvá položka","Druhá položka"]},
+        {id:"numbered-old",type:"numbered-list",items:["Jeden"]},
+      );
+      after.blocks.push(
+        {id:"bullet-old",type:"bullet-list",items:["Nová položka","Druhá položka"]},
+        {id:"numbered-old",type:"numbered-list",items:["Jeden"]},
+      );
+      after.blocks[1].richText={type:"doc",version:1,content:[{type:"paragraph",content:[
+        {type:"text",text:"Nový ",marks:[{type:"bold"},{type:"italic"}]},
+        {type:"text",text:"obsah.",marks:[{type:"link",href:"https://psipedia.sk/atlas"}]},
+      ]}]};
+    }
     vmModules["@/lib/article-store"] = { getManagedArticleById: async () => structuredClone(after) };
     const body = media.projectAdminShadowBody(before);
     const storedHero = { ...before, image:before.image ?? null, imageAlt:before.imageAlt ?? null,
@@ -1209,12 +1248,17 @@ test("outbound fixture sends verified same-shape body, SEO title, and stable pho
     } };
     const platform = h.fetchMock;
     h.fetchMock = async (endpoint,options={}) => {
+      if (race === "rich-partial" && new URL(endpoint).pathname === "/v1/blocks/" + h.notion.id + "/children") {
+        return Response.json({ results:structuredClone(h.blocks) });
+      }
       if (options.method === "PATCH" && new URL(endpoint).pathname === "/v1/pages/" + h.notion.id) {
         const updated = JSON.parse(options.body).properties;
         const result = await platform(endpoint,options);
         for (const name of Object.keys(updated)) {
-          if (["SEO title","Popis fotografie","Psipedia ID","Alt text obrázka","Kredit fotografie"].includes(name))
+          if (["SEO title","Popis fotografie","Psipedia ID","Alt text obrázka","Kredit fotografie","Perex",
+            "Meta description","Hlavné kľúčové slovo","OG title","OG popis","Popis na sociálne siete"].includes(name))
             h.notion.properties[name].type="rich_text";
+          if (name === "Názov") h.notion.properties[name].type = "title";
           if (["Hlavný obrázok URL","Zdroj obrázka"].includes(name)) h.notion.properties[name].type="url";
         }
         return result;
@@ -1228,12 +1272,13 @@ test("outbound fixture sends verified same-shape body, SEO title, and stable pho
       "e4222222-2222-4222-8222-222222222222";
     if (race === "unsupported") after.blocks.push({ id:"native-new",type:"h3",text:"Nová kapitola" });
     if (race === "marked") after.blocks[1].richText={type:"doc",version:1,content:[{
-      type:"paragraph",content:[{type:"text",text:after.blocks[1].content,marks:[{type:"bold"}]}],
+      type:"paragraph",content:[{type:"text",text:after.blocks[1].content,marks:[{type:"fontSize",value:18}]}],
     }]};
     if (race === "inline-manifest") after.blocks.push({
       id:"native-promo",type:"psipedia-promo",promoKey:"veterinari",variant:"auto",
     });
     if (race === "resume") h.failFinalReceipt = true;
+    if (race === "scalar-conflict") props.Perex.rich_text = rich("Novší perex uložený v Notione.");
     const writer = await loadWriter(h,vmModules);
     const run = () => writer({ database:db,bindings:h.bindings,article:after,before,
       editorialFixturePair:(race === "identity" ? "124:" : "123:") + h.notion.id });
@@ -1244,9 +1289,39 @@ test("outbound fixture sends verified same-shape body, SEO title, and stable pho
       h.failFinalReceipt = false;
       work = run();
     }
-    if (["none","resume","replace","replace-empty","same-hosted-signed"].includes(race)) {
+    if (race === "scalar-only") {
+      assert.equal((await work).updated, true);
+      assert.equal(props["Názov"].title[0].plain_text, after.title);
+      assert.equal(props.Perex.rich_text[0].plain_text, after.excerpt);
+      assert.equal(props.Slug.rich_text[0].plain_text, before.slug);
+      assert.equal(props["URL Psipedia"].url, null);
+      assert.equal(props["Dátum publikácie"].date, null);
+      assert.equal(h.blocks[2].paragraph.rich_text[0].plain_text, "Obsah prvej kapitoly.");
+      assert.equal(props["Popis fotografie"].rich_text[0].plain_text, before.imageCaption);
+      assert.equal(props["SEO title"].rich_text[0].plain_text, before.seo.title);
+      assert.equal(props["Meta description"].rich_text[0].plain_text, after.seo.description);
+      assert.equal(props["OG title"].rich_text[0].plain_text, after.seo.ogTitle);
+      assert.equal(props["OG popis"].rich_text[0].plain_text, after.seo.ogDescription);
+      assert.deepEqual(props["Hlavné kľúčové slovo"].rich_text, []);
+      assert.deepEqual(props["Popis na sociálne siete"].rich_text, []);
+      const next = decodeArticleSeoReceipt(sqlite.prepare("SELECT content_hash FROM article_notion_sync").get().content_hash);
+      const check = await projection.digestArticleEditorialValues(projection.projectNotionArticleEditorialValues(props));
+      for (const group of ["title", "excerpt", "socialCaption", "metaDescription", "focusKeyword", "ogTitle", "ogDescription"])
+        assert.equal(next.agreedEditorial[group], check[group], group);
+      assert.equal(next.agreedEditorial.body, agreed.body);
+    } else if (["none","resume","replace","replace-empty","same-hosted-signed","rich-supported"].includes(race)) {
       assert.equal((await work).updated,true);
-      assert.equal(h.blocks[2].paragraph.rich_text[0].plain_text,"Nový obsah.");
+      assert.equal(h.blocks[2].paragraph.rich_text.map(item=>item.plain_text).join(""),"Nový obsah.");
+      if (race === "rich-supported") {
+        assert.equal(h.blocks[2].paragraph.rich_text[0].annotations.bold,true);
+        assert.equal(h.blocks[2].paragraph.rich_text[0].annotations.italic,true);
+        assert.equal(h.blocks[2].paragraph.rich_text[1].text.link.url,"https://psipedia.sk/atlas");
+        assert.deepEqual(h.blocks.slice(4).map(x=>x.id),["bullet-1","bullet-2","numbered-1"]);
+        const importBody = await loadWriter(h,vmModules,"convertBodyBlocks");
+        const restored = media.projectAdminShadowBody(importBody(h.blocks));
+        assert.ok(restored);
+        assert.deepEqual(restored, media.projectAdminShadowBody(after));
+      }
       assert.equal(props["SEO title"].rich_text[0].plain_text,"Nový SEO");
       assert.equal(props["Popis fotografie"].rich_text[0].plain_text,"Upravený popis.");
       if (replacing) {
@@ -1277,11 +1352,12 @@ test("outbound fixture sends verified same-shape body, SEO title, and stable pho
       const expected = {
         remote:/CONFLICT/, identity:/FIXTURE_PAIR_MISMATCH/, unsupported:/UNSUPPORTED_BLOCK_INSERT_DELETE/,
         receipt:/MAPPING_CONFLICT/, "replace-hosted":/HERO_IDENTITY_NOT_REVERSIBLE/,
-        marked:/PROJECTION_INCOMPLETE/, "inline-manifest":/PROJECTION_INCOMPLETE/,
+        "rich-partial":/BLOCK_READ_INCOMPLETE/, marked:/PROJECTION_INCOMPLETE/, "inline-manifest":/PROJECTION_INCOMPLETE/,
         "remote-manifest":/PROJECTION_INCOMPLETE/, "changed-hosted-id":/CONFLICT/,
         "missing-hosted-proof":/PROJECTION_INCOMPLETE/, "old-raw-receipt":/BASELINE_CONFLICT/,
         "changed-hosted-legacy-acked":/BASELINE_CONFLICT/, "mismatched-hosted-proof":/BASELINE_CONFLICT/,
         "foreign-url":/PROJECTION_INCOMPLETE/, "changed-old-object":/PRIOR_HERO_CHANGED/,
+        "scalar-conflict": /CONFLICT/, "short-perex": /PEREX_REVIEW_REQUIRED/,
       };
       await assert.rejects(work,expected[race],race);
       assert.equal(sqlite.prepare("SELECT content_hash FROM article_notion_sync").get().content_hash,receipt);

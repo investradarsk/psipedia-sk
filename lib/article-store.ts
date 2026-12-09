@@ -575,7 +575,17 @@ async function relatedTargetQaIssues(
   return issues;
 }
 
-function normalizeArticleSeoTitle(value?: string) { return value?.trim().slice(0, 180) ?? ""; }
+function normalizeArticleSeoTitle(value?: string) { return boundedArticleText(value, 180); }
+
+function boundedArticleText(value: string | undefined, limit: number) {
+  return value?.trim().slice(0, limit) ?? "";
+}
+
+const articleSeoTextLimits = { metaDescription: 320, focusKeyword: 160, ogTitle: 180, ogDescription: 320 } as const;
+
+function checkInlineArticleExcerptLength(excerpt: string) {
+  if (excerpt.length > 700) throw new Error("Krátky popis môže mať najviac 700 znakov.");
+}
 
 function normalizeManagedArticleIntro(payload: ManagedArticleInput) {
   const supplied = normalizeEditorialRichText(payload.introRichText);
@@ -759,14 +769,14 @@ async function normalizeInput(
     publishedAt,
     contentUpdatedAt,
     showUpdated: Boolean(payload.showUpdated),
-    socialCaption: typeof payload.socialCaption === "string" ? payload.socialCaption.trim().slice(0, 15000) : "",
+    socialCaption: typeof payload.socialCaption === "string" ? boundedArticleText(payload.socialCaption, 15000) : "",
     seoTitle: normalizeArticleSeoTitle(payload.seoTitle),
-    metaDescription: payload.metaDescription?.trim().slice(0, 320) ?? "",
+    metaDescription: boundedArticleText(payload.metaDescription, articleSeoTextLimits.metaDescription),
     canonicalUrl,
     noindex: Boolean(payload.noindex),
-    focusKeyword: payload.focusKeyword?.trim().slice(0, 160) ?? "",
-    ogTitle: payload.ogTitle?.trim().slice(0, 180) ?? "",
-    ogDescription: payload.ogDescription?.trim().slice(0, 320) ?? "",
+    focusKeyword: boundedArticleText(payload.focusKeyword, articleSeoTextLimits.focusKeyword),
+    ogTitle: boundedArticleText(payload.ogTitle, articleSeoTextLimits.ogTitle),
+    ogDescription: boundedArticleText(payload.ogDescription, articleSeoTextLimits.ogDescription),
     ogImageUrl,
     ogImageKey: payload.ogImageKey?.trim() || null,
     relatedBreedIds,
@@ -1347,7 +1357,7 @@ export async function updateManagedArticleInlineExcerpt(
     throw new Error("Neplatná verzia alebo popis článku.");
   }
   const excerpt = excerptInput.trim();
-  if (excerpt.length > 700) throw new Error("Krátky popis môže mať najviac 700 znakov.");
+  checkInlineArticleExcerptLength(excerpt);
   const database = requireD1Binding();
   await ensureArticleStore(database);
   const current = await database.prepare("SELECT id, status, updated_at FROM managed_articles WHERE id=? LIMIT 1")
@@ -1366,32 +1376,67 @@ export async function updateManagedArticleInlineExcerpt(
 }
 
 // Keep the narrow writer on the same bound database as ordinary Admin edits.
-async function updateManagedArticleFixtureSeoTitle(
-  database: D1Database, id: number, value: string, editor: string,
-  guard: { updatedAt: string; notionPageId: string; contentHash: string },
-  existing: ManagedArticle,
+type FixtureScalarGuard = {
+  notionPageId: string; contentHash: string;
+  group: import("./article-editorial-fixture-scalars.ts").ArticleEditorialFixtureScalar;
+  previousValue: string | number;
+};
+
+async function updateManagedArticleFixtureScalar(
+  database: D1Database, id: number, payload: ManagedArticleInput, editor: string,
+  guard: FixtureScalarGuard & { updatedAt: string }, existing: ManagedArticle,
 ) {
-  // Do not truncate silently: the read-back must be exactly the planned value.
-  const title = normalizeArticleSeoTitle(value);
-  if (title !== value || existing.id !== id || existing.status !== "draft" || existing.publishedAt !== null)
-    throw new ArticleUpdateConflictError();
+  const { group } = guard;
+  const { articleFixtureScalarColumn } = await import("./article-editorial-fixture-scalars.ts");
+  const column = articleFixtureScalarColumn(group);
+  if (existing.id !== id || existing.status !== "draft" || existing.publishedAt !== null ||
+      !Object.hasOwn(payload, group) || Object.keys(payload).length !== 1) throw new ArticleUpdateConflictError();
+
+  const candidate = payload[group];
+  let value: string | number;
+  if (group === "noindex") {
+    if (typeof candidate !== "boolean") throw new Error("NOTION_ARTICLE_FIXTURE_SCALAR_INVALID");
+    value = candidate ? 1 : 0;
+  } else {
+    if (typeof candidate !== "string" || candidate.includes("\0") || (group === "title" && !candidate))
+      throw new Error("NOTION_ARTICLE_FIXTURE_SCALAR_INVALID");
+    if (group === "excerpt") checkInlineArticleExcerptLength(candidate);
+    const normalized = group === "seoTitle" ? normalizeArticleSeoTitle(candidate)
+      : group === "title" || group === "excerpt" ? candidate.trim()
+      : boundedArticleText(candidate, group === "socialCaption" ? 15000 : articleSeoTextLimits[group]);
+    // Never truncate silently. A blank draft perex/SEO value is a real clear;
+    // a title remains required and cannot erase the separately stored slug.
+    if (candidate !== normalized) throw new Error("NOTION_ARTICLE_FIXTURE_SCALAR_INVALID");
+    value = normalized;
+  }
+
   const updatedAt = new Date(Math.max(Date.now(), Date.parse(guard.updatedAt) + 1)).toISOString();
-  await writeGuardedFixtureArticle(database, id, editor, guard, updatedAt, "seo_title = ?7", [title]);
-  return { ...existing, updatedAt, updatedBy: editor, seo: { ...existing.seo, title } };
+  await writeGuardedFixtureArticle(database, id, editor, guard, updatedAt, `${column} = ?7`,
+    [value], undefined, { column, value: guard.previousValue });
+  const next = { ...existing, updatedAt, updatedBy: editor };
+  if (group === "title" || group === "excerpt" || group === "socialCaption") return { ...next, [group]: String(value) };
+  const key = group === "seoTitle" ? "title" : group === "metaDescription" ? "description" : group;
+  return { ...next, seo: { ...existing.seo, [key]: group === "noindex" ? candidate : candidate || undefined } };
 }
 
 async function writeGuardedFixtureArticle(
   database: D1Database, id: number, editor: string,
   guard: { updatedAt: string; notionPageId: string; contentHash: string },
   updatedAt: string,
-  set: "seo_title = ?7" | "intro = ?7, intro_rich_text_json = ?8, blocks_json = ?9" | typeof fixtureHeroSet,
-  values: readonly (string | null)[],
+  set: import("./article-editorial-fixture-scalars.ts").ArticleEditorialFixtureScalarAssignment |
+    "intro = ?7, intro_rich_text_json = ?8, blocks_json = ?9" | typeof fixtureHeroSet,
+  values: readonly (string | number | null)[],
   heroPreimage?: { image: string | null; imageKey: string | null },
+  scalarPreimage?: {
+    column: ReturnType<typeof import("./article-editorial-fixture-scalars.ts").articleFixtureScalarColumn>;
+    value: string | number;
+  },
 ) {
   const result = await database.prepare(`
     UPDATE managed_articles SET ${set}, updated_at = ?1, updated_by = ?2
     WHERE id = ?3 AND updated_at = ?4 AND status = 'draft' AND published_at IS NULL
       ${heroPreimage ? 'AND image_url IS ?13 AND image_key IS ?14' : ''}
+      ${scalarPreimage ? `AND ${scalarPreimage.column} IS ?8` : ''}
       AND EXISTS (
         SELECT 1 FROM article_notion_sync
         WHERE article_id = ?3 AND notion_page_id = ?5 AND content_hash = ?6
@@ -1400,7 +1445,8 @@ async function writeGuardedFixtureArticle(
         SELECT 1 FROM article_notion_editorial_outbox WHERE article_id = ?3 OR notion_page_id = ?5
       )
   `).bind(updatedAt, editor, id, guard.updatedAt, guard.notionPageId, guard.contentHash, ...values,
-    ...(heroPreimage ? [heroPreimage.image, heroPreimage.imageKey] : [])).run();
+    ...(heroPreimage ? [heroPreimage.image, heroPreimage.imageKey] : []),
+    ...(scalarPreimage ? [scalarPreimage.value] : [])).run();
   if (!result.success || result.meta.changes !== 1) throw new ArticleUpdateConflictError();
 }
 
@@ -1469,7 +1515,7 @@ export async function updateManagedArticle(
     status?: "draft" | "scheduled" | "published";
     allowPastDueScheduledContentEdit?: boolean;
     keepEmptyContentUpdatedAt?: boolean;
-    fixtureSeoTitle?: { notionPageId: string; contentHash: string };
+    fixtureScalar?: FixtureScalarGuard;
     fixtureBody?: { notionPageId: string; contentHash: string; expectedDigest: string };
     fixtureHero?: FixtureHeroPrecondition;
   },
@@ -1479,24 +1525,23 @@ export async function updateManagedArticle(
   const existing = existingArticle ?? await getManagedArticleById(id);
   if (!existing) return null;
   if (schedulingPrecondition?.fixtureHero) {
-    if (schedulingPrecondition.status !== "draft" || schedulingPrecondition.fixtureBody || schedulingPrecondition.fixtureSeoTitle)
+    if (schedulingPrecondition.status !== "draft" || schedulingPrecondition.fixtureBody || schedulingPrecondition.fixtureScalar)
       throw new ArticleUpdateConflictError();
     return updateManagedArticleFixtureHero(database, id, payload, editorEmail, {
       updatedAt: schedulingPrecondition.updatedAt, ...schedulingPrecondition.fixtureHero,
     }, existing);
   }
   if (schedulingPrecondition?.fixtureBody) {
-    if (schedulingPrecondition.status !== "draft" || schedulingPrecondition.fixtureSeoTitle)
+    if (schedulingPrecondition.status !== "draft" || schedulingPrecondition.fixtureScalar)
       throw new ArticleUpdateConflictError();
     return updateManagedArticleFixtureBody(database, id, payload, editorEmail, {
       updatedAt: schedulingPrecondition.updatedAt, ...schedulingPrecondition.fixtureBody,
     }, existing);
   }
-  if (schedulingPrecondition?.fixtureSeoTitle) {
-    if (schedulingPrecondition.status !== "draft" || typeof payload.seoTitle !== "string" ||
-        Object.keys(payload).length !== 1) throw new ArticleUpdateConflictError();
-    return updateManagedArticleFixtureSeoTitle(database, id, payload.seoTitle, editorEmail, {
-      updatedAt: schedulingPrecondition.updatedAt, ...schedulingPrecondition.fixtureSeoTitle,
+  if (schedulingPrecondition?.fixtureScalar) {
+    if (schedulingPrecondition.status !== "draft") throw new ArticleUpdateConflictError();
+    return updateManagedArticleFixtureScalar(database, id, payload, editorEmail, {
+      updatedAt: schedulingPrecondition.updatedAt, ...schedulingPrecondition.fixtureScalar,
     }, existing);
   }
 

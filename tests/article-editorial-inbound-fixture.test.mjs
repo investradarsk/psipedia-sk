@@ -12,6 +12,7 @@ const { decodeArticleSeoReceipt } = await import("../lib/notion-article-seo-rece
 const bodyProof = await import("../lib/article-editorial-shadow-media.ts");
 const heroProof = await import("../lib/article-editorial-imported-hero.ts");
 const { notionArticleMainImageSource } = await import("../lib/notion-article-image-source.ts");
+const scalars = await import("../lib/article-editorial-fixture-scalars.ts");
 const editorial = await import("../lib/editorial-content.ts");
 const blockCodec = await import("../lib/article-blocks.ts");
 const publicGuard = await import("../lib/public-editorial-guard.ts");
@@ -56,21 +57,36 @@ function heroProps(fileId, signed = "initial", caption = "Nový popis", domain =
   };
 }
 
+const scalarCells = {
+  title: ["Názov", "title"], excerpt: ["Perex", "rich_text"], socialCaption: ["Popis na sociálne siete", "rich_text"],
+  seoTitle: ["SEO title", "rich_text"], metaDescription: ["Meta description", "rich_text"],
+  focusKeyword: ["Hlavné kľúčové slovo", "rich_text"], ogTitle: ["OG title", "rich_text"],
+  ogDescription: ["OG popis", "rich_text"], noindex: ["Noindex", "checkbox"],
+};
+function scalarCell(group, value) {
+  const [name, type] = scalarCells[group];
+  return { [name]: type === "checkbox" ? { type, checkbox: value } : { type, [type]: rich(value).rich_text } };
+}
+
 async function setup({ expected = "Notion SEO", d1Title = "Old SEO", race = "", body = false, remoteBody = draftBody,
   hero = false, targetFile = hostedFile, previousFile = formerFile, domain = host,
+  group = "seoTitle", previousScalar = "Baseline pre vybrané pole", canonicalBase = previousScalar, rawNotion,
 } = {}) {
   const sql = new DatabaseSync(":memory:");
   sql.exec(`CREATE TABLE managed_articles (
     id INTEGER PRIMARY KEY, slug TEXT, status TEXT, published_at TEXT, updated_at TEXT, updated_by TEXT,
     seo_title TEXT, meta_description TEXT, canonical_url TEXT, blocks_json TEXT, image_key TEXT, intro TEXT, intro_rich_text_json TEXT,
-    image_url TEXT, image_alt TEXT, image_caption TEXT, image_credit TEXT, image_credit_url TEXT, og_image_key TEXT, image_display TEXT
+    image_url TEXT, image_alt TEXT, image_caption TEXT, image_credit TEXT, image_credit_url TEXT, og_image_key TEXT, image_display TEXT,
+    title TEXT DEFAULT 'Pôvodný titul', excerpt TEXT DEFAULT 'Pôvodný perex článku', social_caption TEXT DEFAULT 'Pôvodná sociálna veta',
+    focus_keyword TEXT DEFAULT 'pôvodné slovo', og_title TEXT DEFAULT 'Pôvodný OG titul', og_description TEXT DEFAULT 'Pôvodný OG popis',
+    noindex INTEGER DEFAULT 0
   );
   CREATE TABLE relations (article_id INTEGER, breed_id INTEGER);
   INSERT INTO relations VALUES (123, 32);
   `);
   sql.exec(read("drizzle/0044_notion_article_sync.sql"));
   sql.exec(read("drizzle/0138_article_editorial_outbox.sql"));
-  sql.prepare("INSERT INTO managed_articles VALUES (?, 'draft', 'draft', NULL, ?, 'original', ?, 'other SEO', 'https://psipedia.sk/original', 'blocks', 'image', NULL, NULL, NULL, NULL, NULL, NULL, NULL, 'og-original', 'cover')").run(id, revision, d1Title);
+  sql.prepare("INSERT INTO managed_articles (id, slug, status, published_at, updated_at, updated_by, seo_title, meta_description, canonical_url, blocks_json, image_key, intro, intro_rich_text_json, image_url, image_alt, image_caption, image_credit, image_credit_url, og_image_key, image_display) VALUES (?, 'draft', 'draft', NULL, ?, 'original', ?, 'other SEO', 'https://psipedia.sk/original', 'blocks', 'image', NULL, NULL, NULL, NULL, NULL, NULL, NULL, 'og-original', 'cover')").run(id, revision, d1Title);
   if (body) sql.prepare("UPDATE managed_articles SET intro=?, blocks_json=?").run(oldBody.intro, JSON.stringify(oldBody.blocks));
   const objects = new Map(), downloads = [], uploads = [];
   const bucket = {
@@ -95,7 +111,10 @@ async function setup({ expected = "Notion SEO", d1Title = "Old SEO", race = "", 
     imageAlt: previousFile ? "Starý alt" : null, imageCaption: previousFile ? "Starý popis" : null,
     imageCredit: null, imageCreditUrl: null,
   }, objects.get(oldKey)) : undefined;
+  const scalarColumn = scalars.articleFixtureScalarColumn(group);
+  if (group !== "seoTitle") sql.prepare(`UPDATE managed_articles SET ${scalarColumn}=?`).run(previousScalar);
   const old = await projection.digestArticleEditorialValues({ seoTitle: d1Title || null,
+    ...(group !== "seoTitle" ? scalars.projectArticleFixtureScalarRow(group, canonicalBase) : {}),
     ...(body ? projection.projectAdminArticleEditorialValues({}, { body: bodyProof.projectAdminShadowBody(oldBody) }) : {}),
     ...(hero ? projection.projectAdminArticleEditorialValues({}, { hero: initialHero }) : {}),
   });
@@ -104,7 +123,7 @@ async function setup({ expected = "Notion SEO", d1Title = "Old SEO", race = "", 
   sql.prepare("INSERT INTO article_notion_sync VALUES (?, ?, 'notion-clock', ?, 'ack', 'created', 'row-clock')").run(pageId, id, hash);
   const notionPage = { id: pageId, last_edited_time: "remote-revision", parent: { type: "data_source_id", data_source_id: dataSource },
     properties: { "Psipedia ID": rich(String(id)), Slug: rich("draft"), Stav: { type: "select", select: { name: "Draft" } },
-      "Dátum publikácie": { type: "date", date: null }, "URL Psipedia": { type: "url", url: null }, "SEO title": rich(expected), ...(hero ? heroProps(targetFile, "initial", "Nový popis", domain) : {}) } };
+      "Dátum publikácie": { type: "date", date: null }, "URL Psipedia": { type: "url", url: null }, ...(rawNotion !== undefined ? rawNotion : scalarCell(group, expected)), ...(hero ? heroProps(targetFile, "initial", "Nový popis", domain) : {}) } };
   const writes = [];
   const db = { prepare(query) {
     return { bind(...args) {
@@ -118,6 +137,7 @@ async function setup({ expected = "Notion SEO", d1Title = "Old SEO", race = "", 
             if (race === "admin-version") sql.exec("UPDATE managed_articles SET updated_at='other-editor'");
             if (race === "outbox") sql.prepare("INSERT INTO article_notion_editorial_outbox VALUES (?, ?, ?, ?, '{}', NULL, NULL, 'created', 'updated')").run(pageId, id, revision, hash);
             if (race === "published") sql.exec("UPDATE managed_articles SET published_at='now'");
+            if (race === "scalar-race") sql.prepare(`UPDATE managed_articles SET ${scalarColumn}=?`).run("súbežná úprava");
             if (race === "hero-pointer-cas") sql.exec("UPDATE managed_articles SET image_url=NULL, image_key=NULL");
           }
           const result = statement.run(...params);
@@ -146,9 +166,9 @@ async function setup({ expected = "Notion SEO", d1Title = "Old SEO", race = "", 
   const take = (source, begin, end) => source.slice(source.indexOf(begin), source.indexOf(end, source.indexOf(begin)));
   const replaceImports = source => source.replace(/await import\("([^"]+)"\)/g, 'deps["$1"]');
   const deps = { "./article-editorial-shadow-media.ts": bodyProof, "./article-editorial-projection.ts": projection,
-    "./article-editorial-imported-hero.ts": heroProof };
+    "./article-editorial-imported-hero.ts": heroProof, "./article-editorial-fixture-scalars.ts": scalars };
   const normalize = take(store, "function normalizeArticleSeoTitle(", "async function normalizeInput(");
-  const section = replaceImports(normalize + take(store, "async function updateManagedArticleFixtureSeoTitle(", "\n/**\n * Calendar-only scheduling adapter"))
+  const section = replaceImports(normalize + take(store, "type FixtureScalarGuard = ", "\n/**\n * Calendar-only scheduling adapter"))
     .replace("export async function updateManagedArticle", "async function updateManagedArticle");
   const normalizeArgs = { ...editorial, ...blockCodec, hasCompletePublicPhotoCredit: publicGuard.hasCompletePublicPhotoCredit };
   const updateManagedArticle = new Function("requireD1Binding", "ensureArticleStore", "ArticleUpdateConflictError",
@@ -201,12 +221,15 @@ async function setup({ expected = "Notion SEO", d1Title = "Old SEO", race = "", 
     requests++;
     if (race === "remote" && requests === 1 || race === "hero-pre-page" && requests === 2)
       return { ...notionPage, last_edited_time: "changed" };
+    if (race === "scalar-source-race" && requests === 1) return { ...notionPage, properties: {
+      ...notionPage.properties, ...scalarCell(group, "vzdialená súbežná zmena"),
+    } };
     return hero ? { ...notionPage, properties: { ...notionPage.properties,
       ...heroProps(targetFile, String(requests), race === "hero-post-page" && requests === 3 ? "Iná zmena popisu" : "Nový popis", domain),
     } } : notionPage;
   }, decodeArticleSeoReceipt, updateManagedArticle, "notion-sync@psipedia.sk", ...Object.values(converterArgs));
   return { row, mapping, writes, sql, objects, uploads, downloads, notionPage,
-    sync: (fixture = { pair, group: hero ? "hero" : body ? "body" : "seoTitle" }) =>
+    sync: (fixture = { pair, group: hero ? "hero" : body ? "body" : group }) =>
     sync(db, { NOTION_ARTICLES_DATA_SOURCE_ID: dataSource, ...(hero ? { BUCKET: bucket } : {}) }, notionPage, undefined, undefined, fixture),
     legacy: () => sync(db, { NOTION_ARTICLES_DATA_SOURCE_ID: dataSource }, notionPage) };
 }
@@ -282,9 +305,23 @@ for (const race of ["mapping", "admin-version", "outbox", "published", "body-pre
   });
 }
 
+test("inbound paragraphs preserve supported bold and italic in stored Admin JSON", async () => {
+  const remoteBody = [draftBody[0], notionBlock("formatted", "paragraph", "Formátovaný odsek", { bold: true, italic: true })];
+  const f = await setup({ body: true, remoteBody });
+  assert.equal(await f.sync(), "updated");
+  const block = JSON.parse(f.row().blocks_json)[0];
+  const text = block.richText.content[0].content[0];
+  assert.equal(text.text, "Formátovaný odsek");
+  assert.deepEqual(text.marks.map(mark => mark.type).sort(), ["bold", "italic"]);
+  const expected = await projection.digestArticleEditorialValues(projection.projectNotionArticleEditorialValues({}, {
+    body: bodyProof.projectNotionShadowBody({ blocks: remoteBody, complete: true }),
+  }));
+  assert.equal(decodeArticleSeoReceipt(f.mapping().content_hash).agreedEditorial.body, expected.body);
+});
+
 test("unrepresented body structures and malformed persisted JSON fail before writing", async () => {
   for (const remoteBody of [
-    [draftBody[0], notionBlock("bold", "paragraph", "Formátovaný odsek", { bold: true })],
+    [draftBody[0], notionBlock("underline", "paragraph", "Nepodporovaný odsek", { underline: true })],
     [draftBody[0], { id: "asset", type: "image", has_children: false, image: { type: "external", external: { url: "https://example.com/image.jpg" } } }],
   ]) {
     const f = await setup({ body: true, remoteBody });
@@ -360,4 +397,68 @@ test("untrusted initial host and old R2 provenance fail closed", async () => {
   missingHead.objects.delete(oldKey);
   await assert.rejects(missingHead.sync(), /HERO_ADMIN_UNREPRESENTABLE/);
   assert.deepEqual(missingHead.writes, []);
+});
+
+
+for (const group of ["title", "excerpt", "socialCaption", "metaDescription", "focusKeyword", "ogTitle", "ogDescription", "noindex"]) {
+  test("transfers only the independently changed scalar: " + group, async () => {
+    const noindex = group === "noindex";
+    const expected = noindex ? false : "Úplne nová kontrolná hodnota";
+    const previousScalar = noindex ? 1 : "Pôvodná kontrolná hodnota";
+    const f = await setup({ group, expected, previousScalar });
+    const before = f.row();
+    assert.equal(await f.sync(), "updated");
+    const column = scalars.articleFixtureScalarColumn(group);
+    const after = f.row();
+    assert.equal(after[column], noindex ? 0 : expected);
+    for (const key of Object.keys(before).filter(key => ![column, "updated_at", "updated_by"].includes(key))) {
+      assert.equal(after[key], before[key], key);
+    }
+    const verified = await projection.digestArticleEditorialValues({ [group]: expected });
+    assert.equal(decodeArticleSeoReceipt(f.mapping().content_hash).agreedEditorial[group], verified[group]);
+    assert.equal(await f.sync(), "unchanged");
+    assert.equal(f.writes.length, 2);
+  });
+}
+
+test("a draft perex, OG text and meta description can be explicitly cleared", async () => {
+  for (const group of ["excerpt", "ogDescription", "metaDescription"]) {
+    const f = await setup({ group, expected: "" });
+    assert.equal(await f.sync(), "updated");
+    assert.equal(f.row()[scalars.articleFixtureScalarColumn(group)], "");
+    assert.equal(decodeArticleSeoReceipt(f.mapping().content_hash).agreedEditorial[group], null);
+  }
+});
+
+test("cannot erase the required title or truncate a requested field", async () => {
+  for (const [group, expected] of [["title", ""], ["excerpt", "A".repeat(701)], ["ogTitle", "A".repeat(181)]]) {
+    const f = await setup({ group, expected });
+    await assert.rejects(f.sync(), /SCALAR_INVALID|najviac 700/);
+    assert.deepEqual(f.writes, []);
+  }
+});
+
+test("missing and partial Notion fields, malformed checkbox cells and unilateral conflicts are never clears", async () => {
+  for (const config of [
+    { group: "excerpt", rawNotion: {} },
+    { group: "excerpt", rawNotion: { Perex: { type: "rich_text", rich_text: [], has_more: true } } },
+    { group: "metaDescription", rawNotion: { "Meta description": { type: "url", url: null } } },
+    { group: "noindex", previousScalar: 2, canonicalBase: 1, expected: false },
+    { group: "noindex", previousScalar: 1, rawNotion: { Noindex: { type: "checkbox", checkbox: 0 } } },
+    { group: "title", previousScalar: "Paralelný nový titul", canonicalBase: "Pôvodný spoločný titul" },
+  ]) {
+    const f = await setup(config);
+    await assert.rejects(f.sync(), /REVIEW_REQUIRED/);
+    assert.deepEqual(f.writes, []);
+  }
+});
+
+test("store closes a same-revision scalar race and fresh Notion re-reading closes a source race", async () => {
+  const target = await setup({ group: "metaDescription", race: "scalar-race" });
+  await assert.rejects(target.sync(), /CAS_CONFLICT/);
+  assert.equal(target.row().meta_description, "súbežná úprava");
+  assert.ok(target.writes.every(([sql]) => !sql.includes("UPDATE article_notion_sync")));
+  const source = await setup({ group: "ogTitle", race: "scalar-source-race" });
+  await assert.rejects(source.sync(), /PREIMAGE_CHANGED/);
+  assert.deepEqual(source.writes, []);
 });

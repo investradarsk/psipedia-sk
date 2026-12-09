@@ -112,15 +112,23 @@ export function projectNotionArticleEditorialValues(
 }
 
 export function projectAdminArticleEditorialValues(
-  article: RecordValue, verified: VerifiedProjections = {},
+  article: RecordValue, verified: VerifiedProjections & { storedAdminScalars?: boolean } = {},
 ): Values {
   const result: Values = {};
   for (const [group, key] of [["title", "title"], ["excerpt", "excerpt"], ["socialCaption", "socialCaption"]] as const) {
-    if (Object.hasOwn(article, key)) put(result, group, cleanText(article[key]));
+    // The full persisted DTO elides known nullable text cells. A partial
+    // projection must continue to distinguish omitted cells from clears.
+    if (group === "socialCaption" && verified.storedAdminScalars && article[key] === undefined)
+      put(result, group, null);
+    else if (Object.hasOwn(article, key)) put(result, group, cleanText(article[key]));
   }
   const seo = record(article.seo);
-  if (seo) for (const [group, key] of Object.entries(seoCells)) {
-    if (!Object.hasOwn(seo, key)) continue;
+  if (seo || (verified.storedAdminScalars && article.seo === undefined)) for (const [group, key] of Object.entries(seoCells)) {
+    if (verified.storedAdminScalars && group !== "noindex" && seo?.[key] === undefined) {
+      put(result, group as ArticleEditorialGroup, null);
+      continue;
+    }
+    if (!seo || !Object.hasOwn(seo, key)) continue;
     const value = seo[key];
     put(result, group as ArticleEditorialGroup,
       group === "noindex" ? typeof value === "boolean" ? value : undefined : cleanText(value));

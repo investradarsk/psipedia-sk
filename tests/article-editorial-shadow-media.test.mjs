@@ -14,7 +14,7 @@ import {
 const exports = {};
 const source = readFileSync(new URL("../lib/notion-article-content-plan.ts",import.meta.url), "utf8");
 runInNewContext(ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS}}).outputText,{
-  exports, require(name) {
+  exports, URL, require(name) {
     if(name === "./notion-article-seo-properties") return seo;
     throw Error("Unexpected production codec dependency: " + name);
   },
@@ -37,7 +37,10 @@ function fromWriter(article) {
   const actual = expected.map(({payload},index) => ({
     ...payload, id:"notion-" + index, has_children:false, archived:false, in_trash:false,
     [payload.type]: { color:"default", ...payload[payload.type],
-      rich_text:payload[payload.type].rich_text.flatMap(item => rich(item.text.content)) },
+      rich_text:payload[payload.type].rich_text.map(item => ({
+        ...item, plain_text:item.text.content, href:item.text.link?.url ?? null,
+        annotations:{...marks,...item.annotations},
+      })) },
   }));
   verifyArticleFirstCopyBody(expected,actual);
   return { complete:true,blocks:actual };
@@ -89,7 +92,7 @@ test("unsupported body, incomplete pages, ignored editorial sections and formatt
     page => page.blocks[1].heading_2.is_toggleable = true,
     page => page.blocks[2].paragraph.color = "yellow_background",
     page => page.blocks[2].paragraph.rich_text = rich("Pes\u00a0odpočíva."),
-    page => page.blocks[2].paragraph.rich_text[0].annotations.bold = true,
+    page => page.blocks[2].paragraph.rich_text[0].annotations.underline = true,
     page => page.blocks[2].has_children = true,
     page => page.blocks.push(page.blocks[0]),
     page => page.blocks[1].heading_2.rich_text = rich("Redakčné poznámky"),
@@ -116,6 +119,40 @@ test("unsupported body, incomplete pages, ignored editorial sections and formatt
     change(d1);
     assert.equal(projectAdminShadowBody(d1),undefined);
   }
+});
+test("native writer and readback preserve bold, italic, literal canonical links, and flat list order", async () => {
+  const d1 = admin();
+  const link = "https://psipedia.sk/atlas";
+  const richDoc = content => ({ type:"doc",version:1,content:[{type:"paragraph",content}] });
+  d1.introRichText = richDoc([{type:"text",text:d1.intro,marks:[{type:"bold"}]}]);
+  d1.blocks[1].richText = richDoc([
+    {type:"text",text:"Pes ",marks:[{type:"italic"}]},
+    {type:"text",text:"odpočíva.",marks:[{type:"bold"},{type:"italic"},{type:"link",href:link}]},
+  ]);
+  d1.blocks.push({id:"bullets",type:"bullet-list",items:["Prvá položka","Druhá položka"]},
+    {id:"ordered",type:"numbered-list",items:["Jeden","Dva"]});
+  const provider = fromWriter(d1);
+  const local = projectAdminShadowBody(d1);
+  assert.ok(local);
+  assert.equal(await digest("body",local),await digest("body",projectNotionShadowBody(provider)));
+  const paragraph = provider.blocks[2].paragraph.rich_text;
+  const split = paragraph.pop();
+  paragraph.push(...["odpo","číva."].map(part => ({
+    ...split,plain_text:part,text:{...split.text,content:part},
+  })));
+  assert.equal(await digest("body",local),await digest("body",projectNotionShadowBody(provider)));
+  paragraph[1].text.link = { url: "https://psipedia.sk/plemena" };
+  paragraph[1].href = paragraph[1].text.link.url;
+  assert.notEqual(await digest("body",local),await digest("body",projectNotionShadowBody(provider)));
+
+  const markedList = fromWriter(d1);
+  markedList.blocks[4].bulleted_list_item.rich_text[0].annotations.italic = true;
+  assert.equal(projectNotionShadowBody(markedList),undefined);
+  const nested = fromWriter(d1);
+  nested.blocks[4].has_children = true;
+  assert.equal(projectNotionShadowBody(nested),undefined);
+  d1.blocks.push({id:"another-ordered",type:"numbered-list",items:["Strata hranice"]});
+  assert.equal(projectAdminShadowBody(d1),undefined);
 });
 test("hosted hero and D1/R2 copy share verified asset identity despite rotating signed URLs", async () => {
   const n = projectNotionShadowHero(notionHero()), a = await projectAdminShadowHero(adminHero(),await provenance());
