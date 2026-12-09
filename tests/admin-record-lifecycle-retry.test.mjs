@@ -68,7 +68,7 @@ test("5-minute reconciler leases only existing owner-confirmed tombstones, not a
     const result=await runRecordLifecycleRetrySweep({
       database:f.db,bindings:{},now:latest,
       apply:async (_db,_bindings,kind,id,owner,localOnly,expected)=>{
-        calls.push({kind,id,owner,localOnly,expected});
+        calls.push({kind,id,owner,localOnly,expected:{...expected}});
         return {state:"COMPLETE",id,notionTrash:"confirmed",media:{removed:0,preserved:0}};
       },
     });
@@ -119,5 +119,21 @@ test("existing cron retries V4 remote trash only while the global switch is enab
   assert.equal(off.claimed,0);
   const on=await runRecordLifecycleRetrySweep({database:f.db,bindings:{NOTION_PROFILE_V4_ENABLED:"true"},now:latest,apply});
   assert.equal(on.claimed,1);
+ }finally{f.sqlite.close();}
+});
+
+test("profile-only resume does not advance any article tombstone",async()=>{
+ const f=fixture();
+ try{
+  f.sqlite.prepare("INSERT INTO admin_record_tombstones SELECT 'articles',3,'article','Article','articles',created_by,updated_at,state,error_code,attempts,notion_targets_json,record_external_key FROM admin_record_tombstones WHERE kind='directory'").run();
+  const claimed=[];
+  const apply=async(_db,_bindings,kind,id)=>{
+    claimed.push(kind);
+    return {state:"COMPLETE",id,notionTrash:"confirmed",media:{removed:0,preserved:0}};
+  };
+  const out=await runRecordLifecycleRetrySweep({database:f.db,bindings:{NOTION_PROFILE_V4_ENABLED:"true",NOTION_ARTICLE_SYNC_ENABLED:"false"},now:latest,apply});
+  assert.equal(out.completed,1);
+  assert.deepEqual(claimed,["directory"]);
+  assert.equal(f.sqlite.prepare("SELECT attempts FROM admin_record_tombstones WHERE kind='articles'").get().attempts,0);
  }finally{f.sqlite.close();}
 });

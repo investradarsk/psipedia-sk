@@ -160,10 +160,8 @@ export async function auditConfigurationContract(root = defaultRoot) {
   ]) {
     assert.equal(wrangler.vars?.[name], "true", `Services V3 release flag ${name} must survive Wrangler deploys`);
   }
-  // Owner explicitly approved final Services V3 activation on 2026-10-22;
-  // canonical Wrangler vars prevent silent reversion on future deployments.
+  // Keep the prepared V3 gates, but the owner resumed only profile sync.
   for (const name of [
-    "SERVICE_CATALOG_NOTION_AUTO_ENABLED",
     "SERVICE_CATALOG_NOTION_AUTO_PAGE_CREATES_ENABLED",
     "SERVICE_CATALOG_PUBLIC_FILTERS_ENABLED",
   ]) {
@@ -171,7 +169,11 @@ export async function auditConfigurationContract(root = defaultRoot) {
   }
   assert.equal("NOTION_API_TOKEN" in (wrangler.vars ?? {}), false, "Notion API token must remain a Cloudflare secret");
 
-  assert.equal(wrangler.vars?.NOTION_ARTICLE_SYNC_ENABLED, "true", "production Notion article sync must stay enabled in wrangler.jsonc");
+  assert.equal(wrangler.vars?.NOTION_MIGRATION_PAUSED, "false", "the approved profile-only resume must enable the shared inbox");
+  assert.equal(wrangler.vars?.NOTION_PROFILE_V4_ENABLED, "true", "V4 profiles must remain enabled");
+  assert.equal(wrangler.vars?.NOTION_WEBHOOK_INBOX_ENABLED, "true", "the signed receipt inbox must remain enabled");
+  assert.equal(wrangler.vars?.NOTION_ARTICLE_SYNC_ENABLED, "false", "articles remain excluded from the profile-only resume");
+  assert.equal(wrangler.vars?.SERVICE_CATALOG_NOTION_AUTO_ENABLED, "false", "the separate catalog automation remains excluded from the profile-only resume");
   assert.equal(
     wrangler.vars?.NOTION_ARTICLES_DATA_SOURCE_ID,
     "ae042534-c878-427e-bc76-ef587a8c61cf",

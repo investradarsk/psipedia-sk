@@ -71,7 +71,13 @@ test("minute writer is fenced before claim, while both independent Facebook sche
   assert.match(worker,/try \{\s*const summary=await runFacebookImagePublishSweep/);
   assert.match(worker,/if \(controller\.cron === "\*\/5 \* \* \* \*" && pushTaskEnabled\(env\.NOTION_FACEBOOK_IMAGES_SYNC_ENABLED\)\) \{/);
   assert.match(worker,/active: !migrationPaused && pushTaskEnabled\(env\.NOTION_ARTICLE_SYNC_ENABLED\)/);
-  assert.match(read("wrangler.jsonc"),/"NOTION_MIGRATION_PAUSED": "true"/);
+  const vars = JSON.parse(read("wrangler.jsonc")).vars;
+  assert.equal(vars.NOTION_MIGRATION_PAUSED, "false");
+  assert.equal(vars.NOTION_PROFILE_V4_ENABLED, "true");
+  assert.equal(vars.NOTION_WEBHOOK_INBOX_ENABLED, "true");
+  assert.equal(vars.NOTION_WEBHOOK_SYNC_ENABLED, "true");
+  assert.equal(vars.NOTION_ARTICLE_SYNC_ENABLED, "false");
+  assert.equal(vars.SERVICE_CATALOG_NOTION_AUTO_ENABLED, "false");
 });
 
 test("paused legacy service catalog has no query or remote action", async () => {

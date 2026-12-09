@@ -75,7 +75,7 @@ export async function POST(request: Request) {
       const result = await dispatchNotionPageChange(data, bindings);
       // Without the durable inbox, a deferred targeted event must be retried
       // by Notion; returning HTTP 200 would permanently lose its field edit.
-      if (result === "not-configured" || result === "deferred")
+      if (result === "not-configured" || result === "deferred" || result === "article-paused")
         return new Response(null, { status: 503 });
       return Response.json({ received: true, result }, { status: 200 });
     } catch {
