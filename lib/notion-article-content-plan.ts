@@ -1,3 +1,4 @@
+import type { EditorialAuthorPair } from "./article-editorial-fixture-author.ts";
 /**
  * Conservative article editor -> Notion adapter. It NEVER silently truncates,
  * drops, or reinterprets a block; incompatible structural edits fail closed.
@@ -17,7 +18,7 @@ export type EditorialArticle = {
   noindex?: boolean;
   takeaway?: string;
   topicNames?: string[];
-  ogTitle?: string; ogDescription?: string; image?: string | null; canonicalUrl?: string | null; ogImageUrl?: string | null;
+  ogTitle?: string; ogDescription?: string; image?: string | null; canonicalUrl?: string | null; ogImageUrl?: string | null; fixtureAuthor?: EditorialAuthorPair;
   imageCaption?: string | null; contentUpdatedAt?: string | null; showUpdated?: boolean;
   imageAlt?: string | null; imageCredit?: string | null; imageCreditUrl?: string | null;
 };
@@ -297,7 +298,7 @@ export function editorialInsertionIds(plan:EditorialStructure,result:RemoteArtic
   if(ids.some(id=>typeof id!=="string"||!id||original.has(id))||new Set(ids).size!==ids.length)fail("NOTION_EDITORIAL_APPEND_UNCERTAIN");
   return ids;
 }
-type EditorialPropertyType = "title" | "rich_text" | "url" | "multi_select" | "files" | "date" | "checkbox";
+type EditorialPropertyType = "title" | "rich_text" | "url" | "multi_select" | "files" | "date" | "checkbox" | "number";
 function isEditorialIsoDay(value: unknown): value is string {
   if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
   const date = new Date(value + "T00:00:00.000Z");
@@ -327,6 +328,12 @@ export function notionEditorialPropertyText(rawValue: unknown, type: EditorialPr
     const names=raw.multi_select.map(item=>object(item).name);
     if(names.some(name=>typeof name!=="string"||!name.trim())||new Set(names).size!==names.length)fail("NOTION_ARTICLE_PROPERTY_INCOMPLETE");
     return JSON.stringify((names as string[]).sort());
+  }
+  if (type === "number") {
+    if (raw.number === null) return "";
+    if (typeof raw.number !== "number" || !Number.isSafeInteger(raw.number) || raw.number < 1)
+      fail("NOTION_ARTICLE_PROPERTY_INCOMPLETE");
+    return String(raw.number);
   }
   if (type === "checkbox") {
     if (typeof raw.checkbox !== "boolean") fail("NOTION_ARTICLE_PROPERTY_INCOMPLETE");
@@ -437,6 +444,11 @@ export function buildNotionEditorialPlan(args: {
   }
   if (args.scope?.properties.includes("To najdôležitejšie") && typeof article.takeaway === "string")
     fields.push(["To najdôležitejšie", "rich_text", article.takeaway]);
+  if (article.fixtureAuthor && args.scope?.properties.includes("Autor profil ID") &&
+      args.scope.properties.includes("Redakčný autor")) {
+    fields.push(["Autor profil ID", "number", article.fixtureAuthor.profileId?.toString() ?? ""],
+      ["Redakčný autor", "rich_text", article.fixtureAuthor.byline]);
+  }
   const permitSeo = (key: ArticleNotionSeoKey) =>
     args.seoFields === undefined || args.seoFields.includes(key);
   // Normally the independent SEO writer owns the checkbox. Explicit scope
@@ -478,6 +490,7 @@ export function buildNotionEditorialPlan(args: {
     propertyBefore[name] = before;
     propertyAfter[name] = value;
     if (before !== value) properties[name] = type === "date" ? { date: value ? { start: value } : null }
+      : type === "number" ? { number: value ? Number(value) : null }
       : type === "checkbox" ? { checkbox: value === "true" }
       : type === "files" ? {files:[]} : type === "multi_select" ? {multi_select:(JSON.parse(value) as string[]).map(name=>({name}))} : type === "url" ? { url: value || null } : {
       [type]: notionText(value),

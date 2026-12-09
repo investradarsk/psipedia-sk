@@ -10,6 +10,7 @@ register(new URL("./admin-events-loader.mjs", import.meta.url));
 const receipt = await import("../lib/article-editorial-receipt-cas.ts");
 const { decodeArticleSeoReceipt } = await import("../lib/notion-article-seo-receipt.ts");
 const bodyProof = await import("../lib/article-editorial-shadow-media.ts");
+const authorProof = await import("../lib/article-editorial-fixture-author.ts");
 const ogProof = await import("../lib/article-editorial-fixture-og.ts");
 const heroProof = await import("../lib/article-editorial-imported-hero.ts");
 const { notionArticleMainImageSource } = await import("../lib/notion-article-image-source.ts");
@@ -108,6 +109,7 @@ async function setup({ expected = "Notion SEO", d1Title = "Old SEO", race = "", 
   takeaway = false, takeawayText = "Nové stručné zhrnutie", rawTakeaway,
   previousTakeaway = "Pôvodné stručné zhrnutie", previousTakeawayRich = null,
   topics = false, targetTopicLabels = [topicLabels[2], topicLabels[1]], rawTopics, previousTopics = [1, 2], inactiveTopics = [],
+  author = false, targetAuthorId = 2, targetByline = "Nová autorka",
   ogImage = false, ogUrl = siteOg(ogNewKey), previousOgKey = ogOldKey, rawOg, previousOgUrl, invalidOgHead,
 } = {}) {
   const sql = new DatabaseSync(":memory:");
@@ -118,7 +120,7 @@ async function setup({ expected = "Notion SEO", d1Title = "Old SEO", race = "", 
     title TEXT DEFAULT 'Pôvodný titul', excerpt TEXT DEFAULT 'Pôvodný perex článku', social_caption TEXT DEFAULT 'Pôvodná sociálna veta',
     focus_keyword TEXT DEFAULT 'pôvodné slovo', og_title TEXT DEFAULT 'Pôvodný OG titul', og_description TEXT DEFAULT 'Pôvodný OG popis',
     noindex INTEGER DEFAULT 0, content_updated_at TEXT, show_updated_label INTEGER DEFAULT 0,
-    takeaway TEXT DEFAULT '', takeaway_rich_text_json TEXT
+    takeaway TEXT DEFAULT '', takeaway_rich_text_json TEXT, author TEXT, author_profile_id INTEGER
   );
   CREATE TABLE relations (article_id INTEGER, breed_id INTEGER);
   INSERT INTO relations VALUES (123, 32);
@@ -192,7 +194,14 @@ async function setup({ expected = "Notion SEO", d1Title = "Old SEO", race = "", 
       }
     }
   }
+  const oldAuthor = { profileId:1, byline:"Prvý autor" };
+  if (author) {
+    sql.exec(`CREATE TABLE editorial_author_profiles (id INTEGER PRIMARY KEY, display_name TEXT NOT NULL,is_active INTEGER NOT NULL);
+      INSERT INTO editorial_author_profiles VALUES (1,'Prvý autor',1),(2,'Nová autorka',1);
+      UPDATE managed_articles SET author='Prvý autor', author_profile_id=1;`);
+  }
   const old = await projection.digestArticleEditorialValues({ seoTitle: d1Title || null,
+    ...(author ? { author:oldAuthor } : {}),
     ...(ogImage ? projection.projectAdminArticleEditorialValues({}, { ogImage: initialOg }) : {}),
     ...(topics ? { topics: previousTopics.map(i => topicLabels[i - 1]).sort() } : {}),
     ...(takeaway ? { takeaway: previousTakeaway || null } : {}),
@@ -209,7 +218,11 @@ async function setup({ expected = "Notion SEO", d1Title = "Old SEO", race = "", 
   const notionPage = { id: pageId, last_edited_time: "remote-revision", parent: { type: "data_source_id", data_source_id: dataSource },
     properties: { "Psipedia ID": rich(String(id)), Slug: rich("draft"), Stav: { type: "select", select: { name: "Draft" } },
       "Dátum publikácie": { type: "date", date: null }, "URL Psipedia": { type: "url", url: null }, ...(rawNotion !== undefined ? rawNotion : scalarCell(group, expected)),
-      ...(label ? rawLabel ?? labelCells(labelDay, labelShow) : {}), ...(takeaway ? rawTakeaway ?? takeawayCell(takeawayText) : {}), ...(topics ? rawTopics ?? topicsCell(targetTopicLabels) : {}), ...(ogImage ? rawOg ?? ogCell(ogUrl) : {}), ...(hero ? heroProps(targetFile, "initial", "Nový popis", domain) : {}) } };
+      ...(label ? rawLabel ?? labelCells(labelDay, labelShow) : {}), ...(takeaway ? rawTakeaway ?? takeawayCell(takeawayText) : {}), ...(topics ? rawTopics ?? topicsCell(targetTopicLabels) : {}), ...(author ? {
+        "Autor profil ID":{ type:"number", number:targetAuthorId },
+        "Redakčný autor":{ type:"rich_text", rich_text: targetByline ? [{type:"text",plain_text:targetByline,text:{content:targetByline}}] : [] },
+        Autor:{ type:"people", people:[{ id:"unchanged" }] },
+      } : {}), ...(ogImage ? rawOg ?? ogCell(ogUrl) : {}), ...(hero ? heroProps(targetFile, "initial", "Nový popis", domain) : {}) } };
   const writes = [];
   let insideBatch = false;
   const db = { async batch(statements) {
@@ -247,6 +260,8 @@ async function setup({ expected = "Notion SEO", d1Title = "Old SEO", race = "", 
             if (race === "published") sql.exec("UPDATE managed_articles SET published_at='now'");
             if (race === "takeaway-target-text") sql.exec("UPDATE managed_articles SET takeaway='rád prepisuje'");
             if (race === "takeaway-target-rich") sql.exec("UPDATE managed_articles SET takeaway_rich_text_json='{}'");
+            if (race === "author-rename") sql.exec("UPDATE editorial_author_profiles SET display_name='Zmenené meno' WHERE id=2");
+            if (race === "author-admin-race") sql.exec("UPDATE managed_articles SET author='Iný autor'");
             if (race === "og-pointer-url") sql.exec("UPDATE managed_articles SET og_image_url=NULL");
             if (race === "og-pointer-key") sql.exec("UPDATE managed_articles SET og_image_key=NULL");
             if (race === "label-target-date") sql.exec("UPDATE managed_articles SET content_updated_at=NULL");
@@ -289,7 +304,7 @@ async function setup({ expected = "Notion SEO", d1Title = "Old SEO", race = "", 
   const replaceImports = source => source.replace(/await import\("([^"]+)"\)/g, 'deps["$1"]');
   const deps = { "./article-editorial-shadow-media.ts": bodyProof, "./article-editorial-projection.ts": projection,
     "./article-editorial-imported-hero.ts": heroProof, "./article-editorial-fixture-scalars.ts": scalars, "./article-editorial-fixture-topics.ts": topicFixture,
-    "./seo-canonical-url.ts": canonicalProof, "./article-editorial-fixture-og.ts": ogProof };
+    "./seo-canonical-url.ts": canonicalProof, "./article-editorial-fixture-og.ts": ogProof, "./article-editorial-fixture-author.ts": authorProof };
   const normalize = take(store, "function normalizeArticleSeoTitle(", "async function normalizeInput(");
   const section = replaceImports(normalize + take(store, "type FixtureScalarGuard = ", "\n/**\n * Calendar-only scheduling adapter"))
     .replace("export async function updateManagedArticle", "async function updateManagedArticle");
@@ -366,7 +381,7 @@ async function setup({ expected = "Notion SEO", d1Title = "Old SEO", race = "", 
     } } : notionPage;
   }, decodeArticleSeoReceipt, updateManagedArticle, "notion-sync@psipedia.sk", ...Object.values(converterArgs));
   return { row, mapping, writes, sql, objects, uploads, downloads, notionPage, heads,
-    sync: (fixture = { pair, group: hero ? "hero" : body ? "body" : label ? "updatedLabel" : takeaway ? "takeaway" : topics ? "topics" : ogImage ? "ogImage" : group }) =>
+    sync: (fixture = { pair, group: hero ? "hero" : body ? "body" : label ? "updatedLabel" : takeaway ? "takeaway" : topics ? "topics" : ogImage ? "ogImage" : author ? "author" : group }) =>
     sync(db, { NOTION_ARTICLES_DATA_SOURCE_ID: dataSource, ...(hero || ogImage ? { BUCKET: bucket } : {}) }, notionPage, undefined, undefined, fixture),
     legacy: () => sync(db, { NOTION_ARTICLES_DATA_SOURCE_ID: dataSource }, notionPage) };
 }
@@ -908,3 +923,39 @@ for (const race of ["og-head-before", "og-head-after", "og-pointer-url", "og-poi
     assert.deepEqual(f.downloads, []);
   });
 }
+
+test("inbound exact verified author is copied without changing publication, slug or Notion people", async () => {
+  for (const [profileId, byline] of [[2,"Nová autorka"],[null,"Externá autorka"]]) {
+    const f = await setup({ author:true, targetAuthorId:profileId, targetByline:byline });
+    const before = f.row();
+    assert.equal(await f.sync(), "updated");
+    const result = f.row();
+    assert.equal(result.author_profile_id,profileId);
+    assert.equal(result.author,byline);
+    for(const key of ["slug","status","published_at","blocks_json","og_image_key"])
+      assert.equal(result[key],before[key]);
+    assert.deepEqual(f.notionPage.properties.Autor.people,[{id:"unchanged"}]);
+    const expected = await projection.digestArticleEditorialValues({ author:{profileId,byline} });
+    assert.equal(decodeArticleSeoReceipt(f.mapping().content_hash).agreedEditorial.author,expected.author);
+  }
+});
+
+test("inbound author mismatch and empty byline never overwrite the existing credit", async () => {
+  for (const targetByline of ["Nesprávna autorka",""]) {
+    const f = await setup({author:true,targetByline});
+    const snapshot = f.mapping().content_hash;
+    await assert.rejects(() => f.sync(),/AUTHOR|REVIEW/);
+    assert.equal(f.row().author,"Prvý autor");
+    assert.equal(f.mapping().content_hash,snapshot);
+  }
+});
+
+test("inbound author protects renamed catalogue entry and same-revision editor change", async () => {
+  for(const [race,author] of [["author-rename","Prvý autor"],["author-admin-race","Iný autor"]]){
+    const f = await setup({author:true,race});
+    const snapshot = f.mapping().content_hash;
+    await assert.rejects(() => f.sync(),/CAS_CONFLICT/);
+    assert.equal(f.row().author,author);
+    assert.equal(f.mapping().content_hash,snapshot);
+  }
+});

@@ -1105,6 +1105,7 @@ test("outbound fixture sends verified same-shape body, SEO title, and stable pho
   });
   vmModules["@/lib/article-editorial-shadow-media"] = media;
   vmModules["@/lib/article-editorial-imported-hero"] = importedHero;
+  const authorProof = vmModules["@/lib/article-editorial-fixture-author.ts"] = await import("../lib/article-editorial-fixture-author.ts");
   const ogProof = vmModules["@/lib/article-editorial-fixture-og"] = await import("../lib/article-editorial-fixture-og.ts");
   vmModules["@/lib/article-editorial-fixture-topic-witness"] = await import("../lib/article-editorial-fixture-topic-witness.ts");
   vmModules["@/lib/article-editorial-projection"] = projection;
@@ -1119,7 +1120,9 @@ test("outbound fixture sends verified same-shape body, SEO title, and stable pho
     "takeaway-set","takeaway-change","takeaway-clear","takeaway-rich","takeaway-remote-marked","takeaway-stale",
     "topic-set","topic-change","topic-clear","topic-unknown","topic-bad-id","topic-stale","topic-late-admin",
     "canonical-set","canonical-change","canonical-clear","canonical-missing","canonical-stale","canonical-query",
-    "og-set","og-change","og-clear","og-external","og-missing","og-version-drift"]) {
+    "og-set","og-change","og-clear","og-external","og-missing","og-version-drift",
+    "author-set","author-change","author-unlink","author-inactive","author-empty","author-remote-drift","author-catalogue-drift"]) {
+    const authorCase = race.startsWith("author-");
     const ogCase = race.startsWith("og-");
     const h = setup();
     h.failSecond = false;
@@ -1184,6 +1187,16 @@ test("outbound fixture sends verified same-shape body, SEO title, and stable pho
     const after = {...before, updatedAt:"rev-after", imageCaption:"Upravený popis.", seo:{...before.seo,title:"Nový SEO"},
       blocks:before.blocks.map(block => block.id === "paragraph-a" ? {...block,content:"Nový obsah."} : block),
     };
+    const authorEdits = [];
+    if (authorCase) {
+      before.author = "Prvý autor";
+      before.authorProfileId = race === "author-set" ? null : 1;
+      props["Autor profil ID"] = { type:"number", number:before.authorProfileId };
+      props["Redakčný autor"] = { type:"rich_text", rich_text:rich(before.author) };
+      props.Autor = {type:"people",people:[{id:"private"}]};
+      Object.assign(after, { author:race === "author-empty" ? "" : "Nová autorka", authorProfileId:race === "author-unlink" ? null : 2,
+        blocks:before.blocks, imageCaption:before.imageCaption, seo:before.seo });
+    }
     const ogEdits = [];
     if (ogCase) {
       before.ogImageKey = race === "og-set" ? null : oldOg.key;
@@ -1319,6 +1332,9 @@ test("outbound fixture sends verified same-shape body, SEO title, and stable pho
       "e4222222-2222-4222-8222-222222222222";
     const calculate = await loadWriter(h,vmModules,"notionArticlePageContentHash");
     const hash = await calculate(h.notion,h.blocks,after,decodeArticleSeoReceipt(encodeArticleSeoReceipt("0".repeat(64),h.notion)).seo);
+    if (authorCase) Object.assign(agreed, await projection.digestArticleEditorialValues({
+      author:authorProof.readNotionEditorialAuthor(props),
+    }));
     const receipt = encodeArticleSeoReceipt(hash,h.notion,undefined,undefined,agreed);
     const sqlite = new DatabaseSync(":memory:");
     sqlite.exec(`
@@ -1333,6 +1349,11 @@ test("outbound fixture sends verified same-shape body, SEO title, and stable pho
       for (const [i, opt] of catalogue.entries())
         sqlite.prepare("INSERT INTO article_topics VALUES (?, ?, 1)").run(i + 1, i === 1 && race === "topic-unknown" ? "Neznáma téma" : opt.name);
       for (const topic of after.topics) sqlite.prepare("INSERT INTO article_topic_assignments VALUES (123, ?)").run(topic.id);
+    }
+    if (authorCase) {
+      sqlite.exec(`CREATE TABLE editorial_author_profiles (id INTEGER PRIMARY KEY, display_name TEXT NOT NULL,is_active INTEGER NOT NULL);
+        INSERT INTO editorial_author_profiles VALUES (1,'Prvý autor',1),(2,'Nová autorka',1);`);
+      if (race === "author-inactive") sqlite.exec("UPDATE editorial_author_profiles SET is_active=0 WHERE id=2");
     }
     const db = { prepare(sql) {
       return { bind(...args) {return {
@@ -1370,6 +1391,8 @@ test("outbound fixture sends verified same-shape body, SEO title, and stable pho
         if (race === "takeaway-remote-marked") props[takeawayName].rich_text[0].annotations = { italic:true };
         if (race === "takeaway-stale") props[takeawayName].rich_text = rich("Medzitým uložené v Notione.");
         if (race === "topic-stale") props[topicProperty].multi_select = [{ ...catalogue[2] }];
+        if (race === "author-remote-drift") props["Redakčný autor"].rich_text = rich("Iná autorka");
+        if (race === "author-catalogue-drift") sqlite.exec("UPDATE editorial_author_profiles SET display_name='Iné meno' WHERE id=2");
         if (race === "og-version-drift") ogDrift = true;
         if (race === "canonical-missing") delete props["Canonical URL"];
         if (race === "canonical-stale") props["Canonical URL"].url = "https://psipedia.sk/clanky/suhlasny-novsi-clanok";
@@ -1393,6 +1416,11 @@ test("outbound fixture sends verified same-shape body, SEO title, and stable pho
         assert.ok(!topicsCase || !Object.hasOwn(updated, topicProperty));
         const result = await platform(endpoint,options);
         if (Object.hasOwn(updated,"Noindex")) noindexEdits.push(updated);
+        if (Object.hasOwn(updated,"Autor profil ID") || Object.hasOwn(updated,"Redakčný autor")) {
+          authorEdits.push(updated);
+          props["Autor profil ID"].type = "number";
+          props["Redakčný autor"].type = "rich_text";
+        }
         if (Object.hasOwn(updated,"OG obrázok")) { ogEdits.push(updated); props["OG obrázok"].type = "url"; }
         if (Object.hasOwn(updated,"Canonical URL")) {
           canonicalEdits.push(updated);
@@ -1438,7 +1466,22 @@ test("outbound fixture sends verified same-shape body, SEO title, and stable pho
       h.failFinalReceipt = false;
       work = run();
     }
-    if (["og-set","og-change","og-clear"].includes(race)) {
+    if (["author-set","author-change","author-unlink"].includes(race)) {
+      assert.equal((await work).updated,true);
+      assert.equal(authorEdits.length,1);
+      assert.deepEqual(Object.keys(authorEdits[0]).sort(), ["Autor profil ID","Redakčný autor"].sort());
+      const actual = authorProof.readNotionEditorialAuthor(props);
+      assert.deepEqual(actual,{profileId:after.authorProfileId,byline:after.author});
+      assert.deepEqual(props.Autor.people,[{id:"private"}]);
+      assert.equal(props["URL Psipedia"].url,null);
+      const next = decodeArticleSeoReceipt(sqlite.prepare("SELECT content_hash FROM article_notion_sync").get().content_hash);
+      const readback = await projection.digestArticleEditorialValues({author:actual});
+      assert.equal(next.agreedEditorial.author,readback.author);
+    } else if (authorCase) {
+      await assert.rejects(work,/PROJECTION_INCOMPLETE|AUTHOR_PREIMAGE_CHANGED|PROPERTY_CONFLICT/);
+      assert.equal(sqlite.prepare("SELECT content_hash FROM article_notion_sync").get().content_hash,receipt);
+      assert.equal(h.calls.some(([verb]) => verb === "PATCH"),false);
+    } else if (["og-set","og-change","og-clear"].includes(race)) {
       assert.equal((await work).updated, true);
       const url = after.seo.ogImage ? "https://psipedia.sk" + after.seo.ogImage : null;
       assert.deepEqual(ogEdits, [{ "OG obrázok":{ url } }]);
