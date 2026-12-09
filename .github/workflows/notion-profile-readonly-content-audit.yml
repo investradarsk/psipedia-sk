@@ -3,7 +3,7 @@ on:
   push:
     branches: [main]
     paths:
-      - .github/operations/psipedia-full-migration-audit-both-20261208.json
+      - .github/operations/psipedia-post-import-profile-readback-20261209.json
   workflow_dispatch:
     inputs:
       audit_scope:
@@ -33,7 +33,7 @@ jobs:
       fail-fast: false
       max-parallel: 1
       matrix:
-        scope: ${{ fromJSON(github.event_name == 'push' && '["profiles","article_full_text"]' || format('["{0}"]', inputs.audit_scope)) }}
+        scope: ${{ fromJSON(github.event_name == 'push' && '["profiles"]' || format('["{0}"]', inputs.audit_scope)) }}
     runs-on: ubuntu-latest
     environment: production
     timeout-minutes: 90
@@ -53,10 +53,11 @@ jobs:
         run: |
           set -euo pipefail
           if [[ "$GITHUB_EVENT_NAME" == push ]]; then
-            [[ "$GITHUB_RUN_ATTEMPT" == 1 && "$(date -u +%s)" -lt "$(date -u -d '2026-12-09T04:00:00Z' +%s)" ]]
-            request=.github/operations/psipedia-full-migration-audit-both-20261208.json
-            printf '%s  %s\n' e41d3cda535f8cec1ca2cc756a56adbda44b58d9793a7c053e6d88c31b52f4db "$request" | sha256sum --check --status
-            case "$REQUEST_SCOPE" in profiles) REQUEST_STRICT=true ;; article_full_text) REQUEST_STRICT=false ;; *) exit 1 ;; esac
+            [[ "$GITHUB_RUN_ATTEMPT" == 1 && "$(date -u +%s)" -lt "$(date -u -d '2026-12-09T14:00:00Z' +%s)" ]]
+            request=.github/operations/psipedia-post-import-profile-readback-20261209.json
+            printf '%s  %s\n' 5d87b1a0a29f6d3e6d3f2b22112f25c989884ba0a7f96afe189f9c529ca2d540 "$request" | sha256sum --check --status
+            [[ "$REQUEST_SCOPE" == profiles ]]
+            REQUEST_STRICT=true
             REQUEST_RECIPIENT=$(node -p 'JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")).recipient' "$request")
           else
             [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]
