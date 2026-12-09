@@ -12,6 +12,8 @@ import {
   HomeLatestArticles,
   HomeMagazineBanner,
   HomeMagazineSidebar,
+  HomePracticalTools,
+  type HomePracticalTool,
   HomeSidebarRow,
 } from "@/components/home-editorial";
 import { HomePortalSearch } from "@/components/home-portal-search";
@@ -31,6 +33,7 @@ import { getHomepageHighlightedHelpCasesWithImages } from "@/lib/help-store";
 import { getHelpCategory, helpCaseHref } from "@/lib/help";
 import { selectHomepageArticles } from "@/lib/homepage-content";
 import { getSectionHeroVisual } from "@/lib/section-visual-store";
+import { listManagedPortalSections } from "@/lib/section-store";
 import { responsiveMediaSrcSet } from "@/lib/responsive-media";
 import {
   publicHeroImageSrc,
@@ -81,6 +84,7 @@ function loadHomepageContent() {
     retryTransientPublicRead(() =>
       getPublishedDesktopBannerColorsBatch(["homepage:profil", "help:lost-found"]),
     ),
+    settleOptionalRead("home_tool_sections", listManagedPortalSections(), []),
   ]);
 }
 
@@ -96,7 +100,17 @@ async function HomeBelowHero({
     directoryGroups,
     featuredBreeds,
     publishedBannerColors,
+    toolSections,
   ] = await contentPromise;
+  const toolVisible = (sectionSlug: string, slug: string) => toolSections.some(section => section.slug === sectionSlug && section.visible && section.subpages.some(subpage => subpage.slug === slug && subpage.visible !== false));
+  const puppyTools: HomePracticalTool[] = [
+    ...(toolVisible("steniatka", "vybava") ? [{ href: "/steniatka/vybava", title: "Výbava pre šteniatko", description: "Odškrtni, čo už máš pripravené.", icon: "checklist" as const }] : []),
+    { href: "/porovnat-plemena", title: "Porovnávač plemien", description: "Porovnaj povahu a potreby dvoch plemien.", icon: "comparison" },
+  ];
+  const careTools: HomePracticalTool[] = [
+    ...(toolVisible("starostlivost", "zdravotny-kalendar") ? [{ href: "/starostlivost/zdravotny-kalendar", title: "Zdravotný kalendár psa", description: "Očkovanie, odčervenie a návštevy veterinára.", icon: "health" as const }] : []),
+    ...(toolVisible("starostlivost", "kalkulacky") ? [{ href: "/starostlivost/kalkulacky", title: "Psie kalkulačky", description: "Dávka krmiva, kalórie, náklady a vek psa.", icon: "calculator" as const }] : []),
+  ];
   const veterinarians = directoryGroups?.veterinari ?? [];
   const trainers = directoryGroups?.treneri ?? [];
   const homeProfileBannerColors = publishedBannerColors["homepage:profil"];
@@ -183,6 +197,7 @@ async function HomeBelowHero({
         actionLabel="Všetko o šteniatkach"
         testId="steniatka"
         sidebar={
+          <>
           <HomeMagazineSidebar title="Objav plemená" href="/plemena" actionLabel="Všetky plemená">
             <div className="home-side-breed-list" data-home-featured-breeds>
               {featuredBreedCards.map((breed) => (
@@ -204,6 +219,8 @@ async function HomeBelowHero({
               ))}
             </div>
           </HomeMagazineSidebar>
+            <HomePracticalTools tools={puppyTools} />
+          </>
         }
       />
 
@@ -228,6 +245,7 @@ async function HomeBelowHero({
         actionLabel="Všetko o zdraví"
         testId="starostlivost"
         sidebar={
+          <>
           <HomeMagazineSidebar
             title="Veterinári"
             href="/adresar/veterinari"
@@ -281,6 +299,8 @@ async function HomeBelowHero({
               </PublicEmptyState>
             )}
           </HomeMagazineSidebar>
+            <HomePracticalTools tools={careTools} />
+          </>
         }
       />
 
