@@ -500,8 +500,8 @@ function remoteImageHeaders(url: URL) {
   return headers;
 }
 
-async function downloadRemoteImage(sourceUrl: string) {
-  let url = safeRemoteImageUrl(sourceUrl);
+async function downloadRemoteImage(sourceUrl: string, resolveTarget = safeRemoteImageUrl) {
+  let url = resolveTarget(sourceUrl);
 
   for (let redirectCount = 0; redirectCount <= MAX_REMOTE_IMAGE_REDIRECTS; redirectCount += 1) {
     const response = await fetch(url.toString(), {
@@ -515,7 +515,7 @@ async function downloadRemoteImage(sourceUrl: string) {
       }
       const location = response.headers.get("location");
       if (!location) throw new Error("Presmerovanie hlavného obrázka nemá cieľovú adresu.");
-      url = safeRemoteImageUrl(new URL(location, url).toString());
+      url = resolveTarget(new URL(location, url).toString());
       continue;
     }
 
@@ -2256,6 +2256,7 @@ export async function writeBackDraftArticleContentToNotion(args: {
   if(mapping.notion_page_id.startsWith("first-copy:"))throw Error("NOTION_ARTICLE_FIRST_COPY_PENDING");
 
   const pilot = args.editorialFixturePair !== undefined ? await import("@/lib/article-editorial-shadow-media") : null;
+  const importedHero = pilot ? await import("@/lib/article-editorial-imported-hero") : null;
   const pilotProjection = pilot ? await import("@/lib/article-editorial-projection") : null;
   const pilotPlanner = pilot ? await import("@/lib/article-editorial-sync-plan") : null;
   const pilotPair = pilot ? await import("@/lib/notion-article-editorial-shadow") : null;
@@ -2269,18 +2270,26 @@ export async function writeBackDraftArticleContentToNotion(args: {
     })) throw Error("NOTION_ARTICLE_FIXTURE_PAIR_MISMATCH");
   }
   async function observePilot(local: ManagedArticle, remote: NotionPage, blocks: NotionBlock[]) {
-    if (!pilot || !pilotProjection) throw Error("NOTION_ARTICLE_FIXTURE_INACTIVE");
+    if (!pilot || !pilotProjection || !importedHero) throw Error("NOTION_ARTICLE_FIXTURE_INACTIVE");
     assertPilotPage(remote, local);
     const bucket = args.bindings.BUCKET;
     const remoteKey = pilot.canonicalNotionShadowHeroKey(remote, SITE_URL);
     const remoteObject = remoteKey ? await bucket?.head(remoteKey) : undefined;
-    const notionHero = pilot.projectNotionShadowHero(remote,
-      remoteObject ? { siteOrigin: SITE_URL, object: remoteObject } : undefined);
-    const identity = notionHero?.identity;
+    const notionHero = remoteKey
+      ? remoteObject ? pilot.projectNotionShadowHero(remote, { siteOrigin: SITE_URL, object: remoteObject }) : undefined
+      : await importedHero.projectImportedNotionHero(remote);
     const object = local.imageKey ? await bucket?.head(local.imageKey) : undefined;
-    const adminHero = await pilot.projectAdminShadowHero({ ...local },
-      identity && object ? { sourceIdentity: identity, object } : undefined,
-      object ? { siteOrigin: SITE_URL, object } : undefined);
+    // Hosted and canonical URL are distinct identity domains. A hosted
+    // Admin preimage is attested by its own stored R2 provenance, not by
+    // hashing the remote attachment currently on the page.
+    const hosted = notionHero?.identity?.startsWith("notion-file-sha256:");
+    // article-store maps these D1 columns' NULLs to undefined in ManagedArticle.
+    const storedHero = { image: local.image ?? null, imageKey: local.imageKey,
+      imageAlt: local.imageAlt ?? null, imageCaption: local.imageCaption ?? null,
+      imageCredit: local.imageCredit ?? null, imageCreditUrl: local.imageCreditUrl ?? null };
+    const adminHero = (hosted ? importedHero.projectImportedAdminHero(storedHero, object ?? undefined) : undefined)
+      ?? await pilot.projectAdminShadowHero(storedHero, undefined,
+        object ? { siteOrigin: SITE_URL, object } : undefined);
     const [notion, admin] = await Promise.all([
       pilotProjection.digestArticleEditorialValues(pilotProjection.projectNotionArticleEditorialValues(
         remote.properties ?? {}, { body: pilot.projectNotionShadowBody({ blocks, complete: true }), hero: notionHero })),
@@ -3449,10 +3458,50 @@ type InboundEditorialFixture = Readonly<{
   group: import("./article-editorial-sync-plan.ts").ArticleEditorialGroup;
 }>;
 
+function safeHostedNotionArticleFixtureUrl(value: string) {
+  const url = safeRemoteImageUrl(value);
+  // Only provider-controlled storage is in the hosted-file fixture. Check
+  // every redirect too; external image URLs are a separate trust contract.
+  const allowed = url.hostname === "prod-files-secure.s3.us-west-2.amazonaws.com" ||
+    (url.hostname === "s3.us-west-2.amazonaws.com" && url.pathname.startsWith("/prod-files-secure/")) ||
+    url.hostname === "file.notion.so";
+  if (!allowed || url.port) throw new Error("NOTION_ARTICLE_FIXTURE_HERO_HOST_UNSUPPORTED");
+  return url;
+}
+
+async function prepareHostedInboundHeroFixture(
+  bucket: R2Bucket, sourcePage: NotionPage,
+  desired: import("./article-editorial-projection.ts").VerifiedEditorialMedia,
+  previous: import("./article-editorial-projection.ts").VerifiedEditorialMedia,
+  previousKey: string | null,
+) {
+  let imageKey = desired.identity === null ? null : previousKey;
+  if (desired.identity !== null && desired.identity !== previous.identity) {
+    const source = notionArticleMainImageSource(sourcePage);
+    if (source.kind !== "file" || !/^notion-file:[a-f0-9-]{36}$/i.test(source.identity))
+      throw new Error("NOTION_ARTICLE_FIXTURE_HERO_NOTION_UNREPRESENTABLE");
+    const notionSourceHash = await sha256(source.identity);
+    if (desired.identity !== "notion-file-sha256:" + notionSourceHash)
+      throw new Error("NOTION_ARTICLE_FIXTURE_HERO_PREIMAGE_CHANGED");
+    const remote = await downloadRemoteImage(source.url, safeHostedNotionArticleFixtureUrl);
+    imageKey = `articles/${new Date().getUTCFullYear()}/${crypto.randomUUID()}.${remote.extension}`;
+    // No signed Notion download URL or editorial attribution in object metadata.
+    await bucket.put(imageKey, remote.bytes, {
+      httpMetadata: { contentType: remote.contentType, cacheControl: "public, max-age=31536000, immutable" },
+      customMetadata: { source: "notion-sync", notionSourceHash },
+    });
+  }
+  if (desired.identity !== null && !imageKey) throw new Error("NOTION_ARTICLE_FIXTURE_HERO_POINTER_UNVERIFIED");
+  // Never delete a former asset (possibly also used by OG or other records).
+  // An upload whose following commit is uncertain is not deleted either.
+  return { image: storedImageUrl(imageKey), imageKey, imageAlt: desired.alt,
+    imageCaption: desired.caption, imageCredit: desired.credit, imageCreditUrl: desired.creditUrl };
+}
+
 async function syncInboundEditorialFixture(
   database: D1Database, bindings: NotionSyncBindings, page: NotionPage, fixture: InboundEditorialFixture,
 ): Promise<"updated" | "unchanged"> {
-  if (fixture.group !== "seoTitle" && fixture.group !== "body") throw new Error("NOTION_ARTICLE_FIXTURE_GROUP_UNSUPPORTED");
+  if (fixture.group !== "seoTitle" && fixture.group !== "body" && fixture.group !== "hero") throw new Error("NOTION_ARTICLE_FIXTURE_GROUP_UNSUPPORTED");
   const { matchesArticleEditorialShadowPair } = await import("@/lib/notion-article-editorial-shadow");
   const { projectNotionArticleEditorialValues, projectAdminArticleEditorialValues, digestArticleEditorialValues } = await import("./article-editorial-projection.ts");
   const { planArticleEditorialSync, recheckArticleEditorialPreimages, verifyArticleEditorialReadback } =
@@ -3460,8 +3509,16 @@ async function syncInboundEditorialFixture(
   const { commitVerifiedArticleEditorialReceipt } = await import("./article-editorial-receipt-cas.ts");
   const group = fixture.group;
   const bodyProof = group === "body" ? await import("./article-editorial-shadow-media.ts") : null;
+  const heroProof = group === "hero" ? await import("./article-editorial-imported-hero.ts") : null;
+  const bucket = heroProof ? bindings.BUCKET : undefined;
+  if (heroProof && !bucket) throw new Error("NOTION_ARTICLE_FIXTURE_HERO_STORAGE_UNAVAILABLE");
   const readNotionValues = async (remote: NotionPage) => {
     const properties = remote.properties ?? {};
+    if (heroProof) {
+      const hero = await heroProof.projectImportedNotionHero(remote);
+      if (!hero) throw new Error("NOTION_ARTICLE_FIXTURE_HERO_NOTION_UNREPRESENTABLE");
+      return { values: projectNotionArticleEditorialValues(properties, { hero }), hero };
+    }
     if (!bodyProof) return { values: projectNotionArticleEditorialValues(properties), convertedBody: undefined };
     const blocks = await getPageBlocks(bindings, remote.id, true);
     const body = bodyProof.projectNotionShadowBody({ blocks, complete: true });
@@ -3493,6 +3550,27 @@ async function syncInboundEditorialFixture(
       pair: fixture.pair, dataSourceId: bindings.NOTION_ARTICLES_DATA_SOURCE_ID, page: remote,
       article, mapping: sharedMapping,
     })) throw new Error("NOTION_ARTICLE_FIXTURE_IDENTITY_MISMATCH");
+    if (heroProof && bucket) {
+      const row = await database.prepare(`
+        SELECT image_url, image_key, image_alt, image_caption, image_credit, image_credit_url FROM managed_articles
+        WHERE id = ?1 AND updated_at = ?2 AND status = 'draft' AND published_at IS NULL
+      `).bind(articleId, article.updatedAt).first<{
+        image_url: string | null; image_key: string | null; image_alt: string | null;
+        image_caption: string | null; image_credit: string | null; image_credit_url: string | null;
+      }>();
+      if (!row) throw new Error("NOTION_ARTICLE_FIXTURE_HERO_ADMIN_UNREPRESENTABLE");
+      const image = row.image_url, imageKey = row.image_key;
+      const head = imageKey && /^articles\/\d{4}\/[a-f0-9-]{36}\.[a-z0-9]+$/i.test(imageKey)
+        ? await bucket.head(imageKey) : undefined;
+      const hero = heroProof.projectImportedAdminHero({
+        image, imageKey, imageAlt: row.image_alt, imageCaption: row.image_caption,
+        imageCredit: row.image_credit, imageCreditUrl: row.image_credit_url,
+      }, head ?? undefined);
+      if (!hero) throw new Error("NOTION_ARTICLE_FIXTURE_HERO_ADMIN_UNREPRESENTABLE");
+      return { article, image, imageKey, hero,
+        observation: await digestArticleEditorialValues(projectAdminArticleEditorialValues({}, { hero })),
+      };
+    }
     if (bodyProof) {
       // Read exact persisted structure: malformed JSON must not look like the
       // fallback empty structure returned by the normal Admin view adapter.
@@ -3540,7 +3618,7 @@ async function syncInboundEditorialFixture(
   if (plan.review.length || plan.toNotion.length) throw new Error("NOTION_ARTICLE_FIXTURE_REVIEW_REQUIRED");
   const currentNotion = await readSameNotion();
   const currentAdmin = await readAdmin(currentNotion);
-  const { values, convertedBody } = await readNotionValues(currentNotion);
+  const { values, convertedBody, hero } = await readNotionValues(currentNotion);
   const currentNotionObservation = await digestArticleEditorialValues(values);
   const preimages = recheckArticleEditorialPreimages(plan, "toAdmin", currentNotionObservation, currentAdmin.observation);
   if (currentAdmin.article.updatedAt !== initialAdmin.article.updatedAt || preimages.stale.length ||
@@ -3548,6 +3626,7 @@ async function syncInboundEditorialFixture(
     throw new Error("NOTION_ARTICLE_FIXTURE_PREIMAGE_CHANGED");
 
   let expectedAdminRevision = currentAdmin.article.updatedAt;
+  let expectedHeroPointer = currentAdmin.hero ? { image: currentAdmin.image, imageKey: currentAdmin.imageKey } : undefined;
   if (preimages.toWrite.length) {
     const precondition = { status: "draft" as const, updatedAt: currentAdmin.article.updatedAt };
     const guard = { notionPageId: page.id, contentHash: mapping.content_hash };
@@ -3557,6 +3636,34 @@ async function syncInboundEditorialFixture(
       if (!convertedBody || typeof expectedDigest !== "string") throw new Error("NOTION_ARTICLE_FIXTURE_BODY_NOTION_UNREPRESENTABLE");
       updated = await updateManagedArticle(articleId, convertedBody, SYNC_ACTOR, currentAdmin.article, {
         ...precondition, fixtureBody: { ...guard, expectedDigest },
+      });
+    } else if (group === "hero") {
+      if (!heroProof || !bucket || !hero || !currentAdmin.hero ||
+          currentAdmin.image === undefined || currentAdmin.imageKey === undefined)
+        throw new Error("NOTION_ARTICLE_FIXTURE_HERO_PREIMAGE_CHANGED");
+      const candidate = await prepareHostedInboundHeroFixture(bucket, currentNotion, hero,
+        currentAdmin.hero, currentAdmin.imageKey);
+      const object = candidate.imageKey ? await bucket.head(candidate.imageKey) : undefined;
+      const observed = heroProof.projectImportedAdminHero(candidate, object ?? undefined);
+      const observedDigest = observed
+        ? (await digestArticleEditorialValues(projectAdminArticleEditorialValues({}, { hero: observed }))).hero
+        : undefined;
+      if (!observedDigest || observedDigest !== preimages.toWrite[0]?.expected)
+        throw new Error("NOTION_ARTICLE_FIXTURE_HERO_POINTER_UNVERIFIED");
+      // Download/upload may take time. Re-read both sides and require the
+      // earlier same-value/same-pointer Admin preimage before the actual write.
+      const latestNotion = await readSameNotion();
+      const latestAdmin = await readAdmin(latestNotion);
+      const latestDigest = await digestArticleEditorialValues((await readNotionValues(latestNotion)).values);
+      if (latestDigest.hero !== currentNotionObservation.hero ||
+          latestAdmin.article.updatedAt !== currentAdmin.article.updatedAt ||
+          latestAdmin.observation.hero !== currentAdmin.observation.hero ||
+          latestAdmin.image !== currentAdmin.image || latestAdmin.imageKey !== currentAdmin.imageKey)
+        throw new Error("NOTION_ARTICLE_FIXTURE_HERO_PREIMAGE_CHANGED");
+      expectedHeroPointer = { image: candidate.image, imageKey: candidate.imageKey };
+      const { image, ...payload } = candidate;
+      updated = await updateManagedArticle(articleId, { ...payload, imageUrl: image }, SYNC_ACTOR, currentAdmin.article, {
+        ...precondition, fixtureHero: { ...guard, previousImage: currentAdmin.image, previousKey: currentAdmin.imageKey },
       });
     } else {
       const value = values.seoTitle;
@@ -3573,7 +3680,9 @@ async function syncInboundEditorialFixture(
   const freshNotion = await digestArticleEditorialValues((await readNotionValues(freshNotionPage)).values);
   const freshAdmin = await readAdmin(freshNotionPage);
   const verified = verifyArticleEditorialReadback(plan, "toAdmin", freshNotion, freshAdmin.observation);
-  if (freshAdmin.article.updatedAt !== expectedAdminRevision || verified.unverified.length ||
+  if (freshAdmin.article.updatedAt !== expectedAdminRevision ||
+      (expectedHeroPointer && (freshAdmin.image !== expectedHeroPointer.image || freshAdmin.imageKey !== expectedHeroPointer.imageKey)) ||
+      verified.unverified.length ||
       !Object.hasOwn(verified.confirmedEqual, group)) throw new Error("NOTION_ARTICLE_FIXTURE_READBACK_UNVERIFIED");
   const receipt = await commitVerifiedArticleEditorialReceipt({ database, expectedMapping, readback: {
     notion: { pageId: freshNotionPage.id, observation: freshNotion },

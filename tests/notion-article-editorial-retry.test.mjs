@@ -1082,6 +1082,7 @@ test("outbound fixture sends verified same-shape body, SEO title, and stable pho
   const projection = await import("../lib/article-editorial-projection.ts");
   const groups = await import("../lib/article-editorial-sync-plan.ts");
   const image = await import("../lib/notion-article-image-source.ts");
+  const importedHero = await import("../lib/article-editorial-imported-hero.ts");
   const seoDefs = await import("../lib/notion-article-seo-properties.ts");
   const vmModules = {};
   async function loadReal(name, imports) {
@@ -1101,12 +1102,13 @@ test("outbound fixture sends verified same-shape body, SEO title, and stable pho
     "./notion-article-seo-properties": seoDefs,
   });
   vmModules["@/lib/article-editorial-shadow-media"] = media;
+  vmModules["@/lib/article-editorial-imported-hero"] = importedHero;
   vmModules["@/lib/article-editorial-projection"] = projection;
   vmModules["@/lib/article-editorial-sync-plan"] = groups;
   vmModules["@/lib/notion-article-editorial-shadow"] = articleEditorialShadow;
   vmModules["@/lib/notion-article-image-source"] = image;
   const { encodeArticleSeoReceipt, decodeArticleSeoReceipt } = vmModules["./notion-article-seo-receipt"];
-  for (const race of ["none","remote","identity","receipt","resume","unsupported","replace","replace-empty","replace-hosted","marked","inline-manifest","remote-manifest","changed-old-object","foreign-url"]) {
+  for (const race of ["none","remote","identity","receipt","resume","unsupported","replace","replace-empty","replace-hosted","same-hosted-signed","changed-hosted-id","changed-hosted-legacy-acked","missing-hosted-proof","mismatched-hosted-proof","old-raw-receipt","marked","inline-manifest","remote-manifest","changed-old-object","foreign-url"]) {
     const h = setup();
     h.failSecond = false;
     const source = "e2222222-2222-4222-8222-222222222222";
@@ -1128,7 +1130,10 @@ test("outbound fixture sends verified same-shape body, SEO title, and stable pho
         if (lookup === nextKey && replacing) return { ...stableNext };
         if (lookup !== key) return null;
         oldReads++;
-        return canonical ? { ...stableOld, ...(race === "changed-old-object" && oldReads > 4 ? {version:"different"} : {}) } : object;
+        return canonical ? { ...stableOld, ...(race === "changed-old-object" && oldReads > 4 ? {version:"different"} : {}) }
+          : race === "missing-hosted-proof" ? { key, customMetadata:{ source:"notion-sync" } }
+          : race === "mismatched-hosted-proof" ? { key, customMetadata:{ source:"notion-sync", notionSourceHash:"f".repeat(64) } }
+          : object;
       },
       put: async key => {mediaWrites.push(["put",key]); throw Error("Unexpected R2 write");},
       delete: async key => {mediaWrites.push(["delete",key]); throw Error("Unexpected R2 delete");},
@@ -1153,8 +1158,8 @@ test("outbound fixture sends verified same-shape body, SEO title, and stable pho
     }
     const before = {
       ...h.article, publishedAt:null, updatedAt:"rev-before",
-      image:race === "replace-empty" ? null : "/media/" + key, imageKey:race === "replace-empty" ? null : key,
-      imageCaption:"Pôvodný popis.", imageAlt:null, imageCredit:null, imageCreditUrl:null,
+      image:race === "replace-empty" ? undefined : "/media/" + key, imageKey:race === "replace-empty" ? null : key,
+      imageCaption:"Pôvodný popis.", imageAlt:undefined, imageCredit:undefined, imageCreditUrl:undefined,
       blocks:[{id:"heading-a",type:"h2",text:"Prvá kapitola"},{id:"paragraph-a",type:"text",content:"Obsah prvej kapitoly."},{id:"heading-b",type:"h2",text:"Druhá kapitola"}],
       seo:{...h.article.seo,title:"Old SEO"},
     };
@@ -1167,13 +1172,19 @@ test("outbound fixture sends verified same-shape body, SEO title, and stable pho
     });
     vmModules["@/lib/article-store"] = { getManagedArticleById: async () => structuredClone(after) };
     const body = media.projectAdminShadowBody(before);
-    const hero = await media.projectAdminShadowHero(before, canonical ? undefined : { sourceIdentity:identity,object },
-      canonical ? {siteOrigin:"https://psipedia.sk",object:stableOld} : undefined);
+    const storedHero = { ...before, image:before.image ?? null, imageAlt:before.imageAlt ?? null,
+      imageCredit:before.imageCredit ?? null, imageCreditUrl:before.imageCreditUrl ?? null };
+    const hero = canonical || race === "old-raw-receipt"
+      ? await media.projectAdminShadowHero(storedHero, canonical ? undefined : { sourceIdentity:identity,object },
+        canonical ? {siteOrigin:"https://psipedia.sk",object:stableOld} : undefined)
+      : importedHero.projectImportedAdminHero(storedHero, object);
     const agreed = await projection.digestArticleEditorialValues(projection.projectAdminArticleEditorialValues(before,{body,hero}));
     if (race === "remote-manifest") h.blocks.push(
       node("manifest-heading","heading_2","Psipedia bloky"),
       node("manifest-json","code","{}"),
     );
+    if (race === "changed-hosted-legacy-acked") props["Titulný obrázok"].files[0].id =
+      "e4222222-2222-4222-8222-222222222222";
     const calculate = await loadWriter(h,vmModules,"notionArticlePageContentHash");
     const hash = await calculate(h.notion,h.blocks,after,decodeArticleSeoReceipt(encodeArticleSeoReceipt("0".repeat(64),h.notion)).seo);
     const receipt = encodeArticleSeoReceipt(hash,h.notion,undefined,undefined,agreed);
@@ -1211,6 +1222,10 @@ test("outbound fixture sends verified same-shape body, SEO title, and stable pho
       return platform(endpoint,options);
     };
     if (race === "remote") h.blocks[2].paragraph.rich_text=rich("Nezávislá úprava.");
+    if (race === "same-hosted-signed") props["Titulný obrázok"].files[0].file.url =
+      "https://files.notion.example/private/pes.jpg?X-Amz-Signature=rotated";
+    if (race === "changed-hosted-id") props["Titulný obrázok"].files[0].id =
+      "e4222222-2222-4222-8222-222222222222";
     if (race === "unsupported") after.blocks.push({ id:"native-new",type:"h3",text:"Nová kapitola" });
     if (race === "marked") after.blocks[1].richText={type:"doc",version:1,content:[{
       type:"paragraph",content:[{type:"text",text:after.blocks[1].content,marks:[{type:"bold"}]}],
@@ -1229,7 +1244,7 @@ test("outbound fixture sends verified same-shape body, SEO title, and stable pho
       h.failFinalReceipt = false;
       work = run();
     }
-    if (["none","resume","replace","replace-empty"].includes(race)) {
+    if (["none","resume","replace","replace-empty","same-hosted-signed"].includes(race)) {
       assert.equal((await work).updated,true);
       assert.equal(h.blocks[2].paragraph.rich_text[0].plain_text,"Nový obsah.");
       assert.equal(props["SEO title"].rich_text[0].plain_text,"Nový SEO");
@@ -1249,13 +1264,23 @@ test("outbound fixture sends verified same-shape body, SEO title, and stable pho
       assert.equal(props["URL Psipedia"].url,null);
       const next = decodeArticleSeoReceipt(sqlite.prepare("SELECT content_hash FROM article_notion_sync").get().content_hash);
       for (const group of ["body","hero","seoTitle"]) assert.notEqual(next.agreedEditorial[group],agreed[group]);
+      if (!canonical) {
+        const observed = await importedHero.projectImportedNotionHero(h.notion);
+        const remote = await projection.digestArticleEditorialValues(
+          projection.projectNotionArticleEditorialValues(props, { hero:observed }),
+        );
+        assert.equal(observed.identity,"notion-file-sha256:" + notionSourceHash);
+        assert.equal(next.agreedEditorial.hero,remote.hero);
+      }
       assert.equal(sqlite.prepare("SELECT count(*) AS count FROM article_notion_editorial_outbox").get().count,0);
     } else {
       const expected = {
         remote:/CONFLICT/, identity:/FIXTURE_PAIR_MISMATCH/, unsupported:/UNSUPPORTED_BLOCK_INSERT_DELETE/,
         receipt:/MAPPING_CONFLICT/, "replace-hosted":/HERO_IDENTITY_NOT_REVERSIBLE/,
         marked:/PROJECTION_INCOMPLETE/, "inline-manifest":/PROJECTION_INCOMPLETE/,
-        "remote-manifest":/PROJECTION_INCOMPLETE/,
+        "remote-manifest":/PROJECTION_INCOMPLETE/, "changed-hosted-id":/CONFLICT/,
+        "missing-hosted-proof":/PROJECTION_INCOMPLETE/, "old-raw-receipt":/BASELINE_CONFLICT/,
+        "changed-hosted-legacy-acked":/BASELINE_CONFLICT/, "mismatched-hosted-proof":/BASELINE_CONFLICT/,
         "foreign-url":/PROJECTION_INCOMPLETE/, "changed-old-object":/PRIOR_HERO_CHANGED/,
       };
       await assert.rejects(work,expected[race],race);

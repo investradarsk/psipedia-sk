@@ -10,6 +10,8 @@ register(new URL("./admin-events-loader.mjs", import.meta.url));
 const receipt = await import("../lib/article-editorial-receipt-cas.ts");
 const { decodeArticleSeoReceipt } = await import("../lib/notion-article-seo-receipt.ts");
 const bodyProof = await import("../lib/article-editorial-shadow-media.ts");
+const heroProof = await import("../lib/article-editorial-imported-hero.ts");
+const { notionArticleMainImageSource } = await import("../lib/notion-article-image-source.ts");
 const editorial = await import("../lib/editorial-content.ts");
 const blockCodec = await import("../lib/article-blocks.ts");
 const publicGuard = await import("../lib/public-editorial-guard.ts");
@@ -33,28 +35,76 @@ const draftBody = [
 ];
 const oldBody = { intro: "Pôvodný úvod článku", introRichText: null, blocks: [{ id: "p0", type: "text", content: "Pôvodný odsek" }] };
 
-async function setup({ expected = "Notion SEO", d1Title = "Old SEO", race = "", body = false, remoteBody = draftBody } = {}) {
+const hostedFile = "f4444444-4444-4444-8444-444444444444";
+const formerFile = "f5555555-5555-4555-8555-555555555555";
+const oldKey = "articles/2026/f6666666-6666-4666-8666-666666666666.png";
+const host = "prod-files-secure.s3.us-west-2.amazonaws.com";
+const png = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x11]);
+const hashFile = id => crypto.subtle.digest("SHA-256", new TextEncoder().encode("notion-file:" + id))
+  .then(bytes => Array.from(new Uint8Array(bytes), x => x.toString(16).padStart(2, "0")).join(""));
+function heroProps(fileId, signed = "initial", caption = "Nový popis", domain = host) {
+  const fullRich = value => ({ type: "rich_text", rich_text: value
+    ? [{ type: "text", plain_text: value, text: { content: value } }] : [] });
+  return {
+    "Hlavný obrázok URL": { type: "url", url: null },
+    "Titulný obrázok": { type: "files", files: fileId ? [{ type: "file", id: fileId,
+      file: { url: `https://${domain}/article.png?temporary=${signed}` } }] : [] },
+    "Alt text obrázka": fullRich(fileId ? "Nový alt" : ""),
+    "Popis fotografie": fullRich(fileId ? caption : ""),
+    "Kredit fotografie": fullRich(fileId ? "Nový autor" : ""),
+    "Zdroj obrázka": { type: "url", url: fileId ? "https://example.com/credit" : null },
+  };
+}
+
+async function setup({ expected = "Notion SEO", d1Title = "Old SEO", race = "", body = false, remoteBody = draftBody,
+  hero = false, targetFile = hostedFile, previousFile = formerFile, domain = host,
+} = {}) {
   const sql = new DatabaseSync(":memory:");
   sql.exec(`CREATE TABLE managed_articles (
     id INTEGER PRIMARY KEY, slug TEXT, status TEXT, published_at TEXT, updated_at TEXT, updated_by TEXT,
-    seo_title TEXT, meta_description TEXT, canonical_url TEXT, blocks_json TEXT, image_key TEXT, intro TEXT, intro_rich_text_json TEXT
+    seo_title TEXT, meta_description TEXT, canonical_url TEXT, blocks_json TEXT, image_key TEXT, intro TEXT, intro_rich_text_json TEXT,
+    image_url TEXT, image_alt TEXT, image_caption TEXT, image_credit TEXT, image_credit_url TEXT, og_image_key TEXT, image_display TEXT
   );
   CREATE TABLE relations (article_id INTEGER, breed_id INTEGER);
   INSERT INTO relations VALUES (123, 32);
   `);
   sql.exec(read("drizzle/0044_notion_article_sync.sql"));
   sql.exec(read("drizzle/0138_article_editorial_outbox.sql"));
-  sql.prepare("INSERT INTO managed_articles VALUES (?, 'draft', 'draft', NULL, ?, 'original', ?, 'other SEO', 'https://psipedia.sk/original', 'blocks', 'image', NULL, NULL)").run(id, revision, d1Title);
+  sql.prepare("INSERT INTO managed_articles VALUES (?, 'draft', 'draft', NULL, ?, 'original', ?, 'other SEO', 'https://psipedia.sk/original', 'blocks', 'image', NULL, NULL, NULL, NULL, NULL, NULL, NULL, 'og-original', 'cover')").run(id, revision, d1Title);
   if (body) sql.prepare("UPDATE managed_articles SET intro=?, blocks_json=?").run(oldBody.intro, JSON.stringify(oldBody.blocks));
+  const objects = new Map(), downloads = [], uploads = [];
+  const bucket = {
+    async head(key) { return objects.get(key); },
+    async put(key, bytes, metadata) {
+      uploads.push({ key, bytes, metadata });
+      objects.set(key, { key, customMetadata: race === "hero-bad-head"
+        ? { source: "wrong" } : metadata.customMetadata });
+    },
+    async delete() { throw new Error("HISTORIC_MEDIA_TOUCHED"); },
+  };
+  if (hero) {
+    const sourceHash = previousFile ? await hashFile(previousFile) : null;
+    if (sourceHash) objects.set(oldKey, { key: oldKey,
+      customMetadata: { source: "notion-sync", notionSourceHash: sourceHash } });
+    sql.prepare("UPDATE managed_articles SET image_url=?, image_key=?, image_alt=?, image_caption=?, image_credit=?, image_credit_url=?")
+      .run(previousFile ? "/media/" + oldKey : null, previousFile ? oldKey : null,
+        previousFile ? "Starý alt" : null, previousFile ? "Starý popis" : null, null, null);
+  }
+  const initialHero = hero ? heroProof.projectImportedAdminHero({
+    image: previousFile ? "/media/" + oldKey : null, imageKey: previousFile ? oldKey : null,
+    imageAlt: previousFile ? "Starý alt" : null, imageCaption: previousFile ? "Starý popis" : null,
+    imageCredit: null, imageCreditUrl: null,
+  }, objects.get(oldKey)) : undefined;
   const old = await projection.digestArticleEditorialValues({ seoTitle: d1Title || null,
     ...(body ? projection.projectAdminArticleEditorialValues({}, { body: bodyProof.projectAdminShadowBody(oldBody) }) : {}),
+    ...(hero ? projection.projectAdminArticleEditorialValues({}, { hero: initialHero }) : {}),
   });
   const sha = "a".repeat(64);
   const hash = "seo2:" + JSON.stringify({ hash: sha, seo: {}, agreedEditorial: old });
   sql.prepare("INSERT INTO article_notion_sync VALUES (?, ?, 'notion-clock', ?, 'ack', 'created', 'row-clock')").run(pageId, id, hash);
   const notionPage = { id: pageId, last_edited_time: "remote-revision", parent: { type: "data_source_id", data_source_id: dataSource },
     properties: { "Psipedia ID": rich(String(id)), Slug: rich("draft"), Stav: { type: "select", select: { name: "Draft" } },
-      "Dátum publikácie": { type: "date", date: null }, "URL Psipedia": { type: "url", url: null }, "SEO title": rich(expected) } };
+      "Dátum publikácie": { type: "date", date: null }, "URL Psipedia": { type: "url", url: null }, "SEO title": rich(expected), ...(hero ? heroProps(targetFile, "initial", "Nový popis", domain) : {}) } };
   const writes = [];
   const db = { prepare(query) {
     return { bind(...args) {
@@ -68,12 +118,19 @@ async function setup({ expected = "Notion SEO", d1Title = "Old SEO", race = "", 
             if (race === "admin-version") sql.exec("UPDATE managed_articles SET updated_at='other-editor'");
             if (race === "outbox") sql.prepare("INSERT INTO article_notion_editorial_outbox VALUES (?, ?, ?, ?, '{}', NULL, NULL, 'created', 'updated')").run(pageId, id, revision, hash);
             if (race === "published") sql.exec("UPDATE managed_articles SET published_at='now'");
+            if (race === "hero-pointer-cas") sql.exec("UPDATE managed_articles SET image_url=NULL, image_key=NULL");
           }
           const result = statement.run(...params);
           writes.push([query, Number(result.changes)]);
           if (race === "readback" && query.includes("UPDATE managed_articles")) sql.exec(body
             ? "UPDATE managed_articles SET intro='Interleaved edit', intro_rich_text_json=NULL"
             : "UPDATE managed_articles SET seo_title='interleaved'");
+          if (race === "hero-post-pointer" && query.includes("UPDATE managed_articles")) sql.exec("UPDATE managed_articles SET image_url=NULL, image_key=NULL");
+          if (race === "hero-same-id-different-pointer" && query.includes("UPDATE managed_articles")) {
+            const alias = "articles/2026/f7777777-7777-4777-8777-777777777777.png";
+            objects.set(alias, { ...objects.get(uploads[0].key), key: alias });
+            sql.prepare("UPDATE managed_articles SET image_url=?, image_key=?").run("/media/" + alias, alias);
+          }
           return { success: true, meta: { changes: Number(result.changes) } };
         },
       };
@@ -88,7 +145,8 @@ async function setup({ expected = "Notion SEO", d1Title = "Old SEO", race = "", 
   const store = read("lib/article-store.ts");
   const take = (source, begin, end) => source.slice(source.indexOf(begin), source.indexOf(end, source.indexOf(begin)));
   const replaceImports = source => source.replace(/await import\("([^"]+)"\)/g, 'deps["$1"]');
-  const deps = { "./article-editorial-shadow-media.ts": bodyProof, "./article-editorial-projection.ts": projection };
+  const deps = { "./article-editorial-shadow-media.ts": bodyProof, "./article-editorial-projection.ts": projection,
+    "./article-editorial-imported-hero.ts": heroProof };
   const normalize = take(store, "function normalizeArticleSeoTitle(", "async function normalizeInput(");
   const section = replaceImports(normalize + take(store, "async function updateManagedArticleFixtureSeoTitle(", "\n/**\n * Calendar-only scheduling adapter"))
     .replace("export async function updateManagedArticle", "async function updateManagedArticle");
@@ -102,6 +160,9 @@ async function setup({ expected = "Notion SEO", d1Title = "Old SEO", race = "", 
     take(source, "function blockPayload(", "type NotionArticlePlacement"),
     take(source, "function isStartHeading(", "function estimateReadingMinutes("),
     take(source, "async function getBlockChildren(", "function notionTextValue("),
+    take(source, "const MAX_REMOTE_IMAGE_BYTES", "function flagEnabled("),
+    take(source, "function safeRemoteImageUrl(", "type PreparedNotionImage"),
+    take(source, "async function sha256(", "async function loadMapping("),
   ].join("\n");
   const inbound = source.slice(source.indexOf("type InboundEditorialFixture"), source.indexOf("  if (bindings.NOTION_ARTICLE_EDITORIAL_SHADOW_PAIR)", source.indexOf("type InboundEditorialFixture")))
     .replace(/await import\("([^"]+)"\)/g, "deps[\"$1\"]") + "throw Error('LEGACY_ENTRY');\n}";
@@ -111,6 +172,13 @@ async function setup({ expected = "Notion SEO", d1Title = "Old SEO", race = "", 
     isNotionOnlySocialDraftHeading: publicGuard.isNotionOnlySocialDraftHeading,
     isPhotoAttributionHeading: publicGuard.isPhotoAttributionHeading,
     isPrivateEditorialArticleHeading: publicGuard.isPrivateEditorialArticleHeading,
+    notionArticleMainImageSource,
+    fetch: async (target, options) => {
+      downloads.push({ target, options });
+      if (race === "hero-redirect") return new Response(null, { status: 302, headers: { location: "https://example.com/outside.png" } });
+      if (race === "hero-bad-bytes") return new Response("not a supported image");
+      return new Response(png, { headers: { "content-type": "image/png" } });
+    },
     ...editorial,
   };
   const sync = new Function("deps", "loadMapping", "getManagedArticleById", "notionRequest", "decodeArticleSeoReceipt",
@@ -131,10 +199,15 @@ async function setup({ expected = "Notion SEO", d1Title = "Old SEO", race = "", 
       return { results: [first], has_more: true, next_cursor: "fixture-next" };
     }
     requests++;
-    return race === "remote" && requests === 1 ? { ...notionPage, last_edited_time: "changed" } : notionPage;
+    if (race === "remote" && requests === 1 || race === "hero-pre-page" && requests === 2)
+      return { ...notionPage, last_edited_time: "changed" };
+    return hero ? { ...notionPage, properties: { ...notionPage.properties,
+      ...heroProps(targetFile, String(requests), race === "hero-post-page" && requests === 3 ? "Iná zmena popisu" : "Nový popis", domain),
+    } } : notionPage;
   }, decodeArticleSeoReceipt, updateManagedArticle, "notion-sync@psipedia.sk", ...Object.values(converterArgs));
-  return { row, mapping, writes, sql, sync: (fixture = { pair, group: body ? "body" : "seoTitle" }) =>
-    sync(db, { NOTION_ARTICLES_DATA_SOURCE_ID: dataSource }, notionPage, undefined, undefined, fixture),
+  return { row, mapping, writes, sql, objects, uploads, downloads, notionPage,
+    sync: (fixture = { pair, group: hero ? "hero" : body ? "body" : "seoTitle" }) =>
+    sync(db, { NOTION_ARTICLES_DATA_SOURCE_ID: dataSource, ...(hero ? { BUCKET: bucket } : {}) }, notionPage, undefined, undefined, fixture),
     legacy: () => sync(db, { NOTION_ARTICLES_DATA_SOURCE_ID: dataSource }, notionPage) };
 }
 
@@ -163,7 +236,7 @@ test("clears the stored SEO title and independently reads back the empty cell", 
 
 test("unselected, mismatched and normal legacy paths cannot write through the fixture branch", async () => {
   const f = await setup();
-  await assert.rejects(f.sync({ pair, group: "hero" }), /GROUP_UNSUPPORTED/);
+  await assert.rejects(f.sync({ pair, group: "sources" }), /GROUP_UNSUPPORTED/);
   await assert.rejects(f.sync({ pair: { ...pair, notionPageId: "a".repeat(32) }, group: "seoTitle" }), /IDENTITY_MISMATCH/);
   await assert.rejects(f.legacy(), /LEGACY_ENTRY/);
   assert.equal(f.writes.length, 0);
@@ -222,4 +295,69 @@ test("unrepresented body structures and malformed persisted JSON fail before wri
   f.sql.exec("UPDATE managed_articles SET blocks_json='invalid json'");
   await assert.rejects(f.sync(), /BODY_ADMIN_UNREPRESENTABLE/);
   assert.deepEqual(f.writes, []);
+});
+
+
+test("imports a hosted title photo using bounded transport and proves the exact new R2 pointer", async () => {
+  const f = await setup({ hero: true });
+  const original = f.row();
+  assert.equal(await f.sync(), "updated");
+  const row = f.row();
+  assert.notEqual(row.image_key, oldKey);
+  assert.equal(row.image_url, "/media/" + row.image_key);
+  assert.equal(row.image_caption, "Nový popis");
+  assert.equal(row.image_alt, "Nový alt");
+  assert.equal(row.image_credit, "Nový autor");
+  assert.equal(row.image_credit_url, "https://example.com/credit");
+  assert.equal(f.downloads.length, 1);
+  assert.equal(f.downloads[0].options.redirect, "manual");
+  assert.deepEqual(f.uploads[0].bytes, png);
+  assert.deepEqual(f.uploads[0].metadata.customMetadata,
+    { source: "notion-sync", notionSourceHash: await hashFile(hostedFile) });
+  assert.equal(f.objects.has(oldKey), true);
+  for (const key of ["slug", "status", "published_at", "seo_title", "meta_description", "canonical_url", "image_display", "og_image_key", "blocks_json"])
+    assert.equal(row[key], original[key], key);
+  assert.equal(f.sql.prepare("SELECT breed_id FROM relations").get().breed_id, 32);
+  const desired = await heroProof.projectImportedNotionHero(f.notionPage);
+  const verified = await projection.digestArticleEditorialValues(projection.projectNotionArticleEditorialValues({}, { hero: desired }));
+  assert.equal(decodeArticleSeoReceipt(f.mapping().content_hash).agreedEditorial.hero, verified.hero);
+});
+
+test("supports a hosted metadata-only update and explicit clear without downloading or deleting assets", async () => {
+  const change = await setup({ hero: true, previousFile: hostedFile });
+  assert.equal(await change.sync(), "updated");
+  assert.equal(change.row().image_key, oldKey);
+  assert.equal(change.row().image_caption, "Nový popis");
+  assert.deepEqual(change.downloads, []);
+  const clear = await setup({ hero: true, targetFile: null });
+  assert.equal(await clear.sync(), "updated");
+  for (const key of ["image_url", "image_key", "image_alt", "image_caption", "image_credit", "image_credit_url"])
+    assert.equal(clear.row()[key], null);
+  assert.deepEqual(clear.downloads, []);
+  assert.equal(clear.objects.has(oldKey), true);
+});
+
+for (const race of ["hero-bad-head", "hero-bad-bytes", "hero-redirect", "hero-pre-page", "hero-post-page", "hero-pointer-cas", "hero-post-pointer", "hero-same-id-different-pointer", "mapping", "outbox"]) {
+  test("hero transfer does not acknowledge unverified state: " + race, async () => {
+    const f = await setup({ hero: true, race });
+    await assert.rejects(f.sync(), /HERO_(?:POINTER_UNVERIFIED|HOST_UNSUPPORTED)|musí byť JPG|NOTION_CHANGED|CAS_CONFLICT|READBACK_UNVERIFIED/);
+    assert.ok(f.writes.every(([sql]) => !sql.includes("UPDATE article_notion_sync")));
+    assert.equal(f.objects.has(oldKey), true);
+  });
+}
+
+test("imports a hosted title photo from a completely empty Admin pointer", async () => {
+  const f = await setup({ hero: true, previousFile: null });
+  assert.equal(await f.sync(), "updated");
+  assert.equal(f.row().image_key, f.uploads[0].key);
+});
+
+test("untrusted initial host and old R2 provenance fail closed", async () => {
+  const external = await setup({ hero: true, domain: "example.com" });
+  await assert.rejects(external.sync(), /HERO_HOST_UNSUPPORTED/);
+  assert.deepEqual(external.downloads, []);
+  const missingHead = await setup({ hero: true });
+  missingHead.objects.delete(oldKey);
+  await assert.rejects(missingHead.sync(), /HERO_ADMIN_UNREPRESENTABLE/);
+  assert.deepEqual(missingHead.writes, []);
 });

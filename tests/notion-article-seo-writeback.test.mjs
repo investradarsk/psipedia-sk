@@ -142,7 +142,8 @@ test("Admin save route dispatches a SEO delta for drafts AND published articles"
   assert.match(sync, /verifyArticleSeoPatch\(plan, latest\.properties \?\? \{\}, "before"\)/);
   assert.match(sync, /verifyArticleSeoPatch\(plan, verified\.properties \?\? \{\}, "after"\)/);
   assert.match(sync, /content_hash = \?[^\n]*notion_last_edited_time/);
-  assert.match(sync, /seoFields: \[\]/);
+  assert.match(sync, /seoFields:\s*\[\]/);
+  assert.match(sync, /seoFields: fixtureGroups\?\.includes\("seoTitle"\) \? \["seoTitle"\] : \[\]/);
   assert.match(planSource, /args\.seoFields === undefined \|\| args\.seoFields\.includes\(key\)/);
 });
 

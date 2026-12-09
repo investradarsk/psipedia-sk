@@ -1384,12 +1384,14 @@ async function writeGuardedFixtureArticle(
   database: D1Database, id: number, editor: string,
   guard: { updatedAt: string; notionPageId: string; contentHash: string },
   updatedAt: string,
-  set: "seo_title = ?7" | "intro = ?7, intro_rich_text_json = ?8, blocks_json = ?9",
-  values: readonly string[],
+  set: "seo_title = ?7" | "intro = ?7, intro_rich_text_json = ?8, blocks_json = ?9" | typeof fixtureHeroSet,
+  values: readonly (string | null)[],
+  heroPreimage?: { image: string | null; imageKey: string | null },
 ) {
   const result = await database.prepare(`
     UPDATE managed_articles SET ${set}, updated_at = ?1, updated_by = ?2
     WHERE id = ?3 AND updated_at = ?4 AND status = 'draft' AND published_at IS NULL
+      ${heroPreimage ? 'AND image_url IS ?13 AND image_key IS ?14' : ''}
       AND EXISTS (
         SELECT 1 FROM article_notion_sync
         WHERE article_id = ?3 AND notion_page_id = ?5 AND content_hash = ?6
@@ -1397,7 +1399,8 @@ async function writeGuardedFixtureArticle(
       AND NOT EXISTS (
         SELECT 1 FROM article_notion_editorial_outbox WHERE article_id = ?3 OR notion_page_id = ?5
       )
-  `).bind(updatedAt, editor, id, guard.updatedAt, guard.notionPageId, guard.contentHash, ...values).run();
+  `).bind(updatedAt, editor, id, guard.updatedAt, guard.notionPageId, guard.contentHash, ...values,
+    ...(heroPreimage ? [heroPreimage.image, heroPreimage.imageKey] : [])).run();
   if (!result.success || result.meta.changes !== 1) throw new ArticleUpdateConflictError();
 }
 
@@ -1427,6 +1430,35 @@ async function updateManagedArticleFixtureBody(
   return { ...existing, ...candidate, updatedAt, updatedBy: editor };
 }
 
+const fixtureHeroSet = "image_url = ?7, image_key = ?8, image_alt = ?9, image_caption = ?10, image_credit = ?11, image_credit_url = ?12";
+type FixtureHeroPrecondition = {
+  notionPageId: string; contentHash: string;
+  previousImage: string | null; previousKey: string | null;
+};
+
+async function updateManagedArticleFixtureHero(
+  database: D1Database, id: number, payload: ManagedArticleInput, editor: string,
+  guard: FixtureHeroPrecondition & { updatedAt: string }, existing: ManagedArticle,
+) {
+  const keys = ["imageUrl", "imageKey", "imageAlt", "imageCaption", "imageCredit", "imageCreditUrl"] as const;
+  if (existing.id !== id || existing.status !== "draft" || existing.publishedAt !== null ||
+      Object.keys(payload).length !== keys.length ||
+      keys.some(key => !Object.hasOwn(payload, key) || !(payload[key] === null || typeof payload[key] === "string"))) {
+    throw new ArticleUpdateConflictError();
+  }
+  const { imageUrl, imageKey, imageAlt, imageCaption, imageCredit, imageCreditUrl } = payload;
+  if (!(imageKey === null && imageUrl === null ||
+      typeof imageKey === "string" && /^articles\/\d{4}\/[a-f0-9-]{36}\.(?:jpg|jpeg|png|webp|avif)$/i.test(imageKey) &&
+      imageUrl === "/media/" + imageKey)) throw new ArticleUpdateConflictError();
+  const updatedAt = new Date(Math.max(Date.now(), Date.parse(guard.updatedAt) + 1)).toISOString();
+  await writeGuardedFixtureArticle(database, id, editor, guard, updatedAt, fixtureHeroSet,
+    keys.map(key => payload[key] ?? null), { image: guard.previousImage, imageKey: guard.previousKey });
+  return { ...existing, image: imageUrl ?? undefined, imageKey: imageKey ?? null,
+    imageAlt: imageAlt ?? undefined, imageCaption: imageCaption ?? undefined,
+    imageCredit: imageCredit ?? undefined, imageCreditUrl: imageCreditUrl ?? undefined,
+    updatedAt, updatedBy: editor };
+}
+
 export async function updateManagedArticle(
   id: number,
   payload: ManagedArticleInput,
@@ -1439,12 +1471,20 @@ export async function updateManagedArticle(
     keepEmptyContentUpdatedAt?: boolean;
     fixtureSeoTitle?: { notionPageId: string; contentHash: string };
     fixtureBody?: { notionPageId: string; contentHash: string; expectedDigest: string };
+    fixtureHero?: FixtureHeroPrecondition;
   },
 ) {
   const database = requireD1Binding();
   await ensureArticleStore(database);
   const existing = existingArticle ?? await getManagedArticleById(id);
   if (!existing) return null;
+  if (schedulingPrecondition?.fixtureHero) {
+    if (schedulingPrecondition.status !== "draft" || schedulingPrecondition.fixtureBody || schedulingPrecondition.fixtureSeoTitle)
+      throw new ArticleUpdateConflictError();
+    return updateManagedArticleFixtureHero(database, id, payload, editorEmail, {
+      updatedAt: schedulingPrecondition.updatedAt, ...schedulingPrecondition.fixtureHero,
+    }, existing);
+  }
   if (schedulingPrecondition?.fixtureBody) {
     if (schedulingPrecondition.status !== "draft" || schedulingPrecondition.fixtureSeoTitle)
       throw new ArticleUpdateConflictError();
