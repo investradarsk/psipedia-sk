@@ -1132,6 +1132,8 @@ test("outbound fixture sends verified same-shape body, SEO title, and stable pho
     const roundTrip = race === "source-round-trip";
     const sourceAppend = ["source-add", "source-add-lost", "source-add-timeout"].includes(race);
     let sourceAppendCalls = 0;
+    const appendedId = "d2222222-2222-4222-8222-222222222222";
+    const appendedVersion = "2026-12-09T20:00:00.001Z";
     const displayCase = race.startsWith("display-");
     const breedCase = race.startsWith("breed-");
     const authorCase = race.startsWith("author-");
@@ -1478,7 +1480,7 @@ test("outbound fixture sends verified same-shape body, SEO title, and stable pho
         assert.equal(JSON.parse(sqlite.prepare("SELECT operations_json FROM article_notion_editorial_outbox")
           .get().operations_json).structure.appendStarted, true);
         if (race === "source-add-timeout") throw Error("synthetic response not available");
-        const block = setupCitation("new-citation", after.sources.at(-1));
+        const block = { ...setupCitation(appendedId, after.sources.at(-1)), last_edited_time: appendedVersion };
         assert.deepEqual(insertion[block.type].rich_text[0].text, block[block.type].rich_text[0].text);
         h.blocks.splice(h.blocks.findIndex(b => b.id === operation.after) + 1, 0, block);
         if (race === "source-add-lost") throw Error("synthetic response not available");
@@ -1613,9 +1615,24 @@ test("outbound fixture sends verified same-shape body, SEO title, and stable pho
         assert.equal((await work.catch(error => { throw Error(race + ": " + error.message, { cause: error }); })).updated, true);
         const received = sourceProof.readNotionEditorialPublicSources(h.blocks);
         assert.deepEqual(received.values, after.sources);
-        assert.deepEqual(received.ids, ["citation-0", "citation-1", "new-citation"]);
+        assert.deepEqual(received.ids, ["citation-0", "citation-1", appendedId]);
         const written = decodeArticleSeoReceipt(sqlite.prepare("SELECT content_hash FROM article_notion_sync").get().content_hash);
         assert.equal(written.agreedEditorial.sources, (await projection.digestArticleEditorialValues({ sources: after.sources })).sources);
+        const review = { complete: true, articleId: 123, pageId: h.notion.id,
+          blocks: h.blocks, receipt: written.publicSourceAppend, desired: previousCitations };
+        assert.deepEqual(await sourceProof.proveFixtureSourceRemoval(review), { id: appendedId, version: appendedVersion });
+        assert.equal(await sourceProof.proveFixtureSourceRemoval({ ...review, receipt: undefined }), undefined);
+        assert.equal(await sourceProof.proveFixtureSourceRemoval({ ...review, complete: false }), undefined);
+        assert.equal(await sourceProof.proveFixtureSourceRemoval({ ...review, articleId: 456 }), undefined);
+        assert.equal(await sourceProof.proveFixtureSourceRemoval({ ...review, pageId: appendedId }), undefined);
+        assert.equal(await sourceProof.proveFixtureSourceRemoval({ ...review, desired: previousCitations.slice(1) }), undefined);
+        for (const override of [{id: h.notion.id}, {last_edited_time: "2026-12-09T20:00:00.002Z"}, {has_children: true}]) {
+          const blocks = h.blocks.map(block => block.id === appendedId ? { ...block, ...override } : block);
+          assert.equal(await sourceProof.proveFixtureSourceRemoval({ ...review, blocks }), undefined);
+        }
+        const edited = h.blocks.map(block => block.id === appendedId
+          ? { ...setupCitation(appendedId, { label:"Ľudská úprava", url:after.sources.at(-1).url }), last_edited_time: appendedVersion } : block);
+        assert.equal(await sourceProof.proveFixtureSourceRemoval({ ...review, blocks: edited }), undefined);
         assert.equal(sqlite.prepare("SELECT count(*) AS count FROM article_notion_editorial_outbox").get().count, 0);
       } else {
         await assert.rejects(work, /synthetic response not available/);
@@ -1625,7 +1642,7 @@ test("outbound fixture sends verified same-shape body, SEO title, and stable pho
         assert.equal(retained.structure.insertedIds, undefined);
         assert.equal(sqlite.prepare("SELECT content_hash FROM article_notion_sync").get().content_hash, receipt);
         assert.notEqual(props["Sync stav"]?.select?.name, "Synchronizované");
-        assert.equal(h.blocks.filter(b => b.id === "new-citation").length, race === "source-add-lost" ? 1 : 0);
+        assert.equal(h.blocks.filter(b => b.id === appendedId).length, race === "source-add-lost" ? 1 : 0);
       }
       assert.equal(sourceAppendCalls, 1);
       assert.deepEqual(h.blocks.slice(0, 4).map(b => b.id), ["intro", "heading-a", "paragraph-a", "heading-b"]);

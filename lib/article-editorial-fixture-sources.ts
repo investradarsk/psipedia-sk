@@ -1,3 +1,4 @@
+import type { PublicSourceAppendWitness } from "./notion-article-seo-receipt.ts";
 import type { buildEditorialAppend, notionEditorialBlockShape } from "./notion-article-content-plan.ts";
 
 export type EditorialPublicSource = {label:string;url:string};
@@ -131,4 +132,50 @@ export function planFixtureSourceAppend(
       payload: { object: "block", type, [type]: { rich_text: [rich] } },
     };
   }));
+}
+
+async function sourceDigest(values: readonly EditorialPublicSource[]): Promise<string> {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify(values)));
+  return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
+}
+
+const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
+
+export function sourceAppendVersion(block: unknown) {
+  const value = row(block)?.last_edited_time;
+  return typeof value === "string" && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(value) &&
+    Number.isFinite(Date.parse(value)) ? value : undefined;
+}
+
+/** Attest the last block solely from a provider-returned ID and version plus complete readback. */
+export async function witnessFixtureSourceAppend(input: {
+  complete: boolean; articleId: number; pageId: string; blocks: readonly SourceBlock[];
+  response: { id: string; version: string } | undefined; expected: EditorialPublicSource[];
+}): Promise<PublicSourceAppendWitness | undefined> {
+  const { complete, articleId, pageId, blocks, response } = input;
+  const section = complete ? readNotionEditorialPublicSources(blocks) : undefined;
+  const desired = exactEditorialPublicSources(input.expected);
+  if (!section || !desired || !Number.isSafeInteger(articleId) || articleId < 1 || !uuid.test(pageId) ||
+      !response || !uuid.test(response.id) || section.ids.at(-1) !== response.id ||
+      JSON.stringify(section.values) !== JSON.stringify(desired) ||
+      new Set(blocks.map(block => block.id)).size !== blocks.length ||
+      sourceAppendVersion(blocks.find(block => block.id === response.id)) !== response.version) return;
+  return { articleId, pageId, blockId: response.id, version: response.version, sourceDigest: await sourceDigest(desired) };
+}
+
+/** A read-only decision. A matching list alone never establishes ownership. */
+export async function proveFixtureSourceRemoval(input: {
+  complete: boolean; articleId: number; pageId: string; blocks: readonly SourceBlock[];
+  receipt: PublicSourceAppendWitness | undefined; desired: unknown;
+}) {
+  const { receipt, articleId, pageId, blocks } = input;
+  if (!input.complete || !receipt || articleId !== receipt.articleId || pageId !== receipt.pageId) return;
+  const section = readNotionEditorialPublicSources(blocks);
+  const desired = exactEditorialPublicSources(input.desired);
+  if (!section || !desired || !section.values.length || section.ids.at(-1) !== receipt.blockId ||
+      new Set(blocks.map(block => block.id)).size !== blocks.length ||
+      sourceAppendVersion(blocks.find(block => block.id === receipt.blockId)) !== receipt.version ||
+      JSON.stringify(section.values.slice(0, -1)) !== JSON.stringify(desired) ||
+      await sourceDigest(section.values) !== receipt.sourceDigest) return;
+  return { id: receipt.blockId, version: receipt.version };
 }

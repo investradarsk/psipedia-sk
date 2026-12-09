@@ -2452,6 +2452,7 @@ export async function writeBackDraftArticleContentToNotion(args: {
     fixtureTopics?: TopicWitness;
     fixtureSourceIds?: string[];
     fixtureSourceSnapshots?: Record<string,string>;
+    fixtureSourceAppendResponse?: { id: string; version: string };
   };
 
   type Journal = {
@@ -3075,6 +3076,11 @@ export async function writeBackDraftArticleContentToNotion(args: {
       // Append is not idempotent. Never retry an unknown HTTP outcome.
       const result=await notionSharedRequest<NotionBlocksResponse>(args.bindings,"/blocks/"+encodeURIComponent(page.id)+"/children",{method:"PATCH",body:JSON.stringify({after:anchor,children:structure.insert.map(item=>item.payload)})},{retryTransient:false});
       structure.insertedIds=editorialInsertionIds(structure,result.results??[]);
+      if (sourceFixture && plan.fixtureGroups?.length === 1 && plan.fixtureGroups[0] === "sources" && !structure.remove.length) {
+        const last = result.results?.at(-1);
+        const version = sourceFixture.sourceAppendVersion(last);
+        if (last && version) plan.fixtureSourceAppendResponse = { id: last.id, version };
+      }
       await persistProgress();progress=await readStructure();
     }
     for(const id of progress.remaining){
@@ -3170,6 +3176,7 @@ export async function writeBackDraftArticleContentToNotion(args: {
     notionImageCreditUrl: urlProperty(verifiedPage, "Zdroj obrázka"),
   }));
   let pilotAgreed = priorReceipt.agreedEditorial;
+  let sourceAppendWitness = priorReceipt.publicSourceAppend;
   if (pilot && pilotPlanner) {
     const verifiedAdmin = await getManagedArticleById(article.id);
     if (!verifiedAdmin || verifiedAdmin.updatedAt !== article.updatedAt || !plan.fixtureGroups?.length)
@@ -3183,11 +3190,18 @@ export async function writeBackDraftArticleContentToNotion(args: {
       !Object.hasOwn(confirmedEqual, group) || confirmedEqual[group] !== plan.fixtureTarget?.[group]))
       throw Error("NOTION_ARTICLE_FIXTURE_READBACK_MISMATCH");
     await assertOriginalHeroPreserved();
+    if (sourceFixture && plan.fixtureGroups.includes("sources")) {
+      const expected = await readAdminSources(verifiedAdmin);
+      sourceAppendWitness = plan.fixtureSourceAppendResponse && expected
+        ? await sourceFixture.witnessFixtureSourceAppend({ complete: true, articleId: article.id,
+          pageId: verifiedPage.id, blocks: verifiedBlocks, response: plan.fixtureSourceAppendResponse, expected })
+        : undefined;
+    }
     pilotAgreed = { ...pilotAgreed, ...confirmedEqual };
   }
   await assertCurrentDraft();
   await renewLease();
-  const finalReceipt = encodeArticleSeoReceipt(finalHash, verifiedPage,promoReceipt,topicReceipt,pilotAgreed);
+  const finalReceipt = encodeArticleSeoReceipt(finalHash, verifiedPage,promoReceipt,topicReceipt,pilotAgreed,sourceAppendWitness);
   if (pilot && mapping.content_hash !== journal!.base_content_hash && mapping.content_hash !== finalReceipt)
     throw Error("NOTION_ARTICLE_FIXTURE_JOURNAL_CONFLICT");
   const dbUpdate = await args.database.prepare(
