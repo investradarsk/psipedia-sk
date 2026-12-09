@@ -29,7 +29,7 @@ type Row={id:string;kind:"service"|"attribute";label:string;group_name:string;
 type Page={id?:string;parent?:{type?:string;data_source_id?:string};
   archived?:boolean;in_trash?:boolean;properties?:Record<string,unknown>};
 type Query={results?:Page[];has_more?:boolean;next_cursor?:string|null};
-type Env={NOTION_API_TOKEN?:string;SERVICE_CATALOG_NOTION_AUTO_ENABLED?:string};
+type Env={NOTION_MIGRATION_PAUSED?:string;NOTION_API_TOKEN?:string;SERVICE_CATALOG_NOTION_AUTO_ENABLED?:string};
 type DB=Pick<D1Database,"prepare">;
 export type SimpleCatalogSyncSummary={state:"DISABLED"|"BLOCKED"|"IDLE"|"SYNCED"|"REVIEW";
   created:number;updated:number;verified:number;conflicts:number;reason?:string};
@@ -79,7 +79,7 @@ export async function runSimpleServiceCatalogSync(input:{
 }):Promise<SimpleCatalogSyncSummary>{
   const result:SimpleCatalogSyncSummary={state:"IDLE",created:0,updated:0,verified:0,conflicts:0};
   const {db,env}=input;
-  if(env?.SERVICE_CATALOG_NOTION_AUTO_ENABLED!=="true")return {...result,state:"DISABLED"};
+  if(!env||(env.NOTION_MIGRATION_PAUSED ?? "false") !== "false"||env.SERVICE_CATALOG_NOTION_AUTO_ENABLED!=="true")return {...result,state:"DISABLED"};
   if(!db?.prepare||!env.NOTION_API_TOKEN?.trim())return {...result,state:"BLOCKED",reason:"MISSING_DB_OR_NOTION_TOKEN"};
   const client=input.fetcher??fetch;
   const headers={"Authorization":"Bearer "+env.NOTION_API_TOKEN.trim(),

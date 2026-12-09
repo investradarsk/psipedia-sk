@@ -63,7 +63,7 @@ export async function POST(request: Request) {
   }
   // V3 must not fall back to an unfenced inline writer when its durable
   // inbox is unavailable. Keep the existing legacy behaviour until cutover.
-  if (bindings.NOTION_PROFILE_AUTHORITY_MODE === "validated-text" &&
+  if (((bindings.NOTION_MIGRATION_PAUSED ?? "false") !== "false" || bindings.NOTION_PROFILE_AUTHORITY_MODE === "validated-text") &&
       bindings.NOTION_WEBHOOK_INBOX_ENABLED !== "true") {
     return new Response(null, { status: 503 });
   }

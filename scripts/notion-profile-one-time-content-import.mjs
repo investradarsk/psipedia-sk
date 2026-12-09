@@ -1,6 +1,7 @@
 // Manual, one-time content import. No Notion writes or profile lifecycle operations.
 import { readFileSync, appendFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
+import { reconcileStrict, scanMigrationIdentity } from './notion-profile-readonly-content-audit.mjs';
 
 const read = path => JSON.parse(readFileSync(new URL('../'+path,import.meta.url),'utf8'));
 export const ROOTS=Object.freeze({
@@ -14,6 +15,7 @@ const DIR_CHILDREN=new Set(['directory_profile_seo','directory_profile_additiona
   'directory_profile_opening_hours','directory_profile_filter_values','directory_profile_public_facts',
   'service_profile_option_choices']);
 const ACTOR='NOTION_ONE_TIME_CONTENT_IMPORT';
+const PRESERVE_EMPTY_REQUIRED = new Set(['organizations.type', 'other-help.category']);
 const own=(o,k)=>Object.hasOwn(o,k);
 const norm=id=>decodeURIComponent(id);
 const ident=s=>{if(typeof s!=='string'||!/^[a-z][a-z0-9_]*$/.test(s))throw Error('INVALID_SQL_IDENTIFIER');return '"'+s+'"';};
@@ -166,17 +168,29 @@ export function planProfile(agenda,id,properties,now){
   if(!Number.isSafeInteger(id)||id<=0)fail('INVALID_PROFILE_ID');
   const byProp=new Map(Object.values(properties).map(p=>[norm(p.id),p]));
   const groups=new Map(),errors=[];
-  let written=0,cleared=0;
+  let written=0,cleared=0,preserved=0;
   for(const m of agenda.fields){
     try{
-      const decoded=decode(m,byProp.get(norm(m.notionPropertyId)));
+      const property = byProp.get(norm(m.notionPropertyId));
+      if (PRESERVE_EMPTY_REQUIRED.has(m.adminFieldId) && m.actualType === 'select' &&
+          m.field.sql.notNull === true && m.field.empty?.allowed === false &&
+          property?.type === 'select' && property.select === null) {
+        preserved++;
+        continue;
+      }
+      const decoded=decode(m,property);
+      // The retired category cannot be newly assigned by a bulk import.
+      if (m.adminFieldId === 'other-help.category' && decoded.value === 'urgentne-pripady') {
+        preserved++;
+        continue;
+      }
       if(decoded.empty)cleared++;else written++;
       const group=groups.get(m.field.sql.table)??[];
       group.push({m,...decoded});groups.set(m.field.sql.table,group);
     }catch(e){errors.push({field:m.adminFieldId,reason:e.message});}
   }
   // An absent/malformed property is never interpreted as an empty value.
-  if(errors.length)return {id,errors,statements:[],written:0,cleared:0};
+  if(errors.length)return {id,errors,statements:[],written:0,cleared:0,preserved:0};
   const statements=[],meta={updated_at:now,updated_by:ACTOR};
   for(const [table,items] of groups){
     if(table===ROOTS[agenda.agenda==='help'?'other-help':agenda.agenda]){
@@ -238,7 +252,7 @@ export function planProfile(agenda,id,properties,now){
     }
     fail('UNSUPPORTED_SQL_OWNER '+table);
   }
-  return {id,errors,statements,written,cleared};
+  return {id,errors,statements,written,cleared,preserved};
 }
 export function matchPages(pages,agenda,ids){
   const existing=new Set(ids),counts=new Map(),parsed=[];
@@ -293,9 +307,10 @@ async function d1Read(url,token,sql,params=[]){
   return j.result[0].results;
 }
 async function existingIds(url,token,table){
+  const scope = table === ROOTS['other-help'] ? " AND category IN ('docasna-opatera','zbierky','dobrovolnictvo','urgentne-pripady')" : '';
   const rows=[];let after=0;
   for(;;){
-    const chunk=await d1Read(url,token,'SELECT id FROM '+ident(table)+' WHERE id>? ORDER BY id LIMIT 500',[String(after)]);
+    const chunk=await d1Read(url,token,'SELECT id FROM '+ident(table)+' WHERE id>?'+scope+' ORDER BY id LIMIT 500',[String(after)]);
     for(const r of chunk){const id=Number(r.id);if(!Number.isSafeInteger(id)||id<=after)fail('INVALID_D1_ID_ORDER');rows.push(id);after=id;}
     if(chunk.length<500)return rows;
   }
@@ -340,6 +355,10 @@ function outputError(agenda,id,field,reason,pageId){
 export async function run(){
   if(process.env.GITHUB_EVENT_NAME!=='workflow_dispatch'||process.env.GITHUB_REF!=='refs/heads/main'||
     process.env.GITHUB_REPOSITORY!=='investradarsk/psipedia-sk')fail('MANUAL_MAIN_ONLY');
+  if (process.env.PROFILE_IMPORT_ACK !== 'true') fail('IMPORT_CONFIRMATION_REQUIRED');
+  if (!/^\s*"NOTION_MIGRATION_PAUSED"\s*:\s*"true"\s*,?\s*$/m.test(
+    readFileSync(new URL('../wrangler.jsonc', import.meta.url), 'utf8')
+  )) fail('MIGRATION_PAUSE_REQUIRED');
   const config=read('config/cloudflare-resources.json');
   if(config.d1?.database_name!=='psipedia-sk-db'||!config.d1.database_id||!config.account_id)fail('INVALID_D1_CONFIG');
   const tokens=[...new Set([process.env.NOTION_SCHEMA_TOKEN,process.env.NOTION_SCHEMA_FALLBACK_TOKEN].filter(Boolean))];
@@ -347,27 +366,29 @@ export async function run(){
   if(!tokens.length||!token)fail('MISSING_EXISTING_SECRETS');
   const url='https://api.cloudflare.com/client/v4/accounts/'+config.account_id+'/d1/database/'+config.d1.database_id+'/query';
   const agendas=loadContract(),now=new Date().toISOString(),summary=[];
+  const registry = await scanMigrationIdentity({ select: (sql, params) => d1Read(url, token, sql, params.map(String)) });
   for(const [key,a] of Object.entries(agendas)){
-    const s={agenda:key,loaded:0,matched:0,processed:0,written:0,cleared:0,unmatched:0,errors:0};
+    const s={agenda:key,loaded:0,matched:0,processed:0,written:0,cleared:0,unmatched:0,errors:0,preserved:0};
     try{
       const [pages,ids]=await Promise.all([scanNotion(a,tokens),existingIds(url,token,ROOTS[key])]);
       s.loaded=pages.length;
-      const matches=matchPages(pages,a,ids);
+      const { pairs, issues } = reconcileStrict({ ...a, agenda: key }, pages, ids, registry);
+      s.unmatched = pages.length - pairs.length;
+      for (const [kind, entries] of Object.entries(issues)) {
+        if (kind === 'd1Only' || kind === 'tombstonedD1' || !entries.length) continue;
+        console.log('IMPORT_SKIPPED '+JSON.stringify({ agenda: key, reason: kind, count: entries.length }));
+        if (kind === 'duplicates' || kind === 'registryConflicts') s.errors += entries.length;
+      }
       const plans=[];
-      for(const match of matches){
-        if(match.reason){
-          s.unmatched++;
-          if(match.reason==='DUPLICATE_NOTION_ID'){s.errors++;outputError(key,match.id,'Psipedia ID',match.reason,match.page.id);}
-          continue;
-        }
+      for(const match of pairs){
         s.matched++;
         try{
           const p=planProfile(a,match.id,match.page.properties,now);
           if(p.errors.length){s.errors+=p.errors.length;for(const e of p.errors)outputError(key,p.id,e.field,e.reason);continue;}
-          plans.push(p);
+          if (p.statements.length) plans.push(p);
         }catch(e){s.errors++;outputError(key,match.id,'plan',e.message);}
       }
-      const success=p=>{s.processed++;s.written+=p.written;s.cleared+=p.cleared;};
+      const success=p=>{s.processed++;s.written+=p.written;s.cleared+=p.cleared;s.preserved+=p.preserved;};
       for(const group of batches(plans)){
         let r;
         try{r=await writeBatch(url,token,group);}
@@ -385,11 +406,17 @@ export async function run(){
           else{s.errors++;outputError(key,p.id,p.statements.flatMap(x=>x.fields).join(','),single.reason);}
         }
       }
-    }catch(e){s.errors++;outputError(key,null,'agenda',e.message);}
+    }catch(e){
+      s.errors++;
+      outputError(key,null,'agenda',e.message);
+      if (e.message === 'STOP_AFTER_UNCERTAIN_WRITE') {
+        summary.push(s); console.log('IMPORT_RESULT '+JSON.stringify(s)); break;
+      }
+    }
     summary.push(s);console.log('IMPORT_RESULT '+JSON.stringify(s));
   }
   if(process.env.GITHUB_STEP_SUMMARY){
-    appendFileSync(process.env.GITHUB_STEP_SUMMARY,'## Notion → Admin/D1\n\n| Agenda | Načítané | Spárované | Spracované | Zapísané | Vyprázdnené | Nespárované | Chyby |\n|---|---:|---:|---:|---:|---:|---:|---:|\n'+
+    appendFileSync(process.env.GITHUB_STEP_SUMMARY,'## Notion → Admin/D1\n\n| Agenda | Načítané | Spárované | Spracované | Zapísané | Vyprázdnené | Nespárované | Chyby | Zachované povinné hodnoty |\n|---|---:|---:|---:|---:|---:|---:|---:|---:|\n'+
       summary.map(s=>'| '+Object.values(s).join(' | ')+' |').join('\n')+'\n\nHodnoty = mapované polia (nie počet SQL riadkov). SQL a mapovacie chyby sú v logu.\n');
   }
   if(summary.some(s=>s.errors))process.exitCode=1;

@@ -163,3 +163,53 @@ test('batch grouping never splits a profile; 80 statements maximum for normal pr
   assert.equal(groups.flat().length,31);
   assert.ok(groups.every(g=>g.flatMap(p=>p.statements).length<=80));
 });
+
+test('explicit blank organization type or help category preserves the required column and updates the actual content', () => {
+  const cases = [
+    { agenda: 'organizations', fieldId: 'organizations.type', column: 'type', current: 'SHELTER', next: 'NONPROFIT', text: 'organizations.description' },
+    { agenda: 'other-help', fieldId: 'other-help.category', column: 'category', current: 'zbierky', next: 'docasna-opatera', text: 'other-help.description' },
+  ];
+  for (const { agenda, fieldId, column, current, next, text } of cases) {
+    const a = contract[agenda];
+    const fields = [field(agenda, fieldId), field(agenda, text)];
+    const db = new DatabaseSync(':memory:');
+    try {
+      db.exec(`CREATE TABLE ${ROOTS[agenda]} (id INTEGER PRIMARY KEY, ${column} TEXT NOT NULL, description TEXT NOT NULL)`);
+      db.prepare(`INSERT INTO ${ROOTS[agenda]} VALUES(1, ?, 'old')`).run(current);
+      const subset = { ...a, fields };
+      const properties = {
+        classification: { ...property(fields[0]), select: null },
+        body: { ...property(fields[1]), rich_text: rt('new') },
+      };
+      const p = planProfile(subset, 1, properties, now);
+      assert.equal(p.preserved, 1, agenda);
+      assert.equal(p.written, 1);
+      assert.equal(p.cleared, 0);
+      assert.equal(p.statements[0].fields.includes(fieldId), false);
+      apply(db, p);
+      assert.deepEqual({ ...get(db, `SELECT ${column}, description FROM ${ROOTS[agenda]}`) }, { [column]: current, description: 'new' });
+      properties.body.rich_text = [];
+      properties.classification.select = fields[0].options.find(o => o.value === next);
+      const set = planProfile(subset, 1, properties, now);
+      assert.equal(set.preserved, 0);
+      assert.equal(set.cleared, 1);
+      apply(db, set);
+      assert.deepEqual({ ...get(db, `SELECT ${column}, description FROM ${ROOTS[agenda]}`) }, { [column]: next, description: '' });
+      properties.classification.select = { id: 'foreign', name: 'foreign' };
+      assert.equal(planProfile(subset, 1, properties, now).statements.length, 0);
+      delete properties.classification;
+      assert.deepEqual(planProfile(subset, 1, properties, now).errors, [{ field: fieldId, reason: 'MISSING_OR_WRONG_NOTION_PROPERTY' }]);
+    } finally { db.close(); }
+  }
+});
+
+test('retired other-help category is never newly assigned', () => {
+  const a = contract['other-help'];
+  const m = field('other-help', 'other-help.category');
+  const properties = props(a);
+  properties[m.adminFieldId].select = m.options.find(o => o.value === 'urgentne-pripady');
+  const p = planProfile(a, 1, properties, now);
+  assert.deepEqual(p.errors, []);
+  assert.equal(p.preserved, 1);
+  assert.equal(p.statements.some(x => x.fields.includes(m.adminFieldId)), false);
+});
