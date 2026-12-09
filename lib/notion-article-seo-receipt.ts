@@ -9,8 +9,40 @@
 import { ARTICLE_NOTION_SEO_PROPERTIES as SEO } from "./notion-article-seo-properties";
 import type { ArticleNotionSeoKey, ArticleSeoRemoteValues } from "./notion-article-seo-properties";
 
-export type ArticleSeoReceipt = { hash: string; seo: ArticleSeoRemoteValues | null; promoIds?:string[]; topicNames?:string[] };
+import { ARTICLE_EDITORIAL_GROUPS, type EditorialObservation } from "./article-editorial-sync-plan";
+
+export type ArticleSeoReceipt = {
+  hash: string;
+  seo: ArticleSeoRemoteValues | null;
+  promoIds?: string[];
+  topicNames?: string[];
+  /** A shared two-sided baseline, not the digest of a single Notion page. */
+  agreedEditorial?: EditorialObservation;
+};
 const PREFIX = "seo2:";
+
+function verifiedEditorialBaseline(value: unknown): EditorialObservation | undefined {
+  if (value === undefined) return undefined;
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    throw new Error("NOTION_ARTICLE_EDITORIAL_RECEIPT_INVALID");
+  }
+  const input = value as Record<string, unknown>;
+  const known = new Set<string>(ARTICLE_EDITORIAL_GROUPS);
+  if (Object.keys(input).some(group => !known.has(group))) {
+    throw new Error("NOTION_ARTICLE_EDITORIAL_RECEIPT_INVALID");
+  }
+  const result: Partial<Record<typeof ARTICLE_EDITORIAL_GROUPS[number], string | null>> = {};
+  // Stable order makes re-encoding an existing receipt deterministic for CAS.
+  for (const group of ARTICLE_EDITORIAL_GROUPS) {
+    if (!Object.hasOwn(input, group)) continue;
+    const digest = input[group];
+    if (digest !== null && (typeof digest !== "string" || !/^[a-f0-9]{64}$/.test(digest))) {
+      throw new Error("NOTION_ARTICLE_EDITORIAL_RECEIPT_INVALID");
+    }
+    result[group] = digest;
+  }
+  return result;
+}
 
 function safeValue(value: unknown): string {
   return typeof value === "string" ? value.trim() : "";
@@ -75,7 +107,8 @@ export function decodeArticleSeoReceipt(value: string): ArticleSeoReceipt {
     if(promoIds!==undefined&&(!Array.isArray(promoIds)||promoIds.length>250||promoIds.some(id=>typeof id!=="string"||!id)||new Set(promoIds).size!==promoIds.length))throw Error();
     const topicNames=decoded.topicNames;
     if(topicNames!==undefined&&(!Array.isArray(topicNames)||topicNames.length>=25||topicNames.some(name=>typeof name!=="string"||!name.trim())||new Set(topicNames).size!==topicNames.length))throw Error();
-    return { hash: decoded.hash, seo, ...(promoIds!==undefined?{promoIds:promoIds as string[]}:{}),...(topicNames!==undefined?{topicNames:(topicNames as string[]).sort()}:{}) };
+    const agreedEditorial = verifiedEditorialBaseline(decoded.agreedEditorial);
+    return { hash: decoded.hash, seo, ...(agreedEditorial !== undefined ? { agreedEditorial } : {}), ...(promoIds!==undefined?{promoIds:promoIds as string[]}:{}),...(topicNames!==undefined?{topicNames:(topicNames as string[]).sort()}:{}) };
   } catch {
     throw new Error("NOTION_ARTICLE_SEO_RECEIPT_INVALID");
   }
@@ -83,10 +116,11 @@ export function decodeArticleSeoReceipt(value: string): ArticleSeoReceipt {
 
 export function encodeArticleSeoReceipt(hash: string, page: {
   properties?: Record<string, unknown>
-}, promoIds?:readonly string[],topicNames?:readonly string[]): string {
+}, promoIds?:readonly string[],topicNames?:readonly string[], agreedEditorial?: EditorialObservation): string {
   if(promoIds!==undefined&&(promoIds.length>250||promoIds.some(id=>typeof id!=="string"||!id)||new Set(promoIds).size!==promoIds.length))throw Error("NOTION_ARTICLE_PROMO_RECEIPT_INVALID");
   if (!/^[0-9a-f]{64}$/i.test(hash)) throw new Error("NOTION_ARTICLE_SEO_RECEIPT_INVALID");
   if(topicNames!==undefined&&(topicNames.length>=25||topicNames.some(name=>!name.trim())||new Set(topicNames).size!==topicNames.length))throw Error("NOTION_ARTICLE_TOPIC_RECEIPT_INVALID");
-  return PREFIX + JSON.stringify({ hash, seo: articleSeoRemoteValues(page), ...(promoIds!==undefined?{promoIds:[...promoIds]}:{}),...(topicNames!==undefined?{topicNames:[...topicNames].sort()}:{}) });
+  const editorial = verifiedEditorialBaseline(agreedEditorial);
+  return PREFIX + JSON.stringify({ hash, ...(editorial !== undefined ? { agreedEditorial: editorial } : {}), seo: articleSeoRemoteValues(page), ...(promoIds!==undefined?{promoIds:[...promoIds]}:{}),...(topicNames!==undefined?{topicNames:[...topicNames].sort()}:{}) });
 }
 
