@@ -62,3 +62,23 @@ test("public breed and FCI pages show only the consolidated Notion 60 fields", a
   assert(fci.includes("fci.hlava_tvarova_cast"));
   assert(!fci.includes("fci.fci_nomenklatura_url"));
 });
+
+test("public rating views use one scale and never expose unknown values", async () => {
+  const { BREED_SUMMARY_RATINGS, BREED_DETAIL_RATINGS, isPublicBreedRating, publicBreedRatings } =
+    await import("../lib/breed-public-ratings.ts");
+  for (const invalid of [0, -1, 6, 2.5, NaN, Infinity, null, undefined, "3"]) {
+    assert.equal(isPublicBreedRating(invalid), false);
+  }
+  for (const valid of [1, 2, 3, 4, 5]) assert.equal(isPublicBreedRating(valid), true);
+  const aidi = { energy: 0, trainability: 0, family: 3, children: 0 };
+  assert.deepEqual(publicBreedRatings(aidi, BREED_SUMMARY_RATINGS), [["Rodina", 3]]);
+  assert.deepEqual(publicBreedRatings(aidi), [["Rodina", 3]]);
+  assert.deepEqual(publicBreedRatings({}), []);
+  assert.deepEqual(publicBreedRatings({ energy: 5, trainability: 2, family: 4, children: 3 }),
+    [["Energia", 5], ["Trénovateľnosť", 2], ["Rodina", 4], ["Vzťah k deťom", 3]]);
+  assert.equal(new Set(BREED_DETAIL_RATINGS.map(([key]) => key)).size, 9);
+  for (const path of ["../components/breed-card.tsx", "../components/breed-comparison.tsx", "../app/plemena/[slug]/page.tsx"]) {
+    const source = await readFile(new URL(path, import.meta.url), "utf8");
+    assert.ok(source.includes("@/lib/breed-public-ratings"), path);
+  }
+});
