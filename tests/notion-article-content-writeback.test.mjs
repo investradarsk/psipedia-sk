@@ -474,3 +474,31 @@ test("Hero clear or replacement removes legacy attachment; ALT-only edit preserv
   p["Hlavný obrázok URL"].url="https://psipedia.sk/media/new.jpg";
   assert.deepEqual(plan(["Hlavný obrázok URL","Titulný obrázok"]).properties,{});
 });
+
+test("scoped article metadata round-trips caption, day and update label without moving the article", () => {
+  const a = { ...article(), status: "published", imageCaption: "Nový popis", contentUpdatedAt: "2026-12-09T00:00:00.000Z", showUpdated: true };
+  const props = { ...page(),
+    "Popis fotografie": { type: "rich_text", rich_text: rich("Starý popis") },
+    "Dátum poslednej aktualizácie": { type: "date", date: null },
+    "Zobraziť aktualizáciu": { type: "checkbox", checkbox: false },
+    "Stav": { select: { name: "Publikované" } }, "Slug": { rich_text: rich("clanok") },
+  };
+  const options = { article: a, remoteBlocks: originalBlocks(), pageProperties: props, siteUrl: "https://psipedia.sk",
+    allowNonDraft: true, scope: { body: false, properties: ["Popis fotografie", "Dátum poslednej aktualizácie", "Zobraziť aktualizáciu"] } };
+  const plan = buildNotionEditorialPlan(options);
+  assert.deepEqual(Object.keys(plan.properties), options.scope.properties);
+  assert.deepEqual(plan.properties["Dátum poslednej aktualizácie"], { date: { start: "2026-12-09" } });
+  assert.deepEqual(plan.properties["Zobraziť aktualizáciu"], { checkbox: true });
+  assert.equal(plan.propertyBefore["Dátum poslednej aktualizácie"], "");
+  assert.equal(plan.propertyBefore["Zobraziť aktualizáciu"], "false");
+  assert.throws(() => buildNotionEditorialPlan({ ...options, pageProperties: { ...props,
+    "Dátum poslednej aktualizácie": { type: "date", date: { start: "2026-12-08T15:00:00.000+01:00" } },
+  } }), /NOTION_ARTICLE_EDITORIAL_DATE_REVIEW_REQUIRED/);
+  const cleared = buildNotionEditorialPlan({ ...options,
+    article: { ...a, imageCaption: null, contentUpdatedAt: null, showUpdated: false },
+    pageProperties: { ...props, ...plan.properties },
+  });
+  assert.deepEqual(cleared.properties["Dátum poslednej aktualizácie"], { date: null });
+  assert.deepEqual(cleared.properties["Popis fotografie"], { rich_text: [] });
+  assert.deepEqual(cleared.properties["Zobraziť aktualizáciu"], { checkbox: false });
+});
