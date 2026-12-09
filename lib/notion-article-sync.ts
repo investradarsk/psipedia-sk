@@ -2266,12 +2266,15 @@ export async function writeBackDraftArticleContentToNotion(args: {
     ogTitle: "ogTitle", ogDescription: "ogDescription",
   } as const;
   const takePilotSeo = (groups?: readonly string[]) => pilotSeoFields.filter(key => groups?.includes(key));
-  type PilotGroup = typeof pilotSeoFields[number] | "body" | "hero" | "title" | "excerpt" | "socialCaption";
+  type PilotGroup = typeof pilotSeoFields[number] | "body" | "hero" | "title" | "excerpt" | "socialCaption" | "updatedLabel";
   const pilotGroups: PilotGroup[] = ["body", "seoTitle", "hero"];
   if (pilot && args.before) {
     if (args.before.title !== article.title) pilotGroups.push("title");
     if (args.before.excerpt !== article.excerpt) pilotGroups.push("excerpt");
     if ((args.before.socialCaption ?? "") !== (article.socialCaption ?? "")) pilotGroups.push("socialCaption");
+    if (args.before.contentUpdatedAt !== article.contentUpdatedAt || args.before.showUpdated !== article.showUpdated) {
+      pilotGroups.push("updatedLabel");
+    }
     for (const field of pilotSeoFields) {
       const key = pilotAdminSeoKeys[field];
       if (field !== "seoTitle" && (args.before.seo?.[key] ?? "") !== (article.seo?.[key] ?? "")) {
@@ -2533,6 +2536,10 @@ export async function writeBackDraftArticleContentToNotion(args: {
       if (planned.toNotion.some(item => item.group === "title")) permittedProperties.add("Názov");
       if (planned.toNotion.some(item => item.group === "excerpt")) permittedProperties.add("Perex");
       if (planned.toNotion.some(item => item.group === "socialCaption")) permittedProperties.add("Popis na sociálne siete");
+      if (planned.toNotion.some(item => item.group === "updatedLabel")) {
+        permittedProperties.add(ARTICLE_NOTION_METADATA.contentUpdatedAt);
+        permittedProperties.add(ARTICLE_NOTION_METADATA.showUpdated);
+      }
       const protectedSeo = (value: ManagedArticle["seo"]) => {
         const protectedFields = { ...value };
         for (const field of pilotSeoFields) delete protectedFields[pilotAdminSeoKeys[field]];
@@ -2572,6 +2579,8 @@ export async function writeBackDraftArticleContentToNotion(args: {
         ...(fixtureGroups.includes("excerpt") ? ["Perex"] : []),
         ...(fixtureGroups.includes("socialCaption") ? ["Popis na sociálne siete"] : []),
         ...takePilotSeo(fixtureGroups).map(key => SEO[key].name),
+        ...(fixtureGroups.includes("updatedLabel")
+          ? [ARTICLE_NOTION_METADATA.contentUpdatedAt, ARTICLE_NOTION_METADATA.showUpdated] : []),
         ...(fixtureGroups.includes("hero") ? ["Popis fotografie", ...(fixtureHeroReplacement
           ? ["Hlavný obrázok URL", "Alt text obrázka", "Kredit fotografie", "Zdroj obrázka"] : [])] : [])],
     } : manifestLane?articleEditorialScope(args.before!,article,staged):undefined;
@@ -3536,7 +3545,7 @@ async function syncInboundEditorialFixture(
   const { group } = fixture;
   const { isArticleEditorialFixtureScalar, articleFixtureScalarColumn, projectArticleFixtureScalarRow } =
     await import("./article-editorial-fixture-scalars.ts");
-  if (group !== "body" && group !== "hero" && !isArticleEditorialFixtureScalar(group))
+  if (group !== "body" && group !== "hero" && group !== "updatedLabel" && !isArticleEditorialFixtureScalar(group))
     throw new Error("NOTION_ARTICLE_FIXTURE_GROUP_UNSUPPORTED");
   const { matchesArticleEditorialShadowPair } = await import("@/lib/notion-article-editorial-shadow");
   const { projectNotionArticleEditorialValues, projectAdminArticleEditorialValues, digestArticleEditorialValues } = await import("./article-editorial-projection.ts");
@@ -3630,6 +3639,21 @@ async function syncInboundEditorialFixture(
       const observation = await digestArticleEditorialValues(projectAdminArticleEditorialValues({}, { body }));
       return { article, observation };
     }
+    if (group === "updatedLabel") {
+      const row = await database.prepare(`
+        SELECT content_updated_at, show_updated_label FROM managed_articles
+        WHERE id = ?1 AND updated_at = ?2 AND status = 'draft' AND published_at IS NULL
+      `).bind(articleId, article.updatedAt).first<{ content_updated_at: string | null; show_updated_label: unknown }>();
+      if (!row || !(typeof row.content_updated_at === "string" || row.content_updated_at === null) ||
+          !(row.show_updated_label === 0 || row.show_updated_label === 1)) {
+        throw new Error("NOTION_ARTICLE_FIXTURE_UPDATED_LABEL_ADMIN_UNVERIFIED");
+      }
+      const updatedLabelPreimage = { date: row.content_updated_at, show: row.show_updated_label } as const;
+      const observation = await digestArticleEditorialValues(projectAdminArticleEditorialValues({
+        contentUpdatedAt: updatedLabelPreimage.date, showUpdated: updatedLabelPreimage.show === 1,
+      }));
+      return { article, observation, updatedLabelPreimage };
+    }
     if (!isArticleEditorialFixtureScalar(group)) throw new Error("NOTION_ARTICLE_FIXTURE_GROUP_UNSUPPORTED");
     // Read the exact column: the UI adapter folds empty stored strings into
     // undefined. A checkbox must be a canonical 0/1, not a coerced bad cell.
@@ -3703,6 +3727,15 @@ async function syncInboundEditorialFixture(
       updated = await updateManagedArticle(articleId, { ...payload, imageUrl: image }, SYNC_ACTOR, currentAdmin.article, {
         ...precondition, fixtureHero: { ...guard, previousImage: currentAdmin.image, previousKey: currentAdmin.imageKey },
       });
+    } else if (group === "updatedLabel") {
+      const value = values.updatedLabel as { day?: unknown; show?: unknown } | undefined;
+      const previous = currentAdmin.updatedLabelPreimage;
+      if (!value || !previous || typeof value.show !== "boolean" ||
+          !(value.day === null || typeof value.day === "string")) {
+        throw new Error("NOTION_ARTICLE_FIXTURE_UPDATED_LABEL_NOTION_UNVERIFIED");
+      }
+      updated = await updateManagedArticle(articleId, { contentUpdatedAt: value.day, showUpdated: value.show },
+        SYNC_ACTOR, currentAdmin.article, { ...precondition, fixtureUpdatedLabel: { ...guard, previous } });
     } else {
       const value = values[group];
       const previousValue = currentAdmin.scalarValue;

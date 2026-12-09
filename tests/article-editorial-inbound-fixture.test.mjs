@@ -13,6 +13,7 @@ const bodyProof = await import("../lib/article-editorial-shadow-media.ts");
 const heroProof = await import("../lib/article-editorial-imported-hero.ts");
 const { notionArticleMainImageSource } = await import("../lib/notion-article-image-source.ts");
 const scalars = await import("../lib/article-editorial-fixture-scalars.ts");
+const { isIsoDay } = await import("../lib/article-publication-dates.ts");
 const editorial = await import("../lib/editorial-content.ts");
 const blockCodec = await import("../lib/article-blocks.ts");
 const publicGuard = await import("../lib/public-editorial-guard.ts");
@@ -68,9 +69,18 @@ function scalarCell(group, value) {
   return { [name]: type === "checkbox" ? { type, checkbox: value } : { type, [type]: rich(value).rich_text } };
 }
 
+function labelCells(day, show) {
+  return {
+    "Dátum poslednej aktualizácie": { type: "date", date: day === null ? null : { start: day, end: null, time_zone: null } },
+    "Zobraziť aktualizáciu": { type: "checkbox", checkbox: show },
+  };
+}
+
 async function setup({ expected = "Notion SEO", d1Title = "Old SEO", race = "", body = false, remoteBody = draftBody,
   hero = false, targetFile = hostedFile, previousFile = formerFile, domain = host,
   group = "seoTitle", previousScalar = "Baseline pre vybrané pole", canonicalBase = previousScalar, rawNotion,
+  label = false, labelDay = "2024-02-29", labelShow = true, rawLabel,
+  previousLabelDate = "2024-02-28T00:00:00.000Z", previousLabelShow = 0,
 } = {}) {
   const sql = new DatabaseSync(":memory:");
   sql.exec(`CREATE TABLE managed_articles (
@@ -79,7 +89,7 @@ async function setup({ expected = "Notion SEO", d1Title = "Old SEO", race = "", 
     image_url TEXT, image_alt TEXT, image_caption TEXT, image_credit TEXT, image_credit_url TEXT, og_image_key TEXT, image_display TEXT,
     title TEXT DEFAULT 'Pôvodný titul', excerpt TEXT DEFAULT 'Pôvodný perex článku', social_caption TEXT DEFAULT 'Pôvodná sociálna veta',
     focus_keyword TEXT DEFAULT 'pôvodné slovo', og_title TEXT DEFAULT 'Pôvodný OG titul', og_description TEXT DEFAULT 'Pôvodný OG popis',
-    noindex INTEGER DEFAULT 0
+    noindex INTEGER DEFAULT 0, content_updated_at TEXT, show_updated_label INTEGER DEFAULT 0
   );
   CREATE TABLE relations (article_id INTEGER, breed_id INTEGER);
   INSERT INTO relations VALUES (123, 32);
@@ -113,7 +123,12 @@ async function setup({ expected = "Notion SEO", d1Title = "Old SEO", race = "", 
   }, objects.get(oldKey)) : undefined;
   const scalarColumn = scalars.articleFixtureScalarColumn(group);
   if (group !== "seoTitle") sql.prepare(`UPDATE managed_articles SET ${scalarColumn}=?`).run(previousScalar);
+  if (label) sql.prepare("UPDATE managed_articles SET content_updated_at=?, show_updated_label=?")
+    .run(previousLabelDate, previousLabelShow);
   const old = await projection.digestArticleEditorialValues({ seoTitle: d1Title || null,
+    ...(label ? projection.projectAdminArticleEditorialValues({
+      contentUpdatedAt: previousLabelDate, showUpdated: previousLabelShow === 1,
+    }) : {}),
     ...(group !== "seoTitle" ? scalars.projectArticleFixtureScalarRow(group, canonicalBase) : {}),
     ...(body ? projection.projectAdminArticleEditorialValues({}, { body: bodyProof.projectAdminShadowBody(oldBody) }) : {}),
     ...(hero ? projection.projectAdminArticleEditorialValues({}, { hero: initialHero }) : {}),
@@ -123,7 +138,8 @@ async function setup({ expected = "Notion SEO", d1Title = "Old SEO", race = "", 
   sql.prepare("INSERT INTO article_notion_sync VALUES (?, ?, 'notion-clock', ?, 'ack', 'created', 'row-clock')").run(pageId, id, hash);
   const notionPage = { id: pageId, last_edited_time: "remote-revision", parent: { type: "data_source_id", data_source_id: dataSource },
     properties: { "Psipedia ID": rich(String(id)), Slug: rich("draft"), Stav: { type: "select", select: { name: "Draft" } },
-      "Dátum publikácie": { type: "date", date: null }, "URL Psipedia": { type: "url", url: null }, ...(rawNotion !== undefined ? rawNotion : scalarCell(group, expected)), ...(hero ? heroProps(targetFile, "initial", "Nový popis", domain) : {}) } };
+      "Dátum publikácie": { type: "date", date: null }, "URL Psipedia": { type: "url", url: null }, ...(rawNotion !== undefined ? rawNotion : scalarCell(group, expected)),
+      ...(label ? rawLabel ?? labelCells(labelDay, labelShow) : {}), ...(hero ? heroProps(targetFile, "initial", "Nový popis", domain) : {}) } };
   const writes = [];
   const db = { prepare(query) {
     return { bind(...args) {
@@ -137,10 +153,14 @@ async function setup({ expected = "Notion SEO", d1Title = "Old SEO", race = "", 
             if (race === "admin-version") sql.exec("UPDATE managed_articles SET updated_at='other-editor'");
             if (race === "outbox") sql.prepare("INSERT INTO article_notion_editorial_outbox VALUES (?, ?, ?, ?, '{}', NULL, NULL, 'created', 'updated')").run(pageId, id, revision, hash);
             if (race === "published") sql.exec("UPDATE managed_articles SET published_at='now'");
+            if (race === "label-target-date") sql.exec("UPDATE managed_articles SET content_updated_at=NULL");
+            if (race === "label-target-show") sql.exec("UPDATE managed_articles SET show_updated_label=1");
             if (race === "scalar-race") sql.prepare(`UPDATE managed_articles SET ${scalarColumn}=?`).run("súbežná úprava");
             if (race === "hero-pointer-cas") sql.exec("UPDATE managed_articles SET image_url=NULL, image_key=NULL");
           }
           const result = statement.run(...params);
+          if (race === "label-post-read" && query.includes("UPDATE managed_articles")) sql.exec("UPDATE managed_articles SET show_updated_label=0");
+
           writes.push([query, Number(result.changes)]);
           if (race === "readback" && query.includes("UPDATE managed_articles")) sql.exec(body
             ? "UPDATE managed_articles SET intro='Interleaved edit', intro_rich_text_json=NULL"
@@ -170,7 +190,7 @@ async function setup({ expected = "Notion SEO", d1Title = "Old SEO", race = "", 
   const normalize = take(store, "function normalizeArticleSeoTitle(", "async function normalizeInput(");
   const section = replaceImports(normalize + take(store, "type FixtureScalarGuard = ", "\n/**\n * Calendar-only scheduling adapter"))
     .replace("export async function updateManagedArticle", "async function updateManagedArticle");
-  const normalizeArgs = { ...editorial, ...blockCodec, hasCompletePublicPhotoCredit: publicGuard.hasCompletePublicPhotoCredit };
+  const normalizeArgs = { ...editorial, ...blockCodec, isIsoDay, hasCompletePublicPhotoCredit: publicGuard.hasCompletePublicPhotoCredit };
   const updateManagedArticle = new Function("requireD1Binding", "ensureArticleStore", "ArticleUpdateConflictError",
     "deps", ...Object.keys(normalizeArgs), stripTypeScriptTypes(section) + "\nreturn updateManagedArticle;")(
     () => db, async () => {}, class extends Error { constructor() { super("CAS_CONFLICT"); } }, deps, ...Object.values(normalizeArgs));
@@ -221,6 +241,9 @@ async function setup({ expected = "Notion SEO", d1Title = "Old SEO", race = "", 
     requests++;
     if (race === "remote" && requests === 1 || race === "hero-pre-page" && requests === 2)
       return { ...notionPage, last_edited_time: "changed" };
+    if (race === "label-source-race" && requests === 1) return { ...notionPage, properties: {
+      ...notionPage.properties, ...labelCells("2024-03-01", labelShow),
+    } };
     if (race === "scalar-source-race" && requests === 1) return { ...notionPage, properties: {
       ...notionPage.properties, ...scalarCell(group, "vzdialená súbežná zmena"),
     } };
@@ -229,7 +252,7 @@ async function setup({ expected = "Notion SEO", d1Title = "Old SEO", race = "", 
     } } : notionPage;
   }, decodeArticleSeoReceipt, updateManagedArticle, "notion-sync@psipedia.sk", ...Object.values(converterArgs));
   return { row, mapping, writes, sql, objects, uploads, downloads, notionPage,
-    sync: (fixture = { pair, group: hero ? "hero" : body ? "body" : group }) =>
+    sync: (fixture = { pair, group: hero ? "hero" : body ? "body" : label ? "updatedLabel" : group }) =>
     sync(db, { NOTION_ARTICLES_DATA_SOURCE_ID: dataSource, ...(hero ? { BUCKET: bucket } : {}) }, notionPage, undefined, undefined, fixture),
     legacy: () => sync(db, { NOTION_ARTICLES_DATA_SOURCE_ID: dataSource }, notionPage) };
 }
@@ -462,3 +485,65 @@ test("store closes a same-revision scalar race and fresh Notion re-reading close
   await assert.rejects(source.sync(), /PREIMAGE_CHANGED/);
   assert.deepEqual(source.writes, []);
 });
+
+
+test("updates a calendar day and checkbox together without touching publication or other article fields", async () => {
+  const f = await setup({ label: true });
+  const before = f.row();
+  assert.equal(await f.sync(), "updated");
+  const after = f.row();
+  assert.equal(after.content_updated_at, "2024-02-29T00:00:00.000Z");
+  assert.equal(after.show_updated_label, 1);
+  for (const key of Object.keys(before).filter(key => !["content_updated_at", "show_updated_label", "updated_at", "updated_by"].includes(key))) {
+    assert.equal(after[key], before[key], key);
+  }
+  assert.equal(f.sql.prepare("SELECT breed_id FROM relations").get().breed_id, 32);
+  const proof = await projection.digestArticleEditorialValues({ updatedLabel: { day: "2024-02-29", show: true } });
+  assert.equal(decodeArticleSeoReceipt(f.mapping().content_hash).agreedEditorial.updatedLabel, proof.updatedLabel);
+  assert.equal(await f.sync(), "unchanged");
+  assert.equal(f.writes.length, 2);
+});
+
+test("clears the update date without inventing a day, and disables the checkbox without erasing its date", async () => {
+  const empty = await setup({ label: true, labelDay: null });
+  assert.equal(await empty.sync(), "updated");
+  assert.equal(empty.row().content_updated_at, null);
+  assert.equal(empty.row().show_updated_label, 1);
+  const hidden = await setup({ label: true, labelDay: "2024-02-28", labelShow: false, previousLabelShow: 1 });
+  assert.equal(await hidden.sync(), "updated");
+  assert.equal(hidden.row().content_updated_at, "2024-02-28T00:00:00.000Z");
+  assert.equal(hidden.row().show_updated_label, 0);
+});
+
+test("rejects partial, ranged, timed, malformed or conflicting values before writing a day", async () => {
+  const day = "2024-02-29", valid = labelCells(day, true);
+  const date = "Dátum poslednej aktualizácie";
+  for (const config of [
+    { rawLabel: { [date]: valid[date] } },
+    { rawLabel: { "Zobraziť aktualizáciu": valid["Zobraziť aktualizáciu"] } },
+    { rawLabel: labelCells("2025-02-29", true) },
+    { rawLabel: labelCells("2024-02-29T04:30:00+01:00", true) },
+    { rawLabel: { ...valid, [date]: { type: "date", date: { start: day, end: "2024-03-01" } } } },
+    { rawLabel: { ...valid, [date]: { type: "date", date: { start: day, time_zone: "Europe/Bratislava" } } } },
+    { rawLabel: { ...valid, [date]: { ...valid[date], has_more: true } } },
+    { rawLabel: labelCells(day, "true") },
+    { previousLabelDate: "2024-02-28T13:00:00.000Z" },
+    { previousLabelShow: 2 },
+  ]) {
+    const f = await setup({ label: true, ...config });
+    await assert.rejects(f.sync(), /REVIEW_REQUIRED|UPDATED_LABEL_ADMIN_UNVERIFIED/);
+    assert.deepEqual(f.writes, []);
+  }
+  const simultaneous = await setup({ label: true });
+  simultaneous.sql.exec("UPDATE managed_articles SET content_updated_at='2024-03-02T00:00:00.000Z'");
+  await assert.rejects(simultaneous.sync(), /REVIEW_REQUIRED/);
+  assert.deepEqual(simultaneous.writes, []);
+});
+
+for (const race of ["label-target-date", "label-target-show", "label-source-race", "label-post-read", "mapping", "outbox", "published"]) {
+  test("does not acknowledge concurrent update-label or protected state: " + race, async () => {
+    const f = await setup({ label: true, race });
+    await assert.rejects(f.sync(), /PREIMAGE_CHANGED|READBACK_UNVERIFIED|CAS_CONFLICT/);
+    assert.ok(f.writes.every(([sql]) => !sql.includes("UPDATE article_notion_sync")));
+  });
+}

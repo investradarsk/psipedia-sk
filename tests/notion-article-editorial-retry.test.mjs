@@ -1111,7 +1111,8 @@ test("outbound fixture sends verified same-shape body, SEO title, and stable pho
   vmModules["@/lib/notion-article-image-source"] = image;
   vmModules["@/lib/editorial-content"] = await import("../lib/editorial-content.ts");
   const { encodeArticleSeoReceipt, decodeArticleSeoReceipt } = vmModules["./notion-article-seo-receipt"];
-  for (const race of ["none","remote","identity","receipt","resume","unsupported","replace","replace-empty","replace-hosted","same-hosted-signed","changed-hosted-id","changed-hosted-legacy-acked","missing-hosted-proof","mismatched-hosted-proof","old-raw-receipt","rich-supported","rich-partial","marked","inline-manifest","remote-manifest","changed-old-object","foreign-url","scalar-only","scalar-conflict","short-perex"]) {
+  for (const race of ["none","remote","identity","receipt","resume","unsupported","replace","replace-empty","replace-hosted","same-hosted-signed","changed-hosted-id","changed-hosted-legacy-acked","missing-hosted-proof","mismatched-hosted-proof","old-raw-receipt","rich-supported","rich-partial","marked","inline-manifest","remote-manifest","changed-old-object","foreign-url","scalar-only","scalar-conflict","short-perex",
+    "label-set","label-change","label-clear","label-toggle","label-stale","label-range","label-time","label-missing"]) {
     const h = setup();
     h.failSecond = false;
     const source = "e2222222-2222-4222-8222-222222222222";
@@ -1186,6 +1187,21 @@ test("outbound fixture sends verified same-shape body, SEO title, and stable pho
           ogTitle: "Nadpis pri zdieľaní", ogDescription: "Aktualizovaný OG popis", focusKeyword: undefined },
         blocks: before.blocks, imageCaption: before.imageCaption });
     }
+    const dateName = "Dátum poslednej aktualizácie", checkboxName = "Zobraziť aktualizáciu";
+    const dateEdits = [];
+    let datePageReads = 0;
+    if (race.startsWith("label-")) {
+      const wasEmpty = race === "label-set";
+      const nextDay = race === "label-clear" ? null : race === "label-toggle" ? "2026-12-05" : "2026-12-06";
+      Object.assign(before, { contentUpdatedAt:wasEmpty ? null : "2026-12-05T00:00:00.000Z", showUpdated:!wasEmpty });
+      props[dateName] = { type:"date", date:wasEmpty ? null : { start:"2026-12-05",end:null,time_zone:null } };
+      props[checkboxName] = { type:"checkbox", checkbox:before.showUpdated };
+      Object.assign(after, {
+        contentUpdatedAt:nextDay ? nextDay + (race === "label-time" ? "T12:15:00.000Z" : "T00:00:00.000Z") : null,
+        showUpdated:race !== "label-clear" && race !== "label-toggle",
+        blocks:before.blocks, imageCaption:before.imageCaption, seo:before.seo,
+      });
+    }
     if (replacing) Object.assign(after, {
       image:"/media/" + nextKey, imageKey:nextKey, imageAlt:"Nová fotografia.",
       imageCredit:"Fotografka",imageCreditUrl:"https://example.com/licencia",
@@ -1251,13 +1267,22 @@ test("outbound fixture sends verified same-shape body, SEO title, and stable pho
       if (race === "rich-partial" && new URL(endpoint).pathname === "/v1/blocks/" + h.notion.id + "/children") {
         return Response.json({ results:structuredClone(h.blocks) });
       }
-      if (options.method === "PATCH" && new URL(endpoint).pathname === "/v1/pages/" + h.notion.id) {
+      const pageUrl = new URL(endpoint).pathname === "/v1/pages/" + h.notion.id;
+      if (pageUrl && (options.method ?? "GET") === "GET" && ++datePageReads === 2) {
+        if (race === "label-stale") props[dateName].date.start = "2026-12-07";
+        if (race === "label-range") props[dateName].date.end = "2026-12-09";
+        if (race === "label-missing") delete props[checkboxName];
+      }
+      if (options.method === "PATCH" && pageUrl) {
         const updated = JSON.parse(options.body).properties;
         const result = await platform(endpoint,options);
+        if (Object.hasOwn(updated,dateName) || Object.hasOwn(updated,checkboxName)) dateEdits.push(updated);
         for (const name of Object.keys(updated)) {
           if (["SEO title","Popis fotografie","Psipedia ID","Alt text obrázka","Kredit fotografie","Perex",
             "Meta description","Hlavné kľúčové slovo","OG title","OG popis","Popis na sociálne siete"].includes(name))
             h.notion.properties[name].type="rich_text";
+          if (name === dateName) h.notion.properties[name].type = "date";
+          if (name === checkboxName) h.notion.properties[name].type = "checkbox";
           if (name === "Názov") h.notion.properties[name].type = "title";
           if (["Hlavný obrázok URL","Zdroj obrázka"].includes(name)) h.notion.properties[name].type="url";
         }
@@ -1289,7 +1314,26 @@ test("outbound fixture sends verified same-shape body, SEO title, and stable pho
       h.failFinalReceipt = false;
       work = run();
     }
-    if (race === "scalar-only") {
+    if (["label-set","label-change","label-clear","label-toggle"].includes(race)) {
+      assert.equal((await work).updated,true);
+      const day = after.contentUpdatedAt?.slice(0,10) ?? null;
+      assert.equal(props[dateName].date?.start ?? null,day);
+      assert.equal(props[checkboxName].checkbox,after.showUpdated);
+      assert.deepEqual(dateEdits, [{
+        ...(before.contentUpdatedAt === after.contentUpdatedAt ? {} : { [dateName]:{ date:day ? { start:day } : null } }),
+        ...(before.showUpdated === after.showUpdated ? {} : { [checkboxName]:{ checkbox:after.showUpdated } }),
+      }],race);
+      assert.equal(props["Dátum publikácie"].date,null);
+      assert.equal(props["URL Psipedia"].url,null);
+      assert.equal(props.Stav.select.name,"Ready");
+      assert.equal(props["Odoslať na Psipedia"].checkbox,true);
+      assert.equal(sqlite.prepare("SELECT published_at FROM managed_articles").get().published_at,null);
+      const next = decodeArticleSeoReceipt(sqlite.prepare("SELECT content_hash FROM article_notion_sync").get().content_hash);
+      const expected = await projection.digestArticleEditorialValues(projection.projectNotionArticleEditorialValues(props));
+      assert.equal(next.agreedEditorial.updatedLabel,expected.updatedLabel);
+      assert.notEqual(next.agreedEditorial.updatedLabel,agreed.updatedLabel);
+      assert.equal(next.agreedEditorial.body,agreed.body);
+    } else if (race === "scalar-only") {
       assert.equal((await work).updated, true);
       assert.equal(props["Názov"].title[0].plain_text, after.title);
       assert.equal(props.Perex.rich_text[0].plain_text, after.excerpt);
@@ -1358,6 +1402,8 @@ test("outbound fixture sends verified same-shape body, SEO title, and stable pho
         "changed-hosted-legacy-acked":/BASELINE_CONFLICT/, "mismatched-hosted-proof":/BASELINE_CONFLICT/,
         "foreign-url":/PROJECTION_INCOMPLETE/, "changed-old-object":/PRIOR_HERO_CHANGED/,
         "scalar-conflict": /CONFLICT/, "short-perex": /PEREX_REVIEW_REQUIRED/,
+        "label-stale": /PROPERTY_CONFLICT/, "label-range": /PROJECTION_INCOMPLETE/,
+        "label-time": /PROJECTION_INCOMPLETE/, "label-missing": /PROJECTION_INCOMPLETE/,
       };
       await assert.rejects(work,expected[race],race);
       assert.equal(sqlite.prepare("SELECT content_hash FROM article_notion_sync").get().content_hash,receipt);

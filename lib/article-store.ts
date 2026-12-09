@@ -1,5 +1,6 @@
 import { findSimilarArticles, strongArticleDuplicate } from "./article-similarity-review.ts";
 import { publicationV3Enabled } from "./publication-readiness-v3.ts";
+import { isIsoDay } from "./article-publication-dates.ts";
 import { retryTransientPublicRead } from "@/lib/public-read-retry";
 import { env } from "cloudflare:workers";
 import { cache } from "react";
@@ -599,6 +600,10 @@ function normalizeManagedArticleBlocks(payload: ManagedArticleInput) {
   });
 }
 
+function normalizeArticleContentUpdatedAt(value: string | null | undefined, show: boolean | undefined, keepEmpty: boolean) {
+  return value ? new Date(value).toISOString() : show && !keepEmpty ? new Date().toISOString() : null;
+}
+
 async function normalizeInput(
   payload: ManagedArticleInput,
   database: D1Database,
@@ -659,9 +664,7 @@ async function normalizeInput(
   const accent = "forest" as const;
   const readingMinutes = Math.min(60, Math.max(1, Math.round(Number(payload.readingMinutes) || 5)));
   const publishedAt = payload.publishedAt ? new Date(payload.publishedAt).toISOString() : null;
-  const contentUpdatedAt = payload.contentUpdatedAt
-    ? new Date(payload.contentUpdatedAt).toISOString()
-    : payload.showUpdated && !keepEmptyContentUpdatedAt ? new Date().toISOString() : null;
+  const contentUpdatedAt = normalizeArticleContentUpdatedAt(payload.contentUpdatedAt, payload.showUpdated, keepEmptyContentUpdatedAt);
   const sections: ArticleSection[] = [];
   const blocks = canonicalBlocks;
   const relatedBreedIds=[...new Set((payload.relatedBreedIds??[]).map(Number).filter((id)=>Number.isSafeInteger(id)&&id>0))].slice(0,50);
@@ -1424,19 +1427,21 @@ async function writeGuardedFixtureArticle(
   guard: { updatedAt: string; notionPageId: string; contentHash: string },
   updatedAt: string,
   set: import("./article-editorial-fixture-scalars.ts").ArticleEditorialFixtureScalarAssignment |
-    "intro = ?7, intro_rich_text_json = ?8, blocks_json = ?9" | typeof fixtureHeroSet,
+    "intro = ?7, intro_rich_text_json = ?8, blocks_json = ?9" | typeof fixtureHeroSet | typeof fixtureUpdatedLabelSet,
   values: readonly (string | number | null)[],
   heroPreimage?: { image: string | null; imageKey: string | null },
   scalarPreimage?: {
     column: ReturnType<typeof import("./article-editorial-fixture-scalars.ts").articleFixtureScalarColumn>;
     value: string | number;
   },
+  updatedLabelPreimage?: FixtureUpdatedLabelPreimage,
 ) {
   const result = await database.prepare(`
     UPDATE managed_articles SET ${set}, updated_at = ?1, updated_by = ?2
     WHERE id = ?3 AND updated_at = ?4 AND status = 'draft' AND published_at IS NULL
       ${heroPreimage ? 'AND image_url IS ?13 AND image_key IS ?14' : ''}
       ${scalarPreimage ? `AND ${scalarPreimage.column} IS ?8` : ''}
+      ${updatedLabelPreimage ? 'AND content_updated_at IS ?9 AND show_updated_label IS ?10' : ''}
       AND EXISTS (
         SELECT 1 FROM article_notion_sync
         WHERE article_id = ?3 AND notion_page_id = ?5 AND content_hash = ?6
@@ -1446,7 +1451,8 @@ async function writeGuardedFixtureArticle(
       )
   `).bind(updatedAt, editor, id, guard.updatedAt, guard.notionPageId, guard.contentHash, ...values,
     ...(heroPreimage ? [heroPreimage.image, heroPreimage.imageKey] : []),
-    ...(scalarPreimage ? [scalarPreimage.value] : [])).run();
+    ...(scalarPreimage ? [scalarPreimage.value] : []),
+    ...(updatedLabelPreimage ? [updatedLabelPreimage.date, updatedLabelPreimage.show] : [])).run();
   if (!result.success || result.meta.changes !== 1) throw new ArticleUpdateConflictError();
 }
 
@@ -1505,6 +1511,28 @@ async function updateManagedArticleFixtureHero(
     updatedAt, updatedBy: editor };
 }
 
+const fixtureUpdatedLabelSet = "content_updated_at = ?7, show_updated_label = ?8";
+type FixtureUpdatedLabelPreimage = { date: string | null; show: 0 | 1 };
+type FixtureUpdatedLabelGuard = { notionPageId: string; contentHash: string; previous: FixtureUpdatedLabelPreimage };
+
+async function updateManagedArticleFixtureUpdatedLabel(
+  database: D1Database, id: number, payload: ManagedArticleInput, editor: string,
+  guard: FixtureUpdatedLabelGuard & { updatedAt: string }, existing: ManagedArticle,
+) {
+  const { contentUpdatedAt: day, showUpdated } = payload;
+  if (existing.id !== id || existing.status !== "draft" || existing.publishedAt !== null ||
+      Object.keys(payload).length !== 2 || typeof showUpdated !== "boolean" ||
+      !(day === null || typeof day === "string" && isIsoDay(day)))
+    throw new Error("NOTION_ARTICLE_FIXTURE_UPDATED_LABEL_INVALID");
+  // A cleared date is still null with the display checkbox checked. Do not
+  // invent today's date or ever repurpose the article publication timestamp.
+  const contentUpdatedAt = normalizeArticleContentUpdatedAt(day, showUpdated, true);
+  const updatedAt = new Date(Math.max(Date.now(), Date.parse(guard.updatedAt) + 1)).toISOString();
+  await writeGuardedFixtureArticle(database, id, editor, guard, updatedAt, fixtureUpdatedLabelSet,
+    [contentUpdatedAt, showUpdated ? 1 : 0], undefined, undefined, guard.previous);
+  return { ...existing, contentUpdatedAt, showUpdated, updatedAt, updatedBy: editor };
+}
+
 export async function updateManagedArticle(
   id: number,
   payload: ManagedArticleInput,
@@ -1518,12 +1546,20 @@ export async function updateManagedArticle(
     fixtureScalar?: FixtureScalarGuard;
     fixtureBody?: { notionPageId: string; contentHash: string; expectedDigest: string };
     fixtureHero?: FixtureHeroPrecondition;
+    fixtureUpdatedLabel?: FixtureUpdatedLabelGuard;
   },
 ) {
   const database = requireD1Binding();
   await ensureArticleStore(database);
   const existing = existingArticle ?? await getManagedArticleById(id);
   if (!existing) return null;
+  if (schedulingPrecondition?.fixtureUpdatedLabel) {
+    if (schedulingPrecondition.status !== "draft" || schedulingPrecondition.fixtureHero ||
+        schedulingPrecondition.fixtureBody || schedulingPrecondition.fixtureScalar) throw new ArticleUpdateConflictError();
+    return updateManagedArticleFixtureUpdatedLabel(database, id, payload, editorEmail, {
+      updatedAt: schedulingPrecondition.updatedAt, ...schedulingPrecondition.fixtureUpdatedLabel,
+    }, existing);
+  }
   if (schedulingPrecondition?.fixtureHero) {
     if (schedulingPrecondition.status !== "draft" || schedulingPrecondition.fixtureBody || schedulingPrecondition.fixtureScalar)
       throw new ArticleUpdateConflictError();
