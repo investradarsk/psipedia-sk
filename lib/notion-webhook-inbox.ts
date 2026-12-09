@@ -4,6 +4,7 @@ import { notionWebhookBotAuthors, UUID, type NotionWebhookEvent } from "./notion
 
 const MAX_ATTEMPTS = 12;
 const CLAIM_SECONDS = 600;
+const PAUSED_ARTICLE_RECHECK_SECONDS = 15 * 60;
 const DEFAULT_SWEEP_LIMIT = 8;
 const V4_SWEEP_LIMIT = 16;
 const V4_NEW_ADMIN_SLOT_INTERVAL = 4;
@@ -19,7 +20,7 @@ function retryCode(outcome: NotionWebhookInboxResult | "failed") {
 }
 export type NotionWebhookInboxResult =
   | "processed" | "ignored" | "metadata-only" | "out-of-scope"
-  | "review-required" | "remote-deleted" | "deferred" | "disabled" | "not-configured";
+  | "review-required" | "remote-deleted" | "deferred" | "disabled" | "not-configured" | "article-paused";
 
 type InboxRow = {
   event_key: string; page_id: string; event_type: string;
@@ -187,6 +188,15 @@ export async function runNotionWebhookInboxSweep(input: {
         "WHERE event_key=? AND status='PROCESSING' AND attempts=?",
       ).bind(outcome, finishedAt, row.event_key, row.attempts).run();
       totals.done += 1;
+    } else if (outcome === "article-paused") {
+      // A paused lane is not a failed delivery; undo the attempt increment
+      // made by this lease and keep the original receipt intact.
+      await input.database.prepare(
+        "UPDATE notion_webhook_inbox SET status='PENDING', outcome=NULL, attempts=attempts-1, " +
+        "last_error_code='NOTION_ARTICLE_SYNC_PAUSED', next_attempt_at=?, lease_until=NULL, updated_at=? " +
+        "WHERE event_key=? AND status='PROCESSING' AND attempts=?",
+      ).bind(finishedAt + PAUSED_ARTICLE_RECHECK_SECONDS, finishedAt, row.event_key, row.attempts).run();
+      totals.retried += 1;
     } else if (outcome === "review-required" || outcome === "remote-deleted" || row.attempts >= MAX_ATTEMPTS) {
       await input.database.prepare(
         "UPDATE notion_webhook_inbox SET status='REVIEW', outcome=?, " +

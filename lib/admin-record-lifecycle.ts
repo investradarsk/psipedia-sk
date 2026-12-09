@@ -217,7 +217,7 @@ async function mirrorDraft(db:D1Database,bindings:LifecycleBindings,kind:RecordK
  * The timestamp claim bounds retries and prevents stale acknowledgments. */
 export async function retryPendingPublicationGuards(db:D1Database,bindings:LifecycleBindings,now=new Date()){
   const summary={attempted:0,synced:0,pending:0};
-  if((bindings.NOTION_MIGRATION_PAUSED ?? "false") !== "false"||bindings.NOTION_PROFILE_AUTHORITY_MODE!=="validated-text"||!bindings.NOTION_API_TOKEN)return summary;
+  if((bindings.NOTION_MIGRATION_PAUSED ?? "false") !== "false"||bindings.NOTION_ARTICLE_SYNC_ENABLED==="false"||bindings.NOTION_PROFILE_AUTHORITY_MODE!=="validated-text"||!bindings.NOTION_API_TOKEN)return summary;
   const cutoff=new Date(now.getTime()-5*60*1000).toISOString();
   let rows;
   try{
@@ -268,7 +268,7 @@ export async function retryPendingPublicationGuards(db:D1Database,bindings:Lifec
 
 /** D1 state and a persistent inbound guard are committed before any remote call. */
 export async function unpublishRecord(db:D1Database,bindings:LifecycleBindings,kind:RecordKind,id:number) {
-  if(kind==="articles"&&(bindings.NOTION_MIGRATION_PAUSED ?? "false") !== "false")throw Error("NOTION_MIGRATION_PAUSED");
+  if(kind==="articles"&&((bindings.NOTION_MIGRATION_PAUSED ?? "false") !== "false"||bindings.NOTION_ARTICLE_SYNC_ENABLED==="false"))throw Error("NOTION_MIGRATION_PAUSED");
   if(kind==="eshops"&&!await lifecycleSchemaReady(db,kind))throw Error("LIFECYCLE_ESHOPS_SCHEMA_REQUIRED");
   const row=await canonical(db,kind,id);
   if (!row) throw Error("RECORD_NOT_FOUND");
@@ -537,7 +537,7 @@ async function completeLocalRemoval(db:D1Database,kind:RecordKind,id:number,targ
 }
 export async function removeRecord(db:D1Database,bindings:LifecycleBindings,kind:RecordKind,id:number,
   owner:string,localOnly:boolean,expected:{slug:string;name:string;category:string}) {
-  if((bindings.NOTION_MIGRATION_PAUSED ?? "false") !== "false")throw Error("NOTION_MIGRATION_PAUSED");
+  if((bindings.NOTION_MIGRATION_PAUSED ?? "false") !== "false"||(kind==="articles"&&bindings.NOTION_ARTICLE_SYNC_ENABLED==="false"))throw Error("NOTION_MIGRATION_PAUSED");
   if(kind==="eshops"&&!await lifecycleSchemaReady(db,kind))throw Error("LIFECYCLE_ESHOPS_SCHEMA_REQUIRED");
   // The owner confirmed the concrete name, category and slug rendered by the
   // preflight dialog. Never delete a renamed/reclassified entity based on a

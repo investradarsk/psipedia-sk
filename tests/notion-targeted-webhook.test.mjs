@@ -720,3 +720,43 @@ test("V4 dispatcher retries a deferred profile pull before processing publicatio
   assert.equal(state.pulls, 2);
   assert.equal(state.publication, 1);
 });
+
+test("article pause holds targeted article dispatch but keeps V4 profiles live", async () => {
+  const { state, bindings, articleSource, field, dispatch } = await loadChoiceEchoDispatch();
+  const event = webhookEvent([], [field.notionPropertyId]);
+  const paused = {...bindings, NOTION_ARTICLE_SYNC_ENABLED: "false"};
+  const profilePage = state.page;
+  state.page = {...profilePage, parent: {data_source_id: articleSource}};
+  assert.equal(await dispatch(event, paused), "article-paused");
+  assert.equal(state.articles, 0);
+  state.page = profilePage;
+  assert.equal(await dispatch(event, paused), "processed");
+  assert.equal(state.pulls, 1);
+  state.page = {...profilePage, parent: {data_source_id: articleSource}};
+  assert.equal(await dispatch(event, {...paused, NOTION_ARTICLE_SYNC_ENABLED: "true"}), "processed");
+  assert.equal(state.articles, 1);
+});
+
+test("paused article at the retry limit remains pending with its original attempt count and receipt", async () => {
+  const sqlite = new DatabaseSync(":memory:");
+  try {
+    sqlite.exec(await readFile(new URL("../drizzle/0145_notion_webhook_inbox.sql", import.meta.url), "utf8"));
+    const database={prepare(sql){const stmt=sqlite.prepare(sql);return {bind(...args){return {first:async()=>stmt.get(...args)??null,run:async()=>({success:true,meta:stmt.run(...args)})};}};}};
+    const now = 1_800_000_000_000;
+    const event=webhookEvent([], ["field"]);
+    await enqueueNotionWebhook(database,event,JSON.stringify(event));
+    sqlite.exec("UPDATE notion_webhook_inbox SET attempts=11");
+    const {changed_properties_json: original}=sqlite.prepare("SELECT changed_properties_json FROM notion_webhook_inbox").get();
+    const held=await runNotionWebhookInboxSweep({database,process:async()=>"article-paused",limit:1,now});
+    assert.equal(held.review,0);
+    const row=sqlite.prepare("SELECT * FROM notion_webhook_inbox").get();
+    assert.equal(row.status,"PENDING");
+    assert.equal(row.attempts,11);
+    assert.equal(row.last_error_code,"NOTION_ARTICLE_SYNC_PAUSED");
+    assert.equal(row.lease_until,null);
+    assert.equal(row.changed_properties_json, original);
+    assert.equal(row.next_attempt_at,1_800_000_900);
+    const resumed=await runNotionWebhookInboxSweep({database,process:async()=>"processed",limit:1,now:1_800_000_900_000});
+    assert.equal(resumed.done,1);
+  } finally { sqlite.close(); }
+});

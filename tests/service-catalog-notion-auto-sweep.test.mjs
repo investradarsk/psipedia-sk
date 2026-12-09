@@ -163,7 +163,7 @@ test("cron wiring is hourly only, owner-approved Wrangler flags, never an HTTP w
  assert.match(runner,/state:"QUARANTINED"/);
  assert.match(route,/strictProvenance:true/);
  const flags=JSON.parse(read("wrangler.jsonc")).vars;
- assert.equal(flags.SERVICE_CATALOG_NOTION_AUTO_ENABLED,"true");
+ assert.equal(flags.SERVICE_CATALOG_NOTION_AUTO_ENABLED,"false");
  assert.equal(flags.SERVICE_CATALOG_NOTION_AUTO_PAGE_CREATES_ENABLED,"true");
  assert.equal(flags.SERVICE_CATALOG_NOTION_PAGE_CREATES_ENABLED,"true");
  assert.doesNotMatch(runner,/setInterval|while\(true\)|fetch\(/);

@@ -112,6 +112,10 @@ export async function dispatchNotionPageChange(event: WebhookEvent, bindings: We
   const page = await notionRequest<OwnedPage>(bindings, "/pages/" + encodeURIComponent(id));
   if (page.id !== id) return "ignored";
   const sourceId = page.parent?.data_source_id;
+  // Article receipts remain available for a later resume, without using up
+  // retry attempts while profile processing is active.
+  if (bindings.NOTION_ARTICLE_SYNC_ENABLED === "false" &&
+      sameSource(sourceId, bindings.NOTION_ARTICLES_DATA_SOURCE_ID)) return "article-paused";
   // V4 profile routing is independent from the existing articles/Facebook paths.
   if (bindings.NOTION_PROFILE_V4_ENABLED === "true" &&
       !sameSource(sourceId, bindings.NOTION_ARTICLES_DATA_SOURCE_ID) &&
