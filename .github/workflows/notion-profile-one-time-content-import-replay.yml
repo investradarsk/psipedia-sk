@@ -1,0 +1,36 @@
+name: Psipedia – jednorazový prenos profilov Notion → Admin
+on:
+  workflow_dispatch:
+    inputs:
+      apply:
+        description: "Zapísať mapované údaje z Notionu do produkcie (bez článkov)"
+        type: boolean
+        default: false
+        required: true
+permissions:
+  contents: read
+concurrency:
+  group: psipedia-notion-one-time-content-import
+  cancel-in-progress: false
+jobs:
+  import:
+    if: github.repository == 'investradarsk/psipedia-sk' && github.ref == 'refs/heads/main' && inputs.apply
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Test mapping and isolated SQLite before importing
+        run: node --disable-warning=ExperimentalWarning --test tests/notion-profile-one-time-content-import.test.mjs
+      - name: Import mapped content for existing profiles
+        env:
+          PROFILE_IMPORT_ACK: ${{ inputs.apply }}
+          NOTION_SCHEMA_TOKEN: ${{ secrets.NOTION_API_TOKEN }}
+          NOTION_SCHEMA_FALLBACK_TOKEN: ${{ secrets.GEMINI_AGENT_NOTION_TOKEN }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_D1_API_TOKEN }}
+        run: node scripts/notion-profile-one-time-content-import.mjs
