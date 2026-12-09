@@ -76,7 +76,7 @@ test("minute writer is fenced before claim, while both independent Facebook sche
   assert.equal(vars.NOTION_PROFILE_V4_ENABLED, "true");
   assert.equal(vars.NOTION_WEBHOOK_INBOX_ENABLED, "true");
   assert.equal(vars.NOTION_WEBHOOK_SYNC_ENABLED, "true");
-  assert.equal(vars.NOTION_ARTICLE_SYNC_ENABLED, "false");
+  assert.equal(vars.NOTION_ARTICLE_SYNC_ENABLED, "true");
   assert.equal(vars.SERVICE_CATALOG_NOTION_AUTO_ENABLED, "false");
 });
 
