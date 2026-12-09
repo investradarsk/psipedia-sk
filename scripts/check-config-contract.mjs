@@ -169,11 +169,11 @@ export async function auditConfigurationContract(root = defaultRoot) {
   }
   assert.equal("NOTION_API_TOKEN" in (wrangler.vars ?? {}), false, "Notion API token must remain a Cloudflare secret");
 
-  assert.equal(wrangler.vars?.NOTION_MIGRATION_PAUSED, "false", "the approved profile-only resume must enable the shared inbox");
+  assert.equal(wrangler.vars?.NOTION_MIGRATION_PAUSED, "false", "the shared profile inbox must remain active");
   assert.equal(wrangler.vars?.NOTION_PROFILE_V4_ENABLED, "true", "V4 profiles must remain enabled");
   assert.equal(wrangler.vars?.NOTION_WEBHOOK_INBOX_ENABLED, "true", "the signed receipt inbox must remain enabled");
-  assert.equal(wrangler.vars?.NOTION_ARTICLE_SYNC_ENABLED, "false", "articles remain excluded from the profile-only resume");
-  assert.equal(wrangler.vars?.SERVICE_CATALOG_NOTION_AUTO_ENABLED, "false", "the separate catalog automation remains excluded from the profile-only resume");
+  assert.equal(wrangler.vars?.NOTION_ARTICLE_SYNC_ENABLED, "true", "the approved article synchronization must remain enabled");
+  assert.equal(wrangler.vars?.SERVICE_CATALOG_NOTION_AUTO_ENABLED, "false", "the separate automatic catalog sweep remains excluded");
   assert.equal(
     wrangler.vars?.NOTION_ARTICLES_DATA_SOURCE_ID,
     "ae042534-c878-427e-bc76-ef587a8c61cf",
