@@ -4814,11 +4814,23 @@ export async function runNotionArticleSyncSweep(args: {
     summary.scanned += 1;
     try {
       if (pilot && page.id.replaceAll("-", "").toLowerCase() === pilot.notionPageId) {
-        const supported = new Set(["SEO title", "Popis fotografie"]);
+        const fields: Readonly<Record<string, InboundFixtureGroup>> = {
+          "Názov": "title", "Perex": "excerpt", "Popis na sociálne siete": "socialCaption",
+          "SEO title": "seoTitle", "Meta description": "metaDescription",
+          "Hlavné kľúčové slovo": "focusKeyword", "Noindex": "noindex",
+          "OG title": "ogTitle", "OG popis": "ogDescription",
+          "Popis fotografie": "hero", "Alt text obrázka": "hero",
+        };
         const propertyEdits = args.changedPropertyIds ?? [];
+        const groups = new Set<InboundFixtureGroup>(["body", "seoTitle", "hero"]);
         const supportedPropertyEdit = args.eventType === "page.properties_updated" && propertyEdits.length > 0 &&
-          propertyEdits.every(id => Object.entries(page.properties ?? {}).some(([name, value]) =>
-            supported.has(name) && typeof value === "object" && value !== null && "id" in value && value.id === id));
+          propertyEdits.every(id => {
+            const matches = Object.entries(page.properties ?? {}).filter(([, value]) =>
+              typeof value === "object" && value !== null && "id" in value && value.id === id);
+            if (matches.length !== 1 || !Object.hasOwn(fields, matches[0][0])) return false;
+            groups.add(fields[matches[0][0]]);
+            return true;
+          });
         if (args.targetPageId !== page.id || args.bindings.NOTION_ARTICLE_EDITORIAL_SHADOW_PAIR ||
             !isUnapprovedNotionPilotDraft(page) ||
             (args.eventType !== "page.content_updated" && !supportedPropertyEdit)) {
@@ -4826,7 +4838,7 @@ export async function runNotionArticleSyncSweep(args: {
           continue;
         }
         const result = await syncInboundEditorialFixtureBatch(args.database, args.bindings, page, {
-          pair: pilot, groups: ["body", "seoTitle", "hero"], requireUnapprovedDraft: true,
+          pair: pilot, groups: [...groups], requireUnapprovedDraft: true,
         });
         if (result.outcome !== "verified") {
           if (Object.values(result.groups).includes("unverified")) summary.failed += 1;

@@ -1288,3 +1288,26 @@ test("the article pilot keeps a partial result out of the existing inbox success
   assert.equal(f.row().image_caption, "Nový popis");
   f.sql.close();
 });
+
+test("the signed draft sweep applies an explicit meta description clear in the same transfer", async () => {
+  const f = await setup({ group: "metaDescription", expected: "", body: true, hero: true, targetFile: formerFile, captionOnly: true });
+  Object.assign(f.notionPage.properties, scalarCell("seoTitle", "Old SEO"));
+  f.notionPage.properties["Odoslať na Psipedia"] = { type: "checkbox", checkbox: false, id: "publish-id" };
+  f.notionPage.properties["Meta description"].id = "description-id";
+  const mixed = await f.sweep({ targetPageId: pageId, eventType: "page.properties_updated",
+    changedPropertyIds: ["description-id", "publish-id"] });
+  assert.equal(mixed.reviewRequired, 1);
+  assert.deepEqual(f.writes, []);
+  const edit = { targetPageId: pageId, eventType: "page.properties_updated", changedPropertyIds: ["description-id"] };
+  const result = await f.sweep(edit);
+  assert.equal(result.updated, 1);
+  assert.equal(result.failed, 0);
+  assert.equal(f.row().meta_description, "");
+  assert.equal(f.row().intro, "Nový úvod článku");
+  assert.equal(f.row().image_caption, "Nový popis");
+  assert.equal(f.row().published_at, null);
+  const writeCount = f.writes.length;
+  assert.equal((await f.sweep(edit)).unchanged, 1);
+  assert.equal(f.writes.length, writeCount);
+  f.sql.close();
+});
