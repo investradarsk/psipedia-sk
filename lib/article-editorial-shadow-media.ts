@@ -187,6 +187,9 @@ function asNullable(value: unknown, limit: number) {
 }
 
 const canonicalHeroKey = /^articles\/\d{4}\/[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}\.(?:jpe?g|png|webp|avif|gif)$/;
+export function canonicalArticleR2Key(value: unknown): string | undefined {
+  return typeof value === "string" && value === value.trim() && canonicalHeroKey.test(value) ? value : undefined;
+}
 type CanonicalHeroObject = {
   key: string; version: string; etag: string; size: number; httpMetadata?: { contentType?: string };
 };
@@ -200,7 +203,7 @@ export function canonicalNotionShadowHeroKey(page: { properties?: Row }, siteOri
   const prefix = siteOrigin + "/media/";
   if (!Array.isArray(files) || files.length !== 0 || typeof url !== "string" || !url.startsWith(prefix)) return;
   const key = url.slice(prefix.length);
-  return canonicalHeroKey.test(key) ? key : undefined;
+  return canonicalArticleR2Key(key);
 }
 
 export function canonicalShadowHeroIdentity(key: unknown, object: CanonicalHeroObject | null | undefined) {

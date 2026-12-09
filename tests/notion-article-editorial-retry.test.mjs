@@ -1105,6 +1105,7 @@ test("outbound fixture sends verified same-shape body, SEO title, and stable pho
   });
   vmModules["@/lib/article-editorial-shadow-media"] = media;
   vmModules["@/lib/article-editorial-imported-hero"] = importedHero;
+  const ogProof = vmModules["@/lib/article-editorial-fixture-og"] = await import("../lib/article-editorial-fixture-og.ts");
   vmModules["@/lib/article-editorial-fixture-topic-witness"] = await import("../lib/article-editorial-fixture-topic-witness.ts");
   vmModules["@/lib/article-editorial-projection"] = projection;
   vmModules["@/lib/article-editorial-sync-plan"] = groups;
@@ -1117,7 +1118,9 @@ test("outbound fixture sends verified same-shape body, SEO title, and stable pho
     "noindex-set","noindex-clear","noindex-already-target","noindex-malformed","noindex-missing","noindex-admin-unknown",
     "takeaway-set","takeaway-change","takeaway-clear","takeaway-rich","takeaway-remote-marked","takeaway-stale",
     "topic-set","topic-change","topic-clear","topic-unknown","topic-bad-id","topic-stale","topic-late-admin",
-    "canonical-set","canonical-change","canonical-clear","canonical-missing","canonical-stale","canonical-query"]) {
+    "canonical-set","canonical-change","canonical-clear","canonical-missing","canonical-stale","canonical-query",
+    "og-set","og-change","og-clear","og-external","og-missing","og-version-drift"]) {
+    const ogCase = race.startsWith("og-");
     const h = setup();
     h.failSecond = false;
     const source = "e2222222-2222-4222-8222-222222222222";
@@ -1129,6 +1132,9 @@ test("outbound fixture sends verified same-shape body, SEO title, and stable pho
     const nextKey = "articles/2026/16a59650-1b62-442d-aaf6-528ed34ff50d.png";
     const stableOld = { key, version:"old-version", etag:"old-etag", size:384,httpMetadata:{contentType:"image/jpeg"} };
     const stableNext = { key:nextKey,version:"new-version",etag:"new-etag",size:561,httpMetadata:{contentType:"image/png"} };
+    const oldOg = { ...stableOld, key: key.replace("ff50c.jpg", "ff50e.jpg") };
+    const nextOg = { ...stableNext, key: nextKey.replace("ff50d.png", "ff50f.png") };
+    let ogDrift = false;
     let oldReads = 0;
     const mediaWrites = [];
     const notionSourceHash = Buffer.from(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(identity))).toString("hex");
@@ -1136,6 +1142,9 @@ test("outbound fixture sends verified same-shape body, SEO title, and stable pho
     h.bindings.NOTION_ARTICLES_DATA_SOURCE_ID = source;
     h.bindings.BUCKET = {
       head: async lookup => {
+        if (ogCase && lookup === oldOg.key) return oldOg;
+        if (ogCase && lookup === nextOg.key) return race === "og-missing" ? null :
+          { ...nextOg, ...(ogDrift ? { version:"newer-object" } : {}) };
         if (lookup === nextKey && replacing) return { ...stableNext };
         if (lookup !== key) return null;
         oldReads++;
@@ -1175,6 +1184,15 @@ test("outbound fixture sends verified same-shape body, SEO title, and stable pho
     const after = {...before, updatedAt:"rev-after", imageCaption:"Upravený popis.", seo:{...before.seo,title:"Nový SEO"},
       blocks:before.blocks.map(block => block.id === "paragraph-a" ? {...block,content:"Nový obsah."} : block),
     };
+    const ogEdits = [];
+    if (ogCase) {
+      before.ogImageKey = race === "og-set" ? null : oldOg.key;
+      before.seo.ogImage = before.ogImageKey ? "/media/" + before.ogImageKey : undefined;
+      props["OG obrázok"] = { type:"url", url:before.seo.ogImage ? "https://psipedia.sk" + before.seo.ogImage : null };
+      const target = race === "og-clear" ? null : nextOg.key;
+      Object.assign(after, { ogImageKey:target, blocks:before.blocks, imageCaption:before.imageCaption,
+        seo:{ ...before.seo, ogImage:target ? (race === "og-external" ? "https://example.com" : "") + "/media/" + target : undefined } });
+    }
     const canonicalCase = race.startsWith("canonical-");
     const canonicalEdits = [];
     if (canonicalCase) {
@@ -1291,7 +1309,7 @@ test("outbound fixture sends verified same-shape body, SEO title, and stable pho
         canonical ? {siteOrigin:"https://psipedia.sk",object:stableOld} : undefined)
       : importedHero.projectImportedAdminHero(storedHero, object);
     const agreed = await projection.digestArticleEditorialValues(projection.projectAdminArticleEditorialValues(
-      before, { body, hero, storedAdminScalars: canonicalCase },
+      before, { body, hero, storedAdminScalars: canonicalCase, ogImage: ogCase ? await ogProof.readNotionArticleOgPointer(h.notion, h.bindings.BUCKET) : undefined },
     ));
     if (race === "remote-manifest") h.blocks.push(
       node("manifest-heading","heading_2","Psipedia bloky"),
@@ -1352,6 +1370,7 @@ test("outbound fixture sends verified same-shape body, SEO title, and stable pho
         if (race === "takeaway-remote-marked") props[takeawayName].rich_text[0].annotations = { italic:true };
         if (race === "takeaway-stale") props[takeawayName].rich_text = rich("Medzitým uložené v Notione.");
         if (race === "topic-stale") props[topicProperty].multi_select = [{ ...catalogue[2] }];
+        if (race === "og-version-drift") ogDrift = true;
         if (race === "canonical-missing") delete props["Canonical URL"];
         if (race === "canonical-stale") props["Canonical URL"].url = "https://psipedia.sk/clanky/suhlasny-novsi-clanok";
       }
@@ -1374,6 +1393,7 @@ test("outbound fixture sends verified same-shape body, SEO title, and stable pho
         assert.ok(!topicsCase || !Object.hasOwn(updated, topicProperty));
         const result = await platform(endpoint,options);
         if (Object.hasOwn(updated,"Noindex")) noindexEdits.push(updated);
+        if (Object.hasOwn(updated,"OG obrázok")) { ogEdits.push(updated); props["OG obrázok"].type = "url"; }
         if (Object.hasOwn(updated,"Canonical URL")) {
           canonicalEdits.push(updated);
           h.notion.properties["Canonical URL"].type = "url";
@@ -1418,7 +1438,27 @@ test("outbound fixture sends verified same-shape body, SEO title, and stable pho
       h.failFinalReceipt = false;
       work = run();
     }
-    if (["canonical-set", "canonical-change", "canonical-clear"].includes(race)) {
+    if (["og-set","og-change","og-clear"].includes(race)) {
+      assert.equal((await work).updated, true);
+      const url = after.seo.ogImage ? "https://psipedia.sk" + after.seo.ogImage : null;
+      assert.deepEqual(ogEdits, [{ "OG obrázok":{ url } }]);
+      assert.equal(props["OG obrázok"].url, url);
+      assert.equal(props["Titulný obrázok"].files[0].id, file);
+      assert.equal(props["URL Psipedia"].url, null);
+      const next = decodeArticleSeoReceipt(sqlite.prepare("SELECT content_hash FROM article_notion_sync").get().content_hash);
+      const actual = await projection.digestArticleEditorialValues(projection.projectNotionArticleEditorialValues(props, {
+        ogImage:await ogProof.readNotionArticleOgPointer(h.notion, h.bindings.BUCKET),
+      }));
+      assert.ok(Object.hasOwn(actual,"ogImage"));
+      assert.equal(next.agreedEditorial.ogImage,actual.ogImage);
+      assert.equal(next.agreedEditorial.hero,agreed.hero);
+      assert.deepEqual(mediaWrites,[]);
+    } else if (ogCase) {
+      await assert.rejects(work, /PROJECTION_INCOMPLETE|OG_PREIMAGE_CHANGED/);
+      assert.equal(sqlite.prepare("SELECT content_hash FROM article_notion_sync").get().content_hash, receipt);
+      assert.equal(h.calls.some(([verb]) => verb === "PATCH"), false);
+      assert.deepEqual(mediaWrites,[]);
+    } else if (["canonical-set", "canonical-change", "canonical-clear"].includes(race)) {
       assert.equal((await work).updated, true);
       assert.deepEqual(canonicalEdits, [{ "Canonical URL": { url: after.seo.canonicalUrl ?? null } }]);
       assert.equal(props["Canonical URL"].url, after.seo.canonicalUrl ?? null);

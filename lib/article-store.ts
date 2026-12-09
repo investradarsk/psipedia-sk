@@ -1438,7 +1438,7 @@ async function writeGuardedFixtureArticle(
   guard: { updatedAt: string; notionPageId: string; contentHash: string },
   updatedAt: string,
   set: import("./article-editorial-fixture-scalars.ts").ArticleEditorialFixtureScalarAssignment |
-    "intro = ?7, intro_rich_text_json = ?8, blocks_json = ?9" | typeof fixtureHeroSet | typeof fixtureUpdatedLabelSet | typeof fixtureTakeawaySet,
+    "intro = ?7, intro_rich_text_json = ?8, blocks_json = ?9" | typeof fixtureHeroSet | typeof fixtureUpdatedLabelSet | typeof fixtureTakeawaySet | typeof fixtureOgImageSet,
   values: readonly (string | number | null)[],
   heroPreimage?: { image: string | null; imageKey: string | null },
   scalarPreimage?: {
@@ -1447,6 +1447,7 @@ async function writeGuardedFixtureArticle(
   },
   updatedLabelPreimage?: FixtureUpdatedLabelPreimage,
   takeawayPreimage?: FixtureTakeawayPreimage,
+  ogImagePreimage?: import("./article-editorial-fixture-og.ts").StoredArticleOgPointer,
 ) {
   const result = await database.prepare(`
     UPDATE managed_articles SET ${set}, updated_at = ?1, updated_by = ?2
@@ -1455,6 +1456,7 @@ async function writeGuardedFixtureArticle(
       ${scalarPreimage ? `AND ${scalarPreimage.column} IS ?8` : ''}
       ${updatedLabelPreimage ? 'AND content_updated_at IS ?9 AND show_updated_label IS ?10' : ''}
       ${takeawayPreimage ? 'AND takeaway IS ?9 AND takeaway_rich_text_json IS ?10' : ''}
+      ${ogImagePreimage ? 'AND og_image_url IS ?9 AND og_image_key IS ?10' : ''}
       AND EXISTS (
         SELECT 1 FROM article_notion_sync
         WHERE article_id = ?3 AND notion_page_id = ?5 AND content_hash = ?6
@@ -1466,7 +1468,8 @@ async function writeGuardedFixtureArticle(
     ...(heroPreimage ? [heroPreimage.image, heroPreimage.imageKey] : []),
     ...(scalarPreimage ? [scalarPreimage.value] : []),
     ...(updatedLabelPreimage ? [updatedLabelPreimage.date, updatedLabelPreimage.show] : []),
-    ...(takeawayPreimage ? [takeawayPreimage.text, takeawayPreimage.richJson] : [])).run();
+    ...(takeawayPreimage ? [takeawayPreimage.text, takeawayPreimage.richJson] : []),
+    ...(ogImagePreimage ? [ogImagePreimage.ogImageUrl, ogImagePreimage.ogImageKey] : [])).run();
   if (!result.success || result.meta.changes !== 1) throw new ArticleUpdateConflictError();
 }
 
@@ -1575,6 +1578,32 @@ type FixtureTopicGuard = {
   desired: readonly import("./article-editorial-fixture-topics.ts").FixtureArticleTopicRef[];
 };
 
+const fixtureOgImageSet = "og_image_url = ?7, og_image_key = ?8";
+type FixtureOgImageGuard = {
+  notionPageId: string; contentHash: string;
+  previous: import("./article-editorial-fixture-og.ts").StoredArticleOgPointer;
+};
+
+async function updateManagedArticleFixtureOgImage(
+  database: D1Database, id: number, payload: ManagedArticleInput, editor: string,
+  guard: FixtureOgImageGuard & { updatedAt: string }, existing: ManagedArticle,
+) {
+  const { ogImageUrl, ogImageKey } = payload;
+  if (existing.id !== id || existing.status !== "draft" || existing.publishedAt !== null ||
+      Object.keys(payload).length !== 2 || !Object.hasOwn(payload, "ogImageUrl") || !Object.hasOwn(payload, "ogImageKey"))
+    throw new ArticleUpdateConflictError();
+  const { canonicalArticleR2Key } = await import("./article-editorial-shadow-media.ts");
+  if (!(ogImageUrl === null && ogImageKey === null) &&
+      !(typeof ogImageKey === "string" && canonicalArticleR2Key(ogImageKey) === ogImageKey &&
+        ogImageUrl === "/media/" + ogImageKey)) throw new Error("NOTION_ARTICLE_FIXTURE_OG_POINTER_UNSAFE");
+
+  const updatedAt = new Date(Math.max(Date.now(), Date.parse(guard.updatedAt) + 1)).toISOString();
+  await writeGuardedFixtureArticle(database, id, editor, guard, updatedAt, fixtureOgImageSet,
+    [ogImageUrl ?? null, ogImageKey ?? null], undefined, undefined, undefined, undefined, guard.previous);
+  return { ...existing, seo: { ...existing.seo, ogImage: ogImageUrl ?? undefined },
+    ogImageKey: ogImageKey ?? null, updatedAt, updatedBy: editor };
+}
+
 export async function updateManagedArticle(
   id: number,
   payload: ManagedArticleInput,
@@ -1591,12 +1620,21 @@ export async function updateManagedArticle(
     fixtureUpdatedLabel?: FixtureUpdatedLabelGuard;
     fixtureTakeaway?: FixtureTakeawayGuard;
     fixtureTopics?: FixtureTopicGuard;
+    fixtureOgImage?: FixtureOgImageGuard;
   },
 ) {
   const database = requireD1Binding();
   await ensureArticleStore(database);
   const existing = existingArticle ?? await getManagedArticleById(id);
   if (!existing) return null;
+  if (schedulingPrecondition?.fixtureOgImage) {
+    if (schedulingPrecondition.status !== "draft" || schedulingPrecondition.fixtureTopics || schedulingPrecondition.fixtureTakeaway ||
+        schedulingPrecondition.fixtureUpdatedLabel || schedulingPrecondition.fixtureHero || schedulingPrecondition.fixtureBody ||
+        schedulingPrecondition.fixtureScalar) throw new ArticleUpdateConflictError();
+    return updateManagedArticleFixtureOgImage(database, id, payload, editorEmail, {
+      updatedAt: schedulingPrecondition.updatedAt, ...schedulingPrecondition.fixtureOgImage,
+    }, existing);
+  }
   if (schedulingPrecondition?.fixtureTopics) {
     const { desired, ...guard } = schedulingPrecondition.fixtureTopics;
     if (schedulingPrecondition.status !== "draft" || schedulingPrecondition.fixtureUpdatedLabel || schedulingPrecondition.fixtureHero ||

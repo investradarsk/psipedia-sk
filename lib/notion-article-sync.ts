@@ -2267,16 +2267,26 @@ export async function writeBackDraftArticleContentToNotion(args: {
   } as const;
   const takePilotSeo = (groups?: readonly string[]): ArticleNotionSeoKey[] => [
     ...pilotSeoFields.filter(key => groups?.includes(key)),
+    ...(groups?.includes("ogImage") ? ["ogImageUrl" as const] : []),
     ...(groups?.includes("canonicalOverride") ? ["canonicalUrl" as const] : []),
   ];
-  type PilotGroup = typeof pilotSeoFields[number] | "body" | "hero" | "title" | "excerpt" | "socialCaption" | "updatedLabel" | "takeaway" | "topics" | "canonicalOverride";
+  type PilotGroup = typeof pilotSeoFields[number] | "body" | "hero" | "title" | "excerpt" | "socialCaption" | "updatedLabel" | "takeaway" | "topics" | "canonicalOverride" | "ogImage";
   const takeawayProperty = "To najdôležitejšie";
   const topicsProperty = "Témy článku";
   const topicFixture = pilot && args.before && JSON.stringify(args.before.topics) !== JSON.stringify(article.topics)
     ? await import("@/lib/article-editorial-fixture-topic-witness") : null;
   type TopicWitness = import("@/lib/article-editorial-fixture-topic-witness").EditorialTopicWitness;
+  const ogFixture = pilot && args.before &&
+    ((args.before.seo?.ogImage ?? "") !== (article.seo?.ogImage ?? "") || args.before.ogImageKey !== article.ogImageKey)
+    ? await import("@/lib/article-editorial-fixture-og") : null;
+  const ogBucket = args.bindings.BUCKET;
+  if (ogFixture && !ogBucket) throw Error("NOTION_ARTICLE_FIXTURE_OG_STORAGE_UNAVAILABLE");
+  const readAdminOg = (local: ManagedArticle) => ogFixture && ogBucket
+    ? ogFixture.readAdminArticleOgPointer({ ogImageUrl: local.seo?.ogImage ?? null, ogImageKey: local.ogImageKey }, ogBucket)
+    : undefined;
   const pilotGroups: PilotGroup[] = ["body", "seoTitle", "hero"];
   if (pilot && args.before) {
+    if (ogFixture) pilotGroups.push("ogImage");
     if (topicFixture) pilotGroups.push("topics");
     if ((args.before.seo?.canonicalUrl ?? "") !== (article.seo?.canonicalUrl ?? "")) pilotGroups.push("canonicalOverride");
     if (args.before.title !== article.title) pilotGroups.push("title");
@@ -2338,11 +2348,13 @@ export async function writeBackDraftArticleContentToNotion(args: {
     const adminHero = (hosted ? importedHero.projectImportedAdminHero(storedHero, object ?? undefined) : undefined)
       ?? await pilot.projectAdminShadowHero(storedHero, undefined,
         object ? { siteOrigin: SITE_URL, object } : undefined);
+    const notionOg = ogFixture && bucket ? await ogFixture.readNotionArticleOgPointer(remote, bucket) : undefined;
+    const adminOg = await readAdminOg(local);
     const [notion, admin] = await Promise.all([
       pilotProjection.digestArticleEditorialValues(pilotProjection.projectNotionArticleEditorialValues(
-        remote.properties ?? {}, { body: pilot.projectNotionShadowBody({ blocks, complete: true }), hero: notionHero })),
+        remote.properties ?? {}, { body: pilot.projectNotionShadowBody({ blocks, complete: true }), hero: notionHero, ogImage: notionOg })),
       pilotProjection.digestArticleEditorialValues(pilotProjection.projectAdminArticleEditorialValues(
-        { ...local }, { body: pilot.projectAdminShadowBody({ ...local }), hero: adminHero, storedAdminScalars: true })),
+        { ...local }, { body: pilot.projectAdminShadowBody({ ...local }), hero: adminHero, ogImage: adminOg, storedAdminScalars: true })),
     ]);
     if (pilotGroups.some(group => !Object.hasOwn(notion, group) || !Object.hasOwn(admin, group)))
       throw Error("NOTION_ARTICLE_FIXTURE_PROJECTION_INCOMPLETE");
@@ -2417,12 +2429,14 @@ export async function writeBackDraftArticleContentToNotion(args: {
       mirroredHero = notionHero.kind === "file" ? null : notionHero.url;
     }
   }
+  const outgoingOg = await readAdminOg(article);
   const editorProjection = {
     id: article.id, status: article.status, slug: article.slug, title: article.title,
     intro: article.intro, introRichText: article.introRichText,
     blocks: article.blocks ?? [],
     seoTitle: article.seo?.title ?? "",
     ...(pilotGroups.includes("canonicalOverride") ? { canonicalUrl: article.seo?.canonicalUrl ?? null } : {}),
+    ...(outgoingOg !== undefined ? { ogImageUrl: outgoingOg?.url ?? null } : {}),
     metaDescription: article.seo?.description ?? "",
     socialCaption: article.socialCaption ?? "",
     ...(staged || topicFixture ? { topicNames: articleTopicNames(article) } : {}),
@@ -2580,6 +2594,7 @@ export async function writeBackDraftArticleContentToNotion(args: {
         const protectedFields = { ...value };
         for (const field of pilotSeoFields) delete protectedFields[pilotAdminSeoKeys[field]];
         if (planned.toNotion.some(item => item.group === "canonicalOverride")) delete protectedFields.canonicalUrl;
+        if (planned.toNotion.some(item => item.group === "ogImage")) delete protectedFields.ogImage;
         return protectedFields;
       };
       if (changed.properties.some(name => !permittedProperties.has(name)) ||
@@ -2816,7 +2831,12 @@ export async function writeBackDraftArticleContentToNotion(args: {
   verifySnapshot(preflightBlocks);
   if (pilot) {
     await assertOriginalHeroPreserved();
-    await observePilot(article, latest, preflightBlocks);
+    const proof = await observePilot(article, latest, preflightBlocks);
+    if (plan.fixtureGroups?.includes("ogImage")) {
+      const target = plan.fixtureTarget?.ogImage, agreed = baseReceipt?.agreedEditorial?.ogImage;
+      if (proof.admin.ogImage !== target || (proof.notion.ogImage !== agreed && proof.notion.ogImage !== target))
+        throw Error("NOTION_ARTICLE_FIXTURE_OG_PREIMAGE_CHANGED");
+    }
   }
   const preflightById = new Map(preflightBlocks.map((block, index) => [block.id, { block, index }]));
   if (preflightById.size !== preflightBlocks.length) {
@@ -2841,6 +2861,7 @@ export async function writeBackDraftArticleContentToNotion(args: {
   for (const [name, expected] of Object.entries(plan.propertyAfter)) {
     const type = name === "Dátum poslednej aktualizácie" ? "date" : name === "Zobraziť aktualizáciu" ? "checkbox"
       : plan.fixtureGroups?.includes("noindex") && name === SEO.noindex.name ? "checkbox"
+      : plan.fixtureGroups?.includes("ogImage") && name === SEO.ogImageUrl.name ? "url"
       : plan.fixtureGroups?.includes("canonicalOverride") && name === SEO.canonicalUrl.name ? "url"
       : name === "Titulný obrázok" ? "files" : name === "Témy článku" ? "multi_select" : name === "Názov" ? "title" : name === "Hlavný obrázok URL" ||
       name === "Zdroj obrázka" ? "url" : "rich_text";
@@ -3602,7 +3623,7 @@ async function syncInboundEditorialFixture(
   const { group } = fixture;
   const { isArticleEditorialFixtureScalar, articleFixtureScalarColumn, articleFixtureScalarInputKey, projectArticleFixtureScalarRow } =
     await import("./article-editorial-fixture-scalars.ts");
-  if (group !== "body" && group !== "hero" && group !== "updatedLabel" && group !== "takeaway" && group !== "topics" && !isArticleEditorialFixtureScalar(group))
+  if (group !== "body" && group !== "hero" && group !== "updatedLabel" && group !== "takeaway" && group !== "topics" && group !== "ogImage" && !isArticleEditorialFixtureScalar(group))
     throw new Error("NOTION_ARTICLE_FIXTURE_GROUP_UNSUPPORTED");
   const { matchesArticleEditorialShadowPair } = await import("@/lib/notion-article-editorial-shadow");
   const { projectNotionArticleEditorialValues, projectAdminArticleEditorialValues, digestArticleEditorialValues } = await import("./article-editorial-projection.ts");
@@ -3611,10 +3632,16 @@ async function syncInboundEditorialFixture(
   const { commitVerifiedArticleEditorialReceipt } = await import("./article-editorial-receipt-cas.ts");
   const bodyProof = group === "body" ? await import("./article-editorial-shadow-media.ts") : null;
   const heroProof = group === "hero" ? await import("./article-editorial-imported-hero.ts") : null;
-  const bucket = heroProof ? bindings.BUCKET : undefined;
+  const ogProof = group === "ogImage" ? await import("./article-editorial-fixture-og.ts") : null;
+  const bucket = heroProof || ogProof ? bindings.BUCKET : undefined;
+  if (ogProof && !bucket) throw new Error("NOTION_ARTICLE_FIXTURE_OG_STORAGE_UNAVAILABLE");
   if (heroProof && !bucket) throw new Error("NOTION_ARTICLE_FIXTURE_HERO_STORAGE_UNAVAILABLE");
   const readNotionValues = async (remote: NotionPage) => {
     const properties = remote.properties ?? {};
+    if (ogProof && bucket) {
+      const ogImage = await ogProof.readNotionArticleOgPointer(remote, bucket);
+      return { values: projectNotionArticleEditorialValues(properties, { ogImage }), ogImage };
+    }
     if (heroProof) {
       const hero = await heroProof.projectImportedNotionHero(remote);
       if (!hero) throw new Error("NOTION_ARTICLE_FIXTURE_HERO_NOTION_UNREPRESENTABLE");
@@ -3671,6 +3698,19 @@ async function syncInboundEditorialFixture(
       return { article, image, imageKey, hero,
         observation: await digestArticleEditorialValues(projectAdminArticleEditorialValues({}, { hero })),
       };
+    }
+    if (ogProof && bucket) {
+      const row = await database.prepare(`
+        SELECT og_image_url, og_image_key FROM managed_articles
+        WHERE id = ?1 AND updated_at = ?2 AND status = 'draft' AND published_at IS NULL
+      `).bind(articleId, article.updatedAt).first<{ og_image_url: string | null; og_image_key: string | null }>();
+      if (!row || !(typeof row.og_image_url === "string" || row.og_image_url === null) ||
+          !(typeof row.og_image_key === "string" || row.og_image_key === null))
+        throw new Error("NOTION_ARTICLE_FIXTURE_OG_ADMIN_UNVERIFIED");
+      const ogImagePreimage = { ogImageUrl: row.og_image_url, ogImageKey: row.og_image_key };
+      const ogImage = await ogProof.readAdminArticleOgPointer(ogImagePreimage, bucket);
+      const observation = await digestArticleEditorialValues(projectAdminArticleEditorialValues({}, { ogImage }));
+      return { article, observation, ogImagePreimage };
     }
     if (bodyProof) {
       // Read exact persisted structure: malformed JSON must not look like the
@@ -3766,7 +3806,7 @@ async function syncInboundEditorialFixture(
   if (plan.review.length || plan.toNotion.length) throw new Error("NOTION_ARTICLE_FIXTURE_REVIEW_REQUIRED");
   const currentNotion = await readSameNotion();
   const currentAdmin = await readAdmin(currentNotion);
-  const { values, convertedBody, hero } = await readNotionValues(currentNotion);
+  const { values, convertedBody, hero, ogImage } = await readNotionValues(currentNotion);
   const currentNotionObservation = await digestArticleEditorialValues(values);
   const preimages = recheckArticleEditorialPreimages(plan, "toAdmin", currentNotionObservation, currentAdmin.observation);
   if (currentAdmin.article.updatedAt !== initialAdmin.article.updatedAt || preimages.stale.length ||
@@ -3774,6 +3814,7 @@ async function syncInboundEditorialFixture(
     throw new Error("NOTION_ARTICLE_FIXTURE_PREIMAGE_CHANGED");
 
   let expectedAdminRevision = currentAdmin.article.updatedAt;
+  let expectedOgPointer = currentAdmin.ogImagePreimage;
   let expectedTopicIds = currentAdmin.topicPreimage?.map(topic => topic.id);
   let expectedHeroPointer = currentAdmin.hero ? { image: currentAdmin.image, imageKey: currentAdmin.imageKey } : undefined;
   if (preimages.toWrite.length) {
@@ -3814,6 +3855,15 @@ async function syncInboundEditorialFixture(
       updated = await updateManagedArticle(articleId, { ...payload, imageUrl: image }, SYNC_ACTOR, currentAdmin.article, {
         ...precondition, fixtureHero: { ...guard, previousImage: currentAdmin.image, previousKey: currentAdmin.imageKey },
       });
+    } else if (group === "ogImage") {
+      const previous = currentAdmin.ogImagePreimage;
+      if (ogImage === undefined || !previous)
+        throw new Error("NOTION_ARTICLE_FIXTURE_OG_POINTER_UNVERIFIED");
+      // A verified, owned R2 object is referenced in place, not copied,
+      // fetched from the URL, or garbage-collected when an override clears.
+      expectedOgPointer = { ogImageUrl: ogImage ? "/media/" + ogImage.key : null, ogImageKey: ogImage?.key ?? null };
+      updated = await updateManagedArticle(articleId, expectedOgPointer, SYNC_ACTOR, currentAdmin.article,
+        { ...precondition, fixtureOgImage: { ...guard, previous } });
     } else if (group === "updatedLabel") {
       const value = values.updatedLabel as { day?: unknown; show?: unknown } | undefined;
       const previous = currentAdmin.updatedLabelPreimage;
@@ -3864,6 +3914,8 @@ async function syncInboundEditorialFixture(
   const freshAdmin = await readAdmin(freshNotionPage);
   const verified = verifyArticleEditorialReadback(plan, "toAdmin", freshNotion, freshAdmin.observation);
   if (freshAdmin.article.updatedAt !== expectedAdminRevision ||
+      (expectedOgPointer && (freshAdmin.ogImagePreimage?.ogImageUrl !== expectedOgPointer.ogImageUrl ||
+        freshAdmin.ogImagePreimage?.ogImageKey !== expectedOgPointer.ogImageKey)) ||
       (expectedHeroPointer && (freshAdmin.image !== expectedHeroPointer.image || freshAdmin.imageKey !== expectedHeroPointer.imageKey)) ||
       (expectedTopicIds && JSON.stringify(freshAdmin.topicPreimage?.map(topic => topic.id)) !== JSON.stringify(expectedTopicIds)) ||
       verified.unverified.length ||

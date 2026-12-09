@@ -135,9 +135,15 @@ function dateOnly(value: unknown): string | null | undefined {
 /** Must be resolved from verified body parsing / source media identity, never a fallback. */
 export type VerifiedEditorialBody = { intro: string; introRichText: unknown; blocks: readonly unknown[] };
 export type VerifiedEditorialMedia = { identity: string | null; alt: string | null; caption: string | null; credit: string | null; creditUrl: string | null };
-type VerifiedProjections = { body?: VerifiedEditorialBody; hero?: VerifiedEditorialMedia };
+export type VerifiedEditorialOgImage = { key: string; identity: string; url: string };
+type VerifiedProjections = { body?: VerifiedEditorialBody; hero?: VerifiedEditorialMedia; ogImage?: VerifiedEditorialOgImage | null };
 
 function verifiedParts(target: Values, options: VerifiedProjections) {
+  // Only a caller that independently verified the R2 object may supply this
+  // group; the Notion URL and derived hero fallback are not proof.
+  if (options.ogImage === null) target.ogImage = null;
+  else if (options.ogImage?.identity.startsWith("r2-article-v1:"))
+    target.ogImage = options.ogImage.identity;
   if (options.body) {
     const { intro, introRichText, blocks } = options.body;
     const canonicalBlocks = blocks.map(block => {

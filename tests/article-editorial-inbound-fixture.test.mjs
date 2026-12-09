@@ -10,6 +10,7 @@ register(new URL("./admin-events-loader.mjs", import.meta.url));
 const receipt = await import("../lib/article-editorial-receipt-cas.ts");
 const { decodeArticleSeoReceipt } = await import("../lib/notion-article-seo-receipt.ts");
 const bodyProof = await import("../lib/article-editorial-shadow-media.ts");
+const ogProof = await import("../lib/article-editorial-fixture-og.ts");
 const heroProof = await import("../lib/article-editorial-imported-hero.ts");
 const { notionArticleMainImageSource } = await import("../lib/notion-article-image-source.ts");
 const scalars = await import("../lib/article-editorial-fixture-scalars.ts");
@@ -93,6 +94,12 @@ const topicName = "Témy článku";
 const topicLabels = ["Výživa", 'Výcvik "A"', "Šteňatá", "Zdravie"];
 const topicsCell = (labels, extra) => ({ [topicName]: { type: "multi_select", multi_select: labels.map((name, i) => ({ id: "option" + i, name, color: "default" })), ...extra } });
 
+const ogName = "OG obrázok";
+const ogOldKey = "articles/2026/f1111111-1111-4111-8111-111111111111.webp";
+const ogNewKey = "articles/2026/f0000000-0000-4000-8000-000000000000.webp";
+const siteOg = key => "https://psipedia.sk/media/" + key;
+const ogCell = url => ({ [ogName]: { type: "url", url } });
+
 async function setup({ expected = "Notion SEO", d1Title = "Old SEO", race = "", body = false, remoteBody = draftBody,
   hero = false, targetFile = hostedFile, previousFile = formerFile, domain = host,
   group = "seoTitle", previousScalar = "Baseline pre vybrané pole", canonicalBase = previousScalar, rawNotion,
@@ -101,12 +108,13 @@ async function setup({ expected = "Notion SEO", d1Title = "Old SEO", race = "", 
   takeaway = false, takeawayText = "Nové stručné zhrnutie", rawTakeaway,
   previousTakeaway = "Pôvodné stručné zhrnutie", previousTakeawayRich = null,
   topics = false, targetTopicLabels = [topicLabels[2], topicLabels[1]], rawTopics, previousTopics = [1, 2], inactiveTopics = [],
+  ogImage = false, ogUrl = siteOg(ogNewKey), previousOgKey = ogOldKey, rawOg, previousOgUrl, invalidOgHead,
 } = {}) {
   const sql = new DatabaseSync(":memory:");
   sql.exec(`CREATE TABLE managed_articles (
     id INTEGER PRIMARY KEY, slug TEXT, status TEXT, published_at TEXT, updated_at TEXT, updated_by TEXT,
     seo_title TEXT, meta_description TEXT, canonical_url TEXT, blocks_json TEXT, image_key TEXT, intro TEXT, intro_rich_text_json TEXT,
-    image_url TEXT, image_alt TEXT, image_caption TEXT, image_credit TEXT, image_credit_url TEXT, og_image_key TEXT, image_display TEXT,
+    image_url TEXT, image_alt TEXT, image_caption TEXT, image_credit TEXT, image_credit_url TEXT, og_image_key TEXT, og_image_url TEXT, image_display TEXT,
     title TEXT DEFAULT 'Pôvodný titul', excerpt TEXT DEFAULT 'Pôvodný perex článku', social_caption TEXT DEFAULT 'Pôvodná sociálna veta',
     focus_keyword TEXT DEFAULT 'pôvodné slovo', og_title TEXT DEFAULT 'Pôvodný OG titul', og_description TEXT DEFAULT 'Pôvodný OG popis',
     noindex INTEGER DEFAULT 0, content_updated_at TEXT, show_updated_label INTEGER DEFAULT 0,
@@ -120,9 +128,16 @@ async function setup({ expected = "Notion SEO", d1Title = "Old SEO", race = "", 
   if (topics) sql.exec(read("drizzle/0104_article_topics.sql"));
   sql.prepare("INSERT INTO managed_articles (id, slug, status, published_at, updated_at, updated_by, seo_title, meta_description, canonical_url, blocks_json, image_key, intro, intro_rich_text_json, image_url, image_alt, image_caption, image_credit, image_credit_url, og_image_key, image_display) VALUES (?, 'draft', 'draft', NULL, ?, 'original', ?, 'other SEO', 'https://psipedia.sk/original', 'blocks', 'image', NULL, NULL, NULL, NULL, NULL, NULL, NULL, 'og-original', 'cover')").run(id, revision, d1Title);
   if (body) sql.prepare("UPDATE managed_articles SET intro=?, blocks_json=?").run(oldBody.intro, JSON.stringify(oldBody.blocks));
-  const objects = new Map(), downloads = [], uploads = [];
+  const objects = new Map(), downloads = [], uploads = [], heads = new Map();
   const bucket = {
-    async head(key) { return objects.get(key); },
+    async head(key) {
+      const count = (heads.get(key) ?? 0) + 1;
+      heads.set(key, count);
+      const object = objects.get(key);
+      if (key === ogNewKey && object && (race === "og-head-before" && count >= 2 || race === "og-head-after" && count >= 3))
+        return { ...object, version: "replaced-version", etag: "replaced-etag" };
+      return object;
+    },
     async put(key, bytes, metadata) {
       uploads.push({ key, bytes, metadata });
       objects.set(key, { key, customMetadata: race === "hero-bad-head"
@@ -158,7 +173,27 @@ async function setup({ expected = "Notion SEO", d1Title = "Old SEO", race = "", 
     sql.prepare("INSERT INTO managed_articles (id) VALUES (?)").run(456);
     assign.run(456, 1, "other-article");
   }
+  let initialOg;
+  if (ogImage) {
+    for (const key of [ogOldKey, ogNewKey]) objects.set(key, { key, version: "version-1", etag: "etag-1", size: 256,
+      httpMetadata: { contentType: "image/webp" } });
+    const former = { ogImageUrl: previousOgUrl === undefined ? previousOgKey === null ? null : "/media/" + previousOgKey : previousOgUrl,
+      ogImageKey: previousOgKey };
+    sql.prepare("UPDATE managed_articles SET og_image_url=?, og_image_key=?, image_url='/media/hero', image_alt='unchanged ALT'")
+      .run(former.ogImageUrl, former.ogImageKey);
+    initialOg = await ogProof.readAdminArticleOgPointer(former, { head: async key => objects.get(key) });
+    if (invalidOgHead) {
+      if (invalidOgHead === "missing") objects.delete(ogNewKey);
+      else {
+        const original = objects.get(ogNewKey);
+        const invalid = { ...original, ...(invalidOgHead === "type" ? { httpMetadata: { contentType: "text/plain" } }
+          : invalidOgHead === "key" ? { key: ogOldKey } : { [invalidOgHead]: "" }) };
+        objects.set(ogNewKey, invalid);
+      }
+    }
+  }
   const old = await projection.digestArticleEditorialValues({ seoTitle: d1Title || null,
+    ...(ogImage ? projection.projectAdminArticleEditorialValues({}, { ogImage: initialOg }) : {}),
     ...(topics ? { topics: previousTopics.map(i => topicLabels[i - 1]).sort() } : {}),
     ...(takeaway ? { takeaway: previousTakeaway || null } : {}),
     ...(label ? projection.projectAdminArticleEditorialValues({
@@ -174,7 +209,7 @@ async function setup({ expected = "Notion SEO", d1Title = "Old SEO", race = "", 
   const notionPage = { id: pageId, last_edited_time: "remote-revision", parent: { type: "data_source_id", data_source_id: dataSource },
     properties: { "Psipedia ID": rich(String(id)), Slug: rich("draft"), Stav: { type: "select", select: { name: "Draft" } },
       "Dátum publikácie": { type: "date", date: null }, "URL Psipedia": { type: "url", url: null }, ...(rawNotion !== undefined ? rawNotion : scalarCell(group, expected)),
-      ...(label ? rawLabel ?? labelCells(labelDay, labelShow) : {}), ...(takeaway ? rawTakeaway ?? takeawayCell(takeawayText) : {}), ...(topics ? rawTopics ?? topicsCell(targetTopicLabels) : {}), ...(hero ? heroProps(targetFile, "initial", "Nový popis", domain) : {}) } };
+      ...(label ? rawLabel ?? labelCells(labelDay, labelShow) : {}), ...(takeaway ? rawTakeaway ?? takeawayCell(takeawayText) : {}), ...(topics ? rawTopics ?? topicsCell(targetTopicLabels) : {}), ...(ogImage ? rawOg ?? ogCell(ogUrl) : {}), ...(hero ? heroProps(targetFile, "initial", "Nový popis", domain) : {}) } };
   const writes = [];
   let insideBatch = false;
   const db = { async batch(statements) {
@@ -212,12 +247,16 @@ async function setup({ expected = "Notion SEO", d1Title = "Old SEO", race = "", 
             if (race === "published") sql.exec("UPDATE managed_articles SET published_at='now'");
             if (race === "takeaway-target-text") sql.exec("UPDATE managed_articles SET takeaway='rád prepisuje'");
             if (race === "takeaway-target-rich") sql.exec("UPDATE managed_articles SET takeaway_rich_text_json='{}'");
+            if (race === "og-pointer-url") sql.exec("UPDATE managed_articles SET og_image_url=NULL");
+            if (race === "og-pointer-key") sql.exec("UPDATE managed_articles SET og_image_key=NULL");
             if (race === "label-target-date") sql.exec("UPDATE managed_articles SET content_updated_at=NULL");
             if (race === "label-target-show") sql.exec("UPDATE managed_articles SET show_updated_label=1");
             if (race === "scalar-race") sql.prepare(`UPDATE managed_articles SET ${scalarColumn}=?`).run("súbežná úprava");
             if (race === "hero-pointer-cas") sql.exec("UPDATE managed_articles SET image_url=NULL, image_key=NULL");
           }
           const result = statement.run(...params);
+          if (race === "og-post-read" && query.includes("UPDATE managed_articles"))
+            sql.exec("UPDATE managed_articles SET og_image_url=NULL, og_image_key=NULL");
           if (race === "takeaway-post-read" && query.includes("UPDATE managed_articles"))
             sql.exec("UPDATE managed_articles SET takeaway='nová zmena po zápise', takeaway_rich_text_json=NULL");
 
@@ -250,7 +289,7 @@ async function setup({ expected = "Notion SEO", d1Title = "Old SEO", race = "", 
   const replaceImports = source => source.replace(/await import\("([^"]+)"\)/g, 'deps["$1"]');
   const deps = { "./article-editorial-shadow-media.ts": bodyProof, "./article-editorial-projection.ts": projection,
     "./article-editorial-imported-hero.ts": heroProof, "./article-editorial-fixture-scalars.ts": scalars, "./article-editorial-fixture-topics.ts": topicFixture,
-    "./seo-canonical-url.ts": canonicalProof };
+    "./seo-canonical-url.ts": canonicalProof, "./article-editorial-fixture-og.ts": ogProof };
   const normalize = take(store, "function normalizeArticleSeoTitle(", "async function normalizeInput(");
   const section = replaceImports(normalize + take(store, "type FixtureScalarGuard = ", "\n/**\n * Calendar-only scheduling adapter"))
     .replace("export async function updateManagedArticle", "async function updateManagedArticle");
@@ -310,6 +349,9 @@ async function setup({ expected = "Notion SEO", d1Title = "Old SEO", race = "", 
     if (race === "topic-source-race" && requests === 2) return { ...notionPage, properties: {
       ...notionPage.properties, ...topicsCell([topicLabels[3]]),
     } };
+    if (race === "og-source-race" && requests === 1) return { ...notionPage, properties: {
+      ...notionPage.properties, ...ogCell(siteOg(ogOldKey)),
+    } };
     if (race === "takeaway-source-race" && requests === 1) return { ...notionPage, properties: {
       ...notionPage.properties, ...takeawayCell("Iný nový text"),
     } };
@@ -323,9 +365,9 @@ async function setup({ expected = "Notion SEO", d1Title = "Old SEO", race = "", 
       ...heroProps(targetFile, String(requests), race === "hero-post-page" && requests === 3 ? "Iná zmena popisu" : "Nový popis", domain),
     } } : notionPage;
   }, decodeArticleSeoReceipt, updateManagedArticle, "notion-sync@psipedia.sk", ...Object.values(converterArgs));
-  return { row, mapping, writes, sql, objects, uploads, downloads, notionPage,
-    sync: (fixture = { pair, group: hero ? "hero" : body ? "body" : label ? "updatedLabel" : takeaway ? "takeaway" : topics ? "topics" : group }) =>
-    sync(db, { NOTION_ARTICLES_DATA_SOURCE_ID: dataSource, ...(hero ? { BUCKET: bucket } : {}) }, notionPage, undefined, undefined, fixture),
+  return { row, mapping, writes, sql, objects, uploads, downloads, notionPage, heads,
+    sync: (fixture = { pair, group: hero ? "hero" : body ? "body" : label ? "updatedLabel" : takeaway ? "takeaway" : topics ? "topics" : ogImage ? "ogImage" : group }) =>
+    sync(db, { NOTION_ARTICLES_DATA_SOURCE_ID: dataSource, ...(hero || ogImage ? { BUCKET: bucket } : {}) }, notionPage, undefined, undefined, fixture),
     legacy: () => sync(db, { NOTION_ARTICLES_DATA_SOURCE_ID: dataSource }, notionPage) };
 }
 
@@ -810,3 +852,59 @@ test("does not acknowledge same-revision destination changes or source races", a
     assert.ok(f.writes.every(([sql]) => !sql.includes("UPDATE article_notion_sync")));
   }
 });
+
+
+for (const [description, previous, next] of [
+  ["sets", null, siteOg(ogNewKey)],
+  ["replaces", ogOldKey, siteOg(ogNewKey)],
+  ["clears", ogOldKey, null],
+]) {
+  test(description + " only the explicit OG R2 pointer using HEAD, leaving hero and old media intact", async () => {
+    const f = await setup({ ogImage: true, previousOgKey: previous, ogUrl: next });
+    const before = f.row();
+    assert.equal(await f.sync(), "updated");
+    const after = f.row();
+    assert.equal(after.og_image_url, next ? "/media/" + ogNewKey : null);
+    assert.equal(after.og_image_key, next ? ogNewKey : null);
+    for (const key of Object.keys(before).filter(key => !["og_image_url", "og_image_key", "updated_at", "updated_by"].includes(key))) {
+      assert.equal(after[key], before[key], key);
+    }
+    const p = await ogProof.readNotionArticleOgPointer(f.notionPage, { head: async key => f.objects.get(key) });
+    const proof = await projection.digestArticleEditorialValues(projection.projectNotionArticleEditorialValues({}, { ogImage: p }));
+    assert.equal(decodeArticleSeoReceipt(f.mapping().content_hash).agreedEditorial.ogImage, proof.ogImage);
+    assert.equal(await f.sync(), "unchanged");
+    assert.deepEqual(f.downloads, []);
+    assert.deepEqual(f.uploads, []);
+    assert.equal(f.objects.has(ogOldKey), true);
+  });
+}
+
+test("untrusted URLs, incomplete fields, missing R2 identities and orphaned Admin URLs are not writable", async () => {
+  for (const config of [
+    { ogUrl: "" }, { ogUrl: "https://example.com/media/" + ogNewKey }, { ogUrl: "/media/" + ogNewKey },
+    { ogUrl: siteOg(ogNewKey) + "?v=1" }, { ogUrl: siteOg(ogNewKey) + "#v" },
+    { ogUrl: siteOg(ogNewKey) + "\n" }, { ogUrl: siteOg("../" + ogNewKey) },
+    { rawOg: {} }, { rawOg: { [ogName]: { type: "url", url: null, has_more: true } } },
+    { rawOg: { [ogName]: { type: "rich_text", rich_text: [] } } },
+    { invalidOgHead: "missing" }, { invalidOgHead: "type" }, { invalidOgHead: "etag" },
+    { invalidOgHead: "version" }, { invalidOgHead: "key" }, { invalidOgHead: "size" },
+    { previousOgKey: null, previousOgUrl: siteOg(ogOldKey) },
+  ]) {
+    const f = await setup({ ogImage: true, ...config });
+    await assert.rejects(f.sync(), /REVIEW_REQUIRED/);
+    assert.deepEqual(f.writes, []);
+    assert.deepEqual(f.downloads, []);
+    assert.deepEqual(f.uploads, []);
+    assert.ok([...f.heads.keys()].every(key => key === ogOldKey || key === ogNewKey));
+  }
+});
+
+for (const race of ["og-head-before", "og-head-after", "og-pointer-url", "og-pointer-key", "og-source-race", "og-post-read", "mapping", "outbox", "published"]) {
+  test("does not acknowledge concurrent OG pointer, object, Notion, or article-state changes: " + race, async () => {
+    const f = await setup({ ogImage: true, race });
+    await assert.rejects(f.sync(), /CAS_CONFLICT|PREIMAGE_CHANGED|READBACK_UNVERIFIED/);
+    assert.ok(f.writes.every(([sql]) => !sql.includes("UPDATE article_notion_sync")));
+    assert.equal(f.objects.has(ogOldKey), true);
+    assert.deepEqual(f.downloads, []);
+  });
+}
