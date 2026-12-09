@@ -24,6 +24,9 @@ const RUNTIME_FILES=[
 ];
 const breedJsonFile = path =>
   /^(?:data|lib|public)\/.*(?:breed|plemen|fci)[^/]*\.json$/i.test(path);
+// This tracked manifest is imported by the scheduled one-shot repair worker.
+// It is operational configuration, not an archived breed data source.
+const protectedOperationalJson = path => path === "lib/notion-breed-structured-one-shot-request.json";
 const testFixture = path => /^tests\/fixtures\/breed[^/]*\.json$/i.test(path);
 const colPattern = /(?:text|integer)\("([a-z][a-z0-9_]*_json)"\)/g;
 
@@ -42,13 +45,15 @@ export function auditBreedJsonSources({paths,schema,runtimeSources}) {
   });
   const files=paths.filter(path=>path.endsWith(".json"))
     .filter(path=>breedJsonFile(path)||testFixture(path));
-  const dataFiles=files.filter(breedJsonFile);
+  const operationalFiles=files.filter(protectedOperationalJson);
+  const dataFiles=files.filter(path=>breedJsonFile(path)&&!protectedOperationalJson(path));
   const fixtures=files.filter(testFixture);
   return {
     scope:"code-only / tracked repository, not remote D1 or live Notion",
     liveSqlJsonColumns:liveColumns,
     archivedBreedJsonDataFiles:dataFiles,
     schemaTestFixtures:fixtures,
+    protectedOperationalJsonFiles:operationalFiles,
     candidatesForSafeDeletion:[
       ...dataFiles,
       ...liveColumns.filter(col=>col.safeToDelete).map(col=>col.column),
