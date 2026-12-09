@@ -231,7 +231,7 @@ function setup({ enabled = true, inactiveAtRead = null } = {}) {
 }
 async function loadWriter(h, overrides = {}, exportName = "writeBackDraftArticleContentToNotion", fixtureConsole = console) {
   const source = await readFile(new URL("../lib/notion-article-sync.ts", import.meta.url), "utf8");
-  const compiled = ts.transpileModule(source + "\nexport { notionArticlePageContentHash, convertBodyBlocks };", {
+  const compiled = ts.transpileModule(source + "\nexport { notionArticlePageContentHash, convertBodyBlocks, syncInboundEditorialFixture };", {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
   }).outputText;
   const exports = {};
@@ -1127,8 +1127,9 @@ test("outbound fixture sends verified same-shape body, SEO title, and stable pho
     "author-set","author-change","author-unlink","author-inactive","author-empty","author-remote-drift","author-catalogue-drift",
     "breed-set","breed-change","breed-clear","breed-wrong-source","breed-mapping-drift",
     "display-set","display-change","display-clear","display-invalid","display-schema-race",
-    "source-in-place","source-add-unsupported","source-metadata-unsupported","source-conflict"]) {
+    "source-in-place","source-round-trip","source-add-unsupported","source-metadata-unsupported","source-conflict"]) {
     const sourcesCase = race.startsWith("source-");
+    const roundTrip = race === "source-round-trip";
     const displayCase = race.startsWith("display-");
     const breedCase = race.startsWith("breed-");
     const authorCase = race.startsWith("author-");
@@ -1201,6 +1202,10 @@ test("outbound fixture sends verified same-shape body, SEO title, and stable pho
     const setupCitation=(id,v)=>({id,type:"bulleted_list_item",has_children:false,
       bulleted_list_item:{rich_text:[{type:"text",plain_text:v.label,href:v.url,text:{content:v.label,link:{url:v.url}}}]}});
     let sourceBlockReads=0;
+    if (roundTrip) {
+      after.updatedAt = "2026-12-09T20:00:00.001Z";
+      h.notion.last_edited_time = "2026-12-09T20:00:00.000Z";
+    }
     if(sourcesCase){
       before.sources=previousCitations;
       h.blocks.push(node("citation-heading","heading_2","Zdroje"),...previousCitations.map((v,i)=>setupCitation("citation-"+i,v)));
@@ -1421,22 +1426,39 @@ test("outbound fixture sends verified same-shape body, SEO title, and stable pho
       sqlite.exec("ALTER TABLE managed_articles ADD COLUMN thumbnail_display_json TEXT; ALTER TABLE managed_articles ADD COLUMN detail_display_json TEXT");
       sqlite.prepare("UPDATE managed_articles SET thumbnail_display_json=?").run(after.thumbnailImageDisplay?JSON.stringify(after.thumbnailImageDisplay):null);
     }
+    if (roundTrip) {
+      sqlite.exec("ALTER TABLE managed_articles ADD COLUMN updated_by TEXT");
+      sqlite.prepare("UPDATE managed_articles SET updated_at=?").run(after.updatedAt);
+      vmModules["@/lib/article-store"] = { getManagedArticleById: async () => {
+        const row = sqlite.prepare("SELECT updated_at, sources_json FROM managed_articles").get();
+        return { ...structuredClone(after), updatedAt: row.updated_at, sources: JSON.parse(row.sources_json) };
+      } };
+      vmModules["./article-editorial-receipt-cas.ts"] = await loadReal("article-editorial-receipt-cas", {
+        "./article-editorial-sync-plan.ts": groups,
+        "./notion-article-seo-receipt.ts": vmModules["./notion-article-seo-receipt"],
+      });
+      vmModules["./article-editorial-fixture-scalars.ts"] = await import("../lib/article-editorial-fixture-scalars.ts");
+      vmModules["./article-editorial-projection.ts"] = projection;
+      vmModules["./article-editorial-sync-plan.ts"] = groups;
+    }
     if(sourcesCase){
       sqlite.exec("ALTER TABLE managed_articles ADD COLUMN sources_json TEXT");
       sqlite.prepare("UPDATE managed_articles SET sources_json=?").run(JSON.stringify(after.sources));
     }
     const db = { prepare(sql) {
-      return { bind(...args) {return {
-        async first() { return sqlite.prepare(sql).get(...args) ?? null; },
-        async all() { return {success:true,results:sqlite.prepare(sql).all(...(sql.includes("?1") ?
-          [Object.fromEntries(args.map((a,i)=>["?"+(i+1),a]))] : args))}; },
+      return { bind(...args) {
+        const parameters = /\?\d+/.test(sql)
+          ? [Object.fromEntries(args.map((value, i) => ["?" + (i + 1), value]))] : args;
+        return {
+        async first() { return sqlite.prepare(sql).get(...parameters) ?? null; },
+        async all() { return {success:true,results:sqlite.prepare(sql).all(...parameters)}; },
         async run() {
           if (race === "topic-late-admin" && sql.startsWith("UPDATE article_notion_sync SET"))
             sqlite.exec("UPDATE article_topics SET label='Iný názov' WHERE id=2");
           if (race === "receipt" && sql.startsWith("UPDATE article_notion_sync SET")) {
             sqlite.exec("UPDATE managed_articles SET published_at='future' WHERE id=123");
           }
-          return { success:true,meta:{ changes:Number(sqlite.prepare(sql).run(...args).changes) } };
+          return { success:true,meta:{ changes:Number(sqlite.prepare(sql).run(...parameters).changes) } };
         },
       }; } };
     } };
@@ -1567,7 +1589,7 @@ test("outbound fixture sends verified same-shape body, SEO title, and stable pho
       work = run();
     }
     if(sourcesCase){
-      if(race==="source-in-place"){
+      if(race==="source-in-place" || roundTrip){
         assert.equal((await work).updated,true);
         const actual=sourceProof.readNotionEditorialPublicSources(h.blocks);
         assert.deepEqual(actual.values,newCitations);
@@ -1576,6 +1598,46 @@ test("outbound fixture sends verified same-shape body, SEO title, and stable pho
         const next=decodeArticleSeoReceipt(sqlite.prepare("SELECT content_hash FROM article_notion_sync").get().content_hash);
         const digest=await projection.digestArticleEditorialValues({sources:actual.values});
         assert.equal(next.agreedEditorial.sources,digest.sources);
+        if (roundTrip) {
+          // A real outbound receipt becomes the inbound baseline on the same
+          // fixture page and SQLite row. A Notion edit adds a citation and
+          // changes the order without changing a single prose block.
+          const prose = structuredClone(h.blocks.slice(0, 4));
+          const desired = [newCitations[1], { label:"Tretí zdroj", url:"https://example.net/reference" }, newCitations[0]];
+          h.blocks.splice(5, 2, ...desired.map((value, i) => setupCitation("new-citation-" + i, value)));
+          h.notion.last_edited_time = "2026-12-09T20:00:59.000Z";
+          const inbound = await loadWriter(h, vmModules, "syncInboundEditorialFixture");
+          const pull = () => inbound(db, h.bindings, structuredClone(h.notion), {
+            pair: { articleId: 123, notionPageId: h.notion.id.replaceAll("-", "") }, group: "sources",
+          });
+          const outboundMutations = h.calls.filter(([verb]) => verb === "PATCH").length;
+          assert.equal(await pull(), "updated");
+          const stored = sqlite.prepare("SELECT status, published_at, sources_json FROM managed_articles").get();
+          assert.deepEqual(JSON.parse(stored.sources_json), desired);
+          assert.equal(stored.status, "draft");
+          assert.equal(stored.published_at, null);
+          assert.equal(props["URL Psipedia"].url, null);
+          assert.deepEqual(h.blocks.slice(0, 4), prose);
+          assert.deepEqual(props["Research zdroje"].relation, [{id:"private-research"}]);
+          const returned = decodeArticleSeoReceipt(sqlite.prepare("SELECT content_hash FROM article_notion_sync").get().content_hash);
+          assert.deepEqual({ ...returned.agreedEditorial }, { ...next.agreedEditorial,
+            ...await projection.digestArticleEditorialValues({ sources: desired }) });
+          assert.equal(await pull(), "unchanged");
+
+          // If both editors subsequently change the same source list, do not
+          // overwrite either author or acknowledge a false completion.
+          const local = JSON.stringify([desired[0]]);
+          sqlite.prepare("UPDATE managed_articles SET sources_json=?").run(local);
+          h.blocks.splice(5, 3, setupCitation("conflicting-citation", desired[1]));
+          const conflictingRemote = structuredClone(h.blocks);
+          const confirmed = sqlite.prepare("SELECT content_hash FROM article_notion_sync").get().content_hash;
+          await assert.rejects(pull(), /FIXTURE_REVIEW_REQUIRED/);
+          assert.equal(sqlite.prepare("SELECT sources_json FROM managed_articles").get().sources_json, local);
+          assert.deepEqual(h.blocks, conflictingRemote);
+          assert.equal(sqlite.prepare("SELECT content_hash FROM article_notion_sync").get().content_hash, confirmed);
+          assert.equal(h.calls.filter(([verb]) => verb === "PATCH").length, outboundMutations);
+          assert.equal(sqlite.prepare("SELECT count(*) AS count FROM article_notion_editorial_outbox").get().count, 0);
+        }
       }else{
         await assert.rejects(work,/SOURCES_STRUCTURE_UNSUPPORTED|SOURCES_PREIMAGE_CHANGED|PROJECTION_INCOMPLETE|BLOCK_CONFLICT|BASELINE_CONFLICT/);
         assert.equal(sqlite.prepare("SELECT content_hash FROM article_notion_sync").get().content_hash,receipt);
