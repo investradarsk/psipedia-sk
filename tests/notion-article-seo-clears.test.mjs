@@ -16,7 +16,9 @@ const compile = async path => ts.transpileModule(
   { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 } },
 ).outputText;
 const propsUrl = asUrl(await compile("../lib/notion-article-seo-properties.ts"));
+const editorialPlanUrl = asUrl(await compile("../lib/article-editorial-sync-plan.ts"));
 const receipt = await import(asUrl((await compile("../lib/notion-article-seo-receipt.ts"))
+  .replace(/from ["']\.\/article-editorial-sync-plan["']/, 'from "' + editorialPlanUrl + '"')
   .replace(/from ["']\.\/notion-article-seo-properties["']/, 'from "' + propsUrl + '"')));
 const { encodeArticleSeoReceipt, decodeArticleSeoReceipt, articleSeoRemoteValues } = receipt;
 
@@ -131,9 +133,9 @@ test("receipt corruption and changed Notion SEO types fail safely", () => {
 test("SEO receipt integration covers inbound, draft, and targeted writeback", async () => {
   const source = await readFile(new URL("../lib/notion-article-sync.ts", import.meta.url), "utf8");
   assert.match(source, /decodeArticleSeoReceipt\(mapping\.content_hash\)\.hash === contentHash/);
-  assert.match(source, /encodeArticleSeoReceipt\(contentHash, page\)/);
-  assert.match(source, /encodeArticleSeoReceipt\(finalHash, verified\)/);
-  assert.match(source, /encodeArticleSeoReceipt\(finalHash, verifiedPage\)/);
+  assert.match(source, /encodeArticleSeoReceipt\(contentHash, page,promoIds,topicNames,agreedEditorial\)/);
+  assert.match(source, /encodeArticleSeoReceipt\(finalHash, verified,receipt\.promoIds,receipt\.topicNames,receipt\.agreedEditorial\)/);
+  assert.match(source, /encodeArticleSeoReceipt\(finalHash, verifiedPage,promoReceipt,topicReceipt,priorReceipt\.agreedEditorial\)/);
   assert.match(source, /articleSeoExplicitClears\(page, previousSeo\)\.has\("ogImageUrl"\)/);
   assert.match(source, /notionPageToManagedArticleInput\(\s*page, blocks, existing \?\? undefined, previousSeo, explicitSeo,/);
 });
@@ -177,4 +179,27 @@ test("an invalid Notion field must not masquerade as a deliberate SEO deletion",
   assert.equal(actual.seoTitle, "Old title");
   assert.equal(actual.canonicalUrl, "https://psipedia.sk/clanky/original");
   assert.equal(actual.noindex, true);
+});
+
+
+test("article receipt retains only explicit verified shared group digests", () => {
+  const page = { properties: {} };
+  const shared = { excerpt: null, body: "b".repeat(64) };
+  const encoded = encodeArticleSeoReceipt(hex, page, ["promo"], ["Výcvik"], shared);
+  const decoded = decodeArticleSeoReceipt(encoded);
+  assert.deepEqual(decoded.agreedEditorial, shared);
+  assert.deepEqual(decoded.promoIds, ["promo"]);
+  assert.deepEqual(decoded.topicNames, ["Výcvik"]);
+  assert.equal(encodeArticleSeoReceipt(hex, page, decoded.promoIds, decoded.topicNames, decoded.agreedEditorial), encoded);
+  assert.equal(decodeArticleSeoReceipt(hex).agreedEditorial, undefined);
+  assert.equal(decodeArticleSeoReceipt(encodeArticleSeoReceipt(hex, page)).agreedEditorial, undefined);
+});
+
+test("receipt refuses unsupported groups and incomplete observation values", () => {
+  const page = { properties: {} };
+  for (const invalid of [{ status: hex }, { body: "" }, { body: undefined }, { photo: false }]) {
+    assert.throws(() => encodeArticleSeoReceipt(hex, page, undefined, undefined, invalid), /NOTION_ARTICLE_EDITORIAL_RECEIPT_INVALID/);
+  }
+  const invalidStorage = "seo2:" + JSON.stringify({ hash: hex, seo: {}, agreedEditorial: ["malformed"] });
+  assert.throws(() => decodeArticleSeoReceipt(invalidStorage), /NOTION_ARTICLE_SEO_RECEIPT_INVALID/);
 });
