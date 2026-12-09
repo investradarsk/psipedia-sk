@@ -403,9 +403,20 @@ async function setup({ expected = "Notion SEO", d1Title = "Old SEO", race = "", 
     },
     ...editorial,
   };
+  const sweep = source.slice(source.indexOf("export async function runNotionArticleSyncSweep("))
+    .replace("export async function", "async function")
+    .replace(/await import\("([^"]+)"\)/g, 'deps["$1"]');
+  const sweepDeps = {
+    flagEnabled: value => value === "true",
+    listReadyNotionPages: async () => [notionPage],
+    notionPageMustSkipInboundSync: async () => false,
+    recordNotionTransfer: async () => {},
+    MAX_EDITORIAL_UPDATES_PER_SWEEP: 20,
+    console: { error() {}, warn() {} },
+  };
   const sync = new Function("deps", "loadMapping", "getManagedArticleById", "notionRequest", "decodeArticleSeoReceipt",
-    "updateManagedArticle", "SYNC_ACTOR", "structuredClone", ...Object.keys(converterArgs),
-    stripTypeScriptTypes(converter + inbound) + "\nreturn { one: syncOneNotionPage, batch: syncInboundEditorialFixtureBatch };")({
+    "updateManagedArticle", "SYNC_ACTOR", "structuredClone", ...Object.keys(converterArgs), ...Object.keys(sweepDeps),
+    stripTypeScriptTypes(converter + inbound + sweep) + "\nreturn { one: syncOneNotionPage, batch: syncInboundEditorialFixtureBatch, sweep: runNotionArticleSyncSweep };")({
     ...deps,
     "@/lib/notion-article-editorial-shadow": shadow,
     "./article-editorial-sync-plan.ts": plan,
@@ -441,10 +452,14 @@ async function setup({ expected = "Notion SEO", d1Title = "Old SEO", race = "", 
     return hero ? { ...notionPage, properties: { ...notionPage.properties,
       ...photoCells(String(requests), race === "hero-post-page" && requests === 3 ? "Iná zmena popisu" : "Nový popis"),
     } } : notionPage;
-  }, decodeArticleSeoReceipt, updateManagedArticle, "notion-sync@psipedia.sk", structuredClone, ...Object.values(converterArgs));
+  }, decodeArticleSeoReceipt, updateManagedArticle, "notion-sync@psipedia.sk", structuredClone, ...Object.values(converterArgs), ...Object.values(sweepDeps));
   const bindings = { NOTION_ARTICLES_DATA_SOURCE_ID: dataSource,
     ...(hero || ogImage || display ? { BUCKET: bucket } : {}), ...(breeds ? { NOTION_BREEDS_WORK_DATA_SOURCE_ID:breedWork } : {}) };
   return { row, mapping, writes, sql, objects, uploads, downloads, notionPage, heads,
+    sweep: (options = {}, extraBindings = {}) => sync.sweep({
+      database: db, bindings: { ...bindings, NOTION_ARTICLE_SYNC_ENABLED: "true",
+        NOTION_ARTICLE_EDITORIAL_PILOT_PAIR: id + ":" + pageId, ...extraBindings }, ...options,
+    }),
     batch: (groups = ["body", "seoTitle", "hero"]) => sync.batch(db, bindings, notionPage, { pair, groups }),
     sync: (fixture = { pair, group: hero ? "hero" : body ? "body" : label ? "updatedLabel" : takeaway ? "takeaway" : topics ? "topics" : ogImage ? "ogImage" : author ? "author" : breeds ? "relatedBreeds" : display ? "heroDisplay" : sources ? "sources" : group }) =>
     sync.one(db, bindings, notionPage, undefined, undefined, fixture),
@@ -1219,5 +1234,57 @@ test("a late Admin SEO edit cannot return a full result with stale readback", as
     outcome: "partial", groups: { body: "updated", seoTitle: "unverified", hero: "updated" },
   });
   assert.equal(f.row().seo_title, "Súbežný titulok po uložení fotky");
+  f.sql.close();
+});
+
+
+test("the existing targeted article sweep invokes one draft-only pilot after a content edit", async () => {
+  const f = await setup({ body: true, hero: true, targetFile: formerFile, captionOnly: true });
+  f.notionPage.properties["Odoslať na Psipedia"] = { type: "checkbox", checkbox: false };
+  const result = await f.sweep({ targetPageId: pageId, eventType: "page.content_updated" });
+  assert.equal(result.updated, 1);
+  assert.equal(result.failed, 0);
+  assert.equal(result.created, 0);
+  assert.equal(f.row().status, "draft");
+  assert.equal(f.row().published_at, null);
+  assert.equal(f.row().seo_title, "Notion SEO");
+  assert.equal(f.row().intro, "Nový úvod článku");
+  assert.equal(f.row().image_caption, "Nový popis");
+  assert.deepEqual(f.uploads, []);
+  const unchanged = await f.sweep({ targetPageId: pageId, eventType: "page.content_updated" });
+  assert.equal(unchanged.unchanged, 1);
+  f.sql.close();
+});
+
+test("the article pilot holds unscoped, unsupported and publication-approved events", async () => {
+  const f = await setup({ body: true, hero: true, targetFile: formerFile, captionOnly: true });
+  f.notionPage.properties["Odoslať na Psipedia"] = { type: "checkbox", checkbox: false, id: "publish-id" };
+  let result = await f.sweep();
+  assert.equal(result.reviewRequired, 1);
+  result = await f.sweep({ targetPageId: pageId, eventType: "page.properties_updated", changedPropertyIds: ["publish-id"] });
+  assert.equal(result.reviewRequired, 1);
+  result = await f.sweep({ targetPageId: pageId, eventType: "page.content_updated" }, {
+    NOTION_ARTICLE_EDITORIAL_SHADOW_PAIR: id + ":" + pageId,
+  });
+  assert.equal(result.reviewRequired, 1);
+  f.notionPage.properties["Odoslať na Psipedia"].checkbox = true;
+  result = await f.sweep({ targetPageId: pageId, eventType: "page.content_updated" });
+  assert.equal(result.reviewRequired, 1);
+  assert.deepEqual(f.writes, []);
+  assert.equal(f.row().published_at, null);
+  f.sql.close();
+});
+
+test("the article pilot keeps a partial result out of the existing inbox success summary", async () => {
+  const f = await setup({ body: true, hero: true, targetFile: formerFile, captionOnly: true });
+  f.notionPage.properties["Odoslať na Psipedia"] = { type: "checkbox", checkbox: false };
+  f.notionPage.properties["SEO title"].id = "seo-prop";
+  f.sql.prepare("UPDATE managed_articles SET seo_title=? WHERE id=?").run("Zmena v Admine", id);
+  const result = await f.sweep({ targetPageId: pageId, eventType: "page.properties_updated", changedPropertyIds: ["seo-prop"] });
+  assert.equal(result.reviewRequired, 1);
+  assert.equal(result.updated, 0);
+  assert.equal(f.row().seo_title, "Zmena v Admine");
+  assert.equal(f.row().intro, "Nový úvod článku");
+  assert.equal(f.row().image_caption, "Nový popis");
   f.sql.close();
 });

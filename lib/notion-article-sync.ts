@@ -63,6 +63,7 @@ export type NotionSyncBindings = {
   NOTION_ARTICLE_SYNC_ENABLED?: string;
   NOTION_ARTICLE_CONTENT_WRITEBACK_ENABLED?: string;
   NOTION_ARTICLE_EDITORIAL_SHADOW_PAIR?: string;
+  NOTION_ARTICLE_EDITORIAL_PILOT_PAIR?: string;
   NOTION_PROFILE_AUTHORITY_MODE?: string;
   NOTION_API_TOKEN?: string;
   NOTION_ARTICLES_DATA_SOURCE_ID?: string;
@@ -3754,7 +3755,15 @@ async function observeInboundEditorialShadow(
 type InboundEditorialFixture = Readonly<{
   pair: import("@/lib/notion-article-editorial-shadow").ArticleEditorialShadowPair;
   group: import("./article-editorial-sync-plan.ts").ArticleEditorialGroup;
+  requireUnapprovedDraft?: boolean;
 }>;
+
+function isUnapprovedNotionPilotDraft(page: NotionPage): boolean {
+  const status = page.properties?.Stav as { type?: string; select?: { name?: string } } | undefined;
+  const publication = page.properties?.["Odoslať na Psipedia"] as { type?: string; checkbox?: boolean } | undefined;
+  return status?.type === "select" && status.select?.name === "Draft" &&
+    publication?.type === "checkbox" && publication.checkbox === false;
+}
 
 function safeHostedNotionArticleFixtureUrl(value: string) {
   const url = safeRemoteImageUrl(value);
@@ -3886,7 +3895,8 @@ async function syncInboundEditorialFixture(
   const sharedMapping = { article_id: articleId, notion_page_id: page.id };
   const readAdmin = async (remote: NotionPage) => {
     const article = await getManagedArticleById(articleId);
-    if (!article || !matchesArticleEditorialShadowPair({
+    if (!article || (fixture.requireUnapprovedDraft && !isUnapprovedNotionPilotDraft(remote)) ||
+        !matchesArticleEditorialShadowPair({
       pair: fixture.pair, dataSourceId: bindings.NOTION_ARTICLES_DATA_SOURCE_ID, page: remote,
       article, mapping: sharedMapping,
     })) throw new Error("NOTION_ARTICLE_FIXTURE_IDENTITY_MISMATCH");
@@ -4228,7 +4238,8 @@ type InboundFixtureGroupResult = "updated" | "unchanged" | "review" | "unverifie
  */
 async function syncInboundEditorialFixtureBatch(
   database: D1Database, bindings: NotionSyncBindings, page: NotionPage,
-  fixture: Readonly<{ pair: InboundEditorialFixture["pair"]; groups: readonly InboundFixtureGroup[] }>,
+  fixture: Readonly<{ pair: InboundEditorialFixture["pair"]; groups: readonly InboundFixtureGroup[];
+    requireUnapprovedDraft?: boolean }>,
 ): Promise<{ outcome: "verified" | "partial" | "unverified"; groups: Partial<Record<InboundFixtureGroup, InboundFixtureGroupResult>> }> {
   const { ARTICLE_EDITORIAL_GROUPS } = await import("./article-editorial-sync-plan.ts");
   const groups = [...fixture.groups];
@@ -4238,10 +4249,11 @@ async function syncInboundEditorialFixtureBatch(
   }
   const pair = { ...fixture.pair };
   const pageSnapshot = structuredClone(page);
+  const requireUnapprovedDraft = fixture.requireUnapprovedDraft;
   const results = Object.fromEntries(groups.map(group => [group, "notAttempted"])) as Partial<Record<InboundFixtureGroup, InboundFixtureGroupResult>>;
   for (const group of groups) {
     try {
-      results[group] = await syncInboundEditorialFixture(database, bindings, pageSnapshot, { pair, group });
+      results[group] = await syncInboundEditorialFixture(database, bindings, pageSnapshot, { pair, group, requireUnapprovedDraft });
     } catch (error) {
       // Only a scoped editorial conflict permits another independent group.
       if (error instanceof Error && error.message === "NOTION_ARTICLE_FIXTURE_REVIEW_REQUIRED") {
@@ -4261,7 +4273,7 @@ async function syncInboundEditorialFixtureBatch(
   for (const group of groups) {
     if (results[group] !== "updated" && results[group] !== "unchanged") continue;
     try {
-      await syncInboundEditorialFixture(database, bindings, pageSnapshot, { pair, group }, true);
+      await syncInboundEditorialFixture(database, bindings, pageSnapshot, { pair, group, requireUnapprovedDraft }, true);
     } catch {
       results[group] = "unverified";
     }
@@ -4781,11 +4793,39 @@ export async function runNotionArticleSyncSweep(args: {
       }
     }
   }
+  // A single optional staging pair, not a second Notion connector or queue.
+  // Non-targeted sweeps must not process the opted-in pair through old writes.
+  const pilot = args.bindings.NOTION_ARTICLE_EDITORIAL_PILOT_PAIR
+    ? (await import("@/lib/notion-article-editorial-shadow"))
+      .parseArticleEditorialShadowPair(args.bindings.NOTION_ARTICLE_EDITORIAL_PILOT_PAIR)
+    : null;
   for (const page of pages) {
     if (summary.created + summary.updated >= MAX_EDITORIAL_UPDATES_PER_SWEEP) break;
     if (await notionPageMustSkipInboundSync(args.database,page.id)) {summary.unchanged += 1;continue;}
     summary.scanned += 1;
     try {
+      if (pilot && page.id.replaceAll("-", "").toLowerCase() === pilot.notionPageId) {
+        const supported = new Set(["SEO title", "Popis fotografie"]);
+        const propertyEdits = args.changedPropertyIds ?? [];
+        const supportedPropertyEdit = args.eventType === "page.properties_updated" && propertyEdits.length > 0 &&
+          propertyEdits.every(id => Object.entries(page.properties ?? {}).some(([name, value]) =>
+            supported.has(name) && typeof value === "object" && value !== null && "id" in value && value.id === id));
+        if (args.targetPageId !== page.id || args.bindings.NOTION_ARTICLE_EDITORIAL_SHADOW_PAIR ||
+            !isUnapprovedNotionPilotDraft(page) ||
+            (args.eventType !== "page.content_updated" && !supportedPropertyEdit)) {
+          summary.reviewRequired = (summary.reviewRequired ?? 0) + 1;
+          continue;
+        }
+        const result = await syncInboundEditorialFixtureBatch(args.database, args.bindings, page, {
+          pair: pilot, groups: ["body", "seoTitle", "hero"], requireUnapprovedDraft: true,
+        });
+        if (result.outcome !== "verified") {
+          if (Object.values(result.groups).includes("unverified")) summary.failed += 1;
+          else summary.reviewRequired = (summary.reviewRequired ?? 0) + 1;
+        } else if (Object.values(result.groups).includes("updated")) summary.updated += 1;
+        else summary.unchanged += 1;
+        continue;
+      }
       const result = await syncOneNotionPage(args.database, args.bindings, page,
         args.changedPropertyIds, args.eventType);
       // The durable inbox treats reviewRequired as a held event, not a transfer.
