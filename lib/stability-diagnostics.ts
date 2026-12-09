@@ -7,7 +7,7 @@ const stages = [
   "unspecified", "listing", "category_previews", "hero_visual", "article_discovery",
   "directory_listing", "directory_category_previews", "directory_article_discovery",
   "directory_detail", "public_hero_visual", "home_articles", "home_events",
-  "home_help", "home_directory", "banner_colors", "article_listing", "article_detail",
+  "home_help", "home_directory", "home_tool_sections", "banner_colors", "article_listing", "article_detail",
   "section_articles", "breed_editorial_teasers", "events_listing", "events_calendar",
   "help_listing", "related_events", "article_author_profile", "partner_contact_profile",
   "partner_auth_method_summary", "partner_notification_preferences", "partner_activity",
