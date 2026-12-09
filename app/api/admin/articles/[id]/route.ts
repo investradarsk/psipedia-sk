@@ -65,6 +65,13 @@ function articleSaveReceipt(article: { updatedAt: string }, notion: Partial<Reco
 
 
 type RouteProps = { params: Promise<{ id: string }> };
+
+async function configuredDraftPilot(bindings: NotionSyncBindings, articleId: number) {
+  const value = bindings.NOTION_ARTICLE_EDITORIAL_PILOT_PAIR;
+  if (!value) return;
+  const { parseArticleEditorialShadowPair } = await import("@/lib/notion-article-editorial-shadow");
+  return parseArticleEditorialShadowPair(value)?.articleId === articleId ? value : undefined;
+}
 type ArticleRouteBindings = NotionSyncBindings & {
   BUCKET?: R2Bucket;
   DB?: D1Database;
@@ -248,40 +255,52 @@ export async function PUT(request: Request, { params }: RouteProps) {
         notionEditorialWriteback = { status: "blocked", code };
         console.error(event, { articleId: article.id, code });
       };
-      if(bindings.NOTION_PROFILE_AUTHORITY_MODE==="validated-text"&&contentFollowup){try{const first=await ensureFirstArticleNotionCopy({database:bindings.DB,bindings,article});if(first.updated)report("draft",first);}catch(error){reportError("draft",error,"notion_article_first_copy_failed");}}
-      // Category/section moves to/from Plemená must be mirrored before the SEO
-      // and draft editorial writers use the acknowledged Notion receipt.
-      if (!notionSteps.draft && isBreedArticleNotionChange(before, article)) {
-        try {
-          report("placement", await writeBackArticleBreedCategoryToNotion({
-            database: bindings.DB, bindings, before, article,
-          }));
-        } catch (error) {
-          reportError("placement", error, "notion_article_breed_category_writeback_failed");
-        }
-      }
-      // Only changed SEO properties are sent, for BOTH drafts and published
-      // articles. They run before draft body writeback so its Notion hash
-      // baseline reflects already-acknowledged SEO changes.
-      if (!notionSteps.draft && notionEditorialWriteback?.status !== "blocked" &&
-          articleSeoChangedFields(before, article).length > 0) {
-        try {
-          report("seo", await writeBackArticleSeoToNotion({
-            database: bindings.DB, bindings, before, article,
-          }));
-        } catch (error) {
-          reportError("seo", error, "notion_article_seo_writeback_failed");
-        }
-      }
-      if (!notionSteps.draft && contentFollowup &&
-          notionEditorialWriteback?.status !== "partial" &&
-          notionEditorialWriteback?.status !== "blocked") {
+      const editorialFixturePair = before.status === "draft" && article.status === "draft"
+        ? await configuredDraftPilot(bindings, article.id) : undefined;
+      if (editorialFixturePair) {
         try {
           report("draft", await writeBackDraftArticleContentToNotion({
-            database: bindings.DB, bindings, article, before, previousExcerpt: before.excerpt,
+            database: bindings.DB, bindings, article, before, previousExcerpt: before.excerpt, editorialFixturePair,
           }));
         } catch (error) {
           reportError("draft", error, "notion_article_editorial_writeback_failed");
+        }
+      } else {
+        if(bindings.NOTION_PROFILE_AUTHORITY_MODE==="validated-text"&&contentFollowup){try{const first=await ensureFirstArticleNotionCopy({database:bindings.DB,bindings,article});if(first.updated)report("draft",first);}catch(error){reportError("draft",error,"notion_article_first_copy_failed");}}
+        // Category/section moves to/from Plemená must be mirrored before the SEO
+        // and draft editorial writers use the acknowledged Notion receipt.
+        if (!notionSteps.draft && isBreedArticleNotionChange(before, article)) {
+          try {
+            report("placement", await writeBackArticleBreedCategoryToNotion({
+              database: bindings.DB, bindings, before, article,
+            }));
+          } catch (error) {
+            reportError("placement", error, "notion_article_breed_category_writeback_failed");
+          }
+        }
+        // Only changed SEO properties are sent, for BOTH drafts and published
+        // articles. They run before draft body writeback so its Notion hash
+        // baseline reflects already-acknowledged SEO changes.
+        if (!notionSteps.draft && notionEditorialWriteback?.status !== "blocked" &&
+            articleSeoChangedFields(before, article).length > 0) {
+          try {
+            report("seo", await writeBackArticleSeoToNotion({
+              database: bindings.DB, bindings, before, article,
+            }));
+          } catch (error) {
+            reportError("seo", error, "notion_article_seo_writeback_failed");
+          }
+        }
+        if (!notionSteps.draft && contentFollowup &&
+            notionEditorialWriteback?.status !== "partial" &&
+            notionEditorialWriteback?.status !== "blocked") {
+          try {
+            report("draft", await writeBackDraftArticleContentToNotion({
+              database: bindings.DB, bindings, article, before, previousExcerpt: before.excerpt,
+            }));
+          } catch (error) {
+            reportError("draft", error, "notion_article_editorial_writeback_failed");
+          }
         }
       }
     }
@@ -358,6 +377,10 @@ export async function PATCH(request: Request, { params }: RouteProps) {
           { status: 409 });
       }
       const bindings = env as unknown as ArticleRouteBindings;
+      const editorialFixturePair = article.status === "draft" ? await configuredDraftPilot(bindings, article.id) : undefined;
+      if (editorialFixturePair && (step === "seo" || step === "placement")) {
+        return Response.json({ error: "Zopakujte spoločný prenos článku, nie samostatný krok." }, { status: 409 });
+      }
       let receipt: ArticleFollowupReceipt;
       if (step === "lifecycle") {
         try {
@@ -395,9 +418,9 @@ export async function PATCH(request: Request, { params }: RouteProps) {
             if (!articleEditorialWritebackEligible(bindings,article.status)) {
               return Response.json({ error: "Článok nie je v stave umožňujúcom prenos obsahu." }, { status: 409 });
             }
-            const first=await ensureFirstArticleNotionCopy({database:bindings.DB,bindings,article});
-            receipt = notionStepReceipt(first.updated?first:await writeBackDraftArticleContentToNotion({
-              database: bindings.DB, bindings, article,
+            const first = editorialFixturePair ? null : await ensureFirstArticleNotionCopy({database:bindings.DB,bindings,article});
+            receipt = notionStepReceipt(first?.updated ? first : await writeBackDraftArticleContentToNotion({
+              database: bindings.DB, bindings, article, editorialFixturePair,
               before:before as typeof article|undefined,
               previousExcerpt: before?.id === article.id && before.slug === article.slug &&
                 typeof before.updatedAt === "string" && before.updatedAt !== article.updatedAt &&

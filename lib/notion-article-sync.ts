@@ -2235,7 +2235,7 @@ export async function writeBackDraftArticleContentToNotion(args: {
   article: ManagedArticle;
   previousExcerpt?: string;
   before?: ManagedArticle;
-  /** Explicit internal fixture injection only. No configuration or route invokes this. */
+  /** Explicit protected draft pilot, passed only for one configured Admin draft or test. */
   editorialFixturePair?: string;
 }): Promise<{ linked: boolean; updated: boolean; reason?: string }> {
   if (!flagEnabled(args.bindings.NOTION_ARTICLE_CONTENT_WRITEBACK_ENABLED)) {
@@ -2256,6 +2256,14 @@ export async function writeBackDraftArticleContentToNotion(args: {
   const mapping = linkedMapping;
   if(mapping.notion_page_id.startsWith("first-copy:"))throw Error("NOTION_ARTICLE_FIRST_COPY_PENDING");
 
+  const configuredDraftPilot = args.editorialFixturePair !== undefined &&
+    args.editorialFixturePair === args.bindings.NOTION_ARTICLE_EDITORIAL_PILOT_PAIR;
+  if (configuredDraftPilot && (args.bindings.NOTION_ARTICLE_EDITORIAL_SHADOW_PAIR ||
+      article.status !== "draft" || article.publishedAt !== null || args.before?.status !== "draft"))
+    throw Error("NOTION_ARTICLE_EDITORIAL_PILOT_UNSAFE");
+  const approveEditorialPage = (page: NotionPage) => configuredDraftPilot
+    ? isUnapprovedNotionPilotDraft(page)
+    : articleEditorialPageApproved(args.bindings, article.status, page);
   const pilot = args.editorialFixturePair !== undefined ? await import("@/lib/article-editorial-shadow-media") : null;
   const importedHero = pilot ? await import("@/lib/article-editorial-imported-hero") : null;
   const pilotProjection = pilot ? await import("@/lib/article-editorial-projection") : null;
@@ -2368,10 +2376,11 @@ export async function writeBackDraftArticleContentToNotion(args: {
   }
   const baseReceipt = pilot ? decodeArticleSeoReceipt(mapping.content_hash) : undefined;
   function assertPilotPage(value: NotionPage, local = article) {
-    if (pilotPair && !pilotPair.matchesArticleEditorialShadowPair({
-      pair: pilotPair.parseArticleEditorialShadowPair(args.editorialFixturePair),
-      dataSourceId: args.bindings.NOTION_ARTICLES_DATA_SOURCE_ID, mapping, article: local, page: value,
-    })) throw Error("NOTION_ARTICLE_FIXTURE_PAIR_MISMATCH");
+    if (pilotPair && ((configuredDraftPilot && !isUnapprovedNotionPilotDraft(value)) ||
+      !pilotPair.matchesArticleEditorialShadowPair({
+        pair: pilotPair.parseArticleEditorialShadowPair(args.editorialFixturePair),
+        dataSourceId: args.bindings.NOTION_ARTICLES_DATA_SOURCE_ID, mapping, article: local, page: value,
+      }))) throw Error("NOTION_ARTICLE_FIXTURE_PAIR_MISMATCH");
   }
   async function proveFixtureTopics(page: NotionPage, local: ManagedArticle, previous?: TopicWitness): Promise<TopicWitness> {
     assertPilotPage(page, local);
@@ -2506,7 +2515,7 @@ export async function writeBackDraftArticleContentToNotion(args: {
       }
     }
   }
-  if (page.id !== mapping.notion_page_id || !articleEditorialPageApproved(args.bindings,article.status,page)) {
+  if (page.id !== mapping.notion_page_id || !approveEditorialPage(page)) {
     throw new Error("NOTION_DRAFT_WRITEBACK_NOT_APPROVED");
   }
   // Keep file-backed heroes in Notion Files during text-only writeback.
@@ -2954,7 +2963,7 @@ export async function writeBackDraftArticleContentToNotion(args: {
   assertPilotPage(latest);
   if (!matchesEditorialIdentity(latest)) throw new Error("NOTION_ARTICLE_IDENTITY_CONFLICT");
   if (stableGuard(pageGuard(latest)) !== stableGuard(plan.pageGuard)) throw new Error("NOTION_EDITORIAL_METADATA_CONFLICT");
-  if (!articleEditorialPageApproved(args.bindings,article.status,latest)) throw new Error("NOTION_EDITORIAL_STATUS_CONFLICT");
+  if (!approveEditorialPage(latest)) throw new Error("NOTION_EDITORIAL_STATUS_CONFLICT");
   if(plan.scope&&stableGuard(plan.untouchedProperties)!==stableGuard(untouchedProperties(latest,plan.scope.properties)))throw Error("NOTION_EDITORIAL_PROPERTY_CONFLICT");
   if (pilot && plan.fixtureGroups?.includes("topics")) {
     const witness = plan.fixtureTopics;
@@ -3143,7 +3152,7 @@ export async function writeBackDraftArticleContentToNotion(args: {
   assertPilotPage(verifiedPage);
   if (!matchesEditorialIdentity(verifiedPage)) throw new Error("NOTION_ARTICLE_IDENTITY_CONFLICT");
   if (stableGuard(pageGuard(verifiedPage)) !== stableGuard(plan.pageGuard)) throw new Error("NOTION_EDITORIAL_METADATA_CONFLICT");
-  if (!articleEditorialPageApproved(args.bindings,article.status,verifiedPage)) throw new Error("NOTION_EDITORIAL_STATUS_CONFLICT");
+  if (!approveEditorialPage(verifiedPage)) throw new Error("NOTION_EDITORIAL_STATUS_CONFLICT");
   if(plan.scope&&stableGuard(plan.untouchedProperties)!==stableGuard(untouchedProperties(verifiedPage,plan.scope.properties)))throw Error("NOTION_EDITORIAL_PROPERTY_CONFLICT");
   const verifiedBlocks = await getPageBlocks(args.bindings, page.id, Boolean(pilot));
   verifySnapshot(verifiedBlocks);
