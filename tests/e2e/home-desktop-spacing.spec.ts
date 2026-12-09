@@ -21,6 +21,24 @@ for (const width of [1280, 1440]) {
       expect(lastRow).not.toBeNull();
       expect(link).not.toBeNull();
       expect(link!.y - lastRow!.y - lastRow!.height).toBeLessThanOrEqual(24);
+      const metrics = await rail.evaluate((element) => {
+        const panel = element.getBoundingClientRect();
+        const header = element.querySelector(".home-magazine-sidebar-heading")!.getBoundingClientRect();
+        const action = element.querySelector(".home-magazine-sidebar-action")!.getBoundingClientRect();
+        const rows = [...element.querySelectorAll("[data-home-sidebar-row]")]
+          .map(row => row.getBoundingClientRect()).filter(row => row.height > 0);
+        const gaps = rows.slice(1).map((row, i) => row.top - rows[i].bottom);
+        return {
+          maxGap: Math.max(0, ...gaps),
+          firstGap: rows.length ? rows[0].top - header.bottom : 0,
+          bottomGap: panel.bottom - action.bottom,
+          flexGrow: getComputedStyle(element).flexGrow,
+        };
+      });
+      expect(metrics.flexGrow).toBe("0");
+      expect(metrics.maxGap).toBeLessThanOrEqual(8);
+      expect(metrics.firstGap).toBeLessThanOrEqual(12);
+      expect(metrics.bottomGap).toBeLessThanOrEqual(16);
     }
     const rows = page.locator(".home-magazine-main .home-latest-item > [data-article-list-item]");
     expect(await rows.count()).toBeGreaterThan(0);
@@ -89,5 +107,24 @@ for (const width of [1280, 1440, 1920]) {
     expect(adBox.x).toBeGreaterThanOrEqual(railBox.x - 1);
     expect(adBox.x + adBox.width).toBeLessThanOrEqual(railBox.x + railBox.width + 1);
     expect(adBox.y).toBeGreaterThanOrEqual(eventBox.y + eventBox.height);
+  });
+}
+
+for (const width of [390, 1440]) {
+  test(`homepage practical tools are accessible and grouped by topic at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto("/", { waitUntil: "domcontentloaded" });
+    const puppy = page.locator('[data-home-editorial="steniatka"] [data-home-practical-tools]');
+    const care = page.locator('[data-home-editorial="starostlivost"] [data-home-practical-tools]');
+    for (const [card, paths] of [
+      [puppy, ["/steniatka/vybava", "/porovnat-plemena"]],
+      [care, ["/starostlivost/zdravotny-kalendar", "/starostlivost/kalkulacky"]],
+    ] as const) {
+      await expect(card).toBeVisible();
+      await expect(card.getByRole("heading", { name: "Praktické nástroje" })).toBeVisible();
+      for (const href of paths) await expect(card.locator(`a[href="${href}"]`)).toBeVisible();
+      await expect(card.getByRole("link")).toHaveCount(paths.length);
+      expect(await card.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+    }
   });
 }
