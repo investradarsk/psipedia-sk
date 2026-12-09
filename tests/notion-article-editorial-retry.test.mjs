@@ -1105,6 +1105,7 @@ test("outbound fixture sends verified same-shape body, SEO title, and stable pho
   });
   vmModules["@/lib/article-editorial-shadow-media"] = media;
   vmModules["@/lib/article-editorial-imported-hero"] = importedHero;
+  const displayProof = vmModules["./article-editorial-fixture-display.ts"] = await import("../lib/article-editorial-fixture-display.ts");
   const breedProof = vmModules["./article-editorial-fixture-breeds.ts"] = await import("../lib/article-editorial-fixture-breeds.ts");
   const authorProof = vmModules["@/lib/article-editorial-fixture-author.ts"] = await import("../lib/article-editorial-fixture-author.ts");
   const ogProof = vmModules["@/lib/article-editorial-fixture-og"] = await import("../lib/article-editorial-fixture-og.ts");
@@ -1123,7 +1124,9 @@ test("outbound fixture sends verified same-shape body, SEO title, and stable pho
     "canonical-set","canonical-change","canonical-clear","canonical-missing","canonical-stale","canonical-query",
     "og-set","og-change","og-clear","og-external","og-missing","og-version-drift",
     "author-set","author-change","author-unlink","author-inactive","author-empty","author-remote-drift","author-catalogue-drift",
-    "breed-set","breed-change","breed-clear","breed-wrong-source","breed-mapping-drift"]) {
+    "breed-set","breed-change","breed-clear","breed-wrong-source","breed-mapping-drift",
+    "display-set","display-change","display-clear","display-invalid","display-schema-race"]) {
+    const displayCase = race.startsWith("display-");
     const breedCase = race.startsWith("breed-");
     const authorCase = race.startsWith("author-");
     const ogCase = race.startsWith("og-");
@@ -1133,8 +1136,8 @@ test("outbound fixture sends verified same-shape body, SEO title, and stable pho
     const file = "e3222222-2222-4222-8222-222222222222";
     const key = "articles/2026/16a59650-1b62-442d-aaf6-528ed34ff50c.jpg";
     const identity = "notion-file:" + file;
-    const canonical = ["replace","replace-empty","changed-old-object","foreign-url"].includes(race);
-    const replacing = canonical || race === "replace-hosted";
+    const replacing = ["replace","replace-empty","changed-old-object","foreign-url","replace-hosted"].includes(race);
+    const canonical = displayCase || replacing && race !== "replace-hosted";
     const nextKey = "articles/2026/16a59650-1b62-442d-aaf6-528ed34ff50d.png";
     const stableOld = { key, version:"old-version", etag:"old-etag", size:384,httpMetadata:{contentType:"image/jpeg"} };
     const stableNext = { key:nextKey,version:"new-version",etag:"new-etag",size:561,httpMetadata:{contentType:"image/png"} };
@@ -1190,6 +1193,22 @@ test("outbound fixture sends verified same-shape body, SEO title, and stable pho
     const after = {...before, updatedAt:"rev-after", imageCaption:"Upravený popis.", seo:{...before.seo,title:"Nový SEO"},
       blocks:before.blocks.map(block => block.id === "paragraph-a" ? {...block,content:"Nový obsah."} : block),
     };
+    const displayEdits = [], modeOptions = [{id:"crop-id",name:"crop"},{id:"blur-id",name:"blur"},{id:"auto-id",name:"auto"},{id:"natural-id",name:"natural"}];
+    const crop = {mode:"crop",x:0,y:59,zoom:1.75};
+    let displaySchemaReads=0;
+    const entries = Object.entries(displayProof.editorialDisplayCells);
+    if(displayCase){
+      before.thumbnailImageDisplay=race==="display-set"?null:crop;
+      before.detailImageDisplay=null;
+      for(const [which,cells] of entries){
+        const value=which==="thumbnail"?before.thumbnailImageDisplay:null;
+        for(const [i,name] of cells.entries())
+          props[name]=i===0?{type:"select",select:value ? {id:"crop-id",name:value.mode}:null}:
+            {type:"number",number:value?.[["","x","y","zoom"][i]]??null};
+      }
+      Object.assign(after,{ thumbnailImageDisplay:race==="display-clear"?null:{...crop,mode:"blur",x:race==="display-invalid"?120:55},
+        detailImageDisplay:null,blocks:before.blocks,seo:before.seo,imageCaption:before.imageCaption });
+    }
     const breedEdits = [], breedProperty = "Prepojené plemená";
     const breedSource = "d3222222-2222-4222-8222-222222222222";
     const breedPages = ["a3222222-2222-4222-8222-222222222222","b3222222-2222-4222-8222-222222222222"];
@@ -1345,6 +1364,7 @@ test("outbound fixture sends verified same-shape body, SEO title, and stable pho
       "e4222222-2222-4222-8222-222222222222";
     const calculate = await loadWriter(h,vmModules,"notionArticlePageContentHash");
     const hash = await calculate(h.notion,h.blocks,after,decodeArticleSeoReceipt(encodeArticleSeoReceipt("0".repeat(64),h.notion)).seo);
+    if (displayCase) Object.assign(agreed,await projection.digestArticleEditorialValues({ heroDisplay:{image:hero.identity,thumbnail:before.thumbnailImageDisplay,detail:null} }));
     if (breedCase) Object.assign(agreed,await projection.digestArticleEditorialValues({ relatedBreeds:before.relatedBreedIds.map(id=>({breedId:id,pageId:breedPages[id-1].replaceAll("-","")})) }));
     if (authorCase) Object.assign(agreed, await projection.digestArticleEditorialValues({
       author:authorProof.readNotionEditorialAuthor(props),
@@ -1380,6 +1400,10 @@ test("outbound fixture sends verified same-shape body, SEO title, and stable pho
       }
       for(const id of after.relatedBreedIds) sqlite.prepare("INSERT INTO breed_article_relations VALUES(?,123)").run(id);
     }
+    if(displayCase){
+      sqlite.exec("ALTER TABLE managed_articles ADD COLUMN thumbnail_display_json TEXT; ALTER TABLE managed_articles ADD COLUMN detail_display_json TEXT");
+      sqlite.prepare("UPDATE managed_articles SET thumbnail_display_json=?").run(after.thumbnailImageDisplay?JSON.stringify(after.thumbnailImageDisplay):null);
+    }
     const db = { prepare(sql) {
       return { bind(...args) {return {
         async first() { return sqlite.prepare(sql).get(...args) ?? null; },
@@ -1397,6 +1421,12 @@ test("outbound fixture sends verified same-shape body, SEO title, and stable pho
     } };
     const platform = h.fetchMock;
     h.fetchMock = async (endpoint,options={}) => {
+      if(displayCase && new URL(endpoint).pathname === "/v1/data_sources/" + source){
+        const options=++displaySchemaReads>1&&race==="display-schema-race"?
+          modeOptions.map(o=>o.name==="blur"?{...o,id:"changed-option"}:o):modeOptions;
+        return Response.json({object:"data_source",id:source,properties:Object.fromEntries(entries.flatMap(([,cells])=>
+          cells.map((name,i)=>[name,i===0?{type:"select",select:{options}}:{type:"number"}])))});
+      }
       if (topicsCase && new URL(endpoint).pathname === "/v1/data_sources/" + source) {
         assert.equal(options.method ?? "GET", "GET");
         topicSchemaReads++;
@@ -1444,6 +1474,16 @@ test("outbound fixture sends verified same-shape body, SEO title, and stable pho
         assert.ok(!topicsCase || !Object.hasOwn(updated, topicProperty));
         const result = await platform(endpoint,options);
         if (Object.hasOwn(updated,"Noindex")) noindexEdits.push(updated);
+        if (displayCase && entries.some(([,cells])=>cells.some(name=>Object.hasOwn(updated,name)))){
+          displayEdits.push(updated);
+          for(const [,cells] of entries) for(const [i,name] of cells.entries()) if(Object.hasOwn(updated,name)){
+            if(i===0){
+              const value=updated[name].select;
+              if(value) assert.deepEqual(Object.keys(value),["id"]);
+              props[name]={type:"select",select:value ? modeOptions.find(o=>o.id===value.id):null};
+            }else props[name]={type:"number",number:updated[name].number};
+          }
+        }
         if (Object.hasOwn(updated,breedProperty)) { breedEdits.push(updated); props[breedProperty].type = "relation"; }
         if (Object.hasOwn(updated,"Autor profil ID") || Object.hasOwn(updated,"Redakčný autor")) {
           authorEdits.push(updated);
@@ -1488,6 +1528,11 @@ test("outbound fixture sends verified same-shape body, SEO title, and stable pho
     const writer = await loadWriter(h,vmModules);
     const run = () => writer({ database:db,bindings:h.bindings,article:after,before,
       editorialFixturePair:(race === "identity" ? "124:" : "123:") + h.notion.id });
+    if(displayCase){
+      const notionHero=media.projectNotionShadowHero(h.notion,{siteOrigin:"https://psipedia.sk",object:stableOld});
+      assert.equal(notionHero?.identity,hero?.identity,race+" preimage");
+      assert.ok(displayProof.readNotionEditorialDisplay(props),race+" cells");
+    }
     let work = run();
     if (race === "resume") {
       await assert.rejects(work,/synthetic acknowledgement failure/);
@@ -1495,7 +1540,21 @@ test("outbound fixture sends verified same-shape body, SEO title, and stable pho
       h.failFinalReceipt = false;
       work = run();
     }
-    if (["breed-set","breed-change","breed-clear"].includes(race)) {
+    if (["display-set","display-change","display-clear"].includes(race)){
+      assert.equal((await work).updated,true);
+      assert.equal(displayEdits.length,1);
+      const actual=displayProof.readNotionEditorialDisplay(props);
+      assert.deepEqual(actual,{thumbnail:after.thumbnailImageDisplay,detail:null});
+      assert.equal(props["Hlavný obrázok URL"].url,"https://psipedia.sk/media/"+key);
+      assert.equal(props["URL Psipedia"].url,null);
+      const next=decodeArticleSeoReceipt(sqlite.prepare("SELECT content_hash FROM article_notion_sync").get().content_hash);
+      const digest=await projection.digestArticleEditorialValues({heroDisplay:{image:hero.identity,...actual}});
+      assert.equal(next.agreedEditorial.heroDisplay,digest.heroDisplay);
+    } else if (displayCase){
+      await assert.rejects(work,/PROJECTION_INCOMPLETE|DISPLAY_SCHEMA_UNVERIFIED/);
+      assert.equal(h.calls.some(([verb])=>verb==="PATCH"),false);
+      assert.equal(sqlite.prepare("SELECT content_hash FROM article_notion_sync").get().content_hash,receipt);
+    } else if (["breed-set","breed-change","breed-clear"].includes(race)) {
       assert.equal((await work).updated,true);
       assert.deepEqual(breedEdits,[{[breedProperty]:{relation:after.relatedBreedIds.map(id=>({id:breedPages[id-1]}))}}]);
       assert.equal(props["URL Psipedia"].url,null);

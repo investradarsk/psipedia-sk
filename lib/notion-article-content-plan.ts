@@ -1,3 +1,4 @@
+import type { EditorialHeroDisplay } from "./article-editorial-fixture-display.ts";
 import type { EditorialAuthorPair } from "./article-editorial-fixture-author.ts";
 /**
  * Conservative article editor -> Notion adapter. It NEVER silently truncates,
@@ -18,7 +19,7 @@ export type EditorialArticle = {
   noindex?: boolean;
   takeaway?: string;
   topicNames?: string[];
-  ogTitle?: string; ogDescription?: string; image?: string | null; canonicalUrl?: string | null; ogImageUrl?: string | null; fixtureAuthor?: EditorialAuthorPair; fixtureBreedPages?: readonly string[];
+  ogTitle?: string; ogDescription?: string; image?: string | null; canonicalUrl?: string | null; ogImageUrl?: string | null; fixtureAuthor?: EditorialAuthorPair; fixtureBreedPages?: readonly string[]; fixtureDisplay?: EditorialHeroDisplay;
   imageCaption?: string | null; contentUpdatedAt?: string | null; showUpdated?: boolean;
   imageAlt?: string | null; imageCredit?: string | null; imageCreditUrl?: string | null;
 };
@@ -298,7 +299,7 @@ export function editorialInsertionIds(plan:EditorialStructure,result:RemoteArtic
   if(ids.some(id=>typeof id!=="string"||!id||original.has(id))||new Set(ids).size!==ids.length)fail("NOTION_EDITORIAL_APPEND_UNCERTAIN");
   return ids;
 }
-type EditorialPropertyType = "title" | "rich_text" | "url" | "multi_select" | "files" | "date" | "checkbox" | "number" | "relation";
+type EditorialPropertyType = "title" | "rich_text" | "url" | "multi_select" | "files" | "date" | "checkbox" | "number" | "relation" | "select";
 function isEditorialIsoDay(value: unknown): value is string {
   if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
   const date = new Date(value + "T00:00:00.000Z");
@@ -339,9 +340,15 @@ export function notionEditorialPropertyText(rawValue: unknown, type: EditorialPr
     if (new Set(normalized).size !== normalized.length) fail("NOTION_ARTICLE_PROPERTY_INCOMPLETE");
     return JSON.stringify(normalized);
   }
+  if (type === "select") {
+    if (raw.select === null) return "";
+    const selected = object(raw.select);
+    if (typeof selected.name !== "string" || !selected.name) fail("NOTION_ARTICLE_PROPERTY_INCOMPLETE");
+    return String(selected.name);
+  }
   if (type === "number") {
     if (raw.number === null) return "";
-    if (typeof raw.number !== "number" || !Number.isSafeInteger(raw.number) || raw.number < 1)
+    if (typeof raw.number !== "number" || !Number.isFinite(raw.number))
       fail("NOTION_ARTICLE_PROPERTY_INCOMPLETE");
     return String(raw.number);
   }
@@ -454,6 +461,11 @@ export function buildNotionEditorialPlan(args: {
   }
   if (args.scope?.properties.includes("To najdôležitejšie") && typeof article.takeaway === "string")
     fields.push(["To najdôležitejšie", "rich_text", article.takeaway]);
+  if (article.fixtureDisplay) for (const [prefix,config] of [["Náhľad",article.fixtureDisplay.thumbnail],
+      ["Detail",article.fixtureDisplay.detail]] as const) {
+    fields.push([prefix+" - režim","select",config?.mode??""], [prefix+" - X","number",config ? String(config.x):""],
+      [prefix+" - Y","number",config ? String(config.y):""], [prefix+" - zoom","number",config ? String(config.zoom):""]);
+  }
   if (article.fixtureBreedPages && args.scope?.properties.includes("Prepojené plemená"))
     fields.push(["Prepojené plemená", "relation", JSON.stringify([...article.fixtureBreedPages].sort())]);
   if (article.fixtureAuthor && args.scope?.properties.includes("Autor profil ID") &&
@@ -504,6 +516,7 @@ export function buildNotionEditorialPlan(args: {
     if (before !== value) properties[name] = type === "date" ? { date: value ? { start: value } : null }
       : type === "relation" ? { relation:(JSON.parse(value) as string[]).map(id => ({ id:
         id.slice(0,8)+"-"+id.slice(8,12)+"-"+id.slice(12,16)+"-"+id.slice(16,20)+"-"+id.slice(20) })) }
+      : type === "select" ? { select:value ? {name:value}:null }
       : type === "number" ? { number: value ? Number(value) : null }
       : type === "checkbox" ? { checkbox: value === "true" }
       : type === "files" ? {files:[]} : type === "multi_select" ? {multi_select:(JSON.parse(value) as string[]).map(name=>({name}))} : type === "url" ? { url: value || null } : {

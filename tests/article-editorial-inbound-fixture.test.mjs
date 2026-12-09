@@ -10,6 +10,7 @@ register(new URL("./admin-events-loader.mjs", import.meta.url));
 const receipt = await import("../lib/article-editorial-receipt-cas.ts");
 const { decodeArticleSeoReceipt } = await import("../lib/notion-article-seo-receipt.ts");
 const bodyProof = await import("../lib/article-editorial-shadow-media.ts");
+const displayProof = await import("../lib/article-editorial-fixture-display.ts");
 const breedProof = await import("../lib/article-editorial-fixture-breeds.ts");
 const breedWork = "e9222222-2222-4222-8222-222222222222";
 const breedPages = ["a9222222-2222-4222-8222-222222222222","b9222222-2222-4222-8222-222222222222"];
@@ -105,6 +106,14 @@ const ogNewKey = "articles/2026/f0000000-0000-4000-8000-000000000000.webp";
 const siteOg = key => "https://psipedia.sk/media/" + key;
 const ogCell = url => ({ [ogName]: { type: "url", url } });
 
+const displayKey = "articles/2026/16a59650-1b62-442d-aaf6-528ed34ff50c.jpg";
+const crop = {mode:"crop",x:25,y:59,zoom:1.75};
+const layoutCells = (thumbnail,detail) => Object.fromEntries(
+  Object.entries(displayProof.editorialDisplayCells).flatMap(([name,cells]) =>
+    cells.map((cell,i) => [cell, i===0 ? {type:"select",select:(name==="thumbnail"?thumbnail:detail)?.mode ?
+      {name:(name==="thumbnail"?thumbnail:detail).mode} : null} :
+      {type:"number",number:(name==="thumbnail"?thumbnail:detail)?.[["","x","y","zoom"][i]] ?? null}]))
+);
 async function setup({ expected = "Notion SEO", d1Title = "Old SEO", race = "", body = false, remoteBody = draftBody,
   hero = false, targetFile = hostedFile, previousFile = formerFile, domain = host,
   group = "seoTitle", previousScalar = "Baseline pre vybrané pole", canonicalBase = previousScalar, rawNotion,
@@ -113,6 +122,7 @@ async function setup({ expected = "Notion SEO", d1Title = "Old SEO", race = "", 
   takeaway = false, takeawayText = "Nové stručné zhrnutie", rawTakeaway,
   previousTakeaway = "Pôvodné stručné zhrnutie", previousTakeawayRich = null,
   topics = false, targetTopicLabels = [topicLabels[2], topicLabels[1]], rawTopics, previousTopics = [1, 2], inactiveTopics = [],
+  display = false, displayClear = false, rawDisplay,
   breeds = false, breedTarget = [breedPages[1]],
   author = false, targetAuthorId = 2, targetByline = "Nová autorka",
   ogImage = false, ogUrl = siteOg(ogNewKey), previousOgKey = ogOldKey, rawOg, previousOgUrl, invalidOgHead,
@@ -125,7 +135,7 @@ async function setup({ expected = "Notion SEO", d1Title = "Old SEO", race = "", 
     title TEXT DEFAULT 'Pôvodný titul', excerpt TEXT DEFAULT 'Pôvodný perex článku', social_caption TEXT DEFAULT 'Pôvodná sociálna veta',
     focus_keyword TEXT DEFAULT 'pôvodné slovo', og_title TEXT DEFAULT 'Pôvodný OG titul', og_description TEXT DEFAULT 'Pôvodný OG popis',
     noindex INTEGER DEFAULT 0, content_updated_at TEXT, show_updated_label INTEGER DEFAULT 0,
-    takeaway TEXT DEFAULT '', takeaway_rich_text_json TEXT, author TEXT, author_profile_id INTEGER
+    takeaway TEXT DEFAULT '', takeaway_rich_text_json TEXT, author TEXT, author_profile_id INTEGER, thumbnail_display_json TEXT, detail_display_json TEXT
   );
   CREATE TABLE relations (article_id INTEGER, breed_id INTEGER);
   INSERT INTO relations VALUES (123, 32);
@@ -199,6 +209,14 @@ async function setup({ expected = "Notion SEO", d1Title = "Old SEO", race = "", 
       }
     }
   }
+  let displayImage;
+  if (display) {
+    const object = {key:displayKey,version:"r2-v1",etag:"tag",size:500,httpMetadata:{contentType:"image/jpeg"}};
+    objects.set(displayKey,object);
+    displayImage = bodyProof.canonicalShadowHeroIdentity(displayKey,object);
+    sql.prepare("UPDATE managed_articles SET image_url=?, image_key=?,thumbnail_display_json=?")
+      .run("/media/"+displayKey,displayKey,displayClear ? JSON.stringify(crop) : null);
+  }
   if (breeds) {
     sql.exec(`CREATE TABLE managed_breeds(id INTEGER PRIMARY KEY);
       CREATE TABLE breed_notion_workcopy_links(breed_id INTEGER,work_notion_page_id TEXT,work_data_source_id TEXT,status TEXT);
@@ -216,6 +234,7 @@ async function setup({ expected = "Notion SEO", d1Title = "Old SEO", race = "", 
   }
   const old = await projection.digestArticleEditorialValues({ seoTitle: d1Title || null,
     ...(author ? { author:oldAuthor } : {}),
+    ...(display ? {heroDisplay:{image:displayImage,thumbnail:displayClear?crop:null,detail:null}} : {}),
     ...(breeds ? { relatedBreeds:[{breedId:31,pageId:breedPages[0].replaceAll("-","")}] } : {}),
     ...(ogImage ? projection.projectAdminArticleEditorialValues({}, { ogImage: initialOg }) : {}),
     ...(topics ? { topics: previousTopics.map(i => topicLabels[i - 1]).sort() } : {}),
@@ -233,7 +252,10 @@ async function setup({ expected = "Notion SEO", d1Title = "Old SEO", race = "", 
   const notionPage = { id: pageId, last_edited_time: "remote-revision", parent: { type: "data_source_id", data_source_id: dataSource },
     properties: { "Psipedia ID": rich(String(id)), Slug: rich("draft"), Stav: { type: "select", select: { name: "Draft" } },
       "Dátum publikácie": { type: "date", date: null }, "URL Psipedia": { type: "url", url: null }, ...(rawNotion !== undefined ? rawNotion : scalarCell(group, expected)),
-      ...(label ? rawLabel ?? labelCells(labelDay, labelShow) : {}), ...(takeaway ? rawTakeaway ?? takeawayCell(takeawayText) : {}), ...(topics ? rawTopics ?? topicsCell(targetTopicLabels) : {}), ...(breeds ? breedCell(breedTarget) : {}), ...(author ? {
+      ...(label ? rawLabel ?? labelCells(labelDay, labelShow) : {}), ...(takeaway ? rawTakeaway ?? takeawayCell(takeawayText) : {}), ...(topics ? rawTopics ?? topicsCell(targetTopicLabels) : {}), ...(display ? { ...rawDisplay ?? layoutCells(displayClear ? null : crop, null),
+        "Titulný obrázok":{type:"files",files:[]},
+        "Hlavný obrázok URL":{type:"url",url:"https://psipedia.sk/media/"+displayKey},
+      } : {}), ...(breeds ? breedCell(breedTarget) : {}), ...(author ? {
         "Autor profil ID":{ type:"number", number:targetAuthorId },
         "Redakčný autor":{ type:"rich_text", rich_text: targetByline ? [{type:"text",plain_text:targetByline,text:{content:targetByline}}] : [] },
         Autor:{ type:"people", people:[{ id:"unchanged" }] },
@@ -275,6 +297,7 @@ async function setup({ expected = "Notion SEO", d1Title = "Old SEO", race = "", 
             if (race === "published") sql.exec("UPDATE managed_articles SET published_at='now'");
             if (race === "takeaway-target-text") sql.exec("UPDATE managed_articles SET takeaway='rád prepisuje'");
             if (race === "takeaway-target-rich") sql.exec("UPDATE managed_articles SET takeaway_rich_text_json='{}'");
+            if (race === "display-image-race") sql.exec("UPDATE managed_articles SET image_url='different'");
             if (race === "author-rename") sql.exec("UPDATE editorial_author_profiles SET display_name='Zmenené meno' WHERE id=2");
             if (race === "author-admin-race") sql.exec("UPDATE managed_articles SET author='Iný autor'");
             if (race === "og-pointer-url") sql.exec("UPDATE managed_articles SET og_image_url=NULL");
@@ -320,7 +343,7 @@ async function setup({ expected = "Notion SEO", d1Title = "Old SEO", race = "", 
   const replaceImports = source => source.replace(/await import\("([^"]+)"\)/g, 'deps["$1"]');
   const deps = { "./article-editorial-shadow-media.ts": bodyProof, "./article-editorial-projection.ts": projection,
     "./article-editorial-imported-hero.ts": heroProof, "./article-editorial-fixture-scalars.ts": scalars, "./article-editorial-fixture-topics.ts": topicFixture,
-    "./seo-canonical-url.ts": canonicalProof, "./article-editorial-fixture-og.ts": ogProof, "./article-editorial-fixture-author.ts": authorProof, "./article-editorial-fixture-breeds.ts":breedProof };
+    "./seo-canonical-url.ts": canonicalProof, "./article-editorial-fixture-og.ts": ogProof, "./article-editorial-fixture-author.ts": authorProof, "./article-editorial-fixture-breeds.ts":breedProof, "./article-editorial-fixture-display.ts":displayProof };
   const normalize = take(store, "function normalizeArticleSeoTitle(", "async function normalizeInput(");
   const section = replaceImports(normalize + take(store, "type FixtureScalarGuard = ", "\n/**\n * Calendar-only scheduling adapter"))
     .replace("export async function updateManagedArticle", "async function updateManagedArticle");
@@ -343,6 +366,7 @@ async function setup({ expected = "Notion SEO", d1Title = "Old SEO", race = "", 
     .replace(/await import\("([^"]+)"\)/g, "deps[\"$1\"]") + "throw Error('LEGACY_ENTRY');\n}";
   let requests = 0, blockReads = 0;
   const converterArgs = {
+    SITE_URL:"https://psipedia.sk",
     isInternalArticleInstructionText: publicGuard.isInternalArticleInstructionText,
     isNotionOnlySocialDraftHeading: publicGuard.isNotionOnlySocialDraftHeading,
     isPhotoAttributionHeading: publicGuard.isPhotoAttributionHeading,
@@ -397,8 +421,8 @@ async function setup({ expected = "Notion SEO", d1Title = "Old SEO", race = "", 
     } } : notionPage;
   }, decodeArticleSeoReceipt, updateManagedArticle, "notion-sync@psipedia.sk", ...Object.values(converterArgs));
   return { row, mapping, writes, sql, objects, uploads, downloads, notionPage, heads,
-    sync: (fixture = { pair, group: hero ? "hero" : body ? "body" : label ? "updatedLabel" : takeaway ? "takeaway" : topics ? "topics" : ogImage ? "ogImage" : author ? "author" : breeds ? "relatedBreeds" : group }) =>
-    sync(db, { NOTION_ARTICLES_DATA_SOURCE_ID: dataSource, ...(hero || ogImage ? { BUCKET: bucket } : {}), ...(breeds ? { NOTION_BREEDS_WORK_DATA_SOURCE_ID:breedWork } : {}) }, notionPage, undefined, undefined, fixture),
+    sync: (fixture = { pair, group: hero ? "hero" : body ? "body" : label ? "updatedLabel" : takeaway ? "takeaway" : topics ? "topics" : ogImage ? "ogImage" : author ? "author" : breeds ? "relatedBreeds" : display ? "heroDisplay" : group }) =>
+    sync(db, { NOTION_ARTICLES_DATA_SOURCE_ID: dataSource, ...(hero || ogImage || display ? { BUCKET: bucket } : {}), ...(breeds ? { NOTION_BREEDS_WORK_DATA_SOURCE_ID:breedWork } : {}) }, notionPage, undefined, undefined, fixture),
     legacy: () => sync(db, { NOTION_ARTICLES_DATA_SOURCE_ID: dataSource }, notionPage) };
 }
 
@@ -996,4 +1020,29 @@ test("inbound an unmapped breed is not treated as an empty relation", async () =
   await assert.rejects(() => f.sync(),/REVIEW/);
   assert.equal(f.sql.prepare("SELECT breed_id FROM breed_article_relations WHERE article_id=123").get().breed_id,31);
   assert.equal(f.mapping().content_hash,old);
+});
+
+test("incoming image layout sets and explicitly clears settings for the same verified photo", async () => {
+  for (const displayClear of [false,true]) {
+    const f=await setup({display:true,displayClear});
+    const before=f.row();
+    assert.equal(await f.sync(),"updated");
+    assert.equal(f.row().thumbnail_display_json,displayClear?null:JSON.stringify(crop));
+    for (const key of ["detail_display_json","image_key","image_url","image_alt","image_credit","published_at","slug"])
+      assert.equal(f.row()[key],before[key],key);
+    assert.deepEqual(f.uploads,[]);
+    const image=bodyProof.canonicalShadowHeroIdentity(displayKey,f.objects.get(displayKey));
+    const digest=await projection.digestArticleEditorialValues({heroDisplay:{image,thumbnail:displayClear?null:crop,detail:null}});
+    assert.equal(decodeArticleSeoReceipt(f.mapping().content_hash).agreedEditorial.heroDisplay,digest.heroDisplay);
+  }
+});
+
+test("incomplete or out-of-range crop and simultaneous hero change cannot overwrite either image or layout", async () => {
+  for(const [race,rawDisplay] of [["",layoutCells({...crop,x:110},null)],["display-image-race",undefined]]){
+    const f=await setup({display:true,race,rawDisplay});
+    const before=f.mapping().content_hash;
+    await assert.rejects(() => f.sync(),/DISPLAY|REVIEW/);
+    assert.equal(f.row().thumbnail_display_json,null);
+    assert.equal(f.mapping().content_hash,before);
+  }
 });
