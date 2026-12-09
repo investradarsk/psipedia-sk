@@ -1,3 +1,4 @@
+import { legacyRichTextToDocument, normalizeEditorialRichText } from "./editorial-content.ts";
 import {
   ARTICLE_EDITORIAL_GROUPS, type ArticleEditorialGroup, type EditorialDigest, type EditorialObservation,
 } from "./article-editorial-sync-plan.ts";
@@ -31,7 +32,7 @@ function cleanText(value: unknown): string | null | undefined {
   return value.normalize("NFC").replace(/\r\n?/g, "\n").trim() || null;
 }
 
-function plainNotionCell(properties: RecordValue, name: string, type: "title" | "rich_text" | "checkbox") {
+function plainNotionCell(properties: RecordValue, name: string, type: "title" | "rich_text" | "checkbox", exactText = false) {
   const prop = Object.hasOwn(properties, name) ? record(properties[name]) : undefined;
   if (!prop || prop.type !== type || prop.has_more === true) return undefined;
   if (type === "checkbox") return typeof prop.checkbox === "boolean" ? prop.checkbox : undefined;
@@ -44,9 +45,52 @@ function plainNotionCell(properties: RecordValue, name: string, type: "title" | 
         item.href || text?.link || (marks && Object.entries(marks).some(
           ([name, mark]) => name === "color" ? mark !== "default" : mark === true,
         ))) return undefined;
+    if (exactText && (!text || text.content !== item.plain_text ||
+        (item.annotations !== undefined && (!marks || Object.entries(marks).some(([name, value]) =>
+          name === "color" ? value !== "default" : !["bold", "italic", "strikethrough", "underline", "code"].includes(name) || value !== false))))) {
+      return undefined;
+    }
     value += item.plain_text;
   }
-  return cleanText(value);
+  const cleaned = cleanText(value);
+  return exactText && value !== (cleaned ?? "") ? undefined : cleaned;
+}
+
+const takeawayNotionName = "To najdôležitejšie";
+
+function takeawayDocumentText(value: unknown): string | undefined {
+  const doc = record(value);
+  if (!doc || Object.keys(doc).some(k => k !== "type" && k !== "version" && k !== "content") ||
+      doc.type !== "doc" || (doc.version !== 1 && doc.version !== 2) ||
+      !Array.isArray(doc.content) || doc.content.length > 1) return;
+  if (!doc.content.length) return "";
+  const paragraph = record(doc.content[0]);
+  if (!paragraph || Object.keys(paragraph).some(k => k !== "type" && k !== "content") ||
+      paragraph.type !== "paragraph" || !Array.isArray(paragraph.content) || !paragraph.content.length) return;
+  let plain = "";
+  for (const raw of paragraph.content) {
+    const node = record(raw);
+    if (!node || Object.keys(node).some(k => k !== "type" && k !== "text" && k !== "marks") ||
+        node.type !== "text" || typeof node.text !== "string" || !node.text ||
+        !(node.marks === undefined || Array.isArray(node.marks) && node.marks.length === 0)) return;
+    plain += node.text;
+  }
+  return plain;
+}
+
+/** Only an empty document or exact unstyled plain paragraph can be represented
+ * in both the current Admin rich field and the Notion property. Do not equate
+ * a Markdown interpretation, normalized-away marks, or an unsupported node. */
+export function projectAdminPlainTakeaway(text: unknown, rich: unknown): string | null | undefined {
+  if (typeof text !== "string" || rich === undefined || /[\r\n\t\0]/.test(text) ||
+      text !== text.trim().normalize("NFC")) return undefined;
+  const legacyDocument = legacyRichTextToDocument(text);
+  if (takeawayDocumentText(legacyDocument) !== text || takeawayDocumentText(normalizeEditorialRichText(legacyDocument)) !== text)
+    return undefined;
+  const document = rich === null ? legacyDocument : rich;
+  if (takeawayDocumentText(document) !== text || takeawayDocumentText(normalizeEditorialRichText(document)) !== text)
+    return undefined;
+  return text || null;
 }
 
 function dateOnly(value: unknown): string | null | undefined {
@@ -100,6 +144,8 @@ export function projectNotionArticleEditorialValues(
   for (const [group, [name, type]] of Object.entries(notionCells)) {
     put(result, group as ArticleEditorialGroup, plainNotionCell(properties, name, type));
   }
+  const takeaway = plainNotionCell(properties, takeawayNotionName, "rich_text", true);
+  if (takeaway !== undefined) put(result, "takeaway", projectAdminPlainTakeaway(takeaway ?? "", null));
   const updateDate = record(properties["Dátum poslednej aktualizácie"]);
   const date = record(updateDate?.date);
   const updatedLabel = plainNotionCell(properties, "Zobraziť aktualizáciu", "checkbox");
@@ -133,6 +179,7 @@ export function projectAdminArticleEditorialValues(
     put(result, group as ArticleEditorialGroup,
       group === "noindex" ? typeof value === "boolean" ? value : undefined : cleanText(value));
   }
+  put(result, "takeaway", projectAdminPlainTakeaway(article.takeaway, article.takeawayRichText));
   const rawDay = article.contentUpdatedAt;
   // D1 stores an ISO start-of-day instant for this day-only Admin field.
   const day = dateOnly(typeof rawDay === "string" && /^\d{4}-\d{2}-\d{2}T00:00:00(?:\.000)?Z$/.test(rawDay)

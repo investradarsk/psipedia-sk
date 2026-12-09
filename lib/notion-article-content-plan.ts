@@ -14,6 +14,8 @@ export type EditorialArticle = {
   introRichText?: EditorialRichTextDocument | null; blocks: ArticleBlock[];
   seoTitle: string; metaDescription: string; focusKeyword: string;
   socialCaption?: string;
+  noindex?: boolean;
+  takeaway?: string;
   topicNames?: string[];
   ogTitle?: string; ogDescription?: string; image?: string | null;
   imageCaption?: string | null; contentUpdatedAt?: string | null; showUpdated?: boolean;
@@ -433,8 +435,15 @@ export function buildNotionEditorialPlan(args: {
     if(article.topicNames.length>=25||article.topicNames.some(name=>!name.trim()||name.includes(","))||new Set(article.topicNames).size!==article.topicNames.length)fail("NOTION_ARTICLE_TOPIC_LABEL_INVALID");
     fields.push(["Témy článku","multi_select",JSON.stringify([...article.topicNames].sort())]);
   }
+  if (args.scope?.properties.includes("To najdôležitejšie") && typeof article.takeaway === "string")
+    fields.push(["To najdôležitejšie", "rich_text", article.takeaway]);
   const permitSeo = (key: ArticleNotionSeoKey) =>
     args.seoFields === undefined || args.seoFields.includes(key);
+  // Normally the independent SEO writer owns the checkbox. Explicit scope
+  // is required here for the verified whole-article test lane.
+  if (args.scope?.properties.includes(SEO.noindex.name) && args.seoFields?.includes("noindex") &&
+      typeof article.noindex === "boolean")
+    fields.push([SEO.noindex.name, SEO.noindex.type, String(article.noindex)]);
   if (permitSeo("seoTitle")) fields.push([SEO.seoTitle.name, SEO.seoTitle.type, article.seoTitle]);
   if (permitSeo("metaDescription")) fields.push([SEO.metaDescription.name, SEO.metaDescription.type, article.metaDescription]);
   if (permitSeo("focusKeyword")) fields.push([SEO.focusKeyword.name, SEO.focusKeyword.type, article.focusKeyword]);

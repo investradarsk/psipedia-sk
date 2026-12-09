@@ -604,6 +604,12 @@ function normalizeArticleContentUpdatedAt(value: string | null | undefined, show
   return value ? new Date(value).toISOString() : show && !keepEmpty ? new Date().toISOString() : null;
 }
 
+function normalizeManagedArticleTakeaway(payload: ManagedArticleInput) {
+  const supplied = normalizeEditorialRichText(payload.takeawayRichText);
+  const takeaway = payload.takeaway?.trim() || editorialRichTextPlainText(supplied);
+  return { takeaway, takeawayRichText: supplied ?? legacyRichTextToDocument(takeaway) };
+}
+
 async function normalizeInput(
   payload: ManagedArticleInput,
   database: D1Database,
@@ -614,9 +620,8 @@ async function normalizeInput(
   const title = payload.title?.trim() ?? "";
   const slug = slugifyArticleTitle(payload.slug?.trim() || title);
   const excerpt = payload.excerpt?.trim() ?? "";
-  const suppliedTakeawayRichText = normalizeEditorialRichText(payload.takeawayRichText);
   const { intro, introRichText } = normalizeManagedArticleIntro(payload);
-  const takeaway = payload.takeaway?.trim() || editorialRichTextPlainText(suppliedTakeawayRichText);
+  const { takeaway, takeawayRichText } = normalizeManagedArticleTakeaway(payload);
   let authorSelection: { authorProfileId: number | null; author: string };
 
   if (payload.authorProfileId !== undefined) {
@@ -637,7 +642,6 @@ async function normalizeInput(
   }
 
   const author = authorSelection.author;
-  const takeawayRichText = suppliedTakeawayRichText ?? legacyRichTextToDocument(takeaway);
   const status: ArticleStatus = payload.status === "published" ? "published" : payload.status === "scheduled" ? "scheduled" : "draft";
   // On any canonical Admin/Notion write, keep D1 free of Notion-only prose.
   // Photo credits are retained until a complete public attribution exists.
@@ -1427,7 +1431,7 @@ async function writeGuardedFixtureArticle(
   guard: { updatedAt: string; notionPageId: string; contentHash: string },
   updatedAt: string,
   set: import("./article-editorial-fixture-scalars.ts").ArticleEditorialFixtureScalarAssignment |
-    "intro = ?7, intro_rich_text_json = ?8, blocks_json = ?9" | typeof fixtureHeroSet | typeof fixtureUpdatedLabelSet,
+    "intro = ?7, intro_rich_text_json = ?8, blocks_json = ?9" | typeof fixtureHeroSet | typeof fixtureUpdatedLabelSet | typeof fixtureTakeawaySet,
   values: readonly (string | number | null)[],
   heroPreimage?: { image: string | null; imageKey: string | null },
   scalarPreimage?: {
@@ -1435,6 +1439,7 @@ async function writeGuardedFixtureArticle(
     value: string | number;
   },
   updatedLabelPreimage?: FixtureUpdatedLabelPreimage,
+  takeawayPreimage?: FixtureTakeawayPreimage,
 ) {
   const result = await database.prepare(`
     UPDATE managed_articles SET ${set}, updated_at = ?1, updated_by = ?2
@@ -1442,6 +1447,7 @@ async function writeGuardedFixtureArticle(
       ${heroPreimage ? 'AND image_url IS ?13 AND image_key IS ?14' : ''}
       ${scalarPreimage ? `AND ${scalarPreimage.column} IS ?8` : ''}
       ${updatedLabelPreimage ? 'AND content_updated_at IS ?9 AND show_updated_label IS ?10' : ''}
+      ${takeawayPreimage ? 'AND takeaway IS ?9 AND takeaway_rich_text_json IS ?10' : ''}
       AND EXISTS (
         SELECT 1 FROM article_notion_sync
         WHERE article_id = ?3 AND notion_page_id = ?5 AND content_hash = ?6
@@ -1452,7 +1458,8 @@ async function writeGuardedFixtureArticle(
   `).bind(updatedAt, editor, id, guard.updatedAt, guard.notionPageId, guard.contentHash, ...values,
     ...(heroPreimage ? [heroPreimage.image, heroPreimage.imageKey] : []),
     ...(scalarPreimage ? [scalarPreimage.value] : []),
-    ...(updatedLabelPreimage ? [updatedLabelPreimage.date, updatedLabelPreimage.show] : [])).run();
+    ...(updatedLabelPreimage ? [updatedLabelPreimage.date, updatedLabelPreimage.show] : []),
+    ...(takeawayPreimage ? [takeawayPreimage.text, takeawayPreimage.richJson] : [])).run();
   if (!result.success || result.meta.changes !== 1) throw new ArticleUpdateConflictError();
 }
 
@@ -1533,6 +1540,28 @@ async function updateManagedArticleFixtureUpdatedLabel(
   return { ...existing, contentUpdatedAt, showUpdated, updatedAt, updatedBy: editor };
 }
 
+const fixtureTakeawaySet = "takeaway = ?7, takeaway_rich_text_json = ?8";
+type FixtureTakeawayPreimage = { text: string; richJson: string | null };
+type FixtureTakeawayGuard = { notionPageId: string; contentHash: string; previous: FixtureTakeawayPreimage };
+
+async function updateManagedArticleFixtureTakeaway(
+  database: D1Database, id: number, payload: ManagedArticleInput, editor: string,
+  guard: FixtureTakeawayGuard & { updatedAt: string }, existing: ManagedArticle,
+) {
+  if (existing.id !== id || existing.status !== "draft" || existing.publishedAt !== null ||
+      typeof payload.takeaway !== "string" || Object.keys(payload).length !== 1)
+    throw new Error("NOTION_ARTICLE_FIXTURE_TAKEAWAY_INVALID");
+  const { projectAdminPlainTakeaway } = await import("./article-editorial-projection.ts");
+  const fields = normalizeManagedArticleTakeaway(payload);
+  const candidate = projectAdminPlainTakeaway(fields.takeaway, fields.takeawayRichText);
+  if (candidate === undefined || (candidate ?? "") !== payload.takeaway)
+    throw new Error("NOTION_ARTICLE_FIXTURE_TAKEAWAY_STORAGE_UNREPRESENTABLE");
+  const updatedAt = new Date(Math.max(Date.now(), Date.parse(guard.updatedAt) + 1)).toISOString();
+  await writeGuardedFixtureArticle(database, id, editor, guard, updatedAt, fixtureTakeawaySet,
+    [fields.takeaway, JSON.stringify(fields.takeawayRichText)], undefined, undefined, undefined, guard.previous);
+  return { ...existing, ...fields, updatedAt, updatedBy: editor };
+}
+
 export async function updateManagedArticle(
   id: number,
   payload: ManagedArticleInput,
@@ -1547,12 +1576,20 @@ export async function updateManagedArticle(
     fixtureBody?: { notionPageId: string; contentHash: string; expectedDigest: string };
     fixtureHero?: FixtureHeroPrecondition;
     fixtureUpdatedLabel?: FixtureUpdatedLabelGuard;
+    fixtureTakeaway?: FixtureTakeawayGuard;
   },
 ) {
   const database = requireD1Binding();
   await ensureArticleStore(database);
   const existing = existingArticle ?? await getManagedArticleById(id);
   if (!existing) return null;
+  if (schedulingPrecondition?.fixtureTakeaway) {
+    if (schedulingPrecondition.status !== "draft" || schedulingPrecondition.fixtureUpdatedLabel || schedulingPrecondition.fixtureHero ||
+        schedulingPrecondition.fixtureBody || schedulingPrecondition.fixtureScalar) throw new ArticleUpdateConflictError();
+    return updateManagedArticleFixtureTakeaway(database, id, payload, editorEmail, {
+      updatedAt: schedulingPrecondition.updatedAt, ...schedulingPrecondition.fixtureTakeaway,
+    }, existing);
+  }
   if (schedulingPrecondition?.fixtureUpdatedLabel) {
     if (schedulingPrecondition.status !== "draft" || schedulingPrecondition.fixtureHero ||
         schedulingPrecondition.fixtureBody || schedulingPrecondition.fixtureScalar) throw new ArticleUpdateConflictError();

@@ -1112,7 +1112,9 @@ test("outbound fixture sends verified same-shape body, SEO title, and stable pho
   vmModules["@/lib/editorial-content"] = await import("../lib/editorial-content.ts");
   const { encodeArticleSeoReceipt, decodeArticleSeoReceipt } = vmModules["./notion-article-seo-receipt"];
   for (const race of ["none","remote","identity","receipt","resume","unsupported","replace","replace-empty","replace-hosted","same-hosted-signed","changed-hosted-id","changed-hosted-legacy-acked","missing-hosted-proof","mismatched-hosted-proof","old-raw-receipt","rich-supported","rich-partial","marked","inline-manifest","remote-manifest","changed-old-object","foreign-url","scalar-only","scalar-conflict","short-perex",
-    "label-set","label-change","label-clear","label-toggle","label-stale","label-range","label-time","label-missing"]) {
+    "label-set","label-change","label-clear","label-toggle","label-stale","label-range","label-time","label-missing",
+    "noindex-set","noindex-clear","noindex-already-target","noindex-malformed","noindex-missing","noindex-admin-unknown",
+    "takeaway-set","takeaway-change","takeaway-clear","takeaway-rich","takeaway-remote-marked","takeaway-stale"]) {
     const h = setup();
     h.failSecond = false;
     const source = "e2222222-2222-4222-8222-222222222222";
@@ -1202,6 +1204,32 @@ test("outbound fixture sends verified same-shape body, SEO title, and stable pho
         blocks:before.blocks, imageCaption:before.imageCaption, seo:before.seo,
       });
     }
+    const noindexEdits = [];
+    if (race.startsWith("noindex-")) {
+      const wasIndexable = race !== "noindex-clear";
+      before.seo.noindex = !wasIndexable;
+      props.Noindex = { type:"checkbox", checkbox:before.seo.noindex };
+      Object.assign(after, {
+        seo:{ ...before.seo, noindex:race === "noindex-admin-unknown" ? undefined : wasIndexable },
+        blocks:before.blocks, imageCaption:before.imageCaption,
+      });
+    }
+    const takeawayName = "To najdôležitejšie";
+    const takeawayEdits = [];
+    if (race.startsWith("takeaway-")) {
+      const plain = content => content ? { type:"doc",version:1,content:[{
+        type:"paragraph",content:[{type:"text",text:content}],
+      }] } : { type:"doc",version:1,content:[] };
+      before.takeaway = race === "takeaway-set" ? "" : "Pôvodné odporúčanie.";
+      before.takeawayRichText = plain(before.takeaway);
+      props[takeawayName] = { type:"rich_text", rich_text:rich(before.takeaway) };
+      Object.assign(after, {
+        takeaway:race === "takeaway-clear" ? "" : "Nové odporúčanie.",
+        blocks:before.blocks, imageCaption:before.imageCaption, seo:before.seo,
+      });
+      after.takeawayRichText = plain(after.takeaway);
+      if (race === "takeaway-rich") after.takeawayRichText.content[0].content[0].marks = [{type:"bold"}];
+    }
     if (replacing) Object.assign(after, {
       image:"/media/" + nextKey, imageKey:nextKey, imageAlt:"Nová fotografia.",
       imageCredit:"Fotografka",imageCreditUrl:"https://example.com/licencia",
@@ -1272,17 +1300,25 @@ test("outbound fixture sends verified same-shape body, SEO title, and stable pho
         if (race === "label-stale") props[dateName].date.start = "2026-12-07";
         if (race === "label-range") props[dateName].date.end = "2026-12-09";
         if (race === "label-missing") delete props[checkboxName];
+        if (race === "noindex-malformed") props.Noindex = { type:"rich_text", rich_text:rich("true") };
+        if (race === "noindex-missing") delete props.Noindex;
+        if (race === "noindex-already-target") props.Noindex.checkbox = after.seo.noindex;
+        if (race === "takeaway-remote-marked") props[takeawayName].rich_text[0].annotations = { italic:true };
+        if (race === "takeaway-stale") props[takeawayName].rich_text = rich("Medzitým uložené v Notione.");
       }
       if (options.method === "PATCH" && pageUrl) {
         const updated = JSON.parse(options.body).properties;
         const result = await platform(endpoint,options);
+        if (Object.hasOwn(updated,"Noindex")) noindexEdits.push(updated);
+        if (Object.hasOwn(updated,takeawayName)) takeawayEdits.push(updated);
         if (Object.hasOwn(updated,dateName) || Object.hasOwn(updated,checkboxName)) dateEdits.push(updated);
         for (const name of Object.keys(updated)) {
           if (["SEO title","Popis fotografie","Psipedia ID","Alt text obrázka","Kredit fotografie","Perex",
             "Meta description","Hlavné kľúčové slovo","OG title","OG popis","Popis na sociálne siete"].includes(name))
             h.notion.properties[name].type="rich_text";
+          if (name === takeawayName) h.notion.properties[name].type = "rich_text";
           if (name === dateName) h.notion.properties[name].type = "date";
-          if (name === checkboxName) h.notion.properties[name].type = "checkbox";
+          if (name === checkboxName || name === "Noindex") h.notion.properties[name].type = "checkbox";
           if (name === "Názov") h.notion.properties[name].type = "title";
           if (["Hlavný obrázok URL","Zdroj obrázka"].includes(name)) h.notion.properties[name].type="url";
         }
@@ -1314,7 +1350,37 @@ test("outbound fixture sends verified same-shape body, SEO title, and stable pho
       h.failFinalReceipt = false;
       work = run();
     }
-    if (["label-set","label-change","label-clear","label-toggle"].includes(race)) {
+    if (["takeaway-set","takeaway-change","takeaway-clear"].includes(race)) {
+      assert.equal((await work).updated,true);
+      assert.equal(props[takeawayName].rich_text.map(part=>part.plain_text).join(""),after.takeaway);
+      assert.equal(takeawayEdits.length,1);
+      assert.deepEqual(Object.keys(takeawayEdits[0]),[takeawayName]);
+      assert.equal(props["Dátum publikácie"].date,null);
+      assert.equal(props["URL Psipedia"].url,null);
+      assert.equal(props.Stav.select.name,"Ready");
+      assert.equal(props["Odoslať na Psipedia"].checkbox,true);
+      assert.equal(h.blocks[2].paragraph.rich_text[0].plain_text,"Obsah prvej kapitoly.");
+      const next = decodeArticleSeoReceipt(sqlite.prepare("SELECT content_hash FROM article_notion_sync").get().content_hash);
+      const expected = await projection.digestArticleEditorialValues(projection.projectNotionArticleEditorialValues(props));
+      assert.ok(Object.hasOwn(expected,"takeaway"));
+      assert.equal(next.agreedEditorial.takeaway,expected.takeaway);
+      assert.notEqual(next.agreedEditorial.takeaway,agreed.takeaway);
+      assert.equal(next.agreedEditorial.body,agreed.body);
+    } else if (["noindex-set","noindex-clear","noindex-already-target"].includes(race)) {
+      assert.equal((await work).updated,true);
+      assert.equal(props.Noindex.checkbox,after.seo.noindex);
+      assert.deepEqual(noindexEdits,race === "noindex-already-target" ? [] : [{ Noindex:{ checkbox:after.seo.noindex } }]);
+      assert.equal(props["Dátum publikácie"].date,null);
+      assert.equal(props["URL Psipedia"].url,null);
+      assert.equal(props.Stav.select.name,"Ready");
+      assert.equal(props["Odoslať na Psipedia"].checkbox,true);
+      assert.equal(sqlite.prepare("SELECT published_at FROM managed_articles").get().published_at,null);
+      const next = decodeArticleSeoReceipt(sqlite.prepare("SELECT content_hash FROM article_notion_sync").get().content_hash);
+      const expected = await projection.digestArticleEditorialValues(projection.projectNotionArticleEditorialValues(props));
+      assert.equal(next.agreedEditorial.noindex,expected.noindex);
+      assert.notEqual(next.agreedEditorial.noindex,agreed.noindex);
+      assert.equal(next.agreedEditorial.hero,agreed.hero);
+    } else if (["label-set","label-change","label-clear","label-toggle"].includes(race)) {
       assert.equal((await work).updated,true);
       const day = after.contentUpdatedAt?.slice(0,10) ?? null;
       assert.equal(props[dateName].date?.start ?? null,day);
@@ -1404,6 +1470,9 @@ test("outbound fixture sends verified same-shape body, SEO title, and stable pho
         "scalar-conflict": /CONFLICT/, "short-perex": /PEREX_REVIEW_REQUIRED/,
         "label-stale": /PROPERTY_CONFLICT/, "label-range": /PROJECTION_INCOMPLETE/,
         "label-time": /PROJECTION_INCOMPLETE/, "label-missing": /PROJECTION_INCOMPLETE/,
+        "noindex-malformed": /PROJECTION_INCOMPLETE/, "noindex-missing": /PROJECTION_INCOMPLETE/,
+        "noindex-admin-unknown": /PROJECTION_INCOMPLETE/, "takeaway-rich": /PROJECTION_INCOMPLETE/,
+        "takeaway-remote-marked": /PROJECTION_INCOMPLETE/, "takeaway-stale": /PROPERTY_CONFLICT/,
       };
       await assert.rejects(work,expected[race],race);
       assert.equal(sqlite.prepare("SELECT content_hash FROM article_notion_sync").get().content_hash,receipt);

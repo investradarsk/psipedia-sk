@@ -2260,13 +2260,14 @@ export async function writeBackDraftArticleContentToNotion(args: {
   const pilotProjection = pilot ? await import("@/lib/article-editorial-projection") : null;
   const pilotPlanner = pilot ? await import("@/lib/article-editorial-sync-plan") : null;
   const pilotPair = pilot ? await import("@/lib/notion-article-editorial-shadow") : null;
-  const pilotSeoFields = ["seoTitle", "metaDescription", "focusKeyword", "ogTitle", "ogDescription"] as const;
+  const pilotSeoFields = ["seoTitle", "metaDescription", "focusKeyword", "ogTitle", "ogDescription", "noindex"] as const;
   const pilotAdminSeoKeys = {
     seoTitle: "title", metaDescription: "description", focusKeyword: "focusKeyword",
-    ogTitle: "ogTitle", ogDescription: "ogDescription",
+    ogTitle: "ogTitle", ogDescription: "ogDescription", noindex: "noindex",
   } as const;
   const takePilotSeo = (groups?: readonly string[]) => pilotSeoFields.filter(key => groups?.includes(key));
-  type PilotGroup = typeof pilotSeoFields[number] | "body" | "hero" | "title" | "excerpt" | "socialCaption" | "updatedLabel";
+  type PilotGroup = typeof pilotSeoFields[number] | "body" | "hero" | "title" | "excerpt" | "socialCaption" | "updatedLabel" | "takeaway";
+  const takeawayProperty = "To najdôležitejšie";
   const pilotGroups: PilotGroup[] = ["body", "seoTitle", "hero"];
   if (pilot && args.before) {
     if (args.before.title !== article.title) pilotGroups.push("title");
@@ -2274,6 +2275,10 @@ export async function writeBackDraftArticleContentToNotion(args: {
     if ((args.before.socialCaption ?? "") !== (article.socialCaption ?? "")) pilotGroups.push("socialCaption");
     if (args.before.contentUpdatedAt !== article.contentUpdatedAt || args.before.showUpdated !== article.showUpdated) {
       pilotGroups.push("updatedLabel");
+    }
+    if (args.before.takeaway !== article.takeaway ||
+        JSON.stringify(args.before.takeawayRichText ?? null) !== JSON.stringify(article.takeawayRichText ?? null)) {
+      pilotGroups.push("takeaway");
     }
     for (const field of pilotSeoFields) {
       const key = pilotAdminSeoKeys[field];
@@ -2399,6 +2404,7 @@ export async function writeBackDraftArticleContentToNotion(args: {
     focusKeyword: article.seo?.focusKeyword ?? "",
     ogTitle: article.seo?.ogTitle ?? "",
     ogDescription: article.seo?.ogDescription ?? "",
+    ...(pilot ? { noindex: article.seo?.noindex, takeaway: article.takeaway } : {}),
     image: mirroredHero,
     imageAlt: article.imageAlt ?? "",
     ...(staged || pilot ? {
@@ -2579,6 +2585,7 @@ export async function writeBackDraftArticleContentToNotion(args: {
         ...(fixtureGroups.includes("excerpt") ? ["Perex"] : []),
         ...(fixtureGroups.includes("socialCaption") ? ["Popis na sociálne siete"] : []),
         ...takePilotSeo(fixtureGroups).map(key => SEO[key].name),
+        ...(fixtureGroups.includes("takeaway") ? [takeawayProperty] : []),
         ...(fixtureGroups.includes("updatedLabel")
           ? [ARTICLE_NOTION_METADATA.contentUpdatedAt, ARTICLE_NOTION_METADATA.showUpdated] : []),
         ...(fixtureGroups.includes("hero") ? ["Popis fotografie", ...(fixtureHeroReplacement
@@ -2789,6 +2796,7 @@ export async function writeBackDraftArticleContentToNotion(args: {
   const fields: Record<string, unknown> = {};
   for (const [name, expected] of Object.entries(plan.propertyAfter)) {
     const type = name === "Dátum poslednej aktualizácie" ? "date" : name === "Zobraziť aktualizáciu" ? "checkbox"
+      : plan.fixtureGroups?.includes("noindex") && name === SEO.noindex.name ? "checkbox"
       : name === "Titulný obrázok" ? "files" : name === "Témy článku" ? "multi_select" : name === "Názov" ? "title" : name === "Hlavný obrázok URL" ||
       name === "Zdroj obrázka" ? "url" : "rich_text";
     if (!Object.hasOwn(latest.properties ?? {}, name)) throw new Error("NOTION_SCHEMA_CHANGED");
@@ -3545,7 +3553,7 @@ async function syncInboundEditorialFixture(
   const { group } = fixture;
   const { isArticleEditorialFixtureScalar, articleFixtureScalarColumn, projectArticleFixtureScalarRow } =
     await import("./article-editorial-fixture-scalars.ts");
-  if (group !== "body" && group !== "hero" && group !== "updatedLabel" && !isArticleEditorialFixtureScalar(group))
+  if (group !== "body" && group !== "hero" && group !== "updatedLabel" && group !== "takeaway" && !isArticleEditorialFixtureScalar(group))
     throw new Error("NOTION_ARTICLE_FIXTURE_GROUP_UNSUPPORTED");
   const { matchesArticleEditorialShadowPair } = await import("@/lib/notion-article-editorial-shadow");
   const { projectNotionArticleEditorialValues, projectAdminArticleEditorialValues, digestArticleEditorialValues } = await import("./article-editorial-projection.ts");
@@ -3654,6 +3662,26 @@ async function syncInboundEditorialFixture(
       }));
       return { article, observation, updatedLabelPreimage };
     }
+    if (group === "takeaway") {
+      const row = await database.prepare(`
+        SELECT takeaway, takeaway_rich_text_json FROM managed_articles
+        WHERE id = ?1 AND updated_at = ?2 AND status = 'draft' AND published_at IS NULL
+      `).bind(articleId, article.updatedAt).first<{ takeaway: string; takeaway_rich_text_json: string | null }>();
+      if (!row || typeof row.takeaway !== "string" ||
+          !(typeof row.takeaway_rich_text_json === "string" || row.takeaway_rich_text_json === null)) {
+        throw new Error("NOTION_ARTICLE_FIXTURE_TAKEAWAY_ADMIN_UNVERIFIED");
+      }
+      let takeawayRichText: unknown;
+      try {
+        takeawayRichText = row.takeaway_rich_text_json === null ? null : JSON.parse(row.takeaway_rich_text_json);
+      } catch {
+        throw new Error("NOTION_ARTICLE_FIXTURE_TAKEAWAY_ADMIN_UNVERIFIED");
+      }
+      const observation = await digestArticleEditorialValues(projectAdminArticleEditorialValues({
+        takeaway: row.takeaway, takeawayRichText,
+      }));
+      return { article, observation, takeawayPreimage: { text: row.takeaway, richJson: row.takeaway_rich_text_json } };
+    }
     if (!isArticleEditorialFixtureScalar(group)) throw new Error("NOTION_ARTICLE_FIXTURE_GROUP_UNSUPPORTED");
     // Read the exact column: the UI adapter folds empty stored strings into
     // undefined. A checkbox must be a canonical 0/1, not a coerced bad cell.
@@ -3736,6 +3764,13 @@ async function syncInboundEditorialFixture(
       }
       updated = await updateManagedArticle(articleId, { contentUpdatedAt: value.day, showUpdated: value.show },
         SYNC_ACTOR, currentAdmin.article, { ...precondition, fixtureUpdatedLabel: { ...guard, previous } });
+    } else if (group === "takeaway") {
+      const value = values.takeaway;
+      const previous = currentAdmin.takeawayPreimage;
+      if (!previous || !(value === null || typeof value === "string"))
+        throw new Error("NOTION_ARTICLE_FIXTURE_TAKEAWAY_NOTION_UNVERIFIED");
+      updated = await updateManagedArticle(articleId, { takeaway: value ?? "" }, SYNC_ACTOR, currentAdmin.article,
+        { ...precondition, fixtureTakeaway: { ...guard, previous } });
     } else {
       const value = values[group];
       const previousValue = currentAdmin.scalarValue;

@@ -76,11 +76,20 @@ function labelCells(day, show) {
   };
 }
 
+const takeawayName = "To najdôležitejšie";
+function takeawayCell(value, annotations) {
+  return { [takeawayName]: { type: "rich_text", rich_text: value ? [{
+    type: "text", plain_text: value, text: { content: value }, ...(annotations ? { annotations } : {}),
+  }] : [] } };
+}
+
 async function setup({ expected = "Notion SEO", d1Title = "Old SEO", race = "", body = false, remoteBody = draftBody,
   hero = false, targetFile = hostedFile, previousFile = formerFile, domain = host,
   group = "seoTitle", previousScalar = "Baseline pre vybrané pole", canonicalBase = previousScalar, rawNotion,
   label = false, labelDay = "2024-02-29", labelShow = true, rawLabel,
   previousLabelDate = "2024-02-28T00:00:00.000Z", previousLabelShow = 0,
+  takeaway = false, takeawayText = "Nové stručné zhrnutie", rawTakeaway,
+  previousTakeaway = "Pôvodné stručné zhrnutie", previousTakeawayRich = null,
 } = {}) {
   const sql = new DatabaseSync(":memory:");
   sql.exec(`CREATE TABLE managed_articles (
@@ -89,7 +98,8 @@ async function setup({ expected = "Notion SEO", d1Title = "Old SEO", race = "", 
     image_url TEXT, image_alt TEXT, image_caption TEXT, image_credit TEXT, image_credit_url TEXT, og_image_key TEXT, image_display TEXT,
     title TEXT DEFAULT 'Pôvodný titul', excerpt TEXT DEFAULT 'Pôvodný perex článku', social_caption TEXT DEFAULT 'Pôvodná sociálna veta',
     focus_keyword TEXT DEFAULT 'pôvodné slovo', og_title TEXT DEFAULT 'Pôvodný OG titul', og_description TEXT DEFAULT 'Pôvodný OG popis',
-    noindex INTEGER DEFAULT 0, content_updated_at TEXT, show_updated_label INTEGER DEFAULT 0
+    noindex INTEGER DEFAULT 0, content_updated_at TEXT, show_updated_label INTEGER DEFAULT 0,
+    takeaway TEXT DEFAULT '', takeaway_rich_text_json TEXT
   );
   CREATE TABLE relations (article_id INTEGER, breed_id INTEGER);
   INSERT INTO relations VALUES (123, 32);
@@ -125,7 +135,10 @@ async function setup({ expected = "Notion SEO", d1Title = "Old SEO", race = "", 
   if (group !== "seoTitle") sql.prepare(`UPDATE managed_articles SET ${scalarColumn}=?`).run(previousScalar);
   if (label) sql.prepare("UPDATE managed_articles SET content_updated_at=?, show_updated_label=?")
     .run(previousLabelDate, previousLabelShow);
+  if (takeaway) sql.prepare("UPDATE managed_articles SET takeaway=?, takeaway_rich_text_json=?")
+    .run(previousTakeaway, previousTakeawayRich);
   const old = await projection.digestArticleEditorialValues({ seoTitle: d1Title || null,
+    ...(takeaway ? { takeaway: previousTakeaway || null } : {}),
     ...(label ? projection.projectAdminArticleEditorialValues({
       contentUpdatedAt: previousLabelDate, showUpdated: previousLabelShow === 1,
     }) : {}),
@@ -139,7 +152,7 @@ async function setup({ expected = "Notion SEO", d1Title = "Old SEO", race = "", 
   const notionPage = { id: pageId, last_edited_time: "remote-revision", parent: { type: "data_source_id", data_source_id: dataSource },
     properties: { "Psipedia ID": rich(String(id)), Slug: rich("draft"), Stav: { type: "select", select: { name: "Draft" } },
       "Dátum publikácie": { type: "date", date: null }, "URL Psipedia": { type: "url", url: null }, ...(rawNotion !== undefined ? rawNotion : scalarCell(group, expected)),
-      ...(label ? rawLabel ?? labelCells(labelDay, labelShow) : {}), ...(hero ? heroProps(targetFile, "initial", "Nový popis", domain) : {}) } };
+      ...(label ? rawLabel ?? labelCells(labelDay, labelShow) : {}), ...(takeaway ? rawTakeaway ?? takeawayCell(takeawayText) : {}), ...(hero ? heroProps(targetFile, "initial", "Nový popis", domain) : {}) } };
   const writes = [];
   const db = { prepare(query) {
     return { bind(...args) {
@@ -153,12 +166,17 @@ async function setup({ expected = "Notion SEO", d1Title = "Old SEO", race = "", 
             if (race === "admin-version") sql.exec("UPDATE managed_articles SET updated_at='other-editor'");
             if (race === "outbox") sql.prepare("INSERT INTO article_notion_editorial_outbox VALUES (?, ?, ?, ?, '{}', NULL, NULL, 'created', 'updated')").run(pageId, id, revision, hash);
             if (race === "published") sql.exec("UPDATE managed_articles SET published_at='now'");
+            if (race === "takeaway-target-text") sql.exec("UPDATE managed_articles SET takeaway='rád prepisuje'");
+            if (race === "takeaway-target-rich") sql.exec("UPDATE managed_articles SET takeaway_rich_text_json='{}'");
             if (race === "label-target-date") sql.exec("UPDATE managed_articles SET content_updated_at=NULL");
             if (race === "label-target-show") sql.exec("UPDATE managed_articles SET show_updated_label=1");
             if (race === "scalar-race") sql.prepare(`UPDATE managed_articles SET ${scalarColumn}=?`).run("súbežná úprava");
             if (race === "hero-pointer-cas") sql.exec("UPDATE managed_articles SET image_url=NULL, image_key=NULL");
           }
           const result = statement.run(...params);
+          if (race === "takeaway-post-read" && query.includes("UPDATE managed_articles"))
+            sql.exec("UPDATE managed_articles SET takeaway='nová zmena po zápise', takeaway_rich_text_json=NULL");
+
           if (race === "label-post-read" && query.includes("UPDATE managed_articles")) sql.exec("UPDATE managed_articles SET show_updated_label=0");
 
           writes.push([query, Number(result.changes)]);
@@ -241,6 +259,9 @@ async function setup({ expected = "Notion SEO", d1Title = "Old SEO", race = "", 
     requests++;
     if (race === "remote" && requests === 1 || race === "hero-pre-page" && requests === 2)
       return { ...notionPage, last_edited_time: "changed" };
+    if (race === "takeaway-source-race" && requests === 1) return { ...notionPage, properties: {
+      ...notionPage.properties, ...takeawayCell("Iný nový text"),
+    } };
     if (race === "label-source-race" && requests === 1) return { ...notionPage, properties: {
       ...notionPage.properties, ...labelCells("2024-03-01", labelShow),
     } };
@@ -252,7 +273,7 @@ async function setup({ expected = "Notion SEO", d1Title = "Old SEO", race = "", 
     } } : notionPage;
   }, decodeArticleSeoReceipt, updateManagedArticle, "notion-sync@psipedia.sk", ...Object.values(converterArgs));
   return { row, mapping, writes, sql, objects, uploads, downloads, notionPage,
-    sync: (fixture = { pair, group: hero ? "hero" : body ? "body" : label ? "updatedLabel" : group }) =>
+    sync: (fixture = { pair, group: hero ? "hero" : body ? "body" : label ? "updatedLabel" : takeaway ? "takeaway" : group }) =>
     sync(db, { NOTION_ARTICLES_DATA_SOURCE_ID: dataSource, ...(hero ? { BUCKET: bucket } : {}) }, notionPage, undefined, undefined, fixture),
     legacy: () => sync(db, { NOTION_ARTICLES_DATA_SOURCE_ID: dataSource }, notionPage) };
 }
@@ -543,6 +564,67 @@ test("rejects partial, ranged, timed, malformed or conflicting values before wri
 for (const race of ["label-target-date", "label-target-show", "label-source-race", "label-post-read", "mapping", "outbox", "published"]) {
   test("does not acknowledge concurrent update-label or protected state: " + race, async () => {
     const f = await setup({ label: true, race });
+    await assert.rejects(f.sync(), /PREIMAGE_CHANGED|READBACK_UNVERIFIED|CAS_CONFLICT/);
+    assert.ok(f.writes.every(([sql]) => !sql.includes("UPDATE article_notion_sync")));
+  });
+}
+
+
+test("writes a complete plain takeaway and its exact Admin document without touching other data", async () => {
+  const f = await setup({ takeaway: true });
+  const before = f.row();
+  assert.equal(await f.sync(), "updated");
+  const after = f.row();
+  assert.equal(after.takeaway, "Nové stručné zhrnutie");
+  const rich = JSON.parse(after.takeaway_rich_text_json);
+  assert.deepEqual(rich, editorial.legacyRichTextToDocument(after.takeaway));
+  for (const key of Object.keys(before).filter(key => !["takeaway", "takeaway_rich_text_json", "updated_at", "updated_by"].includes(key))) {
+    assert.equal(after[key], before[key], key);
+  }
+  assert.equal(f.sql.prepare("SELECT breed_id FROM relations").get().breed_id, 32);
+  const proof = await projection.digestArticleEditorialValues({ takeaway: after.takeaway });
+  assert.equal(decodeArticleSeoReceipt(f.mapping().content_hash).agreedEditorial.takeaway, proof.takeaway);
+  assert.equal(await f.sync(), "unchanged");
+  assert.equal(f.writes.length, 2);
+});
+
+test("clears proven plain takeaway on both Admin representations", async () => {
+  const previousTakeaway = "Pôvodné stručné zhrnutie";
+  const f = await setup({ takeaway: true, takeawayText: "", previousTakeaway,
+    previousTakeawayRich: JSON.stringify(editorial.legacyRichTextToDocument(previousTakeaway)) });
+  assert.equal(await f.sync(), "updated");
+  assert.equal(f.row().takeaway, "");
+  assert.deepEqual(JSON.parse(f.row().takeaway_rich_text_json).content, []);
+  assert.equal(decodeArticleSeoReceipt(f.mapping().content_hash).agreedEditorial.takeaway, null);
+});
+
+test("rejects incomplete or formatted Notion takeaways and divergent or styled Admin documents", async () => {
+  const marked = JSON.stringify({ type: "doc", version: 2, content: [{ type: "paragraph",
+    content: [{ type: "text", text: "Pôvodné stručné zhrnutie", marks: [{ type: "bold" }] }],
+  }] });
+  for (const config of [
+    { rawTakeaway: {} },
+    { rawTakeaway: { [takeawayName]: { type: "rich_text", rich_text: [], has_more: true } } },
+    { rawTakeaway: { [takeawayName]: { type: "checkbox", checkbox: true } } },
+    { rawTakeaway: { [takeawayName]: { type: "rich_text", rich_text: [{ type: "text", plain_text: "Vnorená hodnota chýba" }] } } },
+    { rawTakeaway: takeawayCell("Tu je výrazný text", { bold: true }) },
+    { rawTakeaway: takeawayCell("Skrytá vlastnosť", { font: "nové-formátovanie" }) },
+    { takeawayText: "**bol by z toho výrazný text**" },
+    { takeawayText: "Prvý riadok\nDruhý riadok" },
+    { takeawayText: " . " },
+    { previousTakeawayRich: marked, takeawayText: "" },
+    { previousTakeawayRich: JSON.stringify(editorial.legacyRichTextToDocument("Text sa nezhoduje")) },
+    { previousTakeawayRich: "{nie JSON" },
+  ]) {
+    const f = await setup({ takeaway: true, ...config });
+    await assert.rejects(f.sync(), /REVIEW_REQUIRED|TAKEAWAY_ADMIN_UNVERIFIED/);
+    assert.deepEqual(f.writes, []);
+  }
+});
+
+for (const race of ["takeaway-target-text", "takeaway-target-rich", "takeaway-source-race", "takeaway-post-read", "mapping", "outbox", "published"]) {
+  test("does not acknowledge concurrent takeaway or protected state: " + race, async () => {
+    const f = await setup({ takeaway: true, race });
     await assert.rejects(f.sync(), /PREIMAGE_CHANGED|READBACK_UNVERIFIED|CAS_CONFLICT/);
     assert.ok(f.writes.every(([sql]) => !sql.includes("UPDATE article_notion_sync")));
   });
