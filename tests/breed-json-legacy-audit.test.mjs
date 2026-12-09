@@ -26,7 +26,7 @@ test("only six canonical breed JSON list columns remain mapped after SQL-only cu
 test("unreferenced data candidates are suggestions, never automated deletions",()=>{
   const r=auditBreedJsonSources({
     paths:["data/old-breed-archive.json","tests/fixtures/breed-notion-workcopy-90-schema.json",
-      "data/other-report.json"],
+      "data/other-report.json","lib/notion-breed-structured-one-shot-request.json"],
     schema:`export const managedBreeds = sqliteTable("managed_breeds", {
       galleryJson: text("gallery_json"),
       ghostJson: text("ghost_json")
@@ -35,6 +35,8 @@ test("unreferenced data candidates are suggestions, never automated deletions",(
     runtimeSources:{"lib/breed-store.ts":"SELECT gallery_json FROM managed_breeds"},
   });
   assert.deepEqual(r.archivedBreedJsonDataFiles,["data/old-breed-archive.json"]);
+  assert.deepEqual(r.protectedOperationalJsonFiles,["lib/notion-breed-structured-one-shot-request.json"]);
+  assert.ok(!r.candidatesForSafeDeletion.includes("lib/notion-breed-structured-one-shot-request.json"));
   assert.deepEqual(r.liveSqlJsonColumns.find(x=>x.column==="ghost_json")?.safeToDelete,true);
   assert.equal(r.liveSqlJsonColumns.find(x=>x.column==="gallery_json")?.safeToDelete,false);
   assert.ok(r.candidatesForSafeDeletion.includes("ghost_json"));

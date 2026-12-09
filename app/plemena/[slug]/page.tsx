@@ -21,6 +21,7 @@ import {
   PublicFoundation,
 } from "@/components/public-visual-system";
 import { breedAtlasHref } from "@/lib/breed-atlas";
+import { publicBreedRatings } from "@/lib/breed-public-ratings";
 import { breedCategorySlug, breedProfileHref, breedFciStandardHref } from "@/lib/breed-canonical";
 import {
   publicBreedMeasurement,
@@ -342,19 +343,7 @@ export default async function BreedDetailPage({ params }: Props) {
   const needsParagraphs = textParagraphs(breed.needs);
   const hasCharacteristics =
     overviewParagraphs.length > 0 || characterParagraphs.length > 0 || historyParagraphs.length > 0;
-  const ratings = [
-    ["Energia", breed.energy],
-    ["Trénovateľnosť", breed.trainability],
-    ["Vzťah k deťom", breed.children],
-    ["Vzťah k iným psom", breed.otherDogs],
-    ["Vhodnosť do bytu", breed.apartment],
-    ["Náročnosť starostlivosti", breed.grooming],
-    ["Pĺznutie", breed.shedding],
-    ["Lovecký inštinkt", breed.preyDrive],
-  ].filter(
-    (item): item is [string, number] =>
-      typeof item[1] === "number" && Number.isFinite(item[1]) && item[1] >= 1 && item[1] <= 5,
-  );
+  const ratings = publicBreedRatings(breed);
   const accordions: AccordionItem[] = [
     {
       key: "needs",

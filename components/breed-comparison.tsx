@@ -1,6 +1,7 @@
 "use client";
 import { breedProfileHref } from "@/lib/breed-canonical";
 import { breedComparisonValue } from "@/lib/breed-comparison-values";
+import { BREED_SUMMARY_RATINGS, isPublicBreedRating } from "@/lib/breed-public-ratings";
 import { PublicSelect } from "@/components/public-visual-system/public-form-controls";
 import { BreedPhoto } from "@/components/breed-photo";
 
@@ -9,7 +10,8 @@ import { useMemo, useState } from "react";
 import type { BreedComparisonItem } from "@/lib/breed-store";
 import { ArrowIcon } from "./icons";
 
-function CompareRating({ value, label }: { value: number; label: string }) {
+function CompareRating({ value, label }: { value: number | undefined; label: string }) {
+  if (!isPublicBreedRating(value)) return <div className="comparison-value" aria-label={`${label}: neuvedené`}>Neuvedené</div>;
   return (
     <div className="compare-rating" aria-label={`${label}: ${value} z 5`}>
       <span aria-hidden="true">
@@ -198,21 +200,13 @@ export function BreedComparison({
           </div>
         ))}
 
-        <div className="comparison-row">
-          <div className="comparison-label">Energia</div>
-          <CompareRating value={first.energy} label={`${first.name} – energia`} />
-          <CompareRating value={second.energy} label={`${second.name} – energia`} />
-        </div>
-        <div className="comparison-row">
-          <div className="comparison-label">Cvičiteľnosť</div>
-          <CompareRating value={first.trainability} label={`${first.name} – cvičiteľnosť`} />
-          <CompareRating value={second.trainability} label={`${second.name} – cvičiteľnosť`} />
-        </div>
-        <div className="comparison-row">
-          <div className="comparison-label">Rodinný život</div>
-          <CompareRating value={first.family} label={`${first.name} – rodinný život`} />
-          <CompareRating value={second.family} label={`${second.name} – rodinný život`} />
-        </div>
+        {BREED_SUMMARY_RATINGS.filter(([key]) => isPublicBreedRating(first[key]) || isPublicBreedRating(second[key])).map(([key, label]) => (
+          <div className="comparison-row" key={key}>
+            <div className="comparison-label">{label}</div>
+            <CompareRating value={first[key]} label={`${first.name} – ${label}`} />
+            <CompareRating value={second[key]} label={`${second.name} – ${label}`} />
+          </div>
+        ))}
       </div>
 
       <div className="comparison-summary">

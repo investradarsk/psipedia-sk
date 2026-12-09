@@ -1,4 +1,5 @@
 import { breedProfileHref } from "@/lib/breed-canonical";
+import { BREED_SUMMARY_RATINGS, publicBreedRatings } from "@/lib/breed-public-ratings";
 import { BreedPhoto } from "@/components/breed-photo";
 import Link from "next/link";
 import type { BreedAtlasCard } from "@/lib/breed-store";
@@ -19,6 +20,7 @@ export function RatingDots({ value, label }: { value: number; label: string }) {
 
 export function BreedCard({ breed }: { breed: BreedAtlasCard }) {
   const profileHref = breedProfileHref(breed.slug, breed.fciGroup);
+  const ratings = publicBreedRatings(breed, BREED_SUMMARY_RATINGS);
   return (
     <article className="breed-card breed-card--forest" data-public-card="breed">
       <Link href={profileHref} className="breed-card-media" aria-label={`Otvoriť profil: ${breed.name}`}>
@@ -34,10 +36,8 @@ export function BreedCard({ breed }: { breed: BreedAtlasCard }) {
           {breed.weight && <div><dt>Hmotnosť</dt><dd>{breed.weight}</dd></div>}
         </dl>
         {(breed.intro || breed.officialFciName) && <p>{breed.intro || breed.officialFciName}</p>}
-        {breed.editorialComplete && <div className="breed-ratings">
-          <RatingDots value={breed.energy} label="Energia" />
-          <RatingDots value={breed.trainability} label="Cvičiteľnosť" />
-          <RatingDots value={breed.family} label="Rodina" />
+        {ratings.length > 0 && <div className="breed-ratings">
+          {ratings.map(([label, value]) => <RatingDots key={label} value={value} label={label} />)}
         </div>}
         <PublicActionLink href={profileHref} variant="tertiary" icon={<ArrowIcon size={18} />}>Zobraziť profil</PublicActionLink>
       </div>

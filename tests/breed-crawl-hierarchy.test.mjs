@@ -76,7 +76,7 @@ test("atlas SQL reads canonical dimensions without historic fallback", () => {
       "id INTEGER, slug TEXT, name TEXT, image_url TEXT, fci_group INTEGER, fci_section TEXT," +
       "fci_section_number TEXT, origin TEXT, group_name TEXT, official_fci_name TEXT," +
       "accent TEXT, height TEXT, weight TEXT, intro TEXT, energy INTEGER, trainability INTEGER," +
-      "family INTEGER, search_text TEXT, editorial_complete INTEGER, status TEXT)");
+      "family INTEGER, children INTEGER, search_text TEXT, editorial_complete INTEGER, status TEXT)");
     db.exec("CREATE TABLE breed_fci_standard (" +
       "breed_id INTEGER PRIMARY KEY, fci_vyska_pes_cm TEXT, fci_vyska_suka_cm TEXT," +
       "fci_hmotnost_pes_kg TEXT, fci_hmotnost_suka_kg TEXT)");
@@ -88,11 +88,11 @@ test("atlas SQL reads canonical dimensions without historic fallback", () => {
       heightMinCm: 30, heightMaxCm: 50, weightMinKg: 22, weightMaxKg: 36,
     }));
     db.prepare("INSERT INTO breed_notion_controlled_values VALUES (?,?)").run(2, "malformed");
-    const insert = db.prepare("INSERT INTO managed_breeds VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)");
+    const insert = db.prepare("INSERT INTO managed_breeds VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)");
     const basics = (id, height, weight, status="published") => [
       id, "breed-"+id, "Breed "+id, "", 8, "Retrievers", "1",
       "Slovensko", "Retrievery", "OFFICIAL", "forest", height, weight, "Opis",
-      3, 4, 5, "search", 1, status,
+      3, 4, 5, 2, "search", 1, status,
     ];
     insert.run(...basics(1, "", ""));
     insert.run(...basics(2, "52–62 cm", "25–30 kg"));
@@ -102,6 +102,8 @@ test("atlas SQL reads canonical dimensions without historic fallback", () => {
       const rows = db.prepare(sql).all();
       assert.equal(rows.length, 2, "SQL-primary mode");
       const item = rows.find(row => row.slug === "breed-1");
+      assert.equal(item.children, 2, "reads the canonical rating, not legacy family 5");
+      assert.equal(Object.hasOwn(item, "family"), false, "legacy family is not exposed by the atlas");
       assert.equal(resolvePublicBreedFacts({origin:item.origin},{originCountries:JSON.parse(item.origin_countries_json)}).origin,"Belgicko");
       assert.equal(item.origin,"Slovensko","historical origin not mutated");
       assert.equal(publicBreedMeasurement(item.height, "height",
