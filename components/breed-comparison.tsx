@@ -10,7 +10,7 @@ import { useMemo, useState } from "react";
 import type { BreedComparisonItem } from "@/lib/breed-store";
 import { ArrowIcon } from "./icons";
 
-function CompareRating({ value, label }: { value: number; label: string }) {
+function CompareRating({ value, label }: { value: number | undefined; label: string }) {
   if (!isPublicBreedRating(value)) return <div className="comparison-value" aria-label={`${label}: neuvedené`}>Neuvedené</div>;
   return (
     <div className="compare-rating" aria-label={`${label}: ${value} z 5`}>
