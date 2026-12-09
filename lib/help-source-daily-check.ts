@@ -265,10 +265,11 @@ export async function confirmHelpSourceManually(db: D1Database, entityType: Help
   if(entityType==="ADOPTION"){
     const update=db.prepare("UPDATE adoption_dogs SET last_verified_at=?,updated_at=? WHERE id=? AND status IN ('ACTIVE','RESERVED') AND TRIM(COALESCE(external_source_url,''))=? AND EXISTS(SELECT 1 FROM help_source_checks WHERE "+match+")")
       .bind(timestamp,timestamp,entityId,check.source_url,...args);
-    const receipt=db.prepare("UPDATE help_source_checks SET last_reviewed_at=?,last_reviewed_state=source_state,updated_at=? WHERE "+match+" AND changes()=1")
-      .bind(timestamp,timestamp,...args);
-    const [changed,saved]=await db.batch([update,receipt]);
-    return changed.meta.changes===1&&saved.meta.changes===1;
+    const changed=await update.run();
+    if(changed.meta.changes!==1)return false;
+    const saved=await db.prepare("UPDATE help_source_checks SET last_reviewed_at=?,last_reviewed_state=source_state,updated_at=? WHERE "+match)
+      .bind(timestamp,timestamp,...args).run();
+    return saved.meta.changes===1;
   }
   const saved=await db.prepare("UPDATE help_source_checks SET last_reviewed_at=?,last_reviewed_state=source_state,updated_at=? WHERE "+match+" AND EXISTS(SELECT 1 FROM lost_found_dog_reports WHERE id=? AND status='ACTIVE' AND published_at IS NOT NULL AND duplicate_of_id IS NULL AND (expires_at IS NULL OR julianday(expires_at)>julianday(?)) AND TRIM(COALESCE(source_url,''))=?)")
     .bind(timestamp,timestamp,...args,entityId,timestamp,check.source_url).run();
