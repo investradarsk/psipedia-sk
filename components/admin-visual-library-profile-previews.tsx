@@ -31,7 +31,7 @@ const breedExample: BreedAtlasCard = {
   intro: "Ukážka karty s údajmi o plemene. Nejde o skutočný profil.",
   energy: 5,
   trainability: 4,
-  family: 5,
+  children: 5,
   officialFciName: "Ukážkové plemeno",
   searchText: "ukážkový profil",
   editorialComplete: true,

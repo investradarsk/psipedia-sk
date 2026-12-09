@@ -2,12 +2,11 @@
 export const BREED_SUMMARY_RATINGS = [
   ["energy", "Energia"],
   ["trainability", "Trénovateľnosť"],
-  ["family", "Rodina"],
+  ["children", "Vzťah k deťom"],
 ] as const;
 
 export const BREED_DETAIL_RATINGS = [
   ...BREED_SUMMARY_RATINGS,
-  ["children", "Vzťah k deťom"],
   ["otherDogs", "Vzťah k iným psom"],
   ["apartment", "Vhodnosť do bytu"],
   ["grooming", "Náročnosť starostlivosti"],

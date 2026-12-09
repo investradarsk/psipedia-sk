@@ -141,7 +141,7 @@ export type ManagedBreedIndexItem = Pick<
   | "intro"
   | "energy"
   | "trainability"
-  | "family"
+  | "children"
   | "officialFciName"
   | "searchText"
   | "editorialComplete"
@@ -165,7 +165,7 @@ export type BreedAtlasCard = Pick<
   | "intro"
   | "energy"
   | "trainability"
-  | "family"
+  | "children"
   | "officialFciName"
   | "searchText"
   | "editorialComplete"
@@ -188,7 +188,7 @@ type BreedAtlasCardRow = {
   intro: string;
   energy: number;
   trainability: number;
-  family: number;
+  children: number;
   search_text: string;
   editorial_complete: number;
   standard_dog_height: string | null;
@@ -212,7 +212,7 @@ export type BreedComparisonItem = Pick<
   | "coat"
   | "energy"
   | "trainability"
-  | "family"
+  | "children"
   | "intro"
   | "goodFor"
   | "consider"
@@ -355,7 +355,7 @@ type IndexRow = {
   intro: string;
   energy: number;
   trainability: number;
-  family: number;
+  children: number;
   search_text: string;
   editorial_complete: number;
   seo_json: string;
@@ -379,7 +379,7 @@ type ComparisonRow = {
   coat: string;
   energy: number;
   trainability: number;
-  family: number;
+  children: number;
   intro: string;
   good_for_json: string;
   consider_json: string;
@@ -670,7 +670,7 @@ function fromIndexRow(row: IndexRow): ManagedBreedIndexItem {
     intro: row.intro,
     energy: row.energy,
     trainability: row.trainability,
-    family: row.family,
+    children: row.children,
     searchText: row.search_text,
     editorialComplete: row.editorial_complete === 1,
     seo: parseSeo(row.seo_json),
@@ -741,7 +741,7 @@ export async function listPublishedBreedIndex() {
     }));
   const result = await database
     .prepare(
-      primaryProjection(`SELECT id,slug,name,status,image_url,fci_number,fci_group,fci_section,fci_section_number,fci_standard_json,origin,(SELECT f.origin_countries_json FROM breed_public_facts f WHERE f.breed_id=managed_breeds.id) AS origin_countries_json,group_name,official_fci_name,accent,height,weight,(SELECT json_object('heightMinCm',f.height_min_cm,'heightMaxCm',f.height_max_cm,'weightMinKg',f.weight_min_kg,'weightMaxKg',f.weight_max_kg,'lifespanMinYears',f.lifespan_min_years,'lifespanMaxYears',f.lifespan_max_years) FROM breed_public_facts f WHERE f.breed_id=managed_breeds.id) AS controlled_values_json,intro,energy,trainability,family,search_text,editorial_complete,seo_json,updated_at FROM managed_breeds WHERE id IN (${canonicalBreedIdsForRuntime}) ORDER BY fci_group,name`),
+      primaryProjection(`SELECT id,slug,name,status,image_url,fci_number,fci_group,fci_section,fci_section_number,fci_standard_json,origin,(SELECT f.origin_countries_json FROM breed_public_facts f WHERE f.breed_id=managed_breeds.id) AS origin_countries_json,group_name,official_fci_name,accent,height,weight,(SELECT json_object('heightMinCm',f.height_min_cm,'heightMaxCm',f.height_max_cm,'weightMinKg',f.weight_min_kg,'weightMaxKg',f.weight_max_kg,'lifespanMinYears',f.lifespan_min_years,'lifespanMaxYears',f.lifespan_max_years) FROM breed_public_facts f WHERE f.breed_id=managed_breeds.id) AS controlled_values_json,intro,energy,trainability,children,search_text,editorial_complete,seo_json,updated_at FROM managed_breeds WHERE id IN (${canonicalBreedIdsForRuntime}) ORDER BY fci_group,name`),
     )
     .all<IndexRow>();
   return withAvailableBreedImages(result.results.map(fromIndexRow), env);
@@ -751,7 +751,7 @@ export async function listPublishedCanonicalBreedIndex() {
   if (!database) return listPublishedBreedIndex();
   const result = await database
     .prepare(
-      primaryProjection(`SELECT id,slug,name,status,image_url,fci_number,fci_group,fci_section,fci_section_number,fci_standard_json,origin,(SELECT f.origin_countries_json FROM breed_public_facts f WHERE f.breed_id=managed_breeds.id) AS origin_countries_json,group_name,official_fci_name,accent,height,weight,(SELECT json_object('heightMinCm',f.height_min_cm,'heightMaxCm',f.height_max_cm,'weightMinKg',f.weight_min_kg,'weightMaxKg',f.weight_max_kg,'lifespanMinYears',f.lifespan_min_years,'lifespanMaxYears',f.lifespan_max_years) FROM breed_public_facts f WHERE f.breed_id=managed_breeds.id) AS controlled_values_json,intro,energy,trainability,family,search_text,editorial_complete,seo_json,updated_at FROM managed_breeds WHERE id IN (${canonicalBreedIdsForRuntime}) ORDER BY fci_group,name`),
+      primaryProjection(`SELECT id,slug,name,status,image_url,fci_number,fci_group,fci_section,fci_section_number,fci_standard_json,origin,(SELECT f.origin_countries_json FROM breed_public_facts f WHERE f.breed_id=managed_breeds.id) AS origin_countries_json,group_name,official_fci_name,accent,height,weight,(SELECT json_object('heightMinCm',f.height_min_cm,'heightMaxCm',f.height_max_cm,'weightMinKg',f.weight_min_kg,'weightMaxKg',f.weight_max_kg,'lifespanMinYears',f.lifespan_min_years,'lifespanMaxYears',f.lifespan_max_years) FROM breed_public_facts f WHERE f.breed_id=managed_breeds.id) AS controlled_values_json,intro,energy,trainability,children,search_text,editorial_complete,seo_json,updated_at FROM managed_breeds WHERE id IN (${canonicalBreedIdsForRuntime}) ORDER BY fci_group,name`),
     )
     .all<IndexRow>();
   // The public atlas displays hundreds of breeds. Waiting for R2 listings and
@@ -788,7 +788,7 @@ export async function listPublishedCanonicalBreedAtlasCards(): Promise<BreedAtla
         intro,
         energy,
         trainability,
-        family,
+        children,
         officialFciName,
         searchText,
         editorialComplete,
@@ -807,7 +807,7 @@ export async function listPublishedCanonicalBreedAtlasCards(): Promise<BreedAtla
         intro,
         energy,
         trainability,
-        family,
+        children,
         officialFciName,
         searchText,
         editorialComplete,
@@ -818,7 +818,7 @@ export async function listPublishedCanonicalBreedAtlasCards(): Promise<BreedAtla
     .prepare(
       `
     SELECT slug,name,image_url,fci_group,fci_section,fci_section_number,origin,(SELECT f.origin_countries_json FROM breed_public_facts f WHERE f.breed_id=managed_breeds.id) AS origin_countries_json,group_name,
-      official_fci_name,accent,height,weight,intro,energy,trainability,family,search_text,editorial_complete,
+      official_fci_name,accent,height,weight,intro,energy,trainability,children,search_text,editorial_complete,
       (SELECT json_object('heightMinCm',f.height_min_cm,'heightMaxCm',f.height_max_cm,'weightMinKg',f.weight_min_kg,'weightMaxKg',f.weight_max_kg,'lifespanMinYears',f.lifespan_min_years,'lifespanMaxYears',f.lifespan_max_years) FROM breed_public_facts f WHERE f.breed_id=managed_breeds.id) AS controlled_values_json,
       (SELECT f.fci_vyska_pes_cm FROM breed_fci_standard f WHERE f.breed_id=managed_breeds.id) AS standard_dog_height,
       (SELECT f.fci_vyska_suka_cm FROM breed_fci_standard f WHERE f.breed_id=managed_breeds.id) AS standard_bitch_height,
@@ -850,7 +850,7 @@ export async function listPublishedCanonicalBreedAtlasCards(): Promise<BreedAtla
       intro: row.intro,
       energy: row.energy,
       trainability: row.trainability,
-      family: row.family,
+      children: row.children,
       searchText: row.search_text,
       editorialComplete: row.editorial_complete === 1,
     }),
@@ -913,7 +913,7 @@ export async function listPublishedBreedsForComparison(): Promise<BreedCompariso
   if (!database) return seedBreeds;
   const result = await database
     .prepare(
-      primaryProjection(`SELECT slug,name,image_url,fci_group,fci_section,fci_section_number,fci_standard_json,origin,(SELECT f.origin_countries_json FROM breed_public_facts f WHERE f.breed_id=managed_breeds.id) AS origin_countries_json,accent,size,weight,(SELECT json_object('heightMinCm',f.height_min_cm,'heightMaxCm',f.height_max_cm,'weightMinKg',f.weight_min_kg,'weightMaxKg',f.weight_max_kg,'lifespanMinYears',f.lifespan_min_years,'lifespanMaxYears',f.lifespan_max_years) FROM breed_public_facts f WHERE f.breed_id=managed_breeds.id) AS controlled_values_json,lifespan,coat,energy,trainability,family,intro,good_for_json,consider_json FROM managed_breeds WHERE id IN (${canonicalBreedIdsForRuntime}) ORDER BY fci_group,name`),
+      primaryProjection(`SELECT slug,name,image_url,fci_group,fci_section,fci_section_number,fci_standard_json,origin,(SELECT f.origin_countries_json FROM breed_public_facts f WHERE f.breed_id=managed_breeds.id) AS origin_countries_json,accent,size,weight,(SELECT json_object('heightMinCm',f.height_min_cm,'heightMaxCm',f.height_max_cm,'weightMinKg',f.weight_min_kg,'weightMaxKg',f.weight_max_kg,'lifespanMinYears',f.lifespan_min_years,'lifespanMaxYears',f.lifespan_max_years) FROM breed_public_facts f WHERE f.breed_id=managed_breeds.id) AS controlled_values_json,lifespan,coat,energy,trainability,children,intro,good_for_json,consider_json FROM managed_breeds WHERE id IN (${canonicalBreedIdsForRuntime}) ORDER BY fci_group,name`),
     )
     .all<ComparisonRow>();
   return withAvailableBreedImages(
@@ -934,7 +934,7 @@ export async function listPublishedBreedsForComparison(): Promise<BreedCompariso
         coat: row.coat,
         energy: row.energy,
         trainability: row.trainability,
-        family: row.family,
+        children: row.children,
         intro: row.intro,
         goodFor: stringArray(row.good_for_json),
         consider: stringArray(row.consider_json),

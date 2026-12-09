@@ -71,14 +71,31 @@ test("public rating views use one scale and never expose unknown values", async 
   }
   for (const valid of [1, 2, 3, 4, 5]) assert.equal(isPublicBreedRating(valid), true);
   const aidi = { energy: 0, trainability: 0, family: 3, children: 0 };
-  assert.deepEqual(publicBreedRatings(aidi, BREED_SUMMARY_RATINGS), [["Rodina", 3]]);
-  assert.deepEqual(publicBreedRatings(aidi), [["Rodina", 3]]);
+  assert.deepEqual(publicBreedRatings(aidi, BREED_SUMMARY_RATINGS), []);
+  assert.deepEqual(publicBreedRatings(aidi), []);
   assert.deepEqual(publicBreedRatings({}), []);
   assert.deepEqual(publicBreedRatings({ energy: 5, trainability: 2, family: 4, children: 3 }),
-    [["Energia", 5], ["Trénovateľnosť", 2], ["Rodina", 4], ["Vzťah k deťom", 3]]);
-  assert.equal(new Set(BREED_DETAIL_RATINGS.map(([key]) => key)).size, 9);
+    [["Energia", 5], ["Trénovateľnosť", 2], ["Vzťah k deťom", 3]]);
+  assert.deepEqual(publicBreedRatings({ family: 4, children: 3 }, BREED_SUMMARY_RATINGS), [["Vzťah k deťom", 3]]);
+  assert.deepEqual(publicBreedRatings({ family: 3, children: 3 }), [["Vzťah k deťom", 3]]);
+  assert.deepEqual(publicBreedRatings({ family: 3 }), []);
+  assert.equal(BREED_DETAIL_RATINGS.length, 8);
+  assert.equal(new Set(BREED_DETAIL_RATINGS.map(([key]) => key)).size, 8);
   for (const path of ["../components/breed-card.tsx", "../components/breed-comparison.tsx", "../app/plemena/[slug]/page.tsx"]) {
     const source = await readFile(new URL(path, import.meta.url), "utf8");
     assert.ok(source.includes("@/lib/breed-public-ratings"), path);
   }
+});
+
+test("comparison projects and renders the canonical children rating", async () => {
+  const store = await readFile(new URL("../lib/breed-store.ts", import.meta.url), "utf8");
+  const comparison = store
+    .split("export async function listPublishedBreedsForComparison()")[1]
+    ?.split("export async function getBreedOfTheDay")[0];
+  assert.ok(comparison);
+  assert.match(comparison, /energy,trainability,children,intro/);
+  assert.match(comparison, /children: row\.children/);
+  assert.doesNotMatch(comparison, /\bfamily\b/);
+  const component = await readFile(new URL("../components/breed-comparison.tsx", import.meta.url), "utf8");
+  assert.match(component, /BREED_SUMMARY_RATINGS\.filter/);
 });
