@@ -1,3 +1,5 @@
+import type { buildEditorialAppend, notionEditorialBlockShape } from "./notion-article-content-plan.ts";
+
 export type EditorialPublicSource = {label:string;url:string};
 type Row=Record<string,unknown>;
 type SourceBlock={id:string;type:string;has_children?:boolean} & Row;
@@ -108,4 +110,25 @@ export function planFixtureSourceBlocks(
     return [{id,type:original.type,before:shape(original),after:shape(next),payload}];
   });
   return {scope:section.ids,ops};
+}
+
+/** Append only: existing citations must be identical and keep their positions. */
+export function planFixtureSourceAppend(
+  blocks: readonly SourceBlock[], raw: unknown,
+  build: typeof buildEditorialAppend, shape: typeof notionEditorialBlockShape,
+) {
+  const section = readNotionEditorialPublicSources(blocks);
+  const desired = exactEditorialPublicSources(raw);
+  if (!section || !desired || desired.length <= section.values.length ||
+      section.values.some((item, i) => item.label !== desired[i]?.label || item.url !== desired[i]?.url)) return;
+  const anchor = section.ids.at(-1) ?? section.headingId;
+  return build(blocks, anchor, desired.slice(section.values.length).map(({ label, url }) => {
+    const type = "bulleted_list_item";
+    const text = { content: label, link: { url } };
+    const rich = { type: "text", text };
+    return {
+      shape: shape({ id: "", type, [type]: { rich_text: [{ ...rich, plain_text: label, href: url }] } }),
+      payload: { object: "block", type, [type]: { rich_text: [rich] } },
+    };
+  }));
 }

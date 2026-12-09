@@ -45,7 +45,7 @@ import { articleHref } from "@/lib/portal";
 import { isBreedArticlePlacementChange, isBreedArticleNotionChange, notionArticleBreedPlacement, type NotionArticleBreedPlacement } from "@/lib/notion-article-breed-placement";
 import {
   buildNotionEditorialPlan,
-  buildEditorialStructure, observeEditorialStructure, editorialInsertionIds,
+  buildEditorialStructure, buildEditorialAppend, observeEditorialStructure, editorialInsertionIds,
   articleFirstCopyBody, verifyArticleFirstCopyBody,
   notionEditorialBlockShape,
   notionEditorialPropertyText,
@@ -2777,12 +2777,18 @@ export async function writeBackDraftArticleContentToNotion(args: {
       if (fixtureGroups.includes("sources")) {
         const desired=await readAdminSources(article);
         const sourcePlan=sourceFixture && desired && sourceFixture.planFixtureSourceBlocks(remoteBlocks,desired,notionEditorialBlockShape);
-        if (!sourcePlan || scope?.body)
-          throw Error("NOTION_ARTICLE_FIXTURE_SOURCES_STRUCTURE_UNSUPPORTED");
-        plan.fixtureSourceIds=sourcePlan.scope;
-        plan.fixtureSourceSnapshots=Object.fromEntries(remoteBlocks.filter(block=>sourcePlan.scope.includes(block.id))
-          .map(block=>[block.id,notionEditorialBlockShape(block)]));
-        plan.blocks.push(...sourcePlan.ops);
+        if (scope?.body) throw Error("NOTION_ARTICLE_FIXTURE_SOURCES_STRUCTURE_UNSUPPORTED");
+        if (sourcePlan) {
+          plan.fixtureSourceIds=sourcePlan.scope;
+          plan.fixtureSourceSnapshots=Object.fromEntries(remoteBlocks.filter(block=>sourcePlan.scope.includes(block.id))
+            .map(block=>[block.id,notionEditorialBlockShape(block)]));
+          plan.blocks.push(...sourcePlan.ops);
+        } else {
+          const append = sourceFixture && sourceFixture.planFixtureSourceAppend(remoteBlocks, desired, buildEditorialAppend, notionEditorialBlockShape);
+          if (!append || fixtureGroups.length !== 1)
+            throw Error("NOTION_ARTICLE_FIXTURE_SOURCES_STRUCTURE_UNSUPPORTED");
+          plan.structure = append;
+        }
       }
       if (fixtureGroups.includes("heroDisplay")) {
         if (!outgoingDisplay) throw Error("NOTION_ARTICLE_FIXTURE_DISPLAY_ADMIN_UNVERIFIED");
@@ -3050,6 +3056,7 @@ export async function writeBackDraftArticleContentToNotion(args: {
       await assertCurrentDraft();await renewLease();
       const stored=await args.database.prepare("UPDATE article_notion_editorial_outbox SET operations_json=?,updated_at=? WHERE notion_page_id=? AND article_id=? AND article_updated_at=? AND lease_owner=?").bind(JSON.stringify(plan),new Date().toISOString(),page.id,article.id,article.updatedAt,leaseOwner).run();
       if(stored.meta?.changes!==1)throw Error("NOTION_EDITORIAL_LEASE_LOST");
+      journal!.operations_json = JSON.stringify(plan);
   };
   if(plan.structure){
     const structure=plan.structure;
@@ -3057,7 +3064,7 @@ export async function writeBackDraftArticleContentToNotion(args: {
       await assertCurrentDraft();
       const freshPage=await notionRequest<NotionPage>(args.bindings,"/pages/"+encodeURIComponent(page.id));
       if(!matchesEditorialIdentity(freshPage)||stableGuard(pageGuard(freshPage))!==stableGuard(plan.pageGuard)||stableGuard(plan.untouchedProperties)!==stableGuard(untouchedProperties(freshPage,plan.scope!.properties)))throw Error("NOTION_EDITORIAL_METADATA_CONFLICT");
-      return observeEditorialStructure(structure,normalizedManifestBlocks(await getPageBlocks(args.bindings,page.id)));
+      return observeEditorialStructure(structure,normalizedManifestBlocks(await getPageBlocks(args.bindings,page.id,Boolean(pilot))));
     };
     let progress=await readStructure();
     if(structure.insert.length&&!structure.insertedIds?.length){

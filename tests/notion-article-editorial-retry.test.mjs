@@ -1127,9 +1127,11 @@ test("outbound fixture sends verified same-shape body, SEO title, and stable pho
     "author-set","author-change","author-unlink","author-inactive","author-empty","author-remote-drift","author-catalogue-drift",
     "breed-set","breed-change","breed-clear","breed-wrong-source","breed-mapping-drift",
     "display-set","display-change","display-clear","display-invalid","display-schema-race",
-    "source-in-place","source-round-trip","source-add-unsupported","source-metadata-unsupported","source-conflict"]) {
+    "source-in-place","source-round-trip","source-add","source-add-lost","source-add-timeout","source-add-unsupported","source-metadata-unsupported","source-conflict"]) {
     const sourcesCase = race.startsWith("source-");
     const roundTrip = race === "source-round-trip";
+    const sourceAppend = ["source-add", "source-add-lost", "source-add-timeout"].includes(race);
+    let sourceAppendCalls = 0;
     const displayCase = race.startsWith("display-");
     const breedCase = race.startsWith("breed-");
     const authorCase = race.startsWith("author-");
@@ -1209,7 +1211,9 @@ test("outbound fixture sends verified same-shape body, SEO title, and stable pho
     if(sourcesCase){
       before.sources=previousCitations;
       h.blocks.push(node("citation-heading","heading_2","Zdroje"),...previousCitations.map((v,i)=>setupCitation("citation-"+i,v)));
-      const sources=race==="source-add-unsupported"?[...newCitations,{label:"Tretí",url:"https://example.com/three"}]:
+      const additional = {label:"Tretí",url:"https://example.com/three"};
+      const sources=sourceAppend ? [...previousCitations, additional] :
+        race==="source-add-unsupported" ? [...newCitations, additional] :
         race==="source-metadata-unsupported"?[{...newCitations[0],accessedAt:"2026-01-01"},newCitations[1]]:newCitations;
       h.notion.properties["Research zdroje"]={type:"relation",relation:[{id:"private-research"}]};
       Object.assign(after,{sources,blocks:before.blocks,seo:before.seo,imageCaption:before.imageCaption});
@@ -1464,6 +1468,22 @@ test("outbound fixture sends verified same-shape body, SEO title, and stable pho
     } };
     const platform = h.fetchMock;
     h.fetchMock = async (endpoint,options={}) => {
+      if (sourceAppend && options.method === "PATCH" && new URL(endpoint).pathname === "/v1/blocks/"+h.notion.id+"/children") {
+        sourceAppendCalls++;
+        const operation = JSON.parse(options.body);
+        const insertion = operation.children[0];
+        assert.equal(operation.after, "citation-1");
+        assert.equal(operation.children.length, 1);
+        assert.equal(insertion.type, "bulleted_list_item");
+        assert.equal(JSON.parse(sqlite.prepare("SELECT operations_json FROM article_notion_editorial_outbox")
+          .get().operations_json).structure.appendStarted, true);
+        if (race === "source-add-timeout") throw Error("synthetic response not available");
+        const block = setupCitation("new-citation", after.sources.at(-1));
+        assert.deepEqual(insertion[block.type].rich_text[0].text, block[block.type].rich_text[0].text);
+        h.blocks.splice(h.blocks.findIndex(b => b.id === operation.after) + 1, 0, block);
+        if (race === "source-add-lost") throw Error("synthetic response not available");
+        return Response.json({results:[block],has_more:false,next_cursor:null});
+      }
       if (sourcesCase && new URL(endpoint).pathname === "/v1/blocks/"+h.notion.id+"/children" &&
           ++sourceBlockReads===2 && race==="source-conflict"){
         const index=h.blocks.findIndex(b=>b.id==="citation-1");
@@ -1588,7 +1608,31 @@ test("outbound fixture sends verified same-shape body, SEO title, and stable pho
       h.failFinalReceipt = false;
       work = run();
     }
-    if(sourcesCase){
+    if (sourceAppend) {
+      if (race === "source-add") {
+        assert.equal((await work.catch(error => { throw Error(race + ": " + error.message, { cause: error }); })).updated, true);
+        const received = sourceProof.readNotionEditorialPublicSources(h.blocks);
+        assert.deepEqual(received.values, after.sources);
+        assert.deepEqual(received.ids, ["citation-0", "citation-1", "new-citation"]);
+        const written = decodeArticleSeoReceipt(sqlite.prepare("SELECT content_hash FROM article_notion_sync").get().content_hash);
+        assert.equal(written.agreedEditorial.sources, (await projection.digestArticleEditorialValues({ sources: after.sources })).sources);
+        assert.equal(sqlite.prepare("SELECT count(*) AS count FROM article_notion_editorial_outbox").get().count, 0);
+      } else {
+        await assert.rejects(work, /synthetic response not available/);
+        await assert.rejects(run(), /APPEND_UNCERTAIN/);
+        const retained = JSON.parse(sqlite.prepare("SELECT operations_json FROM article_notion_editorial_outbox").get().operations_json);
+        assert.equal(retained.structure.appendStarted, true);
+        assert.equal(retained.structure.insertedIds, undefined);
+        assert.equal(sqlite.prepare("SELECT content_hash FROM article_notion_sync").get().content_hash, receipt);
+        assert.notEqual(props["Sync stav"]?.select?.name, "Synchronizované");
+        assert.equal(h.blocks.filter(b => b.id === "new-citation").length, race === "source-add-lost" ? 1 : 0);
+      }
+      assert.equal(sourceAppendCalls, 1);
+      assert.deepEqual(h.blocks.slice(0, 4).map(b => b.id), ["intro", "heading-a", "paragraph-a", "heading-b"]);
+      assert.deepEqual(props["Research zdroje"].relation, [{id:"private-research"}]);
+      assert.equal(props["URL Psipedia"].url, null);
+      assert.equal(h.calls.some(([verb]) => verb === "DELETE"), false);
+    } else if(sourcesCase){
       if(race==="source-in-place" || roundTrip){
         assert.equal((await work).updated,true);
         const actual=sourceProof.readNotionEditorialPublicSources(h.blocks);

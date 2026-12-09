@@ -271,6 +271,19 @@ export function buildEditorialStructure(article:EditorialArticle,selected:Remote
   if(insert.length>100||(!remove.length&&!prefix.length&&insert.length))fail("NOTION_EDITORIAL_STRUCTURE_LIMIT");
   return {prefix,remove:remove.map(structuralSnapshot),suffix,insert};
 }
+/** Start an append-only journal after an exact existing block. */
+export function buildEditorialAppend(
+  full: readonly RemoteArticleBlock[], anchorId: string,
+  additions: readonly { shape: string; payload: RecordValue }[],
+): EditorialStructure | undefined {
+  const anchors = full.flatMap((block, i) => block.id === anchorId ? [i] : []);
+  if (anchors.length !== 1 || !additions.length || additions.length > 100 ||
+      full.some(block => !block.id) || new Set(full.map(block => block.id)).size !== full.length) return;
+  const cut = anchors[0]! + 1;
+  return { prefix: full.slice(0, cut).map(structuralSnapshot), remove: [],
+    suffix: full.slice(cut).map(structuralSnapshot), insert: [...additions] };
+}
+
 /** Only a known original suffix or a verified insertion may survive a retry.
  * No guessed IDs, unrelated block changes, reorder or duplicate IDs. */
 export function observeEditorialStructure(plan:EditorialStructure,blocks:RemoteArticleBlock[]){
