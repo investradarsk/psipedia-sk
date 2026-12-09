@@ -325,6 +325,10 @@ async function setup({ expected = "Notion SEO", d1Title = "Old SEO", race = "", 
             if (race === "hero-pointer-cas") sql.exec("UPDATE managed_articles SET image_url=NULL, image_key=NULL");
           }
           const result = statement.run(...params);
+          if (race === "combined-revision-changed" && query.includes("UPDATE article_notion_sync") && result.changes)
+            notionPage.last_edited_time = "later-notion-edit";
+          if (race === "combined-admin-race" && query.includes("UPDATE managed_articles") && query.includes("image_caption") && result.changes)
+            sql.prepare("UPDATE managed_articles SET seo_title=? WHERE id=?").run("Súbežný titulok po uložení fotky", id);
           if (race === "og-post-read" && query.includes("UPDATE managed_articles"))
             sql.exec("UPDATE managed_articles SET og_image_url=NULL, og_image_key=NULL");
           if (race === "takeaway-post-read" && query.includes("UPDATE managed_articles"))
@@ -400,8 +404,8 @@ async function setup({ expected = "Notion SEO", d1Title = "Old SEO", race = "", 
     ...editorial,
   };
   const sync = new Function("deps", "loadMapping", "getManagedArticleById", "notionRequest", "decodeArticleSeoReceipt",
-    "updateManagedArticle", "SYNC_ACTOR", ...Object.keys(converterArgs),
-    stripTypeScriptTypes(converter + inbound) + "\nreturn syncOneNotionPage;")({
+    "updateManagedArticle", "SYNC_ACTOR", "structuredClone", ...Object.keys(converterArgs),
+    stripTypeScriptTypes(converter + inbound) + "\nreturn { one: syncOneNotionPage, batch: syncInboundEditorialFixtureBatch };")({
     ...deps,
     "@/lib/notion-article-editorial-shadow": shadow,
     "./article-editorial-sync-plan.ts": plan,
@@ -437,11 +441,14 @@ async function setup({ expected = "Notion SEO", d1Title = "Old SEO", race = "", 
     return hero ? { ...notionPage, properties: { ...notionPage.properties,
       ...photoCells(String(requests), race === "hero-post-page" && requests === 3 ? "Iná zmena popisu" : "Nový popis"),
     } } : notionPage;
-  }, decodeArticleSeoReceipt, updateManagedArticle, "notion-sync@psipedia.sk", ...Object.values(converterArgs));
+  }, decodeArticleSeoReceipt, updateManagedArticle, "notion-sync@psipedia.sk", structuredClone, ...Object.values(converterArgs));
+  const bindings = { NOTION_ARTICLES_DATA_SOURCE_ID: dataSource,
+    ...(hero || ogImage || display ? { BUCKET: bucket } : {}), ...(breeds ? { NOTION_BREEDS_WORK_DATA_SOURCE_ID:breedWork } : {}) };
   return { row, mapping, writes, sql, objects, uploads, downloads, notionPage, heads,
+    batch: (groups = ["body", "seoTitle", "hero"]) => sync.batch(db, bindings, notionPage, { pair, groups }),
     sync: (fixture = { pair, group: hero ? "hero" : body ? "body" : label ? "updatedLabel" : takeaway ? "takeaway" : topics ? "topics" : ogImage ? "ogImage" : author ? "author" : breeds ? "relatedBreeds" : display ? "heroDisplay" : sources ? "sources" : group }) =>
-    sync(db, { NOTION_ARTICLES_DATA_SOURCE_ID: dataSource, ...(hero || ogImage || display ? { BUCKET: bucket } : {}), ...(breeds ? { NOTION_BREEDS_WORK_DATA_SOURCE_ID:breedWork } : {}) }, notionPage, undefined, undefined, fixture),
-    legacy: () => sync(db, { NOTION_ARTICLES_DATA_SOURCE_ID: dataSource }, notionPage) };
+    sync.one(db, bindings, notionPage, undefined, undefined, fixture),
+    legacy: () => sync.one(db, { NOTION_ARTICLES_DATA_SOURCE_ID: dataSource }, notionPage) };
 }
 
 test("actually transports SEO title, preserves independent fields and verifies the relevant receipt group", async () => {
@@ -1153,5 +1160,64 @@ test("a later same-field Admin edit is not erased or acknowledged by a partial i
   assert.equal(f.row().image_caption, "Nový popis");
   assert.equal(f.row().published_at, null);
   assert.deepEqual(f.uploads, []);
+  f.sql.close();
+});
+
+
+test("a single fixture ingress settles three fields and then re-reads them without writes", async () => {
+  const f = await setup({ body: true, hero: true, targetFile: formerFile, captionOnly: true });
+  await assert.rejects(f.batch(["body", "body"]), /BATCH_GROUPS_INVALID/);
+  await assert.rejects(f.batch(["body", "publication"]), /BATCH_GROUPS_INVALID/);
+  assert.equal(f.writes.length, 0);
+  assert.deepEqual(await f.batch(), {
+    outcome: "verified", groups: { body: "updated", seoTitle: "updated", hero: "updated" },
+  });
+  assert.equal(f.writes.filter(([query]) => query.includes("UPDATE managed_articles")).length, 3);
+  assert.equal(f.writes.filter(([query]) => query.includes("UPDATE article_notion_sync")).length, 3);
+  assert.equal(f.row().seo_title, "Notion SEO");
+  assert.equal(f.row().image_caption, "Nový popis");
+  assert.equal(f.row().intro, "Nový úvod článku");
+  assert.equal(f.row().published_at, null);
+  const writes = f.writes.length;
+  assert.deepEqual(await f.batch(), {
+    outcome: "verified", groups: { body: "unchanged", seoTitle: "unchanged", hero: "unchanged" },
+  });
+  assert.equal(f.writes.length, writes);
+  assert.deepEqual(f.uploads, []);
+  f.sql.close();
+});
+
+test("a single ingress returns a partial result and preserves a conflicting Admin title", async () => {
+  const f = await setup({ body: true, hero: true, targetFile: formerFile, captionOnly: true });
+  f.sql.prepare("UPDATE managed_articles SET seo_title=? WHERE id=?").run("Súbežná úprava v Admine", id);
+  const before = decodeArticleSeoReceipt(f.mapping().content_hash).agreedEditorial;
+  assert.deepEqual(await f.batch(), {
+    outcome: "partial", groups: { body: "updated", seoTitle: "review", hero: "updated" },
+  });
+  const after = decodeArticleSeoReceipt(f.mapping().content_hash).agreedEditorial;
+  assert.equal(f.row().seo_title, "Súbežná úprava v Admine");
+  assert.equal(after.seoTitle, before.seoTitle);
+  assert.notEqual(after.body, before.body);
+  assert.notEqual(after.hero, before.hero);
+  f.sql.close();
+});
+
+test("a newer Notion revision stops the ingress from writing the remaining fields", async () => {
+  const f = await setup({ body: true, hero: true, targetFile: formerFile, captionOnly: true, race: "combined-revision-changed" });
+  assert.deepEqual(await f.batch(), {
+    outcome: "unverified", groups: { body: "unverified", seoTitle: "unverified", hero: "notAttempted" },
+  });
+  assert.equal(f.row().seo_title, "Old SEO");
+  assert.equal(f.row().image_caption, "Starý popis");
+  assert.equal(f.writes.filter(([query]) => query.includes("UPDATE managed_articles")).length, 1);
+  f.sql.close();
+});
+
+test("a late Admin SEO edit cannot return a full result with stale readback", async () => {
+  const f = await setup({ body: true, hero: true, targetFile: formerFile, captionOnly: true, race: "combined-admin-race" });
+  assert.deepEqual(await f.batch(), {
+    outcome: "partial", groups: { body: "updated", seoTitle: "unverified", hero: "updated" },
+  });
+  assert.equal(f.row().seo_title, "Súbežný titulok po uložení fotky");
   f.sql.close();
 });

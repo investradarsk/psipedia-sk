@@ -3798,6 +3798,7 @@ async function prepareHostedInboundHeroFixture(
 
 async function syncInboundEditorialFixture(
   database: D1Database, bindings: NotionSyncBindings, page: NotionPage, fixture: InboundEditorialFixture,
+  verifyOnly = false,
 ): Promise<"updated" | "unchanged"> {
   const { group } = fixture;
   const { isArticleEditorialFixtureScalar, articleFixtureScalarColumn, articleFixtureScalarInputKey, projectArticleFixtureScalarRow } =
@@ -4065,6 +4066,7 @@ async function syncInboundEditorialFixture(
       currentNotionObservation[group] !== initialNotion[group])
     throw new Error("NOTION_ARTICLE_FIXTURE_PREIMAGE_CHANGED");
 
+  if (verifyOnly && preimages.toWrite.length) throw Error("NOTION_ARTICLE_FIXTURE_BATCH_READBACK_UNVERIFIED");
   let expectedAdminRevision = currentAdmin.article.updatedAt;
   let expectedOgPointer = currentAdmin.ogImagePreimage;
   let expectedTopicIds = currentAdmin.topicPreimage?.map(topic => topic.id);
@@ -4202,6 +4204,12 @@ async function syncInboundEditorialFixture(
       (expectedTopicIds && JSON.stringify(freshAdmin.topicPreimage?.map(topic => topic.id)) !== JSON.stringify(expectedTopicIds)) ||
       verified.unverified.length ||
       !Object.hasOwn(verified.confirmedEqual, group)) throw new Error("NOTION_ARTICLE_FIXTURE_READBACK_UNVERIFIED");
+  if (verifyOnly) {
+    const baseline = decodeArticleSeoReceipt(mapping.content_hash).agreedEditorial ?? {};
+    if (!Object.hasOwn(baseline, group) || baseline[group] !== verified.confirmedEqual[group])
+      throw Error("NOTION_ARTICLE_FIXTURE_BATCH_READBACK_UNVERIFIED");
+    return "unchanged";
+  }
   const receipt = await commitVerifiedArticleEditorialReceipt({ database, expectedMapping, readback: {
     notion: { pageId: freshNotionPage.id, observation: freshNotion },
     admin: { articleId, updatedAt: freshAdmin.article.updatedAt, observation: freshAdmin.observation },
@@ -4210,6 +4218,66 @@ async function syncInboundEditorialFixture(
   if (receipt.status !== "updated" && receipt.status !== "unchanged")
     throw new Error("NOTION_ARTICLE_FIXTURE_RECEIPT_UNVERIFIED");
   return preimages.toWrite.length ? "updated" : "unchanged";
+}
+
+type InboundFixtureGroup = InboundEditorialFixture["group"];
+type InboundFixtureGroupResult = "updated" | "unchanged" | "review" | "unverified" | "notAttempted";
+
+/** One internal fixture entry, never selected by a production binding or request.
+ * Settles groups separately: a conflict must not be reported as a full transfer.
+ */
+async function syncInboundEditorialFixtureBatch(
+  database: D1Database, bindings: NotionSyncBindings, page: NotionPage,
+  fixture: Readonly<{ pair: InboundEditorialFixture["pair"]; groups: readonly InboundFixtureGroup[] }>,
+): Promise<{ outcome: "verified" | "partial" | "unverified"; groups: Partial<Record<InboundFixtureGroup, InboundFixtureGroupResult>> }> {
+  const { ARTICLE_EDITORIAL_GROUPS } = await import("./article-editorial-sync-plan.ts");
+  const groups = [...fixture.groups];
+  if (!groups.length || new Set(groups).size !== groups.length ||
+      groups.some(group => !ARTICLE_EDITORIAL_GROUPS.includes(group))) {
+    throw Error("NOTION_ARTICLE_FIXTURE_BATCH_GROUPS_INVALID");
+  }
+  const pair = { ...fixture.pair };
+  const pageSnapshot = structuredClone(page);
+  const results = Object.fromEntries(groups.map(group => [group, "notAttempted"])) as Partial<Record<InboundFixtureGroup, InboundFixtureGroupResult>>;
+  for (const group of groups) {
+    try {
+      results[group] = await syncInboundEditorialFixture(database, bindings, pageSnapshot, { pair, group });
+    } catch (error) {
+      // Only a scoped editorial conflict permits another independent group.
+      if (error instanceof Error && error.message === "NOTION_ARTICLE_FIXTURE_REVIEW_REQUIRED") {
+        results[group] = "review";
+        continue;
+      }
+      results[group] = "unverified";
+      break;
+    }
+  }
+
+  // Verify again after the last write, so a later editor update cannot make
+  // a stale earlier per-field receipt pass the whole check.
+  const [finalRevision, finalMapping] = await Promise.all([
+    getManagedArticleById(pair.articleId), loadMapping(database, pageSnapshot.id),
+  ]);
+  for (const group of groups) {
+    if (results[group] !== "updated" && results[group] !== "unchanged") continue;
+    try {
+      await syncInboundEditorialFixture(database, bindings, pageSnapshot, { pair, group }, true);
+    } catch {
+      results[group] = "unverified";
+    }
+  }
+  const [endingRevision, endingMapping] = await Promise.all([
+    getManagedArticleById(pair.articleId), loadMapping(database, pageSnapshot.id),
+  ]);
+  if (!finalRevision || !endingRevision || finalRevision.updatedAt !== endingRevision.updatedAt ||
+      endingRevision.status !== "draft" || endingRevision.publishedAt !== null ||
+      !finalMapping || !endingMapping || finalMapping.article_id !== pair.articleId ||
+      endingMapping.article_id !== pair.articleId || finalMapping.content_hash !== endingMapping.content_hash) {
+    for (const group of groups) if (results[group] === "updated" || results[group] === "unchanged")
+      results[group] = "unverified";
+  }
+  const verified = groups.filter(group => results[group] === "updated" || results[group] === "unchanged").length;
+  return { outcome: verified === groups.length ? "verified" : verified ? "partial" : "unverified", groups: results };
 }
 
 async function syncOneNotionPage(
