@@ -2231,6 +2231,8 @@ export async function writeBackDraftArticleContentToNotion(args: {
   article: ManagedArticle;
   previousExcerpt?: string;
   before?: ManagedArticle;
+  /** Explicit internal fixture injection only. No configuration or route invokes this. */
+  editorialFixturePair?: string;
 }): Promise<{ linked: boolean; updated: boolean; reason?: string }> {
   if (!flagEnabled(args.bindings.NOTION_ARTICLE_CONTENT_WRITEBACK_ENABLED)) {
     return { linked: false, updated: false, reason: "disabled" };
@@ -2243,11 +2245,46 @@ export async function writeBackDraftArticleContentToNotion(args: {
   if ((args.bindings.NOTION_MIGRATION_PAUSED ?? "false") !== "false" || !flagEnabled(args.bindings.NOTION_ARTICLE_SYNC_ENABLED)) {
     return { linked: false, updated: false, reason: "import-disabled" };
   }
-  const mapping = await args.database.prepare(
+  const linkedMapping = await args.database.prepare(
     staged?"SELECT notion_page_id, article_id, content_hash, last_synced_at FROM article_notion_sync WHERE article_id = ? LIMIT 1":"SELECT notion_page_id, article_id, content_hash FROM article_notion_sync WHERE article_id = ? LIMIT 1",
   ).bind(article.id).first<{ notion_page_id: string; article_id: number; content_hash: string;last_synced_at?:string }>();
-  if (!mapping) return { linked: false, updated: false, reason: "not-linked" };
+  if (!linkedMapping) return { linked: false, updated: false, reason: "not-linked" };
+  const mapping = linkedMapping;
   if(mapping.notion_page_id.startsWith("first-copy:"))throw Error("NOTION_ARTICLE_FIRST_COPY_PENDING");
+
+  const pilot = args.editorialFixturePair !== undefined ? await import("@/lib/article-editorial-shadow-media") : null;
+  const pilotProjection = pilot ? await import("@/lib/article-editorial-projection") : null;
+  const pilotPlanner = pilot ? await import("@/lib/article-editorial-sync-plan") : null;
+  const pilotPair = pilot ? await import("@/lib/notion-article-editorial-shadow") : null;
+  const pilotGroups = ["body", "seoTitle", "hero"] as const;
+  type PilotGroup = typeof pilotGroups[number];
+  const baseReceipt = pilot ? decodeArticleSeoReceipt(mapping.content_hash) : undefined;
+  function assertPilotPage(value: NotionPage, local = article) {
+    if (pilotPair && !pilotPair.matchesArticleEditorialShadowPair({
+      pair: pilotPair.parseArticleEditorialShadowPair(args.editorialFixturePair),
+      dataSourceId: args.bindings.NOTION_ARTICLES_DATA_SOURCE_ID, mapping, article: local, page: value,
+    })) throw Error("NOTION_ARTICLE_FIXTURE_PAIR_MISMATCH");
+  }
+  async function observePilot(local: ManagedArticle, remote: NotionPage, blocks: NotionBlock[]) {
+    if (!pilot || !pilotProjection) throw Error("NOTION_ARTICLE_FIXTURE_INACTIVE");
+    assertPilotPage(remote, local);
+    const notionHero = pilot.projectNotionShadowHero(remote);
+    const identity = notionHero?.identity;
+    const object = identity && local.imageKey && args.bindings.BUCKET
+      ? await args.bindings.BUCKET.head(local.imageKey) : undefined;
+    const adminHero = await pilot.projectAdminShadowHero({ ...local },
+      identity && object ? { sourceIdentity: identity, object } : undefined);
+    const [notion, admin] = await Promise.all([
+      pilotProjection.digestArticleEditorialValues(pilotProjection.projectNotionArticleEditorialValues(
+        remote.properties ?? {}, { body: pilot.projectNotionShadowBody({ blocks, complete: true }), hero: notionHero })),
+      pilotProjection.digestArticleEditorialValues(pilotProjection.projectAdminArticleEditorialValues(
+        { ...local }, { body: pilot.projectAdminShadowBody({ ...local }), hero: adminHero })),
+    ]);
+    if (pilotGroups.some(group => !Object.hasOwn(notion, group) || !Object.hasOwn(admin, group)))
+      throw Error("NOTION_ARTICLE_FIXTURE_PROJECTION_INCOMPLETE");
+    return { notion, admin, notionHero, adminHero };
+  }
+  type PilotPlan = NotionEditorialPlan & { fixtureGroups?: PilotGroup[]; fixtureTarget?: Record<string, unknown> };
 
   type Journal = {
     notion_page_id: string; article_id: number; article_updated_at: string;
@@ -2255,9 +2292,11 @@ export async function writeBackDraftArticleContentToNotion(args: {
   };
   async function assertCurrentDraft() {
     const current = await args.database.prepare(
-      "SELECT status, updated_at FROM managed_articles WHERE id = ? LIMIT 1",
-    ).bind(article.id).first<{ status: string; updated_at: string }>();
-    if (!current || current.status !== article.status || current.updated_at !== article.updatedAt) {
+      pilot ? "SELECT status, updated_at, published_at FROM managed_articles WHERE id = ? LIMIT 1" :
+        "SELECT status, updated_at FROM managed_articles WHERE id = ? LIMIT 1",
+    ).bind(article.id).first<{ status: string; updated_at: string; published_at?: string | null }>();
+    if (!current || current.status !== article.status || current.updated_at !== article.updatedAt ||
+        (pilot && current.published_at !== null)) {
       throw new Error("ADMIN_ARTICLE_REVISION_CONFLICT");
     }
   }
@@ -2268,6 +2307,7 @@ export async function writeBackDraftArticleContentToNotion(args: {
   const page = await notionRequest<NotionPage>(
     args.bindings, "/pages/" + encodeURIComponent(mapping.notion_page_id),
   );
+  assertPilotPage(page);
   if (args.bindings.NOTION_ARTICLE_EDITORIAL_SHADOW_PAIR) {
     const { matchesArticleEditorialShadowPair, observeArticleEditorialShadow, parseArticleEditorialShadowPair } =
       await import("@/lib/notion-article-editorial-shadow");
@@ -2323,7 +2363,7 @@ export async function writeBackDraftArticleContentToNotion(args: {
     ogDescription: article.seo?.ogDescription ?? "",
     image: mirroredHero,
     imageAlt: article.imageAlt ?? "",
-    ...(staged ? {
+    ...(staged || pilot ? {
       imageCaption: article.imageCaption ?? null,
       contentUpdatedAt: article.contentUpdatedAt ?? null,
       showUpdated: Boolean(article.showUpdated),
@@ -2365,8 +2405,9 @@ export async function writeBackDraftArticleContentToNotion(args: {
   // A later save may supersede a failed journal only after proving that its
   // complete Admin preimage already matches the live Notion projection.
   // Do not discard uncertain structural appends or an active writer.
-  if(staged&&journal&&journal.article_id===article.id&&journal.article_updated_at!==article.updatedAt&&args.before?.id===article.id&&args.before.slug===article.slug&&args.before.updatedAt!==article.updatedAt){
-    const oldPlan=JSON.parse(journal.operations_json) as NotionEditorialPlan;
+  if(!pilot&&staged&&journal&&journal.article_id===article.id&&journal.article_updated_at!==article.updatedAt&&args.before?.id===article.id&&args.before.slug===article.slug&&args.before.updatedAt!==article.updatedAt){
+    const oldPlan=JSON.parse(journal.operations_json) as PilotPlan;
+    if(oldPlan.fixtureGroups)throw Error("NOTION_ARTICLE_FIXTURE_JOURNAL_CONFLICT");
     if(!oldPlan.structure&&!oldPlan.manifestCreate){
       let restored=false;
       try{
@@ -2382,13 +2423,19 @@ export async function writeBackDraftArticleContentToNotion(args: {
       }
     }
   }
-  let plan: NotionEditorialPlan;
+  let plan: PilotPlan;
   if (journal) {
     if (journal.article_id !== article.id || journal.article_updated_at !== article.updatedAt) {
       // Outbox ownership must never silently change on a later editor revision.
       throw new Error("NOTION_EDITORIAL_OUTBOX_CONFLICT");
     }
-    plan = JSON.parse(journal.operations_json) as NotionEditorialPlan;
+    plan = JSON.parse(journal.operations_json) as PilotPlan;
+    if (Boolean(plan.fixtureGroups) !== Boolean(pilot) ||
+        (pilot && (!plan.fixtureGroups?.length || plan.fixtureGroups.some(group => !pilotGroups.includes(group)) ||
+          (mapping.content_hash !== journal.base_content_hash && plan.fixtureGroups.some(group =>
+            !Object.hasOwn(baseReceipt?.agreedEditorial ?? {}, group) ||
+            baseReceipt?.agreedEditorial?.[group] !== plan.fixtureTarget?.[group])))))
+      throw Error("NOTION_ARTICLE_FIXTURE_JOURNAL_CONFLICT");
   } else {
     const remoteBlocks = await getPageBlocks(args.bindings, page.id);
     if(staged&&(!args.before||args.before.id!==article.id||args.before.slug!==article.slug||args.before.updatedAt===article.updatedAt))throw Error("NOTION_ARTICLE_EDITOR_PREIMAGE_REQUIRED");
@@ -2415,6 +2462,30 @@ export async function writeBackDraftArticleContentToNotion(args: {
     if (decodeArticleSeoReceipt(mapping.content_hash).hash !== currentContentHash && !restoredPreimage) {
       throw new Error("NOTION_EDITORIAL_REMOTE_CONFLICT");
     }
+    let fixtureGroups: PilotGroup[] | undefined;
+    let fixtureTarget: Record<string, unknown> | undefined;
+    if (pilot && pilotPlanner) {
+      const before = args.before;
+      const agreed = baseReceipt?.agreedEditorial;
+      if (!before || before.id !== article.id || before.slug !== article.slug || before.updatedAt === article.updatedAt ||
+          !agreed) throw Error("NOTION_ARTICLE_FIXTURE_BASELINE_REQUIRED");
+      const old = await observePilot(before, page, remoteBlocks);
+      const next = await observePilot(article, page, remoteBlocks);
+      if (pilotGroups.some(group => !Object.hasOwn(agreed, group) ||
+          old.admin[group] !== agreed[group] || old.notion[group] !== old.admin[group]))
+        throw Error("NOTION_ARTICLE_FIXTURE_BASELINE_CONFLICT");
+      const planned = pilotPlanner.planArticleEditorialSync(next.notion, next.admin, agreed, pilotGroups);
+      if (planned.review.length || planned.toAdmin.length || !planned.toNotion.length)
+        throw Error("NOTION_ARTICLE_FIXTURE_PLAN_REVIEW");
+      const changed = articleEditorialScope(before, article, true);
+      if (changed.properties.some(name => name !== "Popis fotografie") ||
+          JSON.stringify({ ...before.seo, title: null }) !== JSON.stringify({ ...article.seo, title: null }) ||
+          !old.adminHero || !next.adminHero || old.adminHero.identity === null && planned.toNotion.some(item => item.group === "hero") ||
+          JSON.stringify({ ...old.adminHero, caption: null }) !== JSON.stringify({ ...next.adminHero, caption: null }))
+        throw Error("NOTION_ARTICLE_FIXTURE_UNSUPPORTED_CHANGE");
+      fixtureGroups = planned.toNotion.map(item => item.group as PilotGroup);
+      fixtureTarget = Object.fromEntries(fixtureGroups.map(group => [group, next.admin[group]]));
+    }
     const selected = selectNotionArticleBodyBlocks(remoteBlocks,
       hasCompletePublicPhotoCredit(current.imageCredit, current.imageCreditUrl));
     const writeExcerpt = args.previousExcerpt !== undefined &&
@@ -2432,7 +2503,11 @@ export async function writeBackDraftArticleContentToNotion(args: {
       blocks=>blocks?.some(block=>manifestOwned(block)||localPromo(block)));
     if(manifestLane&&(!args.before||args.before.id!==article.id||args.before.slug!==article.slug||args.before.updatedAt===article.updatedAt))
       throw Error("NOTION_ARTICLE_EDITOR_PREIMAGE_REQUIRED");
-    const scope=manifestLane?articleEditorialScope(args.before!,article,staged):undefined;
+    const scope=fixtureGroups ? {
+      body: fixtureGroups.includes("body"),
+      properties: [...(fixtureGroups.includes("seoTitle") ? ["SEO title"] : []),
+        ...(fixtureGroups.includes("hero") ? ["Popis fotografie"] : [])],
+    } : manifestLane?articleEditorialScope(args.before!,article,staged):undefined;
     if(scope?.properties.includes("Hlavný obrázok URL")&&Object.hasOwn(page.properties??{},"Titulný obrázok"))scope.properties.push("Titulný obrázok");
     if(scope?.properties.includes("Perex")&&!writeExcerpt)throw Error("NOTION_ARTICLE_PEREX_REVIEW_REQUIRED");
     if(staged && scope && args.before){
@@ -2452,20 +2527,21 @@ export async function writeBackDraftArticleContentToNotion(args: {
       if(remote===undefined||(JSON.stringify(remote)!==JSON.stringify(before)&&JSON.stringify(remote)!==JSON.stringify(after)))throw Error("NOTION_ARTICLE_TOPIC_CONFLICT");
     }
     const bodyProjection=scope?.body?stagedNativeArticleProjection(editorProjection):editorProjection;
-    const manifestPlan=scope?.body?planStagedArticleManifest(args.before!,article,remoteBlocks,current.blocks??[],new Set(decodeArticleSeoReceipt(mapping.content_hash).promoIds??[]),staged):undefined;
+    const manifestPlan=!pilot&&scope?.body?planStagedArticleManifest(args.before!,article,remoteBlocks,current.blocks??[],new Set(decodeArticleSeoReceipt(mapping.content_hash).promoIds??[]),staged):undefined;
     const build=(body:boolean)=>buildNotionEditorialPlan({
       article: bodyProjection,
       ...(scope?{scope:{...scope,body},allowNonDraft:true}:{}), remoteBlocks: selected as RemoteArticleBlock[],
       pageProperties: page.properties ?? {}, siteUrl: SITE_URL,
       perex: writeExcerpt ? article.excerpt : undefined,
-      seoFields: [], // SEO-only changed-field writer handles all eight properties.
+      seoFields: fixtureGroups?.includes("seoTitle") ? ["seoTitle"] : [],
     });
     try{plan=build(scope?.body??true);}catch(error){
-      if(!scope?.body||!(error instanceof Error)||!["UNSUPPORTED_BLOCK_INSERT_DELETE","UNSUPPORTED_BLOCK_REORDER_OR_TYPE","UNSUPPORTED_TABLE_CHANGE"].includes(error.message))throw error;
+      if(pilot||!scope?.body||!(error instanceof Error)||!["UNSUPPORTED_BLOCK_INSERT_DELETE","UNSUPPORTED_BLOCK_REORDER_OR_TYPE","UNSUPPORTED_TABLE_CHANGE"].includes(error.message))throw error;
       const structure=buildEditorialStructure(bodyProjection,selected,remoteBlocks,SITE_URL);
       if(!structure)throw error;
       plan=build(false);plan.structure=structure;
     }
+    if(fixtureGroups){ plan.fixtureGroups=fixtureGroups; plan.fixtureTarget=fixtureTarget; }
     if(scope)plan.scope=scope;
     plan.pageGuard = stableGuard(pageGuard(page))!;
     if(manifestPlan)Object.assign(plan,manifestPlan);
@@ -2474,6 +2550,7 @@ export async function writeBackDraftArticleContentToNotion(args: {
     plan.fullBlockOrder = remoteBlocks.map((block) => block.id + ":" + block.type);
     const changed = Boolean(plan.structure||plan.manifest||plan.manifestCreate)||plan.blocks.length > 0 || Object.keys(plan.properties).length > 0;
     if (!changed){
+      if(pilot)throw Error("NOTION_ARTICLE_FIXTURE_NO_TRANSPORT");
       if(staged){
         // A completed SEO/placement-only save can acknowledge the editor revision
         // only after the same verified source hash and scoped no-op checks.
@@ -2509,6 +2586,7 @@ export async function writeBackDraftArticleContentToNotion(args: {
   // A CAS claim serializes this application's concurrent workers for this
   // mapping/revision. Expiration permits crash recovery, not Notion atomicity.
   // A live Notion human edit can still race a PATCH and must be disclosed.
+  let fixtureCommittedHash: string | undefined;
   const leaseOwner = crypto.randomUUID();
   const leaseLengthMs = 15 * 60 * 1000;
   const claimTime = new Date().toISOString();
@@ -2529,6 +2607,14 @@ export async function writeBackDraftArticleContentToNotion(args: {
     ).bind(new Date(Date.now() + leaseLengthMs).toISOString(),
       page.id, article.id, article.updatedAt, leaseOwner, now).run();
     if (renewal.meta?.changes !== 1) throw new Error("NOTION_EDITORIAL_LEASE_LOST");
+    if (pilot) {
+      const current = await args.database.prepare(
+        "SELECT notion_page_id, article_id, content_hash FROM article_notion_sync WHERE article_id = ? LIMIT 1",
+      ).bind(article.id).first<{ notion_page_id: string; article_id: number; content_hash: string }>();
+      if (current?.notion_page_id !== page.id || current.article_id !== article.id ||
+          current.content_hash !== mapping.content_hash && current.content_hash !== fixtureCommittedHash)
+        throw Error("NOTION_ARTICLE_FIXTURE_JOURNAL_CONFLICT");
+    }
   }
   function normalizedManifestBlocks(blocks:NotionBlock[]):NotionBlock[]{
     if(plan.manifestCreate?.ids){
@@ -2582,6 +2668,7 @@ export async function writeBackDraftArticleContentToNotion(args: {
   const latest = await notionRequest<NotionPage>(
     args.bindings, "/pages/" + encodeURIComponent(mapping.notion_page_id),
   );
+  assertPilotPage(latest);
   if (!matchesEditorialIdentity(latest)) throw new Error("NOTION_ARTICLE_IDENTITY_CONFLICT");
   if (stableGuard(pageGuard(latest)) !== stableGuard(plan.pageGuard)) throw new Error("NOTION_EDITORIAL_METADATA_CONFLICT");
   if (!articleEditorialPageApproved(args.bindings,article.status,latest)) throw new Error("NOTION_EDITORIAL_STATUS_CONFLICT");
@@ -2592,6 +2679,7 @@ export async function writeBackDraftArticleContentToNotion(args: {
   // preimage immediately before each actual PATCH.
   const preflightBlocks = await getPageBlocks(args.bindings, page.id);
   verifySnapshot(preflightBlocks);
+  if (pilot) await observePilot(article, latest, preflightBlocks);
   const preflightById = new Map(preflightBlocks.map((block, index) => [block.id, { block, index }]));
   if (preflightById.size !== preflightBlocks.length) {
     throw new Error("NOTION_EDITORIAL_BLOCK_IDENTITY_CONFLICT");
@@ -2719,6 +2807,7 @@ export async function writeBackDraftArticleContentToNotion(args: {
   const verifiedPage = await notionRequest<NotionPage>(
     args.bindings, "/pages/" + encodeURIComponent(page.id),
   );
+  assertPilotPage(verifiedPage);
   if (!matchesEditorialIdentity(verifiedPage)) throw new Error("NOTION_ARTICLE_IDENTITY_CONFLICT");
   if (stableGuard(pageGuard(verifiedPage)) !== stableGuard(plan.pageGuard)) throw new Error("NOTION_EDITORIAL_METADATA_CONFLICT");
   if (!articleEditorialPageApproved(args.bindings,article.status,verifiedPage)) throw new Error("NOTION_EDITORIAL_STATUS_CONFLICT");
@@ -2732,7 +2821,7 @@ export async function writeBackDraftArticleContentToNotion(args: {
   const verified = buildNotionEditorialPlan({
     article: verifiedProjection, ...(plan.scope?{scope:{...plan.scope,body:plan.structure?false:plan.scope.body},allowNonDraft:staged}:{}), remoteBlocks: selectNotionArticleBodyBlocks(verifiedBlocks,hasCompletePublicPhotoCredit(editorProjection.imageCredit,editorProjection.imageCreditUrl)) as RemoteArticleBlock[],
     pageProperties: verifiedPage.properties ?? {}, siteUrl: SITE_URL,
-    seoFields: [],
+    seoFields: plan.fixtureGroups?.includes("seoTitle") ? ["seoTitle"] : [],
     perex: plan.propertyAfter.Perex,
   });
   if (verified.blocks.length || Object.keys(verified.properties).length) {
@@ -2753,16 +2842,38 @@ export async function writeBackDraftArticleContentToNotion(args: {
     notionImageAlt: richTextProperty(verifiedPage, "Alt text obrázka"),
     notionImageCreditUrl: urlProperty(verifiedPage, "Zdroj obrázka"),
   }));
+  let pilotAgreed = priorReceipt.agreedEditorial;
+  if (pilot && pilotPlanner) {
+    const verifiedAdmin = await getManagedArticleById(article.id);
+    if (!verifiedAdmin || verifiedAdmin.updatedAt !== article.updatedAt || !plan.fixtureGroups?.length)
+      throw Error("ADMIN_ARTICLE_REVISION_CONFLICT");
+    const observed = await observePilot(verifiedAdmin, verifiedPage, verifiedBlocks);
+    const { confirmedEqual } = pilotPlanner.planArticleEditorialSync(
+      observed.notion, observed.admin, pilotAgreed ?? {}, plan.fixtureGroups,
+    );
+    if (plan.fixtureGroups.some(group =>
+      !Object.hasOwn(confirmedEqual, group) || confirmedEqual[group] !== plan.fixtureTarget?.[group]))
+      throw Error("NOTION_ARTICLE_FIXTURE_READBACK_MISMATCH");
+    pilotAgreed = { ...pilotAgreed, ...confirmedEqual };
+  }
   await assertCurrentDraft();
   await renewLease();
+  const finalReceipt = encodeArticleSeoReceipt(finalHash, verifiedPage,promoReceipt,topicReceipt,pilotAgreed);
+  if (pilot && mapping.content_hash !== journal!.base_content_hash && mapping.content_hash !== finalReceipt)
+    throw Error("NOTION_ARTICLE_FIXTURE_JOURNAL_CONFLICT");
   const dbUpdate = await args.database.prepare(
     "UPDATE article_notion_sync SET content_hash = ?, notion_last_edited_time = ?, last_synced_at = ?, " +
-    "updated_at = ? WHERE notion_page_id = ? AND article_id = ? AND content_hash IN (?, ?)",
-  ).bind(encodeArticleSeoReceipt(finalHash, verifiedPage,promoReceipt,topicReceipt,priorReceipt.agreedEditorial),
+    "updated_at = ? WHERE notion_page_id = ? AND article_id = ? AND content_hash IN (?, ?)" +
+    (pilot ? " AND EXISTS (SELECT 1 FROM managed_articles WHERE id = ? AND status = 'draft' AND published_at IS NULL AND updated_at = ?)" +
+      " AND EXISTS (SELECT 1 FROM article_notion_editorial_outbox WHERE notion_page_id = ? AND article_id = ? AND article_updated_at = ? AND base_content_hash = ? AND operations_json = ? AND lease_owner = ? AND lease_until > ?)" : ""),
+  ).bind(finalReceipt,
     verifiedPage.last_edited_time ?? null, new Date().toISOString(),
     new Date().toISOString(), page.id, article.id,
-    journal!.base_content_hash, encodeArticleSeoReceipt(finalHash, verifiedPage,promoReceipt,topicReceipt,priorReceipt.agreedEditorial)).run();
+    journal!.base_content_hash, pilot ? mapping.content_hash :
+      encodeArticleSeoReceipt(finalHash, verifiedPage,promoReceipt,topicReceipt,priorReceipt.agreedEditorial),
+    ...(pilot ? [article.id,article.updatedAt,page.id,article.id,article.updatedAt,journal!.base_content_hash,journal!.operations_json,leaseOwner,new Date().toISOString()] : [])).run();
   if (dbUpdate.meta?.changes !== 1) throw new Error("NOTION_EDITORIAL_MAPPING_CONFLICT");
+  if (pilot) fixtureCommittedHash = finalReceipt;
   await renewLease();
   await updateNotionSyncState(args.bindings, page.id, {
     state: "Synchronizované", articleId: article.id, syncedAt: new Date().toISOString(),
@@ -3291,13 +3402,107 @@ async function observeInboundEditorialShadow(
   }
 }
 
+/**
+ * Isolated regression entry. Never selected by a binding, request, or the
+ * production sync sweeps; test harnesses inject one exact draft fixture pair.
+ */
+type InboundEditorialFixture = Readonly<{
+  pair: import("@/lib/notion-article-editorial-shadow").ArticleEditorialShadowPair;
+  group: import("./article-editorial-sync-plan.ts").ArticleEditorialGroup;
+}>;
+
+async function syncInboundEditorialFixture(
+  database: D1Database, bindings: NotionSyncBindings, page: NotionPage, fixture: InboundEditorialFixture,
+): Promise<"updated" | "unchanged"> {
+  if (fixture.group !== "seoTitle") throw new Error("NOTION_ARTICLE_FIXTURE_GROUP_UNSUPPORTED");
+  const { matchesArticleEditorialShadowPair } = await import("@/lib/notion-article-editorial-shadow");
+  const { projectNotionArticleEditorialValues, projectAdminArticleEditorialValues, digestArticleEditorialValues } = await import("./article-editorial-projection.ts");
+  const { planArticleEditorialSync, recheckArticleEditorialPreimages, verifyArticleEditorialReadback } =
+    await import("./article-editorial-sync-plan.ts");
+  const { commitVerifiedArticleEditorialReceipt } = await import("./article-editorial-receipt-cas.ts");
+  const group = fixture.group;
+  const articleId = fixture.pair.articleId;
+  if (page.id.replaceAll("-", "").toLowerCase() !== fixture.pair.notionPageId || !page.last_edited_time) {
+    throw new Error("NOTION_ARTICLE_FIXTURE_IDENTITY_MISMATCH");
+  }
+  const mapping = await loadMapping(database, page.id);
+  if (!mapping || mapping.article_id !== articleId || !mapping.content_hash.startsWith("seo2:"))
+    throw new Error("NOTION_ARTICLE_FIXTURE_MAPPING_UNVERIFIED");
+  const expectedMapping = { articleId, notionPageId: page.id, contentHash: mapping.content_hash };
+  const sharedMapping = { article_id: articleId, notion_page_id: page.id };
+  const readAdmin = async (remote: NotionPage) => {
+    const article = await getManagedArticleById(articleId);
+    if (!article || !matchesArticleEditorialShadowPair({
+      pair: fixture.pair, dataSourceId: bindings.NOTION_ARTICLES_DATA_SOURCE_ID, page: remote,
+      article, mapping: sharedMapping,
+    })) throw new Error("NOTION_ARTICLE_FIXTURE_IDENTITY_MISMATCH");
+    // ManagedArticle's public SEO representation intentionally folds empty
+    // stored values into undefined. Read the actual scoped cell to prove a clear.
+    const row = await database.prepare(`
+      SELECT seo_title FROM managed_articles
+      WHERE id = ?1 AND updated_at = ?2 AND status = 'draft' AND published_at IS NULL
+    `).bind(articleId, article.updatedAt).first<{ seo_title: string }>();
+    if (!row || typeof row.seo_title !== "string") throw new Error("NOTION_ARTICLE_FIXTURE_ADMIN_UNVERIFIED");
+    const observation = await digestArticleEditorialValues(projectAdminArticleEditorialValues({ seo: { title: row.seo_title } }));
+    return { article, observation };
+  };
+  const readSameNotion = async () => {
+    const remote = await notionRequest<NotionPage>(bindings, "/pages/" + encodeURIComponent(page.id));
+    if (remote.id !== page.id || remote.last_edited_time !== page.last_edited_time)
+      throw new Error("NOTION_ARTICLE_FIXTURE_NOTION_CHANGED");
+    return remote;
+  };
+  const initialAdmin = await readAdmin(page);
+  const initialNotion = await digestArticleEditorialValues(projectNotionArticleEditorialValues(page.properties ?? {}));
+  const plan = planArticleEditorialSync(initialNotion, initialAdmin.observation,
+    decodeArticleSeoReceipt(mapping.content_hash).agreedEditorial ?? {}, [group]);
+  if (plan.review.length || plan.toNotion.length) throw new Error("NOTION_ARTICLE_FIXTURE_REVIEW_REQUIRED");
+  const currentNotion = await readSameNotion();
+  const currentAdmin = await readAdmin(currentNotion);
+  const values = projectNotionArticleEditorialValues(currentNotion.properties ?? {});
+  const currentNotionObservation = await digestArticleEditorialValues(values);
+  const preimages = recheckArticleEditorialPreimages(plan, "toAdmin", currentNotionObservation, currentAdmin.observation);
+  if (currentAdmin.article.updatedAt !== initialAdmin.article.updatedAt || preimages.stale.length ||
+      currentNotionObservation.seoTitle !== initialNotion.seoTitle)
+    throw new Error("NOTION_ARTICLE_FIXTURE_PREIMAGE_CHANGED");
+
+  let expectedAdminRevision = currentAdmin.article.updatedAt;
+  if (preimages.toWrite.length) {
+    const value = values.seoTitle;
+    if (value !== null && typeof value !== "string") throw new Error("NOTION_ARTICLE_FIXTURE_NOTION_INCOMPLETE");
+    const updated = await updateManagedArticle(articleId, { seoTitle: value ?? "" }, SYNC_ACTOR, currentAdmin.article, {
+      status: "draft", updatedAt: currentAdmin.article.updatedAt,
+      fixtureSeoTitle: { notionPageId: page.id, contentHash: mapping.content_hash },
+    });
+    if (!updated) throw new Error("NOTION_ARTICLE_FIXTURE_WRITE_UNCONFIRMED");
+    expectedAdminRevision = updated.updatedAt;
+  }
+
+  const freshNotionPage = await readSameNotion();
+  const freshNotion = await digestArticleEditorialValues(projectNotionArticleEditorialValues(freshNotionPage.properties ?? {}));
+  const freshAdmin = await readAdmin(freshNotionPage);
+  const verified = verifyArticleEditorialReadback(plan, "toAdmin", freshNotion, freshAdmin.observation);
+  if (freshAdmin.article.updatedAt !== expectedAdminRevision || verified.unverified.length ||
+      !Object.hasOwn(verified.confirmedEqual, group)) throw new Error("NOTION_ARTICLE_FIXTURE_READBACK_UNVERIFIED");
+  const receipt = await commitVerifiedArticleEditorialReceipt({ database, expectedMapping, readback: {
+    notion: { pageId: freshNotionPage.id, observation: freshNotion },
+    admin: { articleId, updatedAt: freshAdmin.article.updatedAt, observation: freshAdmin.observation },
+    groups: [group],
+  } });
+  if (receipt.status !== "updated" && receipt.status !== "unchanged")
+    throw new Error("NOTION_ARTICLE_FIXTURE_RECEIPT_UNVERIFIED");
+  return preimages.toWrite.length ? "updated" : "unchanged";
+}
+
 async function syncOneNotionPage(
   database: D1Database,
   bindings: NotionSyncBindings,
   page: NotionPage,
   changedPropertyIds?: readonly string[],
   eventType?: string,
+  fixture?: InboundEditorialFixture,
 ): Promise<"created" | "updated" | "unchanged" | "shadowObserved"> {
+  if (fixture) return syncInboundEditorialFixture(database, bindings, page, fixture);
   if (bindings.NOTION_ARTICLE_EDITORIAL_SHADOW_PAIR) {
     const shadow = await import("@/lib/notion-article-editorial-shadow");
     const pair = shadow.parseArticleEditorialShadowPair(bindings.NOTION_ARTICLE_EDITORIAL_SHADOW_PAIR);

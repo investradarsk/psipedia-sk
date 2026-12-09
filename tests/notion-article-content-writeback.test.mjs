@@ -213,7 +213,7 @@ test("existing draft source, affiliate, gallery and related blocks stay in the m
   assert.equal(stagedNativeArticleProjection({...a,blocks:[image]}).blocks.length,0);
   assert.deepEqual(manifestLayout([image]),[{type:"image",url:image.url,imageKey:image.imageKey,alt:image.alt,caption:image.caption,size:image.size,beforeBlockIndex:0}]);
   assert.match(sync,/const manifestLane=staged\|\|\[article\.blocks,args\.before\?\.blocks,current\.blocks\]/);
-  assert.match(sync,/const scope=manifestLane\?articleEditorialScope/);
+  assert.match(sync,/const scope=fixtureGroups \? \{[\s\S]*?\} : manifestLane\?articleEditorialScope\(args\.before!,article,staged\):undefined/);
   assert.match(sync,/plan\.scope\?\.body\|\|plan\.manifest\|\|plan\.manifestCreate/);
 });
 test("source contracts: outbox, content gating, no-publish and post-commit integration", async () => {

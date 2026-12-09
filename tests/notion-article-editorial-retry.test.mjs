@@ -231,7 +231,7 @@ function setup({ enabled = true, inactiveAtRead = null } = {}) {
 }
 async function loadWriter(h, overrides = {}, exportName = "writeBackDraftArticleContentToNotion", fixtureConsole = console) {
   const source = await readFile(new URL("../lib/notion-article-sync.ts", import.meta.url), "utf8");
-  const compiled = ts.transpileModule(source, {
+  const compiled = ts.transpileModule(source + "\nexport { notionArticlePageContentHash };", {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
   }).outputText;
   const exports = {};
@@ -311,7 +311,7 @@ async function loadWriter(h, overrides = {}, exportName = "writeBackDraftArticle
   runInNewContext(compiled, {
     exports, module: { exports },
     require(name) {
-      if (!(name in dependencies)) throw Error("Unexpected import: " + name);
+      if (!(name in dependencies) && !(name in overrides)) throw Error("Unexpected import: " + name);
       return { ...dependencies[name], ...overrides[name] };
     },
     fetch: h.fetchMock, Response, Request, Headers, URL, URLSearchParams,
@@ -1074,4 +1074,142 @@ test("outbound shadow runs only on the exact never-public pair without changing 
   assert.equal(exact.logs[0][1].direction, "admin-to-notion");
   assert.ok(exact.logs[0][1].review.some(x => x.group === "seoTitle" && x.reason === "BASELINE_REQUIRED"));
   assert.doesNotMatch(JSON.stringify(exact.logs), /Old SEO|New SEO|synthetic-token/);
+});
+
+test("outbound fixture sends verified same-shape body, SEO title, and stable photo caption through existing writer", async () => {
+  const { DatabaseSync } = await import("node:sqlite");
+  const media = await import("../lib/article-editorial-shadow-media.ts");
+  const projection = await import("../lib/article-editorial-projection.ts");
+  const groups = await import("../lib/article-editorial-sync-plan.ts");
+  const image = await import("../lib/notion-article-image-source.ts");
+  const seoDefs = await import("../lib/notion-article-seo-properties.ts");
+  const vmModules = {};
+  async function loadReal(name, imports) {
+    const source = await readFile(new URL("../lib/" + name + ".ts", import.meta.url), "utf8");
+    const exports = {};
+    runInNewContext(ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText,
+      { exports, Set, URL, require(key) {
+        if (!Object.hasOwn(imports,key)) throw Error("Unexpected dependency " + key);
+        return imports[key];
+      } });
+    return exports;
+  }
+  vmModules["./notion-article-seo-receipt"] = await loadReal("notion-article-seo-receipt", {
+    "./notion-article-seo-properties": seoDefs, "./article-editorial-sync-plan": groups,
+  });
+  vmModules["@/lib/notion-article-content-plan"] = await loadReal("notion-article-content-plan", {
+    "./notion-article-seo-properties": seoDefs,
+  });
+  vmModules["@/lib/article-editorial-shadow-media"] = media;
+  vmModules["@/lib/article-editorial-projection"] = projection;
+  vmModules["@/lib/article-editorial-sync-plan"] = groups;
+  vmModules["@/lib/notion-article-editorial-shadow"] = articleEditorialShadow;
+  vmModules["@/lib/notion-article-image-source"] = image;
+  const { encodeArticleSeoReceipt, decodeArticleSeoReceipt } = vmModules["./notion-article-seo-receipt"];
+  for (const race of ["none","remote","identity","receipt","resume","unsupported"]) {
+    const h = setup();
+    h.failSecond = false;
+    const source = "e2222222-2222-4222-8222-222222222222";
+    const file = "e3222222-2222-4222-8222-222222222222";
+    const key = "articles/2026/16a59650-1b62-442d-aaf6-528ed34ff50c.jpg";
+    const identity = "notion-file:" + file;
+    const notionSourceHash = Buffer.from(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(identity))).toString("hex");
+    const object = { key, customMetadata:{ source:"notion-sync", notionSourceHash } };
+    h.bindings.NOTION_ARTICLES_DATA_SOURCE_ID = source;
+    h.bindings.BUCKET = { head: async lookup => lookup === key ? object : null };
+    h.notion.parent = { type:"data_source_id",data_source_id:source };
+    const props = h.notion.properties;
+    for (const [name, type] of [
+      ["Stav","select"], ["Psipedia ID","rich_text"], ["Slug","rich_text"], ["Názov","title"],
+      ["Odoslať na Psipedia","checkbox"], ["SEO title","rich_text"], ["Hlavný obrázok URL","url"],
+      ["Alt text obrázka","rich_text"], ["Zdroj obrázka","url"],
+    ]) props[name].type=type;
+    Object.assign(props,{
+      "Dátum publikácie":{ type:"date",date:null }, "URL Psipedia":{ type:"url",url:null },
+      "Titulný obrázok":{ type:"files",files:[{ id:file,type:"file",file:{ url:"https://files.notion.example/private/pes.jpg?X-Amz-Signature=fake" } }] },
+      "Popis fotografie":{ type:"rich_text",rich_text:rich("Pôvodný popis.") },
+      "Kredit fotografie":{ type:"rich_text",rich_text:[] },
+    });
+    const before = {
+      ...h.article, publishedAt:null, updatedAt:"rev-before", image:"/media/" + key, imageKey:key,
+      imageCaption:"Pôvodný popis.", imageAlt:null, imageCredit:null, imageCreditUrl:null,
+      blocks:[{id:"heading-a",type:"h2",text:"Prvá kapitola"},{id:"paragraph-a",type:"text",content:"Obsah prvej kapitoly."},{id:"heading-b",type:"h2",text:"Druhá kapitola"}],
+      seo:{...h.article.seo,title:"Old SEO"},
+    };
+    const after = {...before, updatedAt:"rev-after", imageCaption:"Upravený popis.", seo:{...before.seo,title:"Nový SEO"},
+      blocks:before.blocks.map(block => block.id === "paragraph-a" ? {...block,content:"Nový obsah."} : block),
+    };
+    vmModules["@/lib/article-store"] = { getManagedArticleById: async () => structuredClone(after) };
+    const body = media.projectAdminShadowBody(before);
+    const hero = await media.projectAdminShadowHero(before,{ sourceIdentity:identity,object });
+    const agreed = await projection.digestArticleEditorialValues(projection.projectAdminArticleEditorialValues(before,{body,hero}));
+    const calculate = await loadWriter(h,vmModules,"notionArticlePageContentHash");
+    const hash = await calculate(h.notion,h.blocks,after,decodeArticleSeoReceipt(encodeArticleSeoReceipt("0".repeat(64),h.notion)).seo);
+    const receipt = encodeArticleSeoReceipt(hash,h.notion,undefined,undefined,agreed);
+    const sqlite = new DatabaseSync(":memory:");
+    sqlite.exec(`
+      CREATE TABLE managed_articles (id INTEGER PRIMARY KEY,status TEXT NOT NULL,updated_at TEXT NOT NULL,published_at TEXT);
+      CREATE TABLE article_notion_sync (notion_page_id TEXT PRIMARY KEY,article_id INTEGER NOT NULL,content_hash TEXT NOT NULL,notion_last_edited_time TEXT,last_synced_at TEXT,updated_at TEXT);
+      CREATE TABLE article_notion_editorial_outbox (notion_page_id TEXT PRIMARY KEY,article_id INTEGER NOT NULL,article_updated_at TEXT NOT NULL,base_content_hash TEXT NOT NULL,operations_json TEXT NOT NULL,lease_owner TEXT,lease_until TEXT,created_at TEXT,updated_at TEXT);
+      INSERT INTO managed_articles VALUES (123,'draft','rev-after',NULL);
+    `);
+    sqlite.prepare("INSERT INTO article_notion_sync(notion_page_id,article_id,content_hash) VALUES(?,123,?)").run(h.notion.id,receipt);
+    const db = { prepare(sql) {
+      return { bind(...args) {return {
+        async first() { return sqlite.prepare(sql).get(...args) ?? null; },
+        async run() {
+          if (race === "receipt" && sql.startsWith("UPDATE article_notion_sync SET")) {
+            sqlite.exec("UPDATE managed_articles SET published_at='future' WHERE id=123");
+          }
+          return { success:true,meta:{ changes:Number(sqlite.prepare(sql).run(...args).changes) } };
+        },
+      }; } };
+    } };
+    const platform = h.fetchMock;
+    h.fetchMock = async (endpoint,options={}) => {
+      if (options.method === "PATCH" && new URL(endpoint).pathname === "/v1/pages/" + h.notion.id) {
+        const updated = JSON.parse(options.body).properties;
+        const result = await platform(endpoint,options);
+        for (const name of Object.keys(updated)) {
+          if (name === "SEO title" || name === "Popis fotografie" || name === "Psipedia ID") h.notion.properties[name].type="rich_text";
+        }
+        return result;
+      }
+      return platform(endpoint,options);
+    };
+    if (race === "remote") h.blocks[2].paragraph.rich_text=rich("Nezávislá úprava.");
+    if (race === "unsupported") after.blocks.push({ id:"native-new",type:"h3",text:"Nová kapitola" });
+    if (race === "resume") h.failFinalReceipt = true;
+    const writer = await loadWriter(h,vmModules);
+    const run = () => writer({ database:db,bindings:h.bindings,article:after,before,
+      editorialFixturePair:(race === "identity" ? "124:" : "123:") + h.notion.id });
+    let work = run();
+    if (race === "resume") {
+      await assert.rejects(work,/synthetic acknowledgement failure/);
+      assert.notEqual(sqlite.prepare("SELECT content_hash FROM article_notion_sync").get().content_hash,receipt);
+      h.failFinalReceipt = false;
+      work = run();
+    }
+    if (race === "none" || race === "resume") {
+      assert.equal((await work).updated,true);
+      assert.equal(h.blocks[2].paragraph.rich_text[0].plain_text,"Nový obsah.");
+      assert.equal(props["SEO title"].rich_text[0].plain_text,"Nový SEO");
+      assert.equal(props["Popis fotografie"].rich_text[0].plain_text,"Upravený popis.");
+      assert.equal(props["Titulný obrázok"].files[0].id,file);
+      assert.equal(props["Dátum publikácie"].date,null);
+      assert.equal(props["URL Psipedia"].url,null);
+      const next = decodeArticleSeoReceipt(sqlite.prepare("SELECT content_hash FROM article_notion_sync").get().content_hash);
+      for (const group of ["body","hero","seoTitle"]) assert.notEqual(next.agreedEditorial[group],agreed[group]);
+      assert.equal(sqlite.prepare("SELECT count(*) AS count FROM article_notion_editorial_outbox").get().count,0);
+    } else {
+      await assert.rejects(work, race === "remote" ? /CONFLICT/ : race === "identity" ? /FIXTURE_PAIR_MISMATCH/ : race === "unsupported" ? /UNSUPPORTED_BLOCK_INSERT_DELETE/ : /MAPPING_CONFLICT/);
+      assert.equal(sqlite.prepare("SELECT content_hash FROM article_notion_sync").get().content_hash,receipt);
+      if (race !== "receipt") assert.equal(h.calls.some(([verb]) => verb==="PATCH"),false);
+      else {
+        assert.equal(sqlite.prepare("SELECT count(*) AS count FROM article_notion_editorial_outbox").get().count,1);
+        assert.notEqual(props["Sync stav"]?.select?.name,"Synchronizované");
+      }
+    }
+    sqlite.close();
+  }
 });

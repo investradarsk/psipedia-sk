@@ -575,6 +575,8 @@ async function relatedTargetQaIssues(
   return issues;
 }
 
+function normalizeArticleSeoTitle(value?: string) { return value?.trim().slice(0, 180) ?? ""; }
+
 async function normalizeInput(
   payload: ManagedArticleInput,
   database: D1Database,
@@ -750,7 +752,7 @@ async function normalizeInput(
     contentUpdatedAt,
     showUpdated: Boolean(payload.showUpdated),
     socialCaption: typeof payload.socialCaption === "string" ? payload.socialCaption.trim().slice(0, 15000) : "",
-    seoTitle: payload.seoTitle?.trim().slice(0, 180) ?? "",
+    seoTitle: normalizeArticleSeoTitle(payload.seoTitle),
     metaDescription: payload.metaDescription?.trim().slice(0, 320) ?? "",
     canonicalUrl,
     noindex: Boolean(payload.noindex),
@@ -1355,6 +1357,32 @@ export async function updateManagedArticleInlineExcerpt(
   return getManagedArticleById(result.id);
 }
 
+// Keep the narrow writer on the same bound database as ordinary Admin edits.
+async function updateManagedArticleFixtureSeoTitle(
+  database: D1Database, id: number, value: string, editor: string,
+  guard: { updatedAt: string; notionPageId: string; contentHash: string },
+  existing: ManagedArticle,
+) {
+  // Do not truncate silently: the read-back must be exactly the planned value.
+  const title = normalizeArticleSeoTitle(value);
+  if (title !== value || existing.id !== id || existing.status !== "draft" || existing.publishedAt !== null)
+    throw new ArticleUpdateConflictError();
+  const updatedAt = new Date(Math.max(Date.now(), Date.parse(guard.updatedAt) + 1)).toISOString();
+  const result = await database.prepare(`
+    UPDATE managed_articles SET seo_title = ?1, updated_at = ?2, updated_by = ?3
+    WHERE id = ?4 AND updated_at = ?5 AND status = 'draft' AND published_at IS NULL
+      AND EXISTS (
+        SELECT 1 FROM article_notion_sync
+        WHERE article_id = ?4 AND notion_page_id = ?6 AND content_hash = ?7
+      )
+      AND NOT EXISTS (
+        SELECT 1 FROM article_notion_editorial_outbox WHERE article_id = ?4 OR notion_page_id = ?6
+      )
+  `).bind(title, updatedAt, editor, id, guard.updatedAt, guard.notionPageId, guard.contentHash).run();
+  if (!result.success || result.meta.changes !== 1) throw new ArticleUpdateConflictError();
+  return { ...existing, updatedAt, updatedBy: editor, seo: { ...existing.seo, title } };
+}
+
 export async function updateManagedArticle(
   id: number,
   payload: ManagedArticleInput,
@@ -1365,12 +1393,20 @@ export async function updateManagedArticle(
     status?: "draft" | "scheduled" | "published";
     allowPastDueScheduledContentEdit?: boolean;
     keepEmptyContentUpdatedAt?: boolean;
+    fixtureSeoTitle?: { notionPageId: string; contentHash: string };
   },
 ) {
   const database = requireD1Binding();
   await ensureArticleStore(database);
   const existing = existingArticle ?? await getManagedArticleById(id);
   if (!existing) return null;
+  if (schedulingPrecondition?.fixtureSeoTitle) {
+    if (schedulingPrecondition.status !== "draft" || typeof payload.seoTitle !== "string" ||
+        Object.keys(payload).length !== 1) throw new ArticleUpdateConflictError();
+    return updateManagedArticleFixtureSeoTitle(database, id, payload.seoTitle, editorEmail, {
+      updatedAt: schedulingPrecondition.updatedAt, ...schedulingPrecondition.fixtureSeoTitle,
+    }, existing);
+  }
 
   // Allow content-only edits of an already-public scheduled article. The
   // persisted publication timestamp must be identical and the caller must
