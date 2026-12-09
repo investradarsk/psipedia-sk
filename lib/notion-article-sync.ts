@@ -1393,7 +1393,7 @@ async function listReadyNotionPages(bindings: NotionSyncBindings) {
   return results.slice(0, MAX_SYNC_ITEMS);
 }
 
-async function getBlockChildren(bindings: NotionSyncBindings, blockId: string) {
+async function getBlockChildren(bindings: NotionSyncBindings, blockId: string, requireExplicitCompleteness = false) {
   const results: NotionBlock[] = [];
   let cursor: string | null = null;
   do {
@@ -1404,6 +1404,9 @@ async function getBlockChildren(bindings: NotionSyncBindings, blockId: string) {
       `/blocks/${encodeURIComponent(blockId)}/children?${query.toString()}`,
     );
     if(!Array.isArray(response.results)||response.has_more&&!response.next_cursor)throw Error("NOTION_ARTICLE_BLOCK_READ_INCOMPLETE");
+    if (requireExplicitCompleteness && (typeof response.has_more !== "boolean" ||
+        (response.has_more ? typeof response.next_cursor !== "string" || response.next_cursor === cursor : response.next_cursor != null)))
+      throw Error("NOTION_ARTICLE_BLOCK_READ_INCOMPLETE");
     results.push(...response.results);
     cursor = response.has_more && response.next_cursor ? response.next_cursor : null;
   } while (cursor && results.length < 500);
@@ -1411,11 +1414,11 @@ async function getBlockChildren(bindings: NotionSyncBindings, blockId: string) {
   return results;
 }
 
-async function getPageBlocks(bindings: NotionSyncBindings, pageId: string) {
-  const results = await getBlockChildren(bindings, pageId);
+async function getPageBlocks(bindings: NotionSyncBindings, pageId: string, requireExplicitCompleteness = false) {
+  const results = await getBlockChildren(bindings, pageId, requireExplicitCompleteness);
   return Promise.all(results.map(async (block) => (
     block.type === "table" && block.has_children
-      ? { ...block, children: await getBlockChildren(bindings, block.id) }
+      ? { ...block, children: await getBlockChildren(bindings, block.id, requireExplicitCompleteness) }
       : block
   )));
 }
@@ -2268,12 +2271,16 @@ export async function writeBackDraftArticleContentToNotion(args: {
   async function observePilot(local: ManagedArticle, remote: NotionPage, blocks: NotionBlock[]) {
     if (!pilot || !pilotProjection) throw Error("NOTION_ARTICLE_FIXTURE_INACTIVE");
     assertPilotPage(remote, local);
-    const notionHero = pilot.projectNotionShadowHero(remote);
+    const bucket = args.bindings.BUCKET;
+    const remoteKey = pilot.canonicalNotionShadowHeroKey(remote, SITE_URL);
+    const remoteObject = remoteKey ? await bucket?.head(remoteKey) : undefined;
+    const notionHero = pilot.projectNotionShadowHero(remote,
+      remoteObject ? { siteOrigin: SITE_URL, object: remoteObject } : undefined);
     const identity = notionHero?.identity;
-    const object = identity && local.imageKey && args.bindings.BUCKET
-      ? await args.bindings.BUCKET.head(local.imageKey) : undefined;
+    const object = local.imageKey ? await bucket?.head(local.imageKey) : undefined;
     const adminHero = await pilot.projectAdminShadowHero({ ...local },
-      identity && object ? { sourceIdentity: identity, object } : undefined);
+      identity && object ? { sourceIdentity: identity, object } : undefined,
+      object ? { siteOrigin: SITE_URL, object } : undefined);
     const [notion, admin] = await Promise.all([
       pilotProjection.digestArticleEditorialValues(pilotProjection.projectNotionArticleEditorialValues(
         remote.properties ?? {}, { body: pilot.projectNotionShadowBody({ blocks, complete: true }), hero: notionHero })),
@@ -2284,7 +2291,9 @@ export async function writeBackDraftArticleContentToNotion(args: {
       throw Error("NOTION_ARTICLE_FIXTURE_PROJECTION_INCOMPLETE");
     return { notion, admin, notionHero, adminHero };
   }
-  type PilotPlan = NotionEditorialPlan & { fixtureGroups?: PilotGroup[]; fixtureTarget?: Record<string, unknown> };
+  type PilotPlan = NotionEditorialPlan & { fixtureGroups?: PilotGroup[]; fixtureTarget?: Record<string, unknown>;
+    fixturePreviousHero?: { key: string; identity: string };
+  };
 
   type Journal = {
     notion_page_id: string; article_id: number; article_updated_at: string;
@@ -2464,6 +2473,8 @@ export async function writeBackDraftArticleContentToNotion(args: {
     }
     let fixtureGroups: PilotGroup[] | undefined;
     let fixtureTarget: Record<string, unknown> | undefined;
+    let fixturePreviousHero: PilotPlan["fixturePreviousHero"];
+    let fixtureHeroReplacement = false;
     if (pilot && pilotPlanner) {
       const before = args.before;
       const agreed = baseReceipt?.agreedEditorial;
@@ -2478,10 +2489,24 @@ export async function writeBackDraftArticleContentToNotion(args: {
       if (planned.review.length || planned.toAdmin.length || !planned.toNotion.length)
         throw Error("NOTION_ARTICLE_FIXTURE_PLAN_REVIEW");
       const changed = articleEditorialScope(before, article, true);
-      if (changed.properties.some(name => name !== "Popis fotografie") ||
+      const oldHero = old.adminHero, nextHero = next.adminHero;
+      if (!oldHero || !nextHero) throw Error("NOTION_ARTICLE_FIXTURE_PROJECTION_INCOMPLETE");
+      fixtureHeroReplacement = oldHero.identity !== nextHero.identity;
+      // A Notion-hosted Files item cannot be restored by re-PATCHing its
+      // expiring object URL. Only rotate the reversible canonical URL cell.
+      if (fixtureHeroReplacement && (!nextHero.identity?.startsWith("r2-article-v1:") ||
+          oldHero.identity !== null && !oldHero.identity.startsWith("r2-article-v1:") ||
+          before.imageKey === article.imageKey))
+        throw Error("NOTION_ARTICLE_FIXTURE_HERO_IDENTITY_NOT_REVERSIBLE");
+      if (fixtureHeroReplacement && oldHero.identity !== null && before.imageKey)
+        fixturePreviousHero = { key: before.imageKey, identity: oldHero.identity };
+      const heroFields = fixtureHeroReplacement
+        ? ["Hlavný obrázok URL", "Popis fotografie", "Alt text obrázka", "Kredit fotografie", "Zdroj obrázka"]
+        : ["Popis fotografie"];
+      if (changed.properties.some(name => !heroFields.includes(name)) ||
           JSON.stringify({ ...before.seo, title: null }) !== JSON.stringify({ ...article.seo, title: null }) ||
-          !old.adminHero || !next.adminHero || old.adminHero.identity === null && planned.toNotion.some(item => item.group === "hero") ||
-          JSON.stringify({ ...old.adminHero, caption: null }) !== JSON.stringify({ ...next.adminHero, caption: null }))
+          !fixtureHeroReplacement && (oldHero.identity === null && planned.toNotion.some(item => item.group === "hero") ||
+            JSON.stringify({ ...oldHero, caption: null }) !== JSON.stringify({ ...nextHero, caption: null })))
         throw Error("NOTION_ARTICLE_FIXTURE_UNSUPPORTED_CHANGE");
       fixtureGroups = planned.toNotion.map(item => item.group as PilotGroup);
       fixtureTarget = Object.fromEntries(fixtureGroups.map(group => [group, next.admin[group]]));
@@ -2506,9 +2531,10 @@ export async function writeBackDraftArticleContentToNotion(args: {
     const scope=fixtureGroups ? {
       body: fixtureGroups.includes("body"),
       properties: [...(fixtureGroups.includes("seoTitle") ? ["SEO title"] : []),
-        ...(fixtureGroups.includes("hero") ? ["Popis fotografie"] : [])],
+        ...(fixtureGroups.includes("hero") ? ["Popis fotografie", ...(fixtureHeroReplacement
+          ? ["Hlavný obrázok URL", "Alt text obrázka", "Kredit fotografie", "Zdroj obrázka"] : [])] : [])],
     } : manifestLane?articleEditorialScope(args.before!,article,staged):undefined;
-    if(scope?.properties.includes("Hlavný obrázok URL")&&Object.hasOwn(page.properties??{},"Titulný obrázok"))scope.properties.push("Titulný obrázok");
+    if(!pilot&&scope?.properties.includes("Hlavný obrázok URL")&&Object.hasOwn(page.properties??{},"Titulný obrázok"))scope.properties.push("Titulný obrázok");
     if(scope?.properties.includes("Perex")&&!writeExcerpt)throw Error("NOTION_ARTICLE_PEREX_REVIEW_REQUIRED");
     if(staged && scope && args.before){
       const preimages = [
@@ -2541,7 +2567,9 @@ export async function writeBackDraftArticleContentToNotion(args: {
       if(!structure)throw error;
       plan=build(false);plan.structure=structure;
     }
-    if(fixtureGroups){ plan.fixtureGroups=fixtureGroups; plan.fixtureTarget=fixtureTarget; }
+    if(fixtureGroups){ plan.fixtureGroups=fixtureGroups; plan.fixtureTarget=fixtureTarget;
+      if (fixturePreviousHero) plan.fixturePreviousHero=fixturePreviousHero;
+    }
     if(scope)plan.scope=scope;
     plan.pageGuard = stableGuard(pageGuard(page))!;
     if(manifestPlan)Object.assign(plan,manifestPlan);
@@ -2616,6 +2644,12 @@ export async function writeBackDraftArticleContentToNotion(args: {
         throw Error("NOTION_ARTICLE_FIXTURE_JOURNAL_CONFLICT");
     }
   }
+  async function assertOriginalHeroPreserved() {
+    if (!pilot || !plan.fixturePreviousHero) return;
+    const { key, identity } = plan.fixturePreviousHero;
+    if (pilot.canonicalShadowHeroIdentity(key, await args.bindings.BUCKET?.head(key)) !== identity)
+      throw Error("NOTION_ARTICLE_FIXTURE_PRIOR_HERO_CHANGED");
+  }
   function normalizedManifestBlocks(blocks:NotionBlock[]):NotionBlock[]{
     if(plan.manifestCreate?.ids){
       const created=plan.manifestCreate,ids=created.ids!;
@@ -2679,7 +2713,10 @@ export async function writeBackDraftArticleContentToNotion(args: {
   // preimage immediately before each actual PATCH.
   const preflightBlocks = await getPageBlocks(args.bindings, page.id);
   verifySnapshot(preflightBlocks);
-  if (pilot) await observePilot(article, latest, preflightBlocks);
+  if (pilot) {
+    await assertOriginalHeroPreserved();
+    await observePilot(article, latest, preflightBlocks);
+  }
   const preflightById = new Map(preflightBlocks.map((block, index) => [block.id, { block, index }]));
   if (preflightById.size !== preflightBlocks.length) {
     throw new Error("NOTION_EDITORIAL_BLOCK_IDENTITY_CONFLICT");
@@ -2854,6 +2891,7 @@ export async function writeBackDraftArticleContentToNotion(args: {
     if (plan.fixtureGroups.some(group =>
       !Object.hasOwn(confirmedEqual, group) || confirmedEqual[group] !== plan.fixtureTarget?.[group]))
       throw Error("NOTION_ARTICLE_FIXTURE_READBACK_MISMATCH");
+    await assertOriginalHeroPreserved();
     pilotAgreed = { ...pilotAgreed, ...confirmedEqual };
   }
   await assertCurrentDraft();
@@ -3414,13 +3452,32 @@ type InboundEditorialFixture = Readonly<{
 async function syncInboundEditorialFixture(
   database: D1Database, bindings: NotionSyncBindings, page: NotionPage, fixture: InboundEditorialFixture,
 ): Promise<"updated" | "unchanged"> {
-  if (fixture.group !== "seoTitle") throw new Error("NOTION_ARTICLE_FIXTURE_GROUP_UNSUPPORTED");
+  if (fixture.group !== "seoTitle" && fixture.group !== "body") throw new Error("NOTION_ARTICLE_FIXTURE_GROUP_UNSUPPORTED");
   const { matchesArticleEditorialShadowPair } = await import("@/lib/notion-article-editorial-shadow");
   const { projectNotionArticleEditorialValues, projectAdminArticleEditorialValues, digestArticleEditorialValues } = await import("./article-editorial-projection.ts");
   const { planArticleEditorialSync, recheckArticleEditorialPreimages, verifyArticleEditorialReadback } =
     await import("./article-editorial-sync-plan.ts");
   const { commitVerifiedArticleEditorialReceipt } = await import("./article-editorial-receipt-cas.ts");
   const group = fixture.group;
+  const bodyProof = group === "body" ? await import("./article-editorial-shadow-media.ts") : null;
+  const readNotionValues = async (remote: NotionPage) => {
+    const properties = remote.properties ?? {};
+    if (!bodyProof) return { values: projectNotionArticleEditorialValues(properties), convertedBody: undefined };
+    const blocks = await getPageBlocks(bindings, remote.id, true);
+    const body = bodyProof.projectNotionShadowBody({ blocks, complete: true });
+    if (!body) throw new Error("NOTION_ARTICLE_FIXTURE_BODY_NOTION_UNREPRESENTABLE");
+    const convertedBody = convertBodyBlocks(blocks);
+    const projected = bodyProof.projectAdminShadowBody(convertedBody);
+    const values = projectNotionArticleEditorialValues(properties, { body });
+    const [remoteProof, convertedProof] = await Promise.all([
+      digestArticleEditorialValues(values),
+      projected ? digestArticleEditorialValues(projectAdminArticleEditorialValues({}, { body: projected })) : Promise.resolve({}),
+    ]);
+    if (!remoteProof.body || !("body" in convertedProof) || convertedProof.body !== remoteProof.body) {
+      throw new Error("NOTION_ARTICLE_FIXTURE_BODY_CONVERTER_MISMATCH");
+    }
+    return { values, convertedBody };
+  };
   const articleId = fixture.pair.articleId;
   if (page.id.replaceAll("-", "").toLowerCase() !== fixture.pair.notionPageId || !page.last_edited_time) {
     throw new Error("NOTION_ARTICLE_FIXTURE_IDENTITY_MISMATCH");
@@ -3436,6 +3493,30 @@ async function syncInboundEditorialFixture(
       pair: fixture.pair, dataSourceId: bindings.NOTION_ARTICLES_DATA_SOURCE_ID, page: remote,
       article, mapping: sharedMapping,
     })) throw new Error("NOTION_ARTICLE_FIXTURE_IDENTITY_MISMATCH");
+    if (bodyProof) {
+      // Read exact persisted structure: malformed JSON must not look like the
+      // fallback empty structure returned by the normal Admin view adapter.
+      const row = await database.prepare(`
+        SELECT intro, intro_rich_text_json, blocks_json FROM managed_articles
+        WHERE id = ?1 AND updated_at = ?2 AND status = 'draft' AND published_at IS NULL
+      `).bind(articleId, article.updatedAt).first<{ intro: string; intro_rich_text_json: string | null; blocks_json: string }>();
+      if (!row || typeof row.blocks_json !== "string" ||
+          !(row.intro_rich_text_json === null || typeof row.intro_rich_text_json === "string")) {
+        throw new Error("NOTION_ARTICLE_FIXTURE_BODY_ADMIN_UNREPRESENTABLE");
+      }
+      let body;
+      try {
+        body = bodyProof.projectAdminShadowBody({ intro: row.intro,
+          introRichText: row.intro_rich_text_json === null ? null : JSON.parse(row.intro_rich_text_json),
+          blocks: JSON.parse(row.blocks_json),
+        });
+      } catch {
+        throw new Error("NOTION_ARTICLE_FIXTURE_BODY_ADMIN_UNREPRESENTABLE");
+      }
+      if (!body) throw new Error("NOTION_ARTICLE_FIXTURE_BODY_ADMIN_UNREPRESENTABLE");
+      const observation = await digestArticleEditorialValues(projectAdminArticleEditorialValues({}, { body }));
+      return { article, observation };
+    }
     // ManagedArticle's public SEO representation intentionally folds empty
     // stored values into undefined. Read the actual scoped cell to prove a clear.
     const row = await database.prepare(`
@@ -3453,33 +3534,43 @@ async function syncInboundEditorialFixture(
     return remote;
   };
   const initialAdmin = await readAdmin(page);
-  const initialNotion = await digestArticleEditorialValues(projectNotionArticleEditorialValues(page.properties ?? {}));
+  const initialNotion = await digestArticleEditorialValues((await readNotionValues(page)).values);
   const plan = planArticleEditorialSync(initialNotion, initialAdmin.observation,
     decodeArticleSeoReceipt(mapping.content_hash).agreedEditorial ?? {}, [group]);
   if (plan.review.length || plan.toNotion.length) throw new Error("NOTION_ARTICLE_FIXTURE_REVIEW_REQUIRED");
   const currentNotion = await readSameNotion();
   const currentAdmin = await readAdmin(currentNotion);
-  const values = projectNotionArticleEditorialValues(currentNotion.properties ?? {});
+  const { values, convertedBody } = await readNotionValues(currentNotion);
   const currentNotionObservation = await digestArticleEditorialValues(values);
   const preimages = recheckArticleEditorialPreimages(plan, "toAdmin", currentNotionObservation, currentAdmin.observation);
   if (currentAdmin.article.updatedAt !== initialAdmin.article.updatedAt || preimages.stale.length ||
-      currentNotionObservation.seoTitle !== initialNotion.seoTitle)
+      currentNotionObservation[group] !== initialNotion[group])
     throw new Error("NOTION_ARTICLE_FIXTURE_PREIMAGE_CHANGED");
 
   let expectedAdminRevision = currentAdmin.article.updatedAt;
   if (preimages.toWrite.length) {
-    const value = values.seoTitle;
-    if (value !== null && typeof value !== "string") throw new Error("NOTION_ARTICLE_FIXTURE_NOTION_INCOMPLETE");
-    const updated = await updateManagedArticle(articleId, { seoTitle: value ?? "" }, SYNC_ACTOR, currentAdmin.article, {
-      status: "draft", updatedAt: currentAdmin.article.updatedAt,
-      fixtureSeoTitle: { notionPageId: page.id, contentHash: mapping.content_hash },
-    });
+    const precondition = { status: "draft" as const, updatedAt: currentAdmin.article.updatedAt };
+    const guard = { notionPageId: page.id, contentHash: mapping.content_hash };
+    let updated: ManagedArticle | null;
+    if (group === "body") {
+      const expectedDigest = preimages.toWrite[0]?.expected;
+      if (!convertedBody || typeof expectedDigest !== "string") throw new Error("NOTION_ARTICLE_FIXTURE_BODY_NOTION_UNREPRESENTABLE");
+      updated = await updateManagedArticle(articleId, convertedBody, SYNC_ACTOR, currentAdmin.article, {
+        ...precondition, fixtureBody: { ...guard, expectedDigest },
+      });
+    } else {
+      const value = values.seoTitle;
+      if (value !== null && typeof value !== "string") throw new Error("NOTION_ARTICLE_FIXTURE_NOTION_INCOMPLETE");
+      updated = await updateManagedArticle(articleId, { seoTitle: value ?? "" }, SYNC_ACTOR, currentAdmin.article, {
+        ...precondition, fixtureSeoTitle: guard,
+      });
+    }
     if (!updated) throw new Error("NOTION_ARTICLE_FIXTURE_WRITE_UNCONFIRMED");
     expectedAdminRevision = updated.updatedAt;
   }
 
   const freshNotionPage = await readSameNotion();
-  const freshNotion = await digestArticleEditorialValues(projectNotionArticleEditorialValues(freshNotionPage.properties ?? {}));
+  const freshNotion = await digestArticleEditorialValues((await readNotionValues(freshNotionPage)).values);
   const freshAdmin = await readAdmin(freshNotionPage);
   const verified = verifyArticleEditorialReadback(plan, "toAdmin", freshNotion, freshAdmin.observation);
   if (freshAdmin.article.updatedAt !== expectedAdminRevision || verified.unverified.length ||

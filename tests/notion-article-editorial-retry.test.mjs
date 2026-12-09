@@ -1106,17 +1106,33 @@ test("outbound fixture sends verified same-shape body, SEO title, and stable pho
   vmModules["@/lib/notion-article-editorial-shadow"] = articleEditorialShadow;
   vmModules["@/lib/notion-article-image-source"] = image;
   const { encodeArticleSeoReceipt, decodeArticleSeoReceipt } = vmModules["./notion-article-seo-receipt"];
-  for (const race of ["none","remote","identity","receipt","resume","unsupported"]) {
+  for (const race of ["none","remote","identity","receipt","resume","unsupported","replace","replace-empty","replace-hosted","marked","inline-manifest","remote-manifest","changed-old-object","foreign-url"]) {
     const h = setup();
     h.failSecond = false;
     const source = "e2222222-2222-4222-8222-222222222222";
     const file = "e3222222-2222-4222-8222-222222222222";
     const key = "articles/2026/16a59650-1b62-442d-aaf6-528ed34ff50c.jpg";
     const identity = "notion-file:" + file;
+    const canonical = ["replace","replace-empty","changed-old-object","foreign-url"].includes(race);
+    const replacing = canonical || race === "replace-hosted";
+    const nextKey = "articles/2026/16a59650-1b62-442d-aaf6-528ed34ff50d.png";
+    const stableOld = { key, version:"old-version", etag:"old-etag", size:384,httpMetadata:{contentType:"image/jpeg"} };
+    const stableNext = { key:nextKey,version:"new-version",etag:"new-etag",size:561,httpMetadata:{contentType:"image/png"} };
+    let oldReads = 0;
+    const mediaWrites = [];
     const notionSourceHash = Buffer.from(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(identity))).toString("hex");
     const object = { key, customMetadata:{ source:"notion-sync", notionSourceHash } };
     h.bindings.NOTION_ARTICLES_DATA_SOURCE_ID = source;
-    h.bindings.BUCKET = { head: async lookup => lookup === key ? object : null };
+    h.bindings.BUCKET = {
+      head: async lookup => {
+        if (lookup === nextKey && replacing) return { ...stableNext };
+        if (lookup !== key) return null;
+        oldReads++;
+        return canonical ? { ...stableOld, ...(race === "changed-old-object" && oldReads > 4 ? {version:"different"} : {}) } : object;
+      },
+      put: async key => {mediaWrites.push(["put",key]); throw Error("Unexpected R2 write");},
+      delete: async key => {mediaWrites.push(["delete",key]); throw Error("Unexpected R2 delete");},
+    };
     h.notion.parent = { type:"data_source_id",data_source_id:source };
     const props = h.notion.properties;
     for (const [name, type] of [
@@ -1130,8 +1146,14 @@ test("outbound fixture sends verified same-shape body, SEO title, and stable pho
       "Popis fotografie":{ type:"rich_text",rich_text:rich("Pôvodný popis.") },
       "Kredit fotografie":{ type:"rich_text",rich_text:[] },
     });
+    if (canonical) {
+      props["Titulný obrázok"].files = [];
+      props["Hlavný obrázok URL"].url = race === "replace-empty" ? null :
+        (race === "foreign-url" ? "https://example.com" : "https://psipedia.sk") + "/media/" + key;
+    }
     const before = {
-      ...h.article, publishedAt:null, updatedAt:"rev-before", image:"/media/" + key, imageKey:key,
+      ...h.article, publishedAt:null, updatedAt:"rev-before",
+      image:race === "replace-empty" ? null : "/media/" + key, imageKey:race === "replace-empty" ? null : key,
       imageCaption:"Pôvodný popis.", imageAlt:null, imageCredit:null, imageCreditUrl:null,
       blocks:[{id:"heading-a",type:"h2",text:"Prvá kapitola"},{id:"paragraph-a",type:"text",content:"Obsah prvej kapitoly."},{id:"heading-b",type:"h2",text:"Druhá kapitola"}],
       seo:{...h.article.seo,title:"Old SEO"},
@@ -1139,10 +1161,19 @@ test("outbound fixture sends verified same-shape body, SEO title, and stable pho
     const after = {...before, updatedAt:"rev-after", imageCaption:"Upravený popis.", seo:{...before.seo,title:"Nový SEO"},
       blocks:before.blocks.map(block => block.id === "paragraph-a" ? {...block,content:"Nový obsah."} : block),
     };
+    if (replacing) Object.assign(after, {
+      image:"/media/" + nextKey, imageKey:nextKey, imageAlt:"Nová fotografia.",
+      imageCredit:"Fotografka",imageCreditUrl:"https://example.com/licencia",
+    });
     vmModules["@/lib/article-store"] = { getManagedArticleById: async () => structuredClone(after) };
     const body = media.projectAdminShadowBody(before);
-    const hero = await media.projectAdminShadowHero(before,{ sourceIdentity:identity,object });
+    const hero = await media.projectAdminShadowHero(before, canonical ? undefined : { sourceIdentity:identity,object },
+      canonical ? {siteOrigin:"https://psipedia.sk",object:stableOld} : undefined);
     const agreed = await projection.digestArticleEditorialValues(projection.projectAdminArticleEditorialValues(before,{body,hero}));
+    if (race === "remote-manifest") h.blocks.push(
+      node("manifest-heading","heading_2","Psipedia bloky"),
+      node("manifest-json","code","{}"),
+    );
     const calculate = await loadWriter(h,vmModules,"notionArticlePageContentHash");
     const hash = await calculate(h.notion,h.blocks,after,decodeArticleSeoReceipt(encodeArticleSeoReceipt("0".repeat(64),h.notion)).seo);
     const receipt = encodeArticleSeoReceipt(hash,h.notion,undefined,undefined,agreed);
@@ -1171,7 +1202,9 @@ test("outbound fixture sends verified same-shape body, SEO title, and stable pho
         const updated = JSON.parse(options.body).properties;
         const result = await platform(endpoint,options);
         for (const name of Object.keys(updated)) {
-          if (name === "SEO title" || name === "Popis fotografie" || name === "Psipedia ID") h.notion.properties[name].type="rich_text";
+          if (["SEO title","Popis fotografie","Psipedia ID","Alt text obrázka","Kredit fotografie"].includes(name))
+            h.notion.properties[name].type="rich_text";
+          if (["Hlavný obrázok URL","Zdroj obrázka"].includes(name)) h.notion.properties[name].type="url";
         }
         return result;
       }
@@ -1179,6 +1212,12 @@ test("outbound fixture sends verified same-shape body, SEO title, and stable pho
     };
     if (race === "remote") h.blocks[2].paragraph.rich_text=rich("Nezávislá úprava.");
     if (race === "unsupported") after.blocks.push({ id:"native-new",type:"h3",text:"Nová kapitola" });
+    if (race === "marked") after.blocks[1].richText={type:"doc",version:1,content:[{
+      type:"paragraph",content:[{type:"text",text:after.blocks[1].content,marks:[{type:"bold"}]}],
+    }]};
+    if (race === "inline-manifest") after.blocks.push({
+      id:"native-promo",type:"psipedia-promo",promoKey:"veterinari",variant:"auto",
+    });
     if (race === "resume") h.failFinalReceipt = true;
     const writer = await loadWriter(h,vmModules);
     const run = () => writer({ database:db,bindings:h.bindings,article:after,before,
@@ -1190,25 +1229,52 @@ test("outbound fixture sends verified same-shape body, SEO title, and stable pho
       h.failFinalReceipt = false;
       work = run();
     }
-    if (race === "none" || race === "resume") {
+    if (["none","resume","replace","replace-empty"].includes(race)) {
       assert.equal((await work).updated,true);
       assert.equal(h.blocks[2].paragraph.rich_text[0].plain_text,"Nový obsah.");
       assert.equal(props["SEO title"].rich_text[0].plain_text,"Nový SEO");
       assert.equal(props["Popis fotografie"].rich_text[0].plain_text,"Upravený popis.");
-      assert.equal(props["Titulný obrázok"].files[0].id,file);
+      if (replacing) {
+        assert.equal(props["Hlavný obrázok URL"].url,"https://psipedia.sk/media/" + nextKey);
+        assert.equal(props["Titulný obrázok"].files.length,0);
+        assert.equal(props["Alt text obrázka"].rich_text[0].plain_text,"Nová fotografia.");
+        assert.equal(props["Kredit fotografie"].rich_text[0].plain_text,"Fotografka");
+        assert.equal(props["Zdroj obrázka"].url,"https://example.com/licencia");
+        if (race === "replace") {
+          assert.ok(oldReads >= 4);
+          assert.deepEqual(await h.bindings.BUCKET.head(key),stableOld);
+        }
+      } else assert.equal(props["Titulný obrázok"].files[0].id,file);
       assert.equal(props["Dátum publikácie"].date,null);
       assert.equal(props["URL Psipedia"].url,null);
       const next = decodeArticleSeoReceipt(sqlite.prepare("SELECT content_hash FROM article_notion_sync").get().content_hash);
       for (const group of ["body","hero","seoTitle"]) assert.notEqual(next.agreedEditorial[group],agreed[group]);
       assert.equal(sqlite.prepare("SELECT count(*) AS count FROM article_notion_editorial_outbox").get().count,0);
     } else {
-      await assert.rejects(work, race === "remote" ? /CONFLICT/ : race === "identity" ? /FIXTURE_PAIR_MISMATCH/ : race === "unsupported" ? /UNSUPPORTED_BLOCK_INSERT_DELETE/ : /MAPPING_CONFLICT/);
+      const expected = {
+        remote:/CONFLICT/, identity:/FIXTURE_PAIR_MISMATCH/, unsupported:/UNSUPPORTED_BLOCK_INSERT_DELETE/,
+        receipt:/MAPPING_CONFLICT/, "replace-hosted":/HERO_IDENTITY_NOT_REVERSIBLE/,
+        marked:/PROJECTION_INCOMPLETE/, "inline-manifest":/PROJECTION_INCOMPLETE/,
+        "remote-manifest":/PROJECTION_INCOMPLETE/,
+        "foreign-url":/PROJECTION_INCOMPLETE/, "changed-old-object":/PRIOR_HERO_CHANGED/,
+      };
+      await assert.rejects(work,expected[race],race);
       assert.equal(sqlite.prepare("SELECT content_hash FROM article_notion_sync").get().content_hash,receipt);
-      if (race !== "receipt") assert.equal(h.calls.some(([verb]) => verb==="PATCH"),false);
+      if (race !== "receipt" && race !== "changed-old-object") assert.equal(h.calls.some(([verb]) => verb==="PATCH"),false,race);
       else {
         assert.equal(sqlite.prepare("SELECT count(*) AS count FROM article_notion_editorial_outbox").get().count,1);
         assert.notEqual(props["Sync stav"]?.select?.name,"Synchronizované");
+        if (race === "changed-old-object") {
+          const journal = JSON.parse(sqlite.prepare("SELECT operations_json FROM article_notion_editorial_outbox").get().operations_json);
+          assert.equal(journal.propertyBefore["Hlavný obrázok URL"], "https://psipedia.sk/media/" + key);
+          assert.ok(!Object.hasOwn(journal.properties,"Titulný obrázok"));
+        }
       }
+    }
+    assert.deepEqual(mediaWrites,[],race);
+    if (race === "replace-hosted") {
+      assert.equal(props["Titulný obrázok"].files[0].id,file);
+      assert.equal(props["Hlavný obrázok URL"].url,null);
     }
     sqlite.close();
   }

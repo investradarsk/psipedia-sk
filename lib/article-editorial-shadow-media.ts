@@ -120,16 +120,47 @@ function asNullable(value: unknown, limit: number) {
   return text(value) && value.length <= limit ? value : undefined;
 }
 
-export function projectNotionShadowHero(page: { properties?: Row }): VerifiedEditorialMedia | undefined {
+const canonicalHeroKey = /^articles\/\d{4}\/[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}\.(?:jpe?g|png|webp|avif|gif)$/;
+type CanonicalHeroObject = {
+  key: string; version: string; etag: string; size: number; httpMetadata?: { contentType?: string };
+};
+export type CanonicalShadowHero = { siteOrigin: string; object: CanonicalHeroObject };
+
+/** No redirects, transforms, aliases, controls, query strings, or arbitrary remote asset addresses. */
+export function canonicalNotionShadowHeroKey(page: { properties?: Row }, siteOrigin: string) {
+  const prop = page.properties ?? {};
+  const files = field(prop, "Titulný obrázok", "files")?.files;
+  const url = field(prop, "Hlavný obrázok URL", "url")?.url;
+  const prefix = siteOrigin + "/media/";
+  if (!Array.isArray(files) || files.length !== 0 || typeof url !== "string" || !url.startsWith(prefix)) return;
+  const key = url.slice(prefix.length);
+  return canonicalHeroKey.test(key) ? key : undefined;
+}
+
+export function canonicalShadowHeroIdentity(key: unknown, object: CanonicalHeroObject | null | undefined) {
+  if (typeof key !== "string" || !canonicalHeroKey.test(key) ||
+      object?.key !== key || !Number.isSafeInteger(object.size) || object.size <= 0 ||
+      !object.version?.trim() || !object.etag?.trim()) return;
+  const suffix = key.slice(key.lastIndexOf(".") + 1);
+  if (object.httpMetadata?.contentType !== "image/" + (suffix === "jpg" ? "jpeg" : suffix)) return;
+  // This is a pointer to the exact R2 object version, not equality of two
+  // unrelated URLs or equality of reencoded/transformed image bytes.
+  return "r2-article-v1:" + JSON.stringify([key, object.version, object.etag]);
+}
+
+export function projectNotionShadowHero(page: { properties?: Row }, canonical?: CanonicalShadowHero): VerifiedEditorialMedia | undefined {
   const props = page.properties;
   if (!props) return;
   const url = field(props, "Hlavný obrázok URL", "url")?.url;
   const files = field(props, "Titulný obrázok", "files")?.files;
-  // URL imports, multiple assets, missing properties and external files cannot
-  // prove the same versioned asset after conversion to owned R2.
-  if (url !== null || !Array.isArray(files) || files.length > 1) return;
+  if (!Array.isArray(files) || files.length > 1) return;
   let identity: string | null = null;
-  if (files.length === 1) {
+  if (url !== null) {
+    if (!canonical) return;
+    const verified = canonicalShadowHeroIdentity(canonicalNotionShadowHeroKey(page, canonical.siteOrigin), canonical.object);
+    if (!verified) return;
+    identity = verified;
+  } else if (files.length === 1) {
     const file = record(files[0]);
     if (file?.type !== "file" || typeof file.id !== "string" ||
         !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(file.id) ||
@@ -154,7 +185,7 @@ export type ShadowHeroProvenance = {
   object: { key: string; customMetadata?: Record<string, string> };
 };
 
-export async function projectAdminShadowHero(article: Row, evidence?: ShadowHeroProvenance): Promise<VerifiedEditorialMedia | undefined> {
+export async function projectAdminShadowHero(article: Row, evidence?: ShadowHeroProvenance, canonical?: CanonicalShadowHero): Promise<VerifiedEditorialMedia | undefined> {
   const alt = asNullable(article.imageAlt,250), caption = asNullable(article.imageCaption,600);
   const credit = asNullable(article.imageCredit,240), creditUrl = article.imageCreditUrl;
   if (alt === undefined || caption === undefined || credit === undefined || !(creditUrl === null || https(creditUrl))) return;
@@ -162,16 +193,19 @@ export async function projectAdminShadowHero(article: Row, evidence?: ShadowHero
   let identity: string | null = null;
   if (!(article.image === null && article.imageKey === null)) {
     const key = article.imageKey;
-    if (!evidence || typeof key !== "string" ||
-        !/^articles\/\d{4}\/[a-f0-9-]{36}\.[a-z0-9]+$/i.test(key) ||
-        article.image !== "/media/" + key || evidence.object.key !== key ||
-        !/^notion-file:[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(evidence.sourceIdentity)) return;
-    const metadata = evidence.object.customMetadata;
-    if (metadata?.source !== "notion-sync") return;
-    const bytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(evidence.sourceIdentity));
-    const hash = Array.from(new Uint8Array(bytes), x => x.toString(16).padStart(2,"0")).join("");
-    if (metadata.notionSourceHash !== hash) return;
-    identity = evidence.sourceIdentity;
+    if (typeof key !== "string" || article.image !== "/media/" + key) return;
+    if (/^articles\/\d{4}\/[a-f0-9-]{36}\.[a-z0-9]+$/i.test(key) &&
+        evidence?.object.key === key && evidence.object.customMetadata?.source === "notion-sync" &&
+        /^notion-file:[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(evidence.sourceIdentity)) {
+      const bytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(evidence.sourceIdentity));
+      const hash = Array.from(new Uint8Array(bytes), x => x.toString(16).padStart(2,"0")).join("");
+      if (evidence.object.customMetadata.notionSourceHash === hash) identity = evidence.sourceIdentity;
+    }
+    if (identity === null) {
+      const verified = canonicalShadowHeroIdentity(key, canonical?.object);
+      if (!verified) return;
+      identity = verified;
+    }
   }
   return { identity, alt, caption, credit, creditUrl: https(creditUrl) ? creditUrl : null };
 }

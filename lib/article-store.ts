@@ -577,6 +577,18 @@ async function relatedTargetQaIssues(
 
 function normalizeArticleSeoTitle(value?: string) { return value?.trim().slice(0, 180) ?? ""; }
 
+function normalizeManagedArticleIntro(payload: ManagedArticleInput) {
+  const supplied = normalizeEditorialRichText(payload.introRichText);
+  const intro = payload.intro?.trim() || editorialRichTextPlainText(supplied);
+  return { intro, introRichText: supplied ?? legacyRichTextToDocument(intro) };
+}
+
+function normalizeManagedArticleBlocks(payload: ManagedArticleInput) {
+  return publicArticleBlocks(normalizeArticleBlocks(payload.blocks ?? legacyArticleBlocks(payload.sections ?? [], payload.sources ?? [])), {
+    hasImageCredit: hasCompletePublicPhotoCredit(payload.imageCredit, payload.imageCreditUrl),
+  });
+}
+
 async function normalizeInput(
   payload: ManagedArticleInput,
   database: D1Database,
@@ -587,9 +599,8 @@ async function normalizeInput(
   const title = payload.title?.trim() ?? "";
   const slug = slugifyArticleTitle(payload.slug?.trim() || title);
   const excerpt = payload.excerpt?.trim() ?? "";
-  const suppliedIntroRichText = normalizeEditorialRichText(payload.introRichText);
   const suppliedTakeawayRichText = normalizeEditorialRichText(payload.takeawayRichText);
-  const intro = payload.intro?.trim() || editorialRichTextPlainText(suppliedIntroRichText);
+  const { intro, introRichText } = normalizeManagedArticleIntro(payload);
   const takeaway = payload.takeaway?.trim() || editorialRichTextPlainText(suppliedTakeawayRichText);
   let authorSelection: { authorProfileId: number | null; author: string };
 
@@ -611,14 +622,11 @@ async function normalizeInput(
   }
 
   const author = authorSelection.author;
-  const introRichText = suppliedIntroRichText ?? legacyRichTextToDocument(intro);
   const takeawayRichText = suppliedTakeawayRichText ?? legacyRichTextToDocument(takeaway);
   const status: ArticleStatus = payload.status === "published" ? "published" : payload.status === "scheduled" ? "scheduled" : "draft";
   // On any canonical Admin/Notion write, keep D1 free of Notion-only prose.
   // Photo credits are retained until a complete public attribution exists.
-  const canonicalBlocks = publicArticleBlocks(normalizeArticleBlocks(payload.blocks ?? legacyArticleBlocks(payload.sections ?? [], payload.sources ?? [])), {
-    hasImageCredit: hasCompletePublicPhotoCredit(payload.imageCredit, payload.imageCreditUrl),
-  });
+  const canonicalBlocks = normalizeManagedArticleBlocks(payload);
   const staticQaIssues = assessArticleContentQa({ ...payload, blocks: canonicalBlocks });
   const portalSection: ArticlePortalSection = payload.portalSection && isArticlePortalSection(payload.portalSection)
     ? payload.portalSection
@@ -1368,19 +1376,55 @@ async function updateManagedArticleFixtureSeoTitle(
   if (title !== value || existing.id !== id || existing.status !== "draft" || existing.publishedAt !== null)
     throw new ArticleUpdateConflictError();
   const updatedAt = new Date(Math.max(Date.now(), Date.parse(guard.updatedAt) + 1)).toISOString();
+  await writeGuardedFixtureArticle(database, id, editor, guard, updatedAt, "seo_title = ?7", [title]);
+  return { ...existing, updatedAt, updatedBy: editor, seo: { ...existing.seo, title } };
+}
+
+async function writeGuardedFixtureArticle(
+  database: D1Database, id: number, editor: string,
+  guard: { updatedAt: string; notionPageId: string; contentHash: string },
+  updatedAt: string,
+  set: "seo_title = ?7" | "intro = ?7, intro_rich_text_json = ?8, blocks_json = ?9",
+  values: readonly string[],
+) {
   const result = await database.prepare(`
-    UPDATE managed_articles SET seo_title = ?1, updated_at = ?2, updated_by = ?3
-    WHERE id = ?4 AND updated_at = ?5 AND status = 'draft' AND published_at IS NULL
+    UPDATE managed_articles SET ${set}, updated_at = ?1, updated_by = ?2
+    WHERE id = ?3 AND updated_at = ?4 AND status = 'draft' AND published_at IS NULL
       AND EXISTS (
         SELECT 1 FROM article_notion_sync
-        WHERE article_id = ?4 AND notion_page_id = ?6 AND content_hash = ?7
+        WHERE article_id = ?3 AND notion_page_id = ?5 AND content_hash = ?6
       )
       AND NOT EXISTS (
-        SELECT 1 FROM article_notion_editorial_outbox WHERE article_id = ?4 OR notion_page_id = ?6
+        SELECT 1 FROM article_notion_editorial_outbox WHERE article_id = ?3 OR notion_page_id = ?5
       )
-  `).bind(title, updatedAt, editor, id, guard.updatedAt, guard.notionPageId, guard.contentHash).run();
+  `).bind(updatedAt, editor, id, guard.updatedAt, guard.notionPageId, guard.contentHash, ...values).run();
   if (!result.success || result.meta.changes !== 1) throw new ArticleUpdateConflictError();
-  return { ...existing, updatedAt, updatedBy: editor, seo: { ...existing.seo, title } };
+}
+
+async function updateManagedArticleFixtureBody(
+  database: D1Database, id: number, payload: ManagedArticleInput, editor: string,
+  guard: { updatedAt: string; notionPageId: string; contentHash: string; expectedDigest: string },
+  existing: ManagedArticle,
+) {
+  if (existing.id !== id || existing.status !== "draft" || existing.publishedAt !== null ||
+      typeof payload.intro !== "string" || !Object.hasOwn(payload, "introRichText") ||
+      !Array.isArray(payload.blocks) || Object.keys(payload).length !== 3) throw new ArticleUpdateConflictError();
+  const { projectAdminShadowBody } = await import("./article-editorial-shadow-media.ts");
+  const { digestArticleEditorialValues, projectAdminArticleEditorialValues } = await import("./article-editorial-projection.ts");
+  const { intro, introRichText } = normalizeManagedArticleIntro(payload);
+  const blocks = normalizeManagedArticleBlocks({ ...payload,
+    imageCredit: existing.imageCredit, imageCreditUrl: existing.imageCreditUrl,
+  });
+  const candidate = { intro, introRichText, blocks };
+  const body = projectAdminShadowBody(candidate);
+  const projected = body ? await digestArticleEditorialValues(projectAdminArticleEditorialValues({}, { body })) : {};
+  if (!projected.body || projected.body !== guard.expectedDigest)
+    throw new Error("NOTION_ARTICLE_FIXTURE_BODY_STORAGE_UNREPRESENTABLE");
+  const updatedAt = new Date(Math.max(Date.now(), Date.parse(guard.updatedAt) + 1)).toISOString();
+  await writeGuardedFixtureArticle(database, id, editor, guard, updatedAt,
+    "intro = ?7, intro_rich_text_json = ?8, blocks_json = ?9",
+    [intro, JSON.stringify(introRichText), JSON.stringify(blocks)]);
+  return { ...existing, ...candidate, updatedAt, updatedBy: editor };
 }
 
 export async function updateManagedArticle(
@@ -1394,12 +1438,20 @@ export async function updateManagedArticle(
     allowPastDueScheduledContentEdit?: boolean;
     keepEmptyContentUpdatedAt?: boolean;
     fixtureSeoTitle?: { notionPageId: string; contentHash: string };
+    fixtureBody?: { notionPageId: string; contentHash: string; expectedDigest: string };
   },
 ) {
   const database = requireD1Binding();
   await ensureArticleStore(database);
   const existing = existingArticle ?? await getManagedArticleById(id);
   if (!existing) return null;
+  if (schedulingPrecondition?.fixtureBody) {
+    if (schedulingPrecondition.status !== "draft" || schedulingPrecondition.fixtureSeoTitle)
+      throw new ArticleUpdateConflictError();
+    return updateManagedArticleFixtureBody(database, id, payload, editorEmail, {
+      updatedAt: schedulingPrecondition.updatedAt, ...schedulingPrecondition.fixtureBody,
+    }, existing);
+  }
   if (schedulingPrecondition?.fixtureSeoTitle) {
     if (schedulingPrecondition.status !== "draft" || typeof payload.seoTitle !== "string" ||
         Object.keys(payload).length !== 1) throw new ArticleUpdateConflictError();
