@@ -49,6 +49,7 @@ type Tombstone = {
   state:"PENDING_NOTION"|"ERROR_NOTION"|"READY_LOCAL"|"COMPLETE"; error_code:string|null;
 };
 export type LifecycleBindings = NotionSyncBindings & {
+  NOTION_ARTICLE_SYNC_ENABLED?:string;
   NOTION_PROFILE_V4_ENABLED?:string;
   NOTION_BREEDS_DATA_SOURCE_ID?:string;
   NOTION_BREEDS_WORK_DATA_SOURCE_ID?:string;
