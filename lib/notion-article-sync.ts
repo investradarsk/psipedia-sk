@@ -159,7 +159,12 @@ function articleEditorialScope(before:ManagedArticle,after:ManagedArticle,staged
     ["Kredit fotografie",before.imageCredit??"",after.imageCredit??""],
     ["Zdroj obrázka",before.imageCreditUrl??"",after.imageCreditUrl??""],
   ];
-  if(staged)fields.push(["Témy článku",articleTopicNames(before),articleTopicNames(after)]);
+  if(staged)fields.push(
+    ["Témy článku",articleTopicNames(before),articleTopicNames(after)],
+    ["Popis fotografie", before.imageCaption ?? "", after.imageCaption ?? ""],
+    ["Dátum poslednej aktualizácie", before.contentUpdatedAt?.slice(0, 10) ?? "", after.contentUpdatedAt?.slice(0, 10) ?? ""],
+    ["Zobraziť aktualizáciu", Boolean(before.showUpdated), Boolean(after.showUpdated)],
+  );
   const changed=(a:unknown,b:unknown)=>JSON.stringify(a)!==JSON.stringify(b);
   return {properties:fields.filter(([,a,b])=>changed(a,b)).map(([name])=>name),
     body:changed([before.intro,before.introRichText,before.blocks],[after.intro,after.introRichText,after.blocks])};
@@ -2289,6 +2294,11 @@ export async function writeBackDraftArticleContentToNotion(args: {
     ogDescription: article.seo?.ogDescription ?? "",
     image: mirroredHero,
     imageAlt: article.imageAlt ?? "",
+    ...(staged ? {
+      imageCaption: article.imageCaption ?? null,
+      contentUpdatedAt: article.contentUpdatedAt ?? null,
+      showUpdated: Boolean(article.showUpdated),
+    } : {}),
     imageCredit: article.imageCredit ?? "",
     imageCreditUrl: article.imageCreditUrl ?? "",
   };
@@ -2396,6 +2406,18 @@ export async function writeBackDraftArticleContentToNotion(args: {
     const scope=manifestLane?articleEditorialScope(args.before!,article,staged):undefined;
     if(scope?.properties.includes("Hlavný obrázok URL")&&Object.hasOwn(page.properties??{},"Titulný obrázok"))scope.properties.push("Titulný obrázok");
     if(scope?.properties.includes("Perex")&&!writeExcerpt)throw Error("NOTION_ARTICLE_PEREX_REVIEW_REQUIRED");
+    if(staged && scope && args.before){
+      const preimages = [
+        ["Popis fotografie", "rich_text", args.before.imageCaption ?? "", article.imageCaption ?? ""],
+        ["Dátum poslednej aktualizácie", "date", args.before.contentUpdatedAt?.slice(0, 10) ?? "", article.contentUpdatedAt?.slice(0, 10) ?? ""],
+        ["Zobraziť aktualizáciu", "checkbox", String(Boolean(args.before.showUpdated)), String(Boolean(article.showUpdated))],
+      ] as const;
+      for(const [name,type,beforeValue,afterValue] of preimages){
+        if(!scope.properties.includes(name))continue;
+        const actual=notionEditorialPropertyText(page.properties?.[name],type);
+        if(actual!==beforeValue&&actual!==afterValue)throw Error("NOTION_ARTICLE_METADATA_CONFLICT");
+      }
+    }
     if(scope?.properties.includes("Témy článku")){
       const remote=notionTopicNames(page),before=articleTopicNames(args.before!),after=articleTopicNames(article);
       if(remote===undefined||(JSON.stringify(remote)!==JSON.stringify(before)&&JSON.stringify(remote)!==JSON.stringify(after)))throw Error("NOTION_ARTICLE_TOPIC_CONFLICT");
@@ -2562,7 +2584,8 @@ export async function writeBackDraftArticleContentToNotion(args: {
   }
   const fields: Record<string, unknown> = {};
   for (const [name, expected] of Object.entries(plan.propertyAfter)) {
-    const type = name === "Titulný obrázok" ? "files" : name === "Témy článku" ? "multi_select" : name === "Názov" ? "title" : name === "Hlavný obrázok URL" ||
+    const type = name === "Dátum poslednej aktualizácie" ? "date" : name === "Zobraziť aktualizáciu" ? "checkbox"
+      : name === "Titulný obrázok" ? "files" : name === "Témy článku" ? "multi_select" : name === "Názov" ? "title" : name === "Hlavný obrázok URL" ||
       name === "Zdroj obrázka" ? "url" : "rich_text";
     if (!Object.hasOwn(latest.properties ?? {}, name)) throw new Error("NOTION_SCHEMA_CHANGED");
     const value = notionEditorialPropertyText(latest.properties?.[name], type);
