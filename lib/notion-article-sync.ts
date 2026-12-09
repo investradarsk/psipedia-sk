@@ -2270,12 +2270,25 @@ export async function writeBackDraftArticleContentToNotion(args: {
     ...(groups?.includes("ogImage") ? ["ogImageUrl" as const] : []),
     ...(groups?.includes("canonicalOverride") ? ["canonicalUrl" as const] : []),
   ];
-  type PilotGroup = typeof pilotSeoFields[number] | "body" | "hero" | "title" | "excerpt" | "socialCaption" | "updatedLabel" | "takeaway" | "topics" | "canonicalOverride" | "ogImage" | "author";
+  type PilotGroup = typeof pilotSeoFields[number] | "body" | "hero" | "title" | "excerpt" | "socialCaption" | "updatedLabel" | "takeaway" | "topics" | "canonicalOverride" | "ogImage" | "author" | "relatedBreeds";
   const takeawayProperty = "To najdôležitejšie";
   const topicsProperty = "Témy článku";
   const topicFixture = pilot && args.before && JSON.stringify(args.before.topics) !== JSON.stringify(article.topics)
     ? await import("@/lib/article-editorial-fixture-topic-witness") : null;
   type TopicWitness = import("@/lib/article-editorial-fixture-topic-witness").EditorialTopicWitness;
+  const breedFixture = pilot && args.before &&
+    JSON.stringify([...args.before.relatedBreedIds ?? []].sort()) !== JSON.stringify([...article.relatedBreedIds ?? []].sort())
+    ? await import("./article-editorial-fixture-breeds.ts") : null;
+  const breedRelationProperty = "Prepojené plemená";
+  const breedFixtureSource = args.bindings.NOTION_BREEDS_WORK_DATA_SOURCE_ID;
+  async function readAdminBreeds(local: ManagedArticle, verifyAssignments = false) {
+    if (!breedFixture) return;
+    const ids = breedFixture.readEditorialAdminBreedIds(local.relatedBreedIds);
+    if (!ids) return;
+    if (verifyAssignments && JSON.stringify(ids) !== JSON.stringify(
+        await breedFixture.readEditorialBreedAssignments(args.database, local.id))) return;
+    return breedFixture.proveEditorialBreedLinks(args.database, breedFixtureSource, { adminIds:ids });
+  }
   const authorFixture = pilot && args.before &&
     (args.before.author !== article.author || args.before.authorProfileId !== article.authorProfileId)
     ? await import("@/lib/article-editorial-fixture-author.ts") : null;
@@ -2293,6 +2306,7 @@ export async function writeBackDraftArticleContentToNotion(args: {
     : undefined;
   const pilotGroups: PilotGroup[] = ["body", "seoTitle", "hero"];
   if (pilot && args.before) {
+    if (breedFixture) pilotGroups.push("relatedBreeds");
     if (authorFixture) pilotGroups.push("author");
     if (ogFixture) pilotGroups.push("ogImage");
     if (topicFixture) pilotGroups.push("topics");
@@ -2358,6 +2372,10 @@ export async function writeBackDraftArticleContentToNotion(args: {
         object ? { siteOrigin: SITE_URL, object } : undefined);
     const notionOg = ogFixture && bucket ? await ogFixture.readNotionArticleOgPointer(remote, bucket) : undefined;
     const adminOg = await readAdminOg(local);
+    const notionBreedIds = breedFixture?.readEditorialNotionBreedIds(remote.properties?.[breedRelationProperty]);
+    const notionBreeds = notionBreedIds && await breedFixture?.proveEditorialBreedLinks(args.database,
+      breedFixtureSource, { notionIds:notionBreedIds });
+    const adminBreeds = await readAdminBreeds(local, local.updatedAt === article.updatedAt);
     const notionAuthor = authorFixture
       ? await authorFixture.proveEditorialAuthor(args.database, authorFixture.readNotionEditorialAuthor(remote.properties ?? {}))
       : undefined;
@@ -2366,11 +2384,13 @@ export async function writeBackDraftArticleContentToNotion(args: {
       pilotProjection.digestArticleEditorialValues({
         ...pilotProjection.projectNotionArticleEditorialValues(remote.properties ?? {},
           { body: pilot.projectNotionShadowBody({ blocks, complete: true }), hero: notionHero, ogImage: notionOg }),
+        ...(notionBreeds ? { relatedBreeds:notionBreeds } : {}),
         ...(notionAuthor ? { author:notionAuthor } : {}),
       }),
       pilotProjection.digestArticleEditorialValues({
         ...pilotProjection.projectAdminArticleEditorialValues({ ...local },
           { body: pilot.projectAdminShadowBody({ ...local }), hero: adminHero, ogImage: adminOg, storedAdminScalars: true }),
+        ...(adminBreeds ? { relatedBreeds:adminBreeds } : {}),
         ...(adminAuthor ? { author:adminAuthor } : {}),
       }),
     ]);
@@ -2448,6 +2468,7 @@ export async function writeBackDraftArticleContentToNotion(args: {
     }
   }
   const outgoingOg = await readAdminOg(article);
+  const outgoingBreeds = await readAdminBreeds(article, true);
   const outgoingAuthor = await readAdminAuthor(article);
   const editorProjection = {
     id: article.id, status: article.status, slug: article.slug, title: article.title,
@@ -2455,6 +2476,7 @@ export async function writeBackDraftArticleContentToNotion(args: {
     blocks: article.blocks ?? [],
     seoTitle: article.seo?.title ?? "",
     ...(pilotGroups.includes("canonicalOverride") ? { canonicalUrl: article.seo?.canonicalUrl ?? null } : {}),
+    ...(outgoingBreeds ? { fixtureBreedPages:outgoingBreeds.map(item => item.pageId) } : {}),
     ...(outgoingAuthor ? { fixtureAuthor:outgoingAuthor } : {}),
     ...(outgoingOg !== undefined ? { ogImageUrl: outgoingOg?.url ?? null } : {}),
     metaDescription: article.seo?.description ?? "",
@@ -2599,6 +2621,7 @@ export async function writeBackDraftArticleContentToNotion(args: {
         ? ["Hlavný obrázok URL", "Popis fotografie", "Alt text obrázka", "Kredit fotografie", "Zdroj obrázka"]
         : ["Popis fotografie"];
       const permittedProperties = new Set(heroFields);
+      if (planned.toNotion.some(item => item.group === "relatedBreeds")) permittedProperties.add(breedRelationProperty);
       if (planned.toNotion.some(item => item.group === "author")) for (const name of authorProperties) permittedProperties.add(name);
       if (planned.toNotion.some(item => item.group === "title")) permittedProperties.add("Názov");
       if (planned.toNotion.some(item => item.group === "excerpt")) permittedProperties.add("Perex");
@@ -2655,6 +2678,7 @@ export async function writeBackDraftArticleContentToNotion(args: {
         ...(fixtureGroups.includes("takeaway") ? [takeawayProperty] : []),
         ...(fixtureGroups.includes("topics") ? [topicsProperty] : []),
         ...(fixtureGroups.includes("author") ? authorProperties : []),
+        ...(fixtureGroups.includes("relatedBreeds") ? [breedRelationProperty] : []),
         ...(fixtureGroups.includes("updatedLabel")
           ? [ARTICLE_NOTION_METADATA.contentUpdatedAt, ARTICLE_NOTION_METADATA.showUpdated] : []),
         ...(fixtureGroups.includes("hero") ? ["Popis fotografie", ...(fixtureHeroReplacement
@@ -2854,6 +2878,11 @@ export async function writeBackDraftArticleContentToNotion(args: {
   if (pilot) {
     await assertOriginalHeroPreserved();
     const proof = await observePilot(article, latest, preflightBlocks);
+    if (plan.fixtureGroups?.includes("relatedBreeds")) {
+      const target = plan.fixtureTarget?.relatedBreeds, agreed = baseReceipt?.agreedEditorial?.relatedBreeds;
+      if (proof.admin.relatedBreeds !== target || (proof.notion.relatedBreeds !== agreed && proof.notion.relatedBreeds !== target))
+        throw Error("NOTION_ARTICLE_FIXTURE_BREED_PREIMAGE_CHANGED");
+    }
     if (plan.fixtureGroups?.includes("author")) {
       const target = plan.fixtureTarget?.author, agreed = baseReceipt?.agreedEditorial?.author;
       if (proof.admin.author !== target || (proof.notion.author !== agreed && proof.notion.author !== target))
@@ -2888,6 +2917,7 @@ export async function writeBackDraftArticleContentToNotion(args: {
   for (const [name, expected] of Object.entries(plan.propertyAfter)) {
     const type = name === "Dátum poslednej aktualizácie" ? "date" : name === "Zobraziť aktualizáciu" ? "checkbox"
       : plan.fixtureGroups?.includes("noindex") && name === SEO.noindex.name ? "checkbox"
+      : plan.fixtureGroups?.includes("relatedBreeds") && name === breedRelationProperty ? "relation"
       : plan.fixtureGroups?.includes("author") && name === authorProperties[0] ? "number"
       : plan.fixtureGroups?.includes("ogImage") && name === SEO.ogImageUrl.name ? "url"
       : plan.fixtureGroups?.includes("canonicalOverride") && name === SEO.canonicalUrl.name ? "url"
@@ -3651,13 +3681,15 @@ async function syncInboundEditorialFixture(
   const { group } = fixture;
   const { isArticleEditorialFixtureScalar, articleFixtureScalarColumn, articleFixtureScalarInputKey, projectArticleFixtureScalarRow } =
     await import("./article-editorial-fixture-scalars.ts");
-  if (group !== "body" && group !== "hero" && group !== "updatedLabel" && group !== "takeaway" && group !== "topics" && group !== "ogImage" && group !== "author" && !isArticleEditorialFixtureScalar(group))
+  if (group !== "body" && group !== "hero" && group !== "updatedLabel" && group !== "takeaway" && group !== "topics" && group !== "ogImage" && group !== "author" && group !== "relatedBreeds" && !isArticleEditorialFixtureScalar(group))
     throw new Error("NOTION_ARTICLE_FIXTURE_GROUP_UNSUPPORTED");
   const { matchesArticleEditorialShadowPair } = await import("@/lib/notion-article-editorial-shadow");
   const { projectNotionArticleEditorialValues, projectAdminArticleEditorialValues, digestArticleEditorialValues } = await import("./article-editorial-projection.ts");
   const { planArticleEditorialSync, recheckArticleEditorialPreimages, verifyArticleEditorialReadback } =
     await import("./article-editorial-sync-plan.ts");
   const { commitVerifiedArticleEditorialReceipt } = await import("./article-editorial-receipt-cas.ts");
+  const breedProof = group === "relatedBreeds" ? await import("./article-editorial-fixture-breeds.ts") : null;
+  const breedSource = bindings.NOTION_BREEDS_WORK_DATA_SOURCE_ID;
   const authorProof = group === "author" ? await import("./article-editorial-fixture-author.ts") : null;
   const bodyProof = group === "body" ? await import("./article-editorial-shadow-media.ts") : null;
   const heroProof = group === "hero" ? await import("./article-editorial-imported-hero.ts") : null;
@@ -3667,6 +3699,12 @@ async function syncInboundEditorialFixture(
   if (heroProof && !bucket) throw new Error("NOTION_ARTICLE_FIXTURE_HERO_STORAGE_UNAVAILABLE");
   const readNotionValues = async (remote: NotionPage) => {
     const properties = remote.properties ?? {};
+    if (breedProof) {
+      const ids = breedProof.readEditorialNotionBreedIds(properties[breedProof.editorialBreedProperty]);
+      const breeds = ids && await breedProof.proveEditorialBreedLinks(database, breedSource, { notionIds:ids });
+      const values: ReturnType<typeof projectNotionArticleEditorialValues> = breeds ? { relatedBreeds:breeds } : {};
+      return { values, breeds };
+    }
     if (authorProof) {
       const author = await authorProof.proveEditorialAuthor(database, authorProof.readNotionEditorialAuthor(properties));
       const values: ReturnType<typeof projectNotionArticleEditorialValues> = author ? { author } : {};
@@ -3712,6 +3750,13 @@ async function syncInboundEditorialFixture(
       pair: fixture.pair, dataSourceId: bindings.NOTION_ARTICLES_DATA_SOURCE_ID, page: remote,
       article, mapping: sharedMapping,
     })) throw new Error("NOTION_ARTICLE_FIXTURE_IDENTITY_MISMATCH");
+    if (breedProof) {
+      const ids = await breedProof.readEditorialBreedAssignments(database, articleId);
+      const breeds = ids && await breedProof.proveEditorialBreedLinks(database, breedSource, { adminIds:ids });
+      if (!breeds || JSON.stringify(ids) !== JSON.stringify(breedProof.readEditorialAdminBreedIds(article.relatedBreedIds)))
+        throw Error("NOTION_ARTICLE_FIXTURE_BREED_ADMIN_UNVERIFIED");
+      return { article, breedPreimage:breeds, observation:await digestArticleEditorialValues({ relatedBreeds:breeds }) };
+    }
     if (authorProof) {
       const row = await database.prepare(`
         SELECT author, author_profile_id FROM managed_articles
@@ -3851,7 +3896,7 @@ async function syncInboundEditorialFixture(
   if (plan.review.length || plan.toNotion.length) throw new Error("NOTION_ARTICLE_FIXTURE_REVIEW_REQUIRED");
   const currentNotion = await readSameNotion();
   const currentAdmin = await readAdmin(currentNotion);
-  const { values, convertedBody, hero, ogImage, author } = await readNotionValues(currentNotion);
+  const { values, convertedBody, hero, ogImage, author, breeds } = await readNotionValues(currentNotion);
   const currentNotionObservation = await digestArticleEditorialValues(values);
   const preimages = recheckArticleEditorialPreimages(plan, "toAdmin", currentNotionObservation, currentAdmin.observation);
   if (currentAdmin.article.updatedAt !== initialAdmin.article.updatedAt || preimages.stale.length ||
@@ -3866,7 +3911,14 @@ async function syncInboundEditorialFixture(
     const precondition = { status: "draft" as const, updatedAt: currentAdmin.article.updatedAt };
     const guard = { notionPageId: page.id, contentHash: mapping.content_hash };
     let updated: ManagedArticle | null;
-    if (group === "author") {
+    if (group === "relatedBreeds") {
+      const previous = currentAdmin.breedPreimage;
+      if (!breedProof || !breedSource || !breeds || !previous) throw Error("NOTION_ARTICLE_FIXTURE_BREED_UNVERIFIED");
+      const updatedAt = await breedProof.replaceFixtureArticleBreeds(database, articleId, SYNC_ACTOR, {
+        ...guard, updatedAt:precondition.updatedAt, sourceId:breedSource, previous, desired:breeds,
+      });
+      updated = { ...currentAdmin.article, updatedAt, relatedBreedIds:breeds.map(breed => breed.breedId) };
+    } else if (group === "author") {
       const previous = currentAdmin.authorPreimage;
       if (!author || !previous) throw new Error("NOTION_ARTICLE_FIXTURE_AUTHOR_UNVERIFIED");
       updated = await updateManagedArticle(articleId, { author: author.byline, authorProfileId: author.profileId },

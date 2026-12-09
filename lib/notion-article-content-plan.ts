@@ -18,7 +18,7 @@ export type EditorialArticle = {
   noindex?: boolean;
   takeaway?: string;
   topicNames?: string[];
-  ogTitle?: string; ogDescription?: string; image?: string | null; canonicalUrl?: string | null; ogImageUrl?: string | null; fixtureAuthor?: EditorialAuthorPair;
+  ogTitle?: string; ogDescription?: string; image?: string | null; canonicalUrl?: string | null; ogImageUrl?: string | null; fixtureAuthor?: EditorialAuthorPair; fixtureBreedPages?: readonly string[];
   imageCaption?: string | null; contentUpdatedAt?: string | null; showUpdated?: boolean;
   imageAlt?: string | null; imageCredit?: string | null; imageCreditUrl?: string | null;
 };
@@ -298,7 +298,7 @@ export function editorialInsertionIds(plan:EditorialStructure,result:RemoteArtic
   if(ids.some(id=>typeof id!=="string"||!id||original.has(id))||new Set(ids).size!==ids.length)fail("NOTION_EDITORIAL_APPEND_UNCERTAIN");
   return ids;
 }
-type EditorialPropertyType = "title" | "rich_text" | "url" | "multi_select" | "files" | "date" | "checkbox" | "number";
+type EditorialPropertyType = "title" | "rich_text" | "url" | "multi_select" | "files" | "date" | "checkbox" | "number" | "relation";
 function isEditorialIsoDay(value: unknown): value is string {
   if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
   const date = new Date(value + "T00:00:00.000Z");
@@ -328,6 +328,16 @@ export function notionEditorialPropertyText(rawValue: unknown, type: EditorialPr
     const names=raw.multi_select.map(item=>object(item).name);
     if(names.some(name=>typeof name!=="string"||!name.trim())||new Set(names).size!==names.length)fail("NOTION_ARTICLE_PROPERTY_INCOMPLETE");
     return JSON.stringify((names as string[]).sort());
+  }
+  if (type === "relation") {
+    if (!Array.isArray(raw.relation)) fail("NOTION_ARTICLE_PROPERTY_INCOMPLETE");
+    const ids = raw.relation.map(item => object(item).id);
+    if (ids.some(id => typeof id !== "string" ||
+      !/^(?:[a-f0-9]{32}|[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})$/i.test(id)))
+      fail("NOTION_ARTICLE_PROPERTY_INCOMPLETE");
+    const normalized = (ids as string[]).map(id => id.toLowerCase().replaceAll("-","")).sort();
+    if (new Set(normalized).size !== normalized.length) fail("NOTION_ARTICLE_PROPERTY_INCOMPLETE");
+    return JSON.stringify(normalized);
   }
   if (type === "number") {
     if (raw.number === null) return "";
@@ -444,6 +454,8 @@ export function buildNotionEditorialPlan(args: {
   }
   if (args.scope?.properties.includes("To najdôležitejšie") && typeof article.takeaway === "string")
     fields.push(["To najdôležitejšie", "rich_text", article.takeaway]);
+  if (article.fixtureBreedPages && args.scope?.properties.includes("Prepojené plemená"))
+    fields.push(["Prepojené plemená", "relation", JSON.stringify([...article.fixtureBreedPages].sort())]);
   if (article.fixtureAuthor && args.scope?.properties.includes("Autor profil ID") &&
       args.scope.properties.includes("Redakčný autor")) {
     fields.push(["Autor profil ID", "number", article.fixtureAuthor.profileId?.toString() ?? ""],
@@ -490,6 +502,8 @@ export function buildNotionEditorialPlan(args: {
     propertyBefore[name] = before;
     propertyAfter[name] = value;
     if (before !== value) properties[name] = type === "date" ? { date: value ? { start: value } : null }
+      : type === "relation" ? { relation:(JSON.parse(value) as string[]).map(id => ({ id:
+        id.slice(0,8)+"-"+id.slice(8,12)+"-"+id.slice(12,16)+"-"+id.slice(16,20)+"-"+id.slice(20) })) }
       : type === "number" ? { number: value ? Number(value) : null }
       : type === "checkbox" ? { checkbox: value === "true" }
       : type === "files" ? {files:[]} : type === "multi_select" ? {multi_select:(JSON.parse(value) as string[]).map(name=>({name}))} : type === "url" ? { url: value || null } : {

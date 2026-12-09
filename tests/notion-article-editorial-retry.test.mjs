@@ -1105,6 +1105,7 @@ test("outbound fixture sends verified same-shape body, SEO title, and stable pho
   });
   vmModules["@/lib/article-editorial-shadow-media"] = media;
   vmModules["@/lib/article-editorial-imported-hero"] = importedHero;
+  const breedProof = vmModules["./article-editorial-fixture-breeds.ts"] = await import("../lib/article-editorial-fixture-breeds.ts");
   const authorProof = vmModules["@/lib/article-editorial-fixture-author.ts"] = await import("../lib/article-editorial-fixture-author.ts");
   const ogProof = vmModules["@/lib/article-editorial-fixture-og"] = await import("../lib/article-editorial-fixture-og.ts");
   vmModules["@/lib/article-editorial-fixture-topic-witness"] = await import("../lib/article-editorial-fixture-topic-witness.ts");
@@ -1121,7 +1122,9 @@ test("outbound fixture sends verified same-shape body, SEO title, and stable pho
     "topic-set","topic-change","topic-clear","topic-unknown","topic-bad-id","topic-stale","topic-late-admin",
     "canonical-set","canonical-change","canonical-clear","canonical-missing","canonical-stale","canonical-query",
     "og-set","og-change","og-clear","og-external","og-missing","og-version-drift",
-    "author-set","author-change","author-unlink","author-inactive","author-empty","author-remote-drift","author-catalogue-drift"]) {
+    "author-set","author-change","author-unlink","author-inactive","author-empty","author-remote-drift","author-catalogue-drift",
+    "breed-set","breed-change","breed-clear","breed-wrong-source","breed-mapping-drift"]) {
+    const breedCase = race.startsWith("breed-");
     const authorCase = race.startsWith("author-");
     const ogCase = race.startsWith("og-");
     const h = setup();
@@ -1187,6 +1190,16 @@ test("outbound fixture sends verified same-shape body, SEO title, and stable pho
     const after = {...before, updatedAt:"rev-after", imageCaption:"Upravený popis.", seo:{...before.seo,title:"Nový SEO"},
       blocks:before.blocks.map(block => block.id === "paragraph-a" ? {...block,content:"Nový obsah."} : block),
     };
+    const breedEdits = [], breedProperty = "Prepojené plemená";
+    const breedSource = "d3222222-2222-4222-8222-222222222222";
+    const breedPages = ["a3222222-2222-4222-8222-222222222222","b3222222-2222-4222-8222-222222222222"];
+    if (breedCase) {
+      h.bindings.NOTION_BREEDS_WORK_DATA_SOURCE_ID = breedSource;
+      before.relatedBreedIds = race === "breed-set" ? [] : [1];
+      props[breedProperty] = {type:"relation",relation:before.relatedBreedIds.map(id=>({id:breedPages[id-1]}))};
+      Object.assign(after,{relatedBreedIds:race === "breed-clear" ? [] : [2],
+        blocks:before.blocks,imageCaption:before.imageCaption,seo:before.seo});
+    }
     const authorEdits = [];
     if (authorCase) {
       before.author = "Prvý autor";
@@ -1332,6 +1345,7 @@ test("outbound fixture sends verified same-shape body, SEO title, and stable pho
       "e4222222-2222-4222-8222-222222222222";
     const calculate = await loadWriter(h,vmModules,"notionArticlePageContentHash");
     const hash = await calculate(h.notion,h.blocks,after,decodeArticleSeoReceipt(encodeArticleSeoReceipt("0".repeat(64),h.notion)).seo);
+    if (breedCase) Object.assign(agreed,await projection.digestArticleEditorialValues({ relatedBreeds:before.relatedBreedIds.map(id=>({breedId:id,pageId:breedPages[id-1].replaceAll("-","")})) }));
     if (authorCase) Object.assign(agreed, await projection.digestArticleEditorialValues({
       author:authorProof.readNotionEditorialAuthor(props),
     }));
@@ -1355,9 +1369,22 @@ test("outbound fixture sends verified same-shape body, SEO title, and stable pho
         INSERT INTO editorial_author_profiles VALUES (1,'Prvý autor',1),(2,'Nová autorka',1);`);
       if (race === "author-inactive") sqlite.exec("UPDATE editorial_author_profiles SET is_active=0 WHERE id=2");
     }
+    if (breedCase) {
+      sqlite.exec(`CREATE TABLE managed_breeds(id INTEGER PRIMARY KEY);
+        CREATE TABLE breed_notion_workcopy_links(breed_id INTEGER,work_notion_page_id TEXT,work_data_source_id TEXT,status TEXT);
+        CREATE TABLE breed_article_relations(breed_id INTEGER,article_id INTEGER);
+        INSERT INTO managed_breeds VALUES(1),(2);`);
+      for (const [i,page] of breedPages.entries()) {
+        sqlite.prepare("INSERT INTO breed_notion_workcopy_links VALUES(?,?,?,'ACTIVE')")
+          .run(i+1,page,race === "breed-wrong-source" && i===1 ? source : breedSource);
+      }
+      for(const id of after.relatedBreedIds) sqlite.prepare("INSERT INTO breed_article_relations VALUES(?,123)").run(id);
+    }
     const db = { prepare(sql) {
       return { bind(...args) {return {
         async first() { return sqlite.prepare(sql).get(...args) ?? null; },
+        async all() { return {success:true,results:sqlite.prepare(sql).all(...(sql.includes("?1") ?
+          [Object.fromEntries(args.map((a,i)=>["?"+(i+1),a]))] : args))}; },
         async run() {
           if (race === "topic-late-admin" && sql.startsWith("UPDATE article_notion_sync SET"))
             sqlite.exec("UPDATE article_topics SET label='Iný názov' WHERE id=2");
@@ -1391,6 +1418,7 @@ test("outbound fixture sends verified same-shape body, SEO title, and stable pho
         if (race === "takeaway-remote-marked") props[takeawayName].rich_text[0].annotations = { italic:true };
         if (race === "takeaway-stale") props[takeawayName].rich_text = rich("Medzitým uložené v Notione.");
         if (race === "topic-stale") props[topicProperty].multi_select = [{ ...catalogue[2] }];
+        if (race === "breed-mapping-drift") sqlite.exec("UPDATE breed_notion_workcopy_links SET status='ROLLED_BACK' WHERE breed_id=2");
         if (race === "author-remote-drift") props["Redakčný autor"].rich_text = rich("Iná autorka");
         if (race === "author-catalogue-drift") sqlite.exec("UPDATE editorial_author_profiles SET display_name='Iné meno' WHERE id=2");
         if (race === "og-version-drift") ogDrift = true;
@@ -1416,6 +1444,7 @@ test("outbound fixture sends verified same-shape body, SEO title, and stable pho
         assert.ok(!topicsCase || !Object.hasOwn(updated, topicProperty));
         const result = await platform(endpoint,options);
         if (Object.hasOwn(updated,"Noindex")) noindexEdits.push(updated);
+        if (Object.hasOwn(updated,breedProperty)) { breedEdits.push(updated); props[breedProperty].type = "relation"; }
         if (Object.hasOwn(updated,"Autor profil ID") || Object.hasOwn(updated,"Redakčný autor")) {
           authorEdits.push(updated);
           props["Autor profil ID"].type = "number";
@@ -1466,7 +1495,18 @@ test("outbound fixture sends verified same-shape body, SEO title, and stable pho
       h.failFinalReceipt = false;
       work = run();
     }
-    if (["author-set","author-change","author-unlink"].includes(race)) {
+    if (["breed-set","breed-change","breed-clear"].includes(race)) {
+      assert.equal((await work).updated,true);
+      assert.deepEqual(breedEdits,[{[breedProperty]:{relation:after.relatedBreedIds.map(id=>({id:breedPages[id-1]}))}}]);
+      assert.equal(props["URL Psipedia"].url,null);
+      const next = decodeArticleSeoReceipt(sqlite.prepare("SELECT content_hash FROM article_notion_sync").get().content_hash);
+      const expected = await projection.digestArticleEditorialValues({relatedBreeds:after.relatedBreedIds.map(id=>({breedId:id,pageId:breedPages[id-1].replaceAll("-","")}))});
+      assert.equal(next.agreedEditorial.relatedBreeds,expected.relatedBreeds);
+    } else if (breedCase) {
+      await assert.rejects(work,/PROJECTION_INCOMPLETE|BREED_PREIMAGE_CHANGED/);
+      assert.equal(sqlite.prepare("SELECT content_hash FROM article_notion_sync").get().content_hash,receipt);
+      assert.equal(h.calls.some(([verb]) => verb==="PATCH"),false);
+    } else if (["author-set","author-change","author-unlink"].includes(race)) {
       assert.equal((await work).updated,true);
       assert.equal(authorEdits.length,1);
       assert.deepEqual(Object.keys(authorEdits[0]).sort(), ["Autor profil ID","Redakčný autor"].sort());

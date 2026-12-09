@@ -10,6 +10,10 @@ register(new URL("./admin-events-loader.mjs", import.meta.url));
 const receipt = await import("../lib/article-editorial-receipt-cas.ts");
 const { decodeArticleSeoReceipt } = await import("../lib/notion-article-seo-receipt.ts");
 const bodyProof = await import("../lib/article-editorial-shadow-media.ts");
+const breedProof = await import("../lib/article-editorial-fixture-breeds.ts");
+const breedWork = "e9222222-2222-4222-8222-222222222222";
+const breedPages = ["a9222222-2222-4222-8222-222222222222","b9222222-2222-4222-8222-222222222222"];
+const breedCell = ids => ({ "Prepojené plemená":{type:"relation",relation:ids.map(id => ({id}))} });
 const authorProof = await import("../lib/article-editorial-fixture-author.ts");
 const ogProof = await import("../lib/article-editorial-fixture-og.ts");
 const heroProof = await import("../lib/article-editorial-imported-hero.ts");
@@ -109,6 +113,7 @@ async function setup({ expected = "Notion SEO", d1Title = "Old SEO", race = "", 
   takeaway = false, takeawayText = "Nové stručné zhrnutie", rawTakeaway,
   previousTakeaway = "Pôvodné stručné zhrnutie", previousTakeawayRich = null,
   topics = false, targetTopicLabels = [topicLabels[2], topicLabels[1]], rawTopics, previousTopics = [1, 2], inactiveTopics = [],
+  breeds = false, breedTarget = [breedPages[1]],
   author = false, targetAuthorId = 2, targetByline = "Nová autorka",
   ogImage = false, ogUrl = siteOg(ogNewKey), previousOgKey = ogOldKey, rawOg, previousOgUrl, invalidOgHead,
 } = {}) {
@@ -194,6 +199,15 @@ async function setup({ expected = "Notion SEO", d1Title = "Old SEO", race = "", 
       }
     }
   }
+  if (breeds) {
+    sql.exec(`CREATE TABLE managed_breeds(id INTEGER PRIMARY KEY);
+      CREATE TABLE breed_notion_workcopy_links(breed_id INTEGER,work_notion_page_id TEXT,work_data_source_id TEXT,status TEXT);
+      CREATE TABLE breed_article_relations(breed_id INTEGER,article_id INTEGER,created_at TEXT,created_by TEXT,PRIMARY KEY(article_id,breed_id));
+      INSERT INTO managed_breeds VALUES(31),(32);
+      INSERT INTO breed_article_relations VALUES(31,123,'original','editor'),(31,555,'unchanged','editor');`);
+    for (const [i,page] of breedPages.entries())
+      sql.prepare("INSERT INTO breed_notion_workcopy_links VALUES (?,?,?,'ACTIVE')").run(31+i,page,breedWork);
+  }
   const oldAuthor = { profileId:1, byline:"Prvý autor" };
   if (author) {
     sql.exec(`CREATE TABLE editorial_author_profiles (id INTEGER PRIMARY KEY, display_name TEXT NOT NULL,is_active INTEGER NOT NULL);
@@ -202,6 +216,7 @@ async function setup({ expected = "Notion SEO", d1Title = "Old SEO", race = "", 
   }
   const old = await projection.digestArticleEditorialValues({ seoTitle: d1Title || null,
     ...(author ? { author:oldAuthor } : {}),
+    ...(breeds ? { relatedBreeds:[{breedId:31,pageId:breedPages[0].replaceAll("-","")}] } : {}),
     ...(ogImage ? projection.projectAdminArticleEditorialValues({}, { ogImage: initialOg }) : {}),
     ...(topics ? { topics: previousTopics.map(i => topicLabels[i - 1]).sort() } : {}),
     ...(takeaway ? { takeaway: previousTakeaway || null } : {}),
@@ -218,7 +233,7 @@ async function setup({ expected = "Notion SEO", d1Title = "Old SEO", race = "", 
   const notionPage = { id: pageId, last_edited_time: "remote-revision", parent: { type: "data_source_id", data_source_id: dataSource },
     properties: { "Psipedia ID": rich(String(id)), Slug: rich("draft"), Stav: { type: "select", select: { name: "Draft" } },
       "Dátum publikácie": { type: "date", date: null }, "URL Psipedia": { type: "url", url: null }, ...(rawNotion !== undefined ? rawNotion : scalarCell(group, expected)),
-      ...(label ? rawLabel ?? labelCells(labelDay, labelShow) : {}), ...(takeaway ? rawTakeaway ?? takeawayCell(takeawayText) : {}), ...(topics ? rawTopics ?? topicsCell(targetTopicLabels) : {}), ...(author ? {
+      ...(label ? rawLabel ?? labelCells(labelDay, labelShow) : {}), ...(takeaway ? rawTakeaway ?? takeawayCell(takeawayText) : {}), ...(topics ? rawTopics ?? topicsCell(targetTopicLabels) : {}), ...(breeds ? breedCell(breedTarget) : {}), ...(author ? {
         "Autor profil ID":{ type:"number", number:targetAuthorId },
         "Redakčný autor":{ type:"rich_text", rich_text: targetByline ? [{type:"text",plain_text:targetByline,text:{content:targetByline}}] : [] },
         Autor:{ type:"people", people:[{ id:"unchanged" }] },
@@ -296,7 +311,8 @@ async function setup({ expected = "Notion SEO", d1Title = "Old SEO", race = "", 
   const mapping = () => sql.prepare("SELECT * FROM article_notion_sync").get();
   const getManagedArticleById = async () => ({ id, slug: row().slug, status: row().status,
     publishedAt: row().published_at, updatedAt: row().updated_at, seo: { title: row().seo_title || undefined },
-    topics: topics ? await getArticleTopicsByArticleId(db, id) : undefined });
+    topics: topics ? await getArticleTopicsByArticleId(db, id) : undefined,
+    relatedBreedIds:breeds ? await breedProof.readEditorialBreedAssignments(db,id) : undefined });
   // Load the real store entry and scoped SQL branch, while the unrelated
   // legacy full-save branch has no injected dependencies and cannot run.
   const store = read("lib/article-store.ts");
@@ -304,7 +320,7 @@ async function setup({ expected = "Notion SEO", d1Title = "Old SEO", race = "", 
   const replaceImports = source => source.replace(/await import\("([^"]+)"\)/g, 'deps["$1"]');
   const deps = { "./article-editorial-shadow-media.ts": bodyProof, "./article-editorial-projection.ts": projection,
     "./article-editorial-imported-hero.ts": heroProof, "./article-editorial-fixture-scalars.ts": scalars, "./article-editorial-fixture-topics.ts": topicFixture,
-    "./seo-canonical-url.ts": canonicalProof, "./article-editorial-fixture-og.ts": ogProof, "./article-editorial-fixture-author.ts": authorProof };
+    "./seo-canonical-url.ts": canonicalProof, "./article-editorial-fixture-og.ts": ogProof, "./article-editorial-fixture-author.ts": authorProof, "./article-editorial-fixture-breeds.ts":breedProof };
   const normalize = take(store, "function normalizeArticleSeoTitle(", "async function normalizeInput(");
   const section = replaceImports(normalize + take(store, "type FixtureScalarGuard = ", "\n/**\n * Calendar-only scheduling adapter"))
     .replace("export async function updateManagedArticle", "async function updateManagedArticle");
@@ -381,8 +397,8 @@ async function setup({ expected = "Notion SEO", d1Title = "Old SEO", race = "", 
     } } : notionPage;
   }, decodeArticleSeoReceipt, updateManagedArticle, "notion-sync@psipedia.sk", ...Object.values(converterArgs));
   return { row, mapping, writes, sql, objects, uploads, downloads, notionPage, heads,
-    sync: (fixture = { pair, group: hero ? "hero" : body ? "body" : label ? "updatedLabel" : takeaway ? "takeaway" : topics ? "topics" : ogImage ? "ogImage" : author ? "author" : group }) =>
-    sync(db, { NOTION_ARTICLES_DATA_SOURCE_ID: dataSource, ...(hero || ogImage ? { BUCKET: bucket } : {}) }, notionPage, undefined, undefined, fixture),
+    sync: (fixture = { pair, group: hero ? "hero" : body ? "body" : label ? "updatedLabel" : takeaway ? "takeaway" : topics ? "topics" : ogImage ? "ogImage" : author ? "author" : breeds ? "relatedBreeds" : group }) =>
+    sync(db, { NOTION_ARTICLES_DATA_SOURCE_ID: dataSource, ...(hero || ogImage ? { BUCKET: bucket } : {}), ...(breeds ? { NOTION_BREEDS_WORK_DATA_SOURCE_ID:breedWork } : {}) }, notionPage, undefined, undefined, fixture),
     legacy: () => sync(db, { NOTION_ARTICLES_DATA_SOURCE_ID: dataSource }, notionPage) };
 }
 
@@ -958,4 +974,26 @@ test("inbound author protects renamed catalogue entry and same-revision editor c
     assert.equal(f.row().author,author);
     assert.equal(f.mapping().content_hash,snapshot);
   }
+});
+
+test("inbound linked breeds replaces or clears exact active work-copy assignments only", async () => {
+  for (const [breedTarget,expected] of [[[breedPages[1]],[32]],[[],[]]]) {
+    const f = await setup({breeds:true,breedTarget});
+    const old = f.row();
+    assert.equal(await f.sync(),"updated");
+    assert.deepEqual(f.sql.prepare("SELECT breed_id FROM breed_article_relations WHERE article_id=123").all().map(row=>row.breed_id),expected);
+    assert.equal(f.sql.prepare("SELECT breed_id FROM breed_article_relations WHERE article_id=555").get().breed_id,31);
+    assert.equal(f.row().slug,old.slug);
+    assert.equal(f.row().published_at,old.published_at);
+    const digest = await projection.digestArticleEditorialValues({relatedBreeds:expected.map(breedId=>({breedId,pageId:breedPages[1].replaceAll("-","")}))});
+    assert.equal(decodeArticleSeoReceipt(f.mapping().content_hash).agreedEditorial.relatedBreeds,digest.relatedBreeds);
+  }
+});
+
+test("inbound an unmapped breed is not treated as an empty relation", async () => {
+  const f = await setup({breeds:true,breedTarget:[breedPages[1].replace(/^b/,"d")]});
+  const old = f.mapping().content_hash;
+  await assert.rejects(() => f.sync(),/REVIEW/);
+  assert.equal(f.sql.prepare("SELECT breed_id FROM breed_article_relations WHERE article_id=123").get().breed_id,31);
+  assert.equal(f.mapping().content_hash,old);
 });
