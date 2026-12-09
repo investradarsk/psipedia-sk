@@ -1,0 +1,111 @@
+export type EditorialPublicSource = {label:string;url:string};
+type Row=Record<string,unknown>;
+type SourceBlock={id:string;type:string;has_children?:boolean} & Row;
+const row=(x:unknown)=>x && typeof x==="object"&&!Array.isArray(x)?x as Row:undefined;
+const sourceHeadings=new Set(["Zdroje","Odborné zdroje","Zdroje a literatúra"]);
+const internalHeadings=new Set(["Psipedia bloky","SEO","Pred publikovaním"]);
+
+function exactSource(x:unknown):EditorialPublicSource|undefined{
+  const v=row(x);
+  if(!v || Object.keys(v).some(k=>k!=="label"&&k!=="url") ||
+     typeof v.label!=="string" || !v.label || v.label.length>500 ||
+     v.label!==v.label.trim().normalize("NFC") || /[\u0000-\u001f\u007f]/u.test(v.label) ||
+     typeof v.url!=="string" || v.url.length>1500 || !v.url.startsWith("https://") || /[\s\\]/u.test(v.url)) return;
+  try {
+    const url=new URL(v.url);
+    if(url.protocol!=="https:"||url.username||url.password||!url.hostname) return;
+    return {label:v.label,url:v.url};
+  } catch {return;}
+}
+
+export function exactEditorialPublicSources(value:unknown):EditorialPublicSource[]|undefined{
+  if(!Array.isArray(value)||value.length>20) return;
+  const results=value.map(exactSource);
+  if(results.some(x=>!x))return;
+  return results as EditorialPublicSource[];
+}
+
+export function readStoredEditorialPublicSources(raw:unknown) {
+  if(typeof raw!=="string")return;
+  try{return exactEditorialPublicSources(JSON.parse(raw));}catch{return;}
+}
+
+function linkedNode(x:unknown, linked:boolean) {
+  const n=row(x), t=row(n?.text), marks=row(n?.annotations), link=row(t?.link);
+  if(n?.type!=="text"||typeof n.plain_text!=="string"||n.plain_text!==t?.content||
+      (n.annotations!==undefined&&(!marks||Object.entries(marks).some(([k,v])=>k==="color"?v!=="default":
+        !["bold","italic","strikethrough","underline","code"].includes(k)||v!==false))))return;
+  if(linked?typeof link?.url!=="string"||!(n.href==null||n.href===link.url):n.href!=null||t.link!=null) return;
+  return {text:n.plain_text,url:linked?link?.url as string:undefined};
+}
+function contents(block:SourceBlock, linked:boolean){
+  if(block.has_children===true||block.archived===true||block.in_trash===true)return;
+  const rich=row(block[block.type])?.rich_text;
+  if(!Array.isArray(rich)||!rich.length||rich.length>=25)return;
+  const parts=rich.map(n=>linkedNode(n,linked));
+  if(parts.some(n=>!n)||new Set(parts.map(n=>n?.url)).size!==1)return;
+  return {text:parts.map(n=>n?.text).join(""),url:parts[0]?.url};
+}
+
+export function readNotionEditorialPublicSources(blocks:readonly SourceBlock[]) {
+  const headings=blocks.flatMap((block,index)=>
+    block.type==="heading_2"&&sourceHeadings.has(contents(block,false)?.text??"")?[index]:[]);
+  if(headings.length!==1)return;
+  const start=headings[0]!;
+  let stop=blocks.length;
+  for(let i=start+1;i<blocks.length;i++){
+    const block=blocks[i]!;
+    if(block.type==="heading_2"&&internalHeadings.has(contents(block,false)?.text??"")){stop=i;break;}
+  }
+  const sources=blocks.slice(start+1,stop);
+  if(sources.some(block=>block.type!=="bulleted_list_item"))return;
+  const ids=sources.map(block=>block.id);
+  if(ids.some(id=>!id)||new Set(ids).size!==ids.length)return;
+  const values=exactEditorialPublicSources(sources.map(block=>{
+    const v=contents(block,true);
+    return v?{label:v.text,url:v.url}:null;
+  }));
+  return values && {values,ids,headingId:blocks[start]!.id};
+}
+
+export function hasArticleSourceSection(raw:unknown):boolean{
+  return Array.isArray(raw)&&raw.some(b=>{
+    const x=row(b);return (x?.type==="h2"||x?.type==="h3")&&typeof x.text==="string"&&sourceHeadings.has(x.text.trim());
+  });
+}
+
+export async function writeGuardedFixturePublicSources(database:Pick<D1Database,"prepare">, input:{
+  id:number; revision:string; pageId:string; contentHash:string; editor:string;
+  previous:string; desired:EditorialPublicSource[];
+}) {
+  const {id,revision,pageId,contentHash,editor,previous}=input;
+  const desired=exactEditorialPublicSources(input.desired);
+  if(!desired||!readStoredEditorialPublicSources(previous))throw Error("NOTION_ARTICLE_FIXTURE_SOURCES_UNVERIFIED");
+  const updatedAt=new Date(Math.max(Date.now(),Date.parse(revision)+1)).toISOString();
+  const result=await database.prepare(`
+    UPDATE managed_articles SET sources_json=?7,updated_at=?1,updated_by=?2
+    WHERE id=?3 AND updated_at=?4 AND status='draft' AND published_at IS NULL AND sources_json IS ?8
+      AND EXISTS(SELECT 1 FROM article_notion_sync WHERE article_id=?3 AND notion_page_id=?5 AND content_hash=?6)
+      AND NOT EXISTS(SELECT 1 FROM article_notion_editorial_outbox WHERE article_id=?3 OR notion_page_id=?5)
+  `).bind(updatedAt,editor,id,revision,pageId,contentHash,JSON.stringify(desired),previous).run();
+  if(!result.success||result.meta.changes!==1)throw Error("NOTION_ARTICLE_FIXTURE_SOURCES_WRITE_CONFLICT");
+  return updatedAt;
+}
+
+/** Journal existing source blocks only; insert/delete needs separate structural proof. */
+export function planFixtureSourceBlocks(
+  blocks:readonly SourceBlock[], desired:readonly EditorialPublicSource[], shape:(block:SourceBlock)=>string,
+) {
+  const section=readNotionEditorialPublicSources(blocks);
+  if(!section||!exactEditorialPublicSources(desired)||section.ids.length!==desired.length)return;
+  const ops=section.ids.flatMap((id,i)=>{
+    const original=blocks.find(b=>b.id===id)!;
+    const value=desired[i]!;
+    if(section.values[i]?.label===value.label&&section.values[i]?.url===value.url)return [];
+    const text={content:value.label,link:{url:value.url}};
+    const payload={bulleted_list_item:{rich_text:[{type:"text",text}]}};
+    const next={...original,bulleted_list_item:{rich_text:[{type:"text",text,plain_text:value.label,href:value.url}]}};
+    return [{id,type:original.type,before:shape(original),after:shape(next),payload}];
+  });
+  return {scope:section.ids,ops};
+}

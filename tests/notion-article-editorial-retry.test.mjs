@@ -1105,6 +1105,7 @@ test("outbound fixture sends verified same-shape body, SEO title, and stable pho
   });
   vmModules["@/lib/article-editorial-shadow-media"] = media;
   vmModules["@/lib/article-editorial-imported-hero"] = importedHero;
+  const sourceProof = vmModules["./article-editorial-fixture-sources.ts"] = await import("../lib/article-editorial-fixture-sources.ts");
   const displayProof = vmModules["./article-editorial-fixture-display.ts"] = await import("../lib/article-editorial-fixture-display.ts");
   const breedProof = vmModules["./article-editorial-fixture-breeds.ts"] = await import("../lib/article-editorial-fixture-breeds.ts");
   const authorProof = vmModules["@/lib/article-editorial-fixture-author.ts"] = await import("../lib/article-editorial-fixture-author.ts");
@@ -1125,7 +1126,9 @@ test("outbound fixture sends verified same-shape body, SEO title, and stable pho
     "og-set","og-change","og-clear","og-external","og-missing","og-version-drift",
     "author-set","author-change","author-unlink","author-inactive","author-empty","author-remote-drift","author-catalogue-drift",
     "breed-set","breed-change","breed-clear","breed-wrong-source","breed-mapping-drift",
-    "display-set","display-change","display-clear","display-invalid","display-schema-race"]) {
+    "display-set","display-change","display-clear","display-invalid","display-schema-race",
+    "source-in-place","source-add-unsupported","source-metadata-unsupported","source-conflict"]) {
+    const sourcesCase = race.startsWith("source-");
     const displayCase = race.startsWith("display-");
     const breedCase = race.startsWith("breed-");
     const authorCase = race.startsWith("author-");
@@ -1193,6 +1196,19 @@ test("outbound fixture sends verified same-shape body, SEO title, and stable pho
     const after = {...before, updatedAt:"rev-after", imageCaption:"Upravený popis.", seo:{...before.seo,title:"Nový SEO"},
       blocks:before.blocks.map(block => block.id === "paragraph-a" ? {...block,content:"Nový obsah."} : block),
     };
+    const previousCitations=[{label:"Pôvodný zdroj",url:"https://example.com/archive"},{label:"Druhý zdroj",url:"https://example.org/study"}];
+    const newCitations=[{label:"Nový zdroj",url:"https://example.com/paper#review"},previousCitations[1]];
+    const setupCitation=(id,v)=>({id,type:"bulleted_list_item",has_children:false,
+      bulleted_list_item:{rich_text:[{type:"text",plain_text:v.label,href:v.url,text:{content:v.label,link:{url:v.url}}}]}});
+    let sourceBlockReads=0;
+    if(sourcesCase){
+      before.sources=previousCitations;
+      h.blocks.push(node("citation-heading","heading_2","Zdroje"),...previousCitations.map((v,i)=>setupCitation("citation-"+i,v)));
+      const sources=race==="source-add-unsupported"?[...newCitations,{label:"Tretí",url:"https://example.com/three"}]:
+        race==="source-metadata-unsupported"?[{...newCitations[0],accessedAt:"2026-01-01"},newCitations[1]]:newCitations;
+      h.notion.properties["Research zdroje"]={type:"relation",relation:[{id:"private-research"}]};
+      Object.assign(after,{sources,blocks:before.blocks,seo:before.seo,imageCaption:before.imageCaption});
+    }
     const displayEdits = [], modeOptions = [{id:"crop-id",name:"crop"},{id:"blur-id",name:"blur"},{id:"auto-id",name:"auto"},{id:"natural-id",name:"natural"}];
     const crop = {mode:"crop",x:0,y:59,zoom:1.75};
     let displaySchemaReads=0;
@@ -1364,6 +1380,7 @@ test("outbound fixture sends verified same-shape body, SEO title, and stable pho
       "e4222222-2222-4222-8222-222222222222";
     const calculate = await loadWriter(h,vmModules,"notionArticlePageContentHash");
     const hash = await calculate(h.notion,h.blocks,after,decodeArticleSeoReceipt(encodeArticleSeoReceipt("0".repeat(64),h.notion)).seo);
+    if(sourcesCase)Object.assign(agreed,await projection.digestArticleEditorialValues({sources:previousCitations}));
     if (displayCase) Object.assign(agreed,await projection.digestArticleEditorialValues({ heroDisplay:{image:hero.identity,thumbnail:before.thumbnailImageDisplay,detail:null} }));
     if (breedCase) Object.assign(agreed,await projection.digestArticleEditorialValues({ relatedBreeds:before.relatedBreedIds.map(id=>({breedId:id,pageId:breedPages[id-1].replaceAll("-","")})) }));
     if (authorCase) Object.assign(agreed, await projection.digestArticleEditorialValues({
@@ -1404,6 +1421,10 @@ test("outbound fixture sends verified same-shape body, SEO title, and stable pho
       sqlite.exec("ALTER TABLE managed_articles ADD COLUMN thumbnail_display_json TEXT; ALTER TABLE managed_articles ADD COLUMN detail_display_json TEXT");
       sqlite.prepare("UPDATE managed_articles SET thumbnail_display_json=?").run(after.thumbnailImageDisplay?JSON.stringify(after.thumbnailImageDisplay):null);
     }
+    if(sourcesCase){
+      sqlite.exec("ALTER TABLE managed_articles ADD COLUMN sources_json TEXT");
+      sqlite.prepare("UPDATE managed_articles SET sources_json=?").run(JSON.stringify(after.sources));
+    }
     const db = { prepare(sql) {
       return { bind(...args) {return {
         async first() { return sqlite.prepare(sql).get(...args) ?? null; },
@@ -1421,6 +1442,11 @@ test("outbound fixture sends verified same-shape body, SEO title, and stable pho
     } };
     const platform = h.fetchMock;
     h.fetchMock = async (endpoint,options={}) => {
+      if (sourcesCase && new URL(endpoint).pathname === "/v1/blocks/"+h.notion.id+"/children" &&
+          ++sourceBlockReads===2 && race==="source-conflict"){
+        const index=h.blocks.findIndex(b=>b.id==="citation-1");
+        h.blocks[index]=setupCitation("citation-1",{label:"Novšia ľudská úprava",url:"https://example.net/new"});
+      }
       if(displayCase && new URL(endpoint).pathname === "/v1/data_sources/" + source){
         const options=++displaySchemaReads>1&&race==="display-schema-race"?
           modeOptions.map(o=>o.name==="blur"?{...o,id:"changed-option"}:o):modeOptions;
@@ -1540,7 +1566,22 @@ test("outbound fixture sends verified same-shape body, SEO title, and stable pho
       h.failFinalReceipt = false;
       work = run();
     }
-    if (["display-set","display-change","display-clear"].includes(race)){
+    if(sourcesCase){
+      if(race==="source-in-place"){
+        assert.equal((await work).updated,true);
+        const actual=sourceProof.readNotionEditorialPublicSources(h.blocks);
+        assert.deepEqual(actual.values,newCitations);
+        assert.deepEqual(props["Research zdroje"].relation,[{id:"private-research"}]);
+        assert.equal(h.calls.filter(([verb,path])=>verb==="PATCH"&&path.includes("/blocks/")).length,1);
+        const next=decodeArticleSeoReceipt(sqlite.prepare("SELECT content_hash FROM article_notion_sync").get().content_hash);
+        const digest=await projection.digestArticleEditorialValues({sources:actual.values});
+        assert.equal(next.agreedEditorial.sources,digest.sources);
+      }else{
+        await assert.rejects(work,/SOURCES_STRUCTURE_UNSUPPORTED|SOURCES_PREIMAGE_CHANGED|PROJECTION_INCOMPLETE|BLOCK_CONFLICT|BASELINE_CONFLICT/);
+        assert.equal(sqlite.prepare("SELECT content_hash FROM article_notion_sync").get().content_hash,receipt);
+        assert.equal(h.calls.some(([verb])=>verb==="PATCH"),false);
+      }
+    } else if (["display-set","display-change","display-clear"].includes(race)){
       assert.equal((await work).updated,true);
       assert.equal(displayEdits.length,1);
       const actual=displayProof.readNotionEditorialDisplay(props);

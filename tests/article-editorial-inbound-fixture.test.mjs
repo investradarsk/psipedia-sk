@@ -10,6 +10,10 @@ register(new URL("./admin-events-loader.mjs", import.meta.url));
 const receipt = await import("../lib/article-editorial-receipt-cas.ts");
 const { decodeArticleSeoReceipt } = await import("../lib/notion-article-seo-receipt.ts");
 const bodyProof = await import("../lib/article-editorial-shadow-media.ts");
+const sourceProof = await import("../lib/article-editorial-fixture-sources.ts");
+const initialSources=[{label:"Pôvodný zdroj",url:"https://example.com/old"}];
+const nextSources=[{label:"Nový zdroj",url:"https://example.com/reference?a=1#note"},{label:"Druhý zdroj",url:"https://example.org/study"}];
+const citationBlock=(v,i)=>({id:"citation-"+i,type:"bulleted_list_item",bulleted_list_item:{rich_text:[{type:"text",plain_text:v.label,href:v.url,text:{content:v.label,link:{url:v.url}}}]}});
 const displayProof = await import("../lib/article-editorial-fixture-display.ts");
 const breedProof = await import("../lib/article-editorial-fixture-breeds.ts");
 const breedWork = "e9222222-2222-4222-8222-222222222222";
@@ -122,6 +126,7 @@ async function setup({ expected = "Notion SEO", d1Title = "Old SEO", race = "", 
   takeaway = false, takeawayText = "Nové stručné zhrnutie", rawTakeaway,
   previousTakeaway = "Pôvodné stručné zhrnutie", previousTakeawayRich = null,
   topics = false, targetTopicLabels = [topicLabels[2], topicLabels[1]], rawTopics, previousTopics = [1, 2], inactiveTopics = [],
+  sources = false, targetSources = nextSources, beforeSources = initialSources, duplicateSources = false,
   display = false, displayClear = false, rawDisplay,
   breeds = false, breedTarget = [breedPages[1]],
   author = false, targetAuthorId = 2, targetByline = "Nová autorka",
@@ -135,7 +140,7 @@ async function setup({ expected = "Notion SEO", d1Title = "Old SEO", race = "", 
     title TEXT DEFAULT 'Pôvodný titul', excerpt TEXT DEFAULT 'Pôvodný perex článku', social_caption TEXT DEFAULT 'Pôvodná sociálna veta',
     focus_keyword TEXT DEFAULT 'pôvodné slovo', og_title TEXT DEFAULT 'Pôvodný OG titul', og_description TEXT DEFAULT 'Pôvodný OG popis',
     noindex INTEGER DEFAULT 0, content_updated_at TEXT, show_updated_label INTEGER DEFAULT 0,
-    takeaway TEXT DEFAULT '', takeaway_rich_text_json TEXT, author TEXT, author_profile_id INTEGER, thumbnail_display_json TEXT, detail_display_json TEXT
+    takeaway TEXT DEFAULT '', takeaway_rich_text_json TEXT, author TEXT, author_profile_id INTEGER, thumbnail_display_json TEXT, detail_display_json TEXT, sources_json TEXT
   );
   CREATE TABLE relations (article_id INTEGER, breed_id INTEGER);
   INSERT INTO relations VALUES (123, 32);
@@ -209,6 +214,11 @@ async function setup({ expected = "Notion SEO", d1Title = "Old SEO", race = "", 
       }
     }
   }
+  if(sources){
+    sql.prepare("UPDATE managed_articles SET sources_json=?").run(JSON.stringify(beforeSources));
+    const item={id:"citation-heading",type:"heading_2",heading_2:{rich_text:[{type:"text",plain_text:"Zdroje",text:{content:"Zdroje",link:null}}]}};
+    remoteBody=[...remoteBody,item,...targetSources.map(citationBlock)];
+  }
   let displayImage;
   if (display) {
     const object = {key:displayKey,version:"r2-v1",etag:"tag",size:500,httpMetadata:{contentType:"image/jpeg"}};
@@ -234,6 +244,7 @@ async function setup({ expected = "Notion SEO", d1Title = "Old SEO", race = "", 
   }
   const old = await projection.digestArticleEditorialValues({ seoTitle: d1Title || null,
     ...(author ? { author:oldAuthor } : {}),
+    ...(sources?{sources:beforeSources}:{}),
     ...(display ? {heroDisplay:{image:displayImage,thumbnail:displayClear?crop:null,detail:null}} : {}),
     ...(breeds ? { relatedBreeds:[{breedId:31,pageId:breedPages[0].replaceAll("-","")}] } : {}),
     ...(ogImage ? projection.projectAdminArticleEditorialValues({}, { ogImage: initialOg }) : {}),
@@ -297,6 +308,7 @@ async function setup({ expected = "Notion SEO", d1Title = "Old SEO", race = "", 
             if (race === "published") sql.exec("UPDATE managed_articles SET published_at='now'");
             if (race === "takeaway-target-text") sql.exec("UPDATE managed_articles SET takeaway='rád prepisuje'");
             if (race === "takeaway-target-rich") sql.exec("UPDATE managed_articles SET takeaway_rich_text_json='{}'");
+            if (race === "source-list-race") sql.prepare("UPDATE managed_articles SET sources_json=?").run(JSON.stringify(nextSources.slice(1)));
             if (race === "display-image-race") sql.exec("UPDATE managed_articles SET image_url='different'");
             if (race === "author-rename") sql.exec("UPDATE editorial_author_profiles SET display_name='Zmenené meno' WHERE id=2");
             if (race === "author-admin-race") sql.exec("UPDATE managed_articles SET author='Iný autor'");
@@ -335,6 +347,7 @@ async function setup({ expected = "Notion SEO", d1Title = "Old SEO", race = "", 
   const getManagedArticleById = async () => ({ id, slug: row().slug, status: row().status,
     publishedAt: row().published_at, updatedAt: row().updated_at, seo: { title: row().seo_title || undefined },
     topics: topics ? await getArticleTopicsByArticleId(db, id) : undefined,
+    blocks:duplicateSources?[{type:"h2",text:"Zdroje"}]:undefined,
     relatedBreedIds:breeds ? await breedProof.readEditorialBreedAssignments(db,id) : undefined });
   // Load the real store entry and scoped SQL branch, while the unrelated
   // legacy full-save branch has no injected dependencies and cannot run.
@@ -343,7 +356,7 @@ async function setup({ expected = "Notion SEO", d1Title = "Old SEO", race = "", 
   const replaceImports = source => source.replace(/await import\("([^"]+)"\)/g, 'deps["$1"]');
   const deps = { "./article-editorial-shadow-media.ts": bodyProof, "./article-editorial-projection.ts": projection,
     "./article-editorial-imported-hero.ts": heroProof, "./article-editorial-fixture-scalars.ts": scalars, "./article-editorial-fixture-topics.ts": topicFixture,
-    "./seo-canonical-url.ts": canonicalProof, "./article-editorial-fixture-og.ts": ogProof, "./article-editorial-fixture-author.ts": authorProof, "./article-editorial-fixture-breeds.ts":breedProof, "./article-editorial-fixture-display.ts":displayProof };
+    "./seo-canonical-url.ts": canonicalProof, "./article-editorial-fixture-og.ts": ogProof, "./article-editorial-fixture-author.ts": authorProof, "./article-editorial-fixture-breeds.ts":breedProof, "./article-editorial-fixture-display.ts":displayProof, "./article-editorial-fixture-sources.ts":sourceProof };
   const normalize = take(store, "function normalizeArticleSeoTitle(", "async function normalizeInput(");
   const section = replaceImports(normalize + take(store, "type FixtureScalarGuard = ", "\n/**\n * Calendar-only scheduling adapter"))
     .replace("export async function updateManagedArticle", "async function updateManagedArticle");
@@ -390,7 +403,7 @@ async function setup({ expected = "Notion SEO", d1Title = "Old SEO", race = "", 
     "./article-editorial-receipt-cas.ts": receipt,
   }, async () => mapping(), getManagedArticleById, async (_bindings, path) => {
     if (path.startsWith("/blocks/")) {
-      assert.ok(body);
+      assert.ok(body || sources);
       if (race === "truncated") return { results: remoteBody, has_more: true, next_cursor: null };
       if (path.includes("start_cursor")) return { results: remoteBody.slice(1), has_more: false, next_cursor: null };
       blockReads++;
@@ -421,7 +434,7 @@ async function setup({ expected = "Notion SEO", d1Title = "Old SEO", race = "", 
     } } : notionPage;
   }, decodeArticleSeoReceipt, updateManagedArticle, "notion-sync@psipedia.sk", ...Object.values(converterArgs));
   return { row, mapping, writes, sql, objects, uploads, downloads, notionPage, heads,
-    sync: (fixture = { pair, group: hero ? "hero" : body ? "body" : label ? "updatedLabel" : takeaway ? "takeaway" : topics ? "topics" : ogImage ? "ogImage" : author ? "author" : breeds ? "relatedBreeds" : display ? "heroDisplay" : group }) =>
+    sync: (fixture = { pair, group: hero ? "hero" : body ? "body" : label ? "updatedLabel" : takeaway ? "takeaway" : topics ? "topics" : ogImage ? "ogImage" : author ? "author" : breeds ? "relatedBreeds" : display ? "heroDisplay" : sources ? "sources" : group }) =>
     sync(db, { NOTION_ARTICLES_DATA_SOURCE_ID: dataSource, ...(hero || ogImage || display ? { BUCKET: bucket } : {}), ...(breeds ? { NOTION_BREEDS_WORK_DATA_SOURCE_ID:breedWork } : {}) }, notionPage, undefined, undefined, fixture),
     legacy: () => sync(db, { NOTION_ARTICLES_DATA_SOURCE_ID: dataSource }, notionPage) };
 }
@@ -451,7 +464,7 @@ test("clears the stored SEO title and independently reads back the empty cell", 
 
 test("unselected, mismatched and normal legacy paths cannot write through the fixture branch", async () => {
   const f = await setup();
-  await assert.rejects(f.sync({ pair, group: "sources" }), /GROUP_UNSUPPORTED/);
+  await assert.rejects(f.sync({ pair, group: "publication" }), /GROUP_UNSUPPORTED/);
   await assert.rejects(f.sync({ pair: { ...pair, notionPageId: "a".repeat(32) }, group: "seoTitle" }), /IDENTITY_MISMATCH/);
   await assert.rejects(f.legacy(), /LEGACY_ENTRY/);
   assert.equal(f.writes.length, 0);
@@ -1043,6 +1056,33 @@ test("incomplete or out-of-range crop and simultaneous hero change cannot overwr
     const before=f.mapping().content_hash;
     await assert.rejects(() => f.sync(),/DISPLAY|REVIEW/);
     assert.equal(f.row().thumbnail_display_json,null);
+    assert.equal(f.mapping().content_hash,before);
+  }
+});
+
+test("incoming public citations keep labels, links, exact order, and explicit clear without changing prose",async()=>{
+  for(const targetSources of [nextSources,[]]){
+    const f=await setup({sources:true,targetSources});
+    const before=f.row();
+    assert.equal(await f.sync(),"updated");
+    assert.deepEqual(JSON.parse(f.row().sources_json),targetSources);
+    for(const key of ["blocks_json","intro","title","status","published_at","image_url"])
+      assert.equal(f.row()[key],before[key],key);
+    const digest=await projection.digestArticleEditorialValues({sources:targetSources});
+    assert.equal(decodeArticleSeoReceipt(f.mapping().content_hash).agreedEditorial.sources,digest.sources);
+  }
+});
+
+test("inbound ambiguous source sections, unsupported access dates and editor races never overwrite",async()=>{
+  for(const flags of [
+    {targetSources:[{label:"Chybný link",url:"http://example.org"}]},
+    {duplicateSources:true},
+    {beforeSources:[{...initialSources[0],accessedAt:"2026-12-01"}]},
+    {race:"source-list-race"},
+  ]){
+    const f=await setup({sources:true,...flags});
+    const before=f.mapping().content_hash;
+    await assert.rejects(()=>f.sync(),/SOURCES|REVIEW/);
     assert.equal(f.mapping().content_hash,before);
   }
 });
