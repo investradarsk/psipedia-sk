@@ -4819,7 +4819,10 @@ export async function runNotionArticleSyncSweep(args: {
           "SEO title": "seoTitle", "Meta description": "metaDescription",
           "Hlavné kľúčové slovo": "focusKeyword", "Noindex": "noindex",
           "OG title": "ogTitle", "OG popis": "ogDescription",
+          "Titulný obrázok": "hero", "Hlavný obrázok URL": "hero",
           "Popis fotografie": "hero", "Alt text obrázka": "hero",
+          "Kredit fotografie": "hero", "Zdroj obrázka": "hero",
+          "OG obrázok": "ogImage",
         };
         const propertyEdits = args.changedPropertyIds ?? [];
         const groups = new Set<InboundFixtureGroup>(["body", "seoTitle", "hero"]);

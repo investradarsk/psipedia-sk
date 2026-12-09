@@ -201,7 +201,8 @@ async function setup({ expected = "Notion SEO", d1Title = "Old SEO", race = "", 
       httpMetadata: { contentType: "image/webp" } });
     const former = { ogImageUrl: previousOgUrl === undefined ? previousOgKey === null ? null : "/media/" + previousOgKey : previousOgUrl,
       ogImageKey: previousOgKey };
-    sql.prepare("UPDATE managed_articles SET og_image_url=?, og_image_key=?, image_url='/media/hero', image_alt='unchanged ALT'")
+    sql.prepare("UPDATE managed_articles SET og_image_url=?, og_image_key=?" +
+      (hero ? "" : ", image_url='/media/hero', image_alt='unchanged ALT'"))
       .run(former.ogImageUrl, former.ogImageKey);
     initialOg = await ogProof.readAdminArticleOgPointer(former, { head: async key => objects.get(key) });
     if (invalidOgHead) {
@@ -450,7 +451,9 @@ async function setup({ expected = "Notion SEO", d1Title = "Old SEO", race = "", 
       ...notionPage.properties, ...scalarCell(group, "vzdialená súbežná zmena"),
     } };
     return hero ? { ...notionPage, properties: { ...notionPage.properties,
-      ...photoCells(String(requests), race === "hero-post-page" && requests === 3 ? "Iná zmena popisu" : "Nový popis"),
+      ...Object.fromEntries(Object.entries(photoCells(String(requests),
+        race === "hero-post-page" && requests === 3 ? "Iná zmena popisu" : "Nový popis"))
+        .map(([name, value]) => [name, { ...value, id: notionPage.properties[name]?.id }])),
     } } : notionPage;
   }, decodeArticleSeoReceipt, updateManagedArticle, "notion-sync@psipedia.sk", structuredClone, ...Object.values(converterArgs), ...Object.values(sweepDeps));
   const bindings = { NOTION_ARTICLES_DATA_SOURCE_ID: dataSource,
@@ -1309,5 +1312,31 @@ test("the signed draft sweep applies an explicit meta description clear in the s
   const writeCount = f.writes.length;
   assert.equal((await f.sweep(edit)).unchanged, 1);
   assert.equal(f.writes.length, writeCount);
+  f.sql.close();
+});
+
+test("the signed draft sweep replaces a hosted title photo and clears the separate OG pointer once", async () => {
+  const f = await setup({ body: true, hero: true, ogImage: true, previousOgKey: ogOldKey, ogUrl: null });
+  f.notionPage.properties["Odoslať na Psipedia"] = { type: "checkbox", checkbox: false };
+  f.notionPage.properties["Titulný obrázok"].id = "hero-files";
+  f.notionPage.properties["OG obrázok"].id = "og-url";
+  const edit = { targetPageId: pageId, eventType: "page.properties_updated", changedPropertyIds: ["hero-files", "og-url"] };
+  const result = await f.sweep(edit);
+  assert.equal(result.updated, 1);
+  assert.equal(result.failed, 0);
+  assert.equal(f.row().status, "draft");
+  assert.equal(f.row().published_at, null);
+  assert.equal(f.row().image_key, f.uploads[0].key);
+  assert.equal(f.row().image_credit, "Nový autor");
+  assert.equal(f.row().og_image_url, null);
+  assert.equal(f.row().og_image_key, null);
+  assert.equal(f.row().intro, "Nový úvod článku");
+  assert.equal(f.objects.has(oldKey), true);
+  assert.equal(f.objects.has(ogOldKey), true);
+  const writeCount = f.writes.length;
+  assert.equal((await f.sweep(edit)).unchanged, 1);
+  assert.equal(f.writes.length, writeCount);
+  assert.equal(f.uploads.length, 1);
+  assert.equal(f.downloads.length, 1);
   f.sql.close();
 });
