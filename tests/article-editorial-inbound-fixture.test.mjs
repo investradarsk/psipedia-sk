@@ -119,7 +119,7 @@ const layoutCells = (thumbnail,detail) => Object.fromEntries(
       {type:"number",number:(name==="thumbnail"?thumbnail:detail)?.[["","x","y","zoom"][i]] ?? null}]))
 );
 async function setup({ expected = "Notion SEO", d1Title = "Old SEO", race = "", body = false, remoteBody = draftBody,
-  hero = false, targetFile = hostedFile, previousFile = formerFile, domain = host,
+  hero = false, targetFile = hostedFile, previousFile = formerFile, domain = host, captionOnly = false,
   group = "seoTitle", previousScalar = "Baseline pre vybrané pole", canonicalBase = previousScalar, rawNotion,
   label = false, labelDay = "2024-02-29", labelShow = true, rawLabel,
   previousLabelDate = "2024-02-28T00:00:00.000Z", previousLabelShow = 0,
@@ -260,6 +260,11 @@ async function setup({ expected = "Notion SEO", d1Title = "Old SEO", race = "", 
   const sha = "a".repeat(64);
   const hash = "seo2:" + JSON.stringify({ hash: sha, seo: {}, agreedEditorial: old });
   sql.prepare("INSERT INTO article_notion_sync VALUES (?, ?, 'notion-clock', ?, 'ack', 'created', 'row-clock')").run(pageId, id, hash);
+  const photoCells = (signed, caption) => {
+    const cells = heroProps(targetFile, signed, caption, domain);
+    return captionOnly ? { ...cells, "Alt text obrázka": { type: "rich_text", rich_text: [{ type: "text", plain_text: "Starý alt", text: { content: "Starý alt" } }] },
+      "Kredit fotografie": rich(""), "Zdroj obrázka": { type: "url", url: null } } : cells;
+  };
   const notionPage = { id: pageId, last_edited_time: "remote-revision", parent: { type: "data_source_id", data_source_id: dataSource },
     properties: { "Psipedia ID": rich(String(id)), Slug: rich("draft"), Stav: { type: "select", select: { name: "Draft" } },
       "Dátum publikácie": { type: "date", date: null }, "URL Psipedia": { type: "url", url: null }, ...(rawNotion !== undefined ? rawNotion : scalarCell(group, expected)),
@@ -270,7 +275,7 @@ async function setup({ expected = "Notion SEO", d1Title = "Old SEO", race = "", 
         "Autor profil ID":{ type:"number", number:targetAuthorId },
         "Redakčný autor":{ type:"rich_text", rich_text: targetByline ? [{type:"text",plain_text:targetByline,text:{content:targetByline}}] : [] },
         Autor:{ type:"people", people:[{ id:"unchanged" }] },
-      } : {}), ...(ogImage ? rawOg ?? ogCell(ogUrl) : {}), ...(hero ? heroProps(targetFile, "initial", "Nový popis", domain) : {}) } };
+      } : {}), ...(ogImage ? rawOg ?? ogCell(ogUrl) : {}), ...(hero ? photoCells("initial", "Nový popis") : {}) } };
   const writes = [];
   let insideBatch = false;
   const db = { async batch(statements) {
@@ -430,7 +435,7 @@ async function setup({ expected = "Notion SEO", d1Title = "Old SEO", race = "", 
       ...notionPage.properties, ...scalarCell(group, "vzdialená súbežná zmena"),
     } };
     return hero ? { ...notionPage, properties: { ...notionPage.properties,
-      ...heroProps(targetFile, String(requests), race === "hero-post-page" && requests === 3 ? "Iná zmena popisu" : "Nový popis", domain),
+      ...photoCells(String(requests), race === "hero-post-page" && requests === 3 ? "Iná zmena popisu" : "Nový popis"),
     } } : notionPage;
   }, decodeArticleSeoReceipt, updateManagedArticle, "notion-sync@psipedia.sk", ...Object.values(converterArgs));
   return { row, mapping, writes, sql, objects, uploads, downloads, notionPage, heads,
@@ -1085,4 +1090,68 @@ test("inbound ambiguous source sections, unsupported access dates and editor rac
     await assert.rejects(()=>f.sync(),/SOURCES|REVIEW/);
     assert.equal(f.mapping().content_hash,before);
   }
+});
+
+
+test("one Notion revision with body, SEO and caption is verified per group on the same draft", async () => {
+  const f = await setup({ body: true, hero: true, targetFile: formerFile, captionOnly: true });
+  const original = f.row();
+  const baseline = decodeArticleSeoReceipt(f.mapping().content_hash).agreedEditorial;
+  const sync = group => f.sync({ pair, group });
+  const observed = () => decodeArticleSeoReceipt(f.mapping().content_hash).agreedEditorial;
+  assert.equal(await sync("body"), "updated");
+  assert.notEqual(observed().body, baseline.body);
+  assert.equal(observed().seoTitle, baseline.seoTitle);
+  assert.equal(observed().hero, baseline.hero);
+  assert.equal(f.row().seo_title, original.seo_title);
+  assert.equal(f.row().image_caption, original.image_caption);
+  const updatedBody = f.row().blocks_json;
+  assert.deepEqual(JSON.parse(updatedBody).map(block => [block.type, block.text ?? block.content]), [
+    ["h2", "Podnadpis článku"], ["text", "Nový odsek článku"],
+  ]);
+  assert.equal(await sync("seoTitle"), "updated");
+  assert.notEqual(observed().seoTitle, baseline.seoTitle);
+  assert.equal(observed().hero, baseline.hero);
+  assert.equal(f.row().seo_title, "Notion SEO");
+  assert.equal(f.row().image_caption, original.image_caption);
+  assert.equal(await sync("hero"), "updated");
+  assert.notEqual(observed().hero, baseline.hero);
+  assert.equal(f.row().image_caption, "Nový popis");
+  assert.equal(f.row().seo_title, "Notion SEO");
+  assert.equal(f.row().blocks_json, updatedBody);
+  for (const column of ["id", "status", "published_at", "slug", "image_url", "image_key", "image_alt", "image_credit", "image_credit_url", "canonical_url"]) {
+    assert.equal(f.row()[column], original[column], column);
+  }
+  assert.equal(f.notionPage.properties["URL Psipedia"].url, null);
+  assert.deepEqual(f.uploads, []);
+  assert.deepEqual(f.downloads, []);
+  const finalHash = f.mapping().content_hash;
+  for (const group of ["body", "seoTitle", "hero"]) assert.equal(await sync(group), "unchanged");
+  assert.equal(f.mapping().content_hash, finalHash);
+  f.sql.close();
+});
+
+test("a later same-field Admin edit is not erased or acknowledged by a partial inbound transfer", async () => {
+  const f = await setup({ body: true, hero: true, targetFile: formerFile, captionOnly: true });
+  const baseline = decodeArticleSeoReceipt(f.mapping().content_hash).agreedEditorial;
+  const sync = group => f.sync({ pair, group });
+  assert.equal(await sync("body"), "updated");
+  f.sql.prepare("UPDATE managed_articles SET seo_title=?, updated_at=? WHERE id=?")
+    .run("Novšia úprava SEO z Adminu", "2026-12-09T23:59:59.999Z", id);
+  const beforeConflict = f.mapping().content_hash;
+  const writes = f.writes.length;
+  await assert.rejects(sync("seoTitle"), /FIXTURE_REVIEW_REQUIRED/);
+  assert.equal(f.mapping().content_hash, beforeConflict);
+  assert.equal(f.writes.length, writes);
+  assert.equal(await sync("hero"), "updated");
+  const checked = decodeArticleSeoReceipt(f.mapping().content_hash).agreedEditorial;
+  assert.notEqual(checked.body, baseline.body);
+  assert.notEqual(checked.hero, baseline.hero);
+  assert.equal(checked.seoTitle, baseline.seoTitle);
+  assert.equal(f.row().seo_title, "Novšia úprava SEO z Adminu");
+  assert.equal(f.notionPage.properties["SEO title"].rich_text[0].plain_text, "Notion SEO");
+  assert.equal(f.row().image_caption, "Nový popis");
+  assert.equal(f.row().published_at, null);
+  assert.deepEqual(f.uploads, []);
+  f.sql.close();
 });
