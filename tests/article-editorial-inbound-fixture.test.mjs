@@ -1589,7 +1589,7 @@ for (const status of ["scheduled", "published"]) {
     const f = await setup();
     f.sql.prepare("UPDATE managed_articles SET status=?, published_at=?").run(status, publishedAt);
     const before = f.row();
-    const scoped = { pair, group: "seoTitle", seoTitleLifecycle: witness };
+    const scoped = { pair, group: "seoTitle", editorialLifecycle: witness };
     await assert.rejects(f.sync(), /IDENTITY_MISMATCH/);
     assert.equal(await f.sync(scoped), "updated");
     const { seo_title, updated_at, updated_by, ...unchanged } = f.row();
@@ -1606,8 +1606,35 @@ for (const status of ["scheduled", "published"]) {
     const f = await setup({ race: "published" });
     f.sql.prepare("UPDATE managed_articles SET status=?, published_at=?").run(status, publishedAt);
     const before = f.mapping();
-    await assert.rejects(f.sync({ pair, group: "seoTitle", seoTitleLifecycle: witness }), /CAS_CONFLICT/);
+    await assert.rejects(f.sync({ pair, group: "seoTitle", editorialLifecycle: witness }), /CAS_CONFLICT/);
     assert.equal(f.row().seo_title, "Old SEO");
     assert.deepEqual(f.mapping(), before);
+  });
+}
+
+for (const status of ["scheduled", "published"]) {
+  const publishedAt = "2026-12-10T12:00:00.000Z";
+  const witness = { status, publishedAt };
+  test(`mapped ${status} Notion content uses the editor body store while preserving title, media and publication`, async () => {
+    const f = await setup({ body: true });
+    f.sql.prepare("UPDATE managed_articles SET status=?, published_at=?").run(status, publishedAt);
+    const before = f.row();
+    const scoped = { pair, group: "body", editorialLifecycle: witness };
+    await assert.rejects(f.sync(), /IDENTITY_MISMATCH/);
+    assert.equal(await f.sync(scoped), "updated");
+    assert.equal(f.row().intro, "Nový úvod článku");
+    assert.match(f.row().blocks_json, /Nový odsek článku/);
+    for (const key of ["status","published_at","slug","title","seo_title","image_key","image_url"])
+      assert.equal(f.row()[key], before[key], key);
+    assert.equal(await f.sync(scoped), "unchanged");
+  });
+
+  test(`a changed ${status} publication timestamp prevents a body write and acknowledgement`, async () => {
+    const f = await setup({ body: true, race: "published" });
+    f.sql.prepare("UPDATE managed_articles SET status=?, published_at=?").run(status, publishedAt);
+    const before = f.row(), mapping = f.mapping();
+    await assert.rejects(f.sync({ pair, group: "body", editorialLifecycle: witness }), /CAS_CONFLICT/);
+    assert.equal(f.row().blocks_json, before.blocks_json);
+    assert.deepEqual(f.mapping(), mapping);
   });
 }
