@@ -966,7 +966,8 @@ test('complete independent editorial receipts isolate unrelated invalid properti
    organizations:'organizations.shortDescription','other-help':'other-help.excerpt',
    eshops:'eshops.description'
   };
-  for(const [agenda,key] of Object.entries(keys)){
+  const cases = [...Object.entries(keys), ...["city", "venue", "organizer", "admissionFee"].map(key => ["events", "events." + key])];
+  for(const [agenda,key] of cases){
    const category=agenda==='directory'?'veterinari':null;
    const fields=contract.filter(m=>applicable(m,agenda,category));
    const target=fields.find(m=>m.adminFieldId===key);
