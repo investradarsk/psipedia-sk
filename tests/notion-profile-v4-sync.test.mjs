@@ -325,3 +325,19 @@ test('inbound readback rejects a silent writer no-op, then confirms the actual p
  assert.deepEqual([writes,reads],[2,2]);
  assert.equal(v4InboundDiagnosticCause(new Error('V4_ADMIN_VALUE_NOT_CONFIRMED:directory.excerpt')),'V4_ADMIN_VALUE_NOT_CONFIRMED');
 });
+
+test("valid event times repair malformed destination text in either direction", async () => {
+  for (const id of ["events.startTime", "events.endTime"]) {
+    const m = field(id);
+    const f = fixture([m], { [id]: "06:00" });
+    f.remote[m.notionPropertyId] = { rich_text: [{ plain_text: "6 hod." }] };
+    await assert.rejects(f.pull(), /INVALID_TIME/);
+    assert.equal((await f.push()).written, 1);
+    assert.equal((await f.push()).written, 0);
+    f.admin[id] = "25:00";
+    await assert.rejects(f.push(), /INVALID_TIME/);
+    assert.equal((await f.pull()).written, 1);
+    assert.equal(f.admin[id], "06:00");
+    assert.equal((await f.pull()).written, 0);
+  }
+});
