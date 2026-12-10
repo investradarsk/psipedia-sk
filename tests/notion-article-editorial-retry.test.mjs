@@ -1117,7 +1117,7 @@ test("outbound fixture sends verified same-shape body, SEO title, and stable pho
   vmModules["@/lib/notion-article-image-source"] = image;
   vmModules["@/lib/editorial-content"] = await import("../lib/editorial-content.ts");
   const { encodeArticleSeoReceipt, decodeArticleSeoReceipt } = vmModules["./notion-article-seo-receipt"];
-  for (const race of ["none","configured-pilot","configured-pilot-approved","configured-pilot-stale-legacy-hash","configured-pilot-stale-group","configured-pilot-checklist-seo","configured-pilot-checklist-paragraph","configured-pilot-checklist-body","remote","identity","receipt","resume","unsupported","replace","replace-empty","replace-hosted","same-hosted-signed","changed-hosted-id","changed-hosted-legacy-acked","missing-hosted-proof","mismatched-hosted-proof","old-raw-receipt","rich-supported","rich-partial","marked","inline-manifest","remote-manifest","changed-old-object","foreign-url","scalar-only","scalar-conflict","short-perex",
+  for (const race of ["none","configured-pilot","configured-pilot-approved","configured-pilot-stale-legacy-hash","configured-pilot-stale-group","configured-pilot-source-preserve","configured-pilot-source-drift","configured-pilot-checklist-seo","configured-pilot-checklist-paragraph","configured-pilot-checklist-body","remote","identity","receipt","resume","unsupported","replace","replace-empty","replace-hosted","same-hosted-signed","changed-hosted-id","changed-hosted-legacy-acked","missing-hosted-proof","mismatched-hosted-proof","old-raw-receipt","rich-supported","rich-partial","marked","inline-manifest","remote-manifest","changed-old-object","foreign-url","scalar-only","scalar-conflict","short-perex",
     "label-set","label-change","label-clear","label-toggle","label-stale","label-range","label-time","label-missing",
     "noindex-set","noindex-clear","noindex-already-target","noindex-malformed","noindex-missing","noindex-admin-unknown",
     "takeaway-set","takeaway-change","takeaway-clear","takeaway-rich","takeaway-remote-marked","takeaway-stale",
@@ -1226,6 +1226,11 @@ test("outbound fixture sends verified same-shape body, SEO title, and stable pho
     const setupCitation=(id,v)=>({id,type:"bulleted_list_item",has_children:false,
       bulleted_list_item:{rich_text:[{type:"text",plain_text:v.label,href:v.url,text:{content:v.label,link:{url:v.url}}}]}});
     let sourceBlockReads=0;
+    if(race.startsWith("configured-pilot-source-")){
+      before.sources=previousCitations;
+      after.sources=previousCitations;
+      h.blocks.push(node("citation-heading","heading_2","Zdroje"),...previousCitations.map((v,i)=>setupCitation("citation-"+i,v)));
+    }
     if (roundTrip) {
       after.updatedAt = "2026-12-09T20:00:00.001Z";
       h.notion.last_edited_time = "2026-12-09T20:00:00.000Z";
@@ -1512,8 +1517,9 @@ test("outbound fixture sends verified same-shape body, SEO title, and stable pho
         if (race === "source-add-lost") throw Error("synthetic response not available");
         return Response.json({results:[block],has_more:false,next_cursor:null});
       }
-      if (sourcesCase && new URL(endpoint).pathname === "/v1/blocks/"+h.notion.id+"/children" &&
-          ++sourceBlockReads===2 && race==="source-conflict"){
+      if ((sourcesCase || race === "configured-pilot-source-drift") &&
+          new URL(endpoint).pathname === "/v1/blocks/"+h.notion.id+"/children" &&
+          ++sourceBlockReads===2 && ["source-conflict","configured-pilot-source-drift"].includes(race)){
         const index=h.blocks.findIndex(b=>b.id==="citation-1");
         h.blocks[index]=setupCitation("citation-1",{label:"Novšia ľudská úprava",url:"https://example.net/new"});
       }
@@ -1910,6 +1916,15 @@ test("outbound fixture sends verified same-shape body, SEO title, and stable pho
       if (race.endsWith("-seo")) assert.equal(next.agreedEditorial.body, agreed.body);
       else assert.notEqual(next.agreedEditorial.body, agreed.body);
       assert.notEqual(next.agreedEditorial.seoTitle, agreed.seoTitle);
+    } else if (race === "configured-pilot-source-preserve") {
+      assert.equal((await work).updated,true);
+      assert.equal(h.blocks[2].paragraph.rich_text[0].plain_text,"Nový obsah.");
+      const citations=sourceProof.readNotionEditorialPublicSources(h.blocks);
+      assert.deepEqual(citations?.values,previousCitations);
+      assert.deepEqual(citations?.ids,["citation-0","citation-1"]);
+      assert.deepEqual(h.calls.filter(([verb,path])=>verb==="PATCH"&&path.includes("/blocks/")).map(([,path])=>path),
+        ["/v1/blocks/paragraph-a"]);
+      assert.equal(props["Dátum publikácie"].date,null);
     } else if (["none","configured-pilot","configured-pilot-stale-legacy-hash","resume","replace","replace-empty","same-hosted-signed","rich-supported"].includes(race)) {
       assert.equal((await work).updated,true);
       assert.equal(h.blocks[2].paragraph.rich_text.map(item=>item.plain_text).join(""),"Nový obsah.");
@@ -1951,7 +1966,7 @@ test("outbound fixture sends verified same-shape body, SEO title, and stable pho
       assert.equal(sqlite.prepare("SELECT count(*) AS count FROM article_notion_editorial_outbox").get().count,0);
     } else {
       const expected = {
-        "configured-pilot-approved": /FIXTURE_PAIR_MISMATCH/, "configured-pilot-stale-group": /FIXTURE_BASELINE_CONFLICT/, "configured-pilot-checklist-body": /UNSUPPORTED_CHECKLIST_CHANGE/,
+        "configured-pilot-approved": /FIXTURE_PAIR_MISMATCH/, "configured-pilot-stale-group": /FIXTURE_BASELINE_CONFLICT/, "configured-pilot-source-drift": /STRUCTURE_CONFLICT/, "configured-pilot-checklist-body": /UNSUPPORTED_CHECKLIST_CHANGE/,
         remote:/CONFLICT/, identity:/FIXTURE_PAIR_MISMATCH/, unsupported:/UNSUPPORTED_BLOCK_INSERT_DELETE/,
         receipt:/MAPPING_CONFLICT/, "replace-hosted":/HERO_IDENTITY_NOT_REVERSIBLE/,
         "rich-partial":/BLOCK_READ_INCOMPLETE/, marked:/PROJECTION_INCOMPLETE/, "inline-manifest":/PROJECTION_INCOMPLETE/,

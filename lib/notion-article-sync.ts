@@ -2287,6 +2287,17 @@ export async function writeBackDraftArticleContentToNotion(args: {
   type TopicWitness = import("@/lib/article-editorial-fixture-topic-witness").EditorialTopicWitness;
   const sourceFixture = pilot && args.before && JSON.stringify(args.before.sources)!==JSON.stringify(article.sources)
     ? await import("./article-editorial-fixture-sources.ts") : null;
+  const pilotSourceBody = configuredDraftPilot
+    ? await import("./article-editorial-fixture-sources.ts") : null;
+  function withoutPilotSources(blocks: NotionBlock[]) {
+    if (!pilotSourceBody?.hasNotionEditorialPublicSourceHeading(blocks)) return blocks;
+    const source = pilotSourceBody.readNotionEditorialPublicSources(blocks);
+    if (!source || new Set(blocks.map(block=>block.id)).size !== blocks.length)
+      throw Error("NOTION_ARTICLE_FIXTURE_SOURCES_STRUCTURE_UNSUPPORTED");
+    const excluded = new Set([source.headingId, ...source.ids]);
+    return blocks.filter(block=>!excluded.has(block.id));
+  }
+
   async function readAdminSources(local:ManagedArticle) {
     if(!sourceFixture || sourceFixture.hasArticleSourceSection(local.blocks)) return;
     if(local.updatedAt!==article.updatedAt) return sourceFixture.exactEditorialPublicSources(local.sources);
@@ -2434,7 +2445,7 @@ export async function writeBackDraftArticleContentToNotion(args: {
     const notionSources=sourceFixture?.readNotionEditorialPublicSources(blocks);
     const adminSources=await readAdminSources(local);
     const excluded=notionSources?new Set([notionSources.headingId,...notionSources.ids]):null;
-    const prose=excluded?blocks.filter(block=>!excluded.has(block.id)):blocks;
+    const prose=configuredDraftPilot ? withoutPilotSources(blocks) : excluded?blocks.filter(block=>!excluded.has(block.id)):blocks;
     const [notion, admin] = await Promise.all([
       pilotProjection.digestArticleEditorialValues({
         ...pilotProjection.projectNotionArticleEditorialValues(remote.properties ?? {},
@@ -2719,7 +2730,7 @@ export async function writeBackDraftArticleContentToNotion(args: {
       fixtureGroups = planned.toNotion.map(item => item.group as PilotGroup);
       fixtureTarget = Object.fromEntries(fixtureGroups.map(group => [group, next.admin[group]]));
     }
-    const selected = selectNotionArticleBodyBlocks(remoteBlocks,
+    const selected = selectNotionArticleBodyBlocks(withoutPilotSources(remoteBlocks),
       hasCompletePublicPhotoCredit(current.imageCredit, current.imageCreditUrl));
     // The verified fixture preimage is a persisted Admin revision. Normal
     // calls still require the editor's existing previousExcerpt argument.
@@ -2939,7 +2950,7 @@ export async function writeBackDraftArticleContentToNotion(args: {
         throw Error("NOTION_EDITORIAL_BLOCK_CONFLICT");
       return;
     }
-    const selected = selectNotionArticleBodyBlocks(blocks,
+    const selected = selectNotionArticleBodyBlocks(withoutPilotSources(blocks),
       hasCompletePublicPhotoCredit(editorProjection.imageCredit, editorProjection.imageCreditUrl));
     if(plan.otherBlocks!==undefined&&plan.otherBlocks!==JSON.stringify(blocks.filter(block=>!selected.some(item=>item.id===block.id))))throw Error("NOTION_EDITORIAL_STRUCTURE_CONFLICT");
     if (selected.length !== plan.blockSnapshots.length) {
@@ -3166,7 +3177,7 @@ export async function writeBackDraftArticleContentToNotion(args: {
   if(plan.manifestCreate&&!plan.manifestCreate.ids)throw Error("NOTION_ARTICLE_MANIFEST_VERIFICATION_FAILED");
   const verifiedProjection=plan.scope?.body&&!plan.structure?stagedNativeArticleProjection(editorProjection):editorProjection;
   const verified = buildNotionEditorialPlan({
-    article: verifiedProjection, preserveUnchangedChecklist: configuredDraftPilot, ...(plan.scope?{scope:{...plan.scope,body:plan.structure?false:plan.scope.body},allowNonDraft:staged}:{}), remoteBlocks: selectNotionArticleBodyBlocks(verifiedBlocks,hasCompletePublicPhotoCredit(editorProjection.imageCredit,editorProjection.imageCreditUrl)) as RemoteArticleBlock[],
+    article: verifiedProjection, preserveUnchangedChecklist: configuredDraftPilot, ...(plan.scope?{scope:{...plan.scope,body:plan.structure?false:plan.scope.body},allowNonDraft:staged}:{}), remoteBlocks: selectNotionArticleBodyBlocks(withoutPilotSources(verifiedBlocks),hasCompletePublicPhotoCredit(editorProjection.imageCredit,editorProjection.imageCreditUrl)) as RemoteArticleBlock[],
     pageProperties: verifiedPage.properties ?? {}, siteUrl: SITE_URL,
     seoFields: takePilotSeo(plan.fixtureGroups),
     perex: plan.propertyAfter.Perex,
@@ -3176,7 +3187,13 @@ export async function writeBackDraftArticleContentToNotion(args: {
   }
   const newPayload = notionPageToManagedArticleInput(verifiedPage, verifiedBlocks, article,
     decodeArticleSeoReceipt(mapping.content_hash).seo);
-  if((plan.scope?.body||plan.manifest||plan.manifestCreate)&&JSON.stringify(manifestLayout(newPayload.blocks??[]))!==JSON.stringify(manifestLayout(article.blocks??[],staged?true:undefined)))throw Error("NOTION_ARTICLE_MANIFEST_VERIFICATION_FAILED");
+  if(plan.scope?.body||plan.manifest||plan.manifestCreate){
+    const prose=withoutPilotSources(verifiedBlocks);
+    const verifiedBody=prose===verifiedBlocks ? newPayload.blocks :
+      convertBodyBlocks(prose,hasCompletePublicPhotoCredit(editorProjection.imageCredit,editorProjection.imageCreditUrl)).blocks;
+    if(JSON.stringify(manifestLayout(verifiedBody??[]))!==JSON.stringify(manifestLayout(article.blocks??[],staged?true:undefined)))
+      throw Error("NOTION_ARTICLE_MANIFEST_VERIFICATION_FAILED");
+  }
   const priorReceipt=decodeArticleSeoReceipt(mapping.content_hash);
   const promoReceipt=staged&&plan.scope?.body?(article.blocks??[]).filter(localPromo).map(block=>block.id):priorReceipt.promoIds;
   const topicReceipt = (staged || plan.fixtureGroups?.includes("topics")) && plan.scope?.properties.includes(topicsProperty)
