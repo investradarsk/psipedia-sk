@@ -551,7 +551,7 @@ test("regular Notion article sync retains attribution for the published Admin ph
   h.notion.properties.Stav.select.name = "Publikované";
   h.notion.properties["Kredit fotografie"] = { rich_text: rich("Starý kredit v Notione") };
   h.notion.properties["Zdroj obrázka"].url = "https://example.test/old-photo-source";
-  h.notion.properties["Názov"].title = rich("Upravený titul v Notione");
+  h.notion.properties["Názov"] = { id: "title", type: "title", title: rich("Upravený titul v Notione") };
   const local = {
     ...h.article, status: "published", updatedBy: "notion-sync@psipedia.sk",
     category: "Výživa", portalSection: "starostlivost", portalSubpage: "vyziva",
@@ -575,7 +575,7 @@ test("regular Notion article sync retains attribution for the published Admin ph
   const scan=await sweep(args);
   assert.equal(scan.updated,0);
   assert.equal(written,undefined);
-  const result=await sweep({...args,targetPageId:h.notion.id,eventType:"page.properties_updated",changedPropertyIds:["Názov"]});
+  const result=await sweep({...args,targetPageId:h.notion.id,eventType:"page.properties_updated",changedPropertyIds:["title"]});
   assert.equal(result.updated,1);
   assert.equal(written.title,"Upravený titul v Notione");
   assert.equal(written.imageUrl, local.image);
