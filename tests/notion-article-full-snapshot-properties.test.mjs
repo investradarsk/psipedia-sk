@@ -40,9 +40,9 @@ test("historical podujatia placement with no area is carried intact", () => {
   const historical={...scalar,portalSection:"podujatia",portalSubpage:null,status:"published"};
   assert.deepEqual(decodeNotionArticleScalars(encodeNotionArticleScalars(historical,options),options),historical);
 });
-test("historical null author profile can be explicitly mapped during migration", () => {
-  const historic={...scalar,authorProfileId:null};
-  assert.equal(decodeNotionArticleScalars(encodeNotionArticleScalars(historic,options),options).authorProfileId,2);
+test("historical null author profile and exact legacy name survive transport", () => {
+  const historic={...scalar,author:"Martin Zábranský",authorProfileId:null};
+  assert.deepEqual(decodeNotionArticleScalars(encodeNotionArticleScalars(historic,options),options),historic);
 });
 
 test("clear publication date without silently changing selected status",()=>{
