@@ -1279,14 +1279,19 @@ export async function assertSavedArticleBulkPublication(database:D1Database,id:n
   const normalized=await normalizeInput(payload,database,article.authorProfileId);
   await assertArticlePublicationV3(database,normalized,article);
 }
-export async function createManagedArticle(payload: ManagedArticleInput, editorEmail: string) {
+export async function createManagedArticle(payload: ManagedArticleInput, editorEmail: string, fullSnapshotPageId?: string) {
+  const fullSnapshot=fullSnapshotPageId!==undefined;
+  if(fullSnapshot){
+    if(editorEmail!=="notion-sync@psipedia.sk" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(fullSnapshotPageId!))throw Error("ARTICLE_SNAPSHOT_ACTOR_INVALID");
+    assertCompleteArticleSnapshot(payload);
+  }
   const database = requireD1Binding();
   await ensureArticleStore(database);
-  const input = await normalizeInput(payload, database);
-  await assertArticlePublicationV3(database,input);
+  const input = await normalizeInput(payload, database, null, fullSnapshot, fullSnapshot, fullSnapshot);
+  if(!fullSnapshot)await assertArticlePublicationV3(database,input);
   const topicIds = await validateArticleTopicIds(database, payload.topicIds ?? []);
   const now = new Date().toISOString();
-  const publishedAt = input.status === "published" ? input.publishedAt ?? now : input.status === "scheduled" ? input.publishedAt : null;
+  const publishedAt = fullSnapshot ? input.publishedAt : input.status === "published" ? input.publishedAt ?? now : input.status === "scheduled" ? input.publishedAt : null;
 
   const articleStatement = database.prepare(`
     INSERT INTO managed_articles (
@@ -1347,13 +1352,18 @@ export async function createManagedArticle(payload: ManagedArticleInput, editorE
     input.ogImageKey,
   );
 
+  const snapshotRelations=fullSnapshot?[
+    ...input.relatedBreedIds.map(breedId=>database.prepare("INSERT INTO breed_article_relations(breed_id,article_id,created_at,created_by) SELECT b.id,a.id,?,? FROM managed_breeds b,managed_articles a WHERE b.id=? AND a.slug=?").bind(now,editorEmail,breedId,input.slug)),
+    database.prepare("INSERT INTO article_notion_sync(notion_page_id,article_id,content_hash,last_synced_at,created_at,updated_at) SELECT ?,id,'full-snapshot-v1',?,?,? FROM managed_articles WHERE slug=?").bind(fullSnapshotPageId!,now,now,now,input.slug),
+  ]:[];
   const [articleResult] = await database.batch([
     articleStatement,
     ...replaceArticleTopicStatementsBySlug(database, input.slug, topicIds, now),
+    ...snapshotRelations,
   ]);
   const result = (articleResult.results?.[0] ?? null) as unknown as ArticleRow | null;
   if (!result) throw new Error("Článok sa nepodarilo vytvoriť.");
-  await syncArticleBreeds(database, result.id, input.relatedBreedIds, editorEmail);
+  if(!fullSnapshot)await syncArticleBreeds(database, result.id, input.relatedBreedIds, editorEmail);
   const topics = await getArticleTopicsByArticleId(database, result.id);
   return rowToManagedArticle(result, input.relatedBreedIds, topics);
 }
@@ -1859,6 +1869,10 @@ export async function updateManagedArticle(
 }
 
 /** Internal full-snapshot adapter. It is not exposed as an Admin API option. */
+export async function createManagedArticleFullSnapshot(snapshot:ArticleFullSnapshot,notionPageId:string){
+  return createManagedArticle(snapshot,"notion-sync@psipedia.sk",notionPageId);
+}
+
 export async function replaceManagedArticleFullSnapshot(id: number, snapshot: ArticleFullSnapshot) {
   return updateManagedArticle(id, snapshot, "notion-sync@psipedia.sk", undefined, undefined, true);
 }
