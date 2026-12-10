@@ -182,6 +182,12 @@ export function BreedComparison({
           <BreedHeading breed={second} />
         </div>
 
+        <div className="comparison-row comparison-sticky-head" aria-hidden="true">
+          <span className="comparison-sticky-label">Vlastnosť</span>
+          <strong>{first.name}</strong>
+          <strong>{second.name}</strong>
+        </div>
+
         {facts.map((fact) => (
           <div className="comparison-row" key={fact.label}>
             <div className="comparison-label">{fact.label}</div>
