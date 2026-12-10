@@ -1,5 +1,5 @@
 import { PublicArticleCallout } from "@/components/public-visual-system/public-article-callout";
-import { PublicPhotoGallery } from "@/components/public-visual-system/public-photo-gallery";
+import { PublicPhotoGallery, PublicPhotoLightboxLink } from "@/components/public-visual-system/public-photo-gallery";
 import { responsiveMediaSrcSet } from "@/lib/responsive-media";
 import Link from "next/link";
 import { Fragment, type ReactNode } from "react";
@@ -127,12 +127,16 @@ export function ArticleBlocks({
   promoUtcDay,
   onNavigateBlock,
   sourceHeading = "Odborné zdroje",
+  groupedPhotos = false,
+  relatedImages = {},
 }: {
   blocks: ArticleBlock[];
   preview?: boolean;
   promoUtcDay?: string;
   onNavigateBlock?: (id: string) => void;
   sourceHeading?: string;
+  groupedPhotos?: boolean;
+  relatedImages?: Record<string, string>;
 }) {
   const headingIds = new Map(
     articleBlockHeadings(blocks).map((heading) => [heading.blockId, heading.id]),
@@ -175,6 +179,7 @@ export function ArticleBlocks({
                 } : undefined}
                 key={block.id}
               >
+                {groupedPhotos ? <PublicPhotoLightboxLink src={block.url} alt={block.alt} caption={[block.caption, block.credit && `Foto: ${block.credit}`].filter(Boolean).join(" · ")} grouped>
                 <img
                   src={block.url}
                   alt={block.alt}
@@ -183,6 +188,7 @@ export function ArticleBlocks({
                   srcSet={responsiveMediaSrcSet(block.url, [320, 480, 640, 768, 960, 1280, 1600])}
                   sizes="(max-width: 680px) 100vw, (max-width: 1100px) 90vw, 880px"
                 />
+                </PublicPhotoLightboxLink> : <img src={block.url} alt={block.alt} loading="lazy" decoding="async" srcSet={responsiveMediaSrcSet(block.url, [320, 480, 640, 768, 960, 1280, 1600])} sizes="(max-width: 680px) 100vw, (max-width: 1100px) 90vw, 880px" />}
                 {(block.caption || block.credit) && (
                   <figcaption>
                     {block.caption && (
@@ -200,12 +206,15 @@ export function ArticleBlocks({
               <PublicPhotoGallery
                 key={block.id}
                 variant="editorial"
+                grouped={groupedPhotos}
+                zoom={!preview}
                 className="article-block-gallery"
                 maxImages={block.images.length}
                 images={block.images.map((image) => ({
                   src: image.url,
                   alt: image.alt,
                   size: image.size,
+                  lightboxCaption: [image.caption, image.credit && `Foto: ${image.credit}`].filter(Boolean).join(" · "),
                   caption:
                     image.caption || image.credit ? (
                       <>
@@ -345,11 +354,15 @@ export function ArticleBlocks({
           if (block.type === "related") {
             const href = safeHref(block.href, true);
             return block.title && href ? (
-              <aside className="article-block-related" key={block.id}>
-                <span>Súvisiaci článok</span>
+              <aside className="article-related-photo-card" key={block.id} aria-label="Súvisiaci článok">
                 <Link href={href}>
-                  <strong>{block.title}</strong>
-                  {block.description && <small>{block.description}</small>}
+                  {relatedImages[href] && <img className="article-related-photo-card-image" src={relatedImages[href]} alt="" loading="lazy" decoding="async" srcSet={responsiveMediaSrcSet(relatedImages[href], [320, 480, 640, 960, 1280])} sizes="(max-width: 760px) 100vw, 880px" />}
+                  <div className="article-related-photo-card-copy">
+                    <span className="article-related-photo-card-label">Odporúčame prečítať</span>
+                    <strong>{block.title}</strong>
+                    {block.description && <small>{block.description}</small>}
+                    <span className="article-related-photo-card-action">Prečítať článok <span aria-hidden="true">→</span></span>
+                  </div>
                 </Link>
               </aside>
             ) : null;
