@@ -135,17 +135,33 @@ function flagEnabled(value: unknown) {
   return typeof value === "string" && (value === "1" || value.toLowerCase() === "true");
 }
 
-/** Rollout gate only: articles do not consult profile ownership or review locks. */
+/** Existing article writer is independent of the profile sync rollout. */
+export function articleEditorWritebackEnabled(bindings:NotionSyncBindings){
+  return flagEnabled(bindings.NOTION_ARTICLE_CONTENT_WRITEBACK_ENABLED);
+}
 export function articleEditorialWritebackEligible(bindings:NotionSyncBindings,status:string){
-  return status==="draft"||bindings.NOTION_PROFILE_AUTHORITY_MODE==="validated-text"&&(status==="scheduled"||status==="published");
+  return status==="draft"||(articleEditorWritebackEnabled(bindings)||bindings.NOTION_PROFILE_AUTHORITY_MODE==="validated-text")&&(status==="scheduled"||status==="published");
+}
+function articleEditorTransportEnabled(bindings:NotionSyncBindings){
+  return articleEditorWritebackEnabled(bindings)||bindings.NOTION_PROFILE_AUTHORITY_MODE==="validated-text";
+}
+/** A partial publication/SEO write is not acknowledgement of the article body.
+ * Do not replay old Notion content over a locally saved, unconfirmed revision. */
+function hasPendingAdminArticleRevision(article:{updatedBy?:string;updatedAt:string},lastSyncedAt:string){
+  if(article.updatedBy===SYNC_ACTOR)return false;
+  const receiptTime=Date.parse(lastSyncedAt),adminTime=Date.parse(article.updatedAt);
+  return !Number.isFinite(receiptTime)||!Number.isFinite(adminTime)||adminTime>receiptTime;
 }
 function articleEditorialPageApproved(bindings:NotionSyncBindings,status:string,page:NotionPage){
+  // Page identity and withdrawal are checked separately by the writer.
+  // Active linked articles need no redakčný Ready/send approval.
+  if(articleEditorWritebackEnabled(bindings))return articleEditorialWritebackEligible(bindings,status);
   const state=selectProperty(page,"Stav"),ready=state==="Ready"&&checkboxProperty(page,"Odoslať na Psipedia");
   return status==="draft"?ready:articleEditorialWritebackEligible(bindings,status)&&
     (ready||state==="Publikované"||status==="published"&&state==="Na kontrolu");
 }
 function stagedArticlePageOwned(bindings:NotionSyncBindings,page:NotionPage){
-  return bindings.NOTION_PROFILE_AUTHORITY_MODE!=="validated-text" || articlePageOwned(bindings,page);
+  return !articleEditorTransportEnabled(bindings) || articlePageOwned(bindings,page);
 }
 function articlePageOwned(bindings:NotionSyncBindings,page:NotionPage){
   const norm=(id:string)=>id.replaceAll("-","").toLowerCase();
@@ -1608,7 +1624,7 @@ export async function writeBackArticleBreedCategoryToNotion(args: {
   if (before.id !== article.id || before.slug !== article.slug) {
     throw new Error("NOTION_ARTICLE_CATEGORY_IDENTITY_CONFLICT");
   }
-  const staged=bindings.NOTION_PROFILE_AUTHORITY_MODE==="validated-text";
+  const staged=articleEditorTransportEnabled(bindings);
   if (article.status !== "draft" && article.status !== "published" && !articleEditorialWritebackEligible(bindings,article.status)) {
     throw new Error("NOTION_ARTICLE_CATEGORY_STATUS_REVIEW_REQUIRED");
   }
@@ -1636,10 +1652,10 @@ export async function writeBackArticleBreedCategoryToNotion(args: {
     }
     if(staged&&(!stagedArticlePageOwned(bindings,page)||!articleEditorialPageApproved(bindings,article.status,page)))throw Error("NOTION_ARTICLE_CATEGORY_NOT_APPROVED");
     const state = selectProperty(page, "Stav");
-    if (article.status === "draft"
+    if (!articleEditorWritebackEnabled(bindings) && (article.status === "draft"
       ? state !== "Ready" || !checkboxProperty(page, "Odoslať na Psipedia")
       : state !== "Publikované" && !(state === "Ready" &&
-        checkboxProperty(page, "Odoslať na Psipedia"))) {
+        checkboxProperty(page, "Odoslať na Psipedia")))) {
       throw new Error("NOTION_ARTICLE_CATEGORY_NOT_APPROVED");
     }
   };
@@ -1845,7 +1861,7 @@ export async function writeBackPublishedArticleToNotion(args: {
   if ((args.bindings.NOTION_MIGRATION_PAUSED ?? "false") !== "false" || !flagEnabled(args.bindings.NOTION_ARTICLE_SYNC_ENABLED)) {
     return { linked: false, updated: false, reason: "disabled" as const };
   }
-  const staged=args.bindings.NOTION_PROFILE_AUTHORITY_MODE==="validated-text";
+  const staged=articleEditorTransportEnabled(args.bindings);
   const now = args.now ?? new Date().toISOString();
   const dueScheduled = args.article.status === "scheduled"
     && Boolean(args.article.publishedAt)
@@ -1926,7 +1942,7 @@ export async function writeBackPublishedArticleToNotion(args: {
     throw new ArticlePublicationFailure("NOTION_PUBLICATION_CONFLICT", "check_publication_approval",
       "publication_conflict", remoteUrl !== publicUrl ? "URL Psipedia" : "Dátum publikácie");
   }
-  if (!publishedMatches && !legacyPublicationCatchup && (notionState !== "Ready" || send !== true)) {
+  if (!publishedMatches && !legacyPublicationCatchup && !(articleEditorWritebackEnabled(args.bindings)&&exactOwnedIdentity) && (notionState !== "Ready" || send !== true)) {
     throw new ArticlePublicationFailure("NOTION_PUBLICATION_NOT_APPROVED", "check_publication_approval",
       "publication_conflict", notionState === "Ready" ? "Odoslať na Psipedia" : "Stav");
   }
@@ -2026,7 +2042,7 @@ export async function writeBackArticleSeoToNotion(args: {
     return { linked: false, updated: false, reason: "disabled" };
   }
   const { before, article } = args;
-  const staged=args.bindings.NOTION_PROFILE_AUTHORITY_MODE==="validated-text";
+  const staged=articleEditorTransportEnabled(args.bindings);
   if (before.id !== article.id || before.slug !== article.slug) {
     throw new Error("NOTION_ARTICLE_IDENTITY_CONFLICT");
   }
@@ -2073,8 +2089,8 @@ export async function writeBackArticleSeoToNotion(args: {
       page.parent.data_source_id === args.bindings.NOTION_ARTICLES_DATA_SOURCE_ID);
   const assertApproved = (page: NotionPage) => {
     if (!sameArticle(page)||!stagedArticlePageOwned(args.bindings,page)) throw new Error("NOTION_ARTICLE_IDENTITY_CONFLICT");
-    if(args.bindings.NOTION_PROFILE_AUTHORITY_MODE==="validated-text"&&!articleEditorialPageApproved(args.bindings,article.status,page))throw Error("NOTION_EDITORIAL_STATUS_CONFLICT");
-    if (article.status === "draft" &&
+    if(staged&&!articleEditorialPageApproved(args.bindings,article.status,page))throw Error("NOTION_EDITORIAL_STATUS_CONFLICT");
+    if (!articleEditorWritebackEnabled(args.bindings) && article.status === "draft" &&
         (selectProperty(page, "Stav") !== "Ready" ||
          !checkboxProperty(page, "Odoslať na Psipedia"))) {
       throw new Error("NOTION_DRAFT_WRITEBACK_NOT_APPROVED");
@@ -2242,7 +2258,10 @@ export async function writeBackDraftArticleContentToNotion(args: {
     return { linked: false, updated: false, reason: "disabled" };
   }
   const article = args.article;
-  const staged=args.bindings.NOTION_PROFILE_AUTHORITY_MODE==="validated-text";
+  // Preserve the established draft writer and fixture/recovery journal.
+  // For non-drafts use its existing scoped, verified content planner.
+  const staged=args.bindings.NOTION_PROFILE_AUTHORITY_MODE==="validated-text"||
+    (articleEditorWritebackEnabled(args.bindings)&&article.status!=="draft");
   if (article.status !== "draft") {
     if(!articleEditorialWritebackEligible(args.bindings,article.status))return {linked:false,updated:false,reason:"not-editable"};
   }
@@ -2580,7 +2599,8 @@ export async function writeBackDraftArticleContentToNotion(args: {
   const matchesEditorialIdentity = (value: NotionPage) =>
     value.archived !== true && value.in_trash !== true &&
     value.id === mapping.notion_page_id &&
-    (!staged||(stagedArticlePageOwned(args.bindings,value)&&richTextProperty(value,"Slug")===article.slug))&&
+    (!(staged||articleEditorWritebackEnabled(args.bindings))||
+      (articlePageOwned(args.bindings,value)&&richTextProperty(value,"Slug")===article.slug))&&
     richTextProperty(value, "Psipedia ID") === String(article.id);
   if (!matchesEditorialIdentity(page)) {
     throw new Error("NOTION_ARTICLE_IDENTITY_CONFLICT");
@@ -3378,7 +3398,7 @@ function planStagedArticleManifest(before:ManagedArticle,after:ManagedArticle,re
  * A first-copy: prefix is NOT a remote ID. An ambiguous POST is never replayed. */
 export async function ensureFirstArticleNotionCopy(args:{database:D1Database;bindings:NotionSyncBindings;article:ManagedArticle}):Promise<{linked:boolean;updated:boolean;reason?:string}>{
   const {database:db,bindings,article}=args;
-  if(bindings.NOTION_PROFILE_AUTHORITY_MODE!=="validated-text"||(bindings.NOTION_MIGRATION_PAUSED ?? "false") !== "false" || !flagEnabled(bindings.NOTION_ARTICLE_SYNC_ENABLED)||!flagEnabled(bindings.NOTION_ARTICLE_CONTENT_WRITEBACK_ENABLED))return {linked:false,updated:false,reason:"disabled"};
+  if(!articleEditorTransportEnabled(bindings)||(bindings.NOTION_MIGRATION_PAUSED ?? "false") !== "false" || !flagEnabled(bindings.NOTION_ARTICLE_SYNC_ENABLED)||!flagEnabled(bindings.NOTION_ARTICLE_CONTENT_WRITEBACK_ENABLED))return {linked:false,updated:false,reason:"disabled"};
   if(!articleEditorialWritebackEligible(bindings,article.status))return {linked:false,updated:false,reason:"not-editable"};
   const sourceId=bindings.NOTION_ARTICLES_DATA_SOURCE_ID?.trim();
   if(!sourceId)throw Error("NOTION_ARTICLE_SOURCE_MISSING");
@@ -4385,8 +4405,10 @@ async function syncOneNotionPage(
     ).bind(page.id).first<{ article_id: number }>();
     if (pending) throw new Error("NOTION_EDITORIAL_WRITEBACK_PENDING");
   }
+  // Preserve the existing inbound projection; the article-specific protection
+  // is independent of the old profile V3 rollout.
   const staged=bindings.NOTION_PROFILE_AUTHORITY_MODE==="validated-text";
-  if(staged&&!stagedArticlePageOwned(bindings,page))throw Error("NOTION_ARTICLE_TARGET_UNSAFE");
+  if((staged||articleEditorWritebackEnabled(bindings))&&!articlePageOwned(bindings,page))throw Error("NOTION_ARTICLE_TARGET_UNSAFE");
   if(staged){const pending=await database.prepare("SELECT article_id FROM article_notion_sync m JOIN managed_articles a ON a.id=m.article_id WHERE m.notion_page_id LIKE 'first-copy:%' AND (CAST(m.article_id AS TEXT)=? OR a.slug=?) LIMIT 1").bind(richTextProperty(page,"Psipedia ID"),richTextProperty(page,"Slug")).first();if(pending)throw Error("NOTION_EDITORIAL_WRITEBACK_PENDING");}
   const mapping = await loadMapping(database, page.id);
   const previousReceipt=mapping?decodeArticleSeoReceipt(mapping.content_hash):null;
@@ -4412,10 +4434,13 @@ async function syncOneNotionPage(
   const legacyUnapprovedReady = !scopedPublishedEdit && selectProperty(page, "Stav") === "Ready"
     && !checkboxProperty(page, "Odoslať na Psipedia")
     && richTextProperty(page, "Sync chyba").includes("Prepojený článok už nie je Draft");
-  // A prior Admin edit is not an inbound conflict. Notion editorial changes
-  // are authoritative; the actual write still checks the current D1 revision.
-  // Leave an explicitly withdrawn draft alone, rather than recording a failure.
-  if (mappedExisting?.status === "draft" && !checkboxProperty(page, "Odoslať na Psipedia")) return "unchanged";
+  // Never treat a delayed webhook or a periodic scan as permission to erase
+  // an Admin save whose editorial receipt has not been confirmed.
+  if(articleEditorWritebackEnabled(bindings)&&mapping&&mappedExisting&&hasPendingAdminArticleRevision(mappedExisting,mapping.last_synced_at)){
+    throw Error("NOTION_EDITORIAL_WRITEBACK_PENDING");
+  }
+  // Existing mapped articles do not require the old manual send checkbox.
+  if (mappedExisting?.status === "draft" && !articleEditorWritebackEnabled(bindings) && !checkboxProperty(page, "Odoslať na Psipedia")) return "unchanged";
   if (mappedExisting && signedFields && signedFields.size === 0) return "unchanged";
   // A past-due scheduled article is public but intentionally remains "scheduled"
   // in D1. A verified Ready link can edit that already public article without
@@ -4482,13 +4507,14 @@ async function syncOneNotionPage(
       (existing.portalSection !== proposed.portalSection && !explicitBreedPlacementChange))) {
     throw new Error("ARTICLE_IDENTITY_REVIEW_REQUIRED");
   }
-  const stagedScheduled=Boolean(staged&&mapping&&existing?.status==="scheduled"&&articleEditorialPageApproved(bindings,existing.status,page));
+  const stagedScheduled=Boolean((staged||articleEditorWritebackEnabled(bindings))&&mapping&&existing?.status==="scheduled"&&articleEditorialPageApproved(bindings,existing.status,page));
   if (existing && existing.status !== "draft" && existing.status !== "published"
     && !dueScheduledPublishedMapping&&!stagedScheduled) {
     throw new Error("ARTICLE_STATUS_REVIEW_REQUIRED");
   }
   if (!existing && selectProperty(page, "Stav") === "Na kontrolu") return "unchanged";
-  validateSyncGate(page, existing?.status === "published" || dueScheduledPublishedMapping||stagedScheduled);
+  if(!(articleEditorWritebackEnabled(bindings)&&mapping&&existing))
+    validateSyncGate(page, existing?.status === "published" || dueScheduledPublishedMapping||stagedScheduled);
 
   const sourcePayload = notionPageToManagedArticleInput(
     page, blocks, existing ?? undefined, previousSeo, explicitSeo,
@@ -4606,6 +4632,11 @@ async function syncOneNotionPage(
   }
 
   if (existing) {
+    // An echoed body event, or a background scan of a mapped article, must
+    // not replay content. Actual mapped Notion user edits arrive by webhook.
+    if(articleEditorWritebackEnabled(bindings)&&mapping&&(
+      !eventType || eventType==="page.content_updated"&&decodeArticleSeoReceipt(mapping.content_hash).hash===contentHash
+    ))return "unchanged";
     if (!signedFields && mapping && decodeArticleSeoReceipt(mapping.content_hash).hash === contentHash && inboundTopicIds===undefined) {
       // No new Notion edit: do not overwrite or acknowledge a newer Admin
       // revision. A subsequent Notion edit can flow in normally.

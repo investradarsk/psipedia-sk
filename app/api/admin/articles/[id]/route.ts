@@ -24,6 +24,7 @@ import {
   writeBackArticleBreedCategoryToNotion,
   writeBackDraftArticleContentToNotion,
   articleEditorialWritebackEligible,
+  articleEditorWritebackEnabled,
   ensureFirstArticleNotionCopy,
   writeBackArticleSeoToNotion,
   type NotionSyncBindings,
@@ -190,7 +191,7 @@ export async function PUT(request: Request, { params }: RouteProps) {
     }
     const notionSteps: Partial<Record<NotionArticleStep, ArticleFollowupReceipt>> = {};
     const bindings = env as unknown as ArticleRouteBindings;
-    const contentFollowup=before.status === "draft" && article.status === "draft" || bindings.NOTION_PROFILE_AUTHORITY_MODE==="validated-text"&&articleEditorialWritebackEligible(bindings,article.status);
+    const contentFollowup=before.status === "draft" && article.status === "draft" || articleEditorialWritebackEligible(bindings,article.status);
     if (!bindings.DB) {
       if (before.status !== "published" && article.status === "published") {
         notionSteps.publication = { status: "skipped", code: "NOTION_BINDING_MISSING" };
@@ -266,7 +267,7 @@ export async function PUT(request: Request, { params }: RouteProps) {
           reportError("draft", error, "notion_article_editorial_writeback_failed");
         }
       } else {
-        if(bindings.NOTION_PROFILE_AUTHORITY_MODE==="validated-text"&&contentFollowup){try{const first=await ensureFirstArticleNotionCopy({database:bindings.DB,bindings,article});if(first.updated)report("draft",first);}catch(error){reportError("draft",error,"notion_article_first_copy_failed");}}
+        if(articleEditorWritebackEnabled(bindings)&&contentFollowup){try{const first=await ensureFirstArticleNotionCopy({database:bindings.DB,bindings,article});if(first.updated)report("draft",first);}catch(error){reportError("draft",error,"notion_article_first_copy_failed");}}
         // Category/section moves to/from Plemená must be mirrored before the SEO
         // and draft editorial writers use the acknowledged Notion receipt.
         if (!notionSteps.draft && isBreedArticleNotionChange(before, article)) {
@@ -456,7 +457,7 @@ export async function PATCH(request: Request, { params }: RouteProps) {
       );
       if (!article) return Response.json({ error: "Článok neexistuje." }, { status: 404 });
       let notionEditorialWriteback: { status: string; code?: string } | undefined;
-      if (before.status === "draft" && article.status === "draft" || (env as unknown as ArticleRouteBindings).NOTION_PROFILE_AUTHORITY_MODE==="validated-text"&&articleEditorialWritebackEligible(env as unknown as ArticleRouteBindings,article.status)) {
+      if (before.status === "draft" && article.status === "draft" || articleEditorialWritebackEligible(env as unknown as ArticleRouteBindings,article.status)) {
         try {
           const bindings = env as unknown as ArticleRouteBindings;
           if (bindings.DB) {

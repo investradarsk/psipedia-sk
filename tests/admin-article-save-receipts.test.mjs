@@ -128,7 +128,7 @@ test("ambiguous network save cannot be blindly resubmitted as another POST", () 
 
 test("the selected draft uses one writer on normal save and never falls back to legacy SEO", async () => {
   const opening = route.indexOf('      const editorialFixturePair = before.status === "draft"');
-  const end = route.indexOf('      } else {\n        if(bindings.NOTION_PROFILE_AUTHORITY_MODE', opening);
+  const end = route.indexOf('      } else {\n        if(articleEditorWritebackEnabled(bindings)', opening);
   assert.ok(opening >= 0 && end > opening);
   const code = route.slice(opening, end);
   const run = new Function("bindings", "before", "article", "configuredDraftPilot",
