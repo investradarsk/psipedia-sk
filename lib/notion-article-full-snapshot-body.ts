@@ -4,7 +4,7 @@ import type { EditorialRichTextDocument, EditorialRichTextInline, EditorialRichT
 
 type Json = Record<string, unknown>;
 export type SnapshotNotionBlock = { id?: string; type: string; has_children?: boolean; children?: SnapshotNotionBlock[]; [key: string]: unknown };
-type BodyKeys = "intro" | "introRichText" | "takeaway" | "takeawayRichText" | "sections" | "blocks" | "sources";
+type BodyKeys = "intro" | "introRichText" | "takeaway" | "takeawayRichText" | "sections" | "blocks" | "sources" | "accent" | "imageDisplay" | "imageFocusX" | "imageFocusY";
 export type SnapshotBody = Pick<ArticleFullSnapshot, BodyKeys>;
 const PREFIX = "Psipedia | ";
 const BODY = PREFIX + "Obsah článku";
@@ -180,7 +180,7 @@ function readArticleBlock(b: SnapshotNotionBlock): ArticleBlock {
   if(values.length===1&&values[0].type==="code"){
     const v=obj(parseCode(values[0]));
     if(v.id!==id||v.type!==type)throw Error("ARTICLE_NOTION_BLOCK_ID_INVALID");
-    return v as ArticleBlock;
+    return v as unknown as ArticleBlock;
   }
   if(type==="bullet-list"||type==="numbered-list"){
     const nativeType=type==="bullet-list"?"bulleted_list_item":"numbered_list_item";
@@ -198,7 +198,7 @@ export function encodeSnapshotBody(snapshot: SnapshotBody, siteUrl: string): Sna
     toggle(TAKEAWAY,encodeDocument(snapshot.takeawayRichText,snapshot.takeaway,siteUrl)),
     // 250 Admin blocks are supported; body children are appended in API batches.
     block("toggle",{rich_text:chunks(BODY),children:snapshot.blocks.map(b=>encodeArticleBlock(b,siteUrl))}),
-    toggle(LEGACY,[code({sections:snapshot.sections,sources:snapshot.sources})]),
+    toggle(LEGACY,[code({sections:snapshot.sections,sources:snapshot.sources,accent:snapshot.accent,imageDisplay:snapshot.imageDisplay,imageFocusX:snapshot.imageFocusX,imageFocusY:snapshot.imageFocusY})]),
   ];
 }
 export function decodeSnapshotBody(roots: SnapshotNotionBlock[]): SnapshotBody {
@@ -213,9 +213,10 @@ export function decodeSnapshotBody(roots: SnapshotNotionBlock[]): SnapshotBody {
   const auxiliary=children(find(LEGACY));
   if(auxiliary.length!==1)throw Error("ARTICLE_NOTION_AUXILIARY_INVALID");
   const data=obj(parseCode(auxiliary[0]));
-  if(!Array.isArray(data.sections)||!Array.isArray(data.sources))throw Error("ARTICLE_NOTION_AUXILIARY_INVALID");
+  if(!Array.isArray(data.sections)||!Array.isArray(data.sources)||typeof data.accent!=="string"||!["auto","cover","contain"].includes(String(data.imageDisplay))||!Object.hasOwn(data,"imageFocusX")||!Object.hasOwn(data,"imageFocusY"))throw Error("ARTICLE_NOTION_AUXILIARY_INVALID");
+  for(const key of ["imageFocusX","imageFocusY"])if(data[key]!==null&&(typeof data[key]!=="number"||!Number.isFinite(data[key])))throw Error("ARTICLE_NOTION_AUXILIARY_INVALID");
   return {intro:intro.text,introRichText:intro.doc,takeaway:takeaway.text,takeawayRichText:takeaway.doc,
-    blocks,sections:data.sections as SnapshotBody["sections"],sources:data.sources as SnapshotBody["sources"]};
+    blocks,sections:data.sections as SnapshotBody["sections"],sources:data.sources as SnapshotBody["sources"],accent:data.accent,imageDisplay:data.imageDisplay as SnapshotBody["imageDisplay"],imageFocusX:data.imageFocusX as number|null,imageFocusY:data.imageFocusY as number|null};
 }
 export function isSnapshotBodyRoot(b:SnapshotNotionBlock):boolean{
   return b.type==="toggle"&&[INTRO,TAKEAWAY,BODY,LEGACY].includes(title(b));
