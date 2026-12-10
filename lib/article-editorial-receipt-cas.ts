@@ -13,9 +13,19 @@ type MappingExpectation = Readonly<{
   contentHash: string;
 }>;
 
+export type EditorialLifecycleWitness =
+  | Readonly<{ status: "draft"; publishedAt: null }>
+  | Readonly<{ status: "scheduled" | "published"; publishedAt: string }>;
+
 export type VerifiedEditorialReadback = Readonly<{
   notion: Readonly<{ pageId: string; observation: EditorialObservation }>;
-  admin: Readonly<{ articleId: number; updatedAt: string; observation: EditorialObservation }>;
+  admin: Readonly<{
+    articleId: number;
+    updatedAt: string;
+    observation: EditorialObservation;
+    // Older pilot callers explicitly remain restricted to never-published drafts.
+    lifecycle?: EditorialLifecycleWitness;
+  }>;
   /** Only groups whose expected digest was already confirmed by the caller. */
   groups: readonly ArticleEditorialGroup[];
 }>;
@@ -31,7 +41,7 @@ const guardedPair = `
   WHERE notion_page_id = ?1 AND article_id = ?2 AND content_hash = ?3
     AND EXISTS (
       SELECT 1 FROM managed_articles
-      WHERE id = ?2 AND updated_at = ?4 AND status = 'draft' AND published_at IS NULL
+      WHERE id = ?2 AND updated_at = ?4 AND status = ?5 AND published_at IS ?6
     )
     AND NOT EXISTS (
       SELECT 1 FROM article_notion_editorial_outbox
@@ -53,10 +63,17 @@ export async function commitVerifiedArticleEditorialReceipt(args: {
 }): Promise<CommitReceiptResult> {
   const { database, expectedMapping: mapping, readback } = args;
   const { groups, notion, admin } = readback;
+  const lifecycle = admin.lifecycle === undefined ? { status: "draft", publishedAt: null } : admin.lifecycle;
   if (!Number.isSafeInteger(mapping.articleId) || mapping.articleId < 1 ||
       !notionPageId.test(mapping.notionPageId) || notion.pageId !== mapping.notionPageId ||
       admin.articleId !== mapping.articleId || typeof admin.updatedAt !== "string" ||
       !admin.updatedAt.trim()) return { status: "unverified" };
+  if (!lifecycle || (lifecycle.status === "draft"
+    ? lifecycle.publishedAt !== null
+    : (lifecycle.status !== "scheduled" && lifecycle.status !== "published") ||
+      typeof lifecycle.publishedAt !== "string" || !Number.isFinite(Date.parse(lifecycle.publishedAt)))) {
+    return { status: "unverified" };
+  }
   if (!groups.length) return { status: "unverified" };
 
   // Do not turn old hash-only mappings into an SEO acknowledgement with
@@ -70,7 +87,8 @@ export async function commitVerifiedArticleEditorialReceipt(args: {
     Object.hasOwn(confirmedEqual, group));
   if (confirmed.length !== selected.size) return { status: "unverified" };
 
-  const guard = [mapping.notionPageId, mapping.articleId, mapping.contentHash, admin.updatedAt] as const;
+  const guard = [mapping.notionPageId, mapping.articleId, mapping.contentHash, admin.updatedAt,
+    lifecycle.status, lifecycle.publishedAt] as const;
   if (confirmed.every(group => Object.hasOwn(oldCommon, group) && oldCommon[group] === confirmedEqual[group])) {
     // Even an idempotent result must prove that this receipt and the read-back
     // Admin revision are still current and no competing journal owns the pair.
@@ -89,7 +107,7 @@ export async function commitVerifiedArticleEditorialReceipt(args: {
   const stored = JSON.parse(mapping.contentHash.slice(receiptPrefix.length));
   const next = receiptPrefix + JSON.stringify({ ...stored, agreedEditorial });
   decodeArticleSeoReceipt(next);
-  const updated = await database.prepare("UPDATE article_notion_sync SET content_hash = ?5" + guardedPair)
+  const updated = await database.prepare("UPDATE article_notion_sync SET content_hash = ?7" + guardedPair)
     .bind(...guard, next).run();
   if (!updated.success || (updated.meta?.changes !== 1 && updated.meta?.changes !== 0)) {
     throw new Error("NOTION_ARTICLE_EDITORIAL_RECEIPT_WRITE_UNCONFIRMED");
