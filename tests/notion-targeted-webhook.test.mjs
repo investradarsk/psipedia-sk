@@ -355,6 +355,7 @@ async function loadChoiceEchoDispatch() {
         case "@/lib/notion-webhook-contract": return {
           metadataOnlyChange, notionWebhookBotAuthors, UUID, sameSource, EVENT_TYPES,
         };
+        case "@/lib/article-full-snapshot-queue": return { fullArticleSnapshotMode: () => false, enqueueArticleNotionSnapshot: async () => { throw Error("Unexpected article snapshot enqueue"); } };
         case "@/lib/notion-article-sync": return {
           runNotionArticleSyncSweep: async () => {
             state.articles++;
