@@ -1387,6 +1387,7 @@ type FixtureScalarGuard = {
   notionPageId: string; contentHash: string;
   group: import("./article-editorial-fixture-scalars.ts").ArticleEditorialFixtureScalar;
   previousValue: string | number;
+  lifecycle?: import("./article-editorial-receipt-cas.ts").EditorialLifecycleWitness;
 };
 
 async function updateManagedArticleFixtureScalar(
@@ -1397,7 +1398,11 @@ async function updateManagedArticleFixtureScalar(
   const { articleFixtureScalarColumn, articleFixtureScalarInputKey } = await import("./article-editorial-fixture-scalars.ts");
   const column = articleFixtureScalarColumn(group);
   const inputKey = articleFixtureScalarInputKey(group);
-  if (existing.id !== id || existing.status !== "draft" || existing.publishedAt !== null ||
+  const lifecycle = guard.lifecycle ?? ({ status: "draft", publishedAt: null } as const);
+  if (existing.id !== id || existing.status !== lifecycle.status || existing.publishedAt !== lifecycle.publishedAt ||
+      (lifecycle.status === "draft" ? lifecycle.publishedAt !== null :
+        (lifecycle.status !== "scheduled" && lifecycle.status !== "published") ||
+        group !== "seoTitle" || !Number.isFinite(Date.parse(lifecycle.publishedAt))) ||
       !Object.hasOwn(payload, inputKey) || Object.keys(payload).length !== 1) throw new ArticleUpdateConflictError();
 
   const candidate = payload[inputKey];
@@ -1425,7 +1430,7 @@ async function updateManagedArticleFixtureScalar(
 
   const updatedAt = new Date(Math.max(Date.now(), Date.parse(guard.updatedAt) + 1)).toISOString();
   await writeGuardedFixtureArticle(database, id, editor, guard, updatedAt, `${column} = ?7`,
-    [value], undefined, { column, value: guard.previousValue });
+    [value], undefined, { column, value: guard.previousValue, lifecycle });
   const next = { ...existing, updatedAt, updatedBy: editor };
   if (group === "title" || group === "excerpt" || group === "socialCaption") return { ...next, [group]: String(value) };
   const key = group === "seoTitle" ? "title" : group === "metaDescription" ? "description"
@@ -1444,6 +1449,7 @@ async function writeGuardedFixtureArticle(
   scalarPreimage?: {
     column: ReturnType<typeof import("./article-editorial-fixture-scalars.ts").articleFixtureScalarColumn>;
     value: string | number;
+    lifecycle: import("./article-editorial-receipt-cas.ts").EditorialLifecycleWitness;
   },
   updatedLabelPreimage?: FixtureUpdatedLabelPreimage,
   takeawayPreimage?: FixtureTakeawayPreimage,
@@ -1452,7 +1458,7 @@ async function writeGuardedFixtureArticle(
 ) {
   const result = await database.prepare(`
     UPDATE managed_articles SET ${set}, updated_at = ?1, updated_by = ?2
-    WHERE id = ?3 AND updated_at = ?4 AND status = 'draft' AND published_at IS NULL
+    WHERE id = ?3 AND updated_at = ?4 ${scalarPreimage ? "AND status = ?9 AND published_at IS ?10" : "AND status = 'draft' AND published_at IS NULL"}
       ${heroPreimage ? 'AND image_url IS ?13 AND image_key IS ?14' : ''}
       ${scalarPreimage ? `AND ${scalarPreimage.column} IS ?8` : ''}
       ${updatedLabelPreimage ? 'AND content_updated_at IS ?9 AND show_updated_label IS ?10' : ''}
@@ -1470,7 +1476,7 @@ async function writeGuardedFixtureArticle(
       )
   `).bind(updatedAt, editor, id, guard.updatedAt, guard.notionPageId, guard.contentHash, ...values,
     ...(heroPreimage ? [heroPreimage.image, heroPreimage.imageKey] : []),
-    ...(scalarPreimage ? [scalarPreimage.value] : []),
+    ...(scalarPreimage ? [scalarPreimage.value, scalarPreimage.lifecycle.status, scalarPreimage.lifecycle.publishedAt] : []),
     ...(updatedLabelPreimage ? [updatedLabelPreimage.date, updatedLabelPreimage.show] : []),
     ...(takeawayPreimage ? [takeawayPreimage.text, takeawayPreimage.richJson] : []),
     ...(ogImagePreimage ? [ogImagePreimage.ogImageUrl, ogImagePreimage.ogImageKey] : []),
@@ -1718,7 +1724,7 @@ export async function updateManagedArticle(
     }, existing);
   }
   if (schedulingPrecondition?.fixtureScalar) {
-    if (schedulingPrecondition.status !== "draft") throw new ArticleUpdateConflictError();
+    if (schedulingPrecondition.status !== (schedulingPrecondition.fixtureScalar.lifecycle?.status ?? "draft")) throw new ArticleUpdateConflictError();
     return updateManagedArticleFixtureScalar(database, id, payload, editorEmail, {
       updatedAt: schedulingPrecondition.updatedAt, ...schedulingPrecondition.fixtureScalar,
     }, existing);
