@@ -50,9 +50,17 @@ function contents(block:SourceBlock, linked:boolean){
   return {text:parts.map(n=>n?.text).join(""),url:parts[0]?.url};
 }
 
-export function readNotionEditorialPublicSources(blocks:readonly SourceBlock[]) {
-  const headings=blocks.flatMap((block,index)=>
+function sourceHeadingIndexes(blocks:readonly SourceBlock[]) {
+  return blocks.flatMap((block,index)=>
     block.type==="heading_2"&&sourceHeadings.has(contents(block,false)?.text??"")?[index]:[]);
+}
+
+export function hasNotionEditorialPublicSourceHeading(blocks:readonly SourceBlock[]) {
+  return sourceHeadingIndexes(blocks).length > 0;
+}
+
+export function readNotionEditorialPublicSources(blocks:readonly SourceBlock[]) {
+  const headings=sourceHeadingIndexes(blocks);
   if(headings.length!==1)return;
   const start=headings[0]!;
   let stop=blocks.length;

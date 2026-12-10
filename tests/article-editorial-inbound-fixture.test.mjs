@@ -1532,3 +1532,52 @@ test("one signed draft edit transports mapped topics, breed relation and author 
   assert.equal(f.writes.length, count);
   f.sql.close();
 });
+
+
+test("signed content edit writes recognized source links separately from prose, including an explicit empty section", async () => {
+  for (const targetSources of [nextSources, []]) {
+    const f = await setup({ sources:true, targetSources, body:true, hero:true, targetFile:formerFile, captionOnly:true });
+    f.notionPage.properties["Odoslať na Psipedia"] = {type:"checkbox",checkbox:false};
+    const request = {targetPageId:pageId,eventType:"page.content_updated"};
+    const result = await f.sweep(request);
+    assert.equal(result.updated, 1);
+    assert.equal(result.failed, 0);
+    assert.equal(f.row().intro, "Nový úvod článku");
+    assert.deepEqual(JSON.parse(f.row().blocks_json).map(block=>block.type), ["h2","text"]);
+    assert.deepEqual(JSON.parse(f.row().sources_json), targetSources);
+    assert.equal(f.row().image_caption, "Nový popis");
+    assert.equal(f.row().published_at, null);
+    const count = f.writes.length;
+    assert.equal((await f.sweep(request)).unchanged, 1);
+    assert.equal(f.writes.length, count);
+    f.sql.close();
+  }
+});
+
+test("signed content edit without a source heading cannot infer a clear", async () => {
+  const f = await setup({ body:true, hero:true, targetFile:formerFile, captionOnly:true });
+  const retained = JSON.stringify(initialSources);
+  f.sql.prepare("UPDATE managed_articles SET sources_json=?").run(retained);
+  f.notionPage.properties["Odoslať na Psipedia"] = {type:"checkbox",checkbox:false};
+  const result = await f.sweep({targetPageId:pageId,eventType:"page.content_updated"});
+  assert.equal(result.updated, 1);
+  assert.equal(f.row().sources_json, retained);
+  assert.equal(f.writes.some(([sql])=>sql.includes("SET sources_json")), false);
+  f.sql.close();
+});
+
+
+test("malformed recognized source section cannot migrate into prose or erase structured sources", async () => {
+  const f = await setup({ sources:true, targetSources:[{label:"Neplatný zdroj",url:"http://example.org"}],
+    body:true, hero:true, targetFile:formerFile, captionOnly:true });
+  f.notionPage.properties["Odoslať na Psipedia"] = {type:"checkbox",checkbox:false};
+  const before = f.row();
+  const result = await f.sweep({targetPageId:pageId,eventType:"page.content_updated"});
+  assert.equal(result.reviewRequired, 1);
+  assert.equal(result.updated, 0);
+  assert.equal(f.row().blocks_json, before.blocks_json);
+  assert.equal(f.row().sources_json, before.sources_json);
+  assert.equal(f.row().seo_title, "Notion SEO");
+  assert.equal(f.row().image_caption, "Nový popis");
+  f.sql.close();
+});

@@ -3759,13 +3759,14 @@ async function observeInboundEditorialShadow(
 }
 
 /**
- * Isolated regression entry. Never selected by a binding, request, or the
- * production sync sweeps; test harnesses inject one exact draft fixture pair.
+ * Scoped draft entry. The signed sweep may select only the exact configured
+ * pair, and tests inject isolated pairs without enabling production.
  */
 type InboundEditorialFixture = Readonly<{
   pair: import("@/lib/notion-article-editorial-shadow").ArticleEditorialShadowPair;
   group: import("./article-editorial-sync-plan.ts").ArticleEditorialGroup;
   requireUnapprovedDraft?: boolean;
+  separateSources?: boolean;
 }>;
 
 function isUnapprovedNotionPilotDraft(page: NotionPage): boolean {
@@ -3834,6 +3835,8 @@ async function syncInboundEditorialFixture(
   const breedSource = bindings.NOTION_BREEDS_WORK_DATA_SOURCE_ID;
   const authorProof = group === "author" ? await import("./article-editorial-fixture-author.ts") : null;
   const bodyProof = group === "body" ? await import("./article-editorial-shadow-media.ts") : null;
+  const separateSources = bodyProof && fixture.separateSources
+    ? await import("./article-editorial-fixture-sources.ts") : null;
   const heroProof = group === "hero" ? await import("./article-editorial-imported-hero.ts") : null;
   const ogProof = group === "ogImage" ? await import("./article-editorial-fixture-og.ts") : null;
   const displayProof = group === "heroDisplay" ? await import("./article-editorial-fixture-display.ts") : null;
@@ -3879,7 +3882,16 @@ async function syncInboundEditorialFixture(
       return { values: projectNotionArticleEditorialValues(properties, { hero }), hero };
     }
     if (!bodyProof) return { values: projectNotionArticleEditorialValues(properties), convertedBody: undefined };
-    const blocks = await getPageBlocks(bindings, remote.id, true);
+    const allBlocks = await getPageBlocks(bindings, remote.id, true);
+    let blocks = allBlocks;
+    if (separateSources) {
+      const section = separateSources.readNotionEditorialPublicSources(allBlocks);
+      const ids = allBlocks.map(block => block.id);
+      if (!section || new Set(ids).size !== ids.length)
+        throw Error("NOTION_ARTICLE_FIXTURE_BODY_NOTION_UNREPRESENTABLE");
+      const sourceIds = new Set([section.headingId, ...section.ids]);
+      blocks = allBlocks.filter(block => !sourceIds.has(block.id));
+    }
     const body = bodyProof.projectNotionShadowBody({ blocks, complete: true, includeChecklistText: true });
     if (!body) throw new Error("NOTION_ARTICLE_FIXTURE_BODY_NOTION_UNREPRESENTABLE");
     const convertedBody = convertBodyBlocks(blocks);
@@ -3998,9 +4010,12 @@ async function syncInboundEditorialFixture(
       }
       let body;
       try {
+        const blocks = JSON.parse(row.blocks_json);
+        if (separateSources?.hasArticleSourceSection(blocks))
+          throw Error("NOTION_ARTICLE_FIXTURE_BODY_ADMIN_UNREPRESENTABLE");
         body = bodyProof.projectAdminShadowBody({ intro: row.intro,
           introRichText: row.intro_rich_text_json === null ? null : JSON.parse(row.intro_rich_text_json),
-          blocks: JSON.parse(row.blocks_json),
+          blocks,
         });
       } catch {
         throw new Error("NOTION_ARTICLE_FIXTURE_BODY_ADMIN_UNREPRESENTABLE");
@@ -4260,10 +4275,11 @@ async function syncInboundEditorialFixtureBatch(
   const pair = { ...fixture.pair };
   const pageSnapshot = structuredClone(page);
   const requireUnapprovedDraft = fixture.requireUnapprovedDraft;
+  const separateSources = groups.includes("sources");
   const results = Object.fromEntries(groups.map(group => [group, "notAttempted"])) as Partial<Record<InboundFixtureGroup, InboundFixtureGroupResult>>;
   for (const group of groups) {
     try {
-      results[group] = await syncInboundEditorialFixture(database, bindings, pageSnapshot, { pair, group, requireUnapprovedDraft });
+      results[group] = await syncInboundEditorialFixture(database, bindings, pageSnapshot, { pair, group, requireUnapprovedDraft, separateSources });
     } catch (error) {
       const code = error instanceof Error ? error.message : "";
       // These errors mean this group's format could not be represented
@@ -4296,7 +4312,7 @@ async function syncInboundEditorialFixtureBatch(
   for (const group of groups) {
     if (results[group] !== "updated" && results[group] !== "unchanged") continue;
     try {
-      await syncInboundEditorialFixture(database, bindings, pageSnapshot, { pair, group, requireUnapprovedDraft }, true);
+      await syncInboundEditorialFixture(database, bindings, pageSnapshot, { pair, group, requireUnapprovedDraft, separateSources }, true);
     } catch {
       results[group] = "unverified";
     }
@@ -4856,6 +4872,16 @@ export async function runNotionArticleSyncSweep(args: {
             !isUnapprovedNotionPilotDraft(page) ||
             (args.eventType !== "page.content_updated" && !supportedPropertyEdit)) {
           summary.reviewRequired = (summary.reviewRequired ?? 0) + 1;
+          continue;
+        }
+        try {
+          const rawBlocks = await getBlockChildren(args.bindings, page.id, true);
+          const sources = await import("./article-editorial-fixture-sources.ts");
+          // Include even a malformed recognized section so neither prose nor
+          // sources can acknowledge it. An absent heading is not a clear.
+          if (sources.hasNotionEditorialPublicSourceHeading(rawBlocks)) groups.add("sources");
+        } catch {
+          summary.failed += 1;
           continue;
         }
         const result = await syncInboundEditorialFixtureBatch(args.database, args.bindings, page, {
