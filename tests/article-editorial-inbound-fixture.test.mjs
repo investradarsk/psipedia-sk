@@ -1340,3 +1340,30 @@ test("the signed draft sweep replaces a hosted title photo and clears the separa
   assert.equal(f.downloads.length, 1);
   f.sql.close();
 });
+
+test("the signed draft sweep preserves an unrepresentable body and still applies independent SEO", async () => {
+  const remoteBody = [draftBody[0], {
+    id: "comparison", type: "table", has_children: true,
+    table: { table_width: 2, has_column_header: true, has_row_header: false },
+  }];
+  const f = await setup({ body: true, remoteBody, hero: true, targetFile: formerFile, captionOnly: true });
+  const before = f.row();
+  const priorBody = decodeArticleSeoReceipt(f.mapping().content_hash).agreedEditorial.body;
+  f.notionPage.properties["Odoslať na Psipedia"] = { type: "checkbox", checkbox: false };
+  f.notionPage.properties["SEO title"].id = "seo-prop";
+  const request = { targetPageId: pageId, eventType: "page.properties_updated", changedPropertyIds: ["seo-prop"] };
+  const result = await f.sweep(request);
+  assert.equal(result.reviewRequired, 1);
+  assert.equal(result.updated, 0);
+  assert.equal(result.failed, 0);
+  assert.equal(f.row().blocks_json, before.blocks_json);
+  assert.equal(f.row().intro, before.intro);
+  assert.equal(f.row().seo_title, "Notion SEO");
+  assert.equal(f.row().image_caption, "Nový popis");
+  assert.equal(f.row().published_at, null);
+  assert.equal(decodeArticleSeoReceipt(f.mapping().content_hash).agreedEditorial.body, priorBody);
+  const writeCount = f.writes.length;
+  assert.equal((await f.sweep(request)).reviewRequired, 1);
+  assert.equal(f.writes.length, writeCount);
+  f.sql.close();
+});

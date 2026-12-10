@@ -4242,8 +4242,8 @@ async function syncInboundEditorialFixture(
 type InboundFixtureGroup = InboundEditorialFixture["group"];
 type InboundFixtureGroupResult = "updated" | "unchanged" | "review" | "unverified" | "notAttempted";
 
-/** One internal fixture entry, never selected by a production binding or request.
- * Settles groups separately: a conflict must not be reported as a full transfer.
+/** Shared, draft-only ingress. An unrepresentable group does not block or
+ * acknowledge independent edits; identity, transport and races still stop it.
  */
 async function syncInboundEditorialFixtureBatch(
   database: D1Database, bindings: NotionSyncBindings, page: NotionPage,
@@ -4264,8 +4264,21 @@ async function syncInboundEditorialFixtureBatch(
     try {
       results[group] = await syncInboundEditorialFixture(database, bindings, pageSnapshot, { pair, group, requireUnapprovedDraft });
     } catch (error) {
-      // Only a scoped editorial conflict permits another independent group.
-      if (error instanceof Error && error.message === "NOTION_ARTICLE_FIXTURE_REVIEW_REQUIRED") {
+      const code = error instanceof Error ? error.message : "";
+      // These errors mean this group's format could not be represented
+      // without changing its meaning. Each following group still rechecks the
+      // exact Notion revision, Admin draft and mapping before its own write.
+      const needsGroupReview = code === "NOTION_ARTICLE_FIXTURE_REVIEW_REQUIRED" ||
+        (group === "body" && (
+          code === "NOTION_ARTICLE_FIXTURE_BODY_NOTION_UNREPRESENTABLE" ||
+          code === "NOTION_ARTICLE_FIXTURE_BODY_ADMIN_UNREPRESENTABLE" ||
+          code === "NOTION_ARTICLE_FIXTURE_BODY_CONVERTER_MISMATCH"
+        )) || (group === "hero" && (
+          code === "NOTION_ARTICLE_FIXTURE_HERO_NOTION_UNREPRESENTABLE" ||
+          code === "NOTION_ARTICLE_FIXTURE_HERO_ADMIN_UNREPRESENTABLE" ||
+          code === "NOTION_ARTICLE_FIXTURE_HERO_HOST_UNSUPPORTED"
+        ));
+      if (needsGroupReview) {
         results[group] = "review";
         continue;
       }
