@@ -153,7 +153,9 @@ function hasPendingAdminArticleRevision(article:{updatedBy?:string;updatedAt:str
   return !Number.isFinite(receiptTime)||!Number.isFinite(adminTime)||adminTime>receiptTime;
 }
 function articleEditorialPageApproved(bindings:NotionSyncBindings,status:string,page:NotionPage){
-  if(articleEditorWritebackEnabled(bindings))return articleEditorialWritebackEligible(bindings,status)&&articlePageOwned(bindings,page)&&!page.archived&&!page.in_trash;
+  // Page identity and withdrawal are checked separately by the writer.
+  // Active linked articles need no redakčný Ready/send approval.
+  if(articleEditorWritebackEnabled(bindings))return articleEditorialWritebackEligible(bindings,status);
   const state=selectProperty(page,"Stav"),ready=state==="Ready"&&checkboxProperty(page,"Odoslať na Psipedia");
   return status==="draft"?ready:articleEditorialWritebackEligible(bindings,status)&&
     (ready||state==="Publikované"||status==="published"&&state==="Na kontrolu");
@@ -2256,7 +2258,10 @@ export async function writeBackDraftArticleContentToNotion(args: {
     return { linked: false, updated: false, reason: "disabled" };
   }
   const article = args.article;
-  const staged=articleEditorTransportEnabled(args.bindings);
+  // Preserve the established draft writer and fixture/recovery journal.
+  // For non-drafts use its existing scoped, verified content planner.
+  const staged=args.bindings.NOTION_PROFILE_AUTHORITY_MODE==="validated-text"||
+    (articleEditorWritebackEnabled(args.bindings)&&article.status!=="draft");
   if (article.status !== "draft") {
     if(!articleEditorialWritebackEligible(args.bindings,article.status))return {linked:false,updated:false,reason:"not-editable"};
   }
@@ -2594,7 +2599,8 @@ export async function writeBackDraftArticleContentToNotion(args: {
   const matchesEditorialIdentity = (value: NotionPage) =>
     value.archived !== true && value.in_trash !== true &&
     value.id === mapping.notion_page_id &&
-    (!staged||(stagedArticlePageOwned(args.bindings,value)&&richTextProperty(value,"Slug")===article.slug))&&
+    (!(staged||articleEditorWritebackEnabled(args.bindings))||
+      (articlePageOwned(args.bindings,value)&&richTextProperty(value,"Slug")===article.slug))&&
     richTextProperty(value, "Psipedia ID") === String(article.id);
   if (!matchesEditorialIdentity(page)) {
     throw new Error("NOTION_ARTICLE_IDENTITY_CONFLICT");
@@ -4399,8 +4405,10 @@ async function syncOneNotionPage(
     ).bind(page.id).first<{ article_id: number }>();
     if (pending) throw new Error("NOTION_EDITORIAL_WRITEBACK_PENDING");
   }
-  const staged=articleEditorTransportEnabled(bindings);
-  if(staged&&!stagedArticlePageOwned(bindings,page))throw Error("NOTION_ARTICLE_TARGET_UNSAFE");
+  // Preserve the existing inbound projection; the article-specific protection
+  // is independent of the old profile V3 rollout.
+  const staged=bindings.NOTION_PROFILE_AUTHORITY_MODE==="validated-text";
+  if((staged||articleEditorWritebackEnabled(bindings))&&!articlePageOwned(bindings,page))throw Error("NOTION_ARTICLE_TARGET_UNSAFE");
   if(staged){const pending=await database.prepare("SELECT article_id FROM article_notion_sync m JOIN managed_articles a ON a.id=m.article_id WHERE m.notion_page_id LIKE 'first-copy:%' AND (CAST(m.article_id AS TEXT)=? OR a.slug=?) LIMIT 1").bind(richTextProperty(page,"Psipedia ID"),richTextProperty(page,"Slug")).first();if(pending)throw Error("NOTION_EDITORIAL_WRITEBACK_PENDING");}
   const mapping = await loadMapping(database, page.id);
   const previousReceipt=mapping?decodeArticleSeoReceipt(mapping.content_hash):null;
@@ -4499,7 +4507,7 @@ async function syncOneNotionPage(
       (existing.portalSection !== proposed.portalSection && !explicitBreedPlacementChange))) {
     throw new Error("ARTICLE_IDENTITY_REVIEW_REQUIRED");
   }
-  const stagedScheduled=Boolean(staged&&mapping&&existing?.status==="scheduled"&&articleEditorialPageApproved(bindings,existing.status,page));
+  const stagedScheduled=Boolean((staged||articleEditorWritebackEnabled(bindings))&&mapping&&existing?.status==="scheduled"&&articleEditorialPageApproved(bindings,existing.status,page));
   if (existing && existing.status !== "draft" && existing.status !== "published"
     && !dueScheduledPublishedMapping&&!stagedScheduled) {
     throw new Error("ARTICLE_STATUS_REVIEW_REQUIRED");
