@@ -1,4 +1,5 @@
 import { findSimilarArticles, strongArticleDuplicate } from "./article-similarity-review.ts";
+import { assertCompleteArticleSnapshot, type ArticleFullSnapshot } from "./article-full-snapshot.ts";
 import { publicationV3Enabled } from "./publication-readiness-v3.ts";
 import { isIsoDay } from "./article-publication-dates.ts";
 import { retryTransientPublicRead } from "@/lib/public-read-retry";
@@ -616,6 +617,7 @@ async function normalizeInput(
   existingAuthorProfileId: number | null = null,
   allowPastDueScheduledContentEdit = false,
   keepEmptyContentUpdatedAt = false,
+  fullSnapshot = false,
 ) {
   const title = payload.title?.trim() ?? "";
   const slug = slugifyArticleTitle(payload.slug?.trim() || title);
@@ -624,7 +626,9 @@ async function normalizeInput(
   const { takeaway, takeawayRichText } = normalizeManagedArticleTakeaway(payload);
   let authorSelection: { authorProfileId: number | null; author: string };
 
-  if (payload.authorProfileId !== undefined) {
+  if (fullSnapshot && payload.authorProfileId === null) {
+    authorSelection = { authorProfileId: null, author: payload.author?.trim() || "Redakcia Psipedia" };
+  } else if (payload.authorProfileId !== undefined) {
     authorSelection = await resolveArticleAuthorSelection(database, {
       authorProfileId: payload.authorProfileId,
       legacyAuthor: payload.author,
@@ -646,23 +650,24 @@ async function normalizeInput(
   // On any canonical Admin/Notion write, keep D1 free of Notion-only prose.
   // Photo credits are retained until a complete public attribution exists.
   const canonicalBlocks = normalizeManagedArticleBlocks(payload);
-  const staticQaIssues = assessArticleContentQa({ ...payload, blocks: canonicalBlocks });
+  const staticQaIssues = fullSnapshot ? [] : assessArticleContentQa({ ...payload, blocks: canonicalBlocks });
   const portalSection: ArticlePortalSection = payload.portalSection && isArticlePortalSection(payload.portalSection)
     ? payload.portalSection
     : "clanky";
   const managedSubpage = portalSection !== "clanky" && portalSection !== "novinky" && payload.portalSubpage
     ? await getManagedPortalSubpage(portalSection, payload.portalSubpage)
     : null;
+  if (fullSnapshot && payload.portalSubpage && !managedSubpage) throw Error("ARTICLE_SNAPSHOT_SUBPAGE_INVALID");
   const portalSubpage = managedSubpage ? payload.portalSubpage ?? null : null;
   const newsCategory: NewsCategorySlug | null = portalSection === "novinky"
-    ? payload.newsCategory && isNewsCategory(payload.newsCategory) ? payload.newsCategory : "zo-sveta"
+    ? payload.newsCategory && isNewsCategory(payload.newsCategory) ? payload.newsCategory : fullSnapshot ? null : "zo-sveta"
     : null;
   const submittedCategory = ARTICLE_CATEGORIES.includes(payload.category as (typeof ARTICLE_CATEGORIES)[number])
     ? (payload.category as Article["category"])
     : null;
   // Canonical portal placement owns the legacy category for newly edited records.
   // General /clanky records retain their deliberately selected editorial category.
-  const category = portalSection === "clanky" || !(portalSubpage || portalSection === "novinky")
+  const category = fullSnapshot || portalSection === "clanky" || !(portalSubpage || portalSection === "novinky")
     ? submittedCategory
     : articleCategoryForPortalPlacement(portalSection, portalSubpage ?? "");
   const accent = "forest" as const;
@@ -673,7 +678,7 @@ async function normalizeInput(
   const blocks = canonicalBlocks;
   const relatedBreedIds=[...new Set((payload.relatedBreedIds??[]).map(Number).filter((id)=>Number.isSafeInteger(id)&&id>0))].slice(0,50);
   const blockSources = articleBlockSources(blocks);
-  const sources = (blockSources.length ? blockSources : payload.sources ?? [])
+  const sources = (fullSnapshot ? payload.sources ?? [] : blockSources.length ? blockSources : payload.sources ?? [])
     .map((source) => ({ label: source.label?.trim() ?? "", url: source.url?.trim() ?? "", ...(source.accessedAt ? { accessedAt: source.accessedAt } : {}) }))
     .filter((source) => source.label || source.url);
 
@@ -683,10 +688,10 @@ async function normalizeInput(
     throw new Error("Túto adresu už používa podsekcia portálu. Uprav adresu článku.");
   }
   if (!category) throw new Error("Vyber tému článku.");
-  if (portalSection === "steniatka" && !portalSubpage) throw new Error("Vyber oblasť v sekcii Šteniatka.");
-  if (portalSection === "starostlivost" && !portalSubpage) throw new Error("Vyber oblasť v sekcii Zdravie a starostlivosť.");
-  if (portalSection === "aktivity" && !portalSubpage) throw new Error("Vyber oblasť v sekcii Výcvik a aktivity.");
-  if (portalSection === "recenzie" && !portalSubpage) throw new Error("Vyber oblasť v sekcii Recenzie a testy.");
+  if (!fullSnapshot && portalSection === "steniatka" && !portalSubpage) throw new Error("Vyber oblasť v sekcii Šteniatka.");
+  if (!fullSnapshot && portalSection === "starostlivost" && !portalSubpage) throw new Error("Vyber oblasť v sekcii Zdravie a starostlivosť.");
+  if (!fullSnapshot && portalSection === "aktivity" && !portalSubpage) throw new Error("Vyber oblasť v sekcii Výcvik a aktivity.");
+  if (!fullSnapshot && portalSection === "recenzie" && !portalSubpage) throw new Error("Vyber oblasť v sekcii Recenzie a testy.");
   if (status === "scheduled" && (!publishedAt
     || (new Date(publishedAt).getTime() <= Date.now() && !allowPastDueScheduledContentEdit))) {
     throw new Error("Pre plánované publikovanie vyber budúci dátum a čas.");
@@ -699,7 +704,7 @@ async function normalizeInput(
     }
   }
 
-  if (status === "published" || status === "scheduled") {
+  if (!fullSnapshot && (status === "published" || status === "scheduled")) {
     const qaIssues = [...staticQaIssues, ...await relatedTargetQaIssues(database, blocks)];
     if (blockerIssues(qaIssues).length) throw new ArticlePublishIntegrityError(qaIssues);
   }
@@ -1664,7 +1669,12 @@ export async function updateManagedArticle(
     fixtureOgImage?: FixtureOgImageGuard;
     fixtureAuthor?: FixtureAuthorGuard;
   },
+  fullSnapshot = false,
 ) {
+  if (fullSnapshot) {
+    if (editorEmail !== "notion-sync@psipedia.sk" || schedulingPrecondition) throw Error("ARTICLE_SNAPSHOT_ACTOR_INVALID");
+    assertCompleteArticleSnapshot(payload);
+  }
   const database = requireD1Binding();
   await ensureArticleStore(database);
   const existing = existingArticle ?? await getManagedArticleById(id);
@@ -1746,14 +1756,14 @@ export async function updateManagedArticle(
     && !!existing.publishedAt
     && payload.publishedAt === existing.publishedAt
     && Date.parse(existing.publishedAt) <= Date.now();
-  const input = await normalizeInput(payload, database, existing.authorProfileId, allowPastDueScheduledContentEdit,
-    schedulingPrecondition?.keepEmptyContentUpdatedAt === true);
-  await assertArticlePublicationV3(database,input,existing,editorEmail === "notion-sync@psipedia.sk");
+  const input = await normalizeInput(payload, database, existing.authorProfileId, fullSnapshot || allowPastDueScheduledContentEdit,
+    fullSnapshot || schedulingPrecondition?.keepEmptyContentUpdatedAt === true, fullSnapshot);
+  if (!fullSnapshot) await assertArticlePublicationV3(database,input,existing,editorEmail === "notion-sync@psipedia.sk");
   const topicIds = payload.topicIds === undefined ? undefined : await validateArticleTopicIds(database, payload.topicIds);
   // Give every successful update a version newer than the one read.
   const previousMillis = Date.parse(existing.updatedAt);
   const now = new Date(Math.max(Date.now(), Number.isFinite(previousMillis) ? previousMillis + 1 : 0)).toISOString();
-  const publishedAt = input.status === "published"
+  const publishedAt = fullSnapshot ? input.publishedAt : input.status === "published"
     ? input.publishedAt ?? existing.publishedAt ?? now
     : input.status === "scheduled"
       ? input.publishedAt
@@ -1828,17 +1838,29 @@ export async function updateManagedArticle(
 
   // The compare-and-swap must succeed before changing any related records.
   // D1 batch commits even when UPDATE RETURNING returns no rows.
-  const [articleResult] = await database.batch([articleStatement]);
+  const fullSnapshotRelations = fullSnapshot ? [
+    ...replaceArticleTopicStatements(database, id, topicIds ?? [], now),
+    database.prepare("DELETE FROM breed_article_relations WHERE article_id=?").bind(id),
+    ...input.relatedBreedIds.map(breedId => database.prepare("INSERT OR IGNORE INTO breed_article_relations (breed_id,article_id,created_at,created_by) SELECT id,?,?,? FROM managed_breeds WHERE id=?").bind(id,now,editorEmail,breedId)),
+  ] : [];
+  const [articleResult] = await database.batch([articleStatement, ...fullSnapshotRelations]);
   const result = (articleResult.results?.[0] ?? null) as unknown as ArticleRow | null;
   if (!result && schedulingPrecondition?.status) throw new ArticleRescheduleConflictError();
   if (!result && schedulingPrecondition) throw new ArticleUpdateConflictError();
   if (!result) return null;
-  if (topicIds !== undefined) {
-    await database.batch(replaceArticleTopicStatements(database, id, topicIds, now));
+  if (!fullSnapshot) {
+    if (topicIds !== undefined) {
+      await database.batch(replaceArticleTopicStatements(database, id, topicIds, now));
+    }
+    await syncArticleBreeds(database, id, input.relatedBreedIds, editorEmail);
   }
-  await syncArticleBreeds(database, id, input.relatedBreedIds, editorEmail);
   const topics = topicIds === undefined ? existing.topics : await getArticleTopicsByArticleId(database, id);
   return rowToManagedArticle(result, input.relatedBreedIds, topics);
+}
+
+/** Internal full-snapshot adapter. It is not exposed as an Admin API option. */
+export async function replaceManagedArticleFullSnapshot(id: number, snapshot: ArticleFullSnapshot) {
+  return updateManagedArticle(id, snapshot, "notion-sync@psipedia.sk", undefined, undefined, true);
 }
 
 /**
