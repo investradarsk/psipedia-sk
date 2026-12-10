@@ -1689,7 +1689,7 @@ export async function updateManagedArticle(
   fullSnapshot = false,
 ) {
   if (fullSnapshot) {
-    if (editorEmail !== "notion-sync@psipedia.sk" || schedulingPrecondition) throw Error("ARTICLE_SNAPSHOT_ACTOR_INVALID");
+    if (editorEmail !== "notion-sync@psipedia.sk" || !schedulingPrecondition?.updatedAt || Object.keys(schedulingPrecondition).some(key=>key!=="updatedAt")) throw Error("ARTICLE_SNAPSHOT_ACTOR_INVALID");
     assertCompleteArticleSnapshot(payload);
   }
   const database = requireD1Binding();
@@ -1862,7 +1862,9 @@ export async function updateManagedArticle(
   ] : [];
   const [articleResult] = fullSnapshot
     ? (await database.batch([
-      database.prepare("INSERT INTO article_full_snapshot_inbound_context(id) VALUES(1)"),
+      // Abort the entire transaction, including join replacements, if the
+      // destination changed after the verified snapshot was read.
+      database.prepare("INSERT INTO article_full_snapshot_inbound_context(id) SELECT CASE WHEN EXISTS(SELECT 1 FROM managed_articles WHERE id=? AND updated_at=?) AND COALESCE((SELECT group_concat(topic_id,',') FROM (SELECT topic_id FROM article_topic_assignments WHERE article_id=? ORDER BY topic_id)),'')=? AND COALESCE((SELECT group_concat(breed_id,',') FROM (SELECT breed_id FROM breed_article_relations WHERE article_id=? ORDER BY breed_id)),'')=? THEN 1 ELSE 0 END").bind(id,schedulingPrecondition!.updatedAt,id,existing.topics.map(t=>t.id).sort((a,b)=>a-b).join(","),id,[...existing.relatedBreedIds].sort((a,b)=>a-b).join(",")),
       articleStatement, ...fullSnapshotRelations,
       database.prepare("DELETE FROM article_full_snapshot_inbound_context WHERE id=1"),
     ])).slice(1)
@@ -1886,8 +1888,9 @@ export async function createManagedArticleFullSnapshot(snapshot:ArticleFullSnaps
   return createManagedArticle(snapshot,"notion-sync@psipedia.sk",notionPageId);
 }
 
-export async function replaceManagedArticleFullSnapshot(id: number, snapshot: ArticleFullSnapshot) {
-  return updateManagedArticle(id, snapshot, "notion-sync@psipedia.sk", undefined, undefined, true);
+export async function replaceManagedArticleFullSnapshot(id: number, snapshot: ArticleFullSnapshot, expected:ManagedArticle) {
+  if(expected.id!==id)throw Error("ARTICLE_SNAPSHOT_DESTINATION_IDENTITY");
+  return updateManagedArticle(id, snapshot, "notion-sync@psipedia.sk", expected, {updatedAt:expected.updatedAt}, true);
 }
 
 /**
