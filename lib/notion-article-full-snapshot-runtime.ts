@@ -1,7 +1,7 @@
 import { articleFullSnapshot, transferFullArticle, assertCompleteArticleSnapshot, type ArticleFullSnapshot, type ArticleSnapshotJob } from "./article-full-snapshot.ts";
 import { encodeNotionArticleScalars, decodeNotionArticleScalars, type NotionSnapshotProperties, type ArticleNotionScalarOptions } from "./notion-article-full-snapshot-properties.ts";
 import { encodeSnapshotBody, decodeSnapshotBody, type SnapshotNotionBlock } from "./notion-article-full-snapshot-body.ts";
-import { getManagedArticleById, replaceManagedArticleFullSnapshot } from "@/lib/article-store";
+import { getManagedArticleById, replaceManagedArticleFullSnapshot, createManagedArticleFullSnapshot } from "@/lib/article-store";
 import { notionRequest, type NotionSyncBindings } from "@/lib/notion-sync-shared";
 import { notionPageBelongsToDataSource } from "@/lib/notion-sync-page-ownership";
 import { SITE_URL } from "@/config/public-site";
@@ -50,23 +50,48 @@ async function options(db:D1Database):Promise<RuntimeOptions>{
 }
 async function mappingByArticle(db:D1Database,id:number){
   const mapping=await db.prepare("SELECT article_id,notion_page_id FROM article_notion_sync WHERE article_id=?").bind(id).first<Mapping>();
-  if(!mapping||!validId(mapping.notion_page_id))throw Error("ARTICLE_SNAPSHOT_LINK_MISSING");
+  if(mapping&&!validId(mapping.notion_page_id))throw Error("ARTICLE_SNAPSHOT_LINK_INVALID");
   return mapping;
 }
 async function mappingByPage(db:D1Database,id:string){
   const mapping=await db.prepare("SELECT article_id,notion_page_id FROM article_notion_sync WHERE notion_page_id=?").bind(id).first<Mapping>();
-  if(!mapping||!Number.isSafeInteger(mapping.article_id)||mapping.article_id<=0)throw Error("ARTICLE_SNAPSHOT_LINK_MISSING");
+  if(mapping&&(!Number.isSafeInteger(mapping.article_id)||mapping.article_id<=0))throw Error("ARTICLE_SNAPSHOT_LINK_INVALID");
   return mapping;
 }
-async function pageFor(bindings:FullArticleBindings,mapping:Mapping){
-  const page=await notionRequest<Page>(bindings,"/pages/"+encodeURIComponent(mapping.notion_page_id));
-  if(!bindings.NOTION_ARTICLES_DATA_SOURCE_ID||page.id!==mapping.notion_page_id||!notionPageBelongsToDataSource(page,bindings.NOTION_ARTICLES_DATA_SOURCE_ID))
-    throw Error("ARTICLE_SNAPSHOT_PAGE_OWNERSHIP");
-  // Stable mapping, never a slug or content match. The editable title and
-  // slug may change without creating a different article.
+function pageIdentity(page:Page):string{
   const value=page.properties?.["Psipedia ID"]?.rich_text;
-  if(!Array.isArray(value)||value.map(x=>x.plain_text??x.text?.content??"").join("")!==String(mapping.article_id))throw Error("ARTICLE_SNAPSHOT_PAGE_IDENTITY");
+  if(!Array.isArray(value))throw Error("ARTICLE_SNAPSHOT_PAGE_IDENTITY");
+  return value.map(x=>x.plain_text??x.text?.content??"").join("");
+}
+async function ownedPage(bindings:FullArticleBindings,id:string){
+  const page=await notionRequest<Page>(bindings,"/pages/"+encodeURIComponent(id));
+  if(!bindings.NOTION_ARTICLES_DATA_SOURCE_ID||page.id!==id||!notionPageBelongsToDataSource(page,bindings.NOTION_ARTICLES_DATA_SOURCE_ID))
+    throw Error("ARTICLE_SNAPSHOT_PAGE_OWNERSHIP");
   return page;
+}
+function assertPageIdentity(page:Page,mapping:Mapping|null){
+  const id=pageIdentity(page);
+  // A mapped page can be blank only while the first creation receipt is
+  // pending. An unrelated non-empty identity must never be overwritten.
+  if(id&&(!mapping||id!==String(mapping.article_id)))throw Error("ARTICLE_SNAPSHOT_PAGE_IDENTITY");
+}
+async function ensureNotionPage(db:D1Database,bindings:FullArticleBindings,articleId:number,properties:NotionSnapshotProperties):Promise<Mapping>{
+  const source=bindings.NOTION_ARTICLES_DATA_SOURCE_ID;
+  if(!source)throw Error("ARTICLE_SNAPSHOT_SOURCE_MISSING");
+  const existing=await mappingByArticle(db,articleId);
+  if(existing)return existing;
+  // Stable ID only, including recovery after a response was lost. Never
+  // adopt a page because a mutable slug or title happens to match.
+  const query=await notionRequest<List<Page>>(bindings,"/data_sources/"+encodeURIComponent(source)+"/query",{method:"POST",body:JSON.stringify({filter:{property:"Psipedia ID",rich_text:{equals:String(articleId)}},page_size:2})});
+  if(!Array.isArray(query.results)||query.has_more||query.results.length>1)throw Error("ARTICLE_SNAPSHOT_LINK_AMBIGUOUS");
+  let page=query.results[0];
+  if(!page){
+    page=await notionRequest<Page>(bindings,"/pages",{method:"POST",body:JSON.stringify({parent:{type:"data_source_id",data_source_id:source},properties:{...properties,"Psipedia ID":{rich_text:text(String(articleId))}}})},{retryTransient:false});
+  }
+  if(!validId(page.id)||!notionPageBelongsToDataSource(page,source)||pageIdentity(page)!==String(articleId))throw Error("ARTICLE_SNAPSHOT_PAGE_IDENTITY");
+  const now=new Date().toISOString();
+  await db.prepare("INSERT INTO article_notion_sync(notion_page_id,article_id,content_hash,last_synced_at,created_at,updated_at) VALUES (?,?,'full-snapshot-v1',?,?,?)").bind(page.id,articleId,now,now,now).run();
+  return {article_id:articleId,notion_page_id:page.id};
 }
 async function listChildren(bindings:FullArticleBindings,id:string):Promise<RemoteBlock[]>{
   const result:RemoteBlock[]=[];let cursor:string|null=null;
@@ -150,9 +175,8 @@ async function removeBlock(bindings:FullArticleBindings,id:string){
 async function replaceBodyAndProperties(bindings:FullArticleBindings,pageId:string,snapshot:ArticleFullSnapshot,properties:NotionSnapshotProperties){
   const roots=await listChildren(bindings,pageId);
   const old=roots.filter(b=>b.type==="toggle"&&label(b)===ACTIVE);
-  // The cutover migration creates the initial managed region. A normal
-  // transfer cannot erase legacy editorial notes or another page's content.
-  if(!old.length)throw Error("ARTICLE_SNAPSHOT_BODY_NOT_MIGRATED");
+  // New Admin articles and migration may have no managed region yet.
+  // Only reserved roots are replaced; unrelated legacy notes are untouched.
   for(const b of roots.filter(b=>b.type==="toggle"&&label(b)===STAGING))await removeBlock(bindings,b.id);
   const [staging]=await append(bindings,pageId,[toggle(STAGING)]);
   await appendTree(bindings,staging.id,encodeSnapshotBody(snapshot,SITE_URL));
@@ -233,22 +257,22 @@ async function receipt(db:D1Database,mapping:Mapping){
   await db.prepare("UPDATE article_notion_sync SET last_synced_at=?,updated_at=? WHERE article_id=? AND notion_page_id=?").bind(now,now,mapping.article_id,mapping.notion_page_id).run();
 }
 
-/**
- * Linked, migrated pages only. This is intentionally not invoked by legacy
- * cron/routes yet. The queue owns serialization, retries and echo suppression.
- * No comparison of source and destination content, status or previous values.
- */
-export async function runLinkedArticleFullSnapshot(db:D1Database,bindings:FullArticleBindings,job:ArticleSnapshotJob):Promise<void>{
+/** Queue owns serialization, retries and echo suppression. Never compare
+ * previous content, approval state, or historical field values. */
+export async function runArticleFullSnapshot(db:D1Database,bindings:FullArticleBindings,job:ArticleSnapshotJob):Promise<void>{
   const taxonomy=await options(db);
-  const mapping=job.source==="admin"?await mappingByArticle(db,job.articleId):await mappingByPage(db,job.notionPageId);
+  let mapping=job.source==="admin"?await mappingByArticle(db,job.articleId):await mappingByPage(db,job.notionPageId);
+  let sourcePage:Page|undefined;
   await transferFullArticle(job,{
     readAdmin:async id=>{
       const article=await getManagedArticleById(id);
       if(!article)throw Error("ARTICLE_SNAPSHOT_SOURCE_MISSING");
       return articleFullSnapshot(article);
     },
-    readNotion:async()=>{
-      const page=await pageFor(bindings,mapping);
+    readNotion:async id=>{
+      const page=await ownedPage(bindings,id);
+      assertPageIdentity(page,mapping);
+      sourcePage=page;
       const scalars=decodeNotionArticleScalars(page.properties??{},taxonomy);
       const body=await readBody(bindings,page.id);
       const snapshot:ArticleFullSnapshot={...scalars,...body,
@@ -259,17 +283,29 @@ export async function runLinkedArticleFullSnapshot(db:D1Database,bindings:FullAr
       assertCompleteArticleSnapshot(snapshot);
       return snapshot;
     },
-    replaceNotion:async(_,snapshot)=>{
-      const page=await pageFor(bindings,mapping);
+    replaceNotion:async(id,snapshot)=>{
       const properties=encodeNotionArticleScalars(snapshot,taxonomy);
       properties["Prepojené plemená"]={relation:await breedPages(db,bindings,snapshot.relatedBreedIds)};
       properties["Témy článku"]={multi_select:topicNames(snapshot.topicIds,taxonomy)};
+      properties["Psipedia ID"]={rich_text:text(String(id))};
+      mapping=mapping??await ensureNotionPage(db,bindings,id,properties);
+      const page=await ownedPage(bindings,mapping.notion_page_id);
+      assertPageIdentity(page,mapping);
       await replaceBodyAndProperties(bindings,page.id,snapshot,properties);
       await receipt(db,mapping);
     },
-    replaceAdmin:async(_,snapshot)=>{
-      const saved=await replaceManagedArticleFullSnapshot(mapping.article_id,snapshot);
-      if(!saved)throw Error("ARTICLE_SNAPSHOT_DESTINATION_MISSING");
+    replaceAdmin:async(id,snapshot)=>{
+      if(!sourcePage)throw Error("ARTICLE_SNAPSHOT_SOURCE_MISSING");
+      if(mapping){
+        const saved=await replaceManagedArticleFullSnapshot(mapping.article_id,snapshot);
+        if(!saved)throw Error("ARTICLE_SNAPSHOT_DESTINATION_MISSING");
+      }else{
+        const saved=await createManagedArticleFullSnapshot(snapshot,id);
+        mapping={article_id:saved.id,notion_page_id:id};
+      }
+      if(!pageIdentity(sourcePage)){
+        await notionRequest(bindings,"/pages/"+encodeURIComponent(id),{method:"PATCH",body:JSON.stringify({properties:{"Psipedia ID":{rich_text:text(String(mapping.article_id))}}})});
+      }
       await receipt(db,mapping);
     },
   });
