@@ -1,4 +1,5 @@
-import { articleFullSnapshot, transferFullArticle, assertCompleteArticleSnapshot, type ArticleFullSnapshot, type ArticleSnapshotJob } from "./article-full-snapshot.ts";
+import { articleRevisionDigest, articleRevisionPayload, chooseArticleRevision, type VerifiedArticleRevision } from "./article-full-snapshot-revision.ts";
+import { articleFullSnapshot, assertCompleteArticleSnapshot, type ArticleFullSnapshot, type ArticleSnapshotJob } from "./article-full-snapshot.ts";
 import { encodeNotionArticleScalars, decodeNotionArticleScalars, type NotionSnapshotProperties, type ArticleNotionScalarOptions } from "./notion-article-full-snapshot-properties.ts";
 import { encodeSnapshotBody, decodeSnapshotBody, type SnapshotNotionBlock } from "./notion-article-full-snapshot-body.ts";
 import { getManagedArticleById, replaceManagedArticleFullSnapshot, createManagedArticleFullSnapshot } from "@/lib/article-store";
@@ -174,7 +175,7 @@ async function appendTree(bindings:FullArticleBindings,parent:string,children:Sn
 async function removeBlock(bindings:FullArticleBindings,id:string){
   await notionRequest(bindings,"/blocks/"+encodeURIComponent(id),{method:"DELETE"});
 }
-async function replaceBodyAndProperties(bindings:FullArticleBindings,pageId:string,snapshot:ArticleFullSnapshot,properties:NotionSnapshotProperties){
+async function replaceBodyAndProperties(bindings:FullArticleBindings,pageId:string,snapshot:ArticleFullSnapshot,properties:NotionSnapshotProperties,checkDestination:()=>Promise<void>){
   const roots=await listChildren(bindings,pageId);
   const old=roots.filter(b=>b.type==="toggle"&&label(b)===ACTIVE);
   // New Admin articles and migration may have no managed region yet.
@@ -182,9 +183,12 @@ async function replaceBodyAndProperties(bindings:FullArticleBindings,pageId:stri
   for(const b of roots.filter(b=>b.type==="toggle"&&label(b)===STAGING))await removeBlock(bindings,b.id);
   const [staging]=await append(bindings,pageId,[toggle(STAGING)]);
   await appendTree(bindings,staging.id,encodeSnapshotBody(snapshot,SITE_URL));
+  await checkDestination(); // no destructive write until the destination preimage is still current
   await notionRequest(bindings,"/pages/"+encodeURIComponent(pageId),{method:"PATCH",body:JSON.stringify({properties})});
   await notionRequest(bindings,"/blocks/"+encodeURIComponent(staging.id),{method:"PATCH",body:JSON.stringify({toggle:{rich_text:text(ACTIVE)}})});
-  for(const b of old)await removeBlock(bindings,b.id);
+  // Retain the former body, including a potentially concurrent human edit.
+  // The canonical root alone is read by the new editor; no old body is deleted.
+  for(const b of old)await notionRequest(bindings,"/blocks/"+encodeURIComponent(b.id),{method:"PATCH",body:JSON.stringify({toggle:{rich_text:text("Psipedia | záloha "+b.id)}})});
 }
 function storedMediaKey(url:string|null):string|null{
   if(!url?.startsWith("/media/"))return null;
@@ -254,67 +258,133 @@ function topicNames(ids:number[],taxonomy:RuntimeOptions){
     return {name:found.label};
   });
 }
-async function receipt(db:D1Database,mapping:Mapping){
+async function readNotionSnapshot(db:D1Database,bindings:FullArticleBindings,page:Page,taxonomy:RuntimeOptions):Promise<ArticleFullSnapshot>{
+  const scalars=decodeNotionArticleScalars(page.properties??{},taxonomy);
+  const body=await readBody(bindings,page.id);
+  const snapshot:ArticleFullSnapshot={...scalars,...body,
+    imageKey:storedMediaKey(scalars.imageUrl),ogImageKey:storedMediaKey(scalars.ogImageUrl),
+    relatedBreedIds:await breedIds(db,bindings,await relationIds(bindings,page,"Prepojené plemená")),
+    topicIds:topicIds(page,taxonomy),
+  };
+  assertCompleteArticleSnapshot(snapshot);
+  return snapshot;
+}
+async function verified(db:D1Database,mapping:Mapping):Promise<VerifiedArticleRevision|null>{
+  return db.prepare("SELECT admin_digest,notion_digest FROM article_full_snapshot_verified WHERE article_id=? AND notion_page_id=?").bind(mapping.article_id,mapping.notion_page_id).first<VerifiedArticleRevision>();
+}
+async function preserve(db:D1Database,mapping:Mapping,direction:"admin"|"notion"|"concurrent"|"unseeded",admin:ArticleFullSnapshot,notion:ArticleFullSnapshot,ad:string,nd:string){
+  const result=await db.prepare("INSERT OR IGNORE INTO article_full_snapshot_revisions(article_id,notion_page_id,direction,admin_digest,notion_digest,admin_snapshot_json,notion_snapshot_json,created_at) VALUES(?,?,?,?,?,?,?,?)").bind(mapping.article_id,mapping.notion_page_id,direction,ad,nd,articleRevisionPayload(admin),articleRevisionPayload(notion),new Date().toISOString()).run();
+  if(!result.success)throw Error("ARTICLE_SNAPSHOT_BACKUP_FAILED");
+}
+async function receipt(db:D1Database,bindings:FullArticleBindings,mapping:Mapping,ad:string,nd:string){
+  if(ad!==nd)throw Error("ARTICLE_SNAPSHOT_READBACK_MISMATCH");
   const now=new Date().toISOString();
-  await db.prepare("UPDATE article_notion_sync SET last_synced_at=?,updated_at=? WHERE article_id=? AND notion_page_id=?").bind(now,now,mapping.article_id,mapping.notion_page_id).run();
+  // Both full snapshots have been read back and matched. Metadata alone
+  // is never a successful transfer or a fresh editorial revision.
+  await db.batch([
+    db.prepare("INSERT INTO article_full_snapshot_verified(article_id,notion_page_id,admin_digest,notion_digest,verified_at) VALUES(?,?,?,?,?) ON CONFLICT(article_id) DO UPDATE SET notion_page_id=excluded.notion_page_id,admin_digest=excluded.admin_digest,notion_digest=excluded.notion_digest,verified_at=excluded.verified_at").bind(mapping.article_id,mapping.notion_page_id,ad,nd,now),
+    db.prepare("UPDATE article_notion_sync SET last_synced_at=?,updated_at=? WHERE article_id=? AND notion_page_id=?").bind(now,now,mapping.article_id,mapping.notion_page_id),
+  ]);
+  await notionRequest(bindings,"/pages/"+encodeURIComponent(mapping.notion_page_id),{method:"PATCH",body:JSON.stringify({properties:{"Sync stav":{select:{name:"Synchronizované"}},"Sync chyba":{rich_text:[]},"Posledný sync":{date:{start:now}}}})});
+}
+async function setWaiting(bindings:FullArticleBindings,pageId:string,error?:string){
+  await notionRequest(bindings,"/pages/"+encodeURIComponent(pageId),{method:"PATCH",body:JSON.stringify({properties:{"Sync stav":{select:{name:error?"Chyba":"Čaká na sync"}},"Sync chyba":{rich_text:error?text(error):[]}}})});
+}
+async function adminSnapshot(id:number){
+  const article=await getManagedArticleById(id);
+  if(!article)throw Error("ARTICLE_SNAPSHOT_SOURCE_MISSING");
+  return {article,snapshot:articleFullSnapshot(article)};
+}
+async function readPair(db:D1Database,bindings:FullArticleBindings,mapping:Mapping,taxonomy:RuntimeOptions){
+  const a=await adminSnapshot(mapping.article_id);
+  const page=await ownedPage(bindings,mapping.notion_page_id);
+  assertPageIdentity(page,mapping);
+  const n=await readNotionSnapshot(db,bindings,page,taxonomy);
+  return {...a,notion:n,adminDigest:await articleRevisionDigest(a.snapshot),notionDigest:await articleRevisionDigest(n)};
+}
+async function outboundProperties(db:D1Database,bindings:FullArticleBindings,id:number,snapshot:ArticleFullSnapshot,taxonomy:RuntimeOptions){
+  const properties=encodeNotionArticleScalars(snapshot,taxonomy);
+  properties["Prepojené plemená"]={relation:await breedPages(db,bindings,snapshot.relatedBreedIds)};
+  properties["Témy článku"]={multi_select:topicNames(snapshot.topicIds,taxonomy)};
+  properties["Psipedia ID"]={rich_text:text(String(id))};
+  return properties;
 }
 
-/** Queue owns serialization, retries and echo suppression. Never compare
- * previous content, approval state, or historical field values. */
+/** All jobs are wakeups: their arrival order is not authority. Transfer the
+ * one editor whose entire canonical snapshot changed since the verified
+ * agreement; if both changed, preserve both. No status or pilot exceptions.
+ */
 export async function runArticleFullSnapshot(db:D1Database,bindings:FullArticleBindings,job:ArticleSnapshotJob):Promise<void>{
   const taxonomy=await options(db);
   let mapping=job.source==="admin"?await mappingByArticle(db,job.articleId):await mappingByPage(db,job.notionPageId);
-  let sourcePage:Page|undefined;
-  await transferFullArticle(job,{
-    readAdmin:async id=>{
-      const article=await getManagedArticleById(id);
-      if(!article)throw Error("ARTICLE_SNAPSHOT_SOURCE_MISSING");
-      return articleFullSnapshot(article);
-    },
-    readNotion:async id=>{
-      const page=await ownedPage(bindings,id);
-      assertPageIdentity(page,mapping);
-      sourcePage=page;
-      const scalars=decodeNotionArticleScalars(page.properties??{},taxonomy);
-      const body=await readBody(bindings,page.id);
-      const snapshot:ArticleFullSnapshot={...scalars,...body,
-        imageKey:storedMediaKey(scalars.imageUrl),ogImageKey:storedMediaKey(scalars.ogImageUrl),
-        relatedBreedIds:await breedIds(db,bindings,await relationIds(bindings,page,"Prepojené plemená")),
-        topicIds:topicIds(page,taxonomy),
-      };
-      assertCompleteArticleSnapshot(snapshot);
-      return snapshot;
-    },
-    replaceNotion:async(id,snapshot)=>{
-      const properties=encodeNotionArticleScalars(snapshot,taxonomy);
-      properties["Prepojené plemená"]={relation:await breedPages(db,bindings,snapshot.relatedBreedIds)};
-      properties["Témy článku"]={multi_select:topicNames(snapshot.topicIds,taxonomy)};
-      properties["Psipedia ID"]={rich_text:text(String(id))};
-      mapping=mapping??await ensureNotionPage(db,bindings,id,properties);
+  if(!mapping){
+    if(job.source==="admin"){
+      const a=await adminSnapshot(job.articleId);
+      const properties=await outboundProperties(db,bindings,job.articleId,a.snapshot,taxonomy);
+      mapping=await ensureNotionPage(db,bindings,job.articleId,properties);
       const page=await ownedPage(bindings,mapping.notion_page_id);
       assertPageIdentity(page,mapping);
-      await replaceBodyAndProperties(bindings,page.id,snapshot,properties);
-      await receipt(db,mapping);
-    },
-    replaceAdmin:async(id,snapshot)=>{
-      if(!sourcePage)throw Error("ARTICLE_SNAPSHOT_SOURCE_MISSING");
-      let savedSlug:string;
-      if(mapping){
-        const saved=await replaceManagedArticleFullSnapshot(mapping.article_id,snapshot);
-        if(!saved)throw Error("ARTICLE_SNAPSHOT_DESTINATION_MISSING");
-        savedSlug=saved.slug;
-      }else{
-        const saved=await createManagedArticleFullSnapshot(snapshot,id);
-        mapping={article_id:saved.id,notion_page_id:id};
-        savedSlug=saved.slug;
-      }
-      // A new template has an empty slug; Admin derives a valid URL once.
-      // Write the generated identity/address back, not a second content sync.
-      const metadata:NotionSnapshotProperties={};
-      if(!pageIdentity(sourcePage))metadata["Psipedia ID"]={rich_text:text(String(mapping.article_id))};
-      if(!snapshot.slug.trim())metadata.Slug={rich_text:text(savedSlug)};
-      if(Object.keys(metadata).length)await notionRequest(bindings,"/pages/"+encodeURIComponent(id),{method:"PATCH",body:JSON.stringify({properties:metadata})});
-      await receipt(db,mapping);
-    },
-  });
+      // A recovered page might already have content. Never silently replace it.
+      if((await listChildren(bindings,page.id)).some(b=>b.type==="toggle"&&label(b)===ACTIVE))throw Error("ARTICLE_SNAPSHOT_BASELINE_REQUIRED");
+      const initial=JSON.stringify(page.properties);
+      await replaceBodyAndProperties(bindings,page.id,a.snapshot,properties,async()=>{
+        const latest=await ownedPage(bindings,page.id);
+        // Compare only editable properties here; staging may change page timestamps.
+        if(JSON.stringify(latest.properties)!==initial)throw Error("ARTICLE_SNAPSHOT_DESTINATION_CHANGED");
+      });
+    }else{
+      const page=await ownedPage(bindings,job.notionPageId);
+      assertPageIdentity(page,null);
+      const snapshot=await readNotionSnapshot(db,bindings,page,taxonomy);
+      const saved=await createManagedArticleFullSnapshot(snapshot,page.id);
+      mapping={article_id:saved.id,notion_page_id:page.id};
+      const metadata:NotionSnapshotProperties={"Psipedia ID":{rich_text:text(String(saved.id))}};
+      if(!snapshot.slug.trim())metadata.Slug={rich_text:text(saved.slug)};
+      await notionRequest(bindings,"/pages/"+encodeURIComponent(page.id),{method:"PATCH",body:JSON.stringify({properties:metadata})});
+    }
+    const result=await readPair(db,bindings,mapping,taxonomy);
+    if(result.adminDigest!==result.notionDigest){
+      await preserve(db,mapping,"unseeded",result.snapshot,result.notion,result.adminDigest,result.notionDigest);
+      await setWaiting(bindings,mapping.notion_page_id,"ARTICLE_SNAPSHOT_READBACK_MISMATCH");
+      throw Error("ARTICLE_SNAPSHOT_READBACK_MISMATCH");
+    }
+    await receipt(db,bindings,mapping,result.adminDigest,result.notionDigest);
+    return;
+  }
+  const pair=await readPair(db,bindings,mapping,taxonomy);
+  const baseline=await verified(db,mapping);
+  const direction=chooseArticleRevision(baseline,pair.adminDigest,pair.notionDigest);
+  if(direction==="unchanged"){
+    if(!baseline||baseline.admin_digest!==pair.adminDigest||baseline.notion_digest!==pair.notionDigest)
+      await receipt(db,bindings,mapping,pair.adminDigest,pair.notionDigest);
+    return;
+  }
+  await preserve(db,mapping,direction,pair.snapshot,pair.notion,pair.adminDigest,pair.notionDigest);
+  if(direction==="concurrent"||direction==="unseeded"){
+    const code=direction==="concurrent"?"ARTICLE_SNAPSHOT_CONCURRENT_EDITS":"ARTICLE_SNAPSHOT_BASELINE_REQUIRED";
+    await setWaiting(bindings,mapping.notion_page_id,code);
+    throw Error(code);
+  }
+  const linked=mapping;
+  await setWaiting(bindings,linked.notion_page_id);
+  if(direction==="admin"){
+    const properties=await outboundProperties(db,bindings,linked.article_id,pair.snapshot,taxonomy);
+    await replaceBodyAndProperties(bindings,linked.notion_page_id,pair.snapshot,properties,async()=>{
+      const latest=await readPair(db,bindings,linked,taxonomy);
+      if(latest.adminDigest!==pair.adminDigest||latest.notionDigest!==pair.notionDigest)throw Error("ARTICLE_SNAPSHOT_DESTINATION_CHANGED");
+    });
+  }else{
+    const latest=await readPair(db,bindings,linked,taxonomy);
+    if(latest.adminDigest!==pair.adminDigest||latest.notionDigest!==pair.notionDigest)throw Error("ARTICLE_SNAPSHOT_DESTINATION_CHANGED");
+    const saved=await replaceManagedArticleFullSnapshot(linked.article_id,pair.notion,latest.article);
+    if(!saved)throw Error("ARTICLE_SNAPSHOT_DESTINATION_MISSING");
+  }
+  const result=await readPair(db,bindings,linked,taxonomy);
+  const expected=direction==="admin"?pair.adminDigest:pair.notionDigest;
+  if(result.adminDigest!==expected||result.notionDigest!==expected){
+    await preserve(db,linked,"concurrent",result.snapshot,result.notion,result.adminDigest,result.notionDigest);
+    await setWaiting(bindings,linked.notion_page_id,"ARTICLE_SNAPSHOT_READBACK_MISMATCH");
+    throw Error("ARTICLE_SNAPSHOT_READBACK_MISMATCH");
+  }
+  await receipt(db,bindings,linked,result.adminDigest,result.notionDigest);
 }
