@@ -40,7 +40,8 @@ test("Notion-only sections never enter the public article body", () => {
   assert.match(publicDetail, /articleBlockPlainText\(publicBlocks\)/);
   assert.match(articleBlocks, /isPrivateEditorialArticleHeading\(block\.text\)/);
   assert.match(articleBlocks, /return !privateTail/);
-  assert.match(articleStore, /const canonicalBlocks = publicArticleBlocks\(normalizeArticleBlocks\(payload\.blocks/);
+  assert.match(articleStore, /function normalizeManagedArticleBlocks\(payload: ManagedArticleInput\) \{\s*return publicArticleBlocks\(normalizeArticleBlocks\(payload\.blocks/);
+  assert.match(articleStore, /const canonicalBlocks = normalizeManagedArticleBlocks\(payload\)/);
   assert.match(articleStore, /const blocks = canonicalBlocks/);
   assert.match(notionSync, /isPrivateEditorialArticleHeading\(heading\)/);
   assert.match(notionSync, /hasCompletePublicPhotoCredit\(imageCredit, imageCreditUrl\)/);
