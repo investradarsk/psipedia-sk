@@ -70,6 +70,9 @@ function harness({ status = "draft", target = "published", changed = false, writ
     "@/lib/notion-article-seo-writeback": { articleSeoChangedFields() { return []; } },
     "@/lib/notion-article-breed-placement": { isBreedArticleNotionChange() { return false; } },
     "@/lib/notion-article-sync": {
+      // This fixture checks publication metadata with editorial content writeback disabled.
+      articleEditorWritebackEnabled() { return false; },
+      articleEditorialWritebackEligible(_bindings, status) { return status === "draft"; },
       async writeBackPublishedArticleToNotion(args) {
         calls.push(["writeback", args]);
         assert.equal(args.database, DB);
