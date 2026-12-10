@@ -3793,6 +3793,8 @@ type InboundEditorialFixture = Readonly<{
   group: import("./article-editorial-sync-plan.ts").ArticleEditorialGroup;
   requireUnapprovedDraft?: boolean;
   separateSources?: boolean;
+  // No signed sweep supplies this yet. Existing pilot stays draft-only.
+  seoTitleLifecycle?: import("./article-editorial-receipt-cas.ts").EditorialLifecycleWitness;
 }>;
 
 function isUnapprovedNotionPilotDraft(page: NotionPage): boolean {
@@ -3846,12 +3848,18 @@ async function syncInboundEditorialFixture(
   database: D1Database, bindings: NotionSyncBindings, page: NotionPage, fixture: InboundEditorialFixture,
   verifyOnly = false,
 ): Promise<"updated" | "unchanged"> {
-  const { group } = fixture;
+  const { group, seoTitleLifecycle: lifecycle } = fixture;
+  if (lifecycle && (group !== "seoTitle" || fixture.requireUnapprovedDraft ||
+      (lifecycle.status === "draft" ? lifecycle.publishedAt !== null :
+        (lifecycle.status !== "scheduled" && lifecycle.status !== "published") ||
+        !Number.isFinite(Date.parse(lifecycle.publishedAt))))) {
+    throw new Error("NOTION_ARTICLE_FIXTURE_LIFECYCLE_UNSUPPORTED");
+  }
   const { isArticleEditorialFixtureScalar, articleFixtureScalarColumn, articleFixtureScalarInputKey, projectArticleFixtureScalarRow } =
     await import("./article-editorial-fixture-scalars.ts");
   if (group !== "body" && group !== "hero" && group !== "updatedLabel" && group !== "takeaway" && group !== "topics" && group !== "ogImage" && group !== "author" && group !== "relatedBreeds" && group !== "heroDisplay" && group !== "sources" && !isArticleEditorialFixtureScalar(group))
     throw new Error("NOTION_ARTICLE_FIXTURE_GROUP_UNSUPPORTED");
-  const { matchesArticleEditorialShadowPair } = await import("@/lib/notion-article-editorial-shadow");
+  const { matchesArticleEditorialShadowPair, resolveMappedArticleEditorialPair } = await import("@/lib/notion-article-editorial-shadow");
   const { projectNotionArticleEditorialValues, projectAdminArticleEditorialValues, digestArticleEditorialValues } = await import("./article-editorial-projection.ts");
   const { planArticleEditorialSync, recheckArticleEditorialPreimages, verifyArticleEditorialReadback } =
     await import("./article-editorial-sync-plan.ts");
@@ -3943,11 +3951,14 @@ async function syncInboundEditorialFixture(
   const sharedMapping = { article_id: articleId, notion_page_id: page.id };
   const readAdmin = async (remote: NotionPage) => {
     const article = await getManagedArticleById(articleId);
-    if (!article || (fixture.requireUnapprovedDraft && !isUnapprovedNotionPilotDraft(remote)) ||
-        !matchesArticleEditorialShadowPair({
-      pair: fixture.pair, dataSourceId: bindings.NOTION_ARTICLES_DATA_SOURCE_ID, page: remote,
-      article, mapping: sharedMapping,
-    })) throw new Error("NOTION_ARTICLE_FIXTURE_IDENTITY_MISMATCH");
+    if (!article) throw new Error("NOTION_ARTICLE_FIXTURE_IDENTITY_MISMATCH");
+    const identity = { pair: fixture.pair, dataSourceId: bindings.NOTION_ARTICLES_DATA_SOURCE_ID, page: remote,
+      article, mapping: sharedMapping };
+    if (lifecycle ? (!resolveMappedArticleEditorialPair(identity) || article.status !== lifecycle.status ||
+        article.publishedAt !== lifecycle.publishedAt) :
+        ((fixture.requireUnapprovedDraft && !isUnapprovedNotionPilotDraft(remote)) || !matchesArticleEditorialShadowPair(identity))) {
+      throw new Error("NOTION_ARTICLE_FIXTURE_IDENTITY_MISMATCH");
+    }
     if (sourceProof) {
       const stored=await database.prepare(`
         SELECT sources_json FROM managed_articles
@@ -4100,8 +4111,8 @@ async function syncInboundEditorialFixture(
     const column = articleFixtureScalarColumn(group);
     const row = await database.prepare(`
       SELECT ${column} AS value FROM managed_articles
-      WHERE id = ?1 AND updated_at = ?2 AND status = 'draft' AND published_at IS NULL
-    `).bind(articleId, article.updatedAt).first<{ value: unknown }>();
+      WHERE id = ?1 AND updated_at = ?2 AND status = ?3 AND published_at IS ?4
+    `).bind(articleId, article.updatedAt, lifecycle?.status ?? "draft", lifecycle?.publishedAt ?? null).first<{ value: unknown }>();
     if (!row) throw new Error("NOTION_ARTICLE_FIXTURE_ADMIN_UNVERIFIED");
     const scoped = projectArticleFixtureScalarRow(group, row.value);
     const observation = await digestArticleEditorialValues(scoped);
@@ -4133,7 +4144,7 @@ async function syncInboundEditorialFixture(
   let expectedTopicIds = currentAdmin.topicPreimage?.map(topic => topic.id);
   let expectedHeroPointer = currentAdmin.hero ? { image: currentAdmin.image, imageKey: currentAdmin.imageKey } : undefined;
   if (preimages.toWrite.length) {
-    const precondition = { status: "draft" as const, updatedAt: currentAdmin.article.updatedAt };
+    const precondition = { status: lifecycle?.status ?? ("draft" as const), updatedAt: currentAdmin.article.updatedAt };
     const guard = { notionPageId: page.id, contentHash: mapping.content_hash };
     let updated: ManagedArticle | null;
     if (group === "sources") {
@@ -4247,7 +4258,7 @@ async function syncInboundEditorialFixture(
       if (group === "noindex" ? typeof value !== "boolean" : value !== null && typeof value !== "string")
         throw new Error("NOTION_ARTICLE_FIXTURE_NOTION_INCOMPLETE");
       updated = await updateManagedArticle(articleId, { [articleFixtureScalarInputKey(group)]: value ?? "" }, SYNC_ACTOR, currentAdmin.article, {
-        ...precondition, fixtureScalar: { ...guard, group, previousValue },
+        ...precondition, fixtureScalar: { ...guard, group, previousValue, lifecycle },
       });
     }
     if (!updated) throw new Error("NOTION_ARTICLE_FIXTURE_WRITE_UNCONFIRMED");
@@ -4273,7 +4284,7 @@ async function syncInboundEditorialFixture(
   }
   const receipt = await commitVerifiedArticleEditorialReceipt({ database, expectedMapping, readback: {
     notion: { pageId: freshNotionPage.id, observation: freshNotion },
-    admin: { articleId, updatedAt: freshAdmin.article.updatedAt, observation: freshAdmin.observation },
+    admin: { articleId, updatedAt: freshAdmin.article.updatedAt, observation: freshAdmin.observation, lifecycle },
     groups: [group],
   } });
   if (receipt.status !== "updated" && receipt.status !== "unchanged")
