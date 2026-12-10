@@ -63,3 +63,21 @@ test("incomplete child read and duplicate block identities do not erase content"
   const dup=encodeSnapshotBody({...snapshot,blocks:[blocks[0],blocks[0]]},site);
   assert.throws(()=>decodeSnapshotBody(dup),/BLOCK_ID_DUPLICATE/);
 });
+
+test("new Notion template uses Admin defaults and an explicitly empty complete body",async()=>{
+  const {newNotionArticleTemplate}=await import("../lib/notion-article-full-snapshot-template.ts");
+  const {decodeNotionArticleScalars}=await import("../lib/notion-article-full-snapshot-properties.ts");
+  const {assertCompleteArticleSnapshot}=await import("../lib/article-full-snapshot.ts");
+  const options={siteUrl:site,authors:[{id:1,name:"Redakcia Psipedia"}]};
+  const template=newNotionArticleTemplate(options,1);
+  assertCompleteArticleSnapshot(template.snapshot);
+  assert.equal(template.snapshot.status,"draft");
+  assert.equal(template.snapshot.category,"Výcvik");
+  assert.equal(template.snapshot.portalSection,"clanky");
+  assert.equal(template.snapshot.readingMinutes,5);
+  assert.equal(template.snapshot.publishedAt,null);
+  assert.deepEqual(template.properties["Psipedia ID"],{rich_text:[]});
+  const body=decodeSnapshotBody(template.children[0].toggle.children);
+  const fields=decodeNotionArticleScalars(template.properties,options);
+  assert.deepEqual({...fields,...body,imageKey:null,ogImageKey:null,relatedBreedIds:[],topicIds:[]},template.snapshot);
+});
