@@ -1581,3 +1581,33 @@ test("malformed recognized source section cannot migrate into prose or erase str
   assert.equal(f.row().image_caption, "Nový popis");
   f.sql.close();
 });
+
+for (const status of ["scheduled", "published"]) {
+  const publishedAt = "2026-12-11T12:00:00.000Z";
+  const witness = { status, publishedAt };
+  test(`mapped ${status} SEO title lands through the store without changing publication`, async () => {
+    const f = await setup();
+    f.sql.prepare("UPDATE managed_articles SET status=?, published_at=?").run(status, publishedAt);
+    const before = f.row();
+    const scoped = { pair, group: "seoTitle", seoTitleLifecycle: witness };
+    await assert.rejects(f.sync(), /IDENTITY_MISMATCH/);
+    assert.equal(await f.sync(scoped), "updated");
+    const { seo_title, updated_at, updated_by, ...unchanged } = f.row();
+    assert.equal(seo_title, "Notion SEO");
+    assert.notEqual(updated_at, before.updated_at);
+    assert.equal(updated_by, "notion-sync@psipedia.sk");
+    const { seo_title: oldTitle, updated_at: oldRevision, updated_by: oldEditor, ...original } = before;
+    assert.deepEqual(unchanged, original);
+    assert.equal(await f.sync(scoped), "unchanged");
+    assert.equal(f.row().updated_at, updated_at);
+  });
+
+  test(`a changed ${status} publication timestamp prevents a write and acknowledgement`, async () => {
+    const f = await setup({ race: "published" });
+    f.sql.prepare("UPDATE managed_articles SET status=?, published_at=?").run(status, publishedAt);
+    const before = f.mapping();
+    await assert.rejects(f.sync({ pair, group: "seoTitle", seoTitleLifecycle: witness }), /CAS_CONFLICT/);
+    assert.equal(f.row().seo_title, "Old SEO");
+    assert.deepEqual(f.mapping(), before);
+  });
+}
