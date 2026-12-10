@@ -1600,6 +1600,7 @@ export async function writeBackArticleBreedCategoryToNotion(args: {
   article: ManagedArticle;
 }): Promise<{ linked: boolean; updated: boolean; reason?: string }> {
   const { database, bindings, before, article } = args;
+  if(bindings.NOTION_ARTICLE_EDITORIAL_MODE==="full-snapshot")return {linked:false,updated:false,reason:"full-snapshot-queued"};
   if (!isBreedArticleNotionChange(before, article)) {
     return { linked: false, updated: false, reason: "unchanged" };
   }
@@ -1844,6 +1845,7 @@ export async function writeBackPublishedArticleToNotion(args: {
   };
   now?: string;
 }) {
+  if(args.bindings.NOTION_ARTICLE_EDITORIAL_MODE==="full-snapshot")return {linked:false,updated:false,reason:"full-snapshot-queued" as const};
   if ((args.bindings.NOTION_MIGRATION_PAUSED ?? "false") !== "false" || !flagEnabled(args.bindings.NOTION_ARTICLE_SYNC_ENABLED)) {
     return { linked: false, updated: false, reason: "disabled" as const };
   }
@@ -2023,6 +2025,7 @@ export async function writeBackArticleSeoToNotion(args: {
   before: ManagedArticle;
   article: ManagedArticle;
 }): Promise<{ linked: boolean; updated: boolean; reason?: string; failedFields?: ArticleSeoFieldFailure[] }> {
+  if(args.bindings.NOTION_ARTICLE_EDITORIAL_MODE==="full-snapshot")return {linked:false,updated:false,reason:"full-snapshot-queued" as const};
   if ((args.bindings.NOTION_MIGRATION_PAUSED ?? "false") !== "false" || !flagEnabled(args.bindings.NOTION_ARTICLE_SYNC_ENABLED) ||
       !flagEnabled(args.bindings.NOTION_ARTICLE_CONTENT_WRITEBACK_ENABLED)) {
     return { linked: false, updated: false, reason: "disabled" };
@@ -2242,6 +2245,7 @@ export async function writeBackDraftArticleContentToNotion(args: {
   /** Internal mapped article path. Never changes publication state. */
   mappedEditorial?: true;
 }): Promise<{ linked: boolean; updated: boolean; reason?: string }> {
+  if(args.bindings.NOTION_ARTICLE_EDITORIAL_MODE==="full-snapshot")return {linked:false,updated:false,reason:"full-snapshot-queued" as const};
   if (!flagEnabled(args.bindings.NOTION_ARTICLE_CONTENT_WRITEBACK_ENABLED)) {
     return { linked: false, updated: false, reason: "disabled" };
   }
@@ -3424,6 +3428,7 @@ function planStagedArticleManifest(before:ManagedArticle,after:ManagedArticle,re
 /** The unique article mapping also provides a durable first-copy reservation.
  * A first-copy: prefix is NOT a remote ID. An ambiguous POST is never replayed. */
 export async function ensureFirstArticleNotionCopy(args:{database:D1Database;bindings:NotionSyncBindings;article:ManagedArticle}):Promise<{linked:boolean;updated:boolean;reason?:string}>{
+  if(args.bindings.NOTION_ARTICLE_EDITORIAL_MODE==="full-snapshot")return {linked:false,updated:false,reason:"full-snapshot-queued" as const};
   const {database:db,bindings,article}=args;
   if(bindings.NOTION_PROFILE_AUTHORITY_MODE!=="validated-text"||(bindings.NOTION_MIGRATION_PAUSED ?? "false") !== "false" || !flagEnabled(bindings.NOTION_ARTICLE_SYNC_ENABLED)||!flagEnabled(bindings.NOTION_ARTICLE_CONTENT_WRITEBACK_ENABLED))return {linked:false,updated:false,reason:"disabled"};
   if(!articleEditorialWritebackEligible(bindings,article.status))return {linked:false,updated:false,reason:"not-editable"};
@@ -4884,6 +4889,15 @@ export async function runNotionArticleSyncSweep(args: {
     failed: 0,
   };
   if (!summary.enabled) return summary;
+  if(args.bindings.NOTION_ARTICLE_EDITORIAL_MODE==="full-snapshot"){
+    const queue=await import("./article-full-snapshot-queue");
+    if(args.targetPageId){
+      if(args.bootstrapEditorialBaseline)throw Error("ARTICLE_SNAPSHOT_BASELINE_NOT_USED");
+      const queued=await queue.enqueueArticleNotionSnapshot(args.database,args.bindings,args.targetPageId);
+      return {...summary,enabled:queued,scanned:queued?1:0};
+    }
+    return queue.drainArticleSnapshotQueue(args.database,args.bindings);
+  }
   if (args.bootstrapEditorialBaseline && (!args.targetPageId || args.eventType !== undefined ||
       (!["baseline", "mapped"].includes(args.bindings.NOTION_ARTICLE_EDITORIAL_MODE ?? "") ||
         args.bindings.NOTION_ARTICLE_EDITORIAL_PILOT_PAIR || args.bindings.NOTION_ARTICLE_EDITORIAL_SHADOW_PAIR))) {
