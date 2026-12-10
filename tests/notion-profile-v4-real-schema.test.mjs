@@ -924,6 +924,68 @@ test('published breed Notion pull preserves untouched required ratings, but reje
   }
 });
 
+test("adoption pulls accept legacy age estimates alongside an exact birth date", async () => {
+  const sqlite = localDatabase();
+  const db = port(sqlite);
+  sqlite.exec("SAVEPOINT v4_adoption_age");
+  try {
+    fixture(sqlite);
+    const agenda = "adoptions";
+    const dateField = "adoptions.birthDate";
+    const ageField = "adoptions.approximateAgeMonths";
+    const descriptionField = "adoptions.shortDescription";
+    const birthDate = "2024-10-02";
+    sqlite.prepare("UPDATE adoption_dogs SET birth_date=?, approximate_age_months=? WHERE id=?")
+      .run(birthDate, 23, ID);
+    const fields = contract.filter(m => m.agenda === agenda);
+    const readValues = async () => (await readProfileValues(db, agenda, ID, fields)).values;
+    const values = await readValues();
+    const remote = Object.fromEntries(fields.map(m => [
+      m.notionPropertyId, encodeNotion(m, values[m.adminFieldId], ctx),
+    ]));
+    const setRemote = (name, value) => {
+      const m = fields.find(field => field.adminFieldId === name);
+      remote[m.notionPropertyId] = encodeNotion(m, value, ctx);
+    };
+    const notionPort = {
+      readProperty: async (_page, m) => remote[m.notionPropertyId],
+      writeFields: updates => writeAdminProfileFields(db, agenda, ID, updates),
+    };
+    const pull = async (selected = fields) => pullProfile({
+      fields: selected,
+      page: { id: "fixture" },
+      ctx,
+      port: notionPort,
+      adminValues: await readValues(),
+      readAdminAfterWrite: readValues,
+    });
+
+    setRemote(descriptionField, "Upravený opis z Notionu.");
+    assert.equal((await pull()).written, fields.length);
+    let saved = await readValues();
+    assert.equal(saved[descriptionField], "Upravený opis z Notionu.");
+    assert.equal(saved[dateField], birthDate);
+    assert.equal(saved[ageField], null);
+    assert.equal((await pull()).written, 0);
+
+    setRemote(dateField, null);
+    assert.equal((await pull()).written, fields.length);
+    saved = await readValues();
+    assert.equal(saved[dateField], null);
+    assert.equal(saved[ageField], 23);
+
+    sqlite.prepare("UPDATE adoption_dogs SET birth_date=? WHERE id=?").run(birthDate, ID);
+    setRemote(descriptionField, "Samostatná úprava opisu.");
+    assert.equal((await pull(fields.filter(m => m.adminFieldId === descriptionField))).written, 1);
+    saved = await readValues();
+    assert.equal(saved[dateField], birthDate);
+    assert.equal(saved[ageField], null);
+  } finally {
+    sqlite.exec("ROLLBACK TO v4_adoption_age; RELEASE v4_adoption_age");
+    sqlite.close();
+  }
+});
+
 test('Notion breed origin Taliansko reaches the canonical Admin writer', async () => {
   const sqlite = localDatabase();
   const db = port(sqlite);
@@ -966,7 +1028,8 @@ test('complete independent editorial receipts isolate unrelated invalid properti
    organizations:'organizations.shortDescription','other-help':'other-help.excerpt',
    eshops:'eshops.description'
   };
-  for(const [agenda,key] of Object.entries(keys)){
+  const cases = [...Object.entries(keys), ...["city", "venue", "organizer", "admissionFee"].map(key => ["events", "events." + key])];
+  for(const [agenda,key] of cases){
    const category=agenda==='directory'?'veterinari':null;
    const fields=contract.filter(m=>applicable(m,agenda,category));
    const target=fields.find(m=>m.adminFieldId===key);
