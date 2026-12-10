@@ -92,7 +92,8 @@ function decode(properties: NotionSnapshotProperties, name: string, type: string
     if (value === null) return null;
     const field = type === "select" ? "name" : "start";
     if (typeof (value as Record<string, unknown>)?.[field] !== "string") throw Error("ARTICLE_NOTION_OPTION_INVALID:" + name);
-    return (value as Record<string, unknown>)[field];
+    const result=(value as Record<string, unknown>)[field] as string;
+    return type==="date"?new Date(result).toISOString():result;
   }
   if (type === "number" && (value === null || typeof value === "number" && Number.isFinite(value))) return value;
   if (type === "url" && (value === null || typeof value === "string")) return value;
@@ -124,13 +125,18 @@ export function encodeNotionArticleScalars(snapshot: ArticleScalarSnapshot, opti
   const area = snapshot.portalSubpage ? areas(snapshot.portalSection, options)[snapshot.portalSubpage] : null;
   if (snapshot.portalSubpage && !area) throw Error("ARTICLE_NOTION_SUBPAGE_UNKNOWN:" + snapshot.portalSubpage);
   result["Podsekcia"] = encode("select", area);
-  // This is the single human-editable author selection. Historic nullable
-  // author IDs are migrated deliberately, not resolved using prior content.
-  if (!options.authors.some(author => author.name === snapshot.author &&
-      (snapshot.authorProfileId == null || author.id === snapshot.authorProfileId))) {
-    throw Error("ARTICLE_NOTION_AUTHOR_UNKNOWN:" + snapshot.author);
+  // Same author choices as Admin, including the existing legacy-name mode.
+  // Never invent an ID for an old custom name.
+  if(snapshot.authorProfileId===null){
+    result["Autor článku (Admin)"]=encode("select","Vlastné / legacy meno");
+    result["Redakčný autor"]=encode("rich_text",snapshot.author);
+  }else{
+    if(!options.authors.some(author=>author.id===snapshot.authorProfileId&&author.name===snapshot.author))
+      throw Error("ARTICLE_NOTION_AUTHOR_UNKNOWN:"+snapshot.author);
+    result["Autor článku (Admin)"]=encode("select",snapshot.author);
+    result["Redakčný autor"]=encode("rich_text",snapshot.author);
   }
-  result["Autor článku (Admin)"] = encode("select", snapshot.author);
+  result["Autor profil ID"]=encode("number",snapshot.authorProfileId);
   for (const [key, name] of displays) {
     const display = snapshot[key];
     result[name + " - režim"] = encode("select", display?.mode ?? null);
@@ -157,10 +163,15 @@ export function decodeNotionArticleScalars(properties: NotionSnapshotProperties,
     result.portalSubpage = matches[0][0];
   }
   const author = decode(properties, "Autor článku (Admin)", "select");
-  const authors = options.authors.filter(option => option.name === author);
-  if (authors.length !== 1) throw Error("ARTICLE_NOTION_AUTHOR_UNKNOWN:" + author);
-  result.author = authors[0].name;
-  result.authorProfileId = authors[0].id;
+  if(author==="Vlastné / legacy meno"){
+    result.author=decode(properties,"Redakčný autor","rich_text");
+    result.authorProfileId=null;
+  }else{
+    const authors = options.authors.filter(option => option.name === author);
+    if (authors.length !== 1) throw Error("ARTICLE_NOTION_AUTHOR_UNKNOWN:" + author);
+    result.author = authors[0].name;
+    result.authorProfileId = authors[0].id;
+  }
   for (const [key, name, modes] of displays) {
     const mode = decode(properties, name + " - režim", "select");
     const x = decode(properties, name + " - X", "number");
