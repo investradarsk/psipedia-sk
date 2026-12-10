@@ -692,11 +692,11 @@ async function normalizeInput(
   if (!fullSnapshot && portalSection === "starostlivost" && !portalSubpage) throw new Error("Vyber oblasť v sekcii Zdravie a starostlivosť.");
   if (!fullSnapshot && portalSection === "aktivity" && !portalSubpage) throw new Error("Vyber oblasť v sekcii Výcvik a aktivity.");
   if (!fullSnapshot && portalSection === "recenzie" && !portalSubpage) throw new Error("Vyber oblasť v sekcii Recenzie a testy.");
-  if (status === "scheduled" && (!publishedAt
+  if (!fullSnapshot && status === "scheduled" && (!publishedAt
     || (new Date(publishedAt).getTime() <= Date.now() && !allowPastDueScheduledContentEdit))) {
     throw new Error("Pre plánované publikovanie vyber budúci dátum a čas.");
   }
-  if (status === "published" && publishedAt && new Date(publishedAt).getTime() > Date.now()) throw new Error("Budúci dátum použi cez tlačidlo Naplánovať publikovanie.");
+  if (!fullSnapshot && status === "published" && publishedAt && new Date(publishedAt).getTime() > Date.now()) throw new Error("Budúci dátum použi cez tlačidlo Naplánovať publikovanie.");
 
   for (const block of blocks) {
     if (block.type === "embed" && block.url && !normalizeEditorialExternalVideo({ url: block.url, title: block.title, caption: block.caption })) {
