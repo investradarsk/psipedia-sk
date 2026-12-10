@@ -93,6 +93,36 @@ function notionText(textValue: string) {
   if (chunks.length > 100) fail("NOTION_TEXT_LIMIT");
   return chunks.map((chunk) => ({ type: "text", text: { content: chunk }, annotations: { bold: false, italic: false } }));
 }
+/** Lists use lightweight Markdown strings in D1. Encode the supported
+ * subset as real Notion marks. Keep any more complex or unsafe-to-link
+ * syntax verbatim as text rather than rejecting or dropping the item. */
+function listItemRichText(item: string): RecordValue[] {
+  const pattern = /\[([^\]\n]+)\]\(([^()\s]+)\)|\*\*([^*\n]+)\*\*|_([^_\n]+)_/g;
+  const nodes: EditorialRichTextInline[] = [];
+  let cursor = 0;
+  for (const match of item.matchAll(pattern)) {
+    const start = match.index ?? 0;
+    if (start > cursor) nodes.push({ type: "text", text: item.slice(cursor, start) });
+    if (match[1] !== undefined) {
+      let href: string;
+      try { href = requireEditorialLink(match[2]); }
+      catch { return notionText(item); }
+      // The importer emits canonical URLs, so preserve unusual spellings
+      // literally rather than silently changing the canonical list value.
+      if (href !== match[2]) return notionText(item);
+      nodes.push({ type: "text", text: match[1], marks: [{ type: "link", href }] });
+    } else {
+      nodes.push({ type: "text", text: match[3] ?? match[4],
+        marks: [{ type: match[3] !== undefined ? "bold" : "italic" }] });
+    }
+    cursor = start + match[0].length;
+  }
+  if (cursor < item.length) nodes.push({ type: "text", text: item.slice(cursor) });
+  // Notion limits the number of rich text runs. Plain text preserves the
+  // original Markdown when the native representation would exceed it.
+  try { return richNodes(nodes); }
+  catch { return notionText(item); }
+}
 function remoteRichText(value: unknown) {
   if (!Array.isArray(value)) fail("INVALID_REMOTE_RICH_TEXT");
   const nodes: RecordValue[] = [];
@@ -211,8 +241,7 @@ function targetBlocks(article: EditorialArticle, siteUrl: string) {
         icon: block.type === "warning" ? "⚠️" : "💡" });
     else if (block.type === "bullet-list" || block.type === "numbered-list") {
       for (const item of block.items) {
-        if (/(\*\*|(?<!\w)_[^_]|]\(|\[[^\]]+\]\()/.test(item)) fail("UNSUPPORTED_LIST_MARKDOWN");
-        all.push({ type: block.type === "bullet-list" ? "bulleted_list_item" : "numbered_list_item", rich_text: notionText(item) });
+        all.push({ type: block.type === "bullet-list" ? "bulleted_list_item" : "numbered_list_item", rich_text: listItemRichText(item) });
       }
     } else if (block.type === "image") {
       if (block.widthPercent || block.alignment) fail("UNSUPPORTED_NOTION_EDITORIAL_STYLE");

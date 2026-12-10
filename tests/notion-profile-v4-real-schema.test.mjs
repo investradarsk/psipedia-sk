@@ -167,68 +167,6 @@ test('all 472 mapped fields round-trip as full profiles through canonical Admin 
   assert.deepEqual(failures,[]);assert.equal(passed.size,472);
  }finally{sqlite.exec('ROLLBACK TO v4_all; RELEASE v4_all');sqlite.close();}
 });
-test("adoption pulls accept legacy age estimates alongside an exact birth date", async () => {
-  const sqlite = localDatabase();
-  const db = port(sqlite);
-  sqlite.exec("SAVEPOINT v4_adoption_age");
-  try {
-    fixture(sqlite);
-    const agenda = "adoptions";
-    const dateField = "adoptions.birthDate";
-    const ageField = "adoptions.approximateAgeMonths";
-    const descriptionField = "adoptions.shortDescription";
-    const birthDate = "2024-10-02";
-    sqlite.prepare("UPDATE adoption_dogs SET birth_date=?, approximate_age_months=? WHERE id=?")
-      .run(birthDate, 23, ID);
-    const fields = contract.filter(m => m.agenda === agenda);
-    const readValues = async () => (await readProfileValues(db, agenda, ID, fields)).values;
-    const values = await readValues();
-    const remote = Object.fromEntries(fields.map(m => [
-      m.notionPropertyId, encodeNotion(m, values[m.adminFieldId], ctx),
-    ]));
-    const setRemote = (name, value) => {
-      const m = fields.find(field => field.adminFieldId === name);
-      remote[m.notionPropertyId] = encodeNotion(m, value, ctx);
-    };
-    const notionPort = {
-      readProperty: async (_page, m) => remote[m.notionPropertyId],
-      writeFields: updates => writeAdminProfileFields(db, agenda, ID, updates),
-    };
-    const pull = async (selected = fields) => pullProfile({
-      fields: selected,
-      page: { id: "fixture" },
-      ctx,
-      port: notionPort,
-      adminValues: await readValues(),
-      readAdminAfterWrite: readValues,
-    });
-
-    setRemote(descriptionField, "Upravený opis z Notionu.");
-    assert.equal((await pull()).written, fields.length);
-    let saved = await readValues();
-    assert.equal(saved[descriptionField], "Upravený opis z Notionu.");
-    assert.equal(saved[dateField], birthDate);
-    assert.equal(saved[ageField], null);
-    assert.equal((await pull()).written, 0);
-
-    setRemote(dateField, null);
-    assert.equal((await pull()).written, fields.length);
-    saved = await readValues();
-    assert.equal(saved[dateField], null);
-    assert.equal(saved[ageField], 23);
-
-    sqlite.prepare("UPDATE adoption_dogs SET birth_date=? WHERE id=?").run(birthDate, ID);
-    setRemote(descriptionField, "Samostatná úprava opisu.");
-    assert.equal((await pull(fields.filter(m => m.adminFieldId === descriptionField))).written, 1);
-    saved = await readValues();
-    assert.equal(saved[dateField], birthDate);
-    assert.equal(saved[ageField], null);
-  } finally {
-    sqlite.exec("ROLLBACK TO v4_adoption_age; RELEASE v4_adoption_age");
-    sqlite.close();
-  }
-});
-
 test('Directory focus follows the existing Admin projection and metadata writer, including explicit clears',async()=>{
  const sqlite=localDatabase(),db=port(sqlite);
  Object.assign(globalThis.__CLOUDFLARE_WORKERS_ENV__??={}, {DB:db,PII_ENCRYPTION_KEY:Buffer.alloc(32,1).toString('base64url'),PII_HASH_KEY:Buffer.alloc(32,2).toString('base64url')});
@@ -948,6 +886,68 @@ test('published breed Notion pull preserves untouched required ratings, but reje
     assert.equal(draft.values[energy.adminFieldId], 0, 'draft clears remain supported');
   } finally {
     sqlite.exec('ROLLBACK TO v4_breed_sparse_page; RELEASE v4_breed_sparse_page');
+    sqlite.close();
+  }
+});
+
+test("adoption pulls accept legacy age estimates alongside an exact birth date", async () => {
+  const sqlite = localDatabase();
+  const db = port(sqlite);
+  sqlite.exec("SAVEPOINT v4_adoption_age");
+  try {
+    fixture(sqlite);
+    const agenda = "adoptions";
+    const dateField = "adoptions.birthDate";
+    const ageField = "adoptions.approximateAgeMonths";
+    const descriptionField = "adoptions.shortDescription";
+    const birthDate = "2024-10-02";
+    sqlite.prepare("UPDATE adoption_dogs SET birth_date=?, approximate_age_months=? WHERE id=?")
+      .run(birthDate, 23, ID);
+    const fields = contract.filter(m => m.agenda === agenda);
+    const readValues = async () => (await readProfileValues(db, agenda, ID, fields)).values;
+    const values = await readValues();
+    const remote = Object.fromEntries(fields.map(m => [
+      m.notionPropertyId, encodeNotion(m, values[m.adminFieldId], ctx),
+    ]));
+    const setRemote = (name, value) => {
+      const m = fields.find(field => field.adminFieldId === name);
+      remote[m.notionPropertyId] = encodeNotion(m, value, ctx);
+    };
+    const notionPort = {
+      readProperty: async (_page, m) => remote[m.notionPropertyId],
+      writeFields: updates => writeAdminProfileFields(db, agenda, ID, updates),
+    };
+    const pull = async (selected = fields) => pullProfile({
+      fields: selected,
+      page: { id: "fixture" },
+      ctx,
+      port: notionPort,
+      adminValues: await readValues(),
+      readAdminAfterWrite: readValues,
+    });
+
+    setRemote(descriptionField, "Upravený opis z Notionu.");
+    assert.equal((await pull()).written, fields.length);
+    let saved = await readValues();
+    assert.equal(saved[descriptionField], "Upravený opis z Notionu.");
+    assert.equal(saved[dateField], birthDate);
+    assert.equal(saved[ageField], null);
+    assert.equal((await pull()).written, 0);
+
+    setRemote(dateField, null);
+    assert.equal((await pull()).written, fields.length);
+    saved = await readValues();
+    assert.equal(saved[dateField], null);
+    assert.equal(saved[ageField], 23);
+
+    sqlite.prepare("UPDATE adoption_dogs SET birth_date=? WHERE id=?").run(birthDate, ID);
+    setRemote(descriptionField, "Samostatná úprava opisu.");
+    assert.equal((await pull(fields.filter(m => m.adminFieldId === descriptionField))).written, 1);
+    saved = await readValues();
+    assert.equal(saved[dateField], birthDate);
+    assert.equal(saved[ageField], null);
+  } finally {
+    sqlite.exec("ROLLBACK TO v4_adoption_age; RELEASE v4_adoption_age");
     sqlite.close();
   }
 });
