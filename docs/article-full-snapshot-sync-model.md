@@ -1,0 +1,128 @@
+# Article full-snapshot sync: canonical model and cutover (step 3/6)
+
+Decision: Admin/D1 defines the article model. Notion and Admin are two editors.
+After a user mutation, enqueue the article identity and source; read the complete
+current mapped snapshot from that source and replace the mapped destination
+snapshot. No historical content/hash comparison, baseline approval, per-group
+conflict gate, publication-state eligibility gate, or manual send checkbox.
+Concurrent edits can overwrite each other in whole-snapshot delivery order.
+Do not enable the new writer until schema and data migration are verified.
+
+## Sources and observed schema
+
+- Admin source at 1fbf6676cee5c6da8128b7f980967c3331728f7a:
+  `lib/article-store.ts` (45 ManagedArticleInput keys),
+  `components/admin-article-editor.tsx` (save payload),
+  `lib/article-blocks.ts` (17 block variants), `lib/editorial-content.ts`.
+- Notion article data source: ae042534-c878-427e-bc76-ef587a8c61cf.
+- Read-only audit: 474 rows, 452 non-empty Psipedia IDs (not proof of mapping).
+  Legacy Stav: Ready 214, Publikované 127, Draft 126, Archív 7.
+  Do not infer publication dates/status from these legacy labels.
+- Three additive Notion properties created and read back, schema now 64:
+  Stav článku (Admin), Kategória článku (Admin), Úvod článku.
+  No article values modified. Old properties remain operative for existing sync.
+
+## Canonical mapping proposal (all 45 API input keys)
+
+| Admin input | Notion representation / rule |
+|---|---|
+| slug | Slug; not identity |
+| title | Názov |
+| excerpt | Perex |
+| category | Kategória článku (Admin), exact 5 options |
+| portalSection | Sekcia portálu, exact 9 stable slugs |
+| portalSubpage | Oblasť portálu (existing text, canonical subpage slug); Podsekcia legacy label until migrated |
+| newsCategory | Typ novinky (stable slug); convert to matching select only at coordinated cutover |
+| status | Stav článku (Admin): draft, scheduled, published |
+| accent | Derived forest, not user-editable |
+| author | Redakčný autor |
+| authorProfileId | Autor profil ID; nullable, validate real author identity |
+| intro | Derived plain text of Úvod článku |
+| introRichText | Úvod článku, native rich text plus lossless representation for unsupported styling if needed |
+| takeaway | Derived plain text of To najdôležitejšie |
+| takeawayRichText | To najdôležitejšie, native rich text plus lossless representation for unsupported styling if needed |
+| sections | Legacy read compatibility only; normalized store uses blocks |
+| blocks | Public article body in page, ordered and lossless codecs for all 17 types |
+| sources | Explicit public sources, distinct from internal Research zdroje; derived from source blocks where applicable; preserve separate existing sources until represented |
+| imageUrl | Hlavný obrázok URL; stable hosted or external URL, not temporary Notion file URL |
+| imageKey | Internal storage pointer derived/resolved from URL; not human-editable |
+| imageDisplay | Legacy compatibility: retain until lossless conversion into current display settings |
+| imageFocusX | Legacy compatibility: retain until conversion |
+| imageFocusY | Legacy compatibility: retain until conversion |
+| thumbnailImageDisplay | Náhľad - režim, X, Y, zoom (all empty = null) |
+| detailImageDisplay | Detail - režim, X, Y, zoom (all empty = null) |
+| imageAlt | Alt text obrázka |
+| imageCaption | Popis fotografie |
+| imageCredit | Kredit fotografie |
+| imageCreditUrl | Zdroj obrázka; retain distinct URL autora fotografie as legacy editorial metadata until audited |
+| readingMinutes | Čas čítania (minúty) |
+| publishedAt | Dátum publikácie (exact datetime/timezone) |
+| contentUpdatedAt | Dátum poslednej aktualizácie (match Admin day semantics) |
+| showUpdated | Zobraziť aktualizáciu |
+| socialCaption | Popis na sociálne siete; no implicit Facebook publication |
+| seoTitle | SEO title |
+| metaDescription | Meta description |
+| canonicalUrl | Canonical URL |
+| noindex | Noindex |
+| focusKeyword | Hlavné kľúčové slovo |
+| ogTitle | OG title |
+| ogDescription | OG popis |
+| ogImageUrl | OG obrázok |
+| ogImageKey | Internal storage pointer derived/resolved from URL |
+| relatedBreedIds | Prepojené plemená, map through stable breed IDs |
+| topicIds | Témy článku, authoritative Admin topic IDs with unique label mapping, including historical assignments |
+
+System metadata (article ID, mapping Notion page ID, audit timestamps, user IDs,
+queue status, URL Psipedia) is not editable content. Do not copy metadata-only
+changes back as user edits. Technical fields must not become publication gates.
+An explicit empty value is a real instruction to clear that mapped value.
+An unreadable/incomplete source snapshot is a technical failure, not an empty
+snapshot. Retry; never silently convert missing data into deletions.
+
+## Value sets
+
+- category: Výcvik, Zdravie, Výživa, Život so psom, Plemená
+- portalSection: clanky, novinky, steniatka, starostlivost, aktivity, podujatia, adresar, pomoc-psom, recenzie
+- newsCategory: zachrana-a-hrdinovia, veda-a-zdravie, pracovne-psy, ochrana-a-pravo, zo-sveta, zaujimavosti
+- status: draft, scheduled, published
+- thumbnail modes: auto, crop, blur; detail modes: natural, crop, blur
+- image display x/y 0..100, zoom 1..2.5
+- Dynamic sections/subsections, authors, topics and breed IDs: obtain from D1 before migration. Never guess based on old labels.
+
+## Body representation and migration
+
+Admin supports text, h2, h3, image, gallery, bullet-list, numbered-list,
+tip, warning, quote, table, source, related, breed-banner, psipedia-promo,
+cta, embed. Preserve block order, stable IDs, rich-text marks, links, media,
+attribution, and type-specific parameters. Native Notion blocks where lossless;
+for features not natively supported, implement one reversible typed representation
+rather than requiring human-authored manifests or silently flattening them.
+Prove roundtrip including explicit deletion; do not activate until all types work.
+Existing research/brief/checklists are internal and must not enter public content.
+Keep original page content and legacy fields until backed up and migrated.
+
+## Coordinated cutover
+
+1. Obtain actual D1 inventory and authoritative stable IDs, states, dates, dynamic
+   options and media references. Export backups of both systems.
+2. Disable/coordinate existing article writers before changing legacy fields or
+   templates. Keep other agendas unaffected. Resolve unmapped/duplicate IDs.
+3. Populate new canonical fields from D1 and preserve existing Notion-only material.
+   Choose explicitly which side wins the initial one-time content migration.
+   Do not infer that Ready means scheduled, or mass publish/unpublish.
+4. Implement full-snapshot writer in both directions. Reuse shared storage/media
+   normalization, keep identity/authentication/URL safety, protect system metadata,
+   serialize deliveries for each article, suppress sync-generated echo events,
+   and retry technical failures. No per-field historical comparison or REVIEW
+   requirement. Ensure create, ordinary edit, inline edit, bulk action and schedule
+   transitions enter the same delivery mechanism. Provide recovery for lost events.
+5. Simplify Notion views and template; remove legacy send gate and redundant fields
+   only after migration and writer cutover. Retain private editorial notes outside
+   the public payload. Do not automatically publish Facebook posts.
+6. Test every mapped field and 17 block types both directions including clearing,
+   photo replacement, state changes, rapid edits, duplicate delivery, missed
+   events, partial failure and retry. Record actual production readback before
+   broad activation.
+
+Status: additive schema preparation verified; no runtime activation, article edits,
+D1 inventory verification, migration, or synchronization tests performed in this step.
