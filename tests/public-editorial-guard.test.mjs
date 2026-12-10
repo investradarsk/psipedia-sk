@@ -46,7 +46,8 @@ test("Notion-only sections never enter the public article body", () => {
   assert.match(notionSync, /isPrivateEditorialArticleHeading\(heading\)/);
   assert.match(notionSync, /hasCompletePublicPhotoCredit\(imageCredit, imageCreditUrl\)/);
   assert.match(notionSync, /Kredit fotografie/);
-  assert.match(notionSync, /selectNotionArticleBodyBlocks\(remoteBlocks,/);
+  assert.match(notionSync, /selectNotionArticleBodyBlocks\(withoutPilotSources\(remoteBlocks\),/);
+  assert.match(notionSync, /selectNotionArticleBodyBlocks\(withoutPilotSources\(verifiedBlocks\),/);
   assert.match(notionSync, /selectNotionArticleBodyBlocks\(blocks,/);
   assert.match(read("lib/notion-article-content-plan.ts"), /fields\.push\(\["Kredit fotografie"/);
 });
