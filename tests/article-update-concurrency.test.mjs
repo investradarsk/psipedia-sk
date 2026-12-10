@@ -18,7 +18,7 @@ function sliceFunction(src, first, next) {
   assert.ok(from !== -1 && to > from, first);
   return src.slice(from, to).replace(/^export /, "");
 }
-const update = sliceFunction(store, "export async function updateManagedArticle(", "/**\n * Calendar-only scheduling adapter:");
+const update = sliceFunction(store, "export async function updateManagedArticle(", "/** Internal full-snapshot adapter.");
 const breedSync = sliceFunction(store, "async function syncArticleBreeds(", "/** Reuse the canonical publication validator");
 const routeError = sliceFunction(api, "function updateErrorResponse(", "export async function GET(");
 const routePut = sliceFunction(api, "export async function PUT(", "/**\n * Calendar rescheduling");
