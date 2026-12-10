@@ -251,6 +251,8 @@ async function loadWriter(h, overrides = {}, exportName = "writeBackDraftArticle
         ogTitle: "Old SEO", ogDescription: "", ogImageUrl: null, ogImageKey: null,
       }),
       articleSeoExplicitClears: () => new Set(),
+      // This baseline mock has no SEO field edits; specialized fixtures override it.
+      articleSeoSignedChangedFields: () => new Set(),
     },
     "./notion-article-seo-writeback": {
       articleSeoChangedFields: () => [],
@@ -772,7 +774,7 @@ test("metadata mutation by a Notion human blocks writeback before any PATCH", as
   h.notion.properties["Slug"] = { rich_text: rich("human-edited-slug") };
   const writer = await loadWriter(h);
   await assert.rejects(writer({ database: h.db, bindings: h.bindings, article: h.article }),
-    /NOTION_EDITORIAL_METADATA_CONFLICT/);
+    /NOTION_ARTICLE_IDENTITY_CONFLICT/);
   assert.equal(h.calls.filter(([verb]) => verb === "PATCH").length, 0);
   assert.equal(h.mapping.content_hash, "baseline-hash");
   assert.equal(h.journal.deleted, undefined);
