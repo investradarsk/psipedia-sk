@@ -1367,3 +1367,70 @@ test("the signed draft sweep preserves an unrepresentable body and still applies
   assert.equal(f.writes.length, writeCount);
   f.sql.close();
 });
+
+test("the normal signed sweep safely learns an equal baseline before the first editorial change", async () => {
+  const remoteBody = [
+    notionBlock("intro", "paragraph", oldBody.intro),
+    notionBlock("p0", "paragraph", oldBody.blocks[0].content),
+  ];
+  const f = await setup({ expected: "Old SEO", body: true, remoteBody,
+    hero: true, targetFile: formerFile, captionOnly: true });
+  const stable = decodeArticleSeoReceipt(f.mapping().content_hash);
+  const oldHash = f.mapping().content_hash;
+  const legacyEnvelope = JSON.parse(oldHash.slice("seo2:".length));
+  delete legacyEnvelope.agreedEditorial;
+  f.sql.prepare("UPDATE article_notion_sync SET content_hash=?").run("seo2:" + JSON.stringify(legacyEnvelope));
+  f.notionPage.properties["Odoslať na Psipedia"] = { type: "checkbox", checkbox: false };
+  f.notionPage.properties["SEO title"].id = "seo-prop";
+  const request = { targetPageId: pageId, eventType: "page.properties_updated", changedPropertyIds: ["seo-prop"] };
+  const expectedRow = f.row();
+
+  // The hero caption in the fixture is deliberately different. It must not be
+  // chosen as authoritative while there is no verified common baseline.
+  const baseline = await f.sweep(request);
+  assert.equal(baseline.reviewRequired, 1);
+  assert.deepEqual(f.row(), expectedRow);
+  assert.ok(f.writes.every(([sql]) => !sql.includes("UPDATE managed_articles")));
+  const learned = decodeArticleSeoReceipt(f.mapping().content_hash);
+  assert.deepEqual(learned.agreedEditorial, { body: stable.agreedEditorial.body, seoTitle: stable.agreedEditorial.seoTitle });
+  assert.equal(learned.hash, stable.hash);
+  assert.deepEqual(f.uploads, []);
+
+  f.notionPage.last_edited_time = "later-notion-revision";
+  Object.assign(f.notionPage.properties["SEO title"], rich("Prvý nový SEO titulok"));
+  const edited = await f.sweep(request);
+  assert.equal(edited.reviewRequired, 1);
+  assert.equal(edited.updated, 0);
+  assert.equal(f.row().seo_title, "Prvý nový SEO titulok");
+  assert.equal(f.row().image_caption, expectedRow.image_caption);
+  assert.equal(f.row().blocks_json, expectedRow.blocks_json);
+  assert.equal(f.row().published_at, null);
+  f.sql.close();
+});
+
+test("the normal signed sweep seeds every equal core group without rewriting the draft", async () => {
+  const f = await setup({ expected: "Old SEO", body: true,
+    remoteBody: [notionBlock("intro", "paragraph", oldBody.intro),
+      notionBlock("p0", "paragraph", oldBody.blocks[0].content)],
+    hero: true, targetFile: formerFile, captionOnly: true });
+  const old = JSON.parse(f.mapping().content_hash.slice("seo2:".length));
+  delete old.agreedEditorial;
+  f.sql.prepare("UPDATE article_notion_sync SET content_hash=?").run("seo2:" + JSON.stringify(old));
+  f.sql.prepare("UPDATE managed_articles SET image_caption=? WHERE id=?").run("Nový popis", id);
+  f.notionPage.properties["Odoslať na Psipedia"] = { type: "checkbox", checkbox: false };
+  const existing = f.row();
+  const request = { targetPageId: pageId, eventType: "page.content_updated" };
+  const bootstrap = await f.sweep(request);
+  assert.equal(bootstrap.unchanged, 1);
+  assert.equal(bootstrap.updated, 0);
+  assert.equal(bootstrap.failed, 0);
+  assert.deepEqual(f.row(), existing);
+  assert.equal(f.writes.filter(([sql]) => sql.includes("UPDATE article_notion_sync")).length, 3);
+  assert.deepEqual(Object.keys(decodeArticleSeoReceipt(f.mapping().content_hash).agreedEditorial).sort(),
+    ["body", "hero", "seoTitle"]);
+  const writeCount = f.writes.length;
+  assert.equal((await f.sweep(request)).unchanged, 1);
+  assert.equal(f.writes.length, writeCount);
+  assert.deepEqual(f.uploads, []);
+  f.sql.close();
+});
