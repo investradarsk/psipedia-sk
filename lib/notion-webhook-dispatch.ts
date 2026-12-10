@@ -2,10 +2,9 @@ import mapping from "@/docs/notion-profile-v4-step-4-mapping.json";
 import { createIdentityRegistry } from "@/lib/notion-profile-v4-identity.mjs";
 import { v4InboundCallDetails, v4InboundDiagnosticCause } from "@/lib/notion-profile-v4-sync.mjs";
 import { notionRemoteDeletionNeedsReview, notionPageIsTombstoned } from "@/lib/admin-record-lifecycle";
-import { articleEventAuthors, metadataOnlyChange, notionWebhookBotAuthors, sameSource, UUID, EVENT_TYPES, type NotionWebhookEvent as WebhookEvent } from "@/lib/notion-webhook-contract";
+import { metadataOnlyChange, notionWebhookBotAuthors, sameSource, UUID, EVENT_TYPES, type NotionWebhookEvent as WebhookEvent } from "@/lib/notion-webhook-contract";
 import type { NotionWebhookInboxResult } from "@/lib/notion-webhook-inbox";
 import { runNotionArticleSyncSweep } from "@/lib/notion-article-sync";
-import { enqueueArticleNotionSnapshot, fullArticleSnapshotMode } from "@/lib/article-full-snapshot-queue";
 import { runNotionFacebookImagesSync, NOTION_FACEBOOK_IMAGES_SOURCE_ID } from "@/lib/notion-facebook-images-sync";
 import { notionRequest, notionRichTextProperty, sha256Text, type NotionPage, type NotionSyncBindings } from "@/lib/notion-sync-shared";
 import { notionPageBelongsToDataSource } from "@/lib/notion-sync-page-ownership";
@@ -23,7 +22,6 @@ export type WebhookBindings = NotionSyncBindings & {
   NOTION_BREEDS_DATA_SOURCE_ID?: string;
   NOTION_BREEDS_WORK_DATA_SOURCE_ID?: string;
   NOTION_ARTICLE_SYNC_ENABLED?: string;
-  NOTION_ARTICLE_EDITORIAL_MODE?: string;
   NOTION_ARTICLES_DATA_SOURCE_ID?: string;
   NOTION_FACEBOOK_IMAGES_SYNC_ENABLED?: string;
   NOTION_FACEBOOK_IMAGES_DATA_SOURCE_ID?: string;
@@ -37,7 +35,6 @@ type OwnedPage = NotionPage & {
   parent?: { type?: string; data_source_id?: string };
   archived?: boolean;
   in_trash?: boolean;
-  last_edited_by?: {id?:string;type?:string};
 };
 
 // Suppress the observed Directory service-choice echo only, not edits to
@@ -93,33 +90,6 @@ async function isV4DirectoryChoiceEcho(event: WebhookEvent, page: OwnedPage, bin
     // A missing/unverifiable identity is not evidence that we wrote the event.
     return false;
   }
-}
-
-/** Only our own integration's writes are echoes. A human or another
- * integration is a legitimate whole-article source, regardless of fields. */
-async function isFullArticleEcho(event:WebhookEvent,bindings:WebhookBindings){
-  const authors=articleEventAuthors(event.articleAuthors??event.authors);
-  if(authors?.some(author=>author.type==="person"))return false;
-  // A later metadata write can change last_edited_by while an earlier
-  // human event is still in flight. Never use that value as event authorship.
-  // Unknown authors are safe wakeups: full revision verification makes them
-  // no-ops when there is no actual editorial change.
-  const candidates=authors??[];
-  if(!candidates.length)return false;
-  if(candidates.some(author=>author.type==="person"))return false;
-  if(!candidates.every(author=>author.id===candidates[0].id))return false;
-  const token=bindings.NOTION_API_TOKEN?.trim();
-  if(!token)throw Error("ARTICLE_SNAPSHOT_BOT_ID_UNAVAILABLE");
-  const key=await sha256Text(token);
-  let ownId:string;
-  if(ownBotCache?.key===key&&ownBotCache.expiresAt>Date.now())ownId=ownBotCache.id;
-  else{
-    const me=await notionRequest<{object?:unknown;type?:unknown;id?:unknown}>(bindings,"/users/me",{},{retryTransient:false,timeoutMs:5000});
-    if(me?.object!=="user"||me.type!=="bot"||typeof me.id!=="string"||!UUID.test(me.id))throw Error("ARTICLE_SNAPSHOT_BOT_ID_UNAVAILABLE");
-    ownId=me.id.toLowerCase();
-    ownBotCache={key,id:ownId,expiresAt:Date.now()+BOT_ID_TTL_MS};
-  }
-  return candidates[0].id===ownId;
 }
 
 export async function dispatchNotionPageChange(event: WebhookEvent, bindings: WebhookBindings): Promise<NotionWebhookInboxResult> {
@@ -189,15 +159,6 @@ export async function dispatchNotionPageChange(event: WebhookEvent, bindings: We
       !sameSource(sourceId, NOTION_FACEBOOK_IMAGES_SOURCE_ID)) return "out-of-scope";
   if (page.archived || page.in_trash)
     return await notionRemoteDeletionNeedsReview(bindings.DB,id) ? "remote-deleted" : "ignored";
-  if(fullArticleSnapshotMode(bindings)&&sameSource(sourceId,bindings.NOTION_ARTICLES_DATA_SOURCE_ID)){
-    if(bindings.NOTION_WEBHOOK_INBOX_ENABLED!=="true")return "deferred";
-    if(!notionPageBelongsToDataSource(page,bindings.NOTION_ARTICLES_DATA_SOURCE_ID!))return "out-of-scope";
-    if(metadataOnlyChange(event,page))return "metadata-only";
-    if(await isFullArticleEcho(event,bindings))return "ignored";
-    // A signed edit needs only the page identity, never changed-property
-    // IDs, publication approval, a baseline or an editorial field group.
-    return await enqueueArticleNotionSnapshot(bindings.DB,bindings,id,event.id)?"processed":"article-paused";
-  }
   if (metadataOnlyChange(event, page)) return "metadata-only";
   // A field edit without field IDs does not identify which value is newest.
   // Never guess by replaying the entire page; only signed explicit fields may

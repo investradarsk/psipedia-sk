@@ -1,5 +1,4 @@
 import { findSimilarArticles, strongArticleDuplicate } from "./article-similarity-review.ts";
-import { assertCompleteArticleSnapshot, type ArticleFullSnapshot } from "./article-full-snapshot.ts";
 import { publicationV3Enabled } from "./publication-readiness-v3.ts";
 import { isIsoDay } from "./article-publication-dates.ts";
 import { retryTransientPublicRead } from "@/lib/public-read-retry";
@@ -617,7 +616,6 @@ async function normalizeInput(
   existingAuthorProfileId: number | null = null,
   allowPastDueScheduledContentEdit = false,
   keepEmptyContentUpdatedAt = false,
-  fullSnapshot = false,
 ) {
   const title = payload.title?.trim() ?? "";
   const slug = slugifyArticleTitle(payload.slug?.trim() || title);
@@ -626,9 +624,7 @@ async function normalizeInput(
   const { takeaway, takeawayRichText } = normalizeManagedArticleTakeaway(payload);
   let authorSelection: { authorProfileId: number | null; author: string };
 
-  if (fullSnapshot && payload.authorProfileId === null) {
-    authorSelection = { authorProfileId: null, author: payload.author?.trim() || "Redakcia Psipedia" };
-  } else if (payload.authorProfileId !== undefined) {
+  if (payload.authorProfileId !== undefined) {
     authorSelection = await resolveArticleAuthorSelection(database, {
       authorProfileId: payload.authorProfileId,
       legacyAuthor: payload.author,
@@ -650,24 +646,23 @@ async function normalizeInput(
   // On any canonical Admin/Notion write, keep D1 free of Notion-only prose.
   // Photo credits are retained until a complete public attribution exists.
   const canonicalBlocks = normalizeManagedArticleBlocks(payload);
-  const staticQaIssues = fullSnapshot ? [] : assessArticleContentQa({ ...payload, blocks: canonicalBlocks });
+  const staticQaIssues = assessArticleContentQa({ ...payload, blocks: canonicalBlocks });
   const portalSection: ArticlePortalSection = payload.portalSection && isArticlePortalSection(payload.portalSection)
     ? payload.portalSection
     : "clanky";
   const managedSubpage = portalSection !== "clanky" && portalSection !== "novinky" && payload.portalSubpage
     ? await getManagedPortalSubpage(portalSection, payload.portalSubpage)
     : null;
-  if (fullSnapshot && payload.portalSubpage && !managedSubpage) throw Error("ARTICLE_SNAPSHOT_SUBPAGE_INVALID");
   const portalSubpage = managedSubpage ? payload.portalSubpage ?? null : null;
   const newsCategory: NewsCategorySlug | null = portalSection === "novinky"
-    ? payload.newsCategory && isNewsCategory(payload.newsCategory) ? payload.newsCategory : fullSnapshot ? null : "zo-sveta"
+    ? payload.newsCategory && isNewsCategory(payload.newsCategory) ? payload.newsCategory : "zo-sveta"
     : null;
   const submittedCategory = ARTICLE_CATEGORIES.includes(payload.category as (typeof ARTICLE_CATEGORIES)[number])
     ? (payload.category as Article["category"])
     : null;
   // Canonical portal placement owns the legacy category for newly edited records.
   // General /clanky records retain their deliberately selected editorial category.
-  const category = fullSnapshot || portalSection === "clanky" || !(portalSubpage || portalSection === "novinky")
+  const category = portalSection === "clanky" || !(portalSubpage || portalSection === "novinky")
     ? submittedCategory
     : articleCategoryForPortalPlacement(portalSection, portalSubpage ?? "");
   const accent = "forest" as const;
@@ -678,7 +673,7 @@ async function normalizeInput(
   const blocks = canonicalBlocks;
   const relatedBreedIds=[...new Set((payload.relatedBreedIds??[]).map(Number).filter((id)=>Number.isSafeInteger(id)&&id>0))].slice(0,50);
   const blockSources = articleBlockSources(blocks);
-  const sources = (fullSnapshot ? payload.sources ?? [] : blockSources.length ? blockSources : payload.sources ?? [])
+  const sources = (blockSources.length ? blockSources : payload.sources ?? [])
     .map((source) => ({ label: source.label?.trim() ?? "", url: source.url?.trim() ?? "", ...(source.accessedAt ? { accessedAt: source.accessedAt } : {}) }))
     .filter((source) => source.label || source.url);
 
@@ -688,15 +683,15 @@ async function normalizeInput(
     throw new Error("Túto adresu už používa podsekcia portálu. Uprav adresu článku.");
   }
   if (!category) throw new Error("Vyber tému článku.");
-  if (!fullSnapshot && portalSection === "steniatka" && !portalSubpage) throw new Error("Vyber oblasť v sekcii Šteniatka.");
-  if (!fullSnapshot && portalSection === "starostlivost" && !portalSubpage) throw new Error("Vyber oblasť v sekcii Zdravie a starostlivosť.");
-  if (!fullSnapshot && portalSection === "aktivity" && !portalSubpage) throw new Error("Vyber oblasť v sekcii Výcvik a aktivity.");
-  if (!fullSnapshot && portalSection === "recenzie" && !portalSubpage) throw new Error("Vyber oblasť v sekcii Recenzie a testy.");
-  if (!fullSnapshot && status === "scheduled" && (!publishedAt
+  if (portalSection === "steniatka" && !portalSubpage) throw new Error("Vyber oblasť v sekcii Šteniatka.");
+  if (portalSection === "starostlivost" && !portalSubpage) throw new Error("Vyber oblasť v sekcii Zdravie a starostlivosť.");
+  if (portalSection === "aktivity" && !portalSubpage) throw new Error("Vyber oblasť v sekcii Výcvik a aktivity.");
+  if (portalSection === "recenzie" && !portalSubpage) throw new Error("Vyber oblasť v sekcii Recenzie a testy.");
+  if (status === "scheduled" && (!publishedAt
     || (new Date(publishedAt).getTime() <= Date.now() && !allowPastDueScheduledContentEdit))) {
     throw new Error("Pre plánované publikovanie vyber budúci dátum a čas.");
   }
-  if (!fullSnapshot && status === "published" && publishedAt && new Date(publishedAt).getTime() > Date.now()) throw new Error("Budúci dátum použi cez tlačidlo Naplánovať publikovanie.");
+  if (status === "published" && publishedAt && new Date(publishedAt).getTime() > Date.now()) throw new Error("Budúci dátum použi cez tlačidlo Naplánovať publikovanie.");
 
   for (const block of blocks) {
     if (block.type === "embed" && block.url && !normalizeEditorialExternalVideo({ url: block.url, title: block.title, caption: block.caption })) {
@@ -704,7 +699,7 @@ async function normalizeInput(
     }
   }
 
-  if (!fullSnapshot && (status === "published" || status === "scheduled")) {
+  if (status === "published" || status === "scheduled") {
     const qaIssues = [...staticQaIssues, ...await relatedTargetQaIssues(database, blocks)];
     if (blockerIssues(qaIssues).length) throw new ArticlePublishIntegrityError(qaIssues);
   }
@@ -1279,19 +1274,14 @@ export async function assertSavedArticleBulkPublication(database:D1Database,id:n
   const normalized=await normalizeInput(payload,database,article.authorProfileId);
   await assertArticlePublicationV3(database,normalized,article);
 }
-export async function createManagedArticle(payload: ManagedArticleInput, editorEmail: string, fullSnapshotPageId?: string) {
-  const fullSnapshot=fullSnapshotPageId!==undefined;
-  if(fullSnapshot){
-    if(editorEmail!=="notion-sync@psipedia.sk" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(fullSnapshotPageId!))throw Error("ARTICLE_SNAPSHOT_ACTOR_INVALID");
-    assertCompleteArticleSnapshot(payload);
-  }
+export async function createManagedArticle(payload: ManagedArticleInput, editorEmail: string) {
   const database = requireD1Binding();
   await ensureArticleStore(database);
-  const input = await normalizeInput(payload, database, null, fullSnapshot, fullSnapshot, fullSnapshot);
-  if(!fullSnapshot)await assertArticlePublicationV3(database,input);
+  const input = await normalizeInput(payload, database);
+  await assertArticlePublicationV3(database,input);
   const topicIds = await validateArticleTopicIds(database, payload.topicIds ?? []);
   const now = new Date().toISOString();
-  const publishedAt = fullSnapshot ? input.publishedAt : input.status === "published" ? input.publishedAt ?? now : input.status === "scheduled" ? input.publishedAt : null;
+  const publishedAt = input.status === "published" ? input.publishedAt ?? now : input.status === "scheduled" ? input.publishedAt : null;
 
   const articleStatement = database.prepare(`
     INSERT INTO managed_articles (
@@ -1352,25 +1342,13 @@ export async function createManagedArticle(payload: ManagedArticleInput, editorE
     input.ogImageKey,
   );
 
-  const snapshotRelations=fullSnapshot?[
-    ...input.relatedBreedIds.map(breedId=>database.prepare("INSERT INTO breed_article_relations(breed_id,article_id,created_at,created_by) SELECT b.id,a.id,?,? FROM managed_breeds b,managed_articles a WHERE b.id=? AND a.slug=?").bind(now,editorEmail,breedId,input.slug)),
-    database.prepare("INSERT INTO article_notion_sync(notion_page_id,article_id,content_hash,last_synced_at,created_at,updated_at) SELECT ?,id,'full-snapshot-v1',?,?,? FROM managed_articles WHERE slug=?").bind(fullSnapshotPageId!,now,now,now,input.slug),
-  ]:[];
-  const createStatements = [
+  const [articleResult] = await database.batch([
     articleStatement,
     ...replaceArticleTopicStatementsBySlug(database, input.slug, topicIds, now),
-    ...snapshotRelations,
-  ];
-  const [articleResult] = fullSnapshot
-    ? (await database.batch([
-      database.prepare("INSERT INTO article_full_snapshot_inbound_context(id) VALUES(1)"),
-      ...createStatements,
-      database.prepare("DELETE FROM article_full_snapshot_inbound_context WHERE id=1"),
-    ])).slice(1)
-    : await database.batch(createStatements);
+  ]);
   const result = (articleResult.results?.[0] ?? null) as unknown as ArticleRow | null;
   if (!result) throw new Error("Článok sa nepodarilo vytvoriť.");
-  if(!fullSnapshot)await syncArticleBreeds(database, result.id, input.relatedBreedIds, editorEmail);
+  await syncArticleBreeds(database, result.id, input.relatedBreedIds, editorEmail);
   const topics = await getArticleTopicsByArticleId(database, result.id);
   return rowToManagedArticle(result, input.relatedBreedIds, topics);
 }
@@ -1405,22 +1383,11 @@ export async function updateManagedArticleInlineExcerpt(
 }
 
 // Keep the narrow writer on the same bound database as ordinary Admin edits.
-type FixtureScalarGuard = FixtureWriteGuard & {
+type FixtureScalarGuard = {
+  notionPageId: string; contentHash: string;
   group: import("./article-editorial-fixture-scalars.ts").ArticleEditorialFixtureScalar;
   previousValue: string | number;
 };
-
-type FixtureWriteGuard = {
-  notionPageId: string; contentHash: string;
-  lifecycle?: import("./article-editorial-receipt-cas.ts").EditorialLifecycleWitness;
-};
-
-function matchesGuardedEditorialLifecycle(existing: ManagedArticle, guard: FixtureWriteGuard) {
-  const life = guard.lifecycle ?? ({ status: "draft", publishedAt: null } as const);
-  return existing.status === life.status && existing.publishedAt === life.publishedAt &&
-    (life.status === "draft" ? life.publishedAt === null :
-      (life.status === "scheduled" || life.status === "published") && Number.isFinite(Date.parse(life.publishedAt)));
-}
 
 async function updateManagedArticleFixtureScalar(
   database: D1Database, id: number, payload: ManagedArticleInput, editor: string,
@@ -1430,7 +1397,7 @@ async function updateManagedArticleFixtureScalar(
   const { articleFixtureScalarColumn, articleFixtureScalarInputKey } = await import("./article-editorial-fixture-scalars.ts");
   const column = articleFixtureScalarColumn(group);
   const inputKey = articleFixtureScalarInputKey(group);
-  if (existing.id !== id || !matchesGuardedEditorialLifecycle(existing, guard) ||
+  if (existing.id !== id || existing.status !== "draft" || existing.publishedAt !== null ||
       !Object.hasOwn(payload, inputKey) || Object.keys(payload).length !== 1) throw new ArticleUpdateConflictError();
 
   const candidate = payload[inputKey];
@@ -1468,7 +1435,7 @@ async function updateManagedArticleFixtureScalar(
 
 async function writeGuardedFixtureArticle(
   database: D1Database, id: number, editor: string,
-  guard: FixtureWriteGuard & { updatedAt: string },
+  guard: { updatedAt: string; notionPageId: string; contentHash: string },
   updatedAt: string,
   set: import("./article-editorial-fixture-scalars.ts").ArticleEditorialFixtureScalarAssignment |
     "intro = ?7, intro_rich_text_json = ?8, blocks_json = ?9" | typeof fixtureHeroSet | typeof fixtureUpdatedLabelSet | typeof fixtureTakeawaySet | typeof fixtureOgImageSet | typeof fixtureAuthorSet,
@@ -1483,19 +1450,9 @@ async function writeGuardedFixtureArticle(
   ogImagePreimage?: import("./article-editorial-fixture-og.ts").StoredArticleOgPointer,
   authorPreimage?: import("./article-editorial-fixture-author.ts").EditorialAuthorPair,
 ) {
-  const params = [updatedAt, editor, id, guard.updatedAt, guard.notionPageId, guard.contentHash, ...values,
-    ...(heroPreimage ? [heroPreimage.image, heroPreimage.imageKey] : []),
-    ...(scalarPreimage ? [scalarPreimage.value] : []),
-    ...(updatedLabelPreimage ? [updatedLabelPreimage.date, updatedLabelPreimage.show] : []),
-    ...(takeawayPreimage ? [takeawayPreimage.text, takeawayPreimage.richJson] : []),
-    ...(ogImagePreimage ? [ogImagePreimage.ogImageUrl, ogImagePreimage.ogImageKey] : []),
-    ...(authorPreimage ? [authorPreimage.profileId, authorPreimage.byline] : [])];
-  const lifecycleWhere = guard.lifecycle
-    ? `AND status = ?${params.length + 1} AND published_at IS ?${params.length + 2}`
-    : "AND status = 'draft' AND published_at IS NULL";
   const result = await database.prepare(`
     UPDATE managed_articles SET ${set}, updated_at = ?1, updated_by = ?2
-    WHERE id = ?3 AND updated_at = ?4 ${lifecycleWhere}
+    WHERE id = ?3 AND updated_at = ?4 AND status = 'draft' AND published_at IS NULL
       ${heroPreimage ? 'AND image_url IS ?13 AND image_key IS ?14' : ''}
       ${scalarPreimage ? `AND ${scalarPreimage.column} IS ?8` : ''}
       ${updatedLabelPreimage ? 'AND content_updated_at IS ?9 AND show_updated_label IS ?10' : ''}
@@ -1511,16 +1468,22 @@ async function writeGuardedFixtureArticle(
       AND NOT EXISTS (
         SELECT 1 FROM article_notion_editorial_outbox WHERE article_id = ?3 OR notion_page_id = ?5
       )
-  `).bind(...params, ...(guard.lifecycle ? [guard.lifecycle.status, guard.lifecycle.publishedAt] : [])).run();
+  `).bind(updatedAt, editor, id, guard.updatedAt, guard.notionPageId, guard.contentHash, ...values,
+    ...(heroPreimage ? [heroPreimage.image, heroPreimage.imageKey] : []),
+    ...(scalarPreimage ? [scalarPreimage.value] : []),
+    ...(updatedLabelPreimage ? [updatedLabelPreimage.date, updatedLabelPreimage.show] : []),
+    ...(takeawayPreimage ? [takeawayPreimage.text, takeawayPreimage.richJson] : []),
+    ...(ogImagePreimage ? [ogImagePreimage.ogImageUrl, ogImagePreimage.ogImageKey] : []),
+    ...(authorPreimage ? [authorPreimage.profileId, authorPreimage.byline] : [])).run();
   if (!result.success || result.meta.changes !== 1) throw new ArticleUpdateConflictError();
 }
 
 async function updateManagedArticleFixtureBody(
   database: D1Database, id: number, payload: ManagedArticleInput, editor: string,
-  guard: FixtureWriteGuard & { updatedAt: string; expectedDigest: string },
+  guard: { updatedAt: string; notionPageId: string; contentHash: string; expectedDigest: string },
   existing: ManagedArticle,
 ) {
-  if (existing.id !== id || !matchesGuardedEditorialLifecycle(existing, guard) ||
+  if (existing.id !== id || existing.status !== "draft" || existing.publishedAt !== null ||
       typeof payload.intro !== "string" || !Object.hasOwn(payload, "introRichText") ||
       !Array.isArray(payload.blocks) || Object.keys(payload).length !== 3) throw new ArticleUpdateConflictError();
   const { projectAdminShadowBody } = await import("./article-editorial-shadow-media.ts");
@@ -1542,7 +1505,8 @@ async function updateManagedArticleFixtureBody(
 }
 
 const fixtureHeroSet = "image_url = ?7, image_key = ?8, image_alt = ?9, image_caption = ?10, image_credit = ?11, image_credit_url = ?12";
-type FixtureHeroPrecondition = FixtureWriteGuard & {
+type FixtureHeroPrecondition = {
+  notionPageId: string; contentHash: string;
   previousImage: string | null; previousKey: string | null;
 };
 
@@ -1551,7 +1515,7 @@ async function updateManagedArticleFixtureHero(
   guard: FixtureHeroPrecondition & { updatedAt: string }, existing: ManagedArticle,
 ) {
   const keys = ["imageUrl", "imageKey", "imageAlt", "imageCaption", "imageCredit", "imageCreditUrl"] as const;
-  if (existing.id !== id || !matchesGuardedEditorialLifecycle(existing, guard) ||
+  if (existing.id !== id || existing.status !== "draft" || existing.publishedAt !== null ||
       Object.keys(payload).length !== keys.length ||
       keys.some(key => !Object.hasOwn(payload, key) || !(payload[key] === null || typeof payload[key] === "string"))) {
     throw new ArticleUpdateConflictError();
@@ -1571,14 +1535,14 @@ async function updateManagedArticleFixtureHero(
 
 const fixtureUpdatedLabelSet = "content_updated_at = ?7, show_updated_label = ?8";
 type FixtureUpdatedLabelPreimage = { date: string | null; show: 0 | 1 };
-type FixtureUpdatedLabelGuard = FixtureWriteGuard & { previous: FixtureUpdatedLabelPreimage };
+type FixtureUpdatedLabelGuard = { notionPageId: string; contentHash: string; previous: FixtureUpdatedLabelPreimage };
 
 async function updateManagedArticleFixtureUpdatedLabel(
   database: D1Database, id: number, payload: ManagedArticleInput, editor: string,
   guard: FixtureUpdatedLabelGuard & { updatedAt: string }, existing: ManagedArticle,
 ) {
   const { contentUpdatedAt: day, showUpdated } = payload;
-  if (existing.id !== id || !matchesGuardedEditorialLifecycle(existing, guard) ||
+  if (existing.id !== id || existing.status !== "draft" || existing.publishedAt !== null ||
       Object.keys(payload).length !== 2 || typeof showUpdated !== "boolean" ||
       !(day === null || typeof day === "string" && isIsoDay(day)))
     throw new Error("NOTION_ARTICLE_FIXTURE_UPDATED_LABEL_INVALID");
@@ -1593,13 +1557,13 @@ async function updateManagedArticleFixtureUpdatedLabel(
 
 const fixtureTakeawaySet = "takeaway = ?7, takeaway_rich_text_json = ?8";
 type FixtureTakeawayPreimage = { text: string; richJson: string | null };
-type FixtureTakeawayGuard = FixtureWriteGuard & { previous: FixtureTakeawayPreimage };
+type FixtureTakeawayGuard = { notionPageId: string; contentHash: string; previous: FixtureTakeawayPreimage };
 
 async function updateManagedArticleFixtureTakeaway(
   database: D1Database, id: number, payload: ManagedArticleInput, editor: string,
   guard: FixtureTakeawayGuard & { updatedAt: string }, existing: ManagedArticle,
 ) {
-  if (existing.id !== id || !matchesGuardedEditorialLifecycle(existing, guard) ||
+  if (existing.id !== id || existing.status !== "draft" || existing.publishedAt !== null ||
       typeof payload.takeaway !== "string" || Object.keys(payload).length !== 1)
     throw new Error("NOTION_ARTICLE_FIXTURE_TAKEAWAY_INVALID");
   const { projectAdminPlainTakeaway } = await import("./article-editorial-projection.ts");
@@ -1613,13 +1577,15 @@ async function updateManagedArticleFixtureTakeaway(
   return { ...existing, ...fields, updatedAt, updatedBy: editor };
 }
 
-type FixtureTopicGuard = FixtureWriteGuard & {
+type FixtureTopicGuard = {
+  notionPageId: string; contentHash: string;
   previous: readonly import("./article-editorial-fixture-topics.ts").FixtureArticleTopicRef[];
   desired: readonly import("./article-editorial-fixture-topics.ts").FixtureArticleTopicRef[];
 };
 
 const fixtureOgImageSet = "og_image_url = ?7, og_image_key = ?8";
-type FixtureOgImageGuard = FixtureWriteGuard & {
+type FixtureOgImageGuard = {
+  notionPageId: string; contentHash: string;
   previous: import("./article-editorial-fixture-og.ts").StoredArticleOgPointer;
 };
 
@@ -1628,7 +1594,7 @@ async function updateManagedArticleFixtureOgImage(
   guard: FixtureOgImageGuard & { updatedAt: string }, existing: ManagedArticle,
 ) {
   const { ogImageUrl, ogImageKey } = payload;
-  if (existing.id !== id || !matchesGuardedEditorialLifecycle(existing, guard) ||
+  if (existing.id !== id || existing.status !== "draft" || existing.publishedAt !== null ||
       Object.keys(payload).length !== 2 || !Object.hasOwn(payload, "ogImageUrl") || !Object.hasOwn(payload, "ogImageKey"))
     throw new ArticleUpdateConflictError();
   const { canonicalArticleR2Key } = await import("./article-editorial-shadow-media.ts");
@@ -1644,7 +1610,8 @@ async function updateManagedArticleFixtureOgImage(
 }
 
 const fixtureAuthorSet = "author_profile_id = ?7, author = ?8";
-type FixtureAuthorGuard = FixtureWriteGuard & {
+type FixtureAuthorGuard = {
+  notionPageId: string; contentHash: string;
   previous: import("./article-editorial-fixture-author.ts").EditorialAuthorPair;
 };
 
@@ -1653,7 +1620,7 @@ async function updateManagedArticleFixtureAuthor(
   guard: FixtureAuthorGuard & { updatedAt: string }, existing: ManagedArticle,
 ) {
   const { readAdminEditorialAuthor, proveEditorialAuthor } = await import("./article-editorial-fixture-author.ts");
-  if (existing.id !== id || !matchesGuardedEditorialLifecycle(existing, guard) ||
+  if (existing.id !== id || existing.status !== "draft" || existing.publishedAt !== null ||
       Object.keys(payload).length !== 2 || !Object.hasOwn(payload,"authorProfileId") || !Object.hasOwn(payload,"author"))
     throw new ArticleUpdateConflictError();
   const next = await proveEditorialAuthor(database, readAdminEditorialAuthor({
@@ -1677,8 +1644,7 @@ export async function updateManagedArticle(
     allowPastDueScheduledContentEdit?: boolean;
     keepEmptyContentUpdatedAt?: boolean;
     fixtureScalar?: FixtureScalarGuard;
-    fixtureBody?: { notionPageId: string; contentHash: string; expectedDigest: string;
-      lifecycle?: import("./article-editorial-receipt-cas.ts").EditorialLifecycleWitness };
+    fixtureBody?: { notionPageId: string; contentHash: string; expectedDigest: string };
     fixtureHero?: FixtureHeroPrecondition;
     fixtureUpdatedLabel?: FixtureUpdatedLabelGuard;
     fixtureTakeaway?: FixtureTakeawayGuard;
@@ -1686,18 +1652,13 @@ export async function updateManagedArticle(
     fixtureOgImage?: FixtureOgImageGuard;
     fixtureAuthor?: FixtureAuthorGuard;
   },
-  fullSnapshot = false,
 ) {
-  if (fullSnapshot) {
-    if (editorEmail !== "notion-sync@psipedia.sk" || !schedulingPrecondition?.updatedAt || Object.keys(schedulingPrecondition).some(key=>key!=="updatedAt")) throw Error("ARTICLE_SNAPSHOT_ACTOR_INVALID");
-    assertCompleteArticleSnapshot(payload);
-  }
   const database = requireD1Binding();
   await ensureArticleStore(database);
   const existing = existingArticle ?? await getManagedArticleById(id);
   if (!existing) return null;
   if (schedulingPrecondition?.fixtureAuthor) {
-    if (schedulingPrecondition.status !== (schedulingPrecondition.fixtureAuthor.lifecycle?.status ?? "draft") || schedulingPrecondition.fixtureOgImage ||
+    if (schedulingPrecondition.status !== "draft" || schedulingPrecondition.fixtureOgImage ||
         schedulingPrecondition.fixtureTopics || schedulingPrecondition.fixtureTakeaway || schedulingPrecondition.fixtureUpdatedLabel ||
         schedulingPrecondition.fixtureHero || schedulingPrecondition.fixtureBody || schedulingPrecondition.fixtureScalar)
       throw new ArticleUpdateConflictError();
@@ -1706,7 +1667,7 @@ export async function updateManagedArticle(
     }, existing);
   }
   if (schedulingPrecondition?.fixtureOgImage) {
-    if (schedulingPrecondition.status !== (schedulingPrecondition.fixtureOgImage.lifecycle?.status ?? "draft") || schedulingPrecondition.fixtureTopics || schedulingPrecondition.fixtureTakeaway ||
+    if (schedulingPrecondition.status !== "draft" || schedulingPrecondition.fixtureTopics || schedulingPrecondition.fixtureTakeaway ||
         schedulingPrecondition.fixtureUpdatedLabel || schedulingPrecondition.fixtureHero || schedulingPrecondition.fixtureBody ||
         schedulingPrecondition.fixtureScalar) throw new ArticleUpdateConflictError();
     return updateManagedArticleFixtureOgImage(database, id, payload, editorEmail, {
@@ -1715,9 +1676,9 @@ export async function updateManagedArticle(
   }
   if (schedulingPrecondition?.fixtureTopics) {
     const { desired, ...guard } = schedulingPrecondition.fixtureTopics;
-    if (schedulingPrecondition.status !== (guard.lifecycle?.status ?? "draft") || schedulingPrecondition.fixtureUpdatedLabel || schedulingPrecondition.fixtureHero ||
+    if (schedulingPrecondition.status !== "draft" || schedulingPrecondition.fixtureUpdatedLabel || schedulingPrecondition.fixtureHero ||
         schedulingPrecondition.fixtureBody || schedulingPrecondition.fixtureScalar || schedulingPrecondition.fixtureTakeaway ||
-        existing.id !== id || !matchesGuardedEditorialLifecycle(existing, guard) ||
+        existing.id !== id || existing.status !== "draft" || existing.publishedAt !== null ||
         !Array.isArray(payload.topicIds) || Object.keys(payload).length !== 1 ||
         payload.topicIds.length !== desired.length || payload.topicIds.some((topicId, i) => topicId !== desired[i]?.id))
       throw new ArticleUpdateConflictError();
@@ -1729,35 +1690,35 @@ export async function updateManagedArticle(
     return { ...existing, topics, updatedAt, updatedBy: editorEmail };
   }
   if (schedulingPrecondition?.fixtureTakeaway) {
-    if (schedulingPrecondition.status !== (schedulingPrecondition.fixtureTakeaway.lifecycle?.status ?? "draft") || schedulingPrecondition.fixtureUpdatedLabel || schedulingPrecondition.fixtureHero ||
+    if (schedulingPrecondition.status !== "draft" || schedulingPrecondition.fixtureUpdatedLabel || schedulingPrecondition.fixtureHero ||
         schedulingPrecondition.fixtureBody || schedulingPrecondition.fixtureScalar) throw new ArticleUpdateConflictError();
     return updateManagedArticleFixtureTakeaway(database, id, payload, editorEmail, {
       updatedAt: schedulingPrecondition.updatedAt, ...schedulingPrecondition.fixtureTakeaway,
     }, existing);
   }
   if (schedulingPrecondition?.fixtureUpdatedLabel) {
-    if (schedulingPrecondition.status !== (schedulingPrecondition.fixtureUpdatedLabel.lifecycle?.status ?? "draft") || schedulingPrecondition.fixtureHero ||
+    if (schedulingPrecondition.status !== "draft" || schedulingPrecondition.fixtureHero ||
         schedulingPrecondition.fixtureBody || schedulingPrecondition.fixtureScalar) throw new ArticleUpdateConflictError();
     return updateManagedArticleFixtureUpdatedLabel(database, id, payload, editorEmail, {
       updatedAt: schedulingPrecondition.updatedAt, ...schedulingPrecondition.fixtureUpdatedLabel,
     }, existing);
   }
   if (schedulingPrecondition?.fixtureHero) {
-    if (schedulingPrecondition.status !== (schedulingPrecondition.fixtureHero.lifecycle?.status ?? "draft") || schedulingPrecondition.fixtureBody || schedulingPrecondition.fixtureScalar)
+    if (schedulingPrecondition.status !== "draft" || schedulingPrecondition.fixtureBody || schedulingPrecondition.fixtureScalar)
       throw new ArticleUpdateConflictError();
     return updateManagedArticleFixtureHero(database, id, payload, editorEmail, {
       updatedAt: schedulingPrecondition.updatedAt, ...schedulingPrecondition.fixtureHero,
     }, existing);
   }
   if (schedulingPrecondition?.fixtureBody) {
-    if (schedulingPrecondition.status !== (schedulingPrecondition.fixtureBody.lifecycle?.status ?? "draft") || schedulingPrecondition.fixtureScalar)
+    if (schedulingPrecondition.status !== "draft" || schedulingPrecondition.fixtureScalar)
       throw new ArticleUpdateConflictError();
     return updateManagedArticleFixtureBody(database, id, payload, editorEmail, {
       updatedAt: schedulingPrecondition.updatedAt, ...schedulingPrecondition.fixtureBody,
     }, existing);
   }
   if (schedulingPrecondition?.fixtureScalar) {
-    if (schedulingPrecondition.status !== (schedulingPrecondition.fixtureScalar.lifecycle?.status ?? "draft")) throw new ArticleUpdateConflictError();
+    if (schedulingPrecondition.status !== "draft") throw new ArticleUpdateConflictError();
     return updateManagedArticleFixtureScalar(database, id, payload, editorEmail, {
       updatedAt: schedulingPrecondition.updatedAt, ...schedulingPrecondition.fixtureScalar,
     }, existing);
@@ -1773,14 +1734,14 @@ export async function updateManagedArticle(
     && !!existing.publishedAt
     && payload.publishedAt === existing.publishedAt
     && Date.parse(existing.publishedAt) <= Date.now();
-  const input = await normalizeInput(payload, database, existing.authorProfileId, fullSnapshot || allowPastDueScheduledContentEdit,
-    fullSnapshot || schedulingPrecondition?.keepEmptyContentUpdatedAt === true, fullSnapshot);
-  if (!fullSnapshot) await assertArticlePublicationV3(database,input,existing,editorEmail === "notion-sync@psipedia.sk");
+  const input = await normalizeInput(payload, database, existing.authorProfileId, allowPastDueScheduledContentEdit,
+    schedulingPrecondition?.keepEmptyContentUpdatedAt === true);
+  await assertArticlePublicationV3(database,input,existing,editorEmail === "notion-sync@psipedia.sk");
   const topicIds = payload.topicIds === undefined ? undefined : await validateArticleTopicIds(database, payload.topicIds);
   // Give every successful update a version newer than the one read.
   const previousMillis = Date.parse(existing.updatedAt);
   const now = new Date(Math.max(Date.now(), Number.isFinite(previousMillis) ? previousMillis + 1 : 0)).toISOString();
-  const publishedAt = fullSnapshot ? input.publishedAt : input.status === "published"
+  const publishedAt = input.status === "published"
     ? input.publishedAt ?? existing.publishedAt ?? now
     : input.status === "scheduled"
       ? input.publishedAt
@@ -1855,42 +1816,17 @@ export async function updateManagedArticle(
 
   // The compare-and-swap must succeed before changing any related records.
   // D1 batch commits even when UPDATE RETURNING returns no rows.
-  const fullSnapshotRelations = fullSnapshot ? [
-    ...replaceArticleTopicStatements(database, id, topicIds ?? [], now),
-    database.prepare("DELETE FROM breed_article_relations WHERE article_id=?").bind(id),
-    ...input.relatedBreedIds.map(breedId => database.prepare("INSERT OR IGNORE INTO breed_article_relations (breed_id,article_id,created_at,created_by) SELECT id,?,?,? FROM managed_breeds WHERE id=?").bind(id,now,editorEmail,breedId)),
-  ] : [];
-  const [articleResult] = fullSnapshot
-    ? (await database.batch([
-      // Abort the entire transaction, including join replacements, if the
-      // destination changed after the verified snapshot was read.
-      database.prepare("INSERT INTO article_full_snapshot_inbound_context(id) SELECT CASE WHEN EXISTS(SELECT 1 FROM managed_articles WHERE id=? AND updated_at=?) AND COALESCE((SELECT group_concat(topic_id,',') FROM (SELECT topic_id FROM article_topic_assignments WHERE article_id=? ORDER BY topic_id)),'')=? AND COALESCE((SELECT group_concat(breed_id,',') FROM (SELECT breed_id FROM breed_article_relations WHERE article_id=? ORDER BY breed_id)),'')=? THEN 1 ELSE 0 END").bind(id,schedulingPrecondition!.updatedAt,id,existing.topics.map(t=>t.id).sort((a,b)=>a-b).join(","),id,[...existing.relatedBreedIds].sort((a,b)=>a-b).join(",")),
-      articleStatement, ...fullSnapshotRelations,
-      database.prepare("DELETE FROM article_full_snapshot_inbound_context WHERE id=1"),
-    ])).slice(1)
-    : await database.batch([articleStatement, ...fullSnapshotRelations]);
+  const [articleResult] = await database.batch([articleStatement]);
   const result = (articleResult.results?.[0] ?? null) as unknown as ArticleRow | null;
   if (!result && schedulingPrecondition?.status) throw new ArticleRescheduleConflictError();
   if (!result && schedulingPrecondition) throw new ArticleUpdateConflictError();
   if (!result) return null;
-  if (!fullSnapshot) {
-    if (topicIds !== undefined) {
-      await database.batch(replaceArticleTopicStatements(database, id, topicIds, now));
-    }
-    await syncArticleBreeds(database, id, input.relatedBreedIds, editorEmail);
+  if (topicIds !== undefined) {
+    await database.batch(replaceArticleTopicStatements(database, id, topicIds, now));
   }
+  await syncArticleBreeds(database, id, input.relatedBreedIds, editorEmail);
   const topics = topicIds === undefined ? existing.topics : await getArticleTopicsByArticleId(database, id);
   return rowToManagedArticle(result, input.relatedBreedIds, topics);
-}
-
-/** Internal full-snapshot adapter. It is not exposed as an Admin API option. */
-export async function createManagedArticleFullSnapshot(snapshot:ArticleFullSnapshot,notionPageId:string){
-  return createManagedArticle(snapshot,"notion-sync@psipedia.sk",notionPageId);
-}
-
-export async function replaceManagedArticleFullSnapshot(id: number, snapshot: ArticleFullSnapshot, expected:ManagedArticle) {
-  if(expected.id!==id)throw Error("ARTICLE_SNAPSHOT_DESTINATION_IDENTITY");
-  return updateManagedArticle(id, snapshot, "notion-sync@psipedia.sk", expected, {updatedAt:expected.updatedAt}, true);
 }
 
 /**

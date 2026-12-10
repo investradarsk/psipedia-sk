@@ -24,6 +24,7 @@ import {
   writeBackArticleBreedCategoryToNotion,
   writeBackDraftArticleContentToNotion,
   articleEditorialWritebackEligible,
+  articleEditorWritebackEnabled,
   ensureFirstArticleNotionCopy,
   writeBackArticleSeoToNotion,
   type NotionSyncBindings,
@@ -93,11 +94,6 @@ function updateErrorResponse(error: unknown) {
     { error: isArticleSlugConflict(error) ? "Túto adresu už používa iný článok." : message },
     { status },
   );
-}
-
-function mappedEditorialEnabled(bindings: NotionSyncBindings) {
-  return bindings.NOTION_ARTICLE_EDITORIAL_MODE === "mapped" &&
-    !bindings.NOTION_ARTICLE_EDITORIAL_PILOT_PAIR && !bindings.NOTION_ARTICLE_EDITORIAL_SHADOW_PAIR;
 }
 
 export async function GET(_request: Request, { params }: RouteProps) {
@@ -176,20 +172,6 @@ export async function PUT(request: Request, { params }: RouteProps) {
     }
     if (!article) return Response.json({ error: "Článok sa nenašiel." }, { status: 404 });
 
-    const bindings = env as unknown as ArticleRouteBindings;
-    if(bindings.NOTION_ARTICLE_EDITORIAL_MODE==="full-snapshot"){
-      const queue=await import("@/lib/article-full-snapshot-queue");
-      const receipt:ArticleFollowupReceipt=bindings.DB?await queue.articleSnapshotQueueReceipt(bindings.DB,bindings,id):{status:"failed",code:"D1_NOTION_BINDING_MISSING"};
-      let lifecycle:ArticleFollowupReceipt={status:"synced"};
-      try{await acknowledgeAdminPublication(bindings.DB,"articles",id,article.status);}
-      catch{lifecycle={status:"failed",code:"ADMIN_PUBLICATION_ACK_FAILED"};}
-      // Retain media while the durable snapshot may still refer to the old URL.
-      return Response.json({article,saveReceipt:articleSaveReceipt(article,{draft:receipt},lifecycle,{status:"skipped",code:"R2_NOTION_PREIMAGE_RETAINED"})});
-    }
-    const mappedEditorial = mappedEditorialEnabled(bindings) && before.slug === article.slug &&
-      before.status === article.status && before.publishedAt === article.publishedAt &&
-      before.portalSection === article.portalSection && before.portalSubpage === article.portalSubpage &&
-      before.category === article.category && before.newsCategory === article.newsCategory;
     // Notion-imported hero and OG images often share one R2 object.
     // Delete only keys that neither the resulting hero, OG nor any block uses.
     const removedKeys = orphanedArticleMediaKeys(
@@ -198,12 +180,7 @@ export async function PUT(request: Request, { params }: RouteProps) {
     );
     const bucket = (env as unknown as ArticleRouteBindings).BUCKET;
     let mediaReceipt: ArticleFollowupReceipt = { status: "skipped" };
-    // A mapped Notion article can still refer to the prior R2 object until
-    // remote verification (or during a later retry). Do not remove its
-    // preimage inline; use the existing audited orphan cleanup separately.
-    if (bucket && removedKeys.length && (mappedEditorialEnabled(bindings)||bindings.NOTION_ARTICLE_EDITORIAL_MODE==="full-snapshot")) {
-      mediaReceipt = { status:"skipped", code:"R2_NOTION_PREIMAGE_RETAINED" };
-    } else if (bucket && removedKeys.length) {
+    if (bucket && removedKeys.length) {
       try {
         const removed = await Promise.allSettled(removedKeys.filter(key=>!adminMediaIdentity(key)).map((key) => bucket.delete(key)));
         mediaReceipt = removed.some((result) => result.status === "rejected")
@@ -213,7 +190,8 @@ export async function PUT(request: Request, { params }: RouteProps) {
       }
     }
     const notionSteps: Partial<Record<NotionArticleStep, ArticleFollowupReceipt>> = {};
-    const contentFollowup=mappedEditorial || before.status === "draft" && article.status === "draft" || bindings.NOTION_PROFILE_AUTHORITY_MODE==="validated-text"&&articleEditorialWritebackEligible(bindings,article.status);
+    const bindings = env as unknown as ArticleRouteBindings;
+    const contentFollowup=before.status === "draft" && article.status === "draft" || articleEditorialWritebackEligible(bindings,article.status);
     if (!bindings.DB) {
       if (before.status !== "published" && article.status === "published") {
         notionSteps.publication = { status: "skipped", code: "NOTION_BINDING_MISSING" };
@@ -280,19 +258,16 @@ export async function PUT(request: Request, { params }: RouteProps) {
       };
       const editorialFixturePair = before.status === "draft" && article.status === "draft"
         ? await configuredDraftPilot(bindings, article.id) : undefined;
-      if (editorialFixturePair || mappedEditorial) {
+      if (editorialFixturePair) {
         try {
-          const result = await writeBackDraftArticleContentToNotion({
+          report("draft", await writeBackDraftArticleContentToNotion({
             database: bindings.DB, bindings, article, before, previousExcerpt: before.excerpt, editorialFixturePair,
-            ...(mappedEditorial ? {mappedEditorial:true} : {}),
-          });
-          report("draft", mappedEditorial && result.reason === "not-linked"
-            ? await ensureFirstArticleNotionCopy({database:bindings.DB,bindings,article}) : result);
+          }));
         } catch (error) {
           reportError("draft", error, "notion_article_editorial_writeback_failed");
         }
       } else {
-        if(bindings.NOTION_PROFILE_AUTHORITY_MODE==="validated-text"&&contentFollowup){try{const first=await ensureFirstArticleNotionCopy({database:bindings.DB,bindings,article});if(first.updated)report("draft",first);}catch(error){reportError("draft",error,"notion_article_first_copy_failed");}}
+        if(articleEditorWritebackEnabled(bindings)&&contentFollowup){try{const first=await ensureFirstArticleNotionCopy({database:bindings.DB,bindings,article});if(first.updated)report("draft",first);}catch(error){reportError("draft",error,"notion_article_first_copy_failed");}}
         // Category/section moves to/from Plemená must be mirrored before the SEO
         // and draft editorial writers use the acknowledged Notion receipt.
         if (!notionSteps.draft && isBreedArticleNotionChange(before, article)) {
@@ -389,18 +364,6 @@ export async function PATCH(request: Request, { params }: RouteProps) {
       }
       const article = await getManagedArticleById(id);
       if (!article) return Response.json({ error: "Článok sa nenašiel." }, { status: 404 });
-      const snapshotBindings=env as unknown as ArticleRouteBindings;
-      if(snapshotBindings.NOTION_ARTICLE_EDITORIAL_MODE==="full-snapshot"&&step!=="lifecycle"){
-        const queue=await import("@/lib/article-full-snapshot-queue");
-        let receipt:ArticleFollowupReceipt={status:"failed",code:"ARTICLE_SNAPSHOT_QUEUE_UNAVAILABLE"};
-        if(snapshotBindings.DB){
-          try{
-            await queue.enqueueArticleAdminSnapshot(snapshotBindings.DB,snapshotBindings,id);
-            receipt=await queue.articleSnapshotQueueReceipt(snapshotBindings.DB,snapshotBindings,id);
-          }catch{/* report the existing failure receipt */}
-        }
-        return Response.json({article,saveReceipt:{d1:{status:"saved",updatedAt:article.updatedAt},notion:{[String(step)]:receipt}}},{headers:{"cache-control":"no-store"}});
-      }
       if (article.updatedAt !== values.expectedUpdatedAt) {
         return Response.json({ error: "Článok sa medzičasom zmenil. Načítaj najnovšiu verziu; následný krok sa nespustil." },
           { status: 409 });
@@ -416,8 +379,7 @@ export async function PATCH(request: Request, { params }: RouteProps) {
       }
       const bindings = env as unknown as ArticleRouteBindings;
       const editorialFixturePair = article.status === "draft" ? await configuredDraftPilot(bindings, article.id) : undefined;
-      const mappedEditorial = mappedEditorialEnabled(bindings);
-      if ((editorialFixturePair || mappedEditorial) && (step === "seo" || step === "placement")) {
+      if (editorialFixturePair && (step === "seo" || step === "placement")) {
         return Response.json({ error: "Zopakujte spoločný prenos článku, nie samostatný krok." }, { status: 409 });
       }
       let receipt: ArticleFollowupReceipt;
@@ -454,13 +416,12 @@ export async function PATCH(request: Request, { params }: RouteProps) {
               database: bindings.DB, bindings, before: before! as typeof article, article,
             }));
           } else {
-            if (!mappedEditorial && !articleEditorialWritebackEligible(bindings,article.status)) {
+            if (!articleEditorialWritebackEligible(bindings,article.status)) {
               return Response.json({ error: "Článok nie je v stave umožňujúcom prenos obsahu." }, { status: 409 });
             }
-            const first = editorialFixturePair || mappedEditorial ? null : await ensureFirstArticleNotionCopy({database:bindings.DB,bindings,article});
+            const first = editorialFixturePair ? null : await ensureFirstArticleNotionCopy({database:bindings.DB,bindings,article});
             receipt = notionStepReceipt(first?.updated ? first : await writeBackDraftArticleContentToNotion({
               database: bindings.DB, bindings, article, editorialFixturePair,
-              ...(mappedEditorial ? {mappedEditorial:true} : {}),
               before:before as typeof article|undefined,
               previousExcerpt: before?.id === article.id && before.slug === article.slug &&
                 typeof before.updatedAt === "string" && before.updatedAt !== article.updatedAt &&
@@ -495,14 +456,8 @@ export async function PATCH(request: Request, { params }: RouteProps) {
         id, values.excerpt, values.expectedUpdatedAt, auth.user.email,
       );
       if (!article) return Response.json({ error: "Článok neexistuje." }, { status: 404 });
-      const snapshotBindings=env as unknown as ArticleRouteBindings;
-      if(snapshotBindings.NOTION_ARTICLE_EDITORIAL_MODE==="full-snapshot"){
-        const queue=await import("@/lib/article-full-snapshot-queue");
-        const receipt=snapshotBindings.DB?await queue.articleSnapshotQueueReceipt(snapshotBindings.DB,snapshotBindings,id):{status:"failed",code:"D1_NOTION_BINDING_MISSING"};
-        return Response.json({article,notionEditorialWriteback:receipt},{headers:{"cache-control":"no-store"}});
-      }
       let notionEditorialWriteback: { status: string; code?: string } | undefined;
-      if (before.status === "draft" && article.status === "draft" || (env as unknown as ArticleRouteBindings).NOTION_PROFILE_AUTHORITY_MODE==="validated-text"&&articleEditorialWritebackEligible(env as unknown as ArticleRouteBindings,article.status)) {
+      if (before.status === "draft" && article.status === "draft" || articleEditorialWritebackEligible(env as unknown as ArticleRouteBindings,article.status)) {
         try {
           const bindings = env as unknown as ArticleRouteBindings;
           if (bindings.DB) {

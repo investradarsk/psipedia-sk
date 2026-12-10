@@ -234,11 +234,7 @@ test("article storage keeps legacy compatibility while takeaway and article sour
   assert.match(store, /author_profile_id/);
   assert.match(
     store,
-    /function normalizeManagedArticleIntro\(payload: ManagedArticleInput\) \{\s*const supplied = normalizeEditorialRichText\(payload\.introRichText\);\s*const intro = payload\.intro\?\.trim\(\) \|\| editorialRichTextPlainText\(supplied\);/,
-  );
-  assert.match(store, /const \{ intro, introRichText \} = normalizeManagedArticleIntro\(payload\)/);
-  assert.match(store, /return \{ intro, introRichText: supplied \?\? legacyRichTextToDocument\(intro\) \}/,
-
+    /function normalizeManagedArticleIntro\(payload: ManagedArticleInput\) \{\s*const supplied = normalizeEditorialRichText\(payload\.introRichText\);\s*const intro = payload\.intro\?\.trim\(\) \|\| editorialRichTextPlainText\(supplied\)/,
   );
   assert.match(store, /getEditorialAuthorProfile\(database, existingAuthorProfileId, false\)/);
   assert.doesNotMatch(store, /takeaway\.length\s*</);

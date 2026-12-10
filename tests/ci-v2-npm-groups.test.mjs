@@ -75,7 +75,6 @@ const retiredProfileSyncEntries = new Set([
   "node --experimental-strip-types --test|tests/production-breed-workcopy-step4-field-audit.test.mjs",
   "node --experimental-strip-types --experimental-loader ./tests/admin-events-loader.mjs --test|tests/notion-eshop-sync.test.mjs",
 ]);
-const addedArticleSnapshotEntries = ["article-full-snapshot", "notion-article-full-snapshot-properties", "notion-article-full-snapshot-body", "article-full-snapshot-queue"].map(name => "node --experimental-strip-types --test|tests/" + name + ".test.mjs");
 test("legacy scripts retain static test and command parity", () => {
   for (const name of Object.keys(baseline)) {
     if (name === "test:notion-bulk-backfill") {
@@ -86,7 +85,7 @@ test("legacy scripts retain static test and command parity", () => {
     if (name !== "test" && !name.startsWith("test:")) continue;
     assert.deepEqual(
       [...new Set(expand(scripts, name))].sort(),
-      [...new Set([...expand(baseline, name).filter(entry => !retiredProfileSyncEntries.has(entry)), ...(name === "test" ? addedPersonalToolEntries : []), ...(["test", "test:foundation", "test:editorial-foundation"].includes(name) ? addedArticleSnapshotEntries : []), ...(["test", "test:config"].includes(name) ? ["node --experimental-strip-types --test|tests/admin-profile-editor-href.test.mjs"] : []), ...(name === "test:notion-data-quality-audit" ? ["node --experimental-strip-types --test|tests/notion-sync-overview.test.mjs"] : []), ...(["test", "test:foundation", "test:article-promo"].includes(name) ? ["node --experimental-strip-types --experimental-loader ./tests/cloudflare-loader.mjs --test|tests/article-breed-banner.test.mjs"] : [])])].sort(),
+      [...new Set([...expand(baseline, name).filter(entry => !retiredProfileSyncEntries.has(entry)), ...(name === "test" ? addedPersonalToolEntries : []), ...(["test", "test:config"].includes(name) ? ["node --experimental-strip-types --test|tests/admin-profile-editor-href.test.mjs"] : []), ...(name === "test:notion-data-quality-audit" ? ["node --experimental-strip-types --test|tests/notion-sync-overview.test.mjs"] : []), ...(["test", "test:foundation", "test:article-promo"].includes(name) ? ["node --experimental-strip-types --experimental-loader ./tests/cloudflare-loader.mjs --test|tests/article-breed-banner.test.mjs"] : [])])].sort(),
       name,
     );
   }

@@ -1,7 +1,7 @@
 import { projectAdminArticleEditorialValues } from "./article-editorial-projection.ts";
 
 export type FixtureArticleTopicRef = { id: number; label: string; isActive: true };
-type TopicGuard = { notionPageId: string; contentHash: string; updatedAt: string; previous: readonly FixtureArticleTopicRef[]; lifecycle?: import("./article-editorial-receipt-cas.ts").EditorialLifecycleWitness; };
+type TopicGuard = { notionPageId: string; contentHash: string; updatedAt: string; previous: readonly FixtureArticleTopicRef[] };
 
 export async function readFixtureArticleTopics(database: D1Database, articleId: number) {
   // Unlike the public inner join, keep a broken assignment visible.
@@ -37,7 +37,7 @@ export async function replaceFixtureArticleTopics(args: {
   const applied = await database.batch([
     database.prepare(`
       UPDATE managed_articles SET updated_at = ?1, updated_by = ?2
-      WHERE id = ?3 AND updated_at = ?4 AND status = ?10 AND published_at IS ?11
+      WHERE id = ?3 AND updated_at = ?4 AND status = 'draft' AND published_at IS NULL
         AND EXISTS (SELECT 1 FROM article_notion_sync
           WHERE article_id = ?3 AND notion_page_id = ?5 AND content_hash = ?6)
         AND NOT EXISTS (SELECT 1 FROM article_notion_editorial_outbox WHERE article_id = ?3 OR notion_page_id = ?5)
@@ -50,7 +50,7 @@ export async function replaceFixtureArticleTopics(args: {
           SELECT id, label, is_active AS active FROM article_topics
           WHERE id IN (SELECT value FROM json_each(?8)) ORDER BY id
         )) = ?9
-    `).bind(updatedAt, marker, articleId, guard.updatedAt, guard.notionPageId, guard.contentHash, previousJson, desiredIds, desiredJson, guard.lifecycle?.status ?? "draft", guard.lifecycle?.publishedAt ?? null),
+    `).bind(updatedAt, marker, articleId, guard.updatedAt, guard.notionPageId, guard.contentHash, previousJson, desiredIds, desiredJson),
     database.prepare(`
       DELETE FROM article_topic_assignments
       WHERE article_id = ?1 AND topic_id NOT IN (SELECT value FROM json_each(?2))

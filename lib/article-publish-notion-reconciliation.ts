@@ -45,7 +45,7 @@ export async function runArticlePublishNotionReconciliation(args: {
   const summary: ArticlePublishNotionReconciliationSummary = {
     enabled, checked: 0, updated: 0, unchanged: 0, skipped: 0, failed: 0,
   };
-  if (!enabled || args.bindings.NOTION_ARTICLE_EDITORIAL_MODE==="full-snapshot") return summary;
+  if (!enabled) return summary;
 
   const now = args.now ?? new Date().toISOString();
   if (!Number.isFinite(Date.parse(now))) throw new Error("Invalid reconciliation time");

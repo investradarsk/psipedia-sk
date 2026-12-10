@@ -78,7 +78,6 @@ interface Env {
   VAPID_PRIVATE_KEY?: string;
   VAPID_SUBJECT?: string;
   NOTION_ARTICLE_SYNC_ENABLED?: string;
-  NOTION_ARTICLE_EDITORIAL_MODE?: string;
   NOTION_FACEBOOK_IMAGES_SYNC_ENABLED?: string;
   NOTION_FACEBOOK_IMAGES_DATA_SOURCE_ID?: string;
   NOTION_FACEBOOK_IMAGES_ADMIN_AUTHORITY_ENABLED?: string;
@@ -562,7 +561,7 @@ const worker = {
         console.info(JSON.stringify(notionSyncHealth("service-catalog",summary)));
       }).catch(()=>console.error(JSON.stringify({event:"services_v3_notion_auto",state:"BLOCKED",reason:"SWEEP_ERROR"}))));
     }
-    if (isFullHourlyScheduledSweep(controller) || (env.NOTION_ARTICLE_EDITORIAL_MODE==="full-snapshot" && controller.cron===ADMIN_PUSH_CRON)) {
+    if (isFullHourlyScheduledSweep(controller)) {
       // Keep Notion article sync alive independently from unrelated hourly sweeps.
       // A rejection in Promise.all below must not cancel an article import in flight.
       // The task remains part of this same hourly Cron; it is not another trigger.

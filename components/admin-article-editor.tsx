@@ -70,9 +70,6 @@ const notionStepNames = {
   draft: "Obsah článku v Notione",
 } as const;
 function followupLabel(receipt: FollowupReceipt) {
-  if(receipt.code==="ARTICLE_SNAPSHOT_QUEUED")return "Celý článok čaká vo fronte";
-  if(receipt.code==="ARTICLE_SNAPSHOT_RETRY_PENDING")return "Prenos sa automaticky zopakuje";
-  if(receipt.code==="ARTICLE_SNAPSHOT_PAUSED")return "Synchronizácia je pozastavená";
   if (receipt.status === "synced") return "Potvrdené";
   if (receipt.status === "skipped") return "Nevykonáva sa";
   if (receipt.status === "deferred") return "Čaká na predchádzajúci krok";
@@ -722,7 +719,7 @@ export function AdminArticleEditor({
       // returning to the calendar. Never POST a second article after creation.
       const hasUnresolvedFollowup =
         Object.values(data.saveReceipt?.notion ?? {}).some((step) =>
-          step && ["failed", "partial", "deferred"].includes(step.status) && !["ARTICLE_SNAPSHOT_QUEUED","ARTICLE_SNAPSHOT_RETRY_PENDING"].includes(step.code??"")) ||
+          step && ["failed", "partial", "deferred"].includes(step.status)) ||
         data.saveReceipt?.lifecycle?.status === "failed" ||
         data.saveReceipt?.media?.status === "failed";
       if (!facebookFailed && !hasUnresolvedFollowup) {
@@ -938,10 +935,10 @@ export function AdminArticleEditor({
               : false;
             const blockedBySeo = step === "draft" &&
               ["failed", "partial", "deferred"].includes(saveReceipt.notion.seo?.status ?? "");
-            const canRetry = ["failed", "partial", "deferred"].includes(receipt.status) && !["ARTICLE_SNAPSHOT_QUEUED","ARTICLE_SNAPSHOT_RETRY_PENDING"].includes(receipt.code??"") &&
+            const canRetry = ["failed", "partial", "deferred"].includes(receipt.status) &&
               !blockedByPrevious && !blockedBySeo && ((step !== "seo" && step !== "placement") || !!followupBefore);
             return <p key={key} data-admin-editor-notion-receipt={receipt.status}>
-              <strong>{receipt.code?.startsWith("ARTICLE_SNAPSHOT_") ? "Synchronizácia celého článku" : notionStepNames[step]}:</strong> {followupLabel(receipt)}
+              <strong>{notionStepNames[step]}:</strong> {followupLabel(receipt)}
               {receipt.code ? ` (${receipt.code})` : ""}{receipt.fields?.length ? ` · polia: ${receipt.fields.join(", ")}` : ""}
               {canRetry && <button type="button" disabled={!!retryBusy || saving || dirty}
                 onClick={() => void retryNotionStep(step)}> {retryBusy === step ? "Overujem…" : "Zopakovať iba tento krok"}</button>}

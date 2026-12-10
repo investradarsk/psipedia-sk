@@ -10,8 +10,6 @@ export type NotionWebhookEvent = {
   subscription_id?: string;
   /** Signed provider input. Treat missing or malformed authors as ambiguous. */
   authors?: unknown;
-  /** Sanitized complete author identities, retained for article echo suppression. */
-  articleAuthors?: unknown;
   /** Internal inbox provenance, never set from a provider payload. */
   completeProperties?: true;
   entity?: { id?: string; type?: string; entity_type?: string };
@@ -39,19 +37,6 @@ export function notionWebhookBotAuthors(type: unknown, authors: unknown, propert
     clean.push({ id: author.id.toLowerCase(), type: "bot" });
   }
   return clean;
-}
-
-/** Preserve author identities for content, creation and property events.
- * Do not change directory's stricter property-only echo contract. */
-export function articleEventAuthors(authors:unknown):{id:string;type:"bot"|"person"}[]|undefined{
-  if(!Array.isArray(authors)||!authors.length||authors.length>32)return undefined;
-  const result:{id:string;type:"bot"|"person"}[]=[];
-  for(const a of authors){
-    if(!a||typeof a!=="object"||Array.isArray(a)||typeof a.id!=="string"||!UUID.test(a.id)||
-       (a.type!=="bot"&&a.type!=="person"))return undefined;
-    result.push({id:a.id.toLowerCase(),type:a.type});
-  }
-  return result;
 }
 
 const SYNC_ONLY = new Set([

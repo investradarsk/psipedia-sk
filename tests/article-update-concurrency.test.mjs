@@ -18,7 +18,7 @@ function sliceFunction(src, first, next) {
   assert.ok(from !== -1 && to > from, first);
   return src.slice(from, to).replace(/^export /, "");
 }
-const update = sliceFunction(store, "export async function updateManagedArticle(", "/** Internal full-snapshot adapter.");
+const update = sliceFunction(store, "export async function updateManagedArticle(", "/**\n * Calendar-only scheduling adapter:");
 const breedSync = sliceFunction(store, "async function syncArticleBreeds(", "/** Reuse the canonical publication validator");
 const routeError = sliceFunction(api, "function updateErrorResponse(", "export async function GET(");
 const routePut = sliceFunction(api, "export async function PUT(", "/**\n * Calendar rescheduling");
@@ -32,7 +32,7 @@ const columns = sql.slice(sql.indexOf("SET") + 3, sql.indexOf("WHERE id = ?"))
     return match[1];
   });
 
-function createHarness(status, injectConcurrentWrite = null, mapped = false) {
+function createHarness(status, injectConcurrentWrite = null) {
   const sqlite = new DatabaseSync(":memory:");
   sqlite.exec("CREATE TABLE managed_articles (id INTEGER PRIMARY KEY, " +
     [...new Set(columns)].map((col) => col + " TEXT").join(", ") + ")");
@@ -141,8 +141,7 @@ function createHarness(status, injectConcurrentWrite = null, mapped = false) {
         ? { user: { email: "admin@example.com" }, response: null }
         : { user: null, response: Response.json({ error: "Invalid origin" }, { status: 403 }) },
     parsedId: async () => 7,
-    env: { ...(mapped ? {NOTION_ARTICLE_EDITORIAL_MODE:"mapped"} : {}),
-      BUCKET: { async delete(key) { deletes.push(key); } } },
+    env: { BUCKET: { async delete(key) { deletes.push(key); } } },
     articleBlockImageKeys: () => [],
     adminMediaIdentity,
     orphanedArticleMediaKeys: (previous, current) =>
@@ -266,17 +265,4 @@ test("publication and scheduling require 20 perex characters without blocking un
   await assert.doesNotReject(() => gate(null, schedule, schedule));
   await assert.rejects(() => gate(null, { ...schedule, publishedAt: "2099-01-02T08:00:00.000Z" }, schedule),
     /perex aspoň 20 znakov/);
-});
-
-test("mapped Admin save keeps prior media available while Notion has not acknowledged it", async () => {
-  const h = createHarness("published", null, true);
-  try {
-    const response = await h.PUT(h.request(), { params: Promise.resolve({ id:"7" }) });
-    assert.equal(response.status, 200);
-    const result = await response.json();
-    assert.equal(result.saveReceipt.d1.status, "saved");
-    assert.deepEqual(result.saveReceipt.media, {status:"skipped",code:"R2_NOTION_PREIMAGE_RETAINED"});
-    assert.equal(h.article().image_key, "r2/new.webp");
-    assert.deepEqual(h.deletes, []);
-  } finally { h.sqlite.close(); }
 });

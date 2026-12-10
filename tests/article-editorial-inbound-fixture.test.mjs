@@ -389,7 +389,6 @@ async function setup({ expected = "Notion SEO", d1Title = "Old SEO", race = "", 
     .replace(/await import\("([^"]+)"\)/g, "deps[\"$1\"]") + "throw Error('LEGACY_ENTRY');\n}";
   let requests = 0, blockReads = 0;
   const converterArgs = {
-    selectProperty: (page, name) => page.properties?.[name]?.select?.name ?? "",
     SITE_URL:"https://psipedia.sk",
     isInternalArticleInstructionText: publicGuard.isInternalArticleInstructionText,
     isNotionOnlySocialDraftHeading: publicGuard.isNotionOnlySocialDraftHeading,
@@ -464,7 +463,7 @@ async function setup({ expected = "Notion SEO", d1Title = "Old SEO", race = "", 
       database: db, bindings: { ...bindings, NOTION_ARTICLE_SYNC_ENABLED: "true",
         NOTION_ARTICLE_EDITORIAL_PILOT_PAIR: id + ":" + pageId, ...extraBindings }, ...options,
     }),
-    batch: (groups = ["body", "seoTitle", "hero"], editorialLifecycle) => sync.batch(db, bindings, notionPage, { pair, groups, editorialLifecycle }),
+    batch: (groups = ["body", "seoTitle", "hero"]) => sync.batch(db, bindings, notionPage, { pair, groups }),
     sync: (fixture = { pair, group: hero ? "hero" : body ? "body" : label ? "updatedLabel" : takeaway ? "takeaway" : topics ? "topics" : ogImage ? "ogImage" : author ? "author" : breeds ? "relatedBreeds" : display ? "heroDisplay" : sources ? "sources" : group }) =>
     sync.one(db, bindings, notionPage, undefined, undefined, fixture),
     legacy: () => sync.one(db, { NOTION_ARTICLES_DATA_SOURCE_ID: dataSource }, notionPage) };
@@ -1580,140 +1579,5 @@ test("malformed recognized source section cannot migrate into prose or erase str
   assert.equal(f.row().sources_json, before.sources_json);
   assert.equal(f.row().seo_title, "Notion SEO");
   assert.equal(f.row().image_caption, "Nový popis");
-  f.sql.close();
-});
-
-for (const status of ["scheduled", "published"]) {
-  const publishedAt = "2026-12-11T12:00:00.000Z";
-  const witness = { status, publishedAt };
-  test(`mapped ${status} SEO title lands through the store without changing publication`, async () => {
-    const f = await setup();
-    f.sql.prepare("UPDATE managed_articles SET status=?, published_at=?").run(status, publishedAt);
-    const before = f.row();
-    const scoped = { pair, group: "seoTitle", editorialLifecycle: witness };
-    await assert.rejects(f.sync(), /IDENTITY_MISMATCH/);
-    assert.equal(await f.sync(scoped), "updated");
-    const { seo_title, updated_at, updated_by, ...unchanged } = f.row();
-    assert.equal(seo_title, "Notion SEO");
-    assert.notEqual(updated_at, before.updated_at);
-    assert.equal(updated_by, "notion-sync@psipedia.sk");
-    const { seo_title: oldTitle, updated_at: oldRevision, updated_by: oldEditor, ...original } = before;
-    assert.deepEqual(unchanged, original);
-    assert.equal(await f.sync(scoped), "unchanged");
-    assert.equal(f.row().updated_at, updated_at);
-  });
-
-  test(`a changed ${status} publication timestamp prevents a write and acknowledgement`, async () => {
-    const f = await setup({ race: "published" });
-    f.sql.prepare("UPDATE managed_articles SET status=?, published_at=?").run(status, publishedAt);
-    const before = f.mapping();
-    await assert.rejects(f.sync({ pair, group: "seoTitle", editorialLifecycle: witness }), /CAS_CONFLICT/);
-    assert.equal(f.row().seo_title, "Old SEO");
-    assert.deepEqual(f.mapping(), before);
-  });
-}
-
-for (const status of ["scheduled", "published"]) {
-  const publishedAt = "2026-12-10T12:00:00.000Z";
-  const witness = { status, publishedAt };
-  test(`mapped ${status} Notion content uses the editor body store while preserving title, media and publication`, async () => {
-    const f = await setup({ body: true });
-    f.sql.prepare("UPDATE managed_articles SET status=?, published_at=?").run(status, publishedAt);
-    const before = f.row();
-    const scoped = { pair, group: "body", editorialLifecycle: witness };
-    await assert.rejects(f.sync(), /IDENTITY_MISMATCH/);
-    assert.equal(await f.sync(scoped), "updated");
-    assert.equal(f.row().intro, "Nový úvod článku");
-    assert.match(f.row().blocks_json, /Nový odsek článku/);
-    for (const key of ["status","published_at","slug","title","seo_title","image_key","image_url"])
-      assert.equal(f.row()[key], before[key], key);
-    assert.equal(await f.sync(scoped), "unchanged");
-  });
-
-  test(`a changed ${status} publication timestamp prevents a body write and acknowledgement`, async () => {
-    const f = await setup({ body: true, race: "published" });
-    f.sql.prepare("UPDATE managed_articles SET status=?, published_at=?").run(status, publishedAt);
-    const before = f.row(), mapping = f.mapping();
-    await assert.rejects(f.sync({ pair, group: "body", editorialLifecycle: witness }), /CAS_CONFLICT/);
-    assert.equal(f.row().blocks_json, before.blocks_json);
-    assert.deepEqual(f.mapping(), mapping);
-  });
-}
-
-for (const status of ["scheduled", "published"]) {
-  const publishedAt = "2026-12-10T12:00:00.000Z";
-  const witness = { status, publishedAt };
-  test(`one signed mapped ${status} event applies content, SEO and media, and verifies the whole batch`, async () => {
-    const f = await setup({ body:true, hero:true, ogImage:true, previousOgKey:ogOldKey, ogUrl:null,
-      group:"metaDescription", rawNotion:{...scalarCell("metaDescription",""), ...scalarCell("seoTitle","Notion SEO")} });
-    f.sql.prepare("UPDATE managed_articles SET status=?, published_at=?").run(status, publishedAt);
-    const before = f.row();
-    f.notionPage.properties.Stav.select.name = status === "published" ? "Publikované" : "Ready";
-    f.notionPage.properties["Meta description"].id = "description";
-    f.notionPage.properties["OG obrázok"].id = "og";
-    f.notionPage.properties["URL Psipedia"].id = "url";
-    f.notionPage.properties["URL Psipedia"].url = "https://psipedia.sk/clanky/fixture";
-    const mode = { NOTION_ARTICLE_EDITORIAL_MODE:"mapped", NOTION_ARTICLE_EDITORIAL_PILOT_PAIR:undefined };
-    const edit = { targetPageId:pageId, eventType:"page.properties_updated", changedPropertyIds:["description","og"] };
-    assert.equal((await f.sweep({}, mode)).unchanged, 1, "an unsigned sweep cannot import the article");
-    assert.equal((await f.sweep({ ...edit, changedPropertyIds:["url"] }, mode)).unchanged, 1);
-    assert.deepEqual(f.writes, []);
-    const result = await f.sweep(edit, mode);
-    assert.equal(result.updated, 1);
-    assert.equal(result.failed, 0);
-    assert.equal(result.reviewRequired ?? 0, 0);
-    assert.equal(f.row().intro, "Nový úvod článku");
-    assert.equal(f.row().seo_title, "Notion SEO");
-    assert.equal(f.row().meta_description, "");
-    assert.equal(f.row().image_key, f.uploads[0].key);
-    assert.equal(f.row().og_image_url, null);
-    assert.equal(f.row().og_image_key, null);
-    for (const key of ["status","published_at","slug","title","canonical_url"])
-      assert.equal(f.row()[key], before[key], key);
-    assert.equal(f.objects.has(oldKey), true);
-    assert.equal(f.objects.has(ogOldKey), true);
-    const writes = f.writes.length;
-    assert.equal((await f.sweep(edit, mode)).unchanged, 1);
-    assert.equal(f.writes.length, writes);
-    assert.equal(f.uploads.length, 1);
-    f.sql.close();
-  });
-}
-
-test("bootstrap confirms only equal observations and enables the first signed edit without writing article content during bootstrap", async () => {
-  const f = await setup({ body:true, hero:true, targetFile:null, previousFile:null,
-    remoteBody:[notionBlock("intro", "paragraph", oldBody.intro), notionBlock("p", "paragraph", oldBody.blocks[0].content)],
-    rawNotion:{...scalarCell("seoTitle", "Old SEO"), ...scalarCell("metaDescription", "Only in Notion")} });
-  const publishedAt = "2026-12-10T12:00:00.000Z";
-  f.sql.prepare("UPDATE managed_articles SET status='published', published_at=?").run(publishedAt);
-  f.notionPage.properties.Stav.select.name = "Publikované";
-  f.notionPage.properties["SEO title"].id = "seo";
-  const old = f.row();
-  const original = decodeArticleSeoReceipt(f.mapping().content_hash);
-  f.sql.prepare("UPDATE article_notion_sync SET content_hash=?")
-    .run("seo2:" + JSON.stringify({hash:original.hash,seo:{}}));
-  const baseline = { targetPageId:pageId, bootstrapEditorialBaseline:true };
-  const withoutPilot = {NOTION_ARTICLE_EDITORIAL_PILOT_PAIR:undefined};
-  await assert.rejects(f.sweep(baseline, withoutPilot), /BASELINE_SCOPE_INVALID/);
-  const review = await f.sweep(baseline, {...withoutPilot,NOTION_ARTICLE_EDITORIAL_MODE:"baseline"});
-  assert.ok(review.editorialBaseline.confirmed >= 3);
-  assert.ok(review.editorialBaseline.review > 0);
-  assert.deepEqual(f.row(), old);
-  assert.ok(f.writes.every(([sql]) => !sql.includes("UPDATE managed_articles")));
-  assert.deepEqual(f.downloads, []);
-  const seeded = decodeArticleSeoReceipt(f.mapping().content_hash).agreedEditorial;
-  assert.ok(Object.hasOwn(seeded,"body"));
-  assert.ok(Object.hasOwn(seeded,"hero"));
-  assert.ok(Object.hasOwn(seeded,"seoTitle"));
-  assert.ok(!Object.hasOwn(seeded,"metaDescription"));
-  f.notionPage.properties["SEO title"] = { ...scalarCell("seoTitle", "Nový SEO")["SEO title"], id:"seo" };
-  f.notionPage.last_edited_time = "remote-revision-first-editor-edit";
-  const applied = await f.sweep({targetPageId:pageId,eventType:"page.properties_updated",changedPropertyIds:["seo"]},
-    {...withoutPilot,NOTION_ARTICLE_EDITORIAL_MODE:"mapped"});
-  assert.equal(applied.updated, 1);
-  assert.equal(applied.failed, 0);
-  assert.equal(f.row().seo_title, "Nový SEO");
-  assert.equal(f.row().published_at, publishedAt);
-  assert.equal(f.row().meta_description, old.meta_description);
   f.sql.close();
 });

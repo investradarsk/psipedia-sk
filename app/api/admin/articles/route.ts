@@ -1,6 +1,6 @@
 import { findSimilarArticles, strongArticleDuplicate } from "@/lib/article-similarity-review";
 import { env } from "cloudflare:workers";
-import { ensureFirstArticleNotionCopy, type NotionSyncBindings } from "@/lib/notion-article-sync";
+import { ensureFirstArticleNotionCopy, articleEditorWritebackEnabled, type NotionSyncBindings } from "@/lib/notion-article-sync";
 import {
   createManagedArticle,
   isArticleSlugConflict,
@@ -55,7 +55,7 @@ export async function POST(request: Request) {
     const payload = (await request.json()) as ManagedArticleInput;
     const bindings=env as unknown as NotionSyncBindings&{DB?:D1Database};
     let duplicateCandidates: Awaited<ReturnType<typeof findSimilarArticles>>["candidates"]|undefined;
-    if(bindings.NOTION_ARTICLE_EDITORIAL_MODE!=="full-snapshot"&&bindings.NOTION_PROFILE_AUTHORITY_MODE==="validated-text"){
+    if(bindings.NOTION_PROFILE_AUTHORITY_MODE==="validated-text"){
       const report=bindings.DB?await findSimilarArticles(bindings.DB,payload).catch(()=>null):null;
       duplicateCandidates=report?.candidates;
       if(!report||report.incomplete)console.warn("ARTICLE_SIMILARITY_SCAN_INCOMPLETE");
@@ -63,12 +63,7 @@ export async function POST(request: Request) {
       if(duplicate)console.warn("ARTICLE_POSSIBLE_DUPLICATE",{candidateId:duplicate.id});
     }
     const article = await createManagedArticle(payload, user.email);
-    if(bindings.NOTION_ARTICLE_EDITORIAL_MODE==="full-snapshot"){
-      const queue=await import("@/lib/article-full-snapshot-queue");
-      const receipt=bindings.DB?await queue.articleSnapshotQueueReceipt(bindings.DB,bindings,article.id):{status:"failed",code:"D1_NOTION_BINDING_MISSING"};
-      return Response.json({article,saveReceipt:{d1:{status:"saved",updatedAt:article.updatedAt},assignments:{status:"synced"},notion:{draft:receipt}}},{status:201});
-    }
-    if(bindings.NOTION_PROFILE_AUTHORITY_MODE!=="validated-text"||!bindings.DB)return Response.json({article},{status:201});
+    if(!articleEditorWritebackEnabled(bindings)||!bindings.DB)return Response.json({article},{status:201});
     let receipt:{status:"synced"|"failed"|"skipped";code?:string};
     try{const result=await ensureFirstArticleNotionCopy({database:bindings.DB,bindings,article});receipt=result.updated?{status:"synced"}:{status:"skipped",code:result.reason};}
     catch(error){const code=error instanceof Error?error.message:"";receipt={status:"failed",code:/^(NOTION_|ADMIN_|UNSUPPORTED_)[A-Z0-9_]+$/.test(code)?code:"REMOTE_WRITEBACK_FAILED"};console.error("notion_article_first_copy_failed",{articleId:article.id,code:receipt.code});}
