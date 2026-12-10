@@ -587,3 +587,45 @@ test("article 2663 regression: publication alone cannot authorize a replay over 
   assert.match(articleRouteSource,/const contentFollowup=[^\n]*articleEditorialWritebackEligible\(bindings,article.status\)/);
   assert.match(syncSource,/const publicationOnly = staged \|\| legacyEditorialConflict/);
 });
+
+
+test("article recovery resumes from the acknowledged Notion hash after a failed preflight", () => {
+  const start = syncSource.indexOf("    if(pendingPreimage&&!restoredPreimage){");
+  const end = syncSource.indexOf("    // The targeted draft ingress", start);
+  assert.ok(start >= 0 && end > start);
+  const recover = runInNewContext(`(function(pendingPreimage,restoredPreimage,currentContentHash,mapping) {
+    let recoverUnacknowledged=false;
+    ${syncSource.slice(start,end)}
+    return recoverUnacknowledged;
+  })`, {decodeArticleSeoReceipt: value => ({hash:value})});
+  assert.equal(recover(true,false,"ack",{content_hash:"ack"}),true);
+  assert.equal(recover(false,false,"ack",{content_hash:"ack"}),false);
+  assert.equal(recover(true,true,"ack",{content_hash:"ack"}),false);
+  assert.throws(()=>recover(true,false,"new-remote-edit",{content_hash:"ack"}),/NOTION_EDITORIAL_REMOTE_CONFLICT/);
+  assert.match(syncSource,/const manifestBefore=recoverUnacknowledged\?\{\.\.\.args\.before!,blocks:current\.blocks\?\?\[\]\}/);
+});
+
+test("recovery includes previously unsent body, hero and caption even after a later unrelated save", () => {
+  const start = syncSource.indexOf("    if(recoverUnacknowledged&&scope){");
+  const end = syncSource.indexOf('    if(!pilot&&scope?.properties.includes("Hlavný obrázok URL")',start);
+  assert.ok(start >= 0 && end > start);
+  const body=syncSource.slice(start,end)
+    .replace("value:string|null|undefined","value").replace("] as const;","];");
+  const recoverScope=runInNewContext(`(function(article,page,mirroredHero,scope,recoverUnacknowledged){
+    ${body}
+    return scope;
+  })`, {
+    SITE_URL:"https://psipedia.sk",
+    articleTopicNames:article=>article.topics??[],
+    notionEditorialPropertyText:raw=>raw,
+  });
+  const a={title:"Rozhovor",excerpt:"Perex článku s dostatočnou dĺžkou.",imageAlt:"ALT",imageCaption:"Popis",imageCredit:"Archív",topics:[]};
+  const page={properties:{"Názov":a.title,"Perex":a.excerpt,"Hlavný obrázok URL":"","Alt text obrázka":"","Popis fotografie":"","Kredit fotografie":"","Témy článku":"[]"}};
+  const scope={body:false,properties:[]};
+  recoverScope(a,page,"/media/photo.jpg",scope,true);
+  assert.equal(scope.body,true);
+  assert.deepEqual(scope.properties,["Hlavný obrázok URL","Alt text obrázka","Kredit fotografie","Popis fotografie"]);
+  const noRecovery={body:false,properties:[]};
+  recoverScope(a,page,"/media/photo.jpg",noRecovery,false);
+  assert.deepEqual(noRecovery,{body:false,properties:[]});
+});

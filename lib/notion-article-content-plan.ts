@@ -73,6 +73,20 @@ function requireRemoteHttps(value: string): string {
   } catch { /* invalid URL */ }
   return fail("UNSUPPORTED_EDITORIAL_URL");
 }
+/** Legacy first-party editorial hyperlinks are already accepted by the Admin.
+ * Preserve their exact scheme in both serialization and readback so that an
+ * existing HTTP link does not prevent an otherwise lossless article save.
+ * This exception is for inline links only, never media or URL properties. */
+function requireEditorialLink(value: string): string {
+  try {
+    const url = new URL(value);
+    if (url.protocol === "http:" && !url.username && !url.password && !url.port &&
+      (url.hostname === "psipedia.sk" || url.hostname === "www.psipedia.sk")) {
+      return url.toString();
+    }
+  } catch { /* use the existing validation/error path */ }
+  return requireRemoteHttps(value);
+}
 function notionText(textValue: string) {
   const chunks: string[] = [];
   for (let i = 0; i < textValue.length; i += 1900) chunks.push(textValue.slice(i, i + 1900));
@@ -118,7 +132,7 @@ function richNodes(nodes: EditorialRichTextInline[]): RecordValue[] {
       if (mark.type === "bold") annotations.bold = true;
       if (mark.type === "italic") annotations.italic = true;
       if (mark.type === "underline") annotations.underline = true;
-      if (mark.type === "link") url = requireRemoteHttps(mark.href);
+      if (mark.type === "link") url = requireEditorialLink(mark.href);
       // Notion's fixed color vocabulary cannot represent arbitrary hex codes
       // or arbitrary highlights losslessly. Fail closed.
       if (mark.type === "color" || mark.type === "highlight" || mark.type === "strike" || mark.type === "subscript" || mark.type === "superscript" || mark.type === "fontSize" || mark.type === "fontFamily") {

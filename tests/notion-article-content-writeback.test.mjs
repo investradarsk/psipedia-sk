@@ -120,6 +120,41 @@ test("formatting marks are transferred without stripping links or bold", () => {
   assert.equal(node.text.link.url, "https://example.org/");
 });
 
+
+test("legacy Psipedia HTTP inline links round-trip without changing the saved URL or formatting", () => {
+  const a = article();
+  const link = "http://psipedia.sk/";
+  const linked = value => ({ type: "paragraph", content: [
+    { type: "text", text: value, marks: [{ type: "bold" }, { type: "link", href: link }] },
+  ] });
+  a.intro = "Psipedia.sk\n\nDruhý odsek";
+  a.introRichText = { version: 1, type: "doc", content: [linked("Psipedia.sk"),
+    { type: "paragraph", content: [{ type: "text", text: "Druhý odsek" }] }] };
+  a.blocks[1].content = "Psipedia.sk";
+  a.blocks[1].richText = { version: 1, type: "doc", content: [linked("Psipedia.sk")] };
+  const expected = articleFirstCopyBody(a, "https://psipedia.sk");
+  const actual = expected.map(({ payload }, index) => ({ id: "legacy-" + index, ...payload }));
+  verifyArticleFirstCopyBody(expected, actual);
+  const links = actual.flatMap(b => (b[b.type].rich_text ?? []).filter(n => n.text?.link));
+  assert.equal(links.length, 2);
+  assert.ok(links.every(n => n.text.link.url === link && n.annotations.bold === true));
+  assert.equal(buildEditorialStructure(a, actual, actual, "https://psipedia.sk"), undefined);
+  const plan = build(a, actual);
+  assert.equal(plan.blocks.length, 0);
+});
+
+test("legacy link exception cannot relax media or other unsafe URL validation", () => {
+  const a = article();
+  for (const href of ["http://example.org/", "http://psipedia.sk.evil.example/", "http://user:pass@psipedia.sk/", "http://psipedia.sk:8080/", "javascript:alert(1)"]) {
+    a.blocks[1].richText = { version: 1, type: "doc", content: [{ type: "paragraph", content: [
+      { type: "text", text: "Odkaz", marks: [{ type: "link", href }] },
+    ] }] };
+    assert.throws(() => articleFirstCopyBody(a, "https://psipedia.sk"), /UNSUPPORTED_EDITORIAL_URL/);
+  }
+  a.blocks = [{ id: "image", type: "image", url: "http://psipedia.sk/media/test.jpg", caption: "Test" }];
+  assert.throws(() => articleFirstCopyBody(a, "https://psipedia.sk"), /UNSUPPORTED_EDITORIAL_URL/);
+});
+
 test("images retain HTTPS URLs and captions, without dropping alt metadata", () => {
   const a = article();
   a.blocks = [{ id: "i", type: "image", url: "/media/article.jpg",
