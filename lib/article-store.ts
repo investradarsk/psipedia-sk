@@ -1356,11 +1356,18 @@ export async function createManagedArticle(payload: ManagedArticleInput, editorE
     ...input.relatedBreedIds.map(breedId=>database.prepare("INSERT INTO breed_article_relations(breed_id,article_id,created_at,created_by) SELECT b.id,a.id,?,? FROM managed_breeds b,managed_articles a WHERE b.id=? AND a.slug=?").bind(now,editorEmail,breedId,input.slug)),
     database.prepare("INSERT INTO article_notion_sync(notion_page_id,article_id,content_hash,last_synced_at,created_at,updated_at) SELECT ?,id,'full-snapshot-v1',?,?,? FROM managed_articles WHERE slug=?").bind(fullSnapshotPageId!,now,now,now,input.slug),
   ]:[];
-  const [articleResult] = await database.batch([
+  const createStatements = [
     articleStatement,
     ...replaceArticleTopicStatementsBySlug(database, input.slug, topicIds, now),
     ...snapshotRelations,
-  ]);
+  ];
+  const [articleResult] = fullSnapshot
+    ? (await database.batch([
+      database.prepare("INSERT INTO article_full_snapshot_inbound_context(id) VALUES(1)"),
+      ...createStatements,
+      database.prepare("DELETE FROM article_full_snapshot_inbound_context WHERE id=1"),
+    ])).slice(1)
+    : await database.batch(createStatements);
   const result = (articleResult.results?.[0] ?? null) as unknown as ArticleRow | null;
   if (!result) throw new Error("Článok sa nepodarilo vytvoriť.");
   if(!fullSnapshot)await syncArticleBreeds(database, result.id, input.relatedBreedIds, editorEmail);
@@ -1853,7 +1860,13 @@ export async function updateManagedArticle(
     database.prepare("DELETE FROM breed_article_relations WHERE article_id=?").bind(id),
     ...input.relatedBreedIds.map(breedId => database.prepare("INSERT OR IGNORE INTO breed_article_relations (breed_id,article_id,created_at,created_by) SELECT id,?,?,? FROM managed_breeds WHERE id=?").bind(id,now,editorEmail,breedId)),
   ] : [];
-  const [articleResult] = await database.batch([articleStatement, ...fullSnapshotRelations]);
+  const [articleResult] = fullSnapshot
+    ? (await database.batch([
+      database.prepare("INSERT INTO article_full_snapshot_inbound_context(id) VALUES(1)"),
+      articleStatement, ...fullSnapshotRelations,
+      database.prepare("DELETE FROM article_full_snapshot_inbound_context WHERE id=1"),
+    ])).slice(1)
+    : await database.batch([articleStatement, ...fullSnapshotRelations]);
   const result = (articleResult.results?.[0] ?? null) as unknown as ArticleRow | null;
   if (!result && schedulingPrecondition?.status) throw new ArticleRescheduleConflictError();
   if (!result && schedulingPrecondition) throw new ArticleUpdateConflictError();
