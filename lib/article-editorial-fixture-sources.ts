@@ -88,6 +88,7 @@ export function hasArticleSourceSection(raw:unknown):boolean{
 export async function writeGuardedFixturePublicSources(database:Pick<D1Database,"prepare">, input:{
   id:number; revision:string; pageId:string; contentHash:string; editor:string;
   previous:string; desired:EditorialPublicSource[];
+  lifecycle?: import("./article-editorial-receipt-cas.ts").EditorialLifecycleWitness;
 }) {
   const {id,revision,pageId,contentHash,editor,previous}=input;
   const desired=exactEditorialPublicSources(input.desired);
@@ -95,10 +96,10 @@ export async function writeGuardedFixturePublicSources(database:Pick<D1Database,
   const updatedAt=new Date(Math.max(Date.now(),Date.parse(revision)+1)).toISOString();
   const result=await database.prepare(`
     UPDATE managed_articles SET sources_json=?7,updated_at=?1,updated_by=?2
-    WHERE id=?3 AND updated_at=?4 AND status='draft' AND published_at IS NULL AND sources_json IS ?8
+    WHERE id=?3 AND updated_at=?4 AND status = ?9 AND published_at IS ?10 AND sources_json IS ?8
       AND EXISTS(SELECT 1 FROM article_notion_sync WHERE article_id=?3 AND notion_page_id=?5 AND content_hash=?6)
       AND NOT EXISTS(SELECT 1 FROM article_notion_editorial_outbox WHERE article_id=?3 OR notion_page_id=?5)
-  `).bind(updatedAt,editor,id,revision,pageId,contentHash,JSON.stringify(desired),previous).run();
+  `).bind(updatedAt,editor,id,revision,pageId,contentHash,JSON.stringify(desired),previous,input.lifecycle?.status ?? "draft",input.lifecycle?.publishedAt ?? null).run();
   if(!result.success||result.meta.changes!==1)throw Error("NOTION_ARTICLE_FIXTURE_SOURCES_WRITE_CONFLICT");
   return updatedAt;
 }

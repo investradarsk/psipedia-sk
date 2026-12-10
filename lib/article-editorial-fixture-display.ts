@@ -55,6 +55,7 @@ export async function writeGuardedFixtureDisplay(
   database: Pick<D1Database,"prepare">, input: {
     articleId:number; editor:string; revision:string; pageId:string; contentHash:string;
     previous:StoredEditorialDisplayPointer; desired:EditorialHeroDisplay;
+    lifecycle?: import("./article-editorial-receipt-cas.ts").EditorialLifecycleWitness;
   },
 ) {
   const {articleId,editor,revision,pageId,contentHash,previous,desired}=input;
@@ -64,12 +65,12 @@ export async function writeGuardedFixtureDisplay(
   const updatedAt=new Date(Math.max(Date.now(), Date.parse(revision)+1)).toISOString();
   const result=await database.prepare(`
     UPDATE managed_articles SET thumbnail_display_json=?7,detail_display_json=?8,updated_at=?1,updated_by=?2
-    WHERE id=?3 AND updated_at=?4 AND status='draft' AND published_at IS NULL
+    WHERE id=?3 AND updated_at=?4 AND status = ?13 AND published_at IS ?14
       AND thumbnail_display_json IS ?9 AND detail_display_json IS ?10 AND image_url IS ?11 AND image_key IS ?12
       AND EXISTS(SELECT 1 FROM article_notion_sync WHERE article_id=?3 AND notion_page_id=?5 AND content_hash=?6)
       AND NOT EXISTS(SELECT 1 FROM article_notion_editorial_outbox WHERE article_id=?3 OR notion_page_id=?5)
   `).bind(updatedAt,editor,articleId,revision,pageId,contentHash,thumbnail?JSON.stringify(thumbnail):null,
-    detail?JSON.stringify(detail):null,previous.thumbnail,previous.detail,previous.imageUrl,previous.imageKey).run();
+    detail?JSON.stringify(detail):null,previous.thumbnail,previous.detail,previous.imageUrl,previous.imageKey,input.lifecycle?.status ?? "draft",input.lifecycle?.publishedAt ?? null).run();
   if (!result.success || result.meta.changes!==1) throw Error("NOTION_ARTICLE_FIXTURE_DISPLAY_WRITE_CONFLICT");
   return updatedAt;
 }

@@ -389,6 +389,7 @@ async function setup({ expected = "Notion SEO", d1Title = "Old SEO", race = "", 
     .replace(/await import\("([^"]+)"\)/g, "deps[\"$1\"]") + "throw Error('LEGACY_ENTRY');\n}";
   let requests = 0, blockReads = 0;
   const converterArgs = {
+    selectProperty: (page, name) => page.properties?.[name]?.select?.name ?? "",
     SITE_URL:"https://psipedia.sk",
     isInternalArticleInstructionText: publicGuard.isInternalArticleInstructionText,
     isNotionOnlySocialDraftHeading: publicGuard.isNotionOnlySocialDraftHeading,
@@ -463,7 +464,7 @@ async function setup({ expected = "Notion SEO", d1Title = "Old SEO", race = "", 
       database: db, bindings: { ...bindings, NOTION_ARTICLE_SYNC_ENABLED: "true",
         NOTION_ARTICLE_EDITORIAL_PILOT_PAIR: id + ":" + pageId, ...extraBindings }, ...options,
     }),
-    batch: (groups = ["body", "seoTitle", "hero"]) => sync.batch(db, bindings, notionPage, { pair, groups }),
+    batch: (groups = ["body", "seoTitle", "hero"], editorialLifecycle) => sync.batch(db, bindings, notionPage, { pair, groups, editorialLifecycle }),
     sync: (fixture = { pair, group: hero ? "hero" : body ? "body" : label ? "updatedLabel" : takeaway ? "takeaway" : topics ? "topics" : ogImage ? "ogImage" : author ? "author" : breeds ? "relatedBreeds" : display ? "heroDisplay" : sources ? "sources" : group }) =>
     sync.one(db, bindings, notionPage, undefined, undefined, fixture),
     legacy: () => sync.one(db, { NOTION_ARTICLES_DATA_SOURCE_ID: dataSource }, notionPage) };
@@ -1636,5 +1637,45 @@ for (const status of ["scheduled", "published"]) {
     await assert.rejects(f.sync({ pair, group: "body", editorialLifecycle: witness }), /CAS_CONFLICT/);
     assert.equal(f.row().blocks_json, before.blocks_json);
     assert.deepEqual(f.mapping(), mapping);
+  });
+}
+
+for (const status of ["scheduled", "published"]) {
+  const publishedAt = "2026-12-10T12:00:00.000Z";
+  const witness = { status, publishedAt };
+  test(`one signed mapped ${status} event applies content, SEO and media, and verifies the whole batch`, async () => {
+    const f = await setup({ body:true, hero:true, ogImage:true, previousOgKey:ogOldKey, ogUrl:null,
+      group:"metaDescription", rawNotion:{...scalarCell("metaDescription",""), ...scalarCell("seoTitle","Notion SEO")} });
+    f.sql.prepare("UPDATE managed_articles SET status=?, published_at=?").run(status, publishedAt);
+    const before = f.row();
+    f.notionPage.properties.Stav.select.name = status === "published" ? "Publikované" : "Ready";
+    f.notionPage.properties["Meta description"].id = "description";
+    f.notionPage.properties["OG obrázok"].id = "og";
+    f.notionPage.properties["URL Psipedia"].id = "url";
+    f.notionPage.properties["URL Psipedia"].url = "https://psipedia.sk/clanky/fixture";
+    const mode = { NOTION_ARTICLE_EDITORIAL_MODE:"mapped", NOTION_ARTICLE_EDITORIAL_PILOT_PAIR:undefined };
+    const edit = { targetPageId:pageId, eventType:"page.properties_updated", changedPropertyIds:["description","og"] };
+    assert.equal((await f.sweep({}, mode)).unchanged, 1, "an unsigned sweep cannot import the article");
+    assert.equal((await f.sweep({ ...edit, changedPropertyIds:["url"] }, mode)).unchanged, 1);
+    assert.deepEqual(f.writes, []);
+    const result = await f.sweep(edit, mode);
+    assert.equal(result.updated, 1);
+    assert.equal(result.failed, 0);
+    assert.equal(result.reviewRequired ?? 0, 0);
+    assert.equal(f.row().intro, "Nový úvod článku");
+    assert.equal(f.row().seo_title, "Notion SEO");
+    assert.equal(f.row().meta_description, "");
+    assert.equal(f.row().image_key, f.uploads[0].key);
+    assert.equal(f.row().og_image_url, null);
+    assert.equal(f.row().og_image_key, null);
+    for (const key of ["status","published_at","slug","title","canonical_url"])
+      assert.equal(f.row()[key], before[key], key);
+    assert.equal(f.objects.has(oldKey), true);
+    assert.equal(f.objects.has(ogOldKey), true);
+    const writes = f.writes.length;
+    assert.equal((await f.sweep(edit, mode)).unchanged, 1);
+    assert.equal(f.writes.length, writes);
+    assert.equal(f.uploads.length, 1);
+    f.sql.close();
   });
 }

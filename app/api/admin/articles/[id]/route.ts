@@ -72,6 +72,10 @@ async function configuredDraftPilot(bindings: NotionSyncBindings, articleId: num
   const { parseArticleEditorialShadowPair } = await import("@/lib/notion-article-editorial-shadow");
   return parseArticleEditorialShadowPair(value)?.articleId === articleId ? value : undefined;
 }
+function mappedEditorialEnabled(bindings: NotionSyncBindings) {
+  return bindings.NOTION_ARTICLE_EDITORIAL_MODE === "mapped" &&
+    !bindings.NOTION_ARTICLE_EDITORIAL_PILOT_PAIR && !bindings.NOTION_ARTICLE_EDITORIAL_SHADOW_PAIR;
+}
 type ArticleRouteBindings = NotionSyncBindings & {
   BUCKET?: R2Bucket;
   DB?: D1Database;
@@ -190,7 +194,9 @@ export async function PUT(request: Request, { params }: RouteProps) {
     }
     const notionSteps: Partial<Record<NotionArticleStep, ArticleFollowupReceipt>> = {};
     const bindings = env as unknown as ArticleRouteBindings;
-    const contentFollowup=before.status === "draft" && article.status === "draft" || bindings.NOTION_PROFILE_AUTHORITY_MODE==="validated-text"&&articleEditorialWritebackEligible(bindings,article.status);
+    const mappedEditorial = mappedEditorialEnabled(bindings) && before.slug === article.slug &&
+      before.status === article.status && before.publishedAt === article.publishedAt;
+    const contentFollowup=mappedEditorial || before.status === "draft" && article.status === "draft" || bindings.NOTION_PROFILE_AUTHORITY_MODE==="validated-text"&&articleEditorialWritebackEligible(bindings,article.status);
     if (!bindings.DB) {
       if (before.status !== "published" && article.status === "published") {
         notionSteps.publication = { status: "skipped", code: "NOTION_BINDING_MISSING" };
@@ -257,11 +263,14 @@ export async function PUT(request: Request, { params }: RouteProps) {
       };
       const editorialFixturePair = before.status === "draft" && article.status === "draft"
         ? await configuredDraftPilot(bindings, article.id) : undefined;
-      if (editorialFixturePair) {
+      if (editorialFixturePair || mappedEditorial) {
         try {
-          report("draft", await writeBackDraftArticleContentToNotion({
+          const result = await writeBackDraftArticleContentToNotion({
             database: bindings.DB, bindings, article, before, previousExcerpt: before.excerpt, editorialFixturePair,
-          }));
+            ...(mappedEditorial ? {mappedEditorial:true} : {}),
+          });
+          report("draft", mappedEditorial && result.reason === "not-linked"
+            ? await ensureFirstArticleNotionCopy({database:bindings.DB,bindings,article}) : result);
         } catch (error) {
           reportError("draft", error, "notion_article_editorial_writeback_failed");
         }
@@ -378,7 +387,8 @@ export async function PATCH(request: Request, { params }: RouteProps) {
       }
       const bindings = env as unknown as ArticleRouteBindings;
       const editorialFixturePair = article.status === "draft" ? await configuredDraftPilot(bindings, article.id) : undefined;
-      if (editorialFixturePair && (step === "seo" || step === "placement")) {
+      const mappedEditorial = mappedEditorialEnabled(bindings);
+      if ((editorialFixturePair || mappedEditorial) && (step === "seo" || step === "placement")) {
         return Response.json({ error: "Zopakujte spoločný prenos článku, nie samostatný krok." }, { status: 409 });
       }
       let receipt: ArticleFollowupReceipt;
@@ -415,12 +425,13 @@ export async function PATCH(request: Request, { params }: RouteProps) {
               database: bindings.DB, bindings, before: before! as typeof article, article,
             }));
           } else {
-            if (!articleEditorialWritebackEligible(bindings,article.status)) {
+            if (!mappedEditorial && !articleEditorialWritebackEligible(bindings,article.status)) {
               return Response.json({ error: "Článok nie je v stave umožňujúcom prenos obsahu." }, { status: 409 });
             }
-            const first = editorialFixturePair ? null : await ensureFirstArticleNotionCopy({database:bindings.DB,bindings,article});
+            const first = editorialFixturePair || mappedEditorial ? null : await ensureFirstArticleNotionCopy({database:bindings.DB,bindings,article});
             receipt = notionStepReceipt(first?.updated ? first : await writeBackDraftArticleContentToNotion({
               database: bindings.DB, bindings, article, editorialFixturePair,
+              ...(mappedEditorial ? {mappedEditorial:true} : {}),
               before:before as typeof article|undefined,
               previousExcerpt: before?.id === article.id && before.slug === article.slug &&
                 typeof before.updatedAt === "string" && before.updatedAt !== article.updatedAt &&

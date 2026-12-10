@@ -65,6 +65,7 @@ export async function readEditorialBreedAssignments(database: Pick<D1Database,"p
 export type EditorialBreedWriteGuard = {
   sourceId: string; updatedAt: string; notionPageId: string; contentHash: string;
   previous: readonly EditorialBreedRef[]; desired: readonly EditorialBreedRef[];
+  lifecycle?: import("./article-editorial-receipt-cas.ts").EditorialLifecycleWitness;
 };
 
 function stableRefs(value: readonly EditorialBreedRef[]): string | undefined {
@@ -87,7 +88,7 @@ export async function replaceFixtureArticleBreeds(
   const result = await database.batch([
     database.prepare(`
       UPDATE managed_articles SET updated_at = ?1, updated_by = ?2
-      WHERE id = ?3 AND updated_at = ?4 AND status = 'draft' AND published_at IS NULL
+      WHERE id = ?3 AND updated_at = ?4 AND status = ?11 AND published_at IS ?12
         AND EXISTS (SELECT 1 FROM article_notion_sync
           WHERE article_id = ?3 AND notion_page_id = ?5 AND content_hash = ?6)
         AND NOT EXISTS (SELECT 1 FROM article_notion_editorial_outbox WHERE article_id = ?3 OR notion_page_id = ?5)
@@ -105,7 +106,7 @@ export async function replaceFixtureArticleBreeds(
           WHERE m.status = 'ACTIVE' AND lower(replace(m.work_data_source_id,'-','')) = ?7
             AND b.id IN (SELECT value FROM json_each(?9)) ORDER BY b.id
         )) = ?10
-    `).bind(updatedAt, marker, articleId, guard.updatedAt, guard.notionPageId, guard.contentHash, source, previous, desiredIds, desired),
+    `).bind(updatedAt, marker, articleId, guard.updatedAt, guard.notionPageId, guard.contentHash, source, previous, desiredIds, desired, guard.lifecycle?.status ?? "draft", guard.lifecycle?.publishedAt ?? null),
     database.prepare(`
       DELETE FROM breed_article_relations
       WHERE article_id = ?1 AND breed_id NOT IN (SELECT value FROM json_each(?2))
