@@ -101,3 +101,45 @@ test("invalid identity is rejected before source read", async () => {
   await assert.rejects(transferFullArticle({source:"notion",notionPageId:"invalid"},adapters),/ID_INVALID/);
   assert.deepEqual(calls,[]);
 });
+
+test("incident regression: delayed Notion event never restores the old article after an Admin save",async()=>{
+  const {articleRevisionDigest,chooseArticleRevision}=await import("../lib/article-full-snapshot-revision.ts");
+  for(const status of ["draft","scheduled","published"]){
+    const original=full(status);
+    const digest=await articleRevisionDigest(original);
+    const baseline={admin_digest:digest,notion_digest:digest};
+    const edited={...original, intro:"Nový úvod",introRichText:{version:2,type:"doc",content:[{type:"paragraph",content:[{type:"text",text:"Nový úvod"}]}]},
+      imageUrl:"/media/articles/hero.jpg",imageKey:"articles/hero.jpg",imageAlt:"ALT",imageCaption:"Popis",imageCredit:"Autor",
+      author:"Martin",authorProfileId:2,
+      blocks:[{type:"h2",id:"h1",text:"Rozhovor"},{type:"image",id:"i1",url:"/media/articles/inline.webp",alt:"ALT 2",caption:"Popis 2",credit:"Autor 2",imageKey:"articles/inline.webp"},{type:"text",id:"p1",content:"Text",richText:{version:2,type:"doc",content:[{type:"paragraph",content:[{type:"text",text:"Text",marks:[{type:"bold"}]}]}]}}]};
+    const next=await articleRevisionDigest(edited);
+    assert.equal(chooseArticleRevision(baseline,next,digest),"admin");
+    assert.equal(chooseArticleRevision({admin_digest:next,notion_digest:next},next,next),"unchanged");
+    const remote=await articleRevisionDigest({...edited,imageAlt:"Nový ALT v Notione",blocks:[...edited.blocks].reverse()});
+    assert.equal(chooseArticleRevision({admin_digest:next,notion_digest:next},next,remote),"notion");
+    const newerAdmin=await articleRevisionDigest({...edited,intro:"Súbežná zmena Adminu"});
+    assert.equal(chooseArticleRevision({admin_digest:next,notion_digest:next},newerAdmin,remote),"concurrent");
+    assert.equal(chooseArticleRevision(null,next,digest),"unseeded");
+  }
+});
+test("whole-snapshot revision includes every mapped field and preserves block order",async()=>{
+  const {articleRevisionDigest}=await import("../lib/article-full-snapshot-revision.ts");
+  const base=full("published");
+  const digest=await articleRevisionDigest(base);
+  for(const key of Object.keys(ARTICLE_FULL_SNAPSHOT_KEYS)){
+    // Technical test: mutate exactly one complete field value without omitting it.
+    const v=base[key];
+    let changed;
+    if(key==="status")changed="draft";
+    else if(typeof v==="string")changed=v+"x";
+    else if(typeof v==="boolean")changed=!v;
+    else if(typeof v==="number")changed=v+1;
+    else if(Array.isArray(v))changed=key==="topicIds"||key==="relatedBreedIds"?[1]:[{id:"fixture",type:"h2",text:"x"}];
+    else if(v===null)changed=key==="authorProfileId"||key==="imageFocusX"||key==="imageFocusY"?1:"changed";
+    else changed={...v,test:"changed"};
+    assert.notEqual(await articleRevisionDigest({...base,[key]:changed}),digest,key);
+  }
+  const blocks=[{id:"a",type:"h2",text:"A"},{id:"b",type:"h2",text:"B"}];
+  assert.notEqual(await articleRevisionDigest({...base,blocks}),await articleRevisionDigest({...base,blocks:[...blocks].reverse()}));
+  assert.equal(await articleRevisionDigest({...base,topicIds:[1,2],relatedBreedIds:[4,3]}),await articleRevisionDigest({...base,topicIds:[2,1],relatedBreedIds:[3,4]}));
+});
