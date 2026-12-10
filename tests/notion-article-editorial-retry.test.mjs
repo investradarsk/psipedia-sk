@@ -21,6 +21,7 @@ function setup({ enabled = true, inactiveAtRead = null } = {}) {
   const pageId = "f2222222-2222-4222-8222-222222222222";
   const notion = {
     id: pageId,
+    parent: { type: "data_source_id", data_source_id: "synthetic-articles" },
     properties: {
       "Stav": { select: { name: "Ready" } },
       "Odoslať na Psipedia": { checkbox: true },
@@ -68,9 +69,9 @@ function setup({ enabled = true, inactiveAtRead = null } = {}) {
     notion_page_id: pageId, article_id: 123, article_updated_at: "rev-100",
     base_content_hash: "baseline-hash", operations_json: JSON.stringify(plan),
   };
-  const mapping = { notion_page_id: pageId, article_id: 123, content_hash: "baseline-hash" };
+  const mapping = { notion_page_id: pageId, article_id: 123, content_hash: "baseline-hash", last_synced_at: "2026-12-10T10:01:00Z" };
   const article = {
-    id: 123, status: "draft", updatedAt: "rev-100",
+    id: 123, status: "draft", updatedAt: "rev-100", updatedBy: "notion-sync@psipedia.sk",
     title: "Základný titul", slug: "zakladny-titul",
     intro: "Toto je veľmi dlhý úvod článku, ktorý obsahuje základné údaje.",
     blocks: [
@@ -207,6 +208,7 @@ function setup({ enabled = true, inactiveAtRead = null } = {}) {
   const bindings = {
     NOTION_ARTICLE_CONTENT_WRITEBACK_ENABLED: enabled ? "true" : "false",
     NOTION_ARTICLE_SYNC_ENABLED: "true", NOTION_API_TOKEN: "synthetic-token",
+    NOTION_ARTICLES_DATA_SOURCE_ID: "synthetic-articles",
   };
   const planner = {
     buildNotionEditorialPlan({ remoteBlocks }) {
@@ -249,6 +251,8 @@ async function loadWriter(h, overrides = {}, exportName = "writeBackDraftArticle
         ogTitle: "Old SEO", ogDescription: "", ogImageUrl: null, ogImageKey: null,
       }),
       articleSeoExplicitClears: () => new Set(),
+      // This baseline mock has no SEO field edits; specialized fixtures override it.
+      articleSeoSignedChangedFields: () => new Set(),
     },
     "./notion-article-seo-writeback": {
       articleSeoChangedFields: () => [],
@@ -482,11 +486,13 @@ test("regular Notion article sync retains draft fields maintained by the Admin e
     "@/lib/article-promo": { preserveArticlePromoBlocks: (_old, incoming) => incoming },
   }, "runNotionArticleSyncSweep");
   h.notion.properties["Názov"].title = rich("Upravený titul v Notione");
-  const result = await sweep({
-    database: h.db, bindings: { ...h.bindings, NOTION_ARTICLES_DATA_SOURCE_ID: "synthetic-articles" },
-  });
-  assert.equal(result.updated, 1);
-  assert.equal(written.title, "Upravený titul v Notione");
+  const args={database:h.db,bindings:{...h.bindings,NOTION_ARTICLES_DATA_SOURCE_ID:"synthetic-articles"}};
+  const scan=await sweep(args);
+  assert.equal(scan.updated,0);
+  assert.equal(written,undefined);
+  const result=await sweep({...args,targetPageId:h.notion.id,eventType:"page.properties_updated",changedPropertyIds:["Názov"]});
+  assert.equal(result.updated,1);
+  assert.equal(written.title,"Upravený titul v Notione");
   assert.equal(written.excerpt, local.excerpt);
   for (const [key, value] of Object.entries(untouched)) assert.deepEqual(written[key], value, key);
 });
@@ -532,7 +538,9 @@ test("retry recovers an exact already public Ready article without opt-in or res
   assert.equal((await run()).unchanged, 1);
   assert.equal(writes, 0);
   local = baseline;
-  assert.equal((await run()).updated, 1);
+  assert.equal((await run()).unchanged, 1);
+  assert.equal(writes, 0);
+  assert.equal((await sweep({database:h.db,bindings:{...h.bindings,NOTION_ARTICLES_DATA_SOURCE_ID:"synthetic-articles"},targetPageId:h.notion.id,eventType:"page.content_updated"})).updated,1);
   assert.equal(writes, 1);
   assert.equal(h.notion.properties.Stav.select.name, "Ready");
   assert.equal(h.notion.properties["Odoslať na Psipedia"].checkbox, false);
@@ -543,7 +551,7 @@ test("regular Notion article sync retains attribution for the published Admin ph
   h.notion.properties.Stav.select.name = "Publikované";
   h.notion.properties["Kredit fotografie"] = { rich_text: rich("Starý kredit v Notione") };
   h.notion.properties["Zdroj obrázka"].url = "https://example.test/old-photo-source";
-  h.notion.properties["Názov"].title = rich("Upravený titul v Notione");
+  h.notion.properties["Názov"] = { id: "title", type: "title", title: rich("Upravený titul v Notione") };
   const local = {
     ...h.article, status: "published", updatedBy: "notion-sync@psipedia.sk",
     category: "Výživa", portalSection: "starostlivost", portalSubpage: "vyziva",
@@ -563,11 +571,13 @@ test("regular Notion article sync retains attribution for the published Admin ph
     },
     "@/lib/article-promo": { preserveArticlePromoBlocks: (_old, incoming) => incoming },
   }, "runNotionArticleSyncSweep");
-  const result = await sweep({
-    database: h.db, bindings: { ...h.bindings, NOTION_ARTICLES_DATA_SOURCE_ID: "synthetic-articles" },
-  });
-  assert.equal(result.updated, 1);
-  assert.equal(written.title, "Upravený titul v Notione");
+  const args={database:h.db,bindings:{...h.bindings,NOTION_ARTICLES_DATA_SOURCE_ID:"synthetic-articles"}};
+  const scan=await sweep(args);
+  assert.equal(scan.updated,0);
+  assert.equal(written,undefined);
+  const result=await sweep({...args,targetPageId:h.notion.id,eventType:"page.properties_updated",changedPropertyIds:["title"]});
+  assert.equal(result.updated,1);
+  assert.equal(written.title,"Upravený titul v Notione");
   assert.equal(written.imageUrl, local.image);
   assert.equal(written.imageKey, local.imageKey);
   assert.equal(written.imageCredit, local.imageCredit);
@@ -764,7 +774,7 @@ test("metadata mutation by a Notion human blocks writeback before any PATCH", as
   h.notion.properties["Slug"] = { rich_text: rich("human-edited-slug") };
   const writer = await loadWriter(h);
   await assert.rejects(writer({ database: h.db, bindings: h.bindings, article: h.article }),
-    /NOTION_EDITORIAL_METADATA_CONFLICT/);
+    /NOTION_ARTICLE_IDENTITY_CONFLICT/);
   assert.equal(h.calls.filter(([verb]) => verb === "PATCH").length, 0);
   assert.equal(h.mapping.content_hash, "baseline-hash");
   assert.equal(h.journal.deleted, undefined);
@@ -812,7 +822,7 @@ test("failed final Notion acknowledgement retains journal and cannot claim SYNCE
     verb === "PATCH" && path.endsWith("/heading-a")).length, firstBlockPatchCount);
 });
 
-test("published article uses a signed Notion edit even after a newer Admin revision", async () => {
+test("published article defers Notion replay until the newer Admin revision is confirmed, then imports genuine edits", async () => {
   const h = setup();
   h.notion.parent = { type: "data_source_id", data_source_id: "synthetic-articles" };
   h.notion.properties["Odoslať na Psipedia"].checkbox = false;
@@ -849,7 +859,7 @@ test("published article uses a signed Notion edit even after a newer Admin revis
         assert.equal(guard.updatedAt, stored.updatedAt);
         if (compareAndSwapConflict) return null;
         writes++;
-        stored = { ...stored, ...data, image: data.imageUrl, updatedBy: local.updatedBy };
+        stored = { ...stored, ...data, image: data.imageUrl, updatedBy: "notion-sync@psipedia.sk" };
         return stored;
       },
     },
@@ -867,6 +877,10 @@ test("published article uses a signed Notion edit even after a newer Admin revis
   h.blocks[0].paragraph.rich_text = rich("Úvod opravený v Notione bez opätovného zverejnenia.");
   assert.equal((await send(undefined)).failed, 1);
   assert.equal(writes, 0);
+  assert.equal((await send("page.content_updated")).failed, 1);
+  assert.equal(writes, 0);
+  assert.equal(stored.intro,local.intro);
+  h.mapping.last_synced_at="2026-12-06T10:01:00Z";
   assert.equal((await send("page.content_updated")).updated, 1);
   assert.equal(stored.intro, "Úvod opravený v Notione bez opätovného zverejnenia.");
   assert.equal(stored.excerpt, local.excerpt);
@@ -902,6 +916,7 @@ test("published article uses a signed Notion edit even after a newer Admin revis
   stable();
 
   compareAndSwapConflict = true;
+  h.blocks[0].paragraph.rich_text=rich("Skutočná súbežná úprava počas kontroly revízie.");
   assert.equal((await send("page.content_updated")).failed, 1);
   assert.equal(writes, 4);
   compareAndSwapConflict = false;
