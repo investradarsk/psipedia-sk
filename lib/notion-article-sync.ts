@@ -1924,8 +1924,11 @@ export async function writeBackPublishedArticleToNotion(args: {
   const sameDate = typeof remoteDate === "string"
     && Number.isFinite(Date.parse(remoteDate))
     && Date.parse(remoteDate) === Date.parse(publishedAt);
+  const adminStatusProperty = propertyRecord(page, "Stav článku (Admin)");
+  const mirrorAdminStatus = staged && adminStatusProperty?.type === "select";
   const publishedMatches = notionState === "Publikované"
-    && remoteUrl === publicUrl && sameDate;
+    && remoteUrl === publicUrl && sameDate
+    && (!mirrorAdminStatus || selectProperty(page,"Stav článku (Admin)") === args.article.status);
 
   // Legacy editorial failures can leave a mapped, actually public article
   // stranded in Notion Ready with send off. Repair the publication mirror only:
@@ -1938,7 +1941,7 @@ export async function writeBackPublishedArticleToNotion(args: {
     && propertyRecord(page, "URL Psipedia")?.url === null && date === null;
   const publicationOnly = staged || legacyEditorialConflict;
 
-  if (notionState === "Publikované" && !publishedMatches) {
+  if (notionState === "Publikované" && !publishedMatches && !(articleEditorWritebackEnabled(args.bindings)&&exactOwnedIdentity)) {
     throw new ArticlePublicationFailure("NOTION_PUBLICATION_CONFLICT", "check_publication_approval",
       "publication_conflict", remoteUrl !== publicUrl ? "URL Psipedia" : "Dátum publikácie");
   }
@@ -1982,6 +1985,7 @@ export async function writeBackPublishedArticleToNotion(args: {
             "Stav": { select: { name: "Publikované" } },
             "Dátum publikácie": { date: { start: publishedAt } },
             "URL Psipedia": { url: publicUrl },
+            ...(mirrorAdminStatus ? { "Stav článku (Admin)": { select: { name: args.article.status } } } : {}),
             ...(publicationOnly ? {} : {
               "Sync stav": { select: { name: "Synchronizované" } },
               "Sync chyba": notionTextValue(""),
@@ -2000,6 +2004,7 @@ export async function writeBackPublishedArticleToNotion(args: {
         && richTextProperty(echoed, "Psipedia ID") !== String(args.article.id))
       || ((staged || legacyPublicationCatchup)&&(!articlePageOwned(args.bindings,echoed)||richTextProperty(echoed,"Psipedia ID")!==String(args.article.id)||richTextProperty(echoed,"Slug")!==args.article.slug))
       || selectProperty(echoed, "Stav") !== "Publikované"
+      || (mirrorAdminStatus && selectProperty(echoed,"Stav článku (Admin)") !== args.article.status)
       || urlProperty(echoed, "URL Psipedia") !== publicUrl
       || typeof echoedPublishedAt !== "string"
       || Date.parse(echoedPublishedAt) !== Date.parse(publishedAt)) {
