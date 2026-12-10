@@ -167,6 +167,40 @@ test('all 472 mapped fields round-trip as full profiles through canonical Admin 
   assert.deepEqual(failures,[]);assert.equal(passed.size,472);
  }finally{sqlite.exec('ROLLBACK TO v4_all; RELEASE v4_all');sqlite.close();}
 });
+test("legacy single-digit event hours do not block a full profile push", async () => {
+  const sqlite = localDatabase();
+  const db = port(sqlite);
+  sqlite.exec("SAVEPOINT v4_event_time");
+  try {
+    fixture(sqlite);
+    sqlite.prepare("UPDATE managed_events SET start_time=?, end_time=? WHERE id=?")
+      .run("6:00", "9:45", ID);
+    const fields = contract.filter(m => m.agenda === "events");
+    const { values } = await readProfileValues(db, "events", ID, fields);
+    const start = fields.find(m => m.adminFieldId === "events.startTime");
+    const end = fields.find(m => m.adminFieldId === "events.endTime");
+    const remote = Object.fromEntries(fields.map(m => [
+      m.notionPropertyId,
+      encodeNotion(m, m === start || m === end ? null : values[m.adminFieldId]),
+    ]));
+    const notionPort = {
+      readProperty: async (_page, m) => remote[m.notionPropertyId],
+      patchPage: async (_page, properties) => Object.assign(remote, properties),
+    };
+    const args = { fields, adminValues: values, page: { id: "fixture" }, port: notionPort };
+    assert.equal((await pushProfile(args)).written, fields.length);
+    assert.equal(notionToAdmin(start, remote[start.notionPropertyId]), "06:00");
+    assert.equal(notionToAdmin(end, remote[end.notionPropertyId]), "09:45");
+    assert.equal((await pushProfile(args)).written, 0);
+    assert.equal(notionToAdmin(start, { rich_text: [{ plain_text: "7:30" }] }), "07:30");
+    assert.throws(() => encodeNotion(start, "24:00"), /INVALID_TIME/);
+    assert.throws(() => encodeNotion(end, "9:60"), /INVALID_TIME/);
+  } finally {
+    sqlite.exec("ROLLBACK TO v4_event_time; RELEASE v4_event_time");
+    sqlite.close();
+  }
+});
+
 test('Directory focus follows the existing Admin projection and metadata writer, including explicit clears',async()=>{
  const sqlite=localDatabase(),db=port(sqlite);
  Object.assign(globalThis.__CLOUDFLARE_WORKERS_ENV__??={}, {DB:db,PII_ENCRYPTION_KEY:Buffer.alloc(32,1).toString('base64url'),PII_HASH_KEY:Buffer.alloc(32,2).toString('base64url')});
