@@ -2768,7 +2768,7 @@ export async function writeBackDraftArticleContentToNotion(args: {
       ? notionEditorialPropertyText(page.properties?.Perex,"rich_text")
       : fixtureGroups?.includes("excerpt") ? args.before?.excerpt : args.previousExcerpt;
     const writeExcerpt = previousExcerpt !== undefined &&
-      previousExcerpt !== article.excerpt && article.excerpt.length >= 20 &&
+      (recoverUnacknowledged || previousExcerpt !== article.excerpt) && article.excerpt.length >= 20 &&
       Object.hasOwn(page.properties ?? {}, "Perex");
     if (writeExcerpt) {
       const remote = notionEditorialPropertyText(page.properties?.Perex, "rich_text");
