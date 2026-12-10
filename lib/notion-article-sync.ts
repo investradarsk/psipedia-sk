@@ -2768,7 +2768,8 @@ export async function writeBackDraftArticleContentToNotion(args: {
       ? notionEditorialPropertyText(page.properties?.Perex,"rich_text")
       : fixtureGroups?.includes("excerpt") ? args.before?.excerpt : args.previousExcerpt;
     const writeExcerpt = previousExcerpt !== undefined &&
-      (recoverUnacknowledged || previousExcerpt !== article.excerpt) && article.excerpt.length >= 20 &&
+      (recoverUnacknowledged || previousExcerpt !== article.excerpt) &&
+      (!pilot || article.excerpt.length >= 20) &&
       Object.hasOwn(page.properties ?? {}, "Perex");
     if (writeExcerpt) {
       const remote = notionEditorialPropertyText(page.properties?.Perex, "rich_text");
@@ -3357,6 +3358,19 @@ export async function writeBackDraftArticleContentToNotion(args: {
  * blocks, not a second database model. The positional directive references
  * the native canonical block index; legacy heading anchors remain readable. */
 function manifestOwned(block:ArticleBlock){
+  // Native Notion cannot represent arbitrary editor layout/typography.
+  // Route the complete canonical block through the lossless manifest instead
+  // of refusing a valid Admin save or silently stripping its styling.
+  if("richText" in block&&block.richText){
+    if(block.type==="h2"||block.type==="h3")return true;
+    if(block.richText.content.some(node=>
+      ("textAlign" in node||"lineHeight" in node||"indent" in node)||
+      ("content" in node&&node.content.some(item=>item.type==="text"&&
+        item.marks?.some(mark=>!["bold","italic","underline","link"].includes(mark.type))))
+    ))return true;
+  }
+  if(block.type==="image"&&(block.widthPercent||block.alignment))return true;
+  if(block.type==="embed"&&block.title&&block.caption&&block.title!==block.caption)return true;
   // The existing manifest can preserve a whole canonical rich-text block
   // without flattening paragraphs, headings, alignment or an empty document.
   if(block.type==="text"&&((block.richText&&
