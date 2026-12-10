@@ -93,11 +93,15 @@ snapshot. Retry; never silently convert missing data into deletions.
 
 Owner-supplied read-only D1 exports: 493 articles, 453 paired, 40 without a pair (39 published and one QA draft). Notion view then contained 474 rows; no exact match for the 40 unpaired articles. Preserve existing IDs and public URLs; recover missing pages from full D1 data during cutover. The D1 export precedes creation of ID 2662 in Notion; repeat live inventory immediately before migration.
 
-Admin editor filters portal settings by articleEnabled and visible, includes built-in clanky and novinky, and excludes href subpages. Verified six editable sections: clanky, novinky, steniatka, starostlivost, aktivity, recenzie. Existing 36 Podsekcia labels exactly match the exported enabled subpages (6 news, 11 puppies, 6 care, 5 activities, 8 reviews). Removed unused disabled section options podujatia, adresar, pomoc-psom after scanning all 474 Notion rows; preserve backend historical values if found in D1. No article values edited.
+Admin editor filters portal settings by articleEnabled and visible, includes built-in clanky and novinky, and excludes href subpages. Verified six editable sections: clanky, novinky, steniatka, starostlivost, aktivity, recenzie. Existing 36 Podsekcia labels exactly match the exported enabled subpages (6 news, 11 puppies, 6 care, 5 activities, 8 reviews). Removed unused disabled section options adresar and pomoc-psom; restored podujatia after the subsequent D1 metadata export proved two existing published articles (2162 and 2171) use it. It is a historical value, not a new-article choice. Preserve existing placement and URL. No article values edited.
 
 Authors: ID 1 Redakcia Psipedia, ID 2 Martin; both active. Added Autor článku (Admin) select with these exact labels; map to numeric IDs, retaining legacy fields until cutover. Topics: ID 1 Zuby, ID 2 nosework; both active. Existing Notion topic field was empty on all 474 rows; removed unused TEST option and added nosework. Schema now 66 properties.
 
 A scheduled article with published_at <= now is publicly visible by existing article-store queries. Preserve raw status and exact timestamp while representing effective visibility separately. Do not turn past scheduled articles into drafts.
+
+## Latest owner-provided D1 metadata inventory
+
+494 rows: draft 309, scheduled 101, published 84. Categories: Život so psom 272, Zdravie 93, Výcvik 90, Výživa 24, Plemená 15. All author labels map to the two active profiles: Redakcia Psipedia 448, Martin 46; raw author_profile_id is null for 40 historical articles and must not silently be replaced. All six news values are valid; 98 news articles, 396 null news values. 144 raw portal_subpage values are null and must remain null until an explicit edit. Latest metadata has one more article (2662) than the prior mapping export, and 2661 changed draft to published between exports. Treat exports as point-in-time evidence, refresh before writes. Do not populate hundreds of live Notion pages while the old article writer is active: even a new property mutation can emit a page event and cause legacy import. Bulk seed canonical fields in step 5 after replacing/pausing legacy article writers, matching stable page/article pairs. No per-field comparison in normal sync.
 
 ## Body representation and migration
 
