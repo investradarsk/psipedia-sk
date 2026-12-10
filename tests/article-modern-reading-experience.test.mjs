@@ -169,7 +169,7 @@ test("automatic related candidates are no longer injected into the article body"
   );
   assert.match(
     detail,
-    /<ArticleBlocks blocks=\{contentBlocks\} promoUtcDay=\{discovery\.utcDay\} \/>/,
+    /<ArticleBlocks blocks=\{contentBlocks\} promoUtcDay=\{discovery\.utcDay\} groupedPhotos relatedImages=\{magazine\.relatedImages\} \/>/,
   );
   assert.match(detail, /!magazine\.manualRelatedResolved && magazine\.midRelated/);
   assert.match(blocks, /block\.type === "related"/);
@@ -183,7 +183,7 @@ test("editor-authored related blocks stay in body flow while sources remain at t
   );
   const body = indexOfOrFail(
     detail,
-    "<ArticleBlocks blocks={contentBlocks} promoUtcDay={discovery.utcDay} />",
+    "<ArticleBlocks blocks={contentBlocks} promoUtcDay={discovery.utcDay} groupedPhotos relatedImages={magazine.relatedImages} />",
     "article body blocks are missing",
   );
   const sources = indexOfOrFail(
