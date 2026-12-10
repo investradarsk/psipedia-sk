@@ -576,3 +576,24 @@ test("list markdown that cannot safely become a native hyperlink is kept verbati
   assert.ok(rich.every(n=>!n.text.link));
   verifyArticleFirstCopyBody(expected,actual);
 });
+
+
+test("Admin-only formatting and photo layout use the lossless manifest instead of blocking native writeback",async()=>{
+  const sync=await readFile(new URL("../lib/notion-article-sync.ts",import.meta.url),"utf8");
+  const helpers=sync.slice(sync.indexOf("function manifestOwned("),sync.indexOf("function manifestCodeText("))+
+    sync.slice(sync.indexOf("function manifestComparable("),sync.indexOf("function manifestRichText("));
+  const compiled=ts.transpileModule(helpers+"\nexport { stagedNativeArticleProjection,manifestLayout };",{
+    compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}
+  }).outputText;
+  const {stagedNativeArticleProjection,manifestLayout}=await import(asUrl(compiled));
+  const a=article();
+  const specials=[
+    {id:"styled",type:"text",content:"Farebný odsek",richText:{version:2,type:"doc",content:[{type:"paragraph",textAlign:"center",content:[{type:"text",text:"Farebný odsek",marks:[{type:"color",color:"#123456"},{type:"fontSize",value:20}]}]}]}},
+    {id:"heading",type:"h2",text:"Nadpis",richText:{version:2,type:"doc",content:[{type:"heading",level:2,content:[{type:"text",text:"Nadpis",marks:[{type:"bold"}]}]}]}},
+    {id:"photo",type:"image",url:"/media/photo.jpg",alt:"ALT",caption:"Popis",widthPercent:50,alignment:"center"},
+    {id:"video",type:"embed",url:"https://example.org/video",title:"Video",caption:"Popis videa"}
+  ];
+  a.blocks.push(...specials);
+  assert.deepEqual(stagedNativeArticleProjection(a).blocks,a.blocks.slice(0,2));
+  assert.deepEqual(manifestLayout(a.blocks),specials.map(({id,...content})=>({...content,beforeBlockIndex:2})));
+});
