@@ -24,6 +24,8 @@ export default async function CompareBreedsPage({ searchParams }: Props) {
   return (
     <main id="obsah" className={styles.comparisonPage}>
       <UniversalPageHero
+        variant="task"
+        showSearch={false}
         eyebrow="Porovnávač plemien"
         title="Porovnaj dve plemená psov"
         intro="Porovnaj veľkosť, energiu, povahu a potreby plemien na jednom mieste."
