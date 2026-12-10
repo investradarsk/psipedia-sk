@@ -133,8 +133,8 @@ export function projectAdminShadowBody(article: Row): VerifiedEditorialBody | un
 export function projectNotionShadowBody(input: {
   blocks: readonly unknown[];
   complete: boolean;
-  // A Notion check mark is editor-only for the importer; never opt into
-  // this projection when the caller can rewrite the provider blocks.
+  // A Notion check mark is editor-only for the importer. A writeback
+  // caller may opt in only if it preserves native checklist blocks unchanged.
   includeChecklistText?: boolean;
 }): VerifiedEditorialBody | undefined {
   if (input.complete !== true || input.blocks.length === 0) return;

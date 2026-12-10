@@ -2348,7 +2348,6 @@ export async function writeBackDraftArticleContentToNotion(args: {
   const readAdminOg = (local: ManagedArticle) => ogFixture && ogBucket
     ? ogFixture.readAdminArticleOgPointer({ ogImageUrl: local.seo?.ogImage ?? null, ogImageKey: local.ogImageKey }, ogBucket)
     : undefined;
-  const unchangedChecklistBody = configuredDraftPilot && !!args.before && !articleEditorialScope(args.before, article, true).body;
   const pilotGroups: PilotGroup[] = ["body", "seoTitle", "hero"];
   if (pilot && args.before) {
     if (sourceFixture) pilotGroups.push("sources");
@@ -2439,7 +2438,7 @@ export async function writeBackDraftArticleContentToNotion(args: {
     const [notion, admin] = await Promise.all([
       pilotProjection.digestArticleEditorialValues({
         ...pilotProjection.projectNotionArticleEditorialValues(remote.properties ?? {},
-          { body: pilot.projectNotionShadowBody({ blocks:prose, complete: true, includeChecklistText: unchangedChecklistBody }),
+          { body: pilot.projectNotionShadowBody({ blocks:prose, complete: true, includeChecklistText: configuredDraftPilot }),
             hero: notionHero, ogImage: notionOg }),
         ...(notionSources?{sources:notionSources.values}:{}),
         ...(notionDisplay && displayIdentity ? {heroDisplay:displayFixture!.bindEditorialDisplayToImage(notionDisplay,displayIdentity)} : {}),
@@ -2773,7 +2772,7 @@ export async function writeBackDraftArticleContentToNotion(args: {
     const bodyProjection=scope?.body?stagedNativeArticleProjection(editorProjection):editorProjection;
     const manifestPlan=!pilot&&scope?.body?planStagedArticleManifest(args.before!,article,remoteBlocks,current.blocks??[],new Set(decodeArticleSeoReceipt(mapping.content_hash).promoIds??[]),staged):undefined;
     const build=(body:boolean)=>buildNotionEditorialPlan({
-      article: bodyProjection,
+      article: bodyProjection, preserveUnchangedChecklist: configuredDraftPilot,
       ...(scope?{scope:{...scope,body},allowNonDraft:true}:{}), remoteBlocks: selected as RemoteArticleBlock[],
       pageProperties: page.properties ?? {}, siteUrl: SITE_URL,
       perex: writeExcerpt ? article.excerpt : undefined,
@@ -3163,7 +3162,7 @@ export async function writeBackDraftArticleContentToNotion(args: {
   if(plan.manifestCreate&&!plan.manifestCreate.ids)throw Error("NOTION_ARTICLE_MANIFEST_VERIFICATION_FAILED");
   const verifiedProjection=plan.scope?.body&&!plan.structure?stagedNativeArticleProjection(editorProjection):editorProjection;
   const verified = buildNotionEditorialPlan({
-    article: verifiedProjection, ...(plan.scope?{scope:{...plan.scope,body:plan.structure?false:plan.scope.body},allowNonDraft:staged}:{}), remoteBlocks: selectNotionArticleBodyBlocks(verifiedBlocks,hasCompletePublicPhotoCredit(editorProjection.imageCredit,editorProjection.imageCreditUrl)) as RemoteArticleBlock[],
+    article: verifiedProjection, preserveUnchangedChecklist: configuredDraftPilot, ...(plan.scope?{scope:{...plan.scope,body:plan.structure?false:plan.scope.body},allowNonDraft:staged}:{}), remoteBlocks: selectNotionArticleBodyBlocks(verifiedBlocks,hasCompletePublicPhotoCredit(editorProjection.imageCredit,editorProjection.imageCreditUrl)) as RemoteArticleBlock[],
     pageProperties: verifiedPage.properties ?? {}, siteUrl: SITE_URL,
     seoFields: takePilotSeo(plan.fixtureGroups),
     perex: plan.propertyAfter.Perex,

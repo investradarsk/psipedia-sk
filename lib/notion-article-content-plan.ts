@@ -166,7 +166,8 @@ function shape(block: RemoteArticleBlock): RecordValue {
   }
   if (block.type === "table") return { type: "table", rows: block.children ?? null, width: body.table_width };
   return { type: block.type, rich_text: remoteRichText(body.rich_text ?? []),
-    ...(block.type === "callout" ? { icon: object(body.icon).emoji ?? "" } : {}) };
+    ...(block.type === "callout" ? { icon: object(body.icon).emoji ?? "" } : {}),
+    ...(block.type === "to_do" ? { checked: body.checked, color: body.color ?? "default" } : {}) };
 }
 function targetBlocks(article: EditorialArticle, siteUrl: string) {
   const all: RecordValue[] = [];
@@ -400,6 +401,7 @@ export function buildNotionEditorialPlan(args: {
   /** The article SEO field-delta writer owns these properties on normal saves. */
   seoFields?: readonly ArticleNotionSeoKey[];
   allowNonDraft?:boolean;
+  preserveUnchangedChecklist?: boolean;
   scope?:{properties:string[];body:boolean};
 }): NotionEditorialPlan {
   const { article, remoteBlocks, pageProperties } = args;
@@ -413,6 +415,14 @@ export function buildNotionEditorialPlan(args: {
     const before = shape(block);
     blockSnapshots.push({ id: block.id, type: block.type, before: JSON.stringify(before) });
     const after = desired[i];
+    if (args.preserveUnchangedChecklist && before.type === "to_do" && after.type === "bulleted_list_item") {
+      // Admin sees checklist text as a list. A same-position, identical item
+      // is read-only here: its native type, ID and checked state stay in Notion.
+      if (typeof before.checked !== "boolean" || before.color !== "default" ||
+          JSON.stringify(before.rich_text) !== JSON.stringify(after.rich_text))
+        fail("UNSUPPORTED_CHECKLIST_CHANGE");
+      continue;
+    }
     if (before.type !== after.type) fail("UNSUPPORTED_BLOCK_REORDER_OR_TYPE");
     if (after.type === "table") {
       // Table row updates require separate child operations, and must not be
