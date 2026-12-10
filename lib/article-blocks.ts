@@ -7,6 +7,12 @@ import {
   type EditorialRichTextDocument,
   type EditorialRichTextInline,
 } from "@/lib/editorial-content";
+
+export {
+  cleanBulletListItems,
+  cleanNumberedListItems,
+  stripBulletListMarker,
+} from "@/lib/editorial-content";
 import { normalizeEditorialExternalVideo, type EditorialVideoProvider } from "@/lib/editorial-video";
 import {
   getArticlePromoTarget,
@@ -340,39 +346,6 @@ export function articleBlockPlainText(blocks: ArticleBlock[]) {
     if (block.type === "gallery") return block.images.flatMap((image) => [image.alt, image.caption ?? "", image.credit ?? ""]);
     return [];
   }).join(" ").replace(/[\[\]_*`]/g, " ");
-}
-
-const BULLET_MARKER_PATTERN = /^\s*[-*•]\s+(?=\S)/u;
-const NUMBERED_MARKER_PATTERN = /^(\d+)[.)]\s+(?=\S)/u;
-
-/**
- * Stored list items sometimes carry their own marker (imported from Notion):
- * bullet items start with "- ", "* " or "• ", numbered items with "1. ", "2. ".
- * The renderer already draws the marker, so strip the stored one at render
- * time. The stored data in D1 is never modified here.
- */
-export function stripBulletListMarker(item: string): string {
-  return item.replace(BULLET_MARKER_PATTERN, "").trim();
-}
-
-export function cleanBulletListItems(items: string[]): string[] {
-  return items.map(stripBulletListMarker);
-}
-
-/**
- * Strip a stored "N. " / "N) " prefix only when N is the running expected
- * number (starting at 1). Items without a prefix do not change the expected
- * number, so interleaved "1. …", "…" , "2. …" data is repaired in order,
- * while legitimate numbers (e.g. "2. svetová vojna" as the first item) stay.
- */
-export function cleanNumberedListItems(items: string[]): string[] {
-  let expected = 1;
-  return items.map((item) => {
-    const match = item.match(NUMBERED_MARKER_PATTERN);
-    if (!match || Number(match[1]) !== expected) return item;
-    expected += 1;
-    return item.slice(match[0].length).trim();
-  });
 }
 
 export type ArticleFaqItem = { question: string; answer: string };
