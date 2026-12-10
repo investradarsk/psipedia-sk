@@ -107,6 +107,8 @@ jobs:
       - name: "Contract 5: node --experimental-strip-types --test tests/notion-article-content-writeback.test.mjs ..."
         if: steps.scope.outputs.notion_article_sync_ci == 'true'
         run: "node --experimental-strip-types --test tests/notion-article-content-writeback.test.mjs tests/notion-article-editorial-retry.test.mjs"
+      - name: "Full snapshot: 45 fields, body and queue"
+        run: "node --experimental-strip-types --test tests/article-full-snapshot.test.mjs tests/notion-article-full-snapshot-properties.test.mjs tests/notion-article-full-snapshot-body.test.mjs tests/article-full-snapshot-queue.test.mjs"
       - name: "Contract 6: npm run lint"
         if: steps.scope.outputs.notion_article_sync_ci == 'true' || steps.scope.outputs.canonical_admin_ci == 'true'
         run: "npm run lint"
