@@ -18,8 +18,8 @@ Do not enable the new writer until schema and data migration are verified.
 - Read-only audit: 474 rows, 452 non-empty Psipedia IDs (not proof of mapping).
   Legacy Stav: Ready 214, Publikované 127, Draft 126, Archív 7.
   Do not infer publication dates/status from these legacy labels.
-- Three additive Notion properties created and read back, schema now 64:
-  Stav článku (Admin), Kategória článku (Admin), Úvod článku.
+- Four additive Notion properties created, schema now 65:
+  Stav článku (Admin), Kategória článku (Admin), Úvod článku, Typ novinky (Admin).
   No article values modified. Old properties remain operative for existing sync.
 
 ## Canonical mapping proposal (all 45 API input keys)
@@ -32,7 +32,7 @@ Do not enable the new writer until schema and data migration are verified.
 | category | Kategória článku (Admin), exact 5 options |
 | portalSection | Sekcia portálu, exact 9 stable slugs |
 | portalSubpage | Oblasť portálu (existing text, canonical subpage slug); Podsekcia legacy label until migrated |
-| newsCategory | Typ novinky (stable slug); convert to matching select only at coordinated cutover |
+| newsCategory | Typ novinky (Admin), exact six stable slug options; legacy text Typ novinky stays during cutover |
 | status | Stav článku (Admin): draft, scheduled, published |
 | accent | Derived forest, not user-editable |
 | author | Redakčný autor |
@@ -123,6 +123,11 @@ Keep original page content and legacy fields until backed up and migrated.
    photo replacement, state changes, rapid edits, duplicate delivery, missed
    events, partial failure and retry. Record actual production readback before
    broad activation.
+
+The legacy Typ novinky column contains 469 empty values, 4 Slovensko and 1 Svet; these are not the Admin categories and must not be used to infer them.
+
+Read-only D1 inventory export: `scripts/article-full-snapshot-inventory.mjs`.
+Run from an authorized checkout with `node scripts/article-full-snapshot-inventory.mjs --remote --out /private/path/article-inventory.json`. It reads articles, mapping, topics, author profiles, section settings and relation assignments using fixed SELECTs; the output stays outside the repo. Live credentials/execution were unavailable in this chat; do not treat the export as completed or as a consistent transactional snapshot across tables. Reconcile under a paused article writer before migration.
 
 Status: additive schema preparation verified; no runtime activation, article edits,
 D1 inventory verification, migration, or synchronization tests performed in this step.
