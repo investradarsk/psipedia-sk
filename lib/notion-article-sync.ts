@@ -2237,14 +2237,25 @@ export async function writeBackDraftArticleContentToNotion(args: {
   before?: ManagedArticle;
   /** Explicit protected draft pilot, passed only for one configured Admin draft or test. */
   editorialFixturePair?: string;
+  /** Internal mapped article path. Never changes publication state. */
+  mappedEditorial?: true;
 }): Promise<{ linked: boolean; updated: boolean; reason?: string }> {
   if (!flagEnabled(args.bindings.NOTION_ARTICLE_CONTENT_WRITEBACK_ENABLED)) {
     return { linked: false, updated: false, reason: "disabled" };
   }
   const article = args.article;
+  const mappedEditorial = args.mappedEditorial === true;
+  if (mappedEditorial && (args.editorialFixturePair || args.bindings.NOTION_ARTICLE_EDITORIAL_SHADOW_PAIR ||
+      !args.before || args.before.id !== article.id || args.before.slug !== article.slug ||
+      args.before.status !== article.status || args.before.publishedAt !== article.publishedAt ||
+      (article.status === "draft" ? article.publishedAt !== null :
+        (article.status !== "scheduled" && article.status !== "published") ||
+        !article.publishedAt || !Number.isFinite(Date.parse(article.publishedAt))))) {
+    throw Error("NOTION_ARTICLE_MAPPED_LIFECYCLE_UNVERIFIED");
+  }
   const staged=args.bindings.NOTION_PROFILE_AUTHORITY_MODE==="validated-text";
   if (article.status !== "draft") {
-    if(!articleEditorialWritebackEligible(args.bindings,article.status))return {linked:false,updated:false,reason:"not-editable"};
+    if(!mappedEditorial&&!articleEditorialWritebackEligible(args.bindings,article.status))return {linked:false,updated:false,reason:"not-editable"};
   }
   if ((args.bindings.NOTION_MIGRATION_PAUSED ?? "false") !== "false" || !flagEnabled(args.bindings.NOTION_ARTICLE_SYNC_ENABLED)) {
     return { linked: false, updated: false, reason: "import-disabled" };
@@ -2261,10 +2272,14 @@ export async function writeBackDraftArticleContentToNotion(args: {
   if (configuredDraftPilot && (args.bindings.NOTION_ARTICLE_EDITORIAL_SHADOW_PAIR ||
       article.status !== "draft" || article.publishedAt !== null || args.before?.status !== "draft"))
     throw Error("NOTION_ARTICLE_EDITORIAL_PILOT_UNSAFE");
+  const pairedEditorial = configuredDraftPilot || mappedEditorial;
+  const editorialPairText = mappedEditorial ? article.id + ":" + mapping.notion_page_id : args.editorialFixturePair;
   const approveEditorialPage = (page: NotionPage) => configuredDraftPilot
     ? isUnapprovedNotionPilotDraft(page)
-    : articleEditorialPageApproved(args.bindings, article.status, page);
-  const pilot = args.editorialFixturePair !== undefined ? await import("@/lib/article-editorial-shadow-media") : null;
+    : mappedEditorial
+      ? ["Draft", "Ready", "Publikované", "Na kontrolu"].includes(selectProperty(page, "Stav") ?? "")
+      : articleEditorialPageApproved(args.bindings, article.status, page);
+  const pilot = editorialPairText !== undefined ? await import("@/lib/article-editorial-shadow-media") : null;
   const importedHero = pilot ? await import("@/lib/article-editorial-imported-hero") : null;
   const pilotProjection = pilot ? await import("@/lib/article-editorial-projection") : null;
   const pilotPlanner = pilot ? await import("@/lib/article-editorial-sync-plan") : null;
@@ -2287,7 +2302,7 @@ export async function writeBackDraftArticleContentToNotion(args: {
   type TopicWitness = import("@/lib/article-editorial-fixture-topic-witness").EditorialTopicWitness;
   const sourceFixture = pilot && args.before && JSON.stringify(args.before.sources)!==JSON.stringify(article.sources)
     ? await import("./article-editorial-fixture-sources.ts") : null;
-  const pilotSourceBody = configuredDraftPilot
+  const pilotSourceBody = pairedEditorial
     ? await import("./article-editorial-fixture-sources.ts") : null;
   function withoutPilotSources(blocks: NotionBlock[]) {
     if (!pilotSourceBody?.hasNotionEditorialPublicSourceHeading(blocks)) return blocks;
@@ -2302,8 +2317,8 @@ export async function writeBackDraftArticleContentToNotion(args: {
     if(!sourceFixture || sourceFixture.hasArticleSourceSection(local.blocks)) return;
     if(local.updatedAt!==article.updatedAt) return sourceFixture.exactEditorialPublicSources(local.sources);
     const raw=await args.database.prepare(`
-      SELECT sources_json FROM managed_articles WHERE id=? AND updated_at=? AND status='draft' AND published_at IS NULL
-    `).bind(local.id,local.updatedAt).first<{sources_json:string}>();
+      SELECT sources_json FROM managed_articles WHERE id=? AND updated_at=? AND status=? AND published_at IS ?
+    `).bind(local.id,local.updatedAt, mappedEditorial ? article.status : "draft", mappedEditorial ? article.publishedAt : null).first<{sources_json:string}>();
     return sourceFixture.readStoredEditorialPublicSources(raw?.sources_json);
   }
   const displayFixture = pilot && args.before &&
@@ -2323,8 +2338,8 @@ export async function writeBackDraftArticleContentToNotion(args: {
     if (local.updatedAt === article.updatedAt) {
       const row=await args.database.prepare(`
         SELECT thumbnail_display_json AS thumbnail, detail_display_json AS detail
-        FROM managed_articles WHERE id=? AND updated_at=? AND status='draft' AND published_at IS NULL
-      `).bind(local.id,local.updatedAt).first<{thumbnail:unknown;detail:unknown}>();
+        FROM managed_articles WHERE id=? AND updated_at=? AND status=? AND published_at IS ?
+      `).bind(local.id,local.updatedAt, mappedEditorial ? article.status : "draft", mappedEditorial ? article.publishedAt : null).first<{thumbnail:unknown;detail:unknown}>();
       return row && displayFixture.readStoredEditorialDisplay(row);
     }
     const thumbnail=displayFixture.exactEditorialDisplay(local.thumbnailImageDisplay,"thumbnail");
@@ -2387,11 +2402,16 @@ export async function writeBackDraftArticleContentToNotion(args: {
   }
   const baseReceipt = pilot ? decodeArticleSeoReceipt(mapping.content_hash) : undefined;
   function assertPilotPage(value: NotionPage, local = article) {
-    if (pilotPair && ((configuredDraftPilot && !isUnapprovedNotionPilotDraft(value)) ||
-      !pilotPair.matchesArticleEditorialShadowPair({
-        pair: pilotPair.parseArticleEditorialShadowPair(args.editorialFixturePair),
-        dataSourceId: args.bindings.NOTION_ARTICLES_DATA_SOURCE_ID, mapping, article: local, page: value,
-      }))) throw Error("NOTION_ARTICLE_FIXTURE_PAIR_MISMATCH");
+    if (!pilotPair) return;
+    const identity = {
+      pair: pilotPair.parseArticleEditorialShadowPair(editorialPairText),
+      dataSourceId: args.bindings.NOTION_ARTICLES_DATA_SOURCE_ID, mapping, article: local, page: value,
+    };
+    if ((configuredDraftPilot && !isUnapprovedNotionPilotDraft(value)) ||
+      (mappedEditorial ? !pilotPair.resolveMappedArticleEditorialPair(identity)
+        : !pilotPair.matchesArticleEditorialShadowPair(identity))) {
+      throw Error("NOTION_ARTICLE_FIXTURE_PAIR_MISMATCH");
+    }
   }
   async function proveFixtureTopics(page: NotionPage, local: ManagedArticle, previous?: TopicWitness): Promise<TopicWitness> {
     assertPilotPage(page, local);
@@ -2445,11 +2465,11 @@ export async function writeBackDraftArticleContentToNotion(args: {
     const notionSources=sourceFixture?.readNotionEditorialPublicSources(blocks);
     const adminSources=await readAdminSources(local);
     const excluded=notionSources?new Set([notionSources.headingId,...notionSources.ids]):null;
-    const prose=configuredDraftPilot ? withoutPilotSources(blocks) : excluded?blocks.filter(block=>!excluded.has(block.id)):blocks;
+    const prose=pairedEditorial ? withoutPilotSources(blocks) : excluded?blocks.filter(block=>!excluded.has(block.id)):blocks;
     const [notion, admin] = await Promise.all([
       pilotProjection.digestArticleEditorialValues({
         ...pilotProjection.projectNotionArticleEditorialValues(remote.properties ?? {},
-          { body: pilot.projectNotionShadowBody({ blocks:prose, complete: true, includeChecklistText: configuredDraftPilot }),
+          { body: pilot.projectNotionShadowBody({ blocks:prose, complete: true, includeChecklistText: pairedEditorial }),
             hero: notionHero, ogImage: notionOg }),
         ...(notionSources?{sources:notionSources.values}:{}),
         ...(notionDisplay && displayIdentity ? {heroDisplay:displayFixture!.bindEditorialDisplayToImage(notionDisplay,displayIdentity)} : {}),
@@ -2487,7 +2507,7 @@ export async function writeBackDraftArticleContentToNotion(args: {
         "SELECT status, updated_at FROM managed_articles WHERE id = ? LIMIT 1",
     ).bind(article.id).first<{ status: string; updated_at: string; published_at?: string | null }>();
     if (!current || current.status !== article.status || current.updated_at !== article.updatedAt ||
-        (pilot && current.published_at !== null)) {
+        (pilot && current.published_at !== (mappedEditorial ? article.publishedAt : null))) {
       throw new Error("ADMIN_ARTICLE_REVISION_CONFLICT");
     }
   }
@@ -2590,6 +2610,7 @@ export async function writeBackDraftArticleContentToNotion(args: {
   const protectedPropertyNames = [
     "Psipedia ID", "Slug", "Kategória", "Typ obsahu",
     "Stav", "Odoslať na Psipedia", "Titulný obrázok",
+    ...(mappedEditorial ? ["Dátum publikácie", "URL Psipedia"] : []),
   ];
   const pageGuard = (value: NotionPage) => JSON.stringify(
     protectedPropertyNames.filter(name=>name!=="Titulný obrázok"||!plan?.scope?.properties.includes(name)).map((name) => [name, value.properties?.[name] ?? null]),
@@ -2664,7 +2685,7 @@ export async function writeBackDraftArticleContentToNotion(args: {
     // rewriting the legacy whole-page hash. The same targeted writeback uses
     // the exact agreed groups and live preimages below; the rest of the page
     // stays under the unchanged-property and block-snapshot guards.
-    if (!configuredDraftPilot && decodeArticleSeoReceipt(mapping.content_hash).hash !== currentContentHash && !restoredPreimage) {
+    if (!pairedEditorial && decodeArticleSeoReceipt(mapping.content_hash).hash !== currentContentHash && !restoredPreimage) {
       throw new Error("NOTION_EDITORIAL_REMOTE_CONFLICT");
     }
     let fixtureGroups: PilotGroup[] | undefined;
@@ -2787,7 +2808,7 @@ export async function writeBackDraftArticleContentToNotion(args: {
     const bodyProjection=scope?.body?stagedNativeArticleProjection(editorProjection):editorProjection;
     const manifestPlan=!pilot&&scope?.body?planStagedArticleManifest(args.before!,article,remoteBlocks,current.blocks??[],new Set(decodeArticleSeoReceipt(mapping.content_hash).promoIds??[]),staged):undefined;
     const build=(body:boolean)=>buildNotionEditorialPlan({
-      article: bodyProjection, preserveUnchangedChecklist: configuredDraftPilot,
+      article: bodyProjection, preserveUnchangedChecklist: pairedEditorial,
       ...(scope?{scope:{...scope,body},allowNonDraft:true}:{}), remoteBlocks: selected as RemoteArticleBlock[],
       pageProperties: page.properties ?? {}, siteUrl: SITE_URL,
       perex: writeExcerpt ? article.excerpt : undefined,
@@ -2804,7 +2825,7 @@ export async function writeBackDraftArticleContentToNotion(args: {
       if (fixtureGroups.includes("sources")) {
         const desired=await readAdminSources(article);
         const sourcePlan=sourceFixture && desired && sourceFixture.planFixtureSourceBlocks(remoteBlocks,desired,notionEditorialBlockShape);
-        if (scope?.body && (!configuredDraftPilot || !sourcePlan))
+        if (scope?.body && (!pairedEditorial || !sourcePlan))
           throw Error("NOTION_ARTICLE_FIXTURE_SOURCES_STRUCTURE_UNSUPPORTED");
         if (sourcePlan) {
           plan.fixtureSourceIds=sourcePlan.scope;
@@ -3182,7 +3203,7 @@ export async function writeBackDraftArticleContentToNotion(args: {
   if(plan.manifestCreate&&!plan.manifestCreate.ids)throw Error("NOTION_ARTICLE_MANIFEST_VERIFICATION_FAILED");
   const verifiedProjection=plan.scope?.body&&!plan.structure?stagedNativeArticleProjection(editorProjection):editorProjection;
   const verified = buildNotionEditorialPlan({
-    article: verifiedProjection, preserveUnchangedChecklist: configuredDraftPilot, ...(plan.scope?{scope:{...plan.scope,body:plan.structure?false:plan.scope.body},allowNonDraft:staged}:{}), remoteBlocks: selectNotionArticleBodyBlocks(withoutPilotSources(verifiedBlocks),hasCompletePublicPhotoCredit(editorProjection.imageCredit,editorProjection.imageCreditUrl)) as RemoteArticleBlock[],
+    article: verifiedProjection, preserveUnchangedChecklist: pairedEditorial, ...(plan.scope?{scope:{...plan.scope,body:plan.structure?false:plan.scope.body},allowNonDraft:staged||mappedEditorial}:{}), remoteBlocks: selectNotionArticleBodyBlocks(withoutPilotSources(verifiedBlocks),hasCompletePublicPhotoCredit(editorProjection.imageCredit,editorProjection.imageCreditUrl)) as RemoteArticleBlock[],
     pageProperties: verifiedPage.properties ?? {}, siteUrl: SITE_URL,
     seoFields: takePilotSeo(plan.fixtureGroups),
     perex: plan.propertyAfter.Perex,
@@ -3244,7 +3265,7 @@ export async function writeBackDraftArticleContentToNotion(args: {
   const dbUpdate = await args.database.prepare(
     "UPDATE article_notion_sync SET content_hash = ?, notion_last_edited_time = ?, last_synced_at = ?, " +
     "updated_at = ? WHERE notion_page_id = ? AND article_id = ? AND content_hash IN (?, ?)" +
-    (pilot ? " AND EXISTS (SELECT 1 FROM managed_articles WHERE id = ? AND status = 'draft' AND published_at IS NULL AND updated_at = ?)" +
+    (pilot ? " AND EXISTS (SELECT 1 FROM managed_articles WHERE id = ? AND status = ? AND published_at IS ? AND updated_at = ?)" +
       " AND EXISTS (SELECT 1 FROM article_notion_editorial_outbox WHERE notion_page_id = ? AND article_id = ? AND article_updated_at = ? AND base_content_hash = ? AND operations_json = ? AND lease_owner = ? AND lease_until > ?)" : "") +
     (plan.fixtureTopics && topicFixture ? " AND (" + topicFixture.editorialTopicAssignmentQuery + ") = ?" : ""),
   ).bind(finalReceipt,
@@ -3252,7 +3273,7 @@ export async function writeBackDraftArticleContentToNotion(args: {
     new Date().toISOString(), page.id, article.id,
     journal!.base_content_hash, pilot ? mapping.content_hash :
       encodeArticleSeoReceipt(finalHash, verifiedPage,promoReceipt,topicReceipt,priorReceipt.agreedEditorial),
-    ...(pilot ? [article.id,article.updatedAt,page.id,article.id,article.updatedAt,journal!.base_content_hash,journal!.operations_json,leaseOwner,new Date().toISOString()] : []),
+    ...(pilot ? [article.id,mappedEditorial ? article.status : "draft",mappedEditorial ? article.publishedAt : null,article.updatedAt,page.id,article.id,article.updatedAt,journal!.base_content_hash,journal!.operations_json,leaseOwner,new Date().toISOString()] : []),
     ...(plan.fixtureTopics && topicFixture ? [article.id, plan.fixtureTopics.admin] : [])).run();
   if (dbUpdate.meta?.changes !== 1) throw new Error("NOTION_EDITORIAL_MAPPING_CONFLICT");
   if (pilot) fixtureCommittedHash = finalReceipt;
