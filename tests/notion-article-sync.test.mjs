@@ -238,7 +238,7 @@ test("Changed Notion content can overwrite previous Admin revisions but not conc
   assert.match(articleStoreSource, /WHERE id = \?/);
   assert.match(articleStoreSource, /AND \(\? IS NULL OR updated_at = \?\)/);
   assert.match(articleStoreSource, /AND \(\? IS NULL OR status = \?\)/);
-  assert.match(articleStoreSource, /const \[articleResult\] = await database\.batch\(\[articleStatement\]\)/);
+  assert.match(articleStoreSource, /await database\.batch\(\[articleStatement, \.\.\.fullSnapshotRelations\]\)/);
   assert.match(articleStoreSource, /if \(!result && schedulingPrecondition\) throw new ArticleUpdateConflictError\(\)/);
   assert.match(articleStoreSource, /AND \(\? IS NULL OR updated_at = \?\)/);
   assert.match(articleStoreSource, /AND \(\? IS NULL OR status = \?\)/);
