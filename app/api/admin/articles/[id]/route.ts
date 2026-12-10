@@ -177,6 +177,15 @@ export async function PUT(request: Request, { params }: RouteProps) {
     if (!article) return Response.json({ error: "Článok sa nenašiel." }, { status: 404 });
 
     const bindings = env as unknown as ArticleRouteBindings;
+    if(bindings.NOTION_ARTICLE_EDITORIAL_MODE==="full-snapshot"){
+      const queue=await import("@/lib/article-full-snapshot-queue");
+      const receipt:ArticleFollowupReceipt=bindings.DB?await queue.articleSnapshotQueueReceipt(bindings.DB,bindings,id):{status:"failed",code:"D1_NOTION_BINDING_MISSING"};
+      let lifecycle:ArticleFollowupReceipt={status:"synced"};
+      try{await acknowledgeAdminPublication(bindings.DB,"articles",id,article.status);}
+      catch{lifecycle={status:"failed",code:"ADMIN_PUBLICATION_ACK_FAILED"};}
+      // Retain media while the durable snapshot may still refer to the old URL.
+      return Response.json({article,saveReceipt:articleSaveReceipt(article,{draft:receipt},lifecycle,{status:"skipped",code:"R2_NOTION_PREIMAGE_RETAINED"})});
+    }
     const mappedEditorial = mappedEditorialEnabled(bindings) && before.slug === article.slug &&
       before.status === article.status && before.publishedAt === article.publishedAt &&
       before.portalSection === article.portalSection && before.portalSubpage === article.portalSubpage &&
@@ -380,6 +389,18 @@ export async function PATCH(request: Request, { params }: RouteProps) {
       }
       const article = await getManagedArticleById(id);
       if (!article) return Response.json({ error: "Článok sa nenašiel." }, { status: 404 });
+      const snapshotBindings=env as unknown as ArticleRouteBindings;
+      if(snapshotBindings.NOTION_ARTICLE_EDITORIAL_MODE==="full-snapshot"&&step!=="lifecycle"){
+        const queue=await import("@/lib/article-full-snapshot-queue");
+        let receipt:ArticleFollowupReceipt={status:"failed",code:"ARTICLE_SNAPSHOT_QUEUE_UNAVAILABLE"};
+        if(snapshotBindings.DB){
+          try{
+            await queue.enqueueArticleAdminSnapshot(snapshotBindings.DB,snapshotBindings,id);
+            receipt=await queue.articleSnapshotQueueReceipt(snapshotBindings.DB,snapshotBindings,id);
+          }catch{/* report the existing failure receipt */}
+        }
+        return Response.json({article,saveReceipt:{d1:{status:"saved",updatedAt:article.updatedAt},notion:{[String(step)]:receipt}}},{headers:{"cache-control":"no-store"}});
+      }
       if (article.updatedAt !== values.expectedUpdatedAt) {
         return Response.json({ error: "Článok sa medzičasom zmenil. Načítaj najnovšiu verziu; následný krok sa nespustil." },
           { status: 409 });
@@ -474,6 +495,12 @@ export async function PATCH(request: Request, { params }: RouteProps) {
         id, values.excerpt, values.expectedUpdatedAt, auth.user.email,
       );
       if (!article) return Response.json({ error: "Článok neexistuje." }, { status: 404 });
+      const snapshotBindings=env as unknown as ArticleRouteBindings;
+      if(snapshotBindings.NOTION_ARTICLE_EDITORIAL_MODE==="full-snapshot"){
+        const queue=await import("@/lib/article-full-snapshot-queue");
+        const receipt=snapshotBindings.DB?await queue.articleSnapshotQueueReceipt(snapshotBindings.DB,snapshotBindings,id):{status:"failed",code:"D1_NOTION_BINDING_MISSING"};
+        return Response.json({article,notionEditorialWriteback:receipt},{headers:{"cache-control":"no-store"}});
+      }
       let notionEditorialWriteback: { status: string; code?: string } | undefined;
       if (before.status === "draft" && article.status === "draft" || (env as unknown as ArticleRouteBindings).NOTION_PROFILE_AUTHORITY_MODE==="validated-text"&&articleEditorialWritebackEligible(env as unknown as ArticleRouteBindings,article.status)) {
         try {
