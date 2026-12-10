@@ -141,6 +141,41 @@ test("even partially mismatched journals block the pair by either Notion page or
   assert.deepEqual(await save(f), { status: "updated", groups: ["title", "excerpt"] });
 });
 
+test("an explicit scheduled or published witness advances the common receipt without editing the article", async () => {
+  for (const status of ["scheduled", "published"]) {
+    const f = setup();
+    const publishedAt = "2026-12-10T09:00:00.000Z";
+    f.sql.prepare("UPDATE managed_articles SET status=?, published_at=? WHERE id=1").run(status, publishedAt);
+    const previous = f.getArticle();
+    assert.deepEqual(await save(f), { status: "conflict" });
+    const proof = readback();
+    proof.admin.lifecycle = { status, publishedAt };
+    assert.deepEqual(await save(f, proof), { status: "updated", groups: ["title", "excerpt"] });
+    assert.deepEqual(f.getArticle(), previous);
+    const expected = { ...f.expectedMapping, contentHash: f.getMapping().content_hash };
+    assert.deepEqual(await save(f, proof, expected), { status: "unchanged", groups: ["title", "excerpt"] });
+    f.sql.prepare("UPDATE managed_articles SET published_at=? WHERE id=1").run("2026-12-10T10:00:00.000Z");
+    assert.deepEqual(await save(f, proof, expected), { status: "conflict" });
+    f.sql.prepare("UPDATE managed_articles SET status=?, published_at=? WHERE id=1").run(
+      status === "published" ? "scheduled" : "published", publishedAt,
+    );
+    assert.deepEqual(await save(f, proof, expected), { status: "conflict" });
+    assert.equal(f.getMapping().content_hash, expected.contentHash);
+  }
+});
+
+test("incoherent lifecycle proof cannot acknowledge a receipt or execute SQL", async () => {
+  const f = setup();
+  for (const lifecycle of [null, { status: "draft", publishedAt: "2026-12-10" },
+    { status: "published", publishedAt: null }, { status: "published", publishedAt: "invalid" },
+    { status: "archived", publishedAt: null }]) {
+    const proof = readback();
+    proof.admin.lifecycle = lifecycle;
+    assert.deepEqual(await save(f, proof), { status: "unverified" });
+  }
+  assert.equal(f.calls.length, 0);
+});
+
 test("incomplete or unequal observations, wrong proof identities and absent scope never write", async () => {
   const f = setup();
   for (const proof of [
