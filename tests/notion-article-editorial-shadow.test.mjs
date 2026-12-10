@@ -4,6 +4,7 @@ import {
   matchesArticleEditorialShadowPair,
   observeArticleEditorialShadow,
   parseArticleEditorialShadowPair,
+  resolveMappedArticleEditorialPair,
 } from "../lib/notion-article-editorial-shadow.ts";
 
 const remoteId = "f2222222-2222-4222-8222-222222222222";
@@ -56,6 +57,28 @@ test("outbound shadow denies missing, mismatched, archived, published, and unapp
   opted.page.properties.Stav.select.name = "Ready";
   opted.page.properties["Odoslať na Psipedia"] = { type: "checkbox", checkbox: true };
   assert.equal(matchesArticleEditorialShadowPair(opted), true);
+});
+
+test("the existing mapping resolves exact identities without granting lifecycle or write authority", () => {
+  const input = candidate();
+  const expected = { articleId: 123, notionPageId: remoteId.replaceAll("-", "") };
+  for (const status of ["draft", "scheduled", "published"]) {
+    input.article.status = status;
+    assert.deepEqual(resolveMappedArticleEditorialPair(input), expected);
+    assert.equal(matchesArticleEditorialShadowPair(input), status === "draft");
+  }
+  for (const change of [
+    x => { x.mapping.notion_page_id = "first-copy:123"; },
+    x => { x.mapping.article_id = 124; },
+    x => { x.page.in_trash = true; },
+    x => { x.page.parent.data_source_id = remoteId; },
+    x => { x.page.properties["Psipedia ID"] = rich("124"); },
+    x => { x.page.properties.Slug = rich("druhy-clanok"); },
+  ]) {
+    const changed = candidate();
+    change(changed);
+    assert.equal(resolveMappedArticleEditorialPair(changed), null);
+  }
 });
 
 test("shadow reports only group classifications and never invents receipt baselines", async () => {
