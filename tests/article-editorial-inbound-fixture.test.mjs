@@ -1463,3 +1463,72 @@ test("the signed draft sweep copies native checklist text in order and leaves th
   assert.equal(f.writes.length, writeCount);
   f.sql.close();
 });
+
+
+test("one signed draft edit transports explicit takeaway clear, canonical and update label alongside body and caption", async () => {
+  const canonical = newCanonical;
+  const f = await setup({ group:"canonicalOverride", previousScalar:oldCanonical, expected:canonical,
+    takeaway:true, takeawayText:"", previousTakeawayRich:JSON.stringify(editorial.legacyRichTextToDocument("Pôvodné stručné zhrnutie")),
+    label:true, labelDay:"2024-02-29", labelShow:true,
+    body:true, hero:true, targetFile:formerFile, captionOnly:true });
+  Object.assign(f.notionPage.properties, scalarCell("seoTitle", "Old SEO"));
+  const names = ["To najdôležitejšie", "Canonical URL", "Dátum poslednej aktualizácie", "Zobraziť aktualizáciu"];
+  const ids = names.map((name, i) => f.notionPage.properties[name].id = "metadata-prop-" + i);
+  f.notionPage.properties["Odoslať na Psipedia"] = { type:"checkbox", checkbox:false, id:"publish-id" };
+  const request = { targetPageId:pageId, eventType:"page.properties_updated", changedPropertyIds:ids };
+  const mixed = await f.sweep({ ...request, changedPropertyIds:[...ids, "publish-id"] });
+  assert.equal(mixed.reviewRequired, 1);
+  assert.deepEqual(f.writes, []);
+  const result = await f.sweep(request);
+  assert.equal(result.updated, 1);
+  assert.equal(result.failed, 0);
+  assert.equal(f.row().takeaway, "");
+  assert.equal(f.row().canonical_url, canonical);
+  assert.equal(f.row().content_updated_at, "2024-02-29T00:00:00.000Z");
+  assert.equal(f.row().show_updated_label, 1);
+  assert.equal(f.row().intro, "Nový úvod článku");
+  assert.equal(f.row().image_caption, "Nový popis");
+  assert.equal(f.row().slug, "draft");
+  assert.equal(f.row().status, "draft");
+  assert.equal(f.row().published_at, null);
+  const proof = decodeArticleSeoReceipt(f.mapping().content_hash).agreedEditorial;
+  assert.equal(proof.takeaway, null);
+  assert.ok(proof.canonicalOverride && proof.updatedLabel);
+  const count = f.writes.length;
+  assert.equal((await f.sweep(request)).unchanged, 1);
+  assert.equal(f.writes.length, count);
+  f.sql.close();
+});
+
+test("one signed draft edit transports mapped topics, breed relation and author but not the Notion people field", async () => {
+  const f = await setup({ topics:true, breeds:true, author:true,
+    body:true, hero:true, targetFile:formerFile, captionOnly:true });
+  const names = ["Témy článku", "Prepojené plemená", "Autor profil ID", "Redakčný autor"];
+  const ids = names.map((name, i) => f.notionPage.properties[name].id = "relation-prop-" + i);
+  f.notionPage.properties.Autor.id = "people-id";
+  f.notionPage.properties["Odoslať na Psipedia"] = { type:"checkbox", checkbox:false };
+  const request = { targetPageId:pageId, eventType:"page.properties_updated", changedPropertyIds:ids };
+  const rejected = await f.sweep({ ...request, changedPropertyIds:[...ids,"people-id"] });
+  assert.equal(rejected.reviewRequired, 1);
+  assert.deepEqual(f.writes, []);
+  const result = await f.sweep(request);
+  assert.equal(result.updated, 1);
+  assert.equal(result.failed, 0);
+  assert.equal(f.row().author_profile_id, 2);
+  assert.equal(f.row().author, "Nová autorka");
+  assert.equal(f.row().published_at, null);
+  const proof = decodeArticleSeoReceipt(f.mapping().content_hash).agreedEditorial;
+  const expected = await projection.digestArticleEditorialValues({
+    author:{profileId:2,byline:"Nová autorka"},
+    relatedBreeds:[{breedId:32,pageId:breedPages[1].replaceAll("-","")}],
+    topics:[topicLabels[1],topicLabels[2]].sort(),
+  });
+  assert.equal(proof.author, expected.author);
+  assert.equal(proof.relatedBreeds, expected.relatedBreeds);
+  assert.equal(proof.topics, expected.topics);
+  assert.deepEqual(f.sql.prepare("SELECT breed_id FROM breed_article_relations WHERE article_id=123").all().map(row=>row.breed_id),[32]);
+  const count = f.writes.length;
+  assert.equal((await f.sweep(request)).unchanged, 1);
+  assert.equal(f.writes.length, count);
+  f.sql.close();
+});

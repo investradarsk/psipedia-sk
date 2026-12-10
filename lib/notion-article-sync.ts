@@ -4836,7 +4836,11 @@ export async function runNotionArticleSyncSweep(args: {
           "Titulný obrázok": "hero", "Hlavný obrázok URL": "hero",
           "Popis fotografie": "hero", "Alt text obrázka": "hero",
           "Kredit fotografie": "hero", "Zdroj obrázka": "hero",
-          "OG obrázok": "ogImage",
+          "OG obrázok": "ogImage", "Canonical URL": "canonicalOverride",
+          "To najdôležitejšie": "takeaway", "Témy článku": "topics",
+          "Prepojené plemená": "relatedBreeds",
+          "Autor profil ID": "author", "Redakčný autor": "author",
+          "Dátum poslednej aktualizácie": "updatedLabel", "Zobraziť aktualizáciu": "updatedLabel",
         };
         const propertyEdits = args.changedPropertyIds ?? [];
         const groups = new Set<InboundFixtureGroup>(["body", "seoTitle", "hero"]);
