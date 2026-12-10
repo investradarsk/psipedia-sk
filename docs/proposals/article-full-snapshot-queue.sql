@@ -93,3 +93,29 @@ BEGIN
   WHERE EXISTS (SELECT 1 FROM managed_articles WHERE id=OLD.article_id)
     AND NOT EXISTS (SELECT 1 FROM article_full_snapshot_jobs WHERE direction='admin' AND article_id=OLD.article_id AND state='pending');
 END;
+
+
+-- One verified, complete baseline per identity, independent of status.
+-- No baseline is established by an unverified import or a queued job.
+CREATE TABLE IF NOT EXISTS article_full_snapshot_verified (
+  article_id INTEGER PRIMARY KEY,
+  notion_page_id TEXT NOT NULL UNIQUE,
+  admin_digest TEXT NOT NULL,
+  notion_digest TEXT NOT NULL,
+  verified_at TEXT NOT NULL
+);
+-- Append-only recovery records. Save both full editor snapshots BEFORE
+-- any destructive transfer. A conflict is recoverable, not silent loss.
+CREATE TABLE IF NOT EXISTS article_full_snapshot_revisions (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  article_id INTEGER NOT NULL,
+  notion_page_id TEXT NOT NULL,
+  direction TEXT NOT NULL CHECK(direction IN('admin','notion','concurrent','unseeded')),
+  admin_digest TEXT NOT NULL,
+  notion_digest TEXT NOT NULL,
+  admin_snapshot_json TEXT NOT NULL,
+  notion_snapshot_json TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  UNIQUE(article_id,notion_page_id,admin_digest,notion_digest)
+);
+CREATE INDEX IF NOT EXISTS article_full_snapshot_revisions_article ON article_full_snapshot_revisions(article_id,id);
