@@ -413,3 +413,32 @@ test("breed profile: sparse FCI content never renders empty groups or subsection
     expect((await subsections.nth(index).textContent())?.trim(), `Sparse FCI subsection ${index} is empty`).toBeTruthy();
   }
 });
+
+test("comparison keeps names in view and readable recommendations on desktop and mobile", async ({ page }) => {
+  for (const width of [1366, 390]) {
+    await page.setViewportSize({ width, height: 844 });
+    await page.goto("/porovnat-plemena");
+    const names = page.locator(".comparison-sticky-head strong");
+    await expect(names).toHaveCount(2);
+    const breedNames = await page.locator(".compare-breed-heading h2").allTextContents();
+    await expect(names).toHaveText(breedNames);
+    await expect(page.locator("main [data-unified-section-hero]")).toHaveAttribute("data-hero-variant", "task");
+    await expect(page.locator("main [data-unified-section-hero-tools]")).toHaveCount(0);
+
+    const row = page.locator(".comparison-sticky-head");
+    await expect.poll(() => page.evaluate(() =>
+      Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--psipedia-sticky-header-height")),
+    )).toBeGreaterThan(0);
+    await row.evaluate((element) => {
+      const offset = Number.parseFloat(getComputedStyle(element).insetBlockStart);
+      scrollTo(0, element.getBoundingClientRect().top + scrollY - offset + 100);
+    });
+    await expect.poll(() => row.evaluate((element) =>
+      Math.abs(element.getBoundingClientRect().top - Number.parseFloat(getComputedStyle(element).insetBlockStart)),
+    )).toBeLessThan(3);
+    await expectNoHorizontalOverflow(page, `Breed compare at ${width}px`);
+    const firstRecommendation = page.locator(".comparison-summary li").first();
+    await expect(firstRecommendation).toBeVisible();
+    expect(await firstRecommendation.evaluate((element) => Number.parseFloat(getComputedStyle(element).fontSize))).toBeGreaterThanOrEqual(15);
+  }
+});
