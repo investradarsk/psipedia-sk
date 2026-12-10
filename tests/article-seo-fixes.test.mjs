@@ -4,6 +4,10 @@ import test from "node:test";
 
 import { searchResultDescription } from "../lib/seo.ts";
 import {
+  normalizeEditorialRichText,
+  withoutStoredListMarkers,
+} from "../lib/editorial-content.ts";
+import {
   buildArticleFaqJsonLd,
   cleanBulletListItems,
   cleanNumberedListItems,
@@ -38,6 +42,11 @@ test("SEO-FIXES bullet list rendering strips stored markers without touching the
   assert.equal(stripBulletListMarker("- žuvačky bez cukru"), "žuvačky bez cukru");
   assert.equal(stripBulletListMarker("* cukríky"), "cukríky");
   assert.equal(stripBulletListMarker("• orechové maslá"), "orechové maslá");
+  assert.equal(stripBulletListMarker("– müsli"), "müsli");
+  assert.equal(
+    stripBulletListMarker("— položka s dlhou pomlčkou"),
+    "položka s dlhou pomlčkou",
+  );
   assert.equal(stripBulletListMarker("  - odsadená položka"), "odsadená položka");
   assert.equal(stripBulletListMarker("bežná položka bez markera"), "bežná položka bez markera");
   assert.equal(stripBulletListMarker("-bez medzery"), "-bez medzery");
@@ -92,6 +101,124 @@ test("SEO-FIXES article renderer strips stored list markers", () => {
   const renderer = readFileSync(new URL("../components/article-blocks.tsx", import.meta.url), "utf8");
   assert.match(renderer, /cleanBulletListItems\(block\.items\)/);
   assert.match(renderer, /cleanNumberedListItems\(block\.items\)/);
+});
+
+const richTextPlain = (inline) =>
+  inline.map((node) => (node.type === "text" ? node.text : "\n")).join("");
+
+const richTextListPlain = (items) => items.map(richTextPlain);
+
+const cleanRichText = (content) =>
+  withoutStoredListMarkers(
+    normalizeEditorialRichText({ version: 2, type: "doc", content }),
+  );
+
+test("SEO-FIXES rich text rendering strips stored bullet markers and drops lone markers", () => {
+  // Stored shape of the legacy "Čo pes nesmie jesť" article: bullet-list
+  // items in the rich-text document still carry their "- " / "– " prefix,
+  // and one item is only a lone marker.
+  const cleaned = cleanRichText([
+    {
+      type: "bulletList",
+      items: [
+        [{ type: "text", text: "- žuvačkách bez cukru," }],
+        [{ type: "text", text: "- cukríkoch," }],
+        [{ type: "text", text: "– müsli," }],
+        [{ type: "text", text: "-" }],
+        [{ type: "text", text: "–" }],
+        [{ type: "text", text: "položka bez markera" }],
+      ],
+    },
+  ]);
+  assert.deepEqual(richTextListPlain(cleaned.content[0].items), [
+    "žuvačkách bez cukru,",
+    "cukríkoch,",
+    "müsli,",
+    "položka bez markera",
+  ]);
+});
+
+test("SEO-FIXES rich text rendering repairs the interleaved numbered steps", () => {
+  // Exact stored items of the "Pes zjedol niečo, čo nemal. Čo teraz?"
+  // section: 11 items, inner numbering only 1–7, interleaved with plain
+  // lines. Numbered items are bold in the stored document.
+  const bold = (text) => [{ type: "text", text, marks: [{ type: "bold" }] }];
+  const plain = (text) => [{ type: "text", text }];
+  const cleaned = cleanRichText([
+    {
+      type: "orderedList",
+      items: [
+        bold("1. Zistite, čo presne zjedol."),
+        plain("Odložte obal, etiketu alebo zvyšok výrobku."),
+        bold("2. Odhadnite množstvo."),
+        plain("Skúste zistiť, koľko produktu chýba."),
+        bold("3. Zistite približný čas požitia."),
+        plain("Informácia „pred desiatimi minútami“ môže byť pre veterinára veľmi dôležitá."),
+        bold("4. Poznajte približnú hmotnosť psa."),
+        bold("5. Kontaktujte veterinára pri potenciálne nebezpečnej expozícii."),
+        bold("6. Nevyvolávajte vracanie svojvoľne."),
+        plain("Postupujte podľa pokynov veterinára."),
+        bold("7. Sledujte stav psa, ale pri vysoko rizikových látkach nečakajte na prvé príznaky."),
+      ],
+    },
+  ]);
+  assert.equal(cleaned.content.length, 1);
+  assert.equal(cleaned.content[0].type, "orderedList");
+  assert.deepEqual(richTextListPlain(cleaned.content[0].items), [
+    "Zistite, čo presne zjedol.",
+    "Odložte obal, etiketu alebo zvyšok výrobku.",
+    "Odhadnite množstvo.",
+    "Skúste zistiť, koľko produktu chýba.",
+    "Zistite približný čas požitia.",
+    "Informácia „pred desiatimi minútami“ môže byť pre veterinára veľmi dôležitá.",
+    "Poznajte približnú hmotnosť psa.",
+    "Kontaktujte veterinára pri potenciálne nebezpečnej expozícii.",
+    "Nevyvolávajte vracanie svojvoľne.",
+    "Postupujte podľa pokynov veterinára.",
+    "Sledujte stav psa, ale pri vysoko rizikových látkach nečakajte na prvé príznaky.",
+  ]);
+  // Bold marks survive the prefix strip.
+  assert.deepEqual(cleaned.content[0].items[0][0].marks, [{ type: "bold" }]);
+  assert.deepEqual(cleaned.content[0].items[2][0].marks, [{ type: "bold" }]);
+});
+
+test("SEO-FIXES rich text marker repair keeps legitimate numbers and headings", () => {
+  const cleaned = cleanRichText([
+    {
+      type: "orderedList",
+      items: [[{ type: "text", text: "2. svetová vojna" }]],
+    },
+    {
+      type: "bulletList",
+      items: [[{ type: "text", text: "položka - s pomlčkou vnútri" }]],
+    },
+    { type: "heading", level: 2, content: [{ type: "text", text: "1. Xylitol" }] },
+    { type: "paragraph", content: [{ type: "text", text: "Psipedia – koniec úvodu" }] },
+    { type: "paragraph", content: [{ type: "text", text: "-" }] },
+  ]);
+  assert.equal(cleaned.content.length, 4);
+  assert.deepEqual(richTextListPlain(cleaned.content[0].items), ["2. svetová vojna"]);
+  assert.deepEqual(richTextListPlain(cleaned.content[1].items), [
+    "položka - s pomlčkou vnútri",
+  ]);
+  assert.equal(cleaned.content[2].type, "heading");
+  assert.equal(richTextPlain(cleaned.content[2].content), "1. Xylitol");
+  assert.equal(cleaned.content[3].type, "paragraph");
+  assert.equal(
+    richTextPlain(cleaned.content[3].content),
+    "Psipedia – koniec úvodu",
+  );
+});
+
+test("SEO-FIXES rich text renderer strips stored list markers", () => {
+  const renderer = readFileSync(
+    new URL("../components/editorial-rich-text.tsx", import.meta.url),
+    "utf8",
+  );
+  assert.match(
+    renderer,
+    /withoutStoredListMarkers\(\s*normalizeEditorialRichText\(document\)/,
+  );
 });
 
 function faqBlocks(heading = "Najčastejšie otázky") {

@@ -413,3 +413,40 @@ test("breed profile: sparse FCI content never renders empty groups or subsection
     expect((await subsections.nth(index).textContent())?.trim(), `Sparse FCI subsection ${index} is empty`).toBeTruthy();
   }
 });
+
+test("comparison keeps names in view and readable recommendations on desktop and mobile", async ({ page }) => {
+  for (const width of [1366, 390]) {
+    await page.setViewportSize({ width, height: 844 });
+    // The local atlas intentionally includes identity-only breeds. Use two full editorial fixtures.
+    await page.goto("/porovnat-plemena?prve=biely-svajciarsky-ovciak&druhe=anglicky-mastif");
+    const names = page.locator(".comparison-sticky-head strong");
+    await expect(names).toHaveCount(2);
+    const breedNames = await page.locator(".compare-breed-heading h2").allTextContents();
+    expect(breedNames).toEqual(["Biely švajčiarsky ovčiak", "Anglický mastif"]);
+    await expect(names).toHaveText(breedNames);
+    await expect(page.locator("main [data-unified-section-hero]")).toHaveAttribute("data-hero-variant", "task");
+    await expect(page.locator("main [data-unified-section-hero-tools]")).toHaveCount(0);
+
+    const row = page.locator(".comparison-sticky-head");
+    await expect.poll(() => page.evaluate(() =>
+      Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--psipedia-sticky-header-height")),
+    )).toBeGreaterThan(0);
+    await row.evaluate((element) => {
+      const offset = Number.parseFloat(getComputedStyle(element).insetBlockStart);
+      window.scrollTo({ top: element.getBoundingClientRect().top + window.scrollY - offset + 100, behavior: "instant" });
+    });
+    await expect.poll(() => row.evaluate((element) =>
+      Math.abs(element.getBoundingClientRect().top - Number.parseFloat(getComputedStyle(element).insetBlockStart)),
+    )).toBeLessThan(3);
+    await expectNoHorizontalOverflow(page, `Breed compare at ${width}px`);
+    const summaries = page.locator(".comparison-summary article");
+    await expect(summaries).toHaveCount(2);
+    for (const summary of await summaries.all()) {
+      for (const kind of [".comparison-good", ".comparison-consider"]) {
+        const recommendation = summary.locator(`${kind} li`).first();
+        await expect(recommendation).toBeVisible();
+        expect(await recommendation.evaluate((element) => Number.parseFloat(getComputedStyle(element).fontSize))).toBeGreaterThanOrEqual(15);
+      }
+    }
+  }
+});

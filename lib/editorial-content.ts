@@ -195,6 +195,139 @@ export function normalizeEditorialRichText(value: unknown): EditorialRichTextDoc
   return { version, type: "doc", content };
 }
 
+const BULLET_MARKER_PATTERN = /^\s*[-*•–—]\s+(?=\S)/u;
+const NUMBERED_MARKER_PATTERN = /^(\d+)[.)]\s+(?=\S)/u;
+const LONE_MARKER_PATTERN = /^\s*[-*•–—]\s*$/u;
+
+/**
+ * Stored list items sometimes carry their own marker (imported from legacy
+ * articles): bullet items start with "- ", "* ", "• ", "– " or "— ",
+ * numbered items with "1. ", "2. ". The renderer already draws the marker,
+ * so strip the stored one at render time. The stored data is never modified
+ * here.
+ */
+export function stripBulletListMarker(item: string): string {
+  return item.replace(BULLET_MARKER_PATTERN, "").trim();
+}
+
+export function cleanBulletListItems(items: string[]): string[] {
+  return items.map(stripBulletListMarker);
+}
+
+/**
+ * Strip a stored "N. " / "N) " prefix only when N is the running expected
+ * number (starting at 1). Items without a prefix do not change the expected
+ * number, so interleaved "1. …", "…" , "2. …" data is repaired in order,
+ * while legitimate numbers (e.g. "2. svetová vojna" as the first item) stay.
+ */
+export function cleanNumberedListItems(items: string[]): string[] {
+  let expected = 1;
+  return items.map((item) => {
+    const match = item.match(NUMBERED_MARKER_PATTERN);
+    if (!match || Number(match[1]) !== expected) return item;
+    expected += 1;
+    return item.slice(match[0].length).trim();
+  });
+}
+
+function inlinePlainText(inline: EditorialRichTextInline[]): string {
+  return inline.map((node) => (node.type === "text" ? node.text : "\n")).join("");
+}
+
+function stripInlinePrefix(
+  inline: EditorialRichTextInline[],
+  length: number,
+): EditorialRichTextInline[] {
+  let remaining = length;
+  const result: EditorialRichTextInline[] = [];
+  for (const node of inline) {
+    if (remaining <= 0) {
+      result.push(node);
+      continue;
+    }
+    if (node.type !== "text") {
+      result.push(node);
+      continue;
+    }
+    if (remaining >= node.text.length) {
+      remaining -= node.text.length;
+      continue;
+    }
+    result.push({ ...node, text: node.text.slice(remaining) });
+    remaining = 0;
+  }
+  return result;
+}
+
+function cleanBulletListItem(
+  inline: EditorialRichTextInline[],
+): EditorialRichTextInline[] | null {
+  const text = inlinePlainText(inline);
+  if (LONE_MARKER_PATTERN.test(text)) return null;
+  const match = text.match(BULLET_MARKER_PATTERN);
+  if (!match) return inline;
+  const stripped = stripInlinePrefix(inline, match[0].length);
+  return inlinePlainText(stripped).trim() ? stripped : null;
+}
+
+function cleanOrderedListItems(
+  items: EditorialRichTextInline[][],
+): EditorialRichTextInline[][] {
+  let expected = 1;
+  const cleaned: EditorialRichTextInline[][] = [];
+  for (const item of items) {
+    const text = inlinePlainText(item);
+    const match = text.match(NUMBERED_MARKER_PATTERN);
+    if (match && Number(match[1]) === expected) {
+      expected += 1;
+      const stripped = stripInlinePrefix(item, match[0].length);
+      if (inlinePlainText(stripped).trim()) cleaned.push(stripped);
+      continue;
+    }
+    if (inlinePlainText(item).trim()) cleaned.push(item);
+  }
+  return cleaned;
+}
+
+/**
+ * Render-time repair for rich-text documents whose list items still carry
+ * a stored marker: the browser would otherwise draw its own bullet/number
+ * next to the stored one ("• – …", "1. 1. …"). Items that are only a lone
+ * marker ("- ", "– ") are dropped instead of rendering as an empty bullet,
+ * and so are paragraphs consisting of a lone marker. Headings, quotes and
+ * callouts are never touched — a heading such as "1. Xylitol" keeps its
+ * number. Returns a new document; the input and the stored data are never
+ * modified.
+ */
+export function withoutStoredListMarkers(
+  document: EditorialRichTextDocument | null | undefined,
+): EditorialRichTextDocument | null | undefined {
+  if (!document) return document;
+  const content: EditorialRichTextBlock[] = [];
+  for (const block of document.content) {
+    if (block.type === "bulletList") {
+      const items = block.items.flatMap((item) => {
+        const cleaned = cleanBulletListItem(item);
+        return cleaned ? [cleaned] : [];
+      });
+      if (items.length) content.push({ ...block, items });
+      continue;
+    }
+    if (block.type === "orderedList") {
+      const items = cleanOrderedListItems(block.items);
+      if (items.length) content.push({ ...block, items });
+      continue;
+    }
+    if (
+      block.type === "paragraph" &&
+      LONE_MARKER_PATTERN.test(inlinePlainText(block.content))
+    )
+      continue;
+    content.push(block);
+  }
+  return { ...document, content };
+}
+
 function parseInlineMarkdown(value: string): EditorialRichTextInline[] {
   const normalized = safeText(value);
   const pattern = /(\*\*[^*]+\*\*|_[^_]+_|\[[^\]]+\]\((?:https?:\/\/|\/)[^)]+\))/g;

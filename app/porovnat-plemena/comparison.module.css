@@ -34,7 +34,41 @@
 .comparisonPage :global(.comparison-summary article) { padding: clamp(16px, 2.4vw, 23px); }
 .comparisonPage :global(.comparison-intro) { min-height: 0; margin: 10px 0 16px; line-height: 1.55; }
 .comparisonPage :global(.comparison-summary h3) { margin: 17px 0 9px; font-size: 1.15rem; line-height: 1.3; }
-.comparisonPage :global(.comparison-summary li) { padding: 6px 10px; font-size: .71rem; }
+.comparisonPage :global(.comparison-summary ul) {
+  display: grid;
+  gap: 8px;
+}
+.comparisonPage :global(.comparison-summary li) {
+  padding: 9px 12px;
+  border-radius: var(--ps-radius-control);
+  font-size: .9375rem;
+  font-weight: 400;
+  line-height: 1.55;
+}
+.comparisonPage :global(.comparison-table) {
+  /* Unlike hidden, clip does not create a scroll container for the sticky row. */
+  overflow: clip;
+}
+.comparisonPage :global(.comparison-sticky-head) {
+  position: sticky;
+  inset-block-start: var(--psipedia-sticky-header-height, 0px);
+  z-index: 2;
+  background: var(--paper);
+  color: var(--forest-dark);
+  font-size: .875rem;
+  line-height: 1.3;
+}
+.comparisonPage :global(.comparison-sticky-head > *) {
+  display: flex;
+  align-items: center;
+  padding-block: 9px;
+}
+.comparisonPage :global(.comparison-sticky-label) {
+  font-weight: 600;
+}
+@media (max-width: 620px) {
+  .comparisonPage :global(.comparison-sticky-label) { display: none; }
+}
 
 @media (max-width: 680px) {
   .comparisonPage :global(.compare-page-hero.page-hero--compact) { padding-block: 15px 14px; }

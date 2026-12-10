@@ -156,3 +156,21 @@ INSERT OR IGNORE INTO managed_articles (
   '2026-01-15T12:00:00.000Z', '2026-01-15T12:00:00.000Z', '2026-01-15T12:00:00.000Z',
   'pr-visual@psipedia.local', 'pr-visual@psipedia.local'
 );
+
+-- Legacy rich-text list marker example, seeded on both sides of PR visual comparison.
+-- These are synthetic lists, never copied from a production article or published.
+INSERT OR IGNORE INTO managed_articles (
+  slug, title, excerpt, category, portal_section, portal_subpage,
+  status, accent, author, intro, intro_rich_text_json, takeaway, sections_json,
+  reading_minutes, published_at, created_at, updated_at, created_by, updated_by
+) VALUES (
+  'co-pes-nesmie-jest-25-potravin-ktore-mu-mozu-vazne-ublizit',
+  'Lokálna vizuálna ukážka: odrážky a číslovanie',
+  'Testovacie údaje na porovnanie formátovania zoznamov pred a po oprave.',
+  'Výživa', 'starostlivost', 'vyziva',
+  'published', 'forest', 'E2E Psipedia', 'Lokálna ukážka zdvojených odrážok.',
+  '{"version":2,"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"Lokálna ukážka zdvojených odrážok. Nejde o verejný obsah."}]},{"type":"bulletList","items":[[{"type":"text","text":"– Prvá položka s uloženou pomlčkou."}],[{"type":"text","text":"- "},{"type":"text","text":"Druhá položka s tučným textom.","marks":[{"type":"bold"}]}],[{"type":"text","text":"—"}]]},{"type":"orderedList","items":[[{"type":"text","text":"1. Prvý očíslovaný krok."}],[{"type":"text","text":"2) Druhý očíslovaný krok."}]]}]}',
+  '', '[]', 2,
+  '2026-01-15T12:00:00.000Z', '2026-01-15T12:00:00.000Z', '2026-01-15T12:00:00.000Z',
+  'pr-visual@psipedia.local', 'pr-visual@psipedia.local'
+);
