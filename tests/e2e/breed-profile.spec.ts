@@ -417,10 +417,12 @@ test("breed profile: sparse FCI content never renders empty groups or subsection
 test("comparison keeps names in view and readable recommendations on desktop and mobile", async ({ page }) => {
   for (const width of [1366, 390]) {
     await page.setViewportSize({ width, height: 844 });
-    await page.goto("/porovnat-plemena");
+    // The local atlas intentionally includes identity-only breeds. Use two full editorial fixtures.
+    await page.goto("/porovnat-plemena?prve=biely-svajciarsky-ovciak&druhe=anglicky-mastif");
     const names = page.locator(".comparison-sticky-head strong");
     await expect(names).toHaveCount(2);
     const breedNames = await page.locator(".compare-breed-heading h2").allTextContents();
+    expect(breedNames).toEqual(["Biely švajčiarsky ovčiak", "Anglický mastif"]);
     await expect(names).toHaveText(breedNames);
     await expect(page.locator("main [data-unified-section-hero]")).toHaveAttribute("data-hero-variant", "task");
     await expect(page.locator("main [data-unified-section-hero-tools]")).toHaveCount(0);
@@ -431,14 +433,20 @@ test("comparison keeps names in view and readable recommendations on desktop and
     )).toBeGreaterThan(0);
     await row.evaluate((element) => {
       const offset = Number.parseFloat(getComputedStyle(element).insetBlockStart);
-      scrollTo(0, element.getBoundingClientRect().top + scrollY - offset + 100);
+      window.scrollTo({ top: element.getBoundingClientRect().top + window.scrollY - offset + 100, behavior: "instant" });
     });
     await expect.poll(() => row.evaluate((element) =>
       Math.abs(element.getBoundingClientRect().top - Number.parseFloat(getComputedStyle(element).insetBlockStart)),
     )).toBeLessThan(3);
     await expectNoHorizontalOverflow(page, `Breed compare at ${width}px`);
-    const firstRecommendation = page.locator(".comparison-summary li").first();
-    await expect(firstRecommendation).toBeVisible();
-    expect(await firstRecommendation.evaluate((element) => Number.parseFloat(getComputedStyle(element).fontSize))).toBeGreaterThanOrEqual(15);
+    const summaries = page.locator(".comparison-summary article");
+    await expect(summaries).toHaveCount(2);
+    for (const summary of await summaries.all()) {
+      for (const kind of [".comparison-good", ".comparison-consider"]) {
+        const recommendation = summary.locator(`${kind} li`).first();
+        await expect(recommendation).toBeVisible();
+        expect(await recommendation.evaluate((element) => Number.parseFloat(getComputedStyle(element).fontSize))).toBeGreaterThanOrEqual(15);
+      }
+    }
   }
 });
