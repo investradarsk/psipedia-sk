@@ -60,20 +60,35 @@ export function matchesArticleEditorialShadowPair(input: {
   mapping: ShadowMapping;
 }): boolean {
   const { pair, dataSourceId, page, article, mapping } = input;
-  const source = normalizedId(dataSourceId);
-  if (!pair || !source || article.id !== pair.articleId || mapping.article_id !== article.id ||
-      article.status !== "draft" || article.publishedAt !== null || !article.slug ||
-      page.archived || page.in_trash || page.parent?.type !== "data_source_id" ||
-      normalizedId(page.parent.data_source_id) !== source ||
-      normalizedId(page.id) !== pair.notionPageId || normalizedId(mapping.notion_page_id) !== pair.notionPageId) return false;
+  if (!pair || article.status !== "draft" || article.publishedAt !== null) return false;
+  const mappedPair = resolveMappedArticleEditorialPair({ dataSourceId, page, article, mapping });
+  if (!mappedPair || mappedPair.articleId !== pair.articleId || mappedPair.notionPageId !== pair.notionPageId) return false;
   const props = page.properties ?? {};
-  if (identityText(props["Psipedia ID"]) !== String(article.id) || identityText(props.Slug) !== article.slug) return false;
   const state = row(props.Stav), optIn = row(props["Odoslať na Psipedia"]);
   const stateName = state?.type === "select" ? row(state.select)?.name : undefined;
   if (stateName !== "Draft" && !(stateName === "Ready" && optIn?.type === "checkbox" && optIn.checkbox === true)) return false;
   const published = row(props["Dátum publikácie"]), publicUrl = row(props["URL Psipedia"]);
   return published?.type === "date" && published.date === null &&
     publicUrl?.type === "url" && publicUrl.url === null;
+}
+
+/** Prove identity only. Callers must separately verify lifecycle and write authority. */
+export function resolveMappedArticleEditorialPair(input: {
+  dataSourceId?: string;
+  page: ShadowPage;
+  article: Pick<ShadowArticle, "id" | "slug">;
+  mapping: ShadowMapping;
+}): ArticleEditorialShadowPair | null {
+  const { dataSourceId, page, article, mapping } = input;
+  const source = normalizedId(dataSourceId);
+  const notionPageId = normalizedId(page.id);
+  if (!source || !notionPageId || !Number.isSafeInteger(article.id) || article.id < 1 ||
+      !article.slug || mapping.article_id !== article.id || normalizedId(mapping.notion_page_id) !== notionPageId ||
+      page.archived || page.in_trash || page.parent?.type !== "data_source_id" ||
+      normalizedId(page.parent.data_source_id) !== source) return null;
+  const props = page.properties ?? {};
+  if (identityText(props["Psipedia ID"]) !== String(article.id) || identityText(props.Slug) !== article.slug) return null;
+  return { articleId: article.id, notionPageId };
 }
 
 export type ArticleEditorialShadowReport = Readonly<{
