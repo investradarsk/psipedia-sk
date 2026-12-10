@@ -2661,12 +2661,14 @@ export async function writeBackDraftArticleContentToNotion(args: {
     const remoteBlocks = await getPageBlocks(args.bindings, page.id, Boolean(pilot));
     if(staged&&(!args.before||args.before.id!==article.id||args.before.slug!==article.slug||args.before.updatedAt===article.updatedAt))throw Error("NOTION_ARTICLE_EDITOR_PREIMAGE_REQUIRED");
     let restoredPreimage=false;
-    if(staged&&args.before!.updatedBy!==SYNC_ACTOR&&(!mapping.last_synced_at||!Number.isFinite(Date.parse(mapping.last_synced_at))||!Number.isFinite(Date.parse(args.before!.updatedAt))||Date.parse(args.before!.updatedAt)>Date.parse(mapping.last_synced_at))){
-      // A failed preflight followed by an editor restore must not poison all
-      // subsequent saves. Re-prove the entire preimage, not only its hash.
-      try{await assertRestoredArticleProjection(args.database,args.bindings,args.before!,page,remoteBlocks,decodeArticleSeoReceipt(mapping.content_hash).seo,decodeArticleSeoReceipt(mapping.content_hash).promoIds);}
-      catch{throw Error("ADMIN_UNACKNOWLEDGED_EDITORIAL_REVISION");}
-      restoredPreimage=true;
+    let recoverUnacknowledged=false;
+    const pendingPreimage=staged&&hasPendingAdminArticleRevision(args.before!,mapping.last_synced_at??"");
+    if(pendingPreimage){
+      // A locally committed revision can be newer after a failed preflight.
+      // Prefer the normal verified preimage, but do not permanently poison a
+      // later save when Notion still holds the last acknowledged content.
+      try{await assertRestoredArticleProjection(args.database,args.bindings,args.before!,page,remoteBlocks,decodeArticleSeoReceipt(mapping.content_hash).seo,decodeArticleSeoReceipt(mapping.content_hash).promoIds);restoredPreimage=true;}
+      catch{if(pilot||!articleEditorWritebackEnabled(args.bindings))throw Error("ADMIN_UNACKNOWLEDGED_EDITORIAL_REVISION");}
     }
     const current = notionPageToManagedArticleInput(page, remoteBlocks, staged?args.before:article,
       decodeArticleSeoReceipt(mapping.content_hash).seo);
@@ -2680,6 +2682,14 @@ export async function writeBackDraftArticleContentToNotion(args: {
       notionImageAlt: richTextProperty(page, "Alt text obrázka"),
       notionImageCreditUrl: urlProperty(page, "Zdroj obrázka"),
     }));
+    if(pendingPreimage&&!restoredPreimage){
+      // No outbox exists in this branch. Recover the complete current Admin
+      // projection from the acknowledged remote base, not only the delta
+      // from the immediately preceding (failed) local save.
+      if(decodeArticleSeoReceipt(mapping.content_hash).hash!==currentContentHash)
+        throw Error("NOTION_EDITORIAL_REMOTE_CONFLICT");
+      recoverUnacknowledged=true;
+    }
     // The targeted draft ingress acknowledges each verified group without
     // rewriting the legacy whole-page hash. The same targeted writeback uses
     // the exact agreed groups and live preimages below; the rest of the page
@@ -2754,7 +2764,9 @@ export async function writeBackDraftArticleContentToNotion(args: {
       hasCompletePublicPhotoCredit(current.imageCredit, current.imageCreditUrl));
     // The verified fixture preimage is a persisted Admin revision. Normal
     // calls still require the editor's existing previousExcerpt argument.
-    const previousExcerpt = fixtureGroups?.includes("excerpt") ? args.before?.excerpt : args.previousExcerpt;
+    const previousExcerpt = recoverUnacknowledged
+      ? notionEditorialPropertyText(page.properties?.Perex,"rich_text")
+      : fixtureGroups?.includes("excerpt") ? args.before?.excerpt : args.previousExcerpt;
     const writeExcerpt = previousExcerpt !== undefined &&
       previousExcerpt !== article.excerpt && article.excerpt.length >= 20 &&
       Object.hasOwn(page.properties ?? {}, "Perex");
@@ -2786,9 +2798,33 @@ export async function writeBackDraftArticleContentToNotion(args: {
         ...(fixtureGroups.includes("hero") ? ["Popis fotografie", ...(fixtureHeroReplacement
           ? ["Hlavný obrázok URL", "Alt text obrázka", "Kredit fotografie", "Zdroj obrázka"] : [])] : [])],
     } : manifestLane?articleEditorialScope(args.before!,article,staged):undefined;
-    if(!pilot&&scope?.properties.includes("Hlavný obrázok URL")&&Object.hasOwn(page.properties??{},"Titulný obrázok"))scope.properties.push("Titulný obrázok");
+    if(recoverUnacknowledged&&scope){
+      // Include edits lost from the prior delta. The existing journal and
+      // readback checks still protect identity, ordering and concurrent writes.
+      scope.body=true;
+      const absolute=(value:string|null|undefined)=>value?.startsWith("/")?SITE_URL+value:value??"";
+      const fields=[
+        ["Názov","title",article.title],
+        ["Perex","rich_text",article.excerpt],
+        ["Popis na sociálne siete","rich_text",article.socialCaption??""],
+        ["Hlavný obrázok URL","url",absolute(mirroredHero)],
+        ["Alt text obrázka","rich_text",article.imageAlt??""],
+        ["Kredit fotografie","rich_text",article.imageCredit??""],
+        ["Zdroj obrázka","url",article.imageCreditUrl??""],
+        ["Popis fotografie","rich_text",article.imageCaption??""],
+        ["Dátum poslednej aktualizácie","date",article.contentUpdatedAt?.slice(0,10)??""],
+        ["Zobraziť aktualizáciu","checkbox",String(Boolean(article.showUpdated))],
+        ["Témy článku","multi_select",JSON.stringify(articleTopicNames(article))],
+      ] as const;
+      for(const [name,type,value] of fields){
+        if(!Object.hasOwn(page.properties??{},name))continue;
+        if(notionEditorialPropertyText(page.properties?.[name],type)!==value&&!scope.properties.includes(name))
+          scope.properties.push(name);
+      }
+    }
+    if(!pilot&&scope?.properties.includes("Hlavný obrázok URL")&&Object.hasOwn(page.properties??{},"Titulný obrázok")&&(!recoverUnacknowledged||notionHero.kind!=="file"||mirroredHero!==null||!article.image))scope.properties.push("Titulný obrázok");
     if(scope?.properties.includes("Perex")&&!writeExcerpt)throw Error("NOTION_ARTICLE_PEREX_REVIEW_REQUIRED");
-    if(staged && scope && args.before){
+    if(staged && scope && args.before&&!recoverUnacknowledged){
       const preimages = [
         ["Popis fotografie", "rich_text", args.before.imageCaption ?? "", article.imageCaption ?? ""],
         ["Dátum poslednej aktualizácie", "date", args.before.contentUpdatedAt?.slice(0, 10) ?? "", article.contentUpdatedAt?.slice(0, 10) ?? ""],
@@ -2801,11 +2837,12 @@ export async function writeBackDraftArticleContentToNotion(args: {
       }
     }
     if(scope?.properties.includes("Témy článku")){
-      const remote=notionTopicNames(page),before=articleTopicNames(args.before!),after=articleTopicNames(article);
+      const remote=notionTopicNames(page),before=recoverUnacknowledged?decodeArticleSeoReceipt(mapping.content_hash).topicNames:articleTopicNames(args.before!),after=articleTopicNames(article);
       if(remote===undefined||(JSON.stringify(remote)!==JSON.stringify(before)&&JSON.stringify(remote)!==JSON.stringify(after)))throw Error("NOTION_ARTICLE_TOPIC_CONFLICT");
     }
     const bodyProjection=scope?.body?stagedNativeArticleProjection(editorProjection):editorProjection;
-    const manifestPlan=!pilot&&scope?.body?planStagedArticleManifest(args.before!,article,remoteBlocks,current.blocks??[],new Set(decodeArticleSeoReceipt(mapping.content_hash).promoIds??[]),staged):undefined;
+    const manifestBefore=recoverUnacknowledged?{...args.before!,blocks:current.blocks??[]}:args.before!;
+    const manifestPlan=!pilot&&scope?.body?planStagedArticleManifest(manifestBefore,article,remoteBlocks,current.blocks??[],new Set(decodeArticleSeoReceipt(mapping.content_hash).promoIds??[]),staged):undefined;
     const build=(body:boolean)=>buildNotionEditorialPlan({
       article: bodyProjection, preserveUnchangedChecklist: configuredDraftPilot,
       ...(scope?{scope:{...scope,body},allowNonDraft:true}:{}), remoteBlocks: selected as RemoteArticleBlock[],
