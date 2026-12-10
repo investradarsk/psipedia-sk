@@ -3794,7 +3794,7 @@ type InboundEditorialFixture = Readonly<{
   requireUnapprovedDraft?: boolean;
   separateSources?: boolean;
   // No signed sweep supplies this yet. Existing pilot stays draft-only.
-  seoTitleLifecycle?: import("./article-editorial-receipt-cas.ts").EditorialLifecycleWitness;
+  editorialLifecycle?: import("./article-editorial-receipt-cas.ts").EditorialLifecycleWitness;
 }>;
 
 function isUnapprovedNotionPilotDraft(page: NotionPage): boolean {
@@ -3848,8 +3848,8 @@ async function syncInboundEditorialFixture(
   database: D1Database, bindings: NotionSyncBindings, page: NotionPage, fixture: InboundEditorialFixture,
   verifyOnly = false,
 ): Promise<"updated" | "unchanged"> {
-  const { group, seoTitleLifecycle: lifecycle } = fixture;
-  if (lifecycle && (group !== "seoTitle" || fixture.requireUnapprovedDraft ||
+  const { group, editorialLifecycle: lifecycle } = fixture;
+  if (lifecycle && ((group !== "seoTitle" && group !== "body") || fixture.requireUnapprovedDraft ||
       (lifecycle.status === "draft" ? lifecycle.publishedAt !== null :
         (lifecycle.status !== "scheduled" && lifecycle.status !== "published") ||
         !Number.isFinite(Date.parse(lifecycle.publishedAt))))) {
@@ -4039,8 +4039,8 @@ async function syncInboundEditorialFixture(
       // fallback empty structure returned by the normal Admin view adapter.
       const row = await database.prepare(`
         SELECT intro, intro_rich_text_json, blocks_json FROM managed_articles
-        WHERE id = ?1 AND updated_at = ?2 AND status = 'draft' AND published_at IS NULL
-      `).bind(articleId, article.updatedAt).first<{ intro: string; intro_rich_text_json: string | null; blocks_json: string }>();
+        WHERE id = ?1 AND updated_at = ?2 AND status = ?3 AND published_at IS ?4
+      `).bind(articleId, article.updatedAt, lifecycle?.status ?? "draft", lifecycle?.publishedAt ?? null).first<{ intro: string; intro_rich_text_json: string | null; blocks_json: string }>();
       if (!row || typeof row.blocks_json !== "string" ||
           !(row.intro_rich_text_json === null || typeof row.intro_rich_text_json === "string")) {
         throw new Error("NOTION_ARTICLE_FIXTURE_BODY_ADMIN_UNREPRESENTABLE");
@@ -4181,7 +4181,7 @@ async function syncInboundEditorialFixture(
       const expectedDigest = preimages.toWrite[0]?.expected;
       if (!convertedBody || typeof expectedDigest !== "string") throw new Error("NOTION_ARTICLE_FIXTURE_BODY_NOTION_UNREPRESENTABLE");
       updated = await updateManagedArticle(articleId, convertedBody, SYNC_ACTOR, currentAdmin.article, {
-        ...precondition, fixtureBody: { ...guard, expectedDigest },
+        ...precondition, fixtureBody: { ...guard, expectedDigest, lifecycle },
       });
     } else if (group === "hero") {
       if (!heroProof || !bucket || !hero || !currentAdmin.hero ||
