@@ -1679,3 +1679,41 @@ for (const status of ["scheduled", "published"]) {
     f.sql.close();
   });
 }
+
+test("bootstrap confirms only equal observations and enables the first signed edit without writing article content during bootstrap", async () => {
+  const f = await setup({ body:true, hero:true, targetFile:null, previousFile:null,
+    remoteBody:[notionBlock("intro", "paragraph", oldBody.intro), notionBlock("p", "paragraph", oldBody.blocks[0].content)],
+    rawNotion:{...scalarCell("seoTitle", "Old SEO"), ...scalarCell("metaDescription", "Only in Notion")} });
+  const publishedAt = "2026-12-10T12:00:00.000Z";
+  f.sql.prepare("UPDATE managed_articles SET status='published', published_at=?").run(publishedAt);
+  f.notionPage.properties.Stav.select.name = "Publikované";
+  f.notionPage.properties["SEO title"].id = "seo";
+  const old = f.row();
+  const original = decodeArticleSeoReceipt(f.mapping().content_hash);
+  f.sql.prepare("UPDATE article_notion_sync SET content_hash=?")
+    .run("seo2:" + JSON.stringify({hash:original.hash,seo:{}}));
+  const baseline = { targetPageId:pageId, bootstrapEditorialBaseline:true };
+  const withoutPilot = {NOTION_ARTICLE_EDITORIAL_PILOT_PAIR:undefined};
+  await assert.rejects(f.sweep(baseline, withoutPilot), /BASELINE_SCOPE_INVALID/);
+  const review = await f.sweep(baseline, {...withoutPilot,NOTION_ARTICLE_EDITORIAL_MODE:"baseline"});
+  assert.ok(review.editorialBaseline.confirmed >= 3);
+  assert.ok(review.editorialBaseline.review > 0);
+  assert.deepEqual(f.row(), old);
+  assert.ok(f.writes.every(([sql]) => !sql.includes("UPDATE managed_articles")));
+  assert.deepEqual(f.downloads, []);
+  const seeded = decodeArticleSeoReceipt(f.mapping().content_hash).agreedEditorial;
+  assert.ok(Object.hasOwn(seeded,"body"));
+  assert.ok(Object.hasOwn(seeded,"hero"));
+  assert.ok(Object.hasOwn(seeded,"seoTitle"));
+  assert.ok(!Object.hasOwn(seeded,"metaDescription"));
+  f.notionPage.properties["SEO title"] = { ...scalarCell("seoTitle", "Nový SEO")["SEO title"], id:"seo" };
+  f.notionPage.last_edited_time = "remote-revision-first-editor-edit";
+  const applied = await f.sweep({targetPageId:pageId,eventType:"page.properties_updated",changedPropertyIds:["seo"]},
+    {...withoutPilot,NOTION_ARTICLE_EDITORIAL_MODE:"mapped"});
+  assert.equal(applied.updated, 1);
+  assert.equal(applied.failed, 0);
+  assert.equal(f.row().seo_title, "Nový SEO");
+  assert.equal(f.row().published_at, publishedAt);
+  assert.equal(f.row().meta_description, old.meta_description);
+  f.sql.close();
+});

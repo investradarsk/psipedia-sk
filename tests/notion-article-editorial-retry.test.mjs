@@ -1117,7 +1117,7 @@ test("outbound fixture sends verified same-shape body, SEO title, and stable pho
   vmModules["@/lib/notion-article-image-source"] = image;
   vmModules["@/lib/editorial-content"] = await import("../lib/editorial-content.ts");
   const { encodeArticleSeoReceipt, decodeArticleSeoReceipt } = vmModules["./notion-article-seo-receipt"];
-  for (const race of ["none","mapped-scheduled","mapped-published","mapped-first-save","mapped-first-save-conflict","mapped-seo-only","mapped-publication-race","configured-pilot","configured-pilot-approved","configured-pilot-stale-legacy-hash","configured-pilot-stale-group","configured-pilot-source-preserve","configured-pilot-source-drift","configured-pilot-source-combined","configured-pilot-source-combined-race","configured-pilot-checklist-seo","configured-pilot-checklist-paragraph","configured-pilot-checklist-body","remote","identity","receipt","resume","unsupported","replace","replace-empty","replace-hosted","same-hosted-signed","changed-hosted-id","changed-hosted-legacy-acked","missing-hosted-proof","mismatched-hosted-proof","old-raw-receipt","rich-supported","rich-partial","marked","inline-manifest","remote-manifest","changed-old-object","foreign-url","scalar-only","scalar-conflict","short-perex",
+  for (const race of ["none","mapped-scheduled","mapped-published","mapped-first-save","mapped-first-save-conflict","mapped-seo-only","mapped-hero-meta","mapped-photo-clear","mapped-photo-clear-hidden","mapped-publication-race","configured-pilot","configured-pilot-approved","configured-pilot-stale-legacy-hash","configured-pilot-stale-group","configured-pilot-source-preserve","configured-pilot-source-drift","configured-pilot-source-combined","configured-pilot-source-combined-race","configured-pilot-checklist-seo","configured-pilot-checklist-paragraph","configured-pilot-checklist-body","remote","identity","receipt","resume","unsupported","replace","replace-empty","replace-hosted","same-hosted-signed","changed-hosted-id","changed-hosted-legacy-acked","missing-hosted-proof","mismatched-hosted-proof","old-raw-receipt","rich-supported","rich-partial","marked","inline-manifest","remote-manifest","changed-old-object","foreign-url","scalar-only","scalar-conflict","short-perex",
     "label-set","label-change","label-clear","label-toggle","label-stale","label-range","label-time","label-missing",
     "noindex-set","noindex-clear","noindex-already-target","noindex-malformed","noindex-missing","noindex-admin-unknown",
     "takeaway-set","takeaway-change","takeaway-clear","takeaway-rich","takeaway-remote-marked","takeaway-stale",
@@ -1150,7 +1150,7 @@ test("outbound fixture sends verified same-shape body, SEO title, and stable pho
     const key = "articles/2026/16a59650-1b62-442d-aaf6-528ed34ff50c.jpg";
     const identity = "notion-file:" + file;
     const replacing = ["replace","replace-empty","changed-old-object","foreign-url","replace-hosted"].includes(race);
-    const canonical = displayCase || replacing && race !== "replace-hosted";
+    const canonical = displayCase || race.startsWith("mapped-photo-clear") || replacing && race !== "replace-hosted";
     const nextKey = "articles/2026/16a59650-1b62-442d-aaf6-528ed34ff50d.png";
     const stableOld = { key, version:"old-version", etag:"old-etag", size:384,httpMetadata:{contentType:"image/jpeg"} };
     const stableNext = { key:nextKey,version:"new-version",etag:"new-etag",size:561,httpMetadata:{contentType:"image/png"} };
@@ -1204,7 +1204,7 @@ test("outbound fixture sends verified same-shape body, SEO title, and stable pho
       props["URL Psipedia"].url = mappedUrl;
     }
     if (canonical) {
-      props["Titulný obrázok"].files = [];
+      if (race !== "mapped-photo-clear-hidden") props["Titulný obrázok"].files = [];
       props["Hlavný obrázok URL"].url = race === "replace-empty" ? null :
         (race === "foreign-url" ? "https://example.com" : "https://psipedia.sk") + "/media/" + key;
     }
@@ -1443,6 +1443,19 @@ test("outbound fixture sends verified same-shape body, SEO title, and stable pho
       after.blocks = before.blocks;
       after.imageCaption = before.imageCaption;
       h.blocks[2].paragraph.rich_text = rich("Skutočná novšia úprava v Notione.");
+    }
+    if (race.startsWith("mapped-photo-clear") || race === "mapped-hero-meta") {
+      after.blocks = before.blocks;
+      after.seo = before.seo;
+      if (race.startsWith("mapped-photo-clear")) {
+        after.image = undefined;
+        after.imageKey = null;
+        after.imageCaption = undefined;
+      } else {
+        after.imageAlt = "Nový alternatívny text";
+        after.imageCredit = "Autorka pre test";
+        after.imageCreditUrl = "https://example.com/kredit";
+      }
     }
     if (race === "mapped-first-save-conflict") {
       h.blocks[2].paragraph.rich_text = rich("Novší text v Notione.");
@@ -1980,6 +1993,17 @@ test("outbound fixture sends verified same-shape body, SEO title, and stable pho
       assert.deepEqual(h.calls.filter(([verb,path])=>verb==="PATCH"&&path.includes("/blocks/")).map(([,path])=>path),
         ["/v1/blocks/paragraph-a"]);
       assert.equal(props["Dátum publikácie"].date,null);
+    } else if (race === "mapped-hero-meta") {
+      assert.equal((await work).updated, true);
+      assert.equal(props["Alt text obrázka"].rich_text[0].plain_text, "Nový alternatívny text");
+      assert.equal(props["Kredit fotografie"].rich_text[0].plain_text, "Autorka pre test");
+      assert.equal(props["Zdroj obrázka"].url, "https://example.com/kredit");
+      assert.equal(props["Titulný obrázok"].files[0].id, file);
+    } else if (race === "mapped-photo-clear") {
+      assert.equal((await work).updated, true);
+      assert.equal(props["Hlavný obrázok URL"].url, null);
+      assert.deepEqual(props["Titulný obrázok"].files, []);
+      assert.equal((await h.bindings.BUCKET.head(key)).key, key);
     } else if (race === "mapped-seo-only") {
       assert.equal((await work).updated, true);
       assert.equal(props["SEO title"].rich_text[0].plain_text, "Nový SEO");
@@ -2030,7 +2054,7 @@ test("outbound fixture sends verified same-shape body, SEO title, and stable pho
       const expected = {
         "configured-pilot-approved": /FIXTURE_PAIR_MISMATCH/, "configured-pilot-stale-group": /FIXTURE_BASELINE_CONFLICT/, "configured-pilot-source-drift": /STRUCTURE_CONFLICT/, "configured-pilot-checklist-body": /UNSUPPORTED_CHECKLIST_CHANGE/,
         remote:/CONFLICT/, identity:/FIXTURE_PAIR_MISMATCH/, unsupported:/UNSUPPORTED_BLOCK_INSERT_DELETE/,
-        receipt:/MAPPING_CONFLICT/, "mapped-publication-race":/MAPPING_CONFLICT/, "mapped-first-save-conflict":/FIXTURE_BASELINE_CONFLICT/, "replace-hosted":/HERO_IDENTITY_NOT_REVERSIBLE/,
+        receipt:/MAPPING_CONFLICT/, "mapped-publication-race":/MAPPING_CONFLICT/, "mapped-first-save-conflict":/FIXTURE_BASELINE_CONFLICT/, "mapped-photo-clear-hidden": /HERO_IDENTITY_NOT_REVERSIBLE|PROJECTION_INCOMPLETE/, "replace-hosted":/HERO_IDENTITY_NOT_REVERSIBLE/,
         "rich-partial":/BLOCK_READ_INCOMPLETE/, marked:/PROJECTION_INCOMPLETE/, "inline-manifest":/PROJECTION_INCOMPLETE/,
         "remote-manifest":/PROJECTION_INCOMPLETE/, "changed-hosted-id":/CONFLICT/,
         "missing-hosted-proof":/PROJECTION_INCOMPLETE/, "old-raw-receipt":/BASELINE_CONFLICT/,

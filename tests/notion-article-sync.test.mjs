@@ -576,3 +576,11 @@ test("Notion image-credit cell updates, including explicit clears, are mapped to
   assert.match(articleStoreSource, /function normalizeManagedArticleBlocks\(payload: ManagedArticleInput\) \{\s*return publicArticleBlocks\(normalizeArticleBlocks\(payload\.blocks/);
   assert.match(articleStoreSource, /hasImageCredit: hasCompletePublicPhotoCredit\(payload\.imageCredit, payload\.imageCreditUrl\)/);
 });
+
+test("the targeted baseline action requires admin mutation provenance and never falls through to bulk sync on invalid input", () => {
+  assert.match(routeSource, /requireAdminMutation\(request, \{strictProvenance:true\}\)/);
+  assert.match(routeSource, /if \(!mutation\.user\) return mutation\.response/);
+  assert.match(routeSource, /if \(body === undefined\) return Response\.json/);
+  assert.match(routeSource, /targetPageId:baselinePageId, bootstrapEditorialBaseline:true/);
+  assert.match(syncSource, /args\.bootstrapEditorialBaseline && \(!args\.targetPageId \|\| args\.eventType !== undefined/);
+});

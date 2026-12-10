@@ -72,10 +72,6 @@ async function configuredDraftPilot(bindings: NotionSyncBindings, articleId: num
   const { parseArticleEditorialShadowPair } = await import("@/lib/notion-article-editorial-shadow");
   return parseArticleEditorialShadowPair(value)?.articleId === articleId ? value : undefined;
 }
-function mappedEditorialEnabled(bindings: NotionSyncBindings) {
-  return bindings.NOTION_ARTICLE_EDITORIAL_MODE === "mapped" &&
-    !bindings.NOTION_ARTICLE_EDITORIAL_PILOT_PAIR && !bindings.NOTION_ARTICLE_EDITORIAL_SHADOW_PAIR;
-}
 type ArticleRouteBindings = NotionSyncBindings & {
   BUCKET?: R2Bucket;
   DB?: D1Database;
@@ -97,6 +93,11 @@ function updateErrorResponse(error: unknown) {
     { error: isArticleSlugConflict(error) ? "Túto adresu už používa iný článok." : message },
     { status },
   );
+}
+
+function mappedEditorialEnabled(bindings: NotionSyncBindings) {
+  return bindings.NOTION_ARTICLE_EDITORIAL_MODE === "mapped" &&
+    !bindings.NOTION_ARTICLE_EDITORIAL_PILOT_PAIR && !bindings.NOTION_ARTICLE_EDITORIAL_SHADOW_PAIR;
 }
 
 export async function GET(_request: Request, { params }: RouteProps) {
@@ -175,6 +176,11 @@ export async function PUT(request: Request, { params }: RouteProps) {
     }
     if (!article) return Response.json({ error: "Článok sa nenašiel." }, { status: 404 });
 
+    const bindings = env as unknown as ArticleRouteBindings;
+    const mappedEditorial = mappedEditorialEnabled(bindings) && before.slug === article.slug &&
+      before.status === article.status && before.publishedAt === article.publishedAt &&
+      before.portalSection === article.portalSection && before.portalSubpage === article.portalSubpage &&
+      before.category === article.category && before.newsCategory === article.newsCategory;
     // Notion-imported hero and OG images often share one R2 object.
     // Delete only keys that neither the resulting hero, OG nor any block uses.
     const removedKeys = orphanedArticleMediaKeys(
@@ -183,7 +189,12 @@ export async function PUT(request: Request, { params }: RouteProps) {
     );
     const bucket = (env as unknown as ArticleRouteBindings).BUCKET;
     let mediaReceipt: ArticleFollowupReceipt = { status: "skipped" };
-    if (bucket && removedKeys.length) {
+    // A mapped Notion article can still refer to the prior R2 object until
+    // remote verification (or during a later retry). Do not remove its
+    // preimage inline; use the existing audited orphan cleanup separately.
+    if (bucket && removedKeys.length && mappedEditorialEnabled(bindings)) {
+      mediaReceipt = { status:"skipped", code:"R2_NOTION_PREIMAGE_RETAINED" };
+    } else if (bucket && removedKeys.length) {
       try {
         const removed = await Promise.allSettled(removedKeys.filter(key=>!adminMediaIdentity(key)).map((key) => bucket.delete(key)));
         mediaReceipt = removed.some((result) => result.status === "rejected")
@@ -193,11 +204,6 @@ export async function PUT(request: Request, { params }: RouteProps) {
       }
     }
     const notionSteps: Partial<Record<NotionArticleStep, ArticleFollowupReceipt>> = {};
-    const bindings = env as unknown as ArticleRouteBindings;
-    const mappedEditorial = mappedEditorialEnabled(bindings) && before.slug === article.slug &&
-      before.status === article.status && before.publishedAt === article.publishedAt &&
-      before.portalSection === article.portalSection && before.portalSubpage === article.portalSubpage &&
-      before.category === article.category && before.newsCategory === article.newsCategory;
     const contentFollowup=mappedEditorial || before.status === "draft" && article.status === "draft" || bindings.NOTION_PROFILE_AUTHORITY_MODE==="validated-text"&&articleEditorialWritebackEligible(bindings,article.status);
     if (!bindings.DB) {
       if (before.status !== "published" && article.status === "published") {
