@@ -76,9 +76,11 @@ jobs:
         run: npm run lint
       - name: Build
         run: npm run build
-      - name: Configure CI-only local PII keys
+      - name: Configure isolated local bindings (no live Notion writes)
         run: |
           cat > .dev.vars <<'EOF'
+          NOTION_ARTICLE_SYNC_ENABLED=false
+          NOTION_ARTICLE_CONTENT_WRITEBACK_ENABLED=false
           PII_ENCRYPTION_KEY=MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY
           PII_HASH_KEY=ZmVkY2JhOTg3NjU0MzIxMGZlZGNiYTk4NzY1NDMyMTA
           EOF
