@@ -18,7 +18,7 @@ Do not enable the new writer until schema and data migration are verified.
 - Read-only audit: 474 rows, 452 non-empty Psipedia IDs (not proof of mapping).
   Legacy Stav: Ready 214, Publikované 127, Draft 126, Archív 7.
   Do not infer publication dates/status from these legacy labels.
-- Four additive Notion properties created, schema now 65:
+- Initially four additive Notion properties created:
   Stav článku (Admin), Kategória článku (Admin), Úvod článku, Typ novinky (Admin).
   No article values modified. Old properties remain operative for existing sync.
 
@@ -88,6 +88,16 @@ snapshot. Retry; never silently convert missing data into deletions.
 - thumbnail modes: auto, crop, blur; detail modes: natural, crop, blur
 - image display x/y 0..100, zoom 1..2.5
 - Dynamic sections/subsections, authors, topics and breed IDs: obtain from D1 before migration. Never guess based on old labels.
+
+## Live Admin taxonomy verified (2026-12-10)
+
+Owner-supplied read-only D1 exports: 493 articles, 453 paired, 40 without a pair (39 published and one QA draft). Notion view then contained 474 rows; no exact match for the 40 unpaired articles. Preserve existing IDs and public URLs; recover missing pages from full D1 data during cutover. The D1 export precedes creation of ID 2662 in Notion; repeat live inventory immediately before migration.
+
+Admin editor filters portal settings by articleEnabled and visible, includes built-in clanky and novinky, and excludes href subpages. Verified six editable sections: clanky, novinky, steniatka, starostlivost, aktivity, recenzie. Existing 36 Podsekcia labels exactly match the exported enabled subpages (6 news, 11 puppies, 6 care, 5 activities, 8 reviews). Removed unused disabled section options podujatia, adresar, pomoc-psom after scanning all 474 Notion rows; preserve backend historical values if found in D1. No article values edited.
+
+Authors: ID 1 Redakcia Psipedia, ID 2 Martin; both active. Added Autor článku (Admin) select with these exact labels; map to numeric IDs, retaining legacy fields until cutover. Topics: ID 1 Zuby, ID 2 nosework; both active. Existing Notion topic field was empty on all 474 rows; removed unused TEST option and added nosework. Schema now 66 properties.
+
+A scheduled article with published_at <= now is publicly visible by existing article-store queries. Preserve raw status and exact timestamp while representing effective visibility separately. Do not turn past scheduled articles into drafts.
 
 ## Body representation and migration
 
