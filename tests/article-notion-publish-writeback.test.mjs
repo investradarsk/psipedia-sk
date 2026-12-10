@@ -10,7 +10,7 @@ const compiled = ts.transpileModule(source, {
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
 }).outputText;
 
-function harness({ status = "draft", target = "published", changed = false, writerFails = false, mapping = true, enabled = true } = {}) {
+function harness({ status = "draft", target = "published", changed = false, writerFails = false, mapping = true, enabled = true, bidirectional = true, publicationAlreadyMatches = false } = {}) {
   const original = {
     id: 7, slug: "clanok", status, updatedAt: "v1", publishedAt: null,
     sections: [{ title: "Pôvodná sekcia" }],
@@ -32,7 +32,7 @@ function harness({ status = "draft", target = "published", changed = false, writ
       } };
     },
   };
-  const env = { DB, NOTION_ARTICLE_SYNC_ENABLED: enabled ? "true" : "false" };
+  const env = { DB, NOTION_ARTICLE_SYNC_ENABLED: enabled ? "true" : "false", NOTION_ARTICLE_CONTENT_WRITEBACK_ENABLED: bidirectional ? "true" : "false" };
   let stored = { ...original };
   let blocked = changed;
   const classes = {
@@ -70,9 +70,10 @@ function harness({ status = "draft", target = "published", changed = false, writ
     "@/lib/notion-article-seo-writeback": { articleSeoChangedFields() { return []; } },
     "@/lib/notion-article-breed-placement": { isBreedArticleNotionChange() { return false; } },
     "@/lib/notion-article-sync": {
-      // This fixture checks publication metadata with editorial content writeback disabled.
-      articleEditorWritebackEnabled() { return false; },
-      articleEditorialWritebackEligible(_bindings, status) { return status === "draft"; },
+      articleEditorWritebackEnabled() { return bidirectional; },
+      articleEditorialWritebackEligible() { return bidirectional; },
+      async ensureFirstArticleNotionCopy() { return {linked:true,updated:false}; },
+      async writeBackDraftArticleContentToNotion() { calls.push(["content"]); return {linked:true,updated:false}; },
       async writeBackPublishedArticleToNotion(args) {
         calls.push(["writeback", args]);
         assert.equal(args.database, DB);
@@ -82,6 +83,7 @@ function harness({ status = "draft", target = "published", changed = false, writ
         const link = await DB.prepare("SELECT notion_page_id FROM article_notion_sync WHERE article_id = ? LIMIT 1").bind(7).first();
         if (!link) return { linked: false, updated: false, reason: "not-linked" };
         if (writerFails) throw new Error("NOTION_SECRET_TOKEN_must_never_be_logged");
+        if (publicationAlreadyMatches) return {linked:true,updated:false};
         calls.push(["notion-patch", link.notion_page_id]);
         return { linked: true, updated: true };
       },
@@ -119,10 +121,27 @@ for (const initial of ["draft", "scheduled"]) {
   });
 }
 
-test("already published edit never repeats publication writeback", async () => {
+test("saving an already published article reconciles stale Notion publication after content", async () => {
   const h = harness({ status: "published" });
-  assert.equal((await h.put()).status, 200);
-  assert.equal(h.calls.filter(([kind]) => kind === "writeback").length, 0);
+  const result = await h.put();
+  assert.equal(result.status, 200);
+  assert.deepEqual(h.calls.filter(([kind]) => ["update","content","writeback","notion-patch"].includes(kind)).map(([kind])=>kind),["update","content","writeback","notion-patch"]);
+  assert.equal(result.body.saveReceipt.notion.publication.status,"synced");
+});
+
+test("matching publication is verified without a duplicate PATCH", async () => {
+  const h = harness({status:"published",publicationAlreadyMatches:true});
+  const result = await h.put();
+  assert.equal(result.status,200);
+  assert.equal(h.calls.filter(([kind])=>kind==="writeback").length,1);
+  assert.equal(h.calls.filter(([kind])=>kind==="notion-patch").length,0);
+  assert.equal(result.body.saveReceipt.notion.publication.status,"synced");
+});
+
+test("legacy one-way configuration retains the original publication transition behavior",async()=>{
+  const h=harness({status:"published",bidirectional:false});
+  assert.equal((await h.put()).status,200);
+  assert.equal(h.calls.filter(([kind])=>kind==="writeback").length,0);
 });
 
 test("a stale optimistic version returns HTTP 409 before D1 UPDATE and Notion writeback", async () => {
