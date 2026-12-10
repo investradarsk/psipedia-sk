@@ -26,7 +26,8 @@ export type ArticleRevisionDecision="unchanged"|"admin"|"notion"|"concurrent"|"u
 /** The queue order and webhook arrival time are not editorial revision order.
  * A fresh, unchanged source cannot overwrite another editor's real edit.
  * Genuine concurrent divergence preserves both versions for reconciliation.
- * Only the migration may establish the first agreed baseline of a linked pair. */
+ * Cutover may record separate observed digests without changing either editor.
+ * Different observed digests are NOT a verified transfer or permission to write. */
 export function chooseArticleRevision(
   baseline:VerifiedArticleRevision|null,admin:string,notion:string
 ):ArticleRevisionDecision{
@@ -37,5 +38,5 @@ export function chooseArticleRevision(
   if(adminChanged&&notionChanged)return "concurrent";
   if(adminChanged)return "admin";
   if(notionChanged)return "notion";
-  return "unseeded"; // divergent baseline is never permission to overwrite
+  return "unchanged"; // both editors are still at their individually observed cutover revisions
 }

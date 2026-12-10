@@ -1,3 +1,17 @@
+# Article full-snapshot sync: forward-only cutover
+
+**Latest owner decision (2026-12-10, supersedes earlier bulk migration plan below):** enable the new bidirectional mechanism for new editorial changes, test through both actual editors, and only then run a separate one-time Admin → Notion fill of missing mapped data. No bulk rewrite of existing articles before activation. Do not overwrite populated Notion fields during the later missing-data fill. Preserve intentional empty values after activation; they are not historical missing data.
+
+Cutover requirements:
+- Stop legacy article writers without stopping other agendas. Install internal queue schema inactive. Do not dispatch old or technical-only events as new editorial changes.
+- Observe each existing linked pair independently without writing either editor. Unequal observed baselines are legitimate. An unchanged divergent pair must do nothing and must not be reported as synchronized.
+- The first real edit after cutover transfers the complete supported article; distinguish unrepresented legacy fields from explicit empty values. Keep legacy Notion content accessible and editable until an equivalent native representation is ready. A legacy page lacking the new root must never be treated as an empty article.
+- Existing legacy-page read compatibility, current schema/template readiness, safe handling of edit events during cutover, and production QA are release blockers. The new read-only observation helper is not a legacy-page migration or evidence that these blockers are resolved.
+- Verify new and existing articles through real Admin and Notion saves (draft/scheduled/published), multiple cycles, images, clear values, delayed events, and exact readback. Do not activate merely because CI passes.
+- After verification, the later owner-approved fill is limited to genuinely missing historical data. No change of populated editorial values or publication states. Keep identity recovery and duplicate prevention separate from data filling.
+
+---
+
 # Article full-snapshot sync: canonical model and cutover (step 3/6)
 
 Decision: Admin/D1 defines the article model. Notion and Admin are two editors.

@@ -143,3 +143,12 @@ test("whole-snapshot revision includes every mapped field and preserves block or
   assert.notEqual(await articleRevisionDigest({...base,blocks}),await articleRevisionDigest({...base,blocks:[...blocks].reverse()}));
   assert.equal(await articleRevisionDigest({...base,topicIds:[1,2],relatedBreedIds:[4,3]}),await articleRevisionDigest({...base,topicIds:[2,1],relatedBreedIds:[3,4]}));
 });
+
+test("cutover observes separate revisions without reconciling historical content",async()=>{
+  const {chooseArticleRevision}=await import("../lib/article-full-snapshot-revision.ts");
+  const baseline={admin_digest:"admin-before",notion_digest:"notion-before"};
+  assert.equal(chooseArticleRevision(baseline,"admin-before","notion-before"),"unchanged");
+  assert.equal(chooseArticleRevision(baseline,"admin-new","notion-before"),"admin");
+  assert.equal(chooseArticleRevision(baseline,"admin-before","notion-new"),"notion");
+  assert.equal(chooseArticleRevision(baseline,"admin-new","notion-new"),"concurrent");
+});

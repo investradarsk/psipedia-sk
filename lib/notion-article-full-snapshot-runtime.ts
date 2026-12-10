@@ -310,6 +310,20 @@ async function outboundProperties(db:D1Database,bindings:FullArticleBindings,id:
   return properties;
 }
 
+/** Read-only observation of the two editor contents; writes only an internal
+ * baseline row, never article fields, Notion properties or success receipts.
+ * Existing legacy Notion pages require the legacy read adapter before this
+ * can be used. Do not initialize a baseline after transfers have started.
+ */
+export async function observeArticleCutoverBaseline(db:D1Database,bindings:FullArticleBindings,articleId:number){
+  const mapping=await mappingByArticle(db,articleId);
+  if(!mapping)throw Error("ARTICLE_SNAPSHOT_LINK_MISSING");
+  const pair=await readPair(db,bindings,mapping,await options(db));
+  const result=await db.prepare("INSERT INTO article_full_snapshot_verified(article_id,notion_page_id,admin_digest,notion_digest,verified_at) SELECT ?,?,?,?,? WHERE NOT EXISTS(SELECT 1 FROM article_full_snapshot_control WHERE id=1 AND enabled=1) ON CONFLICT(article_id) DO NOTHING").bind(mapping.article_id,mapping.notion_page_id,pair.adminDigest,pair.notionDigest,new Date().toISOString()).run();
+  if(!result.success)throw Error("ARTICLE_SNAPSHOT_BASELINE_FAILED");
+  return {articleId,observed:result.meta?.changes===1,equal:pair.adminDigest===pair.notionDigest};
+}
+
 /** All jobs are wakeups: their arrival order is not authority. Transfer the
  * one editor whose entire canonical snapshot changed since the verified
  * agreement; if both changed, preserve both. No status or pilot exceptions.
@@ -355,7 +369,9 @@ export async function runArticleFullSnapshot(db:D1Database,bindings:FullArticleB
   const baseline=await verified(db,mapping);
   const direction=chooseArticleRevision(baseline,pair.adminDigest,pair.notionDigest);
   if(direction==="unchanged"){
-    if(!baseline||baseline.admin_digest!==pair.adminDigest||baseline.notion_digest!==pair.notionDigest)
+    // At cutover the individually observed editor revisions may differ.
+    // An unchanged divergent pair is a true no-op, not a successful sync.
+    if(pair.adminDigest===pair.notionDigest&&(!baseline||baseline.admin_digest!==pair.adminDigest||baseline.notion_digest!==pair.notionDigest))
       await receipt(db,bindings,mapping,pair.adminDigest,pair.notionDigest);
     return;
   }
