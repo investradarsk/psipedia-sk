@@ -294,6 +294,19 @@
   line-height: var(--ps-reading-leading);
 }
 
+
+/* The global reset hides list markers unless article reading opts back in.
+   Rich text now relies on native markers instead of stored marker text. */
+.readingShell :global(.article-intro > ul),
+.readingShell :global(.takeaway-box > div > ul) {
+  list-style: disc outside;
+}
+
+.readingShell :global(.article-intro > ol),
+.readingShell :global(.takeaway-box > div > ol) {
+  list-style: decimal outside;
+}
+
 .readingShell :global(.takeaway-box) {
   margin: 25px 0 31px;
   padding: 16px 19px;
