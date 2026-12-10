@@ -195,7 +195,9 @@ export async function PUT(request: Request, { params }: RouteProps) {
     const notionSteps: Partial<Record<NotionArticleStep, ArticleFollowupReceipt>> = {};
     const bindings = env as unknown as ArticleRouteBindings;
     const mappedEditorial = mappedEditorialEnabled(bindings) && before.slug === article.slug &&
-      before.status === article.status && before.publishedAt === article.publishedAt;
+      before.status === article.status && before.publishedAt === article.publishedAt &&
+      before.portalSection === article.portalSection && before.portalSubpage === article.portalSubpage &&
+      before.category === article.category && before.newsCategory === article.newsCategory;
     const contentFollowup=mappedEditorial || before.status === "draft" && article.status === "draft" || bindings.NOTION_PROFILE_AUTHORITY_MODE==="validated-text"&&articleEditorialWritebackEligible(bindings,article.status);
     if (!bindings.DB) {
       if (before.status !== "published" && article.status === "published") {

@@ -2306,6 +2306,7 @@ export async function writeBackDraftArticleContentToNotion(args: {
   const pilotSourceBody = pairedEditorial
     ? await import("./article-editorial-fixture-sources.ts") : null;
   function withoutPilotSources(blocks: NotionBlock[]) {
+    if (mappedEditorial && !pilotGroups.includes("body") && !pilotGroups.includes("sources")) return blocks;
     if (!pilotSourceBody?.hasNotionEditorialPublicSourceHeading(blocks)) return blocks;
     const source = pilotSourceBody.readNotionEditorialPublicSources(blocks);
     if (!source || new Set(blocks.map(block=>block.id)).size !== blocks.length)
@@ -2375,8 +2376,15 @@ export async function writeBackDraftArticleContentToNotion(args: {
   const readAdminOg = (local: ManagedArticle) => ogFixture && ogBucket
     ? ogFixture.readAdminArticleOgPointer({ ogImageUrl: local.seo?.ogImage ?? null, ogImageKey: local.ogImageKey }, ogBucket)
     : undefined;
-  const pilotGroups: PilotGroup[] = ["body", "seoTitle", "hero"];
+  const pilotGroups: PilotGroup[] = mappedEditorial ? [] : ["body", "seoTitle", "hero"];
   if (pilot && args.before) {
+    if (mappedEditorial) {
+      if (articleEditorialScope(args.before, article, true).body) pilotGroups.push("body");
+      const mediaFields = ["image", "imageKey", "imageAlt", "imageCaption", "imageCredit", "imageCreditUrl"] as const;
+      const before = args.before;
+      if (mediaFields.some(field => (before[field] ?? null) !== (article[field] ?? null))) pilotGroups.push("hero");
+      if ((before.seo?.title ?? "") !== (article.seo?.title ?? "")) pilotGroups.push("seoTitle");
+    }
     if (sourceFixture) pilotGroups.push("sources");
     if (displayFixture) pilotGroups.push("heroDisplay");
     if (breedFixture) pilotGroups.push("relatedBreeds");
@@ -2401,6 +2409,7 @@ export async function writeBackDraftArticleContentToNotion(args: {
       }
     }
   }
+  if (mappedEditorial && pilotGroups.length === 0) return {linked:true,updated:false,reason:"no-editorial-change"};
   const baseReceipt = pilot ? decodeArticleSeoReceipt(mapping.content_hash) : undefined;
   function assertPilotPage(value: NotionPage, local = article) {
     if (!pilotPair) return;
@@ -2696,29 +2705,40 @@ export async function writeBackDraftArticleContentToNotion(args: {
     let fixtureHeroReplacement = false;
     if (pilot && pilotPlanner) {
       const before = args.before;
-      const agreed = baseReceipt?.agreedEditorial;
       if (!before || before.id !== article.id || before.slug !== article.slug || before.updatedAt === article.updatedAt ||
-          !agreed) throw Error("NOTION_ARTICLE_FIXTURE_BASELINE_REQUIRED");
+          !mappedEditorial && !baseReceipt?.agreedEditorial) {
+        throw Error("NOTION_ARTICLE_FIXTURE_BASELINE_REQUIRED");
+      }
       const old = await observePilot(before, page, remoteBlocks);
       const next = await observePilot(article, page, remoteBlocks);
-      if (pilotGroups.some(group => !Object.hasOwn(agreed, group) ||
-          old.admin[group] !== agreed[group] || old.notion[group] !== old.admin[group]))
-        throw Error("NOTION_ARTICLE_FIXTURE_BASELINE_CONFLICT");
+      const agreed = { ...baseReceipt?.agreedEditorial };
+      for (const group of pilotGroups) {
+        if (old.notion[group] !== old.admin[group] ||
+            (Object.hasOwn(agreed, group) ? old.admin[group] !== agreed[group] : !mappedEditorial)) {
+          throw Error("NOTION_ARTICLE_FIXTURE_BASELINE_CONFLICT");
+        }
+        // On the first mapped Admin save, the exact persisted prior Admin
+        // revision is our independent witness for the matching Notion value.
+        // Leave genuine differences and incomplete projections untouched.
+        if (!Object.hasOwn(agreed, group)) agreed[group] = old.admin[group];
+      }
       const planned = pilotPlanner.planArticleEditorialSync(next.notion, next.admin, agreed, pilotGroups);
       if (planned.review.length || planned.toAdmin.length || !planned.toNotion.length)
         throw Error("NOTION_ARTICLE_FIXTURE_PLAN_REVIEW");
       const changed = articleEditorialScope(before, article, true);
       const oldHero = old.adminHero, nextHero = next.adminHero;
-      if (!oldHero || !nextHero) throw Error("NOTION_ARTICLE_FIXTURE_PROJECTION_INCOMPLETE");
-      fixtureHeroReplacement = oldHero.identity !== nextHero.identity;
-      // A Notion-hosted Files item cannot be restored by re-PATCHing its
-      // expiring object URL. Only rotate the reversible canonical URL cell.
-      if (fixtureHeroReplacement && (!nextHero.identity?.startsWith("r2-article-v1:") ||
-          oldHero.identity !== null && !oldHero.identity.startsWith("r2-article-v1:") ||
-          before.imageKey === article.imageKey))
-        throw Error("NOTION_ARTICLE_FIXTURE_HERO_IDENTITY_NOT_REVERSIBLE");
-      if (fixtureHeroReplacement && oldHero.identity !== null && before.imageKey)
-        fixturePreviousHero = { key: before.imageKey, identity: oldHero.identity };
+      if (pilotGroups.includes("hero")) {
+        if (!oldHero || !nextHero) throw Error("NOTION_ARTICLE_FIXTURE_PROJECTION_INCOMPLETE");
+        fixtureHeroReplacement = oldHero.identity !== nextHero.identity;
+        // A Notion-hosted Files item cannot be restored by re-PATCHing its
+        // expiring object URL. Only rotate the reversible canonical URL cell.
+        if (fixtureHeroReplacement && (!nextHero.identity?.startsWith("r2-article-v1:") ||
+            oldHero.identity !== null && !oldHero.identity.startsWith("r2-article-v1:") ||
+            before.imageKey === article.imageKey))
+          throw Error("NOTION_ARTICLE_FIXTURE_HERO_IDENTITY_NOT_REVERSIBLE");
+        if (fixtureHeroReplacement && oldHero.identity !== null && before.imageKey)
+          fixturePreviousHero = { key: before.imageKey, identity: oldHero.identity };
+      }
       const heroFields = fixtureHeroReplacement
         ? ["Hlavný obrázok URL", "Popis fotografie", "Alt text obrázka", "Kredit fotografie", "Zdroj obrázka"]
         : ["Popis fotografie"];
@@ -2746,7 +2766,7 @@ export async function writeBackDraftArticleContentToNotion(args: {
       };
       if (changed.properties.some(name => !permittedProperties.has(name)) ||
           JSON.stringify(protectedSeo(before.seo)) !== JSON.stringify(protectedSeo(article.seo)) ||
-          !fixtureHeroReplacement && (oldHero.identity === null && planned.toNotion.some(item => item.group === "hero") ||
+          pilotGroups.includes("hero") && oldHero && nextHero && !fixtureHeroReplacement && (oldHero.identity === null && planned.toNotion.some(item => item.group === "hero") ||
             JSON.stringify({ ...oldHero, caption: null }) !== JSON.stringify({ ...nextHero, caption: null })))
         throw Error("NOTION_ARTICLE_FIXTURE_UNSUPPORTED_CHANGE");
       fixtureGroups = planned.toNotion.map(item => item.group as PilotGroup);

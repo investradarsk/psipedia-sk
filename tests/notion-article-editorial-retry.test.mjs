@@ -1117,7 +1117,7 @@ test("outbound fixture sends verified same-shape body, SEO title, and stable pho
   vmModules["@/lib/notion-article-image-source"] = image;
   vmModules["@/lib/editorial-content"] = await import("../lib/editorial-content.ts");
   const { encodeArticleSeoReceipt, decodeArticleSeoReceipt } = vmModules["./notion-article-seo-receipt"];
-  for (const race of ["none","mapped-scheduled","mapped-published","mapped-publication-race","configured-pilot","configured-pilot-approved","configured-pilot-stale-legacy-hash","configured-pilot-stale-group","configured-pilot-source-preserve","configured-pilot-source-drift","configured-pilot-source-combined","configured-pilot-source-combined-race","configured-pilot-checklist-seo","configured-pilot-checklist-paragraph","configured-pilot-checklist-body","remote","identity","receipt","resume","unsupported","replace","replace-empty","replace-hosted","same-hosted-signed","changed-hosted-id","changed-hosted-legacy-acked","missing-hosted-proof","mismatched-hosted-proof","old-raw-receipt","rich-supported","rich-partial","marked","inline-manifest","remote-manifest","changed-old-object","foreign-url","scalar-only","scalar-conflict","short-perex",
+  for (const race of ["none","mapped-scheduled","mapped-published","mapped-first-save","mapped-first-save-conflict","mapped-seo-only","mapped-publication-race","configured-pilot","configured-pilot-approved","configured-pilot-stale-legacy-hash","configured-pilot-stale-group","configured-pilot-source-preserve","configured-pilot-source-drift","configured-pilot-source-combined","configured-pilot-source-combined-race","configured-pilot-checklist-seo","configured-pilot-checklist-paragraph","configured-pilot-checklist-body","remote","identity","receipt","resume","unsupported","replace","replace-empty","replace-hosted","same-hosted-signed","changed-hosted-id","changed-hosted-legacy-acked","missing-hosted-proof","mismatched-hosted-proof","old-raw-receipt","rich-supported","rich-partial","marked","inline-manifest","remote-manifest","changed-old-object","foreign-url","scalar-only","scalar-conflict","short-perex",
     "label-set","label-change","label-clear","label-toggle","label-stale","label-range","label-time","label-missing",
     "noindex-set","noindex-clear","noindex-already-target","noindex-malformed","noindex-missing","noindex-admin-unknown",
     "takeaway-set","takeaway-change","takeaway-clear","takeaway-rich","takeaway-remote-marked","takeaway-stale",
@@ -1439,7 +1439,16 @@ test("outbound fixture sends verified same-shape body, SEO title, and stable pho
     if(race === "configured-pilot-stale-group") {
       h.blocks[2].paragraph.rich_text=rich("Nezávislá úprava v Notione.");
     }
-    const receipt = encodeArticleSeoReceipt(legacy,h.notion,undefined,undefined,agreed);
+    if (race === "mapped-seo-only") {
+      after.blocks = before.blocks;
+      after.imageCaption = before.imageCaption;
+      h.blocks[2].paragraph.rich_text = rich("Skutočná novšia úprava v Notione.");
+    }
+    if (race === "mapped-first-save-conflict") {
+      h.blocks[2].paragraph.rich_text = rich("Novší text v Notione.");
+    }
+    const receipt = encodeArticleSeoReceipt(legacy,h.notion,undefined,undefined,
+      race.startsWith("mapped-first-save") ? undefined : agreed);
     const sqlite = new DatabaseSync(":memory:");
     sqlite.exec(`
       CREATE TABLE managed_articles (id INTEGER PRIMARY KEY,status TEXT NOT NULL,updated_at TEXT NOT NULL,published_at TEXT);
@@ -1971,7 +1980,13 @@ test("outbound fixture sends verified same-shape body, SEO title, and stable pho
       assert.deepEqual(h.calls.filter(([verb,path])=>verb==="PATCH"&&path.includes("/blocks/")).map(([,path])=>path),
         ["/v1/blocks/paragraph-a"]);
       assert.equal(props["Dátum publikácie"].date,null);
-    } else if (["none","mapped-scheduled","mapped-published","configured-pilot","configured-pilot-stale-legacy-hash","resume","replace","replace-empty","same-hosted-signed","rich-supported"].includes(race)) {
+    } else if (race === "mapped-seo-only") {
+      assert.equal((await work).updated, true);
+      assert.equal(props["SEO title"].rich_text[0].plain_text, "Nový SEO");
+      assert.equal(h.blocks[2].paragraph.rich_text[0].plain_text, "Skutočná novšia úprava v Notione.");
+      assert.equal(props["Popis fotografie"].rich_text[0].plain_text, "Pôvodný popis.");
+      assert.ok(h.calls.every(([verb, path]) => verb !== "PATCH" || !path.includes("/blocks/")));
+    } else if (["none","mapped-scheduled","mapped-published","mapped-first-save","configured-pilot","configured-pilot-stale-legacy-hash","resume","replace","replace-empty","same-hosted-signed","rich-supported"].includes(race)) {
       assert.equal((await work).updated,true);
       assert.equal(h.blocks[2].paragraph.rich_text.map(item=>item.plain_text).join(""),"Nový obsah.");
       if (race === "rich-supported") {
@@ -2015,7 +2030,7 @@ test("outbound fixture sends verified same-shape body, SEO title, and stable pho
       const expected = {
         "configured-pilot-approved": /FIXTURE_PAIR_MISMATCH/, "configured-pilot-stale-group": /FIXTURE_BASELINE_CONFLICT/, "configured-pilot-source-drift": /STRUCTURE_CONFLICT/, "configured-pilot-checklist-body": /UNSUPPORTED_CHECKLIST_CHANGE/,
         remote:/CONFLICT/, identity:/FIXTURE_PAIR_MISMATCH/, unsupported:/UNSUPPORTED_BLOCK_INSERT_DELETE/,
-        receipt:/MAPPING_CONFLICT/, "mapped-publication-race":/MAPPING_CONFLICT/, "replace-hosted":/HERO_IDENTITY_NOT_REVERSIBLE/,
+        receipt:/MAPPING_CONFLICT/, "mapped-publication-race":/MAPPING_CONFLICT/, "mapped-first-save-conflict":/FIXTURE_BASELINE_CONFLICT/, "replace-hosted":/HERO_IDENTITY_NOT_REVERSIBLE/,
         "rich-partial":/BLOCK_READ_INCOMPLETE/, marked:/PROJECTION_INCOMPLETE/, "inline-manifest":/PROJECTION_INCOMPLETE/,
         "remote-manifest":/PROJECTION_INCOMPLETE/, "changed-hosted-id":/CONFLICT/,
         "missing-hosted-proof":/PROJECTION_INCOMPLETE/, "old-raw-receipt":/BASELINE_CONFLICT/,
