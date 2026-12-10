@@ -192,7 +192,7 @@ export async function PUT(request: Request, { params }: RouteProps) {
     // A mapped Notion article can still refer to the prior R2 object until
     // remote verification (or during a later retry). Do not remove its
     // preimage inline; use the existing audited orphan cleanup separately.
-    if (bucket && removedKeys.length && mappedEditorialEnabled(bindings)) {
+    if (bucket && removedKeys.length && (mappedEditorialEnabled(bindings)||bindings.NOTION_ARTICLE_EDITORIAL_MODE==="full-snapshot")) {
       mediaReceipt = { status:"skipped", code:"R2_NOTION_PREIMAGE_RETAINED" };
     } else if (bucket && removedKeys.length) {
       try {
