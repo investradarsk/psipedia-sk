@@ -65,3 +65,7 @@
 @media (max-width: 650px) {
   .report { grid-template-columns: 1fr 1fr; }
 }
+
+.zoomLink { display: block; min-width: 0; color: inherit; text-decoration: none; cursor: zoom-in; }
+.zoomLink:focus-visible { outline: 3px solid var(--coral-dark, #aa4436); outline-offset: 3px; }
+.zoomLink img { cursor: zoom-in; }
