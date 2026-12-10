@@ -15,6 +15,7 @@ const BLOCK = PREFIX + "Blok | ";
 const TYPES = new Set(["text","h2","h3","image","gallery","bullet-list","numbered-list","tip","warning","quote","table","source","related","breed-banner","psipedia-promo","cta","embed"]);
 const obj = (v: unknown): Json => v && typeof v === "object" && !Array.isArray(v) ? v as Json : {};
 const payload = (b: SnapshotNotionBlock) => obj(b[b.type]);
+function exact(value:unknown):string {return JSON.stringify(value,(_key,v)=>v&&typeof v==="object"&&!Array.isArray(v)?Object.fromEntries(Object.entries(v).sort(([a],[b])=>a<b?-1:a>b?1:0)):v); }
 function chunks(s: string) {
   const chars = Array.from(s);
   const items = [];
@@ -113,7 +114,7 @@ function encodeDocument(doc: EditorialRichTextDocument|null, text: string, siteU
   }
   // The native representation owns both the plain and rich text. If they
   // are not equivalent, use the single exact structured representation.
-  if(result.map(title).join("\n\n")!==text)return [code({text,doc})];
+  if(result.map(title).join("\n\n")!==text||exact(readDocument(toggle("test",result)).doc)!==exact(doc))return [code({text,doc})];
   return result;
 }
 function readDocument(b: SnapshotNotionBlock): {text:string;doc:EditorialRichTextDocument|null} {
@@ -145,6 +146,11 @@ function encodeArticleBlock(b: ArticleBlock, siteUrl: string): SnapshotNotionBlo
     }
   }else if(b.type==="bullet-list"||b.type==="numbered-list"){
     if(b.items.length<=100)native=b.items.map(item=>block(b.type==="bullet-list"?"bulleted_list_item":"numbered_list_item",{rich_text:chunks(item)}));
+  }
+  if(native){
+    const candidate=toggle(BLOCK+b.type+" | "+b.id,native);
+    // Native conversion must not silently add/drop formatting, IDs, options or metadata.
+    if(exact(readArticleBlock(candidate))!==exact(b))native=null;
   }
   return toggle(BLOCK+b.type+" | "+b.id,native??[code(b)]);
 }
