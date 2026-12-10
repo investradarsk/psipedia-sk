@@ -3879,7 +3879,7 @@ async function syncInboundEditorialFixture(
     }
     if (!bodyProof) return { values: projectNotionArticleEditorialValues(properties), convertedBody: undefined };
     const blocks = await getPageBlocks(bindings, remote.id, true);
-    const body = bodyProof.projectNotionShadowBody({ blocks, complete: true });
+    const body = bodyProof.projectNotionShadowBody({ blocks, complete: true, includeChecklistText: true });
     if (!body) throw new Error("NOTION_ARTICLE_FIXTURE_BODY_NOTION_UNREPRESENTABLE");
     const convertedBody = convertBodyBlocks(blocks);
     const projected = bodyProof.projectAdminShadowBody(convertedBody);

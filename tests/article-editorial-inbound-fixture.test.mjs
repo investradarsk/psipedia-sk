@@ -1434,3 +1434,32 @@ test("the normal signed sweep seeds every equal core group without rewriting the
   assert.deepEqual(f.uploads, []);
   f.sql.close();
 });
+
+test("the signed draft sweep copies native checklist text in order and leaves the Notion check marks alone", async () => {
+  const todo = (id, value, checked) => {
+    const node = notionBlock(id, "to_do", value);
+    return { ...node, to_do: { ...node.to_do, checked } };
+  };
+  const remoteBody = [draftBody[0], draftBody[1], todo("water", "Voda a miska", true),
+    todo("harness", "Nasadiť postroj", false), notionBlock("bag", "bulleted_list_item", "Pribaliť vrecká")];
+  const f = await setup({ body: true, remoteBody, hero: true, targetFile: formerFile, captionOnly: true });
+  f.notionPage.properties["Odoslať na Psipedia"] = { type: "checkbox", checkbox: false };
+  const request = { targetPageId: pageId, eventType: "page.content_updated" };
+  const result = await f.sweep(request);
+  assert.equal(result.updated, 1);
+  assert.equal(result.failed, 0);
+  assert.equal(result.reviewRequired ?? 0, 0);
+  const blocks = JSON.parse(f.row().blocks_json);
+  assert.deepEqual(blocks.map(b => b.type), ["h2", "bullet-list"]);
+  assert.deepEqual(blocks[1].items, ["Voda a miska", "Nasadiť postroj", "Pribaliť vrecká"]);
+  assert.equal(remoteBody[2].to_do.checked, true);
+  assert.equal(remoteBody[3].to_do.checked, false);
+  assert.equal(f.row().published_at, null);
+
+  const writeCount = f.writes.length;
+  remoteBody[2].to_do.checked = false;
+  f.notionPage.last_edited_time = "later-check-mark";
+  assert.equal((await f.sweep(request)).unchanged, 1);
+  assert.equal(f.writes.length, writeCount);
+  f.sql.close();
+});

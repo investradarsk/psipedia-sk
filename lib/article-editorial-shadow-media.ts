@@ -130,7 +130,13 @@ export function projectAdminShadowBody(article: Row): VerifiedEditorialBody | un
 
 /** `complete` is set only by the caller that exhausted pagination; pass the
  * entire provider block stream, not just the blocks the importer kept. */
-export function projectNotionShadowBody(input: { blocks: readonly unknown[]; complete: boolean }): VerifiedEditorialBody | undefined {
+export function projectNotionShadowBody(input: {
+  blocks: readonly unknown[];
+  complete: boolean;
+  // A Notion check mark is editor-only for the importer; never opt into
+  // this projection when the caller can rewrite the provider blocks.
+  includeChecklistText?: boolean;
+}): VerifiedEditorialBody | undefined {
   if (input.complete !== true || input.blocks.length === 0) return;
   let intro: string | undefined;
   let introRichText: BodyRun[] | null = null;
@@ -140,10 +146,12 @@ export function projectNotionShadowBody(input: { blocks: readonly unknown[]; com
     if (!node || node.has_children !== false || node.archived === true || node.in_trash === true ||
         typeof node.id !== "string" || !node.id || ids.has(node.id) || node.children !== undefined) return;
     ids.add(node.id);
+    const checklist = input.includeChecklistText === true && node.type === "to_do";
     if (node.type !== "paragraph" && node.type !== "heading_2" && node.type !== "heading_3" &&
-        node.type !== "bulleted_list_item" && node.type !== "numbered_list_item") return;
-    const body = record(node[node.type]);
-    if (!body || !only(body, ["rich_text","color","is_toggleable"]) ||
+        node.type !== "bulleted_list_item" && node.type !== "numbered_list_item" && !checklist) return;
+    const body = record(node[node.type as string]);
+    if (!body || !only(body, checklist ? ["rich_text","color","checked"] : ["rich_text","color","is_toggleable"]) ||
+        (checklist && typeof body.checked !== "boolean") ||
         !(body.color === undefined || body.color === "default") ||
         !(body.is_toggleable === undefined || body.is_toggleable === false)) return;
     const paragraph = notionParagraphEvidence(body.rich_text);
@@ -155,9 +163,9 @@ export function projectNotionShadowBody(input: { blocks: readonly unknown[]; com
       introRichText = rich;
     } else if (node.type === "paragraph") {
       blocks.push({ type:"text", content:value, ...(rich ? { richText:rich } : {}) });
-    } else if (node.type === "bulleted_list_item" || node.type === "numbered_list_item") {
+    } else if (node.type === "bulleted_list_item" || node.type === "numbered_list_item" || checklist) {
       if (value.length > 2000) return;
-      const type = node.type === "bulleted_list_item" ? "bullet-list" : "numbered-list";
+      const type = node.type === "numbered_list_item" ? "numbered-list" : "bullet-list";
       const prior = blocks.at(-1);
       if (prior?.type === type) {
         const items = prior.items as string[];
