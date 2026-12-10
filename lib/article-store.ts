@@ -1455,10 +1455,12 @@ async function writeGuardedFixtureArticle(
   takeawayPreimage?: FixtureTakeawayPreimage,
   ogImagePreimage?: import("./article-editorial-fixture-og.ts").StoredArticleOgPointer,
   authorPreimage?: import("./article-editorial-fixture-author.ts").EditorialAuthorPair,
+  bodyLifecycle?: import("./article-editorial-receipt-cas.ts").EditorialLifecycleWitness,
 ) {
   const result = await database.prepare(`
     UPDATE managed_articles SET ${set}, updated_at = ?1, updated_by = ?2
-    WHERE id = ?3 AND updated_at = ?4 ${scalarPreimage ? "AND status = ?9 AND published_at IS ?10" : "AND status = 'draft' AND published_at IS NULL"}
+    WHERE id = ?3 AND updated_at = ?4 ${scalarPreimage ? "AND status = ?9 AND published_at IS ?10" :
+      bodyLifecycle ? "AND status = ?10 AND published_at IS ?11" : "AND status = 'draft' AND published_at IS NULL"}
       ${heroPreimage ? 'AND image_url IS ?13 AND image_key IS ?14' : ''}
       ${scalarPreimage ? `AND ${scalarPreimage.column} IS ?8` : ''}
       ${updatedLabelPreimage ? 'AND content_updated_at IS ?9 AND show_updated_label IS ?10' : ''}
@@ -1480,16 +1482,22 @@ async function writeGuardedFixtureArticle(
     ...(updatedLabelPreimage ? [updatedLabelPreimage.date, updatedLabelPreimage.show] : []),
     ...(takeawayPreimage ? [takeawayPreimage.text, takeawayPreimage.richJson] : []),
     ...(ogImagePreimage ? [ogImagePreimage.ogImageUrl, ogImagePreimage.ogImageKey] : []),
-    ...(authorPreimage ? [authorPreimage.profileId, authorPreimage.byline] : [])).run();
+    ...(authorPreimage ? [authorPreimage.profileId, authorPreimage.byline] : []),
+    ...(bodyLifecycle ? [bodyLifecycle.status, bodyLifecycle.publishedAt] : [])).run();
   if (!result.success || result.meta.changes !== 1) throw new ArticleUpdateConflictError();
 }
 
 async function updateManagedArticleFixtureBody(
   database: D1Database, id: number, payload: ManagedArticleInput, editor: string,
-  guard: { updatedAt: string; notionPageId: string; contentHash: string; expectedDigest: string },
+  guard: { updatedAt: string; notionPageId: string; contentHash: string; expectedDigest: string;
+    lifecycle?: import("./article-editorial-receipt-cas.ts").EditorialLifecycleWitness },
   existing: ManagedArticle,
 ) {
-  if (existing.id !== id || existing.status !== "draft" || existing.publishedAt !== null ||
+  const lifecycle = guard.lifecycle ?? ({ status: "draft", publishedAt: null } as const);
+  if (existing.id !== id || existing.status !== lifecycle.status || existing.publishedAt !== lifecycle.publishedAt ||
+      (lifecycle.status === "draft" ? lifecycle.publishedAt !== null :
+        (lifecycle.status !== "scheduled" && lifecycle.status !== "published") ||
+        !Number.isFinite(Date.parse(lifecycle.publishedAt))) ||
       typeof payload.intro !== "string" || !Object.hasOwn(payload, "introRichText") ||
       !Array.isArray(payload.blocks) || Object.keys(payload).length !== 3) throw new ArticleUpdateConflictError();
   const { projectAdminShadowBody } = await import("./article-editorial-shadow-media.ts");
@@ -1506,7 +1514,8 @@ async function updateManagedArticleFixtureBody(
   const updatedAt = new Date(Math.max(Date.now(), Date.parse(guard.updatedAt) + 1)).toISOString();
   await writeGuardedFixtureArticle(database, id, editor, guard, updatedAt,
     "intro = ?7, intro_rich_text_json = ?8, blocks_json = ?9",
-    [intro, JSON.stringify(introRichText), JSON.stringify(blocks)]);
+    [intro, JSON.stringify(introRichText), JSON.stringify(blocks)],
+    undefined, undefined, undefined, undefined, undefined, undefined, lifecycle);
   return { ...existing, ...candidate, updatedAt, updatedBy: editor };
 }
 
@@ -1650,7 +1659,8 @@ export async function updateManagedArticle(
     allowPastDueScheduledContentEdit?: boolean;
     keepEmptyContentUpdatedAt?: boolean;
     fixtureScalar?: FixtureScalarGuard;
-    fixtureBody?: { notionPageId: string; contentHash: string; expectedDigest: string };
+    fixtureBody?: { notionPageId: string; contentHash: string; expectedDigest: string;
+      lifecycle?: import("./article-editorial-receipt-cas.ts").EditorialLifecycleWitness };
     fixtureHero?: FixtureHeroPrecondition;
     fixtureUpdatedLabel?: FixtureUpdatedLabelGuard;
     fixtureTakeaway?: FixtureTakeawayGuard;
@@ -1717,7 +1727,7 @@ export async function updateManagedArticle(
     }, existing);
   }
   if (schedulingPrecondition?.fixtureBody) {
-    if (schedulingPrecondition.status !== "draft" || schedulingPrecondition.fixtureScalar)
+    if (schedulingPrecondition.status !== (schedulingPrecondition.fixtureBody.lifecycle?.status ?? "draft") || schedulingPrecondition.fixtureScalar)
       throw new ArticleUpdateConflictError();
     return updateManagedArticleFixtureBody(database, id, payload, editorEmail, {
       updatedAt: schedulingPrecondition.updatedAt, ...schedulingPrecondition.fixtureBody,
