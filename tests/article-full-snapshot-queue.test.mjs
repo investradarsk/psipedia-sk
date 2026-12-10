@@ -60,3 +60,23 @@ test("new mode routes sweeps to the queue and skips all legacy writeback functio
   assert.match(store,/INSERT INTO article_full_snapshot_inbound_context/);
   assert.match(store,/DELETE FROM article_full_snapshot_inbound_context/);
 });
+
+test("inbound snapshot CAS refuses a newer Admin row OR changed relationship set without any writes",()=>{
+  const db=fixture();
+  db.exec("ALTER TABLE managed_articles ADD COLUMN updated_at TEXT; INSERT INTO managed_articles(id,title,updated_at) VALUES(2663,'nový článok','v2'); INSERT INTO article_topic_assignments VALUES(2663,7); INSERT INTO breed_article_relations VALUES(2663,19);");
+  const marker=store.match(/database\.prepare\("(INSERT INTO article_full_snapshot_inbound_context\(id\) SELECT CASE WHEN EXISTS[^"]+)"\)\.bind\(id,schedulingPrecondition/);
+  assert.ok(marker,"production transaction guard must exist");
+  const guard=db.prepare(marker[1]);
+  for(const [revision,topics,breeds] of [["v1","7","19"],["v2","6","19"],["v2","7","20"]]){
+    db.exec("BEGIN");
+    assert.throws(()=>guard.run(2663,revision,2663,topics,2663,breeds),/CHECK constraint failed/);
+    db.exec("ROLLBACK");
+    assert.equal(db.prepare("SELECT title FROM managed_articles WHERE id=2663").get().title,"nový článok");
+    assert.equal(db.prepare("SELECT COUNT(*) AS n FROM article_full_snapshot_inbound_context").get().n,0);
+  }
+  db.exec("BEGIN");
+  guard.run(2663,"v2",2663,"7",2663,"19");
+  db.exec("DELETE FROM article_full_snapshot_inbound_context;COMMIT;");
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM article_full_snapshot_inbound_context").get().n,0);
+  db.close();
+});
