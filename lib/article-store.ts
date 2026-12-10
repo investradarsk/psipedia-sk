@@ -1,5 +1,6 @@
 import { findSimilarArticles, strongArticleDuplicate } from "./article-similarity-review.ts";
 import { publicationV3Enabled } from "./publication-readiness-v3.ts";
+import { isIsoDay } from "./article-publication-dates.ts";
 import { retryTransientPublicRead } from "@/lib/public-read-retry";
 import { env } from "cloudflare:workers";
 import { cache } from "react";
@@ -575,6 +576,40 @@ async function relatedTargetQaIssues(
   return issues;
 }
 
+function normalizeArticleSeoTitle(value?: string) { return boundedArticleText(value, 180); }
+
+function boundedArticleText(value: string | undefined, limit: number) {
+  return value?.trim().slice(0, limit) ?? "";
+}
+
+const articleSeoTextLimits = { metaDescription: 320, focusKeyword: 160, ogTitle: 180, ogDescription: 320 } as const;
+
+function checkInlineArticleExcerptLength(excerpt: string) {
+  if (excerpt.length > 700) throw new Error("Krátky popis môže mať najviac 700 znakov.");
+}
+
+function normalizeManagedArticleIntro(payload: ManagedArticleInput) {
+  const supplied = normalizeEditorialRichText(payload.introRichText);
+  const intro = payload.intro?.trim() || editorialRichTextPlainText(supplied);
+  return { intro, introRichText: supplied ?? legacyRichTextToDocument(intro) };
+}
+
+function normalizeManagedArticleBlocks(payload: ManagedArticleInput) {
+  return publicArticleBlocks(normalizeArticleBlocks(payload.blocks ?? legacyArticleBlocks(payload.sections ?? [], payload.sources ?? [])), {
+    hasImageCredit: hasCompletePublicPhotoCredit(payload.imageCredit, payload.imageCreditUrl),
+  });
+}
+
+function normalizeArticleContentUpdatedAt(value: string | null | undefined, show: boolean | undefined, keepEmpty: boolean) {
+  return value ? new Date(value).toISOString() : show && !keepEmpty ? new Date().toISOString() : null;
+}
+
+function normalizeManagedArticleTakeaway(payload: ManagedArticleInput) {
+  const supplied = normalizeEditorialRichText(payload.takeawayRichText);
+  const takeaway = payload.takeaway?.trim() || editorialRichTextPlainText(supplied);
+  return { takeaway, takeawayRichText: supplied ?? legacyRichTextToDocument(takeaway) };
+}
+
 async function normalizeInput(
   payload: ManagedArticleInput,
   database: D1Database,
@@ -585,10 +620,8 @@ async function normalizeInput(
   const title = payload.title?.trim() ?? "";
   const slug = slugifyArticleTitle(payload.slug?.trim() || title);
   const excerpt = payload.excerpt?.trim() ?? "";
-  const suppliedIntroRichText = normalizeEditorialRichText(payload.introRichText);
-  const suppliedTakeawayRichText = normalizeEditorialRichText(payload.takeawayRichText);
-  const intro = payload.intro?.trim() || editorialRichTextPlainText(suppliedIntroRichText);
-  const takeaway = payload.takeaway?.trim() || editorialRichTextPlainText(suppliedTakeawayRichText);
+  const { intro, introRichText } = normalizeManagedArticleIntro(payload);
+  const { takeaway, takeawayRichText } = normalizeManagedArticleTakeaway(payload);
   let authorSelection: { authorProfileId: number | null; author: string };
 
   if (payload.authorProfileId !== undefined) {
@@ -609,14 +642,10 @@ async function normalizeInput(
   }
 
   const author = authorSelection.author;
-  const introRichText = suppliedIntroRichText ?? legacyRichTextToDocument(intro);
-  const takeawayRichText = suppliedTakeawayRichText ?? legacyRichTextToDocument(takeaway);
   const status: ArticleStatus = payload.status === "published" ? "published" : payload.status === "scheduled" ? "scheduled" : "draft";
   // On any canonical Admin/Notion write, keep D1 free of Notion-only prose.
   // Photo credits are retained until a complete public attribution exists.
-  const canonicalBlocks = publicArticleBlocks(normalizeArticleBlocks(payload.blocks ?? legacyArticleBlocks(payload.sections ?? [], payload.sources ?? [])), {
-    hasImageCredit: hasCompletePublicPhotoCredit(payload.imageCredit, payload.imageCreditUrl),
-  });
+  const canonicalBlocks = normalizeManagedArticleBlocks(payload);
   const staticQaIssues = assessArticleContentQa({ ...payload, blocks: canonicalBlocks });
   const portalSection: ArticlePortalSection = payload.portalSection && isArticlePortalSection(payload.portalSection)
     ? payload.portalSection
@@ -639,9 +668,7 @@ async function normalizeInput(
   const accent = "forest" as const;
   const readingMinutes = Math.min(60, Math.max(1, Math.round(Number(payload.readingMinutes) || 5)));
   const publishedAt = payload.publishedAt ? new Date(payload.publishedAt).toISOString() : null;
-  const contentUpdatedAt = payload.contentUpdatedAt
-    ? new Date(payload.contentUpdatedAt).toISOString()
-    : payload.showUpdated && !keepEmptyContentUpdatedAt ? new Date().toISOString() : null;
+  const contentUpdatedAt = normalizeArticleContentUpdatedAt(payload.contentUpdatedAt, payload.showUpdated, keepEmptyContentUpdatedAt);
   const sections: ArticleSection[] = [];
   const blocks = canonicalBlocks;
   const relatedBreedIds=[...new Set((payload.relatedBreedIds??[]).map(Number).filter((id)=>Number.isSafeInteger(id)&&id>0))].slice(0,50);
@@ -749,14 +776,14 @@ async function normalizeInput(
     publishedAt,
     contentUpdatedAt,
     showUpdated: Boolean(payload.showUpdated),
-    socialCaption: typeof payload.socialCaption === "string" ? payload.socialCaption.trim().slice(0, 15000) : "",
-    seoTitle: payload.seoTitle?.trim().slice(0, 180) ?? "",
-    metaDescription: payload.metaDescription?.trim().slice(0, 320) ?? "",
+    socialCaption: typeof payload.socialCaption === "string" ? boundedArticleText(payload.socialCaption, 15000) : "",
+    seoTitle: normalizeArticleSeoTitle(payload.seoTitle),
+    metaDescription: boundedArticleText(payload.metaDescription, articleSeoTextLimits.metaDescription),
     canonicalUrl,
     noindex: Boolean(payload.noindex),
-    focusKeyword: payload.focusKeyword?.trim().slice(0, 160) ?? "",
-    ogTitle: payload.ogTitle?.trim().slice(0, 180) ?? "",
-    ogDescription: payload.ogDescription?.trim().slice(0, 320) ?? "",
+    focusKeyword: boundedArticleText(payload.focusKeyword, articleSeoTextLimits.focusKeyword),
+    ogTitle: boundedArticleText(payload.ogTitle, articleSeoTextLimits.ogTitle),
+    ogDescription: boundedArticleText(payload.ogDescription, articleSeoTextLimits.ogDescription),
     ogImageUrl,
     ogImageKey: payload.ogImageKey?.trim() || null,
     relatedBreedIds,
@@ -1337,7 +1364,7 @@ export async function updateManagedArticleInlineExcerpt(
     throw new Error("Neplatná verzia alebo popis článku.");
   }
   const excerpt = excerptInput.trim();
-  if (excerpt.length > 700) throw new Error("Krátky popis môže mať najviac 700 znakov.");
+  checkInlineArticleExcerptLength(excerpt);
   const database = requireD1Binding();
   await ensureArticleStore(database);
   const current = await database.prepare("SELECT id, status, updated_at FROM managed_articles WHERE id=? LIMIT 1")
@@ -1355,6 +1382,257 @@ export async function updateManagedArticleInlineExcerpt(
   return getManagedArticleById(result.id);
 }
 
+// Keep the narrow writer on the same bound database as ordinary Admin edits.
+type FixtureScalarGuard = {
+  notionPageId: string; contentHash: string;
+  group: import("./article-editorial-fixture-scalars.ts").ArticleEditorialFixtureScalar;
+  previousValue: string | number;
+};
+
+async function updateManagedArticleFixtureScalar(
+  database: D1Database, id: number, payload: ManagedArticleInput, editor: string,
+  guard: FixtureScalarGuard & { updatedAt: string }, existing: ManagedArticle,
+) {
+  const { group } = guard;
+  const { articleFixtureScalarColumn, articleFixtureScalarInputKey } = await import("./article-editorial-fixture-scalars.ts");
+  const column = articleFixtureScalarColumn(group);
+  const inputKey = articleFixtureScalarInputKey(group);
+  if (existing.id !== id || existing.status !== "draft" || existing.publishedAt !== null ||
+      !Object.hasOwn(payload, inputKey) || Object.keys(payload).length !== 1) throw new ArticleUpdateConflictError();
+
+  const candidate = payload[inputKey];
+  let value: string | number;
+  if (group === "noindex") {
+    if (typeof candidate !== "boolean") throw new Error("NOTION_ARTICLE_FIXTURE_SCALAR_INVALID");
+    value = candidate ? 1 : 0;
+  } else if (group === "canonicalOverride") {
+    const { projectArticleCanonicalOverride } = await import("./seo-canonical-url.ts");
+    if (typeof candidate !== "string" || projectArticleCanonicalOverride(candidate) === undefined)
+      throw new Error("NOTION_ARTICLE_FIXTURE_CANONICAL_UNSAFE");
+    value = candidate;
+  } else {
+    if (typeof candidate !== "string" || candidate.includes("\0") || (group === "title" && !candidate))
+      throw new Error("NOTION_ARTICLE_FIXTURE_SCALAR_INVALID");
+    if (group === "excerpt") checkInlineArticleExcerptLength(candidate);
+    const normalized = group === "seoTitle" ? normalizeArticleSeoTitle(candidate)
+      : group === "title" || group === "excerpt" ? candidate.trim()
+      : boundedArticleText(candidate, group === "socialCaption" ? 15000 : articleSeoTextLimits[group]);
+    // Never truncate silently. A blank draft perex/SEO value is a real clear;
+    // a title remains required and cannot erase the separately stored slug.
+    if (candidate !== normalized) throw new Error("NOTION_ARTICLE_FIXTURE_SCALAR_INVALID");
+    value = normalized;
+  }
+
+  const updatedAt = new Date(Math.max(Date.now(), Date.parse(guard.updatedAt) + 1)).toISOString();
+  await writeGuardedFixtureArticle(database, id, editor, guard, updatedAt, `${column} = ?7`,
+    [value], undefined, { column, value: guard.previousValue });
+  const next = { ...existing, updatedAt, updatedBy: editor };
+  if (group === "title" || group === "excerpt" || group === "socialCaption") return { ...next, [group]: String(value) };
+  const key = group === "seoTitle" ? "title" : group === "metaDescription" ? "description"
+    : group === "canonicalOverride" ? "canonicalUrl" : group;
+  return { ...next, seo: { ...existing.seo, [key]: group === "noindex" ? candidate : candidate || undefined } };
+}
+
+async function writeGuardedFixtureArticle(
+  database: D1Database, id: number, editor: string,
+  guard: { updatedAt: string; notionPageId: string; contentHash: string },
+  updatedAt: string,
+  set: import("./article-editorial-fixture-scalars.ts").ArticleEditorialFixtureScalarAssignment |
+    "intro = ?7, intro_rich_text_json = ?8, blocks_json = ?9" | typeof fixtureHeroSet | typeof fixtureUpdatedLabelSet | typeof fixtureTakeawaySet | typeof fixtureOgImageSet | typeof fixtureAuthorSet,
+  values: readonly (string | number | null)[],
+  heroPreimage?: { image: string | null; imageKey: string | null },
+  scalarPreimage?: {
+    column: ReturnType<typeof import("./article-editorial-fixture-scalars.ts").articleFixtureScalarColumn>;
+    value: string | number;
+  },
+  updatedLabelPreimage?: FixtureUpdatedLabelPreimage,
+  takeawayPreimage?: FixtureTakeawayPreimage,
+  ogImagePreimage?: import("./article-editorial-fixture-og.ts").StoredArticleOgPointer,
+  authorPreimage?: import("./article-editorial-fixture-author.ts").EditorialAuthorPair,
+) {
+  const result = await database.prepare(`
+    UPDATE managed_articles SET ${set}, updated_at = ?1, updated_by = ?2
+    WHERE id = ?3 AND updated_at = ?4 AND status = 'draft' AND published_at IS NULL
+      ${heroPreimage ? 'AND image_url IS ?13 AND image_key IS ?14' : ''}
+      ${scalarPreimage ? `AND ${scalarPreimage.column} IS ?8` : ''}
+      ${updatedLabelPreimage ? 'AND content_updated_at IS ?9 AND show_updated_label IS ?10' : ''}
+      ${takeawayPreimage ? 'AND takeaway IS ?9 AND takeaway_rich_text_json IS ?10' : ''}
+      ${ogImagePreimage ? 'AND og_image_url IS ?9 AND og_image_key IS ?10' : ''}
+      ${authorPreimage ? `AND author_profile_id IS ?9 AND author IS ?10
+        AND (?9 IS NULL OR EXISTS (SELECT 1 FROM editorial_author_profiles WHERE id = ?9 AND is_active = 1 AND display_name IS ?10))
+        AND (?7 IS NULL OR EXISTS (SELECT 1 FROM editorial_author_profiles WHERE id = ?7 AND is_active = 1 AND display_name IS ?8))` : ''}
+      AND EXISTS (
+        SELECT 1 FROM article_notion_sync
+        WHERE article_id = ?3 AND notion_page_id = ?5 AND content_hash = ?6
+      )
+      AND NOT EXISTS (
+        SELECT 1 FROM article_notion_editorial_outbox WHERE article_id = ?3 OR notion_page_id = ?5
+      )
+  `).bind(updatedAt, editor, id, guard.updatedAt, guard.notionPageId, guard.contentHash, ...values,
+    ...(heroPreimage ? [heroPreimage.image, heroPreimage.imageKey] : []),
+    ...(scalarPreimage ? [scalarPreimage.value] : []),
+    ...(updatedLabelPreimage ? [updatedLabelPreimage.date, updatedLabelPreimage.show] : []),
+    ...(takeawayPreimage ? [takeawayPreimage.text, takeawayPreimage.richJson] : []),
+    ...(ogImagePreimage ? [ogImagePreimage.ogImageUrl, ogImagePreimage.ogImageKey] : []),
+    ...(authorPreimage ? [authorPreimage.profileId, authorPreimage.byline] : [])).run();
+  if (!result.success || result.meta.changes !== 1) throw new ArticleUpdateConflictError();
+}
+
+async function updateManagedArticleFixtureBody(
+  database: D1Database, id: number, payload: ManagedArticleInput, editor: string,
+  guard: { updatedAt: string; notionPageId: string; contentHash: string; expectedDigest: string },
+  existing: ManagedArticle,
+) {
+  if (existing.id !== id || existing.status !== "draft" || existing.publishedAt !== null ||
+      typeof payload.intro !== "string" || !Object.hasOwn(payload, "introRichText") ||
+      !Array.isArray(payload.blocks) || Object.keys(payload).length !== 3) throw new ArticleUpdateConflictError();
+  const { projectAdminShadowBody } = await import("./article-editorial-shadow-media.ts");
+  const { digestArticleEditorialValues, projectAdminArticleEditorialValues } = await import("./article-editorial-projection.ts");
+  const { intro, introRichText } = normalizeManagedArticleIntro(payload);
+  const blocks = normalizeManagedArticleBlocks({ ...payload,
+    imageCredit: existing.imageCredit, imageCreditUrl: existing.imageCreditUrl,
+  });
+  const candidate = { intro, introRichText, blocks };
+  const body = projectAdminShadowBody(candidate);
+  const projected = body ? await digestArticleEditorialValues(projectAdminArticleEditorialValues({}, { body })) : {};
+  if (!projected.body || projected.body !== guard.expectedDigest)
+    throw new Error("NOTION_ARTICLE_FIXTURE_BODY_STORAGE_UNREPRESENTABLE");
+  const updatedAt = new Date(Math.max(Date.now(), Date.parse(guard.updatedAt) + 1)).toISOString();
+  await writeGuardedFixtureArticle(database, id, editor, guard, updatedAt,
+    "intro = ?7, intro_rich_text_json = ?8, blocks_json = ?9",
+    [intro, JSON.stringify(introRichText), JSON.stringify(blocks)]);
+  return { ...existing, ...candidate, updatedAt, updatedBy: editor };
+}
+
+const fixtureHeroSet = "image_url = ?7, image_key = ?8, image_alt = ?9, image_caption = ?10, image_credit = ?11, image_credit_url = ?12";
+type FixtureHeroPrecondition = {
+  notionPageId: string; contentHash: string;
+  previousImage: string | null; previousKey: string | null;
+};
+
+async function updateManagedArticleFixtureHero(
+  database: D1Database, id: number, payload: ManagedArticleInput, editor: string,
+  guard: FixtureHeroPrecondition & { updatedAt: string }, existing: ManagedArticle,
+) {
+  const keys = ["imageUrl", "imageKey", "imageAlt", "imageCaption", "imageCredit", "imageCreditUrl"] as const;
+  if (existing.id !== id || existing.status !== "draft" || existing.publishedAt !== null ||
+      Object.keys(payload).length !== keys.length ||
+      keys.some(key => !Object.hasOwn(payload, key) || !(payload[key] === null || typeof payload[key] === "string"))) {
+    throw new ArticleUpdateConflictError();
+  }
+  const { imageUrl, imageKey, imageAlt, imageCaption, imageCredit, imageCreditUrl } = payload;
+  if (!(imageKey === null && imageUrl === null ||
+      typeof imageKey === "string" && /^articles\/\d{4}\/[a-f0-9-]{36}\.(?:jpg|jpeg|png|webp|avif)$/i.test(imageKey) &&
+      imageUrl === "/media/" + imageKey)) throw new ArticleUpdateConflictError();
+  const updatedAt = new Date(Math.max(Date.now(), Date.parse(guard.updatedAt) + 1)).toISOString();
+  await writeGuardedFixtureArticle(database, id, editor, guard, updatedAt, fixtureHeroSet,
+    keys.map(key => payload[key] ?? null), { image: guard.previousImage, imageKey: guard.previousKey });
+  return { ...existing, image: imageUrl ?? undefined, imageKey: imageKey ?? null,
+    imageAlt: imageAlt ?? undefined, imageCaption: imageCaption ?? undefined,
+    imageCredit: imageCredit ?? undefined, imageCreditUrl: imageCreditUrl ?? undefined,
+    updatedAt, updatedBy: editor };
+}
+
+const fixtureUpdatedLabelSet = "content_updated_at = ?7, show_updated_label = ?8";
+type FixtureUpdatedLabelPreimage = { date: string | null; show: 0 | 1 };
+type FixtureUpdatedLabelGuard = { notionPageId: string; contentHash: string; previous: FixtureUpdatedLabelPreimage };
+
+async function updateManagedArticleFixtureUpdatedLabel(
+  database: D1Database, id: number, payload: ManagedArticleInput, editor: string,
+  guard: FixtureUpdatedLabelGuard & { updatedAt: string }, existing: ManagedArticle,
+) {
+  const { contentUpdatedAt: day, showUpdated } = payload;
+  if (existing.id !== id || existing.status !== "draft" || existing.publishedAt !== null ||
+      Object.keys(payload).length !== 2 || typeof showUpdated !== "boolean" ||
+      !(day === null || typeof day === "string" && isIsoDay(day)))
+    throw new Error("NOTION_ARTICLE_FIXTURE_UPDATED_LABEL_INVALID");
+  // A cleared date is still null with the display checkbox checked. Do not
+  // invent today's date or ever repurpose the article publication timestamp.
+  const contentUpdatedAt = normalizeArticleContentUpdatedAt(day, showUpdated, true);
+  const updatedAt = new Date(Math.max(Date.now(), Date.parse(guard.updatedAt) + 1)).toISOString();
+  await writeGuardedFixtureArticle(database, id, editor, guard, updatedAt, fixtureUpdatedLabelSet,
+    [contentUpdatedAt, showUpdated ? 1 : 0], undefined, undefined, guard.previous);
+  return { ...existing, contentUpdatedAt, showUpdated, updatedAt, updatedBy: editor };
+}
+
+const fixtureTakeawaySet = "takeaway = ?7, takeaway_rich_text_json = ?8";
+type FixtureTakeawayPreimage = { text: string; richJson: string | null };
+type FixtureTakeawayGuard = { notionPageId: string; contentHash: string; previous: FixtureTakeawayPreimage };
+
+async function updateManagedArticleFixtureTakeaway(
+  database: D1Database, id: number, payload: ManagedArticleInput, editor: string,
+  guard: FixtureTakeawayGuard & { updatedAt: string }, existing: ManagedArticle,
+) {
+  if (existing.id !== id || existing.status !== "draft" || existing.publishedAt !== null ||
+      typeof payload.takeaway !== "string" || Object.keys(payload).length !== 1)
+    throw new Error("NOTION_ARTICLE_FIXTURE_TAKEAWAY_INVALID");
+  const { projectAdminPlainTakeaway } = await import("./article-editorial-projection.ts");
+  const fields = normalizeManagedArticleTakeaway(payload);
+  const candidate = projectAdminPlainTakeaway(fields.takeaway, fields.takeawayRichText);
+  if (candidate === undefined || (candidate ?? "") !== payload.takeaway)
+    throw new Error("NOTION_ARTICLE_FIXTURE_TAKEAWAY_STORAGE_UNREPRESENTABLE");
+  const updatedAt = new Date(Math.max(Date.now(), Date.parse(guard.updatedAt) + 1)).toISOString();
+  await writeGuardedFixtureArticle(database, id, editor, guard, updatedAt, fixtureTakeawaySet,
+    [fields.takeaway, JSON.stringify(fields.takeawayRichText)], undefined, undefined, undefined, guard.previous);
+  return { ...existing, ...fields, updatedAt, updatedBy: editor };
+}
+
+type FixtureTopicGuard = {
+  notionPageId: string; contentHash: string;
+  previous: readonly import("./article-editorial-fixture-topics.ts").FixtureArticleTopicRef[];
+  desired: readonly import("./article-editorial-fixture-topics.ts").FixtureArticleTopicRef[];
+};
+
+const fixtureOgImageSet = "og_image_url = ?7, og_image_key = ?8";
+type FixtureOgImageGuard = {
+  notionPageId: string; contentHash: string;
+  previous: import("./article-editorial-fixture-og.ts").StoredArticleOgPointer;
+};
+
+async function updateManagedArticleFixtureOgImage(
+  database: D1Database, id: number, payload: ManagedArticleInput, editor: string,
+  guard: FixtureOgImageGuard & { updatedAt: string }, existing: ManagedArticle,
+) {
+  const { ogImageUrl, ogImageKey } = payload;
+  if (existing.id !== id || existing.status !== "draft" || existing.publishedAt !== null ||
+      Object.keys(payload).length !== 2 || !Object.hasOwn(payload, "ogImageUrl") || !Object.hasOwn(payload, "ogImageKey"))
+    throw new ArticleUpdateConflictError();
+  const { canonicalArticleR2Key } = await import("./article-editorial-shadow-media.ts");
+  if (!(ogImageUrl === null && ogImageKey === null) &&
+      !(typeof ogImageKey === "string" && canonicalArticleR2Key(ogImageKey) === ogImageKey &&
+        ogImageUrl === "/media/" + ogImageKey)) throw new Error("NOTION_ARTICLE_FIXTURE_OG_POINTER_UNSAFE");
+
+  const updatedAt = new Date(Math.max(Date.now(), Date.parse(guard.updatedAt) + 1)).toISOString();
+  await writeGuardedFixtureArticle(database, id, editor, guard, updatedAt, fixtureOgImageSet,
+    [ogImageUrl ?? null, ogImageKey ?? null], undefined, undefined, undefined, undefined, guard.previous);
+  return { ...existing, seo: { ...existing.seo, ogImage: ogImageUrl ?? undefined },
+    ogImageKey: ogImageKey ?? null, updatedAt, updatedBy: editor };
+}
+
+const fixtureAuthorSet = "author_profile_id = ?7, author = ?8";
+type FixtureAuthorGuard = {
+  notionPageId: string; contentHash: string;
+  previous: import("./article-editorial-fixture-author.ts").EditorialAuthorPair;
+};
+
+async function updateManagedArticleFixtureAuthor(
+  database: D1Database, id: number, payload: ManagedArticleInput, editor: string,
+  guard: FixtureAuthorGuard & { updatedAt: string }, existing: ManagedArticle,
+) {
+  const { readAdminEditorialAuthor, proveEditorialAuthor } = await import("./article-editorial-fixture-author.ts");
+  if (existing.id !== id || existing.status !== "draft" || existing.publishedAt !== null ||
+      Object.keys(payload).length !== 2 || !Object.hasOwn(payload,"authorProfileId") || !Object.hasOwn(payload,"author"))
+    throw new ArticleUpdateConflictError();
+  const next = await proveEditorialAuthor(database, readAdminEditorialAuthor({
+    authorProfileId: payload.authorProfileId, author: payload.author,
+  }));
+  if (!next) throw new Error("NOTION_ARTICLE_FIXTURE_AUTHOR_UNVERIFIED");
+  const updatedAt = new Date(Math.max(Date.now(), Date.parse(guard.updatedAt) + 1)).toISOString();
+  await writeGuardedFixtureArticle(database, id, editor, guard, updatedAt, fixtureAuthorSet,
+    [next.profileId, next.byline], undefined, undefined, undefined, undefined, undefined, guard.previous);
+  return { ...existing, author: next.byline, authorProfileId: next.profileId, updatedAt, updatedBy: editor };
+}
+
 export async function updateManagedArticle(
   id: number,
   payload: ManagedArticleInput,
@@ -1365,12 +1643,86 @@ export async function updateManagedArticle(
     status?: "draft" | "scheduled" | "published";
     allowPastDueScheduledContentEdit?: boolean;
     keepEmptyContentUpdatedAt?: boolean;
+    fixtureScalar?: FixtureScalarGuard;
+    fixtureBody?: { notionPageId: string; contentHash: string; expectedDigest: string };
+    fixtureHero?: FixtureHeroPrecondition;
+    fixtureUpdatedLabel?: FixtureUpdatedLabelGuard;
+    fixtureTakeaway?: FixtureTakeawayGuard;
+    fixtureTopics?: FixtureTopicGuard;
+    fixtureOgImage?: FixtureOgImageGuard;
+    fixtureAuthor?: FixtureAuthorGuard;
   },
 ) {
   const database = requireD1Binding();
   await ensureArticleStore(database);
   const existing = existingArticle ?? await getManagedArticleById(id);
   if (!existing) return null;
+  if (schedulingPrecondition?.fixtureAuthor) {
+    if (schedulingPrecondition.status !== "draft" || schedulingPrecondition.fixtureOgImage ||
+        schedulingPrecondition.fixtureTopics || schedulingPrecondition.fixtureTakeaway || schedulingPrecondition.fixtureUpdatedLabel ||
+        schedulingPrecondition.fixtureHero || schedulingPrecondition.fixtureBody || schedulingPrecondition.fixtureScalar)
+      throw new ArticleUpdateConflictError();
+    return updateManagedArticleFixtureAuthor(database, id, payload, editorEmail, {
+      updatedAt: schedulingPrecondition.updatedAt, ...schedulingPrecondition.fixtureAuthor,
+    }, existing);
+  }
+  if (schedulingPrecondition?.fixtureOgImage) {
+    if (schedulingPrecondition.status !== "draft" || schedulingPrecondition.fixtureTopics || schedulingPrecondition.fixtureTakeaway ||
+        schedulingPrecondition.fixtureUpdatedLabel || schedulingPrecondition.fixtureHero || schedulingPrecondition.fixtureBody ||
+        schedulingPrecondition.fixtureScalar) throw new ArticleUpdateConflictError();
+    return updateManagedArticleFixtureOgImage(database, id, payload, editorEmail, {
+      updatedAt: schedulingPrecondition.updatedAt, ...schedulingPrecondition.fixtureOgImage,
+    }, existing);
+  }
+  if (schedulingPrecondition?.fixtureTopics) {
+    const { desired, ...guard } = schedulingPrecondition.fixtureTopics;
+    if (schedulingPrecondition.status !== "draft" || schedulingPrecondition.fixtureUpdatedLabel || schedulingPrecondition.fixtureHero ||
+        schedulingPrecondition.fixtureBody || schedulingPrecondition.fixtureScalar || schedulingPrecondition.fixtureTakeaway ||
+        existing.id !== id || existing.status !== "draft" || existing.publishedAt !== null ||
+        !Array.isArray(payload.topicIds) || Object.keys(payload).length !== 1 ||
+        payload.topicIds.length !== desired.length || payload.topicIds.some((topicId, i) => topicId !== desired[i]?.id))
+      throw new ArticleUpdateConflictError();
+    const { replaceFixtureArticleTopics } = await import("./article-editorial-fixture-topics.ts");
+    const updatedAt = await replaceFixtureArticleTopics({
+      database, articleId: id, editor: editorEmail, guard: { ...guard, updatedAt: schedulingPrecondition.updatedAt }, desired,
+    });
+    const topics = await getArticleTopicsByArticleId(database, id);
+    return { ...existing, topics, updatedAt, updatedBy: editorEmail };
+  }
+  if (schedulingPrecondition?.fixtureTakeaway) {
+    if (schedulingPrecondition.status !== "draft" || schedulingPrecondition.fixtureUpdatedLabel || schedulingPrecondition.fixtureHero ||
+        schedulingPrecondition.fixtureBody || schedulingPrecondition.fixtureScalar) throw new ArticleUpdateConflictError();
+    return updateManagedArticleFixtureTakeaway(database, id, payload, editorEmail, {
+      updatedAt: schedulingPrecondition.updatedAt, ...schedulingPrecondition.fixtureTakeaway,
+    }, existing);
+  }
+  if (schedulingPrecondition?.fixtureUpdatedLabel) {
+    if (schedulingPrecondition.status !== "draft" || schedulingPrecondition.fixtureHero ||
+        schedulingPrecondition.fixtureBody || schedulingPrecondition.fixtureScalar) throw new ArticleUpdateConflictError();
+    return updateManagedArticleFixtureUpdatedLabel(database, id, payload, editorEmail, {
+      updatedAt: schedulingPrecondition.updatedAt, ...schedulingPrecondition.fixtureUpdatedLabel,
+    }, existing);
+  }
+  if (schedulingPrecondition?.fixtureHero) {
+    if (schedulingPrecondition.status !== "draft" || schedulingPrecondition.fixtureBody || schedulingPrecondition.fixtureScalar)
+      throw new ArticleUpdateConflictError();
+    return updateManagedArticleFixtureHero(database, id, payload, editorEmail, {
+      updatedAt: schedulingPrecondition.updatedAt, ...schedulingPrecondition.fixtureHero,
+    }, existing);
+  }
+  if (schedulingPrecondition?.fixtureBody) {
+    if (schedulingPrecondition.status !== "draft" || schedulingPrecondition.fixtureScalar)
+      throw new ArticleUpdateConflictError();
+    return updateManagedArticleFixtureBody(database, id, payload, editorEmail, {
+      updatedAt: schedulingPrecondition.updatedAt, ...schedulingPrecondition.fixtureBody,
+    }, existing);
+  }
+  if (schedulingPrecondition?.fixtureScalar) {
+    if (schedulingPrecondition.status !== "draft") throw new ArticleUpdateConflictError();
+    return updateManagedArticleFixtureScalar(database, id, payload, editorEmail, {
+      updatedAt: schedulingPrecondition.updatedAt, ...schedulingPrecondition.fixtureScalar,
+    }, existing);
+  }
 
   // Allow content-only edits of an already-public scheduled article. The
   // persisted publication timestamp must be identical and the caller must

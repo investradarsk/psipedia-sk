@@ -125,3 +125,28 @@ test("ambiguous network save cannot be blindly resubmitted as another POST", () 
   assert.match(save, /setSaveOutcomeUnknown\(true\)/);
   assert.match(save, /Zápis v D1 sa mohol dokončiť/);
 });
+
+test("the selected draft uses one writer on normal save and never falls back to legacy SEO", async () => {
+  const opening = route.indexOf('      const editorialFixturePair = before.status === "draft"');
+  const end = route.indexOf('      } else {\n        if(bindings.NOTION_PROFILE_AUTHORITY_MODE', opening);
+  assert.ok(opening >= 0 && end > opening);
+  const code = route.slice(opening, end);
+  const run = new Function("bindings", "before", "article", "configuredDraftPilot",
+    "report", "reportError", "writeBackDraftArticleContentToNotion", "legacy",
+    "return (async () => {\n" + code + "} else { legacy(); }\n})();");
+  const pair = "123:f2222222-2222-4222-8222-222222222222";
+  for (const [status, matched, fails] of [["draft", true, false], ["draft", true, true], ["draft", false, false], ["published", true, false]]) {
+    const calls = [];
+    await run({ DB: {} }, { status: "draft", excerpt: "former" }, { id: 123, status },
+      async () => matched ? pair : undefined, step => calls.push(step), step => calls.push("error:" + step),
+      async args => {
+        calls.push(["unified", args.editorialFixturePair, args.previousExcerpt]);
+        if (fails) throw Error("NOTION_ARTICLE_EDITORIAL_PILOT_UNSAFE");
+        return { linked: true, updated: true };
+      }, () => calls.push("legacy"));
+    assert.deepEqual(calls, matched && status === "draft"
+      ? [["unified", pair, "former"], fails ? "error:draft" : "draft"]
+      : ["legacy"]);
+  }
+  assert.match(route, /if \(editorialFixturePair && \(step === "seo" \|\| step === "placement"\)\)/);
+});

@@ -572,5 +572,7 @@ test("Notion image-credit cell updates, including explicit clears, are mapped to
   // Other property events and body-only webhooks must keep the canonical credit.
   assert.match(syncSource, /eventType === "page\.content_updated"[\s\S]*?\["intro", "blocks"\]/);
   assert.match(syncSource, /edited\.has\(key\) \? incoming\[key\] : articleCurrentField\(existing, key\)/);
-  assert.match(articleStoreSource, /const canonicalBlocks = publicArticleBlocks\(normalizeArticleBlocks\(payload\.blocks/);
+  assert.match(articleStoreSource, /const canonicalBlocks = normalizeManagedArticleBlocks\(payload\)/);
+  assert.match(articleStoreSource, /function normalizeManagedArticleBlocks\(payload: ManagedArticleInput\) \{\s*return publicArticleBlocks\(normalizeArticleBlocks\(payload\.blocks/);
+  assert.match(articleStoreSource, /hasImageCredit: hasCompletePublicPhotoCredit\(payload\.imageCredit, payload\.imageCreditUrl\)/);
 });

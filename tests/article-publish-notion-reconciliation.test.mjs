@@ -1,3 +1,4 @@
+import * as articleEditorialShadow from "../lib/notion-article-editorial-shadow.ts";
 import { isIsoDay } from "../lib/article-publication-dates.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -36,6 +37,7 @@ async function compiledModule(path, services, globals = {}) {
 }
 
 const syncDependencies = {
+  "@/lib/notion-article-editorial-shadow": articleEditorialShadow,
   "./notion-selective-property-patch": { sameNotionProperty: (a,b) => JSON.stringify(a)===JSON.stringify(b) },
   "./article-similarity-review.ts": { findSimilarArticles: async () => {throw Error("Unexpected similarity scan in publication reconciliation");}, strongArticleDuplicate: () => null },
   "./notion-discovery-cursor.ts": { rotateNotionDiscovery: async () => {throw Error("Unexpected discovery scan in publication reconciliation");}, mergeNotionDiscovery: (a,b) => [...a,...b] },

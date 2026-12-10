@@ -1,3 +1,4 @@
+import * as articleEditorialShadow from "../lib/notion-article-editorial-shadow.ts";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { runInNewContext } from "node:vm";
@@ -98,6 +99,7 @@ function setup({ enabled = true, inactiveAtRead = null } = {}) {
               if (sql.includes("SELECT status, updated_at FROM managed_articles"))
                 return { status: article.status, updated_at: article.updatedAt };
               if (sql.includes("SELECT * FROM article_notion_editorial_outbox")) return journal.deleted ? null : { ...journal };
+              if (sql.includes("SELECT article_id FROM article_notion_editorial_outbox")) return journal.deleted ? null : { article_id: journal.article_id };
               throw Error("Unexpected SELECT: " + sql);
             },
             async run() {
@@ -227,13 +229,14 @@ function setup({ enabled = true, inactiveAtRead = null } = {}) {
     set unsafeRemoteChange(v) { unsafeRemoteChange = v; },
     planner, fetchMock };
 }
-async function loadWriter(h, overrides = {}, exportName = "writeBackDraftArticleContentToNotion") {
+async function loadWriter(h, overrides = {}, exportName = "writeBackDraftArticleContentToNotion", fixtureConsole = console) {
   const source = await readFile(new URL("../lib/notion-article-sync.ts", import.meta.url), "utf8");
-  const compiled = ts.transpileModule(source, {
+  const compiled = ts.transpileModule(source + "\nexport { notionArticlePageContentHash, convertBodyBlocks, syncInboundEditorialFixture };", {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
   }).outputText;
   const exports = {};
   const dependencies = {
+    "@/lib/notion-article-editorial-shadow": articleEditorialShadow,
     "./admin-media-library.ts": {adminMediaIdentity},
     "./article-similarity-review.ts": { findSimilarArticles: async () => { throw Error("Unexpected similarity scan during editorial retry"); }, strongArticleDuplicate: () => null },
     "./notion-discovery-cursor.ts": { rotateNotionDiscovery: async () => { throw Error("Unexpected discovery during editorial retry"); }, mergeNotionDiscovery: (a,b) => [...a,...b] },
@@ -308,11 +311,11 @@ async function loadWriter(h, overrides = {}, exportName = "writeBackDraftArticle
   runInNewContext(compiled, {
     exports, module: { exports },
     require(name) {
-      if (!(name in dependencies)) throw Error("Unexpected import: " + name);
+      if (!(name in dependencies) && !(name in overrides)) throw Error("Unexpected import: " + name);
       return { ...dependencies[name], ...overrides[name] };
     },
     fetch: h.fetchMock, Response, Request, Headers, URL, URLSearchParams,
-    TextEncoder, TextDecoder, crypto, Date, JSON, console,
+    TextEncoder, TextDecoder, crypto, Date, JSON, console: fixtureConsole,
   }, { timeout: 1500 });
   return exports[exportName];
 }
@@ -907,6 +910,71 @@ test("published article uses a signed Notion edit even after a newer Admin revis
   assert.equal(writes, 4);
 });
 
+test("exact never-public article shadow holds webhook with zero D1, receipt, or Notion writes", async () => {
+  const h = setup();
+  const sourceId = "feeeeeee-eeee-4eee-8eee-eeeeeeeeeeee";
+  h.notion.parent = { type: "data_source_id", data_source_id: sourceId };
+  h.notion.properties.Stav = { type: "select", select: { name: "Draft" } };
+  h.notion.properties["Psipedia ID"].type = "rich_text";
+  h.notion.properties.Slug.type = "rich_text";
+  h.notion.properties["Dátum publikácie"] = { type: "date", date: null };
+  h.notion.properties["URL Psipedia"] = { type: "url", url: null };
+  h.notion.properties.Názov.type = "title";
+  h.notion.properties.Perex = { id: "excerpt-id", type: "rich_text", rich_text: rich("Notion obsah pre test.") };
+  h.journal.deleted = true;
+  let article = { ...h.article, publishedAt: null, excerpt: "Admin obsah pre test." };
+  let reads = 0;
+  const observations = [];
+  let writes = 0;
+  const sweep = await loadWriter(h, {
+    "@/lib/article-store": {
+      getManagedArticleById: async () => { reads++; return article; },
+      updateManagedArticle: async () => { writes++; throw Error("the shadow must not write"); },
+    },
+    "@/lib/notion-article-editorial-shadow": {
+      async observeArticleEditorialShadow(input) {
+        const result = await articleEditorialShadow.observeArticleEditorialShadow(input);
+        observations.push(result);
+        return result;
+      },
+    },
+    "@/lib/notion-transfer-audit": {
+      recordNotionTransfer: async (_db, _scope, _direction, count) => assert.equal(count, 0),
+    },
+  }, "runNotionArticleSyncSweep");
+  const bindings = { ...h.bindings, NOTION_ARTICLES_DATA_SOURCE_ID: sourceId,
+    NOTION_ARTICLE_EDITORIAL_SHADOW_PAIR: h.article.id + ":" + h.notion.id,
+  };
+  const send = () => sweep({ database: h.db, bindings, targetPageId: h.notion.id,
+    eventType: "page.properties_updated", changedPropertyIds: ["excerpt-id"] });
+  for (const [phase, expectedReads, expectedObservations] of [
+    ["eligible", 1, 1], ["in-flight outbox", 2, 1], ["published", 3, 1], ["wrong mapped ID", 3, 1],
+  ]) {
+    if (phase === "in-flight outbox") h.journal.deleted = false;
+    if (phase === "published") {
+      h.journal.deleted = true;
+      article = { ...article, status: "published", publishedAt: "2026-10-01T08:03:00Z" };
+    }
+    if (phase === "wrong mapped ID") h.mapping.article_id = 456;
+    const result = await send();
+    assert.equal(result.reviewRequired, 1, phase);
+    assert.equal(result.updated, 0, phase);
+    assert.equal(result.created, 0, phase);
+    assert.equal(result.failed, 0, phase);
+    assert.equal(reads, expectedReads, phase);
+    assert.equal(observations.length, expectedObservations, phase);
+  }
+  assert.equal(observations[0].direction, "notion-to-admin");
+  assert.deepEqual(observations[0].toAdmin, []);
+  assert.deepEqual(observations[0].toNotion, []);
+  assert.equal(observations[0].equal.includes("title"), true);
+  assert.equal(observations[0].review.some(r => r.group === "excerpt" && r.reason === "BASELINE_REQUIRED"), true);
+  assert.equal(writes, 0);
+  assert.equal(h.mapping.content_hash, "baseline-hash");
+  assert.equal(h.calls.some(([verb, path]) => verb === "sql-run" || verb === "PATCH" || verb === "POST" ||
+    verb === "DELETE" || (verb === "GET" && path.includes("/blocks/"))), false);
+});
+
 test("native Notion checklist retains all ten public items in order without importing editorial tasks", async () => {
   const { register } = await import("node:module");
   register(new URL("./admin-events-loader.mjs", import.meta.url));
@@ -965,4 +1033,1032 @@ test("native Notion checklist retains all ten public items in order without impo
     { id: "notion-faq", type: "h2", text: "Najčastejšie otázky" },
     { id: "notion-numbered", type: "numbered-list", items: ["Obyčajná číslovaná položka."] },
   ]);
+});
+
+test("outbound shadow runs only on the exact never-public pair without changing legacy writes", async () => {
+  const shape = async (select) => {
+    const h = setup();
+    h.failSecond = false;
+    h.article.publishedAt = null;
+    const source = "e2222222-2222-4222-8222-222222222222";
+    h.bindings.NOTION_ARTICLES_DATA_SOURCE_ID = source;
+    h.notion.parent = { type: "data_source_id", data_source_id: source };
+    for (const [name, type] of [
+      ["Stav", "select"], ["Psipedia ID", "rich_text"], ["Slug", "rich_text"],
+      ["Odoslať na Psipedia", "checkbox"], ["SEO title", "rich_text"],
+    ]) h.notion.properties[name].type = type;
+    h.notion.properties["Dátum publikácie"] = { type: "date", date: null };
+    h.notion.properties["URL Psipedia"] = { type: "url", url: null };
+    const plan = JSON.parse(h.journal.operations_json);
+    plan.pageGuard = JSON.stringify(JSON.parse(plan.pageGuard).map(([name]) => [name, h.notion.properties[name] ?? null]));
+    h.journal.operations_json = JSON.stringify(plan);
+    if (select === "exact") h.bindings.NOTION_ARTICLE_EDITORIAL_SHADOW_PAIR = "123:" + h.notion.id;
+    if (select === "wrong") h.bindings.NOTION_ARTICLE_EDITORIAL_SHADOW_PAIR = "124:" + h.notion.id;
+    const logs = [];
+    const writer = await loadWriter(h, {}, "writeBackDraftArticleContentToNotion", {
+      info(...entry) { logs.push(entry); },
+      warn(...entry) { logs.push(entry); },
+    });
+    const result = await writer({ database: h.db, bindings: h.bindings, article: h.article });
+    return { result: JSON.stringify(result), logs, writes: h.calls.filter(([verb]) => verb === "PATCH" || verb === "sql-run") };
+  };
+  const neutral = await shape("unset");
+  const wrong = await shape("wrong");
+  const exact = await shape("exact");
+  assert.deepEqual(wrong, neutral);
+  assert.equal(exact.result, neutral.result);
+  assert.deepEqual(exact.writes, neutral.writes);
+  assert.equal(exact.logs.length, 1);
+  assert.equal(exact.logs[0][0], "notion_article_editorial_shadow_observed");
+  assert.equal(exact.logs[0][1].articleId, 123);
+  assert.equal(exact.logs[0][1].direction, "admin-to-notion");
+  assert.ok(exact.logs[0][1].review.some(x => x.group === "seoTitle" && x.reason === "BASELINE_REQUIRED"));
+  assert.doesNotMatch(JSON.stringify(exact.logs), /Old SEO|New SEO|synthetic-token/);
+});
+
+test("outbound fixture sends verified same-shape body, SEO title, and stable photo caption through existing writer", async () => {
+  const { DatabaseSync } = await import("node:sqlite");
+  const media = await import("../lib/article-editorial-shadow-media.ts");
+  const projection = await import("../lib/article-editorial-projection.ts");
+  const groups = await import("../lib/article-editorial-sync-plan.ts");
+  const image = await import("../lib/notion-article-image-source.ts");
+  const importedHero = await import("../lib/article-editorial-imported-hero.ts");
+  const seoDefs = await import("../lib/notion-article-seo-properties.ts");
+  const vmModules = {
+    "./notion-article-seo-properties": { ARTICLE_NOTION_SEO_PROPERTIES: seoDefs.ARTICLE_NOTION_SEO_PROPERTIES },
+  };
+  async function loadReal(name, imports) {
+    const source = await readFile(new URL("../lib/" + name + ".ts", import.meta.url), "utf8");
+    const exports = {};
+    runInNewContext(ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText,
+      { exports, Set, URL, require(key) {
+        if (!Object.hasOwn(imports,key)) throw Error("Unexpected dependency " + key);
+        return imports[key];
+      } });
+    return exports;
+  }
+  vmModules["./notion-article-seo-receipt"] = await loadReal("notion-article-seo-receipt", {
+    "./notion-article-seo-properties": seoDefs, "./article-editorial-sync-plan": groups,
+  });
+  vmModules["@/lib/notion-article-content-plan"] = await loadReal("notion-article-content-plan", {
+    "./notion-article-seo-properties": seoDefs,
+  });
+  vmModules["@/lib/article-editorial-shadow-media"] = media;
+  vmModules["@/lib/article-editorial-imported-hero"] = importedHero;
+  const sourceProof = vmModules["./article-editorial-fixture-sources.ts"] = await import("../lib/article-editorial-fixture-sources.ts");
+  const displayProof = vmModules["./article-editorial-fixture-display.ts"] = await import("../lib/article-editorial-fixture-display.ts");
+  const breedProof = vmModules["./article-editorial-fixture-breeds.ts"] = await import("../lib/article-editorial-fixture-breeds.ts");
+  const authorProof = vmModules["@/lib/article-editorial-fixture-author.ts"] = await import("../lib/article-editorial-fixture-author.ts");
+  const ogProof = vmModules["@/lib/article-editorial-fixture-og"] = await import("../lib/article-editorial-fixture-og.ts");
+  vmModules["@/lib/article-editorial-fixture-topic-witness"] = await import("../lib/article-editorial-fixture-topic-witness.ts");
+  vmModules["@/lib/article-editorial-projection"] = projection;
+  vmModules["@/lib/article-editorial-sync-plan"] = groups;
+  vmModules["@/lib/notion-article-editorial-shadow"] = articleEditorialShadow;
+  vmModules["@/lib/notion-article-image-source"] = image;
+  vmModules["@/lib/editorial-content"] = await import("../lib/editorial-content.ts");
+  const { encodeArticleSeoReceipt, decodeArticleSeoReceipt } = vmModules["./notion-article-seo-receipt"];
+  for (const race of ["none","configured-pilot","configured-pilot-approved","configured-pilot-stale-legacy-hash","configured-pilot-stale-group","configured-pilot-source-preserve","configured-pilot-source-drift","configured-pilot-source-combined","configured-pilot-source-combined-race","configured-pilot-checklist-seo","configured-pilot-checklist-paragraph","configured-pilot-checklist-body","remote","identity","receipt","resume","unsupported","replace","replace-empty","replace-hosted","same-hosted-signed","changed-hosted-id","changed-hosted-legacy-acked","missing-hosted-proof","mismatched-hosted-proof","old-raw-receipt","rich-supported","rich-partial","marked","inline-manifest","remote-manifest","changed-old-object","foreign-url","scalar-only","scalar-conflict","short-perex",
+    "label-set","label-change","label-clear","label-toggle","label-stale","label-range","label-time","label-missing",
+    "noindex-set","noindex-clear","noindex-already-target","noindex-malformed","noindex-missing","noindex-admin-unknown",
+    "takeaway-set","takeaway-change","takeaway-clear","takeaway-rich","takeaway-remote-marked","takeaway-stale",
+    "topic-set","topic-change","topic-clear","topic-unknown","topic-bad-id","topic-stale","topic-late-admin",
+    "canonical-set","canonical-change","canonical-clear","canonical-missing","canonical-stale","canonical-query",
+    "og-set","og-change","og-clear","og-external","og-missing","og-version-drift",
+    "author-set","author-change","author-unlink","author-inactive","author-empty","author-remote-drift","author-catalogue-drift",
+    "breed-set","breed-change","breed-clear","breed-wrong-source","breed-mapping-drift",
+    "display-set","display-change","display-clear","display-invalid","display-schema-race",
+    "source-in-place","source-round-trip","source-add","source-add-lost","source-add-timeout","source-add-unsupported","source-metadata-unsupported","source-conflict"]) {
+    const combinedSources = race.startsWith("configured-pilot-source-combined");
+    const sourcesCase = race.startsWith("source-") || combinedSources;
+    const roundTrip = race === "source-round-trip";
+    const sourceAppend = ["source-add", "source-add-lost", "source-add-timeout"].includes(race);
+    let sourceAppendCalls = 0;
+    const appendedId = "d2222222-2222-4222-8222-222222222222";
+    const appendedVersion = "2026-12-09T20:00:00.001Z";
+    const displayCase = race.startsWith("display-");
+    const breedCase = race.startsWith("breed-");
+    const authorCase = race.startsWith("author-");
+    const ogCase = race.startsWith("og-");
+    const h = setup();
+    h.failSecond = false;
+    const source = "e2222222-2222-4222-8222-222222222222";
+    const file = "e3222222-2222-4222-8222-222222222222";
+    const key = "articles/2026/16a59650-1b62-442d-aaf6-528ed34ff50c.jpg";
+    const identity = "notion-file:" + file;
+    const replacing = ["replace","replace-empty","changed-old-object","foreign-url","replace-hosted"].includes(race);
+    const canonical = displayCase || replacing && race !== "replace-hosted";
+    const nextKey = "articles/2026/16a59650-1b62-442d-aaf6-528ed34ff50d.png";
+    const stableOld = { key, version:"old-version", etag:"old-etag", size:384,httpMetadata:{contentType:"image/jpeg"} };
+    const stableNext = { key:nextKey,version:"new-version",etag:"new-etag",size:561,httpMetadata:{contentType:"image/png"} };
+    const oldOg = { ...stableOld, key: key.replace("ff50c.jpg", "ff50e.jpg") };
+    const nextOg = { ...stableNext, key: nextKey.replace("ff50d.png", "ff50f.png") };
+    let ogDrift = false;
+    let oldReads = 0;
+    const mediaWrites = [];
+    const notionSourceHash = Buffer.from(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(identity))).toString("hex");
+    const object = { key, customMetadata:{ source:"notion-sync", notionSourceHash } };
+    h.bindings.NOTION_ARTICLES_DATA_SOURCE_ID = source;
+    h.bindings.BUCKET = {
+      head: async lookup => {
+        if (ogCase && lookup === oldOg.key) return oldOg;
+        if (ogCase && lookup === nextOg.key) return race === "og-missing" ? null :
+          { ...nextOg, ...(ogDrift ? { version:"newer-object" } : {}) };
+        if (lookup === nextKey && replacing) return { ...stableNext };
+        if (lookup !== key) return null;
+        oldReads++;
+        return canonical ? { ...stableOld, ...(race === "changed-old-object" && oldReads > 4 ? {version:"different"} : {}) }
+          : race === "missing-hosted-proof" ? { key, customMetadata:{ source:"notion-sync" } }
+          : race === "mismatched-hosted-proof" ? { key, customMetadata:{ source:"notion-sync", notionSourceHash:"f".repeat(64) } }
+          : object;
+      },
+      put: async key => {mediaWrites.push(["put",key]); throw Error("Unexpected R2 write");},
+      delete: async key => {mediaWrites.push(["delete",key]); throw Error("Unexpected R2 delete");},
+    };
+    h.notion.parent = { type:"data_source_id",data_source_id:source };
+    const props = h.notion.properties;
+    if (race.startsWith("configured-pilot") || roundTrip) {
+      h.bindings.NOTION_ARTICLE_EDITORIAL_PILOT_PAIR = "123:" + h.notion.id;
+      if (race !== "configured-pilot-approved") {
+        props.Stav.select.name = "Draft";
+        props["Odoslať na Psipedia"].checkbox = false;
+      }
+    }
+    for (const [name, type] of [
+      ["Stav","select"], ["Psipedia ID","rich_text"], ["Slug","rich_text"], ["Názov","title"],
+      ["Odoslať na Psipedia","checkbox"], ["SEO title","rich_text"], ["Hlavný obrázok URL","url"],
+      ["Alt text obrázka","rich_text"], ["Zdroj obrázka","url"],
+    ]) props[name].type=type;
+    Object.assign(props,{
+      "Dátum publikácie":{ type:"date",date:null }, "URL Psipedia":{ type:"url",url:null },
+      "Titulný obrázok":{ type:"files",files:[{ id:file,type:"file",file:{ url:"https://files.notion.example/private/pes.jpg?X-Amz-Signature=fake" } }] },
+      "Popis fotografie":{ type:"rich_text",rich_text:rich("Pôvodný popis.") },
+      "Kredit fotografie":{ type:"rich_text",rich_text:[] },
+    });
+    if (canonical) {
+      props["Titulný obrázok"].files = [];
+      props["Hlavný obrázok URL"].url = race === "replace-empty" ? null :
+        (race === "foreign-url" ? "https://example.com" : "https://psipedia.sk") + "/media/" + key;
+    }
+    const before = {
+      ...h.article, publishedAt:null, updatedAt:"rev-before",
+      image:race === "replace-empty" ? undefined : "/media/" + key, imageKey:race === "replace-empty" ? null : key,
+      imageCaption:"Pôvodný popis.", imageAlt:undefined, imageCredit:undefined, imageCreditUrl:undefined,
+      blocks:[{id:"heading-a",type:"h2",text:"Prvá kapitola"},{id:"paragraph-a",type:"text",content:"Obsah prvej kapitoly."},{id:"heading-b",type:"h2",text:"Druhá kapitola"}],
+      seo:{...h.article.seo,title:"Old SEO"},
+    };
+    const after = {...before, updatedAt:"rev-after", imageCaption:"Upravený popis.", seo:{...before.seo,title:"Nový SEO"},
+      blocks:before.blocks.map(block => block.id === "paragraph-a" ? {...block,content:"Nový obsah."} : block),
+    };
+    if (race.startsWith("configured-pilot-checklist")) {
+      const first = node("todo-1", "to_do", "Voda a miska");
+      const second = node("todo-2", "to_do", "Nasadiť postroj");
+      first.to_do.checked = true;
+      second.to_do.checked = false;
+      h.blocks.push(first, second);
+      const checklist = { id:"admin-list",type:"bullet-list",items:["Voda a miska","Nasadiť postroj"] };
+      before.blocks.push(checklist);
+      after.blocks.push(race === "configured-pilot-checklist-body"
+        ? { ...checklist, items:["Iná položka",checklist.items[1]] } : checklist);
+      if (race === "configured-pilot-checklist-seo")
+        Object.assign(after, { blocks:before.blocks, imageCaption:before.imageCaption });
+    }
+    const previousCitations=[{label:"Pôvodný zdroj",url:"https://example.com/archive"},{label:"Druhý zdroj",url:"https://example.org/study"}];
+    const newCitations=[{label:"Nový zdroj",url:"https://example.com/paper#review"},previousCitations[1]];
+    const setupCitation=(id,v)=>({id,type:"bulleted_list_item",has_children:false,
+      bulleted_list_item:{rich_text:[{type:"text",plain_text:v.label,href:v.url,text:{content:v.label,link:{url:v.url}}}]}});
+    let sourceBlockReads=0;
+    if(race.startsWith("configured-pilot-source-") && !combinedSources){
+      before.sources=previousCitations;
+      after.sources=previousCitations;
+      h.blocks.push(node("citation-heading","heading_2","Zdroje"),...previousCitations.map((v,i)=>setupCitation("citation-"+i,v)));
+    }
+    if (roundTrip) {
+      after.updatedAt = "2026-12-09T20:00:00.001Z";
+      h.notion.last_edited_time = "2026-12-09T20:00:00.000Z";
+    }
+    if(sourcesCase){
+      before.sources=previousCitations;
+      h.blocks.push(node("citation-heading","heading_2","Zdroje"),...previousCitations.map((v,i)=>setupCitation("citation-"+i,v)));
+      const additional = {label:"Tretí",url:"https://example.com/three"};
+      const sources=sourceAppend ? [...previousCitations, additional] :
+        race==="source-add-unsupported" ? [...newCitations, additional] :
+        race==="source-metadata-unsupported"?[{...newCitations[0],accessedAt:"2026-01-01"},newCitations[1]]:newCitations;
+      h.notion.properties["Research zdroje"]={type:"relation",relation:[{id:"private-research"}]};
+      if (combinedSources) after.sources = sources;
+      else Object.assign(after,{sources,blocks:before.blocks,seo:before.seo,imageCaption:before.imageCaption});
+    }
+    const displayEdits = [], modeOptions = [{id:"crop-id",name:"crop"},{id:"blur-id",name:"blur"},{id:"auto-id",name:"auto"},{id:"natural-id",name:"natural"}];
+    const crop = {mode:"crop",x:0,y:59,zoom:1.75};
+    let displaySchemaReads=0;
+    const entries = Object.entries(displayProof.editorialDisplayCells);
+    if(displayCase){
+      before.thumbnailImageDisplay=race==="display-set"?null:crop;
+      before.detailImageDisplay=null;
+      for(const [which,cells] of entries){
+        const value=which==="thumbnail"?before.thumbnailImageDisplay:null;
+        for(const [i,name] of cells.entries())
+          props[name]=i===0?{type:"select",select:value ? {id:"crop-id",name:value.mode}:null}:
+            {type:"number",number:value?.[["","x","y","zoom"][i]]??null};
+      }
+      Object.assign(after,{ thumbnailImageDisplay:race==="display-clear"?null:{...crop,mode:"blur",x:race==="display-invalid"?120:55},
+        detailImageDisplay:null,blocks:before.blocks,seo:before.seo,imageCaption:before.imageCaption });
+    }
+    const breedEdits = [], breedProperty = "Prepojené plemená";
+    const breedSource = "d3222222-2222-4222-8222-222222222222";
+    const breedPages = ["a3222222-2222-4222-8222-222222222222","b3222222-2222-4222-8222-222222222222"];
+    if (breedCase) {
+      h.bindings.NOTION_BREEDS_WORK_DATA_SOURCE_ID = breedSource;
+      before.relatedBreedIds = race === "breed-set" ? [] : [1];
+      props[breedProperty] = {type:"relation",relation:before.relatedBreedIds.map(id=>({id:breedPages[id-1]}))};
+      Object.assign(after,{relatedBreedIds:race === "breed-clear" ? [] : [2],
+        blocks:before.blocks,imageCaption:before.imageCaption,seo:before.seo});
+    }
+    const authorEdits = [];
+    if (authorCase) {
+      before.author = "Prvý autor";
+      before.authorProfileId = race === "author-set" ? null : 1;
+      props["Autor profil ID"] = { type:"number", number:before.authorProfileId };
+      props["Redakčný autor"] = { type:"rich_text", rich_text:rich(before.author) };
+      props.Autor = {type:"people",people:[{id:"private"}]};
+      Object.assign(after, { author:race === "author-empty" ? "" : "Nová autorka", authorProfileId:race === "author-unlink" ? null : 2,
+        blocks:before.blocks, imageCaption:before.imageCaption, seo:before.seo });
+    }
+    const ogEdits = [];
+    if (ogCase) {
+      before.ogImageKey = race === "og-set" ? null : oldOg.key;
+      before.seo.ogImage = before.ogImageKey ? "/media/" + before.ogImageKey : undefined;
+      props["OG obrázok"] = { type:"url", url:before.seo.ogImage ? "https://psipedia.sk" + before.seo.ogImage : null };
+      const target = race === "og-clear" ? null : nextOg.key;
+      Object.assign(after, { ogImageKey:target, blocks:before.blocks, imageCaption:before.imageCaption,
+        seo:{ ...before.seo, ogImage:target ? (race === "og-external" ? "https://example.com" : "") + "/media/" + target : undefined } });
+    }
+    const canonicalCase = race.startsWith("canonical-");
+    const canonicalEdits = [];
+    if (canonicalCase) {
+      const previous = race === "canonical-set" ? null : "https://psipedia.sk/clanky/prvy-kanonicky-clanok";
+      const desired = race === "canonical-clear" ? null : race === "canonical-query"
+        ? "https://psipedia.sk/clanky/novy-kanonicky-clanok?utm_source=bad"
+        : "https://psipedia.sk/clanky/novy-kanonicky-clanok";
+      props["Canonical URL"] = { type: "url", url: previous };
+      before.seo = { ...before.seo, canonicalUrl: previous ?? undefined, ogImage: "/media/preserved-og.webp" };
+      Object.assign(after, { seo: { ...before.seo, canonicalUrl: desired ?? undefined },
+        blocks: before.blocks, imageCaption: before.imageCaption });
+    }
+    const topicsCase = race.startsWith("topic-");
+    const topicProperty = "Témy článku", stableTopicPropertyId = "Tp%3A1";
+    const catalogue = [{ id: "opt-a", name: "Výchova" }, { id: "opt-b", name: "Zdravie" }, { id: "opt-c", name: "Výživa" }];
+    const topicIdEdits = [];
+    let topicSchemaReads = 0;
+    if (topicsCase) {
+      before.topics = race === "topic-set" ? [] : [{ id: 1, label: "Výchova", isActive: true }];
+      const label = race === "topic-unknown" ? "Neznáma téma" : "Zdravie";
+      const chosen = race === "topic-clear" ? [] : [{ id: 2, label, isActive: true }];
+      props[topicProperty] = { id: stableTopicPropertyId, type: "multi_select",
+        multi_select: before.topics.map(() => ({ ...catalogue[0], ...(race === "topic-bad-id" ? { id: "wrong" } : {}) })),
+      };
+      Object.assign(after, { topics: chosen, blocks: before.blocks, seo: before.seo, imageCaption: before.imageCaption });
+    }
+    const scalar = ["scalar-only", "scalar-conflict", "short-perex"].includes(race);
+    if (scalar) {
+      before.excerpt = "Pôvodný overený perex článku.";
+      props.Perex = { type: "rich_text", rich_text: rich(before.excerpt) };
+      before.socialCaption = "Pôvodný text pre sociálne siete.";
+      props["Popis na sociálne siete"] = { type: "rich_text", rich_text: rich(before.socialCaption) };
+      Object.assign(before.seo, { ogTitle: "Pôvodný OG titulok", ogDescription: "Pôvodný OG popis" });
+      for (const [name, value] of [["OG title", before.seo.ogTitle], ["OG popis", before.seo.ogDescription]]) {
+        props[name] = { type: "rich_text", rich_text: rich(value) };
+      }
+      for (const name of ["Meta description", "Hlavné kľúčové slovo"]) props[name].type = "rich_text";
+      Object.assign(after, { title: "Nový redakčný názov", excerpt:
+        race === "short-perex" ? "Krátke." : "Nový samostatný perex článku pripravený v Admine.",
+        socialCaption: undefined, seo: { ...before.seo, description: "Aktualizovaný meta popis článku.",
+          ogTitle: "Nadpis pri zdieľaní", ogDescription: "Aktualizovaný OG popis", focusKeyword: undefined },
+        blocks: before.blocks, imageCaption: before.imageCaption });
+    }
+    const dateName = "Dátum poslednej aktualizácie", checkboxName = "Zobraziť aktualizáciu";
+    const dateEdits = [];
+    let datePageReads = 0;
+    if (race.startsWith("label-")) {
+      const wasEmpty = race === "label-set";
+      const nextDay = race === "label-clear" ? null : race === "label-toggle" ? "2026-12-05" : "2026-12-06";
+      Object.assign(before, { contentUpdatedAt:wasEmpty ? null : "2026-12-05T00:00:00.000Z", showUpdated:!wasEmpty });
+      props[dateName] = { type:"date", date:wasEmpty ? null : { start:"2026-12-05",end:null,time_zone:null } };
+      props[checkboxName] = { type:"checkbox", checkbox:before.showUpdated };
+      Object.assign(after, {
+        contentUpdatedAt:nextDay ? nextDay + (race === "label-time" ? "T12:15:00.000Z" : "T00:00:00.000Z") : null,
+        showUpdated:race !== "label-clear" && race !== "label-toggle",
+        blocks:before.blocks, imageCaption:before.imageCaption, seo:before.seo,
+      });
+    }
+    const noindexEdits = [];
+    if (race.startsWith("noindex-")) {
+      const wasIndexable = race !== "noindex-clear";
+      before.seo.noindex = !wasIndexable;
+      props.Noindex = { type:"checkbox", checkbox:before.seo.noindex };
+      Object.assign(after, {
+        seo:{ ...before.seo, noindex:race === "noindex-admin-unknown" ? undefined : wasIndexable },
+        blocks:before.blocks, imageCaption:before.imageCaption,
+      });
+    }
+    const takeawayName = "To najdôležitejšie";
+    const takeawayEdits = [];
+    if (race.startsWith("takeaway-")) {
+      const plain = content => content ? { type:"doc",version:1,content:[{
+        type:"paragraph",content:[{type:"text",text:content}],
+      }] } : { type:"doc",version:1,content:[] };
+      before.takeaway = race === "takeaway-set" ? "" : "Pôvodné odporúčanie.";
+      before.takeawayRichText = plain(before.takeaway);
+      props[takeawayName] = { type:"rich_text", rich_text:rich(before.takeaway) };
+      Object.assign(after, {
+        takeaway:race === "takeaway-clear" ? "" : "Nové odporúčanie.",
+        blocks:before.blocks, imageCaption:before.imageCaption, seo:before.seo,
+      });
+      after.takeawayRichText = plain(after.takeaway);
+      if (race === "takeaway-rich") after.takeawayRichText.content[0].content[0].marks = [{type:"bold"}];
+    }
+    if (replacing) Object.assign(after, {
+      image:"/media/" + nextKey, imageKey:nextKey, imageAlt:"Nová fotografia.",
+      imageCredit:"Fotografka",imageCreditUrl:"https://example.com/licencia",
+    });
+    if (race === "rich-supported") {
+      h.blocks.push(
+        node("bullet-1","bulleted_list_item","Prvá položka"),
+        node("bullet-2","bulleted_list_item","Druhá položka"),
+        node("numbered-1","numbered_list_item","Jeden"),
+      );
+      before.blocks.push(
+        {id:"bullet-old",type:"bullet-list",items:["Prvá položka","Druhá položka"]},
+        {id:"numbered-old",type:"numbered-list",items:["Jeden"]},
+      );
+      after.blocks.push(
+        {id:"bullet-old",type:"bullet-list",items:["Nová položka","Druhá položka"]},
+        {id:"numbered-old",type:"numbered-list",items:["Jeden"]},
+      );
+      after.blocks[1].richText={type:"doc",version:1,content:[{type:"paragraph",content:[
+        {type:"text",text:"Nový ",marks:[{type:"bold"},{type:"italic"}]},
+        {type:"text",text:"obsah.",marks:[{type:"link",href:"https://psipedia.sk/atlas"}]},
+      ]}]};
+    }
+    vmModules["@/lib/article-store"] = { getManagedArticleById: async () => structuredClone(after) };
+    const body = media.projectAdminShadowBody(before);
+    const storedHero = { ...before, image:before.image ?? null, imageAlt:before.imageAlt ?? null,
+      imageCredit:before.imageCredit ?? null, imageCreditUrl:before.imageCreditUrl ?? null };
+    const hero = canonical || race === "old-raw-receipt"
+      ? await media.projectAdminShadowHero(storedHero, canonical ? undefined : { sourceIdentity:identity,object },
+        canonical ? {siteOrigin:"https://psipedia.sk",object:stableOld} : undefined)
+      : importedHero.projectImportedAdminHero(storedHero, object);
+    const agreed = await projection.digestArticleEditorialValues(projection.projectAdminArticleEditorialValues(
+      before, { body, hero, storedAdminScalars: canonicalCase, ogImage: ogCase ? await ogProof.readNotionArticleOgPointer(h.notion, h.bindings.BUCKET) : undefined },
+    ));
+    if (race === "remote-manifest") h.blocks.push(
+      node("manifest-heading","heading_2","Psipedia bloky"),
+      node("manifest-json","code","{}"),
+    );
+    if (race === "changed-hosted-legacy-acked") props["Titulný obrázok"].files[0].id =
+      "e4222222-2222-4222-8222-222222222222";
+    const calculate = await loadWriter(h,vmModules,"notionArticlePageContentHash");
+    const hash = await calculate(h.notion,h.blocks,after,decodeArticleSeoReceipt(encodeArticleSeoReceipt("0".repeat(64),h.notion)).seo);
+    if(sourcesCase)Object.assign(agreed,await projection.digestArticleEditorialValues({sources:previousCitations}));
+    if (displayCase) Object.assign(agreed,await projection.digestArticleEditorialValues({ heroDisplay:{image:hero.identity,thumbnail:before.thumbnailImageDisplay,detail:null} }));
+    if (breedCase) Object.assign(agreed,await projection.digestArticleEditorialValues({ relatedBreeds:before.relatedBreedIds.map(id=>({breedId:id,pageId:breedPages[id-1].replaceAll("-","")})) }));
+    if (authorCase) Object.assign(agreed, await projection.digestArticleEditorialValues({
+      author:authorProof.readNotionEditorialAuthor(props),
+    }));
+    const staleLegacy = race.startsWith("configured-pilot-stale");
+    const legacy = staleLegacy ? "0".repeat(64) : hash;
+    if(staleLegacy) assert.notEqual(legacy,hash);
+    if(race === "configured-pilot-stale-group") {
+      h.blocks[2].paragraph.rich_text=rich("Nezávislá úprava v Notione.");
+    }
+    const receipt = encodeArticleSeoReceipt(legacy,h.notion,undefined,undefined,agreed);
+    const sqlite = new DatabaseSync(":memory:");
+    sqlite.exec(`
+      CREATE TABLE managed_articles (id INTEGER PRIMARY KEY,status TEXT NOT NULL,updated_at TEXT NOT NULL,published_at TEXT);
+      CREATE TABLE article_notion_sync (notion_page_id TEXT PRIMARY KEY,article_id INTEGER NOT NULL,content_hash TEXT NOT NULL,notion_last_edited_time TEXT,last_synced_at TEXT,updated_at TEXT);
+      CREATE TABLE article_notion_editorial_outbox (notion_page_id TEXT PRIMARY KEY,article_id INTEGER NOT NULL,article_updated_at TEXT NOT NULL,base_content_hash TEXT NOT NULL,operations_json TEXT NOT NULL,lease_owner TEXT,lease_until TEXT,created_at TEXT,updated_at TEXT);
+      INSERT INTO managed_articles VALUES (123,'draft','rev-after',NULL);
+    `);
+    sqlite.prepare("INSERT INTO article_notion_sync(notion_page_id,article_id,content_hash) VALUES(?,123,?)").run(h.notion.id,receipt);
+    if (topicsCase) {
+      sqlite.exec("CREATE TABLE article_topics (id INTEGER PRIMARY KEY,label TEXT,is_active INTEGER); CREATE TABLE article_topic_assignments (article_id INTEGER,topic_id INTEGER);");
+      for (const [i, opt] of catalogue.entries())
+        sqlite.prepare("INSERT INTO article_topics VALUES (?, ?, 1)").run(i + 1, i === 1 && race === "topic-unknown" ? "Neznáma téma" : opt.name);
+      for (const topic of after.topics) sqlite.prepare("INSERT INTO article_topic_assignments VALUES (123, ?)").run(topic.id);
+    }
+    if (authorCase) {
+      sqlite.exec(`CREATE TABLE editorial_author_profiles (id INTEGER PRIMARY KEY, display_name TEXT NOT NULL,is_active INTEGER NOT NULL);
+        INSERT INTO editorial_author_profiles VALUES (1,'Prvý autor',1),(2,'Nová autorka',1);`);
+      if (race === "author-inactive") sqlite.exec("UPDATE editorial_author_profiles SET is_active=0 WHERE id=2");
+    }
+    if (breedCase) {
+      sqlite.exec(`CREATE TABLE managed_breeds(id INTEGER PRIMARY KEY);
+        CREATE TABLE breed_notion_workcopy_links(breed_id INTEGER,work_notion_page_id TEXT,work_data_source_id TEXT,status TEXT);
+        CREATE TABLE breed_article_relations(breed_id INTEGER,article_id INTEGER);
+        INSERT INTO managed_breeds VALUES(1),(2);`);
+      for (const [i,page] of breedPages.entries()) {
+        sqlite.prepare("INSERT INTO breed_notion_workcopy_links VALUES(?,?,?,'ACTIVE')")
+          .run(i+1,page,race === "breed-wrong-source" && i===1 ? source : breedSource);
+      }
+      for(const id of after.relatedBreedIds) sqlite.prepare("INSERT INTO breed_article_relations VALUES(?,123)").run(id);
+    }
+    if(displayCase){
+      sqlite.exec("ALTER TABLE managed_articles ADD COLUMN thumbnail_display_json TEXT; ALTER TABLE managed_articles ADD COLUMN detail_display_json TEXT");
+      sqlite.prepare("UPDATE managed_articles SET thumbnail_display_json=?").run(after.thumbnailImageDisplay?JSON.stringify(after.thumbnailImageDisplay):null);
+    }
+    let roundTripArticle = after;
+    if (roundTrip) {
+      sqlite.exec("ALTER TABLE managed_articles ADD COLUMN updated_by TEXT");
+      sqlite.prepare("UPDATE managed_articles SET updated_at=?").run(after.updatedAt);
+      vmModules["@/lib/article-store"] = { getManagedArticleById: async () => {
+        const row = sqlite.prepare("SELECT updated_at, sources_json FROM managed_articles").get();
+        return { ...structuredClone(roundTripArticle), updatedAt: row.updated_at, sources: JSON.parse(row.sources_json) };
+      } };
+      vmModules["./article-editorial-receipt-cas.ts"] = await loadReal("article-editorial-receipt-cas", {
+        "./article-editorial-sync-plan.ts": groups,
+        "./notion-article-seo-receipt.ts": vmModules["./notion-article-seo-receipt"],
+      });
+      vmModules["./article-editorial-fixture-scalars.ts"] = await import("../lib/article-editorial-fixture-scalars.ts");
+      vmModules["./article-editorial-projection.ts"] = projection;
+      vmModules["./article-editorial-sync-plan.ts"] = groups;
+    }
+    if(sourcesCase){
+      sqlite.exec("ALTER TABLE managed_articles ADD COLUMN sources_json TEXT");
+      sqlite.prepare("UPDATE managed_articles SET sources_json=?").run(JSON.stringify(after.sources));
+    }
+    const db = { prepare(sql) {
+      return { bind(...args) {
+        const parameters = /\?\d+/.test(sql)
+          ? [Object.fromEntries(args.map((value, i) => ["?" + (i + 1), value]))] : args;
+        return {
+        async first() { return sqlite.prepare(sql).get(...parameters) ?? null; },
+        async all() { return {success:true,results:sqlite.prepare(sql).all(...parameters)}; },
+        async run() {
+          if (race === "topic-late-admin" && sql.startsWith("UPDATE article_notion_sync SET"))
+            sqlite.exec("UPDATE article_topics SET label='Iný názov' WHERE id=2");
+          if (race === "receipt" && sql.startsWith("UPDATE article_notion_sync SET")) {
+            sqlite.exec("UPDATE managed_articles SET published_at='future' WHERE id=123");
+          }
+          return { success:true,meta:{ changes:Number(sqlite.prepare(sql).run(...parameters).changes) } };
+        },
+      }; } };
+    } };
+    const platform = h.fetchMock;
+    h.fetchMock = async (endpoint,options={}) => {
+      if (sourceAppend && options.method === "PATCH" && new URL(endpoint).pathname === "/v1/blocks/"+h.notion.id+"/children") {
+        sourceAppendCalls++;
+        const operation = JSON.parse(options.body);
+        const insertion = operation.children[0];
+        assert.equal(operation.after, "citation-1");
+        assert.equal(operation.children.length, 1);
+        assert.equal(insertion.type, "bulleted_list_item");
+        assert.equal(JSON.parse(sqlite.prepare("SELECT operations_json FROM article_notion_editorial_outbox")
+          .get().operations_json).structure.appendStarted, true);
+        if (race === "source-add-timeout") throw Error("synthetic response not available");
+        const block = { ...setupCitation(appendedId, after.sources.at(-1)), last_edited_time: appendedVersion };
+        assert.deepEqual(insertion[block.type].rich_text[0].text, block[block.type].rich_text[0].text);
+        h.blocks.splice(h.blocks.findIndex(b => b.id === operation.after) + 1, 0, block);
+        if (race === "source-add-lost") throw Error("synthetic response not available");
+        return Response.json({results:[block],has_more:false,next_cursor:null});
+      }
+      if ((sourcesCase || race === "configured-pilot-source-drift") &&
+          new URL(endpoint).pathname === "/v1/blocks/"+h.notion.id+"/children" &&
+          ++sourceBlockReads===2 && ["source-conflict","configured-pilot-source-drift","configured-pilot-source-combined-race"].includes(race)){
+        const index=h.blocks.findIndex(b=>b.id==="citation-1");
+        h.blocks[index]=setupCitation("citation-1",{label:"Novšia ľudská úprava",url:"https://example.net/new"});
+      }
+      if(displayCase && new URL(endpoint).pathname === "/v1/data_sources/" + source){
+        const options=++displaySchemaReads>1&&race==="display-schema-race"?
+          modeOptions.map(o=>o.name==="blur"?{...o,id:"changed-option"}:o):modeOptions;
+        return Response.json({object:"data_source",id:source,properties:Object.fromEntries(entries.flatMap(([,cells])=>
+          cells.map((name,i)=>[name,i===0?{type:"select",select:{options}}:{type:"number"}])))});
+      }
+      if (topicsCase && new URL(endpoint).pathname === "/v1/data_sources/" + source) {
+        assert.equal(options.method ?? "GET", "GET");
+        topicSchemaReads++;
+        return Response.json({ object: "data_source", id: source,
+          properties: { [topicProperty]: { id: stableTopicPropertyId, type: "multi_select", multi_select: { options: catalogue } } },
+        });
+      }
+      if (race === "rich-partial" && new URL(endpoint).pathname === "/v1/blocks/" + h.notion.id + "/children") {
+        return Response.json({ results:structuredClone(h.blocks) });
+      }
+      const pageUrl = new URL(endpoint).pathname === "/v1/pages/" + h.notion.id;
+      if (pageUrl && (options.method ?? "GET") === "GET" && ++datePageReads === 2) {
+        if (race === "label-stale") props[dateName].date.start = "2026-12-07";
+        if (race === "label-range") props[dateName].date.end = "2026-12-09";
+        if (race === "label-missing") delete props[checkboxName];
+        if (race === "noindex-malformed") props.Noindex = { type:"rich_text", rich_text:rich("true") };
+        if (race === "noindex-missing") delete props.Noindex;
+        if (race === "noindex-already-target") props.Noindex.checkbox = after.seo.noindex;
+        if (race === "takeaway-remote-marked") props[takeawayName].rich_text[0].annotations = { italic:true };
+        if (race === "takeaway-stale") props[takeawayName].rich_text = rich("Medzitým uložené v Notione.");
+        if (race === "topic-stale") props[topicProperty].multi_select = [{ ...catalogue[2] }];
+        if (race === "breed-mapping-drift") sqlite.exec("UPDATE breed_notion_workcopy_links SET status='ROLLED_BACK' WHERE breed_id=2");
+        if (race === "author-remote-drift") props["Redakčný autor"].rich_text = rich("Iná autorka");
+        if (race === "author-catalogue-drift") sqlite.exec("UPDATE editorial_author_profiles SET display_name='Iné meno' WHERE id=2");
+        if (race === "og-version-drift") ogDrift = true;
+        if (race === "canonical-missing") delete props["Canonical URL"];
+        if (race === "canonical-stale") props["Canonical URL"].url = "https://psipedia.sk/clanky/suhlasny-novsi-clanok";
+      }
+      if (options.method === "PATCH" && pageUrl) {
+        const updated = JSON.parse(options.body).properties;
+        if (topicsCase && Object.hasOwn(updated, stableTopicPropertyId)) {
+          assert.deepEqual(Object.keys(updated), [stableTopicPropertyId]);
+          const selections = updated[stableTopicPropertyId].multi_select;
+          for (const option of selections) assert.deepEqual(Object.keys(option), ["id"]);
+          const chosen = selections.map(({ id }) => {
+            const option = catalogue.find(opt => opt.id === id);
+            assert.ok(option, "must reuse an existing provider option ID");
+            return { ...option };
+          });
+          topicIdEdits.push(updated);
+          h.calls.push(["PATCH", new URL(endpoint).pathname]);
+          props[topicProperty] = { ...props[topicProperty], multi_select: chosen };
+          return Response.json(structuredClone(h.notion));
+        }
+        assert.ok(!topicsCase || !Object.hasOwn(updated, topicProperty));
+        const result = await platform(endpoint,options);
+        if (Object.hasOwn(updated,"Noindex")) noindexEdits.push(updated);
+        if (displayCase && entries.some(([,cells])=>cells.some(name=>Object.hasOwn(updated,name)))){
+          displayEdits.push(updated);
+          for(const [,cells] of entries) for(const [i,name] of cells.entries()) if(Object.hasOwn(updated,name)){
+            if(i===0){
+              const value=updated[name].select;
+              if(value) assert.deepEqual(Object.keys(value),["id"]);
+              props[name]={type:"select",select:value ? modeOptions.find(o=>o.id===value.id):null};
+            }else props[name]={type:"number",number:updated[name].number};
+          }
+        }
+        if (Object.hasOwn(updated,breedProperty)) { breedEdits.push(updated); props[breedProperty].type = "relation"; }
+        if (Object.hasOwn(updated,"Autor profil ID") || Object.hasOwn(updated,"Redakčný autor")) {
+          authorEdits.push(updated);
+          props["Autor profil ID"].type = "number";
+          props["Redakčný autor"].type = "rich_text";
+        }
+        if (Object.hasOwn(updated,"OG obrázok")) { ogEdits.push(updated); props["OG obrázok"].type = "url"; }
+        if (Object.hasOwn(updated,"Canonical URL")) {
+          canonicalEdits.push(updated);
+          h.notion.properties["Canonical URL"].type = "url";
+        }
+        if (Object.hasOwn(updated,takeawayName)) takeawayEdits.push(updated);
+        if (Object.hasOwn(updated,dateName) || Object.hasOwn(updated,checkboxName)) dateEdits.push(updated);
+        for (const name of Object.keys(updated)) {
+          if (["SEO title","Popis fotografie","Psipedia ID","Alt text obrázka","Kredit fotografie","Perex",
+            "Meta description","Hlavné kľúčové slovo","OG title","OG popis","Popis na sociálne siete"].includes(name))
+            h.notion.properties[name].type="rich_text";
+          if (name === takeawayName) h.notion.properties[name].type = "rich_text";
+          if (name === dateName) h.notion.properties[name].type = "date";
+          if (name === checkboxName || name === "Noindex") h.notion.properties[name].type = "checkbox";
+          if (name === "Názov") h.notion.properties[name].type = "title";
+          if (["Hlavný obrázok URL","Zdroj obrázka"].includes(name)) h.notion.properties[name].type="url";
+        }
+        return result;
+      }
+      return platform(endpoint,options);
+    };
+    if (race === "remote") h.blocks[2].paragraph.rich_text=rich("Nezávislá úprava.");
+    if (race === "same-hosted-signed") props["Titulný obrázok"].files[0].file.url =
+      "https://files.notion.example/private/pes.jpg?X-Amz-Signature=rotated";
+    if (race === "changed-hosted-id") props["Titulný obrázok"].files[0].id =
+      "e4222222-2222-4222-8222-222222222222";
+    if (race === "unsupported") after.blocks.push({ id:"native-new",type:"h3",text:"Nová kapitola" });
+    if (race === "marked") after.blocks[1].richText={type:"doc",version:1,content:[{
+      type:"paragraph",content:[{type:"text",text:after.blocks[1].content,marks:[{type:"fontSize",value:18}]}],
+    }]};
+    if (race === "inline-manifest") after.blocks.push({
+      id:"native-promo",type:"psipedia-promo",promoKey:"veterinari",variant:"auto",
+    });
+    if (race === "resume") h.failFinalReceipt = true;
+    if (race === "scalar-conflict") props.Perex.rich_text = rich("Novší perex uložený v Notione.");
+    const writer = await loadWriter(h,vmModules);
+    const run = () => writer({ database:db,bindings:h.bindings,article:after,before,
+      editorialFixturePair:(race === "identity" ? "124:" : "123:") + h.notion.id });
+    if(displayCase){
+      const notionHero=media.projectNotionShadowHero(h.notion,{siteOrigin:"https://psipedia.sk",object:stableOld});
+      assert.equal(notionHero?.identity,hero?.identity,race+" preimage");
+      assert.ok(displayProof.readNotionEditorialDisplay(props),race+" cells");
+    }
+    let work = run();
+    if (race === "resume") {
+      await assert.rejects(work,/synthetic acknowledgement failure/);
+      assert.notEqual(sqlite.prepare("SELECT content_hash FROM article_notion_sync").get().content_hash,receipt);
+      h.failFinalReceipt = false;
+      work = run();
+    }
+    if (sourceAppend) {
+      if (race === "source-add") {
+        assert.equal((await work.catch(error => { throw Error(race + ": " + error.message, { cause: error }); })).updated, true);
+        const received = sourceProof.readNotionEditorialPublicSources(h.blocks);
+        assert.deepEqual(received.values, after.sources);
+        assert.deepEqual(received.ids, ["citation-0", "citation-1", appendedId]);
+        const written = decodeArticleSeoReceipt(sqlite.prepare("SELECT content_hash FROM article_notion_sync").get().content_hash);
+        assert.equal(written.agreedEditorial.sources, (await projection.digestArticleEditorialValues({ sources: after.sources })).sources);
+        const review = { complete: true, articleId: 123, pageId: h.notion.id,
+          blocks: h.blocks, receipt: written.publicSourceAppend, desired: previousCitations };
+        assert.deepEqual(await sourceProof.proveFixtureSourceRemoval(review), { id: appendedId, version: appendedVersion });
+        assert.equal(await sourceProof.proveFixtureSourceRemoval({ ...review, receipt: undefined }), undefined);
+        assert.equal(await sourceProof.proveFixtureSourceRemoval({ ...review, complete: false }), undefined);
+        assert.equal(await sourceProof.proveFixtureSourceRemoval({ ...review, articleId: 456 }), undefined);
+        assert.equal(await sourceProof.proveFixtureSourceRemoval({ ...review, pageId: appendedId }), undefined);
+        assert.equal(await sourceProof.proveFixtureSourceRemoval({ ...review, desired: previousCitations.slice(1) }), undefined);
+        for (const override of [{id: h.notion.id}, {last_edited_time: "2026-12-09T20:00:00.002Z"}, {has_children: true}]) {
+          const blocks = h.blocks.map(block => block.id === appendedId ? { ...block, ...override } : block);
+          assert.equal(await sourceProof.proveFixtureSourceRemoval({ ...review, blocks }), undefined);
+        }
+        const edited = h.blocks.map(block => block.id === appendedId
+          ? { ...setupCitation(appendedId, { label:"Ľudská úprava", url:after.sources.at(-1).url }), last_edited_time: appendedVersion } : block);
+        assert.equal(await sourceProof.proveFixtureSourceRemoval({ ...review, blocks: edited }), undefined);
+        assert.equal(sqlite.prepare("SELECT count(*) AS count FROM article_notion_editorial_outbox").get().count, 0);
+      } else {
+        await assert.rejects(work, /synthetic response not available/);
+        await assert.rejects(run(), /APPEND_UNCERTAIN/);
+        const retained = JSON.parse(sqlite.prepare("SELECT operations_json FROM article_notion_editorial_outbox").get().operations_json);
+        assert.equal(retained.structure.appendStarted, true);
+        assert.equal(retained.structure.insertedIds, undefined);
+        assert.equal(sqlite.prepare("SELECT content_hash FROM article_notion_sync").get().content_hash, receipt);
+        assert.notEqual(props["Sync stav"]?.select?.name, "Synchronizované");
+        assert.equal(h.blocks.filter(b => b.id === appendedId).length, race === "source-add-lost" ? 1 : 0);
+      }
+      assert.equal(sourceAppendCalls, 1);
+      assert.deepEqual(h.blocks.slice(0, 4).map(b => b.id), ["intro", "heading-a", "paragraph-a", "heading-b"]);
+      assert.deepEqual(props["Research zdroje"].relation, [{id:"private-research"}]);
+      assert.equal(props["URL Psipedia"].url, null);
+      assert.equal(h.calls.some(([verb]) => verb === "DELETE"), false);
+    } else if(sourcesCase){
+      if(race==="source-in-place" || roundTrip || race==="configured-pilot-source-combined"){
+        assert.equal((await work).updated,true);
+        const actual=sourceProof.readNotionEditorialPublicSources(h.blocks);
+        assert.deepEqual(actual.values,newCitations);
+        assert.deepEqual(props["Research zdroje"].relation,[{id:"private-research"}]);
+        const patched = h.calls.filter(([verb,path])=>verb==="PATCH"&&path.includes("/blocks/")).map(([,path])=>path);
+        assert.deepEqual(patched, combinedSources ? ["/v1/blocks/paragraph-a","/v1/blocks/citation-0"] : ["/v1/blocks/citation-0"]);
+        if (combinedSources) {
+          assert.equal(h.blocks[2].paragraph.rich_text[0].plain_text,"Nový obsah.");
+          assert.equal(props["SEO title"].rich_text[0].plain_text,"Nový SEO");
+          assert.equal(props["Popis fotografie"].rich_text[0].plain_text,"Upravený popis.");
+          assert.equal(props.Stav.select.name,"Draft");
+          assert.equal(props["URL Psipedia"].url,null);
+        }
+        const next=decodeArticleSeoReceipt(sqlite.prepare("SELECT content_hash FROM article_notion_sync").get().content_hash);
+        const digest=await projection.digestArticleEditorialValues({sources:actual.values});
+        assert.equal(next.agreedEditorial.sources,digest.sources);
+        if (roundTrip) {
+          // A real outbound receipt becomes the inbound baseline on the same
+          // fixture page and SQLite row. A Notion edit adds a citation and
+          // changes the order without changing a single prose block.
+          const prose = structuredClone(h.blocks.slice(0, 4));
+          const desired = [newCitations[1], { label:"Tretí zdroj", url:"https://example.net/reference" }, newCitations[0]];
+          h.blocks.splice(5, 2, ...desired.map((value, i) => setupCitation("new-citation-" + i, value)));
+          h.notion.last_edited_time = "2026-12-09T20:00:59.000Z";
+          const inbound = await loadWriter(h, vmModules, "syncInboundEditorialFixture");
+          const pull = () => inbound(db, h.bindings, structuredClone(h.notion), {
+            pair: { articleId: 123, notionPageId: h.notion.id.replaceAll("-", "") }, group: "sources",
+            requireUnapprovedDraft: true,
+          });
+          let outboundMutations = h.calls.filter(([verb]) => verb === "PATCH").length;
+          assert.equal(await pull(), "updated");
+          const stored = sqlite.prepare("SELECT status, published_at, sources_json FROM managed_articles").get();
+          assert.deepEqual(JSON.parse(stored.sources_json), desired);
+          assert.equal(stored.status, "draft");
+          assert.equal(stored.published_at, null);
+          assert.equal(props["URL Psipedia"].url, null);
+          assert.deepEqual(h.blocks.slice(0, 4), prose);
+          assert.deepEqual(props["Research zdroje"].relation, [{id:"private-research"}]);
+          const returned = decodeArticleSeoReceipt(sqlite.prepare("SELECT content_hash FROM article_notion_sync").get().content_hash);
+          assert.deepEqual({ ...returned.agreedEditorial }, { ...next.agreedEditorial,
+            ...await projection.digestArticleEditorialValues({ sources: desired }) });
+          assert.equal(await pull(), "unchanged");
+
+          // The inbound receipt changes the agreed group, not the legacy hash.
+          // Save again in Admin through the same configured draft writer.
+          assert.equal(returned.hash, next.hash);
+          assert.notEqual(await calculate(h.notion,h.blocks,after,returned.seo), returned.hash);
+          const beforeNext = await vmModules["@/lib/article-store"].getManagedArticleById();
+          const finalSources = [{label:"Spresnený zdroj",url:"https://example.net/reference-v2"},...desired.slice(1)];
+          roundTripArticle = {
+            ...beforeNext, updatedAt:new Date(Date.parse(beforeNext.updatedAt)+1000).toISOString(),
+            sources:finalSources, blocks:beforeNext.blocks.map(block=>block.id==="paragraph-a"
+              ? {...block,content:"Ďalšia úprava v Admine."} : block),
+          };
+          sqlite.prepare("UPDATE managed_articles SET updated_at=?,sources_json=?")
+            .run(roundTripArticle.updatedAt,JSON.stringify(finalSources));
+          const saveAgain = await writer({database:db,bindings:h.bindings,article:roundTripArticle,before:beforeNext,
+            editorialFixturePair:"123:"+h.notion.id});
+          assert.equal(saveAgain.updated,true);
+          assert.deepEqual(sourceProof.readNotionEditorialPublicSources(h.blocks)?.values,finalSources);
+          assert.equal(h.blocks[2].paragraph.rich_text[0].plain_text,"Ďalšia úprava v Admine.");
+          assert.equal(props.Stav.select.name,"Draft");
+          assert.equal(props["Dátum publikácie"].date,null);
+          assert.equal(props["URL Psipedia"].url,null);
+          assert.equal(await pull(),"unchanged");
+          outboundMutations = h.calls.filter(([verb]) => verb === "PATCH").length;
+
+          // If both editors subsequently change the same source list, do not
+          // overwrite either author or acknowledge a false completion.
+          const local = JSON.stringify([desired[0]]);
+          sqlite.prepare("UPDATE managed_articles SET sources_json=?").run(local);
+          h.blocks.splice(5, 3, setupCitation("conflicting-citation", desired[1]));
+          const conflictingRemote = structuredClone(h.blocks);
+          const confirmed = sqlite.prepare("SELECT content_hash FROM article_notion_sync").get().content_hash;
+          await assert.rejects(pull(), /FIXTURE_REVIEW_REQUIRED/);
+          assert.equal(sqlite.prepare("SELECT sources_json FROM managed_articles").get().sources_json, local);
+          assert.deepEqual(h.blocks, conflictingRemote);
+          assert.equal(sqlite.prepare("SELECT content_hash FROM article_notion_sync").get().content_hash, confirmed);
+          assert.equal(h.calls.filter(([verb]) => verb === "PATCH").length, outboundMutations);
+          assert.equal(sqlite.prepare("SELECT count(*) AS count FROM article_notion_editorial_outbox").get().count, 0);
+        }
+      }else{
+        await assert.rejects(work,/SOURCES_STRUCTURE_UNSUPPORTED|SOURCES_PREIMAGE_CHANGED|PROJECTION_INCOMPLETE|BLOCK_CONFLICT|BASELINE_CONFLICT/);
+        assert.equal(sqlite.prepare("SELECT content_hash FROM article_notion_sync").get().content_hash,receipt);
+        assert.equal(h.calls.some(([verb])=>verb==="PATCH"),false);
+      }
+    } else if (["display-set","display-change","display-clear"].includes(race)){
+      assert.equal((await work).updated,true);
+      assert.equal(displayEdits.length,1);
+      const actual=displayProof.readNotionEditorialDisplay(props);
+      assert.deepEqual(actual,{thumbnail:after.thumbnailImageDisplay,detail:null});
+      assert.equal(props["Hlavný obrázok URL"].url,"https://psipedia.sk/media/"+key);
+      assert.equal(props["URL Psipedia"].url,null);
+      const next=decodeArticleSeoReceipt(sqlite.prepare("SELECT content_hash FROM article_notion_sync").get().content_hash);
+      const digest=await projection.digestArticleEditorialValues({heroDisplay:{image:hero.identity,...actual}});
+      assert.equal(next.agreedEditorial.heroDisplay,digest.heroDisplay);
+    } else if (displayCase){
+      await assert.rejects(work,/PROJECTION_INCOMPLETE|DISPLAY_SCHEMA_UNVERIFIED/);
+      assert.equal(h.calls.some(([verb])=>verb==="PATCH"),false);
+      assert.equal(sqlite.prepare("SELECT content_hash FROM article_notion_sync").get().content_hash,receipt);
+    } else if (["breed-set","breed-change","breed-clear"].includes(race)) {
+      assert.equal((await work).updated,true);
+      assert.deepEqual(breedEdits,[{[breedProperty]:{relation:after.relatedBreedIds.map(id=>({id:breedPages[id-1]}))}}]);
+      assert.equal(props["URL Psipedia"].url,null);
+      const next = decodeArticleSeoReceipt(sqlite.prepare("SELECT content_hash FROM article_notion_sync").get().content_hash);
+      const expected = await projection.digestArticleEditorialValues({relatedBreeds:after.relatedBreedIds.map(id=>({breedId:id,pageId:breedPages[id-1].replaceAll("-","")}))});
+      assert.equal(next.agreedEditorial.relatedBreeds,expected.relatedBreeds);
+    } else if (breedCase) {
+      await assert.rejects(work,/PROJECTION_INCOMPLETE|BREED_PREIMAGE_CHANGED/);
+      assert.equal(sqlite.prepare("SELECT content_hash FROM article_notion_sync").get().content_hash,receipt);
+      assert.equal(h.calls.some(([verb]) => verb==="PATCH"),false);
+    } else if (["author-set","author-change","author-unlink"].includes(race)) {
+      assert.equal((await work).updated,true);
+      assert.equal(authorEdits.length,1);
+      assert.deepEqual(Object.keys(authorEdits[0]).sort(), ["Autor profil ID","Redakčný autor"].sort());
+      const actual = authorProof.readNotionEditorialAuthor(props);
+      assert.deepEqual(actual,{profileId:after.authorProfileId,byline:after.author});
+      assert.deepEqual(props.Autor.people,[{id:"private"}]);
+      assert.equal(props["URL Psipedia"].url,null);
+      const next = decodeArticleSeoReceipt(sqlite.prepare("SELECT content_hash FROM article_notion_sync").get().content_hash);
+      const readback = await projection.digestArticleEditorialValues({author:actual});
+      assert.equal(next.agreedEditorial.author,readback.author);
+    } else if (authorCase) {
+      await assert.rejects(work,/PROJECTION_INCOMPLETE|AUTHOR_PREIMAGE_CHANGED|PROPERTY_CONFLICT/);
+      assert.equal(sqlite.prepare("SELECT content_hash FROM article_notion_sync").get().content_hash,receipt);
+      assert.equal(h.calls.some(([verb]) => verb === "PATCH"),false);
+    } else if (["og-set","og-change","og-clear"].includes(race)) {
+      assert.equal((await work).updated, true);
+      const url = after.seo.ogImage ? "https://psipedia.sk" + after.seo.ogImage : null;
+      assert.deepEqual(ogEdits, [{ "OG obrázok":{ url } }]);
+      assert.equal(props["OG obrázok"].url, url);
+      assert.equal(props["Titulný obrázok"].files[0].id, file);
+      assert.equal(props["URL Psipedia"].url, null);
+      const next = decodeArticleSeoReceipt(sqlite.prepare("SELECT content_hash FROM article_notion_sync").get().content_hash);
+      const actual = await projection.digestArticleEditorialValues(projection.projectNotionArticleEditorialValues(props, {
+        ogImage:await ogProof.readNotionArticleOgPointer(h.notion, h.bindings.BUCKET),
+      }));
+      assert.ok(Object.hasOwn(actual,"ogImage"));
+      assert.equal(next.agreedEditorial.ogImage,actual.ogImage);
+      assert.equal(next.agreedEditorial.hero,agreed.hero);
+      assert.deepEqual(mediaWrites,[]);
+    } else if (ogCase) {
+      await assert.rejects(work, /PROJECTION_INCOMPLETE|OG_PREIMAGE_CHANGED/);
+      assert.equal(sqlite.prepare("SELECT content_hash FROM article_notion_sync").get().content_hash, receipt);
+      assert.equal(h.calls.some(([verb]) => verb === "PATCH"), false);
+      assert.deepEqual(mediaWrites,[]);
+    } else if (["canonical-set", "canonical-change", "canonical-clear"].includes(race)) {
+      assert.equal((await work).updated, true);
+      assert.deepEqual(canonicalEdits, [{ "Canonical URL": { url: after.seo.canonicalUrl ?? null } }]);
+      assert.equal(props["Canonical URL"].url, after.seo.canonicalUrl ?? null);
+      assert.equal(props.Slug.rich_text[0].plain_text, before.slug);
+      assert.equal(props["URL Psipedia"].url, null);
+      assert.equal(props["Dátum publikácie"].date, null);
+      assert.equal(props.Stav.select.name, "Ready");
+      const next = decodeArticleSeoReceipt(sqlite.prepare("SELECT content_hash FROM article_notion_sync").get().content_hash);
+      const actual = await projection.digestArticleEditorialValues(projection.projectNotionArticleEditorialValues(props));
+      assert.ok(Object.hasOwn(actual, "canonicalOverride"));
+      assert.equal(next.agreedEditorial.canonicalOverride, actual.canonicalOverride);
+      assert.equal(next.agreedEditorial.hero, agreed.hero);
+    } else if (canonicalCase) {
+      await assert.rejects(work, race === "canonical-stale" ? /PROPERTY_CONFLICT/ : /PROJECTION_INCOMPLETE/);
+      assert.equal(sqlite.prepare("SELECT content_hash FROM article_notion_sync").get().content_hash, receipt);
+      assert.equal(h.calls.some(([verb]) => verb === "PATCH"), false);
+    } else if (["topic-set", "topic-change", "topic-clear"].includes(race)) {
+      assert.equal((await work).updated, true);
+      assert.deepEqual(topicIdEdits, [{ [stableTopicPropertyId]: { multi_select: race === "topic-clear" ? [] : [{ id: "opt-b" }] } }]);
+      assert.equal(topicSchemaReads, 3);
+      assert.equal(props["Dátum publikácie"].date, null);
+      assert.equal(props["URL Psipedia"].url, null);
+      assert.equal(props.Stav.select.name, "Ready");
+      const next = decodeArticleSeoReceipt(sqlite.prepare("SELECT content_hash FROM article_notion_sync").get().content_hash);
+      const expected = await projection.digestArticleEditorialValues(projection.projectNotionArticleEditorialValues(props));
+      assert.equal(next.agreedEditorial.topics, expected.topics);
+      assert.notEqual(next.agreedEditorial.topics, agreed.topics);
+      assert.equal(next.agreedEditorial.body, agreed.body);
+    } else if (topicsCase) {
+      const expected = { "topic-unknown": /TOPIC_OPTION_UNKNOWN/, "topic-bad-id": /TOPIC_SELECTION_UNVERIFIED/,
+        "topic-stale": /PROPERTY_CONFLICT/, "topic-late-admin": /MAPPING_CONFLICT/ };
+      await assert.rejects(work, expected[race], race);
+      assert.equal(sqlite.prepare("SELECT content_hash FROM article_notion_sync").get().content_hash, receipt);
+      if (race === "topic-late-admin") assert.equal(topicIdEdits.length, 1);
+      else assert.equal(h.calls.some(([verb]) => verb === "PATCH"), false);
+    } else if (["takeaway-set","takeaway-change","takeaway-clear"].includes(race)) {
+      assert.equal((await work).updated,true);
+      assert.equal(props[takeawayName].rich_text.map(part=>part.plain_text).join(""),after.takeaway);
+      assert.equal(takeawayEdits.length,1);
+      assert.deepEqual(Object.keys(takeawayEdits[0]),[takeawayName]);
+      assert.equal(props["Dátum publikácie"].date,null);
+      assert.equal(props["URL Psipedia"].url,null);
+      assert.equal(props.Stav.select.name,"Ready");
+      assert.equal(props["Odoslať na Psipedia"].checkbox,true);
+      assert.equal(h.blocks[2].paragraph.rich_text[0].plain_text,"Obsah prvej kapitoly.");
+      const next = decodeArticleSeoReceipt(sqlite.prepare("SELECT content_hash FROM article_notion_sync").get().content_hash);
+      const expected = await projection.digestArticleEditorialValues(projection.projectNotionArticleEditorialValues(props));
+      assert.ok(Object.hasOwn(expected,"takeaway"));
+      assert.equal(next.agreedEditorial.takeaway,expected.takeaway);
+      assert.notEqual(next.agreedEditorial.takeaway,agreed.takeaway);
+      assert.equal(next.agreedEditorial.body,agreed.body);
+    } else if (["noindex-set","noindex-clear","noindex-already-target"].includes(race)) {
+      assert.equal((await work).updated,true);
+      assert.equal(props.Noindex.checkbox,after.seo.noindex);
+      assert.deepEqual(noindexEdits,race === "noindex-already-target" ? [] : [{ Noindex:{ checkbox:after.seo.noindex } }]);
+      assert.equal(props["Dátum publikácie"].date,null);
+      assert.equal(props["URL Psipedia"].url,null);
+      assert.equal(props.Stav.select.name,"Ready");
+      assert.equal(props["Odoslať na Psipedia"].checkbox,true);
+      assert.equal(sqlite.prepare("SELECT published_at FROM managed_articles").get().published_at,null);
+      const next = decodeArticleSeoReceipt(sqlite.prepare("SELECT content_hash FROM article_notion_sync").get().content_hash);
+      const expected = await projection.digestArticleEditorialValues(projection.projectNotionArticleEditorialValues(props));
+      assert.equal(next.agreedEditorial.noindex,expected.noindex);
+      assert.notEqual(next.agreedEditorial.noindex,agreed.noindex);
+      assert.equal(next.agreedEditorial.hero,agreed.hero);
+    } else if (["label-set","label-change","label-clear","label-toggle"].includes(race)) {
+      assert.equal((await work).updated,true);
+      const day = after.contentUpdatedAt?.slice(0,10) ?? null;
+      assert.equal(props[dateName].date?.start ?? null,day);
+      assert.equal(props[checkboxName].checkbox,after.showUpdated);
+      assert.deepEqual(dateEdits, [{
+        ...(before.contentUpdatedAt === after.contentUpdatedAt ? {} : { [dateName]:{ date:day ? { start:day } : null } }),
+        ...(before.showUpdated === after.showUpdated ? {} : { [checkboxName]:{ checkbox:after.showUpdated } }),
+      }],race);
+      assert.equal(props["Dátum publikácie"].date,null);
+      assert.equal(props["URL Psipedia"].url,null);
+      assert.equal(props.Stav.select.name,"Ready");
+      assert.equal(props["Odoslať na Psipedia"].checkbox,true);
+      assert.equal(sqlite.prepare("SELECT published_at FROM managed_articles").get().published_at,null);
+      const next = decodeArticleSeoReceipt(sqlite.prepare("SELECT content_hash FROM article_notion_sync").get().content_hash);
+      const expected = await projection.digestArticleEditorialValues(projection.projectNotionArticleEditorialValues(props));
+      assert.equal(next.agreedEditorial.updatedLabel,expected.updatedLabel);
+      assert.notEqual(next.agreedEditorial.updatedLabel,agreed.updatedLabel);
+      assert.equal(next.agreedEditorial.body,agreed.body);
+    } else if (race === "scalar-only") {
+      assert.equal((await work).updated, true);
+      assert.equal(props["Názov"].title[0].plain_text, after.title);
+      assert.equal(props.Perex.rich_text[0].plain_text, after.excerpt);
+      assert.equal(props.Slug.rich_text[0].plain_text, before.slug);
+      assert.equal(props["URL Psipedia"].url, null);
+      assert.equal(props["Dátum publikácie"].date, null);
+      assert.equal(h.blocks[2].paragraph.rich_text[0].plain_text, "Obsah prvej kapitoly.");
+      assert.equal(props["Popis fotografie"].rich_text[0].plain_text, before.imageCaption);
+      assert.equal(props["SEO title"].rich_text[0].plain_text, before.seo.title);
+      assert.equal(props["Meta description"].rich_text[0].plain_text, after.seo.description);
+      assert.equal(props["OG title"].rich_text[0].plain_text, after.seo.ogTitle);
+      assert.equal(props["OG popis"].rich_text[0].plain_text, after.seo.ogDescription);
+      assert.deepEqual(props["Hlavné kľúčové slovo"].rich_text, []);
+      assert.deepEqual(props["Popis na sociálne siete"].rich_text, []);
+      const next = decodeArticleSeoReceipt(sqlite.prepare("SELECT content_hash FROM article_notion_sync").get().content_hash);
+      const check = await projection.digestArticleEditorialValues(projection.projectNotionArticleEditorialValues(props));
+      for (const group of ["title", "excerpt", "socialCaption", "metaDescription", "focusKeyword", "ogTitle", "ogDescription"])
+        assert.equal(next.agreedEditorial[group], check[group], group);
+      assert.equal(next.agreedEditorial.body, agreed.body);
+    } else if (["configured-pilot-checklist-seo","configured-pilot-checklist-paragraph"].includes(race)) {
+      assert.equal((await work).updated, true);
+      assert.equal(props["SEO title"].rich_text[0].plain_text, "Nový SEO");
+      assert.deepEqual(h.blocks.slice(4).map(block => [block.id,block.type,block.to_do.checked]),
+        [["todo-1","to_do",true],["todo-2","to_do",false]]);
+      assert.deepEqual(h.calls.filter(([verb,path])=>verb==="PATCH"&&path.includes("/blocks/")).map(([,path])=>path),
+        race.endsWith("-seo") ? [] : ["/v1/blocks/paragraph-a"]);
+      assert.equal(h.blocks[2].paragraph.rich_text[0].plain_text,
+        race.endsWith("-seo") ? "Obsah prvej kapitoly." : "Nový obsah.");
+      assert.equal(props.Stav.select.name,"Draft");
+      assert.equal(props["Dátum publikácie"].date,null);
+      const next = decodeArticleSeoReceipt(sqlite.prepare("SELECT content_hash FROM article_notion_sync").get().content_hash);
+      if (race.endsWith("-seo")) assert.equal(next.agreedEditorial.body, agreed.body);
+      else assert.notEqual(next.agreedEditorial.body, agreed.body);
+      assert.notEqual(next.agreedEditorial.seoTitle, agreed.seoTitle);
+    } else if (race === "configured-pilot-source-preserve") {
+      assert.equal((await work).updated,true);
+      assert.equal(h.blocks[2].paragraph.rich_text[0].plain_text,"Nový obsah.");
+      const citations=sourceProof.readNotionEditorialPublicSources(h.blocks);
+      assert.deepEqual(citations?.values,previousCitations);
+      assert.deepEqual(citations?.ids,["citation-0","citation-1"]);
+      assert.deepEqual(h.calls.filter(([verb,path])=>verb==="PATCH"&&path.includes("/blocks/")).map(([,path])=>path),
+        ["/v1/blocks/paragraph-a"]);
+      assert.equal(props["Dátum publikácie"].date,null);
+    } else if (["none","configured-pilot","configured-pilot-stale-legacy-hash","resume","replace","replace-empty","same-hosted-signed","rich-supported"].includes(race)) {
+      assert.equal((await work).updated,true);
+      assert.equal(h.blocks[2].paragraph.rich_text.map(item=>item.plain_text).join(""),"Nový obsah.");
+      if (race === "rich-supported") {
+        assert.equal(h.blocks[2].paragraph.rich_text[0].annotations.bold,true);
+        assert.equal(h.blocks[2].paragraph.rich_text[0].annotations.italic,true);
+        assert.equal(h.blocks[2].paragraph.rich_text[1].text.link.url,"https://psipedia.sk/atlas");
+        assert.deepEqual(h.blocks.slice(4).map(x=>x.id),["bullet-1","bullet-2","numbered-1"]);
+        const importBody = await loadWriter(h,vmModules,"convertBodyBlocks");
+        const restored = media.projectAdminShadowBody(importBody(h.blocks));
+        assert.ok(restored);
+        assert.deepEqual(restored, media.projectAdminShadowBody(after));
+      }
+      assert.equal(props["SEO title"].rich_text[0].plain_text,"Nový SEO");
+      assert.equal(props["Popis fotografie"].rich_text[0].plain_text,"Upravený popis.");
+      if (replacing) {
+        assert.equal(props["Hlavný obrázok URL"].url,"https://psipedia.sk/media/" + nextKey);
+        assert.equal(props["Titulný obrázok"].files.length,0);
+        assert.equal(props["Alt text obrázka"].rich_text[0].plain_text,"Nová fotografia.");
+        assert.equal(props["Kredit fotografie"].rich_text[0].plain_text,"Fotografka");
+        assert.equal(props["Zdroj obrázka"].url,"https://example.com/licencia");
+        if (race === "replace") {
+          assert.ok(oldReads >= 4);
+          assert.deepEqual(await h.bindings.BUCKET.head(key),stableOld);
+        }
+      } else assert.equal(props["Titulný obrázok"].files[0].id,file);
+      assert.equal(props["Dátum publikácie"].date,null);
+      assert.equal(props["URL Psipedia"].url,null);
+      const next = decodeArticleSeoReceipt(sqlite.prepare("SELECT content_hash FROM article_notion_sync").get().content_hash);
+      for (const group of ["body","hero","seoTitle"]) assert.notEqual(next.agreedEditorial[group],agreed[group]);
+      if (!canonical) {
+        const observed = await importedHero.projectImportedNotionHero(h.notion);
+        const remote = await projection.digestArticleEditorialValues(
+          projection.projectNotionArticleEditorialValues(props, { hero:observed }),
+        );
+        assert.equal(observed.identity,"notion-file-sha256:" + notionSourceHash);
+        assert.equal(next.agreedEditorial.hero,remote.hero);
+      }
+      assert.equal(sqlite.prepare("SELECT count(*) AS count FROM article_notion_editorial_outbox").get().count,0);
+    } else {
+      const expected = {
+        "configured-pilot-approved": /FIXTURE_PAIR_MISMATCH/, "configured-pilot-stale-group": /FIXTURE_BASELINE_CONFLICT/, "configured-pilot-source-drift": /STRUCTURE_CONFLICT/, "configured-pilot-checklist-body": /UNSUPPORTED_CHECKLIST_CHANGE/,
+        remote:/CONFLICT/, identity:/FIXTURE_PAIR_MISMATCH/, unsupported:/UNSUPPORTED_BLOCK_INSERT_DELETE/,
+        receipt:/MAPPING_CONFLICT/, "replace-hosted":/HERO_IDENTITY_NOT_REVERSIBLE/,
+        "rich-partial":/BLOCK_READ_INCOMPLETE/, marked:/PROJECTION_INCOMPLETE/, "inline-manifest":/PROJECTION_INCOMPLETE/,
+        "remote-manifest":/PROJECTION_INCOMPLETE/, "changed-hosted-id":/CONFLICT/,
+        "missing-hosted-proof":/PROJECTION_INCOMPLETE/, "old-raw-receipt":/BASELINE_CONFLICT/,
+        "changed-hosted-legacy-acked":/BASELINE_CONFLICT/, "mismatched-hosted-proof":/BASELINE_CONFLICT/,
+        "foreign-url":/PROJECTION_INCOMPLETE/, "changed-old-object":/PRIOR_HERO_CHANGED/,
+        "scalar-conflict": /CONFLICT/, "short-perex": /PEREX_REVIEW_REQUIRED/,
+        "label-stale": /PROPERTY_CONFLICT/, "label-range": /PROJECTION_INCOMPLETE/,
+        "label-time": /PROJECTION_INCOMPLETE/, "label-missing": /PROJECTION_INCOMPLETE/,
+        "noindex-malformed": /PROJECTION_INCOMPLETE/, "noindex-missing": /PROJECTION_INCOMPLETE/,
+        "noindex-admin-unknown": /PROJECTION_INCOMPLETE/, "takeaway-rich": /PROJECTION_INCOMPLETE/,
+        "takeaway-remote-marked": /PROJECTION_INCOMPLETE/, "takeaway-stale": /PROPERTY_CONFLICT/,
+      };
+      await assert.rejects(work,expected[race],race);
+      assert.equal(sqlite.prepare("SELECT content_hash FROM article_notion_sync").get().content_hash,receipt);
+      if (race !== "receipt" && race !== "changed-old-object") assert.equal(h.calls.some(([verb]) => verb==="PATCH"),false,race);
+      else {
+        assert.equal(sqlite.prepare("SELECT count(*) AS count FROM article_notion_editorial_outbox").get().count,1);
+        assert.notEqual(props["Sync stav"]?.select?.name,"Synchronizované");
+        if (race === "changed-old-object") {
+          const journal = JSON.parse(sqlite.prepare("SELECT operations_json FROM article_notion_editorial_outbox").get().operations_json);
+          assert.equal(journal.propertyBefore["Hlavný obrázok URL"], "https://psipedia.sk/media/" + key);
+          assert.ok(!Object.hasOwn(journal.properties,"Titulný obrázok"));
+        }
+      }
+    }
+    assert.deepEqual(mediaWrites,[],race);
+    if (race === "replace-hosted") {
+      assert.equal(props["Titulný obrázok"].files[0].id,file);
+      assert.equal(props["Hlavný obrázok URL"].url,null);
+    }
+    sqlite.close();
+  }
+});
+
+test("topic option witness rejects schema ambiguity, replacement and the wrong source", async () => {
+  const { proveEditorialTopicOptions } = await import("../lib/article-editorial-fixture-topic-witness.ts");
+  const sourceId = "e2222222-2222-4222-8222-222222222222";
+  const name = "Témy článku", id = "topic-prop";
+  const options = [{ id: "first", name: "Výchova" }, { id: "second", name: "Výživa" }];
+  const page = { id, type: "multi_select", multi_select: [options[0]] };
+  const make = values => ({ object: "data_source", id: sourceId,
+    properties: { [name]: { id, type: "multi_select", multi_select: { options: values } } },
+  });
+  const first = proveEditorialTopicOptions(make(options), sourceId, page, ["Výživa"]);
+  assert.deepEqual(first.desired, [options[1]]);
+  assert.throws(() => proveEditorialTopicOptions(make([...options, { id: "other", name: "Vychova" }]),
+    sourceId, page, ["Výživa"]), /SCHEMA_AMBIGUOUS/);
+  assert.throws(() => proveEditorialTopicOptions(make([options[0], { ...options[1], id: "new-id" }]),
+    sourceId, page, ["Výživa"], { ...first, admin: "test" }), /SCHEMA_CHANGED/);
+  assert.throws(() => proveEditorialTopicOptions({ ...make(options), id: "d2222222-2222-4222-8222-222222222222" },
+    sourceId, page, ["Výživa"]), /SCHEMA_UNVERIFIED/);
+  assert.throws(() => proveEditorialTopicOptions(make(options), sourceId, { ...page, id: "wrong" }, ["Výživa"]),
+    /SCHEMA_UNVERIFIED/);
+  const schema = make(options);
+  schema.properties.Other = { id };
+  assert.throws(() => proveEditorialTopicOptions(schema, sourceId, page, ["Výživa"]), /SCHEMA_UNVERIFIED/);
 });

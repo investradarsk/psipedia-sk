@@ -1,3 +1,5 @@
+import type { EditorialHeroDisplay } from "./article-editorial-fixture-display.ts";
+import type { EditorialAuthorPair } from "./article-editorial-fixture-author.ts";
 /**
  * Conservative article editor -> Notion adapter. It NEVER silently truncates,
  * drops, or reinterprets a block; incompatible structural edits fail closed.
@@ -14,8 +16,11 @@ export type EditorialArticle = {
   introRichText?: EditorialRichTextDocument | null; blocks: ArticleBlock[];
   seoTitle: string; metaDescription: string; focusKeyword: string;
   socialCaption?: string;
+  noindex?: boolean;
+  takeaway?: string;
   topicNames?: string[];
-  ogTitle?: string; ogDescription?: string; image?: string | null;
+  ogTitle?: string; ogDescription?: string; image?: string | null; canonicalUrl?: string | null; ogImageUrl?: string | null; fixtureAuthor?: EditorialAuthorPair; fixtureBreedPages?: readonly string[]; fixtureDisplay?: EditorialHeroDisplay;
+  imageCaption?: string | null; contentUpdatedAt?: string | null; showUpdated?: boolean;
   imageAlt?: string | null; imageCredit?: string | null; imageCreditUrl?: string | null;
 };
 export type NotionEditorialOperation = {
@@ -161,7 +166,8 @@ function shape(block: RemoteArticleBlock): RecordValue {
   }
   if (block.type === "table") return { type: "table", rows: block.children ?? null, width: body.table_width };
   return { type: block.type, rich_text: remoteRichText(body.rich_text ?? []),
-    ...(block.type === "callout" ? { icon: object(body.icon).emoji ?? "" } : {}) };
+    ...(block.type === "callout" ? { icon: object(body.icon).emoji ?? "" } : {}),
+    ...(block.type === "to_do" ? { checked: body.checked, color: body.color ?? "default" } : {}) };
 }
 function targetBlocks(article: EditorialArticle, siteUrl: string) {
   const all: RecordValue[] = [];
@@ -266,6 +272,19 @@ export function buildEditorialStructure(article:EditorialArticle,selected:Remote
   if(insert.length>100||(!remove.length&&!prefix.length&&insert.length))fail("NOTION_EDITORIAL_STRUCTURE_LIMIT");
   return {prefix,remove:remove.map(structuralSnapshot),suffix,insert};
 }
+/** Start an append-only journal after an exact existing block. */
+export function buildEditorialAppend(
+  full: readonly RemoteArticleBlock[], anchorId: string,
+  additions: readonly { shape: string; payload: RecordValue }[],
+): EditorialStructure | undefined {
+  const anchors = full.flatMap((block, i) => block.id === anchorId ? [i] : []);
+  if (anchors.length !== 1 || !additions.length || additions.length > 100 ||
+      full.some(block => !block.id) || new Set(full.map(block => block.id)).size !== full.length) return;
+  const cut = anchors[0]! + 1;
+  return { prefix: full.slice(0, cut).map(structuralSnapshot), remove: [],
+    suffix: full.slice(cut).map(structuralSnapshot), insert: [...additions] };
+}
+
 /** Only a known original suffix or a verified insertion may survive a retry.
  * No guessed IDs, unrelated block changes, reorder or duplicate IDs. */
 export function observeEditorialStructure(plan:EditorialStructure,blocks:RemoteArticleBlock[]){
@@ -294,7 +313,13 @@ export function editorialInsertionIds(plan:EditorialStructure,result:RemoteArtic
   if(ids.some(id=>typeof id!=="string"||!id||original.has(id))||new Set(ids).size!==ids.length)fail("NOTION_EDITORIAL_APPEND_UNCERTAIN");
   return ids;
 }
-export function notionEditorialPropertyText(rawValue: unknown, type: "title" | "rich_text" | "url" | "multi_select" | "files") {
+type EditorialPropertyType = "title" | "rich_text" | "url" | "multi_select" | "files" | "date" | "checkbox" | "number" | "relation" | "select";
+function isEditorialIsoDay(value: unknown): value is string {
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const date = new Date(value + "T00:00:00.000Z");
+  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value;
+}
+export function notionEditorialPropertyText(rawValue: unknown, type: EditorialPropertyType) {
   const raw = object(rawValue);
   // A Notion schema change must never be misread as an empty editor field.
   // Validate the returned property shape on both initial planning and retries.
@@ -319,6 +344,41 @@ export function notionEditorialPropertyText(rawValue: unknown, type: "title" | "
     if(names.some(name=>typeof name!=="string"||!name.trim())||new Set(names).size!==names.length)fail("NOTION_ARTICLE_PROPERTY_INCOMPLETE");
     return JSON.stringify((names as string[]).sort());
   }
+  if (type === "relation") {
+    if (!Array.isArray(raw.relation)) fail("NOTION_ARTICLE_PROPERTY_INCOMPLETE");
+    const ids = raw.relation.map(item => object(item).id);
+    if (ids.some(id => typeof id !== "string" ||
+      !/^(?:[a-f0-9]{32}|[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})$/i.test(id)))
+      fail("NOTION_ARTICLE_PROPERTY_INCOMPLETE");
+    const normalized = (ids as string[]).map(id => id.toLowerCase().replaceAll("-","")).sort();
+    if (new Set(normalized).size !== normalized.length) fail("NOTION_ARTICLE_PROPERTY_INCOMPLETE");
+    return JSON.stringify(normalized);
+  }
+  if (type === "select") {
+    if (raw.select === null) return "";
+    const selected = object(raw.select);
+    if (typeof selected.name !== "string" || !selected.name) fail("NOTION_ARTICLE_PROPERTY_INCOMPLETE");
+    return String(selected.name);
+  }
+  if (type === "number") {
+    if (raw.number === null) return "";
+    if (typeof raw.number !== "number" || !Number.isFinite(raw.number))
+      fail("NOTION_ARTICLE_PROPERTY_INCOMPLETE");
+    return String(raw.number);
+  }
+  if (type === "checkbox") {
+    if (typeof raw.checkbox !== "boolean") fail("NOTION_ARTICLE_PROPERTY_INCOMPLETE");
+    return String(raw.checkbox);
+  }
+  if (type === "date") {
+    if (raw.date === null) return "";
+    const observed = object(raw.date);
+    if (!isEditorialIsoDay(observed.start) || observed.end != null || observed.time_zone != null) {
+      // The Admin field is day-only. Never use a truncated time/range as a preimage.
+      fail("NOTION_ARTICLE_EDITORIAL_DATE_REVIEW_REQUIRED");
+    }
+    return String(observed.start);
+  }
   if (type === "url") {
     if (raw.url !== null && typeof raw.url !== "string") {
       fail("NOTION_EDITORIAL_PROPERTY_TYPE_CONFLICT");
@@ -341,6 +401,7 @@ export function buildNotionEditorialPlan(args: {
   /** The article SEO field-delta writer owns these properties on normal saves. */
   seoFields?: readonly ArticleNotionSeoKey[];
   allowNonDraft?:boolean;
+  preserveUnchangedChecklist?: boolean;
   scope?:{properties:string[];body:boolean};
 }): NotionEditorialPlan {
   const { article, remoteBlocks, pageProperties } = args;
@@ -354,6 +415,14 @@ export function buildNotionEditorialPlan(args: {
     const before = shape(block);
     blockSnapshots.push({ id: block.id, type: block.type, before: JSON.stringify(before) });
     const after = desired[i];
+    if (args.preserveUnchangedChecklist && before.type === "to_do" && after.type === "bulleted_list_item") {
+      // Admin sees checklist text as a list. A same-position, identical item
+      // is read-only here: its native type, ID and checked state stay in Notion.
+      if (typeof before.checked !== "boolean" || before.color !== "default" ||
+          JSON.stringify(before.rich_text) !== JSON.stringify(after.rich_text))
+        fail("UNSUPPORTED_CHECKLIST_CHANGE");
+      continue;
+    }
     if (before.type !== after.type) fail("UNSUPPORTED_BLOCK_REORDER_OR_TYPE");
     if (after.type === "table") {
       // Table row updates require separate child operations, and must not be
@@ -389,12 +458,23 @@ export function buildNotionEditorialPlan(args: {
   const properties: RecordValue = {};
   const propertyBefore: Record<string, string> = {};
   const propertyAfter: Record<string, string> = {};
-  const fields: Array<[string, "title" | "rich_text" | "url" | "multi_select" | "files", string]> = [
+  const fields: Array<[string, EditorialPropertyType, string]> = [
     ["Názov", "title", article.title],
     ["Hlavný obrázok URL", "url", article.image ? (article.image.startsWith("/") ? args.siteUrl + article.image : article.image) : ""],
     ["Alt text obrázka", "rich_text", article.imageAlt ?? ""],
     ["Zdroj obrázka", "url", article.imageCreditUrl ?? ""],
   ];
+  if (args.scope?.properties.includes("Popis fotografie") && article.imageCaption !== undefined) {
+    fields.push(["Popis fotografie", "rich_text", article.imageCaption ?? ""]);
+  }
+  if (args.scope?.properties.includes("Dátum poslednej aktualizácie") && article.contentUpdatedAt !== undefined) {
+    const day = article.contentUpdatedAt?.slice(0, 10) ?? "";
+    if (day && !isEditorialIsoDay(day)) fail("NOTION_ARTICLE_EDITORIAL_DATE_REVIEW_REQUIRED");
+    fields.push(["Dátum poslednej aktualizácie", "date", day]);
+  }
+  if (args.scope?.properties.includes("Zobraziť aktualizáciu") && article.showUpdated !== undefined) {
+    fields.push(["Zobraziť aktualizáciu", "checkbox", String(article.showUpdated)]);
+  }
   // Only a deliberate scoped hero replacement/clear removes the old attachment.
   if(args.scope?.properties.includes("Titulný obrázok"))fields.push(["Titulný obrázok","files","[]"]);
   if (args.perex !== undefined) fields.push(["Perex", "rich_text", args.perex]);
@@ -402,8 +482,39 @@ export function buildNotionEditorialPlan(args: {
     if(article.topicNames.length>=25||article.topicNames.some(name=>!name.trim()||name.includes(","))||new Set(article.topicNames).size!==article.topicNames.length)fail("NOTION_ARTICLE_TOPIC_LABEL_INVALID");
     fields.push(["Témy článku","multi_select",JSON.stringify([...article.topicNames].sort())]);
   }
+  if (args.scope?.properties.includes("To najdôležitejšie") && typeof article.takeaway === "string")
+    fields.push(["To najdôležitejšie", "rich_text", article.takeaway]);
+  if (article.fixtureDisplay) for (const [prefix,config] of [["Náhľad",article.fixtureDisplay.thumbnail],
+      ["Detail",article.fixtureDisplay.detail]] as const) {
+    fields.push([prefix+" - režim","select",config?.mode??""], [prefix+" - X","number",config ? String(config.x):""],
+      [prefix+" - Y","number",config ? String(config.y):""], [prefix+" - zoom","number",config ? String(config.zoom):""]);
+  }
+  if (article.fixtureBreedPages && args.scope?.properties.includes("Prepojené plemená"))
+    fields.push(["Prepojené plemená", "relation", JSON.stringify([...article.fixtureBreedPages].sort())]);
+  if (article.fixtureAuthor && args.scope?.properties.includes("Autor profil ID") &&
+      args.scope.properties.includes("Redakčný autor")) {
+    fields.push(["Autor profil ID", "number", article.fixtureAuthor.profileId?.toString() ?? ""],
+      ["Redakčný autor", "rich_text", article.fixtureAuthor.byline]);
+  }
   const permitSeo = (key: ArticleNotionSeoKey) =>
     args.seoFields === undefined || args.seoFields.includes(key);
+  // Normally the independent SEO writer owns the checkbox. Explicit scope
+  // is required here for the verified whole-article test lane.
+  if (args.scope?.properties.includes(SEO.noindex.name) && args.seoFields?.includes("noindex") &&
+      typeof article.noindex === "boolean")
+    fields.push([SEO.noindex.name, SEO.noindex.type, String(article.noindex)]);
+  if (args.scope?.properties.includes(SEO.ogImageUrl.name) && args.seoFields?.includes("ogImageUrl") &&
+      (article.ogImageUrl === null || typeof article.ogImageUrl === "string")) {
+    if (article.ogImageUrl !== null && new URL(requireRemoteHttps(article.ogImageUrl)).origin !== new URL(args.siteUrl).origin)
+      fail("NOTION_ARTICLE_FIXTURE_OG_ORIGIN_MISMATCH");
+    fields.push([SEO.ogImageUrl.name, SEO.ogImageUrl.type, article.ogImageUrl ?? ""]);
+  }
+  if (args.scope?.properties.includes(SEO.canonicalUrl.name) && args.seoFields?.includes("canonicalUrl") &&
+      (article.canonicalUrl === null || typeof article.canonicalUrl === "string")) {
+    if (article.canonicalUrl !== null && new URL(requireRemoteHttps(article.canonicalUrl)).origin !== new URL(args.siteUrl).origin)
+      fail("NOTION_ARTICLE_FIXTURE_CANONICAL_ORIGIN_MISMATCH");
+    fields.push([SEO.canonicalUrl.name, SEO.canonicalUrl.type, article.canonicalUrl ?? ""]);
+  }
   if (permitSeo("seoTitle")) fields.push([SEO.seoTitle.name, SEO.seoTitle.type, article.seoTitle]);
   if (permitSeo("metaDescription")) fields.push([SEO.metaDescription.name, SEO.metaDescription.type, article.metaDescription]);
   if (permitSeo("focusKeyword")) fields.push([SEO.focusKeyword.name, SEO.focusKeyword.type, article.focusKeyword]);
@@ -425,7 +536,13 @@ export function buildNotionEditorialPlan(args: {
     const before = notionEditorialPropertyText(raw, type);
     propertyBefore[name] = before;
     propertyAfter[name] = value;
-    if (before !== value) properties[name] = type === "files" ? {files:[]} : type === "multi_select" ? {multi_select:(JSON.parse(value) as string[]).map(name=>({name}))} : type === "url" ? { url: value || null } : {
+    if (before !== value) properties[name] = type === "date" ? { date: value ? { start: value } : null }
+      : type === "relation" ? { relation:(JSON.parse(value) as string[]).map(id => ({ id:
+        id.slice(0,8)+"-"+id.slice(8,12)+"-"+id.slice(12,16)+"-"+id.slice(16,20)+"-"+id.slice(20) })) }
+      : type === "select" ? { select:value ? {name:value}:null }
+      : type === "number" ? { number: value ? Number(value) : null }
+      : type === "checkbox" ? { checkbox: value === "true" }
+      : type === "files" ? {files:[]} : type === "multi_select" ? {multi_select:(JSON.parse(value) as string[]).map(name=>({name}))} : type === "url" ? { url: value || null } : {
       [type]: notionText(value),
     };
   }
