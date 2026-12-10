@@ -1,6 +1,6 @@
 import { ADMIN_PUSH_PREFIX, type AdminProfilePush, type AdminCreateReceipt } from "./notion-admin-profile-queue.ts";
 export { enqueueAdminProfilePush, type AdminProfilePush, type AdminCreateReceipt } from "./notion-admin-profile-queue.ts";
-import { notionWebhookBotAuthors, UUID, type NotionWebhookEvent } from "./notion-webhook-contract.ts";
+import { articleEventAuthors, notionWebhookBotAuthors, UUID, type NotionWebhookEvent } from "./notion-webhook-contract.ts";
 
 const MAX_ATTEMPTS = 12;
 const CLAIM_SECONDS = 600;
@@ -73,6 +73,7 @@ export async function enqueueNotionWebhook(
     completeProperties: event.type === "page.properties_updated" && Array.isArray(supplied) && supplied.length > 0 &&
       supplied.length === changed.length && changed.every(id => id.length > 0) ? true : undefined,
     authors: notionWebhookBotAuthors(event.type, event.authors, event.data?.updated_properties),
+    articleAuthors: articleEventAuthors(event.authors),
     choiceAuthorDiagnostic: collectChoiceAuthorShape && event.type === "page.properties_updated"
       ? choiceAuthorDiagnostic(event.authors) : undefined,
     id: event.id && UUID.test(event.id) ? event.id : undefined,
@@ -162,7 +163,7 @@ export async function runNotionWebhookInboxSweep(input: {
         });
       }else{
       const envelope = stored && typeof stored === "object" && !Array.isArray(stored)
-        ? stored as { version?: number; properties?: unknown; completeProperties?: true; authors?: unknown; id?: string; timestamp?: string; subscriptionId?: string } : null;
+        ? stored as { version?: number; properties?: unknown; completeProperties?: true; authors?: unknown; articleAuthors?:unknown; id?: string; timestamp?: string; subscriptionId?: string } : null;
       const changed = Array.isArray(stored) ? stored : envelope?.version === 2 ? envelope.properties : [];
       const event: NotionWebhookEvent = {
         id: envelope?.version === 2 ? envelope.id : UUID.test(row.event_key) ? row.event_key : undefined,
@@ -170,6 +171,7 @@ export async function runNotionWebhookInboxSweep(input: {
         subscription_id: envelope?.version === 2 ? envelope.subscriptionId : undefined,
         type: row.event_type,
         authors: envelope?.version === 2 ? notionWebhookBotAuthors(row.event_type, envelope.authors, changed) : undefined,
+        articleAuthors: envelope?.version === 2 ? articleEventAuthors(envelope.articleAuthors) : undefined,
         completeProperties: envelope?.version === 2 && envelope.completeProperties === true ? true : undefined,
         entity: { id: row.page_id, type: "page" },
         data: { updated_properties: Array.isArray(changed) ? changed : [] },
