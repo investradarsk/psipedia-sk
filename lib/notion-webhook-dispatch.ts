@@ -97,11 +97,15 @@ async function isV4DirectoryChoiceEcho(event: WebhookEvent, page: OwnedPage, bin
 
 /** Only our own integration's writes are echoes. A human or another
  * integration is a legitimate whole-article source, regardless of fields. */
-async function isFullArticleEcho(event:WebhookEvent,page:OwnedPage,bindings:WebhookBindings){
+async function isFullArticleEcho(event:WebhookEvent,bindings:WebhookBindings){
   const authors=articleEventAuthors(event.articleAuthors??event.authors);
   if(authors?.some(author=>author.type==="person"))return false;
-  const candidates=authors??(page.last_edited_by?.id&&UUID.test(page.last_edited_by.id)?[{id:page.last_edited_by.id.toLowerCase(),type:page.last_edited_by.type}]:[]);
-  if(!candidates.length)throw Error("ARTICLE_SNAPSHOT_EVENT_AUTHOR_UNAVAILABLE");
+  // A later metadata write can change last_edited_by while an earlier
+  // human event is still in flight. Never use that value as event authorship.
+  // Unknown authors are safe wakeups: full revision verification makes them
+  // no-ops when there is no actual editorial change.
+  const candidates=authors??[];
+  if(!candidates.length)return false;
   if(candidates.some(author=>author.type==="person"))return false;
   if(!candidates.every(author=>author.id===candidates[0].id))return false;
   const token=bindings.NOTION_API_TOKEN?.trim();
@@ -189,7 +193,7 @@ export async function dispatchNotionPageChange(event: WebhookEvent, bindings: We
     if(bindings.NOTION_WEBHOOK_INBOX_ENABLED!=="true")return "deferred";
     if(!notionPageBelongsToDataSource(page,bindings.NOTION_ARTICLES_DATA_SOURCE_ID!))return "out-of-scope";
     if(metadataOnlyChange(event,page))return "metadata-only";
-    if(await isFullArticleEcho(event,page,bindings))return "ignored";
+    if(await isFullArticleEcho(event,bindings))return "ignored";
     // A signed edit needs only the page identity, never changed-property
     // IDs, publication approval, a baseline or an editorial field group.
     return await enqueueArticleNotionSnapshot(bindings.DB,bindings,id,event.id)?"processed":"article-paused";
