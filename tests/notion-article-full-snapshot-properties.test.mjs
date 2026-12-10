@@ -44,3 +44,10 @@ test("historical null author profile can be explicitly mapped during migration",
   const historic={...scalar,authorProfileId:null};
   assert.equal(decodeNotionArticleScalars(encodeNotionArticleScalars(historic,options),options).authorProfileId,2);
 });
+
+test("clear publication date without silently changing selected status",()=>{
+  for(const status of ["scheduled","published"]){
+    const cleared={...scalar,status,publishedAt:null};
+    assert.deepEqual(decodeNotionArticleScalars(encodeNotionArticleScalars(cleared,options),options),cleared);
+  }
+});
