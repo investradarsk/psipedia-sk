@@ -230,9 +230,10 @@ test("markerless Editorial Hub articles keep complete prose without importing ad
   assert.deepEqual(Array.from(select([])), []);
 });
 
-test("Changed Notion content can overwrite previous Admin revisions but not concurrent writes", () => {
+test("An unconfirmed Admin revision is protected from a Notion replay", () => {
   const inbound = syncSource.slice(syncSource.indexOf("async function syncOneNotionPage("));
-  assert.doesNotMatch(inbound, /ADMIN_UNACKNOWLEDGED_EDITORIAL_REVISION|ARTICLE_ADMIN_REVISION_NOT_SYNCED|Prepojený koncept bol upravený v administrácii/);
+  assert.match(inbound, /hasPendingAdminArticleRevision\(mappedExisting,mapping\.last_synced_at\)/);
+  assert.match(inbound, /throw Error\("NOTION_EDITORIAL_WRITEBACK_PENDING"\)/);
   assert.match(inbound, /adminTime > receiptTime\)\) \{\s*return "unchanged";/);
   assert.match(syncSource, /updateManagedArticle\(existing\.id, prepared\.payload, SYNC_ACTOR, existing, \{\s*updatedAt: existing\.updatedAt,\s*status: "draft",\s*keepEmptyContentUpdatedAt: prepared\.payload\.contentUpdatedAt === null,\s*\}\)/);
   assert.match(articleStoreSource, /WHERE id = \?/);
@@ -575,4 +576,14 @@ test("Notion image-credit cell updates, including explicit clears, are mapped to
   assert.match(articleStoreSource, /const canonicalBlocks = normalizeManagedArticleBlocks\(payload\)/);
   assert.match(articleStoreSource, /function normalizeManagedArticleBlocks\(payload: ManagedArticleInput\) \{\s*return publicArticleBlocks\(normalizeArticleBlocks\(payload\.blocks/);
   assert.match(articleStoreSource, /hasImageCredit: hasCompletePublicPhotoCredit\(payload\.imageCredit, payload\.imageCreditUrl\)/);
+});
+
+test("article 2663 regression: publication alone cannot authorize a replay over the newest Admin save",()=>{
+  const helper=syncSource.slice(syncSource.indexOf("function hasPendingAdminArticleRevision("),syncSource.indexOf("\nfunction articleEditorialPageApproved("));
+  const pending=runInNewContext(helper.replace("article:{updatedBy?:string;updatedAt:string},lastSyncedAt:string","article,lastSyncedAt")+";hasPendingAdminArticleRevision",{SYNC_ACTOR:"notion-sync@psipedia.sk",Date});
+  assert.equal(pending({updatedBy:"editor",updatedAt:"2026-12-10T21:18:25.171Z"},"2026-12-10T21:17:00.000Z"),true);
+  assert.equal(pending({updatedBy:"editor",updatedAt:"2026-12-10T21:18:25.171Z"},"2026-12-10T21:19:00.000Z"),false);
+  assert.equal(pending({updatedBy:"notion-sync@psipedia.sk",updatedAt:"2026-12-10T21:18:25.171Z"},"2026-12-10T21:17:00.000Z"),false);
+  assert.match(articleRouteSource,/const contentFollowup=[^\n]*articleEditorialWritebackEligible\(bindings,article.status\)/);
+  assert.match(syncSource,/const publicationOnly = staged \|\| legacyEditorialConflict/);
 });

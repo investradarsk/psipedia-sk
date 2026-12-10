@@ -153,6 +153,8 @@ function createHarness(status, injectConcurrentWrite = null) {
     isBreedArticleNotionChange: (before, after) =>
       JSON.stringify(before.relatedBreedIds) !== JSON.stringify(after.relatedBreedIds),
     articleSeoChangedFields: () => [],
+    articleEditorialWritebackEligible: (_bindings,status)=>["draft","scheduled","published"].includes(status),
+    articleEditorWritebackEnabled: () => false,
     articleSaveReceipt: (article, notion, lifecycle, media) => ({
       d1: { status: "saved", updatedAt: article.updatedAt },
       assignments: { status: "synced" }, notion, lifecycle, media,
