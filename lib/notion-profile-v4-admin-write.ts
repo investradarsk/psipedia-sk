@@ -111,6 +111,8 @@ export async function writeAdminProfileFields(db:D1Database,agenda:string,id:num
  if(agenda==="adoptions"){
   const before=required(await getAdoptionById(id,db));
   const patch=patchFor(updates);
+  const birthDate = Object.hasOwn(patch, "birthDate") ? patch.birthDate : before.birthDate;
+  if (birthDate) patch.approximateAgeMonths = null;
   preserveMedia(patch,before,"mainImage");
   if(Object.hasOwn(patch,"breedId")&&patch.breedId===null&&before.breedId!==null)patch.breedName="";
   if(Object.hasOwn(patch,"organizationId")&&patch.organizationId===null&&before.organizationId!==null){patch.organizationName="";patch.organizationSlug=null;}
