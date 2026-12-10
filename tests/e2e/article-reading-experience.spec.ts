@@ -674,7 +674,7 @@ test("ARTICLE-READING-UX-2 manual related stays editorial while automatic relate
   const stimulusPath = "/aktivity/stimulus-control-u-psa";
 
   await page.goto(bikePath, { waitUntil: "domcontentloaded" });
-  const manualRelated = page.locator(".article-block-related");
+  const manualRelated = page.locator(".article-related-photo-card");
   await expect(manualRelated).toHaveCount(1);
   await expect(manualRelated.getByText("Súvisiaci článok", { exact: true })).toBeVisible();
   const manualLink = manualRelated.getByRole("link");
