@@ -2649,7 +2649,11 @@ export async function writeBackDraftArticleContentToNotion(args: {
       notionImageAlt: richTextProperty(page, "Alt text obrázka"),
       notionImageCreditUrl: urlProperty(page, "Zdroj obrázka"),
     }));
-    if (decodeArticleSeoReceipt(mapping.content_hash).hash !== currentContentHash && !restoredPreimage) {
+    // The targeted draft ingress acknowledges each verified group without
+    // rewriting the legacy whole-page hash. The same targeted writeback uses
+    // the exact agreed groups and live preimages below; the rest of the page
+    // stays under the unchanged-property and block-snapshot guards.
+    if (!configuredDraftPilot && decodeArticleSeoReceipt(mapping.content_hash).hash !== currentContentHash && !restoredPreimage) {
       throw new Error("NOTION_EDITORIAL_REMOTE_CONFLICT");
     }
     let fixtureGroups: PilotGroup[] | undefined;
