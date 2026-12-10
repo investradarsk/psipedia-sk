@@ -537,3 +537,63 @@ test("scoped article metadata round-trips caption, day and update label without 
   assert.deepEqual(cleared.properties["Popis fotografie"], { rich_text: [] });
   assert.deepEqual(cleared.properties["Zobraziť aktualizáciu"], { checkbox: false });
 });
+
+
+test("formatted source lists with HTTP and HTTPS links no longer block native article writeback", () => {
+  const a=article();
+  const items=[
+    "_Písomný rozhovor pre _[Psipedia.sk](http://psipedia.sk/)_ december 2026._",
+    "[Slovenský zväz psích záprahov](https://mushing.sk/)_._",
+    "**Dôležitý zdroj** a _poznámka_.",
+  ];
+  a.blocks.push({id:"sources",type:"bullet-list",items});
+  a.blocks.push({id:"ordered",type:"numbered-list",items:["[IFSS](https://sleddogsport.net/)"]});
+  const expected=articleFirstCopyBody(a,"https://psipedia.sk");
+  const actual=expected.map(({payload},index)=>({id:"marked-list-"+index,...payload}));
+  verifyArticleFirstCopyBody(expected,actual);
+  const lists=actual.filter(b=>b.type==="bulleted_list_item"||b.type==="numbered_list_item");
+  const reconstruct=b=>b[b.type].rich_text.map(n=>{
+    const value=n.text.content;
+    if(n.text.link)return "["+value+"]("+n.text.link.url+")";
+    if(n.annotations.bold)return "**"+value+"**";
+    if(n.annotations.italic)return "_"+value+"_";
+    return value;
+  }).join("");
+  assert.deepEqual(lists.map(reconstruct),[...items,"[IFSS](https://sleddogsport.net/)"]);
+  assert.equal(lists[0].bulleted_list_item.rich_text[1].text.link.url,"http://psipedia.sk/");
+  assert.equal(buildEditorialStructure(a,actual,actual,"https://psipedia.sk"),undefined);
+  assert.equal(build(a,actual).blocks.length,0);
+});
+
+test("list markdown that cannot safely become a native hyperlink is kept verbatim",()=>{
+  const a=article();
+  const item="[Relatívny odkaz](/aktivity/psie-sporty) a **poznámka**";
+  a.blocks.push({id:"source",type:"bullet-list",items:[item]});
+  const expected=articleFirstCopyBody(a,"https://psipedia.sk");
+  const actual=expected.map(({payload},index)=>({id:"literal-list-"+index,...payload}));
+  const rich=actual.at(-1).bulleted_list_item.rich_text;
+  assert.equal(rich.map(n=>n.text.content).join(""),item);
+  assert.ok(rich.every(n=>!n.text.link));
+  verifyArticleFirstCopyBody(expected,actual);
+});
+
+
+test("Admin-only formatting and photo layout use the lossless manifest instead of blocking native writeback",async()=>{
+  const sync=await readFile(new URL("../lib/notion-article-sync.ts",import.meta.url),"utf8");
+  const helpers=sync.slice(sync.indexOf("function manifestOwned("),sync.indexOf("function manifestCodeText("))+
+    sync.slice(sync.indexOf("function manifestComparable("),sync.indexOf("function manifestRichText("));
+  const compiled=ts.transpileModule(helpers+"\nexport { stagedNativeArticleProjection,manifestLayout };",{
+    compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}
+  }).outputText;
+  const {stagedNativeArticleProjection,manifestLayout}=await import(asUrl(compiled));
+  const a=article();
+  const specials=[
+    {id:"styled",type:"text",content:"Farebný odsek",richText:{version:2,type:"doc",content:[{type:"paragraph",textAlign:"center",content:[{type:"text",text:"Farebný odsek",marks:[{type:"color",color:"#123456"},{type:"fontSize",value:20}]}]}]}},
+    {id:"heading",type:"h2",text:"Nadpis",richText:{version:2,type:"doc",content:[{type:"heading",level:2,content:[{type:"text",text:"Nadpis",marks:[{type:"bold"}]}]}]}},
+    {id:"photo",type:"image",url:"/media/photo.jpg",alt:"ALT",caption:"Popis",widthPercent:50,alignment:"center"},
+    {id:"video",type:"embed",url:"https://example.org/video",title:"Video",caption:"Popis videa"}
+  ];
+  a.blocks.push(...specials);
+  assert.deepEqual(stagedNativeArticleProjection(a).blocks,a.blocks.slice(0,2));
+  assert.deepEqual(manifestLayout(a.blocks),specials.map(({id,...content})=>({...content,beforeBlockIndex:2})));
+});
