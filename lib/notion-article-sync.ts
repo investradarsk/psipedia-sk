@@ -2348,6 +2348,7 @@ export async function writeBackDraftArticleContentToNotion(args: {
   const readAdminOg = (local: ManagedArticle) => ogFixture && ogBucket
     ? ogFixture.readAdminArticleOgPointer({ ogImageUrl: local.seo?.ogImage ?? null, ogImageKey: local.ogImageKey }, ogBucket)
     : undefined;
+  const unchangedChecklistBody = configuredDraftPilot && !!args.before && !articleEditorialScope(args.before, article, true).body;
   const pilotGroups: PilotGroup[] = ["body", "seoTitle", "hero"];
   if (pilot && args.before) {
     if (sourceFixture) pilotGroups.push("sources");
@@ -2438,7 +2439,8 @@ export async function writeBackDraftArticleContentToNotion(args: {
     const [notion, admin] = await Promise.all([
       pilotProjection.digestArticleEditorialValues({
         ...pilotProjection.projectNotionArticleEditorialValues(remote.properties ?? {},
-          { body: pilot.projectNotionShadowBody({ blocks:prose, complete: true }), hero: notionHero, ogImage: notionOg }),
+          { body: pilot.projectNotionShadowBody({ blocks:prose, complete: true, includeChecklistText: unchangedChecklistBody }),
+            hero: notionHero, ogImage: notionOg }),
         ...(notionSources?{sources:notionSources.values}:{}),
         ...(notionDisplay && displayIdentity ? {heroDisplay:displayFixture!.bindEditorialDisplayToImage(notionDisplay,displayIdentity)} : {}),
         ...(notionBreeds ? { relatedBreeds:notionBreeds } : {}),

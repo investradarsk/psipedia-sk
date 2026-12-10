@@ -1117,7 +1117,7 @@ test("outbound fixture sends verified same-shape body, SEO title, and stable pho
   vmModules["@/lib/notion-article-image-source"] = image;
   vmModules["@/lib/editorial-content"] = await import("../lib/editorial-content.ts");
   const { encodeArticleSeoReceipt, decodeArticleSeoReceipt } = vmModules["./notion-article-seo-receipt"];
-  for (const race of ["none","configured-pilot","configured-pilot-approved","remote","identity","receipt","resume","unsupported","replace","replace-empty","replace-hosted","same-hosted-signed","changed-hosted-id","changed-hosted-legacy-acked","missing-hosted-proof","mismatched-hosted-proof","old-raw-receipt","rich-supported","rich-partial","marked","inline-manifest","remote-manifest","changed-old-object","foreign-url","scalar-only","scalar-conflict","short-perex",
+  for (const race of ["none","configured-pilot","configured-pilot-approved","configured-pilot-checklist-seo","configured-pilot-checklist-body","remote","identity","receipt","resume","unsupported","replace","replace-empty","replace-hosted","same-hosted-signed","changed-hosted-id","changed-hosted-legacy-acked","missing-hosted-proof","mismatched-hosted-proof","old-raw-receipt","rich-supported","rich-partial","marked","inline-manifest","remote-manifest","changed-old-object","foreign-url","scalar-only","scalar-conflict","short-perex",
     "label-set","label-change","label-clear","label-toggle","label-stale","label-range","label-time","label-missing",
     "noindex-set","noindex-clear","noindex-already-target","noindex-malformed","noindex-missing","noindex-admin-unknown",
     "takeaway-set","takeaway-change","takeaway-clear","takeaway-rich","takeaway-remote-marked","takeaway-stale",
@@ -1177,7 +1177,7 @@ test("outbound fixture sends verified same-shape body, SEO title, and stable pho
     const props = h.notion.properties;
     if (race.startsWith("configured-pilot")) {
       h.bindings.NOTION_ARTICLE_EDITORIAL_PILOT_PAIR = "123:" + h.notion.id;
-      if (race === "configured-pilot") {
+      if (race !== "configured-pilot-approved") {
         props.Stav.select.name = "Draft";
         props["Odoslať na Psipedia"].checkbox = false;
       }
@@ -1208,6 +1208,18 @@ test("outbound fixture sends verified same-shape body, SEO title, and stable pho
     const after = {...before, updatedAt:"rev-after", imageCaption:"Upravený popis.", seo:{...before.seo,title:"Nový SEO"},
       blocks:before.blocks.map(block => block.id === "paragraph-a" ? {...block,content:"Nový obsah."} : block),
     };
+    if (race.startsWith("configured-pilot-checklist")) {
+      const first = node("todo-1", "to_do", "Voda a miska");
+      const second = node("todo-2", "to_do", "Nasadiť postroj");
+      first.to_do.checked = true;
+      second.to_do.checked = false;
+      h.blocks.push(first, second);
+      const checklist = { id:"admin-list",type:"bullet-list",items:["Voda a miska","Nasadiť postroj"] };
+      before.blocks.push(checklist);
+      after.blocks.push(checklist);
+      if (race === "configured-pilot-checklist-seo")
+        Object.assign(after, { blocks:before.blocks, imageCaption:before.imageCaption });
+    }
     const previousCitations=[{label:"Pôvodný zdroj",url:"https://example.com/archive"},{label:"Druhý zdroj",url:"https://example.org/study"}];
     const newCitations=[{label:"Nový zdroj",url:"https://example.com/paper#review"},previousCitations[1]];
     const setupCitation=(id,v)=>({id,type:"bulleted_list_item",has_children:false,
@@ -1876,6 +1888,17 @@ test("outbound fixture sends verified same-shape body, SEO title, and stable pho
       for (const group of ["title", "excerpt", "socialCaption", "metaDescription", "focusKeyword", "ogTitle", "ogDescription"])
         assert.equal(next.agreedEditorial[group], check[group], group);
       assert.equal(next.agreedEditorial.body, agreed.body);
+    } else if (race === "configured-pilot-checklist-seo") {
+      assert.equal((await work).updated, true);
+      assert.equal(props["SEO title"].rich_text[0].plain_text, "Nový SEO");
+      assert.deepEqual(h.blocks.slice(4).map(block => [block.id,block.type,block.to_do.checked]),
+        [["todo-1","to_do",true],["todo-2","to_do",false]]);
+      assert.equal(h.calls.some(([verb,path])=>verb==="PATCH"&&path.includes("/blocks/")),false);
+      assert.equal(props.Stav.select.name,"Draft");
+      assert.equal(props["Dátum publikácie"].date,null);
+      const next = decodeArticleSeoReceipt(sqlite.prepare("SELECT content_hash FROM article_notion_sync").get().content_hash);
+      assert.equal(next.agreedEditorial.body, agreed.body);
+      assert.notEqual(next.agreedEditorial.seoTitle, agreed.seoTitle);
     } else if (["none","configured-pilot","resume","replace","replace-empty","same-hosted-signed","rich-supported"].includes(race)) {
       assert.equal((await work).updated,true);
       assert.equal(h.blocks[2].paragraph.rich_text.map(item=>item.plain_text).join(""),"Nový obsah.");
@@ -1917,7 +1940,7 @@ test("outbound fixture sends verified same-shape body, SEO title, and stable pho
       assert.equal(sqlite.prepare("SELECT count(*) AS count FROM article_notion_editorial_outbox").get().count,0);
     } else {
       const expected = {
-        "configured-pilot-approved": /FIXTURE_PAIR_MISMATCH/,
+        "configured-pilot-approved": /FIXTURE_PAIR_MISMATCH/, "configured-pilot-checklist-body": /PROJECTION_INCOMPLETE/,
         remote:/CONFLICT/, identity:/FIXTURE_PAIR_MISMATCH/, unsupported:/UNSUPPORTED_BLOCK_INSERT_DELETE/,
         receipt:/MAPPING_CONFLICT/, "replace-hosted":/HERO_IDENTITY_NOT_REVERSIBLE/,
         "rich-partial":/BLOCK_READ_INCOMPLETE/, marked:/PROJECTION_INCOMPLETE/, "inline-manifest":/PROJECTION_INCOMPLETE/,
