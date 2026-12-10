@@ -62,3 +62,21 @@ export async function drainArticleSnapshotQueue(db:D1Database,bindings:ArticleSn
   }
   return summary;
 }
+
+/** A save receipt describes the actual durable job, not a legacy field writer.
+ * This is operational metadata only: no comparison of article contents. */
+export async function articleSnapshotQueueReceipt(db:D1Database,bindings:ArticleSnapshotQueueBindings,articleId:number):Promise<{status:"synced"|"deferred"|"failed"|"skipped";code?:string}>{
+  try {
+    if(!await ready(db,bindings))return {status:"skipped",code:"ARTICLE_SNAPSHOT_PAUSED"};
+    const row=await db.prepare("SELECT state,last_error FROM article_full_snapshot_jobs WHERE direction='admin' AND article_id=? ORDER BY id DESC LIMIT 1").bind(articleId).first<{state:string;last_error:string|null}>();
+    if(!row)return {status:"failed",code:"ARTICLE_SNAPSHOT_JOB_MISSING"};
+    if(row.state==="done")return {status:"synced"};
+    return {status:"deferred",code:row.last_error?"ARTICLE_SNAPSHOT_RETRY_PENDING":"ARTICLE_SNAPSHOT_QUEUED"};
+  }catch{return {status:"failed",code:"ARTICLE_SNAPSHOT_QUEUE_UNAVAILABLE"};}
+}
+export async function enqueueArticleAdminSnapshot(db:D1Database,bindings:ArticleSnapshotQueueBindings,articleId:number){
+  if(!await ready(db,bindings))return false;
+  if(!Number.isSafeInteger(articleId)||articleId<1)throw Error("ARTICLE_SNAPSHOT_ARTICLE_ID_INVALID");
+  await db.prepare("INSERT INTO article_full_snapshot_jobs(direction,identity_key,article_id,available_at) SELECT 'admin',?,id,unixepoch() FROM managed_articles WHERE id=? AND NOT EXISTS(SELECT 1 FROM article_full_snapshot_jobs WHERE direction='admin' AND article_id=? AND state='pending')").bind("a:"+articleId,articleId,articleId).run();
+  return true;
+}
