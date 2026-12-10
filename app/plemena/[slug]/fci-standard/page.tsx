@@ -32,7 +32,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   // Conservative launch policy: keep the secondary standard page out of the
   // index until its duplicate-content/search-intent role is reviewed explicitly.
   return {
-    title: `FCI štandard: ${breed.name} | Psipedia`,
+    title: `FCI štandard: ${breed.name}`,
     description: `Oficiálny FCI štandard plemena ${breed.name} prehľadne rozdelený podľa vzhľadu, stavby, srsti, rozmerov a chýb.`,
     robots: { index: false, follow: true },
   };
