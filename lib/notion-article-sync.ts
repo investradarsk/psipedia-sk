@@ -2804,7 +2804,8 @@ export async function writeBackDraftArticleContentToNotion(args: {
       if (fixtureGroups.includes("sources")) {
         const desired=await readAdminSources(article);
         const sourcePlan=sourceFixture && desired && sourceFixture.planFixtureSourceBlocks(remoteBlocks,desired,notionEditorialBlockShape);
-        if (scope?.body) throw Error("NOTION_ARTICLE_FIXTURE_SOURCES_STRUCTURE_UNSUPPORTED");
+        if (scope?.body && (!configuredDraftPilot || !sourcePlan))
+          throw Error("NOTION_ARTICLE_FIXTURE_SOURCES_STRUCTURE_UNSUPPORTED");
         if (sourcePlan) {
           plan.fixtureSourceIds=sourcePlan.scope;
           plan.fixtureSourceSnapshots=Object.fromEntries(remoteBlocks.filter(block=>sourcePlan.scope.includes(block.id))
@@ -2831,7 +2832,8 @@ export async function writeBackDraftArticleContentToNotion(args: {
     if(scope)plan.scope=scope;
     plan.pageGuard = stableGuard(pageGuard(page))!;
     if(manifestPlan)Object.assign(plan,manifestPlan);
-    if(scope?.body&&!plan.structure)plan.otherBlocks=JSON.stringify(remoteBlocks.filter(block=>!selected.some(item=>item.id===block.id)));
+    if(scope?.body&&!plan.structure)plan.otherBlocks=JSON.stringify(remoteBlocks.filter(block=>
+      !selected.some(item=>item.id===block.id)&&!plan.fixtureSourceIds?.includes(block.id)));
     if(scope){plan.scope=scope;plan.untouchedProperties=stableGuard(untouchedProperties(page,scope.properties));if(!scope.body)plan.untouchedBlocks=JSON.stringify(remoteBlocks.filter(block=>!plan.fixtureSourceIds?.includes(block.id)));}
     plan.fullBlockOrder = remoteBlocks.map((block) => block.id + ":" + block.type);
     const changed = Boolean(plan.structure||plan.manifest||plan.manifestCreate)||plan.blocks.length > 0 || Object.keys(plan.properties).length > 0;
@@ -2933,26 +2935,29 @@ export async function writeBackDraftArticleContentToNotion(args: {
     if (JSON.stringify(identities) !== JSON.stringify(plan.fullBlockOrder)) {
       throw new Error("NOTION_EDITORIAL_STRUCTURE_CONFLICT");
     }
-    if(plan.scope?.body===false){
-      const ids=plan.fixtureSourceIds;
-      if(ids){
-        const section=sourceFixture?.readNotionEditorialPublicSources(blocks);
-        if(!section||JSON.stringify(section.ids)!==JSON.stringify(ids))throw Error("NOTION_ARTICLE_FIXTURE_SOURCES_STRUCTURE_UNSUPPORTED");
-        const ops=new Map(plan.blocks.map(op=>[op.id,op]));
-        if(plan.blocks.some(op=>!ids.includes(op.id)))throw Error("NOTION_ARTICLE_FIXTURE_SOURCES_STRUCTURE_UNSUPPORTED");
-        for(const block of blocks.filter(block=>ids.includes(block.id))){
-          const op=ops.get(block.id);
-          const observed=notionEditorialBlockShape(block);
-          if(observed!==plan.fixtureSourceSnapshots?.[block.id]&&(!op||observed!==op.after))throw Error("NOTION_ARTICLE_FIXTURE_SOURCES_PREIMAGE_CHANGED");
-        }
+    const ids=plan.fixtureSourceIds;
+    if(ids){
+      const section=sourceFixture?.readNotionEditorialPublicSources(blocks);
+      if(!section||JSON.stringify(section.ids)!==JSON.stringify(ids))throw Error("NOTION_ARTICLE_FIXTURE_SOURCES_STRUCTURE_UNSUPPORTED");
+      const ops=new Map(plan.blocks.map(op=>[op.id,op]));
+      const allowed=new Set([...ids,...(plan.scope?.body ? plan.blockSnapshots.map(block=>block.id) : [])]);
+      if(ops.size!==plan.blocks.length||plan.blocks.some(op=>!allowed.has(op.id)))
+        throw Error("NOTION_ARTICLE_FIXTURE_SOURCES_STRUCTURE_UNSUPPORTED");
+      for(const block of blocks.filter(block=>ids.includes(block.id))){
+        const op=ops.get(block.id);
+        const observed=notionEditorialBlockShape(block);
+        if(observed!==plan.fixtureSourceSnapshots?.[block.id]&&(!op||observed!==op.after))throw Error("NOTION_ARTICLE_FIXTURE_SOURCES_PREIMAGE_CHANGED");
       }
+    }
+    if(plan.scope?.body===false){
       if(plan.untouchedBlocks!==JSON.stringify(blocks.filter(block=>!ids?.includes(block.id))))
         throw Error("NOTION_EDITORIAL_BLOCK_CONFLICT");
       return;
     }
     const selected = selectNotionArticleBodyBlocks(withoutPilotSources(blocks),
       hasCompletePublicPhotoCredit(editorProjection.imageCredit, editorProjection.imageCreditUrl));
-    if(plan.otherBlocks!==undefined&&plan.otherBlocks!==JSON.stringify(blocks.filter(block=>!selected.some(item=>item.id===block.id))))throw Error("NOTION_EDITORIAL_STRUCTURE_CONFLICT");
+    if(plan.otherBlocks!==undefined&&plan.otherBlocks!==JSON.stringify(blocks.filter(block=>
+      !selected.some(item=>item.id===block.id)&&!ids?.includes(block.id))))throw Error("NOTION_EDITORIAL_STRUCTURE_CONFLICT");
     if (selected.length !== plan.blockSnapshots.length) {
       throw new Error("NOTION_EDITORIAL_STRUCTURE_CONFLICT");
     }

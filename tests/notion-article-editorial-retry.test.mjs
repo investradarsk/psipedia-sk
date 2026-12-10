@@ -1117,7 +1117,7 @@ test("outbound fixture sends verified same-shape body, SEO title, and stable pho
   vmModules["@/lib/notion-article-image-source"] = image;
   vmModules["@/lib/editorial-content"] = await import("../lib/editorial-content.ts");
   const { encodeArticleSeoReceipt, decodeArticleSeoReceipt } = vmModules["./notion-article-seo-receipt"];
-  for (const race of ["none","configured-pilot","configured-pilot-approved","configured-pilot-stale-legacy-hash","configured-pilot-stale-group","configured-pilot-source-preserve","configured-pilot-source-drift","configured-pilot-checklist-seo","configured-pilot-checklist-paragraph","configured-pilot-checklist-body","remote","identity","receipt","resume","unsupported","replace","replace-empty","replace-hosted","same-hosted-signed","changed-hosted-id","changed-hosted-legacy-acked","missing-hosted-proof","mismatched-hosted-proof","old-raw-receipt","rich-supported","rich-partial","marked","inline-manifest","remote-manifest","changed-old-object","foreign-url","scalar-only","scalar-conflict","short-perex",
+  for (const race of ["none","configured-pilot","configured-pilot-approved","configured-pilot-stale-legacy-hash","configured-pilot-stale-group","configured-pilot-source-preserve","configured-pilot-source-drift","configured-pilot-source-combined","configured-pilot-source-combined-race","configured-pilot-checklist-seo","configured-pilot-checklist-paragraph","configured-pilot-checklist-body","remote","identity","receipt","resume","unsupported","replace","replace-empty","replace-hosted","same-hosted-signed","changed-hosted-id","changed-hosted-legacy-acked","missing-hosted-proof","mismatched-hosted-proof","old-raw-receipt","rich-supported","rich-partial","marked","inline-manifest","remote-manifest","changed-old-object","foreign-url","scalar-only","scalar-conflict","short-perex",
     "label-set","label-change","label-clear","label-toggle","label-stale","label-range","label-time","label-missing",
     "noindex-set","noindex-clear","noindex-already-target","noindex-malformed","noindex-missing","noindex-admin-unknown",
     "takeaway-set","takeaway-change","takeaway-clear","takeaway-rich","takeaway-remote-marked","takeaway-stale",
@@ -1128,7 +1128,8 @@ test("outbound fixture sends verified same-shape body, SEO title, and stable pho
     "breed-set","breed-change","breed-clear","breed-wrong-source","breed-mapping-drift",
     "display-set","display-change","display-clear","display-invalid","display-schema-race",
     "source-in-place","source-round-trip","source-add","source-add-lost","source-add-timeout","source-add-unsupported","source-metadata-unsupported","source-conflict"]) {
-    const sourcesCase = race.startsWith("source-");
+    const combinedSources = race.startsWith("configured-pilot-source-combined");
+    const sourcesCase = race.startsWith("source-") || combinedSources;
     const roundTrip = race === "source-round-trip";
     const sourceAppend = ["source-add", "source-add-lost", "source-add-timeout"].includes(race);
     let sourceAppendCalls = 0;
@@ -1226,7 +1227,7 @@ test("outbound fixture sends verified same-shape body, SEO title, and stable pho
     const setupCitation=(id,v)=>({id,type:"bulleted_list_item",has_children:false,
       bulleted_list_item:{rich_text:[{type:"text",plain_text:v.label,href:v.url,text:{content:v.label,link:{url:v.url}}}]}});
     let sourceBlockReads=0;
-    if(race.startsWith("configured-pilot-source-")){
+    if(race.startsWith("configured-pilot-source-") && !combinedSources){
       before.sources=previousCitations;
       after.sources=previousCitations;
       h.blocks.push(node("citation-heading","heading_2","Zdroje"),...previousCitations.map((v,i)=>setupCitation("citation-"+i,v)));
@@ -1243,7 +1244,8 @@ test("outbound fixture sends verified same-shape body, SEO title, and stable pho
         race==="source-add-unsupported" ? [...newCitations, additional] :
         race==="source-metadata-unsupported"?[{...newCitations[0],accessedAt:"2026-01-01"},newCitations[1]]:newCitations;
       h.notion.properties["Research zdroje"]={type:"relation",relation:[{id:"private-research"}]};
-      Object.assign(after,{sources,blocks:before.blocks,seo:before.seo,imageCaption:before.imageCaption});
+      if (combinedSources) after.sources = sources;
+      else Object.assign(after,{sources,blocks:before.blocks,seo:before.seo,imageCaption:before.imageCaption});
     }
     const displayEdits = [], modeOptions = [{id:"crop-id",name:"crop"},{id:"blur-id",name:"blur"},{id:"auto-id",name:"auto"},{id:"natural-id",name:"natural"}];
     const crop = {mode:"crop",x:0,y:59,zoom:1.75};
@@ -1519,7 +1521,7 @@ test("outbound fixture sends verified same-shape body, SEO title, and stable pho
       }
       if ((sourcesCase || race === "configured-pilot-source-drift") &&
           new URL(endpoint).pathname === "/v1/blocks/"+h.notion.id+"/children" &&
-          ++sourceBlockReads===2 && ["source-conflict","configured-pilot-source-drift"].includes(race)){
+          ++sourceBlockReads===2 && ["source-conflict","configured-pilot-source-drift","configured-pilot-source-combined-race"].includes(race)){
         const index=h.blocks.findIndex(b=>b.id==="citation-1");
         h.blocks[index]=setupCitation("citation-1",{label:"Novšia ľudská úprava",url:"https://example.net/new"});
       }
@@ -1682,12 +1684,20 @@ test("outbound fixture sends verified same-shape body, SEO title, and stable pho
       assert.equal(props["URL Psipedia"].url, null);
       assert.equal(h.calls.some(([verb]) => verb === "DELETE"), false);
     } else if(sourcesCase){
-      if(race==="source-in-place" || roundTrip){
+      if(race==="source-in-place" || roundTrip || race==="configured-pilot-source-combined"){
         assert.equal((await work).updated,true);
         const actual=sourceProof.readNotionEditorialPublicSources(h.blocks);
         assert.deepEqual(actual.values,newCitations);
         assert.deepEqual(props["Research zdroje"].relation,[{id:"private-research"}]);
-        assert.equal(h.calls.filter(([verb,path])=>verb==="PATCH"&&path.includes("/blocks/")).length,1);
+        const patched = h.calls.filter(([verb,path])=>verb==="PATCH"&&path.includes("/blocks/")).map(([,path])=>path);
+        assert.deepEqual(patched, combinedSources ? ["/v1/blocks/paragraph-a","/v1/blocks/citation-0"] : ["/v1/blocks/citation-0"]);
+        if (combinedSources) {
+          assert.equal(h.blocks[2].paragraph.rich_text[0].plain_text,"Nový obsah.");
+          assert.equal(props["SEO title"].rich_text[0].plain_text,"Nový SEO");
+          assert.equal(props["Popis fotografie"].rich_text[0].plain_text,"Upravený popis.");
+          assert.equal(props.Stav.select.name,"Draft");
+          assert.equal(props["URL Psipedia"].url,null);
+        }
         const next=decodeArticleSeoReceipt(sqlite.prepare("SELECT content_hash FROM article_notion_sync").get().content_hash);
         const digest=await projection.digestArticleEditorialValues({sources:actual.values});
         assert.equal(next.agreedEditorial.sources,digest.sources);
