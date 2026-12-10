@@ -192,7 +192,7 @@ test("editor-authored related blocks stay in body flow while sources remain at t
     "sources are missing",
   );
   assert.ok(body < sources);
-  assert.match(blocks, /article-block-related/);
+  assert.match(blocks, /article-related-photo-card/);
 });
 test("a related article is a distinct recommendation with an accessible text link", () => {
   const relatedCard = styles.match(/\.readingShell :global\(\.article-block-related\) \{([^}]*background:[^}]*)\}/s)?.[1];
