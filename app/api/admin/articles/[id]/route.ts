@@ -192,8 +192,10 @@ export async function PUT(request: Request, { params }: RouteProps) {
     const notionSteps: Partial<Record<NotionArticleStep, ArticleFollowupReceipt>> = {};
     const bindings = env as unknown as ArticleRouteBindings;
     const contentFollowup=before.status === "draft" && article.status === "draft" || articleEditorialWritebackEligible(bindings,article.status);
+    const reconcilePublication=articleEditorWritebackEnabled(bindings)&&
+      (article.status==="published"||article.status==="scheduled"&&!!article.publishedAt&&Date.parse(article.publishedAt)<=Date.now());
     if (!bindings.DB) {
-      if (before.status !== "published" && article.status === "published") {
+      if (reconcilePublication || before.status !== "published" && article.status === "published") {
         notionSteps.publication = { status: "skipped", code: "NOTION_BINDING_MISSING" };
       }
       if (isBreedArticleNotionChange(before, article)) {
@@ -209,7 +211,7 @@ export async function PUT(request: Request, { params }: RouteProps) {
 
     // Canonical D1 publication already committed. Notion writeback is best-effort:
     // a remote API error must never turn a successful publish into a failed response.
-    if (before.status !== "published" && article.status === "published") {
+    if (!reconcilePublication && before.status !== "published" && article.status === "published") {
       try {
         const bindings = env as unknown as ArticleRouteBindings;
         if (bindings.DB) {
@@ -303,6 +305,19 @@ export async function PUT(request: Request, { params }: RouteProps) {
             reportError("draft", error, "notion_article_editorial_writeback_failed");
           }
         }
+      }
+    }
+
+    // Reconcile publication after editorial transport, including an ordinary
+    // save of an already-published article. Never acknowledge body via this step.
+    if (bindings.DB && reconcilePublication) {
+      try {
+        notionSteps.publication = notionStepReceipt(await writeBackPublishedArticleToNotion({
+          database: bindings.DB, bindings, article,
+        }));
+      } catch (error) {
+        notionSteps.publication = notionStepFailure(error);
+        console.error("notion_article_publish_writeback_failed", { articleId: article.id, code: notionSteps.publication.code });
       }
     }
 
