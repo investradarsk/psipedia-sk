@@ -2,6 +2,7 @@ import { Fragment, type ReactNode } from "react";
 import {
   normalizeEditorialRichText,
   sanitizeEditorialHref,
+  withoutStoredListMarkers,
   type EditorialParagraphStyle,
   type EditorialRichTextDocument,
   type EditorialRichTextInline,
@@ -48,7 +49,13 @@ export function EditorialRichText({
   className?: string;
   keyPrefix?: string;
 }) {
-  const normalized = normalizeEditorialRichText(document);
+  // Strip stored list markers at render time: legacy articles can carry
+  // "- " / "1. " prefixes inside rich-text list items, and the browser
+  // would otherwise draw its own bullet/number next to them ("• – …",
+  // "1. 1. …"). The stored document is never modified.
+  const normalized = withoutStoredListMarkers(
+    normalizeEditorialRichText(document),
+  );
   if (!normalized || normalized.content.length === 0) return null;
 
   return (
