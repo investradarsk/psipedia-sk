@@ -145,12 +145,14 @@ async function appendTree(bindings:FullArticleBindings,parent:string,children:Sn
   // oversized JSON are never silently truncated.
   for(let offset=0;offset<children.length;){
     const batch:SnapshotNotionBlock[]=[];const originals:SnapshotNotionBlock[]=[];
+    let blockCount=0;
     while(offset<children.length&&batch.length<30){
       const original=children[offset];const nested=ownChildren(original);
       const leafChildren=nested.every(child=>ownChildren(child).length===0);
       const candidate=leafChildren&&nested.length<=100?original:shallow(original);
       const next=[...batch,candidate];
-      if(new TextEncoder().encode(JSON.stringify({children:next})).length>400_000){
+      const nextCount=blockCount+1+ownChildren(candidate).length;
+      if(nextCount>900||new TextEncoder().encode(JSON.stringify({children:next})).length>400_000){
         if(!batch.length){
           if(candidate===original&&nested.length){
             batch.push(shallow(original));originals.push(original);offset++;
@@ -160,7 +162,7 @@ async function appendTree(bindings:FullArticleBindings,parent:string,children:Sn
         }
         break;
       }
-      batch.push(candidate);originals.push(original);offset++;
+      batch.push(candidate);originals.push(original);blockCount=nextCount;offset++;
     }
     const created=await append(bindings,parent,batch);
     for(let i=0;i<created.length;i++){
@@ -296,16 +298,22 @@ export async function runArticleFullSnapshot(db:D1Database,bindings:FullArticleB
     },
     replaceAdmin:async(id,snapshot)=>{
       if(!sourcePage)throw Error("ARTICLE_SNAPSHOT_SOURCE_MISSING");
+      let savedSlug:string;
       if(mapping){
         const saved=await replaceManagedArticleFullSnapshot(mapping.article_id,snapshot);
         if(!saved)throw Error("ARTICLE_SNAPSHOT_DESTINATION_MISSING");
+        savedSlug=saved.slug;
       }else{
         const saved=await createManagedArticleFullSnapshot(snapshot,id);
         mapping={article_id:saved.id,notion_page_id:id};
+        savedSlug=saved.slug;
       }
-      if(!pageIdentity(sourcePage)){
-        await notionRequest(bindings,"/pages/"+encodeURIComponent(id),{method:"PATCH",body:JSON.stringify({properties:{"Psipedia ID":{rich_text:text(String(mapping.article_id))}}})});
-      }
+      // A new template has an empty slug; Admin derives a valid URL once.
+      // Write the generated identity/address back, not a second content sync.
+      const metadata:NotionSnapshotProperties={};
+      if(!pageIdentity(sourcePage))metadata["Psipedia ID"]={rich_text:text(String(mapping.article_id))};
+      if(!snapshot.slug.trim())metadata.Slug={rich_text:text(savedSlug)};
+      if(Object.keys(metadata).length)await notionRequest(bindings,"/pages/"+encodeURIComponent(id),{method:"PATCH",body:JSON.stringify({properties:metadata})});
       await receipt(db,mapping);
     },
   });
