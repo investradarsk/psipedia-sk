@@ -1176,7 +1176,7 @@ test("outbound fixture sends verified same-shape body, SEO title, and stable pho
     };
     h.notion.parent = { type:"data_source_id",data_source_id:source };
     const props = h.notion.properties;
-    if (race.startsWith("configured-pilot")) {
+    if (race.startsWith("configured-pilot") || roundTrip) {
       h.bindings.NOTION_ARTICLE_EDITORIAL_PILOT_PAIR = "123:" + h.notion.id;
       if (race !== "configured-pilot-approved") {
         props.Stav.select.name = "Draft";
@@ -1465,12 +1465,13 @@ test("outbound fixture sends verified same-shape body, SEO title, and stable pho
       sqlite.exec("ALTER TABLE managed_articles ADD COLUMN thumbnail_display_json TEXT; ALTER TABLE managed_articles ADD COLUMN detail_display_json TEXT");
       sqlite.prepare("UPDATE managed_articles SET thumbnail_display_json=?").run(after.thumbnailImageDisplay?JSON.stringify(after.thumbnailImageDisplay):null);
     }
+    let roundTripArticle = after;
     if (roundTrip) {
       sqlite.exec("ALTER TABLE managed_articles ADD COLUMN updated_by TEXT");
       sqlite.prepare("UPDATE managed_articles SET updated_at=?").run(after.updatedAt);
       vmModules["@/lib/article-store"] = { getManagedArticleById: async () => {
         const row = sqlite.prepare("SELECT updated_at, sources_json FROM managed_articles").get();
-        return { ...structuredClone(after), updatedAt: row.updated_at, sources: JSON.parse(row.sources_json) };
+        return { ...structuredClone(roundTripArticle), updatedAt: row.updated_at, sources: JSON.parse(row.sources_json) };
       } };
       vmModules["./article-editorial-receipt-cas.ts"] = await loadReal("article-editorial-receipt-cas", {
         "./article-editorial-sync-plan.ts": groups,
@@ -1712,8 +1713,9 @@ test("outbound fixture sends verified same-shape body, SEO title, and stable pho
           const inbound = await loadWriter(h, vmModules, "syncInboundEditorialFixture");
           const pull = () => inbound(db, h.bindings, structuredClone(h.notion), {
             pair: { articleId: 123, notionPageId: h.notion.id.replaceAll("-", "") }, group: "sources",
+            requireUnapprovedDraft: true,
           });
-          const outboundMutations = h.calls.filter(([verb]) => verb === "PATCH").length;
+          let outboundMutations = h.calls.filter(([verb]) => verb === "PATCH").length;
           assert.equal(await pull(), "updated");
           const stored = sqlite.prepare("SELECT status, published_at, sources_json FROM managed_articles").get();
           assert.deepEqual(JSON.parse(stored.sources_json), desired);
@@ -1726,6 +1728,30 @@ test("outbound fixture sends verified same-shape body, SEO title, and stable pho
           assert.deepEqual({ ...returned.agreedEditorial }, { ...next.agreedEditorial,
             ...await projection.digestArticleEditorialValues({ sources: desired }) });
           assert.equal(await pull(), "unchanged");
+
+          // The inbound receipt changes the agreed group, not the legacy hash.
+          // Save again in Admin through the same configured draft writer.
+          assert.equal(returned.hash, next.hash);
+          assert.notEqual(await calculate(h.notion,h.blocks,after,returned.seo), returned.hash);
+          const beforeNext = await vmModules["@/lib/article-store"].getManagedArticleById();
+          const finalSources = [{label:"Spresnený zdroj",url:"https://example.net/reference-v2"},...desired.slice(1)];
+          roundTripArticle = {
+            ...beforeNext, updatedAt:new Date(Date.parse(beforeNext.updatedAt)+1000).toISOString(),
+            sources:finalSources, blocks:beforeNext.blocks.map(block=>block.id==="paragraph-a"
+              ? {...block,content:"Ďalšia úprava v Admine."} : block),
+          };
+          sqlite.prepare("UPDATE managed_articles SET updated_at=?,sources_json=?")
+            .run(roundTripArticle.updatedAt,JSON.stringify(finalSources));
+          const saveAgain = await writer({database:db,bindings:h.bindings,article:roundTripArticle,before:beforeNext,
+            editorialFixturePair:"123:"+h.notion.id});
+          assert.equal(saveAgain.updated,true);
+          assert.deepEqual(sourceProof.readNotionEditorialPublicSources(h.blocks)?.values,finalSources);
+          assert.equal(h.blocks[2].paragraph.rich_text[0].plain_text,"Ďalšia úprava v Admine.");
+          assert.equal(props.Stav.select.name,"Draft");
+          assert.equal(props["Dátum publikácie"].date,null);
+          assert.equal(props["URL Psipedia"].url,null);
+          assert.equal(await pull(),"unchanged");
+          outboundMutations = h.calls.filter(([verb]) => verb === "PATCH").length;
 
           // If both editors subsequently change the same source list, do not
           // overwrite either author or acknowledge a false completion.
