@@ -356,11 +356,9 @@ export function ArticleBlocks({
             return block.title && href ? (
               <aside className="article-related-photo-card" key={block.id} aria-label="Súvisiaci článok">
                 <Link href={href}>
-                  {relatedImages[href] && <img className="article-related-photo-card-image" src={relatedImages[href]} alt="" loading="lazy" decoding="async" srcSet={responsiveMediaSrcSet(relatedImages[href], [320, 480, 640, 960, 1280])} sizes="(max-width: 760px) 100vw, 880px" />}
+                  {relatedImages[href] && <img className="article-related-photo-card-image" src={relatedImages[href]} alt="" loading="lazy" decoding="async" srcSet={responsiveMediaSrcSet(relatedImages[href], [320, 480, 640, 960, 1280])} sizes="(max-width: 680px) 108px, 144px" />}
                   <div className="article-related-photo-card-copy">
-                    <span className="article-related-photo-card-label">Odporúčame prečítať</span>
                     <strong>{block.title}</strong>
-                    {block.description && <small>{block.description}</small>}
                     <span className="article-related-photo-card-action">Prečítať článok <span aria-hidden="true">→</span></span>
                   </div>
                 </Link>
