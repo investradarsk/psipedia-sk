@@ -97,11 +97,12 @@ test("preserved gallery variants keep every photo, captions, crop variants and e
   assert.equal((breed.match(/<figure /g) ?? []).length, 8);
   assert.equal((breed.match(/<figcaption>/g) ?? []).length, 8);
   assert.equal((breed.match(/data-breed-photo="true"/g) ?? []).length, 8);
-  assert.doesNotMatch(breed, /<a /);
+  assert.equal((breed.match(/data-pswp-gallery-item=/g) ?? []).length, 8);
 
   const report = render({ images, variant: "report", maxImages: images.length });
   assert.equal((report.match(/<img /g) ?? []).length, 8);
-  assert.doesNotMatch(report, /<a |<figure/);
+  assert.equal((report.match(/data-pswp-gallery-item=/g) ?? []).length, 8);
+  assert.doesNotMatch(report, /<figure/);
   // Report photos now use native deferred decoding/loading to reduce initial network work.
   assert.equal((report.match(/loading="lazy"/g) ?? []).length, images.length);
   assert.equal((report.match(/decoding="async"/g) ?? []).length, images.length);
@@ -111,7 +112,8 @@ test("preserved gallery variants keep every photo, captions, crop variants and e
   assert.match(editorial, /data-photo-size="wide"/);
   assert.match(editorial, /loading="lazy" decoding="async"/);
   assert.match(editorial, /<figcaption>Popis<\/figcaption>/);
-  assert.doesNotMatch(editorial, /<a /);
+  assert.match(editorial, /data-pswp-gallery-item=/);
+  assert.doesNotMatch(render({images,variant:"editorial",zoom:false}), /<a /);
 });
 
 test("all existing public gallery families use central presentation without local duplicate CSS", () => {

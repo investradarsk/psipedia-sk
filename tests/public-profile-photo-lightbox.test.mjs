@@ -272,3 +272,19 @@ test("failed optional enhancer download does not hide server-rendered photo link
   assert.equal(attempted, 1);
   assert.doesNotThrow(stop);
 });
+
+
+test("article hero and all in-body photos share one enhancer scope without capturing article navigation", () => {
+  const detail = read("components/article-detail.tsx");
+  const blocks = read("components/article-blocks.tsx");
+  const magazine = read("lib/article-magazine.ts");
+  assert.equal((detail.match(/<PublicPhotoSwipeEnhancer>/g) ?? []).length, 1);
+  assert.ok(detail.indexOf("<PublicPhotoSwipeEnhancer>") < detail.indexOf("<PublicPhotoLightboxLink"));
+  assert.ok(detail.indexOf("<ArticleBlocks blocks={contentBlocks}") < detail.indexOf("</PublicPhotoSwipeEnhancer>"));
+  assert.match(detail, /groupedPhotos relatedImages=\{magazine\.relatedImages\}/);
+  assert.match(blocks, /<PublicPhotoLightboxLink src=\{block\.url\}/);
+  assert.match(blocks, /grouped=\{groupedPhotos\}/);
+  assert.match(blocks, /className="article-related-photo-card"[\s\S]*?<Link href=\{href\}>[\s\S]*?relatedImages\[href\]/);
+  assert.match(magazine, /await getPublishedArticle\(slug\)/);
+  assert.match(magazine, /articleHref\(target\)/);
+});

@@ -225,7 +225,7 @@ test("PhotoSwipe lightbox and lower homepage calculator are not part of initial 
   // PhotoSwipe core was already lazy; its Lightbox controller must now also
   // load asynchronously. Preserve the original SSR image links and cleanup.
   assert.match(gallery, /href=\{href\}/);
-  assert.match(gallery, /variant === "linked" \? <PublicPhotoSwipeEnhancer>/);
+  assert.match(gallery, /zoom && !grouped \? <PublicPhotoSwipeEnhancer>/);
   assert.match(lightbox, /import type PhotoSwipeLightbox from "photoswipe\/lightbox"/);
   assert.doesNotMatch(lightbox, /import PhotoSwipeLightbox from "photoswipe\/lightbox"/);
   assert.match(lightbox, /import\("photoswipe\/lightbox"\)/);

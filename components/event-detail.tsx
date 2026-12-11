@@ -15,7 +15,7 @@ import {
   PublicDetailLayout,
 } from "./detail-primitives/detail-primitives";
 import detailStyles from "./detail-primitives/detail-primitives.module.css";
-import { PublicActionLink, PublicFoundation } from "@/components/public-visual-system";
+import { PublicActionLink, PublicFoundation, PublicPhotoLightboxLink } from "@/components/public-visual-system";
 import {
   eventDateStatus,
   eventPortalCategory,
@@ -94,6 +94,7 @@ export function EventDetail({
             </Breadcrumbs>
           }
           media={
+            <PublicPhotoLightboxLink src={event.imageUrl || ""} alt={event.imageAlt || event.title}>
             <EventImage
               imageUrl={event.imageUrl}
               eventId={event.id}
@@ -107,6 +108,7 @@ export function EventDetail({
               fetchPriority="high"
               decoding="async"
             />
+            </PublicPhotoLightboxLink>
           }
           copy={
             <>
