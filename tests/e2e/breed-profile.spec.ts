@@ -298,7 +298,7 @@ test("breed profile: canonical breadcrumbs and direct sections, no-crop media, u
   await expect(breadcrumbs).toBeVisible();
   await expect(breadcrumbs.getByRole("link", { name: "Plemená" })).toHaveAttribute("href", "/plemena");
   await expect(page.getByRole("navigation", { name: "Navigácia v profile plemena" })).toHaveCount(0);
-  // Desktop keeps facts in the sidebar; phones place the same card after O plemene.
+  // Desktop keeps facts in the sidebar; phones place the same card before O plemene.
   const isMobile = (page.viewportSize()?.width ?? 1440) <= 800;
   await expect(page.getByTestId(isMobile ? "breed-quick-facts-mobile" : "breed-quick-facts")).toBeVisible();
   await expect(page.getByTestId(isMobile ? "breed-quick-facts" : "breed-quick-facts-mobile")).toBeHidden();

@@ -432,7 +432,7 @@ export default async function BreedDetailPage({ params }: Props) {
     managedBreed?.fciNumber ||
       Object.values(fci).some((value) => typeof value === "string" && value.trim()),
   );
-  // Identical fact content, placed in separate desktop/mobile slots; CSS shows only one.
+  // Shared facts appear at the top of the desktop sidebar or first in mobile reading order.
   const factsCard = quickFacts.length ? (
     <DetailFactsCard title="Plemeno v skratke" facts={quickFacts} />
   ) : null;
@@ -561,6 +561,34 @@ export default async function BreedDetailPage({ params }: Props) {
           data-testid="breed-content-layout"
         >
           <article className={styles.mainColumn}>
+            {factsCard ? (
+              <div className={styles.mobileFacts} data-testid="breed-quick-facts-mobile">
+                {factsCard}
+              </div>
+            ) : null}
+            {ratings.length ? (
+              <section
+                id="hodnotenia"
+                className={`${styles.ratingSection} ${styles.anchorSection}`}
+                aria-labelledby="breed-ratings"
+              >
+                <PublicHeading role="panel" as="h2" id="breed-ratings">
+                  Povaha v číslach
+                </PublicHeading>
+                <div className={styles.ratingGrid}>
+                  {ratings.map(([label, value]) => (
+                    <div className={styles.ratingItem} key={label}>
+                      <div>
+                        <strong>{label}</strong>
+                        <span>{value}/5</span>
+                      </div>
+                      <meter min={1} max={5} value={value} aria-label={label} />
+                    </div>
+                  ))}
+                </div>
+              </section>
+            ) : null}
+
             {hasCharacteristics ? (
               <section
                 id="prehlad"
@@ -601,37 +629,9 @@ export default async function BreedDetailPage({ params }: Props) {
                 ) : null}
               </section>
             ) : null}
-            {factsCard ? (
-              <div className={styles.mobileFacts} data-testid="breed-quick-facts-mobile">
-                {factsCard}
-              </div>
-            ) : null}
             <div className={styles.mobileRelatedArticles}>
               {relatedArticleCard("mobile")}
             </div>
-            {ratings.length ? (
-              <section
-                id="hodnotenia"
-                className={`${styles.ratingSection} ${styles.anchorSection}`}
-                aria-labelledby="breed-ratings"
-              >
-                <PublicHeading role="panel" as="h2" id="breed-ratings">
-                  Povaha v číslach
-                </PublicHeading>
-                <div className={styles.ratingGrid}>
-                  {ratings.map(([label, value]) => (
-                    <div className={styles.ratingItem} key={label}>
-                      <div>
-                        <strong>{label}</strong>
-                        <span>{value}/5</span>
-                      </div>
-                      <meter min={1} max={5} value={value} aria-label={label} />
-                    </div>
-                  ))}
-                </div>
-              </section>
-            ) : null}
-
             {accordions.length ? (
               <section
                 id="prakticke"
