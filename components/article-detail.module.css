@@ -465,7 +465,7 @@
   margin-top: 0;
 }
 
-.readingShell :global(.article-blocks a),
+.readingShell :global(.article-blocks a:not(.article-related-photo-card > a)),
 .readingShell :global(.article-disclaimer a) {
   color: var(--forest);
   overflow-wrap: anywhere;
@@ -1276,4 +1276,13 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .sourceSummary::after { transition: none; }
+}
+
+/* Card links are navigation surfaces, not inline editorial hyperlinks. */
+.readingShell :global(.article-blocks .article-related-photo-card > a),
+.readingShell :global(.article-blocks .article-related-photo-card > a:hover) {
+  text-decoration: none;
+}
+.readingShell :global(.article-blocks .article-related-photo-card > a:hover strong) {
+  text-decoration: none;
 }
