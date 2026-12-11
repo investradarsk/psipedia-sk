@@ -2,6 +2,8 @@ import Link from "next/link";
 import { PublicHeading } from "@/components/public-heading";
 import { articleMetadataModifiedDate } from "@/lib/article-publication-dates";
 import { articleCategoryHref } from "@/lib/article-category-routes";
+import { PublicPhotoSwipeEnhancer } from "@/components/public-visual-system/public-photo-enhancement";
+import { PublicPhotoLightboxLink } from "@/components/public-visual-system/public-photo-gallery";
 import { ArticleBlocks } from "@/components/article-blocks";
 import { BookOpen } from "lucide-react";
 import { planCollapsibleArticleSources } from "@/lib/article-source-dedup";
@@ -253,6 +255,7 @@ export function ArticleDetail({
       <ArticleReadTracker articleSlug={article.slug} />
       <div className={`${styles.articleLayout} shell`} data-article-layout>
         <div className={styles.articleMainColumn}>
+          <PublicPhotoSwipeEnhancer>
           <header className={styles.hero} data-article-reading-start>
             <Breadcrumbs label="Navigácia v článku">
               <Link href="/">Domov</Link>
@@ -308,6 +311,7 @@ export function ArticleDetail({
                   <div
                     className={`${styles.heroMedia} ${!detailImageConfig || detailImageConfig.mode === "natural" ? styles.heroNatural : ""}`}
                   >
+                    <PublicPhotoLightboxLink src={article.image} alt={article.imageAlt || article.title} caption={[article.imageCaption, article.imageCredit && `Foto: ${article.imageCredit}`].filter(Boolean).join(" · ")} grouped>
                     <ImageDisplay
                       context="detail"
                       config={detailImageConfig}
@@ -320,6 +324,7 @@ export function ArticleDetail({
                       srcSet={responsiveMediaSrcSet(article.image, [640, 960, 1280, 1600, 1920])}
                       sizes="(max-width: 760px) 100vw, (max-width: 1200px) 90vw, 1100px"
                     />
+                    </PublicPhotoLightboxLink>
                   </div>
                   {showImageMeta ? (
                     <figcaption className={styles.heroImageMeta}>
@@ -379,7 +384,7 @@ export function ArticleDetail({
                   </nav>
                 </details>
               ) : null}
-              <ArticleBlocks blocks={contentBlocks} promoUtcDay={discovery.utcDay} />
+              <ArticleBlocks blocks={contentBlocks} promoUtcDay={discovery.utcDay} groupedPhotos relatedImages={magazine.relatedImages} />
               {sourceCount > 0 ? (
                 <details className={styles.sourceDetails} data-article-sources>
                   <summary className={styles.sourceSummary}>
@@ -392,7 +397,7 @@ export function ArticleDetail({
                   </summary>
                   <div className={styles.sourceContent}>
                     <ArticleBlocks blocks={[...manualBlocks, ...sourceBlocks]}
-                      promoUtcDay={discovery.utcDay} sourceHeading="" />
+                      promoUtcDay={discovery.utcDay} sourceHeading="" groupedPhotos relatedImages={magazine.relatedImages} />
                   </div>
                 </details>
               ) : null}
@@ -416,6 +421,7 @@ export function ArticleDetail({
               <ArticleFeedback articlePath={articleHref(article)} articleTitle={article.title} />
             </article>
           </div>
+          </PublicPhotoSwipeEnhancer>
         </div>
 
         {showDiscoverySidebar ? (

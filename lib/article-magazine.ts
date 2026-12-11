@@ -3,6 +3,7 @@ import { articleHref, articlePortalSection } from "@/lib/portal";
 import { getPublishedArticle, getPublishedArticleSummaries, getRelatedPublishedArticles } from "@/lib/article-store";
 import {
   firstManualRelatedPath,
+  normalizedInternalArticlePath,
   selectAutomaticMidRelated,
   selectEndRelated,
 } from "@/lib/article-magazine-selection";
@@ -11,6 +12,7 @@ export type ArticleMagazineData = {
   midRelated: Article | null;
   endRelated: Article[];
   manualRelatedResolved: boolean;
+  relatedImages?: Record<string, string>;
 };
 
 async function resolveManualRelatedArticle(article: Article) {
@@ -58,7 +60,21 @@ export async function getArticleMagazineData(article: Article): Promise<ArticleM
   const midRelated = manualRelated ?? automaticRelated;
   const endRelated = selectEndRelated(article, endCandidates, midRelated, 3);
 
+  // Resolve only actual published article targets. Never use a draft or an external image proxy.
+  const relatedPaths = [...new Set((article.blocks ?? []).flatMap(block => block.type === "related" && normalizedInternalArticlePath(block.href) ? [block.href] : []))];
+  const relatedImages: Record<string, string> = {};
+  await Promise.all(relatedPaths.map(async href => {
+    const path = normalizedInternalArticlePath(href);
+    if (!path) return;
+    const slug = path.split("/").at(-1);
+    if (!slug || slug === article.slug) return;
+    try {
+      const target = manualRelated?.slug === slug ? manualRelated : await getPublishedArticle(slug);
+      if (target?.image && articleHref(target).replace(/\/+$/, "") === path) relatedImages[href] = target.image;
+    } catch { /* the link card remains usable without an image */ }
+  }));
   return {
+    relatedImages,
     midRelated,
     endRelated,
     manualRelatedResolved: Boolean(manualRelated),

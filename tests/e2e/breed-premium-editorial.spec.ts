@@ -25,7 +25,7 @@ test("premium breed templates retain readable content at six viewport widths", a
           const order = await page.evaluate(() => {
             const about = document.getElementById("breed-about");
             const facts = document.querySelector('[data-testid="breed-quick-facts-mobile"]');
-            return Boolean(about && facts && (about.compareDocumentPosition(facts) & Node.DOCUMENT_POSITION_FOLLOWING));
+            return Boolean(about && facts && (facts.compareDocumentPosition(about) & Node.DOCUMENT_POSITION_FOLLOWING));
           });
           expect(order).toBe(true);
         } else {

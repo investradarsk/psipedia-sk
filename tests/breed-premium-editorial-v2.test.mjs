@@ -29,9 +29,9 @@ test("breed detail, standard and comparison use the shared V2 fonts and radii", 
   assert.doesNotMatch(comparison, /width: 42px; height: 42px/);
 });
 
-test("mobile facts and related articles still follow about, before ratings", () => {
+test("mobile facts and ratings precede about and related articles", () => {
   const page = read("app/plemena/[slug]/page.tsx");
-  const positions = ['id="breed-about"', 'data-testid="breed-quick-facts-mobile"', 'className={styles.mobileRelatedArticles}', 'id="hodnotenia"'].map(s => page.indexOf(s));
+  const positions = ['data-testid="breed-quick-facts-mobile"', 'id="hodnotenia"', 'id="breed-about"', 'className={styles.mobileRelatedArticles}'].map(s => page.indexOf(s));
   assert.ok(positions.every((n, i) => n >= 0 && (i === 0 || n > positions[i - 1])));
   assert.match(page, /<DetailFactsCard title="Plemeno v skratke"/);
   assert.match(page, /<PublicPhotoGallery/);

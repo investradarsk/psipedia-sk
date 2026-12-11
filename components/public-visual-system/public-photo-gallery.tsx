@@ -7,6 +7,7 @@ export type PublicPhotoGalleryImage = {
   src: string;
   alt: string;
   caption?: ReactNode;
+  lightboxCaption?: string;
   size?: string;
 };
 
@@ -19,6 +20,8 @@ export function PublicPhotoGallery({
   fit = "contain",
   maxImages = 6,
   className,
+  grouped = false,
+  zoom = true,
   ...props
 }: Omit<HTMLAttributes<HTMLDivElement>, "children"> & {
   images: PublicPhotoGalleryImage[];
@@ -29,6 +32,8 @@ export function PublicPhotoGallery({
   label?: string;
   fit?: "contain" | "cover";
   maxImages?: number;
+  grouped?: boolean;
+  zoom?: boolean;
 }) {
   const visible = variant === "linked"
     ? images.filter((image) => image.src.trim()).slice(0, Math.max(0, maxImages))
@@ -71,12 +76,13 @@ export function PublicPhotoGallery({
                 loading="lazy"
                 decoding="async"
               />;
-          if (variant === "report") return <Fragment key={image.src + "-" + index}>{photo}</Fragment>;
+          const linkedPhoto = zoom ? <PublicPhotoLightboxLink src={image.src} alt={image.alt} caption={image.lightboxCaption} grouped>{photo}</PublicPhotoLightboxLink> : photo;
+          if (variant === "report") return <Fragment key={image.src + "-" + index}>{linkedPhoto}</Fragment>;
           return (
             <figure key={image.src + "-" + index}
               className={variant === "editorial" ? `article-block-gallery-item article-block-gallery-item--${image.size ?? "normal"}` : undefined}
               data-photo-size={image.size ?? "normal"}>
-              {photo}
+              {linkedPhoto}
               {image.caption ? <figcaption>{image.caption}</figcaption> : null}
             </figure>
           );
@@ -99,6 +105,7 @@ export function PublicPhotoGallery({
             key={image.src + "-" + index}
             href={href}
             data-pswp-gallery-item
+            data-pswp-caption={image.lightboxCaption || image.alt}
             data-pswp-width="1280"
             data-pswp-height="960"
             target="_blank"
@@ -111,7 +118,7 @@ export function PublicPhotoGallery({
       })}
     </Tag>
   );
-  return variant === "linked" ? <PublicPhotoSwipeEnhancer>{gallery}</PublicPhotoSwipeEnhancer> : gallery;
+  return zoom && !grouped ? <PublicPhotoSwipeEnhancer>{gallery}</PublicPhotoSwipeEnhancer> : gallery;
 }
 
 
@@ -124,19 +131,24 @@ export function PublicPhotoLightboxLink({
   src,
   alt,
   children,
+  grouped = false,
+  caption,
 }: {
   src: string;
   alt: string;
   children: ReactNode;
+  grouped?: boolean;
+  caption?: string;
 }) {
   const href = /^(?:https?:\/\/|\/(?!\/))/i.test(src.trim()) ? src.trim() : null;
   if (!href) return <Fragment>{children}</Fragment>;
 
-  return (
-    <PublicPhotoSwipeEnhancer>
+  const link = (
       <a
         href={href}
-        data-profile-photo-lightbox
+        className={styles.zoomLink}
+        data-pswp-caption={caption || alt}
+        data-profile-photo-lightbox={!grouped || undefined}
         data-pswp-gallery-item
         data-pswp-width="1280"
         data-pswp-height="960"
@@ -144,6 +156,6 @@ export function PublicPhotoLightboxLink({
       >
         {children}
       </a>
-    </PublicPhotoSwipeEnhancer>
   );
+  return grouped ? link : <PublicPhotoSwipeEnhancer>{link}</PublicPhotoSwipeEnhancer>;
 }
