@@ -10067,7 +10067,13 @@ body:has([data-testid="map-filter-dialog"]) .cookie-consent {
   border-inline-start: 4px solid #b44939;
   border-radius: var(--ps-banner-radius, 18px);
   overflow: hidden;
-  background: #f7f2e9 url("/images/psipedia-banner-waves-light.svg") right bottom / auto 100% no-repeat;
+  /* Blend the artwork into the cream surface at 40% strength.
+     Keep the text, actual photo, border and CTA fully opaque. */
+  background: #f7f2e9;
+  background-image: linear-gradient(rgba(247, 242, 233, .6), rgba(247, 242, 233, .6)), url("/images/psipedia-banner-waves-light.svg");
+  background-position: center, right bottom;
+  background-size: 100% 100%, auto 100%;
+  background-repeat: no-repeat;
 }
 .article-prose .article-related-photo-card > a, .article-related-photo-card > a {
   display: flex; align-items: center; gap: 14px; padding: 12px; min-width: 0;
