@@ -2077,3 +2077,75 @@ test("topic option witness rejects schema ambiguity, replacement and the wrong s
   schema.properties.Other = { id };
   assert.throws(() => proveEditorialTopicOptions(schema, sourceId, page, ["Výživa"]), /SCHEMA_UNVERIFIED/);
 });
+
+for (const status of ["published", "scheduled"]) {
+  test(`a scoped ${status} property write cannot acknowledge a Notion body that has not transferred`, async () => {
+    const h = setup();
+    h.notion.properties["Odoslať na Psipedia"].checkbox = false;
+    h.notion.properties["Popis fotografie"] = { id: "caption", type: "rich_text", rich_text: rich("Pôvodný popis") };
+    let saved = {
+      ...h.article, status, publishedAt: "2026-10-01T08:03:00Z",
+      category: "Výživa", portalSection: "starostlivost", portalSubpage: "vyziva",
+      relatedBreedIds: [], topics: [], excerpt: "Zachovaný článok.", imageCaption: "Pôvodný popis",
+    };
+    let writes = 0;
+    let mappingWrites = 0;
+    const prepare = h.db.prepare.bind(h.db);
+    h.db.prepare = (sql) => {
+      if (!sql.trimStart().startsWith("INSERT INTO article_notion_sync")) return prepare(sql);
+      return { bind(pageId, articleId, revision, receipt, syncedAt) { return { async run() {
+        assert.equal(pageId, h.mapping.notion_page_id);
+        assert.equal(articleId, h.mapping.article_id);
+        h.mapping.content_hash = receipt;
+        h.mapping.notion_last_edited_time = revision;
+        h.mapping.last_synced_at = syncedAt;
+        mappingWrites++;
+        return { meta: { changes: 1 } };
+      } }; } };
+    };
+    const sweep = await loadWriter(h, {
+      "@/lib/article-store": {
+        getManagedArticleById: async () => saved,
+        updateManagedArticle: async (id, data, actor, _before, guard) => {
+          assert.equal(id, saved.id);
+          assert.equal(guard.status, status);
+          assert.equal(guard.updatedAt, saved.updatedAt);
+          writes++;
+          saved = { ...saved, ...data, updatedBy: actor, updatedAt: "rev-" + writes };
+          return saved;
+        },
+      },
+      "@/lib/article-promo": { preserveArticlePromoBlocks: (_old, incoming) => incoming },
+    }, "runNotionArticleSyncSweep");
+    const bindings = { ...h.bindings, NOTION_PROFILE_AUTHORITY_MODE: "validated-text" };
+    const send = (eventType, ...changedPropertyIds) => sweep({
+      database: h.db, bindings, targetPageId: h.notion.id, eventType, changedPropertyIds,
+    });
+    const body = () => send("page.content_updated");
+    const caption = () => send("page.properties_updated", "caption");
+  
+    assert.equal((await body()).updated, 1);
+    h.notion.properties["Popis fotografie"].rich_text = rich("Samostatná zmena popisu");
+    assert.equal((await caption()).updated, 1);
+    assert.equal((await body()).unchanged, 1, "an unchanged body echo remains a no-op");
+    assert.equal(writes, 2);
+  
+    const priorReceipt = h.mapping.content_hash;
+    const oldIntro = saved.intro;
+    h.blocks[0].paragraph.rich_text = rich("Nový, zatiaľ neprenesený úvod upravený spolu s popisom.");
+    h.notion.properties["Popis fotografie"].rich_text = rich("Nový popis fotografie");
+    assert.equal((await caption()).updated, 1);
+    assert.equal(saved.imageCaption, "Nový popis fotografie");
+    assert.equal(saved.intro, oldIntro);
+    assert.equal(mappingWrites, 3);
+    const scopedReceipt = h.mapping.content_hash;
+    assert.equal((await body()).updated, 1, "the next signed body event is not a redundant echo");
+    assert.equal(scopedReceipt, priorReceipt, "the property write must not acknowledge the pending body");
+    assert.equal(saved.intro, "Nový, zatiaľ neprenesený úvod upravený spolu s popisom.");
+    assert.equal(saved.slug, h.article.slug);
+    assert.equal(saved.status, status);
+    assert.equal(saved.publishedAt, "2026-10-01T08:03:00Z");
+    assert.equal((await body()).unchanged, 1, "echo after the real body transfer is a no-op");
+    assert.equal(writes, 4);
+  });
+}
