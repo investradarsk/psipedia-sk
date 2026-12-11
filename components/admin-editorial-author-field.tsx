@@ -63,34 +63,40 @@ export function AdminEditorialAuthorField({
     [authors, selectedProfileId],
   );
 
-  async function loadAuthors(selectDefault = false, signal?: AbortSignal) {
-    try {
-      const nextAuthors = await fetchAdminEditorialAuthors(signal);
-      if (signal?.aborted) return;
-      setAuthors(nextAuthors);
-      setLoadError("");
-      if (selectDefault && selectedProfileId === undefined && !legacyAuthorWasEdited.current) {
-        const defaultAuthor = nextAuthors.find((author) => author.active && author.isDefault)
-          ?? nextAuthors.find((author) => author.active && author.displayName === "Redakcia Psipedia");
-        if (defaultAuthor) onSelectionChange(defaultAuthor.id, defaultAuthor.displayName, false);
-      }
-    } catch (error) {
-      if (!signal?.aborted) setLoadError(error instanceof Error
-        ? error.message
-        : "Zoznam autorov sa nepodarilo načítať. Skús to znova.");
-    } finally {
-      if (!signal?.aborted) setLoading(false);
+  function applyAuthors(nextAuthors: EditorialAuthorProfile[], selectDefault: boolean) {
+    setAuthors(nextAuthors);
+    setLoadError("");
+    if (selectDefault && selectedProfileId === undefined && !legacyAuthorWasEdited.current) {
+      const defaultAuthor = nextAuthors.find((author) => author.active && author.isDefault)
+        ?? nextAuthors.find((author) => author.active && author.displayName === "Redakcia Psipedia");
+      if (defaultAuthor) onSelectionChange(defaultAuthor.id, defaultAuthor.displayName, false);
     }
   }
 
-  function refreshAuthors(selectDefault = false) {
+  function showAuthorListError(error: unknown) {
+    setLoadError(error instanceof Error ? error.message : "Zoznam autorov sa nepodarilo načítať. Skús to znova.");
+  }
+
+  async function refreshAuthors(selectDefault = false) {
     setLoading(true);
-    return loadAuthors(selectDefault);
+    try {
+      applyAuthors(await fetchAdminEditorialAuthors(), selectDefault);
+    } catch (error) {
+      showAuthorListError(error);
+    } finally {
+      setLoading(false);
+    }
   }
 
   useEffect(() => {
     const controller = new AbortController();
-    void loadAuthors(true, controller.signal);
+    const { signal } = controller;
+
+    void fetchAdminEditorialAuthors(signal)
+      .then((authors) => { if (!signal.aborted) applyAuthors(authors, true); })
+      .catch((error: unknown) => { if (!signal.aborted) showAuthorListError(error); })
+      .finally(() => { if (!signal.aborted) setLoading(false); });
+
     return () => controller.abort();
     // Load once per mount; a later retry uses the current selection.
     // eslint-disable-next-line react-hooks/exhaustive-deps
