@@ -194,15 +194,17 @@ test("editor-authored related blocks stay in body flow while sources remain at t
   assert.ok(body < sources);
   assert.match(blocks, /article-related-photo-card/);
 });
-test("a related article is a distinct recommendation with an accessible text link", () => {
-  const relatedCard = styles.match(/\.readingShell :global\(\.article-block-related\) \{([^}]*background:[^}]*)\}/s)?.[1];
-  assert.ok(relatedCard, "related article must have its own styled card");
-  assert.match(relatedCard, /border-inline-start:\s*4px solid/);
-  assert.match(relatedCard, /border-radius:\s*var\(--ps-radius-card\)/);
-  assert.match(relatedCard, /background:\s*#[0-9a-f]{6};/i);
-  assert.match(styles, /\.article-block-related > a\)\s*\{[^}]*min-height:\s*44px;[^}]*text-decoration:\s*none;/s);
-  assert.match(styles, /\.article-block-related > a > strong\)\s*\{[^}]*text-decoration:\s*underline;/s);
-  assert.match(styles, /\.article-block-related > a:focus-visible\)\s*\{[^}]*outline:\s*2px solid/s);
+test("a related article is a compact photo card with an accessible text link", () => {
+  const card = blocks.slice(blocks.indexOf('if (block.type === "related")'), blocks.indexOf('if (block.type === "breed-banner")'));
+  assert.match(card, /relatedImages\[href\]/);
+  assert.match(card, /<strong>\{block.title\}<\/strong>/);
+  assert.match(card, /Prečítať článok/);
+  assert.doesNotMatch(card, /block\.description|Odporúčame prečítať/);
+  assert.match(globalStyles, /\.article-related-photo-card > a\s*\{[^}]*display:\s*flex/);
+  assert.match(globalStyles, /\.article-related-photo-card-image\s*\{[^}]*width:\s*144px/);
+  assert.match(globalStyles, /\.article-related-photo-card-copy\s*\{[^}]*min-width:\s*0/);
+  assert.match(globalStyles, /\.article-related-photo-card > a:focus-visible\s*\{[^}]*outline:\s*3px solid/);
+  assert.match(styles, /\.article-related-photo-card > a:hover\)\s*\{[^}]*text-decoration:\s*none/);
 });
 test("article header follows compact editorial hierarchy and aligns with the reading grid", () => {
   const kicker = indexOfOrFail(detail, "className={styles.kicker}", "category kicker is missing");
