@@ -32,12 +32,18 @@ function inline(value: string, depth = 0): ReactNode[] {
 // A Slovak date at the start of a line is prose, not a numbered list item.
 const slovakCalendarDate = /^(?:0?[1-9]|[12]\d|3[01])\.\s+(?:januára|februára|marca|apríla|mája|júna|júla|augusta|septembra|októbra|novembra|decembra)(?![\p{L}\p{N}_])/iu;
 
+// Event prose imported with serialized line breaks should render like native Markdown.
+// Leave double-escaped backslashes alone; this is a display-only compatibility step.
+export function normalizeEventMarkdownLineBreaks(value: string): string {
+  return value.replace(/\r\n?/g, "\n").replace(/(?<!\\)\\(?:r\\n|n)/g, "\n");
+}
+
 export function eventMarkdownListMarker(line: string): string {
-  return slovakCalendarDate.test(line) ? "" : /^(?:[-*] |\d+\. )/.exec(line)?.[0] ?? "";
+  return slovakCalendarDate.test(line) ? "" : /^(?:[-*•] |\d+\. )/.exec(line)?.[0] ?? "";
 }
 
 export function renderEventMarkdown(value: string): ReactNode[] {
-  const lines = value.replace(/\r\n?/g, "\n").split("\n");
+  const lines = normalizeEventMarkdownLineBreaks(value).split("\n");
   const result: ReactNode[] = [];
   for (let i = 0; i < lines.length;) {
     const key = i;
