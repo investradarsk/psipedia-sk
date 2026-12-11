@@ -686,7 +686,12 @@ test("ARTICLE-READING-UX-2 manual related stays editorial while automatic relate
     await expect(manualRelated).toHaveCSS("border-inline-start-width", "1px");
     await expect(manualRelated).toHaveCSS("border-top-left-radius", "14px");
     await page.mouse.move(0, 0);
+    await expect(manualLink).toHaveCSS("text-decoration-line", "none");
     await expect(manualLink.locator("strong")).toHaveCSS("text-decoration-line", "none");
+    await manualLink.hover();
+    await expect(manualLink).toHaveCSS("text-decoration-line", "none");
+    await expect(manualLink.locator("strong")).toHaveCSS("text-decoration-line", "none");
+    await page.mouse.move(0, 0);
     await expect(manualLink.getByText("Prečítať článok", { exact: false })).toBeVisible();
     await expect(manualLink.locator("small")).toHaveCSS("text-decoration-line", "none");
     expect((await manualLink.boundingBox())!.height).toBeGreaterThanOrEqual(44);
