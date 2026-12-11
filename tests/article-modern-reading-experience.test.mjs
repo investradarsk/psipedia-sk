@@ -202,6 +202,10 @@ test("a related article is a compact photo card with an accessible text link", (
   assert.doesNotMatch(card, /block\.description|Odporúčame prečítať/);
   assert.match(globalStyles, /\.article-related-photo-card > a\s*\{[^}]*display:\s*flex/);
   assert.match(globalStyles, /\.article-related-photo-card-image\s*\{[^}]*width:\s*144px/);
+  assert.match(globalStyles, /\.article-related-photo-card-image\s*\{[^}]*object-fit:\s*contain/);
+  assert.doesNotMatch(globalStyles, /\.article-related-photo-card-image\s*\{[^}]*aspect-ratio:/);
+  assert.match(globalStyles, /\.article-related-photo-card\s*\{[^}]*border-inline-start:\s*4px solid #b44939/);
+  assert.match(globalStyles, /\.article-related-photo-card\s*\{[^}]*psipedia-banner-waves-light\.svg/);
   assert.match(globalStyles, /\.article-related-photo-card-copy\s*\{[^}]*min-width:\s*0/);
   assert.match(globalStyles, /\.article-related-photo-card > a:focus-visible\s*\{[^}]*outline:\s*3px solid/);
   assert.match(styles, /\.article-related-photo-card > a:hover\)\s*\{[^}]*text-decoration:\s*none/);
