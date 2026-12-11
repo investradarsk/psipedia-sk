@@ -699,10 +699,10 @@ test("ARTICLE-READING-UX-2 manual related stays editorial while automatic relate
     await manualLink.focus();
     await expect(manualLink).toBeFocused();
     await expect(manualLink).toHaveCSS("outline-style", "solid");
-    await expect(manualLink).toHaveCSS("outline-width", "2px");
+    await expect(manualLink).toHaveCSS("outline-width", "3px");
   }
   await page.setViewportSize({ width: 1440, height: 900 });
-  await expect(page.locator('aside[aria-label="Súvisiaci článok"]')).toHaveCount(0);
+  await expect(page.locator('aside[aria-label="Súvisiaci článok"]')).toHaveCount(1);
   await expect(page.getByText("E2E nepublikovaný related kandidát", { exact: true })).toHaveCount(0);
 
   const endLinks = page.locator(".related-section [data-article-list-item]");
@@ -711,13 +711,13 @@ test("ARTICLE-READING-UX-2 manual related stays editorial while automatic relate
   await expect(page.locator("[data-article-discovery-sidebar] [data-popularity-window] li")).toHaveCount(5);
 
   const recommendationHrefs = await page
-    .locator('.article-block-related a, .related-section [data-article-list-item]')
+    .locator('.article-related-photo-card a, .related-section [data-article-list-item]')
     .evaluateAll((links) => links.map((link) => link.getAttribute("href")).filter((href): href is string => Boolean(href)));
   expect(recommendationHrefs).not.toContain(bikePath);
   expect(new Set(recommendationHrefs).size, "Duplicate recommendation hrefs: " + JSON.stringify(recommendationHrefs)).toBe(recommendationHrefs.length);
 
   await page.goto(stimulusPath, { waitUntil: "domcontentloaded" });
-  await expect(page.locator(".article-block-related")).toHaveCount(0);
+  await expect(page.locator(".article-related-photo-card")).toHaveCount(0);
   await expect(page.locator('aside[aria-label="Súvisiaci článok"]')).toHaveCount(0);
   await expect(page.locator('.related-section [data-article-list-item][href="' + bikePath + '"]')).toHaveCount(1);
   await expect(page.getByText("E2E nepublikovaný related kandidát", { exact: true })).toHaveCount(0);
