@@ -86,7 +86,7 @@ test("breed detail has matching article cards after desktop and mobile facts, no
   const mobileFacts = detail.indexOf('className={styles.mobileFacts}');
   const ratings = detail.indexOf('{ratings.length ? (');
   assert.ok(facts >= 0 && desktop > facts && promo > desktop);
-  assert.ok(mobileFacts >= 0 && mobile > mobileFacts && ratings > mobile);
+  assert.ok(mobileFacts >= 0 && ratings > mobileFacts && mobile > ratings);
   assert.ok(detail.indexOf('id={`suvisiaci-obsah-${placement}`}') >= 0);
   assert.doesNotMatch(detail.slice(detail.indexOf('        </PublicHelpProfileDetailLayout>')), /relatedArticles\.map/);
 });
