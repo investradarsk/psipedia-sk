@@ -83,6 +83,46 @@ test.describe("ARTICLE-ADMIN Word-like editorial editor", () => {
     await page.addInitScript(() => localStorage.setItem("psipedia-cookie-consent", "necessary"));
   });
 
+  test("optional authors 429 with an empty body leaves the editor usable and offers a retry", async ({ page }) => {
+    let reads = 0;
+    await page.route("**/api/admin/editorial-authors", async (route) => {
+      expect(route.request().method()).toBe("GET");
+      reads += 1;
+      if (reads === 1) {
+        await route.fulfill({ status: 429, body: "" });
+        return;
+      }
+      await route.fulfill({
+        status: 200,
+        json: { authors: [{ id: 44, displayName: "Redakcia Test", kind: "team", active: true, isDefault: true }] },
+      });
+    });
+
+    await page.goto("/admin/novy?sekcia=clanky", { waitUntil: "domcontentloaded" });
+    await waitForEditor(page);
+    const editor = page.locator('[data-article-continuous-document="editable"]');
+    await expect(editor).toBeEditable();
+    await replaceParagraph(page, "first", "Text rozpísaného článku ostáva.");
+    await showArticleSection(page, "article-authors");
+
+    const authorSelector = page.locator("#article-author-profile");
+    const error = page.locator("#article-author-list-error");
+    await expect(error).toContainText("Zoznam autorov je dočasne nedostupný");
+    await expect(authorSelector).toBeDisabled();
+    await expect(page.getByText("Unexpected end of JSON input", { exact: false })).toHaveCount(0);
+    expect(reads).toBe(1);
+
+    await page.getByRole("button", { name: "Načítať autorov znova", exact: true }).click();
+    await expect(error).toHaveCount(0);
+    await expect(authorSelector).toBeEnabled();
+    await expect(authorSelector).toHaveValue("44");
+    expect(reads).toBe(2);
+
+    await showArticleSection(page, "article-blocks");
+    await expect(editor).toBeEditable();
+    await expect(editor).toContainText("Text rozpísaného článku ostáva.");
+  });
+
   test("CONTINUOUS-STEP6: new article uses one editor and persists content through canonical save", async ({ page }, testInfo) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto("/admin/novy?sekcia=clanky", { waitUntil: "domcontentloaded" });
