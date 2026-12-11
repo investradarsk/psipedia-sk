@@ -64,7 +64,6 @@ export function AdminEditorialAuthorField({
   );
 
   async function loadAuthors(selectDefault = false, signal?: AbortSignal) {
-    setLoading(true);
     try {
       const nextAuthors = await fetchAdminEditorialAuthors(signal);
       if (signal?.aborted) return;
@@ -82,6 +81,11 @@ export function AdminEditorialAuthorField({
     } finally {
       if (!signal?.aborted) setLoading(false);
     }
+  }
+
+  function refreshAuthors(selectDefault = false) {
+    setLoading(true);
+    return loadAuthors(selectDefault);
   }
 
   useEffect(() => {
@@ -143,7 +147,7 @@ export function AdminEditorialAuthorField({
       const data = await response.json() as { author?: EditorialAuthorProfile; error?: string };
       if (!response.ok || !data.author) throw new Error(data.error || "Profil autora sa nepodarilo uložiť.");
       const saved = data.author;
-      await loadAuthors(false);
+      await refreshAuthors();
       if (saved.active && (selectedProfileId === saved.id || !draft.id)) {
         onSelectionChange(saved.id, saved.displayName);
       }
@@ -170,7 +174,7 @@ export function AdminEditorialAuthorField({
       const data = await response.json() as { author?: EditorialAuthorProfile; error?: string };
       if (!response.ok || !data.author) throw new Error(data.error || "Autora sa nepodarilo deaktivovať.");
       if (selectedProfileId === draft.id) onSelectionChange(null, data.author.displayName);
-      await loadAuthors(false);
+      await refreshAuthors();
       onMessage("Autor je deaktivovaný. Staré články si zachovajú jeho meno.");
       setDrawerOpen(false);
     } catch (error) {
@@ -224,7 +228,7 @@ export function AdminEditorialAuthorField({
       {loadError && (
         <div>
           <p id="article-author-list-error" role="status">{loadError} Uložený autor sa nemení.</p>
-          <AdminActionButton variant="secondary" disabled={loading} onClick={() => void loadAuthors(true)}>
+          <AdminActionButton variant="secondary" disabled={loading} onClick={() => void refreshAuthors(true)}>
             Načítať autorov znova
           </AdminActionButton>
         </div>
