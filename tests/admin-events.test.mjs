@@ -155,3 +155,12 @@ test('MAP-AUTO-1D write hooks never call a geocoder/provider directly', () => {
   const integrationSources = [eventStoreSource, eventRouteSource, importRouteSource, partnerEventAdminSource, automationApplySource].join('\n');
   assert.doesNotMatch(integrationSources, /applyGeocoderResolution|geocodeWith|geoapify|fetch\([^)]*geocod/i);
 });
+
+test('legacy serialized event prose renders actual lists and preserves all text', () => {
+  const source = String.raw`• Miesto konania: Prievidza.\n• Dátum podujatia: 10. 01. 2027.\n• Kapacita: 50 tímov.`;
+  assert.equal(render(source), '<div class="event-markdown"><ul><li>Miesto konania: Prievidza.</li><li>Dátum podujatia: 10. 01. 2027.</li><li>Kapacita: 50 tímov.</li></ul></div>');
+  assert.equal(render('• Prvý\n• Druhý'), render('- Prvý\n- Druhý'));
+  assert.equal(render('Prvý\\r\\nDruhý\\n\\nNový odsek.'), render('Prvý\r\nDruhý\n\nNový odsek.'));
+  assert.equal(render('Prvý\\\\nDruhý'), '<div class="event-markdown"><p>Prvý\\\\nDruhý</p></div>');
+  assert.doesNotMatch(render('• <script>x</script>\\n• [x](javascript:foo)'), /<script|href=/i);
+});
