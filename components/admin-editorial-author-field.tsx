@@ -2,12 +2,13 @@
 
 import { AdminMediaPicker } from "@/components/admin-media-picker";
 import type { AdminImageInput } from "@/lib/admin-media-selection";
-import { ChangeEvent, useEffect, useMemo, useState } from "react";
+import { ChangeEvent, useEffect, useMemo, useRef, useState } from "react";
 import {
   AdminActionButton,
   AdminDrawer,
   AdminHelpText,
 } from "@/components/admin-interaction-system";
+import { fetchAdminEditorialAuthors } from "@/lib/admin-editorial-authors-read";
 import { adminImageUploadMessage, uploadAdminImage } from "@/lib/admin-image-upload";
 import type { EditorialAuthorKind, EditorialAuthorProfile } from "@/lib/editorial-authors";
 import styles from "./admin-editorial-author-field.module.css";
@@ -50,6 +51,8 @@ export function AdminEditorialAuthorField({
 }) {
   const [authors, setAuthors] = useState<EditorialAuthorProfile[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
+  const legacyAuthorWasEdited = useRef(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [draft, setDraft] = useState<AuthorDraft>(EMPTY_AUTHOR);
   const [saving, setSaving] = useState(false);
@@ -60,55 +63,32 @@ export function AdminEditorialAuthorField({
     [authors, selectedProfileId],
   );
 
-  async function loadAuthors(selectDefault = false) {
+  async function loadAuthors(selectDefault = false, signal?: AbortSignal) {
     setLoading(true);
     try {
-      const response = await fetch("/api/admin/editorial-authors", { cache: "no-store" });
-      const data = await response.json() as { authors?: EditorialAuthorProfile[]; error?: string };
-      if (!response.ok) throw new Error(data.error || "Autorov sa nepodarilo načítať.");
-      const nextAuthors = data.authors ?? [];
+      const nextAuthors = await fetchAdminEditorialAuthors(signal);
+      if (signal?.aborted) return;
       setAuthors(nextAuthors);
-      if (selectDefault && selectedProfileId === undefined) {
+      setLoadError("");
+      if (selectDefault && selectedProfileId === undefined && !legacyAuthorWasEdited.current) {
         const defaultAuthor = nextAuthors.find((author) => author.active && author.isDefault)
           ?? nextAuthors.find((author) => author.active && author.displayName === "Redakcia Psipedia");
         if (defaultAuthor) onSelectionChange(defaultAuthor.id, defaultAuthor.displayName, false);
       }
     } catch (error) {
-      onError(error instanceof Error ? error.message : "Autorov sa nepodarilo načítať.");
+      if (!signal?.aborted) setLoadError(error instanceof Error
+        ? error.message
+        : "Zoznam autorov sa nepodarilo načítať. Skús to znova.");
     } finally {
-      setLoading(false);
+      if (!signal?.aborted) setLoading(false);
     }
   }
 
   useEffect(() => {
-    let active = true;
-
-    fetch("/api/admin/editorial-authors", { cache: "no-store" })
-      .then(async (response) => {
-        const data = await response.json() as { authors?: EditorialAuthorProfile[]; error?: string };
-        if (!response.ok) throw new Error(data.error || "Autorov sa nepodarilo načítať.");
-        return data.authors ?? [];
-      })
-      .then((nextAuthors) => {
-        if (!active) return;
-        setAuthors(nextAuthors);
-        if (selectedProfileId === undefined) {
-          const defaultAuthor = nextAuthors.find((author) => author.active && author.isDefault)
-            ?? nextAuthors.find((author) => author.active && author.displayName === "Redakcia Psipedia");
-          if (defaultAuthor) onSelectionChange(defaultAuthor.id, defaultAuthor.displayName, false);
-        }
-      })
-      .catch((error) => {
-        if (active) onError(error instanceof Error ? error.message : "Autorov sa nepodarilo načítať.");
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
-
-    return () => {
-      active = false;
-    };
-    // Initial default resolution intentionally runs once. Later refreshes preserve the current selection.
+    const controller = new AbortController();
+    void loadAuthors(true, controller.signal);
+    return () => controller.abort();
+    // Load once per mount; a later retry uses the current selection.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -200,6 +180,8 @@ export function AdminEditorialAuthorField({
     }
   }
 
+  const authorActionsUnavailable = loading || Boolean(loadError);
+
   return (
     <div className={styles.field}>
       <div className={styles.selectionRow}>
@@ -208,7 +190,8 @@ export function AdminEditorialAuthorField({
           <select
             id="article-author-profile"
             value={selectedProfileId ?? "legacy"}
-            disabled={loading}
+            disabled={authorActionsUnavailable}
+            aria-describedby={loadError ? "article-author-list-error" : undefined}
             onChange={(event) => {
               if (event.target.value === "legacy") {
                 onSelectionChange(null);
@@ -218,6 +201,9 @@ export function AdminEditorialAuthorField({
               if (author?.active) onSelectionChange(author.id, author.displayName);
             }}
           >
+            {selectedProfileId != null && !selected && (
+              <option value={selectedProfileId}>{legacyAuthor || "Uložený profil autora"}</option>
+            )}
             {authors.filter((author) => author.active || author.id === selectedProfileId).map((author) => (
               <option value={author.id} key={author.id} disabled={!author.active}>
                 {author.displayName}{author.isDefault ? " · predvolený" : ""}{!author.active ? " · neaktívny" : ""}
@@ -229,11 +215,20 @@ export function AdminEditorialAuthorField({
             Nové články používajú predvolený aktívny profil. Legacy text autora zostáva podporovaný.
           </AdminHelpText>
         </div>
-        <AdminActionButton variant="secondary" onClick={() => selected ? openEdit(selected) : openCreate()}>
+        <AdminActionButton variant="secondary" disabled={authorActionsUnavailable} onClick={() => selected ? openEdit(selected) : openCreate()}>
           {selected ? "Upraviť autora" : "Spravovať autorov"}
         </AdminActionButton>
-        <AdminActionButton variant="neutral" onClick={openCreate}>+ Nový autor</AdminActionButton>
+        <AdminActionButton variant="neutral" disabled={authorActionsUnavailable} onClick={openCreate}>+ Nový autor</AdminActionButton>
       </div>
+
+      {loadError && (
+        <div>
+          <p id="article-author-list-error" role="status">{loadError} Uložený autor sa nemení.</p>
+          <AdminActionButton variant="secondary" disabled={loading} onClick={() => void loadAuthors(true)}>
+            Načítať autorov znova
+          </AdminActionButton>
+        </div>
+      )}
 
       {selectedProfileId == null && (
         <div className="admin-field">
@@ -241,7 +236,10 @@ export function AdminEditorialAuthorField({
           <input
             id="article-author-legacy"
             value={legacyAuthor}
-            onChange={(event) => onLegacyAuthorChange(event.target.value)}
+            onChange={(event) => {
+              legacyAuthorWasEdited.current = true;
+              onLegacyAuthorChange(event.target.value);
+            }}
             placeholder="Redakcia Psipedia"
           />
         </div>
