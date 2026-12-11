@@ -18,6 +18,7 @@ import {
   fciMeasurement,
   fciSexMeasurementGroups,
   inspectBreedMeasurement,
+  prepareFciBreedImport,
   publicBreedMeasurement,
   publicBreedMeasurementWithSource,
   publicFciDate,
@@ -1141,4 +1142,43 @@ test("FCI measurement source receipt respects historical values and invalid fall
   const weight=publicBreedMeasurementWithSource("","weight",["22–25","24–28"]);
   assert.equal(weight.value,"22–28 kg");
   assert.equal(weight.source,"fci");
+});
+
+// Issue #1365: the public Labrador profile showed truncated editorial
+// values (weight cut at 100 characters, a "Treba zvážiť" bullet cut at
+// 240 characters). The FCI import must keep the full Notion values.
+const LABRADOR_WEIGHT_1365 =
+  "Orientačne podľa AKC: psy 65–80 lb (29,5–36,3 kg), sučky 55–70 lb (24,9–31,8 kg). FCI štandard hmotnosť neurčuje.";
+const LABRADOR_CONSIDER_1365 =
+  "Pri nedostatku pohybu a podnetov môže byť mladý labrador veľmi náročný na pozornosť. Treba počítať s pĺznutím, mokrou a zablatenou srsťou po práci vo vode a s dôslednou kontrolou hmotnosti. Nie je vhodné predpokladať, že každý labrador bude automaticky pokojný alebo bezproblémový pri deťoch a iných psoch.";
+
+test("FCI import keeps long editorial values from #1365 instead of silently truncating them", () => {
+  assert.equal(LABRADOR_WEIGHT_1365.length, 113);
+  assert.equal(LABRADOR_CONSIDER_1365.length, 306);
+  const record = fciRecord({
+    number: 122,
+    name: "Labradorský retriever",
+    official: "LABRADOR RETRIEVER",
+    group: 8,
+    slug: "labradorsky-retriever",
+  });
+  record.redakcny_profil = {
+    hmotnost: LABRADOR_WEIGHT_1365,
+    na_co_si_dat_pozor: [LABRADOR_CONSIDER_1365],
+  };
+  const result = prepareFciBreedImport([record]);
+  assert.deepEqual(result.errors, [], JSON.stringify(result.errors));
+  assert.equal(result.records.length, 1);
+  assert.equal(result.records[0].profile?.weight, LABRADOR_WEIGHT_1365);
+  assert.deepEqual(result.records[0].profile?.consider, [LABRADOR_CONSIDER_1365]);
+  // Over the 2000-character guard the import must fail loudly instead of
+  // silently slicing the item, same as the admin save path.
+  const tooLong = {
+    ...record,
+    redakcny_profil: { na_co_si_dat_pozor: ["x".repeat(2001)] },
+  };
+  const rejected = prepareFciBreedImport([tooLong]);
+  assert.equal(rejected.records.length, 0);
+  assert.equal(rejected.errors.length, 1);
+  assert.match(rejected.errors[0].message, /presahuje limit 2000 znakov/);
 });

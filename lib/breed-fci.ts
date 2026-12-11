@@ -1,3 +1,5 @@
+import { cleanBreedEditorialList } from "./breed-long-description.ts";
+
 export const FCI_STANDARD_TEXT_KEYS = [
   "status_fci",
   "historicky_suhrn", "celkovy_vzhlad", "dolezite_proporcie", "povaha_temperament",
@@ -267,7 +269,13 @@ function cleanText(value: unknown, max = 30_000) {
 }
 
 function optionalText(row:JsonRecord,key:string,max=8_000){return Object.hasOwn(row,key)?cleanText(row[key],max):undefined;}
-function cleanStringList(value:unknown){if(!Array.isArray(value))return undefined;return value.map((item)=>cleanText(item,300)).filter(Boolean).slice(0,40);}
+/** Editorial lists share the store guard: up to 2000 characters per item,
+ * with an error instead of silent truncation (see #1365). A non-array
+ * value keeps the previous behaviour and stays unset. */
+function cleanEditorialList(value: unknown): string[] | undefined {
+  if (!Array.isArray(value)) return undefined;
+  return cleanBreedEditorialList(value);
+}
 function cleanRating(value:unknown){const rating=Number(value);return Number.isFinite(rating)&&rating>=1&&rating<=5?Math.round(rating):undefined;}
 function cleanEditorialProfile(value:unknown):PreparedBreedProfile|null{
   if(!value||typeof value!=="object"||Array.isArray(value))return null;
@@ -276,7 +284,7 @@ function cleanEditorialProfile(value:unknown):PreparedBreedProfile|null{
     uvod:"intro",prehlad_plemena:"overview",povaha:"character",historia:"history",pohyb_a_denne_potreby:"exercise",vycvik_a_vychova:"training",zdravie_a_starostlivost:"health",kazdodenne_potreby:"needs",srst_a_udrzba:"coatCare",zivot_s_rodinou_a_detmi:"familyLife",vztah_k_inym_psom:"otherDogsLife",zaujimavosti:"curiosities",caste_chyby_majitelov:"commonOwnerMistakes",odporucanie_pohyb:"exerciseTip",odporucanie_vycvik:"trainingTip",zdravotna_poznamka:"healthTip",odporucanie_srst:"coatTip",vyska:"height",hmotnost:"weight",dlzka_zivota:"lifespan",srst:"coat",
   };
   for(const [source,target] of Object.entries(textFields)){const result=optionalText(row,source,target==="intro"?1_200:8_000);if(result!==undefined)(profile as Record<string,unknown>)[target]=result;}
-  for(const [source,target] of [["zdravotne_rizika","healthRisks"],["vhodny_pre","goodFor"],["na_co_si_dat_pozor","consider"]] as const){if(Object.hasOwn(row,source)){const list=cleanStringList(row[source]);if(list)(profile as Record<string,unknown>)[target]=list;}}
+  for(const [source,target] of [["zdravotne_rizika","healthRisks"],["vhodny_pre","goodFor"],["na_co_si_dat_pozor","consider"]] as const){if(Object.hasOwn(row,source)){const list=cleanEditorialList(row[source]);if(list)(profile as Record<string,unknown>)[target]=list;}}
   if(Array.isArray(row.hlavne_vlastnosti))profile.heroTraits=row.hlavne_vlastnosti.map((item)=>{if(!item||typeof item!=="object"||Array.isArray(item))return null;const trait=item as JsonRecord;const label=cleanText(trait.nazov??trait.label,80);const rating=cleanRating(trait.hodnotenie??trait.rating);return label&&rating?{label,rating}:null;}).filter((item):item is {label:string;rating:number}=>Boolean(item)).slice(0,3);
   if(Array.isArray(row.sporty))profile.sports=row.sporty.map((item)=>{if(!item||typeof item!=="object"||Array.isArray(item))return null;const sport=item as JsonRecord;const key=cleanText(sport.kluc??sport.key,80);const label=cleanText(sport.nazov??sport.label,120);const rating=cleanRating(sport.hodnotenie??sport.rating);const note=cleanText(sport.poznamka??sport.note,500);return key&&label&&rating?{key,label,rating,...(note?{note}: {})}:null;}).filter((item):item is {key:string;label:string;rating:number;note?:string}=>Boolean(item)).slice(0,30);
   const ratingSources={energia:"energy",cvicitelnost:"trainability",deti:"children",ine_psy:"otherDogs",byt:"apartment",starostlivost:"grooming",plznutie:"shedding",lovecky_instinkt:"preyDrive"} as const;const ratings:PreparedBreedProfile["ratings"]={};
