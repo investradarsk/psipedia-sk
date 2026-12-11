@@ -4793,7 +4793,16 @@ async function syncOneNotionPage(
       });
       }catch(error){await cleanupImageKeys(bindings.BUCKET,[preparedHero.uploadedKey]);throw error;}
       if (!updated){await cleanupImageKeys(bindings.BUCKET,[preparedHero.uploadedKey]);throw new Error("ARTICLE_PUBLISHED_UPDATE_FAILED");}
-      await upsertMapping(database, page, updated.id, contentHash, now,previousReceipt?.promoIds,topicReceipt,previousReceipt?.agreedEditorial);
+      // A signed property event reads the whole Notion page, but deliberately
+      // does not write its body. If a body edit arrived first in Notion and
+      // its webhook arrives later, the full snapshot must not mark it as an
+      // echo. Keep the prior digest until the signed body write has landed.
+      const acknowledgedHash = articleEditorWritebackEnabled(bindings) &&
+        signedFields && !signedFields.has("blocks") && previousReceipt &&
+        (sourcePayload.intro !== updated.intro ||
+          JSON.stringify(sourcePayload.introRichText ?? null) !== JSON.stringify(updated.introRichText ?? null) ||
+          JSON.stringify(sourcePayload.blocks ?? []) !== JSON.stringify(updated.blocks ?? [])) ? previousReceipt.hash : contentHash;
+      await upsertMapping(database, page, updated.id, acknowledgedHash, now,previousReceipt?.promoIds,topicReceipt,previousReceipt?.agreedEditorial);
       await updateNotionSyncState(bindings, page.id, {
         state: "Synchronizované", articleId: updated.id, syncedAt: now,
       });
