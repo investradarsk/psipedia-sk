@@ -361,7 +361,7 @@ test("ARTICLE-ALIGNMENT-1 keeps the article axis without a progress strip", () =
     styles,
     /\.relatedInner[\s\S]*max-width:\s*calc\(\s*var\(--article-reading-width\) \+ var\(--article-layout-gap\) \+ var\(--article-sidebar-width\)\s*\)/,
   );
-  assert.equal((detail.match(/<ArticleReadTracker\b/g) ?? []).length, 1);
+  assert.equal((detail.match(/<ArticleFeedback\b/g) ?? []).length, 1);
 });
 
 test("mobile article composition hides sidebar and keeps compact readable controls", () => {
@@ -415,8 +415,8 @@ test("end recommendations use three unique items and the requested editorial hea
 });
 
 test("ARTICLE-READING-UX-2 preserves tracker, compact feedback, sticky-header and back-to-top contracts", () => {
-  assert.match(detail, /import \{ ArticleReadTracker \}/);
-  assert.match(detail, /<ArticleReadTracker articleSlug=\{article\.slug\} \/>/);
+  assert.doesNotMatch(detail, /from [^\n]*article-read-tracker/);
+  assert.match(detail, /<ArticleFeedback[^>]+articleSlug=\{article\.slug\} \/>/);
   assert.doesNotMatch(feedbackComponent, /🐾|👍|👎/);
   assert.match(feedbackComponent, />\s*Áno\s*<\/button>/);
   assert.match(feedbackComponent, />\s*Nie\s*<\/button>/);
