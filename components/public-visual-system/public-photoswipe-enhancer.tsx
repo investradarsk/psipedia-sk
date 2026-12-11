@@ -44,7 +44,28 @@ export function enhancePhotoSwipe(gallery: HTMLDivElement): () => void {
             gallery,
             children: "a[data-pswp-gallery-item]",
             pswpModule: () => import("photoswipe"),
-            padding: { top: 24, bottom: 24, left: 16, right: 16 },
+            padding: { top: 56, bottom: 90, left: 16, right: 16 },
+            closeTitle: "Zavrieť",
+            zoomTitle: "Zväčšiť",
+            arrowPrevTitle: "Predchádzajúca fotografia",
+            arrowNextTitle: "Nasledujúca fotografia",
+          });
+          instance.on?.("uiRegister", () => {
+            instance.pswp?.ui?.registerElement({
+              name: "psipedia-caption",
+              order: 9,
+              appendTo: "root",
+              onInit: (element, pswp) => {
+                const update = () => {
+                  const link = pswp.currSlide?.data.element;
+                  const caption = link?.getAttribute("data-pswp-caption") || link?.querySelector("img")?.alt || "";
+                  element.textContent = caption;
+                  element.hidden = !caption;
+                };
+                pswp.on("change", update);
+                update();
+              },
+            });
           });
           instance.init();
           lightbox = instance;
@@ -75,7 +96,7 @@ export function enhancePhotoSwipe(gallery: HTMLDivElement): () => void {
       !anchor ||
       !gallery.contains(anchor) ||
       anchor.hasAttribute("download") ||
-      (anchor.target && anchor.target !== "_self")
+      (anchor.target && anchor.target !== "_self" && anchor.target !== "_blank")
     )
       return;
     const index = Array.from(links()).indexOf(anchor);

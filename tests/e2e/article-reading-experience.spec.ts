@@ -674,17 +674,20 @@ test("ARTICLE-READING-UX-2 manual related stays editorial while automatic relate
   const stimulusPath = "/aktivity/stimulus-control-u-psa";
 
   await page.goto(bikePath, { waitUntil: "domcontentloaded" });
-  const manualRelated = page.locator(".article-block-related");
+  const manualRelated = page.locator(".article-related-photo-card");
   await expect(manualRelated).toHaveCount(1);
-  await expect(manualRelated.getByText("Súvisiaci článok", { exact: true })).toBeVisible();
+  await expect(manualRelated.getByText("Odporúčame prečítať", { exact: true })).toBeVisible();
+  await expect(manualRelated).toHaveAttribute("aria-label", "Súvisiaci článok");
   const manualLink = manualRelated.getByRole("link");
   await expect(manualLink).toHaveCount(1);
   await expect(manualLink).toHaveAttribute("href", stimulusPath);
   for (const width of [1440, 390]) {
     await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
-    await expect(manualRelated).toHaveCSS("background-color", "rgb(232, 242, 235)");
-    await expect(manualRelated).toHaveCSS("border-inline-start-width", "4px");
-    await expect(manualLink.locator("strong")).toHaveCSS("text-decoration-line", "underline");
+    await expect(manualRelated).toHaveCSS("border-inline-start-width", "1px");
+    await expect(manualRelated).toHaveCSS("border-top-left-radius", "14px");
+    await page.mouse.move(0, 0);
+    await expect(manualLink.locator("strong")).toHaveCSS("text-decoration-line", "none");
+    await expect(manualLink.getByText("Prečítať článok", { exact: false })).toBeVisible();
     await expect(manualLink.locator("small")).toHaveCSS("text-decoration-line", "none");
     expect((await manualLink.boundingBox())!.height).toBeGreaterThanOrEqual(44);
     const overflow = await page.evaluate(() =>
@@ -696,10 +699,10 @@ test("ARTICLE-READING-UX-2 manual related stays editorial while automatic relate
     await manualLink.focus();
     await expect(manualLink).toBeFocused();
     await expect(manualLink).toHaveCSS("outline-style", "solid");
-    await expect(manualLink).toHaveCSS("outline-width", "2px");
+    await expect(manualLink).toHaveCSS("outline-width", "3px");
   }
   await page.setViewportSize({ width: 1440, height: 900 });
-  await expect(page.locator('aside[aria-label="Súvisiaci článok"]')).toHaveCount(0);
+  await expect(page.locator('aside[aria-label="Súvisiaci článok"]')).toHaveCount(1);
   await expect(page.getByText("E2E nepublikovaný related kandidát", { exact: true })).toHaveCount(0);
 
   const endLinks = page.locator(".related-section [data-article-list-item]");
@@ -708,13 +711,13 @@ test("ARTICLE-READING-UX-2 manual related stays editorial while automatic relate
   await expect(page.locator("[data-article-discovery-sidebar] [data-popularity-window] li")).toHaveCount(5);
 
   const recommendationHrefs = await page
-    .locator('.article-block-related a, .related-section [data-article-list-item]')
+    .locator('.article-related-photo-card a, .related-section [data-article-list-item]')
     .evaluateAll((links) => links.map((link) => link.getAttribute("href")).filter((href): href is string => Boolean(href)));
   expect(recommendationHrefs).not.toContain(bikePath);
   expect(new Set(recommendationHrefs).size, "Duplicate recommendation hrefs: " + JSON.stringify(recommendationHrefs)).toBe(recommendationHrefs.length);
 
   await page.goto(stimulusPath, { waitUntil: "domcontentloaded" });
-  await expect(page.locator(".article-block-related")).toHaveCount(0);
+  await expect(page.locator(".article-related-photo-card")).toHaveCount(0);
   await expect(page.locator('aside[aria-label="Súvisiaci článok"]')).toHaveCount(0);
   await expect(page.locator('.related-section [data-article-list-item][href="' + bikePath + '"]')).toHaveCount(1);
   await expect(page.getByText("E2E nepublikovaný related kandidát", { exact: true })).toHaveCount(0);
