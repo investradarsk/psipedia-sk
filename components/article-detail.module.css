@@ -465,7 +465,7 @@
   margin-top: 0;
 }
 
-.readingShell :global(.article-blocks a:not(.article-related-photo-card > a)),
+.readingShell :global(.article-blocks a),
 .readingShell :global(.article-disclaimer a) {
   color: var(--forest);
   overflow-wrap: anywhere;
