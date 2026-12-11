@@ -685,8 +685,10 @@ test("ARTICLE-READING-UX-2 manual related stays editorial while automatic relate
   await expect(manualLink).toHaveAttribute("href", stimulusPath);
   for (const width of [1440, 390]) {
     await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
-    await expect(manualRelated).toHaveCSS("border-inline-start-width", "1px");
-    await expect(manualRelated).toHaveCSS("border-top-left-radius", "14px");
+    await expect(manualRelated).toHaveCSS("border-inline-start-width", "4px");
+    await expect(manualRelated).toHaveCSS("border-inline-start-color", "rgb(180, 73, 57)");
+    await expect(manualRelated).toHaveCSS("background-color", "rgb(247, 242, 233)");
+    await expect(manualRelated.locator(".article-related-photo-card-action")).toHaveCSS("background-color", "rgb(23, 77, 58)");
     await page.mouse.move(0, 0);
     await expect(manualLink).toHaveCSS("text-decoration-line", "none");
     await expect(manualLink.locator("strong")).toHaveCSS("text-decoration-line", "none");
@@ -697,6 +699,9 @@ test("ARTICLE-READING-UX-2 manual related stays editorial while automatic relate
     await expect(manualLink.getByText("Prečítať článok", { exact: false })).toBeVisible();
     const thumbnail = manualRelated.locator(".article-related-photo-card-image");
     await expect(thumbnail).toBeVisible();
+    await expect(thumbnail).toHaveCSS("object-fit", "contain");
+    await expect(thumbnail).toHaveCSS("aspect-ratio", "auto");
+    await expect(thumbnail).toHaveCSS("max-height", width === 390 ? "120px" : "144px");
     await expect(thumbnail).toHaveAttribute("src", "/images/trening-pri-nohe.webp");
     await expect(manualLink).toHaveCSS("display", "flex");
     const photoBox = (await thumbnail.boundingBox())!;
