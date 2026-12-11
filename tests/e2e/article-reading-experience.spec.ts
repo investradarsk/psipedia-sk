@@ -676,7 +676,9 @@ test("ARTICLE-READING-UX-2 manual related stays editorial while automatic relate
   await page.goto(bikePath, { waitUntil: "domcontentloaded" });
   const manualRelated = page.locator(".article-related-photo-card");
   await expect(manualRelated).toHaveCount(1);
-  await expect(manualRelated.getByText("Odporúčame prečítať", { exact: true })).toBeVisible();
+  await expect(manualRelated.getByText("Odporúčame prečítať", { exact: true })).toHaveCount(0);
+  await expect(manualRelated.locator("small")).toHaveCount(0);
+  await expect(manualRelated.locator("strong")).toHaveText("Stimulus control: kedy pes povel naozaj ovláda");
   await expect(manualRelated).toHaveAttribute("aria-label", "Súvisiaci článok");
   const manualLink = manualRelated.getByRole("link");
   await expect(manualLink).toHaveCount(1);
@@ -693,7 +695,16 @@ test("ARTICLE-READING-UX-2 manual related stays editorial while automatic relate
     await expect(manualLink.locator("strong")).toHaveCSS("text-decoration-line", "none");
     await page.mouse.move(0, 0);
     await expect(manualLink.getByText("Prečítať článok", { exact: false })).toBeVisible();
-    await expect(manualLink.locator("small")).toHaveCSS("text-decoration-line", "none");
+    const thumbnail = manualRelated.locator(".article-related-photo-card-image");
+    await expect(thumbnail).toBeVisible();
+    await expect(thumbnail).toHaveAttribute("src", "/images/trening-pri-nohe.webp");
+    await expect(manualLink).toHaveCSS("display", "flex");
+    const photoBox = (await thumbnail.boundingBox())!;
+    const titleBox = (await manualLink.locator("strong").boundingBox())!;
+    const cardBox = (await manualRelated.boundingBox())!;
+    expect(photoBox.x + photoBox.width).toBeLessThanOrEqual(titleBox.x);
+    expect(photoBox.width).toBeLessThanOrEqual(width === 390 ? 108 : 144);
+    if (width === 390) expect(cardBox.height).toBeLessThanOrEqual(200);
     expect((await manualLink.boundingBox())!.height).toBeGreaterThanOrEqual(44);
     const overflow = await page.evaluate(() =>
       document.documentElement.scrollWidth - document.documentElement.clientWidth,
