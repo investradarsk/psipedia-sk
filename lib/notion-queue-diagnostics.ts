@@ -1,7 +1,7 @@
 type QueueState = "PENDING" | "PROCESSING" | "REVIEW";
 type Mapping = {agenda:string;entity_id:number};
 export type NotionQueueIssue = {
-  source:"webhook"|"article"; agenda:string|null; entityId:number|null;
+  source:"webhook"|"article"|"profile"; agenda:string|null; entityId:number|null;
   editorHref:string|null; mappingState:"UNIQUE"|"MISSING"|"AMBIGUOUS"|"UNKNOWN"; state:QueueState; reason:string; attempts:number|null;
   updatedAt:string|null; nextAttemptAt:string|null;
 };
@@ -17,9 +17,20 @@ const safeCode=(s:unknown)=>typeof s==="string"&&/^[A-Z][A-Z0-9_]{1,100}$/.test(
 const safeId=(n:unknown):n is number=>typeof n==="number"&&Number.isSafeInteger(n)&&n>0;
 const count=(n:unknown)=>{if(typeof n!=="number"||!Number.isSafeInteger(n)||n<0)throw Error("INVALID_COUNT");return n;};
 const editors=(agenda:string,id:number)=>agenda==="articles"?"/admin/clanky/"+id:null;
-const mappingSpecs=[
-  ["articles","article_notion_sync","article_id","notion_page_id"],
+const mappingSpecs = [
+  ["article_notion_sync", "SELECT 'articles' AS agenda, article_id AS entity_id, notion_page_id AS page_id FROM article_notion_sync"],
+  ["notion_profile_v4_identity_links", "SELECT agenda, profile_id AS entity_id, notion_page_id AS page_id FROM notion_profile_v4_identity_links"],
 ] as const;
+
+function outboundProfile(key: string): Mapping | null {
+  const match = /^v4-admin:(directory|breeds|events|adoptions|lost-found|organizations|other-help|eshops):([1-9][0-9]*)$/.exec(key);
+  if (!match || !safeId(Number(match[2]))) return null;
+  return { agenda: match[1], entity_id: Number(match[2]) };
+}
+
+function pageKey(value: string) {
+  return value.replace(/^v4-publication:/, "").replaceAll("-", "").toLowerCase();
+}
 
 /** No remote calls, raw values, payloads or Notion IDs leave this function.
  * Each evidence source fails independently rather than implying a zero queue.
@@ -33,9 +44,7 @@ export async function readNotionQueueDiagnostics(db:D1Database,now=Date.now()):P
     const tables=await db.prepare("SELECT name FROM sqlite_master WHERE type='table'").all<{name:string}>();
     if(!tables.success)throw Error("SCHEMA_UNAVAILABLE");
     const names=new Set(tables.results.map(row=>row.name));
-    const pieces=mappingSpecs.filter(([,table])=>names.has(table)).map(([agenda,table,id,page])=>
-      "SELECT '"+agenda+"' AS agenda,"+id+" AS entity_id,"+page+" AS page_id FROM "+table);
-    // Only article mappings provide numeric Admin editor IDs; other inbox sources remain unknown.
+    const pieces = mappingSpecs.filter(([table]) => names.has(table)).map(([, query]) => query);
     mappingPieces=pieces;
     if(pieces.length){mappingSql=pieces.join(" UNION ALL ");result.mappingAvailable=pieces.length===mappingSpecs.length;}
   }catch{/* counts can still be available */}
@@ -51,12 +60,15 @@ export async function readNotionQueueDiagnostics(db:D1Database,now=Date.now()):P
     const totals={pending:count(counts.pending),processing:count(counts.processing),review:count(counts.review),deleted:count(counts.deleted),expired:count(counts.expired),exhausted:count(counts.exhausted)};
     const rows=await db.prepare("SELECT page_id,event_type,status,attempts,updated_at,next_attempt_at,lease_until,outcome,last_error_code "+
       "FROM notion_webhook_inbox WHERE status IN ('PENDING','PROCESSING','REVIEW') "+
-      "ORDER BY CASE WHEN status='REVIEW' AND (event_type='page.deleted' OR last_error_code='NOTION_REMOTE_DELETED') THEN 0 WHEN status='REVIEW' THEN 1 ELSE 2 END,updated_at DESC LIMIT 51")
+      "ORDER BY CASE WHEN status='PROCESSING' AND lease_until<=? THEN 0 " +
+      "WHEN status='PENDING' THEN 1 WHEN status='PROCESSING' THEN 2 " +
+      "WHEN event_type='page.deleted' OR last_error_code='NOTION_REMOTE_DELETED' THEN 3 " +
+      "ELSE 4 END, updated_at DESC, event_key LIMIT 51").bind(seconds)
       .all<{page_id:string;event_type:string;status:QueueState;attempts:number;updated_at:number;next_attempt_at:number;lease_until:number|null;outcome:string|null;last_error_code:string|null}>();
     if(!rows.success)throw Error("INBOX_UNAVAILABLE");
     const visible=rows.results.slice(0,50);
     // One bounded mapping query for all visible rows; never return remote IDs.
-    const ids=[...new Set(visible.map(row=>row.page_id.replaceAll("-","").toLowerCase()))];
+    const ids=[...new Set(visible.map(row=>pageKey(row.page_id)))];
     const byPage=new Map<string,Mapping[]>();
     if(mappingSql&&ids.length){
       try{
@@ -84,14 +96,17 @@ export async function readNotionQueueDiagnostics(db:D1Database,now=Date.now()):P
       }
     }
     for(const row of visible){
-      const mapped=byPage.get(row.page_id.replaceAll("-","").toLowerCase())??[];
+      const profile = outboundProfile(row.page_id);
+      const mapped = profile ? [profile] : byPage.get(pageKey(row.page_id)) ?? [];
       const m=mapped.length===1&&safeId(mapped[0].entity_id)?mapped[0]:null;
-      const mappingState=mapped.length>1?"AMBIGUOUS":!result.mappingAvailable?"UNKNOWN":m?"UNIQUE":"UNKNOWN";
+      // A queued Admin job identifies a local record, not a confirmed Notion pairing.
+      const mappingState = mapped.length > 1 ? "AMBIGUOUS" :
+        !profile && result.mappingAvailable && m ? "UNIQUE" : "UNKNOWN";
       const deleted=row.status==="REVIEW"&&(row.outcome==="remote-deleted"||row.event_type==="page.deleted"&&row.outcome==="review-required");
       const reason=deleted?"NOTION_REMOTE_DELETED":row.status==="PROCESSING"&&row.lease_until!==null&&row.lease_until<=seconds?"LEASE_EXPIRED":
         row.status==="REVIEW"&&row.attempts>=12&&["DISPATCH_FAILED","RECONCILIATION_DEFERRED","NOTION_SYNC_DISABLED","NOTION_SYNC_NOT_CONFIGURED"].includes(row.last_error_code??"")?"RETRY_EXHAUSTED":
         row.last_error_code?safeCode(row.last_error_code):row.status==="PENDING"?"AWAITING_CONFIRMATION":row.status==="PROCESSING"?"PROCESSING":"NEEDS_REVIEW";
-      result.issues.push({source:"webhook",agenda:m?.agenda??null,entityId:m?.entity_id??null,editorHref:m?editors(m.agenda,m.entity_id):null,mappingState,
+      result.issues.push({source:profile ? "profile" : "webhook",agenda:m?.agenda === "other-help" ? "help-cases" : m?.agenda??null,entityId:m?.entity_id??null,editorHref:m?editors(m.agenda,m.entity_id):null,mappingState,
         state:row.status,reason,attempts:safeId(row.attempts)||row.attempts===0?row.attempts:null,updatedAt:iso(row.updated_at),nextAttemptAt:row.status==="PENDING"?iso(row.next_attempt_at):null});
     }
     result.inbox=totals;
