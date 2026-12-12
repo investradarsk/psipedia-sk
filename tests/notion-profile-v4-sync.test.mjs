@@ -268,6 +268,7 @@ test('verified Directory choice receipt applies its current value without restor
  const stale={...page,properties:{...page.properties,choice:prop(touched,'yes')}};
  const rows={directory_profiles:[{id:14,category:'veterinari'}],service_profile_option_choices:[]};
  const writes=[];
+ let persist = true;
  const db={prepare(sql){return {all:async()=>({results:[]}),bind:id=>({sql,id})};},batch:async statements=>
   statements.map(({sql,id})=>({results:rows[/FROM "([^"]+)"/.exec(sql)[1]]?.filter(r=>(r.id??r.profile_id)===id)??[]}))};
  const runtime=createV4Runtime({db,catalog,mapping,snapshot,defaultHelpActionLabel:()=>'',loadDefinitions:async()=>
@@ -279,6 +280,7 @@ test('verified Directory choice receipt applies its current value without restor
   writeAdminFields:async(agenda,id,updates)=>{
    assert.equal(agenda,'directory');assert.equal(id,14);
    writes.push(updates.map(x=>[x.mapping.adminFieldId,x.value]));
+   if (!persist) return;
    for(const {mapping,value} of updates){
     const optionId=mapping.field.optionId;
     rows.service_profile_option_choices=rows.service_profile_option_choices.filter(r=>r.option_id!==optionId);
@@ -301,6 +303,12 @@ test('verified Directory choice receipt applies its current value without restor
  // before writing, so this intentionally incomplete fixture must fail.
  await assert.rejects(runtime.pullNotion(stale,event),/V4_PROPERTY_MISSING:directory\./);
  assert.equal(writes.length,3);
+ persist = false;
+ page.properties.choice = prop(touched, "yes");
+ await assert.rejects(
+   runtime.pullNotion(stale, event, undefined, [touched.notionPropertyId]),
+   { message: "V4_ADMIN_VALUE_NOT_CONFIRMED:" + touched.adminFieldId },
+ );
 });
 
 test('inbound readback rejects a silent writer no-op, then confirms the actual persisted change',async()=>{
@@ -340,4 +348,54 @@ test("valid event times repair malformed destination text in either direction", 
     assert.equal(f.admin[id], "06:00");
     assert.equal((await f.pull()).written, 0);
   }
+});
+
+test("a gallery-only receipt verifies the persisted URLs and an explicit clear", async () => {
+  const source = snapshot.agendas.find((a) => a.agenda === "breeds");
+  const gallery = field("breeds.gallery");
+  const urls = ["https://psipedia.sk/media/breeds/test.jpg"];
+  const row = { id: 14, gallery_json: "[]" };
+  const page = {
+    id: "00000000-0000-0000-0000-000000000033",
+    parent: { type: "data_source_id", data_source_id: source.dataSourceId },
+    properties: {
+      identity: { id: source.identityPropertyId, type: "rich_text", rich_text: [{ plain_text: "14" }] },
+      gallery: { id: gallery.notionPropertyId, type: "rich_text", ...encodeNotion(gallery, urls) },
+    },
+  };
+  let persist = false;
+  const runtime = createV4Runtime({
+    catalog,
+    mapping,
+    snapshot,
+    db: {
+      prepare: (sql) => ({ bind: () => sql }),
+      batch: async (statements) =>
+        statements.map((sql) => ({ results: sql.includes('"managed_breeds"') ? [row] : [] })),
+    },
+    request: async () => ({ results: [page], has_more: false }),
+    writeAdminFields: async (agenda, id, updates) => {
+      assert.equal(agenda, "breeds");
+      assert.equal(id, row.id);
+      assert.deepEqual(updates.map((u) => u.mapping.adminFieldId), ["breeds.gallery"]);
+      if (persist) row.gallery_json = JSON.stringify(updates[0].value);
+    },
+  });
+  const pull = () =>
+    runtime.pullNotion(page, {
+      type: "page.properties_updated",
+      completeProperties: true,
+      data: { updated_properties: [gallery.notionPropertyId] },
+    });
+  await assert.rejects(pull(), /V4_ADMIN_VALUE_NOT_CONFIRMED:breeds.gallery/);
+  persist = true;
+  assert.deepEqual(await pull(), { written: 1 });
+  assert.deepEqual(JSON.parse(row.gallery_json), urls);
+  Object.assign(page.properties.gallery, encodeNotion(gallery, []));
+  persist = false;
+  await assert.rejects(pull(), /V4_ADMIN_VALUE_NOT_CONFIRMED:breeds.gallery/);
+  persist = true;
+  assert.deepEqual(await pull(), { written: 1 });
+  assert.equal(row.gallery_json, "[]");
+  assert.deepEqual(await pull(), { written: 0 });
 });
