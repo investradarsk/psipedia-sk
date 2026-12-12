@@ -13,7 +13,6 @@ import { hasCompletePublicPhotoCredit } from "@/lib/public-editorial-guard";
 import { AUTOMATIC_ARTICLE_PROMO_ANCHOR } from "@/lib/visual-library-anchors";
 import { EditorialRichText } from "@/components/editorial-rich-text";
 import { ArticleFeedback } from "@/components/article-feedback";
-import { ArticleReadTracker } from "@/components/article-read-tracker";
 import { ArticlePopularitySidebar } from "@/components/article-popularity-sidebar";
 import { ArticlePromo } from "@/components/article-promo";
 import { ArticleContinuation } from "@/components/article-continuation";
@@ -252,7 +251,6 @@ export function ArticleDetail({
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: serializeJsonLd(schema) }}
       />
-      <ArticleReadTracker articleSlug={article.slug} />
       <div className={`${styles.articleLayout} shell`} data-article-layout>
         <div className={styles.articleMainColumn}>
           <PublicPhotoSwipeEnhancer>
@@ -418,7 +416,7 @@ export function ArticleDetail({
               <div className={styles.endActions} id="zdielat-clanok">
                 <ShareButton title={article.title} label={shareLabel} url={canonical} />
               </div>
-              <ArticleFeedback articlePath={articleHref(article)} articleTitle={article.title} />
+              <ArticleFeedback articlePath={articleHref(article)} articleTitle={article.title} articleSlug={article.slug} />
             </article>
           </div>
           </PublicPhotoSwipeEnhancer>

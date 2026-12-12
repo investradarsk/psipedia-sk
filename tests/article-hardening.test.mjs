@@ -116,7 +116,7 @@ test("popularity toggle stays client-local and the qualified-read tracker has ex
   assert.match(popularitySidebar, /aria-selected=\{selected\}/);
   assert.match(popularitySidebar, /ArrowLeft/);
   assert.match(popularitySidebar, /ArrowRight/);
-  assert.equal((detail.match(/<ArticleReadTracker\b/g) ?? []).length, 1);
+  assert.equal((detail.match(/<ArticleFeedback\b/g) ?? []).length, 1);
 });
 
 test("Notion preservation keeps promo order while article updates without topicIds keep manual topics", () => {

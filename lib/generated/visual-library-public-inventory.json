@@ -352,6 +352,10 @@
       "coverage": "page-composite"
     },
     {
+      "path": "components/home-portal-search-static.tsx",
+      "coverage": "page-composite"
+    },
+    {
       "path": "components/home-portal-search.tsx",
       "coverage": "live-preview"
     },
