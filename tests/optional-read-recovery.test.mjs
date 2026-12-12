@@ -1,10 +1,19 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  observePendingRead,
   settleOptionalRead,
   matchOptionalPublicCache,
   putOptionalPublicCache,
 } from "../lib/optional-read-recovery.ts";
+
+test("an early rejection stays handled until a later consumer receives the original error", async () => {
+  const failure = new Error("read failed before the hero resolved");
+  const read = Promise.reject(failure);
+  observePendingRead(read);
+  await new Promise((resolve) => setImmediate(resolve));
+  await assert.rejects(read, (error) => error === failure);
+});
 
 test("optional read preserves real results and empty results", async () => {
   const rows = [{ id: 1 }];

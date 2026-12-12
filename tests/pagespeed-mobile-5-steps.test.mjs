@@ -20,11 +20,12 @@ test("homepage reserves visible layout while editorial sections stream", () => {
 test("homepage still overlaps hero and below-fold data reads", () => {
   const page = read("app/page.tsx");
   const layout = read("app/layout.tsx");
-  assert.match(page, /const heroPromise = getSectionHeroVisual\("home\.hero"\)/);
-  assert.match(page, /const contentPromise = loadHomepageContent\(\)/);
+  assert.match(page, /const heroPromise = retryTransientPublicRead\(\(\) => getSectionHeroVisual\("home\.hero"\)\)/);
+  assert.match(page, /const contentPromise = loadHomepageContent\(\);\s*observePendingRead\(contentPromise\);/);
+  assert.match(layout, /const navigationPromise = getNavigationItems\(\);\s*observePendingRead\(navigationPromise\);/);
   assert.match(page, /const homeHero = await heroPromise/);
   assert.match(page, /<UnifiedSectionHero/);
-  assert.match(layout, /\{children\}\s*<SiteFooter \/>/);
+  assert.match(layout, /\{children\}\s*<SitewideAffiliateBanner \/>\s*<SiteFooter \/>/);
 });
 
 test("large breed-specific CSS is route scoped, preserving public global guards", () => {
