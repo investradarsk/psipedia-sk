@@ -2,6 +2,15 @@ import { logStability, stabilityDuration, type StabilityStage } from "./stabilit
 import { isTransientPublicReadError } from "./public-read-retry.ts";
 
 /**
+ * A parallel read can reject before the renderer reaches its await, or the
+ * render can stop early. Observe it now, keeping the original promise for
+ * the consumer so failures still reach the normal error boundary.
+ */
+export function observePendingRead(read: Promise<unknown>): void {
+  void read.catch(() => undefined);
+}
+
+/**
  * Only for optional presentation reads: known transient failures may degrade
  * an independent component. Unknown, auth and framework errors remain visible.
  * Never use an empty fallback for an essential listing or account permission.
