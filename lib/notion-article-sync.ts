@@ -114,6 +114,7 @@ export type NotionArticleSyncSummary = {
   unchanged: number;
   failed: number;
   reviewRequired?: number;
+  targetGuarded?: boolean;
 };
 
 const SYNC_ACTOR = "notion-sync@psipedia.sk";
@@ -4962,7 +4963,12 @@ export async function runNotionArticleSyncSweep(args: {
     : null;
   for (const page of pages) {
     if (summary.created + summary.updated >= MAX_EDITORIAL_UPDATES_PER_SWEEP) break;
-    if (await notionPageMustSkipInboundSync(args.database,page.id)) {summary.unchanged += 1;continue;}
+    if (await notionPageMustSkipInboundSync(args.database, page.id)) {
+      // Only a verified target can distinguish a lifecycle hold from an empty scan.
+      if (args.targetPageId === page.id) summary.targetGuarded = true;
+      summary.unchanged += 1;
+      continue;
+    }
     summary.scanned += 1;
     try {
       if (pilot && page.id.replaceAll("-", "").toLowerCase() === pilot.notionPageId) {
@@ -5023,22 +5029,32 @@ export async function runNotionArticleSyncSweep(args: {
       else summary[result] += 1;
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
-      if(message.startsWith("ARTICLE_DUPLICATE_REVIEW_REQUIRED:")){
-        summary.reviewRequired=(summary.reviewRequired??0)+1;
-        if(selectProperty(page,"Sync stav")!=="Chyba"||richTextProperty(page,"Sync chyba")!==message)
-          await updateNotionSyncState(args.bindings,page.id,{state:"Chyba",error:message}).catch(()=>undefined);
-        continue;
+      const requiresReview =
+        message.startsWith("ARTICLE_DUPLICATE_REVIEW_REQUIRED:") ||
+        message === "ARTICLE_IDENTITY_REVIEW_REQUIRED" ||
+        message.startsWith("ARTICLE_IDENTITY_REVIEW_REQUIRED:") ||
+        message === "ARTICLE_MAPPING_REVIEW_REQUIRED" ||
+        message === "ARTICLE_LEGACY_READY_IDENTITY_REVIEW_REQUIRED" ||
+        message === "ARTICLE_LEGACY_READY_CONTENT_REVIEW_REQUIRED";
+      if (requiresReview) {
+        summary.reviewRequired = (summary.reviewRequired ?? 0) + 1;
+      } else {
+        summary.failed += 1;
       }
-      summary.failed += 1;
       // The content-writeback outbox is authoritative while unfinished.
       // Do not overwrite its Notion status with an import-sweep error.
       if (message === "NOTION_EDITORIAL_WRITEBACK_PENDING") continue;
       if(args.bindings.NOTION_PROFILE_AUTHORITY_MODE==="validated-text"&&message==="NOTION_ARTICLE_TARGET_UNSAFE")continue;
-      console.error(JSON.stringify({
-        event: "notion_article_sync_failed",
-        notionPageId: page.id,
-        error: message,
-      }));
+      if (!requiresReview) {
+        console.error(JSON.stringify({
+          event: "notion_article_sync_failed",
+          notionPageId: page.id,
+          error: message,
+        }));
+      }
+      // A repeated diagnostic PATCH changes last_edited_time and emits another webhook.
+      if (selectProperty(page, "Sync stav") === "Chyba" &&
+          richTextProperty(page, "Sync chyba") === message.slice(0, 1900)) continue;
       try {
         await updateNotionSyncState(args.bindings, page.id, {
           state: "Chyba",
