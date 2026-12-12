@@ -34,6 +34,18 @@ test("placeholder detector catches obvious production garbage without rejecting 
   assert.equal(isSuspiciousNumericText("45 cm"), false);
 });
 
+test("both historic Banska Bystrica slugs resolve directly to the current article", async () => {
+  const { legacyArticleRedirectPath } = await importTs("lib/legacy-public-redirects.ts");
+  const current = "banska-bystrica-pravidla-pre-psov-bez-vodzky";
+  for (const slug of [
+    "banska-bystrica-nove-pravidla-psy-vencoviska",
+    "banska-bystrica-riesi-nove-pravidla-pre-psov-majitelia-sa-py",
+  ]) {
+    assert.equal(legacyArticleRedirectPath(slug), `/novinky/${current}`);
+  }
+  assert.equal(legacyArticleRedirectPath(current), null);
+});
+
 test("legacy malformed article slugs have permanent redirect aliases and cleanup migration", async () => {
   const redirects = await fs.readFile(new URL("../lib/legacy-public-redirects.ts", import.meta.url), "utf8");
   const migration = await fs.readFile(new URL("../drizzle/0058_public_integrity_cleanup.sql", import.meta.url), "utf8");
