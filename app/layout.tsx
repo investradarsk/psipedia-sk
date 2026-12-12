@@ -12,6 +12,7 @@ import { StructuredData } from "@/components/structured-data";
 import { LazyBackToTop } from "@/components/lazy-back-to-top";
 import { isValidGooglePublisherClientId } from "@/lib/monetization";
 import { getNavigationItems } from "@/lib/navigation-store";
+import { observePendingRead } from "@/lib/optional-read-recovery";
 import { portalSections } from "@/lib/portal";
 import { buildPublicHeaderNavigation } from "@/lib/public-header-navigation";
 import { getPublicPartnerSession } from "@/lib/public-partner-session";
@@ -82,6 +83,7 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
   // Navigation is D1-backed while an optional partner session may require its
   // own lookup. Start both independently instead of adding their latencies.
   const navigationPromise = getNavigationItems();
+  observePendingRead(navigationPromise);
   const jar = await cookies();
   const partnerToken = jar.get(PARTNER_SESSION_COOKIE)?.value;
   const [navigationRows, partnerSession] = await Promise.all([

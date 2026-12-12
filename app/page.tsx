@@ -1,4 +1,4 @@
-import { settleOptionalRead } from "@/lib/optional-read-recovery";
+import { observePendingRead, settleOptionalRead } from "@/lib/optional-read-recovery";
 import { retryTransientPublicRead } from "@/lib/public-read-retry";
 import { breedProfileHref } from "@/lib/breed-canonical";
 import { PublicEmptyState } from "@/components/public-visual-system/public-result-states";
@@ -453,6 +453,7 @@ export default async function Home() {
   // Launch the hero first, but overlap it with the six slower content reads.
   const heroPromise = retryTransientPublicRead(() => getSectionHeroVisual("home.hero"));
   const contentPromise = loadHomepageContent();
+  observePendingRead(contentPromise);
   const homeHero = await heroPromise;
 
   return (
