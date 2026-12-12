@@ -15,6 +15,10 @@ export const legacyArticleSlugRedirects = {
     section: "novinky",
     slug: "viac-chronickych-ochoreni-moze-skratit-zivot-psa",
   },
+  "banska-bystrica-nove-pravidla-psy-vencoviska": {
+    section: "novinky",
+    slug: "banska-bystrica-pravidla-pre-psov-bez-vodzky",
+  },
   "banska-bystrica-riesi-nove-pravidla-pre-psov-majitelia-sa-py": {
     section: "novinky",
     slug: "banska-bystrica-pravidla-pre-psov-bez-vodzky",
