@@ -222,6 +222,16 @@ test("sitemap QA rejects duplicates, parameters, internal paths and redirect sou
   );
 });
 
+test("JLDog Brezno keeps only the published club URL in the sitemap", () => {
+  const legacy = "kynologicky-klub-jldog-brezno";
+  const current = "kynologicky-klub-jldog-brezno-216";
+  const page = fs.readFileSync("app/adresar/[category]/[slug]/page.tsx", "utf8");
+  assert.ok(page.includes(`"kynologicke-kluby/${legacy}": "${current}"`));
+  const base = "https://psipedia.sk/adresar/kynologicke-kluby/";
+  assert.throws(() => assertValidSitemap([{ url: base + legacy }]), /sitemap-redirect-source/);
+  assert.doesNotThrow(() => assertValidSitemap([{ url: base + current }]));
+});
+
 test("redirect-source ownership wins over implicit self-canonical sitemap eligibility", () => {
   const altheaPath = "/adresar/veterinari/veterinarna-poliklinka-althea";
   assert.equal(isSelfCanonical(undefined, altheaPath), true);
