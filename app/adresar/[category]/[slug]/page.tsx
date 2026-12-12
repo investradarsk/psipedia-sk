@@ -47,6 +47,7 @@ function scalar(value: string | string[] | undefined) {
 }
 
 const LEGACY_DIRECTORY_SLUGS: Record<string, string> = {
+  "kynologicke-kluby/kynologicky-klub-jldog-brezno": "kynologicky-klub-jldog-brezno-216",
   "veterinari/veterinarna-poliklinka-althea": "veterinarna-poliklinika-althea",
 };
 
