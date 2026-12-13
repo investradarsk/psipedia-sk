@@ -212,6 +212,21 @@ test("a related article is a compact photo card with an accessible text link", (
   assert.match(globalStyles, /\.article-related-photo-card > a:focus-visible\s*\{[^}]*outline:\s*3px solid/);
   assert.match(styles, /\.article-related-photo-card > a:hover\)\s*\{[^}]*text-decoration:\s*none/);
 });
+test("in-body image zoom links stay free of prose underline styles", () => {
+  assert.match(
+    styles,
+    /\.readingShell :global\(\.article-blocks a\[data-pswp-gallery-item\]\)[^{]*\{[^}]*text-decoration:\s*none;/s,
+  );
+  assert.match(
+    styles,
+    /\.readingShell :global\(\.article-blocks a\[data-pswp-gallery-item\]:hover\)\s*\{[^}]*text-decoration:\s*none;/s,
+  );
+  // Inline editorial links keep their underline; the override must stay scoped to zoom links.
+  assert.match(
+    styles,
+    /\.readingShell :global\(\.article-blocks a\),\s*\.readingShell :global\(\.article-disclaimer a\) \{[^}]*text-decoration:\s*underline;/s,
+  );
+});
 test("article header follows compact editorial hierarchy and aligns with the reading grid", () => {
   const kicker = indexOfOrFail(detail, "className={styles.kicker}", "category kicker is missing");
   const title = indexOfOrFail(detail, "<h1>{article.title}</h1>", "headline is missing");
@@ -361,7 +376,7 @@ test("ARTICLE-ALIGNMENT-1 keeps the article axis without a progress strip", () =
     styles,
     /\.relatedInner[\s\S]*max-width:\s*calc\(\s*var\(--article-reading-width\) \+ var\(--article-layout-gap\) \+ var\(--article-sidebar-width\)\s*\)/,
   );
-  assert.equal((detail.match(/<ArticleReadTracker\b/g) ?? []).length, 1);
+  assert.equal((detail.match(/<ArticleFeedback\b/g) ?? []).length, 1);
 });
 
 test("mobile article composition hides sidebar and keeps compact readable controls", () => {
@@ -415,8 +430,8 @@ test("end recommendations use three unique items and the requested editorial hea
 });
 
 test("ARTICLE-READING-UX-2 preserves tracker, compact feedback, sticky-header and back-to-top contracts", () => {
-  assert.match(detail, /import \{ ArticleReadTracker \}/);
-  assert.match(detail, /<ArticleReadTracker articleSlug=\{article\.slug\} \/>/);
+  assert.doesNotMatch(detail, /from [^\n]*article-read-tracker/);
+  assert.match(detail, /<ArticleFeedback[^>]+articleSlug=\{article\.slug\} \/>/);
   assert.doesNotMatch(feedbackComponent, /🐾|👍|👎/);
   assert.match(feedbackComponent, />\s*Áno\s*<\/button>/);
   assert.match(feedbackComponent, />\s*Nie\s*<\/button>/);
