@@ -66,7 +66,7 @@ export function AdminEventEditor({ event, initialInternalNotes = "", initialRevi
   const [endTime, setEndTime] = useState(event?.endTime ?? "");
   const [venue, setVenue] = useState(event?.venue ?? "");
   const [city, setCity] = useState(event?.city ?? "");
-  const [region, setRegion] = useState<SlovakRegion>(event?.region ?? "Nitriansky kraj");
+  const [region, setRegion] = useState<DogEvent["region"]>(event?.region ?? "");
   const [address, setAddress] = useState(event?.address ?? "");
   const [organizer, setOrganizer] = useState(event?.organizer ?? "");
   const [description, setDescription] = useState(event?.description ?? "");
@@ -228,7 +228,7 @@ export function AdminEventEditor({ event, initialInternalNotes = "", initialRevi
       <span className="eyebrow">{eventType}{cancelled ? " · Zrušené" : ""}</span>
       <h2>{title || "Názov podujatia"}</h2>
       <p>{excerpt || "Krátky popis podujatia sa zobrazí tu."}</p>
-      <dl className={styles.previewFacts}><div><dt>Termín</dt><dd>{startDate || "Dátum"}{startTime ? ` · ${startTime}` : ""}{endDate && (endDate !== startDate || endTime) ? ` – ${endDate}${endTime ? ` · ${endTime}` : ""}` : ""}</dd></div><div><dt>Miesto</dt><dd>{city || "Mesto"} · {region}</dd></div><div><dt>Organizátor</dt><dd>{organizer || "Organizátor"}</dd></div></dl>
+      <dl className={styles.previewFacts}><div><dt>Termín</dt><dd>{startDate || "Dátum"}{startTime ? ` · ${startTime}` : ""}{endDate && (endDate !== startDate || endTime) ? ` – ${endDate}${endTime ? ` · ${endTime}` : ""}` : ""}</dd></div><div><dt>Miesto</dt><dd>{[city, region].filter(Boolean).join(" · ") || "Miesto zatiaľ neurčené"}</dd></div><div><dt>Organizátor</dt><dd>{organizer || "Organizátor"}</dd></div></dl>
     </div>
   );
 
@@ -297,7 +297,7 @@ export function AdminEventEditor({ event, initialInternalNotes = "", initialRevi
           <EditorSection id="event-location" className="admin-form-card">
             <div className="admin-card-heading"><div><span>03</span><div><h2>Miesto podujatia</h2><p>Údaje na navigáciu a presné nájdenie miesta konania.</p></div></div></div>
             <div className="admin-field-grid">
-              <div className="admin-field"><label htmlFor="event-region">Kraj</label><select id="event-region" value={region} onChange={(input) => setRegion(input.target.value as SlovakRegion)}>{slovakRegions.filter((item) => item !== "Online").map((item) => <option key={item}>{item}</option>)}</select></div>
+              <div className="admin-field"><label htmlFor="event-region">Kraj</label><select id="event-region" value={region} onChange={(input) => setRegion(input.target.value as SlovakRegion)}><option value="">Kraj zatiaľ neurčený</option>{region === "Online" && <option value="Online">Online</option>}{slovakRegions.filter((item) => item !== "Online").map((item) => <option key={item}>{item}</option>)}</select></div>
               <div className="admin-field"><label htmlFor="event-city">Mesto</label><input id="event-city" value={city} onChange={(input) => setCity(input.target.value)} placeholder="Nitra" /></div>
               <div className="admin-field"><label htmlFor="event-venue">Areál alebo budova</label><input id="event-venue" value={venue} onChange={(input) => setVenue(input.target.value)} placeholder="Agrokomplex" /></div>
               <div className="admin-field"><label htmlFor="event-address">Adresa</label><input id="event-address" value={address} onChange={(input) => setAddress(input.target.value)} placeholder="Výstavná 4" /></div>
