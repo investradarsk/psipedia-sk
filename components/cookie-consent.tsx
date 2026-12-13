@@ -140,7 +140,7 @@ export function CookieConsent({ advertisingEnabled = false }: { advertisingEnabl
   const pathname = usePathname();
   const isAdminRoute = pathname.startsWith("/admin");
   const isPartnerRoute = pathname.startsWith("/partner");
-  const isReviewAuthRoute = pathname.startsWith("/recenzia");
+  const isReviewAuthRoute = pathname.startsWith("/recenzia") || pathname === "/autorizacia" || pathname.startsWith("/autorizacia/");
   const [ready, setReady] = useState(false);
   const [isOpen, setIsOpen] = useState(false);
   const [savedChoice, setSavedChoice] = useState<ConsentChoice | null>(null);
