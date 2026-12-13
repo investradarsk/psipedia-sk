@@ -217,8 +217,9 @@ test("network failure is fail-soft and tracker is invisible with visibility life
   await assert.doesNotReject(() => sendQualifiedArticleRead("published-a", async () => { throw new Error("offline"); }));
   assert.match(tracker, /visibilitychange/);
   assert.match(tracker, /pagehide/);
-  assert.match(tracker, /return null/);
-  assert.match(detail, /<ArticleReadTracker articleSlug=\{article\.slug\} \/>/);
+  assert.match(tracker, /return \(\) =>/);
+  assert.doesNotMatch(detail, /from [^\n]*article-read-tracker/);
+  assert.match(detail, /<ArticleFeedback[^>]+articleSlug=\{article\.slug\} \/>/);
 });
 
 test("internal traffic uses existing client marker and authoritative psipedia_internal server cookie", () => {

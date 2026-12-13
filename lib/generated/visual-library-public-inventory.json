@@ -52,6 +52,10 @@
       "coverage": "needs-preview"
     },
     {
+      "path": "components/article-authorization-view.tsx",
+      "coverage": "page-composite"
+    },
+    {
       "path": "components/article-feedback.tsx",
       "coverage": "needs-preview"
     },
@@ -349,6 +353,10 @@
     },
     {
       "path": "components/home-editorial.tsx",
+      "coverage": "page-composite"
+    },
+    {
+      "path": "components/home-portal-search-static.tsx",
       "coverage": "page-composite"
     },
     {

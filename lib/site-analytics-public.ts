@@ -11,5 +11,5 @@ export function isSafeSiteAnalyticsPath(path: unknown): path is string {
   // even if a production smoke test deliberately visits a 404 route.
   if (path.split("/").some((segment) => /(?:^e2e$|-e2e$)/i.test(segment))) return false;
   const first = path.split("/")[1]?.toLowerCase() ?? "";
-  return !["admin", "partner", "api", "_next", "recenzia", "favicon.ico"].includes(first);
+  return !["admin", "partner", "api", "_next", "recenzia", "autorizacia", "favicon.ico"].includes(first);
 }
