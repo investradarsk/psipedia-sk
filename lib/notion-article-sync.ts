@@ -3796,10 +3796,16 @@ function preserveNotionUnrepresentableStyles(
     next.introRichText = existing.introRichText;
   }
   if (modes.blocks !== "admin") {
+    const proposed = next.blocks ?? [];
+    // Manifest image layout is representable in Notion itself. An explicit draft
+    // manifest edit can remove, reorder or resize those images; positional IDs
+    // must not preserve old image styling on a different block. Native Admin
+    // styles and published articles keep the existing protection.
+    const draftManifest = existing.status === "draft" && proposed.some(block => block.id.startsWith("notion-manifest-"));
     const styledOld = (existing.blocks ?? []).filter(block =>
-      ("richText" in block && (hasPsipediaV2Styles(block.richText) || ((block.type === "h2" || block.type === "h3") && Boolean(block.richText)))) || (block.type === "image" && Boolean(block.widthPercent || block.alignment)));
+      !(draftManifest && block.type === "image" && block.id.startsWith("notion-manifest-")) && (
+      ("richText" in block && (hasPsipediaV2Styles(block.richText) || ((block.type === "h2" || block.type === "h3") && Boolean(block.richText)))) || (block.type === "image" && Boolean(block.widthPercent || block.alignment))));
     if (styledOld.length) {
-      const proposed = next.blocks ?? [];
       for (const block of styledOld) {
         const match = proposed.find(item => item.id === block.id);
         const compatible = match && match.type === block.type && (
