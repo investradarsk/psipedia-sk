@@ -195,7 +195,9 @@ test("all public and partner page templates inherit the root banner policy", () 
   for (const page of pages) {
     const normalized = page.replace(/\\\\/g, "/");
     const route = "/" + normalized.replace(/(?:^|\/)page\.tsx$/, "").replace(/\[[^\]]+\]/g, "example");
-    assert.equal(canShowGlobalAffiliateBanner(route), !normalized.startsWith("admin/"), normalized);
+    // Authorization is a private capability page, not an advertising surface.
+    const privatePage = normalized.startsWith("admin/") || normalized.startsWith("autorizacia/");
+    assert.equal(canShowGlobalAffiliateBanner(route), !privatePage, normalized);
   }
 });
 
