@@ -426,6 +426,7 @@ const worker = {
     }
     if (isReviewAuthorRoute(url.pathname)) {
       return responseWithHeaders(response, {
+        ...(url.pathname === "/autorizacia" || url.pathname.startsWith("/autorizacia/") ? {"X-Robots-Tag": "noindex, nofollow, noarchive"} : {}),
         "Cache-Control": "private, no-store",
         "CDN-Cache-Control": "no-store",
         "Cloudflare-CDN-Cache-Control": "no-store",
@@ -785,7 +786,8 @@ function responseWithHeaders(response: Response, values: Record<string, string>)
 }
 
 function isReviewAuthorRoute(pathname: string): boolean {
-  return pathname === "/recenzia" || pathname.startsWith("/recenzia/");
+  return pathname === "/recenzia" || pathname.startsWith("/recenzia/") ||
+    pathname === "/autorizacia" || pathname.startsWith("/autorizacia/");
 }
 
 function isAdminAuthPath(pathname: string): boolean {
