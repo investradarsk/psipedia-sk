@@ -6,6 +6,7 @@ import { adminReturnHref } from "@/lib/admin-return-navigation";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { AdminArticleEditor } from "@/components/admin-article-editor";
+import { AdminArticleAuthorization } from "@/components/admin-article-authorization";
 import { AdminRecordViewStats } from "@/components/admin-record-view-stats";
 import { AdminShell } from "@/components/admin-shell";
 import { requireAdminPageUser } from "@/lib/admin-auth";
@@ -78,6 +79,7 @@ export default async function EditArticlePage({ params, searchParams }: Props) {
       </Suspense>
       {query.podobne!=="1"&&<Suspense fallback={null}><ArticleTitleWarning article={article}/></Suspense>}
       {query.podobne==="1"?<Suspense fallback={<p>Kontrolujú sa podobné články…</p>}><SimilarArticles article={article}/></Suspense>:<Link className="admin-secondary-action" href={`/admin/clanky/${article.id}?podobne=1`} prefetch={false}>Skontrolovať podobné články</Link>}
+      <AdminArticleAuthorization articleId={numericId} />
       <AdminArticleEditor article={article} breedOptions={breedOptions} managedSections={managedSections} topicOptions={topicOptions} promoUtcDay={articlePromoUtcDay()} returnToCalendar={returnToCalendar} returnHref={returnHref} />
     </AdminShell>
   );

@@ -6,16 +6,18 @@ import {
   PublicTextInput,
 } from "@/components/public-visual-system/public-form-controls";
 
-import { FormEvent, useState } from "react";
+import { FormEvent, useEffect, useState } from "react";
 
 type Result = { type: "success" | "error"; text: string } | null;
 
 export function ArticleFeedback({
   articlePath,
   articleTitle,
+  articleSlug,
 }: {
   articlePath: string;
   articleTitle: string;
+  articleSlug: string;
 }) {
   const storageKey = `psipedia:feedback:${articlePath}`;
   const [choice, setChoice] = useState<"yes" | "no" | null>(null);
@@ -24,6 +26,25 @@ export function ArticleFeedback({
   const [sending, setSending] = useState(false);
   const [submitted, setSubmitted] = useState(false);
   const [result, setResult] = useState<Result>(null);
+
+  useEffect(() => {
+    let disposed = false;
+    let stop: (() => void) | undefined;
+
+    // This optional enhancement must not be a required RSC client module.
+    void import("./article-read-tracker")
+      .then(({ startArticleReadTracker }) => {
+        if (!disposed) stop = startArticleReadTracker(articleSlug);
+      })
+      .catch(() => {
+        // A missing analytics chunk must not prevent reading or giving feedback.
+      });
+
+    return () => {
+      disposed = true;
+      stop?.();
+    };
+  }, [articleSlug]);
 
   async function send(helpful: boolean) {
     setSending(true);

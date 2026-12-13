@@ -1286,3 +1286,9 @@
 .readingShell :global(.article-blocks .article-related-photo-card > a:hover strong) {
   text-decoration: none;
 }
+
+/* In-body image zoom links are photo surfaces, not inline editorial hyperlinks. */
+.readingShell :global(.article-blocks a[data-pswp-gallery-item]),
+.readingShell :global(.article-blocks a[data-pswp-gallery-item]:hover) {
+  text-decoration: none;
+}

@@ -978,3 +978,34 @@ test("the topic article jump moves keyboard focus to the list heading, then into
   await page.keyboard.press("Tab");
   await expect(firstCardLink).toBeFocused();
 });
+
+test("optional read analytics chunk failure does not hide an article", async ({ page }) => {
+  let blocked = 0;
+  await page.route(/\/article-read-tracker(?:-[^/?]+\.js|\.tsx)(?:\?|$)/, async (route) => {
+    blocked++;
+    await route.abort("failed");
+  });
+  const result = await page.goto("/starostlivost/e2e-clanok-bez-obrazka");
+  expect(result?.ok()).toBe(true);
+  await expect.poll(() => blocked).toBeGreaterThan(0);
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  await expect(page.locator("article p").first()).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Bol pre vás článok užitočný?" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Stránku sa nepodarilo načítať" })).toHaveCount(0);
+});
+
+test("atlas search submits a native GET with no client scripts", async ({ browser, baseURL }) => {
+  const page = await browser.newPage({ baseURL, javaScriptEnabled: false });
+  try {
+    await page.goto("/plemena?fciGroup=1");
+    await expect(page.getByRole("heading", { level: 1, name: "Plemená" })).toBeVisible();
+    const search = page.getByRole("search").filter({ has: page.getByLabel("Hľadať plemeno", { exact: true }) });
+    await search.getByLabel("Hľadať plemeno", { exact: true }).fill("ovčiak");
+    await search.getByRole("button", { name: "Hľadať", exact: true }).click();
+    await expect.poll(() => new URL(page.url()).searchParams.get("q")).toBe("ovčiak");
+    expect(new URL(page.url()).searchParams.get("fciGroup")).toBe("1");
+    await expect(page.getByRole("heading", { level: 1, name: "Plemená" })).toBeVisible();
+  } finally {
+    await page.close();
+  }
+});

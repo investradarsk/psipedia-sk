@@ -7,7 +7,7 @@ import { AffiliateRotatingBanner } from "@/components/affiliate-rotating-banner"
 import { BreedBrowser } from "@/components/breed-browser";
 import { BreedArticleCollection } from "@/components/breed-article-collection";
 import { getPublishedArticleSummaries, getPublishedBreedArticleGroupTeasers } from "@/lib/article-store";
-import { HomePortalSearch } from "@/components/home-portal-search";
+import { HomePortalSearchStatic } from "@/components/home-portal-search-static";
 import { ArrowIcon } from "@/components/icons";
 import { PublicMagazineBanner } from "@/components/public-visual-system/public-magazine-banner";
 import { BREED_CLUBS_BANNER_ANCHOR, HERO_BREEDS_ANCHOR } from "@/lib/visual-library-anchors";
@@ -82,7 +82,7 @@ export default async function BreedsPage({ searchParams }: Props) {
               intro="Nájdi plemeno podľa názvu, pôvodu, FCI skupiny alebo sekcie."
               visual={heroVisual}
               portalSearchSlot={
-                <HomePortalSearch
+                <HomePortalSearchStatic
                   action="/plemena"
                   id="breed-hero-search"
                   label="Hľadať plemeno"
@@ -92,13 +92,11 @@ export default async function BreedsPage({ searchParams }: Props) {
                   placeholder="Hľadať plemeno, krajinu alebo FCI skupinu"
                   buttonLabel="Hľadať"
                   defaultValue={initialFilters.query}
-                  allowEmpty
                   hidden={[
                     ...(initialFilters.fciGroup ? [{ name: "fciGroup", value: initialFilters.fciGroup }] : []),
                     ...(initialFilters.fciSection ? [{ name: "fciSection", value: initialFilters.fciSection }] : []),
                     ...(initialFilters.origin ? [{ name: "origin", value: initialFilters.origin }] : []),
                   ]}
-                  shortcuts={[]}
                   searchScope="breeds"
                 />
               }

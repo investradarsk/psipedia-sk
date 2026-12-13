@@ -18,7 +18,7 @@ const CONSENT_EVENT = "psipedia:consent-changed";
 export function ProgrammaticAdLoader({ enabled, clientId }: { enabled: boolean; clientId: string }) {
   const pathname = usePathname();
   const isPartnerRoute = pathname.startsWith("/partner");
-  const isReviewAuthRoute = pathname.startsWith("/recenzia");
+  const isReviewAuthRoute = pathname.startsWith("/recenzia") || pathname === "/autorizacia" || pathname.startsWith("/autorizacia/");
 
   useEffect(() => {
     let cancelDeferred: (() => void) | null = null;

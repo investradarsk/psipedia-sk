@@ -102,7 +102,7 @@ export function getAffiliateBannerCandidates(format: AffiliateBannerFormat, sele
 export function canShowGlobalAffiliateBanner(pathname: string | null | undefined) {
   if (!pathname || !pathname.startsWith("/") || pathname.startsWith("//")) return false;
   const path = pathname.replace(/\/+$/, "") || "/";
-  return !["/admin", "/api"].some((prefix) => path === prefix || path.startsWith(`${prefix}/`));
+  return !["/admin", "/api", "/autorizacia"].some((prefix) => path === prefix || path.startsWith(`${prefix}/`));
 }
 
 export function nextAffiliateRotation(current: number | null | undefined, availableCount: number = AFFILIATE_BANNER_PARTNERS.length) {

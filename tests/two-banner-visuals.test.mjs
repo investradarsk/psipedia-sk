@@ -132,7 +132,7 @@ test("approved editorial art reuses the soft framed brand palette and article ra
   assert.match(detailCss, /\.sidebarSticky\s*\{[^}]*position:\s*static/);
   assert.doesNotMatch(detailCss, /\.sidebarSticky\s*\{[^}]*position:\s*sticky/);
   const detail = read("components/article-detail.tsx");
-  assert.match(detail, /<ArticleReadTracker articleSlug=\{article.slug\}/);
+  assert.match(detail, /<ArticleFeedback[^>]+articleSlug=\{article.slug\}/);
   assert.doesNotMatch(detail, /<ArticleReadingProgress\s*\/>/);
   assert.match(read("app/home-v2.module.css"), /\.homeV2 :global\(\.home-services-wide\)\s*\{[^}]*border-radius:\s*0/);
 });

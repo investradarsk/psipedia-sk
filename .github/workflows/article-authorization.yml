@@ -1,0 +1,31 @@
+name: Article authorization
+on:
+  pull_request:
+    paths:
+      - 'app/autorizacia/**'
+      - 'app/api/article-authorization/**'
+      - 'app/api/admin/articles/**'
+      - 'app/admin/clanky/**'
+      - 'components/*article-authorization*.tsx'
+      - 'lib/article-authorization.ts'
+      - 'drizzle/0191_article_authorizations.sql'
+      - 'tests/article-authorization.test.mjs'
+      - '.github/workflows/article-authorization.yml'
+      - 'worker/index.ts'
+concurrency:
+  group: article-authorization-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  authorization:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - run: node --test tests/article-authorization.test.mjs
+      - run: npm run db:check-migrations
