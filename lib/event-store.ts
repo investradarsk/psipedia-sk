@@ -12,6 +12,7 @@ import { cache } from "react";
 import {
   bratislavaDateKey,
   eventIsActive,
+  eventRegionFilterFromParam,
   eventTypes,
   slovakRegions,
   type DogEvent,
@@ -141,7 +142,7 @@ function rowToPublicEventCard(row: PublicEventCardRow): PublicEventCard {
     startDate: row.start_date, startTime: row.start_time,
     endDate: row.end_date, endTime: row.end_time, venue: row.venue,
     city: row.city,
-    region: (slovakRegions as readonly string[]).includes(row.region) ? row.region as SlovakRegion : "Online",
+    region: eventRegionFilterFromParam(row.region),
     cancelled: Boolean(row.cancelled), imageUrl: row.image_url,
     imageDisplay: normalizeSmartImageMode(row.image_display),
     thumbnailImageDisplay: readImageDisplayConfig(row.thumbnail_display_json, "thumbnail"),
@@ -228,7 +229,7 @@ function rowToEvent(row: EventRow): DogEvent {
     endTime: row.end_time,
     venue: row.venue,
     city: row.city,
-    region: (slovakRegions as readonly string[]).includes(row.region) ? row.region as SlovakRegion : "Online",
+    region: eventRegionFilterFromParam(row.region),
     address: row.address,
     organizer: row.organizer,
     description: row.description,
@@ -259,7 +260,7 @@ function parseSeo(value: string): EditableSeo { try { return cleanEditableSeo(JS
 function rowToEventSummary(row: EventSummaryRow): ManagedEventSummary {
   return {
     venue: row.venue,
-    region: row.region,
+    region: eventRegionFilterFromParam(row.region),
     imageUrl: row.image_url,
     createdAt: row.created_at,
     updatedAt: row.updated_at,

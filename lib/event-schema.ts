@@ -8,7 +8,7 @@ export function buildEventJsonLd(event: DogEvent, canonicalInput = eventHref(eve
   const breadcrumbId = `${canonical}#breadcrumb`;
   const location = event.region === "Online"
     ? { "@type": "VirtualLocation", url: event.websiteUrl || canonical }
-    : {
+    : !event.venue && !event.city && !event.address && !event.region ? undefined : {
         "@type": "Place",
         name: event.venue || event.city,
         address: {
@@ -39,7 +39,7 @@ export function buildEventJsonLd(event: DogEvent, canonicalInput = eventHref(eve
         startDate: eventDateTimeIso(event.startDate, event.startTime),
         endDate: event.endDate ? eventDateTimeIso(event.endDate, event.endTime) : undefined,
         eventStatus: event.cancelled ? "https://schema.org/EventCancelled" : "https://schema.org/EventScheduled",
-        eventAttendanceMode: event.region === "Online"
+        eventAttendanceMode: !location ? undefined : event.region === "Online"
           ? "https://schema.org/OnlineEventAttendanceMode"
           : "https://schema.org/OfflineEventAttendanceMode",
         location,

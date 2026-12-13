@@ -40,7 +40,7 @@ export type DogEvent = {
   endTime: string | null;
   venue: string;
   city: string;
-  region: SlovakRegion;
+  region: SlovakRegion | "";
   address: string;
   organizer: string;
   description: string;
