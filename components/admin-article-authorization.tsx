@@ -1,5 +1,5 @@
 "use client";
-import { useEffect,useState } from "react";
+import { useCallback,useEffect,useState } from "react";
 import type { AuthorizationReceipt } from "@/lib/article-authorization";
 
 const labels={pending:"Čaká na schválenie",approved:"Schválené",changes_requested:"Pripomienky",revoked:"Odvolané",expired:"Platnosť vypršala",stale:"Článok sa zmenil"};
@@ -10,23 +10,25 @@ export function AdminArticleAuthorization({articleId}:{articleId:number}){
   const [error,setError]=useState("");
   const [copied,setCopied]=useState(false);
   const endpoint="/api/admin/articles/"+articleId+"/authorization";
-  async function refresh(){
+  const refresh = useCallback(async (signal?: AbortSignal)=>{
     try{
-      const response=await fetch(endpoint,{cache:"no-store"});
-      const data=await response.json();
+      const response=await fetch(endpoint,{cache:"no-store",signal});
+      const data=await response.json() as {error?: string; reviews?: AuthorizationReceipt[]};
       if(!response.ok)throw new Error(data.error||"Autorizácie nie sú dostupné.");
-      setReviews(data.reviews);setError("");
-    }catch(e){setError(e instanceof Error?e.message:"Autorizácie nie sú dostupné.");}
-  }
-  useEffect(()=>{void refresh();},[endpoint]); // eslint-disable-line react-hooks/exhaustive-deps
+      if (!Array.isArray(data.reviews)) throw new Error("Neplatná odpoveď servera.");
+      if (!signal?.aborted) {setReviews(data.reviews);setError("");}
+    }catch(e){if(!signal?.aborted)setError(e instanceof Error?e.message:"Autorizácie nie sú dostupné.");}
+  },[endpoint]);
+  useEffect(()=>{const controller=new AbortController();queueMicrotask(()=>{if(!controller.signal.aborted)void refresh(controller.signal);});return ()=>controller.abort();},[refresh]);
   async function mutate(action:"create"|"revoke",reviewId?:number){
     setBusy(true);setError("");setCopied(false);
     try{
       const response=await fetch(endpoint,{method:"POST",headers:{"content-type":"application/json"},
         body:JSON.stringify({action,reviewId}),cache:"no-store"});
-      const data=await response.json();
+      const data=await response.json() as {error?: string; url?: string};
       if(!response.ok)throw new Error(data.error||"Operácia sa nepodarila.");
-      setLink(action==="create"?data.url:"");
+      if(action==="create" && !data.url)throw new Error("Server nevrátil autorizačný odkaz.");
+      setLink(action==="create"?(data.url??""):"");
       await refresh();
     }catch(e){setError(e instanceof Error?e.message:"Operácia sa nepodarila.");}
     finally{setBusy(false);}

@@ -7,32 +7,33 @@ import { ImageDisplay } from "@/components/image-display";
 import styles from "./admin-article-fullscreen-preview.module.css";
 
 type Review = { article: AuthorizationArticle; status: AuthorizationStatus };
-async function request(token:string,action:string,feedback="") {
+async function request<T>(token:string,action:string,feedback=""): Promise<T> {
   const response = await fetch("/api/article-authorization",{method:"POST",cache:"no-store",
     headers:{"content-type":"application/json"},body:JSON.stringify({token,action,feedback})});
-  const data = await response.json();
+  const data = await response.json() as T & {error?: string};
   if (!response.ok) throw new Error(data.error || "Autorizácia sa nepodarila.");
   return data;
 }
 export function ArticleAuthorizationView() {
-  const [token,setToken]=useState("");
   const [review,setReview]=useState<Review|null>(null);
   const [error,setError]=useState("");
   const [feedback,setFeedback]=useState("");
   const [busy,setBusy]=useState(false);
   useEffect(()=>{
     const key=window.location.hash.slice(1);
-    if(!/^[a-f0-9]{64}$/.test(key)){setError("Odkaz nie je platný.");return;}
-    setToken(key);
     let active=true;
-    void request(key,"read").then(data=>{if(active)setReview(data);}).catch(e=>{if(active)setError(e.message);});
+    queueMicrotask(()=>{
+      if(!active)return;
+      if(!/^[a-f0-9]{64}$/.test(key)){setError("Odkaz nie je platný.");return;}
+      void request<Review>(key,"read").then(data=>{if(active)setReview(data);}).catch(e=>{if(active)setError(e instanceof Error?e.message:"Autorizácia sa nepodarila.");});
+    });
     return ()=>{active=false;};
   },[]);
   async function submit(decision:"approved"|"changes_requested"){
     if(!review || busy || (decision==="changes_requested"&&!feedback.trim()))return;
     setBusy(true);setError("");
     try{
-      await request(token,decision,feedback);
+      await request<{ok:true}>(window.location.hash.slice(1),decision,feedback);
       setReview({...review,status:decision});
     }catch(e){setError(e instanceof Error?e.message:"Autorizácia sa nepodarila.");}
     finally{setBusy(false);}

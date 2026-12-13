@@ -12,6 +12,9 @@ on:
       - 'tests/article-authorization.test.mjs'
       - '.github/workflows/article-authorization.yml'
       - 'worker/index.ts'
+concurrency:
+  group: article-authorization-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:
