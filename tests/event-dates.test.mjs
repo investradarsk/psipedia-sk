@@ -16,6 +16,7 @@ import {
   eventTimeFilterFromParam,
   eventTimeFilterHref,
   formatEventDate,
+  normalizeEventTime,
 } from "../lib/events.ts";
 
 const today = "2026-09-07";
@@ -48,6 +49,27 @@ test("structured event times use the Bratislava DST offset for their date", () =
   assert.equal(eventDateTimeIso("2026-01-15", "09:30"), "2026-01-15T09:30:00+01:00");
   assert.equal(eventDateTimeIso("2026-07-15", "09:30"), "2026-07-15T09:30:00+02:00");
   assert.equal(eventDateTimeIso("2026-07-15", ""), "2026-07-15");
+});
+
+test("legacy one-digit hours work in native time inputs and structured timestamps", () => {
+  assert.equal(normalizeEventTime("6:00"), "06:00");
+  assert.equal(normalizeEventTime(" 7:30 "), "07:30");
+  assert.equal(normalizeEventTime("00:00"), "00:00");
+  assert.equal(normalizeEventTime("23:59"), "23:59");
+  assert.equal(eventDateTimeIso("2026-12-18", "6:00"), "2026-12-18T06:00:00+01:00");
+  assert.equal(eventDateTimeIso("2026-07-18", "7:30"), "2026-07-18T07:30:00+02:00");
+  for (const invalid of [undefined, null, "", "24:00", "6:60", "6", "06:00abc"]) {
+    assert.equal(normalizeEventTime(invalid), "");
+    assert.equal(eventDateTimeIso("2026-12-18", invalid), "2026-12-18");
+  }
+});
+
+test("event editor normalizes start and end times before setting native time inputs", () => {
+  const editor = readFileSync(new URL("../components/admin-event-editor.tsx", import.meta.url), "utf8");
+  assert.match(editor, /useState\(normalizeEventTime\(event\?\.startTime\)\)/);
+  assert.match(editor, /useState\(normalizeEventTime\(event\?\.endTime\)\)/);
+  assert.match(editor, /setStartTime\(normalizeEventTime\(text\)\)/);
+  assert.match(editor, /setEndTime\(normalizeEventTime\(text\)\)/);
 });
 
 test("every event type links to a dedicated crawlable calendar category", () => {

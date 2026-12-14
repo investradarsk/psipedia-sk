@@ -144,10 +144,17 @@ export function eventIsActive(
   return eventDateStatus(event, today) !== "past";
 }
 
+export function normalizeEventTime(time?: string | null): string {
+  const match = /^(\d{1,2}):([0-5]\d)$/.exec(time?.trim() ?? "");
+  if (!match || Number(match[1]) > 23) return "";
+  return `${match[1].padStart(2, "0")}:${match[2]}`;
+}
+
 export function eventDateTimeIso(date: string, time?: string | null): string {
-  if (!time) return date;
+  const normalized = normalizeEventTime(time);
+  if (!normalized) return date;
   const [year, month, day] = date.split("-").map(Number);
-  const [hour, minute] = time.split(":").map(Number);
+  const [hour, minute] = normalized.split(":").map(Number);
   const utcGuess = Date.UTC(year, month - 1, day, hour, minute);
   const parts = new Intl.DateTimeFormat("en-CA", {
     timeZone: EVENT_TIME_ZONE,
@@ -170,7 +177,7 @@ export function eventDateTimeIso(date: string, time?: string | null): string {
   const sign = offsetMinutes >= 0 ? "+" : "-";
   const absolute = Math.abs(offsetMinutes);
   const offset = `${sign}${String(Math.floor(absolute / 60)).padStart(2, "0")}:${String(absolute % 60).padStart(2, "0")}`;
-  return `${date}T${time}:00${offset}`;
+  return `${date}T${normalized}:00${offset}`;
 }
 
 export function eventHref(event: Pick<DogEvent, "slug">) {

@@ -156,7 +156,7 @@ export function AdminShell({
               </div>
               <div className={styles.contentArea}>{children}</div>
               <footer className="admin-footer">
-                <span>Zmeny sa na verejnom webe ukážu až po publikovaní obsahu.</span>
+                <span>Koncepty sa na verejnom webe nezobrazujú.</span>
               </footer>
             </div>
           </div>
