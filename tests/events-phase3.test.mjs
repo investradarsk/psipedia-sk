@@ -151,7 +151,12 @@ test("events keep shared public primitives while event-specific styles stay scop
 test("admin and public event filters continue to share canonical eventTypes", () => {
   assert.match(eventsLib, /export const eventTypes =/);
   assert.match(eventsLib, /export const eventTypeFilters =/);
-  assert.match(adminEditor, /import \{ eventTypes, slovakRegions/);
+  const importsFromEvents = Array.from(
+    adminEditor.matchAll(/import\s*\{([^}]+)\}\s*from\s*["']@\/lib\/events["']/g),
+    ([, names]) => names.split(",").map((name) => name.trim()),
+  ).flat();
+  assert.ok(importsFromEvents.includes("eventTypes"), "eventTypes must come from @/lib/events");
+  assert.ok(importsFromEvents.includes("slovakRegions"), "slovakRegions must come from @/lib/events");
   assert.match(adminEditor, /eventTypes\.map/);
   assert.match(adminEditor, /slovakRegions\s*\.filter/);
 });
