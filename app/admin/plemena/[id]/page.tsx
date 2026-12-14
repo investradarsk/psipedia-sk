@@ -30,7 +30,9 @@ export default async function EditBreedPage({ params, searchParams }: Props) {
   const review=await getAdminEntityReview("BREED",numeric);
   return (
     <AdminShell recordId={numeric} user={user} eyebrow={breed.status === "published" ? "Publikované plemeno" : "Koncept"}
-      title={`Upraviť: ${breed.name}`} description="Zmeny sa na verejnom atlase ukážu po publikovaní.">
+      title={`Upraviť: ${breed.name}`} description={breed.status === "published"
+        ? "Uložením zmien aktualizujete zverejnený profil plemena."
+        : "Koncept sa vo verejnom atlase nezobrazí, kým ho nepublikujete."}>
       <Suspense fallback={null}><DuplicateWarning id={numeric}/></Suspense>
       <AdminBreedEditor breed={breed} initialReview={review} options={options} returnHref={returnHref} />
     </AdminShell>

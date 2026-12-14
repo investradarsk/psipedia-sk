@@ -4,6 +4,11 @@ const nextConfig: NextConfig = {
   async redirects() {
     return [
       {
+        source: "/organizacie/zdruzenie-na-ochranu-zvierat",
+        destination: "/organizacie/pomoc-zdruzenie-na-ochranu-zvierat-trnava",
+        permanent: true,
+      },
+      {
         source: "/steniatka/vycvik",
         destination: "/steniatka/vycvik-steniatka",
         permanent: true,

@@ -323,7 +323,7 @@ export function AdminOrganizationPublicationDashboard({ data, filters, reviewedI
               : <span title={item.shortDescription || item.description || ""}>{item.shortDescription || item.description || "Bez verejného popisu"}</span> },
           { id: "completeness", label: "Úplnosť", width: 173, cell: item =>
             <span title={item.completenessHints.join(" · ") + (item.preflight.ready ? "" : " · " + item.preflight.blockers.map(b => b.message).join(" "))}>
-              {item.preflight.ready ? "Pripravené" : "Potrebná kontrola"} · {item.completenessHints.length} medzier
+              {item.preflight.ready ? "Pripravené" : "Potrebná kontrola"} · Chýbajúce údaje: {item.completenessHints.length}
             </span> },
           { id: "updated", label: "Upravené", width: 160, sortValue: item => item.updatedAt,
             cell: item => formatDate(item.updatedAt) },
