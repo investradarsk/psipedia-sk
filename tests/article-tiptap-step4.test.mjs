@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
+import ts from "typescript";
 import { normalizeEditorialRichText, editorialRichTextPlainText } from "../lib/editorial-content.ts";
 import { editorialToTiptap, tiptapToEditorial } from "../lib/tiptap-editorial-bridge.ts";
 
@@ -93,4 +94,22 @@ test("ARTICLE-UI-REPAIR: palette is usable with restored text selection, HEX and
   assert.match(css, /\.nativeColor input \{[^}]*cursor: pointer/s);
   assert.match(css, /\.paletteGrid \{ display: grid/);
   assert.doesNotMatch(css, /\.colorControl input/);
+});
+
+
+test("Notion draft manifest image deletion and reordering do not block synchronization or copy unrelated styles", () => {
+  const source = read("lib/notion-article-sync.ts");
+  const start = source.indexOf("function hasPsipediaV2Styles(");
+  const end = source.indexOf("/** Observe only.", start);
+  assert.ok(start >= 0 && end > start);
+  const javascript = ts.transpileModule(source.slice(start, end), {compilerOptions:{target:ts.ScriptTarget.ES2022}}).outputText;
+  const apply = new Function(javascript + "\nreturn preserveNotionUnrepresentableStyles;")();
+  const photo = {id:"notion-manifest-example-4",type:"image",url:"https://example.invalid/dog.jpg",widthPercent:50,alignment:"center"};
+  const next = {blocks:[{id:photo.id,type:"cta",text:"Adopcia",buttonText:"Profil",url:"/pomoc-psom/adopcia/beky",newTab:false,sponsored:false}]};
+  assert.deepEqual(apply(next,{status:"draft",blocks:[photo]},{}).blocks,next.blocks);
+  const resized = {blocks:[{...photo,widthPercent:75,alignment:"left"}]};
+  assert.deepEqual(apply(resized,{status:"draft",blocks:[photo]},{}).blocks,resized.blocks);
+  assert.throws(()=>apply(next,{status:"published",blocks:[photo]},{}),/NOTION_ARTICLE_STYLED_BLOCK_REVIEW_REQUIRED/);
+  assert.throws(()=>apply(next,{status:"draft",blocks:[{...photo,id:"admin-photo"}]},{}),/NOTION_ARTICLE_STYLED_BLOCK_REVIEW_REQUIRED/);
+  assert.throws(()=>apply({blocks:[]},{status:"draft",blocks:[photo]},{}),/NOTION_ARTICLE_STYLED_BLOCK_REVIEW_REQUIRED/);
 });
