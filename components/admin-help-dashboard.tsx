@@ -244,9 +244,8 @@ export function AdminHelpDashboard({ data, filters, reviewedIds = [] }: { data: 
           { id: "resolved", label: "Stav prípadu", width: 130, sortValue: (item) => item.resolved ? 1 : 0, cell: (item) => item.resolved ? "Vybavené" : item.urgent ? "Urgentné" : "Aktívne" },
           { id: "updated", label: "Aktualizované", width: 148, sortValue: (item) => item.updatedAt, cell: (item) => new Date(item.updatedAt).toLocaleDateString("sk-SK") },
           { id: "reviewed", label: "AI kontrola", width: 145, cell: (item) => <AdminReviewCheckbox entityType="HELP_CASE" entityId={item.id} initialReviewed={reviewed.has(item.id)} disabled={Boolean(draft)} compact /> },
-          { id: "actions", label: "Akcie", width: 240, cell: (item) => <div className={styles.tableActions}>
+          { id: "actions", label: "Akcie", width: 192, cell: (item) => <div className={styles.tableActions}>
             {isHelpAdminCreateCategory(item.category) && <AdminInlineRowActions editing={activeDraft?.id === item.id} busy={inlineBusy} disabled={bulkBusy || deletingId !== null || (Boolean(draft) && activeDraft?.id !== item.id) || (activeDraft?.id === item.id && !activeDraft.title.trim())} onEdit={() => beginInline(item)} onSave={() => void saveInline()} onCancel={() => { if (!inlineBusy) setDraft(null); }} />}
-            <Link prefetch={false} href={adminDetailHref("/admin/pomoc/" + item.id, url({ ...filters, page }))}>Detail</Link>
             {item.status === "published" && <Link prefetch={false} href={helpCaseHref(item)} target="_blank" rel="noreferrer">Web ↗</Link>}
             <AdminActionButton variant="destructive" disabled={Boolean(draft) || deletingId !== null || bulkBusy} onClick={() => setPendingDelete(item)}>{deletingId === item.id ? "Odstraňujem…" : "Odstrániť"}</AdminActionButton>
           </div> },
