@@ -20,7 +20,7 @@ import { EditorWorkspace, EditorSection, EditorStatus, EditorActionBar, type Edi
 import { AdminEventMarkdownEditor } from "@/components/admin-event-markdown-editor";
 import { AdminLexicalTextField } from "@/components/admin-lexical-text-field";
 import { ChangeEvent, useRef, useState } from "react";
-import { eventTypes, slovakRegions, type DogEvent, type EventStatus, type EventType, type SlovakRegion } from "@/lib/events";
+import { eventTypes, normalizeEventTime, slovakRegions, type DogEvent, type EventStatus, type EventType, type SlovakRegion } from "@/lib/events";
 import { adminImageUploadMessage, uploadAdminImage } from "@/lib/admin-image-upload";
 import { AdminSeoFields } from "@/components/admin-seo-fields";
 import dynamic from "next/dynamic";
@@ -61,9 +61,9 @@ export function AdminEventEditor({ event, initialInternalNotes = "", initialRevi
   const [excerpt, setExcerpt] = useState(event?.excerpt ?? "");
   const [eventType, setEventType] = useState<EventType>(event?.eventType ?? "Výstava");
   const [startDate, setStartDate] = useState(event?.startDate ?? "");
-  const [startTime, setStartTime] = useState(event?.startTime ?? "");
+  const [startTime, setStartTime] = useState(normalizeEventTime(event?.startTime));
   const [endDate, setEndDate] = useState(event?.endDate ?? "");
-  const [endTime, setEndTime] = useState(event?.endTime ?? "");
+  const [endTime, setEndTime] = useState(normalizeEventTime(event?.endTime));
   const [venue, setVenue] = useState(event?.venue ?? "");
   const [city, setCity] = useState(event?.city ?? "");
   const [region, setRegion] = useState<DogEvent["region"]>(event?.region ?? "");
@@ -145,9 +145,9 @@ export function AdminEventEditor({ event, initialInternalNotes = "", initialRevi
       else if (field === "excerpt") setExcerpt(text);
       else if (field === "eventType") setEventType(text as EventType);
       else if (field === "startDate") setStartDate(text);
-      else if (field === "startTime") setStartTime(text);
+      else if (field === "startTime") setStartTime(normalizeEventTime(text));
       else if (field === "endDate") setEndDate(text);
-      else if (field === "endTime") setEndTime(text);
+      else if (field === "endTime") setEndTime(normalizeEventTime(text));
       else if (field === "venue") setVenue(text);
       else if (field === "city") setCity(text);
       else if (field === "region") setRegion(text as SlovakRegion);
