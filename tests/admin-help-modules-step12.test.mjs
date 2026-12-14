@@ -95,3 +95,17 @@ test("step 12: shared layout remains scoped and mobile inputs retain 16px and 44
     "components/admin-adoption-editor.module.css",
   ]) assert.match(read(path), /font-size:16px/, path);
 });
+
+test("help actions keep one detail link and expose the existing row controls in a narrower pinned column", () => {
+  const help = read(dashboards[0][1]);
+  const actions = help.slice(help.indexOf('{ id: "actions"'), help.indexOf(']}', help.indexOf('{ id: "actions"')));
+  assert.match(help, /<AdminRecordTable\s+stickyActions/);
+  assert.match(help, /href=\{adminDetailHref\("\/admin\/pomoc\/" \+ item\.id, url\(\{ \.\.\.filters, page \}\)\)\}><strong>\{item\.title\}<\/strong><\/Link>/);
+  assert.equal((help.match(/adminDetailHref\("\/admin\/pomoc\/" \+ item\.id/g) ?? []).length, 1);
+  assert.match(actions, /label: "Akcie", width: 192/);
+  assert.match(actions, /<AdminInlineRowActions[^]*?onSave=\{[^]*?onCancel=\{/);
+  assert.match(actions, /item\.status === "published" && <Link prefetch=\{false\} href=\{helpCaseHref\(item\)\} target="_blank" rel="noreferrer">Web/);
+  assert.match(actions, /onClick=\{\(\) => setPendingDelete\(item\)\}/);
+  assert.match(help, /<AdminDestructiveConfirmDialog[^]*?onConfirm=\{\(\) => \{ if \(pendingDelete\) void removeItem\(pendingDelete\); \}\}/);
+  assert.match(read("components/admin-help-bulk.module.css"), /\.tableActions\s+:is\(a,button\) \{ min-height:44px; \}/);
+});
