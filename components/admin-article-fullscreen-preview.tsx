@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import type { ArticleAdoptionCards } from "@/lib/article-adoption-card";
 import { ArticleBlocks } from "@/components/article-blocks";
 import { EditorialRichText } from "@/components/editorial-rich-text";
 import { ImageDisplay } from "@/components/image-display";
@@ -26,6 +27,7 @@ type PreviewProps = {
   takeaway: string;
   blocks: ArticleBlock[];
   promoUtcDay?: string;
+  adoptionCards?: ArticleAdoptionCards;
 };
 
 /** Browser top-layer preview of unsaved React state. Never sends a request. */
@@ -82,7 +84,7 @@ export function AdminArticleFullscreenPreview(props: PreviewProps) {
                   <strong>To najdôležitejšie</strong>
                   <EditorialRichText document={props.takeawayRichText} />
                 </aside>}
-                <ArticleBlocks blocks={props.blocks} preview promoUtcDay={props.promoUtcDay} />
+                <ArticleBlocks blocks={props.blocks} preview promoUtcDay={props.promoUtcDay} adoptionCards={props.adoptionCards} />
               </div>
             </article>
           </div>

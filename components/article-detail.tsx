@@ -382,7 +382,7 @@ export function ArticleDetail({
                   </nav>
                 </details>
               ) : null}
-              <ArticleBlocks blocks={contentBlocks} promoUtcDay={discovery.utcDay} groupedPhotos relatedImages={magazine.relatedImages} />
+              <ArticleBlocks blocks={contentBlocks} promoUtcDay={discovery.utcDay} groupedPhotos relatedImages={magazine.relatedImages} adoptionCards={magazine.adoptionCards} />
               {sourceCount > 0 ? (
                 <details className={styles.sourceDetails} data-article-sources>
                   <summary className={styles.sourceSummary}>
@@ -395,7 +395,7 @@ export function ArticleDetail({
                   </summary>
                   <div className={styles.sourceContent}>
                     <ArticleBlocks blocks={[...manualBlocks, ...sourceBlocks]}
-                      promoUtcDay={discovery.utcDay} sourceHeading="" groupedPhotos relatedImages={magazine.relatedImages} />
+                      promoUtcDay={discovery.utcDay} sourceHeading="" groupedPhotos relatedImages={magazine.relatedImages} adoptionCards={magazine.adoptionCards} />
                   </div>
                 </details>
               ) : null}
