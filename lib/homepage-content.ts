@@ -1,7 +1,7 @@
 import type { Article } from "@/lib/content";
 import { articlePortalSection, type ArticlePortalSection } from "@/lib/portal";
 
-export const homepageEditorialSections = ["steniatka", "starostlivost", "aktivity"] as const;
+export const homepageEditorialSections = ["steniatka", "starostlivost", "aktivity", "novinky", "recenzie", "clanky"] as const;
 
 export type HomepageEditorialSection = (typeof homepageEditorialSections)[number];
 
@@ -10,9 +10,17 @@ export type HomepageArticleSelection = {
   bySection: Record<HomepageEditorialSection, Article[]>;
 };
 
+function publicationTime(article: Article): number {
+  const timestamp = Date.parse(article.publishedAtIso ?? "");
+  if (Number.isFinite(timestamp)) return timestamp;
+  const date = Date.parse(article.dateIso);
+  return Number.isFinite(date) ? date : Number.NEGATIVE_INFINITY;
+}
+
 function comparePublishedArticles(left: Article, right: Article) {
-  const byDate = right.dateIso.localeCompare(left.dateIso);
-  if (byDate !== 0) return byDate;
+  const leftTime = publicationTime(left);
+  const rightTime = publicationTime(right);
+  if (leftTime !== rightTime) return leftTime > rightTime ? -1 : 1;
   return left.slug.localeCompare(right.slug, "sk-SK");
 }
 

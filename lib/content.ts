@@ -35,6 +35,8 @@ export type Article = {
   category: "Výcvik" | "Zdravie" | "Výživa" | "Život so psom" | "Plemená";
   date: string;
   dateIso: string;
+  /** Full publication timestamp, separate from the date shown to readers. */
+  publishedAtIso?: string;
   updatedDate: string;
   updatedDateIso: string;
   readTime: string;
