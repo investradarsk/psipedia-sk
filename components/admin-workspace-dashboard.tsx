@@ -216,17 +216,12 @@ async function WorkspaceCommunityCounts({ promise }: { promise: AttentionPromise
 
 function WorkspaceCommunity({ promise }: { promise: AttentionPromise }) {
   return (
-    <section aria-labelledby="admin-community-title">
-      <div className={styles.sectionHeading}>
-        <div>
-          <span>Komunita</span>
-          <h2 id="admin-community-title">Neprečítané podľa agendy</h2>
-        </div>
-      </div>
+    <div className={styles.communitySection} role="group" aria-labelledby="admin-community-title">
+      <h3 id="admin-community-title">Neprečítané podľa agendy</h3>
       <Suspense fallback={<WorkspaceCommunityPending />}>
         <WorkspaceCommunityCounts promise={promise} />
       </Suspense>
-    </section>
+    </div>
   );
 }
 
@@ -247,10 +242,9 @@ export function AdminWorkspaceDashboard({
       <section aria-labelledby="admin-priority-title">
         <div className={styles.sectionHeading}>
           <div>
-            <span>Na vybavenie</span>
-            <h2 id="admin-priority-title">Čo potrebuje pozornosť</h2>
+            <h2 id="admin-priority-title">Na vybavenie</h2>
           </div>
-          <Link prefetch={false} href="/admin/operations?view=pending">Všetky nevybavené úlohy →</Link>
+          <Link prefetch={false} href="/admin/operations?view=pending">Všetky nevybavené →</Link>
         </div>
         <div className={styles.priorityGrid}>
           <Suspense fallback={<PendingMetric label="Neprečítané upozornenia" />}>
@@ -260,22 +254,23 @@ export function AdminWorkspaceDashboard({
             <WorkspaceQualityMetric promise={qualityPromise} />
           </Suspense>
         </div>
+        <WorkspaceCommunity promise={attentionPromise} />
       </section>
-      <section className={styles.panel} aria-label="Rýchla správa">
+      <section className={styles.panel} aria-labelledby="admin-shortcuts-title">
         <div className={styles.panelHeading}>
           <div>
-            <h2>Rýchle skratky</h2>
+            <h2 id="admin-shortcuts-title">Rýchle skratky</h2>
           </div>
         </div>
         <div className={styles.quickLinks} data-admin-dashboard-shortcuts>
           <Link prefetch={false} href="/admin/clanky">Články</Link>
-          <Link prefetch={false} href="/admin/clanky/kalendar">Kalendár</Link>
+          <Link prefetch={false} href="/admin/clanky/kalendar">Redakčný kalendár</Link>
           <Link prefetch={false} href={ADMIN_PROFILE_HOME}>Adresár</Link>
           <Link prefetch={false} href="/admin/podujatia">Podujatia</Link>
           <Link prefetch={false} href="/admin/media">Médiá</Link>
+          <Link prefetch={false} href="/admin/nastavenia/statistiky">Štatistiky</Link>
         </div>
       </section>
-      <WorkspaceCommunity promise={attentionPromise} />
       {/* Scheduling and secondary tools follow actionable queues. */}
       <Suspense fallback={<p role="status">Načítava sa plán automatizácií…</p>}>
         <WorkspaceActivityPanel promise={activityPromise} />
