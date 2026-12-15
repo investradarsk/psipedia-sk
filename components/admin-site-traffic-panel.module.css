@@ -92,3 +92,20 @@
   .bars { height: 95px; }
   .column > span { font-size: .53rem; }
 }
+
+.detail {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  border: 1px solid #dbe5dd;
+  border-radius: 12px;
+  background: #f5faf6;
+  padding: clamp(10px, 2vw, 16px);
+  scroll-margin-top: 6rem;
+}
+.detail h3 { margin: 0 0 4px; font-size: 1rem; }
+.detail a { color: #205b3f; text-underline-offset: 3px; }
+.detailPath { overflow-wrap: anywhere; }
+.detail .chartHeader > div { min-width: 0; }
+.rankTarget { display: grid; gap: 4px; }
+.rankings .publicPageLink { width: fit-content; font-size: .73rem; }

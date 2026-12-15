@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { AdminTrafficReport, TrafficPoint, TrafficRank, TrafficSeries } from "@/lib/admin-traffic-analytics";
 import type { SiteTrafficReport } from "@/lib/site-analytics-report";
+import type { SitePageTrafficReport } from "@/lib/site-analytics-page-report";
 import { AdminSiteTrafficPanel } from "@/components/admin-site-traffic-panel";
 import { AdminSiteCategoryPanel } from "@/components/admin-site-category-panel";
 import type { SiteCategoryReport } from "@/lib/admin-site-category-report";
@@ -180,14 +181,21 @@ function Ranking({
   );
 }
 
-export function AdminTrafficDashboard({ report, siteReport, categoryReport }: { report: AdminTrafficReport; siteReport: SiteTrafficReport; categoryReport: SiteCategoryReport }) {
+export function AdminTrafficDashboard({ report, siteReport, categoryReport, pageReport }: {
+  report: AdminTrafficReport;
+  siteReport: SiteTrafficReport;
+  categoryReport: SiteCategoryReport;
+  pageReport?: SitePageTrafficReport | null;
+}) {
   return (
     <div className={styles.root} data-admin-traffic-statistics>
       <nav className={styles.filters} aria-label="Obdobie návštevnosti">
         {windows.map((window) => (
           <Link
             key={window.key}
-            href={`/admin/nastavenia/statistiky?obdobie=${window.key}`}
+            href={pageReport
+              ? `/admin/nastavenia/statistiky?obdobie=${window.key}&stranka=${encodeURIComponent(pageReport.path)}#detail-stranky`
+              : `/admin/nastavenia/statistiky?obdobie=${window.key}`}
             aria-current={report.window === window.key ? "page" : undefined}
             className={report.window === window.key ? styles.activeFilter : undefined}
             prefetch={false}
@@ -197,7 +205,7 @@ export function AdminTrafficDashboard({ report, siteReport, categoryReport }: { 
         ))}
       </nav>
 
-      <AdminSiteTrafficPanel report={siteReport} />
+      <AdminSiteTrafficPanel report={siteReport} pageReport={pageReport} />
       <AdminSiteCategoryPanel report={categoryReport} />
 
       <div>
