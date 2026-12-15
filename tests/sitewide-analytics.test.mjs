@@ -5,6 +5,7 @@ import test from "node:test";
 import { isSafeSiteAnalyticsPath } from "../lib/site-analytics-public.ts";
 import { recordSitePageView } from "../lib/site-analytics.ts";
 import { loadSiteTrafficReport } from "../lib/site-analytics-report.ts";
+import { loadSitePageTrafficReport, parseSiteTrafficPage } from "../lib/site-analytics-page-report.ts";
 
 const migration = await readFile(
   new URL("../drizzle/0168_sitewide_first_party_analytics.sql", import.meta.url),
@@ -211,4 +212,88 @@ test("admin UI exposes a count, time-series and top pages only", async () => {
   assert.match(ui, /Vývoj zobrazení/);
   assert.match(ui, /Najnavštevovanejšie stránky/);
   assert.doesNotMatch(ui, /Unikátni návštevníci|Aktívne relácie|Odkiaľ návštevníci|Zariadenia/);
+});
+
+test("per-page drill-down compares adjacent hourly windows without changing all-site totals", async () => {
+  const { sqlite, database } = fixture();
+  const path = "/podujatia/psi-den";
+  try {
+    for (const [viewPath, time] of [
+      [path, "2026-11-12T20:59:59Z"], // before prior window
+      [path, "2026-11-12T21:00:00Z"], // first hour of prior window
+      [path, "2026-11-13T20:59:59Z"], // last hour of prior window
+      [path, "2026-11-13T21:00:00Z"], // first hour of current window
+      [path, "2026-11-14T20:00:00Z"],
+      [path, "2026-11-14T20:15:00Z"],
+      [path, "2026-11-14T21:00:00Z"], // future hour must not be included
+      ["/", "2026-11-14T20:15:00Z"], // unrelated page
+    ]) {
+      await recordSitePageView({ path: viewPath, now: new Date(time), database });
+    }
+    const selected = await loadSitePageTrafficReport({ path, window: "24h", now, database });
+    assert.equal(selected.total, 3);
+    assert.equal(selected.previousTotal, 2);
+    assert.equal(selected.points.length, 24);
+    assert.deepEqual(selected.points.map((point) => point.pageviews), [1, ...Array(22).fill(0), 2]);
+    assert.equal((await loadSiteTrafficReport({ window: "24h", now, database })).pageviews, 4);
+  } finally {
+    sqlite.close();
+  }
+});
+
+test("per-page report supports day groups, all-time history and real zeros", async () => {
+  const { sqlite, database } = fixture();
+  const path = "/plemena/labrador";
+  try {
+    for (const time of ["2024-01-01T10:00:00Z", "2026-11-07T20:40:00Z", "2026-11-07T21:00:00Z", "2026-11-14T20:00:00Z"]) {
+      await recordSitePageView({ path, database, now: new Date(time) });
+    }
+    const week = await loadSitePageTrafficReport({ path, window: "7d", now, database });
+    assert.equal(week.total, 2);
+    assert.equal(week.previousTotal, 1);
+    assert.deepEqual(week.points.map((point) => point.pageviews), [1, 0, 0, 0, 0, 0, 1]);
+    const month = await loadSitePageTrafficReport({ path, window: "30d", now, database });
+    assert.equal(month.points.length, 30);
+    assert.equal(month.total, 3);
+    assert.equal(month.previousTotal, 0);
+    const all = await loadSitePageTrafficReport({ path, window: "all", now, database });
+    assert.equal(all.total, 4);
+    assert.equal(all.previousTotal, null);
+    assert.equal(all.points.length, 12);
+    assert.equal(all.points.at(-1).pageviews, 3);
+    const empty = await loadSitePageTrafficReport({ path: "/", window: "7d", now, database });
+    assert.equal(empty.total, 0);
+    assert.equal(empty.previousTotal, 0);
+    assert.ok(empty.points.every((point) => point.pageviews === 0));
+  } finally {
+    sqlite.close();
+  }
+});
+
+test("the drill-down rejects private/external paths and distinguishes a failed query from zero", async () => {
+  for (const path of ["/admin/nastavenia", "/api/data", "//example.test/", "/some/../page",
+    "/novinky?campaign=example", "/novinky#faq", ["//example.test", "/"], undefined]) {
+    assert.equal(parseSiteTrafficPage(path), null);
+  }
+  assert.equal(parseSiteTrafficPage("/"), "/");
+  assert.equal(parseSiteTrafficPage("/novinky/test"), "/novinky/test");
+  const unavailable = await loadSitePageTrafficReport({
+    path: "/", window: "24h", now, database: { prepare() { throw new Error("offline"); } },
+  });
+  assert.equal(unavailable.total, null);
+  assert.equal(unavailable.previousTotal, null);
+});
+
+test("Admin statistics checks permissions first and keeps selected page across time filters", async () => {
+  const read = (path) => readFile(new URL(path, import.meta.url), "utf8");
+  const route = await read("../app/admin/nastavenia/statistiky/page.tsx");
+  const ui = await read("../components/admin-site-traffic-panel.tsx");
+  const filters = await read("../components/admin-traffic-dashboard.tsx");
+  assert.ok(route.indexOf("await requireAdminPageUser(") < route.indexOf("loadSitePageTrafficReport({"));
+  assert.match(route, /parseSiteTrafficPage\(query\.stranka\)/);
+  assert.match(ui, /id="detail-stranky"/);
+  assert.match(ui, /Predchádzajúce obdobie/);
+  assert.match(ui, /encodeURIComponent\(row\.path\)/);
+  assert.match(ui, /Verejná stránka/);
+  assert.match(filters, /encodeURIComponent\(pageReport\.path\)/);
 });
