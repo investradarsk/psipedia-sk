@@ -1,4 +1,5 @@
-import { articleAdoptionSlug, type ArticleAdoptionCards } from "@/lib/article-adoption-card";
+import { articleProfileReference, type ArticleProfileCards } from "@/lib/article-profile-card";
+import { ArticleProfileCard } from "@/components/article-profile-card";
 import { PublicArticleCallout } from "@/components/public-visual-system/public-article-callout";
 import { PublicPhotoGallery, PublicPhotoLightboxLink } from "@/components/public-visual-system/public-photo-gallery";
 import { responsiveMediaSrcSet } from "@/lib/responsive-media";
@@ -13,7 +14,6 @@ import { articleBlockHeadings, cleanBulletListItems, cleanNumberedListItems, typ
 import { legacyRichTextToDocument } from "@/lib/editorial-content";
 import { normalizeEditorialExternalVideo } from "@/lib/editorial-video";
 import videoStyles from "./article-video-embed.module.css";
-import breedBannerStyles from "./article-breed-banner.module.css";
 
 function safeHref(value: string, allowInternal = false) {
   if (allowInternal && value.startsWith("/")) return value;
@@ -130,7 +130,7 @@ export function ArticleBlocks({
   sourceHeading = "Odborné zdroje",
   groupedPhotos = false,
   relatedImages = {},
-  adoptionCards = {},
+  profileCards = {},
 }: {
   blocks: ArticleBlock[];
   preview?: boolean;
@@ -139,7 +139,7 @@ export function ArticleBlocks({
   sourceHeading?: string;
   groupedPhotos?: boolean;
   relatedImages?: Record<string, string>;
-  adoptionCards?: ArticleAdoptionCards;
+  profileCards?: ArticleProfileCards;
 }) {
   const headingIds = new Map(
     articleBlockHeadings(blocks).map((heading) => [heading.blockId, heading.id]),
@@ -370,15 +370,9 @@ export function ArticleBlocks({
           }
           if (block.type === "breed-banner") {
             if (!block.breedId || !block.title || !/^\/plemena\/[a-z0-9-]+(?:\/[a-z0-9-]+)?$/.test(block.href)) return preview ? <p key={block.id}>Vyber plemeno v nastaveniach prvku.</p> : null;
-            return <aside key={block.id} className={breedBannerStyles.banner} data-article-breed-banner>
-              <div className={breedBannerStyles.copy}>
-                <span className={breedBannerStyles.kicker}>Encyklopédia plemien</span>
-                <strong className={breedBannerStyles.name}>{block.title}</strong>
-                <span className={breedBannerStyles.description}>Povaha, vzhľad, zdravie a starostlivosť o plemeno.</span>
-                <Link className={breedBannerStyles.action} href={block.href}>Zobraziť profil plemena <span aria-hidden="true">→</span></Link>
-              </div>
-              {block.image && <img className={breedBannerStyles.image} src={block.image} alt="" loading="lazy" decoding="async" />}
-            </aside>;
+            return <ArticleProfileCard key={block.id} name={block.title} href={block.href} image={block.image}
+              eyebrow="Encyklopédia plemien" text="Povaha, vzhľad, zdravie a starostlivosť o plemeno."
+              buttonText="Zobraziť profil plemena" breed />;
           }
           if (block.type === "psipedia-promo") {
             return (
@@ -395,26 +389,13 @@ export function ArticleBlocks({
           if (block.type === "cta") {
             const href = safeHref(block.url, true);
             if (!block.buttonText || !href) return null;
-            const adoptionSlug = block.sponsored ? null : articleAdoptionSlug(href);
-            const adoption = adoptionSlug ? adoptionCards[adoptionSlug] : undefined;
-            if (adoption && adoptionSlug) {
-              return (
-                <aside className="article-related-photo-card" key={block.id} aria-label={`Profil psa: ${adoption.name}`}>
-                  <Link href={`/pomoc-psom/adopcia/${adoptionSlug}`}>
-                    {adoption.image && (
-                      <img className="article-related-photo-card-image" src={adoption.image} alt=""
-                        loading="lazy" decoding="async"
-                        srcSet={responsiveMediaSrcSet(adoption.image, [320, 480, 640])}
-                        sizes="(max-width: 680px) 108px, 144px" />
-                    )}
-                    <div className="article-related-photo-card-copy">
-                      <strong>{adoption.name}</strong>
-                      <span>Aktuálnu dostupnosť si overte v útulku.</span>
-                      <span className="article-related-photo-card-action">Pozrieť profil <span aria-hidden="true">→</span></span>
-                    </div>
-                  </Link>
-                </aside>
-              );
+            const ref = !block.sponsored ? articleProfileReference(href) : null;
+            const profile = ref ? profileCards[ref.path] : undefined;
+            if (profile) {
+              return <ArticleProfileCard key={block.id} name={profile.name} image={profile.image} href={href}
+                buttonText={block.buttonText} newTab={block.newTab}
+                text={block.text ? richText(block.text, `${block.id}-cta`) : profile.kind === "adoption"
+                  ? "Aktuálnu dostupnosť si overte v útulku." : undefined} />;
             }
             return (
               <PublicArticleCallout

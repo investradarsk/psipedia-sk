@@ -194,6 +194,6 @@ INSERT INTO managed_articles (
   992162, 'e2e-article-adoption-card', 'Ukážka adopčnej karty v článku',
   'Testovacia stránka pre desktopový a mobilný náhľad adopčného odkazu.',
   'Život so psom', 'clanky', 'published', 'forest', 'Redakcia Psipedia', '', '', '[]', '[]',
-  '[{"id":"intro","type":"text","content":"Testovací článok. Profil uvedený nižšie je výlučne vizuálna ukážka."},{"id":"profile","type":"cta","text":"Ukážkový pes zo skúšobného profilu.","buttonText":"Pozrieť profil","url":"/pomoc-psom/adopcia/e2e-article-adoption-card-dog","newTab":false,"sponsored":false}]',
+  '[{"id":"intro","type":"text","content":"Testovací článok. Profil uvedený nižšie je výlučne vizuálna ukážka."},{"id":"trainers","type":"psipedia-promo","promoKey":"treneri","variant":"v2"},{"id":"category","type":"cta","text":"Veterinárne ambulancie a kliniky v adresári.","buttonText":"Pozrieť veterinárov","url":"/adresar/veterinari","newTab":false,"sponsored":false},{"id":"profile","type":"cta","text":"Ukážkový pes zo skúšobného profilu.","buttonText":"Pozrieť profil","url":"/pomoc-psom/adopcia/e2e-article-adoption-card-dog","newTab":false,"sponsored":false},{"id":"vet","type":"cta","text":"Ukážková klinika zo skúšobného adresára.","buttonText":"Otvoriť profil kliniky","url":"https://psipedia.sk/adresar/veterinari/veterinarna-klinika-primavet","newTab":true,"sponsored":false}]',
   1, '2026-09-14T10:00:00Z', '2026-09-14T10:00:00Z', '2026-09-14T10:00:00Z', 'visual-ci', 'visual-ci'
 ) ON CONFLICT(slug) DO NOTHING;

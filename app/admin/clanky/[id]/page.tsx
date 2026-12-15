@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { getArticleAdoptionCards } from "@/lib/article-adoption-card-store";
+import { getArticleProfileCards } from "@/lib/article-profile-card-store";
 import { env } from "cloudflare:workers";
 import { findSimilarArticles } from "@/lib/article-similarity-review";
 import type { ManagedArticle } from "@/lib/article-store";
@@ -58,7 +58,7 @@ export default async function EditArticlePage({ params, searchParams }: Props) {
     listArticleTopics({ includeInactive: true }),
   ]);
   if (!article) notFound();
-  const adoptionCards = await getArticleAdoptionCards(article.blocks);
+  const profileCards = await getArticleProfileCards(article.blocks);
   const isNews = article.portalSection === "novinky";
   const query = await searchParams;
   const returnHref = adminReturnHref(query.returnTo, ["/admin/clanky", "/admin/kvalita/seo"]);
@@ -82,7 +82,7 @@ export default async function EditArticlePage({ params, searchParams }: Props) {
       {query.podobne!=="1"&&<Suspense fallback={null}><ArticleTitleWarning article={article}/></Suspense>}
       {query.podobne==="1"?<Suspense fallback={<p>Kontrolujú sa podobné články…</p>}><SimilarArticles article={article}/></Suspense>:<Link className="admin-secondary-action" href={`/admin/clanky/${article.id}?podobne=1`} prefetch={false}>Skontrolovať podobné články</Link>}
       <AdminArticleAuthorization articleId={numericId} />
-      <AdminArticleEditor article={article} adoptionCards={adoptionCards} breedOptions={breedOptions} managedSections={managedSections} topicOptions={topicOptions} promoUtcDay={articlePromoUtcDay()} returnToCalendar={returnToCalendar} returnHref={returnHref} />
+      <AdminArticleEditor article={article} profileCards={profileCards} breedOptions={breedOptions} managedSections={managedSections} topicOptions={topicOptions} promoUtcDay={articlePromoUtcDay()} returnToCalendar={returnToCalendar} returnHref={returnHref} />
     </AdminShell>
   );
 }
