@@ -106,7 +106,10 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
         <SitewideAffiliateBanner />
         <SiteFooter />
         <LazyBackToTop />
-        <SiteAnalyticsTracker enabled={siteAnalyticsEnabled} />
+        <SiteAnalyticsTracker
+          enabled={siteAnalyticsEnabled}
+          attributionEnabled={(env as unknown as { SITE_ANALYTICS_ATTRIBUTION_ENABLED?: string }).SITE_ANALYTICS_ATTRIBUTION_ENABLED === "true"}
+        />
         <CookieConsent advertisingEnabled={advertisingConsentEnabled} />
         <ProgrammaticAdLoader enabled={advertisingConsentEnabled} clientId={programmaticClientId} />
       </body>

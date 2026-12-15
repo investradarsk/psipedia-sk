@@ -27,7 +27,7 @@ test("analytics feature is opt-in to deploy and does no writes while disabled", 
   assert.equal((await POST(request())).status, 204);
 });
 
-test("only one public page path is admissible, never personal metadata", async () => {
+test("only a public page path and an optional fixed channel are admissible, never personal metadata", async () => {
   env.SITE_ANALYTICS_ENABLED = "true";
   for (const body of [
     { path: "/admin" },
@@ -35,6 +35,9 @@ test("only one public page path is admissible, never personal metadata", async (
     { path: "/?email=private" },
     { path: "/", visitorToken: randomUUID() },
     { path: "/", source: "facebook" },
+    { path: "/", entryChannel: "https://example.test/secret?private=value" },
+    { path: "/", entryChannel: null },
+    { path: "/", entryChannel: "Facebook" },
     { path: "/", device: "mobile" },
     { path: "/", referrer: "https://other.site/secret" },
     { path: "/", ip: "198.51.100.1" },
@@ -73,7 +76,7 @@ test("valid pathname reaches aggregate writer; missing D1 returns an unavailable
   assert.equal((await POST(request({ path: "/plemena/labradorsky-retriever" }))).status, 503);
 });
 
-test("sitewide analytics contains no user-identity or source classification in storage", async () => {
+test("sitewide analytics excludes user identity and raw source metadata from storage", async () => {
   const api = await readFile(
     new URL("../app/api/analytics/pageview/route.ts", import.meta.url), "utf8",
   );
@@ -84,9 +87,54 @@ test("sitewide analytics contains no user-identity or source classification in s
     new URL("../components/site-analytics-tracker.tsx", import.meta.url), "utf8",
   );
 
-  assert.match(api, /recordSitePageView\(\{ path, database: bindings\.DB \}\)/);
+  assert.match(api, /recordSitePageView\(\{ path, database: bindings\.DB, now \}\)/);
   assert.doesNotMatch(api, /cf-connecting-ip|deriveRateLimitKey|PROFILE_VISIT_TOKEN|PII_HASH_KEY/);
   assert.doesNotMatch(writer, /deriveRateLimitKey|localStorage|session_hash|visitor_hash|INSERT INTO security_rate_limits/);
-  assert.doesNotMatch(tracker, /localStorage|sessionStorage|visitorToken|sessionToken|document\.referrer/);
+  assert.doesNotMatch(tracker, /localStorage|sessionStorage|visitorToken|sessionToken/);
   assert.match(tracker, /JSON\.stringify\(\{ path: pathname \}\)/);
+});
+
+test("entry channel feature is opt-in and its failure never rolls back the base counters", async () => {
+  const previous = { data: env.DB, enabled: env.SITE_ANALYTICS_ATTRIBUTION_ENABLED };
+  let baseWrites = 0;
+  let channelWrites = 0;
+  let stored;
+  env.DB = {
+    prepare(sql) {
+      return {
+        bind(...args) {
+          this.args = args;
+          return this;
+        },
+        async run() {
+          assert.match(sql, /INSERT INTO site_analytics_entry_channels_hourly/);
+          channelWrites++;
+          stored = this.args;
+          throw new Error("not migrated yet");
+        },
+      };
+    },
+    async batch(statements) {
+      baseWrites++;
+      assert.equal(statements.length, 2);
+    },
+  };
+  try {
+    env.SITE_ANALYTICS_ENABLED = "true";
+    env.SITE_ANALYTICS_ATTRIBUTION_ENABLED = "false";
+    assert.equal((await POST(request({ path: "/", entryChannel: "facebook" }))).status, 204);
+    assert.equal(channelWrites, 0);
+    env.SITE_ANALYTICS_ATTRIBUTION_ENABLED = "true";
+    assert.equal((await POST(request({ path: "/", entryChannel: "facebook" }))).status, 204);
+    assert.equal(channelWrites, 1);
+    assert.deepEqual(stored.slice(1), ["/", "facebook"]);
+    assert.equal((await POST(request({ path: "/" }))).status, 204);
+    assert.equal(channelWrites, 1);
+    assert.equal(baseWrites, 3);
+  } finally {
+    if (previous.data === undefined) delete env.DB;
+    else env.DB = previous.data;
+    if (previous.enabled === undefined) delete env.SITE_ANALYTICS_ATTRIBUTION_ENABLED;
+    else env.SITE_ANALYTICS_ATTRIBUTION_ENABLED = previous.enabled;
+  }
 });
