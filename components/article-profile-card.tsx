@@ -28,7 +28,7 @@ export function ArticleProfileCard({ name, href, image, text, eyebrow, buttonTex
           {text && <div>{text}</div>}
           <Link className={`article-related-photo-card-action ${styles.action}`} href={href}
             target={newTab ? "_blank" : undefined} rel={newTab ? "noreferrer" : undefined}>
-            {buttonText} <span aria-hidden="true">→</span>
+            <span style={{ color: "var(--ps-article-profile-action-ink, #fff)" }}>{buttonText} <span aria-hidden="true">→</span></span>
             {newTab && <span className="sr-only"> (otvorí sa v novom okne)</span>}
           </Link>
         </div>
