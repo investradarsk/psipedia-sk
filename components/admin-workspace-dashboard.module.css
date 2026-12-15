@@ -410,3 +410,41 @@
   .completedQueues > summary { align-items: flex-start; flex-wrap: wrap; }
   .completedQueueLinks { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* Keep the summary and its actionable queues in the same section. */
+.communitySection {
+  display: grid;
+  min-width: 0;
+  gap: var(--admin-ui-editor-field-gap, 8px);
+}
+.priorityGrid:not(:empty) + .communitySection {
+  margin-top: var(--admin-ui-section-gap, 10px);
+}
+.communitySection h3 {
+  margin: 0;
+  color: #315246;
+  font-size: .86rem;
+  font-weight: 800;
+}
+.sectionHeading > a {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+}
+.sectionHeading > a:focus-visible,
+.metricCard:focus-visible,
+.queueLink:focus-visible,
+.quickLinks > a:focus-visible {
+  outline: 3px solid var(--admin-ui-focus, #a26a1b);
+  outline-offset: 2px;
+}
+@media (max-width: 520px) {
+  .quickLinks {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .quickLinks > a {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+}
