@@ -68,6 +68,10 @@
       "coverage": "needs-preview"
     },
     {
+      "path": "components/article-profile-card.tsx",
+      "coverage": "page-composite"
+    },
+    {
       "path": "components/article-promo.tsx",
       "coverage": "live-preview"
     },
