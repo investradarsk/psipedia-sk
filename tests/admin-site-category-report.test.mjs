@@ -105,7 +105,11 @@ test("tracker does not issue pageview requests on site 404s or webdriver-based E
   assert.match(tracker, /document\.querySelector\("\[data-psipedia-not-found\]"\)/);
   assert.match(notFound, /data-psipedia-not-found/);
   assert.match(tracker, /JSON\.stringify\(\{ path: pathname \}\)/);
-  assert.doesNotMatch(tracker, /localStorage|sessionStorage|document\.cookie|document\.referrer/);
+  assert.doesNotMatch(tracker, /localStorage|sessionStorage|document\.cookie/);
+  assert.match(tracker, /classifySiteEntryChannel\s*\(/);
+  const payloads = [...tracker.matchAll(/JSON\.stringify\(([^\n]+)\)/g)].map((match) => match[1]);
+  assert.deepEqual(payloads, ["{ path: pathname, entryChannel }", "{ path: pathname }"]);
+  assert.match(tracker, /referrerPolicy: "no-referrer"/);
 });
 
 test("categorical analytics is read-only and does not add migrations, tokens or visitor tracking", () => {
