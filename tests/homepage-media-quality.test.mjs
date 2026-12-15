@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { DatabaseSync } from "node:sqlite";
 import { readFile } from "node:fs/promises";
+import { registerHooks } from "node:module";
 import { hasHomepageRealImage, HOMEPAGE_REAL_IMAGE_SQL } from "../lib/homepage-media.ts";
 import {
   directoryLegacyDistrictSql,
@@ -359,4 +360,45 @@ test("homepage leading article shows its photo above a restrained mobile text gr
   assert.match(finalOverrides, /rgba\(5, 25, 19, 0\) 100%/);
   assert.doesNotMatch(finalOverrides, /rgba\(5,25,19,\.97\)|rgba\(5,25,19,\.88\) 70%/);
   assert.match(finalOverrides, /font-size:\s*clamp\(1\.34rem, 5\.45vw, 1\.6rem\)/);
+});
+
+
+test("homepage latest uses actual publication time across same-day article sections", async () => {
+  const hooks = registerHooks({
+    resolve(specifier, context, nextResolve) {
+      if (specifier === "@/lib/portal" || specifier === "@/lib/news") {
+        return nextResolve(new URL(`../${specifier.slice(2)}.ts`, import.meta.url).href, context);
+      }
+      return nextResolve(specifier, context);
+    },
+  });
+  let selectHomepageArticles;
+  try {
+    ({ selectHomepageArticles } = await import("../lib/homepage-content.ts"));
+  } finally {
+    hooks.deregister();
+  }
+
+  const article = (slug, portalSection, publishedAtIso, dateIso = "2026-12-15") =>
+    ({ slug, portalSection, publishedAtIso, dateIso });
+  const fixtures = [
+    article("a-skor", "novinky", "2026-12-15T08:00:00Z"),
+    article("b-skor", "steniatka", "2026-12-15T09:00:00Z"),
+    article("c-skor", "starostlivost", "2026-12-15T10:00:00Z"),
+    article("d-skor", "aktivity", "2026-12-15T11:00:00Z"),
+    article("e-skor", "recenzie", "2026-12-15T12:00:00Z"),
+    article("f-skor", "novinky", "2026-12-15T13:00:00Z"),
+    article("z-utulok", "clanky", "2026-12-15T16:20:00+01:00"),
+    article("starsia-recenzia", "recenzie", "invalid", "2026-12-14"),
+    article("starsia-novinka", "novinky", undefined, "2026-12-14"),
+    article("starsi-rozhovor", "clanky", undefined, "2026-12-14"),
+  ];
+
+  const { latest, bySection } = selectHomepageArticles(fixtures, { latestLimit: 6 });
+  assert.deepEqual(latest.map(({ slug }) => slug), ["z-utulok", "f-skor", "e-skor", "d-skor", "c-skor", "b-skor"]);
+  assert.deepEqual(bySection.novinky.map(({ slug }) => slug), ["a-skor", "starsia-novinka"]);
+  assert.deepEqual(bySection.recenzie.map(({ slug }) => slug), ["starsia-recenzia"]);
+  assert.deepEqual(bySection.clanky.map(({ slug }) => slug), ["starsi-rozhovor"]);
+  const allCards = [...latest, ...Object.values(bySection).flat()];
+  assert.equal(new Set(allCards.map(({ slug }) => slug)).size, allCards.length);
 });

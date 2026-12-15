@@ -456,6 +456,7 @@ function rowToPublishedArticleSummary(row: ArticleSummaryRow): Article {
     newsCategory: row.news_category && isNewsCategory(row.news_category) ? row.news_category : undefined,
     date: formatSlovakDate(publishedAt),
     dateIso: publishedAt.slice(0, 10),
+    publishedAtIso: row.published_at || undefined,
     updatedDate: formatSlovakDate(row.updated_at || publishedAt),
     updatedDateIso: (row.updated_at || publishedAt).slice(0, 10),
     readTime: `${row.reading_minutes} min`,

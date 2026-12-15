@@ -428,6 +428,23 @@ async function HomeBelowHero({
         }
       />
 
+      {([
+        { key: "novinky", eyebrow: "Čo sa deje", title: "Novinky zo sveta psov", description: "Výskum, súťaže a príbehy z domova aj zo sveta.", actionLabel: "Viac noviniek" },
+        { key: "recenzie", eyebrow: "Výbava a krmivo", title: "Recenzie a testy", description: "Skúsenosti s výbavou a praktické návody, ako si vybrať.", actionLabel: "Viac recenzií a testov" },
+        { key: "clanky", eyebrow: "Z redakcie", title: "Ďalšie články", description: "Rozhovory, príbehy a rady pre život so psom.", actionLabel: "Všetky články" },
+      ] as const).map(({ key, ...section }) => {
+        const articles = articleSelection.bySection[key].slice(0, 3);
+        return articles.length ? (
+          <HomeEditorialSection
+            key={key}
+            {...section}
+            articles={articles}
+            href={`/${key}`}
+            testId={key}
+          />
+        ) : null;
+      })}
+
       <section className="section shell home-utility-section" data-home-calculator>
         <div className={`calculator-section ${ageStyles.frame}`}>
           <div className="calculator-intro">
