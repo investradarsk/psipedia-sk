@@ -6,6 +6,7 @@ import { SiteHeader } from "@/components/site-header";
 import { NativeHistoryNavigation } from "@/components/native-history-navigation";
 import { CookieConsent } from "@/components/cookie-consent";
 import { SiteAnalyticsTracker } from "@/components/site-analytics-tracker";
+import { SiteActionAnalyticsTracker } from "@/components/site-action-analytics-tracker";
 import { ProgrammaticAdLoader } from "@/components/programmatic-ad-loader";
 import { SitewideAffiliateBanner } from "@/components/sitewide-affiliate-banner";
 import { StructuredData } from "@/components/structured-data";
@@ -106,6 +107,8 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
         <SitewideAffiliateBanner />
         <SiteFooter />
         <LazyBackToTop />
+        <SiteActionAnalyticsTracker enabled={siteAnalyticsEnabled
+          && (env as unknown as { SITE_ANALYTICS_ACTIONS_ENABLED?: string }).SITE_ANALYTICS_ACTIONS_ENABLED === "true"} />
         <SiteAnalyticsTracker
           enabled={siteAnalyticsEnabled}
           attributionEnabled={(env as unknown as { SITE_ANALYTICS_ATTRIBUTION_ENABLED?: string }).SITE_ANALYTICS_ATTRIBUTION_ENABLED === "true"}

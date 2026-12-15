@@ -3,6 +3,8 @@ import type { SiteTrafficReport } from "@/lib/site-analytics-report";
 import type { SitePageTrafficReport } from "@/lib/site-analytics-page-report";
 import type { SiteEntryChannelReport } from "@/lib/site-analytics-attribution";
 import { AdminSiteEntryChannelPanel } from "./admin-site-entry-channel-panel";
+import { AdminSiteActionPanel } from "./admin-site-action-panel";
+import type { SiteActionReport } from "@/lib/site-analytics-action-report";
 import styles from "./admin-site-traffic-panel.module.css";
 
 const numberFormat = new Intl.NumberFormat("sk-SK");
@@ -65,9 +67,10 @@ function SiteViewsChart({ report, id }: {
   );
 }
 
-function SitePageDetail({ report, channels }: {
+function SitePageDetail({ report, channels, actions }: {
   report: SitePageTrafficReport;
   channels?: SiteEntryChannelReport | null;
+  actions?: SiteActionReport | null;
 }) {
   const title = report.path === "/" ? "Úvodná stránka" : report.path;
   const previous = report.previousTotal;
@@ -109,17 +112,20 @@ function SitePageDetail({ report, channels }: {
           )}
           <SiteViewsChart report={report} id="site-page-chart" />
           {channels && <AdminSiteEntryChannelPanel report={channels} perPage />}
+          {actions && <AdminSiteActionPanel report={actions} perPage />}
         </>
       )}
     </section>
   );
 }
 
-export function AdminSiteTrafficPanel({ report, pageReport, channels, pageChannels }: {
+export function AdminSiteTrafficPanel({ report, pageReport, channels, pageChannels, actions, pageActions }: {
   report: SiteTrafficReport;
   pageReport?: SitePageTrafficReport | null;
   channels?: SiteEntryChannelReport | null;
   pageChannels?: SiteEntryChannelReport | null;
+  actions?: SiteActionReport | null;
+  pageActions?: SiteActionReport | null;
 }) {
   if (!report.available) {
     return (
@@ -157,7 +163,9 @@ export function AdminSiteTrafficPanel({ report, pageReport, channels, pageChanne
 
       {channels && <AdminSiteEntryChannelPanel report={channels} />}
 
-      {pageReport && <SitePageDetail report={pageReport} channels={pageChannels} />}
+      {actions && <AdminSiteActionPanel report={actions} />}
+
+      {pageReport && <SitePageDetail report={pageReport} channels={pageChannels} actions={pageActions} />}
 
       <section className={styles.panel}>
         <h3>Najnavštevovanejšie stránky</h3>

@@ -244,6 +244,7 @@ export function PublicActionLink({
   target?: "_blank" | "_self";
   rel?: string;
   "data-testid"?: string;
+  "data-analytics-action"?: "event-registration";
 }) {
   return (
     <Link

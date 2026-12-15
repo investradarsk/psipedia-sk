@@ -7,6 +7,8 @@ import { recordSitePageView } from "../lib/site-analytics.ts";
 import { loadSiteTrafficReport } from "../lib/site-analytics-report.ts";
 import { loadSitePageTrafficReport, parseSiteTrafficPage } from "../lib/site-analytics-page-report.ts";
 import { classifySiteEntryChannel } from "../lib/site-analytics-channel.ts";
+import { classifySiteActionClick } from "../lib/site-analytics-action.ts";
+import { loadSiteActionReport, recordSiteAction } from "../lib/site-analytics-action-report.ts";
 import { loadSiteEntryChannelReport, recordSiteEntryChannel } from "../lib/site-analytics-attribution.ts";
 
 const migration = await readFile(
@@ -351,4 +353,73 @@ test("only newly captured coarse entry channels are aggregated and scoped to the
   } finally {
     sqlite.close();
   }
+});
+
+test("only explicit registration, related and external sponsored links are classified", () => {
+  const path = "/podujatia/psi-den";
+  const click = (href, overrides = {}) => classifySiteActionClick({
+    path, ownOrigin: "https://psipedia.sk", href, marker: null, isInsideRelated: false,
+    sponsored: false, ...overrides,
+  });
+  const register = { marker: "event-registration" };
+  assert.equal(click("https://example.test/registration?secret=ignored", register), "event-registration");
+  assert.equal(click("https://example.test/registration", { ...register, path: "/podujatia" }), null);
+  assert.equal(click("https://example.test/registration", { ...register, path: "/admin/podujatia" }), null);
+  assert.equal(click("https://example.test/organizer"), null);
+  assert.equal(click("mailto:organizer@example.test", register), null);
+  assert.equal(click("/aktivity/canicross", { marker: "related-content" }), "related-content");
+  assert.equal(click("/aktivity/canicross", { isInsideRelated: true }), "related-content");
+  assert.equal(click("/aktivity/canicross"), null);
+  assert.equal(click("https://example.test/aktivity/canicross", { isInsideRelated: true }), null);
+  assert.equal(click(path + "#info", { isInsideRelated: true }), null);
+  assert.equal(click("https://example.test/shop?token=ignored", { sponsored: true }), "affiliate");
+  assert.equal(click("https://www.psipedia.sk/aktivity/test", { sponsored: true }), null);
+});
+
+test("actions have their own bounded aggregates and never increment pageviews", async () => {
+  const { sqlite, database } = fixture();
+  const ddl = await readFile(new URL("../drizzle/0193_site_analytics_actions.sql", import.meta.url), "utf8");
+  const path = "/podujatia/psi-den";
+  try {
+    assert.equal((await loadSiteActionReport({ window: "24h", now, database })).available, false);
+    await recordSitePageView({ path, now, database });
+    assert.equal(await recordSiteAction({ path, action: "event-registration", now, database }), false);
+    sqlite.exec(ddl);
+    const columns = sqlite.prepare("PRAGMA table_info(site_analytics_actions_hourly)").all();
+    assert.deepEqual(columns.map((row) => row.name), ["bucket_hour", "path", "action", "clicks"]);
+    const record = (action, actionPath = path, actionNow = now) =>
+      recordSiteAction({ path: actionPath, action, now: actionNow, database });
+    assert.equal(await record("event-registration"), true);
+    assert.equal(await record("event-registration"), true);
+    assert.equal(await record("related-content", "/aktivity/canicross"), true);
+    assert.equal(await record("affiliate", "/aktivity/canicross"), true);
+    assert.equal(await record("affiliate", path, new Date("2026-01-01T10:00:00Z")), true);
+    assert.equal(await record("completed-registration"), false);
+    assert.equal(await record("affiliate", "/admin"), false);
+    assert.equal(await record("event-registration", "/"), false);
+    const eventCounts = (await loadSiteActionReport({ path, window: "24h", now, database })).counts;
+    assert.deepEqual(eventCounts, [
+      { action: "event-registration", clicks: 2 },
+      { action: "related-content", clicks: 0 },
+      { action: "affiliate", clicks: 0 },
+    ]);
+    const global = await loadSiteActionReport({ window: "24h", now, database });
+    assert.equal(global.counts.reduce((sum, row) => sum + row.clicks, 0), 4);
+    assert.equal((await loadSiteTrafficReport({ window: "24h", now, database })).pageviews, 1);
+  } finally {
+    sqlite.close();
+  }
+});
+
+test("the public tracker owns only fixed action markers and the Admin labels clicks not conversions", async () => {
+  const read = (file) => readFile(new URL(file, import.meta.url), "utf8");
+  assert.match(await read("../components/event-detail.tsx"), /href=\{event\.registrationUrl\}\s+data-analytics-action="event-registration"/);
+  assert.match(await read("../components/article-blocks.tsx"), /data-analytics-action="related-content"/);
+  assert.match(await read("../components/article-detail.tsx"), /data-analytics-related-content/);
+  const tracker = await read("../components/site-action-analytics-tracker.tsx");
+  assert.match(tracker, /JSON\.stringify\(\{ path, action \}\)/);
+  assert.match(tracker, /event\.isTrusted/);
+  assert.doesNotMatch(tracker, /preventDefault|localStorage|sessionStorage/);
+  const ui = await read("../components/admin-site-action-panel.tsx");
+  assert.match(ui, /nie dokončené registrácie, nákupy ani jednotlivých ľudí/);
 });
