@@ -27,7 +27,7 @@ import {facebookScheduleInstant,facebookWallTime,type FacebookImagePost} from "@
 import Link from "next/link";
 
 import type { AdminArticleBreedOption } from "@/lib/breed-store";
-import type { ArticleAdoptionCards } from "@/lib/article-adoption-card";
+import type { ArticleProfileCards } from "@/lib/article-profile-card";
 import { articleBlockLabels, createArticleBlock, legacyArticleBlocks, type ArticleBlock } from "@/lib/article-blocks";
 import {
   articlePortalSectionOptions,
@@ -110,7 +110,7 @@ export function AdminArticleEditor({
   managedSections = defaultPortalSections,
   topicOptions = [],
   promoUtcDay,
-  adoptionCards,
+  profileCards,
   returnToCalendar,
   returnHref = "/admin/clanky",
 }: {
@@ -121,7 +121,7 @@ export function AdminArticleEditor({
   managedSections?: Array<PortalSection & { visible?: boolean }>;
   topicOptions?: ArticleTopic[];
   promoUtcDay?: string;
-  adoptionCards?: ArticleAdoptionCards;
+  profileCards?: ArticleProfileCards;
   returnToCalendar?: string;
   returnHref?: string;
 }) {
@@ -1353,7 +1353,7 @@ export function AdminArticleEditor({
         takeaway={takeaway}
         blocks={blocks}
         promoUtcDay={promoUtcDay}
-        adoptionCards={adoptionCards}
+        profileCards={profileCards}
       />}
 {imageEditorOpen && imageUrl && <ImageDisplayEditor
         src={imageUrl} alt={imageAlt || title} title={title} excerpt={excerpt}

@@ -2,7 +2,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { PublicBannerFrame } from "./public-banner-frame";
 
-/** Existing editorial CTA variant; global article selectors retain its approved presentation. */
+/** Render editorial CTAs in the same category-banner frame, without changing their links or copy. */
 export function PublicArticleCallout({
   text,
   href,
@@ -21,29 +21,34 @@ export function PublicArticleCallout({
     : newTab
       ? "noreferrer"
       : undefined;
+  const action = (
+    <Link
+      className="article-block-cta-button"
+      href={href}
+      target={newTab ? "_blank" : undefined}
+      rel={rel}
+    >
+      {buttonText}
+      <span aria-hidden="true">→</span>
+      {newTab && <span className="sr-only"> (otvorí sa v novom okne)</span>}
+    </Link>
+  );
   return (
     <PublicBannerFrame
       visual="light"
-      size="small"
+      size={sponsored ? "small" : "medium"}
       className={`article-block-cta ${sponsored ? "is-sponsored" : ""}`}
       data-public-article-callout
     >
-      {(text || sponsored) && (
-        <div>
-          {sponsored && <span className="article-block-cta-disclosure">Partnerský odkaz</span>}
-          {text && <p>{text}</p>}
+      {text || sponsored ? (
+        <div data-public-banner-content>
+          <div data-public-banner-copy>
+            {sponsored && <span className="article-block-cta-disclosure">Partnerský odkaz</span>}
+            {text && <p>{text}</p>}
+          </div>
+          {action}
         </div>
-      )}
-      <Link
-        className="article-block-cta-button"
-        href={href}
-        target={newTab ? "_blank" : undefined}
-        rel={rel}
-      >
-        {buttonText}
-        <span aria-hidden="true">→</span>
-        {newTab && <span className="sr-only"> (otvorí sa v novom okne)</span>}
-      </Link>
+      ) : action}
     </PublicBannerFrame>
   );
 }

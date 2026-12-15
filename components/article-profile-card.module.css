@@ -1,0 +1,21 @@
+/* Specific profiles share the article card palette, with their own real photo. */
+.layout {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+  padding: 12px;
+}
+.layout a.action {
+  min-height: 44px;
+  color: #fff;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+.layout a.action:focus-visible {
+  outline: 3px solid #b44939;
+  outline-offset: 3px;
+}
+@media (max-width: 680px) {
+  .layout { gap: 10px; padding: 9px; }
+}

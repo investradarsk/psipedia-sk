@@ -1,5 +1,5 @@
-import { getArticleAdoptionCards } from "@/lib/article-adoption-card-store";
-import type { ArticleAdoptionCards } from "@/lib/article-adoption-card";
+import { getArticleProfileCards } from "@/lib/article-profile-card-store";
+import type { ArticleProfileCards } from "@/lib/article-profile-card";
 import type { Article } from "@/lib/content";
 import { articleHref, articlePortalSection } from "@/lib/portal";
 import { getPublishedArticle, getPublishedArticleSummaries, getRelatedPublishedArticles } from "@/lib/article-store";
@@ -15,7 +15,7 @@ export type ArticleMagazineData = {
   endRelated: Article[];
   manualRelatedResolved: boolean;
   relatedImages?: Record<string, string>;
-  adoptionCards?: ArticleAdoptionCards;
+  profileCards?: ArticleProfileCards;
 };
 
 async function resolveManualRelatedArticle(article: Article) {
@@ -33,7 +33,7 @@ export async function getArticleMagazineData(article: Article): Promise<ArticleM
   const section = articlePortalSection(article);
   const manualPath = firstManualRelatedPath(article);
 
-  const [manualRelated, topicCandidates, endCandidates, adoptionCards] = await Promise.all([
+  const [manualRelated, topicCandidates, endCandidates, profileCards] = await Promise.all([
     manualPath
       ? resolveManualRelatedArticle(article).catch((error) => {
           console.error("Article magazine manual related read failed", {
@@ -57,7 +57,7 @@ export async function getArticleMagazineData(article: Article): Promise<ArticleM
       });
       return [];
     }),
-    getArticleAdoptionCards(article.blocks),
+    getArticleProfileCards(article.blocks),
   ]);
 
   const automaticRelated = manualRelated ? null : selectAutomaticMidRelated(article, topicCandidates);
@@ -79,7 +79,7 @@ export async function getArticleMagazineData(article: Article): Promise<ArticleM
   }));
   return {
     relatedImages,
-    adoptionCards,
+    profileCards,
     midRelated,
     endRelated,
     manualRelatedResolved: Boolean(manualRelated),
