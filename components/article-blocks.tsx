@@ -1,3 +1,4 @@
+import { articleAdoptionSlug, type ArticleAdoptionCards } from "@/lib/article-adoption-card";
 import { PublicArticleCallout } from "@/components/public-visual-system/public-article-callout";
 import { PublicPhotoGallery, PublicPhotoLightboxLink } from "@/components/public-visual-system/public-photo-gallery";
 import { responsiveMediaSrcSet } from "@/lib/responsive-media";
@@ -129,6 +130,7 @@ export function ArticleBlocks({
   sourceHeading = "Odborné zdroje",
   groupedPhotos = false,
   relatedImages = {},
+  adoptionCards = {},
 }: {
   blocks: ArticleBlock[];
   preview?: boolean;
@@ -137,6 +139,7 @@ export function ArticleBlocks({
   sourceHeading?: string;
   groupedPhotos?: boolean;
   relatedImages?: Record<string, string>;
+  adoptionCards?: ArticleAdoptionCards;
 }) {
   const headingIds = new Map(
     articleBlockHeadings(blocks).map((heading) => [heading.blockId, heading.id]),
@@ -392,6 +395,27 @@ export function ArticleBlocks({
           if (block.type === "cta") {
             const href = safeHref(block.url, true);
             if (!block.buttonText || !href) return null;
+            const adoptionSlug = block.sponsored ? null : articleAdoptionSlug(href);
+            const adoption = adoptionSlug ? adoptionCards[adoptionSlug] : undefined;
+            if (adoption && adoptionSlug) {
+              return (
+                <aside className="article-related-photo-card" key={block.id} aria-label={`Profil psa: ${adoption.name}`}>
+                  <Link href={`/pomoc-psom/adopcia/${adoptionSlug}`}>
+                    {adoption.image && (
+                      <img className="article-related-photo-card-image" src={adoption.image} alt=""
+                        loading="lazy" decoding="async"
+                        srcSet={responsiveMediaSrcSet(adoption.image, [320, 480, 640])}
+                        sizes="(max-width: 680px) 108px, 144px" />
+                    )}
+                    <div className="article-related-photo-card-copy">
+                      <strong>{adoption.name}</strong>
+                      <span>Aktuálnu dostupnosť si overte v útulku.</span>
+                      <span className="article-related-photo-card-action">Pozrieť profil <span aria-hidden="true">→</span></span>
+                    </div>
+                  </Link>
+                </aside>
+              );
+            }
             return (
               <PublicArticleCallout
                 key={block.id}

@@ -174,3 +174,26 @@ INSERT OR IGNORE INTO managed_articles (
   '2026-01-15T12:00:00.000Z', '2026-01-15T12:00:00.000Z', '2026-01-15T12:00:00.000Z',
   'pr-visual@psipedia.local', 'pr-visual@psipedia.local'
 );
+
+-- Synthetic public card in isolated Visual Evidence D1 only. No production data.
+INSERT INTO adoption_dogs (
+  id, name, slug, status, sex, main_image, organization_id,
+  published_at, last_verified_at, created_at, updated_at, created_by, updated_by
+) VALUES (
+  992161, 'Ukážkový pes', 'e2e-article-adoption-card-dog', 'ACTIVE', 'MALE',
+  '/images/hero-labrador.webp', 920001,
+  '2026-09-14T10:00:00Z', '2026-09-14T10:00:00Z', '2026-09-14T10:00:00Z', '2026-09-14T10:00:00Z',
+  'visual-ci', 'visual-ci'
+) ON CONFLICT(slug) DO NOTHING;
+
+INSERT INTO managed_articles (
+  id, slug, title, excerpt, category, portal_section, status, accent, author, intro, takeaway,
+  sections_json, sources_json, blocks_json, reading_minutes, created_at, updated_at, published_at,
+  created_by, updated_by
+) VALUES (
+  992162, 'e2e-article-adoption-card', 'Ukážka adopčnej karty v článku',
+  'Testovacia stránka pre desktopový a mobilný náhľad adopčného odkazu.',
+  'Život so psom', 'clanky', 'published', 'forest', 'Redakcia Psipedia', '', '', '[]', '[]',
+  '[{"id":"intro","type":"text","content":"Testovací článok. Profil uvedený nižšie je výlučne vizuálna ukážka."},{"id":"profile","type":"cta","text":"Ukážkový pes zo skúšobného profilu.","buttonText":"Pozrieť profil","url":"/pomoc-psom/adopcia/e2e-article-adoption-card-dog","newTab":false,"sponsored":false}]',
+  1, '2026-09-14T10:00:00Z', '2026-09-14T10:00:00Z', '2026-09-14T10:00:00Z', 'visual-ci', 'visual-ci'
+) ON CONFLICT(slug) DO NOTHING;

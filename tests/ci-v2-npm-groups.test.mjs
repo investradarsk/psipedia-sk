@@ -28,6 +28,11 @@ const addedPersonalToolEntries = [
   "puppy-equipment", "dog-health-calendar", "dog-calculators", "event-subscription",
 ].map(name => "node --experimental-strip-types --experimental-loader ./tests/admin-events-loader.mjs --test|tests/" + name + ".test.mjs");
 
+// New focused regression included in the article UX suite and its aggregate.
+const addedArticleAdoptionCardEntries = [
+  "node --experimental-strip-types --test|tests/article-adoption-card.test.mjs",
+];
+
 // Explicitly retired profile-sync suites only; keep parity for every other test.
 const retiredProfileSyncEntries = new Set([
   "node --experimental-strip-types --experimental-loader ./tests/admin-events-loader.mjs --test|tests/directory-reviewed-sync-lock.test.mjs",
@@ -85,7 +90,20 @@ test("legacy scripts retain static test and command parity", () => {
     if (name !== "test" && !name.startsWith("test:")) continue;
     assert.deepEqual(
       [...new Set(expand(scripts, name))].sort(),
-      [...new Set([...expand(baseline, name).filter(entry => !retiredProfileSyncEntries.has(entry)), ...(name === "test" ? addedPersonalToolEntries : []), ...(["test", "test:config"].includes(name) ? ["node --experimental-strip-types --test|tests/admin-profile-editor-href.test.mjs"] : []), ...(name === "test:notion-data-quality-audit" ? ["node --experimental-strip-types --test|tests/notion-sync-overview.test.mjs"] : []), ...(["test", "test:foundation", "test:article-promo"].includes(name) ? ["node --experimental-strip-types --experimental-loader ./tests/cloudflare-loader.mjs --test|tests/article-breed-banner.test.mjs"] : [])])].sort(),
+      [...new Set([
+        ...expand(baseline, name).filter((entry) => !retiredProfileSyncEntries.has(entry)),
+        ...(name === "test" ? addedPersonalToolEntries : []),
+        ...(["test", "test:article-ux"].includes(name) ? addedArticleAdoptionCardEntries : []),
+        ...(["test", "test:config"].includes(name)
+          ? ["node --experimental-strip-types --test|tests/admin-profile-editor-href.test.mjs"]
+          : []),
+        ...(name === "test:notion-data-quality-audit"
+          ? ["node --experimental-strip-types --test|tests/notion-sync-overview.test.mjs"]
+          : []),
+        ...(["test", "test:foundation", "test:article-promo"].includes(name)
+          ? ["node --experimental-strip-types --experimental-loader ./tests/cloudflare-loader.mjs --test|tests/article-breed-banner.test.mjs"]
+          : []),
+      ])].sort(),
       name,
     );
   }

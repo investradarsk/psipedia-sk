@@ -208,7 +208,11 @@ test("ARTICLE-DISCOVERY-2 keeps automatic discovery sidebar hidden on mobile whi
   assert.match(detailStyles, /@media \(max-width: 767px\)[\s\S]*?\.sidebar\s*\{\s*display:\s*none;/);
   assert.match(detailSource, /Pokračovať v čítaní/);
   assert.match(detailSource, /Ďalšie články k téme/);
-  assert.match(detailSource, /<ArticleBlocks blocks=\{contentBlocks\} promoUtcDay=\{discovery\.utcDay\} groupedPhotos relatedImages=\{magazine\.relatedImages\} \/>/);
+  const articleBlocks = detailSource.match(/<ArticleBlocks\s+blocks=\{contentBlocks\}[^>]*\/>/)?.[0];
+  assert.ok(articleBlocks, "Article body blocks should still render");
+  assert.match(articleBlocks, /promoUtcDay=\{discovery\.utcDay\}/);
+  assert.match(articleBlocks, /\bgroupedPhotos\b/);
+  assert.match(articleBlocks, /relatedImages=\{magazine\.relatedImages\}/);
 });
 
 
