@@ -63,7 +63,7 @@ test("help landing cache respects all response privacy restrictions and keeps sh
   assert.equal(isExplicitAnonymousSsrHtml(ssr(undefined, { "Set-Cookie": "private=1" }), path), false);
   assert.equal(isExplicitAnonymousSsrHtml(ssr(undefined, { Vary: "Cookie" }), path), false);
   assert.equal(isExplicitAnonymousSsrHtml(ssr(undefined, { "X-Robots-Tag": "noindex" }), path), false);
-  assert.match(worker, /const PUBLIC_HTML_CACHE_TTL_SECONDS = 45;/);
+  assert.match(worker, /const PUBLIC_HTML_CACHE_TTL_SECONDS = 300;/);
   assert.match(worker, /url\.search \|\| isAdminAuthPath\(url\.pathname\) \|\| isReviewAuthorRoute\(url\.pathname\)/);
 });
 
@@ -75,5 +75,32 @@ test("safe Vary whitelist is shared by both explicit anonymous SSR and regular p
   for (const vary of ["*", "Cookie", "Origin", "Accept-Language", "User-Agent", " ", "RSC, X-Custom-User"]) {
     assert.equal(isSafePublicHtmlVary(vary), false, vary);
     assert.equal(isExplicitAnonymousSsrHtml(ssr(undefined, { Vary: vary }), "/"), false, vary);
+  }
+});
+
+test("production Vinext document Vary header does not disable the cache", () => {
+  // Exact header observed on psipedia.sk SSR documents; before this was
+  // whitelisted, no anonymous page ever entered the shared HTML cache.
+  const productionVary = "RSC, Accept, Next-Router-State-Tree, Next-Router-Prefetch, " +
+    "Next-Router-Segment-Prefetch, Next-Url, X-Vinext-Interception-Context, " +
+    "X-Vinext-Mounted-Slots, X-Vinext-Rsc-Render-Mode";
+  assert.equal(isSafePublicHtmlVary(productionVary), true);
+  assert.equal(isExplicitAnonymousSsrHtml(ssr(undefined, { Vary: productionVary }), "/"), true);
+  // The matching variant request headers must be rejected at ingress so a
+  // non-document variant can never poison the URL-only cache entry.
+  assert.match(worker, /"x-vinext-interception-context", "x-vinext-mounted-slots",\s*"x-vinext-rsc-render-mode"/);
+});
+
+test("public article sections and details are eligible, form subroutes are not", () => {
+  for (const path of [
+    "/novinky", "/novinky/espanyol-11-psov-adopcia", "/steniatka",
+    "/starostlivost/co-pes-nesmie-jest", "/aktivity/canicross-so-psom",
+    "/recenzie/ruffwear-front-range-postroj-recenzia", "/clanky/ako-naucit-psa-privolanie",
+  ]) {
+    assert.equal(isExplicitAnonymousHtmlRoute(path), true, path);
+    assert.equal(isExplicitAnonymousSsrHtml(ssr(), path), true, path);
+  }
+  for (const path of ["/novinky/poslat-tip", "/clanky/plemena", "/novinky/a/b", "/starostlivost/a/b"]) {
+    assert.equal(isExplicitAnonymousHtmlRoute(path), false, path);
   }
 });

@@ -1,10 +1,22 @@
-// Only these strictly public, cookie-free SSR surfaces may use a 45-second
-// shared HTML response. Never generalize this list to /admin, /partner,
-// review-author routes, personal dashboards, arbitrary nested routes or APIs.
+// Only these strictly public, cookie-free SSR surfaces may use a shared HTML
+// response. Never generalize this list to /admin, /partner, review-author
+// routes, personal dashboards, arbitrary nested routes or APIs.
 const PUBLIC_DIRECTORY_CATEGORIES = new Set([
   "veterinari", "treneri", "kynologicke-kluby", "chovatelske-kluby",
   "chovatelske-stanice", "salony-a-sluzby", "hotely-a-opatrovanie",
   "vencenie", "fyzioterapia", "dalsie-sluzby",
+]);
+
+// Public article sections: the section listing and single-slug article
+// details render the same anonymous variant for every cookie-free visitor
+// (no cookies()/headers() reads in these routes). Form-like subroutes that
+// happen to match the slug shape stay excluded below.
+const PUBLIC_ARTICLE_SECTIONS = new Set([
+  "clanky", "novinky", "steniatka", "starostlivost", "aktivity", "recenzie",
+]);
+const PUBLIC_ARTICLE_EXCLUDED_PATHS = new Set([
+  "/novinky/poslat-tip",
+  "/clanky/plemena",
 ]);
 
 export function isExplicitAnonymousHtmlRoute(pathname: string): boolean {
@@ -16,7 +28,10 @@ export function isExplicitAnonymousHtmlRoute(pathname: string): boolean {
   if (/^\/plemena(?:\/[a-z0-9-]+)?$/.test(path)) return true;
   if (path === "/adresar") return true;
   const match = /^\/adresar\/([a-z0-9-]+)$/.exec(path);
-  return match !== null && PUBLIC_DIRECTORY_CATEGORIES.has(match[1]);
+  if (match !== null && PUBLIC_DIRECTORY_CATEGORIES.has(match[1])) return true;
+  if (PUBLIC_ARTICLE_EXCLUDED_PATHS.has(path)) return false;
+  const article = /^\/(clanky|novinky|steniatka|starostlivost|aktivity|recenzie)(?:\/[a-z0-9-]+)?$/.exec(path);
+  return article !== null && PUBLIC_ARTICLE_SECTIONS.has(article[1]);
 }
 
 // All HTML cache keys are URL-only. RSC/Next navigation request headers are
@@ -25,8 +40,16 @@ export function isExplicitAnonymousHtmlRoute(pathname: string): boolean {
 // closed (e.g. Accept-Language, User-Agent, Origin, user identity).
 const PUBLIC_HTML_DOCUMENT_VARY = new Set([
   "accept-encoding",
+  // Ingress only admits document navigations whose Accept includes text/html
+  // (or */*); RSC payload requests (Accept: text/x-component) never enter.
+  "accept",
   "rsc", "next-router-state-tree", "next-router-prefetch", "next-url",
   "next-router-segment-prefetch",
+  // Vinext stamps these on every SSR document response. The matching request
+  // headers are rejected at ingress, so a cached entry can only ever be the
+  // plain document variant.
+  "x-vinext-interception-context", "x-vinext-mounted-slots",
+  "x-vinext-rsc-render-mode",
 ]);
 
 export function isSafePublicHtmlVary(value: string | null): boolean {

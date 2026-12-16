@@ -88,9 +88,12 @@ test("CDN, Surrogate, Pragma and Vary restrictions cannot be overwritten", () =>
   assert.equal(allowed(html(null, { Vary: "Accept-Encoding" })), true);
   assert.equal(allowed(html(null, { Vary: "RSC, Next-Router-State-Tree, Next-Router-Prefetch, Next-Url" })), true);
   // Shared HTML cache keys do not encode these representations. Fail closed.
-  for (const vary of ["Accept-Language", "User-Agent", "Origin", "Accept", "X-Experiment", " ", "RSC, X-Custom-User"]) {
+  // "Accept" is the one exception: ingress only admits document navigations
+  // (Accept includes text/html or */*), so no other representation can enter.
+  for (const vary of ["Accept-Language", "User-Agent", "Origin", "X-Experiment", " ", "RSC, X-Custom-User"]) {
     assert.equal(allowed(html(null, { Vary: vary })), false, vary);
   }
+  assert.equal(allowed(html(null, { Vary: "Accept" })), true);
 });
 
 test("Set-Cookie, JSON and error responses cannot enter public HTML cache", () => {
