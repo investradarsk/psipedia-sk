@@ -183,7 +183,14 @@ export default async function BreedDetailPage({ params }: Props) {
     return meta ? [{ ...article, ...meta }] : [];
   });
   const articleLinks = relatedArticles.length
-    ? relatedArticles.map(({ href, title, image }) => ({ href, title, image: image || undefined }))
+    ? relatedArticles.map(({ href, title, image, topic, date, dateIso }) => ({
+        href,
+        title,
+        image: image || undefined,
+        topic,
+        date,
+        dateTime: dateIso,
+      }))
     : await getPublicProfileArticleLinks({ kind: "breed" });
   const relatedArticleCard = (placement: "desktop" | "mobile") => (
     <ProfileArticlesPanel

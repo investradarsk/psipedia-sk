@@ -1,7 +1,4 @@
-import Link from "next/link";
-import { ImageDisplay } from "@/components/image-display";
-import { responsiveMediaSrcSet } from "@/lib/responsive-media";
-import { ArrowIcon } from "@/components/icons";
+import { PublicArticleListItem } from "@/components/public-visual-system";
 import { PageContainer } from "@/components/page-system";
 import type { ProfileArticleLink } from "@/lib/profile-articles";
 import styles from "./profile-articles-banner.module.css";
@@ -26,29 +23,16 @@ export function ProfileArticlesPanel({
       <ul className={styles.links}>
         {articles.slice(0, 3).map((article) => (
           <li key={article.href}>
-            <Link
+            <PublicArticleListItem
               href={article.href}
-              prefetch={false}
-              className={article.image ? styles.hasImage : undefined}
-            >
-              {article.image ? (
-                <ImageDisplay
-                  src={article.image}
-                  alt=""
-                  context="thumbnail"
-                  className={styles.media}
-                  srcSet={responsiveMediaSrcSet(article.image, [160, 320])}
-                  sizes="56px"
-                  loading="lazy"
-                  decoding="async"
-                  fallbackOnError
-                />
-              ) : null}
-              <span>{article.title}</span>
-              <span className={styles.arrow} aria-hidden="true">
-                <ArrowIcon size={16} />
-              </span>
-            </Link>
+              title={article.title}
+              topic={article.topic || "Článok"}
+              date={article.date}
+              dateTime={article.dateTime}
+              image={article.image ? { src: article.image, alt: "" } : undefined}
+              listItem={false}
+              className={article.image ? styles.hasImage : styles.noImage}
+            />
           </li>
         ))}
       </ul>

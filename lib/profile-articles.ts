@@ -2,7 +2,14 @@ import { env } from "cloudflare:workers";
 import { articleHref, isArticlePortalSection } from "@/lib/portal";
 import { buildProfileArticleQuery, type ProfileArticleContext } from "./profile-article-topics";
 
-export type ProfileArticleLink = { href: string; title: string; image?: string };
+export type ProfileArticleLink = {
+  href: string;
+  title: string;
+  image?: string;
+  topic?: string;
+  date?: string;
+  dateTime?: string;
+};
 
 type ProfileArticleRow = {
   slug: string;
