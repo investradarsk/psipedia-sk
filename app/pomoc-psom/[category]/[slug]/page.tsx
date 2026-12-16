@@ -1,3 +1,4 @@
+import { getPublicProfileArticleLinks } from "@/lib/profile-articles";
 import type { Metadata } from "next";
 import { notFound, permanentRedirect } from "next/navigation";
 import { HelpDetail } from "@/components/help-detail";
@@ -66,5 +67,6 @@ export default async function HelpCasePage({ params }: Props) {
       },
     ],
   };
-  return <><StructuredData value={schema}/><HelpDetail item={item} /></>;
+  const articleLinks = await getPublicProfileArticleLinks({ kind: "help" });
+  return <><StructuredData value={schema}/><HelpDetail item={item} articleLinks={articleLinks} /></>;
 }

@@ -1,3 +1,5 @@
+import { getPublicProfileArticleLinks } from "@/lib/profile-articles";
+import { ProfileArticlesBanner } from "@/components/profile-articles-banner";
 import { PublicHelpSectionNav } from "@/components/public-visual-system/public-help-category-nav";
 import {
   PublicActionLink,
@@ -87,6 +89,7 @@ export async function lostFoundDogMetadata(type: DogReportType, slug: string): P
 export async function LostFoundDogDetail({ type, slug }: { type: DogReportType; slug: string }) {
   const report = await getPublicDogReport(type, slug);
   if (!report) notFound();
+  const articleLinks = await getPublicProfileArticleLinks({ kind: type === "LOST" ? "lost" : "found" });
   const active = report.status === "ACTIVE";
   const publicContactNote = report.publicContactNote?.trim();
   const eventDate = formatDogReportDate(report.eventDate);
@@ -473,6 +476,7 @@ export async function LostFoundDogDetail({ type, slug }: { type: DogReportType; 
           />
         </aside>
       </PublicHelpProfileDetailLayout>
+      <ProfileArticlesBanner articles={articleLinks} />
     </main>
   );
 }

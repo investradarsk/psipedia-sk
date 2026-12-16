@@ -1,3 +1,4 @@
+import { getPublicProfileArticleLinks } from "@/lib/profile-articles";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { AdoptionDetail } from "@/components/adoption-detail";
@@ -43,7 +44,7 @@ export default async function AdoptionDogPage({ params }: Props) {
     const organization = await getPublicAdoptionOrganizationById(dog.organizationId);
     return <>
       <StructuredData value={buildAdoptionDetailStructuredData(dog, SITE_URL)} />
-      <AdoptionDetail dog={dog} organization={organization} />
+      <AdoptionDetail articleLinks={await getPublicProfileArticleLinks({ kind: "adoption" })} dog={dog} organization={organization} />
     </>;
   }
 

@@ -1,3 +1,5 @@
+import type { ProfileArticleLink } from "@/lib/profile-articles";
+import { ProfileArticlesBanner } from "@/components/profile-articles-banner";
 import { PublicHelpSectionNav } from "@/components/public-visual-system/public-help-category-nav";
 import { applyHelpLifecycle } from "@/lib/help-lifecycle";
 import { PublicHeading } from "@/components/public-heading";
@@ -64,7 +66,9 @@ export function HelpDetailShell({
   contextTitle,
   children,
   sidebar,
+  articleLinks,
 }: {
+  articleLinks?: readonly ProfileArticleLink[];
   item: HelpCase;
   title?: string;
   contextTitle?: string | null;
@@ -223,6 +227,7 @@ export function HelpDetailShell({
           <Link href="/zasady-obsahu">Ako overujeme obsah →</Link>
         </div>
       </section>
+      <ProfileArticlesBanner articles={articleLinks} />
     </main>
   );
 }

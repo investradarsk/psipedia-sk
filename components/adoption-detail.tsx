@@ -1,3 +1,5 @@
+import type { ProfileArticleLink } from "@/lib/profile-articles";
+import { ProfileArticlesBanner } from "@/components/profile-articles-banner";
 import { PublicHelpSectionNav } from "@/components/public-visual-system/public-help-category-nav";
 import Link from "next/link";
 import {
@@ -45,7 +47,9 @@ type Fact = { label: string; value: string };
 export function AdoptionDetail({
   dog,
   organization,
+  articleLinks,
 }: {
+  articleLinks?: readonly ProfileArticleLink[];
   dog: PublicAdoptionDetailDog;
   organization: AdoptionPublicOrganizationLink | null;
 }) {
@@ -360,6 +364,7 @@ export function AdoptionDetail({
           />
         </aside>
       </PublicHelpProfileDetailLayout>
+      <ProfileArticlesBanner articles={articleLinks} />
     </main>
   );
 }
