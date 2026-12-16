@@ -35,19 +35,20 @@ test(
  import './app/globals.css'; import './app/design-system.css'; import './app/banner-visuals.css'; import './app/breed-hero-safe-zone.css'; import './app/navigation-loading.css'; import './app/premium-foundation.css';
  const name = new URLSearchParams(location.search).get('case') || 'directory';
  const minimal = name.includes('minimal');
+ const articleLinks = ['directory','event','adoption','organization','help-zbierky'].includes(name) ? [{href:'/aktivity/canicross-so-psom-ako-zacat',title:'Návod pre majiteľov: dlhší nadpis na overenie zalomenia textu na malom displeji'}] : [];
  const runtime = {googleApiKey:'',googleMapId:'',rendererEnabled:true,testRendererEnvironment:true};
  const map = {...fixtures.maps.directory,...runtime};
  let view;
- if(name.startsWith('directory')) view=<DirectoryProfileDetail presentation={{...fixtures.directory,...(minimal?{imageUrl:null,phone:null,emails:[],websites:[],services:[],openingHours:'',address:'',health:null}:{}),...(name.includes('blur')?{detailImageDisplay:{mode:'blur',x:50,y:50,zoom:1}}:{}),...(name.includes('crop')?{detailImageDisplay:{mode:'crop',x:30,y:40,zoom:1.2}}:{}),...(name.includes('long')?{name:'Test dlhého názvu služby a nepretržitého kontaktu '.repeat(4)}:{})}} reviews={fixtures.review} publicMap={minimal?undefined:map} locationDiscoveryLinks={minimal?[]:[{href:"/adresar",label:"Test ďalších služieb v okolí"}]}/>;
- else if(name.startsWith('event')) view=<EventDetail event={buildPublicEventPresentation({...fixtures.event,...(minimal?{imageUrl:null,organizer:'',websiteUrl:'',registrationUrl:''}:{}),...(name==='event-two-actions'?{contactPhone:'+421 900 123 456'}:{}),...(name==='event-portrait'?{imageUrl:'/event-portrait.svg',detailImageDisplay:{mode:'natural',x:50,y:50,zoom:1}}:{}),...(name.includes('cancelled')?{cancelled:true}:{}),...(name.includes('long')?{title:'Test dlhého názvu kynologického podujatia a organizačných údajov '.repeat(3)}:{})})} publicMap={minimal?undefined:{...fixtures.maps.event,...runtime}}/>;
- else if(name.startsWith('adoption')) view=<AdoptionDetail dog={{...fixtures.adoption,...(minimal?{mainImage:null,contactPhone:'',contactEmail:''}:{}),...(name.includes('reserved')?{status:'RESERVED'}:{}),...(name.includes('breed-duplicate')?{breedMix:true,breedName:'kríženec (kríženec čivavy)'}:{})}} organization={fixtures.organizationLink}/>;
+ if(name.startsWith('directory')) view=<DirectoryProfileDetail articleLinks={articleLinks} presentation={{...fixtures.directory,...(minimal?{imageUrl:null,phone:null,emails:[],websites:[],services:[],openingHours:'',address:'',health:null}:{}),...(name.includes('blur')?{detailImageDisplay:{mode:'blur',x:50,y:50,zoom:1}}:{}),...(name.includes('crop')?{detailImageDisplay:{mode:'crop',x:30,y:40,zoom:1.2}}:{}),...(name.includes('long')?{name:'Test dlhého názvu služby a nepretržitého kontaktu '.repeat(4)}:{})}} reviews={fixtures.review} publicMap={minimal?undefined:map} locationDiscoveryLinks={minimal?[]:[{href:"/adresar",label:"Test ďalších služieb v okolí"}]}/>;
+ else if(name.startsWith('event')) view=<EventDetail articleLinks={articleLinks} event={buildPublicEventPresentation({...fixtures.event,...(minimal?{imageUrl:null,organizer:'',websiteUrl:'',registrationUrl:''}:{}),...(name==='event-two-actions'?{contactPhone:'+421 900 123 456'}:{}),...(name==='event-portrait'?{imageUrl:'/event-portrait.svg',detailImageDisplay:{mode:'natural',x:50,y:50,zoom:1}}:{}),...(name.includes('cancelled')?{cancelled:true}:{}),...(name.includes('long')?{title:'Test dlhého názvu kynologického podujatia a organizačných údajov '.repeat(3)}:{})})} publicMap={minimal?undefined:{...fixtures.maps.event,...runtime}}/>;
+ else if(name.startsWith('adoption')) view=<AdoptionDetail articleLinks={articleLinks} dog={{...fixtures.adoption,...(minimal?{mainImage:null,contactPhone:'',contactEmail:''}:{}),...(name.includes('reserved')?{status:'RESERVED'}:{}),...(name.includes('breed-duplicate')?{breedMix:true,breedName:'kríženec (kríženec čivavy)'}:{})}} organization={fixtures.organizationLink}/>;
  else if(name.startsWith('help')) {
  const category=name.split('-').slice(1).join('-');
  const item={id:1,slug:'synthetic-fixture',title:'Test rozloženia pomoci psom',category,status:'published',excerpt:'Testovací prípad bez fotografie a bez dopĺňania neoverených údajov.',description:'Testovací popis.',organization:'',dogName:'',breed:'',ageNote:'',city:'Trnava',region:'Trnavský kraj',locationNote:'',reportedDate:null,deadlineDate:null,actionLabel:'Podporiť výzvu',actionUrl:'https://example.test/support',contactNote:'',goalAmount:null,raisedAmount:null,imageUrl:null,imageKey:null,verified:false,urgent:false,resolved:false,createdAt:'2026-10-18',updatedAt:'2026-10-18',publishedAt:'2026-10-18',createdBy:'',updatedBy:''};
- view=<HelpDetailShell item={item} sidebar={<HelpSection title="Kontakt"><p>Testovací verejný kontakt.</p></HelpSection>}><HelpSection title="O prípade"><p>{item.description}</p></HelpSection></HelpDetailShell>;
+ view=<HelpDetailShell articleLinks={articleLinks} item={item} sidebar={<HelpSection title="Kontakt"><p>Testovací verejný kontakt.</p></HelpSection>}><HelpSection title="O prípade"><p>{item.description}</p></HelpSection></HelpDetailShell>;
  } else if(name==='organization') {
  const organization={id:1,name:'Test organizácie',slug:'test-organizacie',legalName:'',registrationNumber:'',type:'CIVIC_ASSOCIATION',shortDescription:'Test minimálneho profilu bez fotografie.',description:'Test rozloženia hlavného obsahu organizácie.',publicEmail:'',publicPhone:'',websiteUrl:'',facebookUrl:'',instagramUrl:'',city:'Trnava',district:'Trnava',region:'Trnavský kraj',countryCode:'SK',locations:[],imageUrl:null,sourceUrl:'',publishedAt:'2026-10-18',lastVerifiedAt:null,updatedAt:'2026-10-18',directory:null};
- view=<OrganizationProfileDetail composition={{organization,adoptions:[],fundraisingMethods:[]}} reviews={null}/>;
+ view=<OrganizationProfileDetail articleLinks={articleLinks} composition={{organization,adoptions:[],fundraisingMethods:[]}} reviews={null}/>;
  } else {
  globalThis.fixtureReport={id:1,type:name==='found'?'FOUND':'LOST',slug:'test',dogName:'Test hlásenia',status:name==='lost-resolved'?'RESOLVED':'ACTIVE',sex:'UNKNOWN',size:'UNKNOWN',breed:'',breedSlug:'',color:'',approximateAge:'',chipped:'UNKNOWN',city:'Trnava',district:'Trnava',region:'Trnavský kraj',eventDate:'2026-10-18',lastSeenDateTime:null,description:'Test verejného hlásenia bez súkromných údajov.',distinguishingMarks:'',collarDescription:'',gallery:[],mainImage:null,source:'',sourceUrl:'',publicContactNote:'',publicLatitude:null,locationDescription:'',publishedAt:'2026-10-18',createdAt:'2026-10-18',updatedAt:'2026-10-18'};
  view=await LostFoundDogDetail({type:name==='found'?'FOUND':'LOST',slug:'test'});
@@ -191,6 +192,20 @@ test(
             return route.fulfill({ status: 404, body: "" });
           });
           await page.goto("https://fixture.test/?case=" + name);
+          if (["directory", "event", "adoption", "organization", "help-zbierky"].includes(name)) {
+            const panel = page.getByRole("region", { name: "Čítajte tiež" });
+            const article = panel.getByRole("link");
+            await article.waitFor({ state: "visible" });
+            assert.equal(await article.count(), 1);
+            assert.equal(await article.getAttribute("href"), "/aktivity/canicross-so-psom-ako-zacat");
+            const fits = await article.evaluate((element) => {
+              const rect = element.getBoundingClientRect();
+              return rect.width >= 44 && rect.height >= 44 && rect.left >= 0 &&
+                rect.right <= document.documentElement.clientWidth;
+            });
+            assert.ok(fits, `${name} related article fits at ${width}px`);
+          }
+
           await page.locator("main h1").waitFor();
           await page.evaluate(() => document.fonts.ready);
           // A computed fallback is not evidence of the approved V2 typography.

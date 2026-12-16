@@ -1,3 +1,4 @@
+import type { ProfileArticleLink } from "@/lib/profile-articles";
 import type { ComponentType } from "react";
 import { formatHelpDate, type HelpCase, type HelpCategorySlug } from "@/lib/help";
 import { getHelpPresentation, usefulHelpValue } from "@/lib/help-detail-presentation";
@@ -13,7 +14,7 @@ import {
   type HelpFact,
 } from "./help-detail-shell";
 
-type Props = { item: HelpCase };
+type Props = { item: HelpCase; articleLinks?: readonly ProfileArticleLink[] };
 
 function location(item: HelpCase) {
   return publicHelpAddressLabel(usefulHelpValue(item.locationNote), item.city, item.region);
@@ -44,15 +45,15 @@ function rawFact(label: string, value: string | null | undefined): HelpFact | nu
   return value ? { label, value } : null;
 }
 
-function GenericContacts({ item }: Props) {
+function GenericContacts({ item, articleLinks }: Props) {
   const presentation = getHelpPresentation(item);
   return <HelpContactsCard contacts={presentation.contacts} note={presentation.contactNote} />;
 }
 
-export function FosterHelpDetail({ item }: Props) {
+export function FosterHelpDetail({ item, articleLinks }: Props) {
   const presentation = getHelpPresentation(item);
   const dogTitle = usefulHelpValue(item.dogName) ?? item.title;
-  return <HelpDetailShell item={item} title={dogTitle} contextTitle={dogTitle !== item.title ? item.title : null} sidebar={<>
+  return <HelpDetailShell item={item} articleLinks={articleLinks} title={dogTitle} contextTitle={dogTitle !== item.title ? item.title : null} sidebar={<>
     <HelpFactsCard facts={[
       textFact("Organizácia", item.organization),
       textFact("Plemeno / typ", item.breed),
@@ -66,9 +67,9 @@ export function FosterHelpDetail({ item }: Props) {
   </HelpDetailShell>;
 }
 
-export function FundraiserHelpDetail({ item }: Props) {
+export function FundraiserHelpDetail({ item, articleLinks }: Props) {
   const presentation = getHelpPresentation(item);
-  return <HelpDetailShell item={item} sidebar={<>
+  return <HelpDetailShell item={item} articleLinks={articleLinks} sidebar={<>
     <HelpFactsCard facts={[
       textFact("Organizátor", item.organization),
       textFact("Lokalita", location(item)),
@@ -83,9 +84,9 @@ export function FundraiserHelpDetail({ item }: Props) {
   </HelpDetailShell>;
 }
 
-export function VolunteerHelpDetail({ item }: Props) {
+export function VolunteerHelpDetail({ item, articleLinks }: Props) {
   const presentation = getHelpPresentation(item);
-  return <HelpDetailShell item={item} sidebar={<>
+  return <HelpDetailShell item={item} articleLinks={articleLinks} sidebar={<>
     <HelpFactsCard facts={[
       textFact("Organizácia", item.organization),
       textFact("Lokalita", volunteerLocation(item)),
@@ -99,10 +100,10 @@ export function VolunteerHelpDetail({ item }: Props) {
   </HelpDetailShell>;
 }
 
-export function GenericCaseHelpDetail({ item }: Props) {
+export function GenericCaseHelpDetail({ item, articleLinks }: Props) {
   const presentation = getHelpPresentation(item);
   const dogTitle = usefulHelpValue(item.dogName) ?? item.title;
-  return <HelpDetailShell item={item} title={dogTitle} contextTitle={dogTitle !== item.title ? item.title : null} sidebar={<>
+  return <HelpDetailShell item={item} articleLinks={articleLinks} title={dogTitle} contextTitle={dogTitle !== item.title ? item.title : null} sidebar={<>
     <HelpFactsCard facts={[
       textFact("Zodpovedá", item.organization),
       textFact("Plemeno / typ", item.breed),

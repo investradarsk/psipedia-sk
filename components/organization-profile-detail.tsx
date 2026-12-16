@@ -1,3 +1,5 @@
+import type { ProfileArticleLink } from "@/lib/profile-articles";
+import { ProfileArticlesBanner } from "@/components/profile-articles-banner";
 import { PublicHelpSectionNav } from "@/components/public-visual-system/public-help-category-nav";
 import Link from "next/link";
 import { AdoptionCardMedia } from "@/components/adoption-card-media";
@@ -78,7 +80,9 @@ export function OrganizationProfileDetail({
   reviewReadError = false,
   commercial,
   publicMap,
+  articleLinks,
 }: {
+  articleLinks?: readonly ProfileArticleLink[];
   composition: PublicOrganizationComposition;
   reviews: PublicProfileReviewData | null;
   reviewReadError?: boolean;
@@ -249,6 +253,7 @@ export function OrganizationProfileDetail({
             readError={reviewReadError}
           />
       </PublicProfileContentLayout>
+      <ProfileArticlesBanner articles={articleLinks} />
     </main>
   );
 }

@@ -1,3 +1,5 @@
+import { ProfileArticlesPanel } from "@/components/profile-articles-banner";
+import { getPublicProfileArticleLinks } from "@/lib/profile-articles";
 import { PublicHeading } from "@/components/public-heading";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -15,8 +17,6 @@ import { PublicHelpProfileDetailLayout } from "@/components/public-visual-system
 import { ArrowIcon, PawMark } from "@/components/icons";
 import {
   PublicActionLink,
-  PublicArticleListItem,
-  PublicContentList,
   PublicDataCard,
   PublicFoundation,
 } from "@/components/public-visual-system";
@@ -182,32 +182,23 @@ export default async function BreedDetailPage({ params }: Props) {
     const meta = relatedArticleMeta.get(article.slug);
     return meta ? [{ ...article, ...meta }] : [];
   });
-  const relatedArticleCard = (placement: "desktop" | "mobile") => relatedArticles.length ? (
-    <section
+  const articleLinks = relatedArticles.length
+    ? relatedArticles.map(({ href, title, image, topic, date, dateIso }) => ({
+        href,
+        title,
+        image: image || undefined,
+        topic,
+        date,
+        dateTime: dateIso,
+      }))
+    : await getPublicProfileArticleLinks({ kind: "breed" });
+  const relatedArticleCard = (placement: "desktop" | "mobile") => (
+    <ProfileArticlesPanel
       id={`suvisiaci-obsah-${placement}`}
-      className={`${styles.sidebarEditorial} ${styles.anchorSection}`}
-      aria-label="Články o tomto plemene"
-      data-breed-related-articles={placement}
-    >
-      <h2>Články o tomto plemene</h2>
-      <PublicContentList label="Súvisiace články k plemenu">
-        {relatedArticles.slice(0, 3).map(article => (
-          <PublicArticleListItem
-            key={article.slug}
-            href={article.href}
-            title={article.title}
-            topic={article.topic}
-            date={article.date}
-            dateTime={article.dateIso}
-            image={article.image ? {
-              src: article.image,
-              alt: `Ilustračná fotografia k článku: ${article.title}`,
-            } : undefined}
-          />
-        ))}
-      </PublicContentList>
-    </section>
-  ) : null;
+      className={styles.anchorSection}
+      articles={articleLinks}
+    />
+  );
 
   const canonical = resolvedCanonical(
     { ...breed.seo, canonicalUrl: breedProfileHref(breed.slug, breed.fciGroup) },

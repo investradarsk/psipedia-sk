@@ -38,7 +38,7 @@ export async function getPublicArticleListMeta(slugs: readonly string[]): Promis
   const now = new Date().toISOString();
   try {
     const result = await database.prepare(
-      `SELECT slug,category,portal_section,published_at FROM managed_articles WHERE slug IN (${placeholders}) AND (status='published' OR (status='scheduled' AND published_at<=?))`,
+      `SELECT slug,category,portal_section,published_at FROM managed_articles WHERE slug IN (${placeholders}) AND COALESCE(noindex,0)=0 AND (status='published' OR (status='scheduled' AND published_at<=?))`,
     ).bind(...unique, now).all<Row>();
     return new Map(result.results.flatMap((row) => {
       if (!row.published_at || !isArticlePortalSection(row.portal_section)) return [];

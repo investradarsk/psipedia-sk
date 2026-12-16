@@ -1,3 +1,4 @@
+import { getPublicProfileArticleLinks } from "@/lib/profile-articles";
 import { env } from "cloudflare:workers";
 import { cookies } from "next/headers";
 import type { Metadata } from "next";
@@ -89,7 +90,8 @@ export default async function OrganizationProfilePage({ params, searchParams }: 
     });
     return { items: [] };
   });
-  const [partnerState, reviewResult, commercial, publicMap] = await Promise.all([
+  const [articleLinks, partnerState, reviewResult, commercial, publicMap] = await Promise.all([
+    getPublicProfileArticleLinks({ kind: "organization" }),
     partnerStatePromise,
     reviewsPromise,
     commercialPromise,
@@ -103,7 +105,7 @@ export default async function OrganizationProfilePage({ params, searchParams }: 
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: serializeJsonLd(jsonLd) }}
       />
-      <OrganizationProfileDetail composition={composition} reviews={reviewResult.data} reviewReadError={reviewResult.readError} commercial={commercial} publicMap={publicMapPresentation} />
+      <OrganizationProfileDetail composition={composition} articleLinks={articleLinks} reviews={reviewResult.data} reviewReadError={reviewResult.readError} commercial={commercial} publicMap={publicMapPresentation} />
       <PartnerPublicOwnership state={partnerState} />
     </>
   );

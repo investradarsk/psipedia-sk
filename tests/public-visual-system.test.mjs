@@ -388,7 +388,9 @@ test("global article surfaces consume the featured/grid/row family", () => {
   assert.match(homeEditorial, /variant="compact"/);
   assert.match(newsHub, /<ArticleListItem/);
   assert.match(editorialSection, /<ArticleListItem/);
-  assert.match(breedDetail, /<PublicArticleListItem/);
+  assert.match(breedDetail, /<ProfileArticlesPanel/);
+  const profileArticles = read("components/profile-articles-banner.tsx");
+  assert.match(profileArticles, /<PublicArticleListItem/);
 });
 
 test("unified search retains heterogeneous result data while articles use the shared row", () => {

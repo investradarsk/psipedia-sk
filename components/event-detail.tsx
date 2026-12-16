@@ -1,3 +1,5 @@
+import type { ProfileArticleLink } from "@/lib/profile-articles";
+import { ProfileArticlesBanner } from "@/components/profile-articles-banner";
 import { EventMarkdown } from "@/components/event-markdown";
 import Link from "next/link";
 import { ArrowIcon } from "@/components/icons";
@@ -40,7 +42,9 @@ export function EventDetail({
   event,
   related = [],
   publicMap,
+  articleLinks,
 }: {
+  articleLinks?: readonly ProfileArticleLink[];
   event: DogEvent;
   related?: PublicEventCard[];
   publicMap?: PublicEntityMapResult & PublicMapRuntime;
@@ -280,6 +284,8 @@ export function EventDetail({
             <EventsBackLink fallbackHref={typeHref ?? "/podujatia"} />
           </div>
         </PageContainer>
+
+        <ProfileArticlesBanner articles={articleLinks} />
 
         {related.length > 0 && (
           <section className={styles.relatedSection} aria-labelledby="event-related-title">

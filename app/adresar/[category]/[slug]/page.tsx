@@ -1,3 +1,4 @@
+import { getPublicProfileArticleLinks } from "@/lib/profile-articles";
 import { env } from "cloudflare:workers";
 import { cookies } from "next/headers";
 import type { Metadata } from "next";
@@ -167,8 +168,9 @@ export default async function DirectoryProfilePage({ params, searchParams }: Pro
   const relatedStationsPromise = profile.category === "chovatelske-kluby"
     ? listPublicClubStationLinks((env as unknown as { DB: D1Database }).DB, profile.id).catch(() => [])
     : Promise.resolve([]);
-  const [partnerState, reviewResult, catalogAttributes, commercial, publicMap, relatedBreeds, locationDiscoveryLinks, relatedClubs, relatedStations] =
+  const [articleLinks, partnerState, reviewResult, catalogAttributes, commercial, publicMap, relatedBreeds, locationDiscoveryLinks, relatedClubs, relatedStations] =
     await Promise.all([
+      getPublicProfileArticleLinks({ kind: "directory", category: profile.category }),
       partnerStatePromise,
       reviewsPromise,
       catalogAttributesPromise,
@@ -187,6 +189,7 @@ export default async function DirectoryProfilePage({ params, searchParams }: Pro
       <DirectoryProfileViewTracker profileId={profile.id} profileSlug={profile.slug} />
       <DirectoryProfileDetail
         presentation={presentation}
+        articleLinks={articleLinks}
         catalogAttributes={catalogAttributes}
         reviews={reviewResult.data}
         reviewReadError={reviewResult.readError}

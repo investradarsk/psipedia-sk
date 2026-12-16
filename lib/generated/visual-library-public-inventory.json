@@ -636,6 +636,10 @@
       "coverage": "nonvisual"
     },
     {
+      "path": "components/profile-articles-banner.tsx",
+      "coverage": "page-composite"
+    },
+    {
       "path": "components/public-filter-disclosure.tsx",
       "coverage": "live-preview"
     },

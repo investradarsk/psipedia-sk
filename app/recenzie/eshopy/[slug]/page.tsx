@@ -1,3 +1,5 @@
+import { getPublicProfileArticleLinks } from "@/lib/profile-articles";
+import { ProfileArticlesBanner } from "@/components/profile-articles-banner";
 import { PublicHeading } from "@/components/public-heading";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -53,6 +55,7 @@ export default async function EshopProfilePage({ params }: { params: Promise<{ s
   const { slug } = await params;
   const shop = await getPublishedEshopBySlug(slug).catch(() => null);
   if (!shop) notFound();
+  const articleLinks = await getPublicProfileArticleLinks({ kind: "eshop" });
   return (
     <main id="obsah" className={styles.page}>
       <PageContainer>
@@ -153,6 +156,7 @@ export default async function EshopProfilePage({ params }: { params: Promise<{ s
             </a>
           </p>
         ) : null}
+        <ProfileArticlesBanner articles={articleLinks} contained />
       </PageContainer>
     </main>
   );
