@@ -11,7 +11,8 @@ const MAX_REDIRECT_HOPS = 10;
 const MAX_SITEMAPS = 50;
 
 const SKIPPED_PROTOCOLS = /^(?:mailto|tel|javascript|data|blob):/i;
-const NON_HTML_EXTENSIONS = /\.(?:avif|css|csv|docx?|eot|gif|ico|jpe?g|js|json|map|mp3|mp4|ogg|pdf|png|svg|ttf|txt|webm|webp|woff2?|xml|zip)$/i;
+const NON_HTML_EXTENSIONS =
+  /\.(?:avif|css|csv|docx?|eot|gif|ico|jpe?g|js|json|map|mp3|mp4|ogg|pdf|png|svg|ttf|txt|webm|webp|woff2?|xml|zip)$/i;
 
 export function parseArguments(argv) {
   const options = {
@@ -22,6 +23,7 @@ export function parseArguments(argv) {
     timeoutMs: DEFAULT_TIMEOUT_MS,
     retries: DEFAULT_RETRIES,
     skipImages: false,
+    checkBuildAssets: false,
   };
 
   for (let index = 0; index < argv.length; index += 1) {
@@ -47,6 +49,8 @@ export function parseArguments(argv) {
       index += 1;
     } else if (argument === "--skip-images") {
       options.skipImages = true;
+    } else if (argument === "--check-build-assets") {
+      options.checkBuildAssets = true;
     } else if (argument === "--help") {
       options.help = true;
     } else {
@@ -87,7 +91,10 @@ export function normalizeUrl(value, baseUrl) {
     if (!/^https?:$/.test(url.protocol)) return null;
     url.hash = "";
     url.hostname = url.hostname.toLowerCase();
-    if ((url.protocol === "https:" && url.port === "443") || (url.protocol === "http:" && url.port === "80")) {
+    if (
+      (url.protocol === "https:" && url.port === "443") ||
+      (url.protocol === "http:" && url.port === "80")
+    ) {
       url.port = "";
     }
     return url.href;
@@ -106,7 +113,9 @@ function isInternal(url, origin) {
 
 function shouldCrawl(url) {
   const parsed = new URL(url);
-  return !NON_HTML_EXTENSIONS.test(parsed.pathname) && !(parsed.pathname === "/hladat" && parsed.search);
+  return (
+    !NON_HTML_EXTENSIONS.test(parsed.pathname) && !(parsed.pathname === "/hladat" && parsed.search)
+  );
 }
 
 function shouldCheckInternal(url) {
@@ -132,7 +141,10 @@ export function extractSitemapLocations(xml, baseUrl) {
 function extractAttributeValues(html, tagName, attributeName) {
   const values = [];
   const tagPattern = new RegExp(`<${tagName}\\b[^>]*>`, "gi");
-  const attributePattern = new RegExp(`\\b${attributeName}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s>]+))`, "i");
+  const attributePattern = new RegExp(
+    `\\b${attributeName}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s>]+))`,
+    "i",
+  );
   for (const tag of html.match(tagPattern) ?? []) {
     const match = tag.match(attributePattern);
     if (match) values.push(decodeXml(match[1] ?? match[2] ?? match[3] ?? ""));
@@ -147,31 +159,80 @@ export function extractHtmlReferences(html, pageUrl) {
   const images = [
     ...extractAttributeValues(html, "img", "src"),
     ...extractAttributeValues(html, "source", "src"),
-  ].map((value) => normalizeUrl(value, pageUrl)).filter(Boolean);
+  ]
+    .map((value) => normalizeUrl(value, pageUrl))
+    .filter(Boolean);
   const canonicalTags = (html.match(/<link\b[^>]*>/gi) ?? []).filter((tag) => {
     const rel = tag.match(/\brel\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i);
-    return (rel?.[1] ?? rel?.[2] ?? rel?.[3] ?? "").split(/\s+/).some((value) => value.toLowerCase() === "canonical");
+    return (rel?.[1] ?? rel?.[2] ?? rel?.[3] ?? "")
+      .split(/\s+/)
+      .some((value) => value.toLowerCase() === "canonical");
   });
   const canonicals = canonicalTags.map((tag) => {
     const href = tag.match(/\bhref\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i);
     const raw = href?.[1] ?? href?.[2] ?? href?.[3] ?? "";
-    return { raw, normalized: normalizeUrl(raw, pageUrl), absolute: /^https?:\/\//i.test(raw) };
+    return {
+      raw,
+      normalized: normalizeUrl(raw, pageUrl),
+      absolute: /^https?:\/\//i.test(raw),
+    };
   });
   const noindex = (html.match(/<meta\b[^>]*>/gi) ?? []).some((tag) => {
     const name = tag.match(/\bname\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i);
     const content = tag.match(/\bcontent\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i);
     const agent = (name?.[1] ?? name?.[2] ?? name?.[3] ?? "").toLowerCase();
-    const directives = (content?.[1] ?? content?.[2] ?? content?.[3] ?? "").toLowerCase().split(/[\s,]+/);
+    const directives = (content?.[1] ?? content?.[2] ?? content?.[3] ?? "")
+      .toLowerCase()
+      .split(/[\s,]+/);
     return (agent === "robots" || agent === "googlebot") && directives.includes("noindex");
   });
   return { links, images, canonicals, noindex };
+}
+
+// Limit this probe to same-origin JavaScript and CSS emitted by the build.
+export function extractBuildAssetReferences(html, pageUrl) {
+  const pageOrigin = new URL(pageUrl).origin;
+  const candidates = [
+    ...extractAttributeValues(html, "script", "src"),
+    ...extractAttributeValues(html, "link", "href"),
+  ];
+  return [
+    ...new Set(
+      candidates
+        .map((value) => normalizeUrl(value, pageUrl))
+        .filter((url) => {
+          if (!url || !isInternal(url, pageOrigin)) return false;
+          const path = new URL(url).pathname;
+          return /^\/assets\/.*\.(?:js|css)$/i.test(path);
+        }),
+    ),
+  ];
+}
+
+function validBuildAssetMime(url, contentType) {
+  const mime = (contentType ?? "").split(";")[0].trim().toLowerCase();
+  if (new URL(url).pathname.toLowerCase().endsWith(".css")) return mime === "text/css";
+  return [
+    "text/javascript",
+    "application/javascript",
+    "application/ecmascript",
+    "text/ecmascript",
+  ].includes(mime);
 }
 
 function isHtml(response) {
   return (response.headers.get("content-type") ?? "").toLowerCase().includes("text/html");
 }
 
-export async function fetchWithRedirectTrace(url, { fetchImpl = fetch, timeoutMs = DEFAULT_TIMEOUT_MS, readBody = false } = {}) {
+export async function fetchWithRedirectTrace(
+  url,
+  {
+    fetchImpl = fetch,
+    timeoutMs = DEFAULT_TIMEOUT_MS,
+    readBody = false,
+    followRedirects = true,
+  } = {},
+) {
   const history = [];
   const visited = new Set([url]);
   let currentUrl = url;
@@ -186,7 +247,9 @@ export async function fetchWithRedirectTrace(url, { fetchImpl = fetch, timeoutMs
         redirect: "manual",
         signal: controller.signal,
         headers: {
-          accept: readBody ? "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8" : "*/*",
+          accept: readBody
+            ? "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"
+            : "*/*",
           "user-agent": "Psipedia-Production-Audit/1.0 (+https://psipedia.sk)",
         },
       });
@@ -196,20 +259,44 @@ export async function fetchWithRedirectTrace(url, { fetchImpl = fetch, timeoutMs
 
     const location = response.headers.get("location");
     history.push({ url: currentUrl, status: response.status, location });
-    if (response.status < 300 || response.status >= 400 || !location) {
+    if (response.status < 300 || response.status >= 400 || !location || !followRedirects) {
       const body = readBody ? await response.text() : "";
-      return { url, finalUrl: currentUrl, response, body, history, loop: false, tooManyHops: false };
+      return {
+        url,
+        finalUrl: currentUrl,
+        response,
+        body,
+        history,
+        loop: false,
+        tooManyHops: false,
+      };
     }
 
     const nextUrl = normalizeUrl(location, currentUrl);
     if (!nextUrl || visited.has(nextUrl)) {
-      return { url, finalUrl: nextUrl ?? currentUrl, response, body: "", history, loop: true, tooManyHops: false };
+      return {
+        url,
+        finalUrl: nextUrl ?? currentUrl,
+        response,
+        body: "",
+        history,
+        loop: true,
+        tooManyHops: false,
+      };
     }
     visited.add(nextUrl);
     currentUrl = nextUrl;
   }
 
-  return { url, finalUrl: currentUrl, response: null, body: "", history, loop: false, tooManyHops: true };
+  return {
+    url,
+    finalUrl: currentUrl,
+    response: null,
+    body: "",
+    history,
+    loop: false,
+    tooManyHops: true,
+  };
 }
 
 async function mapConcurrent(items, concurrency, operation) {
@@ -246,21 +333,44 @@ function statusCategory(status) {
 
 function recordRequestResult(report, result, context) {
   if (result.error) {
-    addIssue(report.requestErrors, { url: context.url, source: context.source, error: result.error });
+    addIssue(report.requestErrors, {
+      url: context.url,
+      source: context.source,
+      error: result.error,
+    });
     return;
   }
   const terminal = result.history.at(-1);
   if (!terminal) return;
   const category = statusCategory(terminal.status);
-  if (category) addIssue(report[category], { url: context.url, status: terminal.status, source: context.source });
+  if (category)
+    addIssue(report[category], {
+      url: context.url,
+      status: terminal.status,
+      source: context.source,
+    });
   if (result.history.length > 1) {
-    addIssue(report.redirects, { url: context.url, hops: result.history.length - 1, finalUrl: result.finalUrl, source: context.source });
+    addIssue(report.redirects, {
+      url: context.url,
+      hops: result.history.length - 1,
+      finalUrl: result.finalUrl,
+      source: context.source,
+    });
   }
   if (result.history.length > 2) {
-    addIssue(report.redirectChains, { url: context.url, hops: result.history.length - 1, history: result.history, source: context.source });
+    addIssue(report.redirectChains, {
+      url: context.url,
+      hops: result.history.length - 1,
+      history: result.history,
+      source: context.source,
+    });
   }
   if (result.loop || result.tooManyHops) {
-    addIssue(report.redirectLoops, { url: context.url, history: result.history, source: context.source });
+    addIssue(report.redirectLoops, {
+      url: context.url,
+      history: result.history,
+      source: context.source,
+    });
   }
 }
 
@@ -271,7 +381,11 @@ async function safeFetch(url, options) {
     try {
       lastResult = await fetchWithRedirectTrace(url, options);
     } catch (error) {
-      lastResult = { url, error: error instanceof Error ? error.message : String(error), history: [] };
+      lastResult = {
+        url,
+        error: error instanceof Error ? error.message : String(error),
+        history: [],
+      };
     }
     const status = lastResult.history?.at(-1)?.status;
     if (!lastResult.error && !(status >= 500)) return { ...lastResult, attempts: attempt + 1 };
@@ -289,13 +403,22 @@ async function loadSitemapUrls(options, report) {
     const sitemapUrl = pending.shift();
     if (seenSitemaps.has(sitemapUrl)) continue;
     seenSitemaps.add(sitemapUrl);
-    const result = await safeFetch(sitemapUrl, { fetchImpl: options.fetchImpl, timeoutMs: options.timeoutMs, retries: options.retries, readBody: true });
+    const result = await safeFetch(sitemapUrl, {
+      fetchImpl: options.fetchImpl,
+      timeoutMs: options.timeoutMs,
+      retries: options.retries,
+      readBody: true,
+    });
     report.checkedRequests += 1;
     recordRequestResult(report, result, { url: sitemapUrl, source: "sitemap" });
     if (result.error) continue;
     const terminal = result.history.at(-1);
     if (result.history.length > 1 || terminal?.status !== 200) {
-      addIssue(report.sitemapIssues, { url: sitemapUrl, status: terminal?.status ?? null, reason: result.history.length > 1 ? "redirect" : "non-200" });
+      addIssue(report.sitemapIssues, {
+        url: sitemapUrl,
+        status: terminal?.status ?? null,
+        reason: result.history.length > 1 ? "redirect" : "non-200",
+      });
       continue;
     }
     const locations = extractSitemapLocations(result.body, sitemapUrl);
@@ -304,7 +427,11 @@ async function loadSitemapUrls(options, report) {
     else urls.push(...locations);
   }
 
-  if (pending.length > 0) addIssue(report.sitemapIssues, { url: options.sitemapUrl, reason: `more than ${MAX_SITEMAPS} sitemap files` });
+  if (pending.length > 0)
+    addIssue(report.sitemapIssues, {
+      url: options.sitemapUrl,
+      reason: `more than ${MAX_SITEMAPS} sitemap files`,
+    });
   const counts = new Map();
   for (const url of urls) counts.set(url, (counts.get(url) ?? 0) + 1);
   for (const [url, count] of counts) {
@@ -319,6 +446,8 @@ export async function auditProductionSite(options, { fetchImpl = fetch } = {}) {
     checkedRequests: 0,
     checkedPages: 0,
     checkedImages: 0,
+    checkedBuildAssets: 0,
+    buildAssetCheckEnabled: options.checkBuildAssets === true,
     sitemapUrlCount: 0,
     crawledPageUrls: [],
     notFound: createIssueCollection(),
@@ -327,6 +456,7 @@ export async function auditProductionSite(options, { fetchImpl = fetch } = {}) {
     redirectChains: createIssueCollection(),
     redirectLoops: createIssueCollection(),
     brokenImages: createIssueCollection(),
+    brokenBuildAssets: createIssueCollection(),
     canonicalIssues: createIssueCollection(),
     sitemapIssues: createIssueCollection(),
     duplicateSitemapUrls: createIssueCollection(),
@@ -347,16 +477,27 @@ export async function auditProductionSite(options, { fetchImpl = fetch } = {}) {
   const queuedPages = new Set();
   const checkedResources = new Map();
   const imageSources = new Map();
+  const buildAssetSources = new Map();
   const internalLinkSources = new Map();
   const internalLinkTargets = new Map();
   const canonicalSources = new Map();
 
   for (const url of sitemapUrls) {
-    if (!isInternal(url, origin)) addIssue(report.sitemapIssues, { url, reason: "external URL in sitemap" });
+    if (!isInternal(url, origin))
+      addIssue(report.sitemapIssues, {
+        url,
+        reason: "external URL in sitemap",
+      });
   }
 
   const enqueuePage = (url) => {
-    if (!isInternal(url, origin) || !shouldCrawl(url) || queuedPages.has(url) || queuedPages.size >= options.maxPages) return;
+    if (
+      !isInternal(url, origin) ||
+      !shouldCrawl(url) ||
+      queuedPages.has(url) ||
+      queuedPages.size >= options.maxPages
+    )
+      return;
     queuedPages.add(url);
     pendingPages.push(url);
   };
@@ -366,7 +507,11 @@ export async function auditProductionSite(options, { fetchImpl = fetch } = {}) {
   while (pendingPages.length > 0) {
     const batch = pendingPages.splice(0, options.concurrency);
     const pageResults = await mapConcurrent(batch, options.concurrency, async (url) => {
-      const result = await safeFetch(url, { fetchImpl, timeoutMs: options.timeoutMs, readBody: true });
+      const result = await safeFetch(url, {
+        fetchImpl,
+        timeoutMs: options.timeoutMs,
+        readBody: true,
+      });
       checkedResources.set(url, result);
       return { url, result };
     });
@@ -375,30 +520,60 @@ export async function auditProductionSite(options, { fetchImpl = fetch } = {}) {
       report.checkedRequests += 1;
       report.checkedPages += 1;
       report.crawledPageUrls.push(url);
-      if (report.checkedPages % 100 === 0) options.onProgress?.(`Crawled ${report.checkedPages}/${options.maxPages} HTML pages`);
-      recordRequestResult(report, result, { url, source: sitemapSet.has(url) ? "sitemap-url" : "crawl" });
+      if (report.checkedPages % 100 === 0)
+        options.onProgress?.(`Crawled ${report.checkedPages}/${options.maxPages} HTML pages`);
+      recordRequestResult(report, result, {
+        url,
+        source: sitemapSet.has(url) ? "sitemap-url" : "crawl",
+      });
       if (sitemapSet.has(url)) {
         const terminal = result.history.at(-1);
         if (result.error || terminal?.status !== 200 || result.history.length > 1) {
-          addIssue(report.sitemapIssues, { url, status: terminal?.status ?? null, reason: result.error ? "request-error" : result.history.length > 1 ? "redirect" : "non-200" });
+          addIssue(report.sitemapIssues, {
+            url,
+            status: terminal?.status ?? null,
+            reason: result.error
+              ? "request-error"
+              : result.history.length > 1
+                ? "redirect"
+                : "non-200",
+          });
         }
       }
-      if (result.error || result.history.at(-1)?.status !== 200 || !result.response || !isHtml(result.response)) continue;
+      if (
+        result.error ||
+        result.history.at(-1)?.status !== 200 ||
+        !result.response ||
+        !isHtml(result.response)
+      )
+        continue;
 
       const references = extractHtmlReferences(result.body, url);
       if (!references.noindex && references.canonicals.length !== 1) {
-        addIssue(report.canonicalIssues, { url, reason: references.canonicals.length === 0 ? "missing canonical" : "multiple canonicals" });
+        addIssue(report.canonicalIssues, {
+          url,
+          reason: references.canonicals.length === 0 ? "missing canonical" : "multiple canonicals",
+        });
       }
       for (const canonical of references.canonicals) {
         if (references.noindex) continue;
         if (!canonical.absolute || !canonical.normalized) {
-          addIssue(report.canonicalIssues, { url, canonical: canonical.raw, reason: "canonical is not a valid absolute HTTP(S) URL" });
+          addIssue(report.canonicalIssues, {
+            url,
+            canonical: canonical.raw,
+            reason: "canonical is not a valid absolute HTTP(S) URL",
+          });
           continue;
         }
         if (!new URL(url).search && canonical.normalized !== url) {
-          addIssue(report.canonicalIssues, { url, canonical: canonical.normalized, reason: "unexpected cross-canonical" });
+          addIssue(report.canonicalIssues, {
+            url,
+            canonical: canonical.normalized,
+            reason: "unexpected cross-canonical",
+          });
         }
-        if (!canonicalSources.has(canonical.normalized)) canonicalSources.set(canonical.normalized, new Set());
+        if (!canonicalSources.has(canonical.normalized))
+          canonicalSources.set(canonical.normalized, new Set());
         canonicalSources.get(canonical.normalized).add(url);
       }
       for (const link of references.links) {
@@ -409,6 +584,13 @@ export async function auditProductionSite(options, { fetchImpl = fetch } = {}) {
         if (!internalLinkSources.has(link)) internalLinkSources.set(link, new Set());
         internalLinkSources.get(link).add(url);
         enqueuePage(link);
+      }
+      if (options.checkBuildAssets) {
+        for (const assetUrl of extractBuildAssetReferences(result.body, result.finalUrl)) {
+          if (!isInternal(assetUrl, origin)) continue;
+          if (!buildAssetSources.has(assetUrl)) buildAssetSources.set(assetUrl, new Set());
+          buildAssetSources.get(assetUrl).add(url);
+        }
       }
       for (const imageUrl of references.images) {
         if (!imageSources.has(imageUrl)) imageSources.set(imageUrl, new Set());
@@ -421,18 +603,30 @@ export async function auditProductionSite(options, { fetchImpl = fetch } = {}) {
   const resourcesToCheck = [...targetUrls].filter((url) => !checkedResources.has(url));
   options.onProgress?.(`Checking ${resourcesToCheck.length} additional internal targets`);
   await mapConcurrent(resourcesToCheck, options.concurrency, async (url) => {
-    const result = await safeFetch(url, { fetchImpl, timeoutMs: options.timeoutMs, readBody: false });
+    const result = await safeFetch(url, {
+      fetchImpl,
+      timeoutMs: options.timeoutMs,
+      readBody: false,
+    });
     checkedResources.set(url, result);
     report.checkedRequests += 1;
     const sources = internalLinkSources.get(url) ?? canonicalSources.get(url) ?? new Set();
-    recordRequestResult(report, result, { url, source: [...sources].slice(0, 3).join(", ") });
+    recordRequestResult(report, result, {
+      url,
+      source: [...sources].slice(0, 3).join(", "),
+    });
   });
 
   for (const [url, sources] of internalLinkSources) {
     const result = checkedResources.get(url);
     const status = result?.history?.at(-1)?.status;
     if (!result || result.error || status >= 400 || result.loop || result.tooManyHops) {
-      addIssue(report.brokenInternalUrls, { url, status: status ?? null, sources: [...sources].slice(0, 5), error: result?.error });
+      addIssue(report.brokenInternalUrls, {
+        url,
+        status: status ?? null,
+        sources: [...sources].slice(0, 5),
+        error: result?.error,
+      });
     }
   }
 
@@ -440,7 +634,8 @@ export async function auditProductionSite(options, { fetchImpl = fetch } = {}) {
     if (url === `${options.baseUrl}/`) continue;
     const sources = [...(internalLinkSources.get(url) ?? [])].filter((source) => source !== url);
     if (sources.length === 0) addIssue(report.orphanSitemapUrls, { url });
-    else if (sources.length === 1) addIssue(report.lowLinkedSitemapUrls, { url, source: sources[0] });
+    else if (sources.length === 1)
+      addIssue(report.lowLinkedSitemapUrls, { url, source: sources[0] });
   }
 
   const homeUrl = `${options.baseUrl}/`;
@@ -471,7 +666,13 @@ export async function auditProductionSite(options, { fetchImpl = fetch } = {}) {
     const result = checkedResources.get(url);
     const status = result?.history?.at(-1)?.status;
     if (!result || result.error || status >= 400) {
-      for (const source of sources) addIssue(report.canonicalIssues, { url: source, canonical: url, status: status ?? null, reason: "canonical target is unavailable" });
+      for (const source of sources)
+        addIssue(report.canonicalIssues, {
+          url: source,
+          canonical: url,
+          status: status ?? null,
+          reason: "canonical target is unavailable",
+        });
     }
   }
 
@@ -480,24 +681,77 @@ export async function auditProductionSite(options, { fetchImpl = fetch } = {}) {
   } else {
     options.onProgress?.(`Checking ${imageSources.size} unique image URLs`);
     await mapConcurrent([...imageSources.keys()], options.concurrency, async (url) => {
-      const result = await safeFetch(url, { fetchImpl, timeoutMs: options.timeoutMs, readBody: false });
+      const result = await safeFetch(url, {
+        fetchImpl,
+        timeoutMs: options.timeoutMs,
+        readBody: false,
+      });
       report.checkedRequests += 1;
       report.checkedImages += 1;
-      recordRequestResult(report, result, { url, source: `image:${[...imageSources.get(url)].slice(0, 3).join(", ")}` });
+      recordRequestResult(report, result, {
+        url,
+        source: `image:${[...imageSources.get(url)].slice(0, 3).join(", ")}`,
+      });
       const status = result.history.at(-1)?.status;
       if (result.error || status !== 200 || result.loop || result.tooManyHops) {
-        addIssue(report.brokenImages, { url, status: status ?? null, sources: [...imageSources.get(url)].slice(0, 5), error: result.error });
+        addIssue(report.brokenImages, {
+          url,
+          status: status ?? null,
+          sources: [...imageSources.get(url)].slice(0, 5),
+          error: result.error,
+        });
       }
     });
   }
 
-  report.critical = report.serverErrors.items.length > 0
-    || report.sitemapIssues.items.length > 0
-    || report.duplicateSitemapUrls.items.length > 0
-    || report.brokenInternalUrls.items.length > 0
-    || report.brokenImages.items.length > 0
-    || report.canonicalIssues.items.some((issue) => issue.reason === "canonical target is unavailable")
-    || report.redirectLoops.items.length > 0;
+  if (options.checkBuildAssets) {
+    options.onProgress?.(`Checking ${buildAssetSources.size} unique build JS/CSS URLs`);
+    await mapConcurrent([...buildAssetSources.keys()], options.concurrency, async (url) => {
+      const result = await safeFetch(url, {
+        fetchImpl,
+        timeoutMs: options.timeoutMs,
+        retries: options.retries,
+        readBody: false,
+        followRedirects: false,
+      });
+      report.checkedRequests += 1;
+      report.checkedBuildAssets += 1;
+      const sources = [...buildAssetSources.get(url)].slice(0, 5);
+      const status = result.history.at(-1)?.status ?? null;
+      const contentType = result.response?.headers.get("content-type") ?? null;
+      recordRequestResult(report, result, {
+        url,
+        source: `build-asset:${sources.join(", ")}`,
+      });
+      let reason;
+      if (result.error) reason = "request-error";
+      else if (status >= 300 && status < 400) reason = "redirect";
+      else if (status !== 200) reason = "non-200";
+      else if (!validBuildAssetMime(url, contentType)) reason = "invalid-content-type";
+      if (reason) {
+        addIssue(report.brokenBuildAssets, {
+          url,
+          status,
+          contentType,
+          sources,
+          reason,
+        });
+      }
+      await result.response?.body?.cancel();
+    });
+  }
+
+  report.critical =
+    report.serverErrors.items.length > 0 ||
+    report.sitemapIssues.items.length > 0 ||
+    report.duplicateSitemapUrls.items.length > 0 ||
+    report.brokenInternalUrls.items.length > 0 ||
+    report.brokenImages.items.length > 0 ||
+    report.brokenBuildAssets.items.length > 0 ||
+    report.canonicalIssues.items.some(
+      (issue) => issue.reason === "canonical target is unavailable",
+    ) ||
+    report.redirectLoops.items.length > 0;
   return report;
 }
 
@@ -514,6 +768,9 @@ export function printReport(report) {
   console.log(`Checked HTML URLs: ${report.checkedPages}`);
   console.log(`Sitemap URLs: ${report.sitemapUrlCount}`);
   console.log(`Checked images: ${report.checkedImages}`);
+  console.log(
+    `Checked build JS/CSS: ${report.buildAssetCheckEnabled ? report.checkedBuildAssets : "skipped"}`,
+  );
   console.log(`404: ${report.notFound.items.length}`);
   console.log(`5xx: ${report.serverErrors.items.length}`);
   console.log(`Redirects: ${report.redirects.items.length}`);
@@ -526,6 +783,8 @@ export function printReport(report) {
   console.log(`Maximum sitemap crawl depth: ${report.crawlDepth.maximum}`);
   console.log(`Crawl depth distribution: ${JSON.stringify(report.crawlDepth.distribution)}`);
   console.log(`Broken images: ${report.brokenImages.items.length}`);
+  if (report.buildAssetCheckEnabled)
+    console.log(`Broken build JS/CSS: ${report.brokenBuildAssets.items.length}`);
   console.log(`Canonical issues: ${report.canonicalIssues.items.length}`);
   console.log(`Duplicate sitemap URLs: ${report.duplicateSitemapUrls.items.length}`);
   console.log(`Result: ${report.critical ? "FAILED" : "OK"}`);
@@ -542,12 +801,15 @@ export function printReport(report) {
   printIssues("Low-linked sitemap URLs", report.lowLinkedSitemapUrls);
   printIssues("Sitemap URLs unreachable from homepage", report.unreachableSitemapUrls);
   printIssues("Broken images", report.brokenImages);
+  printIssues("Broken build JS/CSS", report.brokenBuildAssets);
   printIssues("Canonical issues", report.canonicalIssues);
   printIssues("Request errors", report.requestErrors);
 }
 
 function printHelp() {
-  console.log(`Usage: npm run audit:production -- [options]\n\nOptions:\n  --base <url>          Base URL (default: ${DEFAULT_BASE_URL})\n  --sitemap <url>       Sitemap URL (default: <base>/sitemap.xml)\n  --max-pages <number>  Maximum HTML pages to crawl (default: ${DEFAULT_MAX_PAGES})\n  --concurrency <n>     Concurrent requests (default: ${DEFAULT_CONCURRENCY})\n  --timeout-ms <ms>     Per-request timeout (default: ${DEFAULT_TIMEOUT_MS})\n  --retries <n>         Retries for timeouts and 5xx (default: ${DEFAULT_RETRIES})\n  --skip-images          Skip image checks for a faster link-graph-only audit\n  --help                 Show this help`);
+  console.log(
+    `Usage: npm run audit:production -- [options]\n\nOptions:\n  --base <url>          Base URL (default: ${DEFAULT_BASE_URL})\n  --sitemap <url>       Sitemap URL (default: <base>/sitemap.xml)\n  --max-pages <number>  Maximum HTML pages to crawl (default: ${DEFAULT_MAX_PAGES})\n  --concurrency <n>     Concurrent requests (default: ${DEFAULT_CONCURRENCY})\n  --timeout-ms <ms>     Per-request timeout (default: ${DEFAULT_TIMEOUT_MS})\n  --retries <n>         Retries for timeouts and 5xx (default: ${DEFAULT_RETRIES})\n  --skip-images          Skip image checks for a faster link-graph-only audit\n  --check-build-assets   Check same-origin /assets/ JS and CSS referenced by HTML\n  --help                 Show this help`,
+  );
 }
 
 async function main() {
@@ -558,12 +820,19 @@ async function main() {
       return;
     }
     console.log(`Auditing ${options.baseUrl} via ${options.sitemapUrl}`);
-    console.log(`Limits: ${options.maxPages} pages, concurrency ${options.concurrency}, timeout ${options.timeoutMs} ms, retries ${options.retries}`);
-    const report = await auditProductionSite({ ...options, onProgress: (message) => console.log(message) });
+    console.log(
+      `Limits: ${options.maxPages} pages, concurrency ${options.concurrency}, timeout ${options.timeoutMs} ms, retries ${options.retries}`,
+    );
+    const report = await auditProductionSite({
+      ...options,
+      onProgress: (message) => console.log(message),
+    });
     printReport(report);
     process.exitCode = report.critical ? 1 : 0;
   } catch (error) {
-    console.error(`Production audit failed: ${error instanceof Error ? error.message : String(error)}`);
+    console.error(
+      `Production audit failed: ${error instanceof Error ? error.message : String(error)}`,
+    );
     process.exitCode = 2;
   }
 }
