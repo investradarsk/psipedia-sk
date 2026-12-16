@@ -6,6 +6,9 @@ This PR contains two distinct kinds of counts:
 
 ## Sitewide pageview-only behavior
 
+This section describes the 0168 baseline by itself. A separate optional
+[entry-channel feature](site-analytics-entry-channels.md) does not change it while disabled.
+
 - `SiteAnalyticsTracker` is mounted once in `app/layout.tsx`. For each client-side navigation to an eligible visible public page it sends only `{"path":"/public-route"}` to `/api/analytics/pageview`.
 - It does not set analytics cookies or read visitor IDs, localStorage, sessionStorage, referrers, devices or IP addresses. The fetch uses `credentials: "same-origin"` so the existing `psipedia_internal=1` HttpOnly cookie can reach the server exclusively to suppress internal views; no cookie contents are persisted. It does not require clicking a cookie banner.
 - The endpoint accepts *exactly one* field, `path`. It rejects unknown payload fields and disallows admin/partner/API routes, query strings and encoded pathname data.

@@ -6,6 +6,8 @@ import { isSafeSiteAnalyticsPath } from "../lib/site-analytics-public.ts";
 import { recordSitePageView } from "../lib/site-analytics.ts";
 import { loadSiteTrafficReport } from "../lib/site-analytics-report.ts";
 import { loadSitePageTrafficReport, parseSiteTrafficPage } from "../lib/site-analytics-page-report.ts";
+import { classifySiteEntryChannel } from "../lib/site-analytics-channel.ts";
+import { loadSiteEntryChannelReport, recordSiteEntryChannel } from "../lib/site-analytics-attribution.ts";
 
 const migration = await readFile(
   new URL("../drizzle/0168_sitewide_first_party_analytics.sql", import.meta.url),
@@ -25,6 +27,7 @@ function fixture() {
         bind(...values) { args = values; return this; },
         async first() { return sqlite.prepare(sql).get(...args) ?? null; },
         async all() { return { results: sqlite.prepare(sql).all(...args) }; },
+        async run() { return sqlite.prepare(sql).run(...args); },
         runSync() { return sqlite.prepare(sql).run(...args); },
       };
     },
@@ -186,7 +189,7 @@ test("unavailable data is distinct from a genuine zero count", async () => {
   }
 });
 
-test("global view tracker sends only a pathname and never touches browser identifiers", async () => {
+test("global view tracker sends only a pathname and optional fixed channel, never browser identifiers", async () => {
   const tracker = await readFile(
     new URL("../components/site-analytics-tracker.tsx", import.meta.url),
     "utf8",
@@ -198,7 +201,9 @@ test("global view tracker sends only a pathname and never touches browser identi
   assert.match(tracker, /JSON\.stringify\(\{ path: pathname \}\)/);
   assert.match(tracker, /credentials: "same-origin"/);
   assert.match(tracker, /visibilityState !== "visible"/);
-  assert.doesNotMatch(tracker, /localStorage|sessionStorage|document\.cookie|document\.referrer|consent|gtag|randomUUID/);
+  assert.doesNotMatch(tracker, /localStorage|sessionStorage|document\.cookie|consent|gtag|randomUUID/);
+  assert.match(tracker, /JSON\.stringify\(\{ path: pathname, entryChannel \}\)/);
+  assert.match(tracker, /referrerPolicy: "no-referrer"/);
   const ddl = schema.split("\n").filter((line) => !line.trimStart().startsWith("--")).join("\n");
   assert.doesNotMatch(ddl, /HMAC|visitor|session|source|device|ip:|security_rate_limits|personal/i);
 });
@@ -296,4 +301,54 @@ test("Admin statistics checks permissions first and keeps selected page across t
   assert.match(ui, /encodeURIComponent\(row\.path\)/);
   assert.match(ui, /Verejná stránka/);
   assert.match(filters, /encodeURIComponent\(pageReport\.path\)/);
+});
+
+test("entry source classification is fixed and only applies to external entries", () => {
+  const classify = (referrer, search = "") =>
+    classifySiteEntryChannel({ referrer, search, ownOrigin: "https://psipedia.sk" });
+  assert.equal(classify("https://www.google.sk/search?q=private"), "google");
+  assert.equal(classify("https://www.google.com/search?q=private"), "google");
+  assert.equal(classify("https://l.facebook.com/l.php?u=example"), "facebook");
+  assert.equal(classify("https://facebook.com.attacker.test/"), "other");
+  assert.equal(classify("https://www.google.sk.attacker.test/"), "other");
+  assert.equal(classify("https://www.psipedia.sk/novinky/old"), null);
+  assert.equal(classify(""), "direct-unknown");
+  const tag = "?utm_source=facebook&utm_medium=social&utm_campaign=psipedia";
+  assert.equal(classify("", tag + "&utm_content=not-collected&fbclid=not-collected"), "facebook-tagged");
+  assert.equal(classify("", tag + "&utm_campaign=duplicate"), "direct-unknown");
+  assert.equal(classify("", "?utm_source=unknown-raw-value"), "direct-unknown");
+  assert.equal(classify("https://psipedia.sk/aktivity", tag), null);
+});
+
+test("only newly captured coarse entry channels are aggregated and scoped to the page", async () => {
+  const ddl = await readFile(new URL("../drizzle/0192_site_analytics_entry_channels.sql", import.meta.url), "utf8");
+  const { sqlite, database } = fixture();
+  try {
+    assert.equal((await loadSiteEntryChannelReport({ window: "24h", now, database })).available, false);
+    const path = "/podujatia/psi-den";
+    await recordSitePageView({ path, now, database });
+    assert.equal(await recordSiteEntryChannel({ path, channel: "google", now, database }), false);
+    assert.equal((await loadSiteTrafficReport({ window: "24h", now, database })).pageviews, 1);
+    sqlite.exec(ddl);
+    const columns = sqlite.prepare("PRAGMA table_info(site_analytics_entry_channels_hourly)").all();
+    assert.deepEqual(columns.map((row) => row.name), ["bucket_hour", "path", "channel", "entry_views"]);
+    const priorOnly = await loadSiteEntryChannelReport({ path, window: "24h", now, database });
+    assert.equal(priorOnly.counts.find((row) => row.channel === "direct-unknown").entryViews, 0);
+    for (const [viewPath, channel] of [[path, "google"], [path, "facebook-tagged"], ["/", "direct-unknown"]]) {
+      await recordSitePageView({ path: viewPath, now, database });
+      assert.equal(await recordSiteEntryChannel({ path: viewPath, channel, now, database }), true);
+    }
+    assert.equal(await recordSiteEntryChannel({ path, channel: "https://other.example/private", now, database }), false);
+    assert.equal(await recordSiteEntryChannel({ path: "/admin", channel: "google", now, database }), false);
+    await recordSiteEntryChannel({ path, channel: "other", now: new Date("2026-09-10T00:00:00Z"), database });
+    const report = await loadSiteEntryChannelReport({ path, window: "24h", now, database });
+    assert.deepEqual(report.counts.filter((row) => row.entryViews > 0), [
+      { channel: "google", entryViews: 1 }, { channel: "facebook-tagged", entryViews: 1 },
+    ]);
+    const global = await loadSiteEntryChannelReport({ window: "24h", now, database });
+    assert.equal(global.counts.reduce((sum, row) => sum + row.entryViews, 0), 3);
+    assert.equal((await loadSiteTrafficReport({ window: "24h", now, database })).pageviews, 4);
+  } finally {
+    sqlite.close();
+  }
 });

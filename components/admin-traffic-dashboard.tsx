@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { AdminTrafficReport, TrafficPoint, TrafficRank, TrafficSeries } from "@/lib/admin-traffic-analytics";
 import type { SiteTrafficReport } from "@/lib/site-analytics-report";
 import type { SitePageTrafficReport } from "@/lib/site-analytics-page-report";
+import type { SiteEntryChannelReport } from "@/lib/site-analytics-attribution";
 import { AdminSiteTrafficPanel } from "@/components/admin-site-traffic-panel";
 import { AdminSiteCategoryPanel } from "@/components/admin-site-category-panel";
 import type { SiteCategoryReport } from "@/lib/admin-site-category-report";
@@ -181,11 +182,13 @@ function Ranking({
   );
 }
 
-export function AdminTrafficDashboard({ report, siteReport, categoryReport, pageReport }: {
+export function AdminTrafficDashboard({ report, siteReport, categoryReport, pageReport, channels, pageChannels }: {
   report: AdminTrafficReport;
   siteReport: SiteTrafficReport;
   categoryReport: SiteCategoryReport;
   pageReport?: SitePageTrafficReport | null;
+  channels?: SiteEntryChannelReport | null;
+  pageChannels?: SiteEntryChannelReport | null;
 }) {
   return (
     <div className={styles.root} data-admin-traffic-statistics>
@@ -205,7 +208,7 @@ export function AdminTrafficDashboard({ report, siteReport, categoryReport, page
         ))}
       </nav>
 
-      <AdminSiteTrafficPanel report={siteReport} pageReport={pageReport} />
+      <AdminSiteTrafficPanel report={siteReport} pageReport={pageReport} channels={channels} pageChannels={pageChannels} />
       <AdminSiteCategoryPanel report={categoryReport} />
 
       <div>

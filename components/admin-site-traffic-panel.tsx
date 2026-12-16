@@ -1,6 +1,8 @@
 import Link from "next/link";
 import type { SiteTrafficReport } from "@/lib/site-analytics-report";
 import type { SitePageTrafficReport } from "@/lib/site-analytics-page-report";
+import type { SiteEntryChannelReport } from "@/lib/site-analytics-attribution";
+import { AdminSiteEntryChannelPanel } from "./admin-site-entry-channel-panel";
 import styles from "./admin-site-traffic-panel.module.css";
 
 const numberFormat = new Intl.NumberFormat("sk-SK");
@@ -63,7 +65,10 @@ function SiteViewsChart({ report, id }: {
   );
 }
 
-function SitePageDetail({ report }: { report: SitePageTrafficReport }) {
+function SitePageDetail({ report, channels }: {
+  report: SitePageTrafficReport;
+  channels?: SiteEntryChannelReport | null;
+}) {
   const title = report.path === "/" ? "Úvodná stránka" : report.path;
   const previous = report.previousTotal;
   const difference = report.total === null || previous === null ? null : report.total - previous;
@@ -103,15 +108,18 @@ function SitePageDetail({ report }: { report: SitePageTrafficReport }) {
             </p>
           )}
           <SiteViewsChart report={report} id="site-page-chart" />
+          {channels && <AdminSiteEntryChannelPanel report={channels} perPage />}
         </>
       )}
     </section>
   );
 }
 
-export function AdminSiteTrafficPanel({ report, pageReport }: {
+export function AdminSiteTrafficPanel({ report, pageReport, channels, pageChannels }: {
   report: SiteTrafficReport;
   pageReport?: SitePageTrafficReport | null;
+  channels?: SiteEntryChannelReport | null;
+  pageChannels?: SiteEntryChannelReport | null;
 }) {
   if (!report.available) {
     return (
@@ -147,7 +155,9 @@ export function AdminSiteTrafficPanel({ report, pageReport }: {
 
       <SiteViewsChart report={report} id="site-views-chart" />
 
-      {pageReport && <SitePageDetail report={pageReport} />}
+      {channels && <AdminSiteEntryChannelPanel report={channels} />}
+
+      {pageReport && <SitePageDetail report={pageReport} channels={pageChannels} />}
 
       <section className={styles.panel}>
         <h3>Najnavštevovanejšie stránky</h3>

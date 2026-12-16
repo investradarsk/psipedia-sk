@@ -3,10 +3,12 @@ import { isLikelyCrawlerRequest } from "@/lib/profile-view-security";
 import { isInternalTrafficRequest } from "@/lib/internal-traffic";
 import { recordSitePageView } from "@/lib/site-analytics";
 import { isSafeSiteAnalyticsPath } from "@/lib/site-analytics-public";
+import { isSiteEntryChannel, type SiteEntryChannel } from "@/lib/site-analytics-channel";
+import { recordSiteEntryChannel } from "@/lib/site-analytics-attribution";
 
 export const dynamic = "force-dynamic";
 
-type Bindings = { DB?: D1Database; SITE_ANALYTICS_ENABLED?: string };
+type Bindings = { DB?: D1Database; SITE_ANALYTICS_ENABLED?: string; SITE_ANALYTICS_ATTRIBUTION_ENABLED?: string };
 const NO_STORE = { "Cache-Control": "private, no-store" };
 const MAX_BYTES = 256;
 
@@ -15,9 +17,9 @@ function fail(error: string, status: number) {
 }
 
 /**
- * Aggregate-only public counter: accepts exactly {"path":"/public-route"}.
+ * Aggregate-only public counter: accepts a public path and optionally a fixed entry channel.
  * The internal-traffic cookie is inspected only as an exclusion switch.
- * No IP address, visitor token, cookie value, referrer, source or device is
+ * No IP address, visitor token, cookie value, raw referrer, or device is
  * written to analytics storage; no individual visitor records exist.
  */
 export async function POST(request: Request) {
@@ -45,6 +47,7 @@ export async function POST(request: Request) {
   }
 
   let path: unknown;
+  let entryChannel: SiteEntryChannel | undefined;
   try {
     const raw = await request.text();
     if (new TextEncoder().encode(raw).byteLength > MAX_BYTES) {
@@ -52,10 +55,16 @@ export async function POST(request: Request) {
     }
     const body: unknown = JSON.parse(raw);
     if (!body || typeof body !== "object" || Array.isArray(body)
-      || Object.keys(body).length !== 1 || !Object.hasOwn(body, "path")) {
-      return fail("Očakáva sa iba cesta stránky.", 400);
+      || !Object.hasOwn(body, "path")
+      || Object.keys(body).some((key) => key !== "path" && key !== "entryChannel")) {
+      return fail("Očakáva sa cesta stránky a voliteľný kanál.", 400);
     }
-    path = (body as { path: unknown }).path;
+    const payload = body as { path: unknown; entryChannel?: unknown };
+    path = payload.path;
+    if (Object.hasOwn(body, "entryChannel")) {
+      if (!isSiteEntryChannel(payload.entryChannel)) return fail("Neplatný kanál.", 400);
+      entryChannel = payload.entryChannel;
+    }
   } catch {
     return fail("Neplatné údaje.", 400);
   }
@@ -66,7 +75,11 @@ export async function POST(request: Request) {
     return fail("Štatistiky nie sú momentálne dostupné.", 503);
   }
 
-  const result = await recordSitePageView({ path, database: bindings.DB });
+  const now = new Date();
+  const result = await recordSitePageView({ path, database: bindings.DB, now });
   if (!result.recorded) return fail("Štatistiky nie sú momentálne dostupné.", 503);
+  if (entryChannel && bindings.SITE_ANALYTICS_ATTRIBUTION_ENABLED === "true") {
+    await recordSiteEntryChannel({ path, channel: entryChannel, database: bindings.DB, now });
+  }
   return new Response(null, { status: 204, headers: NO_STORE });
 }
