@@ -796,6 +796,10 @@
       "coverage": "live-preview"
     },
     {
+      "path": "components/site-action-analytics-tracker.tsx",
+      "coverage": "nonvisual"
+    },
+    {
       "path": "components/site-analytics-tracker.tsx",
       "coverage": "nonvisual"
     },

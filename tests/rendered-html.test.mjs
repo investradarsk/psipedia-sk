@@ -631,7 +631,8 @@ renderedTest("uses light admin lists and loads full records only for detail and 
     assert.equal(dashboard.status, 200);
     const dashboardHtml = await dashboard.text();
     assert.match(dashboardHtml, /Pracovný prehľad/);
-    assert.match(dashboardHtml, /Čo potrebuje pozornosť/);
+    assert.match(dashboardHtml, /<h2 id="admin-priority-title">Na vybavenie<\/h2>/);
+    assert.match(dashboardHtml, /href="\/admin\/nastavenia\/statistiky">Štatistiky<\/a>/);
 
     const articles = await worker.fetch(adminRequest("/admin/clanky"), bindings, context);
     assert.equal(articles.status, 200);
