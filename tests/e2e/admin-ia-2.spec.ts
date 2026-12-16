@@ -22,18 +22,19 @@ test("workspace dashboard is responsive, accessible and has canonical queue link
   expect(response?.status()).toBeLessThan(400);
 
   await expect(page.getByRole("heading", { name: "Pracovný prehľad", exact: true })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Čo potrebuje pozornosť", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Na vybavenie", exact: true })).toBeVisible();
   await expect(page.locator("[data-admin-dashboard-shortcuts]")).toBeVisible();
   const dashboardOrder = await page.locator("#admin-priority-title, [data-admin-dashboard-shortcuts], #admin-community-title")
     .evaluateAll(nodes => nodes.map(node => node.id || "shortcuts"));
-  expect(dashboardOrder).toEqual(["admin-priority-title", "shortcuts", "admin-community-title"]);
+  expect(dashboardOrder).toEqual(["admin-priority-title", "admin-community-title", "shortcuts"]);
 
   const shortcuts = page.locator("[data-admin-dashboard-shortcuts]");
-  await expect(shortcuts.getByRole("link")).toHaveText(["Články", "Kalendár", "Adresár", "Podujatia", "Médiá"]);
-  await expect(shortcuts.getByRole("link", { name: "Kalendár" })).toHaveAttribute("href", "/admin/clanky/kalendar");
+  await expect(shortcuts.getByRole("link")).toHaveText(["Články", "Redakčný kalendár", "Adresár", "Podujatia", "Médiá", "Štatistiky"]);
+  await expect(shortcuts.getByRole("link", { name: "Redakčný kalendár" })).toHaveAttribute("href", "/admin/clanky/kalendar");
   await expect(shortcuts.getByRole("link", { name: "Médiá" })).toHaveAttribute("href", "/admin/media");
-  const priority = page.getByRole("region", { name: "Čo potrebuje pozornosť", exact: true });
-  await expect(priority.getByRole("link", { name: /Všetky nevybavené úlohy/ })).toHaveAttribute("href", "/admin/operations?view=pending");
+  await expect(shortcuts.getByRole("link", { name: "Štatistiky", exact: true })).toHaveAttribute("href", "/admin/nastavenia/statistiky");
+  const priority = page.getByRole("region", { name: "Na vybavenie", exact: true });
+  await expect(priority.getByRole("link", { name: /Všetky nevybavené/ })).toHaveAttribute("href", "/admin/operations?view=pending");
   const bell = page.getByRole("link", { name: /^Upozornenia:/ });
   await expect(bell).toBeVisible();
   const attentionCard = priority.locator('a[href="/admin/operations"]');
@@ -122,7 +123,7 @@ test("admin logo navigates from content to the homepage without a blank screen",
   await brand.click();
   await expect(page).toHaveURL(/\/admin\/?$/);
   await expect(page.getByRole("heading", { name: "Pracovný prehľad", exact: true })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Čo potrebuje pozornosť" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Na vybavenie" })).toBeVisible();
 });
 
 test("desktop admin navigation mounts only the active section and supports direct route changes", async ({ page }, info) => {

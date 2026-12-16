@@ -39,3 +39,17 @@ test("community links are available after exact counts, empty queues are collaps
   assert.match(dashboard, /completed\.map/);
   assert.doesNotMatch(dashboard, /Načítavajú sa verejné podnety/);
 });
+
+test("priorities and their queues precede shortcuts, with a direct analytics link", () => {
+  const dashboard = read("components/admin-workspace-dashboard.tsx");
+  const priorityHeading = dashboard.indexOf('id="admin-priority-title"');
+  const queues = dashboard.indexOf('<WorkspaceCommunity promise={attentionPromise} />');
+  const shortcutHeading = dashboard.indexOf('id="admin-shortcuts-title"');
+  assert.ok(priorityHeading >= 0 && queues > priorityHeading && shortcutHeading > queues);
+  assert.match(dashboard, /<h3 id="admin-community-title">Neprečítané podľa agendy<\/h3>/);
+  assert.match(dashboard, /<Link prefetch=\{false\} href="\/admin\/nastavenia\/statistiky">Štatistiky<\/Link>/);
+  assert.match(dashboard, /<Link prefetch=\{false\} href="\/admin\/clanky\/kalendar">Redakčný kalendár<\/Link>/);
+  const css = read("components/admin-workspace-dashboard.module.css");
+  assert.match(css, /\.sectionHeading > a\s*\{[^}]*min-height: 44px/);
+  assert.match(css, /\.quickLinks > a:focus-visible/);
+});
