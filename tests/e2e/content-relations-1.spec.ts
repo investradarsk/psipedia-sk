@@ -51,12 +51,12 @@ test("explicit article, breed and directory relations use canonical links and hi
   const breedResponse = await page.goto("/plemena/retrievery-sliedice-vodne/content-relations-e2e-plemeno", { waitUntil: "domcontentloaded" });
   expect(breedResponse?.status()).toBe(200);
   const breedMain = page.locator("main#obsah");
-  await expect(breedMain.getByRole("heading", { name: "Články o tomto plemene" })).toBeVisible();
+  await expect(breedMain.getByRole("heading", { name: "Čítajte tiež" })).toBeVisible();
   // Breed profiles render desktop/mobile article lists in separate responsive
   // slots. Both exist in the DOM but exactly one is shown at a given viewport.
   const visibleRelatedSlot = testInfo.project.name.includes("mobile") ? "mobile" : "desktop";
   const breedArticleLink = breedMain.locator(
-    `[data-breed-related-articles="${visibleRelatedSlot}"] a[data-article-list-item][href="/clanky/content-relations-e2e-clanok"]`,
+    `#suvisiaci-obsah-${visibleRelatedSlot} a[data-article-list-item][href="/clanky/content-relations-e2e-clanok"]`,
   );
   await expect(breedArticleLink).toHaveCount(1);
   await expect(breedArticleLink).toBeVisible();

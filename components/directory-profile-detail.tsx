@@ -1,3 +1,5 @@
+import type { ProfileArticleLink } from "@/lib/profile-articles";
+import { ProfileArticlesBanner } from "@/components/profile-articles-banner";
 import { PublicHeading } from "@/components/public-heading";
 import type { ReactNode } from "react";
 import Link from "next/link";
@@ -167,7 +169,9 @@ export function DirectoryProfileDetail({
   relatedStations = [],
   locationDiscoveryLinks = [],
   management,
+  articleLinks,
 }: {
+  articleLinks?: readonly ProfileArticleLink[];
   presentation: DirectoryDetailPresentation;
   catalogAttributes?: DirectoryPublicCatalogAttribute[];
   reviews: PublicProfileReviewData | null;
@@ -597,6 +601,7 @@ export function DirectoryProfileDetail({
           }
         />
         <PublicDetailFlow blocks={blocks} className={styles.layout} />
+        <ProfileArticlesBanner articles={articleLinks} />
       </PublicFoundation>
     </main>
   );

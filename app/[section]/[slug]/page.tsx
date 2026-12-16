@@ -1,3 +1,4 @@
+import { getPublicProfileArticleLinks } from "@/lib/profile-articles";
 import { settleOptionalRead } from "@/lib/optional-read-recovery";
 import { retryTransientPublicRead } from "@/lib/public-read-retry";
 import { parseEventListing, eventTypeSelectionRedirect, eventListingPageHref } from '@/lib/event-listing';
@@ -208,7 +209,8 @@ export default async function PortalContentPage({ params, searchParams }: Props)
       const event = buildPublicEventPresentation(storedEvent);
       const canonical = resolvedCanonical(event.seo, eventHref(event));
       const schema = buildEventJsonLd(event, canonical);
-      const [related, publicMap] = await Promise.all([
+      const [articleLinks, related, publicMap] = await Promise.all([
+        getPublicProfileArticleLinks({ kind: "event", title: event.title, eventType: event.eventType }),
         settleOptionalRead("related_events", getUpcomingEventCards(8).then((events) => selectRelatedEvents(event, events)), []),
         getPublicMapItemsForEntity({ entityType: "MANAGED_EVENT", entityId: event.id })
           .catch((error) => {
@@ -220,7 +222,7 @@ export default async function PortalContentPage({ params, searchParams }: Props)
           }),
       ]);
       const publicMapPresentation = { ...publicMap, ...getPublicMapRuntime() };
-      return <><StructuredData value={schema} /><EventDetail event={event} related={related} publicMap={publicMapPresentation} /></>;
+      return <><StructuredData value={schema} /><EventDetail event={event} related={related} publicMap={publicMapPresentation} articleLinks={articleLinks} /></>;
     }
   }
 

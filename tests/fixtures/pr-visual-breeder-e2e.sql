@@ -197,3 +197,34 @@ INSERT INTO managed_articles (
   '[{"id":"intro","type":"text","content":"Testovací článok. Profil uvedený nižšie je výlučne vizuálna ukážka."},{"id":"trainers","type":"psipedia-promo","promoKey":"treneri","variant":"v2"},{"id":"category","type":"cta","text":"Veterinárne ambulancie a kliniky v adresári.","buttonText":"Pozrieť veterinárov","url":"/adresar/veterinari","newTab":false,"sponsored":false},{"id":"profile","type":"cta","text":"Ukážkový pes zo skúšobného profilu.","buttonText":"Pozrieť profil","url":"/pomoc-psom/adopcia/e2e-article-adoption-card-dog","newTab":false,"sponsored":false},{"id":"vet","type":"cta","text":"Ukážková klinika zo skúšobného adresára.","buttonText":"Otvoriť profil kliniky","url":"/adresar/veterinari/veterinarna-klinika-primavet","newTab":true,"sponsored":false}]',
   1, '2026-09-14T10:00:00Z', '2026-09-14T10:00:00Z', '2026-09-14T10:00:00Z', 'visual-ci', 'visual-ci'
 ) ON CONFLICT(slug) DO NOTHING;
+
+-- Shared profile reading panel: layout-only fixture articles and an event.
+-- The same rows are used for both revisions by the visual workflow.
+INSERT INTO managed_events (
+  slug, title, excerpt, event_type, status, start_date, city, region, organizer,
+  description, practical_info, cancelled, created_at, updated_at, published_at, created_by, updated_by
+) VALUES (
+  'e2e-canicross-suvisiace-clanky', 'Ukážkové podujatie canicross', 'Bezpečný vizuálny test v lokálnej databáze.',
+  'Preteky', 'published', '2099-04-03', 'Modrý Kameň', 'Banskobystrický kraj', 'Vizuálny test',
+  'Na tomto podujatí sa skúša umiestnenie súvisiacich článkov.',
+  'Tieto údaje slúžia len na testovanie šablóny.', 0,
+  '2026-11-17T12:00:00Z', '2026-11-17T12:00:00Z', '2026-11-17T12:00:00Z', 'visual-ci', 'visual-ci'
+) ON CONFLICT(slug) DO NOTHING;
+
+INSERT INTO managed_articles (
+  slug, title, excerpt, category, portal_section, portal_subpage, status, intro, takeaway,
+  created_at, updated_at, published_at, created_by, updated_by
+) VALUES
+  ('e2e-banner-canicross', 'Ako sa pripraviť na prvý canicross a vybrať správny postroj', 'Lokálny vizuálny test.',
+   'Výcvik', 'aktivity', 'psie-sporty', 'published', 'Ukážka.', 'Ukážka.',
+   '2026-11-17T12:00:00Z', '2026-11-17T12:00:00Z', '2026-11-17T12:00:00Z', 'visual-ci', 'visual-ci'),
+  ('e2e-banner-chovatel', 'Čo sa spýtať chovateľa pred výberom šteniatka', 'Lokálny vizuálny test.',
+   'Šteniatka', 'steniatka', 'vyber-chovatela', 'published', 'Ukážka.', 'Ukážka.',
+   '2026-11-17T12:00:00Z', '2026-11-17T12:00:00Z', '2026-11-17T12:00:00Z', 'visual-ci', 'visual-ci'),
+  ('e2e-banner-plemeno', 'Ako si vybrať psa, ktorému vyhovuje váš bežný deň', 'Lokálny vizuálny test.',
+   'Šteniatka', 'steniatka', 'vyber-plemena', 'published', 'Ukážka.', 'Ukážka.',
+   '2026-11-17T12:00:00Z', '2026-11-17T12:00:00Z', '2026-11-17T12:00:00Z', 'visual-ci', 'visual-ci'),
+  ('e2e-banner-adopcia', 'Prvé dni doma po adopcii psa', 'Lokálny vizuálny test.',
+   'Šteniatka', 'steniatka', 'prve-dni', 'published', 'Ukážka.', 'Ukážka.',
+   '2026-11-17T12:00:00Z', '2026-11-17T12:00:00Z', '2026-11-17T12:00:00Z', 'visual-ci', 'visual-ci')
+ON CONFLICT(slug) DO NOTHING;
