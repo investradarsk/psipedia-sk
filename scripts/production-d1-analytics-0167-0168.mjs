@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Protected, owner-dispatched, ISOLATED D1 analytics migrations 0167/0168.
+ * Protected, owner-dispatched, ISOLATED D1 analytics migrations 0167/0168/0192/0193.
  *
  * audit: read-only schema/ledger inspection (no user rows)
  * apply: pin exact SQL, inspect, capture D1 Time Travel bookmark, re-inspect,
@@ -14,7 +14,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import {
   ANALYTICS_D1_TARGETS, assertAnalyticsPinnedDdl,
-  assertAnalyticsD1State, assertAnalyticsDependencyColumns,
+  assertAnalyticsD1State, assertAnalyticsDependencyColumns, analyticsDependencyColumns,
 } from "../lib/production-d1-analytics-0167-0168-guard.mjs";
 
 const mode = process.argv[2] ?? "";
@@ -127,11 +127,9 @@ function inspect(sql) {
   const historyNames = history.map(row => row.name);
   const state = assertAnalyticsD1State({ target, sql, rows, historyNames });
   const byTable = {};
-  if (target === "0167") {
-    for (const table of ["directory_profiles", "article_read_hourly", "security_rate_limits"]) {
-      byTable[table] = select("SELECT name FROM pragma_table_info('" + table + "')")
-        .map(row => row.name);
-    }
+  for (const table of Object.keys(analyticsDependencyColumns(target))) {
+    byTable[table] = select("SELECT name FROM pragma_table_info('" + table + "')")
+      .map(row => row.name);
   }
   assertAnalyticsDependencyColumns(target, byTable);
   const dependencyRows = rows.filter(row => config.dependencies.includes(row.name));

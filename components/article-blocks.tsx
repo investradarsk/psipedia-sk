@@ -358,7 +358,7 @@ export function ArticleBlocks({
             const href = safeHref(block.href, true);
             return block.title && href ? (
               <aside className="article-related-photo-card" key={block.id} aria-label="Súvisiaci článok">
-                <Link href={href}>
+                <Link href={href} data-analytics-action="related-content">
                   {relatedImages[href] && <img className="article-related-photo-card-image" src={relatedImages[href]} alt="" loading="lazy" decoding="async" srcSet={responsiveMediaSrcSet(relatedImages[href], [320, 480, 640, 960, 1280])} sizes="(max-width: 680px) 108px, 144px" />}
                   <div className="article-related-photo-card-copy">
                     <strong>{block.title}</strong>

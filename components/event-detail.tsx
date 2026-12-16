@@ -215,6 +215,7 @@ export function EventDetail({
                     <PublicActionLink
                       className={detailStyles.primaryAction}
                       href={event.registrationUrl}
+                      data-analytics-action="event-registration"
                       target="_blank"
                       rel="noreferrer"
                       icon={<ArrowIcon size={18} />}

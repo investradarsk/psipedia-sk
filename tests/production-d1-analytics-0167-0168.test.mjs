@@ -180,3 +180,56 @@ test("isolated runner performs remote READs before one pinned SQL, recovery book
   assert.doesNotMatch(registry, /"0168_sitewide_first_party_analytics\.sql"/);
   assert.match(productionMigrator, /UNACTIVATED_PRODUCTION_TARGETS/);
 });
+
+test("0192 and 0193 are separately pinned, additive, legacy-safe, and independently installable", () => {
+  for (const [target, table, column] of [
+    ["0192", "site_analytics_entry_channels_hourly", "entry_views"],
+    ["0193", "site_analytics_actions_hourly", "clicks"],
+  ]) {
+    const config = ANALYTICS_D1_TARGETS[target];
+    const sql = readFileSync("drizzle/" + config.filename, "utf8");
+    const db = fixture();
+    try {
+      assert.equal(pinnedBlob(sql), config.gitBlobSha);
+      assert.deepEqual(assertAnalyticsPinnedDdl(target, sql).map(x => [x.type, x.name]), [["table", table]]);
+      assert.throws(() => state(db, target, sql), /DEPENDENCY_MISSING_site_analytics_hourly/);
+      db.exec(sql168);
+      db.exec("INSERT INTO site_analytics_hourly VALUES('2026-11-14T18:00:00Z',42)");
+      db.exec("INSERT INTO site_analytics_pages_hourly VALUES('2026-11-14T18:00:00Z','/clanky/test',42)");
+      const history = db.prepare("SELECT * FROM d1_migrations").all();
+      assert.equal(state(db, target, sql).readyToApply, true);
+      assertAnalyticsDependencyColumns(target, {
+        site_analytics_hourly: ["bucket_hour", "pageviews"],
+        site_analytics_pages_hourly: ["bucket_hour", "path", "pageviews"],
+      });
+      assert.throws(() => assertAnalyticsDependencyColumns(target, {
+        site_analytics_hourly: ["bucket_hour", "pageviews"],
+        site_analytics_pages_hourly: ["bucket_hour", "pageviews"],
+      }), /DEPENDENCY_COLUMN_MISSING_site_analytics_pages_hourly_path/);
+      db.exec(sql);
+      assert.deepEqual(state(db, target, sql), {target, installed:true, readyToApply:false, objects:[table]});
+      assert.equal(db.prepare("SELECT COUNT(*) AS n FROM " + table).get().n, 0);
+      assert.ok(db.prepare("SELECT name FROM pragma_table_info(?)").all(table).some(row => row.name === column));
+      assert.equal(db.prepare("SELECT pageviews FROM site_analytics_hourly").get().pageviews, 42);
+      assert.equal(db.prepare("SELECT pageviews FROM site_analytics_pages_hourly").get().pageviews, 42);
+      assert.deepEqual(db.prepare("SELECT * FROM d1_migrations").all(), history);
+      const other = ANALYTICS_D1_TARGETS[target === "0192" ? "0193" : "0192"].objects[0];
+      assert.equal(db.prepare("SELECT name FROM sqlite_master WHERE name=?").get(other), undefined);
+      db.exec("DROP TABLE " + table);
+      db.exec("CREATE TABLE " + table + " (bad TEXT)");
+      assert.throws(() => state(db, target, sql), /INCOMPATIBLE_SCHEMA/);
+      db.exec("DROP TABLE " + table);
+      db.prepare("INSERT INTO d1_migrations(id,name) VALUES (192,?)").run(config.filename);
+      assert.throws(() => state(db, target, sql), /LEDGER_CLAIMS_MISSING_SCHEMA/);
+      db.exec("DELETE FROM d1_migrations WHERE id=192");
+      db.prepare("INSERT INTO d1_migrations(id,name) VALUES (192,?)").run(target + "_different.sql");
+      assert.throws(() => state(db, target, sql), /LEDGER_TARGET_CONFLICT/);
+      assert.match(workflow, new RegExp('^ +-[ ]+"' + target + '"$', 'm'));
+      const registry = productionMigrator.slice(
+        productionMigrator.indexOf("export const SUPPORTED_PRODUCTION_TARGETS"),
+        productionMigrator.indexOf("export const DYNAMIC_ENTITY_IDENTITY_INDEXES"),
+      );
+      assert.ok(!registry.includes('"' + config.filename + '"'));
+    } finally { db.close(); }
+  }
+});

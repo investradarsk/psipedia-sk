@@ -4,6 +4,7 @@ import test from "node:test";
 import { randomUUID } from "node:crypto";
 import { env } from "cloudflare:workers";
 import { POST } from "../app/api/analytics/pageview/route.ts";
+import { POST as POST_ACTION } from "../app/api/analytics/action/route.ts";
 
 const url = "https://psipedia.sk/api/analytics/pageview";
 const browser = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 Chrome/120 Safari/537.36";
@@ -136,5 +137,46 @@ test("entry channel feature is opt-in and its failure never rolls back the base 
     else env.DB = previous.data;
     if (previous.enabled === undefined) delete env.SITE_ANALYTICS_ATTRIBUTION_ENABLED;
     else env.SITE_ANALYTICS_ATTRIBUTION_ENABLED = previous.enabled;
+  }
+});
+
+test("click API is independently opt-in and accepts neither target URLs nor unrelated data", async () => {
+  const previous = { data: env.DB, enabled: env.SITE_ANALYTICS_ACTIONS_ENABLED };
+  const path = "/podujatia/psi-den";
+  const valid = { path, action: "event-registration" };
+  let saved;
+  let writes = 0;
+  env.DB = {
+    prepare(sql) {
+      assert.match(sql, /INSERT INTO site_analytics_actions_hourly/);
+      return {
+        bind(...args) { saved = args; return this; },
+        async run() { writes++; },
+      };
+    },
+  };
+  try {
+    env.SITE_ANALYTICS_ENABLED = "true";
+    env.SITE_ANALYTICS_ACTIONS_ENABLED = "false";
+    assert.equal((await POST_ACTION(request(valid))).status, 204);
+    assert.equal(writes, 0);
+    env.SITE_ANALYTICS_ACTIONS_ENABLED = "true";
+    assert.equal((await POST_ACTION(request(valid, { origin: "https://unrelated.test" }))).status, 403);
+    assert.equal((await POST_ACTION(request(valid, { cookie: "psipedia_internal=1" }))).status, 204);
+    assert.equal((await POST_ACTION(request(valid, { "user-agent": "Googlebot/2.1" }))).status, 204);
+    assert.equal((await POST_ACTION(request({ ...valid, target: "https://other.example/secret" }))).status, 400);
+    assert.equal((await POST_ACTION(request({ ...valid, action: "actual-purchase" }))).status, 400);
+    assert.equal((await POST_ACTION(request({ ...valid, path: "/" }))).status, 400);
+    assert.equal((await POST_ACTION(request({ ...valid, path: "/admin" }))).status, 400);
+    assert.equal(writes, 0);
+    assert.equal((await POST_ACTION(request(valid))).status, 204);
+    assert.equal(writes, 1);
+    assert.equal(saved.length, 3);
+    assert.deepEqual(saved.slice(1), [path, "event-registration"]);
+  } finally {
+    if (previous.data === undefined) delete env.DB;
+    else env.DB = previous.data;
+    if (previous.enabled === undefined) delete env.SITE_ANALYTICS_ACTIONS_ENABLED;
+    else env.SITE_ANALYTICS_ACTIONS_ENABLED = previous.enabled;
   }
 });

@@ -5,6 +5,7 @@ import { recordSitePageView } from "@/lib/site-analytics";
 import { isSafeSiteAnalyticsPath } from "@/lib/site-analytics-public";
 import { isSiteEntryChannel, type SiteEntryChannel } from "@/lib/site-analytics-channel";
 import { recordSiteEntryChannel } from "@/lib/site-analytics-attribution";
+import { hasSiteAnalyticsOrigin } from "@/lib/site-analytics-request";
 
 export const dynamic = "force-dynamic";
 
@@ -31,12 +32,7 @@ export async function POST(request: Request) {
     return new Response(null, { status: 204, headers: NO_STORE });
   }
 
-  const origin = new URL(request.url).origin;
-  if (
-    request.headers.get("origin") !== origin
-    || (request.headers.get("sec-fetch-site")
-      && request.headers.get("sec-fetch-site") !== "same-origin")
-  ) {
+  if (!hasSiteAnalyticsOrigin(request)) {
     return fail("Cudzia požiadavka bola zablokovaná.", 403);
   }
   if (!request.headers.get("content-type")?.toLowerCase().includes("application/json")) {

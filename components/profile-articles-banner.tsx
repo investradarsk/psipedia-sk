@@ -15,6 +15,7 @@ export function ProfileArticlesPanel({
   if (!articles.length) return null;
   return (
     <section
+      data-analytics-related-content
       id={id}
       className={[styles.panel, className].filter(Boolean).join(" ")}
       aria-labelledby={`${id}-title`}

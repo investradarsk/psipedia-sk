@@ -746,6 +746,7 @@ test("production D1 targets account for every canonical migration, including una
     "0190_admin_media_gallery_parents.sql",
     "0191_article_authorizations.sql",
     "0192_site_analytics_entry_channels.sql",
+    "0193_site_analytics_actions.sql",
   ]);
   assert.equal(SUPPORTED_PRODUCTION_TARGETS.at(-1), "0157_facebook_weekly_plan_marks.sql");
   for (const target of UNACTIVATED_PRODUCTION_TARGETS) {

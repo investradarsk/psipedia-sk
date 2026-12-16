@@ -1,4 +1,4 @@
-name: Production D1 Analytics 0167 / 0168 (manual)
+name: Production D1 Analytics 0167 / 0168 / 0192 / 0193 (manual)
 
 # Explicit owner-only audit/apply; never runs on PR, push, deploy or cron.
 # Each dispatch operates on ONE pinned SQL migration only; no sequential migration.
@@ -12,6 +12,8 @@ on:
         options:
           - "0167"
           - "0168"
+          - "0192"
+          - "0193"
       mode:
         description: Audit is read-only; Apply requires a separate explicit approval
         type: choice
@@ -21,7 +23,7 @@ on:
           - audit
           - apply
       confirmation:
-        description: Enter AUDIT-0167-psipedia-sk-db or APPLY-0168-psipedia-sk-db (match target/mode)
+        description: Enter AUDIT-<target>-psipedia-sk-db or APPLY-<target>-psipedia-sk-db (match target/mode)
         type: string
         required: true
 
@@ -53,7 +55,7 @@ jobs:
           test "$GITHUB_REF" = "refs/heads/main"
           test -n "$CLOUDFLARE_API_TOKEN"
           case "$ANALYTICS_D1_TARGET" in
-            0167|0168) ;;
+            0167|0168|0192|0193) ;;
             *) echo 'Invalid analytics target' >&2; exit 1 ;;
           esac
           case "$ANALYTICS_D1_MODE" in

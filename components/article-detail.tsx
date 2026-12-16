@@ -475,7 +475,7 @@ export function ArticleDetail({
       ) : null}
 
       {relatedItems.length > 0 ? (
-        <section className={`${styles.relatedSection} related-section`}>
+        <section className={`${styles.relatedSection} related-section`} data-analytics-related-content>
           <div className={`${styles.relatedInner} shell`}>
             <span className="eyebrow">Pokračovať v čítaní</span>
             <PublicHeading as="h2" role="section">
