@@ -7,31 +7,18 @@ const PUBLIC_DIRECTORY_CATEGORIES = new Set([
   "vencenie", "fyzioterapia", "dalsie-sluzby",
 ]);
 
-// Public article sections: the section listing and single-slug article
-// details render the same anonymous variant for every cookie-free visitor
-// (no cookies()/headers() reads in these routes). Form-like subroutes that
-// happen to match the slug shape stay excluded below.
-const PUBLIC_ARTICLE_SECTIONS = new Set([
-  "clanky", "novinky", "steniatka", "starostlivost", "aktivity", "recenzie",
-]);
-const PUBLIC_ARTICLE_EXCLUDED_PATHS = new Set([
-  "/novinky/poslat-tip",
-  "/clanky/plemena",
-]);
-
 export function isExplicitAnonymousHtmlRoute(pathname: string): boolean {
   const path = pathname.replace(/\/+$/, "") || "/";
   // /pomoc-psom renders one public landing snapshot (adoptions, reports,
   // organizations and generic help). It reads no personal data and is costly
   // to regenerate; only the exact root qualifies, never submissions or details.
-  if (path === "/" || path === "/clanky" || path === "/podujatia" || path === "/pomoc-psom") return true;
+  // Keep the homepage, article listings and article details out of shared cache.
+  // New publications and withdrawals must be visible on a normal navigation.
+  if (path === "/podujatia" || path === "/pomoc-psom") return true;
   if (/^\/plemena(?:\/[a-z0-9-]+)?$/.test(path)) return true;
   if (path === "/adresar") return true;
   const match = /^\/adresar\/([a-z0-9-]+)$/.exec(path);
-  if (match !== null && PUBLIC_DIRECTORY_CATEGORIES.has(match[1])) return true;
-  if (PUBLIC_ARTICLE_EXCLUDED_PATHS.has(path)) return false;
-  const article = /^\/(clanky|novinky|steniatka|starostlivost|aktivity|recenzie)(?:\/[a-z0-9-]+)?$/.exec(path);
-  return article !== null && PUBLIC_ARTICLE_SECTIONS.has(article[1]);
+  return match !== null && PUBLIC_DIRECTORY_CATEGORIES.has(match[1]);
 }
 
 // All HTML cache keys are URL-only. RSC/Next navigation request headers are

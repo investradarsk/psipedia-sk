@@ -188,11 +188,7 @@ const LEGACY_BREED_REDIRECTS: Readonly<Record<string, string>> = {
   "/plemena/beagle": breedProfileHref("bigl", 6),
   "/plemena/madarska-vyzla": breedProfileHref("madarsky-kratkosrsty-stavac-vyzla", 7),
 };
-// At current traffic (~150 views/day across Cloudflare POPs) a 45-second TTL
-// almost always expired before the next anonymous visitor, so the shared
-// cache rarely served anything. Five minutes keeps listings and articles
-// fresh enough while making HITs the common case.
-const PUBLIC_HTML_CACHE_TTL_SECONDS = 300;
+const PUBLIC_HTML_CACHE_TTL_SECONDS = 45;
 const MAP_PAGE_CSP = [
   "default-src 'self'",
   "base-uri 'self'",

@@ -146,6 +146,19 @@ test("Worker helpers maintain HIT/MISS while private and authenticated requests 
     const result = await handle(new Request("https://psipedia.sk" + path), html("private, no-store"));
     assert.equal(result.headers.get("X-Psipedia-Cache"), null, path);
   }
+  // A normal anonymous navigation can see a publication change immediately.
+  for (const path of ["/", "/clanky", "/novinky", "/novinky/overeny-clanok"]) {
+    const articlePage = new Request("https://psipedia.sk" + path, { headers: { Accept: "text/html" } });
+    const first = await handle(articlePage, new Response("<html>Pred zmenou</html>", {
+      headers: { "Content-Type": "text/html", "Cache-Control": "private, no-store" },
+    }));
+    assert.equal(await first.text(), "<html>Pred zmenou</html>");
+    const changed = await handle(articlePage, new Response("<html>Po zmene</html>", {
+      headers: { "Content-Type": "text/html", "Cache-Control": "private, no-store" },
+    }));
+    assert.equal(changed.headers.get("X-Psipedia-Cache"), null, path);
+    assert.equal(await changed.text(), "<html>Po zmene</html>", path);
+  }
   for (const name of ["Cookie", "Authorization", "CF-Access-JWT-Assertion"]) {
     const result = await handle(new Request(req.url, { headers: { [name]: "fake-test-only" } }), html("private, no-store"));
     assert.equal(result.headers.get("X-Psipedia-Cache"), null, name);
