@@ -39,6 +39,7 @@ export function SiteFooter() {
             <Link prefetch={false} href="/zasady-obsahu">Zásady obsahu</Link>
             <a href={SOCIAL_PROFILES.facebook} rel="me">Facebook</a>
             <a href={SOCIAL_PROFILES.instagram} rel="me">Instagram</a>
+            <a href="/feed.xml">RSS</a>
           </div>
           <div>
             <strong>Právne a kontakt</strong>
