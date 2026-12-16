@@ -222,7 +222,7 @@ export default async function PortalContentPage({ params, searchParams }: Props)
           }),
       ]);
       const publicMapPresentation = { ...publicMap, ...getPublicMapRuntime() };
-      return <><StructuredData value={schema} /><EventDetail event={event} articleLinks={articleLinks} related={related} publicMap={publicMapPresentation} /></>;
+      return <><StructuredData value={schema} /><EventDetail event={event} related={related} publicMap={publicMapPresentation} articleLinks={articleLinks} /></>;
     }
   }
 
