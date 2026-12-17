@@ -120,7 +120,7 @@ Referenčné postupy: https://react.dev/reference/react/lazy a https://web.dev/a
 2. Požiadavky s vynúteným refreshom/revalidáciou (Cache-Control no-cache/no-store/max-age=0, Pragma no-cache, If-None-Match, If-Modified-Since, Range/If-Range) sa nikdy neuspokoja zo zdieľanej HTML cache.
 3. Zdieľaný helper `isSafePublicHtmlVary` v `lib/public-anonymous-html-cache.ts` povoľuje iba Accept-Encoding a známe Next dokumentové Vary hlavičky; pri neznámych závislostiach (Accept-Language, User-Agent, Origin, experimenty) odpoveď nie je vhodná na URL-only cache. Oba režimy cachovania používajú rovnakú kontrolu. `X-Robots-Tag: noindex` nie je možné povýšiť na cacheable HTML.
 4. 45 s TTL sa nemení; odstránené nepodporované `stale-while-revalidate=30` z Cache API. Cloudflare `cache.put/cache.match` nepodporuje SWR.
-5. Read-only diagnostika: `npm run perf:html-cache:probe -- / /adresar/veterinari /plemena`. Na každý vybraný verejný path odošle dve sekvenčné, neprihlásené GET požiadavky, vypíše prvý/druhý čas do hlavičiek, HTTP status a cache HIT/MISS/BYPASS. Nečíta privátne stránky, neodosiela cookies ani query, nevykonáva zápisy. Meranie nemá za cieľ umelo zvyšovať záťaž a nie je náhradou za Lighthouse.
+5. Read-only diagnostika: `npm run perf:html-cache:probe -- /plemena /adresar/veterinari /podujatia`. Na každý vybraný verejný path odošle dve sekvenčné, neprihlásené GET požiadavky, vypíše prvý/druhý čas do hlavičiek, HTTP status a cache HIT/MISS/BYPASS. Nečíta privátne stránky, neodosiela cookies ani query, nevykonáva zápisy. Meranie nemá za cieľ umelo zvyšovať záťaž a nie je náhradou za Lighthouse.
 6. Regresné testy `tests/public-anonymous-html-cache.test.mjs`, `tests/public-html-cache-safety.test.mjs`, `tests/public-html-cache.test.mjs`, nový `tests/web-perf-html-cache-probe.test.mjs` a predchádzajúce perf testy sú v `npm run test:perf-fastpaths`.
 
 **Zachované:** RSC/Flight sa **neukladá** do spoločnej HTML cache. Žiadna zmena Cloudflare nastavení, D1 migrácií, Adminu, Notion ani maximálneho TTL. Invalidácia cez Cache API je lokálna pre daný POP; okamžitá celosvetová invalidácia nie je garantovaná. Build, funkčné smoke testy a reálne HIT/MISS a TTFB zatiaľ neboli potvrdené a patria do kroku 10.
@@ -220,7 +220,7 @@ Na opravenom SHA `7287dd95178d588507ade213a8b49107a50c54bf` nový cielený GitHu
 - `npm run test:events-public-ux && npm run test:map-public-ui`
 - `npm run test:monetization && npm run test:ai-referral`
 - `npm run lint && npm run build` (v hlavnom CI)
-- `npm run perf:html-cache:probe -- / /adresar/veterinari /plemena` (len anonymný read-only HTTP GET, po vhodnom nasadení)
+- `npm run perf:html-cache:probe -- /plemena /adresar/veterinari /podujatia` (len anonymný read-only HTTP GET, po vhodnom nasadení)
 
 ### Pred zlúčením povinné release gate
 
