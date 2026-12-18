@@ -192,7 +192,9 @@
     min-height: 46px;
     align-items: stretch;
     justify-content: center;
-    gap: clamp(2px, .45vw, 8px);
+    /* Keep all sections reachable if text or available width changes. */
+    flex-wrap: wrap;
+    column-gap: clamp(2px, .45vw, 8px);
     margin-inline: auto;
     color: var(--ps-premium-on-dark, white);
     font-size: clamp(.69rem, .64vw, .76rem);
@@ -382,17 +384,17 @@
 }
 
 @media (min-width: 1200px) and (max-width: 1350px) {
-  .masthead,
-  :global(.site-header) .desktopNav {
-    width: calc(100% - 28px);
-  }
-
   .masthead {
+    width: calc(100% - 28px);
     gap: 20px;
   }
+}
 
+/* Leave room for the scrollbar and navigation labels before widening the spacing. */
+@media (min-width: 1200px) and (max-width: 1479px) {
   :global(.site-header) .desktopNav {
-    gap: 1px;
+    width: calc(100% - 28px);
+    column-gap: 1px;
     font-size: .68rem;
     letter-spacing: .018em;
   }
