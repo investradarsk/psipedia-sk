@@ -14,9 +14,10 @@ import styles from "./admin-service-catalog.module.css";
 
 type StoredChoice={optionId:string;choice:"yes"|"no";version:number};
 type InputChoice="yes"|"no"|"unknown";
-export function AdminServiceProfileValues({profileId,categories,entries,initialChoices,resolvedServices,legacyServices,publicProjectionEnabled,writeEnabled,error}:{
+export function AdminServiceProfileValues({profileId,categories,entries,initialChoices,resolvedServices,linkedBreedNames,legacyServices,publicProjectionEnabled,writeEnabled,error}:{
   profileId:number;categories:readonly string[];entries:readonly CatalogEditorItem[];initialChoices:readonly StoredChoice[];
   resolvedServices:readonly ResolvedServiceDefinition[];legacyServices:readonly string[];
+  linkedBreedNames:readonly string[]|null;
   publicProjectionEnabled:boolean;writeEnabled:boolean;error:string|null;
 }){
   const [saved,setSaved]=useState<Record<string,StoredChoice>>(()=>Object.fromEntries(initialChoices.map(c=>[c.optionId,c])));
@@ -164,7 +165,14 @@ export function AdminServiceProfileValues({profileId,categories,entries,initialC
     {structuredAttributes.length>0&&<section className={styles.profileSection} aria-label="Štruktúrované vlastnosti">
       <h3>Štruktúrované vlastnosti ({structuredAttributes.length})</h3>
       <p className={styles.muted}>Hodnoty s výberom viacerých možností, zoznamom alebo textom zatiaľ vyžadujú samostatný typovaný editor. Zobrazenie ich neprevedie na Áno/Nie.</p>
-      <ul className={styles.attributeList}>{structuredAttributes.map(a=><li key={a.id}>{a.label}</li>)}</ul>
+      <ul className={styles.attributeList}>{structuredAttributes.map(a=><li key={a.id}>
+        {a.label}
+        {a.id==="attr.breedclub.breeds" && <>
+          {": "}
+          {linkedBreedNames===null ? "Prepojené plemená sa nepodarilo načítať."
+            : linkedBreedNames.length ? linkedBreedNames.join(", ") : "Žiadne prepojené plemená."}
+        </>}
+      </li>)}</ul>
     </section>}
     <EditorActionBar message={message} primary={<AdminActionButton variant="primary" onClick={save} disabled={!writeEnabled||Boolean(error)||busy||changed.length===0}>{busy?"Ukladám…":`Uložiť hodnoty (${changed.length})`}</AdminActionButton>}/>
     <details className={styles.technicalNotes}><summary>Technické informácie o ukladaní</summary>
