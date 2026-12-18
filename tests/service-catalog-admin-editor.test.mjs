@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import fs from "node:fs";
+import { DatabaseSync } from "node:sqlite";
 const read=p=>fs.readFileSync(new URL("../"+p,import.meta.url),"utf8");
 import {catalogEditorItems,eligibleProfileServiceItems} from "../lib/service-catalog-admin-editor-view.ts";
 import {serviceCatalog} from "../lib/service-catalog-contract.ts";
@@ -122,4 +123,25 @@ test("all catalog entries are editable while original IDs and kinds stay stable"
   assert.match(catalog,/const body=isEdit[\s\S]*?action:"edit",expectedVersion:editing!\.version/);
   assert.match(catalog,/: \{\.\.\.fields,kind:draft\.kind\}/);
   assert.match(catalog,/selected.source==="admin"&&\s*<AdminActionButton variant="destructive"/);
+});
+
+test("Admin resolves only the current club's linked breed names, independently of editable V3 choices",()=>{
+ const db=new DatabaseSync(":memory:");
+ try {
+  db.exec(`CREATE TABLE managed_breeds (id INTEGER PRIMARY KEY, name TEXT NOT NULL);
+    CREATE TABLE breed_directory_relations (breed_id INTEGER, profile_id INTEGER);
+    INSERT INTO managed_breeds VALUES (1,'Puli'),(2,'Komondor'),(3,'Briard');
+    INSERT INTO breed_directory_relations VALUES (1,590),(2,590),(3,591),(2,590);`);
+  const query=directory.match(/\x60(SELECT DISTINCT b\.name FROM breed_directory_relations[\s\S]*?)\x60/)?.[1];
+  assert.ok(query);
+  assert.deepEqual(db.prepare(query).all(590).map(row=>row.name),["Komondor","Puli"]);
+  assert.deepEqual(db.prepare(query).all(591).map(row=>row.name),["Briard"]);
+  assert.deepEqual(db.prepare(query).all(592),[]);
+ } finally { db.close(); }
+ assert.match(directory,/serviceEntries\.some\(item => item\.id === "attr\.breedclub\.breeds"\)/);
+ assert.match(directory,/linkedBreedNames=\{linkedBreedNames\}/);
+ assert.match(profile,/linkedBreedNames\.join\(", "\)/);
+ assert.match(profile,/Žiadne prepojené plemená\./);
+ assert.match(profile,/Prepojené plemená sa nepodarilo načítať\./);
+ assert.doesNotMatch(profile.split("async function save()")[1].split("return <section")[0],/linkedBreedNames/);
 });
