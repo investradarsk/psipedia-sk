@@ -99,6 +99,11 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
 
   return (
     <html lang="sk">
+      <head>
+        {/* Vinext does not emit metadata.alternates.types link tags, so the
+            RSS autodiscovery link is rendered explicitly. */}
+        <link rel="alternate" type="application/rss+xml" title="Psipedia.sk – nové články a novinky" href="/feed.xml" />
+      </head>
       <body>
         <StructuredData value={buildSiteIdentityJsonLd()} />
         <NativeHistoryNavigation />
