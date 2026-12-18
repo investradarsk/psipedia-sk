@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import test from "node:test";
 import { DatabaseSync } from "node:sqlite";
-import { loadLatestUnreadArticleAuthorization } from "../lib/admin-attention-queue-store.ts";
+import { registerHooks } from "node:module";
 import {
   ADMIN_ATTENTION_QUERY_COUNT,
   adminAttentionQueueSourceTypes,
@@ -535,6 +535,16 @@ test("article authorization decisions are distinct Admin notices with a safe dir
 });
 
 test("stored authorization feedback and approvals feed the inbox; pending and revoked links do not", async () => {
+  // This suite also runs in bare Node; supply no Worker bindings and inject SQLite below.
+  const workerBindingsStub = "data:text/javascript,export const env = {}";
+  const hooks = registerHooks({
+    resolve(specifier, context, nextResolve) {
+      if (specifier === "cloudflare:workers") return { url: workerBindingsStub, shortCircuit: true };
+      return nextResolve(specifier, context);
+    },
+  });
+  const { loadLatestUnreadArticleAuthorization } = await import("../lib/admin-attention-queue-store.ts")
+    .finally(() => hooks.deregister());
   const read = path => readFileSync(new URL("../" + path, import.meta.url), "utf8");
   const source = read("lib/admin-attention-queue-store.ts").match(/ARTICLE_AUTHORIZATION:\s*`([^\x60]+)`,/)?.[1];
   assert.ok(source);
