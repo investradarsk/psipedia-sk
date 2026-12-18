@@ -115,7 +115,7 @@ test("malformed grouped rows retry each source independently", async () => {
   let page;
   try { page = await loadAdminAttentionPage({}, db, NOW); } finally { console.warn = warn; }
   assert.equal(calls.filter(x => !x.isPage && x.group.length > 1).length, 3);
-  assert.equal(calls.filter(x => !x.isPage && x.group.length === 1).length, 14);
+  assert.equal(calls.filter(x => !x.isPage && x.group.length === 1).length, 15);
   assert.equal(page.availability, "OK");
   assert.equal(page.summary.active, 3);
   assert.equal(page.summary.total, 5);
