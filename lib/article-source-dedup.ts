@@ -71,7 +71,7 @@ export function planCollapsibleArticleSources(blocks: ArticleBlock[]) {
       .toLocaleLowerCase("sk").replace(/\s+/g, " ").trim().replace(/:$/, "").trim();
     return sourceHeading(value) || [
       "zdroje", "odborne zdroje", "odborne a povodne zdroje", "pouzite zdroje",
-      "zdroje a literatura", "zdroje a odkazy", "pouzita literatura",
+      "zdroje a literatura", "zdroje a odkazy", "zdroje a fotografie", "pouzita literatura",
       "literatura", "referencie", "zdroje informacii", "pouzite a odborne zdroje",
     ].includes(heading);
   };

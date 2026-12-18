@@ -448,7 +448,7 @@ const worker = {
     }
     // The origin marks all dynamic SSR no-store. Only a cookie-free, explicitly
     // public listing or breed page may promote that framework default to a
-    // 45-second anonymous Cache API entry; all other no-store stays untouched.
+    // short-lived anonymous Cache API entry; all other no-store stays untouched.
     if (!cache || (!isCacheableHtmlResponse(response) && !isExplicitAnonymousSsrHtml(response, url.pathname))) return response;
 
     const cacheable = responseWithHeaders(response, publicHtmlCacheHeaders("MISS"));
@@ -711,7 +711,9 @@ function publicHtmlCache(request: Request, url: URL, workerVersionId?: string): 
   // Next client/RSC/actions, prefetches and middleware probes are not HTML navigations.
   if (["rsc", "next-router-state-tree", "next-router-prefetch", "next-url", "purpose"].some((name) => request.headers.has(name))) return null;
   if (["next-action", "next-router-segment-prefetch", "x-nextjs-data",
-    "x-middleware-prefetch", "x-middleware-subrequest", "sec-purpose"].some((name) => request.headers.has(name))) return null;
+    "x-middleware-prefetch", "x-middleware-subrequest", "sec-purpose",
+    "x-vinext-interception-context", "x-vinext-mounted-slots",
+    "x-vinext-rsc-render-mode"].some((name) => request.headers.has(name))) return null;
   // A reload/conditional request must not silently receive our old anonymous
   // snapshot or bypass its own revalidation semantics.
   if (["range", "if-none-match", "if-modified-since", "if-range"].some((name) => request.headers.has(name))) return null;
@@ -740,7 +742,7 @@ function publicHtmlCacheHeaders(status: "HIT" | "MISS"): Record<string, string> 
 
 /**
  * Respect the origin's response-cache restrictions before applying our own
- * 45-second shared-cache headers. Cloudflare's Cache API does not revalidate
+ * short-lived shared-cache headers. Cloudflare's Cache API does not revalidate
  * these entries on every HIT, so zero/short TTLs and revalidation directives
  * must also stay out of the shared HTML cache.
  */

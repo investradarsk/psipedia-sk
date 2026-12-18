@@ -1,6 +1,6 @@
 /**
  * Read-only, sequential cold/warm HTML cache probe for canonical public routes.
- * Manual: npm run perf:html-cache:probe -- / /adresar/veterinari
+ * Manual: npm run perf:html-cache:probe -- /plemena /adresar/veterinari
  */
 import { performance } from "node:perf_hooks";
 import { resolve } from "node:path";
@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 import { isExplicitAnonymousHtmlRoute } from "../lib/public-anonymous-html-cache.ts";
 
 const BASE = "https://psipedia.sk";
-const DEFAULT_PATHS = ["/", "/adresar/veterinari", "/plemena"];
+const DEFAULT_PATHS = ["/plemena", "/adresar/veterinari", "/podujatia"];
 
 export function permittedProbePath(path) {
   return typeof path === "string"

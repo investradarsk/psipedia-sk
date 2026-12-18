@@ -1,6 +1,6 @@
-// Only these strictly public, cookie-free SSR surfaces may use a 45-second
-// shared HTML response. Never generalize this list to /admin, /partner,
-// review-author routes, personal dashboards, arbitrary nested routes or APIs.
+// Only these strictly public, cookie-free SSR surfaces may use a shared HTML
+// response. Never generalize this list to /admin, /partner, review-author
+// routes, personal dashboards, arbitrary nested routes or APIs.
 const PUBLIC_DIRECTORY_CATEGORIES = new Set([
   "veterinari", "treneri", "kynologicke-kluby", "chovatelske-kluby",
   "chovatelske-stanice", "salony-a-sluzby", "hotely-a-opatrovanie",
@@ -12,7 +12,9 @@ export function isExplicitAnonymousHtmlRoute(pathname: string): boolean {
   // /pomoc-psom renders one public landing snapshot (adoptions, reports,
   // organizations and generic help). It reads no personal data and is costly
   // to regenerate; only the exact root qualifies, never submissions or details.
-  if (path === "/" || path === "/clanky" || path === "/podujatia" || path === "/pomoc-psom") return true;
+  // Keep the homepage, article listings and article details out of shared cache.
+  // New publications and withdrawals must be visible on a normal navigation.
+  if (path === "/podujatia" || path === "/pomoc-psom") return true;
   if (/^\/plemena(?:\/[a-z0-9-]+)?$/.test(path)) return true;
   if (path === "/adresar") return true;
   const match = /^\/adresar\/([a-z0-9-]+)$/.exec(path);
@@ -25,8 +27,16 @@ export function isExplicitAnonymousHtmlRoute(pathname: string): boolean {
 // closed (e.g. Accept-Language, User-Agent, Origin, user identity).
 const PUBLIC_HTML_DOCUMENT_VARY = new Set([
   "accept-encoding",
+  // Ingress only admits document navigations whose Accept includes text/html
+  // (or */*); RSC payload requests (Accept: text/x-component) never enter.
+  "accept",
   "rsc", "next-router-state-tree", "next-router-prefetch", "next-url",
   "next-router-segment-prefetch",
+  // Vinext stamps these on every SSR document response. The matching request
+  // headers are rejected at ingress, so a cached entry can only ever be the
+  // plain document variant.
+  "x-vinext-interception-context", "x-vinext-mounted-slots",
+  "x-vinext-rsc-render-mode",
 ]);
 
 export function isSafePublicHtmlVary(value: string | null): boolean {

@@ -88,9 +88,12 @@ test("CDN, Surrogate, Pragma and Vary restrictions cannot be overwritten", () =>
   assert.equal(allowed(html(null, { Vary: "Accept-Encoding" })), true);
   assert.equal(allowed(html(null, { Vary: "RSC, Next-Router-State-Tree, Next-Router-Prefetch, Next-Url" })), true);
   // Shared HTML cache keys do not encode these representations. Fail closed.
-  for (const vary of ["Accept-Language", "User-Agent", "Origin", "Accept", "X-Experiment", " ", "RSC, X-Custom-User"]) {
+  // "Accept" is the one exception: ingress only admits document navigations
+  // (Accept includes text/html or */*), so no other representation can enter.
+  for (const vary of ["Accept-Language", "User-Agent", "Origin", "X-Experiment", " ", "RSC, X-Custom-User"]) {
     assert.equal(allowed(html(null, { Vary: vary })), false, vary);
   }
+  assert.equal(allowed(html(null, { Vary: "Accept" })), true);
 });
 
 test("Set-Cookie, JSON and error responses cannot enter public HTML cache", () => {
@@ -142,6 +145,19 @@ test("Worker helpers maintain HIT/MISS while private and authenticated requests 
   ]) {
     const result = await handle(new Request("https://psipedia.sk" + path), html("private, no-store"));
     assert.equal(result.headers.get("X-Psipedia-Cache"), null, path);
+  }
+  // A normal anonymous navigation can see a publication change immediately.
+  for (const path of ["/", "/clanky", "/novinky", "/novinky/overeny-clanok"]) {
+    const articlePage = new Request("https://psipedia.sk" + path, { headers: { Accept: "text/html" } });
+    const first = await handle(articlePage, new Response("<html>Pred zmenou</html>", {
+      headers: { "Content-Type": "text/html", "Cache-Control": "private, no-store" },
+    }));
+    assert.equal(await first.text(), "<html>Pred zmenou</html>");
+    const changed = await handle(articlePage, new Response("<html>Po zmene</html>", {
+      headers: { "Content-Type": "text/html", "Cache-Control": "private, no-store" },
+    }));
+    assert.equal(changed.headers.get("X-Psipedia-Cache"), null, path);
+    assert.equal(await changed.text(), "<html>Po zmene</html>", path);
   }
   for (const name of ["Cookie", "Authorization", "CF-Access-JWT-Assertion"]) {
     const result = await handle(new Request(req.url, { headers: { [name]: "fake-test-only" } }), html("private, no-store"));
