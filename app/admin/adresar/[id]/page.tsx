@@ -57,6 +57,7 @@ async function DirectoryServiceValues({
   let resolvedServices: ResolvedServiceDefinition[] = [];
   let profileCategories: string[] = [category];
   let serviceError: string | null = null;
+  let linkedBreedNames: string[] | null = null;
 
   if (!database) {
     serviceError = "D1 nie je dostupná. Hodnoty Services V3 sa nenačítali.";
@@ -83,8 +84,24 @@ async function DirectoryServiceValues({
     }
   }
 
+  if (database && serviceEntries.some(item => item.id === "attr.breedclub.breeds")) {
+    try {
+      const result = await database.prepare(
+        `SELECT DISTINCT b.name FROM breed_directory_relations r
+         JOIN managed_breeds b ON b.id = r.breed_id
+         WHERE r.profile_id = ?
+         ORDER BY b.name COLLATE NOCASE, b.name`,
+      ).bind(profileId).all<{ name: string }>();
+      linkedBreedNames = result.results.map(row => row.name);
+    } catch {
+      // This optional read must not disable unrelated service edits.
+      // Null is distinct from a successfully read empty selection.
+    }
+  }
+
   return <AdminServiceProfileValues key={profileId} profileId={profileId} categories={profileCategories}
     entries={serviceEntries} initialChoices={serviceChoices} resolvedServices={resolvedServices}
+    linkedBreedNames={linkedBreedNames}
     legacyServices={legacyServices} publicProjectionEnabled={bindings.SERVICE_CATALOG_PUBLIC_FILTERS_ENABLED === "true"}
     writeEnabled={writeEnabled && !archived} error={serviceError} />;
 }
