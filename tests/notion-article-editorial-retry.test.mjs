@@ -2149,3 +2149,92 @@ for (const status of ["published", "scheduled"]) {
     assert.equal(writes, 4);
   });
 }
+
+
+for (const status of ["draft", "published"]) {
+  test(`Notion webhook imports public bibliography toggle children into a ${status} article only`, async () => {
+    const h = setup();
+    h.notion.properties.Stav.select.name = status === "published" ? "Publikované" : "Ready";
+    h.notion.properties.Perex = { id: "excerpt-id", type: "rich_text", rich_text: rich("Samostatný perex článku.") };
+    h.journal.deleted = true;
+    const toggle = (id, heading) => ({
+      ...node(id, "heading_2", heading), has_children: true,
+      heading_2: { rich_text: rich(heading), is_toggleable: true },
+    });
+    h.blocks.push(
+      toggle("public-sources", status === "published" ? "Zdroje a fotografie" : "Zdroje a literatúra"),
+      { ...node("private-toggle", "toggle", "Interné podklady"), has_children: true },
+      node("end-of-public-body", "heading_2", "Pred publikovaním"),
+      toggle("private-tail-sources", "Zdroje"),
+    );
+    const link = (label, href) => ({ ...rich(label)[0], href, text: { content: label, link: { url: href } } });
+    const bullet = (id, records) => ({ ...node(id, "bulleted_list_item", ""), bulleted_list_item: { rich_text: records } });
+    const fci = bullet("fci", [link("FCI – platný štandard", "https://www.fci.be/standards/14?lang=en&edition=1")]);
+    const photo = bullet("photo", [
+      ...rich("Fotografia v texte: "),
+      link("originál", "https://commons.example.test/photo.jpg"),
+      ...rich(", "),
+      link("licencia", "https://creativecommons.org/licenses/by/2.0/"),
+      ...rich("."),
+    ]);
+    const privateNote = bullet("note", rich("Interná neverejná poznámka."));
+    const privateNest = { ...bullet("nested", [link("Interný odkaz", "https://example.test/private")]), has_children: true };
+    const previousFetch = h.fetchMock;
+    const requests = [];
+    let complete = true;
+    h.fetchMock = (url, init) => {
+      const route = new URL(url);
+      if (route.pathname === "/v1/blocks/public-sources/children") {
+        assert.equal(init?.method ?? "GET", "GET");
+        const cursor = route.searchParams.get("start_cursor");
+        requests.push(cursor);
+        return cursor === "next"
+          ? Response.json(complete ? { results: [photo, { ...fci, id: "duplicate" }, privateNote, privateNest], has_more: false, next_cursor: null }
+            : { results: [photo] })
+          : Response.json({ results: [fci], has_more: true, next_cursor: "next" });
+      }
+      assert.ok(!/private-toggle\/children|private-tail-sources\/children|nested\/children/.test(route.pathname),
+        "the importer must never request descendants of private or nested containers");
+      return previousFetch(url, init);
+    };
+    const original = {
+      ...h.article, status, publishedAt: status === "published" ? "2026-10-01T08:03:00Z" : null,
+      category: "Výživa", portalSection: "starostlivost", portalSubpage: "vyziva",
+      relatedBreedIds: [], topics: [], image: "/original.webp", imageKey: "original.webp",
+      sources: [{ label: "Existujúci zdroj Adminu", url: "https://example.test/existing" }],
+    };
+    let stored = original;
+    let writes = 0;
+    const sweep = await loadWriter(h, {
+      "@/lib/public-editorial-guard": {
+        isPrivateEditorialArticleHeading: value => value === "Pred publikovaním",
+      },
+      "@/lib/article-store": {
+        getManagedArticleById: async () => stored,
+        updateManagedArticle: async (id, data) => {
+          assert.equal(id, original.id);
+          writes++;
+          stored = { ...stored, ...data };
+          return stored;
+        },
+      },
+      "@/lib/article-promo": { preserveArticlePromoBlocks: (_old, incoming) => incoming },
+    }, "runNotionArticleSyncSweep");
+    const run = () => sweep({ database: h.db, bindings: { ...h.bindings, NOTION_ARTICLES_DATA_SOURCE_ID: "synthetic-articles" },
+      targetPageId: h.notion.id, eventType: "page.content_updated" });
+    assert.equal((await run()).updated, 1);
+    // Published imports re-read the full snapshot to guard against concurrent edits.
+    assert.deepEqual(requests, status === "published" ? [null, "next", null, "next"] : [null, "next"]);
+    const lists = stored.blocks.filter(block => block.type === "bullet-list");
+    assert.deepEqual(JSON.parse(JSON.stringify(lists.map(block => block.items))), [[
+      "[FCI – platný štandard](https://www.fci.be/standards/14?lang=en&edition=1)",
+      "Fotografia v texte: [originál](https://commons.example.test/photo.jpg), [licencia](https://creativecommons.org/licenses/by/2.0/).",
+    ]]);
+    assert.doesNotMatch(JSON.stringify(stored.blocks), /Interná neverejná|Interný odkaz|Interné podklady/);
+    for (const key of ["status", "publishedAt", "id", "slug", "imageKey", "sources"]) assert.deepEqual(stored[key], original[key], key);
+    complete = false;
+    assert.equal((await run()).failed, 1);
+    assert.equal(writes, 1, "an incomplete child listing must not replace stored article content");
+  });
+}
+

@@ -50,7 +50,7 @@ test("public bibliography merges manual and structured sources, without changing
   const input = [
     { id: "body", type: "h2", text: "Výcvik" },
     { id: "p", type: "text", content: "Obsah." },
-    { id: "heading", type: "h2", text: "Použité zdroje:" },
+    { id: "heading", type: "h2", text: "Zdroje a fotografie" },
     { id: "list", type: "bullet-list", items: ["[A](https://a.example/)", "[B](https://b.example/)"] },
     { id: "duplicate", type: "source", label: "A", url: "https://a.example" },
     { id: "extra", type: "source", label: "C", url: "https://c.example" },

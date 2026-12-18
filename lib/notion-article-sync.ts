@@ -1106,6 +1106,34 @@ function isNotionSocialDraftSection(blocks: NotionBlock[], index: number): boole
   return isNotionOnlySocialDraftHeading(blockText(headingBlock), subsections);
 }
 
+// Only explicit bibliography headings can contribute nested public content.
+function isPublicNotionBibliographyToggle(block: NotionBlock) {
+  if (
+    (block.type !== "heading_2" && block.type !== "heading_3")
+    || !block.has_children || blockPayload(block)?.is_toggleable !== true
+    || block.archived === true || block.in_trash === true
+  ) return false;
+  const heading = blockText(block).normalize("NFC").toLocaleLowerCase("sk").replace(/:$/, "").trim();
+  return ["zdroje", "odborné zdroje", "zdroje a literatúra", "zdroje a fotografie"].includes(heading);
+}
+
+function publicNotionBibliographyChildren(block: NotionBlock) {
+  const seen = new Set<string>();
+  return (block.children ?? []).filter((child) => {
+    // Don't descend into hidden subgroups or project editorial notes as sources.
+    if (child.has_children || child.archived === true || child.in_trash === true
+      || !["bulleted_list_item", "numbered_list_item", "paragraph"].includes(child.type)) return false;
+    const text = blockText(child);
+    if (!text || isInternalArticleInstructionText(text) || isPrivateEditorialArticleHeading(text)) return false;
+    const records = richTextRecords(blockRichText(child));
+    if (!records.some((record) => /^https?:\/\//i.test(richTextHref(record)))) return false;
+    const key = notionRichTextMarkdown(records).trim();
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
 // Import free-form article content, with or without a legacy draft marker.
 // Never import editorial-only notes, SEO fields or Admin block manifests as prose.
 function selectNotionArticleBodyBlocks(blocks: NotionBlock[], hasPhotoCredit = false) {
@@ -1136,7 +1164,9 @@ function selectNotionArticleBodyBlocks(blocks: NotionBlock[], hasPhotoCredit = f
 }
 
 function convertBodyBlocks(blocks: NotionBlock[], hasPhotoCredit = false) {
-  const selected = selectNotionArticleBodyBlocks(blocks, hasPhotoCredit);
+  const selected = selectNotionArticleBodyBlocks(blocks, hasPhotoCredit).flatMap((block) =>
+    isPublicNotionBibliographyToggle(block) ? [block, ...publicNotionBibliographyChildren(block)] : [block]
+  );
 
   let intro = "";
   let introRichText: EditorialRichTextDocument | null = null;
@@ -1434,11 +1464,15 @@ async function getBlockChildren(bindings: NotionSyncBindings, blockId: string, r
 
 async function getPageBlocks(bindings: NotionSyncBindings, pageId: string, requireExplicitCompleteness = false) {
   const results = await getBlockChildren(bindings, pageId, requireExplicitCompleteness);
-  return Promise.all(results.map(async (block) => (
-    block.type === "table" && block.has_children
+  const publicSourceToggles = new Set(selectNotionArticleBodyBlocks(results).filter(isPublicNotionBibliographyToggle));
+  return Promise.all(results.map(async (block) => {
+    if (publicSourceToggles.has(block)) {
+      return { ...block, children: await getBlockChildren(bindings, block.id, true) };
+    }
+    return block.type === "table" && block.has_children
       ? { ...block, children: await getBlockChildren(bindings, block.id, requireExplicitCompleteness) }
-      : block
-  )));
+      : block;
+  }));
 }
 
 function notionTextValue(value: string) {
