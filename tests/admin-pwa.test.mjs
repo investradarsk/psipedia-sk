@@ -1,3 +1,4 @@
+import "./admin-pwa-push-freshness.test.mjs";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import test from "node:test";
@@ -30,7 +31,6 @@ test("manifest declares standalone admin identity and required icon sizes", () =
   }
 });
 
-
 test("admin metadata exposes manifest and Apple Home Screen identity", () => {
   const layout = read("../app/admin/layout.tsx");
   assert.match(layout, /manifest:\s*"\/manifest\.webmanifest"/);
@@ -42,7 +42,10 @@ test("admin metadata exposes manifest and Apple Home Screen identity", () => {
 test("service worker never intercepts application requests or queues offline mutations", () => {
   const sw = read("../public/sw.js");
   assert.doesNotMatch(sw, /addEventListener\(["\']fetch["\']/i);
-  assert.doesNotMatch(sw, /caches\.open|cache\.put|backgroundsync|addEventListener\(["\']sync["\']/i);
+  assert.doesNotMatch(
+    sw,
+    /caches\.open|cache\.put|backgroundsync|addEventListener\(["\']sync["\']/i,
+  );
   assert.doesNotMatch(sw, /indexedDB|queue.*(?:publish|mutation)/i);
   assert.match(sw, /addEventListener\("push"/);
   assert.match(sw, /addEventListener\("notificationclick"/);
@@ -53,7 +56,10 @@ test("service worker registration is admin-only and admin remains usable without
   const registration = read("../components/admin-pwa-registration.tsx");
   assert.match(adminLayout, /AdminPwaRegistration/);
   assert.match(registration, /"serviceWorker" in navigator/);
-  assert.match(registration, /navigator\.serviceWorker\.register\("\/sw\.js", \{ scope: "\/admin\/" \}\)/);
+  assert.match(
+    registration,
+    /navigator\.serviceWorker\.register\("\/sw\.js", \{ scope: "\/admin\/" \}\)/,
+  );
   assert.match(registration, /navigator\.serviceWorker\.getRegistrations\(\)/);
   assert.match(registration, /item\.unregister\(\)/);
   assert.match(registration, /catch\(\(error\)/);
@@ -107,10 +113,16 @@ test("re-enable replaces an obsolete server-disabled push subscription", () => {
   assert.match(enable, /await subscription\.unsubscribe\(\)/);
   assert.match(enable, /subscription \?\?= await registration\.pushManager\.subscribe\(/);
   assert.ok(enable.indexOf('action: "status"') < enable.indexOf("subscription.unsubscribe()"));
-  assert.ok(enable.indexOf("subscription.unsubscribe()") < enable.indexOf("registration.pushManager.subscribe("));
+  assert.ok(
+    enable.indexOf("subscription.unsubscribe()") <
+      enable.indexOf("registration.pushManager.subscribe("),
+  );
 
   // Subscription rotation must be an explicit opt-in, not a background effect.
-  assert.doesNotMatch(settings.slice(settings.indexOf("useEffect(() =>"), enableStart), /pushManager\.subscribe\(/);
+  assert.doesNotMatch(
+    settings.slice(settings.indexOf("useEffect(() =>"), enableStart),
+    /pushManager\.subscribe\(/,
+  );
 });
 
 test("push routes require authenticated admin and same-origin JSON for mutations", () => {
@@ -118,7 +130,10 @@ test("push routes require authenticated admin and same-origin JSON for mutations
   const subscription = read("../app/api/admin/push/subscription/route.ts");
   assert.match(config, /getAdminApiUser/);
   assert.match(subscription, /getAdminApiUser/);
-  assert.match(subscription, /request\.headers\.get\("origin"\) === new URL\(request\.url\)\.origin/);
+  assert.match(
+    subscription,
+    /request\.headers\.get\("origin"\) === new URL\(request\.url\)\.origin/,
+  );
   assert.match(subscription, /application\/json/);
   assert.match(subscription, /disableAdminPushSubscription\(user\.email/);
   assert.match(subscription, /registerAdminPushSubscription\(user\.email/);
@@ -156,7 +171,10 @@ test("ADMIN-PUSH-2 canonical migration creates the sweep event and delivery sche
 
 test("notification click URLs are constrained to admin routes", () => {
   assert.equal(normalizeAdminNotificationPath("/admin"), "/admin");
-  assert.equal(normalizeAdminNotificationPath("/admin/operations/automation/7?x=1#detail"), "/admin/operations/automation/7?x=1#detail");
+  assert.equal(
+    normalizeAdminNotificationPath("/admin/operations/automation/7?x=1#detail"),
+    "/admin/operations/automation/7?x=1#detail",
+  );
   assert.equal(normalizeAdminNotificationPath("/adresar"), "/admin/operations");
   assert.equal(normalizeAdminNotificationPath("//evil.example/admin"), "/admin/operations");
   assert.equal(normalizeAdminNotificationPath("https://evil.example/admin"), "/admin/operations");
@@ -164,7 +182,11 @@ test("notification click URLs are constrained to admin routes", () => {
   const sw = read("../public/sw.js");
   assert.match(sw, /url\.origin !== self\.location\.origin/);
   assert.match(sw, /clients\.matchAll/);
-  assert.doesNotMatch(sw, /existing\.navigate\(target\)/, "push must never navigate an existing editor without dirty-form confirmation");
+  assert.doesNotMatch(
+    sw,
+    /existing\.navigate\(target\)/,
+    "push must never navigate an existing editor without dirty-form confirmation",
+  );
   assert.match(sw, /const matching = windows\.find\(\(client\) => client\.url === target\)/);
   assert.match(sw, /clients\.openWindow\(target\)/);
 });
@@ -184,6 +206,9 @@ test("push is optional and isolated from canonical operations", () => {
 
 test("worker keeps admin and API responses private/no-store", () => {
   const worker = read("../worker/index.ts");
-  assert.match(worker, /isAdminAuthPath\(url\.pathname\) \|\| url\.pathname\.startsWith\("\/api\/"\)/);
+  assert.match(
+    worker,
+    /isAdminAuthPath\(url\.pathname\) \|\| url\.pathname\.startsWith\("\/api\/"\)/,
+  );
   assert.match(worker, /"Cache-Control", "private, no-store"/);
 });
