@@ -328,6 +328,17 @@ test(
                 1,
                 "inquiry belongs to the same independent detail flow",
               );
+              const relatedArticles = page.locator('[data-detail-block="related-articles"]');
+              if (name === "directory") {
+                assert.equal(await relatedArticles.count(), 1);
+                const articleBeforeReviews = await relatedArticles.evaluate((node) => {
+                  const reviewsBlock = node.parentElement.querySelector('[data-detail-block="reviews"]');
+                  return Boolean(reviewsBlock && (node.compareDocumentPosition(reviewsBlock) & Node.DOCUMENT_POSITION_FOLLOWING));
+                });
+                assert.ok(articleBeforeReviews, "related articles come before reviews in reading order");
+              } else {
+                assert.equal(await relatedArticles.count(), 0, "no empty related article block");
+              }
               const reviews = await page.locator('[data-detail-block="reviews"]').boundingBox();
               const enquiry = await page.locator('[data-detail-block="enquiry"]').boundingBox();
               assert.ok(reviews && enquiry && enquiry.y >= reviews.y + reviews.height - 1,

@@ -170,7 +170,7 @@ export function DirectoryProfileDetail({
   relatedStations = [],
   locationDiscoveryLinks = [],
   management,
-  articleLinks,
+  articleLinks = [],
 }: {
   articleLinks?: readonly ProfileArticleLink[];
   presentation: DirectoryDetailPresentation;
