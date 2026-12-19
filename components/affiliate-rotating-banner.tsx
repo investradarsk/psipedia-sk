@@ -90,8 +90,8 @@ export function AffiliateRotatingBanner({
   if (!selected || !original) return null;
 
   return (
-    <aside
-      aria-label="Reklama"
+    // Repeated commercial placements are not navigation landmarks.
+    <div
       className={`${styles.banner} ${placement === "sidebar" ? styles.sidebar : styles.horizontal} ${imageLoaded ? "" : styles.pending}`}
       data-affiliate-rotating-banner={placement}
       data-affiliate-compact={compact || sitewide || undefined}
@@ -130,6 +130,6 @@ export function AffiliateRotatingBanner({
           }
         />
       </a>
-    </aside>
+    </div>
   );
 }

@@ -60,6 +60,8 @@ test("ads have fixed mobile/desktop geometry, label and sponsored link", () => {
   const component = source("components/affiliate-rotating-banner.tsx");
   const css = source("components/affiliate-rotating-banner.module.css");
   assert.match(component, /Reklama · affiliate/);
+  assert.doesNotMatch(component, /<aside\b|role="complementary"/);
+  assert.match(component, /aria-label=\{`Reklama \$\{selected\.name\}/);
   assert.match(component, /nofollow sponsored noopener noreferrer/);
   assert.doesNotMatch(component, /sessionStorage|localStorage|setInterval/);
   assert.match(component, /nextAffiliateRotation/);
