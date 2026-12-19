@@ -33,7 +33,7 @@ export function AdminArticleAuthorization({articleId}:{articleId:number}){
     }catch(e){setError(e instanceof Error?e.message:"Operácia sa nepodarila.");}
     finally{setBusy(false);}
   }
-  return <section className="admin-panel" style={{padding:16}}>
+  return <section id="autorizacia-clanku" className="admin-panel" style={{padding:16}}>
     <h3>Autorizácia článku</h3>
     <p>Najprv ulož koncept. Súkromný odkaz sprístupní len poslednú uloženú verziu na 14 dní. Vytvorenie nového odkazu zruší predchádzajúci čakajúci odkaz. Schválenie článok nezverejní.</p>
     <div style={{display:"flex",gap:8,flexWrap:"wrap"}}>

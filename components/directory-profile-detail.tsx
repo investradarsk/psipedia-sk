@@ -1,3 +1,4 @@
+import { PublicPageAffiliateBanner } from "@/components/public-page-affiliate-banner";
 import type { ProfileArticleLink } from "@/lib/profile-articles";
 import { ProfileArticlesBanner } from "@/components/profile-articles-banner";
 import { PublicHeading } from "@/components/public-heading";
@@ -169,7 +170,7 @@ export function DirectoryProfileDetail({
   relatedStations = [],
   locationDiscoveryLinks = [],
   management,
-  articleLinks,
+  articleLinks = [],
 }: {
   articleLinks?: readonly ProfileArticleLink[];
   presentation: DirectoryDetailPresentation;
@@ -538,6 +539,11 @@ export function DirectoryProfileDetail({
       ) : null,
     },
     {
+      key: "related-articles",
+      column: "main" as const,
+      content: articleLinks.length ? <ProfileArticlesBanner articles={articleLinks} contained /> : null,
+    },
+    {
       key: "reviews",
       column: "main" as const,
       content: (
@@ -601,7 +607,7 @@ export function DirectoryProfileDetail({
           }
         />
         <PublicDetailFlow blocks={blocks} className={styles.layout} />
-        <ProfileArticlesBanner articles={articleLinks} />
+        <PublicPageAffiliateBanner />
       </PublicFoundation>
     </main>
   );

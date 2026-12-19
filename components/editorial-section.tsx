@@ -1,5 +1,7 @@
 import { PublicEmptyState, PublicPagination } from "@/components/public-visual-system/public-result-states";
 import Link from "next/link";
+import { Fragment } from "react";
+import { PublicPageAffiliateBanner } from "@/components/public-page-affiliate-banner";
 import { PublicHeading } from "@/components/public-heading";
 import { ArticleListItem } from "@/components/article-list-item";
 import { EditorialTopicArticleGrid } from "@/components/editorial-topic-article-grid";
@@ -387,7 +389,7 @@ function HubCallout({ sectionSlug, subpage }: { sectionSlug: EditorialSectionSlu
     <PublicBannerFrame
       as="section"
       visual="light"
-      size={subpage ? "medium" : "large"}
+      size={sectionSlug === "steniatka" && !subpage ? "small" : subpage ? "medium" : "large"}
       data-banner-semantic={config.urgent ? "urgent" : undefined}
       aria-labelledby={`${sectionSlug}-hub-callout`}
     >
@@ -535,7 +537,11 @@ export async function EditorialSectionHub({
 }) {
   const sectionSlug = section.slug;
   if (!isEditorialSectionSlug(sectionSlug)) return null;
-  const subpages = section.subpages.filter((subpage) => subpage.visible !== false);
+  // Tools keep their own pages and navigation, not empty article-category cards.
+  const subpages = section.subpages.filter((subpage) =>
+    subpage.visible !== false &&
+    !(sectionSlug === "starostlivost" && ["zdravotny-kalendar", "kalkulacky"].includes(subpage.slug)),
+  );
   const visibleAreaSlugs = new Set(subpages.map((subpage) => subpage.slug));
   const unassignedArticles = articles.filter(
     (article) => articlePortalSection(article) === sectionSlug
@@ -571,7 +577,7 @@ export async function EditorialSectionHub({
     {
       title: "Zdravie a každodenná starostlivosť",
       description: "Prevencia, výživa a zdravé návyky.",
-      slugs: ["zdravie", "zdravotny-kalendar", "vyziva", "kalkulacky", "srst-a-hygiena"],
+      slugs: ["zdravie", "vyziva", "srst-a-hygiena"],
     },
     {
       title: "Život so psom",
@@ -611,7 +617,7 @@ export async function EditorialSectionHub({
       ]
     : configuredStages;
   const nextCards = nextSteps(sectionSlug);
-  const hasScrollableServices = nextCards.length > 3;
+  const hasScrollableServices = sectionSlug !== "starostlivost" && nextCards.length > 3;
   const heroVisual = await getSectionHeroVisual(`section.${sectionSlug}`);
   const schema = buildCollectionPageJsonLd({
     name: section.label,
@@ -656,14 +662,13 @@ export async function EditorialSectionHub({
           <HubCallout sectionSlug={sectionSlug} />
         </PageContainer>
         {sectionSlug === "steniatka" && <PageContainer><PuppyEquipmentLink section={section} /></PageContainer>}
-        {sectionSlug === "starostlivost" && <PageContainer><DogHealthCalendarLink section={section} /><DogCalculatorsLink section={section} /></PageContainer>}
 
         <div className={styles.topicGroups} data-section-subcategories data-section-topic-groups>
           <PageContainer>
-            {topicStages.map((stage) => (
+            {topicStages.map((stage, stageIndex) => (
+              <Fragment key={stage.title}>
               <section
                 className={styles.topicStage}
-                key={stage.title}
                 data-editorial-stage={stage.title}
                 data-puppy-stage={sectionSlug === "steniatka" ? stage.title : undefined}
               >
@@ -676,14 +681,14 @@ export async function EditorialSectionHub({
                 <div className={styles.topicStageGrid}>
                   {subpages
                     .filter((subpage) => stage.slugs.includes(subpage.slug))
-                    .map((subpage) => {
+                    .map((subpage, subpageIndex) => {
                       const related = orderedArticles(section, articles, subpage, true);
                       const href = portalSubpageHref(section, subpage);
                       const headingId = `area-${sectionSlug}-${subpage.slug}`;
                       return (
+                        <Fragment key={subpage.slug}>
                         <section
                           className={styles.topicGroup}
-                          key={subpage.slug}
                           aria-labelledby={headingId}
                           data-section-article-group
                         >
@@ -717,10 +722,16 @@ export async function EditorialSectionHub({
                             </div>
                           ) : null}
                         </section>
+                        {sectionSlug === "starostlivost" && stageIndex === 1 && subpageIndex === 0
+                          ? <PublicPageAffiliateBanner /> : null}
+                        </Fragment>
                       );
                     })}
                 </div>
               </section>
+              {sectionSlug === "starostlivost" && stageIndex === 0
+                ? <DogHealthCalendarLink section={section} /> : null}
+              </Fragment>
             ))}
             {unassignedArticles.length > 0 && (
               <section className={styles.topicStage} aria-label="Ďalšie články">
@@ -740,7 +751,7 @@ export async function EditorialSectionHub({
         />
 
         <section className={styles.nextSection} aria-labelledby={`${sectionSlug}-next`}>
-          <PageContainer>
+          <PageContainer className={sectionSlug === "starostlivost" ? styles.careServices : undefined}>
             <PublicLandingSectionHeading
               eyebrow="Ďalší krok"
               title="Užitočné služby a pokračovanie"
@@ -759,8 +770,8 @@ export async function EditorialSectionHub({
               id={`${sectionSlug}-next-carousel`}
               className={styles.nextCarousel}
               data-section-next-carousel
-              role="region"
-              aria-label="Užitočné služby a pokračovanie"
+              role={sectionSlug === "starostlivost" ? undefined : "region"}
+              aria-label={sectionSlug === "starostlivost" ? undefined : "Užitočné služby a pokračovanie"}
             >
               {nextCards.map((item) => (
                 <Link
@@ -769,12 +780,14 @@ export async function EditorialSectionHub({
                   data-section-next-card
                   key={item.href}
                 >
-                  <span className={styles.nextCardMedia}>
-                    <img src={nextStepImage(item.href)} alt="" loading="lazy" decoding="async" />
-                    <span className={styles.nextCardIcon} aria-hidden="true">
-                      {item.icon}
+                  {sectionSlug === "starostlivost" ? (
+                    <span className={styles.careServiceIcon} aria-hidden="true">{item.icon}</span>
+                  ) : (
+                    <span className={styles.nextCardMedia}>
+                      <img src={nextStepImage(item.href)} alt="" loading="lazy" decoding="async" />
+                      <span className={styles.nextCardIcon} aria-hidden="true">{item.icon}</span>
                     </span>
-                  </span>
+                  )}
                   <span className={styles.nextCardCopy}>
                     <strong>{item.title}</strong>
                     <span>{item.description}</span>
@@ -797,6 +810,7 @@ export async function EditorialSectionHub({
             <p className={styles.safetyNote}>{safetyNote(sectionSlug)}</p>
           </PageContainer>
         </section>
+        {sectionSlug === "starostlivost" && <PageContainer><DogCalculatorsLink section={section} /></PageContainer>}
       </main>
     </PublicFoundation>
   );

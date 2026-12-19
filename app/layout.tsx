@@ -9,6 +9,7 @@ import { SiteAnalyticsTracker } from "@/components/site-analytics-tracker";
 import { SiteActionAnalyticsTracker } from "@/components/site-action-analytics-tracker";
 import { ProgrammaticAdLoader } from "@/components/programmatic-ad-loader";
 import { SitewideAffiliateBanner } from "@/components/sitewide-affiliate-banner";
+import { PublicPageAffiliateBanner } from "@/components/public-page-affiliate-banner";
 import { StructuredData } from "@/components/structured-data";
 import { LazyBackToTop } from "@/components/lazy-back-to-top";
 import { isValidGooglePublisherClientId } from "@/lib/monetization";
@@ -108,6 +109,7 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
         <StructuredData value={buildSiteIdentityJsonLd()} />
         <NativeHistoryNavigation />
         <SiteHeader navigationItems={navigationItems} partnerAuthenticated={Boolean(partnerSession)} />
+        <PublicPageAffiliateBanner fallback />
         {children}
         <SitewideAffiliateBanner />
         <SiteFooter />

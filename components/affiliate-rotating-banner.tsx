@@ -4,9 +4,11 @@ import { useEffect, useRef, useState } from "react";
 import type { CSSProperties } from "react";
 import { usePathname } from "next/navigation";
 import {
+  canShowPublicPageExtraAffiliate,
   getAvailableAffiliateOriginalBanners,
   getAffiliateBannerCandidates,
   nextAffiliateRotation,
+  initialAffiliateBannerIndex,
   type AffiliateBannerFormat,
   type AffiliateBannerPlacement,
 } from "@/lib/affiliate-banner-rotation";
@@ -18,16 +20,18 @@ const nextBannerIndexBySlot = new Map<string, number>();
 /**
  * Renders only original merchant artwork supplied by Dognet.
  * Horizontal slots rotate original artwork on desktop and use square artwork on phones.
- * Sidebar slots use compact square or portrait artwork. Original image aspect ratios are preserved.
+ * Sidebar slots use compact rectangular, square or portrait artwork. Original image aspect ratios are preserved.
  */
 export function AffiliateRotatingBanner({
   placement = "horizontal",
   sitewide = false,
   compact = false,
+  rotationSlot = 0,
 }: {
   placement?: AffiliateBannerPlacement;
   sitewide?: boolean;
   compact?: boolean;
+  rotationSlot?: number;
 }) {
   const pathname = usePathname();
   const [isMobile, setIsMobile] = useState<boolean | null>(null);
@@ -46,7 +50,9 @@ export function AffiliateRotatingBanner({
   }, [placement]);
 
   const format: AffiliateBannerFormat | null =
-    placement === "sidebar"
+    rotationSlot && !canShowPublicPageExtraAffiliate(pathname)
+      ? null
+      : placement === "sidebar"
       ? "sidebar"
       : isMobile === null
         ? null
@@ -54,7 +60,7 @@ export function AffiliateRotatingBanner({
           ? "mobile"
           : "horizontal";
   const banners = format ? getAvailableAffiliateOriginalBanners(format) : [];
-  const slotKey = `${sitewide ? "sitewide" : placement}:${format ?? placement}`;
+  const slotKey = `${sitewide ? "sitewide" : placement}:${format ?? placement}:${rotationSlot}`;
   const selectionKey = `${pathname ?? ""}:${slotKey}`;
   const candidates =
     format && selection?.key === selectionKey
@@ -71,20 +77,21 @@ export function AffiliateRotatingBanner({
     if (!pathname || !format || !banners.length || lastSelectionKey.current === selectionKey)
       return;
     lastSelectionKey.current = selectionKey;
-    const initialIndex = nextBannerIndexBySlot.get(slotKey) ?? 0;
+    const initialIndex = nextBannerIndexBySlot.get(slotKey) ??
+      (initialAffiliateBannerIndex(pathname, banners.length, Math.floor(Date.now() / 86_400_000)) + rotationSlot) % banners.length;
     const rotation = nextAffiliateRotation(initialIndex, banners.length);
     nextBannerIndexBySlot.set(slotKey, rotation.next);
     setSelection({ key: selectionKey, index: rotation.selected });
     setFailedImages(null);
-  }, [pathname, format, selectionKey, slotKey, banners.length]);
+  }, [pathname, format, selectionKey, slotKey, banners.length, rotationSlot]);
 
   // Retry the remaining original creatives on image/CSP/network errors.
   // Once all candidates fail, do not display a broken ad or a bare label.
   if (!selected || !original) return null;
 
   return (
-    <aside
-      aria-label="Reklama"
+    // Repeated commercial placements are not navigation landmarks.
+    <div
       className={`${styles.banner} ${placement === "sidebar" ? styles.sidebar : styles.horizontal} ${imageLoaded ? "" : styles.pending}`}
       data-affiliate-rotating-banner={placement}
       data-affiliate-compact={compact || sitewide || undefined}
@@ -123,6 +130,6 @@ export function AffiliateRotatingBanner({
           }
         />
       </a>
-    </aside>
+    </div>
   );
 }

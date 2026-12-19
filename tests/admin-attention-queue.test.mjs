@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import test from "node:test";
+import { DatabaseSync } from "node:sqlite";
+import { registerHooks } from "node:module";
 import {
   ADMIN_ATTENTION_QUERY_COUNT,
   adminAttentionQueueSourceTypes,
@@ -9,6 +11,7 @@ import {
   mapAdoptionStaleAttention,
   mapAutomationActionAttention,
   mapArticleFeedbackAttention,
+  mapArticleAuthorizationAttention,
   mapDirectoryInquiryAttention,
   mapGeoLocationAttention,
   mapModerationAttention,
@@ -295,8 +298,8 @@ test("Partner claim and verification Attention lifecycles use stable keys, deep 
 });
 
 test("Attention read model excludes retired automation and uses only current actionable sources", () => {
-  assert.equal(ADMIN_ATTENTION_QUERY_COUNT, 14);
-  assert.equal(adminAttentionQueueSourceTypes.length, 14);
+  assert.equal(ADMIN_ATTENTION_QUERY_COUNT, 15);
+  assert.equal(adminAttentionQueueSourceTypes.length, 15);
   assert.equal(adminAttentionQueueSourceTypes.includes("AUTOMATION_ACTION"), false);
   assert.equal(adminAttentionQueueSourceTypes.includes("AUTOMATION_FINDING"), false);
   assert.equal(adminAttentionQueueSourceTypes.includes("GEO_LOCATION_ISSUE"), false);
@@ -514,4 +517,64 @@ test("approved lost/found public submissions retain a direct admin link in histo
     assert.equal(mapModerationAttention({ ...submitted, subjectId: malformed }, NOW)?.targetHref, "/admin/stratene-najdene");
   }
   assert.equal(mapModerationAttention({ ...submitted, subjectId: null }, NOW)?.targetHref, "/admin/stratene-najdene");
+});
+
+test("article authorization decisions are distinct Admin notices with a safe direct link", () => {
+  const row = { id: 18, articleId: 42, articleTitle: "Rozhovor", status: "changes_requested",
+    respondedAt: "2026-09-14T12:00:00.000Z", feedback: "súkromný text", token_hash: "súkromný token" };
+  const feedback = mapArticleAuthorizationAttention(row, NOW);
+  const approved = mapArticleAuthorizationAttention({ ...row, id: 19, status: "approved" }, NOW);
+  assert.equal(adminAttentionQueueSourceTypes.includes("ARTICLE_AUTHORIZATION"), true);
+  assert.equal(feedback.sourceType, "ARTICLE_AUTHORIZATION");
+  assert.notEqual(feedback.key, approved.key);
+  assert.match(feedback.title, /^Pripomienky k autorizácii:/);
+  assert.match(approved.title, /^Článok schválený:/);
+  assert.equal(feedback.targetHref, "/admin/clanky/42#autorizacia-clanku");
+  assert.equal(feedback.relevantAt, row.respondedAt);
+  assert.doesNotMatch(JSON.stringify(feedback), /súkromný|token_hash|feedback/);
+});
+
+test("stored authorization feedback and approvals feed the inbox; pending and revoked links do not", async () => {
+  // This suite also runs in bare Node; supply no Worker bindings and inject SQLite below.
+  const workerBindingsStub = "data:text/javascript,export const env = {}";
+  const hooks = registerHooks({
+    resolve(specifier, context, nextResolve) {
+      if (specifier === "cloudflare:workers") return { url: workerBindingsStub, shortCircuit: true };
+      return nextResolve(specifier, context);
+    },
+  });
+  const { loadLatestUnreadArticleAuthorization } = await import("../lib/admin-attention-queue-store.ts")
+    .finally(() => hooks.deregister());
+  const read = path => readFileSync(new URL("../" + path, import.meta.url), "utf8");
+  const source = read("lib/admin-attention-queue-store.ts").match(/ARTICLE_AUTHORIZATION:\s*`([^\x60]+)`,/)?.[1];
+  assert.ok(source);
+  const sql = new DatabaseSync(":memory:");
+  try {
+    sql.exec("PRAGMA foreign_keys=ON; CREATE TABLE managed_articles(id INTEGER PRIMARY KEY, title TEXT NOT NULL, updated_at TEXT, status TEXT)");
+    sql.exec(read("drizzle/0191_article_authorizations.sql"));
+    sql.exec(read("drizzle/0146_help_source_daily_checks.sql"));
+    sql.exec("INSERT INTO managed_articles VALUES(42,'Rozhovor','novšia revízia','published')");
+    const insert = sql.prepare("INSERT INTO article_authorizations (article_id,token_hash,article_version,created_at,expires_at,status,responded_at,feedback) VALUES (42,?,'stará revízia','2026-09-10','2026-09-24',?,?,?)");
+    insert.run("a".repeat(64),"changes_requested","2026-09-12T12:00:00.000Z","súkromná odpoveď");
+    insert.run("b".repeat(64),"approved","2026-09-13T12:00:00.000Z","");
+    insert.run("c".repeat(64),"pending",null,"");
+    insert.run("d".repeat(64),"revoked",null,"");
+    const rows = sql.prepare(source).all().sort((a, b) => a.sourceId.localeCompare(b.sourceId));
+    assert.deepEqual(rows.map(row => row.sourceId), ["1", "2"]);
+    const payloads = rows.map(row => JSON.parse(row.payload));
+    assert.deepEqual(payloads.map(row => row.status), ["changes_requested", "approved"]);
+    assert.ok(rows.every(row => row.sourceType === "ARTICLE_AUTHORIZATION" && row.activeRank === 0));
+    assert.equal(rows[0].relevantAt, payloads[0].respondedAt);
+    assert.deepEqual(Object.keys(payloads[0]).sort(), ["articleId","articleTitle","id","respondedAt","status"]);
+    assert.doesNotMatch(JSON.stringify(rows), /súkromná odpoveď|a{64}/);
+    const database = {
+      prepare(query) { return { bind(...args) { return { first: async () => sql.prepare(query).get(...args) }; } }; },
+    };
+    assert.equal((await loadLatestUnreadArticleAuthorization(database, NOW)).sourceId, "2");
+    const ack = sql.prepare("INSERT INTO admin_attention_ack VALUES('ARTICLE_AUTHORIZATION',?,?,?,?,?)");
+    ack.run("2",payloads[1].respondedAt,"2026-09-14T00:00:00.000Z",null,"2026-09-14T00:00:00.000Z");
+    assert.equal((await loadLatestUnreadArticleAuthorization(database, NOW)).sourceId, "1");
+    ack.run("1",payloads[0].respondedAt,null,"2029-01-01T00:00:00.000Z","2026-09-14T00:00:00.000Z");
+    assert.equal(await loadLatestUnreadArticleAuthorization(database, NOW), null);
+  } finally { sql.close(); }
 });

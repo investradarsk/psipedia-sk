@@ -2417,3 +2417,8 @@
   box-shadow: var(--ps-component-shadow);
 }
 .mainSearch :is(input, select, button), .categoryMore { border-radius: var(--ps-radius-control); }
+
+/* Keep the provider callout apart from the filters, results and popularity rail. */
+.resultsShell :global([data-directory-provider-cta]) {
+  margin-block-end: clamp(20px, 2.4vw, 32px);
+}

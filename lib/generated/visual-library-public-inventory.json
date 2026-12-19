@@ -28,6 +28,10 @@
       "coverage": "needs-preview"
     },
     {
+      "path": "components/article-authorization-view.tsx",
+      "coverage": "page-composite"
+    },
+    {
       "path": "components/article-blocks.tsx",
       "coverage": "page-composite"
     },
@@ -50,10 +54,6 @@
     {
       "path": "components/article-editor-calendar.tsx",
       "coverage": "needs-preview"
-    },
-    {
-      "path": "components/article-authorization-view.tsx",
-      "coverage": "page-composite"
     },
     {
       "path": "components/article-feedback.tsx",
@@ -624,6 +624,10 @@
       "coverage": "needs-preview"
     },
     {
+      "path": "components/profile-articles-banner.tsx",
+      "coverage": "page-composite"
+    },
+    {
       "path": "components/profile-review-section.tsx",
       "coverage": "needs-preview"
     },
@@ -634,10 +638,6 @@
     {
       "path": "components/programmatic-ad-loader.tsx",
       "coverage": "nonvisual"
-    },
-    {
-      "path": "components/profile-articles-banner.tsx",
-      "coverage": "page-composite"
     },
     {
       "path": "components/public-filter-disclosure.tsx",
@@ -653,6 +653,10 @@
     },
     {
       "path": "components/public-listing-row-card.tsx",
+      "coverage": "needs-preview"
+    },
+    {
+      "path": "components/public-page-affiliate-banner.tsx",
       "coverage": "needs-preview"
     },
     {

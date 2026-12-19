@@ -73,15 +73,18 @@ function QueueLink({
   title,
   source,
   summary,
+  routine = false,
 }: {
   title: string;
   source: AdminAttentionQueueSourceType;
   summary: AdminAttentionExactSummary;
+  routine?: boolean;
 }) {
   const metric = sourceMetric(summary, source);
   return (
-    <Link prefetch={false} className={styles.queueLink} href={`/admin/operations?source=${source}`}>
+    <Link prefetch={false} className={routine ? `${styles.queueLink} ${styles.routineQueueLink}` : styles.queueLink} href={`/admin/operations?source=${source}`}>
       <span>
+        {routine && <small>Rutinná kontrola</small>}
         <strong>{title}</strong>
         {metric.status === "UNAVAILABLE" && <small data-status={metric.status}>Nedostupné</small>}
       </span>
@@ -166,7 +169,9 @@ const communitySources: Array<{ title: string; source: AdminAttentionQueueSource
   { title: "Hodnotenia článkov", source: "ARTICLE_FEEDBACK" },
   { title: "Žiadosti o správu profilu", source: "PARTNER_CLAIM_REVIEW" },
 ];
+const routineSource = "HELP_SOURCE_REVIEW" as const;
 for (const source of adminAttentionQueueSourceTypes) {
+  if (source === routineSource) continue;
   if (!communitySources.some((entry) => entry.source === source)) {
     communitySources.push({ title: adminAttentionSourceLabels[source], source });
   }
@@ -180,12 +185,17 @@ function WorkspaceCommunityPending() {
   );
 }
 
-async function WorkspaceCommunityCounts({ promise }: { promise: AttentionPromise }) {
-  const attention = await promise;
+function groupCommunitySources(attention: AdminAttentionExactSummary) {
   const actionable = communitySources
     .filter(({ source }) => sourceMetric(attention, source).value !== 0)
     .sort((a, b) => (sourceMetric(attention, b.source).value ?? -1) - (sourceMetric(attention, a.source).value ?? -1));
   const completed = communitySources.filter(({ source }) => sourceMetric(attention, source).value === 0);
+  return { actionable, completed };
+}
+
+async function WorkspaceCommunityCounts({ promise }: { promise: AttentionPromise }) {
+  const attention = await promise;
+  const { actionable, completed } = groupCommunitySources(attention);
 
   return (
     <div className={styles.communityQueues}>
@@ -210,6 +220,7 @@ async function WorkspaceCommunityCounts({ promise }: { promise: AttentionPromise
           </div>
         </details>
       )}
+      <QueueLink title={adminAttentionSourceLabels[routineSource]} source={routineSource} summary={attention} routine />
     </div>
   );
 }
