@@ -539,6 +539,11 @@ export function DirectoryProfileDetail({
       ) : null,
     },
     {
+      key: "related-articles",
+      column: "main" as const,
+      content: articleLinks.length ? <ProfileArticlesBanner articles={articleLinks} contained /> : null,
+    },
+    {
       key: "reviews",
       column: "main" as const,
       content: (
@@ -603,7 +608,6 @@ export function DirectoryProfileDetail({
         />
         <PublicDetailFlow blocks={blocks} className={styles.layout} />
         <PublicPageAffiliateBanner />
-        <ProfileArticlesBanner articles={articleLinks} />
       </PublicFoundation>
     </main>
   );

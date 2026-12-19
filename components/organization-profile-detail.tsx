@@ -248,6 +248,7 @@ export function OrganizationProfileDetail({
             </DetailSection>
           ) : null}
 
+          <ProfileArticlesBanner articles={articleLinks} contained />
           <ProfileReviewSection
             compactHeading
             data={reviews}
@@ -255,7 +256,6 @@ export function OrganizationProfileDetail({
             readError={reviewReadError}
           />
       </PublicProfileContentLayout>
-      <ProfileArticlesBanner articles={articleLinks} />
     </main>
   );
 }

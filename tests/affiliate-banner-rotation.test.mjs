@@ -363,3 +363,34 @@ test("only the top puppy chooser becomes the compact banner variant", () => {
   assert.match(component, /Ešte sa rozhodujem/);
   assert.match(component, /Šteniatko je doma/);
 });
+
+test("public news archive keeps chronology while alternating a lead and smaller rows", () => {
+  const news = source("components/news-hub.tsx");
+  const styles = source("components/news-hub.module.css");
+  assert.match(news, /NEWS_BLOCK_SIZE = 4/);
+  assert.match(news, /position % NEWS_BLOCK_SIZE === 0/);
+  assert.match(news, /newsArticles.slice\(0, NEWS_BLOCK_SIZE\)/);
+  assert.match(news, /renderNewsRows\(laterRows, NEWS_BLOCK_SIZE\)/);
+  assert.match(news, /imagePriority=\{position === 0\}/);
+  assert.match(styles, /\.newsLead\s*\{\s*grid-column: 1 \/ -1;/);
+});
+test("provider banner and directory results keep a responsive visual gap", () => {
+  const directory = source("components/directory-page.tsx");
+  const css = source("components/directory-public.module.css");
+  assert.match(directory, /className=\{styles\.providerCallout\} data-directory-provider-cta/);
+  assert.match(css, /\.providerCallout\s*\{\s*margin-block-end: clamp\(20px, 2\.4vw, 32px\)/);
+});
+
+test("related articles precede reviews on public directory, organization and e-shop profiles", () => {
+  for (const [file, reviews] of [
+    ["components/directory-profile-detail.tsx", 'key: "reviews"'],
+    ["components/organization-profile-detail.tsx", "<ProfileReviewSection"],
+    ["app/recenzie/eshopy/[slug]/page.tsx", "{shop.averages ? ("],
+  ]) {
+    const profile = source(file);
+    const articles = profile.indexOf("<ProfileArticlesBanner articles={articleLinks} contained />");
+    assert.ok(articles >= 0 && profile.indexOf(reviews) > articles, file);
+    assert.equal((profile.match(/<ProfileArticlesBanner\b/g) ?? []).length, 1, file);
+  }
+  assert.match(source("components/directory-profile-detail.tsx"), /content: articleLinks.length \? <ProfileArticlesBanner/);
+});

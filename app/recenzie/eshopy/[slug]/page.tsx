@@ -109,6 +109,7 @@ export default async function EshopProfilePage({ params }: { params: Promise<{ s
         </section>
 
         <PublicPageAffiliateBanner />
+        <ProfileArticlesBanner articles={articleLinks} contained />
         {shop.averages ? (
           <section className={styles.summary} aria-label={`Hodnotenie e-shopu ${shop.name}`}>
             <div className={styles.score}>
@@ -158,7 +159,6 @@ export default async function EshopProfilePage({ params }: { params: Promise<{ s
             </a>
           </p>
         ) : null}
-        <ProfileArticlesBanner articles={articleLinks} contained />
       </PageContainer>
     </main>
   );

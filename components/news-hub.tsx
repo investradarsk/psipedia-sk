@@ -2,6 +2,7 @@ import { PublicPageAffiliateBanner } from "@/components/public-page-affiliate-ba
 import { PublicEmptyState } from "@/components/public-visual-system/public-result-states";
 import Link from "next/link";
 import { ArticleListItem } from "@/components/article-list-item";
+import { ArticleCard } from "@/components/article-card";
 import { Breadcrumbs } from "@/components/page-system";
 import {
   PublicActionLink,
@@ -20,6 +21,7 @@ import { articleHref, articlePortalSection, type PortalSection } from "@/lib/por
 import { serializeJsonLd, SITE_URL } from "@/lib/seo";
 import styles from "./news-hub.module.css";
 
+const NEWS_BLOCK_SIZE = 4;
 const NEWS_DESCRIPTION =
   "Kompletný archív publikovaných správ, príbehov, výskumu a užitočných tém zo sveta psov.";
 
@@ -39,6 +41,23 @@ export function NewsHub({
   const newsArticles = category
     ? allNews.filter((article) => article.newsCategory === category.slug)
     : allNews;
+  const magazineLayout = landingPath === "/novinky";
+  const withInteriorAd = newsArticles.length >= 6;
+  const firstRows = withInteriorAd ? newsArticles.slice(0, NEWS_BLOCK_SIZE) : newsArticles;
+  const laterRows = withInteriorAd ? newsArticles.slice(NEWS_BLOCK_SIZE) : [];
+  const renderNewsRows = (rows: Article[], offset = 0) => rows.map((article, index) => {
+    const topic = getNewsCategory(article.newsCategory)?.label ?? "Zo sveta psov";
+    const position = index + offset;
+    if (magazineLayout && position % NEWS_BLOCK_SIZE === 0) {
+      return (
+        <div key={article.slug} role="listitem" className={styles.newsLead} data-news-lead>
+          <ArticleCard article={article} variant="grid" topicLabel={topic}
+            className={styles.newsLeadCard} imagePriority={position === 0} omitMissingImage />
+        </div>
+      );
+    }
+    return <ArticleListItem key={article.slug} article={article} topicLabel={topic} />;
+  });
   const archivePath = category ? `/novinky/${category.slug}` : landingPath;
   const title = category ? category.label : section.label;
   const intro = category
@@ -112,20 +131,21 @@ export function NewsHub({
             />
           </div>
 
-          {newsArticles.length >= 6 ? <PublicPageAffiliateBanner /> : null}
           {newsArticles.length ? (
-            <PublicContentList label={category ? `Novinky: ${category.label}` : "Všetky novinky"}>
-              {newsArticles.map((article) => {
-                const articleCategory = getNewsCategory(article.newsCategory);
-                return (
-                  <ArticleListItem
-                    key={article.slug}
-                    article={article}
-                    topicLabel={articleCategory?.label ?? "Zo sveta psov"}
-                  />
-                );
-              })}
-            </PublicContentList>
+            <>
+              <PublicContentList className={magazineLayout ? styles.magazineList : undefined}
+                label={category ? `Novinky: ${category.label}` : "Všetky novinky"}>
+                {renderNewsRows(firstRows)}
+              </PublicContentList>
+              {withInteriorAd ? (
+                <>
+                  <PublicPageAffiliateBanner />
+                  <PublicContentList className={magazineLayout ? styles.magazineList : undefined} label="Ďalšie novinky">
+                    {renderNewsRows(laterRows, NEWS_BLOCK_SIZE)}
+                  </PublicContentList>
+                </>
+              ) : null}
+            </>
           ) : (
             <PublicEmptyState variant="context" className={styles.empty}>
               <strong>{category ? "Prvú správu pripravujeme" : "Prvé správy pripravujeme"}</strong>
