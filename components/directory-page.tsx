@@ -246,9 +246,11 @@ export async function DirectoryPage({
 
               {isOverview && categoryPreviews ? (
                 <div className={styles.categoryPreviewResults} data-directory-category-previews>
-                  {directoryCategories.map((category) => {
+                  {directoryCategories.map((category, index) => {
                     const profiles = categoryPreviews[category.slug] ?? [];
                     const href = directoryCategoryHref(category);
+                    const showAffiliate = profiles.length > 0 && directoryCategories.slice(index + 1)
+                      .some((next) => Boolean(categoryPreviews[next.slug]?.length));
                     return (
                       <section
                         className={styles.categoryPreviewSection}
@@ -258,6 +260,9 @@ export async function DirectoryPage({
                         <h2 id={`preview-${category.slug}`} className={styles.categoryPreviewTitle}>
                           <Link href={href}>{category.label}</Link>
                         </h2>
+                        {category.slug === directoryCategories[0]?.slug ? mapBanner : category.slug !== directoryCategories.at(-1)?.slug ? (
+                          <PublicMagazineBanner compact size="medium" testId={`directory-category-${category.slug}`} eyebrow={category.label} title={`Nájdite ${category.searchObject} na mape`} description="" label="Zobraziť na mape" href={mapHref(filters, category.slug)} />
+                        ) : null}
                         {profiles.length > 0 ? (
                           <div className={styles.categoryPreviewCards}>
                             {profiles.map((profile) => (
@@ -272,9 +277,7 @@ export async function DirectoryPage({
                         <Link className={styles.categoryPreviewMore} href={href}>
                           Zobraziť kategóriu {category.label} <span aria-hidden="true">→</span>
                         </Link>
-                        {category.slug === directoryCategories[0]?.slug ? mapBanner : category.slug !== directoryCategories.at(-1)?.slug ? (
-                          <PublicMagazineBanner compact size="medium" testId={`directory-category-${category.slug}`} eyebrow={category.label} title={`Nájdite ${category.searchObject} na mape`} description="" label="Zobraziť na mape" href={mapHref(filters, category.slug)} />
-                        ) : null}
+                        {showAffiliate ? <PublicPageAffiliateBanner rotationSlot={3 + index} /> : null}
                       </section>
                     );
                   })}

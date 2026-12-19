@@ -182,8 +182,7 @@ export async function HelpOverview({
         <div className={styles.overviewFlow}>
           {sections.map((section, index) => {
             const promo = helpOverviewPromos[index];
-            // Skip the break when an existing editorial promotion already occupies it.
-            const showAffiliate = !promo && section.items.length > 0
+            const showAffiliate = section.items.length > 0
               && sections.slice(index + 1).some((next) => next.items.length > 0);
             return (
               <div key={section.slug}>
@@ -200,6 +199,7 @@ export async function HelpOverview({
                       id={`help-overview-${section.slug}`}
                     />
 
+                    {promo ? <Promo promo={promo} anchorId={helpOverviewBannerAnchor(index)} published={publishedHelp[`help:overview:${index}`]} /> : null}
                     {section.items.length ? (
                       <div className={styles.overviewGrid}>
                         {section.items.slice(0, 5).map((item) => (
@@ -223,7 +223,6 @@ export async function HelpOverview({
                   </PageContainer>
                 </section>
                 {showAffiliate ? <PublicPageAffiliateBanner rotationSlot={3 + index} /> : null}
-                {promo ? <Promo promo={promo} anchorId={helpOverviewBannerAnchor(index)} published={publishedHelp[`help:overview:${index}`]} /> : null}
               </div>
             );
           })}
