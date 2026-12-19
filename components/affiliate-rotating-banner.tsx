@@ -7,6 +7,7 @@ import {
   getAvailableAffiliateOriginalBanners,
   getAffiliateBannerCandidates,
   nextAffiliateRotation,
+  initialAffiliateBannerIndex,
   type AffiliateBannerFormat,
   type AffiliateBannerPlacement,
 } from "@/lib/affiliate-banner-rotation";
@@ -18,7 +19,7 @@ const nextBannerIndexBySlot = new Map<string, number>();
 /**
  * Renders only original merchant artwork supplied by Dognet.
  * Horizontal slots rotate original artwork on desktop and use square artwork on phones.
- * Sidebar slots use compact square or portrait artwork. Original image aspect ratios are preserved.
+ * Sidebar slots use compact rectangular, square or portrait artwork. Original image aspect ratios are preserved.
  */
 export function AffiliateRotatingBanner({
   placement = "horizontal",
@@ -71,7 +72,8 @@ export function AffiliateRotatingBanner({
     if (!pathname || !format || !banners.length || lastSelectionKey.current === selectionKey)
       return;
     lastSelectionKey.current = selectionKey;
-    const initialIndex = nextBannerIndexBySlot.get(slotKey) ?? 0;
+    const initialIndex = nextBannerIndexBySlot.get(slotKey) ??
+      initialAffiliateBannerIndex(pathname, banners.length, Math.floor(Date.now() / 86_400_000));
     const rotation = nextAffiliateRotation(initialIndex, banners.length);
     nextBannerIndexBySlot.set(slotKey, rotation.next);
     setSelection({ key: selectionKey, index: rotation.selected });

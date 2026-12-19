@@ -8,20 +8,21 @@ import {
   getAffiliateBannerCandidates,
   canShowGlobalAffiliateBanner,
   nextAffiliateRotation,
+  initialAffiliateBannerIndex,
 } from "../lib/affiliate-banner-rotation.ts";
 
 const source = (file) => readFileSync(new URL(`../${file}`, import.meta.url), "utf8");
 
-test("merchant rotation covers all three approved advertisers without skipping", () => {
-  assert.deepEqual(AFFILIATE_BANNER_PARTNERS.map((partner) => partner.id), ["zoohit", "abc-zoo", "fera"]);
+test("merchant rotation covers all four approved advertisers without skipping", () => {
+  assert.deepEqual(AFFILIATE_BANNER_PARTNERS.map((partner) => partner.id), ["zoohit", "abc-zoo", "fera", "dobra-miska"]);
   let value = null;
   const sequence = [];
-  for (let i = 0; i < 9; i++) {
+  for (let i = 0; i < 12; i++) {
     const rotated = nextAffiliateRotation(value);
     sequence.push(AFFILIATE_BANNER_PARTNERS[rotated.selected].id);
     value = rotated.next;
   }
-  assert.deepEqual(sequence, ["zoohit", "abc-zoo", "fera", "zoohit", "abc-zoo", "fera", "zoohit", "abc-zoo", "fera"]);
+  assert.deepEqual(sequence, Array.from({ length: 3 }, () => ["zoohit", "abc-zoo", "fera", "dobra-miska"]).flat());
 });
 
 test("merchant links use the owner's actual Dognet tracking channel", () => {
@@ -76,27 +77,14 @@ test("only original Dognet images appear in compatible placements", () => {
   const mobile = getAvailableAffiliateOriginalBanners("mobile");
   const sidebar = getAvailableAffiliateOriginalBanners("sidebar");
 
-  assert.deepEqual(horizontal.map((item) => item.id), ["zoohit"]);
-  assert.deepEqual(mobile.map((item) => item.id), ["abc-zoo"]);
-  assert.deepEqual(sidebar.map((item) => item.id), ["abc-zoo", "abc-zoo"]);
+  assert.deepEqual(horizontal.map((item) => item.id), ["zoohit", "fera", "dobra-miska", "zoohit", "fera", "dobra-miska", "zoohit", "fera"]);
+  assert.deepEqual(mobile.map((item) => item.id), ["zoohit", "abc-zoo", "fera", "dobra-miska", "fera"]);
+  assert.deepEqual(sidebar.map((item) => item.id), ["zoohit", "abc-zoo", "fera", "dobra-miska", "zoohit", "abc-zoo", "fera", "zoohit"]);
   assert.ok(horizontal.every(({ creative }) => creative.width > creative.height));
   assert.ok(mobile.every(({ creative }) => creative.width === creative.height));
-  assert.ok(sidebar.every(({ creative }) => creative.width <= creative.height && creative.height <= creative.width * 1.5));
-  assert.equal(AFFILIATE_BANNER_ORIGINAL_CREATIVES.fera, undefined);
-
-  assert.deepEqual(
-    [...mobile, ...sidebar.filter((item) => item.id === "abc-zoo" && item.creative.height > item.creative.width)].map((item) => item.creative),
-    [
-      {
-        src: "https://api.app.dognet.com/files/t/a4f/a4f633806f17fbe0b73988aa2f02eadd1eef84f1.png",
-        width: 1080, height: 1080,
-      },
-      {
-        src: "https://api.app.dognet.com/files/t/00f/00fd437025798c026a889b20e1f19ec0f6bf45f8.png",
-        width: 1080, height: 1350,
-      },
-    ],
-  );
+  assert.ok(sidebar.every(({ creative }) => creative.width <= creative.height * 1.25 && creative.height <= creative.width * 1.5));
+  assert.equal(new Set([...horizontal, ...mobile, ...sidebar].map(({ creative }) => creative.src)).size, 16);
+  assert.ok(sidebar.some(({ creative }) => creative.width === 1080 && creative.height === 1350));
 
   for (const item of [...horizontal, ...mobile, ...sidebar]) {
     const url = new URL(item.creative.src);
@@ -232,4 +220,16 @@ test("sidebar ads follow existing panel content; no external advertising rail", 
   assert.match(css, /\.sidebar\s*\{\s*--affiliate-max-creative-height: 320px/);
   assert.match(source("components/events-page.tsx"), /data-affiliate-stacked-fallback>\s*<AffiliateRotatingBanner placement="horizontal"\s*\/>/);
   assert.doesNotMatch(source("components/affiliate-rotating-banner.tsx"), /Math\.random/);
+});
+
+
+test("fresh page loads are spread across days without persistent state", () => {
+  const count = getAvailableAffiliateOriginalBanners("horizontal").length;
+  const overDays = Array.from({ length: count }, (_, day) => initialAffiliateBannerIndex("/clanky", count, 21000 + day));
+  assert.equal(new Set(overDays).size, count);
+  const routes = ["/clanky", "/plemena", "/recenzie", "/podujatia", "/steniatka"];
+  assert.ok(new Set(routes.map((path) => initialAffiliateBannerIndex(path, count, 21000))).size > 1);
+  assert.equal(initialAffiliateBannerIndex("/clanky", 0, 21000), 0);
+  assert.ok(initialAffiliateBannerIndex("/clanky", count, -1) >= 0);
+  assert.match(source("components/affiliate-rotating-banner.tsx"), /initialAffiliateBannerIndex\(pathname, banners\.length/);
 });
