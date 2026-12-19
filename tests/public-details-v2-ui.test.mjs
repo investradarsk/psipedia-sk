@@ -162,6 +162,11 @@ test(
             }
             if (url.pathname.includes("/api/name-days/today"))
               return route.fulfill({ json: { names: [] } });
+            if (["visibility.postaffiliatepro.com", "api.app.dognet.com"].includes(url.hostname))
+              return route.fulfill({
+                contentType: "image/svg+xml",
+                body: '<svg xmlns="http://www.w3.org/2000/svg" width="300" height="250"><rect width="300" height="250" fill="#ddd"/></svg>',
+              });
             if (url.pathname === "/event-portrait.svg")
               return route.fulfill({
                 contentType: "image/svg+xml",
@@ -339,18 +344,25 @@ test(
               } else {
                 assert.equal(await relatedArticles.count(), 0, "no empty related article block");
               }
-              const reviews = await page.locator('[data-detail-block="reviews"]').boundingBox();
-              const enquiry = await page.locator('[data-detail-block="enquiry"]').boundingBox();
-              assert.ok(reviews && enquiry && enquiry.y >= reviews.y + reviews.height - 1,
-                "inquiry follows reviews");
+              // Measure these together: scroll/late ad artwork must not move one block
+              // between separate browser round trips while testing their relative position.
+              const geometry = await page.locator("[data-public-detail-flow]").evaluate((flow) => {
+                const rectFor = (key) => {
+                  const rect = flow.querySelector(`[data-detail-block="${key}"]`)?.getBoundingClientRect();
+                  return rect ? { top: rect.top, bottom: rect.bottom, height: rect.height } : null;
+                };
+                return { reviews: rectFor("reviews"), enquiry: rectFor("enquiry"), nearby: rectFor("nearby") };
+              });
+              const { reviews, enquiry, nearby } = geometry;
+              assert.ok(reviews && enquiry && reviews.height > 0 && enquiry.height > 0 && enquiry.top >= reviews.bottom - 1,
+                `${name} ${width}px: inquiry follows reviews`);
               const nearbyBlock = page.locator('[data-detail-block="nearby"]');
               if (name.includes("minimal")) {
                 assert.equal(await nearbyBlock.count(), 0, "no empty nearby block");
               } else {
                 assert.equal(await nearbyBlock.count(), 1, "fixture includes nearby links");
-                const nearby = await nearbyBlock.boundingBox();
-                assert.ok(nearby && nearby.y >= enquiry.y + enquiry.height - 1,
-                  "nearby profiles follow inquiry");
+                assert.ok(nearby && nearby.height > 0 && nearby.top >= enquiry.bottom - 1,
+                  `${name} ${width}px: nearby profiles follow inquiry (${JSON.stringify(geometry)})`);
               }
             } else {
               assert.ok(

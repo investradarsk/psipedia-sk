@@ -1,3 +1,4 @@
+import { PublicPageAffiliateBanner } from "@/components/public-page-affiliate-banner";
 import { PublicHeading } from "@/components/public-heading";
 import { formatSlovakCount } from "@/lib/slovak-count";
 import {
@@ -283,9 +284,25 @@ export function EventListingResults({
               {events.map((event, index) => (
                 <Fragment key={event.id}>
                   {groupedByType && (index === 0 || events[index - 1]?.eventType !== event.eventType) ? (
-                    <h3 className={styles.eventTypeGroupHeading}>
-                      {eventTypePresentation[event.eventType].label}
-                    </h3>
+                    <>
+                      <h3 className={styles.eventTypeGroupHeading}>
+                        {eventTypePresentation[event.eventType].label}
+                      </h3>
+                      {events.slice(index + 1).some((next) => next.eventType !== event.eventType) ? (
+                        <div className={styles.eventTypeGroupFooter}>
+                          <PublicMagazineBanner
+                            compact
+                            size="medium"
+                            testId={`event-category-${event.eventType}`}
+                            eyebrow={eventCategoryPhotoPromos[event.eventType].eyebrow}
+                            title={eventCategoryPhotoPromos[event.eventType].title}
+                            description={eventCategoryPhotoPromos[event.eventType].text}
+                            label={eventCategoryPhotoPromos[event.eventType].action}
+                            href={eventCategoryPhotoPromos[event.eventType].href}
+                          />
+                        </div>
+                      ) : null}
+                    </>
                   ) : null}
                   <EventCard event={event} today={today} variant="grid" />
                   {groupedByType && (index === events.length - 1 || events[index + 1]?.eventType !== event.eventType) ? (
@@ -299,18 +316,9 @@ export function EventListingResults({
                           ? "ostatné podujatia"
                           : eventTypePresentation[event.eventType].label.toLocaleLowerCase("sk")}
                       </PublicActionLink>
-                      {index < events.length - 1 && (
-                        <PublicMagazineBanner
-                          compact
-                          size="medium"
-                          testId={`event-category-${event.eventType}`}
-                          eyebrow={eventCategoryPhotoPromos[event.eventType].eyebrow}
-                          title={eventCategoryPhotoPromos[event.eventType].title}
-                          description={eventCategoryPhotoPromos[event.eventType].text}
-                          label={eventCategoryPhotoPromos[event.eventType].action}
-                          href={eventCategoryPhotoPromos[event.eventType].href}
-                        />
-                      )}
+                      {pathname === "/podujatia" && index < events.length - 1 ? (
+                        <PublicPageAffiliateBanner rotationSlot={3 + eventTypes.indexOf(event.eventType)} />
+                      ) : null}
                     </div>
                   ) : null}
                 </Fragment>
