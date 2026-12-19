@@ -448,3 +448,11 @@
     overflow-wrap: anywhere;
   }
 }
+
+/* Keep recurring source checks visible without competing with new community activity. */
+.routineQueueLink {
+  margin-top: 8px;
+  background: transparent;
+  box-shadow: none;
+}
+.routineQueueLink b { font-size: 1rem; }

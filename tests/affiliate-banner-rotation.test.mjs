@@ -156,10 +156,10 @@ test("an unavailable external artwork never leaves a blank affiliate label", () 
   assert.doesNotMatch(component, /styles\.placeholder/);
 });
 
-test("sitewide fallback reuses the existing component and yields to contextual ads", () => {
+test("sitewide fallback uses a separate rotation offset and yields to contextual article ads", () => {
   const sitewide = source("components/sitewide-affiliate-banner.tsx");
   const css = source("components/sitewide-affiliate-banner.module.css");
-  assert.match(sitewide, /<AffiliateRotatingBanner placement="horizontal" sitewide\s*\/>/);
+  assert.match(sitewide, /<AffiliateRotatingBanner placement="horizontal" sitewide rotationSlot=\{extraAllowed \? 2 : 0\}\s*\/>/);
   assert.match(sitewide, /canShowGlobalAffiliateBanner\(pathname\)/);
   assert.match(css, /\[data-affiliate-rotating-banner="sidebar"\]/);
   assert.match(css, /:not\(\[data-sitewide-affiliate-banner\] \*\)/);
@@ -270,7 +270,7 @@ test("article affiliate extras only render in public body, without empty gaps", 
   const detail = source("components/article-detail.tsx");
   const blocks = source("components/article-blocks.tsx");
   const styles = source("components/article-inline-affiliate.module.css");
-  assert.match(detail, /<ArticleBlocks blocks=\{contentBlocks\} withAffiliateSlots/);
+  assert.match(detail, /<ArticleBlocks blocks=\{contentBlocks\}[^>]*\bwithAffiliateSlots\s*\/>/);
   assert.doesNotMatch(detail, /<ArticleBlocks blocks=\{\[\.\.\.manualBlocks, \.\.\.sourceBlocks\]\}[^>]*withAffiliateSlots/);
   assert.match(blocks, /withAffiliateSlots && !preview/);
   assert.match(blocks, /<AffiliateRotatingBanner placement="horizontal" compact rotationSlot=\{index \+ 1\}/);
@@ -303,4 +303,15 @@ test("public affiliate extras use a universal fallback, not two ads after the he
   for (const path of ["components/directory-profile-detail.tsx", "components/event-detail.tsx", "components/organization-profile-detail.tsx", "components/public-visual-system/public-help-profile-detail-layout.tsx", "app/recenzie/eshopy/[slug]/page.tsx", "app/page.tsx", "components/news-hub.tsx"]) {
     assert.match(source(path), /<PublicPageAffiliateBanner\s*\/>/, path);
   }
+});
+
+test("public event footer starts at a different artwork than the existing narrow stacked banner", () => {
+  const page = "/podujatia";
+  for (const format of ["mobile", "horizontal"]) {
+    const choices = getAvailableAffiliateOriginalBanners(format);
+    const index = initialAffiliateBannerIndex(page, choices.length, 21000);
+    assert.notEqual(choices[index].creative.src, choices[(index + 2) % choices.length].creative.src);
+  }
+  const directory = source("components/directory-profile-detail.tsx");
+  assert.ok(directory.lastIndexOf("<PublicPageAffiliateBanner />") > directory.lastIndexOf("<PublicDetailFlow blocks={blocks}"));
 });

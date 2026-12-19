@@ -601,8 +601,8 @@ export function DirectoryProfileDetail({
             !isDuplicatedDirectoryDescription(presentation.excerpt, presentation.description)
           }
         />
-        <PublicPageAffiliateBanner />
         <PublicDetailFlow blocks={blocks} className={styles.layout} />
+        <PublicPageAffiliateBanner />
         <ProfileArticlesBanner articles={articleLinks} />
       </PublicFoundation>
     </main>

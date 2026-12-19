@@ -112,7 +112,7 @@ test("editorial landing polish is responsive at 1440, 1920 and 390", async ({ pa
 test("desktop header uses a balanced masthead plus dedicated navigation band", async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== "desktop-chromium", "Explicit desktop viewport matrix runs once.");
 
-  for (const width of [1280, 1366, 1440, 1920]) {
+  for (const width of [1200, 1280, 1351, 1363, 1440, 1480, 1920]) {
     await page.setViewportSize({ width, height: 900 });
     await gotoPublic(page, "/");
     await expectNoHorizontalOverflow(page, `header ${width}`);
@@ -126,7 +126,12 @@ test("desktop header uses a balanced masthead plus dedicated navigation band", a
       const mastheadNode = header.querySelector("[data-header-masthead]")?.getBoundingClientRect();
       const navBandNode = header.querySelector("[data-header-nav-band]")?.getBoundingClientRect();
       const brand = header.querySelector("[data-header-brand]")?.getBoundingClientRect();
-      const nav = header.querySelector(".desktop-nav")?.getBoundingClientRect();
+      const menu = header.querySelector(".desktop-nav");
+      const nav = menu?.getBoundingClientRect();
+      const items = Array.from(menu?.children ?? [], (item) => {
+        const { left, right, width } = item.getBoundingClientRect();
+        return { label: item.querySelector("a")?.textContent ?? item.textContent, left, right, width };
+      });
       const actions = header.querySelector(".header-actions")?.getBoundingClientRect();
       return mastheadNode && navBandNode && brand && nav && actions ? {
         mastheadLeft: mastheadNode.left,
@@ -138,6 +143,7 @@ test("desktop header uses a balanced masthead plus dedicated navigation band", a
         actionsRight: actions.right,
         navLeft: nav.left,
         navRight: nav.right,
+        items,
       } : null;
     });
 
@@ -148,7 +154,22 @@ test("desktop header uses a balanced masthead plus dedicated navigation band", a
     expect(geometry!.navBandBottom - geometry!.navBandTop).toBeGreaterThanOrEqual(42);
     expect(geometry!.navLeft).toBeGreaterThanOrEqual(0);
     expect(geometry!.navRight).toBeLessThanOrEqual(width + 1);
+    expect(geometry!.items.length).toBeGreaterThan(0);
+    for (const item of geometry!.items) {
+      expect(item.width, `${width}px: ${item.label} missing`).toBeGreaterThan(0);
+      expect(item.left, `${width}px: ${item.label} exceeds the left edge`).toBeGreaterThanOrEqual(geometry!.navLeft - 1);
+      expect(item.right, `${width}px: ${item.label} exceeds the right edge`).toBeLessThanOrEqual(geometry!.navRight + 1);
+    }
     await page.locator(".site-header").screenshot({ path: `.e2e-artifacts/public-polish-v2/header-${width}.png` });
+  }
+
+  for (const width of [1199, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    await gotoPublic(page, "/");
+    await expect(page.locator("[data-header-nav-band]")).toBeHidden();
+    await page.getByRole("button", { name: "Otvoriť menu", exact: true }).click();
+    const mobileNav = page.getByRole("navigation", { name: "Mobilná navigácia" });
+    await expect(mobileNav.getByRole("link", { name: "Recenzie a testy", exact: true })).toBeVisible();
   }
 });
 

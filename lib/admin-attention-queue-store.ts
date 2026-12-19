@@ -7,6 +7,7 @@ import {
   mapHelpSourceReviewAttention,
   mapAutomationActionAttention,
   mapArticleFeedbackAttention,
+  mapArticleAuthorizationAttention,
   mapDirectoryInquiryAttention,
   mapGeoLocationAttention,
   mapModerationAttention,
@@ -27,6 +28,7 @@ import {
   type AdminAttentionQueueSourceType,
   type AdminAttentionState,
   type ArticleFeedbackAttentionRow,
+  type ArticleAuthorizationAttentionRow,
   type DirectoryInquiryAttentionRow,
   type GeoLocationAttentionRow,
   type ModerationAttentionRow,
@@ -452,6 +454,20 @@ const ATTENTION_SOURCE_SELECTS: Record<AdminAttentionQueueSourceType, string> = 
         'createdAt',created_at,'updatedAt',updated_at) AS payload
     FROM directory_inquiries
   `,
+  // Backfills existing decisions from the source of truth. Keep the notification
+  // even when a later edit makes that reviewed version stale. Its acknowledgement
+  // is independent of the draft, decision and publication states.
+  ARTICLE_AUTHORIZATION: `
+    SELECT 'ARTICLE_AUTHORIZATION' AS sourceType, CAST(auth.id AS TEXT) AS sourceId,
+      0 AS activeRank, 'NEW' AS attentionState, 'MEDIUM' AS priority, 1 AS priorityRank,
+      auth.responded_at AS relevantAt,
+      json_object('id',auth.id,'articleId',auth.article_id,'articleTitle',article.title,
+        'status',auth.status,'respondedAt',auth.responded_at) AS payload
+    FROM article_authorizations auth
+    JOIN managed_articles article ON article.id=auth.article_id
+    WHERE auth.status IN ('approved','changes_requested')
+      AND auth.responded_at IS NOT NULL AND auth.responded_at <> ''
+  `,
   ARTICLE_FEEDBACK: `
     SELECT 'ARTICLE_FEEDBACK' AS sourceType, CAST(id AS TEXT) AS sourceId,
       CASE WHEN status IN ('new','reviewing') THEN 0 ELSE 1 END AS activeRank,
@@ -740,6 +756,21 @@ const UNREAD_INBOX_PREDICATE = `base.activeRank=0 AND
       OR ack.snoozed_until<=(SELECT nowIso FROM params))))`;
 const SNOOZED_INBOX_PREDICATE = `base.activeRank=0 AND ack.relevant_at=base.relevantAt
   AND ack.snoozed_until>(SELECT nowIso FROM params)`;
+
+/** One newest unread authorization can surface in the compact bell preview
+ * without changing the general inbox order or the shared bell count. */
+export async function loadLatestUnreadArticleAuthorization(
+  database?: AdminAttentionD1Database, now = new Date(),
+): Promise<AdminAttentionItem | null> {
+  const db = requireD1Binding(database);
+  const row = await db.prepare(`${paramsCte()}
+    SELECT base.payload FROM (${ATTENTION_SOURCE_SELECTS.ARTICLE_AUTHORIZATION}) base
+    LEFT JOIN admin_attention_ack ack ON ack.source_type=base.sourceType AND ack.source_id=base.sourceId
+    WHERE ${UNREAD_INBOX_PREDICATE}
+    ORDER BY base.relevantAt DESC, CAST(base.sourceId AS INTEGER) DESC LIMIT 1
+  `).bind(...timeBindings(now)).first<{ payload: string }>();
+  return row ? mapArticleAuthorizationAttention(JSON.parse(row.payload) as ArticleAuthorizationAttentionRow, now) : null;
+}
 
 function sourceProbeSelectSql(source: AdminAttentionQueueSourceType) {
   return `SELECT '${source}' AS sourceType,
@@ -1245,6 +1276,7 @@ function mapGenericRow(row: AttentionGenericRow, now: Date): AdminAttentionItem 
     case "PROFILE_REVIEW_MODERATION": return mapProfileReviewAttention(payload as ProfileReviewAttentionRow, now);
     case "NEWS_TIP": return mapNewsTipAttention(payload as NewsTipAttentionRow, now);
     case "DIRECTORY_INQUIRY": return mapDirectoryInquiryAttention(payload as DirectoryInquiryAttentionRow, now);
+    case "ARTICLE_AUTHORIZATION": return mapArticleAuthorizationAttention(payload as ArticleAuthorizationAttentionRow, now);
     case "ARTICLE_FEEDBACK": return mapArticleFeedbackAttention(payload as ArticleFeedbackAttentionRow, now);
     case "ADOPTION_STALE": return mapAdoptionStaleAttention(payload as AdoptionStaleAttentionRow, now);
     case "HELP_SOURCE_REVIEW": return mapHelpSourceReviewAttention(payload as HelpSourceReviewAttentionRow, now);

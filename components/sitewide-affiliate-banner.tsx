@@ -9,9 +9,10 @@ import styles from "./sitewide-affiliate-banner.module.css";
 export function SitewideAffiliateBanner() {
   const pathname = usePathname();
   if (!canShowGlobalAffiliateBanner(pathname)) return null;
+  const extraAllowed = canShowPublicPageExtraAffiliate(pathname);
   return (
-    <div className={styles.wrapper} data-sitewide-affiliate-banner data-affiliate-content-footer={canShowPublicPageExtraAffiliate(pathname) || undefined}>
-      <AffiliateRotatingBanner placement="horizontal" sitewide />
+    <div className={styles.wrapper} data-sitewide-affiliate-banner data-affiliate-content-footer={extraAllowed || undefined}>
+      <AffiliateRotatingBanner placement="horizontal" sitewide rotationSlot={extraAllowed ? 2 : 0} />
     </div>
   );
 }
