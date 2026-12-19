@@ -325,3 +325,15 @@ test("global affiliate slots outside main are in distinct named landmarks", () =
   assert.match(extra, /const Wrapper = fallback \? "aside" : "div"/);
   assert.match(extra, /<Wrapper\s+aria-label=\{fallback \? "Reklama pred hlavným obsahom" : undefined\}/);
 });
+
+test("care overview spreads the existing tool banners and keeps urgent guidance near the start", () => {
+  const overview = source("components/editorial-section.tsx").split("export async function EditorialSectionTopic")[0];
+  const topics = overview.indexOf("data-section-topic-groups");
+  const calendar = overview.indexOf("<DogHealthCalendarLink section={section}");
+  const next = overview.indexOf("<section className={styles.nextSection}");
+  const calculator = overview.indexOf("<DogCalculatorsLink section={section}");
+  assert.ok(overview.indexOf("<HubCallout sectionSlug={sectionSlug}") < topics);
+  assert.ok(topics >= 0 && calendar > topics && next > calendar && calculator > next);
+  assert.match(overview, /stageIndex === 1 && subpageIndex === 0\s*\? <PublicPageAffiliateBanner/);
+  assert.match(source("components/editorial-section.module.css"), /contextual"\]\)\s*\{\s*grid-column: 1 \/ -1;/);
+});

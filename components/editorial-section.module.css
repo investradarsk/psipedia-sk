@@ -1132,6 +1132,9 @@
   gap: 12px;
   align-items: start;
 }
+.topicStageGrid > :global([data-public-content-affiliate="contextual"]) {
+  grid-column: 1 / -1;
+}
 .topicStageGrid .topicGroup {
   display: flex;
   flex-direction: column;

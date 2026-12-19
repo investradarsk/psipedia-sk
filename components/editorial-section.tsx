@@ -1,5 +1,7 @@
 import { PublicEmptyState, PublicPagination } from "@/components/public-visual-system/public-result-states";
 import Link from "next/link";
+import { Fragment } from "react";
+import { PublicPageAffiliateBanner } from "@/components/public-page-affiliate-banner";
 import { PublicHeading } from "@/components/public-heading";
 import { ArticleListItem } from "@/components/article-list-item";
 import { EditorialTopicArticleGrid } from "@/components/editorial-topic-article-grid";
@@ -656,14 +658,13 @@ export async function EditorialSectionHub({
           <HubCallout sectionSlug={sectionSlug} />
         </PageContainer>
         {sectionSlug === "steniatka" && <PageContainer><PuppyEquipmentLink section={section} /></PageContainer>}
-        {sectionSlug === "starostlivost" && <PageContainer><DogHealthCalendarLink section={section} /><DogCalculatorsLink section={section} /></PageContainer>}
 
         <div className={styles.topicGroups} data-section-subcategories data-section-topic-groups>
           <PageContainer>
-            {topicStages.map((stage) => (
+            {topicStages.map((stage, stageIndex) => (
+              <Fragment key={stage.title}>
               <section
                 className={styles.topicStage}
-                key={stage.title}
                 data-editorial-stage={stage.title}
                 data-puppy-stage={sectionSlug === "steniatka" ? stage.title : undefined}
               >
@@ -676,14 +677,14 @@ export async function EditorialSectionHub({
                 <div className={styles.topicStageGrid}>
                   {subpages
                     .filter((subpage) => stage.slugs.includes(subpage.slug))
-                    .map((subpage) => {
+                    .map((subpage, subpageIndex) => {
                       const related = orderedArticles(section, articles, subpage, true);
                       const href = portalSubpageHref(section, subpage);
                       const headingId = `area-${sectionSlug}-${subpage.slug}`;
                       return (
+                        <Fragment key={subpage.slug}>
                         <section
                           className={styles.topicGroup}
-                          key={subpage.slug}
                           aria-labelledby={headingId}
                           data-section-article-group
                         >
@@ -717,10 +718,16 @@ export async function EditorialSectionHub({
                             </div>
                           ) : null}
                         </section>
+                        {sectionSlug === "starostlivost" && stageIndex === 1 && subpageIndex === 0
+                          ? <PublicPageAffiliateBanner /> : null}
+                        </Fragment>
                       );
                     })}
                 </div>
               </section>
+              {sectionSlug === "starostlivost" && stageIndex === 0
+                ? <DogHealthCalendarLink section={section} /> : null}
+              </Fragment>
             ))}
             {unassignedArticles.length > 0 && (
               <section className={styles.topicStage} aria-label="Ďalšie články">
@@ -797,6 +804,7 @@ export async function EditorialSectionHub({
             <p className={styles.safetyNote}>{safetyNote(sectionSlug)}</p>
           </PageContainer>
         </section>
+        {sectionSlug === "starostlivost" && <PageContainer><DogCalculatorsLink section={section} /></PageContainer>}
       </main>
     </PublicFoundation>
   );
