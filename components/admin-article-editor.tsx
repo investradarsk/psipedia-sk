@@ -993,14 +993,16 @@ export function AdminArticleEditor({
           <p data-article-current-status aria-live="polite">Aktuálny stav: {articleEffectiveStatusLabel(displayedStatus)}</p>
           {facebookDraftHandoff && article && status === "draft" && savedVersion &&
             <AdminFacebookArticleWebSchedule articleId={article.id} version={savedVersion}
-              disabled={dirty || saving || uploading || saveOutcomeUnknown}
-              onScheduled={result=>{
+              disabled={dirty || saving || uploading || saveOutcomeUnknown || fbDirty || fbDraftBusy || !fbLoaded}
+              onScheduled={(result,post)=>{
                 if(savedArticleRef.current) savedArticleRef.current={...savedArticleRef.current,...result};
                 setStatus(result.status);setConfirmedPublishedAt(result.publishedAt);
                 lastSavedUpdatedAtRef.current=result.updatedAt;setSavedVersion(result.updatedAt);
                 setPublishedAt(dateTimeValue(result.publishedAt));
                 setSaveReceipt({d1:{status:"saved",updatedAt:result.updatedAt},notion:{}});
-                setMessage("Článok je naplánovaný na webe. Na Facebook sa nič neodoslalo.");
+                setFbPost(post);setFbEnabled(true);setFbApprove(true);setFbLink(true);
+                if(post.scheduledAt)setFbDateTime(dateTimeValue(post.scheduledAt));
+                setMessage("Článok aj Facebook príspevok sú naplánované. Facebook počká na verejný článok.");
               }}/>}
           <div className={editorStyles.mobileExtraActions} aria-label="Ďalšie publikačné akcie">
             {displayedStatus !== "published" && <AdminActionButton variant="secondary" disabled={saving || uploading || !publishedAt} onClick={() => void save("scheduled")}>Naplánovať publikovanie</AdminActionButton>}

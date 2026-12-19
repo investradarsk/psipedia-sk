@@ -364,29 +364,55 @@ test("Draft authorizations prevent scheduling a nonapproved or outdated revision
   } finally { db.close(); }
 });
 
-test("Coupled-time website scheduling writes only the exact saved draft and no Facebook record", async () => {
-  const {articleDraftWebsiteScheduleQuery}=await import("../lib/facebook-article-web-schedule.ts");
+test("Coupled-time scheduling atomically guards exact article and Facebook revisions", async () => {
+  const {articleDraftFacebookScheduleQueries}=await import("../lib/facebook-article-web-schedule.ts");
   const db=new DatabaseSync(":memory:");
   try {
     db.exec(`CREATE TABLE managed_articles (
        id INTEGER PRIMARY KEY,status TEXT,published_at TEXT,updated_at TEXT,updated_by TEXT,social_caption TEXT
      );
      CREATE TABLE article_authorizations (id INTEGER PRIMARY KEY,article_id INTEGER,status TEXT,article_version TEXT);
-     CREATE TABLE facebook_image_posts (id TEXT);
+     CREATE TABLE facebook_image_posts (id TEXT,version INTEGER,article_id INTEGER,article_publication_required INTEGER,
+       status TEXT,scheduled_at TEXT,deleted_at TEXT,approval_status TEXT,image_key TEXT,caption TEXT,
+       article_include_link INTEGER,approved_at TEXT,approved_by TEXT,updated_at TEXT,updated_by TEXT);
+     CREATE TABLE facebook_image_publish_attempts (post_id TEXT);
+     CREATE TABLE facebook_image_publisher_settings (id INTEGER PRIMARY KEY,enabled INTEGER);
+     INSERT INTO facebook_image_publisher_settings VALUES (1,1);
      INSERT INTO managed_articles VALUES (1,'draft',NULL,'v1','author','keep photo caption');
-     INSERT INTO article_authorizations VALUES (1,1,'approved','v1');`);
-    const publish=(version)=> {
-      const q=articleDraftWebsiteScheduleQuery(1,version,"2026-12-19T16:55:00.000Z","v2","editor");
-      return db.prepare(q.sql).get(...q.bindings);
+     INSERT INTO article_authorizations VALUES (1,1,'approved','v1');
+     INSERT INTO facebook_image_posts VALUES
+       ('fb',2,1,1,'draft',NULL,NULL,'UNREVIEWED','image','old caption',0,NULL,NULL,'v1','author');`);
+    const publish=(version,postVersion=2)=> {
+      const statements=articleDraftFacebookScheduleQueries({
+        id:1,version,websiteAt:"2099-12-19T16:55:00.000Z",facebookAt:"2099-12-19T17:00:00.000Z",
+        updatedAt:"v2",editor:"editor",postId:"fb",postVersion,caption:"Post + link",
+      });
+      db.exec("BEGIN");
+      try {
+        const results=statements.map(q=>db.prepare(q.sql).get(...q.bindings)?.id);
+        db.exec("COMMIT");return results;
+      } catch(error) {db.exec("ROLLBACK");throw error;}
     };
-    assert.equal(publish("stale"),undefined);
+    assert.deepEqual(publish("stale"),[undefined,undefined]);
+    assert.deepEqual(publish("v1",1),[undefined,undefined]);
     db.exec("INSERT INTO article_authorizations VALUES (2,1,'pending','v1')");
-    assert.equal(publish("v1"),undefined);
+    assert.deepEqual(publish("v1"),[undefined,undefined]);
     db.exec("UPDATE article_authorizations SET status='approved' WHERE id=2");
-    assert.equal(publish("v1").id,1);
+    db.exec("INSERT INTO facebook_image_publish_attempts VALUES ('fb')");
+    assert.deepEqual(publish("v1"),[undefined,undefined]);
+    db.exec("DELETE FROM facebook_image_publish_attempts");
+    db.exec("UPDATE facebook_image_publisher_settings SET enabled=0");
+    assert.deepEqual(publish("v1"),[undefined,undefined]);
+    db.exec("UPDATE facebook_image_publisher_settings SET enabled=1");
+    db.exec(`CREATE TRIGGER reject_fb_schedule BEFORE UPDATE ON facebook_image_posts BEGIN SELECT RAISE(ABORT,'FAILED'); END;`);
+    assert.throws(()=>publish("v1"),/FAILED/);
+    assert.equal(db.prepare("SELECT status FROM managed_articles").get().status,"draft");
+    db.exec("DROP TRIGGER reject_fb_schedule");
+    assert.deepEqual(publish("v1"),[1,"fb"]);
     assert.deepEqual(Object.values(db.prepare("SELECT status,published_at,updated_at,social_caption FROM managed_articles").get()),
-      ["scheduled","2026-12-19T16:55:00.000Z","v2","keep photo caption"]);
-    assert.equal(publish("v1"),undefined);
-    assert.equal(db.prepare("SELECT COUNT(*) AS n FROM facebook_image_posts").get().n,0);
+      ["scheduled","2099-12-19T16:55:00.000Z","v2","keep photo caption"]);
+    assert.deepEqual(Object.values(db.prepare("SELECT status,scheduled_at,approval_status,version,caption,article_include_link FROM facebook_image_posts").get()),
+      ["scheduled","2099-12-19T17:00:00.000Z","APPROVED",3,"Post + link",1]);
+    assert.deepEqual(publish("v1"),[undefined,undefined]);
   } finally { db.close(); }
 });

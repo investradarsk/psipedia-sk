@@ -101,15 +101,15 @@ test('desktop/mobile real component + SQLite/API fixture: popup, upload, schedul
  let manualCalls=0;
  await manual.route('**/api/admin/facebook-articles/101',route=>{
   assert.equal(route.request().method(),'PATCH');manualCalls++;
-  assert.deepEqual(route.request().postDataJSON(),{confirmWebsiteOnly:true,expectedUpdatedAt:'v1',
+  assert.deepEqual(route.request().postDataJSON(),{confirmWebsiteAndFacebook:true,expectedUpdatedAt:'v1',
    date:'2099-12-19',time:'18:00',repeatedHour:''});
   return route.fulfill({json:{article:{id:101,status:'scheduled',updatedAt:'v2',publishedAt:'2099-12-19T16:55:00.000Z'},
-   facebookAt:'2099-12-19T17:00:00.000Z',submittedToFacebook:false}});
+   facebookAt:'2099-12-19T17:00:00.000Z',post:{id:'fb-101',status:'scheduled',approvalStatus:'APPROVED'}}});
  });
  await manual.goto(`http://localhost:${server.address().port}/manual-schedule-fixture`);
  await manual.getByLabel('Plánovaný čas na Facebooku (Bratislava)').fill('2099-12-19T18:00');
  await expect(manual.getByText('Psipedia: 2099-12-19, 17:55 (Bratislava)')).toBeVisible();
- const schedule=manual.getByRole('button',{name:'Naplánovať iba na webe'});
+ const schedule=manual.getByRole('button',{name:'Naplánovať web a Facebook'});
  await expect(schedule).toBeDisabled();assert.equal(manualCalls,0);
  await manual.getByRole('checkbox',{name:/Potvrdzujem naplánovanie/}).check();
  await schedule.click();

@@ -361,3 +361,67 @@ test("Scheduled gallery is claimed once and published as one feed post",async()=
    assert.equal(calls.length,3);
  }finally{f.close();}
 });
+
+test("linked article requires exact live public page, survives dropped FK, and does not change ordinary posts",async()=>{
+ const f=fixture();try{
+   f.sqlite.exec("CREATE TABLE managed_articles(id INTEGER PRIMARY KEY,status TEXT,published_at TEXT,slug TEXT,portal_section TEXT)");
+   f.sqlite.exec(readFileSync(new URL("../drizzle/0144_facebook_articles_shared_calendar.sql",import.meta.url),"utf8"));
+   f.add(1,"APPROVED");
+   f.add(2,"APPROVED");
+   f.add(3,"APPROVED");
+   f.add(4,"APPROVED");
+   f.sqlite.exec(`INSERT INTO managed_articles(id,status,published_at,slug,portal_section) VALUES
+     (10,'scheduled','2030-02-10T11:54:00.000Z','article-one','novinky'),
+     (20,'draft',NULL,'article-two','clanky'), (30,'published','2030-02-10T11:54:00.000Z','article-three','clanky')`);
+   const link=(n,article,href)=>f.sqlite.prepare("UPDATE facebook_image_posts SET article_id=?,caption=? WHERE id=?")
+     .run(article,"Text "+href,id(n));
+   const url="https://psipedia.sk/novinky/article-one";
+   link(1,10,url);link(2,20,"https://psipedia.sk/clanky/article-two");
+   f.sqlite.exec(readFileSync(new URL("../drizzle/0194_facebook_article_publication_dependency.sql",import.meta.url),"utf8"));
+   link(3,30,"https://psipedia.sk/clanky/article-three");
+   assert.equal(f.post(3).article_publication_required,1);
+   f.sqlite.exec("DELETE FROM managed_articles WHERE id=30");
+   assert.equal(f.post(3).article_id,null);
+   assert.equal(f.post(3).article_publication_required,1);
+   await setPublisherEnabled(f.db,true,"admin");
+   const meta=[], reads=[];
+   const success=fakeMeta(meta);
+   let payload='<main data-public-managed-article="99"></main>', status=200;
+   const fetcher=async(href,options)=>{
+     if(options.method==="POST")return success(href,options);
+     reads.push(href);assert.equal(href,url);assert.equal(options.redirect,"manual");
+     return new Response(payload,{status,headers:{"content-type":"text/html"}});
+   };
+   const sweep=()=>runFacebookImagePublishSweep({db:f.db,bindings,now,fetcher});
+   assert.equal((await sweep()).published,1); // unlinked normal post only
+   assert.equal(meta.length,1);
+   assert.equal(f.attempt(1),undefined);
+   status=404;assert.equal((await sweep()).published,0);
+   status=200;payload='<main data-public-managed-article="10"></main>';
+   assert.equal((await sweep()).published,1);
+   assert.equal(meta.length,2);
+   assert.equal(new URLSearchParams(meta[1].body).get("caption"),"Text "+url);
+   assert.equal((await sweep()).published,0);
+   assert.equal(f.attempt(2),undefined);
+   assert.equal(f.attempt(3),undefined);
+   assert.deepEqual(reads,[url,url,url]);
+ }finally{f.close();}
+});
+
+test("global STOP after live article check prevents an external send",async()=>{
+ const f=fixture();try{
+   f.sqlite.exec("CREATE TABLE managed_articles(id INTEGER PRIMARY KEY,status TEXT,published_at TEXT,slug TEXT,portal_section TEXT)");
+   f.sqlite.exec(readFileSync(new URL("../drizzle/0144_facebook_articles_shared_calendar.sql",import.meta.url),"utf8"));
+   f.sqlite.exec(readFileSync(new URL("../drizzle/0194_facebook_article_publication_dependency.sql",import.meta.url),"utf8"));
+   f.add(1,"APPROVED");
+   f.sqlite.exec("INSERT INTO managed_articles(id,status,published_at,slug,portal_section) VALUES (10,'published','2030-02-10T11:54:00.000Z','article-one','novinky')");
+   f.sqlite.prepare("UPDATE facebook_image_posts SET article_id=10,caption=? WHERE id=?").run("https://psipedia.sk/novinky/article-one",id(1));
+   await setPublisherEnabled(f.db,true,"admin");
+   const result=await runFacebookImagePublishSweep({db:f.db,bindings,now,fetcher:async(_url,options)=>{
+     assert.equal(options.method,"GET");
+     await setPublisherEnabled(f.db,false,"admin");
+     return new Response('<main data-public-managed-article="10"></main>',{headers:{"content-type":"text/html"}});
+   }});
+   assert.equal(result.published,0);assert.equal(f.attempt(1),undefined);
+ }finally{f.close();}
+});

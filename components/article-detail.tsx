@@ -246,7 +246,8 @@ export function ArticleDetail({
   const favoriteHint = "Článok si môžeš uložiť v tomto zariadení a vrátiť sa k nemu neskôr.";
 
   return (
-    <main id="obsah" className={styles.modernArticle}>
+    <main id="obsah" className={styles.modernArticle}
+      data-public-managed-article={"id" in article && typeof article.id === "number" ? article.id : undefined}>
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: serializeJsonLd(schema) }}
