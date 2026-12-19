@@ -11,8 +11,8 @@ export function SitewideAffiliateBanner() {
   if (!canShowGlobalAffiliateBanner(pathname)) return null;
   const extraAllowed = canShowPublicPageExtraAffiliate(pathname);
   return (
-    <div className={styles.wrapper} data-sitewide-affiliate-banner data-affiliate-content-footer={extraAllowed || undefined}>
+    <aside aria-label="Reklama v pätičke" className={styles.wrapper} data-sitewide-affiliate-banner data-affiliate-content-footer={extraAllowed || undefined}>
       <AffiliateRotatingBanner placement="horizontal" sitewide rotationSlot={extraAllowed ? 2 : 0} />
-    </div>
+    </aside>
   );
 }

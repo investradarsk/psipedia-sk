@@ -317,3 +317,11 @@ test("public event footer starts at a different artwork than the existing narrow
   const directory = source("components/directory-profile-detail.tsx");
   assert.ok(directory.lastIndexOf("<PublicPageAffiliateBanner />") > directory.lastIndexOf("<PublicDetailFlow blocks={blocks}"));
 });
+
+test("global affiliate slots outside main are in distinct named landmarks", () => {
+  const footer = source("components/sitewide-affiliate-banner.tsx");
+  const extra = source("components/public-page-affiliate-banner.tsx");
+  assert.match(footer, /<aside aria-label="Reklama v pätičke"/);
+  assert.match(extra, /const Wrapper = fallback \? "aside" : "div"/);
+  assert.match(extra, /<Wrapper\s+aria-label=\{fallback \? "Reklama pred hlavným obsahom" : undefined\}/);
+});

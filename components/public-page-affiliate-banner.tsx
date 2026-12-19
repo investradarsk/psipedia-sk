@@ -11,12 +11,14 @@ export function PublicPageAffiliateBanner({ fallback = false }: { fallback?: boo
   if (!canShowPublicPageExtraAffiliate(pathname)) return null;
   // The atlas already has an inline ad immediately after its header.
   if (fallback && (pathname === "/plemena" || pathname === "/plemena/")) return null;
+  const Wrapper = fallback ? "aside" : "div";
   return (
-    <div
+    <Wrapper
+      aria-label={fallback ? "Reklama pred hlavným obsahom" : undefined}
       className={fallback ? styles.fallback : styles.contextual}
       data-public-content-affiliate={fallback ? "fallback" : "contextual"}
     >
       <AffiliateRotatingBanner placement="horizontal" compact rotationSlot={1} />
-    </div>
+    </Wrapper>
   );
 }
