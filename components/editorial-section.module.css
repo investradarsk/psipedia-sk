@@ -1344,3 +1344,69 @@
   display: inline-flex;
   align-items: center;
 }
+
+/* Care: all service destinations visible without a horizontal carousel. */
+.careServices .nextCarousel {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  align-items: stretch;
+  gap: 12px;
+  overflow: visible;
+  padding: 2px 0;
+  scroll-snap-type: none;
+}
+.careServices .nextCard {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto 1fr;
+  min-height: 0;
+  padding: 16px;
+  border-top: 2px solid var(--section-accent);
+}
+.careServiceIcon {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  margin-bottom: 12px;
+  border-radius: 12px;
+  color: var(--forest);
+  background: var(--section-accent-soft);
+}
+.careServices .nextCardCopy {
+  min-height: 0;
+  padding: 0;
+  align-content: stretch;
+  grid-template-rows: auto 1fr auto;
+  gap: 7px;
+}
+.careServices .nextCardCopy > strong {
+  font-size: clamp(1.05rem, 2vw, 1.28rem);
+  line-height: 1.18;
+  overflow-wrap: anywhere;
+}
+.careServices .nextCardAction {
+  position: static;
+  justify-self: start;
+  min-height: 26px;
+  padding-top: 4px;
+}
+.careServices .safetyNote {
+  max-width: none;
+  border-inline-start-width: 3px;
+  border-radius: 0 10px 10px 0;
+}
+@media (max-width: 960px) {
+  .careServices .nextCarousel { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 450px) {
+  .careServices .nextCarousel { grid-template-columns: minmax(0, 1fr); }
+  .careServices .nextCard {
+    grid-template-columns: 40px minmax(0, 1fr);
+    grid-template-rows: auto;
+    gap: 12px;
+    min-height: 96px;
+    padding: 13px;
+  }
+  .careServiceIcon { margin-bottom: 0; }
+}

@@ -330,10 +330,36 @@ test("care overview spreads the existing tool banners and keeps urgent guidance 
   const overview = source("components/editorial-section.tsx").split("export async function EditorialSectionTopic")[0];
   const topics = overview.indexOf("data-section-topic-groups");
   const calendar = overview.indexOf("<DogHealthCalendarLink section={section}");
-  const next = overview.indexOf("<section className={styles.nextSection}");
+  const next = overview.indexOf("<section className={`${styles.nextSection}");
   const calculator = overview.indexOf("<DogCalculatorsLink section={section}");
   assert.ok(overview.indexOf("<HubCallout sectionSlug={sectionSlug}") < topics);
   assert.ok(topics >= 0 && calendar > topics && next > calendar && calculator > next);
   assert.match(overview, /stageIndex === 1 && subpageIndex === 0\s*\? <PublicPageAffiliateBanner/);
   assert.match(source("components/editorial-section.module.css"), /contextual"\]\)\s*\{\s*grid-column: 1 \/ -1;/);
+});
+
+test("care tools keep their navigation and banners without empty article category cards", () => {
+  const overview = source("components/editorial-section.tsx").split("export async function EditorialSectionTopic")[0];
+  assert.match(overview, /sectionSlug === "starostlivost" && \["zdravotny-kalendar", "kalkulacky"\]\.includes\(subpage\.slug\)/);
+  assert.match(overview, /slugs: \["zdravie", "vyziva", "srst-a-hygiena"\]/);
+  assert.match(overview, /visibleAreaSlugs = new Set\(subpages\.map/);
+  assert.match(overview, /!visibleAreaSlugs\.has\(articleArea/);
+  assert.match(overview, /<PortalSectionTabs section=\{section\}/);
+  assert.match(overview, /<DogHealthCalendarLink section=\{section\}/);
+  assert.match(overview, /<DogCalculatorsLink section=\{section\}/);
+});
+
+test("care recommendations show every service in a responsive grid without carousel controls", () => {
+  const overview = source("components/editorial-section.tsx").split("export async function EditorialSectionTopic")[0];
+  const styles = source("components/editorial-section.module.css");
+  assert.match(overview, /hasScrollableServices = sectionSlug !== "starostlivost" && nextCards\.length > 3/);
+  assert.match(overview, /className=\{styles\.careServiceIcon\}/);
+  assert.match(styles, /\.careServices \.nextCarousel \{\s*display: grid;\s*grid-template-columns: repeat\(4, minmax\(0, 1fr\)\)/);
+  assert.match(styles, /@media \(max-width: 450px\)\s*\{\s*\.careServices \.nextCarousel \{ grid-template-columns: minmax\(0, 1fr\)/);
+});
+test("only the top puppy chooser becomes the compact banner variant", () => {
+  const component = source("components/editorial-section.tsx");
+  assert.match(component, /size=\{sectionSlug === "steniatka" && !subpage \? "small" : subpage \? "medium" : "large"\}/);
+  assert.match(component, /Ešte sa rozhodujem/);
+  assert.match(component, /Šteniatko je doma/);
 });

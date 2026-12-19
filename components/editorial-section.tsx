@@ -389,7 +389,7 @@ function HubCallout({ sectionSlug, subpage }: { sectionSlug: EditorialSectionSlu
     <PublicBannerFrame
       as="section"
       visual="light"
-      size={subpage ? "medium" : "large"}
+      size={sectionSlug === "steniatka" && !subpage ? "small" : subpage ? "medium" : "large"}
       data-banner-semantic={config.urgent ? "urgent" : undefined}
       aria-labelledby={`${sectionSlug}-hub-callout`}
     >
@@ -537,7 +537,11 @@ export async function EditorialSectionHub({
 }) {
   const sectionSlug = section.slug;
   if (!isEditorialSectionSlug(sectionSlug)) return null;
-  const subpages = section.subpages.filter((subpage) => subpage.visible !== false);
+  // Tools keep their own pages and navigation, not empty article-category cards.
+  const subpages = section.subpages.filter((subpage) =>
+    subpage.visible !== false &&
+    !(sectionSlug === "starostlivost" && ["zdravotny-kalendar", "kalkulacky"].includes(subpage.slug)),
+  );
   const visibleAreaSlugs = new Set(subpages.map((subpage) => subpage.slug));
   const unassignedArticles = articles.filter(
     (article) => articlePortalSection(article) === sectionSlug
@@ -573,7 +577,7 @@ export async function EditorialSectionHub({
     {
       title: "Zdravie a každodenná starostlivosť",
       description: "Prevencia, výživa a zdravé návyky.",
-      slugs: ["zdravie", "zdravotny-kalendar", "vyziva", "kalkulacky", "srst-a-hygiena"],
+      slugs: ["zdravie", "vyziva", "srst-a-hygiena"],
     },
     {
       title: "Život so psom",
@@ -613,7 +617,7 @@ export async function EditorialSectionHub({
       ]
     : configuredStages;
   const nextCards = nextSteps(sectionSlug);
-  const hasScrollableServices = nextCards.length > 3;
+  const hasScrollableServices = sectionSlug !== "starostlivost" && nextCards.length > 3;
   const heroVisual = await getSectionHeroVisual(`section.${sectionSlug}`);
   const schema = buildCollectionPageJsonLd({
     name: section.label,
@@ -746,7 +750,7 @@ export async function EditorialSectionHub({
           bannerId={`section-${sectionSlug}`}
         />
 
-        <section className={styles.nextSection} aria-labelledby={`${sectionSlug}-next`}>
+        <section className={`${styles.nextSection}${sectionSlug === "starostlivost" ? ` ${styles.careServices}` : ""}`} aria-labelledby={`${sectionSlug}-next`}>
           <PageContainer>
             <PublicLandingSectionHeading
               eyebrow="Ďalší krok"
@@ -766,8 +770,8 @@ export async function EditorialSectionHub({
               id={`${sectionSlug}-next-carousel`}
               className={styles.nextCarousel}
               data-section-next-carousel
-              role="region"
-              aria-label="Užitočné služby a pokračovanie"
+              role={sectionSlug === "starostlivost" ? undefined : "region"}
+              aria-label={sectionSlug === "starostlivost" ? undefined : "Užitočné služby a pokračovanie"}
             >
               {nextCards.map((item) => (
                 <Link
@@ -776,12 +780,14 @@ export async function EditorialSectionHub({
                   data-section-next-card
                   key={item.href}
                 >
-                  <span className={styles.nextCardMedia}>
-                    <img src={nextStepImage(item.href)} alt="" loading="lazy" decoding="async" />
-                    <span className={styles.nextCardIcon} aria-hidden="true">
-                      {item.icon}
+                  {sectionSlug === "starostlivost" ? (
+                    <span className={styles.careServiceIcon} aria-hidden="true">{item.icon}</span>
+                  ) : (
+                    <span className={styles.nextCardMedia}>
+                      <img src={nextStepImage(item.href)} alt="" loading="lazy" decoding="async" />
+                      <span className={styles.nextCardIcon} aria-hidden="true">{item.icon}</span>
                     </span>
-                  </span>
+                  )}
                   <span className={styles.nextCardCopy}>
                     <strong>{item.title}</strong>
                     <span>{item.description}</span>
