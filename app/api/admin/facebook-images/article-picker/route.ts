@@ -1,10 +1,10 @@
 import { getAdminApiUser, requireAdminMutation, unauthorizedAdminResponse } from "@/lib/admin-auth";
 import { getManagedArticleById, listManagedArticleSummaries } from "@/lib/article-store";
 import { effectiveArticleStatus } from "@/lib/article-effective-status";
-import { articleHref } from "@/lib/portal";
+import { articleHref, isArticlePortalSection } from "@/lib/portal";
 import { copyArticlePhoto } from "@/lib/facebook-article-scheduler";
 import { copyFacebookProfileImage } from "@/lib/facebook-profile-image";
-import { readFacebookShareMarkers } from "@/lib/facebook-content-share-marker";
+import { isFacebookShareMarkerMigrationMissing, readFacebookShareMarkers } from "@/lib/facebook-content-share-marker";
 
 export const dynamic = "force-dynamic";
 const NO_STORE = { "cache-control": "no-store" };
@@ -14,19 +14,30 @@ export async function GET(request: Request) {
   const params = new URL(request.url).searchParams;
   const page = Math.max(1, Number.parseInt(params.get("page") || "1", 10) || 1);
   const query = (params.get("query") || "").trim().slice(0, 120);
+  const section = params.get("section") ?? "";
+  const portalSection = isArticlePortalSection(section) ? section : undefined;
+  const shared = params.get("shared");
+  const facebookShareFilter = shared === "marked" || shared === "unmarked" ? shared : undefined;
   try {
-    // The existing article list computes effective status, including scheduled
-    // articles whose publication time has already passed.
-    const result = await listManagedArticleSummaries({
-      status: "published", query, page, pageSize: 12,
+    // Apply filters before pagination, preserving the existing effective article status.
+    const options = { status: "published" as const, query, page, pageSize: 12, portalSection };
+    let filterAvailable = true;
+    const result = await listManagedArticleSummaries({ ...options, facebookShareFilter }).catch(error => {
+      if (!facebookShareFilter || !isFacebookShareMarkerMigrationMissing(error)) throw error;
+      // Do not infer unchecked markers from an unavailable ledger.
+      filterAvailable = false;
+      return listManagedArticleSummaries(options);
     });
-    const markers = await readFacebookShareMarkers("article", result.articles.map(article => article.id));
+    const markers = filterAvailable
+      ? await readFacebookShareMarkers("article", result.articles.map(article => article.id))
+      : { available: false, marked: new Set<number>() };
     return Response.json({
       articles: result.articles.map(article => ({
         sharedToFacebook: markers.marked.has(article.id),
         id: article.id,
         title: article.title,
         category: article.category,
+        detail: article.category,
         imageUrl: article.image || "",
         url: "https://psipedia.sk" + articleHref(article),
       })),

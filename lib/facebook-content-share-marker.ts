@@ -29,7 +29,7 @@ export function facebookShareMarkerType(group: string, category = ""): FacebookS
   }
   return null;
 }
-function isMissingMigration(error: unknown) {
+export function isFacebookShareMarkerMigrationMissing(error: unknown) {
   return error instanceof Error && /no such table:\s*facebook_content_share_markers/i.test(error.message);
 }
 
@@ -49,7 +49,7 @@ export async function readFacebookShareMarkers(
     return { available: true, marked: new Set(result.results.map(row => Number(row.entity_id))) };
   } catch (error) {
     // Creating the PR never applies the D1 migration. Keep the existing picker usable.
-    if (isMissingMigration(error)) return { available: false, marked: new Set() };
+    if (isFacebookShareMarkerMigrationMissing(error)) return { available: false, marked: new Set() };
     throw error;
   }
 }

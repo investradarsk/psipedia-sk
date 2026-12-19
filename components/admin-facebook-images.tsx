@@ -5,6 +5,7 @@ import { AdminMediaHandoff } from "@/components/admin-media-handoff";
 import { prepareOrderedMedia } from "@/lib/admin-media-append";
 import type { TransferRole } from "@/lib/admin-media-targets";
 import { responsiveMediaSrcSet } from "@/lib/responsive-media";
+import { articlePortalSectionSlugs, portalSectionLabel } from "@/lib/portal";
 import {useEffect,useRef,useState,useSyncExternalStore} from "react";
 import {calendarMonthDays,calendarMonthLabel,calendarWeekdays,moveCalendarMonth} from "@/lib/event-calendar-view";
 import {facebookWallTime,facebookPostsForDay,MAX_FACEBOOK_GALLERY_IMAGES,type FacebookImagePost} from "@/lib/facebook-image-post";
@@ -70,6 +71,9 @@ export function AdminFacebookImages({initial,initialMonth}:{initial:Data;initial
   const[pickerGroup,setPickerGroup]=useState("directory");
   const[pickerCategory,setPickerCategory]=useState("");
   const[pickerQuery,setPickerQuery]=useState("");
+  const[articlePickerSection,setArticlePickerSection]=useState("");
+  const[articlePickerShared,setArticlePickerShared]=useState("");
+  const[pickerRevision,setPickerRevision]=useState(0);
   const[pickerPage,setPickerPage]=useState(1);
   const[pickerItems,setPickerItems]=useState<PickerItem[]>([]);
   const[pickerPages,setPickerPages]=useState(1);
@@ -103,24 +107,33 @@ export function AdminFacebookImages({initial,initialMonth}:{initial:Data;initial
     const abort=new AbortController();
     const params=new URLSearchParams({page:String(pickerPage),query:pickerQuery});
     if(pickerKind==="profile") {params.set("category",pickerCategory);params.set("group",pickerGroup);}
+    else {
+      if(articlePickerSection)params.set("section",articlePickerSection);
+      if(articlePickerShared)params.set("shared",articlePickerShared);
+    }
     const endpoint=pickerKind==="article"?"article-picker":"profile-picker";
     const timer=window.setTimeout(()=>{
       setPickerBusy(true);
       setPickerError("");
       fetch("/api/admin/facebook-images/"+endpoint+"?"+params,{cache:"no-store",signal:abort.signal})
         .then(async response=>{
-          const result=await response.json() as {articles?:PickerItem[];items?:PickerItem[];totalPages?:number;total?:number;markingAvailable?:boolean;error?:string};
+          const result=await response.json() as {articles?:PickerItem[];items?:PickerItem[];page?:number;totalPages?:number;total?:number;markingAvailable?:boolean;error?:string};
           if(!response.ok)throw Error(result.error||"Zoznam sa nepodarilo načítať.");
           if(abort.signal.aborted)return;
           setPickerItems(result.articles||result.items||[]);
           setPickerMarkingAvailable(result.markingAvailable!==false);
+          if(pickerKind==="article"&&result.markingAvailable===false&&articlePickerShared){
+            setArticlePickerShared("");setPickerPage(1);
+          }else if(pickerKind==="article"&&result.page&&result.page!==pickerPage){
+            setPickerPage(result.page);
+          }
           setPickerPages(result.totalPages||1);
           setPickerTotal(result.total||0);
         }).catch(error=>{if(!abort.signal.aborted)setPickerError(error instanceof Error?error.message:"Načítanie zlyhalo.");})
         .finally(()=>{if(!abort.signal.aborted)setPickerBusy(false);});
     },pickerQuery?250:0);
     return()=>{window.clearTimeout(timer);abort.abort();};
-  },[editor,graphicOpen,pickerKind,pickerGroup,pickerCategory,pickerQuery,pickerPage]);
+  },[editor,graphicOpen,pickerKind,pickerGroup,pickerCategory,pickerQuery,pickerPage,articlePickerSection,articlePickerShared,pickerRevision]);
   async function markAlreadyShared(item:PickerItem, sharedToFacebook:boolean){
     if(pickerMarkerBusy!==null||selectionBusy||busy)return;
     setPickerMarkerBusy(item.id);setPickerError("");
@@ -134,6 +147,7 @@ export function AdminFacebookImages({initial,initialMonth}:{initial:Data;initial
       const result=await response.json() as {error?:string;sharedToFacebook?:boolean};
       if(!response.ok)throw Error(result.error||"Označenie sa nepodarilo uložiť.");
       setPickerItems(old=>old.map(row=>row.id===item.id?{...row,sharedToFacebook}:row));
+      if(pickerKind==="article"&&articlePickerShared)setPickerRevision(old=>old+1);
     }catch(error){setPickerError(error instanceof Error?error.message:"Označenie sa nepodarilo uložiť.");}
     finally{setPickerMarkerBusy(null);}
   }
@@ -728,6 +742,22 @@ export function AdminFacebookImages({initial,initialMonth}:{initial:Data;initial
               <button type="button" aria-pressed={pickerKind==="article"} onClick={()=>{setPickerKind(pickerKind==="article"?"none":"article");setPickerPage(1);setPickerQuery("");setPickerError("");}} disabled={selectionBusy}>Články</button>
               <button type="button" aria-pressed={pickerKind==="profile"} onClick={()=>{setPickerKind(pickerKind==="profile"?"none":"profile");setPickerPage(1);setPickerQuery("");setPickerError("");}} disabled={selectionBusy}>Profily</button>
             </div>
+            {pickerKind==="article"&&<div className={styles.articlePickerFilters}>
+              <label>Rubrika
+                <select value={articlePickerSection} onChange={event=>{setArticlePickerSection(event.target.value);setPickerPage(1);setPickerBusy(true);}}>
+                  <option value="">Všetky rubriky</option>
+                  {articlePortalSectionSlugs.map(section=><option key={section} value={section}>{portalSectionLabel(section)}</option>)}
+                </select>
+              </label>
+              <label>Ručná značka na Facebooku
+                <select value={articlePickerShared} disabled={!pickerMarkingAvailable}
+                  onChange={event=>{setArticlePickerShared(event.target.value);setPickerPage(1);setPickerBusy(true);}}>
+                  <option value="">Všetky články</option>
+                  <option value="unmarked">Ešte neoznačené</option>
+                  <option value="marked">Označené „Už na FB“</option>
+                </select>
+              </label>
+            </div>}
             {pickerKind==="profile"&&<>
               <label>Sekcia
                 <select value={pickerGroup} onChange={e=>{setPickerGroup(e.target.value);setPickerCategory(e.target.value==="breeds"?"all":"");setPickerItems([]);setPickerTotal(0);setPickerPages(1);setPickerPage(1);setPickerQuery("");}}>
@@ -750,7 +780,7 @@ export function AdminFacebookImages({initial,initialMonth}:{initial:Data;initial
                   onChange={e=>{setPickerQuery(e.target.value);setPickerPage(1);}}/>
               </label>
               {pickerBusy&&<p role="status">Načítavam publikovaný obsah…</p>}
-              {!pickerBusy&&!pickerMarkingAvailable&&pickerItems.length>0&&<p role="status" className={styles.pickerMarkHint}>Evidencia zaškrtnutí ešte čaká na databázovú migráciu 0154. Výber obsahu môžeš ďalej používať.</p>}
+              {!pickerBusy&&!pickerMarkingAvailable&&<p role="status" className={styles.pickerMarkHint}>Evidencia zaškrtnutí ešte čaká na databázovú migráciu 0154. Výber obsahu môžeš ďalej používať.</p>}
               {!pickerBusy&&<div className={styles.pickerResults}>
                 {pickerItems.map(item=><div key={item.id} className={styles.pickerResultRow}>
                   <button type="button" className={styles.pickerResult}

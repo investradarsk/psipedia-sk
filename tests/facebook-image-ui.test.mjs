@@ -9,6 +9,56 @@ import {GET as getPublisher,PUT as putPublisher} from '../app/api/admin/facebook
 import {PUT as putApproval} from '../app/api/admin/facebook-images/[id]/approval/route.ts';
 import {DELETE as permanentDelete} from '../app/api/admin/facebook-images/[id]/trash/route.ts';
 
+async function verifyArticlePicker(page, dialog, width, dir) {
+ const calls=[];
+ let marked=false;
+ await page.route('**/api/admin/facebook-images/article-picker?**',route=>{
+  assert.equal(route.request().method(),'GET');
+  const params=new URL(route.request().url()).searchParams;
+  const filters={section:params.get('section'),shared:params.get('shared'),query:params.get('query')};
+  calls.push(filters);
+  const articles=[
+   {id:101,title:'Test článku o výcviku',detail:'Výcvik',section:'aktivity',sharedToFacebook:marked},
+   {id:102,title:'Test novinky',detail:'Novinky',section:'novinky',sharedToFacebook:true},
+  ].filter(row=>(!filters.section||filters.section===row.section)
+   &&(!filters.query||row.title.toLowerCase().includes(filters.query.toLowerCase()))
+   &&(!filters.shared||row.sharedToFacebook===(filters.shared==='marked')));
+  return route.fulfill({json:{articles:articles.map(row=>({...row,imageUrl:'',url:'https://psipedia.sk/clanky/test-'+row.id})),
+   page:1,totalPages:1,total:articles.length,markingAvailable:true}});
+ });
+ // Intercept the checkbox write locally. No real Facebook post is saved or sent.
+ await page.route('**/api/admin/facebook-images/content-share-marker',route=>{
+  assert.deepEqual(route.request().postDataJSON(),{group:'article',category:'',entityId:101,sharedToFacebook:true});
+  marked=true;
+  return route.fulfill({json:{sharedToFacebook:true}});
+ });
+ const articlesTab=dialog.getByRole('button',{name:'Články',exact:true});
+ await articlesTab.click();
+ const picker=dialog.getByRole('region',{name:'Výber obsahu z Psipedia'});
+ const choice=picker.getByRole('button',{name:/Test článku o výcviku/});
+ await expect(choice).toBeVisible();
+ await expect(picker.getByRole('button',{name:/Test novinky/})).toBeVisible();
+ await picker.getByLabel('Rubrika').selectOption('aktivity');
+ await picker.getByLabel('Ručná značka na Facebooku').selectOption('unmarked');
+ await picker.getByLabel('Vyhľadať článok').fill('výcviku');
+ await expect.poll(()=>calls.at(-1)).toEqual({section:'aktivity',shared:'unmarked',query:'výcviku'});
+ await expect(choice).toBeVisible();
+ await expect(picker.getByRole('button',{name:/Test novinky/})).toHaveCount(0);
+ for(const label of ['Rubrika','Ručná značka na Facebooku']){
+  const control=picker.getByLabel(label);
+  await expect(control).toBeVisible();
+  const bounds=await control.boundingBox();
+  assert.ok(bounds.x>=0&&bounds.x+bounds.width<=width,label+' overflows at '+width+'px');
+ }
+ await picker.screenshot({path:path.join(dir,`article-filters-${width}.png`)});
+ await picker.getByRole('checkbox',{name:'Už na Facebooku: Test článku o výcviku'}).click();
+ await expect(picker.getByText('Žiadne publikované záznamy podľa výberu.')).toBeVisible();
+ await picker.getByLabel('Ručná značka na Facebooku').selectOption('marked');
+ await expect(picker.getByRole('checkbox',{name:'Už na Facebooku: Test článku o výcviku'})).toBeChecked();
+ await expect(dialog.getByLabel('Názov',{exact:true})).toHaveValue('Nový príspevok');
+ await articlesTab.click();
+}
+
 test('desktop/mobile real component + SQLite/API fixture: popup, upload, scheduling, reload, unsaved changes and conflict',async t=>{
  const {sqlite,images}=fixture(t);sqlite.exec(readFileSync(new URL('../drizzle/0187_facebook_image_galleries.sql',import.meta.url),'utf8'));const dir=path.resolve('outputs/facebook-image-ui');mkdirSync(dir,{recursive:true});
  writeFileSync(path.join(dir,'entry.tsx'),`import React from 'react';import{createRoot}from'react-dom/client';import{AdminFacebookImages}from'../../components/admin-facebook-images';import'../../app/globals.css';import'../../app/admin/admin-legacy-scoped.css';import'../../app/admin/admin-workspace.css';createRoot(document.getElementById('root')!).render(<div data-admin-workspace><main className="admin-root" style={{padding:12,fontFamily:"Arial, sans-serif"}}><h1>Facebook obrázky · testovacia fixture</h1><AdminFacebookImages initial={{items:[],calendar:[],page:1,pages:1,total:0}} initialMonth="2026-10"/></main></div>);`);
@@ -38,6 +88,7 @@ test('desktop/mobile real component + SQLite/API fixture: popup, upload, schedul
   const context=await browser.newContext({viewport:{width,height:900},timezoneId:'America/Los_Angeles'});const page=await context.newPage();
   await page.goto(`http://localhost:${server.address().port}`);await expect(page.getByRole('button',{name:'Vytvoriť príspevok',exact:true})).toBeEnabled();
   await page.getByRole('button',{name:'Vytvoriť príspevok 2026-10-25',exact:true}).click();const dialog=page.getByRole('dialog');await expect(dialog).toBeVisible();
+  await verifyArticlePicker(page,dialog,width,dir);
   await expect(dialog.getByLabel('Dátum',{exact:true})).toHaveValue('2026-10-25');
   await dialog.getByLabel('Názov',{exact:true}).fill(`Príspevok ${width}`);await dialog.getByLabel('Popis na Facebook',{exact:true}).fill('Uložený popis');
   await dialog.getByLabel(/Obrázok \(JPG/).setInputFiles({name:'test.png',mimeType:'image/png',buffer:Buffer.from(png)});

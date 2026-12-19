@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
+import { buildArticleAdminListQuery } from "../lib/article-admin-query.ts";
 
 const read = path => readFileSync(new URL("../" + path, import.meta.url), "utf8");
 
@@ -241,4 +242,57 @@ test("Studio saves editable projects and reusable templates locally",()=>{
   assert.match(ui,/function applyTemplate/);
   assert.match(gallery,/function reorderPhoto/);
   assert.match(gallery,/onDrop=\{event=>\{/);
+});
+
+test("Article picker combines manual markers and rubric with search before pagination", () => {
+  const db = new DatabaseSync(":memory:");
+  try {
+    db.exec(`CREATE TABLE managed_articles (
+      id INTEGER PRIMARY KEY, title TEXT, slug TEXT, excerpt TEXT, category TEXT,
+      portal_section TEXT, status TEXT, published_at TEXT, updated_at TEXT
+    );`);
+    db.exec(read("drizzle/0154_facebook_content_share_markers.sql"));
+    const article = db.prepare("INSERT INTO managed_articles VALUES (?, ?, ?, '', '', ?, ?, ?, ?)");
+    for (const [id, title, section, status, date] of [
+      [1, "Pes A", "novinky", "published", "2026-12-01"],
+      [2, "Pes B", "novinky", "scheduled", "2026-12-10"],
+      [3, "Pes C", "novinky", "scheduled", "2027-01-10"],
+      [4, "Pes D", "novinky", "draft", "2026-12-10"],
+      [5, "Pes E", "steniatka", "published", "2026-12-10"],
+      [6, "Mačka", "novinky", "published", "2026-12-10"],
+      [7, "Pes F", "novinky", "published", "2026-12-10"],
+    ]) article.run(id, title, "row-" + id, section, status, date, date);
+    const mark = db.prepare("INSERT INTO facebook_content_share_markers VALUES (?, ?, '2026-12-12', 'fixture')");
+    mark.run("article", 1);
+    mark.run("article", 5);
+    mark.run("breeds", 2);
+    function ids(shared, page = 1, portalSection = "novinky") {
+      const q = buildArticleAdminListQuery({
+        query: "pes", portalSection, status: "published", page, pageSize: 1,
+        sort: "title", direction: "asc",
+      }, portalSection, "2026-12-12T10:00:00Z", shared);
+      const total = db.prepare(`SELECT COUNT(*) AS n FROM managed_articles ${q.where}`).get(...q.bindings).n;
+      const rows = db.prepare(`SELECT id FROM managed_articles ${q.where} ORDER BY ${q.orderBy} LIMIT ? OFFSET ?`)
+        .all(...q.bindings, q.pageSize, q.offset);
+      return [total, rows.map(row => row.id)];
+    }
+    assert.deepEqual(ids("marked"), [1, [1]]);
+    assert.deepEqual(ids("unmarked"), [2, [2]]);
+    assert.deepEqual(ids("unmarked", 2), [2, [7]]);
+    assert.deepEqual(ids("marked", 1, "steniatka"), [1, [5]]);
+    assert.deepEqual(ids(), [3, [1]]);
+    mark.run("article", 2);
+    assert.deepEqual(ids("unmarked"), [1, [7]]);
+    assert.deepEqual(ids("marked", 2), [2, [2]]);
+  } finally { db.close(); }
+});
+
+test("Filtered article picker tolerates a not-yet-deployed marker table without reporting unchecked records", () => {
+  const route = read("app/api/admin/facebook-images/article-picker/route.ts");
+  assert.match(route, /facebookShareFilter/);
+  assert.match(route, /isFacebookShareMarkerMigrationMissing\(error\)/);
+  assert.match(route, /filterAvailable = false/);
+  assert.match(route, /return listManagedArticleSummaries\(options\)/);
+  assert.match(route, /available: false, marked: new Set/);
+  assert.match(read("lib/article-store.ts"), /!options\.facebookShareFilter/);
 });
