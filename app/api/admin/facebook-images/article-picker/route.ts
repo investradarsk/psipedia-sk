@@ -97,6 +97,8 @@ export async function POST(request: Request) {
       article: {
         id: article.id,
         title: article.title,
+        excerpt: article.excerpt.slice(0, 1600),
+        category: article.category,
         url: "https://psipedia.sk" + articleHref(article),
       },
       image,

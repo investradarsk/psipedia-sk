@@ -416,3 +416,25 @@ test("Coupled-time scheduling atomically guards exact article and Facebook revis
     assert.deepEqual(publish("v1"),[undefined,undefined]);
   } finally { db.close(); }
 });
+
+test('article hashtag suggestions prioritize Slovak title terms and use perex/rubric as supporting signals', async () => {
+  const { suggestFacebookArticleHashtags } = await import('../lib/facebook-article-hashtags.ts');
+  assert.deepEqual(suggestFacebookArticleHashtags({
+    title: 'Postroj alebo obojok: čo je vhodné pre psa?',
+    excerpt: 'Akú výbavu zvoliť na prechádzky a ako nastaviť vodidlo?',
+    category: 'Výbava pre psa',
+  }), ['#Psipedia', '#PostrojPrePsa', '#ObojokPrePsa', '#VybavaPrePsa', '#Vodidlo']);
+  assert.ok(suggestFacebookArticleHashtags({title:'Šteniatko v psej škôlke',excerpt:'Pri prvých návštevách riešime socializáciu.'}).includes('#SocializaciaPsa'));
+  assert.ok(suggestFacebookArticleHashtags({title:'Nové výsledky',category:'Zdravie'}).includes('#ZdraviePsa'));
+  assert.deepEqual(suggestFacebookArticleHashtags({title:'Pozvánka',excerpt:'https://example.test/obojok'}), ['#Psipedia','#ZivotSoPsom','#Psy']);
+});
+
+test('article hashtags append without touching handwritten text/links and never duplicate or truncate', async () => {
+  const { appendFacebookArticleHashtags } = await import('../lib/facebook-article-hashtags.ts');
+  const original = 'Vlastný text, aj s medzerami.  \n\nCelý článok: https://psipedia.sk/recenzie/postroj\n\n#psipedia #OBÔJOKPREPSA';
+  const next = appendFacebookArticleHashtags(original, ['#Psipedia','#ObojokPrePsa','#PostrojPrePsa']);
+  assert.equal(next, original + '\n\n#PostrojPrePsa');
+  assert.equal(appendFacebookArticleHashtags(next, ['#PostrojPrePsa']), next);
+  assert.equal(appendFacebookArticleHashtags('ABCDE', ['#LongTag'], 10), 'ABCDE');
+  assert.equal(appendFacebookArticleHashtags('', ['#Invalid tag', '#Psipedia']), '#Psipedia');
+});
