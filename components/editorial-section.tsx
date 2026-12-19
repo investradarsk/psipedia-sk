@@ -750,8 +750,8 @@ export async function EditorialSectionHub({
           bannerId={`section-${sectionSlug}`}
         />
 
-        <section className={`${styles.nextSection}${sectionSlug === "starostlivost" ? ` ${styles.careServices}` : ""}`} aria-labelledby={`${sectionSlug}-next`}>
-          <PageContainer>
+        <section className={styles.nextSection} aria-labelledby={`${sectionSlug}-next`}>
+          <PageContainer className={sectionSlug === "starostlivost" ? styles.careServices : undefined}>
             <PublicLandingSectionHeading
               eyebrow="Ďalší krok"
               title="Užitočné služby a pokračovanie"

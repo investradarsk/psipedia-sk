@@ -205,7 +205,7 @@ export async function DirectoryPage({
               <DirectoryCategoryNavigation items={categoryItems} />
             </PublicCategorySection>
 
-                <div className={styles.providerCallout} data-directory-provider-cta>
+                <div data-directory-provider-cta>
                   <PublicMagazineBanner
                     compact
                     visual="dark"

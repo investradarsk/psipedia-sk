@@ -330,7 +330,7 @@ test("care overview spreads the existing tool banners and keeps urgent guidance 
   const overview = source("components/editorial-section.tsx").split("export async function EditorialSectionTopic")[0];
   const topics = overview.indexOf("data-section-topic-groups");
   const calendar = overview.indexOf("<DogHealthCalendarLink section={section}");
-  const next = overview.indexOf("<section className={`${styles.nextSection}");
+  const next = overview.indexOf("<section className={styles.nextSection}");
   const calculator = overview.indexOf("<DogCalculatorsLink section={section}");
   assert.ok(overview.indexOf("<HubCallout sectionSlug={sectionSlug}") < topics);
   assert.ok(topics >= 0 && calendar > topics && next > calendar && calculator > next);
@@ -377,8 +377,8 @@ test("public news archive keeps chronology while alternating a lead and smaller 
 test("provider banner and directory results keep a responsive visual gap", () => {
   const directory = source("components/directory-page.tsx");
   const css = source("components/directory-public.module.css");
-  assert.match(directory, /className=\{styles\.providerCallout\} data-directory-provider-cta/);
-  assert.match(css, /\.providerCallout\s*\{\s*margin-block-end: clamp\(20px, 2\.4vw, 32px\)/);
+  assert.match(directory, /<div data-directory-provider-cta>/);
+  assert.match(css, /\.resultsShell :global\(\[data-directory-provider-cta\]\)\s*\{\s*margin-block-end: clamp\(20px, 2\.4vw, 32px\)/);
 });
 
 test("related articles precede reviews on public directory, organization and e-shop profiles", () => {
