@@ -266,23 +266,23 @@ Promise<{configured:boolean;due:number;claimed:number;published:number;uncertain
   const hasArticleDependency=articleColumns.results.some(column=>column.name==="article_publication_required");
   async function currentArticle(item:Candidate) {
     if(!hasArticleLink)return {valid:true,article:null};
-    const row=await db.prepare(`SELECT p.article_id,p.article_include_link,
-      ${hasArticleDependency?"p.article_publication_required":"0"} AS article_required,
-      a.status,a.published_at,a.slug,a.portal_section
-      FROM facebook_image_posts p LEFT JOIN managed_articles a ON a.id=p.article_id
-      WHERE p.id=? AND p.version=? AND p.status='scheduled'${trashReady?" AND p.deleted_at IS NULL":""}`)
-      .bind(item.id,item.version).first<{
-        article_id:number|null;article_required:number;article_include_link:number;
-        status:string|null;published_at:string|null;slug:string|null;portal_section:string|null;
-      }>();
-    if(!row||(!row.article_id&&row.article_required===1))return {valid:false,article:null};
-    if(!row.article_id)return {valid:true,article:null};
-    const {article_id,status,published_at,slug,portal_section}=row;
+    const linked=await db.prepare(`SELECT article_id,article_include_link,
+      ${hasArticleDependency?"article_publication_required":"0"} AS article_required
+      FROM facebook_image_posts
+      WHERE id=? AND version=? AND status='scheduled'${trashReady?" AND deleted_at IS NULL":""}`)
+      .bind(item.id,item.version).first<{article_id:number|null;article_required:number;article_include_link:number}>();
+    if(!linked||(!linked.article_id&&linked.article_required===1))return {valid:false,article:null};
+    if(!linked.article_id)return {valid:true,article:null};
+    const row=await db.prepare(`SELECT status,published_at,
+      ${hasArticleDependency?"slug,portal_section":"'legacy' AS slug,NULL AS portal_section"}
+      FROM managed_articles WHERE id=?`).bind(linked.article_id).first<Omit<FacebookPublicArticle,"id">>();
+    if(!row)return {valid:false,article:null};
+    const {status,published_at,slug,portal_section}=row;
     const published=Date.parse(published_at??"");
     if(!status||!slug||!["published","scheduled"].includes(status)||!Number.isFinite(published)||published>now.getTime())
       return {valid:false,article:null};
-    const article={id:article_id,status,published_at,slug,portal_section};
-    if(hasArticleDependency&&row.article_include_link===1&&!item.caption.includes(facebookPublicArticleUrl(article)??"\u0000"))
+    const article={id:linked.article_id,status,published_at,slug,portal_section};
+    if(hasArticleDependency&&linked.article_include_link===1&&!item.caption.includes(facebookPublicArticleUrl(article)??"\u0000"))
       return {valid:false,article:null};
     return {valid:true,article};
   }
