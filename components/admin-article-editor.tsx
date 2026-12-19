@@ -14,6 +14,7 @@ import { useRouter } from "next/navigation";
 import { AdminTiptapArticleScope } from "@/components/admin-tiptap-article-editor";
 import dynamic from "next/dynamic";
 import { ArticleEditorCalendar } from "@/components/article-editor-calendar";
+import { AdminFacebookArticleWebSchedule } from "@/components/admin-facebook-article-web-schedule";
 import { AdminArticleTopicPicker } from "@/components/admin-article-topic-picker";
 import { preservedEditorArticleMetadata } from "@/components/admin-article-editor-preserve";
 import { AdminEditorialAuthorField } from "@/components/admin-editorial-author-field";
@@ -112,6 +113,7 @@ export function AdminArticleEditor({
   promoUtcDay,
   profileCards,
   returnToCalendar,
+  facebookDraftHandoff = false,
   returnHref = "/admin/clanky",
 }: {
   article?: ManagedArticle;
@@ -123,6 +125,7 @@ export function AdminArticleEditor({
   promoUtcDay?: string;
   profileCards?: ArticleProfileCards;
   returnToCalendar?: string;
+  facebookDraftHandoff?: boolean;
   returnHref?: string;
 }) {
   const router = useRouter();
@@ -277,7 +280,7 @@ export function AdminArticleEditor({
   const [duplicateCandidates,setDuplicateCandidates]=useState<Array<{id:number;title:string}>>([]);
   const [previewOpen, setPreviewOpen] = useState(true);
   const [fullscreenPreviewOpen, setFullscreenPreviewOpen] = useState(false);
-  const [activeArticleSection, setActiveArticleSectionState] = useState<string>("article-blocks");
+  const [activeArticleSection, setActiveArticleSectionState] = useState<string>(facebookDraftHandoff ? "article-publish" : "article-blocks");
   const [qaFocusRequest, setQaFocusRequest] = useState<{ sectionId: string } | null>(null);
   const [qaBlockFocusRequest, setQaBlockFocusRequest] = useState<{ blockId: string } | null>(null);
   const [dirty, setDirtyState] = useState(false);
@@ -988,6 +991,19 @@ export function AdminArticleEditor({
 <section id="article-publish" hidden={activeArticleSection !== "article-publish"} tabIndex={activeArticleSection === "article-publish" ? -1 : undefined} data-editor-section-active={activeArticleSection === "article-publish" ? "true" : "false"} data-admin-editor-section className="admin-form-card">
           <div className="admin-card-heading"><div><span>01</span><div><h2>Publikovanie</h2><p>Termín publikovania a redakčná aktualizácia.</p></div></div></div>
           <p data-article-current-status aria-live="polite">Aktuálny stav: {articleEffectiveStatusLabel(displayedStatus)}</p>
+          {facebookDraftHandoff && article && status === "draft" && savedVersion &&
+            <AdminFacebookArticleWebSchedule articleId={article.id} version={savedVersion}
+              disabled={dirty || saving || uploading || saveOutcomeUnknown || fbDirty || fbDraftBusy || !fbLoaded}
+              onScheduled={(result,post)=>{
+                if(savedArticleRef.current) savedArticleRef.current={...savedArticleRef.current,...result};
+                setStatus(result.status);setConfirmedPublishedAt(result.publishedAt);
+                lastSavedUpdatedAtRef.current=result.updatedAt;setSavedVersion(result.updatedAt);
+                setPublishedAt(dateTimeValue(result.publishedAt));
+                setSaveReceipt({d1:{status:"saved",updatedAt:result.updatedAt},notion:{}});
+                setFbPost(post);setFbEnabled(true);setFbApprove(true);setFbLink(true);
+                if(post.scheduledAt)setFbDateTime(dateTimeValue(post.scheduledAt));
+                setMessage("Článok aj Facebook príspevok sú naplánované. Facebook počká na verejný článok.");
+              }}/>}
           <div className={editorStyles.mobileExtraActions} aria-label="Ďalšie publikačné akcie">
             {displayedStatus !== "published" && <AdminActionButton variant="secondary" disabled={saving || uploading || !publishedAt} onClick={() => void save("scheduled")}>Naplánovať publikovanie</AdminActionButton>}
             {displayedStatus !== "published" && <AdminActionButton variant="secondary" disabled={saving || uploading} onClick={() => void save("published")}>Publikovať {portalSection === "novinky" ? "novinku" : "článok"}</AdminActionButton>}

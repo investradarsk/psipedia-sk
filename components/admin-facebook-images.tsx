@@ -5,6 +5,7 @@ import { AdminMediaHandoff } from "@/components/admin-media-handoff";
 import { prepareOrderedMedia } from "@/lib/admin-media-append";
 import type { TransferRole } from "@/lib/admin-media-targets";
 import { responsiveMediaSrcSet } from "@/lib/responsive-media";
+import { articlePortalSectionSlugs, portalSectionLabel } from "@/lib/portal";
 import {useEffect,useRef,useState,useSyncExternalStore} from "react";
 import {calendarMonthDays,calendarMonthLabel,calendarWeekdays,moveCalendarMonth} from "@/lib/event-calendar-view";
 import {facebookWallTime,facebookPostsForDay,MAX_FACEBOOK_GALLERY_IMAGES,type FacebookImagePost} from "@/lib/facebook-image-post";
@@ -23,7 +24,7 @@ type Data={items:FacebookImagePost[];calendar:FacebookImagePost[];page:number;pa
   trashAvailable?:boolean};
 type Form={galleryKeys:string[];title:string;imageUrl:string;imageKey:string;caption:string;date:string;time:string;repeatedHour:string};
 type PickerKind = "none" | "article" | "profile";
-type PickerItem = {id:number;title:string;detail?:string;imageUrl:string;url:string;sharedToFacebook?:boolean};
+type PickerItem = {id:number;title:string;detail?:string;imageUrl:string;url:string;editHref?:string;sharedToFacebook?:boolean};
 type PickerGroup = {id:string;label:string;categories:Array<{slug:string;label:string}>};
 const blank=(date="",time="09:00"):Form=>({galleryKeys:[],title:"Nový príspevok",imageUrl:"",imageKey:"",caption:"",date,time:date?time:"",repeatedHour:""});
 function formFor(post:FacebookImagePost):Form {
@@ -70,6 +71,12 @@ export function AdminFacebookImages({initial,initialMonth}:{initial:Data;initial
   const[pickerGroup,setPickerGroup]=useState("directory");
   const[pickerCategory,setPickerCategory]=useState("");
   const[pickerQuery,setPickerQuery]=useState("");
+  const[articlePickerSection,setArticlePickerSection]=useState("");
+  const[articlePickerStatus,setArticlePickerStatus]=useState<"published"|"draft">("published");
+  const[articlePickerShared,setArticlePickerShared]=useState("");
+  const[articlePickerFrom,setArticlePickerFrom]=useState("");
+  const[articlePickerTo,setArticlePickerTo]=useState("");
+  const[pickerRevision,setPickerRevision]=useState(0);
   const[pickerPage,setPickerPage]=useState(1);
   const[pickerItems,setPickerItems]=useState<PickerItem[]>([]);
   const[pickerPages,setPickerPages]=useState(1);
@@ -103,24 +110,38 @@ export function AdminFacebookImages({initial,initialMonth}:{initial:Data;initial
     const abort=new AbortController();
     const params=new URLSearchParams({page:String(pickerPage),query:pickerQuery});
     if(pickerKind==="profile") {params.set("category",pickerCategory);params.set("group",pickerGroup);}
+    else {
+      if(articlePickerSection)params.set("section",articlePickerSection);
+      if(articlePickerShared)params.set("shared",articlePickerShared);
+      if(articlePickerStatus==="draft")params.set("status","draft");
+      else {
+        if(articlePickerFrom)params.set("from",articlePickerFrom);
+        if(articlePickerTo)params.set("to",articlePickerTo);
+      }
+    }
     const endpoint=pickerKind==="article"?"article-picker":"profile-picker";
     const timer=window.setTimeout(()=>{
       setPickerBusy(true);
       setPickerError("");
       fetch("/api/admin/facebook-images/"+endpoint+"?"+params,{cache:"no-store",signal:abort.signal})
         .then(async response=>{
-          const result=await response.json() as {articles?:PickerItem[];items?:PickerItem[];totalPages?:number;total?:number;markingAvailable?:boolean;error?:string};
+          const result=await response.json() as {articles?:PickerItem[];items?:PickerItem[];page?:number;totalPages?:number;total?:number;markingAvailable?:boolean;error?:string};
           if(!response.ok)throw Error(result.error||"Zoznam sa nepodarilo načítať.");
           if(abort.signal.aborted)return;
           setPickerItems(result.articles||result.items||[]);
           setPickerMarkingAvailable(result.markingAvailable!==false);
+          if(pickerKind==="article"&&result.markingAvailable===false&&articlePickerShared){
+            setArticlePickerShared("");setPickerPage(1);
+          }else if(pickerKind==="article"&&result.page&&result.page!==pickerPage){
+            setPickerPage(result.page);
+          }
           setPickerPages(result.totalPages||1);
           setPickerTotal(result.total||0);
         }).catch(error=>{if(!abort.signal.aborted)setPickerError(error instanceof Error?error.message:"Načítanie zlyhalo.");})
         .finally(()=>{if(!abort.signal.aborted)setPickerBusy(false);});
     },pickerQuery?250:0);
     return()=>{window.clearTimeout(timer);abort.abort();};
-  },[editor,graphicOpen,pickerKind,pickerGroup,pickerCategory,pickerQuery,pickerPage]);
+  },[editor,graphicOpen,pickerKind,pickerGroup,pickerCategory,pickerQuery,pickerPage,articlePickerSection,articlePickerShared,articlePickerStatus,articlePickerFrom,articlePickerTo,pickerRevision]);
   async function markAlreadyShared(item:PickerItem, sharedToFacebook:boolean){
     if(pickerMarkerBusy!==null||selectionBusy||busy)return;
     setPickerMarkerBusy(item.id);setPickerError("");
@@ -134,11 +155,12 @@ export function AdminFacebookImages({initial,initialMonth}:{initial:Data;initial
       const result=await response.json() as {error?:string;sharedToFacebook?:boolean};
       if(!response.ok)throw Error(result.error||"Označenie sa nepodarilo uložiť.");
       setPickerItems(old=>old.map(row=>row.id===item.id?{...row,sharedToFacebook}:row));
+      if(pickerKind==="article"&&articlePickerShared)setPickerRevision(old=>old+1);
     }catch(error){setPickerError(error instanceof Error?error.message:"Označenie sa nepodarilo uložiť.");}
     finally{setPickerMarkerBusy(null);}
   }
   async function selectContent(item:PickerItem){
-    if(selectionBusy||busy||lock.current)return;
+    if(item.editHref||selectionBusy||busy||lock.current)return;
     setSelectionBusy(true);setPickerError("");setEditorError("");
     const endpoint=pickerKind==="article"?"article-picker":"profile-picker";
     try{
@@ -728,6 +750,39 @@ export function AdminFacebookImages({initial,initialMonth}:{initial:Data;initial
               <button type="button" aria-pressed={pickerKind==="article"} onClick={()=>{setPickerKind(pickerKind==="article"?"none":"article");setPickerPage(1);setPickerQuery("");setPickerError("");}} disabled={selectionBusy}>Články</button>
               <button type="button" aria-pressed={pickerKind==="profile"} onClick={()=>{setPickerKind(pickerKind==="profile"?"none":"profile");setPickerPage(1);setPickerQuery("");setPickerError("");}} disabled={selectionBusy}>Profily</button>
             </div>
+            {pickerKind==="article"&&<div className={styles.articlePickerFilters}>
+              <label>Ručná značka na Facebooku
+                <select value={articlePickerShared} disabled={!pickerMarkingAvailable}
+                  onChange={event=>{setArticlePickerShared(event.target.value);setPickerPage(1);setPickerBusy(true);}}>
+                  <option value="">Všetky články</option>
+                  <option value="unmarked">Ešte neoznačené</option>
+                  <option value="marked">Označené „Už na FB“</option>
+                </select>
+              </label>
+              <label>Rubrika
+                <select value={articlePickerSection} onChange={event=>{setArticlePickerSection(event.target.value);setPickerPage(1);setPickerBusy(true);}}>
+                  <option value="">Všetky rubriky</option>
+                  {articlePortalSectionSlugs.map(section=><option key={section} value={section}>{portalSectionLabel(section)}</option>)}
+                </select>
+              </label>
+              <label>Stav článku
+                <select value={articlePickerStatus} onChange={event=>{
+                  setArticlePickerStatus(event.target.value==="draft"?"draft":"published");
+                  setPickerItems([]);setPickerPages(1);setPickerPage(1);setPickerBusy(true);
+                }}>
+                  <option value="published">Zverejnené</option>
+                  <option value="draft">Koncepty</option>
+                </select>
+              </label>
+              {articlePickerStatus==="published"&&<><label>Zverejnené od
+                <input type="date" value={articlePickerFrom} max={articlePickerTo||undefined}
+                  onChange={event=>{setArticlePickerFrom(event.target.value);setPickerItems([]);setPickerPages(1);setPickerPage(1);setPickerBusy(true);}}/>
+              </label>
+              <label>Zverejnené do
+                <input type="date" value={articlePickerTo} min={articlePickerFrom||undefined}
+                  onChange={event=>{setArticlePickerTo(event.target.value);setPickerItems([]);setPickerPages(1);setPickerPage(1);setPickerBusy(true);}}/>
+              </label></>}
+            </div>}
             {pickerKind==="profile"&&<>
               <label>Sekcia
                 <select value={pickerGroup} onChange={e=>{setPickerGroup(e.target.value);setPickerCategory(e.target.value==="breeds"?"all":"");setPickerItems([]);setPickerTotal(0);setPickerPages(1);setPickerPage(1);setPickerQuery("");}}>
@@ -750,15 +805,18 @@ export function AdminFacebookImages({initial,initialMonth}:{initial:Data;initial
                   onChange={e=>{setPickerQuery(e.target.value);setPickerPage(1);}}/>
               </label>
               {pickerBusy&&<p role="status">Načítavam publikovaný obsah…</p>}
-              {!pickerBusy&&!pickerMarkingAvailable&&pickerItems.length>0&&<p role="status" className={styles.pickerMarkHint}>Evidencia zaškrtnutí ešte čaká na databázovú migráciu 0154. Výber obsahu môžeš ďalej používať.</p>}
+              {!pickerBusy&&!pickerMarkingAvailable&&<p role="status" className={styles.pickerMarkHint}>Evidencia zaškrtnutí ešte čaká na databázovú migráciu 0154. Výber obsahu môžeš ďalej používať.</p>}
               {!pickerBusy&&<div className={styles.pickerResults}>
                 {pickerItems.map(item=><div key={item.id} className={styles.pickerResultRow}>
-                  <button type="button" className={styles.pickerResult}
+                  {item.editHref?<a className={`${styles.pickerResult} ${styles.pickerDraft}`} href={item.editHref} target="_blank" rel="noopener">
+                    <span><strong>{item.title}</strong>{item.detail&&<small>{item.detail}</small>}</span>
+                    <span>Otvoriť koncept</span>
+                  </a>:<button type="button" className={styles.pickerResult}
                     disabled={selectionBusy||pickerMarkerBusy!==null} onClick={()=>void selectContent(item)}>
                     {item.imageUrl?<img src={item.imageUrl} alt="" loading="lazy" decoding="async" width={48} height={48} srcSet={responsiveMediaSrcSet(item.imageUrl, [160, 320])} sizes="48px"/>:<span className={styles.pickerEmpty}>Bez foto</span>}
                     <span><strong>{item.title}</strong>{item.detail&&<small>{item.detail}</small>}</span>
                     <span aria-hidden="true">Vybrať</span>
-                  </button>
+                  </button>}
                   <label className={styles.pickerMark}>
                     <input type="checkbox" checked={Boolean(item.sharedToFacebook)}
                       disabled={!pickerMarkingAvailable||pickerMarkerBusy!==null||selectionBusy}
@@ -767,7 +825,8 @@ export function AdminFacebookImages({initial,initialMonth}:{initial:Data;initial
                     <span>{pickerMarkerBusy===item.id?"Ukladám…":"Už na FB"}</span>
                   </label>
                 </div>)}
-                {!pickerItems.length&&<p>Žiadne publikované záznamy podľa výberu.</p>}
+                {!pickerItems.length&&<p>{pickerKind==="article"&&articlePickerStatus==="draft"
+                  ?"Žiadne koncepty podľa výberu.":"Žiadne publikované záznamy podľa výberu."}</p>}
               </div>}
               {pickerPages>1&&<div className={styles.pickerPagination}>
                 <button type="button" disabled={pickerPage<=1||pickerBusy||selectionBusy} onClick={()=>setPickerPage(p=>p-1)}>Predchádzajúce</button>

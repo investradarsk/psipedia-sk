@@ -26,6 +26,7 @@ export type ArticleAdminStatus = (typeof articleAdminStatuses)[number];
 export type ArticleAdminSort = (typeof articleAdminSorts)[number];
 export type ArticleAdminDirection = (typeof articleAdminDirections)[number];
 export type ArticleAdminPortalSection = "all" | ArticlePortalSection;
+export type ArticleFacebookShareFilter = "marked" | "unmarked";
 
 export type ArticleAdminListFilters = {
   query: string;
@@ -34,6 +35,8 @@ export type ArticleAdminListFilters = {
   sort: ArticleAdminSort;
   direction: ArticleAdminDirection;
   topicId?: number | null;
+  publishedFrom?: string;
+  publishedBefore?: string;
   page: number;
   pageSize: number;
 };
@@ -81,6 +84,7 @@ export function buildArticleAdminListQuery(
   filters: ArticleAdminListFilters,
   portalSection?: ArticlePortalSection,
   now = new Date().toISOString(),
+  facebookShareFilter?: ArticleFacebookShareFilter,
 ) {
   const clauses: string[] = [];
   const bindings: Array<string | number> = [];
@@ -95,6 +99,19 @@ export function buildArticleAdminListQuery(
   if (filters.topicId) {
     clauses.push("EXISTS (SELECT 1 FROM article_topic_assignments ata WHERE ata.article_id = managed_articles.id AND ata.topic_id = ?)");
     bindings.push(filters.topicId);
+  }
+  if (filters.publishedFrom) {
+    clauses.push("julianday(published_at) >= julianday(?)");
+    bindings.push(filters.publishedFrom);
+  }
+  if (filters.publishedBefore) {
+    clauses.push("julianday(published_at) < julianday(?)");
+    bindings.push(filters.publishedBefore);
+  }
+  if (facebookShareFilter) {
+    // Match the manually checked marker only, never the Facebook planner's publication state.
+    const exists = "EXISTS (SELECT 1 FROM facebook_content_share_markers marker WHERE marker.content_type = 'article' AND marker.entity_id = managed_articles.id)";
+    clauses.push(facebookShareFilter === "marked" ? exists : `NOT ${exists}`);
   }
   const idMatch = /^#?([1-9]\d*)$/.exec(filters.query.trim());
   const needle = idMatch ? "" : adminContainsNeedle(filters.query);

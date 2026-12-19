@@ -1,9 +1,9 @@
 import { env } from "cloudflare:workers";
-import { getManagedArticleById, type ManagedArticle } from "@/lib/article-store";
+import { getManagedArticleById, scheduleArticleDraftBeforeFacebook, type ManagedArticle } from "@/lib/article-store";
 import { articleHref } from "@/lib/portal";
 import { facebookScheduleInstant, type FacebookImagePost } from "@/lib/facebook-image-post";
 import { facebookImageDb, getFacebookImagePost, saveFacebookImagePost } from "@/lib/facebook-image-store";
-import { setIndividualApproval } from "@/lib/facebook-image-publisher";
+import { publisherConfig, setIndividualApproval, type FacebookPublisherBindings } from "@/lib/facebook-image-publisher";
 
 type ArticleImageMode = "photo" | "graphic";
 type ArticleScheduleInput = {
@@ -158,4 +158,31 @@ export async function prepareFacebookArticleDraft(articleId: number, actor: stri
     caption: facebookArticleCaption(article, true),
     date: "", time: "", status: "draft",
   }, actor, db, articleId, { imageMode: "photo", includeLink: true });
+}
+
+
+/** The confirmation applies to this saved revision and one existing Facebook publisher slot. */
+export async function scheduleDraftArticleAndFacebook(articleId:number, expectedUpdatedAt:string,
+  websiteAt:string, facebookAt:string, actor:string, db:D1Database=facebookImageDb()) {
+  await db.prepare("SELECT article_publication_required,deleted_at FROM facebook_image_posts LIMIT 0").all();
+  const config=await publisherConfig(db,env as unknown as FacebookPublisherBindings);
+  if(!config.enabled||!config.connected||!config.technicallyEnabled) {
+    throw new Error("Odosielanie na Facebook je vypnuté alebo nepripojené. Nič sa nenaplánovalo.");
+  }
+  const article=await getManagedArticleById(articleId);
+  if(!article||article.status!=="draft"||article.publishedAt||article.updatedAt!==expectedUpdatedAt) {
+    throw new Error("Koncept sa medzičasom zmenil. Obnov detail.");
+  }
+  const post=await prepareFacebookArticleDraft(articleId,actor,db);
+  if(post.status!=="draft"||post.scheduledAt||post.approvalStatus!=="UNREVIEWED"||!post.imageKey) {
+    throw new Error("Najprv doplň titulnú fotografiu alebo skontroluj existujúci Facebook koncept. Nič sa nenaplánovalo.");
+  }
+  const link=`https://psipedia.sk${articleHref(article)}`;
+  const base=(post.caption||article.socialCaption||article.excerpt).trim();
+  const caption=base.includes(link)?base:`${base}\n\nCelý článok: ${link}`.trim();
+  if(caption.length>15000)throw new Error("Facebook popis vrátane odkazu je príliš dlhý.");
+  const scheduled=await scheduleArticleDraftBeforeFacebook(articleId,websiteAt,expectedUpdatedAt,actor,
+    {id:post.id,version:post.version,scheduledAt:facebookAt,caption});
+  if(!scheduled)throw new Error("Článok sa nenašiel.");
+  return {article:scheduled,facebookAt,post:await getFacebookImagePost(post.id,db)};
 }

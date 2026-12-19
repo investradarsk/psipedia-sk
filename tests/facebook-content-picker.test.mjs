@@ -2,6 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
+import { buildArticleAdminListQuery } from "../lib/article-admin-query.ts";
+import { facebookArticlePublishedRange } from "../lib/facebook-article-picker-date.ts";
 
 const read = path => readFileSync(new URL("../" + path, import.meta.url), "utf8");
 
@@ -9,7 +11,7 @@ test("Facebook article picker uses publication status and authenticated requests
   const route = read("app/api/admin/facebook-images/article-picker/route.ts");
   assert.match(route, /getAdminApiUser/);
   assert.match(route, /requireAdminMutation/);
-  assert.match(route, /status:\s*"published"/);
+  assert.match(route, /const status = drafts \? "draft" as const : "published" as const/);
   assert.match(route, /effectiveArticleStatus\(article\.status, article\.publishedAt\)/);
   assert.match(route, /articleHref\(article\)/);
   assert.match(route, /copyArticlePhoto/);
@@ -241,4 +243,176 @@ test("Studio saves editable projects and reusable templates locally",()=>{
   assert.match(ui,/function applyTemplate/);
   assert.match(gallery,/function reorderPhoto/);
   assert.match(gallery,/onDrop=\{event=>\{/);
+});
+
+test("Article picker combines manual markers and rubric with search before pagination", () => {
+  const db = new DatabaseSync(":memory:");
+  try {
+    db.exec(`CREATE TABLE managed_articles (
+      id INTEGER PRIMARY KEY, title TEXT, slug TEXT, excerpt TEXT, category TEXT,
+      portal_section TEXT, status TEXT, published_at TEXT, updated_at TEXT
+    );`);
+    db.exec(read("drizzle/0154_facebook_content_share_markers.sql"));
+    const article = db.prepare("INSERT INTO managed_articles VALUES (?, ?, ?, '', '', ?, ?, ?, ?)");
+    for (const [id, title, section, status, date] of [
+      [1, "Pes A", "novinky", "published", "2026-12-01"],
+      [2, "Pes B", "novinky", "scheduled", "2026-12-10"],
+      [3, "Pes C", "novinky", "scheduled", "2027-01-10"],
+      [4, "Pes D", "novinky", "draft", "2026-12-10"],
+      [5, "Pes E", "steniatka", "published", "2026-12-10"],
+      [6, "Mačka", "novinky", "published", "2026-12-10"],
+      [7, "Pes F", "novinky", "published", "2026-12-10"],
+    ]) article.run(id, title, "row-" + id, section, status, date, date);
+    const mark = db.prepare("INSERT INTO facebook_content_share_markers VALUES (?, ?, '2026-12-12', 'fixture')");
+    mark.run("article", 1);
+    mark.run("article", 5);
+    mark.run("breeds", 2);
+    function ids(shared, page = 1, portalSection = "novinky") {
+      const q = buildArticleAdminListQuery({
+        query: "pes", portalSection, status: "published", page, pageSize: 1,
+        sort: "title", direction: "asc",
+      }, portalSection, "2026-12-12T10:00:00Z", shared);
+      const total = db.prepare(`SELECT COUNT(*) AS n FROM managed_articles ${q.where}`).get(...q.bindings).n;
+      const rows = db.prepare(`SELECT id FROM managed_articles ${q.where} ORDER BY ${q.orderBy} LIMIT ? OFFSET ?`)
+        .all(...q.bindings, q.pageSize, q.offset);
+      return [total, rows.map(row => row.id)];
+    }
+    assert.deepEqual(ids("marked"), [1, [1]]);
+    assert.deepEqual(ids("unmarked"), [2, [2]]);
+    assert.deepEqual(ids("unmarked", 2), [2, [7]]);
+    assert.deepEqual(ids("marked", 1, "steniatka"), [1, [5]]);
+    assert.deepEqual(ids(), [3, [1]]);
+    mark.run("article", 2);
+    assert.deepEqual(ids("unmarked"), [1, [7]]);
+    assert.deepEqual(ids("marked", 2), [2, [2]]);
+  } finally { db.close(); }
+});
+
+test("Filtered article picker tolerates a not-yet-deployed marker table without reporting unchecked records", () => {
+  const route = read("app/api/admin/facebook-images/article-picker/route.ts");
+  assert.match(route, /facebookShareFilter/);
+  assert.match(route, /isFacebookShareMarkerMigrationMissing\(error\)/);
+  assert.match(route, /filterAvailable = false/);
+  assert.match(route, /return listManagedArticleSummaries\(options\)/);
+  assert.match(route, /available: false, marked: new Set/);
+  assert.match(read("lib/article-store.ts"), /!options\.facebookShareFilter/);
+});
+
+test("Facebook article date filters use inclusive Bratislava dates through daylight saving", () => {
+  const jump = facebookArticlePublishedRange("2026-03-29", "2026-03-29");
+  assert.deepEqual(jump, {
+    publishedFrom: "2026-03-28T23:00:00.000Z",
+    publishedBefore: "2026-03-29T22:00:00.000Z",
+  });
+  assert.deepEqual(facebookArticlePublishedRange("2026-10-25", "2026-10-25"), {
+    publishedFrom: "2026-10-24T22:00:00.000Z",
+    publishedBefore: "2026-10-25T23:00:00.000Z",
+  });
+  assert.equal(facebookArticlePublishedRange("", "2026-12-19").publishedBefore, "2026-12-19T23:00:00.000Z");
+  assert.throws(() => facebookArticlePublishedRange("2026-02-30", ""));
+  assert.throws(() => facebookArticlePublishedRange("2026-12-20", "2026-12-19"));
+  const db = new DatabaseSync(":memory:");
+  try {
+    db.exec(`CREATE TABLE managed_articles (id INTEGER, status TEXT, published_at TEXT);
+      INSERT INTO managed_articles VALUES
+        (1,'published','2026-03-28T22:59:59Z'),(2,'published','2026-03-28T23:00:00Z'),
+        (3,'published','2026-03-29T21:59:59Z'),(4,'published','2026-03-29T22:00:00Z'),
+        (5,'draft','2026-03-29T15:00:00Z');`);
+    const q = buildArticleAdminListQuery({
+      ...jump, page: 1, pageSize: 12, status: "published", query: "",
+      portalSection: "all", sort: "updated", direction: "desc",
+    }, undefined, "2026-04-01T00:00:00.000Z");
+    assert.deepEqual(db.prepare(`SELECT id FROM managed_articles ${q.where} ORDER BY id`)
+      .all(...q.bindings).map(row => row.id), [2,3]);
+  } finally { db.close(); }
+});
+
+test("Unpublished article rows provide a private editor handoff, never a public payload", () => {
+  const route=read("app/api/admin/facebook-images/article-picker/route.ts");
+  const picker=read("components/admin-facebook-images.tsx");
+  assert.match(route,/url: drafts \? "" : "https:\/\/psipedia\.sk"/);
+  assert.ok(route.includes('editHref: `/admin/clanky/${article.id}?facebookDraft=1#article-publish`'));
+  assert.match(route,/effectiveArticleStatus\(article\.status, article\.publishedAt\)/);
+  assert.match(picker,/if\(item\.editHref\|\|selectionBusy/);
+});
+
+test("Website lead time remains exactly five minutes over the Bratislava clock change", async () => {
+  const {facebookArticleScheduleTimes} = await import("../lib/facebook-article-web-schedule.ts");
+  const now=Date.parse("2026-01-01T00:00:00Z");
+  const spring=facebookArticleScheduleTimes("2026-03-29","03:02",undefined,now);
+  assert.equal(spring.websiteWall.time,"01:57");
+  assert.equal(Date.parse(spring.facebookAt)-Date.parse(spring.websiteAt),300_000);
+  assert.throws(()=>facebookArticleScheduleTimes("2026-03-29","02:30",undefined,now));
+  const later=facebookArticleScheduleTimes("2026-10-25","02:02","later",now);
+  assert.equal(later.websiteAt,"2026-10-25T00:57:00.000Z");
+  assert.throws(()=>facebookArticleScheduleTimes("2026-10-25","02:02",undefined,now));
+  assert.throws(()=>facebookArticleScheduleTimes("2026-10-25","02:02","later",Date.parse(later.websiteAt)));
+});
+
+test("Draft authorizations prevent scheduling a nonapproved or outdated revision", async () => {
+  const {articleDraftReviewAllowsSchedule}=await import("../lib/facebook-article-web-schedule.ts");
+  const db=new DatabaseSync(":memory:");
+  try {
+    db.exec(`CREATE TABLE managed_articles (id INTEGER PRIMARY KEY, updated_at TEXT);
+      CREATE TABLE article_authorizations (id INTEGER PRIMARY KEY, article_id INTEGER, status TEXT, article_version TEXT);
+      INSERT INTO managed_articles VALUES (1,'v1'),(2,'v2'),(3,'v3'),(4,'v4'),(5,'v5'),(6,'v6'),(7,'v7');
+      INSERT INTO article_authorizations VALUES
+        (1,2,'approved','v2'),(2,3,'approved','old'),(3,4,'changes_requested','v4'),
+        (4,5,'pending','v5'),(5,6,'revoked','v6'),(6,7,'approved','v7'),(7,7,'pending','v7');`);
+    assert.deepEqual(db.prepare(`SELECT id FROM managed_articles WHERE ${articleDraftReviewAllowsSchedule} ORDER BY id`)
+      .all().map(row=>row.id),[1,2]);
+  } finally { db.close(); }
+});
+
+test("Coupled-time scheduling atomically guards exact article and Facebook revisions", async () => {
+  const {articleDraftFacebookScheduleQueries}=await import("../lib/facebook-article-web-schedule.ts");
+  const db=new DatabaseSync(":memory:");
+  try {
+    db.exec(`CREATE TABLE managed_articles (
+       id INTEGER PRIMARY KEY,status TEXT,published_at TEXT,updated_at TEXT,updated_by TEXT,social_caption TEXT
+     );
+     CREATE TABLE article_authorizations (id INTEGER PRIMARY KEY,article_id INTEGER,status TEXT,article_version TEXT);
+     CREATE TABLE facebook_image_posts (id TEXT,version INTEGER,article_id INTEGER,article_publication_required INTEGER,
+       status TEXT,scheduled_at TEXT,deleted_at TEXT,approval_status TEXT,image_key TEXT,caption TEXT,
+       article_include_link INTEGER,approved_at TEXT,approved_by TEXT,updated_at TEXT,updated_by TEXT);
+     CREATE TABLE facebook_image_publish_attempts (post_id TEXT);
+     CREATE TABLE facebook_image_publisher_settings (id INTEGER PRIMARY KEY,enabled INTEGER);
+     INSERT INTO facebook_image_publisher_settings VALUES (1,1);
+     INSERT INTO managed_articles VALUES (1,'draft',NULL,'v1','author','keep photo caption');
+     INSERT INTO article_authorizations VALUES (1,1,'approved','v1');
+     INSERT INTO facebook_image_posts VALUES
+       ('fb',2,1,1,'draft',NULL,NULL,'UNREVIEWED','image','old caption',0,NULL,NULL,'v1','author');`);
+    const publish=(version,postVersion=2)=> {
+      const statements=articleDraftFacebookScheduleQueries({
+        id:1,version,websiteAt:"2099-12-19T16:55:00.000Z",facebookAt:"2099-12-19T17:00:00.000Z",
+        updatedAt:"v2",editor:"editor",postId:"fb",postVersion,caption:"Post + link",
+      });
+      db.exec("BEGIN");
+      try {
+        const results=statements.map(q=>db.prepare(q.sql).get(...q.bindings)?.id);
+        db.exec("COMMIT");return results;
+      } catch(error) {db.exec("ROLLBACK");throw error;}
+    };
+    assert.deepEqual(publish("stale"),[undefined,undefined]);
+    assert.deepEqual(publish("v1",1),[undefined,undefined]);
+    db.exec("INSERT INTO article_authorizations VALUES (2,1,'pending','v1')");
+    assert.deepEqual(publish("v1"),[undefined,undefined]);
+    db.exec("UPDATE article_authorizations SET status='approved' WHERE id=2");
+    db.exec("INSERT INTO facebook_image_publish_attempts VALUES ('fb')");
+    assert.deepEqual(publish("v1"),[undefined,undefined]);
+    db.exec("DELETE FROM facebook_image_publish_attempts");
+    db.exec("UPDATE facebook_image_publisher_settings SET enabled=0");
+    assert.deepEqual(publish("v1"),[undefined,undefined]);
+    db.exec("UPDATE facebook_image_publisher_settings SET enabled=1");
+    db.exec(`CREATE TRIGGER reject_fb_schedule BEFORE UPDATE ON facebook_image_posts BEGIN SELECT RAISE(ABORT,'FAILED'); END;`);
+    assert.throws(()=>publish("v1"),/FAILED/);
+    assert.equal(db.prepare("SELECT status FROM managed_articles").get().status,"draft");
+    db.exec("DROP TRIGGER reject_fb_schedule");
+    assert.deepEqual(publish("v1"),[1,"fb"]);
+    assert.deepEqual(Object.values(db.prepare("SELECT status,published_at,updated_at,social_caption FROM managed_articles").get()),
+      ["scheduled","2099-12-19T16:55:00.000Z","v2","keep photo caption"]);
+    assert.deepEqual(Object.values(db.prepare("SELECT status,scheduled_at,approval_status,version,caption,article_include_link FROM facebook_image_posts").get()),
+      ["scheduled","2099-12-19T17:00:00.000Z","APPROVED",3,"Post + link",1]);
+    assert.deepEqual(publish("v1"),[undefined,undefined]);
+  } finally { db.close(); }
 });

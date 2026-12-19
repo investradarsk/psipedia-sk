@@ -14,7 +14,8 @@ import {
   type ArticlePortalSection,
 } from "@/lib/portal";
 import { isNewsCategory, type NewsCategorySlug } from "@/lib/news";
-import { getManagedPortalSubpage } from "@/lib/section-store";
+import { getManagedPortalSection, getManagedPortalSubpage } from "@/lib/section-store";
+import { articleDraftFacebookScheduleQueries } from "./facebook-article-web-schedule.ts";
 import { articleCategoryForPortalPlacement } from "@/lib/article-subsection-taxonomy";
 import {
   articleBlockSources,
@@ -37,7 +38,7 @@ import {
   type EditorialRichTextDocument,
 } from "@/lib/editorial-content";
 import { normalizeEditorialExternalVideo } from "@/lib/editorial-video";
-import { buildArticleAdminListQuery, type ArticleAdminDirection, type ArticleAdminSort, type ArticleAdminStatus } from "@/lib/article-admin-query";
+import { buildArticleAdminListQuery, type ArticleAdminDirection, type ArticleAdminSort, type ArticleAdminStatus, type ArticleFacebookShareFilter } from "@/lib/article-admin-query";
 import { articleEffectiveStatusSql } from "@/lib/article-effective-status";
 import type { AdminListAvailability } from "@/lib/admin-list-query";
 import {
@@ -1140,6 +1141,9 @@ export async function listManagedArticleSummaries(options: {
   sort?: ArticleAdminSort;
   direction?: ArticleAdminDirection;
   topicId?: number | null;
+  facebookShareFilter?: ArticleFacebookShareFilter;
+  publishedFrom?: string;
+  publishedBefore?: string;
 } = {}): Promise<ManagedArticleSummaryPage> {
   const database = requireD1Binding();
   await ensureArticleStore(database);
@@ -1150,11 +1154,15 @@ export async function listManagedArticleSummaries(options: {
     sort: options.sort ?? "updated",
     direction: options.direction ?? "desc",
     topicId: options.topicId ?? null,
+    publishedFrom: options.publishedFrom,
+    publishedBefore: options.publishedBefore,
     page: options.page ?? 1,
     pageSize: options.pageSize ?? 50,
   } as const;
   const now = new Date().toISOString();
-  const filteredQuery = buildArticleAdminListQuery(filters, options.portalSection, now);
+  const buildQuery = (listFilters: typeof filters) =>
+    buildArticleAdminListQuery(listFilters, options.portalSection, now, options.facebookShareFilter);
+  const filteredQuery = buildQuery(filters);
   const globalWhere = options.portalSection ? "WHERE portal_section = ?" : "";
   const globalBindings = options.portalSection ? [options.portalSection] : [];
   // The page read is independent of total counts on valid URLs; run it
@@ -1171,7 +1179,8 @@ export async function listManagedArticleSummaries(options: {
   // On an unfiltered list, the global counter already counts the exact
   // same rows (including any fixed portal section). Skip a second full COUNT.
   // Search, effective status and topic filters still require their own count.
-  const reuseGlobalCount = !filters.query && filters.status === "all" && !filters.topicId;
+  const reuseGlobalCount = !filters.query && filters.status === "all" && !filters.topicId
+    && !filters.publishedFrom && !filters.publishedBefore && !options.facebookShareFilter;
   const countStatements = [
     ...(!reuseGlobalCount
       ? [database.prepare(`SELECT COUNT(*) AS total FROM managed_articles ${filteredQuery.where}`)
@@ -1208,7 +1217,7 @@ export async function listManagedArticleSummaries(options: {
   const page = Math.min(filteredQuery.page, totalPages);
   const listResult = page === filteredQuery.page
     ? requestedResult
-    : await loadPage(buildArticleAdminListQuery({ ...filters, page }, options.portalSection, now));
+    : await loadPage(buildQuery({ ...filters, page }));
   return {
     articles: listResult.results.map(rowToManagedArticleSummary),
     counts,
@@ -1275,6 +1284,45 @@ export async function assertSavedArticleBulkPublication(database:D1Database,id:n
   const normalized=await normalizeInput(payload,database,article.authorProfileId);
   await assertArticlePublicationV3(database,normalized,article);
 }
+/** Schedule a reviewed saved draft and its approved Facebook post in the same D1 transaction. */
+export async function scheduleArticleDraftBeforeFacebook(id: number, publishedAt: string, expectedUpdatedAt: string, editor: string,
+  facebook: {id:string; version:number; scheduledAt:string; caption:string}) {
+  const database = requireD1Binding();
+  await ensureArticleStore(database);
+  const existing = await getManagedArticleById(id);
+  if (!existing) return null;
+  if (existing.status !== "draft" || existing.publishedAt || existing.updatedAt !== expectedUpdatedAt) {
+    throw new ArticleRescheduleConflictError();
+  }
+  if (existing.portalSection !== "clanky" &&
+      !(await getManagedPortalSection(existing.portalSection))?.visible) {
+    throw new Error("Rubrika článku nie je verejne dostupná.");
+  }
+  const normalized = await normalizeInput({
+    ...existing, status: "scheduled", publishedAt, imageUrl: existing.image ?? null,
+    canonicalUrl: existing.seo?.canonicalUrl, ogImageUrl: existing.seo?.ogImage,
+  }, database, existing.authorProfileId, false, true);
+  await assertArticlePublicationV3(database, normalized, existing);
+  if (normalized.slug !== existing.slug || normalized.portalSection !== existing.portalSection
+      || normalized.portalSubpage !== (existing.portalSubpage ?? null)) {
+    throw new Error("Pred naplánovaním skontroluj a ulož adresu a rubriku článku.");
+  }
+  // Optimistic version, reviewed revision and timing are checked at the write.
+  // This operation never touches article content, source links, photos or the manual FB marker.
+  const nowMs = Date.now();
+  if (Date.parse(publishedAt) <= nowMs) throw new Error("Vyber neskorší čas na Facebooku.");
+  const version = new Date(Math.max(nowMs, Date.parse(existing.updatedAt) + 1)).toISOString();
+  const queries = articleDraftFacebookScheduleQueries({
+    id, version: expectedUpdatedAt, websiteAt: publishedAt, facebookAt: facebook.scheduledAt,
+    updatedAt: version, editor, postId: facebook.id, postVersion: facebook.version, caption: facebook.caption,
+  });
+  const result = await database.batch(queries.map(query=>database.prepare(query.sql).bind(...query.bindings)));
+  if (!result.every(value=>value.success&&value.results.length===1)) {
+    throw new Error("Koncept sa medzičasom zmenil alebo jeho aktuálna verzia čaká na schválenie. Obnov detail.");
+  }
+  return { id, status: "scheduled" as const, publishedAt, updatedAt: version };
+}
+
 export async function createManagedArticle(payload: ManagedArticleInput, editorEmail: string) {
   const database = requireD1Binding();
   await ensureArticleStore(database);

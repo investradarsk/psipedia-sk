@@ -1,3 +1,4 @@
+import {facebookPublicArticleUrl, verifyFacebookArticlePublic, type FacebookPublicArticle} from "./facebook-article-public-check.ts";
 import {readFacebookGallery} from "./facebook-image-post.ts";
 import {facebookVideoMime,isFacebookVideoKey,isFacebookPhotoKey} from "./facebook-video.ts";
 /** Facebook Page photo publishing, single-attempt fail-closed semantics.
@@ -262,6 +263,40 @@ Promise<{configured:boolean;due:number;claimed:number;published:number;uncertain
   const articleColumns=await db.prepare("PRAGMA table_info('facebook_image_posts')").all<{name:string}>();
   const hasArticleLink=articleColumns.results.some(column=>column.name==="article_id");
   const hasGallery=articleColumns.results.some(column=>column.name==="gallery_keys_json");
+  const hasArticleDependency=articleColumns.results.some(column=>column.name==="article_publication_required");
+  async function currentArticle(item:Candidate) {
+    if(!hasArticleLink)return {valid:true,article:null};
+    const linked=await db.prepare(`SELECT article_id,article_include_link,
+      ${hasArticleDependency?"article_publication_required":"0"} AS article_required
+      FROM facebook_image_posts
+      WHERE id=? AND version=? AND status='scheduled'${trashReady?" AND deleted_at IS NULL":""}`)
+      .bind(item.id,item.version).first<{article_id:number|null;article_required:number;article_include_link:number}>();
+    if(!linked||(!linked.article_id&&linked.article_required===1))return {valid:false,article:null};
+    if(!linked.article_id)return {valid:true,article:null};
+    const row=await db.prepare(`SELECT status,published_at,
+      ${hasArticleDependency?"slug,portal_section":"'legacy' AS slug,NULL AS portal_section"}
+      FROM managed_articles WHERE id=?`).bind(linked.article_id).first<Omit<FacebookPublicArticle,"id">>();
+    if(!row)return {valid:false,article:null};
+    const {status,published_at,slug,portal_section}=row;
+    const published=Date.parse(published_at??"");
+    if(!status||!slug||!["published","scheduled"].includes(status)||!Number.isFinite(published)||published>now.getTime())
+      return {valid:false,article:null};
+    const article={id:linked.article_id,status,published_at,slug,portal_section};
+    if(hasArticleDependency&&linked.article_include_link===1&&!item.caption.includes(facebookPublicArticleUrl(article)??"\u0000"))
+      return {valid:false,article:null};
+    return {valid:true,article};
+  }
+  async function articleIsReady(item:Candidate) {
+    const state=await currentArticle(item);
+    if(!state.valid)return {valid:false,article:null};
+    if(state.article&&hasArticleDependency&&!(await verifyFacebookArticlePublic(state.article,fetcher)))
+      return {valid:false,article:null};
+    return state;
+  }
+  function sameArticle(before:FacebookPublicArticle|null,after:FacebookPublicArticle|null) {
+    return before?.id===after?.id&&before?.slug===after?.slug&&before?.portal_section===after?.portal_section&&
+      before?.published_at===after?.published_at;
+  }
   for(const item of [...retryCandidates.results,...candidates.results]){
     let galleryKeys:string[]=[];
     if(hasGallery){
@@ -280,20 +315,8 @@ Promise<{configured:boolean;due:number;claimed:number;published:number;uncertain
         }catch{summary.preflightSkipped++;continue;}
       }
     }
-    if(hasArticleLink){
-      const linked=await db.prepare("SELECT article_id FROM facebook_image_posts WHERE id=?")
-        .bind(item.id).first<{article_id:number|null}>();
-      if(linked?.article_id){
-        const publicArticle=await db.prepare("SELECT status,published_at FROM managed_articles WHERE id=?")
-          .bind(linked.article_id).first<{status:string;published_at:string|null}>();
-        const articleDate=publicArticle?.published_at?Date.parse(publicArticle.published_at):NaN;
-        if(!publicArticle||!["published","scheduled"].includes(publicArticle.status)
-          ||!Number.isFinite(articleDate)||articleDate>now.getTime()){
-          summary.preflightSkipped++;
-          continue;
-        }
-      }
-    }
+    const preflight=await articleIsReady(item);
+    if(!preflight.valid){summary.preflightSkipped++;continue;}
     if(safeRetry){
       try{
         const media=await bindings.BUCKET!.head(item.image_key);
@@ -352,7 +375,9 @@ Promise<{configured:boolean;due:number;claimed:number;published:number;uncertain
     // Once Meta POST starts it cannot be cancelled reliably.
     const gate=await db.prepare("SELECT enabled FROM facebook_image_publisher_settings WHERE id=1")
       .first<{enabled:number}>();
-    if(gate?.enabled!==1){
+    const latest=await currentArticle(item);
+    if(gate?.enabled!==1||!latest.valid||!sameArticle(preflight.article,latest.article)){
+      if(gate?.enabled===1)summary.preflightSkipped++;
       if(isSuperseded){
         await db.prepare(`UPDATE facebook_image_publish_attempts
           SET state='UNCERTAIN',outcome_kind='SUPERSEDED',

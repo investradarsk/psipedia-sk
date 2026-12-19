@@ -1,5 +1,7 @@
 import { getAdminApiUser, requireAdminMutation, unauthorizedAdminResponse } from "@/lib/admin-auth";
-import { linkedFacebookArticlePost, saveFacebookArticleSchedule, prepareFacebookArticleDraft } from "@/lib/facebook-article-scheduler";
+import { linkedFacebookArticlePost, saveFacebookArticleSchedule, prepareFacebookArticleDraft, scheduleDraftArticleAndFacebook } from "@/lib/facebook-article-scheduler";
+
+import { facebookArticleScheduleTimes } from "@/lib/facebook-article-web-schedule";
 
 export const dynamic = "force-dynamic";
 type Params = { params: Promise<{ id: string }> };
@@ -51,5 +53,36 @@ export async function POST(request: Request, { params }: Params) {
   } catch (error) {
     return Response.json({ error: error instanceof Error ? error.message : "Príprava konceptu zlyhala." },
       { status: 400, headers: { "cache-control": "no-store" } });
+  }
+}
+
+/** Explicit approval for the website slot and an existing Facebook publisher slot. */
+export async function PATCH(request: Request, { params }: Params) {
+  const auth = await requireAdminMutation(request, { strictProvenance: true });
+  if (auth.response || !auth.user) return auth.response ?? unauthorizedAdminResponse();
+  const id = await articleId(params);
+  const headers = { "cache-control": "no-store" };
+  if (!id) return Response.json({ error: "Neplatné ID článku." }, { status: 400, headers });
+  const input: unknown = await request.json().catch(() => null);
+  if (!input || typeof input !== "object" || Array.isArray(input)) {
+    return Response.json({ error: "Neplatné plánovanie článku." }, { status: 400, headers });
+  }
+  const body = input as Record<string, unknown>;
+  if (body.confirmWebsiteAndFacebook !== true || typeof body.expectedUpdatedAt !== "string" ||
+      typeof body.date !== "string" || typeof body.time !== "string" ||
+      ![undefined, "", "earlier", "later"].includes(body.repeatedHour as string | undefined) ||
+      Object.keys(body).some(key => !["confirmWebsiteAndFacebook", "expectedUpdatedAt", "date", "time", "repeatedHour"].includes(key))) {
+    return Response.json({ error: "Potvrď naplánovanie článku a skontroluj termín." }, { status: 400, headers });
+  }
+  try {
+    const { facebookAt, websiteAt } = facebookArticleScheduleTimes(body.date, body.time, body.repeatedHour as string | undefined);
+    const result = await scheduleDraftArticleAndFacebook(id, body.expectedUpdatedAt, websiteAt, facebookAt, auth.user.email);
+    return Response.json(result, { headers });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Článok sa nepodarilo naplánovať.";
+    const conflict = /medzičasom|obnov detail|konflikt/i.test(message);
+    const unavailable = /no such (table|column).*(article_authorizations|article_publication_required)/i.test(message);
+    return Response.json({ error: unavailable ? "Plánovanie zatiaľ nie je pripravené. Nič sa nenaplánovalo." : message },
+      { status: unavailable ? 503 : conflict ? 409 : 400, headers });
   }
 }
