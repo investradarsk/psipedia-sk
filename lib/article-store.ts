@@ -14,7 +14,8 @@ import {
   type ArticlePortalSection,
 } from "@/lib/portal";
 import { isNewsCategory, type NewsCategorySlug } from "@/lib/news";
-import { getManagedPortalSubpage } from "@/lib/section-store";
+import { getManagedPortalSection, getManagedPortalSubpage } from "@/lib/section-store";
+import { articleDraftWebsiteScheduleQuery } from "./facebook-article-web-schedule.ts";
 import { articleCategoryForPortalPlacement } from "@/lib/article-subsection-taxonomy";
 import {
   articleBlockSources,
@@ -1283,6 +1284,41 @@ export async function assertSavedArticleBulkPublication(database:D1Database,id:n
   const normalized=await normalizeInput(payload,database,article.authorProfileId);
   await assertArticlePublicationV3(database,normalized,article);
 }
+/** Schedule a reviewed saved draft without rewriting canonical editorial fields. */
+export async function scheduleArticleDraftBeforeFacebook(id: number, publishedAt: string, expectedUpdatedAt: string, editor: string) {
+  const database = requireD1Binding();
+  await ensureArticleStore(database);
+  const existing = await getManagedArticleById(id);
+  if (!existing) return null;
+  if (existing.status !== "draft" || existing.publishedAt || existing.updatedAt !== expectedUpdatedAt) {
+    throw new ArticleRescheduleConflictError();
+  }
+  if (existing.portalSection !== "clanky" &&
+      !(await getManagedPortalSection(existing.portalSection))?.visible) {
+    throw new Error("Rubrika článku nie je verejne dostupná.");
+  }
+  const normalized = await normalizeInput({
+    ...existing, status: "scheduled", publishedAt, imageUrl: existing.image ?? null,
+    canonicalUrl: existing.seo?.canonicalUrl, ogImageUrl: existing.seo?.ogImage,
+  }, database, existing.authorProfileId, false, true);
+  await assertArticlePublicationV3(database, normalized, existing);
+  if (normalized.slug !== existing.slug || normalized.portalSection !== existing.portalSection
+      || normalized.portalSubpage !== (existing.portalSubpage ?? null)) {
+    throw new Error("Pred naplánovaním skontroluj a ulož adresu a rubriku článku.");
+  }
+  // Optimistic version, reviewed revision and timing are checked at the write.
+  // This operation never touches content, source links, photos or social consent.
+  const nowMs = Date.now();
+  if (Date.parse(publishedAt) <= nowMs) throw new Error("Vyber neskorší čas na Facebooku.");
+  const version = new Date(Math.max(nowMs, Date.parse(existing.updatedAt) + 1)).toISOString();
+  const query = articleDraftWebsiteScheduleQuery(id, expectedUpdatedAt, publishedAt, version, editor);
+  const result = await database.prepare(query.sql).bind(...query.bindings).first<{id:number}>();
+  if (!result) {
+    throw new Error("Koncept sa medzičasom zmenil alebo jeho aktuálna verzia čaká na schválenie. Obnov detail.");
+  }
+  return { id, status: "scheduled" as const, publishedAt, updatedAt: version };
+}
+
 export async function createManagedArticle(payload: ManagedArticleInput, editorEmail: string) {
   const database = requireD1Binding();
   await ensureArticleStore(database);

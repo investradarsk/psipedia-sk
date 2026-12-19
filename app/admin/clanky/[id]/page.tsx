@@ -19,7 +19,7 @@ import { listManagedPortalSections } from "@/lib/section-store";
 
 export const dynamic = "force-dynamic";
 
-type Props = { params: Promise<{ id: string }>; searchParams: Promise<{ calendarDay?: string; calendarTime?: string; returnTo?: string | string[]; podobne?: string }> };
+type Props = { params: Promise<{ id: string }>; searchParams: Promise<{ calendarDay?: string; calendarTime?: string; returnTo?: string | string[]; podobne?: string; facebookDraft?: string }> };
 
 async function SimilarArticles({article}:{article:ManagedArticle}){
   const db=(env as unknown as {DB?:D1Database}).DB;
@@ -82,7 +82,7 @@ export default async function EditArticlePage({ params, searchParams }: Props) {
       {query.podobne!=="1"&&<Suspense fallback={null}><ArticleTitleWarning article={article}/></Suspense>}
       {query.podobne==="1"?<Suspense fallback={<p>Kontrolujú sa podobné články…</p>}><SimilarArticles article={article}/></Suspense>:<Link className="admin-secondary-action" href={`/admin/clanky/${article.id}?podobne=1`} prefetch={false}>Skontrolovať podobné články</Link>}
       <AdminArticleAuthorization articleId={numericId} />
-      <AdminArticleEditor article={article} profileCards={profileCards} breedOptions={breedOptions} managedSections={managedSections} topicOptions={topicOptions} promoUtcDay={articlePromoUtcDay()} returnToCalendar={returnToCalendar} returnHref={returnHref} />
+      <AdminArticleEditor article={article} profileCards={profileCards} breedOptions={breedOptions} managedSections={managedSections} topicOptions={topicOptions} promoUtcDay={articlePromoUtcDay()} returnToCalendar={returnToCalendar} returnHref={returnHref} facebookDraftHandoff={query.facebookDraft === "1"} />
     </AdminShell>
   );
 }

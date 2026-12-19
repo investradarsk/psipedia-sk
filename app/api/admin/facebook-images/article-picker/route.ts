@@ -19,16 +19,18 @@ export async function GET(request: Request) {
   const portalSection = isArticlePortalSection(section) ? section : undefined;
   const shared = params.get("shared");
   const facebookShareFilter = shared === "marked" || shared === "unmarked" ? shared : undefined;
+  const drafts = params.get("status") === "draft";
+  const status = drafts ? "draft" as const : "published" as const;
   let range: ReturnType<typeof facebookArticlePublishedRange>;
   try {
-    range = facebookArticlePublishedRange(params.get("from") ?? "", params.get("to") ?? "");
+    range = facebookArticlePublishedRange(drafts ? "" : params.get("from") ?? "", drafts ? "" : params.get("to") ?? "");
   } catch (error) {
     return Response.json({ error: error instanceof Error ? error.message : "Neplatný rozsah dátumov." },
       { status: 400, headers: NO_STORE });
   }
   try {
     // Apply filters before pagination, preserving the existing effective article status.
-    const options = { status: "published" as const, query, page, pageSize: 12, portalSection, ...range };
+    const options = { status, query, page, pageSize: 12, portalSection, ...range };
     let filterAvailable = true;
     const result = await listManagedArticleSummaries({ ...options, facebookShareFilter }).catch(error => {
       if (!facebookShareFilter || !isFacebookShareMarkerMigrationMissing(error)) throw error;
@@ -46,8 +48,9 @@ export async function GET(request: Request) {
         title: article.title,
         category: article.category,
         detail: article.category,
-        imageUrl: article.image || "",
-        url: "https://psipedia.sk" + articleHref(article),
+        imageUrl: drafts ? "" : article.image || "",
+        url: drafts ? "" : "https://psipedia.sk" + articleHref(article),
+        ...(drafts ? { editHref: `/admin/clanky/${article.id}?facebookDraft=1#article-publish` } : {}),
       })),
       page: result.pagination.page,
       totalPages: result.pagination.totalPages,

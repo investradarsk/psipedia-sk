@@ -11,7 +11,7 @@ test("Facebook article picker uses publication status and authenticated requests
   const route = read("app/api/admin/facebook-images/article-picker/route.ts");
   assert.match(route, /getAdminApiUser/);
   assert.match(route, /requireAdminMutation/);
-  assert.match(route, /status:\s*"published"/);
+  assert.match(route, /const status = drafts \? "draft" as const : "published" as const/);
   assert.match(route, /effectiveArticleStatus\(article\.status, article\.publishedAt\)/);
   assert.match(route, /articleHref\(article\)/);
   assert.match(route, /copyArticlePhoto/);
@@ -324,5 +324,69 @@ test("Facebook article date filters use inclusive Bratislava dates through dayli
     }, undefined, "2026-04-01T00:00:00.000Z");
     assert.deepEqual(db.prepare(`SELECT id FROM managed_articles ${q.where} ORDER BY id`)
       .all(...q.bindings).map(row => row.id), [2,3]);
+  } finally { db.close(); }
+});
+
+test("Unpublished article rows provide a private editor handoff, never a public payload", () => {
+  const route=read("app/api/admin/facebook-images/article-picker/route.ts");
+  const picker=read("components/admin-facebook-images.tsx");
+  assert.match(route,/url: drafts \? "" : "https:\/\/psipedia\.sk"/);
+  assert.ok(route.includes('editHref: `/admin/clanky/${article.id}?facebookDraft=1#article-publish`'));
+  assert.match(route,/effectiveArticleStatus\(article\.status, article\.publishedAt\)/);
+  assert.match(picker,/if\(item\.editHref\|\|selectionBusy/);
+});
+
+test("Website lead time remains exactly five minutes over the Bratislava clock change", async () => {
+  const {facebookArticleScheduleTimes} = await import("../lib/facebook-article-web-schedule.ts");
+  const now=Date.parse("2026-01-01T00:00:00Z");
+  const spring=facebookArticleScheduleTimes("2026-03-29","03:02",undefined,now);
+  assert.equal(spring.websiteWall.time,"01:57");
+  assert.equal(Date.parse(spring.facebookAt)-Date.parse(spring.websiteAt),300_000);
+  assert.throws(()=>facebookArticleScheduleTimes("2026-03-29","02:30",undefined,now));
+  const later=facebookArticleScheduleTimes("2026-10-25","02:02","later",now);
+  assert.equal(later.websiteAt,"2026-10-25T00:57:00.000Z");
+  assert.throws(()=>facebookArticleScheduleTimes("2026-10-25","02:02",undefined,now));
+  assert.throws(()=>facebookArticleScheduleTimes("2026-10-25","02:02","later",Date.parse(later.websiteAt)));
+});
+
+test("Draft authorizations prevent scheduling a nonapproved or outdated revision", async () => {
+  const {articleDraftReviewAllowsSchedule}=await import("../lib/facebook-article-web-schedule.ts");
+  const db=new DatabaseSync(":memory:");
+  try {
+    db.exec(`CREATE TABLE managed_articles (id INTEGER PRIMARY KEY, updated_at TEXT);
+      CREATE TABLE article_authorizations (id INTEGER PRIMARY KEY, article_id INTEGER, status TEXT, article_version TEXT);
+      INSERT INTO managed_articles VALUES (1,'v1'),(2,'v2'),(3,'v3'),(4,'v4'),(5,'v5'),(6,'v6'),(7,'v7');
+      INSERT INTO article_authorizations VALUES
+        (1,2,'approved','v2'),(2,3,'approved','old'),(3,4,'changes_requested','v4'),
+        (4,5,'pending','v5'),(5,6,'revoked','v6'),(6,7,'approved','v7'),(7,7,'pending','v7');`);
+    assert.deepEqual(db.prepare(`SELECT id FROM managed_articles WHERE ${articleDraftReviewAllowsSchedule} ORDER BY id`)
+      .all().map(row=>row.id),[1,2]);
+  } finally { db.close(); }
+});
+
+test("Coupled-time website scheduling writes only the exact saved draft and no Facebook record", async () => {
+  const {articleDraftWebsiteScheduleQuery}=await import("../lib/facebook-article-web-schedule.ts");
+  const db=new DatabaseSync(":memory:");
+  try {
+    db.exec(`CREATE TABLE managed_articles (
+       id INTEGER PRIMARY KEY,status TEXT,published_at TEXT,updated_at TEXT,updated_by TEXT,social_caption TEXT
+     );
+     CREATE TABLE article_authorizations (id INTEGER PRIMARY KEY,article_id INTEGER,status TEXT,article_version TEXT);
+     CREATE TABLE facebook_image_posts (id TEXT);
+     INSERT INTO managed_articles VALUES (1,'draft',NULL,'v1','author','keep photo caption');
+     INSERT INTO article_authorizations VALUES (1,1,'approved','v1');`);
+    const publish=(version)=> {
+      const q=articleDraftWebsiteScheduleQuery(1,version,"2026-12-19T16:55:00.000Z","v2","editor");
+      return db.prepare(q.sql).get(...q.bindings);
+    };
+    assert.equal(publish("stale"),undefined);
+    db.exec("INSERT INTO article_authorizations VALUES (2,1,'pending','v1')");
+    assert.equal(publish("v1"),undefined);
+    db.exec("UPDATE article_authorizations SET status='approved' WHERE id=2");
+    assert.equal(publish("v1").id,1);
+    assert.deepEqual(Object.values(db.prepare("SELECT status,published_at,updated_at,social_caption FROM managed_articles").get()),
+      ["scheduled","2026-12-19T16:55:00.000Z","v2","keep photo caption"]);
+    assert.equal(publish("v1"),undefined);
+    assert.equal(db.prepare("SELECT COUNT(*) AS n FROM facebook_image_posts").get().n,0);
   } finally { db.close(); }
 });

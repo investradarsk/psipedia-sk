@@ -263,6 +263,10 @@
 .pickerTabs button[aria-pressed="true"]{border-color:#18553b;background:#e6f3e9;color:#16442d}
 .pickerResults{display:grid;gap:5px;max-height:310px;overflow-y:auto}
 .pickerResult{display:grid;grid-template-columns:48px minmax(0,1fr) auto;align-items:center;gap:10px;min-height:60px;text-align:left;border:1px solid #e0e9e1;background:#fff;border-radius:8px;padding:6px;cursor:pointer;color:#183c2c}
+.pickerResult.pickerDraft{grid-template-columns:minmax(0,1fr) auto;text-decoration:none;padding-inline:9px}
+.pickerDraft strong,.pickerDraft small{display:block;overflow-wrap:anywhere}
+.pickerResult.pickerDraft span:last-child{display:inline}
+@media(max-width:600px){.pickerResult.pickerDraft{grid-template-columns:minmax(0,1fr)} }
 .pickerResult:hover{border-color:#388160;background:#f1f9f3}
 .pickerResult:focus-visible,.pickerTabs button:focus-visible,.pickerPagination button:focus-visible{outline:3px solid #247958;outline-offset:2px}
 .pickerResult img,.pickerEmpty{width:48px;height:48px;border-radius:6px;object-fit:cover}

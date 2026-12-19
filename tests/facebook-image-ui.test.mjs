@@ -18,6 +18,11 @@ async function verifyArticlePicker(page, dialog, width, dir) {
   const filters={section:params.get('section'),shared:params.get('shared'),query:params.get('query'),
    from:params.get('from'),to:params.get('to')};
   calls.push(filters);
+  if(params.get('status')==='draft') {
+   assert.equal(filters.from,null);assert.equal(filters.to,null);
+   return route.fulfill({json:{articles:[{id:103,title:'Súkromný koncept',detail:'Výcvik',
+    imageUrl:'',url:'',editHref:'/admin/clanky/103?facebookDraft=1#article-publish'}],page:1,totalPages:1,total:1,markingAvailable:true}});
+  }
   const articles=[
    {id:101,title:'Test článku o výcviku',detail:'Výcvik',section:'aktivity',publishedDate:'2026-10-22',sharedToFacebook:marked},
    {id:102,title:'Test novinky',detail:'Novinky',section:'novinky',publishedDate:'2026-10-08',sharedToFacebook:true},
@@ -60,12 +65,16 @@ async function verifyArticlePicker(page, dialog, width, dir) {
  await picker.getByLabel('Ručná značka na Facebooku').selectOption('marked');
  await expect(picker.getByRole('checkbox',{name:'Už na Facebooku: Test článku o výcviku'})).toBeChecked();
  await expect(dialog.getByLabel('Názov',{exact:true})).toHaveValue('Nový príspevok');
+ await picker.getByLabel('Stav článku').selectOption('draft');
+ await expect(picker.getByLabel('Zverejnené od')).toHaveCount(0);
+ await expect(picker.getByRole('link',{name:/Súkromný koncept/})).toHaveAttribute('href','/admin/clanky/103?facebookDraft=1#article-publish');
+ await expect(picker.getByRole('button',{name:/Súkromný koncept/})).toHaveCount(0);
  await articlesTab.click();
 }
 
 test('desktop/mobile real component + SQLite/API fixture: popup, upload, scheduling, reload, unsaved changes and conflict',async t=>{
  const {sqlite,images}=fixture(t);sqlite.exec(readFileSync(new URL('../drizzle/0187_facebook_image_galleries.sql',import.meta.url),'utf8'));const dir=path.resolve('outputs/facebook-image-ui');mkdirSync(dir,{recursive:true});
- writeFileSync(path.join(dir,'entry.tsx'),`import React from 'react';import{createRoot}from'react-dom/client';import{AdminFacebookImages}from'../../components/admin-facebook-images';import'../../app/globals.css';import'../../app/admin/admin-legacy-scoped.css';import'../../app/admin/admin-workspace.css';createRoot(document.getElementById('root')!).render(<div data-admin-workspace><main className="admin-root" style={{padding:12,fontFamily:"Arial, sans-serif"}}><h1>Facebook obrázky · testovacia fixture</h1><AdminFacebookImages initial={{items:[],calendar:[],page:1,pages:1,total:0}} initialMonth="2026-10"/></main></div>);`);
+ writeFileSync(path.join(dir,'entry.tsx'),`import React from 'react';import{createRoot}from'react-dom/client';import{AdminFacebookImages}from'../../components/admin-facebook-images';import{AdminFacebookArticleWebSchedule}from'../../components/admin-facebook-article-web-schedule';import'../../app/globals.css';import'../../app/admin/admin-legacy-scoped.css';import'../../app/admin/admin-workspace.css';createRoot(document.getElementById('root')!).render(location.pathname==='/manual-schedule-fixture'?<AdminFacebookArticleWebSchedule articleId={101} version='v1' disabled={false} onScheduled={article=>{document.title=article.publishedAt}}/>:<div data-admin-workspace><main className="admin-root" style={{padding:12,fontFamily:"Arial, sans-serif"}}><h1>Facebook obrázky · testovacia fixture</h1><AdminFacebookImages initial={{items:[],calendar:[],page:1,pages:1,total:0}} initialMonth="2026-10"/></main></div>);`);
  await build({entryPoints:[path.join(dir,'entry.tsx')],outfile:path.join(dir,'entry.js'),bundle:true,format:'esm',platform:'browser',jsx:'automatic',conditions:['style'],external:['/images/*','/fonts/*','/media/*','/pwa/*']});
  let deleteCalls=0;let failNextDelete=false;
  const server=createServer(async(req,res)=>{try{
@@ -88,6 +97,25 @@ test('desktop/mobile real component + SQLite/API fixture: popup, upload, schedul
  }catch(error){res.writeHead(500);res.end(String(error));}});
  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));t.after(()=>server.close());
  const browser=await chromium.launch({executablePath:process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE||(existsSync('/usr/bin/chromium')?'/usr/bin/chromium':undefined),args:['--no-sandbox']});t.after(()=>browser.close());
+ const manual=await browser.newPage({viewport:{width:390,height:900}});
+ let manualCalls=0;
+ await manual.route('**/api/admin/facebook-articles/101',route=>{
+  assert.equal(route.request().method(),'PATCH');manualCalls++;
+  assert.deepEqual(route.request().postDataJSON(),{confirmWebsiteOnly:true,expectedUpdatedAt:'v1',
+   date:'2099-12-19',time:'18:00',repeatedHour:''});
+  return route.fulfill({json:{article:{id:101,status:'scheduled',updatedAt:'v2',publishedAt:'2099-12-19T16:55:00.000Z'},
+   facebookAt:'2099-12-19T17:00:00.000Z',submittedToFacebook:false}});
+ });
+ await manual.goto(`http://localhost:${server.address().port}/manual-schedule-fixture`);
+ await manual.getByLabel('Plánovaný čas na Facebooku (Bratislava)').fill('2099-12-19T18:00');
+ await expect(manual.getByText('Psipedia: 2099-12-19, 17:55 (Bratislava)')).toBeVisible();
+ const schedule=manual.getByRole('button',{name:'Naplánovať iba na webe'});
+ await expect(schedule).toBeDisabled();assert.equal(manualCalls,0);
+ await manual.getByRole('checkbox',{name:/Potvrdzujem naplánovanie/}).check();
+ await schedule.click();
+ await expect(manual).toHaveTitle('2099-12-19T16:55:00.000Z');
+ assert.equal(manualCalls,1);
+ await manual.close();
  for(const width of [1440,390,320]){
   const context=await browser.newContext({viewport:{width,height:900},timezoneId:'America/Los_Angeles'});const page=await context.newPage();
   await page.goto(`http://localhost:${server.address().port}`);await expect(page.getByRole('button',{name:'Vytvoriť príspevok',exact:true})).toBeEnabled();
