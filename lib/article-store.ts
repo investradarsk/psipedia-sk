@@ -37,7 +37,7 @@ import {
   type EditorialRichTextDocument,
 } from "@/lib/editorial-content";
 import { normalizeEditorialExternalVideo } from "@/lib/editorial-video";
-import { buildArticleAdminListQuery, type ArticleAdminDirection, type ArticleAdminSort, type ArticleAdminStatus } from "@/lib/article-admin-query";
+import { buildArticleAdminListQuery, type ArticleAdminDirection, type ArticleAdminSort, type ArticleAdminStatus, type ArticleFacebookShareFilter } from "@/lib/article-admin-query";
 import { articleEffectiveStatusSql } from "@/lib/article-effective-status";
 import type { AdminListAvailability } from "@/lib/admin-list-query";
 import {
@@ -1140,6 +1140,9 @@ export async function listManagedArticleSummaries(options: {
   sort?: ArticleAdminSort;
   direction?: ArticleAdminDirection;
   topicId?: number | null;
+  facebookShareFilter?: ArticleFacebookShareFilter;
+  publishedFrom?: string;
+  publishedBefore?: string;
 } = {}): Promise<ManagedArticleSummaryPage> {
   const database = requireD1Binding();
   await ensureArticleStore(database);
@@ -1150,11 +1153,15 @@ export async function listManagedArticleSummaries(options: {
     sort: options.sort ?? "updated",
     direction: options.direction ?? "desc",
     topicId: options.topicId ?? null,
+    publishedFrom: options.publishedFrom,
+    publishedBefore: options.publishedBefore,
     page: options.page ?? 1,
     pageSize: options.pageSize ?? 50,
   } as const;
   const now = new Date().toISOString();
-  const filteredQuery = buildArticleAdminListQuery(filters, options.portalSection, now);
+  const buildQuery = (listFilters: typeof filters) =>
+    buildArticleAdminListQuery(listFilters, options.portalSection, now, options.facebookShareFilter);
+  const filteredQuery = buildQuery(filters);
   const globalWhere = options.portalSection ? "WHERE portal_section = ?" : "";
   const globalBindings = options.portalSection ? [options.portalSection] : [];
   // The page read is independent of total counts on valid URLs; run it
@@ -1171,7 +1178,8 @@ export async function listManagedArticleSummaries(options: {
   // On an unfiltered list, the global counter already counts the exact
   // same rows (including any fixed portal section). Skip a second full COUNT.
   // Search, effective status and topic filters still require their own count.
-  const reuseGlobalCount = !filters.query && filters.status === "all" && !filters.topicId;
+  const reuseGlobalCount = !filters.query && filters.status === "all" && !filters.topicId
+    && !filters.publishedFrom && !filters.publishedBefore && !options.facebookShareFilter;
   const countStatements = [
     ...(!reuseGlobalCount
       ? [database.prepare(`SELECT COUNT(*) AS total FROM managed_articles ${filteredQuery.where}`)
@@ -1208,7 +1216,7 @@ export async function listManagedArticleSummaries(options: {
   const page = Math.min(filteredQuery.page, totalPages);
   const listResult = page === filteredQuery.page
     ? requestedResult
-    : await loadPage(buildArticleAdminListQuery({ ...filters, page }, options.portalSection, now));
+    : await loadPage(buildQuery({ ...filters, page }));
   return {
     articles: listResult.results.map(rowToManagedArticleSummary),
     counts,

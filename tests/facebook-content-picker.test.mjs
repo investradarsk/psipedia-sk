@@ -2,6 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
+import { buildArticleAdminListQuery } from "../lib/article-admin-query.ts";
+import { facebookArticlePublishedRange } from "../lib/facebook-article-picker-date.ts";
 
 const read = path => readFileSync(new URL("../" + path, import.meta.url), "utf8");
 
@@ -241,4 +243,86 @@ test("Studio saves editable projects and reusable templates locally",()=>{
   assert.match(ui,/function applyTemplate/);
   assert.match(gallery,/function reorderPhoto/);
   assert.match(gallery,/onDrop=\{event=>\{/);
+});
+
+test("Article picker combines manual markers and rubric with search before pagination", () => {
+  const db = new DatabaseSync(":memory:");
+  try {
+    db.exec(`CREATE TABLE managed_articles (
+      id INTEGER PRIMARY KEY, title TEXT, slug TEXT, excerpt TEXT, category TEXT,
+      portal_section TEXT, status TEXT, published_at TEXT, updated_at TEXT
+    );`);
+    db.exec(read("drizzle/0154_facebook_content_share_markers.sql"));
+    const article = db.prepare("INSERT INTO managed_articles VALUES (?, ?, ?, '', '', ?, ?, ?, ?)");
+    for (const [id, title, section, status, date] of [
+      [1, "Pes A", "novinky", "published", "2026-12-01"],
+      [2, "Pes B", "novinky", "scheduled", "2026-12-10"],
+      [3, "Pes C", "novinky", "scheduled", "2027-01-10"],
+      [4, "Pes D", "novinky", "draft", "2026-12-10"],
+      [5, "Pes E", "steniatka", "published", "2026-12-10"],
+      [6, "Mačka", "novinky", "published", "2026-12-10"],
+      [7, "Pes F", "novinky", "published", "2026-12-10"],
+    ]) article.run(id, title, "row-" + id, section, status, date, date);
+    const mark = db.prepare("INSERT INTO facebook_content_share_markers VALUES (?, ?, '2026-12-12', 'fixture')");
+    mark.run("article", 1);
+    mark.run("article", 5);
+    mark.run("breeds", 2);
+    function ids(shared, page = 1, portalSection = "novinky") {
+      const q = buildArticleAdminListQuery({
+        query: "pes", portalSection, status: "published", page, pageSize: 1,
+        sort: "title", direction: "asc",
+      }, portalSection, "2026-12-12T10:00:00Z", shared);
+      const total = db.prepare(`SELECT COUNT(*) AS n FROM managed_articles ${q.where}`).get(...q.bindings).n;
+      const rows = db.prepare(`SELECT id FROM managed_articles ${q.where} ORDER BY ${q.orderBy} LIMIT ? OFFSET ?`)
+        .all(...q.bindings, q.pageSize, q.offset);
+      return [total, rows.map(row => row.id)];
+    }
+    assert.deepEqual(ids("marked"), [1, [1]]);
+    assert.deepEqual(ids("unmarked"), [2, [2]]);
+    assert.deepEqual(ids("unmarked", 2), [2, [7]]);
+    assert.deepEqual(ids("marked", 1, "steniatka"), [1, [5]]);
+    assert.deepEqual(ids(), [3, [1]]);
+    mark.run("article", 2);
+    assert.deepEqual(ids("unmarked"), [1, [7]]);
+    assert.deepEqual(ids("marked", 2), [2, [2]]);
+  } finally { db.close(); }
+});
+
+test("Filtered article picker tolerates a not-yet-deployed marker table without reporting unchecked records", () => {
+  const route = read("app/api/admin/facebook-images/article-picker/route.ts");
+  assert.match(route, /facebookShareFilter/);
+  assert.match(route, /isFacebookShareMarkerMigrationMissing\(error\)/);
+  assert.match(route, /filterAvailable = false/);
+  assert.match(route, /return listManagedArticleSummaries\(options\)/);
+  assert.match(route, /available: false, marked: new Set/);
+  assert.match(read("lib/article-store.ts"), /!options\.facebookShareFilter/);
+});
+
+test("Facebook article date filters use inclusive Bratislava dates through daylight saving", () => {
+  const jump = facebookArticlePublishedRange("2026-03-29", "2026-03-29");
+  assert.deepEqual(jump, {
+    publishedFrom: "2026-03-28T23:00:00.000Z",
+    publishedBefore: "2026-03-29T22:00:00.000Z",
+  });
+  assert.deepEqual(facebookArticlePublishedRange("2026-10-25", "2026-10-25"), {
+    publishedFrom: "2026-10-24T22:00:00.000Z",
+    publishedBefore: "2026-10-25T23:00:00.000Z",
+  });
+  assert.equal(facebookArticlePublishedRange("", "2026-12-19").publishedBefore, "2026-12-19T23:00:00.000Z");
+  assert.throws(() => facebookArticlePublishedRange("2026-02-30", ""));
+  assert.throws(() => facebookArticlePublishedRange("2026-12-20", "2026-12-19"));
+  const db = new DatabaseSync(":memory:");
+  try {
+    db.exec(`CREATE TABLE managed_articles (id INTEGER, status TEXT, published_at TEXT);
+      INSERT INTO managed_articles VALUES
+        (1,'published','2026-03-28T22:59:59Z'),(2,'published','2026-03-28T23:00:00Z'),
+        (3,'published','2026-03-29T21:59:59Z'),(4,'published','2026-03-29T22:00:00Z'),
+        (5,'draft','2026-03-29T15:00:00Z');`);
+    const q = buildArticleAdminListQuery({
+      ...jump, page: 1, pageSize: 12, status: "published", query: "",
+      portalSection: "all", sort: "updated", direction: "desc",
+    }, undefined, "2026-04-01T00:00:00.000Z");
+    assert.deepEqual(db.prepare(`SELECT id FROM managed_articles ${q.where} ORDER BY id`)
+      .all(...q.bindings).map(row => row.id), [2,3]);
+  } finally { db.close(); }
 });
