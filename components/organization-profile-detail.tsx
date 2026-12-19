@@ -202,6 +202,11 @@ export function OrganizationProfileDetail({
             </DetailSection>
           ) : null}
 
+          {presentation.description?.trim() && presentation.galleryUrls.length >= 2 &&
+          (fundraising.length > 0 || adoptions.length > 0) ? (
+            <PublicPageAffiliateBanner rotationSlot={3} />
+          ) : null}
+
           {fundraising.length > 0 ? (
             <DetailSection compactHeading eyebrow="Podpora" title="Ako môžete pomôcť">
               <div id="podpora" className={styles.fundraisingGrid} data-organization-fundraising>

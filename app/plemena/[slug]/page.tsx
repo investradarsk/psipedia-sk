@@ -1,3 +1,4 @@
+import { PublicPageAffiliateBanner } from "@/components/public-page-affiliate-banner";
 import { ProfileArticlesPanel } from "@/components/profile-articles-banner";
 import { getPublicProfileArticleLinks } from "@/lib/profile-articles";
 import { PublicHeading } from "@/components/public-heading";
@@ -673,6 +674,11 @@ export default async function BreedDetailPage({ params }: Props) {
               </section>
             ) : null}
 
+            {hasCharacteristics && accordions.length >= 2 &&
+            (healthParagraphs.length || healthRisks.length || goodFor.length || consider.length) ? (
+              <PublicPageAffiliateBanner />
+            ) : null}
+
             {healthParagraphs.length || healthRisks.length ? (
               <section
                 id="zdravie"
@@ -778,6 +784,9 @@ export default async function BreedDetailPage({ params }: Props) {
                   Pozrieť celý FCI štandard <span aria-hidden="true">→</span>
                 </PublicActionLink>
               </section>
+            ) : null}
+            {hasCharacteristics && accordions.length >= 2 && healthParagraphs.length && hasFciReference && sports.length >= 2 ? (
+              <PublicPageAffiliateBanner rotationSlot={3} />
             ) : null}
             {sports.length ? (
               <section

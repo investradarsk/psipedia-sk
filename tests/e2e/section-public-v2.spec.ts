@@ -257,3 +257,45 @@ test("SECTION-PUBLIC keeps public 404 and legacy training redirect contracts", a
   expect(redirectResponse?.status()).toBe(301);
   await expect(page).toHaveURL(/\/aktivity\/trening$/);
 });
+
+test("Dognet follows populated editorial stages without entering article grids at mobile and desktop widths", async ({ page }) => {
+  test.setTimeout(120_000);
+  // Verify placement/layout without making an impression request or a paid click.
+  await page.route(/^https:\/\/(?:visibility\.postaffiliatepro\.com|api\.app\.dognet\.com)\//, (route) => route.fulfill({
+    contentType: "image/svg+xml",
+    body: '<svg xmlns="http://www.w3.org/2000/svg" width="300" height="250"><rect width="300" height="250" fill="#ddd"/></svg>',
+  }));
+  await page.route("https://go.dognet.com/**", (route) => route.abort());
+  const contextual = '[data-public-content-affiliate="contextual"]';
+  for (const width of [390, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    for (const path of LANDINGS) {
+      expect((await page.goto(path, { waitUntil: "domcontentloaded" }))?.status(), path).toBe(200);
+      const groups = page.locator("[data-section-topic-groups]");
+      const stages = groups.locator("[data-editorial-stage], section[aria-label='Ďalšie články']");
+      expect(await stages.count(), path).toBeGreaterThan(0);
+      for (const stage of await stages.all()) {
+        const populated = (await stage.locator("[data-article-list-item]").count()) > 0;
+        const precedingBanner = stage.locator("xpath=preceding-sibling::*[1]").and(page.locator(contextual));
+        await expect(precedingBanner, path + " stage placement").toHaveCount(populated ? 1 : 0);
+        if (populated) {
+          const image = precedingBanner.locator("img");
+          await image.scrollIntoViewIfNeeded();
+          await expect(image).toHaveAttribute("loading", "lazy");
+          await expect(precedingBanner.locator("[data-affiliate-shop]")).toBeVisible();
+          await expect(precedingBanner.locator("a")).toHaveAttribute("rel", /sponsored/);
+        }
+      }
+      await expect(groups.locator('[data-section-article-group] ' + contextual)).toHaveCount(0);
+      await expectNoHorizontalOverflow(page, `${path} at ${width}px`);
+    }
+
+    for (const path of ["/starostlivost/zdravie", "/starostlivost/vycvik", "/aktivity/trening"]) {
+      expect((await page.goto(path, { waitUntil: "domcontentloaded" }))?.status(), path).toBe(200);
+      const contents = page.locator("[data-section-public-topic-body] [data-section-content-list]");
+      const articles = contents.locator("[data-article-list-item]");
+      await expect(contents.locator(contextual), path).toHaveCount(await articles.count() >= 2 ? 1 : 0);
+      await expectNoHorizontalOverflow(page, `${path} at ${width}px`);
+    }
+  }
+});

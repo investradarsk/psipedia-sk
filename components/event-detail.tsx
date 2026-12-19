@@ -275,6 +275,10 @@ export function EventDetail({
                 <EventMarkdown value={event.description} />
               </DetailSection>
             )}
+            {(event.description?.trim().length ?? 0) >= 500 &&
+            (event.practicalInfo?.trim().length ?? 0) >= 150 ? (
+              <PublicPageAffiliateBanner rotationSlot={3} />
+            ) : null}
             {event.practicalInfo && (
               <DetailSection compactHeading title="Praktické informácie">
                 <EventMarkdown value={event.practicalInfo} />

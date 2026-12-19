@@ -1,3 +1,4 @@
+import { PublicPageAffiliateBanner } from "@/components/public-page-affiliate-banner";
 import { PublicHelpProfileCard } from "@/components/public-visual-system/public-help-profile-card";
 import { PublicMediaFallback } from "@/components/public-visual-system/public-media-fallback";
 import { PublicHelpCategoryNav } from "@/components/public-visual-system/public-help-category-nav";
@@ -157,6 +158,8 @@ export async function HelpOverview({
           />
         </UnifiedSectionHeroShell>
 
+        {sections.some((section) => section.items.length > 0) ? <PublicPageAffiliateBanner /> : null}
+
         <section className={styles.overviewCategoryBlock} aria-labelledby="help-categories-heading">
           <PublicContentShell variant="landing">
             <PublicCategorySection
@@ -179,6 +182,9 @@ export async function HelpOverview({
         <div className={styles.overviewFlow}>
           {sections.map((section, index) => {
             const promo = helpOverviewPromos[index];
+            // Skip the break when an existing editorial promotion already occupies it.
+            const showAffiliate = !promo && section.items.length > 0
+              && sections.slice(index + 1).some((next) => next.items.length > 0);
             return (
               <div key={section.slug}>
                 <section
@@ -216,6 +222,7 @@ export async function HelpOverview({
                     </div>
                   </PageContainer>
                 </section>
+                {showAffiliate ? <PublicPageAffiliateBanner rotationSlot={3 + index} /> : null}
                 {promo ? <Promo promo={promo} anchorId={helpOverviewBannerAnchor(index)} published={publishedHelp[`help:overview:${index}`]} /> : null}
               </div>
             );

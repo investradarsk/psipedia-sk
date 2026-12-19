@@ -616,6 +616,13 @@ export async function EditorialSectionHub({
         },
       ]
     : configuredStages;
+  const editorialStages = topicStages.map((stage) => ({
+    ...stage,
+    groups: subpages.filter((subpage) => stage.slugs.includes(subpage.slug)).map((subpage) => ({
+      subpage,
+      related: orderedArticles(section, articles, subpage, true),
+    })),
+  }));
   const nextCards = nextSteps(sectionSlug);
   const hasScrollableServices = sectionSlug !== "starostlivost" && nextCards.length > 3;
   const heroVisual = await getSectionHeroVisual(`section.${sectionSlug}`);
@@ -665,8 +672,11 @@ export async function EditorialSectionHub({
 
         <div className={styles.topicGroups} data-section-subcategories data-section-topic-groups>
           <PageContainer>
-            {topicStages.map((stage, stageIndex) => (
+            {editorialStages.map((stage, stageIndex) => (
               <Fragment key={stage.title}>
+              {stage.groups.some(({ related }) => related.length > 0) ? (
+                <PublicPageAffiliateBanner rotationSlot={1 + stageIndex * 3} />
+              ) : null}
               <section
                 className={styles.topicStage}
                 data-editorial-stage={stage.title}
@@ -679,15 +689,12 @@ export async function EditorialSectionHub({
                   <p>{stage.description}</p>
                 </header>
                 <div className={styles.topicStageGrid}>
-                  {subpages
-                    .filter((subpage) => stage.slugs.includes(subpage.slug))
-                    .map((subpage, subpageIndex) => {
-                      const related = orderedArticles(section, articles, subpage, true);
+                  {stage.groups.map(({ subpage, related }) => {
                       const href = portalSubpageHref(section, subpage);
                       const headingId = `area-${sectionSlug}-${subpage.slug}`;
                       return (
-                        <Fragment key={subpage.slug}>
                         <section
+                          key={subpage.slug}
                           className={styles.topicGroup}
                           aria-labelledby={headingId}
                           data-section-article-group
@@ -722,9 +729,7 @@ export async function EditorialSectionHub({
                             </div>
                           ) : null}
                         </section>
-                        {sectionSlug === "starostlivost" && stageIndex === 1 && subpageIndex === 0
-                          ? <PublicPageAffiliateBanner /> : null}
-                        </Fragment>
+
                       );
                     })}
                 </div>
@@ -734,6 +739,8 @@ export async function EditorialSectionHub({
               </Fragment>
             ))}
             {unassignedArticles.length > 0 && (
+              <>
+              <PublicPageAffiliateBanner rotationSlot={1 + editorialStages.length * 3} />
               <section className={styles.topicStage} aria-label="Ďalšie články">
                 <PublicHeading as="h2" role="section">Ďalšie články</PublicHeading>
                 <SectionContentList articles={unassignedArticles} label="Ďalšie články" limit={8} />
@@ -741,6 +748,7 @@ export async function EditorialSectionHub({
                   <Link href="/clanky">Všetky články v spoločnom archíve</Link>
                 </p>
               </section>
+              </>
             )}
           </PageContainer>
         </div>
@@ -908,6 +916,7 @@ export async function EditorialSectionTopic({
               id="topic-related-heading"
               headingTabIndex={-1}
             />
+            {topicArticles.length >= 2 ? <PublicPageAffiliateBanner /> : null}
             <SectionContentList
               articles={topicArticles}
               label={`Články v oblasti ${subpage.label}`}

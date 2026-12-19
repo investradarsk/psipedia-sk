@@ -1,5 +1,6 @@
 import { PublicEmptyState } from "@/components/public-visual-system/public-result-states";
 import Link from "next/link";
+import { PublicPageAffiliateBanner } from "@/components/public-page-affiliate-banner";
 import { ArticleCard } from "@/components/article-card";
 import { ArrowIcon, BowlIcon, PawMark, SearchIcon, SparkIcon } from "@/components/icons";
 import { Breadcrumbs, PageContainer } from "@/components/page-system";
@@ -136,6 +137,9 @@ export async function ReviewsHub({
   const showProducts = view === "all" || view === "products";
   const showServices = view === "all" || view === "services";
   const showEshops = view === "all" || view === "eshops";
+  const populatedProducts = showProducts && reviewArticles.length >= 2;
+  const populatedServices = view === "all" && profileReviews.length >= 2;
+  const populatedEshops = showEshops && eshops.length >= 2;
   const heroVisual = await getSectionHeroVisual("section.recenzie");
 
   return (
@@ -276,6 +280,8 @@ export async function ReviewsHub({
           </>
         ) : null}
 
+        {populatedProducts && populatedServices ? <PublicPageAffiliateBanner rotationSlot={3} /> : null}
+
         {showServices ? (
           <section className={styles.section}>
             <PageContainer>
@@ -323,6 +329,8 @@ export async function ReviewsHub({
             </PageContainer>
           </section>
         ) : null}
+
+        {(populatedProducts || populatedServices) && populatedEshops ? <PublicPageAffiliateBanner rotationSlot={4} /> : null}
 
         {showEshops ? (
           <section className={styles.sectionAlt}>

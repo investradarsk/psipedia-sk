@@ -386,6 +386,11 @@ export function DirectoryProfileDetail({
       ) : null,
     },
     {
+      key: "affiliate-after-intro",
+      column: "main" as const,
+      content: <PublicPageAffiliateBanner />,
+    },
+    {
       key: "contact",
       column: "aside" as const,
       content: (
@@ -607,7 +612,6 @@ export function DirectoryProfileDetail({
           }
         />
         <PublicDetailFlow blocks={blocks} className={styles.layout} />
-        <PublicPageAffiliateBanner />
       </PublicFoundation>
     </main>
   );

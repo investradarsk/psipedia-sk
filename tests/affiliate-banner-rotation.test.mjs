@@ -315,7 +315,7 @@ test("public event footer starts at a different artwork than the existing narrow
     assert.notEqual(choices[index].creative.src, choices[(index + 2) % choices.length].creative.src);
   }
   const directory = source("components/directory-profile-detail.tsx");
-  assert.ok(directory.lastIndexOf("<PublicPageAffiliateBanner />") > directory.lastIndexOf("<PublicDetailFlow blocks={blocks}"));
+  assert.match(directory, /key: "affiliate-after-intro",\s*column: "main" as const,\s*content: <PublicPageAffiliateBanner \/>/);
 });
 
 test("global affiliate slots outside main are in distinct named landmarks", () => {
@@ -334,7 +334,7 @@ test("care overview spreads the existing tool banners and keeps urgent guidance 
   const calculator = overview.indexOf("<DogCalculatorsLink section={section}");
   assert.ok(overview.indexOf("<HubCallout sectionSlug={sectionSlug}") < topics);
   assert.ok(topics >= 0 && calendar > topics && next > calendar && calculator > next);
-  assert.match(overview, /stageIndex === 1 && subpageIndex === 0\s*\? <PublicPageAffiliateBanner/);
+  assert.match(overview, /stage.groups.some\(\(\{ related \}\) => related.length > 0\) \? \(\s*<PublicPageAffiliateBanner rotationSlot=\{1 \+ stageIndex \* 3\}/);
   assert.match(source("components/editorial-section.module.css"), /contextual"\]\)\s*\{\s*grid-column: 1 \/ -1;/);
 });
 
