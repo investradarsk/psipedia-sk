@@ -135,3 +135,63 @@
 .footerTools h2 { font-family: var(--ps-font-heading); }
 .trust :global(.eyebrow),
 .footerTools :global(.eyebrow) { color: var(--coral-dark); }
+
+/* Editorial rhythm without changing chronology: one lead followed by three short cards. */
+.magazineList {
+  display: grid;
+  min-width: 0;
+  gap: 12px;
+  margin-top: 16px;
+}
+.magazineList > * {
+  min-width: 0;
+}
+.newsLead {
+  grid-column: 1 / -1;
+}
+.newsLeadCard {
+  overflow: hidden;
+  border: 1px solid var(--ps-border-soft);
+  border-radius: var(--ps-radius-card);
+  background: var(--paper);
+}
+.newsLeadCard :global(.article-card-media) {
+  display: block;
+  height: auto;
+  aspect-ratio: 16 / 9;
+}
+.newsLeadCard :global(.article-card-body) {
+  padding: clamp(16px, 3vw, 32px);
+}
+.newsLeadCard :global(.article-card-title) {
+  font-size: clamp(1.38rem, 3vw, 2rem);
+  line-height: 1.18;
+  overflow-wrap: anywhere;
+}
+.magazineList :global([data-article-variant="row"]) {
+  border: 1px solid var(--ps-border-soft);
+  border-radius: var(--ps-radius-card);
+  background: var(--paper);
+  height: 100%;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+@media (min-width: 850px) {
+  .magazineList {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .newsLeadCard:has(:global(.article-card-media)) {
+    display: grid;
+    grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+    align-items: center;
+  }
+  .newsLeadCard :global(.article-card-media) {
+    align-self: stretch;
+    min-height: 248px;
+    aspect-ratio: auto;
+  }
+  .magazineList :global([data-article-variant="row"]) {
+    grid-template-columns: 72px minmax(0, 1fr);
+    gap: 10px;
+  }
+}

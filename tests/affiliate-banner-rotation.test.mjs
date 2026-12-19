@@ -1,27 +1,30 @@
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { test } from "node:test";
+import { planArticleAffiliateSlots } from "../lib/article-affiliate-slots.ts";
 import {
   AFFILIATE_BANNER_PARTNERS,
   AFFILIATE_BANNER_ORIGINAL_CREATIVES,
   getAvailableAffiliateOriginalBanners,
   getAffiliateBannerCandidates,
   canShowGlobalAffiliateBanner,
+  canShowPublicPageExtraAffiliate,
   nextAffiliateRotation,
+  initialAffiliateBannerIndex,
 } from "../lib/affiliate-banner-rotation.ts";
 
 const source = (file) => readFileSync(new URL(`../${file}`, import.meta.url), "utf8");
 
-test("merchant rotation covers all three approved advertisers without skipping", () => {
-  assert.deepEqual(AFFILIATE_BANNER_PARTNERS.map((partner) => partner.id), ["zoohit", "abc-zoo", "fera"]);
+test("merchant rotation covers all four approved advertisers without skipping", () => {
+  assert.deepEqual(AFFILIATE_BANNER_PARTNERS.map((partner) => partner.id), ["zoohit", "abc-zoo", "fera", "dobra-miska"]);
   let value = null;
   const sequence = [];
-  for (let i = 0; i < 9; i++) {
+  for (let i = 0; i < 12; i++) {
     const rotated = nextAffiliateRotation(value);
     sequence.push(AFFILIATE_BANNER_PARTNERS[rotated.selected].id);
     value = rotated.next;
   }
-  assert.deepEqual(sequence, ["zoohit", "abc-zoo", "fera", "zoohit", "abc-zoo", "fera", "zoohit", "abc-zoo", "fera"]);
+  assert.deepEqual(sequence, Array.from({ length: 3 }, () => ["zoohit", "abc-zoo", "fera", "dobra-miska"]).flat());
 });
 
 test("merchant links use the owner's actual Dognet tracking channel", () => {
@@ -57,6 +60,8 @@ test("ads have fixed mobile/desktop geometry, label and sponsored link", () => {
   const component = source("components/affiliate-rotating-banner.tsx");
   const css = source("components/affiliate-rotating-banner.module.css");
   assert.match(component, /Reklama · affiliate/);
+  assert.doesNotMatch(component, /<aside\b|role="complementary"/);
+  assert.match(component, /aria-label=\{`Reklama \$\{selected\.name\}/);
   assert.match(component, /nofollow sponsored noopener noreferrer/);
   assert.doesNotMatch(component, /sessionStorage|localStorage|setInterval/);
   assert.match(component, /nextAffiliateRotation/);
@@ -76,27 +81,14 @@ test("only original Dognet images appear in compatible placements", () => {
   const mobile = getAvailableAffiliateOriginalBanners("mobile");
   const sidebar = getAvailableAffiliateOriginalBanners("sidebar");
 
-  assert.deepEqual(horizontal.map((item) => item.id), ["zoohit"]);
-  assert.deepEqual(mobile.map((item) => item.id), ["abc-zoo"]);
-  assert.deepEqual(sidebar.map((item) => item.id), ["abc-zoo", "abc-zoo"]);
+  assert.deepEqual(horizontal.map((item) => item.id), ["zoohit", "fera", "dobra-miska", "zoohit", "fera", "dobra-miska", "zoohit", "fera"]);
+  assert.deepEqual(mobile.map((item) => item.id), ["zoohit", "abc-zoo", "fera", "dobra-miska", "fera"]);
+  assert.deepEqual(sidebar.map((item) => item.id), ["zoohit", "abc-zoo", "fera", "dobra-miska", "zoohit", "abc-zoo", "fera", "zoohit"]);
   assert.ok(horizontal.every(({ creative }) => creative.width > creative.height));
   assert.ok(mobile.every(({ creative }) => creative.width === creative.height));
-  assert.ok(sidebar.every(({ creative }) => creative.width <= creative.height && creative.height <= creative.width * 1.5));
-  assert.equal(AFFILIATE_BANNER_ORIGINAL_CREATIVES.fera, undefined);
-
-  assert.deepEqual(
-    [...mobile, ...sidebar.filter((item) => item.id === "abc-zoo" && item.creative.height > item.creative.width)].map((item) => item.creative),
-    [
-      {
-        src: "https://api.app.dognet.com/files/t/a4f/a4f633806f17fbe0b73988aa2f02eadd1eef84f1.png",
-        width: 1080, height: 1080,
-      },
-      {
-        src: "https://api.app.dognet.com/files/t/00f/00fd437025798c026a889b20e1f19ec0f6bf45f8.png",
-        width: 1080, height: 1350,
-      },
-    ],
-  );
+  assert.ok(sidebar.every(({ creative }) => creative.width <= creative.height * 1.25 && creative.height <= creative.width * 1.5));
+  assert.equal(new Set([...horizontal, ...mobile, ...sidebar].map(({ creative }) => creative.src)).size, 16);
+  assert.ok(sidebar.some(({ creative }) => creative.width === 1080 && creative.height === 1350));
 
   for (const item of [...horizontal, ...mobile, ...sidebar]) {
     const url = new URL(item.creative.src);
@@ -127,7 +119,7 @@ test("mobile uses square originals and sidebar uses compact portrait or square o
   assert.doesNotMatch(component, /styles\.message|styles\.shop|styles\.title|styles\.description|styles\.cta/);
 });
 
-test("single-column article shows one compatible banner after introduction, not at footer", () => {
+test("single-column article retains its baseline banner after the introduction, not at the footer", () => {
   const article = source("components/article-detail.tsx");
   const articleCSS = source("components/article-detail.module.css");
   const footerCSS = source("components/sitewide-affiliate-banner.module.css");
@@ -166,10 +158,10 @@ test("an unavailable external artwork never leaves a blank affiliate label", () 
   assert.doesNotMatch(component, /styles\.placeholder/);
 });
 
-test("sitewide fallback reuses the existing component and yields to contextual ads", () => {
+test("sitewide fallback uses a separate rotation offset and yields to contextual article ads", () => {
   const sitewide = source("components/sitewide-affiliate-banner.tsx");
   const css = source("components/sitewide-affiliate-banner.module.css");
-  assert.match(sitewide, /<AffiliateRotatingBanner placement="horizontal" sitewide\s*\/>/);
+  assert.match(sitewide, /<AffiliateRotatingBanner placement="horizontal" sitewide rotationSlot=\{extraAllowed \? 2 : 0\}\s*\/>/);
   assert.match(sitewide, /canShowGlobalAffiliateBanner\(pathname\)/);
   assert.match(css, /\[data-affiliate-rotating-banner="sidebar"\]/);
   assert.match(css, /:not\(\[data-sitewide-affiliate-banner\] \*\)/);
@@ -232,4 +224,173 @@ test("sidebar ads follow existing panel content; no external advertising rail", 
   assert.match(css, /\.sidebar\s*\{\s*--affiliate-max-creative-height: 320px/);
   assert.match(source("components/events-page.tsx"), /data-affiliate-stacked-fallback>\s*<AffiliateRotatingBanner placement="horizontal"\s*\/>/);
   assert.doesNotMatch(source("components/affiliate-rotating-banner.tsx"), /Math\.random/);
+});
+
+
+test("fresh page loads are spread across days without persistent state", () => {
+  const count = getAvailableAffiliateOriginalBanners("horizontal").length;
+  const overDays = Array.from({ length: count }, (_, day) => initialAffiliateBannerIndex("/clanky", count, 21000 + day));
+  assert.equal(new Set(overDays).size, count);
+  const routes = ["/clanky", "/plemena", "/recenzie", "/podujatia", "/steniatka"];
+  assert.ok(new Set(routes.map((path) => initialAffiliateBannerIndex(path, count, 21000))).size > 1);
+  assert.equal(initialAffiliateBannerIndex("/clanky", 0, 21000), 0);
+  assert.ok(initialAffiliateBannerIndex("/clanky", count, -1) >= 0);
+  assert.match(source("components/affiliate-rotating-banner.tsx"), /initialAffiliateBannerIndex\(pathname, banners\.length/);
+});
+
+function prose(id, words) {
+  return { id, type: "text", content: Array(words).fill("slovo").join(" ") };
+}
+
+test("article affiliate slots scale to four total, with at least 300 words per stretch", () => {
+  const segments = Array.from({ length: 10 }, (_, i) => prose(String(i), 300));
+  assert.deepEqual(planArticleAffiliateSlots([]), []);
+  assert.deepEqual(planArticleAffiliateSlots([segments[0], prose("short", 299)]), []);
+  assert.deepEqual(planArticleAffiliateSlots(segments.slice(0, 2)), [{ blockIndex: 0, paragraphIndex: 0 }]);
+  assert.equal(planArticleAffiliateSlots(segments.slice(0, 3)).length, 2);
+  assert.deepEqual(planArticleAffiliateSlots(segments), [0, 1, 2].map(blockIndex => ({ blockIndex, paragraphIndex: 0 })));
+});
+
+test("article affiliate slots work inside a single formatted text document but not inside a paragraph", () => {
+  const paragraph = () => ({ type: "paragraph", content: [{ type: "text", text: "slovo ".repeat(310).trim(), marks: [{ type: "bold" }] }] });
+  const doc = { version: 2, type: "doc", content: [paragraph(), paragraph(), paragraph(), paragraph()] };
+  assert.deepEqual(planArticleAffiliateSlots([{ ...prose("formatted", 1), richText: doc }]), [0, 1, 2].map(paragraphIndex => ({ blockIndex: 0, paragraphIndex })));
+  assert.deepEqual(planArticleAffiliateSlots([prose("single-paragraph", 2400)]), []);
+});
+
+test("article affiliate slots avoid existing cards and media and do not count source or quote copy", () => {
+  const h2 = { id: "h", type: "h2", text: "Ďalšia časť" };
+  const promo = { id: "promo", type: "psipedia-promo", promoKey: "key", variant: "banner" };
+  const quote = { id: "q", type: "quote", content: "slovo ".repeat(2000) };
+  assert.deepEqual(planArticleAffiliateSlots([prose("lead", 300), promo, prose("bridge", 25), h2, prose("body", 300), quote]), []);
+  assert.deepEqual(planArticleAffiliateSlots([prose("lead", 300), h2, prose("body", 300)]), [{ blockIndex: 0, paragraphIndex: 0 }]);
+  assert.deepEqual(planArticleAffiliateSlots([prose("lead", 300), h2, { id: "photo", type: "image" }, prose("body", 300)]), []);
+  assert.deepEqual(planArticleAffiliateSlots([prose("lead", 300), quote]), []);
+});
+
+test("article affiliate extras only render in public body, without empty gaps", () => {
+  const detail = source("components/article-detail.tsx");
+  const blocks = source("components/article-blocks.tsx");
+  const styles = source("components/article-inline-affiliate.module.css");
+  assert.match(detail, /<ArticleBlocks blocks=\{contentBlocks\}[^>]*\bwithAffiliateSlots\s*\/>/);
+  assert.doesNotMatch(detail, /<ArticleBlocks blocks=\{\[\.\.\.manualBlocks, \.\.\.sourceBlocks\]\}[^>]*withAffiliateSlots/);
+  assert.match(blocks, /withAffiliateSlots && !preview/);
+  assert.match(blocks, /<AffiliateRotatingBanner placement="horizontal" compact rotationSlot=\{index \+ 1\}/);
+  assert.match(styles, /\.inArticleAffiliate\s*\{\s*display: none;/);
+  assert.match(styles, /\.inArticleAffiliate:has\(:global\(\[data-affiliate-rotating-banner\]\)\)\s*\{\s*display: block;/);
+});
+
+test("public affiliate extras cover home, listings and profile categories but not private or form workflows", () => {
+  for (const path of ["/", "/clanky", "/novinky", "/plemena", "/plemena/nemecky-ovciak", "/adresar/veterinari/ambulancia", "/podujatia/skuska", "/pomoc-psom", "/adopcia/meno", "/strateni-a-najdeni/meno", "/organizacie/utulok", "/recenzie/eshopy/obchod", "/mapa"]) {
+    assert.equal(canShowPublicPageExtraAffiliate(path), true, path);
+  }
+  for (const path of [null, "/admin/clanky", "/api/cron", "/autorizacia/ref", "/partner", "/partner/prihlasenie", "/registracia", "/kontakt", "/podujatia/pridat", "/adresar/pridat-profil", "/pomoc-psom/nahlasit", "/pomoc-psom/nahlasit-psa-v-nudzi", "/adresar/veterinari/ambulancia/upravit", "/novinky/poslat-tip", "/recenzie/eshopy/obchod/hodnotit", "/recenzia/napisat", "/overenie-profilu/test", "/odhlasenie-osloveni/test", "/opravy-a-podnety", "/404", "/offline"]) {
+    assert.equal(canShowPublicPageExtraAffiliate(path), false, String(path));
+  }
+});
+
+test("public affiliate extras use a universal fallback, not two ads after the hero", () => {
+  const layout = source("app/layout.tsx");
+  const extra = source("components/public-page-affiliate-banner.tsx");
+  const styles = source("components/public-page-affiliate-banner.module.css");
+  const footer = source("components/sitewide-affiliate-banner.module.css");
+  assert.match(layout, /<SiteHeader[^>]*>\s*<PublicPageAffiliateBanner fallback\s*\/>\s*\{children\}\s*<SitewideAffiliateBanner\s*\/>/);
+  assert.match(extra, /!canShowPublicPageExtraAffiliate\(pathname\)/);
+  assert.match(extra, /fallback && \(pathname === "\/plemena"/);
+  assert.match(styles, /body:has\(\[data-article-layout\]\)/);
+  assert.match(styles, /body:has\(\[data-public-content-affiliate="contextual"\]\)/);
+  assert.match(styles, /body:has\(\[data-affiliate-stacked-fallback\]\)/);
+  assert.match(styles, /--affiliate-max-creative-height: 120px/);
+  assert.match(footer, /\.wrapper:not\(\[data-affiliate-content-footer\]\)/);
+  for (const path of ["components/directory-profile-detail.tsx", "components/event-detail.tsx", "components/organization-profile-detail.tsx", "components/public-visual-system/public-help-profile-detail-layout.tsx", "app/recenzie/eshopy/[slug]/page.tsx", "app/page.tsx", "components/news-hub.tsx"]) {
+    assert.match(source(path), /<PublicPageAffiliateBanner\s*\/>/, path);
+  }
+});
+
+test("public event footer starts at a different artwork than the existing narrow stacked banner", () => {
+  const page = "/podujatia";
+  for (const format of ["mobile", "horizontal"]) {
+    const choices = getAvailableAffiliateOriginalBanners(format);
+    const index = initialAffiliateBannerIndex(page, choices.length, 21000);
+    assert.notEqual(choices[index].creative.src, choices[(index + 2) % choices.length].creative.src);
+  }
+  const directory = source("components/directory-profile-detail.tsx");
+  assert.ok(directory.lastIndexOf("<PublicPageAffiliateBanner />") > directory.lastIndexOf("<PublicDetailFlow blocks={blocks}"));
+});
+
+test("global affiliate slots outside main are in distinct named landmarks", () => {
+  const footer = source("components/sitewide-affiliate-banner.tsx");
+  const extra = source("components/public-page-affiliate-banner.tsx");
+  assert.match(footer, /<aside aria-label="Reklama v pätičke"/);
+  assert.match(extra, /const Wrapper = fallback \? "aside" : "div"/);
+  assert.match(extra, /<Wrapper\s+aria-label=\{fallback \? "Reklama pred hlavným obsahom" : undefined\}/);
+});
+
+test("care overview spreads the existing tool banners and keeps urgent guidance near the start", () => {
+  const overview = source("components/editorial-section.tsx").split("export async function EditorialSectionTopic")[0];
+  const topics = overview.indexOf("data-section-topic-groups");
+  const calendar = overview.indexOf("<DogHealthCalendarLink section={section}");
+  const next = overview.indexOf("<section className={styles.nextSection}");
+  const calculator = overview.indexOf("<DogCalculatorsLink section={section}");
+  assert.ok(overview.indexOf("<HubCallout sectionSlug={sectionSlug}") < topics);
+  assert.ok(topics >= 0 && calendar > topics && next > calendar && calculator > next);
+  assert.match(overview, /stageIndex === 1 && subpageIndex === 0\s*\? <PublicPageAffiliateBanner/);
+  assert.match(source("components/editorial-section.module.css"), /contextual"\]\)\s*\{\s*grid-column: 1 \/ -1;/);
+});
+
+test("care tools keep their navigation and banners without empty article category cards", () => {
+  const overview = source("components/editorial-section.tsx").split("export async function EditorialSectionTopic")[0];
+  assert.match(overview, /sectionSlug === "starostlivost" && \["zdravotny-kalendar", "kalkulacky"\]\.includes\(subpage\.slug\)/);
+  assert.match(overview, /slugs: \["zdravie", "vyziva", "srst-a-hygiena"\]/);
+  assert.match(overview, /visibleAreaSlugs = new Set\(subpages\.map/);
+  assert.match(overview, /!visibleAreaSlugs\.has\(articleArea/);
+  assert.match(overview, /<PortalSectionTabs section=\{section\}/);
+  assert.match(overview, /<DogHealthCalendarLink section=\{section\}/);
+  assert.match(overview, /<DogCalculatorsLink section=\{section\}/);
+});
+
+test("care recommendations show every service in a responsive grid without carousel controls", () => {
+  const overview = source("components/editorial-section.tsx").split("export async function EditorialSectionTopic")[0];
+  const styles = source("components/editorial-section.module.css");
+  assert.match(overview, /hasScrollableServices = sectionSlug !== "starostlivost" && nextCards\.length > 3/);
+  assert.match(overview, /className=\{styles\.careServiceIcon\}/);
+  assert.match(styles, /\.careServices \.nextCarousel \{\s*display: grid;\s*grid-template-columns: repeat\(4, minmax\(0, 1fr\)\)/);
+  assert.match(styles, /@media \(max-width: 450px\)\s*\{\s*\.careServices \.nextCarousel \{ grid-template-columns: minmax\(0, 1fr\)/);
+});
+test("only the top puppy chooser becomes the compact banner variant", () => {
+  const component = source("components/editorial-section.tsx");
+  assert.match(component, /size=\{sectionSlug === "steniatka" && !subpage \? "small" : subpage \? "medium" : "large"\}/);
+  assert.match(component, /Ešte sa rozhodujem/);
+  assert.match(component, /Šteniatko je doma/);
+});
+
+test("public news archive keeps chronology while alternating a lead and smaller rows", () => {
+  const news = source("components/news-hub.tsx");
+  const styles = source("components/news-hub.module.css");
+  assert.match(news, /NEWS_BLOCK_SIZE = 4/);
+  assert.match(news, /position % NEWS_BLOCK_SIZE === 0/);
+  assert.match(news, /newsArticles.slice\(0, NEWS_BLOCK_SIZE\)/);
+  assert.match(news, /renderNewsRows\(laterRows, NEWS_BLOCK_SIZE\)/);
+  assert.match(news, /imagePriority=\{position === 0\}/);
+  assert.match(styles, /\.newsLead\s*\{\s*grid-column: 1 \/ -1;/);
+});
+test("provider banner and directory results keep a responsive visual gap", () => {
+  const directory = source("components/directory-page.tsx");
+  const css = source("components/directory-public.module.css");
+  assert.match(directory, /<div data-directory-provider-cta>/);
+  assert.match(css, /\.resultsShell :global\(\[data-directory-provider-cta\]\)\s*\{\s*margin-block-end: clamp\(20px, 2\.4vw, 32px\)/);
+});
+
+test("related articles precede reviews on public directory, organization and e-shop profiles", () => {
+  for (const [file, reviews] of [
+    ["components/directory-profile-detail.tsx", 'key: "reviews"'],
+    ["components/organization-profile-detail.tsx", "<ProfileReviewSection"],
+    ["app/recenzie/eshopy/[slug]/page.tsx", "{shop.averages ? ("],
+  ]) {
+    const profile = source(file);
+    const articles = profile.indexOf("<ProfileArticlesBanner articles={articleLinks} contained />");
+    assert.ok(articles >= 0 && profile.indexOf(reviews) > articles, file);
+    assert.equal((profile.match(/<ProfileArticlesBanner\b/g) ?? []).length, 1, file);
+  }
+  assert.match(source("components/directory-profile-detail.tsx"), /content: articleLinks.length \? <ProfileArticlesBanner/);
 });

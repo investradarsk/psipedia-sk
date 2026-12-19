@@ -1,0 +1,10 @@
+/* Only occupied public article slots add visual space. */
+.inArticleAffiliate {
+  display: none;
+}
+
+.inArticleAffiliate:has(:global([data-affiliate-rotating-banner])) {
+  display: block;
+  margin-block: 24px;
+  min-width: 0;
+}

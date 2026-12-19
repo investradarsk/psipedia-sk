@@ -9,11 +9,14 @@ import { articleBlockLabels } from "@/lib/article-blocks";
 import navStyles from "@/components/admin-article-preview-nav.module.css";
 import { EditorialRichText, renderInline, editorialParagraphCss } from "@/components/editorial-rich-text";
 import { ArticlePromo } from "@/components/article-promo";
+import { AffiliateRotatingBanner } from "@/components/affiliate-rotating-banner";
+import { planArticleAffiliateSlots } from "@/lib/article-affiliate-slots";
 import { articlePromoBlockAnchor } from "@/lib/visual-library-anchors";
 import { articleBlockHeadings, cleanBulletListItems, cleanNumberedListItems, type ArticleBlock } from "@/lib/article-blocks";
 import { legacyRichTextToDocument } from "@/lib/editorial-content";
 import { normalizeEditorialExternalVideo } from "@/lib/editorial-video";
 import videoStyles from "./article-video-embed.module.css";
+import affiliateStyles from "./article-inline-affiliate.module.css";
 
 function safeHref(value: string, allowInternal = false) {
   if (allowInternal && value.startsWith("/")) return value;
@@ -131,6 +134,7 @@ export function ArticleBlocks({
   groupedPhotos = false,
   relatedImages = {},
   profileCards = {},
+  withAffiliateSlots = false,
 }: {
   blocks: ArticleBlock[];
   preview?: boolean;
@@ -140,6 +144,7 @@ export function ArticleBlocks({
   groupedPhotos?: boolean;
   relatedImages?: Record<string, string>;
   profileCards?: ArticleProfileCards;
+  withAffiliateSlots?: boolean;
 }) {
   const headingIds = new Map(
     articleBlockHeadings(blocks).map((heading) => [heading.blockId, heading.id]),
@@ -149,9 +154,21 @@ export function ArticleBlocks({
       block.type === "source" && Boolean(block.label && (safeHref(block.url) || block.note)),
   );
   const firstSourceId = sources[0]?.id;
+  const affiliateSlots = new Map<number, Map<number, ReactNode>>();
+  if (withAffiliateSlots && !preview) {
+    planArticleAffiliateSlots(blocks).forEach(({ blockIndex, paragraphIndex }, index) => {
+      const positions = affiliateSlots.get(blockIndex) ?? new Map<number, ReactNode>();
+      positions.set(paragraphIndex, (
+        <div className={affiliateStyles.inArticleAffiliate} data-article-inline-affiliate={index + 1}>
+          <AffiliateRotatingBanner placement="horizontal" compact rotationSlot={index + 1} />
+        </div>
+      ));
+      affiliateSlots.set(blockIndex, positions);
+    });
+  }
   return (
     <div className={preview ? "article-blocks article-blocks--preview" : "article-blocks"}>
-      {blocks.map((block) => {
+      {blocks.map((block, blockIndex) => {
         const renderBlock = (): ReactNode => {
           if (block.type === "text")
             return block.content ? (
@@ -160,6 +177,7 @@ export function ArticleBlocks({
                 document={block.richText ?? legacyRichTextToDocument(block.content)}
                 key={block.id}
                 keyPrefix={block.id}
+                afterParagraph={affiliateSlots.get(blockIndex)}
               />
             ) : null;
           if (block.type === "h2" || block.type === "h3") {

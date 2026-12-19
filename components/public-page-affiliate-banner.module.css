@@ -1,0 +1,28 @@
+.fallback,
+.contextual {
+  display: none;
+  min-width: 0;
+}
+
+.fallback:has(:global([data-affiliate-rotating-banner])),
+.contextual:has(:global([data-affiliate-rotating-banner])) {
+  display: block;
+}
+
+.fallback :global([data-affiliate-rotating-banner="horizontal"]) {
+  margin-block: 12px 16px;
+}
+
+@media (max-width: 767px) {
+  .fallback :global([data-affiliate-rotating-banner="horizontal"]) {
+    --affiliate-max-creative-height: 120px;
+    width: min(calc(100% - 28px), 120px);
+  }
+}
+
+/* Articles manage their own density; avoid a second ad just above a contextual placement. */
+:global(body:has([data-article-layout])) .fallback,
+:global(body:has([data-public-content-affiliate="contextual"])) .fallback,
+:global(body:has([data-affiliate-stacked-fallback])) .fallback {
+  display: none;
+}

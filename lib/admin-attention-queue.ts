@@ -1,7 +1,7 @@
 import { ADOPTION_NOINDEX_STALE_DAYS, ADOPTION_STALE_DAYS } from "./adoption.ts";
 import {partnerAttentionHref,partnerAttentionKey} from "./partner-attention.ts";
 
-export const ADMIN_ATTENTION_QUERY_COUNT = 14; // Legacy automation tasks are owned by newer workflows.
+export const ADMIN_ATTENTION_QUERY_COUNT = 15; // Legacy automation tasks are owned by newer workflows.
 
 export const adminAttentionSourceTypes = [
   "MODERATION_SUBMISSION",
@@ -9,6 +9,7 @@ export const adminAttentionSourceTypes = [
   "NEWS_TIP",
   "DIRECTORY_INQUIRY",
   "ARTICLE_FEEDBACK",
+  "ARTICLE_AUTHORIZATION",
   "ADOPTION_STALE",
   "HELP_SOURCE_REVIEW",
   "AUTOMATION_ACTION",
@@ -75,6 +76,7 @@ export const adminAttentionSourceLabels: Record<AdminAttentionSourceType, string
   NEWS_TIP: "Tipy pre redakciu",
   DIRECTORY_INQUIRY: "Dopyty",
   ARTICLE_FEEDBACK: "Hodnotenia článkov",
+  ARTICLE_AUTHORIZATION: "Autorizácie článkov",
   ADOPTION_STALE: "Adopcie",
   HELP_SOURCE_REVIEW: "Overovanie zdrojov",
   AUTOMATION_ACTION: "Automatizácie",
@@ -341,6 +343,37 @@ function articleFeedbackAttentionState(status: string): AdminAttentionState {
   if (status === "reviewing") return "IN_PROGRESS";
   if (status === "resolved") return "RESOLVED";
   return "DISMISSED";
+}
+
+export type ArticleAuthorizationAttentionRow = {
+  id: number;
+  articleId: number;
+  articleTitle: string;
+  status: "approved" | "changes_requested";
+  respondedAt: string;
+};
+
+export function mapArticleAuthorizationAttention(
+  row: ArticleAuthorizationAttentionRow, now = new Date(),
+): AdminAttentionItem {
+  const approved = row.status === "approved";
+  return {
+    key: `article-authorization:${row.id}`,
+    sourceType: "ARTICLE_AUTHORIZATION",
+    sourceId: String(row.id),
+    title: `${approved ? "Článok schválený" : "Pripomienky k autorizácii"}: ${row.articleTitle}`,
+    reason: approved
+      ? "Respondent schválil odoslanú verziu článku; článok sa tým nezverejnil."
+      : "Respondent poslal pripomienky k odoslanej verzii článku.",
+    priority: "MEDIUM",
+    status: approved ? "Schválené" : "Pripomienky",
+    attentionState: "NEW",
+    createdAt: row.respondedAt,
+    relevantAt: row.respondedAt,
+    ageDays: ageDays(row.respondedAt, now),
+    targetHref: `/admin/clanky/${row.articleId}#autorizacia-clanku`,
+    actionLabel: "Otvoriť autorizáciu",
+  };
 }
 
 export type ArticleFeedbackAttentionRow = {

@@ -86,15 +86,21 @@ async function fixture(t) {
           return { results: prepared.all() };
         },
         bind(...args) {
+          // D1 accepts positional values for ?1/?2. Node 22's SQLite API
+          // treats these same numbered placeholders as named parameters.
+          const numbered = [...sql.matchAll(/\?(\d+)/g)];
+          const bindings = numbered.length
+            ? [Object.fromEntries(numbered.map(([name, index]) => [name, args[Number(index) - 1]]))]
+            : args;
           return {
             async run() {
-              return { meta: { changes: Number(prepared.run(...args).changes) } };
+              return { meta: { changes: Number(prepared.run(...bindings).changes) } };
             },
             async all() {
-              return { results: prepared.all(...args) };
+              return { results: prepared.all(...bindings) };
             },
             async first() {
-              return prepared.get(...args) ?? null;
+              return prepared.get(...bindings) ?? null;
             },
           };
         },

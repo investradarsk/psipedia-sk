@@ -1,3 +1,4 @@
+import { PublicPageAffiliateBanner } from "@/components/public-page-affiliate-banner";
 import { observePendingRead, settleOptionalRead } from "@/lib/optional-read-recovery";
 import { retryTransientPublicRead } from "@/lib/public-read-retry";
 import { breedProfileHref } from "@/lib/breed-canonical";
@@ -427,6 +428,8 @@ async function HomeBelowHero({
           </HomeMagazineSidebar>
         }
       />
+
+      {(articleSelection.bySection.novinky.length + articleSelection.bySection.recenzie.length + articleSelection.bySection.clanky.length >= 5) ? <PublicPageAffiliateBanner /> : null}
 
       {([
         { key: "novinky", eyebrow: "Čo sa deje", title: "Novinky zo sveta psov", description: "Výskum, súťaže a príbehy z domova aj zo sveta.", actionLabel: "Viac noviniek" },

@@ -13,6 +13,8 @@ import {uploadAdminImage} from "@/lib/admin-image-upload";
 import {uploadFacebookVideo} from "@/lib/admin-video-upload";
 import {isFacebookVideoKey} from "@/lib/facebook-video";
 import {AdminFacebookGraphicEditor} from "@/components/admin-facebook-graphic-editor";
+import { AdminFacebookArticleHashtags } from "@/components/admin-facebook-article-hashtags";
+import { appendFacebookArticleHashtags, type FacebookHashtagArticle } from "@/lib/facebook-article-hashtags";
 import { AdminFacebookWeeklyPlanner } from "@/components/admin-facebook-weekly-planner";
 import {AdminActionButton,AdminModalDialog} from "@/components/admin-interaction-system";
 import {AdminInlineRowActions,AdminInlineCellInput} from "@/components/admin-inline-edit-controls";
@@ -87,6 +89,7 @@ export function AdminFacebookImages({initial,initialMonth}:{initial:Data;initial
   const[pickerMarkingAvailable,setPickerMarkingAvailable]=useState(true);
   const[pickerMarkerBusy,setPickerMarkerBusy]=useState<number|null>(null);
   const[selectionBusy,setSelectionBusy]=useState(false);
+  const[hashtagArticle,setHashtagArticle]=useState<(FacebookHashtagArticle&{id:number})|null>(null);
   const[selectedContentUrl,setSelectedContentUrl]=useState("");
   const[selectedProfile,setSelectedProfile]=useState<{id:number;group:string;categorySlug:string;category:string;imageUrl:string}|null>(null);
   const[inlineDraft,setInlineDraft]=useState<{id:string;version:number;key:string;title:string;caption:string}|null>(null);
@@ -170,7 +173,7 @@ export function AdminFacebookImages({initial,initialMonth}:{initial:Data;initial
         body:JSON.stringify(pickerKind==="article"?{articleId:item.id}:{profileId:item.id,group:pickerGroup,category:pickerCategory}),
       });
       const result=await response.json() as {
-        article?:{id:number;title:string;url:string};
+        article?:{id:number;title:string;url:string;excerpt?:string;category?:string};
         profile?:{id:number;title:string;url:string};
         image?:{imageUrl:string;imageKey:string};imageWarning?:string;
         error?:string;
@@ -241,6 +244,7 @@ export function AdminFacebookImages({initial,initialMonth}:{initial:Data;initial
           galleryKeys:[],imageUrl:selectedImage?.imageUrl||"",imageKey:selectedImage?.imageKey||""};
       });
       setSelectedContentUrl(selected.url);
+      setHashtagArticle(result.article??null);
       const shortCategoryNames:Record<string,string>={
         veterinari:"Veterinár",treneri:"Tréner / psia škola",
         "kynologicke-kluby":"Kynologický klub","chovatelske-kluby":"Chovateľský klub",
@@ -444,7 +448,7 @@ export function AdminFacebookImages({initial,initialMonth}:{initial:Data;initial
   function edit(post:FacebookImagePost|null,date="",time="09:00"){
     if(post?.articleId){window.location.assign(`/admin/clanky/${post.articleId}`);return;}
     origin.current=document.activeElement as HTMLElement;setEditorError("");setNotice("");setGraphicOpen(false);openRequest.current?.abort();
-    setPickerKind("none");setPickerQuery("");setPickerPage(1);setPickerCategory("");setPickerError("");setSelectedContentUrl("");setSelectedProfile(null);
+    setPickerKind("none");setPickerQuery("");setPickerPage(1);setPickerCategory("");setPickerError("");setSelectedContentUrl("");setSelectedProfile(null);setHashtagArticle(null);
     if(!post){const next=blank(date,time);setForm(next);setBaseline(JSON.stringify(next));setEditor({post:null});return;}
     const abort=new AbortController();openRequest.current=abort;setOpening(true);
     fetch(`/api/admin/facebook-images/${post.id}`,{signal:abort.signal,cache:"no-store"}).then(async r=>{const body=await r.json() as {post:FacebookImagePost;error?:string};if(!r.ok)throw new Error(body.error||"Načítanie zlyhalo.");if(abort.signal.aborted)return;const next=formFor(body.post);setForm(next);setBaseline(JSON.stringify(next));setEditor({post:body.post});}).catch(e=>{if(!abort.signal.aborted)setError(e.message);}).finally(()=>{if(!abort.signal.aborted)setOpening(false);});
@@ -497,7 +501,7 @@ export function AdminFacebookImages({initial,initialMonth}:{initial:Data;initial
       }else{
         const initialForm=blank();
         origin.current=document.activeElement as HTMLElement;
-        setPickerKind("none");setPickerQuery("");setPickerPage(1);setPickerCategory("");setPickerError("");setSelectedContentUrl("");setSelectedProfile(null);
+        setPickerKind("none");setPickerQuery("");setPickerPage(1);setPickerCategory("");setPickerError("");setSelectedContentUrl("");setSelectedProfile(null);setHashtagArticle(null);
         setBaseline(JSON.stringify(initialForm));
         setForm(withPhotoKeys(initialForm,keys));
         setEditor({post:null});
@@ -859,6 +863,8 @@ export function AdminFacebookImages({initial,initialMonth}:{initial:Data;initial
           </section>}
           {form.imageUrl&&(!galleryAllowed||editingVideo)&&(editingVideo?<video className={styles.preview} src={form.imageUrl} controls playsInline preload="metadata" aria-label="Náhľad Facebook videa"/>:<img className={styles.preview} src={form.imageUrl} alt="Náhľad Facebook obrázka" decoding="async"/>)}
           <label htmlFor="facebook-caption">Popis na Facebook</label><textarea id="facebook-caption" rows={6} maxLength={15000} value={form.caption} onChange={e=>setForm({...form,caption:e.target.value})}/>
+          {hashtagArticle&&<AdminFacebookArticleHashtags key={hashtagArticle.id} article={hashtagArticle} caption={form.caption}
+            onInsert={tags=>setForm(old=>({...old,caption:appendFacebookArticleHashtags(old.caption,tags)}))}/>}
           <div className={styles.dateFields}><label>Dátum<input type="date" value={form.date} onChange={e=>setForm({...form,date:e.target.value,time:e.target.value?(form.time||"09:00"):"",repeatedHour:""})}/></label><label>Čas (Bratislava)<input type="time" value={form.time} onChange={e=>setForm({...form,time:e.target.value,repeatedHour:""})}/></label></div>
           <label>Ak sa hodina pri zmene zimného času opakuje<select value={form.repeatedHour} onChange={e=>setForm({...form,repeatedHour:e.target.value})}><option value="">Vybrať pri opakovanej hodine</option><option value="earlier">Prvý výskyt (letný čas)</option><option value="later">Druhý výskyt (zimný čas)</option></select></label>
           <p>Stav: {editor.post?labels[editor.post.status]:"Koncept"}. Uloženie naplánovania samo o sebe okamžite nepublikuje príspevok.</p>

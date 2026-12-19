@@ -44,10 +44,12 @@ export function EditorialRichText({
   document,
   className,
   keyPrefix = "editorial-rich-text",
+  afterParagraph,
 }: {
   document: EditorialRichTextDocument | null | undefined;
   className?: string;
   keyPrefix?: string;
+  afterParagraph?: ReadonlyMap<number, ReactNode>;
 }) {
   // Strip stored list markers at render time: legacy articles can carry
   // "- " / "1. " prefixes inside rich-text list items, and the browser
@@ -62,7 +64,11 @@ export function EditorialRichText({
     <div className={className}>
       {normalized.content.map((block, index) => {
         const key = `${keyPrefix}-${index}`;
-        if (block.type === "paragraph") return <p key={key} style={editorialParagraphCss(block)}>{renderInline(block.content, key)}</p>;
+        if (block.type === "paragraph") {
+          const paragraph = <p key={key} style={editorialParagraphCss(block)}>{renderInline(block.content, key)}</p>;
+          const addition = afterParagraph?.get(index);
+          return addition ? <Fragment key={key}>{paragraph}{addition}</Fragment> : paragraph;
+        }
         if (block.type === "heading") {
           const Heading = block.level === 4 ? "h4" : block.level === 3 ? "h3" : "h2";
           return <Heading key={key} style={editorialParagraphCss(block)}>{renderInline(block.content, key)}</Heading>;
