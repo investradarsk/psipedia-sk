@@ -1,3 +1,4 @@
+import { PublicPageAffiliateBanner } from "@/components/public-page-affiliate-banner";
 import { settleOptionalRead } from "@/lib/optional-read-recovery";
 import { retryTransientPublicRead } from "@/lib/public-read-retry";
 import { PublicFilterLayout, PublicFilterPanel } from "@/components/public-filters";
@@ -194,6 +195,10 @@ export async function DirectoryPage({
             }
           />
         </UnifiedSectionHeroShell>
+
+        {isOverview && categoryPreviews && directoryCategories.some((category) => categoryPreviews[category.slug]?.length) ? (
+          <PublicPageAffiliateBanner />
+        ) : null}
 
         <section className={styles.resultsSection} aria-label="Adresár služieb pre psov">
           <PublicContentShell variant="listing" className={styles.resultsShell}>

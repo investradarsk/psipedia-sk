@@ -1,3 +1,4 @@
+import { PublicPageAffiliateBanner } from "@/components/public-page-affiliate-banner";
 import type { ReactElement } from "react";
 import { CalendarDays, Flag, BookOpen, Dumbbell, UsersRound, LayoutGrid } from "lucide-react";
 import type { EventListingFilters } from "@/lib/event-listing";
@@ -202,6 +203,8 @@ export async function EventsPage({
             />
           </UnifiedSectionHeroShell>
         </div>
+
+        {isMainListing && events.length > 0 ? <PublicPageAffiliateBanner /> : null}
 
         <section className={styles.calendarSection} aria-label="Kalendár podujatí">
           <PublicContentShell variant="listing">
