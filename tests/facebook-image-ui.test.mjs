@@ -69,7 +69,30 @@ async function verifyArticlePicker(page, dialog, width, dir) {
  await expect(picker.getByLabel('Zverejnené od')).toHaveCount(0);
  await expect(picker.getByRole('link',{name:/Súkromný koncept/})).toHaveAttribute('href','/admin/clanky/103?facebookDraft=1#article-publish');
  await expect(picker.getByRole('button',{name:/Súkromný koncept/})).toHaveCount(0);
- await articlesTab.click();
+ await picker.getByLabel('Stav článku').selectOption('published');
+ await expect(choice).toBeVisible();
+ await page.route('**/api/admin/facebook-images/article-picker',route=>{
+  assert.equal(route.request().method(),'POST');
+  assert.deepEqual(route.request().postDataJSON(),{articleId:101});
+  return route.fulfill({json:{article:{id:101,title:'Postroj alebo obojok pre psa',excerpt:'Výbava na prechádzky a výcvik.',category:'Výbava',url:'https://psipedia.sk/clanky/test-101'}}});
+ });
+ const caption=dialog.getByLabel('Popis na Facebook',{exact:true});
+ await caption.fill('Môj vlastný popis.');
+ await choice.click();
+ const untouched='Môj vlastný popis.\n\nCelý článok: https://psipedia.sk/clanky/test-101';
+ await expect(caption).toHaveValue(untouched);
+ await dialog.getByRole('button',{name:'Navrhnúť hashtagy'}).click();
+ const tags=dialog.getByRole('group',{name:'Navrhnuté hashtagy'});
+ await expect(tags.getByRole('checkbox',{name:'#ObojokPrePsa'})).toBeChecked();
+ const rect=await tags.boundingBox();
+ assert.ok(rect.x>=0&&rect.x+rect.width<=width,'Hashtag controls overflow at '+width+'px');
+ await expect(caption).toHaveValue(untouched);
+ await tags.getByRole('checkbox',{name:'#ObojokPrePsa'}).uncheck();
+ await tags.getByRole('button',{name:'Pridať vybrané do popisu'}).click();
+ await expect(caption).toHaveValue(/^Môj vlastný popis\.\n\nCelý článok: https:\/\/psipedia\.sk\/clanky\/test-101\n\n#Psipedia #PostrojPrePsa /);
+ await expect(caption).not.toHaveValue(/#ObojokPrePsa/);
+ await expect(tags.getByRole('button',{name:'Pridať vybrané do popisu'})).toBeDisabled();
+ await caption.fill('');
 }
 
 test('desktop/mobile real component + SQLite/API fixture: popup, upload, scheduling, reload, unsaved changes and conflict',async t=>{
