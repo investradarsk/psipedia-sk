@@ -284,7 +284,7 @@ test("PUBLIC-POLISH-2 homepage section CTAs follow their content", () => {
   assert.match(layout, /data-home-article-panel/);
   assert.ok(layout.indexOf("{action}") > layout.indexOf("secondary.map"));
   assert.match(homeEditorial, /<HomeArticleFeatureLayout articles=\{articles\} testId=\{testId\} action=\{action\} \/>/);
-  assert.match(homeEditorial, /<HomeArticleFeatureLayout articles=\{articles\} testId="latest" action=\{action\} \/>/);
+  assert.match(homeEditorial, /<HomeArticleFeatureLayout\s+articles=\{articles\}\s+testId="latest"\s+action=\{action\}\s+afterSecondSecondary=\{betweenLatestCards\}\s*\/>/);
   assert.match(homeEditorial, /data-home-section-cta=\{testId\}/);
   assert.match(homeEditorial, /data-home-section-cta="latest"/);
 

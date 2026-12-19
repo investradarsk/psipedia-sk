@@ -130,7 +130,6 @@ async function HomeBelowHero({
     <>
       <HomeLatestArticles
         articles={articleSelection.latest}
-        betweenLatestCards={articleSelection.latest.length >= 5 ? <PublicPageAffiliateBanner rotationSlot={3} /> : null}
         sidebar={
           <>
             <HomeMagazineSidebar
@@ -178,6 +177,7 @@ async function HomeBelowHero({
             <AffiliateRotatingBanner placement="sidebar" />
           </>
         }
+        betweenLatestCards={articleSelection.latest.length >= 5 ? <PublicPageAffiliateBanner rotationSlot={3} /> : null}
       />
       <div data-affiliate-stacked-fallback>
         <AffiliateRotatingBanner placement="horizontal" />
