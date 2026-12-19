@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import type { CSSProperties } from "react";
 import { usePathname } from "next/navigation";
 import {
-  canShowGlobalAffiliateBanner,
+  canShowPublicPageExtraAffiliate,
   getAvailableAffiliateOriginalBanners,
   getAffiliateBannerCandidates,
   nextAffiliateRotation,
@@ -26,12 +26,12 @@ export function AffiliateRotatingBanner({
   placement = "horizontal",
   sitewide = false,
   compact = false,
-  articleSlot = 0,
+  rotationSlot = 0,
 }: {
   placement?: AffiliateBannerPlacement;
   sitewide?: boolean;
   compact?: boolean;
-  articleSlot?: number;
+  rotationSlot?: number;
 }) {
   const pathname = usePathname();
   const [isMobile, setIsMobile] = useState<boolean | null>(null);
@@ -50,7 +50,7 @@ export function AffiliateRotatingBanner({
   }, [placement]);
 
   const format: AffiliateBannerFormat | null =
-    articleSlot && !canShowGlobalAffiliateBanner(pathname)
+    rotationSlot && !canShowPublicPageExtraAffiliate(pathname)
       ? null
       : placement === "sidebar"
       ? "sidebar"
@@ -60,7 +60,7 @@ export function AffiliateRotatingBanner({
           ? "mobile"
           : "horizontal";
   const banners = format ? getAvailableAffiliateOriginalBanners(format) : [];
-  const slotKey = `${sitewide ? "sitewide" : placement}:${format ?? placement}:${articleSlot}`;
+  const slotKey = `${sitewide ? "sitewide" : placement}:${format ?? placement}:${rotationSlot}`;
   const selectionKey = `${pathname ?? ""}:${slotKey}`;
   const candidates =
     format && selection?.key === selectionKey
@@ -78,12 +78,12 @@ export function AffiliateRotatingBanner({
       return;
     lastSelectionKey.current = selectionKey;
     const initialIndex = nextBannerIndexBySlot.get(slotKey) ??
-      (initialAffiliateBannerIndex(pathname, banners.length, Math.floor(Date.now() / 86_400_000)) + articleSlot) % banners.length;
+      (initialAffiliateBannerIndex(pathname, banners.length, Math.floor(Date.now() / 86_400_000)) + rotationSlot) % banners.length;
     const rotation = nextAffiliateRotation(initialIndex, banners.length);
     nextBannerIndexBySlot.set(slotKey, rotation.next);
     setSelection({ key: selectionKey, index: rotation.selected });
     setFailedImages(null);
-  }, [pathname, format, selectionKey, slotKey, banners.length, articleSlot]);
+  }, [pathname, format, selectionKey, slotKey, banners.length, rotationSlot]);
 
   // Retry the remaining original creatives on image/CSP/network errors.
   // Once all candidates fail, do not display a broken ad or a bare label.

@@ -160,7 +160,7 @@ export function ArticleBlocks({
       const positions = affiliateSlots.get(blockIndex) ?? new Map<number, ReactNode>();
       positions.set(paragraphIndex, (
         <div className={affiliateStyles.inArticleAffiliate} data-article-inline-affiliate={index + 1}>
-          <AffiliateRotatingBanner placement="horizontal" compact articleSlot={index + 1} />
+          <AffiliateRotatingBanner placement="horizontal" compact rotationSlot={index + 1} />
         </div>
       ));
       affiliateSlots.set(blockIndex, positions);

@@ -1,3 +1,4 @@
+import { PublicPageAffiliateBanner } from "@/components/public-page-affiliate-banner";
 import type { ProfileArticleLink } from "@/lib/profile-articles";
 import { ProfileArticlesBanner } from "@/components/profile-articles-banner";
 import { PublicHelpSectionNav } from "@/components/public-visual-system/public-help-category-nav";
@@ -184,6 +185,7 @@ export function OrganizationProfileDetail({
       />
 
       <PublicHelpSectionNav current="utulky" />
+      <PublicPageAffiliateBanner />
       <PublicProfileContentLayout aside={aside}>
 
 

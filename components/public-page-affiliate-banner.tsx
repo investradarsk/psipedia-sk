@@ -1,0 +1,22 @@
+"use client";
+
+import { usePathname } from "next/navigation";
+import { canShowPublicPageExtraAffiliate } from "@/lib/affiliate-banner-rotation";
+import { AffiliateRotatingBanner } from "./affiliate-rotating-banner";
+import styles from "./public-page-affiliate-banner.module.css";
+
+/** Keep contextual slots after a real section; the root fallback covers other public pages. */
+export function PublicPageAffiliateBanner({ fallback = false }: { fallback?: boolean }) {
+  const pathname = usePathname();
+  if (!canShowPublicPageExtraAffiliate(pathname)) return null;
+  // The atlas already has an inline ad immediately after its header.
+  if (fallback && (pathname === "/plemena" || pathname === "/plemena/")) return null;
+  return (
+    <div
+      className={fallback ? styles.fallback : styles.contextual}
+      data-public-content-affiliate={fallback ? "fallback" : "contextual"}
+    >
+      <AffiliateRotatingBanner placement="horizontal" compact rotationSlot={1} />
+    </div>
+  );
+}

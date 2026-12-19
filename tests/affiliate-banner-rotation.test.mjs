@@ -8,6 +8,7 @@ import {
   getAvailableAffiliateOriginalBanners,
   getAffiliateBannerCandidates,
   canShowGlobalAffiliateBanner,
+  canShowPublicPageExtraAffiliate,
   nextAffiliateRotation,
   initialAffiliateBannerIndex,
 } from "../lib/affiliate-banner-rotation.ts";
@@ -272,7 +273,34 @@ test("article affiliate extras only render in public body, without empty gaps", 
   assert.match(detail, /<ArticleBlocks blocks=\{contentBlocks\} withAffiliateSlots/);
   assert.doesNotMatch(detail, /<ArticleBlocks blocks=\{\[\.\.\.manualBlocks, \.\.\.sourceBlocks\]\}[^>]*withAffiliateSlots/);
   assert.match(blocks, /withAffiliateSlots && !preview/);
-  assert.match(blocks, /<AffiliateRotatingBanner placement="horizontal" compact articleSlot=\{index \+ 1\}/);
+  assert.match(blocks, /<AffiliateRotatingBanner placement="horizontal" compact rotationSlot=\{index \+ 1\}/);
   assert.match(styles, /\.inArticleAffiliate\s*\{\s*display: none;/);
   assert.match(styles, /\.inArticleAffiliate:has\(:global\(\[data-affiliate-rotating-banner\]\)\)\s*\{\s*display: block;/);
+});
+
+test("public affiliate extras cover home, listings and profile categories but not private or form workflows", () => {
+  for (const path of ["/", "/clanky", "/novinky", "/plemena", "/plemena/nemecky-ovciak", "/adresar/veterinari/ambulancia", "/podujatia/skuska", "/pomoc-psom", "/adopcia/meno", "/strateni-a-najdeni/meno", "/organizacie/utulok", "/recenzie/eshopy/obchod", "/mapa"]) {
+    assert.equal(canShowPublicPageExtraAffiliate(path), true, path);
+  }
+  for (const path of [null, "/admin/clanky", "/api/cron", "/autorizacia/ref", "/partner", "/partner/prihlasenie", "/registracia", "/kontakt", "/podujatia/pridat", "/adresar/pridat-profil", "/pomoc-psom/nahlasit", "/pomoc-psom/nahlasit-psa-v-nudzi", "/adresar/veterinari/ambulancia/upravit", "/novinky/poslat-tip", "/recenzie/eshopy/obchod/hodnotit", "/recenzia/napisat", "/overenie-profilu/test", "/odhlasenie-osloveni/test", "/opravy-a-podnety", "/404", "/offline"]) {
+    assert.equal(canShowPublicPageExtraAffiliate(path), false, String(path));
+  }
+});
+
+test("public affiliate extras use a universal fallback, not two ads after the hero", () => {
+  const layout = source("app/layout.tsx");
+  const extra = source("components/public-page-affiliate-banner.tsx");
+  const styles = source("components/public-page-affiliate-banner.module.css");
+  const footer = source("components/sitewide-affiliate-banner.module.css");
+  assert.match(layout, /<SiteHeader[^>]*>\s*<PublicPageAffiliateBanner fallback\s*\/>\s*\{children\}\s*<SitewideAffiliateBanner\s*\/>/);
+  assert.match(extra, /!canShowPublicPageExtraAffiliate\(pathname\)/);
+  assert.match(extra, /fallback && \(pathname === "\/plemena"/);
+  assert.match(styles, /body:has\(\[data-article-layout\]\)/);
+  assert.match(styles, /body:has\(\[data-public-content-affiliate="contextual"\]\)/);
+  assert.match(styles, /body:has\(\[data-affiliate-stacked-fallback\]\)/);
+  assert.match(styles, /--affiliate-max-creative-height: 120px/);
+  assert.match(footer, /\.wrapper:not\(\[data-affiliate-content-footer\]\)/);
+  for (const path of ["components/directory-profile-detail.tsx", "components/event-detail.tsx", "components/organization-profile-detail.tsx", "components/public-visual-system/public-help-profile-detail-layout.tsx", "app/recenzie/eshopy/[slug]/page.tsx", "app/page.tsx", "components/news-hub.tsx"]) {
+    assert.match(source(path), /<PublicPageAffiliateBanner\s*\/>/, path);
+  }
 });

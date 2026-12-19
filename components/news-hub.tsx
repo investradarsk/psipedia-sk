@@ -1,3 +1,4 @@
+import { PublicPageAffiliateBanner } from "@/components/public-page-affiliate-banner";
 import { PublicEmptyState } from "@/components/public-visual-system/public-result-states";
 import Link from "next/link";
 import { ArticleListItem } from "@/components/article-list-item";
@@ -111,6 +112,7 @@ export function NewsHub({
             />
           </div>
 
+          {newsArticles.length >= 6 ? <PublicPageAffiliateBanner /> : null}
           {newsArticles.length ? (
             <PublicContentList label={category ? `Novinky: ${category.label}` : "Všetky novinky"}>
               {newsArticles.map((article) => {

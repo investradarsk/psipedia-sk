@@ -1,5 +1,6 @@
 import type { HTMLAttributes, ReactNode } from "react";
 import { PublicDetailLayout } from "@/components/detail-primitives/detail-primitives";
+import { PublicPageAffiliateBanner } from "@/components/public-page-affiliate-banner";
 import styles from "./public-help-profile-detail-layout.module.css";
 
 /**
@@ -20,5 +21,8 @@ export function PublicHelpProfileDetailLayout({
     asideClassName={styles.aside}
     className={[styles.layout, className].filter(Boolean).join(" ")}
     data-public-help-detail-layout
-  >{children}</PublicDetailLayout>;
+  >
+    <PublicPageAffiliateBanner />
+    {children}
+  </PublicDetailLayout>;
 }

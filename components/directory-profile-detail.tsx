@@ -1,3 +1,4 @@
+import { PublicPageAffiliateBanner } from "@/components/public-page-affiliate-banner";
 import type { ProfileArticleLink } from "@/lib/profile-articles";
 import { ProfileArticlesBanner } from "@/components/profile-articles-banner";
 import { PublicHeading } from "@/components/public-heading";
@@ -600,6 +601,7 @@ export function DirectoryProfileDetail({
             !isDuplicatedDirectoryDescription(presentation.excerpt, presentation.description)
           }
         />
+        <PublicPageAffiliateBanner />
         <PublicDetailFlow blocks={blocks} className={styles.layout} />
         <ProfileArticlesBanner articles={articleLinks} />
       </PublicFoundation>

@@ -1,3 +1,4 @@
+import { PublicPageAffiliateBanner } from "@/components/public-page-affiliate-banner";
 import type { ProfileArticleLink } from "@/lib/profile-articles";
 import { ProfileArticlesBanner } from "@/components/profile-articles-banner";
 import { EventMarkdown } from "@/components/event-markdown";
@@ -249,6 +250,7 @@ export function EventDetail({
             </>
           }
         />
+        <PublicPageAffiliateBanner />
         <PublicDetailLayout
           aside={
             hasMap && publicMap ? (

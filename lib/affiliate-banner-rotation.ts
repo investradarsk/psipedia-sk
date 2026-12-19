@@ -127,6 +127,20 @@ export function canShowGlobalAffiliateBanner(pathname: string | null | undefined
   return !["/admin", "/api", "/autorizacia"].some((prefix) => path === prefix || path.startsWith(`${prefix}/`));
 }
 
+/** Extra placements belong to public content, not forms or account workflows. */
+export function canShowPublicPageExtraAffiliate(pathname: string | null | undefined) {
+  if (!pathname || !canShowGlobalAffiliateBanner(pathname)) return false;
+  const segments = pathname.toLowerCase().split("/").filter(Boolean);
+  if (["partner", "partneri", "ucet", "moj-ucet", "kontakt", "autorizacia", "prihlasenie", "registracia", "404", "500", "offline", "recenzia", "opravy-a-podnety", "odhlasenie-osloveni", "overenie-profilu"].includes(segments[0])) {
+    return false;
+  }
+  return !segments.some((segment) => [
+    "prihlasit", "prihlasenie", "registracia", "overenie", "obnova-hesla", "obnovit-heslo",
+    "pridat", "pridat-profil", "nahlasit", "nahlasit-psa-v-nudzi", "novy-dopyt",
+    "upravit", "hodnotit", "poslat-tip",
+  ].includes(segment));
+}
+
 /** Spread first-page impressions across routes and days without storing an identifier. */
 export function initialAffiliateBannerIndex(pathname: string, count: number, epochDay: number) {
   if (!Number.isSafeInteger(count) || count <= 0 || !Number.isSafeInteger(epochDay)) return 0;

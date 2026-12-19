@@ -28,18 +28,18 @@
   }
 }
 
-/* Other pages with their own in-content banner do not need a footer duplicate. */
+/* Keep a separated footer slot on public content; unchanged legacy fallback on other routes. */
 @media (min-width: 1200px) {
   :global([data-affiliate-stacked-fallback]) {
     display: none;
   }
-  :global(body:not(:has([data-article-layout])):has([data-affiliate-rotating-banner]:not([data-sitewide-affiliate-banner] *, [data-affiliate-stacked-fallback] *))) .wrapper {
+  :global(body:not(:has([data-article-layout])):has([data-affiliate-rotating-banner]:not([data-sitewide-affiliate-banner] *, [data-affiliate-stacked-fallback] *))) .wrapper:not([data-affiliate-content-footer]) {
     display: none;
   }
 }
 
 @media (max-width: 1199px) {
-  :global(body:not(:has([data-article-layout])):has([data-affiliate-rotating-banner="horizontal"]:not([data-sitewide-affiliate-banner] *))) .wrapper {
+  :global(body:not(:has([data-article-layout])):has([data-affiliate-rotating-banner="horizontal"]:not([data-sitewide-affiliate-banner] *))) .wrapper:not([data-affiliate-content-footer]) {
     display: none;
   }
 }

@@ -1,3 +1,4 @@
+import { PublicPageAffiliateBanner } from "@/components/public-page-affiliate-banner";
 import { getPublicProfileArticleLinks } from "@/lib/profile-articles";
 import { ProfileArticlesBanner } from "@/components/profile-articles-banner";
 import { PublicHeading } from "@/components/public-heading";
@@ -107,6 +108,7 @@ export default async function EshopProfilePage({ params }: { params: Promise<{ s
           </div>
         </section>
 
+        <PublicPageAffiliateBanner />
         {shop.averages ? (
           <section className={styles.summary} aria-label={`Hodnotenie e-shopu ${shop.name}`}>
             <div className={styles.score}>
