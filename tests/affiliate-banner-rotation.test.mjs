@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { test } from "node:test";
+import { planArticleAffiliateSlots } from "../lib/article-affiliate-slots.ts";
 import {
   AFFILIATE_BANNER_PARTNERS,
   AFFILIATE_BANNER_ORIGINAL_CREATIVES,
@@ -115,7 +116,7 @@ test("mobile uses square originals and sidebar uses compact portrait or square o
   assert.doesNotMatch(component, /styles\.message|styles\.shop|styles\.title|styles\.description|styles\.cta/);
 });
 
-test("single-column article shows one compatible banner after introduction, not at footer", () => {
+test("single-column article retains its baseline banner after the introduction, not at the footer", () => {
   const article = source("components/article-detail.tsx");
   const articleCSS = source("components/article-detail.module.css");
   const footerCSS = source("components/sitewide-affiliate-banner.module.css");
@@ -232,4 +233,46 @@ test("fresh page loads are spread across days without persistent state", () => {
   assert.equal(initialAffiliateBannerIndex("/clanky", 0, 21000), 0);
   assert.ok(initialAffiliateBannerIndex("/clanky", count, -1) >= 0);
   assert.match(source("components/affiliate-rotating-banner.tsx"), /initialAffiliateBannerIndex\(pathname, banners\.length/);
+});
+
+function prose(id, words) {
+  return { id, type: "text", content: Array(words).fill("slovo").join(" ") };
+}
+
+test("article affiliate slots scale to four total, with at least 300 words per stretch", () => {
+  const segments = Array.from({ length: 10 }, (_, i) => prose(String(i), 300));
+  assert.deepEqual(planArticleAffiliateSlots([]), []);
+  assert.deepEqual(planArticleAffiliateSlots([segments[0], prose("short", 299)]), []);
+  assert.deepEqual(planArticleAffiliateSlots(segments.slice(0, 2)), [{ blockIndex: 0, paragraphIndex: 0 }]);
+  assert.equal(planArticleAffiliateSlots(segments.slice(0, 3)).length, 2);
+  assert.deepEqual(planArticleAffiliateSlots(segments), [0, 1, 2].map(blockIndex => ({ blockIndex, paragraphIndex: 0 })));
+});
+
+test("article affiliate slots work inside a single formatted text document but not inside a paragraph", () => {
+  const paragraph = () => ({ type: "paragraph", content: [{ type: "text", text: "slovo ".repeat(310).trim(), marks: [{ type: "bold" }] }] });
+  const doc = { version: 2, type: "doc", content: [paragraph(), paragraph(), paragraph(), paragraph()] };
+  assert.deepEqual(planArticleAffiliateSlots([{ ...prose("formatted", 1), richText: doc }]), [0, 1, 2].map(paragraphIndex => ({ blockIndex: 0, paragraphIndex })));
+  assert.deepEqual(planArticleAffiliateSlots([prose("single-paragraph", 2400)]), []);
+});
+
+test("article affiliate slots avoid existing cards and media and do not count source or quote copy", () => {
+  const h2 = { id: "h", type: "h2", text: "Ďalšia časť" };
+  const promo = { id: "promo", type: "psipedia-promo", promoKey: "key", variant: "banner" };
+  const quote = { id: "q", type: "quote", content: "slovo ".repeat(2000) };
+  assert.deepEqual(planArticleAffiliateSlots([prose("lead", 300), promo, prose("bridge", 25), h2, prose("body", 300), quote]), []);
+  assert.deepEqual(planArticleAffiliateSlots([prose("lead", 300), h2, prose("body", 300)]), [{ blockIndex: 0, paragraphIndex: 0 }]);
+  assert.deepEqual(planArticleAffiliateSlots([prose("lead", 300), h2, { id: "photo", type: "image" }, prose("body", 300)]), []);
+  assert.deepEqual(planArticleAffiliateSlots([prose("lead", 300), quote]), []);
+});
+
+test("article affiliate extras only render in public body, without empty gaps", () => {
+  const detail = source("components/article-detail.tsx");
+  const blocks = source("components/article-blocks.tsx");
+  const styles = source("components/article-inline-affiliate.module.css");
+  assert.match(detail, /<ArticleBlocks blocks=\{contentBlocks\} withAffiliateSlots/);
+  assert.doesNotMatch(detail, /<ArticleBlocks blocks=\{\[\.\.\.manualBlocks, \.\.\.sourceBlocks\]\}[^>]*withAffiliateSlots/);
+  assert.match(blocks, /withAffiliateSlots && !preview/);
+  assert.match(blocks, /<AffiliateRotatingBanner placement="horizontal" compact articleSlot=\{index \+ 1\}/);
+  assert.match(styles, /\.inArticleAffiliate\s*\{\s*display: none;/);
+  assert.match(styles, /\.inArticleAffiliate:has\(:global\(\[data-affiliate-rotating-banner\]\)\)\s*\{\s*display: block;/);
 });
