@@ -1,4 +1,5 @@
 "use client";
+import { PublicPageAffiliateBanner } from "@/components/public-page-affiliate-banner";
 import { PublicFilterLayout, PublicFilterPanel } from "@/components/public-filters";
 
 import Link from "next/link";
@@ -10,7 +11,7 @@ import {
   PublicSelect,
   PublicTextInput,
 } from "@/components/public-visual-system/public-form-controls";
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useMemo, useState, type ReactNode } from "react";
 import type { Article, FciGroup } from "@/lib/content";
 import { BreedArticleCollection } from "@/components/breed-article-collection";
 import type { BreedAtlasCard } from "@/lib/breed-store";
@@ -309,65 +310,70 @@ export function BreedBrowser({
         </p>
         {visible.length ? (
           <div className="fci-group-list">
-            {groupedBreeds.map(({ group, breeds: groupBreeds }) => (
-              <section className="fci-group-section" id={`fci-${group.number}`} key={group.number}>
-                <header className="fci-group-heading">
-                  <div>
-                    <span className="eyebrow">FCI skupina {group.number}</span>
-                    <h2>{group.label}</h2>
-                    <p>{group.description}</p>
+            {groupedBreeds.map(({ group, breeds: groupBreeds }, index) => (
+              <Fragment key={group.number}>
+                <section className="fci-group-section" id={`fci-${group.number}`}>
+                  <header className="fci-group-heading">
+                    <div>
+                      <span className="eyebrow">FCI skupina {group.number}</span>
+                      <h2>{group.label}</h2>
+                      <p>{group.description}</p>
+                    </div>
+                    <span className="fci-group-count">{breedCountLabel(groupBreeds.length)}</span>
+                  </header>
+                  <div className="breed-grid">
+                    {groupBreeds
+                      .slice(0, isGroupExpanded(group.number) ? undefined : INITIAL_PER_GROUP)
+                      .map((breed) => (
+                        <BreedCard breed={breed} key={breed.slug} />
+                      ))}
                   </div>
-                  <span className="fci-group-count">{breedCountLabel(groupBreeds.length)}</span>
-                </header>
-                <div className="breed-grid">
-                  {groupBreeds
-                    .slice(0, isGroupExpanded(group.number) ? undefined : INITIAL_PER_GROUP)
-                    .map((breed) => (
-                      <BreedCard breed={breed} key={breed.slug} />
-                    ))}
-                </div>
-                {groupBreeds.length > INITIAL_PER_GROUP && (
-                  <div className="breed-group-cta">
-                    {isGroupExpanded(group.number) && selectedGroup !== String(group.number) ? (
-                      <button type="button" onClick={() => toggleGroup(group.number)}>
-                        Zobraziť menej
-                      </button>
-                    ) : !isGroupExpanded(group.number) ? (
-                      <Link
-                        href={breedAtlasHref({
-                          ...currentFilters,
-                          fciGroup: String(group.number),
-                          fciSection: "",
-                        })}
-                        onClick={(event) => {
-                          if (
-                            event.defaultPrevented ||
-                            event.button !== 0 ||
-                            event.ctrlKey ||
-                            event.metaKey ||
-                            event.shiftKey ||
-                            event.altKey
-                          )
-                            return;
-                          event.preventDefault();
-                          toggleGroup(group.number);
-                        }}
-                      >
-                        Všetky plemená skupiny {group.number} <span aria-hidden="true">→</span>
-                      </Link>
-                    ) : null}
-                  </div>
-                )}
-                <BreedArticleCollection
-                  compact
-                  id={`clanky-fci-${group.number}`}
-                  title={`Články o plemenách – FCI skupina ${group.number}`}
-                  articles={groupArticles[group.number] ?? []}
-                  href={`/clanky/plemena?fciGroup=${group.number}`}
-                  actionLabel={`Všetky články o plemenách – skupina ${group.number}`}
-                  headingLevel={3}
-                />
-              </section>
+                  {groupBreeds.length > INITIAL_PER_GROUP && (
+                    <div className="breed-group-cta">
+                      {isGroupExpanded(group.number) && selectedGroup !== String(group.number) ? (
+                        <button type="button" onClick={() => toggleGroup(group.number)}>
+                          Zobraziť menej
+                        </button>
+                      ) : !isGroupExpanded(group.number) ? (
+                        <Link
+                          href={breedAtlasHref({
+                            ...currentFilters,
+                            fciGroup: String(group.number),
+                            fciSection: "",
+                          })}
+                          onClick={(event) => {
+                            if (
+                              event.defaultPrevented ||
+                              event.button !== 0 ||
+                              event.ctrlKey ||
+                              event.metaKey ||
+                              event.shiftKey ||
+                              event.altKey
+                            )
+                              return;
+                            event.preventDefault();
+                            toggleGroup(group.number);
+                          }}
+                        >
+                          Všetky plemená skupiny {group.number} <span aria-hidden="true">→</span>
+                        </Link>
+                      ) : null}
+                    </div>
+                  )}
+                  <BreedArticleCollection
+                    compact
+                    id={`clanky-fci-${group.number}`}
+                    title={`Články o plemenách – FCI skupina ${group.number}`}
+                    articles={groupArticles[group.number] ?? []}
+                    href={`/clanky/plemena?fciGroup=${group.number}`}
+                    actionLabel={`Všetky články o plemenách – skupina ${group.number}`}
+                    headingLevel={3}
+                  />
+                </section>
+                {groupBreeds.length >= 2 && (groupedBreeds[index + 1]?.breeds.length ?? 0) >= 2 ? (
+                  <PublicPageAffiliateBanner rotationSlot={group.number + 2} />
+                ) : null}
+              </Fragment>
             ))}
           </div>
         ) : (
