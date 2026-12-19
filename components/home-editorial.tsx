@@ -2,7 +2,7 @@ import { breedProfileHref } from "@/lib/breed-canonical";
 import { PublicEmptyState } from "@/components/public-visual-system/public-result-states";
 import Link from "next/link";
 import { PublicMagazineBanner } from "@/components/public-visual-system/public-magazine-banner";
-import type { ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
 import type { Article } from "@/lib/content";
 import { articlePortalSection } from "@/lib/portal";
 import { ArticleCard } from "@/components/article-card";
@@ -15,10 +15,12 @@ function HomeArticleFeatureLayout({
   articles,
   testId,
   action,
+  afterSecondSecondary,
 }: {
   articles: Article[];
   testId: string;
   action: ReactNode;
+  afterSecondSecondary?: ReactNode;
 }) {
   const [lead, ...secondary] = articles;
   if (!lead) return null;
@@ -43,16 +45,18 @@ function HomeArticleFeatureLayout({
           data-home-article-secondary={testId}
           data-home-latest-secondary={testId === "latest" ? "true" : undefined}
         >
-          {secondary.map((article) => (
-            <article
-              className="home-latest-item"
-              key={article.slug}
-              data-home-article-slug={article.slug}
-              data-home-article-date={article.dateIso}
-              data-home-article-section={articlePortalSection(article)}
-            >
-              <ArticleCard article={article} variant="compact" listItem={false} />
-            </article>
+          {secondary.map((article, index) => (
+            <Fragment key={article.slug}>
+              <article
+                className="home-latest-item"
+                data-home-article-slug={article.slug}
+                data-home-article-date={article.dateIso}
+                data-home-article-section={articlePortalSection(article)}
+              >
+                <ArticleCard article={article} variant="compact" listItem={false} />
+              </article>
+              {index === 1 ? afterSecondSecondary : null}
+            </Fragment>
           ))}
         </div>
         {action}
@@ -219,9 +223,11 @@ export function HomeMagazineBanner({
 export function HomeLatestArticles({
   articles,
   sidebar,
+  betweenLatestCards,
 }: {
   articles: Article[];
   sidebar?: ReactNode;
+  betweenLatestCards?: ReactNode;
 }) {
   const action = (
     <div className="home-section-cta home-section-cta--quiet" data-home-section-cta="latest">
@@ -246,7 +252,12 @@ export function HomeLatestArticles({
       </div>
       <HomeMagazineColumns sidebar={sidebar} sidebarLabel="Súvisiace podujatia k najnovším článkom">
         {articles.length ? (
-          <HomeArticleFeatureLayout articles={articles} testId="latest" action={action} />
+          <HomeArticleFeatureLayout
+            articles={articles}
+            testId="latest"
+            action={action}
+            afterSecondSecondary={betweenLatestCards}
+          />
         ) : (
           <>
             <PublicEmptyState

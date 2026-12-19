@@ -47,7 +47,7 @@ import { EventImage } from "@/components/event-image";
 import { AD_PLACEMENTS } from "@/lib/monetization";
 import { buildPageMetadata } from "@/lib/seo";
 import type { Metadata } from "next";
-import { Suspense } from "react";
+import { Fragment, Suspense } from "react";
 import Link from "next/link";
 import styles from "./home-v2.module.css";
 import ageStyles from "@/components/dog-age-section.module.css";
@@ -130,6 +130,7 @@ async function HomeBelowHero({
     <>
       <HomeLatestArticles
         articles={articleSelection.latest}
+        betweenLatestCards={articleSelection.latest.length >= 5 ? <PublicPageAffiliateBanner rotationSlot={3} /> : null}
         sidebar={
           <>
             <HomeMagazineSidebar
@@ -237,6 +238,8 @@ async function HomeBelowHero({
         href="/partner/profily/novy"
       />
 
+      {articleSelection.bySection.steniatka.length >= 2 ? <PublicPageAffiliateBanner rotationSlot={4} /> : null}
+
       <HomeEditorialSection
         eyebrow="Poradňa"
         title="Zdravie a starostlivosť"
@@ -309,6 +312,8 @@ async function HomeBelowHero({
         <PublicHelpPhotoBanner promo={helpOverviewPromos[4]!} />
       </div>
 
+      {articleSelection.bySection.starostlivost.length >= 2 ? <PublicPageAffiliateBanner rotationSlot={5} /> : null}
+
       <div data-home-help>
         <HomeEditorialSection
           eyebrow="Záleží na každom psovi"
@@ -376,6 +381,8 @@ async function HomeBelowHero({
         />
       </div>
 
+      {activeHelpCases.length >= 2 ? <PublicPageAffiliateBanner rotationSlot={6} /> : null}
+
       <HomeEditorialSection
         eyebrow="Spoločné zážitky"
         title="Výcvik a aktivity"
@@ -429,22 +436,22 @@ async function HomeBelowHero({
         }
       />
 
-      {(articleSelection.bySection.novinky.length + articleSelection.bySection.recenzie.length + articleSelection.bySection.clanky.length >= 5) ? <PublicPageAffiliateBanner /> : null}
+      {/* Sidebar (or its narrow equivalent) and footer already take two of the ten slots. */}
+      {articleSelection.bySection.aktivity.length >= 2 ? <PublicPageAffiliateBanner rotationSlot={7} /> : null}
 
       {([
-        { key: "novinky", eyebrow: "Čo sa deje", title: "Novinky zo sveta psov", description: "Výskum, súťaže a príbehy z domova aj zo sveta.", actionLabel: "Viac noviniek" },
-        { key: "recenzie", eyebrow: "Výbava a krmivo", title: "Recenzie a testy", description: "Skúsenosti s výbavou a praktické návody, ako si vybrať.", actionLabel: "Viac recenzií a testov" },
-        { key: "clanky", eyebrow: "Z redakcie", title: "Ďalšie články", description: "Rozhovory, príbehy a rady pre život so psom.", actionLabel: "Všetky články" },
-      ] as const).map(({ key, ...section }) => {
+        { key: "novinky", affiliateSlot: 9, eyebrow: "Čo sa deje", title: "Novinky zo sveta psov", description: "Výskum, súťaže a príbehy z domova aj zo sveta.", actionLabel: "Viac noviniek" },
+        { key: "recenzie", affiliateSlot: 8, eyebrow: "Výbava a krmivo", title: "Recenzie a testy", description: "Skúsenosti s výbavou a praktické návody, ako si vybrať.", actionLabel: "Viac recenzií a testov" },
+        { key: "clanky", affiliateSlot: 1, eyebrow: "Z redakcie", title: "Ďalšie články", description: "Rozhovory, príbehy a rady pre život so psom.", actionLabel: "Všetky články" },
+      ] as const).map(({ key, affiliateSlot, ...section }) => {
         const articles = articleSelection.bySection[key].slice(0, 3);
         return articles.length ? (
-          <HomeEditorialSection
-            key={key}
-            {...section}
-            articles={articles}
-            href={`/${key}`}
-            testId={key}
-          />
+          <Fragment key={key}>
+            <HomeEditorialSection {...section} articles={articles} href={`/${key}`} testId={key} />
+            {articles.length >= 2 ? (
+              <PublicPageAffiliateBanner rotationSlot={affiliateSlot} />
+            ) : null}
+          </Fragment>
         ) : null;
       })}
 

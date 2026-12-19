@@ -303,7 +303,7 @@ test("public affiliate extras use a universal fallback, not two ads after the he
   assert.match(styles, /--affiliate-max-creative-height: 120px/);
   assert.match(footer, /\.wrapper:not\(\[data-affiliate-content-footer\]\)/);
   for (const path of ["components/directory-profile-detail.tsx", "components/event-detail.tsx", "components/organization-profile-detail.tsx", "components/public-visual-system/public-help-profile-detail-layout.tsx", "app/recenzie/eshopy/[slug]/page.tsx", "app/page.tsx", "components/news-hub.tsx"]) {
-    assert.match(source(path), /<PublicPageAffiliateBanner\s*\/>/, path);
+    assert.match(source(path), /<PublicPageAffiliateBanner(?:\s+rotationSlot=\{affiliateSlot\})?\s*\/>/, path);
   }
 });
 
@@ -393,4 +393,39 @@ test("related articles precede reviews on public directory, organization and e-s
     assert.equal((profile.match(/<ProfileArticlesBanner\b/g) ?? []).length, 1, file);
   }
   assert.match(source("components/directory-profile-detail.tsx"), /content: articleLinks.length \? <ProfileArticlesBanner/);
+});
+
+test("home places at most ten affiliate banners and only adds placements to populated sections", () => {
+  const home = source("app/page.tsx");
+  const homeEditorial = source("components/home-editorial.tsx");
+  const banner = source("components/public-page-affiliate-banner.tsx");
+  const footer = source("components/sitewide-affiliate-banner.tsx");
+  const inlineSlots = Array.from(home.matchAll(/<PublicPageAffiliateBanner rotationSlot=\{(\d+)\}/g), (match) => Number(match[1]));
+  const sectionSlots = Array.from(home.matchAll(/affiliateSlot: (\d+)/g), (match) => Number(match[1]));
+
+  assert.deepEqual(inlineSlots, [3, 4, 5, 6, 7]);
+  assert.deepEqual(sectionSlots, [9, 8, 1]);
+  assert.equal(new Set([0, ...inlineSlots, ...sectionSlots, 2]).size, 10);
+  assert.match(home, /betweenLatestCards=\{articleSelection.latest.length >= 5 \? <PublicPageAffiliateBanner rotationSlot=\{3\}/);
+  assert.match(homeEditorial, /\{index === 1 \? afterSecondSecondary : null\}/);
+  for (const [section, slot] of [["steniatka", 4], ["starostlivost", 5], ["aktivity", 7]]) {
+    assert.ok(home.includes(`articleSelection.bySection.${section}.length >= 2 ? <PublicPageAffiliateBanner rotationSlot={${slot}}`));
+  }
+  assert.match(home, /activeHelpCases.length >= 2 \? <PublicPageAffiliateBanner rotationSlot=\{6\}/);
+  assert.match(home, /articles.length >= 2 \? \(\s*<PublicPageAffiliateBanner rotationSlot=\{affiliateSlot\}/);
+  assert.match(banner, /placement="horizontal" compact rotationSlot=\{rotationSlot\}/);
+  assert.match(footer, /rotationSlot=\{extraAllowed \? 2 : 0\}/);
+
+  // The creative pools are smaller than the placement budget; neighboring inline
+  // slots should still never start on the same creative when full.
+  for (const format of ["horizontal", "mobile"]) {
+    const pool = getAvailableAffiliateOriginalBanners(format);
+    const offsets = [...inlineSlots, ...sectionSlots, 2];
+    for (const day of [0, 1, 20261219]) {
+      const first = initialAffiliateBannerIndex("/", pool.length, day);
+      const artwork = offsets.map((slot) => pool[(first + slot) % pool.length].creative.src);
+      assert.equal(new Set(artwork).size, pool.length);
+      assert.ok(artwork.slice(1).every((src, index) => src !== artwork[index]), format);
+    }
+  }
 });
