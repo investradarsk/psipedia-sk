@@ -73,6 +73,8 @@ export function AdminFacebookImages({initial,initialMonth}:{initial:Data;initial
   const[pickerQuery,setPickerQuery]=useState("");
   const[articlePickerSection,setArticlePickerSection]=useState("");
   const[articlePickerShared,setArticlePickerShared]=useState("");
+  const[articlePickerFrom,setArticlePickerFrom]=useState("");
+  const[articlePickerTo,setArticlePickerTo]=useState("");
   const[pickerRevision,setPickerRevision]=useState(0);
   const[pickerPage,setPickerPage]=useState(1);
   const[pickerItems,setPickerItems]=useState<PickerItem[]>([]);
@@ -110,6 +112,8 @@ export function AdminFacebookImages({initial,initialMonth}:{initial:Data;initial
     else {
       if(articlePickerSection)params.set("section",articlePickerSection);
       if(articlePickerShared)params.set("shared",articlePickerShared);
+      if(articlePickerFrom)params.set("from",articlePickerFrom);
+      if(articlePickerTo)params.set("to",articlePickerTo);
     }
     const endpoint=pickerKind==="article"?"article-picker":"profile-picker";
     const timer=window.setTimeout(()=>{
@@ -133,7 +137,7 @@ export function AdminFacebookImages({initial,initialMonth}:{initial:Data;initial
         .finally(()=>{if(!abort.signal.aborted)setPickerBusy(false);});
     },pickerQuery?250:0);
     return()=>{window.clearTimeout(timer);abort.abort();};
-  },[editor,graphicOpen,pickerKind,pickerGroup,pickerCategory,pickerQuery,pickerPage,articlePickerSection,articlePickerShared,pickerRevision]);
+  },[editor,graphicOpen,pickerKind,pickerGroup,pickerCategory,pickerQuery,pickerPage,articlePickerSection,articlePickerShared,articlePickerFrom,articlePickerTo,pickerRevision]);
   async function markAlreadyShared(item:PickerItem, sharedToFacebook:boolean){
     if(pickerMarkerBusy!==null||selectionBusy||busy)return;
     setPickerMarkerBusy(item.id);setPickerError("");
@@ -743,12 +747,6 @@ export function AdminFacebookImages({initial,initialMonth}:{initial:Data;initial
               <button type="button" aria-pressed={pickerKind==="profile"} onClick={()=>{setPickerKind(pickerKind==="profile"?"none":"profile");setPickerPage(1);setPickerQuery("");setPickerError("");}} disabled={selectionBusy}>Profily</button>
             </div>
             {pickerKind==="article"&&<div className={styles.articlePickerFilters}>
-              <label>Rubrika
-                <select value={articlePickerSection} onChange={event=>{setArticlePickerSection(event.target.value);setPickerPage(1);setPickerBusy(true);}}>
-                  <option value="">Všetky rubriky</option>
-                  {articlePortalSectionSlugs.map(section=><option key={section} value={section}>{portalSectionLabel(section)}</option>)}
-                </select>
-              </label>
               <label>Ručná značka na Facebooku
                 <select value={articlePickerShared} disabled={!pickerMarkingAvailable}
                   onChange={event=>{setArticlePickerShared(event.target.value);setPickerPage(1);setPickerBusy(true);}}>
@@ -756,6 +754,20 @@ export function AdminFacebookImages({initial,initialMonth}:{initial:Data;initial
                   <option value="unmarked">Ešte neoznačené</option>
                   <option value="marked">Označené „Už na FB“</option>
                 </select>
+              </label>
+              <label>Rubrika
+                <select value={articlePickerSection} onChange={event=>{setArticlePickerSection(event.target.value);setPickerPage(1);setPickerBusy(true);}}>
+                  <option value="">Všetky rubriky</option>
+                  {articlePortalSectionSlugs.map(section=><option key={section} value={section}>{portalSectionLabel(section)}</option>)}
+                </select>
+              </label>
+              <label>Zverejnené od
+                <input type="date" value={articlePickerFrom} max={articlePickerTo||undefined}
+                  onChange={event=>{setArticlePickerFrom(event.target.value);setPickerItems([]);setPickerPages(1);setPickerPage(1);setPickerBusy(true);}}/>
+              </label>
+              <label>Zverejnené do
+                <input type="date" value={articlePickerTo} min={articlePickerFrom||undefined}
+                  onChange={event=>{setArticlePickerTo(event.target.value);setPickerItems([]);setPickerPages(1);setPickerPage(1);setPickerBusy(true);}}/>
               </label>
             </div>}
             {pickerKind==="profile"&&<>

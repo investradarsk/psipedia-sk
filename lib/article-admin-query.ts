@@ -35,6 +35,8 @@ export type ArticleAdminListFilters = {
   sort: ArticleAdminSort;
   direction: ArticleAdminDirection;
   topicId?: number | null;
+  publishedFrom?: string;
+  publishedBefore?: string;
   page: number;
   pageSize: number;
 };
@@ -97,6 +99,14 @@ export function buildArticleAdminListQuery(
   if (filters.topicId) {
     clauses.push("EXISTS (SELECT 1 FROM article_topic_assignments ata WHERE ata.article_id = managed_articles.id AND ata.topic_id = ?)");
     bindings.push(filters.topicId);
+  }
+  if (filters.publishedFrom) {
+    clauses.push("julianday(published_at) >= julianday(?)");
+    bindings.push(filters.publishedFrom);
+  }
+  if (filters.publishedBefore) {
+    clauses.push("julianday(published_at) < julianday(?)");
+    bindings.push(filters.publishedBefore);
   }
   if (facebookShareFilter) {
     // Match the manually checked marker only, never the Facebook planner's publication state.

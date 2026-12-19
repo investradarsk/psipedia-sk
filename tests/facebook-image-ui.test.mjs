@@ -15,14 +15,16 @@ async function verifyArticlePicker(page, dialog, width, dir) {
  await page.route('**/api/admin/facebook-images/article-picker?**',route=>{
   assert.equal(route.request().method(),'GET');
   const params=new URL(route.request().url()).searchParams;
-  const filters={section:params.get('section'),shared:params.get('shared'),query:params.get('query')};
+  const filters={section:params.get('section'),shared:params.get('shared'),query:params.get('query'),
+   from:params.get('from'),to:params.get('to')};
   calls.push(filters);
   const articles=[
-   {id:101,title:'Test článku o výcviku',detail:'Výcvik',section:'aktivity',sharedToFacebook:marked},
-   {id:102,title:'Test novinky',detail:'Novinky',section:'novinky',sharedToFacebook:true},
+   {id:101,title:'Test článku o výcviku',detail:'Výcvik',section:'aktivity',publishedDate:'2026-10-22',sharedToFacebook:marked},
+   {id:102,title:'Test novinky',detail:'Novinky',section:'novinky',publishedDate:'2026-10-08',sharedToFacebook:true},
   ].filter(row=>(!filters.section||filters.section===row.section)
    &&(!filters.query||row.title.toLowerCase().includes(filters.query.toLowerCase()))
-   &&(!filters.shared||row.sharedToFacebook===(filters.shared==='marked')));
+   &&(!filters.shared||row.sharedToFacebook===(filters.shared==='marked'))
+   &&(!filters.from||row.publishedDate>=filters.from)&&(!filters.to||row.publishedDate<=filters.to));
   return route.fulfill({json:{articles:articles.map(row=>({...row,imageUrl:'',url:'https://psipedia.sk/clanky/test-'+row.id})),
    page:1,totalPages:1,total:articles.length,markingAvailable:true}});
  });
@@ -41,7 +43,9 @@ async function verifyArticlePicker(page, dialog, width, dir) {
  await picker.getByLabel('Rubrika').selectOption('aktivity');
  await picker.getByLabel('Ručná značka na Facebooku').selectOption('unmarked');
  await picker.getByLabel('Vyhľadať článok').fill('výcviku');
- await expect.poll(()=>calls.at(-1)).toEqual({section:'aktivity',shared:'unmarked',query:'výcviku'});
+ await picker.getByLabel('Zverejnené od').fill('2026-10-21');
+ await picker.getByLabel('Zverejnené do').fill('2026-10-23');
+ await expect.poll(()=>calls.at(-1)).toEqual({section:'aktivity',shared:'unmarked',query:'výcviku',from:'2026-10-21',to:'2026-10-23'});
  await expect(choice).toBeVisible();
  await expect(picker.getByRole('button',{name:/Test novinky/})).toHaveCount(0);
  for(const label of ['Rubrika','Ručná značka na Facebooku']){

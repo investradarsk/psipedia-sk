@@ -3,6 +3,7 @@ import { getManagedArticleById, listManagedArticleSummaries } from "@/lib/articl
 import { effectiveArticleStatus } from "@/lib/article-effective-status";
 import { articleHref, isArticlePortalSection } from "@/lib/portal";
 import { copyArticlePhoto } from "@/lib/facebook-article-scheduler";
+import { facebookArticlePublishedRange } from "@/lib/facebook-article-picker-date";
 import { copyFacebookProfileImage } from "@/lib/facebook-profile-image";
 import { isFacebookShareMarkerMigrationMissing, readFacebookShareMarkers } from "@/lib/facebook-content-share-marker";
 
@@ -18,9 +19,16 @@ export async function GET(request: Request) {
   const portalSection = isArticlePortalSection(section) ? section : undefined;
   const shared = params.get("shared");
   const facebookShareFilter = shared === "marked" || shared === "unmarked" ? shared : undefined;
+  let range: ReturnType<typeof facebookArticlePublishedRange>;
+  try {
+    range = facebookArticlePublishedRange(params.get("from") ?? "", params.get("to") ?? "");
+  } catch (error) {
+    return Response.json({ error: error instanceof Error ? error.message : "Neplatný rozsah dátumov." },
+      { status: 400, headers: NO_STORE });
+  }
   try {
     // Apply filters before pagination, preserving the existing effective article status.
-    const options = { status: "published" as const, query, page, pageSize: 12, portalSection };
+    const options = { status: "published" as const, query, page, pageSize: 12, portalSection, ...range };
     let filterAvailable = true;
     const result = await listManagedArticleSummaries({ ...options, facebookShareFilter }).catch(error => {
       if (!facebookShareFilter || !isFacebookShareMarkerMigrationMissing(error)) throw error;

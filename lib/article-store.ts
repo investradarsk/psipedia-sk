@@ -1141,6 +1141,8 @@ export async function listManagedArticleSummaries(options: {
   direction?: ArticleAdminDirection;
   topicId?: number | null;
   facebookShareFilter?: ArticleFacebookShareFilter;
+  publishedFrom?: string;
+  publishedBefore?: string;
 } = {}): Promise<ManagedArticleSummaryPage> {
   const database = requireD1Binding();
   await ensureArticleStore(database);
@@ -1151,6 +1153,8 @@ export async function listManagedArticleSummaries(options: {
     sort: options.sort ?? "updated",
     direction: options.direction ?? "desc",
     topicId: options.topicId ?? null,
+    publishedFrom: options.publishedFrom,
+    publishedBefore: options.publishedBefore,
     page: options.page ?? 1,
     pageSize: options.pageSize ?? 50,
   } as const;
@@ -1174,7 +1178,8 @@ export async function listManagedArticleSummaries(options: {
   // On an unfiltered list, the global counter already counts the exact
   // same rows (including any fixed portal section). Skip a second full COUNT.
   // Search, effective status and topic filters still require their own count.
-  const reuseGlobalCount = !filters.query && filters.status === "all" && !filters.topicId && !options.facebookShareFilter;
+  const reuseGlobalCount = !filters.query && filters.status === "all" && !filters.topicId
+    && !filters.publishedFrom && !filters.publishedBefore && !options.facebookShareFilter;
   const countStatements = [
     ...(!reuseGlobalCount
       ? [database.prepare(`SELECT COUNT(*) AS total FROM managed_articles ${filteredQuery.where}`)
