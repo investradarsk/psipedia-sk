@@ -425,3 +425,20 @@ test("global STOP after live article check prevents an external send",async()=>{
    assert.equal(result.published,0);assert.equal(f.attempt(1),undefined);
  }finally{f.close();}
 });
+
+test("0194 production rollout pins one SQL file, requires owner dispatch, and refuses live sends",async()=>{
+ const {createHash}=await import("node:crypto");
+ const sql=readFileSync(new URL("../drizzle/0194_facebook_article_publication_dependency.sql",import.meta.url));
+ const script=readFileSync(new URL("../scripts/production-d1-facebook-dependency-0194.mjs",import.meta.url),"utf8");
+ const workflow=readFileSync(new URL("../.github/workflows/production-d1-facebook-dependency-0194.yml",import.meta.url),"utf8");
+ assert.ok(script.includes(createHash("sha256").update(sql).digest("hex")));
+ assert.match(script,/before\.stopped&&before\.inFlight===0/);
+ assert.match(script,/fresh\.stopped&&fresh\.inFlight===0/);
+ assert.match(script,/"time-travel","info"/);
+ assert.match(script,/--file",FILE/);
+ assert.doesNotMatch(script,/migrations","apply"|setPublisherEnabled|\bDROP TABLE\b/);
+ assert.match(workflow,/workflow_dispatch:/);
+ assert.match(workflow,/environment: production/);
+ assert.match(workflow,/test "\$GITHUB_REF" = refs\/heads\/main/);
+ assert.match(workflow,/git rev-parse origin\/main/);
+});
