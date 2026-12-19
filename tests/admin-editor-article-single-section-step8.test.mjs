@@ -21,7 +21,10 @@ test("ARTICLE-TIPTAP: only one document editor is exposed and the left navigatio
   }
   assert.equal((src.match(/\{ id: "article-/g) ?? []).length, 7);
   assert.match(src, /sectionMode="switch"/);
-  assert.match(src, /useState<string>\("article-blocks"\)/);
+  assert.match(src, /facebookDraftHandoff = false/);
+  assert.match(src, /useState<string>\(facebookDraftHandoff \? "article-publish" : "article-blocks"\)/);
+  assert.match(shells[0], /facebookDraftHandoff=\{query\.facebookDraft === "1" && article\.status === "draft"\}/);
+  assert.doesNotMatch(shells[1], /facebookDraftHandoff/);
   assert.match(src, /label: "Editor článku"/);
   assert.match(src, /sections=\{editorNavigation\}/);
   assert.match(src, /activeSectionId=\{activeArticleSection\}/);

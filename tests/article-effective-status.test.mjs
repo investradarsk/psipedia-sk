@@ -70,8 +70,12 @@ test("admin list/store and calendar all consume one effective lifecycle contract
   assert.match(query, /articleEffectiveStatusSql\(\)/);
   assert.match(store, /\$\{articleEffectiveStatusSql\(\)\} AS effective_status/);
   assert.match(store, /\$\{articleEffectiveStatusSql\(\)\} AS status/);
-  assert.match(store, /buildArticleAdminListQuery\(filters, options.portalSection, now\)/);
-  assert.match(store, /buildArticleAdminListQuery\(\{ \.\.\.filters, page \}, options.portalSection, now\)/);
+  // Both the requested page and any clamped page must reuse the same clock
+  // and filters, including the optional Facebook marker.
+  assert.match(store, /const now = new Date\(\)\.toISOString\(\)/);
+  assert.match(store, /const buildQuery = \(listFilters: typeof filters\) =>\s*buildArticleAdminListQuery\(listFilters, options\.portalSection, now, options\.facebookShareFilter\)/);
+  assert.match(store, /const filteredQuery = buildQuery\(filters\)/);
+  assert.match(store, /await loadPage\(buildQuery\(\{ \.\.\.filters, page \}\)\)/);
   assert.match(calendar, /articleEffectiveStatusSql\(\)/);
   assert.match(calendarUi, /resolveArticleEffectiveStatus\(article.status, article.publishedAt\)/);
   assert.match(editor, /effectiveArticleStatus\(status, confirmedPublishedAt, statusClock\)/);
