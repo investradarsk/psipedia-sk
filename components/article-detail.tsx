@@ -383,7 +383,7 @@ export function ArticleDetail({
                   </nav>
                 </details>
               ) : null}
-              <ArticleBlocks blocks={contentBlocks} promoUtcDay={discovery.utcDay} groupedPhotos relatedImages={magazine.relatedImages} profileCards={magazine.profileCards} />
+              <ArticleBlocks blocks={contentBlocks} withAffiliateSlots promoUtcDay={discovery.utcDay} groupedPhotos relatedImages={magazine.relatedImages} profileCards={magazine.profileCards} />
               {sourceCount > 0 ? (
                 <details className={styles.sourceDetails} data-article-sources>
                   <summary className={styles.sourceSummary}>
