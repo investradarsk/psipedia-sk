@@ -22,7 +22,7 @@ async function verifyArticlePicker(page, dialog, width, dir) {
   if(params.get('status')==='draft') {
    assert.equal(filters.from,null);assert.equal(filters.to,null);
    return route.fulfill({json:{articles:[{id:103,title:'Súkromný koncept',detail:'Výcvik',
-    imageUrl:'',url:'',editHref:'/admin/clanky/103?facebookDraft=1#article-publish'}],page:1,totalPages:1,total:1,markingAvailable:true}});
+    imageUrl:'',url:'',draftVersion:'v103',editHref:'/admin/clanky/103?facebookDraft=1#article-publish'}],page:1,totalPages:1,total:1,markingAvailable:true}});
   }
   const articles=[
    {id:101,title:'Test článku o výcviku',detail:'Výcvik',section:'aktivity',publishedDate:'2026-10-22',sharedToFacebook:marked},
@@ -68,8 +68,27 @@ async function verifyArticlePicker(page, dialog, width, dir) {
  await expect(dialog.getByLabel('Názov',{exact:true})).toHaveValue('Nový príspevok');
  await picker.getByLabel('Stav článku').selectOption('draft');
  await expect(picker.getByLabel('Zverejnené od')).toHaveCount(0);
- await expect(picker.getByRole('link',{name:/Súkromný koncept/})).toHaveAttribute('href','/admin/clanky/103?facebookDraft=1#article-publish');
- await expect(picker.getByRole('button',{name:/Súkromný koncept/})).toHaveCount(0);
+ const draft=picker.getByRole('button',{name:/Súkromný koncept/});
+ await expect(draft).toBeVisible();
+ let scheduleCalls=0;
+ await page.route('**/api/admin/facebook-articles/103',route=>{
+  assert.equal(route.request().method(),'PATCH');scheduleCalls++;
+  assert.deepEqual(route.request().postDataJSON(),{confirmWebsiteAndFacebook:true,expectedUpdatedAt:'v103',date:'2099-12-19',time:'18:00',repeatedHour:''});
+  // Confirm the dispatch contract while simulating a stale revision. No live write.
+  return route.fulfill({status:409,json:{error:'Simulovaný konflikt verzie.'}});
+ });
+ await draft.click();
+ const planner=dialog.getByRole('region',{name:'Plán konceptu'});
+ await expect(planner.getByRole('heading',{name:'Súkromný koncept'})).toBeVisible();
+ await expect(planner.getByLabel('Plánovaný čas na Facebooku (Bratislava)')).toHaveValue(/^2026-10-25T/);
+ await planner.getByLabel('Plánovaný čas na Facebooku (Bratislava)').fill('2099-12-19T18:00');
+ await expect(planner.getByText('Web 2099-12-19, 17:55 · Facebook 2099-12-19, 18:00 (Bratislava)')).toBeVisible();
+ await expect(planner.getByRole('checkbox')).toHaveCount(0);
+ assert.equal(scheduleCalls,0);
+ await planner.getByRole('button',{name:'Naplánovať',exact:true}).click();
+ await expect(planner.getByRole('alert')).toHaveText('Simulovaný konflikt verzie.');
+ assert.equal(scheduleCalls,1);
+ await planner.getByRole('button',{name:'Späť na výber'}).click();
  await picker.getByLabel('Stav článku').selectOption('published');
  await expect(choice).toBeVisible();
  await page.route('**/api/admin/facebook-images/article-picker',route=>{

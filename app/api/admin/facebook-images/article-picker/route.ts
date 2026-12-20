@@ -50,7 +50,7 @@ export async function GET(request: Request) {
         detail: article.category,
         imageUrl: drafts ? "" : article.image || "",
         url: drafts ? "" : "https://psipedia.sk" + articleHref(article),
-        ...(drafts ? { editHref: `/admin/clanky/${article.id}?facebookDraft=1#article-publish` } : {}),
+        ...(drafts ? { draftVersion: article.updatedAt, editHref: `/admin/clanky/${article.id}?facebookDraft=1#article-publish` } : {}),
       })),
       page: result.pagination.page,
       totalPages: result.pagination.totalPages,
