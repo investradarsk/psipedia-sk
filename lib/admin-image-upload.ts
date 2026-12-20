@@ -1,9 +1,8 @@
 "use client";
 
 import { reuseAdminLibraryImage, type AdminImageInput } from "./admin-media-selection";
+import { ADMIN_IMAGE_EXTENSIONS, ADMIN_IMAGE_SIGNATURE_BYTES, detectAdminImageType, type AdminImageMime } from "./admin-image-signature";
 export const MAX_ADMIN_IMAGE_BYTES = 8 * 1024 * 1024;
-
-const ACCEPTED_IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/webp", "image/avif"]);
 
 export type AdminImageFolder = "articles" | "authors" | "breeds" | "directory" | "events" | "help" | "lost-found" | "eshops" | "section-visuals" | "facebook-images" | "media-library";
 export type AdminImageUpload = {
@@ -21,14 +20,16 @@ function formatMegabytes(bytes: number) {
   return `${(bytes / 1024 / 1024).toFixed(bytes >= 1024 * 1024 ? 1 : 2)} MB`;
 }
 
-function fileType(file: File) {
-  if (ACCEPTED_IMAGE_TYPES.has(file.type)) return file.type;
-  const extension = file.name.split(".").pop()?.toLowerCase();
-  if (extension === "jpg" || extension === "jpeg") return "image/jpeg";
-  if (extension === "png") return "image/png";
-  if (extension === "webp") return "image/webp";
-  if (extension === "avif") return "image/avif";
-  return "";
+export async function inspectAdminImageType(file: Blob) {
+  return detectAdminImageType(new Uint8Array(await file.slice(0,ADMIN_IMAGE_SIGNATURE_BYTES).arrayBuffer()));
+}
+
+function canonicalImageFile(blob: Blob, name: string, type: AdminImageMime, lastModified: number) {
+  const extension = ADMIN_IMAGE_EXTENSIONS[type];
+  const base = (name.replace(/\.[^.]+$/, "") || "obrazok").slice(0,159-extension.length);
+  const filename = `${base}.${extension}`;
+  if (blob instanceof File && blob.type === type && blob.name === filename) return blob;
+  return new File([blob],filename,{type,lastModified});
 }
 
 async function canvasBlob(canvas: HTMLCanvasElement, quality: number) {
@@ -42,8 +43,6 @@ async function canvasBlob(canvas: HTMLCanvasElement, quality: number) {
 }
 
 async function optimizeImage(file: File) {
-  if (!fileType(file)) throw new Error("Použi obrázok JPG, PNG, WebP alebo AVIF.");
-  if (file.size > MAX_ADMIN_IMAGE_BYTES) throw new Error(`Obrázok má ${formatMegabytes(file.size)}. Maximum je 8 MB.`);
   let bitmap: ImageBitmap | undefined;
   try {
     bitmap = await createImageBitmap(file);
@@ -58,9 +57,9 @@ async function optimizeImage(file: File) {
     context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
     let blob = await canvasBlob(canvas, 0.84);
     if (blob.size > 4 * 1024 * 1024) blob = await canvasBlob(canvas, 0.72);
-    if (blob.size >= file.size) return file;
-    const baseName = file.name.replace(/\.[^.]+$/, "") || "obrazok";
-    return new File([blob], `${baseName}.webp`, { type: "image/webp", lastModified: Date.now() });
+    // Some browsers fall back to PNG when WebP export is unsupported.
+    if (blob.size >= file.size || await inspectAdminImageType(blob) !== "image/webp") return file;
+    return canonicalImageFile(blob,file.name,"image/webp",file.lastModified);
   } catch {
     return file;
   } finally { bitmap?.close(); }
@@ -69,10 +68,16 @@ async function optimizeImage(file: File) {
 export async function uploadAdminImage(file: AdminImageInput, folder: AdminImageFolder): Promise<AdminImageUpload> {
   if ("kind" in file) return reuseAdminLibraryImage(file, folder);
   const originalBytes = file.size;
-  const uploadFile = await optimizeImage(file);
+  if (originalBytes > MAX_ADMIN_IMAGE_BYTES) throw new Error(`Obrázok má ${formatMegabytes(originalBytes)}. Maximum je 8 MB.`);
+  const actualType = await inspectAdminImageType(file);
+  const facebook = folder === "facebook-images";
+  if (!actualType || (facebook && actualType === "image/avif")) {
+    throw new Error(facebook ? "Použi súbor vo formáte JPG, PNG alebo WebP." : "Použi súbor vo formáte JPG, PNG, WebP alebo AVIF.");
+  }
+  const uploadFile = await optimizeImage(canonicalImageFile(file,file.name,actualType,file.lastModified));
   const response = await fetch("/api/admin/uploads", {
     method: "POST",
-    headers: { "content-type": fileType(uploadFile), "x-upload-folder": folder, "x-file-name": encodeURIComponent(uploadFile.name.slice(0, 160)), "x-original-size": String(originalBytes) },
+    headers: { "content-type": uploadFile.type, "x-upload-folder": folder, "x-file-name": encodeURIComponent(uploadFile.name.slice(0, 160)), "x-original-size": String(originalBytes) },
     body: uploadFile,
   });
   let data: Partial<AdminImageUpload> & { error?: string } = {};

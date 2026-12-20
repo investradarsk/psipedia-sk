@@ -1,3 +1,4 @@
+import { ADMIN_IMAGE_EXTENSIONS, detectAdminImageType as detectedImageType } from "@/lib/admin-image-signature";
 import { env } from "cloudflare:workers";
 import { adminMediaIdentity, registerUploadedAdminMedia, mediaContentHash } from "@/lib/admin-media-library";
 import { requireAdminMutation, unauthorizedAdminResponse } from "@/lib/admin-auth";
@@ -6,10 +7,8 @@ import { facebookImageDb, requireFacebookImageSchema, FacebookImageSchemaUnavail
 
 export const dynamic = "force-dynamic";
 type UploadBindings = { BUCKET?: R2Bucket; DB?: D1Database };
-const ALLOWED_TYPES = new Map([["image/jpeg", "jpg"],["image/png", "png"],["image/webp", "webp"],["image/avif", "avif"]]);
 const MAX_FILE_SIZE = 8 * 1024 * 1024;
 const ALLOWED_FOLDERS = new Set(["articles", "authors", "breeds", "events", "directory", "help", "lost-found", "eshops", "section-visuals", "facebook-images", "media-library"]);
-function detectedImageType(bytes: Uint8Array) { const decoder = new TextDecoder(); if (bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) return "image/jpeg"; if (bytes.length >= 8 && [0x89,0x50,0x4e,0x47,0x0d,0x0a,0x1a,0x0a].every((byte,index)=>bytes[index]===byte)) return "image/png"; if (bytes.length >= 12 && decoder.decode(bytes.slice(0,4)) === "RIFF" && decoder.decode(bytes.slice(8,12)) === "WEBP") return "image/webp"; if (bytes.length >= 16 && decoder.decode(bytes.slice(4,8)) === "ftyp") { const brands = decoder.decode(bytes.slice(8,Math.min(bytes.length,40))); if (brands.includes("avif") || brands.includes("avis")) return "image/avif"; } return null; }
 function safeFileName(value: string | null) { if (!value) return "obrazok"; try { return decodeURIComponent(value).replace(/[\r\n]/g, "").slice(0,160) || "obrazok"; } catch { return "obrazok"; } }
 export async function POST(request: Request) {
   const auth = await requireAdminMutation(request, { strictProvenance: true }); if (auth.response || !auth.user) return auth.response ?? unauthorizedAdminResponse();
@@ -22,7 +21,7 @@ export async function POST(request: Request) {
       await requireFacebookImageSchema(facebookImageDb());
       if (!["image/jpeg","image/png","image/webp"].includes(request.headers.get("content-type")?.split(";",1)[0].trim().toLowerCase() ?? "")) return Response.json({error:"Použi JPG, PNG alebo WebP."},{status:415});
     }
-    const declaredType = request.headers.get("content-type")?.split(";",1)[0].trim().toLowerCase() ?? ""; if (!ALLOWED_TYPES.has(declaredType)) return Response.json({ error: "Použi obrázok JPG, PNG, WebP alebo AVIF." }, { status: 415 });
+    const declaredType = request.headers.get("content-type")?.split(";",1)[0].trim().toLowerCase() ?? ""; if (!Object.hasOwn(ADMIN_IMAGE_EXTENSIONS, declaredType)) return Response.json({ error: "Použi obrázok JPG, PNG, WebP alebo AVIF." }, { status: 415 });
     const body = await request.arrayBuffer(); if (!body.byteLength) return Response.json({ error: "Vyber obrázok na nahratie." }, { status: 400 }); if (body.byteLength > MAX_FILE_SIZE) return Response.json({ error: "Obrázok môže mať najviac 8 MB." }, { status: 413 });
     const actualType = detectedImageType(new Uint8Array(body)); if (!actualType || actualType !== declaredType) return Response.json({ error: "Obsah súboru nezodpovedá obrázku JPG, PNG, WebP alebo AVIF." }, { status: 415 });
     const db = (env as unknown as UploadBindings).DB;
@@ -36,7 +35,7 @@ export async function POST(request: Request) {
           return Response.json({imageUrl:"/media/"+match.object_key,imageKey:match.object_key,filename:match.filename,storedBytes:body.byteLength,reused:true,catalogueRegistered:true},{status:200});
       }catch{console.warn("admin_media_dedup_lookup_deferred");}
     }
-    const extension = ALLOWED_TYPES.get(actualType)!; const originalName = safeFileName(request.headers.get("x-file-name")); const year = new Date().getUTCFullYear(); const key = `${folder}/${year}/${crypto.randomUUID()}.${extension}`;
+    const extension = ADMIN_IMAGE_EXTENSIONS[actualType]; const originalName = safeFileName(request.headers.get("x-file-name")); const year = new Date().getUTCFullYear(); const key = `${folder}/${year}/${crypto.randomUUID()}.${extension}`;
     await bucket.put(key, body, { httpMetadata: { contentType: actualType, cacheControl: "public, max-age=31536000, immutable" }, customMetadata: { uploadedBy: user.email, originalName, sha256 } });
     // Reconcile catalogue and native gallery immediately without writing R2 again.
     const catalogueRegistered=await registerUploadedAdminMedia(db,bucket,key);

@@ -10,7 +10,7 @@ import { articlePortalSectionSlugs, portalSectionLabel } from "@/lib/portal";
 import {useEffect,useRef,useState,useSyncExternalStore} from "react";
 import {calendarMonthDays,calendarMonthLabel,calendarWeekdays,moveCalendarMonth} from "@/lib/event-calendar-view";
 import {facebookWallTime,facebookPostsForDay,MAX_FACEBOOK_GALLERY_IMAGES,type FacebookImagePost} from "@/lib/facebook-image-post";
-import {uploadAdminImage} from "@/lib/admin-image-upload";
+import {inspectAdminImageType,uploadAdminImage} from "@/lib/admin-image-upload";
 import {uploadFacebookVideo} from "@/lib/admin-video-upload";
 import {isFacebookVideoKey} from "@/lib/facebook-video";
 import {AdminFacebookGraphicEditor} from "@/components/admin-facebook-graphic-editor";
@@ -458,10 +458,8 @@ export function AdminFacebookImages({initial,initialMonth}:{initial:Data;initial
   }
   async function upload(file:AdminImageInput):Promise<boolean>{if(lock.current)return false;lock.current=true;setBusy(true);setEditorError("");
     try{
-      const isVideo=!("kind" in file)&&(["video/mp4","video/quicktime"].includes(file.type)||/\.(mp4|mov)$/i.test(file.name));
+      const isVideo=!("kind" in file)&&(["video/mp4","video/quicktime"].includes(file.type)||/\.(mp4|mov)$/i.test(file.name))&&!await inspectAdminImageType(file);
       if((linkedEdit||editor?.post?.articleId)&&isVideo)throw Error("Pre článok vyber fotografiu, nie video.");
-      if(!isVideo&&!["image/jpeg","image/png","image/webp"].includes(file.type))
-        throw new Error("Použi obrázok JPG/PNG/WebP alebo video MP4/MOV.");
       const media=isVideo&&!("kind" in file)?await uploadFacebookVideo(file):await uploadAdminImage(file,"facebook-images");
       setForm(old=>({...old,galleryKeys:[],imageUrl:media.imageUrl,imageKey:media.imageKey}));
       return true;
@@ -492,7 +490,6 @@ export function AdminFacebookImages({initial,initialMonth}:{initial:Data;initial
     try{
       const keys:string[]=[];
       for(const file of files){
-        if(!["image/jpeg","image/png","image/webp"].includes(file.type))throw new Error("Použi JPG, PNG alebo WebP.");
         keys.push((await uploadAdminImage(file,"facebook-images")).imageKey);
       }
       if(replaceIndex!==undefined)existing.splice(replaceIndex,1,...keys);else existing.push(...keys);

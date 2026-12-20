@@ -18,7 +18,9 @@ export function AdminGalleryDropzone({label,onFiles,onLibraryFiles,disabled=fals
   const {getRootProps,getInputProps,isDragActive,open}=useDropzone({
     noClick:true,
     noKeyboard:true,
-    accept:{"image/jpeg":[],"image/png":[],"image/webp":[],"image/avif":[]},
+    // Extension hints also surface files whose picker supplied a generic MIME.
+    // The uploader still checks the actual bytes before any network request.
+    accept:{"image/jpeg":[".jpg",".jpeg"],"image/png":[".png"],"image/webp":[".webp"],"image/avif":[".avif"]},
     multiple,
     disabled:disabled||busy,
     maxFiles,

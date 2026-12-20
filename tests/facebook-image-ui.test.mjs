@@ -313,13 +313,25 @@ test('desktop/mobile real component + SQLite/API fixture: popup, upload, schedul
   await verifyArticlePicker(page,dialog,width,dir);
   await expect(dialog.getByLabel('Dátum',{exact:true})).toHaveValue('2026-10-25');
   await dialog.getByLabel('Názov',{exact:true}).fill(`Príspevok ${width}`);await dialog.getByLabel('Popis na Facebook',{exact:true}).fill('Uložený popis');
-  await dialog.getByLabel(/Obrázok \(JPG/).setInputFiles({name:'test.png',mimeType:'image/png',buffer:Buffer.from(png)});
+  if(width===390){
+    // Calling the local API directly must still reject mismatched declared type.
+    const rejected=await page.evaluate(async data=>{
+      const response=await fetch('/api/admin/uploads',{method:'POST',
+       headers:{'content-type':'image/jpeg','x-upload-folder':'facebook-images','x-file-name':'direct.jpg'},
+       body:Uint8Array.from(atob(data),c=>c.charCodeAt(0))});
+      return {status:response.status,body:await response.json()};
+    },Buffer.from(png).toString('base64'));
+    assert.equal(rejected.status,415);
+    assert.match(rejected.body.error,/Obsah súboru nezodpovedá/);
+  }
+  // Simulate file picker metadata disagreeing with genuine PNG bytes.
+  await dialog.getByLabel(/Obrázok \(JPG/).setInputFiles({name:'test.jpg',mimeType:'image/jpeg',buffer:Buffer.from(png)});
   await expect(dialog.getByAltText('Náhľad Facebook obrázka')).toBeVisible();
   await expect.poll(()=>dialog.getByAltText('Náhľad Facebook obrázka').evaluate(e=>e.naturalWidth)).toBeGreaterThan(0);
   if (width !== 320) await verifyPhotoOverlay(page, dialog, width, dir);
   if(width===1440){
     const first=await dialog.getByAltText('Náhľad Facebook obrázka').getAttribute('src');
-    await dialog.getByLabel(/Pridať fotografie do galérie/).setInputFiles({name:'second.png',mimeType:'image/png',buffer:Buffer.from(png)});
+    await dialog.getByLabel(/Pridať fotografie do galérie/).setInputFiles({name:'second.png',mimeType:'application/octet-stream',buffer:Buffer.from(png)});
     await expect(dialog.getByAltText('Fotografia 2')).toBeVisible();
     const second=await dialog.getByAltText('Fotografia 2').getAttribute('src');
     assert.notEqual(first,second);

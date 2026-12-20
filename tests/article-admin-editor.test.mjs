@@ -172,8 +172,10 @@ test("ARTICLE-EDITOR-UX-FIX keeps hero ALT, caption and credit separate and null
 test("ARTICLE-ADMIN self-hosted media remains image-only until MEDIA-VIDEO-UPLOAD defines a safe contract", () => {
   const clientUpload = readFileSync("lib/admin-image-upload.ts", "utf8");
   const uploadRoute = readFileSync("app/api/admin/uploads/route.ts", "utf8");
-  assert.match(clientUpload, /image\/jpeg/);
-  assert.doesNotMatch(clientUpload, /video\/mp4/);
+  const imageSignatures = readFileSync("lib/admin-image-signature.ts", "utf8");
+  assert.match(clientUpload, /detectAdminImageType.*from "\.\/admin-image-signature"/);
+  assert.match(imageSignatures, /image\/jpeg/);
+  assert.doesNotMatch(clientUpload + imageSignatures, /video\/mp4/);
   assert.match(uploadRoute, /detectedImageType/);
   assert.doesNotMatch(uploadRoute, /video\/mp4/);
 });
