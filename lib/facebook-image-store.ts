@@ -269,3 +269,26 @@ export async function saveFacebookImagePost(
       articleOptions?.includeLink===false?0:1,now,now,actor,actor,...(gallery?[JSON.stringify(keys)]:[])).first<Row>();
   if(!row)throw new Error("Príspevok sa nepodarilo uložiť.");return post(row);
 }
+
+/** Edit content only; the publisher's first claim and this versioned UPDATE are mutually exclusive. */
+export async function updateScheduledFacebookArticleContent(
+  id:string, articleId:number, raw:{title:string;caption:string;imageKey:string;expectedVersion:number},
+  actor:string, db=facebookImageDb(),
+) {
+  const input=normalizeFacebookImageInput({...raw,status:"draft",date:"",time:"",
+    imageUrl:"/media/"+raw.imageKey});
+  await verifyImage(input);
+  const now=new Date().toISOString();
+  const updated=await db.prepare(`UPDATE facebook_image_posts
+    SET title=?,caption=?,image_url=?,article_image_mode=CASE WHEN image_key=? THEN article_image_mode ELSE 'graphic' END,
+      image_key=?,version=version+1,updated_at=?,updated_by=?
+    WHERE id=? AND article_id=? AND version=? AND status='scheduled' AND scheduled_at>?
+      AND deleted_at IS NULL AND published_at IS NULL AND (facebook_post_id IS NULL OR facebook_post_id='')
+      AND NOT EXISTS (SELECT 1 FROM facebook_image_publish_attempts a WHERE a.post_id=facebook_image_posts.id)
+    RETURNING id`).bind(input.title,input.caption,input.imageUrl,input.imageKey,input.imageKey,now,actor,
+      id,articleId,raw.expectedVersion,now).first<{id:string}>();
+  if(!updated)throw new FacebookImageConflict();
+  const post=await getFacebookImagePost(updated.id,db);
+  if(!post)throw Error("Príspevok sa po uložení nepodarilo overiť.");
+  return post;
+}
