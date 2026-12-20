@@ -30,14 +30,16 @@ export async function PUT(request: Request, { params }: Params) {
   const id = await articleId(params);
   if (!id) return Response.json({ error: "Neplatné ID článku." }, { status: 400 });
   try {
-    const input = await request.json();
-    if (input?.editUnscheduledDraft === true) {
+    const input: unknown = await request.json();
+    const draftInput = input && typeof input === "object" && !Array.isArray(input)
+      ? input as Record<string, unknown> : null;
+    if (draftInput?.editUnscheduledDraft === true) {
       const existing = await linkedFacebookArticlePost(id);
       if (!existing || existing.status !== "draft" || existing.scheduledAt || existing.approvalStatus !== "UNREVIEWED" ||
-          existing.version !== input.expectedVersion) {
+          existing.version !== draftInput.expectedVersion) {
         return Response.json({ error: "Facebook koncept sa medzičasom zmenil. Otvor ho znova." }, { status: 409 });
       }
-      const { imageKey, title, caption, expectedVersion } = input;
+      const { imageKey, title, caption, expectedVersion } = draftInput;
       if (typeof title !== "string" || typeof caption !== "string" || typeof imageKey !== "string" ||
           (imageKey && !/^facebook-images\/\d{4}\/[a-f0-9-]+\.(?:jpg|png|webp)$/.test(imageKey))) {
         return Response.json({ error: "Neplatné údaje Facebook konceptu." }, { status: 400 });
