@@ -313,13 +313,14 @@ test('desktop/mobile real component + SQLite/API fixture: popup, upload, schedul
   await verifyArticlePicker(page,dialog,width,dir);
   await expect(dialog.getByLabel('Dátum',{exact:true})).toHaveValue('2026-10-25');
   await dialog.getByLabel('Názov',{exact:true}).fill(`Príspevok ${width}`);await dialog.getByLabel('Popis na Facebook',{exact:true}).fill('Uložený popis');
-  await dialog.getByLabel(/Obrázok \(JPG/).setInputFiles({name:'test.png',mimeType:'image/png',buffer:Buffer.from(png)});
+  // Simulate file picker metadata disagreeing with genuine PNG bytes.
+  await dialog.getByLabel(/Obrázok \(JPG/).setInputFiles({name:'test.jpg',mimeType:'image/jpeg',buffer:Buffer.from(png)});
   await expect(dialog.getByAltText('Náhľad Facebook obrázka')).toBeVisible();
   await expect.poll(()=>dialog.getByAltText('Náhľad Facebook obrázka').evaluate(e=>e.naturalWidth)).toBeGreaterThan(0);
   if (width !== 320) await verifyPhotoOverlay(page, dialog, width, dir);
   if(width===1440){
     const first=await dialog.getByAltText('Náhľad Facebook obrázka').getAttribute('src');
-    await dialog.getByLabel(/Pridať fotografie do galérie/).setInputFiles({name:'second.png',mimeType:'image/png',buffer:Buffer.from(png)});
+    await dialog.getByLabel(/Pridať fotografie do galérie/).setInputFiles({name:'second.png',mimeType:'application/octet-stream',buffer:Buffer.from(png)});
     await expect(dialog.getByAltText('Fotografia 2')).toBeVisible();
     const second=await dialog.getByAltText('Fotografia 2').getAttribute('src');
     assert.notEqual(first,second);
