@@ -70,8 +70,17 @@ async function verifyArticlePicker(page, dialog, width, dir) {
  await expect(picker.getByLabel('Zverejnené od')).toHaveCount(0);
  const draft=picker.getByRole('button',{name:/Súkromný koncept/});
  await expect(draft).toBeVisible();
- let scheduleCalls=0;
+ let scheduleCalls=0, draftSaves=0;
+ const linked={id:'fb-103',articleId:103,status:'draft',scheduledAt:null,approvalStatus:'UNREVIEWED',
+  version:1,title:'Súkromný koncept',caption:'Pôvodný popis',imageKey:'',imageUrl:''};
  await page.route('**/api/admin/facebook-articles/103',route=>{
+  if(route.request().method()==='POST')return route.fulfill({status:201,json:{post:linked}});
+  if(route.request().method()==='PUT'){
+   draftSaves++;
+   assert.deepEqual(route.request().postDataJSON(),{editUnscheduledDraft:true,expectedVersion:1,
+    title:linked.title,caption:'Upravený popis konceptu',imageKey:''});
+   return route.fulfill({json:{post:{...linked,version:2,caption:'Upravený popis konceptu'}}});
+  }
   assert.equal(route.request().method(),'PATCH');scheduleCalls++;
   assert.deepEqual(route.request().postDataJSON(),{confirmWebsiteAndFacebook:true,expectedUpdatedAt:'v103',date:'2099-12-19',time:'18:00',repeatedHour:''});
   // Confirm the dispatch contract while simulating a stale revision. No live write.
@@ -84,6 +93,18 @@ async function verifyArticlePicker(page, dialog, width, dir) {
  await planner.getByLabel('Plánovaný čas na Facebooku (Bratislava)').fill('2099-12-19T18:00');
  await expect(planner.getByText('Web 2099-12-19, 17:55 · Facebook 2099-12-19, 18:00 (Bratislava)')).toBeVisible();
  await expect(planner.getByRole('checkbox')).toHaveCount(0);
+ await planner.getByRole('button',{name:'Upraviť grafiku a popis'}).click();
+ const draftCaption=dialog.getByLabel('Popis na Facebook',{exact:true});
+ await expect(draftCaption).toHaveValue('Pôvodný popis');
+ await draftCaption.fill('Upravený popis konceptu');
+ await dialog.getByRole('button',{name:'Otvoriť editor grafiky'}).click();
+ const draftGraphic=dialog.getByRole('region',{name:'Grafický editor Facebook obrázkov'});
+ await expect(draftGraphic).toBeVisible();
+ await dialog.getByRole('button',{name:'Zavrieť',exact:true}).click();
+ await expect(draftCaption).toHaveValue('Upravený popis konceptu');
+ await dialog.getByRole('button',{name:'Uložiť koncept',exact:true}).click();
+ await expect(planner.getByLabel('Plánovaný čas na Facebooku (Bratislava)')).toHaveValue('2099-12-19T18:00');
+ assert.equal(draftSaves,1);
  assert.equal(scheduleCalls,0);
  await planner.getByRole('button',{name:'Naplánovať',exact:true}).click();
  await expect(planner.getByRole('alert')).toHaveText('Simulovaný konflikt verzie.');
