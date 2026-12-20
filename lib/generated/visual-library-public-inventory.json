@@ -838,6 +838,14 @@
     {
       "path": "components/tracked-ad-link.tsx",
       "coverage": "needs-preview"
+    },
+    {
+      "path": "components/zverolinka-banner.tsx",
+      "coverage": "needs-preview"
+    },
+    {
+      "path": "components/zverolinka-public-frame.tsx",
+      "coverage": "page-composite"
     }
   ]
 }

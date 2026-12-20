@@ -24,7 +24,7 @@ export function PublicPageAffiliateBanner({
       className={fallback ? styles.fallback : styles.contextual}
       data-public-content-affiliate={fallback ? "fallback" : "contextual"}
     >
-      <AffiliateRotatingBanner placement="horizontal" compact rotationSlot={rotationSlot} />
+      <AffiliateRotatingBanner placement="horizontal" compact rotationSlot={rotationSlot} reserveFallback={fallback} />
     </Wrapper>
   );
 }

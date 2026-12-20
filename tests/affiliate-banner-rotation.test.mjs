@@ -119,14 +119,18 @@ test("mobile uses square originals and sidebar uses compact portrait or square o
   assert.doesNotMatch(component, /styles\.message|styles\.shop|styles\.title|styles\.description|styles\.cta/);
 });
 
-test("single-column article retains its baseline banner after the introduction, not at the footer", () => {
+test("single-column article places Zverolinka first and moves the original baseline affiliate lower", () => {
   const article = source("components/article-detail.tsx");
   const articleCSS = source("components/article-detail.module.css");
   const footerCSS = source("components/sitewide-affiliate-banner.module.css");
   const intro = article.indexOf('keyPrefix="article-intro"');
-  const inline = article.indexOf('data-article-mobile-affiliate-banner');
+  const zverolinka = article.indexOf('<ZverolinkaBanner placement="article" />');
   const takeaway = article.indexOf('showTakeaway ? (');
-  assert.ok(intro !== -1 && inline > intro && inline < takeaway);
+  const feedback = article.indexOf('<ArticleFeedback ');
+  const inline = article.indexOf('data-article-mobile-affiliate-banner');
+  assert.ok(intro !== -1 && zverolinka > intro && zverolinka < takeaway);
+  assert.ok(feedback > takeaway && inline > feedback);
+  assert.equal(article.match(/data-article-mobile-affiliate-banner/g)?.length, 1);
   assert.match(article, /data-article-mobile-affiliate-banner>[\s\S]*?<AffiliateRotatingBanner placement="horizontal" compact\s*\/>/);
   assert.match(articleCSS, /\.mobileAffiliateBanner\s*\{\s*display:\s*none;/);
   assert.match(articleCSS, /@media\s*\(max-width:\s*1199px\)[\s\S]*?\.mobileAffiliateBanner\s*\{\s*display:\s*block;/);
@@ -294,7 +298,9 @@ test("public affiliate extras use a universal fallback, not two ads after the he
   const extra = source("components/public-page-affiliate-banner.tsx");
   const styles = source("components/public-page-affiliate-banner.module.css");
   const footer = source("components/sitewide-affiliate-banner.module.css");
-  assert.match(layout, /<SiteHeader[^>]*>\s*<PublicPageAffiliateBanner fallback\s*\/>\s*\{children\}\s*<SitewideAffiliateBanner\s*\/>/);
+  assert.match(layout, /<SiteHeader[^>]*\/>\s*<ZverolinkaPublicFrame\b[^\r\n]*\r?\n\s*<PublicPageAffiliateBanner fallback\s*\/>\s*\{children\}\s*<\/ZverolinkaPublicFrame>\s*<SitewideAffiliateBanner\s*\/>/);
+  assert.equal((layout.match(/<PublicPageAffiliateBanner\b/g) ?? []).length, 1);
+  assert.equal((layout.match(/<SitewideAffiliateBanner\b/g) ?? []).length, 1);
   assert.match(extra, /!canShowPublicPageExtraAffiliate\(pathname\)/);
   assert.match(extra, /fallback && \(pathname === "\/plemena"/);
   assert.match(styles, /body:has\(\[data-article-layout\]\)/);
@@ -428,4 +434,37 @@ test("home places at most ten affiliate banners and only adds placements to popu
       assert.ok(artwork.slice(1).every((src, index) => src !== artwork[index]), format);
     }
   }
+});
+
+test("Zverolinka remains one responsive editorial placement per supported viewport", () => {
+  const banner = source("components/zverolinka-banner.tsx");
+  const frame = source("components/zverolinka-public-frame.tsx");
+  const css = source("components/zverolinka-banner.module.css");
+  const hero = source("components/public-visual-system/unified-section-hero.tsx");
+  const home = source("app/page.tsx");
+  const layout = source("app/layout.tsx");
+  assert.match(banner, /href="https:\/\/zverolinka\.sk\/"/);
+  assert.doesNotMatch(banner, /AffiliateRotatingBanner|data-affiliate|fetch\(/);
+  assert.match(layout, /<ZverolinkaPublicFrame rail=\{<ZverolinkaBanner placement="rail" \/>\}>/);
+  assert.match(frame, /if \(!canShowPublicPageExtraAffiliate\(pathname\)\)/);
+  assert.match(home, /portalSearchSlot=\{<HomePortalSearch \/>\}[\s\S]*?afterPortalSearchSlot=\{<ZverolinkaBanner placement="home" \/>\}/);
+  assert.match(hero, /data-unified-hero-portal-search>[\s\S]*?\{portalSearchSlot \? afterPortalSearchSlot : null\}/);
+  assert.match(css, /\.rail,\s*\.banner\[data-zverolinka-placement="rail"\]\s*\{\s*display: none/);
+  const wide = css.split("@media (min-width: 1200px)")[1];
+  assert.ok(wide);
+  assert.match(wide, /grid-template-columns: clamp\([^\n]+minmax\(0, 1fr\)/);
+  assert.match(wide, /placement="home"\][\s\S]*?placement="article"\]\s*\{\s*display: none/);
+  assert.match(wide, /placement="rail"\]\s*\{\s*display: block/);
+  assert.doesNotMatch(css, /position:\s*(fixed|absolute)/);
+});
+
+test("eligible desktop fallback reserves its loaded footprint before hydration and collapses if every creative fails", () => {
+  const wrapper = source("components/public-page-affiliate-banner.tsx");
+  const styles = source("components/public-page-affiliate-banner.module.css");
+  const rotating = source("components/affiliate-rotating-banner.tsx");
+  assert.match(wrapper, /if \(!canShowPublicPageExtraAffiliate\(pathname\)\) return null/);
+  assert.match(wrapper, /reserveFallback=\{fallback\}/);
+  assert.match(styles, /@media \(min-width: 1200px\)\s*\{\s*\.fallback,\s*\.fallback:has\([^{}]+\)\s*\{\s*display: flow-root;\s*min-block-size: 149px;/);
+  assert.match(styles, /\.fallback:has\(:global\(\[data-affiliate-fallback-exhausted\]\)\)\s*\{\s*display: none;/);
+  assert.match(rotating, /if \(reserveFallback && exhausted\) return <span hidden data-affiliate-fallback-exhausted/);
 });
