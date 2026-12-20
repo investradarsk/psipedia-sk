@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { readPublicSitemap } from "./read-public-sitemap.mjs";
 
 import { chromium } from "@playwright/test";
 
@@ -178,13 +179,8 @@ async function checkBreedPath(page, path, { baseUrl, canonicalOrigin }) {
 }
 
 const { baseUrl, canonicalOrigin, workers } = parseArguments(process.argv.slice(2));
-const sitemapResponse = await fetch(`${baseUrl}/sitemap.xml`, {
-  headers: { accept: "application/xml,text/xml;q=0.9,*/*;q=0.8" },
-});
-if (!sitemapResponse.ok) {
-  throw new Error(`[breed-profile-audit] sitemap returned HTTP ${sitemapResponse.status}`);
-}
-const breedPaths = sitemapBreedPaths(await sitemapResponse.text());
+const sitemap = await readPublicSitemap({ baseUrl, only: ["/sitemap-breeds.xml"] });
+const breedPaths = sitemapBreedPaths([...sitemap.documents.values()].join("\n"));
 if (breedPaths.length !== EXPECTED_BREEDS) {
   throw new Error(`[breed-profile-audit] ${breedPaths.length} canonical breed URLs found; expected exactly ${EXPECTED_BREEDS}`);
 }

@@ -23,6 +23,7 @@ import { SITE_URL } from "@/lib/seo";
 import { publicMapLaunchEnabled } from "@/config/runtime-env";
 import { assertSitemapEntityParity, type SitemapParityCandidate } from "@/lib/sitemap-parity";
 import { assertValidSitemap, isSelfCanonical, latestModified, sitemapEntry, SITEMAP_REDIRECT_SOURCES } from "@/lib/sitemap-seo";
+import { PUBLIC_SITEMAP_PARTS, sitemapIndexXml, sitemapUrlsetXml, type PublicSitemapPart } from "@/lib/sitemap-parts";
 import { loadSitemapStages, runSitemapStageSync, SitemapStageError } from "@/lib/sitemap-runtime";
 
 function absoluteSitemapUrl(path: string) {
@@ -60,9 +61,23 @@ type SitemapDatasets = {
   organizations: Awaited<ReturnType<typeof listPublishedOrganizationsForSitemap>>;
 };
 
-async function loadSitemapDatasets(): Promise<SitemapDatasets> {
+// Overview pages use timestamps from the full public corpus. Other leaves only
+// read their dependencies; an article failure does not invalidate the breed leaf.
+const sitemapPartDatasets = {
+  articles: ["articles"],
+  breeds: ["breeds"],
+  directory: ["directoryProfiles"],
+  locations: ["breedingStationLandings", "directoryLocationLandings"],
+  events: ["events"],
+  help: ["helpCases", "adoptions", "organizations", "lostFoundReports"],
+} satisfies Record<Exclude<PublicSitemapPart, "pages">, Array<keyof SitemapDatasets>>;
+
+async function loadSitemapDatasets(part?: PublicSitemapPart): Promise<SitemapDatasets> {
+  const keys: readonly string[] | undefined = part && part !== "pages"
+    ? sitemapPartDatasets[part]
+    : undefined;
   const organizationDatabase = (env as unknown as { DB?: AdoptionD1Database }).DB;
-  const datasets = await loadSitemapStages([
+  const stages = [
     { key: "articles", stage: "load-articles", load: () => getPublishedArticleSitemapRecords() },
     { key: "events", stage: "load-events", load: () => getPublishedEventSitemapRecords() },
     { key: "directoryProfiles", stage: "load-directory", load: () => getPublishedDirectorySitemapRecords() },
@@ -80,11 +95,12 @@ async function loadSitemapDatasets(): Promise<SitemapDatasets> {
         ? listPublishedOrganizationsForSitemap(organizationDatabase)
         : Promise.resolve([]),
     },
-  ]);
-  return datasets as unknown as SitemapDatasets;
+  ];
+  const datasets = await loadSitemapStages(stages.filter(({ key }) => !keys || keys.includes(key)));
+  return Object.fromEntries(stages.map(({ key }) => [key, keys && !keys.includes(key) ? [] : datasets[key]])) as SitemapDatasets;
 }
 
-function buildSitemapEntries(datasets: SitemapDatasets): MetadataRoute.Sitemap {
+function buildSitemapGroups(datasets: SitemapDatasets): Record<PublicSitemapPart, MetadataRoute.Sitemap> {
   const { articles, events, directoryProfiles, breedingStationLandings, directoryLocationLandings, helpCases, managedSections, breeds, lostFoundReports, adoptions, organizations } = datasets;
   const portalSections = managedSections.filter((section) => section.visible);
   const articleModified = (article: (typeof articles)[number]) => article.updatedAt;
@@ -356,31 +372,27 @@ function buildSitemapEntries(datasets: SitemapDatasets): MetadataRoute.Sitemap {
     uniqueLandingEntries.map((entry) => entry.url),
   ));
 
-  const entries: MetadataRoute.Sitemap = [
-    ...uniqueLandingEntries,
-    ...articleEntries,
-    ...eventEntries,
-    ...directoryEntries,
-    ...breedingStationLandingEntries,
-    ...directoryLocationLandingEntries,
-    ...helpEntries,
-    ...adoptionEntries,
-    ...organizationEntries,
-    ...lostFoundEntries,
-    ...breedEntries,
-  ];
+  return {
+    pages: uniqueLandingEntries,
+    articles: articleEntries,
+    breeds: breedEntries,
+    directory: directoryEntries,
+    locations: [...breedingStationLandingEntries, ...directoryLocationLandingEntries],
+    events: eventEntries,
+    help: [...helpEntries, ...adoptionEntries, ...organizationEntries, ...lostFoundEntries],
+  };
+}
 
+function validateCorpus(groups: Record<PublicSitemapPart, MetadataRoute.Sitemap>) {
+  const entries = Object.values(groups).flat();
   return runSitemapStageSync("global-validation", () => assertValidSitemap(entries));
 }
 
-export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
+async function sitemapDocument<T>(build: () => Promise<T>) {
   try {
-    const datasets = await loadSitemapDatasets();
-    return buildSitemapEntries(datasets);
+    return await build();
   } catch (error) {
-    // Cloudflare logs need the stage identifier to distinguish D1 read,
-    // parity/data inconsistency and XML validation failures. Never log
-    // row values, SQL statements, tokens or potentially private profile data.
+    // Log the stage only; row values, SQL and private profile details are not public.
     console.error(JSON.stringify({
       event: "sitemap_generation_failed",
       stage: error instanceof SitemapStageError ? error.stage : "unknown",
@@ -388,4 +400,38 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     }));
     throw error;
   }
+}
+
+// Vinext's metadata fallback (the Cloudflare entry serves the index below).
+export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
+  return sitemapDocument(async () => validateCorpus(buildSitemapGroups(await loadSitemapDatasets())));
+}
+
+export function renderPublicSitemap(part: PublicSitemapPart | "index") {
+  return sitemapDocument(async () => {
+    const groups = buildSitemapGroups(await loadSitemapDatasets(part === "index" ? undefined : part));
+    let xml: string;
+    if (part === "index") {
+      // Preserve whole-corpus parity and reject failures rather than publishing an
+      // index with a missing group. A genuinely empty group need not be listed.
+      validateCorpus(groups);
+      xml = sitemapIndexXml(SITE_URL, PUBLIC_SITEMAP_PARTS.filter((id) => groups[id].length > 0));
+    } else {
+      const entries = runSitemapStageSync("global-validation", () => assertValidSitemap(groups[part]));
+      if (!entries.length) {
+        return new Response("Sitemap not found", {
+          status: 404,
+          headers: { "Cache-Control": "no-store" },
+        });
+      }
+      xml = sitemapUrlsetXml(entries);
+    }
+    return new Response(xml, {
+      headers: {
+        "Content-Type": "application/xml; charset=utf-8",
+        "Cache-Control": "public, max-age=0, s-maxage=600",
+        "X-Content-Type-Options": "nosniff",
+      },
+    });
+  });
 }

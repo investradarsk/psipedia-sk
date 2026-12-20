@@ -1,3 +1,4 @@
+import { readPublicSitemap } from "../../scripts/read-public-sitemap.mjs";
 import { expect, test, type Page } from "@playwright/test";
 
 const PROD_ORIGIN = "https://psipedia.sk";
@@ -120,11 +121,14 @@ test("retired /tema paths redirect to an accessible canonical topic or filtered 
 });
 
 test("sitemap is production-shaped and contains only clean unique canonical URLs", async ({ request }) => {
-  const response = await request.get("/sitemap.xml");
-  expect(response.status()).toBe(200);
-  expect(response.headers()["content-type"] ?? "").toContain("xml");
-  const xml = await response.text();
-  const urls = [...xml.matchAll(/<loc>([^<]+)<\/loc>/g)].map((match) => match[1]);
+  const { urls } = await readPublicSitemap({
+    getXml: async (path: string) => {
+      const response = await request.get(path, { maxRedirects: 0 });
+      expect(response.status(), path).toBe(200);
+      expect(response.headers()["content-type"] ?? "", path).toContain("xml");
+      return response.text();
+    },
+  });
   expect(urls.length).toBeGreaterThan(1000);
   expect(new Set(urls).size).toBe(urls.length);
   for (const url of urls) {

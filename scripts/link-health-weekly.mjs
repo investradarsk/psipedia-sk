@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { readPublicSitemap } from "./read-public-sitemap.mjs";
 /**
  * Weekly read-only, bounded public links audit.
  * Six fixed pages plus at most six rotating sitemap entries.
@@ -49,31 +50,7 @@ export function sampleLinkHealthPages(sitemap, week = 0) {
   }
   return [...new Set(pages)].slice(0, LINK_HEALTH_MAX_PAGES);
 }
-async function readSitemap(maxBytes = 2_500_000) {
-  const response = await fetch(LINK_HEALTH_BASE_URL + "/sitemap.xml", {
-    headers: { accept: "application/xml, text/xml" },
-    signal: AbortSignal.timeout(15000),
-  });
-  if (!response.ok) throw new Error("Sitemap HTTP " + response.status);
-  if (Number(response.headers.get("content-length") || "0") > maxBytes) throw new Error("Sitemap exceeds limit.");
-  const reader = response.body?.getReader();
-  if (!reader) throw new Error("Sitemap body missing.");
-  const chunks = [];
-  let size = 0;
-  try {
-    while (true) {
-      const { value, done } = await reader.read();
-      if (done) break;
-      size += value.byteLength;
-      if (size > maxBytes) throw new Error("Sitemap exceeds limit.");
-      chunks.push(value);
-    }
-  } finally { await reader.cancel().catch(() => undefined); }
-  const bytes = new Uint8Array(size);
-  let offset = 0;
-  for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
-  return new TextDecoder().decode(bytes);
-}
+
 export function summarizeLinkinatorResult(input) {
   if (!input || typeof input !== "object" || !Array.isArray(input.links)) {
     throw new Error("Linkinator output is not a JSON links array.");
@@ -132,7 +109,9 @@ export function markdownLinkHealthReport(report, scannedPages) {
 async function select() {
   let fromSitemap = [];
   let note = "Sitemap accessible";
-  try { fromSitemap = sitemapUrls(await readSitemap()); }
+  try { fromSitemap = [...new Set(
+    (await readPublicSitemap({ baseUrl: LINK_HEALTH_BASE_URL })).urls.map(allowedPage).filter(Boolean),
+  )]; }
   catch (e) { note = "Sitemap unavailable: " + (e instanceof Error ? e.message : String(e)); }
   const week = Math.floor(Date.now() / (7 * 86400_000));
   const pages = sampleLinkHealthPages(fromSitemap, week);

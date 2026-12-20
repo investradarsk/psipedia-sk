@@ -50,6 +50,8 @@ import {
 } from "../lib/public-hero-transform-cache";
 import { isExplicitAnonymousHtmlRoute, isExplicitAnonymousSsrHtml, isSafePublicHtmlVary } from "../lib/public-anonymous-html-cache";
 import { eligiblePublicSitemapRequest, servePublicSitemap } from "../lib/sitemap-edge-cache";
+import { publicSitemapPart } from "../lib/sitemap-parts";
+import { renderPublicSitemap } from "../app/sitemap";
 /** Cloudflare Worker entry point for the vinext-starter template. */
 import { handleImageOptimization, DEFAULT_DEVICE_SIZES, DEFAULT_IMAGE_SIZES } from "vinext/server/image-optimization";
 import handler from "vinext/server/app-router-entry";
@@ -284,18 +286,29 @@ const worker = {
     // Public XML only: a warm POP may safely serve its most recent validated
     // snapshot when D1/SSR has a transient error. Never cache authenticated,
     // queried or private requests; public HTML caching remains separate.
-    if (eligiblePublicSitemapRequest(request)) {
-      if (isWorkersDevPreview) {
-        // Preview sitemap is generated normally but cannot enter the shared
-        // last-good cache or be indexed as a second host.
-        const previewResponse = await handler.fetch(request, env, ctx);
-        return responseWithHeaders(previewResponse, {
-          "X-Robots-Tag": "noindex, nofollow",
+    const sitemapPart = publicSitemapPart(url.pathname);
+    if (sitemapPart && (request.method === "GET" || request.method === "HEAD")) {
+      const origin = async () => {
+        try {
+          const response = await renderPublicSitemap(sitemapPart);
+          return request.method === "HEAD"
+            ? new Response(null, { status: response.status, headers: response.headers })
+            : response;
+        } catch {
+          return new Response(request.method === "HEAD" ? null : "Sitemap temporarily unavailable", {
+            status: 503,
+            headers: { "Content-Type": "text/plain; charset=utf-8", "Retry-After": "600" },
+          });
+        }
+      };
+      if (isWorkersDevPreview || !eligiblePublicSitemapRequest(request)) {
+        return responseWithHeaders(await origin(), {
+          ...(isWorkersDevPreview ? { "X-Robots-Tag": "noindex, nofollow" } : {}),
           "Cache-Control": "private, no-store",
         });
       }
       const storage = (globalThis as unknown as { caches?: { default?: Cache } }).caches?.default;
-      return servePublicSitemap(request, () => handler.fetch(request, env, ctx), storage, ctx);
+      return servePublicSitemap(request, origin, storage, ctx);
     }
 
     // Fingerprinted vinext client chunks are immutable. Serve them directly

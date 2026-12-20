@@ -1,3 +1,4 @@
+import { publicSitemapPart } from "./sitemap-parts.ts";
 import { validSitemapXml } from "./sitemap-xml-validator.ts";
 export { validSitemapXml } from "./sitemap-xml-validator.ts";
 
@@ -19,7 +20,7 @@ type BackgroundContext = { waitUntil(task: Promise<unknown>): void };
 export function eligiblePublicSitemapRequest(request: Request): boolean {
   const url = new URL(request.url);
   return request.method === "GET"
-    && url.pathname === "/sitemap.xml"
+    && publicSitemapPart(url.pathname) !== null
     && !url.search
     && !request.headers.has("cookie")
     && !request.headers.has("authorization")
@@ -28,7 +29,8 @@ export function eligiblePublicSitemapRequest(request: Request): boolean {
 
 export function sitemapCacheKey(requestUrl: string, kind: "fresh" | "last-good"): Request {
   const url = new URL(requestUrl);
-  url.searchParams.set(CACHE_PARAMETER, kind);
+  // The previous flat sitemap cache must not mask the index or be replayed after rollback.
+  url.searchParams.set(CACHE_PARAMETER, `index-v1-${kind}`);
   return new Request(url, { method: "GET" });
 }
 

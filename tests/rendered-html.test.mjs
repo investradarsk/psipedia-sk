@@ -1,3 +1,4 @@
+import { readPublicSitemap } from "../scripts/read-public-sitemap.mjs";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
@@ -1346,10 +1347,19 @@ renderedTest("publishes search-engine and ChatGPT discovery endpoints", async ()
   assert.match(robotsText, /Sitemap: https:\/\/psipedia\.sk\/sitemap\.xml/i);
   assert.match(robotsText, /Sitemap: https:\/\/psipedia\.sk\/news-sitemap\.xml/i);
 
-  const sitemap = await worker.fetch(new Request("http://localhost/sitemap.xml"), bindings, context);
-  assert.equal(sitemap.status, 200);
-  assert.match(sitemap.headers.get("content-type") ?? "", /xml/i);
-  const sitemapText = await sitemap.text();
+  const { urls, documents } = await readPublicSitemap({
+    requireIndex: true,
+    getXml: async (path) => {
+      const response = await worker.fetch(new Request(`http://localhost${path}`), bindings, context);
+      assert.equal(response.status, 200, path);
+      assert.match(response.headers.get("content-type") ?? "", /xml/i);
+      return response.text();
+    },
+  });
+  assert.equal(new Set(urls).size, urls.length);
+  assert.match(documents.get("/sitemap-breeds.xml") ?? "", /border-kolia/);
+  assert.match(documents.get("/sitemap-articles.xml") ?? "", /ako-vybrat-granule-bez-marketingovych-mytov/);
+  const sitemapText = [...documents.values()].join("\n");
   assert.match(sitemapText, /https:\/\/psipedia\.sk\/plemena\/ovciarske-a-pastierske\/border-kolia/);
   assert.match(sitemapText, /https:\/\/psipedia\.sk\/starostlivost\/ako-vybrat-granule-bez-marketingovych-mytov/);
   assert.match(sitemapText, /https:\/\/psipedia\.sk\/adresar\/treneri/);
