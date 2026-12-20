@@ -215,7 +215,10 @@ test("nested media folders accept uploads and selected photos from their parent"
   await library.getByLabel("Nahrať fotografie – súborový vstup").setInputFiles({
     name: "nova.webp",
     mimeType: "image/webp",
-    buffer: Buffer.from("fixture"),
+    buffer: Buffer.from(await page.evaluate(()=>{
+      const canvas=document.createElement("canvas");canvas.width=1;canvas.height=1;
+      return canvas.toDataURL("image/webp").split(",")[1];
+    }),"base64"),
   });
   await expect(
     library.getByRole("button", { name: "Vybrať Nová fotka", exact: true }),
@@ -267,6 +270,8 @@ test("Media Library uploads a real JPEG mislabeled PNG, including canvas PNG fal
  await expect(library.getByText("Pridané fotografie: 1 z 1.")).toBeVisible();
  expect(uploaded).toHaveLength(1);
  expect(operations).toContain("register");
+ await expect(library.getByRole("button",{name:"Nahrať fotografie",exact:true})).toHaveAttribute("aria-disabled","false");
+ await expect(input).toBeEnabled();
  await input.setInputFiles({name:"fake.png",mimeType:"image/png",buffer:Buffer.from("<svg xmlns='http://www.w3.org/2000/svg'/>")});
  await expect(library.getByRole("alert")).toContainText("Použi súbor vo formáte JPG, PNG, WebP alebo AVIF.");
  expect(uploaded).toHaveLength(1);
