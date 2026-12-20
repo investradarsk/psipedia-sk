@@ -7,6 +7,7 @@
  */
 import {forwardRef, useEffect, useImperativeHandle, useRef} from "react";
 import Konva from "konva";
+import { photoOverlayPaint } from "./facebook-photo-overlay";
 
 export type GraphicTemplate = "gradient" | "panel" | "editorial" | "clean" | "split";
 export type GraphicFormat = "portrait" | "square" | "story" | "landscape";
@@ -72,6 +73,8 @@ export type GraphicSettings = {
   logoY: number;
   logoScale: number;
   overlay: number;
+  overlayColor?: string;
+  overlayStart?: number;
 };
 export type GraphicPart = "logo" | "headline" | "photo" | ExtraTextId | GraphicShapeId;
 export type GraphicCanvasHandle = {exportPng(): Promise<Blob>};
@@ -281,10 +284,11 @@ export const FacebookKonvaCanvas = forwardRef<GraphicCanvasHandle, Props>(functi
         "Zdrojová fotografia je príliš malá na ostrý export pri tomto priblížení.": "");
     } else onWarning("");
     if (settings.template==="gradient") {
-      const alpha=clamp(settings.overlay,0,100)/100;
-      designLayer.add(new Konva.Rect({x:0,y:h*.27,width:W,height:h*.73,
-        listening:false,fillLinearGradientStartPoint:{x:0,y:0},fillLinearGradientEndPoint:{x:0,y:h*.73},
-        fillLinearGradientColorStops:[0,"rgba(2,35,26,0)",.5,"rgba(2,35,26,"+(alpha*.5)+")",1,"rgba(2,35,26,"+alpha+")"]}));
+      designLayer.add(new Konva.Rect({
+        width: W,
+        listening: false,
+        ...photoOverlayPaint(h, settings.overlay, settings.overlayColor, settings.overlayStart),
+      }));
     } else if (settings.template==="split") {
       designLayer.add(new Konva.Rect({x:0,y:h*.67,width:W,height:h*.33,fill:GREEN,listening:false}));
     }
