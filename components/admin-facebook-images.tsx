@@ -70,6 +70,7 @@ export function AdminFacebookImages({initial,initialMonth}:{initial:Data;initial
   const[graphicOpen,setGraphicOpen]=useState(false);
   const[graphicIndex,setGraphicIndex]=useState(0);
   const galleryDrag=useRef<string|null>(null);
+  const[openedAt,setOpenedAt]=useState(0);
   const[linkedEdit,setLinkedEdit]=useState<{post:FacebookImagePost;restore:Form}|null>(null);
   const[draftToSchedule,setDraftToSchedule]=useState<PickerItem|null>(null);
   const[pickerKind,setPickerKind]=useState<PickerKind>("none");
@@ -330,9 +331,8 @@ export function AdminFacebookImages({initial,initialMonth}:{initial:Data;initial
       .then(async response=>{
         const data=await response.json() as {post?:FacebookImagePost;error?:string};
         if(!response.ok||!data.post)throw Error(data.error||"Príspevok nebol nájdený.");
-        if(data.post.articleId){window.location.assign("/admin/clanky/"+data.post.articleId);return;}
         const next=formFor(data.post);
-        setForm(next);setBaseline(JSON.stringify(next));setEditor({post:data.post});
+        setOpenedAt(Date.now());setForm(next);setBaseline(JSON.stringify(next));setEditor({post:data.post});
       }).catch(error=>{if(!controller.signal.aborted)setError(error instanceof Error?error.message:"Načítanie zlyhalo.");});
     return()=>controller.abort();
   },[ready]);
@@ -450,17 +450,16 @@ export function AdminFacebookImages({initial,initialMonth}:{initial:Data;initial
   useEffect(()=>()=>openRequest.current?.abort(),[]);
   function close(){if(lock.current||busy)return;if(graphicOpen){setGraphicOpen(false);return;}if(linkedEdit){if(JSON.stringify(form)!==JSON.stringify(formFor(linkedEdit.post))&&!window.confirm("Zahodiť neuložené zmeny?"))return;setForm(linkedEdit.restore);setLinkedEdit(null);return;}if(draftToSchedule){setDraftToSchedule(null);return;}if(dirty&&!window.confirm("Zahodiť neuložené zmeny?"))return;dialog.current?.close();setEditor(null);origin.current?.focus();}
   function edit(post:FacebookImagePost|null,date="",time="09:00"){
-    if(post?.articleId){window.location.assign(`/admin/clanky/${post.articleId}`);return;}
     origin.current=document.activeElement as HTMLElement;setEditorError("");setNotice("");setGraphicOpen(false);openRequest.current?.abort();
     setPickerKind("none");setPickerQuery("");setPickerPage(1);setPickerCategory("");setPickerError("");setSelectedContentUrl("");setSelectedProfile(null);setHashtagArticle(null);
     if(!post){const next=blank(date,time);setForm(next);setBaseline(JSON.stringify(next));setEditor({post:null});return;}
     const abort=new AbortController();openRequest.current=abort;setOpening(true);
-    fetch(`/api/admin/facebook-images/${post.id}`,{signal:abort.signal,cache:"no-store"}).then(async r=>{const body=await r.json() as {post:FacebookImagePost;error?:string};if(!r.ok)throw new Error(body.error||"Načítanie zlyhalo.");if(abort.signal.aborted)return;const next=formFor(body.post);setForm(next);setBaseline(JSON.stringify(next));setEditor({post:body.post});}).catch(e=>{if(!abort.signal.aborted)setError(e.message);}).finally(()=>{if(!abort.signal.aborted)setOpening(false);});
+    fetch(`/api/admin/facebook-images/${post.id}`,{signal:abort.signal,cache:"no-store"}).then(async r=>{const body=await r.json() as {post:FacebookImagePost;error?:string};if(!r.ok)throw new Error(body.error||"Načítanie zlyhalo.");if(abort.signal.aborted)return;const next=formFor(body.post);setOpenedAt(Date.now());setForm(next);setBaseline(JSON.stringify(next));setEditor({post:body.post});}).catch(e=>{if(!abort.signal.aborted)setError(e.message);}).finally(()=>{if(!abort.signal.aborted)setOpening(false);});
   }
   async function upload(file:AdminImageInput):Promise<boolean>{if(lock.current)return false;lock.current=true;setBusy(true);setEditorError("");
     try{
       const isVideo=!("kind" in file)&&(["video/mp4","video/quicktime"].includes(file.type)||/\.(mp4|mov)$/i.test(file.name));
-      if(linkedEdit&&isVideo)throw Error("Pre článok vyber fotografiu, nie video.");
+      if((linkedEdit||editor?.post?.articleId)&&isVideo)throw Error("Pre článok vyber fotografiu, nie video.");
       if(!isVideo&&!["image/jpeg","image/png","image/webp"].includes(file.type))
         throw new Error("Použi obrázok JPG/PNG/WebP alebo video MP4/MOV.");
       const media=isVideo&&!("kind" in file)?await uploadFacebookVideo(file):await uploadAdminImage(file,"facebook-images");
@@ -544,6 +543,15 @@ export function AdminFacebookImages({initial,initialMonth}:{initial:Data;initial
         if(!response.ok||!result.post||result.post.id!==linkedEdit.post.id||result.post.status!=="draft")throw Error(result.error||"Uloženie Facebook konceptu sa nepotvrdilo.");
         setForm(linkedEdit.restore);setLinkedEdit(null);setRefresh(value=>value+1);return;
       }
+      if(editor.post?.articleId){
+        const {id,articleId,version,status}=editor.post;
+        const response=await fetch(`/api/admin/facebook-articles/${articleId}`,{method:"PUT",headers:{"content-type":"application/json"},
+          body:JSON.stringify({...(status==="scheduled"?{editScheduledContent:true,postId:id}:{editUnscheduledDraft:true}),
+            expectedVersion:version,title:form.title,caption:form.caption,imageKey:form.imageKey})});
+        const result=await response.json() as {post?:FacebookImagePost;error?:string};
+        if(!response.ok||!result.post||result.post.id!==id||result.post.status!==status)throw Error(result.error||"Uloženie Facebook príspevku sa nepotvrdilo.");
+        dialog.current?.close();setEditor(null);setRefresh(value=>value+1);setNotice("Grafika a popis boli uložené. Termín ani schválenie sa nezmenili.");origin.current?.focus();return;
+      }
       let payload={...form,status:target,expectedVersion:editor.post?.version,...(cancel?{date:"",time:""}:{})};
       // An unchanged repeated local time is the already saved UTC occurrence, not a new choice.
       if(editor.post?.scheduledAt && !payload.repeatedHour && !cancel){const prior=facebookWallTime(editor.post.scheduledAt);if(prior.date===payload.date&&prior.time===payload.time){
@@ -566,7 +574,13 @@ export function AdminFacebookImages({initial,initialMonth}:{initial:Data;initial
   // transport results and in-flight attempts remain immutable.
   const attempted=editor?.post?.publicationState
     && !["PENDING","RETRY_PENDING","RETRY_EXHAUSTED"].includes(editor.post.publicationState);
-  const locked=Boolean(published||attempted||editor?.post?.deletedAt);
+  const articlePost=editor?.post?.articleId?editor.post:null;
+  const articleContentEditable=!!articlePost && (articlePost.publicationState??"PENDING")==="PENDING" &&
+    articlePost.attemptStartedAt==null && articlePost.facebookPostId==null &&
+    (articlePost.status==="draft"&&articlePost.approvalStatus==="UNREVIEWED" ||
+     articlePost.status==="scheduled"&&!!articlePost.scheduledAt&&Date.parse(articlePost.scheduledAt)>openedAt);
+  const articleContentOnly=!!(linkedEdit||articlePost);
+  const locked=Boolean(published||attempted||editor?.post?.deletedAt||(articlePost&&!articleContentEditable));
   const link=facebookUrl(editor?.post?.facebookPostId,editor?.post?.imageKey);
   const editingVideo=isFacebookVideoKey(form.imageKey);
   const scheduledInMonth=data.calendar.filter(post=>post.status==="scheduled"&&!post.deletedAt&&post.scheduledAt)
@@ -755,7 +769,10 @@ export function AdminFacebookImages({initial,initialMonth}:{initial:Data;initial
         {editorError&&<p role="alert" className="admin-message admin-message--error">{editorError}</p>}
         {editor.post&&<div className={styles.editorStatus} aria-live="polite">
           <span className={`${styles.statusPill} ${styles[visualStatus(editor.post).kind]}`}>{visualStatus(editor.post).label}</span>
-          <span>Zdroj: {editor.post.source==="notion"?"Notion":"Ručne"}</span>
+          <span>Zdroj: {articlePost?"Článok":editor.post.source==="notion"?"Notion":"Ručne"}</span>
+          {articlePost&&<a href={`/admin/clanky/${articlePost.articleId}`}>Otvoriť editor článku</a>}
+          {articlePost?.scheduledAt&&<span>Naplánované: {shownAt(articlePost.scheduledAt)} · {articlePost.approvalStatus==="APPROVED"?"schválené":"čaká na schválenie"}</span>}
+          {articlePost&&!articleContentEditable&&<span>Grafiku a popis už nie je možné bezpečne meniť.</span>}
           {link&&<a href={link} target="_blank" rel="noopener noreferrer">Otvoriť na Facebooku ↗</a>}
         </div>}
         {editor.post?.status==="draft"&&galleryAllowed&&!locked&&!editingVideo&&!graphicOpen&&<AdminMediaHandoff roles={["facebook"]} disabled={busy||selectionBusy||notionBusy} onApply={(role,images)=>applyLibraryTransfer(role,images,true)} label="Pridať do tohto konceptu"/>}
@@ -785,7 +802,7 @@ export function AdminFacebookImages({initial,initialMonth}:{initial:Data;initial
           <form onSubmit={e=>{e.preventDefault();void save("draft");}}><fieldset disabled={busy||locked||selectionBusy||pickerMarkerBusy!==null} className={styles.fields}>
           <div className={styles.graphicIntro}><div><strong>Obrázok alebo video</strong><p>Grafický editor používa fotografie. Video MP4 alebo MOV môžeš nahrať nižšie a doplniť popis či termín publikovania.</p></div>
             <AdminActionButton type="button" variant="secondary" disabled={editingVideo} onClick={()=>{setGraphicIndex(0);setGraphicOpen(true);}}>Otvoriť editor grafiky</AdminActionButton></div>
-          {!linkedEdit&&<section className={styles.contentPicker} aria-label="Výber obsahu z Psipedia">
+          {!articleContentOnly&&<section className={styles.contentPicker} aria-label="Výber obsahu z Psipedia">
             <strong>Prevziať obsah z Psipedia.sk</strong>
             <p>Vyber článok, službu, plemeno, pomoc psom alebo podujatie. Publikovaný obsah doplní odkaz a fotografiu. Pri koncepte si nastavíš čas na webe aj Facebooku.</p>
             <div className={styles.pickerTabs}>
@@ -886,7 +903,7 @@ export function AdminFacebookImages({initial,initialMonth}:{initial:Data;initial
             {pickerError&&<p role="alert" className="admin-message admin-message--error">{pickerError}</p>}
           </section>}
           <label>Názov<input autoFocus required maxLength={200} value={form.title} onChange={e=>setForm({...form,title:e.target.value})}/></label>
-          <label>{linkedEdit?"Obrázok (JPG, PNG, WebP, max. 8 MB)":"Obrázok (JPG, PNG, WebP, max. 8 MB) alebo video (MP4/MOV, max. 50 MB) – nahradí celý príspevok"}<input type="file" accept={linkedEdit?"image/jpeg,image/png,image/webp":"image/jpeg,image/png,image/webp,video/mp4,video/quicktime,.mov,.mp4"} onChange={e=>{const file=e.target.files?.[0];if(file)void upload(file);e.target.value="";}}/></label>
+          <label>{articleContentOnly?"Obrázok (JPG, PNG, WebP, max. 8 MB)":"Obrázok (JPG, PNG, WebP, max. 8 MB) alebo video (MP4/MOV, max. 50 MB) – nahradí celý príspevok"}<input type="file" accept={articleContentOnly?"image/jpeg,image/png,image/webp":"image/jpeg,image/png,image/webp,video/mp4,video/quicktime,.mov,.mp4"} onChange={e=>{const file=e.target.files?.[0];if(file)void upload(file);e.target.value="";}}/></label>
           <AdminMediaPicker disabled={busy||locked} facebookCompatible onSelect={async images=>{if(!await upload(images[0]))throw Error("Fotografiu sa nepodarilo pridať.");}}/>
           {galleryAllowed&&!editingVideo&&<section aria-label="Galéria príspevku">
             <label>Pridať fotografie do galérie (najviac 10)<input type="file" multiple accept="image/jpeg,image/png,image/webp" disabled={photoKeys.length>=MAX_FACEBOOK_GALLERY_IMAGES} onChange={event=>{const files=Array.from(event.target.files??[]);if(files.length)void uploadPhotos(files);event.target.value="";}}/></label>
@@ -908,14 +925,14 @@ export function AdminFacebookImages({initial,initialMonth}:{initial:Data;initial
           </section>}
           {form.imageUrl&&(!galleryAllowed||editingVideo)&&(editingVideo?<video className={styles.preview} src={form.imageUrl} controls playsInline preload="metadata" aria-label="Náhľad Facebook videa"/>:<img className={styles.preview} src={form.imageUrl} alt="Náhľad Facebook obrázka" decoding="async"/>)}
           <label htmlFor="facebook-caption">Popis na Facebook</label><textarea id="facebook-caption" rows={6} maxLength={15000} value={form.caption} onChange={e=>setForm({...form,caption:e.target.value})}/>
-          {!linkedEdit&&hashtagArticle&&<AdminFacebookArticleHashtags key={hashtagArticle.id} article={hashtagArticle} caption={form.caption}
+          {!articleContentOnly&&hashtagArticle&&<AdminFacebookArticleHashtags key={hashtagArticle.id} article={hashtagArticle} caption={form.caption}
             onInsert={tags=>setForm(old=>({...old,caption:appendFacebookArticleHashtags(old.caption,tags)}))}/>}
-          {!linkedEdit&&<><div className={styles.dateFields}><label>Dátum<input type="date" value={form.date} onChange={e=>setForm({...form,date:e.target.value,time:e.target.value?(form.time||"09:00"):"",repeatedHour:""})}/></label><label>Čas (Bratislava)<input type="time" value={form.time} onChange={e=>setForm({...form,time:e.target.value,repeatedHour:""})}/></label></div>
+          {!articleContentOnly&&<><div className={styles.dateFields}><label>Dátum<input type="date" value={form.date} onChange={e=>setForm({...form,date:e.target.value,time:e.target.value?(form.time||"09:00"):"",repeatedHour:""})}/></label><label>Čas (Bratislava)<input type="time" value={form.time} onChange={e=>setForm({...form,time:e.target.value,repeatedHour:""})}/></label></div>
           <label>Ak sa hodina pri zmene zimného času opakuje<select value={form.repeatedHour} onChange={e=>setForm({...form,repeatedHour:e.target.value})}><option value="">Vybrať pri opakovanej hodine</option><option value="earlier">Prvý výskyt (letný čas)</option><option value="later">Druhý výskyt (zimný čas)</option></select></label>
           <p>Stav: {editor.post?labels[editor.post.status]:"Koncept"}. Uloženie naplánovania samo o sebe okamžite nepublikuje príspevok.</p></>}
-          <div className={styles.actions}><AdminActionButton type="submit" variant="secondary">Uložiť koncept</AdminActionButton>{!linkedEdit&&<AdminActionButton type="button" variant="primary" onClick={()=>void save("scheduled")}>Uložiť naplánovanie</AdminActionButton>}{editor.post?.status==="scheduled"&&<AdminActionButton type="button" variant="secondary" onClick={()=>void save("draft",true)}>Zrušiť naplánovanie</AdminActionButton>}</div>
+          <div className={styles.actions}><AdminActionButton type="submit" variant="secondary">{articlePost?.status==="scheduled"?"Uložiť grafiku a popis":"Uložiť koncept"}</AdminActionButton>{!articleContentOnly&&<AdminActionButton type="button" variant="primary" onClick={()=>void save("scheduled")}>Uložiť naplánovanie</AdminActionButton>}{!articleContentOnly&&editor.post?.status==="scheduled"&&<AdminActionButton type="button" variant="secondary" onClick={()=>void save("draft",true)}>Zrušiť naplánovanie</AdminActionButton>}</div>
         </fieldset></form>)}
-        {editor.post&&!locked&&<div className={styles.actions}>
+        {editor.post&&!articlePost&&!locked&&<div className={styles.actions}>
           {editor.post.status==="scheduled"&&<>
             <p>Povoliť publikovanie: <strong>{editor.post.approvalStatus==="APPROVED"?"Áno":"Nie"}</strong>. Platí pre naplánovaný termín.</p>
             <AdminActionButton type="button" variant="secondary" disabled={busy||dirty||!publisher} onClick={()=>void setApproval(editor.post!.approvalStatus!=="APPROVED","scheduled")}>
@@ -949,7 +966,7 @@ export function AdminFacebookImages({initial,initialMonth}:{initial:Data;initial
         </section>}
         {busy&&<p role="status">Prebieha ukladanie alebo upload…</p>}
         {locked&&<p>Príspevok sa odosiela, bol odoslaný alebo vyžaduje preverenie; úpravy sú blokované.</p>}
-        {editor.post&&data.trashAvailable&&<section className={styles.dangerZone} aria-labelledby="facebook-danger-heading">
+        {editor.post&&!articlePost&&data.trashAvailable&&<section className={styles.dangerZone} aria-labelledby="facebook-danger-heading">
           <h3 id="facebook-danger-heading">Natrvalé odstránenie</h3>
           <p>Odstráni sa záznam z administrácie Psipedia, nie už publikovaný príspevok na Facebooku. Túto akciu nemožno v administrácii vrátiť späť.</p>
           {dirty&&<p role="status" className={styles.dangerHint}>Najprv ulož alebo zahoď neuložené zmeny.</p>}

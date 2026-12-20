@@ -1,6 +1,7 @@
 import test from 'node:test';import assert from 'node:assert/strict';
 import {createServer} from 'node:http';import {readFileSync,mkdirSync,writeFileSync,existsSync} from 'node:fs';import path from 'node:path';
 import {build} from 'esbuild';import {chromium,expect} from '@playwright/test';
+import {updateScheduledFacebookArticleContent} from '../lib/facebook-image-store.ts';
 import {fixture,png} from './facebook-image-test-fixture.mjs';
 import "./facebook-photo-overlay.test.mjs";
 import {GET,POST} from '../app/api/admin/facebook-images/route.ts';
@@ -215,7 +216,7 @@ async function verifyPhotoOverlay(page, dialog, width, dir) {
 
 test('desktop/mobile real component + SQLite/API fixture: popup, upload, scheduling, reload, unsaved changes and conflict',async t=>{
  const {sqlite,images}=fixture(t);sqlite.exec(readFileSync(new URL('../drizzle/0187_facebook_image_galleries.sql',import.meta.url),'utf8'));const dir=path.resolve('outputs/facebook-image-ui');mkdirSync(dir,{recursive:true});
- writeFileSync(path.join(dir,'entry.tsx'),`import React from 'react';import{createRoot}from'react-dom/client';import{AdminFacebookImages}from'../../components/admin-facebook-images';import{AdminFacebookArticleWebSchedule}from'../../components/admin-facebook-article-web-schedule';import'../../app/globals.css';import'../../app/admin/admin-legacy-scoped.css';import'../../app/admin/admin-workspace.css';createRoot(document.getElementById('root')!).render(location.pathname==='/manual-schedule-fixture'?<AdminFacebookArticleWebSchedule articleId={101} version='v1' disabled={false} onScheduled={article=>{document.title=article.publishedAt}}/>:<div data-admin-workspace><main className="admin-root" style={{padding:12,fontFamily:"Arial, sans-serif"}}><h1>Facebook obrázky · testovacia fixture</h1><AdminFacebookImages initial={{items:[],calendar:[],page:1,pages:1,total:0}} initialMonth="2026-10"/></main></div>);`);
+ writeFileSync(path.join(dir,'entry.tsx'),`import React from 'react';import{createRoot}from'react-dom/client';import{AdminFacebookImages}from'../../components/admin-facebook-images';import{AdminFacebookArticleWebSchedule}from'../../components/admin-facebook-article-web-schedule';import'../../app/globals.css';import'../../app/admin/admin-legacy-scoped.css';import'../../app/admin/admin-workspace.css';createRoot(document.getElementById('root')!).render(location.pathname==='/manual-schedule-fixture'?<AdminFacebookArticleWebSchedule articleId={101} version='v1' disabled={false} onScheduled={article=>{document.title=article.publishedAt}}/>:<div data-admin-workspace><main className="admin-root" style={{padding:12,fontFamily:"Arial, sans-serif"}}><h1>Facebook obrázky · testovacia fixture</h1><AdminFacebookImages initial={{items:[],calendar:[],page:1,pages:1,total:0}} initialMonth={location.pathname==="/admin/facebook-obrazky"?"2099-12":"2026-10"}/></main></div>);`);
  await build({entryPoints:[path.join(dir,'entry.tsx')],outfile:path.join(dir,'entry.js'),bundle:true,format:'esm',platform:'browser',jsx:'automatic',conditions:['style'],external:['/images/*','/fonts/*','/media/*','/pwa/*']});
  let deleteCalls=0;let failNextDelete=false;
  const server=createServer(async(req,res)=>{try{
@@ -257,6 +258,54 @@ test('desktop/mobile real component + SQLite/API fixture: popup, upload, schedul
  await expect(manual).toHaveTitle('2099-12-19T16:55:00.000Z');
  assert.equal(manualCalls,1);
  await manual.close();
+ const articlePage=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
+ const articleKey='facebook-images/2099/12345678-1234-1234-1234-123456789abc.png';
+ images.set(articleKey,{body:Buffer.from(png),httpMetadata:{contentType:'image/png'}});
+ const articlePostId='12345678-1234-1234-1234-123456789abc';
+ const articleInitial={
+  id:articlePostId,article_id:2814,title:'Psia škôlka TopDog',image_url:'/media/'+articleKey,image_key:articleKey,
+  caption:'Pôvodný popis',scheduled_at:'2099-12-19T12:30:00.000Z',status:'scheduled',
+  approval_status:'APPROVED',version:1,created_at:'2099-12-18T12:00:00.000Z',updated_at:'2099-12-18T12:01:00.000Z',
+  created_by:'fixture',updated_by:'fixture',approved_at:'2099-12-18T12:01:00.000Z',approved_by:'fixture',
+  article_publication_required:1,article_include_link:1,
+ };
+ sqlite.exec(readFileSync(new URL('../drizzle/0194_facebook_article_publication_dependency.sql',import.meta.url),'utf8'));
+ sqlite.prepare('INSERT INTO managed_articles (id) VALUES (?)').run(articleInitial.article_id);
+ const fields=Object.keys(articleInitial);
+ sqlite.prepare('INSERT INTO facebook_image_posts ('+fields.join(',')+') VALUES ('+fields.map(()=>'?').join(',')+')').run(...Object.values(articleInitial));
+ let articleSaves=0;
+ const scheduledArticleWrite={title:articleInitial.title,caption:'Upravený popis TopDog',imageKey:articleKey,expectedVersion:1};
+ await articlePage.route('**/api/admin/facebook-articles/2814',async route=>{
+  assert.equal(route.request().method(),'PUT');articleSaves++;
+  assert.deepEqual(route.request().postDataJSON(),{editScheduledContent:true,postId:articlePostId,...scheduledArticleWrite});
+  const post=await updateScheduledFacebookArticleContent(articlePostId,2814,scheduledArticleWrite,'fixture');
+  return route.fulfill({json:{post}});
+ });
+ await articlePage.goto(`http://localhost:${server.address().port}/admin/facebook-obrazky`);
+ const articleCalendar=articlePage.getByRole('region',{name:'Kalendár Facebook obrázkov'});
+ await articleCalendar.getByRole('button',{name:'Zobraziť príspevky 2099-12-19',exact:true}).click();
+ await articleCalendar.getByRole('button').filter({hasText:'Článok · Psia škôlka TopDog'}).click();
+ const articleDialog=articlePage.getByRole('dialog',{name:'Upraviť príspevok'});
+ await expect(articleDialog.getByRole('link',{name:'Otvoriť editor článku'})).toHaveAttribute('href','/admin/clanky/2814');
+ await expect(articleDialog.getByText('Naplánované:',{exact:false}).filter({hasText:'schválené'})).toBeVisible();
+ await expect(articleDialog.getByLabel('Čas (Bratislava)',{exact:true})).toHaveCount(0);
+ await expect(articleDialog.getByRole('button',{name:'Odvolať povolenie publikovania'})).toHaveCount(0);
+ await articleDialog.getByRole('button',{name:'Otvoriť editor grafiky'}).click();
+ await expect(articleDialog.getByRole('region',{name:'Grafický editor Facebook obrázkov'})).toBeVisible();
+ await articleDialog.getByRole('button',{name:'Späť k príspevku'}).click();
+ await articleDialog.getByLabel('Popis na Facebook',{exact:true}).fill('Upravený popis TopDog');
+ await articleDialog.getByRole('button',{name:'Uložiť grafiku a popis',exact:true}).click();
+ await expect(articleDialog).not.toBeVisible();
+ assert.equal(articleSaves,1);
+ const articleRow=sqlite.prepare('SELECT * FROM facebook_image_posts WHERE id=?').get(articlePostId);
+ for(const key of ['article_id','scheduled_at','status','approval_status','approved_at','approved_by','article_publication_required','article_include_link'])
+  assert.equal(articleRow[key],articleInitial[key],key+' changed during content edit');
+ assert.equal(articleRow.caption,'Upravený popis TopDog');
+ assert.equal(articleRow.version,2);
+ await assert.rejects(updateScheduledFacebookArticleContent(articlePostId,2814,scheduledArticleWrite,'fixture'),/medzičasom/);
+ sqlite.prepare("INSERT INTO facebook_image_publish_attempts (post_id,snapshot_version,state,started_at) VALUES (?,2,'SENDING',?)").run(articlePostId,new Date().toISOString());
+ await assert.rejects(updateScheduledFacebookArticleContent(articlePostId,2814,{...scheduledArticleWrite,expectedVersion:2},'fixture'),/medzičasom/);
+ await articlePage.close();
  for(const width of [1440,390,320]){
   const context=await browser.newContext({viewport:{width,height:900},timezoneId:'America/Los_Angeles'});const page=await context.newPage();
   await page.goto(`http://localhost:${server.address().port}`);await expect(page.getByRole('button',{name:'Vytvoriť príspevok',exact:true})).toBeEnabled();
