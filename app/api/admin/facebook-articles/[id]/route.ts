@@ -46,8 +46,8 @@ export async function PUT(request: Request, { params }: Params) {
         title, caption, imageKey, imageUrl: imageKey ? `/media/${imageKey}` : "",
         date: "", time: "", status: "draft", expectedVersion,
       }, auth.user.email, undefined, id, {
-        imageMode: imageKey === existing.imageKey ? existing.articleImageMode : "graphic",
-        includeLink: existing.articleIncludeLink,
+        imageMode: imageKey === existing.imageKey ? (existing.articleImageMode ?? "photo") : "graphic",
+        includeLink: existing.articleIncludeLink !== false,
       });
       return Response.json({ post }, { headers: { "cache-control": "no-store" } });
     }
