@@ -2,6 +2,7 @@ import test from 'node:test';import assert from 'node:assert/strict';
 import {createServer} from 'node:http';import {readFileSync,mkdirSync,writeFileSync,existsSync} from 'node:fs';import path from 'node:path';
 import {build} from 'esbuild';import {chromium,expect} from '@playwright/test';
 import {fixture,png} from './facebook-image-test-fixture.mjs';
+import "./facebook-photo-overlay.test.mjs";
 import {GET,POST} from '../app/api/admin/facebook-images/route.ts';
 import {GET as detail,PUT} from '../app/api/admin/facebook-images/[id]/route.ts';
 import {POST as upload} from '../app/api/admin/uploads/route.ts';
@@ -95,6 +96,83 @@ async function verifyArticlePicker(page, dialog, width, dir) {
  await caption.fill('');
 }
 
+async function verifyPhotoOverlay(page, dialog, width, dir) {
+  await dialog.getByRole("button", { name: "Otvoriť editor grafiky" }).click();
+  const graphic = dialog.getByRole("region", { name: "Grafický editor Facebook obrázkov" });
+  await graphic.getByRole("button", { name: "Fotografia", exact: true }).click();
+  const testPhoto = await page.evaluate(() => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 1080;
+    canvas.height = 1350;
+    const ctx = canvas.getContext("2d");
+    ctx.fillStyle = "#e9e3ce";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    return canvas.toDataURL("image/png").split(",")[1];
+  });
+  await graphic.locator('[data-panel="photo"] input[type="file"]').setInputFiles({
+    name: "pozadie.png", mimeType: "image/png", buffer: Buffer.from(testPhoto, "base64"),
+  });
+  await expect(graphic.getByRole("button", { name: "Stiahnuť PNG" })).toBeEnabled();
+  const background = graphic.getByRole("button", { name: "Pozadie", exact: true });
+  await expect(background).toBeEnabled();
+  await background.click();
+
+  const intensity = dialog.getByRole("slider", { name: /Intenzita stmavenia/ });
+  const start = dialog.getByRole("slider", { name: /Začiatok prechodu/ });
+  const color = dialog.getByLabel("Farba prechodu", { exact: true });
+  const designCanvas = dialog.getByLabel(/Živý náhľad grafiky, potiahni/).locator("canvas").nth(1);
+  const pixel = (percent) => designCanvas.evaluate((canvas, y) => Array.from(
+    canvas.getContext("2d").getImageData(20, Math.round(canvas.height * y), 1, 1).data,
+  ), percent);
+
+  await expect(intensity).toHaveValue("70");
+  await expect(start).toHaveValue("27");
+  await expect(color).toHaveValue("#02231a");
+  await expect.poll(async () => (await pixel(0.9))[3]).toBeGreaterThan(0);
+
+  await color.fill("#a03020");
+  await start.press("End");
+  await expect(start).toHaveValue("95");
+  await expect(intensity).toHaveValue("70");
+  await expect.poll(async () => (await pixel(0.9))[3]).toBe(0);
+  await expect.poll(async () => (await pixel(0.98))[0]).toBeGreaterThan(100);
+
+  await intensity.press("Home");
+  await expect.poll(async () => (await pixel(0.98))[3]).toBe(0);
+  await intensity.fill("70");
+  await expect.poll(async () => (await pixel(0.98))[3]).toBeGreaterThan(0);
+  await start.fill("65");
+  await expect(start).toHaveValue("65");
+  for (const control of [intensity, start, color]) {
+    const rect = await control.boundingBox();
+    assert.ok(rect && rect.x >= 0 && rect.x + rect.width <= width + 1);
+  }
+  await start.scrollIntoViewIfNeeded();
+  await page.screenshot({path: path.join(dir, `photo-overlay-${width}.png`)});
+
+  if (width === 1440) {
+    const [download] = await Promise.all([
+      page.waitForEvent("download"),
+      dialog.getByRole("button", {name: "Stiahnuť PNG"}).click(),
+    ]);
+    const png = readFileSync(await download.path()).toString("base64");
+    const { upper, lower } = await page.evaluate(async (data) => {
+      const bytes = Uint8Array.from(atob(data), (character) => character.charCodeAt(0));
+      const image = await createImageBitmap(new Blob([bytes], {type: "image/png"}));
+      const canvas = document.createElement("canvas");
+      canvas.width = image.width;
+      canvas.height = image.height;
+      const ctx = canvas.getContext("2d");
+      ctx.drawImage(image, 0, 0);
+      const at = (y) => Array.from(ctx.getImageData(20, Math.round(canvas.height * y), 1, 1).data);
+      return {upper: at(0.6), lower: at(0.98)};
+    }, png);
+    assert.ok(lower[0] - lower[1] > upper[0] - upper[1] + 30, "PNG retains the chosen gradient");
+  }
+  await dialog.getByRole("button", {name: "Späť k príspevku"}).click();
+  await expect(dialog.getByRole("button", {name: "Otvoriť editor grafiky"})).toBeVisible();
+}
+
 test('desktop/mobile real component + SQLite/API fixture: popup, upload, scheduling, reload, unsaved changes and conflict',async t=>{
  const {sqlite,images}=fixture(t);sqlite.exec(readFileSync(new URL('../drizzle/0187_facebook_image_galleries.sql',import.meta.url),'utf8'));const dir=path.resolve('outputs/facebook-image-ui');mkdirSync(dir,{recursive:true});
  writeFileSync(path.join(dir,'entry.tsx'),`import React from 'react';import{createRoot}from'react-dom/client';import{AdminFacebookImages}from'../../components/admin-facebook-images';import{AdminFacebookArticleWebSchedule}from'../../components/admin-facebook-article-web-schedule';import'../../app/globals.css';import'../../app/admin/admin-legacy-scoped.css';import'../../app/admin/admin-workspace.css';createRoot(document.getElementById('root')!).render(location.pathname==='/manual-schedule-fixture'?<AdminFacebookArticleWebSchedule articleId={101} version='v1' disabled={false} onScheduled={article=>{document.title=article.publishedAt}}/>:<div data-admin-workspace><main className="admin-root" style={{padding:12,fontFamily:"Arial, sans-serif"}}><h1>Facebook obrázky · testovacia fixture</h1><AdminFacebookImages initial={{items:[],calendar:[],page:1,pages:1,total:0}} initialMonth="2026-10"/></main></div>);`);
@@ -149,6 +227,7 @@ test('desktop/mobile real component + SQLite/API fixture: popup, upload, schedul
   await dialog.getByLabel(/Obrázok \(JPG/).setInputFiles({name:'test.png',mimeType:'image/png',buffer:Buffer.from(png)});
   await expect(dialog.getByAltText('Náhľad Facebook obrázka')).toBeVisible();
   await expect.poll(()=>dialog.getByAltText('Náhľad Facebook obrázka').evaluate(e=>e.naturalWidth)).toBeGreaterThan(0);
+  if (width !== 320) await verifyPhotoOverlay(page, dialog, width, dir);
   if(width===1440){
     const first=await dialog.getByAltText('Náhľad Facebook obrázka').getAttribute('src');
     await dialog.getByLabel(/Pridať fotografie do galérie/).setInputFiles({name:'second.png',mimeType:'image/png',buffer:Buffer.from(png)});

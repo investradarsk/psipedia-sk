@@ -12,6 +12,11 @@ import {
   type ProfileLogoShape,
 } from "./facebook-profile-intro-layout";
 import {FacebookKonvaCanvas, DEFAULT_TEXT_APPEARANCE, type TextAppearance, type GraphicCanvasHandle, type GraphicPart, type ExtraText, type ExtraTextId, type GraphicShape, type GraphicShapeId, type GraphicShapeKind, type GraphicSettings, type GraphicTemplate, type GraphicFormat} from "./facebook-konva-canvas";
+import {
+  MAX_PHOTO_OVERLAY_START,
+  photoOverlayColor,
+  photoOverlayStart,
+} from "./facebook-photo-overlay";
 import styles from "./admin-facebook-graphic-editor.module.css";
 import {readStudioTemplates,writeStudioTemplates,readStudioProject,writeStudioProject,type StudioTemplate} from "./facebook-studio-storage";
 
@@ -802,7 +807,32 @@ export function AdminFacebookGraphicEditor({
               <option value="contain">Zobraziť celý obrázok – vhodné pre logá a plagáty</option>
             </select>
           </label>
-          <label>Intenzita stmavenia · {settings.overlay}% <input type="range" min="0" max="95" value={settings.overlay} onChange={e=>set("overlay",Number(e.target.value))}/></label>
+          {settings.template === "gradient" ? (
+            <>
+              <label>
+                Intenzita stmavenia · {settings.overlay}%
+                <input type="range" min="0" max="95" value={settings.overlay}
+                  onChange={(event) => set("overlay", Number(event.target.value))} />
+              </label>
+              <label>
+                Farba prechodu
+                <input type="color" value={photoOverlayColor(settings.overlayColor)}
+                  onChange={(event) => set("overlayColor", event.target.value)} />
+              </label>
+              <label>
+                Začiatok prechodu · {photoOverlayStart(settings.overlayStart)} % odhora
+                <input type="range" min="0" max={MAX_PHOTO_OVERLAY_START}
+                  value={photoOverlayStart(settings.overlayStart)}
+                  aria-describedby="facebook-photo-overlay-start-hint"
+                  onChange={(event) => set("overlayStart", Number(event.target.value))} />
+              </label>
+              <p className={styles.hint} id="facebook-photo-overlay-start-hint">
+                Posun doprava zníži začiatok prechodu bližšie k spodnému okraju.
+              </p>
+            </>
+          ) : (
+            <p className={styles.hint}>Farebný prechod používa šablóna Redakčná fotografia.</p>
+          )}
         </fieldset>}
         {selectedTemplate!=="profile"&&<fieldset disabled={busy||!projectReady} data-panel="logo">
           <legend>4. Logo Psipedia · voľná pozícia</legend>
