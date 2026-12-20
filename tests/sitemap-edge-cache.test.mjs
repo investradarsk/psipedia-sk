@@ -1,3 +1,5 @@
+import { readPublicSitemap } from "../scripts/read-public-sitemap.mjs";
+import { sitemapIndexXml, sitemapUrlsetXml } from "../lib/sitemap-parts.ts";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
@@ -27,6 +29,7 @@ function background() {
 
 test("only anonymous, queryless GET sitemap is eligible", () => {
   assert.equal(eligiblePublicSitemapRequest(new Request(uri)), true);
+  assert.equal(eligiblePublicSitemapRequest(new Request("https://psipedia.sk/sitemap-articles.xml")), true);
   for (const request of [
     new Request(uri, { method: "HEAD" }),
     new Request(uri + "?preview=1"),
@@ -35,6 +38,7 @@ test("only anonymous, queryless GET sitemap is eligible", () => {
     new Request(uri, { headers: { range: "bytes=0-100" } }),
     new Request("https://psipedia.sk/news-sitemap.xml"),
     new Request("https://psipedia.sk/api/admin/foo"),
+    new Request("https://psipedia.sk/sitemap-not-a-group.xml"),
   ]) assert.equal(eligiblePublicSitemapRequest(request), false);
 });
 
@@ -113,10 +117,10 @@ test("query and authenticated calls bypass cache and never receive old public sn
 
 test("Worker invokes sitemap guard before HTML cache and does not affect other routes", () => {
   const worker = readFileSync(new URL("../worker/index.ts", import.meta.url), "utf8");
-  const start = worker.indexOf("if (eligiblePublicSitemapRequest(request))");
+  const start = worker.indexOf("const sitemapPart = publicSitemapPart(url.pathname)");
   assert.ok(start > 0);
   assert.ok(start < worker.indexOf("const cache = publicHtmlCache("));
-  assert.match(worker.slice(start, worker.indexOf("const cache = publicHtmlCache(", start)), /servePublicSitemap\(request, \(\) => handler\.fetch\(request, env, ctx\), storage, ctx\)/);
+  assert.match(worker.slice(start, worker.indexOf("const cache = publicHtmlCache(", start)), /servePublicSitemap\(request, origin, storage, ctx\)/);
   assert.match(worker.slice(start, worker.indexOf("const cache = publicHtmlCache(", start)), /isWorkersDevPreview[\s\S]*?"X-Robots-Tag": "noindex, nofollow"/);
   const sitemap = readFileSync(new URL("../app/sitemap.ts", import.meta.url), "utf8");
   assert.match(sitemap, /sitemap_generation_failed/);
@@ -166,4 +170,43 @@ test("cache read/write and background-registration failures preserve valid origi
   assert.equal(result.status, 200);
   assert.equal(await result.text(), xml);
   await new Promise((resolve) => setImmediate(resolve));
+});
+
+test("sitemap index keeps real metadata in leaves and rejects foreign or recursive children", async () => {
+  const index = sitemapIndexXml("https://psipedia.sk", ["articles", "breeds"]);
+  const article = "https://psipedia.sk/novinky/example";
+  const breed = "https://psipedia.sk/plemena/group/breed";
+  const leaf = sitemapUrlsetXml([{
+    url: article, lastModified: new Date("2026-12-19T13:00:00Z"),
+    changeFrequency: "monthly", priority: 0.8, images: ["https://psipedia.sk/picture.webp?size=a&fmt=b"],
+  }]);
+  assert.ok(validSitemapXml(index));
+  assert.ok(validSitemapXml(leaf));
+  assert.match(leaf, /<lastmod>2026-12-19T13:00:00.000Z<\/lastmod>/);
+  assert.match(leaf, /<image:loc>[^<]+size=a&amp;fmt=b<\/image:loc>/);
+  assert.match(leaf, /<changefreq>monthly<\/changefreq>/);
+  assert.match(leaf, /<priority>0.8<\/priority>/);
+  assert.throws(() => sitemapUrlsetXml([]), /invalid-sitemap-urlset-count/);
+  const docs = new Map([
+    ["/sitemap.xml", index],
+    ["/sitemap-articles.xml", leaf],
+    ["/sitemap-breeds.xml", sitemapUrlsetXml([{ url: breed }])],
+  ]);
+  assert.deepEqual((await readPublicSitemap({ requireIndex: true, getXml: async (path) => docs.get(path) })).urls, [article, breed]);
+  await assert.rejects(() => readPublicSitemap({ requireIndex: true, getXml: async () => index.replace("psipedia.sk", "wrong.example") }), /Invalid child sitemap URL/);
+  await assert.rejects(() => readPublicSitemap({ requireIndex: true, getXml: async () => index }), /not a sitemap leaf/);
+});
+
+test("sitemap children have independent last-good caches and failures never cache an empty map", async () => {
+  const cache = fakeCache(), ctx = background();
+  const leaf = new Request("https://psipedia.sk/sitemap-articles.xml");
+  const other = new Request("https://psipedia.sk/sitemap-breeds.xml");
+  await servePublicSitemap(leaf, async () => validResponse(), cache, ctx);
+  await ctx.drain();
+  cache.store.delete(sitemapCacheKey(leaf.url, "fresh").url);
+  const fail = async () => new Response("unavailable", { status: 503 });
+  assert.equal((await servePublicSitemap(leaf, fail, cache, background())).headers.get("x-psipedia-sitemap-cache"), "LAST_GOOD");
+  assert.equal((await servePublicSitemap(other, fail, cache, background())).status, 503);
+  assert.equal((await servePublicSitemap(other, async () => new Response("missing", { status: 404 }), cache, background())).status, 404);
+  assert.equal(cache.store.has(sitemapCacheKey(other.url, "last-good").url), false);
 });

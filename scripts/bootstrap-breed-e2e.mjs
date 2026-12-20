@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { readPublicSitemap } from "./read-public-sitemap.mjs";
 
 import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
@@ -270,9 +271,8 @@ function runLocalD1(sql) {
 }
 
 async function verifyLocalSitemap(baseUrl, expectedSlugs) {
-  const response = await fetch(`${baseUrl}/sitemap.xml`, { headers: { accept: 'application/xml,text/xml;q=0.9,*/*;q=0.8' } });
-  if (!response.ok) fail(`Local sitemap returned HTTP ${response.status}.`);
-  const routes = sitemapBreedPaths(await response.text(), baseUrl);
+  const sitemap = await readPublicSitemap({ baseUrl, only: ["/sitemap-breeds.xml"] });
+  const routes = sitemapBreedPaths([...sitemap.documents.values()].join("\n"), baseUrl);
   if (routes.length !== EXPECTED_PUBLISHED) {
     fail(`Local sitemap exposes ${routes.length} published breed URLs; expected exactly ${EXPECTED_PUBLISHED}.`);
   }

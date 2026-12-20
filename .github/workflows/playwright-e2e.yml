@@ -1161,11 +1161,25 @@ jobs:
           test "${status}" = "200"
           printf '%s' "${content_type}" | grep -Eqi 'xml'
 
-          node <<'NODE'
-          const fs = require("fs");
-          const xml = fs.readFileSync("/tmp/sitemap-preview.xml", "utf8");
-          if (!/<urlset(?:\s|>)/.test(xml)) throw new Error("preview-sitemap-missing-urlset");
-          const urls = [...xml.matchAll(/<loc>([^<]+)<\/loc>/g)].map((match) => match[1]);
+          node --input-type=module <<'NODE'
+          import fs from "node:fs";
+          import { readPublicSitemap } from "./scripts/read-public-sitemap.mjs";
+          const { urls, documents } = await readPublicSitemap({
+            requireIndex: true,
+            getXml: async (path) => {
+              if (path === "/sitemap.xml") return fs.readFileSync("/tmp/sitemap-preview.xml", "utf8");
+              const response = await fetch(new URL(path, process.env.PREVIEW_URL), {
+                redirect: "manual", signal: AbortSignal.timeout(20000),
+              });
+              if (!response.ok || !response.headers.get("content-type")?.includes("xml")) {
+                throw new Error(`preview-child-sitemap-invalid:${path}:${response.status}`);
+              }
+              return response.text();
+            },
+          });
+          for (const part of ["pages", "articles", "breeds", "directory", "locations", "events", "help"]) {
+            if (!documents.has(`/sitemap-${part}.xml`)) throw new Error(`preview-missing-sitemap-child:${part}`);
+          }
           const duplicates = urls.filter((url, index) => urls.indexOf(url) !== index);
           if (duplicates.length) throw new Error(`preview-sitemap-duplicate-url:${duplicates[0]}`);
 

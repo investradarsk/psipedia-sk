@@ -1,4 +1,7 @@
 #!/usr/bin/env node
+import { readPublicSitemap } from "./read-public-sitemap.mjs";
+
+import { readPublicSitemap } from "./read-public-sitemap.mjs";
 
 const EXPECTED_PUBLISHED = 343;
 const DRAFT_SLUG = 'anglicky-kokerspaniel';
@@ -22,10 +25,7 @@ if (target.protocol !== 'http:' || target.hostname !== 'localhost' || target.por
   fail(`Refusing non-local audit target ${target.origin}.`);
 }
 
-const response = await fetch(`${base}/sitemap.xml`, { redirect: 'manual' });
-if (!response.ok) fail(`sitemap.xml returned HTTP ${response.status}.`);
-const xml = await response.text();
-const locations = [...xml.matchAll(/<loc(?:\s[^>]*)?>([\s\S]*?)<\/loc>/gi)].map((match) => match[1].trim());
+const { urls: locations } = await readPublicSitemap({ baseUrl: base, only: ["/sitemap-breeds.xml"] });
 const routes = [...new Set(locations.map((value) => {
   try { return new URL(value.replaceAll('&amp;', '&'), base).pathname.replace(/\/$/, '') || '/'; }
   catch { return ''; }

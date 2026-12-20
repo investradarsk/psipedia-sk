@@ -1,3 +1,4 @@
+import { readPublicSitemap } from "../../scripts/read-public-sitemap.mjs";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 
@@ -566,13 +567,14 @@ test("@production robots and sitemaps are available and valid", async ({ request
   expect(robotsText).toMatch(/User-agent:/i);
   expect(robotsText).toMatch(/Sitemap:\s*https:\/\/psipedia\.sk\/sitemap\.xml/i);
 
-  const sitemap = await request.get("/sitemap.xml");
-  expect(sitemap.status(), `/sitemap.xml returned HTTP ${sitemap.status()}`).toBe(200);
-  const sitemapText = await sitemap.text();
-  expect(sitemapText).toMatch(/<urlset|<sitemapindex/i);
-
-  const locations = [...sitemapText.matchAll(/<loc>([^<]+)<\/loc>/gi)]
-    .map((match) => match[1]!.replaceAll("&amp;", "&"));
+  const { urls: locations } = await readPublicSitemap({
+    getXml: async (path: string) => {
+      const response = await request.get(path, { maxRedirects: 0 });
+      expect(response.status(), `${path} returned HTTP ${response.status()}`).toBe(200);
+      expect(response.headers()["content-type"] ?? "", path).toContain("xml");
+      return response.text();
+    },
+  });
   const uniqueLocations = new Set(locations);
   expect(locations.length, "Production sitemap is empty").toBeGreaterThan(0);
   expect(uniqueLocations.size, "Production sitemap contains duplicate <loc> URLs").toBe(locations.length);

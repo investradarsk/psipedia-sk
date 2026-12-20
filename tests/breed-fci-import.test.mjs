@@ -1,3 +1,4 @@
+import { readPublicSitemap } from "../scripts/read-public-sitemap.mjs";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
@@ -945,10 +946,14 @@ renderedTest("344-record FCI import remains idempotent and production routes pre
   assert.match(canonicalAtlasHtml, /"@type":"CollectionPage"/);
   assert.match(canonicalAtlasHtml, /Porovnať plemená/);
   assert.doesNotMatch(canonicalAtlasHtml, /Pokojnejšie|>\s*Aktívne\s*<\/button>/);
-  const sitemap = await get(worker, d1, "/sitemap.xml");
-  assert.equal(sitemap.status, 200);
-  const sitemapText = await sitemap.text();
-  const sitemapUrls = [...sitemapText.matchAll(/<loc>([^<]+)<\/loc>/g)].map((match) => match[1]);
+  const { urls: sitemapUrls } = await readPublicSitemap({
+    requireIndex: true,
+    getXml: async (path) => {
+      const response = await get(worker, d1, path);
+      assert.equal(response.status, 200, path);
+      return response.text();
+    },
+  });
   const breedUrls = sitemapUrls.filter(
     (url) =>
       /^https:\/\/psipedia\.sk\/plemena\/[^/]+\/[^/]+$/.test(url) &&
