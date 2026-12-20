@@ -1,6 +1,7 @@
 "use client";
 import { AdminMediaPicker } from "@/components/admin-media-picker";
 import type { AdminImageInput, AdminLibraryImage } from "@/lib/admin-media-selection";
+import { AdminFacebookArticleWebSchedule } from "@/components/admin-facebook-article-web-schedule";
 import { AdminMediaHandoff } from "@/components/admin-media-handoff";
 import { prepareOrderedMedia } from "@/lib/admin-media-append";
 import type { TransferRole } from "@/lib/admin-media-targets";
@@ -26,7 +27,7 @@ type Data={items:FacebookImagePost[];calendar:FacebookImagePost[];page:number;pa
   trashAvailable?:boolean};
 type Form={galleryKeys:string[];title:string;imageUrl:string;imageKey:string;caption:string;date:string;time:string;repeatedHour:string};
 type PickerKind = "none" | "article" | "profile";
-type PickerItem = {id:number;title:string;detail?:string;imageUrl:string;url:string;editHref?:string;sharedToFacebook?:boolean};
+type PickerItem = {id:number;title:string;detail?:string;imageUrl:string;url:string;editHref?:string;draftVersion?:string;sharedToFacebook?:boolean};
 type PickerGroup = {id:string;label:string;categories:Array<{slug:string;label:string}>};
 const blank=(date="",time="09:00"):Form=>({galleryKeys:[],title:"Nový príspevok",imageUrl:"",imageKey:"",caption:"",date,time:date?time:"",repeatedHour:""});
 function formFor(post:FacebookImagePost):Form {
@@ -69,6 +70,7 @@ export function AdminFacebookImages({initial,initialMonth}:{initial:Data;initial
   const[graphicOpen,setGraphicOpen]=useState(false);
   const[graphicIndex,setGraphicIndex]=useState(0);
   const galleryDrag=useRef<string|null>(null);
+  const[draftToSchedule,setDraftToSchedule]=useState<PickerItem|null>(null);
   const[pickerKind,setPickerKind]=useState<PickerKind>("none");
   const[pickerGroup,setPickerGroup]=useState("directory");
   const[pickerCategory,setPickerCategory]=useState("");
@@ -107,7 +109,7 @@ export function AdminFacebookImages({initial,initialMonth}:{initial:Data;initial
     return()=>abort.abort();
   },[pickerKind,pickerGroups.length]);
   useEffect(()=>{
-    if(!editor||graphicOpen||pickerKind==="none"||(pickerKind==="profile"&&!pickerCategory)){
+    if(!editor||graphicOpen||draftToSchedule||pickerKind==="none"||(pickerKind==="profile"&&!pickerCategory)){
       return;
     }
     const abort=new AbortController();
@@ -144,7 +146,7 @@ export function AdminFacebookImages({initial,initialMonth}:{initial:Data;initial
         .finally(()=>{if(!abort.signal.aborted)setPickerBusy(false);});
     },pickerQuery?250:0);
     return()=>{window.clearTimeout(timer);abort.abort();};
-  },[editor,graphicOpen,pickerKind,pickerGroup,pickerCategory,pickerQuery,pickerPage,articlePickerSection,articlePickerShared,articlePickerStatus,articlePickerFrom,articlePickerTo,pickerRevision]);
+  },[editor,graphicOpen,draftToSchedule,pickerKind,pickerGroup,pickerCategory,pickerQuery,pickerPage,articlePickerSection,articlePickerShared,articlePickerStatus,articlePickerFrom,articlePickerTo,pickerRevision]);
   async function markAlreadyShared(item:PickerItem, sharedToFacebook:boolean){
     if(pickerMarkerBusy!==null||selectionBusy||busy)return;
     setPickerMarkerBusy(item.id);setPickerError("");
@@ -335,6 +337,7 @@ export function AdminFacebookImages({initial,initialMonth}:{initial:Data;initial
   },[ready]);
   const loading=opening||settledQuery!==queryKey;
   const dirty=!!editor && JSON.stringify(form)!==baseline;
+  const canPlanDraft=!editor?.post&&!form.imageKey&&!form.imageUrl&&!form.galleryKeys.length&&!form.caption&&form.title===blank().title;
   useEffect(()=>{
     // SSR already delivered the first calendar/list view. A duplicate GET at
     // hydration re-reads the same D1 rows and image metadata unnecessarily.
@@ -444,7 +447,7 @@ export function AdminFacebookImages({initial,initialMonth}:{initial:Data;initial
   useEffect(()=>{if(editor&&!dialog.current?.open)dialog.current?.showModal();},[editor]);
   useEffect(()=>{if(!dirty)return;const prevent=(e:BeforeUnloadEvent)=>{e.preventDefault();e.returnValue="";};window.addEventListener("beforeunload",prevent);return()=>window.removeEventListener("beforeunload",prevent);},[dirty]);
   useEffect(()=>()=>openRequest.current?.abort(),[]);
-  function close(){if(lock.current||busy)return;if(graphicOpen){setGraphicOpen(false);return;}if(dirty&&!window.confirm("Zahodiť neuložené zmeny?"))return;dialog.current?.close();setEditor(null);origin.current?.focus();}
+  function close(){if(lock.current||busy)return;if(draftToSchedule){setDraftToSchedule(null);return;}if(graphicOpen){setGraphicOpen(false);return;}if(dirty&&!window.confirm("Zahodiť neuložené zmeny?"))return;dialog.current?.close();setEditor(null);origin.current?.focus();}
   function edit(post:FacebookImagePost|null,date="",time="09:00"){
     if(post?.articleId){window.location.assign(`/admin/clanky/${post.articleId}`);return;}
     origin.current=document.activeElement as HTMLElement;setEditorError("");setNotice("");setGraphicOpen(false);openRequest.current?.abort();
@@ -737,7 +740,21 @@ export function AdminFacebookImages({initial,initialMonth}:{initial:Data;initial
           {link&&<a href={link} target="_blank" rel="noopener noreferrer">Otvoriť na Facebooku ↗</a>}
         </div>}
         {editor.post?.status==="draft"&&galleryAllowed&&!locked&&!editingVideo&&!graphicOpen&&<AdminMediaHandoff roles={["facebook"]} disabled={busy||selectionBusy||notionBusy} onApply={(role,images)=>applyLibraryTransfer(role,images,true)} label="Pridať do tohto konceptu"/>}
-        {graphicOpen?
+        {draftToSchedule?.draftVersion?<section className={styles.contentPicker} aria-label="Plán konceptu">
+          <h3>{draftToSchedule.title}</h3>
+          <p>Použije sa prepojený Facebook koncept. Ak ešte neexistuje, použije sa titulná fotografia a uložený text článku. Ručná značka „Už na FB“ sa nezmení.</p>
+          <AdminFacebookArticleWebSchedule key={draftToSchedule.id + ":" + draftToSchedule.draftVersion}
+            articleId={draftToSchedule.id} version={draftToSchedule.draftVersion}
+            inline initialDateTime={form.date&&form.time?`${form.date}T${form.time}`:""}
+            initialRepeatedHour={form.repeatedHour} disabled={false}
+            onBusyChange={setBusy}
+            onScheduled={()=>{
+              dialog.current?.close();setDraftToSchedule(null);setEditor(null);
+              setRefresh(value=>value+1);setNotice("Článok aj Facebook sú naplánované. Teraz sa nič nezverejnilo.");
+              origin.current?.focus();
+            }}/>
+          <AdminActionButton type="button" variant="secondary" disabled={busy} onClick={()=>setDraftToSchedule(null)}>Späť na výber</AdminActionButton>
+        </section>:graphicOpen?
           <AdminFacebookGraphicEditor initialTitle={form.title} initialPhotoUrl={photoKeys[graphicIndex]?"/media/"+photoKeys[graphicIndex]:form.imageUrl}
             draftKey={(editor.post?.id??"new")+":"+(photoKeys[graphicIndex]??form.imageKey??"empty")}
             initialProfileCategory={selectedProfile?.category} initialProfileImageUrl={selectedProfile?.imageUrl}
@@ -749,7 +766,7 @@ export function AdminFacebookImages({initial,initialMonth}:{initial:Data;initial
             <AdminActionButton type="button" variant="secondary" disabled={editingVideo} onClick={()=>{setGraphicIndex(0);setGraphicOpen(true);}}>Otvoriť editor grafiky</AdminActionButton></div>
           <section className={styles.contentPicker} aria-label="Výber obsahu z Psipedia">
             <strong>Prevziať obsah z Psipedia.sk</strong>
-            <p>Vyber publikovaný článok, službu, plemeno, pomoc psom alebo podujatie. Doplníme odkaz a fotografiu, text môžeš ďalej upraviť.</p>
+            <p>Vyber článok, službu, plemeno, pomoc psom alebo podujatie. Publikovaný obsah doplní odkaz a fotografiu. Pri koncepte si nastavíš čas na webe aj Facebooku.</p>
             <div className={styles.pickerTabs}>
               <button type="button" aria-pressed={pickerKind==="article"} onClick={()=>{setPickerKind(pickerKind==="article"?"none":"article");setPickerPage(1);setPickerQuery("");setPickerError("");}} disabled={selectionBusy}>Články</button>
               <button type="button" aria-pressed={pickerKind==="profile"} onClick={()=>{setPickerKind(pickerKind==="profile"?"none":"profile");setPickerPage(1);setPickerQuery("");setPickerError("");}} disabled={selectionBusy}>Profily</button>
@@ -808,14 +825,21 @@ export function AdminFacebookImages({initial,initialMonth}:{initial:Data;initial
                 <input value={pickerQuery} placeholder="Názov alebo kľúčové slovo"
                   onChange={e=>{setPickerQuery(e.target.value);setPickerPage(1);}}/>
               </label>
-              {pickerBusy&&<p role="status">Načítavam publikovaný obsah…</p>}
+              {pickerBusy&&<p role="status">Načítavam obsah…</p>}
               {!pickerBusy&&!pickerMarkingAvailable&&<p role="status" className={styles.pickerMarkHint}>Evidencia zaškrtnutí ešte čaká na databázovú migráciu 0154. Výber obsahu môžeš ďalej používať.</p>}
               {!pickerBusy&&<div className={styles.pickerResults}>
                 {pickerItems.map(item=><div key={item.id} className={styles.pickerResultRow}>
-                  {item.editHref?<a className={`${styles.pickerResult} ${styles.pickerDraft}`} href={item.editHref} target="_blank" rel="noopener">
+                  {item.editHref?(item.draftVersion&&canPlanDraft
+                    ?<button type="button" className={`${styles.pickerResult} ${styles.pickerDraft}`}
+                      disabled={selectionBusy||pickerMarkerBusy!==null}
+                      onClick={()=>setDraftToSchedule(item)}>
+                      <span><strong>{item.title}</strong>{item.detail&&<small>{item.detail}</small>}</span>
+                      <span>Vybrať koncept</span>
+                    </button>
+                    :<a className={`${styles.pickerResult} ${styles.pickerDraft}`} href={item.editHref} target="_blank" rel="noopener">
                     <span><strong>{item.title}</strong>{item.detail&&<small>{item.detail}</small>}</span>
                     <span>Otvoriť koncept</span>
-                  </a>:<button type="button" className={styles.pickerResult}
+                  </a>):<button type="button" className={styles.pickerResult}
                     disabled={selectionBusy||pickerMarkerBusy!==null} onClick={()=>void selectContent(item)}>
                     {item.imageUrl?<img src={item.imageUrl} alt="" loading="lazy" decoding="async" width={48} height={48} srcSet={responsiveMediaSrcSet(item.imageUrl, [160, 320])} sizes="48px"/>:<span className={styles.pickerEmpty}>Bez foto</span>}
                     <span><strong>{item.title}</strong>{item.detail&&<small>{item.detail}</small>}</span>

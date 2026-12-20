@@ -327,10 +327,12 @@ test("Facebook article date filters use inclusive Bratislava dates through dayli
   } finally { db.close(); }
 });
 
-test("Unpublished article rows provide a private editor handoff, never a public payload", () => {
+test("Unpublished article rows expose the saved version for inline planning, never a public payload", () => {
   const route=read("app/api/admin/facebook-images/article-picker/route.ts");
   const picker=read("components/admin-facebook-images.tsx");
   assert.match(route,/url: drafts \? "" : "https:\/\/psipedia\.sk"/);
+  assert.match(route,/draftVersion: article\.updatedAt/);
+  assert.match(picker,/inline initialDateTime=/);
   assert.ok(route.includes('editHref: `/admin/clanky/${article.id}?facebookDraft=1#article-publish`'));
   assert.match(route,/effectiveArticleStatus\(article\.status, article\.publishedAt\)/);
   assert.match(picker,/if\(item\.editHref\|\|selectionBusy/);
