@@ -1,7 +1,9 @@
+import { getManagedArticleById } from "@/lib/article-store";
+import { articleHref } from "@/lib/portal";
 import { getAdminApiUser, requireAdminMutation, unauthorizedAdminResponse } from "@/lib/admin-auth";
 import { linkedFacebookArticlePost, saveFacebookArticleSchedule, prepareFacebookArticleDraft, scheduleDraftArticleAndFacebook } from "@/lib/facebook-article-scheduler";
 
-import { saveFacebookImagePost } from "@/lib/facebook-image-store";
+import { saveFacebookImagePost, updateScheduledFacebookArticleContent, FacebookImageConflict } from "@/lib/facebook-image-store";
 import { facebookArticleScheduleTimes } from "@/lib/facebook-article-web-schedule";
 
 export const dynamic = "force-dynamic";
@@ -33,6 +35,23 @@ export async function PUT(request: Request, { params }: Params) {
     const input: unknown = await request.json();
     const draftInput = input && typeof input === "object" && !Array.isArray(input)
       ? input as Record<string, unknown> : null;
+    if (draftInput?.editScheduledContent === true) {
+      const existing = await linkedFacebookArticlePost(id);
+      const { postId, expectedVersion, title, caption, imageKey } = draftInput;
+      if (!existing || postId !== existing.id || existing.status !== "scheduled" ||
+          typeof expectedVersion !== "number" || !Number.isSafeInteger(expectedVersion) ||
+          typeof title !== "string" || typeof caption !== "string" || typeof imageKey !== "string" ||
+          !/^facebook-images\/\d{4}\/[a-f0-9-]+\.(?:jpg|png|webp)$/.test(imageKey)) {
+        return Response.json({ error: "Skontroluj naplánovaný Facebook príspevok a jeho fotografiu." }, { status: 400 });
+      }
+      const article = await getManagedArticleById(id);
+      if (!article) return Response.json({ error: "Prepojený článok sa nenašiel." }, { status: 404 });
+      const link = `https://psipedia.sk${articleHref(article)}`;
+      const savedCaption = existing.articleIncludeLink !== false && !caption.includes(link)
+        ? `${caption}\n\nCelý článok: ${link}`.trim() : caption;
+      const post = await updateScheduledFacebookArticleContent(existing.id, id, {title, caption:savedCaption, imageKey, expectedVersion},auth.user.email);
+      return Response.json({ post }, { headers: { "cache-control": "no-store" } });
+    }
     if (draftInput?.editUnscheduledDraft === true) {
       const existing = await linkedFacebookArticlePost(id);
       if (!existing || existing.status !== "draft" || existing.scheduledAt || existing.approvalStatus !== "UNREVIEWED" ||
@@ -57,7 +76,7 @@ export async function PUT(request: Request, { params }: Params) {
     return Response.json({ post }, { headers: { "cache-control": "no-store" } });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Naplánovanie zlyhalo.";
-    const conflict = /medzičasom|nie je možné prepísať/i.test(message);
+    const conflict = error instanceof FacebookImageConflict || /medzičasom|nie je možné prepísať/i.test(message);
     const unavailable = /no such (table|column)|0144/i.test(message);
     return Response.json({ error: unavailable ? "Chýba D1 migrácia 0144 pre Facebook články." : message }, {
       status: unavailable ? 503 : conflict ? 409 : 400,
