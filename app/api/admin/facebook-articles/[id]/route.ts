@@ -1,6 +1,7 @@
 import { getAdminApiUser, requireAdminMutation, unauthorizedAdminResponse } from "@/lib/admin-auth";
 import { linkedFacebookArticlePost, saveFacebookArticleSchedule, prepareFacebookArticleDraft, scheduleDraftArticleAndFacebook } from "@/lib/facebook-article-scheduler";
 
+import { saveFacebookImagePost } from "@/lib/facebook-image-store";
 import { facebookArticleScheduleTimes } from "@/lib/facebook-article-web-schedule";
 
 export const dynamic = "force-dynamic";
@@ -29,7 +30,28 @@ export async function PUT(request: Request, { params }: Params) {
   const id = await articleId(params);
   if (!id) return Response.json({ error: "Neplatné ID článku." }, { status: 400 });
   try {
-    const post = await saveFacebookArticleSchedule(id, await request.json(), auth.user.email);
+    const input = await request.json();
+    if (input?.editUnscheduledDraft === true) {
+      const existing = await linkedFacebookArticlePost(id);
+      if (!existing || existing.status !== "draft" || existing.scheduledAt || existing.approvalStatus !== "UNREVIEWED" ||
+          existing.version !== input.expectedVersion) {
+        return Response.json({ error: "Facebook koncept sa medzičasom zmenil. Otvor ho znova." }, { status: 409 });
+      }
+      const { imageKey, title, caption, expectedVersion } = input;
+      if (typeof title !== "string" || typeof caption !== "string" || typeof imageKey !== "string" ||
+          (imageKey && !/^facebook-images\/\d{4}\/[a-f0-9-]+\.(?:jpg|png|webp)$/.test(imageKey))) {
+        return Response.json({ error: "Neplatné údaje Facebook konceptu." }, { status: 400 });
+      }
+      const post = await saveFacebookImagePost(existing.id, {
+        title, caption, imageKey, imageUrl: imageKey ? `/media/${imageKey}` : "",
+        date: "", time: "", status: "draft", expectedVersion,
+      }, auth.user.email, undefined, id, {
+        imageMode: imageKey === existing.imageKey ? existing.articleImageMode : "graphic",
+        includeLink: existing.articleIncludeLink,
+      });
+      return Response.json({ post }, { headers: { "cache-control": "no-store" } });
+    }
+    const post = await saveFacebookArticleSchedule(id, input, auth.user.email);
     return Response.json({ post }, { headers: { "cache-control": "no-store" } });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Naplánovanie zlyhalo.";
