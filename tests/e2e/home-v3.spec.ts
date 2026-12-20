@@ -320,18 +320,18 @@ test("home latest mobile limit counts four article rows independently of the aff
       const row = document.createElement("article");
       row.className = "home-latest-item";
       row.textContent = "Testovací článok " + index;
-      rows.append(row);
+      rows.appendChild(row);
       if (index === 2) {
         const affiliate = document.createElement("div");
         affiliate.setAttribute("data-public-content-affiliate", "contextual");
         const creative = document.createElement("div");
         creative.setAttribute("data-affiliate-rotating-banner", "horizontal");
         creative.textContent = "Testovacia reklama";
-        affiliate.append(creative);
-        rows.append(affiliate);
+        affiliate.appendChild(creative);
+        rows.appendChild(affiliate);
       }
     }
-    main.append(rows);
+    main.appendChild(rows);
   });
 
   const fixture = list.locator("[data-home-secondary-limit-fixture]");
