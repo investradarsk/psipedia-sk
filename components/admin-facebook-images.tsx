@@ -70,6 +70,7 @@ export function AdminFacebookImages({initial,initialMonth}:{initial:Data;initial
   const[graphicOpen,setGraphicOpen]=useState(false);
   const[graphicIndex,setGraphicIndex]=useState(0);
   const galleryDrag=useRef<string|null>(null);
+  const[openedAt,setOpenedAt]=useState(0);
   const[linkedEdit,setLinkedEdit]=useState<{post:FacebookImagePost;restore:Form}|null>(null);
   const[draftToSchedule,setDraftToSchedule]=useState<PickerItem|null>(null);
   const[pickerKind,setPickerKind]=useState<PickerKind>("none");
@@ -331,7 +332,7 @@ export function AdminFacebookImages({initial,initialMonth}:{initial:Data;initial
         const data=await response.json() as {post?:FacebookImagePost;error?:string};
         if(!response.ok||!data.post)throw Error(data.error||"Príspevok nebol nájdený.");
         const next=formFor(data.post);
-        setForm(next);setBaseline(JSON.stringify(next));setEditor({post:data.post});
+        setOpenedAt(Date.now());setForm(next);setBaseline(JSON.stringify(next));setEditor({post:data.post});
       }).catch(error=>{if(!controller.signal.aborted)setError(error instanceof Error?error.message:"Načítanie zlyhalo.");});
     return()=>controller.abort();
   },[ready]);
@@ -453,7 +454,7 @@ export function AdminFacebookImages({initial,initialMonth}:{initial:Data;initial
     setPickerKind("none");setPickerQuery("");setPickerPage(1);setPickerCategory("");setPickerError("");setSelectedContentUrl("");setSelectedProfile(null);setHashtagArticle(null);
     if(!post){const next=blank(date,time);setForm(next);setBaseline(JSON.stringify(next));setEditor({post:null});return;}
     const abort=new AbortController();openRequest.current=abort;setOpening(true);
-    fetch(`/api/admin/facebook-images/${post.id}`,{signal:abort.signal,cache:"no-store"}).then(async r=>{const body=await r.json() as {post:FacebookImagePost;error?:string};if(!r.ok)throw new Error(body.error||"Načítanie zlyhalo.");if(abort.signal.aborted)return;const next=formFor(body.post);setForm(next);setBaseline(JSON.stringify(next));setEditor({post:body.post});}).catch(e=>{if(!abort.signal.aborted)setError(e.message);}).finally(()=>{if(!abort.signal.aborted)setOpening(false);});
+    fetch(`/api/admin/facebook-images/${post.id}`,{signal:abort.signal,cache:"no-store"}).then(async r=>{const body=await r.json() as {post:FacebookImagePost;error?:string};if(!r.ok)throw new Error(body.error||"Načítanie zlyhalo.");if(abort.signal.aborted)return;const next=formFor(body.post);setOpenedAt(Date.now());setForm(next);setBaseline(JSON.stringify(next));setEditor({post:body.post});}).catch(e=>{if(!abort.signal.aborted)setError(e.message);}).finally(()=>{if(!abort.signal.aborted)setOpening(false);});
   }
   async function upload(file:AdminImageInput):Promise<boolean>{if(lock.current)return false;lock.current=true;setBusy(true);setEditorError("");
     try{
@@ -577,7 +578,7 @@ export function AdminFacebookImages({initial,initialMonth}:{initial:Data;initial
   const articleContentEditable=!!articlePost && (articlePost.publicationState??"PENDING")==="PENDING" &&
     articlePost.attemptStartedAt==null && articlePost.facebookPostId==null &&
     (articlePost.status==="draft"&&articlePost.approvalStatus==="UNREVIEWED" ||
-     articlePost.status==="scheduled"&&!!articlePost.scheduledAt&&Date.parse(articlePost.scheduledAt)>Date.now());
+     articlePost.status==="scheduled"&&!!articlePost.scheduledAt&&Date.parse(articlePost.scheduledAt)>openedAt);
   const articleContentOnly=!!(linkedEdit||articlePost);
   const locked=Boolean(published||attempted||editor?.post?.deletedAt||(articlePost&&!articleContentEditable));
   const link=facebookUrl(editor?.post?.facebookPostId,editor?.post?.imageKey);
