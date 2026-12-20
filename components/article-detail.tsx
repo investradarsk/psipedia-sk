@@ -26,6 +26,7 @@ import type { InternalDiscoveryLink } from "@/lib/internal-discovery";
 import { RelatedBreedList } from "@/components/related-entity-list";
 import { AdSlot } from "@/components/ad-slot";
 import { AffiliateRotatingBanner } from "@/components/affiliate-rotating-banner";
+import { ZverolinkaBanner } from "@/components/zverolinka-banner";
 import type { Article } from "@/lib/content";
 import type { ArticleMagazineData } from "@/lib/article-magazine";
 import type { ArticleDiscoveryData } from "@/lib/article-discovery";
@@ -360,10 +361,7 @@ export function ArticleDetail({
                 document={introDocument}
                 keyPrefix="article-intro"
               />
-              {/* Mobile replaces the sitewide footer ad with one in-reading original Dognet banner. */}
-              <div className={styles.mobileAffiliateBanner} data-article-mobile-affiliate-banner>
-                <AffiliateRotatingBanner placement="horizontal" compact />
-              </div>
+              <ZverolinkaBanner placement="article" />
               {showTakeaway ? (
                 <aside className="takeaway-box" aria-label="To najdôležitejšie">
                   <EditorialRichText document={takeawayDocument} keyPrefix="article-takeaway" />
@@ -418,6 +416,10 @@ export function ArticleDetail({
                 <ShareButton title={article.title} label={shareLabel} url={canonical} />
               </div>
               <ArticleFeedback articlePath={articleHref(article)} articleTitle={article.title} articleSlug={article.slug} />
+              {/* Preserve the same mobile baseline affiliate and its footer fallback; only move it down. */}
+              <div className={styles.mobileAffiliateBanner} data-article-mobile-affiliate-banner>
+                <AffiliateRotatingBanner placement="horizontal" compact />
+              </div>
             </article>
           </div>
           </PublicPhotoSwipeEnhancer>
