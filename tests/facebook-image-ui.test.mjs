@@ -216,7 +216,7 @@ async function verifyPhotoOverlay(page, dialog, width, dir) {
 
 test('desktop/mobile real component + SQLite/API fixture: popup, upload, scheduling, reload, unsaved changes and conflict',async t=>{
  const {sqlite,images}=fixture(t);sqlite.exec(readFileSync(new URL('../drizzle/0187_facebook_image_galleries.sql',import.meta.url),'utf8'));const dir=path.resolve('outputs/facebook-image-ui');mkdirSync(dir,{recursive:true});
- writeFileSync(path.join(dir,'entry.tsx'),`import React from 'react';import{createRoot}from'react-dom/client';import{AdminFacebookImages}from'../../components/admin-facebook-images';import{AdminFacebookArticleWebSchedule}from'../../components/admin-facebook-article-web-schedule';import'../../app/globals.css';import'../../app/admin/admin-legacy-scoped.css';import'../../app/admin/admin-workspace.css';createRoot(document.getElementById('root')!).render(location.pathname==='/manual-schedule-fixture'?<AdminFacebookArticleWebSchedule articleId={101} version='v1' disabled={false} onScheduled={article=>{document.title=article.publishedAt}}/>:<div data-admin-workspace><main className="admin-root" style={{padding:12,fontFamily:"Arial, sans-serif"}}><h1>Facebook obrázky · testovacia fixture</h1><AdminFacebookImages initial={{items:[],calendar:[],page:1,pages:1,total:0}} initialMonth={location.pathname==="/admin/facebook-images"?"2099-12":"2026-10"}/></main></div>);`);
+ writeFileSync(path.join(dir,'entry.tsx'),`import React from 'react';import{createRoot}from'react-dom/client';import{AdminFacebookImages}from'../../components/admin-facebook-images';import{AdminFacebookArticleWebSchedule}from'../../components/admin-facebook-article-web-schedule';import'../../app/globals.css';import'../../app/admin/admin-legacy-scoped.css';import'../../app/admin/admin-workspace.css';createRoot(document.getElementById('root')!).render(location.pathname==='/manual-schedule-fixture'?<AdminFacebookArticleWebSchedule articleId={101} version='v1' disabled={false} onScheduled={article=>{document.title=article.publishedAt}}/>:<div data-admin-workspace><main className="admin-root" style={{padding:12,fontFamily:"Arial, sans-serif"}}><h1>Facebook obrázky · testovacia fixture</h1><AdminFacebookImages initial={{items:[],calendar:[],page:1,pages:1,total:0}} initialMonth={location.pathname==="/admin/facebook-obrazky"?"2099-12":"2026-10"}/></main></div>);`);
  await build({entryPoints:[path.join(dir,'entry.tsx')],outfile:path.join(dir,'entry.js'),bundle:true,format:'esm',platform:'browser',jsx:'automatic',conditions:['style'],external:['/images/*','/fonts/*','/media/*','/pwa/*']});
  let deleteCalls=0;let failNextDelete=false;
  const server=createServer(async(req,res)=>{try{
@@ -281,7 +281,7 @@ test('desktop/mobile real component + SQLite/API fixture: popup, upload, schedul
   const post=await updateScheduledFacebookArticleContent(articlePostId,2814,scheduledArticleWrite,'fixture');
   return route.fulfill({json:{post}});
  });
- await articlePage.goto(`http://localhost:${server.address().port}/admin/facebook-images`);
+ await articlePage.goto(`http://localhost:${server.address().port}/admin/facebook-obrazky`);
  const articleCalendar=articlePage.getByRole('region',{name:'Kalendár Facebook obrázkov'});
  await articleCalendar.getByRole('button',{name:'Zobraziť príspevky 2099-12-19',exact:true}).click();
  await articleCalendar.getByRole('button').filter({hasText:'Článok · Psia škôlka TopDog'}).click();
