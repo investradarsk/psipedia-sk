@@ -14,6 +14,7 @@ async function fixture(page:Page){
   if(url.pathname!=="/api/admin/media-library")return route.fallback();
   if(request.method()==="POST"){
    const input=request.postDataJSON();operations.push(input.action);
+   if(input.action==="register")return route.fulfill({json:{ok:true}});
    if(input.action==="select")return route.fulfill({json:{imageKey:input.key,imageUrl:"/media/"+input.key,filename:"photo.webp",storedBytes:12000}});
    return route.fulfill({status:403,json:{error:"Unexpected fixture mutation"}});
   }
@@ -231,4 +232,42 @@ test("nested media folders accept uploads and selected photos from their parent"
     { action: "move", source: "articles", gallery: "folder-2", keys: [photos[0].object_key] },
     { action: "register", gallery: "folder-2", key: uploaded.object_key },
   ]);
+});
+
+test("Media Library uploads a real JPEG mislabeled PNG, including canvas PNG fallback",async({page})=>{
+ const operations=await fixture(page);
+ const uploaded:string[]=[];
+ await page.route("**/api/admin/uploads",async route=>{
+  const request=route.request(),headers=request.headers();
+  expect(headers["x-upload-folder"]).toBe("media-library");
+  expect(headers["content-type"]).toBe("image/jpeg");
+  expect(decodeURIComponent(headers["x-file-name"])).toBe("iphone-photo.jpg");
+  expect(request.postDataBuffer()?.subarray(0,3)).toEqual(Buffer.from([0xff,0xd8,0xff]));
+  uploaded.push(headers["x-file-name"]);
+  return route.fulfill({status:201,json:{imageKey:"media-library/2026/test.jpg",imageUrl:"/media/media-library/2026/test.jpg",filename:"iphone-photo.jpg",catalogueRegistered:true}});
+ });
+ await page.goto("/admin/media",{waitUntil:"domcontentloaded"});
+ const library=page.locator("[data-media-library-v2]");
+ await expect(library.getByRole("button",{name:"Nahrať fotografie",exact:true})).toBeEnabled();
+ // Force the iPhone-style MIME/name disagreement and a real PNG fallback to requested WebP.
+ const jpg=Buffer.from(await page.evaluate(()=>{
+  const canvas=document.createElement("canvas");canvas.width=2500;canvas.height=12;
+  const ctx=canvas.getContext("2d")!;
+  for(let x=0;x<canvas.width;x++){ctx.fillStyle=x%2?"#eee":"#123";ctx.fillRect(x,0,1,12);}
+  const data=canvas.toDataURL("image/jpeg").split(",")[1];
+  const native=HTMLCanvasElement.prototype.toBlob;
+  HTMLCanvasElement.prototype.toBlob=function(callback){
+   const fallback=document.createElement("canvas");fallback.width=1;fallback.height=1;
+   return native.call(fallback,callback,"image/png");
+  };
+  return data;
+ }),"base64");
+ const input=library.getByLabel("Nahrať fotografie – súborový vstup");
+ await input.setInputFiles({name:"iphone-photo.png",mimeType:"image/png",buffer:jpg});
+ await expect(library.getByText("Pridané fotografie: 1 z 1.")).toBeVisible();
+ expect(uploaded).toHaveLength(1);
+ expect(operations).toContain("register");
+ await input.setInputFiles({name:"fake.png",mimeType:"image/png",buffer:Buffer.from("<svg xmlns='http://www.w3.org/2000/svg'/>")});
+ await expect(library.getByRole("alert")).toContainText("Použi súbor vo formáte JPG, PNG, WebP alebo AVIF.");
+ expect(uploaded).toHaveLength(1);
 });
