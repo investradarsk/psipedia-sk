@@ -6,14 +6,18 @@ import type { FacebookImagePost } from "@/lib/facebook-image-post";
 import { facebookArticleScheduleTimes } from "@/lib/facebook-article-web-schedule";
 
 type ScheduledDraft = { id: number; status: "scheduled"; publishedAt: string; updatedAt: string };
-export function AdminFacebookArticleWebSchedule({articleId, version, disabled, onScheduled}: {
+export function AdminFacebookArticleWebSchedule({articleId, version, disabled, onScheduled, inline = false, initialDateTime = "", initialRepeatedHour = "", onBusyChange}: {
   articleId: number;
   version: string;
   disabled: boolean;
+  inline?: boolean;
+  initialDateTime?: string;
+  initialRepeatedHour?: string;
+  onBusyChange?: (busy: boolean) => void;
   onScheduled: (article: ScheduledDraft, post: FacebookImagePost) => void;
 }) {
-  const [dateTime, setDateTime] = useState("");
-  const [repeatedHour, setRepeatedHour] = useState("");
+  const [dateTime, setDateTime] = useState(initialDateTime);
+  const [repeatedHour, setRepeatedHour] = useState(initialRepeatedHour);
   const [confirmed, setConfirmed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -25,9 +29,10 @@ export function AdminFacebookArticleWebSchedule({articleId, version, disabled, o
     try { proposed = facebookArticleScheduleTimes(date, time, repeatedHour); }
     catch (reason) { timeError = reason instanceof Error ? reason.message : "Skontroluj termín."; }
   }
+  const canSchedule = !disabled && !busy && (inline || confirmed) && !!proposed && !readbackRequired;
   async function schedule() {
-    if (busy || disabled || !confirmed || !proposed || readbackRequired) return;
-    setBusy(true);setError("");
+    if (!canSchedule || !proposed) return;
+    setBusy(true);onBusyChange?.(true);setError("");
     try {
       const response = await fetch(`/api/admin/facebook-articles/${articleId}`, {
         method: "PATCH", credentials: "same-origin", cache: "no-store",
@@ -49,7 +54,7 @@ export function AdminFacebookArticleWebSchedule({articleId, version, disabled, o
     } catch (reason) {
       setReadbackRequired(true);
       setError(reason instanceof Error ? reason.message : "Výsledok sa nepodarilo overiť. Pred ďalším pokusom obnov editor.");
-    } finally { setBusy(false); }
+    } finally { setBusy(false);onBusyChange?.(false); }
   }
   return <section className="admin-field" aria-label="Naplánovanie webu a Facebooku">
     <strong>Naplánovať článok aj Facebook</strong>
@@ -65,11 +70,13 @@ export function AdminFacebookArticleWebSchedule({articleId, version, disabled, o
       </select>
     </label> : null}
     {timeError && <p role="status">{timeError}</p>}
-    {proposed && <p aria-live="polite">Psipedia: {proposed.websiteWall.date}, {proposed.websiteWall.time} (Bratislava)</p>}
-    <label className="admin-check"><input type="checkbox" checked={confirmed} disabled={disabled || busy || !proposed}
-      onChange={event => setConfirmed(event.target.checked)}/> Potvrdzujem naplánovanie článku aj odoslania na Facebook.</label>
-    <AdminActionButton type="button" variant="secondary" disabled={disabled || busy || !confirmed || !proposed || readbackRequired}
-      onClick={() => void schedule()}>Naplánovať web a Facebook</AdminActionButton>
+    {proposed && (inline
+      ? <p aria-live="polite">Web {proposed.websiteWall.date}, {proposed.websiteWall.time} · Facebook {date}, {time} (Bratislava)</p>
+      : <p aria-live="polite">Psipedia: {proposed.websiteWall.date}, {proposed.websiteWall.time} (Bratislava)</p>)}
+    {!inline && <label className="admin-check"><input type="checkbox" checked={confirmed} disabled={disabled || busy || !proposed}
+      onChange={event => setConfirmed(event.target.checked)}/> Potvrdzujem naplánovanie článku aj odoslania na Facebook.</label>}
+    <AdminActionButton type="button" variant="secondary" disabled={!canSchedule}
+      onClick={() => void schedule()}>{inline ? "Naplánovať" : "Naplánovať web a Facebook"}</AdminActionButton>
     {disabled && <small>Najprv ulož neuložené zmeny článku.</small>}
     {error && <p role="alert">{error}</p>}
   </section>;
