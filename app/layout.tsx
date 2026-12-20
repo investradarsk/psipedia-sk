@@ -3,6 +3,8 @@ import { env } from "cloudflare:workers";
 import { cookies } from "next/headers";
 import { SiteFooter } from "@/components/site-footer";
 import { SiteHeader } from "@/components/site-header";
+import { ZverolinkaBanner } from "@/components/zverolinka-banner";
+import { ZverolinkaPublicFrame } from "@/components/zverolinka-public-frame";
 import { NativeHistoryNavigation } from "@/components/native-history-navigation";
 import { CookieConsent } from "@/components/cookie-consent";
 import { SiteAnalyticsTracker } from "@/components/site-analytics-tracker";
@@ -109,8 +111,10 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
         <StructuredData value={buildSiteIdentityJsonLd()} />
         <NativeHistoryNavigation />
         <SiteHeader navigationItems={navigationItems} partnerAuthenticated={Boolean(partnerSession)} />
-        <PublicPageAffiliateBanner fallback />
-        {children}
+        <ZverolinkaPublicFrame rail={<ZverolinkaBanner placement="rail" />}>
+          <PublicPageAffiliateBanner fallback />
+          {children}
+        </ZverolinkaPublicFrame>
         <SitewideAffiliateBanner />
         <SiteFooter />
         <LazyBackToTop />

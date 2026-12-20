@@ -119,14 +119,18 @@ test("mobile uses square originals and sidebar uses compact portrait or square o
   assert.doesNotMatch(component, /styles\.message|styles\.shop|styles\.title|styles\.description|styles\.cta/);
 });
 
-test("single-column article retains its baseline banner after the introduction, not at the footer", () => {
+test("single-column article places Zverolinka first and moves the original baseline affiliate lower", () => {
   const article = source("components/article-detail.tsx");
   const articleCSS = source("components/article-detail.module.css");
   const footerCSS = source("components/sitewide-affiliate-banner.module.css");
   const intro = article.indexOf('keyPrefix="article-intro"');
-  const inline = article.indexOf('data-article-mobile-affiliate-banner');
+  const zverolinka = article.indexOf('<ZverolinkaBanner placement="article" />');
   const takeaway = article.indexOf('showTakeaway ? (');
-  assert.ok(intro !== -1 && inline > intro && inline < takeaway);
+  const feedback = article.indexOf('<ArticleFeedback ');
+  const inline = article.indexOf('data-article-mobile-affiliate-banner');
+  assert.ok(intro !== -1 && zverolinka > intro && zverolinka < takeaway);
+  assert.ok(feedback > takeaway && inline > feedback);
+  assert.equal(article.match(/data-article-mobile-affiliate-banner/g)?.length, 1);
   assert.match(article, /data-article-mobile-affiliate-banner>[\s\S]*?<AffiliateRotatingBanner placement="horizontal" compact\s*\/>/);
   assert.match(articleCSS, /\.mobileAffiliateBanner\s*\{\s*display:\s*none;/);
   assert.match(articleCSS, /@media\s*\(max-width:\s*1199px\)[\s\S]*?\.mobileAffiliateBanner\s*\{\s*display:\s*block;/);
@@ -428,4 +432,26 @@ test("home places at most ten affiliate banners and only adds placements to popu
       assert.ok(artwork.slice(1).every((src, index) => src !== artwork[index]), format);
     }
   }
+});
+
+test("Zverolinka remains one responsive editorial placement per supported viewport", () => {
+  const banner = source("components/zverolinka-banner.tsx");
+  const frame = source("components/zverolinka-public-frame.tsx");
+  const css = source("components/zverolinka-banner.module.css");
+  const hero = source("components/public-visual-system/unified-section-hero.tsx");
+  const home = source("app/page.tsx");
+  const layout = source("app/layout.tsx");
+  assert.match(banner, /href="https:\/\/zverolinka\.sk\/"/);
+  assert.doesNotMatch(banner, /AffiliateRotatingBanner|data-affiliate|fetch\(/);
+  assert.match(layout, /<ZverolinkaPublicFrame rail=\{<ZverolinkaBanner placement="rail" \/>\}>/);
+  assert.match(frame, /if \(!canShowPublicPageExtraAffiliate\(pathname\)\)/);
+  assert.match(home, /portalSearchSlot=\{<HomePortalSearch \/>\}[\s\S]*?afterPortalSearchSlot=\{<ZverolinkaBanner placement="home" \/>\}/);
+  assert.match(hero, /data-unified-hero-portal-search>[\s\S]*?\{portalSearchSlot \? afterPortalSearchSlot : null\}/);
+  assert.match(css, /\.rail,\s*\.banner\[data-zverolinka-placement="rail"\]\s*\{\s*display: none/);
+  const wide = css.split("@media (min-width: 1200px)")[1];
+  assert.ok(wide);
+  assert.match(wide, /grid-template-columns: clamp\([^\n]+minmax\(0, 1fr\)/);
+  assert.match(wide, /placement="home"\][\s\S]*?placement="article"\]\s*\{\s*display: none/);
+  assert.match(wide, /placement="rail"\]\s*\{\s*display: block/);
+  assert.doesNotMatch(css, /position:\s*(fixed|absolute)/);
 });

@@ -18,6 +18,7 @@ import {
   HomeSidebarRow,
 } from "@/components/home-editorial";
 import { HomePortalSearch } from "@/components/home-portal-search";
+import { ZverolinkaBanner } from "@/components/zverolinka-banner";
 import { UnifiedSectionHero, UnifiedSectionHeroShell } from "@/components/public-visual-system";
 import { PawMark, SparkIcon } from "@/components/icons";
 import { LazyDogAgeCalculator } from "@/components/lazy-dog-age-calculator";
@@ -514,6 +515,7 @@ export default async function Home() {
           intro="Psipedia.sk je slovenský portál o psoch – rady, služby, podujatia a pomoc na jednom mieste."
           visual={homeHero}
           portalSearchSlot={<HomePortalSearch />}
+          afterPortalSearchSlot={<ZverolinkaBanner placement="home" />}
         />
       </UnifiedSectionHeroShell>
 

@@ -172,6 +172,7 @@ export function UnifiedSectionHero({
   mediaSlot,
   searchSlot,
   portalSearchSlot,
+  afterPortalSearchSlot,
   ctaSlot,
   metaSlot,
   hideQuickLinks = false,
@@ -189,6 +190,8 @@ export function UnifiedSectionHero({
   searchSlot?: ReactNode;
   /** Full homepage-style search panel; never combine with searchSlot. */
   portalSearchSlot?: ReactNode;
+  /** Optional content placed immediately after the portal search panel. */
+  afterPortalSearchSlot?: ReactNode;
   ctaSlot?: ReactNode;
   metaSlot?: ReactNode;
   hideQuickLinks?: boolean;
@@ -280,6 +283,7 @@ export function UnifiedSectionHero({
           {resolvedPortalSearch}
         </div>
       ) : null}
+      {portalSearchSlot ? afterPortalSearchSlot : null}
 
       {hasTools ? (
         <div
