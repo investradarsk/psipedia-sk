@@ -313,6 +313,17 @@ test('desktop/mobile real component + SQLite/API fixture: popup, upload, schedul
   await verifyArticlePicker(page,dialog,width,dir);
   await expect(dialog.getByLabel('Dátum',{exact:true})).toHaveValue('2026-10-25');
   await dialog.getByLabel('Názov',{exact:true}).fill(`Príspevok ${width}`);await dialog.getByLabel('Popis na Facebook',{exact:true}).fill('Uložený popis');
+  if(width===390){
+    // Calling the local API directly must still reject mismatched declared type.
+    const rejected=await page.evaluate(async data=>{
+      const response=await fetch('/api/admin/uploads',{method:'POST',
+       headers:{'content-type':'image/jpeg','x-upload-folder':'facebook-images','x-file-name':'direct.jpg'},
+       body:Uint8Array.from(atob(data),c=>c.charCodeAt(0))});
+      return {status:response.status,body:await response.json()};
+    },Buffer.from(png).toString('base64'));
+    assert.equal(rejected.status,415);
+    assert.match(rejected.body.error,/Obsah súboru nezodpovedá/);
+  }
   // Simulate file picker metadata disagreeing with genuine PNG bytes.
   await dialog.getByLabel(/Obrázok \(JPG/).setInputFiles({name:'test.jpg',mimeType:'image/jpeg',buffer:Buffer.from(png)});
   await expect(dialog.getByAltText('Náhľad Facebook obrázka')).toBeVisible();
