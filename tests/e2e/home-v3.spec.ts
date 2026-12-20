@@ -303,3 +303,45 @@ test("homepage grids collapse gracefully for zero to four image-backed cards", a
     }
   }
 });
+
+test("home latest mobile limit counts four article rows independently of the affiliate slot", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/");
+  const list = page.locator("[data-home-latest] .home-magazine-main");
+  await expect(list).toBeVisible();
+
+  // Install enough article rows even when the disposable database has no recent
+  // articles. Use the real homepage stylesheet and the production sibling order.
+  await list.evaluate((main) => {
+    const rows = document.createElement("div");
+    rows.className = "home-latest-list";
+    rows.setAttribute("data-home-secondary-limit-fixture", "");
+    for (let index = 1; index <= 5; index++) {
+      const row = document.createElement("article");
+      row.className = "home-latest-item";
+      row.textContent = "Testovací článok " + index;
+      rows.append(row);
+      if (index === 2) {
+        const affiliate = document.createElement("div");
+        affiliate.setAttribute("data-public-content-affiliate", "contextual");
+        const creative = document.createElement("div");
+        creative.setAttribute("data-affiliate-rotating-banner", "horizontal");
+        creative.textContent = "Testovacia reklama";
+        affiliate.append(creative);
+        rows.append(affiliate);
+      }
+    }
+    main.append(rows);
+  });
+
+  const fixture = list.locator("[data-home-secondary-limit-fixture]");
+  const articles = fixture.locator("article.home-latest-item");
+  await expect(fixture.locator("[data-public-content-affiliate]")).toBeVisible();
+  await expect(articles).toHaveCount(5);
+  await expect(articles.filter({ visible: true })).toHaveCount(4);
+  await expect(articles.nth(3)).toBeVisible();
+  await expect(articles.nth(4)).toBeHidden();
+
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await expect(articles.filter({ visible: true })).toHaveCount(5);
+});
