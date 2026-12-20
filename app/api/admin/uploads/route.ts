@@ -1,4 +1,4 @@
-import { ADMIN_IMAGE_EXTENSIONS, detectAdminImageType } from "@/lib/admin-image-signature";
+import { ADMIN_IMAGE_EXTENSIONS, detectAdminImageType as detectedImageType } from "@/lib/admin-image-signature";
 import { env } from "cloudflare:workers";
 import { adminMediaIdentity, registerUploadedAdminMedia, mediaContentHash } from "@/lib/admin-media-library";
 import { requireAdminMutation, unauthorizedAdminResponse } from "@/lib/admin-auth";
@@ -23,7 +23,7 @@ export async function POST(request: Request) {
     }
     const declaredType = request.headers.get("content-type")?.split(";",1)[0].trim().toLowerCase() ?? ""; if (!Object.hasOwn(ADMIN_IMAGE_EXTENSIONS, declaredType)) return Response.json({ error: "Použi obrázok JPG, PNG, WebP alebo AVIF." }, { status: 415 });
     const body = await request.arrayBuffer(); if (!body.byteLength) return Response.json({ error: "Vyber obrázok na nahratie." }, { status: 400 }); if (body.byteLength > MAX_FILE_SIZE) return Response.json({ error: "Obrázok môže mať najviac 8 MB." }, { status: 413 });
-    const actualType = detectAdminImageType(new Uint8Array(body)); if (!actualType || actualType !== declaredType) return Response.json({ error: "Obsah súboru nezodpovedá obrázku JPG, PNG, WebP alebo AVIF." }, { status: 415 });
+    const actualType = detectedImageType(new Uint8Array(body)); if (!actualType || actualType !== declaredType) return Response.json({ error: "Obsah súboru nezodpovedá obrázku JPG, PNG, WebP alebo AVIF." }, { status: 415 });
     const db = (env as unknown as UploadBindings).DB;
     const sha256 = await mediaContentHash(body);
     // Exact-byte deduplication for central library uploads. Other editors retain
