@@ -298,7 +298,9 @@ test("public affiliate extras use a universal fallback, not two ads after the he
   const extra = source("components/public-page-affiliate-banner.tsx");
   const styles = source("components/public-page-affiliate-banner.module.css");
   const footer = source("components/sitewide-affiliate-banner.module.css");
-  assert.match(layout, /<SiteHeader[^>]*>\s*<PublicPageAffiliateBanner fallback\s*\/>\s*\{children\}\s*<SitewideAffiliateBanner\s*\/>/);
+  assert.match(layout, /<SiteHeader[^>]*\/>\s*<ZverolinkaPublicFrame\b[^\r\n]*\r?\n\s*<PublicPageAffiliateBanner fallback\s*\/>\s*\{children\}\s*<\/ZverolinkaPublicFrame>\s*<SitewideAffiliateBanner\s*\/>/);
+  assert.equal((layout.match(/<PublicPageAffiliateBanner\b/g) ?? []).length, 1);
+  assert.equal((layout.match(/<SitewideAffiliateBanner\b/g) ?? []).length, 1);
   assert.match(extra, /!canShowPublicPageExtraAffiliate\(pathname\)/);
   assert.match(extra, /fallback && \(pathname === "\/plemena"/);
   assert.match(styles, /body:has\(\[data-article-layout\]\)/);
