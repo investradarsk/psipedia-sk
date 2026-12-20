@@ -457,3 +457,14 @@ test("Zverolinka remains one responsive editorial placement per supported viewpo
   assert.match(wide, /placement="rail"\]\s*\{\s*display: block/);
   assert.doesNotMatch(css, /position:\s*(fixed|absolute)/);
 });
+
+test("eligible desktop fallback reserves its loaded footprint before hydration and collapses if every creative fails", () => {
+  const wrapper = source("components/public-page-affiliate-banner.tsx");
+  const styles = source("components/public-page-affiliate-banner.module.css");
+  const rotating = source("components/affiliate-rotating-banner.tsx");
+  assert.match(wrapper, /if \(!canShowPublicPageExtraAffiliate\(pathname\)\) return null/);
+  assert.match(wrapper, /reserveFallback=\{fallback\}/);
+  assert.match(styles, /@media \(min-width: 1200px\)\s*\{\s*\.fallback,\s*\.fallback:has\([^{}]+\)\s*\{\s*display: flow-root;\s*min-block-size: 149px;/);
+  assert.match(styles, /\.fallback:has\(:global\(\[data-affiliate-fallback-exhausted\]\)\)\s*\{\s*display: none;/);
+  assert.match(rotating, /if \(reserveFallback && exhausted\) return <span hidden data-affiliate-fallback-exhausted/);
+});

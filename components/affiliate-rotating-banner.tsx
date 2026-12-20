@@ -27,11 +27,13 @@ export function AffiliateRotatingBanner({
   sitewide = false,
   compact = false,
   rotationSlot = 0,
+  reserveFallback = false,
 }: {
   placement?: AffiliateBannerPlacement;
   sitewide?: boolean;
   compact?: boolean;
   rotationSlot?: number;
+  reserveFallback?: boolean;
 }) {
   const pathname = usePathname();
   const [isMobile, setIsMobile] = useState<boolean | null>(null);
@@ -87,6 +89,8 @@ export function AffiliateRotatingBanner({
 
   // Retry the remaining original creatives on image/CSP/network errors.
   // Once all candidates fail, do not display a broken ad or a bare label.
+  const exhausted = candidates.length > 0 && !selected;
+  if (reserveFallback && exhausted) return <span hidden data-affiliate-fallback-exhausted />;
   if (!selected || !original) return null;
 
   return (

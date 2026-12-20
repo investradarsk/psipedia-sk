@@ -20,6 +20,20 @@
   }
 }
 
+/* Desktop users must not lose their click when the client-only creative appears.
+   Reserve the maximum compact art (100px), label/gap (21px), and margins (28px). */
+@media (min-width: 1200px) {
+  .fallback,
+  .fallback:has(:global([data-affiliate-rotating-banner])) {
+    display: flow-root;
+    min-block-size: 149px;
+  }
+
+  .fallback:has(:global([data-affiliate-fallback-exhausted])) {
+    display: none;
+  }
+}
+
 /* Articles manage their own density; avoid a second ad just above a contextual placement. */
 :global(body:has([data-article-layout])) .fallback,
 :global(body:has([data-public-content-affiliate="contextual"])) .fallback,
