@@ -192,14 +192,20 @@ export function DirectoryProfileDetail({
     ...(presentation.district ? [{ label: "Okres", value: presentation.district }] : []),
     ...(presentation.region ? [{ label: "Kraj", value: presentation.region }] : []),
     ...(presentation.coverage ? [{ label: "Oblasť pôsobenia", value: presentation.coverage }] : []),
-    ...(presentation.phone
+    ...(presentation.phones.length
       ? [
           {
             label: "Telefón",
-            value: presentation.phone.href ? (
-              <a href={presentation.phone.href}>{presentation.phone.value}</a>
-            ) : (
-              presentation.phone.value
+            value: (
+              <span className={styles.contactValues}>
+                {presentation.phones.map((phone, index) =>
+                  phone.href ? (
+                    <a href={phone.href} key={index}>{phone.value}</a>
+                  ) : (
+                    <span key={index}>{phone.value}</span>
+                  ),
+                )}
+              </span>
             ),
           },
         ]
