@@ -58,6 +58,31 @@ function expectFilteredDirectoryEditorHref(href: string | null) {
 }
 
 test.describe("admin directory v2", () => {
+  test("quick navigation opens the next directory profile with its own form state", async ({ page, baseURL }, testInfo) => {
+    const host = new URL(baseURL ?? "http://localhost").hostname;
+    test.skip(!["localhost", "127.0.0.1", "::1"].includes(host), "Isolated seeded fixtures only.");
+    test.skip(testInfo.project.name !== "desktop-chromium", "Ctrl+K is a desktop workflow.");
+
+    const firstName = "Directory Admin Editor Fixture";
+    const secondName = "Bulk Fixture Published";
+    await page.goto(fixtureReturnTo, { waitUntil: "domcontentloaded" });
+    await page.getByRole("link", { name: firstName, exact: true }).click();
+    await expect(page).toHaveURL(/\/admin\/adresar\/\d+(?:\?|$)/);
+    const firstPath = new URL(page.url()).pathname;
+    const name = page.locator("#directory-name");
+    await expect(page.locator("form.admin-directory-editor")).toHaveAttribute("data-hydrated", "true");
+    await expect(name).toHaveValue(firstName);
+
+    await page.keyboard.press("Control+k");
+    const palette = page.locator("[data-admin-quick-navigation]");
+    await expect(palette).toBeVisible();
+    await palette.getByRole("combobox").fill(secondName);
+    await palette.getByRole("option", { name: /^Bulk Fixture Published\b/ }).click();
+
+    await expect(page).toHaveURL(url => /^\/admin\/adresar\/\d+$/.test(url.pathname) && url.pathname !== firstPath);
+    await expect(name).toHaveValue(secondName);
+  });
+
   test("dense list uses the full dataset, accent-insensitive search and combined filters", async ({ page }) => {
     const response = await page.goto("/admin/adresar?category=veterinari&status=draft&q=E2E", { waitUntil: "domcontentloaded" });
     expect(response?.status()).toBe(200);

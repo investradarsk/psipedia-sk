@@ -164,10 +164,10 @@ export default async function EditDirectoryProfilePage({ params, searchParams }:
     </Suspense>
     {editorialReadError
       ? <p role="alert">Kanonické SQL údaje profilu sa nepodarilo načítať. Formulár nie je dostupný; údaje sa nezmenili.</p>
-      : <AdminDirectoryEditor profile={profile} returnHref={returnHref}
+      : <AdminDirectoryEditor key={profile.id} profile={profile} returnHref={returnHref}
           partnerOwner={partnerOwner} partnerOwnershipUnavailable={partnerOwnershipUnavailable} />}
     {isServiceCategory && !editorialReadError && <Suspense fallback={<p role="status">Načítavam hodnoty služieb…</p>}>
-      <DirectoryServiceValues profileId={profile.id} category={profile.category as ServiceFilterCategory}
+      <DirectoryServiceValues key={profile.id} profileId={profile.id} category={profile.category as ServiceFilterCategory}
         archived={profile.status === "archived"} legacyServices={profile.services} />
     </Suspense>}
     <AdminGeoLocation targetType="DIRECTORY_PROFILE" targetId={profile.id} />
