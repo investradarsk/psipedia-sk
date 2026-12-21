@@ -1,3 +1,4 @@
+import { publicDirectoryImageSrc } from "@/lib/directory-public-image";
 import { PublicPageAffiliateBanner } from "@/components/public-page-affiliate-banner";
 import { observePendingRead, settleOptionalRead } from "@/lib/optional-read-recovery";
 import { retryTransientPublicRead } from "@/lib/public-read-retry";
@@ -269,8 +270,8 @@ async function HomeBelowHero({
                             roleHint="generic"
                             context="thumbnail"
                             config={profile.thumbnailImageDisplay}
-                            src={profile.imageUrl}
-                            srcSet={responsiveMediaSrcSet(profile.imageUrl, [160, 320])}
+                            src={publicDirectoryImageSrc(profile.id, profile.imageUrl)}
+                            srcSet={responsiveMediaSrcSet(publicDirectoryImageSrc(profile.id, profile.imageUrl), [160, 320])}
                             sizes="76px"
                             alt={`Obrázok profilu ${profile.name}`}
                             loading="lazy"
@@ -411,8 +412,8 @@ async function HomeBelowHero({
                             roleHint="generic"
                             context="thumbnail"
                             config={profile.thumbnailImageDisplay}
-                            src={profile.imageUrl}
-                            srcSet={responsiveMediaSrcSet(profile.imageUrl, [160, 320])}
+                            src={publicDirectoryImageSrc(profile.id, profile.imageUrl)}
+                            srcSet={responsiveMediaSrcSet(publicDirectoryImageSrc(profile.id, profile.imageUrl), [160, 320])}
                             sizes="76px"
                             alt={`Fotografia profilu ${profile.name}`}
                             loading="lazy"

@@ -1,3 +1,4 @@
+import { publicDirectoryImageSrc } from "@/lib/directory-public-image";
 import { PublicPageAffiliateBanner } from "@/components/public-page-affiliate-banner";
 import type { ProfileArticleLink } from "@/lib/profile-articles";
 import { ProfileArticlesBanner } from "@/components/profile-articles-banner";
@@ -81,15 +82,15 @@ function DirectoryProfileHero({
       }
       media={
         presentation.imageUrl ? (
-          <PublicPhotoLightboxLink src={presentation.imageUrl} alt={presentation.imageAlt || "Fotografia služby " + presentation.name}>
+          <PublicPhotoLightboxLink src={publicDirectoryImageSrc(presentation.id, presentation.imageUrl)} alt={presentation.imageAlt || "Fotografia služby " + presentation.name}>
             <ImageDisplay
             fallbackOnError
             context="detail"
             roleHint="generic"
             config={presentation.detailImageDisplay}
-            src={presentation.imageUrl}
+            src={publicDirectoryImageSrc(presentation.id, presentation.imageUrl)}
             alt={presentation.imageAlt || "Fotografia služby " + presentation.name}
-            srcSet={responsiveMediaSrcSet(presentation.imageUrl, [480, 640, 960, 1280, 1600])}
+            srcSet={responsiveMediaSrcSet(publicDirectoryImageSrc(presentation.id, presentation.imageUrl), [480, 640, 960, 1280, 1600])}
             sizes="(max-width: 760px) 100vw, 50vw"
             loading="eager"
             fetchPriority="high"
