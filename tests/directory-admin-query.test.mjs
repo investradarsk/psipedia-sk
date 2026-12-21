@@ -490,3 +490,12 @@ test("all six retired columns can be removed together without breaking canonical
     sqlite.close();
   }
 });
+
+test("directory advanced filter disclosure hides its controlled panel at any width", () => {
+  const component = readFileSync(new URL("../components/admin-directory-dashboard.tsx", import.meta.url), "utf8");
+  const styles = readFileSync(new URL("../components/admin-directory-dashboard.module.css", import.meta.url), "utf8");
+  assert.match(component, /aria-expanded=\{advancedFiltersOpen\}[\s\S]*?aria-controls="admin-directory-advanced-filters"/);
+  assert.match(component, /id="admin-directory-advanced-filters"[^>]+hidden=\{!advancedFiltersOpen\}/);
+  assert.match(component, /filters\.direction === "asc"/);
+  assert.match(styles, /\.advancedFilters\[hidden\]\s*\{\s*display:\s*none\s*!important;\s*\}/);
+});
