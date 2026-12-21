@@ -77,7 +77,7 @@ export default async function EshopProfilePage({ params }: { params: Promise<{ s
                     <span key={tag}>{tag}</span>
                   ))}
                 </div>
-            ) : null}
+              ) : null}
             </div>
           </div>
           <div className={styles.heroActions}>
@@ -106,12 +106,12 @@ export default async function EshopProfilePage({ params }: { params: Promise<{ s
             <p>{shop.description}</p>
             {shop.sourceUrl ? (
               <p className={styles.source}>
-                  Profilový popis vychádza z verejných údajov e-shopu.{" "}
+                Profilový popis vychádza z verejných údajov e-shopu.{" "}
                 <a href={shop.sourceUrl} target="_blank" rel="noreferrer">
                   Zdroj ↗
                 </a>
               </p>
-              ) : null}
+            ) : null}
           </section>
         ) : shop.sourceUrl ? (
           <p className={styles.source}>
