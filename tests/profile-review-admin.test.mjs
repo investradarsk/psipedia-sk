@@ -291,7 +291,8 @@ test("public e-shop profile keeps one description before related articles and ke
   assert.equal((page.match(/<p>\{shop\.description\}<\/p>/g) ?? []).length, 1);
   const about = page.indexOf('<section className={styles.about}');
   const related = page.indexOf('<ProfileArticlesBanner articles=');
-  assert.ok(about >= 0 && about < related);
+  const source = page.indexOf('<a href={shop.sourceUrl}');
+  assert.ok(about >= 0 && about < source && source < related);
   assert.match(page, /Ohodnotiť e-shop/);
   assert.match(page, /Navštíviť e-shop/);
   assert.match(page, /<PublicPageAffiliateBanner \/>/);

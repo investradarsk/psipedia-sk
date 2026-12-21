@@ -77,7 +77,7 @@ export default async function EshopProfilePage({ params }: { params: Promise<{ s
                     <span key={tag}>{tag}</span>
                   ))}
                 </div>
-              ) : null}
+            ) : null}
             </div>
           </div>
           <div className={styles.heroActions}>
@@ -104,7 +104,19 @@ export default async function EshopProfilePage({ params }: { params: Promise<{ s
               O e-shope
             </PublicHeading>
             <p>{shop.description}</p>
+            {shop.sourceUrl ? (
+              <p className={styles.source}>
+                  Profilový popis vychádza z verejných údajov e-shopu.{" "}
+                <a href={shop.sourceUrl} target="_blank" rel="noreferrer">
+                  Zdroj ↗
+                </a>
+              </p>
+              ) : null}
           </section>
+        ) : shop.sourceUrl ? (
+          <p className={styles.source}>
+            <a href={shop.sourceUrl} target="_blank" rel="noreferrer">Zdroj ↗</a>
+          </p>
         ) : null}
         <ProfileArticlesBanner articles={articleLinks} contained />
         {shop.averages ? (
@@ -139,14 +151,6 @@ export default async function EshopProfilePage({ params }: { params: Promise<{ s
             Heureky ani samotného e-shopu sa do priemeru Psipedia nezapočítavajú.
           </p>
         </section>
-        {shop.sourceUrl ? (
-          <p className={styles.source}>
-            Profilový popis vychádza z verejných údajov e-shopu.{" "}
-            <a href={shop.sourceUrl} target="_blank" rel="noreferrer">
-              Zdroj ↗
-            </a>
-          </p>
-        ) : null}
       </PageContainer>
     </main>
   );

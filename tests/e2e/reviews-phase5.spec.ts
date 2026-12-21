@@ -112,7 +112,8 @@ test("e-shop profile shows its description only once, without changing its actio
   const about = page.getByRole("region", { name: "O e-shope" });
   await expect(title).toBeVisible();
   await expect(about).toBeVisible();
-  const description = (await about.locator("p").innerText()).trim();
+  await expect(about.getByRole("link", { name: /Zdroj/ })).toHaveAttribute("href", /abc-zoo\.sk/);
+  const description = (await about.locator("p").first().innerText()).trim();
   expect(description.length).toBeGreaterThan(30);
   const firstLine = description.split(/[.!?]\s+/u)[0];
   const repeated = await page.locator("main p").filter({ hasText: firstLine }).count();

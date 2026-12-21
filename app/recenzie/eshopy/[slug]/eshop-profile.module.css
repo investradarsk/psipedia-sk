@@ -45,7 +45,7 @@
 .dimension strong { font-size: 1.09rem; }
 .about { margin-top: 15px; padding: 22px; border: 1px solid var(--ps-border-soft); border-radius: var(--ps-radius-card); background: var(--ps-surface-raised); }
 .about h2 { margin: 0 0 10px; color: var(--forest-dark); font: 500 var(--ps-heading-content-section) / 1.25 var(--ps-font-heading); }
-.about p { margin: 0; max-width: 76ch; color: var(--muted); font-size: .89rem; line-height: 1.65; overflow-wrap: anywhere; }
+.about p:not(.source) { margin: 0; max-width: 76ch; color: var(--muted); font-size: .89rem; line-height: 1.65; overflow-wrap: anywhere; }
 .info { margin-top: 14px; padding: 18px 20px; }
 .source { margin-bottom: 0; }
 @media (max-width: 760px) {
