@@ -284,3 +284,15 @@ test("admin mutation API requires server-derived audit identity and expected sta
   assert.match(source, /expectedStatus: payload\.expectedStatus/);
   assert.doesNotMatch(source, /actorRef: payload/);
 });
+
+test("public e-shop profile keeps one description before related articles and keeps its actions", () => {
+  const page = readFileSync(new URL("../app/recenzie/eshopy/[slug]/page.tsx", import.meta.url), "utf8");
+  assert.doesNotMatch(page, /profileExcerpt/);
+  assert.equal((page.match(/<p>\{shop\.description\}<\/p>/g) ?? []).length, 1);
+  const about = page.indexOf('<section className={styles.about}');
+  const related = page.indexOf('<ProfileArticlesBanner articles=');
+  assert.ok(about >= 0 && about < related);
+  assert.match(page, /Ohodnotiť e-shop/);
+  assert.match(page, /Navštíviť e-shop/);
+  assert.match(page, /<PublicPageAffiliateBanner \/>/);
+});

@@ -1,7 +1,6 @@
 .page { min-height: 0; padding: 28px 0 28px; background: var(--cream); }
 .hero { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 28px; align-items: end; padding: 30px; border: 1px solid var(--ps-border-soft); border-radius: var(--ps-radius-card); background: var(--ps-surface-raised); }
 .hero h1 { margin: 8px 0 12px; color: var(--ink); font: 500 var(--ps-heading-page) / 1.12 var(--ps-font-heading); letter-spacing: -.035em; overflow-wrap: anywhere; }
-.hero p { max-width: 760px; margin: 0; color: var(--muted); line-height: 1.65; overflow-wrap: anywhere; }
 .heroActions { display: flex; min-width: 0; gap: 9px; flex-wrap: wrap; justify-content: flex-end; }
 .summary { display: grid; grid-template-columns: minmax(190px,.7fr) minmax(0,2fr); gap: 14px; margin-top: 18px; }
 .score,.dimensions,.zero { padding: 22px; border: 1px solid var(--ps-border-soft); border-radius: var(--ps-radius-filter); background: var(--ps-surface-raised); }
@@ -38,7 +37,6 @@
 /* Compact shared detail density for the shop profile, matching public profile cards. */
 .hero { align-items: start; gap: 20px; padding: clamp(18px, 2.2vw, 28px); }
 .heroIdentity { align-items: start; gap: 16px; }
-.hero p { max-width: 63ch; line-height: 1.55; font-size: .94rem; }
 .logo { width: 94px; height: 82px; }
 .summary { gap: 12px; margin-top: 14px; }
 .score, .dimensions { padding: 17px; }

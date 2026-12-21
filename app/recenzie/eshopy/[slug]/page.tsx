@@ -42,16 +42,6 @@ export async function generateMetadata({
   });
 }
 
-function profileExcerpt(description: string) {
-  const sentences = description.trim().split(/(?<=[.!?])\s+/u);
-  const intro = sentences.slice(0, 2).join(" ");
-  if (intro.length <= 250) return intro;
-  const prefix = intro.slice(0, 247).trimEnd();
-  return (
-    prefix.slice(0, prefix.lastIndexOf(" ") > 150 ? prefix.lastIndexOf(" ") : prefix.length) + "…"
-  );
-}
-
 export default async function EshopProfilePage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
   const shop = await getPublishedEshopBySlug(slug).catch(() => null);
@@ -81,7 +71,6 @@ export default async function EshopProfilePage({ params }: { params: Promise<{ s
               <PublicHeading role="page" as="h1">
                 {shop.name}
               </PublicHeading>
-              {shop.description.trim() ? <p>{profileExcerpt(shop.description)}</p> : null}
               {shop.focusTags.length ? (
                 <div className={styles.focusTags}>
                   {shop.focusTags.map((tag) => (
@@ -109,6 +98,14 @@ export default async function EshopProfilePage({ params }: { params: Promise<{ s
         </section>
 
         <PublicPageAffiliateBanner />
+        {shop.description.trim() ? (
+          <section className={styles.about} aria-labelledby="shop-about-heading">
+            <PublicHeading role="section" as="h2" id="shop-about-heading">
+              O e-shope
+            </PublicHeading>
+            <p>{shop.description}</p>
+          </section>
+        ) : null}
         <ProfileArticlesBanner articles={articleLinks} contained />
         {shop.averages ? (
           <section className={styles.summary} aria-label={`Hodnotenie e-shopu ${shop.name}`}>
@@ -133,15 +130,6 @@ export default async function EshopProfilePage({ params }: { params: Promise<{ s
             </p>
           </section>
         )}
-
-        {shop.description.trim() ? (
-          <section className={styles.about} aria-labelledby="shop-about-heading">
-            <PublicHeading role="section" as="h2" id="shop-about-heading">
-              O e-shope
-            </PublicHeading>
-            <p>{shop.description}</p>
-          </section>
-        ) : null}
 
         <section className={styles.info}>
           <strong>Bez registrácie a bez importovaných hviezdičiek</strong>
