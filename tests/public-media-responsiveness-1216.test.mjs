@@ -14,11 +14,11 @@ test("shared photo galleries download bounded responsive thumbnails and retain o
   assert.match(gallery, /href=\{href\}/);
 });
 
-test("article blocks and prominent profile images keep source URLs but request responsive variants", () => {
+test("article blocks and prominent profile images request responsive variants from their public source", () => {
   for (const [path, token] of [
     ["components/article-blocks.tsx", "block.url"],
     ["components/article-detail.tsx", "article.image"],
-    ["components/directory-profile-detail.tsx", "presentation.imageUrl"],
+    ["components/directory-profile-detail.tsx", "publicDirectoryImageSrc(presentation.id, presentation.imageUrl)"],
     ["components/adoption-detail.tsx", "dog.mainImage"],
   ]) {
     const source = read(path);
@@ -39,7 +39,7 @@ test("responsive variants never rewrite remote photos, source media URLs or priv
 
 test("step 7: compact listing and prominent profile photos use bounded R2 responsive variants", () => {
   const records = [
-    ["components/directory-card.tsx", "profile.imageUrl", "[160, 320]", "76px, 88px"],
+    ["components/directory-card.tsx", "publicDirectoryImageSrc(profile.id, profile.imageUrl)", "[160, 320]", "76px, 88px"],
     ["components/help-card.tsx", "item.imageUrl", "[160, 320, 480, 640]", "112px, 180px"],
     ["components/adoption-card-media.tsx", "mainImage", "[160, 320, 480, 640, 768, 960]", "46vw, 380px"],
     ["components/public-profile/public-profile-hero.tsx", "imageUrl", "[320, 480, 640, 768, 960, 1280]", "48vw, 610px"],
