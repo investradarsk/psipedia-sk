@@ -1,3 +1,4 @@
+import { publicDirectoryImageSrc } from "@/lib/directory-public-image";
 import { directoryProfileCategoryLabels, directoryProfileHref, type PublicDirectoryProfile } from "@/lib/directory";
 import { ImageDisplay } from "@/components/image-display";
 import { responsiveMediaSrcSet } from "@/lib/responsive-media";
@@ -30,8 +31,8 @@ export function DirectoryCard({ profile }: { profile: PublicDirectoryProfile }) 
             roleHint="generic"
             context="thumbnail"
             config={profile.thumbnailImageDisplay}
-            src={profile.imageUrl}
-            srcSet={responsiveMediaSrcSet(profile.imageUrl, [160, 320])}
+            src={publicDirectoryImageSrc(profile.id, profile.imageUrl)}
+            srcSet={responsiveMediaSrcSet(publicDirectoryImageSrc(profile.id, profile.imageUrl), [160, 320])}
             sizes="(max-width: 620px) 76px, 88px"
             alt=""
             width={88}
