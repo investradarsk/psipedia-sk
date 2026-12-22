@@ -28,6 +28,9 @@ type Data={items:FacebookImagePost[];calendar:FacebookImagePost[];page:number;pa
 type Form={galleryKeys:string[];title:string;imageUrl:string;imageKey:string;caption:string;date:string;time:string;repeatedHour:string};
 type PickerKind = "none" | "article" | "profile";
 type PickerItem = {id:number;title:string;detail?:string;imageUrl:string;url:string;editHref?:string;draftVersion?:string;sharedToFacebook?:boolean};
+function PickerThumbnail({item}:{item:PickerItem}) {
+  return item.imageUrl?<img src={item.imageUrl} alt="" loading="lazy" decoding="async" width={48} height={48} srcSet={responsiveMediaSrcSet(item.imageUrl, [160, 320])} sizes="48px"/>:<span className={styles.pickerEmpty}>Bez foto</span>;
+}
 type PickerGroup = {id:string;label:string;categories:Array<{slug:string;label:string}>};
 const blank=(date="",time="09:00"):Form=>({galleryKeys:[],title:"Nový príspevok",imageUrl:"",imageKey:"",caption:"",date,time:date?time:"",repeatedHour:""});
 function formFor(post:FacebookImagePost):Form {
@@ -868,15 +871,17 @@ export function AdminFacebookImages({initial,initialMonth}:{initial:Data;initial
                     ?<button type="button" className={`${styles.pickerResult} ${styles.pickerDraft}`}
                       disabled={selectionBusy||pickerMarkerBusy!==null}
                       onClick={()=>setDraftToSchedule(item)}>
+                      <PickerThumbnail item={item}/>
                       <span><strong>{item.title}</strong>{item.detail&&<small>{item.detail}</small>}</span>
                       <span>Vybrať koncept</span>
                     </button>
                     :<a className={`${styles.pickerResult} ${styles.pickerDraft}`} href={item.editHref} target="_blank" rel="noopener">
+                    <PickerThumbnail item={item}/>
                     <span><strong>{item.title}</strong>{item.detail&&<small>{item.detail}</small>}</span>
                     <span>Otvoriť koncept</span>
                   </a>):<button type="button" className={styles.pickerResult}
                     disabled={selectionBusy||pickerMarkerBusy!==null} onClick={()=>void selectContent(item)}>
-                    {item.imageUrl?<img src={item.imageUrl} alt="" loading="lazy" decoding="async" width={48} height={48} srcSet={responsiveMediaSrcSet(item.imageUrl, [160, 320])} sizes="48px"/>:<span className={styles.pickerEmpty}>Bez foto</span>}
+                    <PickerThumbnail item={item}/>
                     <span><strong>{item.title}</strong>{item.detail&&<small>{item.detail}</small>}</span>
                     <span aria-hidden="true">Vybrať</span>
                   </button>}
