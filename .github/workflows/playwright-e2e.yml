@@ -1511,6 +1511,14 @@ jobs:
           if [ -f .e2e-artifacts/lost-found-1/server.pid ]; then
             kill "$(cat .e2e-artifacts/lost-found-1/server.pid)" 2>/dev/null || true
           fi
+      - name: Keep the Help overview card screenshots
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: help-overview-lost-found-visual-${{ github.run_attempt }}
+          path: .e2e-artifacts/lost-found/*-help-overview.png
+          if-no-files-found: warn
+          retention-days: 7
       - name: Upload LOST-FOUND-1 evidence on failure
         if: failure()
         uses: actions/upload-artifact@v4
