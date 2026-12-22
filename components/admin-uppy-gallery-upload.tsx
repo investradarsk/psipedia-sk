@@ -35,7 +35,7 @@ export function AdminUppyGalleryUpload({
     locale: sk_SK,
     restrictions: {
       maxFileSize: MAX_ADMIN_IMAGE_BYTES,
-      allowedFileTypes: ["image/jpeg", "image/png", "image/webp", "image/avif"],
+      allowedFileTypes: ["image/jpeg", "image/png", "image/webp", "image/avif", ".jpg", ".jpeg", ".png", ".webp", ".avif"],
       maxNumberOfFiles: Math.max(1, remaining),
     },
   }));
@@ -49,7 +49,7 @@ export function AdminUppyGalleryUpload({
   useEffect(() => {
     uppy.setOptions({ restrictions: {
       maxFileSize: MAX_ADMIN_IMAGE_BYTES,
-      allowedFileTypes: ["image/jpeg", "image/png", "image/webp", "image/avif"],
+      allowedFileTypes: ["image/jpeg", "image/png", "image/webp", "image/avif", ".jpg", ".jpeg", ".png", ".webp", ".avif"],
       maxNumberOfFiles: Math.max(1, remaining),
     } });
   }, [uppy, remaining]);
@@ -151,7 +151,7 @@ export function AdminUppyGalleryUpload({
       closeModalOnClickOutside={!busy}
       proudlyDisplayPoweredByUppy={false}
       showProgressDetails
-      note={`JPG, PNG, WebP alebo AVIF · max. 8 MB · voľné miesta: ${remaining}`}
+      note={`JPG, PNG, WebP alebo AVIF · max. 8 MB · HEIC/HEIF najprv ulož ako JPG · voľné miesta: ${remaining}`}
     />
   </>;
 }

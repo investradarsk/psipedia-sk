@@ -180,6 +180,7 @@
     "react-dropzone": "14.3.8",
     "react-hook-form": "7.91.0",
     "zod": "4.4.3",
+    "@uppy/compressor": "4.0.1",
     "@uppy/core": "6.3.0",
     "@uppy/dashboard": "6.0.1",
     "@uppy/react": "6.0.0",

@@ -74,4 +74,15 @@ test("Uppy gallery retains canonical upload sequencing while single-image Dropzo
   assert.ok(uppy.includes("onBusyChange(false)"));
   assert.ok(common.includes('from "react-dropzone"'));
   assert.ok(common.includes("getInputProps({"), "the named single-image file input stays accessible");
+  const api = read("lib/admin-image-upload.ts");
+  assert.match(api, /import\("@uppy\/compressor"\)/);
+  assert.match(api, /new Compressor\(uppy, options\)\.compress\(file\)/);
+  assert.match(api, /optimizeImage\(canonicalImageFile\(file,file\.name,actualType,file\.lastModified\)\)/);
+  assert.match(api, /imageLongestSide\(file\)/);
+  assert.match(api, /blob\.size < file\.size/);
+  assert.match(api, /originalBytes > MAX_ADMIN_IMAGE_BYTES/);
+  assert.match(api, /return optimizeImageNative\(file\)/);
+  const lock=JSON.parse(read("package-lock.json"));
+  assert.equal(lock.packages["node_modules/@uppy/compressor"].version, "4.0.1");
+  assert.match(lock.packages["node_modules/@uppy/compressor"].integrity, /^sha512-/);
 });

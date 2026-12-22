@@ -25,7 +25,12 @@ test("Uppy gallery uses only the canonical admin API, with two concurrent bounde
   assert.match(uploader, /if \(item\.isRemote\) throw/);
   assert.doesNotMatch(uploader, /companionUrl|tus|aws-s3|transloadit|fetch\(/i);
   assert.match(api, /fetch\("\/api\/admin\/uploads"/);
-  assert.match(api, /optimizeImage\(file\)/);
+  assert.match(api, /optimizeImage\(canonicalImageFile\(file,file\.name,actualType,file\.lastModified\)\)/);
+  assert.match(api, /import\("@uppy\/compressor"\)/);
+  assert.match(api, /blob\.size < file\.size/);
+  assert.match(api, /originalBytes > MAX_ADMIN_IMAGE_BYTES/);
+  assert.match(api, /imageLongestSide\(file\)/);
+  assert.match(api, /return optimizeImageNative\(file\)/);
 });
 
 test("owner still saves gallery URLs; single-photo upload and all other APIs stay intact", () => {
@@ -39,6 +44,8 @@ test("owner still saves gallery URLs; single-photo upload and all other APIs sta
   assert.match(gallery, /<AdminSortableGallery/);
   assert.match(gallery, /validateAdminPhotoGalleryUrl/);
   assert.match(single, /<AdminGalleryDropzone/);
-  assert.match(layout, /@uppy\/dashboard\/css\/style\.min\.css/);
-  assert.match(layout, /@uppy\/core\/css\/style\.min\.css/);
+  const uploader = read("components/admin-uppy-gallery-upload.tsx");
+  assert.match(uploader, /@uppy\/dashboard\/css\/style\.min\.css/);
+  assert.match(uploader, /@uppy\/core\/css\/style\.min\.css/);
+  assert.doesNotMatch(layout, /@uppy\//);
 });
