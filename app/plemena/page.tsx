@@ -106,9 +106,12 @@ export default async function BreedsPage({ searchParams }: Props) {
           <section className="page-body">
             <PublicContentShell variant="listing">
             <BreedBrowser key={breedAtlasHref(initialFilters)} breeds={breeds} groups={fciGroups} groupArticles={groupArticles} initialFilters={initialFilters} hidePrimarySearch actions={breedSection ? (
-              <section className={styles.atlasActions} aria-label="Porovnanie plemien a kluby" data-breed-primary-actions>
+              <section className={styles.atlasActions} aria-label="Nástroje výberu plemena a kluby" data-breed-primary-actions>
                 <Link href="/porovnat-plemena" className={styles.compareAction}>
                   Porovnať plemená <ArrowIcon size={17} />
+                </Link>
+                <Link href="/vyber-plemena" className={styles.compareAction}>
+                  Ktoré plemeno sa ku mne hodí? <ArrowIcon size={17} />
                 </Link>
                 <PublicMagazineBanner
                   compact

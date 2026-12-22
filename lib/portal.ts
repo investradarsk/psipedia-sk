@@ -134,7 +134,7 @@ export const portalSections: PortalSection[] = [
         homeSteps: ["Pomenuj tri vlastnosti, ktoré od spolužitia naozaj potrebuješ.", "Porovnaj viac plemien podľa energie a nárokov.", "Porozprávaj sa s majiteľmi aj chovateľským klubom."],
         warningSigns: ["Plemeno vyberáš iba podľa fotografie.", "Podceňuješ lovecký pud, hlasitosť alebo potrebu práce.", "Rátaš s tým, že povahu úplne zmení výcvik."],
         expertAdvice: "Aj v jednom plemene sú rozdiely medzi líniami a jednotlivými psami. Pýtaj sa na povahu rodičov a reálny život s plemenom.",
-        serviceLinks: [{ label: "Porovnať plemená", href: "/porovnat-plemena" }],
+        serviceLinks: [{ label: "Ktoré plemeno sa ku mne hodí?", href: "/vyber-plemena" }, { label: "Porovnať plemená", href: "/porovnat-plemena" }],
         featuredArticleSlugs: ["ako-si-vybrat-plemeno-psa"],
       },
       {

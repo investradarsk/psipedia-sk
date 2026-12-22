@@ -462,3 +462,58 @@ test("comparison keeps names in view and readable recommendations on desktop and
     }
   }
 });
+
+test("public breed finder preserves answers, compares atlas breeds and is usable on mobile", async ({ page }, testInfo) => {
+  test.setTimeout(60_000);
+  await page.goto("/plemena");
+  const entry = page.getByRole("link", { name: "Ktoré plemeno sa ku mne hodí?" });
+  await expect(entry).toBeVisible();
+  await entry.click();
+  await expect(page).toHaveURL(/\/vyber-plemena$/);
+  await expect(page.getByRole("heading", { name: "Ktoré plemeno sa ku mne hodí?" })).toBeVisible();
+  const form = page.getByTestId("breed-finder-form");
+  await expect(form.getByRole("button", { name: "Pokračovať" })).toBeDisabled();
+  for (const width of [320, 390, 1280]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expectNoHorizontalOverflow(page, "breed finder question at " + width);
+    await expect(form.getByRole("radio", { name: "V dome" })).toBeVisible();
+    const labelBounds = await form.locator("label").first().boundingBox();
+    expect(labelBounds?.height).toBeGreaterThanOrEqual(44);
+    const file = testInfo.outputPath("breed-finder-question-" + width + ".png");
+    await form.screenshot({ path: file });
+    await testInfo.attach("breed finder question " + width, { path: file, contentType: "image/png" });
+  }
+  await form.getByRole("radio", { name: "V dome" }).check();
+  await form.getByRole("button", { name: "Pokračovať" }).click();
+  await form.getByRole("radio", { name: "Približne jednu až dve hodiny" }).check();
+  await form.getByRole("button", { name: "Späť" }).click();
+  await expect(form.getByRole("radio", { name: "V dome" })).toBeChecked();
+  await form.getByRole("button", { name: "Pokračovať" }).click();
+  await expect(form.getByRole("radio", { name: "Približne jednu až dve hodiny" })).toBeChecked();
+  await form.getByRole("button", { name: "Pokračovať" }).click();
+  for (const choice of [
+    "Dlhšie prechádzky, výlety a hry",
+    "Už mám skúsenosti so starostlivosťou a výcvikom",
+    "Nie alebo iba príležitostné návštevy", "Nie", "Nie",
+    "Rátam aj s náročnou údržbou a salónom", "Na veľkosti mi nezáleží",
+  ]) {
+    await form.getByRole("radio", { name: choice, exact: true }).check();
+    const advance = form.getByRole("button", { name: /Pokračovať|Zobraziť výber plemien/ });
+    await advance.click();
+  }
+  await expect(page.getByRole("heading", { name: "Plemená, ktoré stojí za to preskúmať" })).toBeVisible();
+  const profiles = page.getByRole("link", { name: "Celý profil plemena" });
+  expect(await profiles.count()).toBeGreaterThanOrEqual(2);
+  await expect(profiles.first()).toHaveAttribute("href", /^\/plemena\/[a-z0-9-]+\/[a-z0-9-]+$/);
+  await expect(page.getByRole("link", { name: "Porovnať prvé dve plemená" })).toHaveAttribute("href", /\/porovnat-plemena\?prve=.+&druhe=.+/);
+  for (const width of [320, 390, 1280]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expectNoHorizontalOverflow(page, "breed finder results at " + width);
+    const file = testInfo.outputPath("breed-finder-result-" + width + ".png");
+    await page.getByRole("region", { name: "Plemená, ktoré stojí za to preskúmať" }).locator("article").first().screenshot({ path: file });
+    await testInfo.attach("breed finder result " + width, { path: file, contentType: "image/png" });
+  }
+  await page.getByRole("button", { name: "Upraviť odpovede" }).click();
+  await expect(form.getByRole("radio", { name: "V dome" })).toBeChecked();
+  await expect(form.getByRole("button", { name: "Pokračovať" })).toBeEnabled();
+});

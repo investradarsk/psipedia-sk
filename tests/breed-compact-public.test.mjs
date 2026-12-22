@@ -99,3 +99,6 @@ test("comparison projects and renders the canonical children rating", async () =
   const component = await readFile(new URL("../components/breed-comparison.tsx", import.meta.url), "utf8");
   assert.match(component, /BREED_SUMMARY_RATINGS\.filter/);
 });
+
+// Run the public lifestyle questionnaire contract with the existing breed suite.
+import "./breed-finder.test.mjs";

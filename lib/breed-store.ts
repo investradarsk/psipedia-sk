@@ -1,3 +1,4 @@
+import type { BreedFinderItem } from "./breed-finder";
 import { registerCommittedProfileSave } from "./admin-profile-save.ts";
 import { BREED_CONTROLLED_FIELDS, emptyBreedControlledValues, validateBreedControlledValue, sameBreedControlledValue } from "./breed-workcopy-controlled.mjs";
 import { assertProfilePublicationIdentity, assertBulkPublicationIdentities, publicationV3Enabled, bulkPublicationGuardStatement } from "./publication-readiness-v3.ts";
@@ -9,6 +10,7 @@ import {
   breedProfileHref,
   canonicalBreedIdsSqlV2,
   canonicalBreedWinnerSqlV2,
+  isBreedSelfCanonicalSeo,
   rotateBreeds,
 } from "./breed-canonical";
 import {
@@ -943,6 +945,67 @@ export async function listPublishedBreedsForComparison(): Promise<BreedCompariso
     env,
   );
 }
+/** Compact public candidate projection for the lifestyle questionnaire. The canonical
+ * atlas eligibility predicate stays identical to the comparison and sitemap reads.
+ * Only one currently public explicitly linked station and club per breed are serialized. */
+export async function listPublishedBreedFinderItems(): Promise<BreedFinderItem[]> {
+  const database = db();
+  const project = (breed: BreedFinderItem): BreedFinderItem => ({
+    slug: breed.slug, name: breed.name, image: ownedBreedImage(breed.image),
+    fciGroup: breed.fciGroup, size: publicBreedSize(breed.size),
+    energy: breed.energy, trainability: breed.trainability, children: breed.children,
+    otherDogs: breed.otherDogs, apartment: breed.apartment, grooming: breed.grooming,
+    preyDrive: breed.preyDrive,
+  });
+  if (!database) return seedBreeds.filter((breed) => isBreedSelfCanonicalSeo(breed.seo, breed.slug, breed.fciGroup)).map(project);
+  const candidates = retryTransientPublicRead(() => database.prepare(
+    `SELECT id,slug,name,image_url,fci_group,size,energy,trainability,children,
+      other_dogs,apartment,grooming,prey_drive
+      FROM managed_breeds WHERE id IN (${canonicalBreedIdsForRuntime}) ORDER BY fci_group,name,id`,
+  ).all<{
+    id: number; slug: string; name: string; image_url: string; fci_group: number; size: string;
+    energy: number; trainability: number; children: number; other_dogs: number;
+    apartment: number; grooming: number; prey_drive: number;
+  }>());
+  const related = database.prepare(
+    `WITH matches AS (
+      SELECT DISTINCT r.breed_id,d.slug,d.name,d.category,d.id
+      FROM breed_directory_relations r
+      JOIN directory_profiles d ON d.id=r.profile_id
+      WHERE r.breed_id IN (${canonicalBreedIdsForRuntime})
+        AND ${publicDirectoryRelationTargetSql("d")}
+        AND d.category IN ('chovatelske-stanice','chovatelske-kluby')
+        AND TRIM(d.name)<>'' AND TRIM(d.slug)<>'' AND d.slug NOT GLOB '*[^a-z0-9-]*'
+    ), ordered AS (
+      SELECT *, ROW_NUMBER() OVER (PARTITION BY breed_id,category ORDER BY name COLLATE NOCASE,id) AS position
+      FROM matches
+    ) SELECT breed_id,slug,name,category FROM ordered WHERE position=1`,
+  ).all<{ breed_id: number; slug: string; name: string; category: "chovatelske-stanice" | "chovatelske-kluby" }>()
+    .then((result) => result.results)
+    .catch(() => {
+      console.error("breed_finder_directory_relations_unavailable");
+      return [];
+    });
+  const [rows, links] = await Promise.all([candidates, related]);
+  const byBreed = new Map<number, Pick<BreedFinderItem, "station" | "club">>();
+  for (const link of links) {
+    const current = byBreed.get(link.breed_id) ?? {};
+    const item = { name: link.name, href: directoryProfileHref({ category: link.category, slug: link.slug }) };
+    if (link.category === "chovatelske-stanice") current.station = item;
+    else current.club = item;
+    byBreed.set(link.breed_id, current);
+  }
+  return rows.results.map((row) => ({
+    ...project({
+      slug: row.slug, name: row.name, image: row.image_url, fciGroup: row.fci_group,
+      size: row.size, energy: row.energy, trainability: row.trainability,
+      children: row.children, otherDogs: row.other_dogs, apartment: row.apartment,
+      grooming: row.grooming, preyDrive: row.prey_drive,
+    }),
+    ...byBreed.get(row.id),
+  }));
+}
+
 export async function getBreedOfTheDay(dayOfYear: number): Promise<BreedOfTheDayItem | null> {
   try {
     const database = db();
