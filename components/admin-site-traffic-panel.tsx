@@ -5,6 +5,8 @@ import type { SiteEntryChannelReport } from "@/lib/site-analytics-attribution";
 import { AdminSiteEntryChannelPanel } from "./admin-site-entry-channel-panel";
 import { AdminSiteActionPanel } from "./admin-site-action-panel";
 import type { SiteActionReport } from "@/lib/site-analytics-action-report";
+import { AdminAnalyticsChart } from "./admin-analytics-chart-loader";
+import { siteTrafficRows } from "@/lib/admin-analytics-chart-data";
 import styles from "./admin-site-traffic-panel.module.css";
 
 const numberFormat = new Intl.NumberFormat("sk-SK");
@@ -28,23 +30,30 @@ function SiteViewsChart({ report, id }: {
             : "Hodinové alebo denné súčty (UTC)."}</p>
         </div>
       </div>
-      <div
-        className={styles.chart}
-        role="img"
-        aria-label="Graf počtu zobrazení stránok. Presné hodnoty sú v tabuľke."
-        style={{ gridTemplateColumns: `repeat(${report.points.length}, minmax(0, 1fr))` }}
-      >
-        {report.points.map((point, index) => (
-          <div className={styles.column} key={point.key}>
-            <div className={styles.bars} title={`${point.label}: ${point.pageviews} zobrazení`}>
-              <i className={styles.viewColor} style={{
-                height: `${point.pageviews ? Math.max(2, (point.pageviews / max) * 100) : 0}%`,
-              }} />
-            </div>
-            <span>{showLabel(index) ? point.label : ""}</span>
+      <AdminAnalyticsChart
+        rows={siteTrafficRows(report.points)}
+        series={["pageviews"]}
+        label="Graf počtu zobrazení stránok. Presné hodnoty sú v tabuľke."
+        fallback={
+          <div
+            className={styles.chart}
+            role="img"
+            aria-label="Graf počtu zobrazení stránok. Presné hodnoty sú v tabuľke."
+            style={{ gridTemplateColumns: `repeat(${report.points.length}, minmax(0, 1fr))` }}
+          >
+            {report.points.map((point, index) => (
+              <div className={styles.column} key={point.key}>
+                <div className={styles.bars} title={`${point.label}: ${point.pageviews} zobrazení`}>
+                  <i className={styles.viewColor} style={{
+                    height: `${point.pageviews ? Math.max(2, (point.pageviews / max) * 100) : 0}%`,
+                  }} />
+                </div>
+                <span>{showLabel(index) ? point.label : ""}</span>
+              </div>
+            ))}
           </div>
-        ))}
-      </div>
+        }
+      />
       <details className={styles.exactTable}>
         <summary>Presné počty podľa obdobia</summary>
         <div className={styles.scroll}>

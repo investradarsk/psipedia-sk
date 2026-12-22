@@ -1,0 +1,28 @@
+.chartShell {
+  display: grid;
+  align-items: end;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 238px;
+}
+
+.interactive {
+  width: 100%;
+  min-width: 0;
+  height: 238px;
+  max-width: 100%;
+}
+
+.interactive :global(.recharts-tooltip-wrapper) {
+  max-width: min(94%, 220px);
+}
+
+.interactive :global(.recharts-surface):focus-visible {
+  outline: 2px solid #a26a1b;
+  outline-offset: -2px;
+}
+
+@media (max-width: 680px) {
+  .chartShell { min-height: 208px; }
+  .interactive { height: 208px; }
+}

@@ -192,7 +192,9 @@
     "@tiptap/core": "3.33.0",
     "@tiptap/react": "3.33.0",
     "@tiptap/starter-kit": "3.33.0",
-    "konva": "10.9.1"
+    "konva": "10.9.1",
+    "recharts": "3.11.3",
+    "react-is": "19.2.6"
   },
   "devDependencies": {
     "@axe-core/playwright": "4.13.0",

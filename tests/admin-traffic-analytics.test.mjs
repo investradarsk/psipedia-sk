@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
+import { qualifiedTrafficRows, siteTrafficRows } from "../lib/admin-analytics-chart-data.ts";
 import {
   loadAdminTrafficReport,
   parseTrafficWindow,
@@ -218,4 +219,53 @@ test("admin statistics remain an authenticated settings subroute, not a public m
   assert.match(dashboard, /"30d"/);
   assert.match(dashboard, /"all"/);
   assert.match(dashboard, /Návštevníci celej stránky a používatelia práve online sa zatiaľ v tomto prehľade nemerajú/);
+});
+
+test("Recharts data is the exact authenticated D1 timeline; unavailable stays null and measured zero stays zero", async () => {
+  const { sqlite, database } = fixture(false);
+  const original = console.error;
+  console.error = () => {};
+  try {
+    const report = await loadAdminTrafficReport({ window: "24h", now, database });
+    const rows = qualifiedTrafficRows(report.articles, report.profiles);
+    assert.equal(rows.length, 24);
+    assert.deepEqual(rows.map((row) => row.articles), report.articles.points.map((point) => point.views));
+    assert.equal(rows.reduce((total, row) => total + row.articles, 0), 16);
+    assert.ok(rows.some((row) => row.articles === 0));
+    assert.ok(rows.every((row) => row.profiles === null));
+    assert.deepEqual(siteTrafficRows([{ key: "0", label: "12 h", pageviews: 0 }, { key: "1", label: "13 h", pageviews: 42 }]), [
+      { key: "0", label: "12 h", pageviews: 0 }, { key: "1", label: "13 h", pageviews: 42 },
+    ]);
+  } finally {
+    console.error = original;
+    sqlite.close();
+  }
+});
+
+test("Admin chart uses a visibility-gated lazy Recharts module with accessible exact value tables and SSR fallback", async () => {
+  const [loader, chart, dashboard, panel] = await Promise.all([
+    "../components/admin-analytics-chart-loader.tsx",
+    "../components/admin-analytics-chart.tsx",
+    "../components/admin-traffic-dashboard.tsx",
+    "../components/admin-site-traffic-panel.tsx",
+  ].map((path) => readFile(new URL(path, import.meta.url), "utf8")));
+  assert.match(loader, /"use client"/);
+  assert.match(loader, /lazy\(\(\) => import\("\.\/admin-analytics-chart"\)\)/);
+  assert.match(loader, /IntersectionObserver/);
+  assert.match(loader, /Suspense fallback=\{fallback\}/);
+  assert.match(loader, /ChartBoundary fallback=\{fallback\}/);
+  assert.match(chart, /from "recharts"/);
+  assert.match(chart, /<ResponsiveContainer/);
+  assert.match(chart, /accessibilityLayer/);
+  assert.match(chart, /<Tooltip/);
+  assert.match(chart, /isAnimationActive=\{false\}/);
+  assert.match(dashboard, /<AdminAnalyticsChart/);
+  assert.match(dashboard, /Presné hodnoty grafu/);
+  assert.match(dashboard, /<table>/);
+  assert.match(panel, /<AdminAnalyticsChart/);
+  assert.match(panel, /rows=\{siteTrafficRows\(report\.points\)\}/);
+  assert.match(panel, /<SiteViewsChart report=\{report\} id="site-page-chart"/);
+  assert.match(panel, /Presné počty podľa obdobia/);
+  assert.match(panel, /<table>/);
+  for (const source of [loader, chart]) assert.doesNotMatch(source, /fetch\(|localStorage|sessionStorage|document\.cookie|cloudflare:workers/);
 });

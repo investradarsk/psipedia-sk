@@ -1,5 +1,5 @@
 import Link from "next/link";
-import type { AdminTrafficReport, TrafficPoint, TrafficRank, TrafficSeries } from "@/lib/admin-traffic-analytics";
+import type { AdminTrafficReport, TrafficRank, TrafficSeries } from "@/lib/admin-traffic-analytics";
 import type { SiteTrafficReport } from "@/lib/site-analytics-report";
 import type { SitePageTrafficReport } from "@/lib/site-analytics-page-report";
 import type { SiteEntryChannelReport } from "@/lib/site-analytics-attribution";
@@ -7,6 +7,8 @@ import type { SiteActionReport } from "@/lib/site-analytics-action-report";
 import { AdminSiteTrafficPanel } from "@/components/admin-site-traffic-panel";
 import { AdminSiteCategoryPanel } from "@/components/admin-site-category-panel";
 import type { SiteCategoryReport } from "@/lib/admin-site-category-report";
+import { AdminAnalyticsChart } from "./admin-analytics-chart-loader";
+import { qualifiedTrafficRows, type AdminAnalyticsSeries } from "@/lib/admin-analytics-chart-data";
 import styles from "./admin-traffic-dashboard.module.css";
 
 const windows = [
@@ -51,18 +53,12 @@ function dayLegend(index: number, length: number) {
 function TrafficChart({ report }: { report: AdminTrafficReport }) {
   const { articles, profiles } = report;
   const ready = articles.available || profiles.available;
-  const articlePoints = articles.points;
-  const profilePoints = profiles.points;
-  const max = Math.max(
-    1,
-    ...articlePoints.map((point) => articles.available ? point.views : 0),
-    ...profilePoints.map((point) => profiles.available ? point.views : 0),
-  );
-  const exactRows = articlePoints.map((point, index) => ({
-    label: point.label,
-    articles: articlePoints[index]?.views ?? 0,
-    profiles: profilePoints[index]?.views ?? 0,
-  }));
+  const exactRows = qualifiedTrafficRows(articles, profiles);
+  const series: AdminAnalyticsSeries[] = [
+    ...(articles.available ? ["articles" as const] : []),
+    ...(profiles.available ? ["profiles" as const] : []),
+  ];
+  const max = Math.max(1, ...exactRows.map((row) => Math.max(row.articles ?? 0, row.profiles ?? 0)));
 
   return (
     <section className={styles.panel} aria-labelledby="traffic-chart-title">
@@ -83,32 +79,28 @@ function TrafficChart({ report }: { report: AdminTrafficReport }) {
 
       {ready ? (
         <>
-          <div className={styles.chart} style={{ gridTemplateColumns: `repeat(${articlePoints.length}, minmax(0, 1fr))` }} role="img" aria-label="Graf kvalifikovaných zobrazení článkov a profilov. Presné hodnoty sú dostupné v tabuľke pod grafom.">
-            {articlePoints.map((point: TrafficPoint, index: number) => {
-              const profile = profilePoints[index];
-              return (
-                <div className={styles.chartColumn} key={point.key}>
-                  <div className={styles.bars} title={`${point.label}: články ${articles.available ? point.views : "nedostupné"}, profily ${profiles.available ? profile?.views ?? 0 : "nedostupné"}`}>
-                    {articles.available && (
-                      <span
-                        className={styles.articleBar}
-                        style={{ height: `${point.views > 0 ? Math.max(2, (point.views / max) * 100) : 0}%` }}
-                      />
-                    )}
-                    {profiles.available && (
-                      <span
-                        className={styles.profileBar}
-                        style={{ height: `${(profile?.views ?? 0) > 0 ? Math.max(2, ((profile?.views ?? 0) / max) * 100) : 0}%` }}
-                      />
-                    )}
+          <AdminAnalyticsChart
+            rows={exactRows}
+            series={series}
+            label="Graf kvalifikovaných zobrazení článkov a profilov. Presné hodnoty sú dostupné v tabuľke pod grafom."
+            fallback={
+              <div className={styles.chart} style={{ gridTemplateColumns: `repeat(${exactRows.length}, minmax(0, 1fr))` }} role="img" aria-label="Graf kvalifikovaných zobrazení článkov a profilov. Presné hodnoty sú dostupné v tabuľke pod grafom.">
+                {exactRows.map((row, index) => (
+                  <div className={styles.chartColumn} key={row.key}>
+                    <div className={styles.bars} title={`${row.label}: články ${count(row.articles ?? null)}, profily ${count(row.profiles ?? null)}`}>
+                      {row.articles != null && (
+                        <span className={styles.articleBar} style={{ height: `${row.articles > 0 ? Math.max(2, (row.articles / max) * 100) : 0}%` }} />
+                      )}
+                      {row.profiles != null && (
+                        <span className={styles.profileBar} style={{ height: `${row.profiles > 0 ? Math.max(2, (row.profiles / max) * 100) : 0}%` }} />
+                      )}
+                    </div>
+                    <span className={styles.chartLabel}>{dayLegend(index, exactRows.length) ? row.label : ""}</span>
                   </div>
-                  <span className={styles.chartLabel}>
-                    {dayLegend(index, articlePoints.length) ? point.label : ""}
-                  </span>
-                </div>
-              );
-            })}
-          </div>
+                ))}
+              </div>
+            }
+          />
           <details className={styles.tableDisclosure}>
             <summary>Presné hodnoty grafu</summary>
             <div className={styles.tableScroll}>
@@ -121,11 +113,11 @@ function TrafficChart({ report }: { report: AdminTrafficReport }) {
                   </tr>
                 </thead>
                 <tbody>
-                  {exactRows.map((row, index) => (
-                    <tr key={index}>
+                  {exactRows.map((row) => (
+                    <tr key={row.key}>
                       <th scope="row">{row.label}</th>
-                      <td>{articles.available ? count(row.articles) : "—"}</td>
-                      <td>{profiles.available ? count(row.profiles) : "—"}</td>
+                      <td>{count(row.articles ?? null)}</td>
+                      <td>{count(row.profiles ?? null)}</td>
                     </tr>
                   ))}
                 </tbody>
