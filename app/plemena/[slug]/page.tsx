@@ -424,6 +424,10 @@ export default async function BreedDetailPage({ params }: Props) {
     managedBreed?.fciNumber ||
       Object.values(fci).some((value) => typeof value === "string" && value.trim()),
   );
+  const officialFciName = managedBreed?.officialFciName?.trim();
+  const normalizeHeroName = (name: string) => name.trim().replace(/\s+/gu, " ").toLowerCase();
+  const showOfficialFciName = officialFciName && normalizeHeroName(officialFciName) !== normalizeHeroName(breed.name);
+
   // Shared facts appear at the top of the desktop sidebar or first in mobile reading order.
   const factsCard = quickFacts.length ? (
     <DetailFactsCard title="Plemeno v skratke" facts={quickFacts} />
@@ -470,8 +474,8 @@ export default async function BreedDetailPage({ params }: Props) {
                   <PublicHeading role="page" as="h1">
                     {breed.name}
                   </PublicHeading>
-                  {managedBreed?.officialFciName?.trim() ? (
-                    <p className={styles.officialName}>{managedBreed.officialFciName}</p>
+                  {showOfficialFciName ? (
+                    <p className={styles.officialName}>{officialFciName}</p>
                   ) : null}
                 </div>
                 {breed.intro?.trim() ? (

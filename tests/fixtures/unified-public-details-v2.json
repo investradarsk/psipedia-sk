@@ -63,6 +63,12 @@
       "value": "0908 983 487",
       "href": "tel:0908983487"
     },
+    "phones": [
+      {
+        "value": "0908 983 487",
+        "href": "tel:0908983487"
+      }
+    ],
     "emails": [
       {
         "value": "ab-vet@ab-vet.sk",

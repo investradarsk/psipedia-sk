@@ -44,6 +44,7 @@ export type DirectoryDetailPresentation = {
   facts: DirectoryDetailFact[];
   health: DirectoryDetailHealth | null;
   phone: DirectoryDetailPhone | null;
+  phones: DirectoryDetailPhone[];
   emails: DirectoryDetailEmail[];
   websiteUrl: string | null;
   websiteText: string | null;
@@ -187,9 +188,11 @@ export function getDirectoryQuickFacts(
   if (presentation.instagramUrl)
     addLinks("Instagram", [{ label: "Instagram", href: presentation.instagramUrl }]);
   else addText("Instagram", presentation.instagramText);
-  if (presentation.phone?.href)
-    addLinks("Telefón", [{ label: presentation.phone.value, href: presentation.phone.href }]);
-  else addText("Telefón", presentation.phone?.value);
+  if (presentation.phones.some((phone) => !phone.href))
+    addText("Telefón", presentation.phones.map((phone) => phone.value).join("; "));
+  else addLinks("Telefón", presentation.phones.flatMap((phone) =>
+    phone.href ? [{ label: phone.value, href: phone.href }] : [],
+  ));
   // Quick facts support either linked or plain text. Mixed/invalid email
   // lists must be visible instead of silently losing their raw values.
   if (presentation.emails.some(email => !email.href))
@@ -219,6 +222,20 @@ function splitDescription(value: string | null) {
     : [];
 }
 
+function splitDirectoryPhoneContacts(raw: string | null): DirectoryDetailPhone[] {
+  return (raw?.split(/[;,\r\n]+/) ?? []).flatMap((chunk) => {
+    const parts = chunk.split("/").map((part) => part.trim()).filter(Boolean);
+    // A slash also separates an area prefix from the number (e.g. 02/…).
+    if (parts.length >= 2 && /^\d{2,4}$/.test(parts[0]) && /^\d{5,10}$/.test(parts[1].replace(/[\s.-]/g, ""))) {
+      parts.splice(0, 2, parts[0] + "/" + parts[1]);
+    }
+    return parts.map((value) => {
+      const number = value.replace(/[\s()./-]/g, "");
+      return { value, href: /^\+?\d{3,15}$/.test(number) ? `tel:${number}` : null };
+    });
+  });
+}
+
 export function getDirectoryDetailPresentation(
   profile: PublicDirectoryProfile,
 ): DirectoryDetailPresentation {
@@ -226,7 +243,7 @@ export function getDirectoryDetailPresentation(
     profile.address.trim() ||
     (profile.formattedServiceAddress ? profile.formattedServiceAddress.replace(/\n/g, ", ") : "");
   const publicContacts = readDirectoryPublicContacts(profile.importData, profile.websiteUrl ?? "");
-  const phoneValue = usefulDirectoryDetailValue(publicContacts.phone);
+  const phones = splitDirectoryPhoneContacts(usefulDirectoryDetailValue(publicContacts.phone));
   const rawEmail = usefulDirectoryDetailValue(publicContacts.email);
   // Public profiles show every nonempty editorial contact as ordinary text.
   // Only valid URLs/emails become clickable; this rule is shared by all ten
@@ -298,10 +315,8 @@ export function getDirectoryDetailPresentation(
     coverage,
     facts,
     health,
-    phone: phoneValue
-      ? { value: phoneValue, href: /\d{3,}/.test(phoneValue.replace(/\D/g, ""))
-        ? `tel:${phoneValue.replace(/[^+\d]/g, "")}` : null }
-      : null,
+    phone: phones.find((phone) => phone.href) ?? phones[0] ?? null,
+    phones,
     emails: emails.map((value) => ({ value,
       href: /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value) ? `mailto:${value}` : null })),
     websiteUrl,

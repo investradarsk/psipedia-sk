@@ -42,7 +42,7 @@ export function AdminDirectoryDashboard({ data, filters }: {
 }) {
   const router = useRouter();
   const [advancedFiltersOpen, setAdvancedFiltersOpen] = useState(() => Boolean(
-    filters.status !== "all" || filters.sort !== "updated" || filters.region || filters.district ||
+    filters.status !== "all" || filters.sort !== "updated" || filters.direction === "asc" || filters.region || filters.district ||
     filters.city || filters.verification !== "all" || filters.media !== "all",
   ));
   const [deleteTarget, setDeleteTarget] = useState<ManagedDirectoryProfileSummary | null>(null);
@@ -180,7 +180,7 @@ export function AdminDirectoryDashboard({ data, filters }: {
             aria-controls="admin-directory-advanced-filters" onClick={() => setAdvancedFiltersOpen(open => !open)}>
             {advancedFiltersOpen ? "Skryť filtre" : "Ďalšie filtre"}
           </button>
-          <div id="admin-directory-advanced-filters" className={styles.advancedFilters} data-admin-list-advanced data-expanded={advancedFiltersOpen}>
+          <div id="admin-directory-advanced-filters" className={styles.advancedFilters} data-admin-list-advanced data-expanded={advancedFiltersOpen} hidden={!advancedFiltersOpen}>
           <label className="admin-select-filter"><span>Stav publikácie</span><select name="status" defaultValue={filters.status}><option value="all">Všetky stavy</option><option value="published">Publikované</option><option value="draft">Koncepty</option><option value="archived">Archivované</option></select></label>
           <label className="admin-select-filter"><span>Zoradiť celý zoznam</span><select name="sort" defaultValue={filters.sort ?? "updated"}><option value="updated">Naposledy aktualizované</option><option value="name">Názov</option><option value="city">Mesto</option><option value="status">Stav publikácie</option></select></label>
           <label className="admin-select-filter"><span>Smer triedenia</span><select name="direction" defaultValue={filters.direction ?? ((filters.sort ?? "updated") === "updated" ? "desc" : "asc")}><option value="asc">Vzostupne ↑</option><option value="desc">Zostupne ↓</option></select></label>

@@ -49,6 +49,18 @@ function boxesOverlap(
 
 test.beforeEach(async ({ page }) => useNecessaryCookies(page));
 
+test("breed hero omits an identical official name and retains a distinct FCI name", async ({ page }) => {
+  await page.goto("/plemena/spice-a-primitivne-typy/basenji");
+  const identity = page.getByTestId("breed-hero-identity");
+  await expect(identity.getByRole("heading", { level: 1, name: "Basenji", exact: true })).toBeVisible();
+  await expect(identity.getByText(/^BASENJI$/)).toHaveCount(0);
+  await expectNoHorizontalOverflow(page, "Basenji hero");
+
+  await page.goto("/plemena/ovciarske-a-pastierske/biely-svajciarsky-ovciak");
+  await expect(identity.getByRole("heading", { level: 1, name: "Biely švajčiarsky ovčiak", exact: true })).toBeVisible();
+  await expect(identity.getByText("BERGER BLANC SUISSE", { exact: true })).toBeVisible();
+});
+
 test("breed atlas: compact header, legacy energy normalization, filters and compare flow work", async ({ page }) => {
   await page.goto("/plemena");
   await expect(page.getByRole("heading", { level: 1, name: "Plemená" })).toBeVisible();

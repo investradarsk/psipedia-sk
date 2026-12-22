@@ -227,3 +227,9 @@ test("API compares D1 confirmation against actual submitted editorial text", () 
   assert.match(api, /DIRECTORY_FIELDS_D1_SAVE_NOT_CONFIRMED/);
   assert.match(api, /status: 409, headers: \{ "cache-control": "no-store" \}/);
 });
+
+test("each persisted directory profile remounts both record-scoped forms", () => {
+  const page = readFileSync(new URL("../app/admin/adresar/[id]/page.tsx", import.meta.url), "utf8");
+  assert.match(page, /<AdminDirectoryEditor\s+key=\{profile\.id\}\s+profile=\{profile\}/);
+  assert.match(page, /<DirectoryServiceValues\s+key=\{profile\.id\}\s+profileId=\{profile\.id\}/);
+});

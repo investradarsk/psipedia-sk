@@ -311,7 +311,7 @@ ON CONFLICT (profile_id, item_order) DO UPDATE SET
 -- Keep the legacy source JSON untouched on purpose: these assertions must
 -- pass using ONLY canonical SQL, not historical contact/fact fallbacks.
 UPDATE directory_profiles SET
-  public_phone = '+421 900 123 456',
+  public_phone = '+421 900 123 456 / +421 901 234 567',
   public_email = 'detail-e2e@example.invalid',
   facebook_url = 'https://facebook.com/example',
   instagram_url = 'https://instagram.com/example'
