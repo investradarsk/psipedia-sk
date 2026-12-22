@@ -50,6 +50,28 @@ function screenshotMode(projectName: string) {
   return projectName.includes("mobile") ? "mobile" : "desktop";
 }
 
+
+test("help overview shows one status badge on each lost or found dog card", async ({ page }, testInfo) => {
+  const response = await page.goto("/pomoc-psom", { waitUntil: "domcontentloaded" });
+  expect(response?.status()).toBe(200);
+  const section = page.locator('[data-help-overview-section="stratene-a-najdene"]');
+  for (const entry of cases) {
+    const card = section.locator("[data-help-overview-card]").filter({
+      has: page.locator(`a[href="${entry.detailPath}"]`),
+    });
+    const label = entry.type === "LOST" ? /^stratený$/i : /^nájdený$/i;
+    await expect(card).toHaveCount(1);
+    await expect(card.getByText(label)).toHaveCount(1);
+    await expect(card.getByText(label)).toBeVisible();
+    await expect(card.getByRole("link", { name: "Zobraziť detail" })).toHaveAttribute("href", entry.detailPath);
+  }
+  await expectNoHorizontalOverflow(page);
+  await section.screenshot({
+    path: `.e2e-artifacts/lost-found/${screenshotMode(testInfo.project.name)}-help-overview.png`,
+    animations: "disabled",
+  });
+});
+
 for (const entry of cases) {
   test(`${entry.listPath}: renders active listing, filters, canonical and accessibility`, async ({
     page,

@@ -16,7 +16,7 @@ export function PublicHelpProfileCard({
   href: string;
   title: string;
   media: ReactNode;
-  category: string;
+  category?: string;
   meta?: ReactNode;
   excerpt?: ReactNode;
   badge?: ReactNode;
@@ -38,7 +38,7 @@ export function PublicHelpProfileCard({
         {badge ? <div className={styles.badges}>{badge}</div> : null}
       </div>
       <div className={styles.body} data-help-profile-copy>
-        <span className={styles.category}>{category}</span>
+        {category ? <span className={styles.category}>{category}</span> : null}
         {titleLevel === "h2" ? <h2 className={styles.title} data-public-card-title>{heading}</h2> : <h3 className={styles.title} data-public-card-title>{heading}</h3>}
         {meta ? <div className={styles.meta} data-public-card-meta>{meta}</div> : null}
         {excerpt ? <p className={styles.excerpt}>{excerpt}</p> : null}

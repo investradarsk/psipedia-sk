@@ -79,7 +79,6 @@ function reportPreview(report: HelpLandingReportItem): HelpOverviewItem {
     title: dogReportTitle(report),
     imageUrl: report.mainImage,
     thumbnailImageDisplay: report.thumbnailImageDisplay,
-    eyebrow: dogReportTypeShortLabel(report.type),
     meta: placeMeta(report.city),
     excerpt: report.description,
     badge: dogReportTypeShortLabel(report.type),
