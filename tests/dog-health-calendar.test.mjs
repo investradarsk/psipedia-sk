@@ -29,3 +29,6 @@ test("tool is a managed public topic, does not send records to a server",()=>{
  assert.match(read("components/dog-health-calendar.tsx"),/localStorage.setItem/);
  assert.doesNotMatch(read("components/dog-health-calendar.tsx"),/fetch\(/);
 });
+
+// Keep the new public tool under the existing personal-dog-tools CI group.
+import "./dog-show-diary.test.mjs";

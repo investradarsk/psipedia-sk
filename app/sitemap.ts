@@ -20,6 +20,7 @@ import { articleHref, portalSubpageHref } from "@/lib/portal";
 import { portalSubpageHasEditorialValue } from "@/lib/reviews";
 import { listManagedPortalSectionsForSitemap } from "@/lib/section-store";
 import { SITE_URL } from "@/lib/seo";
+import { SHOW_DIARY_HREF } from "@/lib/dog-show-diary";
 import { publicMapLaunchEnabled } from "@/config/runtime-env";
 import { assertSitemapEntityParity, type SitemapParityCandidate } from "@/lib/sitemap-parity";
 import { assertValidSitemap, isSelfCanonical, latestModified, sitemapEntry, SITEMAP_REDIRECT_SOURCES } from "@/lib/sitemap-seo";
@@ -315,6 +316,7 @@ function buildSitemapGroups(datasets: SitemapDatasets): Record<PublicSitemapPart
     sitemapEntry("/clanky/plemena", { lastModified: latestArticles, changeFrequency: "weekly", priority: 0.65 }),
     sitemapEntry("/plemena", { lastModified: latestBreeds, changeFrequency: "weekly", priority: 0.7 }),
     sitemapEntry("/porovnat-plemena", { lastModified: latestBreeds, changeFrequency: "weekly", priority: 0.7 }),
+    sitemapEntry(SHOW_DIARY_HREF, { changeFrequency: "monthly", priority: 0.7 }),
     sitemapEntry("/pomoc-psom/adopcia", { lastModified: latestAdoptions, changeFrequency: "daily", priority: 0.85 }),
     sitemapEntry("/pomoc-psom/stratene-psy", { lastModified: latestLostFound, changeFrequency: "daily", priority: 0.85 }),
     sitemapEntry("/pomoc-psom/najdene-psy", { lastModified: latestLostFound, changeFrequency: "daily", priority: 0.85 }),

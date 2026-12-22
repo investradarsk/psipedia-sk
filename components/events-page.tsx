@@ -39,6 +39,7 @@ import { getSectionHeroVisual } from "@/lib/section-visual-store";
 import { PublicPhotoCallout } from "@/components/public-visual-system/public-photo-callout";
 import { PublicMagazineBanner } from "@/components/public-visual-system/public-magazine-banner";
 import { publicSectionPhotoPromos } from "@/lib/public-section-photo-promos";
+import { SHOW_DIARY_HREF } from "@/lib/dog-show-diary";
 import styles from "./events-public.module.css";
 
 /** Presentation-only icons; category routes and calendar colors stay unchanged. */
@@ -235,6 +236,12 @@ export async function EventsPage({
                 />
               </PublicCategorySection>
             </div>
+            {(isMainListing || initialType === "Výstava") && <PublicMagazineBanner
+              compact visual="dark" size="medium" testId="show-diary-link"
+              eyebrow="Výstavy psov · Praktický nástroj"
+              title="Výstavný denník a cesta za šampiónom"
+              description="Eviduj výsledky a čakateľstvá svojho psa a sleduj podmienky slovenského šampionátu."
+              label="Otvoriť výstavný denník" href={SHOW_DIARY_HREF}/>}
             <PublicMagazineBanner
               compact
               size="large"
