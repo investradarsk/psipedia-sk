@@ -48,7 +48,8 @@ export async function GET(request: Request) {
         title: article.title,
         category: article.category,
         detail: article.category,
-        imageUrl: drafts ? "" : article.image || "",
+        // The authenticated picker can preview saved draft media without exposing a public article link.
+        imageUrl: article.image || "",
         url: drafts ? "" : "https://psipedia.sk" + articleHref(article),
         ...(drafts ? { draftVersion: article.updatedAt, editHref: `/admin/clanky/${article.id}?facebookDraft=1#article-publish` } : {}),
       })),
