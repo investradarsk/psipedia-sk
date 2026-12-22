@@ -40,11 +40,20 @@ export async function getPublicComparisonGroups(){
   return valid.length>=2?buildComparisonGroups(valid):[];
 }
 export async function getComparisonAdminStatus(){
-  const sources=configuredComparisonSources(),bucket=bindings().BUCKET;
-  return {publicEnabled:comparisonPublicEnabled(),storageAvailable:!!bucket,sources:await Promise.all(sources.map(async source=>{
-    const snapshot=bucket?await readFreshSnapshot(bucket,source,Date.now()):null;
-    return {id:source.id,name:source.name,format:source.format,approvedUntil:source.approvedUntil,fetchedAt:snapshot?.fetchedAt??null,offers:snapshot?.offers.length??0};
-  }))};
+  const now=Date.now(),sources=configuredComparisonSources(now),bucket=bindings().BUCKET;
+  const valid:Array<{source:ComparisonSource;snapshot:ComparisonSnapshot}>=[];
+  const summary=[];
+  for(const source of sources){
+    const snapshot=bucket?await readFreshSnapshot(bucket,source,now):null;
+    if(snapshot)valid.push({source,snapshot});
+    summary.push({id:source.id,name:source.name,format:source.format,approvedUntil:source.approvedUntil,fetchedAt:snapshot?.fetchedAt??null,offers:snapshot?.offers.length??0});
+  }
+  // An operator can verify exact matches before opting in to the public page.
+  // Never send feed paths, tracking URLs or whole snapshots to the client.
+  const groups=valid.length>=2?buildComparisonGroups(valid):[];
+  return {publicEnabled:comparisonPublicEnabled(),storageAvailable:!!bucket,sources:summary,comparisonCount:groups.length,
+    preview:groups.slice(0,8).map(group=>({key:group.key,name:group.name,gtin:group.gtin,pack:group.pack.label,
+      offers:group.offers.map(offer=>({merchant:offer.merchant,cents:offer.cents,centsPerKg:offer.centsPerKg,fetchedAt:offer.fetchedAt}))}))};
 }
 
 /** Bounded UTF-8 streaming decode; no URLs accepted and no server-side fetch. */

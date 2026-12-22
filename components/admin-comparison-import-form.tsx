@@ -18,7 +18,7 @@ export function ComparisonImportForm({sources}:{sources:Source[]}){
       const response=await fetch("/api/admin/product-comparison",{method:"POST",headers:{"content-type":"application/xml","x-comparison-source":selected,"x-comparison-feed-fetched-at":date.toISOString()},body:file});
       const data=await response.json();
       if(!response.ok)throw new Error(data.error||"Import sa nepodaril.");
-      setMessage(`Import ${data.source}: spracovaných ${data.products}, prijatých ${data.accepted}, vylúčených ${data.rejected}. Na verejnej stránke môžu byť iba zhodné ponuky aspoň dvoch obchodov.`);
+      setMessage(`Import ${data.source}: spracovaných ${data.products}, prijatých ${data.accepted}, vylúčených ${data.rejected}. Obnovte stránku pre nový neverejný prehľad presných zhôd. Verejne môžu byť iba ponuky aspoň dvoch obchodov.`);
     }catch(cause){setError(cause instanceof Error?cause.message:"Import sa nepodaril.");}finally{setBusy(false);}
   }} style={{display:"grid",gap:"1rem",maxWidth:620,margin:"1.5rem 0"}}>
     <h2>Import aktuálneho exportu</h2>
