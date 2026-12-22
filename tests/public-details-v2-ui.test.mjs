@@ -35,11 +35,15 @@ test(
  import './app/globals.css'; import './app/design-system.css'; import './app/banner-visuals.css'; import './app/breed-hero-safe-zone.css'; import './app/navigation-loading.css'; import './app/premium-foundation.css';
  const name = new URLSearchParams(location.search).get('case') || 'directory';
  const minimal = name.includes('minimal');
+ const phoneExample = [
+   {value:'+421 900 123 456',href:'tel:+421900123456'},
+   {value:'+421 901 234 567',href:'tel:+421901234567'},
+ ];
  const articleLinks = ['directory','event','adoption','organization','help-zbierky'].includes(name) ? [{href:'/aktivity/canicross-so-psom-ako-zacat',title:'Návod pre majiteľov: dlhší nadpis na overenie zalomenia textu na malom displeji'}] : [];
  const runtime = {googleApiKey:'',googleMapId:'',rendererEnabled:true,testRendererEnvironment:true};
  const map = {...fixtures.maps.directory,...runtime};
  let view;
- if(name.startsWith('directory')) view=<DirectoryProfileDetail articleLinks={articleLinks} presentation={{...fixtures.directory,...(minimal?{imageUrl:null,phone:null,phones:[],emails:[],websites:[],services:[],openingHours:'',address:'',health:null}:{}),...(name.includes('blur')?{detailImageDisplay:{mode:'blur',x:50,y:50,zoom:1}}:{}),...(name.includes('crop')?{detailImageDisplay:{mode:'crop',x:30,y:40,zoom:1.2}}:{}),...(name.includes('long')?{name:'Test dlhého názvu služby a nepretržitého kontaktu '.repeat(4)}:{})}} reviews={fixtures.review} publicMap={minimal?undefined:map} locationDiscoveryLinks={minimal?[]:[{href:"/adresar",label:"Test ďalších služieb v okolí"}]}/>;
+ if(name.startsWith('directory')) view=<DirectoryProfileDetail articleLinks={articleLinks} presentation={{...fixtures.directory,...(name==='directory'?{phone:phoneExample[0],phones:phoneExample}:{}),...(minimal?{imageUrl:null,phone:null,phones:[],emails:[],websites:[],services:[],openingHours:'',address:'',health:null}:{}),...(name.includes('blur')?{detailImageDisplay:{mode:'blur',x:50,y:50,zoom:1}}:{}),...(name.includes('crop')?{detailImageDisplay:{mode:'crop',x:30,y:40,zoom:1.2}}:{}),...(name.includes('long')?{name:'Test dlhého názvu služby a nepretržitého kontaktu '.repeat(4)}:{})}} reviews={fixtures.review} publicMap={minimal?undefined:map} locationDiscoveryLinks={minimal?[]:[{href:"/adresar",label:"Test ďalších služieb v okolí"}]}/>;
  else if(name.startsWith('event')) view=<EventDetail articleLinks={articleLinks} event={buildPublicEventPresentation({...fixtures.event,...(minimal?{imageUrl:null,organizer:'',websiteUrl:'',registrationUrl:''}:{}),...(name==='event-two-actions'?{contactPhone:'+421 900 123 456'}:{}),...(name==='event-portrait'?{imageUrl:'/event-portrait.svg',detailImageDisplay:{mode:'natural',x:50,y:50,zoom:1}}:{}),...(name.includes('cancelled')?{cancelled:true}:{}),...(name.includes('long')?{title:'Test dlhého názvu kynologického podujatia a organizačných údajov '.repeat(3)}:{})})} publicMap={minimal?undefined:{...fixtures.maps.event,...runtime}}/>;
  else if(name.startsWith('adoption')) view=<AdoptionDetail articleLinks={articleLinks} dog={{...fixtures.adoption,...(minimal?{mainImage:null,contactPhone:'',contactEmail:''}:{}),...(name.includes('reserved')?{status:'RESERVED'}:{}),...(name.includes('breed-duplicate')?{breedMix:true,breedName:'kríženec (kríženec čivavy)'}:{})}} organization={fixtures.organizationLink}/>;
  else if(name.startsWith('help')) {
@@ -335,6 +339,17 @@ test(
               );
               const relatedArticles = page.locator('[data-detail-block="related-articles"]');
               if (name === "directory") {
+                assert.equal(
+                  await actions.getByRole("link", { name: "Zavolať", exact: true }).getAttribute("href"),
+                  "tel:+421900123456",
+                  "the hero calls only the first number",
+                );
+                const contactLinks = page.locator('[data-detail-block="contact"] a[href^="tel:"]');
+                assert.deepEqual(
+                  await contactLinks.evaluateAll((links) => links.map((link) => link.getAttribute("href"))),
+                  ["tel:+421900123456", "tel:+421901234567"],
+                  "both numbers in the contact block are individually callable",
+                );
                 assert.equal(await relatedArticles.count(), 1);
                 const articleBeforeReviews = await relatedArticles.evaluate((node) => {
                   const reviewsBlock = node.parentElement.querySelector('[data-detail-block="reviews"]');
