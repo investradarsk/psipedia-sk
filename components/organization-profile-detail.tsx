@@ -187,6 +187,7 @@ export function OrganizationProfileDetail({
       <PublicHelpSectionNav current="utulky" />
       <PublicPageAffiliateBanner />
       <PublicProfileContentLayout aside={aside}>
+          {articleLinks?.some(article => article.direct) && (<ProfileArticlesBanner articles={articleLinks} contained />)}
 
 
           {presentation.description ? (
@@ -253,7 +254,7 @@ export function OrganizationProfileDetail({
             </DetailSection>
           ) : null}
 
-          <ProfileArticlesBanner articles={articleLinks} contained />
+          {!articleLinks?.some(article => article.direct) && (<ProfileArticlesBanner articles={articleLinks} contained />)}
           <ProfileReviewSection
             compactHeading
             data={reviews}

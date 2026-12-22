@@ -170,7 +170,7 @@ export default async function DirectoryProfilePage({ params, searchParams }: Pro
     : Promise.resolve([]);
   const [articleLinks, partnerState, reviewResult, catalogAttributes, commercial, publicMap, relatedBreeds, locationDiscoveryLinks, relatedClubs, relatedStations] =
     await Promise.all([
-      getPublicProfileArticleLinks({ kind: "directory", category: profile.category }),
+      getPublicProfileArticleLinks({ kind: "directory", category: profile.category, profileHrefs: [directoryProfileHref(profile)] }),
       partnerStatePromise,
       reviewsPromise,
       catalogAttributesPromise,

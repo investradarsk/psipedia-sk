@@ -46,7 +46,7 @@ export default async function EshopProfilePage({ params }: { params: Promise<{ s
   const { slug } = await params;
   const shop = await getPublishedEshopBySlug(slug).catch(() => null);
   if (!shop) notFound();
-  const articleLinks = await getPublicProfileArticleLinks({ kind: "eshop" });
+  const articleLinks = await getPublicProfileArticleLinks({ kind: "eshop", profileHrefs: [`/recenzie/eshopy/${encodeURIComponent(shop.slug)}`] });
   return (
     <main id="obsah" className={styles.page}>
       <PageContainer>
@@ -97,6 +97,7 @@ export default async function EshopProfilePage({ params }: { params: Promise<{ s
           </div>
         </section>
 
+        {articleLinks?.some(article => article.direct) && (<ProfileArticlesBanner articles={articleLinks} contained />)}
         <PublicPageAffiliateBanner />
         {shop.description.trim() ? (
           <section className={styles.about} aria-labelledby="shop-about-heading">
@@ -118,7 +119,7 @@ export default async function EshopProfilePage({ params }: { params: Promise<{ s
             <a href={shop.sourceUrl} target="_blank" rel="noreferrer">Zdroj ↗</a>
           </p>
         ) : null}
-        <ProfileArticlesBanner articles={articleLinks} contained />
+        {!articleLinks?.some(article => article.direct) && (<ProfileArticlesBanner articles={articleLinks} contained />)}
         {shop.averages ? (
           <section className={styles.summary} aria-label={`Hodnotenie e-shopu ${shop.name}`}>
             <div className={styles.score}>

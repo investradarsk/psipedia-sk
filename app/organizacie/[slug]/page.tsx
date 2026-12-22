@@ -91,7 +91,7 @@ export default async function OrganizationProfilePage({ params, searchParams }: 
     return { items: [] };
   });
   const [articleLinks, partnerState, reviewResult, commercial, publicMap] = await Promise.all([
-    getPublicProfileArticleLinks({ kind: "organization" }),
+    getPublicProfileArticleLinks({ kind: "organization", profileHrefs: [`/organizacie/${composition.organization.slug}`, `/pomoc-psom/utulky/${composition.organization.slug}`] }),
     partnerStatePromise,
     reviewsPromise,
     commercialPromise,

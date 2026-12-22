@@ -72,6 +72,20 @@ export function profileArticleRecommendations(
 
 export const PROFILE_ARTICLE_LIMIT = 3;
 
+/** Select only public candidates. Exact links are validated against the visible body. */
+export function buildDirectProfileArticleQuery(paths: readonly string[], now: string) {
+  return {
+    sql: `SELECT slug, title, portal_section, image_url, blocks_json, image_credit, image_credit_url
+      FROM managed_articles
+      WHERE COALESCE(noindex, 0) = 0
+        AND (status = 'published' OR (status = 'scheduled' AND published_at <= ?))
+        AND EXISTS(SELECT 1 FROM json_each(?) AS targets
+          WHERE instr(COALESCE(blocks_json, ''), targets.value) > 0)
+      ORDER BY published_at DESC, id DESC`,
+    bindings: [now, JSON.stringify(paths)],
+  };
+}
+
 export function buildProfileArticleQuery(context: ProfileArticleContext, now: string) {
   const {
     pinned,
