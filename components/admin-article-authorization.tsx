@@ -35,7 +35,7 @@ export function AdminArticleAuthorization({articleId}:{articleId:number}){
   }
   return <section id="autorizacia-clanku" className="admin-panel" style={{padding:16}}>
     <h3>Autorizácia článku</h3>
-    <p>Najprv ulož koncept. Súkromný odkaz sprístupní len poslednú uloženú verziu na 14 dní. Vytvorenie nového odkazu zruší predchádzajúci čakajúci odkaz. Schválenie článok nezverejní.</p>
+    <p>Súkromný odkaz sprístupní len poslednú uloženú verziu na 14 dní. Ak máš neuložené zmeny, pred vytvorením odkazu ich ulož. Vytvorenie nového odkazu zruší predchádzajúci čakajúci odkaz. Schválenie článok nezverejní.</p>
     <div style={{display:"flex",gap:8,flexWrap:"wrap"}}>
       <button type="button" className="admin-secondary-action" disabled={busy} onClick={()=>void mutate("create")}>Vytvoriť odkaz na autorizáciu</button>
       <button type="button" className="admin-secondary-action" disabled={busy} onClick={()=>void refresh()}>Obnoviť stav</button>

@@ -65,6 +65,35 @@ test("legacy contact aliases are normalized into presentation-only contacts", ()
   assert.equal(presentation.verified, true);
 });
 
+
+test("public directory keeps alternative telephone numbers separate", () => {
+  const values = "+421 900 123 456 / +421 901 234 567";
+  const detail = getDirectoryDetailPresentation(profile({ importData: { Telefón: values } }));
+  assert.deepEqual(detail.phone, { value: "+421 900 123 456", href: "tel:+421900123456" });
+  assert.deepEqual(detail.phones, [
+    { value: "+421 900 123 456", href: "tel:+421900123456" },
+    { value: "+421 901 234 567", href: "tel:+421901234567" },
+  ]);
+  assert.deepEqual(getDirectoryQuickFacts(detail, "Profil").find((x) => x.label === "Telefón")?.links, [
+    { label: "+421 900 123 456", href: "tel:+421900123456" },
+    { label: "+421 901 234 567", href: "tel:+421901234567" },
+  ]);
+});
+
+test("phone labels stay visible and a local area prefix is not treated as an alternative number", () => {
+  const detail = getDirectoryDetailPresentation(profile({
+    importData: { Telefón: "Len SMS; 02/1234 5678\n+421 900 123 456" },
+  }));
+  assert.deepEqual(detail.phones, [
+    { value: "Len SMS", href: null },
+    { value: "02/1234 5678", href: "tel:0212345678" },
+    { value: "+421 900 123 456", href: "tel:+421900123456" },
+  ]);
+  assert.equal(detail.phone?.href, "tel:0212345678");
+  assert.equal(getDirectoryQuickFacts(detail, "Profil").find((x) => x.label === "Telefón")?.value,
+    "Len SMS; 02/1234 5678; +421 900 123 456");
+});
+
 test("public directory shows all five plain-text contacts in every one of ten categories", () => {
   assert.equal(DIRECTORY_FIELD_EVENT_CATEGORIES.length, 10);
   for (const category of DIRECTORY_FIELD_EVENT_CATEGORIES) {

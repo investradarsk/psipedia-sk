@@ -103,3 +103,9 @@ test("privacy and admin mutation boundaries are connected to the existing site",
   assert.match(read("app/admin/clanky/[id]/page.tsx"),/<AdminArticleAuthorization articleId=/);
   assert.match(read("components/article-authorization-view.tsx"),/<ArticleBlocks blocks=/);
 });
+
+test("authorization guidance refers to unsaved changes rather than draft status",()=>{
+  const panel = read("components/admin-article-authorization.tsx");
+  assert.doesNotMatch(panel, /Najprv ulož koncept/);
+  assert.match(panel, /poslednú uloženú verziu na 14 dní\. Ak máš neuložené zmeny,/);
+});

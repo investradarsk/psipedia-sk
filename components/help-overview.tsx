@@ -37,7 +37,7 @@ export type HelpOverviewItem = {
   title: string;
   imageUrl: string | null;
   thumbnailImageDisplay?: ImageDisplayConfig | null;
-  eyebrow: string;
+  eyebrow?: string;
   meta: string;
   excerpt: string;
   badge?: string | null;

@@ -330,6 +330,10 @@ async function seed() {
 
   runLocalD1(`UPDATE managed_breeds SET image_url='${LOCAL_IMAGE_PATH}' WHERE fci_number=${WHITE_SWISS_FCI} AND slug='${WHITE_SWISS_SLUG}';`);
 
+  // Give the public hero regression an identical name and a distinct translation.
+  runLocalD1("UPDATE managed_breeds SET official_fci_name='BASENJI' WHERE fci_number=43 AND slug='basenji';");
+  runLocalD1(`UPDATE managed_breeds SET official_fci_name='BERGER BLANC SUISSE' WHERE fci_number=${WHITE_SWISS_FCI} AND slug='${WHITE_SWISS_SLUG}';`);
+
   const admin = await requestJson(baseUrl, '/api/admin/breeds');
   const breeds = admin.breeds || [];
   if (breeds.length !== EXPECTED_IDENTITIES) fail(`Local D1 exposes ${breeds.length} breed identities; expected ${EXPECTED_IDENTITIES}.`);

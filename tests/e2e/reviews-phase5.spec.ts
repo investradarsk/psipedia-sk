@@ -100,3 +100,27 @@ test("Phase 5 review detail breadcrumb points to its managed product category wh
   expect(jsonLd).toContain('"BreadcrumbList"');
   expect(jsonLd).toContain(await categoryLink.getAttribute("href") ?? "__missing_category__");
 });
+
+test("e-shop profile shows its description only once, without changing its actions", async ({ page, baseURL }, testInfo) => {
+  const host = new URL(baseURL ?? "http://localhost").hostname;
+  test.skip(!["localhost", "127.0.0.1", "::1"].includes(host), "Isolated seeded fixtures only.");
+  const mobile = testInfo.project.name === "mobile-chromium";
+  await page.setViewportSize(mobile ? { width: 390, height: 844 } : { width: 1440, height: 900 });
+  const response = await page.goto("/recenzie/eshopy/abc-zoo", { waitUntil: "domcontentloaded" });
+  expect(response?.status()).toBe(200);
+  const title = page.getByRole("heading", { name: "ABC-ZOO", level: 1 });
+  const about = page.getByRole("region", { name: "O e-shope" });
+  await expect(title).toBeVisible();
+  await expect(about).toBeVisible();
+  await expect(about.getByRole("link", { name: /Zdroj/ })).toHaveAttribute("href", /abc-zoo\.sk/);
+  const description = (await about.locator("p").first().innerText()).trim();
+  expect(description.length).toBeGreaterThan(30);
+  const firstLine = description.split(/[.!?]\s+/u)[0];
+  const repeated = await page.locator("main p").filter({ hasText: firstLine }).count();
+  expect(repeated).toBe(1);
+  await expect(page.getByRole("link", { name: "Ohodnotiť e-shop" })).toHaveAttribute("href", "/recenzie/eshopy/abc-zoo/hodnotit");
+  await expect(page.getByRole("link", { name: /Navštíviť e-shop/ })).toBeVisible();
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  expect(overflow).toBeLessThanOrEqual(1);
+  await testInfo.attach("eshop-profile", { body: await page.screenshot(), contentType: "image/png" });
+});

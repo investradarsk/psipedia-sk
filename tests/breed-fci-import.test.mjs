@@ -884,7 +884,10 @@ renderedTest("344-record FCI import remains idempotent and production routes pre
   assert.equal(tollerMain.status, 200);
   const tollerMainHtml = await tollerMain.text();
   assert.match(tollerMainHtml, /Nova Scotia Duck Tolling Retriever/);
-  assert.match(tollerMainHtml, /NOVA SCOTIA DUCK TOLLING RETRIEVER/);
+  // The canonical official name remains intact, but a case-only duplicate is not rendered in the hero.
+  assert.equal(sqlite.prepare("SELECT official_fci_name FROM managed_breeds WHERE fci_number=312").get().official_fci_name, "NOVA SCOTIA DUCK TOLLING RETRIEVER");
+  assert.doesNotMatch(tollerMainHtml, /NOVA SCOTIA DUCK TOLLING RETRIEVER/);
+  assert.match(detailHtml, /LABRADOR RETRIEVER/);
   assert.match(tollerMainHtml, /45–51 cm/);
   assert.match(tollerMainHtml, /17–23 kg/);
   assert.match(tollerMainHtml, /Fotografia sa pripravuje/);
