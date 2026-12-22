@@ -70,17 +70,23 @@ export function buildDirectoryLocationLandingSitemapQueries() {
     const placeholders = categories.map(() => "?").join(", ");
     return {
       dimension,
-      sql: `SELECT
-        d.category AS category,
+      sql: `WITH memberships AS (
+        SELECT id AS profile_id, category FROM directory_profiles
+        UNION
+        SELECT profile_id, category FROM directory_profile_additional_categories
+      )
+      SELECT
+        membership.category AS category,
         TRIM(${column}) AS location_value,
         COUNT(DISTINCT d.id) AS profile_count,
         GROUP_CONCAT(d.id) AS profile_ids,
         MAX(d.updated_at) AS profile_updated_at
       FROM directory_profiles d
+      JOIN memberships membership ON membership.profile_id = d.id
       WHERE ${publicCanonicalDirectoryLocationSql("d")}
-        AND d.category IN (${placeholders})
+        AND membership.category IN (${placeholders})
         AND TRIM(${column}) <> ''
-      GROUP BY d.category, TRIM(${column})`,
+      GROUP BY membership.category, TRIM(${column})`,
       bindings: categories as readonly unknown[],
     };
   });

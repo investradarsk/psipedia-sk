@@ -52,6 +52,11 @@ const LEGACY_DIRECTORY_SLUGS: Record<string, string> = {
   "veterinari/veterinarna-poliklinka-althea": "veterinarna-poliklinika-althea",
 };
 
+// Merged records keep their previous public paths pointing to the surviving profile.
+const MERGED_DIRECTORY_PATHS: Record<string, string> = {
+  "hotely-a-opatrovanie/canislog-hotel-pre-psov": "/adresar/treneri/canislog-poprad",
+};
+
 function resolveDirectorySlug(category: string, slug: string) {
   return LEGACY_DIRECTORY_SLUGS[`${category}/${slug}`] ?? slug;
 }
@@ -80,6 +85,8 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 export default async function DirectoryProfilePage({ params, searchParams }: Props) {
   const { category, slug } = await params;
   if (!getDirectoryCategory(category)) notFound();
+  const mergedPath = MERGED_DIRECTORY_PATHS[`${category}/${slug}`];
+  if (mergedPath) permanentRedirect(mergedPath);
   const resolvedSlug = resolveDirectorySlug(category, slug);
   if (resolvedSlug !== slug) permanentRedirect(`/adresar/${category}/${resolvedSlug}`);
   const profile = await getPublishedDirectoryProfile(category, resolvedSlug);

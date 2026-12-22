@@ -157,7 +157,7 @@ test("veterinary region query reuses canonical region variants and category bind
     locationSlug: "nitriansky",
   });
   assert.ok(query);
-  assert.deepEqual(query.bindings, ["veterinari", "Nitriansky kraj", "Nitriansky"]);
+  assert.deepEqual(query.bindings, ["veterinari", "veterinari", "Nitriansky kraj", "Nitriansky"]);
 });
 
 test("unsupported dimensions and invalid categories fail before database access", () => {
@@ -177,7 +177,7 @@ test("zero results resolve to the 404 state with one selective DB read", async (
   assert.equal(landing, null);
   assert.equal(database.calls, 1);
   assert.match(database.lastSql, /TRIM\(d\.city\) = \?/);
-  assert.deepEqual(database.lastBindings, ["veterinari", "Nitra"]);
+  assert.deepEqual(database.lastBindings, ["veterinari", "veterinari", "Nitra"]);
 });
 
 test("one result remains public but noindex/follow eligible", async () => {
@@ -256,7 +256,7 @@ test("sitemap query model is bounded to three GROUP BY reads with no Cartesian p
   assert.equal(queries.length, 3);
   assert.deepEqual(queries.map((query) => query.dimension), ["region", "district", "city"]);
   for (const query of queries) {
-    assert.match(query.sql, /GROUP BY d\.category, TRIM\(/);
+    assert.match(query.sql, /GROUP BY membership\.category, TRIM\(/);
     assert.match(query.sql, /COUNT\(DISTINCT d\.id\)/);
     assert.doesNotMatch(query.sql, /CROSS JOIN/i);
     assert.doesNotMatch(query.sql, /\?[^\n]*region[^\n]*district[^\n]*city/i);
@@ -383,6 +383,7 @@ test("identical geographic listings share a canonical with sitemap and discovery
         city TEXT, district TEXT, region TEXT, price_note TEXT, image_url TEXT, featured INTEGER,
         updated_at TEXT, status TEXT, archived_at TEXT
       );
+      CREATE TABLE directory_profile_additional_categories (profile_id INTEGER, category TEXT);
       CREATE TABLE directory_profile_service_texts (
         profile_id INTEGER, item_order INTEGER, service_text TEXT
       );
@@ -453,7 +454,38 @@ test("identical geographic listings share a canonical with sitemap and discovery
     // A parent of the same size with a different member is not equivalent.
     sqlite.exec("UPDATE directory_profiles SET district='Levice' WHERE id=2");
     assert.equal((await getDirectoryLocationLanding(city, database)).canonicalPath, cityPath);
+
+    // One profile belongs to two categories, but keeps its primary URL and
+    // occurs at most once in each geographic category (even with a duplicate relation).
+    sqlite.exec(`INSERT INTO directory_profiles(id, slug, name, category, city, district, region, status)
+      VALUES (544, 'canislog-poprad', 'Canislog', 'treneri', 'Poprad', 'Poprad', 'Prešovský kraj', 'published'),
+        (1487, 'canislog-hotel-pre-psov', 'Old hotel', 'hotely-a-opatrovanie', 'Poprad', 'Poprad', 'Prešovský kraj', 'archived'),
+        (4, 'hotel-one', 'Hotel One', 'hotely-a-opatrovanie', 'Poprad', 'Poprad', 'Prešovský kraj', 'published'),
+        (5, 'hotel-other', 'Hotel Other', 'hotely-a-opatrovanie', 'Kežmarok', 'Kežmarok', 'Prešovský kraj', 'published');
+      INSERT INTO directory_profile_additional_categories VALUES (544,'hotely-a-opatrovanie'),(544,'hotely-a-opatrovanie'),(4,'hotely-a-opatrovanie'),(1487,'hotely-a-opatrovanie');`);
+    const hotelDistrict = await getDirectoryLocationLanding(
+      { category: "hotely-a-opatrovanie", dimension: "district", locationSlug: "poprad" }, database,
+    );
+    assert.equal(hotelDistrict.total, 2);
+    assert.deepEqual(hotelDistrict.profiles.map(row => row.id), [544, 4]);
+    assert.equal(hotelDistrict.profiles[0].category, "treneri");
+    assert.equal(hotelDistrict.indexable, true);
+    assert.equal(hotelDistrict.canonicalPath, "/adresar/hotely-a-opatrovanie/okres/poprad");
+    const hotelRegion = (await listIndexableDirectoryLocationLandingSitemapRecords(database))
+      .find(row => row.path === "/adresar/hotely-a-opatrovanie/kraj/presovsky");
+    assert.equal(hotelRegion?.profileCount, 3);
+    const hotelDistrictRecord = (await listIndexableDirectoryLocationLandingSitemapRecords(database))
+      .find(row => row.path === hotelDistrict.path);
+    assert.equal(hotelDistrictRecord?.profileCount, 2);
+    const hotelLinks = await listIndexableDirectoryProfileLocationLinks({ category: "hotely-a-opatrovanie", city: "Poprad", district: "Poprad", region: "Prešovský kraj" }, database);
+    assert.ok(hotelLinks.some(link => link.href === hotelDistrict.path));
   } finally {
     sqlite.close();
   }
+});
+
+ test("merged Canislog hotel path redirects directly to the survivor", async () => {
+  const source = await readFile(path.join(repoRoot, "app/adresar/[category]/[slug]/page.tsx"), "utf8");
+  assert.match(source, /"hotely-a-opatrovanie\/canislog-hotel-pre-psov": "\/adresar\/treneri\/canislog-poprad"/);
+  assert.match(source, /if \(mergedPath\) permanentRedirect\(mergedPath\)/);
 });

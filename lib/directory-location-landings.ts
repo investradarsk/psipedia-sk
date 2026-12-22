@@ -1,3 +1,4 @@
+import { directoryCategoryMembershipSql } from "./directory-multi-category";
 import { directoryServicesSqlExpression } from "./directory-presentation-sql-read.ts";
 import { env } from "cloudflare:workers";
 import { publicDirectoryRelationTargetSql } from "@/lib/content-relations";
@@ -278,8 +279,8 @@ export function buildDirectoryLocationMembershipQuery(
   return {
     sql: `SELECT ${projections.join(", ")}
       FROM directory_profiles d
-      WHERE ${publicCanonicalDirectoryLocationSql("d")} AND d.category = ?`,
-    bindings: [...clauses.flatMap((clause) => clause.bindings), category],
+      WHERE ${publicCanonicalDirectoryLocationSql("d")} AND ${directoryCategoryMembershipSql("d")}`,
+    bindings: [...clauses.flatMap((clause) => clause.bindings), category, category],
   };
 }
 
@@ -307,10 +308,10 @@ export function buildDirectoryLocationLandingQuery(selector: DirectoryLocationLa
       d.city, d.district, d.region, d.price_note, d.image_url, d.featured, d.updated_at
     FROM directory_profiles d
     WHERE ${publicCanonicalDirectoryLocationSql("d")}
-      AND d.category = ?
+      AND ${directoryCategoryMembershipSql("d")}
       AND ${locationClause.sql}
     ORDER BY d.featured DESC, d.name COLLATE NOCASE ASC, d.id ASC`,
-    bindings: [canonicalCategory, ...locationClause.bindings] as readonly unknown[],
+    bindings: [canonicalCategory, canonicalCategory, ...locationClause.bindings] as readonly unknown[],
   };
 }
 
