@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
+import { planCollapsibleArticleSources } from "../lib/article-source-dedup.ts";
 
 import { assessArticleContentQa, blockerIssues } from "../lib/article-content-qa.ts";
 import {
@@ -418,4 +419,46 @@ test("CONTENT-QA ignores blank ordinary text blocks and warns about empty widget
   const issues = assessArticleContentQa(base({ blocks }));
   assert.deepEqual(blockerIssues(issues), []);
   assert.deepEqual(issues.filter(issue => issue.code === "EMPTY_REQUIRED_BLOCK" && issue.severity === "WARNING").map(issue => issue.blockId), ["heading", "tip", "warning", "quote"]);
+});
+
+const sources = [
+  ["RNLI: rescue", "https://example.com/rnli"],
+  ["ITV: reunion", "https://example.com/itv"],
+  ["RNLI: earlier report", "https://example.com/earlier"],
+  ["Wikimedia: photo", "https://example.com/photo"],
+];
+const article = (block) => ({ excerpt: "", intro: "", takeaway: "", sections: [], blocks: [{id:"sources",type:"h2",text:"Zdroje"},block] });
+const linkedList = (version) => ({
+  type:"doc", version,
+  content:[{type:"bulletList",items:sources.map(([label,href])=>[{type:"text",text:label,marks:[{type:"link",href}]}])}]
+});
+for (const version of [1,2]) {
+  test("whitespace cleanup preserves all four linked source entries (v"+version+")", () => {
+    const richText = linkedList(version);
+    const original = article({id:"bibliography",type:"text",content:sources.map(([label])=>label).join("  "),richText});
+    const snapshot = structuredClone(original);
+    const clean = sanitizePublicArticleContent(original);
+    const plan = planCollapsibleArticleSources(clean.blocks);
+    assert.deepEqual(clean.blocks[1].richText, richText);
+    assert.equal(plan.sourceCount,4);
+    assert.deepEqual(plan.manualBlocks[0].richText.content[0].items.map(item=>item[0].marks[0].href),sources.map(([,href])=>href));
+    assert.deepEqual(original,snapshot);
+  });
+}
+test("genuine editorial deletion never retains stale formatted notes", () => {
+  const block={id:"body",type:"text",content:"Verejný text.\nTODO: doplniť zdroj",richText:{version:2,type:"doc",content:[{type:"paragraph",content:[{type:"text",text:"Verejný text."}]},{type:"paragraph",content:[{type:"text",text:"TODO: doplniť zdroj"}]}]}};
+  const clean=sanitizePublicArticleContent(article(block));
+  assert.equal(clean.blocks[1].content,"Verejný text.");
+  assert.equal(clean.blocks[1].richText,undefined);
+});
+test("mismatched rich copy cannot reintroduce a previously removed note", () => {
+  const richText=linkedList(2);
+  richText.content[0].items.push([{type:"text",text:"TODO: doplniť zdroj"}]);
+  const clean=sanitizePublicArticleContent(article({id:"bibliography",type:"text",content:sources.map(([label])=>label).join("  "),richText}));
+  assert.equal(clean.blocks[1].richText,undefined);
+});
+test("non-editorial marked text survives whitespace cleanup across run boundaries", () => {
+  const richText={version:2,type:"doc",content:[{type:"paragraph",content:[{type:"text",text:"Dobrá  "},{type:"text",text:"rada",marks:[{type:"italic"}]},{type:"text",text:"."}]}]};
+  const clean=sanitizePublicArticleContent(article({id:"body",type:"text",content:"Dobrá  rada.",richText}));
+  assert.deepEqual(clean.blocks[1].richText,richText);
 });
