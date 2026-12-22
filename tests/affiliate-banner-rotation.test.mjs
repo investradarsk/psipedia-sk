@@ -1,3 +1,4 @@
+import "./dognet-product-comparison.test.mjs";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { test } from "node:test";

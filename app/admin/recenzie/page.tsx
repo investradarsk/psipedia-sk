@@ -44,7 +44,7 @@ export default async function AdminReviewsPage() {
     eyebrow="Recenzie a testy"
     title="Recenzie a testy"
     description="Redakčné testy, hodnotenia profilov a kategórie spravuj prehľadne z jedného miesta."
-    actions={<Link className="admin-primary-action" href="/admin/novy?sekcia=recenzie">+ Nový test</Link>}
+    actions={<><Link className="admin-secondary-action" href="/admin/recenzie/porovnanie-cien">Porovnanie cien</Link><Link className="admin-primary-action" href="/admin/novy?sekcia=recenzie">+ Nový test</Link></>}
   >
     <Suspense fallback={<AdminDataLoading label="Recenzie a testy" />}>
       <ReviewOverview />

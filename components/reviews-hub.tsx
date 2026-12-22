@@ -29,6 +29,7 @@ import { publicSectionPhotoPromos } from "@/lib/public-section-photo-promos";
 import styles from "./reviews-hub.module.css";
 import { ServiceReviewCatalog } from "@/components/service-review-catalog";
 import type { ServiceReviewSort } from "@/lib/service-review-catalog";
+import { getPublicComparisonGroups, PRODUCT_COMPARISON_HREF } from "@/lib/product-comparison-store";
 
 export type ReviewsHubView = "all" | "products" | "services" | "eshops";
 
@@ -141,6 +142,7 @@ export async function ReviewsHub({
   const populatedServices = view === "all" && profileReviews.length >= 2;
   const populatedEshops = showEshops && eshops.length >= 2;
   const heroVisual = await getSectionHeroVisual("section.recenzie");
+  const comparisonAvailable = showProducts && (await getPublicComparisonGroups()).length > 0;
 
   return (
     <main id="obsah">
@@ -240,6 +242,9 @@ export async function ReviewsHub({
                   title="Návody, porovnania a redakčné testy"
                   description="Pri produktoch rozlišujeme návod na výber od redakčného testu, pri ktorom prebehlo skutočné skúšanie. Partnerské odkazy označujeme."
                 />
+                {comparisonAvailable && <div className={styles.sectionFooter}>
+                  <PublicActionLink href={PRODUCT_COMPARISON_HREF} variant="tertiary" icon={<ArrowIcon size={16} />}>Porovnať aktuálne ceny rovnakých balení</PublicActionLink>
+                </div>}
                 {reviewArticles.length ? (
                   <PublicContentList className={styles.articleGrid} label="Najnovšie články o produktoch">
                     {(view === "all" ? reviewArticles.slice(0, 3) : reviewArticles).map((article) => {
