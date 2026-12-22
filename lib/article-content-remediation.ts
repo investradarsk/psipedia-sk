@@ -102,7 +102,7 @@ function canKeepRichTextAfterCleanup(
   const key = cosmeticTextKey(cleaned);
   if (cosmeticTextKey(original) !== key) return false;
   const entries = richText.content.flatMap((block) =>
-    block.type === "bulletList" || block.type === "orderedList" ? block.items : [block.content],
+    "items" in block ? block.items : [block.content],
   );
   const actual = entries.map((entry) => entry.map((node) => node.type === "text" ? node.text : "\n").join(""));
   if (actual.some((entry) => cosmeticTextKey(sanitizePublicArticleText(entry)) !== cosmeticTextKey(entry))) return false;
