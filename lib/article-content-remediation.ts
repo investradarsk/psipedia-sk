@@ -86,12 +86,38 @@ function sanitizePublicArticleSections(sections: ArticleSection[]) {
   });
 }
 
+// Formatting-only changes must not flatten a rich-text bibliography or lose
+// inline links. Retain the document only when both representations agree and
+// sanitizing every visible rich-text entry removes no editorial content.
+function cosmeticTextKey(value: string) {
+  return value.replace(/\s+/g, " ").replace(/ +([,.!?])/g, "$1").trim();
+}
+
+function canKeepRichTextAfterCleanup(
+  original: string,
+  cleaned: string,
+  richText: Article["introRichText"],
+) {
+  if (!richText || richText.type !== "doc" || (richText.version !== 1 && richText.version !== 2)) return false;
+  const key = cosmeticTextKey(cleaned);
+  if (cosmeticTextKey(original) !== key) return false;
+  const entries = richText.content.flatMap((block) =>
+    "items" in block ? block.items : [block.content],
+  );
+  const actual = entries.map((entry) => entry.map((node) => node.type === "text" ? node.text : "\n").join(""));
+  if (actual.some((entry) => cosmeticTextKey(sanitizePublicArticleText(entry)) !== cosmeticTextKey(entry))) return false;
+  const literalMatches = cosmeticTextKey(actual.join(" ")) === key;
+  // V1 stored plain text historically separates adjacent marked runs with spaces.
+  return literalMatches || (richText.version === 1 && cosmeticTextKey(publicArticleRichTextPlainText(richText)) === key);
+}
+
 function sanitizePublicArticleBlocks(blocks: ArticleBlock[]) {
   return blocks.flatMap((block): ArticleBlock[] => {
     if (block.type === "text" || block.type === "tip" || block.type === "warning" || block.type === "quote") {
       const content = sanitizePublicArticleText(block.content);
       if (!content) return [];
-      return [{ ...block, content, ...(content === block.content ? {} : { richText: undefined }) }];
+      const keepRichText = content === block.content || canKeepRichTextAfterCleanup(block.content, content, block.richText);
+      return [{ ...block, content, ...(keepRichText ? {} : { richText: undefined }) }];
     }
     if (block.type === "h2" || block.type === "h3") {
       const text = sanitizePublicArticleText(block.text);
