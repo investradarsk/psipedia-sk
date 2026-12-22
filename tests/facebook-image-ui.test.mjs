@@ -23,7 +23,8 @@ async function verifyArticlePicker(page, dialog, width, dir) {
   if(params.get('status')==='draft') {
    assert.equal(filters.from,null);assert.equal(filters.to,null);
    return route.fulfill({json:{articles:[{id:103,title:'Súkromný koncept',detail:'Výcvik',
-    imageUrl:'',url:'',draftVersion:'v103',editHref:'/admin/clanky/103?facebookDraft=1#article-publish'}],page:1,totalPages:1,total:1,markingAvailable:true}});
+    imageUrl:'/favicon.svg',url:'',draftVersion:'v103',editHref:'/admin/clanky/103?facebookDraft=1#article-publish'},
+    {id:104,title:'Koncept bez fotky',detail:'Výcvik',imageUrl:'',url:'',draftVersion:'v104',editHref:'/admin/clanky/104?facebookDraft=1#article-publish'}],page:1,totalPages:1,total:2,markingAvailable:true}});
   }
   const articles=[
    {id:101,title:'Test článku o výcviku',detail:'Výcvik',section:'aktivity',publishedDate:'2026-10-22',sharedToFacebook:marked},
@@ -71,6 +72,12 @@ async function verifyArticlePicker(page, dialog, width, dir) {
  await expect(picker.getByLabel('Zverejnené od')).toHaveCount(0);
  const draft=picker.getByRole('button',{name:/Súkromný koncept/});
  await expect(draft).toBeVisible();
+ const thumb=draft.locator('img');
+ await expect(thumb).toBeVisible();
+ await expect(thumb).toHaveAttribute('src','/favicon.svg');
+ const bounds=await thumb.boundingBox();
+ assert.ok(bounds && bounds.width >= 40 && bounds.width <= 48 && bounds.height >= 40 && bounds.height <= 48);
+ await expect(picker.getByRole('button',{name:/Koncept bez fotky/}).getByText('Bez foto')).toBeVisible();
  let scheduleCalls=0, draftSaves=0;
  const linked={id:'fb-103',articleId:103,status:'draft',scheduledAt:null,approvalStatus:'UNREVIEWED',
   version:1,title:'Súkromný koncept',caption:'Pôvodný popis',imageKey:'',imageUrl:''};

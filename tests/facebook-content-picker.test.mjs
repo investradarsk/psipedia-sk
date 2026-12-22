@@ -338,6 +338,25 @@ test("Unpublished article rows expose the saved version for inline planning, nev
   assert.match(picker,/if\(item\.editHref\|\|selectionBusy/);
 });
 
+test("Draft article picker returns and renders the same saved cover thumbnails without enabling publication", () => {
+  const route=read("app/api/admin/facebook-images/article-picker/route.ts");
+  const picker=read("components/admin-facebook-images.tsx");
+  const css=read("components/admin-facebook-images.module.css");
+  assert.match(route,/imageUrl: article\.image \|\| ""/);
+  assert.doesNotMatch(route,/imageUrl: drafts/);
+  assert.match(route,/url: drafts \? ""/);
+  assert.match(route,/effectiveArticleStatus\(article\.status, article\.publishedAt\) !== "published"/);
+  assert.match(picker,/function PickerThumbnail/);
+  assert.match(picker,/item\.imageUrl\?<img src=\{item\.imageUrl\}/);
+  assert.match(picker,/className=\{styles\.pickerEmpty\}>Bez foto/);
+  assert.match(picker,/onClick=\{\(\)=>setDraftToSchedule\(item\)\}>\s*<PickerThumbnail item=\{item\}\/>/);
+  assert.match(picker,/href=\{item\.editHref\} target="_blank" rel="noopener">\s*<PickerThumbnail item=\{item\}\/>/);
+  assert.match(picker,/onClick=\{\(\)=>void selectContent\(item\)\}>\s*<PickerThumbnail item=\{item\}\/>/);
+  assert.match(css,/\.pickerResult\{display:grid;grid-template-columns:48px minmax\(0,1fr\) auto/);
+  assert.match(css,/\.pickerResult\{grid-template-columns:42px minmax\(0,1fr\)/);
+  assert.doesNotMatch(css,/\.pickerResult\.pickerDraft\{grid-template-columns:/);
+});
+
 test("Website lead time remains exactly five minutes over the Bratislava clock change", async () => {
   const {facebookArticleScheduleTimes} = await import("../lib/facebook-article-web-schedule.ts");
   const now=Date.parse("2026-01-01T00:00:00Z");
