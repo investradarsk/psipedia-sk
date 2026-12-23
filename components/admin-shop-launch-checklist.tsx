@@ -96,7 +96,7 @@ export function AdminShopLaunchChecklist() {
         </div>
         <label>
           {current.title} – náhľad návrhu
-          <textarea className={styles.document} readOnly rows={15} value={current.body} />
+          <textarea className={styles.document} aria-label={`${current.title} – náhľad návrhu`} readOnly rows={15} value={current.body} />
         </label>
         <button type="button" className={styles.primary} onClick={download}>
           Stiahnuť všetky pracovné návrhy (.txt)
