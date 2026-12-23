@@ -11,3 +11,11 @@ Príprava výhradne v autorizovanom Admine. E-shop nesmie byť dostupný pre zá
 | 5. Platby, predajca a spustenie | Potvrdený predajca, obchodné a reklamačné podmienky, ochrana údajov, účtovanie, doprava, Stripe test mode a webhooky, následne verejný e-shop. | Neaktivovať bez rozhodnutia majiteľa; nesimulovať úspešnú reálnu platbu. |
 
 Akceptácia súkromného náhľadu: kategória → produkt → reálna fotografia/variant → vlastná personalizácia → množstvo → upraviť v košíku → testovacie zhrnutie. Overiť desktop aj mobil, nedostupné varianty a zachovanie vlastných údajov pri obnovení dodávateľa. Pri neznámych údajoch zobraziť jasné vysvetlenie, nevymýšľať ceny alebo dostupnosť.
+
+## Etapa objednávky a dopravy
+
+Používame už zavedené open-source balíčky React Hook Form a Zod pre validáciu testovacieho formulára; TanStack Query pre ručné načítanie sadzieb v Admine. Žiadne nové externé služby ani automatické pravidelné požiadavky.
+
+- V neverejnom košíku je formulár výlučne pre fiktívne údaje, následná kontrola a simulácia. Údaje z formulára sa nikam neposielajú a neukladajú do databázy.
+- Admin načíta náklady na dopravu na Slovensko z oficiálneho katalógu Printify iba na kliknutie. Každý variant má prvý a ďalší kus s pôvodnou menou. Nezistená cena ostáva neznáma; konečnú cenu zákazníkovi neurčujeme. Prístup vyžaduje oprávnenie catalog.read; doterajší read-only kľúč sa bez výslovného súhlasu nerozširuje.
+- Ďalšia etapa pred ostrou prevádzkou: potvrdí sa predajca a testovací účet platobnej brány, spôsob doručenia a predajná cena dopravy, pravidlá reklamácií a vrátenia, reálne tlačové podklady, overenie variantu a úplná kontrola objednávky. Public launch ostáva vypnutý.

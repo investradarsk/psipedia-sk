@@ -21,6 +21,9 @@ export type PrintifyProduct = {
   id: string;
   title: string;
   description?: string;
+  /** Optional catalogue identifiers, supplied by the merchant product API. */
+  blueprintId?: number;
+  printProviderId?: number;
   visible: boolean | null;
   locked: boolean;
   variants: PrintifyVariant[];
@@ -79,7 +82,8 @@ export function normalizePrintifyProduct(input: unknown, expectedShop: number): 
     });
   }
   const images = normalizeImages(x.images, new Set(variants.keys()));
-  return { id: x.id, title: text(x.title), description:supplierDescription(x.description), visible: bool(x.visible), locked: x.is_locked === true, variants: [...variants.values()], images };
+  const blueprintId=pos(x.blueprint_id),printProviderId=pos(x.print_provider_id);
+  return { ...(blueprintId?{blueprintId}:{}), ...(printProviderId?{printProviderId}:{}), id: x.id, title: text(x.title), description:supplierDescription(x.description), visible: bool(x.visible), locked: x.is_locked === true, variants: [...variants.values()], images };
 }
 
 function normalizeImages(input: unknown, variantIds: Set<number>, selectedOnly = false): PrintifyImage[] {
@@ -186,6 +190,8 @@ export async function readPrintifyCatalogue(bindings: PrintifyBindings, fetchImp
               const detail = normalizePrintifyProduct(await get(path+".json",signal),shop.id);
               if (detail?.id === p.id) {
                 if(!p.description&&detail.description)p.description=detail.description;
+                if(!p.blueprintId&&detail.blueprintId&&(!p.printProviderId||p.printProviderId===detail.printProviderId))p.blueprintId=detail.blueprintId;
+                if(!p.printProviderId&&detail.printProviderId&&(!p.blueprintId||p.blueprintId===detail.blueprintId))p.printProviderId=detail.printProviderId;
                 const photos = detail.images.filter(im => productMockup(im,p.id)&&(!im.variantIds.length||im.variantIds.some(id=>ids.has(id)))).map(im => ({...im,variantIds:im.variantIds.filter(id=>ids.has(id))}));
                 if (photos.length) merge(photos);
                 if (p.images.filter(i=>productMockup(i,p.id)).length>=2) return;
