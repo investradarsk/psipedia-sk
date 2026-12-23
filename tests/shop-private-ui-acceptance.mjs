@@ -151,6 +151,52 @@ try {
       throw e;
     } finally {await page.close();}
   }
+  {
+    const page=await browser.newPage({viewport:{width:390,height:900}});
+    try{
+      await page.goto("http://127.0.0.1:5197/tests/fixtures/private-shop-ui/index.html?shipping");
+      await page.getByRole("button",{name:"Môj účet",exact:true}).click();
+      const dialog=page.getByRole("dialog");
+      await dialog.getByRole("button",{name:"Vytvoriť testovacie konto"}).click();
+      await dialog.getByRole("alert").first().waitFor();
+      await dialog.getByRole("button",{name:"Vyplniť fiktívne údaje"}).click();
+      await dialog.getByRole("button",{name:"Vytvoriť testovacie konto"}).click();
+      await dialog.getByRole("heading",{name:"História objednávok (0)"}).waitFor();
+      await dialog.getByLabel("Testovacia krajina").selectOption("CZ");
+      await dialog.getByRole("button",{name:"Pokračovať v nakupovaní"}).click();
+      await page.getByRole("button",{name:"Zobraziť produkt Testovacie tričko"}).click();
+      await dialog.getByLabel("Meno psa").fill("Ukážkový pes");
+      await dialog.getByRole("button",{name:"Do testovacieho košíka"}).click();
+      await dialog.getByRole("button",{name:"Pokračovať k pokladni"}).click();
+      assert.equal(await dialog.getByLabel("E-mail",{exact:true}).inputValue(),"zakaznik1@example.invalid");
+      assert.equal(await dialog.getByLabel("Krajina doručenia",{exact:true}).inputValue(),"CZ");
+      await dialog.getByRole("radio",{name:/Testovací kuriér CZ/}).check();
+      await dialog.getByRole("checkbox",{name:"Potvrdzujem, že používam iba fiktívne údaje."}).check();
+      await dialog.getByRole("button",{name:"Skontrolovať testovacie údaje"}).click();
+      await dialog.getByRole("button",{name:"Simulovať dokončenie · bez platby"}).click();
+      await dialog.getByRole("button",{name:"Ukončiť ukážku"}).click();
+      await page.getByRole("button",{name:/Môj účet/}).click();
+      await dialog.getByRole("heading",{name:"História objednávok (1)"}).waitFor();
+      assert.match(await dialog.innerText(),/Ukážkový pes/);
+      assert.match(await dialog.innerText(),/31,80/);
+      assert.ok(await page.evaluate(()=>document.querySelector("dialog").scrollWidth-document.querySelector("dialog").clientWidth)<=1);
+      await dialog.screenshot({path:resolve(evidence,"customer-history-390.png")});
+      await dialog.getByRole("button",{name:"Odhlásiť testovacie konto"}).click();
+      await dialog.getByRole("button",{name:"Registrácia",exact:true}).click();
+      await dialog.getByRole("button",{name:"Vyplniť fiktívne údaje"}).click();
+      await dialog.getByRole("button",{name:"Vytvoriť testovacie konto"}).click();
+      await dialog.getByRole("heading",{name:"História objednávok (0)"}).waitFor();
+      assert.doesNotMatch(await dialog.innerText(),/Ukážkový pes/);
+      await dialog.getByRole("button",{name:"Odhlásiť testovacie konto"}).click();
+      await dialog.getByRole("button",{name:/Testovací zákazník 1/}).click();
+      await dialog.getByRole("heading",{name:"História objednávok (1)"}).waitFor();
+      await dialog.getByRole("button",{name:"Pokračovať v nakupovaní"}).click();
+      await page.reload();
+      await page.getByRole("button",{name:"Môj účet",exact:true}).click();
+      await dialog.getByRole("heading",{name:"Vytvor si skúšobné konto"}).waitFor();
+      console.log("PASS customer account, test address, own order history and reload privacy");
+    }finally{await page.close();}
+  }
   for(const width of [320,1440]){
     const page=await browser.newPage({viewport:{width,height:900}});
     let persisted=initialShopShippingSettings();

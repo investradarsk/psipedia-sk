@@ -28,6 +28,7 @@ export type DemoOrder = {
   id: string;
   createdAt: string;
   state: DemoOrderState;
+  customerId: string | null;
   country: ShopShippingCountry;
   shippingName: string | null;
   subtotalCents: number;
@@ -99,6 +100,7 @@ export function createDemoOrder(input: {
     id: input.id,
     createdAt: input.createdAt,
     state: "new",
+    customerId: null,
     country: input.country,
     shippingName: quote ? input.shippingName : null,
     subtotalCents,

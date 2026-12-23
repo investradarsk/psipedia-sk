@@ -57,3 +57,8 @@
 .personalizationHelp{font-size:12px!important;font-weight:400;color:#52665d;line-height:1.5}
 .deliveryNote{display:grid;gap:4px;border-top:1px solid #dfe3d9;padding:12px 0 0;font-size:12px;line-height:1.5;color:#52665d}.deliveryNote strong{font-size:14px;color:#174d3a}
 @media(max-width:680px){.workspaceBar{gap:9px;padding:10px 12px}.workspaceTitle{flex:1}.workspaceTabs{order:3;flex:1 1 100%;min-width:0}.workspaceTabs button{flex:1 1 50%;white-space:normal;padding:8px}.management{padding:16px 6px}.benefits{grid-template-columns:1fr;gap:11px;margin:-20px 0 30px;padding:10px 0 17px}.benefitNumber{width:32px;height:32px;flex-basis:32px}.benefits strong{font-size:14px}.benefits small{margin-top:0}.resultBar{font-size:12px}}
+.shopActions{display:flex;align-items:center;gap:7px;min-width:0}
+.accountButton{display:flex;align-items:center;justify-content:center;gap:5px;border:1px solid #cbd6c7;border-radius:8px;min-height:44px;background:white;color:#174d3a;padding:9px 13px;font-weight:650!important;font-size:14px!important;cursor:pointer;white-space:nowrap}
+.accountActive{font-size:11px;color:#367f42}
+@media(max-width:680px){.shopActions{gap:4px}.accountButton{padding:8px;font-size:12px!important}.shopActions>button:last-child{padding:9px;min-height:44px;font-size:13px!important}.shopActions>button:last-child b{margin-left:2px}}
+@media(max-width:360px){.shopActions{flex-wrap:wrap;justify-content:flex-end}.accountButton{padding:7px;min-height:40px}}
