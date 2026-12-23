@@ -1,0 +1,145 @@
+/** Read-only Printify merchant catalogue. Never sends orders, writes or publishes products. */
+const API = "https://api.printify.com/v1";
+const PAGE_LIMIT = 25;
+const MAX_PAGES = 10;
+const MAX_SHOPS = 10;
+type Obj = Record<string, unknown>;
+export type PrintifyVariant = {
+  id: number;
+  title: string;
+  priceCents: number | null;
+  costCents: number | null;
+  enabled: boolean;
+  available: boolean | null;
+  isDefault: boolean;
+};
+export type PrintifyImage = { src: string; variantIds: number[]; isDefault: boolean; position: string };
+export type PrintifyProduct = {
+  id: string;
+  title: string;
+  visible: boolean | null;
+  locked: boolean;
+  variants: PrintifyVariant[];
+  images: PrintifyImage[];
+};
+export type PrintifyShop = { id: number; title: string; channel: string };
+export type PrintifyCatalogue =
+  | { status: "unconfigured" | "unauthorized" | "unavailable" | "choose_shop" | "incomplete"; shops?: PrintifyShop[] }
+  | { status: "connected"; shop: PrintifyShop; products: PrintifyProduct[]; currency: string | null };
+export type PrintifyBindings = {
+  PRINTIFY_API_TOKEN?: string;
+  PRINTIFY_SHOP_ID?: string;
+  /** Set only after verifying the currency in the merchant account. */
+  PRINTIFY_PRICE_CURRENCY?: string;
+};
+const obj = (x: unknown): Obj | null =>
+  typeof x === "object" && x !== null && !Array.isArray(x) ? x as Obj : null;
+const int = (x: unknown): number | null =>
+  typeof x === "number" && Number.isSafeInteger(x) && x >= 0 ? x : null;
+const pos = (x: unknown): number | null => { const n = int(x); return n && n > 0 ? n : null; };
+const text = (x: unknown, n = 200) => typeof x === "string" ? x.trim().slice(0, n) : "";
+const bool = (x: unknown): boolean | null => typeof x === "boolean" ? x : null;
+
+function safeMockupUrl(value: unknown): string | null {
+  if (typeof value !== "string" || value.length > 2000) return null;
+  try {
+    const url = new URL(value);
+    // Keep private catalogue rendering restricted to first-party Printify mockups.
+    return url.protocol === "https:" && url.hostname === "images.printify.com" &&
+      !url.username && !url.password && !url.port ? url.href : null;
+  } catch { return null; }
+}
+export function normalizePrintifyProduct(input: unknown, expectedShop: number): PrintifyProduct | null {
+  const x = obj(input);
+  if (!x || typeof x.id !== "string" || !/^[a-f0-9]{24}$/i.test(x.id) ||
+      (x.shop_id !== undefined && x.shop_id !== expectedShop) || !text(x.title)) return null;
+  if (!Array.isArray(x.variants) || !Array.isArray(x.images)) return null;
+  const variants = new Map<number, PrintifyVariant>();
+  for (const raw of x.variants) {
+    const v = obj(raw);
+    if (!v) continue;
+    const id = pos(v.id);
+    if (!id || !text(v.title) || variants.has(id)) continue;
+    variants.set(id, {
+      id, title: text(v.title), priceCents: int(v.price), costCents: int(v.cost),
+      enabled: v.is_enabled === true, available: bool(v.is_available), isDefault: v.is_default === true,
+    });
+  }
+  const images: PrintifyImage[] = [];
+  for (const raw of x.images) {
+    const i = obj(raw);
+    const src = safeMockupUrl(i?.src);
+    if (!i || !src || images.some((image) => image.src === src)) continue;
+    images.push({
+      src, variantIds: Array.isArray(i.variant_ids) ? i.variant_ids.filter((id): id is number => typeof id === "number" && variants.has(id)) : [],
+      isDefault: i.is_default === true, position: text(i.position, 50),
+    });
+  }
+  return { id: x.id, title: text(x.title), visible: bool(x.visible), locked: x.is_locked === true, variants: [...variants.values()], images };
+}
+
+function normalizeShops(input: unknown): PrintifyShop[] | null {
+  if (!Array.isArray(input) || input.length > MAX_SHOPS) return null;
+  const shops = new Map<number, PrintifyShop>();
+  for (const raw of input) {
+    const s = obj(raw);
+    const id = pos(s?.id);
+    if (!s || !id || !text(s.title) || shops.has(id)) return null;
+    shops.set(id, { id, title: text(s.title), channel: text(s.sales_channel, 50) });
+  }
+  return [...shops.values()];
+}
+class CatalogueError extends Error {
+  readonly status: "unauthorized" | "unavailable" | "incomplete";
+  constructor(status: "unauthorized" | "unavailable" | "incomplete") {
+    super("Printify catalogue unavailable");
+    this.status = status;
+  }
+}
+/** Request only fixed first-party API URLs. The credential never enters render data or error messages. */
+export async function readPrintifyCatalogue(bindings: PrintifyBindings, fetchImpl: typeof fetch = fetch): Promise<PrintifyCatalogue> {
+  const token = bindings.PRINTIFY_API_TOKEN?.trim();
+  if (!token) return { status: "unconfigured" };
+  const rawCurrency = bindings.PRINTIFY_PRICE_CURRENCY?.trim().toUpperCase();
+  const currency = rawCurrency && ["EUR", "USD", "GBP", "CZK", "PLN"].includes(rawCurrency) ? rawCurrency : null;
+  const deadline = AbortSignal.timeout(12_000);
+  async function get(path: string): Promise<unknown> {
+    const response = await fetchImpl(API + path, {
+      method: "GET",
+      headers: { Authorization: "Bearer " + token, Accept: "application/json", "User-Agent": "Psipedia.sk" },
+      redirect: "error", cache: "no-store", signal: deadline,
+    });
+    if (response.status === 401 || response.status === 403) throw new CatalogueError("unauthorized");
+    if (!response.ok) throw new CatalogueError("unavailable");
+    const contentType = response.headers.get("content-type");
+    if (!contentType?.includes("application/json")) throw new CatalogueError("unavailable");
+    return response.json();
+  }
+  try {
+    const shops = normalizeShops(await get("/shops.json"));
+    if (!shops) return { status: "incomplete" };
+    const configured = bindings.PRINTIFY_SHOP_ID?.trim();
+    const shop = configured ? shops.find((s) => String(s.id) === configured) : shops.length === 1 ? shops[0] : undefined;
+    if (!shop) return { status: "choose_shop", shops };
+    const products = new Map<string, PrintifyProduct>();
+    for (let page = 1; page <= MAX_PAGES; page++) {
+      const result = obj(await get(`/shops/${shop.id}/products.json?limit=${PAGE_LIMIT}&page=${page}`));
+      if (!result || !Array.isArray(result.data) || result.current_page !== page ||
+          !pos(result.last_page) || result.data.length > PAGE_LIMIT) return { status: "incomplete" };
+      for (const item of result.data) {
+        const product = normalizePrintifyProduct(item, shop.id);
+        if (!product || products.has(product.id)) return { status: "incomplete" };
+        products.set(product.id, product);
+      }
+      if (page >= Number(result.last_page)) return {
+        status: "connected", shop, products: [...products.values()], currency,
+      };
+      // Never follow a returned URL, which could send the merchant bearer token elsewhere.
+    }
+    return { status: "incomplete" };
+  } catch (e) {
+    // Don't return/log response bodies, raw URLs, headers, stack traces or the token.
+    return { status: e instanceof CatalogueError ? e.status : "unavailable" };
+  }
+}
+
