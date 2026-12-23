@@ -1,288 +1,522 @@
-import {chromium} from "playwright";
+import { chromium } from "playwright";
 import assert from "node:assert/strict";
-import {createServer} from "vite";
-import {resolve} from "node:path";
-import {mkdirSync} from "node:fs";
-import {applyShopShippingMutation,initialShopShippingSettings} from "../lib/private-shop-shipping.ts";
-const root=resolve(import.meta.dirname,"..");
-const evidence=resolve(root,".e2e-artifacts","private-shop");
-mkdirSync(evidence,{recursive:true});
-const server=await createServer({configFile:false,root,resolve:{alias:{"@":root,"next/link":resolve(root,"tests/fixtures/private-shop-ui/link.tsx")}},optimizeDeps:{entries:["tests/fixtures/private-shop-ui/index.html"],include:["react","react-dom/client","react/jsx-dev-runtime"]},server:{host:"127.0.0.1",port:5197,strictPort:true}});
+import { createServer } from "vite";
+import { resolve } from "node:path";
+import { mkdirSync } from "node:fs";
+import { applyShopTestMutation, emptyShopTestRecords } from "../lib/shop-private-test-records.ts";
+import {
+  applyShopShippingMutation,
+  initialShopShippingSettings,
+} from "../lib/private-shop-shipping.ts";
+const root = resolve(import.meta.dirname, "..");
+const evidence = resolve(root, ".e2e-artifacts", "private-shop");
+mkdirSync(evidence, { recursive: true });
+const server = await createServer({
+  configFile: false,
+  root,
+  resolve: {
+    alias: { "@": root, "next/link": resolve(root, "tests/fixtures/private-shop-ui/link.tsx") },
+  },
+  optimizeDeps: {
+    entries: ["tests/fixtures/private-shop-ui/index.html"],
+    include: ["react", "react-dom/client", "react/jsx-dev-runtime"],
+  },
+  server: { host: "127.0.0.1", port: 5197, strictPort: true },
+});
 await server.listen();
 let browser;
 try {
-  browser=await chromium.launch({headless:true,args:["--no-sandbox"]});
-  for(const width of [320,390,1440]) for(const configured of [false,true]) {
-    const page=await browser.newPage({viewport:{width,height:900}});
-    page.on("pageerror",error=>console.error(error.message));
+  browser = await chromium.launch({
+    headless: true,
+    executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH || undefined,
+    args: ["--no-sandbox"],
+  });
+  for (const width of [320, 390, 1440])
+    for (const configured of [false, true]) {
+      const page = await browser.newPage({ viewport: { width, height: 900 } });
+      page.on("pageerror", (error) => console.error(error.message));
+      try {
+        await page.goto(
+          "http://127.0.0.1:5197/tests/fixtures/private-shop-ui/index.html" +
+            (configured ? "?shipping" : ""),
+        );
+        await page.getByRole("button", { name: "Náhľad obchodu", exact: true }).waitFor();
+        assert.equal(
+          await page.getByRole("region", { name: "Správa e-shopu", exact: true }).count(),
+          0,
+        );
+        await page.getByRole("button", { name: "Správa e-shopu", exact: true }).click();
+        await page.getByRole("heading", { name: "Správa e-shopu", exact: true }).waitFor();
+        assert.equal(await page.getByRole("button", { name: "Tričká", exact: true }).count(), 0);
+        await page.getByRole("button", { name: "Náhľad obchodu", exact: true }).click();
+        if (configured && (width === 390 || width === 1440))
+          await page.screenshot({
+            path: resolve(evidence, `storefront-${width}.png`),
+            fullPage: true,
+          });
+        await page.getByRole("button", { name: "Tričká", exact: true }).click();
+        assert.equal(await page.locator("main article").count(), 1);
+        await page.getByRole("button", { name: "Zobraziť produkt Testovacie tričko" }).click();
+        const dialog = page.getByRole("dialog");
+        await dialog.waitFor();
+        assert.equal(await dialog.getByLabel("Farba", { exact: true }).inputValue(), "Black");
+        assert.equal(await dialog.getByLabel("Veľkosť", { exact: true }).inputValue(), "M");
+        await dialog.getByLabel("Farba", { exact: true }).selectOption("Forest Green");
+        assert.equal(await dialog.getByLabel("Veľkosť", { exact: true }).inputValue(), "L");
+        await dialog
+          .getByLabel("Veľkosť", { exact: true })
+          .locator('option[value="M"][disabled]')
+          .waitFor({ state: "attached" });
+        assert.equal(
+          await dialog
+            .getByLabel("Veľkosť", { exact: true })
+            .locator('option[value="M"]')
+            .evaluate((el) => el.disabled),
+          true,
+        );
+        assert.ok(
+          (await dialog.getByRole("img").first().getAttribute("src")).endsWith("green.svg"),
+        );
+        await dialog.getByLabel("Tvoje meno (voliteľné)").fill("Martin");
+        await dialog.getByLabel("Meno psa").fill("Neo");
+        await dialog.getByLabel("Počet kusov").fill("2");
+        const dimensions = await page.evaluate(() => ({
+          page: document.documentElement.scrollWidth - innerWidth,
+          dialog: (() => {
+            const d = document.querySelector("dialog");
+            return d.scrollWidth - d.clientWidth;
+          })(),
+        }));
+        assert.ok(dimensions.page <= 1 && dimensions.dialog <= 1, JSON.stringify(dimensions));
+        await dialog.getByRole("button", { name: "Do testovacieho košíka" }).click();
+        await dialog.getByRole("button", { name: /Upraviť položku/ }).click();
+        assert.equal(await dialog.getByLabel("Tvoje meno (voliteľné)").inputValue(), "Martin");
+        assert.equal(await dialog.getByLabel("Meno psa").inputValue(), "Neo");
+        assert.equal(await dialog.getByLabel("Variant", { exact: true }).inputValue(), "id:4");
+        await dialog.getByLabel("Meno psa").fill("Darcy");
+        await dialog.getByRole("button", { name: "Uložiť úpravu" }).click();
+        await dialog.getByRole("button", { name: /Zvýšiť počet/ }).click();
+        assert.match(await dialog.innerText(), /74,70/);
+        await dialog.getByRole("button", { name: "Pokračovať k pokladni" }).click();
+        await dialog.getByRole("heading", { name: "Pokladňa bez registrácie" }).waitFor();
+        await dialog.getByRole("button", { name: "Skontrolovať testovacie údaje" }).click();
+        await dialog.getByText("Zadaj meno a priezvisko.", { exact: true }).waitFor();
+        assert.equal(
+          await dialog
+            .getByLabel("Meno a priezvisko", { exact: true })
+            .getAttribute("aria-invalid"),
+          "true",
+        );
+        await dialog.getByRole("button", { name: "Vyplniť testovacie údaje" }).click();
+        await dialog.getByLabel("E-mail", { exact: true }).fill("nespravny");
+        await dialog.getByRole("button", { name: "Skontrolovať testovacie údaje" }).click();
+        await dialog.getByText("Zadaj platný e-mail.", { exact: true }).waitFor();
+        await dialog.getByLabel("E-mail", { exact: true }).fill("objednavka@example.invalid");
+        await dialog
+          .getByRole("checkbox", { name: "Fakturačná adresa je iná ako dodacia" })
+          .check();
+        await dialog
+          .getByRole("checkbox", { name: "Potvrdzujem, že používam iba fiktívne údaje." })
+          .check();
+        await dialog.getByRole("button", { name: "Skontrolovať testovacie údaje" }).click();
+        await dialog.getByText("Zadaj meno a priezvisko.", { exact: true }).waitFor();
+        await dialog.getByLabel("Fakturačné meno", { exact: true }).fill("Fakturačná Ukážka");
+        await dialog.getByLabel("Fakturačná ulica a číslo", { exact: true }).fill("Testovacia 2");
+        await dialog.getByLabel("Fakturačné mesto", { exact: true }).fill("Ukážka");
+        await dialog.getByLabel("Fakturačné PSČ", { exact: true }).fill("12345");
+        await dialog.getByLabel("Fakturačná krajina", { exact: true }).selectOption("CZ");
+        assert.ok(
+          (await page.evaluate(() => {
+            const d = document.querySelector("dialog");
+            return d.scrollWidth - d.clientWidth;
+          })) <= 1,
+        );
+        if (configured) {
+          await dialog.getByRole("button", { name: "Skontrolovať testovacie údaje" }).click();
+          await dialog.getByText("Vyber platný spôsob doručenia.", { exact: true }).waitFor();
+          assert.equal(await dialog.getByRole("radio").count(), 1);
+          const skRadio = dialog.getByRole("radio", { name: /Testovací kuriér SK/ });
+          await skRadio.check();
+          assert.match(await dialog.innerText(), /0,00/);
+          await dialog.getByLabel("Krajina doručenia", { exact: true }).selectOption("CZ");
+          assert.equal(await skRadio.count(), 0);
+          const czRadio = dialog.getByRole("radio", { name: /Testovací kuriér CZ/ });
+          assert.equal(await czRadio.isChecked(), false);
+          await czRadio.check();
+          assert.match(await dialog.innerText(), /81,60/);
+          await dialog.getByLabel("Krajina doručenia", { exact: true }).selectOption("SK");
+          assert.equal(await skRadio.isChecked(), false);
+          await skRadio.check();
+        } else {
+          assert.equal(await dialog.getByRole("radio").count(), 0);
+          assert.match(await dialog.innerText(), /Zatiaľ neznáme/);
+        }
+        await dialog.getByRole("button", { name: "Skontrolovať testovacie údaje" }).click();
+        await dialog.getByRole("heading", { name: "Kontrola testovacej objednávky" }).waitFor();
+        assert.match(await dialog.innerText(), /objednavka@example\.invalid/);
+        assert.match(await dialog.innerText(), /Fakturačná Ukážka/);
+        assert.match(await dialog.innerText(), /123 45 Ukážka, Česko/);
+        assert.match(
+          await dialog.innerText(),
+          configured ? /Doprava · Testovací kuriér SK/ : /Zatiaľ neznáme/,
+        );
+        await dialog.getByRole("button", { name: "Upraviť kontaktné a adresné údaje" }).click();
+        assert.equal(
+          await dialog.getByLabel("E-mail", { exact: true }).inputValue(),
+          "objednavka@example.invalid",
+        );
+        assert.equal(
+          await dialog.getByLabel("Fakturačné meno", { exact: true }).inputValue(),
+          "Fakturačná Ukážka",
+        );
+        if (configured)
+          assert.equal(
+            await dialog.getByRole("radio", { name: /Testovací kuriér SK/ }).isChecked(),
+            true,
+          );
+        await dialog
+          .getByRole("checkbox", { name: "Potvrdzujem, že používam iba fiktívne údaje." })
+          .check();
+        await dialog.getByRole("button", { name: "Skontrolovať testovacie údaje" }).click();
+        await dialog.getByRole("heading", { name: "Kontrola testovacej objednávky" }).waitFor();
+        assert.match(await dialog.innerText(), /Darcy/);
+        assert.match(await dialog.innerText(), /Martin/);
+        assert.match(await dialog.innerText(), /Forest Green \/ L/);
+        if (configured) {
+          await dialog.getByRole("button", { name: "Späť do košíka" }).click();
+          await dialog.getByRole("button", { name: /Znížiť počet/ }).click();
+          await dialog.getByRole("button", { name: "Pokračovať k pokladni" }).click();
+          assert.equal(
+            await dialog.getByRole("radio", { name: /Testovací kuriér SK/ }).isChecked(),
+            true,
+          );
+          assert.match(await dialog.innerText(), /54,70/);
+          await dialog
+            .getByRole("checkbox", { name: "Potvrdzujem, že používam iba fiktívne údaje." })
+            .check();
+          await dialog.getByRole("button", { name: "Skontrolovať testovacie údaje" }).click();
+          await dialog.getByRole("heading", { name: "Kontrola testovacej objednávky" }).waitFor();
+          assert.match(await dialog.innerText(), /54,70/);
+        }
+        await dialog.getByRole("button", { name: "Simulovať dokončenie · bez platby" }).click();
+        assert.match(await dialog.innerText(), /Simulácia dokončená/);
+        assert.doesNotMatch(
+          await dialog.innerText(),
+          /objednavka@example\.invalid|Fakturačná Ukážka/,
+        );
+        assert.ok(
+          (await page.evaluate(() => {
+            const d = document.querySelector("dialog");
+            return d.scrollWidth - d.clientWidth;
+          })) <= 1,
+        );
+        await dialog.getByRole("button", { name: "Prejsť na testovacie objednávky" }).click();
+        await page.getByRole("heading", { name: "Správa e-shopu", exact: true }).waitFor();
+        await page.getByText("Testovacie objednávky (1)", { exact: true }).click();
+        await page.getByText("Príprava podľa dodávateľa", { exact: true }).click();
+        const board = page
+          .locator("details")
+          .filter({ has: page.getByText("Testovacie objednávky (1)", { exact: true }) });
+        assert.match(await board.innerText(), /Forest Green \/ L/);
+        assert.match(await board.innerText(), /Martin & Darcy/);
+        assert.match(await board.innerText(), /Dodávateľ: neodoslané/);
+        if (configured && (width === 390 || width === 1440))
+          await board.screenshot({ path: resolve(evidence, `demo-order-${width}.png`) });
+        assert.doesNotMatch(
+          await board.innerText(),
+          /objednavka@example\.invalid|Fakturačná Ukážka/,
+        );
+        await board.getByRole("combobox", { name: /Zmeniť stav DEMO-/ }).selectOption("artwork");
+        await board
+          .getByRole("combobox", { name: "Stav objednávky", exact: true })
+          .selectOption("ready");
+        await board.getByText("Žiadna objednávka nezodpovedá filtru.", { exact: true }).waitFor();
+        await board
+          .getByRole("combobox", { name: "Stav objednávky", exact: true })
+          .selectOption("all");
+        assert.ok(
+          (await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)) <= 1,
+        );
+        await board.getByRole("button", { name: "Odstrániť test", exact: true }).click();
+        await board.getByRole("button", { name: "Potvrdiť odstránenie", exact: true }).click();
+        await page.getByText("Testovacie objednávky (0)", { exact: true }).waitFor();
+        await page.getByRole("button", { name: "Náhľad obchodu", exact: true }).click();
+        await page.getByRole("button", { name: "Košík 0", exact: true }).waitFor();
+        await page.getByRole("button", { name: "Zrušiť filtre", exact: true }).click();
+        assert.equal(await page.locator("main article").count(), 2);
+        await page.getByRole("button", { name: "Hrnčeky", exact: true }).click();
+        await page.getByRole("button", { name: "Zobraziť produkt Testovací hrnček" }).click();
+        assert.match(await dialog.innerText(), /Všeobecná fotografia produktu/);
+        assert.equal(await dialog.getByRole("group", { name: "Fotografie produktu" }).count(), 0);
+        console.log(
+          "PASS",
+          width,
+          configured ? "configured-shipping" : "unknown-shipping",
+          "gallery+variant+cart+guest-checkout+demo+no-overflow",
+        );
+      } catch (e) {
+        console.error(
+          "Shop fixture failed at width",
+          width,
+          await page
+            .locator("body")
+            .innerText()
+            .catch(() => "unavailable"),
+        );
+        throw e;
+      } finally {
+        await page.close();
+      }
+    }
+  for (const persistent of [false, true]) {
+    const page = await browser.newPage({ viewport: { width: 390, height: 900 } });
+    let records = emptyShopTestRecords();
     try {
-    await page.goto("http://127.0.0.1:5197/tests/fixtures/private-shop-ui/index.html"+(configured?"?shipping":""));
-    await page.getByRole("button",{name:"Náhľad obchodu",exact:true}).waitFor();
-    assert.equal(await page.getByRole("region",{name:"Správa e-shopu",exact:true}).count(),0);
-    await page.getByRole("button",{name:"Správa e-shopu",exact:true}).click();
-    await page.getByRole("heading",{name:"Správa e-shopu",exact:true}).waitFor();
-    assert.equal(await page.getByRole("button",{name:"Tričká",exact:true}).count(),0);
-    await page.getByRole("button",{name:"Náhľad obchodu",exact:true}).click();
-    if(configured&&(width===390||width===1440)) await page.screenshot({path:resolve(evidence,`storefront-${width}.png`),fullPage:true});
-    await page.getByRole("button",{name:"Tričká",exact:true}).click();
-    assert.equal(await page.locator("main article").count(),1);
-    await page.getByRole("button",{name:"Zobraziť produkt Testovacie tričko"}).click();
-    const dialog=page.getByRole("dialog");
-    await dialog.waitFor();
-    assert.equal(await dialog.getByLabel("Farba",{exact:true}).inputValue(),"Black");
-    assert.equal(await dialog.getByLabel("Veľkosť",{exact:true}).inputValue(),"M");
-    await dialog.getByLabel("Farba",{exact:true}).selectOption("Forest Green");
-    assert.equal(await dialog.getByLabel("Veľkosť",{exact:true}).inputValue(),"L");
-    await dialog.getByLabel("Veľkosť",{exact:true}).locator('option[value="M"][disabled]').waitFor({state:"attached"});
-    assert.equal(await dialog.getByLabel("Veľkosť",{exact:true}).locator('option[value="M"]').evaluate(el=>el.disabled),true);
-    assert.ok((await dialog.getByRole("img").first().getAttribute("src")).endsWith("green.svg"));
-    await dialog.getByLabel("Tvoje meno (voliteľné)").fill("Martin");
-    await dialog.getByLabel("Meno psa").fill("Neo");
-    await dialog.getByLabel("Počet kusov").fill("2");
-    const dimensions=await page.evaluate(()=>({page:document.documentElement.scrollWidth-innerWidth,dialog:(()=>{const d=document.querySelector("dialog");return d.scrollWidth-d.clientWidth})()}));
-    assert.ok(dimensions.page<=1&&dimensions.dialog<=1,JSON.stringify(dimensions));
-    await dialog.getByRole("button",{name:"Do testovacieho košíka"}).click();
-    await dialog.getByRole("button",{name:/Upraviť položku/}).click();
-    assert.equal(await dialog.getByLabel("Tvoje meno (voliteľné)").inputValue(),"Martin");
-    assert.equal(await dialog.getByLabel("Meno psa").inputValue(),"Neo");
-    assert.equal(await dialog.getByLabel("Variant",{exact:true}).inputValue(),"id:4");
-    await dialog.getByLabel("Meno psa").fill("Darcy");
-    await dialog.getByRole("button",{name:"Uložiť úpravu"}).click();
-    await dialog.getByRole("button",{name:/Zvýšiť počet/}).click();
-    assert.match(await dialog.innerText(),/74,70/);
-    await dialog.getByRole("button",{name:"Pokračovať k pokladni"}).click();
-    await dialog.getByRole("heading",{name:"Pokladňa bez registrácie"}).waitFor();
-    await dialog.getByRole("button",{name:"Skontrolovať testovacie údaje"}).click();
-    await dialog.getByText("Zadaj meno a priezvisko.",{exact:true}).waitFor();
-    assert.equal(await dialog.getByLabel("Meno a priezvisko",{exact:true}).getAttribute("aria-invalid"),"true");
-    await dialog.getByRole("button",{name:"Vyplniť testovacie údaje"}).click();
-    await dialog.getByLabel("E-mail",{exact:true}).fill("nespravny");
-    await dialog.getByRole("button",{name:"Skontrolovať testovacie údaje"}).click();
-    await dialog.getByText("Zadaj platný e-mail.",{exact:true}).waitFor();
-    await dialog.getByLabel("E-mail",{exact:true}).fill("objednavka@example.invalid");
-    await dialog.getByRole("checkbox",{name:"Fakturačná adresa je iná ako dodacia"}).check();
-    await dialog.getByRole("checkbox",{name:"Potvrdzujem, že používam iba fiktívne údaje."}).check();
-    await dialog.getByRole("button",{name:"Skontrolovať testovacie údaje"}).click();
-    await dialog.getByText("Zadaj meno a priezvisko.",{exact:true}).waitFor();
-    await dialog.getByLabel("Fakturačné meno",{exact:true}).fill("Fakturačná Ukážka");
-    await dialog.getByLabel("Fakturačná ulica a číslo",{exact:true}).fill("Testovacia 2");
-    await dialog.getByLabel("Fakturačné mesto",{exact:true}).fill("Ukážka");
-    await dialog.getByLabel("Fakturačné PSČ",{exact:true}).fill("12345");
-    await dialog.getByLabel("Fakturačná krajina",{exact:true}).selectOption("CZ");
-    assert.ok((await page.evaluate(()=>{const d=document.querySelector("dialog");return d.scrollWidth-d.clientWidth}))<=1);
-    if(configured){
-      await dialog.getByRole("button",{name:"Skontrolovať testovacie údaje"}).click();
-      await dialog.getByText("Vyber platný spôsob doručenia.",{exact:true}).waitFor();
-      assert.equal(await dialog.getByRole("radio").count(),1);
-      const skRadio=dialog.getByRole("radio",{name:/Testovací kuriér SK/});
-      await skRadio.check();
-      assert.match(await dialog.innerText(),/0,00/);
-      await dialog.getByLabel("Krajina doručenia",{exact:true}).selectOption("CZ");
-      assert.equal(await skRadio.count(),0);
-      const czRadio=dialog.getByRole("radio",{name:/Testovací kuriér CZ/});
-      assert.equal(await czRadio.isChecked(),false);
-      await czRadio.check();
-      assert.match(await dialog.innerText(),/81,60/);
-      await dialog.getByLabel("Krajina doručenia",{exact:true}).selectOption("SK");
-      assert.equal(await skRadio.isChecked(),false);
-      await skRadio.check();
-    }else{
-      assert.equal(await dialog.getByRole("radio").count(),0);
-      assert.match(await dialog.innerText(),/Zatiaľ neznáme/);
-    }
-    await dialog.getByRole("button",{name:"Skontrolovať testovacie údaje"}).click();
-    await dialog.getByRole("heading",{name:"Kontrola testovacej objednávky"}).waitFor();
-    assert.match(await dialog.innerText(),/objednavka@example\.invalid/);
-    assert.match(await dialog.innerText(),/Fakturačná Ukážka/);
-    assert.match(await dialog.innerText(),/123 45 Ukážka, Česko/);
-    assert.match(await dialog.innerText(),configured?/Doprava · Testovací kuriér SK/:/Zatiaľ neznáme/);
-    await dialog.getByRole("button",{name:"Upraviť kontaktné a adresné údaje"}).click();
-    assert.equal(await dialog.getByLabel("E-mail",{exact:true}).inputValue(),"objednavka@example.invalid");
-    assert.equal(await dialog.getByLabel("Fakturačné meno",{exact:true}).inputValue(),"Fakturačná Ukážka");
-    if(configured)assert.equal(await dialog.getByRole("radio",{name:/Testovací kuriér SK/}).isChecked(),true);
-    await dialog.getByRole("checkbox",{name:"Potvrdzujem, že používam iba fiktívne údaje."}).check();
-    await dialog.getByRole("button",{name:"Skontrolovať testovacie údaje"}).click();
-    await dialog.getByRole("heading",{name:"Kontrola testovacej objednávky"}).waitFor();
-    assert.match(await dialog.innerText(),/Darcy/);assert.match(await dialog.innerText(),/Martin/);assert.match(await dialog.innerText(),/Forest Green \/ L/);
-    if(configured){
-      await dialog.getByRole("button",{name:"Späť do košíka"}).click();
-      await dialog.getByRole("button",{name:/Znížiť počet/}).click();
-      await dialog.getByRole("button",{name:"Pokračovať k pokladni"}).click();
-      assert.equal(await dialog.getByRole("radio",{name:/Testovací kuriér SK/}).isChecked(),true);
-      assert.match(await dialog.innerText(),/54,70/);
-      await dialog.getByRole("checkbox",{name:"Potvrdzujem, že používam iba fiktívne údaje."}).check();
-      await dialog.getByRole("button",{name:"Skontrolovať testovacie údaje"}).click();
-      await dialog.getByRole("heading",{name:"Kontrola testovacej objednávky"}).waitFor();
-      assert.match(await dialog.innerText(),/54,70/);
-    }
-    await dialog.getByRole("button",{name:"Simulovať dokončenie · bez platby"}).click();
-    assert.match(await dialog.innerText(),/Simulácia dokončená/);
-    assert.doesNotMatch(await dialog.innerText(),/objednavka@example\.invalid|Fakturačná Ukážka/);
-    assert.ok((await page.evaluate(()=>{const d=document.querySelector("dialog");return d.scrollWidth-d.clientWidth}))<=1);
-    await dialog.getByRole("button",{name:"Prejsť na testovacie objednávky"}).click();
-    await page.getByRole("heading",{name:"Správa e-shopu",exact:true}).waitFor();
-    await page.getByText("Testovacie objednávky (1)",{exact:true}).click();
-    await page.getByText("Príprava podľa dodávateľa",{exact:true}).click();
-    const board=page.locator("details").filter({has:page.getByText("Testovacie objednávky (1)",{exact:true})});
-    assert.match(await board.innerText(),/Forest Green \/ L/);
-    assert.match(await board.innerText(),/Martin & Darcy/);
-    assert.match(await board.innerText(),/Dodávateľ: neodoslané/);
-    if(configured&&(width===390||width===1440)) await board.screenshot({path:resolve(evidence,`demo-order-${width}.png`)});
-    assert.doesNotMatch(await board.innerText(),/objednavka@example\.invalid|Fakturačná Ukážka/);
-    await board.getByRole("combobox",{name:/Zmeniť stav DEMO-/}).selectOption("artwork");
-    await board.getByRole("combobox",{name:"Stav objednávky",exact:true}).selectOption("ready");
-    await board.getByText("Žiadna objednávka nezodpovedá filtru.",{exact:true}).waitFor();
-    await board.getByRole("combobox",{name:"Stav objednávky",exact:true}).selectOption("all");
-    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth)<=1);
-    await board.getByRole("button",{name:"Odstrániť test",exact:true}).click();
-    await board.getByRole("button",{name:"Potvrdiť odstránenie",exact:true}).click();
-    await page.getByText("Testovacie objednávky (0)",{exact:true}).waitFor();
-    await page.getByRole("button",{name:"Náhľad obchodu",exact:true}).click();
-    await page.getByRole("button",{name:"Košík 0",exact:true}).waitFor();
-    await page.getByRole("button",{name:"Zrušiť filtre",exact:true}).click();
-    assert.equal(await page.locator("main article").count(),2);
-    await page.getByRole("button",{name:"Hrnčeky",exact:true}).click();
-    await page.getByRole("button",{name:"Zobraziť produkt Testovací hrnček"}).click();
-    assert.match(await dialog.innerText(),/Všeobecná fotografia produktu/);
-    assert.equal(await dialog.getByRole("group",{name:"Fotografie produktu"}).count(),0);
-    console.log("PASS",width,configured?"configured-shipping":"unknown-shipping","gallery+variant+cart+guest-checkout+demo+no-overflow");
-    } catch(e) {
-      console.error("Shop fixture failed at width",width,await page.locator("body").innerText().catch(()=>"unavailable"));
-      throw e;
-    } finally {await page.close();}
-  }
-  {
-    const page=await browser.newPage({viewport:{width:390,height:900}});
-    try{
-      await page.goto("http://127.0.0.1:5197/tests/fixtures/private-shop-ui/index.html?shipping");
-      await page.getByRole("button",{name:"Môj účet",exact:true}).click();
-      const dialog=page.getByRole("dialog");
-      await dialog.getByRole("button",{name:"Vytvoriť testovacie konto"}).click();
+      if (persistent)
+        await page.route("**/api/admin/eshop/test-records", async (route) => {
+          if (route.request().method() === "PUT") {
+            const body = route.request().postDataJSON();
+            assert.equal(body.revision, records.revision);
+            records = applyShopTestMutation(records, body.change);
+          }
+          await route.fulfill({ json: records });
+        });
+      await page.goto(
+        "http://127.0.0.1:5197/tests/fixtures/private-shop-ui/index.html?shipping" +
+          (persistent ? "&persistent" : ""),
+      );
+      await page.getByRole("button", { name: "Môj účet", exact: true }).click();
+      const dialog = page.getByRole("dialog");
+      await dialog.getByRole("button", { name: "Vytvoriť testovacie konto" }).click();
       await dialog.getByRole("alert").first().waitFor();
-      await dialog.getByRole("button",{name:"Vyplniť fiktívne údaje"}).click();
-      await dialog.getByRole("button",{name:"Vytvoriť testovacie konto"}).click();
-      await dialog.getByRole("heading",{name:"História objednávok (0)"}).waitFor();
+      await dialog.getByRole("button", { name: "Vyplniť fiktívne údaje" }).click();
+      await dialog.getByRole("button", { name: "Vytvoriť testovacie konto" }).click();
+      await dialog.getByRole("heading", { name: "História objednávok (0)" }).waitFor();
       await dialog.getByLabel("Testovacia krajina").selectOption("CZ");
-      await dialog.getByRole("button",{name:"Pokračovať v nakupovaní"}).click();
-      await page.getByRole("button",{name:"Zobraziť produkt Testovacie tričko"}).click();
+      await dialog.getByRole("button", { name: "Pokračovať v nakupovaní" }).click();
+      await page.getByRole("button", { name: "Zobraziť produkt Testovacie tričko" }).click();
       await dialog.getByLabel("Meno psa").fill("Ukážkový pes");
-      await dialog.getByRole("button",{name:"Do testovacieho košíka"}).click();
-      await dialog.getByRole("button",{name:"Pokračovať k pokladni"}).click();
-      assert.equal(await dialog.getByLabel("E-mail",{exact:true}).inputValue(),"zakaznik1@example.invalid");
-      assert.equal(await dialog.getByLabel("Krajina doručenia",{exact:true}).inputValue(),"CZ");
-      await dialog.getByRole("radio",{name:/Testovací kuriér CZ/}).check();
-      await dialog.getByRole("checkbox",{name:"Potvrdzujem, že používam iba fiktívne údaje."}).check();
-      await dialog.getByRole("button",{name:"Skontrolovať testovacie údaje"}).click();
-      await dialog.getByRole("button",{name:"Simulovať dokončenie · bez platby"}).click();
-      await dialog.getByRole("button",{name:"Ukončiť ukážku"}).click();
-      await page.getByRole("button",{name:/Môj účet/}).click();
-      await dialog.getByRole("heading",{name:"História objednávok (1)"}).waitFor();
-      assert.match(await dialog.innerText(),/Ukážkový pes/);
-      assert.match(await dialog.innerText(),/31,80/);
-      assert.ok(await page.evaluate(()=>document.querySelector("dialog").scrollWidth-document.querySelector("dialog").clientWidth)<=1);
-      await dialog.screenshot({path:resolve(evidence,"customer-history-390.png")});
-      await dialog.getByRole("button",{name:"Odhlásiť testovacie konto"}).click();
-      await dialog.getByRole("button",{name:"Registrácia",exact:true}).click();
-      await dialog.getByRole("button",{name:"Vyplniť fiktívne údaje"}).click();
-      await dialog.getByRole("button",{name:"Vytvoriť testovacie konto"}).click();
-      await dialog.getByRole("heading",{name:"História objednávok (0)"}).waitFor();
-      assert.doesNotMatch(await dialog.innerText(),/Ukážkový pes/);
-      await dialog.getByRole("button",{name:"Odhlásiť testovacie konto"}).click();
-      await dialog.getByRole("button",{name:/Testovací zákazník 1/}).click();
-      await dialog.getByRole("heading",{name:"História objednávok (1)"}).waitFor();
-      await dialog.getByRole("button",{name:"Pokračovať v nakupovaní"}).click();
+      await dialog.getByRole("button", { name: "Do testovacieho košíka" }).click();
+      await dialog.getByRole("button", { name: "Pokračovať k pokladni" }).click();
+      assert.equal(
+        await dialog.getByLabel("E-mail", { exact: true }).inputValue(),
+        "zakaznik1@example.invalid",
+      );
+      assert.equal(
+        await dialog.getByLabel("Krajina doručenia", { exact: true }).inputValue(),
+        "CZ",
+      );
+      await dialog.getByRole("radio", { name: /Testovací kuriér CZ/ }).check();
+      await dialog
+        .getByRole("checkbox", { name: "Potvrdzujem, že používam iba fiktívne údaje." })
+        .check();
+      await dialog.getByRole("button", { name: "Skontrolovať testovacie údaje" }).click();
+      await dialog.getByRole("button", { name: "Simulovať dokončenie · bez platby" }).click();
+      await dialog.getByRole("button", { name: "Ukončiť ukážku" }).click();
+      await page.getByRole("button", { name: /Môj účet/ }).click();
+      await dialog.getByRole("heading", { name: "História objednávok (1)" }).waitFor();
+      assert.match(await dialog.innerText(), /Ukážkový pes/);
+      assert.match(await dialog.innerText(), /31,80/);
+      assert.ok(
+        (await page.evaluate(
+          () =>
+            document.querySelector("dialog").scrollWidth -
+            document.querySelector("dialog").clientWidth,
+        )) <= 1,
+      );
+      await dialog.screenshot({ path: resolve(evidence, "customer-history-390.png") });
+      await dialog.getByRole("button", { name: "Odhlásiť testovacie konto" }).click();
+      await dialog.getByRole("button", { name: "Registrácia", exact: true }).click();
+      await dialog.getByRole("button", { name: "Vyplniť fiktívne údaje" }).click();
+      await dialog.getByRole("button", { name: "Vytvoriť testovacie konto" }).click();
+      await dialog.getByRole("heading", { name: "História objednávok (0)" }).waitFor();
+      assert.doesNotMatch(await dialog.innerText(), /Ukážkový pes/);
+      await dialog.getByRole("button", { name: "Odhlásiť testovacie konto" }).click();
+      await dialog.getByRole("button", { name: /Testovací zákazník 1/ }).click();
+      await dialog.getByRole("heading", { name: "História objednávok (1)" }).waitFor();
+      await dialog.getByRole("button", { name: "Pokračovať v nakupovaní" }).click();
       await page.reload();
-      await page.getByRole("button",{name:"Môj účet",exact:true}).click();
-      await dialog.getByRole("heading",{name:"Vytvor si skúšobné konto"}).waitFor();
-      console.log("PASS customer account, test address, own order history and reload privacy");
-    }finally{await page.close();}
+      await page.getByRole("button", { name: "Môj účet", exact: true }).click();
+      await dialog.getByRole("heading", { name: "Vytvor si skúšobné konto" }).waitFor();
+      if (persistent) {
+        assert.equal(records.orders.length, 1);
+        assert.equal(records.customers.length, 2);
+        // No real checkout data sent or stored; account selection is reset on reload.
+        assert.doesNotMatch(
+          JSON.stringify(records.orders),
+          /example.invalid|Ukážková ulica|000 000 000/,
+        );
+        await dialog.getByRole("button", { name: "Prihlásenie", exact: true }).click();
+        await dialog.getByRole("button", { name: /Testovací zákazník 1/ }).click();
+        await dialog.getByRole("heading", { name: "História objednávok (1)" }).waitFor();
+        await dialog.screenshot({ path: resolve(evidence, "persistent-customer-history-390.png") });
+        await dialog.getByRole("button", { name: "Pokračovať v nakupovaní" }).click();
+        await page.getByRole("button", { name: /Správa e-shopu/ }).click();
+        await page.getByRole("button", { name: "Vymazať všetky testovacie údaje" }).click();
+        await page.getByRole("button", { name: "Potvrdiť vymazanie všetkých testov" }).click();
+        await page.getByText("Testovacie objednávky (0)", { exact: true }).waitFor();
+        assert.equal(records.orders.length, 0);
+        assert.equal(records.customers.length, 0);
+      }
+      console.log(
+        "PASS customer account, test address, own order history and reload privacy",
+        persistent ? "with persisted API fixture" : "in memory",
+      );
+    } finally {
+      await page.close();
+    }
   }
   {
-    const page=await browser.newPage({viewport:{width:390,height:900},acceptDownloads:true});
-    try{
-      await page.goto("http://127.0.0.1:5197/tests/fixtures/private-shop-ui/index.html");
-      await page.getByRole("button",{name:"Správa e-shopu",exact:true}).click();
-      await page.getByText("Personalizácia · editor náhľadu potlače",{exact:true}).click();
-      await page.getByLabel("Čistý podklad (PNG alebo JPG)",{exact:true}).setInputFiles({name:"test-clean-art.png",mimeType:"image/png",buffer:Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAQAAAAEACAYAAABccqhmAAABFUlEQVR4nO3BMQEAAADCoPVP7WsIoAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAeAMBPAABPO1TCQAAAABJRU5ErkJggg==","base64")});
-      await page.getByText("Podklad: test-clean-art.png",{exact:true}).waitFor();
-      await page.getByLabel("Skúšobné meno psa",{exact:true}).fill("Darcy");
-      const editor=page.getByRole("region",{name:"Živý náhľad personalizácie",exact:true}).filter({visible:true});
-      await editor.getByRole("img",{name:"Náhľad textu Martin & Darcy",exact:true}).waitFor();
-      const download=page.waitForEvent("download");
-      await editor.getByRole("button",{name:"Stiahnuť pracovný PNG náhľad",exact:true}).click();
-      assert.equal((await download).suggestedFilename(),"psipedia-pracovny-nahlad-potlace.png");
-      await page.getByRole("button",{name:"Náhľad obchodu",exact:true}).click();
-      await page.getByRole("button",{name:"Zobraziť produkt Testovacie tričko"}).click();
-      const dialog=page.getByRole("dialog");
-      await dialog.getByLabel("Tvoje meno (voliteľné)").fill("Martin");
-      await dialog.getByLabel("Meno psa").fill("Neo");
-      await dialog.getByRole("img",{name:"Náhľad textu Martin & Neo",exact:true}).waitFor();
-      assert.match(await dialog.innerText(),/Pracovný náhľad potlače/);
-      assert.match(await dialog.innerText(),/256 × 256 px/);
-      assert.ok(await page.evaluate(()=>document.querySelector("dialog").scrollWidth-document.querySelector("dialog").clientWidth)<=1);
-      await dialog.screenshot({path:resolve(evidence,"personalization-proof-390.png")});
-      console.log("PASS live artwork proof, output and customer view");
-    }finally{await page.close();}
-  }
-  for(const width of [390,1440]){
-    const page=await browser.newPage({viewport:{width,height:900},acceptDownloads:true});
-    try{
-      await page.goto("http://127.0.0.1:5197/tests/fixtures/private-shop-ui/index.html");
-      await page.getByRole("button",{name:"Správa e-shopu",exact:true}).click();
-      await page.getByText("Príprava spustenia · obchodné a právne dokumenty",{exact:true}).click();
-      await page.getByLabel("Obchodné meno predajcu",{exact:true}).fill("Fiktívny testovací predajca");
-      const draft=page.getByLabel("Obchodné podmienky – náhľad návrhu",{exact:true});
-      assert.match(await draft.inputValue(),/Fiktívny testovací predajca/);
-      assert.match(await draft.inputValue(),/NEZVEREJŇOVAŤ/);
-      await page.getByRole("button",{name:"Reklamácie a odstúpenie",exact:true}).click();
-      assert.match(await page.getByLabel("Reklamácie a odstúpenie – náhľad návrhu").inputValue(),/online funkcia na odstúpenie/);
-      await page.getByRole("checkbox",{name:/Predajca a účtovanie/}).check();
-      await page.getByText("1 / 10",{exact:true}).waitFor();
-      const download=page.waitForEvent("download");
-      await page.getByRole("button",{name:"Stiahnuť všetky pracovné návrhy (.txt)"}).click();
-      assert.equal((await download).suggestedFilename(),"psipedia-eshop-pracovne-navrhy.txt");
-      assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth)<=1);
-      await page.screenshot({path:resolve(evidence,`launch-checklist-${width}.png`),fullPage:true});
-      await page.getByRole("button",{name:"Náhľad obchodu",exact:true}).click();
-      assert.equal(await page.getByText("Príprava spustenia · obchodné a právne dokumenty",{exact:true}).isVisible(),false);
-      console.log("PASS private legal drafts, checklist, export",width);
-    }finally{await page.close();}
-  }
-  for(const width of [320,1440]){
-    const page=await browser.newPage({viewport:{width,height:900}});
-    let persisted=initialShopShippingSettings();
-    await page.route("**/api/admin/eshop/shipping-settings",async route=>{
-      const request=route.request();
-      if(request.method()==="PUT"){
-        try{
-          persisted=applyShopShippingMutation(persisted,request.postDataJSON(),()=>"test-courier");
-          await route.fulfill({status:200,json:persisted});
-        }catch(e){await route.fulfill({status:400,json:{error:e.message}});}
-      }else if(request.method()==="GET")await route.fulfill({status:200,json:persisted});
-      else await route.fulfill({status:405,json:{error:"Not allowed"}});
+    const page = await browser.newPage({
+      viewport: { width: 390, height: 900 },
+      acceptDownloads: true,
     });
     try {
-      await page.goto("http://127.0.0.1:5197/tests/fixtures/private-shop-ui/index.html?shipping-editor");
-      await page.getByRole("button",{name:"Pridať spôsob",exact:true}).click();
-      const entry=page.getByRole("group",{name:"Spôsob dopravy 1"});
-      await page.getByRole("button",{name:"Uložiť ceny dopravy",exact:true}).click();
-      await page.getByRole("alert").waitFor();
-      await entry.getByRole("textbox",{name:"Názov",exact:true}).fill("Test kuriér");
-      await entry.getByLabel("Cena dopravy (€)",{exact:true}).fill("4,90");
-      await entry.getByLabel("Doprava zdarma od (€)",{exact:true}).fill("70");
-      await entry.getByRole("checkbox",{name:"Povoliť zákazníkom"}).check();
-      await page.getByRole("button",{name:"Uložiť ceny dopravy",exact:true}).click();
-      await page.getByRole("status").waitFor();
-      assert.equal(persisted.methods[0].priceCents,490);assert.equal(persisted.methods[0].freeFromCents,7000);
-      assert.equal(persisted.methods[0].enabled,true);
-      assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth)<=1);
-      await entry.getByRole("checkbox",{name:"Povoliť zákazníkom"}).uncheck();
-      await page.getByRole("button",{name:"Uložiť ceny dopravy",exact:true}).click();
-      await page.getByRole("status").waitFor();
-      assert.equal(persisted.methods[0].enabled,false);
-      assert.equal(persisted.revision,2);
-      console.log("PASS",width,"shipping-admin-editor+persist+disable");
-    }catch(error){console.error("Shipping editor failed at width",width,await page.locator("body").innerText());throw error;}
-    finally{await page.close();}
+      await page.goto("http://127.0.0.1:5197/tests/fixtures/private-shop-ui/index.html");
+      await page.getByRole("button", { name: "Správa e-shopu", exact: true }).click();
+      await page.getByText("Personalizácia · editor náhľadu potlače", { exact: true }).click();
+      await page
+        .getByLabel("Čistý podklad (PNG alebo JPG)", { exact: true })
+        .setInputFiles({
+          name: "test-clean-art.png",
+          mimeType: "image/png",
+          buffer: Buffer.from(
+            "iVBORw0KGgoAAAANSUhEUgAAAQAAAAEACAYAAABccqhmAAABFUlEQVR4nO3BMQEAAADCoPVP7WsIoAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAeAMBPAABPO1TCQAAAABJRU5ErkJggg==",
+            "base64",
+          ),
+        });
+      await page.getByText("Podklad: test-clean-art.png", { exact: true }).waitFor();
+      await page.getByLabel("Skúšobné meno psa", { exact: true }).fill("Darcy");
+      const editor = page
+        .getByRole("region", { name: "Živý náhľad personalizácie", exact: true })
+        .filter({ visible: true });
+      await editor.getByRole("img", { name: "Náhľad textu Martin & Darcy", exact: true }).waitFor();
+      const download = page.waitForEvent("download");
+      await editor
+        .getByRole("button", { name: "Stiahnuť pracovný PNG náhľad", exact: true })
+        .click();
+      assert.equal((await download).suggestedFilename(), "psipedia-pracovny-nahlad-potlace.png");
+      await page.getByRole("button", { name: "Náhľad obchodu", exact: true }).click();
+      await page.getByRole("button", { name: "Zobraziť produkt Testovacie tričko" }).click();
+      const dialog = page.getByRole("dialog");
+      await dialog.getByLabel("Tvoje meno (voliteľné)").fill("Martin");
+      await dialog.getByLabel("Meno psa").fill("Neo");
+      await dialog.getByRole("img", { name: "Náhľad textu Martin & Neo", exact: true }).waitFor();
+      assert.match(await dialog.innerText(), /Pracovný náhľad potlače/);
+      assert.match(await dialog.innerText(), /256 × 256 px/);
+      assert.ok(
+        (await page.evaluate(
+          () =>
+            document.querySelector("dialog").scrollWidth -
+            document.querySelector("dialog").clientWidth,
+        )) <= 1,
+      );
+      await dialog.screenshot({ path: resolve(evidence, "personalization-proof-390.png") });
+      console.log("PASS live artwork proof, output and customer view");
+    } finally {
+      await page.close();
+    }
   }
-} finally {if(browser)await browser.close();await server.close();}
+  for (const width of [390, 1440]) {
+    const page = await browser.newPage({ viewport: { width, height: 900 }, acceptDownloads: true });
+    try {
+      await page.goto("http://127.0.0.1:5197/tests/fixtures/private-shop-ui/index.html");
+      await page.getByRole("button", { name: "Správa e-shopu", exact: true }).click();
+      await page
+        .getByText("Príprava spustenia · obchodné a právne dokumenty", { exact: true })
+        .click();
+      await page
+        .getByLabel("Obchodné meno predajcu", { exact: true })
+        .fill("Fiktívny testovací predajca");
+      const draft = page.getByLabel("Obchodné podmienky – náhľad návrhu", { exact: true });
+      assert.match(await draft.inputValue(), /Fiktívny testovací predajca/);
+      assert.match(await draft.inputValue(), /NEZVEREJŇOVAŤ/);
+      await page.getByRole("button", { name: "Reklamácie a odstúpenie", exact: true }).click();
+      assert.match(
+        await page.getByLabel("Reklamácie a odstúpenie – náhľad návrhu").inputValue(),
+        /online funkcia na odstúpenie/,
+      );
+      await page.getByRole("checkbox", { name: /Predajca a účtovanie/ }).check();
+      await page.getByText("1 / 10", { exact: true }).waitFor();
+      const download = page.waitForEvent("download");
+      await page.getByRole("button", { name: "Stiahnuť všetky pracovné návrhy (.txt)" }).click();
+      assert.equal((await download).suggestedFilename(), "psipedia-eshop-pracovne-navrhy.txt");
+      assert.ok(
+        (await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)) <= 1,
+      );
+      await page.screenshot({
+        path: resolve(evidence, `launch-checklist-${width}.png`),
+        fullPage: true,
+      });
+      await page.getByRole("button", { name: "Náhľad obchodu", exact: true }).click();
+      assert.equal(
+        await page
+          .getByText("Príprava spustenia · obchodné a právne dokumenty", { exact: true })
+          .isVisible(),
+        false,
+      );
+      console.log("PASS private legal drafts, checklist, export", width);
+    } finally {
+      await page.close();
+    }
+  }
+  for (const width of [320, 1440]) {
+    const page = await browser.newPage({ viewport: { width, height: 900 } });
+    let persisted = initialShopShippingSettings();
+    await page.route("**/api/admin/eshop/shipping-settings", async (route) => {
+      const request = route.request();
+      if (request.method() === "PUT") {
+        try {
+          persisted = applyShopShippingMutation(
+            persisted,
+            request.postDataJSON(),
+            () => "test-courier",
+          );
+          await route.fulfill({ status: 200, json: persisted });
+        } catch (e) {
+          await route.fulfill({ status: 400, json: { error: e.message } });
+        }
+      } else if (request.method() === "GET") await route.fulfill({ status: 200, json: persisted });
+      else await route.fulfill({ status: 405, json: { error: "Not allowed" } });
+    });
+    try {
+      await page.goto(
+        "http://127.0.0.1:5197/tests/fixtures/private-shop-ui/index.html?shipping-editor",
+      );
+      await page.getByRole("button", { name: "Pridať spôsob", exact: true }).click();
+      const entry = page.getByRole("group", { name: "Spôsob dopravy 1" });
+      await page.getByRole("button", { name: "Uložiť ceny dopravy", exact: true }).click();
+      await page.getByRole("alert").waitFor();
+      await entry.getByRole("textbox", { name: "Názov", exact: true }).fill("Test kuriér");
+      await entry.getByLabel("Cena dopravy (€)", { exact: true }).fill("4,90");
+      await entry.getByLabel("Doprava zdarma od (€)", { exact: true }).fill("70");
+      await entry.getByRole("checkbox", { name: "Povoliť zákazníkom" }).check();
+      await page.getByRole("button", { name: "Uložiť ceny dopravy", exact: true }).click();
+      await page.getByRole("status").waitFor();
+      assert.equal(persisted.methods[0].priceCents, 490);
+      assert.equal(persisted.methods[0].freeFromCents, 7000);
+      assert.equal(persisted.methods[0].enabled, true);
+      assert.ok(
+        (await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)) <= 1,
+      );
+      await entry.getByRole("checkbox", { name: "Povoliť zákazníkom" }).uncheck();
+      await page.getByRole("button", { name: "Uložiť ceny dopravy", exact: true }).click();
+      await page.getByRole("status").waitFor();
+      assert.equal(persisted.methods[0].enabled, false);
+      assert.equal(persisted.revision, 2);
+      console.log("PASS", width, "shipping-admin-editor+persist+disable");
+    } catch (error) {
+      console.error(
+        "Shipping editor failed at width",
+        width,
+        await page.locator("body").innerText(),
+      );
+      throw error;
+    } finally {
+      await page.close();
+    }
+  }
+} finally {
+  if (browser) await browser.close();
+  await server.close();
+}

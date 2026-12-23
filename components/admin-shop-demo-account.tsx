@@ -17,7 +17,10 @@ type Props = {
   customers: readonly DemoCustomer[];
   customer: DemoCustomer | null;
   orders: readonly DemoOrder[];
-  onCreate: (input: DemoCustomerInput) => boolean;
+  onCreate: (input: DemoCustomerInput) => boolean | Promise<boolean>;
+  persistent?: boolean;
+  disabled?: boolean;
+  storageError?: string;
   onSelect: (id: string | null) => void;
   onAddress: (country: CheckoutCountry | null) => void;
   onContinue: () => void;
@@ -34,6 +37,9 @@ export function AdminShopDemoAccount({
   onSelect,
   onAddress,
   onContinue,
+  persistent = false,
+  disabled = false,
+  storageError = "",
 }: Props) {
   const [mode, setMode] = useState<"register" | "login">("register");
   const [error, setError] = useState("");
@@ -45,7 +51,7 @@ export function AdminShopDemoAccount({
     setError: fieldError,
     formState: { errors },
   } = useForm<DemoCustomerInput>({ defaultValues: { name: "", email: "" } });
-  function create(values: DemoCustomerInput) {
+  async function create(values: DemoCustomerInput) {
     setError("");
     clearErrors();
     const result = demoCustomerSchema.safeParse(values);
@@ -56,7 +62,7 @@ export function AdminShopDemoAccount({
       }
       return;
     }
-    if (!onCreate(result.data)) {
+    if (!(await onCreate(result.data))) {
       setError(
         "Toto testovacie konto už existuje alebo je dosiahnutý limit. Vyber existujúce konto.",
       );
@@ -69,8 +75,12 @@ export function AdminShopDemoAccount({
     <section className={styles.account} aria-label="Skúšobný zákaznícky účet">
       <p className={styles.notice}>
         <strong>DEMO · Súkromný test.</strong> Používaj iba vymyslené údaje. Nevytvárame skutočný
-        účet, heslo ani overovací e-mail; všetko zmizne po obnovení stránky.
+        účet, heslo ani overovací e-mail.{" "}
+        {persistent
+          ? "Skúšobné kontá a história zostanú uložené v súkromnom Admine; prepínanie nie je skutočné prihlásenie."
+          : "Všetko zmizne po obnovení stránky."}
       </p>
+      {storageError && <p role="alert">{storageError}</p>}
       {!customer ? (
         <>
           <div className={styles.switch} aria-label="Účet">
@@ -140,7 +150,7 @@ export function AdminShopDemoAccount({
               <button
                 type="submit"
                 className={styles.primary}
-                disabled={customers.length >= MAX_DEMO_CUSTOMERS}
+                disabled={disabled || customers.length >= MAX_DEMO_CUSTOMERS}
               >
                 Vytvoriť testovacie konto
               </button>
@@ -165,7 +175,12 @@ export function AdminShopDemoAccount({
               )}
             </div>
           )}
-          <button type="button" className={styles.secondary} onClick={onContinue}>
+          <button
+            type="button"
+            className={styles.secondary}
+            disabled={disabled}
+            onClick={onContinue}
+          >
             Pokračovať bez registrácie
           </button>
         </>
@@ -196,6 +211,7 @@ export function AdminShopDemoAccount({
             <label>
               Testovacia krajina
               <select
+                disabled={disabled}
                 value={customer.addressCountry ?? ""}
                 onChange={(event) =>
                   onAddress(
@@ -258,7 +274,7 @@ export function AdminShopDemoAccount({
               </ul>
             )}
           </section>
-          <button type="button" className={styles.primary} onClick={onContinue}>
+          <button type="button" className={styles.primary} disabled={disabled} onClick={onContinue}>
             Pokračovať v nakupovaní
           </button>
         </>

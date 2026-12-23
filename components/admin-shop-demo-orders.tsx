@@ -14,6 +14,8 @@ import styles from "./admin-shop-demo-orders.module.css";
 
 type Props = {
   orders: readonly DemoOrder[];
+  persistent?: boolean;
+  disabled?: boolean;
   onStatus: (id: string, state: DemoOrderState) => void;
   onRemove: (id: string) => void;
 };
@@ -24,7 +26,13 @@ const dateFormatter = new Intl.DateTimeFormat("sk-SK", {
 });
 const price = (cents: number | null) => (cents === null ? "Neznáma" : formatPreviewPrice(cents));
 
-export function AdminShopDemoOrders({ orders, onStatus, onRemove }: Props) {
+export function AdminShopDemoOrders({
+  orders,
+  onStatus,
+  onRemove,
+  persistent = false,
+  disabled = false,
+}: Props) {
   const [filter, setFilter] = useState<DemoOrderState | "all">("all");
   const [search, setSearch] = useState("");
   const [confirmId, setConfirmId] = useState<string | null>(null);
@@ -42,8 +50,11 @@ export function AdminShopDemoOrders({ orders, onStatus, onRemove }: Props) {
     <details className={styles.panel}>
       <summary>Testovacie objednávky ({orders.length})</summary>
       <p className={styles.notice}>
-        DEMO · Objednávky sú iba v pamäti tejto stránky. Obnovením zmiznú. Neobsahujú adresu, e-mail
-        ani telefón. Nič sa neplatí ani neposiela dodávateľom.
+        DEMO ·{" "}
+        {persistent
+          ? "Testovacie objednávky zostanú uložené aj po obnovení stránky. Používaj iba vymyslené mená."
+          : "Objednávky sú iba v pamäti tejto stránky. Obnovením zmiznú."}{" "}
+        Neobsahujú adresu, e-mail ani telefón. Nič sa neplatí ani neposiela dodávateľom.
       </p>
       <div className={styles.metrics}>
         <div>
@@ -159,6 +170,7 @@ export function AdminShopDemoOrders({ orders, onStatus, onRemove }: Props) {
               <label>
                 Zmeniť stav
                 <select
+                  disabled={disabled}
                   aria-label={`Zmeniť stav ${order.id}`}
                   value={order.state}
                   onChange={(event) => onStatus(order.id, event.target.value as DemoOrderState)}
@@ -174,6 +186,7 @@ export function AdminShopDemoOrders({ orders, onStatus, onRemove }: Props) {
                 <>
                   <button
                     type="button"
+                    disabled={disabled}
                     className={styles.remove}
                     onClick={() => {
                       onRemove(order.id);
@@ -187,7 +200,7 @@ export function AdminShopDemoOrders({ orders, onStatus, onRemove }: Props) {
                   </button>
                 </>
               ) : (
-                <button type="button" onClick={() => setConfirmId(order.id)}>
+                <button type="button" disabled={disabled} onClick={() => setConfirmId(order.id)}>
                   Odstrániť test
                 </button>
               )}

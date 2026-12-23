@@ -1,19 +1,93 @@
-import {createRoot} from "react-dom/client";
-import {useState} from "react";
-import {AdminShopShippingSettings} from "../../../components/admin-shop-shipping-settings";
-import {AdminShopLaunchChecklist} from "../../../components/admin-shop-launch-checklist";
-import {AdminRealShopPreview} from "../../../components/admin-real-shop-preview";
-import type {ShopPreviewProduct} from "../../../lib/shop-supplier-preview";
-import type {ShopShippingSettings} from "../../../lib/private-shop-shipping";
-const settings:ShopShippingSettings={revision:1,methods:[
-  {id:"sk-courier",country:"SK",title:"Testovací kuriér SK",priceCents:490,freeFromCents:7000,enabled:true,position:1},
-  {id:"sk-disabled",country:"SK",title:"Zakázaná doprava",priceCents:100,freeFromCents:null,enabled:false,position:2},
-  {id:"cz-delivery",country:"CZ",title:"Testovací kuriér CZ",priceCents:690,freeFromCents:null,enabled:true,position:1},
-]};
-const base:ShopPreviewProduct={id:"test-shirt",title:"Testovacie tričko",description:"Vlastný popis produktu.",supplier:"Printify",category:"Tričká",priceCents:2490,image:"/tests/fixtures/private-shop-ui/black.svg",live:true,variants:[{id:"1",label:"Black / M",available:true},{id:"2",label:"Black / L",available:true},{id:"3",label:"Forest Green / M",available:false},{id:"4",label:"Forest Green / L",available:true}],gallery:[{url:"/tests/fixtures/private-shop-ui/black.svg",variantIds:["1","2"],label:"Predná strana"},{url:"/tests/fixtures/private-shop-ui/green.svg",variantIds:["4"],label:"Predná strana"}]};
-const mug:ShopPreviewProduct={...base,id:"test-mug",title:"Testovací hrnček",category:"Hrnčeky",priceCents:1490,image:"/tests/fixtures/private-shop-ui/black.svg",variants:[{id:"5",label:"11oz",available:true}],gallery:[{url:"/tests/fixtures/private-shop-ui/black.svg",variantIds:[]}]};
-function ShippingEditorFixture(){
-  const [shipping,setShipping]=useState<ShopShippingSettings>({revision:0,methods:[]});
-  return <AdminShopShippingSettings settings={shipping} onChange={setShipping}/>;
+import { createRoot } from "react-dom/client";
+import { useState } from "react";
+import { AdminShopShippingSettings } from "../../../components/admin-shop-shipping-settings";
+import { AdminShopLaunchChecklist } from "../../../components/admin-shop-launch-checklist";
+import { AdminRealShopPreview } from "../../../components/admin-real-shop-preview";
+import type { ShopPreviewProduct } from "../../../lib/shop-supplier-preview";
+import type { ShopShippingSettings } from "../../../lib/private-shop-shipping";
+const settings: ShopShippingSettings = {
+  revision: 1,
+  methods: [
+    {
+      id: "sk-courier",
+      country: "SK",
+      title: "Testovací kuriér SK",
+      priceCents: 490,
+      freeFromCents: 7000,
+      enabled: true,
+      position: 1,
+    },
+    {
+      id: "sk-disabled",
+      country: "SK",
+      title: "Zakázaná doprava",
+      priceCents: 100,
+      freeFromCents: null,
+      enabled: false,
+      position: 2,
+    },
+    {
+      id: "cz-delivery",
+      country: "CZ",
+      title: "Testovací kuriér CZ",
+      priceCents: 690,
+      freeFromCents: null,
+      enabled: true,
+      position: 1,
+    },
+  ],
+};
+const base: ShopPreviewProduct = {
+  id: "test-shirt",
+  title: "Testovacie tričko",
+  description: "Vlastný popis produktu.",
+  supplier: "Printify",
+  category: "Tričká",
+  priceCents: 2490,
+  image: "/tests/fixtures/private-shop-ui/black.svg",
+  live: true,
+  variants: [
+    { id: "1", label: "Black / M", available: true },
+    { id: "2", label: "Black / L", available: true },
+    { id: "3", label: "Forest Green / M", available: false },
+    { id: "4", label: "Forest Green / L", available: true },
+  ],
+  gallery: [
+    {
+      url: "/tests/fixtures/private-shop-ui/black.svg",
+      variantIds: ["1", "2"],
+      label: "Predná strana",
+    },
+    { url: "/tests/fixtures/private-shop-ui/green.svg", variantIds: ["4"], label: "Predná strana" },
+  ],
+};
+const mug: ShopPreviewProduct = {
+  ...base,
+  id: "test-mug",
+  title: "Testovací hrnček",
+  category: "Hrnčeky",
+  priceCents: 1490,
+  image: "/tests/fixtures/private-shop-ui/black.svg",
+  variants: [{ id: "5", label: "11oz", available: true }],
+  gallery: [{ url: "/tests/fixtures/private-shop-ui/black.svg", variantIds: [] }],
+};
+function ShippingEditorFixture() {
+  const [shipping, setShipping] = useState<ShopShippingSettings>({ revision: 0, methods: [] });
+  return <AdminShopShippingSettings settings={shipping} onChange={setShipping} />;
 }
-createRoot(document.querySelector("#root")!).render(new URLSearchParams(location.search).has("shipping-editor")?<ShippingEditorFixture/>:<AdminRealShopPreview adminTools={<AdminShopLaunchChecklist/>} shippingSettings={new URLSearchParams(location.search).has("shipping")?settings:undefined} products={[base,mug]} categoryList={[{name:"Tričká",description:"Výber tričiek"},{name:"Hrnčeky",description:"Výber hrnčekov"}]}/>);
+createRoot(document.querySelector("#root")!).render(
+  new URLSearchParams(location.search).has("shipping-editor") ? (
+    <ShippingEditorFixture />
+  ) : (
+    <AdminRealShopPreview
+      persistTestRecords={new URLSearchParams(location.search).has("persistent")}
+      adminTools={<AdminShopLaunchChecklist />}
+      shippingSettings={new URLSearchParams(location.search).has("shipping") ? settings : undefined}
+      products={[base, mug]}
+      categoryList={[
+        { name: "Tričká", description: "Výber tričiek" },
+        { name: "Hrnčeky", description: "Výber hrnčekov" },
+      ]}
+    />
+  ),
+);
