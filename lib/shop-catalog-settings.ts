@@ -1,0 +1,108 @@
+import type { ShopPreviewProduct } from "./shop-supplier-preview.ts";
+
+export type ShopCategory = { id: string; name: string; description: string; position: number };
+export type ShopProductEdit = {
+  key: string; title: string; description: string; categoryId: string | null;
+  priceCents: number | null; variantIds: string[] | null; sizeGuide: string; hidden: boolean;
+};
+export type ShopCatalogSettings = { revision: number; categories: ShopCategory[]; edits: ShopProductEdit[] };
+
+export function initialShopCatalog(): ShopCatalogSettings {
+  return { revision: 0, categories: [
+    { id: "tricka", name: "Tričká", description: "Personalizované tričká pre psíčkarov.", position: 10 },
+    { id: "hrnceky", name: "Hrnčeky", description: "Darčeky na rannú kávu či čaj.", position: 20 },
+    { id: "mikiny", name: "Mikiny", description: "Pohodlné oblečenie s vlastným motívom.", position: 30 },
+    { id: "tasky", name: "Tašky", description: "Praktické osobné tašky a darčeky.", position: 40 },
+  ], edits: [] };
+}
+
+const object = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
+const clean = (v: unknown, limit: number, mandatory = false): string => {
+  if (typeof v !== "string" || v.length > limit || (mandatory && !v.trim())) throw Error("Skontroluj dĺžku a povinné polia.");
+  return v.trim();
+};
+export function productKey(product: Pick<ShopPreviewProduct,"supplier"|"id">) {
+  return product.supplier + ":" + product.id;
+}
+type Variant = ShopPreviewProduct["variants"][number] & { id?: string };
+export function editableVariants(product: ShopPreviewProduct): (Variant & { id: string })[] {
+  return product.variants.filter((v): v is Variant & { id: string } =>
+    typeof (v as Variant).id === "string" && !!(v as Variant).id && v.available !== false);
+}
+export function sortedShopCategories(settings: ShopCatalogSettings) {
+  return [...settings.categories].sort((a,b) => a.position-b.position || a.name.localeCompare(b.name,"sk"));
+}
+function defaultCategory(product: ShopPreviewProduct, categories: ShopCategory[]): string | null {
+  const title = product.title.toLowerCase();
+  const candidate = /mikin|hoodie|sweatshirt/.test(title) ? "mikiny"
+    : /trič|t-shirt|tee|shirt/.test(title) ? "tricka"
+    : /hrnček|mug|cup/.test(title) ? "hrnceky"
+    : /tašk|tote|bag/.test(title) ? "tasky" : null;
+  return categories.some(x=>x.id===candidate) ? candidate : null;
+}
+export function shopProductEdit(settings: ShopCatalogSettings, product: ShopPreviewProduct): ShopProductEdit {
+  return settings.edits.find(x=>x.key===productKey(product)) ?? {
+    key: productKey(product), title: product.title, description: product.description,
+    categoryId: defaultCategory(product,settings.categories),
+    priceCents: product.priceCents, variantIds: null, sizeGuide: "", hidden: false,
+  };
+}
+export function applyShopCatalog(settings: ShopCatalogSettings, products: ShopPreviewProduct[]) {
+  return products.flatMap(product => {
+    const edit = shopProductEdit(settings,product);
+    if (edit.hidden) return [];
+    const category = settings.categories.find(x=>x.id===edit.categoryId)?.name ?? "Nezaradené";
+    const ids = edit.variantIds;
+    const variants=ids === null ? product.variants : product.variants.filter(v => {
+      const id=(v as Variant).id;
+      return id !== undefined && ids.includes(id) && v.available !== false;
+    });
+    return [{...product,title:edit.title,description:edit.description,category,priceCents:edit.priceCents,variants,sizeGuide:edit.sizeGuide}];
+  });
+}
+export function applyShopCatalogMutation(
+  settings: ShopCatalogSettings,
+  payload: unknown,
+  products: ShopPreviewProduct[],
+  newId: () => string = () => crypto.randomUUID(),
+): ShopCatalogSettings {
+  if (!object(payload) || payload.revision !== settings.revision || !object(payload.value))
+    throw Error("Katalóg sa medzičasom zmenil. Obnov stránku a skús znova.");
+  const x = payload.value;
+  if (payload.kind === "category") {
+    const id = x.id === null ? newId() : clean(x.id,64,true);
+    if (x.id !== null && !settings.categories.some(c=>c.id===id)) throw Error("Kategória neexistuje.");
+    if (x.id === null && settings.categories.length >= 100) throw Error("Najviac 100 kategórií.");
+    const name=clean(x.name,100,true), description=clean(x.description,1000);
+    if (name.toLocaleLowerCase("sk")==="nezaradené" || name.toLocaleLowerCase("sk")==="všetky")
+      throw Error("Tento názov je vyhradený.");
+    if (settings.categories.some(c=>c.id!==id && c.name.toLocaleLowerCase("sk") === name.toLocaleLowerCase("sk"))) throw Error("Kategória s týmto názvom už existuje.");
+    if (typeof x.position!=="number"||!Number.isInteger(x.position)||x.position<0||x.position>99999) throw Error("Neplatné poradie.");
+    return {...settings,revision:settings.revision+1,categories:[
+      ...settings.categories.filter(c=>c.id!==id),{id,name,description,position:x.position}
+    ]};
+  }
+  if (payload.kind === "product") {
+    const key=clean(x.key,100,true), product=products.find(p=>productKey(p)===key);
+    if (!product) throw Error("Produkt sa nepodarilo overiť u dodávateľa. Obnov katalóg.");
+    if (settings.edits.length>=1000&&!settings.edits.some(e=>e.key===key)) throw Error("Najviac 1 000 upravených produktov.");
+    const categoryId=x.categoryId===null?null:clean(x.categoryId,64,true);
+    if (categoryId!==null&&!settings.categories.some(c=>c.id===categoryId)) throw Error("Kategória neexistuje.");
+    const priceCents=x.priceCents===null?null:x.priceCents;
+    if(priceCents!==null&&(typeof priceCents!=="number"||!Number.isSafeInteger(priceCents)||priceCents<1||priceCents>1000000))
+      throw Error("Zadaj predajnú cenu v EUR od 0,01 do 10 000.");
+    let variantIds: string[] | null = null;
+    if(x.variantIds!==null) {
+      if(!Array.isArray(x.variantIds)||x.variantIds.length>500||!x.variantIds.every(v=>typeof v==="string"))
+        throw Error("Neplatné varianty.");
+      const allowed=new Set(editableVariants(product).map(v=>v.id));
+      if(x.variantIds.some(v=>!allowed.has(v))) throw Error("Vybraný variant nie je dostupný v aktuálnom katalógu dodávateľa.");
+      variantIds=[...new Set(x.variantIds as string[])];
+    }
+    if(typeof x.hidden!=="boolean") throw Error("Neplatná viditeľnosť.");
+    const edit: ShopProductEdit = {key,title:clean(x.title,200,true),description:clean(x.description,5000),
+      categoryId,priceCents,variantIds,sizeGuide:clean(x.sizeGuide,2000),hidden:x.hidden};
+    return {...settings,revision:settings.revision+1,edits:[...settings.edits.filter(e=>e.key!==key),edit]};
+  }
+  throw Error("Neznáma úprava katalógu.");
+}
