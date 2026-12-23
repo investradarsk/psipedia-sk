@@ -197,6 +197,33 @@ try {
       console.log("PASS customer account, test address, own order history and reload privacy");
     }finally{await page.close();}
   }
+  {
+    const page=await browser.newPage({viewport:{width:390,height:900},acceptDownloads:true});
+    try{
+      await page.goto("http://127.0.0.1:5197/tests/fixtures/private-shop-ui/index.html");
+      await page.getByRole("button",{name:"Správa e-shopu",exact:true}).click();
+      await page.getByText("Personalizácia · editor náhľadu potlače",{exact:true}).click();
+      await page.getByLabel("Čistý podklad (PNG alebo JPG)",{exact:true}).setInputFiles({name:"test-clean-art.png",mimeType:"image/png",buffer:Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAQAAAAEACAYAAABccqhmAAABFUlEQVR4nO3BMQEAAADCoPVP7WsIoAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAeAMBPAABPO1TCQAAAABJRU5ErkJggg==","base64")});
+      await page.getByText("Podklad: test-clean-art.png",{exact:true}).waitFor();
+      await page.getByLabel("Skúšobné meno psa",{exact:true}).fill("Darcy");
+      const editor=page.getByRole("region",{name:"Živý náhľad personalizácie",exact:true}).filter({visible:true});
+      await editor.getByRole("img",{name:"Náhľad textu Martin & Darcy",exact:true}).waitFor();
+      const download=page.waitForEvent("download");
+      await editor.getByRole("button",{name:"Stiahnuť pracovný PNG náhľad",exact:true}).click();
+      assert.equal((await download).suggestedFilename(),"psipedia-pracovny-nahlad-potlace.png");
+      await page.getByRole("button",{name:"Náhľad obchodu",exact:true}).click();
+      await page.getByRole("button",{name:"Zobraziť produkt Testovacie tričko"}).click();
+      const dialog=page.getByRole("dialog");
+      await dialog.getByLabel("Tvoje meno (voliteľné)").fill("Martin");
+      await dialog.getByLabel("Meno psa").fill("Neo");
+      await dialog.getByRole("img",{name:"Náhľad textu Martin & Neo",exact:true}).waitFor();
+      assert.match(await dialog.innerText(),/Pracovný náhľad potlače/);
+      assert.match(await dialog.innerText(),/256 × 256 px/);
+      assert.ok(await page.evaluate(()=>document.querySelector("dialog").scrollWidth-document.querySelector("dialog").clientWidth)<=1);
+      await dialog.screenshot({path:resolve(evidence,"personalization-proof-390.png")});
+      console.log("PASS live artwork proof, output and customer view");
+    }finally{await page.close();}
+  }
   for(const width of [390,1440]){
     const page=await browser.newPage({viewport:{width,height:900},acceptDownloads:true});
     try{
