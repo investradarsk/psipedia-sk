@@ -1,6 +1,7 @@
 import {createRoot} from "react-dom/client";
 import {useState} from "react";
 import {AdminShopShippingSettings} from "../../../components/admin-shop-shipping-settings";
+import {AdminShopLaunchChecklist} from "../../../components/admin-shop-launch-checklist";
 import {AdminRealShopPreview} from "../../../components/admin-real-shop-preview";
 import type {ShopPreviewProduct} from "../../../lib/shop-supplier-preview";
 import type {ShopShippingSettings} from "../../../lib/private-shop-shipping";
@@ -15,4 +16,4 @@ function ShippingEditorFixture(){
   const [shipping,setShipping]=useState<ShopShippingSettings>({revision:0,methods:[]});
   return <AdminShopShippingSettings settings={shipping} onChange={setShipping}/>;
 }
-createRoot(document.querySelector("#root")!).render(new URLSearchParams(location.search).has("shipping-editor")?<ShippingEditorFixture/>:<AdminRealShopPreview shippingSettings={new URLSearchParams(location.search).has("shipping")?settings:undefined} products={[base,mug]} categoryList={[{name:"Tričká",description:"Výber tričiek"},{name:"Hrnčeky",description:"Výber hrnčekov"}]}/>);
+createRoot(document.querySelector("#root")!).render(new URLSearchParams(location.search).has("shipping-editor")?<ShippingEditorFixture/>:<AdminRealShopPreview adminTools={<AdminShopLaunchChecklist/>} shippingSettings={new URLSearchParams(location.search).has("shipping")?settings:undefined} products={[base,mug]} categoryList={[{name:"Tričká",description:"Výber tričiek"},{name:"Hrnčeky",description:"Výber hrnčekov"}]}/>);

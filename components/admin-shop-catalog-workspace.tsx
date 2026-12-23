@@ -2,6 +2,7 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import {useQuery,useQueryClient} from "@tanstack/react-query";
 import {parseShopShippingSettings} from "@/lib/private-shop-shipping";
+import {AdminShopLaunchChecklist} from "./admin-shop-launch-checklist";
 import {AdminShopShippingSettings} from "./admin-shop-shipping-settings";
 import type { ShopPreviewProduct } from "@/lib/shop-supplier-preview";
 import {
@@ -121,6 +122,7 @@ export function AdminShopCatalogWorkspace({products,supplierTools}:{products:Sho
       <summary>Predajná doprava · ceny v EUR</summary>
       {usableShipping?<AdminShopShippingSettings settings={usableShipping} onChange={(updated)=>queryClient.setQueryData(shippingKey,updated)}/>:shippingQuery.isError?<p role="alert" className={styles.error}>Ceny dopravy sa nepodarilo načítať. <button type="button" onClick={()=>void shippingQuery.refetch()}>Skúsiť znova</button></p>:<p role="status">Načítavam sadzby dopravy…</p>}
     </details>
+    <AdminShopLaunchChecklist/>
     {supplierTools}
   </>;
   return <AdminRealShopPreview products={applyShopCatalog(settings,products)} categoryList={categories} shippingSettings={usableShipping} adminTools={adminTools}/>;
