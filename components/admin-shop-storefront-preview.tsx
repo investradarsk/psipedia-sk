@@ -11,7 +11,7 @@ import {
   sumPreviewCart,
   type Product,
 } from "@/lib/shop-preview-catalog";
-import styles from "./shop-storefront-preview.module.css";
+import styles from "./admin-shop-storefront-preview.module.css";
 
 type Customization = {
   owner: string;

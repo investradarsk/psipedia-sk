@@ -26,7 +26,7 @@ test("only authenticated preview, no duplicated editor API or live checkout", ()
   );
   assert.ok(!existsSync("app/eshop/page.tsx"));
   assert.ok(!existsSync("app/api/admin/eshop/route.ts"));
-  const source = readFileSync("components/shop-storefront-preview.tsx", "utf8");
+  const source = readFileSync("components/admin-shop-storefront-preview.tsx", "utf8");
   assert.doesNotMatch(source, /fetch\(|https?:\/\/.*api/);
   assert.equal(findActiveAdminNavigationItem("/admin/eshop").href, "/admin/eshop");
 });
