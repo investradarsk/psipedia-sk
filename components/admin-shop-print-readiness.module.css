@@ -1,0 +1,41 @@
+.panel {
+  padding: 16px;
+  color: #174d3a;
+}
+.tableWrap {
+  overflow-x: auto;
+  margin-top: 12px;
+}
+.table {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 14px;
+}
+.table th,
+.table td {
+  border-bottom: 1px solid #d8e2d2;
+  padding: 6px 8px;
+  text-align: left;
+  vertical-align: top;
+}
+.table tr[data-ready="no"] {
+  background: #fff6e0;
+}
+.table input,
+.table select {
+  max-width: 160px;
+  padding: 4px 6px;
+  border: 1px solid #b9c9ae;
+  border-radius: 6px;
+  font: inherit;
+}
+.muted {
+  color: #5a6b5f;
+}
+.ready {
+  color: #174d3a;
+  font-weight: 700;
+}
+.blocked {
+  color: #8a5a00;
+}

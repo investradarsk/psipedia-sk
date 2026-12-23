@@ -111,3 +111,9 @@ Používame už zavedené open-source balíčky React Hook Form a Zod pre valid�
 
 - Trasa `/obchod/pokladna` za rovnakým gate `PSIPEDIA_PUBLIC_SHOP=1` (predvolene 404, noindex): súhrn košíka, kupón, formulár dodacích údajov SK/CZ s validáciou a výber dopravy zo sadzieb nastavených v Admine.
 - Platba nie je aktívna, objednávka sa nevytvára a údaje sa nikam neodosielajú ani neukladajú; formulár len skontroluje vyplnenie. Ostrý checkout až po rozhodnutí o predajcovi, živnosti a Stripe.
+
+## Tlačové podklady a párovanie SKU
+
+- Admin panel „Tlačové podklady a párovanie SKU“ eviduje pre každý povolený variant Printify a Printful tlačový súbor (názov, rozmery v px, umiestnenie), stav súboru (chýba/návrh/pripravený/overený) a SKU dodávateľa. Evidencia je zatiaľ len v prehliadači správcu (localStorage), bez serverového úložiska a bez nahrávania k dodávateľom.
+- Kontrola pripravenosti na spustenie: variant je pripravený, keď je súbor overený, dlhšia strana má aspoň 1 500 px, umiestnenie je vyplnené a SKU je v rámci dodávateľa spárované práve raz. Panel hlási chýbajúce súbory/SKU, duplicitné SKU, nízke rozlíšenie a súhrnné percento pripravenosti.
+- Pred ostrým predajom treba evidenciu presunúť do schváleného serverového úložiska a overiť skutočné tlačové plochy, kvalitu a finálne súbory u dodávateľov; panel sám nič neobjednáva ani nezverejňuje.

@@ -3,6 +3,7 @@ import { AdminShopCatalogWorkspace } from "@/components/admin-shop-catalog-works
 import { AdminShopShipping } from "@/components/admin-shop-shipping";
 import { AdminPrintifyCatalog } from "@/components/admin-printify-catalog";
 import { AdminShopMargins } from "@/components/admin-shop-margins";
+import { AdminShopPrintReadiness } from "@/components/admin-shop-print-readiness";
 import { readPrivateSupplierProducts } from "@/lib/private-supplier-products";
 export const dynamic = "force-dynamic";
 export default async function AdminShopPage() {
@@ -24,6 +25,10 @@ export default async function AdminShopPage() {
     <details>
       <summary style={{ padding: 16, cursor: "pointer", background: "#edf3e9", color: "#174d3a", fontWeight: 700 }}>Marže a cenotvorba (interné)</summary>
       <AdminShopMargins catalogue={catalogue} reference={reference} />
+    </details>
+    <details>
+      <summary style={{ padding: 16, cursor: "pointer", background: "#edf3e9", color: "#174d3a", fontWeight: 700 }}>Tlačové podklady a párovanie SKU (interné)</summary>
+      <AdminShopPrintReadiness catalogue={catalogue} printful={printful} />
     </details>
     <details>
       <summary style={{ padding: 16, cursor: "pointer", background: "#edf3e9", color: "#174d3a", fontWeight: 700 }}>Interné údaje dodávateľa Printify (náklady, varianty a dostupnosť)</summary>
