@@ -2,6 +2,7 @@ import { requireAdminPageUser } from "@/lib/admin-auth";
 import { AdminShopCatalogWorkspace } from "@/components/admin-shop-catalog-workspace";
 import { AdminShopShipping } from "@/components/admin-shop-shipping";
 import { AdminPrintifyCatalog } from "@/components/admin-printify-catalog";
+import { AdminShopMargins } from "@/components/admin-shop-margins";
 import { readPrivateSupplierProducts } from "@/lib/private-supplier-products";
 export const dynamic = "force-dynamic";
 export default async function AdminShopPage() {
@@ -20,6 +21,10 @@ export default async function AdminShopPage() {
       {storeStatus!=="unconfigured"&&<p>{printful.store.status==="connected"?`Predajný kanál: ${printful.store.products.length} produktov`:"Predajný kanál: údaje nedostupné alebo neúplné"}</p>}
       {((printful.templates.status==="connected"&&printful.templates.variantsIncomplete)||(printful.store.status==="connected"&&printful.store.variantsIncomplete))&&<p>Niektoré varianty ešte nemajú overený popis alebo dostupnosť.</p>}
     </aside>
+    <details>
+      <summary style={{ padding: 16, cursor: "pointer", background: "#edf3e9", color: "#174d3a", fontWeight: 700 }}>Marže a cenotvorba (interné)</summary>
+      <AdminShopMargins catalogue={catalogue} reference={reference} />
+    </details>
     <details>
       <summary style={{ padding: 16, cursor: "pointer", background: "#edf3e9", color: "#174d3a", fontWeight: 700 }}>Interné údaje dodávateľa Printify (náklady, varianty a dostupnosť)</summary>
       <AdminPrintifyCatalog catalogue={catalogue} reference={reference} />

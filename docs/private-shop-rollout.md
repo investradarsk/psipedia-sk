@@ -95,3 +95,14 @@ Používame už zavedené open-source balíčky React Hook Form a Zod pre valid�
 - Za rovnakým gate `PSIPEDIA_PUBLIC_SHOP=1` (predvolene 404, noindex) pribudol verejný košík `/obchod/kosik`: pridanie z detailu produktu, výber variantu Printify/Printful, množstvo, odstránenie, nepovinné meno na personalizáciu a medzisúčet v EUR.
 - Košík žije len v prehliadači návštevníka (localStorage), nič sa neodosiela na server, dodávateľom ani platobnej bráne. Pri otvorení sa zosúladí s aktuálnym katalógom — nedostupné produkty/varianty vypadnú a ceny sa obnovia z katalógu.
 - Checkout, platby a reálne objednávky ostávajú vypnuté, kým majiteľ nedokončí e-shop a nerozhodne o predaji, živnosti a Stripe.
+
+## Marže a cenotvorba (interný admin náhľad)
+
+- Panel „Marže a cenotvorba“ v `/admin/eshop` počíta pre každý povolený Printify variant: predajná cena − výrobná cena − voliteľne odhad dopravy na Slovensko (prvý kus, načítaný na kliknutie cez existujúce admin API). Výsledok v mene obchodu s orientačným prepočtom na EUR podľa ECB, marža v € aj % z predajnej ceny.
+- Upozornenie: záporná marža, nízka marža pod 15 %, neznáma pri chýbajúcej cene/náklade (nikdy sa nedosadzuje nula). Panel je len na čítanie, nemení verejné ani dodávateľské ceny; Printful zatiaľ nemá v feede ceny variantov, marže sa počítajú len z Printify.
+
+## Návrh prvých produktov (po povolení write scope, zatiaľ nevytvárať)
+
+1. Printify: tričko „Ja, pes a pivo“, „Môj osobný tréner“ a „Jazvečík“ (existujúce originálne motívy), varianty S–XXL, predajná cena nastaviť tak, aby marža po výrobe a doprave SK bola aspoň 30 %.
+2. Printful: hrnček „Môj parťák“ a plátená taška „Všetko pre psa“ ako sync produkty (nepublikované), overiť mockupy, varianty a výrobné ceny.
+3. Postup: Martin povolí write scope tokenov (pozri stav v hidden_files), vytvorí sa vždy najprv jeden testovací návrh u dodávateľa, skontrolujú sa mockupy/ceny/marže v admine a až potom ďalšie produkty. Žiadne reálne objednávky ani publikovanie do predajného kanála.

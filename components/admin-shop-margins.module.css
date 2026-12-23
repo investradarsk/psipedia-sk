@@ -1,0 +1,54 @@
+.panel {
+  padding: 16px;
+  color: #174d3a;
+}
+.button {
+  padding: 8px 14px;
+  border: 1px solid #174d3a;
+  border-radius: 8px;
+  background: #174d3a;
+  color: #fff;
+  font-weight: 700;
+  cursor: pointer;
+}
+.button:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+.tableWrap {
+  overflow-x: auto;
+  margin-top: 12px;
+}
+.table {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 14px;
+}
+.table th,
+.table td {
+  border-bottom: 1px solid #d8e2d2;
+  padding: 6px 8px;
+  text-align: left;
+  white-space: nowrap;
+}
+.table tr[data-status="negative"] {
+  background: #fdecec;
+}
+.table tr[data-status="low"] {
+  background: #fff6e0;
+}
+.badge {
+  font-weight: 700;
+}
+.badge[data-status="negative"] {
+  color: #a11;
+}
+.badge[data-status="low"] {
+  color: #8a5a00;
+}
+.badge[data-status="ok"] {
+  color: #174d3a;
+}
+.badge[data-status="unknown"] {
+  color: #666;
+}
