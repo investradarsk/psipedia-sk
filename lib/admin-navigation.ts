@@ -54,6 +54,7 @@ export const adminNavigationGroups: readonly AdminNavigationGroup[] = [
     { label: "Komponenty a šablóny", href: "/admin/komponenty" },
     { label: "Navigácia", href: "/admin/navigacia" },
     { label: "Monetizácia", href: "/admin/monetizacia" },
+    { label: "E-shop – náhľad", href: "/admin/eshop" },
     { label: "Právne", href: "/admin/pravne" },
   ] },
 ] as const;
