@@ -1,4 +1,5 @@
 import { test } from "node:test";
+import { buildSupplierShopPreview } from "../lib/shop-supplier-preview.ts";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { readPrintifyCatalogue, normalizePrintifyProduct } from "../lib/printify-catalog.ts";
@@ -112,4 +113,18 @@ test("ECB reference read is authenticated Admin-only and only confirmed USD gets
   assert.match(page,/catalogue.status === "connected" && catalogue.currency === "USD" \? await readEcbUsdRate\(\) : null/);
   const component=readFileSync("components/admin-printify-catalog.tsx","utf8");
   assert.match(component,/Nie je to fakturovaná suma ani konečná cena objednávky/);
+});
+
+test("real storefront uses verified supplier photos, not synthetic product fixtures", async()=>{
+ const base={...product,images:[]};const live=await readPrintifyCatalogue({PRINTIFY_API_TOKEN:"secret"},async url=>url.endsWith("/shops.json")?json([shop]):json({current_page:1,last_page:1,data:[base]}));
+ const mock="https://images.printify.com/mockup/"+product.id+"/123/456/mug.jpg?s=320";
+ const pf="https://files.cdn.printful.com/upload/product-templates/ab/abcdefabcdefabcdefabcdefabcdefab_t";
+ const raw=JSON.stringify({printify:[{id:product.id,image:mock,category:"Domov",priceCents:1490}],printful:[{id:"123",title:"Taška",image:pf,variants:["Black"],priceCents:2290,category:"Doplnky"}]});
+ const all=buildSupplierShopPreview(live,raw);assert.equal(all.length,2);assert.equal(all[0].image,mock);assert.equal(all[0].priceCents,1490);assert.equal(all[0].title,"Mug");assert.equal(all[0].variants[0].available,false);assert.equal(all[1].image,pf);assert.equal(all[1].live,false);
+ assert.equal(buildSupplierShopPreview({status:"unavailable"},raw).length,1);
+ assert.equal(buildSupplierShopPreview(live,"INVALID")[0].priceCents,null);
+ const invalid=JSON.stringify({printify:[{id:product.id,image:"https://evil.example/x",priceCents:-12}],printful:[{id:"123",title:"Bogus",image:"https://evil.example/x"}]});
+ const safe=buildSupplierShopPreview(live,invalid);assert.equal(safe.length,1);assert.equal(safe[0].image,null);assert.equal(safe[0].priceCents,null);
+ const page=readFileSync("app/admin/eshop/page.tsx","utf8");assert.match(page,/<AdminRealShopPreview products=\{products\}/);assert.doesNotMatch(page,/<ShopStorefrontPreview/);
+ const source=readFileSync("components/admin-real-shop-preview.tsx","utf8");assert.doesNotMatch(source,/Mockup|BEER_PRINT_PREVIEW|fetch\(/);assert.match(source,/Testovací košík/);
 });
