@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { formatPreviewPrice } from "@/lib/shop-preview-catalog";
 import { AddToPublicCart, PublicCartLink } from "@/components/public-shop-cart";
+import { PublicFavoriteButton } from "@/components/public-shop-favorites";
 import { PublicShopFooter } from "@/components/public-shop-footer";
 import { readPublicShopProduct } from "@/lib/shop-public-server";
 import styles from "../obchod.module.css";
@@ -45,6 +46,9 @@ export default async function PublicShopProductPage({
         <strong>{formatPreviewPrice(product.priceCents)}</strong>
       </p>
       <AddToPublicCart product={product} />
+      <p>
+        <PublicFavoriteButton slug={product.slug} title={product.title} />
+      </p>
       {product.sizeGuide && (
         <>
           <h2>Veľkostná tabuľka</h2>

@@ -123,3 +123,10 @@ Používame už zavedené open-source balíčky React Hook Form a Zod pre valid�
 - Trasy `/obchod/doprava-a-platba`, `/obchod/vratenie-tovaru`, `/obchod/caste-otazky` a `/obchod/kontakt` za rovnakým gate `PSIPEDIA_PUBLIC_SHOP=1` (predvolene 404, noindex, title + meta description pripravené na spustenie).
 - Obsah vychádza z pracovných právnych návrhov v Admine, ale je písaný pre zákazníka a jasne označený ako príprava pred spustením. Nevymýšľa údaje predajcu, ceny dopravy ani platobné metódy; záväzné obchodné podmienky a kontakty sa zverejnia až pri spustení predaja po právnej kontrole.
 - Pätička obchodu s odkazmi na informačné stránky je na katalógu, detaile produktu, košíku, pokladni aj samotných informačných stránkach.
+
+## Zákaznícke konto vo verejnom obchode (príprava, za gate)
+
+- Trasa `/obchod/konto` za gate `PSIPEDIA_PUBLIC_SHOP=1` (predvolene 404, noindex): prihlásenie a registrácia len ako návrh formulárov — odoslanie ukáže upozornenie, že konto zatiaľ nie je aktívne, a nič sa neodosiela ani neukladá. Žiadne heslá sa nespracúvajú.
+- História objednávok je prázdny stav; skutočné objednávky a vlastníctvo účtu sa navrhnú samostatne pred predajom (samostatná zákaznícka identita, overenie e-mailu, ochrana CSRF, mazanie údajov).
+- Obľúbené produkty: srdiečko v katalógu aj detaile ukladá slugy len do localStorage prehliadača; konto ich vykreslí z aktuálneho katalógu, nedostupné produkty vypadnú.
+- Uložené adresy len ako návrh: formulár s validáciou SK/CZ, návrh zostáva v prehliadači a nikam sa neodosiela.
