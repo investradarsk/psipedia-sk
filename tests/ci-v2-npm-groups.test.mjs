@@ -37,6 +37,8 @@ const addedPrintifyEntries = [
   "node --experimental-strip-types --test|tests/shop-private-checkout.test.mjs",
   "node --experimental-strip-types --test|tests/printify-shipping.test.mjs",
   "node --experimental-strip-types --test|tests/shop-shipping-admin.test.mjs",
+  "node --experimental-strip-types --test|tests/shop-private-shipping.test.mjs",
+  "node --experimental-strip-types --experimental-loader ./tests/cloudflare-loader.mjs --test|tests/shop-private-shipping-store.test.mjs",
   "node --experimental-strip-types --experimental-loader ./tests/cloudflare-loader.mjs --test|tests/shop-catalog-settings.test.mjs",
 ];
 

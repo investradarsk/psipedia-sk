@@ -1,5 +1,8 @@
 "use client";
 import { useEffect, useState, type FormEvent } from "react";
+import {useQuery,useQueryClient} from "@tanstack/react-query";
+import {parseShopShippingSettings} from "@/lib/private-shop-shipping";
+import {AdminShopShippingSettings} from "./admin-shop-shipping-settings";
 import type { ShopPreviewProduct } from "@/lib/shop-supplier-preview";
 import {
   applyShopCatalog, editableVariants, productKey, shopProductEdit, sortedShopCategories,
@@ -9,6 +12,12 @@ import { AdminRealShopPreview } from "./admin-real-shop-preview";
 import styles from "./admin-shop-catalog-workspace.module.css";
 
 const endpoint="/api/admin/eshop/catalog";
+const shippingKey=["admin","eshop","customer-shipping-settings"] as const;
+async function loadCustomerShipping(signal:AbortSignal){
+  const response=await fetch("/api/admin/eshop/shipping-settings",{credentials:"same-origin",cache:"no-store",signal});
+  if(!response.ok)throw Error("Ceny dopravy sa nepodarilo načítať.");
+  return parseShopShippingSettings(await response.json());
+}
 type CategoryForm=Omit<ShopCategory,"id"> & {id:string|null};
 const emptyCategory:CategoryForm={id:null,name:"",description:"",position:10};
 function parsePrice(s:string) {
@@ -19,6 +28,8 @@ function parsePrice(s:string) {
 }
 export function AdminShopCatalogWorkspace({products}:{products:ShopPreviewProduct[]}) {
   const [settings,setSettings]=useState<ShopCatalogSettings|null>(null);
+  const queryClient=useQueryClient();
+  const shippingQuery=useQuery({queryKey:shippingKey,queryFn:({signal})=>loadCustomerShipping(signal),retry:false,staleTime:20_000,refetchOnWindowFocus:false,refetchOnReconnect:false});
   const [error,setError]=useState("");
   const [notice,setNotice]=useState("");
   const [busy,setBusy]=useState(false);
@@ -61,6 +72,7 @@ export function AdminShopCatalogWorkspace({products}:{products:ShopPreviewProduc
     catch(e){setError(e instanceof Error?e.message:"Neplatná cena.");}
   }
   if(!settings)return <section className={styles.panel} aria-live="polite"><h2>Správa súkromného e-shopu</h2><p>{error||"Načítavam uložené nastavenia..."}</p>{error&&<button type="button" onClick={()=>window.location.reload()}>Obnoviť nastavenia</button>}</section>;
+  const usableShipping=shippingQuery.isError||shippingQuery.isFetching?undefined:shippingQuery.data;
   const categories=sortedShopCategories(settings);
   const source=products.find(p=>productKey(p)===productForm?.key);
   const available=source?editableVariants(source):[];
@@ -105,6 +117,10 @@ export function AdminShopCatalogWorkspace({products}:{products:ShopPreviewProduc
         </section>
       </div>
     </details>
-    <AdminRealShopPreview products={applyShopCatalog(settings,products)} categoryList={categories}/>
+    <details className={styles.panel}>
+      <summary>Predajná doprava · ceny v EUR</summary>
+      {usableShipping?<AdminShopShippingSettings settings={usableShipping} onChange={(updated)=>queryClient.setQueryData(shippingKey,updated)}/>:shippingQuery.isError?<p role="alert" className={styles.error}>Ceny dopravy sa nepodarilo načítať. <button type="button" onClick={()=>void shippingQuery.refetch()}>Skúsiť znova</button></p>:<p role="status">Načítavam sadzby dopravy…</p>}
+    </details>
+    <AdminRealShopPreview products={applyShopCatalog(settings,products)} categoryList={categories} shippingSettings={usableShipping}/>
   </>;
 }

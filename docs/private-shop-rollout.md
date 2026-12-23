@@ -19,3 +19,8 @@ Používame už zavedené open-source balíčky React Hook Form a Zod pre valid�
 - V neverejnom košíku je formulár výlučne pre fiktívne údaje, následná kontrola a simulácia. Údaje z formulára sa nikam neposielajú a neukladajú do databázy.
 - Admin načíta náklady na dopravu na Slovensko z oficiálneho katalógu Printify iba na kliknutie. Každý variant má prvý a ďalší kus s pôvodnou menou. Nezistená cena ostáva neznáma; konečnú cenu zákazníkovi neurčujeme. Prístup vyžaduje oprávnenie catalog.read; doterajší read-only kľúč sa bez výslovného súhlasu nerozširuje.
 - Ďalšia etapa pred ostrou prevádzkou: potvrdí sa predajca a testovací účet platobnej brány, spôsob doručenia a predajná cena dopravy, pravidlá reklamácií a vrátenia, reálne tlačové podklady, overenie variantu a úplná kontrola objednávky. Public launch ostáva vypnutý.
+
+## Predajné sadzby dopravy (nezávislé od výrobcu)
+- V Admine možno vytvoriť slovenské a české spôsoby dopravy, určiť cenu v EUR, poradie, povolenie a voliteľnú hranicu medzisúčtu pre dopravu zdarma.
+- Hodnoty sú trvalo uložené v súkromných nastaveniach. Testovacia pokladňa použije iba povolenú metódu pre zvolenú krajinu a prepočíta sumu z aktuálneho medzisúčtu. Bez nastavenia neuvádza nulové poštovné ani falošnú konečnú cenu.
+- Sadzby nákladu Printify a Printful sú oddelené od sadzby pre zákazníka. Nie je aktivované účtovanie DPH, Stripe, skutočné objednávky ani verejný obchod.

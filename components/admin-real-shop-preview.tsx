@@ -6,6 +6,7 @@ import type { ShopPreviewProduct } from "@/lib/shop-supplier-preview";
 import { formatPreviewPrice } from "@/lib/shop-preview-catalog";
 import { initialShopVariant, shopVariantKey, getShopVariant, shopColorSize, variantForColor, variantForSize, galleryPhotos, initialPhotoForVariant, isVariantPhoto } from "@/lib/shop-detail-selection";
 import { createCartLine, cartCount, SHOP_CART_MAX_LINES, SHOP_CART_MAX_QUANTITY, type ShopCartLine } from "@/lib/shop-private-cart";
+import type { ShopShippingSettings } from "@/lib/private-shop-shipping";
 import { AdminShopCart } from "./admin-shop-cart";
 import styles from "./admin-shop-storefront-preview.module.css";
 import real from "./admin-real-shop-preview.module.css";
@@ -17,7 +18,7 @@ function Photo({p,url=p.image,alt}:{p:ShopPreviewProduct;url?:string|null;alt?:s
     <img className={real.photo} src={url} alt={alt??p.title+" – produktový náhľad od "+p.supplier} onError={()=>setFailed(true)} referrerPolicy="no-referrer" loading="eager" />
     :<div className={real.noPhoto} role="img" aria-label="Náhľad od dodávateľa zatiaľ nie je dostupný">Fotografia zatiaľ nie je dostupná</div>;
 }
-export function AdminRealShopPreview({products,categoryList=[]}:{products:ShopPreviewProduct[];categoryList?:{name:string;description:string}[]}) {
+export function AdminRealShopPreview({products,categoryList=[],shippingSettings}:{products:ShopPreviewProduct[];categoryList?:{name:string;description:string}[];shippingSettings?:ShopShippingSettings}) {
   const [category,setCategory]=useState("Všetky");
   const [selected,setSelected]=useState<ShopPreviewProduct|null>(null);
   const [variant,setVariant]=useState("");
@@ -103,7 +104,7 @@ export function AdminRealShopPreview({products,categoryList=[]}:{products:ShopPr
           {cart.length>=SHOP_CART_MAX_LINES&&<p className={styles.hint}>Testovací košík je plný. Pred pridaním ďalšej položky niektorú odstráňte.</p>}
           <div className={styles.priceLine+" "+real.detailPriceLine}><strong>{selected.priceCents&&quantity>=1&&quantity<=SHOP_CART_MAX_QUANTITY?formatPreviewPrice(selected.priceCents*quantity):"Cena pripravujeme"}</strong><button type="submit" className={styles.primary} disabled={!canAdd}>Do testovacieho košíka</button></div>
         </form></div>}
-      {cartOpen&&!selected&&<AdminShopCart lines={cart} products={products} onChange={setCart} onContinue={close}/>}
+      {cartOpen&&!selected&&<AdminShopCart lines={cart} products={products} shippingSettings={shippingSettings} onChange={setCart} onContinue={close}/>}
     </dialog>
   </div>;
 }
