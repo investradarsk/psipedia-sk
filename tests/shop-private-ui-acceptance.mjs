@@ -22,7 +22,8 @@ try {
     assert.equal(await dialog.getByLabel("Veľkosť",{exact:true}).inputValue(),"M");
     await dialog.getByLabel("Farba",{exact:true}).selectOption("Forest Green");
     assert.equal(await dialog.getByLabel("Veľkosť",{exact:true}).inputValue(),"L");
-    assert.equal(await dialog.getByLabel("Veľkosť",{exact:true}).locator("option[value=M]").isDisabled(),true);
+    await dialog.getByLabel("Veľkosť",{exact:true}).locator('option[value="M"][disabled]').waitFor({state:"attached"});
+    assert.equal(await dialog.getByLabel("Veľkosť",{exact:true}).locator('option[value="M"]').evaluate(el=>el.disabled),true);
     assert.ok((await dialog.getByRole("img").first().getAttribute("src")).endsWith("green.svg"));
     await dialog.getByLabel("Tvoje meno (voliteľné)").fill("Martin");
     await dialog.getByLabel("Meno psa").fill("Neo");
