@@ -166,6 +166,7 @@ export function HelpDetailShell({
       />
 
       <PublicHelpSectionNav current={item.category} />
+      {articleLinks?.some(article => article.direct) && (<ProfileArticlesBanner articles={articleLinks} />)}
       <section className={styles.content}>
         <PublicHelpProfileDetailLayout aside={sidebar} asideLabel="Praktické informácie">
           <article className={styles.copy}>{children}</article>
@@ -227,7 +228,7 @@ export function HelpDetailShell({
           <Link href="/zasady-obsahu">Ako overujeme obsah →</Link>
         </div>
       </section>
-      <ProfileArticlesBanner articles={articleLinks} />
+      {!articleLinks?.some(article => article.direct) && (<ProfileArticlesBanner articles={articleLinks} />)}
     </main>
   );
 }

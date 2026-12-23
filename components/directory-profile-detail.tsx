@@ -378,7 +378,14 @@ export function DirectoryProfileDetail({
     (url) => url && url !== presentation.imageUrl,
   );
 
+  const relatedArticleBlock = {
+    key: "related-articles",
+    column: "main" as const,
+    content: articleLinks.length ? <ProfileArticlesBanner articles={articleLinks} contained /> : null,
+  };
+  const hasDirectArticles = articleLinks.some(article => article.direct);
   const blocks = [
+    ...(hasDirectArticles ? [relatedArticleBlock] : []),
     {
       key: "intro",
       column: "main" as const,
@@ -550,11 +557,7 @@ export function DirectoryProfileDetail({
         </DetailSection>
       ) : null,
     },
-    {
-      key: "related-articles",
-      column: "main" as const,
-      content: articleLinks.length ? <ProfileArticlesBanner articles={articleLinks} contained /> : null,
-    },
+    ...(!hasDirectArticles ? [relatedArticleBlock] : []),
     {
       key: "reviews",
       column: "main" as const,

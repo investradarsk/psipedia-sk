@@ -28,6 +28,12 @@ const addedPersonalToolEntries = [
   "puppy-equipment", "dog-health-calendar", "dog-calculators", "event-subscription",
 ].map(name => "node --experimental-strip-types --experimental-loader ./tests/admin-events-loader.mjs --test|tests/" + name + ".test.mjs");
 
+// New private-shop and read-only supplier catalogue contracts added to full CI.
+const addedPrintifyEntries = [
+  "node --experimental-strip-types --test|tests/printify-catalog.test.mjs",
+  "node --experimental-strip-types --test|tests/shop-storefront-preview.test.mjs",
+];
+
 // New focused regression included in the article UX suite and its aggregate.
 const addedArticleAdoptionCardEntries = [
   "node --experimental-strip-types --test|tests/article-adoption-card.test.mjs",
@@ -92,7 +98,7 @@ test("legacy scripts retain static test and command parity", () => {
       [...new Set(expand(scripts, name))].sort(),
       [...new Set([
         ...expand(baseline, name).filter((entry) => !retiredProfileSyncEntries.has(entry)),
-        ...(name === "test" ? addedPersonalToolEntries : []),
+        ...(name === "test" ? [...addedPersonalToolEntries, ...addedPrintifyEntries] : []),
         ...(["test", "test:article-ux"].includes(name) ? addedArticleAdoptionCardEntries : []),
         ...(["test", "test:config"].includes(name)
           ? ["node --experimental-strip-types --test|tests/admin-profile-editor-href.test.mjs"]

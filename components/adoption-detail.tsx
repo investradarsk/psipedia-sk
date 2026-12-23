@@ -278,6 +278,7 @@ export function AdoptionDetail({
       />
 
       <PublicHelpSectionNav current="adopcia" />
+      {articleLinks?.some(article => article.direct) && (<ProfileArticlesBanner articles={articleLinks} />)}
       <PublicHelpProfileDetailLayout>
         <article className={dogStyles.detailCopy}>
           {sections.story && (
@@ -364,7 +365,7 @@ export function AdoptionDetail({
           />
         </aside>
       </PublicHelpProfileDetailLayout>
-      <ProfileArticlesBanner articles={articleLinks} />
+      {!articleLinks?.some(article => article.direct) && (<ProfileArticlesBanner articles={articleLinks} />)}
     </main>
   );
 }

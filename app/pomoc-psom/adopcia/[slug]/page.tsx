@@ -43,7 +43,7 @@ export default async function AdoptionDogPage({ params }: Props) {
   if (dog) {
     const [organization, articleLinks] = await Promise.all([
       getPublicAdoptionOrganizationById(dog.organizationId),
-      getPublicProfileArticleLinks({ kind: "adoption" }),
+      getPublicProfileArticleLinks({ kind: "adoption", profileHrefs: [`/pomoc-psom/adopcia/${dog.slug}`] }),
     ]);
     return <>
       <StructuredData value={buildAdoptionDetailStructuredData(dog, SITE_URL)} />

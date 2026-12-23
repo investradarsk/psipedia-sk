@@ -210,7 +210,7 @@ export default async function PortalContentPage({ params, searchParams }: Props)
       const canonical = resolvedCanonical(event.seo, eventHref(event));
       const schema = buildEventJsonLd(event, canonical);
       const [articleLinks, related, publicMap] = await Promise.all([
-        getPublicProfileArticleLinks({ kind: "event", title: event.title, eventType: event.eventType }),
+        getPublicProfileArticleLinks({ kind: "event", title: event.title, eventType: event.eventType, profileHrefs: [eventHref(event)] }),
         settleOptionalRead("related_events", getUpcomingEventCards(8).then((events) => selectRelatedEvents(event, events)), []),
         getPublicMapItemsForEntity({ entityType: "MANAGED_EVENT", entityId: event.id })
           .catch((error) => {

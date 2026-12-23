@@ -67,6 +67,6 @@ export default async function HelpCasePage({ params }: Props) {
       },
     ],
   };
-  const articleLinks = await getPublicProfileArticleLinks({ kind: "help" });
+  const articleLinks = await getPublicProfileArticleLinks({ kind: "help", profileHrefs: [helpCaseHref(item)] });
   return <><StructuredData value={schema}/><HelpDetail item={item} articleLinks={articleLinks} /></>;
 }

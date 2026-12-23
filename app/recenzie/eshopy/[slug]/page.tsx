@@ -46,7 +46,7 @@ export default async function EshopProfilePage({ params }: { params: Promise<{ s
   const { slug } = await params;
   const shop = await getPublishedEshopBySlug(slug).catch(() => null);
   if (!shop) notFound();
-  const articleLinks = await getPublicProfileArticleLinks({ kind: "eshop" });
+  const articleLinks = await getPublicProfileArticleLinks({ kind: "eshop", profileHrefs: [`/recenzie/eshopy/${encodeURIComponent(shop.slug)}`] });
   return (
     <main id="obsah" className={styles.page}>
       <PageContainer>
