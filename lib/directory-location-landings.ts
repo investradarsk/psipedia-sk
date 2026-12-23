@@ -1,4 +1,4 @@
-import { directoryCategoryMembershipSql } from "./directory-multi-category";
+import { directoryCategoryMembershipSql } from "./directory-multi-category.ts";
 import { directoryServicesSqlExpression } from "./directory-presentation-sql-read.ts";
 import { env } from "cloudflare:workers";
 import { publicDirectoryRelationTargetSql } from "@/lib/content-relations";
