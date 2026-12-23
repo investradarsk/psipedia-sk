@@ -34,8 +34,8 @@ export function AdminShopShippingSettings({settings,onChange}:{settings:ShopShip
     setPending(true);
     try{
       const response=await fetch("/api/admin/eshop/shipping-settings",{method:"PUT",credentials:"same-origin",cache:"no-store",headers:{"Content-Type":"application/json"},body:JSON.stringify({revision,methods})});
-      const data=await response.json();
-      if(!response.ok)throw Error(typeof data?.error==="string"?data.error:"Nastavenia dopravy sa nepodarilo uložiť.");
+      const data:unknown=await response.json();
+      if(!response.ok)throw Error(data!==null&&typeof data==="object"&&"error" in data&&typeof data.error==="string"?data.error:"Nastavenia dopravy sa nepodarilo uložiť.");
       const updated=parseShopShippingSettings(data);
       setRows(draft(updated));setRevision(updated.revision);onChange(updated);
       setMessage("Ceny a spôsoby dopravy sú uložené. Platí iba v súkromnom náhľade.");
