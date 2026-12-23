@@ -1,14 +1,14 @@
 .store {
-  --forest: #183e2d;
-  --cream: #f8f6ef;
-  --ink: #23352b;
-  --muted: #607166;
-  --line: #deded2;
+  --forest: #174d3a;
+  --cream: #f7f2e9;
+  --ink: #102f26;
+  --muted: #52665d;
+  --line: #dfe3d9;
   background: var(--cream);
   color: var(--ink);
   min-height: 100vh;
   font:
-    16px/1.5 system-ui,
+    16px/1.5 var(--ps-font-body, Inter),
     sans-serif;
 }
 .store * {
@@ -36,7 +36,7 @@
 .store button:focus-visible,
 .store input:focus-visible,
 .store select:focus-visible {
-  outline: 3px solid #d48248;
+  outline: 3px solid #b44939;
   outline-offset: 3px;
 }
 .wrap {
@@ -69,21 +69,41 @@
   align-items: center;
   gap: 20px;
 }
-.brand {
-  font-size: 31px;
-  letter-spacing: -2px;
-  font-weight: 850;
+ .brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 1.45rem;
+  font-weight: 800;
+  letter-spacing: -0.06em;
+  line-height: 1;
   color: var(--forest) !important;
   white-space: nowrap;
 }
-.brand span {
-  color: #b97450;
+.brandMark {
+  display: grid;
+  width: 42px;
+  height: 42px;
+  place-items: center;
+  border-radius: 50% 50% 46% 54% / 56% 50% 50% 44%;
+  color: white;
+  background: var(--forest);
+  transform: rotate(-4deg);
+  flex-shrink: 0;
 }
-.brand small {
-  font-size: 11px;
-  letter-spacing: 1.6px;
-  margin-left: 12px;
+.brandMark svg { transform: rotate(4deg); }
+.wordmark > span { color: #b44939; }
+.wordmark small {
+  color: var(--muted);
+  font-size: 0.66rem;
   font-weight: 700;
+  letter-spacing: -0.02em;
+}
+.shopLabel {
+  font-size: 11px;
+  letter-spacing: 1.2px;
+  margin-left: 9px;
+  color: var(--muted);
 }
 .header nav {
   display: flex;
@@ -114,7 +134,7 @@
   min-height: 410px;
   border-radius: 23px;
   overflow: hidden;
-  background: var(--forest);
+  background: linear-gradient(120deg, #102f26, #174d3a);
   margin: 28px 0 62px;
 }
 .heroCopy {
@@ -126,14 +146,14 @@
   font-weight: 750;
   font-size: 12px;
   letter-spacing: 1.4px;
-  color: #9c5935;
+  color: #b44939;
 }
 .heroCopy .kicker {
   color: #d5b08a;
 }
 .hero h1 {
   font:
-    500 clamp(43px, 5.6vw, 75px) / 1.01 Georgia,
+    500 clamp(43px, 5.6vw, 75px) / 1.01 var(--ps-font-heading, Georgia),
     serif;
   letter-spacing: -1.6px;
   margin: 15px 0 19px;
@@ -184,7 +204,7 @@
 }
 .heroTag strong {
   font:
-    600 19px Georgia,
+    600 19px var(--ps-font-heading, Georgia),
     serif;
 }
 .sectionHeading {
@@ -197,7 +217,7 @@
 .sectionHeading h2,
 .how h2 {
   font:
-    500 clamp(29px, 4vw, 47px) / 1.12 Georgia,
+    500 clamp(29px, 4vw, 47px) / 1.12 var(--ps-font-heading, Georgia),
     serif;
   letter-spacing: -0.7px;
   margin-top: 5px;
@@ -370,13 +390,13 @@
 }
 .modalHeader h2 {
   font:
-    500 27px Georgia,
+    500 27px var(--ps-font-heading, Georgia),
     serif;
 }
 .close {
   border: 0;
   background: #edf0e9;
-  color: #183e2d;
+  color: #174d3a;
   border-radius: 50%;
   width: 44px;
   height: 44px;
@@ -430,7 +450,7 @@
 .priceLine strong {
   font-size: 22px;
   white-space: nowrap;
-  color: #183e2d;
+  color: #174d3a;
 }
 .cartBody {
   padding: 21px;
@@ -464,7 +484,7 @@
 }
 .quantity button {
   background: #edf0e9;
-  color: #183e2d;
+  color: #174d3a;
   border: 0;
   border-radius: 6px;
   padding: 7px 10px;
@@ -504,11 +524,10 @@
     gap: 7px;
   }
   .brand {
-    font-size: 27px;
+    font-size: 1.3rem;
   }
-  .brand small {
-    display: none;
-  }
+  .brandMark { width: 36px; height: 36px; }
+  .shopLabel { display: none; }
   .header nav {
     display: none;
   }
@@ -599,3 +618,11 @@
     grid-column: 2;
   }
 }
+
+.projectCatalog { margin-top: 40px; padding: 24px; border: 1px solid var(--line); background: #fffdf9; border-radius: 20px; }
+.supplierGrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin-bottom: 24px; }
+.supplierGrid > div { background: #edf3e9; border: 1px solid var(--line); border-radius: 14px; padding: 16px; }
+.supplierGrid ul, .motifList { margin: 10px 0 0; padding-left: 22px; }
+.motifList { columns: 2; column-gap: 28px; }
+.motifList li { break-inside: avoid; margin-bottom: 5px; }
+@media (max-width: 680px) { .projectCatalog { padding: 16px; } .supplierGrid { grid-template-columns: 1fr; } .motifList { columns: 1; } }

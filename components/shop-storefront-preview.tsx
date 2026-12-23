@@ -1,5 +1,6 @@
 "use client";
 import Link from "next/link";
+import { PawMark } from "./icons";
 import { BEER_PRINT_PREVIEW } from "@/lib/shop-preview-art";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
@@ -298,8 +299,9 @@ export function ShopStorefrontPreview() {
       <header className={styles.header}>
         <div className={styles.wrap + " " + styles.headerInner}>
           <a href="#obsah" className={styles.brand}>
-            psipedia<span>.</span>
-            <small>OBCHOD</small>
+            <span className={styles.brandMark}><PawMark size={29} /></span>
+            <span className={styles.wordmark}>psi<span>pedia</span><small>.sk</small></span>
+            <span className={styles.shopLabel}>OBCHOD</span>
           </a>
           <nav aria-label="Obchod">
             <a href="#produkty">Darčeky</a>
@@ -386,6 +388,24 @@ export function ShopStorefrontPreview() {
               </article>
             ))}
           </div>
+        </section>
+        <section className={styles.projectCatalog} aria-label="Interný stav kolekcie">
+          <div className={styles.sectionHeading}>
+            <div>
+              <span className={styles.kicker}>LEN PRE ADMINISTRÁTORA</span>
+              <h2>Rozpracovaná kolekcia</h2>
+            </div>
+            <p>16 pripravených tlačových motívov. Štyri koncepty sú uložené u dodávateľov; zatiaľ sa nepredávajú.</p>
+          </div>
+          <div className={styles.supplierGrid}>
+            <div><h3>Printify · 2 koncepty</h3><ul><li>Ja, pes a pivo – tričko</li><li>Káva. Pes. Pohoda. – hrnček</li></ul></div>
+            <div><h3>Printful · 2 šablóny</h3><ul><li>Maškrty pre psa – taška</li><li>Psí tím – vyšívaná mikina</li></ul></div>
+          </div>
+          <h3>Originálne motívy pripravené na import</h3>
+          <ol className={styles.motifList}>
+            {["Ja, pes a pivo", "Ranná káva až po venčení", "Výplata je moja, rozpočet určuje pes", "Môj osobný tréner", "Dvojnásobná láska. Dvojnásobné chlpy.", "Navždy v mojom srdci", "Najlepšia trasa", "Jazvečík – malé nohy, veľká osobnosť", "Border kólia – oddych nepoznám", "Domov je tam, kde čaká", "Pozor! Stráži gauč", "Nosework – nos do práce", "Psia mama od roku", "Deň, keď sme sa našli", "Agility – spolu cez každú prekážku", "Môj človek sa venčí na vôdzke"].map((motif) => <li key={motif}>{motif}</li>)}
+          </ol>
+          <p className={styles.hint}>Tlačové súbory sú v súkromnom katalógu; ukážky vyššie slúžia na testovanie nákupného procesu.</p>
         </section>
         <section className={styles.how} id="ako">
           <div>
