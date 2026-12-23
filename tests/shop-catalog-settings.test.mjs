@@ -82,3 +82,14 @@ test("D1 settings are durable across reads and reject concurrent insert or updat
     await assert.rejects(saveShopCatalogSettings(db,1,next,"admin@example.invalid"),/práve zmenil/);
   } finally { sqlite.close(); }
 });
+
+test("supplier refresh retains Admin copy, EUR price and chosen variants without resurrecting hidden photos",()=>{
+  const edited=edit(initialShopCatalog(),{title:"Moje tričko",description:"Vlastný popis",priceCents:3190,variantIds:["1"],sizeGuide:"Vlastná tabuľka"});
+  const updated={...p,title:"Nový názov dodávateľa",description:"Dodávateľský text",priceCents:999,
+    variants:[...p.variants,{id:"4",label:"Červená / M",available:true}],
+    image:"new-default",gallery:[{url:"new-default",variantIds:["4"]},{url:"new-black",variantIds:["1"]}]};
+  const item=applyShopCatalog(edited,[updated])[0];
+  assert.equal(item.title,"Moje tričko");assert.equal(item.description,"Vlastný popis");assert.equal(item.priceCents,3190);
+  assert.deepEqual(item.variants.map(x=>x.id),["1"]);assert.deepEqual(item.gallery.map(x=>x.url),["new-black"]);
+  assert.equal(item.image,"new-black");assert.equal(item.sizeGuide,"Vlastná tabuľka");
+});

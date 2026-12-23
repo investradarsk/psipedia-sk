@@ -1,0 +1,6 @@
+import {createRoot} from "react-dom/client";
+import {AdminRealShopPreview} from "../../../components/admin-real-shop-preview";
+import type {ShopPreviewProduct} from "../../../lib/shop-supplier-preview";
+const base:ShopPreviewProduct={id:"test-shirt",title:"Testovacie tričko",description:"Vlastný popis produktu.",supplier:"Printify",category:"Tričká",priceCents:2490,image:"/tests/fixtures/private-shop-ui/black.svg",live:true,variants:[{id:"1",label:"Black / M",available:true},{id:"2",label:"Black / L",available:true},{id:"3",label:"Forest Green / M",available:false},{id:"4",label:"Forest Green / L",available:true}],gallery:[{url:"/tests/fixtures/private-shop-ui/black.svg",variantIds:["1","2"],label:"Predná strana"},{url:"/tests/fixtures/private-shop-ui/green.svg",variantIds:["4"],label:"Predná strana"}]};
+const mug:ShopPreviewProduct={...base,id:"test-mug",title:"Testovací hrnček",category:"Hrnčeky",priceCents:1490,image:"/tests/fixtures/private-shop-ui/black.svg",variants:[{id:"5",label:"11oz",available:true}],gallery:[{url:"/tests/fixtures/private-shop-ui/black.svg",variantIds:[]}]};
+createRoot(document.querySelector("#root")!).render(<AdminRealShopPreview products={[base,mug]} categoryList={[{name:"Tričká",description:"Výber tričiek"},{name:"Hrnčeky",description:"Výber hrnčekov"}]}/>);
