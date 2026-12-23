@@ -1,417 +1,129 @@
 "use client";
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { parseShopShippingSettings } from "@/lib/private-shop-shipping";
-import { AdminShopLaunchChecklist } from "./admin-shop-launch-checklist";
-import { AdminShopShippingSettings } from "./admin-shop-shipping-settings";
+import {useQuery,useQueryClient} from "@tanstack/react-query";
+import {parseShopShippingSettings} from "@/lib/private-shop-shipping";
+import {AdminShopLaunchChecklist} from "./admin-shop-launch-checklist";
+import {AdminShopShippingSettings} from "./admin-shop-shipping-settings";
 import type { ShopPreviewProduct } from "@/lib/shop-supplier-preview";
 import {
-  applyShopCatalog,
-  editableVariants,
-  productKey,
-  shopProductEdit,
-  sortedShopCategories,
-  type ShopCatalogSettings,
-  type ShopCategory,
-  type ShopProductEdit,
+  applyShopCatalog, editableVariants, productKey, shopProductEdit, sortedShopCategories,
+  type ShopCatalogSettings, type ShopCategory, type ShopProductEdit,
 } from "@/lib/shop-catalog-settings";
 import { AdminRealShopPreview } from "./admin-real-shop-preview";
 import styles from "./admin-shop-catalog-workspace.module.css";
 
-const endpoint = "/api/admin/eshop/catalog";
-const shippingKey = ["admin", "eshop", "customer-shipping-settings"] as const;
-async function loadCustomerShipping(signal: AbortSignal) {
-  const response = await fetch("/api/admin/eshop/shipping-settings", {
-    credentials: "same-origin",
-    cache: "no-store",
-    signal,
-  });
-  if (!response.ok) throw Error("Ceny dopravy sa nepodarilo načítať.");
+const endpoint="/api/admin/eshop/catalog";
+const shippingKey=["admin","eshop","customer-shipping-settings"] as const;
+async function loadCustomerShipping(signal:AbortSignal){
+  const response=await fetch("/api/admin/eshop/shipping-settings",{credentials:"same-origin",cache:"no-store",signal});
+  if(!response.ok)throw Error("Ceny dopravy sa nepodarilo načítať.");
   return parseShopShippingSettings(await response.json());
 }
-type CategoryForm = Omit<ShopCategory, "id"> & { id: string | null };
-const emptyCategory: CategoryForm = { id: null, name: "", description: "", position: 10 };
-function parsePrice(s: string) {
-  const clean = s.trim().replace(",", ".");
-  if (!clean) return null;
-  if (!/^\d{1,5}(?:\.\d{1,2})?$/.test(clean))
-    throw Error("Zadaj cenu v EUR s najviac dvomi desatinnými miestami.");
-  return Math.round(Number(clean) * 100);
+type CategoryForm=Omit<ShopCategory,"id"> & {id:string|null};
+const emptyCategory:CategoryForm={id:null,name:"",description:"",position:10};
+function parsePrice(s:string) {
+  const clean=s.trim().replace(",",".");
+  if(!clean)return null;
+  if(!/^\d{1,5}(?:\.\d{1,2})?$/.test(clean))throw Error("Zadaj cenu v EUR s najviac dvomi desatinnými miestami.");
+  return Math.round(Number(clean)*100);
 }
-export function AdminShopCatalogWorkspace({
-  products,
-  supplierTools,
-}: {
-  products: ShopPreviewProduct[];
-  supplierTools?: ReactNode;
-}) {
-  const [settings, setSettings] = useState<ShopCatalogSettings | null>(null);
-  const queryClient = useQueryClient();
-  const shippingQuery = useQuery({
-    queryKey: shippingKey,
-    queryFn: ({ signal }) => loadCustomerShipping(signal),
-    retry: false,
-    staleTime: 20_000,
-    refetchOnWindowFocus: false,
-    refetchOnReconnect: false,
-  });
-  const [error, setError] = useState("");
-  const [notice, setNotice] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [categoryForm, setCategoryForm] = useState<CategoryForm>(emptyCategory);
-  const [productForm, setProductForm] = useState<ShopProductEdit | null>(null);
-  const [price, setPrice] = useState("");
-  useEffect(() => {
-    let active = true;
-    fetch(endpoint, { cache: "no-store" })
-      .then(async (response) => {
-        if (!response.ok) throw Error("Nastavenia katalógu sa nepodarilo načítať.");
-        const value = (await response.json()) as ShopCatalogSettings;
-        if (active) setSettings(value);
-      })
-      .catch(() => {
-        if (active) setError("Nastavenia katalógu sa nepodarilo načítať. Obnov stránku.");
-      });
-    return () => {
-      active = false;
-    };
-  }, []);
-  async function save(kind: "category" | "product", value: unknown) {
-    if (!settings || busy) return false;
-    setBusy(true);
-    setError("");
-    setNotice("");
-    try {
-      const response = await fetch(endpoint, {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ revision: settings.revision, kind, value }),
-      });
-      const result = (await response.json()) as ShopCatalogSettings & { error?: string };
-      if (!response.ok) throw Error(result.error || "Uloženie sa nepodarilo.");
-      setSettings(result);
-      setNotice("Zmeny uložené do súkromného katalógu.");
-      return true;
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Uloženie sa nepodarilo.");
-      return false;
-    } finally {
-      setBusy(false);
-    }
+export function AdminShopCatalogWorkspace({products,supplierTools}:{products:ShopPreviewProduct[];supplierTools?:ReactNode}) {
+  const [settings,setSettings]=useState<ShopCatalogSettings|null>(null);
+  const queryClient=useQueryClient();
+  const shippingQuery=useQuery({queryKey:shippingKey,queryFn:({signal})=>loadCustomerShipping(signal),retry:false,staleTime:20_000,refetchOnWindowFocus:false,refetchOnReconnect:false});
+  const [error,setError]=useState("");
+  const [notice,setNotice]=useState("");
+  const [busy,setBusy]=useState(false);
+  const [categoryForm,setCategoryForm]=useState<CategoryForm>(emptyCategory);
+  const [productForm,setProductForm]=useState<ShopProductEdit|null>(null);
+  const [price,setPrice]=useState("");
+  useEffect(()=>{
+    let active=true;
+    fetch(endpoint,{cache:"no-store"}).then(async response=>{
+      if(!response.ok)throw Error("Nastavenia katalógu sa nepodarilo načítať.");
+      const value=await response.json() as ShopCatalogSettings;
+      if(active)setSettings(value);
+    }).catch(()=>{if(active)setError("Nastavenia katalógu sa nepodarilo načítať. Obnov stránku.");});
+    return()=>{active=false;};
+  },[]);
+  async function save(kind:"category"|"product", value:unknown) {
+    if(!settings||busy)return false;
+    setBusy(true);setError("");setNotice("");
+    try{
+      const response=await fetch(endpoint,{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify({revision:settings.revision,kind,value})});
+      const result=await response.json() as ShopCatalogSettings & {error?:string};
+      if(!response.ok)throw Error(result.error||"Uloženie sa nepodarilo.");
+      setSettings(result);setNotice("Zmeny uložené do súkromného katalógu.");return true;
+    } catch(e) {setError(e instanceof Error?e.message:"Uloženie sa nepodarilo.");return false;}
+    finally{setBusy(false);}
   }
-  function selectProduct(p: ShopPreviewProduct) {
-    if (!settings) return;
-    const value = shopProductEdit(settings, p);
-    setProductForm({ ...value });
-    setPrice(value.priceCents === null ? "" : (value.priceCents / 100).toFixed(2));
-    setError("");
-    setNotice("");
+  function selectProduct(p:ShopPreviewProduct) {
+    if(!settings)return;
+    const value=shopProductEdit(settings,p);
+    setProductForm({...value});setPrice(value.priceCents===null?"":(value.priceCents/100).toFixed(2));setError("");setNotice("");
   }
-  async function saveCategory(e: FormEvent) {
+  async function saveCategory(e:FormEvent) {
     e.preventDefault();
-    if (await save("category", categoryForm)) setCategoryForm(emptyCategory);
+    if(await save("category",categoryForm))setCategoryForm(emptyCategory);
   }
-  async function saveProduct(e: FormEvent) {
+  async function saveProduct(e:FormEvent) {
     e.preventDefault();
-    if (!productForm) return;
-    try {
-      if (await save("product", { ...productForm, priceCents: parsePrice(price) }))
-        setProductForm(null);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Neplatná cena.");
-    }
+    if(!productForm)return;
+    try{if(await save("product",{...productForm,priceCents:parsePrice(price)}))setProductForm(null);}
+    catch(e){setError(e instanceof Error?e.message:"Neplatná cena.");}
   }
-  if (!settings)
-    return (
-      <section className={styles.panel} aria-live="polite">
-        <h2>Správa súkromného e-shopu</h2>
-        <p>{error || "Načítavam uložené nastavenia..."}</p>
-        {error && (
-          <button type="button" onClick={() => window.location.reload()}>
-            Obnoviť nastavenia
-          </button>
-        )}
-      </section>
-    );
-  const usableShipping =
-    shippingQuery.isError || shippingQuery.isFetching ? undefined : shippingQuery.data;
-  const categories = sortedShopCategories(settings);
-  const source = products.find((p) => productKey(p) === productForm?.key);
-  const available = source ? editableVariants(source) : [];
-  const enabled = productForm?.variantIds ?? available.map((v) => v.id);
-  const adminTools = (
-    <>
-      <details className={styles.panel}>
-        <summary>Správa katalógu · kategórie a produkty ({products.length})</summary>
-        <p className={styles.help}>
-          Úpravy sa uložia iba v Psipedii. Nezverejníme žiadny produkt a nič nemeníme u dodávateľov.
-        </p>
-        {error && (
-          <p role="alert" className={styles.error}>
-            {error}
-          </p>
-        )}
-        {notice && (
-          <p role="status" className={styles.success}>
-            {notice}
-          </p>
-        )}
-        <div className={styles.columns}>
-          <section>
-            <h3>Kategórie ({categories.length})</h3>
-            <ul className={styles.list}>
-              {categories.map((c) => (
-                <li key={c.id}>
-                  <div>
-                    <strong>{c.name}</strong>
-                    <small>Poradie: {c.position}</small>
-                    <p>{c.description}</p>
-                  </div>
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={() => {
-                      setCategoryForm(c);
-                      setNotice("");
-                      setError("");
-                    }}
-                  >
-                    Upraviť
-                  </button>
-                </li>
-              ))}
-            </ul>
-            <form onSubmit={saveCategory} className={styles.form}>
-              <h4>{categoryForm.id ? "Úprava kategórie" : "Nová kategória"}</h4>
-              <label>
-                Názov
-                <input
-                  required
-                  maxLength={100}
-                  value={categoryForm.name}
-                  onChange={(e) => setCategoryForm((f) => ({ ...f, name: e.target.value }))}
-                />
-              </label>
-              <label>
-                Popis
-                <textarea
-                  maxLength={1000}
-                  rows={3}
-                  value={categoryForm.description}
-                  onChange={(e) => setCategoryForm((f) => ({ ...f, description: e.target.value }))}
-                />
-              </label>
-              <label>
-                Poradie (nižšie číslo = skôr)
-                <input
-                  type="number"
-                  required
-                  min={0}
-                  max={99999}
-                  step={1}
-                  value={categoryForm.position}
-                  onChange={(e) =>
-                    setCategoryForm((f) => ({ ...f, position: Number(e.target.value) }))
-                  }
-                />
-              </label>
-              <div className={styles.actions}>
-                <button type="submit" disabled={busy}>
-                  Uložiť kategóriu
-                </button>
-                {categoryForm.id && (
-                  <button
-                    type="button"
-                    onClick={() => setCategoryForm(emptyCategory)}
-                    disabled={busy}
-                  >
-                    Nová kategória
-                  </button>
-                )}
-              </div>
-            </form>
-          </section>
-          <section>
-            <h3>Produkty od dodávateľov</h3>
-            {!products.length && (
-              <p>
-                Žiadny produkt sa nepodarilo načítať. Zostávajú tu uložené kategórie, produkty
-                nemeníme.
-              </p>
-            )}
-            <ul className={styles.list}>
-              {products.map((p) => {
-                const edit = shopProductEdit(settings, p);
-                return (
-                  <li key={productKey(p)}>
-                    <div>
-                      <strong>{edit.title}</strong>
-                      <small>
-                        {p.supplier} ·{" "}
-                        {categories.find((c) => c.id === edit.categoryId)?.name ?? "Nezaradené"}
-                        {edit.hidden ? " · Skrytý" : ""}
-                      </small>
-                    </div>
-                    <button type="button" disabled={busy} onClick={() => selectProduct(p)}>
-                      Upraviť
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
-            {source && productForm && (
-              <form onSubmit={saveProduct} className={styles.form}>
-                <h4>Úprava produktu · {source.supplier}</h4>
-                <label>
-                  Názov
-                  <input
-                    required
-                    maxLength={200}
-                    value={productForm.title}
-                    onChange={(e) => setProductForm((f) => f && { ...f, title: e.target.value })}
-                  />
-                </label>
-                <label>
-                  Popis
-                  <textarea
-                    maxLength={5000}
-                    rows={5}
-                    value={productForm.description}
-                    onChange={(e) =>
-                      setProductForm((f) => f && { ...f, description: e.target.value })
-                    }
-                  />
-                </label>
-                <label>
-                  Kategória
-                  <select
-                    value={productForm.categoryId ?? ""}
-                    onChange={(e) =>
-                      setProductForm((f) => f && { ...f, categoryId: e.target.value || null })
-                    }
-                  >
-                    <option value="">Nezaradené</option>
-                    {categories.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.name}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <label>
-                  Predajná cena v EUR (prázdne = bez ceny)
-                  <input
-                    inputMode="decimal"
-                    maxLength={9}
-                    placeholder="24,90"
-                    value={price}
-                    onChange={(e) => setPrice(e.target.value)}
-                  />
-                </label>
-                <fieldset className={styles.variants}>
-                  <legend>Povolené varianty podľa dodávateľa</legend>
-                  {!available.length ? (
-                    <p>
-                      Dodávateľ zatiaľ neposkytol overené identifikátory dostupných variantov; nové
-                      možnosti nevytvárame.
-                    </p>
-                  ) : (
-                    available.map((v) => (
-                      <label key={v.id}>
-                        <input
-                          type="checkbox"
-                          checked={enabled.includes(v.id)}
-                          onChange={(e) =>
-                            setProductForm(
-                              (f) =>
-                                f && {
-                                  ...f,
-                                  variantIds: e.target.checked
-                                    ? [...new Set([...enabled, v.id])]
-                                    : enabled.filter((id) => id !== v.id),
-                                },
-                            )
-                          }
-                        />
-                        <span>
-                          {v.label}
-                          {v.available === null ? " · dostupnosť neoverená" : ""}
-                        </span>
-                      </label>
-                    ))
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => setProductForm((f) => f && { ...f, variantIds: null })}
-                  >
-                    Zrušiť vlastný výber variantov
-                  </button>
-                  <p className={styles.help}>
-                    Nedostupné varianty sa nedajú povoliť. Veľkosť a farba musia pochádzať z
-                    aktuálneho katalógu.
-                  </p>
-                </fieldset>
-                <label>
-                  Veľkostná tabuľka / poznámka (voliteľné)
-                  <textarea
-                    maxLength={2000}
-                    rows={4}
-                    value={productForm.sizeGuide}
-                    onChange={(e) =>
-                      setProductForm((f) => f && { ...f, sizeGuide: e.target.value })
-                    }
-                  />
-                </label>
-                <label className={styles.check}>
-                  <input
-                    type="checkbox"
-                    checked={productForm.hidden}
-                    onChange={(e) => setProductForm((f) => f && { ...f, hidden: e.target.checked })}
-                  />
-                  Skryť v súkromnom zákazníckom náhľade
-                </label>
-                <div className={styles.actions}>
-                  <button type="submit" disabled={busy}>
-                    Uložiť produkt
-                  </button>
-                  <button type="button" disabled={busy} onClick={() => setProductForm(null)}>
-                    Zavrieť úpravy
-                  </button>
-                </div>
-              </form>
-            )}
-          </section>
-        </div>
-      </details>
-      <details className={styles.panel}>
-        <summary>Predajná doprava · ceny v EUR</summary>
-        {usableShipping ? (
-          <AdminShopShippingSettings
-            settings={usableShipping}
-            onChange={(updated) => queryClient.setQueryData(shippingKey, updated)}
-          />
-        ) : shippingQuery.isError ? (
-          <p role="alert" className={styles.error}>
-            Ceny dopravy sa nepodarilo načítať.{" "}
-            <button type="button" onClick={() => void shippingQuery.refetch()}>
-              Skúsiť znova
-            </button>
-          </p>
-        ) : (
-          <p role="status">Načítavam sadzby dopravy…</p>
-        )}
-      </details>
-      <AdminShopLaunchChecklist />
-      {supplierTools}
-    </>
-  );
-  return (
-    <AdminRealShopPreview
-      persistTestRecords
-      products={applyShopCatalog(settings, products)}
-      categoryList={categories}
-      shippingSettings={usableShipping}
-      adminTools={adminTools}
-    />
-  );
+  if(!settings)return <section className={styles.panel} aria-live="polite"><h2>Správa súkromného e-shopu</h2><p>{error||"Načítavam uložené nastavenia..."}</p>{error&&<button type="button" onClick={()=>window.location.reload()}>Obnoviť nastavenia</button>}</section>;
+  const usableShipping=shippingQuery.isError||shippingQuery.isFetching?undefined:shippingQuery.data;
+  const categories=sortedShopCategories(settings);
+  const source=products.find(p=>productKey(p)===productForm?.key);
+  const available=source?editableVariants(source):[];
+  const enabled=productForm?.variantIds??available.map(v=>v.id);
+  const adminTools=<>
+    <details className={styles.panel}>
+      <summary>Správa katalógu · kategórie a produkty ({products.length})</summary>
+      <p className={styles.help}>Úpravy sa uložia iba v Psipedii. Nezverejníme žiadny produkt a nič nemeníme u dodávateľov.</p>
+      {error&&<p role="alert" className={styles.error}>{error}</p>}
+      {notice&&<p role="status" className={styles.success}>{notice}</p>}
+      <div className={styles.columns}>
+        <section>
+          <h3>Kategórie ({categories.length})</h3>
+          <ul className={styles.list}>{categories.map(c=><li key={c.id}><div><strong>{c.name}</strong><small>Poradie: {c.position}</small><p>{c.description}</p></div><button type="button" disabled={busy} onClick={()=>{setCategoryForm(c);setNotice("");setError("");}}>Upraviť</button></li>)}</ul>
+          <form onSubmit={saveCategory} className={styles.form}>
+            <h4>{categoryForm.id?"Úprava kategórie":"Nová kategória"}</h4>
+            <label>Názov<input required maxLength={100} value={categoryForm.name} onChange={e=>setCategoryForm(f=>({...f,name:e.target.value}))}/></label>
+            <label>Popis<textarea maxLength={1000} rows={3} value={categoryForm.description} onChange={e=>setCategoryForm(f=>({...f,description:e.target.value}))}/></label>
+            <label>Poradie (nižšie číslo = skôr)<input type="number" required min={0} max={99999} step={1} value={categoryForm.position} onChange={e=>setCategoryForm(f=>({...f,position:Number(e.target.value)}))}/></label>
+            <div className={styles.actions}><button type="submit" disabled={busy}>Uložiť kategóriu</button>{categoryForm.id&&<button type="button" onClick={()=>setCategoryForm(emptyCategory)} disabled={busy}>Nová kategória</button>}</div>
+          </form>
+        </section>
+        <section>
+          <h3>Produkty od dodávateľov</h3>
+          {!products.length&&<p>Žiadny produkt sa nepodarilo načítať. Zostávajú tu uložené kategórie, produkty nemeníme.</p>}
+          <ul className={styles.list}>{products.map(p=>{const edit=shopProductEdit(settings,p);return <li key={productKey(p)}><div><strong>{edit.title}</strong><small>{p.supplier} · {categories.find(c=>c.id===edit.categoryId)?.name??"Nezaradené"}{edit.hidden?" · Skrytý":""}</small></div><button type="button" disabled={busy} onClick={()=>selectProduct(p)}>Upraviť</button></li>})}</ul>
+          {source&&productForm&&<form onSubmit={saveProduct} className={styles.form}>
+            <h4>Úprava produktu · {source.supplier}</h4>
+            <label>Názov<input required maxLength={200} value={productForm.title} onChange={e=>setProductForm(f=>f&&({...f,title:e.target.value}))}/></label>
+            <label>Popis<textarea maxLength={5000} rows={5} value={productForm.description} onChange={e=>setProductForm(f=>f&&({...f,description:e.target.value}))}/></label>
+            <label>Kategória<select value={productForm.categoryId??""} onChange={e=>setProductForm(f=>f&&({...f,categoryId:e.target.value||null}))}><option value="">Nezaradené</option>{categories.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
+            <label>Predajná cena v EUR (prázdne = bez ceny)<input inputMode="decimal" maxLength={9} placeholder="24,90" value={price} onChange={e=>setPrice(e.target.value)}/></label>
+            <fieldset className={styles.variants}><legend>Povolené varianty podľa dodávateľa</legend>
+              {!available.length?<p>Dodávateľ zatiaľ neposkytol overené identifikátory dostupných variantov; nové možnosti nevytvárame.</p>:available.map(v=><label key={v.id}><input type="checkbox" checked={enabled.includes(v.id)} onChange={e=>setProductForm(f=>f&&({...f,variantIds:e.target.checked?[...new Set([...enabled,v.id])]:enabled.filter(id=>id!==v.id)}))}/><span>{v.label}{v.available===null?" · dostupnosť neoverená":""}</span></label>)}
+              <button type="button" onClick={()=>setProductForm(f=>f&&({...f,variantIds:null}))}>Zrušiť vlastný výber variantov</button>
+              <p className={styles.help}>Nedostupné varianty sa nedajú povoliť. Veľkosť a farba musia pochádzať z aktuálneho katalógu.</p>
+            </fieldset>
+            <label>Veľkostná tabuľka / poznámka (voliteľné)<textarea maxLength={2000} rows={4} value={productForm.sizeGuide} onChange={e=>setProductForm(f=>f&&({...f,sizeGuide:e.target.value}))}/></label>
+            <label className={styles.check}><input type="checkbox" checked={productForm.hidden} onChange={e=>setProductForm(f=>f&&({...f,hidden:e.target.checked}))}/>Skryť v súkromnom zákazníckom náhľade</label>
+            <div className={styles.actions}><button type="submit" disabled={busy}>Uložiť produkt</button><button type="button" disabled={busy} onClick={()=>setProductForm(null)}>Zavrieť úpravy</button></div>
+          </form>}
+        </section>
+      </div>
+    </details>
+    <details className={styles.panel}>
+      <summary>Predajná doprava · ceny v EUR</summary>
+      {usableShipping?<AdminShopShippingSettings settings={usableShipping} onChange={(updated)=>queryClient.setQueryData(shippingKey,updated)}/>:shippingQuery.isError?<p role="alert" className={styles.error}>Ceny dopravy sa nepodarilo načítať. <button type="button" onClick={()=>void shippingQuery.refetch()}>Skúsiť znova</button></p>:<p role="status">Načítavam sadzby dopravy…</p>}
+    </details>
+    <AdminShopLaunchChecklist/>
+    {supplierTools}
+  </>;
+  return <AdminRealShopPreview persistTestRecords products={applyShopCatalog(settings,products)} categoryList={categories} shippingSettings={usableShipping} adminTools={adminTools}/>;
 }

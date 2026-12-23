@@ -134,3 +134,28 @@ test("reject personal checkout fields, non-synthetic accounts, wrong totals, dan
     applyShopTestMutation(second, { type: "status", id: order.id, state: "paid" }),
   );
 });
+
+test("0195 has a pinned isolated owner-dispatched rollout, not generic backlog", async () => {
+  const { createHash } = await import("node:crypto");
+  const sql = readFileSync(
+    new URL("../drizzle/0195_private_shop_test_records.sql", import.meta.url),
+  );
+  const script = readFileSync(
+    new URL("../scripts/production-d1-shop-test-0195.mjs", import.meta.url),
+    "utf8",
+  );
+  const workflow = readFileSync(
+    new URL("../.github/workflows/production-d1-shop-test-0195.yml", import.meta.url),
+    "utf8",
+  );
+  assert.ok(script.includes(createHash("sha256").update(sql).digest("hex")));
+  assert.match(script, /GITHUB_EVENT_NAME\s*===\s*"workflow_dispatch"/);
+  assert.match(script, /GITHUB_REF\s*===\s*"refs\/heads\/main"/);
+  assert.match(script, /RECOVERY_BOOKMARK/);
+  assert.match(script, /SCHEMA_MISMATCH/);
+  assert.match(script, /POSTFLIGHT_SCHEMA_OR_LEDGER/);
+  assert.match(script, /POSTFLIGHT_COUNTS/);
+  assert.match(workflow, /concurrency:\s+group: production-d1-migration/);
+  assert.match(workflow, /environment: production/);
+  assert.doesNotMatch(script, /d1"\s*,\s*"migrations"\s*,\s*"apply/);
+});
