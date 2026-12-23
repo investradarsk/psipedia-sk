@@ -1,0 +1,32 @@
+name: Private shop UI acceptance
+on:
+  pull_request:
+    paths:
+      - 'app/admin/eshop/**'
+      - 'app/api/admin/eshop/**'
+      - 'components/admin-*shop*'
+      - 'lib/shop-*'
+      - 'lib/printify-catalog.ts'
+      - 'lib/printful-catalog.ts'
+      - 'tests/fixtures/private-shop-ui/**'
+      - 'tests/shop-private-ui-acceptance.mjs'
+      - '.github/workflows/private-shop-ui.yml'
+  workflow_dispatch:
+concurrency:
+  group: private-shop-ui-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  shop-preview-ui:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24.18.0
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: node tests/shop-private-ui-acceptance.mjs

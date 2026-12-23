@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import { readPrintfulCatalogue, printfulPreviewPhoto } from "../lib/printful-catalog.ts";
 import { buildSupplierShopPreview } from "../lib/shop-supplier-preview.ts";
+import { applyShopCatalog, initialShopCatalog } from "../lib/shop-catalog-settings.ts";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { readPrintifyCatalogue, normalizePrintifyProduct } from "../lib/printify-catalog.ts";
@@ -189,4 +190,126 @@ test("Printful optional store uses explicit verified ID only, actual sync varian
 test("Printful private server reads are behind Admin auth; no credentials in client",()=>{
  const page=readFileSync("app/admin/eshop/page.tsx","utf8"),helper=readFileSync("lib/private-supplier-products.ts","utf8"),component=readFileSync("components/admin-real-shop-preview.tsx","utf8");
  assert.ok(page.indexOf('await requireAdminPageUser("/admin/eshop")')<page.indexOf("await readPrivateSupplierProducts"));assert.match(helper,/readPrintfulCatalogue\(bindings\)/);assert.doesNotMatch(component,/PRINTFUL_API_TOKEN|Authorization:|readPrintfulCatalogue|fetch\(/);
+});
+
+test("Printify gallery preserves real associations, default ordering and deduplicates URLs",async()=>{
+ const front="https://images.printify.com/mockup/"+product.id+"/12/123/front.jpg";
+ const rear="https://images.printify.com/mockup/"+product.id+"/13/123/back.jpg";
+ const hidden="https://images.printify.com/mockup/"+product.id+"/14/123/hidden.jpg";
+ const item={...product,variants:[
+  {...product.variants[0],id:12,is_available:true},
+  {...product.variants[0],id:13,title:"Blue / M",is_available:true},
+  {...product.variants[0],id:14,title:"Disabled",is_enabled:false}
+ ],images:[
+  {src:rear,variant_ids:[13],position:"back"},
+  {src:front,variant_ids:[12,999],is_default:true,position:"front"},
+  {src:front,variant_ids:[13,12]},
+  {src:hidden,variant_ids:[14]},
+  {src:"https://images.printify.com/mockup/5d39b159e7c48c000728c890/wrong.jpg",variant_ids:[12]},
+  {src:"https://images.printify.com.evil.example/mockup/"+product.id+"/wrong.jpg"},
+ ]};
+ const calls=[];const live=await readPrintifyCatalogue({PRINTIFY_API_TOKEN:"secret"},async url=>{
+  calls.push(url);return url.endsWith("/shops.json")?json([shop]):json({current_page:1,last_page:1,data:[item]});
+ });
+ assert.equal(calls.length,2,"complete list must not request product detail");
+ const [p]=buildSupplierShopPreview(live,undefined);
+ assert.equal(p.image,front);
+ assert.deepEqual(p.gallery,[
+  {url:front,label:"Predná strana",variantIds:["12","13"]},
+  {url:rear,label:"Zadná strana",variantIds:["13"]},
+ ]);
+ const settings=initialShopCatalog();settings.edits=[{key:"Printify:"+p.id,title:p.title,description:"",categoryId:"hrnceky",priceCents:1000,variantIds:["12"],sizeGuide:"",hidden:false}];
+ const [filtered]=applyShopCatalog(settings,[p]);assert.equal(filtered.image,front);assert.deepEqual(filtered.gallery,[{url:front,label:"Predná strana",variantIds:["12"]}]);
+});
+test("missing Printify list images only use bounded product detail GET or explicit selected mockups",async()=>{
+ const image="https://images.printify.com/mockup/"+product.id+"/12/123/front.jpg";
+ const second="https://images.printify.com/mockup/"+product.id+"/12/124/back.jpg";
+ for(const detailsAvailable of [false,true]){
+  const calls=[];
+  const live=await readPrintifyCatalogue({PRINTIFY_API_TOKEN:"secret"},async(url,init)=>{
+   calls.push(url);assert.equal(init.method,"GET");assert.equal(init.redirect,"manual");
+   if(url.endsWith("/shops.json"))return json([shop]);
+   if(url.includes("products.json?"))return json({current_page:1,last_page:1,data:[{...product,images:null}]});
+   if(url.endsWith(product.id+".json"))return detailsAvailable?json({...product,images:[{src:image,variant_ids:[12]}]}):json({...product,id:"5d39b159e7c48c000728c890",images:[{src:image,variant_ids:[12]}]});
+   assert.ok(url.endsWith(product.id+"/mockup-selection.json"));
+   return json([
+    {src:image,selected:true,type:"GENERATED",variant_ids:[12]},
+    {src:second,selected:true,type:"GENERATED",variant_ids:[12]},
+    {src:"https://images.printify.com/mockup/"+product.id+"/12/125/unselected.jpg",selected:false,type:"GENERATED",variant_ids:[12]},
+    {src:"https://evil.example/third-party.jpg",selected:true,type:"UPLOADED"},
+    {src:"https://images.printify.com/mockup/5d39b159e7c48c000728c890/other.jpg",selected:true,type:"GENERATED",variant_ids:[12]},
+   ]);
+  });
+  assert.equal(live.status,"connected");assert.equal(calls.length,4);
+  const [p]=buildSupplierShopPreview(live);
+  assert.deepEqual(p.gallery,[image,second].map(url=>({url,variantIds:["12"]})));
+ }
+ const failed=await readPrintifyCatalogue({PRINTIFY_API_TOKEN:"secret"},async url=>{
+  if(url.endsWith("/shops.json"))return json([shop]);
+  if(url.includes("products.json?"))return json({current_page:1,last_page:1,data:[{...product,images:[]}]});
+  return json({},403);
+ });
+ assert.equal(failed.status,"connected");
+ const snapshot=JSON.stringify({printify:[{id:product.id,image}]});
+ assert.deepEqual(buildSupplierShopPreview(failed,snapshot)[0].gallery,[{url:image,variantIds:[]}]);
+});
+test("Printify optional enrichment requests at most twelve products, no provider mutation",async()=>{
+ const rows=Array.from({length:15},(_,i)=>({...product,id:i.toString(16).padStart(24,"0"),images:[]}));
+ let details=0;let selections=0;
+ const connected=await readPrintifyCatalogue({PRINTIFY_API_TOKEN:"secret"},async url=>{
+  if(url.endsWith("/shops.json"))return json([shop]);
+  if(url.includes("products.json?"))return json({current_page:1,last_page:1,data:rows});
+  if(url.endsWith("mockup-selection.json"))selections++;else details++;
+  return json({},404);
+ });
+ assert.equal(connected.status,"connected");assert.equal(connected.products.length,15);assert.equal(details,12);assert.equal(selections,12);
+});
+test("Printful shows an honest template cover or explicit synced variant previews only",async()=>{
+ const preview="https://files.cdn.printful.com/files/ea4/ea44330b887dfec278dbc4626a759547_preview.png";
+ const design="https://files.cdn.printful.com/files/abc/abcdefabcdefabcdefabcdefabcdefab_preview.png";
+ const row={id:101,external_id:"store-101",name:"New shirt",thumbnail_url:pfPhoto};
+ const live=await readPrintfulCatalogue({PRINTFUL_API_TOKEN:"secret",PRINTFUL_STORE_ID:"42"},async url=>{
+  if(url.includes("/product-templates?"))return pfPage([pfTemplate]);
+  if(url.endsWith("/products/8"))return json({code:200,result:pfBlank});
+  if(url.includes("/store/products?"))return json({code:200,result:[row],paging:{total:1,offset:0,limit:50}});
+  return json({code:200,result:{sync_product:row,sync_variants:[
+   {id:21,sync_product_id:101,synced:true,name:"Shirt L",files:[
+    {type:"preview",status:"ok",preview_url:preview},
+    {type:"default",status:"ok",preview_url:design},
+    {type:"preview",status:"waiting",preview_url:design},
+    {type:"preview",status:"ok",is_temporary:true,preview_url:design},
+    {type:"preview",status:"ok",preview_url:"https://evil.example/x"},
+   ]},
+   {id:22,sync_product_id:101,synced:true,name:"Shirt M",files:[{type:"preview",status:"ok",preview_url:preview}]},
+  ]}});
+ });
+ const [template,store]=buildSupplierShopPreview({status:"unconfigured"},undefined,live);
+ assert.deepEqual(template.gallery,[{url:pfPhotoNew,variantIds:[]}]);
+ assert.deepEqual(store.gallery,[{url:pfPhoto,variantIds:[]},{url:preview,variantIds:["21","22"]}]);
+ assert.doesNotMatch(JSON.stringify(store),/evil\.example|abcdefabcdefabcdefabcdefabcdefab_preview/);
+});
+
+test("a single list cover can be supplemented by selected supplier photos",async()=>{
+ const front="https://images.printify.com/mockup/"+product.id+"/12/123/front.jpg";
+ const back="https://images.printify.com/mockup/"+product.id+"/12/124/back.jpg";
+ const row={...product,images:[{src:front,variant_ids:[12],is_default:true,position:"front"}]};
+ const calls=[];
+ const live=await readPrintifyCatalogue({PRINTIFY_API_TOKEN:"secret"},async url=>{
+  calls.push(url);
+  if(url.endsWith("/shops.json"))return json([shop]);
+  if(url.includes("products.json?"))return json({current_page:1,last_page:1,data:[row]});
+  if(url.endsWith(product.id+".json"))return json(row);
+  return json([{src:back,type:"GENERATED",selected:true,variant_ids:[12],position:"back"}]);
+ });
+ assert.equal(calls.length,4);
+ assert.deepEqual(buildSupplierShopPreview(live)[0].gallery.map(x=>x.url),[front,back]);
+});
+
+test("new Printify products import plain supplier descriptions before Admin overrides",()=>{
+ const row=normalizePrintifyProduct({...product,description:"<p>Vlastný hrnček &amp; pes</p><script>doNotUse()</script>"},8);
+ assert.equal(row.description,"Vlastný hrnček & pes");
+ const live={status:"connected",shop,currency:"EUR",products:[row]};
+ assert.equal(buildSupplierShopPreview(live)[0].description,row.description);
+ const settings=initialShopCatalog();settings.edits=[{key:"Printify:"+row.id,title:row.title,description:"Redakčný popis",categoryId:"hrnceky",priceCents:1000,variantIds:null,sizeGuide:"",hidden:false}];
+ assert.equal(applyShopCatalog(settings,buildSupplierShopPreview(live))[0].description,"Redakčný popis");
 });

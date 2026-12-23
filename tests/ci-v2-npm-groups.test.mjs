@@ -32,6 +32,8 @@ const addedPersonalToolEntries = [
 const addedPrintifyEntries = [
   "node --experimental-strip-types --test|tests/printify-catalog.test.mjs",
   "node --experimental-strip-types --test|tests/shop-storefront-preview.test.mjs",
+  "node --experimental-strip-types --test|tests/shop-detail-selection.test.mjs",
+  "node --experimental-strip-types --test|tests/shop-private-cart.test.mjs",
   "node --experimental-strip-types --experimental-loader ./tests/cloudflare-loader.mjs --test|tests/shop-catalog-settings.test.mjs",
 ];
 
