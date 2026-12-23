@@ -32,6 +32,7 @@ const addedPersonalToolEntries = [
 const addedPrintifyEntries = [
   "node --experimental-strip-types --test|tests/printify-catalog.test.mjs",
   "node --experimental-strip-types --test|tests/shop-storefront-preview.test.mjs",
+  "node --experimental-strip-types --experimental-loader ./tests/cloudflare-loader.mjs --test|tests/shop-catalog-settings.test.mjs",
 ];
 
 // New focused regression included in the article UX suite and its aggregate.
