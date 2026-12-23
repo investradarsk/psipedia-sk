@@ -3,6 +3,9 @@ const API = "https://api.printify.com/v1";
 const PAGE_LIMIT = 25;
 const MAX_PAGES = 10;
 const MAX_SHOPS = 10;
+const MAX_EXTRA_PRODUCTS = 12;
+const EXTRA_CONCURRENCY = 4;
+const MAX_PRODUCT_IMAGES = 100;
 type Obj = Record<string, unknown>;
 export type PrintifyVariant = {
   id: number;
@@ -53,7 +56,7 @@ export function normalizePrintifyProduct(input: unknown, expectedShop: number): 
   const x = obj(input);
   if (!x || typeof x.id !== "string" || !/^[a-f0-9]{24}$/i.test(x.id) ||
       (x.shop_id !== undefined && x.shop_id !== expectedShop) || !text(x.title)) return null;
-  if (!Array.isArray(x.variants) || !Array.isArray(x.images)) return null;
+  if (!Array.isArray(x.variants) || (x.images != null && !Array.isArray(x.images))) return null;
   const variants = new Map<number, PrintifyVariant>();
   for (const raw of x.variants) {
     const v = obj(raw);
@@ -65,17 +68,33 @@ export function normalizePrintifyProduct(input: unknown, expectedShop: number): 
       enabled: v.is_enabled === true, available: bool(v.is_available), isDefault: v.is_default === true,
     });
   }
-  const images: PrintifyImage[] = [];
-  for (const raw of x.images) {
+  const images = normalizeImages(x.images, new Set(variants.keys()));
+  return { id: x.id, title: text(x.title), visible: bool(x.visible), locked: x.is_locked === true, variants: [...variants.values()], images };
+}
+
+function normalizeImages(input: unknown, variantIds: Set<number>, selectedOnly = false): PrintifyImage[] {
+  if (!Array.isArray(input)) return [];
+  const images = new Map<string, PrintifyImage>();
+  for (const raw of input.slice(0, 1000)) {
     const i = obj(raw);
     const src = safeMockupUrl(i?.src);
-    if (!i || !src || images.some((image) => image.src === src)) continue;
-    images.push({
-      src, variantIds: Array.isArray(i.variant_ids) ? i.variant_ids.filter((id): id is number => typeof id === "number" && variants.has(id)) : [],
-      isDefault: i.is_default === true, position: text(i.position, 50),
-    });
+    if (!i || !src || (selectedOnly && (i.selected !== true || i.type !== "GENERATED"))) continue;
+    const ids = Array.isArray(i.variant_ids)
+      ? i.variant_ids.filter((id): id is number => typeof id === "number" && variantIds.has(id)) : [];
+    // Repeated supplier URLs may explicitly represent several selected variants.
+    const existing = images.get(src);
+    if (existing) {
+      existing.variantIds = [...new Set([...existing.variantIds, ...ids])];
+      existing.isDefault ||= i.is_default === true;
+      continue;
+    }
+    if (images.size >= MAX_PRODUCT_IMAGES) continue;
+    images.set(src, {src, variantIds: [...new Set(ids)], isDefault: i.is_default === true, position: text(i.position, 50)});
   }
-  return { id: x.id, title: text(x.title), visible: bool(x.visible), locked: x.is_locked === true, variants: [...variants.values()], images };
+  return [...images.values()];
+}
+function productMockup(image: PrintifyImage, productId: string): boolean {
+  return new URL(image.src).pathname.startsWith("/mockup/" + productId + "/");
 }
 
 function normalizeShops(input: unknown): PrintifyShop[] | null {
@@ -105,12 +124,12 @@ export async function readPrintifyCatalogue(bindings: PrintifyBindings, fetchImp
   const rawCurrency = bindings.PRINTIFY_PRICE_CURRENCY?.trim().toUpperCase();
   const currency = rawCurrency && ["EUR", "USD", "GBP", "CZK", "PLN"].includes(rawCurrency) ? rawCurrency : null;
   let stage = "shops";
-  async function get(path: string): Promise<unknown> {
+  async function get(path: string, extraSignal?: AbortSignal): Promise<unknown> {
     stage = path === "/shops.json" ? "shops" : "products";
     const response = await fetchImpl(API + path, {
       method: "GET",
       headers: { Authorization: "Bearer " + token, Accept: "application/json", "User-Agent": "Psipedia.sk" },
-      redirect: "manual", cache: "no-store", signal: AbortSignal.timeout(15_000),
+      redirect: "manual", cache: "no-store", signal: extraSignal ?? AbortSignal.timeout(15_000),
     });
     if (response.status === 401 || response.status === 403) throw new CatalogueError("unauthorized");
     if (!response.ok) throw new CatalogueError("unavailable", `${stage}: HTTP ${response.status}`);
@@ -134,9 +153,35 @@ export async function readPrintifyCatalogue(bindings: PrintifyBindings, fetchImp
         if (!product || products.has(product.id)) return { status: "incomplete" };
         products.set(product.id, product);
       }
-      if (page >= Number(result.last_page)) return {
-        status: "connected", shop, products: [...products.values()], currency,
-      };
+      if (page >= Number(result.last_page)) {
+        // Draft list rows occasionally omit mockups. Fill only missing actual
+        // product-specific imagery via fixed read-only endpoints, never URLs
+        // returned by the supplier. Optional enrichment cannot fail the catalogue.
+        const signal = AbortSignal.timeout(10_000);
+        const missing = [...products.values()].filter(p => !p.images.some(i => productMockup(i,p.id))).slice(0,MAX_EXTRA_PRODUCTS);
+        for (let i=0;i<missing.length&&!signal.aborted;i+=EXTRA_CONCURRENCY) {
+          await Promise.all(missing.slice(i,i+EXTRA_CONCURRENCY).map(async p => {
+            const path = `/shops/${shop.id}/products/${p.id}`;
+            const ids = new Set(p.variants.map(v => v.id));
+            try {
+              const detail = normalizePrintifyProduct(await get(path+".json",signal),shop.id);
+              if (detail?.id === p.id) {
+                const photos = detail.images.filter(im => productMockup(im,p.id)&&(!im.variantIds.length||im.variantIds.some(id=>ids.has(id)))).map(im => ({...im,variantIds:im.variantIds.filter(id=>ids.has(id))}));
+                if (photos.length) {p.images=photos;return;}
+              }
+            } catch {/* Detail is optional; the verified snapshot remains available. */}
+            if (signal.aborted) return;
+            try {
+              // Official current selection endpoint includes disabled mockups.
+              // Only explicit selected generated images from our product are used.
+              const selected = normalizeImages(await get(path+"/mockup-selection.json",signal),ids,true)
+                .filter(im=>productMockup(im,p.id));
+              if (selected.length) p.images=selected;
+            } catch {/* Existing first-party verified snapshot is the final fallback. */}
+          }));
+        }
+        return {status:"connected",shop,products:[...products.values()],currency};
+      }
       // Never follow a returned URL, which could send the merchant bearer token elsewhere.
     }
     return { status: "incomplete" };

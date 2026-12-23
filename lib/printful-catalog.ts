@@ -1,9 +1,11 @@
 /** Read-only Printful catalogue, fixed provider endpoints, no order/publish/write operations. */
 export type PrintfulBindings = { PRINTFUL_API_TOKEN?: string; PRINTFUL_STORE_ID?: string };
 export type PrintfulPreviewVariant = { id: string; label: string; available: boolean | null };
+export type PrintfulPreviewImage = { url: string; variantIds: string[]; label?: string };
 export type PrintfulPreviewProduct = {
   id: string; title: string; image: string | null; variants: PrintfulPreviewVariant[];
   kind: "template" | "store"; externalId: string | null;
+  gallery?: PrintfulPreviewImage[];
 };
 type FailureStatus = "unconfigured" | "unauthorized" | "unavailable" | "incomplete";
 export type PrintfulFeed =
@@ -44,6 +46,15 @@ function templateRow(raw: unknown): Template | null {
   return { id:x.id as number, productId:x.product_id as number, title:text(x.title), image:printfulPreviewPhoto(x.mockup_file_url), ids, externalId:external(x.external_product_id) };
 }
 type SyncRow = { id: number; title: string; image: string|null; externalId: string|null; ignored: boolean };
+function addPreview(gallery: PrintfulPreviewImage[], url:string|null, variantId?: string) {
+  if (!url) return;
+  const found = gallery.find(image=>image.url===url);
+  if (found) {
+    if (variantId && !found.variantIds.includes(variantId)) found.variantIds.push(variantId);
+    return;
+  }
+  if (gallery.length < 100) gallery.push({url, variantIds:variantId?[variantId]:[]});
+}
 function syncRow(raw: unknown): SyncRow | null {
   const x=obj(raw);
   if(!x || !pos(x.id) || !text(x.name)) return null;
@@ -138,6 +149,8 @@ export async function readPrintfulCatalogue(bindings: PrintfulBindings, fetchImp
           const product=syncRow(data?.sync_product);
           requireValid(product?.id===row.id&&!product.ignored&&Array.isArray(data?.sync_variants)&&data.sync_variants.length<=MAX_VARIANTS);
           result.title=product.title;result.image=product.image??row.image;
+          const gallery:PrintfulPreviewImage[]=[];
+          addPreview(gallery,result.image);
           const seen=new Set<number>();const labels=new Set<string>();
           for(const raw of data.sync_variants){
             const v=obj(raw);const id=pos(v?.id);requireValid(v&&id&&v.sync_product_id===row.id&&!seen.has(id));seen.add(id);
@@ -146,8 +159,16 @@ export async function readPrintfulCatalogue(bindings: PrintfulBindings, fetchImp
             if(!label){variantsIncomplete=true;continue;}if(labels.has(label))label+=" (#"+id+")";labels.add(label);
             const unavailable=["discontinued","out_of_stock","disabled","not_available"].includes(String(v.availability_status));
             result.variants.push({id:String(id),label,available:unavailable?false:null});
+            // Only a synced variant's explicitly typed, processed preview file.
+            // Never use the printable design, generic blank product or source URL.
+            if(Array.isArray(v.files))for(const rawFile of v.files.slice(0,20)){
+              const file=obj(rawFile);
+              if(file?.type!=="preview"||file.status!=="ok"||file.is_temporary===true)continue;
+              addPreview(gallery,printfulPreviewPhoto(file.preview_url)??printfulPreviewPhoto(file.thumbnail_url),String(id));
+            }
           }
-        }catch{result.variants=[];variantsIncomplete=true;}
+          if(gallery.length){result.gallery=gallery;result.image=gallery[0].url;}
+        }catch{result.variants=[];delete result.gallery;variantsIncomplete=true;}
         return result;
       });
       for(const row of rows.slice(ENRICH_LIMIT)){

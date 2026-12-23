@@ -57,7 +57,14 @@ export function applyShopCatalog(settings: ShopCatalogSettings, products: ShopPr
       const id=(v as Variant).id;
       return id !== undefined && ids.includes(id) && v.available !== false;
     });
-    return [{...product,title:edit.title,description:edit.description,category,priceCents:edit.priceCents,variants,sizeGuide:edit.sizeGuide}];
+    const keptIds=new Set(variants.flatMap(v=>v.id?[v.id]:[]));
+    const gallery=ids===null||!product.gallery?product.gallery:product.gallery.flatMap(image=>{
+      if(!image.variantIds.length)return [image]; // unassociated product photo
+      const variantIds=image.variantIds.filter(id=>keptIds.has(id));
+      return variantIds.length?[{...image,variantIds}]:[];
+    });
+    const image=gallery===undefined?product.image:(gallery[0]?.url??null);
+    return [{...product,title:edit.title,description:edit.description,category,priceCents:edit.priceCents,variants,image,gallery,sizeGuide:edit.sizeGuide}];
   });
 }
 export function applyShopCatalogMutation(
