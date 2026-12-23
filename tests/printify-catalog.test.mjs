@@ -14,7 +14,7 @@ test("no token: no network request and no fake connected status", async () => {
 test("authorized GET only, exact shop, all pages, variant metadata and no token output", async () => {
   const calls = [];
   const out = await readPrintifyCatalogue({PRINTIFY_API_TOKEN:"super-secret",PRINTIFY_PRICE_CURRENCY:"EUR"}, async (url, init) => {
-    calls.push(url);assert.equal(init.method,"GET");assert.equal(init.redirect,"error");assert.equal(init.cache,"no-store");
+    calls.push(url);assert.equal(init.method,"GET");assert.equal(init.redirect,"manual");assert.equal(init.cache,"no-store");
     assert.equal(init.headers.Authorization,"Bearer super-secret");
     if(url.endsWith("/shops.json")) return json([shop]);
     const page = Number(new URL(url).searchParams.get("page"));
@@ -32,7 +32,7 @@ test("multiple shops require explicit shop ID and never choose silently", async 
 test("authorization and malformed/partial responses fail closed", async () => {
   for(const [status,expected] of [[401,"unauthorized"],[403,"unauthorized"],[429,"unavailable"]]){
     const out=await readPrintifyCatalogue({PRINTIFY_API_TOKEN:"secret"}, async()=>json({secret:"secret"},status));
-    assert.deepEqual(out,{status:expected});
+    assert.deepEqual(out,status===429?{status:expected,diagnostic:"shops: HTTP 429"}:{status:expected});
   }
   const partial=await readPrintifyCatalogue({PRINTIFY_API_TOKEN:"secret"}, async(url)=>url.endsWith("/shops.json")?json([shop]):json({current_page:1,last_page:2,data:[product]}));
   assert.equal(partial.status,"incomplete");
@@ -48,4 +48,12 @@ test("Admin authentication precedes server fetch; no public route or API token i
   assert.ok(page.indexOf('await requireAdminPageUser("/admin/eshop")')<page.indexOf("await readPrintifyCatalogue"));
   const client=readFileSync("components/admin-printify-catalog.tsx","utf8");
   assert.doesNotMatch(client,/Authorization:|fetch\(|cloudflare:workers|readPrintifyCatalogue/);
+});
+
+test("network failure reports only safe stage and error category with no credentials", async()=>{
+ const o=await readPrintifyCatalogue({PRINTIFY_API_TOKEN:"private-token"},async()=>{throw new TypeError("private-token details")});
+ assert.deepEqual(o,{status:"unavailable",diagnostic:"shops: TypeError"});
+ assert.doesNotMatch(JSON.stringify(o),/private-token/);
+ const redirect=await readPrintifyCatalogue({PRINTIFY_API_TOKEN:"private-token"},async()=>new Response(null,{status:302,headers:{Location:"https://evil.example/"}}));
+ assert.deepEqual(redirect,{status:"unavailable",diagnostic:"shops: HTTP 302"});
 });

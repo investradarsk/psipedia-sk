@@ -24,7 +24,7 @@ export type PrintifyProduct = {
 };
 export type PrintifyShop = { id: number; title: string; channel: string };
 export type PrintifyCatalogue =
-  | { status: "unconfigured" | "unauthorized" | "unavailable" | "choose_shop" | "incomplete"; shops?: PrintifyShop[] }
+  | { status: "unconfigured" | "unauthorized" | "unavailable" | "choose_shop" | "incomplete"; shops?: PrintifyShop[]; diagnostic?: string }
   | { status: "connected"; shop: PrintifyShop; products: PrintifyProduct[]; currency: string | null };
 export type PrintifyBindings = {
   PRINTIFY_API_TOKEN?: string;
@@ -91,29 +91,32 @@ function normalizeShops(input: unknown): PrintifyShop[] | null {
 }
 class CatalogueError extends Error {
   readonly status: "unauthorized" | "unavailable" | "incomplete";
-  constructor(status: "unauthorized" | "unavailable" | "incomplete") {
+  readonly diagnostic?: string;
+  constructor(status: "unauthorized" | "unavailable" | "incomplete", diagnostic?: string) {
     super("Printify catalogue unavailable");
     this.status = status;
+    this.diagnostic = diagnostic;
   }
 }
 /** Request only fixed first-party API URLs. The credential never enters render data or error messages. */
-export async function readPrintifyCatalogue(bindings: PrintifyBindings, fetchImpl: typeof fetch = fetch): Promise<PrintifyCatalogue> {
+export async function readPrintifyCatalogue(bindings: PrintifyBindings, fetchImpl: typeof fetch = (input, init) => fetch(input, init)): Promise<PrintifyCatalogue> {
   const token = bindings.PRINTIFY_API_TOKEN?.trim();
   if (!token) return { status: "unconfigured" };
   const rawCurrency = bindings.PRINTIFY_PRICE_CURRENCY?.trim().toUpperCase();
   const currency = rawCurrency && ["EUR", "USD", "GBP", "CZK", "PLN"].includes(rawCurrency) ? rawCurrency : null;
-  const deadline = AbortSignal.timeout(12_000);
+  let stage = "shops";
   async function get(path: string): Promise<unknown> {
+    stage = path === "/shops.json" ? "shops" : "products";
     const response = await fetchImpl(API + path, {
       method: "GET",
       headers: { Authorization: "Bearer " + token, Accept: "application/json", "User-Agent": "Psipedia.sk" },
-      redirect: "error", cache: "no-store", signal: deadline,
+      redirect: "manual", cache: "no-store", signal: AbortSignal.timeout(15_000),
     });
     if (response.status === 401 || response.status === 403) throw new CatalogueError("unauthorized");
-    if (!response.ok) throw new CatalogueError("unavailable");
+    if (!response.ok) throw new CatalogueError("unavailable", `${stage}: HTTP ${response.status}`);
     const contentType = response.headers.get("content-type");
-    if (!contentType?.includes("application/json")) throw new CatalogueError("unavailable");
-    return response.json();
+    if (!contentType?.toLowerCase().includes("application/json") && !contentType?.toLowerCase().includes("+json")) throw new CatalogueError("unavailable", `${stage}: non-JSON response`);
+    try { return await response.json(); } catch { throw new CatalogueError("unavailable", `${stage}: invalid JSON`); }
   }
   try {
     const shops = normalizeShops(await get("/shops.json"));
@@ -139,7 +142,9 @@ export async function readPrintifyCatalogue(bindings: PrintifyBindings, fetchImp
     return { status: "incomplete" };
   } catch (e) {
     // Don't return/log response bodies, raw URLs, headers, stack traces or the token.
-    return { status: e instanceof CatalogueError ? e.status : "unavailable" };
+    if (e instanceof CatalogueError) return { status: e.status, ...(e.diagnostic ? { diagnostic: e.diagnostic } : {}) };
+    const kind = e instanceof Error ? (["AbortError", "TimeoutError", "TypeError", "NetworkError"].includes(e.name) ? e.name : "request error") : "request error";
+    return { status: "unavailable", diagnostic: `${stage}: ${kind}` };
   }
 }
 

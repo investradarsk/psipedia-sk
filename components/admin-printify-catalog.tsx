@@ -66,6 +66,7 @@ export function AdminPrintifyCatalog({ catalogue }: { catalogue: PrintifyCatalog
         {catalogue.products.length ? <div className={live.grid}>{catalogue.products.map(product => <ProductCard key={product.id} product={product} currency={catalogue.currency}/>)}</div> : <p className={live.notice}>V tomto obchode zatiaľ nie sú produkty. Vytvor koncept v Printify a obnov katalóg.</p>}
       </> : <>
         <p className={live.notice} role="status">{statusText[catalogue.status]}</p>
+        {catalogue.diagnostic && <p>Diagnostika (bez citlivých údajov): {catalogue.diagnostic}</p>}
         {catalogue.status === "choose_shop" && catalogue.shops?.length ? <ul>{catalogue.shops.map(s => <li key={s.id}>{s.title} · ID {s.id}</li>)}</ul> : null}
         <p>Nikdy neposielaj prístupový kľúč cez chat. Stačia oprávnenia shops.read a products.read.</p>
       </>}
