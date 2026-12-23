@@ -1,4 +1,5 @@
 import { test } from "node:test";
+import { readPrintfulCatalogue, printfulPreviewPhoto } from "../lib/printful-catalog.ts";
 import { buildSupplierShopPreview } from "../lib/shop-supplier-preview.ts";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -47,7 +48,7 @@ test("only first-party HTTPS mockups and no cross-shop products",()=>{
 });
 test("Admin authentication precedes server fetch; no public route or API token in client",()=>{
   const page=readFileSync("app/admin/eshop/page.tsx","utf8");
-  assert.ok(page.indexOf('await requireAdminPageUser("/admin/eshop")')<page.indexOf("await readPrintifyCatalogue"));
+  assert.ok(page.indexOf('await requireAdminPageUser("/admin/eshop")')<page.indexOf("await readPrivateSupplierProducts"));
   const client=readFileSync("components/admin-printify-catalog.tsx","utf8");
   assert.doesNotMatch(client,/Authorization:|fetch\(|cloudflare:workers|readPrintifyCatalogue/);
 });
@@ -109,8 +110,9 @@ test("confirmed USD amounts retain source and show correctly divided EUR referen
 });
 test("ECB reference read is authenticated Admin-only and only confirmed USD gets an estimate", () => {
   const page=readFileSync("app/admin/eshop/page.tsx","utf8");
-  assert.ok(page.indexOf('await requireAdminPageUser("/admin/eshop")')<page.indexOf("await readEcbUsdRate"));
-  assert.match(page,/catalogue.status === "connected" && catalogue.currency === "USD" \? await readEcbUsdRate\(\) : null/);
+  assert.ok(page.indexOf('await requireAdminPageUser("/admin/eshop")')<page.indexOf("await readPrivateSupplierProducts"));
+  const helper=readFileSync("lib/private-supplier-products.ts","utf8");
+  assert.match(helper,/catalogue.status === "connected" && catalogue.currency === "USD" \? await readEcbUsdRate\(\) : null/);
   const component=readFileSync("components/admin-printify-catalog.tsx","utf8");
   assert.match(component,/Nie je to fakturovaná suma ani konečná cena objednávky/);
 });
@@ -125,6 +127,66 @@ test("real storefront uses verified supplier photos, not synthetic product fixtu
  assert.equal(buildSupplierShopPreview(live,"INVALID")[0].priceCents,null);
  const invalid=JSON.stringify({printify:[{id:product.id,image:"https://evil.example/x",priceCents:-12}],printful:[{id:"123",title:"Bogus",image:"https://evil.example/x"}]});
  const safe=buildSupplierShopPreview(live,invalid);assert.equal(safe.length,1);assert.equal(safe[0].image,null);assert.equal(safe[0].priceCents,null);
- const page=readFileSync("app/admin/eshop/page.tsx","utf8");assert.match(page,/<AdminRealShopPreview products=\{products\}/);assert.doesNotMatch(page,/<ShopStorefrontPreview/);
+ const page=readFileSync("app/admin/eshop/page.tsx","utf8");assert.match(page,/<AdminShopCatalogWorkspace products=\{products\}/);assert.doesNotMatch(page,/<ShopStorefrontPreview/);
  const source=readFileSync("components/admin-real-shop-preview.tsx","utf8");assert.doesNotMatch(source,/Mockup|BEER_PRINT_PREVIEW|fetch\(/);assert.match(source,/Testovací košík/);
+});
+
+const pfPhoto="https://files.cdn.printful.com/upload/product-templates/ab/abcdefabcdefabcdefabcdefabcdefab_t";
+const pfPhotoNew="https://files.cdn.printful.com/upload/product-templates/ab/bcdefabcdefabcdefabcdefabcdefabc_t";
+const pfTemplate={id:123,product_id:8,title:"Taška – nový názov",mockup_file_url:pfPhotoNew,available_variant_ids:[10,11],external_product_id:"external-123"};
+const pfBlank={product:{id:8},variants:[{id:10,product_id:8,color:"Black",size:"L"},{id:11,product_id:8,color:"White",size:"M"},{id:12,product_id:8,color:"Blue",size:"XL"}]};
+const pfPage=(items,total=items.length,offset=0)=>json({code:200,result:{items},paging:{total,offset,limit:50}});
+test("Printful no credential does not fetch; verified templates and variant names automatically update while no stock is inferred",async()=>{
+ const absent=await readPrintfulCatalogue({},async()=>{throw Error("must not fetch")});assert.equal(absent.templates.status,"unconfigured");
+ const calls=[];
+ const live=await readPrintfulCatalogue({PRINTFUL_API_TOKEN:"private-pf"},async(url,init)=>{
+   calls.push(url);assert.equal(init.method,"GET");assert.equal(init.credentials,"omit");assert.equal(init.redirect,"error");assert.equal(init.cache,"no-store");
+   assert.equal(init.signal instanceof AbortSignal,true);assert.ok(url.startsWith("https://api.printful.com/"));assert.equal(init.headers["X-PF-Store-Id"],undefined);
+   if(url.includes("/product-templates?")){assert.equal(init.headers.Authorization,"Bearer private-pf");return pfPage([pfTemplate]);}
+   assert.equal(url,"https://api.printful.com/products/8");assert.equal(init.headers.Authorization,undefined);return json({code:200,result:pfBlank});
+ });
+ assert.equal(live.templates.status,"connected");assert.equal(live.store.status,"unconfigured");
+ assert.deepEqual(live.templates.products[0].variants,[{id:"10",label:"Black / L",available:null},{id:"11",label:"White / M",available:null}]);
+ assert.equal(live.templates.products[0].image,pfPhotoNew);assert.equal(calls.length,2);
+ assert.doesNotMatch(JSON.stringify(live),/private-pf/);
+});
+test("Printful snapshots are fallback only; live names/photos and new products win, removed templates do not return",async()=>{
+ const raw=JSON.stringify({printful:[{id:"123",title:"Old name",image:pfPhoto,variants:["Old"],priceCents:2290,category:"Doplnky"},{id:"99",title:"Removed",image:pfPhoto,variants:[]}]});
+ const offline=buildSupplierShopPreview({status:"unconfigured"},raw,{templates:{status:"unavailable"},store:{status:"unconfigured"}});
+ assert.equal(offline.length,2);assert.equal(offline[0].live,false);
+ const live=await readPrintfulCatalogue({PRINTFUL_API_TOKEN:"secret"},async url=>url.includes("/product-templates?")?pfPage([pfTemplate,{...pfTemplate,id:124,title:"New",external_product_id:"new"}]):json({code:200,result:pfBlank}));
+ const merged=buildSupplierShopPreview({status:"unconfigured"},raw,live);
+ assert.deepEqual(merged.map(p=>p.id),["123","124"]);assert.equal(merged[0].title,pfTemplate.title);assert.equal(merged[0].image,pfPhotoNew);assert.equal(merged[0].priceCents,2290);assert.equal(merged[1].priceCents,null);assert.equal(merged[0].live,true);
+ const empty=buildSupplierShopPreview({status:"unconfigured"},raw,{templates:{status:"connected",products:[]},store:{status:"unconfigured"}});assert.equal(empty.length,0);
+});
+test("Printful pagination, malformed payloads, duplicate identities and unexpected URL fail safely",async()=>{
+ const rows=Array.from({length:51},(_,i)=>({...pfTemplate,id:i+1,available_variant_ids:[]}));
+ const log=[];const opts={PRINTFUL_API_TOKEN:"secret"};
+ const live=await readPrintfulCatalogue(opts,async url=>{
+   if(url.includes("/products/8"))return json({code:200,result:pfBlank});
+   const offset=Number(new URL(url).searchParams.get("offset"));log.push(offset);return pfPage(rows.slice(offset,offset+50),51,offset);
+ });assert.equal(live.templates.status,"connected");assert.equal(live.templates.products.length,51);assert.deepEqual(log,[0,50]);
+ for(const [response,status] of [[json({},401),"unauthorized"],[json({},403),"unauthorized"],[json({},429),"unavailable"],[pfPage([pfTemplate,pfTemplate]),"incomplete"],[pfPage([pfTemplate],2),"incomplete"]]){
+   const bad=await readPrintfulCatalogue(opts,async()=>response.clone());assert.equal(bad.templates.status,status);
+ }
+ assert.equal(printfulPreviewPhoto(pfPhoto),pfPhoto);
+ assert.equal(printfulPreviewPhoto("https://files.cdn.printful.com/files/ea4/ea44330b887dfec278dbc4626a759547_preview.png"),"https://files.cdn.printful.com/files/ea4/ea44330b887dfec278dbc4626a759547_preview.png");
+ for(const u of ["https://evil.example/x","https://files.cdn.printful.com.evil.example/a",pfPhoto+"?secret=1",pfPhoto+"#x","http://files.cdn.printful.com/upload/product-templates/ab/abcdefabcdefabcdefabcdefabcdefab_t","https://files.cdn.printful.com/products/8/blank.jpg"]) assert.equal(printfulPreviewPhoto(u),null);
+});
+test("Printful optional store uses explicit verified ID only, actual sync variants and no raw provider price relabeling",async()=>{
+ const opts={PRINTFUL_API_TOKEN:"secret",PRINTFUL_STORE_ID:"42"};
+ const storeProduct={id:101,external_id:"store-101",name:"New store shirt",thumbnail_url:pfPhoto};
+ const live=await readPrintfulCatalogue(opts,async(url,init)=>{
+   if(url.includes("/product-templates?")){assert.equal(init.headers["X-PF-Store-Id"],undefined);return pfPage([]);}
+   assert.equal(init.headers["X-PF-Store-Id"],"42");
+   if(url.includes("/store/products?"))return json({code:200,result:[storeProduct],paging:{total:1,offset:0,limit:50}});
+   assert.equal(url,"https://api.printful.com/store/products/101");return json({code:200,result:{sync_product:storeProduct,sync_variants:[{id:21,sync_product_id:101,synced:true,name:"Shirt L",size:"L",currency:"USD",retail_price:"29.99",availability_status:"out_of_stock"}]}});
+ });
+ assert.equal(live.store.status,"connected");const products=buildSupplierShopPreview({status:"unconfigured"},undefined,live);
+ assert.equal(products[0].id,"store:42:101");assert.equal(products[0].priceCents,null);assert.equal(products[0].variants[0].available,false);
+ const invalid=await readPrintfulCatalogue({...opts,PRINTFUL_STORE_ID:"evil"},async url=>{assert.ok(url.includes("/product-templates?"));return pfPage([]);});assert.equal(invalid.store.status,"incomplete");
+});
+test("Printful private server reads are behind Admin auth; no credentials in client",()=>{
+ const page=readFileSync("app/admin/eshop/page.tsx","utf8"),helper=readFileSync("lib/private-supplier-products.ts","utf8"),component=readFileSync("components/admin-real-shop-preview.tsx","utf8");
+ assert.ok(page.indexOf('await requireAdminPageUser("/admin/eshop")')<page.indexOf("await readPrivateSupplierProducts"));assert.match(helper,/readPrintfulCatalogue\(bindings\)/);assert.doesNotMatch(component,/PRINTFUL_API_TOKEN|Authorization:|readPrintfulCatalogue|fetch\(/);
 });
