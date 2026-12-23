@@ -7,6 +7,8 @@ import { formatPreviewPrice } from "@/lib/shop-preview-catalog";
 import { initialShopVariant, shopVariantKey, getShopVariant, shopColorSize, variantForColor, variantForSize, galleryPhotos, initialPhotoForVariant, isVariantPhoto } from "@/lib/shop-detail-selection";
 import { createCartLine, cartCount, SHOP_CART_MAX_LINES, SHOP_CART_MAX_QUANTITY, type ShopCartLine } from "@/lib/shop-private-cart";
 import type { ShopShippingSettings } from "@/lib/private-shop-shipping";
+import { AdminShopDemoOrders } from "./admin-shop-demo-orders";
+import { appendDemoOrder, updateDemoOrder, MAX_DEMO_ORDERS, type DemoOrder } from "@/lib/shop-private-orders";
 import { AdminShopCart } from "./admin-shop-cart";
 import styles from "./admin-shop-storefront-preview.module.css";
 import real from "./admin-real-shop-preview.module.css";
@@ -28,6 +30,8 @@ export function AdminRealShopPreview({products,categoryList=[],shippingSettings}
   const [sort,setSort]=useState("recommended");
   const [owner,setOwner]=useState("");const [dog,setDog]=useState("");
   const [cart,setCart]=useState<ShopCartLine[]>([]); const [cartOpen,setCartOpen]=useState(false);
+  const [demoOrders, setDemoOrders] = useState<DemoOrder[]>([]);
+  const [completedCart, setCompletedCart] = useState(false);
   const dialog=useRef<HTMLDialogElement>(null);
   useEffect(()=>{
     const d=dialog.current;if((selected||cartOpen)&&d&&!d.open)d.showModal();
@@ -46,7 +50,16 @@ export function AdminRealShopPreview({products,categoryList=[],shippingSettings}
   const activePhoto=gallery.find(p=>p.url===photoUrl)??gallery[0];
   const photoMatches=selected&&isVariantPhoto(selected,variant,activePhoto);
   const canAdd=!!(selected?.priceCents&&selectedVariant&&selectedVariant.available!==false&&dog.trim()&&cart.length<SHOP_CART_MAX_LINES&&Number.isInteger(quantity)&&quantity>=1&&quantity<=SHOP_CART_MAX_QUANTITY);
-  function close(){setSelected(null);setCartOpen(false)}
+  function close(){
+    if (completedCart) { setCart([]); setCompletedCart(false); }
+    setSelected(null); setCartOpen(false);
+  }
+  function recordDemo(order: DemoOrder) {
+    if (demoOrders.length >= MAX_DEMO_ORDERS || completedCart) return false;
+    setDemoOrders(orders => appendDemoOrder(orders, order));
+    setCompletedCart(true);
+    return true;
+  }
   function open(p:ShopPreviewProduct){
     const first=initialShopVariant(p);setCartOpen(false);setSelected(p);setOwner("");setDog("");setQuantity(1);setVariant(first);setPhotoUrl(initialPhotoForVariant(p,first));
   }
@@ -55,6 +68,7 @@ export function AdminRealShopPreview({products,categoryList=[],shippingSettings}
     setCart(old=>[...old,line]);setSelected(null);setCartOpen(true)}
   const hero=products.find(p=>p.image);
   return <div className={styles.store}>
+    <AdminShopDemoOrders orders={demoOrders} onStatus={(id,state)=>setDemoOrders(orders=>updateDemoOrder(orders,id,state))} onRemove={id=>setDemoOrders(orders=>orders.filter(order=>order.id!==id))}/>
     <div className={styles.privateBar}><span><b>🔒 Neverejný obchod</b> · reálne koncepty dodávateľov, pracovné ceny</span><Link href="/admin">Späť do Adminu →</Link></div>
     <header className={styles.header}><div className={styles.wrap+" "+styles.headerInner}>
       <a href="#obsah" className={styles.brand}><span className={styles.brandMark}><PawMark size={29}/></span><span className={styles.wordmark}>psi<span>pedia</span><small>.sk</small></span><span className={styles.shopLabel}>OBCHOD</span></a>
@@ -104,7 +118,7 @@ export function AdminRealShopPreview({products,categoryList=[],shippingSettings}
           {cart.length>=SHOP_CART_MAX_LINES&&<p className={styles.hint}>Testovací košík je plný. Pred pridaním ďalšej položky niektorú odstráňte.</p>}
           <div className={styles.priceLine+" "+real.detailPriceLine}><strong>{selected.priceCents&&quantity>=1&&quantity<=SHOP_CART_MAX_QUANTITY?formatPreviewPrice(selected.priceCents*quantity):"Cena pripravujeme"}</strong><button type="submit" className={styles.primary} disabled={!canAdd}>Do testovacieho košíka</button></div>
         </form></div>}
-      {cartOpen&&!selected&&<AdminShopCart lines={cart} products={products} shippingSettings={shippingSettings} onChange={setCart} onContinue={close}/>}
+      {cartOpen&&!selected&&<AdminShopCart lines={cart} products={products} shippingSettings={shippingSettings} onChange={setCart} onContinue={close} onRecordDemo={recordDemo} demoCapacity={demoOrders.length<MAX_DEMO_ORDERS}/>}
     </dialog>
   </div>;
 }

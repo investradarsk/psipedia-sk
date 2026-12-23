@@ -8,6 +8,7 @@ import {
   createCartLine, editCartLine, validCartQuantity, type ShopCartDraft, type ShopCartLine,
 } from "@/lib/shop-private-cart";
 import {formatPreviewPrice} from "@/lib/shop-preview-catalog";
+import { createDemoOrder, type DemoOrder } from "@/lib/shop-private-orders";
 import { initialPhotoForVariant } from "@/lib/shop-detail-selection";
 import type { CheckoutDetails } from "@/lib/shop-private-checkout";
 import { getShippingMethods, quoteShipping, type ShopShippingSettings } from "@/lib/private-shop-shipping";
@@ -20,6 +21,8 @@ type Props = {
   shippingSettings?: ShopShippingSettings;
   onChange: (lines: ShopCartLine[]) => void;
   onContinue: () => void;
+  onRecordDemo: (order: DemoOrder) => boolean;
+  demoCapacity: boolean;
 };
 type Edit = {id:string; draft:ShopCartDraft};
 const EMPTY_SHIPPING:ShopShippingSettings={revision:0,methods:[]};
@@ -32,8 +35,9 @@ function CartPhoto({src,title}:{src:string;title:string}) {
     <img className={styles.cartPhoto} src={src} alt={"Produktový náhľad: "+title} referrerPolicy="no-referrer" onError={()=>setUnavailable(true)}/>;
 }
 /** Render only inside the protected Admin storefront's modal. No network calls, real order or payments. */
-export function AdminShopCart({lines,products,onChange,onContinue,shippingSettings=EMPTY_SHIPPING}:Props) {
+export function AdminShopCart({lines,products,onChange,onContinue,onRecordDemo,demoCapacity,shippingSettings=EMPTY_SHIPPING}:Props) {
   const [stage,setStage]=useState<Stage>("cart");
+  const [orderId,setOrderId]=useState<string|null>(null);
   const [editing,setEditing]=useState<Edit|null>(null);
   const [error,setError]=useState("");
   const [checkoutDetails,setCheckoutDetails]=useState<CheckoutDetails|null>(null);
@@ -87,14 +91,26 @@ export function AdminShopCart({lines,products,onChange,onContinue,shippingSettin
     if(ready&&!editing){setStage("checkout");setError("");}
   }
   function complete() {
-    if(ready&&checkoutDetails&&shippingReady){
-      setCheckoutDetails(null);
-      setStage("complete");
+    if (stage !== "review" || !ready || !checkoutDetails || !shippingReady || !demoCapacity) return;
+    const order = createDemoOrder({
+      id: "DEMO-" + crypto.randomUUID(),
+      createdAt: new Date().toISOString(),
+      lines,
+      country: checkoutDetails.delivery.country,
+      shippingName: selectedMethod?.title ?? null,
+      quote: currentQuote,
+    });
+    if (!order || !onRecordDemo(order)) {
+      setError("Testovaciu objednávku sa nepodarilo zaznamenať. Skontroluj košík a limit testov.");
+      return;
     }
+    setOrderId(order.id);
+    setCheckoutDetails(null);
+    setStage("complete");
   }
 
   return <section className={styles.cart} aria-label="Testovací objednávkový proces">
-    <p className={styles.banner}><strong>DEMO · Neverejný obchod.</strong> Žiadna platba, skutočná objednávka ani odoslanie dodávateľovi. Údaje z tohto košíka sa neukladajú.</p>
+    <p className={styles.banner}><strong>DEMO · Neverejný obchod.</strong> Žiadna platba, skutočná objednávka ani odoslanie dodávateľovi. Kontaktné údaje sa neukladajú. Testovací záznam ostáva iba v pamäti stránky.</p>
     {stage==="cart"?<>
       <h3 className={styles.heading}>Obsah košíka <small>({itemCount} ks)</small></h3>
       {!lines.length?<p className={styles.empty}>Košík je zatiaľ prázdny.</p>:<ul className={styles.lines}>
@@ -159,7 +175,8 @@ export function AdminShopCart({lines,products,onChange,onContinue,shippingSettin
     </>:<>
       <div className={styles.review}>
         <h3 className={styles.heading}>{stage==="complete"?"Simulácia dokončená":"Kontrola testovacej objednávky"}</h3>
-        <p>{stage==="complete"?"Test úspešne dokončený. Nič nebolo zaplatené, uložené ani odoslané.":"Skontroluj si zvolené produkty, počty kusov, varianty a mená pred simuláciou."}</p>
+        <p>{stage==="complete"?"Test úspešne dokončený. Nič nebolo zaplatené ani odoslané. Záznam nájdeš v testovacích objednávkach.":"Skontroluj si zvolené produkty, počty kusov, varianty a mená pred simuláciou."}</p>
+        {stage==="complete"&&orderId&&<p role="status">Číslo testu: {orderId}</p>}
         {stage==="review"&&checkoutDetails&&<CheckoutDetailsSummary details={checkoutDetails} onEdit={()=>setStage("checkout")}/>}
         <ul className={styles.reviewLines}>
           {lines.map(line=><li key={line.id}><div>
@@ -175,9 +192,11 @@ export function AdminShopCart({lines,products,onChange,onContinue,shippingSettin
         </div>
         {stage==="review"&&!shippingReady&&<p role="alert" className={styles.warning}>Spôsob doručenia už nie je platný. Uprav dodacie údaje a vyber aktuálny spôsob.</p>}
         {!ready&&<p role="alert" className={styles.warning}>Niektoré položky už nie sú aktuálne. Vráť sa do košíka a skontroluj ich.</p>}
+        {stage==="review"&&!demoCapacity&&<p role="alert" className={styles.warning}>Limit testovacích objednávok je plný. Odstráň niektorý test v Admine.</p>}
+        {stage==="review"&&error&&<p role="alert" className={styles.warning}>{error}</p>}
         <div className={styles.actions}>
-          <button type="button" className={styles.light} onClick={()=>setStage("cart")}>Späť do košíka</button>
-          {stage==="review"?<button type="button" disabled={!ready||!checkoutDetails||!shippingReady} className={styles.primary} onClick={complete}>Simulovať dokončenie · bez platby</button>:<button type="button" className={styles.primary} onClick={onContinue}>Ukončiť ukážku</button>}
+          {stage==="review"&&<button type="button" className={styles.light} onClick={()=>setStage("cart")}>Späť do košíka</button>}
+          {stage==="review"?<button type="button" disabled={!ready||!checkoutDetails||!shippingReady||!demoCapacity} className={styles.primary} onClick={complete}>Simulovať dokončenie · bez platby</button>:<button type="button" className={styles.primary} onClick={onContinue}>Ukončiť ukážku</button>}
         </div>
       </div>
     </>}
