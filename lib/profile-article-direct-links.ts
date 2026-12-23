@@ -1,4 +1,4 @@
-import { normalizeArticleBlocks, publicArticleBlocks } from "./article-blocks";
+import { normalizeArticleBlocks, publicArticleBlocks } from "@/lib/article-blocks";
 
 /** Only canonical internal paths, never an external URL or a similarly named slug. */
 export function publicProfilePath(href: string): string | undefined {
