@@ -1,18 +1,38 @@
 "use client";
 
-import {useState} from "react";
-import type {ShopPreviewProduct} from "@/lib/shop-supplier-preview";
+import { useState } from "react";
+import type { ShopPreviewProduct } from "@/lib/shop-supplier-preview";
 import {
-  SHOP_CART_MAX_NAME, SHOP_CART_MAX_QUANTITY, canReviewCart, cartCount, cartCurrentProduct,
-  cartDraft, cartLineIsCurrent, cartLineSubtotal, cartSubtotal, cartVariantsForProduct,
-  createCartLine, editCartLine, validCartQuantity, type ShopCartDraft, type ShopCartLine,
+  SHOP_CART_MAX_NAME,
+  SHOP_CART_MAX_QUANTITY,
+  canReviewCart,
+  cartCount,
+  cartCurrentProduct,
+  cartDraft,
+  cartLineIsCurrent,
+  cartLineSubtotal,
+  cartSubtotal,
+  cartVariantsForProduct,
+  createCartLine,
+  editCartLine,
+  validCartQuantity,
+  type ShopCartDraft,
+  type ShopCartLine,
 } from "@/lib/shop-private-cart";
-import {formatPreviewPrice} from "@/lib/shop-preview-catalog";
+import { formatPreviewPrice } from "@/lib/shop-preview-catalog";
 import { createDemoOrder, type DemoOrder } from "@/lib/shop-private-orders";
 import { initialPhotoForVariant } from "@/lib/shop-detail-selection";
 import type { CheckoutDetails } from "@/lib/shop-private-checkout";
-import { getShippingMethods, quoteShipping, type ShopShippingSettings } from "@/lib/private-shop-shipping";
-import { AdminShopCheckoutForm, CheckoutDetailsSummary, type CheckoutShippingSelection } from "./admin-shop-checkout-form";
+import {
+  getShippingMethods,
+  quoteShipping,
+  type ShopShippingSettings,
+} from "@/lib/private-shop-shipping";
+import {
+  AdminShopCheckoutForm,
+  CheckoutDetailsSummary,
+  type CheckoutShippingSelection,
+} from "./admin-shop-checkout-form";
 import styles from "./admin-shop-cart.module.css";
 
 type Props = {
@@ -21,79 +41,123 @@ type Props = {
   shippingSettings?: ShopShippingSettings;
   onChange: (lines: ShopCartLine[]) => void;
   onContinue: () => void;
-  onRecordDemo: (order: DemoOrder) => boolean;
+  onRecordDemo: (order: DemoOrder) => boolean | Promise<boolean>;
+  persistent?: boolean;
+  storageError?: string;
   demoCapacity: boolean;
   onShowOrders: () => void;
   initialCheckout?: CheckoutDetails | null;
   customerName?: string;
 };
-type Edit = {id:string; draft:ShopCartDraft};
-const EMPTY_SHIPPING:ShopShippingSettings={revision:0,methods:[]};
+type Edit = { id: string; draft: ShopCartDraft };
+const EMPTY_SHIPPING: ShopShippingSettings = { revision: 0, methods: [] };
 type Stage = "cart" | "checkout" | "review" | "complete";
 
-function CartPhoto({src,title}:{src:string;title:string}) {
-  const [unavailable,setUnavailable]=useState(false);
-  return unavailable?null:
+function CartPhoto({ src, title }: { src: string; title: string }) {
+  const [unavailable, setUnavailable] = useState(false);
+  return unavailable ? null : (
     // eslint-disable-next-line @next/next/no-img-element -- Verified real supplier photo.
-    <img className={styles.cartPhoto} src={src} alt={"Produktový náhľad: "+title} referrerPolicy="no-referrer" onError={()=>setUnavailable(true)}/>;
+    <img
+      className={styles.cartPhoto}
+      src={src}
+      alt={"Produktový náhľad: " + title}
+      referrerPolicy="no-referrer"
+      onError={() => setUnavailable(true)}
+    />
+  );
 }
-/** Render only inside the protected Admin storefront's modal. No network calls, real order or payments. */
-export function AdminShopCart({lines,products,onChange,onContinue,onRecordDemo,demoCapacity,onShowOrders,initialCheckout,customerName,shippingSettings=EMPTY_SHIPPING}:Props) {
-  const [stage,setStage]=useState<Stage>("cart");
-  const [orderId,setOrderId]=useState<string|null>(null);
-  const [editing,setEditing]=useState<Edit|null>(null);
-  const [error,setError]=useState("");
-  const [checkoutDetails,setCheckoutDetails]=useState<CheckoutDetails|null>(initialCheckout??null);
-  const [shippingSelection,setShippingSelection]=useState<CheckoutShippingSelection|null>(null);
-  const subtotalCents=cartSubtotal(lines);
-  const shippingCountry=checkoutDetails?.delivery.country??(stage==="complete"?shippingSelection?.country:undefined);
-  const availableMethods=shippingCountry?getShippingMethods(shippingSettings,shippingCountry):[];
-  const selectedMethod=shippingSelection&&shippingSelection.country===shippingCountry?availableMethods.find(method=>method.id===shippingSelection.methodId):undefined;
-  const currentQuote=selectedMethod&&shippingCountry?quoteShipping(shippingSettings,shippingCountry,selectedMethod.id,subtotalCents):null;
-  const shippingReady=Boolean(currentQuote)||(!availableMethods.length&&!shippingSelection);
-  const current=(line:ShopCartLine)=>!products||cartLineIsCurrent(line,products);
-  const ready=canReviewCart(lines)&&lines.every(current);
-  const itemCount=cartCount(lines);
+/** Protected Admin modal. Only the synthetic order snapshot is passed to the test recorder. */
+export function AdminShopCart({
+  lines,
+  products,
+  onChange,
+  onContinue,
+  onRecordDemo,
+  demoCapacity,
+  onShowOrders,
+  initialCheckout,
+  customerName,
+  persistent = false,
+  storageError = "",
+  shippingSettings = EMPTY_SHIPPING,
+}: Props) {
+  const [stage, setStage] = useState<Stage>("cart");
+  const [orderId, setOrderId] = useState<string | null>(null);
+  const [editing, setEditing] = useState<Edit | null>(null);
+  const [error, setError] = useState("");
+  const [checkoutDetails, setCheckoutDetails] = useState<CheckoutDetails | null>(
+    initialCheckout ?? null,
+  );
+  const [shippingSelection, setShippingSelection] = useState<CheckoutShippingSelection | null>(
+    null,
+  );
+  const subtotalCents = cartSubtotal(lines);
+  const shippingCountry =
+    checkoutDetails?.delivery.country ??
+    (stage === "complete" ? shippingSelection?.country : undefined);
+  const availableMethods = shippingCountry
+    ? getShippingMethods(shippingSettings, shippingCountry)
+    : [];
+  const selectedMethod =
+    shippingSelection && shippingSelection.country === shippingCountry
+      ? availableMethods.find((method) => method.id === shippingSelection.methodId)
+      : undefined;
+  const currentQuote =
+    selectedMethod && shippingCountry
+      ? quoteShipping(shippingSettings, shippingCountry, selectedMethod.id, subtotalCents)
+      : null;
+  const shippingReady = Boolean(currentQuote) || (!availableMethods.length && !shippingSelection);
+  const current = (line: ShopCartLine) => !products || cartLineIsCurrent(line, products);
+  const ready = canReviewCart(lines) && lines.every(current);
+  const itemCount = cartCount(lines);
 
-  function changeQuantity(line:ShopCartLine, quantity:number){
+  function changeQuantity(line: ShopCartLine, quantity: number) {
     if (!validCartQuantity(quantity)) return;
-    if (editing && editing.id===line.id) {
-      setEditing({...editing,draft:{...editing.draft,quantity}});
+    if (editing && editing.id === line.id) {
+      setEditing({ ...editing, draft: { ...editing.draft, quantity } });
       return;
     }
-    onChange(lines.map(item=>item.id===line.id?{...item,quantity}:item));
+    onChange(lines.map((item) => (item.id === line.id ? { ...item, quantity } : item)));
     setError("");
   }
-  function beginEdit(line:ShopCartLine){
+  function beginEdit(line: ShopCartLine) {
     setError("");
-    setEditing({id:line.id,draft:cartDraft(line)});
+    setEditing({ id: line.id, draft: cartDraft(line) });
   }
-  function updateDraft(patch:Partial<ShopCartDraft>) {
-    setEditing(value=>value?{...value,draft:{...value.draft,...patch}}:value);
+  function updateDraft(patch: Partial<ShopCartDraft>) {
+    setEditing((value) => (value ? { ...value, draft: { ...value.draft, ...patch } } : value));
   }
-  function saveEdit(line:ShopCartLine) {
-    if (!editing || editing.id!==line.id) return;
-    const product=products?cartCurrentProduct(line,products):undefined;
-    const edited=products
-      ? product?createCartLine(product,editing.draft,line.id):null
-      : editCartLine(line,editing.draft);
-    if(!edited){
-      setError("Skontroluj variant, meno psa, počet kusov a aktuálnu cenu. Produkt môže byť už nedostupný.");
+  function saveEdit(line: ShopCartLine) {
+    if (!editing || editing.id !== line.id) return;
+    const product = products ? cartCurrentProduct(line, products) : undefined;
+    const edited = products
+      ? product
+        ? createCartLine(product, editing.draft, line.id)
+        : null
+      : editCartLine(line, editing.draft);
+    if (!edited) {
+      setError(
+        "Skontroluj variant, meno psa, počet kusov a aktuálnu cenu. Produkt môže byť už nedostupný.",
+      );
       return;
     }
-    onChange(lines.map(item=>item.id===line.id?edited:item));
-    setEditing(null);setError("");
+    onChange(lines.map((item) => (item.id === line.id ? edited : item)));
+    setEditing(null);
+    setError("");
   }
-  function remove(lineId:string) {
-    onChange(lines.filter(line=>line.id!==lineId));
-    if(editing?.id===lineId)setEditing(null);
+  function remove(lineId: string) {
+    onChange(lines.filter((line) => line.id !== lineId));
+    if (editing?.id === lineId) setEditing(null);
     setError("");
     setStage("cart");
   }
   function review() {
-    if(ready&&!editing){setStage("checkout");setError("");}
+    if (ready && !editing) {
+      setStage("checkout");
+      setError("");
+    }
   }
-  function complete() {
+  async function complete() {
     if (stage !== "review" || !ready || !checkoutDetails || !shippingReady || !demoCapacity) return;
     const order = createDemoOrder({
       id: "DEMO-" + crypto.randomUUID(),
@@ -103,7 +167,7 @@ export function AdminShopCart({lines,products,onChange,onContinue,onRecordDemo,d
       shippingName: selectedMethod?.title ?? null,
       quote: currentQuote,
     });
-    if (!order || !onRecordDemo(order)) {
+    if (!order || !(await onRecordDemo(order))) {
       setError("Testovaciu objednávku sa nepodarilo zaznamenať. Skontroluj košík a limit testov.");
       return;
     }
@@ -112,97 +176,356 @@ export function AdminShopCart({lines,products,onChange,onContinue,onRecordDemo,d
     setStage("complete");
   }
 
-  return <section className={styles.cart} aria-label="Testovací objednávkový proces">
-    <p className={styles.banner}><strong>DEMO · Neverejný obchod.</strong> Žiadna platba, skutočná objednávka ani odoslanie dodávateľovi. Kontaktné údaje sa neukladajú. Testovací záznam ostáva iba v pamäti stránky.</p>
-    {customerName&&<p className={styles.banner}>Skúšobné konto: <strong>{customerName}</strong> · záznam sa zobrazí v jeho testovacej histórii.</p>}
-    {stage==="cart"?<>
-      <h3 className={styles.heading}>Obsah košíka <small>({itemCount} ks)</small></h3>
-      {!lines.length?<p className={styles.empty}>Košík je zatiaľ prázdny.</p>:<ul className={styles.lines}>
-        {lines.map((line,index)=>{
-          const product=products?cartCurrentProduct(line,products):undefined;
-          const editForLine=editing && editing.id===line.id ? editing : null;
-          const options=products?(product?cartVariantsForProduct(product):[]):line.variants;
-          const selectedKey=editForLine?.draft.variant??"";
-          const lineName=line.title+" ("+(index+1)+")";
-          const selectedValue=line.variantKey.startsWith("id:")?line.variantKey.slice(3):line.variant;
-          const photo=product?initialPhotoForVariant(product,selectedValue):"";
-          return <li key={line.id} className={styles.line}>
-            <div className={styles.productLine}>
-              {photo&&<CartPhoto key={photo} src={photo} title={line.title}/>}
-              <div className={styles.description}>
-              <h4>{line.title}</h4>
-              <p>{line.supplier} · {line.variant} · {formatPreviewPrice(line.cents)} / ks</p>
-              <p><strong>Meno psa:</strong> {line.dog}{line.owner&&<> · <strong>Tvoje meno:</strong> {line.owner}</>}</p>
-              {!current(line)&&<p className={styles.warning} role="status">Cena alebo variant sa zmenili, prípadne produkt nie je dostupný. Uprav položku alebo ju odstráň.</p>}
-              </div>
+  return (
+    <section className={styles.cart} aria-label="Testovací objednávkový proces">
+      <p className={styles.banner}>
+        <strong>DEMO · Neverejný obchod.</strong> Žiadna platba, skutočná objednávka ani odoslanie
+        dodávateľovi. Kontaktné údaje sa neukladajú.{" "}
+        {persistent
+          ? "Testovací záznam zostáva súkromne uložený; používaj iba vymyslené mená."
+          : "Testovací záznam ostáva iba v pamäti stránky."}
+      </p>
+      {storageError && <p role="alert">{storageError}</p>}
+      {customerName && (
+        <p className={styles.banner}>
+          Skúšobné konto: <strong>{customerName}</strong> · záznam sa zobrazí v jeho testovacej
+          histórii.
+        </p>
+      )}
+      {stage === "cart" ? (
+        <>
+          <h3 className={styles.heading}>
+            Obsah košíka <small>({itemCount} ks)</small>
+          </h3>
+          {!lines.length ? (
+            <p className={styles.empty}>Košík je zatiaľ prázdny.</p>
+          ) : (
+            <ul className={styles.lines}>
+              {lines.map((line, index) => {
+                const product = products ? cartCurrentProduct(line, products) : undefined;
+                const editForLine = editing && editing.id === line.id ? editing : null;
+                const options = products
+                  ? product
+                    ? cartVariantsForProduct(product)
+                    : []
+                  : line.variants;
+                const selectedKey = editForLine?.draft.variant ?? "";
+                const lineName = line.title + " (" + (index + 1) + ")";
+                const selectedValue = line.variantKey.startsWith("id:")
+                  ? line.variantKey.slice(3)
+                  : line.variant;
+                const photo = product ? initialPhotoForVariant(product, selectedValue) : "";
+                return (
+                  <li key={line.id} className={styles.line}>
+                    <div className={styles.productLine}>
+                      {photo && <CartPhoto key={photo} src={photo} title={line.title} />}
+                      <div className={styles.description}>
+                        <h4>{line.title}</h4>
+                        <p>
+                          {line.supplier} · {line.variant} · {formatPreviewPrice(line.cents)} / ks
+                        </p>
+                        <p>
+                          <strong>Meno psa:</strong> {line.dog}
+                          {line.owner && (
+                            <>
+                              {" "}
+                              · <strong>Tvoje meno:</strong> {line.owner}
+                            </>
+                          )}
+                        </p>
+                        {!current(line) && (
+                          <p className={styles.warning} role="status">
+                            Cena alebo variant sa zmenili, prípadne produkt nie je dostupný. Uprav
+                            položku alebo ju odstráň.
+                          </p>
+                        )}
+                      </div>
+                    </div>
+                    <div
+                      className={styles.quantity}
+                      role="group"
+                      aria-label={"Počet kusov: " + lineName}
+                    >
+                      <button
+                        type="button"
+                        aria-label={"Znížiť počet: " + lineName}
+                        disabled={(editForLine ? editForLine.draft.quantity : line.quantity) <= 1}
+                        onClick={() =>
+                          changeQuantity(
+                            line,
+                            (editForLine ? editForLine.draft.quantity : line.quantity) - 1,
+                          )
+                        }
+                      >
+                        −
+                      </button>
+                      <output aria-live="polite">
+                        {editForLine ? editForLine.draft.quantity : line.quantity}
+                      </output>
+                      <button
+                        type="button"
+                        aria-label={"Zvýšiť počet: " + lineName}
+                        disabled={
+                          (editForLine ? editForLine.draft.quantity : line.quantity) >=
+                          SHOP_CART_MAX_QUANTITY
+                        }
+                        onClick={() =>
+                          changeQuantity(
+                            line,
+                            (editForLine ? editForLine.draft.quantity : line.quantity) + 1,
+                          )
+                        }
+                      >
+                        +
+                      </button>
+                    </div>
+                    <strong className={styles.amount}>
+                      {formatPreviewPrice(cartLineSubtotal(line))}
+                    </strong>
+                    <div className={styles.itemActions}>
+                      {!editForLine && (
+                        <button
+                          type="button"
+                          disabled={Boolean(editing) || (Boolean(products) && !product)}
+                          className={styles.light}
+                          aria-label={"Upraviť položku: " + lineName}
+                          onClick={() => beginEdit(line)}
+                        >
+                          Upraviť
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        className={styles.light}
+                        aria-label={"Odstrániť položku: " + lineName}
+                        onClick={() => remove(line.id)}
+                      >
+                        Odstrániť
+                      </button>
+                    </div>
+                    {editForLine && (
+                      <form
+                        className={styles.edit}
+                        onSubmit={(event) => {
+                          event.preventDefault();
+                          saveEdit(line);
+                        }}
+                      >
+                        <label>
+                          Tvoje meno (voliteľné)
+                          <input
+                            maxLength={SHOP_CART_MAX_NAME}
+                            value={editForLine.draft.owner}
+                            onChange={(e) => updateDraft({ owner: e.target.value })}
+                          />
+                        </label>
+                        <label>
+                          Meno psa
+                          <input
+                            maxLength={SHOP_CART_MAX_NAME}
+                            required
+                            value={editForLine.draft.dog}
+                            onChange={(e) => updateDraft({ dog: e.target.value })}
+                          />
+                        </label>
+                        <label>
+                          Variant
+                          <select
+                            aria-label="Variant"
+                            value={options.some((v) => v.key === selectedKey) ? selectedKey : ""}
+                            required
+                            onChange={(e) => updateDraft({ variant: e.target.value })}
+                          >
+                            {!options.some((v) => v.key === selectedKey) && (
+                              <option value="">Vyber dostupný variant</option>
+                            )}
+                            {options.map((variant) => (
+                              <option key={variant.key} value={variant.key}>
+                                {variant.label}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                        {product && product.priceCents !== line.cents && (
+                          <p className={styles.warning}>
+                            Nová cena za kus:{" "}
+                            {product.priceCents !== null
+                              ? formatPreviewPrice(product.priceCents)
+                              : "ešte nie je určená"}
+                            .
+                          </p>
+                        )}
+                        <p className={styles.editHint}>
+                          Zmeny sa do košíka započítajú po uložení úpravy.
+                        </p>
+                        {error && (
+                          <p role="alert" className={styles.warning}>
+                            {error}
+                          </p>
+                        )}
+                        <div className={styles.actions}>
+                          <button type="submit" className={styles.primary}>
+                            Uložiť úpravu
+                          </button>
+                          <button
+                            type="button"
+                            className={styles.light}
+                            onClick={() => {
+                              setEditing(null);
+                              setError("");
+                            }}
+                          >
+                            Zrušiť
+                          </button>
+                        </div>
+                      </form>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+          <div className={styles.summary}>
+            <span>Medzisúčet produktov</span>
+            <strong aria-live="polite">{formatPreviewPrice(cartSubtotal(lines))}</strong>
+            <p>Dopravu vypočítame podľa krajiny a zvoleného spôsobu v pokladni.</p>
+          </div>
+          <div className={styles.actions}>
+            <button type="button" className={styles.light} onClick={onContinue}>
+              Pokračovať v prehliadaní
+            </button>
+            <button
+              type="button"
+              className={styles.primary}
+              onClick={review}
+              disabled={!ready || Boolean(editing)}
+            >
+              Pokračovať k pokladni
+            </button>
+          </div>
+        </>
+      ) : stage === "checkout" ? (
+        <>
+          {!ready && (
+            <p role="alert" className={styles.warning}>
+              Niektoré položky už nie sú aktuálne. Vráť sa do košíka a skontroluj ich.
+            </p>
+          )}
+          <AdminShopCheckoutForm
+            initial={checkoutDetails}
+            initialShipping={shippingSelection}
+            shippingSettings={shippingSettings}
+            subtotalCents={subtotalCents}
+            onBack={() => setStage("cart")}
+            onSubmit={(details, shipping) => {
+              if (ready) {
+                setCheckoutDetails(details);
+                setShippingSelection(shipping);
+                setStage("review");
+              }
+            }}
+          />
+        </>
+      ) : (
+        <>
+          <div className={styles.review}>
+            <h3 className={styles.heading}>
+              {stage === "complete" ? "Simulácia dokončená" : "Kontrola testovacej objednávky"}
+            </h3>
+            <p>
+              {stage === "complete"
+                ? "Test úspešne dokončený. Nič nebolo zaplatené ani odoslané. Záznam nájdeš v testovacích objednávkach."
+                : "Skontroluj si zvolené produkty, počty kusov, varianty a mená pred simuláciou."}
+            </p>
+            {stage === "complete" && orderId && <p role="status">Číslo testu: {orderId}</p>}
+            {stage === "review" && checkoutDetails && (
+              <CheckoutDetailsSummary
+                details={checkoutDetails}
+                onEdit={() => setStage("checkout")}
+              />
+            )}
+            <ul className={styles.reviewLines}>
+              {lines.map((line) => (
+                <li key={line.id}>
+                  <div>
+                    <strong>
+                      {line.quantity}× {line.title}
+                    </strong>
+                    <p>
+                      {line.variant} · Meno psa: {line.dog}
+                      {line.owner && " · Tvoje meno: " + line.owner}
+                    </p>
+                  </div>
+                  <strong>{formatPreviewPrice(cartLineSubtotal(line))}</strong>
+                </li>
+              ))}
+            </ul>
+            <div className={styles.summary}>
+              <span>Medzisúčet produktov ({itemCount} ks)</span>
+              <strong>{formatPreviewPrice(subtotalCents)}</strong>
+              <span>Doprava{selectedMethod ? " · " + selectedMethod.title : ""}</span>
+              <strong>
+                {currentQuote ? formatPreviewPrice(currentQuote.priceCents) : "Neznáma"}
+              </strong>
+              <span>Produkty + doprava (test)</span>
+              <strong>
+                {currentQuote ? formatPreviewPrice(currentQuote.totalCents) : "Zatiaľ neznáme"}
+              </strong>
+              <p>
+                Ide o pracovný súčet produktov a dopravy v EUR. Dane, ďalšie poplatky a platba nie
+                sú v tomto teste spracované.
+              </p>
             </div>
-            <div className={styles.quantity} role="group" aria-label={"Počet kusov: "+lineName}>
-              <button type="button" aria-label={"Znížiť počet: "+lineName} disabled={(editForLine?editForLine.draft.quantity:line.quantity)<=1} onClick={()=>changeQuantity(line,(editForLine?editForLine.draft.quantity:line.quantity)-1)}>−</button>
-              <output aria-live="polite">{editForLine?editForLine.draft.quantity:line.quantity}</output>
-              <button type="button" aria-label={"Zvýšiť počet: "+lineName} disabled={(editForLine?editForLine.draft.quantity:line.quantity)>=SHOP_CART_MAX_QUANTITY} onClick={()=>changeQuantity(line,(editForLine?editForLine.draft.quantity:line.quantity)+1)}>+</button>
+            {stage === "review" && !shippingReady && (
+              <p role="alert" className={styles.warning}>
+                Spôsob doručenia už nie je platný. Uprav dodacie údaje a vyber aktuálny spôsob.
+              </p>
+            )}
+            {!ready && (
+              <p role="alert" className={styles.warning}>
+                Niektoré položky už nie sú aktuálne. Vráť sa do košíka a skontroluj ich.
+              </p>
+            )}
+            {stage === "review" && !demoCapacity && (
+              <p role="alert" className={styles.warning}>
+                Testovacie úložisko nie je pripravené alebo je plný limit. Skontroluj správu
+                e-shopu.
+              </p>
+            )}
+            {stage === "review" && error && (
+              <p role="alert" className={styles.warning}>
+                {error}
+              </p>
+            )}
+            <div className={styles.actions}>
+              {stage === "review" && (
+                <button type="button" className={styles.light} onClick={() => setStage("cart")}>
+                  Späť do košíka
+                </button>
+              )}
+              {stage === "review" ? (
+                <button
+                  type="button"
+                  disabled={!ready || !checkoutDetails || !shippingReady || !demoCapacity}
+                  className={styles.primary}
+                  onClick={complete}
+                >
+                  Simulovať dokončenie · bez platby
+                </button>
+              ) : (
+                <>
+                  <button type="button" className={styles.light} onClick={onContinue}>
+                    Ukončiť ukážku
+                  </button>
+                  <button type="button" className={styles.primary} onClick={onShowOrders}>
+                    Prejsť na testovacie objednávky
+                  </button>
+                </>
+              )}
             </div>
-            <strong className={styles.amount}>{formatPreviewPrice(cartLineSubtotal(line))}</strong>
-            <div className={styles.itemActions}>
-              {!editForLine&&<button type="button" disabled={Boolean(editing)||(Boolean(products)&&!product)} className={styles.light} aria-label={"Upraviť položku: "+lineName} onClick={()=>beginEdit(line)}>Upraviť</button>}
-              <button type="button" className={styles.light} aria-label={"Odstrániť položku: "+lineName} onClick={()=>remove(line.id)}>Odstrániť</button>
-            </div>
-            {editForLine&&<form className={styles.edit} onSubmit={event=>{event.preventDefault();saveEdit(line)}}>
-              <label>Tvoje meno (voliteľné)<input maxLength={SHOP_CART_MAX_NAME} value={editForLine.draft.owner} onChange={e=>updateDraft({owner:e.target.value})}/></label>
-              <label>Meno psa<input maxLength={SHOP_CART_MAX_NAME} required value={editForLine.draft.dog} onChange={e=>updateDraft({dog:e.target.value})}/></label>
-              <label>Variant<select aria-label="Variant" value={options.some(v=>v.key===selectedKey)?selectedKey:""} required onChange={e=>updateDraft({variant:e.target.value})}>
-                {!options.some(v=>v.key===selectedKey)&&<option value="">Vyber dostupný variant</option>}
-                {options.map(variant=><option key={variant.key} value={variant.key}>{variant.label}</option>)}
-              </select></label>
-              {product&&product.priceCents!==line.cents&&<p className={styles.warning}>Nová cena za kus: {product.priceCents!==null?formatPreviewPrice(product.priceCents):"ešte nie je určená"}.</p>}
-              <p className={styles.editHint}>Zmeny sa do košíka započítajú po uložení úpravy.</p>
-              {error&&<p role="alert" className={styles.warning}>{error}</p>}
-              <div className={styles.actions}>
-                <button type="submit" className={styles.primary}>Uložiť úpravu</button>
-                <button type="button" className={styles.light} onClick={()=>{setEditing(null);setError("")}}>Zrušiť</button>
-              </div>
-            </form>}
-          </li>;
-        })}
-      </ul>}
-      <div className={styles.summary}>
-        <span>Medzisúčet produktov</span><strong aria-live="polite">{formatPreviewPrice(cartSubtotal(lines))}</strong>
-        <p>Dopravu vypočítame podľa krajiny a zvoleného spôsobu v pokladni.</p>
-      </div>
-      <div className={styles.actions}>
-        <button type="button" className={styles.light} onClick={onContinue}>Pokračovať v prehliadaní</button>
-        <button type="button" className={styles.primary} onClick={review} disabled={!ready||Boolean(editing)}>Pokračovať k pokladni</button>
-      </div>
-    </>:stage==="checkout"?<>
-      {!ready&&<p role="alert" className={styles.warning}>Niektoré položky už nie sú aktuálne. Vráť sa do košíka a skontroluj ich.</p>}
-      <AdminShopCheckoutForm initial={checkoutDetails} initialShipping={shippingSelection} shippingSettings={shippingSettings} subtotalCents={subtotalCents} onBack={()=>setStage("cart")}
-        onSubmit={(details,shipping)=>{if(ready){setCheckoutDetails(details);setShippingSelection(shipping);setStage("review");}}}/>
-    </>:<>
-      <div className={styles.review}>
-        <h3 className={styles.heading}>{stage==="complete"?"Simulácia dokončená":"Kontrola testovacej objednávky"}</h3>
-        <p>{stage==="complete"?"Test úspešne dokončený. Nič nebolo zaplatené ani odoslané. Záznam nájdeš v testovacích objednávkach.":"Skontroluj si zvolené produkty, počty kusov, varianty a mená pred simuláciou."}</p>
-        {stage==="complete"&&orderId&&<p role="status">Číslo testu: {orderId}</p>}
-        {stage==="review"&&checkoutDetails&&<CheckoutDetailsSummary details={checkoutDetails} onEdit={()=>setStage("checkout")}/>}
-        <ul className={styles.reviewLines}>
-          {lines.map(line=><li key={line.id}><div>
-            <strong>{line.quantity}× {line.title}</strong>
-            <p>{line.variant} · Meno psa: {line.dog}{line.owner&&" · Tvoje meno: "+line.owner}</p>
-          </div><strong>{formatPreviewPrice(cartLineSubtotal(line))}</strong></li>)}
-        </ul>
-        <div className={styles.summary}>
-          <span>Medzisúčet produktov ({itemCount} ks)</span><strong>{formatPreviewPrice(subtotalCents)}</strong>
-          <span>Doprava{selectedMethod?" · "+selectedMethod.title:""}</span><strong>{currentQuote?formatPreviewPrice(currentQuote.priceCents):"Neznáma"}</strong>
-          <span>Produkty + doprava (test)</span><strong>{currentQuote?formatPreviewPrice(currentQuote.totalCents):"Zatiaľ neznáme"}</strong>
-          <p>Ide o pracovný súčet produktov a dopravy v EUR. Dane, ďalšie poplatky a platba nie sú v tomto teste spracované.</p>
-        </div>
-        {stage==="review"&&!shippingReady&&<p role="alert" className={styles.warning}>Spôsob doručenia už nie je platný. Uprav dodacie údaje a vyber aktuálny spôsob.</p>}
-        {!ready&&<p role="alert" className={styles.warning}>Niektoré položky už nie sú aktuálne. Vráť sa do košíka a skontroluj ich.</p>}
-        {stage==="review"&&!demoCapacity&&<p role="alert" className={styles.warning}>Limit testovacích objednávok je plný. Odstráň niektorý test v Admine.</p>}
-        {stage==="review"&&error&&<p role="alert" className={styles.warning}>{error}</p>}
-        <div className={styles.actions}>
-          {stage==="review"&&<button type="button" className={styles.light} onClick={()=>setStage("cart")}>Späť do košíka</button>}
-          {stage==="review"?<button type="button" disabled={!ready||!checkoutDetails||!shippingReady||!demoCapacity} className={styles.primary} onClick={complete}>Simulovať dokončenie · bez platby</button>:<><button type="button" className={styles.light} onClick={onContinue}>Ukončiť ukážku</button><button type="button" className={styles.primary} onClick={onShowOrders}>Prejsť na testovacie objednávky</button></>}
-        </div>
-      </div>
-    </>}
-  </section>;
+          </div>
+        </>
+      )}
+    </section>
+  );
 }

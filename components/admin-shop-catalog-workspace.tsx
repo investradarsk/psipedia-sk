@@ -125,5 +125,5 @@ export function AdminShopCatalogWorkspace({products,supplierTools}:{products:Sho
     <AdminShopLaunchChecklist/>
     {supplierTools}
   </>;
-  return <AdminRealShopPreview products={applyShopCatalog(settings,products)} categoryList={categories} shippingSettings={usableShipping} adminTools={adminTools}/>;
+  return <AdminRealShopPreview persistTestRecords products={applyShopCatalog(settings,products)} categoryList={categories} shippingSettings={usableShipping} adminTools={adminTools}/>;
 }
