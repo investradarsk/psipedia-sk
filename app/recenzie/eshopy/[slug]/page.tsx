@@ -97,7 +97,6 @@ export default async function EshopProfilePage({ params }: { params: Promise<{ s
           </div>
         </section>
 
-        {articleLinks?.some(article => article.direct) && (<ProfileArticlesBanner articles={articleLinks} contained />)}
         <PublicPageAffiliateBanner />
         {shop.description.trim() ? (
           <section className={styles.about} aria-labelledby="shop-about-heading">
@@ -119,7 +118,7 @@ export default async function EshopProfilePage({ params }: { params: Promise<{ s
             <a href={shop.sourceUrl} target="_blank" rel="noreferrer">Zdroj ↗</a>
           </p>
         ) : null}
-        {!articleLinks?.some(article => article.direct) && (<ProfileArticlesBanner articles={articleLinks} contained />)}
+        <ProfileArticlesBanner articles={articleLinks} contained />
         {shop.averages ? (
           <section className={styles.summary} aria-label={`Hodnotenie e-shopu ${shop.name}`}>
             <div className={styles.score}>
