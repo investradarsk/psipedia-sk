@@ -197,6 +197,30 @@ try {
       console.log("PASS customer account, test address, own order history and reload privacy");
     }finally{await page.close();}
   }
+  for(const width of [390,1440]){
+    const page=await browser.newPage({viewport:{width,height:900},acceptDownloads:true});
+    try{
+      await page.goto("http://127.0.0.1:5197/tests/fixtures/private-shop-ui/index.html");
+      await page.getByRole("button",{name:"Správa e-shopu",exact:true}).click();
+      await page.getByText("Príprava spustenia · obchodné a právne dokumenty",{exact:true}).click();
+      await page.getByLabel("Obchodné meno predajcu",{exact:true}).fill("Fiktívny testovací predajca");
+      const draft=page.getByLabel("Obchodné podmienky – náhľad návrhu",{exact:true});
+      assert.match(await draft.inputValue(),/Fiktívny testovací predajca/);
+      assert.match(await draft.inputValue(),/NEZVEREJŇOVAŤ/);
+      await page.getByRole("button",{name:"Reklamácie a odstúpenie",exact:true}).click();
+      assert.match(await page.getByLabel("Reklamácie a odstúpenie – náhľad návrhu").inputValue(),/online funkcia na odstúpenie/);
+      await page.getByRole("checkbox",{name:/Predajca a účtovanie/}).check();
+      await page.getByText("1 / 10",{exact:true}).waitFor();
+      const download=page.waitForEvent("download");
+      await page.getByRole("button",{name:"Stiahnuť všetky pracovné návrhy (.txt)"}).click();
+      assert.equal((await download).suggestedFilename(),"psipedia-eshop-pracovne-navrhy.txt");
+      assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth)<=1);
+      await page.screenshot({path:resolve(evidence,`launch-checklist-${width}.png`),fullPage:true});
+      await page.getByRole("button",{name:"Náhľad obchodu",exact:true}).click();
+      assert.equal(await page.getByText("Príprava spustenia · obchodné a právne dokumenty",{exact:true}).isVisible(),false);
+      console.log("PASS private legal drafts, checklist, export",width);
+    }finally{await page.close();}
+  }
   for(const width of [320,1440]){
     const page=await browser.newPage({viewport:{width,height:900}});
     let persisted=initialShopShippingSettings();
