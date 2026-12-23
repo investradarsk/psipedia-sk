@@ -3,7 +3,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { PawMark } from "./icons";
 import type { PrintifyCatalogue, PrintifyProduct } from "@/lib/printify-catalog";
-import { printifyPriceLabel } from "@/lib/printify-price";
+import { printifyPriceWithEstimate, type UsdEurReferenceRate } from "@/lib/printify-price";
 import styles from "./admin-shop-storefront-preview.module.css";
 import live from "./admin-printify-catalog.module.css";
 
@@ -15,7 +15,7 @@ const statusText = {
   incomplete: "Printify vrátil neúplné alebo neočakávané údaje. Nepoužívame ich ako živé produkty.",
 };
 
-function ProductCard({ product, currency }: { product: PrintifyProduct; currency: string | null }) {
+function ProductCard({ product, currency, reference }: { product: PrintifyProduct; currency: string | null; reference: UsdEurReferenceRate | null }) {
   const enabled = product.variants.filter(v => v.enabled);
   const [selected, setSelected] = useState(enabled.find(v => v.isDefault)?.id ?? enabled[0]?.id ?? 0);
   const variant = enabled.find(v => v.id === selected);
@@ -41,15 +41,15 @@ function ProductCard({ product, currency }: { product: PrintifyProduct; currency
       </label>
       <p className={live.stock}>{!variant || variant.available === null ? "Dostupnosť neoverená" : variant.available ? "Dostupný podľa Printify" : "Nedostupný podľa Printify"}</p>
       <dl className={live.prices}>
-        <div><dt>Predajná cena v Printify</dt><dd>{printifyPriceLabel(variant?.priceCents ?? null, currency)}</dd></div>
-        <div><dt>Výrobná cena bez dopravy</dt><dd>{printifyPriceLabel(variant?.costCents ?? null, currency)}</dd></div>
+        <div><dt>Predajná cena v Printify</dt><dd>{printifyPriceWithEstimate(variant?.priceCents ?? null, currency, reference)}</dd></div>
+        <div><dt>Výrobná cena bez dopravy</dt><dd>{printifyPriceWithEstimate(variant?.costCents ?? null, currency, reference)}</dd></div>
       </dl>
       {product.locked && <p>Produkt je dočasne uzamknutý v Printify.</p>}
       <a className={live.detailLink} href={`https://printify.com/app/product-details/${product.id}`} target="_blank" rel="noopener noreferrer">Upraviť produkt v Printify ↗</a>
     </div>
   </article>;
 }
-export function AdminPrintifyCatalog({ catalogue }: { catalogue: PrintifyCatalogue }) {
+export function AdminPrintifyCatalog({ catalogue, reference = null }: { catalogue: PrintifyCatalogue; reference?: UsdEurReferenceRate | null }) {
   return <div className={styles.store}>
     <div className={styles.privateBar}><span><b>🔒 Neverejný e-shop</b> · pripojenie iba na čítanie</span><Link href="/admin">Späť do Adminu →</Link></div>
     <header className={styles.header}><div className={styles.wrap + " " + styles.headerInner}>
@@ -63,7 +63,8 @@ export function AdminPrintifyCatalog({ catalogue }: { catalogue: PrintifyCatalog
         <p className={live.connected} role="status">Pripojené · {catalogue.shop.title} · {catalogue.products.length} produktov</p>
         <p>Aktuálne produkty a fotografie od dodávateľa. Publikovanie, personalizované objednávky a Stripe nie sú zapnuté.</p>
         {!catalogue.currency && <p className={live.notice}>Printify API vracia ceny v centoch bez kódu meny. Pred predajom over menu obchodu; dovtedy nezobrazujeme symbol meny.</p>}
-        {catalogue.products.length ? <div className={live.grid}>{catalogue.products.map(product => <ProductCard key={product.id} product={product} currency={catalogue.currency}/>)}</div> : <p className={live.notice}>V tomto obchode zatiaľ nie sú produkty. Vytvor koncept v Printify a obnov katalóg.</p>}
+        {catalogue.currency === "USD" && <p className={live.notice}>{reference ? <>Pôvodné ceny v USD; prepočet na EUR je orientačný podľa referenčného kurzu <a href="https://www.ecb.europa.eu/stats/policy_and_exchange_rates/euro_reference_exchange_rates/html/index.en.html" target="_blank" rel="noopener noreferrer">ECB</a> z {reference.date} (1 EUR = {reference.usdPerEur.toLocaleString("sk-SK", { maximumFractionDigits: 8 })} USD). Nie je to fakturovaná suma ani konečná cena objednávky.</> : <>Aktuálny referenčný kurz ECB nie je dostupný. Zobrazujeme pôvodné ceny v USD.</>}</p>}
+        {catalogue.products.length ? <div className={live.grid}>{catalogue.products.map(product => <ProductCard key={product.id} product={product} currency={catalogue.currency} reference={reference}/>)}</div> : <p className={live.notice}>V tomto obchode zatiaľ nie sú produkty. Vytvor koncept v Printify a obnov katalóg.</p>}
       </> : <>
         <p className={live.notice} role="status">{statusText[catalogue.status]}</p>
         {catalogue.diagnostic && <p>Diagnostika (bez citlivých údajov): {catalogue.diagnostic}</p>}
