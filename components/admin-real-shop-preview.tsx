@@ -7,6 +7,9 @@ import { formatPreviewPrice } from "@/lib/shop-preview-catalog";
 import { initialShopVariant, shopVariantKey, getShopVariant, shopColorSize, variantForColor, variantForSize, galleryPhotos, initialPhotoForVariant, isVariantPhoto } from "@/lib/shop-detail-selection";
 import { createCartLine, cartCount, SHOP_CART_MAX_LINES, SHOP_CART_MAX_QUANTITY, type ShopCartLine } from "@/lib/shop-private-cart";
 import type { ShopShippingSettings } from "@/lib/private-shop-shipping";
+import {AdminShopProofEditor,ShopPersonalizationProof,type ProofTemplates} from "./admin-shop-personalization-proof";
+import {ORIGINAL_PROOF_PREVIEWS} from "@/lib/shop-private-proof-originals";
+import {proofKey} from "@/lib/shop-private-personalization";
 import {AdminShopDemoAccount} from "./admin-shop-demo-account";
 import {createDemoCustomer,demoCustomerCheckout,type DemoCustomer,type DemoCustomerInput} from "@/lib/shop-private-customers";
 import { AdminShopDemoOrders } from "./admin-shop-demo-orders";
@@ -34,6 +37,7 @@ export function AdminRealShopPreview({products,categoryList=[],shippingSettings,
   const [owner,setOwner]=useState("");const [dog,setDog]=useState("");
   const [cart,setCart]=useState<ShopCartLine[]>([]); const [cartOpen,setCartOpen]=useState(false);
   const [demoOrders, setDemoOrders] = useState<DemoOrder[]>([]);
+  const [proofTemplates,setProofTemplates]=useState<ProofTemplates>(()=>({...ORIGINAL_PROOF_PREVIEWS}));
   const [customers,setCustomers]=useState<DemoCustomer[]>([]);
   const [activeCustomerId,setActiveCustomerId]=useState<string|null>(null);
   const [accountOpen,setAccountOpen]=useState(false);
@@ -95,6 +99,7 @@ export function AdminRealShopPreview({products,categoryList=[],shippingSettings,
     <section className={real.management} aria-label="Správa e-shopu" hidden={workspace!=="management"}>
       <div className={real.managementHeading}><h1>Správa e-shopu</h1><p>Katalóg, dodávatelia, ceny, doprava a testovacie objednávky na jednom mieste.</p></div>
       <AdminShopDemoOrders orders={demoOrders} onStatus={(id,state)=>setDemoOrders(orders=>updateDemoOrder(orders,id,state))} onRemove={id=>setDemoOrders(orders=>orders.filter(order=>order.id!==id))}/>
+      <AdminShopProofEditor products={products} templates={proofTemplates} onChange={(key,value)=>setProofTemplates(old=>{const next={...old};if(value)next[key]=value;else delete next[key];return next;})}/>
       {adminTools}
     </section>
     <div className={styles.store} hidden={workspace!=="shop"}>
@@ -147,7 +152,7 @@ export function AdminRealShopPreview({products,categoryList=[],shippingSettings,
           {selected.sizeGuide&&<div className={real.note} style={{whiteSpace:"pre-wrap"}}><b>Veľkostná tabuľka / poznámka</b><p>{selected.sizeGuide}</p></div>}
           <div className={real.personalization}><b>Prispôsobte svoj darček</b><p className={real.personalizationHelp}>Zadajte meno presne tak, ako ho chcete mať na výrobku.</p><label>Tvoje meno (voliteľné)<input maxLength={25} value={owner} onChange={e=>setOwner(e.target.value)}/></label>
           <label>Meno psa<input maxLength={25} required value={dog} onChange={e=>setDog(e.target.value)}/></label>
-          {(dog.trim()||owner.trim())&&<p className={real.personalizationPreview}><small>Text na personalizáciu (nie finálny náhľad tlače)</small><strong>{[owner.trim(),dog.trim()].filter(Boolean).join(" & ")}</strong></p>}</div>
+          <ShopPersonalizationProof template={proofTemplates[proofKey(selected.supplier,selected.id)]} owner={owner} dog={dog}/></div>
           <label>Počet kusov<input type="number" min={1} max={SHOP_CART_MAX_QUANTITY} required value={quantity||""} onChange={e=>setQuantity(Number(e.target.value))}/></label>
           {cart.length>=SHOP_CART_MAX_LINES&&<p className={styles.hint}>Testovací košík je plný. Pred pridaním ďalšej položky niektorú odstráňte.</p>}
           <div className={real.deliveryNote}><strong>Doručenie</strong><span>Cenu dopravy zistíte v pokladni podľa krajiny. Výrobný termín zatiaľ nie je potvrdený.</span></div>
