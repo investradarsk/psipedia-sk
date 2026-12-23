@@ -33,3 +33,27 @@
 @media(max-width:390px){.detailPriceLine button{flex:1 1 100%}}
 .detailHeader h2{min-width:0;overflow-wrap:anywhere}
 .cardDescription{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;overflow-wrap:anywhere}
+
+/* Private admin navigation is separate from the customer-facing preview. */
+.workspace{background:#f4f6f1;min-width:0;min-height:100vh;color:#174d3a}
+.workspaceBar{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;padding:14px max(16px,calc((100vw - 1142px)/2));background:#fff;border-bottom:1px solid #dfe3d9}
+.workspaceTitle{display:grid;gap:2px;min-width:0}
+.workspaceTitle strong{font-size:15px;line-height:1.2}
+.workspaceTitle span{font-size:12px;color:#52665d}
+.workspaceTabs{display:flex;align-items:center;gap:4px;padding:4px;border:1px solid #dfe3d9;border-radius:10px;background:#f4f6f1}
+.workspaceTabs button{border:0;background:transparent;color:#174d3a;border-radius:7px;min-height:44px;font:inherit;font-weight:650;font-size:13px;padding:8px 13px;cursor:pointer;white-space:nowrap}
+.workspaceTabs button[aria-pressed=true]{background:#174d3a;color:#fff;box-shadow:0 2px 6px #163b2429}
+.workspaceTabs button:focus-visible,.adminBack:focus-visible,.resultBar button:focus-visible{outline:2px solid #b44939;outline-offset:2px}
+.orderCount{display:inline-grid;place-items:center;min-width:22px;height:22px;padding:0 5px;border-radius:100px;margin-left:6px;background:#e4eedf;color:#174d3a;font-size:12px}
+.adminBack{font-size:13px;color:#174d3a;text-decoration:underline;text-underline-offset:3px;white-space:nowrap}
+.management{max-width:1220px;margin:0 auto;padding:24px 12px 40px;min-width:0}
+.managementHeading{padding:0 10px 12px}.managementHeading h1{font-size:clamp(23px,3vw,34px);line-height:1.2;margin:0 0 6px}.managementHeading p{margin:0;color:#52665d;font-size:14px}
+.management[hidden]{display:none!important}.workspace div[hidden]{display:none!important}
+.benefits{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin:-34px 0 48px;padding:18px 0;border-bottom:1px solid #dce1d7}
+.benefits>div{display:flex;align-items:flex-start;gap:12px;min-width:0}
+.benefitNumber{font-size:14px;font-weight:750;color:#b44939;border:1px solid #dbc8bc;width:36px;height:36px;flex:0 0 36px;display:grid;place-items:center;border-radius:50%;background:#fffdf9}
+.benefits strong,.benefits small{display:block}.benefits strong{font-size:15px;color:#174d3a}.benefits small{font-size:12px;color:#52665d;margin-top:3px;line-height:1.5}
+.resultBar{display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:44px;color:#52665d;font-size:13px;padding:0 2px 7px}.resultBar button{background:transparent;border:0;text-decoration:underline;text-underline-offset:3px;color:#174d3a;padding:8px;min-height:44px;font-size:13px}
+.personalizationHelp{font-size:12px!important;font-weight:400;color:#52665d;line-height:1.5}
+.deliveryNote{display:grid;gap:4px;border-top:1px solid #dfe3d9;padding:12px 0 0;font-size:12px;line-height:1.5;color:#52665d}.deliveryNote strong{font-size:14px;color:#174d3a}
+@media(max-width:680px){.workspaceBar{gap:9px;padding:10px 12px}.workspaceTitle{flex:1}.workspaceTabs{order:3;flex:1 1 100%;min-width:0}.workspaceTabs button{flex:1 1 50%;white-space:normal;padding:8px}.management{padding:16px 6px}.benefits{grid-template-columns:1fr;gap:11px;margin:-20px 0 30px;padding:10px 0 17px}.benefitNumber{width:32px;height:32px;flex-basis:32px}.benefits strong{font-size:14px}.benefits small{margin-top:0}.resultBar{font-size:12px}}

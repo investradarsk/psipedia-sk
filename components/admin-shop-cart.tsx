@@ -23,6 +23,7 @@ type Props = {
   onContinue: () => void;
   onRecordDemo: (order: DemoOrder) => boolean;
   demoCapacity: boolean;
+  onShowOrders: () => void;
 };
 type Edit = {id:string; draft:ShopCartDraft};
 const EMPTY_SHIPPING:ShopShippingSettings={revision:0,methods:[]};
@@ -35,7 +36,7 @@ function CartPhoto({src,title}:{src:string;title:string}) {
     <img className={styles.cartPhoto} src={src} alt={"Produktový náhľad: "+title} referrerPolicy="no-referrer" onError={()=>setUnavailable(true)}/>;
 }
 /** Render only inside the protected Admin storefront's modal. No network calls, real order or payments. */
-export function AdminShopCart({lines,products,onChange,onContinue,onRecordDemo,demoCapacity,shippingSettings=EMPTY_SHIPPING}:Props) {
+export function AdminShopCart({lines,products,onChange,onContinue,onRecordDemo,demoCapacity,onShowOrders,shippingSettings=EMPTY_SHIPPING}:Props) {
   const [stage,setStage]=useState<Stage>("cart");
   const [orderId,setOrderId]=useState<string|null>(null);
   const [editing,setEditing]=useState<Edit|null>(null);
@@ -196,7 +197,7 @@ export function AdminShopCart({lines,products,onChange,onContinue,onRecordDemo,d
         {stage==="review"&&error&&<p role="alert" className={styles.warning}>{error}</p>}
         <div className={styles.actions}>
           {stage==="review"&&<button type="button" className={styles.light} onClick={()=>setStage("cart")}>Späť do košíka</button>}
-          {stage==="review"?<button type="button" disabled={!ready||!checkoutDetails||!shippingReady||!demoCapacity} className={styles.primary} onClick={complete}>Simulovať dokončenie · bez platby</button>:<button type="button" className={styles.primary} onClick={onContinue}>Ukončiť ukážku</button>}
+          {stage==="review"?<button type="button" disabled={!ready||!checkoutDetails||!shippingReady||!demoCapacity} className={styles.primary} onClick={complete}>Simulovať dokončenie · bez platby</button>:<><button type="button" className={styles.light} onClick={onContinue}>Ukončiť ukážku</button><button type="button" className={styles.primary} onClick={onShowOrders}>Prejsť na testovacie objednávky</button></>}
         </div>
       </div>
     </>}

@@ -626,3 +626,5 @@
 .motifList { columns: 2; column-gap: 28px; }
 .motifList li { break-inside: avoid; margin-bottom: 5px; }
 @media (max-width: 680px) { .projectCatalog { padding: 16px; } .supplierGrid { grid-template-columns: 1fr; } .motifList { columns: 1; } }
+
+.store[hidden] { display: none !important; }

@@ -9,12 +9,11 @@ export default async function AdminShopPage() {
   const {products,catalogue,reference,printful}=await readPrivateSupplierProducts();
   const templateStatus=printful.templates.status;
   const storeStatus=printful.store.status;
-  return <>
+  const supplierTools=<>
     <details>
       <summary style={{ padding: 16, cursor: "pointer", background: "#edf3e9", color: "#174d3a", fontWeight: 700 }}>Doprava a náklady dodávateľov</summary>
       <AdminShopShipping />
     </details>
-    <AdminShopCatalogWorkspace products={products} />
     <aside aria-label="Stav dodávateľa Printful" style={{padding:16,background:"#edf3e9",color:"#174d3a"}}>
       <strong>Printful – iba na čítanie</strong>
       <p>{printful.templates.status==="connected"?`Šablóny: ${printful.templates.products.length} živých produktov`:`Šablóny: ${templateStatus==="unconfigured"?"prepojenie ešte nenastavené – uložené šablóny":templateStatus==="unauthorized"?"prístup odmietnutý – uložené šablóny":"živé údaje nedostupné – uložené šablóny"}`}</p>
@@ -26,4 +25,5 @@ export default async function AdminShopPage() {
       <AdminPrintifyCatalog catalogue={catalogue} reference={reference} />
     </details>
   </>;
+  return <AdminShopCatalogWorkspace products={products} supplierTools={supplierTools}/>;
 }
