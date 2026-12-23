@@ -2,13 +2,13 @@
 
 Príprava výhradne v autorizovanom Admine. E-shop nesmie byť dostupný pre zákazníkov ani vytvárať reálne objednávky, kým majiteľ nepotvrdí predajcu, platby a podmienky predaja.
 
-| Etapa | Výstup | Stav / limit |
-|---|---|---|
-| 1. Katalóg | Import skutočných produktov, vlastné kategórie, názvy, popisy, ceny EUR, veľkosti, farby a veľkostné tabuľky | Printify + správa katalógu nasadené v #1844; Printful čaká na výslovné povolenie čítania šablón. |
-| 2. Produkt a personalizácia | Galéria reálnych náhľadov dodávateľa, filter, výber farby/veľkosti, mená, počet kusov, údaje o produkte | Galéria používa len skutočné dodávateľské náhľady. Neznámy variant nesmie dostať falošný zodpovedajúci obrázok. Mená nie sú súčasťou finálneho mockupu; tlačový náhľad sa musí pripraviť a overiť osobitne. |
-| 3. Košík | Zmena variantu, mien a množstva, výpočet ceny, odstránenie, kontrolná objednávka | Len lokálny test. Neodosiela sa adresa, objednávka ani žiadosť o platbu. |
-| 4. Dodávatelia | Bezpečný prenos skutočných variantov, výrobných cien, krajiny výroby a dopravy. Pri objednávke neskôr pripraviť presné tlačové podklady, kontrolu a jednoznačné párovanie SKU. | Najprv doplniť Printful prístup na čítanie. Neskôr samostatne schválené oprávnenia na zápis a testovacie objednávky. |
-| 5. Platby, predajca a spustenie | Potvrdený predajca, obchodné a reklamačné podmienky, ochrana údajov, účtovanie, doprava, Stripe test mode a webhooky, následne verejný e-shop. | Neaktivovať bez rozhodnutia majiteľa; nesimulovať úspešnú reálnu platbu. |
+| Etapa                           | Výstup                                                                                                                                                                         | Stav / limit                                                                                                                                                                                                |
+| ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1. Katalóg                      | Import skutočných produktov, vlastné kategórie, názvy, popisy, ceny EUR, veľkosti, farby a veľkostné tabuľky                                                                   | Printify + správa katalógu nasadené v #1844; Printful čaká na výslovné povolenie čítania šablón.                                                                                                            |
+| 2. Produkt a personalizácia     | Galéria reálnych náhľadov dodávateľa, filter, výber farby/veľkosti, mená, počet kusov, údaje o produkte                                                                        | Galéria používa len skutočné dodávateľské náhľady. Neznámy variant nesmie dostať falošný zodpovedajúci obrázok. Mená nie sú súčasťou finálneho mockupu; tlačový náhľad sa musí pripraviť a overiť osobitne. |
+| 3. Košík                        | Zmena variantu, mien a množstva, výpočet ceny, odstránenie, kontrolná objednávka                                                                                               | Len lokálny test. Neodosiela sa adresa, objednávka ani žiadosť o platbu.                                                                                                                                    |
+| 4. Dodávatelia                  | Bezpečný prenos skutočných variantov, výrobných cien, krajiny výroby a dopravy. Pri objednávke neskôr pripraviť presné tlačové podklady, kontrolu a jednoznačné párovanie SKU. | Najprv doplniť Printful prístup na čítanie. Neskôr samostatne schválené oprávnenia na zápis a testovacie objednávky.                                                                                        |
+| 5. Platby, predajca a spustenie | Potvrdený predajca, obchodné a reklamačné podmienky, ochrana údajov, účtovanie, doprava, Stripe test mode a webhooky, následne verejný e-shop.                                 | Neaktivovať bez rozhodnutia majiteľa; nesimulovať úspešnú reálnu platbu.                                                                                                                                    |
 
 Akceptácia súkromného náhľadu: kategória → produkt → reálna fotografia/variant → vlastná personalizácia → množstvo → upraviť v košíku → testovacie zhrnutie. Overiť desktop aj mobil, nedostupné varianty a zachovanie vlastných údajov pri obnovení dodávateľa. Pri neznámych údajoch zobraziť jasné vysvetlenie, nevymýšľať ceny alebo dostupnosť.
 
@@ -21,38 +21,51 @@ Používame už zavedené open-source balíčky React Hook Form a Zod pre valid�
 - Ďalšia etapa pred ostrou prevádzkou: potvrdí sa predajca a testovací účet platobnej brány, spôsob doručenia a predajná cena dopravy, pravidlá reklamácií a vrátenia, reálne tlačové podklady, overenie variantu a úplná kontrola objednávky. Public launch ostáva vypnutý.
 
 ## Predajné sadzby dopravy (nezávislé od výrobcu)
+
 - V Admine možno vytvoriť slovenské a české spôsoby dopravy, určiť cenu v EUR, poradie, povolenie a voliteľnú hranicu medzisúčtu pre dopravu zdarma.
 - Hodnoty sú trvalo uložené v súkromných nastaveniach. Testovacia pokladňa použije iba povolenú metódu pre zvolenú krajinu a prepočíta sumu z aktuálneho medzisúčtu. Bez nastavenia neuvádza nulové poštovné ani falošnú konečnú cenu.
 - Sadzby nákladu Printify a Printful sú oddelené od sadzby pre zákazníka. Nie je aktivované účtovanie DPH, Stripe, skutočné objednávky ani verejný obchod.
 
 ## Súkromný objednávkový prehľad
+
 - Dokončením simulácie sa vytvorí jednoznačne označený DEMO záznam v pamäti stránky s nemenným snímkom cien, variantov, množstva a textu na personalizáciu; neobsahuje kontaktné, dodacie ani fakturačné údaje.
 - Prehľad má vyhľadávanie, stavy, kontrolu položiek rozdelených medzi Printify a Printful a odstránenie testu. Na ukončenie testu sa vyčistí košík. Záznamy sa po obnovení stránky zámerne stratia; nejde o evidenciu skutočných objednávok.
 - Budúci ostrý objednávkový systém si vyžaduje samostatný návrh D1 schémy s autorizáciou a auditom, pravidlá uchovávania osobných údajov a potvrdenú platbu. Stavy testu nekomunikujú s dodávateľmi a nepredstierajú výrobu alebo doručenie.
 
 ## Zákaznícky náhľad a pracovná správa
+
 - Dva oddelené režimy v chránenom Admine: čistý náhľad zákazníckeho obchodu a interný katalóg, doprava, dodávatelia a testovacie objednávky. Prepínanie zachová rozpracovaný testovací košík aj nastavenia.
 - Zákaznícky náhľad používa jasný výber kategórie, počet výsledkov, vyhľadávanie s resetom a jednoduchú komunikáciu personalizácie. Nevymýšľa dostupnosť, výrobné termíny ani platobné možnosti.
 
 ## Zákaznícke konto a história
+
 - Súkromný náhľad umožňuje vytvárať fiktívne kontá s adresou @example.invalid, prepínať medzi nimi, vybrať iba ukážkovú dodaciu adresu a zobraziť vlastnú históriu testovacích objednávok. Bez registrácie je naďalej možné vyskúšať nákup. Žiadne konto, e-mail, heslo ani údaje sa neodosielajú alebo neukladajú.
 - Ostrá verzia musí mať samostatnú zákaznícku identitu, nie partnerský účet. Prednostne preveriť existujúce generické overovacie tokeny, zabezpečené cookies, ochranu CSRF a obmedzenie pokusov; overiť e-mail, prístup k objednávke len vlastníkovi a oddelenie zákazníckej a administrátorskej oblasti. Neprezentovať klientsky filter ako autorizáciu. Samostatne navrhnúť trvalé objednávky a bezpečnú registráciu, obnovu prístupu a mazanie údajov.
 - Ďalšie etapy: obľúbené produkty, grafické a tlačové podklady, marže, akcie a kupóny, trvalé objednávky/faktúry, zasielanie potvrdení, sledovanie zásielok, reklamácie a postpredajný servis, analýza tržieb, nákladov a zisku. Použiť overené open-source knižnice naraz iba tam, kde pomáhajú a zapadajú do existujúcej architektúry.
 - Pred verejným spustením: overená identita predajcu, obchodné podmienky, zásady ochrany osobných údajov a cookies, reklamačný poriadok, platby, doprava, kontakt, reálna integrácia dodávateľov a end-to-end bezpečnostné testovanie. Dokumenty neoznačiť za schválené ani nevymýšľať právne identifikačné údaje.
 
 ## Právna a obchodná príprava
+
 - Admin má pracovný panel údajov predajcu, piatich návrhov dokumentov (VOP, reklamácie/odstúpenie, GDPR, cookies, doprava a platba), exportu a kontrolného zoznamu. Texty sú iba súkromné návrhy s označenými chýbajúcimi údajmi; nič nezverejňujú, nespúšťajú predaj a nemajú stav právneho schválenia.
 - Podklady: Zákon č. 108/2024 Z. z. v znení účinnom 12.11.2026, zákon č. 22/2004 Z. z., Občiansky zákonník, GDPR, zákon č. 452/2021 Z. z., informácie SOI o ARS a GPSR (EU) 2023/988. Odkazy sú v paneli; pred spustením sa skontroluje účinné znenie a skutočné údaje predajcu.
 - Osobitne vyriešiť online funkciu odstúpenia tam, kde sa právo uplatňuje; nezamieňať výnimku z odstúpenia pri skutočnej individualizácii so zákonnými právami pri vadách. Overiť údaje o výrobcovi, zodpovednej osobe v EÚ a bezpečnostnom označení výrobkov.
 
 ## Živá personalizácia a pracovný tlačový podklad
+
 - Interný editor priradí čistý PNG/JPG ku konkrétnemu produktu, nastaví umiestnenie, farbu, veľkosť a písmo mien. Zákaznícky náhľad vykreslí zvolený podklad a aktuálny text; originálne fotografie od dodávateľa sa nemenia. Bez podkladu je jasne označený iba náhľad textu.
 - Náhľad aj PNG sa vykreslia rovnakou funkciou Canvas, pričom export zachová pôvodné rozmery podkladu. Overenie skutočnej výrobnej plochy, kvality, fontu, farebnosti a finálneho súboru musí nasledovať samostatne. Súbory a nastavenia sú len dočasne v prehliadači; žiadny upload do R2 alebo dodávateľom.
 - Tri presne identifikované tričká Printify (Ja, pes a pivo; Môj osobný tréner; Jazvečík) majú východiskové nízkorozlíšené náhľady z vlastných originálnych motívov. Neobsahujú predtlačené mená. Ide iba o náhľady, bez výrobných zdrojov v kóde; export sa odomkne až po nahratí čistého podkladu v Admine.
 
 ## Trvalé súkromné skúšobné záznamy (návrh migrácie)
+
 - Samostatná tabuľka 0195 ukladá iba skúšobné objednávky (snímok variantov, súm a vymyslených mien), syntetické účty @example.invalid a krajinu ukážkovej adresy. Kontaktné, fakturačné ani dodacie údaje formulára neposielame. Žiadne skutočné platby, objednávky, e-maily alebo prenos dodávateľom.
 - API je výlučne v Admine; identita správcu sa určuje serverovo, záznamy sú oddelené podľa správcu, zápisy používajú prísnu kontrolu pôvodu a revíziu proti súbežným zmenám. Schéma sa nikdy nevytvára len návštevou stránky. Chýbajúca migrácia blokuje ukladanie. Používateľ môže potvrdením odstrániť všetky svoje testovacie dáta.
 - Pri obnovení stránky zostanú záznamy, ale žiadne skúšobné konto nie je prihlásené. Výber fiktívneho účtu nie je autentifikácia. Skutočná zákaznícka registrácia, vlastníctvo objednávok, bezpečné overenie e-mailu a uchovávanie/mazanie reálnych údajov musia byť samostatne navrhnuté a otestované pred verejným spustením.
 - Migráciu schváliť výslovne pred zlúčením a kontrolovaným nasadením, nikdy ju nespúšťať ručne na produkcii. Bez autorizácie zostáva implementácia v PR.
 - Produkčný postup 0195: po schválení a zelených kontrolách zlúčiť PR, spustiť z aktuálneho main chránený workflow „Production D1 Private Shop Test Records 0195 (manual)“ najprv s AUDIT-0195-psipedia-sk-db, potom APPLY-0195-psipedia-sk-db. Workflow overí kanonické D1, presný SHA-256 SQL, recovery bookmark, schému a nezmenený ledger; nikdy nespúšťa celý backlog ani iné migrácie. Overiť súkromný Admin po úspešnej migrácii.
+
+## Zákaznícka navigácia a obľúbené
+
+- Kategórie s fotografiou skutočného produktu obsahujú len neprázdne kategórie a ich aktuálne počty. Výber otvorí príslušnú časť katalógu; ručné filtre zostávajú dostupné. Vyhľadávanie funguje aj bez slovenskej diakritiky.
+- Srdiečko na karte aj v detaile prepína obľúbený produkt; prehľad obľúbených vždy používa aktuálny katalóg. V súkromnom náhľade sa identifikátory uchovávajú len v sessionStorage v rámci jednej karty prehliadača (aj po obnovení), bez serverového prenosu, účtu, mena alebo analytického sledovania. Po zatvorení karty sa stratia.
+- Žiadne nové produkčné tabuľky, integrácie, platby alebo verejné trasy.

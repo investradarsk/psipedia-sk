@@ -94,6 +94,52 @@ export function AdminRealShopPreview({
   const [quantity, setQuantity] = useState(1);
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState("recommended");
+  const [favorites, setFavorites] = useState<string[]>([]);
+  const [favoritesOnly, setFavoritesOnly] = useState(false);
+  const [favoritesReady, setFavoritesReady] = useState(false);
+  useEffect(() => {
+    // Defer browser-only state until after hydration; never persist names or other personal data.
+    let active = true;
+    queueMicrotask(() => {
+      if (!active) return;
+      try {
+        const saved: unknown = JSON.parse(
+          sessionStorage.getItem("psipedia-shop-preview-favorites") || "[]",
+        );
+        if (Array.isArray(saved))
+          setFavorites(
+            [
+              ...new Set(
+                saved.filter((key): key is string => typeof key === "string" && key.length <= 100),
+              ),
+            ].slice(0, 100),
+          );
+      } catch {
+        /* Shopping still works if browser storage is unavailable. */
+      }
+      setFavoritesReady(true);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+  useEffect(() => {
+    if (!favoritesReady) return;
+    try {
+      sessionStorage.setItem("psipedia-shop-preview-favorites", JSON.stringify(favorites));
+    } catch {
+      /* Browser storage is optional. */
+    }
+  }, [favorites, favoritesReady]);
+  function toggleFavorite(p: ShopPreviewProduct) {
+    const key = proofKey(p.supplier, p.id);
+    setFavorites((old) =>
+      old.includes(key) ? old.filter((saved) => saved !== key) : [...old, key].slice(-100),
+    );
+  }
+  const normalizedSearch = (value: string) =>
+    value.normalize("NFD").replace(/\p{M}/gu, "").toLocaleLowerCase("sk");
+  const search = normalizedSearch(query.trim());
   const [owner, setOwner] = useState("");
   const [dog, setDog] = useState("");
   const [cart, setCart] = useState<ShopCartLine[]>([]);
@@ -119,13 +165,22 @@ export function AdminRealShopPreview({
     ...new Set([...categoryList.map((c) => c.name), ...products.map((p) => p.category)]),
   ];
   const activeCategory = categories.includes(category) ? category : "Všetky";
+  const favoriteCount = products.filter((p) =>
+    favorites.includes(proofKey(p.supplier, p.id)),
+  ).length;
+  const categoryCards = categories
+    .slice(1)
+    .map((name) => {
+      const members = products.filter((p) => p.category === name);
+      return { name, count: members.length, photo: members.find((p) => p.image) };
+    })
+    .filter((entry) => entry.count > 0);
   const visible = products.filter(
     (p) =>
       (activeCategory === "Všetky" || p.category === activeCategory) &&
-      (!query.trim() ||
-        [p.title, p.description, p.category].some((t) =>
-          t.toLocaleLowerCase("sk").includes(query.trim().toLocaleLowerCase("sk")),
-        )),
+      (!favoritesOnly || favorites.includes(proofKey(p.supplier, p.id))) &&
+      (!search ||
+        [p.title, p.description, p.category].some((t) => normalizedSearch(t).includes(search))),
   );
   if (sort === "price-asc")
     visible.sort((a, b) => (a.priceCents ?? Infinity) - (b.priceCents ?? Infinity));
@@ -211,8 +266,10 @@ export function AdminRealShopPreview({
     setCategory("Všetky");
     setQuery("");
     setSort("recommended");
+    setFavoritesOnly(false);
   }
-  const filtersActive = activeCategory !== "Všetky" || !!query.trim() || sort !== "recommended";
+  const filtersActive =
+    activeCategory !== "Všetky" || !!query.trim() || sort !== "recommended" || favoritesOnly;
   const hero = products.find((p) => p.image);
   return (
     <div className={real.workspace}>
@@ -406,6 +463,46 @@ export function AdminRealShopPreview({
               </div>
             </div>
           </section>
+          {categoryCards.length > 0 && (
+            <section className={real.categorySection} aria-label="Nakupujte podľa kategórie">
+              <h2>Nakupujte podľa kategórie</h2>
+              <div className={real.categoryGrid}>
+                {categoryCards.map((entry) => (
+                  <button
+                    key={entry.name}
+                    type="button"
+                    className={real.categoryCard}
+                    aria-label={"Prejsť na kategóriu " + entry.name}
+                    onClick={() => {
+                      resetFilters();
+                      setCategory(entry.name);
+                      document.getElementById("produkty")?.scrollIntoView({ block: "start" });
+                    }}
+                  >
+                    {entry.photo ? (
+                      <Photo p={entry.photo} alt="" />
+                    ) : (
+                      <div className={real.noPhoto} aria-hidden="true">
+                        Bez fotografie
+                      </div>
+                    )}
+                    <span>
+                      <strong>{entry.name}</strong>
+                      <small>
+                        {entry.count}{" "}
+                        {entry.count === 1
+                          ? "produkt"
+                          : entry.count <= 4
+                            ? "produkty"
+                            : "produktov"}
+                      </small>
+                    </span>
+                    <span aria-hidden="true">→</span>
+                  </button>
+                ))}
+              </div>
+            </section>
+          )}
           <section id="produkty" className={styles.catalog}>
             <div className={styles.sectionHeading}>
               <div>
@@ -456,19 +553,35 @@ export function AdminRealShopPreview({
                     ? "produkty"
                     : "produktov"}
               </span>
-              {filtersActive && (
-                <button type="button" onClick={resetFilters}>
-                  Zrušiť filtre
+              <div className={real.resultActions}>
+                <button
+                  type="button"
+                  className={real.favoritesFilter}
+                  aria-pressed={favoritesOnly}
+                  onClick={() => {
+                    resetFilters();
+                    setFavoritesOnly(!favoritesOnly);
+                  }}
+                >
+                  <span aria-hidden="true">{favoritesOnly ? "♥" : "♡"}</span> Obľúbené (
+                  {favoriteCount})
                 </button>
-              )}
+                {filtersActive && (
+                  <button type="button" onClick={resetFilters}>
+                    Zrušiť filtre
+                  </button>
+                )}
+              </div>
             </div>
             {!visible.length ? (
               <p className={real.note}>
-                {query.trim()
-                  ? "Nenašli sme zodpovedajúce produkty."
-                  : activeCategory === "Všetky"
-                    ? "Produkty pripravujeme. Skúste sa zastaviť neskôr."
-                    : "V tejto kategórii zatiaľ nie sú produkty."}
+                {favoritesOnly && !favoriteCount
+                  ? "Zatiaľ nemáte uložené žiadne obľúbené produkty. Vyberte si darček a ťuknite na srdiečko."
+                  : query.trim()
+                    ? "Nenašli sme zodpovedajúce produkty."
+                    : activeCategory === "Všetky"
+                      ? "Produkty pripravujeme. Skúste sa zastaviť neskôr."
+                      : "V tejto kategórii zatiaľ nie sú produkty."}
               </p>
             ) : (
               <div className={styles.grid}>
@@ -484,6 +597,17 @@ export function AdminRealShopPreview({
                         <Photo key={p.image ?? p.id} p={p} />
                       </button>
                       <span className={styles.personalBadge}>Personalizované</span>
+                      <button
+                        type="button"
+                        className={real.favoriteButton}
+                        aria-label={"Obľúbený produkt: " + p.title}
+                        aria-pressed={favorites.includes(proofKey(p.supplier, p.id))}
+                        onClick={() => toggleFavorite(p)}
+                      >
+                        <span aria-hidden="true">
+                          {favorites.includes(proofKey(p.supplier, p.id)) ? "♥" : "♡"}
+                        </span>
+                      </button>
                       {galleryPhotos(p).length > 1 && (
                         <span className={real.photoCount}>{galleryPhotos(p).length} fotiek</span>
                       )}
@@ -613,6 +737,17 @@ export function AdminRealShopPreview({
                       : "Cenu pripravujeme"}
                   </strong>
                   {selected.description && <p>{selected.description}</p>}
+                  <button
+                    type="button"
+                    className={real.detailFavorite}
+                    aria-label={"Obľúbený produkt: " + selected.title}
+                    aria-pressed={favorites.includes(proofKey(selected.supplier, selected.id))}
+                    onClick={() => toggleFavorite(selected)}
+                  >
+                    {favorites.includes(proofKey(selected.supplier, selected.id))
+                      ? "♥ V obľúbených"
+                      : "♡ Uložiť do obľúbených"}
+                  </button>
                 </div>
                 {colorSize ? (
                   <div className={real.variantColumns}>
