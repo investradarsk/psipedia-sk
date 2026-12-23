@@ -1,5 +1,6 @@
 import { requireAdminPageUser } from "@/lib/admin-auth";
 import { AdminShopCatalogWorkspace } from "@/components/admin-shop-catalog-workspace";
+import { AdminShopShipping } from "@/components/admin-shop-shipping";
 import { AdminPrintifyCatalog } from "@/components/admin-printify-catalog";
 import { readPrivateSupplierProducts } from "@/lib/private-supplier-products";
 export const dynamic = "force-dynamic";
@@ -9,6 +10,10 @@ export default async function AdminShopPage() {
   const templateStatus=printful.templates.status;
   const storeStatus=printful.store.status;
   return <>
+    <details>
+      <summary style={{ padding: 16, cursor: "pointer", background: "#edf3e9", color: "#174d3a", fontWeight: 700 }}>Doprava a náklady dodávateľov</summary>
+      <AdminShopShipping />
+    </details>
     <AdminShopCatalogWorkspace products={products} />
     <aside aria-label="Stav dodávateľa Printful" style={{padding:16,background:"#edf3e9",color:"#174d3a"}}>
       <strong>Printful – iba na čítanie</strong>

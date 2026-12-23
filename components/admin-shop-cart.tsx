@@ -9,6 +9,8 @@ import {
 } from "@/lib/shop-private-cart";
 import {formatPreviewPrice} from "@/lib/shop-preview-catalog";
 import { initialPhotoForVariant } from "@/lib/shop-detail-selection";
+import type { CheckoutDetails } from "@/lib/shop-private-checkout";
+import { AdminShopCheckoutForm, CheckoutDetailsSummary } from "./admin-shop-checkout-form";
 import styles from "./admin-shop-cart.module.css";
 
 type Props = {
@@ -18,7 +20,7 @@ type Props = {
   onContinue: () => void;
 };
 type Edit = {id:string; draft:ShopCartDraft};
-type Stage = "cart" | "review" | "complete";
+type Stage = "cart" | "checkout" | "review" | "complete";
 
 function CartPhoto({src,title}:{src:string;title:string}) {
   const [unavailable,setUnavailable]=useState(false);
@@ -31,6 +33,7 @@ export function AdminShopCart({lines,products,onChange,onContinue}:Props) {
   const [stage,setStage]=useState<Stage>("cart");
   const [editing,setEditing]=useState<Edit|null>(null);
   const [error,setError]=useState("");
+  const [checkoutDetails,setCheckoutDetails]=useState<CheckoutDetails|null>(null);
   const current=(line:ShopCartLine)=>!products||cartLineIsCurrent(line,products);
   const ready=canReviewCart(lines)&&lines.every(current);
   const itemCount=cartCount(lines);
@@ -71,10 +74,13 @@ export function AdminShopCart({lines,products,onChange,onContinue}:Props) {
     setStage("cart");
   }
   function review() {
-    if(ready&&!editing){setStage("review");setError("");}
+    if(ready&&!editing){setStage("checkout");setError("");}
   }
   function complete() {
-    if(ready)setStage("complete");
+    if(ready&&checkoutDetails){
+      setCheckoutDetails(null);
+      setStage("complete");
+    }
   }
 
   return <section className={styles.cart} aria-label="Testovací objednávkový proces">
@@ -134,12 +140,17 @@ export function AdminShopCart({lines,products,onChange,onContinue}:Props) {
       </div>
       <div className={styles.actions}>
         <button type="button" className={styles.light} onClick={onContinue}>Pokračovať v prehliadaní</button>
-        <button type="button" className={styles.primary} onClick={review} disabled={!ready||Boolean(editing)}>Prejsť na kontrolu objednávky</button>
+        <button type="button" className={styles.primary} onClick={review} disabled={!ready||Boolean(editing)}>Pokračovať k pokladni</button>
       </div>
+    </>:stage==="checkout"?<>
+      {!ready&&<p role="alert" className={styles.warning}>Niektoré položky už nie sú aktuálne. Vráť sa do košíka a skontroluj ich.</p>}
+      <AdminShopCheckoutForm initial={checkoutDetails} onBack={()=>setStage("cart")}
+        onSubmit={details=>{if(ready){setCheckoutDetails(details);setStage("review");}}}/>
     </>:<>
       <div className={styles.review}>
         <h3 className={styles.heading}>{stage==="complete"?"Simulácia dokončená":"Kontrola testovacej objednávky"}</h3>
         <p>{stage==="complete"?"Test úspešne dokončený. Nič nebolo zaplatené, uložené ani odoslané.":"Skontroluj si zvolené produkty, počty kusov, varianty a mená pred simuláciou."}</p>
+        {stage==="review"&&checkoutDetails&&<CheckoutDetailsSummary details={checkoutDetails} onEdit={()=>setStage("checkout")}/>}
         <ul className={styles.reviewLines}>
           {lines.map(line=><li key={line.id}><div>
             <strong>{line.quantity}× {line.title}</strong>
@@ -150,7 +161,7 @@ export function AdminShopCart({lines,products,onChange,onContinue}:Props) {
         {!ready&&<p role="alert" className={styles.warning}>Niektoré položky už nie sú aktuálne. Vráť sa do košíka a skontroluj ich.</p>}
         <div className={styles.actions}>
           <button type="button" className={styles.light} onClick={()=>setStage("cart")}>Späť do košíka</button>
-          {stage==="review"?<button type="button" disabled={!ready} className={styles.primary} onClick={complete}>Simulovať dokončenie · bez platby</button>:<button type="button" className={styles.primary} onClick={onContinue}>Ukončiť ukážku</button>}
+          {stage==="review"?<button type="button" disabled={!ready||!checkoutDetails} className={styles.primary} onClick={complete}>Simulovať dokončenie · bez platby</button>:<button type="button" className={styles.primary} onClick={onContinue}>Ukončiť ukážku</button>}
         </div>
       </div>
     </>}
