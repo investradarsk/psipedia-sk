@@ -33,3 +33,9 @@ Používame už zavedené open-source balíčky React Hook Form a Zod pre valid�
 ## Zákaznícky náhľad a pracovná správa
 - Dva oddelené režimy v chránenom Admine: čistý náhľad zákazníckeho obchodu a interný katalóg, doprava, dodávatelia a testovacie objednávky. Prepínanie zachová rozpracovaný testovací košík aj nastavenia.
 - Zákaznícky náhľad používa jasný výber kategórie, počet výsledkov, vyhľadávanie s resetom a jednoduchú komunikáciu personalizácie. Nevymýšľa dostupnosť, výrobné termíny ani platobné možnosti.
+
+## Zákaznícke konto a história
+- Súkromný náhľad umožňuje vytvárať fiktívne kontá s adresou @example.invalid, prepínať medzi nimi, vybrať iba ukážkovú dodaciu adresu a zobraziť vlastnú históriu testovacích objednávok. Bez registrácie je naďalej možné vyskúšať nákup. Žiadne konto, e-mail, heslo ani údaje sa neodosielajú alebo neukladajú.
+- Ostrá verzia musí mať samostatnú zákaznícku identitu, nie partnerský účet. Prednostne preveriť existujúce generické overovacie tokeny, zabezpečené cookies, ochranu CSRF a obmedzenie pokusov; overiť e-mail, prístup k objednávke len vlastníkovi a oddelenie zákazníckej a administrátorskej oblasti. Neprezentovať klientsky filter ako autorizáciu. Samostatne navrhnúť trvalé objednávky a bezpečnú registráciu, obnovu prístupu a mazanie údajov.
+- Ďalšie etapy: obľúbené produkty, grafické a tlačové podklady, marže, akcie a kupóny, trvalé objednávky/faktúry, zasielanie potvrdení, sledovanie zásielok, reklamácie a postpredajný servis, analýza tržieb, nákladov a zisku. Použiť overené open-source knižnice naraz iba tam, kde pomáhajú a zapadajú do existujúcej architektúry.
+- Pred verejným spustením: overená identita predajcu, obchodné podmienky, zásady ochrany osobných údajov a cookies, reklamačný poriadok, platby, doprava, kontakt, reálna integrácia dodávateľov a end-to-end bezpečnostné testovanie. Dokumenty neoznačiť za schválené ani nevymýšľať právne identifikačné údaje.

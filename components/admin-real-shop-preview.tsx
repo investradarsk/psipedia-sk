@@ -7,6 +7,8 @@ import { formatPreviewPrice } from "@/lib/shop-preview-catalog";
 import { initialShopVariant, shopVariantKey, getShopVariant, shopColorSize, variantForColor, variantForSize, galleryPhotos, initialPhotoForVariant, isVariantPhoto } from "@/lib/shop-detail-selection";
 import { createCartLine, cartCount, SHOP_CART_MAX_LINES, SHOP_CART_MAX_QUANTITY, type ShopCartLine } from "@/lib/shop-private-cart";
 import type { ShopShippingSettings } from "@/lib/private-shop-shipping";
+import {AdminShopDemoAccount} from "./admin-shop-demo-account";
+import {createDemoCustomer,demoCustomerCheckout,type DemoCustomer,type DemoCustomerInput} from "@/lib/shop-private-customers";
 import { AdminShopDemoOrders } from "./admin-shop-demo-orders";
 import { appendDemoOrder, updateDemoOrder, MAX_DEMO_ORDERS, type DemoOrder } from "@/lib/shop-private-orders";
 import { AdminShopCart } from "./admin-shop-cart";
@@ -32,12 +34,16 @@ export function AdminRealShopPreview({products,categoryList=[],shippingSettings,
   const [owner,setOwner]=useState("");const [dog,setDog]=useState("");
   const [cart,setCart]=useState<ShopCartLine[]>([]); const [cartOpen,setCartOpen]=useState(false);
   const [demoOrders, setDemoOrders] = useState<DemoOrder[]>([]);
+  const [customers,setCustomers]=useState<DemoCustomer[]>([]);
+  const [activeCustomerId,setActiveCustomerId]=useState<string|null>(null);
+  const [accountOpen,setAccountOpen]=useState(false);
+  const activeCustomer=customers.find(customer=>customer.id===activeCustomerId)??null;
   const [completedCart, setCompletedCart] = useState(false);
   const dialog=useRef<HTMLDialogElement>(null);
   useEffect(()=>{
-    const d=dialog.current;if((selected||cartOpen)&&d&&!d.open)d.showModal();
-    else if(!selected&&!cartOpen&&d?.open)d.close();
-  },[selected,cartOpen]);
+    const d=dialog.current;if((selected||cartOpen||accountOpen)&&d&&!d.open)d.showModal();
+    else if(!selected&&!cartOpen&&!accountOpen&&d?.open)d.close();
+  },[selected,cartOpen,accountOpen]);
   const categories=["Všetky",...new Set([...categoryList.map(c=>c.name),...products.map(p=>p.category)])];
   const activeCategory=categories.includes(category)?category:"Všetky";
   const visible=products.filter(p=>(activeCategory==="Všetky"||p.category===activeCategory)&&(!query.trim()||[p.title,p.description,p.category].some(t=>t.toLocaleLowerCase("sk").includes(query.trim().toLocaleLowerCase("sk")))));
@@ -53,14 +59,20 @@ export function AdminRealShopPreview({products,categoryList=[],shippingSettings,
   const canAdd=!!(selected?.priceCents&&selectedVariant&&selectedVariant.available!==false&&dog.trim()&&cart.length<SHOP_CART_MAX_LINES&&Number.isInteger(quantity)&&quantity>=1&&quantity<=SHOP_CART_MAX_QUANTITY);
   function close(){
     if (completedCart) { setCart([]); setCompletedCart(false); }
-    setSelected(null); setCartOpen(false);
+    setSelected(null); setCartOpen(false); setAccountOpen(false);
   }
   function recordDemo(order: DemoOrder) {
     if (demoOrders.length >= MAX_DEMO_ORDERS || completedCart) return false;
-    setDemoOrders(orders => appendDemoOrder(orders, order));
+    setDemoOrders(orders => appendDemoOrder(orders, {...order,customerId:activeCustomer?.id??null}));
     setCompletedCart(true);
     return true;
   }
+  function createCustomer(input:DemoCustomerInput){
+    const customer=createDemoCustomer(customers,input,crypto.randomUUID());
+    if(!customer)return false;
+    setCustomers(old=>[...old,customer]);setActiveCustomerId(customer.id);return true;
+  }
+  function openAccount(){setSelected(null);setCartOpen(false);setAccountOpen(true);}
   function open(p:ShopPreviewProduct){
     const first=initialShopVariant(p);setCartOpen(false);setSelected(p);setOwner("");setDog("");setQuantity(1);setVariant(first);setPhotoUrl(initialPhotoForVariant(p,first));
   }
@@ -89,7 +101,7 @@ export function AdminRealShopPreview({products,categoryList=[],shippingSettings,
     <header className={styles.header}><div className={styles.wrap+" "+styles.headerInner}>
       <a href="#obsah" className={styles.brand}><span className={styles.brandMark}><PawMark size={29}/></span><span className={styles.wordmark}>psi<span>pedia</span><small>.sk</small></span><span className={styles.shopLabel}>OBCHOD</span></a>
       <nav aria-label="Obchod"><a href="#produkty">Darčeky</a><a href="#ako">Ako to funguje</a></nav>
-      <button type="button" className={styles.cartButton} onClick={()=>{setSelected(null);setCartOpen(true)}}>Košík <b>{cartCount(cart)}</b></button>
+      <div className={real.shopActions}><button type="button" className={real.accountButton} onClick={openAccount}>Môj účet{activeCustomer&&<span className={real.accountActive} aria-label="Testovacie konto aktívne">●</span>}</button><button type="button" className={styles.cartButton} onClick={()=>{setSelected(null);setAccountOpen(false);setCartOpen(true)}}>Košík <b>{cartCount(cart)}</b></button></div>
     </div></header>
     <main className={styles.wrap} id="obsah">
       <section className={styles.hero}><div className={styles.heroCopy}><span className={styles.kicker}>DARČEKY S PRÍBEHOM</span><h1>Pre ľudí, ktorí<br/>žijú psami.</h1><p>Originálne darčeky s menom vášho štvornohého parťáka. Vyrobené na mieru.</p><a className={styles.primaryLight} href="#produkty">Objaviť kolekciu →</a></div>
@@ -115,8 +127,8 @@ export function AdminRealShopPreview({products,categoryList=[],shippingSettings,
       <section className={styles.how} id="ako"><div><span className={styles.kicker}>AKO TO FUNGUJE</span><h2>Darček, ktorý nikto iný nemá.</h2></div><ol><li><b>Vyberte produkt</b><p>Prezrite si fotografie a vyberte si darček.</p></li><li><b>Pridajte meno</b><p>Vyberte variant a doplňte meno psa.</p></li><li><b>Skontrolujte zadanie</b><p>Výslednú tlačovú grafiku pripravíme pred výrobou.</p></li></ol></section>
     </main>
     <footer className={styles.footer}><div className={styles.wrap}><strong>Psipedia · Obchod</strong><span>Neverejná ukážka. Nič sa neobjednáva ani neplatí.</span></div></footer>
-    <dialog ref={dialog} className={styles.dialog} aria-label={selected?.title??"Testovací košík"} onCancel={e=>{e.preventDefault();close()}}>
-      <div className={styles.modalHeader+" "+real.detailHeader}><h2>{selected?.title??"Testovací košík"}</h2><button type="button" className={styles.close} aria-label="Zavrieť" onClick={close}>×</button></div>
+    <dialog ref={dialog} className={styles.dialog} aria-label={accountOpen?"Môj účet":selected?.title??"Testovací košík"} onCancel={e=>{e.preventDefault();close()}}>
+      <div className={styles.modalHeader+" "+real.detailHeader}><h2>{accountOpen?"Môj účet":selected?.title??"Testovací košík"}</h2><button type="button" className={styles.close} aria-label="Zavrieť" onClick={close}>×</button></div>
       {selected&&<div className={styles.productConfig}>
         <div className={real.detailGallery}>
           <div className={real.mainPhoto}><Photo key={activePhoto?.url??selected.id} p={selected} url={activePhoto?.url??null}/></div>
@@ -141,7 +153,8 @@ export function AdminRealShopPreview({products,categoryList=[],shippingSettings,
           <div className={real.deliveryNote}><strong>Doručenie</strong><span>Cenu dopravy zistíte v pokladni podľa krajiny. Výrobný termín zatiaľ nie je potvrdený.</span></div>
           <div className={styles.priceLine+" "+real.detailPriceLine}><strong>{selected.priceCents&&quantity>=1&&quantity<=SHOP_CART_MAX_QUANTITY?formatPreviewPrice(selected.priceCents*quantity):"Cenu pripravujeme"}</strong><button type="submit" className={styles.primary} disabled={!canAdd}>Do testovacieho košíka</button></div>
         </form></div>}
-      {cartOpen&&!selected&&<AdminShopCart lines={cart} products={products} shippingSettings={shippingSettings} onChange={setCart} onContinue={close} onRecordDemo={recordDemo} demoCapacity={demoOrders.length<MAX_DEMO_ORDERS} onShowOrders={showOrders}/>}
+      {accountOpen&&<AdminShopDemoAccount customers={customers} customer={activeCustomer} orders={demoOrders} onCreate={createCustomer} onSelect={setActiveCustomerId} onAddress={country=>setCustomers(old=>old.map(customer=>customer.id===activeCustomerId?{...customer,addressCountry:country}:customer))} onContinue={close}/>}
+      {cartOpen&&!selected&&!accountOpen&&<AdminShopCart lines={cart} products={products} shippingSettings={shippingSettings} onChange={setCart} onContinue={close} onRecordDemo={recordDemo} demoCapacity={demoOrders.length<MAX_DEMO_ORDERS} onShowOrders={showOrders} initialCheckout={demoCustomerCheckout(activeCustomer)} customerName={activeCustomer?.name}/>}
     </dialog>
     </div>
   </div>;

@@ -24,6 +24,8 @@ type Props = {
   onRecordDemo: (order: DemoOrder) => boolean;
   demoCapacity: boolean;
   onShowOrders: () => void;
+  initialCheckout?: CheckoutDetails | null;
+  customerName?: string;
 };
 type Edit = {id:string; draft:ShopCartDraft};
 const EMPTY_SHIPPING:ShopShippingSettings={revision:0,methods:[]};
@@ -36,12 +38,12 @@ function CartPhoto({src,title}:{src:string;title:string}) {
     <img className={styles.cartPhoto} src={src} alt={"Produktový náhľad: "+title} referrerPolicy="no-referrer" onError={()=>setUnavailable(true)}/>;
 }
 /** Render only inside the protected Admin storefront's modal. No network calls, real order or payments. */
-export function AdminShopCart({lines,products,onChange,onContinue,onRecordDemo,demoCapacity,onShowOrders,shippingSettings=EMPTY_SHIPPING}:Props) {
+export function AdminShopCart({lines,products,onChange,onContinue,onRecordDemo,demoCapacity,onShowOrders,initialCheckout,customerName,shippingSettings=EMPTY_SHIPPING}:Props) {
   const [stage,setStage]=useState<Stage>("cart");
   const [orderId,setOrderId]=useState<string|null>(null);
   const [editing,setEditing]=useState<Edit|null>(null);
   const [error,setError]=useState("");
-  const [checkoutDetails,setCheckoutDetails]=useState<CheckoutDetails|null>(null);
+  const [checkoutDetails,setCheckoutDetails]=useState<CheckoutDetails|null>(initialCheckout??null);
   const [shippingSelection,setShippingSelection]=useState<CheckoutShippingSelection|null>(null);
   const subtotalCents=cartSubtotal(lines);
   const shippingCountry=checkoutDetails?.delivery.country??(stage==="complete"?shippingSelection?.country:undefined);
@@ -112,6 +114,7 @@ export function AdminShopCart({lines,products,onChange,onContinue,onRecordDemo,d
 
   return <section className={styles.cart} aria-label="Testovací objednávkový proces">
     <p className={styles.banner}><strong>DEMO · Neverejný obchod.</strong> Žiadna platba, skutočná objednávka ani odoslanie dodávateľovi. Kontaktné údaje sa neukladajú. Testovací záznam ostáva iba v pamäti stránky.</p>
+    {customerName&&<p className={styles.banner}>Skúšobné konto: <strong>{customerName}</strong> · záznam sa zobrazí v jeho testovacej histórii.</p>}
     {stage==="cart"?<>
       <h3 className={styles.heading}>Obsah košíka <small>({itemCount} ks)</small></h3>
       {!lines.length?<p className={styles.empty}>Košík je zatiaľ prázdny.</p>:<ul className={styles.lines}>
