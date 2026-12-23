@@ -13,7 +13,7 @@
 .fields>div{min-width:0;display:grid;gap:5px;align-content:start}
 .wide{grid-column:1/-1}
 .checkout label{font-size:13px;color:#23352b;font-weight:700;line-height:1.4}
-.checkout input:not([type=checkbox]),.checkout select {
+.checkout input:not([type=checkbox]):not([type=radio]),.checkout select {
   box-sizing:border-box;width:100%;min-width:0;min-height:44px;padding:10px;
   color:#23352b;background:white;border:1px solid #b5c2b1;border-radius:7px;
   font:inherit;font-size:16px;
@@ -50,3 +50,15 @@
   .review dd{margin-bottom:8px}
   .review button{width:100%}
 }
+
+.shippingOptions{display:grid;gap:8px;margin-bottom:12px}
+.shippingOption{display:grid;grid-template-columns:20px minmax(0,1fr) max-content;gap:9px;align-items:start;min-width:0;padding:10px;border:1px solid #dfe3d9;border-radius:8px;cursor:pointer}
+.shippingOption input[type=radio]{appearance:auto;width:18px;min-height:18px;height:18px;padding:0;accent-color:#174d3a}
+.shippingOption:has(input:checked){background:#edf2eb;border-color:#174d3a}
+.shippingOption span{min-width:0;overflow-wrap:anywhere}
+.shippingOption small{display:block;color:#52665d;font-weight:400;font-size:12px;margin-top:3px}
+.shippingOption strong{font-size:14px;color:#174d3a;white-space:nowrap}
+.shippingTotals{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,auto);gap:8px 10px;padding:12px;background:#edf2eb;border-radius:8px;font-size:14px}
+.shippingTotals dd{margin:0;text-align:end;color:#174d3a;font-weight:700;overflow-wrap:anywhere}
+.shippingTotals dt:last-of-type{font-weight:700}
+@media(max-width:390px){.shippingOption{grid-template-columns:18px minmax(0,1fr)}.shippingOption strong{grid-column:2}}

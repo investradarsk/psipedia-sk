@@ -1,6 +1,8 @@
 "use client";
 
-import {useEffect} from "react";
+import {useEffect,useState} from "react";
+import { formatPreviewPrice } from "@/lib/shop-preview-catalog";
+import { getShippingMethods, quoteShipping, type ShopShippingSettings } from "@/lib/private-shop-shipping";
 import {useForm,useWatch,type FieldPath} from "react-hook-form";
 import {
   CHECKOUT_COUNTRIES, checkoutCountryLabel, checkoutFormValues, checkoutSchema, exampleCheckoutValues,
@@ -8,9 +10,14 @@ import {
 } from "@/lib/shop-private-checkout";
 import styles from "./admin-shop-checkout-form.module.css";
 
+export type CheckoutShippingSelection = {country: CheckoutCountry; methodId: string};
+
 type Props = {
   initial?: CheckoutDetails | null;
-  onSubmit: (details: CheckoutDetails) => void;
+  onSubmit: (details: CheckoutDetails, shipping: CheckoutShippingSelection | null) => void;
+  shippingSettings: ShopShippingSettings;
+  subtotalCents: number;
+  initialShipping?: CheckoutShippingSelection | null;
   onBack: () => void;
   /** Shipping may react to the country only; all customer data remains in form state. */
   onCountryChange?: (country: CheckoutCountry) => void;
@@ -23,11 +30,16 @@ type InputOptions = {
   maxLength?: number;
 };
 
-export function AdminShopCheckoutForm({initial,onSubmit,onBack,onCountryChange}:Props) {
+export function AdminShopCheckoutForm({initial,onSubmit,onBack,onCountryChange,shippingSettings,subtotalCents,initialShipping}:Props) {
   const {register, control, handleSubmit, reset, setError, clearErrors, formState: {errors}} =
     useForm<CheckoutFormValues>({defaultValues:checkoutFormValues(initial),shouldUnregister:false});
   const separateBilling=useWatch({control,name:"separateBilling"});
   const deliveryCountry=useWatch({control,name:"country"});
+  const [shipping,setShipping]=useState<CheckoutShippingSelection|null>(initialShipping??null);
+  const [shippingError,setShippingError]=useState("");
+  const methods=getShippingMethods(shippingSettings,deliveryCountry??"");
+  const selectedMethod=shipping&&shipping.country===deliveryCountry?methods.find(method=>method.id===shipping.methodId):undefined;
+  const shippingQuote=selectedMethod?quoteShipping(shippingSettings,deliveryCountry??"",selectedMethod.id,subtotalCents):null;
 
   useEffect(()=>{
     if (deliveryCountry) onCountryChange?.(deliveryCountry);
@@ -47,7 +59,13 @@ export function AdminShopCheckoutForm({initial,onSubmit,onBack,onCountryChange}:
       }
       return;
     }
-    onSubmit(result.data);
+    const country=result.data.delivery.country;
+    const available=getShippingMethods(shippingSettings,country);
+    const selection=shipping?.country===country&&available.some(method=>method.id===shipping.methodId)?shipping:null;
+    const quote=selection?quoteShipping(shippingSettings,country,selection.methodId,subtotalCents):null;
+    if(available.length&&!quote){setShippingError("Vyber platný spôsob doručenia.");return;}
+    setShippingError("");
+    onSubmit(result.data,quote?selection:null);
   }
 
   const attempt=handleSubmit(submit);
@@ -67,7 +85,7 @@ export function AdminShopCheckoutForm({initial,onSubmit,onBack,onCountryChange}:
     const id="demo-checkout-"+field;
     return <div>
       <label htmlFor={id}>{label}</label>
-      <select id={id} {...register(field)} aria-required="true" aria-invalid={Boolean(errors[field]?.message)}>
+      <select id={id} {...register(field,{onChange:()=>{if(field==="country"){setShipping(null);setShippingError("");}}})} aria-required="true" aria-invalid={Boolean(errors[field]?.message)}>
         {CHECKOUT_COUNTRIES.map(value=><option key={value} value={value}>{checkoutCountryLabel(value)}</option>)}
       </select>
     </div>;
@@ -81,7 +99,7 @@ export function AdminShopCheckoutForm({initial,onSubmit,onBack,onCountryChange}:
     }}>
     <h3>Pokladňa bez registrácie</h3>
     <p className={styles.notice}>Použi iba fiktívne údaje. Ide o neverejný test, údaje zostávajú v pamäti prehliadača a nikam sa neodosielajú.</p>
-    <button type="button" className={styles.example} onClick={()=>reset(exampleCheckoutValues())}>Vyplniť testovacie údaje</button>
+    <button type="button" className={styles.example} onClick={()=>{reset(exampleCheckoutValues());setShipping(null);setShippingError("");}}>Vyplniť testovacie údaje</button>
     <fieldset>
       <legend>1. Kontaktné údaje</legend>
       <div className={styles.fields}>
@@ -109,6 +127,27 @@ export function AdminShopCheckoutForm({initial,onSubmit,onBack,onCountryChange}:
         {textField("billingPostalCode","Fakturačné PSČ",{inputMode:"numeric",maxLength:6})}
         {countryField("billingCountry","Fakturačná krajina")}
       </div>}
+    </fieldset>
+    <fieldset>
+      <legend>4. Spôsob doručenia</legend>
+      {methods.length?<div className={styles.shippingOptions} role="group" aria-label="Spôsoby doručenia">
+        {methods.map(method=>{
+          const quote=quoteShipping(shippingSettings,deliveryCountry??"",method.id,subtotalCents);
+          return <label className={styles.shippingOption} key={method.id}>
+            <input type="radio" name="demo-shipping-method" value={method.id} checked={selectedMethod?.id===method.id}
+              onChange={()=>{setShipping({country:method.country,methodId:method.id});setShippingError("");}}/>
+            <span>{method.title}{method.freeFromCents!==null&&<small>Bez poplatku pri produktoch od {formatPreviewPrice(method.freeFromCents)}</small>}</span>
+            <strong>{quote?formatPreviewPrice(quote.priceCents):"Neznáma cena"}</strong>
+          </label>;
+        })}
+      </div>:<p className={styles.hint}>Pre túto krajinu zatiaľ nie je nakonfigurovaný spôsob doručenia. Test môže pokračovať bez výpočtu dopravy.</p>}
+      {shippingError&&<p role="alert" className={styles.error}>{shippingError}</p>}
+      <dl className={styles.shippingTotals} aria-live="polite">
+        <dt>Medzisúčet produktov</dt><dd>{formatPreviewPrice(subtotalCents)}</dd>
+        <dt>Doprava</dt><dd>{shippingQuote?formatPreviewPrice(shippingQuote.priceCents):"Neznáma"}</dd>
+        <dt>Produkty + doprava (test)</dt><dd>{shippingQuote?formatPreviewPrice(shippingQuote.totalCents):"Zatiaľ neznáme"}</dd>
+      </dl>
+      <p className={styles.hint}>Pracovné ceny doručenia v EUR. Dane a platba nie sú v tomto teste spracované.</p>
     </fieldset>
     <div className={styles.acknowledgment}>
       <label className={styles.check}><input type="checkbox" {...register("demoAcknowledged")}

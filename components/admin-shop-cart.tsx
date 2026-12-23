@@ -10,16 +10,19 @@ import {
 import {formatPreviewPrice} from "@/lib/shop-preview-catalog";
 import { initialPhotoForVariant } from "@/lib/shop-detail-selection";
 import type { CheckoutDetails } from "@/lib/shop-private-checkout";
-import { AdminShopCheckoutForm, CheckoutDetailsSummary } from "./admin-shop-checkout-form";
+import { getShippingMethods, quoteShipping, type ShopShippingSettings } from "@/lib/private-shop-shipping";
+import { AdminShopCheckoutForm, CheckoutDetailsSummary, type CheckoutShippingSelection } from "./admin-shop-checkout-form";
 import styles from "./admin-shop-cart.module.css";
 
 type Props = {
   lines: ShopCartLine[];
   products?: readonly ShopPreviewProduct[];
+  shippingSettings?: ShopShippingSettings;
   onChange: (lines: ShopCartLine[]) => void;
   onContinue: () => void;
 };
 type Edit = {id:string; draft:ShopCartDraft};
+const EMPTY_SHIPPING:ShopShippingSettings={revision:0,methods:[]};
 type Stage = "cart" | "checkout" | "review" | "complete";
 
 function CartPhoto({src,title}:{src:string;title:string}) {
@@ -29,11 +32,18 @@ function CartPhoto({src,title}:{src:string;title:string}) {
     <img className={styles.cartPhoto} src={src} alt={"Produktový náhľad: "+title} referrerPolicy="no-referrer" onError={()=>setUnavailable(true)}/>;
 }
 /** Render only inside the protected Admin storefront's modal. No network calls, real order or payments. */
-export function AdminShopCart({lines,products,onChange,onContinue}:Props) {
+export function AdminShopCart({lines,products,onChange,onContinue,shippingSettings=EMPTY_SHIPPING}:Props) {
   const [stage,setStage]=useState<Stage>("cart");
   const [editing,setEditing]=useState<Edit|null>(null);
   const [error,setError]=useState("");
   const [checkoutDetails,setCheckoutDetails]=useState<CheckoutDetails|null>(null);
+  const [shippingSelection,setShippingSelection]=useState<CheckoutShippingSelection|null>(null);
+  const subtotalCents=cartSubtotal(lines);
+  const shippingCountry=checkoutDetails?.delivery.country??(stage==="complete"?shippingSelection?.country:undefined);
+  const availableMethods=shippingCountry?getShippingMethods(shippingSettings,shippingCountry):[];
+  const selectedMethod=shippingSelection&&shippingSelection.country===shippingCountry?availableMethods.find(method=>method.id===shippingSelection.methodId):undefined;
+  const currentQuote=selectedMethod&&shippingCountry?quoteShipping(shippingSettings,shippingCountry,selectedMethod.id,subtotalCents):null;
+  const shippingReady=Boolean(currentQuote)||(!availableMethods.length&&!shippingSelection);
   const current=(line:ShopCartLine)=>!products||cartLineIsCurrent(line,products);
   const ready=canReviewCart(lines)&&lines.every(current);
   const itemCount=cartCount(lines);
@@ -77,7 +87,7 @@ export function AdminShopCart({lines,products,onChange,onContinue}:Props) {
     if(ready&&!editing){setStage("checkout");setError("");}
   }
   function complete() {
-    if(ready&&checkoutDetails){
+    if(ready&&checkoutDetails&&shippingReady){
       setCheckoutDetails(null);
       setStage("complete");
     }
@@ -136,7 +146,7 @@ export function AdminShopCart({lines,products,onChange,onContinue}:Props) {
       </ul>}
       <div className={styles.summary}>
         <span>Medzisúčet produktov</span><strong aria-live="polite">{formatPreviewPrice(cartSubtotal(lines))}</strong>
-        <p>Doprava a ďalšie poplatky ešte nie sú nakonfigurované.</p>
+        <p>Dopravu vypočítame podľa krajiny a zvoleného spôsobu v pokladni.</p>
       </div>
       <div className={styles.actions}>
         <button type="button" className={styles.light} onClick={onContinue}>Pokračovať v prehliadaní</button>
@@ -144,8 +154,8 @@ export function AdminShopCart({lines,products,onChange,onContinue}:Props) {
       </div>
     </>:stage==="checkout"?<>
       {!ready&&<p role="alert" className={styles.warning}>Niektoré položky už nie sú aktuálne. Vráť sa do košíka a skontroluj ich.</p>}
-      <AdminShopCheckoutForm initial={checkoutDetails} onBack={()=>setStage("cart")}
-        onSubmit={details=>{if(ready){setCheckoutDetails(details);setStage("review");}}}/>
+      <AdminShopCheckoutForm initial={checkoutDetails} initialShipping={shippingSelection} shippingSettings={shippingSettings} subtotalCents={subtotalCents} onBack={()=>setStage("cart")}
+        onSubmit={(details,shipping)=>{if(ready){setCheckoutDetails(details);setShippingSelection(shipping);setStage("review");}}}/>
     </>:<>
       <div className={styles.review}>
         <h3 className={styles.heading}>{stage==="complete"?"Simulácia dokončená":"Kontrola testovacej objednávky"}</h3>
@@ -157,11 +167,17 @@ export function AdminShopCart({lines,products,onChange,onContinue}:Props) {
             <p>{line.variant} · Meno psa: {line.dog}{line.owner&&" · Tvoje meno: "+line.owner}</p>
           </div><strong>{formatPreviewPrice(cartLineSubtotal(line))}</strong></li>)}
         </ul>
-        <div className={styles.summary}><span>Medzisúčet produktov ({itemCount} ks)</span><strong>{formatPreviewPrice(cartSubtotal(lines))}</strong><p>Doprava, dane a ostávajúce poplatky nie sú súčasťou simulácie; konečnú cenu zatiaľ nepočítame.</p></div>
+        <div className={styles.summary}>
+          <span>Medzisúčet produktov ({itemCount} ks)</span><strong>{formatPreviewPrice(subtotalCents)}</strong>
+          <span>Doprava{selectedMethod?" · "+selectedMethod.title:""}</span><strong>{currentQuote?formatPreviewPrice(currentQuote.priceCents):"Neznáma"}</strong>
+          <span>Produkty + doprava (test)</span><strong>{currentQuote?formatPreviewPrice(currentQuote.totalCents):"Zatiaľ neznáme"}</strong>
+          <p>Ide o pracovný súčet produktov a dopravy v EUR. Dane, ďalšie poplatky a platba nie sú v tomto teste spracované.</p>
+        </div>
+        {stage==="review"&&!shippingReady&&<p role="alert" className={styles.warning}>Spôsob doručenia už nie je platný. Uprav dodacie údaje a vyber aktuálny spôsob.</p>}
         {!ready&&<p role="alert" className={styles.warning}>Niektoré položky už nie sú aktuálne. Vráť sa do košíka a skontroluj ich.</p>}
         <div className={styles.actions}>
           <button type="button" className={styles.light} onClick={()=>setStage("cart")}>Späť do košíka</button>
-          {stage==="review"?<button type="button" disabled={!ready||!checkoutDetails} className={styles.primary} onClick={complete}>Simulovať dokončenie · bez platby</button>:<button type="button" className={styles.primary} onClick={onContinue}>Ukončiť ukážku</button>}
+          {stage==="review"?<button type="button" disabled={!ready||!checkoutDetails||!shippingReady} className={styles.primary} onClick={complete}>Simulovať dokončenie · bez platby</button>:<button type="button" className={styles.primary} onClick={onContinue}>Ukončiť ukážku</button>}
         </div>
       </div>
     </>}
