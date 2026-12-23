@@ -152,6 +152,9 @@ export function OrganizationProfileDetail({
       ? { label: "Psy na adopciu", href: "#psy-na-adopciu", external: false }
       : { label: "Ďalšie organizácie", href: "/organizacie", external: false };
 
+  const hasDirectArticles = articleLinks?.some(article => article.direct);
+  const relatedArticlePanel = <ProfileArticlesBanner articles={articleLinks} contained />;
+
   return (
     <main id="obsah" tabIndex={-1} className={detailStyles.page}>
       <PublicProfileHero
@@ -187,6 +190,7 @@ export function OrganizationProfileDetail({
       <PublicHelpSectionNav current="utulky" />
       <PublicPageAffiliateBanner />
       <PublicProfileContentLayout aside={aside}>
+          {hasDirectArticles && relatedArticlePanel}
 
 
           {presentation.description ? (
@@ -253,7 +257,7 @@ export function OrganizationProfileDetail({
             </DetailSection>
           ) : null}
 
-          <ProfileArticlesBanner articles={articleLinks} contained />
+          {!hasDirectArticles && relatedArticlePanel}
           <ProfileReviewSection
             compactHeading
             data={reviews}

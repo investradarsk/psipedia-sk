@@ -89,7 +89,7 @@ export async function lostFoundDogMetadata(type: DogReportType, slug: string): P
 export async function LostFoundDogDetail({ type, slug }: { type: DogReportType; slug: string }) {
   const report = await getPublicDogReport(type, slug);
   if (!report) notFound();
-  const articleLinks = await getPublicProfileArticleLinks({ kind: type === "LOST" ? "lost" : "found" });
+  const articleLinks = await getPublicProfileArticleLinks({ kind: type === "LOST" ? "lost" : "found", profileHrefs: [`${dogReportBasePath(type)}/${report.slug}`] });
   const active = report.status === "ACTIVE";
   const publicContactNote = report.publicContactNote?.trim();
   const eventDate = formatDogReportDate(report.eventDate);
@@ -388,6 +388,7 @@ export async function LostFoundDogDetail({ type, slug }: { type: DogReportType; 
       />
 
       <PublicHelpSectionNav current="stratene-a-najdene" reportScope={type} />
+      {articleLinks?.some(article => article.direct) && (<ProfileArticlesBanner articles={articleLinks} />)}
       <PublicHelpProfileDetailLayout>
         <article className={styles.detailCopy}>
           <DetailSection compactHeading title="Popis">
@@ -476,7 +477,7 @@ export async function LostFoundDogDetail({ type, slug }: { type: DogReportType; 
           />
         </aside>
       </PublicHelpProfileDetailLayout>
-      <ProfileArticlesBanner articles={articleLinks} />
+      {!articleLinks?.some(article => article.direct) && (<ProfileArticlesBanner articles={articleLinks} />)}
     </main>
   );
 }

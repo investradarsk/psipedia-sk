@@ -249,3 +249,6 @@ test("all 42 built-in article promo variants use the approved compact hierarchy"
     }
   }
 });
+
+// Profile backlinks share the article promo and public body contract.
+import "./profile-article-direct-links.test.mjs";

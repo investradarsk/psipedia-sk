@@ -251,6 +251,7 @@ export function EventDetail({
           }
         />
         <PublicPageAffiliateBanner />
+        {articleLinks?.some(article => article.direct) && (<ProfileArticlesBanner articles={articleLinks} />)}
         <PublicDetailLayout
           aside={
             hasMap && publicMap ? (
@@ -292,7 +293,7 @@ export function EventDetail({
           </div>
         </PageContainer>
 
-        <ProfileArticlesBanner articles={articleLinks} />
+        {!articleLinks?.some(article => article.direct) && (<ProfileArticlesBanner articles={articleLinks} />)}
 
         {related.length > 0 && (
           <section className={styles.relatedSection} aria-labelledby="event-related-title">

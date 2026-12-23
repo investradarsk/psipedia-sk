@@ -148,6 +148,12 @@ function database() {
   // its content promise rejects and the homepage breed section never renders.
   applyMigration(sqlite, "../drizzle/0173_directory_structured_sql_foundation.sql");
   applyMigration(sqlite, "../db/isolated/directory_admin_sql_completion.sql");
+  // Geographic landing and sitemap reads now also use canonical 0170 category membership.
+  sqlite.exec(`CREATE TABLE IF NOT EXISTS directory_profile_additional_categories (
+    profile_id INTEGER NOT NULL REFERENCES directory_profiles(id) ON DELETE CASCADE,
+    category TEXT NOT NULL, updated_at TEXT NOT NULL, updated_by TEXT NOT NULL,
+    PRIMARY KEY (profile_id, category)
+  )`);
   applyMigration(sqlite, "../drizzle/0163_breed_notion_controlled_values.sql");
   applyMigration(sqlite, "../drizzle/0174_breeds_sql_json_foundation.sql");
   for (const column of ["fci_standard_json", "editorial_json", "seo_json", "related_breeds_json"]) sqlite.exec("ALTER TABLE managed_breeds DROP COLUMN "+column);
