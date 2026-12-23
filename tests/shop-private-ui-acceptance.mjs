@@ -11,6 +11,7 @@ try {
   for(const width of [320,390,1440]) {
     const page=await browser.newPage({viewport:{width,height:900}});
     page.on("pageerror",error=>console.error(error.message));
+    try {
     await page.goto("http://127.0.0.1:5197/tests/fixtures/private-shop-ui/index.html");
     await page.getByRole("button",{name:"Tričká",exact:true}).click();
     assert.equal(await page.locator("main article").count(),1);
@@ -47,7 +48,10 @@ try {
     await page.getByRole("button",{name:"Zobraziť produkt Testovací hrnček"}).click();
     assert.match(await dialog.innerText(),/Všeobecná fotografia produktu/);
     assert.equal(await dialog.getByRole("group",{name:"Fotografie produktu"}).count(),0);
-    await page.close();
     console.log("PASS",width,"gallery+variant+cart+demo+no-overflow");
+    } catch(e) {
+      console.error("Shop fixture failed at width",width,await page.locator("body").innerText().catch(()=>"unavailable"));
+      throw e;
+    } finally {await page.close();}
   }
 } finally {if(browser)await browser.close();await server.close();}

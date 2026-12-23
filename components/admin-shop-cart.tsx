@@ -113,7 +113,7 @@ export function AdminShopCart({lines,products,onChange,onContinue}:Props) {
             {editForLine&&<form className={styles.edit} onSubmit={event=>{event.preventDefault();saveEdit(line)}}>
               <label>Tvoje meno (voliteľné)<input maxLength={SHOP_CART_MAX_NAME} value={editForLine.draft.owner} onChange={e=>updateDraft({owner:e.target.value})}/></label>
               <label>Meno psa<input maxLength={SHOP_CART_MAX_NAME} required value={editForLine.draft.dog} onChange={e=>updateDraft({dog:e.target.value})}/></label>
-              <label>Variant<select value={options.some(v=>v.key===selectedKey)?selectedKey:""} required onChange={e=>updateDraft({variant:e.target.value})}>
+              <label>Variant<select aria-label="Variant" value={options.some(v=>v.key===selectedKey)?selectedKey:""} required onChange={e=>updateDraft({variant:e.target.value})}>
                 {!options.some(v=>v.key===selectedKey)&&<option value="">Vyber dostupný variant</option>}
                 {options.map(variant=><option key={variant.key} value={variant.key}>{variant.label}</option>)}
               </select></label>
