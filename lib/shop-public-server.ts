@@ -1,4 +1,9 @@
 import { env } from "cloudflare:workers";
+import {
+  initialShopShippingSettings,
+  type ShopShippingSettings,
+} from "@/lib/private-shop-shipping";
+import { readShopShippingSettings } from "@/lib/shop-shipping-settings-store";
 import { readPrivateSupplierProducts } from "@/lib/private-supplier-products";
 import {
   findPublicShopProduct,
@@ -26,4 +31,15 @@ export async function readPublicShopProduct(
   if (!isPublicShopEnabled(bindings.PSIPEDIA_PUBLIC_SHOP)) return null;
   const { products } = await readPrivateSupplierProducts();
   return findPublicShopProduct(products, slug) ?? undefined;
+}
+
+/** Admin-configured SK/CZ delivery rates for the gated public checkout. */
+export async function readPublicShopShippingSettings(): Promise<ShopShippingSettings | null> {
+  const bindings = env as unknown as { PSIPEDIA_PUBLIC_SHOP?: string };
+  if (!isPublicShopEnabled(bindings.PSIPEDIA_PUBLIC_SHOP)) return null;
+  try {
+    return await readShopShippingSettings();
+  } catch {
+    return initialShopShippingSettings();
+  }
 }

@@ -42,7 +42,7 @@ function writeCart(items: PublicCartItem[]) {
   window.dispatchEvent(new Event(CART_EVENT));
 }
 
-function usePublicCart() {
+export function usePublicCart() {
   const [items, setItems] = useState<PublicCartItem[]>([]);
   const [ready, setReady] = useState(false);
 
@@ -216,8 +216,11 @@ export function PublicCartView({ products }: { products: PublicShopProduct[] }) 
         Medzisúčet ({totals.count} ks): <strong>{formatPreviewPrice(totals.subtotalCents)}</strong>
       </p>
       <p>
-        Doprava sa pripočíta pri objednávke. Predaj zatiaľ nie je spustený — košík si môžete
-        pripraviť, objednať a zaplatiť sa bude dať po spustení obchodu.
+        Doprava sa pripočíta v pokladni. Predaj zatiaľ nie je spustený — objednať a zaplatiť sa bude
+        dať po spustení obchodu.
+      </p>
+      <p>
+        <Link href="/obchod/pokladna">Pokračovať do pokladne</Link>
       </p>
     </div>
   );

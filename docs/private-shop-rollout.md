@@ -106,3 +106,8 @@ Používame už zavedené open-source balíčky React Hook Form a Zod pre valid�
 1. Printify: tričko „Ja, pes a pivo“, „Môj osobný tréner“ a „Jazvečík“ (existujúce originálne motívy), varianty S–XXL, predajná cena nastaviť tak, aby marža po výrobe a doprave SK bola aspoň 30 %.
 2. Printful: hrnček „Môj parťák“ a plátená taška „Všetko pre psa“ ako sync produkty (nepublikované), overiť mockupy, varianty a výrobné ceny.
 3. Postup: Martin povolí write scope tokenov (pozri stav v hidden_files), vytvorí sa vždy najprv jeden testovací návrh u dodávateľa, skontrolujú sa mockupy/ceny/marže v admine a až potom ďalšie produkty. Žiadne reálne objednávky ani publikovanie do predajného kanála.
+
+## Verejná pokladňa (príprava, bez platby)
+
+- Trasa `/obchod/pokladna` za rovnakým gate `PSIPEDIA_PUBLIC_SHOP=1` (predvolene 404, noindex): súhrn košíka, kupón, formulár dodacích údajov SK/CZ s validáciou a výber dopravy zo sadzieb nastavených v Admine.
+- Platba nie je aktívna, objednávka sa nevytvára a údaje sa nikam neodosielajú ani neukladajú; formulár len skontroluje vyplnenie. Ostrý checkout až po rozhodnutí o predajcovi, živnosti a Stripe.
