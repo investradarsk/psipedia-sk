@@ -89,3 +89,9 @@ Používame už zavedené open-source balíčky React Hook Form a Zod pre valid�
 - Verejné trasy `/obchod` a `/obchod/[slug]` (katalóg a detail produktu) sú v kóde, ale predvolene vracajú 404. Zapnú sa až výslovným nastavením `PSIPEDIA_PUBLIC_SHOP=1` po rozhodnutí majiteľa o predajcovi a platbách; dovtedy nie sú v navigácii ani v indexe vyhľadávačov.
 - Verejný katalóg zobrazí len produkty so živými údajmi dodávateľa, nastavenou cenou EUR, skutočnou fotkou a aspoň jedným variantom s potvrdenou dostupnosťou. Náklady dodávateľov sa do verejnej podoby produktov nedostanú.
 - Košík, pokladňa a platby na verejnom webe zatiaľ nie sú; ďalšia etapa je verejný košík napojený na rovnaké varianty Printify/Printful a až potom platobná brána v testovacom režime.
+
+## Verejný košík za gate
+
+- Za rovnakým gate `PSIPEDIA_PUBLIC_SHOP=1` (predvolene 404, noindex) pribudol verejný košík `/obchod/kosik`: pridanie z detailu produktu, výber variantu Printify/Printful, množstvo, odstránenie, nepovinné meno na personalizáciu a medzisúčet v EUR.
+- Košík žije len v prehliadači návštevníka (localStorage), nič sa neodosiela na server, dodávateľom ani platobnej bráne. Pri otvorení sa zosúladí s aktuálnym katalógom — nedostupné produkty/varianty vypadnú a ceny sa obnovia z katalógu.
+- Checkout, platby a reálne objednávky ostávajú vypnuté, kým majiteľ nedokončí e-shop a nerozhodne o predaji, živnosti a Stripe.

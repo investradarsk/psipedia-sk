@@ -1,0 +1,81 @@
+.cartLink {
+  font-weight: 600;
+}
+
+.addBox {
+  display: grid;
+  gap: 0.75rem;
+  max-width: 22rem;
+  margin: 1rem 0;
+}
+
+.addBox label,
+.itemBody label {
+  display: grid;
+  gap: 0.25rem;
+  font-weight: 600;
+}
+
+.addBox input,
+.addBox select,
+.itemBody input,
+.itemBody select {
+  padding: 0.5rem;
+  border: 1px solid #cbd5e1;
+  border-radius: 0.5rem;
+  font: inherit;
+}
+
+.addBox button,
+.itemBody button {
+  padding: 0.6rem 1rem;
+  border: 0;
+  border-radius: 0.5rem;
+  background: #166534;
+  color: #fff;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.itemBody button {
+  background: #f1f5f9;
+  color: #0f172a;
+  justify-self: start;
+}
+
+.cart {
+  display: grid;
+  gap: 1rem;
+}
+
+.items {
+  display: grid;
+  gap: 1rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.item {
+  display: flex;
+  gap: 1rem;
+  align-items: flex-start;
+}
+
+.item img {
+  width: 6rem;
+  height: 6rem;
+  object-fit: cover;
+  border-radius: 0.75rem;
+}
+
+.itemBody {
+  display: grid;
+  gap: 0.5rem;
+  flex: 1;
+}
+
+.total {
+  font-size: 1.1rem;
+}

@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { formatPreviewPrice } from "@/lib/shop-preview-catalog";
+import { PublicCartLink } from "@/components/public-shop-cart";
 import { readPublicShopProducts } from "@/lib/shop-public-server";
 import styles from "./obchod.module.css";
 
@@ -19,6 +20,9 @@ export default async function PublicShopPage() {
   return (
     <main className={styles.page}>
       <h1>Obchod Psipedia.sk</h1>
+      <p>
+        <PublicCartLink />
+      </p>
       <p className={styles.note}>
         Produkty pre psíčkarov vyrábané na objednávku. Predaj zatiaľ nie je spustený — katalóg si
         môžete pozrieť, objednať sa ešte nedá.

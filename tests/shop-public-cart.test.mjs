@@ -1,0 +1,95 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import {
+  addPublicCartItem,
+  changePublicCartVariant,
+  parseStoredPublicCart,
+  publicCartItemKey,
+  publicCartTotals,
+  reconcilePublicCart,
+  removePublicCartItem,
+  setPublicCartQuantity,
+} from "../lib/shop-public-cart.ts";
+
+const product = {
+  slug: `printify-${"a".repeat(24)}`,
+  title: "Tričko",
+  category: "Oblečenie",
+  description: "Popis",
+  priceCents: 2490,
+  image: "https://images.printify.com/mockup/x/1.jpg",
+  gallery: ["https://images.printify.com/mockup/x/1.jpg"],
+  variants: ["M", "L"],
+};
+
+test("adding merges same variant and personalization, caps quantity", () => {
+  let items = addPublicCartItem([], product, { variant: "M", quantity: 2 });
+  items = addPublicCartItem(items, product, { variant: "M", quantity: 200 });
+  items = addPublicCartItem(items, product, { variant: "M", personalization: " Rex " });
+  items = addPublicCartItem(items, product, { variant: "XL" });
+  assert.equal(items.length, 2);
+  assert.equal(items[0].quantity, 99);
+  assert.equal(items[1].personalization, "Rex");
+  assert.deepEqual(publicCartTotals(items), {
+    count: 100,
+    subtotalCents: 2490 * 100,
+  });
+});
+
+test("quantity zero removes, variant change merges collisions", () => {
+  let items = addPublicCartItem([], product, { variant: "M" });
+  items = addPublicCartItem(items, product, { variant: "L", quantity: 3 });
+  const keyM = publicCartItemKey(items[0]);
+  items = changePublicCartVariant(items, keyM, "L", product);
+  assert.equal(items.length, 1);
+  assert.equal(items[0].quantity, 4);
+  items = setPublicCartQuantity(items, publicCartItemKey(items[0]), 0);
+  assert.equal(items.length, 0);
+  items = addPublicCartItem([], product, { variant: "M" });
+  assert.equal(removePublicCartItem(items, publicCartItemKey(items[0])).length, 0);
+});
+
+test("stored cart parsing drops malformed entries", () => {
+  assert.deepEqual(parseStoredPublicCart(null), []);
+  assert.deepEqual(parseStoredPublicCart("not json"), []);
+  const items = parseStoredPublicCart(
+    JSON.stringify([
+      {
+        slug: product.slug,
+        title: "Tričko",
+        image: product.image,
+        priceCents: 2490,
+        variant: "M",
+        quantity: 2,
+        personalization: "",
+      },
+      { slug: "evil-1", title: "X", priceCents: -5, variant: "M", quantity: 1 },
+      "junk",
+    ]),
+  );
+  assert.equal(items.length, 1);
+  assert.equal(items[0].quantity, 2);
+});
+
+test("reconcile drops unavailable items and refreshes price", () => {
+  const items = addPublicCartItem([], product, { variant: "M" });
+  const repriced = { ...product, priceCents: 1990, title: "Tričko nové" };
+  const next = reconcilePublicCart(items, [repriced]);
+  assert.equal(next[0].priceCents, 1990);
+  assert.equal(next[0].title, "Tričko nové");
+  assert.equal(reconcilePublicCart(items, [{ ...product, variants: ["L"] }]).length, 0);
+  assert.equal(reconcilePublicCart(items, []).length, 0);
+});
+
+test("cart route stays behind the public shop gate without checkout", () => {
+  const page = readFileSync(new URL("../app/obchod/kosik/page.tsx", import.meta.url), "utf8");
+  assert.match(page, /readPublicShopProducts/);
+  assert.match(page, /notFound\(\)/);
+  assert.match(page, /index: false/);
+  const component = readFileSync(
+    new URL("../components/public-shop-cart.tsx", import.meta.url),
+    "utf8",
+  );
+  assert.doesNotMatch(component, /fetch\(|stripe/i);
+});

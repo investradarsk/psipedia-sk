@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { formatPreviewPrice } from "@/lib/shop-preview-catalog";
+import { AddToPublicCart, PublicCartLink } from "@/components/public-shop-cart";
 import { readPublicShopProduct } from "@/lib/shop-public-server";
 import styles from "../obchod.module.css";
 
@@ -22,7 +23,7 @@ export default async function PublicShopProductPage({
   return (
     <main className={styles.page}>
       <p>
-        <Link href="/obchod">← Späť do obchodu</Link>
+        <Link href="/obchod">← Späť do obchodu</Link> · <PublicCartLink />
       </p>
       <h1>{product.title}</h1>
       <p className={styles.note}>{product.category}</p>
@@ -42,12 +43,7 @@ export default async function PublicShopProductPage({
       <p>
         <strong>{formatPreviewPrice(product.priceCents)}</strong>
       </p>
-      <h2>Varianty</h2>
-      <ul>
-        {product.variants.map((variant) => (
-          <li key={variant}>{variant}</li>
-        ))}
-      </ul>
+      <AddToPublicCart product={product} />
       {product.sizeGuide && (
         <>
           <h2>Veľkostná tabuľka</h2>
@@ -55,8 +51,8 @@ export default async function PublicShopProductPage({
         </>
       )}
       <p className={styles.note}>
-        Predaj zatiaľ nie je spustený. Produkt sa vyrába na objednávku u dodávateľa; objednať sa
-        bude dať po spustení obchodu.
+        Produkt sa vyrába na objednávku u dodávateľa. Predaj zatiaľ nie je spustený — košík si
+        môžete pripraviť, objednať sa bude dať po spustení obchodu.
       </p>
     </main>
   );

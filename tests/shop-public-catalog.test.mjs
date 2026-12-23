@@ -72,7 +72,7 @@ test("public routes 404 while gated and contain no checkout or payment", () => {
     const source = readFileSync(new URL(path, import.meta.url), "utf8");
     assert.match(source, /notFound\(\)/);
     assert.match(source, /index: false/);
-    assert.doesNotMatch(source, /stripe|checkout|košík|objednať a zaplatiť/i);
+    assert.doesNotMatch(source, /stripe|checkout|objednať a zaplatiť/i);
   }
   const server = readFileSync(new URL("../lib/shop-public-server.ts", import.meta.url), "utf8");
   assert.match(server, /isPublicShopEnabled\(bindings\.PSIPEDIA_PUBLIC_SHOP\)/);
