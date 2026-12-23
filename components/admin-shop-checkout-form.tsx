@@ -17,6 +17,8 @@ type Props = {
   onSubmit: (details: CheckoutDetails, shipping: CheckoutShippingSelection | null) => void;
   shippingSettings: ShopShippingSettings;
   subtotalCents: number;
+  discountCents?: number;
+  couponCode?: string | null;
   initialShipping?: CheckoutShippingSelection | null;
   onBack: () => void;
   /** Shipping may react to the country only; all customer data remains in form state. */
@@ -30,7 +32,8 @@ type InputOptions = {
   maxLength?: number;
 };
 
-export function AdminShopCheckoutForm({initial,onSubmit,onBack,onCountryChange,shippingSettings,subtotalCents,initialShipping}:Props) {
+export function AdminShopCheckoutForm({initial,onSubmit,onBack,onCountryChange,shippingSettings,subtotalCents,discountCents=0,couponCode=null,initialShipping}:Props) {
+  const discountedSubtotalCents=Math.max(0,subtotalCents-discountCents);
   const {register, control, handleSubmit, reset, setError, clearErrors, formState: {errors}} =
     useForm<CheckoutFormValues>({defaultValues:checkoutFormValues(initial),shouldUnregister:false});
   const separateBilling=useWatch({control,name:"separateBilling"});
@@ -39,7 +42,7 @@ export function AdminShopCheckoutForm({initial,onSubmit,onBack,onCountryChange,s
   const [shippingError,setShippingError]=useState("");
   const methods=getShippingMethods(shippingSettings,deliveryCountry??"");
   const selectedMethod=shipping&&shipping.country===deliveryCountry?methods.find(method=>method.id===shipping.methodId):undefined;
-  const shippingQuote=selectedMethod?quoteShipping(shippingSettings,deliveryCountry??"",selectedMethod.id,subtotalCents):null;
+  const shippingQuote=selectedMethod?quoteShipping(shippingSettings,deliveryCountry??"",selectedMethod.id,discountedSubtotalCents):null;
 
   useEffect(()=>{
     if (deliveryCountry) onCountryChange?.(deliveryCountry);
@@ -62,7 +65,7 @@ export function AdminShopCheckoutForm({initial,onSubmit,onBack,onCountryChange,s
     const country=result.data.delivery.country;
     const available=getShippingMethods(shippingSettings,country);
     const selection=shipping?.country===country&&available.some(method=>method.id===shipping.methodId)?shipping:null;
-    const quote=selection?quoteShipping(shippingSettings,country,selection.methodId,subtotalCents):null;
+    const quote=selection?quoteShipping(shippingSettings,country,selection.methodId,discountedSubtotalCents):null;
     if(available.length&&!quote){setShippingError("Vyber platný spôsob doručenia.");return;}
     setShippingError("");
     onSubmit(result.data,quote?selection:null);
@@ -132,7 +135,7 @@ export function AdminShopCheckoutForm({initial,onSubmit,onBack,onCountryChange,s
       <legend>4. Spôsob doručenia</legend>
       {methods.length?<div className={styles.shippingOptions} role="group" aria-label="Spôsoby doručenia">
         {methods.map(method=>{
-          const quote=quoteShipping(shippingSettings,deliveryCountry??"",method.id,subtotalCents);
+          const quote=quoteShipping(shippingSettings,deliveryCountry??"",method.id,discountedSubtotalCents);
           return <label className={styles.shippingOption} key={method.id}>
             <input type="radio" name="demo-shipping-method" value={method.id} checked={selectedMethod?.id===method.id}
               onChange={()=>{setShipping({country:method.country,methodId:method.id});setShippingError("");}}/>
@@ -144,6 +147,7 @@ export function AdminShopCheckoutForm({initial,onSubmit,onBack,onCountryChange,s
       {shippingError&&<p role="alert" className={styles.error}>{shippingError}</p>}
       <dl className={styles.shippingTotals} aria-live="polite">
         <dt>Medzisúčet produktov</dt><dd>{formatPreviewPrice(subtotalCents)}</dd>
+        {discountCents>0&&<><dt>Testovací kupón{couponCode?" "+couponCode:""}</dt><dd>−{formatPreviewPrice(discountCents)}</dd></>}
         <dt>Doprava</dt><dd>{shippingQuote?formatPreviewPrice(shippingQuote.priceCents):"Neznáma"}</dd>
         <dt>Produkty + doprava (test)</dt><dd>{shippingQuote?formatPreviewPrice(shippingQuote.totalCents):"Zatiaľ neznáme"}</dd>
       </dl>

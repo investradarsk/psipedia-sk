@@ -126,6 +126,11 @@ export function AdminShopDemoOrders({
               <span>
                 Produkty: <b>{price(order.subtotalCents)}</b>
               </span>
+              {order.discountCents > 0 && (
+                <span>
+                  Kupón {order.couponCode}: <b>−{price(order.discountCents)}</b>
+                </span>
+              )}
               <span>
                 Doprava: <b>{price(order.shippingCents)}</b>
                 {order.shippingName && <> · {order.shippingName}</>}

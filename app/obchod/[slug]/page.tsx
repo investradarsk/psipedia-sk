@@ -1,0 +1,63 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { formatPreviewPrice } from "@/lib/shop-preview-catalog";
+import { readPublicShopProduct } from "@/lib/shop-public-server";
+import styles from "../obchod.module.css";
+
+export const dynamic = "force-dynamic";
+export const metadata: Metadata = {
+  title: "Produkt | Obchod Psipedia.sk",
+  robots: { index: false, follow: false },
+};
+
+export default async function PublicShopProductPage({
+  params,
+}: {
+  params: Promise<{ slug: string }>;
+}) {
+  const { slug } = await params;
+  const product = await readPublicShopProduct(slug);
+  if (!product) notFound();
+  return (
+    <main className={styles.page}>
+      <p>
+        <Link href="/obchod">← Späť do obchodu</Link>
+      </p>
+      <h1>{product.title}</h1>
+      <p className={styles.note}>{product.category}</p>
+      <div className={styles.gallery}>
+        {product.gallery.map((url) => (
+          // eslint-disable-next-line @next/next/no-img-element -- Verified supplier photo.
+          <img
+            key={url}
+            src={url}
+            alt={product.title}
+            loading="lazy"
+            referrerPolicy="no-referrer"
+          />
+        ))}
+      </div>
+      {product.description && <p>{product.description}</p>}
+      <p>
+        <strong>{formatPreviewPrice(product.priceCents)}</strong>
+      </p>
+      <h2>Varianty</h2>
+      <ul>
+        {product.variants.map((variant) => (
+          <li key={variant}>{variant}</li>
+        ))}
+      </ul>
+      {product.sizeGuide && (
+        <>
+          <h2>Veľkostná tabuľka</h2>
+          <p>{product.sizeGuide}</p>
+        </>
+      )}
+      <p className={styles.note}>
+        Predaj zatiaľ nie je spustený. Produkt sa vyrába na objednávku u dodávateľa; objednať sa
+        bude dať po spustení obchodu.
+      </p>
+    </main>
+  );
+}

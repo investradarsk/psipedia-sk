@@ -1,5 +1,6 @@
 import type { ShopCartLine } from "./shop-private-cart";
 import type { ShopShippingCountry, ShopShippingQuote } from "./private-shop-shipping";
+import { evaluateDemoCoupon } from "./shop-private-coupons.ts";
 
 // A deliberately temporary admin-only record. Never include contact or address data.
 export const MAX_DEMO_ORDERS = 30;
@@ -31,6 +32,8 @@ export type DemoOrder = {
   customerId: string | null;
   country: ShopShippingCountry;
   shippingName: string | null;
+  couponCode: string | null;
+  discountCents: number;
   subtotalCents: number;
   shippingCents: number | null;
   totalCents: number | null;
@@ -45,6 +48,7 @@ export function createDemoOrder(input: {
   country: ShopShippingCountry;
   shippingName: string | null;
   quote: ShopShippingQuote | null;
+  coupon?: { code: string; discountCents: number } | null;
 }): DemoOrder | null {
   if (
     !input.id ||
@@ -86,13 +90,22 @@ export function createDemoOrder(input: {
     return null;
   const subtotalCents = lines.reduce((sum, line) => sum + line.cents * line.quantity, 0);
   if (!money(subtotalCents)) return null;
+  // A demo coupon snapshot must recompute exactly; forged discounts are rejected.
+  let couponCode: string | null = null;
+  let discountCents = 0;
+  if (input.coupon) {
+    const evaluated = evaluateDemoCoupon(input.coupon.code, subtotalCents);
+    if (!evaluated.ok || evaluated.discountCents !== input.coupon.discountCents) return null;
+    couponCode = evaluated.coupon.code;
+    discountCents = evaluated.discountCents;
+  }
   const quote = input.quote;
   if (
     quote &&
     (quote.country !== input.country ||
       !money(quote.priceCents) ||
       !money(quote.totalCents) ||
-      quote.totalCents !== subtotalCents + quote.priceCents ||
+      quote.totalCents !== subtotalCents - discountCents + quote.priceCents ||
       !input.shippingName)
   )
     return null;
@@ -103,6 +116,8 @@ export function createDemoOrder(input: {
     customerId: null,
     country: input.country,
     shippingName: quote ? input.shippingName : null,
+    couponCode,
+    discountCents,
     subtotalCents,
     shippingCents: quote?.priceCents ?? null,
     totalCents: quote?.totalCents ?? null,

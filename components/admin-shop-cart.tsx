@@ -21,6 +21,7 @@ import {
 } from "@/lib/shop-private-cart";
 import { formatPreviewPrice } from "@/lib/shop-preview-catalog";
 import { createDemoOrder, type DemoOrder } from "@/lib/shop-private-orders";
+import { DEMO_COUPONS, evaluateDemoCoupon } from "@/lib/shop-private-coupons";
 import { initialPhotoForVariant } from "@/lib/shop-detail-selection";
 import type { CheckoutDetails } from "@/lib/shop-private-checkout";
 import {
@@ -91,7 +92,15 @@ export function AdminShopCart({
   const [shippingSelection, setShippingSelection] = useState<CheckoutShippingSelection | null>(
     null,
   );
+  const [couponInput, setCouponInput] = useState("");
+  const [appliedCouponCode, setAppliedCouponCode] = useState<string | null>(null);
+  const [couponError, setCouponError] = useState("");
   const subtotalCents = cartSubtotal(lines);
+  const couponEvaluation = appliedCouponCode
+    ? evaluateDemoCoupon(appliedCouponCode, subtotalCents)
+    : null;
+  const discountCents = couponEvaluation?.ok ? couponEvaluation.discountCents : 0;
+  const discountedSubtotalCents = subtotalCents - discountCents;
   const shippingCountry =
     checkoutDetails?.delivery.country ??
     (stage === "complete" ? shippingSelection?.country : undefined);
@@ -104,7 +113,7 @@ export function AdminShopCart({
       : undefined;
   const currentQuote =
     selectedMethod && shippingCountry
-      ? quoteShipping(shippingSettings, shippingCountry, selectedMethod.id, subtotalCents)
+      ? quoteShipping(shippingSettings, shippingCountry, selectedMethod.id, discountedSubtotalCents)
       : null;
   const shippingReady = Boolean(currentQuote) || (!availableMethods.length && !shippingSelection);
   const current = (line: ShopCartLine) => !products || cartLineIsCurrent(line, products);
@@ -151,6 +160,20 @@ export function AdminShopCart({
     setError("");
     setStage("cart");
   }
+  function applyCoupon() {
+    const evaluated = evaluateDemoCoupon(couponInput, subtotalCents);
+    if (!evaluated.ok) {
+      setCouponError(evaluated.message);
+      return;
+    }
+    setAppliedCouponCode(evaluated.coupon.code);
+    setCouponInput("");
+    setCouponError("");
+  }
+  function removeCoupon() {
+    setAppliedCouponCode(null);
+    setCouponError("");
+  }
   function review() {
     if (ready && !editing) {
       setStage("checkout");
@@ -159,6 +182,10 @@ export function AdminShopCart({
   }
   async function complete() {
     if (stage !== "review" || !ready || !checkoutDetails || !shippingReady || !demoCapacity) return;
+    if (appliedCouponCode && !couponEvaluation?.ok) {
+      setError("Testovací kupón už pre tento košík neplatí. Vráť sa do košíka a odstráň ho.");
+      return;
+    }
     const order = createDemoOrder({
       id: "DEMO-" + crypto.randomUUID(),
       createdAt: new Date().toISOString(),
@@ -166,6 +193,9 @@ export function AdminShopCart({
       country: checkoutDetails.delivery.country,
       shippingName: selectedMethod?.title ?? null,
       quote: currentQuote,
+      coupon: couponEvaluation?.ok
+        ? { code: couponEvaluation.coupon.code, discountCents: couponEvaluation.discountCents }
+        : null,
     });
     if (!order || !(await onRecordDemo(order))) {
       setError("Testovaciu objednávku sa nepodarilo zaznamenať. Skontroluj košík a limit testov.");
@@ -388,8 +418,55 @@ export function AdminShopCart({
           <div className={styles.summary}>
             <span>Medzisúčet produktov</span>
             <strong aria-live="polite">{formatPreviewPrice(cartSubtotal(lines))}</strong>
+            {appliedCouponCode && couponEvaluation?.ok && (
+              <>
+                <span>Testovací kupón {couponEvaluation.coupon.code}</span>
+                <strong>−{formatPreviewPrice(discountCents)}</strong>
+                <span>Produkty po zľave</span>
+                <strong>{formatPreviewPrice(discountedSubtotalCents)}</strong>
+              </>
+            )}
             <p>Dopravu vypočítame podľa krajiny a zvoleného spôsobu v pokladni.</p>
           </div>
+          {lines.length > 0 &&
+            (appliedCouponCode ? (
+              <div className={styles.summary}>
+                <span>
+                  Použitý testovací kupón <strong>{appliedCouponCode}</strong>
+                  {couponEvaluation && !couponEvaluation.ok && <> — {couponEvaluation.message}</>}
+                </span>
+                <button type="button" className={styles.light} onClick={removeCoupon}>
+                  Odstrániť kupón
+                </button>
+              </div>
+            ) : (
+              <form
+                className={styles.summary}
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  applyCoupon();
+                }}
+              >
+                <label>
+                  Testovací kupón (len DEMO)
+                  <input
+                    value={couponInput}
+                    maxLength={40}
+                    autoComplete="off"
+                    placeholder={DEMO_COUPONS.map((coupon) => coupon.code).join(" / ")}
+                    onChange={(event) => setCouponInput(event.target.value)}
+                  />
+                </label>
+                <button type="submit" className={styles.light} disabled={!couponInput.trim()}>
+                  Použiť kupón
+                </button>
+                {couponError && (
+                  <p role="alert" className={styles.warning}>
+                    {couponError}
+                  </p>
+                )}
+              </form>
+            ))}
           <div className={styles.actions}>
             <button type="button" className={styles.light} onClick={onContinue}>
               Pokračovať v prehliadaní
@@ -416,6 +493,8 @@ export function AdminShopCart({
             initialShipping={shippingSelection}
             shippingSettings={shippingSettings}
             subtotalCents={subtotalCents}
+            discountCents={discountCents}
+            couponCode={couponEvaluation?.ok ? couponEvaluation.coupon.code : null}
             onBack={() => setStage("cart")}
             onSubmit={(details, shipping) => {
               if (ready) {
@@ -463,6 +542,12 @@ export function AdminShopCart({
             <div className={styles.summary}>
               <span>Medzisúčet produktov ({itemCount} ks)</span>
               <strong>{formatPreviewPrice(subtotalCents)}</strong>
+              {couponEvaluation?.ok && (
+                <>
+                  <span>Testovací kupón {couponEvaluation.coupon.code}</span>
+                  <strong>−{formatPreviewPrice(discountCents)}</strong>
+                </>
+              )}
               <span>Doprava{selectedMethod ? " · " + selectedMethod.title : ""}</span>
               <strong>
                 {currentQuote ? formatPreviewPrice(currentQuote.priceCents) : "Neznáma"}

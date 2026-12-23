@@ -75,3 +75,17 @@ Používame už zavedené open-source balíčky React Hook Form a Zod pre valid�
 - Obchod má navigačný panel kategórií použiteľný aj na mobile, vstup k obľúbeným a častým otázkam. Navigácia vedie do aktuálneho katalógu; nikde nepridáva falošný sortiment, zľavy ani hodnotenia.
 - Detail má vlastný adresovateľný fragment v chránenom náhľade, funguje návrat aj obnovenie stránky. Zväčšenie zobrazuje skutočnú fotografiu dodávateľa v prístupnom dialógu, varianty a personalizácia zostali zachované. Related sekcia uprednostňuje rovnakú kategóriu a čerpá len z aktuálnych produktov.
 - Košík a konto zostávajú v samostatných skúšobných dialógoch. Verejná trasa, reálne objednávky, účty a platby ostávajú vypnuté.
+
+## Testovacie kupóny (len súkromný náhľad)
+
+- V testovacom košíku možno vyskúšať dva jasne označené DEMO kupóny: `PSIPEDIA10` (10 % z produktov, najviac 20 €) a `VITAJ5` (−5 € pri produktoch od 30 €). Nie sú to reálne akcie a nikde sa neodosielajú.
+- Zľava sa počíta len z produktov, nikdy z dopravy a nikdy pod nulu; hranica dopravy zdarma sa posudzuje z medzisúčtu po zľave. Ak košík klesne pod minimum kupónu, zľava sa prestane uplatňovať a simulácia sa zablokuje, kým sa kupón neodstráni alebo košík nedoplní.
+- Snímok testovacej objednávky ukladá kód kupónu a výšku zľavy; serverová validácia uložených test záznamov zľavu prepočíta a odmietne upravené hodnoty. Záznamy uložené pred kupónmi sa naďalej načítajú bez zľavy.
+- Pred verejným spustením musí majiteľ schváliť skutočné pravidlá akcií (platnosť, kombinovanie, limity použitia, vrátenie tovaru so zľavou); demo kódy sa nesmú stať verejnými kupónmi.
+
+## Verejný web obchodu (vypnutý predvolene)
+
+- Rozhodnutie majiteľa 24. 12. 2026: obchod bude fungovať výhradne cez Printify a Printful, bez vlastného skladu a iných dodávateľov. Predaj, živnosť a Stripe sa riešia až keď bude e-shop kompletne hotový.
+- Verejné trasy `/obchod` a `/obchod/[slug]` (katalóg a detail produktu) sú v kóde, ale predvolene vracajú 404. Zapnú sa až výslovným nastavením `PSIPEDIA_PUBLIC_SHOP=1` po rozhodnutí majiteľa o predajcovi a platbách; dovtedy nie sú v navigácii ani v indexe vyhľadávačov.
+- Verejný katalóg zobrazí len produkty so živými údajmi dodávateľa, nastavenou cenou EUR, skutočnou fotkou a aspoň jedným variantom s potvrdenou dostupnosťou. Náklady dodávateľov sa do verejnej podoby produktov nedostanú.
+- Košík, pokladňa a platby na verejnom webe zatiaľ nie sú; ďalšia etapa je verejný košík napojený na rovnaké varianty Printify/Printful a až potom platobná brána v testovacom režime.
