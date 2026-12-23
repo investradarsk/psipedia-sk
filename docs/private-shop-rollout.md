@@ -29,3 +29,7 @@ Používame už zavedené open-source balíčky React Hook Form a Zod pre valid�
 - Dokončením simulácie sa vytvorí jednoznačne označený DEMO záznam v pamäti stránky s nemenným snímkom cien, variantov, množstva a textu na personalizáciu; neobsahuje kontaktné, dodacie ani fakturačné údaje.
 - Prehľad má vyhľadávanie, stavy, kontrolu položiek rozdelených medzi Printify a Printful a odstránenie testu. Na ukončenie testu sa vyčistí košík. Záznamy sa po obnovení stránky zámerne stratia; nejde o evidenciu skutočných objednávok.
 - Budúci ostrý objednávkový systém si vyžaduje samostatný návrh D1 schémy s autorizáciou a auditom, pravidlá uchovávania osobných údajov a potvrdenú platbu. Stavy testu nekomunikujú s dodávateľmi a nepredstierajú výrobu alebo doručenie.
+
+## Zákaznícky náhľad a pracovná správa
+- Dva oddelené režimy v chránenom Admine: čistý náhľad zákazníckeho obchodu a interný katalóg, doprava, dodávatelia a testovacie objednávky. Prepínanie zachová rozpracovaný testovací košík aj nastavenia.
+- Zákaznícky náhľad používa jasný výber kategórie, počet výsledkov, vyhľadávanie s resetom a jednoduchú komunikáciu personalizácie. Nevymýšľa dostupnosť, výrobné termíny ani platobné možnosti.

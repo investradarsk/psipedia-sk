@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import {useQuery,useQueryClient} from "@tanstack/react-query";
 import {parseShopShippingSettings} from "@/lib/private-shop-shipping";
 import {AdminShopShippingSettings} from "./admin-shop-shipping-settings";
@@ -26,7 +26,7 @@ function parsePrice(s:string) {
   if(!/^\d{1,5}(?:\.\d{1,2})?$/.test(clean))throw Error("Zadaj cenu v EUR s najviac dvomi desatinnými miestami.");
   return Math.round(Number(clean)*100);
 }
-export function AdminShopCatalogWorkspace({products}:{products:ShopPreviewProduct[]}) {
+export function AdminShopCatalogWorkspace({products,supplierTools}:{products:ShopPreviewProduct[];supplierTools?:ReactNode}) {
   const [settings,setSettings]=useState<ShopCatalogSettings|null>(null);
   const queryClient=useQueryClient();
   const shippingQuery=useQuery({queryKey:shippingKey,queryFn:({signal})=>loadCustomerShipping(signal),retry:false,staleTime:20_000,refetchOnWindowFocus:false,refetchOnReconnect:false});
@@ -77,7 +77,7 @@ export function AdminShopCatalogWorkspace({products}:{products:ShopPreviewProduc
   const source=products.find(p=>productKey(p)===productForm?.key);
   const available=source?editableVariants(source):[];
   const enabled=productForm?.variantIds??available.map(v=>v.id);
-  return <>
+  const adminTools=<>
     <details className={styles.panel}>
       <summary>Správa katalógu · kategórie a produkty ({products.length})</summary>
       <p className={styles.help}>Úpravy sa uložia iba v Psipedii. Nezverejníme žiadny produkt a nič nemeníme u dodávateľov.</p>
@@ -121,6 +121,7 @@ export function AdminShopCatalogWorkspace({products}:{products:ShopPreviewProduc
       <summary>Predajná doprava · ceny v EUR</summary>
       {usableShipping?<AdminShopShippingSettings settings={usableShipping} onChange={(updated)=>queryClient.setQueryData(shippingKey,updated)}/>:shippingQuery.isError?<p role="alert" className={styles.error}>Ceny dopravy sa nepodarilo načítať. <button type="button" onClick={()=>void shippingQuery.refetch()}>Skúsiť znova</button></p>:<p role="status">Načítavam sadzby dopravy…</p>}
     </details>
-    <AdminRealShopPreview products={applyShopCatalog(settings,products)} categoryList={categories} shippingSettings={usableShipping}/>
+    {supplierTools}
   </>;
+  return <AdminRealShopPreview products={applyShopCatalog(settings,products)} categoryList={categories} shippingSettings={usableShipping} adminTools={adminTools}/>;
 }

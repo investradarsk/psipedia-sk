@@ -17,6 +17,13 @@ try {
     page.on("pageerror",error=>console.error(error.message));
     try {
     await page.goto("http://127.0.0.1:5197/tests/fixtures/private-shop-ui/index.html"+(configured?"?shipping":""));
+    await page.getByRole("button",{name:"Náhľad obchodu",exact:true}).waitFor();
+    assert.equal(await page.getByRole("region",{name:"Správa e-shopu",exact:true}).count(),0);
+    await page.getByRole("button",{name:"Správa e-shopu",exact:true}).click();
+    await page.getByRole("heading",{name:"Správa e-shopu",exact:true}).waitFor();
+    assert.equal(await page.getByRole("button",{name:"Tričká",exact:true}).count(),0);
+    await page.getByRole("button",{name:"Náhľad obchodu",exact:true}).click();
+    if(configured&&(width===390||width===1440)) await page.screenshot({path:resolve(evidence,`storefront-${width}.png`),fullPage:true});
     await page.getByRole("button",{name:"Tričká",exact:true}).click();
     assert.equal(await page.locator("main article").count(),1);
     await page.getByRole("button",{name:"Zobraziť produkt Testovacie tričko"}).click();
@@ -112,8 +119,8 @@ try {
     assert.match(await dialog.innerText(),/Simulácia dokončená/);
     assert.doesNotMatch(await dialog.innerText(),/objednavka@example\.invalid|Fakturačná Ukážka/);
     assert.ok((await page.evaluate(()=>{const d=document.querySelector("dialog");return d.scrollWidth-d.clientWidth}))<=1);
-    await dialog.getByRole("button",{name:"Ukončiť ukážku"}).click();
-    await page.getByRole("button",{name:"Košík 0",exact:true}).waitFor();
+    await dialog.getByRole("button",{name:"Prejsť na testovacie objednávky"}).click();
+    await page.getByRole("heading",{name:"Správa e-shopu",exact:true}).waitFor();
     await page.getByText("Testovacie objednávky (1)",{exact:true}).click();
     await page.getByText("Príprava podľa dodávateľa",{exact:true}).click();
     const board=page.locator("details").filter({has:page.getByText("Testovacie objednávky (1)",{exact:true})});
@@ -130,6 +137,10 @@ try {
     await board.getByRole("button",{name:"Odstrániť test",exact:true}).click();
     await board.getByRole("button",{name:"Potvrdiť odstránenie",exact:true}).click();
     await page.getByText("Testovacie objednávky (0)",{exact:true}).waitFor();
+    await page.getByRole("button",{name:"Náhľad obchodu",exact:true}).click();
+    await page.getByRole("button",{name:"Košík 0",exact:true}).waitFor();
+    await page.getByRole("button",{name:"Zrušiť filtre",exact:true}).click();
+    assert.equal(await page.locator("main article").count(),2);
     await page.getByRole("button",{name:"Hrnčeky",exact:true}).click();
     await page.getByRole("button",{name:"Zobraziť produkt Testovací hrnček"}).click();
     assert.match(await dialog.innerText(),/Všeobecná fotografia produktu/);
