@@ -64,14 +64,14 @@
 .warning { color: #8e3c2a !important; background: #fff3e3; border-radius: 7px; padding: 9px; font-size: 13px; font-weight: 600; }
 .summary {
   display: grid;
-  grid-template-columns: minmax(0,1fr) max-content;
+  grid-template-columns: minmax(0,1fr) minmax(0,auto);
   align-items: center;
   gap: 8px;
   padding: 15px;
   background: #f2f4ee;
   border-radius: 10px;
 }
-.summary > strong { color: #174d3a; font-size: 20px; white-space: nowrap; }
+.summary > strong { color: #174d3a; font-size: 18px; text-align:end; overflow-wrap:anywhere; }
 .summary > p { grid-column: 1/-1; font-size: 13px; color: #52665d; }
 .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; justify-content: space-between; }
 .review { display: grid; gap: 17px; }

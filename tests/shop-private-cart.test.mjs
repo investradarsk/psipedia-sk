@@ -98,7 +98,7 @@ test("the cart and checkout simulation have no navigation, supplier calls, order
   const source=readFileSync("components/admin-shop-cart.tsx","utf8");
   assert.ok(source.includes("DEMO · Neverejný obchod"));
   assert.ok(source.includes("Simulovať dokončenie · bez platby"));
-  assert.ok(source.includes("Doprava a ďalšie poplatky ešte nie sú nakonfigurované"));
+  assert.ok(source.includes("Dopravu vypočítame podľa krajiny"));
   assert.ok(source.includes("cartLineIsCurrent"));
   assert.doesNotMatch(source,/\b(fetch|localStorage|sessionStorage|XMLHttpRequest)\b|stripe\.com|api\.printi(?:fy|ful)/i);
 });

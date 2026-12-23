@@ -2,17 +2,18 @@ import {chromium} from "playwright";
 import assert from "node:assert/strict";
 import {createServer} from "vite";
 import {resolve} from "node:path";
+import {applyShopShippingMutation,initialShopShippingSettings} from "../lib/private-shop-shipping.ts";
 const root=resolve(import.meta.dirname,"..");
 const server=await createServer({configFile:false,root,resolve:{alias:{"@":root,"next/link":resolve(root,"tests/fixtures/private-shop-ui/link.tsx")}},optimizeDeps:{entries:["tests/fixtures/private-shop-ui/index.html"],include:["react","react-dom/client","react/jsx-dev-runtime"]},server:{host:"127.0.0.1",port:5197,strictPort:true}});
 await server.listen();
 let browser;
 try {
   browser=await chromium.launch({headless:true,args:["--no-sandbox"]});
-  for(const width of [320,390,1440]) {
+  for(const width of [320,390,1440]) for(const configured of [false,true]) {
     const page=await browser.newPage({viewport:{width,height:900}});
     page.on("pageerror",error=>console.error(error.message));
     try {
-    await page.goto("http://127.0.0.1:5197/tests/fixtures/private-shop-ui/index.html");
+    await page.goto("http://127.0.0.1:5197/tests/fixtures/private-shop-ui/index.html"+(configured?"?shipping":""));
     await page.getByRole("button",{name:"Tričká",exact:true}).click();
     assert.equal(await page.locator("main article").count(),1);
     await page.getByRole("button",{name:"Zobraziť produkt Testovacie tričko"}).click();
@@ -59,18 +60,51 @@ try {
     await dialog.getByLabel("Fakturačné PSČ",{exact:true}).fill("12345");
     await dialog.getByLabel("Fakturačná krajina",{exact:true}).selectOption("CZ");
     assert.ok((await page.evaluate(()=>{const d=document.querySelector("dialog");return d.scrollWidth-d.clientWidth}))<=1);
+    if(configured){
+      await dialog.getByRole("button",{name:"Skontrolovať testovacie údaje"}).click();
+      await dialog.getByText("Vyber platný spôsob doručenia.",{exact:true}).waitFor();
+      assert.equal(await dialog.getByRole("radio").count(),1);
+      const skRadio=dialog.getByRole("radio",{name:/Testovací kuriér SK/});
+      await skRadio.check();
+      assert.match(await dialog.innerText(),/0,00/);
+      await dialog.getByLabel("Krajina doručenia",{exact:true}).selectOption("CZ");
+      assert.equal(await skRadio.count(),0);
+      const czRadio=dialog.getByRole("radio",{name:/Testovací kuriér CZ/});
+      assert.equal(await czRadio.isChecked(),false);
+      await czRadio.check();
+      assert.match(await dialog.innerText(),/81,60/);
+      await dialog.getByLabel("Krajina doručenia",{exact:true}).selectOption("SK");
+      assert.equal(await skRadio.isChecked(),false);
+      await skRadio.check();
+    }else{
+      assert.equal(await dialog.getByRole("radio").count(),0);
+      assert.match(await dialog.innerText(),/Zatiaľ neznáme/);
+    }
     await dialog.getByRole("button",{name:"Skontrolovať testovacie údaje"}).click();
     await dialog.getByRole("heading",{name:"Kontrola testovacej objednávky"}).waitFor();
     assert.match(await dialog.innerText(),/objednavka@example\.invalid/);
     assert.match(await dialog.innerText(),/Fakturačná Ukážka/);
     assert.match(await dialog.innerText(),/123 45 Ukážka, Česko/);
+    assert.match(await dialog.innerText(),configured?/Doprava · Testovací kuriér SK/:/Zatiaľ neznáme/);
     await dialog.getByRole("button",{name:"Upraviť kontaktné a adresné údaje"}).click();
     assert.equal(await dialog.getByLabel("E-mail",{exact:true}).inputValue(),"objednavka@example.invalid");
     assert.equal(await dialog.getByLabel("Fakturačné meno",{exact:true}).inputValue(),"Fakturačná Ukážka");
+    if(configured)assert.equal(await dialog.getByRole("radio",{name:/Testovací kuriér SK/}).isChecked(),true);
     await dialog.getByRole("checkbox",{name:"Potvrdzujem, že používam iba fiktívne údaje."}).check();
     await dialog.getByRole("button",{name:"Skontrolovať testovacie údaje"}).click();
     await dialog.getByRole("heading",{name:"Kontrola testovacej objednávky"}).waitFor();
     assert.match(await dialog.innerText(),/Darcy/);assert.match(await dialog.innerText(),/Martin/);assert.match(await dialog.innerText(),/Forest Green \/ L/);
+    if(configured){
+      await dialog.getByRole("button",{name:"Späť do košíka"}).click();
+      await dialog.getByRole("button",{name:/Znížiť počet/}).click();
+      await dialog.getByRole("button",{name:"Pokračovať k pokladni"}).click();
+      assert.equal(await dialog.getByRole("radio",{name:/Testovací kuriér SK/}).isChecked(),true);
+      assert.match(await dialog.innerText(),/54,70/);
+      await dialog.getByRole("checkbox",{name:"Potvrdzujem, že používam iba fiktívne údaje."}).check();
+      await dialog.getByRole("button",{name:"Skontrolovať testovacie údaje"}).click();
+      await dialog.getByRole("heading",{name:"Kontrola testovacej objednávky"}).waitFor();
+      assert.match(await dialog.innerText(),/54,70/);
+    }
     await dialog.getByRole("button",{name:"Simulovať dokončenie · bez platby"}).click();
     assert.match(await dialog.innerText(),/Simulácia dokončená/);
     assert.doesNotMatch(await dialog.innerText(),/objednavka@example\.invalid|Fakturačná Ukážka/);
@@ -80,10 +114,47 @@ try {
     await page.getByRole("button",{name:"Zobraziť produkt Testovací hrnček"}).click();
     assert.match(await dialog.innerText(),/Všeobecná fotografia produktu/);
     assert.equal(await dialog.getByRole("group",{name:"Fotografie produktu"}).count(),0);
-    console.log("PASS",width,"gallery+variant+cart+guest-checkout+demo+no-overflow");
+    console.log("PASS",width,configured?"configured-shipping":"unknown-shipping","gallery+variant+cart+guest-checkout+demo+no-overflow");
     } catch(e) {
       console.error("Shop fixture failed at width",width,await page.locator("body").innerText().catch(()=>"unavailable"));
       throw e;
     } finally {await page.close();}
+  }
+  for(const width of [320,1440]){
+    const page=await browser.newPage({viewport:{width,height:900}});
+    let persisted=initialShopShippingSettings();
+    await page.route("**/api/admin/eshop/shipping-settings",async route=>{
+      const request=route.request();
+      if(request.method()==="PUT"){
+        try{
+          persisted=applyShopShippingMutation(persisted,request.postDataJSON(),()=>"test-courier");
+          await route.fulfill({status:200,json:persisted});
+        }catch(e){await route.fulfill({status:400,json:{error:e.message}});}
+      }else if(request.method()==="GET")await route.fulfill({status:200,json:persisted});
+      else await route.fulfill({status:405,json:{error:"Not allowed"}});
+    });
+    try {
+      await page.goto("http://127.0.0.1:5197/tests/fixtures/private-shop-ui/index.html?shipping-editor");
+      await page.getByRole("button",{name:"Pridať spôsob",exact:true}).click();
+      const entry=page.getByRole("group",{name:"Spôsob dopravy 1"});
+      await page.getByRole("button",{name:"Uložiť ceny dopravy",exact:true}).click();
+      await page.getByRole("alert").waitFor();
+      await entry.getByRole("textbox",{name:"Názov",exact:true}).fill("Test kuriér");
+      await entry.getByLabel("Cena dopravy (€)",{exact:true}).fill("4,90");
+      await entry.getByLabel("Doprava zdarma od (€)",{exact:true}).fill("70");
+      await entry.getByRole("checkbox",{name:"Povoliť zákazníkom"}).check();
+      await page.getByRole("button",{name:"Uložiť ceny dopravy",exact:true}).click();
+      await page.getByRole("status").waitFor();
+      assert.equal(persisted.methods[0].priceCents,490);assert.equal(persisted.methods[0].freeFromCents,7000);
+      assert.equal(persisted.methods[0].enabled,true);
+      assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth)<=1);
+      await entry.getByRole("checkbox",{name:"Povoliť zákazníkom"}).uncheck();
+      await page.getByRole("button",{name:"Uložiť ceny dopravy",exact:true}).click();
+      await page.getByRole("status").waitFor();
+      assert.equal(persisted.methods[0].enabled,false);
+      assert.equal(persisted.revision,2);
+      console.log("PASS",width,"shipping-admin-editor+persist+disable");
+    }catch(error){console.error("Shipping editor failed at width",width,await page.locator("body").innerText());throw error;}
+    finally{await page.close();}
   }
 } finally {if(browser)await browser.close();await server.close();}
