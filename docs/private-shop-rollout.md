@@ -69,3 +69,9 @@ Používame už zavedené open-source balíčky React Hook Form a Zod pre valid�
 - Kategórie s fotografiou skutočného produktu obsahujú len neprázdne kategórie a ich aktuálne počty. Výber otvorí príslušnú časť katalógu; ručné filtre zostávajú dostupné. Vyhľadávanie funguje aj bez slovenskej diakritiky.
 - Srdiečko na karte aj v detaile prepína obľúbený produkt; prehľad obľúbených vždy používa aktuálny katalóg. V súkromnom náhľade sa identifikátory uchovávajú len v sessionStorage v rámci jednej karty prehliadača (aj po obnovení), bez serverového prenosu, účtu, mena alebo analytického sledovania. Po zatvorení karty sa stratia.
 - Žiadne nové produkčné tabuľky, integrácie, platby alebo verejné trasy.
+
+## Zákaznícka navigácia a samostatný detail
+
+- Obchod má navigačný panel kategórií použiteľný aj na mobile, vstup k obľúbeným a častým otázkam. Navigácia vedie do aktuálneho katalógu; nikde nepridáva falošný sortiment, zľavy ani hodnotenia.
+- Detail má vlastný adresovateľný fragment v chránenom náhľade, funguje návrat aj obnovenie stránky. Zväčšenie zobrazuje skutočnú fotografiu dodávateľa v prístupnom dialógu, varianty a personalizácia zostali zachované. Related sekcia uprednostňuje rovnakú kategóriu a čerpá len z aktuálnych produktov.
+- Košík a konto zostávajú v samostatných skúšobných dialógoch. Verejná trasa, reálne objednávky, účty a platby ostávajú vypnuté.

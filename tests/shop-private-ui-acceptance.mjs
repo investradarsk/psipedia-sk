@@ -54,6 +54,10 @@ try {
             path: resolve(evidence, `storefront-${width}.png`),
             fullPage: true,
           });
+        await page.getByRole("button", { name: "Nakupovať Hrnčeky" }).click();
+        assert.equal(await page.locator("main article").count(), 1);
+        await page.getByRole("button", { name: "Úvod", exact: true }).click();
+        assert.equal(await page.locator("main article").count(), 2);
         await page.getByRole("button", { name: "Prejsť na kategóriu Hrnčeky" }).click();
         assert.equal(await page.locator("main article").count(), 1);
         await page.getByRole("button", { name: "Obľúbený produkt: Testovací hrnček" }).click();
@@ -82,38 +86,52 @@ try {
         await page.getByRole("button", { name: "Tričká", exact: true }).click();
         assert.equal(await page.locator("main article").count(), 1);
         await page.getByRole("button", { name: "Zobraziť produkt Testovacie tričko" }).click();
-        const dialog = page.getByRole("dialog");
-        await dialog.waitFor();
-        assert.equal(await dialog.getByLabel("Farba", { exact: true }).inputValue(), "Black");
-        assert.equal(await dialog.getByLabel("Veľkosť", { exact: true }).inputValue(), "M");
-        await dialog.getByLabel("Farba", { exact: true }).selectOption("Forest Green");
-        assert.equal(await dialog.getByLabel("Veľkosť", { exact: true }).inputValue(), "L");
-        await dialog
+        const detail = page.getByRole("region", { name: "Detail produktu", exact: true });
+        await detail.waitFor();
+        assert.match(page.url(), /#produkt=Printify%3Atest-shirt$/);
+        assert.equal(await page.getByRole("dialog").count(), 0);
+        await detail.getByRole("heading", { name: "Testovacie tričko", level: 1 }).waitFor();
+        await detail.getByRole("button", { name: "Zväčšiť fotografiu" }).click();
+        const zoom = page.getByRole("dialog", { name: "Zväčšená fotografia" });
+        await zoom.waitFor();
+        await zoom.getByRole("button", { name: "Zavrieť fotografiu" }).click();
+        await detail.getByRole("button", { name: "Pozrieť darček Testovací hrnček" }).waitFor();
+        if (configured && (width === 390 || width === 1440))
+          await page.screenshot({
+            path: resolve(evidence, `product-detail-${width}.png`),
+            fullPage: true,
+          });
+        assert.equal(await detail.getByLabel("Farba", { exact: true }).inputValue(), "Black");
+        assert.equal(await detail.getByLabel("Veľkosť", { exact: true }).inputValue(), "M");
+        await detail.getByLabel("Farba", { exact: true }).selectOption("Forest Green");
+        assert.equal(await detail.getByLabel("Veľkosť", { exact: true }).inputValue(), "L");
+        await detail
           .getByLabel("Veľkosť", { exact: true })
           .locator('option[value="M"][disabled]')
           .waitFor({ state: "attached" });
         assert.equal(
-          await dialog
+          await detail
             .getByLabel("Veľkosť", { exact: true })
             .locator('option[value="M"]')
             .evaluate((el) => el.disabled),
           true,
         );
         assert.ok(
-          (await dialog.getByRole("img").first().getAttribute("src")).endsWith("green.svg"),
+          (await detail.getByRole("img").first().getAttribute("src")).endsWith("green.svg"),
         );
-        await dialog.getByLabel("Tvoje meno (voliteľné)").fill("Martin");
-        await dialog.getByLabel("Meno psa").fill("Neo");
-        await dialog.getByLabel("Počet kusov").fill("2");
+        await detail.getByLabel("Tvoje meno (voliteľné)").fill("Martin");
+        await detail.getByLabel("Meno psa").fill("Neo");
+        await detail.getByLabel("Počet kusov").fill("2");
         const dimensions = await page.evaluate(() => ({
           page: document.documentElement.scrollWidth - innerWidth,
-          dialog: (() => {
-            const d = document.querySelector("dialog");
+          detail: (() => {
+            const d = document.querySelector('[aria-label="Detail produktu"]');
             return d.scrollWidth - d.clientWidth;
           })(),
         }));
-        assert.ok(dimensions.page <= 1 && dimensions.dialog <= 1, JSON.stringify(dimensions));
-        await dialog.getByRole("button", { name: "Do testovacieho košíka" }).click();
+        assert.ok(dimensions.page <= 1 && dimensions.detail <= 1, JSON.stringify(dimensions));
+        await detail.getByRole("button", { name: "Do testovacieho košíka" }).click();
+        const dialog = page.getByRole("dialog", { name: "Testovací košík" });
         await dialog.getByRole("button", { name: /Upraviť položku/ }).click();
         assert.equal(await dialog.getByLabel("Tvoje meno (voliteľné)").inputValue(), "Martin");
         assert.equal(await dialog.getByLabel("Meno psa").inputValue(), "Neo");
@@ -271,8 +289,14 @@ try {
         assert.equal(await page.locator("main article").count(), 2);
         await page.getByRole("button", { name: "Hrnčeky", exact: true }).click();
         await page.getByRole("button", { name: "Zobraziť produkt Testovací hrnček" }).click();
-        assert.match(await dialog.innerText(), /Všeobecná fotografia produktu/);
-        assert.equal(await dialog.getByRole("group", { name: "Fotografie produktu" }).count(), 0);
+        assert.match(await detail.innerText(), /Všeobecná fotografia produktu/);
+        assert.equal(await detail.getByRole("group", { name: "Fotografie produktu" }).count(), 0);
+        await detail.getByRole("button", { name: "Späť k produktom" }).click();
+        assert.equal(await page.locator("main article").count(), 1);
+        await page.goBack();
+        await detail.getByRole("heading", { name: "Testovací hrnček", level: 1 }).waitFor();
+        await page.reload();
+        await detail.getByRole("heading", { name: "Testovací hrnček", level: 1 }).waitFor();
         console.log(
           "PASS",
           width,
@@ -320,8 +344,9 @@ try {
       await dialog.getByLabel("Testovacia krajina").selectOption("CZ");
       await dialog.getByRole("button", { name: "Pokračovať v nakupovaní" }).click();
       await page.getByRole("button", { name: "Zobraziť produkt Testovacie tričko" }).click();
-      await dialog.getByLabel("Meno psa").fill("Ukážkový pes");
-      await dialog.getByRole("button", { name: "Do testovacieho košíka" }).click();
+      const detail = page.getByRole("region", { name: "Detail produktu", exact: true });
+      await detail.getByLabel("Meno psa").fill("Ukážkový pes");
+      await detail.getByRole("button", { name: "Do testovacieho košíka" }).click();
       await dialog.getByRole("button", { name: "Pokračovať k pokladni" }).click();
       assert.equal(
         await dialog.getByLabel("E-mail", { exact: true }).inputValue(),
@@ -421,20 +446,20 @@ try {
       assert.equal((await download).suggestedFilename(), "psipedia-pracovny-nahlad-potlace.png");
       await page.getByRole("button", { name: "Náhľad obchodu", exact: true }).click();
       await page.getByRole("button", { name: "Zobraziť produkt Testovacie tričko" }).click();
-      const dialog = page.getByRole("dialog");
-      await dialog.getByLabel("Tvoje meno (voliteľné)").fill("Martin");
-      await dialog.getByLabel("Meno psa").fill("Neo");
-      await dialog.getByRole("img", { name: "Náhľad textu Martin & Neo", exact: true }).waitFor();
-      assert.match(await dialog.innerText(), /Pracovný náhľad potlače/);
-      assert.match(await dialog.innerText(), /256 × 256 px/);
+      const detail = page.getByRole("region", { name: "Detail produktu", exact: true });
+      await detail.getByLabel("Tvoje meno (voliteľné)").fill("Martin");
+      await detail.getByLabel("Meno psa").fill("Neo");
+      await detail.getByRole("img", { name: "Náhľad textu Martin & Neo", exact: true }).waitFor();
+      assert.match(await detail.innerText(), /Pracovný náhľad potlače/);
+      assert.match(await detail.innerText(), /256 × 256 px/);
       assert.ok(
         (await page.evaluate(
           () =>
-            document.querySelector("dialog").scrollWidth -
-            document.querySelector("dialog").clientWidth,
+            document.querySelector('[aria-label="Detail produktu"]').scrollWidth -
+            document.querySelector('[aria-label="Detail produktu"]').clientWidth,
         )) <= 1,
       );
-      await dialog.screenshot({ path: resolve(evidence, "personalization-proof-390.png") });
+      await detail.screenshot({ path: resolve(evidence, "personalization-proof-390.png") });
       console.log("PASS live artwork proof, output and customer view");
     } finally {
       await page.close();
