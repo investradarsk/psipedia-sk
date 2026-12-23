@@ -54,6 +54,31 @@ try {
             path: resolve(evidence, `storefront-${width}.png`),
             fullPage: true,
           });
+        await page.getByRole("button", { name: "Prejsť na kategóriu Hrnčeky" }).click();
+        assert.equal(await page.locator("main article").count(), 1);
+        await page.getByRole("button", { name: "Obľúbený produkt: Testovací hrnček" }).click();
+        await page.getByRole("button", { name: "Obľúbené (1)" }).click();
+        assert.equal(await page.locator("main article").count(), 1);
+        assert.ok(
+          await page.evaluate(() => document.documentElement.scrollWidth - innerWidth <= 1),
+        );
+        if (configured && (width === 390 || width === 1440)) {
+          await page.screenshot({
+            path: resolve(evidence, `favorites-${width}.png`),
+            fullPage: true,
+          });
+        }
+        await page.reload();
+        await page.getByRole("button", { name: "Obľúbené (1)" }).click();
+        assert.equal(await page.locator("main article").count(), 1);
+        await page.getByRole("button", { name: "Obľúbený produkt: Testovací hrnček" }).click();
+        await page
+          .getByText("Zatiaľ nemáte uložené žiadne obľúbené produkty.", { exact: false })
+          .waitFor();
+        await page.getByRole("button", { name: "Zrušiť filtre" }).click();
+        await page.getByLabel("Vyhľadať produkt").fill("tricko");
+        assert.equal(await page.locator("main article").count(), 1);
+        await page.getByRole("button", { name: "Zrušiť filtre" }).click();
         await page.getByRole("button", { name: "Tričká", exact: true }).click();
         assert.equal(await page.locator("main article").count(), 1);
         await page.getByRole("button", { name: "Zobraziť produkt Testovacie tričko" }).click();
@@ -375,16 +400,14 @@ try {
       await page.goto("http://127.0.0.1:5197/tests/fixtures/private-shop-ui/index.html");
       await page.getByRole("button", { name: "Správa e-shopu", exact: true }).click();
       await page.getByText("Personalizácia · editor náhľadu potlače", { exact: true }).click();
-      await page
-        .getByLabel("Čistý podklad (PNG alebo JPG)", { exact: true })
-        .setInputFiles({
-          name: "test-clean-art.png",
-          mimeType: "image/png",
-          buffer: Buffer.from(
-            "iVBORw0KGgoAAAANSUhEUgAAAQAAAAEACAYAAABccqhmAAABFUlEQVR4nO3BMQEAAADCoPVP7WsIoAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAeAMBPAABPO1TCQAAAABJRU5ErkJggg==",
-            "base64",
-          ),
-        });
+      await page.getByLabel("Čistý podklad (PNG alebo JPG)", { exact: true }).setInputFiles({
+        name: "test-clean-art.png",
+        mimeType: "image/png",
+        buffer: Buffer.from(
+          "iVBORw0KGgoAAAANSUhEUgAAAQAAAAEACAYAAABccqhmAAABFUlEQVR4nO3BMQEAAADCoPVP7WsIoAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAeAMBPAABPO1TCQAAAABJRU5ErkJggg==",
+          "base64",
+        ),
+      });
       await page.getByText("Podklad: test-clean-art.png", { exact: true }).waitFor();
       await page.getByLabel("Skúšobné meno psa", { exact: true }).fill("Darcy");
       const editor = page
