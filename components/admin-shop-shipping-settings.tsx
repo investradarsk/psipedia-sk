@@ -1,5 +1,5 @@
 "use client";
-import {useEffect,useState} from "react";
+import {useState} from "react";
 import {MAX_SHIPPING_METHODS,SHOP_SHIPPING_COUNTRIES,parseShopShippingEuro,parseShopShippingSettings,shippingCountryLabel,type ShopShippingCountry,type ShopShippingSettings} from "@/lib/private-shop-shipping";
 import styles from "./admin-shop-shipping-settings.module.css";
 type Row={key:string;id:string|null;country:ShopShippingCountry;title:string;enabled:boolean;price:string;freeFrom:string;position:string};
@@ -7,17 +7,16 @@ const euros=(cents:number)=>(cents/100).toFixed(2).replace(".",",");
 const draft=(settings:ShopShippingSettings):Row[]=>settings.methods.map(m=>({key:m.id,id:m.id,country:m.country,title:m.title,enabled:m.enabled,price:euros(m.priceCents),freeFrom:m.freeFromCents===null?"":euros(m.freeFromCents),position:String(m.position)}));
 export function AdminShopShippingSettings({settings,onChange}:{settings:ShopShippingSettings;onChange:(updated:ShopShippingSettings)=>void}) {
   const [rows,setRows]=useState<Row[]>(()=>draft(settings));
-  const [revision,setRevision]=useState(settings.revision);
+  const [baseline,setBaseline]=useState(settings);
+  const revision=baseline.revision;
   const [pending,setPending]=useState(false);
   const [message,setMessage]=useState("");
   const [error,setError]=useState("");
-  const dirty=JSON.stringify(rows)!==JSON.stringify(draft(settings));
+  const dirty=JSON.stringify(rows)!==JSON.stringify(draft(baseline));
   const stale=settings.revision!==revision;
-  useEffect(()=>{
-    // If refresh finds a newer version while a user edits, preserve edits and
-    // require explicit reset rather than overwriting either tab's changes.
-    if(!dirty&&settings.revision!==revision){setRows(draft(settings));setRevision(settings.revision);}
-  },[settings,revision,dirty]);
+  // Adopt a newer revision only when there are no unsaved edits.
+  // Conditional render-time adjustment avoids an effect-triggered rerender.
+  if(!pending&&!dirty&&stale){setRows(draft(settings));setBaseline(settings);}
   function update(key:string,value:Partial<Row>){setRows(all=>all.map(row=>row.key===key?{...row,...value}:row));setMessage("");setError("");}
   function add(){setRows(all=>[...all,{key:crypto.randomUUID(),id:null,country:"SK",title:"",enabled:false,price:"",freeFrom:"",position:"0"}]);setError("");setMessage("");}
   async function save(){
@@ -37,7 +36,7 @@ export function AdminShopShippingSettings({settings,onChange}:{settings:ShopShip
       const data:unknown=await response.json();
       if(!response.ok)throw Error(data!==null&&typeof data==="object"&&"error" in data&&typeof data.error==="string"?data.error:"Nastavenia dopravy sa nepodarilo uložiť.");
       const updated=parseShopShippingSettings(data);
-      setRows(draft(updated));setRevision(updated.revision);onChange(updated);
+      setRows(draft(updated));setBaseline(updated);onChange(updated);
       setMessage("Ceny a spôsoby dopravy sú uložené. Platí iba v súkromnom náhľade.");
     }catch(e){setError(e instanceof Error?e.message:"Nastavenia dopravy sa nepodarilo uložiť.");}
     finally{setPending(false);}
@@ -48,7 +47,7 @@ export function AdminShopShippingSettings({settings,onChange}:{settings:ShopShip
       const response=await fetch("/api/admin/eshop/shipping-settings",{credentials:"same-origin",cache:"no-store"});
       if(!response.ok)throw Error("Nastavenia dopravy sa nepodarilo obnoviť.");
       const latest=parseShopShippingSettings(await response.json());
-      setRows(draft(latest));setRevision(latest.revision);onChange(latest);
+      setRows(draft(latest));setBaseline(latest);onChange(latest);
     }catch(e){setError(e instanceof Error?e.message:"Nastavenia dopravy sa nepodarilo obnoviť.");}
     finally{setPending(false);}
   }
