@@ -75,3 +75,7 @@ Používame už zavedené open-source balíčky React Hook Form a Zod pre valid�
 - Obchod má navigačný panel kategórií použiteľný aj na mobile, vstup k obľúbeným a častým otázkam. Navigácia vedie do aktuálneho katalógu; nikde nepridáva falošný sortiment, zľavy ani hodnotenia.
 - Detail má vlastný adresovateľný fragment v chránenom náhľade, funguje návrat aj obnovenie stránky. Zväčšenie zobrazuje skutočnú fotografiu dodávateľa v prístupnom dialógu, varianty a personalizácia zostali zachované. Related sekcia uprednostňuje rovnakú kategóriu a čerpá len z aktuálnych produktov.
 - Košík a konto zostávajú v samostatných skúšobných dialógoch. Verejná trasa, reálne objednávky, účty a platby ostávajú vypnuté.
+
+### Customer photo personalization (private proof)
+
+The catalogue editor has a per-product opt-in for a local photo proof, off by default for legacy and new products. The detail accepts JPEG/PNG/WebP up to 8 MB, checks decoded dimensions, supports square crop, zoom, horizontal/vertical position and a named circular print-design preview. Photo pixels never leave the browser; removing the file, leaving the detail or reloading discards them. The photo-enabled product cannot be added to the test cart until a reviewed production artwork/fulfillment pipeline exists. Existing name-only products are unaffected. No new dependency, migration, public route or supplier permission.

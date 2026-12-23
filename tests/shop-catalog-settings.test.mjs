@@ -93,3 +93,19 @@ test("supplier refresh retains Admin copy, EUR price and chosen variants without
   assert.deepEqual(item.variants.map(x=>x.id),["1"]);assert.deepEqual(item.gallery.map(x=>x.url),["new-black"]);
   assert.equal(item.image,"new-black");assert.equal(item.sizeGuide,"Vlastná tabuľka");
 });
+
+test("customer photo preview is explicitly enabled per product; legacy settings are safe", () => {
+  const settings = initialShopCatalog();
+  assert.equal(applyShopCatalog(settings, [p])[0].photoPersonalization, false);
+  const enabled = edit(settings, { photoPersonalization: true });
+  assert.equal(applyShopCatalog(enabled, [p])[0].photoPersonalization, true);
+  assert.equal(applyShopCatalog(enabled, [{ ...p, id: "other" }])[0].photoPersonalization, false);
+  assert.equal(
+    applyShopCatalog(edit(enabled, { photoPersonalization: false }), [p])[0].photoPersonalization,
+    false,
+  );
+  assert.throws(
+    () => edit(settings, { photoPersonalization: "true" }),
+    /personalizácie fotografie/,
+  );
+});

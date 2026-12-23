@@ -83,7 +83,10 @@ createRoot(document.querySelector("#root")!).render(
       persistTestRecords={new URLSearchParams(location.search).has("persistent")}
       adminTools={<AdminShopLaunchChecklist />}
       shippingSettings={new URLSearchParams(location.search).has("shipping") ? settings : undefined}
-      products={[base, mug]}
+      products={[
+        base,
+        { ...mug, photoPersonalization: new URLSearchParams(location.search).has("photo") },
+      ]}
       categoryList={[
         { name: "Tričká", description: "Výber tričiek" },
         { name: "Hrnčeky", description: "Výber hrnčekov" },
