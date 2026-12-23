@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { PublicCheckoutView } from "@/components/public-shop-checkout";
+import { PublicShopFooter } from "@/components/public-shop-footer";
 import { readPublicShopProducts, readPublicShopShippingSettings } from "@/lib/shop-public-server";
 import styles from "../obchod.module.css";
 
@@ -25,6 +26,7 @@ export default async function PublicShopCheckoutPage() {
       </p>
       <h1>Pokladňa</h1>
       <PublicCheckoutView products={products} shippingSettings={shippingSettings} />
+      <PublicShopFooter />
     </main>
   );
 }

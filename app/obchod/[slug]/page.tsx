@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { formatPreviewPrice } from "@/lib/shop-preview-catalog";
 import { AddToPublicCart, PublicCartLink } from "@/components/public-shop-cart";
+import { PublicShopFooter } from "@/components/public-shop-footer";
 import { readPublicShopProduct } from "@/lib/shop-public-server";
 import styles from "../obchod.module.css";
 
@@ -54,6 +55,7 @@ export default async function PublicShopProductPage({
         Produkt sa vyrába na objednávku u dodávateľa. Predaj zatiaľ nie je spustený — košík si
         môžete pripraviť, objednať sa bude dať po spustení obchodu.
       </p>
+      <PublicShopFooter />
     </main>
   );
 }

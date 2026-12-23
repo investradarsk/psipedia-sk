@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { PublicCartView } from "@/components/public-shop-cart";
+import { PublicShopFooter } from "@/components/public-shop-footer";
 import { readPublicShopProducts } from "@/lib/shop-public-server";
 import styles from "../obchod.module.css";
 
@@ -22,6 +23,7 @@ export default async function PublicShopCartPage() {
       </p>
       <h1>Košík</h1>
       <PublicCartView products={products} />
+      <PublicShopFooter />
     </main>
   );
 }

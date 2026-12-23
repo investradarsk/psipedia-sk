@@ -117,3 +117,9 @@ Používame už zavedené open-source balíčky React Hook Form a Zod pre valid�
 - Admin panel „Tlačové podklady a párovanie SKU“ eviduje pre každý povolený variant Printify a Printful tlačový súbor (názov, rozmery v px, umiestnenie), stav súboru (chýba/návrh/pripravený/overený) a SKU dodávateľa. Evidencia je zatiaľ len v prehliadači správcu (localStorage), bez serverového úložiska a bez nahrávania k dodávateľom.
 - Kontrola pripravenosti na spustenie: variant je pripravený, keď je súbor overený, dlhšia strana má aspoň 1 500 px, umiestnenie je vyplnené a SKU je v rámci dodávateľa spárované práve raz. Panel hlási chýbajúce súbory/SKU, duplicitné SKU, nízke rozlíšenie a súhrnné percento pripravenosti.
 - Pred ostrým predajom treba evidenciu presunúť do schváleného serverového úložiska a overiť skutočné tlačové plochy, kvalitu a finálne súbory u dodávateľov; panel sám nič neobjednáva ani nezverejňuje.
+
+## Verejné informačné stránky obchodu (príprava, za gate)
+
+- Trasy `/obchod/doprava-a-platba`, `/obchod/vratenie-tovaru`, `/obchod/caste-otazky` a `/obchod/kontakt` za rovnakým gate `PSIPEDIA_PUBLIC_SHOP=1` (predvolene 404, noindex, title + meta description pripravené na spustenie).
+- Obsah vychádza z pracovných právnych návrhov v Admine, ale je písaný pre zákazníka a jasne označený ako príprava pred spustením. Nevymýšľa údaje predajcu, ceny dopravy ani platobné metódy; záväzné obchodné podmienky a kontakty sa zverejnia až pri spustení predaja po právnej kontrole.
+- Pätička obchodu s odkazmi na informačné stránky je na katalógu, detaile produktu, košíku, pokladni aj samotných informačných stránkach.

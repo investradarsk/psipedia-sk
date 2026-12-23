@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { formatPreviewPrice } from "@/lib/shop-preview-catalog";
 import { PublicCartLink } from "@/components/public-shop-cart";
+import { PublicShopFooter } from "@/components/public-shop-footer";
 import { readPublicShopProducts } from "@/lib/shop-public-server";
 import styles from "./obchod.module.css";
 
@@ -10,6 +11,8 @@ export const dynamic = "force-dynamic";
 // Sale is not launched yet; keep the catalogue out of search indexes.
 export const metadata: Metadata = {
   title: "Obchod Psipedia.sk",
+  description:
+    "Obchod Psipedia.sk: produkty pre psíčkarov vyrábané na objednávku cez Printify a Printful. Predaj zatiaľ nie je spustený.",
   robots: { index: false, follow: false },
 };
 
@@ -55,6 +58,7 @@ export default async function PublicShopPage() {
           </section>
         ))
       )}
+      <PublicShopFooter />
     </main>
   );
 }
