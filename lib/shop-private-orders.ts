@@ -1,0 +1,131 @@
+import type { ShopCartLine } from "./shop-private-cart";
+import type { ShopShippingCountry, ShopShippingQuote } from "./private-shop-shipping";
+
+// A deliberately temporary admin-only record. Never include contact or address data.
+export const MAX_DEMO_ORDERS = 30;
+export const DEMO_ORDER_STATES = ["new", "artwork", "ready", "cancelled"] as const;
+export type DemoOrderState = (typeof DEMO_ORDER_STATES)[number];
+export const DEMO_ORDER_LABELS: Record<DemoOrderState, string> = {
+  new: "Nová",
+  artwork: "Kontrola grafiky",
+  ready: "Pripravená na test výroby",
+  cancelled: "Zrušená (test)",
+};
+export type DemoOrderLine = Pick<
+  ShopCartLine,
+  | "id"
+  | "productId"
+  | "supplier"
+  | "title"
+  | "variant"
+  | "variantKey"
+  | "owner"
+  | "dog"
+  | "cents"
+  | "quantity"
+>;
+export type DemoOrder = {
+  id: string;
+  createdAt: string;
+  state: DemoOrderState;
+  country: ShopShippingCountry;
+  shippingName: string | null;
+  subtotalCents: number;
+  shippingCents: number | null;
+  totalCents: number | null;
+  lines: DemoOrderLine[];
+};
+const money = (value: number) => Number.isSafeInteger(value) && value >= 0;
+
+export function createDemoOrder(input: {
+  id: string;
+  createdAt: string;
+  lines: readonly ShopCartLine[];
+  country: ShopShippingCountry;
+  shippingName: string | null;
+  quote: ShopShippingQuote | null;
+}): DemoOrder | null {
+  if (
+    !input.id ||
+    !input.lines.length ||
+    input.lines.length > 100 ||
+    !Number.isFinite(Date.parse(input.createdAt)) ||
+    !["SK", "CZ"].includes(input.country)
+  )
+    return null;
+  const lines = input.lines.map(
+    ({ id, productId, supplier, title, variant, variantKey, owner, dog, cents, quantity }) => ({
+      id,
+      productId,
+      supplier,
+      title,
+      variant,
+      variantKey,
+      owner,
+      dog,
+      cents,
+      quantity,
+    }),
+  );
+  if (
+    new Set(lines.map((line) => line.id)).size !== lines.length ||
+    lines.some(
+      (line) =>
+        !line.productId ||
+        !["Printify", "Printful"].includes(line.supplier) ||
+        !line.variantKey ||
+        !line.dog.trim() ||
+        !money(line.cents) ||
+        line.cents < 1 ||
+        !Number.isInteger(line.quantity) ||
+        line.quantity < 1 ||
+        line.quantity > 99,
+    )
+  )
+    return null;
+  const subtotalCents = lines.reduce((sum, line) => sum + line.cents * line.quantity, 0);
+  if (!money(subtotalCents)) return null;
+  const quote = input.quote;
+  if (
+    quote &&
+    (quote.country !== input.country ||
+      !money(quote.priceCents) ||
+      !money(quote.totalCents) ||
+      quote.totalCents !== subtotalCents + quote.priceCents ||
+      !input.shippingName)
+  )
+    return null;
+  return {
+    id: input.id,
+    createdAt: input.createdAt,
+    state: "new",
+    country: input.country,
+    shippingName: quote ? input.shippingName : null,
+    subtotalCents,
+    shippingCents: quote?.priceCents ?? null,
+    totalCents: quote?.totalCents ?? null,
+    lines,
+  };
+}
+
+export function appendDemoOrder(orders: readonly DemoOrder[], order: DemoOrder): DemoOrder[] {
+  if (orders.length >= MAX_DEMO_ORDERS || orders.some((existing) => existing.id === order.id))
+    return [...orders];
+  return [order, ...orders];
+}
+export function updateDemoOrder(
+  orders: readonly DemoOrder[],
+  id: string,
+  state: DemoOrderState,
+): DemoOrder[] {
+  if (!DEMO_ORDER_STATES.includes(state)) return [...orders];
+  return orders.map((order) => (order.id === id ? { ...order, state } : order));
+}
+export function demoOrderGroups(order: DemoOrder) {
+  return (["Printify", "Printful"] as const).flatMap((supplier) => {
+    const lines = order.lines.filter((line) => line.supplier === supplier);
+    return lines.length
+      ? [{ supplier, lines, quantity: lines.reduce((sum, line) => sum + line.quantity, 0) }]
+      : [];
+  });
+}

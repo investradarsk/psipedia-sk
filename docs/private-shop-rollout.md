@@ -24,3 +24,8 @@ Používame už zavedené open-source balíčky React Hook Form a Zod pre valid�
 - V Admine možno vytvoriť slovenské a české spôsoby dopravy, určiť cenu v EUR, poradie, povolenie a voliteľnú hranicu medzisúčtu pre dopravu zdarma.
 - Hodnoty sú trvalo uložené v súkromných nastaveniach. Testovacia pokladňa použije iba povolenú metódu pre zvolenú krajinu a prepočíta sumu z aktuálneho medzisúčtu. Bez nastavenia neuvádza nulové poštovné ani falošnú konečnú cenu.
 - Sadzby nákladu Printify a Printful sú oddelené od sadzby pre zákazníka. Nie je aktivované účtovanie DPH, Stripe, skutočné objednávky ani verejný obchod.
+
+## Súkromný objednávkový prehľad
+- Dokončením simulácie sa vytvorí jednoznačne označený DEMO záznam v pamäti stránky s nemenným snímkom cien, variantov, množstva a textu na personalizáciu; neobsahuje kontaktné, dodacie ani fakturačné údaje.
+- Prehľad má vyhľadávanie, stavy, kontrolu položiek rozdelených medzi Printify a Printful a odstránenie testu. Na ukončenie testu sa vyčistí košík. Záznamy sa po obnovení stránky zámerne stratia; nejde o evidenciu skutočných objednávok.
+- Budúci ostrý objednávkový systém si vyžaduje samostatný návrh D1 schémy s autorizáciou a auditom, pravidlá uchovávania osobných údajov a potvrdenú platbu. Stavy testu nekomunikujú s dodávateľmi a nepredstierajú výrobu alebo doručenie.

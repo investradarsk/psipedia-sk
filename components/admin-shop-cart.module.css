@@ -74,7 +74,8 @@
 .summary > strong { color: #174d3a; font-size: 18px; text-align:end; overflow-wrap:anywhere; }
 .summary > p { grid-column: 1/-1; font-size: 13px; color: #52665d; }
 .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; justify-content: space-between; }
-.review { display: grid; gap: 17px; }
+.review { display: grid; gap: 17px; min-width: 0; }
+.review > [role='status'] { overflow-wrap: anywhere; }
 .reviewLines li { display: flex; align-items: start; gap: 12px; justify-content: space-between; padding: 11px 0; border-bottom: 1px solid #dfe3d9; min-width: 0; }
 .reviewLines li > div { min-width: 0; overflow-wrap: anywhere; }
 .reviewLines li > strong { white-space: nowrap; }
