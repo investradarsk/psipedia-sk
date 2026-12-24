@@ -4,7 +4,7 @@
   aspect-ratio: 1/1;
   display: block;
   object-fit: contain;
-  background: #f7f8f6;
+  background: #f8f4eb;
 }
 .noPhoto {
   display: grid;
@@ -52,10 +52,10 @@
   color: #52665d;
 }
 .cartLine button {
-  background: #edf0e9;
-  color: #174d3a;
+  background: #edf3e9;
+  color: #174b38;
   border: 0;
-  border-radius: 6px;
+  border-radius: 8px;
   padding: 8px;
   min-height: 44px;
 }
@@ -83,7 +83,7 @@
   gap: 4px;
   font-size: 13px;
   font-weight: 650;
-  color: #174d3a;
+  color: #174b38;
 }
 .catalogTools input,
 .catalogTools select {
@@ -91,8 +91,8 @@
   min-width: 0;
   min-height: 44px;
   background: white;
-  border: 1px solid #bfc9be;
-  border-radius: 4px;
+  border: 1px solid #dce8d8;
+  border-radius: 8px;
   padding: 8px 10px;
 }
 .cardImageOpen {
@@ -100,7 +100,7 @@
   width: 100%;
   padding: 0;
   border: 0;
-  background: #f7f8f6;
+  background: #f8f4eb;
   color: inherit;
 }
 .cardImageOpen:focus-visible {
@@ -111,11 +111,11 @@
   bottom: 8px;
   right: 8px;
   background: #fff;
-  color: #174d3a;
+  color: #174b38;
   font-size: 11px;
   font-weight: 650;
   padding: 4px 8px;
-  border-radius: 3px;
+  border-radius: 8px;
   pointer-events: none;
 }
 .detailGallery,
@@ -126,8 +126,8 @@
   min-width: 0;
 }
 .mainPhoto {
-  border: 1px solid #e0e5e0;
-  border-radius: 4px;
+  border: 1px solid #dfe3d9;
+  border-radius: 8px;
   overflow: hidden;
 }
 .thumbnailList {
@@ -142,17 +142,17 @@
   padding: 2px;
   min-height: 44px;
   border: 2px solid #dfe3d9;
-  border-radius: 4px;
+  border-radius: 8px;
   overflow: hidden;
   background: #fff;
 }
 .thumbnailList button[aria-pressed="true"] {
-  border-color: #174d3a;
-  box-shadow: 0 0 0 1px #174d3a;
+  border-color: #174b38;
+  box-shadow: 0 0 0 1px #174b38;
 }
 .thumbnailList .photo,
 .thumbnailList .noPhoto {
-  border-radius: 4px;
+  border-radius: 8px;
   aspect-ratio: 1/1;
 }
 .detailIntro small {
@@ -161,7 +161,7 @@
 }
 .detailIntro strong {
   font-size: 25px;
-  color: #174d3a;
+  color: #174b38;
 }
 .detailIntro p {
   white-space: pre-wrap;
@@ -174,15 +174,15 @@
   gap: 10px;
 }
 .personalization {
-  background: #f7f8f6;
-  border: 1px solid #e0e5e0;
-  border-radius: 4px;
+  background: #f8f4eb;
+  border: 1px solid #dfe3d9;
+  border-radius: 8px;
   padding: 16px;
 }
 .personalizationPreview {
   overflow-wrap: anywhere;
   background: #fff;
-  border-radius: 7px;
+  border-radius: 8px;
   padding: 8px;
   display: grid;
   gap: 4px;
@@ -193,7 +193,7 @@
 }
 .personalizationPreview strong {
   font-size: 15px;
-  color: #174d3a;
+  color: #174b38;
 }
 @media (max-width: 680px) {
   .catalogTools {
@@ -243,10 +243,10 @@
 
 /* Private admin navigation is separate from the customer-facing preview. */
 .workspace {
-  background: #f4f6f1;
+  background: #f8f4eb;
   min-width: 0;
   min-height: 100vh;
-  color: #174d3a;
+  color: #174b38;
 }
 .workspaceBar {
   display: flex;
@@ -277,14 +277,14 @@
   gap: 4px;
   padding: 4px;
   border: 1px solid #dfe3d9;
-  border-radius: 10px;
-  background: #f4f6f1;
+  border-radius: 12px;
+  background: #f8f4eb;
 }
 .workspaceTabs button {
   border: 0;
   background: transparent;
-  color: #174d3a;
-  border-radius: 7px;
+  color: #174b38;
+  border-radius: 8px;
   min-height: 44px;
   font: inherit;
   font-weight: 650;
@@ -294,14 +294,14 @@
   white-space: nowrap;
 }
 .workspaceTabs button[aria-pressed="true"] {
-  background: #174d3a;
+  background: #174b38;
   color: #fff;
-  box-shadow: 0 2px 6px #163b2429;
+  box-shadow: 0 2px 6px rgba(15, 57, 42, 0.16);
 }
 .workspaceTabs button:focus-visible,
 .adminBack:focus-visible,
 .resultBar button:focus-visible {
-  outline: 2px solid #b44939;
+  outline: 2px solid #b94732;
   outline-offset: 2px;
 }
 .orderCount {
@@ -310,15 +310,15 @@
   min-width: 22px;
   height: 22px;
   padding: 0 5px;
-  border-radius: 100px;
+  border-radius: 999px;
   margin-left: 6px;
-  background: #e4eedf;
-  color: #174d3a;
+  background: #edf3e9;
+  color: #174b38;
   font-size: 12px;
 }
 .adminBack {
   font-size: 13px;
-  color: #174d3a;
+  color: #174b38;
   text-decoration: underline;
   text-underline-offset: 3px;
   white-space: nowrap;
@@ -354,7 +354,7 @@
   gap: 16px;
   margin: 0 0 36px;
   padding: 14px 0 20px;
-  border-bottom: 1px solid #e0e5e0;
+  border-bottom: 1px solid #dfe3d9;
 }
 .benefits > div {
   display: flex;
@@ -371,7 +371,7 @@
   flex: 0 0 24px;
   display: grid;
   place-items: center;
-  border-bottom: 1px solid #aebdae;
+  border-bottom: 1px solid #dce8d8;
 }
 .benefits strong,
 .benefits small {
@@ -379,7 +379,7 @@
 }
 .benefits strong {
   font-size: 15px;
-  color: #174d3a;
+  color: #174b38;
 }
 .benefits small {
   font-size: 12px;
@@ -402,7 +402,7 @@
   border: 0;
   text-decoration: underline;
   text-underline-offset: 3px;
-  color: #174d3a;
+  color: #174b38;
   padding: 8px;
   min-height: 44px;
   font-size: 13px;
@@ -424,7 +424,7 @@
 }
 .deliveryNote strong {
   font-size: 14px;
-  color: #174d3a;
+  color: #174b38;
 }
 @media (max-width: 680px) {
   .workspaceBar {
@@ -479,11 +479,11 @@
   align-items: center;
   justify-content: center;
   gap: 5px;
-  border: 1px solid #cbd6c7;
-  border-radius: 4px;
+  border: 1px solid #dce8d8;
+  border-radius: 8px;
   min-height: 44px;
   background: white;
-  color: #174d3a;
+  color: #174b38;
   padding: 9px 13px;
   font-weight: 650 !important;
   font-size: 14px !important;
@@ -492,7 +492,7 @@
 }
 .accountActive {
   font-size: 11px;
-  color: #367f42;
+  color: #174b38;
 }
 @media (max-width: 680px) {
   .shopActions {
@@ -544,14 +544,14 @@
   min-width: 0;
   gap: 12px;
   padding: 8px 14px 8px 8px;
-  border: 1px solid #e0e5e0;
-  border-radius: 4px;
+  border: 1px solid #dfe3d9;
+  border-radius: 8px;
   background: #fff;
-  color: #174d3a;
+  color: #174b38;
 }
 .categoryCard .photo,
 .categoryCard .noPhoto {
-  border-radius: 2px;
+  border-radius: 8px;
   width: 76px;
   height: 76px;
 }
@@ -570,7 +570,7 @@
   margin-top: 3px;
 }
 .categoryCard:hover {
-  border-color: #174d3a;
+  border-color: #174b38;
 }
 .resultActions {
   display: flex;
@@ -581,11 +581,11 @@
 }
 .resultActions .favoritesFilter,
 .detailFavorite {
-  border: 1px solid #cbd6c7;
+  border: 1px solid #dce8d8;
   background: #fff;
   border-radius: 8px;
   text-decoration: none;
-  color: #174d3a;
+  color: #174b38;
   min-height: 44px;
   padding: 8px 12px;
   font-size: 13px;
@@ -593,8 +593,8 @@
 }
 .resultActions .favoritesFilter[aria-pressed="true"],
 .detailFavorite[aria-pressed="true"] {
-  border-color: #174d3a;
-  background: #e4eedf;
+  border-color: #174b38;
+  background: #edf3e9;
 }
 .favoriteButton {
   position: absolute;
@@ -603,17 +603,17 @@
   width: 44px;
   height: 44px;
   border: 1px solid #dfe3d9;
-  border-radius: 4px;
+  border-radius: 8px;
   background: #fff;
-  color: #174d3a;
+  color: #174b38;
   font-size: 25px !important;
   line-height: 1;
   display: grid;
   place-items: center;
 }
 .favoriteButton[aria-pressed="true"] {
-  color: #b44939;
-  border-color: #b44939;
+  color: #b94732;
+  border-color: #b94732;
 }
 .detailFavorite {
   justify-self: start;
@@ -674,7 +674,7 @@
 
 /* Customer navigation and dedicated product view. Kept in the private preview. */
 .categoryNav {
-  border-top: 1px solid #e4e6dc;
+  border-top: 1px solid #edf3e9;
   background: #fff;
 }
 .categoryNavInner {
@@ -689,7 +689,7 @@
   flex: 0 0 auto;
   min-height: 48px;
   padding: 10px 15px;
-  color: #174d3a;
+  color: #174b38;
   border: 0;
   border-bottom: 2px solid transparent;
   background: transparent;
@@ -699,12 +699,12 @@
 }
 .categoryNavInner button[aria-current="page"],
 .categoryNavInner a[aria-current="page"] {
-  border-bottom-color: #174d3a;
+  border-bottom-color: #174b38;
   background: transparent;
 }
 .categoryNavInner button:hover,
 .categoryNavInner a:hover {
-  background: #f2f5ee;
+  background: #f8f4eb;
 }
 .productPage {
   padding: 24px 0 48px;
@@ -724,7 +724,7 @@
   min-height: 44px;
   border: 0;
   background: transparent;
-  color: #174d3a;
+  color: #174b38;
   text-decoration: underline;
   text-underline-offset: 3px;
   font-size: 14px;
@@ -736,7 +736,7 @@
 .productPageGrid {
   background: white;
   border: 0;
-  border-radius: 0;
+  border-radius: 8px;
   padding: 0 !important;
   gap: clamp(20px, 4vw, 48px) !important;
   align-items: start;
@@ -750,7 +750,7 @@
     650 clamp(25px, 3vw, 38px) / 1.2 var(--ps-font-body, Inter),
     sans-serif;
   overflow-wrap: anywhere;
-  color: #18251f;
+  color: #17352b;
   margin: 0 0 20px;
 }
 .productPageGrid .detailIntro {
@@ -765,7 +765,7 @@
   position: relative;
   border: 0;
   padding: 0;
-  background: #f7f8f6;
+  background: #f8f4eb;
 }
 .zoomTrigger span {
   position: absolute;
@@ -774,9 +774,9 @@
   background: #fff;
   border: 1px solid #dfe3d9;
   font-size: 13px;
-  border-radius: 9px;
+  border-radius: 12px;
   padding: 8px 10px;
-  color: #174d3a;
+  color: #174b38;
 }
 .zoomDialog {
   width: min(940px, calc(100% - 24px));
@@ -784,14 +784,14 @@
   max-height: 94dvh;
   border: 0;
   padding: 12px;
-  border-radius: 14px;
+  border-radius: 12px;
   margin: auto;
   overflow: auto;
   background: #fff;
-  color: #174d3a;
+  color: #174b38;
 }
 .zoomDialog::backdrop {
-  background: #102f26aa;
+  background: rgba(15, 57, 42, 0.67);
 }
 .zoomDialog .photo,
 .zoomDialog .noPhoto {
@@ -811,8 +811,8 @@
   min-height: 44px;
   border: 0;
   border-radius: 50%;
-  background: #edf0e9;
-  color: #174d3a;
+  background: #edf3e9;
+  color: #174b38;
   font-size: 25px;
 }
 .related {
@@ -832,11 +832,11 @@
 }
 .relatedCard {
   text-align: left;
-  color: #174d3a;
+  color: #174b38;
   min-width: 0;
-  border: 1px solid #e0e5e0;
+  border: 1px solid #dfe3d9;
   background: #fff;
-  border-radius: 4px;
+  border-radius: 8px;
   overflow: hidden;
   padding: 0;
 }
@@ -849,7 +849,7 @@
 .relatedCard small {
   font-size: 15px;
   font-weight: 700;
-  color: #174d3a;
+  color: #174b38;
 }
 .shopFaq {
   max-width: 760px;
@@ -863,7 +863,7 @@
   min-height: 32px;
   cursor: pointer;
   font-weight: 650;
-  color: #174d3a;
+  color: #174b38;
 }
 .shopFaq p {
   font-size: 14px;
@@ -935,14 +935,14 @@
   margin: clamp(18px, 4vw, 42px) auto;
   max-width: 1000px;
   min-width: 0;
-  border: 1px solid #d5e4d7;
+  border: 1px solid #dce8d8;
   background: white;
-  border-radius: 4px;
+  border-radius: 8px;
   padding: clamp(12px, 2vw, 24px);
 }
 .routePanel h1,
 .routePanel h2 {
-  color: #174d3a;
+  color: #174b38;
 }
 
 .categoryNavInner a {
@@ -962,8 +962,8 @@
 
 /* Customer-facing photographs and actions are square, calm and product-first. */
 .cardImageOpen {
-  border: 1px solid #e0e5e0;
-  border-radius: 4px;
+  border: 1px solid #dfe3d9;
+  border-radius: 8px;
   overflow: hidden;
 }
 .cardImageOpen img {
@@ -976,7 +976,7 @@
 }
 .detailFavorite,
 .resultActions .favoritesFilter {
-  border-radius: 4px;
+  border-radius: 8px;
 }
 @media (max-width: 680px) {
   .personalization {

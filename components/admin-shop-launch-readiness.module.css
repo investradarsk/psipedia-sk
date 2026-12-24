@@ -32,7 +32,7 @@
   background: #fff6e0;
 }
 .list li[data-status="decision"] {
-  background: #eef2fb;
+  background: var(--sage-light, #edf3e9);
 }
 .list small {
   display: block;
@@ -50,10 +50,10 @@
   color: #8a5a00;
 }
 .badge[data-status="blocked"] {
-  color: #a11;
+  color: #b91c1c;
 }
 .badge[data-status="decision"] {
-  color: #2b4a8f;
+  color: var(--forest, #174b38);
 }
 @media (max-width: 640px) {
   .list li {

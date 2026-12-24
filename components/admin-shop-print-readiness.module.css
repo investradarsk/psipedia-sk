@@ -26,12 +26,12 @@
 .table select {
   max-width: 160px;
   padding: 4px 6px;
-  border: 1px solid #b9c9ae;
+  border: 1px solid var(--sage, #dce8d8);
   border-radius: 8px;
   font: inherit;
 }
 .muted {
-  color: #5a6b5f;
+  color: var(--muted, #52665d);
 }
 .ready {
   color: var(--forest, #174b38);

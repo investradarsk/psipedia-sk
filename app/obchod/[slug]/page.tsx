@@ -5,6 +5,10 @@ import { formatPreviewPrice } from "@/lib/shop-preview-catalog";
 import { AddToPublicCart, PublicCartLink } from "@/components/public-shop-cart";
 import { PublicFavoriteButton } from "@/components/public-shop-favorites";
 import { PublicShopFooter } from "@/components/public-shop-footer";
+import {
+  PublicShopRecentlyViewed,
+  PublicShopViewTracker,
+} from "@/components/public-shop-recently-viewed";
 import { PublicShopReviews } from "@/components/public-shop-reviews";
 import { ProductRelatedContent } from "@/components/public-shop-content-block";
 import { PublicShopSizeGuide } from "@/components/public-shop-size-guide";
@@ -64,6 +68,7 @@ export default async function PublicShopProductPage({
   const related = relatedPublicShopProducts(products, product);
   return (
     <main className={styles.page}>
+      <PublicShopViewTracker slug={product.slug} />
       <nav aria-label="Navigačná cesta">
         <ol className={styles.breadcrumbs}>
           {publicShopProductBreadcrumbs(
@@ -162,6 +167,7 @@ export default async function PublicShopProductPage({
         reviews={publicReviewsForProduct(SHOP_PRODUCT_REVIEWS, product.slug)}
       />
       <ProductRelatedContent title={product.title} category={product.category} />
+      <PublicShopRecentlyViewed products={products} excludeSlug={product.slug} />
       <PublicShopFooter />
     </main>
   );

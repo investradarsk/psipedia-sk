@@ -85,7 +85,7 @@
 .canvasWrap {
   display: grid;
   place-items: center;
-  background: repeating-conic-gradient(#f0f3ef 0% 25%, #fff 0% 50%) 0 0/14px 14px;
+  background: repeating-conic-gradient(var(--sage-light, #edf3e9) 0% 25%, #fff 0% 50%) 0 0/14px 14px;
   border: 1px solid var(--line, #dfe3d9);
   border-radius: 8px;
   padding: 4px;
@@ -116,5 +116,5 @@
   }
 }
 .darkCanvas {
-  background: repeating-conic-gradient(#2c3733 0% 25%, #35413c 0% 50%) 0 0/14px 14px;
+  background: repeating-conic-gradient(var(--ink, #17352b) 0% 25%, var(--ink-2, #29483e) 0% 50%) 0 0/14px 14px;
 }

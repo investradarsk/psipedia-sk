@@ -4,7 +4,7 @@
   border-radius: 12px;
   padding: clamp(12px, 2vw, 24px);
   margin: 16px 0;
-  color: #163b2b;
+  color: var(--forest-dark, #0f392a);
   min-width: 0;
 }
 .panel h2 {
@@ -47,11 +47,11 @@
   width: 100%;
   min-width: 0;
   box-sizing: border-box;
-  border: 1px solid #879d88;
+  border: 1px solid var(--muted, #52665d);
   background: #fff;
   border-radius: 8px;
   padding: 10px;
-  color: #163b2b;
+  color: var(--forest-dark, #0f392a);
   font: inherit;
   min-height: 44px;
 }
@@ -98,7 +98,7 @@
   cursor: not-allowed;
 }
 .alert {
-  color: #7d1b14;
+  color: #b91c1c;
   font-weight: 600;
 }
 @media (max-width: 680px) {

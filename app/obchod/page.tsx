@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { PublicShopCatalog, PublicShopHero } from "@/components/public-shop-catalog";
 import { PublicShopFooter } from "@/components/public-shop-footer";
 import { PublicShopNotice } from "@/components/public-shop-notice";
+import { PublicShopRecentlyViewed } from "@/components/public-shop-recently-viewed";
 import { readPublicShopCatalog } from "@/lib/shop-public-server";
 import styles from "./obchod.module.css";
 
@@ -40,7 +41,10 @@ export default async function PublicShopPage() {
       ) : products.length === 0 ? (
         <PublicShopNotice kind="catalog-empty" />
       ) : (
-        <PublicShopCatalog products={products} />
+        <>
+          <PublicShopCatalog products={products} />
+          <PublicShopRecentlyViewed products={products} />
+        </>
       )}
       <PublicShopFooter />
     </main>

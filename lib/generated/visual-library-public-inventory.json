@@ -708,6 +708,10 @@
       "coverage": "needs-preview"
     },
     {
+      "path": "components/public-shop-recently-viewed.tsx",
+      "coverage": "needs-preview"
+    },
+    {
       "path": "components/public-shop-reviews.tsx",
       "coverage": "needs-preview"
     },

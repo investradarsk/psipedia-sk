@@ -5,7 +5,7 @@
   background: #fff;
   margin: 16px;
   min-width: 0;
-  color: #23372c;
+  color: var(--ink, #17352b);
 }
 .panel h2,
 .panel h3,
@@ -55,9 +55,9 @@
 }
 .alert {
   padding: 10px;
-  background: #fff3e3;
+  background: #fff6e0;
   border-radius: 8px;
-  color: #8e3c2a;
+  color: var(--coral-dark, #b94732);
 }
 .product {
   padding: 14px 0;

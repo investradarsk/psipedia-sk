@@ -133,12 +133,12 @@
   border-radius: 8px;
 }
 .error {
-  background: #ffedeb;
-  color: #913321;
+  background: #fdecec;
+  color: var(--coral-dark, #b94732);
 }
 .success {
-  background: #e8f4e7;
-  color: #23572f;
+  background: var(--sage-light, #edf3e9);
+  color: var(--forest, #174b38);
 }
 @media (max-width: 680px) {
   .panel {

@@ -18,8 +18,8 @@
 }
 .notice {
   padding: 11px 13px;
-  background: #fff3e3;
-  color: #704325;
+  background: #fff6e0;
+  color: #8a5a00;
   border-radius: 8px;
   font-size: 13px;
   line-height: 1.5;
@@ -73,8 +73,8 @@
   font-size: 16px;
 }
 .checkout [aria-invalid="true"] {
-  border-color: #a74331;
-  outline-color: #a74331;
+  border-color: var(--coral-dark, #b94732);
+  outline-color: var(--coral-dark, #b94732);
 }
 .check {
   display: flex;
@@ -95,7 +95,7 @@
 }
 .error {
   margin: 0;
-  color: #9b3725;
+  color: var(--coral-dark, #b94732);
   font-size: 12px;
   line-height: 1.45;
   overflow-wrap: anywhere;

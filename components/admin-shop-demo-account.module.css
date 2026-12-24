@@ -19,10 +19,10 @@
   line-height: 1.5;
 }
 .notice {
-  background: #fff3e3;
+  background: #fff6e0;
   border-radius: 8px;
   padding: 12px;
-  color: #704325 !important;
+  color: #8a5a00 !important;
   font-size: 13px;
 }
 .switch {
@@ -92,11 +92,11 @@
   font-size: 16px;
 }
 .account [role="alert"] {
-  color: #a53626;
+  color: var(--coral-dark, #b94732);
   font-size: 13px;
 }
 .form input[aria-invalid="true"] {
-  border-color: #a53626;
+  border-color: var(--coral-dark, #b94732);
 }
 .profile {
   display: flex;
@@ -151,7 +151,7 @@
 }
 .badge {
   display: inline-block;
-  background: #e6efe2;
+  background: var(--sage-light, #edf3e9);
   color: var(--forest, #174b38);
   padding: 4px 8px;
   border-radius: 8px;

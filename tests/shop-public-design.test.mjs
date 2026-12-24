@@ -75,11 +75,11 @@ test("shop hero, cards and sticky mobile bar use the Psipedia design", () => {
   );
 
   const shopCssText = read("app/obchod/obchod.module.css");
-  assert.match(shopCssText, /\.hero \{[^}]*background: #f5f6f3/);
+  assert.match(shopCssText, /\.hero \{[^}]*background: #f8f4eb/);
   assert.match(shopCssText, /\.hero:has\(\.heroProduct\) \{[^}]*grid-template-columns:/);
   assert.match(shopCssText, /\.card:hover/);
   assert.match(shopCssText, /box-shadow: var\(--shadow-sm/);
-  assert.match(shopCssText, /\.categoryBadge \{[^}]*border-radius: 4px/);
+  assert.match(shopCssText, /\.categoryBadge \{[^}]*border-radius: 8px/);
   assert.match(shopCssText, /\.price \{[^}]*font-weight: 800/);
   assert.match(
     shopCssText,

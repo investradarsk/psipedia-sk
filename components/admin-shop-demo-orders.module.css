@@ -18,8 +18,8 @@
 .notice {
   padding: 10px 12px;
   border-radius: 8px;
-  background: #f4f3e8;
-  color: #57502e;
+  background: var(--cream, #f8f4eb);
+  color: #8a5a00;
   font-size: 0.88rem;
   line-height: 1.55;
 }
@@ -30,7 +30,7 @@
   margin: 12px 0;
 }
 .metrics > div {
-  border: 1px solid #dee7de;
+  border: 1px solid var(--line, #dfe3d9);
   border-radius: 8px;
   padding: 12px;
   display: grid;
@@ -43,7 +43,7 @@
 }
 .metrics strong {
   font-size: 1.45rem;
-  color: #1f603c;
+  color: var(--forest, #174b38);
 }
 .tools,
 .actions {
@@ -64,7 +64,7 @@
 .panel input,
 .panel select {
   box-sizing: border-box;
-  border: 1px solid #aebfb1;
+  border: 1px solid var(--sage, #dce8d8);
   border-radius: 8px;
   min-height: 44px;
   background: white;
@@ -76,25 +76,25 @@
 .panel button {
   min-height: 44px;
   max-width: 100%;
-  border: 1px solid #b3c4b8;
+  border: 1px solid var(--sage, #dce8d8);
   border-radius: 8px;
   background: white;
-  color: #244a31;
+  color: var(--forest, #174b38);
   padding: 8px 12px;
   font: inherit;
   cursor: pointer;
 }
 .panel button:hover {
-  background: #edf5ee;
+  background: var(--sage-light, #edf3e9);
 }
 .remove {
-  color: #8f2d22 !important;
-  border-color: #c9958d !important;
+  color: #b91c1c !important;
+  border-color: var(--coral-dark, #b94732) !important;
 }
 .empty {
   margin: 16px 0 0;
   padding: 16px;
-  background: #f4f7f4;
+  background: var(--sage-light, #edf3e9);
   border-radius: 8px;
   font-size: 0.92rem;
 }
@@ -126,11 +126,11 @@
 .row span,
 .orders small {
   font-size: 0.8rem;
-  color: #536759;
+  color: var(--muted, #52665d);
 }
 .status {
-  background: #e5f1e7;
-  color: #235734;
+  background: var(--sage-light, #edf3e9);
+  color: var(--forest, #174b38);
   font-size: 0.8rem;
   padding: 6px 9px;
   border-radius: 8px;
@@ -164,7 +164,7 @@
   gap: 7px;
 }
 .group li {
-  background: #f5f8f5;
+  background: var(--sage-light, #edf3e9);
   border-radius: 8px;
   padding: 8px;
   display: grid;
