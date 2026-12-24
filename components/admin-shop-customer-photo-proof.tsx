@@ -5,21 +5,70 @@ import {
   proofNames,
   validProofDimensions,
 } from "@/lib/shop-private-personalization";
-import { customerPhotoCrop } from "@/lib/shop-private-photo";
+import {
+  CUSTOMER_PHOTO_INKS,
+  customerPhotoArtboard,
+  customerPhotoCrop,
+  customerPhotoQuality,
+  type CustomerPhotoInk,
+  type CustomerPhotoShape,
+} from "@/lib/shop-private-photo";
 import styles from "./admin-shop-customer-photo-proof.module.css";
 
 const allowed = ["image/jpeg", "image/png", "image/webp"];
 const initialCrop = { zoom: 1, x: 50, y: 50 };
+type Crop = typeof initialCrop;
+
+function drawPhotoMotif(
+  canvas: HTMLCanvasElement,
+  bitmap: ImageBitmap,
+  crop: Crop,
+  shape: CustomerPhotoShape,
+  ink: CustomerPhotoInk,
+  names: string,
+  photoPixels: number,
+) {
+  const artboard = customerPhotoArtboard(photoPixels);
+  canvas.width = artboard.width;
+  canvas.height = artboard.height;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) throw Error("Náhľad sa nepodarilo vykresliť.");
+  ctx.scale(artboard.scale, artboard.scale);
+  const square = customerPhotoCrop(bitmap.width, bitmap.height, crop.zoom, crop.x, crop.y);
+  ctx.save();
+  ctx.beginPath();
+  if (shape === "round") ctx.arc(240, 222, 194, 0, Math.PI * 2);
+  else ctx.rect(46, 28, 388, 388);
+  ctx.clip();
+  ctx.drawImage(bitmap, square.left, square.top, square.size, square.size, 46, 28, 388, 388);
+  ctx.restore();
+  ctx.fillStyle = CUSTOMER_PHOTO_INKS[ink];
+  ctx.font = "bold 30px Georgia, serif";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  // Scale down the whole text instead of clipping the names.
+  const measured = ctx.measureText(names).width;
+  if (measured > 420) ctx.font = `bold ${(30 * 420) / measured}px Georgia, serif`;
+  if (names) ctx.fillText(names, 240, 476);
+}
 
 export function ShopCustomerPhotoProof({ dog, owner }: { dog: string; owner: string }) {
   const [bitmap, setBitmap] = useState<ImageBitmap | null>(null);
   const [crop, setCrop] = useState(initialCrop);
+  const [shape, setShape] = useState<CustomerPhotoShape>("round");
+  const [ink, setInk] = useState<CustomerPhotoInk>("forest");
+  const [exporting, setExporting] = useState(false);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const request = useRef(0);
   const canvas = useRef<HTMLCanvasElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const names = proofNames(owner, dog);
+  const quality = bitmap
+    ? customerPhotoQuality(
+        customerPhotoCrop(bitmap.width, bitmap.height, crop.zoom, crop.x, crop.y).size,
+      )
+    : null;
   useEffect(
     () => () => {
       request.current += 1;
@@ -34,6 +83,7 @@ export function ShopCustomerPhotoProof({ dog, owner }: { dog: string; owner: str
     setCrop(initialCrop);
     setError("");
     setLoading(false);
+    setExporting(false);
     if (input.current) input.current.value = "";
   }
 
@@ -41,7 +91,11 @@ export function ShopCustomerPhotoProof({ dog, owner }: { dog: string; owner: str
     if (!file) return;
     remove();
     if (!allowed.includes(file.type) || !file.size || file.size > MAX_PROOF_BYTES) {
-      setError("Vyberte JPG, PNG alebo WebP do 8 MB.");
+      setError(
+        /heic|heif/i.test(file.type) || /\.hei[cf]$/i.test(file.name)
+          ? "Formát HEIC/HEIF zatiaľ nepodporujeme. Z iPhonu vyberte alebo uložte fotografiu ako JPG."
+          : "Vyberte JPG, PNG alebo WebP do 8 MB.",
+      );
       return;
     }
     const token = request.current;
@@ -68,29 +122,43 @@ export function ShopCustomerPhotoProof({ dog, owner }: { dog: string; owner: str
   }
 
   useEffect(() => {
-    const ctx = canvas.current?.getContext("2d");
-    if (!ctx || !bitmap) return;
-    const square = customerPhotoCrop(bitmap.width, bitmap.height, crop.zoom, crop.x, crop.y);
-    ctx.clearRect(0, 0, 480, 560);
-    ctx.fillStyle = "#fffdf9";
-    ctx.fillRect(0, 0, 480, 560);
-    ctx.save();
-    ctx.beginPath();
-    ctx.arc(240, 222, 194, 0, Math.PI * 2);
-    ctx.clip();
-    ctx.drawImage(bitmap, square.left, square.top, square.size, square.size, 46, 28, 388, 388);
-    ctx.restore();
-    ctx.strokeStyle = "#27654b";
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.arc(240, 222, 196, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.fillStyle = "#174d3a";
-    ctx.font = "bold 30px Georgia, serif";
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    if (names) ctx.fillText(names, 240, 476, 420);
-  }, [bitmap, crop, names]);
+    if (!canvas.current || !bitmap) return;
+    let active = true;
+    try {
+      drawPhotoMotif(canvas.current, bitmap, crop, shape, ink, names, 388);
+    } catch {
+      queueMicrotask(() => {
+        if (active) setError("Náhľad sa nepodarilo vykresliť.");
+      });
+    }
+    return () => {
+      active = false;
+    };
+  }, [bitmap, crop, shape, ink, names]);
+
+  async function exportPng() {
+    if (!bitmap || !quality?.canExport || exporting) return;
+    const token = request.current;
+    setExporting(true);
+    setError("");
+    try {
+      const output = document.createElement("canvas");
+      drawPhotoMotif(output, bitmap, crop, shape, ink, names, quality.exportPixels);
+      const blob = await new Promise<Blob | null>((resolve) => output.toBlob(resolve, "image/png"));
+      if (token !== request.current) return;
+      if (!blob) throw Error("PNG sa nepodarilo vytvoriť.");
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement("a");
+      anchor.href = url;
+      anchor.download = "psipedia-pracovny-fotomotiv.png";
+      anchor.click();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch {
+      if (token === request.current) setError("PNG sa nepodarilo vytvoriť.");
+    } finally {
+      if (token === request.current) setExporting(false);
+    }
+  }
 
   return (
     <section className={styles.proof} aria-label="Personalizácia vlastnou fotografiou">
@@ -114,9 +182,36 @@ export function ShopCustomerPhotoProof({ dog, owner }: { dog: string; owner: str
             ref={canvas}
             width={480}
             height={560}
+            className={ink === "white" ? styles.darkCanvas : undefined}
             role="img"
             aria-label="Živý náhľad fotografie a mena"
           />
+          <div className={styles.options}>
+            <label>
+              Tvar fotografie
+              <select
+                value={shape}
+                onChange={(e) => setShape(e.target.value === "square" ? "square" : "round")}
+              >
+                <option value="round">Kruh</option>
+                <option value="square">Štvorec</option>
+              </select>
+            </label>
+            <label>
+              Farba mena
+              <select
+                value={ink}
+                onChange={(e) => {
+                  const value = e.target.value;
+                  setInk(value === "white" || value === "black" ? value : "forest");
+                }}
+              >
+                <option value="forest">Tmavozelená</option>
+                <option value="black">Čierna</option>
+                <option value="white">Biela</option>
+              </select>
+            </label>
+          </div>
           <div className={styles.controls}>
             {(
               [
@@ -146,14 +241,44 @@ export function ShopCustomerPhotoProof({ dog, owner }: { dog: string; owner: str
               Odstrániť fotku
             </button>
           </div>
-          {Math.min(bitmap.width, bitmap.height) / crop.zoom < 600 && (
-            <p>Výrez má nižšie rozlíšenie. Pre tlač odporúčame väčšiu fotografiu.</p>
+          {quality && (
+            <div className={styles.quality}>
+              <p>
+                Rozlíšenie výrezu:{" "}
+                <strong>
+                  {quality.pixels} × {quality.pixels} px
+                </strong>
+              </p>
+              {quality.canExport ? (
+                <p>
+                  Pri 300 DPI je šírka fotografie približne{" "}
+                  {quality.centimetersAt300Dpi.toLocaleString("sk-SK")} cm. Tlačovú plochu
+                  konkrétneho produktu treba overiť.
+                </p>
+              ) : (
+                <p>
+                  Výrez má menej než 600 px. Oddiaľte fotografiu alebo vyberte väčší originál, aby
+                  ste mohli stiahnuť pracovný motív.
+                </p>
+              )}
+              <button
+                type="button"
+                disabled={!quality.canExport || exporting}
+                onClick={() => void exportPng()}
+              >
+                {exporting ? "Pripravujem PNG…" : "Stiahnuť pracovný PNG"}
+              </button>
+              <small>
+                Transparentné pozadie, bez zväčšovania pôvodnej fotografie. Nie je to schválený
+                výrobný súbor.
+              </small>
+            </div>
           )}
         </>
       )}
       <p>
-        Fotografia zostáva iba v tomto prehliadači a po opustení detailu sa odstráni. Ide o skúšobný
-        motív, nie o výrobný súbor ani maketu od dodávateľa.
+        Fotografia zostáva iba v tomto prehliadači a po opustení detailu sa odstráni. Stiahnutý PNG
+        je pracovný motív, nie maketa dodávateľa. Nič sa neodosiela na výrobu.
       </p>
     </section>
   );
