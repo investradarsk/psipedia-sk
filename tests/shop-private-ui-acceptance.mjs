@@ -2,7 +2,7 @@ import { chromium } from "playwright";
 import assert from "node:assert/strict";
 import { createServer } from "vite";
 import { resolve } from "node:path";
-import { mkdirSync } from "node:fs";
+import { mkdirSync, readFileSync } from "node:fs";
 import { applyShopTestMutation, emptyShopTestRecords } from "../lib/shop-private-test-records.ts";
 import {
   applyShopShippingMutation,
@@ -630,6 +630,40 @@ try {
           .isDisabled(),
         true,
       );
+      const exportButton = section.getByRole("button", { name: "Stiahnuť pracovný PNG" });
+      assert.equal(await exportButton.isDisabled(), true);
+      assert.match(await section.innerText(), /400 × 400 px/);
+      await section.getByLabel("Priblíženie").fill("1");
+      assert.equal(await exportButton.isEnabled(), true);
+      assert.match(await section.innerText(), /800 × 800 px/);
+      const round = await canvas.evaluate((c) => c.toDataURL());
+      await section.getByLabel("Tvar fotografie").selectOption("square");
+      await page.waitForFunction(
+        (old) =>
+          document.querySelector('[aria-label="Živý náhľad fotografie a mena"]').toDataURL() !==
+          old,
+        round,
+      );
+      await section.getByLabel("Farba mena").selectOption("white");
+      const downloadEvent = page.waitForEvent("download");
+      await exportButton.click();
+      const download = await downloadEvent;
+      assert.equal(download.suggestedFilename(), "psipedia-pracovny-fotomotiv.png");
+      const bytes = readFileSync(await download.path());
+      assert.equal(bytes.readUInt32BE(16), 990);
+      assert.equal(bytes.readUInt32BE(20), 1155);
+      const alpha = await page.evaluate(async (base64) => {
+        const image = new Image();
+        image.src = "data:image/png;base64," + base64;
+        await image.decode();
+        const c = document.createElement("canvas");
+        c.width = image.width;
+        c.height = image.height;
+        const ctx = c.getContext("2d");
+        ctx.drawImage(image, 0, 0);
+        return [ctx.getImageData(0, 0, 1, 1).data[3], ctx.getImageData(200, 200, 1, 1).data[3]];
+      }, bytes.toString("base64"));
+      assert.deepEqual(alpha, [0, 255]);
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth <= 1));
       if (width !== 320)
         await page.screenshot({
