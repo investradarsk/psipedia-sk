@@ -1014,3 +1014,111 @@
     line-height: 1.4;
   }
 }
+
+.heroLabel {
+  color: #52665d;
+  font-size: 12px;
+  font-weight: 650;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  margin-bottom: 8px;
+}
+.heroCollection {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  justify-items: center;
+  gap: 12px;
+  width: 100%;
+}
+.heroCollection[data-count="1"] {
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: center;
+}
+.heroCollection .heroPhoto {
+  width: 100%;
+  max-width: 250px;
+  border: 1px solid #e0e5e0;
+  display: block;
+  background: #fff;
+}
+.heroCollection .heroPhoto .photo,
+.heroCollection .heroPhoto .noPhoto {
+  width: 100%;
+  aspect-ratio: 1;
+  height: auto;
+  object-fit: contain;
+}
+.heroCaption {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 14px;
+  color: #174b38;
+  gap: 4px;
+  min-height: 40px;
+  padding: 8px 10px;
+  border-top: 1px solid #e0e5e0;
+}
+.heroCaption strong {
+  overflow-wrap: anywhere;
+}
+.heroCollection .heroPhoto:hover {
+  border-color: #174b38;
+}
+.categorySection {
+  margin-bottom: 16px;
+}
+.categorySection h2 {
+  font-size: clamp(20px, 2.2vw, 28px);
+  margin-bottom: 12px;
+}
+@media (min-width: 681px) {
+  .categoryGrid {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr));
+  }
+  .categoryCard {
+    grid-template-columns: 90px minmax(0, 1fr) auto;
+    gap: 10px;
+  }
+  .categoryCard .photo,
+  .categoryCard .noPhoto {
+    width: 90px;
+    height: 90px;
+  }
+}
+@media (min-width: 375px) and (max-width: 680px) {
+  .heroCollection {
+    gap: 6px;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .heroCollection .heroPhoto {
+    display: grid;
+    grid-template-columns: 76px minmax(0, 1fr);
+    min-height: 76px;
+    align-items: center;
+  }
+  .heroCaption {
+    border: 0;
+    font-size: 11px;
+    padding: 4px;
+  }
+  .heroCaption > span {
+    display: none;
+  }
+  .heroLabel {
+    font-size: 10px;
+    letter-spacing: 0;
+    margin-bottom: 5px;
+  }
+}
+@media (max-width: 374px) {
+  .heroCollection .heroPhoto {
+    max-width: 108px;
+  }
+  .heroCollection .heroCaption {
+    font-size: 12px;
+    min-height: 34px;
+    padding: 6px 8px;
+  }
+}

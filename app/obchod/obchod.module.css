@@ -18,16 +18,16 @@
   color: var(--ink, #17352b);
 }
 .hero:has(.heroProduct) {
-  grid-template-columns: minmax(0, 1fr) minmax(0, 0.9fr);
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr);
 }
 .heroCopy {
   min-width: 0;
   align-self: center;
-  padding: clamp(20px, 3.5vw, 48px);
+  padding: clamp(20px, 3vw, 36px);
 }
 .hero h1 {
   margin: 8px 0 12px;
-  font-size: clamp(28px, 4vw, 48px);
+  font-size: clamp(28px, 3.5vw, 44px);
   font-weight: 650;
   letter-spacing: -0.035em;
   line-height: 1.12;
@@ -90,7 +90,7 @@
   text-decoration: none;
 }
 .heroProduct img {
-  width: min(100%, 340px);
+  width: min(100%, 240px);
   height: auto;
   aspect-ratio: 1;
   object-fit: contain;

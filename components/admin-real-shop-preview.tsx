@@ -510,7 +510,10 @@ export function AdminRealShopPreview({
   }
   const filtersActive =
     activeCategory !== "Všetky" || !!query.trim() || sort !== "recommended" || favoritesOnly;
+  // Showcase up to two genuinely different categories, using only existing supplier photos.
   const hero = products.find((p) => p.image);
+  const heroSecondary = hero && products.find((p) => p.image && p.category !== hero.category);
+  const heroProducts = [hero, heroSecondary].filter((p): p is ShopPreviewProduct => !!p);
   const related = selected
     ? products
         .filter((p) => proofKey(p.supplier, p.id) !== proofKey(selected.supplier, selected.id))
@@ -1096,7 +1099,7 @@ export function AdminRealShopPreview({
             <>
               {(!routeBase || route.kind === "home") && (
                 <>
-                  <section className={styles.hero}>
+                  <section className={styles.hero} aria-label="Vybrané darčeky">
                     <div className={styles.heroCopy}>
                       <span className={styles.kicker}>DARČEKY S PRÍBEHOM</span>
                       <h1>
@@ -1104,9 +1107,7 @@ export function AdminRealShopPreview({
                         <br />
                         žijú psami.
                       </h1>
-                      <p>
-                        Originálne darčeky s menom vášho štvornohého parťáka. Vyrobené na mieru.
-                      </p>
+                      <p>Tričká, hrnčeky a ďalšie darčeky s menom vášho psa.</p>
                       <a
                         className={styles.primaryLight}
                         href={hrefFor({ kind: "catalog" }) || "#produkty"}
@@ -1120,20 +1121,25 @@ export function AdminRealShopPreview({
                         Objaviť kolekciu →
                       </a>
                     </div>
-                    {hero ? (
+                    {heroProducts.length ? (
                       <div className={styles.heroVisual}>
-                        <RouteAction
-                          href={productHref(hero)}
-                          className={real.heroPhoto}
-                          onClick={() => open(hero)}
-                          aria-label={"Pozrieť darček " + hero.title}
-                        >
-                          <Photo key={hero.id} p={hero} />
-                        </RouteAction>
-                        <div className={styles.heroTag}>
-                          <span>Z našej kolekcie</span>
-                          <strong>{hero.title}</strong>
-                          <small>S menom vášho psa</small>
+                        <span className={real.heroLabel}>Z našej kolekcie</span>
+                        <div className={real.heroCollection} data-count={heroProducts.length}>
+                          {heroProducts.map((product) => (
+                            <RouteAction
+                              key={proofKey(product.supplier, product.id)}
+                              href={productHref(product)}
+                              className={real.heroPhoto}
+                              onClick={() => open(product)}
+                              aria-label={"Pozrieť darček " + product.title}
+                            >
+                              <Photo p={product} />
+                              <span className={real.heroCaption}>
+                                <strong>{product.category}</strong>
+                                <span aria-hidden="true">→</span>
+                              </span>
+                            </RouteAction>
+                          ))}
                         </div>
                       </div>
                     ) : (
@@ -1141,29 +1147,6 @@ export function AdminRealShopPreview({
                         <div className={real.noPhoto}>Pripravujeme fotografie produktov</div>
                       </div>
                     )}
-                  </section>
-                  <section className={real.benefits} aria-label="Čo môžete prispôsobiť">
-                    <div>
-                      <span className={real.benefitNumber}>01</span>
-                      <div>
-                        <strong>Darček s vlastným menom</strong>
-                        <small>Pre vášho psa alebo niekoho blízkeho.</small>
-                      </div>
-                    </div>
-                    <div>
-                      <span className={real.benefitNumber}>02</span>
-                      <div>
-                        <strong>Vyberte si variant</strong>
-                        <small>Farby a veľkosti podľa produktu.</small>
-                      </div>
-                    </div>
-                    <div>
-                      <span className={real.benefitNumber}>03</span>
-                      <div>
-                        <strong>Výroba na mieru</strong>
-                        <small>Personalizáciu skontrolujeme pred tlačou.</small>
-                      </div>
-                    </div>
                   </section>
                   {categoryCards.length > 0 && (
                     <section
@@ -1371,6 +1354,31 @@ export function AdminRealShopPreview({
                       ))}
                     </div>
                   )}
+                </section>
+              )}
+              {(!routeBase || route.kind === "home") && (
+                <section className={real.benefits} aria-label="Čo môžete prispôsobiť">
+                  <div>
+                    <span className={real.benefitNumber}>01</span>
+                    <div>
+                      <strong>Darček s vlastným menom</strong>
+                      <small>Pre vášho psa alebo niekoho blízkeho.</small>
+                    </div>
+                  </div>
+                  <div>
+                    <span className={real.benefitNumber}>02</span>
+                    <div>
+                      <strong>Vyberte si variant</strong>
+                      <small>Farby a veľkosti podľa produktu.</small>
+                    </div>
+                  </div>
+                  <div>
+                    <span className={real.benefitNumber}>03</span>
+                    <div>
+                      <strong>Výroba na mieru</strong>
+                      <small>Personalizáciu skontrolujeme pred tlačou.</small>
+                    </div>
+                  </div>
                 </section>
               )}
               {(!routeBase || route.kind === "home" || route.kind === "help") && (
