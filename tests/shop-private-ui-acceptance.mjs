@@ -711,8 +711,16 @@ try {
           path: resolve(evidence, `gated-public-catalog-${width}.png`),
           fullPage: true,
         });
+      await page.getByRole("link", { name: "Tričká", exact: true }).click();
+      await page.getByRole("heading", { name: "Tričká", level: 1 }).waitFor();
+      assert.match(page.url(), /\/kategoria\/tricka$/);
       await page.getByRole("link", { name: /Testovacie tričko/ }).click();
       await page.getByRole("heading", { name: "Testovacie tričko" }).waitFor();
+      if (width !== 320)
+        await page.screenshot({
+          path: resolve(evidence, `gated-public-product-${width}.png`),
+          fullPage: true,
+        });
       await page.getByLabel("Meno na produkte (nepovinné)").fill("Rex");
       await page.getByRole("button", { name: "Pridať do košíka" }).click();
       await page.getByRole("link", { name: "Pozrieť košík" }).click();
@@ -729,6 +737,18 @@ try {
       if (width !== 320)
         await page.screenshot({
           path: resolve(evidence, `gated-public-checkout-${width}.png`),
+          fullPage: true,
+        });
+      await page
+        .getByRole("navigation", { name: "Navigácia skúšobného obchodu" })
+        .getByRole("link", { name: "Moje konto", exact: true })
+        .click();
+      await page.getByRole("heading", { name: "Moje konto", level: 1 }).waitFor();
+      await page.getByRole("heading", { name: "Prihlásenie a registrácia" }).waitFor();
+      assert.equal(writes.length, 0);
+      if (width !== 320)
+        await page.screenshot({
+          path: resolve(evidence, `gated-public-account-${width}.png`),
           fullPage: true,
         });
     } finally {

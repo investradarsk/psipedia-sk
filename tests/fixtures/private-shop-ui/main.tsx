@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import { useState } from "react";
 import { AdminShopShippingSettings } from "../../../components/admin-shop-shipping-settings";
 import { AdminShopLaunchChecklist } from "../../../components/admin-shop-launch-checklist";
+import { PublicShopAccount } from "../../../components/public-shop-account";
 import { PublicShopCatalog } from "../../../components/public-shop-catalog";
 import {
   AddToPublicCart,
@@ -95,8 +96,9 @@ function PublicShopFixture() {
   const product = publicProducts.find((item) => path === `/obchod/${item.slug}`);
   return (
     <main className={publicStyles.page}>
-      <nav>
-        <Link href="/obchod">Obchod Psipedia.sk</Link> · <PublicCartLink />
+      <nav aria-label="Navigácia skúšobného obchodu">
+        <Link href="/obchod">Obchod Psipedia.sk</Link> · <PublicCartLink /> ·{" "}
+        <Link href="/obchod/konto">Moje konto</Link>
       </nav>
       {path === "/obchod/kosik" ? (
         <>
@@ -108,6 +110,18 @@ function PublicShopFixture() {
           <h1>Pokladňa</h1>
           <PublicCheckoutView products={publicProducts} shippingSettings={settings} />
         </>
+      ) : path === "/obchod/konto" ? (
+        <>
+          <h1>Moje konto</h1>
+          <PublicShopAccount products={publicProducts} />
+        </>
+      ) : path === "/obchod/kategoria/tricka" ? (
+        <>
+          <h1>Tričká</h1>
+          <PublicShopCatalog
+            products={publicProducts.filter((item) => item.category === "Tričká")}
+          />
+        </>
       ) : product ? (
         <>
           <h1>{product.title}</h1>
@@ -116,6 +130,13 @@ function PublicShopFixture() {
       ) : (
         <>
           <h1>Obchod Psipedia.sk</h1>
+          <nav aria-label="Kategórie obchodu">
+            <ul className={publicStyles.categoryLinks}>
+              <li>
+                <Link href="/obchod/kategoria/tricka">Tričká</Link>
+              </li>
+            </ul>
+          </nav>
           <PublicShopCatalog products={publicProducts} />
         </>
       )}
