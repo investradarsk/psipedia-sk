@@ -79,7 +79,12 @@ export function PublicCheckoutView({
   const field = (
     name: keyof PublicCheckoutValues,
     label: string,
-    options: { type?: string; inputMode?: "email" | "tel" | "numeric"; maxLength?: number } = {},
+    options: {
+      type?: string;
+      inputMode?: "email" | "tel" | "numeric";
+      maxLength?: number;
+      autoComplete?: string;
+    } = {},
   ) => (
     <div>
       <label htmlFor={`checkout-${name}`}>{label}</label>
@@ -88,13 +93,14 @@ export function PublicCheckoutView({
         type={options.type ?? "text"}
         inputMode={options.inputMode}
         maxLength={options.maxLength ?? 120}
-        autoComplete="off"
+        autoComplete={options.autoComplete ?? "off"}
         value={values[name]}
         aria-invalid={Boolean(errors[name])}
+        aria-describedby={errors[name] ? `checkout-${name}-error` : undefined}
         onChange={(event) => set(name, event.target.value)}
       />
       {errors[name] && (
-        <p className={styles.error} role="alert">
+        <p className={styles.error} id={`checkout-${name}-error`} role="alert">
           {errors[name]}
         </p>
       )}
@@ -144,12 +150,26 @@ export function PublicCheckoutView({
       <section aria-label="Dodacie údaje">
         <h2>Dodacie údaje</h2>
         <div className={styles.fields}>
-          {field("contactName", "Meno a priezvisko")}
-          {field("email", "E-mail", { type: "email", inputMode: "email", maxLength: 254 })}
-          {field("phone", "Telefón", { type: "tel", inputMode: "tel", maxLength: 25 })}
-          {field("street", "Ulica a číslo domu")}
-          {field("city", "Mesto alebo obec", { maxLength: 80 })}
-          {field("postalCode", "PSČ", { inputMode: "numeric", maxLength: 6 })}
+          {field("contactName", "Meno a priezvisko", { autoComplete: "name" })}
+          {field("email", "E-mail", {
+            type: "email",
+            inputMode: "email",
+            maxLength: 254,
+            autoComplete: "email",
+          })}
+          {field("phone", "Telefón", {
+            type: "tel",
+            inputMode: "tel",
+            maxLength: 25,
+            autoComplete: "tel",
+          })}
+          {field("street", "Ulica a číslo domu", { autoComplete: "street-address" })}
+          {field("city", "Mesto alebo obec", { maxLength: 80, autoComplete: "address-level2" })}
+          {field("postalCode", "PSČ", {
+            inputMode: "numeric",
+            maxLength: 6,
+            autoComplete: "postal-code",
+          })}
           <div>
             <label htmlFor="checkout-country">Krajina doručenia</label>
             <select

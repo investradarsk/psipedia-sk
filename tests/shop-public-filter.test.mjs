@@ -1,0 +1,113 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import {
+  filterPublicShopProducts,
+  isPublicShopSort,
+  normalizeShopSearchText,
+  publicShopCategories,
+  publicShopResultLabel,
+} from "../lib/shop-public-filter.ts";
+
+const product = (overrides = {}) => ({
+  slug: "printify-abc",
+  title: "Tričko Ja, pes a pivo",
+  category: "Oblečenie",
+  description: "Bavlnené tričko pre psíčkarov",
+  priceCents: 2490,
+  image: "https://images.printify.com/mockup/x/1.jpg",
+  gallery: ["https://images.printify.com/mockup/x/1.jpg"],
+  variants: ["S", "M", "L"],
+  ...overrides,
+});
+
+const products = [
+  product(),
+  product({
+    slug: "printful-1",
+    title: "Hrnček Môj parťák",
+    category: "Domov",
+    description: "Keramický hrnček",
+    priceCents: 1490,
+    variants: ["330 ml"],
+  }),
+  product({
+    slug: "printful-2",
+    title: "Taška Všetko pre psa",
+    category: "Doplnky",
+    description: "Plátená taška",
+    priceCents: 1690,
+    variants: ["Jedna veľkosť"],
+  }),
+];
+
+test("search ignores Slovak diacritics and case, all terms must match", () => {
+  assert.equal(normalizeShopSearchText("  Tričko   ŽĹŤ "), "tricko zlt");
+  assert.deepEqual(
+    filterPublicShopProducts(products, { query: "TRICKO pivo" }).map((item) => item.slug),
+    ["printify-abc"],
+  );
+  assert.deepEqual(
+    filterPublicShopProducts(products, { query: "hrncek" }).map((item) => item.slug),
+    ["printful-1"],
+  );
+  assert.equal(filterPublicShopProducts(products, { query: "tričko hrnček" }).length, 0);
+  assert.equal(filterPublicShopProducts(products, { query: "  " }).length, 3);
+});
+
+test("category filter and category list are exact and Slovak-sorted", () => {
+  assert.deepEqual(publicShopCategories(products), ["Domov", "Doplnky", "Oblečenie"]);
+  assert.deepEqual(
+    filterPublicShopProducts(products, { category: "Domov" }).map((item) => item.slug),
+    ["printful-1"],
+  );
+  assert.equal(filterPublicShopProducts(products, { category: "domov" }).length, 0);
+  assert.equal(filterPublicShopProducts(products, { category: "" }).length, 3);
+});
+
+test("sorting by price and title, recommended keeps catalogue order", () => {
+  assert.deepEqual(
+    filterPublicShopProducts(products, { sort: "cena-vzostupne" }).map((item) => item.priceCents),
+    [1490, 1690, 2490],
+  );
+  assert.deepEqual(
+    filterPublicShopProducts(products, { sort: "cena-zostupne" }).map((item) => item.priceCents),
+    [2490, 1690, 1490],
+  );
+  assert.deepEqual(
+    filterPublicShopProducts(products, { sort: "nazov" }).map((item) => item.title),
+    ["Hrnček Môj parťák", "Taška Všetko pre psa", "Tričko Ja, pes a pivo"],
+  );
+  assert.deepEqual(
+    filterPublicShopProducts(products, {}).map((item) => item.slug),
+    products.map((item) => item.slug),
+  );
+  // Filtering never mutates the caller's array order.
+  assert.deepEqual(
+    products.map((item) => item.slug),
+    ["printify-abc", "printful-1", "printful-2"],
+  );
+  assert.equal(isPublicShopSort("cena-vzostupne"), true);
+  assert.equal(isPublicShopSort("najnovsie"), false);
+});
+
+test("result label uses Slovak plural forms", () => {
+  assert.equal(publicShopResultLabel(0), "0 produktov");
+  assert.equal(publicShopResultLabel(1), "1 produkt");
+  assert.equal(publicShopResultLabel(3), "3 produkty");
+  assert.equal(publicShopResultLabel(5), "5 produktov");
+});
+
+test("catalogue page wires the filter behind the existing gate", () => {
+  const page = readFileSync(new URL("../app/obchod/page.tsx", import.meta.url), "utf8");
+  assert.match(page, /PublicShopCatalog/);
+  assert.match(page, /readPublicShopProducts/);
+  assert.match(page, /notFound\(\)/);
+  const component = readFileSync(
+    new URL("../components/public-shop-catalog.tsx", import.meta.url),
+    "utf8",
+  );
+  assert.match(component, /aria-live="polite"/);
+  assert.match(component, /Zrušiť filter/);
+  assert.doesNotMatch(component, /costCents|marginCents|productionCost/i);
+});

@@ -81,3 +81,23 @@
   cursor: pointer;
   justify-self: start;
 }
+
+.checkout input,
+.checkout select,
+.primary,
+.coupon button {
+  min-height: 44px;
+}
+.checkout input,
+.checkout select {
+  border-color: #64748b;
+}
+.shippingOption {
+  min-height: 44px;
+}
+.checkout a:focus-visible,
+.primary:focus-visible,
+.coupon button:focus-visible {
+  outline: 3px solid #166534;
+  outline-offset: 2px;
+}

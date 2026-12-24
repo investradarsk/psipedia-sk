@@ -1,9 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { formatPreviewPrice } from "@/lib/shop-preview-catalog";
 import { PublicCartLink } from "@/components/public-shop-cart";
-import { PublicFavoriteButton } from "@/components/public-shop-favorites";
+import { PublicShopCatalog } from "@/components/public-shop-catalog";
 import { PublicShopFooter } from "@/components/public-shop-footer";
 import { readPublicShopProducts } from "@/lib/shop-public-server";
 import styles from "./obchod.module.css";
@@ -20,7 +19,6 @@ export const metadata: Metadata = {
 export default async function PublicShopPage() {
   const products = await readPublicShopProducts();
   if (products === null) notFound();
-  const categories = [...new Set(products.map((product) => product.category))];
   return (
     <main className={styles.page}>
       <h1>Obchod Psipedia.sk</h1>
@@ -32,33 +30,12 @@ export default async function PublicShopPage() {
         môžete pozrieť, objednať sa ešte nedá.
       </p>
       {products.length === 0 ? (
-        <p>Produkty práve pripravujeme.</p>
+        <p role="status">
+          Produkty práve pripravujeme, katalóg je zatiaľ prázdny. Skúste to prosím neskôr, alebo si
+          zatiaľ pozrite <Link href="/clanky">články na Psipedii</Link>.
+        </p>
       ) : (
-        categories.map((category) => (
-          <section key={category} aria-label={category}>
-            <h2>{category}</h2>
-            <ul className={styles.grid}>
-              {products
-                .filter((product) => product.category === category)
-                .map((product) => (
-                  <li key={product.slug} className={styles.card}>
-                    <Link href={`/obchod/${product.slug}`}>
-                      {/* eslint-disable-next-line @next/next/no-img-element -- Verified supplier photo. */}
-                      <img
-                        src={product.image}
-                        alt={product.title}
-                        loading="lazy"
-                        referrerPolicy="no-referrer"
-                      />
-                      <strong>{product.title}</strong>
-                      <span>{formatPreviewPrice(product.priceCents)}</span>
-                    </Link>
-                    <PublicFavoriteButton slug={product.slug} title={product.title} />
-                  </li>
-                ))}
-            </ul>
-          </section>
-        ))
+        <PublicShopCatalog products={products} />
       )}
       <PublicShopFooter />
     </main>

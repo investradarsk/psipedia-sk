@@ -61,3 +61,19 @@
   object-fit: cover;
   width: 4rem;
 }
+
+.field input,
+.field select,
+.account button {
+  min-height: 44px;
+}
+.sections a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+.account a:focus-visible,
+.account button:focus-visible {
+  outline: 3px solid #166534;
+  outline-offset: 2px;
+}

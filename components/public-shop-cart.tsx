@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { PublicShopProduct } from "@/lib/shop-public-catalog";
 import {
   addPublicCartItem,
@@ -25,14 +25,6 @@ import styles from "./public-shop-cart.module.css";
 const STORAGE_KEY = "psipedia-public-cart-v1";
 const CART_EVENT = "psipedia-public-cart-changed";
 
-function readCart(): PublicCartItem[] {
-  try {
-    return parseStoredPublicCart(window.localStorage.getItem(STORAGE_KEY));
-  } catch {
-    return [];
-  }
-}
-
 function writeCart(items: PublicCartItem[]) {
   try {
     window.localStorage.setItem(STORAGE_KEY, JSON.stringify(items));
@@ -42,24 +34,43 @@ function writeCart(items: PublicCartItem[]) {
   window.dispatchEvent(new Event(CART_EVENT));
 }
 
-export function usePublicCart() {
-  const [items, setItems] = useState<PublicCartItem[]>([]);
-  const [ready, setReady] = useState(false);
+let cachedRaw: string | null | undefined;
+let cachedItems: PublicCartItem[] = [];
 
-  useEffect(() => {
-    const sync = () => setItems(readCart());
-    sync();
-    setReady(true);
-    window.addEventListener(CART_EVENT, sync);
-    window.addEventListener("storage", sync);
-    return () => {
-      window.removeEventListener(CART_EVENT, sync);
-      window.removeEventListener("storage", sync);
-    };
-  }, []);
+function cartSnapshot(): PublicCartItem[] {
+  let raw: string | null = null;
+  try {
+    raw = window.localStorage.getItem(STORAGE_KEY);
+  } catch {
+    raw = null;
+  }
+  if (raw !== cachedRaw) {
+    cachedRaw = raw;
+    cachedItems = parseStoredPublicCart(raw);
+  }
+  return cachedItems;
+}
+
+function subscribeCart(onChange: () => void) {
+  window.addEventListener(CART_EVENT, onChange);
+  window.addEventListener("storage", onChange);
+  return () => {
+    window.removeEventListener(CART_EVENT, onChange);
+    window.removeEventListener("storage", onChange);
+  };
+}
+
+const EMPTY_CART: PublicCartItem[] = [];
+
+export function usePublicCart() {
+  const items = useSyncExternalStore(subscribeCart, cartSnapshot, () => EMPTY_CART);
+  const ready = useSyncExternalStore(
+    subscribeCart,
+    () => true,
+    () => false,
+  );
 
   const update = useCallback((next: PublicCartItem[]) => {
-    setItems(next);
     writeCart(next);
   }, []);
 
@@ -103,6 +114,7 @@ export function AddToPublicCart({ product }: { product: PublicShopProduct }) {
       <label>
         Množstvo
         <input
+          inputMode="numeric"
           type="number"
           min={1}
           max={99}
@@ -134,14 +146,14 @@ export function AddToPublicCart({ product }: { product: PublicShopProduct }) {
 
 export function PublicCartView({ products }: { products: PublicShopProduct[] }) {
   const { items, ready, update } = usePublicCart();
-  const [reconciled, setReconciled] = useState(false);
+  const reconciled = useRef(false);
 
   useEffect(() => {
-    if (!ready || reconciled) return;
-    setReconciled(true);
+    if (!ready || reconciled.current) return;
+    reconciled.current = true;
     const next = reconcilePublicCart(items, products);
     if (JSON.stringify(next) !== JSON.stringify(items)) update(next);
-  }, [ready, reconciled, items, products, update]);
+  }, [ready, items, products, update]);
 
   if (!ready) return <p>Načítavam košík…</p>;
   if (!items.length) {
@@ -174,6 +186,7 @@ export function PublicCartView({ products }: { products: PublicShopProduct[] }) 
                 <label>
                   Variant
                   <select
+                    aria-label={`Variant produktu ${item.title}`}
                     value={item.variant}
                     disabled={!product}
                     onChange={(event) =>
@@ -191,6 +204,8 @@ export function PublicCartView({ products }: { products: PublicShopProduct[] }) 
                 <label>
                   Množstvo
                   <input
+                    aria-label={`Množstvo produktu ${item.title}`}
+                    inputMode="numeric"
                     type="number"
                     min={0}
                     max={99}
@@ -204,7 +219,11 @@ export function PublicCartView({ products }: { products: PublicShopProduct[] }) 
                   {formatPreviewPrice(item.priceCents)} / ks · spolu{" "}
                   {formatPreviewPrice(item.priceCents * item.quantity)}
                 </span>
-                <button type="button" onClick={() => update(removePublicCartItem(items, key))}>
+                <button
+                  type="button"
+                  aria-label={`Odstrániť ${item.title} z košíka`}
+                  onClick={() => update(removePublicCartItem(items, key))}
+                >
                   Odstrániť
                 </button>
               </div>

@@ -18,3 +18,13 @@
   color: #4b5563;
   font-size: 0.9rem;
 }
+
+.links a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+.links a:focus-visible {
+  outline: 3px solid #166534;
+  outline-offset: 2px;
+}

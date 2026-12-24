@@ -37,3 +37,13 @@
   border-radius: 12px;
   background: #f3f4f6;
 }
+
+.page a:focus-visible {
+  outline: 3px solid #166534;
+  outline-offset: 2px;
+}
+.cartLink {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}

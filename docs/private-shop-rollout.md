@@ -130,3 +130,20 @@ Používame už zavedené open-source balíčky React Hook Form a Zod pre valid�
 - História objednávok je prázdny stav; skutočné objednávky a vlastníctvo účtu sa navrhnú samostatne pred predajom (samostatná zákaznícka identita, overenie e-mailu, ochrana CSRF, mazanie údajov).
 - Obľúbené produkty: srdiečko v katalógu aj detaile ukladá slugy len do localStorage prehliadača; konto ich vykreslí z aktuálneho katalógu, nedostupné produkty vypadnú.
 - Uložené adresy len ako návrh: formulár s validáciou SK/CZ, návrh zostáva v prehliadači a nikam sa neodosiela.
+
+## Prehľad pripravenosti spustenia
+
+- Admin `/admin/eshop` má na vrchu panel „Pripravenosť spustenia“: jeden kontrolný zoznam spája stav katalógov Printify a Printful, marže, tlačové podklady/SKU, povolené sadzby dopravy SK/CZ, demo kupóny, právne návrhy a gate verejného obchodu. Ukazuje percento hotových bodov a blokátory.
+- Len čítanie existujúcich údajov (vrátane lokálnej evidencie tlačových podkladov v prehliadači); nič nemení, nezapína verejný obchod ani ceny a nevolá dodávateľov navyše.
+- Predajca/živnosť a Stripe sú označené ako rozhodnutia majiteľa po dokončení e-shopu, nie ako chyby. Demo kupóny a právne návrhy zostávajú „pozor“, kým nebudú schválené pravidlá, vyplnené údaje a právna kontrola.
+
+## Konkrétny návrh prvých produktov (admin panel)
+
+- Panel „Návrh prvých produktov“ v `/admin/eshop` (`lib/shop-first-products.ts`) drží päť pripravených produktov: Printify tričká „Ja, pes a pivo“, „Môj osobný tréner“ a „Jazvečík“ (Oblečenie, S–XXL, nepovinné meno psa, návrh 24,90 €) a Printful hrnček „Môj parťák“ (Domov, návrh 14,90 €) a plátená taška „Všetko pre psa“ (Doplnky, návrh 16,90 €), každý s popisom pre zákazníka a motívom.
+- Cieľová marža aspoň 30 % po výrobe a doprave SK; panel pre každý produkt ukazuje najvyšší prípustný súčet výroba + doprava pri navrhovanej cene (tričko 17,43 €, hrnček 10,43 €, taška 11,83 €) na porovnanie so skutočnými cenami dodávateľa.
+- Produkty sa vytvoria až po uložení tokenov s write scope, najprv jeden testovací nepublikovaný návrh u každého dodávateľa, kontrola mockupov/variantov/marží v admine, potom zvyšok. Pre Printful motívy treba najprv čisté tlačové podklady; Printify motívy majú zatiaľ len nízkorozlíšené náhľady.
+
+## Vyhľadávanie a filtrovanie verejného katalógu (24. 12.)
+
+- `/obchod` (stále za gate `PSIPEDIA_PUBLIC_SHOP`, predvolene 404/noindex) má vyhľadávanie bez diakritiky, filter kategórií a triedenie (odporúčané/cena/názov) v prehliadači nad zákazníckou projekciou produktov; počet výsledkov sa oznamuje cez aria-live, prázdny výsledok má vysvetlenie a zrušenie filtra.
+- Žiadne náklady dodávateľov ani marže do verejného katalógu nejdú; predaj, platby a objednávky zostávajú vypnuté do rozhodnutia o predajcovi/živnosti a Stripe.

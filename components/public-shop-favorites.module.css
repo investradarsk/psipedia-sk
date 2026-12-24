@@ -15,3 +15,12 @@
   cursor: default;
   opacity: 0.6;
 }
+
+.heart {
+  min-height: 44px;
+  min-width: 44px;
+}
+.heart:focus-visible {
+  outline: 3px solid #166534;
+  outline-offset: 2px;
+}

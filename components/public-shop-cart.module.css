@@ -79,3 +79,24 @@
 .total {
   font-size: 1.1rem;
 }
+
+.addBox input,
+.addBox select,
+.itemBody input,
+.itemBody select,
+.addBox button,
+.itemBody button {
+  min-height: 44px;
+}
+.addBox input,
+.addBox select,
+.itemBody input,
+.itemBody select {
+  border-color: #64748b;
+}
+.cart a:focus-visible,
+.addBox button:focus-visible,
+.itemBody button:focus-visible {
+  outline: 3px solid #166534;
+  outline-offset: 2px;
+}
