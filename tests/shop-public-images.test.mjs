@@ -36,12 +36,20 @@ test("public shop product photos reserve space and decode asynchronously", () =>
   }
 });
 
-test("only the main product photo loads eagerly with high priority", () => {
+test("only the main product photo and the single featured storefront image load eagerly", () => {
   const detail = read("app/obchod/[slug]/page.tsx");
   assert.match(detail, /loading=\{index === 0 \? "eager" : "lazy"\}/);
   assert.match(detail, /fetchPriority=\{index === 0 \? "high" : "low"\}/);
-  for (const { path, tag } of imageTags()) {
-    if (path === "app/obchod/[slug]/page.tsx") continue;
+  const tags = imageTags();
+  const featured = tags.filter(
+    ({ path, tag }) =>
+      path === "components/public-shop-catalog.tsx" && /src=\{featured.image\}/.test(tag),
+  );
+  assert.equal(featured.length, 1, "one above-the-fold storefront image");
+  assert.match(featured[0].tag, /loading="eager"/);
+  assert.match(featured[0].tag, /fetchPriority="high"/);
+  for (const { path, tag } of tags) {
+    if (path === "app/obchod/[slug]/page.tsx" || tag === featured[0].tag) continue;
     assert.doesNotMatch(tag, /loading="eager"/, `${path} photo should stay lazy`);
     assert.doesNotMatch(
       tag,

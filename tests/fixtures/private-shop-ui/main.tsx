@@ -4,7 +4,7 @@ import { useState } from "react";
 import { AdminShopShippingSettings } from "../../../components/admin-shop-shipping-settings";
 import { AdminShopLaunchChecklist } from "../../../components/admin-shop-launch-checklist";
 import { PublicShopAccount } from "../../../components/public-shop-account";
-import { PublicShopCatalog } from "../../../components/public-shop-catalog";
+import { PublicShopCatalog, PublicShopHero } from "../../../components/public-shop-catalog";
 import {
   AddToPublicCart,
   PublicCartView,
@@ -129,7 +129,7 @@ function PublicShopFixture() {
         </>
       ) : (
         <>
-          <h1>Obchod Psipedia.sk</h1>
+          <PublicShopHero featured={publicProducts[0]} />
           <nav aria-label="Kategórie obchodu">
             <ul className={publicStyles.categoryLinks}>
               <li>

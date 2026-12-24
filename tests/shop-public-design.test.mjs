@@ -64,15 +64,22 @@ test("card and control radii are unified", () => {
 
 test("shop hero, cards and sticky mobile bar use the Psipedia design", () => {
   const page = read("app/obchod/page.tsx");
-  assert.match(page, /styles\.hero/, "catalogue has a hero block");
-  assert.match(page, /heroBadges/, "hero lists truthful badges");
-  assert.match(page, /Predaj zatiaľ nie je spustený/, "hero keeps the not-launched note");
+  const hero = read("components/public-shop-catalog.tsx");
+  assert.match(page, /<PublicShopHero featured=\{products\[0\]\} \/>/);
+  assert.match(hero, /heroBadges/, "hero lists truthful badges");
+  assert.match(hero, /Predaj zatiaľ nie je spustený/, "hero keeps the not-launched note");
+  assert.match(hero, /src=\{featured.image\}/, "hero uses the real supplier image");
+  assert.match(
+    read("tests/fixtures/private-shop-ui/main.tsx"),
+    /<PublicShopHero featured=\{publicProducts\[0\]\} \/>/,
+  );
 
   const shopCssText = read("app/obchod/obchod.module.css");
-  assert.match(shopCssText, /\.hero \{[^}]*linear-gradient\([^)]*var\(--forest/);
+  assert.match(shopCssText, /\.hero \{[^}]*background: #f5f6f3/);
+  assert.match(shopCssText, /\.hero:has\(\.heroProduct\) \{[^}]*grid-template-columns:/);
   assert.match(shopCssText, /\.card:hover/);
   assert.match(shopCssText, /box-shadow: var\(--shadow-sm/);
-  assert.match(shopCssText, /\.categoryBadge \{[^}]*border-radius: 999px/);
+  assert.match(shopCssText, /\.categoryBadge \{[^}]*border-radius: 4px/);
   assert.match(shopCssText, /\.price \{[^}]*font-weight: 800/);
   assert.match(
     shopCssText,

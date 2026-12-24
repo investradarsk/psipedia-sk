@@ -656,12 +656,52 @@ try {
   for (const width of [320, 390, 1440]) {
     const page = await browser.newPage({ viewport: { width, height: 900 } });
     try {
-      await page.goto("http://127.0.0.1:5197/admin/eshop/kategoria/hrnceky");
+      await page.goto("http://127.0.0.1:5197/admin/eshop");
+      await page.getByRole("heading", { name: /Pre ľudí, ktorí žijú psami/ }).waitFor();
+      const nav = page.getByRole("navigation", { name: "Hlavná navigácia obchodu" });
+      assert.equal(
+        await nav.getByRole("link", { name: "Úvod", exact: true }).getAttribute("aria-current"),
+        "page",
+      );
+      const cartLink = page.getByRole("link", { name: "Košík 0" });
+      assert.equal(
+        await cartLink.evaluate((el) => getComputedStyle(el).color),
+        "rgb(255, 255, 255)",
+      );
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth <= 1));
+      if (width !== 320)
+        await page.screenshot({
+          path: resolve(evidence, `premium-home-${width}.png`),
+          fullPage: true,
+        });
+      await page.getByRole("link", { name: /Objaviť kolekciu/ }).click();
+      const title = page.getByRole("heading", { name: "Darčeky na mieru", level: 1 });
+      await title.waitFor();
+      assert.equal(
+        await nav.getByRole("link", { name: "Úvod", exact: true }).getAttribute("aria-current"),
+        null,
+      );
+      assert.ok(
+        await title.evaluate((el) => Number.parseFloat(getComputedStyle(el).fontSize) >= 24),
+      );
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth <= 1));
+      if (width !== 320)
+        await page.screenshot({
+          path: resolve(evidence, `premium-catalog-${width}.png`),
+          fullPage: true,
+        });
+      await page.getByRole("link", { name: "Nakupovať Hrnčeky" }).click();
+
       await page.getByRole("heading", { name: "Hrnčeky", level: 1 }).waitFor();
       assert.equal(await page.locator("main article").count(), 1);
       await page.getByRole("link", { name: "Zobraziť produkt Testovací hrnček" }).click();
       await page.getByRole("heading", { name: "Testovací hrnček", level: 1 }).waitFor();
       assert.match(page.url(), /\/admin\/eshop\/produkt\/printify\/test-mug$/);
+      if (width !== 320)
+        await page.screenshot({
+          path: resolve(evidence, `premium-product-${width}.png`),
+          fullPage: true,
+        });
       await page.reload();
       await page.getByRole("heading", { name: "Testovací hrnček", level: 1 }).waitFor();
       await page.goBack();
@@ -706,6 +746,16 @@ try {
       });
       await page.goto("http://127.0.0.1:5197/obchod");
       await page.getByRole("heading", { name: "Obchod Psipedia.sk" }).waitFor();
+      const hero = page.getByRole("region", { name: "Obchod Psipedia.sk" });
+      await hero.getByText("Predaj zatiaľ nie je spustený.", { exact: false }).waitFor();
+      const heroProduct = hero.getByRole("link", { name: "Testovacie tričko", exact: true });
+      assert.match(await heroProduct.getAttribute("href"), /\/obchod\/printify-/);
+      await heroProduct.locator("img").evaluate((image) => image.decode());
+      assert.ok(await heroProduct.locator("img").evaluate((image) => image.naturalWidth > 0));
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth <= 1));
+      if (width === 390) {
+        assert.ok(await hero.evaluate((element) => element.getBoundingClientRect().height <= 460));
+      }
       if (width !== 320)
         await page.screenshot({
           path: resolve(evidence, `gated-public-catalog-${width}.png`),

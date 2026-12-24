@@ -1,8 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { PublicCartLink } from "@/components/public-shop-cart";
-import { PublicShopCatalog } from "@/components/public-shop-catalog";
+import { PublicShopCatalog, PublicShopHero } from "@/components/public-shop-catalog";
 import { PublicShopFooter } from "@/components/public-shop-footer";
 import { PublicShopNotice } from "@/components/public-shop-notice";
 import { readPublicShopCatalog } from "@/lib/shop-public-server";
@@ -24,22 +23,7 @@ export default async function PublicShopPage() {
   const categories = catalog.state === "ready" ? catalog.categories : [];
   return (
     <main className={styles.page}>
-      <section className={styles.hero}>
-        <p className={styles.heroEyebrow}>Psipedia.sk · rozumej svojmu psovi</p>
-        <h1>Obchod Psipedia.sk</h1>
-        <p className={styles.heroText}>
-          Produkty pre psíčkarov vyrábané na objednávku. Predaj zatiaľ nie je spustený — katalóg si
-          môžete pozrieť, objednať sa ešte nedá.
-        </p>
-        <ul className={styles.heroBadges}>
-          <li>Výroba na objednávku</li>
-          <li>Printify a Printful</li>
-          <li>Bez vlastného skladu</li>
-        </ul>
-        <p className={styles.heroActions}>
-          <PublicCartLink /> · <Link href="/obchod/konto">Moje konto</Link>
-        </p>
-      </section>
+      <PublicShopHero featured={products[0]} />
       {categories.length > 0 && (
         <nav aria-label="Kategórie obchodu">
           <ul className={styles.categoryLinks}>
