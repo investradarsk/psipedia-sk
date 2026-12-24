@@ -402,3 +402,25 @@ test("catalogue search and filters use the approved mobile design", () => {
   // Na mobile 16px písmo v poliach bráni automatickému priblíženiu iOS.
   assert.match(css, /@media \(max-width: 640px\) \{[\s\S]*\.field input,[\s\S]*font-size: 16px/);
 });
+
+test("product detail gallery, variants and personalization use the approved mobile design", () => {
+  const shopCss = read("app/obchod/obchod.module.css");
+  assert.match(
+    shopCss,
+    /@media \(max-width: 640px\) \{[\s\S]*\.gallery \{[^}]*order: 1;[^}]*overflow-x: auto;[^}]*scroll-snap-type: x mandatory/,
+  );
+  assert.match(
+    shopCss,
+    /@media \(max-width: 640px\) \{[\s\S]*\.detailSummary \{[^}]*order: 2;[^}]*border-radius: 16px;[^}]*background: var\(--paper\)/,
+  );
+  const cartCss = read("components/public-shop-cart.module.css");
+  assert.match(
+    cartCss,
+    /@media \(max-width: 640px\) \{[\s\S]*\.variantPill \{[^}]*flex: 1 1 calc\(50% - 4px\)/,
+  );
+  assert.match(
+    cartCss,
+    /@media \(max-width: 640px\) \{[\s\S]*\.addBox input \{[^}]*border-radius: 12px;[^}]*background: var\(--cream\);[^}]*font-size: 16px/,
+  );
+  assert.match(cartCss, /\.personalizationPreview \{[^}]*Psipedia Newsreader/);
+});

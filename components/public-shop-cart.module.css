@@ -332,3 +332,51 @@
     transition: none;
   }
 }
+
+/* Varianty a personalizácia na mobile v schválenom dizajne. */
+@media (max-width: 640px) {
+  .addBox {
+    gap: 14px;
+  }
+  .variantPills {
+    gap: 8px;
+  }
+  .variantPill {
+    flex: 1 1 calc(50% - 4px);
+  }
+  .variantPill span {
+    width: 100%;
+    min-height: 48px;
+    justify-content: center;
+    border-radius: 999px;
+    background: var(--paper);
+  }
+  .variantPill input:checked + span {
+    background: var(--forest);
+    color: var(--cream);
+  }
+  .addBox label {
+    gap: 6px;
+  }
+  .addBox input {
+    min-height: 48px;
+    padding: 10px 12px;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: var(--cream);
+    color: var(--ink);
+    font-size: 16px;
+  }
+  .personalizationPreview {
+    background: var(--sage-light);
+    color: var(--forest);
+    font-family: var(--ps-font-heading, "Psipedia Newsreader", Georgia, serif);
+    font-size: 1.05rem;
+  }
+  .addBox button {
+    min-height: 52px;
+    border-radius: 999px;
+    background: var(--forest);
+    color: var(--cream);
+  }
+}
