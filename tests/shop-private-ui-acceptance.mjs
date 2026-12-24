@@ -732,7 +732,7 @@ try {
         assert.ok(typography.size <= 13.5);
         const quickNav = page.getByRole("navigation", { name: "Mobilná navigácia obchodu" });
         assert.ok(await quickNav.isVisible());
-        assert.equal(await quickNav.getByRole("button", { name: /Košík/ }).count(), 1);
+        assert.equal(await quickNav.getByRole("button", { name: "Otvoriť košík" }).count(), 1);
       }
       const heroBox = await collection.boundingBox();
       assert.ok(heroBox && heroBox.height <= (width >= 681 ? 365 : 460), JSON.stringify(heroBox));

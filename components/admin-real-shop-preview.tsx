@@ -1449,6 +1449,7 @@ export function AdminRealShopPreview({
           </button>
           <button
             type="button"
+            aria-label="Otvoriť košík"
             onClick={() => {
               if (routeBase) navigate({ kind: "cart" });
               else clearProductLocation();
