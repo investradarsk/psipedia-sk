@@ -989,3 +989,28 @@
   border: 0;
   text-decoration: none;
 }
+@media (min-width: 375px) and (max-width: 680px) {
+  .heroPhoto {
+    width: 100%;
+  }
+  .benefits {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 12px;
+    padding: 8px 0 16px;
+  }
+  .benefits > div {
+    display: grid;
+    gap: 4px;
+  }
+  .benefitNumber {
+    display: none;
+  }
+  .benefits strong {
+    font-size: 12px;
+    line-height: 1.3;
+  }
+  .benefits small {
+    font-size: 11px;
+    line-height: 1.4;
+  }
+}
