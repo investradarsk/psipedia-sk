@@ -129,3 +129,34 @@ test("admin storefront preview mirrors the public Psipedia colours and fonts", (
   assert.doesNotMatch(realPreview, /#174b38|#0f392a|#f8f4eb|#fffdf8|#b94732/i);
   assert.match(realPreview, /\.productPage h1\.productPageTitle \{[\s\S]*?Psipedia Newsreader/);
 });
+
+test("every admin shop panel has a mobile layout in the approved design", () => {
+  for (const [file, css] of adminShopCss()) {
+    assert.match(css, /@media \(max-width: \d+px\)/, `${file} has no mobile layout`);
+  }
+  for (const file of [
+    "components/admin-shop-analytics.module.css",
+    "components/admin-shop-email-templates.module.css",
+    "components/admin-shop-first-products.module.css",
+    "components/admin-shop-launch-notice.module.css",
+    "components/admin-shop-reviews.module.css",
+    "components/admin-shop-vouchers.module.css",
+  ]) {
+    assert.match(
+      read(file),
+      /@media \(max-width: 640px\) \{[\s\S]*\.grid \{ grid-template-columns: 1fr;/,
+      `${file} grid does not collapse on mobile`,
+    );
+  }
+  for (const file of [
+    "components/admin-shop-analytics.module.css",
+    "components/admin-shop-margins.module.css",
+    "components/admin-shop-print-readiness.module.css",
+  ]) {
+    assert.match(
+      read(file),
+      /@media \(max-width: 640px\) \{[\s\S]*\.tableWrap \{ overflow-x: auto;/,
+      `${file} table does not scroll on mobile`,
+    );
+  }
+});

@@ -55,3 +55,10 @@
   color: var(--forest, #174b38);
   font-weight: 700;
 }
+
+@media (max-width: 640px) {
+  .panel { padding: 16px; }
+  .grid { grid-template-columns: 1fr; gap: 12px; }
+  .card { padding: 14px; }
+  .tableWrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+}

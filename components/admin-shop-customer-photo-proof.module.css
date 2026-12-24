@@ -103,3 +103,9 @@
   background: var(--line);
   cursor: not-allowed;
 }
+
+@media (max-width: 640px) {
+  .controls, .actions { flex-direction: column; align-items: stretch; }
+  .controls button, .actions button, .upload { width: 100%; min-height: 44px; }
+  .options { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
