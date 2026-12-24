@@ -8,7 +8,7 @@
   border-radius: 16px;
   background: var(--sage-light, #edf3e9);
   box-shadow: var(--shadow-sm, 0 8px 28px rgba(23, 53, 43, 0.08));
-  color: var(--forest, #174b38);
+  color: var(--forest, #174d3a);
 }
 
 .nav h2 {
@@ -50,19 +50,19 @@
   min-height: 44px;
   padding: 6px 10px;
   border-radius: 8px;
-  color: var(--forest, #174b38);
+  color: var(--forest, #174d3a);
   font-weight: 600;
   text-decoration: none;
 }
 
 .navGroup a:hover {
-  background: var(--paper, #fffdf8);
+  background: var(--paper, #fffdf9);
   text-decoration: underline;
 }
 
 .navGroup a:focus-visible,
 .summary:focus-visible {
-  outline: 3px solid var(--forest, #174b38);
+  outline: 3px solid var(--forest, #174d3a);
   outline-offset: 2px;
 }
 
@@ -75,7 +75,7 @@
   box-sizing: border-box;
   border: 1px solid var(--line, #dfe3d9);
   border-radius: 16px;
-  background: var(--paper, #fffdf8);
+  background: var(--paper, #fffdf9);
   box-shadow: var(--shadow-sm, 0 8px 28px rgba(23, 53, 43, 0.08));
   overflow: hidden;
 }
@@ -86,14 +86,14 @@
   min-height: 44px;
   cursor: pointer;
   background: var(--sage-light, #edf3e9);
-  color: var(--forest, #174b38);
+  color: var(--forest, #174d3a);
   font-weight: 700;
 }
 
 .status {
   padding: 16px;
   background: var(--sage-light, #edf3e9);
-  color: var(--forest, #174b38);
+  color: var(--forest, #174d3a);
 }
 
 @media (max-width: 640px) {

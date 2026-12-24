@@ -6,7 +6,7 @@
 .fields input { min-width:0; width:100%; min-height:42px; padding:8px 10px; border:1px solid var(--sage, #dce8d8); border-radius:8px; font:inherit; }
 .fields :is(button,input):focus-visible { outline:3px solid var(--gold, #e8b64c); outline-offset:2px; }
 .hint,.error,.success { margin:4px 0; font-size:12px; }
-.hint { color:var(--muted, #52665d); }.error { color:#b91c1c; }.success { color:var(--forest, #174b38); }
+.hint { color:var(--muted, #52665d); }.error { color:#b91c1c; }.success { color:var(--forest, #174d3a); }
 @media(max-width:899px) { .desktopOnly { display:none; } }
 
 /* A viewport resize must not strand an already-open edit. */

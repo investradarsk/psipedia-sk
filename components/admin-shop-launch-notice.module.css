@@ -27,7 +27,7 @@
 }
 
 .card textarea:focus-visible {
-  outline: 3px solid var(--forest, #174b38);
+  outline: 3px solid var(--forest, #174d3a);
   outline-offset: 2px;
 }
 

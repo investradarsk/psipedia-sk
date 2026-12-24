@@ -1,6 +1,6 @@
 .panel {
   padding: 16px;
-  color: var(--forest, #174b38);
+  color: var(--forest, #174d3a);
 }
 .headline {
   font-size: 18px;
@@ -44,7 +44,7 @@
   min-width: 150px;
 }
 .badge[data-status="ready"] {
-  color: var(--forest, #174b38);
+  color: var(--forest, #174d3a);
 }
 .badge[data-status="attention"] {
   color: #8a5a00;
@@ -53,7 +53,7 @@
   color: #b91c1c;
 }
 .badge[data-status="decision"] {
-  color: var(--forest, #174b38);
+  color: var(--forest, #174d3a);
 }
 @media (max-width: 640px) {
   .list li {

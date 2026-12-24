@@ -37,7 +37,7 @@
 }
 .controls input {
   width: 100%;
-  accent-color: var(--forest, #174b38);
+  accent-color: var(--forest, #174d3a);
   min-height: 36px;
 }
 .actions {
@@ -51,7 +51,7 @@
   border: 1px solid var(--sage, #dce8d8);
   border-radius: 8px;
   background: #fff;
-  color: var(--forest, #174b38);
+  color: var(--forest, #174d3a);
   cursor: pointer;
 }
 
@@ -75,7 +75,7 @@
   max-width: 100%;
   min-height: 44px;
   padding: 8px;
-  color: #174b38;
+  color: #174d3a;
   background: #fff;
   border: 1px solid var(--sage);
   border-radius: 8px;
@@ -91,7 +91,7 @@
 .quality button {
   min-height: 44px;
   color: #fff;
-  background: #174b38;
+  background: #174d3a;
   border: 0;
   border-radius: 8px;
   padding: 9px 12px;

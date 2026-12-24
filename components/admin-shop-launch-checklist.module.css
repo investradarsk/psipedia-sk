@@ -44,7 +44,7 @@
   color: var(--muted, #52665d);
 }
 .overview strong {
-  color: var(--forest, #174b38);
+  color: var(--forest, #174d3a);
   font-size: 19px;
   overflow-wrap: anywhere;
 }
@@ -57,7 +57,7 @@
 }
 .section h3 {
   margin: 0;
-  color: var(--forest, #174b38);
+  color: var(--forest, #174d3a);
   font-size: 18px;
 }
 .section p {
@@ -112,7 +112,7 @@
   border: 1px solid var(--sage, #dce8d8);
   border-radius: 8px;
   background: var(--sage-light, #edf3e9);
-  color: var(--forest, #174b38);
+  color: var(--forest, #174d3a);
   font: inherit;
   font-size: 13px;
   font-weight: 650;
@@ -120,9 +120,9 @@
 }
 .docTabs button[aria-pressed="true"],
 .panel .primary {
-  background: var(--forest, #174b38);
+  background: var(--forest, #174d3a);
   color: white;
-  border-color: var(--forest, #174b38);
+  border-color: var(--forest, #174d3a);
 }
 .panel .primary {
   justify-self: start;
@@ -146,7 +146,7 @@
   width: 20px;
   height: 20px;
   flex-shrink: 0;
-  accent-color: var(--forest, #174b38);
+  accent-color: var(--forest, #174d3a);
 }
 .checks strong,
 .checks small {
@@ -166,12 +166,12 @@
   overflow-wrap: anywhere;
 }
 .sources a {
-  color: var(--forest, #174b38);
+  color: var(--forest, #174d3a);
   text-decoration: underline;
   text-underline-offset: 2px;
 }
 .panel :is(button, input, textarea, a):focus-visible {
-  outline: 2px solid var(--coral-dark, #b94732);
+  outline: 2px solid var(--coral-dark, #b44939);
   outline-offset: 2px;
 }
 @media (max-width: 680px) {

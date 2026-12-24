@@ -18,7 +18,7 @@
 .notice {
   padding: 10px 12px;
   border-radius: 8px;
-  background: var(--cream, #f8f4eb);
+  background: var(--cream, #f7f2e9);
   color: #8a5a00;
   font-size: 0.88rem;
   line-height: 1.55;
@@ -43,7 +43,7 @@
 }
 .metrics strong {
   font-size: 1.45rem;
-  color: var(--forest, #174b38);
+  color: var(--forest, #174d3a);
 }
 .tools,
 .actions {
@@ -79,7 +79,7 @@
   border: 1px solid var(--sage, #dce8d8);
   border-radius: 8px;
   background: white;
-  color: var(--forest, #174b38);
+  color: var(--forest, #174d3a);
   padding: 8px 12px;
   font: inherit;
   cursor: pointer;
@@ -89,7 +89,7 @@
 }
 .remove {
   color: #b91c1c !important;
-  border-color: var(--coral-dark, #b94732) !important;
+  border-color: var(--coral-dark, #b44939) !important;
 }
 .empty {
   margin: 16px 0 0;
@@ -130,7 +130,7 @@
 }
 .status {
   background: var(--sage-light, #edf3e9);
-  color: var(--forest, #174b38);
+  color: var(--forest, #174d3a);
   font-size: 0.8rem;
   padding: 6px 9px;
   border-radius: 8px;
