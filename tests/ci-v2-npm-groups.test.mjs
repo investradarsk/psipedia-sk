@@ -74,6 +74,8 @@ const addedPrintifyEntries = [
   "node --experimental-strip-types --test|tests/shop-public-security.test.mjs",
   "node --experimental-strip-types --test|tests/shop-private-photo.test.mjs",
   "node --experimental-strip-types --test|tests/shop-private-routes.test.mjs",
+  "node --experimental-strip-types --test|tests/shop-public-price-breakdown.test.mjs",
+  "node --experimental-strip-types --test|tests/shop-public-trust.test.mjs",
 ];
 
 // New focused regression included in the article UX suite and its aggregate.
