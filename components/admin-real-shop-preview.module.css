@@ -1027,6 +1027,7 @@
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   align-items: start;
+  justify-items: center;
   gap: 12px;
   width: 100%;
 }
@@ -1093,14 +1094,17 @@
   }
   .heroCollection .heroPhoto {
     display: grid;
-    grid-template-columns: 52px minmax(0, 1fr);
-    min-height: 52px;
+    grid-template-columns: 76px minmax(0, 1fr);
+    min-height: 76px;
     align-items: center;
   }
   .heroCaption {
     border: 0;
     font-size: 11px;
-    padding: 5px;
+    padding: 4px;
+  }
+  .heroCaption > span {
+    display: none;
   }
   .heroLabel {
     font-size: 10px;

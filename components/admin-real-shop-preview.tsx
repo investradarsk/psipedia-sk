@@ -1196,29 +1196,6 @@ export function AdminRealShopPreview({
                       </div>
                     </section>
                   )}
-                  <section className={real.benefits} aria-label="Čo môžete prispôsobiť">
-                    <div>
-                      <span className={real.benefitNumber}>01</span>
-                      <div>
-                        <strong>Darček s vlastným menom</strong>
-                        <small>Pre vášho psa alebo niekoho blízkeho.</small>
-                      </div>
-                    </div>
-                    <div>
-                      <span className={real.benefitNumber}>02</span>
-                      <div>
-                        <strong>Vyberte si variant</strong>
-                        <small>Farby a veľkosti podľa produktu.</small>
-                      </div>
-                    </div>
-                    <div>
-                      <span className={real.benefitNumber}>03</span>
-                      <div>
-                        <strong>Výroba na mieru</strong>
-                        <small>Personalizáciu skontrolujeme pred tlačou.</small>
-                      </div>
-                    </div>
-                  </section>
                 </>
               )}
               {(!routeBase || route.kind !== "help") && (
@@ -1377,6 +1354,31 @@ export function AdminRealShopPreview({
                       ))}
                     </div>
                   )}
+                </section>
+              )}
+              {(!routeBase || route.kind === "home") && (
+                <section className={real.benefits} aria-label="Čo môžete prispôsobiť">
+                  <div>
+                    <span className={real.benefitNumber}>01</span>
+                    <div>
+                      <strong>Darček s vlastným menom</strong>
+                      <small>Pre vášho psa alebo niekoho blízkeho.</small>
+                    </div>
+                  </div>
+                  <div>
+                    <span className={real.benefitNumber}>02</span>
+                    <div>
+                      <strong>Vyberte si variant</strong>
+                      <small>Farby a veľkosti podľa produktu.</small>
+                    </div>
+                  </div>
+                  <div>
+                    <span className={real.benefitNumber}>03</span>
+                    <div>
+                      <strong>Výroba na mieru</strong>
+                      <small>Personalizáciu skontrolujeme pred tlačou.</small>
+                    </div>
+                  </div>
                 </section>
               )}
               {(!routeBase || route.kind === "home" || route.kind === "help") && (
