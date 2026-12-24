@@ -1,5 +1,7 @@
 import Link from "next/link";
 import { createRoot } from "react-dom/client";
+import baseThemeCss from "../../../app/globals.css?raw";
+import "../../../app/premium-foundation.css";
 import { useState } from "react";
 import { AdminShopShippingSettings } from "../../../components/admin-shop-shipping-settings";
 import { AdminShopLaunchChecklist } from "../../../components/admin-shop-launch-checklist";
@@ -17,6 +19,15 @@ import publicStyles from "../../../app/obchod/obchod.module.css";
 import { AdminRealShopPreview } from "../../../components/admin-real-shop-preview";
 import type { ShopPreviewProduct } from "../../../lib/shop-supplier-preview";
 import type { ShopShippingSettings } from "../../../lib/private-shop-shipping";
+// The isolated fixture must resolve the same base palette and fonts as the live
+// site. Only the canonical root declaration is copied; production data and
+// global page layout are not loaded into this isolated storefront test.
+const baseTokens = baseThemeCss.match(/:root\s*\{[^}]*\}/)?.[0];
+if (!baseTokens) throw new Error("Missing canonical Psipedia theme tokens");
+const themeStyle = document.createElement("style");
+themeStyle.textContent = baseTokens;
+document.head.prepend(themeStyle);
+
 const settings: ShopShippingSettings = {
   revision: 1,
   methods: [
