@@ -4,7 +4,7 @@ import {
   type ShopShippingSettings,
 } from "@/lib/private-shop-shipping";
 import { readShopShippingSettings } from "@/lib/shop-shipping-settings-store";
-import { readPrivateSupplierProducts } from "@/lib/private-supplier-products";
+import { readSupplierShopCatalogue } from "@/lib/private-supplier-products";
 import { applyShopCatalog, sortedShopCategories } from "@/lib/shop-catalog-settings";
 import { readShopCatalogSettingsReadOnly } from "@/lib/shop-catalog-store";
 import { isPublicShopCatalogAvailable } from "@/lib/shop-public-errors";
@@ -43,7 +43,7 @@ export async function readPublicShopCatalog(): Promise<PublicShopCatalog> {
   if (!isPublicShopGateOpen()) return { state: "closed" };
   try {
     const settings = await readShopCatalogSettingsReadOnly();
-    const { products, catalogue, printful } = await readPrivateSupplierProducts();
+    const { products, catalogue, printful } = await readSupplierShopCatalogue();
     const available = isPublicShopCatalogAvailable([
       catalogue.status,
       printful.templates.status,
@@ -72,7 +72,7 @@ export async function readPublicShopProduct(
   if (!isPublicShopGateOpen()) return null;
   try {
     const settings = await readShopCatalogSettingsReadOnly();
-    const { products } = await readPrivateSupplierProducts();
+    const { products } = await readSupplierShopCatalogue();
     return findPublicShopProduct(applyShopCatalog(settings, products), slug) ?? undefined;
   } catch {
     return undefined;

@@ -113,7 +113,10 @@ test("ECB reference read is authenticated Admin-only and only confirmed USD gets
   const page=readFileSync("app/admin/eshop/page.tsx","utf8");
   assert.ok(page.indexOf('await requireAdminPageUser("/admin/eshop")')<page.indexOf("await readPrivateSupplierProducts"));
   const helper=readFileSync("lib/private-supplier-products.ts","utf8");
-  assert.match(helper,/catalogue.status === "connected" && catalogue.currency === "USD" \? await readEcbUsdRate\(\) : null/);
+  assert.match(helper,/catalogue.status === "connected" && catalogue.currency === "USD"\s*\? await readEcbUsdRate\(\)\s*:\s*null/);
+  const publicServer=readFileSync("lib/shop-public-server.ts","utf8");
+  assert.match(publicServer,/readSupplierShopCatalogue/);
+  assert.doesNotMatch(publicServer,/readPrivateSupplierProducts|readEcbUsdRate/);
   const component=readFileSync("components/admin-printify-catalog.tsx","utf8");
   assert.match(component,/Nie je to fakturovaná suma ani konečná cena objednávky/);
 });
