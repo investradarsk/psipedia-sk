@@ -748,8 +748,8 @@ try {
       await page.getByRole("heading", { name: "Obchod Psipedia.sk" }).waitFor();
       const hero = page.getByRole("region", { name: "Obchod Psipedia.sk" });
       await hero.getByText("Predaj zatiaľ nie je spustený.", { exact: false }).waitFor();
-      const heroProduct = hero.getByRole("link", { name: "Testovacie tričko", exact: true });
-      assert.match(await heroProduct.getAttribute("href"), /\/obchod\/printify-/);
+      const heroProduct = hero.getByRole("link", { name: "Testovací hrnček", exact: true });
+      assert.equal(await heroProduct.getAttribute("href"), `/obchod/printify-${"b".repeat(24)}`);
       await heroProduct.locator("img").evaluate((image) => image.decode());
       assert.ok(await heroProduct.locator("img").evaluate((image) => image.naturalWidth > 0));
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth <= 1));
