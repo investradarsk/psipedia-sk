@@ -131,7 +131,7 @@ test("real storefront uses verified supplier photos, not synthetic product fixtu
  assert.equal(buildSupplierShopPreview(live,"INVALID")[0].priceCents,null);
  const invalid=JSON.stringify({printify:[{id:product.id,image:"https://evil.example/x",priceCents:-12}],printful:[{id:"123",title:"Bogus",image:"https://evil.example/x"}]});
  const safe=buildSupplierShopPreview(live,invalid);assert.equal(safe.length,1);assert.equal(safe[0].image,null);assert.equal(safe[0].priceCents,null);
- const page=readFileSync("app/admin/eshop/page.tsx","utf8");assert.match(page,/<AdminShopCatalogWorkspace products=\{products\}/);assert.doesNotMatch(page,/<ShopStorefrontPreview/);
+ const page=readFileSync("app/admin/eshop/page.tsx","utf8");assert.match(page,/<AdminShopCatalogWorkspace\s+products=\{products\}/);assert.doesNotMatch(page,/<ShopStorefrontPreview/);
  const source=readFileSync("components/admin-real-shop-preview.tsx","utf8");assert.doesNotMatch(source,/Mockup|BEER_PRINT_PREVIEW|fetch\(/);assert.match(source,/Testovací košík/);
 });
 

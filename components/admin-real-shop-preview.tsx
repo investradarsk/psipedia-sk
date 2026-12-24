@@ -1148,10 +1148,7 @@ export function AdminRealShopPreview({
                         <br />
                         <span>Psipedia</span>
                       </h1>
-                      <p>
-                        Oblečenie a doplnky pre všetkých, ktorí milujú psy. S vlastným menom a
-                        motívom.
-                      </p>
+                      <p>Tričká, hrnčeky a doplnky s vlastným menom či motívom.</p>
                       <a
                         className={styles.primaryLight}
                         href={hrefFor({ kind: "catalog" }) || "#produkty"}

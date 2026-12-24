@@ -738,6 +738,30 @@ try {
         return image.naturalWidth > 0;
       });
       assert.equal(heroImageLoaded, true, "existing Psipedia editorial photograph loads");
+      const art = await collection.locator('div[aria-hidden="true"]').evaluate((node) => {
+        const rect = node.getBoundingClientRect();
+        const hero = node.parentElement.getBoundingClientRect();
+        return {
+          radius: getComputedStyle(node).borderRadius,
+          ratio: rect.width / hero.width,
+          height: hero.height,
+        };
+      });
+      assert.equal(art.radius, "0px", "no oval cutout");
+      if (width <= 680) {
+        assert.ok(art.ratio >= 0.98 && art.height <= 260, JSON.stringify(art));
+        const links = page.getByRole("navigation", { name: "Hlavná navigácia obchodu" });
+        assert.ok(
+          await links.evaluate((nav) => {
+            const box = nav.getBoundingClientRect();
+            return Array.from(nav.querySelectorAll("a,button")).every((link) => {
+              const rect = link.getBoundingClientRect();
+              return rect.left >= box.left && rect.right <= box.right + 1;
+            });
+          }),
+          "all category links fit on mobile, no clipped items",
+        );
+      }
       for (const [label, expected] of [
         ["Testovacie tričko", "/admin/eshop/produkt/printify/test-shirt"],
         ["Testovací hrnček", "/admin/eshop/produkt/printify/test-mug"],

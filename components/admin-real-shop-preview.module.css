@@ -1155,13 +1155,19 @@
 
 /* Existing Psipedia editorial image, not a supplier mockup or a printable design. */
 .editorialHeroPhoto {
-  position: relative;
+  position: absolute;
+  inset: 0 0 0 32%;
   overflow: hidden;
   min-width: 0;
-  min-height: 100%;
-  border-radius: 50% 50% 46% 54% / 56% 50% 50% 44%;
-  background: var(--sage) url("/images/hero-labrador.webp") 79% 43% / cover no-repeat;
-  border-left: 2px solid var(--gold);
+  background:
+    linear-gradient(
+      90deg,
+      var(--forest-dark) 0%,
+      color-mix(in srgb, var(--forest-dark) 78%, transparent) 17%,
+      transparent 50%
+    ),
+    url("/images/hero-labrador.webp") right center / cover no-repeat;
+  pointer-events: none;
 }
 .categoryNav {
   background: var(--forest);
@@ -1223,8 +1229,35 @@
 }
 @media (max-width: 680px) {
   .editorialHeroPhoto {
-    background-position: 76% 44%;
-    border-radius: 50% 50% 46% 54% / 56% 50% 50% 44%;
+    inset: 0;
+    background:
+      linear-gradient(
+        90deg,
+        var(--forest-dark) 0%,
+        color-mix(in srgb, var(--forest-dark) 90%, transparent) 36%,
+        color-mix(in srgb, var(--forest-dark) 25%, transparent) 65%,
+        transparent 82%
+      ),
+      url("/images/hero-labrador.webp") 70% center / cover no-repeat;
+  }
+  .categoryNav .categoryNavInner {
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 2px;
+    padding: 4px 6px;
+    overflow: visible;
+  }
+  .categoryNav .categoryNavInner a,
+  .categoryNav .categoryNavInner button {
+    flex: 0 1 auto;
+    font-size: 12px;
+    padding: 7px 8px;
+    min-height: 36px;
+    border-radius: 8px;
+  }
+  .categoryNav .categoryNavInner a[aria-current="page"],
+  .categoryNav .categoryNavInner button[aria-current="page"] {
+    color: #fff !important;
   }
   .categorySection {
     margin-bottom: 14px;
