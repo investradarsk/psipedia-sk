@@ -27,7 +27,7 @@ function parsePrice(s:string) {
   if(!/^\d{1,5}(?:\.\d{1,2})?$/.test(clean))throw Error("Zadaj cenu v EUR s najviac dvomi desatinnými miestami.");
   return Math.round(Number(clean)*100);
 }
-export function AdminShopCatalogWorkspace({products,supplierTools}:{products:ShopPreviewProduct[];supplierTools?:ReactNode}) {
+export function AdminShopCatalogWorkspace({products,supplierNavigation,supplierTools}:{products:ShopPreviewProduct[];supplierNavigation?:ReactNode;supplierTools?:ReactNode}) {
   const [settings,setSettings]=useState<ShopCatalogSettings|null>(null);
   const queryClient=useQueryClient();
   const shippingQuery=useQuery({queryKey:shippingKey,queryFn:({signal})=>loadCustomerShipping(signal),retry:false,staleTime:20_000,refetchOnWindowFocus:false,refetchOnReconnect:false});
@@ -131,5 +131,5 @@ export function AdminShopCatalogWorkspace({products,supplierTools}:{products:Sho
     <div id="eshop-pravna-priprava" style={{scrollMarginTop:16}}><AdminShopLaunchChecklist/></div>
     {supplierTools}
   </>;
-  return <AdminRealShopPreview routeBase="/admin/eshop" persistTestRecords products={applyShopCatalog(settings,products)} categoryList={categories} shippingSettings={usableShipping} adminTools={adminTools}/>;
+  return <AdminRealShopPreview routeBase="/admin/eshop" persistTestRecords products={applyShopCatalog(settings,products)} categoryList={categories} shippingSettings={usableShipping} adminNavigation={supplierNavigation} adminTools={adminTools}/>;
 }

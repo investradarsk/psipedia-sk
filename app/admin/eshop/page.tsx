@@ -25,30 +25,32 @@ export default async function AdminShopPage() {
   const shipping = await readShopShippingSettings().catch(() => initialShopShippingSettings());
   const templateStatus = printful.templates.status;
   const storeStatus = printful.store.status;
+  const supplierNavigation = (
+    <nav className={styles.nav} aria-label="Obsah správy e-shopu">
+      <h2>Obsah správy e-shopu</h2>
+      <p className={styles.navDescription}>
+        Panely sú zoskupené podľa témy. Vyberte položku, panel sa rovno otvorí.
+      </p>
+      <div className={styles.navGroups}>
+        {SHOP_ADMIN_PANEL_GROUPS.map((group) => (
+          <section key={group.title} className={styles.navGroup}>
+            <h3>{group.title}</h3>
+            <ul>
+              {group.panels.map((panel) => (
+                <li key={panel.id}>
+                  <a href={`#${panel.id}`} title={panel.description}>
+                    {panel.label}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </section>
+        ))}
+      </div>
+    </nav>
+  );
   const supplierTools = (
     <>
-      <nav className={styles.nav} aria-label="Obsah správy e-shopu">
-        <h2>Obsah správy e-shopu</h2>
-        <p className={styles.navDescription}>
-          Panely sú zoskupené podľa témy. Odkaz vás presunie na panel, ktorý si potom rozbalíte.
-        </p>
-        <div className={styles.navGroups}>
-          {SHOP_ADMIN_PANEL_GROUPS.map((group) => (
-            <section key={group.title} className={styles.navGroup}>
-              <h3>{group.title}</h3>
-              <ul>
-                {group.panels.map((panel) => (
-                  <li key={panel.id}>
-                    <a href={`#${panel.id}`} title={panel.description}>
-                      {panel.label}
-                    </a>
-                  </li>
-                ))}
-              </ul>
-            </section>
-          ))}
-        </div>
-      </nav>
       <details id="eshop-pripravenost" className={styles.details} open>
         <summary className={styles.summary}>Pripravenosť spustenia (prehľad)</summary>
         <AdminShopLaunchReadiness
@@ -127,5 +129,11 @@ export default async function AdminShopPage() {
       </details>
     </>
   );
-  return <AdminShopCatalogWorkspace products={products} supplierTools={supplierTools} />;
+  return (
+    <AdminShopCatalogWorkspace
+      products={products}
+      supplierNavigation={supplierNavigation}
+      supplierTools={supplierTools}
+    />
+  );
 }
