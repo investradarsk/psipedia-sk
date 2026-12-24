@@ -564,6 +564,83 @@ try {
       await page.close();
     }
   }
+  for (const width of [320, 390, 1440]) {
+    const page = await browser.newPage({ viewport: { width, height: 900 } });
+    try {
+      const mutations = [];
+      page.on("request", (r) => {
+        if (r.method() !== "GET") mutations.push(r.url());
+      });
+      await page.goto(
+        "http://127.0.0.1:5197/tests/fixtures/private-shop-ui/index.html?photo#produkt=Printify%3Atest-mug",
+      );
+      const section = page.getByRole("region", { name: "Personalizácia vlastnou fotografiou" });
+      await section.waitFor();
+      const upload = section.getByLabel("Nahrať fotku psa");
+      await upload.setInputFiles({
+        name: "invalid.svg",
+        mimeType: "image/svg+xml",
+        buffer: Buffer.from("<svg/>"),
+      });
+      await section.getByRole("alert").waitFor();
+      const image = await page.evaluate(() => {
+        const c = document.createElement("canvas");
+        c.width = 1000;
+        c.height = 800;
+        const ctx = c.getContext("2d");
+        ctx.fillStyle = "#a4bd9e";
+        ctx.fillRect(0, 0, 1000, 800);
+        ctx.fillStyle = "#422c21";
+        ctx.fillRect(250, 160, 230, 380);
+        ctx.fillStyle = "#d2a970";
+        ctx.fillRect(480, 200, 230, 340);
+        return c.toDataURL("image/png").split(",")[1];
+      });
+      await upload.setInputFiles({
+        name: "test-photo.png",
+        mimeType: "image/png",
+        buffer: Buffer.from(image, "base64"),
+      });
+      const canvas = section.getByRole("img", { name: "Živý náhľad fotografie a mena" });
+      await canvas.waitFor();
+      await page.getByLabel("Meno psa", { exact: true }).fill("Neo");
+      const before = await canvas.evaluate((c) => c.toDataURL());
+      await section.getByLabel("Priblíženie").fill("2");
+      await page.waitForFunction(
+        (old) =>
+          document.querySelector('[aria-label="Živý náhľad fotografie a mena"]').toDataURL() !==
+          old,
+        before,
+      );
+      assert.equal(
+        await page
+          .getByRole("button", { name: "Objednávka s fotkou zatiaľ nedostupná" })
+          .isDisabled(),
+        true,
+      );
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth <= 1));
+      if (width !== 320)
+        await page.screenshot({
+          path: resolve(evidence, `customer-photo-${width}.png`),
+          fullPage: true,
+        });
+      await section.getByRole("button", { name: "Odstrániť fotku" }).click();
+      assert.equal(await canvas.count(), 0);
+      await upload.setInputFiles({
+        name: "test-photo.png",
+        mimeType: "image/png",
+        buffer: Buffer.from(image, "base64"),
+      });
+      await canvas.waitFor();
+      await page.reload();
+      await section.waitFor();
+      assert.equal(await canvas.count(), 0);
+      assert.equal(mutations.length, 0);
+      console.log("PASS customer photo preview, crop, privacy and disabled checkout", width);
+    } finally {
+      await page.close();
+    }
+  }
 } finally {
   if (browser) await browser.close();
   await server.close();

@@ -28,6 +28,7 @@ import {
   ShopPersonalizationProof,
   type ProofTemplates,
 } from "./admin-shop-personalization-proof";
+import { ShopCustomerPhotoProof } from "./admin-shop-customer-photo-proof";
 import { ORIGINAL_PROOF_PREVIEWS } from "@/lib/shop-private-proof-originals";
 import { proofKey } from "@/lib/shop-private-personalization";
 import { AdminShopDemoAccount } from "./admin-shop-demo-account";
@@ -223,6 +224,7 @@ export function AdminRealShopPreview({
   const photoMatches = selected && isVariantPhoto(selected, variant, activePhoto);
   const canAdd = !!(
     selected?.priceCents &&
+    !selected.photoPersonalization &&
     selectedVariant &&
     selectedVariant.available !== false &&
     dog.trim() &&
@@ -763,11 +765,19 @@ export function AdminRealShopPreview({
                         onChange={(e) => setDog(e.target.value)}
                       />
                     </label>
-                    <ShopPersonalizationProof
-                      template={proofTemplates[proofKey(selected.supplier, selected.id)]}
-                      owner={owner}
-                      dog={dog}
-                    />
+                    {selected.photoPersonalization ? (
+                      <ShopCustomerPhotoProof
+                        key={proofKey(selected.supplier, selected.id)}
+                        dog={dog}
+                        owner={owner}
+                      />
+                    ) : (
+                      <ShopPersonalizationProof
+                        template={proofTemplates[proofKey(selected.supplier, selected.id)]}
+                        owner={owner}
+                        dog={dog}
+                      />
+                    )}
                   </div>
                   <label>
                     Počet kusov
@@ -799,7 +809,9 @@ export function AdminRealShopPreview({
                         : "Cenu pripravujeme"}
                     </strong>
                     <button type="submit" className={styles.primary} disabled={!canAdd}>
-                      Do testovacieho košíka
+                      {selected.photoPersonalization
+                        ? "Objednávka s fotkou zatiaľ nedostupná"
+                        : "Do testovacieho košíka"}
                     </button>
                   </div>
                 </form>
