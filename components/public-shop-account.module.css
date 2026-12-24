@@ -215,3 +215,21 @@
     font-size: 0.85rem;
   }
 }
+
+.empty {
+  padding: 20px;
+  border: 1px dashed var(--line);
+  border-radius: 16px;
+  background: var(--sage-light);
+  color: var(--muted);
+  text-align: center;
+}
+.empty a {
+  color: var(--forest);
+  font-weight: 600;
+}
+@media (max-width: 640px) {
+  .empty {
+    padding: 20px 16px;
+  }
+}

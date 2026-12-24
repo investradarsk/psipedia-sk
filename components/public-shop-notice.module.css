@@ -3,8 +3,9 @@
   margin: 24px 0;
   padding: 20px;
   border: 1px solid var(--line);
-  border-radius: 12px;
-  background: var(--sage-light);
+  border-radius: 16px;
+  background: var(--paper);
+  box-shadow: 0 8px 24px rgb(23 53 43 / 0.08);
   color: var(--ink);
 }
 .notice h2 {
@@ -32,4 +33,21 @@
 .action:focus-visible {
   outline: 3px solid var(--forest);
   outline-offset: 2px;
+}
+
+@media (max-width: 640px) {
+  .notice {
+    margin: 16px 0 96px;
+    padding: 20px 16px;
+    text-align: center;
+  }
+  .notice h2 {
+    font-family: "Psipedia Newsreader", Georgia, serif;
+    color: var(--forest);
+  }
+  .action {
+    width: 100%;
+    justify-content: center;
+    border-radius: 999px;
+  }
 }

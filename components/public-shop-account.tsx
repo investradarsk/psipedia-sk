@@ -146,7 +146,7 @@ export function PublicShopAccount({ products }: { products: PublicShopProduct[] 
 
       <section id="konto-objednavky" aria-labelledby="konto-objednavky-nadpis">
         <h2 id="konto-objednavky-nadpis">Moje objednávky</h2>
-        <p>
+        <p className={styles.empty} role="status">
           Zatiaľ tu nie sú žiadne objednávky. História objednávok sa zobrazí po spustení predaja a
           vytvorení konta.
         </p>
@@ -155,9 +155,11 @@ export function PublicShopAccount({ products }: { products: PublicShopProduct[] 
       <section id="konto-oblubene" aria-labelledby="konto-oblubene-nadpis">
         <h2 id="konto-oblubene-nadpis">Obľúbené produkty</h2>
         {!ready ? (
-          <p>Načítavam obľúbené produkty…</p>
+          <p className={styles.empty} role="status" aria-busy="true">
+            Načítavam obľúbené produkty…
+          </p>
         ) : favoriteProducts.length === 0 ? (
-          <p>
+          <p className={styles.empty} role="status">
             Zatiaľ nemáte uložené žiadne obľúbené produkty. V <Link href="/obchod">obchode</Link>{" "}
             ťuknite na srdiečko pri produkte a objaví sa tu.
           </p>

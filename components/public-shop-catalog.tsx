@@ -166,7 +166,7 @@ export function PublicShopCatalog({ products }: { products: PublicShopProduct[] 
         ) : null}
       </p>
       {visible.length === 0 ? (
-        <div role="status">
+        <div role="status" className={styles.empty}>
           <p>Pre zadané kritériá sme nič nenašli. Skúste iný výraz alebo zrušte filter.</p>
           {suggestions.length > 0 ? (
             <>

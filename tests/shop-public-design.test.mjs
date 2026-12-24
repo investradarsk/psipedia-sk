@@ -363,3 +363,24 @@ test("konto a informačné stránky: schválený mobilný dizajn", () => {
     /@media \(max-width: 640px\) \{[\s\S]*\.footer \{[^}]*margin-bottom: 76px/,
   );
 });
+
+test("shop empty and loading states use the approved mobile design", () => {
+  const loading = read("app/obchod/loading.tsx");
+  assert.match(loading, /aria-busy="true"/);
+  assert.match(loading, /role="status"/);
+  const loadingCss = read("app/obchod/loading.module.css");
+  assert.match(loadingCss, /var\(--cream\)/);
+  assert.match(loadingCss, /grid-template-columns: repeat\(2, minmax\(0, 1fr\)\)/);
+  assert.match(loadingCss, /prefers-reduced-motion/);
+  for (const path of [
+    "components/public-shop-notice.module.css",
+    "components/public-shop-catalog.module.css",
+    "components/public-shop-account.module.css",
+  ]) {
+    const css = read(path);
+    assert.match(css, /border-radius: 16px/, `${path} empty state radius`);
+    assert.match(css, /@media \(max-width: 640px\)/, `${path} mobile empty state`);
+  }
+  assert.match(read("components/public-shop-account.tsx"), /styles\.empty/);
+  assert.match(read("components/public-shop-catalog.tsx"), /styles\.empty/);
+});
