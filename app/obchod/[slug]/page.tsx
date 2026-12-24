@@ -5,6 +5,7 @@ import { formatPreviewPrice } from "@/lib/shop-preview-catalog";
 import { AddToPublicCart, PublicCartLink } from "@/components/public-shop-cart";
 import { PublicFavoriteButton } from "@/components/public-shop-favorites";
 import { PublicShopFooter } from "@/components/public-shop-footer";
+import { PublicShopIcon } from "@/components/public-shop-icons";
 import { PublicShopReviews } from "@/components/public-shop-reviews";
 import { ProductRelatedContent } from "@/components/public-shop-content-block";
 import { PublicShopSizeGuide } from "@/components/public-shop-size-guide";
@@ -115,7 +116,10 @@ export default async function PublicShopProductPage({
       </div>
       <p className={styles.stickyBar}>
         <span className={styles.stickyPrice}>{formatPreviewPrice(product.priceCents)}</span>
-        <a href="#pridat-do-kosika">Pridať do košíka</a>
+        <a href="#pridat-do-kosika">
+          <PublicShopIcon name="cart" />
+          Pridať do košíka
+        </a>
       </p>
       <PublicShopSizeGuide
         title={product.title}

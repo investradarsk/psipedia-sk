@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useState, useSyncExternalStore } from "react";
 import { usePublicFavorites } from "@/components/public-shop-favorites";
+import { PublicShopIcon } from "@/components/public-shop-icons";
 import {
   emptyPublicAddressDraft,
   favoritePublicProducts,
@@ -146,10 +147,15 @@ export function PublicShopAccount({ products }: { products: PublicShopProduct[] 
 
       <section id="konto-objednavky" aria-labelledby="konto-objednavky-nadpis">
         <h2 id="konto-objednavky-nadpis">Moje objednávky</h2>
-        <p>
-          Zatiaľ tu nie sú žiadne objednávky. História objednávok sa zobrazí po spustení predaja a
-          vytvorení konta.
-        </p>
+        <div className={styles.emptyState}>
+          <span className={styles.emptyIcon}>
+            <PublicShopIcon name="package" />
+          </span>
+          <p>
+            Zatiaľ tu nie sú žiadne objednávky. História objednávok sa zobrazí po spustení predaja a
+            vytvorení konta.
+          </p>
+        </div>
       </section>
 
       <section id="konto-oblubene" aria-labelledby="konto-oblubene-nadpis">
@@ -157,10 +163,18 @@ export function PublicShopAccount({ products }: { products: PublicShopProduct[] 
         {!ready ? (
           <p>Načítavam obľúbené produkty…</p>
         ) : favoriteProducts.length === 0 ? (
-          <p>
-            Zatiaľ nemáte uložené žiadne obľúbené produkty. V <Link href="/obchod">obchode</Link>{" "}
-            ťuknite na srdiečko pri produkte a objaví sa tu.
-          </p>
+          <div className={styles.emptyState}>
+            <span className={styles.emptyIcon}>
+              <PublicShopIcon name="heart" />
+            </span>
+            <p>
+              Zatiaľ nemáte uložené žiadne obľúbené produkty. V obchode ťuknite na srdiečko pri
+              produkte a objaví sa tu.
+            </p>
+            <Link className={styles.emptyAction} href="/obchod">
+              Prezrieť produkty
+            </Link>
+          </div>
         ) : (
           <ul className={styles.favorites}>
             {favoriteProducts.map((product) => (

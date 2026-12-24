@@ -696,6 +696,10 @@
       "coverage": "needs-preview"
     },
     {
+      "path": "components/public-shop-icons.tsx",
+      "coverage": "needs-preview"
+    },
+    {
       "path": "components/public-shop-info-page.tsx",
       "coverage": "page-composite"
     },

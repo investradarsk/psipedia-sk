@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useSyncExternalStore } from "react";
+import { PublicShopIcon } from "@/components/public-shop-icons";
 import { parseStoredPublicFavorites, togglePublicFavorite } from "@/lib/shop-public-account";
 import styles from "./public-shop-favorites.module.css";
 
@@ -67,7 +68,9 @@ export function PublicFavoriteButton({ slug, title }: { slug: string; title: str
       aria-label={active ? `Odstrániť ${title} z obľúbených` : `Uložiť ${title} do obľúbených`}
       onClick={() => toggle(slug)}
     >
-      <span aria-hidden="true">{active ? "♥" : "♡"}</span>{" "}
+      <span key={active ? "on" : "off"} className={styles.heartIcon} aria-hidden="true">
+        <PublicShopIcon name="heart" filled={active} />
+      </span>{" "}
       {active ? "V obľúbených" : "Uložiť do obľúbených"}
     </button>
   );

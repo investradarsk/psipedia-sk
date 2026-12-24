@@ -1,5 +1,6 @@
 "use client";
 
+import { PublicShopIcon } from "@/components/public-shop-icons";
 import { PublicShopNotice } from "@/components/public-shop-notice";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
@@ -90,7 +91,9 @@ export function PublicCartLink() {
   const { count } = publicCartTotals(items);
   return (
     <Link href="/obchod/kosik" className={styles.cartLink}>
-      Košík{ready && count > 0 ? ` (${count})` : ""}
+      <PublicShopIcon name="cart" />
+      <span>Košík</span>
+      {ready && count > 0 ? <span className={styles.cartCount}>{count}</span> : null}
     </Link>
   );
 }
@@ -100,11 +103,11 @@ export function AddToPublicCart({ product }: { product: PublicShopProduct }) {
   const [variant, setVariant] = useState(product.variants[0] ?? "");
   const [quantity, setQuantity] = useState(1);
   const [personalization, setPersonalization] = useState("");
-  const [added, setAdded] = useState(false);
+  const [addedCount, setAddedCount] = useState(0);
 
   const add = () => {
     update(addPublicCartItem(items, product, { variant, quantity, personalization }));
-    setAdded(true);
+    setAddedCount((count) => count + 1);
   };
 
   return (
@@ -158,12 +161,18 @@ export function AddToPublicCart({ product }: { product: PublicShopProduct }) {
           "Meno sa vytlačí presne tak, ako ho napíšete."
         )}
       </p>
-      <button type="button" onClick={add} disabled={!variant}>
-        Pridať do košíka
+      <button
+        type="button"
+        onClick={add}
+        disabled={!variant}
+        className={addedCount > 0 ? styles.addButtonAdded : undefined}
+      >
+        <PublicShopIcon name="cart" />
+        {addedCount > 0 ? "✓ Pridané — pridať ďalší" : "Pridať do košíka"}
       </button>
-      {added && (
-        <p role="status">
-          Pridané. <Link href="/obchod/kosik">Pozrieť košík</Link>
+      {addedCount > 0 && (
+        <p key={addedCount} role="status" className={styles.addedFeedback}>
+          Pridané do košíka. <Link href="/obchod/kosik">Pozrieť košík</Link>
         </p>
       )}
     </div>

@@ -15,51 +15,8 @@ import {
   type PublicShopSort,
 } from "@/lib/shop-public-filter";
 import { PublicFavoriteButton } from "@/components/public-shop-favorites";
-import { PublicCartLink } from "@/components/public-shop-cart";
+import { PublicShopIcon } from "@/components/public-shop-icons";
 import styles from "./public-shop-catalog.module.css";
-import pageStyles from "@/app/obchod/obchod.module.css";
-
-/** Shared by the gated route and its isolated browser fixture. */
-export function PublicShopHero({ featured }: { featured?: PublicShopProduct }) {
-  return (
-    <section className={pageStyles.hero} aria-labelledby="shop-intro">
-      <div className={pageStyles.heroCopy}>
-        <p className={pageStyles.heroEyebrow}>Psipedia.sk · Darčeky na mieru</p>
-        <h1 id="shop-intro">Obchod Psipedia.sk</h1>
-        <p className={pageStyles.heroText}>
-          Produkty pre ľudí, ktorí žijú psami. Vyrábané na objednávku.
-        </p>
-        <p className={pageStyles.heroNotice}>
-          Predaj zatiaľ nie je spustený. Katalóg si môžete prezrieť, objednať ešte nie.
-        </p>
-        <ul className={pageStyles.heroBadges}>
-          <li>Výroba na objednávku</li>
-          <li>Printify a Printful</li>
-        </ul>
-        <div className={pageStyles.heroActions}>
-          <PublicCartLink />
-          <Link href="/obchod/konto">Moje konto</Link>
-        </div>
-      </div>
-      {featured && (
-        <Link className={pageStyles.heroProduct} href={`/obchod/${featured.slug}`}>
-          {/* eslint-disable-next-line @next/next/no-img-element -- Verified supplier photo. */}
-          <img
-            src={featured.image}
-            alt=""
-            width={480}
-            height={480}
-            loading="eager"
-            decoding="async"
-            fetchPriority="high"
-            referrerPolicy="no-referrer"
-          />
-          <span>{featured.title}</span>
-        </Link>
-      )}
-    </section>
-  );
-}
 
 /** Product title/category with the searched words highlighted. */
 function HighlightedText({ text, query }: { text: string; query: string }) {
@@ -160,7 +117,11 @@ export function PublicShopCatalog({ products }: { products: PublicShopProduct[] 
         ) : null}
       </p>
       {visible.length === 0 ? (
-        <div role="status">
+        <div role="status" className={styles.emptyState}>
+          <span className={styles.emptyIcon}>
+            <PublicShopIcon name="search" />
+          </span>
+          <h2>Nič sme nenašli</h2>
           <p>Pre zadané kritériá sme nič nenašli. Skúste iný výraz alebo zrušte filter.</p>
           {suggestions.length > 0 ? (
             <>

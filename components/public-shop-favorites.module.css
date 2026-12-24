@@ -24,3 +24,64 @@
   outline: 3px solid var(--forest, #174b38);
   outline-offset: 2px;
 }
+
+.heart {
+  transition:
+    background-color 0.18s ease,
+    border-color 0.18s ease,
+    color 0.18s ease,
+    transform 0.18s ease;
+}
+.heart:hover {
+  border-color: var(--coral-dark, #b94732);
+  color: var(--coral-dark, #b94732);
+  transform: translateY(-1px);
+}
+.heart:active {
+  transform: scale(0.97);
+}
+.heart[aria-pressed="true"] {
+  border-color: var(--coral-dark, #b94732);
+  background: var(--sage-light, #edf3e9);
+  color: var(--coral-dark, #b94732);
+}
+.heartIcon {
+  display: inline-block;
+}
+.heart[aria-pressed="true"] .heartIcon {
+  animation: heartPop 0.35s ease;
+}
+@keyframes heartPop {
+  0% {
+    transform: scale(0.6);
+  }
+  55% {
+    transform: scale(1.35);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .heart {
+    transition: none;
+  }
+  .heart:hover,
+  .heart:active {
+    transform: none;
+  }
+  .heart[aria-pressed="true"] .heartIcon {
+    animation: none;
+  }
+}
+
+.heart {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+.heartIcon {
+  display: inline-flex;
+  line-height: 0;
+}

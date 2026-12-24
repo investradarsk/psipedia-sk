@@ -33,3 +33,65 @@
   outline: 3px solid var(--forest, #174b38);
   outline-offset: 2px;
 }
+
+/* Ikony a prázdne stavy */
+.notice {
+  display: grid;
+  justify-items: center;
+  margin-inline: auto;
+  padding: 32px 24px;
+  border-radius: 16px;
+  background: var(--paper, #fffdf8);
+  box-shadow: var(--shadow-sm, 0 8px 28px rgba(23, 53, 43, 0.08));
+  text-align: center;
+}
+.iconBadge {
+  display: grid;
+  place-items: center;
+  width: 72px;
+  height: 72px;
+  margin-bottom: 16px;
+  border-radius: 999px;
+  background: var(--sage-light, #edf3e9);
+  color: var(--forest, #174b38);
+}
+.icon {
+  width: 2.25rem;
+  height: 2.25rem;
+}
+.notice p {
+  max-width: 42ch;
+}
+.action {
+  gap: 8px;
+  transition:
+    background-color 0.18s ease,
+    transform 0.18s ease,
+    box-shadow 0.18s ease;
+}
+.action:hover {
+  background: var(--forest-dark, #0f392a);
+  transform: translateY(-1px);
+  box-shadow: var(--shadow-sm, 0 8px 28px rgba(23, 53, 43, 0.08));
+}
+.action:active {
+  transform: scale(0.98);
+}
+@media (max-width: 640px) {
+  .notice {
+    padding: 24px 16px;
+  }
+  .action {
+    width: 100%;
+    justify-content: center;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .action {
+    transition: none;
+  }
+  .action:hover,
+  .action:active {
+    transform: none;
+  }
+}
