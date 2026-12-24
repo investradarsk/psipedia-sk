@@ -756,6 +756,13 @@ try {
       if (width === 390) {
         assert.ok(await hero.evaluate((element) => element.getBoundingClientRect().height <= 460));
       }
+      const cardPhoto = page.getByRole("link", { name: /Testovacie tričko/ }).locator("img");
+      assert.ok(
+        await cardPhoto.evaluate((image) => {
+          const { width, height } = image.getBoundingClientRect();
+          return width > 0 && Math.abs(width - height) < 2;
+        }),
+      );
       if (width !== 320)
         await page.screenshot({
           path: resolve(evidence, `gated-public-catalog-${width}.png`),

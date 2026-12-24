@@ -63,4 +63,10 @@ test("gallery photos keep a stable square box in CSS", () => {
   const css = read("app/obchod/obchod.module.css");
   assert.match(css, /\.gallery img \{[^}]*aspect-ratio: 1;/);
   assert.match(css, /\.gallery img \{[^}]*height: auto;/);
+  for (const file of [
+    "app/obchod/obchod.module.css",
+    "components/public-shop-catalog.module.css",
+  ]) {
+    assert.match(read(file), /\.card img \{[^}]*height: auto;/, file);
+  }
 });
