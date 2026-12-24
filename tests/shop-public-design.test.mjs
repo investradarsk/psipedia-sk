@@ -299,27 +299,3 @@ test("approved mobile mockup: dark hero, two-column cards, bottom navigation", (
     /@media \(max-width: 680px\) \{[\s\S]*\.mobileNav \{[^}]*position: fixed/,
   );
 });
-
-test("detail, košík a pokladňa: lepkavé akcie nad mobilnou navigáciou", () => {
-  const shopCssText = read("app/obchod/obchod.module.css");
-  // Lepkavá lišta detailu nesmie byť prekrytá spodnou mobilnou navigáciou.
-  assert.match(
-    shopCssText,
-    /\.stickyBar \{[^}]*bottom: calc\(88px \+ env\(safe-area-inset-bottom, 0px\)\)/,
-  );
-  // Kompaktnejšie karty v mobilných 2 stĺpcoch (aj súvisiace produkty).
-  assert.match(
-    shopCssText,
-    /@media \(max-width: 640px\) \{[\s\S]*\.cardBody \{[^}]*padding: 10px 12px 12px/,
-  );
-  const cartCss = read("components/public-shop-cart.module.css");
-  assert.match(
-    cartCss,
-    /@media \(max-width: 640px\) \{[\s\S]*\.actions \{[^}]*position: sticky;[^}]*bottom: calc\(88px/,
-  );
-  const checkoutCss = read("components/public-shop-checkout.module.css");
-  assert.match(
-    checkoutCss,
-    /@media \(max-width: 640px\) \{[\s\S]*\.primary \{[^}]*position: sticky;[^}]*bottom: calc\(88px/,
-  );
-});

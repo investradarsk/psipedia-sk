@@ -242,12 +242,8 @@
   }
 
   .primary {
-    position: sticky;
-    bottom: calc(88px + env(safe-area-inset-bottom, 0px));
-    z-index: 5;
     width: 100%;
     justify-self: stretch;
-    box-shadow: var(--shadow-lg, 0 24px 70px color-mix(in srgb, var(--ink) 16%, transparent));
   }
 
   .coupon button {
