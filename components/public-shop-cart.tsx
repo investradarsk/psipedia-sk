@@ -200,7 +200,9 @@ export function PublicCartView({
                 <Link href={`/obchod/${item.slug}`}>
                   <strong>{item.title}</strong>
                 </Link>
-                {item.personalization && <span>Meno: {item.personalization}</span>}
+                {item.personalization && (
+                  <span className={styles.personalization}>Meno: {item.personalization}</span>
+                )}
                 <label>
                   Variant
                   <select
@@ -233,9 +235,9 @@ export function PublicCartView({
                     }
                   />
                 </label>
-                <span>
+                <span className={styles.itemPrice}>
                   {formatPreviewPrice(item.priceCents)} / ks · spolu{" "}
-                  {formatPreviewPrice(item.priceCents * item.quantity)}
+                  <strong>{formatPreviewPrice(item.priceCents * item.quantity)}</strong>
                 </span>
                 <button
                   type="button"
@@ -293,8 +295,13 @@ export function PublicCartView({
           Podrobnosti: <Link href="/obchod/doprava-a-platba">Doprava a platba</Link>.
         </p>
       </section>
-      <p>
-        <Link href="/obchod/pokladna">Pokračovať do pokladne</Link>
+      <p className={styles.actions}>
+        <Link href="/obchod/pokladna" className={styles.primaryLink}>
+          Pokračovať do pokladne
+        </Link>
+        <Link href="/obchod" className={styles.secondaryLink}>
+          Pokračovať v nákupe
+        </Link>
       </p>
     </div>
   );

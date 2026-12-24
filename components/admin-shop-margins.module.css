@@ -1,12 +1,12 @@
 .panel {
   padding: 16px;
-  color: #174d3a;
+  color: var(--forest, #174b38);
 }
 .button {
   padding: 8px 14px;
-  border: 1px solid #174d3a;
+  border: 1px solid var(--forest, #174b38);
   border-radius: 8px;
-  background: #174d3a;
+  background: var(--forest, #174b38);
   color: #fff;
   font-weight: 700;
   cursor: pointer;
@@ -27,7 +27,7 @@
 }
 .table th,
 .table td {
-  border-bottom: 1px solid #d8e2d2;
+  border-bottom: 1px solid var(--sage, #dce8d8);
   padding: 6px 8px;
   text-align: left;
   white-space: nowrap;
@@ -48,8 +48,14 @@
   color: #8a5a00;
 }
 .badge[data-status="ok"] {
-  color: #174d3a;
+  color: var(--forest, #174b38);
 }
 .badge[data-status="unknown"] {
   color: #666;
+}
+
+.table th {
+  background: var(--sage-light, #edf3e9);
+  color: var(--forest, #174b38);
+  font-weight: 700;
 }

@@ -1,0 +1,77 @@
+.steps {
+  margin: 0 0 1.5rem;
+}
+
+.steps ol {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.steps li {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-weight: 600;
+  color: var(--muted, #52665d);
+}
+
+.steps li:not(:last-child)::after {
+  content: "";
+  width: clamp(1.5rem, 8vw, 4rem);
+  height: 2px;
+  margin-left: 0.5rem;
+  border-radius: 999px;
+  background: var(--line, #dfe3d9);
+}
+
+.steps li.done:not(:last-child)::after {
+  background: var(--forest, #174b38);
+}
+
+.marker {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  height: 2rem;
+  border: 2px solid var(--line, #dfe3d9);
+  border-radius: 999px;
+  background: var(--paper, #fffdf8);
+  font-weight: 800;
+}
+
+.current {
+  color: var(--ink, #17352b);
+}
+
+.current .marker {
+  border-color: var(--forest, #174b38);
+  background: var(--forest, #174b38);
+  color: var(--cream, #f8f4eb);
+}
+
+.done {
+  color: var(--forest, #174b38);
+}
+
+.done .marker {
+  border-color: var(--forest, #174b38);
+  background: var(--sage-light, #edf3e9);
+  color: var(--forest, #174b38);
+}
+
+@media (max-width: 640px) {
+  .steps li {
+    gap: 0.35rem;
+    font-size: 0.9rem;
+  }
+
+  .marker {
+    width: 1.75rem;
+    height: 1.75rem;
+  }
+}

@@ -9,7 +9,7 @@
 }
 
 .card {
-  border: 1px solid #d8e2d2;
+  border: 1px solid var(--sage, #dce8d8);
   border-radius: 12px;
   padding: 16px;
   background: #fff;
@@ -27,6 +27,6 @@
 }
 
 .note {
-  color: #4b5563;
+  color: var(--muted, #52665d);
   font-size: 14px;
 }

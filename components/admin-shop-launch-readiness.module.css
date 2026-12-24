@@ -1,6 +1,6 @@
 .panel {
   padding: 16px;
-  color: #174d3a;
+  color: var(--forest, #174b38);
 }
 .headline {
   font-size: 18px;
@@ -20,7 +20,7 @@
   display: flex;
   gap: 12px;
   align-items: flex-start;
-  border: 1px solid #d8e2d2;
+  border: 1px solid var(--sage, #dce8d8);
   border-radius: 8px;
   padding: 10px 12px;
   background: #fff;
@@ -44,7 +44,7 @@
   min-width: 150px;
 }
 .badge[data-status="ready"] {
-  color: #174d3a;
+  color: var(--forest, #174b38);
 }
 .badge[data-status="attention"] {
   color: #8a5a00;

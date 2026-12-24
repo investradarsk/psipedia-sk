@@ -61,3 +61,96 @@ test("card and control radii are unified", () => {
     assert.doesNotMatch(css, /border-radius:\s*0\.(5|75)rem/, `${path} mixes rem radii`);
   }
 });
+
+test("shop hero, cards and sticky mobile bar use the Psipedia design", () => {
+  const page = read("app/obchod/page.tsx");
+  assert.match(page, /styles\.hero/, "catalogue has a hero block");
+  assert.match(page, /heroBadges/, "hero lists truthful badges");
+  assert.match(page, /Predaj zatiaľ nie je spustený/, "hero keeps the not-launched note");
+
+  const shopCssText = read("app/obchod/obchod.module.css");
+  assert.match(shopCssText, /\.hero \{[^}]*linear-gradient\([^)]*var\(--forest/);
+  assert.match(shopCssText, /\.card:hover/);
+  assert.match(shopCssText, /box-shadow: var\(--shadow-sm/);
+  assert.match(shopCssText, /\.categoryBadge \{[^}]*border-radius: 999px/);
+  assert.match(shopCssText, /\.price \{[^}]*font-weight: 800/);
+  assert.match(
+    shopCssText,
+    /@media \(max-width: 640px\) \{[\s\S]*\.stickyBar \{[^}]*position: sticky/,
+    "sticky add-to-cart bar is mobile only",
+  );
+  assert.match(shopCssText, /prefers-reduced-motion/);
+
+  const catalogCss = read("components/public-shop-catalog.module.css");
+  assert.match(catalogCss, /\.card:hover/);
+  assert.match(catalogCss, /\.categoryBadge/);
+  assert.match(catalogCss, /\.price \{[^}]*font-weight: 800/);
+
+  const detail = read("app/obchod/[slug]/page.tsx");
+  assert.match(detail, /styles\.stickyBar/);
+  assert.match(detail, /href="#pridat-do-kosika"/);
+  assert.match(detail, /id="pridat-do-kosika"/);
+});
+
+test("cart and checkout use purchase steps, cards and a highlighted summary", () => {
+  const steps = read("components/public-shop-steps.tsx");
+  assert.match(steps, /"Košík", "Doprava", "Kontrola"/);
+  assert.match(steps, /aria-label="Kroky nákupu"/);
+  assert.match(steps, /aria-current=\{state === "current" \? "step" : undefined\}/);
+
+  const cartPage = read("app/obchod/kosik/page.tsx");
+  assert.match(cartPage, /<PublicShopSteps current=\{1\} \/>/);
+  const checkoutPage = read("app/obchod/pokladna/page.tsx");
+  assert.match(checkoutPage, /<PublicShopSteps current=\{2\} \/>/);
+
+  const stepsCss = read("components/public-shop-steps.module.css");
+  assert.match(stepsCss, /\.current \.marker \{[^}]*background: var\(--forest/);
+  assert.match(stepsCss, /@media \(max-width: 640px\)/);
+
+  const cartCss = read("components/public-shop-cart.module.css");
+  assert.match(cartCss, /\.item \{[^}]*border-radius: 16px/);
+  assert.match(cartCss, /\.item \{[^}]*box-shadow: var\(--shadow-sm/);
+  assert.match(cartCss, /\.priceOverview \{[^}]*background: var\(--sage-light/);
+  assert.match(cartCss, /\.totalLine:last-child \{[^}]*font-weight: 800/);
+  assert.match(cartCss, /\.primaryLink \{[^}]*background: var\(--forest/);
+  assert.match(cartCss, /@media \(max-width: 640px\) \{[\s\S]*\.primaryLink/);
+
+  const checkoutCss = read("components/public-shop-checkout.module.css");
+  assert.match(checkoutCss, /\.card,[^}]*\.summaryCard \{[^}]*border-radius: 16px/);
+  assert.match(checkoutCss, /\.summaryCard \{[^}]*background: var\(--sage-light/);
+  assert.match(checkoutCss, /\.shippingOption:has\(input:checked\)/);
+  assert.match(checkoutCss, /\.primary,[^}]*\.coupon button \{[^}]*border-radius: 12px/);
+  assert.match(
+    checkoutCss,
+    /@media \(max-width: 640px\) \{[\s\S]*\.fields \{[^}]*grid-template-columns: 1fr/,
+  );
+  assert.doesNotMatch(checkoutCss, /#f59e0b|#fffbeb/, "notice uses Psipedia tokens");
+});
+
+test("account, info pages and shop footer use cards in the Psipedia design", () => {
+  const accountCss = read("components/public-shop-account.module.css");
+  assert.match(accountCss, /\.account > section \{[^}]*border-radius: 16px/);
+  assert.match(accountCss, /\.account > section \{[^}]*box-shadow: var\(--shadow-sm/);
+  assert.match(accountCss, /\.sections a \{[^}]*border-radius: 999px/);
+  assert.match(accountCss, /\.account button \{[^}]*background: var\(--forest/);
+  assert.match(
+    accountCss,
+    /@media \(max-width: 640px\) \{[\s\S]*\.forms \{[^}]*grid-template-columns: 1fr/,
+  );
+
+  const shopCssText = read("app/obchod/obchod.module.css");
+  assert.match(shopCssText, /\.infoCard \{[^}]*border-radius: 16px/);
+  assert.match(shopCssText, /\.infoCard h2 \{[^}]*color: var\(--forest/);
+  assert.match(shopCssText, /\.backLink \{[^}]*border-radius: 999px/);
+  assert.match(shopCssText, /\.pageTitle \{[^}]*color: var\(--ink/);
+
+  const infoPage = read("components/public-shop-info-page.tsx");
+  assert.match(infoPage, /styles\.infoCard/);
+  assert.match(infoPage, /styles\.backLink/);
+
+  const footerCss = read("components/public-shop-footer.module.css");
+  assert.match(footerCss, /\.footer \{[^}]*border-radius: 16px/);
+  assert.match(footerCss, /\.footer \{[^}]*background: var\(--sage-light/);
+  assert.match(footerCss, /\.links a \{[^}]*border-radius: 999px/);
+  assert.match(footerCss, /@media \(max-width: 640px\)/);
+});

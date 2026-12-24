@@ -28,12 +28,14 @@ export function PublicShopInfoPage({ slug }: { slug: string }) {
   return (
     <main className={styles.page}>
       <p>
-        <Link href="/obchod">← Späť do obchodu</Link>
+        <Link className={styles.backLink} href="/obchod">
+          ← Späť do obchodu
+        </Link>
       </p>
-      <h1>{page.title}</h1>
-      <p className={styles.note}>{SHOP_INFO_PRELAUNCH_NOTE}</p>
+      <h1 className={styles.pageTitle}>{page.title}</h1>
+      <p className={styles.infoNote}>{SHOP_INFO_PRELAUNCH_NOTE}</p>
       {page.sections.map((section) => (
-        <section key={section.heading}>
+        <section className={styles.infoCard} key={section.heading}>
           <h2>{section.heading}</h2>
           {section.paragraphs.map((paragraph) => (
             <p key={paragraph}>{paragraph}</p>
@@ -42,7 +44,9 @@ export function PublicShopInfoPage({ slug }: { slug: string }) {
       ))}
       {slug === "kontakt" && (
         <p>
-          <Link href="/kontakt">Kontaktná stránka Psipedia.sk</Link>
+          <Link className={styles.backLink} href="/kontakt">
+            Kontaktná stránka Psipedia.sk
+          </Link>
         </p>
       )}
       <PublicShopFooter />

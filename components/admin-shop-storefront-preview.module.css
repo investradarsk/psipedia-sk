@@ -1,9 +1,9 @@
 .store {
-  --forest: #174d3a;
+  --forest: var(--forest, #174b38);
   --cream: #f7f2e9;
   --ink: #102f26;
-  --muted: #52665d;
-  --line: #dfe3d9;
+  --muted: var(--muted, #52665d);
+  --line: var(--line, #dfe3d9);
   background: var(--cream);
   color: var(--ink);
   min-height: 100vh;
@@ -36,7 +36,7 @@
 .store button:focus-visible,
 .store input:focus-visible,
 .store select:focus-visible {
-  outline: 3px solid #b44939;
+  outline: 3px solid var(--coral-dark, #b94732);
   outline-offset: 3px;
 }
 .wrap {
@@ -69,7 +69,7 @@
   align-items: center;
   gap: 20px;
 }
- .brand {
+.brand {
   display: inline-flex;
   align-items: center;
   gap: 9px;
@@ -91,8 +91,12 @@
   transform: rotate(-4deg);
   flex-shrink: 0;
 }
-.brandMark svg { transform: rotate(4deg); }
-.wordmark > span { color: #b44939; }
+.brandMark svg {
+  transform: rotate(4deg);
+}
+.wordmark > span {
+  color: var(--coral-dark, #b94732);
+}
 .wordmark small {
   color: var(--muted);
   font-size: 0.66rem;
@@ -114,7 +118,7 @@
 .cartButton,
 .primary {
   border: 0;
-  border-radius: 9px;
+  border-radius: 8px;
   background: var(--forest);
   color: #fff;
   font-weight: 700 !important;
@@ -134,7 +138,7 @@
   min-height: 410px;
   border-radius: 23px;
   overflow: hidden;
-  background: linear-gradient(120deg, #102f26, #174d3a);
+  background: linear-gradient(120deg, #102f26, #174b38);
   margin: 28px 0 62px;
 }
 .heroCopy {
@@ -146,7 +150,7 @@
   font-weight: 750;
   font-size: 12px;
   letter-spacing: 1.4px;
-  color: #b44939;
+  color: var(--coral-dark, #b94732);
 }
 .heroCopy .kicker {
   color: #d5b08a;
@@ -169,7 +173,7 @@
   background: #fff;
   color: var(--forest) !important;
   padding: 13px 20px;
-  border-radius: 9px;
+  border-radius: 8px;
   font-weight: 750;
 }
 .heroVisual {
@@ -277,7 +281,7 @@
   background: #fffdf1;
   font-weight: 650;
   font-size: 11px;
-  border-radius: 7px;
+  border-radius: 8px;
   padding: 5px 8px;
 }
 .cardBody {
@@ -316,12 +320,13 @@
   color: var(--forest);
   font-size: 17px;
 }
-.cardBottom button, .cardBottom a {
+.cardBottom button,
+.cardBottom a {
   min-height: 42px;
-  border: 1px solid #cbd6c7;
+  border: 1px solid var(--sage, #dce8d8);
   background: #e9f0e5;
   color: var(--forest);
-  border-radius: 7px;
+  border-radius: 8px;
   padding: 8px 11px;
   font-size: 13px;
   font-weight: 700;
@@ -329,7 +334,7 @@
 .how {
   margin: 55px 0;
   border-radius: 20px;
-  background: #e7ede2;
+  background: var(--sage-light, #edf3e9);
   padding: 31px;
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr);
@@ -372,7 +377,7 @@
   max-width: 840px;
   max-height: 90dvh;
   margin: auto;
-  color: var(--ink, #23352b);
+  color: var(--ink, #17352b);
   background: #fff;
   box-shadow: 0 25px 100px #0005;
   overflow: auto;
@@ -395,8 +400,8 @@
 }
 .close {
   border: 0;
-  background: #edf0e9;
-  color: #174d3a;
+  background: var(--sage-light, #edf3e9);
+  color: var(--forest, #174b38);
   border-radius: 50%;
   width: 44px;
   height: 44px;
@@ -434,9 +439,9 @@
   width: 100%;
   min-width: 0;
   min-height: 44px;
-  border: 1px solid #bfc9be;
+  border: 1px solid var(--sage, #dce8d8);
   padding: 9px;
-  border-radius: 7px;
+  border-radius: 8px;
   background: #fff;
 }
 .priceLine {
@@ -444,13 +449,13 @@
   justify-content: space-between;
   align-items: center;
   gap: 12px;
-  border-top: 1px solid #d6ddd4;
+  border-top: 1px solid var(--sage, #dce8d8);
   padding-top: 14px;
 }
 .priceLine strong {
   font-size: 22px;
   white-space: nowrap;
-  color: #174d3a;
+  color: var(--forest, #174b38);
 }
 .cartBody {
   padding: 21px;
@@ -462,11 +467,11 @@
   grid-template-columns: 90px minmax(0, 1fr) auto;
   gap: 12px;
   align-items: center;
-  border-bottom: 1px solid #d6ddd4;
+  border-bottom: 1px solid var(--sage, #dce8d8);
   padding-bottom: 12px;
 }
 .cartArt .art {
-  border-radius: 7px;
+  border-radius: 8px;
 }
 .cartLine h3 {
   font-size: 16px;
@@ -483,10 +488,10 @@
   flex-wrap: wrap;
 }
 .quantity button {
-  background: #edf0e9;
-  color: #174d3a;
+  background: var(--sage-light, #edf3e9);
+  color: var(--forest, #174b38);
   border: 0;
-  border-radius: 6px;
+  border-radius: 8px;
   padding: 7px 10px;
   min-height: 36px;
   font-size: 13px;
@@ -495,7 +500,7 @@
   display: grid;
   gap: 12px;
   padding: 18px;
-  background: #e7ede2;
+  background: var(--sage-light, #edf3e9);
   border-radius: 12px;
 }
 @media (max-width: 980px) {
@@ -526,8 +531,13 @@
   .brand {
     font-size: 1.3rem;
   }
-  .brandMark { width: 36px; height: 36px; }
-  .shopLabel { display: none; }
+  .brandMark {
+    width: 36px;
+    height: 36px;
+  }
+  .shopLabel {
+    display: none;
+  }
   .header nav {
     display: none;
   }
@@ -574,7 +584,8 @@
   .cardBody p {
     font-size: 12px;
   }
-  .cardBottom button, .cardBottom a {
+  .cardBottom button,
+  .cardBottom a {
     width: 100%;
     font-size: 12px;
   }
@@ -619,16 +630,58 @@
   }
 }
 
-.projectCatalog { margin-top: 40px; padding: 24px; border: 1px solid var(--line); background: #fffdf9; border-radius: 20px; }
-.supplierGrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin-bottom: 24px; }
-.supplierGrid > div { background: #edf3e9; border: 1px solid var(--line); border-radius: 14px; padding: 16px; }
-.supplierGrid ul, .motifList { margin: 10px 0 0; padding-left: 22px; }
-.motifList { columns: 2; column-gap: 28px; }
-.motifList li { break-inside: avoid; margin-bottom: 5px; }
-@media (max-width: 680px) { .projectCatalog { padding: 16px; } .supplierGrid { grid-template-columns: 1fr; } .motifList { columns: 1; } }
+.projectCatalog {
+  margin-top: 40px;
+  padding: 24px;
+  border: 1px solid var(--line);
+  background: var(--paper, #fffdf8);
+  border-radius: 20px;
+}
+.supplierGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  margin-bottom: 24px;
+}
+.supplierGrid > div {
+  background: var(--sage-light, #edf3e9);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 16px;
+}
+.supplierGrid ul,
+.motifList {
+  margin: 10px 0 0;
+  padding-left: 22px;
+}
+.motifList {
+  columns: 2;
+  column-gap: 28px;
+}
+.motifList li {
+  break-inside: avoid;
+  margin-bottom: 5px;
+}
+@media (max-width: 680px) {
+  .projectCatalog {
+    padding: 16px;
+  }
+  .supplierGrid {
+    grid-template-columns: 1fr;
+  }
+  .motifList {
+    columns: 1;
+  }
+}
 
-.store[hidden] { display: none !important; }
+.store[hidden] {
+  display: none !important;
+}
 
-.cardBottom a {text-decoration:none;}
+.cardBottom a {
+  text-decoration: none;
+}
 
-.cartButton {text-decoration:none;}
+.cartButton {
+  text-decoration: none;
+}

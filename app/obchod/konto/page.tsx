@@ -22,9 +22,11 @@ export default async function PublicShopAccountPage() {
   return (
     <main className={styles.page}>
       <p>
-        <Link href="/obchod">← Späť do obchodu</Link>
+        <Link className={styles.backLink} href="/obchod">
+          ← Späť do obchodu
+        </Link>
       </p>
-      <h1>Moje konto</h1>
+      <h1 className={styles.pageTitle}>Moje konto</h1>
       {catalog.state === "unavailable" ? (
         <PublicShopNotice kind="catalog-unavailable" />
       ) : (

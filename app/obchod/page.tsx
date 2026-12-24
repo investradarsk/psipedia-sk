@@ -24,14 +24,22 @@ export default async function PublicShopPage() {
   const categories = catalog.state === "ready" ? catalog.categories : [];
   return (
     <main className={styles.page}>
-      <h1>Obchod Psipedia.sk</h1>
-      <p>
-        <PublicCartLink /> · <Link href="/obchod/konto">Moje konto</Link>
-      </p>
-      <p className={styles.note}>
-        Produkty pre psíčkarov vyrábané na objednávku. Predaj zatiaľ nie je spustený — katalóg si
-        môžete pozrieť, objednať sa ešte nedá.
-      </p>
+      <section className={styles.hero}>
+        <p className={styles.heroEyebrow}>Psipedia.sk · rozumej svojmu psovi</p>
+        <h1>Obchod Psipedia.sk</h1>
+        <p className={styles.heroText}>
+          Produkty pre psíčkarov vyrábané na objednávku. Predaj zatiaľ nie je spustený — katalóg si
+          môžete pozrieť, objednať sa ešte nedá.
+        </p>
+        <ul className={styles.heroBadges}>
+          <li>Výroba na objednávku</li>
+          <li>Printify a Printful</li>
+          <li>Bez vlastného skladu</li>
+        </ul>
+        <p className={styles.heroActions}>
+          <PublicCartLink /> · <Link href="/obchod/konto">Moje konto</Link>
+        </p>
+      </section>
       {categories.length > 0 && (
         <nav aria-label="Kategórie obchodu">
           <ul className={styles.categoryLinks}>

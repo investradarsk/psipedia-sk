@@ -162,15 +162,19 @@ export function PublicShopCatalog({ products }: { products: PublicShopProduct[] 
                   decoding="async"
                   referrerPolicy="no-referrer"
                 />
-                <strong>
-                  <HighlightedText text={product.title} query={query} />
-                </strong>
-                <span className={styles.category}>
-                  <HighlightedText text={product.category} query={query} />
+                <span className={styles.cardBody}>
+                  <span className={styles.categoryBadge}>
+                    <HighlightedText text={product.category} query={query} />
+                  </span>
+                  <strong className={styles.cardTitle}>
+                    <HighlightedText text={product.title} query={query} />
+                  </strong>
+                  <span className={styles.price}>{formatPreviewPrice(product.priceCents)}</span>
                 </span>
-                <span>{formatPreviewPrice(product.priceCents)}</span>
               </Link>
-              <PublicFavoriteButton slug={product.slug} title={product.title} />
+              <span className={styles.cardActions}>
+                <PublicFavoriteButton slug={product.slug} title={product.title} />
+              </span>
             </li>
           ))}
         </ul>

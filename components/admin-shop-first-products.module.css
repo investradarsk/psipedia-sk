@@ -9,7 +9,7 @@
 }
 
 .card {
-  border: 1px solid #d8e2d2;
+  border: 1px solid var(--sage, #dce8d8);
   border-radius: 12px;
   padding: 16px;
   background: #fff;
@@ -20,6 +20,6 @@
 }
 
 .meta {
-  color: #4a5d4f;
+  color: var(--muted, #52665d);
   font-weight: 600;
 }

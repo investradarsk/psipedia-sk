@@ -712,6 +712,10 @@
       "coverage": "needs-preview"
     },
     {
+      "path": "components/public-shop-steps.tsx",
+      "coverage": "needs-preview"
+    },
+    {
       "path": "components/public-shop-size-guide.tsx",
       "coverage": "needs-preview"
     },

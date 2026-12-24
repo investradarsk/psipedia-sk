@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { PublicCartView } from "@/components/public-shop-cart";
 import { PublicShopFooter } from "@/components/public-shop-footer";
 import { PublicShopNotice } from "@/components/public-shop-notice";
+import { PublicShopSteps } from "@/components/public-shop-steps";
 import { readPublicShopCatalog, readPublicShopShippingSettings } from "@/lib/shop-public-server";
 import styles from "../obchod.module.css";
 
@@ -26,6 +27,7 @@ export default async function PublicShopCartPage() {
         <Link href="/obchod">← Späť do obchodu</Link>
       </p>
       <h1>Košík</h1>
+      <PublicShopSteps current={1} />
       {catalog.state === "unavailable" ? (
         <PublicShopNotice kind="catalog-unavailable" />
       ) : (

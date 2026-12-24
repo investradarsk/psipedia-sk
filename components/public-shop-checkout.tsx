@@ -118,7 +118,7 @@ export function PublicCheckoutView({
         neodosielajú ani neukladajú — slúžia len na kontrolu objednávky pred spustením obchodu.
       </p>
 
-      <section aria-label="Súhrn objednávky">
+      <section aria-label="Súhrn objednávky" className={styles.card}>
         <h2>Súhrn objednávky</h2>
         <ul className={styles.items}>
           {items.map((item) => (
@@ -151,7 +151,7 @@ export function PublicCheckoutView({
         </div>
       </section>
 
-      <section aria-label="Dodacie údaje">
+      <section aria-label="Dodacie údaje" className={styles.card}>
         <h2>Dodacie údaje</h2>
         <div className={styles.fields}>
           {field("contactName", "Meno a priezvisko", { autoComplete: "name" })}
@@ -192,7 +192,7 @@ export function PublicCheckoutView({
         </div>
       </section>
 
-      <section aria-label="Spôsob doručenia">
+      <section aria-label="Spôsob doručenia" className={styles.card}>
         <h2>Spôsob doručenia</h2>
         {summary.shippingMethods.length ? (
           summary.shippingMethods.map((method) => {
@@ -228,7 +228,7 @@ export function PublicCheckoutView({
         <p>{PUBLIC_PRICE_NO_DELIVERY_PROMISE}</p>
       </section>
 
-      <section aria-label="Prehľad cien">
+      <section aria-label="Prehľad cien" className={styles.summaryCard}>
         <h2>Prehľad cien</h2>
         <dl className={styles.totals} aria-live="polite">
           {publicPriceBreakdownLines({
@@ -270,13 +270,15 @@ export function PublicCheckoutView({
         Skontrolovať údaje
       </button>
       {checked && (
-        <p role="status">
+        <p role="status" className={styles.checked}>
           Údaje sú vyplnené správne. Objednať a zaplatiť sa bude dať po spustení predaja — nič sa
           zatiaľ neodoslalo.
         </p>
       )}
       <p>
-        <Link href="/obchod/kosik">← Späť do košíka</Link>
+        <Link href="/obchod/kosik" className={styles.backLink}>
+          ← Späť do košíka
+        </Link>
       </p>
     </div>
   );

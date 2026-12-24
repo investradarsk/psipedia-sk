@@ -84,7 +84,9 @@ export default async function PublicShopProductPage({
         <PublicCartLink />
       </p>
       <h1>{product.title}</h1>
-      <p className={styles.note}>{product.category}</p>
+      <p>
+        <span className={styles.categoryBadge}>{product.category}</span>
+      </p>
       <div className={styles.gallery}>
         {product.gallery.map((url, index) => (
           // eslint-disable-next-line @next/next/no-img-element -- Verified supplier photo.
@@ -102,10 +104,14 @@ export default async function PublicShopProductPage({
         ))}
       </div>
       {product.description && <p>{product.description}</p>}
-      <p>
-        <strong>{formatPreviewPrice(product.priceCents)}</strong>
+      <p className={styles.detailPrice}>{formatPreviewPrice(product.priceCents)}</p>
+      <div id="pridat-do-kosika" className={styles.purchaseBox}>
+        <AddToPublicCart product={product} />
+      </div>
+      <p className={styles.stickyBar}>
+        <span className={styles.stickyPrice}>{formatPreviewPrice(product.priceCents)}</span>
+        <a href="#pridat-do-kosika">Pridať do košíka</a>
       </p>
-      <AddToPublicCart product={product} />
       <p>
         <PublicFavoriteButton slug={product.slug} title={product.title} />
       </p>
@@ -133,9 +139,11 @@ export default async function PublicShopProductPage({
                     decoding="async"
                     referrerPolicy="no-referrer"
                   />
-                  <span>{item.title}</span>
-                  <span className={styles.note}>{item.category}</span>
-                  <strong>{formatPreviewPrice(item.priceCents)}</strong>
+                  <span className={styles.cardBody}>
+                    <span className={styles.categoryBadge}>{item.category}</span>
+                    <strong className={styles.cardTitle}>{item.title}</strong>
+                    <span className={styles.price}>{formatPreviewPrice(item.priceCents)}</span>
+                  </span>
                 </Link>
               </li>
             ))}

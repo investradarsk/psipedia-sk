@@ -1,6 +1,6 @@
 .panel {
   padding: 16px;
-  color: #174d3a;
+  color: var(--forest, #174b38);
 }
 .tableWrap {
   overflow-x: auto;
@@ -14,7 +14,7 @@
 }
 .table th,
 .table td {
-  border-bottom: 1px solid #d8e2d2;
+  border-bottom: 1px solid var(--sage, #dce8d8);
   padding: 6px 8px;
   text-align: left;
   vertical-align: top;
@@ -27,16 +27,22 @@
   max-width: 160px;
   padding: 4px 6px;
   border: 1px solid #b9c9ae;
-  border-radius: 6px;
+  border-radius: 8px;
   font: inherit;
 }
 .muted {
   color: #5a6b5f;
 }
 .ready {
-  color: #174d3a;
+  color: var(--forest, #174b38);
   font-weight: 700;
 }
 .blocked {
   color: #8a5a00;
+}
+
+.table th {
+  background: var(--sage-light, #edf3e9);
+  color: var(--forest, #174b38);
+  font-weight: 700;
 }

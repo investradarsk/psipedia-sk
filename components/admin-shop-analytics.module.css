@@ -9,7 +9,7 @@
 }
 
 .card {
-  border: 1px solid #d8e2d2;
+  border: 1px solid var(--sage, #dce8d8);
   border-radius: 12px;
   padding: 16px;
   background: #fff;
@@ -48,4 +48,10 @@
 .forbidden {
   color: #7a2e2e;
   font-size: 14px;
+}
+
+.table th {
+  background: var(--sage-light, #edf3e9);
+  color: var(--forest, #174b38);
+  font-weight: 700;
 }
