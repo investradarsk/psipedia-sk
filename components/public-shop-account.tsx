@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useState, useSyncExternalStore } from "react";
 import { usePublicFavorites } from "@/components/public-shop-favorites";
 import {
+  emptyPublicAddressDraft,
   favoritePublicProducts,
   parseStoredPublicAddressDraft,
   publicAccountNotice,
@@ -64,6 +65,17 @@ export function PublicShopAccount({ products }: { products: PublicShopProduct[] 
       // Storage may be unavailable; the draft then lives only in this tab.
     }
     setAddressSaved(true);
+  };
+
+  const deleteAddressDraft = () => {
+    try {
+      window.localStorage.removeItem(ADDRESS_STORAGE_KEY);
+    } catch {
+      // Storage may be unavailable; clearing the form still applies.
+    }
+    setEditedAddress({ ...emptyPublicAddressDraft });
+    setAddressErrors({});
+    setAddressSaved(false);
   };
 
   const addressField = (key: keyof PublicAddressDraft, label: string, autoComplete: string) => (
@@ -201,7 +213,10 @@ export function PublicShopAccount({ products }: { products: PublicShopProduct[] 
               <option value="CZ">Česko</option>
             </select>
           </label>
-          <button type="submit">Uložiť návrh adresy</button>
+          <button type="submit">Uložiť návrh adresy</button>{" "}
+          <button type="button" onClick={deleteAddressDraft}>
+            Vymazať uložený návrh adresy
+          </button>
           {addressSaved && (
             <p role="status">Návrh adresy je uložený v tomto prehliadači, nikam sa neodoslal.</p>
           )}

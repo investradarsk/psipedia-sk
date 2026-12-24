@@ -37,6 +37,7 @@ test("cart controls name the product they act on", () => {
 
 test("empty catalogue explains itself and offers a way onward", () => {
   const source = read("app/obchod/page.tsx");
-  assert.match(source, /role="status"/);
-  assert.match(source, /katalóg je zatiaľ prázdny/);
+  assert.match(source, /PublicShopNotice kind="catalog-empty"/);
+  assert.match(read("components/public-shop-notice.tsx"), /role="status"/);
+  assert.match(read("lib/shop-public-errors.ts"), /Katalóg je zatiaľ prázdny/);
 });

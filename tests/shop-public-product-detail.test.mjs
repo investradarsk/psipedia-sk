@@ -77,10 +77,10 @@ test("metadata falls back without a description and truncates long text", () => 
 
 test("detail page stays behind the gate and renders related products", () => {
   const page = readFileSync(new URL("../app/obchod/[slug]/page.tsx", import.meta.url), "utf8");
-  assert.match(page, /readPublicShopProducts/);
+  assert.match(page, /readPublicShopCatalog/);
   assert.match(page, /notFound\(\)/);
   assert.match(page, /relatedPublicShopProducts/);
   assert.match(page, /publicShopProductMetadata/);
-  assert.match(page, /aria-label="Drobčeková navigácia"/);
+  assert.match(page, /aria-label="Navigačná cesta"/);
   assert.doesNotMatch(page, /costCents|margin|supplierCost/);
 });

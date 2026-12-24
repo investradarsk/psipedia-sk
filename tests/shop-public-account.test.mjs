@@ -85,7 +85,7 @@ test("stored address draft parses defensively", () => {
 
 test("account page is gated, noindex and clearly not active", () => {
   const page = readFileSync(new URL("../app/obchod/konto/page.tsx", import.meta.url), "utf8");
-  assert.match(page, /readPublicShopProducts/);
+  assert.match(page, /readPublicShopCatalog/);
   assert.match(page, /notFound\(\)/);
   assert.match(page, /index: false/);
   assert.match(publicAccountNotice, /nie je aktívne/);

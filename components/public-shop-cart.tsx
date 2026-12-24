@@ -1,5 +1,6 @@
 "use client";
 
+import { PublicShopNotice } from "@/components/public-shop-notice";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { PublicShopProduct } from "@/lib/shop-public-catalog";
@@ -157,11 +158,7 @@ export function PublicCartView({ products }: { products: PublicShopProduct[] }) 
 
   if (!ready) return <p>Načítavam košík…</p>;
   if (!items.length) {
-    return (
-      <p>
-        Košík je prázdny. <Link href="/obchod">Prezrieť produkty</Link>
-      </p>
-    );
+    return <PublicShopNotice kind="cart-empty" />;
   }
 
   const totals = publicCartTotals(items);

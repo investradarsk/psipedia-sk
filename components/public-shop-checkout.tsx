@@ -1,5 +1,6 @@
 "use client";
 
+import { PublicShopNotice } from "@/components/public-shop-notice";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { usePublicCart } from "@/components/public-shop-cart";
@@ -55,11 +56,7 @@ export function PublicCheckoutView({
 
   if (!ready) return <p>Načítavam pokladňu…</p>;
   if (!items.length) {
-    return (
-      <p>
-        Košík je prázdny. <Link href="/obchod">Prezrieť produkty</Link>
-      </p>
-    );
+    return <PublicShopNotice kind="cart-empty" />;
   }
 
   const totals = publicCartTotals(items);

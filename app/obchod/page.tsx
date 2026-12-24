@@ -4,7 +4,8 @@ import { notFound } from "next/navigation";
 import { PublicCartLink } from "@/components/public-shop-cart";
 import { PublicShopCatalog } from "@/components/public-shop-catalog";
 import { PublicShopFooter } from "@/components/public-shop-footer";
-import { readPublicShopProducts } from "@/lib/shop-public-server";
+import { PublicShopNotice } from "@/components/public-shop-notice";
+import { readPublicShopCatalog } from "@/lib/shop-public-server";
 import styles from "./obchod.module.css";
 
 export const dynamic = "force-dynamic";
@@ -17,8 +18,9 @@ export const metadata: Metadata = {
 };
 
 export default async function PublicShopPage() {
-  const products = await readPublicShopProducts();
-  if (products === null) notFound();
+  const catalog = await readPublicShopCatalog();
+  if (catalog.state === "closed") notFound();
+  const products = catalog.state === "ready" ? catalog.products : [];
   return (
     <main className={styles.page}>
       <h1>Obchod Psipedia.sk</h1>
@@ -29,11 +31,10 @@ export default async function PublicShopPage() {
         Produkty pre psíčkarov vyrábané na objednávku. Predaj zatiaľ nie je spustený — katalóg si
         môžete pozrieť, objednať sa ešte nedá.
       </p>
-      {products.length === 0 ? (
-        <p role="status">
-          Produkty práve pripravujeme, katalóg je zatiaľ prázdny. Skúste to prosím neskôr, alebo si
-          zatiaľ pozrite <Link href="/clanky">články na Psipedii</Link>.
-        </p>
+      {catalog.state === "unavailable" ? (
+        <PublicShopNotice kind="catalog-unavailable" />
+      ) : products.length === 0 ? (
+        <PublicShopNotice kind="catalog-empty" />
       ) : (
         <PublicShopCatalog products={products} />
       )}

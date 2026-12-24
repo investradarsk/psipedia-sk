@@ -14,7 +14,8 @@ import {
   publicShopProductMetadata,
   relatedPublicShopProducts,
 } from "@/lib/shop-public-product-detail";
-import { readPublicShopProduct, readPublicShopProducts } from "@/lib/shop-public-server";
+import { PublicShopNotice } from "@/components/public-shop-notice";
+import { readPublicShopCatalog, readPublicShopProduct } from "@/lib/shop-public-server";
 import styles from "../obchod.module.css";
 
 export const dynamic = "force-dynamic";
@@ -37,14 +38,32 @@ export default async function PublicShopProductPage({
   params: Promise<{ slug: string }>;
 }) {
   const { slug } = await params;
-  const products = await readPublicShopProducts();
-  if (products === null) notFound();
+  const catalog = await readPublicShopCatalog();
+  if (catalog.state === "closed") notFound();
+  if (catalog.state === "unavailable") {
+    return (
+      <main className={styles.page}>
+        <h1>Obchod Psipedia.sk</h1>
+        <PublicShopNotice kind="catalog-unavailable" />
+        <PublicShopFooter />
+      </main>
+    );
+  }
+  const products = catalog.products;
   const product = products.find((item) => item.slug === slug);
-  if (!product) notFound();
+  if (!product) {
+    return (
+      <main className={styles.page}>
+        <h1>Obchod Psipedia.sk</h1>
+        <PublicShopNotice kind="product-not-found" />
+        <PublicShopFooter />
+      </main>
+    );
+  }
   const related = relatedPublicShopProducts(products, product);
   return (
     <main className={styles.page}>
-      <nav aria-label="Drobčeková navigácia">
+      <nav aria-label="Navigačná cesta">
         <ol className={styles.breadcrumbs}>
           {publicShopProductBreadcrumbs(product).map((item) => (
             <li key={`${item.label}-${item.href ?? ""}`}>

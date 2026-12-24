@@ -3,7 +3,8 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { PublicCheckoutView } from "@/components/public-shop-checkout";
 import { PublicShopFooter } from "@/components/public-shop-footer";
-import { readPublicShopProducts, readPublicShopShippingSettings } from "@/lib/shop-public-server";
+import { PublicShopNotice } from "@/components/public-shop-notice";
+import { readPublicShopCatalog, readPublicShopShippingSettings } from "@/lib/shop-public-server";
 import styles from "../obchod.module.css";
 
 export const dynamic = "force-dynamic";
@@ -14,18 +15,22 @@ export const metadata: Metadata = {
 };
 
 export default async function PublicShopCheckoutPage() {
-  const [products, shippingSettings] = await Promise.all([
-    readPublicShopProducts(),
+  const [catalog, shippingSettings] = await Promise.all([
+    readPublicShopCatalog(),
     readPublicShopShippingSettings(),
   ]);
-  if (products === null || shippingSettings === null) notFound();
+  if (catalog.state === "closed" || shippingSettings === null) notFound();
   return (
     <main className={styles.page}>
       <p>
         <Link href="/obchod/kosik">← Späť do košíka</Link>
       </p>
       <h1>Pokladňa</h1>
-      <PublicCheckoutView products={products} shippingSettings={shippingSettings} />
+      {catalog.state === "unavailable" ? (
+        <PublicShopNotice kind="catalog-unavailable" />
+      ) : (
+        <PublicCheckoutView products={catalog.products} shippingSettings={shippingSettings} />
+      )}
       <PublicShopFooter />
     </main>
   );

@@ -43,7 +43,7 @@ export function PublicShopLaunchNotice() {
             value={email}
             onChange={(event) => setEmail(event.target.value)}
             aria-describedby={errors.length > 0 ? "launch-notice-errors" : undefined}
-            placeholder="vas@email.sk"
+            placeholder="meno@priklad.sk"
           />
         </label>
         <label className={styles.field}>

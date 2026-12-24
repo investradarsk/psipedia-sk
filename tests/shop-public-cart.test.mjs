@@ -84,7 +84,7 @@ test("reconcile drops unavailable items and refreshes price", () => {
 
 test("cart route stays behind the public shop gate without checkout", () => {
   const page = readFileSync(new URL("../app/obchod/kosik/page.tsx", import.meta.url), "utf8");
-  assert.match(page, /readPublicShopProducts/);
+  assert.match(page, /readPublicShopCatalog/);
   assert.match(page, /notFound\(\)/);
   assert.match(page, /index: false/);
   const component = readFileSync(
