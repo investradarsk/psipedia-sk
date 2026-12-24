@@ -1,0 +1,25 @@
+.panel {
+  padding: 16px;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 16px;
+}
+
+.card {
+  border: 1px solid var(--sage, #dce8d8);
+  border-radius: 12px;
+  padding: 16px;
+  background: #fff;
+}
+
+.card h3 {
+  margin-top: 0;
+}
+
+.meta {
+  color: var(--muted, #52665d);
+  font-weight: 600;
+}

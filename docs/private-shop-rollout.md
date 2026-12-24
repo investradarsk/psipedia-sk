@@ -76,6 +76,78 @@ Používame už zavedené open-source balíčky React Hook Form a Zod pre valid�
 - Detail má vlastný adresovateľný fragment v chránenom náhľade, funguje návrat aj obnovenie stránky. Zväčšenie zobrazuje skutočnú fotografiu dodávateľa v prístupnom dialógu, varianty a personalizácia zostali zachované. Related sekcia uprednostňuje rovnakú kategóriu a čerpá len z aktuálnych produktov.
 - Košík a konto zostávajú v samostatných skúšobných dialógoch. Verejná trasa, reálne objednávky, účty a platby ostávajú vypnuté.
 
+## Testovacie kupóny (len súkromný náhľad)
+
+- V testovacom košíku možno vyskúšať dva jasne označené DEMO kupóny: `PSIPEDIA10` (10 % z produktov, najviac 20 €) a `VITAJ5` (−5 € pri produktoch od 30 €). Nie sú to reálne akcie a nikde sa neodosielajú.
+- Zľava sa počíta len z produktov, nikdy z dopravy a nikdy pod nulu; hranica dopravy zdarma sa posudzuje z medzisúčtu po zľave. Ak košík klesne pod minimum kupónu, zľava sa prestane uplatňovať a simulácia sa zablokuje, kým sa kupón neodstráni alebo košík nedoplní.
+- Snímok testovacej objednávky ukladá kód kupónu a výšku zľavy; serverová validácia uložených test záznamov zľavu prepočíta a odmietne upravené hodnoty. Záznamy uložené pred kupónmi sa naďalej načítajú bez zľavy.
+- Pred verejným spustením musí majiteľ schváliť skutočné pravidlá akcií (platnosť, kombinovanie, limity použitia, vrátenie tovaru so zľavou); demo kódy sa nesmú stať verejnými kupónmi.
+
+## Verejný web obchodu (vypnutý predvolene)
+
+- Rozhodnutie majiteľa 24. 12. 2026: obchod bude fungovať výhradne cez Printify a Printful, bez vlastného skladu a iných dodávateľov. Predaj, živnosť a Stripe sa riešia až keď bude e-shop kompletne hotový.
+- Verejné trasy `/obchod` a `/obchod/[slug]` (katalóg a detail produktu) sú v kóde, ale predvolene vracajú 404. Zapnú sa až výslovným nastavením `PSIPEDIA_PUBLIC_SHOP=1` po rozhodnutí majiteľa o predajcovi a platbách; dovtedy nie sú v navigácii ani v indexe vyhľadávačov.
+- Verejný katalóg zobrazí len produkty so živými údajmi dodávateľa, nastavenou cenou EUR, skutočnou fotkou a aspoň jedným variantom s potvrdenou dostupnosťou. Náklady dodávateľov sa do verejnej podoby produktov nedostanú.
+- Košík, pokladňa a platby na verejnom webe zatiaľ nie sú; ďalšia etapa je verejný košík napojený na rovnaké varianty Printify/Printful a až potom platobná brána v testovacom režime.
+
+## Verejný košík za gate
+
+- Za rovnakým gate `PSIPEDIA_PUBLIC_SHOP=1` (predvolene 404, noindex) pribudol verejný košík `/obchod/kosik`: pridanie z detailu produktu, výber variantu Printify/Printful, množstvo, odstránenie, nepovinné meno na personalizáciu a medzisúčet v EUR.
+- Košík žije len v prehliadači návštevníka (localStorage), nič sa neodosiela na server, dodávateľom ani platobnej bráne. Pri otvorení sa zosúladí s aktuálnym katalógom — nedostupné produkty/varianty vypadnú a ceny sa obnovia z katalógu.
+- Checkout, platby a reálne objednávky ostávajú vypnuté, kým majiteľ nedokončí e-shop a nerozhodne o predaji, živnosti a Stripe.
+
+## Marže a cenotvorba (interný admin náhľad)
+
+- Panel „Marže a cenotvorba“ v `/admin/eshop` počíta pre každý povolený Printify variant: predajná cena − výrobná cena − voliteľne odhad dopravy na Slovensko (prvý kus, načítaný na kliknutie cez existujúce admin API). Výsledok v mene obchodu s orientačným prepočtom na EUR podľa ECB, marža v € aj % z predajnej ceny.
+- Upozornenie: záporná marža, nízka marža pod 15 %, neznáma pri chýbajúcej cene/náklade (nikdy sa nedosadzuje nula). Panel je len na čítanie, nemení verejné ani dodávateľské ceny; Printful zatiaľ nemá v feede ceny variantov, marže sa počítajú len z Printify.
+
+## Návrh prvých produktov (po povolení write scope, zatiaľ nevytvárať)
+
+1. Printify: tričko „Ja, pes a pivo“, „Môj osobný tréner“ a „Jazvečík“ (existujúce originálne motívy), varianty S–XXL, predajná cena nastaviť tak, aby marža po výrobe a doprave SK bola aspoň 30 %.
+2. Printful: hrnček „Môj parťák“ a plátená taška „Všetko pre psa“ ako sync produkty (nepublikované), overiť mockupy, varianty a výrobné ceny.
+3. Postup: Martin povolí write scope tokenov (pozri stav v hidden_files), vytvorí sa vždy najprv jeden testovací návrh u dodávateľa, skontrolujú sa mockupy/ceny/marže v admine a až potom ďalšie produkty. Žiadne reálne objednávky ani publikovanie do predajného kanála.
+
+## Verejná pokladňa (príprava, bez platby)
+
+- Trasa `/obchod/pokladna` za rovnakým gate `PSIPEDIA_PUBLIC_SHOP=1` (predvolene 404, noindex): súhrn košíka, kupón, formulár dodacích údajov SK/CZ s validáciou a výber dopravy zo sadzieb nastavených v Admine.
+- Platba nie je aktívna, objednávka sa nevytvára a údaje sa nikam neodosielajú ani neukladajú; formulár len skontroluje vyplnenie. Ostrý checkout až po rozhodnutí o predajcovi, živnosti a Stripe.
+
+## Tlačové podklady a párovanie SKU
+
+- Admin panel „Tlačové podklady a párovanie SKU“ eviduje pre každý povolený variant Printify a Printful tlačový súbor (názov, rozmery v px, umiestnenie), stav súboru (chýba/návrh/pripravený/overený) a SKU dodávateľa. Evidencia je zatiaľ len v prehliadači správcu (localStorage), bez serverového úložiska a bez nahrávania k dodávateľom.
+- Kontrola pripravenosti na spustenie: variant je pripravený, keď je súbor overený, dlhšia strana má aspoň 1 500 px, umiestnenie je vyplnené a SKU je v rámci dodávateľa spárované práve raz. Panel hlási chýbajúce súbory/SKU, duplicitné SKU, nízke rozlíšenie a súhrnné percento pripravenosti.
+- Pred ostrým predajom treba evidenciu presunúť do schváleného serverového úložiska a overiť skutočné tlačové plochy, kvalitu a finálne súbory u dodávateľov; panel sám nič neobjednáva ani nezverejňuje.
+
+## Verejné informačné stránky obchodu (príprava, za gate)
+
+- Trasy `/obchod/doprava-a-platba`, `/obchod/vratenie-tovaru`, `/obchod/caste-otazky` a `/obchod/kontakt` za rovnakým gate `PSIPEDIA_PUBLIC_SHOP=1` (predvolene 404, noindex, title + meta description pripravené na spustenie).
+- Obsah vychádza z pracovných právnych návrhov v Admine, ale je písaný pre zákazníka a jasne označený ako príprava pred spustením. Nevymýšľa údaje predajcu, ceny dopravy ani platobné metódy; záväzné obchodné podmienky a kontakty sa zverejnia až pri spustení predaja po právnej kontrole.
+- Pätička obchodu s odkazmi na informačné stránky je na katalógu, detaile produktu, košíku, pokladni aj samotných informačných stránkach.
+
+## Zákaznícke konto vo verejnom obchode (príprava, za gate)
+
+- Trasa `/obchod/konto` za gate `PSIPEDIA_PUBLIC_SHOP=1` (predvolene 404, noindex): prihlásenie a registrácia len ako návrh formulárov — odoslanie ukáže upozornenie, že konto zatiaľ nie je aktívne, a nič sa neodosiela ani neukladá. Žiadne heslá sa nespracúvajú.
+- História objednávok je prázdny stav; skutočné objednávky a vlastníctvo účtu sa navrhnú samostatne pred predajom (samostatná zákaznícka identita, overenie e-mailu, ochrana CSRF, mazanie údajov).
+- Obľúbené produkty: srdiečko v katalógu aj detaile ukladá slugy len do localStorage prehliadača; konto ich vykreslí z aktuálneho katalógu, nedostupné produkty vypadnú.
+- Uložené adresy len ako návrh: formulár s validáciou SK/CZ, návrh zostáva v prehliadači a nikam sa neodosiela.
+
+## Prehľad pripravenosti spustenia
+
+- Admin `/admin/eshop` má na vrchu panel „Pripravenosť spustenia“: jeden kontrolný zoznam spája stav katalógov Printify a Printful, marže, tlačové podklady/SKU, povolené sadzby dopravy SK/CZ, demo kupóny, právne návrhy a gate verejného obchodu. Ukazuje percento hotových bodov a blokátory.
+- Len čítanie existujúcich údajov (vrátane lokálnej evidencie tlačových podkladov v prehliadači); nič nemení, nezapína verejný obchod ani ceny a nevolá dodávateľov navyše.
+- Predajca/živnosť a Stripe sú označené ako rozhodnutia majiteľa po dokončení e-shopu, nie ako chyby. Demo kupóny a právne návrhy zostávajú „pozor“, kým nebudú schválené pravidlá, vyplnené údaje a právna kontrola.
+
+## Konkrétny návrh prvých produktov (admin panel)
+
+- Panel „Návrh prvých produktov“ v `/admin/eshop` (`lib/shop-first-products.ts`) drží päť pripravených produktov: Printify tričká „Ja, pes a pivo“, „Môj osobný tréner“ a „Jazvečík“ (Oblečenie, S–XXL, nepovinné meno psa, návrh 24,90 €) a Printful hrnček „Môj parťák“ (Domov, návrh 14,90 €) a plátená taška „Všetko pre psa“ (Doplnky, návrh 16,90 €), každý s popisom pre zákazníka a motívom.
+- Cieľová marža aspoň 30 % po výrobe a doprave SK; panel pre každý produkt ukazuje najvyšší prípustný súčet výroba + doprava pri navrhovanej cene (tričko 17,43 €, hrnček 10,43 €, taška 11,83 €) na porovnanie so skutočnými cenami dodávateľa.
+- Produkty sa vytvoria až po uložení tokenov s write scope, najprv jeden testovací nepublikovaný návrh u každého dodávateľa, kontrola mockupov/variantov/marží v admine, potom zvyšok. Pre Printful motívy treba najprv čisté tlačové podklady; Printify motívy majú zatiaľ len nízkorozlíšené náhľady.
+
+## Vyhľadávanie a filtrovanie verejného katalógu (24. 12.)
+
+- `/obchod` (stále za gate `PSIPEDIA_PUBLIC_SHOP`, predvolene 404/noindex) má vyhľadávanie bez diakritiky, filter kategórií a triedenie (odporúčané/cena/názov) v prehliadači nad zákazníckou projekciou produktov; počet výsledkov sa oznamuje cez aria-live, prázdny výsledok má vysvetlenie a zrušenie filtra.
+- Žiadne náklady dodávateľov ani marže do verejného katalógu nejdú; predaj, platby a objednávky zostávajú vypnuté do rozhodnutia o predajcovi/živnosti a Stripe.
+
 ### Customer photo personalization (private proof)
 
 The catalogue editor has a per-product opt-in for a local photo proof, off by default for legacy and new products. The detail accepts JPEG/PNG/WebP up to 8 MB, checks decoded dimensions, supports square crop, zoom, horizontal/vertical position and a named circular print-design preview. Photo pixels never leave the browser; removing the file, leaving the detail or reloading discards them. The photo-enabled product cannot be added to the test cart until a reviewed production artwork/fulfillment pipeline exists. Existing name-only products are unaffected. No new dependency, migration, public route or supplier permission.
@@ -83,3 +155,38 @@ The catalogue editor has a per-product opt-in for a local photo proof, off by de
 ### Separate private storefront URLs
 
 The Admin shop has actual protected nested routes for catalogue, stable category ID and supplier/product ID, favorites, help, cart, checkout, account and shop management. The same catalogue shell preserves the in-memory test cart across in-tab navigation and handles Back/Forward. Reloading retains the address, but deliberately does not retain private cart or photo data. Old product hash links are upgraded to paths. Missing products/categories show an unavailable state, invalid route shapes 404. The public domain and DNS are unchanged. This establishes routes for a future storefront, not a public launch.
+
+### Integration with current private shop
+
+The public catalogue and detail apply the administrator's saved categories, prices, variants, visibility and descriptions through a read-only settings query. Missing settings storage keeps the public route closed rather than exposing supplier defaults. Photo-enabled products remain excluded until reviewed production proof and fulfillment exist. The gated public shop also has stable category URLs `/obchod/kategoria/[id]`; the protected Admin paths and photo preview remain unchanged. The public gate is not enabled and no migration, payment or order is introduced by this integration.
+
+## Ďalšie prípravné etapy (24. 12., všetko za gate alebo len admin návrh)
+
+- Prístupnosť a mobil verejného obchodu: dotykové ciele min. 44 px, viditeľný fokus klávesnice, aria popisy košíka a pokladne, správny autocomplete, prázdne stavy s vysvetlením.
+- Šablóny e-mailov objednávky v admine (potvrdenie, odoslanie, vrátenie) len ako náhľad s ukážkovými údajmi a miestami [DOPLNIŤ: ...]; nič sa neodosiela.
+- Analytika obchodu ako návrh bez osobných údajov: udalosti katalóg/produkt/košík/pokladňa/kupón, sanitizácia zahodí osobné polia vrátane mena psa; meranie nie je zapnuté, zapnutie až po predaji a kontrole GDPR/cookies.
+- Recenzie produktov: zobrazujú sa len skutočné schválené recenzie z overeného nákupu (zoznam je zámerne prázdny), formulár aj moderovanie v admine sú návrhy, nič sa neodosiela ani nezverejňuje.
+- Darčekové poukazy a akcie ako návrh v admine a informačná stránka `/obchod/darcekove-poukazy` za gate; žiadne skutočné kódy sa negenerujú ani nepredávajú.
+- Sledovanie zásielky `/obchod/sledovanie-zasielky` za gate a reklamácie ako návrh; formulár nič neodosiela, stavy výroby Printify/Printful bez sľubovaných termínov.
+- Prepojenie s obsahom: blok vlastného obchodu na homepage a pod článkami len pri otvorenom gate, detail produktu odkazuje na súvisiace články; žiadna reklama na cudzie produkty.
+- Veľkostný sprievodca v detaile oblečenia: len skutočné veľkosti z variantov, rozmery sa nevymýšľajú („Doplní sa od dodávateľa“), tabuľka z adminu sa zobrazí bez zmeny.
+- Oznámenie o spustení `/obchod/oznamenie-o-spusteni` za gate ako návrh formulára (žiadne e-maily sa nezbierajú) a pripravené sociálne texty v admine bez cien, zliav a dátumu.
+
+## Detail produktu: meta údaje, breadcrumbs a súvisiace produkty (24. 12.)
+
+- Detail `/obchod/[slug]` za gate `PSIPEDIA_PUBLIC_SHOP` má vlastný title a meta description z produktu (skrátené na 160 znakov, fallback bez vymyslených tvrdení), Open Graph obrázok produktu a stále `noindex`; štruktúrované údaje o ponuke (cena/dostupnosť) sa zámerne nepridávajú, kým nie je spustený predaj so skutočným predajcom a podmienkami.
+- Drobčeková navigácia Obchod › kategória › produkt a sekcia „Mohlo by sa vám páčiť“ (najprv rovnaká kategória, max 4 produkty) len zo zákazníckej projekcie katalógu Printify/Printful; náklady ani marže sa nezobrazujú.
+
+## Čo zostáva do kompletného e-shopu (stav 24. 12. 2026)
+
+Hotové v kóde (Draft PR #1856, verejný obchod za gate `PSIPEDIA_PUBLIC_SHOP`, predvolene 404/noindex): katalóg a detail, vyhľadávanie/filter/triedenie, košík, pokladňa bez platieb, informačné stránky, konto ako návrh, obľúbené, recenzie, poukazy, sledovanie, oznámenie o spustení, prepojenie s obsahom, veľkostný sprievodca; v admine kupóny, marže, tlačové podklady/SKU, pripravenosť spustenia, návrh prvých produktov, šablóny e-mailov, analytika ako návrh, moderovanie recenzií a reklamácie ako návrhy. Celý shop test set 191/191, lint zmenených súborov čistý, náklady dodávateľov do verejného webu neunikajú.
+
+Zostáva, v poradí:
+
+1. Tokeny: overiť aktuálny read-only prístup Printify a Printful; ďalšie oprávnenia a produkčné nastavenia len po výslovnom schválení majiteľa.
+2. Produkty: po uložení tokenov vytvoriť najprv jeden testovací nepublikovaný návrh u každého dodávateľa, overiť mockupy, varianty, ceny a marže; doplniť čisté tlačové podklady, veľkostné tabuľky a SKU evidenciu skutočnými údajmi; potom zvyšné navrhnuté produkty.
+3. Predajca a živnosť: rozhodnutie majiteľa po dokončení e-shopu; doplniť skutočné údaje predajcu do právnych dokumentov, informačných stránok a e-mailových šablón.
+4. Stripe: test mode, webhooky a ostrý checkout až po rozhodnutí o predaji; nahradiť demo kupóny skutočnými pravidlami.
+5. Právna kontrola: obchodné podmienky, reklamácie/odstúpenie, GDPR, cookies, doprava a platba; údaje o výrobcovi a zodpovednej osobe v EÚ (GPSR); online funkcia odstúpenia.
+6. Serverové úložisko a skutočné funkcie namiesto návrhov: zákaznícke konto a história objednávok, recenzie s moderovaním, poukazy s maskovanými kódmi, sledovanie zásielok, evidencia tlačových podkladov (presun z localStorage), zoznam záujemcov o spustenie, odosielanie e-mailov a zapnutie analytiky po kontrole GDPR/cookies.
+7. Spustenie: vizuálna kontrola za gate, nastavenie `PSIPEDIA_PUBLIC_SHOP=1`, odstránenie noindex, end-to-end test objednávky a až potom verejný predaj.

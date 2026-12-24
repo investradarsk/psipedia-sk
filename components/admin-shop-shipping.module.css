@@ -1,18 +1,116 @@
-.panel{padding:18px;border:1px solid #dfe3d9;border-radius:12px;background:#fff;margin:16px;min-width:0;color:#23372c}
-.panel h2,.panel h3,.panel p{margin:0;overflow-wrap:anywhere}
-.panel h2{font-size:20px}.panel h3{font-size:16px}
-.top{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:15px}
-.top>div{flex:1;min-width:min(240px,100%)}
-.panel button{background:#174d3a;color:#fff;border:0;border-radius:8px;min-height:44px;padding:10px 15px;font-weight:650;cursor:pointer}
-.panel button:disabled{opacity:.55;cursor:not-allowed}
-.panel p{font-size:13px;line-height:1.55;margin-top:8px}
-.muted{color:#52665d}
-.alert{padding:10px;background:#fff3e3;border-radius:7px;color:#8e3c2a}
-.product{padding:14px 0;border-bottom:1px solid #dfe3d9;min-width:0}
-.product summary{min-height:44px;display:list-item;padding:10px 0;color:#174d3a;cursor:pointer;font-weight:600}
-.tableWrap{overflow-x:auto;max-width:100%}
-.tableWrap table{border-collapse:collapse;width:100%;font-size:13px;text-align:left}
-.tableWrap td,.tableWrap th{padding:9px 10px;border-bottom:1px solid #e8ebe4;vertical-align:top}
-.tableWrap td:nth-child(2),.tableWrap td:nth-child(3){white-space:nowrap}
-@media(max-width:680px){.panel{margin:10px;padding:12px}.top button{width:100%}}
-.panel time{display:block;color:#52665d;font-size:12px}
+.panel {
+  padding: 18px;
+  border: 1px solid var(--line, #dfe3d9);
+  border-radius: 12px;
+  background: #fff;
+  margin: 16px;
+  min-width: 0;
+  color: #23372c;
+}
+.panel h2,
+.panel h3,
+.panel p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.panel h2 {
+  font-size: 20px;
+}
+.panel h3 {
+  font-size: 16px;
+}
+.top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 15px;
+}
+.top > div {
+  flex: 1;
+  min-width: min(240px, 100%);
+}
+.panel button {
+  background: var(--forest, #174b38);
+  color: #fff;
+  border: 0;
+  border-radius: 8px;
+  min-height: 44px;
+  padding: 10px 15px;
+  font-weight: 650;
+  cursor: pointer;
+}
+.panel button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.panel p {
+  font-size: 13px;
+  line-height: 1.55;
+  margin-top: 8px;
+}
+.muted {
+  color: var(--muted, #52665d);
+}
+.alert {
+  padding: 10px;
+  background: #fff3e3;
+  border-radius: 8px;
+  color: #8e3c2a;
+}
+.product {
+  padding: 14px 0;
+  border-bottom: 1px solid var(--line, #dfe3d9);
+  min-width: 0;
+}
+.product summary {
+  min-height: 44px;
+  display: list-item;
+  padding: 10px 0;
+  color: var(--forest, #174b38);
+  cursor: pointer;
+  font-weight: 600;
+}
+.tableWrap {
+  overflow-x: auto;
+  max-width: 100%;
+}
+.tableWrap table {
+  border-collapse: collapse;
+  width: 100%;
+  min-width: 520px;
+  font-size: 13px;
+  text-align: left;
+}
+.tableWrap td,
+.tableWrap th {
+  padding: 9px 10px;
+  border-bottom: 1px solid var(--line, #dfe3d9);
+  vertical-align: top;
+}
+.tableWrap td:nth-child(2),
+.tableWrap td:nth-child(3) {
+  white-space: nowrap;
+}
+@media (max-width: 680px) {
+  .panel {
+    margin: 10px;
+    padding: 12px;
+  }
+  .top button {
+    width: 100%;
+  }
+}
+.panel time {
+  display: block;
+  color: var(--muted, #52665d);
+  font-size: 12px;
+}
+
+.tableWrap th {
+  background: var(--sage-light, #edf3e9);
+  color: var(--forest, #174b38);
+  font-weight: 700;
+  text-align: left;
+}

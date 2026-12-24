@@ -1,16 +1,157 @@
-.panel{margin:12px auto;padding:16px;max-width:1180px;border:1px solid #dfe3d9;border-radius:12px;background:#fff;color:#174d3a}
-.panel summary{cursor:pointer;font-weight:750;min-height:44px;padding:8px 0}
-.columns{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px}
-.columns section{min-width:0}.panel h3,.panel h4{margin:12px 0}.help{font-size:13px;color:#52665d}
-.list{list-style:none;padding:0;display:grid;gap:8px;max-height:400px;overflow:auto}
-.list li{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:12px;background:#edf3e9;border-radius:8px}
-.list li>div{min-width:0;overflow-wrap:anywhere}.list small,.list p{display:block;color:#52665d;font-size:12px;margin:3px 0 0}
-.panel button{border:1px solid #c5d5c7;background:#f2f6f0;color:#174d3a;border-radius:6px;padding:8px 12px;min-height:44px;font-weight:650;cursor:pointer}
-.panel button:disabled{opacity:.55;cursor:not-allowed}.panel button[type=submit]{background:#174d3a;color:#fff}
-.form{display:grid;gap:12px;padding:14px;border:1px solid #dfe3d9;border-radius:10px}
-.form label{display:grid;gap:5px;font-weight:600;font-size:14px;min-width:0}
-.form input:not([type=checkbox]),.form select,.form textarea{width:100%;min-width:0;border:1px solid #bfc9be;border-radius:6px;padding:10px;min-height:44px;font:inherit;background:#fff}
-.actions{display:flex;flex-wrap:wrap;gap:8px}.variants{min-width:0;border:1px solid #dfe3d9;border-radius:6px;padding:10px;max-height:340px;overflow:auto}
-.variants label,.form .check{display:flex;align-items:center;gap:10px;min-height:44px}.variants input,.check input{width:20px;height:20px;flex-shrink:0}
-.error,.success{padding:10px;border-radius:7px}.error{background:#ffedeb;color:#913321}.success{background:#e8f4e7;color:#23572f}
-@media(max-width:680px){.panel{margin:8px;padding:12px}.columns{grid-template-columns:1fr}.form{padding:10px}.list{max-height:260px}}
+.panel {
+  margin: 12px auto;
+  padding: 16px;
+  max-width: 1180px;
+  border: 1px solid var(--line, #dfe3d9);
+  border-radius: 12px;
+  background: #fff;
+  color: var(--forest, #174b38);
+}
+.panel summary {
+  cursor: pointer;
+  font-weight: 750;
+  min-height: 44px;
+  padding: 8px 0;
+}
+.columns {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px;
+}
+.columns section {
+  min-width: 0;
+}
+.panel h3,
+.panel h4 {
+  margin: 12px 0;
+}
+.help {
+  font-size: 13px;
+  color: var(--muted, #52665d);
+}
+.list {
+  list-style: none;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+  max-height: 400px;
+  overflow: auto;
+}
+.list li {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  padding: 12px;
+  background: var(--sage-light, #edf3e9);
+  border-radius: 8px;
+}
+.list li > div {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.list small,
+.list p {
+  display: block;
+  color: var(--muted, #52665d);
+  font-size: 12px;
+  margin: 3px 0 0;
+}
+.panel button {
+  border: 1px solid var(--sage, #dce8d8);
+  background: var(--sage-light, #edf3e9);
+  color: var(--forest, #174b38);
+  border-radius: 8px;
+  padding: 8px 12px;
+  min-height: 44px;
+  font-weight: 650;
+  cursor: pointer;
+}
+.panel button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.panel button[type="submit"] {
+  background: var(--forest, #174b38);
+  color: #fff;
+}
+.form {
+  display: grid;
+  gap: 12px;
+  padding: 14px;
+  border: 1px solid var(--line, #dfe3d9);
+  border-radius: 8px;
+}
+.form label {
+  display: grid;
+  gap: 5px;
+  font-weight: 600;
+  font-size: 14px;
+  min-width: 0;
+}
+.form input:not([type="checkbox"]),
+.form select,
+.form textarea {
+  width: 100%;
+  min-width: 0;
+  border: 1px solid var(--sage, #dce8d8);
+  border-radius: 8px;
+  padding: 10px;
+  min-height: 44px;
+  font: inherit;
+  background: #fff;
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.variants {
+  min-width: 0;
+  border: 1px solid var(--line, #dfe3d9);
+  border-radius: 8px;
+  padding: 10px;
+  max-height: 340px;
+  overflow: auto;
+}
+.variants label,
+.form .check {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+}
+.variants input,
+.check input {
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
+}
+.error,
+.success {
+  padding: 10px;
+  border-radius: 8px;
+}
+.error {
+  background: #ffedeb;
+  color: #913321;
+}
+.success {
+  background: #e8f4e7;
+  color: #23572f;
+}
+@media (max-width: 680px) {
+  .panel {
+    margin: 8px;
+    padding: 12px;
+  }
+  .columns {
+    grid-template-columns: 1fr;
+  }
+  .form {
+    padding: 10px;
+  }
+  .list {
+    max-height: 260px;
+  }
+}

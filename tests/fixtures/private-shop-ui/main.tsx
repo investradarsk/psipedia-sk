@@ -1,7 +1,19 @@
+import Link from "next/link";
 import { createRoot } from "react-dom/client";
 import { useState } from "react";
 import { AdminShopShippingSettings } from "../../../components/admin-shop-shipping-settings";
 import { AdminShopLaunchChecklist } from "../../../components/admin-shop-launch-checklist";
+import { PublicShopAccount } from "../../../components/public-shop-account";
+import { PublicShopCatalog, PublicShopHero } from "../../../components/public-shop-catalog";
+import {
+  AddToPublicCart,
+  PublicCartView,
+  PublicCartLink,
+} from "../../../components/public-shop-cart";
+import { PublicCheckoutView } from "../../../components/public-shop-checkout";
+import { PublicShopFooter } from "../../../components/public-shop-footer";
+import { toPublicShopProducts } from "../../../lib/shop-public-catalog";
+import publicStyles from "../../../app/obchod/obchod.module.css";
 import { AdminRealShopPreview } from "../../../components/admin-real-shop-preview";
 import type { ShopPreviewProduct } from "../../../lib/shop-supplier-preview";
 import type { ShopShippingSettings } from "../../../lib/private-shop-shipping";
@@ -75,8 +87,67 @@ function ShippingEditorFixture() {
   const [shipping, setShipping] = useState<ShopShippingSettings>({ revision: 0, methods: [] });
   return <AdminShopShippingSettings settings={shipping} onChange={setShipping} />;
 }
+const publicProducts = toPublicShopProducts([
+  { ...base, id: "a".repeat(24) },
+  { ...mug, id: "b".repeat(24) },
+]);
+function PublicShopFixture() {
+  const path = location.pathname;
+  const product = publicProducts.find((item) => path === `/obchod/${item.slug}`);
+  return (
+    <main className={publicStyles.page}>
+      <nav aria-label="Navigácia skúšobného obchodu">
+        <Link href="/obchod">Obchod Psipedia.sk</Link> · <PublicCartLink /> ·{" "}
+        <Link href="/obchod/konto">Moje konto</Link>
+      </nav>
+      {path === "/obchod/kosik" ? (
+        <>
+          <h1>Košík</h1>
+          <PublicCartView products={publicProducts} />
+        </>
+      ) : path === "/obchod/pokladna" ? (
+        <>
+          <h1>Pokladňa</h1>
+          <PublicCheckoutView products={publicProducts} shippingSettings={settings} />
+        </>
+      ) : path === "/obchod/konto" ? (
+        <>
+          <h1>Moje konto</h1>
+          <PublicShopAccount products={publicProducts} />
+        </>
+      ) : path === "/obchod/kategoria/tricka" ? (
+        <>
+          <h1>Tričká</h1>
+          <PublicShopCatalog
+            products={publicProducts.filter((item) => item.category === "Tričká")}
+          />
+        </>
+      ) : product ? (
+        <>
+          <h1>{product.title}</h1>
+          <AddToPublicCart product={product} />
+        </>
+      ) : (
+        <>
+          <PublicShopHero featured={publicProducts[0]} />
+          <nav aria-label="Kategórie obchodu">
+            <ul className={publicStyles.categoryLinks}>
+              <li>
+                <Link href="/obchod/kategoria/tricka">Tričká</Link>
+              </li>
+            </ul>
+          </nav>
+          <PublicShopCatalog products={publicProducts} />
+        </>
+      )}
+      <PublicShopFooter />
+    </main>
+  );
+}
 createRoot(document.querySelector("#root")!).render(
-  new URLSearchParams(location.search).has("shipping-editor") ? (
+  location.pathname.startsWith("/obchod") ? (
+    <PublicShopFixture />
+  ) : new URLSearchParams(location.search).has("shipping-editor") ? (
     <ShippingEditorFixture />
   ) : (
     <AdminRealShopPreview

@@ -4,10 +4,10 @@
   max-width: 1180px;
   width: calc(100% - 24px);
   box-sizing: border-box;
-  border: 1px solid #d5e4d7;
+  border: 1px solid var(--sage, #dce8d8);
   border-radius: 12px;
   background: white;
-  color: #24342a;
+  color: var(--ink, #17352b);
 }
 .panel > summary {
   font-size: 1rem;
@@ -31,7 +31,7 @@
 }
 .metrics > div {
   border: 1px solid #dee7de;
-  border-radius: 9px;
+  border-radius: 8px;
   padding: 12px;
   display: grid;
   gap: 6px;
@@ -39,7 +39,7 @@
 }
 .metrics span {
   font-size: 0.8rem;
-  color: #526459;
+  color: var(--muted, #52665d);
 }
 .metrics strong {
   font-size: 1.45rem;
@@ -65,10 +65,10 @@
 .panel select {
   box-sizing: border-box;
   border: 1px solid #aebfb1;
-  border-radius: 7px;
+  border-radius: 8px;
   min-height: 44px;
   background: white;
-  color: #23372b;
+  color: var(--ink, #17352b);
   width: 100%;
   padding: 8px;
   font: inherit;
@@ -106,8 +106,8 @@
   margin: 14px 0 0;
 }
 .orders > li {
-  border: 1px solid #d5e4d7;
-  border-radius: 10px;
+  border: 1px solid var(--sage, #dce8d8);
+  border-radius: 8px;
   padding: 12px;
   overflow-wrap: anywhere;
   min-width: 0;
@@ -133,7 +133,7 @@
   color: #235734;
   font-size: 0.8rem;
   padding: 6px 9px;
-  border-radius: 6px;
+  border-radius: 8px;
 }
 .amounts {
   display: flex;
@@ -143,8 +143,8 @@
   margin: 10px 0;
 }
 .detail {
-  border-top: 1px solid #e1e9e1;
-  border-bottom: 1px solid #e1e9e1;
+  border-top: 1px solid var(--sage-light, #edf3e9);
+  border-bottom: 1px solid var(--sage-light, #edf3e9);
   padding: 10px 0;
   margin: 10px 0;
 }
@@ -165,18 +165,18 @@
 }
 .group li {
   background: #f5f8f5;
-  border-radius: 7px;
+  border-radius: 8px;
   padding: 8px;
   display: grid;
   gap: 4px;
   font-size: 0.86rem;
 }
 .group span {
-  color: #526459;
+  color: var(--muted, #52665d);
 }
 .detail p {
   font-size: 0.82rem;
-  color: #526459;
+  color: var(--muted, #52665d);
 }
 .orders small {
   display: block;

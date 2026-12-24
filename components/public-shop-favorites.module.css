@@ -1,0 +1,26 @@
+.heart {
+  background: none;
+  border: 1px solid currentColor;
+  border-radius: 999px;
+  cursor: pointer;
+  font: inherit;
+  padding: 0.35rem 0.8rem;
+}
+
+.heart[aria-pressed="true"] {
+  font-weight: 700;
+}
+
+.heart:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+.heart {
+  min-height: 44px;
+  min-width: 44px;
+}
+.heart:focus-visible {
+  outline: 3px solid var(--forest, #174b38);
+  outline-offset: 2px;
+}

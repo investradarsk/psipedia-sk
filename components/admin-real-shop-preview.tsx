@@ -703,6 +703,7 @@ export function AdminRealShopPreview({
             <nav aria-label="Obchod">
               <a
                 href={hrefFor({ kind: "catalog" }) || "#produkty"}
+                aria-current={routeBase && route.kind === "catalog" ? "page" : undefined}
                 onClick={(e) => {
                   if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
                   e.preventDefault();
@@ -755,7 +756,13 @@ export function AdminRealShopPreview({
               <RouteAction
                 href={hrefFor({ kind: "home" })}
                 aria-current={
-                  !selected && activeCategory === "Všetky" && !favoritesOnly ? "page" : undefined
+                  (
+                    routeBase
+                      ? route.kind === "home"
+                      : !selected && activeCategory === "Všetky" && !favoritesOnly
+                  )
+                    ? "page"
+                    : undefined
                 }
                 onClick={() => showCatalog("obsah", "Všetky")}
               >
@@ -789,7 +796,11 @@ export function AdminRealShopPreview({
               >
                 ♡ Obľúbené darčeky
               </RouteAction>
-              <RouteAction href={hrefFor({ kind: "help" })} onClick={() => showCatalog("faq")}>
+              <RouteAction
+                href={hrefFor({ kind: "help" })}
+                aria-current={routeBase && route.kind === "help" ? "page" : undefined}
+                onClick={() => showCatalog("faq")}
+              >
                 Pomoc a otázky
               </RouteAction>
             </div>
@@ -1111,9 +1122,14 @@ export function AdminRealShopPreview({
                     </div>
                     {hero ? (
                       <div className={styles.heroVisual}>
-                        <div className={real.heroPhoto}>
+                        <RouteAction
+                          href={productHref(hero)}
+                          className={real.heroPhoto}
+                          onClick={() => open(hero)}
+                          aria-label={"Pozrieť darček " + hero.title}
+                        >
                           <Photo key={hero.id} p={hero} />
-                        </div>
+                        </RouteAction>
                         <div className={styles.heroTag}>
                           <span>Z našej kolekcie</span>
                           <strong>{hero.title}</strong>

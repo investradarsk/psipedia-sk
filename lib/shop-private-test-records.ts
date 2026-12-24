@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { DEMO_ORDER_STATES, MAX_DEMO_ORDERS, type DemoOrder } from "./shop-private-orders.ts";
+import { evaluateDemoCoupon } from "./shop-private-coupons.ts";
 import {
   demoCustomerSchema,
   MAX_DEMO_CUSTOMERS,
@@ -34,6 +35,9 @@ const order = z
     customerId: uuid.nullable(),
     country,
     shippingName: z.string().min(1).max(120).nullable(),
+    // Optional on read so records stored before demo coupons still parse.
+    couponCode: z.string().min(1).max(40).nullable().default(null),
+    discountCents: cents.default(0),
     subtotalCents: cents,
     shippingCents: cents.nullable(),
     totalCents: cents.nullable(),
@@ -44,9 +48,15 @@ const order = z
       new Set(value.lines.map((item) => item.id)).size === value.lines.length &&
       value.lines.reduce((sum, item) => sum + item.cents * item.quantity, 0) ===
         value.subtotalCents &&
+      (value.couponCode === null
+        ? value.discountCents === 0
+        : (() => {
+            const evaluated = evaluateDemoCoupon(value.couponCode, value.subtotalCents);
+            return evaluated.ok && evaluated.discountCents === value.discountCents;
+          })()) &&
       (value.shippingCents === null
         ? value.totalCents === null && value.shippingName === null
-        : value.totalCents === value.subtotalCents + value.shippingCents &&
+        : value.totalCents === value.subtotalCents - value.discountCents + value.shippingCents &&
           value.shippingName !== null),
     "Neplatný súčet testovacej objednávky.",
   );

@@ -1,0 +1,195 @@
+import { parsePublicShopSlug, type PublicShopProduct } from "./shop-public-catalog.ts";
+
+/**
+ * Public shop cart logic (pure, no storage or network).
+ * The cart lives only in the visitor's browser. It never creates an order,
+ * a payment or a supplier request; checkout stays disabled until the owner
+ * decides on the seller, trade licence and Stripe.
+ * Products come exclusively from Printify and Printful via the public
+ * catalogue projection, so supplier costs never reach the cart.
+ */
+
+export const PUBLIC_CART_MAX_QUANTITY = 99;
+export const PUBLIC_CART_MAX_ITEMS = 50;
+export const PUBLIC_CART_MAX_PERSONALIZATION = 40;
+
+export type PublicCartItem = {
+  slug: string;
+  title: string;
+  image: string;
+  priceCents: number;
+  variant: string;
+  quantity: number;
+  /** Optional name printed on the product; empty when not personalised. */
+  personalization: string;
+};
+
+export type PublicCartTotals = { count: number; subtotalCents: number };
+
+const cleanText = (value: unknown, max: number): string =>
+  typeof value === "string" ? value.trim().replace(/\s+/g, " ").slice(0, max) : "";
+
+const cleanQuantity = (value: unknown): number => {
+  const quantity = typeof value === "number" ? Math.floor(value) : Number.NaN;
+  if (!Number.isFinite(quantity) || quantity < 1) return 0;
+  return Math.min(quantity, PUBLIC_CART_MAX_QUANTITY);
+};
+
+export function publicCartItemKey(
+  item: Pick<PublicCartItem, "slug" | "variant" | "personalization">,
+): string {
+  return `${item.slug}\n${item.variant}\n${item.personalization}`;
+}
+
+function mergeItems(items: readonly PublicCartItem[]): PublicCartItem[] {
+  const merged = new Map<string, PublicCartItem>();
+  for (const item of items) {
+    const key = publicCartItemKey(item);
+    const existing = merged.get(key);
+    if (existing) {
+      existing.quantity = Math.min(existing.quantity + item.quantity, PUBLIC_CART_MAX_QUANTITY);
+    } else if (merged.size < PUBLIC_CART_MAX_ITEMS) {
+      merged.set(key, { ...item });
+    }
+  }
+  return [...merged.values()];
+}
+
+/** Adds a catalogue product variant; invalid variant or quantity is a no-op. */
+export function addPublicCartItem(
+  items: readonly PublicCartItem[],
+  product: PublicShopProduct,
+  options: { variant: string; quantity?: number; personalization?: string },
+): PublicCartItem[] {
+  const variant = cleanText(options.variant, 100);
+  const quantity = cleanQuantity(options.quantity ?? 1);
+  if (!parsePublicShopSlug(product.slug) || !product.variants.includes(variant) || !quantity) {
+    return [...items];
+  }
+  return mergeItems([
+    ...items,
+    {
+      slug: product.slug,
+      title: product.title,
+      image: product.image,
+      priceCents: product.priceCents,
+      variant,
+      quantity,
+      personalization: cleanText(options.personalization, PUBLIC_CART_MAX_PERSONALIZATION),
+    },
+  ]);
+}
+
+export function removePublicCartItem(
+  items: readonly PublicCartItem[],
+  key: string,
+): PublicCartItem[] {
+  return items.filter((item) => publicCartItemKey(item) !== key);
+}
+
+/** Quantity below 1 removes the item; quantity is capped per item. */
+export function setPublicCartQuantity(
+  items: readonly PublicCartItem[],
+  key: string,
+  quantity: number,
+): PublicCartItem[] {
+  const next = cleanQuantity(quantity);
+  if (!next) return removePublicCartItem(items, key);
+  return items.map((item) =>
+    publicCartItemKey(item) === key ? { ...item, quantity: next } : item,
+  );
+}
+
+/** Changing a variant merges with an identical item already in the cart. */
+export function changePublicCartVariant(
+  items: readonly PublicCartItem[],
+  key: string,
+  variant: string,
+  product: PublicShopProduct,
+): PublicCartItem[] {
+  const nextVariant = cleanText(variant, 100);
+  if (!product.variants.includes(nextVariant)) return [...items];
+  return mergeItems(
+    items.map((item) =>
+      publicCartItemKey(item) === key && item.slug === product.slug
+        ? { ...item, variant: nextVariant }
+        : item,
+    ),
+  );
+}
+
+export function publicCartTotals(items: readonly PublicCartItem[]): PublicCartTotals {
+  return items.reduce<PublicCartTotals>(
+    (totals, item) => ({
+      count: totals.count + item.quantity,
+      subtotalCents: totals.subtotalCents + item.priceCents * item.quantity,
+    }),
+    { count: 0, subtotalCents: 0 },
+  );
+}
+
+/**
+ * Reconciles a stored cart with the current catalogue: products or variants
+ * that are no longer offered drop out, titles, photos and EUR prices refresh
+ * from the catalogue so a stale stored price is never shown as current.
+ */
+export function reconcilePublicCart(
+  items: readonly PublicCartItem[],
+  products: readonly PublicShopProduct[],
+): PublicCartItem[] {
+  const bySlug = new Map(products.map((product) => [product.slug, product]));
+  const result: PublicCartItem[] = [];
+  for (const item of items) {
+    const product = bySlug.get(item.slug);
+    if (!product || !product.variants.includes(item.variant)) continue;
+    result.push({
+      ...item,
+      title: product.title,
+      image: product.image,
+      priceCents: product.priceCents,
+    });
+  }
+  return mergeItems(result);
+}
+
+/** Parses the browser-stored cart; anything malformed is dropped, never thrown. */
+export function parseStoredPublicCart(raw: string | null): PublicCartItem[] {
+  if (!raw || raw.length > 50_000) return [];
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return [];
+  }
+  if (!Array.isArray(parsed)) return [];
+  const items: PublicCartItem[] = [];
+  for (const entry of parsed.slice(0, PUBLIC_CART_MAX_ITEMS)) {
+    if (!entry || typeof entry !== "object" || Array.isArray(entry)) continue;
+    const row = entry as Record<string, unknown>;
+    const slug = cleanText(row.slug, 60);
+    const title = cleanText(row.title, 200);
+    const image = cleanText(row.image, 2000);
+    const variant = cleanText(row.variant, 100);
+    const quantity = cleanQuantity(row.quantity);
+    const priceCents =
+      typeof row.priceCents === "number" &&
+      Number.isSafeInteger(row.priceCents) &&
+      row.priceCents > 0 &&
+      row.priceCents <= 1_000_000
+        ? row.priceCents
+        : 0;
+    if (!parsePublicShopSlug(slug) || !title || !variant || !quantity || !priceCents) {
+      continue;
+    }
+    items.push({
+      slug,
+      title,
+      image,
+      priceCents,
+      variant,
+      quantity,
+      personalization: cleanText(row.personalization, PUBLIC_CART_MAX_PERSONALIZATION),
+    });
+  }
+  return mergeItems(items);
+}

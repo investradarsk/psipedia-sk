@@ -1,0 +1,261 @@
+.checkout {
+  display: grid;
+  gap: 1.25rem;
+  max-width: 48rem;
+}
+
+.notice {
+  margin: 0;
+  padding: 1rem 1.25rem;
+  border: 1px solid var(--sage, #dce8d8);
+  border-left: 6px solid var(--forest, #174b38);
+  border-radius: 12px;
+  background: var(--sage-light, #edf3e9);
+  color: var(--ink-2, #29483e);
+}
+
+.card,
+.summaryCard {
+  display: grid;
+  gap: 0.75rem;
+  padding: 1.25rem;
+  border: 1px solid var(--line, #dfe3d9);
+  border-radius: 16px;
+  background: var(--paper, #fffdf8);
+  box-shadow: var(--shadow-sm, 0 8px 28px rgba(23, 53, 43, 0.08));
+}
+
+.summaryCard {
+  border-color: var(--sage, #dce8d8);
+  background: var(--sage-light, #edf3e9);
+}
+
+.card h2,
+.summaryCard h2 {
+  margin: 0;
+  color: var(--ink, #17352b);
+}
+
+.items {
+  display: grid;
+  gap: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.items li {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.6rem 0;
+  border-bottom: 1px solid var(--line, #dfe3d9);
+}
+
+.items li:last-child {
+  border-bottom: 0;
+}
+
+.items strong {
+  color: var(--forest, #174b38);
+  white-space: nowrap;
+}
+
+.coupon {
+  display: grid;
+  gap: 0.25rem;
+}
+
+.coupon button {
+  justify-self: start;
+}
+
+.fields {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.75rem 1rem;
+}
+
+.fields div {
+  display: grid;
+  gap: 0.25rem;
+  align-content: start;
+}
+
+.checkout label {
+  font-weight: 600;
+}
+
+.checkout input,
+.checkout select {
+  min-height: 44px;
+  padding: 0.5rem;
+  border: 1px solid var(--muted, #52665d);
+  border-radius: 8px;
+  background: var(--paper, #fffdf8);
+  font: inherit;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.checkout input[aria-invalid="true"] {
+  border-color: #b91c1c;
+}
+
+.shippingOption {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-height: 48px;
+  padding: 0.75rem 1rem;
+  border: 2px solid var(--line, #dfe3d9);
+  border-radius: 12px;
+  background: var(--paper, #fffdf8);
+  cursor: pointer;
+}
+
+.shippingOption:hover {
+  border-color: var(--sage, #dce8d8);
+}
+
+.shippingOption:has(input:checked) {
+  border-color: var(--forest, #174b38);
+  background: var(--sage-light, #edf3e9);
+}
+
+.shippingOption input {
+  width: 1.25rem;
+  height: 1.25rem;
+  min-height: 0;
+  accent-color: var(--forest, #174b38);
+  flex-shrink: 0;
+}
+
+.shippingOption strong {
+  margin-left: auto;
+  color: var(--forest, #174b38);
+  white-space: nowrap;
+}
+
+.shippingNote {
+  margin: 0.35rem 0 0.5rem;
+  color: var(--muted, #52665d);
+}
+
+.totals {
+  display: grid;
+  gap: 0.25rem;
+  margin: 0;
+}
+
+.totalLine {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.totalLine:last-child {
+  margin-top: 0.5rem;
+  padding-top: 0.75rem;
+  border-top: 2px solid var(--sage, #dce8d8);
+  font-size: 1.25rem;
+  font-weight: 800;
+  color: var(--ink, #17352b);
+}
+
+.totalLine dd {
+  margin: 0;
+  font-weight: 600;
+  text-align: right;
+}
+
+.totalLine:last-child dd {
+  color: var(--forest, #174b38);
+  font-weight: 800;
+}
+
+.summaryCard p {
+  margin: 0;
+  color: var(--ink-2, #29483e);
+}
+
+.error {
+  margin: 0;
+  color: #b91c1c;
+  font-weight: 600;
+}
+
+.primary,
+.coupon button {
+  min-height: 48px;
+  padding: 0.7rem 1.5rem;
+  border: 0;
+  border-radius: 12px;
+  background: var(--forest, #174b38);
+  color: var(--cream, #f8f4eb);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+  justify-self: start;
+}
+
+.primary:hover,
+.coupon button:hover {
+  background: var(--forest-dark, #0f392a);
+}
+
+.checked {
+  margin: 0;
+  padding: 1rem 1.25rem;
+  border: 1px solid var(--sage, #dce8d8);
+  border-radius: 12px;
+  background: var(--sage-light, #edf3e9);
+  color: var(--ink-2, #29483e);
+  font-weight: 600;
+}
+
+.backLink {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  font-weight: 600;
+  color: var(--forest, #174b38);
+}
+
+.checkout a:focus-visible,
+.primary:focus-visible,
+.coupon button:focus-visible,
+.checkout input:focus-visible,
+.checkout select:focus-visible {
+  outline: 3px solid var(--forest, #174b38);
+  outline-offset: 2px;
+}
+
+@media (max-width: 640px) {
+  .card,
+  .summaryCard {
+    padding: 1rem;
+  }
+
+  .fields {
+    grid-template-columns: 1fr;
+  }
+
+  .primary {
+    width: 100%;
+    justify-self: stretch;
+  }
+
+  .coupon button {
+    width: 100%;
+    justify-self: stretch;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .primary,
+  .coupon button,
+  .shippingOption {
+    transition: none;
+  }
+}

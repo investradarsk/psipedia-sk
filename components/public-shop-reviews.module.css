@@ -1,0 +1,141 @@
+.reviews {
+  margin-top: 40px;
+  max-width: 820px;
+  padding: 24px;
+  border: 1px solid var(--line, #dfe3d9);
+  border-radius: 16px;
+  background: var(--paper, #fffdf8);
+  box-shadow: var(--shadow-sm, 0 8px 28px rgba(23, 53, 43, 0.08));
+}
+.reviews h2 {
+  margin-top: 0;
+  color: var(--forest, #174b38);
+}
+
+.summary {
+  font-weight: 700;
+}
+
+.empty {
+  color: var(--muted, #52665d);
+}
+
+.list {
+  list-style: none;
+  padding: 0;
+  display: grid;
+  gap: 16px;
+}
+
+.review {
+  border: 1px solid var(--line, #dfe3d9);
+  border-radius: 16px;
+  padding: 16px;
+  background: var(--paper, #fffdf8);
+}
+
+.stars {
+  color: #b45309;
+  margin: 0;
+  font-size: 18px;
+}
+
+.meta {
+  color: var(--muted, #52665d);
+  font-size: 14px;
+}
+
+.form {
+  display: grid;
+  gap: 12px;
+  margin-top: 24px;
+}
+
+.ratings {
+  border: 1px solid var(--line, #dfe3d9);
+  border-radius: 16px;
+  background: var(--sage-light, #edf3e9);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 12px;
+}
+
+.ratingOption {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 14px;
+  border: 1px solid var(--line, #dfe3d9);
+  border-radius: 999px;
+  background: var(--paper, #fffdf8);
+  font-weight: 600;
+  cursor: pointer;
+}
+.ratingOption:has(input:checked) {
+  border-color: var(--forest, #174b38);
+  background: var(--forest, #174b38);
+  color: var(--cream, #f8f4eb);
+}
+
+.field {
+  display: grid;
+  gap: 6px;
+  font-weight: 600;
+}
+
+.field input,
+.field textarea {
+  min-height: 44px;
+  border: 1px solid var(--muted, #52665d);
+  border-radius: 8px;
+  padding: 10px;
+  font: inherit;
+}
+
+.errors {
+  color: #b91c1c;
+  margin: 0;
+  padding-left: 18px;
+}
+
+.notice {
+  background: var(--sage-light, #edf3e9);
+  color: var(--forest, #174b38);
+  border-radius: 8px;
+  padding: 12px;
+}
+
+.submit {
+  min-height: 44px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--forest, #174b38);
+  color: var(--cream, #f8f4eb);
+  font-weight: 700;
+  cursor: pointer;
+  padding: 10px 16px;
+  justify-self: start;
+}
+
+.note {
+  color: var(--muted, #52665d);
+  font-size: 14px;
+}
+
+.reviews button:focus-visible,
+.reviews input:focus-visible,
+.reviews textarea:focus-visible {
+  outline: 3px solid var(--forest, #174b38);
+  outline-offset: 2px;
+}
+
+@media (max-width: 640px) {
+  .reviews {
+    padding: 16px;
+  }
+  .submit {
+    width: 100%;
+  }
+}

@@ -49,8 +49,8 @@
   min-height: 44px;
   padding: 8px;
   border: 1px solid #b5cabe;
-  border-radius: 6px;
+  border-radius: 8px;
   background: #fff;
-  color: #174d3a;
+  color: var(--forest, #174b38);
   cursor: pointer;
 }

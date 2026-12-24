@@ -4,10 +4,10 @@
   width: calc(100% - 24px);
   max-width: 1180px;
   box-sizing: border-box;
-  border: 1px solid #d5e4d7;
+  border: 1px solid var(--sage, #dce8d8);
   border-radius: 12px;
   background: #fff;
-  color: #24342a;
+  color: var(--ink, #17352b);
   min-width: 0;
 }
 .panel > summary {
@@ -18,7 +18,7 @@
 }
 .panel p,
 .proof p {
-  color: #52665d;
+  color: var(--muted, #52665d);
   font-size: 13px;
   line-height: 1.55;
   overflow-wrap: anywhere;
@@ -36,17 +36,17 @@
   min-width: 0;
   box-sizing: border-box;
   min-height: 44px;
-  border: 1px solid #b9c9b9;
-  border-radius: 7px;
+  border: 1px solid var(--sage, #dce8d8);
+  border-radius: 8px;
   padding: 8px;
   background: white;
-  color: #24342a;
+  color: var(--ink, #17352b);
   font: inherit;
 }
 .panel input[type="range"] {
   width: 100%;
   min-height: 44px;
-  accent-color: #174d3a;
+  accent-color: var(--forest, #174b38);
 }
 .settings {
   display: grid;
@@ -55,11 +55,11 @@
 }
 .panel button,
 .proof button {
-  border: 1px solid #cbd6c7;
+  border: 1px solid var(--sage, #dce8d8);
   border-radius: 8px;
   min-height: 44px;
-  background: #edf2eb;
-  color: #174d3a;
+  background: var(--sage-light, #edf3e9);
+  color: var(--forest, #174b38);
   padding: 8px 12px;
   font: inherit;
   font-weight: 650;
@@ -68,15 +68,15 @@
 .proof {
   display: grid;
   gap: 8px;
-  border: 1px solid #dfe3d9;
-  border-radius: 9px;
+  border: 1px solid var(--line, #dfe3d9);
+  border-radius: 8px;
   padding: 10px;
   background: #fff;
   min-width: 0;
 }
 .proof strong {
   font-size: 14px;
-  color: #174d3a;
+  color: var(--forest, #174b38);
 }
 .proof p {
   margin: 0;
@@ -86,8 +86,8 @@
   display: grid;
   place-items: center;
   background: repeating-conic-gradient(#f0f3ef 0% 25%, #fff 0% 50%) 0 0/14px 14px;
-  border: 1px solid #dfe3d9;
-  border-radius: 7px;
+  border: 1px solid var(--line, #dfe3d9);
+  border-radius: 8px;
   padding: 4px;
   min-width: 0;
 }
