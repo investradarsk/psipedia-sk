@@ -69,3 +69,23 @@
   align-items: center;
   min-height: 44px;
 }
+
+.categoryLinks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  list-style: none;
+  padding: 0;
+  margin: 20px 0;
+}
+.categoryLinks a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 8px 14px;
+  border: 1px solid var(--border, #dce5df);
+  border-radius: 8px;
+  color: var(--forest, #174b38);
+  background: var(--sage-light, #edf3e9);
+  font-weight: 600;
+}

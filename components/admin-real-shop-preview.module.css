@@ -684,7 +684,8 @@
   overflow-x: auto;
   scrollbar-width: thin;
 }
-.categoryNavInner button {
+.categoryNavInner button,
+.categoryNavInner a {
   flex: 0 0 auto;
   min-height: 48px;
   padding: 10px 15px;
@@ -696,11 +697,13 @@
   font-weight: 650;
   white-space: nowrap;
 }
-.categoryNavInner button[aria-current="page"] {
+.categoryNavInner button[aria-current="page"],
+.categoryNavInner a[aria-current="page"] {
   border-bottom-color: #174d3a;
   background: #eff3ea;
 }
-.categoryNavInner button:hover {
+.categoryNavInner button:hover,
+.categoryNavInner a:hover {
   background: #f2f5ee;
 }
 .productPage {
@@ -893,7 +896,8 @@
   .categoryNavInner {
     padding: 0 6px;
   }
-  .categoryNavInner button {
+  .categoryNavInner button,
+  .categoryNavInner a {
     padding: 8px 11px;
     font-size: 13px;
   }
@@ -925,4 +929,33 @@
   .footerNav {
     display: grid !important;
   }
+}
+
+.routePanel {
+  margin: clamp(18px, 4vw, 42px) auto;
+  max-width: 1000px;
+  min-width: 0;
+  border: 1px solid #d5e4d7;
+  background: white;
+  border-radius: 12px;
+  padding: clamp(12px, 2vw, 24px);
+}
+.routePanel h1,
+.routePanel h2 {
+  color: #174d3a;
+}
+
+.categoryNavInner a {
+  display: flex;
+  align-items: center;
+  text-decoration: none;
+}
+.cardImageOpen,
+.categoryCard,
+.relatedCard {
+  text-decoration: none;
+}
+
+.accountButton {
+  text-decoration: none;
 }

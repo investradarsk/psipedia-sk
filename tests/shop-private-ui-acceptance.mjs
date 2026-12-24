@@ -13,6 +13,18 @@ const evidence = resolve(root, ".e2e-artifacts", "private-shop");
 mkdirSync(evidence, { recursive: true });
 const server = await createServer({
   configFile: false,
+  plugins: [
+    {
+      name: "shop-route-fixture",
+      configureServer(s) {
+        s.middlewares.use((req, _res, next) => {
+          if (req.url?.startsWith("/admin/eshop") || req.url?.startsWith("/obchod"))
+            req.url = "/tests/fixtures/private-shop-ui/index.html";
+          next();
+        });
+      },
+    },
+  ],
   root,
   resolve: {
     alias: { "@": root, "next/link": resolve(root, "tests/fixtures/private-shop-ui/link.tsx") },
@@ -560,6 +572,165 @@ try {
         await page.locator("body").innerText(),
       );
       throw error;
+    } finally {
+      await page.close();
+    }
+  }
+  for (const width of [320, 390, 1440]) {
+    const page = await browser.newPage({ viewport: { width, height: 900 } });
+    try {
+      const mutations = [];
+      page.on("request", (r) => {
+        if (r.method() !== "GET") mutations.push(r.url());
+      });
+      await page.goto(
+        "http://127.0.0.1:5197/tests/fixtures/private-shop-ui/index.html?photo#produkt=Printify%3Atest-mug",
+      );
+      const section = page.getByRole("region", { name: "Personalizácia vlastnou fotografiou" });
+      await section.waitFor();
+      const upload = section.getByLabel("Nahrať fotku psa");
+      await upload.setInputFiles({
+        name: "invalid.svg",
+        mimeType: "image/svg+xml",
+        buffer: Buffer.from("<svg/>"),
+      });
+      await section.getByRole("alert").waitFor();
+      const image = await page.evaluate(() => {
+        const c = document.createElement("canvas");
+        c.width = 1000;
+        c.height = 800;
+        const ctx = c.getContext("2d");
+        ctx.fillStyle = "#a4bd9e";
+        ctx.fillRect(0, 0, 1000, 800);
+        ctx.fillStyle = "#422c21";
+        ctx.fillRect(250, 160, 230, 380);
+        ctx.fillStyle = "#d2a970";
+        ctx.fillRect(480, 200, 230, 340);
+        return c.toDataURL("image/png").split(",")[1];
+      });
+      await upload.setInputFiles({
+        name: "test-photo.png",
+        mimeType: "image/png",
+        buffer: Buffer.from(image, "base64"),
+      });
+      const canvas = section.getByRole("img", { name: "Živý náhľad fotografie a mena" });
+      await canvas.waitFor();
+      await page.getByLabel("Meno psa", { exact: true }).fill("Neo");
+      const before = await canvas.evaluate((c) => c.toDataURL());
+      await section.getByLabel("Priblíženie").fill("2");
+      await page.waitForFunction(
+        (old) =>
+          document.querySelector('[aria-label="Živý náhľad fotografie a mena"]').toDataURL() !==
+          old,
+        before,
+      );
+      assert.equal(
+        await page
+          .getByRole("button", { name: "Objednávka s fotkou zatiaľ nedostupná" })
+          .isDisabled(),
+        true,
+      );
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth <= 1));
+      if (width !== 320)
+        await page.screenshot({
+          path: resolve(evidence, `customer-photo-${width}.png`),
+          fullPage: true,
+        });
+      await section.getByRole("button", { name: "Odstrániť fotku" }).click();
+      assert.equal(await canvas.count(), 0);
+      await upload.setInputFiles({
+        name: "test-photo.png",
+        mimeType: "image/png",
+        buffer: Buffer.from(image, "base64"),
+      });
+      await canvas.waitFor();
+      await page.reload();
+      await section.waitFor();
+      assert.equal(await canvas.count(), 0);
+      assert.equal(mutations.length, 0);
+      console.log("PASS customer photo preview, crop, privacy and disabled checkout", width);
+    } finally {
+      await page.close();
+    }
+  }
+  for (const width of [320, 390, 1440]) {
+    const page = await browser.newPage({ viewport: { width, height: 900 } });
+    try {
+      await page.goto("http://127.0.0.1:5197/admin/eshop/kategoria/hrnceky");
+      await page.getByRole("heading", { name: "Hrnčeky", level: 1 }).waitFor();
+      assert.equal(await page.locator("main article").count(), 1);
+      await page.getByRole("link", { name: "Zobraziť produkt Testovací hrnček" }).click();
+      await page.getByRole("heading", { name: "Testovací hrnček", level: 1 }).waitFor();
+      assert.match(page.url(), /\/admin\/eshop\/produkt\/printify\/test-mug$/);
+      await page.reload();
+      await page.getByRole("heading", { name: "Testovací hrnček", level: 1 }).waitFor();
+      await page.goBack();
+      await page.getByRole("heading", { name: "Hrnčeky", level: 1 }).waitFor();
+      await page.getByRole("link", { name: "Nakupovať Tričká" }).click();
+      await page.getByRole("heading", { name: "Tričká", level: 1 }).waitFor();
+      await page.getByRole("link", { name: "Zobraziť produkt Testovacie tričko" }).click();
+      await page.getByLabel("Meno psa", { exact: true }).fill("Neo");
+      await page.getByRole("button", { name: "Do testovacieho košíka" }).click();
+      await page.getByRole("region", { name: "Testovací košík" }).waitFor();
+      assert.match(page.url(), /\/kosik$/);
+      await page.getByRole("button", { name: "Pokračovať k pokladni" }).click();
+      await page.getByRole("heading", { name: "Pokladňa bez registrácie" }).waitFor();
+      assert.match(page.url(), /\/pokladna$/);
+      await page.goBack();
+      await page.getByRole("heading", { name: "Obsah košíka" }).waitFor();
+      assert.equal(await page.getByRole("dialog", { name: "Testovací košík" }).count(), 0);
+      if (width !== 320)
+        await page.screenshot({
+          path: resolve(evidence, `shop-route-cart-${width}.png`),
+          fullPage: true,
+        });
+      await page.getByRole("link", { name: "Môj účet", exact: true }).click();
+      await page.getByRole("region", { name: "Môj účet" }).waitFor();
+      assert.match(page.url(), /\/ucet$/);
+      await page.reload();
+      await page.getByRole("region", { name: "Môj účet" }).waitFor();
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth <= 1));
+      await page.goto("http://127.0.0.1:5197/admin/eshop/produkt/printify/neexistuje");
+      await page.getByRole("heading", { name: "Stránka sa nenašla" }).waitFor();
+      console.log("PASS private storefront real URL routes", width);
+    } finally {
+      await page.close();
+    }
+  }
+  for (const width of [320, 390, 1440]) {
+    const page = await browser.newPage({ viewport: { width, height: 900 } });
+    try {
+      const writes = [];
+      page.on("request", (request) => {
+        if (request.method() !== "GET") writes.push(request.url());
+      });
+      await page.goto("http://127.0.0.1:5197/obchod");
+      await page.getByRole("heading", { name: "Obchod Psipedia.sk" }).waitFor();
+      if (width !== 320)
+        await page.screenshot({
+          path: resolve(evidence, `gated-public-catalog-${width}.png`),
+          fullPage: true,
+        });
+      await page.getByRole("link", { name: /Testovacie tričko/ }).click();
+      await page.getByRole("heading", { name: "Testovacie tričko" }).waitFor();
+      await page.getByLabel("Meno na produkte (nepovinné)").fill("Rex");
+      await page.getByRole("button", { name: "Pridať do košíka" }).click();
+      await page.getByRole("link", { name: "Pozrieť košík" }).click();
+      await page.getByText("Meno: Rex").waitFor();
+      if (width !== 320)
+        await page.screenshot({
+          path: resolve(evidence, `gated-public-cart-${width}.png`),
+          fullPage: true,
+        });
+      await page.getByRole("link", { name: "Pokračovať do pokladne" }).click();
+      await page.getByRole("button", { name: "Skontrolovať údaje" }).waitFor();
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth <= 1));
+      assert.equal(writes.length, 0);
+      if (width !== 320)
+        await page.screenshot({
+          path: resolve(evidence, `gated-public-checkout-${width}.png`),
+          fullPage: true,
+        });
     } finally {
       await page.close();
     }

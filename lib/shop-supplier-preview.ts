@@ -6,7 +6,7 @@ export type ShopPreviewProduct = {
   id: string; supplier: "Printify" | "Printful"; title: string; category: string;
   description: string; priceCents: number | null; image: string | null;
   gallery?: ShopPreviewImage[];
-  variants: { id?: string; label: string; available: boolean | null }[]; live: boolean; sizeGuide?: string;
+  variants: { id?: string; label: string; available: boolean | null }[]; live: boolean; sizeGuide?: string; photoPersonalization?: boolean;
 };
 type ConfigRow = {id:string; category:Category; description:string; priceCents:number|null; image:string|null; title:string; variants:string[]};
 type RecordValue = Record<string,unknown>;

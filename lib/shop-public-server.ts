@@ -5,6 +5,8 @@ import {
 } from "@/lib/private-shop-shipping";
 import { readShopShippingSettings } from "@/lib/shop-shipping-settings-store";
 import { readPrivateSupplierProducts } from "@/lib/private-supplier-products";
+import { applyShopCatalog, sortedShopCategories } from "@/lib/shop-catalog-settings";
+import { readShopCatalogSettingsReadOnly } from "@/lib/shop-catalog-store";
 import { isPublicShopCatalogAvailable } from "@/lib/shop-public-errors";
 import {
   findPublicShopProduct,
@@ -26,7 +28,11 @@ export function isPublicShopGateOpen(): boolean {
 export type PublicShopCatalog =
   | { state: "closed" }
   | { state: "unavailable" }
-  | { state: "ready"; products: PublicShopProduct[] };
+  | {
+      state: "ready";
+      products: PublicShopProduct[];
+      categories: { id: string; name: string; description: string }[];
+    };
 
 /**
  * Catalogue with a friendly failure state: a closed gate stays 404, while
@@ -36,6 +42,7 @@ export type PublicShopCatalog =
 export async function readPublicShopCatalog(): Promise<PublicShopCatalog> {
   if (!isPublicShopGateOpen()) return { state: "closed" };
   try {
+    const settings = await readShopCatalogSettingsReadOnly();
     const { products, catalogue, printful } = await readPrivateSupplierProducts();
     const available = isPublicShopCatalogAvailable([
       catalogue.status,
@@ -43,7 +50,11 @@ export async function readPublicShopCatalog(): Promise<PublicShopCatalog> {
       printful.store.status,
     ]);
     if (!available) return { state: "unavailable" };
-    return { state: "ready", products: toPublicShopProducts(products) };
+    const visible = toPublicShopProducts(applyShopCatalog(settings, products));
+    const categories = sortedShopCategories(settings)
+      .filter((category) => visible.some((product) => product.category === category.name))
+      .map(({ id, name, description }) => ({ id, name, description }));
+    return { state: "ready", products: visible, categories };
   } catch {
     return { state: "unavailable" };
   }
@@ -60,8 +71,9 @@ export async function readPublicShopProduct(
 ): Promise<PublicShopProduct | null | undefined> {
   if (!isPublicShopGateOpen()) return null;
   try {
+    const settings = await readShopCatalogSettingsReadOnly();
     const { products } = await readPrivateSupplierProducts();
-    return findPublicShopProduct(products, slug) ?? undefined;
+    return findPublicShopProduct(applyShopCatalog(settings, products), slug) ?? undefined;
   } catch {
     return undefined;
   }

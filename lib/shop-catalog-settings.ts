@@ -3,7 +3,7 @@ import type { ShopPreviewProduct } from "./shop-supplier-preview.ts";
 export type ShopCategory = { id: string; name: string; description: string; position: number };
 export type ShopProductEdit = {
   key: string; title: string; description: string; categoryId: string | null;
-  priceCents: number | null; variantIds: string[] | null; sizeGuide: string; hidden: boolean;
+  priceCents: number | null; variantIds: string[] | null; sizeGuide: string; hidden: boolean; photoPersonalization?: boolean;
 };
 export type ShopCatalogSettings = { revision: number; categories: ShopCategory[]; edits: ShopProductEdit[] };
 
@@ -44,7 +44,7 @@ export function shopProductEdit(settings: ShopCatalogSettings, product: ShopPrev
   return settings.edits.find(x=>x.key===productKey(product)) ?? {
     key: productKey(product), title: product.title, description: product.description,
     categoryId: defaultCategory(product,settings.categories),
-    priceCents: product.priceCents, variantIds: null, sizeGuide: "", hidden: false,
+    priceCents: product.priceCents, variantIds: null, sizeGuide: "", hidden: false, photoPersonalization: false,
   };
 }
 export function applyShopCatalog(settings: ShopCatalogSettings, products: ShopPreviewProduct[]) {
@@ -64,7 +64,7 @@ export function applyShopCatalog(settings: ShopCatalogSettings, products: ShopPr
       return variantIds.length?[{...image,variantIds}]:[];
     });
     const image=gallery===undefined?product.image:(gallery[0]?.url??null);
-    return [{...product,title:edit.title,description:edit.description,category,priceCents:edit.priceCents,variants,image,gallery,sizeGuide:edit.sizeGuide}];
+    return [{...product,title:edit.title,description:edit.description,category,priceCents:edit.priceCents,variants,image,gallery,sizeGuide:edit.sizeGuide,photoPersonalization:edit.photoPersonalization===true}];
   });
 }
 export function applyShopCatalogMutation(
@@ -107,8 +107,10 @@ export function applyShopCatalogMutation(
       variantIds=[...new Set(x.variantIds as string[])];
     }
     if(typeof x.hidden!=="boolean") throw Error("Neplatná viditeľnosť.");
+    if (x.photoPersonalization !== undefined && typeof x.photoPersonalization !== "boolean")
+      throw Error("Neplatné nastavenie personalizácie fotografie.");
     const edit: ShopProductEdit = {key,title:clean(x.title,200,true),description:clean(x.description,5000),
-      categoryId,priceCents,variantIds,sizeGuide:clean(x.sizeGuide,2000),hidden:x.hidden};
+      categoryId,priceCents,variantIds,sizeGuide:clean(x.sizeGuide,2000),hidden:x.hidden,photoPersonalization:x.photoPersonalization===true};
     return {...settings,revision:settings.revision+1,edits:[...settings.edits.filter(e=>e.key!==key),edit]};
   }
   throw Error("Neznáma úprava katalógu.");

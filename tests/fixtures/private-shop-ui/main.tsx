@@ -1,7 +1,18 @@
+import Link from "next/link";
 import { createRoot } from "react-dom/client";
 import { useState } from "react";
 import { AdminShopShippingSettings } from "../../../components/admin-shop-shipping-settings";
 import { AdminShopLaunchChecklist } from "../../../components/admin-shop-launch-checklist";
+import { PublicShopCatalog } from "../../../components/public-shop-catalog";
+import {
+  AddToPublicCart,
+  PublicCartView,
+  PublicCartLink,
+} from "../../../components/public-shop-cart";
+import { PublicCheckoutView } from "../../../components/public-shop-checkout";
+import { PublicShopFooter } from "../../../components/public-shop-footer";
+import { toPublicShopProducts } from "../../../lib/shop-public-catalog";
+import publicStyles from "../../../app/obchod/obchod.module.css";
 import { AdminRealShopPreview } from "../../../components/admin-real-shop-preview";
 import type { ShopPreviewProduct } from "../../../lib/shop-supplier-preview";
 import type { ShopShippingSettings } from "../../../lib/private-shop-shipping";
@@ -75,18 +86,61 @@ function ShippingEditorFixture() {
   const [shipping, setShipping] = useState<ShopShippingSettings>({ revision: 0, methods: [] });
   return <AdminShopShippingSettings settings={shipping} onChange={setShipping} />;
 }
+const publicProducts = toPublicShopProducts([
+  { ...base, id: "a".repeat(24) },
+  { ...mug, id: "b".repeat(24) },
+]);
+function PublicShopFixture() {
+  const path = location.pathname;
+  const product = publicProducts.find((item) => path === `/obchod/${item.slug}`);
+  return (
+    <main className={publicStyles.page}>
+      <nav>
+        <Link href="/obchod">Obchod Psipedia.sk</Link> · <PublicCartLink />
+      </nav>
+      {path === "/obchod/kosik" ? (
+        <>
+          <h1>Košík</h1>
+          <PublicCartView products={publicProducts} />
+        </>
+      ) : path === "/obchod/pokladna" ? (
+        <>
+          <h1>Pokladňa</h1>
+          <PublicCheckoutView products={publicProducts} shippingSettings={settings} />
+        </>
+      ) : product ? (
+        <>
+          <h1>{product.title}</h1>
+          <AddToPublicCart product={product} />
+        </>
+      ) : (
+        <>
+          <h1>Obchod Psipedia.sk</h1>
+          <PublicShopCatalog products={publicProducts} />
+        </>
+      )}
+      <PublicShopFooter />
+    </main>
+  );
+}
 createRoot(document.querySelector("#root")!).render(
-  new URLSearchParams(location.search).has("shipping-editor") ? (
+  location.pathname.startsWith("/obchod") ? (
+    <PublicShopFixture />
+  ) : new URLSearchParams(location.search).has("shipping-editor") ? (
     <ShippingEditorFixture />
   ) : (
     <AdminRealShopPreview
+      routeBase={location.pathname.startsWith("/admin/eshop") ? "/admin/eshop" : undefined}
       persistTestRecords={new URLSearchParams(location.search).has("persistent")}
       adminTools={<AdminShopLaunchChecklist />}
       shippingSettings={new URLSearchParams(location.search).has("shipping") ? settings : undefined}
-      products={[base, mug]}
+      products={[
+        base,
+        { ...mug, photoPersonalization: new URLSearchParams(location.search).has("photo") },
+      ]}
       categoryList={[
-        { name: "Tričká", description: "Výber tričiek" },
-        { name: "Hrnčeky", description: "Výber hrnčekov" },
+        { id: "tricka", name: "Tričká", description: "Výber tričiek" },
+        { id: "hrnceky", name: "Hrnčeky", description: "Výber hrnčekov" },
       ]}
     />
   ),

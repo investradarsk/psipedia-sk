@@ -21,6 +21,7 @@ export default async function PublicShopPage() {
   const catalog = await readPublicShopCatalog();
   if (catalog.state === "closed") notFound();
   const products = catalog.state === "ready" ? catalog.products : [];
+  const categories = catalog.state === "ready" ? catalog.categories : [];
   return (
     <main className={styles.page}>
       <h1>Obchod Psipedia.sk</h1>
@@ -31,6 +32,17 @@ export default async function PublicShopPage() {
         Produkty pre psíčkarov vyrábané na objednávku. Predaj zatiaľ nie je spustený — katalóg si
         môžete pozrieť, objednať sa ešte nedá.
       </p>
+      {categories.length > 0 && (
+        <nav aria-label="Kategórie obchodu">
+          <ul className={styles.categoryLinks}>
+            {categories.map((category) => (
+              <li key={category.id}>
+                <Link href={`/obchod/kategoria/${category.id}`}>{category.name}</Link>
+              </li>
+            ))}
+          </ul>
+        </nav>
+      )}
       {catalog.state === "unavailable" ? (
         <PublicShopNotice kind="catalog-unavailable" />
       ) : products.length === 0 ? (

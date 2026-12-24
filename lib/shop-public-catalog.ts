@@ -45,7 +45,8 @@ export function parsePublicShopSlug(
 export function toPublicShopProducts(products: readonly ShopPreviewProduct[]): PublicShopProduct[] {
   const result: PublicShopProduct[] = [];
   for (const product of products) {
-    if (!product.live || !product.title.trim()) continue;
+    // A photo-enabled item has no reviewed production artwork/fulfillment yet.
+    if (product.photoPersonalization || !product.live || !product.title.trim()) continue;
     if (product.priceCents === null || product.priceCents < 1) continue;
     const gallery = (product.gallery ?? [])
       .map((item) => item.url)

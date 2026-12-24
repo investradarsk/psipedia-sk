@@ -112,6 +112,12 @@ export function AdminShopCatalogWorkspace({products,supplierTools}:{products:Sho
               <p className={styles.help}>Nedostupné varianty sa nedajú povoliť. Veľkosť a farba musia pochádzať z aktuálneho katalógu.</p>
             </fieldset>
             <label>Veľkostná tabuľka / poznámka (voliteľné)<textarea maxLength={2000} rows={4} value={productForm.sizeGuide} onChange={e=>setProductForm(f=>f&&({...f,sizeGuide:e.target.value}))}/></label>
+            <label className={styles.check}>
+              <input type="checkbox" checked={productForm.photoPersonalization===true}
+                onChange={e=>setProductForm(f=>f&&({...f,photoPersonalization:e.target.checked}))}/>
+              Vlastná fotka psa (iba testovací náhľad)
+            </label>
+            <p className={styles.help}>Povoľ len na vhodnom produkte. Fotka zostáva v prehliadači; objednávka s fotkou zatiaľ nie je možná.</p>
             <label className={styles.check}><input type="checkbox" checked={productForm.hidden} onChange={e=>setProductForm(f=>f&&({...f,hidden:e.target.checked}))}/>Skryť v súkromnom zákazníckom náhľade</label>
             <div className={styles.actions}><button type="submit" disabled={busy}>Uložiť produkt</button><button type="button" disabled={busy} onClick={()=>setProductForm(null)}>Zavrieť úpravy</button></div>
           </form>}
@@ -125,5 +131,5 @@ export function AdminShopCatalogWorkspace({products,supplierTools}:{products:Sho
     <div id="eshop-pravna-priprava" style={{scrollMarginTop:16}}><AdminShopLaunchChecklist/></div>
     {supplierTools}
   </>;
-  return <AdminRealShopPreview persistTestRecords products={applyShopCatalog(settings,products)} categoryList={categories} shippingSettings={usableShipping} adminTools={adminTools}/>;
+  return <AdminRealShopPreview routeBase="/admin/eshop" persistTestRecords products={applyShopCatalog(settings,products)} categoryList={categories} shippingSettings={usableShipping} adminTools={adminTools}/>;
 }

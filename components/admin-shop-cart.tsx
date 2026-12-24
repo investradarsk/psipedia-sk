@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { ShopPreviewProduct } from "@/lib/shop-supplier-preview";
 import {
   SHOP_CART_MAX_NAME,
@@ -49,6 +49,8 @@ type Props = {
   onShowOrders: () => void;
   initialCheckout?: CheckoutDetails | null;
   customerName?: string;
+  routeStage?: "cart" | "checkout";
+  onRouteStage?: (stage: "cart" | "checkout") => void;
 };
 type Edit = { id: string; draft: ShopCartDraft };
 const EMPTY_SHIPPING: ShopShippingSettings = { revision: 0, methods: [] };
@@ -81,6 +83,8 @@ export function AdminShopCart({
   persistent = false,
   storageError = "",
   shippingSettings = EMPTY_SHIPPING,
+  routeStage,
+  onRouteStage,
 }: Props) {
   const [stage, setStage] = useState<Stage>("cart");
   const [orderId, setOrderId] = useState<string | null>(null);
@@ -119,6 +123,22 @@ export function AdminShopCart({
   const current = (line: ShopCartLine) => !products || cartLineIsCurrent(line, products);
   const ready = canReviewCart(lines) && lines.every(current);
   const itemCount = cartCount(lines);
+  useEffect(() => {
+    if (!routeStage) return;
+    let active = true;
+    queueMicrotask(() => {
+      if (!active) return;
+      if (routeStage === "cart") setStage("cart");
+      else if (ready) setStage((previous) => (previous === "cart" ? "checkout" : previous));
+    });
+    return () => {
+      active = false;
+    };
+  }, [routeStage, ready]);
+  function goCart() {
+    setStage("cart");
+    onRouteStage?.("cart");
+  }
 
   function changeQuantity(line: ShopCartLine, quantity: number) {
     if (!validCartQuantity(quantity)) return;
@@ -158,7 +178,7 @@ export function AdminShopCart({
     onChange(lines.filter((line) => line.id !== lineId));
     if (editing?.id === lineId) setEditing(null);
     setError("");
-    setStage("cart");
+    goCart();
   }
   function applyCoupon() {
     const evaluated = evaluateDemoCoupon(couponInput, subtotalCents);
@@ -177,6 +197,7 @@ export function AdminShopCart({
   function review() {
     if (ready && !editing) {
       setStage("checkout");
+      onRouteStage?.("checkout");
       setError("");
     }
   }
@@ -495,7 +516,7 @@ export function AdminShopCart({
             subtotalCents={subtotalCents}
             discountCents={discountCents}
             couponCode={couponEvaluation?.ok ? couponEvaluation.coupon.code : null}
-            onBack={() => setStage("cart")}
+            onBack={goCart}
             onSubmit={(details, shipping) => {
               if (ready) {
                 setCheckoutDetails(details);
@@ -584,7 +605,7 @@ export function AdminShopCart({
             )}
             <div className={styles.actions}>
               {stage === "review" && (
-                <button type="button" className={styles.light} onClick={() => setStage("cart")}>
+                <button type="button" className={styles.light} onClick={goCart}>
                   Späť do košíka
                 </button>
               )}
