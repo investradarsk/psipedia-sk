@@ -160,3 +160,62 @@
   outline: 3px solid var(--forest);
   outline-offset: 2px;
 }
+
+/* Compact catalogue cards use the original supplier images and Psipedia tokens. */
+.card {
+  border-radius: 12px;
+  background: var(--paper);
+}
+.cardBody {
+  padding: 13px 15px 8px;
+  min-width: 0;
+  gap: 5px;
+}
+.cardTitle {
+  font-size: 16px;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+.categoryBadge {
+  background: var(--sage);
+  border-radius: 999px;
+  font-size: 11px;
+}
+.cardActions {
+  padding: 4px 15px 13px;
+}
+@media (max-width: 640px) {
+  .grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px 10px;
+  }
+  .cardBody {
+    padding: 10px 12px 7px;
+  }
+  .cardTitle {
+    font-size: 13px;
+    line-height: 1.28;
+  }
+  .categoryBadge {
+    font-size: 10px;
+    padding: 3px 6px;
+  }
+  .price {
+    font-size: 15px;
+  }
+  .cardActions {
+    padding: 4px 12px 12px;
+  }
+  .controls {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 8px;
+  }
+  .field:first-child {
+    grid-column: 1 / -1;
+  }
+  .field {
+    font-size: 12px;
+    min-width: 0;
+  }
+}

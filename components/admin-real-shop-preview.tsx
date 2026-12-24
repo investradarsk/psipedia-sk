@@ -13,7 +13,7 @@ import {
   privateShopHref,
   type PrivateShopRoute,
 } from "@/lib/shop-private-routes";
-import { PawMark } from "./icons";
+import { ArrowIcon, HeartIcon, PawMark } from "./icons";
 import type { ShopPreviewProduct } from "@/lib/shop-supplier-preview";
 import { formatPreviewPrice } from "@/lib/shop-preview-catalog";
 import {
@@ -510,7 +510,6 @@ export function AdminRealShopPreview({
   }
   const filtersActive =
     activeCategory !== "Všetky" || !!query.trim() || sort !== "recommended" || favoritesOnly;
-  const hero = products.find((p) => p.image);
   const related = selected
     ? products
         .filter((p) => proofKey(p.supplier, p.id) !== proofKey(selected.supplier, selected.id))
@@ -1096,16 +1095,19 @@ export function AdminRealShopPreview({
             <>
               {(!routeBase || route.kind === "home") && (
                 <>
-                  <section className={styles.hero}>
+                  <section className={styles.hero} aria-label="Vybrané darčeky">
                     <div className={styles.heroCopy}>
-                      <span className={styles.kicker}>DARČEKY S PRÍBEHOM</span>
+                      <span className={styles.kicker}>
+                        <PawMark size={16} /> DARČEKY PRE PSÍČKAROV
+                      </span>
                       <h1>
-                        Pre ľudí, ktorí
+                        Obchod
                         <br />
-                        žijú psami.
+                        <span>Psipedia</span>
                       </h1>
                       <p>
-                        Originálne darčeky s menom vášho štvornohého parťáka. Vyrobené na mieru.
+                        Oblečenie a doplnky pre všetkých, ktorí milujú psy. S vlastným menom a
+                        motívom.
                       </p>
                       <a
                         className={styles.primaryLight}
@@ -1120,50 +1122,8 @@ export function AdminRealShopPreview({
                         Objaviť kolekciu →
                       </a>
                     </div>
-                    {hero ? (
-                      <div className={styles.heroVisual}>
-                        <RouteAction
-                          href={productHref(hero)}
-                          className={real.heroPhoto}
-                          onClick={() => open(hero)}
-                          aria-label={"Pozrieť darček " + hero.title}
-                        >
-                          <Photo key={hero.id} p={hero} />
-                        </RouteAction>
-                        <div className={styles.heroTag}>
-                          <span>Z našej kolekcie</span>
-                          <strong>{hero.title}</strong>
-                          <small>S menom vášho psa</small>
-                        </div>
-                      </div>
-                    ) : (
-                      <div className={styles.heroVisual}>
-                        <div className={real.noPhoto}>Pripravujeme fotografie produktov</div>
-                      </div>
-                    )}
-                  </section>
-                  <section className={real.benefits} aria-label="Čo môžete prispôsobiť">
-                    <div>
-                      <span className={real.benefitNumber}>01</span>
-                      <div>
-                        <strong>Darček s vlastným menom</strong>
-                        <small>Pre vášho psa alebo niekoho blízkeho.</small>
-                      </div>
-                    </div>
-                    <div>
-                      <span className={real.benefitNumber}>02</span>
-                      <div>
-                        <strong>Vyberte si variant</strong>
-                        <small>Farby a veľkosti podľa produktu.</small>
-                      </div>
-                    </div>
-                    <div>
-                      <span className={real.benefitNumber}>03</span>
-                      <div>
-                        <strong>Výroba na mieru</strong>
-                        <small>Personalizáciu skontrolujeme pred tlačou.</small>
-                      </div>
-                    </div>
+                    {/* Decorative editorial photograph from Psipedia; supplier photos stay in product cards. */}
+                    <div className={real.editorialHeroPhoto} aria-hidden="true" />
                   </section>
                   {categoryCards.length > 0 && (
                     <section
@@ -1337,9 +1297,14 @@ export function AdminRealShopPreview({
                               aria-pressed={favorites.includes(proofKey(p.supplier, p.id))}
                               onClick={() => toggleFavorite(p)}
                             >
-                              <span aria-hidden="true">
-                                {favorites.includes(proofKey(p.supplier, p.id)) ? "♥" : "♡"}
-                              </span>
+                              <HeartIcon
+                                size={20}
+                                fill={
+                                  favorites.includes(proofKey(p.supplier, p.id))
+                                    ? "currentColor"
+                                    : "none"
+                                }
+                              />
                             </button>
                             {galleryPhotos(p).length > 1 && (
                               <span className={real.photoCount}>
@@ -1359,8 +1324,14 @@ export function AdminRealShopPreview({
                                   ? formatPreviewPrice(p.priceCents)
                                   : "Cenu pripravujeme"}
                               </strong>
-                              <RouteAction href={productHref(p)} onClick={() => open(p)}>
-                                Prispôsobiť →
+                              <RouteAction
+                                href={productHref(p)}
+                                onClick={() => open(p)}
+                                aria-label={"Prispôsobiť " + p.title}
+                                className={real.cardCustomize}
+                              >
+                                <ArrowIcon size={18} />
+                                <span>Prispôsobiť</span>
                               </RouteAction>
                             </div>
                             {!p.live && (
@@ -1371,6 +1342,31 @@ export function AdminRealShopPreview({
                       ))}
                     </div>
                   )}
+                </section>
+              )}
+              {(!routeBase || route.kind === "home") && (
+                <section className={real.benefits} aria-label="Čo môžete prispôsobiť">
+                  <div>
+                    <span className={real.benefitNumber}>01</span>
+                    <div>
+                      <strong>Darček s vlastným menom</strong>
+                      <small>Pre vášho psa alebo niekoho blízkeho.</small>
+                    </div>
+                  </div>
+                  <div>
+                    <span className={real.benefitNumber}>02</span>
+                    <div>
+                      <strong>Vyberte si variant</strong>
+                      <small>Farby a veľkosti podľa produktu.</small>
+                    </div>
+                  </div>
+                  <div>
+                    <span className={real.benefitNumber}>03</span>
+                    <div>
+                      <strong>Výroba na mieru</strong>
+                      <small>Personalizáciu skontrolujeme pred tlačou.</small>
+                    </div>
+                  </div>
                 </section>
               )}
               {(!routeBase || route.kind === "home" || route.kind === "help") && (

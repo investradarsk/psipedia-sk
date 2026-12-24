@@ -29,16 +29,16 @@
   box-shadow: var(--shadow-lg, 0 24px 70px color-mix(in srgb, var(--ink) 16%, transparent));
 }
 .hero:has(.heroProduct) {
-  grid-template-columns: minmax(0, 1fr) minmax(0, 0.9fr);
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr);
 }
 .heroCopy {
   min-width: 0;
   align-self: center;
-  padding: clamp(20px, 3.5vw, 48px);
+  padding: clamp(20px, 3vw, 36px);
 }
 .hero h1 {
   margin: 8px 0 12px;
-  font-size: clamp(28px, 4vw, 48px);
+  font-size: clamp(28px, 3.5vw, 44px);
   font-weight: 650;
   letter-spacing: -0.035em;
   line-height: 1.12;
@@ -106,7 +106,7 @@
   text-decoration: none;
 }
 .heroProduct img {
-  width: min(100%, 340px);
+  width: min(100%, 240px);
   height: auto;
   aspect-ratio: 1;
   object-fit: contain;
@@ -450,5 +450,126 @@
 @media (max-width: 640px) {
   .infoCard {
     padding: 16px;
+  }
+}
+
+/* Align the customer route with the Psipedia storefront brand while sales remain gated. */
+.hero {
+  position: relative;
+  isolation: isolate;
+  align-items: stretch;
+  min-height: 270px;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 0.9fr);
+  border: 0;
+  border-radius: 24px;
+  background: var(--forest-dark);
+  color: var(--paper);
+}
+.hero:has(.heroProduct) {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 0.9fr);
+}
+.heroCopy {
+  z-index: 1;
+}
+.hero h1 {
+  font: 500 clamp(43px, 5vw, 72px) / 0.98 var(--ps-font-heading, Georgia, serif);
+  color: var(--paper);
+  letter-spacing: -0.035em;
+}
+.hero h1 span {
+  color: var(--coral);
+}
+.heroEyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  border: 1px solid var(--gold);
+  border-radius: 999px;
+  padding: 5px 10px;
+  color: var(--paper);
+  font-size: 11px;
+}
+.heroEyebrow svg {
+  color: var(--gold);
+}
+.heroText,
+.heroNotice,
+.heroBadges {
+  color: var(--cream);
+}
+.heroActions a {
+  background: var(--coral);
+  color: var(--paper);
+  border-radius: 999px;
+}
+.editorialHeroPhoto {
+  border-radius: 50% 50% 46% 54% / 56% 50% 50% 44%;
+  background: var(--sage) url("/images/hero-labrador.webp") 79% 43% / cover no-repeat;
+  border-left: 2px solid var(--gold);
+  grid-column: 2;
+  grid-row: 1;
+  min-width: 0;
+}
+.heroProduct {
+  position: absolute;
+  bottom: 12px;
+  right: 12px;
+  z-index: 1;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  grid-template-columns: 52px minmax(0, 1fr);
+  gap: 8px;
+  padding: 6px;
+  max-width: min(230px, 44%);
+  text-align: left;
+}
+.heroProduct img {
+  width: 52px;
+}
+.heroProduct span {
+  font-size: 12px;
+}
+@media (max-width: 640px) {
+  .hero,
+  .hero:has(.heroProduct) {
+    grid-template-columns: minmax(0, 1.28fr) minmax(0, 0.72fr);
+    min-height: 260px;
+    border-radius: 24px;
+  }
+  .heroCopy {
+    padding: 18px 0 16px 13px;
+  }
+  .hero h1 {
+    font-size: clamp(29px, 9.5vw, 43px);
+  }
+  .heroEyebrow {
+    font-size: 8px;
+    padding: 4px;
+  }
+  .heroText {
+    font-size: 12px;
+  }
+  .heroNotice {
+    font-size: 11px;
+  }
+  .heroActions {
+    gap: 4px;
+  }
+  .heroActions a {
+    font-size: 11px;
+    padding: 7px 10px;
+  }
+  .editorialHeroPhoto {
+    border-radius: 50% 50% 46% 54% / 56% 50% 50% 44%;
+    background-position: 76% 44%;
+  }
+  .heroProduct {
+    position: relative;
+    grid-column: 1 / -1;
+    max-width: none;
+    right: auto;
+    bottom: auto;
+    margin: 0 12px 12px;
   }
 }

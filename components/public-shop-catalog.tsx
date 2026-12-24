@@ -16,6 +16,7 @@ import {
 } from "@/lib/shop-public-filter";
 import { PublicFavoriteButton } from "@/components/public-shop-favorites";
 import { PublicCartLink } from "@/components/public-shop-cart";
+import { PawMark } from "@/components/icons";
 import styles from "./public-shop-catalog.module.css";
 import pageStyles from "@/app/obchod/obchod.module.css";
 
@@ -24,10 +25,14 @@ export function PublicShopHero({ featured }: { featured?: PublicShopProduct }) {
   return (
     <section className={pageStyles.hero} aria-labelledby="shop-intro">
       <div className={pageStyles.heroCopy}>
-        <p className={pageStyles.heroEyebrow}>Psipedia.sk · Darčeky na mieru</p>
-        <h1 id="shop-intro">Obchod Psipedia.sk</h1>
+        <p className={pageStyles.heroEyebrow}>
+          <PawMark size={16} /> Darčeky pre psíčkarov
+        </p>
+        <h1 id="shop-intro">
+          Obchod <span>Psipedia.sk</span>
+        </h1>
         <p className={pageStyles.heroText}>
-          Produkty pre ľudí, ktorí žijú psami. Vyrábané na objednávku.
+          Oblečenie a doplnky pre všetkých, ktorí milujú psy. S vlastným menom a motívom.
         </p>
         <p className={pageStyles.heroNotice}>
           Predaj zatiaľ nie je spustený. Katalóg si môžete prezrieť, objednať ešte nie.
@@ -41,6 +46,7 @@ export function PublicShopHero({ featured }: { featured?: PublicShopProduct }) {
           <Link href="/obchod/konto">Moje konto</Link>
         </div>
       </div>
+      <div className={pageStyles.editorialHeroPhoto} aria-hidden="true" />
       {featured && (
         <Link className={pageStyles.heroProduct} href={`/obchod/${featured.slug}`}>
           {/* eslint-disable-next-line @next/next/no-img-element -- Verified supplier photo. */}

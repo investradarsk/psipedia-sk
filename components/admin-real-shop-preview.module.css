@@ -1044,3 +1044,303 @@
     outline-offset: -3px;
   }
 }
+
+.heroLabel {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 650;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  margin-bottom: 8px;
+}
+.heroCollection {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  justify-items: center;
+  gap: 12px;
+  width: 100%;
+}
+.heroCollection[data-count="1"] {
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: center;
+}
+.heroCollection .heroPhoto {
+  width: 100%;
+  max-width: 250px;
+  border: 1px solid var(--line);
+  display: block;
+  background: #fff;
+}
+.heroCollection .heroPhoto .photo,
+.heroCollection .heroPhoto .noPhoto {
+  width: 100%;
+  aspect-ratio: 1;
+  height: auto;
+  object-fit: contain;
+}
+.heroCaption {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 14px;
+  color: var(--forest);
+  gap: 4px;
+  min-height: 40px;
+  padding: 8px 10px;
+  border-top: 1px solid var(--line);
+}
+.heroCaption strong {
+  overflow-wrap: anywhere;
+}
+.heroCollection .heroPhoto:hover {
+  border-color: var(--forest);
+}
+.categorySection {
+  margin-bottom: 16px;
+}
+.categorySection h2 {
+  font-size: clamp(20px, 2.2vw, 28px);
+  margin-bottom: 12px;
+}
+@media (min-width: 681px) {
+  .categoryGrid {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr));
+  }
+  .categoryCard {
+    grid-template-columns: 90px minmax(0, 1fr) auto;
+    gap: 10px;
+  }
+  .categoryCard .photo,
+  .categoryCard .noPhoto {
+    width: 90px;
+    height: 90px;
+  }
+}
+@media (min-width: 375px) and (max-width: 680px) {
+  .heroCollection {
+    gap: 6px;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .heroCollection .heroPhoto {
+    display: grid;
+    grid-template-columns: 76px minmax(0, 1fr);
+    min-height: 76px;
+    align-items: center;
+  }
+  .heroCaption {
+    border: 0;
+    font-size: 11px;
+    padding: 4px;
+  }
+  .heroCaption > span {
+    display: none;
+  }
+  .heroLabel {
+    font-size: 10px;
+    letter-spacing: 0;
+    margin-bottom: 5px;
+  }
+}
+@media (max-width: 374px) {
+  .heroCollection .heroPhoto {
+    max-width: 108px;
+  }
+  .heroCollection .heroCaption {
+    font-size: 12px;
+    min-height: 34px;
+    padding: 6px 8px;
+  }
+}
+
+/* Existing Psipedia editorial image, not a supplier mockup or a printable design. */
+.editorialHeroPhoto {
+  position: relative;
+  overflow: hidden;
+  min-width: 0;
+  min-height: 100%;
+  border-radius: 50% 50% 46% 54% / 56% 50% 50% 44%;
+  background: var(--sage) url("/images/hero-labrador.webp") 79% 43% / cover no-repeat;
+  border-left: 2px solid var(--gold);
+}
+.categoryNav {
+  background: var(--forest);
+  border-top: 0;
+}
+.categoryNavInner a,
+.categoryNavInner button {
+  color: var(--paper);
+  font-weight: 650;
+  min-height: 44px;
+}
+.categoryNavInner a[aria-current="page"],
+.categoryNavInner button[aria-current="page"] {
+  background: var(--coral-dark);
+  color: white;
+  border-bottom-color: var(--coral-dark);
+}
+.categoryNavInner a:hover,
+.categoryNavInner button:hover {
+  color: var(--forest);
+  background: var(--sage);
+}
+.cardImageOpen {
+  border: 0;
+  border-radius: 8px;
+  background: var(--sage-light);
+}
+.cardImageOpen .photo {
+  background: var(--sage-light);
+}
+.favoriteButton {
+  border-radius: 50%;
+  border: 0;
+  background: var(--paper);
+}
+.favoriteButton[aria-pressed="true"] {
+  color: var(--coral-dark);
+}
+.cardCustomize {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  gap: 4px;
+  width: auto;
+  min-width: 44px;
+  min-height: 44px;
+  font-weight: 650;
+}
+.cardCustomize svg {
+  flex-shrink: 0;
+}
+.mobileNav {
+  display: none;
+}
+.categorySection h2 {
+  font-family: var(--ps-font-heading, Georgia, serif);
+  font-weight: 500;
+}
+@media (max-width: 680px) {
+  .editorialHeroPhoto {
+    background-position: 76% 44%;
+    border-radius: 50% 50% 46% 54% / 56% 50% 50% 44%;
+  }
+  .categorySection {
+    margin-bottom: 14px;
+  }
+  .categorySection h2 {
+    font-size: 20px;
+    margin-bottom: 8px;
+  }
+  .categoryGrid {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .categoryCard {
+    display: flex;
+    min-height: 44px;
+    flex: 0 1 auto;
+    align-items: center;
+    justify-content: center;
+    background: var(--sage);
+    border: 0;
+    border-radius: 999px;
+    padding: 7px 12px;
+  }
+  .categoryCard .photo,
+  .categoryCard .noPhoto,
+  .categoryCard small,
+  .categoryCard > span:last-child {
+    display: none;
+  }
+  .categoryCard strong {
+    font-size: 12px;
+  }
+  .catalogTools {
+    grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+    gap: 8px;
+    margin-bottom: 10px;
+  }
+  .catalogTools label {
+    font-size: 11px;
+  }
+  .catalogTools input,
+  .catalogTools select {
+    padding: 6px 8px;
+    font-size: 12px;
+  }
+  .photoCount {
+    font-size: 9px;
+    padding: 3px 6px;
+  }
+  .favoriteButton {
+    right: 4px;
+    top: 4px;
+    width: 44px;
+    height: 44px;
+  }
+  .cardCustomize:link,
+  .cardCustomize:enabled {
+    background: var(--forest) !important;
+    color: #fff !important;
+    border: 0 !important;
+    border-radius: 50%;
+    padding: 0 !important;
+    width: 44px !important;
+    height: 44px;
+  }
+  .cardCustomize span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .mobileNav {
+    position: fixed;
+    z-index: 30;
+    inset-inline: 0;
+    bottom: 0;
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    background: var(--paper);
+    border-top: 1px solid var(--line);
+    padding: 4px 5px max(5px, env(safe-area-inset-bottom));
+    gap: 2px;
+    box-shadow: 0 -7px 24px rgba(23, 53, 43, 0.08);
+  }
+  .mobileNav button {
+    display: grid;
+    place-items: center;
+    min-width: 0;
+    min-height: 46px;
+    border-radius: 8px;
+    padding: 4px 2px;
+    color: var(--forest);
+    font-size: 10px;
+    font-weight: 650;
+    text-align: center;
+  }
+  .mobileNav button[aria-current="page"] {
+    background: var(--sage);
+  }
+  .footerNav {
+    padding-bottom: 64px !important;
+  }
+}
+.categoryNav .categoryNavInner a {
+  color: var(--paper);
+}
+.categoryNav .categoryNavInner a[aria-current="page"]:link {
+  color: #fff;
+}
+.categoryNav .categoryNavInner a:hover {
+  color: var(--forest);
+}
+@media (max-width: 680px) {
+  .mobileNav button {
+    color: var(--forest);
+  }
+}

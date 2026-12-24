@@ -2,7 +2,7 @@ import { chromium } from "playwright";
 import assert from "node:assert/strict";
 import { createServer } from "vite";
 import { resolve } from "node:path";
-import { mkdirSync } from "node:fs";
+import { mkdirSync, readFileSync } from "node:fs";
 import { applyShopTestMutation, emptyShopTestRecords } from "../lib/shop-private-test-records.ts";
 import {
   applyShopShippingMutation,
@@ -630,6 +630,40 @@ try {
           .isDisabled(),
         true,
       );
+      const exportButton = section.getByRole("button", { name: "Stiahnuť pracovný PNG" });
+      assert.equal(await exportButton.isDisabled(), true);
+      assert.match(await section.innerText(), /400 × 400 px/);
+      await section.getByLabel("Priblíženie").fill("1");
+      assert.equal(await exportButton.isEnabled(), true);
+      assert.match(await section.innerText(), /800 × 800 px/);
+      const round = await canvas.evaluate((c) => c.toDataURL());
+      await section.getByLabel("Tvar fotografie").selectOption("square");
+      await page.waitForFunction(
+        (old) =>
+          document.querySelector('[aria-label="Živý náhľad fotografie a mena"]').toDataURL() !==
+          old,
+        round,
+      );
+      await section.getByLabel("Farba mena").selectOption("white");
+      const downloadEvent = page.waitForEvent("download");
+      await exportButton.click();
+      const download = await downloadEvent;
+      assert.equal(download.suggestedFilename(), "psipedia-pracovny-fotomotiv.png");
+      const bytes = readFileSync(await download.path());
+      assert.equal(bytes.readUInt32BE(16), 990);
+      assert.equal(bytes.readUInt32BE(20), 1155);
+      const alpha = await page.evaluate(async (base64) => {
+        const image = new Image();
+        image.src = "data:image/png;base64," + base64;
+        await image.decode();
+        const c = document.createElement("canvas");
+        c.width = image.width;
+        c.height = image.height;
+        const ctx = c.getContext("2d");
+        ctx.drawImage(image, 0, 0);
+        return [ctx.getImageData(0, 0, 1, 1).data[3], ctx.getImageData(200, 200, 1, 1).data[3]];
+      }, bytes.toString("base64"));
+      assert.deepEqual(alpha, [0, 255]);
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth <= 1));
       if (width !== 320)
         await page.screenshot({
@@ -657,7 +691,58 @@ try {
     const page = await browser.newPage({ viewport: { width, height: 900 } });
     try {
       await page.goto("http://127.0.0.1:5197/admin/eshop");
-      await page.getByRole("heading", { name: /Pre ľudí, ktorí žijú psami/ }).waitFor();
+      await page.getByRole("heading", { name: /Obchod Psipedia/ }).waitFor();
+      const collection = page.getByRole("region", { name: "Vybrané darčeky" });
+      assert.equal(await collection.getByRole("link", { name: /Objaviť kolekciu/ }).count(), 1);
+      const heroImageLoaded = await collection.evaluate(async (element) => {
+        const image = new Image();
+        const art = element.querySelector("[aria-hidden='true']");
+        const background = Array.from(element.querySelectorAll("div"))
+          .map((node) => getComputedStyle(node).backgroundImage)
+          .find((value) => value.includes("hero-labrador"));
+        if (!background || !art) return false;
+        image.src = background.match(/url\(["']?(.*?)["']?\)/)?.[1] ?? "";
+        await image.decode();
+        return image.naturalWidth > 0;
+      });
+      assert.equal(heroImageLoaded, true, "existing Psipedia editorial photograph loads");
+      for (const [label, expected] of [
+        ["Testovacie tričko", "/admin/eshop/produkt/printify/test-shirt"],
+        ["Testovací hrnček", "/admin/eshop/produkt/printify/test-mug"],
+      ]) {
+        const card = page.getByRole("link", { name: "Zobraziť produkt " + label });
+        assert.equal(await card.getAttribute("href"), expected);
+        await card.locator("img").evaluate((image) => image.decode());
+        assert.ok(await card.locator("img").evaluate((image) => image.naturalWidth > 0));
+        assert.equal(
+          await page.getByRole("link", { name: "Prispôsobiť " + label }).getAttribute("href"),
+          expected,
+        );
+      }
+      const cardTitle = page.getByRole("heading", { name: "Testovacie tričko", level: 3 });
+      const typography = await cardTitle.evaluate((title) => ({
+        size: parseFloat(getComputedStyle(title).fontSize),
+        padding: parseFloat(getComputedStyle(title.parentElement).paddingLeft),
+        inside:
+          title.getBoundingClientRect().right <=
+          title.closest("article").getBoundingClientRect().right,
+      }));
+      assert.ok(typography.padding >= 12 && typography.inside, JSON.stringify(typography));
+      if (width <= 680) {
+        assert.ok(typography.size <= 13.5);
+        const quickNav = page.getByRole("navigation", { name: "Mobilná navigácia obchodu" });
+        assert.ok(await quickNav.isVisible());
+        assert.equal(await quickNav.getByRole("button", { name: /Košík/ }).count(), 1);
+      }
+      const heroBox = await collection.boundingBox();
+      assert.ok(heroBox && heroBox.height <= (width >= 681 ? 365 : 460), JSON.stringify(heroBox));
+      const categories = page.getByRole("region", { name: "Nakupujte podľa kategórie" });
+      const benefits = page.getByRole("region", { name: "Čo môžete prispôsobiť" });
+      assert.ok((await categories.boundingBox()).y < (await benefits.boundingBox()).y);
+      assert.ok(
+        (await page.getByRole("heading", { name: "Darčeky na mieru", level: 2 }).boundingBox()).y <
+          (await benefits.boundingBox()).y,
+      );
       const nav = page.getByRole("navigation", { name: "Hlavná navigácia obchodu" });
       assert.equal(
         await nav.getByRole("link", { name: "Úvod", exact: true }).getAttribute("aria-current"),
