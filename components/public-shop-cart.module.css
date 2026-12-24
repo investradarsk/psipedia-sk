@@ -4,9 +4,68 @@
 
 .addBox {
   display: grid;
-  gap: 0.75rem;
-  max-width: 22rem;
-  margin: 1rem 0;
+  gap: 1rem;
+  margin: 1rem 0 0;
+}
+.variantField {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.variantField legend {
+  margin-bottom: 0.5rem;
+  font-weight: 600;
+}
+.variantPills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.variantPill {
+  position: relative;
+  cursor: pointer;
+}
+.variantPill input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.variantPill span {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0.5rem 1rem;
+  border: 1px solid var(--line, #dfe3d9);
+  border-radius: 999px;
+  background: var(--paper, #fffdf8);
+  color: var(--ink, #17352b);
+  font-weight: 600;
+}
+.variantPill:hover span {
+  border-color: var(--forest, #174b38);
+}
+.variantPill input:checked + span {
+  border-color: var(--forest, #174b38);
+  background: var(--forest, #174b38);
+  color: var(--cream, #f8f4eb);
+}
+.variantPill input:focus-visible + span {
+  outline: 3px solid var(--forest, #174b38);
+  outline-offset: 2px;
+}
+.personalizationHint {
+  margin: -0.5rem 0 0;
+  color: var(--muted, #52665d);
+  font-size: 0.92rem;
+}
+.personalizationPreview {
+  display: inline-flex;
+  padding: 0.15rem 0.6rem;
+  border-radius: 999px;
+  background: var(--sage-light, #edf3e9);
+  color: var(--forest, #174b38);
+  font-weight: 700;
 }
 
 .addBox label,
@@ -248,6 +307,10 @@
 
   .primaryLink,
   .secondaryLink {
+    width: 100%;
+  }
+
+  .addBox button {
     width: 100%;
   }
 }

@@ -18,7 +18,7 @@ function ShopBlock({ suggestion }: { suggestion: ShopBlockSuggestion }) {
     <aside className={styles.block} aria-label={suggestion.heading}>
       <p className={styles.eyebrow}>Vlastný obchod</p>
       <h2>{suggestion.heading}</h2>
-      <p>{suggestion.text}</p>
+      <p className={styles.text}>{suggestion.text}</p>
       <Link className={styles.action} href={suggestion.href}>
         {suggestion.actionLabel}
       </Link>

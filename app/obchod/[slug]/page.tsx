@@ -83,37 +83,39 @@ export default async function PublicShopProductPage({
       <p>
         <PublicCartLink />
       </p>
-      <h1>{product.title}</h1>
-      <p>
-        <span className={styles.categoryBadge}>{product.category}</span>
-      </p>
-      <div className={styles.gallery}>
-        {product.gallery.map((url, index) => (
-          // eslint-disable-next-line @next/next/no-img-element -- Verified supplier photo.
-          <img
-            key={url}
-            src={url}
-            alt={index === 0 ? product.title : `${product.title} – ďalší pohľad ${index + 1}`}
-            width={840}
-            height={840}
-            loading={index === 0 ? "eager" : "lazy"}
-            fetchPriority={index === 0 ? "high" : "low"}
-            decoding="async"
-            referrerPolicy="no-referrer"
-          />
-        ))}
-      </div>
-      {product.description && <p>{product.description}</p>}
-      <p className={styles.detailPrice}>{formatPreviewPrice(product.priceCents)}</p>
-      <div id="pridat-do-kosika" className={styles.purchaseBox}>
-        <AddToPublicCart product={product} />
+      <div className={styles.detailLayout}>
+        <div className={styles.detailSummary}>
+          <span className={styles.categoryBadge}>{product.category}</span>
+          <h1 className={styles.detailTitle}>{product.title}</h1>
+          {product.description && <p className={styles.detailDescription}>{product.description}</p>}
+          <p className={styles.detailPrice}>{formatPreviewPrice(product.priceCents)}</p>
+          <div id="pridat-do-kosika" className={styles.purchaseBox}>
+            <AddToPublicCart product={product} />
+          </div>
+          <p className={styles.detailFavorite}>
+            <PublicFavoriteButton slug={product.slug} title={product.title} />
+          </p>
+        </div>
+        <div className={styles.gallery} aria-label={`Fotografie produktu ${product.title}`}>
+          {product.gallery.map((url, index) => (
+            // eslint-disable-next-line @next/next/no-img-element -- Verified supplier photo.
+            <img
+              key={url}
+              src={url}
+              alt={index === 0 ? product.title : `${product.title} – ďalší pohľad ${index + 1}`}
+              width={840}
+              height={840}
+              loading={index === 0 ? "eager" : "lazy"}
+              fetchPriority={index === 0 ? "high" : "low"}
+              decoding="async"
+              referrerPolicy="no-referrer"
+            />
+          ))}
+        </div>
       </div>
       <p className={styles.stickyBar}>
         <span className={styles.stickyPrice}>{formatPreviewPrice(product.priceCents)}</span>
         <a href="#pridat-do-kosika">Pridať do košíka</a>
-      </p>
-      <p>
-        <PublicFavoriteButton slug={product.slug} title={product.title} />
       </p>
       <PublicShopSizeGuide
         title={product.title}
@@ -123,8 +125,10 @@ export default async function PublicShopProductPage({
       />
       <PublicShopTrust />
       {related.length > 0 && (
-        <section aria-labelledby="suviasiace-produkty">
-          <h2 id="suviasiace-produkty">Mohlo by sa vám páčiť</h2>
+        <section aria-labelledby="suviasiace-produkty" className={styles.relatedSection}>
+          <h2 id="suviasiace-produkty" className={styles.sectionTitle}>
+            Mohlo by sa vám páčiť
+          </h2>
           <ul className={styles.grid}>
             {related.map((item) => (
               <li key={item.slug} className={styles.card}>
@@ -145,6 +149,9 @@ export default async function PublicShopProductPage({
                     <span className={styles.price}>{formatPreviewPrice(item.priceCents)}</span>
                   </span>
                 </Link>
+                <span className={styles.cardActions}>
+                  <PublicFavoriteButton slug={item.slug} title={item.title} />
+                </span>
               </li>
             ))}
           </ul>

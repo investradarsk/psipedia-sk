@@ -109,16 +109,23 @@ export function AddToPublicCart({ product }: { product: PublicShopProduct }) {
 
   return (
     <div className={styles.addBox}>
-      <label>
-        Variant
-        <select value={variant} onChange={(event) => setVariant(event.target.value)}>
+      <fieldset className={styles.variantField}>
+        <legend>Variant</legend>
+        <div className={styles.variantPills}>
           {product.variants.map((option) => (
-            <option key={option} value={option}>
-              {option}
-            </option>
+            <label key={option} className={styles.variantPill}>
+              <input
+                type="radio"
+                name={`variant-${product.slug}`}
+                value={option}
+                checked={variant === option}
+                onChange={(event) => setVariant(event.target.value)}
+              />
+              <span>{option}</span>
+            </label>
           ))}
-        </select>
-      </label>
+        </div>
+      </fieldset>
       <label>
         Množstvo
         <input
@@ -138,8 +145,19 @@ export function AddToPublicCart({ product }: { product: PublicShopProduct }) {
           value={personalization}
           onChange={(event) => setPersonalization(event.target.value)}
           placeholder="napr. Rex"
+          aria-describedby={`personalizacia-nahlad-${product.slug}`}
         />
       </label>
+      <p id={`personalizacia-nahlad-${product.slug}`} className={styles.personalizationHint}>
+        {personalization.trim() ? (
+          <>
+            Na produkte bude:{" "}
+            <span className={styles.personalizationPreview}>{personalization.trim()}</span>
+          </>
+        ) : (
+          "Meno sa vytlačí presne tak, ako ho napíšete."
+        )}
+      </p>
       <button type="button" onClick={add} disabled={!variant}>
         Pridať do košíka
       </button>

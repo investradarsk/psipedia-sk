@@ -154,3 +154,59 @@ test("account, info pages and shop footer use cards in the Psipedia design", () 
   assert.match(footerCss, /\.links a \{[^}]*border-radius: 999px/);
   assert.match(footerCss, /@media \(max-width: 640px\)/);
 });
+
+test("product detail uses gallery, variant pills and unified sections", () => {
+  const detail = read("app/obchod/[slug]/page.tsx");
+  assert.match(detail, /styles\.detailLayout/);
+  assert.match(detail, /styles\.detailSummary/);
+  assert.match(detail, /styles\.gallery/);
+  assert.match(detail, /styles\.relatedSection/);
+  assert.match(detail, /styles\.cardActions/);
+
+  const shopCssText = read("app/obchod/obchod.module.css");
+  assert.match(shopCssText, /\.detailLayout \{[^}]*grid-template-columns:/);
+  assert.match(shopCssText, /\.detailSummary \{[^}]*border-radius: 16px/);
+  assert.match(shopCssText, /\.gallery img:first-child \{[^}]*grid-column: 1 \/ -1/);
+  assert.match(
+    shopCssText,
+    /@media \(max-width: 820px\) \{[\s\S]*\.detailLayout \{[^}]*grid-template-columns: 1fr/,
+    "detail stacks on mobile",
+  );
+
+  const cart = read("components/public-shop-cart.tsx");
+  assert.match(cart, /styles\.variantPills/);
+  assert.match(cart, /type="radio"/);
+  assert.match(cart, /personalizationPreview/);
+  const cartCss = read("components/public-shop-cart.module.css");
+  assert.match(cartCss, /\.variantPill span \{[^}]*border-radius: 999px/);
+  assert.match(cartCss, /\.variantPill input:checked \+ span \{[^}]*background: var\(--forest/);
+  assert.match(cartCss, /\.variantPill input:focus-visible \+ span/);
+
+  const reviewsCss = read("components/public-shop-reviews.module.css");
+  assert.match(reviewsCss, /\.reviews \{[^}]*border-radius: 16px/);
+  assert.match(reviewsCss, /\.ratingOption:has\(input:checked\)/);
+  const sizeCss = read("components/public-shop-size-guide.module.css");
+  assert.match(sizeCss, /\.section \{[^}]*border-radius: 16px/);
+  assert.match(sizeCss, /\.section \{[^}]*overflow-x: auto/);
+});
+
+test("shop block on home and articles is a Psipedia hero card behind the gate", () => {
+  const block = read("components/public-shop-content-block.tsx");
+  assert.match(block, /isPublicShopGateOpen\(\)/);
+  assert.match(block, /shouldShowShopBlock/);
+  assert.match(block, /return null/);
+  assert.match(block, /styles\.text/);
+
+  const css = read("components/public-shop-content-block.module.css");
+  assert.match(css, /\.block \{[^}]*border-radius: 24px/);
+  assert.match(css, /\.block \{[^}]*linear-gradient\(135deg, var\(--forest/);
+  assert.match(css, /\.block \{[^}]*color: var\(--cream/);
+  assert.match(css, /\.block \{[^}]*box-shadow: var\(--shadow-lg/);
+  assert.match(css, /\.eyebrow \{[^}]*color: var\(--sage/);
+  assert.match(css, /\.action \{[^}]*background: var\(--cream/);
+  assert.match(css, /\.action \{[^}]*min-height: 44px/);
+  assert.match(css, /\.related \{[^}]*border-radius: 16px/);
+  assert.match(css, /\.related li \{[^}]*background: var\(--sage-light/);
+  assert.match(css, /@media \(max-width: 640px\)/);
+  assert.match(css, /prefers-reduced-motion/);
+});
