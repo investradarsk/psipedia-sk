@@ -15,3 +15,31 @@ export function customerPhotoCrop(
     top: ((height - size) * clampProof(y, 0, 100)) / 100,
   };
 }
+
+export type CustomerPhotoShape = "round" | "square";
+export type CustomerPhotoInk = "forest" | "black" | "white";
+export const CUSTOMER_PHOTO_INKS: Record<CustomerPhotoInk, string> = {
+  forest: "#174d3a",
+  black: "#202520",
+  white: "#ffffff",
+};
+export const MIN_PHOTO_PROOF_PIXELS = 600;
+const MAX_PHOTO_PROOF_PIXELS = 2400;
+
+/** Resolution of the actual photo crop, not the surrounding transparent artboard. */
+export function customerPhotoQuality(size: number) {
+  const pixels = Number.isFinite(size) ? Math.max(0, Math.floor(size)) : 0;
+  const exportPixels = Math.min(pixels, MAX_PHOTO_PROOF_PIXELS);
+  return {
+    pixels,
+    exportPixels,
+    canExport: exportPixels >= MIN_PHOTO_PROOF_PIXELS,
+    centimetersAt300Dpi: Math.floor((exportPixels / 300) * 2.54 * 10) / 10,
+  };
+}
+
+export function customerPhotoArtboard(photoPixels: number) {
+  // 388 pixels of the reference artboard are occupied by the photo.
+  const scale = photoPixels / 388;
+  return { width: Math.round(480 * scale), height: Math.round(560 * scale), scale };
+}
