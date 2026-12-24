@@ -658,6 +658,22 @@ try {
     try {
       await page.goto("http://127.0.0.1:5197/admin/eshop");
       await page.getByRole("heading", { name: /Pre ľudí, ktorí žijú psami/ }).waitFor();
+      const collection = page.getByRole("region", { name: "Vybrané darčeky" });
+      assert.equal(await collection.getByRole("link", { name: /Pozrieť darček/ }).count(), 2);
+      for (const [label, expected] of [
+        ["Testovacie tričko", "/admin/eshop/produkt/printify/test-shirt"],
+        ["Testovací hrnček", "/admin/eshop/produkt/printify/test-mug"],
+      ]) {
+        const card = collection.getByRole("link", { name: "Pozrieť darček " + label });
+        assert.equal(await card.getAttribute("href"), expected);
+        await card.locator("img").evaluate((image) => image.decode());
+        assert.ok(await card.locator("img").evaluate((image) => image.naturalWidth > 0));
+      }
+      const heroBox = await collection.boundingBox();
+      assert.ok(heroBox && heroBox.height <= (width >= 681 ? 365 : 460), JSON.stringify(heroBox));
+      const categories = page.getByRole("region", { name: "Nakupujte podľa kategórie" });
+      const benefits = page.getByRole("region", { name: "Čo môžete prispôsobiť" });
+      assert.ok((await categories.boundingBox()).y < (await benefits.boundingBox()).y);
       const nav = page.getByRole("navigation", { name: "Hlavná navigácia obchodu" });
       assert.equal(
         await nav.getByRole("link", { name: "Úvod", exact: true }).getAttribute("aria-current"),

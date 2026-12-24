@@ -146,8 +146,7 @@
 }
 .hero {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr);
-  min-height: 330px;
+  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
   border: 1px solid var(--line);
   border-radius: 4px;
   overflow: hidden;
@@ -156,7 +155,7 @@
 }
 .heroCopy {
   align-self: center;
-  padding: clamp(24px, 4vw, 56px);
+  padding: clamp(20px, 3vw, 40px);
   color: var(--ink);
 }
 .kicker {
@@ -170,7 +169,7 @@
 }
 .hero h1 {
   font:
-    650 clamp(30px, 4.1vw, 54px) / 1.12 var(--ps-font-body, Inter),
+    650 clamp(30px, 3.4vw, 46px) / 1.12 var(--ps-font-body, Inter),
     sans-serif;
   letter-spacing: -1.1px;
   margin: 12px 0 14px;
@@ -193,11 +192,11 @@
 .heroVisual {
   position: relative;
   background: #fff;
-  padding: 20px 24px;
+  padding: 16px 20px;
   border-left: 1px solid var(--line);
   min-width: 0;
   display: grid;
-  place-items: center;
+  align-content: center;
   overflow: hidden;
 }
 .heroProduct {
@@ -534,9 +533,6 @@
   .grid {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
-  .hero {
-    min-height: 300px;
-  }
   .how {
     grid-template-columns: 1fr;
   }
@@ -773,5 +769,21 @@
   .heroTag strong {
     font-size: 12px;
     overflow-wrap: anywhere;
+  }
+}
+
+/* Make the collection, not an oversized promo, the first thing shoppers see. */
+.store .hero {
+  margin: 20px 0 24px;
+}
+.store .heroCopy .kicker {
+  letter-spacing: 0.1em;
+}
+@media (max-width: 374px) {
+  .store .heroCopy {
+    padding: 18px 16px;
+  }
+  .store .heroVisual {
+    padding: 10px 12px;
   }
 }
