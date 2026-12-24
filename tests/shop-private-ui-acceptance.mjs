@@ -674,7 +674,7 @@ try {
           path: resolve(evidence, `premium-home-${width}.png`),
           fullPage: true,
         });
-      await page.getByRole("link", { name: "Darčeky", exact: true }).click();
+      await page.getByRole("link", { name: /Objaviť kolekciu/ }).click();
       const title = page.getByRole("heading", { name: "Darčeky na mieru", level: 1 });
       await title.waitFor();
       assert.equal(
