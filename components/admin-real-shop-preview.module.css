@@ -1110,9 +1110,11 @@
 }
 @media (max-width: 374px) {
   .heroCollection .heroPhoto {
-    max-width: 125px;
+    max-width: 108px;
   }
   .heroCollection .heroCaption {
     font-size: 12px;
+    min-height: 34px;
+    padding: 6px 8px;
   }
 }

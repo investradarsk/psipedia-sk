@@ -781,7 +781,15 @@
 }
 @media (max-width: 374px) {
   .store .heroCopy {
-    padding: 18px 16px;
+    padding: 16px;
+  }
+  .store .hero h1 {
+    font-size: 26px;
+    margin: 8px 0;
+  }
+  .store .hero p {
+    font-size: 14px;
+    margin-bottom: 12px;
   }
   .store .heroVisual {
     padding: 10px 12px;
