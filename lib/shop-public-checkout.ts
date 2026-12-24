@@ -65,10 +65,14 @@ export function validatePublicCheckout(values: PublicCheckoutValues): PublicChec
 export type PublicCheckoutSummary = {
   subtotalCents: number;
   discountCents: number;
+  /** Product value after the coupon; the free-shipping threshold uses this. */
+  discountedSubtotalCents: number;
   couponCode: string | null;
   couponMessage: string;
   shippingMethods: ShopShippingMethod[];
   shippingCents: number | null;
+  /** True when the chosen shipping is free; null before choosing a method. */
+  shippingFree: boolean | null;
   totalCents: number | null;
   /** Sale is not launched; the form can never submit an order or payment. */
   paymentActive: false;
@@ -104,10 +108,12 @@ export function publicCheckoutSummary(input: {
   return {
     subtotalCents,
     discountCents,
+    discountedSubtotalCents: discounted,
     couponCode,
     couponMessage,
     shippingMethods,
     shippingCents: quote ? quote.priceCents : null,
+    shippingFree: quote ? quote.freeShipping : null,
     totalCents: quote ? quote.totalCents : null,
     paymentActive: false,
     canOrder: false,

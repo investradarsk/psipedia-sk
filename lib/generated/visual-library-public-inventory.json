@@ -720,6 +720,10 @@
       "coverage": "needs-preview"
     },
     {
+      "path": "components/public-shop-trust.tsx",
+      "coverage": "needs-preview"
+    },
+    {
       "path": "components/public-visual-system/public-article-callout.tsx",
       "coverage": "live-preview"
     },

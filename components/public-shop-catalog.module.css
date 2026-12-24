@@ -66,3 +66,31 @@
   color: var(--muted, #52665d);
   font-size: 0.9em;
 }
+.match {
+  background: var(--sage-light, #edf3e9);
+  color: inherit;
+  border-radius: 4px;
+  padding: 0 2px;
+}
+.suggestions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  list-style: none;
+  padding: 0;
+}
+.suggestions a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 1px solid var(--muted, #52665d);
+  border-radius: 8px;
+  background: var(--paper, #fffdf8);
+  color: inherit;
+  text-decoration: none;
+}
+.suggestions a:focus-visible {
+  outline: 3px solid var(--forest, #174b38);
+  outline-offset: 2px;
+}

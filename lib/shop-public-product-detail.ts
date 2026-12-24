@@ -14,10 +14,17 @@ export type PublicShopBreadcrumb = {
 
 export function publicShopProductBreadcrumbs(
   product: Pick<PublicShopProduct, "title" | "category">,
+  categoryId?: string,
 ): PublicShopBreadcrumb[] {
   const items: PublicShopBreadcrumb[] = [{ label: "Obchod", href: "/obchod" }];
   const category = product.category.trim();
-  if (category) items.push({ label: category });
+  if (category) {
+    items.push(
+      categoryId
+        ? { label: category, href: `/obchod/kategoria/${categoryId}` }
+        : { label: category },
+    );
+  }
   items.push({ label: product.title.trim(), current: true });
   return items;
 }
@@ -104,5 +111,46 @@ export function publicShopProductMetadata(
       description,
       images: product.image ? [product.image] : [],
     },
+  };
+}
+
+export type PublicShopCategory = { id: string; name: string; description: string };
+
+/** Breadcrumb for a category page: Obchod › category (current). */
+export function publicShopCategoryBreadcrumbs(
+  category: Pick<PublicShopCategory, "name">,
+): PublicShopBreadcrumb[] {
+  return [
+    { label: "Obchod", href: "/obchod" },
+    { label: category.name.trim(), current: true },
+  ];
+}
+
+/**
+ * Per-category metadata for `/obchod/kategoria/[id]`, prepared for launch
+ * but still noindex while the sale is not running.
+ */
+export function publicShopCategoryMetadata(
+  category: PublicShopCategory | null | undefined,
+): PublicShopProductMetadata {
+  if (!category) {
+    const title = "Kategória | Obchod Psipedia.sk";
+    const description =
+      "Obchod Psipedia.sk: produkty pre psíčkarov vyrábané na objednávku. Predaj zatiaľ nie je spustený.";
+    return {
+      title,
+      description,
+      robots: { index: false, follow: false },
+      openGraph: { title, description, images: [] },
+    };
+  }
+  const title = `${category.name.trim()} | Obchod Psipedia.sk`;
+  const fallback = `Kategória ${category.name.trim()} v obchode Psipedia.sk: produkty pre psíčkarov vyrábané na objednávku. Predaj zatiaľ nie je spustený.`;
+  const description = truncateDescription(category.description.trim() || fallback);
+  return {
+    title,
+    description,
+    robots: { index: false, follow: false },
+    openGraph: { title, description, images: [] },
   };
 }

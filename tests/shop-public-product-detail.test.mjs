@@ -2,6 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
+  publicShopCategoryBreadcrumbs,
+  publicShopCategoryMetadata,
   publicShopProductBreadcrumbs,
   publicShopProductMetadata,
   relatedPublicShopProducts,
@@ -81,6 +83,42 @@ test("detail page stays behind the gate and renders related products", () => {
   assert.match(page, /notFound\(\)/);
   assert.match(page, /relatedPublicShopProducts/);
   assert.match(page, /publicShopProductMetadata/);
+  assert.match(page, /aria-label="Navigačná cesta"/);
+  assert.doesNotMatch(page, /costCents|margin|supplierCost/);
+});
+
+test("category breadcrumb links back to the shop and marks the category current", () => {
+  assert.deepEqual(publicShopCategoryBreadcrumbs({ name: "Oblečenie" }), [
+    { label: "Obchod", href: "/obchod" },
+    { label: "Oblečenie", current: true },
+  ]);
+  const crumbs = publicShopProductBreadcrumbs(product(), "oblecenie");
+  assert.deepEqual(crumbs[1], { label: "Oblečenie", href: "/obchod/kategoria/oblecenie" });
+});
+
+test("category metadata is per-category, noindex and without sale claims", () => {
+  const meta = publicShopCategoryMetadata({
+    id: "oblecenie",
+    name: "Oblečenie",
+    description: "Tričká a mikiny pre psíčkarov.",
+  });
+  assert.equal(meta.title, "Oblečenie | Obchod Psipedia.sk");
+  assert.equal(meta.description, "Tričká a mikiny pre psíčkarov.");
+  assert.deepEqual(meta.robots, { index: false, follow: false });
+  const fallback = publicShopCategoryMetadata({ id: "domov", name: "Domov", description: "" });
+  assert.match(fallback.description, /Predaj zatiaľ nie je spustený/);
+  assert.equal(publicShopCategoryMetadata(null).title, "Kategória | Obchod Psipedia.sk");
+});
+
+test("category page stays behind the gate with breadcrumbs and a friendly outage state", () => {
+  const page = readFileSync(
+    new URL("../app/obchod/kategoria/[id]/page.tsx", import.meta.url),
+    "utf8",
+  );
+  assert.match(page, /readPublicShopCatalog/);
+  assert.match(page, /catalogue\.state === "closed"\) notFound\(\)/);
+  assert.match(page, /catalog-unavailable/);
+  assert.match(page, /publicShopCategoryMetadata/);
   assert.match(page, /aria-label="Navigačná cesta"/);
   assert.doesNotMatch(page, /costCents|margin|supplierCost/);
 });

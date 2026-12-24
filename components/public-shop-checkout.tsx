@@ -1,6 +1,7 @@
 "use client";
 
 import { PublicShopNotice } from "@/components/public-shop-notice";
+import { PublicShopTrust } from "@/components/public-shop-trust";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { usePublicCart } from "@/components/public-shop-cart";
@@ -14,6 +15,12 @@ import {
   type PublicCheckoutErrors,
   type PublicCheckoutValues,
 } from "@/lib/shop-public-checkout";
+import {
+  PUBLIC_PRICE_NO_DELIVERY_PROMISE,
+  PUBLIC_PRICE_NO_HIDDEN_FEES,
+  publicFreeShippingText,
+  publicPriceBreakdownLines,
+} from "@/lib/shop-public-price-breakdown";
 import styles from "./public-shop-checkout.module.css";
 
 const initial: PublicCheckoutValues = {
@@ -188,51 +195,68 @@ export function PublicCheckoutView({
       <section aria-label="Spôsob doručenia">
         <h2>Spôsob doručenia</h2>
         {summary.shippingMethods.length ? (
-          summary.shippingMethods.map((method) => (
-            <label className={styles.shippingOption} key={method.id}>
-              <input
-                type="radio"
-                name="shipping-method"
-                value={method.id}
-                checked={shippingMethodId === method.id}
-                onChange={() => setShippingMethodId(method.id)}
-              />
-              <span>{method.title}</span>
-              <strong>
-                {formatPreviewPrice(
-                  method.freeFromCents !== null &&
-                    totals.subtotalCents - summary.discountCents >= method.freeFromCents
-                    ? 0
-                    : method.priceCents,
-                )}
-              </strong>
-            </label>
-          ))
+          summary.shippingMethods.map((method) => {
+            const freeText = publicFreeShippingText(method, summary.discountedSubtotalCents);
+            const effectiveCents =
+              method.priceCents === 0 ||
+              (method.freeFromCents !== null &&
+                summary.discountedSubtotalCents >= method.freeFromCents)
+                ? 0
+                : method.priceCents;
+            return (
+              <div key={method.id}>
+                <label className={styles.shippingOption}>
+                  <input
+                    type="radio"
+                    name="shipping-method"
+                    value={method.id}
+                    checked={shippingMethodId === method.id}
+                    onChange={() => setShippingMethodId(method.id)}
+                  />
+                  <span>{method.title}</span>
+                  <strong>
+                    {effectiveCents === 0 ? "Zadarmo" : formatPreviewPrice(effectiveCents)}
+                  </strong>
+                </label>
+                {freeText && <p className={styles.shippingNote}>{freeText}</p>}
+              </div>
+            );
+          })
         ) : (
           <p>Pre túto krajinu zatiaľ nie je nastavený spôsob doručenia.</p>
         )}
+        <p>{PUBLIC_PRICE_NO_DELIVERY_PROMISE}</p>
       </section>
 
-      <dl className={styles.totals} aria-live="polite">
-        <dt>Produkty</dt>
-        <dd>{formatPreviewPrice(summary.subtotalCents)}</dd>
-        {summary.discountCents > 0 && (
-          <>
-            <dt>Kupón {summary.couponCode}</dt>
-            <dd>−{formatPreviewPrice(summary.discountCents)}</dd>
-          </>
-        )}
-        <dt>Doprava</dt>
-        <dd>
-          {summary.shippingCents === null
-            ? "Vyberte spôsob doručenia"
-            : formatPreviewPrice(summary.shippingCents)}
-        </dd>
-        <dt>Spolu</dt>
-        <dd>
-          {summary.totalCents === null ? "Zatiaľ neznáme" : formatPreviewPrice(summary.totalCents)}
-        </dd>
-      </dl>
+      <section aria-label="Prehľad cien">
+        <h2>Prehľad cien</h2>
+        <dl className={styles.totals} aria-live="polite">
+          {publicPriceBreakdownLines({
+            subtotalCents: summary.subtotalCents,
+            discountCents: summary.discountCents,
+            couponCode: summary.couponCode,
+            shippingCents: summary.shippingCents,
+          }).map((line) => (
+            <div className={styles.totalLine} key={line.key}>
+              <dt>{line.label}</dt>
+              <dd>
+                {line.cents === null
+                  ? line.key === "shipping"
+                    ? "Vyberte spôsob doručenia"
+                    : "Zatiaľ neznáme"
+                  : line.key === "shipping" && line.cents === 0
+                    ? "Zadarmo"
+                    : line.cents < 0
+                      ? `−${formatPreviewPrice(-line.cents)}`
+                      : formatPreviewPrice(line.cents)}
+              </dd>
+            </div>
+          ))}
+        </dl>
+        <p>{PUBLIC_PRICE_NO_HIDDEN_FEES}</p>
+      </section>
+
+      <PublicShopTrust />
 
       <button
         type="button"

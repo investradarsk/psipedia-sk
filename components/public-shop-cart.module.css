@@ -100,3 +100,24 @@
   outline: 3px solid var(--forest, #174b38);
   outline-offset: 2px;
 }
+.priceOverview {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.totals {
+  display: grid;
+  gap: 0.25rem;
+  margin: 0;
+}
+
+.totalLine {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.totalLine dd {
+  margin: 0;
+  font-weight: 600;
+}

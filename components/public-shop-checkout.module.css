@@ -101,3 +101,25 @@
   outline: 3px solid var(--forest, #174b38);
   outline-offset: 2px;
 }
+.totals {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 0.25rem;
+  margin: 0;
+}
+
+.totalLine {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.totalLine dd {
+  margin: 0;
+  font-weight: 600;
+}
+
+.shippingNote {
+  margin: 0 0 0.5rem;
+  color: var(--muted, #52665d);
+}

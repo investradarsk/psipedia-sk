@@ -6,14 +6,33 @@ import { formatPreviewPrice } from "@/lib/shop-preview-catalog";
 import type { PublicShopProduct } from "@/lib/shop-public-catalog";
 import {
   filterPublicShopProducts,
+  highlightShopSearchText,
   isPublicShopSort,
   PUBLIC_SHOP_SORTS,
   publicShopCategories,
   publicShopResultLabel,
+  publicShopSearchSuggestions,
   type PublicShopSort,
 } from "@/lib/shop-public-filter";
 import { PublicFavoriteButton } from "@/components/public-shop-favorites";
 import styles from "./public-shop-catalog.module.css";
+
+/** Product title/category with the searched words highlighted. */
+function HighlightedText({ text, query }: { text: string; query: string }) {
+  return (
+    <>
+      {highlightShopSearchText(text, query).map((segment, index) =>
+        segment.matched ? (
+          <mark key={index} className={styles.match}>
+            {segment.text}
+          </mark>
+        ) : (
+          <span key={index}>{segment.text}</span>
+        ),
+      )}
+    </>
+  );
+}
 
 /**
  * Browsable public catalogue: search, category filter and sorting run
@@ -29,6 +48,13 @@ export function PublicShopCatalog({ products }: { products: PublicShopProduct[] 
     [products, query, category, sort],
   );
   const filtered = query.trim() !== "" || category !== "" || sort !== "odporucane";
+  const suggestions = useMemo(
+    () =>
+      visible.length === 0 && query.trim() !== ""
+        ? publicShopSearchSuggestions(products, query)
+        : [],
+    [visible.length, products, query],
+  );
 
   return (
     <div>
@@ -90,9 +116,37 @@ export function PublicShopCatalog({ products }: { products: PublicShopProduct[] 
         ) : null}
       </p>
       {visible.length === 0 ? (
-        <p role="status">
-          Pre zadané kritériá sme nič nenašli. Skúste iný výraz alebo zrušte filter.
-        </p>
+        <div role="status">
+          <p>Pre zadané kritériá sme nič nenašli. Skúste iný výraz alebo zrušte filter.</p>
+          {suggestions.length > 0 ? (
+            <>
+              <p>Možno hľadáte:</p>
+              <ul className={styles.suggestions}>
+                {suggestions.map((suggestion) => (
+                  <li key={`${suggestion.kind}-${suggestion.label}`}>
+                    {suggestion.kind === "produkt" && suggestion.slug ? (
+                      <Link href={`/obchod/${suggestion.slug}`}>{suggestion.label}</Link>
+                    ) : (
+                      <button
+                        type="button"
+                        className={styles.clear}
+                        onClick={() => {
+                          setQuery("");
+                          setCategory(suggestion.label);
+                        }}
+                      >
+                        Kategória {suggestion.label}
+                      </button>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </>
+          ) : null}
+          <p>
+            Medzitým si môžete prečítať <Link href="/clanky">články o psoch na Psipedii</Link>.
+          </p>
+        </div>
       ) : (
         <ul className={styles.grid}>
           {visible.map((product) => (
@@ -108,8 +162,12 @@ export function PublicShopCatalog({ products }: { products: PublicShopProduct[] 
                   decoding="async"
                   referrerPolicy="no-referrer"
                 />
-                <strong>{product.title}</strong>
-                <span className={styles.category}>{product.category}</span>
+                <strong>
+                  <HighlightedText text={product.title} query={query} />
+                </strong>
+                <span className={styles.category}>
+                  <HighlightedText text={product.category} query={query} />
+                </span>
                 <span>{formatPreviewPrice(product.priceCents)}</span>
               </Link>
               <PublicFavoriteButton slug={product.slug} title={product.title} />

@@ -99,5 +99,5 @@ test("public categories have a direct URL and use the same gated catalogue", () 
   assert.match(main, /\/obchod\/kategoria\/\$\{category.id\}/);
   assert.match(page, /readPublicShopCatalog\(\)/);
   assert.match(page, /notFound\(\)/);
-  assert.match(page, /index: false/);
+  assert.match(page, /publicShopCategoryMetadata/);
 });

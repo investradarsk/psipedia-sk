@@ -8,6 +8,7 @@ import { PublicShopFooter } from "@/components/public-shop-footer";
 import { PublicShopReviews } from "@/components/public-shop-reviews";
 import { ProductRelatedContent } from "@/components/public-shop-content-block";
 import { PublicShopSizeGuide } from "@/components/public-shop-size-guide";
+import { PublicShopTrust } from "@/components/public-shop-trust";
 import { SHOP_PRODUCT_REVIEWS, publicReviewsForProduct } from "@/lib/shop-product-reviews";
 import {
   publicShopProductBreadcrumbs,
@@ -65,7 +66,10 @@ export default async function PublicShopProductPage({
     <main className={styles.page}>
       <nav aria-label="Navigačná cesta">
         <ol className={styles.breadcrumbs}>
-          {publicShopProductBreadcrumbs(product).map((item) => (
+          {publicShopProductBreadcrumbs(
+            product,
+            catalog.categories.find((item) => item.name === product.category)?.id,
+          ).map((item) => (
             <li key={`${item.label}-${item.href ?? ""}`}>
               {item.href ? (
                 <Link href={item.href}>{item.label}</Link>
@@ -111,10 +115,7 @@ export default async function PublicShopProductPage({
         variants={product.variants}
         sizeGuide={product.sizeGuide}
       />
-      <p className={styles.note}>
-        Produkt sa vyrába na objednávku u dodávateľa. Predaj zatiaľ nie je spustený — košík si
-        môžete pripraviť, objednať sa bude dať po spustení obchodu.
-      </p>
+      <PublicShopTrust />
       {related.length > 0 && (
         <section aria-labelledby="suviasiace-produkty">
           <h2 id="suviasiace-produkty">Mohlo by sa vám páčiť</h2>

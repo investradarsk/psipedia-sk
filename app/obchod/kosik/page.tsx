@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 import { PublicCartView } from "@/components/public-shop-cart";
 import { PublicShopFooter } from "@/components/public-shop-footer";
 import { PublicShopNotice } from "@/components/public-shop-notice";
-import { readPublicShopCatalog } from "@/lib/shop-public-server";
+import { readPublicShopCatalog, readPublicShopShippingSettings } from "@/lib/shop-public-server";
 import styles from "../obchod.module.css";
 
 export const dynamic = "force-dynamic";
@@ -15,7 +15,10 @@ export const metadata: Metadata = {
 };
 
 export default async function PublicShopCartPage() {
-  const catalog = await readPublicShopCatalog();
+  const [catalog, shippingSettings] = await Promise.all([
+    readPublicShopCatalog(),
+    readPublicShopShippingSettings(),
+  ]);
   if (catalog.state === "closed") notFound();
   return (
     <main className={styles.page}>
@@ -26,7 +29,7 @@ export default async function PublicShopCartPage() {
       {catalog.state === "unavailable" ? (
         <PublicShopNotice kind="catalog-unavailable" />
       ) : (
-        <PublicCartView products={catalog.products} />
+        <PublicCartView products={catalog.products} shippingSettings={shippingSettings} />
       )}
       <PublicShopFooter />
     </main>

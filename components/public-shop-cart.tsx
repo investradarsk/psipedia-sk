@@ -16,6 +16,13 @@ import {
   type PublicCartItem,
 } from "@/lib/shop-public-cart";
 import { formatPreviewPrice } from "@/lib/shop-preview-catalog";
+import { getShippingMethods, type ShopShippingSettings } from "@/lib/private-shop-shipping";
+import {
+  PUBLIC_PRICE_NO_DELIVERY_PROMISE,
+  PUBLIC_PRICE_NO_HIDDEN_FEES,
+  lowestPublicFreeShippingThreshold,
+  publicPriceBreakdownLines,
+} from "@/lib/shop-public-price-breakdown";
 import styles from "./public-shop-cart.module.css";
 
 /**
@@ -145,7 +152,13 @@ export function AddToPublicCart({ product }: { product: PublicShopProduct }) {
   );
 }
 
-export function PublicCartView({ products }: { products: PublicShopProduct[] }) {
+export function PublicCartView({
+  products,
+  shippingSettings,
+}: {
+  products: PublicShopProduct[];
+  shippingSettings?: ShopShippingSettings | null;
+}) {
   const { items, ready, update } = usePublicCart();
   const reconciled = useRef(false);
 
@@ -236,13 +249,50 @@ export function PublicCartView({ products }: { products: PublicShopProduct[] }) 
           );
         })}
       </ul>
-      <p className={styles.total}>
-        Medzisúčet ({totals.count} ks): <strong>{formatPreviewPrice(totals.subtotalCents)}</strong>
-      </p>
-      <p>
-        Doprava sa pripočíta v pokladni. Predaj zatiaľ nie je spustený — objednať a zaplatiť sa bude
-        dať po spustení obchodu.
-      </p>
+      <section aria-label="Prehľad cien" className={styles.priceOverview}>
+        <h2>Prehľad cien</h2>
+        <dl className={styles.totals} aria-live="polite">
+          {publicPriceBreakdownLines({
+            subtotalCents: totals.subtotalCents,
+            shippingCents: null,
+          }).map((line) => (
+            <div className={styles.totalLine} key={line.key}>
+              <dt>{line.key === "products" ? `${line.label} (${totals.count} ks)` : line.label}</dt>
+              <dd>
+                {line.cents === null
+                  ? line.key === "shipping"
+                    ? "Vypočíta sa v pokladni"
+                    : "Medzisúčet + doprava"
+                  : formatPreviewPrice(line.cents)}
+              </dd>
+            </div>
+          ))}
+        </dl>
+        <p>
+          Doprava sa vypočíta v pokladni podľa krajiny a spôsobu doručenia, zľavový kupón sa zadáva
+          tiež v pokladni. {PUBLIC_PRICE_NO_HIDDEN_FEES}
+        </p>
+        {shippingSettings &&
+          (["SK", "CZ"] as const).map((country) => {
+            const threshold = lowestPublicFreeShippingThreshold(
+              getShippingMethods(shippingSettings, country),
+            );
+            if (threshold === null) return null;
+            const remaining = threshold - totals.subtotalCents;
+            return (
+              <p key={country}>
+                {remaining <= 0
+                  ? `Pri doručení do krajiny ${country === "SK" ? "Slovensko" : "Česko"} môže byť doprava zadarmo — hranica ${formatPreviewPrice(threshold)} je dosiahnutá. Hranica sa posudzuje z hodnoty produktov po zľave z kupónu.`
+                  : `Pri doručení do krajiny ${country === "SK" ? "Slovensko" : "Česko"} je doprava zadarmo od ${formatPreviewPrice(threshold)} — chýba vám ešte ${formatPreviewPrice(remaining)}. Hranica sa posudzuje z hodnoty produktov po zľave z kupónu.`}
+              </p>
+            );
+          })}
+        <p>{PUBLIC_PRICE_NO_DELIVERY_PROMISE}</p>
+        <p>
+          Predaj zatiaľ nie je spustený — objednať a zaplatiť sa bude dať po spustení obchodu.
+          Podrobnosti: <Link href="/obchod/doprava-a-platba">Doprava a platba</Link>.
+        </p>
+      </section>
       <p>
         <Link href="/obchod/pokladna">Pokračovať do pokladne</Link>
       </p>

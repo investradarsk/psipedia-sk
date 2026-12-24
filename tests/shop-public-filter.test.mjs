@@ -3,10 +3,12 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
   filterPublicShopProducts,
+  highlightShopSearchText,
   isPublicShopSort,
   normalizeShopSearchText,
   publicShopCategories,
   publicShopResultLabel,
+  publicShopSearchSuggestions,
 } from "../lib/shop-public-filter.ts";
 
 const product = (overrides = {}) => ({
@@ -98,6 +100,32 @@ test("result label uses Slovak plural forms", () => {
   assert.equal(publicShopResultLabel(5), "5 produktov");
 });
 
+test("highlighting marks matched words without diacritics and reassembles the text", () => {
+  const segments = highlightShopSearchText("Tričko Ja, pes a pivo", "tricko pivo");
+  assert.equal(segments.map((segment) => segment.text).join(""), "Tričko Ja, pes a pivo");
+  assert.deepEqual(
+    segments.filter((segment) => segment.matched).map((segment) => segment.text),
+    ["Tričko", "pivo"],
+  );
+  assert.deepEqual(highlightShopSearchText("Hrnček", ""), [{ text: "Hrnček", matched: false }]);
+  assert.deepEqual(highlightShopSearchText("Hrnček", "taska"), [
+    { text: "Hrnček", matched: false },
+  ]);
+});
+
+test("empty-search suggestions come only from the real catalogue", () => {
+  const suggestions = publicShopSearchSuggestions(products, "tričká");
+  assert.ok(suggestions.some((item) => item.label === "Tričko Ja, pes a pivo"));
+  for (const item of suggestions) {
+    assert.ok(
+      products.some((entry) => entry.title === item.label || entry.category === item.label),
+    );
+  }
+  assert.deepEqual(publicShopSearchSuggestions(products, "xyz"), []);
+  assert.deepEqual(publicShopSearchSuggestions(products, "ab"), []);
+  assert.deepEqual(publicShopSearchSuggestions([], "tričko"), []);
+});
+
 test("catalogue page wires the filter behind the existing gate", () => {
   const page = readFileSync(new URL("../app/obchod/page.tsx", import.meta.url), "utf8");
   assert.match(page, /PublicShopCatalog/);
@@ -109,5 +137,8 @@ test("catalogue page wires the filter behind the existing gate", () => {
   );
   assert.match(component, /aria-live="polite"/);
   assert.match(component, /Zrušiť filter/);
+  assert.match(component, /<mark/);
+  assert.match(component, /Možno hľadáte/);
+  assert.match(component, /href="\/clanky"/);
   assert.doesNotMatch(component, /costCents|marginCents|productionCost/i);
 });

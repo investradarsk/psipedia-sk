@@ -1,0 +1,38 @@
+.trust {
+  margin: 24px 0;
+  padding: 16px;
+  border: 1px solid var(--line, #dfe3d9);
+  border-radius: 12px;
+  background: var(--sage-light, #edf3e9);
+  color: var(--ink, #17352b);
+}
+
+.trust h2 {
+  margin-top: 0;
+}
+
+.note {
+  color: var(--muted, #52665d);
+}
+
+.links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.links a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--forest, #174b38);
+  font-weight: 600;
+}
+
+.links a:focus-visible {
+  outline: 3px solid var(--forest, #174b38);
+  outline-offset: 2px;
+}
