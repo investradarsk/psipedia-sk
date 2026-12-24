@@ -1166,7 +1166,7 @@
       color-mix(in srgb, var(--forest-dark) 78%, transparent) 17%,
       transparent 50%
     ),
-    url("/images/hero-labrador.webp") right center / cover no-repeat;
+    url("/images/hero-labrador.webp") right 18% / cover no-repeat;
   pointer-events: none;
 }
 .categoryNav {
