@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { createRoot } from "react-dom/client";
+import "../../../app/premium-foundation.css";
 import { useState } from "react";
 import { AdminShopShippingSettings } from "../../../components/admin-shop-shipping-settings";
 import { AdminShopLaunchChecklist } from "../../../components/admin-shop-launch-checklist";

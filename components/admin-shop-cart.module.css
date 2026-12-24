@@ -8,8 +8,8 @@
 .banner {
   border-radius: 8px;
   padding: 13px 15px;
-  background: #e8eee1;
-  color: #234634;
+  background: var(--sage-light, #edf3e9);
+  color: var(--forest, #174b38);
   font-size: 13px;
   line-height: 1.5;
 }
@@ -160,8 +160,8 @@
   border-radius: 8px;
 }
 .warning {
-  color: #8e3c2a !important;
-  background: #fff3e3;
+  color: var(--coral-dark, #b94732) !important;
+  background: #fff6e0;
   border-radius: 8px;
   padding: 9px;
   font-size: 13px;
@@ -173,7 +173,7 @@
   align-items: center;
   gap: 8px;
   padding: 15px;
-  background: #f2f4ee;
+  background: var(--sage-light, #edf3e9);
   border-radius: 8px;
 }
 .summary > strong {
@@ -259,7 +259,7 @@
   aspect-ratio: 1/1;
   object-fit: contain;
   display: block;
-  background: #f2f0e9;
+  background: var(--cream, #f8f4eb);
   border-radius: 8px;
   flex-shrink: 0;
 }

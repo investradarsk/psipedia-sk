@@ -42,7 +42,7 @@
   font-weight: 700;
 }
 .badge[data-status="negative"] {
-  color: #a11;
+  color: #b91c1c;
 }
 .badge[data-status="low"] {
   color: #8a5a00;
@@ -51,7 +51,7 @@
   color: var(--forest, #174b38);
 }
 .badge[data-status="unknown"] {
-  color: #666;
+  color: var(--muted, #52665d);
 }
 
 .table th {

@@ -1,15 +1,26 @@
 .store {
-  --forest: #174b38;
-  --cream: #ffffff;
-  --ink: #18251f;
+  /* Náhľad verejného obchodu: prémiové tokeny verejného webu z premium-foundation.css. */
+  --ps-font-body: "Psipedia Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --ps-font-heading: "Psipedia Newsreader", Georgia, "Times New Roman", serif;
+  --ink: #17352b;
+  --ink-2: #29483e;
+  --forest: #174d3a;
+  --forest-dark: #102f26;
+  --sage: #dce8d8;
+  --sage-light: #edf3e9;
+  --cream: #f7f2e9;
+  --paper: #fffdf9;
+  --coral: #b44939;
+  --coral-dark: #b44939;
+  --gold: #e8b64c;
+  --sky: #badde0;
   --muted: #52665d;
-  --line: #e0e5e0;
+  --line: #dfe3d9;
   background: var(--cream);
   color: var(--ink);
   min-height: 100vh;
-  font:
-    16px/1.5 var(--ps-font-body, Inter),
-    sans-serif;
+  font: 16px/1.5
+    var(--ps-font-body, "Psipedia Inter", system-ui, -apple-system, "Segoe UI", sans-serif);
 }
 .store * {
   box-sizing: border-box;
@@ -36,7 +47,7 @@
 .store button:focus-visible,
 .store input:focus-visible,
 .store select:focus-visible {
-  outline: 3px solid var(--coral-dark, #b94732);
+  outline: 3px solid var(--coral-dark);
   outline-offset: 3px;
 }
 .wrap {
@@ -49,8 +60,8 @@
   justify-content: space-between;
   gap: 10px;
   align-items: center;
-  background: #0f2d20;
-  color: #e7efe4;
+  background: var(--forest-dark);
+  color: var(--sage-light);
   padding: 8px max(16px, calc((100vw - 1142px) / 2));
   font-size: 12px;
 }
@@ -93,7 +104,7 @@
 }
 
 .wordmark > span {
-  color: var(--coral-dark, #b94732);
+  color: var(--coral-dark);
 }
 .wordmark small {
   color: var(--muted);
@@ -116,7 +127,7 @@
 .cartButton,
 .primary {
   border: 0;
-  border-radius: 4px;
+  border-radius: 8px;
   background: var(--forest);
   color: #fff;
   font-weight: 700 !important;
@@ -131,7 +142,7 @@
 }
 .store .cartButton:hover,
 .store .primary:hover:not(:disabled) {
-  background: #10392a;
+  background: var(--forest-dark);
 }
 .store .primary:disabled {
   opacity: 0.48;
@@ -141,59 +152,61 @@
   padding: 2px 6px;
   color: var(--forest);
   background: #fff;
-  border-radius: 50px;
+  border-radius: 999px;
   margin-left: 5px;
 }
 .hero {
   display: grid;
-  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
-  border: 1px solid var(--line);
-  border-radius: 4px;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr);
+  min-height: 330px;
+  border: 0;
+  border-radius: 24px;
   overflow: hidden;
-  background: #f5f6f3;
+  background: linear-gradient(135deg, var(--forest) 0%, var(--forest-dark) 100%);
+  color: var(--cream);
+  box-shadow: 0 24px 70px color-mix(in srgb, var(--ink) 16%, transparent);
   margin: 24px 0 24px;
 }
 .heroCopy {
   align-self: center;
-  padding: clamp(20px, 3vw, 40px);
-  color: var(--ink);
+  padding: clamp(24px, 4vw, 56px);
+  color: var(--cream);
 }
 .kicker {
   font-weight: 750;
   font-size: 12px;
   letter-spacing: 1.4px;
-  color: var(--coral-dark, #b94732);
+  color: var(--coral-dark);
 }
 .heroCopy .kicker {
-  color: var(--forest);
+  color: var(--gold);
 }
 .hero h1 {
-  font:
-    650 clamp(30px, 3.4vw, 46px) / 1.12 var(--ps-font-body, Inter),
-    sans-serif;
+  font: 650 clamp(30px, 4.1vw, 54px) / 1.12
+    var(--ps-font-heading, "Psipedia Newsreader", Georgia, "Times New Roman", serif);
   letter-spacing: -1.1px;
   margin: 12px 0 14px;
 }
 .hero p {
   max-width: 425px;
-  color: var(--muted);
+  color: var(--sage-light);
   margin-bottom: 20px;
   font-size: 16px;
 }
 .primaryLight {
   display: inline-block;
-  background: var(--forest);
-  color: #fff !important;
+  background: var(--cream);
+  color: var(--forest-dark) !important;
   padding: 12px 19px;
-  border-radius: 4px;
+  border-radius: 999px;
   min-height: 44px;
   font-weight: 650;
 }
 .heroVisual {
   position: relative;
-  background: #fff;
-  padding: 16px 20px;
-  border-left: 1px solid var(--line);
+  background: var(--sage-light);
+  padding: 20px 24px;
+  border-left: 0;
   min-width: 0;
   display: grid;
   align-content: center;
@@ -202,7 +215,7 @@
 .heroProduct {
   width: min(95%, 400px);
   transform: rotate(-5deg);
-  filter: drop-shadow(0 12px 11px #20332135);
+  filter: drop-shadow(0 12px 11px color-mix(in srgb, var(--ink) 21%, transparent));
 }
 .heroTag {
   position: static;
@@ -234,9 +247,8 @@
 .store .sectionHeading h1,
 .store .sectionHeading h2,
 .store .how h2 {
-  font:
-    650 clamp(24px, 3.2vw, 40px) / 1.2 var(--ps-font-body, Inter),
-    sans-serif;
+  font: 650 clamp(24px, 3.2vw, 40px) / 1.2
+    var(--ps-font-heading, "Psipedia Newsreader", Georgia, "Times New Roman", serif);
   letter-spacing: -0.7px;
   color: var(--ink);
   margin-top: 5px;
@@ -259,8 +271,8 @@
   margin-bottom: 20px;
 }
 .filters button {
-  border: 1px solid #d5dacd;
-  border-radius: 4px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
   background: white;
   color: var(--forest);
   padding: 9px 16px;
@@ -278,10 +290,10 @@
   gap: 30px 20px;
 }
 .card {
-  background: #fff;
-  border: 0;
-  border-bottom: 1px solid var(--line);
-  border-radius: 0;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  box-shadow: 0 8px 28px color-mix(in srgb, var(--ink) 8%, transparent);
   overflow: hidden;
   min-width: 0;
   display: flex;
@@ -304,11 +316,11 @@
   border: 1px solid var(--line);
   font-weight: 600;
   font-size: 10px;
-  border-radius: 3px;
+  border-radius: 8px;
   padding: 4px 6px;
 }
 .cardBody {
-  padding: 14px 0 16px;
+  padding: 14px 16px 16px;
   display: flex;
   flex-direction: column;
   flex: 1;
@@ -321,7 +333,8 @@
   letter-spacing: 1px;
 }
 .cardBody h3 {
-  font-size: 16px;
+  font-family: var(--ps-font-heading, "Psipedia Newsreader", Georgia, "Times New Roman", serif);
+  font-size: 17px;
   font-weight: 650;
   color: var(--ink);
   line-height: 1.38;
@@ -348,10 +361,10 @@
 .cardBottom button,
 .cardBottom a {
   min-height: 42px;
-  border: 1px solid #b9c9bf;
+  border: 1px solid var(--line);
   background: #fff;
   color: var(--forest);
-  border-radius: 4px;
+  border-radius: 8px;
   padding: 9px 11px;
   font-size: 13px;
   font-weight: 700;
@@ -359,8 +372,8 @@
 .how {
   margin: 45px 0;
   border: 1px solid var(--line);
-  border-radius: 4px;
-  background: #f5f6f3;
+  border-radius: 8px;
+  background: var(--cream);
   padding: 31px;
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr);
@@ -375,7 +388,7 @@
   gap: 16px;
 }
 .how li {
-  border-top: 1px solid #aebdae;
+  border-top: 1px solid var(--sage);
   padding-top: 12px;
 }
 .how p {
@@ -384,8 +397,8 @@
   margin-top: 5px;
 }
 .footer {
-  background: #102d20;
-  color: #e6eddf;
+  background: var(--forest-dark);
+  color: var(--sage-light);
   padding: 24px 0;
   font-size: 13px;
 }
@@ -397,19 +410,19 @@
 }
 .dialog {
   border: 0;
-  border-radius: 18px;
+  border-radius: 16px;
   padding: 0;
   width: min(840px, calc(100% - 24px));
   max-width: 840px;
   max-height: 90dvh;
   margin: auto;
-  color: var(--ink, #17352b);
+  color: var(--ink);
   background: #fff;
-  box-shadow: 0 25px 100px #0005;
+  box-shadow: 0 25px 100px rgba(0, 0, 0, 0.33);
   overflow: auto;
 }
 .dialog::backdrop {
-  background: #102b20aa;
+  background: color-mix(in srgb, var(--forest-dark) 67%, transparent);
 }
 .modalHeader {
   padding: 16px 21px;
@@ -417,17 +430,17 @@
   justify-content: space-between;
   align-items: center;
   gap: 10px;
-  border-bottom: 1px solid #deded2;
+  border-bottom: 1px solid var(--line);
 }
 .modalHeader h2 {
   font:
-    500 27px var(--ps-font-heading, Georgia),
+    500 27px var(--ps-font-heading, "Psipedia Newsreader", Georgia, "Times New Roman", serif),
     serif;
 }
 .close {
   border: 0;
-  background: #edf0e9;
-  color: var(--forest, #174b38);
+  background: var(--sage-light);
+  color: var(--forest);
   border-radius: 50%;
   width: 44px;
   height: 44px;
@@ -445,7 +458,7 @@
   border-radius: 12px;
 }
 .hint {
-  color: #647269;
+  color: var(--muted);
   font-size: 12px;
   display: block;
   margin-top: 8px;
@@ -465,7 +478,7 @@
   width: 100%;
   min-width: 0;
   min-height: 44px;
-  border: 1px solid #bfc9be;
+  border: 1px solid var(--sage);
   padding: 9px;
   border-radius: 8px;
   background: #fff;
@@ -475,13 +488,13 @@
   justify-content: space-between;
   align-items: center;
   gap: 12px;
-  border-top: 1px solid #d6ddd4;
+  border-top: 1px solid var(--line);
   padding-top: 14px;
 }
 .priceLine strong {
   font-size: 22px;
   white-space: nowrap;
-  color: var(--forest, #174b38);
+  color: var(--forest);
 }
 .cartBody {
   padding: 21px;
@@ -493,7 +506,7 @@
   grid-template-columns: 90px minmax(0, 1fr) auto;
   gap: 12px;
   align-items: center;
-  border-bottom: 1px solid #d6ddd4;
+  border-bottom: 1px solid var(--line);
   padding-bottom: 12px;
 }
 .cartArt .art {
@@ -514,8 +527,8 @@
   flex-wrap: wrap;
 }
 .quantity button {
-  background: #edf0e9;
-  color: var(--forest, #174b38);
+  background: var(--sage-light);
+  color: var(--forest);
   border: 0;
   border-radius: 8px;
   padding: 7px 10px;
@@ -526,7 +539,7 @@
   display: grid;
   gap: 12px;
   padding: 18px;
-  background: #e7ede2;
+  background: var(--sage-light);
   border-radius: 12px;
 }
 @media (max-width: 980px) {
@@ -602,7 +615,7 @@
     gap: 20px 12px;
   }
   .cardBody {
-    padding: 10px 0 14px;
+    padding: 10px 12px 12px;
   }
   .cardBody h3 {
     font-size: 14px;
@@ -660,8 +673,8 @@
   margin-top: 40px;
   padding: 24px;
   border: 1px solid var(--line);
-  background: #fffdf8;
-  border-radius: 20px;
+  background: var(--paper);
+  border-radius: 16px;
 }
 .supplierGrid {
   display: grid;
@@ -670,9 +683,9 @@
   margin-bottom: 24px;
 }
 .supplierGrid > div {
-  background: #edf3e9;
+  background: var(--sage-light);
   border: 1px solid var(--line);
-  border-radius: 14px;
+  border-radius: 12px;
   padding: 16px;
 }
 .supplierGrid ul,
@@ -717,7 +730,7 @@
 }
 .store .cardBottom a:hover,
 .store .cardBottom button:hover {
-  background: #f2f5f2;
+  background: var(--cream);
   border-color: var(--forest);
 }
 .store .header nav a[aria-current="page"] {
@@ -793,5 +806,224 @@
   }
   .store .heroVisual {
     padding: 10px 12px;
+  }
+}
+
+/* Customer storefront inspired by the approved Psipedia mobile reference. */
+
+.store .header {
+  background: var(--paper);
+}
+.store .hero {
+  isolation: isolate;
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 0.9fr);
+  align-items: stretch;
+  min-height: 285px;
+  margin: 18px 0 20px;
+  border: none;
+  border-radius: 24px;
+  background: var(--forest-dark);
+  color: var(--paper);
+}
+.store .heroCopy {
+  position: relative;
+  z-index: 1;
+  padding: clamp(22px, 2.8vw, 35px);
+  color: var(--paper);
+}
+.store .heroCopy .kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--cream);
+  border: 1px solid var(--gold);
+  border-radius: 999px;
+  padding: 5px 10px;
+  font-size: 11px;
+  letter-spacing: 0.04em;
+}
+.store .heroCopy .kicker svg {
+  color: var(--gold);
+  flex-shrink: 0;
+}
+.store .hero h1 {
+  font: 500 clamp(39px, 4.2vw, 60px) / 0.98 var(--ps-font-heading, Georgia, serif);
+  color: var(--paper);
+  letter-spacing: -0.035em;
+  margin: 15px 0 12px;
+}
+.store .hero h1 span {
+  color: var(--gold);
+}
+.store .hero p {
+  color: var(--cream);
+  font-size: 16px;
+  max-width: 430px;
+  margin-bottom: 18px;
+}
+.store .primaryLight {
+  background: var(--coral);
+  color: var(--paper) !important;
+  border-radius: 999px;
+  padding: 11px 20px;
+}
+.store .primaryLight:hover {
+  background: var(--coral-dark);
+}
+.store .sectionHeading h1,
+.store .sectionHeading h2,
+.store .how h2 {
+  font: 500 clamp(28px, 3.2vw, 41px) / 1.1 var(--ps-font-heading, Georgia, serif);
+  color: var(--forest);
+  letter-spacing: -0.025em;
+}
+.store .filters {
+  gap: 7px;
+}
+.store .filters button {
+  background: var(--sage);
+  color: var(--forest);
+  border: 0;
+  border-radius: 999px;
+  font-size: 13px;
+  min-height: 44px;
+}
+.store .filters button[aria-pressed="true"] {
+  background: var(--forest);
+  color: #fff;
+}
+.store .grid {
+  gap: 16px;
+}
+.store .card {
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  overflow: hidden;
+}
+.store .personalBadge {
+  background: var(--sage);
+  border: 0;
+  color: var(--forest);
+  border-radius: 999px;
+  font-size: 10px;
+  letter-spacing: 0;
+}
+.store .cardBody {
+  padding: 13px 15px 15px;
+  min-width: 0;
+}
+.store .cardBody h3 {
+  font-family: var(--ps-font-body, Inter, sans-serif);
+  font-size: 16px;
+  line-height: 1.28;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+.store .cardBody p {
+  font-size: 12px;
+  line-height: 1.35;
+}
+.store .cardBottom {
+  margin-top: 12px;
+  flex-wrap: nowrap;
+  gap: 6px;
+}
+.store .cardBottom strong {
+  font: 650 18px / 1.15 var(--ps-font-body, Inter, sans-serif);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 680px) {
+  .store .hero {
+    min-height: 228px;
+    grid-template-columns: minmax(0, 1.28fr) minmax(0, 0.72fr);
+    margin: 10px 0 16px;
+    border-radius: 24px;
+  }
+  .store .heroCopy {
+    padding: 18px 0 20px 16px;
+  }
+  .store .heroCopy .kicker {
+    font-size: 8px;
+    padding: 4px 6px;
+    gap: 4px;
+    white-space: normal;
+  }
+  .store .hero h1 {
+    font-size: clamp(32px, 10.1vw, 48px);
+    margin: 12px 0 9px;
+  }
+  .store .hero p {
+    font-size: 12px;
+    line-height: 1.45;
+    margin-bottom: 12px;
+  }
+  .store .primaryLight {
+    font-size: 12px;
+    padding: 10px 12px;
+  }
+  .store .sectionHeading {
+    margin-bottom: 10px;
+  }
+  .store .sectionHeading p {
+    font-size: 12px;
+    line-height: 1.4;
+  }
+  .store .filters {
+    margin-bottom: 10px;
+    gap: 5px;
+  }
+  .store .filters button {
+    font-size: 12px;
+    padding: 6px 11px;
+  }
+  .store .grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px 10px;
+  }
+  .store .cardBody {
+    padding: 10px 12px 12px;
+  }
+  .store .cardBody small {
+    font-size: 9px;
+    letter-spacing: 0.6px;
+  }
+  .store .cardBody h3 {
+    font-size: 13px;
+    font-weight: 650;
+    line-height: 1.28;
+    margin: 4px 0 5px;
+  }
+  .store .cardBody p {
+    font-size: 11.5px;
+    line-height: 1.35;
+  }
+  .store .cardBottom {
+    margin-top: 9px;
+    gap: 5px;
+  }
+  .store .cardBottom strong {
+    font-size: 15px;
+  }
+  .store .personalBadge {
+    font-size: 8.5px;
+    padding: 4px 6px;
+  }
+}
+@media (max-width: 680px) {
+  .store .cardBottom a,
+  .store .cardBottom button {
+    width: auto;
+    min-width: 44px;
+  }
+}
+
+@media (max-width: 680px) {
+  /* Routed customer preview already has category chips directly above products. */
+  .store[data-routed-shop="true"] [aria-label="Nakupujte podľa kategórie"] {
+    display: none;
   }
 }

@@ -7,11 +7,11 @@
 .notice {
   margin: 0;
   padding: 1rem 1.25rem;
-  border: 1px solid var(--sage, #dce8d8);
-  border-left: 6px solid var(--forest, #174b38);
+  border: 1px solid var(--sage);
+  border-left: 6px solid var(--forest);
   border-radius: 12px;
-  background: var(--sage-light, #edf3e9);
-  color: var(--ink-2, #29483e);
+  background: var(--sage-light);
+  color: var(--ink-2);
 }
 
 .card,
@@ -19,21 +19,21 @@
   display: grid;
   gap: 0.75rem;
   padding: 1.25rem;
-  border: 1px solid var(--line, #dfe3d9);
+  border: 1px solid var(--line);
   border-radius: 16px;
-  background: var(--paper, #fffdf8);
-  box-shadow: var(--shadow-sm, 0 8px 28px rgba(23, 53, 43, 0.08));
+  background: var(--paper);
+  box-shadow: var(--shadow-sm, 0 8px 28px color-mix(in srgb, var(--ink) 8%, transparent));
 }
 
 .summaryCard {
-  border-color: var(--sage, #dce8d8);
-  background: var(--sage-light, #edf3e9);
+  border-color: var(--sage);
+  background: var(--sage-light);
 }
 
 .card h2,
 .summaryCard h2 {
   margin: 0;
-  color: var(--ink, #17352b);
+  color: var(--ink);
 }
 
 .items {
@@ -49,7 +49,7 @@
   justify-content: space-between;
   gap: 1rem;
   padding: 0.6rem 0;
-  border-bottom: 1px solid var(--line, #dfe3d9);
+  border-bottom: 1px solid var(--line);
 }
 
 .items li:last-child {
@@ -57,7 +57,7 @@
 }
 
 .items strong {
-  color: var(--forest, #174b38);
+  color: var(--forest);
   white-space: nowrap;
 }
 
@@ -90,9 +90,9 @@
 .checkout select {
   min-height: 44px;
   padding: 0.5rem;
-  border: 1px solid var(--muted, #52665d);
+  border: 1px solid var(--muted);
   border-radius: 8px;
-  background: var(--paper, #fffdf8);
+  background: var(--paper);
   font: inherit;
   width: 100%;
   box-sizing: border-box;
@@ -108,38 +108,38 @@
   gap: 0.75rem;
   min-height: 48px;
   padding: 0.75rem 1rem;
-  border: 2px solid var(--line, #dfe3d9);
+  border: 2px solid var(--line);
   border-radius: 12px;
-  background: var(--paper, #fffdf8);
+  background: var(--paper);
   cursor: pointer;
 }
 
 .shippingOption:hover {
-  border-color: var(--sage, #dce8d8);
+  border-color: var(--sage);
 }
 
 .shippingOption:has(input:checked) {
-  border-color: var(--forest, #174b38);
-  background: var(--sage-light, #edf3e9);
+  border-color: var(--forest);
+  background: var(--sage-light);
 }
 
 .shippingOption input {
   width: 1.25rem;
   height: 1.25rem;
   min-height: 0;
-  accent-color: var(--forest, #174b38);
+  accent-color: var(--forest);
   flex-shrink: 0;
 }
 
 .shippingOption strong {
   margin-left: auto;
-  color: var(--forest, #174b38);
+  color: var(--forest);
   white-space: nowrap;
 }
 
 .shippingNote {
   margin: 0.35rem 0 0.5rem;
-  color: var(--muted, #52665d);
+  color: var(--muted);
 }
 
 .totals {
@@ -157,10 +157,10 @@
 .totalLine:last-child {
   margin-top: 0.5rem;
   padding-top: 0.75rem;
-  border-top: 2px solid var(--sage, #dce8d8);
+  border-top: 2px solid var(--sage);
   font-size: 1.25rem;
   font-weight: 800;
-  color: var(--ink, #17352b);
+  color: var(--ink);
 }
 
 .totalLine dd {
@@ -170,13 +170,13 @@
 }
 
 .totalLine:last-child dd {
-  color: var(--forest, #174b38);
+  color: var(--forest);
   font-weight: 800;
 }
 
 .summaryCard p {
   margin: 0;
-  color: var(--ink-2, #29483e);
+  color: var(--ink-2);
 }
 
 .error {
@@ -191,8 +191,8 @@
   padding: 0.7rem 1.5rem;
   border: 0;
   border-radius: 12px;
-  background: var(--forest, #174b38);
-  color: var(--cream, #f8f4eb);
+  background: var(--forest);
+  color: var(--cream);
   font: inherit;
   font-weight: 700;
   cursor: pointer;
@@ -201,16 +201,16 @@
 
 .primary:hover,
 .coupon button:hover {
-  background: var(--forest-dark, #0f392a);
+  background: var(--forest-dark);
 }
 
 .checked {
   margin: 0;
   padding: 1rem 1.25rem;
-  border: 1px solid var(--sage, #dce8d8);
+  border: 1px solid var(--sage);
   border-radius: 12px;
-  background: var(--sage-light, #edf3e9);
-  color: var(--ink-2, #29483e);
+  background: var(--sage-light);
+  color: var(--ink-2);
   font-weight: 600;
 }
 
@@ -219,7 +219,7 @@
   align-items: center;
   min-height: 44px;
   font-weight: 600;
-  color: var(--forest, #174b38);
+  color: var(--forest);
 }
 
 .checkout a:focus-visible,
@@ -227,7 +227,7 @@
 .coupon button:focus-visible,
 .checkout input:focus-visible,
 .checkout select:focus-visible {
-  outline: 3px solid var(--forest, #174b38);
+  outline: 3px solid var(--forest);
   outline-offset: 2px;
 }
 

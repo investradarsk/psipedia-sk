@@ -1,10 +1,10 @@
 .trust {
   margin: 24px 0;
   padding: 16px;
-  border: 1px solid var(--line, #dfe3d9);
+  border: 1px solid var(--line);
   border-radius: 12px;
-  background: var(--sage-light, #edf3e9);
-  color: var(--ink, #17352b);
+  background: var(--sage-light);
+  color: var(--ink);
 }
 
 .trust h2 {
@@ -12,7 +12,7 @@
 }
 
 .note {
-  color: var(--muted, #52665d);
+  color: var(--muted);
 }
 
 .links {
@@ -28,11 +28,11 @@
   display: inline-flex;
   align-items: center;
   min-height: 44px;
-  color: var(--forest, #174b38);
+  color: var(--forest);
   font-weight: 600;
 }
 
 .links a:focus-visible {
-  outline: 3px solid var(--forest, #174b38);
+  outline: 3px solid var(--forest);
   outline-offset: 2px;
 }

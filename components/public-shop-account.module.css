@@ -1,26 +1,26 @@
 .account > section {
   margin-block: 20px;
   padding: 20px;
-  border: 1px solid var(--line, #dfe3d9);
+  border: 1px solid var(--line);
   border-radius: 16px;
-  background: var(--paper, #fffdf8);
-  box-shadow: var(--shadow-sm, 0 8px 28px rgba(23, 53, 43, 0.08));
+  background: var(--paper);
+  box-shadow: var(--shadow-sm, 0 8px 28px color-mix(in srgb, var(--ink) 8%, transparent));
   scroll-margin-top: 16px;
 }
 .account h2 {
   margin: 0 0 12px;
   font-size: 1.35rem;
-  color: var(--ink, #17352b);
+  color: var(--ink);
 }
 .account h3 {
   margin: 0 0 8px;
-  color: var(--forest, #174b38);
+  color: var(--forest);
 }
 .notice {
-  border: 1px solid var(--line, #dfe3d9);
+  border: 1px solid var(--line);
   border-radius: 12px;
-  background: var(--sage-light, #edf3e9);
-  color: var(--ink, #17352b);
+  background: var(--sage-light);
+  color: var(--ink);
   padding: 12px 16px;
 }
 .sections {
@@ -36,15 +36,15 @@
   align-items: center;
   min-height: 44px;
   padding: 8px 14px;
-  border: 1px solid var(--line, #dfe3d9);
+  border: 1px solid var(--line);
   border-radius: 999px;
-  background: var(--paper, #fffdf8);
-  color: var(--forest, #174b38);
+  background: var(--paper);
+  color: var(--forest);
   font-weight: 700;
   text-decoration: none;
 }
 .sections a:hover {
-  background: var(--sage-light, #edf3e9);
+  background: var(--sage-light);
 }
 .forms {
   display: grid;
@@ -53,14 +53,14 @@
 }
 .forms form {
   padding: 16px;
-  border: 1px solid var(--line, #dfe3d9);
+  border: 1px solid var(--line);
   border-radius: 12px;
-  background: var(--sage-light, #edf3e9);
+  background: var(--sage-light);
 }
 .field {
   display: block;
   margin-block: 12px;
-  color: var(--muted, #52665d);
+  color: var(--muted);
   font-weight: 600;
 }
 .field input,
@@ -72,10 +72,10 @@
   padding: 8px 12px;
   width: 100%;
   min-height: 44px;
-  border: 1px solid var(--muted, #52665d);
+  border: 1px solid var(--muted);
   border-radius: 8px;
-  background: var(--paper, #fffdf8);
-  color: var(--ink, #17352b);
+  background: var(--paper);
+  color: var(--ink);
 }
 .error {
   display: block;
@@ -86,17 +86,17 @@
 .account button {
   min-height: 44px;
   padding: 10px 18px;
-  border: 1px solid var(--forest, #174b38);
+  border: 1px solid var(--forest);
   border-radius: 12px;
-  background: var(--forest, #174b38);
-  color: var(--cream, #f8f4eb);
+  background: var(--forest);
+  color: var(--cream);
   font: inherit;
   font-weight: 700;
   cursor: pointer;
 }
 .account button[type="button"] {
-  background: var(--paper, #fffdf8);
-  color: var(--forest, #174b38);
+  background: var(--paper);
+  color: var(--forest);
 }
 .favorites {
   display: grid;
@@ -110,26 +110,26 @@
   flex-wrap: wrap;
   gap: 16px;
   padding: 12px;
-  border: 1px solid var(--line, #dfe3d9);
+  border: 1px solid var(--line);
   border-radius: 12px;
-  background: var(--paper, #fffdf8);
+  background: var(--paper);
 }
 .favorites img {
   height: 4rem;
   object-fit: cover;
   width: 4rem;
   border-radius: 8px;
-  background: var(--sage-light, #edf3e9);
+  background: var(--sage-light);
 }
 .favorites a {
-  color: var(--forest, #174b38);
+  color: var(--forest);
   font-weight: 700;
 }
 .account a:focus-visible,
 .account button:focus-visible,
 .account input:focus-visible,
 .account select:focus-visible {
-  outline: 3px solid var(--forest, #174b38);
+  outline: 3px solid var(--forest);
   outline-offset: 2px;
 }
 @media (max-width: 640px) {

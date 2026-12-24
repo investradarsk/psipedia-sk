@@ -13,7 +13,8 @@ import {
   privateShopHref,
   type PrivateShopRoute,
 } from "@/lib/shop-private-routes";
-import { PawMark } from "./icons";
+import { ArrowIcon, HeartIcon, PawMark } from "./icons";
+import { House, ShoppingBag, ShoppingCart, UserRound } from "lucide-react";
 import type { ShopPreviewProduct } from "@/lib/shop-supplier-preview";
 import { formatPreviewPrice } from "@/lib/shop-preview-catalog";
 import {
@@ -510,10 +511,6 @@ export function AdminRealShopPreview({
   }
   const filtersActive =
     activeCategory !== "Všetky" || !!query.trim() || sort !== "recommended" || favoritesOnly;
-  // Showcase up to two genuinely different categories, using only existing supplier photos.
-  const hero = products.find((p) => p.image);
-  const heroSecondary = hero && products.find((p) => p.image && p.category !== hero.category);
-  const heroProducts = [hero, heroSecondary].filter((p): p is ShopPreviewProduct => !!p);
   const related = selected
     ? products
         .filter((p) => proofKey(p.supplier, p.id) !== proofKey(selected.supplier, selected.id))
@@ -682,7 +679,11 @@ export function AdminRealShopPreview({
         />
         {adminTools}
       </section>
-      <div className={styles.store} hidden={workspace !== "shop"}>
+      <div
+        className={styles.store}
+        data-routed-shop={routeBase ? "true" : undefined}
+        hidden={workspace !== "shop"}
+      >
         <header className={styles.header}>
           <div className={styles.wrap + " " + styles.headerInner}>
             <a
@@ -1101,13 +1102,18 @@ export function AdminRealShopPreview({
                 <>
                   <section className={styles.hero} aria-label="Vybrané darčeky">
                     <div className={styles.heroCopy}>
-                      <span className={styles.kicker}>DARČEKY S PRÍBEHOM</span>
+                      <span className={styles.kicker}>
+                        <PawMark size={16} /> DARČEKY PRE PSÍČKAROV
+                      </span>
                       <h1>
-                        Pre ľudí, ktorí
+                        Obchod
                         <br />
-                        žijú psami.
+                        <span>Psipedia</span>
                       </h1>
-                      <p>Tričká, hrnčeky a ďalšie darčeky s menom vášho psa.</p>
+                      <p>
+                        Oblečenie a doplnky pre všetkých, ktorí milujú psy. S vlastným menom a
+                        motívom.
+                      </p>
                       <a
                         className={styles.primaryLight}
                         href={hrefFor({ kind: "catalog" }) || "#produkty"}
@@ -1121,32 +1127,8 @@ export function AdminRealShopPreview({
                         Objaviť kolekciu →
                       </a>
                     </div>
-                    {heroProducts.length ? (
-                      <div className={styles.heroVisual}>
-                        <span className={real.heroLabel}>Z našej kolekcie</span>
-                        <div className={real.heroCollection} data-count={heroProducts.length}>
-                          {heroProducts.map((product) => (
-                            <RouteAction
-                              key={proofKey(product.supplier, product.id)}
-                              href={productHref(product)}
-                              className={real.heroPhoto}
-                              onClick={() => open(product)}
-                              aria-label={"Pozrieť darček " + product.title}
-                            >
-                              <Photo p={product} />
-                              <span className={real.heroCaption}>
-                                <strong>{product.category}</strong>
-                                <span aria-hidden="true">→</span>
-                              </span>
-                            </RouteAction>
-                          ))}
-                        </div>
-                      </div>
-                    ) : (
-                      <div className={styles.heroVisual}>
-                        <div className={real.noPhoto}>Pripravujeme fotografie produktov</div>
-                      </div>
-                    )}
+                    {/* Decorative editorial photograph from Psipedia; supplier photos stay in product cards. */}
+                    <div className={real.editorialHeroPhoto} aria-hidden="true" />
                   </section>
                   {categoryCards.length > 0 && (
                     <section
@@ -1320,9 +1302,14 @@ export function AdminRealShopPreview({
                               aria-pressed={favorites.includes(proofKey(p.supplier, p.id))}
                               onClick={() => toggleFavorite(p)}
                             >
-                              <span aria-hidden="true">
-                                {favorites.includes(proofKey(p.supplier, p.id)) ? "♥" : "♡"}
-                              </span>
+                              <HeartIcon
+                                size={20}
+                                fill={
+                                  favorites.includes(proofKey(p.supplier, p.id))
+                                    ? "currentColor"
+                                    : "none"
+                                }
+                              />
                             </button>
                             {galleryPhotos(p).length > 1 && (
                               <span className={real.photoCount}>
@@ -1342,8 +1329,14 @@ export function AdminRealShopPreview({
                                   ? formatPreviewPrice(p.priceCents)
                                   : "Cenu pripravujeme"}
                               </strong>
-                              <RouteAction href={productHref(p)} onClick={() => open(p)}>
-                                Prispôsobiť →
+                              <RouteAction
+                                href={productHref(p)}
+                                onClick={() => open(p)}
+                                aria-label={"Prispôsobiť " + p.title}
+                                className={real.cardCustomize}
+                              >
+                                <ArrowIcon size={18} />
+                                <span>Prispôsobiť</span>
                               </RouteAction>
                             </div>
                             {!p.live && (
@@ -1452,6 +1445,53 @@ export function AdminRealShopPreview({
             <span>Neverejná ukážka. Nič sa neobjednáva ani neplatí.</span>
           </div>
         </footer>
+        <nav className={real.mobileNav} aria-label="Mobilná navigácia obchodu">
+          <button
+            type="button"
+            aria-current={routeBase && route.kind === "home" ? "page" : undefined}
+            onClick={() => showCatalog("obsah", "Všetky")}
+          >
+            <House size={20} aria-hidden="true" />
+            <span>Domov</span>
+          </button>
+          <button
+            type="button"
+            aria-current={
+              routeBase && ["catalog", "category", "product", "favorites"].includes(route.kind)
+                ? "page"
+                : undefined
+            }
+            onClick={() => showCatalog("produkty", "Všetky")}
+          >
+            <ShoppingBag size={20} aria-hidden="true" />
+            <span>Obchod</span>
+          </button>
+          <button
+            type="button"
+            aria-label="Otvoriť košík"
+            aria-current={cartOpen ? "page" : undefined}
+            onClick={() => {
+              if (routeBase) navigate({ kind: "cart" });
+              else clearProductLocation();
+              setSelected(null);
+              setAccountOpen(false);
+              setCartOpen(true);
+            }}
+          >
+            <ShoppingCart size={20} aria-hidden="true" />
+            <span>
+              Košík <b>{cartCount(cart)}</b>
+            </span>
+          </button>
+          <button
+            type="button"
+            aria-current={accountOpen ? "page" : undefined}
+            onClick={openAccount}
+          >
+            <UserRound size={20} aria-hidden="true" />
+            <span>Konto</span>
+          </button>
+        </nav>
         <dialog
           ref={dialog}
           className={styles.dialog}

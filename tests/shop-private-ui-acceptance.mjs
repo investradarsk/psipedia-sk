@@ -9,6 +9,10 @@ import {
   initialShopShippingSettings,
 } from "../lib/private-shop-shipping.ts";
 const root = resolve(import.meta.dirname, "..");
+// Resolve the fixture's palette from the production source without importing
+// the full application stylesheet or any production data into the test.
+const baseTokens = readFileSync(resolve(root, "app/globals.css"), "utf8").match(/:root\s*\{[^}]*\}/)?.[0];
+assert.ok(baseTokens, "canonical theme tokens available");
 const evidence = resolve(root, ".e2e-artifacts", "private-shop");
 mkdirSync(evidence, { recursive: true });
 const server = await createServer({
@@ -16,6 +20,9 @@ const server = await createServer({
   plugins: [
     {
       name: "shop-route-fixture",
+      transformIndexHtml() {
+        return [{ tag: "style", children: baseTokens, injectTo: "head-prepend" }];
+      },
       configureServer(s) {
         s.middlewares.use((req, _res, next) => {
           if (req.url?.startsWith("/admin/eshop") || req.url?.startsWith("/obchod"))
@@ -691,23 +698,59 @@ try {
     const page = await browser.newPage({ viewport: { width, height: 900 } });
     try {
       await page.goto("http://127.0.0.1:5197/admin/eshop");
-      await page.getByRole("heading", { name: /Pre ľudí, ktorí žijú psami/ }).waitFor();
+      await page.getByRole("heading", { name: /Obchod Psipedia/ }).waitFor();
       const collection = page.getByRole("region", { name: "Vybrané darčeky" });
-      assert.equal(await collection.getByRole("link", { name: /Pozrieť darček/ }).count(), 2);
+      assert.equal(await collection.getByRole("link", { name: /Objaviť kolekciu/ }).count(), 1);
+      const heroImageLoaded = await collection.evaluate(async (element) => {
+        const image = new Image();
+        const art = element.querySelector("[aria-hidden='true']");
+        const background = Array.from(element.querySelectorAll("div"))
+          .map((node) => getComputedStyle(node).backgroundImage)
+          .find((value) => value.includes("hero-labrador"));
+        if (!background || !art) return false;
+        image.src = background.match(/url\(["']?(.*?)["']?\)/)?.[1] ?? "";
+        await image.decode();
+        return image.naturalWidth > 0;
+      });
+      assert.equal(heroImageLoaded, true, "existing Psipedia editorial photograph loads");
       for (const [label, expected] of [
         ["Testovacie tričko", "/admin/eshop/produkt/printify/test-shirt"],
         ["Testovací hrnček", "/admin/eshop/produkt/printify/test-mug"],
       ]) {
-        const card = collection.getByRole("link", { name: "Pozrieť darček " + label });
+        const card = page.getByRole("link", { name: "Zobraziť produkt " + label });
         assert.equal(await card.getAttribute("href"), expected);
         await card.locator("img").evaluate((image) => image.decode());
         assert.ok(await card.locator("img").evaluate((image) => image.naturalWidth > 0));
+        assert.equal(
+          await page.getByRole("link", { name: "Prispôsobiť " + label }).getAttribute("href"),
+          expected,
+        );
+      }
+      const cardTitle = page.getByRole("heading", { name: "Testovacie tričko", level: 3 });
+      const typography = await cardTitle.evaluate((title) => ({
+        size: parseFloat(getComputedStyle(title).fontSize),
+        padding: parseFloat(getComputedStyle(title.parentElement).paddingLeft),
+        inside:
+          title.getBoundingClientRect().right <=
+          title.closest("article").getBoundingClientRect().right,
+      }));
+      assert.ok(typography.padding >= 12 && typography.inside, JSON.stringify(typography));
+      if (width <= 680) {
+        assert.ok(typography.size <= 13.5);
+        const quickNav = page.getByRole("navigation", { name: "Mobilná navigácia obchodu" });
+        assert.ok(await quickNav.isVisible());
+        assert.equal(await quickNav.getByRole("button", { name: "Otvoriť košík" }).count(), 1);
       }
       const heroBox = await collection.boundingBox();
       assert.ok(heroBox && heroBox.height <= (width >= 681 ? 365 : 460), JSON.stringify(heroBox));
       const categories = page.getByRole("region", { name: "Nakupujte podľa kategórie" });
       const benefits = page.getByRole("region", { name: "Čo môžete prispôsobiť" });
-      assert.ok((await categories.boundingBox()).y < (await benefits.boundingBox()).y);
+      if (width <= 680) {
+        assert.equal(await categories.isVisible(), false);
+        assert.ok(await page.getByRole("button", { name: "Tričká", exact: true }).isVisible());
+      } else {
+        assert.ok((await categories.boundingBox()).y < (await benefits.boundingBox()).y);
+      }
       assert.ok(
         (await page.getByRole("heading", { name: "Darčeky na mieru", level: 2 }).boundingBox()).y <
           (await benefits.boundingBox()).y,

@@ -2,20 +2,31 @@
   max-width: 1280px;
   margin: 0 auto;
   padding: 24px 16px 48px;
-  font-family: var(--ps-font-body, Inter), system-ui, sans-serif;
+  font-family: var(
+    --ps-font-body,
+    "Psipedia Inter",
+    system-ui,
+    -apple-system,
+    "Segoe UI",
+    sans-serif
+  );
+}
+.page :is(h1, h2, h3) {
+  font-family: var(--ps-font-heading, "Psipedia Newsreader", Georgia, "Times New Roman", serif);
 }
 .note {
-  color: var(--muted, #52665d);
+  color: var(--muted);
 }
 .hero {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   margin-bottom: 24px;
-  border: 1px solid var(--line, #dfe3d9);
-  border-radius: 4px;
+  border: 0;
+  border-radius: 24px;
   overflow: hidden;
-  background: #f5f6f3;
-  color: var(--ink, #17352b);
+  background: linear-gradient(135deg, var(--forest) 0%, var(--forest-dark) 100%);
+  color: var(--cream);
+  box-shadow: var(--shadow-lg, 0 24px 70px color-mix(in srgb, var(--ink) 16%, transparent));
 }
 .hero:has(.heroProduct) {
   grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr);
@@ -38,14 +49,14 @@
   font-weight: 700;
   letter-spacing: 0.08em;
   text-transform: uppercase;
-  color: var(--forest, #174b38);
+  color: var(--gold);
 }
 .heroText,
 .heroNotice {
   max-width: 42rem;
   margin: 0 0 8px;
   line-height: 1.45;
-  color: var(--muted, #52665d);
+  color: var(--sage-light);
 }
 .heroNotice {
   font-size: 0.86rem;
@@ -53,12 +64,17 @@
 .heroBadges {
   display: flex;
   flex-wrap: wrap;
-  gap: 5px 16px;
+  gap: 8px;
   list-style: none;
   padding: 0;
   margin: 12px 0;
   font-size: 0.82rem;
-  color: var(--forest, #174b38);
+  color: var(--cream);
+}
+.heroBadges li {
+  padding: 5px 12px;
+  border: 1px solid color-mix(in srgb, var(--cream) 45%, transparent);
+  border-radius: 999px;
 }
 .heroActions {
   display: flex;
@@ -71,9 +87,9 @@
   align-items: center;
   min-height: 44px;
   padding: 8px 14px;
-  border-radius: 4px;
-  background: var(--forest, #174b38);
-  color: #fff;
+  border-radius: 999px;
+  background: var(--cream);
+  color: var(--forest-dark);
   font-weight: 650;
   text-decoration: none;
 }
@@ -83,10 +99,10 @@
   justify-items: center;
   min-width: 0;
   padding: 16px;
-  background: #fff;
-  border-left: 1px solid var(--line, #dfe3d9);
+  background: var(--sage-light);
+  border-left: 0;
   text-align: center;
-  color: var(--ink, #17352b);
+  color: var(--ink);
   text-decoration: none;
 }
 .heroProduct img {
@@ -108,10 +124,11 @@
   padding: 0;
 }
 .card {
-  border: 1px solid var(--line, #dfe3d9);
-  border-radius: 4px;
-  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--paper);
   overflow: hidden;
+  box-shadow: var(--shadow-sm, 0 8px 28px color-mix(in srgb, var(--ink) 8%, transparent));
   transition:
     transform 0.18s ease,
     box-shadow 0.18s ease;
@@ -119,7 +136,7 @@
 .card:hover,
 .card:focus-within {
   transform: translateY(-2px);
-  box-shadow: var(--shadow-sm, 0 8px 28px rgba(23, 53, 43, 0.08));
+  box-shadow: var(--shadow-sm, 0 8px 28px color-mix(in srgb, var(--ink) 8%, transparent));
 }
 .card a {
   display: flex;
@@ -132,7 +149,7 @@
   height: auto;
   aspect-ratio: 1;
   object-fit: contain;
-  background: var(--sage-light, #edf3e9);
+  background: var(--sage-light);
 }
 .cardBody {
   display: flex;
@@ -142,17 +159,18 @@
   padding: 14px 16px 16px;
 }
 .cardTitle {
+  font-family: var(--ps-font-heading, "Psipedia Newsreader", Georgia, "Times New Roman", serif);
   font-size: 1.05rem;
   line-height: 1.35;
-  color: var(--ink, #17352b);
+  color: var(--ink);
 }
 .categoryBadge {
   display: inline-flex;
   align-items: center;
   padding: 4px 10px;
-  border-radius: 4px;
-  background: #f5f6f3;
-  color: var(--forest, #174b38);
+  border-radius: 999px;
+  background: var(--sage-light);
+  color: var(--forest);
   font-size: 0.82rem;
   font-weight: 700;
 }
@@ -160,14 +178,14 @@
   font-size: 1.25rem;
   font-weight: 800;
   letter-spacing: -0.01em;
-  color: var(--forest, #174b38);
+  color: var(--forest);
 }
 .detailPrice {
   margin: 16px 0 4px;
   font-size: 1.9rem;
   font-weight: 800;
   letter-spacing: -0.02em;
-  color: var(--forest, #174b38);
+  color: var(--forest);
 }
 .purchaseBox {
   scroll-margin-top: 16px;
@@ -196,7 +214,7 @@
     display: none;
   }
   .grid {
-    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 12px;
   }
   .stickyBar {
@@ -209,15 +227,15 @@
     gap: 12px;
     margin: 16px 0;
     padding: 10px 12px;
-    border: 1px solid var(--line, #dfe3d9);
+    border: 1px solid var(--line);
     border-radius: 16px;
-    background: var(--paper, #fffdf8);
-    box-shadow: var(--shadow-lg, 0 24px 70px rgba(23, 53, 43, 0.16));
+    background: var(--paper);
+    box-shadow: var(--shadow-lg, 0 24px 70px color-mix(in srgb, var(--ink) 16%, transparent));
   }
   .stickyPrice {
     font-size: 1.2rem;
     font-weight: 800;
-    color: var(--forest, #174b38);
+    color: var(--forest);
   }
   .stickyBar a {
     display: inline-flex;
@@ -225,8 +243,8 @@
     min-height: 44px;
     padding: 10px 18px;
     border-radius: 12px;
-    background: var(--forest, #174b38);
-    color: var(--cream, #f8f4eb);
+    background: var(--forest);
+    color: var(--cream);
     font-weight: 700;
     text-decoration: none;
   }
@@ -237,7 +255,7 @@
   }
   .heroProduct {
     border-left: 0;
-    border-top: 1px solid var(--line, #dfe3d9);
+    border-top: 1px solid var(--line);
   }
   .heroProduct img {
     width: min(100%, 150px);
@@ -262,21 +280,21 @@
 .detailSummary {
   order: 2;
   padding: 24px;
-  border: 1px solid var(--line, #dfe3d9);
+  border: 1px solid var(--line);
   border-radius: 16px;
-  background: var(--paper, #fffdf8);
-  box-shadow: var(--shadow-sm, 0 8px 28px rgba(23, 53, 43, 0.08));
+  background: var(--paper);
+  box-shadow: var(--shadow-sm, 0 8px 28px color-mix(in srgb, var(--ink) 8%, transparent));
 }
 .detailTitle {
   margin: 12px 0 8px;
   font-size: clamp(1.7rem, 3.5vw, 2.4rem);
   line-height: 1.15;
-  color: var(--ink, #17352b);
+  color: var(--ink);
 }
 .detailDescription {
   margin: 0;
   line-height: 1.65;
-  color: var(--muted, #52665d);
+  color: var(--muted);
 }
 .detailFavorite {
   margin: 12px 0 0;
@@ -292,14 +310,14 @@
   height: auto;
   aspect-ratio: 1;
   object-fit: cover;
-  border: 1px solid var(--line, #dfe3d9);
+  border: 1px solid var(--line);
   border-radius: 12px;
-  background: var(--sage-light, #edf3e9);
+  background: var(--sage-light);
 }
 .gallery img:first-child {
   grid-column: 1 / -1;
   border-radius: 16px;
-  box-shadow: var(--shadow-sm, 0 8px 28px rgba(23, 53, 43, 0.08));
+  box-shadow: var(--shadow-sm, 0 8px 28px color-mix(in srgb, var(--ink) 8%, transparent));
 }
 .relatedSection {
   margin-top: 40px;
@@ -307,7 +325,7 @@
 .sectionTitle {
   margin: 0 0 16px;
   font-size: 1.5rem;
-  color: var(--forest, #174b38);
+  color: var(--forest);
 }
 .cardActions {
   display: flex;
@@ -328,7 +346,7 @@
 }
 
 .page a:focus-visible {
-  outline: 3px solid var(--forest, #174b38);
+  outline: 3px solid var(--forest);
   outline-offset: 2px;
 }
 .cartLink {
@@ -344,7 +362,7 @@
   list-style: none;
   padding: 0;
   margin: 0 0 8px;
-  color: var(--muted, #52665d);
+  color: var(--muted);
 }
 .breadcrumbs li:not(:last-child)::after {
   content: "›";
@@ -369,10 +387,10 @@
   align-items: center;
   min-height: 44px;
   padding: 8px 14px;
-  border: 1px solid var(--border, #dce5df);
+  border: 1px solid var(--border, var(--line));
   border-radius: 8px;
-  color: var(--forest, #174b38);
-  background: var(--sage-light, #edf3e9);
+  color: var(--forest);
+  background: var(--sage-light);
   font-weight: 600;
 }
 .backLink {
@@ -380,51 +398,51 @@
   align-items: center;
   min-height: 44px;
   padding: 8px 14px;
-  border: 1px solid var(--line, #dfe3d9);
+  border: 1px solid var(--line);
   border-radius: 999px;
-  background: var(--paper, #fffdf8);
-  color: var(--forest, #174b38);
+  background: var(--paper);
+  color: var(--forest);
   font-weight: 700;
   text-decoration: none;
 }
 .backLink:hover {
-  background: var(--sage-light, #edf3e9);
+  background: var(--sage-light);
 }
 .backLink:focus-visible {
-  outline: 3px solid var(--forest, #174b38);
+  outline: 3px solid var(--forest);
   outline-offset: 2px;
 }
 .pageTitle {
   margin: 16px 0 12px;
   font-size: clamp(1.7rem, 4vw, 2.4rem);
   line-height: 1.15;
-  color: var(--ink, #17352b);
+  color: var(--ink);
 }
 .infoNote {
-  border: 1px solid var(--line, #dfe3d9);
+  border: 1px solid var(--line);
   border-radius: 12px;
-  background: var(--sage-light, #edf3e9);
-  color: var(--muted, #52665d);
+  background: var(--sage-light);
+  color: var(--muted);
   padding: 12px 16px;
   line-height: 1.55;
 }
 .infoCard {
   margin-block: 16px;
   padding: 20px;
-  border: 1px solid var(--line, #dfe3d9);
+  border: 1px solid var(--line);
   border-radius: 16px;
-  background: var(--paper, #fffdf8);
-  box-shadow: var(--shadow-sm, 0 8px 28px rgba(23, 53, 43, 0.08));
+  background: var(--paper);
+  box-shadow: var(--shadow-sm, 0 8px 28px color-mix(in srgb, var(--ink) 8%, transparent));
 }
 .infoCard h2 {
   margin: 0 0 10px;
   font-size: 1.25rem;
-  color: var(--forest, #174b38);
+  color: var(--forest);
 }
 .infoCard p {
   margin: 0 0 10px;
   line-height: 1.65;
-  color: var(--ink, #17352b);
+  color: var(--ink);
 }
 .infoCard p:last-child {
   margin-bottom: 0;
@@ -432,5 +450,126 @@
 @media (max-width: 640px) {
   .infoCard {
     padding: 16px;
+  }
+}
+
+/* Align the customer route with the Psipedia storefront brand while sales remain gated. */
+.hero {
+  position: relative;
+  isolation: isolate;
+  align-items: stretch;
+  min-height: 270px;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 0.9fr);
+  border: 0;
+  border-radius: 24px;
+  background: var(--forest-dark);
+  color: var(--paper);
+}
+.hero:has(.heroProduct) {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 0.9fr);
+}
+.heroCopy {
+  z-index: 1;
+}
+.hero h1 {
+  font: 500 clamp(39px, 4.2vw, 60px) / 0.98 var(--ps-font-heading, Georgia, serif);
+  color: var(--paper);
+  letter-spacing: -0.035em;
+}
+.hero h1 span {
+  color: var(--gold);
+}
+.heroEyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  border: 1px solid var(--gold);
+  border-radius: 999px;
+  padding: 5px 10px;
+  color: var(--paper);
+  font-size: 11px;
+}
+.heroEyebrow svg {
+  color: var(--gold);
+}
+.heroText,
+.heroNotice,
+.heroBadges {
+  color: var(--cream);
+}
+.heroActions a {
+  background: var(--coral);
+  color: var(--paper);
+  border-radius: 999px;
+}
+.editorialHeroPhoto {
+  border-radius: 50% 50% 46% 54% / 56% 50% 50% 44%;
+  background: var(--sage) url("/images/hero-labrador.webp") 79% 43% / cover no-repeat;
+  border-left: 2px solid var(--gold);
+  grid-column: 2;
+  grid-row: 1;
+  min-width: 0;
+}
+.heroProduct {
+  position: absolute;
+  bottom: 12px;
+  right: 12px;
+  z-index: 1;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  grid-template-columns: 52px minmax(0, 1fr);
+  gap: 8px;
+  padding: 6px;
+  max-width: min(230px, 44%);
+  text-align: left;
+}
+.heroProduct img {
+  width: 52px;
+}
+.heroProduct span {
+  font-size: 12px;
+}
+@media (max-width: 640px) {
+  .hero,
+  .hero:has(.heroProduct) {
+    grid-template-columns: minmax(0, 1.28fr) minmax(0, 0.72fr);
+    min-height: 260px;
+    border-radius: 24px;
+  }
+  .heroCopy {
+    padding: 18px 0 16px 13px;
+  }
+  .hero h1 {
+    font-size: clamp(29px, 9.5vw, 43px);
+  }
+  .heroEyebrow {
+    font-size: 8px;
+    padding: 4px;
+  }
+  .heroText {
+    font-size: 12px;
+  }
+  .heroNotice {
+    font-size: 11px;
+  }
+  .heroActions {
+    gap: 4px;
+  }
+  .heroActions a {
+    font-size: 11px;
+    padding: 7px 10px;
+  }
+  .editorialHeroPhoto {
+    border-radius: 50% 50% 46% 54% / 56% 50% 50% 44%;
+    background-position: 76% 44%;
+  }
+  .heroProduct {
+    position: relative;
+    grid-column: 1 / -1;
+    max-width: none;
+    right: auto;
+    bottom: auto;
+    margin: 0 12px 12px;
   }
 }

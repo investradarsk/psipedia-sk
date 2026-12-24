@@ -21,6 +21,6 @@
   min-width: 44px;
 }
 .heart:focus-visible {
-  outline: 3px solid var(--forest, #174b38);
+  outline: 3px solid var(--forest);
   outline-offset: 2px;
 }

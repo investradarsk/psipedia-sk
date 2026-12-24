@@ -16,7 +16,7 @@
   align-items: center;
   gap: 0.5rem;
   font-weight: 600;
-  color: var(--muted, #52665d);
+  color: var(--muted);
 }
 
 .steps li:not(:last-child)::after {
@@ -25,11 +25,11 @@
   height: 2px;
   margin-left: 0.5rem;
   border-radius: 999px;
-  background: var(--line, #dfe3d9);
+  background: var(--line);
 }
 
 .steps li.done:not(:last-child)::after {
-  background: var(--forest, #174b38);
+  background: var(--forest);
 }
 
 .marker {
@@ -38,30 +38,30 @@
   justify-content: center;
   width: 2rem;
   height: 2rem;
-  border: 2px solid var(--line, #dfe3d9);
+  border: 2px solid var(--line);
   border-radius: 999px;
-  background: var(--paper, #fffdf8);
+  background: var(--paper);
   font-weight: 800;
 }
 
 .current {
-  color: var(--ink, #17352b);
+  color: var(--ink);
 }
 
 .current .marker {
-  border-color: var(--forest, #174b38);
-  background: var(--forest, #174b38);
-  color: var(--cream, #f8f4eb);
+  border-color: var(--forest);
+  background: var(--forest);
+  color: var(--cream);
 }
 
 .done {
-  color: var(--forest, #174b38);
+  color: var(--forest);
 }
 
 .done .marker {
-  border-color: var(--forest, #174b38);
-  background: var(--sage-light, #edf3e9);
-  color: var(--forest, #174b38);
+  border-color: var(--forest);
+  background: var(--sage-light);
+  color: var(--forest);
 }
 
 @media (max-width: 640px) {

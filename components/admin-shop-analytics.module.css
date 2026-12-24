@@ -35,7 +35,7 @@
 .table td {
   text-align: left;
   padding: 6px 8px;
-  border-bottom: 1px solid #e3ebdd;
+  border-bottom: 1px solid var(--sage-light, #edf3e9);
 }
 
 .events {
@@ -46,7 +46,7 @@
 }
 
 .forbidden {
-  color: #7a2e2e;
+  color: #b91c1c;
   font-size: 14px;
 }
 

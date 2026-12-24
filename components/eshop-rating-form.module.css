@@ -2,7 +2,7 @@
   max-width: 780px;
   margin: 0 auto;
   padding: clamp(24px, 5vw, 48px);
-  border: 1px solid #dfe6e1;
+  border: 1px solid var(--line, #dfe3d9);
   border-radius: var(--ps-radius-card);
   background: var(--paper);
   box-shadow: var(--ps-component-shadow, none);
@@ -14,7 +14,7 @@
 }
 .form header p {
   margin: 0;
-  color: #687970;
+  color: var(--muted, #52665d);
   line-height: 1.55;
 }
 .scale {
@@ -22,7 +22,7 @@
   justify-content: space-between;
   gap: 12px;
   margin: 24px 0 10px;
-  color: #6f8179;
+  color: var(--muted, #52665d);
   font-size: 0.72rem;
   font-weight: 750;
 }
@@ -34,7 +34,7 @@
   min-width: 0;
   margin: 0;
   padding: 16px;
-  border: 1px solid #e2e8e3;
+  border: 1px solid var(--line, #dfe3d9);
   border-radius: var(--ps-radius-card);
 }
 .ratingRow legend {
@@ -62,10 +62,10 @@
   align-items: center;
   justify-content: center;
   gap: 4px;
-  border: 1px solid #dfe6e1;
+  border: 1px solid var(--line, #dfe3d9);
   border-radius: var(--ps-radius-control);
   background: var(--cream);
-  color: #315246;
+  color: var(--ink-2, #29483e);
   font-weight: 850;
 }
 .option small {
@@ -77,7 +77,7 @@
   background: var(--forest);
 }
 .option input:focus-visible + span {
-  outline: 3px solid #f5c865;
+  outline: 3px solid var(--gold, #e8b64c);
   outline-offset: 2px;
 }
 .security {
@@ -87,7 +87,7 @@
 }
 .security p {
   margin: 0;
-  color: #6f8179;
+  color: var(--muted, #52665d);
   font-size: 0.72rem;
 }
 .actions {
@@ -98,7 +98,7 @@
   margin-top: 20px;
 }
 .actions a {
-  color: #315246;
+  color: var(--ink-2, #29483e);
   font-size: 0.78rem;
   font-weight: 800;
 }

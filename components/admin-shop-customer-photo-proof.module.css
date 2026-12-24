@@ -3,7 +3,7 @@
   gap: 12px;
   min-width: 0;
   padding: 14px;
-  border: 1px solid #cbded2;
+  border: 1px solid var(--sage, #dce8d8);
   border-radius: 12px;
   background: #fff;
 }
@@ -12,7 +12,7 @@
   margin: 0;
   font-size: 13px;
   line-height: 1.5;
-  color: #53645a;
+  color: var(--muted, #52665d);
 }
 .proof canvas {
   display: block;
@@ -20,7 +20,7 @@
   height: auto;
   margin: 0 auto;
   border-radius: 8px;
-  border: 1px solid #e0e6df;
+  border: 1px solid var(--line, #dfe3d9);
 }
 .upload {
   display: grid;
@@ -37,7 +37,7 @@
 }
 .controls input {
   width: 100%;
-  accent-color: #27654b;
+  accent-color: var(--forest, #174b38);
   min-height: 36px;
 }
 .actions {
@@ -48,7 +48,7 @@
 .actions button {
   min-height: 44px;
   padding: 8px;
-  border: 1px solid #b5cabe;
+  border: 1px solid var(--sage, #dce8d8);
   border-radius: 8px;
   background: #fff;
   color: var(--forest, #174b38);
@@ -56,10 +56,10 @@
 }
 
 .proof canvas {
-  background: #f7f8f6;
+  background: var(--cream);
 }
 .proof canvas.darkCanvas {
-  background: #25352e;
+  background: var(--ink);
 }
 .options {
   display: grid;
@@ -77,29 +77,29 @@
   padding: 8px;
   color: #174b38;
   background: #fff;
-  border: 1px solid #b5cabe;
-  border-radius: 4px;
+  border: 1px solid var(--sage);
+  border-radius: 8px;
 }
 .quality {
   display: grid;
   gap: 8px;
   padding: 12px;
-  background: #f5f7f4;
-  border: 1px solid #dfe5df;
-  border-radius: 4px;
+  background: var(--sage-light);
+  border: 1px solid var(--line);
+  border-radius: 8px;
 }
 .quality button {
   min-height: 44px;
   color: #fff;
   background: #174b38;
   border: 0;
-  border-radius: 4px;
+  border-radius: 8px;
   padding: 9px 12px;
   font-weight: 650;
   cursor: pointer;
 }
 .quality button:disabled {
-  color: #53645a;
-  background: #e4e9e4;
+  color: var(--muted);
+  background: var(--line);
   cursor: not-allowed;
 }
