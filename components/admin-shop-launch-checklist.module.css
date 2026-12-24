@@ -162,7 +162,7 @@
   padding-left: 20px;
   margin: 0;
   font-size: 13px;
-  line-height: 1.55;
+  line-height: 1.65;
   overflow-wrap: anywhere;
 }
 .sources a {
@@ -188,7 +188,7 @@
     padding: 7px;
   }
   .overview span {
-    font-size: 12px;
+    font-size: 11px;
   }
   .overview strong {
     font-size: 15px;

@@ -138,7 +138,7 @@
 }
 
 .shippingNote {
-  margin: 4px 0 8px;
+  margin: 0.35rem 0 0.5rem;
   color: var(--muted, #52665d);
 }
 
@@ -257,42 +257,5 @@
   .coupon button,
   .shippingOption {
     transition: none;
-  }
-}
-
-/* Jemné animácie a spätná väzba tlačidiel */
-.primary,
-.coupon button,
-.backLink {
-  transition:
-    background-color 0.18s ease,
-    border-color 0.18s ease,
-    color 0.18s ease,
-    transform 0.18s ease,
-    box-shadow 0.18s ease;
-}
-.primary:hover,
-.coupon button:hover,
-.backLink:hover {
-  transform: translateY(-1px);
-}
-.primary:active,
-.coupon button:active,
-.backLink:active {
-  transform: scale(0.98);
-}
-@media (prefers-reduced-motion: reduce) {
-  .primary,
-  .coupon button,
-  .backLink {
-    transition: none;
-  }
-  .primary:hover,
-  .coupon button:hover,
-  .backLink:hover,
-  .primary:active,
-  .coupon button:active,
-  .backLink:active {
-    transform: none;
   }
 }

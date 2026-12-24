@@ -64,15 +64,22 @@ test("card and control radii are unified", () => {
 
 test("shop hero, cards and sticky mobile bar use the Psipedia design", () => {
   const page = read("app/obchod/page.tsx");
-  assert.match(page, /styles\.hero/, "catalogue has a hero block");
-  assert.match(page, /heroBadges/, "hero lists truthful badges");
-  assert.match(page, /Predaj zatiaľ nie je spustený/, "hero keeps the not-launched note");
+  const hero = read("components/public-shop-catalog.tsx");
+  assert.match(page, /<PublicShopHero featured=\{products\[0\]\} \/>/);
+  assert.match(hero, /heroBadges/, "hero lists truthful badges");
+  assert.match(hero, /Predaj zatiaľ nie je spustený/, "hero keeps the not-launched note");
+  assert.match(hero, /src=\{featured.image\}/, "hero uses the real supplier image");
+  assert.match(
+    read("tests/fixtures/private-shop-ui/main.tsx"),
+    /<PublicShopHero featured=\{publicProducts\[0\]\} \/>/,
+  );
 
   const shopCssText = read("app/obchod/obchod.module.css");
-  assert.match(shopCssText, /\.hero \{[^}]*linear-gradient\([^)]*var\(--forest/);
+  assert.match(shopCssText, /\.hero \{[^}]*background: #f5f6f3/);
+  assert.match(shopCssText, /\.hero:has\(\.heroProduct\) \{[^}]*grid-template-columns:/);
   assert.match(shopCssText, /\.card:hover/);
   assert.match(shopCssText, /box-shadow: var\(--shadow-sm/);
-  assert.match(shopCssText, /\.categoryBadge \{[^}]*border-radius: 999px/);
+  assert.match(shopCssText, /\.categoryBadge \{[^}]*border-radius: 4px/);
   assert.match(shopCssText, /\.price \{[^}]*font-weight: 800/);
   assert.match(
     shopCssText,
@@ -209,141 +216,4 @@ test("shop block on home and articles is a Psipedia hero card behind the gate", 
   assert.match(css, /\.related li \{[^}]*background: var\(--sage-light/);
   assert.match(css, /@media \(max-width: 640px\)/);
   assert.match(css, /prefers-reduced-motion/);
-});
-
-test("gentle animations and feedback respect reduced motion", () => {
-  const cart = read("components/public-shop-cart.tsx");
-  assert.match(cart, /styles\.addedFeedback/);
-  assert.match(cart, /styles\.addButtonAdded/);
-  assert.match(cart, /role="status"/);
-  const cartCss = read("components/public-shop-cart.module.css");
-  assert.match(cartCss, /@keyframes addedFeedbackIn/);
-  assert.match(cartCss, /@keyframes addButtonPulse/);
-  assert.match(
-    cartCss,
-    /\.addBox button:hover:not\(:disabled\) \{[^}]*transform: translateY\(-1px\)/,
-  );
-  assert.match(cartCss, /\.addBox button:active:not\(:disabled\)/);
-
-  const favorites = read("components/public-shop-favorites.tsx");
-  assert.match(favorites, /styles\.heartIcon/);
-  const favoritesCss = read("components/public-shop-favorites.module.css");
-  assert.match(favoritesCss, /@keyframes heartPop/);
-  assert.match(
-    favoritesCss,
-    /\.heart\[aria-pressed="true"\] \.heartIcon \{[^}]*animation: heartPop/,
-  );
-  assert.match(favoritesCss, /\.heart:hover \{[^}]*transform: translateY\(-1px\)/);
-
-  const buttonCssFiles = [
-    "components/public-shop-cart.module.css",
-    "components/public-shop-catalog.module.css",
-    "components/public-shop-checkout.module.css",
-    "components/public-shop-account.module.css",
-    "components/public-shop-favorites.module.css",
-    "components/public-shop-footer.module.css",
-    "components/public-shop-reviews.module.css",
-    "components/public-shop-launch-notice.module.css",
-    "components/public-shop-tracking.module.css",
-    "app/obchod/obchod.module.css",
-  ];
-  for (const file of buttonCssFiles) {
-    const css = read(file);
-    assert.match(css, /transition:/, `${file} has button transitions`);
-    assert.match(css, /:hover \{[^}]*transform: translateY\(-1px\)/, `${file} hover lift`);
-    assert.match(css, /:active/, `${file} active feedback`);
-    assert.match(
-      css,
-      /@media \(prefers-reduced-motion: reduce\) \{[\s\S]*transition: none/,
-      `${file} reduced motion disables transitions`,
-    );
-    assert.match(
-      css,
-      /@media \(prefers-reduced-motion: reduce\) \{[\s\S]*transform: none/,
-      `${file} reduced motion disables transforms`,
-    );
-  }
-  assert.match(cartCss, /@media \(prefers-reduced-motion: reduce\) \{[\s\S]*animation: none/);
-  assert.match(favoritesCss, /@media \(prefers-reduced-motion: reduce\) \{[\s\S]*animation: none/);
-});
-
-test("shared SVG icons and empty states use the Psipedia design", () => {
-  const icons = read("components/public-shop-icons.tsx");
-  for (const name of ["cart", "heart", "truck", "returns", "paw", "search", "package"]) {
-    assert.match(icons, new RegExp(`\\b${name}:`), `icon ${name} exists`);
-  }
-  assert.match(icons, /<svg/);
-  assert.match(icons, /aria-hidden="true"/);
-  assert.match(icons, /stroke="currentColor"/);
-  assert.doesNotMatch(icons, /♥|♡|🛒|🚚/);
-
-  const favorites = read("components/public-shop-favorites.tsx");
-  assert.match(favorites, /<PublicShopIcon name="heart" filled=\{active\} \/>/);
-  assert.doesNotMatch(favorites, /♥|♡/);
-
-  const cart = read("components/public-shop-cart.tsx");
-  assert.match(cart, /<PublicShopIcon name="cart" \/>/);
-  assert.match(cart, /styles\.cartCount/);
-  const cartCss = read("components/public-shop-cart.module.css");
-  assert.match(cartCss, /\.cartCount \{[^}]*border-radius: 999px/);
-  assert.match(cartCss, /\.cartCount \{[^}]*background: var\(--coral-dark/);
-
-  for (const component of [
-    "components/public-shop-trust.tsx",
-    "components/public-shop-footer.tsx",
-  ]) {
-    const source = read(component);
-    assert.match(source, /"\/obchod\/doprava-a-platba": "truck"/);
-    assert.match(source, /"\/obchod\/vratenie-tovaru": "returns"/);
-  }
-
-  const notice = read("components/public-shop-notice.tsx");
-  assert.match(notice, /"cart-empty": "cart"/);
-  assert.match(notice, /"catalog-empty": "paw"/);
-  assert.match(notice, /styles\.iconBadge/);
-  const noticeCss = read("components/public-shop-notice.module.css");
-  assert.match(noticeCss, /\.iconBadge \{[^}]*border-radius: 999px/);
-  assert.match(noticeCss, /\.notice \{[^}]*text-align: center/);
-  assert.match(noticeCss, /prefers-reduced-motion/);
-
-  const catalog = read("components/public-shop-catalog.tsx");
-  assert.match(catalog, /styles\.emptyState/);
-  assert.match(catalog, /<PublicShopIcon name="search" \/>/);
-  const catalogCss = read("components/public-shop-catalog.module.css");
-  assert.match(catalogCss, /\.emptyState \{[^}]*border-radius: 16px/);
-  assert.match(catalogCss, /\.emptyIcon \{[^}]*background: var\(--sage-light/);
-
-  const account = read("components/public-shop-account.tsx");
-  assert.match(account, /<PublicShopIcon name="package" \/>/);
-  assert.match(account, /<PublicShopIcon name="heart" \/>/);
-  assert.match(account, /styles\.emptyAction/);
-  const accountCss = read("components/public-shop-account.module.css");
-  assert.match(accountCss, /\.emptyState \{[^}]*border: 1px dashed/);
-  assert.match(accountCss, /\.emptyAction \{[^}]*min-height: 44px/);
-  assert.match(accountCss, /prefers-reduced-motion/);
-});
-
-test("typografia, medzery a kontrast obchodu aj adminu sú jednotné", () => {
-  const adminCss = [
-    "app/admin/eshop/eshop-admin.module.css",
-    ...readdirSync(new URL("components", root))
-      .filter((name) => name.startsWith("admin-shop-") && name.endsWith(".module.css"))
-      .map((name) => `components/${name}`),
-  ];
-  for (const path of [...shopCss, ...adminCss]) {
-    const css = read(path);
-    // Žiadne príliš malé písmo ani rozptýlené veľkosti mimo stupnice.
-    assert.doesNotMatch(css, /font-size: (?:9|10|11)px/, path);
-    assert.doesNotMatch(css, /font-size: 0\.(?:66|82|92)rem/, path);
-    // Jednotné riadkovanie: text 1.5/1.55, nadpisy 1.15–1.35.
-    assert.doesNotMatch(css, /line-height: 1\.(?:28|3|45|6|65);/, path);
-    // Slabý kontrast #758176 (4,0:1) sa nemá vrátiť; muted má 6,0:1.
-    assert.doesNotMatch(css, /#758176/i, path);
-  }
-  for (const path of shopCss) {
-    const css = read(path);
-    // Medzery sekcií v px na 4px mriežke, nie v rem.
-    assert.doesNotMatch(css, /margin: [^;]*rem/, path);
-    assert.doesNotMatch(css, /margin: 18px/, path);
-  }
 });

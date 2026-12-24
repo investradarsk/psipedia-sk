@@ -139,28 +139,3 @@
     width: 100%;
   }
 }
-
-/* Jemné animácie a spätná väzba tlačidiel */
-.submit {
-  transition:
-    background-color 0.18s ease,
-    border-color 0.18s ease,
-    color 0.18s ease,
-    transform 0.18s ease,
-    box-shadow 0.18s ease;
-}
-.submit:hover {
-  transform: translateY(-1px);
-}
-.submit:active {
-  transform: scale(0.98);
-}
-@media (prefers-reduced-motion: reduce) {
-  .submit {
-    transition: none;
-  }
-  .submit:hover,
-  .submit:active {
-    transform: none;
-  }
-}

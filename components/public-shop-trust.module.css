@@ -36,7 +36,3 @@
   outline: 3px solid var(--forest, #174b38);
   outline-offset: 2px;
 }
-
-.links a {
-  gap: 8px;
-}

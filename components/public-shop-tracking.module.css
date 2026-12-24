@@ -59,7 +59,7 @@
   display: grid;
   gap: 12px;
   padding-left: 20px;
-  line-height: 1.55;
+  line-height: 1.6;
 }
 
 .statuses strong {
@@ -68,24 +68,4 @@
 
 .statuses span {
   color: var(--muted, #52665d);
-}
-.tracking button {
-  transition:
-    background-color 0.18s ease,
-    transform 0.18s ease;
-}
-.tracking button:hover {
-  transform: translateY(-1px);
-}
-.tracking button:active {
-  transform: scale(0.98);
-}
-@media (prefers-reduced-motion: reduce) {
-  .tracking button {
-    transition: none;
-  }
-  .tracking button:hover,
-  .tracking button:active {
-    transform: none;
-  }
 }

@@ -1,5 +1,4 @@
 import Link from "next/link";
-import { PublicShopIcon, type PublicShopIconName } from "@/components/public-shop-icons";
 import {
   SHOP_TRUST_HEADING,
   SHOP_TRUST_PARAGRAPHS,
@@ -7,12 +6,6 @@ import {
   shopTrustLinks,
 } from "@/lib/shop-public-trust";
 import styles from "./public-shop-trust.module.css";
-
-const LINK_ICONS: Record<string, PublicShopIconName> = {
-  "/obchod/doprava-a-platba": "truck",
-  "/obchod/vratenie-tovaru": "returns",
-  "/obchod/caste-otazky": "question",
-};
 
 /**
  * Made-to-order explanation with links to shipping, returns and FAQ.
@@ -30,10 +23,7 @@ export function PublicShopTrust() {
         <ul className={styles.links}>
           {shopTrustLinks().map((link) => (
             <li key={link.href}>
-              <Link href={link.href}>
-                {LINK_ICONS[link.href] ? <PublicShopIcon name={LINK_ICONS[link.href]} /> : null}
-                {link.label}
-              </Link>
+              <Link href={link.href}>{link.label}</Link>
             </li>
           ))}
         </ul>
