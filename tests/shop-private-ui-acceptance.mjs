@@ -9,6 +9,10 @@ import {
   initialShopShippingSettings,
 } from "../lib/private-shop-shipping.ts";
 const root = resolve(import.meta.dirname, "..");
+// Resolve the fixture's palette from the production source without importing
+// the full application stylesheet or any production data into the test.
+const baseTokens = readFileSync(resolve(root, "app/globals.css"), "utf8").match(/:root\s*\{[^}]*\}/)?.[0];
+assert.ok(baseTokens, "canonical theme tokens available");
 const evidence = resolve(root, ".e2e-artifacts", "private-shop");
 mkdirSync(evidence, { recursive: true });
 const server = await createServer({
@@ -16,6 +20,9 @@ const server = await createServer({
   plugins: [
     {
       name: "shop-route-fixture",
+      transformIndexHtml() {
+        return [{ tag: "style", children: baseTokens, injectTo: "head-prepend" }];
+      },
       configureServer(s) {
         s.middlewares.use((req, _res, next) => {
           if (req.url?.startsWith("/admin/eshop") || req.url?.startsWith("/obchod"))
