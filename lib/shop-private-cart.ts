@@ -58,7 +58,7 @@ function resolveVariant(variants: ShopCartVariant[], value: string) {
   return byLabel.length === 1 ? byLabel[0] : null;
 }
 export function createCartLine(product: ShopPreviewProduct, draft: ShopCartDraft, id: string): ShopCartLine | null {
-  if (!id || !validPrice(product.priceCents) || !validCartQuantity(draft.quantity) || !validNames(draft)) return null;
+  if (product.photoPersonalization || !id || !validPrice(product.priceCents) || !validCartQuantity(draft.quantity) || !validNames(draft)) return null;
   const variants = cartVariantsForProduct(product);
   const selected = resolveVariant(variants, draft.variant);
   if (!selected) return null;
@@ -98,7 +98,7 @@ export function cartCurrentProduct(line: ShopCartLine, products: readonly ShopPr
 }
 export function cartLineIsCurrent(line: ShopCartLine, products: readonly ShopPreviewProduct[]) {
   const product=cartCurrentProduct(line,products);
-  if (!product || product.priceCents!==line.cents) return false;
+  if (!product || product.photoPersonalization || product.priceCents!==line.cents) return false;
   const variant=resolveVariant(cartVariantsForProduct(product),line.variantKey);
   return Boolean(variant && variant.label===line.variant);
 }

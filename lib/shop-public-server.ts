@@ -5,6 +5,8 @@ import {
 } from "@/lib/private-shop-shipping";
 import { readShopShippingSettings } from "@/lib/shop-shipping-settings-store";
 import { readPrivateSupplierProducts } from "@/lib/private-supplier-products";
+import { applyShopCatalog, sortedShopCategories } from "@/lib/shop-catalog-settings";
+import { readShopCatalogSettingsReadOnly } from "@/lib/shop-catalog-store";
 import {
   findPublicShopProduct,
   isPublicShopEnabled,
@@ -22,18 +24,30 @@ export function isPublicShopGateOpen(): boolean {
   return isPublicShopEnabled(bindings.PSIPEDIA_PUBLIC_SHOP);
 }
 
-export async function readPublicShopProducts(): Promise<PublicShopProduct[] | null> {
+export async function readPublicShopCatalogue() {
   if (!isPublicShopGateOpen()) return null;
+  const settings = await readShopCatalogSettingsReadOnly().catch(() => null);
+  if (!settings) return null;
   const { products } = await readPrivateSupplierProducts();
-  return toPublicShopProducts(products);
+  const visible = toPublicShopProducts(applyShopCatalog(settings, products));
+  const categories = sortedShopCategories(settings)
+    .filter((category) => visible.some((product) => product.category === category.name))
+    .map(({ id, name, description }) => ({ id, name, description }));
+  return { products: visible, categories };
+}
+
+export async function readPublicShopProducts(): Promise<PublicShopProduct[] | null> {
+  return (await readPublicShopCatalogue())?.products ?? null;
 }
 
 export async function readPublicShopProduct(
   slug: string,
 ): Promise<PublicShopProduct | null | undefined> {
   if (!isPublicShopGateOpen()) return null;
+  const settings = await readShopCatalogSettingsReadOnly().catch(() => null);
+  if (!settings) return null;
   const { products } = await readPrivateSupplierProducts();
-  return findPublicShopProduct(products, slug) ?? undefined;
+  return findPublicShopProduct(applyShopCatalog(settings, products), slug) ?? undefined;
 }
 
 /** Admin-configured SK/CZ delivery rates for the gated public checkout. */

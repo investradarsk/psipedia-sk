@@ -147,3 +147,15 @@ Používame už zavedené open-source balíčky React Hook Form a Zod pre valid�
 
 - `/obchod` (stále za gate `PSIPEDIA_PUBLIC_SHOP`, predvolene 404/noindex) má vyhľadávanie bez diakritiky, filter kategórií a triedenie (odporúčané/cena/názov) v prehliadači nad zákazníckou projekciou produktov; počet výsledkov sa oznamuje cez aria-live, prázdny výsledok má vysvetlenie a zrušenie filtra.
 - Žiadne náklady dodávateľov ani marže do verejného katalógu nejdú; predaj, platby a objednávky zostávajú vypnuté do rozhodnutia o predajcovi/živnosti a Stripe.
+
+### Customer photo personalization (private proof)
+
+The catalogue editor has a per-product opt-in for a local photo proof, off by default for legacy and new products. The detail accepts JPEG/PNG/WebP up to 8 MB, checks decoded dimensions, supports square crop, zoom, horizontal/vertical position and a named circular print-design preview. Photo pixels never leave the browser; removing the file, leaving the detail or reloading discards them. The photo-enabled product cannot be added to the test cart until a reviewed production artwork/fulfillment pipeline exists. Existing name-only products are unaffected. No new dependency, migration, public route or supplier permission.
+
+### Separate private storefront URLs
+
+The Admin shop has actual protected nested routes for catalogue, stable category ID and supplier/product ID, favorites, help, cart, checkout, account and shop management. The same catalogue shell preserves the in-memory test cart across in-tab navigation and handles Back/Forward. Reloading retains the address, but deliberately does not retain private cart or photo data. Old product hash links are upgraded to paths. Missing products/categories show an unavailable state, invalid route shapes 404. The public domain and DNS are unchanged. This establishes routes for a future storefront, not a public launch.
+
+### Integration with current private shop
+
+The public catalogue and detail apply the administrator's saved categories, prices, variants, visibility and descriptions through a read-only settings query. Missing settings storage keeps the public route closed rather than exposing supplier defaults. Photo-enabled products remain excluded until reviewed production proof and fulfillment exist. The gated public shop also has stable category URLs `/obchod/kategoria/[id]`; the protected Admin paths and photo preview remain unchanged. The public gate is not enabled and no migration, payment or order is introduced by this integration.

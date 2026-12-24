@@ -316,7 +316,7 @@
   color: var(--forest);
   font-size: 17px;
 }
-.cardBottom button {
+.cardBottom button, .cardBottom a {
   min-height: 42px;
   border: 1px solid #cbd6c7;
   background: #e9f0e5;
@@ -574,7 +574,7 @@
   .cardBody p {
     font-size: 12px;
   }
-  .cardBottom button {
+  .cardBottom button, .cardBottom a {
     width: 100%;
     font-size: 12px;
   }
@@ -628,3 +628,7 @@
 @media (max-width: 680px) { .projectCatalog { padding: 16px; } .supplierGrid { grid-template-columns: 1fr; } .motifList { columns: 1; } }
 
 .store[hidden] { display: none !important; }
+
+.cardBottom a {text-decoration:none;}
+
+.cartButton {text-decoration:none;}

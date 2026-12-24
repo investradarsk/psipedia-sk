@@ -102,3 +102,9 @@ test("the cart and checkout simulation have no navigation, supplier calls, order
   assert.ok(source.includes("cartLineIsCurrent"));
   assert.doesNotMatch(source,/\b(fetch|localStorage|sessionStorage|XMLHttpRequest)\b|stripe\.com|api\.printi(?:fy|ful)/i);
 });
+
+test("photo-enabled preview products cannot enter checkout or retain stale cart eligibility", () => {
+  const photoProduct = { ...p, photoPersonalization: true };
+  assert.equal(create({}, photoProduct), null);
+  assert.equal(cartLineIsCurrent(create(), [photoProduct]), false);
+});

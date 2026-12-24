@@ -101,7 +101,7 @@ test("result label uses Slovak plural forms", () => {
 test("catalogue page wires the filter behind the existing gate", () => {
   const page = readFileSync(new URL("../app/obchod/page.tsx", import.meta.url), "utf8");
   assert.match(page, /PublicShopCatalog/);
-  assert.match(page, /readPublicShopProducts/);
+  assert.match(page, /readPublicShopCatalogue/);
   assert.match(page, /notFound\(\)/);
   const component = readFileSync(
     new URL("../components/public-shop-catalog.tsx", import.meta.url),
