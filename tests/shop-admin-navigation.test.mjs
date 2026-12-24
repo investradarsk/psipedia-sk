@@ -48,3 +48,16 @@ test("admin shop tables scroll sideways on mobile instead of overflowing", () =>
   }
   assert.match(read("components/admin-shop-analytics.tsx"), /styles\.tableWrap/);
 });
+
+test("management overview contains scoped counts and opens linked details directly", () => {
+  const preview = read("components/admin-real-shop-preview.tsx");
+  const workspace = read("components/admin-shop-catalog-workspace.tsx");
+  const page = read("app/admin/eshop/page.tsx");
+  assert.match(page, /supplierNavigation=\{supplierNavigation\}/);
+  assert.match(workspace, /adminNavigation=\{supplierNavigation\}/);
+  assert.ok(preview.indexOf("{adminNavigation}") < preview.indexOf("<AdminShopDemoOrders"));
+  assert.match(preview, /target instanceof HTMLDetailsElement\) target\.open = true/);
+  assert.match(preview, /aria-label="Prehľad súkromného e-shopu"/);
+  assert.match(preview, /product\.priceCents == null/);
+  assert.match(preview, /Potvrdiť vymazanie všetkých testov/);
+});

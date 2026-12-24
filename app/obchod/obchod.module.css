@@ -503,12 +503,17 @@
   border-radius: 999px;
 }
 .editorialHeroPhoto {
-  border-radius: 50% 50% 46% 54% / 56% 50% 50% 44%;
-  background: var(--sage) url("/images/hero-labrador.webp") 79% 43% / cover no-repeat;
-  border-left: 2px solid var(--gold);
-  grid-column: 2;
-  grid-row: 1;
-  min-width: 0;
+  position: absolute;
+  inset: 0 0 0 32%;
+  background:
+    linear-gradient(
+      90deg,
+      var(--forest-dark) 0%,
+      color-mix(in srgb, var(--forest-dark) 78%, transparent) 17%,
+      transparent 50%
+    ),
+    url("/images/hero-labrador.webp") right 18% / cover no-repeat;
+  pointer-events: none;
 }
 .heroProduct {
   position: absolute;
@@ -533,19 +538,21 @@
 @media (max-width: 640px) {
   .hero,
   .hero:has(.heroProduct) {
-    grid-template-columns: minmax(0, 1.28fr) minmax(0, 0.72fr);
-    min-height: 260px;
+    grid-template-columns: minmax(0, 1.48fr) minmax(0, 0.52fr);
+    min-height: 210px;
     border-radius: 24px;
   }
   .heroCopy {
     padding: 18px 0 16px 13px;
   }
   .hero h1 {
-    font-size: clamp(29px, 9.5vw, 43px);
+    font-size: clamp(29px, 8.3vw, 36px);
   }
   .heroEyebrow {
-    font-size: 8px;
-    padding: 4px;
+    font-size: 9px;
+    border: 0;
+    padding: 0;
+    color: var(--gold);
   }
   .heroText {
     font-size: 12px;
@@ -561,8 +568,16 @@
     padding: 7px 10px;
   }
   .editorialHeroPhoto {
-    border-radius: 50% 50% 46% 54% / 56% 50% 50% 44%;
-    background-position: 76% 44%;
+    inset: 0;
+    background:
+      linear-gradient(
+        90deg,
+        var(--forest-dark) 0%,
+        color-mix(in srgb, var(--forest-dark) 90%, transparent) 36%,
+        color-mix(in srgb, var(--forest-dark) 25%, transparent) 65%,
+        transparent 82%
+      ),
+      url("/images/hero-labrador.webp") 70% center / cover no-repeat;
   }
   .heroProduct {
     position: relative;

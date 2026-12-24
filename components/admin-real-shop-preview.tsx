@@ -156,6 +156,7 @@ export function AdminRealShopPreview({
   categoryList = [],
   shippingSettings,
   adminTools,
+  adminNavigation,
   persistTestRecords = false,
   routeBase,
 }: {
@@ -164,6 +165,7 @@ export function AdminRealShopPreview({
   routeBase?: string;
   shippingSettings?: ShopShippingSettings;
   adminTools?: ReactNode;
+  adminNavigation?: ReactNode;
   persistTestRecords?: boolean;
 }) {
   const [route, setRoute] = useState<PrivateShopRoute>({ kind: "home" });
@@ -618,8 +620,44 @@ export function AdminRealShopPreview({
           <h1>Správa e-shopu</h1>
           <p>Katalóg, dodávatelia, ceny, doprava a testovacie objednávky na jednom mieste.</p>
         </div>
+        <dl className={real.managementMetrics} aria-label="Prehľad súkromného e-shopu">
+          <div>
+            <dt>Produkty v náhľade</dt>
+            <dd>{products.length}</dd>
+          </div>
+          <div>
+            <dt>Kategórie</dt>
+            <dd>{categoryList.length}</dd>
+          </div>
+          <div>
+            <dt>Produkty bez ceny</dt>
+            <dd>{products.filter((product) => product.priceCents == null).length}</dd>
+          </div>
+          <div>
+            <dt>Testovacie objednávky</dt>
+            <dd>{!persistTestRecords || testRecords.ready ? demoOrders.length : "—"}</dd>
+          </div>
+        </dl>
+        {adminNavigation && (
+          <div
+            className={real.managementNavigation}
+            onClick={(event) => {
+              const anchor = (event.target as Element).closest("a[href^='#eshop-']");
+              const id = anchor?.getAttribute("href")?.slice(1);
+              if (!id) return;
+              const target = document.getElementById(id);
+              if (target instanceof HTMLDetailsElement) target.open = true;
+              else if (target) {
+                const details = target.querySelector("details");
+                if (details) details.open = true;
+              }
+            }}
+          >
+            {adminNavigation}
+          </div>
+        )}
         {persistTestRecords && (
-          <p role="status">
+          <p className={real.managementStatus} role="status">
             {testRecords.error ||
               (!testRecords.ready
                 ? "Načítavam testovacie úložisko…"
@@ -631,7 +669,7 @@ export function AdminRealShopPreview({
         {persistTestRecords &&
           testRecords.ready &&
           (customers.length > 0 || demoOrders.length > 0) && (
-            <div>
+            <div className={real.managementClear}>
               {confirmClear ? (
                 <>
                   <p>Odstrániť všetky skúšobné kontá a objednávky tohto správcu?</p>
@@ -1110,10 +1148,7 @@ export function AdminRealShopPreview({
                         <br />
                         <span>Psipedia</span>
                       </h1>
-                      <p>
-                        Oblečenie a doplnky pre všetkých, ktorí milujú psy. S vlastným menom a
-                        motívom.
-                      </p>
+                      <p>Tričká, hrnčeky a doplnky s vlastným menom či motívom.</p>
                       <a
                         className={styles.primaryLight}
                         href={hrefFor({ kind: "catalog" }) || "#produkty"}

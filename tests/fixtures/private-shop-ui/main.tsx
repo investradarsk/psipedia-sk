@@ -154,7 +154,24 @@ createRoot(document.querySelector("#root")!).render(
     <AdminRealShopPreview
       routeBase={location.pathname.startsWith("/admin/eshop") ? "/admin/eshop" : undefined}
       persistTestRecords={new URLSearchParams(location.search).has("persistent")}
-      adminTools={<AdminShopLaunchChecklist />}
+      adminNavigation={
+        new URLSearchParams(location.search).has("overview") ? (
+          <nav aria-label="Obsah správy e-shopu">
+            <a href="#eshop-test-panel">Testovací panel</a>
+          </nav>
+        ) : undefined
+      }
+      adminTools={
+        <>
+          <AdminShopLaunchChecklist />
+          {new URLSearchParams(location.search).has("overview") && (
+            <details id="eshop-test-panel">
+              <summary>Skúšobný panel</summary>
+              <p>Obsah panelu</p>
+            </details>
+          )}
+        </>
+      }
       shippingSettings={new URLSearchParams(location.search).has("shipping") ? settings : undefined}
       products={[
         base,

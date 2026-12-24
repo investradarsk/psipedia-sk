@@ -11,7 +11,9 @@ import {
 const root = resolve(import.meta.dirname, "..");
 // Resolve the fixture's palette from the production source without importing
 // the full application stylesheet or any production data into the test.
-const baseTokens = readFileSync(resolve(root, "app/globals.css"), "utf8").match(/:root\s*\{[^}]*\}/)?.[0];
+const baseTokens = readFileSync(resolve(root, "app/globals.css"), "utf8").match(
+  /:root\s*\{[^}]*\}/,
+)?.[0];
 assert.ok(baseTokens, "canonical theme tokens available");
 const evidence = resolve(root, ".e2e-artifacts", "private-shop");
 mkdirSync(evidence, { recursive: true });
@@ -50,6 +52,29 @@ try {
     executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH || undefined,
     args: ["--no-sandbox"],
   });
+  for (const width of [320, 390, 1440]) {
+    const page = await browser.newPage({ viewport: { width, height: 900 } });
+    try {
+      await page.goto("http://127.0.0.1:5197/tests/fixtures/private-shop-ui/index.html?overview");
+      await page.getByRole("button", { name: "Správa e-shopu", exact: true }).click();
+      const overview = page.locator('[aria-label="Prehľad súkromného e-shopu"]');
+      await overview.waitFor();
+      assert.equal(await overview.locator("dd").first().innerText(), "2");
+      assert.equal(await page.locator("#eshop-test-panel").evaluate((panel) => panel.open), false);
+      await page.getByRole("link", { name: "Testovací panel", exact: true }).click();
+      assert.equal(await page.locator("#eshop-test-panel").evaluate((panel) => panel.open), true);
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth <= 1));
+      await page.evaluate(() => window.scrollTo(0, 0));
+      if (width !== 320)
+        await page.screenshot({
+          path: resolve(evidence, `admin-overview-${width}.png`),
+          fullPage: true,
+        });
+      console.log("PASS management overview and direct panel links", width);
+    } finally {
+      await page.close();
+    }
+  }
   for (const width of [320, 390, 1440])
     for (const configured of [false, true]) {
       const page = await browser.newPage({ viewport: { width, height: 900 } });
@@ -713,6 +738,30 @@ try {
         return image.naturalWidth > 0;
       });
       assert.equal(heroImageLoaded, true, "existing Psipedia editorial photograph loads");
+      const art = await collection.locator('div[aria-hidden="true"]').evaluate((node) => {
+        const rect = node.getBoundingClientRect();
+        const hero = node.parentElement.getBoundingClientRect();
+        return {
+          radius: getComputedStyle(node).borderRadius,
+          ratio: rect.width / hero.width,
+          height: hero.height,
+        };
+      });
+      assert.equal(art.radius, "0px", "no oval cutout");
+      if (width <= 680) {
+        assert.ok(art.ratio >= 0.98 && art.height <= 260, JSON.stringify(art));
+        const links = page.getByRole("navigation", { name: "Hlavná navigácia obchodu" });
+        assert.ok(
+          await links.evaluate((nav) => {
+            const box = nav.getBoundingClientRect();
+            return Array.from(nav.querySelectorAll("a,button")).every((link) => {
+              const rect = link.getBoundingClientRect();
+              return rect.left >= box.left && rect.right <= box.right + 1;
+            });
+          }),
+          "all category links fit on mobile, no clipped items",
+        );
+      }
       for (const [label, expected] of [
         ["Testovacie tričko", "/admin/eshop/produkt/printify/test-shirt"],
         ["Testovací hrnček", "/admin/eshop/produkt/printify/test-mug"],
