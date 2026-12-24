@@ -472,12 +472,12 @@
   z-index: 1;
 }
 .hero h1 {
-  font: 500 clamp(43px, 5vw, 72px) / 0.98 var(--ps-font-heading, Georgia, serif);
+  font: 500 clamp(39px, 4.2vw, 60px) / 0.98 var(--ps-font-heading, Georgia, serif);
   color: var(--paper);
   letter-spacing: -0.035em;
 }
 .hero h1 span {
-  color: var(--coral);
+  color: var(--gold);
 }
 .heroEyebrow {
   display: inline-flex;

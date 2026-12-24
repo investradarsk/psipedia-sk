@@ -830,7 +830,7 @@
 .store .heroCopy {
   position: relative;
   z-index: 1;
-  padding: clamp(24px, 4vw, 46px);
+  padding: clamp(22px, 2.8vw, 35px);
   color: var(--paper);
 }
 .store .heroCopy .kicker {
@@ -849,13 +849,13 @@
   flex-shrink: 0;
 }
 .store .hero h1 {
-  font: 500 clamp(43px, 5vw, 72px) / 0.98 var(--ps-font-heading, Georgia, serif);
+  font: 500 clamp(39px, 4.2vw, 60px) / 0.98 var(--ps-font-heading, Georgia, serif);
   color: var(--paper);
   letter-spacing: -0.035em;
   margin: 15px 0 12px;
 }
 .store .hero h1 span {
-  color: var(--coral);
+  color: var(--gold);
 }
 .store .hero p {
   color: var(--cream);
@@ -916,6 +916,7 @@
   min-width: 0;
 }
 .store .cardBody h3 {
+  font-family: var(--ps-font-body, Inter, sans-serif);
   font-size: 16px;
   line-height: 1.28;
   font-weight: 650;
@@ -1017,5 +1018,12 @@
   .store .cardBottom button {
     width: auto;
     min-width: 44px;
+  }
+}
+
+@media (max-width: 680px) {
+  /* Routed customer preview already has category chips directly above products. */
+  .store[data-routed-shop="true"] [aria-label="Nakupujte podľa kategórie"] {
+    display: none;
   }
 }

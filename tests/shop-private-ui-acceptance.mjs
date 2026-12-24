@@ -738,7 +738,12 @@ try {
       assert.ok(heroBox && heroBox.height <= (width >= 681 ? 365 : 460), JSON.stringify(heroBox));
       const categories = page.getByRole("region", { name: "Nakupujte podľa kategórie" });
       const benefits = page.getByRole("region", { name: "Čo môžete prispôsobiť" });
-      assert.ok((await categories.boundingBox()).y < (await benefits.boundingBox()).y);
+      if (width <= 680) {
+        assert.equal(await categories.isVisible(), false);
+        assert.ok(await page.getByRole("button", { name: "Tričká", exact: true }).isVisible());
+      } else {
+        assert.ok((await categories.boundingBox()).y < (await benefits.boundingBox()).y);
+      }
       assert.ok(
         (await page.getByRole("heading", { name: "Darčeky na mieru", level: 2 }).boundingBox()).y <
           (await benefits.boundingBox()).y,

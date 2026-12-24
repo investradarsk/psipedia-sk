@@ -14,6 +14,7 @@ import {
   type PrivateShopRoute,
 } from "@/lib/shop-private-routes";
 import { ArrowIcon, HeartIcon, PawMark } from "./icons";
+import { House, ShoppingBag, ShoppingCart, UserRound } from "lucide-react";
 import type { ShopPreviewProduct } from "@/lib/shop-supplier-preview";
 import { formatPreviewPrice } from "@/lib/shop-preview-catalog";
 import {
@@ -678,7 +679,11 @@ export function AdminRealShopPreview({
         />
         {adminTools}
       </section>
-      <div className={styles.store} hidden={workspace !== "shop"}>
+      <div
+        className={styles.store}
+        data-routed-shop={routeBase ? "true" : undefined}
+        hidden={workspace !== "shop"}
+      >
         <header className={styles.header}>
           <div className={styles.wrap + " " + styles.headerInner}>
             <a
@@ -1441,15 +1446,30 @@ export function AdminRealShopPreview({
           </div>
         </footer>
         <nav className={real.mobileNav} aria-label="Mobilná navigácia obchodu">
-          <button type="button" onClick={() => showCatalog("obsah", "Všetky")}>
-            Domov
+          <button
+            type="button"
+            aria-current={routeBase && route.kind === "home" ? "page" : undefined}
+            onClick={() => showCatalog("obsah", "Všetky")}
+          >
+            <House size={20} aria-hidden="true" />
+            <span>Domov</span>
           </button>
-          <button type="button" onClick={() => showCatalog("produkty", "Všetky")}>
-            Obchod
+          <button
+            type="button"
+            aria-current={
+              routeBase && ["catalog", "category", "product", "favorites"].includes(route.kind)
+                ? "page"
+                : undefined
+            }
+            onClick={() => showCatalog("produkty", "Všetky")}
+          >
+            <ShoppingBag size={20} aria-hidden="true" />
+            <span>Obchod</span>
           </button>
           <button
             type="button"
             aria-label="Otvoriť košík"
+            aria-current={cartOpen ? "page" : undefined}
             onClick={() => {
               if (routeBase) navigate({ kind: "cart" });
               else clearProductLocation();
@@ -1458,10 +1478,18 @@ export function AdminRealShopPreview({
               setCartOpen(true);
             }}
           >
-            Košík <b>{cartCount(cart)}</b>
+            <ShoppingCart size={20} aria-hidden="true" />
+            <span>
+              Košík <b>{cartCount(cart)}</b>
+            </span>
           </button>
-          <button type="button" onClick={openAccount}>
-            Konto
+          <button
+            type="button"
+            aria-current={accountOpen ? "page" : undefined}
+            onClick={openAccount}
+          >
+            <UserRound size={20} aria-hidden="true" />
+            <span>Konto</span>
           </button>
         </nav>
         <dialog
