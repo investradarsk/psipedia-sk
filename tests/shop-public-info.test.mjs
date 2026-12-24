@@ -11,7 +11,7 @@ import {
 test("shop information pages cover shipping, returns, FAQ and contact", () => {
   assert.deepEqual(
     SHOP_INFO_PAGES.map((page) => page.slug),
-    ["doprava-a-platba", "vratenie-tovaru", "caste-otazky", "kontakt"],
+    ["doprava-a-platba", "vratenie-tovaru", "caste-otazky", "darcekove-poukazy", "kontakt"],
   );
   for (const page of SHOP_INFO_PAGES) {
     assert.equal(findShopInfoPage(page.slug), page);
@@ -50,6 +50,7 @@ test("footer links point at the information pages", () => {
     { href: "/obchod/doprava-a-platba", label: "Doprava a platba" },
     { href: "/obchod/vratenie-tovaru", label: "Vrátenie tovaru a reklamácie" },
     { href: "/obchod/caste-otazky", label: "Časté otázky" },
+    { href: "/obchod/darcekove-poukazy", label: "Darčekové poukazy a akcie" },
     { href: "/obchod/kontakt", label: "Kontakt" },
   ]);
 });

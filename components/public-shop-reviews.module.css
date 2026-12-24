@@ -1,0 +1,113 @@
+.reviews {
+  margin-top: 32px;
+  max-width: 720px;
+}
+
+.summary {
+  font-weight: 700;
+}
+
+.empty {
+  color: #4b5563;
+}
+
+.list {
+  list-style: none;
+  padding: 0;
+  display: grid;
+  gap: 16px;
+}
+
+.review {
+  border: 1px solid #d8e2d2;
+  border-radius: 12px;
+  padding: 16px;
+  background: #fff;
+}
+
+.stars {
+  color: #b45309;
+  margin: 0;
+  font-size: 18px;
+}
+
+.meta {
+  color: #4b5563;
+  font-size: 14px;
+}
+
+.form {
+  display: grid;
+  gap: 12px;
+  margin-top: 24px;
+}
+
+.ratings {
+  border: 1px solid #64748b;
+  border-radius: 12px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 12px;
+}
+
+.ratingOption {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 10px;
+  cursor: pointer;
+}
+
+.field {
+  display: grid;
+  gap: 6px;
+  font-weight: 600;
+}
+
+.field input,
+.field textarea {
+  min-height: 44px;
+  border: 1px solid #64748b;
+  border-radius: 8px;
+  padding: 10px;
+  font: inherit;
+}
+
+.errors {
+  color: #7a2e2e;
+  margin: 0;
+  padding-left: 18px;
+}
+
+.notice {
+  background: #edf3e9;
+  color: #174d3a;
+  border-radius: 8px;
+  padding: 12px;
+}
+
+.submit {
+  min-height: 44px;
+  border: 0;
+  border-radius: 8px;
+  background: #174d3a;
+  color: #fff;
+  font-weight: 700;
+  cursor: pointer;
+  padding: 10px 16px;
+  justify-self: start;
+}
+
+.note {
+  color: #4b5563;
+  font-size: 14px;
+}
+
+.reviews button:focus-visible,
+.reviews input:focus-visible,
+.reviews textarea:focus-visible {
+  outline: 3px solid #166534;
+  outline-offset: 2px;
+}

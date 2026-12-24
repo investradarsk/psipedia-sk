@@ -1,0 +1,33 @@
+.panel {
+  padding: 16px;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  gap: 16px;
+}
+
+.card {
+  border: 1px solid #d8e2d2;
+  border-radius: 12px;
+  padding: 16px;
+  background: #fff;
+}
+
+.card h3 {
+  margin-top: 0;
+}
+
+.queue,
+.rules {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.note {
+  color: #4b5563;
+  font-size: 14px;
+}

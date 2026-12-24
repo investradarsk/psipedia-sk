@@ -119,6 +119,28 @@ export const SHOP_INFO_PAGES: ShopInfoPage[] = [
     ],
   },
   {
+    slug: "darcekove-poukazy",
+    title: "Darčekové poukazy a akcie",
+    description:
+      "Ako budú fungovať darčekové poukazy a akcie v obchode Psipedia.sk. Poukazy zatiaľ nepredávame; predaj spustíme až s obchodom.",
+    sections: [
+      {
+        heading: "Darčekové poukazy pripravujeme",
+        paragraphs: [
+          "Darčekové poukazy zatiaľ nepredávame a žiadne kódy nevydávame. Po spustení predaja si budete môcť kúpiť poukaz v zvolenej hodnote a darovať ho niekomu, kto si vyberie produkt sám.",
+          "Poukaz sa bude uplatňovať v pokladni do výšky jeho zostávajúcej hodnoty; nevyčerpaný zvyšok zostane na poukaze. Platnosť poukazu a podmienky vrátenia peňazí za nevyčerpanú hodnotu zverejníme v obchodných podmienkach pri spustení predaja.",
+        ],
+      },
+      {
+        heading: "Akcie a zľavové kupóny",
+        paragraphs: [
+          "Akcie budú mať vždy jasne uvedené podmienky a termín platnosti pri produkte aj v pokladni. Zľava sa počíta z ceny produktov, nie z dopravy.",
+          "Akcie sa spravidla nebudú dať navzájom kombinovať; darčekový poukaz sa s akciou kombinovať bude dať, lebo je to platobný prostriedok, nie zľava.",
+        ],
+      },
+    ],
+  },
+  {
     slug: "kontakt",
     title: "Kontakt",
     description:

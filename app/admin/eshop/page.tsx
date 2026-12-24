@@ -7,6 +7,10 @@ import { AdminShopPrintReadiness } from "@/components/admin-shop-print-readiness
 import { AdminShopLaunchReadiness } from "@/components/admin-shop-launch-readiness";
 import { AdminShopFirstProducts } from "@/components/admin-shop-first-products";
 import { AdminShopEmailTemplates } from "@/components/admin-shop-email-templates";
+import { AdminShopAnalytics } from "@/components/admin-shop-analytics";
+import { AdminShopReviews } from "@/components/admin-shop-reviews";
+import { AdminShopVouchers } from "@/components/admin-shop-vouchers";
+import { AdminShopComplaints } from "@/components/admin-shop-complaints";
 import { initialShopShippingSettings } from "@/lib/private-shop-shipping";
 import { readShopShippingSettings } from "@/lib/shop-shipping-settings-store";
 import { isPublicShopGateOpen } from "@/lib/shop-public-server";
@@ -66,6 +70,62 @@ export default async function AdminShopPage() {
           Šablóny e-mailov (náhľad, nič sa neodosiela)
         </summary>
         <AdminShopEmailTemplates />
+      </details>
+      <details>
+        <summary
+          style={{
+            padding: 16,
+            cursor: "pointer",
+            background: "#edf3e9",
+            color: "#174d3a",
+            fontWeight: 700,
+          }}
+        >
+          Analytika obchodu (návrh, meranie nie je zapnuté)
+        </summary>
+        <AdminShopAnalytics />
+      </details>
+      <details>
+        <summary
+          style={{
+            padding: 16,
+            cursor: "pointer",
+            background: "#edf3e9",
+            color: "#174d3a",
+            fontWeight: 700,
+          }}
+        >
+          Recenzie produktov (moderovanie — návrh)
+        </summary>
+        <AdminShopReviews />
+      </details>
+      <details>
+        <summary
+          style={{
+            padding: 16,
+            cursor: "pointer",
+            background: "#edf3e9",
+            color: "#174d3a",
+            fontWeight: 700,
+          }}
+        >
+          Darčekové poukazy a akcie (návrh)
+        </summary>
+        <AdminShopVouchers />
+      </details>
+      <details>
+        <summary
+          style={{
+            padding: 16,
+            cursor: "pointer",
+            background: "#edf3e9",
+            color: "#174d3a",
+            fontWeight: 700,
+          }}
+        >
+          Sledovanie zásielok a reklamácie (návrh)
+        </summary>
+        <AdminShopComplaints />
       </details>
       <details>
         <summary

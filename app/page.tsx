@@ -24,6 +24,7 @@ import { UnifiedSectionHero, UnifiedSectionHeroShell } from "@/components/public
 import { PawMark, SparkIcon } from "@/components/icons";
 import { LazyDogAgeCalculator } from "@/components/lazy-dog-age-calculator";
 import { AdSlot } from "@/components/ad-slot";
+import { HomeShopBlock } from "@/components/public-shop-content-block";
 import { AffiliateRotatingBanner } from "@/components/affiliate-rotating-banner";
 import { getPublishedArticleSummaries } from "@/lib/article-store";
 import { listHomepageFeaturedBreeds } from "@/lib/breed-store";
@@ -472,6 +473,8 @@ async function HomeBelowHero({
           <LazyDogAgeCalculator />
         </div>
       </section>
+
+      <HomeShopBlock />
 
       <AdSlot placementId={AD_PLACEMENTS.HOME_BOTTOM.id} />
     </>

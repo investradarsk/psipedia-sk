@@ -5,6 +5,9 @@ import { formatPreviewPrice } from "@/lib/shop-preview-catalog";
 import { AddToPublicCart, PublicCartLink } from "@/components/public-shop-cart";
 import { PublicFavoriteButton } from "@/components/public-shop-favorites";
 import { PublicShopFooter } from "@/components/public-shop-footer";
+import { PublicShopReviews } from "@/components/public-shop-reviews";
+import { ProductRelatedContent } from "@/components/public-shop-content-block";
+import { SHOP_PRODUCT_REVIEWS, publicReviewsForProduct } from "@/lib/shop-product-reviews";
 import { readPublicShopProduct } from "@/lib/shop-public-server";
 import styles from "../obchod.module.css";
 
@@ -59,6 +62,11 @@ export default async function PublicShopProductPage({
         Produkt sa vyrába na objednávku u dodávateľa. Predaj zatiaľ nie je spustený — košík si
         môžete pripraviť, objednať sa bude dať po spustení obchodu.
       </p>
+      <PublicShopReviews
+        title={product.title}
+        reviews={publicReviewsForProduct(SHOP_PRODUCT_REVIEWS, product.slug)}
+      />
+      <ProductRelatedContent title={product.title} category={product.category} />
       <PublicShopFooter />
     </main>
   );

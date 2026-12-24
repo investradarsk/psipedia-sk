@@ -7,6 +7,7 @@ import type { Metadata } from "next";
 import { notFound, permanentRedirect, redirect } from "next/navigation";
 import { listPriorityEditorialLinks } from "@/lib/priority-editorial-links";
 import { ArticleDetail } from "@/components/article-detail";
+import { ArticleShopBlock } from "@/components/public-shop-content-block";
 import { NewsHub } from "@/components/news-hub";
 import { EventDetail } from "@/components/event-detail";
 import { EventsPage } from "@/components/events-page";
@@ -252,5 +253,5 @@ export default async function PortalContentPage({ params, searchParams }: Props)
       : Promise.resolve(null),
     listPriorityEditorialLinks(canonical),
   ]);
-  return <ArticleDetail article={article} magazine={magazine} discovery={discovery} qualifiedReads={qualifiedReads} authorProfile={authorProfile} relatedBreeds={relatedBreeds} priorityLinks={priorityLinks} portalSection={managedSection} />;
+  return <><ArticleDetail article={article} magazine={magazine} discovery={discovery} qualifiedReads={qualifiedReads} authorProfile={authorProfile} relatedBreeds={relatedBreeds} priorityLinks={priorityLinks} portalSection={managedSection} /><div className="shell"><ArticleShopBlock section={section} /></div></>;
 }
