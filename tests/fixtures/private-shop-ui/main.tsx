@@ -80,6 +80,7 @@ createRoot(document.querySelector("#root")!).render(
     <ShippingEditorFixture />
   ) : (
     <AdminRealShopPreview
+      routeBase={location.pathname.startsWith("/admin/eshop") ? "/admin/eshop" : undefined}
       persistTestRecords={new URLSearchParams(location.search).has("persistent")}
       adminTools={<AdminShopLaunchChecklist />}
       shippingSettings={new URLSearchParams(location.search).has("shipping") ? settings : undefined}
@@ -88,8 +89,8 @@ createRoot(document.querySelector("#root")!).render(
         { ...mug, photoPersonalization: new URLSearchParams(location.search).has("photo") },
       ]}
       categoryList={[
-        { name: "Tričká", description: "Výber tričiek" },
-        { name: "Hrnčeky", description: "Výber hrnčekov" },
+        { id: "tricka", name: "Tričká", description: "Výber tričiek" },
+        { id: "hrnceky", name: "Hrnčeky", description: "Výber hrnčekov" },
       ]}
     />
   ),

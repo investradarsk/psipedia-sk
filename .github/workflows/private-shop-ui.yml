@@ -29,7 +29,7 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npx playwright install --with-deps chromium
-      - run: node --experimental-strip-types --test tests/shop-private-photo.test.mjs
+      - run: node --experimental-strip-types --test tests/shop-private-photo.test.mjs tests/shop-private-routes.test.mjs
       - run: node tests/shop-private-ui-acceptance.mjs
 
       - uses: actions/upload-artifact@v4

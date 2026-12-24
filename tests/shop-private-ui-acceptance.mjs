@@ -13,6 +13,18 @@ const evidence = resolve(root, ".e2e-artifacts", "private-shop");
 mkdirSync(evidence, { recursive: true });
 const server = await createServer({
   configFile: false,
+  plugins: [
+    {
+      name: "shop-route-fixture",
+      configureServer(s) {
+        s.middlewares.use((req, _res, next) => {
+          if (req.url?.startsWith("/admin/eshop"))
+            req.url = "/tests/fixtures/private-shop-ui/index.html";
+          next();
+        });
+      },
+    },
+  ],
   root,
   resolve: {
     alias: { "@": root, "next/link": resolve(root, "tests/fixtures/private-shop-ui/link.tsx") },
@@ -637,6 +649,50 @@ try {
       assert.equal(await canvas.count(), 0);
       assert.equal(mutations.length, 0);
       console.log("PASS customer photo preview, crop, privacy and disabled checkout", width);
+    } finally {
+      await page.close();
+    }
+  }
+  for (const width of [320, 390, 1440]) {
+    const page = await browser.newPage({ viewport: { width, height: 900 } });
+    try {
+      await page.goto("http://127.0.0.1:5197/admin/eshop/kategoria/hrnceky");
+      await page.getByRole("heading", { name: "Hrnčeky", level: 1 }).waitFor();
+      assert.equal(await page.locator("main article").count(), 1);
+      await page.getByRole("link", { name: "Zobraziť produkt Testovací hrnček" }).click();
+      await page.getByRole("heading", { name: "Testovací hrnček", level: 1 }).waitFor();
+      assert.match(page.url(), /\/admin\/eshop\/produkt\/printify\/test-mug$/);
+      await page.reload();
+      await page.getByRole("heading", { name: "Testovací hrnček", level: 1 }).waitFor();
+      await page.goBack();
+      await page.getByRole("heading", { name: "Hrnčeky", level: 1 }).waitFor();
+      await page.getByRole("link", { name: "Nakupovať Tričká" }).click();
+      await page.getByRole("heading", { name: "Tričká", level: 1 }).waitFor();
+      await page.getByRole("link", { name: "Zobraziť produkt Testovacie tričko" }).click();
+      await page.getByLabel("Meno psa", { exact: true }).fill("Neo");
+      await page.getByRole("button", { name: "Do testovacieho košíka" }).click();
+      await page.getByRole("region", { name: "Testovací košík" }).waitFor();
+      assert.match(page.url(), /\/kosik$/);
+      await page.getByRole("button", { name: "Pokračovať k pokladni" }).click();
+      await page.getByRole("heading", { name: "Pokladňa bez registrácie" }).waitFor();
+      assert.match(page.url(), /\/pokladna$/);
+      await page.goBack();
+      await page.getByRole("heading", { name: "Obsah košíka" }).waitFor();
+      assert.equal(await page.getByRole("dialog", { name: "Testovací košík" }).count(), 0);
+      if (width !== 320)
+        await page.screenshot({
+          path: resolve(evidence, `shop-route-cart-${width}.png`),
+          fullPage: true,
+        });
+      await page.getByRole("link", { name: "Môj účet", exact: true }).click();
+      await page.getByRole("region", { name: "Môj účet" }).waitFor();
+      assert.match(page.url(), /\/ucet$/);
+      await page.reload();
+      await page.getByRole("region", { name: "Môj účet" }).waitFor();
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth <= 1));
+      await page.goto("http://127.0.0.1:5197/admin/eshop/produkt/printify/neexistuje");
+      await page.getByRole("heading", { name: "Stránka sa nenašla" }).waitFor();
+      console.log("PASS private storefront real URL routes", width);
     } finally {
       await page.close();
     }
