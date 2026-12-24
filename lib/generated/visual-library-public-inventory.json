@@ -668,6 +668,58 @@
       "coverage": "needs-preview"
     },
     {
+      "path": "components/public-shop-account.tsx",
+      "coverage": "needs-preview"
+    },
+    {
+      "path": "components/public-shop-cart.tsx",
+      "coverage": "needs-preview"
+    },
+    {
+      "path": "components/public-shop-catalog.tsx",
+      "coverage": "needs-preview"
+    },
+    {
+      "path": "components/public-shop-checkout.tsx",
+      "coverage": "needs-preview"
+    },
+    {
+      "path": "components/public-shop-content-block.tsx",
+      "coverage": "needs-preview"
+    },
+    {
+      "path": "components/public-shop-favorites.tsx",
+      "coverage": "needs-preview"
+    },
+    {
+      "path": "components/public-shop-footer.tsx",
+      "coverage": "needs-preview"
+    },
+    {
+      "path": "components/public-shop-info-page.tsx",
+      "coverage": "page-composite"
+    },
+    {
+      "path": "components/public-shop-launch-notice.tsx",
+      "coverage": "needs-preview"
+    },
+    {
+      "path": "components/public-shop-notice.tsx",
+      "coverage": "needs-preview"
+    },
+    {
+      "path": "components/public-shop-reviews.tsx",
+      "coverage": "needs-preview"
+    },
+    {
+      "path": "components/public-shop-size-guide.tsx",
+      "coverage": "needs-preview"
+    },
+    {
+      "path": "components/public-shop-tracking.tsx",
+      "coverage": "needs-preview"
+    },
+    {
       "path": "components/public-visual-system/public-article-callout.tsx",
       "coverage": "live-preview"
     },
