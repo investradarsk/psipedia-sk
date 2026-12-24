@@ -40,10 +40,22 @@
 }
 @media (max-width: 640px) {
   .footer {
+    margin-top: 28px;
     padding: 16px;
   }
+  /* Informačné odkazy v mobilných 2 stĺpcoch ako karty produktov. */
+  .links {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
   .links a {
-    padding: 8px 12px;
+    justify-content: center;
+    padding: 8px 10px;
+    font-size: 0.88rem;
+    text-align: center;
+  }
+  .note {
+    font-size: 0.85rem;
   }
 }
 

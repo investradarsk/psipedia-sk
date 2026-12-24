@@ -217,9 +217,24 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 12px;
   }
+  .cardBody {
+    padding: 10px 12px 12px;
+  }
+  .cardTitle {
+    font-size: 0.95rem;
+  }
+  .price {
+    font-size: 1.05rem;
+  }
+  .detailSummary {
+    padding: 16px;
+  }
+  .gallery {
+    gap: 8px;
+  }
   .stickyBar {
     position: sticky;
-    bottom: 12px;
+    bottom: calc(88px + env(safe-area-inset-bottom, 0px));
     z-index: 5;
     display: flex;
     align-items: center;
@@ -448,8 +463,30 @@
   margin-bottom: 0;
 }
 @media (max-width: 640px) {
+  .page {
+    padding: 16px 16px 32px;
+  }
+  .pageTitle {
+    margin: 12px 0 10px;
+    font-size: 1.7rem;
+  }
+  .backLink {
+    padding: 8px 12px;
+    font-size: 0.9rem;
+  }
+  .infoNote {
+    padding: 12px;
+    font-size: 0.92rem;
+  }
   .infoCard {
+    margin-block: 12px;
     padding: 16px;
+  }
+  .infoCard h2 {
+    font-size: 1.15rem;
+  }
+  .infoCard p {
+    line-height: 1.55;
   }
 }
 

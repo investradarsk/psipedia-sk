@@ -134,15 +134,84 @@
 }
 @media (max-width: 640px) {
   .account > section {
+    margin-block: 12px;
     padding: 16px;
+    scroll-margin-top: 76px;
+  }
+  .account h2 {
+    font-size: 1.2rem;
+  }
+  .notice {
+    padding: 12px;
+  }
+  /* Sekcie konta ako vodorovne posúvateľné pilulky nad spodnou navigáciou. */
+  .sections {
+    flex-wrap: nowrap;
+    margin-inline: -16px;
+    padding: 4px 16px 8px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .sections::-webkit-scrollbar {
+    display: none;
+  }
+  .sections li {
+    flex: 0 0 auto;
   }
   .forms {
     grid-template-columns: 1fr;
+    gap: 12px;
+  }
+  .forms form {
+    padding: 14px;
+  }
+  .field input,
+  .field select {
+    max-width: none;
+    font-size: 1rem;
   }
   .account button {
     width: 100%;
   }
+  .account button + button {
+    margin-top: 8px;
+  }
+  /* Obľúbené ako karty produktov v mobilných 2 stĺpcoch. */
+  .favorites {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+  }
   .favorites li {
-    align-items: flex-start;
+    align-items: stretch;
+    flex-direction: column;
+    flex-wrap: nowrap;
+    gap: 8px;
+    padding: 10px 12px 12px;
+    border-radius: 16px;
+    box-shadow: var(--shadow-sm, 0 8px 28px color-mix(in srgb, var(--ink) 8%, transparent));
+  }
+  .favorites img {
+    width: 100%;
+    height: auto;
+    aspect-ratio: 1;
+    object-fit: contain;
+    border-radius: 12px;
+  }
+  .favorites a {
+    font-family: var(--ps-font-heading, "Psipedia Newsreader", Georgia, "Times New Roman", serif);
+    font-size: 0.95rem;
+    line-height: 1.35;
+    color: var(--ink);
+    text-decoration: none;
+  }
+  .favorites span {
+    font-size: 1.05rem;
+    font-weight: 800;
+    color: var(--forest);
+  }
+  .favorites button {
+    margin-top: auto;
+    padding-inline: 10px;
+    font-size: 0.85rem;
   }
 }

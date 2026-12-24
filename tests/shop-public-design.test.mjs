@@ -299,3 +299,67 @@ test("approved mobile mockup: dark hero, two-column cards, bottom navigation", (
     /@media \(max-width: 680px\) \{[\s\S]*\.mobileNav \{[^}]*position: fixed/,
   );
 });
+
+test("detail, košík a pokladňa: lepkavé akcie nad mobilnou navigáciou", () => {
+  const shopCssText = read("app/obchod/obchod.module.css");
+  // Lepkavá lišta detailu nesmie byť prekrytá spodnou mobilnou navigáciou.
+  assert.match(
+    shopCssText,
+    /\.stickyBar \{[^}]*bottom: calc\(88px \+ env\(safe-area-inset-bottom, 0px\)\)/,
+  );
+  // Kompaktnejšie karty v mobilných 2 stĺpcoch (aj súvisiace produkty).
+  assert.match(
+    shopCssText,
+    /@media \(max-width: 640px\) \{[\s\S]*\.cardBody \{[^}]*padding: 10px 12px 12px/,
+  );
+  const cartCss = read("components/public-shop-cart.module.css");
+  assert.match(
+    cartCss,
+    /@media \(max-width: 640px\) \{[\s\S]*\.actions \{[^}]*position: sticky;[^}]*bottom: calc\(88px/,
+  );
+  const checkoutCss = read("components/public-shop-checkout.module.css");
+  assert.match(
+    checkoutCss,
+    /@media \(max-width: 640px\) \{[\s\S]*\.primary \{[^}]*position: sticky;[^}]*bottom: calc\(88px/,
+  );
+});
+
+test("konto a informačné stránky: schválený mobilný dizajn", () => {
+  const accountCss = read("components/public-shop-account.module.css");
+  // Sekcie konta ako posúvateľné pilulky, obľúbené v mobilných 2 stĺpcoch.
+  assert.match(
+    accountCss,
+    /@media \(max-width: 640px\) \{[\s\S]*\.sections \{[^}]*flex-wrap: nowrap;[^}]*overflow-x: auto/,
+  );
+  assert.match(
+    accountCss,
+    /@media \(max-width: 640px\) \{[\s\S]*\.favorites \{[^}]*grid-template-columns: repeat\(2, minmax\(0, 1fr\)\)/,
+  );
+  assert.match(
+    accountCss,
+    /@media \(max-width: 640px\) \{[\s\S]*\.favorites a \{[^}]*Psipedia Newsreader/,
+  );
+  assert.match(
+    accountCss,
+    /@media \(max-width: 640px\) \{[\s\S]*\.field input,[\s\S]*max-width: none/,
+  );
+  const shopCssText = read("app/obchod/obchod.module.css");
+  assert.match(
+    shopCssText,
+    /@media \(max-width: 640px\) \{[\s\S]*\.pageTitle \{[^}]*font-size: 1\.7rem/,
+  );
+  assert.match(
+    shopCssText,
+    /@media \(max-width: 640px\) \{[\s\S]*\.infoCard \{[^}]*margin-block: 12px;[^}]*padding: 16px/,
+  );
+  const footerCss = read("components/public-shop-footer.module.css");
+  assert.match(
+    footerCss,
+    /@media \(max-width: 640px\) \{[\s\S]*\.links \{[^}]*grid-template-columns: repeat\(2, minmax\(0, 1fr\)\)/,
+  );
+  // Spodná mobilná navigácia zostáva a pätička má nad ňou miesto.
+  assert.match(
+    footerCss,
+    /@media \(max-width: 640px\) \{[\s\S]*\.footer \{[^}]*margin-bottom: 76px/,
+  );
+});
