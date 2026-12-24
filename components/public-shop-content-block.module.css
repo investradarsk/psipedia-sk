@@ -1,9 +1,9 @@
 .block {
-  border: 1px solid #cbd5e1;
+  border: 1px solid var(--line, #dfe3d9);
   border-radius: 16px;
   padding: 20px;
   margin: 24px 0;
-  background: #f8fafc;
+  background: var(--sage-light, #edf3e9);
 }
 
 .eyebrow {
@@ -11,7 +11,7 @@
   letter-spacing: 0.08em;
   font-size: 0.75rem;
   font-weight: 700;
-  color: #475569;
+  color: var(--muted, #52665d);
   margin: 0 0 8px;
 }
 
@@ -25,7 +25,7 @@
   min-height: 44px;
   padding: 10px 18px;
   border-radius: 999px;
-  background: #14532d;
+  background: var(--forest, #174b38);
   color: #fff;
   font-weight: 700;
   text-decoration: none;
@@ -33,7 +33,7 @@
 
 .action:focus-visible,
 .related a:focus-visible {
-  outline: 3px solid #14532d;
+  outline: 3px solid var(--forest, #174b38);
   outline-offset: 2px;
 }
 
@@ -53,5 +53,5 @@
 
 .related span {
   display: block;
-  color: #475569;
+  color: var(--muted, #52665d);
 }

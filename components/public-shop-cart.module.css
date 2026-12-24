@@ -21,8 +21,8 @@
 .itemBody input,
 .itemBody select {
   padding: 0.5rem;
-  border: 1px solid #cbd5e1;
-  border-radius: 0.5rem;
+  border: 1px solid var(--line, #dfe3d9);
+  border-radius: 8px;
   font: inherit;
 }
 
@@ -30,8 +30,8 @@
 .itemBody button {
   padding: 0.6rem 1rem;
   border: 0;
-  border-radius: 0.5rem;
-  background: #166534;
+  border-radius: 8px;
+  background: var(--forest, #174b38);
   color: #fff;
   font: inherit;
   font-weight: 700;
@@ -39,8 +39,8 @@
 }
 
 .itemBody button {
-  background: #f1f5f9;
-  color: #0f172a;
+  background: var(--sage-light, #edf3e9);
+  color: var(--ink, #17352b);
   justify-self: start;
 }
 
@@ -67,7 +67,7 @@
   width: 6rem;
   height: 6rem;
   object-fit: cover;
-  border-radius: 0.75rem;
+  border-radius: 12px;
 }
 
 .itemBody {
@@ -92,11 +92,11 @@
 .addBox select,
 .itemBody input,
 .itemBody select {
-  border-color: #64748b;
+  border-color: var(--muted, #52665d);
 }
 .cart a:focus-visible,
 .addBox button:focus-visible,
 .itemBody button:focus-visible {
-  outline: 3px solid #166534;
+  outline: 3px solid var(--forest, #174b38);
   outline-offset: 2px;
 }

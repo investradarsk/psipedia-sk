@@ -11,7 +11,7 @@
 .product{padding:14px 0;border-bottom:1px solid #dfe3d9;min-width:0}
 .product summary{min-height:44px;display:list-item;padding:10px 0;color:#174d3a;cursor:pointer;font-weight:600}
 .tableWrap{overflow-x:auto;max-width:100%}
-.tableWrap table{border-collapse:collapse;width:100%;font-size:13px;text-align:left}
+.tableWrap table{border-collapse:collapse;width:100%;min-width:520px;font-size:13px;text-align:left}
 .tableWrap td,.tableWrap th{padding:9px 10px;border-bottom:1px solid #e8ebe4;vertical-align:top}
 .tableWrap td:nth-child(2),.tableWrap td:nth-child(3){white-space:nowrap}
 @media(max-width:680px){.panel{margin:10px;padding:12px}.top button{width:100%}}

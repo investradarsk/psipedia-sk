@@ -3,10 +3,10 @@
 }
 
 .note {
-  border: 1px solid #d8e2d2;
+  border: 1px solid var(--line, #dfe3d9);
   border-radius: 12px;
   padding: 12px 16px;
-  background: #f4f8f1;
+  background: var(--sage-light, #edf3e9);
 }
 
 .row {
@@ -20,8 +20,8 @@
   flex: 1 1 240px;
   min-height: 44px;
   padding: 10px 12px;
-  border: 1px solid #64748b;
-  border-radius: 10px;
+  border: 1px solid var(--muted, #52665d);
+  border-radius: 12px;
   font: inherit;
 }
 
@@ -29,8 +29,8 @@
   min-height: 44px;
   padding: 10px 18px;
   border: 0;
-  border-radius: 10px;
-  background: #174d3a;
+  border-radius: 12px;
+  background: var(--forest, #174b38);
   color: #fff;
   font: inherit;
   font-weight: 700;
@@ -40,7 +40,7 @@
 .row input:focus-visible,
 .row button:focus-visible,
 .tracking a:focus-visible {
-  outline: 3px solid #174d3a;
+  outline: 3px solid var(--forest, #174b38);
   outline-offset: 2px;
 }
 
@@ -49,10 +49,10 @@
 }
 
 .notice {
-  border: 1px solid #d8e2d2;
+  border: 1px solid var(--line, #dfe3d9);
   border-radius: 12px;
   padding: 12px 16px;
-  background: #fff;
+  background: var(--paper, #fffdf8);
 }
 
 .statuses {
@@ -67,5 +67,5 @@
 }
 
 .statuses span {
-  color: #374151;
+  color: var(--muted, #52665d);
 }

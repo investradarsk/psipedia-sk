@@ -157,7 +157,10 @@ export function PublicShopAccount({ products }: { products: PublicShopProduct[] 
                 <img
                   src={product.image}
                   alt={product.title}
+                  width={64}
+                  height={64}
                   loading="lazy"
+                  decoding="async"
                   referrerPolicy="no-referrer"
                 />
                 <Link href={`/obchod/${product.slug}`}>{product.title}</Link>

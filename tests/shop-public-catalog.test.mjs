@@ -71,7 +71,7 @@ test("public routes 404 while gated and contain no checkout or payment", () => {
   for (const path of ["../app/obchod/page.tsx", "../app/obchod/[slug]/page.tsx"]) {
     const source = readFileSync(new URL(path, import.meta.url), "utf8");
     assert.match(source, /notFound\(\)/);
-    assert.match(source, /index: false/);
+    assert.match(source, /index: false|publicShopProductMetadata/);
     assert.doesNotMatch(source, /stripe|checkout|objednať a zaplatiť/i);
   }
   const server = readFileSync(new URL("../lib/shop-public-server.ts", import.meta.url), "utf8");

@@ -1,7 +1,7 @@
 .footer {
   margin-top: 40px;
   padding-top: 20px;
-  border-top: 1px solid #e5e7eb;
+  border-top: 1px solid var(--line, #dfe3d9);
 }
 .links {
   display: flex;
@@ -15,7 +15,7 @@
   color: inherit;
 }
 .note {
-  color: #4b5563;
+  color: var(--muted, #52665d);
   font-size: 0.9rem;
 }
 
@@ -25,6 +25,6 @@
   min-height: 44px;
 }
 .links a:focus-visible {
-  outline: 3px solid #166534;
+  outline: 3px solid var(--forest, #174b38);
   outline-offset: 2px;
 }

@@ -1,0 +1,28 @@
+.section {
+  margin-top: 24px;
+}
+.table {
+  border-collapse: collapse;
+  margin: 12px 0;
+}
+.table caption {
+  text-align: left;
+  font-weight: 600;
+  padding-bottom: 8px;
+}
+.table th,
+.table td {
+  border: 1px solid var(--muted, #52665d);
+  padding: 10px 14px;
+  text-align: left;
+  min-height: 44px;
+}
+.table thead th {
+  background: var(--sage-light, #edf3e9);
+}
+.supplierTable {
+  white-space: pre-wrap;
+}
+.note {
+  color: var(--muted, #52665d);
+}

@@ -11,10 +11,13 @@ import { AdminShopAnalytics } from "@/components/admin-shop-analytics";
 import { AdminShopReviews } from "@/components/admin-shop-reviews";
 import { AdminShopVouchers } from "@/components/admin-shop-vouchers";
 import { AdminShopComplaints } from "@/components/admin-shop-complaints";
+import { AdminShopLaunchNotice } from "@/components/admin-shop-launch-notice";
 import { initialShopShippingSettings } from "@/lib/private-shop-shipping";
 import { readShopShippingSettings } from "@/lib/shop-shipping-settings-store";
 import { isPublicShopGateOpen } from "@/lib/shop-public-server";
 import { readPrivateSupplierProducts } from "@/lib/private-supplier-products";
+import { SHOP_ADMIN_PANEL_GROUPS } from "@/lib/shop-admin-navigation";
+import styles from "./eshop-admin.module.css";
 export const dynamic = "force-dynamic";
 export default async function AdminShopPage() {
   await requireAdminPageUser("/admin/eshop");
@@ -24,18 +27,30 @@ export default async function AdminShopPage() {
   const storeStatus = printful.store.status;
   const supplierTools = (
     <>
-      <details open>
-        <summary
-          style={{
-            padding: 16,
-            cursor: "pointer",
-            background: "#edf3e9",
-            color: "#174d3a",
-            fontWeight: 700,
-          }}
-        >
-          Pripravenosť spustenia (prehľad)
-        </summary>
+      <nav className={styles.nav} aria-label="Obsah správy e-shopu">
+        <h2>Obsah správy e-shopu</h2>
+        <p className={styles.navDescription}>
+          Panely sú zoskupené podľa témy. Odkaz vás presunie na panel, ktorý si potom rozbalíte.
+        </p>
+        <div className={styles.navGroups}>
+          {SHOP_ADMIN_PANEL_GROUPS.map((group) => (
+            <section key={group.title} className={styles.navGroup}>
+              <h3>{group.title}</h3>
+              <ul>
+                {group.panels.map((panel) => (
+                  <li key={panel.id}>
+                    <a href={`#${panel.id}`} title={panel.description}>
+                      {panel.label}
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ))}
+        </div>
+      </nav>
+      <details id="eshop-pripravenost" className={styles.details} open>
+        <summary className={styles.summary}>Pripravenosť spustenia (prehľad)</summary>
         <AdminShopLaunchReadiness
           catalogue={catalogue}
           printful={printful}
@@ -43,108 +58,41 @@ export default async function AdminShopPage() {
           publicGateOpen={isPublicShopGateOpen()}
         />
       </details>
-      <details>
-        <summary
-          style={{
-            padding: 16,
-            cursor: "pointer",
-            background: "#edf3e9",
-            color: "#174d3a",
-            fontWeight: 700,
-          }}
-        >
-          Návrh prvých produktov (Printify + Printful)
-        </summary>
+      <details id="eshop-prve-produkty" className={styles.details}>
+        <summary className={styles.summary}>Návrh prvých produktov (Printify + Printful)</summary>
         <AdminShopFirstProducts />
       </details>
-      <details>
-        <summary
-          style={{
-            padding: 16,
-            cursor: "pointer",
-            background: "#edf3e9",
-            color: "#174d3a",
-            fontWeight: 700,
-          }}
-        >
-          Šablóny e-mailov (náhľad, nič sa neodosiela)
-        </summary>
+      <details id="eshop-emaily" className={styles.details}>
+        <summary className={styles.summary}>Šablóny e-mailov (náhľad, nič sa neodosiela)</summary>
         <AdminShopEmailTemplates />
       </details>
-      <details>
-        <summary
-          style={{
-            padding: 16,
-            cursor: "pointer",
-            background: "#edf3e9",
-            color: "#174d3a",
-            fontWeight: 700,
-          }}
-        >
+      <details id="eshop-analytika" className={styles.details}>
+        <summary className={styles.summary}>
           Analytika obchodu (návrh, meranie nie je zapnuté)
         </summary>
         <AdminShopAnalytics />
       </details>
-      <details>
-        <summary
-          style={{
-            padding: 16,
-            cursor: "pointer",
-            background: "#edf3e9",
-            color: "#174d3a",
-            fontWeight: 700,
-          }}
-        >
-          Recenzie produktov (moderovanie — návrh)
-        </summary>
+      <details id="eshop-recenzie" className={styles.details}>
+        <summary className={styles.summary}>Recenzie produktov (moderovanie — návrh)</summary>
         <AdminShopReviews />
       </details>
-      <details>
-        <summary
-          style={{
-            padding: 16,
-            cursor: "pointer",
-            background: "#edf3e9",
-            color: "#174d3a",
-            fontWeight: 700,
-          }}
-        >
-          Darčekové poukazy a akcie (návrh)
-        </summary>
+      <details id="eshop-poukazy" className={styles.details}>
+        <summary className={styles.summary}>Darčekové poukazy a akcie (návrh)</summary>
         <AdminShopVouchers />
       </details>
-      <details>
-        <summary
-          style={{
-            padding: 16,
-            cursor: "pointer",
-            background: "#edf3e9",
-            color: "#174d3a",
-            fontWeight: 700,
-          }}
-        >
-          Sledovanie zásielok a reklamácie (návrh)
-        </summary>
+      <details id="eshop-reklamacie" className={styles.details}>
+        <summary className={styles.summary}>Sledovanie zásielok a reklamácie (návrh)</summary>
         <AdminShopComplaints />
       </details>
-      <details>
-        <summary
-          style={{
-            padding: 16,
-            cursor: "pointer",
-            background: "#edf3e9",
-            color: "#174d3a",
-            fontWeight: 700,
-          }}
-        >
-          Doprava a náklady dodávateľov
-        </summary>
+      <details id="eshop-oznamenie" className={styles.details}>
+        <summary className={styles.summary}>Oznámenie o spustení a sociálne texty (návrh)</summary>
+        <AdminShopLaunchNotice />
+      </details>
+      <details id="eshop-doprava-naklady" className={styles.details}>
+        <summary className={styles.summary}>Doprava a náklady dodávateľov</summary>
         <AdminShopShipping />
       </details>
-      <aside
-        aria-label="Stav dodávateľa Printful"
-        style={{ padding: 16, background: "#edf3e9", color: "#174d3a" }}
-      >
+      <aside id="eshop-printful" className={styles.status} aria-label="Stav dodávateľa Printful">
         <strong>Printful – iba na čítanie</strong>
         <p>
           {printful.templates.status === "connected"
@@ -163,44 +111,16 @@ export default async function AdminShopPage() {
           <p>Niektoré varianty ešte nemajú overený popis alebo dostupnosť.</p>
         )}
       </aside>
-      <details>
-        <summary
-          style={{
-            padding: 16,
-            cursor: "pointer",
-            background: "#edf3e9",
-            color: "#174d3a",
-            fontWeight: 700,
-          }}
-        >
-          Marže a cenotvorba (interné)
-        </summary>
+      <details id="eshop-marze" className={styles.details}>
+        <summary className={styles.summary}>Marže a cenotvorba (interné)</summary>
         <AdminShopMargins catalogue={catalogue} reference={reference} />
       </details>
-      <details>
-        <summary
-          style={{
-            padding: 16,
-            cursor: "pointer",
-            background: "#edf3e9",
-            color: "#174d3a",
-            fontWeight: 700,
-          }}
-        >
-          Tlačové podklady a párovanie SKU (interné)
-        </summary>
+      <details id="eshop-tlac-sku" className={styles.details}>
+        <summary className={styles.summary}>Tlačové podklady a párovanie SKU (interné)</summary>
         <AdminShopPrintReadiness catalogue={catalogue} printful={printful} />
       </details>
-      <details>
-        <summary
-          style={{
-            padding: 16,
-            cursor: "pointer",
-            background: "#edf3e9",
-            color: "#174d3a",
-            fontWeight: 700,
-          }}
-        >
+      <details id="eshop-printify" className={styles.details}>
+        <summary className={styles.summary}>
           Interné údaje dodávateľa Printify (náklady, varianty a dostupnosť)
         </summary>
         <AdminPrintifyCatalog catalogue={catalogue} reference={reference} />

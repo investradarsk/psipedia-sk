@@ -147,3 +147,34 @@ Používame už zavedené open-source balíčky React Hook Form a Zod pre valid�
 
 - `/obchod` (stále za gate `PSIPEDIA_PUBLIC_SHOP`, predvolene 404/noindex) má vyhľadávanie bez diakritiky, filter kategórií a triedenie (odporúčané/cena/názov) v prehliadači nad zákazníckou projekciou produktov; počet výsledkov sa oznamuje cez aria-live, prázdny výsledok má vysvetlenie a zrušenie filtra.
 - Žiadne náklady dodávateľov ani marže do verejného katalógu nejdú; predaj, platby a objednávky zostávajú vypnuté do rozhodnutia o predajcovi/živnosti a Stripe.
+
+## Ďalšie prípravné etapy (24. 12., všetko za gate alebo len admin návrh)
+
+- Prístupnosť a mobil verejného obchodu: dotykové ciele min. 44 px, viditeľný fokus klávesnice, aria popisy košíka a pokladne, správny autocomplete, prázdne stavy s vysvetlením.
+- Šablóny e-mailov objednávky v admine (potvrdenie, odoslanie, vrátenie) len ako náhľad s ukážkovými údajmi a miestami [DOPLNIŤ: ...]; nič sa neodosiela.
+- Analytika obchodu ako návrh bez osobných údajov: udalosti katalóg/produkt/košík/pokladňa/kupón, sanitizácia zahodí osobné polia vrátane mena psa; meranie nie je zapnuté, zapnutie až po predaji a kontrole GDPR/cookies.
+- Recenzie produktov: zobrazujú sa len skutočné schválené recenzie z overeného nákupu (zoznam je zámerne prázdny), formulár aj moderovanie v admine sú návrhy, nič sa neodosiela ani nezverejňuje.
+- Darčekové poukazy a akcie ako návrh v admine a informačná stránka `/obchod/darcekove-poukazy` za gate; žiadne skutočné kódy sa negenerujú ani nepredávajú.
+- Sledovanie zásielky `/obchod/sledovanie-zasielky` za gate a reklamácie ako návrh; formulár nič neodosiela, stavy výroby Printify/Printful bez sľubovaných termínov.
+- Prepojenie s obsahom: blok vlastného obchodu na homepage a pod článkami len pri otvorenom gate, detail produktu odkazuje na súvisiace články; žiadna reklama na cudzie produkty.
+- Veľkostný sprievodca v detaile oblečenia: len skutočné veľkosti z variantov, rozmery sa nevymýšľajú („Doplní sa od dodávateľa“), tabuľka z adminu sa zobrazí bez zmeny.
+- Oznámenie o spustení `/obchod/oznamenie-o-spusteni` za gate ako návrh formulára (žiadne e-maily sa nezbierajú) a pripravené sociálne texty v admine bez cien, zliav a dátumu.
+
+## Detail produktu: meta údaje, breadcrumbs a súvisiace produkty (24. 12.)
+
+- Detail `/obchod/[slug]` za gate `PSIPEDIA_PUBLIC_SHOP` má vlastný title a meta description z produktu (skrátené na 160 znakov, fallback bez vymyslených tvrdení), Open Graph obrázok produktu a stále `noindex`; štruktúrované údaje o ponuke (cena/dostupnosť) sa zámerne nepridávajú, kým nie je spustený predaj so skutočným predajcom a podmienkami.
+- Drobčeková navigácia Obchod › kategória › produkt a sekcia „Mohlo by sa vám páčiť“ (najprv rovnaká kategória, max 4 produkty) len zo zákazníckej projekcie katalógu Printify/Printful; náklady ani marže sa nezobrazujú.
+
+## Čo zostáva do kompletného e-shopu (stav 24. 12. 2026)
+
+Hotové v kóde (Draft PR #1856, verejný obchod za gate `PSIPEDIA_PUBLIC_SHOP`, predvolene 404/noindex): katalóg a detail, vyhľadávanie/filter/triedenie, košík, pokladňa bez platieb, informačné stránky, konto ako návrh, obľúbené, recenzie, poukazy, sledovanie, oznámenie o spustení, prepojenie s obsahom, veľkostný sprievodca; v admine kupóny, marže, tlačové podklady/SKU, pripravenosť spustenia, návrh prvých produktov, šablóny e-mailov, analytika ako návrh, moderovanie recenzií a reklamácie ako návrhy. Celý shop test set 191/191, lint zmenených súborov čistý, náklady dodávateľov do verejného webu neunikajú.
+
+Zostáva, v poradí:
+
+1. Tokeny: Printful token „Psipedia Worker“ (sync_products + file_library, expirácia 2028-12-23) je vytvorený, hodnotu treba vložiť ako Worker secret `PRINTFUL_API_TOKEN` do workera psipedia-sk (Cloudflare účet martin.zabransky@gmail.com); potom vytvoriť Printify token s write scope (shops.read, catalog.read, products.read, products.write, uploads.read, uploads.write) a uložiť ako `PRINTIFY_API_TOKEN`. Nastaviť `PRINTIFY_SHOP_ID` a `PRINTFUL_STORE_ID`, overiť v admine, že oba feedy hlásia connected.
+2. Produkty: po uložení tokenov vytvoriť najprv jeden testovací nepublikovaný návrh u každého dodávateľa, overiť mockupy, varianty, ceny a marže; doplniť čisté tlačové podklady, veľkostné tabuľky a SKU evidenciu skutočnými údajmi; potom zvyšné navrhnuté produkty.
+3. Predajca a živnosť: rozhodnutie majiteľa po dokončení e-shopu; doplniť skutočné údaje predajcu do právnych dokumentov, informačných stránok a e-mailových šablón.
+4. Stripe: test mode, webhooky a ostrý checkout až po rozhodnutí o predaji; nahradiť demo kupóny skutočnými pravidlami.
+5. Právna kontrola: obchodné podmienky, reklamácie/odstúpenie, GDPR, cookies, doprava a platba; údaje o výrobcovi a zodpovednej osobe v EÚ (GPSR); online funkcia odstúpenia.
+6. Serverové úložisko a skutočné funkcie namiesto návrhov: zákaznícke konto a história objednávok, recenzie s moderovaním, poukazy s maskovanými kódmi, sledovanie zásielok, evidencia tlačových podkladov (presun z localStorage), zoznam záujemcov o spustenie, odosielanie e-mailov a zapnutie analytiky po kontrole GDPR/cookies.
+7. Spustenie: vizuálna kontrola za gate, nastavenie `PSIPEDIA_PUBLIC_SHOP=1`, odstránenie noindex, end-to-end test objednávky a až potom verejný predaj.

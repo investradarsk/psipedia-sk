@@ -79,7 +79,7 @@ export function AdminShopCatalogWorkspace({products,supplierTools}:{products:Sho
   const available=source?editableVariants(source):[];
   const enabled=productForm?.variantIds??available.map(v=>v.id);
   const adminTools=<>
-    <details className={styles.panel}>
+    <details id="eshop-katalog" style={{scrollMarginTop:16}} className={styles.panel}>
       <summary>Správa katalógu · kategórie a produkty ({products.length})</summary>
       <p className={styles.help}>Úpravy sa uložia iba v Psipedii. Nezverejníme žiadny produkt a nič nemeníme u dodávateľov.</p>
       {error&&<p role="alert" className={styles.error}>{error}</p>}
@@ -118,11 +118,11 @@ export function AdminShopCatalogWorkspace({products,supplierTools}:{products:Sho
         </section>
       </div>
     </details>
-    <details className={styles.panel}>
+    <details id="eshop-predajna-doprava" style={{scrollMarginTop:16}} className={styles.panel}>
       <summary>Predajná doprava · ceny v EUR</summary>
       {usableShipping?<AdminShopShippingSettings settings={usableShipping} onChange={(updated)=>queryClient.setQueryData(shippingKey,updated)}/>:shippingQuery.isError?<p role="alert" className={styles.error}>Ceny dopravy sa nepodarilo načítať. <button type="button" onClick={()=>void shippingQuery.refetch()}>Skúsiť znova</button></p>:<p role="status">Načítavam sadzby dopravy…</p>}
     </details>
-    <AdminShopLaunchChecklist/>
+    <div id="eshop-pravna-priprava" style={{scrollMarginTop:16}}><AdminShopLaunchChecklist/></div>
     {supplierTools}
   </>;
   return <AdminRealShopPreview persistTestRecords products={applyShopCatalog(settings,products)} categoryList={categories} shippingSettings={usableShipping} adminTools={adminTools}/>;

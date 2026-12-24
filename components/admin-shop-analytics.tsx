@@ -21,30 +21,32 @@ export function AdminShopAnalytics() {
       <div className={styles.grid}>
         <article className={styles.card}>
           <h3>Ukážkové čísla (nie skutočné dáta)</h3>
-          <table className={styles.table}>
-            <thead>
-              <tr>
-                <th scope="col">Krok</th>
-                <th scope="col">Počet</th>
-                <th scope="col">Z predchádzajúceho</th>
-              </tr>
-            </thead>
-            <tbody>
-              {SHOP_ANALYTICS_SAMPLE.map((row, index) => (
-                <tr key={row.label}>
-                  <td>{row.label}</td>
-                  <td>{row.count}</td>
-                  <td>
-                    {index === 0
-                      ? "—"
-                      : formatSamplePercent(
-                          funnelStepPercent(row.count, SHOP_ANALYTICS_SAMPLE[index - 1].count),
-                        )}
-                  </td>
+          <div className={styles.tableWrap}>
+            <table className={styles.table}>
+              <thead>
+                <tr>
+                  <th scope="col">Krok</th>
+                  <th scope="col">Počet</th>
+                  <th scope="col">Z predchádzajúceho</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {SHOP_ANALYTICS_SAMPLE.map((row, index) => (
+                  <tr key={row.label}>
+                    <td>{row.label}</td>
+                    <td>{row.count}</td>
+                    <td>
+                      {index === 0
+                        ? "—"
+                        : formatSamplePercent(
+                            funnelStepPercent(row.count, SHOP_ANALYTICS_SAMPLE[index - 1].count),
+                          )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </article>
         <article className={styles.card}>
           <h3>Udalosti pripravené na zapnutie</h3>

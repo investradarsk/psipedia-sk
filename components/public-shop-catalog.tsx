@@ -102,7 +102,10 @@ export function PublicShopCatalog({ products }: { products: PublicShopProduct[] 
                 <img
                   src={product.image}
                   alt={product.title}
+                  width={480}
+                  height={480}
                   loading="lazy"
+                  decoding="async"
                   referrerPolicy="no-referrer"
                 />
                 <strong>{product.title}</strong>

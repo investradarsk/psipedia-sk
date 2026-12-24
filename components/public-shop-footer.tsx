@@ -19,6 +19,9 @@ export function PublicShopFooter() {
           <li>
             <Link href="/obchod/sledovanie-zasielky">Sledovanie zásielky</Link>
           </li>
+          <li>
+            <Link href="/obchod/oznamenie-o-spusteni">Oznámenie o spustení</Link>
+          </li>
         </ul>
       </nav>
       <p className={styles.note}>

@@ -177,7 +177,15 @@ export function PublicCartView({ products }: { products: PublicShopProduct[] }) 
           return (
             <li key={key} className={styles.item}>
               {/* eslint-disable-next-line @next/next/no-img-element -- Verified supplier photo. */}
-              <img src={item.image} alt="" loading="lazy" referrerPolicy="no-referrer" />
+              <img
+                src={item.image}
+                alt=""
+                width={96}
+                height={96}
+                loading="lazy"
+                decoding="async"
+                referrerPolicy="no-referrer"
+              />
               <div className={styles.itemBody}>
                 <Link href={`/obchod/${item.slug}`}>
                   <strong>{item.title}</strong>

@@ -1,0 +1,32 @@
+.panel {
+  padding: 16px;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 16px;
+  margin-top: 16px;
+}
+
+.card {
+  border: 1px solid #d8e2d2;
+  border-radius: 12px;
+  padding: 16px;
+  background: #fff;
+}
+
+.card textarea {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 10px 12px;
+  border: 1px solid #64748b;
+  border-radius: 10px;
+  font: inherit;
+  resize: vertical;
+}
+
+.card textarea:focus-visible {
+  outline: 3px solid #174d3a;
+  outline-offset: 2px;
+}

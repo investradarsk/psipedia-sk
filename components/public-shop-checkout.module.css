@@ -7,7 +7,7 @@
 .notice {
   padding: 0.75rem 1rem;
   border: 1px solid #f59e0b;
-  border-radius: 0.5rem;
+  border-radius: 8px;
   background: #fffbeb;
 }
 
@@ -43,8 +43,8 @@
 .checkout input,
 .checkout select {
   padding: 0.5rem;
-  border: 1px solid #cbd5e1;
-  border-radius: 0.5rem;
+  border: 1px solid var(--line, #dfe3d9);
+  border-radius: 8px;
   font: inherit;
 }
 
@@ -73,8 +73,8 @@
 .coupon button {
   padding: 0.6rem 1rem;
   border: 0;
-  border-radius: 0.5rem;
-  background: #166534;
+  border-radius: 8px;
+  background: var(--forest, #174b38);
   color: #fff;
   font: inherit;
   font-weight: 700;
@@ -90,7 +90,7 @@
 }
 .checkout input,
 .checkout select {
-  border-color: #64748b;
+  border-color: var(--muted, #52665d);
 }
 .shippingOption {
   min-height: 44px;
@@ -98,6 +98,6 @@
 .checkout a:focus-visible,
 .primary:focus-visible,
 .coupon button:focus-visible {
-  outline: 3px solid #166534;
+  outline: 3px solid var(--forest, #174b38);
   outline-offset: 2px;
 }
