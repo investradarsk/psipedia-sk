@@ -96,7 +96,7 @@
   padding: 16px;
   background: #f4f7f4;
   border-radius: 8px;
-  font-size: 0.92rem;
+  font-size: 0.9rem;
 }
 .orders {
   list-style: none;
@@ -175,7 +175,7 @@
   color: var(--muted, #52665d);
 }
 .detail p {
-  font-size: 0.82rem;
+  font-size: 0.85rem;
   color: var(--muted, #52665d);
 }
 .orders small {

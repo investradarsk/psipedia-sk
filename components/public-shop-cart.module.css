@@ -5,7 +5,7 @@
 .addBox {
   display: grid;
   gap: 1rem;
-  margin: 1rem 0 0;
+  margin: 16px 0 0;
 }
 .variantField {
   margin: 0;
@@ -55,9 +55,9 @@
   outline-offset: 2px;
 }
 .personalizationHint {
-  margin: -0.5rem 0 0;
+  margin: -8px 0 0;
   color: var(--muted, #52665d);
-  font-size: 0.92rem;
+  font-size: 0.9rem;
 }
 .personalizationPreview {
   display: inline-flex;
@@ -414,7 +414,7 @@
   border-radius: 999px;
   background: var(--coral-dark, #b94732);
   color: var(--cream, #f8f4eb);
-  font-size: 0.82rem;
+  font-size: 0.85rem;
   font-weight: 800;
   line-height: 1;
 }

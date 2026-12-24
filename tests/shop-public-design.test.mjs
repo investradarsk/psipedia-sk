@@ -322,3 +322,28 @@ test("shared SVG icons and empty states use the Psipedia design", () => {
   assert.match(accountCss, /\.emptyAction \{[^}]*min-height: 44px/);
   assert.match(accountCss, /prefers-reduced-motion/);
 });
+
+test("typografia, medzery a kontrast obchodu aj adminu sú jednotné", () => {
+  const adminCss = [
+    "app/admin/eshop/eshop-admin.module.css",
+    ...readdirSync(new URL("components", root))
+      .filter((name) => name.startsWith("admin-shop-") && name.endsWith(".module.css"))
+      .map((name) => `components/${name}`),
+  ];
+  for (const path of [...shopCss, ...adminCss]) {
+    const css = read(path);
+    // Žiadne príliš malé písmo ani rozptýlené veľkosti mimo stupnice.
+    assert.doesNotMatch(css, /font-size: (?:9|10|11)px/, path);
+    assert.doesNotMatch(css, /font-size: 0\.(?:66|82|92)rem/, path);
+    // Jednotné riadkovanie: text 1.5/1.55, nadpisy 1.15–1.35.
+    assert.doesNotMatch(css, /line-height: 1\.(?:28|3|45|6|65);/, path);
+    // Slabý kontrast #758176 (4,0:1) sa nemá vrátiť; muted má 6,0:1.
+    assert.doesNotMatch(css, /#758176/i, path);
+  }
+  for (const path of shopCss) {
+    const css = read(path);
+    // Medzery sekcií v px na 4px mriežke, nie v rem.
+    assert.doesNotMatch(css, /margin: [^;]*rem/, path);
+    assert.doesNotMatch(css, /margin: 18px/, path);
+  }
+});
