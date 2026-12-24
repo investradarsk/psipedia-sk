@@ -238,3 +238,115 @@
     margin-bottom: 96px;
   }
 }
+
+/* Vyhľadávanie a filtre v schválenom dizajne (farby/fonty webu Psipedia). */
+.controls {
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--paper);
+  box-shadow: var(--shadow-sm, 0 8px 28px color-mix(in srgb, var(--ink) 8%, transparent));
+}
+.field {
+  gap: 6px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.field input,
+.field select {
+  min-height: 48px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--cream);
+  color: var(--ink);
+  text-transform: none;
+  letter-spacing: normal;
+}
+.searchWrap {
+  position: relative;
+  display: block;
+}
+.searchWrap input {
+  width: 100%;
+  padding-right: 48px;
+}
+.searchClear {
+  position: absolute;
+  top: 50%;
+  right: 2px;
+  transform: translateY(-50%);
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--forest);
+  font: inherit;
+  font-size: 1.3rem;
+  line-height: 1;
+  cursor: pointer;
+}
+.searchClear:focus-visible,
+.activeFilters button:focus-visible {
+  outline: 3px solid var(--forest);
+  outline-offset: 2px;
+}
+.resultRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 14px 2px 0;
+  color: var(--muted);
+  font-weight: 600;
+}
+.clear {
+  min-height: 44px;
+  padding: 8px 16px;
+  border: 1px solid var(--forest);
+  border-radius: 999px;
+  background: var(--paper);
+  color: var(--forest);
+  font-weight: 700;
+}
+.activeFilters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  list-style: none;
+  margin: 10px 0 0;
+  padding: 0;
+}
+.activeFilters button {
+  min-height: 44px;
+  padding: 8px 14px;
+  border: 1px solid var(--forest);
+  border-radius: 999px;
+  background: var(--sage-light);
+  color: var(--forest);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+@media (max-width: 640px) {
+  .controls {
+    padding: 12px;
+    border-radius: 16px;
+  }
+  .field {
+    font-size: 0.72rem;
+  }
+  .field input,
+  .field select {
+    width: 100%;
+    min-width: 0;
+    font-size: 16px;
+  }
+  .resultRow {
+    margin-top: 12px;
+  }
+}

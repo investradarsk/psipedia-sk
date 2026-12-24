@@ -384,3 +384,21 @@ test("shop empty and loading states use the approved mobile design", () => {
   assert.match(read("components/public-shop-account.tsx"), /styles\.empty/);
   assert.match(read("components/public-shop-catalog.tsx"), /styles\.empty/);
 });
+
+test("catalogue search and filters use the approved mobile design", () => {
+  const catalog = read("components/public-shop-catalog.tsx");
+  assert.match(catalog, /styles\.searchClear/);
+  assert.match(catalog, /aria-label="Vymazať hľadaný výraz"/);
+  assert.match(catalog, /styles\.activeFilters/);
+  assert.match(catalog, /aria-label="Aktívne filtre"/);
+  assert.match(catalog, /enterKeyHint="search"/);
+  const css = read("components/public-shop-catalog.module.css");
+  assert.match(css, /\.controls \{[^}]*border-radius: 16px;[^}]*background: var\(--paper\)/);
+  assert.match(css, /\.field input,[\s\S]*?border-radius: 12px;[\s\S]*?background: var\(--cream\)/);
+  assert.match(
+    css,
+    /\.activeFilters button \{[^}]*border-radius: 999px;[^}]*background: var\(--sage-light\)/,
+  );
+  // Na mobile 16px písmo v poliach bráni automatickému priblíženiu iOS.
+  assert.match(css, /@media \(max-width: 640px\) \{[\s\S]*\.field input,[\s\S]*font-size: 16px/);
+});
