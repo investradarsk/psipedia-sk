@@ -7,7 +7,12 @@ const read = (path) => readFileSync(new URL(path, root), "utf8");
 
 function adminShopCss() {
   const files = readdirSync(new URL("components/", root))
-    .filter((name) => name.startsWith("admin-shop") && name.endsWith(".css"))
+    .filter(
+      (name) =>
+        name.startsWith("admin-shop") &&
+        name.endsWith(".css") &&
+        name !== "admin-shop-storefront-preview.module.css",
+    )
     .map((name) => `components/${name}`);
   files.push("app/admin/eshop/eshop-admin.module.css");
   return files.map((file) => [file, read(file)]);
@@ -57,8 +62,9 @@ test("all shop css uses only the brand palette and unified radii", () => {
       .filter((name) => name.includes("shop") && name.endsWith(".css"))
       .map((name) => `components/${name}`),
   ];
-  // Dizajnové tokeny Psipedie (app/globals.css) + jednotné stavové farby
-  // (chyba/varovanie) a biela; nič mimo tejto palety sa nemá vrátiť.
+  // Bežný admin používa V1 tokeny z globals.css; verejný obchod a jeho
+  // admin náhľad prémiové tokeny verejného webu z premium-foundation.css.
+  // K tomu jednotné stavové farby (chyba/varovanie) a biela.
   const palette = new Set([
     "#17352b",
     "#29483e",
@@ -77,6 +83,12 @@ test("all shop css uses only the brand palette and unified radii", () => {
     "#8a5a00",
     "#fff6e0",
     "#e8b64c",
+    "#174d3a",
+    "#102f26",
+    "#f7f2e9",
+    "#fffdf9",
+    "#b44939",
+    "#badde0",
   ]);
   const radii = new Set([
     "8px",
@@ -101,4 +113,19 @@ test("all shop css uses only the brand palette and unified radii", () => {
       assert.ok(radii.has(radius.trim()), `${file} uses stray radius ${radius.trim()}`);
     }
   }
+});
+
+test("admin storefront preview mirrors the public Psipedia colours and fonts", () => {
+  const preview = read("components/admin-shop-storefront-preview.module.css");
+  assert.match(preview, /--ps-font-body: "Psipedia Inter"/);
+  assert.match(preview, /--ps-font-heading: "Psipedia Newsreader"/);
+  assert.match(preview, /--forest: #174d3a;/);
+  assert.match(preview, /--forest-dark: #102f26;/);
+  assert.match(preview, /--cream: #f7f2e9;/);
+  assert.match(preview, /--paper: #fffdf9;/);
+  assert.match(preview, /--coral: #b44939;/);
+  assert.match(preview, /\.hero h1 \{[\s\S]*?var\(--ps-font-heading, "Psipedia Newsreader"/);
+  const realPreview = read("components/admin-real-shop-preview.module.css");
+  assert.doesNotMatch(realPreview, /#174b38|#0f392a|#f8f4eb|#fffdf8|#b94732/i);
+  assert.match(realPreview, /\.productPage h1\.productPageTitle \{[\s\S]*?Psipedia Newsreader/);
 });

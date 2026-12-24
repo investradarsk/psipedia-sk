@@ -12,12 +12,17 @@ const shopCss = [
     .map((name) => `components/${name}`),
 ];
 
-// Farby mimo dizajnových tokenov Psipedie (app/globals.css), ktoré sa
-// v obchode objavili v skorších etapách a nemajú sa vrátiť.
+// Verejný obchod používa prémiové tokeny verejného webu
+// (app/premium-foundation.css), nie staršiu admin paletu z globals.css.
 const offBrand = [
   "#166534",
   "#14532d",
-  "#174d3a",
+  "#174b38",
+  "#0f392a",
+  "#f8f4eb",
+  "#fffdf8",
+  "#b94732",
+  "#f47757",
   "#64748b",
   "#475569",
   "#4b5563",
@@ -49,9 +54,39 @@ test("catalogue, cart and checkout share the brand palette", () => {
     "components/public-shop-checkout.module.css",
   ]) {
     const css = read(path);
-    assert.match(css, /var\(--forest, #174b38\)/, `${path} should use the forest token`);
-    assert.match(css, /var\(--muted, #52665d\)/, `${path} should use the muted token`);
+    assert.match(css, /var\(--forest\)/, `${path} should use the forest token`);
+    assert.match(css, /var\(--muted\)/, `${path} should use the muted token`);
   }
+});
+
+test("public shop fonts come from the Psipedia website", () => {
+  const foundation = read("app/premium-foundation.css");
+  assert.match(foundation, /--forest: #174d3a;/);
+  assert.match(foundation, /--cream: #f7f2e9;/);
+  assert.match(foundation, /--paper: #fffdf9;/);
+  assert.match(foundation, /--coral: #b44939;/);
+  const shop = read("app/obchod/obchod.module.css");
+  assert.match(shop, /\.page \{[^}]*font-family: var\(\s*--ps-font-body,\s*"Psipedia Inter"/);
+  assert.match(
+    shop,
+    /\.page :is\(h1, h2, h3\) \{[^}]*font-family: var\(--ps-font-heading, "Psipedia Newsreader"/,
+  );
+  assert.match(
+    shop,
+    /\.cardTitle \{[^}]*font-family: var\(--ps-font-heading, "Psipedia Newsreader"/,
+  );
+  assert.match(
+    read("components/public-shop-catalog.module.css"),
+    /\.cardTitle \{[^}]*Psipedia Newsreader/,
+  );
+  assert.match(
+    read("components/public-shop-recently-viewed.module.css"),
+    /\.title \{[^}]*Psipedia Newsreader/,
+  );
+  assert.match(
+    read("components/public-shop-content-block.module.css"),
+    /\.block h2 \{[^}]*Psipedia Newsreader/,
+  );
 });
 
 test("card and control radii are unified", () => {
@@ -75,11 +110,11 @@ test("shop hero, cards and sticky mobile bar use the Psipedia design", () => {
   );
 
   const shopCssText = read("app/obchod/obchod.module.css");
-  assert.match(shopCssText, /\.hero \{[^}]*background: #f8f4eb/);
+  assert.match(shopCssText, /\.hero \{[^}]*linear-gradient\(135deg, var\(--forest\)/);
   assert.match(shopCssText, /\.hero:has\(\.heroProduct\) \{[^}]*grid-template-columns:/);
   assert.match(shopCssText, /\.card:hover/);
   assert.match(shopCssText, /box-shadow: var\(--shadow-sm/);
-  assert.match(shopCssText, /\.categoryBadge \{[^}]*border-radius: 8px/);
+  assert.match(shopCssText, /\.categoryBadge \{[^}]*border-radius: 999px/);
   assert.match(shopCssText, /\.price \{[^}]*font-weight: 800/);
   assert.match(
     shopCssText,
@@ -216,4 +251,51 @@ test("shop block on home and articles is a Psipedia hero card behind the gate", 
   assert.match(css, /\.related li \{[^}]*background: var\(--sage-light/);
   assert.match(css, /@media \(max-width: 640px\)/);
   assert.match(css, /prefers-reduced-motion/);
+});
+
+test("approved mobile mockup: dark hero, two-column cards, bottom navigation", () => {
+  const shopCssText = read("app/obchod/obchod.module.css");
+  assert.match(shopCssText, /\.hero \{[^}]*border-radius: 24px/);
+  assert.match(shopCssText, /\.hero \{[^}]*color: var\(--cream\)/);
+  assert.match(shopCssText, /\.heroEyebrow \{[^}]*color: var\(--gold\)/);
+  assert.match(
+    shopCssText,
+    /@media \(max-width: 640px\) \{[\s\S]*\.grid \{[^}]*grid-template-columns: repeat\(2, minmax\(0, 1fr\)\)/,
+  );
+  const catalogCss = read("components/public-shop-catalog.module.css");
+  assert.match(catalogCss, /\.card \{[^}]*border-radius: 16px/);
+  assert.match(catalogCss, /\.card \{[^}]*background: var\(--paper\)/);
+  assert.match(
+    catalogCss,
+    /@media \(max-width: 640px\) \{[\s\S]*\.grid \{[^}]*grid-template-columns: repeat\(2, minmax\(0, 1fr\)\)/,
+  );
+  const footer = read("components/public-shop-footer.tsx");
+  assert.match(footer, /Mobilná navigácia obchodu/);
+  for (const href of ["/", "/obchod", "/obchod/kosik", "/obchod/konto"]) {
+    assert.ok(footer.includes(`href="${href}"`), `mobile nav links to ${href}`);
+  }
+  const footerCss = read("components/public-shop-footer.module.css");
+  assert.match(footerCss, /\.mobileNav \{[^}]*display: none/);
+  assert.match(
+    footerCss,
+    /@media \(max-width: 640px\) \{[\s\S]*\.mobileNav \{[^}]*position: fixed/,
+  );
+  // Admin náhľad/správa používa ten istý schválený dizajn.
+  const adminCss = read("components/admin-shop-storefront-preview.module.css");
+  assert.match(adminCss, /\.hero \{[^}]*linear-gradient\(135deg, var\(--forest\)/);
+  assert.match(adminCss, /\.hero \{[^}]*border-radius: 24px/);
+  assert.match(adminCss, /\.card \{[^}]*border-radius: 16px/);
+  assert.match(adminCss, /\.cardBody h3 \{[^}]*Psipedia Newsreader/);
+  assert.match(
+    adminCss,
+    /@media \(max-width: 680px\) \{[\s\S]*\.grid \{[^}]*grid-template-columns: repeat\(2, minmax\(0, 1fr\)\)/,
+  );
+  const adminPreview = read("components/admin-real-shop-preview.tsx");
+  assert.match(adminPreview, /Mobilná navigácia obchodu/);
+  assert.match(adminPreview, /real\.mobileNav/);
+  const adminRealCss = read("components/admin-real-shop-preview.module.css");
+  assert.match(
+    adminRealCss,
+    /@media \(max-width: 680px\) \{[\s\S]*\.mobileNav \{[^}]*position: fixed/,
+  );
 });

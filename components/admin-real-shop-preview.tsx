@@ -1444,6 +1444,29 @@ export function AdminRealShopPreview({
             <span>Neverejná ukážka. Nič sa neobjednáva ani neplatí.</span>
           </div>
         </footer>
+        <nav className={real.mobileNav} aria-label="Mobilná navigácia obchodu">
+          <button type="button" onClick={() => showCatalog("obsah", "Všetky")}>
+            Domov
+          </button>
+          <button type="button" onClick={() => showCatalog("produkty", "Všetky")}>
+            Obchod
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              if (routeBase) navigate({ kind: "cart" });
+              else clearProductLocation();
+              setSelected(null);
+              setAccountOpen(false);
+              setCartOpen(true);
+            }}
+          >
+            Košík <b>{cartCount(cart)}</b>
+          </button>
+          <button type="button" onClick={openAccount}>
+            Konto
+          </button>
+        </nav>
         <dialog
           ref={dialog}
           className={styles.dialog}

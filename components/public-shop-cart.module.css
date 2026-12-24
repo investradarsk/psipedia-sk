@@ -36,35 +36,35 @@
   align-items: center;
   min-height: 44px;
   padding: 0.5rem 1rem;
-  border: 1px solid var(--line, #dfe3d9);
+  border: 1px solid var(--line);
   border-radius: 999px;
-  background: var(--paper, #fffdf8);
-  color: var(--ink, #17352b);
+  background: var(--paper);
+  color: var(--ink);
   font-weight: 600;
 }
 .variantPill:hover span {
-  border-color: var(--forest, #174b38);
+  border-color: var(--forest);
 }
 .variantPill input:checked + span {
-  border-color: var(--forest, #174b38);
-  background: var(--forest, #174b38);
-  color: var(--cream, #f8f4eb);
+  border-color: var(--forest);
+  background: var(--forest);
+  color: var(--cream);
 }
 .variantPill input:focus-visible + span {
-  outline: 3px solid var(--forest, #174b38);
+  outline: 3px solid var(--forest);
   outline-offset: 2px;
 }
 .personalizationHint {
   margin: -0.5rem 0 0;
-  color: var(--muted, #52665d);
+  color: var(--muted);
   font-size: 0.92rem;
 }
 .personalizationPreview {
   display: inline-flex;
   padding: 0.15rem 0.6rem;
   border-radius: 999px;
-  background: var(--sage-light, #edf3e9);
-  color: var(--forest, #174b38);
+  background: var(--sage-light);
+  color: var(--forest);
   font-weight: 700;
 }
 
@@ -81,9 +81,9 @@
 .itemBody select {
   min-height: 44px;
   padding: 0.5rem;
-  border: 1px solid var(--muted, #52665d);
+  border: 1px solid var(--muted);
   border-radius: 8px;
-  background: var(--paper, #fffdf8);
+  background: var(--paper);
   font: inherit;
 }
 
@@ -93,15 +93,15 @@
   padding: 0.6rem 1.25rem;
   border: 0;
   border-radius: 12px;
-  background: var(--forest, #174b38);
-  color: var(--cream, #f8f4eb);
+  background: var(--forest);
+  color: var(--cream);
   font: inherit;
   font-weight: 700;
   cursor: pointer;
 }
 
 .addBox button:hover:not(:disabled) {
-  background: var(--forest-dark, #0f392a);
+  background: var(--forest-dark);
 }
 
 .addBox button:disabled {
@@ -110,13 +110,13 @@
 }
 
 .itemBody button {
-  background: var(--sage-light, #edf3e9);
-  color: var(--ink, #17352b);
+  background: var(--sage-light);
+  color: var(--ink);
   justify-self: start;
 }
 
 .itemBody button:hover {
-  background: var(--sage, #dce8d8);
+  background: var(--sage);
 }
 
 .cart {
@@ -138,10 +138,10 @@
   gap: 1.25rem;
   align-items: flex-start;
   padding: 1rem;
-  border: 1px solid var(--line, #dfe3d9);
+  border: 1px solid var(--line);
   border-radius: 16px;
-  background: var(--paper, #fffdf8);
-  box-shadow: var(--shadow-sm, 0 8px 28px rgba(23, 53, 43, 0.08));
+  background: var(--paper);
+  box-shadow: var(--shadow-sm, 0 8px 28px color-mix(in srgb, var(--ink) 8%, transparent));
 }
 
 .item img {
@@ -159,13 +159,13 @@
 }
 
 .itemBody > a {
-  color: var(--ink, #17352b);
+  color: var(--ink);
   font-size: 1.05rem;
   text-decoration: none;
 }
 
 .itemBody > a:hover {
-  color: var(--forest, #174b38);
+  color: var(--forest);
   text-decoration: underline;
 }
 
@@ -173,18 +173,18 @@
   justify-self: start;
   padding: 0.15rem 0.6rem;
   border-radius: 999px;
-  background: var(--sage-light, #edf3e9);
-  color: var(--forest, #174b38);
+  background: var(--sage-light);
+  color: var(--forest);
   font-size: 0.9rem;
   font-weight: 600;
 }
 
 .itemPrice {
-  color: var(--muted, #52665d);
+  color: var(--muted);
 }
 
 .itemPrice strong {
-  color: var(--forest, #174b38);
+  color: var(--forest);
   font-size: 1.1rem;
   font-weight: 800;
 }
@@ -193,20 +193,20 @@
   display: grid;
   gap: 0.5rem;
   padding: 1.25rem;
-  border: 1px solid var(--sage, #dce8d8);
+  border: 1px solid var(--sage);
   border-radius: 16px;
-  background: var(--sage-light, #edf3e9);
-  box-shadow: var(--shadow-sm, 0 8px 28px rgba(23, 53, 43, 0.08));
+  background: var(--sage-light);
+  box-shadow: var(--shadow-sm, 0 8px 28px color-mix(in srgb, var(--ink) 8%, transparent));
 }
 
 .priceOverview h2 {
   margin: 0;
-  color: var(--ink, #17352b);
+  color: var(--ink);
 }
 
 .priceOverview p {
   margin: 0;
-  color: var(--ink-2, #29483e);
+  color: var(--ink-2);
 }
 
 .totals {
@@ -224,10 +224,10 @@
 .totalLine:last-child {
   margin-top: 0.5rem;
   padding-top: 0.75rem;
-  border-top: 2px solid var(--sage, #dce8d8);
+  border-top: 2px solid var(--sage);
   font-size: 1.2rem;
   font-weight: 800;
-  color: var(--ink, #17352b);
+  color: var(--ink);
 }
 
 .totalLine dd {
@@ -237,7 +237,7 @@
 }
 
 .totalLine:last-child dd {
-  color: var(--forest, #174b38);
+  color: var(--forest);
   font-weight: 800;
 }
 
@@ -261,28 +261,28 @@
 }
 
 .primaryLink {
-  background: var(--forest, #174b38);
-  color: var(--cream, #f8f4eb);
+  background: var(--forest);
+  color: var(--cream);
 }
 
 .primaryLink:hover {
-  background: var(--forest-dark, #0f392a);
+  background: var(--forest-dark);
 }
 
 .secondaryLink {
-  border: 2px solid var(--forest, #174b38);
-  color: var(--forest, #174b38);
-  background: var(--paper, #fffdf8);
+  border: 2px solid var(--forest);
+  color: var(--forest);
+  background: var(--paper);
 }
 
 .secondaryLink:hover {
-  background: var(--sage-light, #edf3e9);
+  background: var(--sage-light);
 }
 
 .cart a:focus-visible,
 .addBox button:focus-visible,
 .itemBody button:focus-visible {
-  outline: 3px solid var(--forest, #174b38);
+  outline: 3px solid var(--forest);
   outline-offset: 2px;
 }
 

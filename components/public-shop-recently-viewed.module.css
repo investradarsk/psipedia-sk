@@ -1,10 +1,10 @@
 .section {
   margin: 24px 0;
   padding: 16px;
-  background: var(--paper, #fffdf8);
-  border: 1px solid var(--line, #dfe3d9);
+  background: var(--paper);
+  border: 1px solid var(--line);
   border-radius: 16px;
-  box-shadow: var(--shadow-sm, 0 8px 28px rgba(23, 53, 43, 0.08));
+  box-shadow: var(--shadow-sm, 0 8px 28px color-mix(in srgb, var(--ink) 8%, transparent));
 }
 
 .header {
@@ -17,7 +17,7 @@
 
 .header h2 {
   margin: 0;
-  color: var(--forest, #174b38);
+  color: var(--forest);
   font-size: 1.15rem;
   line-height: 1.35;
 }
@@ -26,9 +26,9 @@
   min-height: 44px;
   padding: 8px 12px;
   background: transparent;
-  border: 1px solid var(--line, #dfe3d9);
+  border: 1px solid var(--line);
   border-radius: 12px;
-  color: var(--forest, #174b38);
+  color: var(--forest);
   font: inherit;
   cursor: pointer;
   transition:
@@ -37,7 +37,7 @@
 }
 
 .clear:hover {
-  background: var(--sage-light, #edf3e9);
+  background: var(--sage-light);
   transform: translateY(-1px);
 }
 
@@ -60,10 +60,10 @@
   gap: 8px;
   min-height: 44px;
   padding: 12px;
-  background: var(--paper, #fffdf8);
-  border: 1px solid var(--line, #dfe3d9);
+  background: var(--paper);
+  border: 1px solid var(--line);
   border-radius: 16px;
-  color: var(--ink, #17352b);
+  color: var(--ink);
   text-decoration: none;
   transition:
     transform 0.18s ease,
@@ -73,7 +73,7 @@
 .card:hover,
 .card:focus-visible {
   transform: translateY(-1px);
-  box-shadow: var(--shadow-lg, 0 24px 70px rgba(23, 53, 43, 0.16));
+  box-shadow: var(--shadow-lg, 0 24px 70px color-mix(in srgb, var(--ink) 16%, transparent));
 }
 
 .image {
@@ -85,25 +85,26 @@
 }
 
 .title {
+  font-family: var(--ps-font-heading, "Psipedia Newsreader", Georgia, "Times New Roman", serif);
   font-weight: 600;
   line-height: 1.35;
 }
 
 .price {
-  color: var(--forest, #174b38);
+  color: var(--forest);
   font-weight: 700;
 }
 
 .note {
   margin: 12px 0 0;
-  color: var(--muted, #52665d);
+  color: var(--muted);
   font-size: 0.85rem;
   line-height: 1.5;
 }
 
 .clear:focus-visible,
 .card:focus-visible {
-  outline: 3px solid var(--forest, #174b38);
+  outline: 3px solid var(--forest);
   outline-offset: 2px;
 }
 

@@ -4,14 +4,14 @@
   aspect-ratio: 1/1;
   display: block;
   object-fit: contain;
-  background: #f8f4eb;
+  background: var(--cream);
 }
 .noPhoto {
   display: grid;
   place-items: center;
   padding: 16px;
   text-align: center;
-  color: #52665d;
+  color: var(--muted);
   font-size: 13px;
 }
 .heroPhoto {
@@ -24,7 +24,7 @@
 }
 .note {
   padding: 18px;
-  border: 1px solid #dfe3d9;
+  border: 1px solid var(--line);
   border-radius: 12px;
   background: #fff;
 }
@@ -40,7 +40,7 @@
   align-items: center;
   gap: 12px;
   flex-wrap: wrap;
-  border-bottom: 1px solid #dfe3d9;
+  border-bottom: 1px solid var(--line);
   padding: 12px 0;
 }
 .cartLine > div {
@@ -49,11 +49,11 @@
 }
 .cartLine p {
   font-size: 13px;
-  color: #52665d;
+  color: var(--muted);
 }
 .cartLine button {
-  background: #edf3e9;
-  color: #174b38;
+  background: var(--sage-light);
+  color: var(--forest);
   border: 0;
   border-radius: 8px;
   padding: 8px;
@@ -83,7 +83,7 @@
   gap: 4px;
   font-size: 13px;
   font-weight: 650;
-  color: #174b38;
+  color: var(--forest);
 }
 .catalogTools input,
 .catalogTools select {
@@ -91,7 +91,7 @@
   min-width: 0;
   min-height: 44px;
   background: white;
-  border: 1px solid #dce8d8;
+  border: 1px solid var(--sage);
   border-radius: 8px;
   padding: 8px 10px;
 }
@@ -100,7 +100,7 @@
   width: 100%;
   padding: 0;
   border: 0;
-  background: #f8f4eb;
+  background: var(--cream);
   color: inherit;
 }
 .cardImageOpen:focus-visible {
@@ -111,7 +111,7 @@
   bottom: 8px;
   right: 8px;
   background: #fff;
-  color: #174b38;
+  color: var(--forest);
   font-size: 11px;
   font-weight: 650;
   padding: 4px 8px;
@@ -126,7 +126,7 @@
   min-width: 0;
 }
 .mainPhoto {
-  border: 1px solid #dfe3d9;
+  border: 1px solid var(--line);
   border-radius: 8px;
   overflow: hidden;
 }
@@ -141,14 +141,14 @@
 .thumbnailList button {
   padding: 2px;
   min-height: 44px;
-  border: 2px solid #dfe3d9;
+  border: 2px solid var(--line);
   border-radius: 8px;
   overflow: hidden;
   background: #fff;
 }
 .thumbnailList button[aria-pressed="true"] {
-  border-color: #174b38;
-  box-shadow: 0 0 0 1px #174b38;
+  border-color: var(--forest);
+  box-shadow: 0 0 0 1px var(--forest);
 }
 .thumbnailList .photo,
 .thumbnailList .noPhoto {
@@ -157,11 +157,11 @@
 }
 .detailIntro small {
   font-weight: 650;
-  color: #52665d;
+  color: var(--muted);
 }
 .detailIntro strong {
   font-size: 25px;
-  color: #174b38;
+  color: var(--forest);
 }
 .detailIntro p {
   white-space: pre-wrap;
@@ -174,8 +174,8 @@
   gap: 10px;
 }
 .personalization {
-  background: #f8f4eb;
-  border: 1px solid #dfe3d9;
+  background: var(--cream);
+  border: 1px solid var(--line);
   border-radius: 8px;
   padding: 16px;
 }
@@ -189,11 +189,11 @@
 }
 .personalizationPreview small {
   font-size: 11px;
-  color: #52665d;
+  color: var(--muted);
 }
 .personalizationPreview strong {
   font-size: 15px;
-  color: #174b38;
+  color: var(--forest);
 }
 @media (max-width: 680px) {
   .catalogTools {
@@ -243,10 +243,10 @@
 
 /* Private admin navigation is separate from the customer-facing preview. */
 .workspace {
-  background: #f8f4eb;
+  background: var(--cream);
   min-width: 0;
   min-height: 100vh;
-  color: #174b38;
+  color: var(--forest);
 }
 .workspaceBar {
   display: flex;
@@ -256,7 +256,7 @@
   flex-wrap: wrap;
   padding: 14px max(16px, calc((100vw - 1142px) / 2));
   background: #fff;
-  border-bottom: 1px solid #dfe3d9;
+  border-bottom: 1px solid var(--line);
 }
 .workspaceTitle {
   display: grid;
@@ -269,21 +269,21 @@
 }
 .workspaceTitle span {
   font-size: 12px;
-  color: #52665d;
+  color: var(--muted);
 }
 .workspaceTabs {
   display: flex;
   align-items: center;
   gap: 4px;
   padding: 4px;
-  border: 1px solid #dfe3d9;
+  border: 1px solid var(--line);
   border-radius: 12px;
-  background: #f8f4eb;
+  background: var(--cream);
 }
 .workspaceTabs button {
   border: 0;
   background: transparent;
-  color: #174b38;
+  color: var(--forest);
   border-radius: 8px;
   min-height: 44px;
   font: inherit;
@@ -294,14 +294,14 @@
   white-space: nowrap;
 }
 .workspaceTabs button[aria-pressed="true"] {
-  background: #174b38;
+  background: var(--forest);
   color: #fff;
-  box-shadow: 0 2px 6px rgba(15, 57, 42, 0.16);
+  box-shadow: 0 2px 6px color-mix(in srgb, var(--forest-dark) 16%, transparent);
 }
 .workspaceTabs button:focus-visible,
 .adminBack:focus-visible,
 .resultBar button:focus-visible {
-  outline: 2px solid #b94732;
+  outline: 2px solid var(--coral-dark);
   outline-offset: 2px;
 }
 .orderCount {
@@ -312,13 +312,13 @@
   padding: 0 5px;
   border-radius: 999px;
   margin-left: 6px;
-  background: #edf3e9;
-  color: #174b38;
+  background: var(--sage-light);
+  color: var(--forest);
   font-size: 12px;
 }
 .adminBack {
   font-size: 13px;
-  color: #174b38;
+  color: var(--forest);
   text-decoration: underline;
   text-underline-offset: 3px;
   white-space: nowrap;
@@ -339,7 +339,7 @@
 }
 .managementHeading p {
   margin: 0;
-  color: #52665d;
+  color: var(--muted);
   font-size: 14px;
 }
 .management[hidden] {
@@ -354,7 +354,7 @@
   gap: 16px;
   margin: 0 0 36px;
   padding: 14px 0 20px;
-  border-bottom: 1px solid #dfe3d9;
+  border-bottom: 1px solid var(--line);
 }
 .benefits > div {
   display: flex;
@@ -365,13 +365,13 @@
 .benefitNumber {
   font-size: 14px;
   font-weight: 750;
-  color: #174b38;
+  color: var(--forest);
   width: 24px;
   height: 24px;
   flex: 0 0 24px;
   display: grid;
   place-items: center;
-  border-bottom: 1px solid #dce8d8;
+  border-bottom: 1px solid var(--sage);
 }
 .benefits strong,
 .benefits small {
@@ -379,11 +379,11 @@
 }
 .benefits strong {
   font-size: 15px;
-  color: #174b38;
+  color: var(--forest);
 }
 .benefits small {
   font-size: 12px;
-  color: #52665d;
+  color: var(--muted);
   margin-top: 3px;
   line-height: 1.5;
 }
@@ -393,7 +393,7 @@
   align-items: center;
   gap: 12px;
   min-height: 44px;
-  color: #52665d;
+  color: var(--muted);
   font-size: 13px;
   padding: 0 2px 7px;
 }
@@ -402,7 +402,7 @@
   border: 0;
   text-decoration: underline;
   text-underline-offset: 3px;
-  color: #174b38;
+  color: var(--forest);
   padding: 8px;
   min-height: 44px;
   font-size: 13px;
@@ -410,21 +410,21 @@
 .personalizationHelp {
   font-size: 12px !important;
   font-weight: 400;
-  color: #52665d;
+  color: var(--muted);
   line-height: 1.5;
 }
 .deliveryNote {
   display: grid;
   gap: 4px;
-  border-top: 1px solid #dfe3d9;
+  border-top: 1px solid var(--line);
   padding: 12px 0 0;
   font-size: 12px;
   line-height: 1.5;
-  color: #52665d;
+  color: var(--muted);
 }
 .deliveryNote strong {
   font-size: 14px;
-  color: #174b38;
+  color: var(--forest);
 }
 @media (max-width: 680px) {
   .workspaceBar {
@@ -479,11 +479,11 @@
   align-items: center;
   justify-content: center;
   gap: 5px;
-  border: 1px solid #dce8d8;
+  border: 1px solid var(--sage);
   border-radius: 8px;
   min-height: 44px;
   background: white;
-  color: #174b38;
+  color: var(--forest);
   padding: 9px 13px;
   font-weight: 650 !important;
   font-size: 14px !important;
@@ -492,7 +492,7 @@
 }
 .accountActive {
   font-size: 11px;
-  color: #174b38;
+  color: var(--forest);
 }
 @media (max-width: 680px) {
   .shopActions {
@@ -526,9 +526,8 @@
   margin: 0 0 40px;
 }
 .categorySection h2 {
-  font:
-    650 clamp(22px, 2.8vw, 32px) / 1.2 var(--ps-font-body, Inter),
-    sans-serif;
+  font: 650 clamp(22px, 2.8vw, 32px) / 1.2
+    var(--ps-font-heading, "Psipedia Newsreader", Georgia, "Times New Roman", serif);
   margin-bottom: 16px;
 }
 .categoryGrid {
@@ -544,10 +543,10 @@
   min-width: 0;
   gap: 12px;
   padding: 8px 14px 8px 8px;
-  border: 1px solid #dfe3d9;
+  border: 1px solid var(--line);
   border-radius: 8px;
   background: #fff;
-  color: #174b38;
+  color: var(--forest);
 }
 .categoryCard .photo,
 .categoryCard .noPhoto {
@@ -566,11 +565,11 @@
 }
 .categoryCard small {
   font-size: 12px;
-  color: #52665d;
+  color: var(--muted);
   margin-top: 3px;
 }
 .categoryCard:hover {
-  border-color: #174b38;
+  border-color: var(--forest);
 }
 .resultActions {
   display: flex;
@@ -581,11 +580,11 @@
 }
 .resultActions .favoritesFilter,
 .detailFavorite {
-  border: 1px solid #dce8d8;
+  border: 1px solid var(--sage);
   background: #fff;
   border-radius: 8px;
   text-decoration: none;
-  color: #174b38;
+  color: var(--forest);
   min-height: 44px;
   padding: 8px 12px;
   font-size: 13px;
@@ -593,8 +592,8 @@
 }
 .resultActions .favoritesFilter[aria-pressed="true"],
 .detailFavorite[aria-pressed="true"] {
-  border-color: #174b38;
-  background: #edf3e9;
+  border-color: var(--forest);
+  background: var(--sage-light);
 }
 .favoriteButton {
   position: absolute;
@@ -602,18 +601,18 @@
   top: 8px;
   width: 44px;
   height: 44px;
-  border: 1px solid #dfe3d9;
+  border: 1px solid var(--line);
   border-radius: 8px;
   background: #fff;
-  color: #174b38;
+  color: var(--forest);
   font-size: 25px !important;
   line-height: 1;
   display: grid;
   place-items: center;
 }
 .favoriteButton[aria-pressed="true"] {
-  color: #b94732;
-  border-color: #b94732;
+  color: var(--coral-dark);
+  border-color: var(--coral-dark);
 }
 .detailFavorite {
   justify-self: start;
@@ -674,7 +673,7 @@
 
 /* Customer navigation and dedicated product view. Kept in the private preview. */
 .categoryNav {
-  border-top: 1px solid #edf3e9;
+  border-top: 1px solid var(--sage-light);
   background: #fff;
 }
 .categoryNavInner {
@@ -689,7 +688,7 @@
   flex: 0 0 auto;
   min-height: 48px;
   padding: 10px 15px;
-  color: #174b38;
+  color: var(--forest);
   border: 0;
   border-bottom: 2px solid transparent;
   background: transparent;
@@ -699,12 +698,12 @@
 }
 .categoryNavInner button[aria-current="page"],
 .categoryNavInner a[aria-current="page"] {
-  border-bottom-color: #174b38;
+  border-bottom-color: var(--forest);
   background: transparent;
 }
 .categoryNavInner button:hover,
 .categoryNavInner a:hover {
-  background: #f8f4eb;
+  background: var(--cream);
 }
 .productPage {
   padding: 24px 0 48px;
@@ -715,7 +714,7 @@
   align-items: center;
   gap: 6px;
   font-size: 13px;
-  color: #52665d;
+  color: var(--muted);
   margin-bottom: 8px;
   overflow-wrap: anywhere;
 }
@@ -724,7 +723,7 @@
   min-height: 44px;
   border: 0;
   background: transparent;
-  color: #174b38;
+  color: var(--forest);
   text-decoration: underline;
   text-underline-offset: 3px;
   font-size: 14px;
@@ -746,11 +745,10 @@
   top: 18px;
 }
 .productPage h1.productPageTitle {
-  font:
-    650 clamp(25px, 3vw, 38px) / 1.2 var(--ps-font-body, Inter),
-    sans-serif;
+  font: 650 clamp(25px, 3vw, 38px) / 1.2
+    var(--ps-font-heading, "Psipedia Newsreader", Georgia, "Times New Roman", serif);
   overflow-wrap: anywhere;
-  color: #17352b;
+  color: var(--ink);
   margin: 0 0 20px;
 }
 .productPageGrid .detailIntro {
@@ -765,18 +763,18 @@
   position: relative;
   border: 0;
   padding: 0;
-  background: #f8f4eb;
+  background: var(--cream);
 }
 .zoomTrigger span {
   position: absolute;
   right: 12px;
   bottom: 12px;
   background: #fff;
-  border: 1px solid #dfe3d9;
+  border: 1px solid var(--line);
   font-size: 13px;
   border-radius: 12px;
   padding: 8px 10px;
-  color: #174b38;
+  color: var(--forest);
 }
 .zoomDialog {
   width: min(940px, calc(100% - 24px));
@@ -788,10 +786,10 @@
   margin: auto;
   overflow: auto;
   background: #fff;
-  color: #174b38;
+  color: var(--forest);
 }
 .zoomDialog::backdrop {
-  background: rgba(15, 57, 42, 0.67);
+  background: color-mix(in srgb, var(--forest-dark) 67%, transparent);
 }
 .zoomDialog .photo,
 .zoomDialog .noPhoto {
@@ -811,8 +809,8 @@
   min-height: 44px;
   border: 0;
   border-radius: 50%;
-  background: #edf3e9;
-  color: #174b38;
+  background: var(--sage-light);
+  color: var(--forest);
   font-size: 25px;
 }
 .related {
@@ -820,9 +818,8 @@
 }
 .related h2,
 .shopFaq h2 {
-  font:
-    650 clamp(22px, 2.8vw, 32px) / 1.2 var(--ps-font-body, Inter),
-    sans-serif;
+  font: 650 clamp(22px, 2.8vw, 32px) / 1.2
+    var(--ps-font-heading, "Psipedia Newsreader", Georgia, "Times New Roman", serif);
   margin-bottom: 16px;
 }
 .relatedGrid {
@@ -832,9 +829,9 @@
 }
 .relatedCard {
   text-align: left;
-  color: #174b38;
+  color: var(--forest);
   min-width: 0;
-  border: 1px solid #dfe3d9;
+  border: 1px solid var(--line);
   background: #fff;
   border-radius: 8px;
   overflow: hidden;
@@ -849,25 +846,25 @@
 .relatedCard small {
   font-size: 15px;
   font-weight: 700;
-  color: #174b38;
+  color: var(--forest);
 }
 .shopFaq {
   max-width: 760px;
   margin: 0 auto 56px;
 }
 .shopFaq details {
-  border-bottom: 1px solid #dfe3d9;
+  border-bottom: 1px solid var(--line);
   padding: 12px 0;
 }
 .shopFaq summary {
   min-height: 32px;
   cursor: pointer;
   font-weight: 650;
-  color: #174b38;
+  color: var(--forest);
 }
 .shopFaq p {
   font-size: 14px;
-  color: #52665d;
+  color: var(--muted);
   line-height: 1.6;
   margin: 8px 0 0;
 }
@@ -935,14 +932,14 @@
   margin: clamp(18px, 4vw, 42px) auto;
   max-width: 1000px;
   min-width: 0;
-  border: 1px solid #dce8d8;
+  border: 1px solid var(--sage);
   background: white;
   border-radius: 8px;
   padding: clamp(12px, 2vw, 24px);
 }
 .routePanel h1,
 .routePanel h2 {
-  color: #174b38;
+  color: var(--forest);
 }
 
 .categoryNavInner a {
@@ -962,7 +959,7 @@
 
 /* Customer-facing photographs and actions are square, calm and product-first. */
 .cardImageOpen {
-  border: 1px solid #dfe3d9;
+  border: 1px solid var(--line);
   border-radius: 8px;
   overflow: hidden;
 }
@@ -1012,5 +1009,38 @@
   .benefits small {
     font-size: 11px;
     line-height: 1.4;
+  }
+}
+
+.mobileNav {
+  display: none;
+}
+@media (max-width: 680px) {
+  .mobileNav {
+    position: fixed;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 40;
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    border-top: 1px solid var(--line);
+    background: var(--paper);
+    box-shadow: 0 -8px 28px color-mix(in srgb, var(--ink) 12%, transparent);
+  }
+  .mobileNav button {
+    min-height: 56px;
+    padding: 8px 4px calc(8px + env(safe-area-inset-bottom));
+    border: 0;
+    background: transparent;
+    color: var(--forest);
+    font: inherit;
+    font-size: 0.75rem;
+    font-weight: 650;
+    cursor: pointer;
+  }
+  .mobileNav button:focus-visible {
+    outline: 3px solid var(--forest);
+    outline-offset: -3px;
   }
 }

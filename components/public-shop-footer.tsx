@@ -24,6 +24,50 @@ export function PublicShopFooter() {
           </li>
         </ul>
       </nav>
+      <nav className={styles.mobileNav} aria-label="Mobilná navigácia obchodu">
+        <Link href="/">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M4 11.5 12 4l8 7.5V20a1 1 0 0 1-1 1h-5v-6h-4v6H5a1 1 0 0 1-1-1z" />
+          </svg>
+          Domov
+        </Link>
+        <Link href="/obchod">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path
+              d="M5 8h14l-1.2 11a2 2 0 0 1-2 1.8H8.2a2 2 0 0 1-2-1.8L5 8Zm4 0a3 3 0 0 1 6 0"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.8"
+            />
+          </svg>
+          Obchod
+        </Link>
+        <Link href="/obchod/kosik">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path
+              d="M3 4h2l2.4 12.2A2 2 0 0 0 9.4 18h8.9a2 2 0 0 0 2-1.6L22 8H6"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.8"
+            />
+            <circle cx="10" cy="21" r="1.4" />
+            <circle cx="18" cy="21" r="1.4" />
+          </svg>
+          Košík
+        </Link>
+        <Link href="/obchod/konto">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <circle cx="12" cy="8" r="4" fill="none" stroke="currentColor" strokeWidth="1.8" />
+            <path
+              d="M4.5 20.5a7.5 7.5 0 0 1 15 0"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.8"
+            />
+          </svg>
+          Konto
+        </Link>
+      </nav>
       <p className={styles.note}>
         Obchod Psipedia.sk pripravujeme, predaj zatiaľ nie je spustený. Produkty sa vyrábajú na
         objednávku cez Printify a Printful.
