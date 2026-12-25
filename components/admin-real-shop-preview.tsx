@@ -202,6 +202,7 @@ export function AdminRealShopPreview({
   const [workspace, setWorkspace] = useState<"shop" | "management">("shop");
   const [category, setCategory] = useState("Všetky");
   const [menuOpen, setMenuOpen] = useState(false);
+  const [categoryCardsExpanded, setCategoryCardsExpanded] = useState(false);
   const [selected, setSelected] = useState<ShopPreviewProduct | null>(null);
   const [variant, setVariant] = useState("");
   const [photoUrl, setPhotoUrl] = useState("");
@@ -1211,7 +1212,11 @@ export function AdminRealShopPreview({
                       aria-label="Nakupujte podľa kategórie"
                     >
                       <h2>Nakupujte podľa kategórie</h2>
-                      <div className={real.categoryGrid}>
+                      <div
+                        id="shop-home-categories"
+                        className={real.categoryGrid}
+                        data-expanded={categoryCardsExpanded}
+                      >
                         {categoryCards.map((entry) => (
                           <RouteAction
                             key={entry.name}
@@ -1251,6 +1256,19 @@ export function AdminRealShopPreview({
                           </RouteAction>
                         ))}
                       </div>
+                      {categoryCards.length > 4 && (
+                        <button
+                          className={real.categoryExpand}
+                          type="button"
+                          aria-controls="shop-home-categories"
+                          aria-expanded={categoryCardsExpanded}
+                          onClick={() => setCategoryCardsExpanded((expanded) => !expanded)}
+                        >
+                          {categoryCardsExpanded
+                            ? "Zobraziť menej kategórií"
+                            : `Všetky kategórie (${categoryCards.length})`}
+                        </button>
+                      )}
                     </section>
                   )}
                 </>
