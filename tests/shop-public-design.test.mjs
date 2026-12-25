@@ -195,6 +195,14 @@ test("account, info pages and shop footer use cards in the Psipedia design", () 
   assert.match(footerCss, /\.footer \{[^}]*background: var\(--sage-light/);
   assert.match(footerCss, /\.links a \{[^}]*border-radius: 999px/);
   assert.match(footerCss, /@media \(max-width: 640px\)/);
+  // Hlavička a pätička obchodu: značka v Newsreader, bez duplicitného CSS.
+  assert.match(footerCss, /\.brandName \{[^}]*Psipedia Newsreader/);
+  assert.match(footerCss, /\.brandEyebrow \{[^}]*color: var\(--coral/);
+  assert.equal(footerCss.match(/^\.mobileNav \{/gm).length, 1);
+  const footer = read("components/public-shop-footer.tsx");
+  assert.match(footer, /Obchod Psipedia\.sk/);
+  assert.match(shopCssText, /\.heroActions a:focus-visible/);
+  assert.match(shopCssText, /\.heroProduct span \{[^}]*Psipedia Newsreader/);
 });
 
 test("product detail uses gallery, variant pills and unified sections", () => {

@@ -111,7 +111,16 @@
   aspect-ratio: 1;
   object-fit: contain;
 }
+.heroActions a:hover {
+  background: var(--paper);
+}
+.heroActions a:focus-visible,
+.heroProduct:focus-visible {
+  outline: 3px solid var(--gold);
+  outline-offset: 2px;
+}
 .heroProduct span {
+  font-family: var(--ps-font-heading, "Psipedia Newsreader", Georgia, "Times New Roman", serif);
   font-weight: 650;
   font-size: 0.9rem;
   overflow-wrap: anywhere;

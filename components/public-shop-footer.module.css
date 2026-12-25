@@ -27,6 +27,40 @@
 }
 .links a:hover {
   border-color: var(--forest);
+  transform: translateY(-1px);
+}
+.brand {
+  margin-bottom: 16px;
+}
+.brandEyebrow {
+  margin: 0 0 4px;
+  color: var(--coral);
+  font-size: 0.76rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.brandName {
+  margin: 0;
+  color: var(--forest-dark);
+  font-family: var(--ps-font-heading, "Psipedia Newsreader", Georgia, "Times New Roman", serif);
+  font-size: 1.6rem;
+  font-weight: 650;
+  line-height: 1.15;
+}
+@media (min-width: 961px) {
+  .footer {
+    padding: 28px;
+    border-radius: 24px;
+  }
+  .brandName {
+    font-size: 1.9rem;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .links a:hover {
+    transform: none;
+  }
 }
 .note {
   color: var(--muted);
@@ -56,48 +90,6 @@
   }
   .note {
     font-size: 0.85rem;
-  }
-}
-
-.mobileNav {
-  display: none;
-}
-@media (max-width: 640px) {
-  .footer {
-    margin-bottom: 76px;
-  }
-  .mobileNav {
-    position: fixed;
-    right: 0;
-    bottom: 0;
-    left: 0;
-    z-index: 40;
-    display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    border-top: 1px solid var(--line);
-    background: var(--paper);
-    box-shadow: 0 -8px 28px color-mix(in srgb, var(--ink) 12%, transparent);
-  }
-  .mobileNav a {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 2px;
-    min-height: 56px;
-    padding: 8px 4px calc(8px + env(safe-area-inset-bottom));
-    color: var(--forest);
-    font-size: 0.75rem;
-    font-weight: 650;
-    text-decoration: none;
-  }
-  .mobileNav svg {
-    width: 22px;
-    height: 22px;
-    fill: currentColor;
-  }
-  .mobileNav a:focus-visible {
-    outline: 3px solid var(--forest);
-    outline-offset: -3px;
   }
 }
 

@@ -6,6 +6,10 @@ import styles from "./public-shop-footer.module.css";
 export function PublicShopFooter() {
   return (
     <footer className={styles.footer}>
+      <div className={styles.brand}>
+        <p className={styles.brandEyebrow}>Darčeky pre psíčkarov</p>
+        <p className={styles.brandName}>Obchod Psipedia.sk</p>
+      </div>
       <nav aria-label="Informácie o obchode">
         <ul className={styles.links}>
           {shopInfoFooterLinks().map((link) => (
