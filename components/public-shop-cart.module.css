@@ -417,3 +417,52 @@
     border-radius: 999px;
   }
 }
+
+/* Košík na desktope v schválenom dizajne: položky vľavo, lepkavý súhrn vpravo. */
+@media (min-width: 961px) {
+  .cart {
+    grid-template-columns: minmax(0, 1fr) 22rem;
+    grid-template-areas:
+      "items overview"
+      "items actions";
+    align-items: start;
+    max-width: 72rem;
+    gap: 1.5rem;
+  }
+  .items {
+    grid-area: items;
+  }
+  .item {
+    padding: 1.25rem;
+    border-radius: 24px;
+  }
+  .item img {
+    width: 7.5rem;
+    height: 7.5rem;
+    border-radius: 16px;
+  }
+  .itemBody > a {
+    font-family: var(--ps-font-heading, "Psipedia Newsreader", Georgia, serif);
+    font-size: 1.25rem;
+  }
+  .priceOverview {
+    grid-area: overview;
+    position: sticky;
+    top: 1.5rem;
+    padding: 1.5rem;
+    border-radius: 24px;
+  }
+  .priceOverview h2 {
+    font-family: var(--ps-font-heading, "Psipedia Newsreader", Georgia, serif);
+  }
+  .actions {
+    grid-area: actions;
+    display: grid;
+  }
+  .primaryLink,
+  .secondaryLink {
+    width: 100%;
+    min-height: 52px;
+    border-radius: 999px;
+  }
+}

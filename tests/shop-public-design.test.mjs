@@ -550,3 +550,32 @@ test("product detail desktop and recently viewed use the approved design", () =>
   const recent = read("components/public-shop-recently-viewed.tsx");
   assert.match(recent, /styles\.category\}>\{product\.category\}/);
 });
+
+test("cart and checkout desktop use the approved design", () => {
+  const cartCss = read("components/public-shop-cart.module.css");
+  assert.match(
+    cartCss,
+    /@media \(min-width: 961px\) \{[\s\S]*grid-template-areas:\s*"items overview"\s*"items actions";/,
+  );
+  assert.match(
+    cartCss,
+    /@media \(min-width: 961px\) \{[\s\S]*\.priceOverview \{[^}]*position: sticky;[^}]*border-radius: 24px;/,
+  );
+  assert.match(
+    cartCss,
+    /@media \(min-width: 961px\) \{[\s\S]*\.itemBody > a \{[^}]*Psipedia Newsreader/,
+  );
+  const checkoutCss = read("components/public-shop-checkout.module.css");
+  assert.match(
+    checkoutCss,
+    /@media \(min-width: 961px\) \{[\s\S]*"order summary"[\s\S]*"shipping primary"/,
+  );
+  assert.match(
+    checkoutCss,
+    /@media \(min-width: 961px\) \{[\s\S]*\.summaryCard \{[^}]*position: sticky;[^}]*border-radius: 24px;/,
+  );
+  assert.match(
+    checkoutCss,
+    /@media \(min-width: 961px\) \{[\s\S]*\.checkout input,[\s\S]*background: var\(--cream\);/,
+  );
+});
