@@ -1,3 +1,4 @@
+import { readCanonicalBreedOptions } from "@/lib/breed-options";
 import {
   SHOP_SHARE_HEADERS,
   readShopPreviewAccess,
@@ -24,9 +25,15 @@ export async function POST(request: Request) {
     if (body.action === "check") return reply(access);
     const settings = await readShopCatalogSettingsReadOnly(db);
     const { products } = await readSupplierShopCatalogue({ sharedPreview: true });
+    const atlas = settings.edits.some((edit) => edit.breedIds?.length)
+      ? await readCanonicalBreedOptions(db)
+      : null;
     // Revocation/expiry during the supplier call must also fail closed.
     if (!(await readShopPreviewAccess(db, body.token))) return invalid();
-    return reply({ ...access, products: sharedShopProducts(applyShopCatalog(settings, products)) });
+    return reply({
+      ...access,
+      products: sharedShopProducts(applyShopCatalog(settings, products, atlas?.options)),
+    });
   } catch {
     return reply({ error: "Náhľad momentálne nie je dostupný. Skúste neskôr." }, 503);
   }

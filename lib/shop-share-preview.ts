@@ -7,6 +7,7 @@ export type SharedShopProduct = {
   category: string;
   description: string;
   priceCents: number | null;
+  breedNames?: string[];
   images: string[];
   variants: string[];
   variantImageIndexes: number[][];
@@ -106,6 +107,7 @@ export function sharedShopProducts(products: ShopPreviewProduct[]): SharedShopPr
       {
         id: String(index),
         title: title.slice(0, 200),
+        ...(p.breedNames?.length ? { breedNames: p.breedNames } : {}),
         category: p.category.slice(0, 100),
         description: p.description
           .replace(/<[^>]*>/g, " ")

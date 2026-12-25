@@ -1,3 +1,5 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { AdminShopCatalogWorkspace } from "../../../components/admin-shop-catalog-workspace";
 import Link from "next/link";
 import { AdminShopSharePreview } from "../../../components/admin-shop-share-preview";
 import { ShopSharePreview } from "../../../components/shop-share-preview";
@@ -150,26 +152,51 @@ function PublicShopFixture() {
 // Realistic size of the private catalog, used only to test responsive label
 // layout and link contrast. These are local test fixtures, not supplier data.
 const denseCategories = [
-  "Tričká", "Hrnčeky", "Mikiny", "Tašky", "Vankúše", "Zápisníky", "Plagáty",
-  "Fľaše", "Čiapky a šiltovky", "Kľúčenky", "Podšálky", "Detské oblečenie",
-  "Kryty na mobil", "Podložky pod myš", "Obrazy na plátne",
+  "Tričká",
+  "Hrnčeky",
+  "Mikiny",
+  "Tašky",
+  "Vankúše",
+  "Zápisníky",
+  "Plagáty",
+  "Fľaše",
+  "Čiapky a šiltovky",
+  "Kľúčenky",
+  "Podšálky",
+  "Detské oblečenie",
+  "Kryty na mobil",
+  "Podložky pod myš",
+  "Obrazy na plátne",
 ].map((name, i) => ({ id: `dense-${i}`, name, description: "" }));
 const denseProducts = denseCategories.flatMap((category, i) =>
-  Array.from({ length: i < 3 ? 4 : 1 }, (_, j): ShopPreviewProduct => ({
-    ...base,
-    id: `dense-${i}-${j}`,
-    title: `Testovací produkt ${i + 1}.${j + 1}`,
-    category: category.name,
-  })),
+  Array.from(
+    { length: i < 3 ? 4 : 1 },
+    (_, j): ShopPreviewProduct => ({
+      ...base,
+      id: `dense-${i}-${j}`,
+      title: `Testovací produkt ${i + 1}.${j + 1}`,
+      category: category.name,
+    }),
+  ),
 );
 const largeShop = new URLSearchParams(location.search).has("large-shop");
-const largeProducts = Array.from({length:101},(_,i):ShopPreviewProduct=>({
-  ...base, id:(i+1).toString(16).padStart(24,"0"), title:"Testovací veľký produkt "+(i+1),
-  image:null, gallery:[],
-}));
+const largeProducts = Array.from(
+  { length: 101 },
+  (_, i): ShopPreviewProduct => ({
+    ...base,
+    id: (i + 1).toString(16).padStart(24, "0"),
+    title: "Testovací veľký produkt " + (i + 1),
+    image: null,
+    gallery: [],
+  }),
+);
 const denseShop = new URLSearchParams(location.search).has("dense-shop");
 createRoot(document.querySelector("#root")!).render(
-  location.pathname === "/autorizacia/eshop" ? (
+  new URLSearchParams(location.search).has("breed-editor") ? (
+    <QueryClientProvider client={new QueryClient()}>
+      <AdminShopCatalogWorkspace products={[base, mug]} />
+    </QueryClientProvider>
+  ) : location.pathname === "/autorizacia/eshop" ? (
     <ShopSharePreview />
   ) : location.pathname.startsWith("/obchod") ? (
     <PublicShopFixture />
@@ -200,14 +227,26 @@ createRoot(document.querySelector("#root")!).render(
         </>
       }
       shippingSettings={new URLSearchParams(location.search).has("shipping") ? settings : undefined}
-      products={largeShop ? largeProducts : denseShop ? denseProducts : [
-        base,
-        { ...mug, photoPersonalization: new URLSearchParams(location.search).has("photo") },
-      ]}
-      categoryList={largeShop ? [{ id:"tricka", name:"Tričká", description:"Výber tričiek" }] : denseShop ? denseCategories : [
-        { id: "tricka", name: "Tričká", description: "Výber tričiek" },
-        { id: "hrnceky", name: "Hrnčeky", description: "Výber hrnčekov" },
-      ]}
+      products={
+        largeShop
+          ? largeProducts
+          : denseShop
+            ? denseProducts
+            : [
+                base,
+                { ...mug, photoPersonalization: new URLSearchParams(location.search).has("photo") },
+              ]
+      }
+      categoryList={
+        largeShop
+          ? [{ id: "tricka", name: "Tričká", description: "Výber tričiek" }]
+          : denseShop
+            ? denseCategories
+            : [
+                { id: "tricka", name: "Tričká", description: "Výber tričiek" },
+                { id: "hrnceky", name: "Hrnčeky", description: "Výber hrnčekov" },
+              ]
+      }
     />
   ),
 );

@@ -1,4 +1,5 @@
 "use client";
+import { ShopBreedFilter } from "./shop-breed-filter";
 import { ShopGiftHero } from "./shop-gift-hero";
 import { customerVariant, catalogMatcher } from "@/lib/shop-customer-labels";
 import { useEffect, useRef, useState } from "react";
@@ -151,6 +152,7 @@ export function ShopSharePreview() {
   return <SharedStorefront products={products} />;
 }
 function SharedStorefront({ products }: { products: SharedShopProduct[] }) {
+  const [breed, setBreed] = useState("");
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState("");
   const [expanded, setExpanded] = useState(false);
@@ -235,7 +237,7 @@ function SharedStorefront({ products }: { products: SharedShopProduct[] }) {
   const categories = [...new Set(products.map((p) => p.category))].sort((a, b) =>
     a.localeCompare(b, "sk"),
   );
-  const matches = catalogMatcher(query);
+  const matches = catalogMatcher(query, breed);
   const visible = products.filter(
     (p) =>
       (screen !== "favorites" || favorites.includes(p.id)) &&
@@ -273,6 +275,7 @@ function SharedStorefront({ products }: { products: SharedShopProduct[] }) {
     setMenuOpen(false);
     setSelected(null);
     setQuery("");
+    setBreed("");
     requestAnimationFrame(scroll);
   };
   const goHome = () => {
@@ -283,6 +286,7 @@ function SharedStorefront({ products }: { products: SharedShopProduct[] }) {
     setSelected(null);
     setCategory("");
     setQuery("");
+    setBreed("");
     setMenuOpen(false);
     window.scrollTo({ top: 0 });
   };
@@ -335,6 +339,7 @@ function SharedStorefront({ products }: { products: SharedShopProduct[] }) {
               aria-label="Obľúbené"
               onClick={() => {
                 setQuery("");
+                setBreed("");
                 navigate("favorites");
               }}
             >
@@ -374,6 +379,7 @@ function SharedStorefront({ products }: { products: SharedShopProduct[] }) {
               type="button"
               onClick={() => {
                 setQuery("");
+                setBreed("");
                 navigate("favorites");
               }}
             >
@@ -502,7 +508,9 @@ function SharedStorefront({ products }: { products: SharedShopProduct[] }) {
                   </div>
                 </div>
                 <div>
-                  <span className={styles.kicker}>{selected.category}</span>
+                  <span className={styles.kicker}>
+                    {[selected.category, ...(selected.breedNames ?? [])].join(" · ")}
+                  </span>
                   <h1>{selected.title}</h1>
                   <strong className={share.price}>{priceLabel(selected.priceCents)}</strong>
                   <p>{selected.description}</p>
@@ -681,6 +689,7 @@ function SharedStorefront({ products }: { products: SharedShopProduct[] }) {
                     </select>
                   </label>
                 )}
+                <ShopBreedFilter products={products} value={breed} onChange={setBreed} />
                 <label>
                   Zoradiť
                   <select value={sort} onChange={(e) => setSort(e.target.value)}>
@@ -693,13 +702,17 @@ function SharedStorefront({ products }: { products: SharedShopProduct[] }) {
               </div>
               <div className={real.resultBar}>
                 <span role="status">{countLabel(visible.length)}</span>
-                {(query || (category && screen !== "favorites") || sort !== "recommended") && (
+                {(breed ||
+                  query ||
+                  (category && screen !== "favorites") ||
+                  sort !== "recommended") && (
                   <button
                     type="button"
                     className={share.back}
                     onClick={() => {
                       setCategory("");
                       setQuery("");
+                      setBreed("");
                       setSort("recommended");
                     }}
                   >
@@ -709,7 +722,7 @@ function SharedStorefront({ products }: { products: SharedShopProduct[] }) {
               </div>
               {visible.length === 0 && (
                 <p className={real.note}>
-                  {query.trim()
+                  {breed || query.trim()
                     ? "Nenašli sme žiadny produkt. Skúste kratší názov alebo iné plemeno."
                     : screen === "favorites"
                       ? "Ťuknutím na srdiečko pri produkte ho uložíte medzi obľúbené."
@@ -740,7 +753,7 @@ function SharedStorefront({ products }: { products: SharedShopProduct[] }) {
                       <SharedPhoto key={p.id} urls={p.images} alt={p.title} />
                     </button>
                     <div className={share.card}>
-                      <small>{p.category}</small>
+                      <small>{[p.category, ...(p.breedNames ?? [])].join(" · ")}</small>
                       <h3>{p.title}</h3>
                       <strong>{priceLabel(p.priceCents)}</strong>
                       <button className={styles.primary} onClick={() => open(p)}>
@@ -772,6 +785,7 @@ function SharedStorefront({ products }: { products: SharedShopProduct[] }) {
           aria-current={screen === "favorites" ? "page" : undefined}
           onClick={() => {
             setQuery("");
+            setBreed("");
             navigate("favorites");
           }}
         >

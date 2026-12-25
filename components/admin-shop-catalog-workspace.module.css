@@ -1,3 +1,7 @@
+.panel *,
+.panel {
+  box-sizing: border-box;
+}
 .panel {
   margin: 12px auto;
   padding: 16px;
@@ -154,4 +158,62 @@
   .list {
     max-height: 260px;
   }
+}
+
+.breeds {
+  min-width: 0;
+  display: grid;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid var(--sage, #dce8d8);
+  border-radius: 12px;
+}
+.breeds legend {
+  font-weight: 700;
+}
+.tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.form .tags button {
+  background: var(--sage-light, #edf3e9);
+  color: var(--forest, #174d3a);
+  border: 1px solid var(--sage, #dce8d8);
+  min-height: 44px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.breedList {
+  overflow: auto;
+  max-height: 210px;
+  overscroll-behavior: contain;
+}
+.breedList .check {
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.breedList .check:has(:checked) {
+  background: var(--sage-light, #edf3e9);
+}
+.breedList .check input[type="checkbox"] {
+  width: 20px;
+  min-height: 20px;
+  accent-color: var(--forest, #174d3a);
+}
+.audit {
+  display: grid;
+  gap: 6px;
+  font-size: 14px;
+  margin: 12px 0;
+}
+.audit select {
+  min-width: 0;
+  max-width: 100%;
+  font: inherit;
+  min-height: 44px;
+  border-radius: 8px;
+  padding: 8px;
+  background: #fff;
+  color: inherit;
 }
