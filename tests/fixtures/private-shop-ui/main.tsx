@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { AdminShopSharePreview } from "../../../components/admin-shop-share-preview";
 import { ShopSharePreview } from "../../../components/shop-share-preview";
 import { createRoot } from "react-dom/client";
 import "../../../app/premium-foundation.css";
@@ -172,6 +173,8 @@ createRoot(document.querySelector("#root")!).render(
     <ShopSharePreview />
   ) : location.pathname.startsWith("/obchod") ? (
     <PublicShopFixture />
+  ) : new URLSearchParams(location.search).has("share-refresh") ? (
+    <AdminShopSharePreview />
   ) : new URLSearchParams(location.search).has("shipping-editor") ? (
     <ShippingEditorFixture />
   ) : (

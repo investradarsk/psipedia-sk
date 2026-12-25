@@ -6,7 +6,7 @@ export type SharedShopProduct = {
   title: string;
   category: string;
   description: string;
-  priceCents: number;
+  priceCents: number | null;
   images: string[];
   variants: string[];
   photoPersonalization: boolean;
@@ -15,30 +15,33 @@ export function sharedShopProducts(products: ShopPreviewProduct[]): SharedShopPr
   return products.flatMap((p, index) => {
     const price = p.priceCents;
     const title = p.title.trim();
-    if (
-      !title ||
-      /^(copy of|kópia)/i.test(title) ||
-      price === null ||
-      !Number.isSafeInteger(price) ||
-      price <= 0 ||
-      price > 1000000
-    )
-      return [];
+    if (!title || /^(copy of|kópia)/i.test(title)) return [];
     function photo(value: unknown) {
       if (p.supplier === "Printful") return printfulPreviewPhoto(value);
       if (typeof value !== "string" || value.length > 2000) return null;
       try {
         const u = new URL(value);
-        return u.protocol === "https:" &&
-          u.hostname === "images.printify.com" &&
-          !u.username &&
-          !u.password &&
-          !u.port &&
-          !u.hash &&
-          /^[a-f0-9]{24}$/i.test(p.id) &&
-          u.pathname.startsWith("/mockup/" + p.id + "/")
-          ? u.href
-          : null;
+        if (
+          u.protocol !== "https:" ||
+          u.hostname !== "images.printify.com" ||
+          u.username ||
+          u.password ||
+          u.port ||
+          u.hash ||
+          !/^[a-f0-9]{24}$/i.test(p.id) ||
+          !u.pathname.startsWith("/mockup/" + p.id + "/")
+        )
+          return null;
+        // Older Admin thumbnails redirect to a different CDN; the shared route intentionally
+        // permits only the known supplier origin. Request the same camera directly instead.
+        const camera = u.searchParams.get("camera_label");
+        const size = u.searchParams.get("s");
+        const redirect = u.searchParams.has("use_cdn_redirect");
+        u.search = "";
+        if (camera && /^[a-z0-9_-]{1,60}$/i.test(camera))
+          u.searchParams.set("camera_label", camera);
+        if (!redirect && size && /^\d{1,4}$/.test(size)) u.searchParams.set("s", size);
+        return u.href;
       } catch {
         return null;
       }
@@ -50,7 +53,6 @@ export function sharedShopProducts(products: ShopPreviewProduct[]): SharedShopPr
           .filter((url): url is string => !!url),
       ),
     ].slice(0, 12);
-    if (!images.length) return [];
     return [
       {
         id: String(index),
@@ -60,7 +62,10 @@ export function sharedShopProducts(products: ShopPreviewProduct[]): SharedShopPr
           .replace(/<[^>]*>/g, " ")
           .trim()
           .slice(0, 5000),
-        priceCents: price,
+        priceCents:
+          price !== null && Number.isSafeInteger(price) && price > 0 && price <= 1000000
+            ? price
+            : null,
         images,
         variants: [
           ...new Set(

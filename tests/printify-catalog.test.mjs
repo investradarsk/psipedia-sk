@@ -476,3 +476,72 @@ test("lazy mockup endpoint is authenticated and cache internals never enter the 
  assert.match(cache,/caches.open\(CACHE_NAME\)/);assert.match(cache,/TTL_SECONDS = 300/);
  assert.doesNotMatch(cache,/PRINTIFY_API_TOKEN/);
 });
+
+test("shared or Admin cached catalogue reuses genuine mockups across 89- and 101-product production-shaped drafts without increasing provider budget",async()=>{
+ for(const size of [89,101]){
+  const rows=scalableRows(size);
+  const known=Object.fromEntries(rows.slice(12).map(row=>[row.id,[{src:"https://images.printify.com/mockup/"+row.id+"/12/123/front.jpg?camera_label=front",variantIds:[12],isDefault:true,position:"front"}]]));
+  let photoReads=0,listReads=0,snapshotReads=0,snapshotWrites=0,individualWrites=0;
+  const cache={get:async()=>null,set:async()=>{individualWrites++;},getCatalogue:async s=>{assert.equal(s,shop.id);snapshotReads++;return known;},setCatalogue:async (s,updates)=>{assert.equal(s,shop.id);snapshotWrites++;assert.equal(Object.keys(updates).length,12);}};
+  const live=await readPrintifyCatalogue({PRINTIFY_API_TOKEN:"secret"},async (url,init)=>{
+   assert.equal(init.method,"GET");
+   if(url.endsWith("/shops.json"))return json([shop]);
+   if(url.includes("products.json?")){
+    listReads++;return json(fixedListResponse(rows,Number(new URL(url).searchParams.get("page"))));
+   }
+   photoReads++;
+   const id=url.match(/products\/([a-f0-9]{24})\//)[1];
+   assert.ok(rows.slice(0,12).some(row=>row.id===id));
+   return json([{src:"https://images.printify.com/mockup/"+id+"/12/123/front.jpg",variant_ids:[12],selected:true,type:"GENERATED"}]);
+  },{mockupCache:cache});
+  assert.equal(live.status,"connected");assert.equal(live.products.length,size);
+  assert.equal(listReads,Math.ceil(size/50));assert.equal(photoReads,12);
+  assert.equal(snapshotReads,1);assert.equal(snapshotWrites,1);assert.equal(individualWrites,0);
+  const preview=buildSupplierShopPreview(live);
+  assert.equal(preview.filter(p=>p.image).length,size);
+ }
+});
+
+test("deliberate Admin refresh primes all 89/101 drafts in six-product batches; guest reads zero mockup endpoints",async()=>{
+ for(const size of [89,101]){
+  const rows=scalableRows(size);
+  const stored={};
+  let photoReads=0,listReads=0,snapshotWrites=0;
+  const cache={get:async()=>null,set:async()=>{throw Error("unexpected per-product cache write")},getCatalogue:async()=>stored,setCatalogue:async(_shop,updates)=>{snapshotWrites++;Object.assign(stored,updates);}};
+  const fetcher=async(url,init)=>{
+   assert.equal(init.method,"GET");
+   if(url.endsWith("/shops.json"))return json([shop]);
+   if(url.includes("products.json?")){
+    listReads++;return json(fixedListResponse(rows,Number(new URL(url).searchParams.get("page"))));
+   }
+   photoReads++;
+   const id=url.match(/products\/([a-f0-9]{24})\//)[1];
+   return json([{src:"https://images.printify.com/mockup/"+id+"/12/123/front.jpg",variant_ids:[12],selected:true,type:"GENERATED"}]);
+  };
+  for(let offset=0;offset<size;offset+=6){
+   const before=photoReads;
+   const admin=await readPrintifyCatalogue({PRINTIFY_API_TOKEN:"secret"},fetcher,{mockupCache:cache,refreshRange:{offset,include:()=>true}});
+   assert.equal(admin.status,"connected");assert.equal(admin.refreshError,undefined);
+   assert.ok(photoReads-before<=12);
+  }
+  assert.equal(photoReads,size);assert.equal(Object.keys(stored).length,size);
+  assert.equal(snapshotWrites,Math.ceil(size/6));
+  const before=photoReads;
+  const guest=await readPrintifyCatalogue({PRINTIFY_API_TOKEN:"secret"},fetcher,{mockupCache:cache,enrichMockups:false});
+  assert.equal(guest.status,"connected");assert.equal(photoReads,before);
+  assert.equal(listReads,(Math.ceil(size/6)+1)*Math.ceil(size/50));
+  assert.equal(buildSupplierShopPreview(guest).filter(p=>p.image).length,size);
+ }
+});
+
+test("Admin refresh stops optional reads on upstream throttling instead of running later batches",async()=>{
+ const rows=scalableRows(89);
+ let photo=0;
+ const result=await readPrintifyCatalogue({PRINTIFY_API_TOKEN:"secret"},async url=>{
+   if(url.endsWith("/shops.json"))return json([shop]);
+   if(url.includes("products.json?"))return json(fixedListResponse(rows,Number(new URL(url).searchParams.get("page"))));
+   photo++;return json({},429);
+ },{refreshRange:{offset:0,include:()=>true}});
+ assert.equal(result.status,"connected");assert.equal(result.refreshError,true);
+ assert.equal(photo,6);
+});

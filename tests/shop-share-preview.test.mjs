@@ -9,6 +9,7 @@ import {
   readShopPreviewAccess,
 } from "../lib/shop-share-preview-store.ts";
 import { sharedShopProducts, readShopShareBody } from "../lib/shop-share-preview.ts";
+import { durableShopPreviewMockups } from "../lib/shop-preview-mockup-snapshot.ts";
 import { hashOpaqueToken } from "../lib/resource-access.ts";
 import { initialShopCatalog, applyShopCatalog } from "../lib/shop-catalog-settings.ts";
 
@@ -102,17 +103,20 @@ test("projection only exposes customer fields, configured prices and real mockup
     { ...product, image: null },
     { ...product, priceCents: null },
   ]);
+  const expected = {
+    id: "0",
+    title: "Tričko",
+    category: "Tričká",
+    description: "Popis",
+    priceCents: 1990,
+    images: [image],
+    variants: ["M"],
+    photoPersonalization: false,
+  };
   assert.deepEqual(result, [
-    {
-      id: "0",
-      title: "Tričko",
-      category: "Tričká",
-      description: "Popis",
-      priceCents: 1990,
-      images: [image],
-      variants: ["M"],
-      photoPersonalization: false,
-    },
+    expected,
+    { ...expected, id: "2", images: [] },
+    { ...expected, id: "3", priceCents: null },
   ]);
   const settings = initialShopCatalog();
   settings.edits = [
@@ -197,7 +201,7 @@ test("101 real supplier previews use bounded galleries and exclude wrong product
   assert.equal(result.length, 101);
   assert.ok(result.every((p) => p.images.length === 12));
   assert.deepEqual(
-    sharedShopProducts([{ ...products[0], image: products[1].image, gallery: [] }]),
+    sharedShopProducts([{ ...products[0], image: products[1].image, gallery: [] }])[0].images,
     [],
   );
   const pf = {
@@ -210,7 +214,7 @@ test("101 real supplier previews use bounded galleries and exclude wrong product
   assert.deepEqual(
     sharedShopProducts([
       { ...pf, image: "https://files.cdn.printful.com/files/private-print.png" },
-    ]),
+    ])[0].images,
     [],
   );
 });
@@ -223,4 +227,144 @@ test("shared path and API stay outside Worker Admin auth and external tracking",
   assert.match(read("lib/site-analytics-public.ts"), /"autorizacia"/);
   assert.match(read("components/shop-share-preview.tsx"), /credentials: "omit"/);
   assert.match(read("components/shop-share-preview.tsx"), /referrerPolicy: "no-referrer"/);
+});
+
+test("legacy Printify thumbnails are made same-origin CDN images without redirect or timestamp", () => {
+  const id = "6b2bd8c499c9a8facf0b6441";
+  const base =
+    "https://images.printify.com/mockup/" +
+    id +
+    "/12100/102005/jazvecik-male-nohy-velka-osobnost-personalizovane-tricko.jpg";
+  const p = {
+    id,
+    supplier: "Printify",
+    title: "Jazvečík",
+    category: "Tričká",
+    description: "Popis",
+    priceCents: 1900,
+    image: base + "?camera_label=front-2&s=320&use_cdn_redirect=true&t=1798039354751",
+    gallery: [{ url: base + "?camera_label=front-2", variantIds: [] }],
+    variants: [],
+    live: true,
+  };
+  assert.deepEqual(sharedShopProducts([p])[0].images, [base + "?camera_label=front-2"]);
+  assert.deepEqual(
+    sharedShopProducts([
+      { ...p, image: base + "?camera_label=front-2&token=secret", gallery: [] },
+    ])[0].images,
+    [base + "?camera_label=front-2"],
+  );
+});
+test("89 and 101 realistic draft products remain visible without inventing selling prices or photos", () => {
+  for (const count of [89, 101]) {
+    const products = Array.from({ length: count }, (_, i) => {
+      const id = (i + 1).toString(16).padStart(24, "0");
+      return {
+        id,
+        supplier: "Printify",
+        title: "Tričko " + i,
+        description: "Popis",
+        category: "Tričká",
+        priceCents: i < 17 ? 1990 : null,
+        image: i < 12 ? "https://images.printify.com/mockup/" + id + "/12/123/front.jpg" : null,
+        gallery: undefined,
+        variants: [{ id: "private-sku", label: "M", available: true, costCents: 1234 }],
+        live: true,
+        privateCost: 700,
+      };
+    });
+    const copy = { ...products[0], id: "f".repeat(24), title: "Copy of draft" };
+    const hidden = { ...products[0], id: "e".repeat(24), title: "Hidden" };
+    const settings = initialShopCatalog();
+    settings.edits = [
+      {
+        key: "Printify:" + hidden.id,
+        title: "Hidden",
+        description: "Private",
+        categoryId: "tricka",
+        priceCents: 1990,
+        variantIds: null,
+        sizeGuide: "secret",
+        hidden: true,
+      },
+    ];
+    const visible = sharedShopProducts(applyShopCatalog(settings, [...products, copy, hidden]));
+    assert.equal(visible.length, count);
+    assert.equal(visible.filter((p) => p.priceCents !== null).length, 17);
+    assert.equal(visible.filter((p) => p.images.length > 0).length, 12);
+    assert.equal(visible.filter((p) => p.priceCents === null).length, count - 17);
+    assert.equal(visible.filter((p) => p.images.length === 0).length, count - 12);
+    assert.ok(
+      visible.every(
+        (p) =>
+          Object.keys(p).sort().join(",") ===
+          "category,description,id,images,photoPersonalization,priceCents,title,variants",
+      ),
+    );
+    assert.doesNotMatch(
+      JSON.stringify(visible),
+      /private-sku|costCents|privateCost|"supplier"|"secret"|Copy of|Hidden/,
+    );
+  }
+  const route = readFileSync("app/api/shop-share-preview/route.ts", "utf8");
+  assert.match(route, /readSupplierShopCatalogue\(\{ sharedPreview: true \}\)/);
+});
+
+test("durable snapshot is private, expires, scopes by merchant and guest never writes", async () => {
+  let now = Date.now(),
+    etag = 0;
+  const objects = new Map();
+  const bucket = {
+    async get(key) {
+      assert.match(key, /^quarantine\/shop-preview-mockups\/\d+\.json$/);
+      const entry = objects.get(key);
+      return entry
+        ? { size: entry.body.length, etag: entry.etag, text: async () => entry.body }
+        : null;
+    },
+    async put(key, body, options) {
+      const existing = objects.get(key);
+      const condition = options.onlyIf;
+      if (existing ? condition.etagMatches !== existing.etag : condition.etagDoesNotMatch !== "*")
+        return null;
+      objects.set(key, { body, etag: String(++etag) });
+      return { etag: String(etag) };
+    },
+  };
+  const id = "a".repeat(24),
+    other = "b".repeat(24);
+  const photo = (id) => ({
+    src: "https://images.printify.com/mockup/" + id + "/12/123/front.jpg",
+    variantIds: [12],
+    isDefault: true,
+    position: "front",
+  });
+  const local = {
+    get: async () => null,
+    set: async () => {
+      throw Error("unexpected local write");
+    },
+  };
+  const admin = durableShopPreviewMockups(bucket, local, true, () => now);
+  await admin.setCatalogue(8, { [id]: [photo(id), photo(other)], [other]: [photo(other)] });
+  const guest = durableShopPreviewMockups(bucket, local, false, () => now);
+  assert.deepEqual(await guest.getCatalogue(8), { [id]: [photo(id)], [other]: [photo(other)] });
+  assert.deepEqual(await guest.getCatalogue(9), {});
+  assert.equal(guest.setCatalogue, undefined);
+  await guest.set(8, id, [photo(id)]);
+  assert.equal(etag, 1);
+  now += 7 * 24 * 60 * 60 * 1000;
+  assert.deepEqual(await guest.getCatalogue(8), {});
+  const publicMedia = readFileSync("app/media/[...key]/route.ts", "utf8");
+  assert.ok(
+    publicMedia.indexOf('segments[0] === "quarantine"') < publicMedia.indexOf("bucket.get(key"),
+  );
+  const route = readFileSync("app/api/admin/eshop/share-preview/mockups/route.ts", "utf8");
+  assert.match(route, /requireAdminMutation\(request,\s*\{\s*strictProvenance:\s*true\s*\}\)/);
+  assert.match(route, /readShopShareBody\(request\)/);
+  assert.doesNotMatch(route, /export async function GET/);
+  assert.match(
+    readFileSync("lib/private-supplier-products.ts", "utf8"),
+    /options.sharedPreview \? false : options.enrichMockups/,
+  );
 });

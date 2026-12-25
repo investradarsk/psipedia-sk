@@ -69,6 +69,9 @@ try {
     const page = await browser.newPage({ viewport: { width, height: 900 } });
     const token = "x".repeat(43);
     const calls = [];
+    await page.route("**/missing-mockup-*.jpg", (route) =>
+      route.fulfill({ status: 404, body: "not found" }),
+    );
     await page.route("**/api/**", async (route) => {
       const req = route.request();
       calls.push(req.url());
@@ -102,6 +105,36 @@ try {
               variants: ["330 ml"],
               photoPersonalization: true,
             },
+            {
+              id: "2",
+              title: "Produkt bez fotografie",
+              description: "",
+              category: "Doplnky",
+              priceCents: null,
+              images: [],
+              variants: [],
+              photoPersonalization: false,
+            },
+            {
+              id: "3",
+              title: "Náhradná fotografia",
+              description: "",
+              category: "Doplnky",
+              priceCents: 1490,
+              images: ["/missing-mockup-1.jpg", "/tests/fixtures/private-shop-ui/green.svg"],
+              variants: [],
+              photoPersonalization: false,
+            },
+            {
+              id: "4",
+              title: "Nedostupná fotografia",
+              description: "",
+              category: "Doplnky",
+              priceCents: 1490,
+              images: ["/missing-mockup-2.jpg"],
+              variants: [],
+              photoPersonalization: false,
+            },
           ],
         },
       });
@@ -121,6 +154,23 @@ try {
       );
       assert.equal(await page.getByRole("button", { name: /košík|objednať|platba/i }).count(), 0);
       assert.equal(await page.getByRole("region", { name: "Správa e-shopu" }).count(), 0);
+      const pending = page
+        .locator("article")
+        .filter({ has: page.getByRole("heading", { name: "Produkt bez fotografie" }) });
+      assert.equal(await pending.getByText("Cenu pripravujeme").count(), 1);
+      assert.equal(await pending.getByText("Fotografia sa pripravuje").count(), 1);
+      const alternate = page
+        .locator("article")
+        .filter({ has: page.getByRole("heading", { name: "Náhradná fotografia" }) });
+      await alternate.scrollIntoViewIfNeeded();
+      await alternate.locator('img[src*="green.svg"]').waitFor();
+      const unavailable = page
+        .locator("article")
+        .filter({ has: page.getByRole("heading", { name: "Nedostupná fotografia" }) });
+      await unavailable.scrollIntoViewIfNeeded();
+      await unavailable.getByText("Fotografia sa pripravuje").waitFor();
+      assert.equal(await unavailable.locator("img").count(), 0);
+      await page.evaluate(() => window.scrollTo(0, 0));
       await page.screenshot({
         path: resolve(evidence, "shared-preview-" + width + ".png"),
         fullPage: true,
@@ -144,6 +194,40 @@ try {
     } finally {
       await page.close();
     }
+  }
+  const refreshPage = await browser.newPage({ viewport: { width: 390, height: 900 } });
+  try {
+    const calls = [];
+    await refreshPage.route("**/api/**", async (route) => {
+      const req = route.request();
+      if (req.url().endsWith("/api/admin/eshop/share-preview") && req.method() === "GET") {
+        await route.fulfill({
+          json: { active: { expiresAt: new Date(Date.now() + 3600000).toISOString() } },
+        });
+      } else {
+        assert.ok(req.url().endsWith("/api/admin/eshop/share-preview/mockups"));
+        assert.equal(req.method(), "POST");
+        const { offset } = req.postDataJSON();
+        calls.push(offset);
+        await route.fulfill({
+          json:
+            offset === 0
+              ? { processed: 6, total: 9, photos: 6, nextOffset: 6 }
+              : { processed: 9, total: 9, photos: 9, nextOffset: null },
+        });
+      }
+    });
+    await refreshPage.goto(
+      "http://127.0.0.1:5197/tests/fixtures/private-shop-ui/index.html?share-refresh",
+    );
+    await refreshPage.getByRole("button", { name: "Doplniť fotografie náhľadu" }).click();
+    await refreshPage
+      .getByText("Skontrolovaných 9 z 9 produktov Printify. Fotografie: 9 z 9.")
+      .waitFor();
+    assert.deepEqual(calls, [0, 6]);
+    assert.equal(await refreshPage.getByText("Aktívny do:", { exact: false }).count(), 1);
+  } finally {
+    await refreshPage.close();
   }
   const invalidPage = await browser.newPage({ viewport: { width: 390, height: 900 } });
   try {
