@@ -21,8 +21,8 @@ export function ShopSharePreview() {
   useEffect(() => {
     const token = location.hash.slice(1);
     if (!/^[A-Za-z0-9_-]{43}$/.test(token)) {
-      setError(missing);
-      return;
+      const invalidTimer = setTimeout(() => setError(missing), 0);
+      return () => clearTimeout(invalidTimer);
     }
     let alive = true,
       timer: ReturnType<typeof setTimeout>;
