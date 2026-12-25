@@ -845,6 +845,17 @@ export function AdminRealShopPreview({
               >
                 Pomoc a otázky
               </RouteAction>
+              <RouteAction
+                className={real.shopMenuAccount}
+                href={hrefFor({ kind: "account" })}
+                aria-current={routeBase && route.kind === "account" ? "page" : undefined}
+                onClick={() => {
+                  setMenuOpen(false);
+                  openAccount();
+                }}
+              >
+                Môj účet
+              </RouteAction>
             </div>
           </nav>
         </header>

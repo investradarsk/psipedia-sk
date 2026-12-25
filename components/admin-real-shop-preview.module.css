@@ -1564,3 +1564,9 @@
 @media (max-width: 620px) {
   .quickNavButton { display: grid; }
 }
+
+/* Tablet widths use the public hamburger without a bottom quick bar. */
+.shopNavigationInner > .shopMenuAccount { display: none; }
+@media (min-width: 621px) and (max-width: 1199px) {
+  .shopNavigationInner > .shopMenuAccount { display: inline-flex; }
+}
