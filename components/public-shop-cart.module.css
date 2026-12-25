@@ -380,3 +380,40 @@
     color: var(--cream);
   }
 }
+
+/* Položky a súhrn košíka na mobile v schválenom dizajne. */
+@media (max-width: 640px) {
+  .item {
+    border-radius: 16px;
+    background: var(--paper);
+  }
+  .itemBody input,
+  .itemBody select {
+    min-height: 48px;
+    padding: 10px 12px;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: var(--cream);
+    color: var(--ink);
+    font-size: 16px;
+  }
+  .itemBody button {
+    min-height: 44px;
+  }
+  .priceOverview {
+    background: var(--sage-light);
+  }
+  .totals {
+    gap: 8px;
+  }
+  .totalLine {
+    font-family: var(--ps-font-heading, "Psipedia Newsreader", Georgia, serif);
+    font-size: 1.2rem;
+    color: var(--forest);
+  }
+  .primaryLink,
+  .secondaryLink {
+    min-height: 52px;
+    border-radius: 999px;
+  }
+}

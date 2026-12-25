@@ -424,3 +424,19 @@ test("product detail gallery, variants and personalization use the approved mobi
   );
   assert.match(cartCss, /\.personalizationPreview \{[^}]*Psipedia Newsreader/);
 });
+
+test("cart and checkout forms and summary use the approved mobile design", () => {
+  const checkoutCss = read("components/public-shop-checkout.module.css");
+  assert.match(
+    checkoutCss,
+    /@media \(max-width: 640px\) \{[\s\S]*\.fields input,[\s\S]*border-radius: 12px;[^}]*background: var\(--cream\);[^}]*font-size: 16px/,
+  );
+  assert.match(checkoutCss, /\.summaryCard \{\s*background: var\(--sage-light\)/);
+  assert.match(checkoutCss, /\.totalLine \{[^}]*Psipedia Newsreader[^}]*color: var\(--forest\)/);
+  const cartCss = read("components/public-shop-cart.module.css");
+  assert.match(
+    cartCss,
+    /@media \(max-width: 640px\) \{[\s\S]*\.itemBody input,[\s\S]*border-radius: 12px;[^}]*background: var\(--cream\);[^}]*font-size: 16px/,
+  );
+  assert.match(cartCss, /\.priceOverview \{\s*background: var\(--sage-light\)/);
+});
