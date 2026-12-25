@@ -16,6 +16,7 @@
 }
 
 .card h3 {
+  font-family: var(--ps-font-heading, "Psipedia Newsreader", Georgia, "Times New Roman", serif);
   margin-top: 0;
 }
 
@@ -52,6 +53,39 @@
 
 .table th {
   background: var(--sage-light, #edf3e9);
-  color: var(--forest, #174b38);
+  color: var(--forest, #174d3a);
   font-weight: 700;
+}
+
+@media (max-width: 640px) {
+  .panel {
+    padding: 16px;
+  }
+  .grid {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+  .card {
+    padding: 14px;
+  }
+  .tableWrap {
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+}
+
+@media (min-width: 961px) {
+  .tableWrap {
+    border: 1px solid var(--line, #dfe3d9);
+    border-radius: 16px;
+  }
+
+  .table th,
+  .table td {
+    padding: 10px 12px;
+  }
+
+  .table tbody tr:hover {
+    background: var(--sage-light, #edf3e9);
+  }
 }

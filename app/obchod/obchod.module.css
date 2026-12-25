@@ -111,7 +111,16 @@
   aspect-ratio: 1;
   object-fit: contain;
 }
+.heroActions a:hover {
+  background: var(--paper);
+}
+.heroActions a:focus-visible,
+.heroProduct:focus-visible {
+  outline: 3px solid var(--gold);
+  outline-offset: 2px;
+}
 .heroProduct span {
+  font-family: var(--ps-font-heading, "Psipedia Newsreader", Georgia, "Times New Roman", serif);
   font-weight: 650;
   font-size: 0.9rem;
   overflow-wrap: anywhere;
@@ -217,9 +226,24 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 12px;
   }
+  .cardBody {
+    padding: 10px 12px 12px;
+  }
+  .cardTitle {
+    font-size: 0.95rem;
+  }
+  .price {
+    font-size: 1.05rem;
+  }
+  .detailSummary {
+    padding: 16px;
+  }
+  .gallery {
+    gap: 8px;
+  }
   .stickyBar {
     position: sticky;
-    bottom: 12px;
+    bottom: calc(88px + env(safe-area-inset-bottom, 0px));
     z-index: 5;
     display: flex;
     align-items: center;
@@ -287,6 +311,7 @@
 }
 .detailTitle {
   margin: 12px 0 8px;
+  font-family: var(--ps-font-heading, "Psipedia Newsreader", Georgia, "Times New Roman", serif);
   font-size: clamp(1.7rem, 3.5vw, 2.4rem);
   line-height: 1.15;
   color: var(--ink);
@@ -297,6 +322,10 @@
   color: var(--muted);
 }
 .detailFavorite {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
   margin: 12px 0 0;
 }
 .gallery {
@@ -324,6 +353,7 @@
 }
 .sectionTitle {
   margin: 0 0 16px;
+  font-family: var(--ps-font-heading, "Psipedia Newsreader", Georgia, "Times New Roman", serif);
   font-size: 1.5rem;
   color: var(--forest);
 }
@@ -386,12 +416,69 @@
   display: inline-flex;
   align-items: center;
   min-height: 44px;
-  padding: 8px 14px;
+  padding: 8px 16px;
   border: 1px solid var(--border, var(--line));
-  border-radius: 8px;
+  border-radius: 999px;
   color: var(--forest);
+  background: var(--paper);
+  font-weight: 700;
+  text-decoration: none;
+}
+.categoryLinks a:hover {
   background: var(--sage-light);
-  font-weight: 600;
+}
+.categoryLinks a:focus-visible {
+  outline: 3px solid var(--forest);
+  outline-offset: 2px;
+}
+.categoryHeader {
+  margin: 8px 0 20px;
+  padding: clamp(20px, 3vw, 32px);
+  border-radius: 24px;
+  background: linear-gradient(135deg, var(--forest) 0%, var(--forest-dark) 100%);
+  color: var(--cream);
+  box-shadow: var(--shadow-lg, 0 24px 70px color-mix(in srgb, var(--ink) 16%, transparent));
+}
+.categoryEyebrow {
+  margin: 0;
+  color: var(--gold);
+  font-size: 0.82rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.categoryHeader h1 {
+  margin: 8px 0 10px;
+  font-family: var(--ps-font-heading, "Psipedia Newsreader", Georgia, "Times New Roman", serif);
+  font-size: clamp(1.9rem, 4vw, 2.8rem);
+  line-height: 1.12;
+}
+.categoryHeader p {
+  max-width: 42rem;
+  line-height: 1.6;
+}
+.categoryCount {
+  display: inline-flex;
+  align-items: center;
+  min-height: 36px;
+  margin: 12px 0 0;
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: var(--cream);
+  color: var(--forest);
+  font-weight: 800;
+}
+@media (max-width: 640px) {
+  .categoryHeader {
+    border-radius: 16px;
+    padding: 20px 16px;
+  }
+  .categoryLinks {
+    gap: 8px;
+  }
+  .categoryLinks a {
+    padding: 8px 12px;
+  }
 }
 .backLink {
   display: inline-flex;
@@ -413,6 +500,7 @@
   outline-offset: 2px;
 }
 .pageTitle {
+  font-family: var(--ps-font-heading, "Psipedia Newsreader", Georgia, "Times New Roman", serif);
   margin: 16px 0 12px;
   font-size: clamp(1.7rem, 4vw, 2.4rem);
   line-height: 1.15;
@@ -435,6 +523,7 @@
   box-shadow: var(--shadow-sm, 0 8px 28px color-mix(in srgb, var(--ink) 8%, transparent));
 }
 .infoCard h2 {
+  font-family: var(--ps-font-heading, "Psipedia Newsreader", Georgia, "Times New Roman", serif);
   margin: 0 0 10px;
   font-size: 1.25rem;
   color: var(--forest);
@@ -448,8 +537,198 @@
   margin-bottom: 0;
 }
 @media (max-width: 640px) {
+  .page {
+    padding: 16px 16px 32px;
+  }
+  .pageTitle {
+    margin: 12px 0 10px;
+    font-size: 1.7rem;
+  }
+  .backLink {
+    padding: 8px 12px;
+    font-size: 0.9rem;
+  }
+  .infoNote {
+    padding: 12px;
+    font-size: 0.92rem;
+  }
   .infoCard {
+    margin-block: 12px;
     padding: 16px;
+  }
+  .infoCard h2 {
+    font-size: 1.15rem;
+  }
+  .infoCard p {
+    line-height: 1.55;
+  }
+}
+
+/* Align the customer route with the Psipedia storefront brand while sales remain gated. */
+.hero {
+  position: relative;
+  isolation: isolate;
+  align-items: stretch;
+  min-height: 270px;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 0.9fr);
+  border: 0;
+  border-radius: 24px;
+  background: var(--forest-dark);
+  color: var(--paper);
+}
+.hero:has(.heroProduct) {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 0.9fr);
+}
+.heroCopy {
+  z-index: 1;
+}
+.hero h1 {
+  font: 500 clamp(39px, 4.2vw, 60px) / 0.98 var(--ps-font-heading, Georgia, serif);
+  color: var(--paper);
+  letter-spacing: -0.035em;
+}
+.hero h1 span {
+  color: var(--gold);
+}
+.heroEyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  border: 1px solid var(--gold);
+  border-radius: 999px;
+  padding: 5px 10px;
+  color: var(--paper);
+  font-size: 11px;
+}
+.heroEyebrow svg {
+  color: var(--gold);
+}
+.heroText,
+.heroNotice,
+.heroBadges {
+  color: var(--cream);
+}
+.heroActions a {
+  background: var(--coral);
+  color: var(--paper);
+  border-radius: 999px;
+}
+.editorialHeroPhoto {
+  border-radius: 50% 50% 46% 54% / 56% 50% 50% 44%;
+  background: var(--sage) url("/images/hero-labrador.webp") 79% 43% / cover no-repeat;
+  border-left: 2px solid var(--gold);
+  grid-column: 2;
+  grid-row: 1;
+  min-width: 0;
+}
+.heroProduct {
+  position: absolute;
+  bottom: 12px;
+  right: 12px;
+  z-index: 1;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  grid-template-columns: 52px minmax(0, 1fr);
+  gap: 8px;
+  padding: 6px;
+  max-width: min(230px, 44%);
+  text-align: left;
+}
+.heroProduct img {
+  width: 52px;
+}
+.heroProduct span {
+  font-size: 12px;
+}
+@media (max-width: 640px) {
+  .hero,
+  .hero:has(.heroProduct) {
+    grid-template-columns: minmax(0, 1.28fr) minmax(0, 0.72fr);
+    min-height: 260px;
+    border-radius: 24px;
+  }
+  .heroCopy {
+    padding: 18px 0 16px 13px;
+  }
+  .hero h1 {
+    font-size: clamp(29px, 9.5vw, 43px);
+  }
+  .heroEyebrow {
+    font-size: 8px;
+    padding: 4px;
+  }
+  .heroText {
+    font-size: 12px;
+  }
+  .heroNotice {
+    font-size: 11px;
+  }
+  .heroActions {
+    gap: 4px;
+  }
+  .heroActions a {
+    font-size: 11px;
+    padding: 7px 10px;
+  }
+  .editorialHeroPhoto {
+    border-radius: 50% 50% 46% 54% / 56% 50% 50% 44%;
+    background-position: 76% 44%;
+  }
+  .heroProduct {
+    position: relative;
+    grid-column: 1 / -1;
+    max-width: none;
+    right: auto;
+    bottom: auto;
+    margin: 0 12px 12px;
+  }
+}
+
+/* Detail produktu na mobile: galéria hore ako posúvateľný pás, súhrn pod ňou. */
+@media (max-width: 640px) {
+  .breadcrumbs {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    white-space: nowrap;
+  }
+  .detailLayout {
+    gap: 14px;
+  }
+  .gallery {
+    order: 1;
+    display: flex;
+    gap: 10px;
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+    scrollbar-width: none;
+    padding-bottom: 2px;
+  }
+  .gallery img {
+    flex: 0 0 88%;
+    scroll-snap-align: center;
+    border-radius: 16px;
+    background: var(--sage-light);
+  }
+  .gallery img:first-child {
+    flex-basis: 100%;
+  }
+  .detailSummary {
+    order: 2;
+    padding: 16px;
+    border-radius: 16px;
+    background: var(--paper);
+  }
+  .detailTitle {
+    font-size: 1.55rem;
+  }
+  .detailPrice {
+    font-size: 1.55rem;
+    color: var(--forest);
+  }
+  .detailFavorite {
+    margin-top: 10px;
   }
 }
 
@@ -586,5 +865,30 @@
     right: auto;
     bottom: auto;
     margin: 0 12px 12px;
+  }
+}
+
+/* Detail produktu na desktope: lepkavý súhrn vedľa galérie. */
+@media (min-width: 821px) {
+  .detailLayout {
+    gap: 40px;
+  }
+  .detailSummary {
+    position: sticky;
+    top: 24px;
+    padding: 28px;
+    border-radius: 24px;
+  }
+  .detailPrice {
+    font-size: 2.1rem;
+  }
+  .gallery img {
+    border-radius: 16px;
+  }
+  .gallery img:first-child {
+    border-radius: 24px;
+  }
+  .relatedSection {
+    margin-top: 48px;
   }
 }

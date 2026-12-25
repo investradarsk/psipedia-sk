@@ -16,6 +16,7 @@
 }
 
 .card h3 {
+  font-family: var(--ps-font-heading, "Psipedia Newsreader", Georgia, "Times New Roman", serif);
   margin-top: 0;
 }
 
@@ -34,4 +35,20 @@
   border-radius: 8px;
   padding: 12px;
   margin: 0;
+}
+
+@media (max-width: 640px) {
+  .panel {
+    padding: 16px;
+  }
+  .grid {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+  .card {
+    padding: 14px;
+  }
+  .body {
+    overflow-x: auto;
+  }
 }

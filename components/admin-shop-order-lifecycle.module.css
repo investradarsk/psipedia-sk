@@ -1,0 +1,61 @@
+.panel {
+  padding: 16px;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  gap: 16px;
+}
+
+.card {
+  border: 1px solid var(--sage, #dce8d8);
+  border-radius: 12px;
+  padding: 16px;
+  background: #fff;
+}
+
+.card h3 {
+  font-family: var(--ps-font-heading, "Psipedia Newsreader", Georgia, "Times New Roman", serif);
+  margin-top: 0;
+}
+
+.list {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.note {
+  color: var(--muted, #52665d);
+  font-size: 14px;
+}
+
+.link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--forest, #17352b);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.link:focus-visible {
+  outline: 3px solid var(--forest, #17352b);
+  outline-offset: 2px;
+  border-radius: 8px;
+}
+
+@media (max-width: 640px) {
+  .panel {
+    padding: 16px;
+  }
+  .grid {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+  .card {
+    padding: 14px;
+  }
+}

@@ -11,6 +11,7 @@
   line-height: 1.28;
 }
 .checkout h3 {
+  font-family: var(--ps-font-heading, "Psipedia Newsreader", Georgia, "Times New Roman", serif);
   font-size: 22px;
 }
 .review h4 {
@@ -36,7 +37,7 @@
   padding: 0 6px;
   font-size: 15px;
   font-weight: 700;
-  color: var(--forest, #174b38);
+  color: var(--forest, #174d3a);
 }
 .fields {
   display: grid;
@@ -73,8 +74,8 @@
   font-size: 16px;
 }
 .checkout [aria-invalid="true"] {
-  border-color: var(--coral-dark, #b94732);
-  outline-color: var(--coral-dark, #b94732);
+  border-color: var(--coral-dark, #b44939);
+  outline-color: var(--coral-dark, #b44939);
 }
 .check {
   display: flex;
@@ -88,14 +89,14 @@
   margin: 3px 0 0;
   width: 18px;
   height: 18px;
-  accent-color: var(--forest, #174b38);
+  accent-color: var(--forest, #174d3a);
 }
 .check + .fields {
   margin-top: 7px;
 }
 .error {
   margin: 0;
-  color: var(--coral-dark, #b94732);
+  color: var(--coral-dark, #b44939);
   font-size: 12px;
   line-height: 1.45;
   overflow-wrap: anywhere;
@@ -133,7 +134,7 @@
 }
 .example,
 .secondary {
-  color: var(--forest, #174b38);
+  color: var(--forest, #174d3a);
   background: var(--sage-light, #edf3e9);
 }
 .example {
@@ -141,18 +142,18 @@
 }
 .primary {
   color: #fff;
-  background: var(--forest, #174b38);
+  background: var(--forest, #174d3a);
 }
 .checkout input:focus-visible,
 .checkout select:focus-visible,
 .checkout button:focus-visible,
 .review button:focus-visible {
-  outline: 3px solid var(--coral-dark, #b94732);
+  outline: 3px solid var(--coral-dark, #b44939);
   outline-offset: 2px;
 }
 .review {
   padding: 13px;
-  background: var(--cream, #f8f4eb);
+  background: var(--cream, #f7f2e9);
   border: 1px solid var(--line, #dfe3d9);
   border-radius: 8px;
 }
@@ -225,11 +226,11 @@
   min-height: 18px;
   height: 18px;
   padding: 0;
-  accent-color: var(--forest, #174b38);
+  accent-color: var(--forest, #174d3a);
 }
 .shippingOption:has(input:checked) {
   background: var(--sage-light, #edf3e9);
-  border-color: var(--forest, #174b38);
+  border-color: var(--forest, #174d3a);
 }
 .shippingOption span {
   min-width: 0;
@@ -244,7 +245,7 @@
 }
 .shippingOption strong {
   font-size: 14px;
-  color: var(--forest, #174b38);
+  color: var(--forest, #174d3a);
   white-space: nowrap;
 }
 .shippingTotals {
@@ -259,7 +260,7 @@
 .shippingTotals dd {
   margin: 0;
   text-align: end;
-  color: var(--forest, #174b38);
+  color: var(--forest, #174d3a);
   font-weight: 700;
   overflow-wrap: anywhere;
 }

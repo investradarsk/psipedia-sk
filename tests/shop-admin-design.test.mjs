@@ -22,7 +22,7 @@ test("admin shop uses Psipedia design tokens, not near-brand colours", () => {
   for (const [file, css] of adminShopCss()) {
     assert.doesNotMatch(
       css,
-      /#174d3a|#526459|#edf2eb|#23352b|#24342a|#23372b|#fffdf9|#b44939|#f7f5ef|#d8e2d2|#4b5563/i,
+      /#174b38|#0f392a|#f8f4eb|#fffdf8|#b94732|#526459|#edf2eb|#23352b|#24342a|#23372b|#f7f5ef|#d8e2d2|#4b5563/i,
       `${file} still has an off-brand colour`,
     );
     assert.match(css, /var\(--(forest|muted|line|sage|paper|ink)/, `${file} uses no brand token`);
@@ -32,7 +32,7 @@ test("admin shop uses Psipedia design tokens, not near-brand colours", () => {
 test("admin shop panels are unified cards with mobile spacing", () => {
   const css = read("app/admin/eshop/eshop-admin.module.css");
   assert.match(css, /\.details,[\s\S]*?border-radius: 16px/);
-  assert.match(css, /background: var\(--paper, #fffdf8\)/);
+  assert.match(css, /background: var\(--paper, #fffdf9\)/);
   assert.match(css, /box-shadow: var\(--shadow-sm/);
   assert.match(css, /@media \(max-width: 640px\)/);
   assert.match(css, /\.summary \{[\s\S]*?min-height: 44px/);
@@ -47,7 +47,7 @@ test("admin shop tables share a branded header and unified radii", () => {
   ]) {
     const css = read(file);
     assert.match(css, /th \{[^}]*background: var\(--sage-light, #edf3e9\)/, file);
-    assert.match(css, /th \{[^}]*color: var\(--forest, #174b38\)/, file);
+    assert.match(css, /th \{[^}]*color: var\(--forest, #174d3a\)/, file);
   }
   for (const [file, css] of adminShopCss()) {
     assert.doesNotMatch(css, /border-radius: ?(6|7|9|10)px/, `${file} has a mixed radius`);
@@ -68,13 +68,8 @@ test("all shop css uses only the brand palette and unified radii", () => {
   const palette = new Set([
     "#17352b",
     "#29483e",
-    "#174b38",
-    "#0f392a",
     "#dce8d8",
     "#edf3e9",
-    "#f8f4eb",
-    "#fffdf8",
-    "#b94732",
     "#52665d",
     "#dfe3d9",
     "#fff",
@@ -126,6 +121,70 @@ test("admin storefront preview mirrors the public Psipedia colours and fonts", (
   assert.match(preview, /--coral: #b44939;/);
   assert.match(preview, /\.hero h1 \{[\s\S]*?var\(--ps-font-heading, "Psipedia Newsreader"/);
   const realPreview = read("components/admin-real-shop-preview.module.css");
-  assert.doesNotMatch(realPreview, /#174b38|#0f392a|#f8f4eb|#fffdf8|#b94732/i);
+  assert.doesNotMatch(realPreview, /#174d3a|#0f392a|#f8f4eb|#fffdf9|#b94732/i);
   assert.match(realPreview, /\.productPage h1\.productPageTitle \{[\s\S]*?Psipedia Newsreader/);
+});
+
+test("admin shop panel headings use the Psipedia heading font", () => {
+  const heading = /font-family: var\(--ps-font-heading, "Psipedia Newsreader"/;
+  for (const [file, css] of adminShopCss()) {
+    for (const [, selector] of css.matchAll(/^\.[\w-]+ h[23] \{/gm)) {
+      assert.match(css, heading, `${file} heading ${selector} lacks Newsreader`);
+    }
+  }
+  const shell = read("app/admin/eshop/eshop-admin.module.css");
+  assert.match(shell, /\.nav h2 \{\n\s+font-family: var\(--ps-font-heading/);
+  assert.match(shell, /\.summary \{\n\s+font-family: var\(--ps-font-heading/);
+  assert.match(
+    read("components/admin-shop-launch-readiness.module.css"),
+    /\.headline \{\n\s+font-family: var\(--ps-font-heading/,
+  );
+});
+
+test("every admin shop panel has a mobile layout in the approved design", () => {
+  for (const [file, css] of adminShopCss()) {
+    assert.match(css, /@media \(max-width: \d+px\)/, `${file} has no mobile layout`);
+  }
+  for (const file of [
+    "components/admin-shop-analytics.module.css",
+    "components/admin-shop-email-templates.module.css",
+    "components/admin-shop-first-products.module.css",
+    "components/admin-shop-launch-notice.module.css",
+    "components/admin-shop-reviews.module.css",
+    "components/admin-shop-vouchers.module.css",
+  ]) {
+    assert.match(
+      read(file),
+      /@media \(max-width: 640px\) \{[\s\S]*\.grid \{\s*grid-template-columns: 1fr;/,
+      `${file} grid does not collapse on mobile`,
+    );
+  }
+  for (const file of [
+    "components/admin-shop-analytics.module.css",
+    "components/admin-shop-margins.module.css",
+    "components/admin-shop-print-readiness.module.css",
+  ]) {
+    assert.match(
+      read(file),
+      /@media \(max-width: 640px\) \{[\s\S]*\.tableWrap \{\s*overflow-x: auto;/,
+      `${file} table does not scroll on mobile`,
+    );
+  }
+});
+
+test("admin shop panels and tables are polished on desktop", () => {
+  const shell = read("app/admin/eshop/eshop-admin.module.css");
+  assert.match(shell, /@media \(min-width: 961px\) \{[\s\S]*border-radius: 24px/);
+  assert.match(shell, /\.summary:hover \{\s*background: var\(--sage, #dce8d8\)/);
+  for (const file of [
+    "components/admin-shop-analytics.module.css",
+    "components/admin-shop-margins.module.css",
+    "components/admin-shop-print-readiness.module.css",
+    "components/admin-shop-shipping.module.css",
+  ]) {
+    const css = read(file);
+    assert.match(css, /@media \(min-width: 961px\)/, file);
+    assert.match(css, /tbody tr:hover \{\s*background: var\(--sage-light, #edf3e9\)/, file);
+    assert.match(css, /padding: 10px 12px/, file);
+  }
 });

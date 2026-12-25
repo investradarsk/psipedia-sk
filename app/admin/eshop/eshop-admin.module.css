@@ -8,10 +8,11 @@
   border-radius: 16px;
   background: var(--sage-light, #edf3e9);
   box-shadow: var(--shadow-sm, 0 8px 28px rgba(23, 53, 43, 0.08));
-  color: var(--forest, #174b38);
+  color: var(--forest, #174d3a);
 }
 
 .nav h2 {
+  font-family: var(--ps-font-heading, "Psipedia Newsreader", Georgia, "Times New Roman", serif);
   margin: 0 0 4px;
   font-size: 20px;
 }
@@ -50,19 +51,19 @@
   min-height: 44px;
   padding: 6px 10px;
   border-radius: 8px;
-  color: var(--forest, #174b38);
+  color: var(--forest, #174d3a);
   font-weight: 600;
   text-decoration: none;
 }
 
 .navGroup a:hover {
-  background: var(--paper, #fffdf8);
+  background: var(--paper, #fffdf9);
   text-decoration: underline;
 }
 
 .navGroup a:focus-visible,
 .summary:focus-visible {
-  outline: 3px solid var(--forest, #174b38);
+  outline: 3px solid var(--forest, #174d3a);
   outline-offset: 2px;
 }
 
@@ -75,25 +76,26 @@
   box-sizing: border-box;
   border: 1px solid var(--line, #dfe3d9);
   border-radius: 16px;
-  background: var(--paper, #fffdf8);
+  background: var(--paper, #fffdf9);
   box-shadow: var(--shadow-sm, 0 8px 28px rgba(23, 53, 43, 0.08));
   overflow: hidden;
 }
 
 .summary {
+  font-family: var(--ps-font-heading, "Psipedia Newsreader", Georgia, "Times New Roman", serif);
   padding: 16px 20px;
   font-size: 17px;
   min-height: 44px;
   cursor: pointer;
   background: var(--sage-light, #edf3e9);
-  color: var(--forest, #174b38);
+  color: var(--forest, #174d3a);
   font-weight: 700;
 }
 
 .status {
   padding: 16px;
   background: var(--sage-light, #edf3e9);
-  color: var(--forest, #174b38);
+  color: var(--forest, #174d3a);
 }
 
 @media (max-width: 640px) {
@@ -110,5 +112,34 @@
 
   .summary {
     padding: 14px 16px;
+  }
+}
+
+@media (min-width: 961px) {
+  .nav,
+  .details,
+  .status {
+    border-radius: 24px;
+  }
+
+  .nav {
+    padding: 24px;
+  }
+
+  .nav h2 {
+    font-size: 24px;
+  }
+
+  .summary {
+    padding: 20px 24px;
+    font-size: 19px;
+  }
+
+  .summary:hover {
+    background: var(--sage, #dce8d8);
+  }
+
+  .status {
+    padding: 20px 24px;
   }
 }

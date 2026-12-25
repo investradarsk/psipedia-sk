@@ -4,10 +4,11 @@
   border-radius: 12px;
   padding: clamp(12px, 2vw, 24px);
   margin: 16px 0;
-  color: var(--forest-dark, #0f392a);
+  color: var(--forest-dark, #102f26);
   min-width: 0;
 }
 .panel h2 {
+  font-family: var(--ps-font-heading, "Psipedia Newsreader", Georgia, "Times New Roman", serif);
   margin: 0 0 8px;
   font-size: 1.2rem;
 }
@@ -51,7 +52,7 @@
   background: #fff;
   border-radius: 8px;
   padding: 10px;
-  color: var(--forest-dark, #0f392a);
+  color: var(--forest-dark, #102f26);
   font: inherit;
   min-height: 44px;
 }
@@ -65,7 +66,7 @@
   width: 20px;
   height: 20px;
   flex-shrink: 0;
-  accent-color: var(--forest, #174b38);
+  accent-color: var(--forest, #174d3a);
 }
 .actions {
   display: flex;
@@ -78,19 +79,19 @@
   padding: 10px 14px;
   min-height: 44px;
   border-radius: 8px;
-  border: 1px solid var(--forest, #174b38);
+  border: 1px solid var(--forest, #174d3a);
   font: inherit;
   font-weight: 700;
   cursor: pointer;
   white-space: normal;
 }
 .primary {
-  background: var(--forest, #174b38);
+  background: var(--forest, #174d3a);
   color: #fff;
 }
 .secondary {
   background: #fff;
-  color: var(--forest, #174b38);
+  color: var(--forest, #174d3a);
 }
 .primary:disabled,
 .secondary:disabled {

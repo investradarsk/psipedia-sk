@@ -10,6 +10,7 @@ import {
   PublicShopViewTracker,
 } from "@/components/public-shop-recently-viewed";
 import { PublicShopReviews } from "@/components/public-shop-reviews";
+import { PublicShopShare } from "@/components/public-shop-share";
 import { ProductRelatedContent } from "@/components/public-shop-content-block";
 import { PublicShopSizeGuide } from "@/components/public-shop-size-guide";
 import { PublicShopTrust } from "@/components/public-shop-trust";
@@ -98,7 +99,12 @@ export default async function PublicShopProductPage({
             <AddToPublicCart product={product} />
           </div>
           <p className={styles.detailFavorite}>
-            <PublicFavoriteButton slug={product.slug} title={product.title} />
+            <PublicFavoriteButton slug={product.slug} title={product.title} />{" "}
+            <PublicShopShare
+              slug={product.slug}
+              title={product.title}
+              category={product.category}
+            />
           </p>
         </div>
         <div className={styles.gallery} aria-label={`Fotografie produktu ${product.title}`}>

@@ -302,7 +302,16 @@
   }
 
   .actions {
+    position: sticky;
+    bottom: calc(88px + env(safe-area-inset-bottom, 0px));
+    z-index: 5;
     display: grid;
+    gap: 8px;
+    padding: 10px;
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    background: var(--paper);
+    box-shadow: var(--shadow-lg, 0 24px 70px color-mix(in srgb, var(--ink) 16%, transparent));
   }
 
   .primaryLink,
@@ -321,5 +330,139 @@
   .addBox button,
   .itemBody button {
     transition: none;
+  }
+}
+
+/* Varianty a personalizácia na mobile v schválenom dizajne. */
+@media (max-width: 640px) {
+  .addBox {
+    gap: 14px;
+  }
+  .variantPills {
+    gap: 8px;
+  }
+  .variantPill {
+    flex: 1 1 calc(50% - 4px);
+  }
+  .variantPill span {
+    width: 100%;
+    min-height: 48px;
+    justify-content: center;
+    border-radius: 999px;
+    background: var(--paper);
+  }
+  .variantPill input:checked + span {
+    background: var(--forest);
+    color: var(--cream);
+  }
+  .addBox label {
+    gap: 6px;
+  }
+  .addBox input {
+    min-height: 48px;
+    padding: 10px 12px;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: var(--cream);
+    color: var(--ink);
+    font-size: 16px;
+  }
+  .personalizationPreview {
+    background: var(--sage-light);
+    color: var(--forest);
+    font-family: var(--ps-font-heading, "Psipedia Newsreader", Georgia, serif);
+    font-size: 1.05rem;
+  }
+  .addBox button {
+    min-height: 52px;
+    border-radius: 999px;
+    background: var(--forest);
+    color: var(--cream);
+  }
+}
+
+/* Položky a súhrn košíka na mobile v schválenom dizajne. */
+@media (max-width: 640px) {
+  .item {
+    border-radius: 16px;
+    background: var(--paper);
+  }
+  .itemBody input,
+  .itemBody select {
+    min-height: 48px;
+    padding: 10px 12px;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: var(--cream);
+    color: var(--ink);
+    font-size: 16px;
+  }
+  .itemBody button {
+    min-height: 44px;
+  }
+  .priceOverview {
+    background: var(--sage-light);
+  }
+  .totals {
+    gap: 8px;
+  }
+  .totalLine {
+    font-family: var(--ps-font-heading, "Psipedia Newsreader", Georgia, serif);
+    font-size: 1.2rem;
+    color: var(--forest);
+  }
+  .primaryLink,
+  .secondaryLink {
+    min-height: 52px;
+    border-radius: 999px;
+  }
+}
+
+/* Košík na desktope v schválenom dizajne: položky vľavo, lepkavý súhrn vpravo. */
+@media (min-width: 961px) {
+  .cart {
+    grid-template-columns: minmax(0, 1fr) 22rem;
+    grid-template-areas:
+      "items overview"
+      "items actions";
+    align-items: start;
+    max-width: 72rem;
+    gap: 1.5rem;
+  }
+  .items {
+    grid-area: items;
+  }
+  .item {
+    padding: 1.25rem;
+    border-radius: 24px;
+  }
+  .item img {
+    width: 7.5rem;
+    height: 7.5rem;
+    border-radius: 16px;
+  }
+  .itemBody > a {
+    font-family: var(--ps-font-heading, "Psipedia Newsreader", Georgia, serif);
+    font-size: 1.25rem;
+  }
+  .priceOverview {
+    grid-area: overview;
+    position: sticky;
+    top: 1.5rem;
+    padding: 1.5rem;
+    border-radius: 24px;
+  }
+  .priceOverview h2 {
+    font-family: var(--ps-font-heading, "Psipedia Newsreader", Georgia, serif);
+  }
+  .actions {
+    grid-area: actions;
+    display: grid;
+  }
+  .primaryLink,
+  .secondaryLink {
+    width: 100%;
+    min-height: 52px;
+    border-radius: 999px;
   }
 }

@@ -11,6 +11,7 @@ import { AdminShopAnalytics } from "@/components/admin-shop-analytics";
 import { AdminShopReviews } from "@/components/admin-shop-reviews";
 import { AdminShopVouchers } from "@/components/admin-shop-vouchers";
 import { AdminShopComplaints } from "@/components/admin-shop-complaints";
+import { AdminShopOrderLifecycle } from "@/components/admin-shop-order-lifecycle";
 import { AdminShopLaunchNotice } from "@/components/admin-shop-launch-notice";
 import { initialShopShippingSettings } from "@/lib/private-shop-shipping";
 import { readShopShippingSettings } from "@/lib/shop-shipping-settings-store";
@@ -81,6 +82,10 @@ export default async function AdminShopPage() {
       <details id="eshop-poukazy" className={styles.details}>
         <summary className={styles.summary}>Darčekové poukazy a akcie (návrh)</summary>
         <AdminShopVouchers />
+      </details>
+      <details id="eshop-zivotny-cyklus" className={styles.details}>
+        <summary className={styles.summary}>Životný cyklus objednávky (návrh)</summary>
+        <AdminShopOrderLifecycle />
       </details>
       <details id="eshop-reklamacie" className={styles.details}>
         <summary className={styles.summary}>Sledovanie zásielok a reklamácie (návrh)</summary>

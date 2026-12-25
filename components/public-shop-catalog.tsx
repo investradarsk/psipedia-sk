@@ -111,13 +111,26 @@ export function PublicShopCatalog({ products }: { products: PublicShopProduct[] 
       <div className={styles.controls}>
         <label className={styles.field}>
           Hľadať produkt
-          <input
-            type="search"
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            placeholder="Napríklad tričko, hrnček…"
-            autoComplete="off"
-          />
+          <span className={styles.searchWrap}>
+            <input
+              type="search"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              placeholder="Napríklad tričko, hrnček…"
+              autoComplete="off"
+              enterKeyHint="search"
+            />
+            {query !== "" ? (
+              <button
+                type="button"
+                className={styles.searchClear}
+                aria-label="Vymazať hľadaný výraz"
+                onClick={() => setQuery("")}
+              >
+                ×
+              </button>
+            ) : null}
+          </span>
         </label>
         <label className={styles.field}>
           Kategória
@@ -146,27 +159,49 @@ export function PublicShopCatalog({ products }: { products: PublicShopProduct[] 
           </select>
         </label>
       </div>
-      <p role="status" aria-live="polite">
-        {publicShopResultLabel(visible.length)}
+      <p role="status" aria-live="polite" className={styles.resultRow}>
+        <span>{publicShopResultLabel(visible.length)}</span>
         {filtered ? (
-          <>
-            {" "}
-            <button
-              type="button"
-              className={styles.clear}
-              onClick={() => {
-                setQuery("");
-                setCategory("");
-                setSort("odporucane");
-              }}
-            >
-              Zrušiť filter
-            </button>
-          </>
+          <button
+            type="button"
+            className={styles.clear}
+            onClick={() => {
+              setQuery("");
+              setCategory("");
+              setSort("odporucane");
+            }}
+          >
+            Zrušiť filter
+          </button>
         ) : null}
       </p>
+      {filtered ? (
+        <ul className={styles.activeFilters} aria-label="Aktívne filtre">
+          {query.trim() !== "" ? (
+            <li>
+              <button type="button" onClick={() => setQuery("")}>
+                „{query.trim()}“ ×
+              </button>
+            </li>
+          ) : null}
+          {category !== "" ? (
+            <li>
+              <button type="button" onClick={() => setCategory("")}>
+                {category} ×
+              </button>
+            </li>
+          ) : null}
+          {sort !== "odporucane" ? (
+            <li>
+              <button type="button" onClick={() => setSort("odporucane")}>
+                {PUBLIC_SHOP_SORTS.find((item) => item.value === sort)?.label} ×
+              </button>
+            </li>
+          ) : null}
+        </ul>
+      ) : null}
       {visible.length === 0 ? (
-        <div role="status">
+        <div role="status" className={styles.empty}>
           <p>Pre zadané kritériá sme nič nenašli. Skúste iný výraz alebo zrušte filter.</p>
           {suggestions.length > 0 ? (
             <>

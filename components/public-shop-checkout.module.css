@@ -242,8 +242,12 @@
   }
 
   .primary {
+    position: sticky;
+    bottom: calc(88px + env(safe-area-inset-bottom, 0px));
+    z-index: 5;
     width: 100%;
     justify-self: stretch;
+    box-shadow: var(--shadow-lg, 0 24px 70px color-mix(in srgb, var(--ink) 16%, transparent));
   }
 
   .coupon button {
@@ -257,5 +261,126 @@
   .coupon button,
   .shippingOption {
     transition: none;
+  }
+}
+
+/* Formuláre a súhrn pokladne na mobile v schválenom dizajne. */
+@media (max-width: 640px) {
+  .fields label {
+    gap: 6px;
+    color: var(--ink);
+    font-weight: 600;
+  }
+  .fields input,
+  .fields select,
+  .coupon input {
+    min-height: 48px;
+    padding: 10px 12px;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: var(--cream);
+    color: var(--ink);
+    font-size: 16px;
+  }
+  .coupon {
+    display: grid;
+    gap: 8px;
+  }
+  .shippingOption {
+    min-height: 56px;
+    padding: 12px;
+    border-radius: 16px;
+    background: var(--paper);
+  }
+  .summaryCard {
+    background: var(--sage-light);
+  }
+  .totals {
+    gap: 8px;
+  }
+  .totalLine {
+    font-family: var(--ps-font-heading, "Psipedia Newsreader", Georgia, serif);
+    font-size: 1.2rem;
+    color: var(--forest);
+  }
+  .primary {
+    min-height: 52px;
+    border-radius: 999px;
+  }
+}
+
+/* Pokladňa na desktope v schválenom dizajne: formulár vľavo, lepkavý súhrn vpravo. */
+@media (min-width: 961px) {
+  .checkout {
+    grid-template-columns: minmax(0, 1fr) 22rem;
+    grid-template-areas:
+      "notice notice"
+      "order summary"
+      "delivery summary"
+      "shipping summary"
+      "shipping primary"
+      "shipping checked"
+      "back back";
+    align-items: start;
+    max-width: 72rem;
+    gap: 1.5rem;
+  }
+  .notice {
+    grid-area: notice;
+    border-radius: 16px;
+  }
+  .card {
+    padding: 1.5rem;
+    border-radius: 24px;
+  }
+  .card h2,
+  .summaryCard h2 {
+    font-family: var(--ps-font-heading, "Psipedia Newsreader", Georgia, serif);
+  }
+  .checkout > section:nth-of-type(1) {
+    grid-area: order;
+  }
+  .checkout > section:nth-of-type(2) {
+    grid-area: delivery;
+  }
+  .checkout > section:nth-of-type(3) {
+    grid-area: shipping;
+  }
+  .summaryCard {
+    grid-area: summary;
+    position: sticky;
+    top: 1.5rem;
+    padding: 1.5rem;
+    border-radius: 24px;
+  }
+  .totalLine:last-child {
+    font-family: var(--ps-font-heading, "Psipedia Newsreader", Georgia, serif);
+    font-size: 1.4rem;
+  }
+  .checkout input,
+  .checkout select {
+    min-height: 48px;
+    padding: 10px 12px;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: var(--cream);
+    color: var(--ink);
+  }
+  .shippingOption {
+    border-radius: 16px;
+  }
+  .primary {
+    grid-area: primary;
+    width: 100%;
+    min-height: 52px;
+    border-radius: 999px;
+    justify-self: stretch;
+  }
+  .checked {
+    grid-area: checked;
+    border-radius: 16px;
+  }
+  .backLink {
+    grid-area: back;
   }
 }

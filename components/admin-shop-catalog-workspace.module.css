@@ -5,7 +5,7 @@
   border: 1px solid var(--line, #dfe3d9);
   border-radius: 12px;
   background: #fff;
-  color: var(--forest, #174b38);
+  color: var(--forest, #174d3a);
 }
 .panel summary {
   cursor: pointer;
@@ -60,7 +60,7 @@
 .panel button {
   border: 1px solid var(--sage, #dce8d8);
   background: var(--sage-light, #edf3e9);
-  color: var(--forest, #174b38);
+  color: var(--forest, #174d3a);
   border-radius: 8px;
   padding: 8px 12px;
   min-height: 44px;
@@ -72,7 +72,7 @@
   cursor: not-allowed;
 }
 .panel button[type="submit"] {
-  background: var(--forest, #174b38);
+  background: var(--forest, #174d3a);
   color: #fff;
 }
 .form {
@@ -134,11 +134,11 @@
 }
 .error {
   background: #fdecec;
-  color: var(--coral-dark, #b94732);
+  color: var(--coral-dark, #b44939);
 }
 .success {
   background: var(--sage-light, #edf3e9);
-  color: var(--forest, #174b38);
+  color: var(--forest, #174d3a);
 }
 @media (max-width: 680px) {
   .panel {
