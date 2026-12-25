@@ -17,8 +17,11 @@ export function usePrivateShopMockups(enabled:boolean): LazyMockups {
       if(response.status===404)return {status:"not_found"};
       if(response.status===401||response.status===403)return {status:"unauthorized"};
       if(!response.ok)return {status:"unavailable"};
-      const body=await response.json();
-      return body?.status==="connected"&&Array.isArray(body.images)?body:{status:"unavailable"};
+      const body:unknown=await response.json();
+      if(!body||typeof body!=="object"||Array.isArray(body))return {status:"unavailable"};
+      const payload=body as Record<string,unknown>;
+      return payload.status==="connected"&&Array.isArray(payload.images)
+        ? {status:"connected",images:payload.images} : {status:"unavailable"};
     },(id,entry)=>setEntries(previous=>({...previous,[id]:entry})));
     queue.current=current;
     return ()=>{current.close();if(queue.current===current)queue.current=null;};
