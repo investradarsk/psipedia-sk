@@ -69,8 +69,18 @@ export default async function PublicShopCategoryPage({
       <p>
         <PublicCartLink />
       </p>
-      <h1>{category.name}</h1>
-      {category.description && <p>{category.description}</p>}
+      <section className={styles.categoryHeader} aria-labelledby="kategoria-nadpis">
+        <p className={styles.categoryEyebrow}>Kategória obchodu</p>
+        <h1 id="kategoria-nadpis">{category.name}</h1>
+        {category.description && <p>{category.description}</p>}
+        <p className={styles.categoryCount}>
+          {products.length === 1
+            ? "1 produkt"
+            : products.length >= 2 && products.length <= 4
+              ? `${products.length} produkty`
+              : `${products.length} produktov`}
+        </p>
+      </section>
       <p className={styles.note}>Predaj zatiaľ nie je spustený.</p>
       {products.length === 0 ? (
         <PublicShopNotice kind="catalog-empty" />

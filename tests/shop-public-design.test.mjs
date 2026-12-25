@@ -296,7 +296,7 @@ test("approved mobile mockup: dark hero, two-column cards, bottom navigation", (
   assert.match(adminPreview, /mobile-quick-navigation\.module\.css/);
   assert.doesNotMatch(adminPreview, /aria-label="Kategórie produktov"/);
   const quickCss = read("components/mobile-quick-navigation.module.css");
-  assert.match(quickCss,/\.bar \{[\s\S]*position: fixed/);
+  assert.match(quickCss, /\.bar \{[\s\S]*position: fixed/);
 });
 
 test("detail, košík a pokladňa: lepkavé akcie nad mobilnou navigáciou", () => {
@@ -459,4 +459,55 @@ test("account and info pages use the approved design on desktop too", () => {
   const shopCss = read("app/obchod/obchod.module.css");
   assert.match(shopCss, /\.pageTitle \{[^}]*Psipedia Newsreader/);
   assert.match(shopCss, /\.infoCard h2 \{[^}]*Psipedia Newsreader/);
+});
+
+test("catalog categories use the approved design on desktop and mobile", () => {
+  const shopCss = read("app/obchod/obchod.module.css");
+  assert.match(
+    shopCss,
+    /\.categoryHeader \{[^}]*border-radius: 24px;[^}]*linear-gradient\(135deg, var\(--forest\) 0%, var\(--forest-dark\) 100%\)[^}]*color: var\(--cream\)/,
+  );
+  assert.match(shopCss, /\.categoryEyebrow \{[^}]*color: var\(--gold\)/);
+  assert.match(shopCss, /\.categoryHeader h1 \{[^}]*Psipedia Newsreader/);
+  assert.match(
+    shopCss,
+    /\.categoryCount \{[^}]*border-radius: 999px;[^}]*background: var\(--cream\)/,
+  );
+  assert.match(
+    shopCss,
+    /\.categoryLinks a \{[^}]*border-radius: 999px;[^}]*background: var\(--paper\)/,
+  );
+  assert.match(
+    shopCss,
+    /@media \(max-width: 640px\) \{[\s\S]*\.categoryHeader \{\s*border-radius: 16px;/,
+  );
+  const categoryPage = read("app/obchod/kategoria/[id]/page.tsx");
+  assert.match(categoryPage, /styles\.categoryHeader/);
+  assert.match(categoryPage, /Kategória obchodu/);
+});
+
+test("overall design audit: only Psipedia palette, radii scale and heading font", () => {
+  const allowed = new Set([
+    "#174d3a", "#102f26", "#17352b", "#52665d", "#dce8d8", "#edf3e9",
+    "#f7f2e9", "#fffdf9", "#dfe3d9", "#b44939", "#e8b64c", "#badde0",
+    "#b91c1c", "#fdecec", "#8a5a00", "#fff6e0",
+  ]);
+  const radii = new Set(["8px", "12px", "16px", "24px", "999px"]);
+  for (const path of shopCss) {
+    const css = read(path).toLowerCase();
+    for (const hex of css.match(/#[0-9a-f]{6}\b/g) ?? []) {
+      assert.ok(allowed.has(hex), `${path} uses off-palette ${hex}`);
+    }
+    for (const radius of css.match(/border-radius: ([0-9]+px)/g) ?? []) {
+      const value = radius.replace("border-radius: ", "");
+      assert.ok(radii.has(value), `${path} uses off-scale radius ${value}`);
+    }
+    for (const family of css.match(/font-family: [^;]+/g) ?? []) {
+      assert.match(
+        family,
+        /psipedia (inter|newsreader)|--ps-font-|inherit/,
+        `${path} uses foreign font: ${family}`,
+      );
+    }
+  }
 });
