@@ -1,4 +1,6 @@
 "use client";
+import { ShopGiftHero } from "./shop-gift-hero";
+import { customerVariant, catalogMatcher } from "@/lib/shop-customer-labels";
 import { useEffect, useRef, useState } from "react";
 import { House, Heart, ShoppingBag, ShoppingCart, UserRound, Menu, X } from "lucide-react";
 import { ShopCustomerPhotoProof } from "./admin-shop-customer-photo-proof";
@@ -233,21 +235,19 @@ function SharedStorefront({ products }: { products: SharedShopProduct[] }) {
   const categories = [...new Set(products.map((p) => p.category))].sort((a, b) =>
     a.localeCompare(b, "sk"),
   );
-  const normalize = (value: string) =>
-    value
-      .toLocaleLowerCase("sk")
-      .normalize("NFD")
-      .replace(/\p{Diacritic}/gu, "");
+  const matches = catalogMatcher(query);
   const visible = products.filter(
     (p) =>
       (screen !== "favorites" || favorites.includes(p.id)) &&
       (screen === "favorites" || !category || p.category === category) &&
-      normalize(p.title + " " + p.category).includes(normalize(query)),
+      matches(p),
   );
   if (sort === "price-asc" || sort === "price-desc")
     visible.sort((a, b) =>
       a.priceCents === null
-        ? 1
+        ? b.priceCents === null
+          ? 0
+          : 1
         : b.priceCents === null
           ? -1
           : (a.priceCents - b.priceCents) * (sort === "price-asc" ? 1 : -1),
@@ -287,7 +287,7 @@ function SharedStorefront({ products }: { products: SharedShopProduct[] }) {
     window.scrollTo({ top: 0 });
   };
   const countLabel = (count: number) =>
-    count + " " + (count === 1 ? "produkt" : count <= 4 ? "produkty" : "produktov");
+    count + " " + (count === 1 ? "produkt" : count >= 2 && count <= 4 ? "produkty" : "produktov");
   const open = (p: SharedShopProduct) => {
     setSelected(p);
     setPhoto(null);
@@ -399,23 +399,11 @@ function SharedStorefront({ products }: { products: SharedShopProduct[] }) {
       <div className={styles.wrap}>
         {!selected && screen === "catalog" && (
           <>
-            <section className={styles.hero}>
-              <div className={styles.heroCopy}>
-                <span className={styles.kicker}>
-                  <PawMark size={16} /> DARČEKY PRE PSÍČKAROV
-                </span>
-                <h1>
-                  Obchod
-                  <br />
-                  <span>Psipedia</span>
-                </h1>
-                <p>Tričká, hrnčeky a doplnky s vlastným menom či motívom.</p>
-                <button className={styles.primaryLight} onClick={() => choose("")}>
-                  Objaviť kolekciu →
-                </button>
-              </div>
-              <div className={real.editorialHeroPhoto} aria-hidden="true" />
-            </section>
+            <ShopGiftHero>
+              <button className={styles.primaryLight} onClick={() => choose("")}>
+                Objaviť kolekciu →
+              </button>
+            </ShopGiftHero>
             <section className={real.categorySection}>
               <h2>Nakupujte podľa kategórie</h2>
               <div className={real.categoryGrid} data-expanded={expanded} id="shared-categories">
@@ -537,7 +525,9 @@ function SharedStorefront({ products }: { products: SharedShopProduct[] }) {
                         onChange={(e) => selectVariant(selected, e.target.value)}
                       >
                         {selected.variants.map((v) => (
-                          <option key={v}>{v}</option>
+                          <option key={v} value={v}>
+                            {customerVariant(v)}
+                          </option>
                         ))}
                       </select>
                     </label>
@@ -546,8 +536,8 @@ function SharedStorefront({ products }: { products: SharedShopProduct[] }) {
                   )}
                   {variant && !selectedPhotoIsExact && (
                     <small>
-                      Fotografia je všeobecným náhľadom produktu; pre tento variant zatiaľ nemáme
-                      overenú maketu.
+                      Na fotografii je ukážka produktu. Farba alebo veľkosť sa môže líšiť od vášho
+                      výberu.
                     </small>
                   )}
                   {selected.sizeGuide && (
@@ -619,7 +609,9 @@ function SharedStorefront({ products }: { products: SharedShopProduct[] }) {
                     Pridať do skúšobného košíka
                   </button>
                   {!dog.trim() && (
-                    <small className={share.fieldHelp}>Pre ukážku doplňte meno psa.</small>
+                    <small className={share.fieldHelp}>
+                      Na pridanie do košíka doplňte meno psa.
+                    </small>
                   )}
                   {selected.photoPersonalization && !photo && (
                     <small className={share.fieldHelp}>Pre tento produkt vyberte fotografiu.</small>
@@ -668,14 +660,14 @@ function SharedStorefront({ products }: { products: SharedShopProduct[] }) {
                   <h2>{screen === "favorites" ? "Obľúbené" : category || "Darčeky na mieru"}</h2>
                 </div>
               </div>
-              <div className={real.catalogTools}>
+              <div className={real.catalogTools} data-category={screen !== "favorites"}>
                 <label>
                   Vyhľadať produkt
                   <input
                     type="search"
                     value={query}
                     onChange={(e) => setQuery(e.target.value)}
-                    placeholder="Názov alebo typ darčeka"
+                    placeholder="Plemeno, motív alebo produkt"
                   />
                 </label>
                 {screen !== "favorites" && (
@@ -699,7 +691,31 @@ function SharedStorefront({ products }: { products: SharedShopProduct[] }) {
                   </select>
                 </label>
               </div>
-              {visible.length === 0 && <p>V tejto kolekcii zatiaľ nie sú dostupné produkty.</p>}
+              <div className={real.resultBar}>
+                <span role="status">{countLabel(visible.length)}</span>
+                {(query || (category && screen !== "favorites") || sort !== "recommended") && (
+                  <button
+                    type="button"
+                    className={share.back}
+                    onClick={() => {
+                      setCategory("");
+                      setQuery("");
+                      setSort("recommended");
+                    }}
+                  >
+                    Zrušiť filtre
+                  </button>
+                )}
+              </div>
+              {visible.length === 0 && (
+                <p className={real.note}>
+                  {query.trim()
+                    ? "Nenašli sme žiadny produkt. Skúste kratší názov alebo iné plemeno."
+                    : screen === "favorites"
+                      ? "Ťuknutím na srdiečko pri produkte ho uložíte medzi obľúbené."
+                      : "V tejto kolekcii zatiaľ nie sú dostupné produkty."}
+                </p>
+              )}
               <div className={styles.grid}>
                 {visible.map((p) => (
                   <article key={p.id} className={styles.card + " " + share.productCard}>

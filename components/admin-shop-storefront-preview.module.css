@@ -1024,3 +1024,75 @@
     min-width: 44px;
   }
 }
+
+.store .hero {
+  box-shadow: none;
+  border-radius: 16px;
+  margin-bottom: clamp(20px, 2vw, 32px);
+}
+.store .hero h1 {
+  margin-top: 0;
+  font-size: clamp(38px, 4vw, 54px);
+  line-height: 1.04;
+}
+.store .hero h1 span {
+  font-style: italic;
+  color: #f6cb70;
+}
+.store .hero .primaryLight {
+  background: var(--paper);
+  color: var(--forest-dark) !important;
+  border: 0;
+  border-radius: 9px;
+  font: 650 15px/1.4 var(--ps-font-body);
+  cursor: pointer;
+  text-decoration: none;
+}
+.store .hero .primaryLight:hover {
+  background: var(--sage);
+}
+.store :is(a, button, input, select, textarea, summary):focus-visible {
+  outline: 3px solid var(--forest);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 2px white;
+}
+.store .hero .primaryLight:focus-visible {
+  outline-color: var(--gold);
+}
+.store .catalog {
+  scroll-margin-top: 16px;
+}
+.store .card:focus-within {
+  border-color: var(--forest);
+}
+.store .card {
+  display: flex;
+  flex-direction: column;
+}
+.store .cardBody {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+.store .cardBody .cardBottom {
+  margin-top: auto;
+  padding-top: 12px;
+}
+@media (max-width: 680px) {
+  .store .heroCopy {
+    padding: 16px 0 16px 14px;
+  }
+  .store .hero h1 {
+    font-size: clamp(27px, 7.8vw, 36px);
+    margin-bottom: 8px;
+  }
+  .store .hero p {
+    font-size: 13px;
+    max-width: min(48vw, 220px);
+    margin-bottom: 12px;
+  }
+  .store .hero .primaryLight {
+    font-size: 13px;
+    padding: 10px 12px;
+  }
+}

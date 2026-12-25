@@ -1,4 +1,5 @@
 "use client";
+import { customerVariant } from "@/lib/shop-customer-labels";
 import { useForm } from "react-hook-form";
 import { useState } from "react";
 import {
@@ -255,7 +256,8 @@ export function AdminShopDemoAccount({
                             {line.quantity}× {line.title}
                           </strong>
                           <span>
-                            {line.variant} · {[line.owner, line.dog].filter(Boolean).join(" & ")}
+                            {customerVariant(line.variant)} ·{" "}
+                            {[line.owner, line.dog].filter(Boolean).join(" & ")}
                           </span>
                         </li>
                       ))}

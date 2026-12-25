@@ -1,4 +1,5 @@
 "use client";
+import { customerVariant } from "@/lib/shop-customer-labels";
 
 import { useEffect, useState } from "react";
 import type { ShopPreviewProduct } from "@/lib/shop-supplier-preview";
@@ -166,7 +167,7 @@ export function AdminShopCart({
       : editCartLine(line, editing.draft);
     if (!edited) {
       setError(
-        "Skontroluj variant, meno psa, počet kusov a aktuálnu cenu. Produkt môže byť už nedostupný.",
+        "Skontrolujte variant, meno psa, počet kusov a aktuálnu cenu. Produkt môže byť už nedostupný.",
       );
       return;
     }
@@ -273,7 +274,8 @@ export function AdminShopCart({
                       <div className={styles.description}>
                         <h4>{line.title}</h4>
                         <p>
-                          {line.supplier} · {line.variant} · {formatPreviewPrice(line.cents)} / ks
+                          {line.supplier} · {customerVariant(line.variant)} ·{" "}
+                          {formatPreviewPrice(line.cents)} / ks
                         </p>
                         <p>
                           <strong>Meno psa:</strong> {line.dog}
@@ -286,7 +288,7 @@ export function AdminShopCart({
                         </p>
                         {!current(line) && (
                           <p className={styles.warning} role="status">
-                            Cena alebo variant sa zmenili, prípadne produkt nie je dostupný. Uprav
+                            Cena alebo variant sa zmenili, prípadne produkt nie je dostupný. Upravte
                             položku alebo ju odstráň.
                           </p>
                         )}
@@ -388,11 +390,11 @@ export function AdminShopCart({
                             onChange={(e) => updateDraft({ variant: e.target.value })}
                           >
                             {!options.some((v) => v.key === selectedKey) && (
-                              <option value="">Vyber dostupný variant</option>
+                              <option value="">Vyberte dostupný variant</option>
                             )}
                             {options.map((variant) => (
                               <option key={variant.key} value={variant.key}>
-                                {variant.label}
+                                {customerVariant(variant.label)}
                               </option>
                             ))}
                           </select>
@@ -535,7 +537,7 @@ export function AdminShopCart({
             <p>
               {stage === "complete"
                 ? "Test úspešne dokončený. Nič nebolo zaplatené ani odoslané. Záznam nájdeš v testovacích objednávkach."
-                : "Skontroluj si zvolené produkty, počty kusov, varianty a mená pred simuláciou."}
+                : "Skontrolujte produkty, počet kusov, varianty a mená pred dokončením skúšobnej objednávky."}
             </p>
             {stage === "complete" && orderId && <p role="status">Číslo testu: {orderId}</p>}
             {stage === "review" && checkoutDetails && (
@@ -552,7 +554,7 @@ export function AdminShopCart({
                       {line.quantity}× {line.title}
                     </strong>
                     <p>
-                      {line.variant} · Meno psa: {line.dog}
+                      {customerVariant(line.variant)} · Meno psa: {line.dog}
                       {line.owner && " · Tvoje meno: " + line.owner}
                     </p>
                   </div>

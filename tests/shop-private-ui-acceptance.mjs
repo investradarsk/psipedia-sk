@@ -189,6 +189,10 @@ try {
         fullPage: true,
       });
       await page.getByRole("combobox", { name: "Variant", exact: true }).selectOption("Green / M");
+      assert.equal(
+        await page.getByLabel("Variant", { exact: true }).locator("option:checked").innerText(),
+        "Zelená / M",
+      );
       assert.match(
         await page.getByRole("img", { name: "Testovacie tričko" }).getAttribute("src"),
         /green.svg/,
@@ -565,7 +569,7 @@ try {
         await dialog.getByRole("heading", { name: "Kontrola testovacej objednávky" }).waitFor();
         assert.match(await dialog.innerText(), /Darcy/);
         assert.match(await dialog.innerText(), /Martin/);
-        assert.match(await dialog.innerText(), /Forest Green \/ L/);
+        assert.match(await dialog.innerText(), /Lesná zelená \/ L/);
         if (configured) {
           await dialog.getByRole("button", { name: "Späť do košíka" }).click();
           await dialog.getByRole("button", { name: /Znížiť počet/ }).click();
@@ -1021,7 +1025,7 @@ try {
     const page = await browser.newPage({ viewport: { width, height: 900 } });
     try {
       await page.goto("http://127.0.0.1:5197/admin/eshop?dense-shop");
-      await page.getByRole("heading", { name: /Obchod Psipedia/ }).waitFor();
+      await page.getByRole("heading", { name: /Darček s menom psa/ }).waitFor();
       const nav = page.locator("#shop-category-menu");
       await showShopNav(page);
       // Production stylesheet chunks can be inserted in either order. Replay
@@ -1167,7 +1171,7 @@ try {
     const page = await browser.newPage({ viewport: { width, height: 900 } });
     try {
       await page.goto("http://127.0.0.1:5197/admin/eshop");
-      await page.getByRole("heading", { name: /Obchod Psipedia/ }).waitFor();
+      await page.getByRole("heading", { name: /Darček s menom psa/ }).waitFor();
       const collection = page.getByRole("region", { name: "Vybrané darčeky" });
       assert.equal(await collection.getByRole("link", { name: /Objaviť kolekciu/ }).count(), 1);
       const heroImageLoaded = await collection.evaluate(async (element) => {
