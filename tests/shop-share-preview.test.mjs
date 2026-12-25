@@ -487,3 +487,41 @@ test("guest flow has no mutation or durable personal storage and uses isolated r
   assert.match(ui, /setProducts\(null\)/);
   assert.match(ui, /return <SharedStorefront products=\{products\}/);
 });
+
+test("large gallery retains genuine cover and prioritizes variant diversity in bounded payload", () => {
+  const products = Array.from({ length: 101 }, (_, index) => {
+    const id = (index + 1).toString(16).padStart(24, "0");
+    const variants = Array.from({ length: 100 }, (_, i) => ({
+      id: "internal-" + i,
+      label: "Variant " + i,
+      available: true,
+    }));
+    const gallery = Array.from({ length: 100 }, (_, i) => ({
+      url: `https://images.printify.com/mockup/${id}/100/${i + 1}/mockup.jpg`,
+      variantIds: i < 90 ? [variants[0].id] : [variants[i].id],
+    }));
+    return {
+      id,
+      supplier: "Printify",
+      title: "Test " + index,
+      category: "Tričká",
+      description: "",
+      priceCents: 1900,
+      image: gallery[0].url,
+      gallery,
+      variants,
+      live: true,
+    };
+  });
+  const result = sharedShopProducts(products);
+  assert.equal(result.length, 101);
+  for (let i = 0; i < 101; i++) {
+    const p = result[i];
+    assert.equal(p.images.length, 12);
+    assert.equal(p.images[0], products[i].image);
+    assert.equal(p.variantImageIndexes.length, 100);
+    for (let j = 90; j < 100; j++) assert.equal(p.variantImageIndexes[j].length, 1);
+    assert.equal(p.variantImageIndexes[1].length, 0);
+  }
+  assert.doesNotMatch(JSON.stringify(result), /internal-/);
+});
