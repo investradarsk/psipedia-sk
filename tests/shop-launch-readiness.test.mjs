@@ -76,3 +76,20 @@ test("seller and Stripe stay owner decisions even when everything else is ready"
     assert.equal(summary.items.find((item) => item.id === id).status, "decision");
   }
 });
+
+test("Printful blocker detail shows HTTP statuses when known", () => {
+  const summary = assessLaunchReadiness({
+    ...readyInput,
+    printful: {
+      templatesStatus: "unavailable",
+      storeStatus: "unavailable",
+      products: 0,
+      templatesHttpStatus: 400,
+      storeHttpStatus: 404,
+    },
+  });
+  const item = summary.items.find((entry) => entry.id === "catalog-printful");
+  assert.equal(item.status, "blocked");
+  assert.match(item.detail, /šablóny: unavailable HTTP 400/);
+  assert.match(item.detail, /kanál: unavailable HTTP 404/);
+});

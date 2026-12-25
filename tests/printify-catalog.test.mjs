@@ -190,6 +190,20 @@ test("Printful optional store uses explicit verified ID only, actual sync varian
  assert.equal(products[0].id,"store:42:101");assert.equal(products[0].priceCents,null);assert.equal(products[0].variants[0].available,false);
  const invalid=await readPrintfulCatalogue({...opts,PRINTFUL_STORE_ID:"evil"},async url=>{assert.ok(url.includes("/product-templates?"));return pfPage([]);});assert.equal(invalid.store.status,"incomplete");
 });
+test("Printful failures carry the HTTP status for admin diagnostics, never the token",async()=>{
+ const opts={PRINTFUL_API_TOKEN:"pf-secret-token",PRINTFUL_STORE_ID:"42"};
+ const out=await readPrintfulCatalogue(opts,async url=>
+   url.includes("/product-templates?")?json({code:400,result:"bad"},400):json({code:404,result:"missing"},404));
+ assert.deepEqual(out.templates,{status:"unavailable",httpStatus:400});
+ assert.deepEqual(out.store,{status:"unavailable",httpStatus:404});
+ assert.doesNotMatch(JSON.stringify(out),/pf-secret-token/);
+ const denied=await readPrintfulCatalogue(opts,async()=>json({code:401},401));
+ assert.deepEqual(denied.templates,{status:"unauthorized",httpStatus:401});
+ assert.deepEqual(denied.store,{status:"unauthorized",httpStatus:401});
+ const network=await readPrintfulCatalogue(opts,async()=>{throw Error("offline");});
+ assert.deepEqual(network.templates,{status:"unavailable"});
+ assert.deepEqual(network.store,{status:"unavailable"});
+});
 test("Printful private server reads are behind Admin auth; no credentials in client",()=>{
  const page=readFileSync("app/admin/eshop/page.tsx","utf8"),helper=readFileSync("lib/private-supplier-products.ts","utf8"),component=readFileSync("components/admin-real-shop-preview.tsx","utf8");
  assert.ok(page.indexOf('await requireAdminPageUser("/admin/eshop")')<page.indexOf("await readPrivateSupplierProducts"));assert.match(helper,/readPrintfulCatalogue\(bindings\)/);assert.doesNotMatch(component,/PRINTFUL_API_TOKEN|Authorization:|readPrintfulCatalogue|fetch\(/);

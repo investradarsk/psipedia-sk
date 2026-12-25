@@ -18,7 +18,13 @@ export type LaunchReadinessItem = {
 
 export type LaunchReadinessInput = {
   printify: { status: string; products: number; enabledVariants: number };
-  printful: { templatesStatus: string; storeStatus: string; products: number };
+  printful: {
+    templatesStatus: string;
+    storeStatus: string;
+    products: number;
+    templatesHttpStatus?: number;
+    storeHttpStatus?: number;
+  };
   margins: { total: number; negative: number; low: number; unknown: number };
   print: { total: number; ready: number; readyPercent: number | null };
   shipping: { enabledSk: number; enabledCz: number };
@@ -75,8 +81,10 @@ function printfulItem(input: LaunchReadinessInput): LaunchReadinessItem {
       detail:
         "Prepojenie nie je aktívne (šablóny: " +
         printful.templatesStatus +
+        (printful.templatesHttpStatus ? " HTTP " + printful.templatesHttpStatus : "") +
         ", kanál: " +
         printful.storeStatus +
+        (printful.storeHttpStatus ? " HTTP " + printful.storeHttpStatus : "") +
         ").",
     };
   }

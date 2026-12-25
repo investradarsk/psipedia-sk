@@ -26,6 +26,9 @@ export default async function AdminShopPage() {
   const shipping = await readShopShippingSettings().catch(() => initialShopShippingSettings());
   const templateStatus = printful.templates.status;
   const storeStatus = printful.store.status;
+  const templateHttp =
+    printful.templates.status === "connected" ? undefined : printful.templates.httpStatus;
+  const storeHttp = printful.store.status === "connected" ? undefined : printful.store.httpStatus;
   const supplierNavigation = (
     <nav className={styles.nav} aria-label="Obsah správy e-shopu">
       <h2>Obsah správy e-shopu</h2>
@@ -104,13 +107,13 @@ export default async function AdminShopPage() {
         <p>
           {printful.templates.status === "connected"
             ? `Šablóny: ${printful.templates.products.length} živých produktov`
-            : `Šablóny: ${templateStatus === "unconfigured" ? "prepojenie ešte nenastavené – uložené šablóny" : templateStatus === "unauthorized" ? "prístup odmietnutý – uložené šablóny" : "živé údaje nedostupné – uložené šablóny"}`}
+            : `Šablóny: ${templateStatus === "unconfigured" ? "prepojenie ešte nenastavené – uložené šablóny" : templateStatus === "unauthorized" ? "prístup odmietnutý – uložené šablóny" : "živé údaje nedostupné – uložené šablóny"}${templateHttp ? ` (HTTP ${templateHttp})` : ""}`}
         </p>
         {storeStatus !== "unconfigured" && (
           <p>
             {printful.store.status === "connected"
               ? `Predajný kanál: ${printful.store.products.length} produktov`
-              : "Predajný kanál: údaje nedostupné alebo neúplné"}
+              : `Predajný kanál: údaje nedostupné alebo neúplné${storeHttp ? ` (HTTP ${storeHttp})` : ""}`}
           </p>
         )}
         {((printful.templates.status === "connected" && printful.templates.variantsIncomplete) ||
