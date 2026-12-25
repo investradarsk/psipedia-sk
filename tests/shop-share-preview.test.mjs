@@ -1,6 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
+import { isEligiblePublicMediaEdgeRequest } from "../lib/public-media-edge-cache.ts";
+import { registerHooks } from "node:module";
 import { readFileSync } from "node:fs";
 import {
   activeShopPreview,
@@ -367,4 +369,70 @@ test("durable snapshot is private, expires, scopes by merchant and guest never w
     readFileSync("lib/private-supplier-products.ts", "utf8"),
     /options.sharedPreview \? false : options.enrichMockups/,
   );
+});
+
+test("public media route refuses encoded-slash private keys before R2 and still serves public images", async () => {
+  const keys = [];
+  globalThis.__SHARE_MEDIA_TEST_ENV__ = {
+    BUCKET: {
+      async get(key) {
+        keys.push(key);
+        return {
+          body: new Blob(["public-fixture"]).stream(),
+          httpEtag: '"fixture"',
+          writeHttpMetadata(headers) {
+            headers.set("Content-Type", "image/webp");
+          },
+        };
+      },
+    },
+  };
+  const hooks = registerHooks({
+    resolve(specifier, context, nextResolve) {
+      if (specifier === "cloudflare:workers")
+        return {
+          url: "data:text/javascript,export const env=globalThis.__SHARE_MEDIA_TEST_ENV__",
+          shortCircuit: true,
+        };
+      if (specifier === "@/lib/responsive-media")
+        return {
+          url: new URL("../lib/responsive-media.ts", import.meta.url).href,
+          shortCircuit: true,
+        };
+      return nextResolve(specifier, context);
+    },
+  });
+  try {
+    const { GET } = await import("../app/media/[...key]/route.ts");
+    for (const encoded of [
+      "quarantine%2Fshop-preview-mockups%2F8.json",
+      "safe%2Fprivate.webp",
+      "quality-missing-candidates%2Fdraft.jpg",
+    ]) {
+      const response = await GET(new Request("https://psipedia.sk/media/" + encoded), {
+        params: Promise.resolve({ key: [decodeURIComponent(encoded)] }),
+      });
+      assert.equal(response.status, 404);
+      assert.equal(
+        isEligiblePublicMediaEdgeRequest(new Request("https://psipedia.sk/media/" + encoded)),
+        false,
+      );
+    }
+    const normalPrivate = await GET(
+      new Request("https://psipedia.sk/media/quarantine/shop-preview-mockups/8.json"),
+      { params: Promise.resolve({ key: ["quarantine", "shop-preview-mockups", "8.json"] }) },
+    );
+    assert.equal(normalPrivate.status, 404);
+    assert.deepEqual(keys, []);
+    const publicResponse = await GET(
+      new Request("https://psipedia.sk/media/articles/2026/dog.webp"),
+      { params: Promise.resolve({ key: ["articles", "2026", "dog.webp"] }) },
+    );
+    assert.equal(publicResponse.status, 200);
+    assert.equal(await publicResponse.text(), "public-fixture");
+    assert.deepEqual(keys, ["articles/2026/dog.webp"]);
+  } finally {
+    hooks.deregister();
+    delete globalThis.__SHARE_MEDIA_TEST_ENV__;
+  }
 });

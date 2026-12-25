@@ -20,7 +20,11 @@ export async function GET(request: Request, { params }: RouteProps) {
     return new Response("Not found", { status: 404 });
   }
 
-  if (segments[0] === "quarantine" || segments[0] === "safe" || segments[0] === "quality-missing-candidates") {
+  const key = segments.join("/");
+  // Catch-all params can contain a decoded %2F inside a segment. Classify the
+  // actual R2 key, not merely the route segment, before accessing private storage.
+  if (segments[0] === "quarantine" || segments[0] === "safe" || segments[0] === "quality-missing-candidates" ||
+      /^(?:quarantine|safe|quality-missing-candidates)(?:\/|$)/.test(key)) {
     return new Response("Not found", { status: 404 });
   }
 
@@ -28,7 +32,6 @@ export async function GET(request: Request, { params }: RouteProps) {
   const bucket = bindings.BUCKET;
   if (!bucket) return new Response("Not found", { status: 404 });
 
-  const key = segments.join("/");
   const video=/\.(?:mp4|mov)$/i.test(key)&&segments[0]==="facebook-images";
   const requestedRange=video?request.headers.get("range"):null;
   // Safari/iOS video controls and seeking need HTTP byte ranges.
