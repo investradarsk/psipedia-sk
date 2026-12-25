@@ -46,7 +46,7 @@
 .panel input[type="range"] {
   width: 100%;
   min-height: 44px;
-  accent-color: var(--forest, #174b38);
+  accent-color: var(--forest, #174d3a);
 }
 .settings {
   display: grid;
@@ -59,7 +59,7 @@
   border-radius: 8px;
   min-height: 44px;
   background: var(--sage-light, #edf3e9);
-  color: var(--forest, #174b38);
+  color: var(--forest, #174d3a);
   padding: 8px 12px;
   font: inherit;
   font-weight: 650;
@@ -76,7 +76,7 @@
 }
 .proof strong {
   font-size: 14px;
-  color: var(--forest, #174b38);
+  color: var(--forest, #174d3a);
 }
 .proof p {
   margin: 0;

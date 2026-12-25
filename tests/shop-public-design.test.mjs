@@ -195,6 +195,14 @@ test("account, info pages and shop footer use cards in the Psipedia design", () 
   assert.match(footerCss, /\.footer \{[^}]*background: var\(--sage-light/);
   assert.match(footerCss, /\.links a \{[^}]*border-radius: 999px/);
   assert.match(footerCss, /@media \(max-width: 640px\)/);
+  // Hlavička a pätička obchodu: značka v Newsreader, bez duplicitného CSS.
+  assert.match(footerCss, /\.brandName \{[^}]*Psipedia Newsreader/);
+  assert.match(footerCss, /\.brandEyebrow \{[^}]*color: var\(--coral/);
+  assert.equal(footerCss.match(/^\.mobileNav \{/gm).length, 1);
+  const footer = read("components/public-shop-footer.tsx");
+  assert.match(footer, /Obchod Psipedia\.sk/);
+  assert.match(shopCssText, /\.heroActions a:focus-visible/);
+  assert.match(shopCssText, /\.heroProduct span \{[^}]*Psipedia Newsreader/);
 });
 
 test("product detail uses gallery, variant pills and unified sections", () => {
@@ -296,5 +304,286 @@ test("approved mobile mockup: dark hero, two-column cards, bottom navigation", (
   assert.match(adminPreview, /mobile-quick-navigation\.module\.css/);
   assert.doesNotMatch(adminPreview, /aria-label="Kategórie produktov"/);
   const quickCss = read("components/mobile-quick-navigation.module.css");
-  assert.match(quickCss,/\.bar \{[\s\S]*position: fixed/);
+  assert.match(quickCss, /\.bar \{[\s\S]*position: fixed/);
+});
+
+test("detail, košík a pokladňa: lepkavé akcie nad mobilnou navigáciou", () => {
+  const shopCssText = read("app/obchod/obchod.module.css");
+  // Lepkavá lišta detailu nesmie byť prekrytá spodnou mobilnou navigáciou.
+  assert.match(
+    shopCssText,
+    /\.stickyBar \{[^}]*bottom: calc\(88px \+ env\(safe-area-inset-bottom, 0px\)\)/,
+  );
+  // Kompaktnejšie karty v mobilných 2 stĺpcoch (aj súvisiace produkty).
+  assert.match(
+    shopCssText,
+    /@media \(max-width: 640px\) \{[\s\S]*\.cardBody \{[^}]*padding: 10px 12px 12px/,
+  );
+  const cartCss = read("components/public-shop-cart.module.css");
+  assert.match(
+    cartCss,
+    /@media \(max-width: 640px\) \{[\s\S]*\.actions \{[^}]*position: sticky;[^}]*bottom: calc\(88px/,
+  );
+  const checkoutCss = read("components/public-shop-checkout.module.css");
+  assert.match(
+    checkoutCss,
+    /@media \(max-width: 640px\) \{[\s\S]*\.primary \{[^}]*position: sticky;[^}]*bottom: calc\(88px/,
+  );
+});
+
+test("konto a informačné stránky: schválený mobilný dizajn", () => {
+  const accountCss = read("components/public-shop-account.module.css");
+  // Sekcie konta ako posúvateľné pilulky, obľúbené v mobilných 2 stĺpcoch.
+  assert.match(
+    accountCss,
+    /@media \(max-width: 640px\) \{[\s\S]*\.sections \{[^}]*flex-wrap: nowrap;[^}]*overflow-x: auto/,
+  );
+  assert.match(
+    accountCss,
+    /@media \(max-width: 640px\) \{[\s\S]*\.favorites \{[^}]*grid-template-columns: repeat\(2, minmax\(0, 1fr\)\)/,
+  );
+  assert.match(
+    accountCss,
+    /@media \(max-width: 640px\) \{[\s\S]*\.favorites a \{[^}]*Psipedia Newsreader/,
+  );
+  assert.match(
+    accountCss,
+    /@media \(max-width: 640px\) \{[\s\S]*\.field input,[\s\S]*max-width: none/,
+  );
+  const shopCssText = read("app/obchod/obchod.module.css");
+  assert.match(
+    shopCssText,
+    /@media \(max-width: 640px\) \{[\s\S]*\.pageTitle \{[^}]*font-size: 1\.7rem/,
+  );
+  assert.match(
+    shopCssText,
+    /@media \(max-width: 640px\) \{[\s\S]*\.infoCard \{[^}]*margin-block: 12px;[^}]*padding: 16px/,
+  );
+  const footerCss = read("components/public-shop-footer.module.css");
+  assert.match(
+    footerCss,
+    /@media \(max-width: 640px\) \{[\s\S]*\.links \{[^}]*grid-template-columns: repeat\(2, minmax\(0, 1fr\)\)/,
+  );
+  // Spodná mobilná navigácia zostáva a pätička má nad ňou miesto.
+  assert.match(
+    footerCss,
+    /@media \(max-width: 640px\) \{[\s\S]*\.footer \{[^}]*margin-bottom: 76px/,
+  );
+});
+
+test("shop empty and loading states use the approved mobile design", () => {
+  const loading = read("app/obchod/loading.tsx");
+  assert.match(loading, /aria-busy="true"/);
+  assert.match(loading, /role="status"/);
+  const loadingCss = read("app/obchod/loading.module.css");
+  assert.match(loadingCss, /var\(--cream\)/);
+  assert.match(loadingCss, /grid-template-columns: repeat\(2, minmax\(0, 1fr\)\)/);
+  assert.match(loadingCss, /prefers-reduced-motion/);
+  for (const path of [
+    "components/public-shop-notice.module.css",
+    "components/public-shop-catalog.module.css",
+    "components/public-shop-account.module.css",
+  ]) {
+    const css = read(path);
+    assert.match(css, /border-radius: 16px/, `${path} empty state radius`);
+    assert.match(css, /@media \(max-width: 640px\)/, `${path} mobile empty state`);
+  }
+  assert.match(read("components/public-shop-account.tsx"), /styles\.empty/);
+  assert.match(read("components/public-shop-catalog.tsx"), /styles\.empty/);
+});
+
+test("catalogue search and filters use the approved mobile design", () => {
+  const catalog = read("components/public-shop-catalog.tsx");
+  assert.match(catalog, /styles\.searchClear/);
+  assert.match(catalog, /aria-label="Vymazať hľadaný výraz"/);
+  assert.match(catalog, /styles\.activeFilters/);
+  assert.match(catalog, /aria-label="Aktívne filtre"/);
+  assert.match(catalog, /enterKeyHint="search"/);
+  const css = read("components/public-shop-catalog.module.css");
+  assert.match(css, /\.controls \{[^}]*border-radius: 16px;[^}]*background: var\(--paper\)/);
+  assert.match(css, /\.field input,[\s\S]*?border-radius: 12px;[\s\S]*?background: var\(--cream\)/);
+  assert.match(
+    css,
+    /\.activeFilters button \{[^}]*border-radius: 999px;[^}]*background: var\(--sage-light\)/,
+  );
+  // Na mobile 16px písmo v poliach bráni automatickému priblíženiu iOS.
+  assert.match(css, /@media \(max-width: 640px\) \{[\s\S]*\.field input,[\s\S]*font-size: 16px/);
+});
+
+test("product detail gallery, variants and personalization use the approved mobile design", () => {
+  const shopCss = read("app/obchod/obchod.module.css");
+  assert.match(
+    shopCss,
+    /@media \(max-width: 640px\) \{[\s\S]*\.gallery \{[^}]*order: 1;[^}]*overflow-x: auto;[^}]*scroll-snap-type: x mandatory/,
+  );
+  assert.match(
+    shopCss,
+    /@media \(max-width: 640px\) \{[\s\S]*\.detailSummary \{[^}]*order: 2;[^}]*border-radius: 16px;[^}]*background: var\(--paper\)/,
+  );
+  const cartCss = read("components/public-shop-cart.module.css");
+  assert.match(
+    cartCss,
+    /@media \(max-width: 640px\) \{[\s\S]*\.variantPill \{[^}]*flex: 1 1 calc\(50% - 4px\)/,
+  );
+  assert.match(
+    cartCss,
+    /@media \(max-width: 640px\) \{[\s\S]*\.addBox input \{[^}]*border-radius: 12px;[^}]*background: var\(--cream\);[^}]*font-size: 16px/,
+  );
+  assert.match(cartCss, /\.personalizationPreview \{[^}]*Psipedia Newsreader/);
+});
+
+test("cart and checkout forms and summary use the approved mobile design", () => {
+  const checkoutCss = read("components/public-shop-checkout.module.css");
+  assert.match(
+    checkoutCss,
+    /@media \(max-width: 640px\) \{[\s\S]*\.fields input,[\s\S]*border-radius: 12px;[^}]*background: var\(--cream\);[^}]*font-size: 16px/,
+  );
+  assert.match(checkoutCss, /\.summaryCard \{\s*background: var\(--sage-light\)/);
+  assert.match(checkoutCss, /\.totalLine \{[^}]*Psipedia Newsreader[^}]*color: var\(--forest\)/);
+  const cartCss = read("components/public-shop-cart.module.css");
+  assert.match(
+    cartCss,
+    /@media \(max-width: 640px\) \{[\s\S]*\.itemBody input,[\s\S]*border-radius: 12px;[^}]*background: var\(--cream\);[^}]*font-size: 16px/,
+  );
+  assert.match(cartCss, /\.priceOverview \{\s*background: var\(--sage-light\)/);
+});
+
+test("account and info pages use the approved design on desktop too", () => {
+  const accountCss = read("components/public-shop-account.module.css");
+  assert.match(accountCss, /\.account h2 \{[^}]*Psipedia Newsreader/);
+  assert.match(
+    accountCss,
+    /\.field input,[\s\S]*?border-radius: 12px;[\s\S]*?background: var\(--cream\)/,
+  );
+  assert.match(accountCss, /\.account button \{[^}]*border-radius: 999px/);
+  assert.match(
+    accountCss,
+    /\.favorites \{[^}]*grid-template-columns: repeat\(auto-fill, minmax\(15rem, 1fr\)\)/,
+  );
+  assert.match(
+    accountCss,
+    /\.favorites li \{[^}]*border-radius: 16px;[^}]*background: var\(--paper\)/,
+  );
+  const shopCss = read("app/obchod/obchod.module.css");
+  assert.match(shopCss, /\.pageTitle \{[^}]*Psipedia Newsreader/);
+  assert.match(shopCss, /\.infoCard h2 \{[^}]*Psipedia Newsreader/);
+});
+
+test("catalog categories use the approved design on desktop and mobile", () => {
+  const shopCss = read("app/obchod/obchod.module.css");
+  assert.match(
+    shopCss,
+    /\.categoryHeader \{[^}]*border-radius: 24px;[^}]*linear-gradient\(135deg, var\(--forest\) 0%, var\(--forest-dark\) 100%\)[^}]*color: var\(--cream\)/,
+  );
+  assert.match(shopCss, /\.categoryEyebrow \{[^}]*color: var\(--gold\)/);
+  assert.match(shopCss, /\.categoryHeader h1 \{[^}]*Psipedia Newsreader/);
+  assert.match(
+    shopCss,
+    /\.categoryCount \{[^}]*border-radius: 999px;[^}]*background: var\(--cream\)/,
+  );
+  assert.match(
+    shopCss,
+    /\.categoryLinks a \{[^}]*border-radius: 999px;[^}]*background: var\(--paper\)/,
+  );
+  assert.match(
+    shopCss,
+    /@media \(max-width: 640px\) \{[\s\S]*\.categoryHeader \{\s*border-radius: 16px;/,
+  );
+  const categoryPage = read("app/obchod/kategoria/[id]/page.tsx");
+  assert.match(categoryPage, /styles\.categoryHeader/);
+  assert.match(categoryPage, /Kategória obchodu/);
+});
+
+test("overall design audit: only Psipedia palette, radii scale and heading font", () => {
+  const allowed = new Set([
+    "#174d3a",
+    "#102f26",
+    "#17352b",
+    "#52665d",
+    "#dce8d8",
+    "#edf3e9",
+    "#f7f2e9",
+    "#fffdf9",
+    "#dfe3d9",
+    "#b44939",
+    "#e8b64c",
+    "#badde0",
+    "#b91c1c",
+    "#fdecec",
+    "#8a5a00",
+    "#fff6e0",
+  ]);
+  const radii = new Set(["8px", "12px", "16px", "24px", "999px"]);
+  for (const path of shopCss) {
+    const css = read(path).toLowerCase();
+    for (const hex of css.match(/#[0-9a-f]{6}\b/g) ?? []) {
+      assert.ok(allowed.has(hex), `${path} uses off-palette ${hex}`);
+    }
+    for (const radius of css.match(/border-radius: ([0-9]+px)/g) ?? []) {
+      const value = radius.replace("border-radius: ", "");
+      assert.ok(radii.has(value), `${path} uses off-scale radius ${value}`);
+    }
+    for (const family of css.match(/font-family: [^;]+/g) ?? []) {
+      assert.match(
+        family,
+        /psipedia (inter|newsreader)|--ps-font-|inherit/,
+        `${path} uses foreign font: ${family}`,
+      );
+    }
+  }
+});
+
+test("product detail desktop and recently viewed use the approved design", () => {
+  const shopCss = read("app/obchod/obchod.module.css");
+  assert.match(shopCss, /\.detailTitle \{[^}]*Psipedia Newsreader/);
+  assert.match(shopCss, /\.sectionTitle \{[^}]*Psipedia Newsreader/);
+  assert.match(
+    shopCss,
+    /@media \(min-width: 821px\) \{[\s\S]*\.detailSummary \{\s*position: sticky;[^}]*border-radius: 24px;/,
+  );
+  assert.match(
+    shopCss,
+    /@media \(min-width: 821px\) \{[\s\S]*\.gallery img:first-child \{\s*border-radius: 24px;/,
+  );
+  const recentCss = read("components/public-shop-recently-viewed.module.css");
+  assert.match(recentCss, /\.header h2 \{[^}]*Psipedia Newsreader/);
+  assert.match(
+    recentCss,
+    /\.category \{[^}]*border-radius: 999px;[^}]*background: var\(--sage-light\);[^}]*color: var\(--forest\)/,
+  );
+  assert.match(
+    recentCss,
+    /@media \(min-width: 821px\) \{[\s\S]*\.section \{\s*padding: 24px;\s*border-radius: 24px;/,
+  );
+  const recent = read("components/public-shop-recently-viewed.tsx");
+  assert.match(recent, /styles\.category\}>\{product\.category\}/);
+});
+
+test("cart and checkout desktop use the approved design", () => {
+  const cartCss = read("components/public-shop-cart.module.css");
+  assert.match(
+    cartCss,
+    /@media \(min-width: 961px\) \{[\s\S]*grid-template-areas:\s*"items overview"\s*"items actions";/,
+  );
+  assert.match(
+    cartCss,
+    /@media \(min-width: 961px\) \{[\s\S]*\.priceOverview \{[^}]*position: sticky;[^}]*border-radius: 24px;/,
+  );
+  assert.match(
+    cartCss,
+    /@media \(min-width: 961px\) \{[\s\S]*\.itemBody > a \{[^}]*Psipedia Newsreader/,
+  );
+  const checkoutCss = read("components/public-shop-checkout.module.css");
+  assert.match(
+    checkoutCss,
+    /@media \(min-width: 961px\) \{[\s\S]*"order summary"[\s\S]*"shipping primary"/,
+  );
+  assert.match(
+    checkoutCss,
+    /@media \(min-width: 961px\) \{[\s\S]*\.summaryCard \{[^}]*position: sticky;[^}]*border-radius: 24px;/,
+  );
+  assert.match(
+    checkoutCss,
+    /@media \(min-width: 961px\) \{[\s\S]*\.checkout input,[\s\S]*background: var\(--cream\);/,
+  );
 });

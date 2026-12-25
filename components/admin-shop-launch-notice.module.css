@@ -27,6 +27,12 @@
 }
 
 .card textarea:focus-visible {
-  outline: 3px solid var(--forest, #174b38);
+  outline: 3px solid var(--forest, #174d3a);
   outline-offset: 2px;
+}
+
+@media (max-width: 640px) {
+  .panel { padding: 16px; }
+  .grid { grid-template-columns: 1fr; gap: 12px; }
+  .card { padding: 14px; }
 }

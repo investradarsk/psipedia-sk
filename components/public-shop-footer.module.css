@@ -27,6 +27,40 @@
 }
 .links a:hover {
   border-color: var(--forest);
+  transform: translateY(-1px);
+}
+.brand {
+  margin-bottom: 16px;
+}
+.brandEyebrow {
+  margin: 0 0 4px;
+  color: var(--coral);
+  font-size: 0.76rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.brandName {
+  margin: 0;
+  color: var(--forest-dark);
+  font-family: var(--ps-font-heading, "Psipedia Newsreader", Georgia, "Times New Roman", serif);
+  font-size: 1.6rem;
+  font-weight: 650;
+  line-height: 1.15;
+}
+@media (min-width: 961px) {
+  .footer {
+    padding: 28px;
+    border-radius: 24px;
+  }
+  .brandName {
+    font-size: 1.9rem;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .links a:hover {
+    transform: none;
+  }
 }
 .note {
   color: var(--muted);
@@ -40,10 +74,22 @@
 }
 @media (max-width: 640px) {
   .footer {
+    margin-top: 28px;
     padding: 16px;
   }
+  /* Informačné odkazy v mobilných 2 stĺpcoch ako karty produktov. */
+  .links {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
   .links a {
-    padding: 8px 12px;
+    justify-content: center;
+    padding: 8px 10px;
+    font-size: 0.88rem;
+    text-align: center;
+  }
+  .note {
+    font-size: 0.85rem;
   }
 }
 

@@ -57,6 +57,7 @@ const addedPrintifyEntries = [
   "node --experimental-strip-types --test|tests/shop-product-reviews.test.mjs",
   "node --experimental-strip-types --test|tests/shop-gift-vouchers.test.mjs",
   "node --experimental-strip-types --test|tests/shop-order-tracking.test.mjs",
+  "node --experimental-strip-types --test|tests/shop-order-lifecycle.test.mjs",
   "node --experimental-strip-types --test|tests/shop-content-links.test.mjs",
   "node --experimental-strip-types --test|tests/shop-size-guide.test.mjs",
   "node --experimental-strip-types --test|tests/shop-launch-notice.test.mjs",
@@ -78,6 +79,7 @@ const addedPrintifyEntries = [
   "node --experimental-strip-types --test|tests/shop-public-price-breakdown.test.mjs",
   "node --experimental-strip-types --test|tests/shop-public-trust.test.mjs",
   "node --experimental-strip-types --test|tests/shop-admin-design.test.mjs",
+  "node --experimental-strip-types --test|tests/shop-public-share.test.mjs",
 ];
 
 // New focused regression included in the article UX suite and its aggregate.
