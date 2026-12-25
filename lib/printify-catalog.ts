@@ -328,8 +328,20 @@ export async function readPrintifyCatalogue(bindings: PrintifyBindings, fetchImp
           : all;
         const coverless=target.filter(needsCover);
         const sparse=options.refreshRange?[]:target.filter(p=>usable(p).length===1);
-        await run(coverless,selection);
-        await run(coverless.filter(needsCover),detail);
+        // Selection reads alone can exhaust the whole budget on a large
+        // catalogue, leaving new drafts (whose mockups are often only in the
+        // product detail) permanently photoless. Fall back per product,
+        // counting both reads against the same bounded budget.
+        let coverRequests=0;
+        for(let i=0;i<coverless.length&&coverRequests<budget&&!signal.aborted&&!refreshError;i+=EXTRA_CONCURRENCY){
+          const batch=coverless.slice(i,i+EXTRA_CONCURRENCY);
+          await Promise.all(batch.map(async p=>{
+            if(coverRequests>=budget||refreshError)return;
+            coverRequests++;await selection(p);
+            if(needsCover(p)&&!refreshError&&coverRequests<budget){coverRequests++;await detail(p);}
+          }));
+        }
+        budget-=coverRequests;
         await run(sparse,detail);
         await run(sparse.filter(p=>usable(p).length<2),selection);
         try {

@@ -4,7 +4,8 @@ export type ShopPreviewImage = { url: string; variantIds: string[]; label?: stri
 type Category = "Oblečenie" | "Domov" | "Doplnky" | "Ostatné";
 export type ShopPreviewProduct = {
   id: string; supplier: "Printify" | "Printful"; title: string; category: string;
-  description: string; priceCents: number | null; image: string | null;
+  description: string; priceCents: number | null; priceCurrency?: string | null;
+  blueprintId?: number; image: string | null;
   gallery?: ShopPreviewImage[];
   variants: { id?: string; label: string; available: boolean | null }[]; live: boolean; sizeGuide?: string; photoPersonalization?: boolean;
 };
@@ -61,7 +62,14 @@ export function buildSupplierShopPreview(catalogue:PrintifyCatalogue, raw?:strin
     const conf=pconfig.get(p.id);
     // Keep the entire actual supplier gallery; verified snapshot is a fallback only.
     const gallery=printifyGallery(p,conf?.image??null);
-    products.push({id:p.id,supplier:"Printify",title:p.title,category:conf?.category??"Ostatné",description:conf?.description||p.description||"",priceCents:conf?.priceCents??null,
+    // New supplier products are not in the verified snapshot config yet:
+    // fall back to the cheapest enabled variant price (with its currency)
+    // instead of showing no price at all.
+    const variantPrices=p.variants.filter(v=>v.enabled&&v.priceCents!==null&&v.priceCents>0).map(v=>v.priceCents as number);
+    const supplierPrice=variantPrices.length?Math.min(...variantPrices):null;
+    products.push({id:p.id,supplier:"Printify",title:p.title,category:conf?.category??"Ostatné",description:conf?.description||p.description||"",
+      priceCents:conf?.priceCents??supplierPrice,priceCurrency:conf?.priceCents!=null?"EUR":catalogue.currency,
+      ...(p.blueprintId?{blueprintId:p.blueprintId}:{}),
       image:gallery[0]?.url??null,gallery,
       variants:p.variants.filter(v=>v.enabled).map(v=>({id:String(v.id),label:v.title,available:v.available})),live:true});
   }
@@ -71,10 +79,10 @@ export function buildSupplierShopPreview(catalogue:PrintifyCatalogue, raw?:strin
   if(templates?.status==="connected")for(const p of templates.products){
     const conf=savedById.get(p.id);
     // Current API template identity wins; stored category, working seller price and verified photo only fill missing fields.
-    products.push({id:p.id,supplier:"Printful",title:p.title,category:conf?.category??"Ostatné",description:conf?.description??"",priceCents:conf?.priceCents??null,
+    products.push({id:p.id,supplier:"Printful",title:p.title,category:conf?.category??"Ostatné",description:conf?.description??"",priceCents:conf?.priceCents??null,priceCurrency:conf?.priceCents!=null?"EUR":null,
       image:p.image??conf?.image??null,gallery:p.gallery?.length?p.gallery:coverGallery(p.image??conf?.image??null),variants:p.variants,live:true});
   }
-  else for(const p of saved)products.push({id:p.id,supplier:"Printful",title:p.title,category:p.category,description:p.description,priceCents:p.priceCents,image:p.image,gallery:coverGallery(p.image),variants:p.variants.map(label=>({label,available:null})),live:false});
+  else for(const p of saved)products.push({id:p.id,supplier:"Printful",title:p.title,category:p.category,description:p.description,priceCents:p.priceCents,priceCurrency:p.priceCents!=null?"EUR":null,image:p.image,gallery:coverGallery(p.image),variants:p.variants.map(label=>({label,available:null})),live:false});
   if(printful?.store.status==="connected"){
     // Template and synced product identifiers are different namespaces. Skip exact explicit external-ID matches only.
     const known=new Set(templates?.status==="connected"?templates.products.map(p=>p.externalId).filter(Boolean):[]);
