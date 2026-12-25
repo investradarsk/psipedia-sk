@@ -872,6 +872,10 @@
       "coverage": "live-preview"
     },
     {
+      "path": "components/shop-share-preview.tsx",
+      "coverage": "page-composite"
+    },
+    {
       "path": "components/site-action-analytics-tracker.tsx",
       "coverage": "nonvisual"
     },
