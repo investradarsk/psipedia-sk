@@ -731,6 +731,71 @@ try {
       await page.close();
     }
   }
+  for (const width of [320, 390, 1348, 1440]) {
+    const page = await browser.newPage({ viewport: { width, height: 900 } });
+    try {
+      await page.goto("http://127.0.0.1:5197/admin/eshop?dense-shop");
+      await page.getByRole("heading", { name: /Obchod Psipedia/ }).waitFor();
+      const nav = page.locator('#shop-category-menu');
+      await showShopNav(page);
+      // Production stylesheet chunks can be inserted in either order. Replay
+      // the generic .store a rule *after* the navigation CSS to reproduce it.
+      const storeClass = await nav.evaluate(el => el.closest('[data-routed-shop]').classList[0]);
+      await page.addStyleTag({ content: `.${storeClass} a { color: inherit; }` });
+      const result = await nav.evaluate(el => {
+        const rgb = value => value.match(/[\d.]+/g).slice(0, 3).map(Number);
+        const lum = triplet => triplet.reduce((sum, channel, i) => {
+          const n = channel / 255;
+          return sum + [0.2126, 0.7152, 0.0722][i] * (n <= 0.04045 ? n / 12.92 : ((n + 0.055) / 1.055) ** 2.4);
+        }, 0);
+        const contrast = (a, b) => (Math.max(lum(a), lum(b)) + .05) / (Math.min(lum(a), lum(b)) + .05);
+        const desk = innerWidth >= 1200;
+        const gradient = getComputedStyle(el).backgroundImage.match(/rgba?\([^)]*\)/g) || [];
+        const desktopBackgrounds = gradient.length ? gradient.map(rgb) : [rgb(getComputedStyle(el).backgroundColor)];
+        const items = [...el.querySelectorAll('a,button')].filter(item => item.getClientRects().length);
+        return items.map(item => {
+          const foreground = rgb(getComputedStyle(item).color);
+          const style = getComputedStyle(item);
+          const activeBg = style.backgroundColor.match(/[\d.]+/g)?.map(Number) || [0,0,0,0];
+          const backgrounds = desk ? desktopBackgrounds : [rgb(getComputedStyle(el).backgroundColor)];
+          const opacity = activeBg[3] ?? 1;
+          const contrastRatios = backgrounds.map(bg =>
+            contrast(foreground, bg.map((c,i) => c * (1-opacity) + activeBg[i]*opacity)));
+          return { name: item.textContent.trim(), color: style.color, ratio: Math.min(...contrastRatios) };
+        });
+      });
+      assert.ok(result.length >= 17, JSON.stringify(result));
+      assert.ok(result.every(item => Number.isFinite(item.ratio) && item.ratio >= 4.5), JSON.stringify(result));
+      if (width >= 1200) {
+        assert.ok(result.every(item => item.color === "rgb(255, 255, 255)"), JSON.stringify(result));
+        const layout = await page.getByRole("region", { name: "Nakupujte podľa kategórie" }).evaluate(section =>
+          [...section.querySelectorAll('a[aria-label^="Prejsť na kategóriu"]')].map(card => {
+            const title = card.querySelector('strong');
+            const count = card.querySelector('small');
+            const singleLine = (node, start, end) => {
+              const range = document.createRange();
+              range.setStart(node,start); range.setEnd(node,end);
+              return range.getClientRects().length === 1;
+            };
+            const text = title.firstChild;
+            const wholeWords = [...text.textContent.matchAll(/\S+/g)].every(word =>
+              singleLine(text,word.index,word.index+word[0].length));
+            // Count has three React text nodes: number, space, and noun.
+            const countRange = document.createRange();
+            countRange.selectNodeContents(count);
+            const lines = new Set([...countRange.getClientRects()].filter(r=>r.width>0).map(r=>Math.round(r.top)));
+            const inside = [title,count].every(el => el.scrollWidth <= el.clientWidth + 1);
+            return { title: title.innerText, count: count.innerText, wholeWords, countLines: lines.size, inside };
+          }));
+        assert.equal(layout.length, 15);
+        assert.ok(layout.every(item => item.wholeWords && item.countLines === 1 && item.inside), JSON.stringify(layout));
+      }
+      await closeShopNav(page);
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth <= 1));
+      await page.screenshot({path:resolve(evidence,`shop-dense-navigation-${width}.png`),fullPage:true});
+      console.log("PASS dense shop navigation contrast and category labels", width);
+    } finally { await page.close(); }
+  }
   for (const width of [320, 390, 1440]) {
     const page = await browser.newPage({ viewport: { width, height: 900 } });
     try {

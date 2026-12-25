@@ -145,6 +145,22 @@ function PublicShopFixture() {
     </main>
   );
 }
+// Realistic size of the private catalog, used only to test responsive label
+// layout and link contrast. These are local test fixtures, not supplier data.
+const denseCategories = [
+  "Tričká", "Hrnčeky", "Mikiny", "Tašky", "Vankúše", "Zápisníky", "Plagáty",
+  "Fľaše", "Čiapky a šiltovky", "Kľúčenky", "Podšálky", "Detské oblečenie",
+  "Kryty na mobil", "Podložky pod myš", "Obrazy na plátne",
+].map((name, i) => ({ id: `dense-${i}`, name, description: "" }));
+const denseProducts = denseCategories.flatMap((category, i) =>
+  Array.from({ length: i < 3 ? 4 : 1 }, (_, j): ShopPreviewProduct => ({
+    ...base,
+    id: `dense-${i}-${j}`,
+    title: `Testovací produkt ${i + 1}.${j + 1}`,
+    category: category.name,
+  })),
+);
+const denseShop = new URLSearchParams(location.search).has("dense-shop");
 createRoot(document.querySelector("#root")!).render(
   location.pathname.startsWith("/obchod") ? (
     <PublicShopFixture />
@@ -173,11 +189,11 @@ createRoot(document.querySelector("#root")!).render(
         </>
       }
       shippingSettings={new URLSearchParams(location.search).has("shipping") ? settings : undefined}
-      products={[
+      products={denseShop ? denseProducts : [
         base,
         { ...mug, photoPersonalization: new URLSearchParams(location.search).has("photo") },
       ]}
-      categoryList={[
+      categoryList={denseShop ? denseCategories : [
         { id: "tricka", name: "Tričká", description: "Výber tričiek" },
         { id: "hrnceky", name: "Hrnčeky", description: "Výber hrnčekov" },
       ]}
