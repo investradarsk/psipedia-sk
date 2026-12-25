@@ -1,5 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
+import { Menu, X } from "lucide-react";
+import { PawMark } from "./icons";
 import type { SharedShopProduct } from "@/lib/shop-share-preview";
 import { formatPreviewPrice } from "@/lib/shop-preview-catalog";
 import styles from "./admin-shop-storefront-preview.module.css";
@@ -12,6 +14,7 @@ export function ShopSharePreview() {
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState("");
   const [expanded, setExpanded] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
   const [selected, setSelected] = useState<SharedShopProduct | null>(null);
   const [image, setImage] = useState(0);
   const target = useRef<HTMLElement | null>(null);
@@ -77,7 +80,7 @@ export function ShopSharePreview() {
   const scroll = () => target.current?.scrollIntoView({ block: "start" });
   if (!products)
     return (
-      <main className={styles.store}>
+      <main className={styles.store} data-shop-share-preview>
         <div className={styles.wrap}>
           <section className={share.state}>
             <h1>Psipedia – náhľad e-shopu</h1>
@@ -101,28 +104,98 @@ export function ShopSharePreview() {
   );
   const choose = (name: string) => {
     setCategory(name);
+    setMenuOpen(false);
     setSelected(null);
     setQuery("");
     requestAnimationFrame(scroll);
   };
+  const goHome = () => {
+    setSelected(null);
+    setCategory("");
+    setQuery("");
+    setMenuOpen(false);
+    window.scrollTo({ top: 0 });
+  };
+  const countLabel = (count: number) =>
+    count + " " + (count === 1 ? "produkt" : count <= 4 ? "produkty" : "produktov");
   const open = (p: SharedShopProduct) => {
     setSelected(p);
     setImage(0);
     requestAnimationFrame(scroll);
   };
   return (
-    <main className={styles.store}>
+    <main className={styles.store} data-shop-share-preview>
       <div className={styles.privateBar}>
         Neverejný náhľad · Predaj zatiaľ nie je spustený. Objednávky nie sú možné.
       </div>
+      <header className={real.shopHeader}>
+        <div className={real.shopHeadInner}>
+          <button
+            type="button"
+            className={real.shopMenuTrigger}
+            aria-label={menuOpen ? "Zavrieť menu" : "Otvoriť menu"}
+            aria-controls="shared-shop-menu"
+            aria-expanded={menuOpen}
+            onClick={() => setMenuOpen((v) => !v)}
+          >
+            {menuOpen ? <X size={25} aria-hidden="true" /> : <Menu size={25} aria-hidden="true" />}
+          </button>
+          <button
+            type="button"
+            className={styles.brand + " " + share.brand}
+            onClick={goHome}
+            aria-label="Psipedia – úvod obchodu"
+          >
+            <span className={styles.brandMark}>
+              <PawMark size={29} />
+            </span>
+            <span className={styles.wordmark}>
+              psi<span>pedia</span>
+              <small>.sk</small>
+            </span>
+            <span className={styles.shopLabel}>OBCHOD</span>
+          </button>
+          <span aria-hidden="true" />
+        </div>
+        <nav
+          className={real.shopNavigation}
+          id="shared-shop-menu"
+          data-open={menuOpen}
+          aria-label="Hlavná navigácia obchodu"
+        >
+          <div className={real.shopNavigationInner}>
+            <button type="button" onClick={goHome}>
+              Úvod
+            </button>
+            <button type="button" onClick={() => choose("")}>
+              Všetky darčeky
+            </button>
+            {categories.map((name) => (
+              <button
+                type="button"
+                key={name}
+                onClick={() => choose(name)}
+                aria-current={category === name ? "page" : undefined}
+                aria-label={"Nakupovať " + name}
+              >
+                {name}
+              </button>
+            ))}
+          </div>
+        </nav>
+      </header>
       <div className={styles.wrap}>
         {!selected && (
           <>
             <section className={styles.hero}>
               <div className={styles.heroCopy}>
-                <span className={styles.kicker}>DARČEKY PRE MILOVNÍKOV PSOV</span>
+                <span className={styles.kicker}>
+                  <PawMark size={16} /> DARČEKY PRE PSÍČKAROV
+                </span>
                 <h1>
-                  Darčeky s dušou <span>Psipedia</span>
+                  Obchod
+                  <br />
+                  <span>Psipedia</span>
                 </h1>
                 <p>Tričká, hrnčeky a doplnky s vlastným menom či motívom.</p>
                 <button className={styles.primaryLight} onClick={() => choose("")}>
@@ -141,10 +214,13 @@ export function ShopSharePreview() {
                       alt=""
                       src={products.find((p) => p.category === name)?.images[0]}
                       referrerPolicy="no-referrer"
+                      loading="lazy"
                     />
                     <span>
                       <strong>{name}</strong>
-                      <small>{products.filter((p) => p.category === name).length} produktov</small>
+                      <small>
+                        {countLabel(products.filter((p) => p.category === name).length)}
+                      </small>
                     </span>
                     <span aria-hidden="true">→</span>
                   </button>
@@ -193,7 +269,7 @@ export function ShopSharePreview() {
                         aria-label={"Fotografia " + (i + 1)}
                         aria-pressed={i === image}
                       >
-                        <img src={url} alt="" referrerPolicy="no-referrer" />
+                        <img src={url} alt="" referrerPolicy="no-referrer" loading="lazy" />
                       </button>
                     ))}
                   </div>

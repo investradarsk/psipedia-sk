@@ -49,7 +49,7 @@ export function sharedShopProducts(products: ShopPreviewProduct[]): SharedShopPr
           .map(photo)
           .filter((url): url is string => !!url),
       ),
-    ].slice(0, 100);
+    ].slice(0, 12);
     if (!images.length) return [];
     return [
       {

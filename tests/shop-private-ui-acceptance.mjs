@@ -126,6 +126,7 @@ try {
         fullPage: true,
       });
       await page
+        .locator("#shared-categories")
         .getByRole("button", { name: /Tričká/ })
         .first()
         .click();
@@ -143,6 +144,25 @@ try {
     } finally {
       await page.close();
     }
+  }
+  const invalidPage = await browser.newPage({ viewport: { width: 390, height: 900 } });
+  try {
+    let calls = 0;
+    await invalidPage.route("**/api/**", async (route) => {
+      calls++;
+      assert.ok(route.request().url().endsWith("/api/shop-share-preview"));
+      await route.fulfill({ status: 404, json: { error: "Neplatný odkaz" } });
+    });
+    await invalidPage.goto("http://127.0.0.1:5197/autorizacia/eshop#invalid");
+    await invalidPage.getByText("Odkaz už nie je platný. Požiadajte o nový odkaz.").waitFor();
+    assert.equal(calls, 0);
+    await invalidPage.goto("http://127.0.0.1:5197/autorizacia/eshop#" + "x".repeat(43));
+    await invalidPage.reload(); // same-document hash navigation is not a new credential
+    await invalidPage.getByText("Odkaz už nie je platný. Požiadajte o nový odkaz.").waitFor();
+    assert.equal(calls, 1);
+    assert.equal(await invalidPage.getByText("Darčeky na mieru").count(), 0);
+  } finally {
+    await invalidPage.close();
   }
   for (const width of [320, 390, 1440])
     for (const configured of [false, true]) {

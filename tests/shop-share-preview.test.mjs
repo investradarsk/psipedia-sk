@@ -81,7 +81,7 @@ test("preview links are hashed, multi-use, scoped, expire and are revoked when r
 });
 test("projection only exposes customer fields, configured prices and real mockups", () => {
   const id = "a".repeat(24);
-  const image = "https://images.printify.com/mockup/" + id + "/123/123/tri.jpg";
+  const image = "https://images.printify.com/mockup/" + id + "/123/456/mug.jpg?s=320";
   const product = {
     id,
     supplier: "Printify",
@@ -169,6 +169,61 @@ test("routes keep authorization and sales gates independent", () => {
     /requireAdminMutation\(request, \{ strictProvenance: true \}\)/,
   );
   assert.match(read("app/api/admin/eshop/share-preview/route.ts"), /getAdminApiUser\(\)/);
-  assert.match(read("app/autorizacia/eshop/page.tsx"), /index: false, follow: false, noarchive: true/);
+  assert.match(
+    read("app/autorizacia/eshop/page.tsx"),
+    /index: false, follow: false, noarchive: true/,
+  );
   assert.match(read("lib/shop-public-server.ts"), /if \(!isPublicShopGateOpen\(\)\)/);
+});
+
+test("101 real supplier previews use bounded galleries and exclude wrong product mockups", () => {
+  const products = Array.from({ length: 101 }, (_, index) => {
+    const id = (index + 1).toString(16).padStart(24, "0");
+    const gallery = Array.from({ length: 40 }, (_, i) => ({
+      url: "https://images.printify.com/mockup/" + id + "/12/" + (100 + i) + "/front.jpg",
+      variantIds: ["secret"],
+    }));
+    return {
+      id,
+      supplier: "Printify",
+      title: "Produkt " + index,
+      description: "Popis",
+      category: "Tričká",
+      priceCents: 1900,
+      image: gallery[0].url,
+      gallery,
+      variants: [{ label: "M", available: true, id: "secret" }],
+      live: true,
+    };
+  });
+  const result = sharedShopProducts(products);
+  assert.equal(result.length, 101);
+  assert.ok(result.every((p) => p.images.length === 12));
+  assert.deepEqual(
+    sharedShopProducts([{ ...products[0], image: products[1].image, gallery: [] }]),
+    [],
+  );
+  const pf = {
+    ...products[0],
+    supplier: "Printful",
+    image: "https://files.cdn.printful.com/upload/product-templates/ab/" + "a".repeat(32) + "_t",
+    gallery: [],
+  };
+  assert.equal(sharedShopProducts([pf])[0].images[0], pf.image);
+  assert.deepEqual(
+    sharedShopProducts([
+      { ...pf, image: "https://files.cdn.printful.com/files/private-print.png" },
+    ]),
+    [],
+  );
+});
+test("shared path and API stay outside Worker Admin auth and external tracking", () => {
+  const read = (p) => readFileSync(new URL("../" + p, import.meta.url), "utf8");
+  assert.match(read("worker/index.ts"), /ADMIN_AUTH_PATHS = \["\/admin", "\/api\/admin"\]/);
+  assert.match(read("worker/index.ts"), /startsWith\("\/autorizacia\/"\)/);
+  assert.match(read("worker/index.ts"), /script-src 'self' 'unsafe-inline'/);
+  assert.match(read("components/programmatic-ad-loader.tsx"), /startsWith\("\/autorizacia\/"\)/);
+  assert.match(read("lib/site-analytics-public.ts"), /"autorizacia"/);
+  assert.match(read("components/shop-share-preview.tsx"), /credentials: "omit"/);
+  assert.match(read("components/shop-share-preview.tsx"), /referrerPolicy: "no-referrer"/);
 });

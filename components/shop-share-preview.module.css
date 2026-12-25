@@ -99,3 +99,19 @@
     gap: 12px;
   }
 }
+
+/* The dedicated shop masthead replaces the portal chrome on this route only. */
+:global(body:has([data-shop-share-preview]) > .site-footer) {
+  display: none;
+}
+.brand {
+  border: 0;
+  background: transparent;
+  padding: 0;
+  justify-self: start;
+}
+@media (max-width: 1199px) {
+  .brand {
+    justify-self: center;
+  }
+}

@@ -444,6 +444,9 @@ const worker = {
         "CDN-Cache-Control": "no-store",
         "Cloudflare-CDN-Cache-Control": "no-store",
         "Referrer-Policy": "no-referrer",
+        ...(url.pathname === "/autorizacia/eshop" ? {
+          "Content-Security-Policy": "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://images.printify.com https://files.cdn.printful.com; connect-src 'self'; font-src 'self'; object-src 'none'; frame-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'none'",
+        } : {}),
       });
     }
     if (isAdminAuthPath(url.pathname) || url.pathname.startsWith("/api/")) {
