@@ -10,7 +10,8 @@ export type PrintfulPreviewProduct = {
 type FailureStatus = "unconfigured" | "unauthorized" | "unavailable" | "incomplete";
 export type PrintfulFeed =
   | { status: "connected"; products: PrintfulPreviewProduct[]; variantsIncomplete?: boolean }
-  | { status: FailureStatus };
+  /** httpStatus is the api.printful.com response status only — never a token or body. */
+  | { status: FailureStatus; httpStatus?: number };
 export type PrintfulCatalogue = { templates: PrintfulFeed; store: PrintfulFeed };
 const ORIGIN = "https://api.printful.com";
 const LIMIT = 50;
@@ -62,12 +63,22 @@ function syncRow(raw: unknown): SyncRow | null {
 }
 class CatalogError extends Error {
   readonly status: FailureStatus;
-  constructor(status: FailureStatus) { super("Printful catalogue unavailable"); this.status=status; }
+  readonly httpStatus?: number;
+  constructor(status: FailureStatus, httpStatus?: number) {
+    super("Printful catalogue unavailable");
+    this.status = status;
+    this.httpStatus = httpStatus;
+  }
 }
 function requireValid(condition: unknown): asserts condition {
   if (!condition) throw new CatalogError("incomplete");
 }
-function failure(e:unknown):PrintfulFeed { return {status:e instanceof CatalogError?e.status:"unavailable"}; }
+function failure(e: unknown): PrintfulFeed {
+  if (e instanceof CatalogError) {
+    return { status: e.status, ...(e.httpStatus ? { httpStatus: e.httpStatus } : {}) };
+  }
+  return { status: "unavailable" };
+}
 async function grouped<T,R>(items:readonly T[], worker:(item:T)=>Promise<R>):Promise<R[]> {
   const result:R[]=[];
   for(let i=0;i<items.length;i+=CONCURRENCY) result.push(...await Promise.all(items.slice(i,i+CONCURRENCY).map(worker)));
@@ -86,11 +97,13 @@ export async function readPrintfulCatalogue(bindings: PrintfulBindings, fetchImp
     if(auth) headers.Authorization="Bearer "+token;
     if(store) headers["X-PF-Store-Id"]=storeId;
     const response=await fetchImpl(ORIGIN+path,{method:"GET",headers,redirect:"error",cache:"no-store",credentials:"omit",signal:overall});
-    if(response.status===401||response.status===403) throw new CatalogError("unauthorized");
-    if(!response.ok) throw new CatalogError("unavailable");
-    if(!/\bapplication\/(?:[a-z0-9.+-]+\+)?json\b/i.test(response.headers.get("content-type")??"")) throw new CatalogError("incomplete");
+    if(response.status===401||response.status===403) throw new CatalogError("unauthorized", response.status);
+    if(!response.ok) throw new CatalogError("unavailable", response.status);
+    if(!/\bapplication\/(?:[a-z0-9.+-]+\+)?json\b/i.test(response.headers.get("content-type")??"")) throw new CatalogError("incomplete", response.status);
     const envelope=obj(await response.json());
-    requireValid(envelope && envelope.code===200);
+    if (!envelope || envelope.code !== 200) {
+      throw new CatalogError("incomplete", typeof envelope?.code === "number" ? envelope.code : response.status);
+    }
     return envelope;
   }
   async function list<T>(path:string, nested:boolean, normalize:(x:unknown)=>T|null, key:(x:T)=>number, store=false, statusAll=false):Promise<T[]> {

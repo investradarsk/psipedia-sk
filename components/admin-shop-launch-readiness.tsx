@@ -118,6 +118,10 @@ export function AdminShopLaunchReadiness({
       printful: {
         templatesStatus: printful.templates.status,
         storeStatus: printful.store.status,
+        templatesHttpStatus:
+          printful.templates.status === "connected" ? undefined : printful.templates.httpStatus,
+        storeHttpStatus:
+          printful.store.status === "connected" ? undefined : printful.store.httpStatus,
         products: printfulProducts,
       },
       margins,
