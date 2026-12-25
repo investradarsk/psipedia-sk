@@ -181,7 +181,7 @@ test("Printful optional store uses explicit verified ID only, actual sync varian
  const opts={PRINTFUL_API_TOKEN:"secret",PRINTFUL_STORE_ID:"42"};
  const storeProduct={id:101,external_id:"store-101",name:"New store shirt",thumbnail_url:pfPhoto};
  const live=await readPrintfulCatalogue(opts,async(url,init)=>{
-   if(url.includes("/product-templates?")){assert.equal(init.headers["X-PF-Store-Id"],undefined);return pfPage([]);}
+   if(url.includes("/product-templates?")){assert.equal(init.headers["X-PF-Store-Id"],"42");assert.ok(!url.includes("status="));return pfPage([]);}
    assert.equal(init.headers["X-PF-Store-Id"],"42");
    if(url.includes("/store/products?"))return json({code:200,result:[storeProduct],paging:{total:1,offset:0,limit:50}});
    assert.equal(url,"https://api.printful.com/store/products/101");return json({code:200,result:{sync_product:storeProduct,sync_variants:[{id:21,sync_product_id:101,synced:true,name:"Shirt L",size:"L",currency:"USD",retail_price:"29.99",availability_status:"out_of_stock"}]}});

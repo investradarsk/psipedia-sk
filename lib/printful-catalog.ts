@@ -93,10 +93,10 @@ export async function readPrintfulCatalogue(bindings: PrintfulBindings, fetchImp
     requireValid(envelope && envelope.code===200);
     return envelope;
   }
-  async function list<T>(path:string, nested:boolean, normalize:(x:unknown)=>T|null, key:(x:T)=>number, store=false):Promise<T[]> {
+  async function list<T>(path:string, nested:boolean, normalize:(x:unknown)=>T|null, key:(x:T)=>number, store=false, statusAll=false):Promise<T[]> {
     const rows:T[]=[];const ids=new Set<number>();let total:number|null=null;
     for(let offset=0;offset<MAX_PRODUCTS;offset+=LIMIT){
-      const envelope=await get(path+"?limit="+LIMIT+"&offset="+offset+(store?"&status=all":""),true,store);
+      const envelope=await get(path+"?limit="+LIMIT+"&offset="+offset+(statusAll?"&status=all":""),true,store);
       const paging=obj(envelope.paging);
       const result=nested?obj(envelope.result)?.items:envelope.result;
       requireValid(paging&&Array.isArray(result)&&paging.offset===offset&&int(paging.total)!==null&&Number(paging.total)<=MAX_PRODUCTS&&paging.limit===LIMIT);
@@ -109,7 +109,7 @@ export async function readPrintfulCatalogue(bindings: PrintfulBindings, fetchImp
   }
   async function templates():Promise<PrintfulFeed> {
     try {
-      const rows=await list("/product-templates",true,templateRow,x=>x.id);
+      const rows=await list("/product-templates",true,templateRow,x=>x.id,validStore);
       const productIds=[...new Set(rows.map(x=>x.productId))].slice(0,ENRICH_LIMIT);
       const names=new Map<number,Map<number,string>>();
       await grouped(productIds,async id=>{
@@ -140,7 +140,7 @@ export async function readPrintfulCatalogue(bindings: PrintfulBindings, fetchImp
     if(!storeId)return {status:"unconfigured"};
     if(!validStore)return {status:"incomplete"};
     try{
-      const rows=(await list("/store/products",false,syncRow,x=>x.id,true)).filter(row=>!row.ignored);
+      const rows=(await list("/store/products",false,syncRow,x=>x.id,true,true)).filter(row=>!row.ignored);
       let variantsIncomplete=false;
       const products=await grouped(rows.slice(0,ENRICH_LIMIT),async row=>{
         const result:PrintfulPreviewProduct={id:"store:"+storeId+":"+row.id,title:row.title,image:row.image,variants:[],kind:"store",externalId:row.externalId};
