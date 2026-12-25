@@ -92,7 +92,9 @@ try {
                 "/tests/fixtures/private-shop-ui/black.svg",
                 "/tests/fixtures/private-shop-ui/green.svg",
               ],
-              variants: ["Black / M"],
+              variants: ["Black / M", "Green / M"],
+              variantImageIndexes: [[0], [1]],
+              sizeGuide: "M: 50 cm",
               photoPersonalization: false,
             },
             {
@@ -144,7 +146,7 @@ try {
       await page.getByRole("heading", { name: "Darčeky na mieru" }).waitFor();
       assert.equal(
         await page
-          .getByText("Neverejný náhľad · Predaj zatiaľ nie je spustený. Objednávky nie sú možné.")
+          .getByText("Neverejný náhľad · DEMO · Žiadne skutočné objednávky ani platby.")
           .count(),
         1,
       );
@@ -152,7 +154,7 @@ try {
         await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
         true,
       );
-      assert.equal(await page.getByRole("button", { name: /košík|objednať|platba/i }).count(), 0);
+      assert.equal(await page.getByRole("button", { name: /objednať|platba/i }).count(), 0);
       assert.equal(await page.getByRole("region", { name: "Správa e-shopu" }).count(), 0);
       const pending = page
         .locator("article")
@@ -182,15 +184,86 @@ try {
         .click();
       await page.getByRole("button", { name: "Zobraziť Testovacie tričko" }).click();
       await page.getByRole("heading", { name: "Testovacie tričko" }).waitFor();
-      await page.getByRole("button", { name: "Fotografia 2" }).click();
+      await page.screenshot({
+        path: resolve(evidence, "shared-demo-detail-" + width + ".png"),
+        fullPage: true,
+      });
+      await page.getByRole("combobox", { name: "Variant", exact: true }).selectOption("Green / M");
       assert.match(
         await page.getByRole("img", { name: "Testovacie tričko" }).getAttribute("src"),
         /green.svg/,
       );
+      await page
+        .getByRole("button", { name: "Pridať do obľúbených", exact: false })
+        .filter({ hasText: "Pridať do obľúbených" })
+        .click();
+      await page.getByLabel("Meno psa", { exact: true }).fill("Rex");
+      await page.getByLabel("Meno majiteľa (nepovinné)", { exact: true }).fill("Alex");
+      await page.getByRole("button", { name: "Pridať do skúšobného košíka" }).click();
+      await page.getByRole("heading", { name: "Váš košík" }).waitFor();
+      await page.getByLabel("Množstvo", { exact: true }).fill("2");
+      await page.getByRole("button", { name: "Pokračovať na skúšobnú pokladňu" }).click();
+      await page.getByRole("heading", { name: "Pokladňa", exact: true }).waitFor();
+      await page.getByRole("checkbox", { name: "Rozumiem, že ide iba o simuláciu." }).check();
+      await page.getByRole("button", { name: "Vytvoriť skúšobnú objednávku" }).click();
+      await page.getByRole("heading", { name: "Skúšobná objednávka dokončená" }).waitFor();
+      await page.getByRole("button", { name: "Zobraziť históriu objednávok" }).click();
+      await page.getByRole("heading", { name: "Môj účet", exact: true }).waitFor();
+      await page.getByRole("button", { name: "Vyskúšať registráciu / prihlásenie" }).click();
+      await page.getByText("DEMO-001 · Simulácia dokončená").waitFor();
+      await page.screenshot({
+        path: resolve(evidence, "shared-demo-history-" + width + ".png"),
+        fullPage: true,
+      });
+      await page.getByRole("button", { name: "Späť do obchodu" }).click();
+      const nav = page.getByRole("navigation", {
+        name: width <= 620 ? "Rýchla navigácia obchodu" : "Hlavná navigácia obchodu",
+      });
+      await nav.getByRole("button", { name: "Obľúbené", exact: true }).click();
+      await page.getByRole("heading", { name: "Obľúbené", exact: true }).waitFor();
+      assert.equal(
+        await page.getByRole("button", { name: "Zobraziť Testovacie tričko" }).count(),
+        1,
+      );
+      assert.equal(
+        await page.getByRole("button", { name: "Zobraziť Testovací hrnček" }).count(),
+        0,
+      );
+      await nav.getByRole("button", { name: "Úvod", exact: true }).click();
+      await page.getByRole("button", { name: "Zobraziť Testovací hrnček" }).click();
+      await page.getByLabel("Meno psa", { exact: true }).fill("Rex");
+      const image = Buffer.from(
+        await page.evaluate(() => {
+          const c = document.createElement("canvas");
+          c.width = 640;
+          c.height = 640;
+          const ctx = c.getContext("2d");
+          ctx.fillStyle = "green";
+          ctx.fillRect(0, 0, 640, 640);
+          return c.toDataURL("image/png").split(",")[1];
+        }),
+        "base64",
+      );
+      await page
+        .getByLabel("Nahrať fotku psa")
+        .setInputFiles({ name: "fixture.png", mimeType: "image/png", buffer: image });
+      await page.getByRole("img", { name: "Živý náhľad fotografie a mena" }).waitFor();
+      await page.getByLabel("Priblíženie").press("ArrowRight");
+      await page.screenshot({
+        path: resolve(evidence, "shared-demo-photo-" + width + ".png"),
+        fullPage: true,
+      });
+      await page.getByRole("button", { name: "Pridať do skúšobného košíka" }).click();
+      await page.getByRole("img", { name: "Pracovný fotomotív v košíku" }).waitFor();
       assert.equal(new URL(page.url()).hash, "#" + token);
       assert.equal(calls.length, 1);
-      await page.getByRole("button", { name: "Späť na kolekciu" }).click();
-      await page.getByRole("button", { name: "Zobraziť Testovacie tričko" }).waitFor();
+      assert.equal(
+        await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
+        true,
+      );
+      await page.reload();
+      await page.getByRole("heading", { name: "Darčeky na mieru" }).waitFor();
+      assert.equal(await page.getByRole("img", { name: "Pracovný fotomotív v košíku" }).count(), 0);
     } finally {
       await page.close();
     }
@@ -241,12 +314,37 @@ try {
     await invalidPage.getByText("Odkaz už nie je platný. Požiadajte o nový odkaz.").waitFor();
     assert.equal(calls, 0);
     await invalidPage.goto("http://127.0.0.1:5197/autorizacia/eshop#" + "x".repeat(43));
-    await invalidPage.reload(); // same-document hash navigation is not a new credential
+    // The preview reloads itself whenever its bearer changes.
     await invalidPage.getByText("Odkaz už nie je platný. Požiadajte o nový odkaz.").waitFor();
     assert.equal(calls, 1);
     assert.equal(await invalidPage.getByText("Darčeky na mieru").count(), 0);
   } finally {
     await invalidPage.close();
+  }
+  // An active shared demo disappears promptly on expiry or revocation; no local cart data survives.
+  for (const mode of ["expire","revoke"]) {
+    const page=await browser.newPage({viewport:{width:390,height:900}});
+    try {
+      let calls=[];const token="z".repeat(43);
+      await page.clock.install();
+      const expiresAt = new Date(Date.now()+(mode==="expire"?3000:3600000)).toISOString();
+      await page.route("**/api/**",async route=>{
+        const body=route.request().postDataJSON(); calls.push(body.action);
+        assert.ok(route.request().url().endsWith("/api/shop-share-preview"));
+        if(body.action==="check")return route.fulfill({status:404,json:{error:"Neplatný odkaz"}});
+        return route.fulfill({json:{expiresAt,products:[{id:"0",title:"Demo produkt",description:"",category:"Tričká",priceCents:1900,images:[],variants:["M"],variantImageIndexes:[[]],sizeGuide:"",photoPersonalization:false}]}});
+      });
+      await page.goto("http://127.0.0.1:5197/autorizacia/eshop#"+token);
+      await page.getByRole("button",{name:"Zobraziť Demo produkt"}).click();
+      await page.getByLabel("Meno psa",{exact:true}).fill("Rex");
+      await page.getByRole("button",{name:"Pridať do skúšobného košíka"}).click();
+      await page.getByRole("heading",{name:"Váš košík"}).waitFor();
+      await page.clock.fastForward(mode==="expire"?4000:61000);
+      await page.getByText("Odkaz už nie je platný. Požiadajte o nový odkaz.").waitFor();
+      assert.deepEqual(calls,mode==="expire"?["read"]:["read","check"]);
+      assert.equal(await page.getByText("Demo produkt",{exact:true}).count(),0);
+      assert.equal(await page.getByRole("heading",{name:"Váš košík"}).count(),0);
+    }finally{await page.close();}
   }
   for (const width of [320, 390, 1440])
     for (const configured of [false, true]) {

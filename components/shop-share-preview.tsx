@@ -1,6 +1,25 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import { Menu, X } from "lucide-react";
+import { House, Heart, ShoppingBag, ShoppingCart, UserRound, Menu, X } from "lucide-react";
+import { ShopCustomerPhotoProof } from "./admin-shop-customer-photo-proof";
+import {
+  SHOP_CART_MAX_NAME,
+  SHOP_CART_MAX_QUANTITY,
+  validCartQuantity,
+} from "@/lib/shop-private-cart";
+import {
+  SharedAccount,
+  SharedCart,
+  SharedCheckout,
+  demoCartLimit,
+  demoOrderLimit,
+  demoSubtotal,
+  demoCount,
+  validDemoCart,
+  type SharedLine,
+  type SharedOrder,
+} from "./shop-share-demo";
+import quickNav from "./mobile-quick-navigation.module.css";
 import { PawMark } from "./icons";
 import type { SharedShopProduct } from "@/lib/shop-share-preview";
 import { formatPreviewPrice } from "@/lib/shop-preview-catalog";
@@ -48,18 +67,20 @@ const missing = "Odkaz už nie je platný. Požiadajte o nový odkaz.";
 export function ShopSharePreview() {
   const [products, setProducts] = useState<SharedShopProduct[] | null>(null);
   const [error, setError] = useState("");
-  const [query, setQuery] = useState("");
-  const [category, setCategory] = useState("");
-  const [expanded, setExpanded] = useState(false);
-  const [menuOpen, setMenuOpen] = useState(false);
-  const [selected, setSelected] = useState<SharedShopProduct | null>(null);
-  const [image, setImage] = useState(0);
-  const target = useRef<HTMLElement | null>(null);
   useEffect(() => {
     const token = location.hash.slice(1);
+    // Navigating to a different bearer fragment must never retain the previous demo state.
+    function tokenChanged() {
+      setProducts(null);
+      window.location.reload();
+    }
+    window.addEventListener("hashchange", tokenChanged);
     if (!/^[A-Za-z0-9_-]{43}$/.test(token)) {
       const invalidTimer = setTimeout(() => setError(missing), 0);
-      return () => clearTimeout(invalidTimer);
+      return () => {
+        clearTimeout(invalidTimer);
+        window.removeEventListener("hashchange", tokenChanged);
+      };
     }
     let alive = true,
       timer: ReturnType<typeof setTimeout>;
@@ -78,14 +99,12 @@ export function ShopSharePreview() {
         if (!alive) return;
         if (!r.ok) {
           setProducts(null);
-          setSelected(null);
           setError(r.status === 404 ? missing : "Náhľad momentálne nie je dostupný.");
           return;
         }
         expiry = Date.parse(data.expiresAt ?? "");
         if (!Number.isFinite(expiry) || expiry <= Date.now()) {
           setProducts(null);
-          setSelected(null);
           setError(missing);
           return;
         }
@@ -97,7 +116,6 @@ export function ShopSharePreview() {
           () => {
             if (Date.now() >= expiry) {
               setProducts(null);
-              setSelected(null);
               setError(missing);
             } else void read("check");
           },
@@ -106,7 +124,6 @@ export function ShopSharePreview() {
       } catch {
         if (alive) {
           setProducts(null);
-          setSelected(null);
           setError("Náhľad momentálne nie je dostupný.");
         }
       }
@@ -115,9 +132,9 @@ export function ShopSharePreview() {
     return () => {
       alive = false;
       clearTimeout(timer);
+      window.removeEventListener("hashchange", tokenChanged);
     };
   }, []);
-  const scroll = () => target.current?.scrollIntoView({ block: "start" });
   if (!products)
     return (
       <main className={styles.store} data-shop-share-preview>
@@ -129,6 +146,90 @@ export function ShopSharePreview() {
         </div>
       </main>
     );
+  return <SharedStorefront products={products} />;
+}
+function SharedStorefront({ products }: { products: SharedShopProduct[] }) {
+  const [query, setQuery] = useState("");
+  const [category, setCategory] = useState("");
+  const [expanded, setExpanded] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [selected, setSelected] = useState<SharedShopProduct | null>(null);
+  const [image, setImage] = useState(0);
+  const target = useRef<HTMLElement | null>(null);
+  const [screen, setScreen] = useState<
+    "catalog" | "favorites" | "cart" | "checkout" | "account" | "complete"
+  >("catalog");
+  const [variant, setVariant] = useState("");
+  const [dog, setDog] = useState("");
+  const [owner, setOwner] = useState("");
+  const [photo, setPhoto] = useState<string | null>(null);
+  const [quantity, setQuantity] = useState(1);
+  const [favorites, setFavorites] = useState<string[]>([]);
+  const [cart, setCart] = useState<SharedLine[]>([]);
+  const [orders, setOrders] = useState<SharedOrder[]>([]);
+  const [signedIn, setSignedIn] = useState(false);
+  const [sort, setSort] = useState("recommended");
+  const zoom = useRef<HTMLDialogElement>(null);
+  const scroll = () => target.current?.scrollIntoView({ block: "start" });
+  function navigate(next: typeof screen) {
+    setScreen(next);
+    setSelected(null);
+    setPhoto(null);
+    setDog("");
+    setOwner("");
+    setMenuOpen(false);
+    requestAnimationFrame(scroll);
+  }
+  function favorite(id: string) {
+    setFavorites((old) => (old.includes(id) ? old.filter((x) => x !== id) : [...old, id]));
+  }
+  function selectVariant(p: SharedShopProduct, v: string) {
+    setVariant(v);
+    const match = p.variantImageIndexes?.[p.variants.indexOf(v)]?.[0];
+    setImage(typeof match === "number" && p.images[match] ? match : 0);
+  }
+  function add() {
+    if (
+      !selected ||
+      !selected.priceCents ||
+      !selected.variants.includes(variant) ||
+      !validCartQuantity(quantity) ||
+      !dog.trim() ||
+      (selected.photoPersonalization && !photo) ||
+      cart.length >= demoCartLimit
+    )
+      return;
+    setCart((old) => [
+      ...old,
+      {
+        id: crypto.randomUUID(),
+        product: selected,
+        variant,
+        dog: dog.trim(),
+        owner: owner.trim(),
+        photo,
+        quantity,
+      },
+    ]);
+    navigate("cart");
+  }
+  function finish(shipping: string) {
+    if (!validDemoCart(cart) || orders.length >= demoOrderLimit) return;
+    const order = {
+      id: "DEMO-" + String(orders.length + 1).padStart(3, "0"),
+      lines: cart.map((line) => ({
+        title: line.product.title,
+        variant: line.variant,
+        quantity: line.quantity,
+      })),
+      subtotal: demoSubtotal(cart),
+      shipping,
+      time: new Date().toLocaleString("sk-SK"),
+    };
+    setOrders((old) => [order, ...old]);
+    setCart([]);
+    navigate("complete");
+  }
   const categories = [...new Set(products.map((p) => p.category))].sort((a, b) =>
     a.localeCompare(b, "sk"),
   );
@@ -139,10 +240,35 @@ export function ShopSharePreview() {
       .replace(/\p{Diacritic}/gu, "");
   const visible = products.filter(
     (p) =>
-      (!category || p.category === category) &&
+      (screen !== "favorites" || favorites.includes(p.id)) &&
+      (screen === "favorites" || !category || p.category === category) &&
       normalize(p.title + " " + p.category).includes(normalize(query)),
   );
+  if (sort === "price-asc" || sort === "price-desc")
+    visible.sort((a, b) =>
+      a.priceCents === null
+        ? 1
+        : b.priceCents === null
+          ? -1
+          : (a.priceCents - b.priceCents) * (sort === "price-asc" ? 1 : -1),
+    );
+  if (sort === "name") visible.sort((a, b) => a.title.localeCompare(b.title, "sk"));
+  const selectedPhotoIndexes =
+    selected?.variantImageIndexes?.[selected.variants.indexOf(variant)] ?? [];
+  const selectedPhotoIsExact = selectedPhotoIndexes.includes(image);
+  const detailPhotoUrls = selected?.images[image]
+    ? [
+        selected.images[image],
+        ...selected.images.filter(
+          (_, i) => i !== image && (!selectedPhotoIsExact || selectedPhotoIndexes.includes(i)),
+        ),
+      ]
+    : [];
   const choose = (name: string) => {
+    setScreen("catalog");
+    setPhoto(null);
+    setDog("");
+    setOwner("");
     setCategory(name);
     setMenuOpen(false);
     setSelected(null);
@@ -150,6 +276,10 @@ export function ShopSharePreview() {
     requestAnimationFrame(scroll);
   };
   const goHome = () => {
+    setScreen("catalog");
+    setPhoto(null);
+    setDog("");
+    setOwner("");
     setSelected(null);
     setCategory("");
     setQuery("");
@@ -160,13 +290,17 @@ export function ShopSharePreview() {
     count + " " + (count === 1 ? "produkt" : count <= 4 ? "produkty" : "produktov");
   const open = (p: SharedShopProduct) => {
     setSelected(p);
-    setImage(0);
+    setPhoto(null);
+    setDog("");
+    setOwner("");
+    setQuantity(1);
+    selectVariant(p, p.variants[0] ?? "");
     requestAnimationFrame(scroll);
   };
   return (
     <main className={styles.store} data-shop-share-preview>
       <div className={styles.privateBar}>
-        Neverejný náhľad · Predaj zatiaľ nie je spustený. Objednávky nie sú možné.
+        Neverejný náhľad · DEMO · Žiadne skutočné objednávky ani platby.
       </div>
       <header className={real.shopHeader}>
         <div className={real.shopHeadInner}>
@@ -195,7 +329,33 @@ export function ShopSharePreview() {
             </span>
             <span className={styles.shopLabel}>OBCHOD</span>
           </button>
-          <span aria-hidden="true" />
+          <div className={real.shopActions}>
+            <button
+              type="button"
+              aria-label="Obľúbené"
+              onClick={() => {
+                setQuery("");
+                navigate("favorites");
+              }}
+            >
+              <Heart size={23} />
+              <span>Obľúbené</span>
+            </button>
+            <button type="button" aria-label="Môj účet" onClick={() => navigate("account")}>
+              <UserRound size={23} />
+              <span>Účet</span>
+            </button>
+            <button
+              type="button"
+              className={real.shopCartLink}
+              aria-label={`Košík ${demoCount(cart)}`}
+              onClick={() => navigate("cart")}
+            >
+              <ShoppingCart size={23} />
+              <span>Košík</span>
+              <b>{demoCount(cart)}</b>
+            </button>
+          </div>
         </div>
         <nav
           className={real.shopNavigation}
@@ -209,6 +369,18 @@ export function ShopSharePreview() {
             </button>
             <button type="button" onClick={() => choose("")}>
               Všetky darčeky
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setQuery("");
+                navigate("favorites");
+              }}
+            >
+              Obľúbené
+            </button>
+            <button type="button" onClick={() => navigate("account")}>
+              Môj účet
             </button>
             {categories.map((name) => (
               <button
@@ -225,7 +397,7 @@ export function ShopSharePreview() {
         </nav>
       </header>
       <div className={styles.wrap}>
-        {!selected && (
+        {!selected && screen === "catalog" && (
           <>
             <section className={styles.hero}>
               <div className={styles.heroCopy}>
@@ -289,7 +461,6 @@ export function ShopSharePreview() {
               <button
                 className={share.back}
                 onClick={() => {
-                  setSelected(null);
                   requestAnimationFrame(scroll);
                 }}
               >
@@ -297,16 +468,38 @@ export function ShopSharePreview() {
               </button>
               <article className={share.detail}>
                 <div>
-                  <SharedPhoto
-                    key={selected.id + ":" + image}
-                    urls={
-                      selected.images.length
-                        ? [selected.images[image], ...selected.images.filter((_, i) => i !== image)]
-                        : []
-                    }
-                    alt={selected.title}
-                    lazy={false}
-                  />
+                  <button
+                    type="button"
+                    className={real.zoomTrigger}
+                    onClick={() => zoom.current?.showModal()}
+                    disabled={!selected.images.length}
+                    aria-label="Zväčšiť fotografiu"
+                  >
+                    <SharedPhoto
+                      key={selected.id + ":" + image}
+                      urls={detailPhotoUrls}
+                      alt={selected.title}
+                      lazy={false}
+                    />
+                  </button>
+                  <dialog ref={zoom} className={real.zoomDialog} aria-label="Zväčšená fotografia">
+                    <div className={real.zoomHeader}>
+                      <strong>{selected.title}</strong>
+                      <button
+                        type="button"
+                        onClick={() => zoom.current?.close()}
+                        aria-label="Zavrieť fotografiu"
+                      >
+                        ×
+                      </button>
+                    </div>
+                    <SharedPhoto
+                      key={selected.id + ":zoom:" + image}
+                      urls={selected.images[image] ? [selected.images[image]] : []}
+                      alt={selected.title + " – zväčšenie"}
+                      lazy={false}
+                    />
+                  </dialog>
                   <div className={share.thumbs}>
                     {selected.images.map((url, i) => (
                       <button
@@ -325,28 +518,152 @@ export function ShopSharePreview() {
                   <h1>{selected.title}</h1>
                   <strong className={share.price}>{priceLabel(selected.priceCents)}</strong>
                   <p>{selected.description}</p>
-                  {selected.variants.length > 0 && (
-                    <>
-                      <h2>Varianty</h2>
-                      <ul className={share.variants}>
+                  <button
+                    className={share.back}
+                    type="button"
+                    aria-pressed={favorites.includes(selected.id)}
+                    onClick={() => favorite(selected.id)}
+                  >
+                    {favorites.includes(selected.id)
+                      ? "♥ Odstrániť z obľúbených"
+                      : "♡ Pridať do obľúbených"}
+                  </button>
+                  {selected.variants.length > 0 ? (
+                    <label className={share.field}>
+                      Variant
+                      <select
+                        aria-label="Variant"
+                        value={variant}
+                        onChange={(e) => selectVariant(selected, e.target.value)}
+                      >
                         {selected.variants.map((v) => (
-                          <li key={v}>{v}</li>
+                          <option key={v}>{v}</option>
                         ))}
-                      </ul>
-                    </>
+                      </select>
+                    </label>
+                  ) : (
+                    <p>Varianty sa pripravujú.</p>
                   )}
-                  {selected.variants.length === 0 && <p>Varianty sa pripravujú.</p>}
-                  {selected.photoPersonalization && <p>Personalizácia vlastnou fotografiou psa.</p>}
-                  <p>Produkt je zatiaľ len v náhľade.</p>
+                  {variant && !selectedPhotoIsExact && (
+                    <small>
+                      Fotografia je všeobecným náhľadom produktu; pre tento variant zatiaľ nemáme
+                      overenú maketu.
+                    </small>
+                  )}
+                  {selected.sizeGuide && (
+                    <details>
+                      <summary>Tabuľka veľkostí</summary>
+                      <p>{selected.sizeGuide}</p>
+                    </details>
+                  )}
+                  <h2>Vyskúšajte personalizáciu</h2>
+                  <p>
+                    Použite skúšobné mená. Náhľad motívu je ilustračný, nie presná výrobná maketa.
+                  </p>
+                  <div className={share.formGrid}>
+                    <label>
+                      Meno psa
+                      <input
+                        maxLength={SHOP_CART_MAX_NAME}
+                        value={dog}
+                        onChange={(e) => setDog(e.target.value)}
+                        placeholder="Napr. Rex"
+                      />
+                    </label>
+                    <label>
+                      Meno majiteľa (nepovinné)
+                      <input
+                        maxLength={SHOP_CART_MAX_NAME}
+                        value={owner}
+                        onChange={(e) => setOwner(e.target.value)}
+                        placeholder="Napr. Alex"
+                      />
+                    </label>
+                  </div>
+                  {(dog || owner) && (
+                    <div className={share.nameProof} aria-label="Živý pracovný náhľad mena">
+                      <PawMark size={30} />
+                      <strong>{dog}</strong>
+                      {owner && <span>{owner}</span>}
+                      <small>Pracovný motív · nie potlač dodávateľa</small>
+                    </div>
+                  )}
+                  {selected.photoPersonalization && (
+                    <ShopCustomerPhotoProof dog={dog} owner={owner} demoPreview={setPhoto} />
+                  )}
+                  <label className={share.field}>
+                    Množstvo
+                    <input
+                      type="number"
+                      min="1"
+                      max={SHOP_CART_MAX_QUANTITY}
+                      value={quantity}
+                      onChange={(e) => {
+                        if (validCartQuantity(e.target.valueAsNumber))
+                          setQuantity(e.target.valueAsNumber);
+                      }}
+                    />
+                  </label>
+                  <button
+                    type="button"
+                    className={styles.primary+" "+share.addToCart}
+                    disabled={
+                      !selected.priceCents ||
+                      !selected.variants.includes(variant) ||
+                      !dog.trim() ||
+                      (selected.photoPersonalization && !photo) ||
+                      cart.length >= demoCartLimit
+                    }
+                    onClick={add}
+                  >
+                    Pridať do skúšobného košíka
+                  </button>
+                  {!dog.trim() && <small className={share.fieldHelp}>Pre ukážku doplňte meno psa.</small>}
+                  {selected.photoPersonalization && !photo && (
+                    <small className={share.fieldHelp}>Pre tento produkt vyberte fotografiu.</small>
+                  )}
+                  <p>Produkt je zatiaľ len v náhľade. Žiadny nákup ani výroba sa neuskutoční.</p>
                 </div>
               </article>
             </>
+          ) : screen === "cart" ? (
+            <SharedCart
+              lines={cart}
+              onChange={setCart}
+              onCheckout={() => navigate("checkout")}
+              onBrowse={goHome}
+              onOpen={open}
+              canOrder={orders.length < demoOrderLimit}
+            />
+          ) : screen === "checkout" ? (
+            <SharedCheckout lines={cart} onBack={() => navigate("cart")} onFinish={finish} />
+          ) : screen === "account" ? (
+            <SharedAccount
+              orders={orders}
+              signedIn={signedIn}
+              onSignIn={() => setSignedIn(true)}
+              onSignOut={() => setSignedIn(false)}
+              onBrowse={goHome}
+            />
+          ) : screen === "complete" ? (
+            <section className={share.demoPane}>
+              <h1>Skúšobná objednávka dokončená</h1>
+              <p role="status">
+                {orders[0]?.id} · Nič nebolo odoslané, zaplatené ani uložené na server.
+              </p>
+              <button className={styles.primary} onClick={() => navigate("account")}>
+                Zobraziť históriu objednávok
+              </button>
+              <button className={share.back} onClick={goHome}>
+                Pokračovať v nakupovaní
+              </button>
+            </section>
           ) : (
             <>
               <div className={styles.sectionHeading}>
                 <div>
                   <span className={styles.kicker}>KOLEKCIA PSIPEDIA</span>
-                  <h2>{category || "Darčeky na mieru"}</h2>
+                  <h2>{screen === "favorites" ? "Obľúbené" : category || "Darčeky na mieru"}</h2>
                 </div>
               </div>
               <div className={real.catalogTools}>
@@ -359,20 +676,44 @@ export function ShopSharePreview() {
                     placeholder="Názov alebo typ darčeka"
                   />
                 </label>
+                {screen !== "favorites" && (
+                  <label>
+                    Kategória
+                    <select value={category} onChange={(e) => setCategory(e.target.value)}>
+                      <option value="">Všetky</option>
+                      {categories.map((c) => (
+                        <option key={c}>{c}</option>
+                      ))}
+                    </select>
+                  </label>
+                )}
                 <label>
-                  Kategória
-                  <select value={category} onChange={(e) => setCategory(e.target.value)}>
-                    <option value="">Všetky</option>
-                    {categories.map((c) => (
-                      <option key={c}>{c}</option>
-                    ))}
+                  Zoradiť
+                  <select value={sort} onChange={(e) => setSort(e.target.value)}>
+                    <option value="recommended">Odporúčané</option>
+                    <option value="price-asc">Najnižšia cena</option>
+                    <option value="price-desc">Najvyššia cena</option>
+                    <option value="name">Podľa názvu</option>
                   </select>
                 </label>
               </div>
               {visible.length === 0 && <p>V tejto kolekcii zatiaľ nie sú dostupné produkty.</p>}
               <div className={styles.grid}>
                 {visible.map((p) => (
-                  <article key={p.id} className={styles.card}>
+                  <article key={p.id} className={styles.card + " " + share.productCard}>
+                    <button
+                      className={share.favorite}
+                      type="button"
+                      aria-label={
+                        (favorites.includes(p.id)
+                          ? "Odstrániť z obľúbených: "
+                          : "Pridať do obľúbených: ") + p.title
+                      }
+                      aria-pressed={favorites.includes(p.id)}
+                      onClick={() => favorite(p.id)}
+                    >
+                      <Heart size={20} fill={favorites.includes(p.id) ? "currentColor" : "none"} />
+                    </button>
                     <button
                       className={real.cardImageOpen}
                       onClick={() => open(p)}
@@ -394,8 +735,53 @@ export function ShopSharePreview() {
             </>
           )}
         </section>
-        <footer className={share.footer}>Psipedia.sk · Neverejný náhľad e-shopu</footer>
+        <footer className={share.footer}>Psipedia.sk · Neverejný náhľad e-shopu · DEMO</footer>
       </div>
+      <nav className={quickNav.bar} aria-label="Rýchla navigácia obchodu">
+        <button
+          type="button"
+          className={quickNav.item + " " + real.quickNavButton}
+          aria-current={screen === "catalog" && !selected ? "page" : undefined}
+          onClick={goHome}
+        >
+          <span className={quickNav.marker} />
+          <House aria-hidden="true" />
+          <span className={quickNav.label}>Úvod</span>
+        </button>
+        <button
+          type="button"
+          className={quickNav.item + " " + real.quickNavButton}
+          aria-current={screen === "favorites" ? "page" : undefined}
+          onClick={() => {
+            setQuery("");
+            navigate("favorites");
+          }}
+        >
+          <span className={quickNav.marker} />
+          <Heart aria-hidden="true" />
+          <span className={quickNav.label}>Obľúbené</span>
+        </button>
+        <button
+          type="button"
+          className={quickNav.item + " " + real.quickNavButton}
+          aria-current={screen === "cart" || screen === "checkout" ? "page" : undefined}
+          onClick={() => navigate("cart")}
+        >
+          <span className={quickNav.marker} />
+          <ShoppingBag aria-hidden="true" />
+          <span className={quickNav.label}>Košík {demoCount(cart)}</span>
+        </button>
+        <button
+          type="button"
+          className={quickNav.item + " " + real.quickNavButton}
+          aria-current={screen === "account" ? "page" : undefined}
+          onClick={() => navigate("account")}
+        >
+          <span className={quickNav.marker} />
+          <UserRound aria-hidden="true" />
+          <span className={quickNav.label}>Môj účet</span>
+        </button>
+      </nav>
     </main>
   );
 }

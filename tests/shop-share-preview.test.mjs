@@ -113,6 +113,8 @@ test("projection only exposes customer fields, configured prices and real mockup
     priceCents: 1990,
     images: [image],
     variants: ["M"],
+    variantImageIndexes: [[]],
+    sizeGuide: "",
     photoPersonalization: false,
   };
   assert.deepEqual(result, [
@@ -300,7 +302,7 @@ test("89 and 101 realistic draft products remain visible without inventing selli
       visible.every(
         (p) =>
           Object.keys(p).sort().join(",") ===
-          "category,description,id,images,photoPersonalization,priceCents,title,variants",
+          "category,description,id,images,photoPersonalization,priceCents,sizeGuide,title,variantImageIndexes,variants",
       ),
     );
     assert.doesNotMatch(
@@ -435,4 +437,53 @@ test("public media route refuses encoded-slash private keys before R2 and still 
     hooks.deregister();
     delete globalThis.__SHARE_MEDIA_TEST_ENV__;
   }
+});
+
+test("maps verified pictures to public variant positions without leaking variant IDs", () => {
+  const id = "a".repeat(24);
+  const front = "https://images.printify.com/mockup/" + id + "/100/10/mug.jpg?camera_label=front";
+  const green = front.replace("/10/", "/20/");
+  const p = {
+    id,
+    supplier: "Printify",
+    title: "Tričko",
+    category: "Tričká",
+    description: "",
+    priceCents: 1900,
+    image: front,
+    gallery: [
+      { url: front, variantIds: ["secret-black"] },
+      { url: green, variantIds: ["secret-green"] },
+      { url: "https://evil.example/x", variantIds: ["secret-green"] },
+    ],
+    variants: [
+      { id: "secret-black", label: "Black / M", available: true },
+      { id: "secret-green", label: "Green / M", available: true },
+      { id: "private-unavailable", label: "Unavailable", available: false },
+    ],
+    sizeGuide: "<p>M: 50 cm</p>",
+    photoPersonalization: true,
+    live: true,
+  };
+  const [x] = sharedShopProducts([p]);
+  assert.deepEqual(x.variants, ["Black / M", "Green / M"]);
+  assert.deepEqual(x.variantImageIndexes, [[0], [1]]);
+  assert.equal(x.sizeGuide, "M: 50 cm");
+  assert.equal(x.photoPersonalization, true);
+  assert.doesNotMatch(JSON.stringify(x), /secret-|private-unavailable|evil.example/);
+});
+test("guest flow has no mutation or durable personal storage and uses isolated read/check API", () => {
+  const read = (p) => readFileSync(new URL("../" + p, import.meta.url), "utf8");
+  const ui = read("components/shop-share-preview.tsx"),
+    panes = read("components/shop-share-demo.tsx");
+  assert.equal((ui.match(/fetch\(/g) || []).length, 1);
+  assert.match(ui, /credentials: "omit"/);
+  assert.doesNotMatch(
+    ui + panes,
+    /localStorage|sessionStorage|indexedDB|\/api\/admin|\/api\/orders|stripe/i,
+  );
+  assert.match(panes, /demo@example\.invalid/);
+  assert.match(panes, /Vytvoriť skúšobnú objednávku/);
+  assert.match(ui, /setProducts\(null\)/);
+  assert.match(ui, /return <SharedStorefront products=\{products\}/);
 });

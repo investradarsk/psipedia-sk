@@ -121,3 +121,151 @@
     justify-self: center;
   }
 }
+
+.field,
+.formGrid label,
+.demoPane label,
+.cartLine label {
+  display: grid;
+  gap: 5px;
+  font-size: 14px;
+  font-weight: 600;
+  min-width: 0;
+}
+.field {
+  margin: 16px 0;
+}
+.field input,
+.field select,
+.formGrid input,
+.demoPane input:not([type="checkbox"]),
+.demoPane select {
+  border: 1px solid #dfe3d9;
+  border-radius: 8px;
+  padding: 11px;
+  background: white;
+  color: #174d3a;
+  min-width: 0;
+  width: 100%;
+  font: inherit;
+}
+.formGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin: 12px 0;
+}
+.nameProof {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  border: 1px solid #dce8d8;
+  background: #f7f2e9;
+  border-radius: 12px;
+  padding: 24px;
+  color: #174d3a;
+  overflow-wrap: anywhere;
+}
+.nameProof strong {
+  font-size: clamp(22px, 5vw, 36px);
+  max-width: 100%;
+}
+.favorite {
+  position: absolute;
+  z-index: 2;
+  right: 9px;
+  top: 9px;
+  width: 40px;
+  height: 40px;
+  border: 1px solid #dce8d8;
+  border-radius: 50%;
+  background: #fff;
+  color: #174d3a;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+.favorite[aria-pressed="true"] {
+  color: #b44939;
+}
+.demoPane {
+  max-width: 780px;
+  margin: 0 auto;
+  padding: 24px 0;
+  display: grid;
+  gap: 14px;
+}
+.demoPane h1 {
+  font-size: clamp(28px, 5vw, 42px);
+}
+.demoPane h2 {
+  font-size: 22px;
+  margin-top: 8px;
+}
+.demoNotice {
+  padding: 14px;
+  background: #fff6e0;
+  border: 1px solid #e8b64c;
+  border-radius: 8px;
+}
+.cartLine,
+.summary,
+.address {
+  padding: 16px;
+  display: grid;
+  gap: 12px;
+  border: 1px solid #dce8d8;
+  border-radius: 12px;
+  background: white;
+  min-width: 0;
+}
+.cartLine .textButton {
+  border: 0;
+  background: transparent;
+  color: #174d3a;
+  text-align: left;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.localProof {
+  max-width: 160px;
+  width: 100%;
+  height: auto;
+  object-fit: contain;
+}
+.orderList {
+  margin: 0;
+  padding-left: 22px;
+  display: grid;
+  gap: 7px;
+}
+.demoPane .check {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  margin: 10px 0;
+}
+.check input {
+  min-width: 20px;
+  height: 20px;
+}
+@media (max-width: 500px) {
+  .formGrid {
+    grid-template-columns: 1fr;
+  }
+  .demoPane {
+    padding: 14px 0;
+  }
+  .demoPane .actions {
+    display: grid;
+  }
+}
+
+.productCard {
+  position: relative;
+}
+
+.addToCart {width:100%;margin-top:4px;}
+.fieldHelp {display:block;margin-top:8px;}

@@ -9,6 +9,8 @@ export type SharedShopProduct = {
   priceCents: number | null;
   images: string[];
   variants: string[];
+  variantImageIndexes: number[][];
+  sizeGuide: string;
   photoPersonalization: boolean;
 };
 export function sharedShopProducts(products: ShopPreviewProduct[]): SharedShopProduct[] {
@@ -53,6 +55,27 @@ export function sharedShopProducts(products: ShopPreviewProduct[]): SharedShopPr
           .filter((url): url is string => !!url),
       ),
     ].slice(0, 12);
+    const variants = [
+      ...new Set(p.variants.filter((v) => v.available === true).map((v) => v.label.slice(0, 100))),
+    ].slice(0, 100);
+    // Map only validated gallery URLs to customer-facing labels. Neither variant IDs nor
+    // supplier identifiers are copied to the response.
+    const variantImageIndexes = variants.map((label) => {
+      const ids = new Set(
+        p.variants
+          .filter((v) => v.available === true && v.label.slice(0, 100) === label)
+          .flatMap((v) => (v.id ? [v.id] : [])),
+      );
+      return [
+        ...new Set(
+          (p.gallery ?? []).flatMap((g) => {
+            const url = photo(g.url);
+            const index = url ? images.indexOf(url) : -1;
+            return index >= 0 && g.variantIds.some((id) => ids.has(id)) ? [index] : [];
+          }),
+        ),
+      ];
+    });
     return [
       {
         id: String(index),
@@ -67,11 +90,12 @@ export function sharedShopProducts(products: ShopPreviewProduct[]): SharedShopPr
             ? price
             : null,
         images,
-        variants: [
-          ...new Set(
-            p.variants.filter((v) => v.available === true).map((v) => v.label.slice(0, 100)),
-          ),
-        ].slice(0, 100),
+        variants,
+        variantImageIndexes,
+        sizeGuide: (p.sizeGuide ?? "")
+          .replace(/<[^>]*>/g, " ")
+          .trim()
+          .slice(0, 2000),
         photoPersonalization: p.photoPersonalization === true,
       },
     ];
