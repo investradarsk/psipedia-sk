@@ -4,7 +4,7 @@ import { buildSupplierShopPreview } from "../lib/shop-supplier-preview.ts";
 import { applyShopCatalog, initialShopCatalog } from "../lib/shop-catalog-settings.ts";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { readPrintifyCatalogue, normalizePrintifyProduct } from "../lib/printify-catalog.ts";
+import { readPrintifyCatalogue, normalizePrintifyProduct, readPrintifyProductMockups } from "../lib/printify-catalog.ts";
 import { parseEcbUsdRate, readEcbUsdRate } from "../lib/ecb-usd-rate.ts";
 import { printifyPriceLabel, printifyPriceWithEstimate } from "../lib/printify-price.ts";
 const shop = { id: 8, title: "Test", sales_channel: "custom_integration" };
@@ -132,7 +132,7 @@ test("real storefront uses verified supplier photos, not synthetic product fixtu
  const invalid=JSON.stringify({printify:[{id:product.id,image:"https://evil.example/x",priceCents:-12}],printful:[{id:"123",title:"Bogus",image:"https://evil.example/x"}]});
  const safe=buildSupplierShopPreview(live,invalid);assert.equal(safe.length,1);assert.equal(safe[0].image,null);assert.equal(safe[0].priceCents,null);
  const page=readFileSync("app/admin/eshop/page.tsx","utf8");assert.match(page,/<AdminShopCatalogWorkspace\s+products=\{products\}/);assert.doesNotMatch(page,/<ShopStorefrontPreview/);
- const source=readFileSync("components/admin-real-shop-preview.tsx","utf8");assert.doesNotMatch(source,/Mockup|BEER_PRINT_PREVIEW|fetch\(/);assert.match(source,/Testovací košík/);
+ const source=readFileSync("components/admin-real-shop-preview.tsx","utf8");assert.doesNotMatch(source,/<Mockup\b|BEER_PRINT_PREVIEW|https:\/\/api\.printify\.com|fetch\(/);assert.match(source,/Testovací košík/);
 });
 
 const pfPhoto="https://files.cdn.printful.com/upload/product-templates/ab/abcdefabcdefabcdefabcdefabcdefab_t";
@@ -265,7 +265,10 @@ test("Printify restores covers for all 25 draft products, not just the first twe
  const connected=await readPrintifyCatalogue({PRINTIFY_API_TOKEN:"secret"},async (url,init)=>{
   assert.equal(init.method,"GET");
   if(url.endsWith("/shops.json"))return json([shop]);
-  if(url.includes("products.json?"))return json({current_page:1,last_page:1,data:rows});
+  if(url.includes("products.json?")){
+   const page=Number(new URL(url).searchParams.get("page"));
+   return json({current_page:page,last_page:1,total:25,per_page:50,data:page===1?rows:[]});
+  }
   if(url.endsWith("mockup-selection.json")){
    selections++;
    const id=url.match(/products\/([a-f0-9]{24})\//)[1];
@@ -284,7 +287,10 @@ test("cover-first enrichment remains bounded and does not starve older products"
  const connected=await readPrintifyCatalogue({PRINTIFY_API_TOKEN:"secret"},async (url,init)=>{
   assert.equal(init.method,"GET");
   if(url.endsWith("/shops.json"))return json([shop]);
-  if(url.includes("products.json?"))return json({current_page:1,last_page:1,data:rows});
+  if(url.includes("products.json?")){
+   const page=Number(new URL(url).searchParams.get("page"));
+   return json({current_page:page,last_page:1,total:25,per_page:50,data:page===1?rows:[]});
+  }
   calls.push(url);
   return json({},404);
  });
@@ -340,4 +346,119 @@ test("new Printify products import plain supplier descriptions before Admin over
  assert.equal(buildSupplierShopPreview(live)[0].description,row.description);
  const settings=initialShopCatalog();settings.edits=[{key:"Printify:"+row.id,title:row.title,description:"Redakčný popis",categoryId:"hrnceky",priceCents:1000,variantIds:null,sizeGuide:"",hidden:false}];
  assert.equal(applyShopCatalog(settings,buildSupplierShopPreview(live))[0].description,"Redakčný popis");
+});
+
+const scalableRows = count=>Array.from({length:count},(_,i)=>({...product,id:(i+1).toString(16).padStart(24,"0"),images:[]}));
+const fixedListResponse=(rows,page,limit=50)=>({current_page:page,last_page:Math.max(1,Math.ceil(rows.length/limit)),total:rows.length,per_page:limit,data:rows.slice((page-1)*limit,page*limit)});
+test("Printify pages enumerate 26, 50, 100, and 101 products with exact IDs and every variant",async()=>{
+ for(const count of [26,50,100,101]){
+  const rows=scalableRows(count).map(p=>({...p,variants:Array.from({length:60},(_,i)=>({...product.variants[0],id:i+1,title:"Variant "+(i+1)}))}));
+  const calls=[];
+  const live=await readPrintifyCatalogue({PRINTIFY_API_TOKEN:"secret"},async (url,init)=>{
+   assert.equal(init.method,"GET");assert.equal(new URL(url).hostname,"api.printify.com");
+   if(url.endsWith("/shops.json"))return json([shop]);
+   const query=new URL(url).searchParams;
+   calls.push(query.get("page"));
+   assert.equal(query.get("limit"),"50");
+   return json(fixedListResponse(rows,Number(query.get("page"))));
+  },{enrichMockups:false});
+  assert.equal(live.status,"connected",JSON.stringify(live));
+  assert.deepEqual(live.products.map(p=>p.id),rows.map(p=>p.id));
+  assert.ok(live.products.every(p=>p.variants.length===60));
+  assert.equal(calls.length,Math.floor(count/50)+1);
+ }
+});
+test("legacy full 25 row pages are probed even if the vendor understates the total and last page",async()=>{
+ const rows=scalableRows(26);const visited=[];
+ const live=await readPrintifyCatalogue({PRINTIFY_API_TOKEN:"secret"},async url=>{
+  if(url.endsWith("/shops.json"))return json([shop]);
+  const page=Number(new URL(url).searchParams.get("page"));visited.push(page);
+  return json({current_page:page,last_page:1,total:25,per_page:50,data:rows.slice((page-1)*25,page*25)});
+ },{enrichMockups:false});
+ assert.equal(live.status,"connected");assert.equal(live.products.length,26);assert.deepEqual(visited,[1,2]);
+});
+test("missing, malformed, duplicate or rate-limited pagination never claims a complete catalog",async()=>{
+ const rows=scalableRows(101);
+ for(const mode of ["missing","duplicate","malformed","rate","network"]){
+  const live=await readPrintifyCatalogue({PRINTIFY_API_TOKEN:"secret"},async url=>{
+   if(url.endsWith("/shops.json"))return json([shop]);
+   const page=Number(new URL(url).searchParams.get("page"));
+   if(page===1)return json(fixedListResponse(rows,page));
+   if(mode==="missing")return json({current_page:page,last_page:3,total:101,per_page:50,data:[]});
+   if(mode==="duplicate")return json({...fixedListResponse(rows,page),data:[rows[0]]});
+   if(mode==="malformed")return json({...fixedListResponse(rows,page),per_page:-1});
+   if(mode==="rate")return json({},429);
+   throw new TypeError("private-network-detail");
+  },{enrichMockups:false});
+  assert.equal(live.status,["rate","network"].includes(mode)?"unavailable":"incomplete");
+  assert.doesNotMatch(JSON.stringify(live),/secret|private-network-detail/);
+ }
+});
+test("large lists are complete with no 100 synchronous photo reads; uncached items remain lazy",async()=>{
+ const rows=scalableRows(101);
+ let listCalls=0,photoCalls=0;
+ const live=await readPrintifyCatalogue({PRINTIFY_API_TOKEN:"secret"},async (url,init)=>{
+  assert.equal(init.method,"GET");
+  if(url.endsWith("/shops.json"))return json([shop]);
+  if(url.includes("products.json?")){
+   listCalls++;return json(fixedListResponse(rows,Number(new URL(url).searchParams.get("page"))));
+  }
+  photoCalls++;
+  const id=url.match(/products\/([a-f0-9]{24})\//)[1];
+  return json([{src:"https://images.printify.com/mockup/"+id+"/12/123/front.jpg",variant_ids:[12],selected:true,type:"GENERATED"}]);
+ });
+ assert.equal(live.status,"connected");assert.equal(live.products.length,101);
+ assert.equal(listCalls,3);assert.equal(photoCalls,12);
+ const preview=buildSupplierShopPreview(live);
+ assert.equal(preview.filter(p=>p.image).length,12);assert.equal(preview.length,101);
+});
+test("lazy authenticated product mockups preserve supplier identity and cache only genuine photos",async()=>{
+ const id=product.id,src="https://images.printify.com/mockup/"+id+"/12/123/front.jpg";
+ const cached=new Map(),key=(s,p)=>s+":"+p;
+ const cache={get:async(s,p)=>cached.get(key(s,p)),set:async(s,p,images)=>cached.set(key(s,p),images)};
+ let reads=0;
+ const get=async(url,init)=>{
+  reads++;assert.equal(init.method,"GET");assert.equal(init.redirect,"manual");
+  assert.equal(url,"https://api.printify.com/v1/shops/8/products/"+id+"/mockup-selection.json");
+  return json([
+   {src,variant_ids:[12],is_default:true,selected:true,type:"GENERATED"},
+   {src:"https://evil.example/x",variant_ids:[12],selected:true,type:"GENERATED"},
+   {src:"https://images.printify.com/mockup/"+id+"/bad.jpg",variant_ids:[12],selected:false,type:"GENERATED"},
+   {src:"https://images.printify.com/mockup/"+rowsOtherId+"/bad.jpg",variant_ids:[12],selected:true,type:"GENERATED"}
+  ]);
+ };
+ const rowsOtherId="f".repeat(24);
+ const result=await readPrintifyProductMockups({PRINTIFY_API_TOKEN:"secret",PRINTIFY_SHOP_ID:"8"},id,get,cache);
+ assert.equal(result.status,"connected");assert.deepEqual(result.images.map(i=>i.src),[src]);
+ assert.equal(reads,1);
+ const reused=await readPrintifyProductMockups({PRINTIFY_API_TOKEN:"secret",PRINTIFY_SHOP_ID:"8"},id,get,cache);
+ assert.deepEqual(reused,result);assert.equal(reads,1);
+ const invalid=await readPrintifyProductMockups({PRINTIFY_API_TOKEN:"secret",PRINTIFY_SHOP_ID:"8"},"../../unsafe",get,cache);
+ assert.equal(invalid.status,"not_found");assert.equal(reads,1);
+});
+test("lazy mockup fallback uses detail read; auth/rate limits do not trigger extra supplier requests",async()=>{
+ const src="https://images.printify.com/mockup/"+product.id+"/12/123/front.jpg";
+ let count=0;
+ const fallback=await readPrintifyProductMockups({PRINTIFY_API_TOKEN:"secret",PRINTIFY_SHOP_ID:"8"},product.id,async(url)=>{
+  count++;
+  if(url.endsWith("/mockup-selection.json"))return json([]);
+  return json({...product,images:[{src,variant_ids:[12]}]});
+ });
+ assert.equal(count,2);assert.equal(fallback.status,"connected");assert.equal(fallback.images[0].src,src);
+ for(const status of [401,403,429,503]){
+  let calls=0;
+  const limited=await readPrintifyProductMockups({PRINTIFY_API_TOKEN:"secret",PRINTIFY_SHOP_ID:"8"},product.id,async()=>{calls++;return json({},status);});
+  assert.equal(calls,1);
+  assert.equal(limited.status,status===429?"rate_limited":status===503?"unavailable":"unauthorized");
+ }
+ const wrong=await readPrintifyProductMockups({PRINTIFY_API_TOKEN:"secret",PRINTIFY_SHOP_ID:"8"},product.id,async url=>url.endsWith("/mockup-selection.json")?json([]):json({...product,shop_id:9,images:[{src,variant_ids:[12]}]}));
+ assert.equal(wrong.status,"not_found");
+});
+test("lazy mockup endpoint is authenticated and cache internals never enter the response",()=>{
+ const route=readFileSync("app/api/admin/eshop/printify-mockups/[id]/route.ts","utf8");
+ assert.ok(route.indexOf("await getAdminApiUser()")<route.indexOf("await readPrintifyProductMockups("));
+ assert.match(route,/private, no-store/);assert.doesNotMatch(route,/export async function (PUT|POST|DELETE)/);
+ const cache=readFileSync("lib/printify-mockup-cache.ts","utf8");
+ assert.match(cache,/caches.open\(CACHE_NAME\)/);assert.match(cache,/TTL_SECONDS = 300/);
+ assert.doesNotMatch(cache,/PRINTIFY_API_TOKEN/);
 });

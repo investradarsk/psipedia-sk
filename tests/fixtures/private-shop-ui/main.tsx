@@ -160,6 +160,11 @@ const denseProducts = denseCategories.flatMap((category, i) =>
     category: category.name,
   })),
 );
+const largeShop = new URLSearchParams(location.search).has("large-shop");
+const largeProducts = Array.from({length:101},(_,i):ShopPreviewProduct=>({
+  ...base, id:(i+1).toString(16).padStart(24,"0"), title:"Testovací veľký produkt "+(i+1),
+  image:null, gallery:[],
+}));
 const denseShop = new URLSearchParams(location.search).has("dense-shop");
 createRoot(document.querySelector("#root")!).render(
   location.pathname.startsWith("/obchod") ? (
@@ -189,11 +194,11 @@ createRoot(document.querySelector("#root")!).render(
         </>
       }
       shippingSettings={new URLSearchParams(location.search).has("shipping") ? settings : undefined}
-      products={denseShop ? denseProducts : [
+      products={largeShop ? largeProducts : denseShop ? denseProducts : [
         base,
         { ...mug, photoPersonalization: new URLSearchParams(location.search).has("photo") },
       ]}
-      categoryList={denseShop ? denseCategories : [
+      categoryList={largeShop ? [{ id:"tricka", name:"Tričká", description:"Výber tričiek" }] : denseShop ? denseCategories : [
         { id: "tricka", name: "Tričká", description: "Výber tričiek" },
         { id: "hrnceky", name: "Hrnčeky", description: "Výber hrnčekov" },
       ]}
