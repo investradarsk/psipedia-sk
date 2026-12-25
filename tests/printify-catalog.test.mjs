@@ -227,13 +227,11 @@ test("Printify gallery preserves real associations, default ordering and dedupli
 test("missing Printify list images only use bounded product detail GET or explicit selected mockups",async()=>{
  const image="https://images.printify.com/mockup/"+product.id+"/12/123/front.jpg";
  const second="https://images.printify.com/mockup/"+product.id+"/12/124/back.jpg";
- for(const detailsAvailable of [false,true]){
-  const calls=[];
-  const live=await readPrintifyCatalogue({PRINTIFY_API_TOKEN:"secret"},async(url,init)=>{
+ const calls=[];
+ const live=await readPrintifyCatalogue({PRINTIFY_API_TOKEN:"secret"},async(url,init)=>{
    calls.push(url);assert.equal(init.method,"GET");assert.equal(init.redirect,"manual");
    if(url.endsWith("/shops.json"))return json([shop]);
    if(url.includes("products.json?"))return json({current_page:1,last_page:1,data:[{...product,images:null}]});
-   if(url.endsWith(product.id+".json"))return detailsAvailable?json({...product,images:[{src:image,variant_ids:[12]}]}):json({...product,id:"5d39b159e7c48c000728c890",images:[{src:image,variant_ids:[12]}]});
    assert.ok(url.endsWith(product.id+"/mockup-selection.json"));
    return json([
     {src:image,selected:true,type:"GENERATED",variant_ids:[12]},
@@ -242,11 +240,16 @@ test("missing Printify list images only use bounded product detail GET or explic
     {src:"https://evil.example/third-party.jpg",selected:true,type:"UPLOADED"},
     {src:"https://images.printify.com/mockup/5d39b159e7c48c000728c890/other.jpg",selected:true,type:"GENERATED",variant_ids:[12]},
    ]);
-  });
-  assert.equal(live.status,"connected");assert.equal(calls.length,4);
-  const [p]=buildSupplierShopPreview(live);
-  assert.deepEqual(p.gallery,[image,second].map(url=>({url,variantIds:["12"]})));
- }
+ });
+ assert.equal(live.status,"connected");assert.equal(calls.length,3);
+ assert.deepEqual(buildSupplierShopPreview(live)[0].gallery,[image,second].map(url=>({url,variantIds:["12"]})));
+ const fallback=await readPrintifyCatalogue({PRINTIFY_API_TOKEN:"secret"},async url=>{
+   if(url.endsWith("/shops.json"))return json([shop]);
+   if(url.includes("products.json?"))return json({current_page:1,last_page:1,data:[{...product,images:[]}]});
+   if(url.endsWith("/mockup-selection.json"))return json({},404);
+   return json({...product,images:[{src:image,variant_ids:[12]}]});
+ });
+ assert.equal(buildSupplierShopPreview(fallback)[0].image,image);
  const failed=await readPrintifyCatalogue({PRINTIFY_API_TOKEN:"secret"},async url=>{
   if(url.endsWith("/shops.json"))return json([shop]);
   if(url.includes("products.json?"))return json({current_page:1,last_page:1,data:[{...product,images:[]}]});
@@ -256,16 +259,38 @@ test("missing Printify list images only use bounded product detail GET or explic
  const snapshot=JSON.stringify({printify:[{id:product.id,image}]});
  assert.deepEqual(buildSupplierShopPreview(failed,snapshot)[0].gallery,[{url:image,variantIds:[]}]);
 });
-test("Printify optional enrichment requests at most twelve products, no provider mutation",async()=>{
- const rows=Array.from({length:15},(_,i)=>({...product,id:i.toString(16).padStart(24,"0"),images:[]}));
+test("Printify restores covers for all 25 draft products, not just the first twelve",async()=>{
+ const rows=Array.from({length:25},(_,i)=>({...product,id:i.toString(16).padStart(24,"0"),images:[]}));
  let details=0;let selections=0;
- const connected=await readPrintifyCatalogue({PRINTIFY_API_TOKEN:"secret"},async url=>{
+ const connected=await readPrintifyCatalogue({PRINTIFY_API_TOKEN:"secret"},async (url,init)=>{
+  assert.equal(init.method,"GET");
   if(url.endsWith("/shops.json"))return json([shop]);
   if(url.includes("products.json?"))return json({current_page:1,last_page:1,data:rows});
-  if(url.endsWith("mockup-selection.json"))selections++;else details++;
+  if(url.endsWith("mockup-selection.json")){
+   selections++;
+   const id=url.match(/products\/([a-f0-9]{24})\//)[1];
+   return json([{src:"https://images.printify.com/mockup/"+id+"/12/123/front.jpg",selected:true,type:"GENERATED",variant_ids:[12]}]);
+  }
+  details++;
   return json({},404);
  });
- assert.equal(connected.status,"connected");assert.equal(connected.products.length,15);assert.equal(details,12);assert.equal(selections,12);
+ assert.equal(connected.status,"connected");assert.equal(connected.products.length,25);
+ assert.equal(selections,25);assert.equal(details,0);
+ assert.equal(buildSupplierShopPreview(connected).filter(p=>p.image).length,25);
+});
+test("cover-first enrichment remains bounded and does not starve older products",async()=>{
+ const rows=Array.from({length:25},(_,i)=>({...product,id:i.toString(16).padStart(24,"0"),images:[]}));
+ const calls=[];
+ const connected=await readPrintifyCatalogue({PRINTIFY_API_TOKEN:"secret"},async (url,init)=>{
+  assert.equal(init.method,"GET");
+  if(url.endsWith("/shops.json"))return json([shop]);
+  if(url.includes("products.json?"))return json({current_page:1,last_page:1,data:rows});
+  calls.push(url);
+  return json({},404);
+ });
+ assert.equal(connected.status,"connected");assert.equal(calls.length,36);
+ assert.ok(calls.slice(0,25).every(url=>url.endsWith("/mockup-selection.json")));
+ assert.ok(calls.slice(25).every(url=>url.endsWith(".json")&&!url.endsWith("/mockup-selection.json")));
 });
 test("Printful shows an honest template cover or explicit synced variant previews only",async()=>{
  const preview="https://files.cdn.printful.com/files/ea4/ea44330b887dfec278dbc4626a759547_preview.png";

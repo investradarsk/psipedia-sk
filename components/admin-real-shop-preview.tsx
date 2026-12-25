@@ -14,7 +14,8 @@ import {
   type PrivateShopRoute,
 } from "@/lib/shop-private-routes";
 import { ArrowIcon, HeartIcon, PawMark } from "./icons";
-import { House, ShoppingBag, ShoppingCart, UserRound } from "lucide-react";
+import { House, ShoppingBag, ShoppingCart, UserRound, Menu, X } from "lucide-react";
+import quickNav from "./mobile-quick-navigation.module.css";
 import type { ShopPreviewProduct } from "@/lib/shop-supplier-preview";
 import { formatPreviewPrice } from "@/lib/shop-preview-catalog";
 import {
@@ -94,21 +95,27 @@ function RouteAction({
 
 function Photo({
   p,
-  url = p.image,
+  url,
   alt,
 }: {
   p: ShopPreviewProduct;
   url?: string | null;
   alt?: string;
 }) {
-  const [failed, setFailed] = useState(false);
-  return url && !failed ? (
+  // Only cards may substitute another genuine supplier view. A selected
+  // variant photograph must not silently turn into another variant.
+  const candidates = url !== undefined
+    ? (url ? [url] : [])
+    : [...new Set([p.image, ...galleryPhotos(p).map(photo => photo.url)].filter((value): value is string => !!value))];
+  const [failedUrls, setFailedUrls] = useState<string[]>([]);
+  const active = candidates.find(candidate => !failedUrls.includes(candidate));
+  return active ? (
     // eslint-disable-next-line @next/next/no-img-element -- Verified real supplier mockup, not a local illustration
     <img
       className={real.photo}
-      src={url}
+      src={active}
       alt={alt ?? p.title + " – produktový náhľad od " + p.supplier}
-      onError={() => setFailed(true)}
+      onError={() => setFailedUrls(previous => [...previous, active])}
       referrerPolicy="no-referrer"
       loading="eager"
     />
@@ -171,6 +178,7 @@ export function AdminRealShopPreview({
   const [route, setRoute] = useState<PrivateShopRoute>({ kind: "home" });
   const [workspace, setWorkspace] = useState<"shop" | "management">("shop");
   const [category, setCategory] = useState("Všetky");
+  const [menuOpen, setMenuOpen] = useState(false);
   const [selected, setSelected] = useState<ShopPreviewProduct | null>(null);
   const [variant, setVariant] = useState("");
   const [photoUrl, setPhotoUrl] = useState("");
@@ -298,6 +306,7 @@ export function AdminRealShopPreview({
   const productHref = (p: ShopPreviewProduct) =>
     hrefFor({ kind: "product", supplier: p.supplier, id: p.id });
   function navigate(next: PrivateShopRoute) {
+    setMenuOpen(false);
     if (!routeBase) return;
     const href = privateShopHref(routeBase, next);
     if (window.location.pathname !== href || window.location.hash)
@@ -350,6 +359,7 @@ export function AdminRealShopPreview({
       window.history.replaceState(window.history.state, "", "#produkty");
   }
   function showCatalog(target = "produkty", nextCategory?: string) {
+    setMenuOpen(false);
     if (routeBase) {
       navigate(
         target === "obsah"
@@ -722,8 +732,11 @@ export function AdminRealShopPreview({
         data-routed-shop={routeBase ? "true" : undefined}
         hidden={workspace !== "shop"}
       >
-        <header className={styles.header}>
-          <div className={styles.wrap + " " + styles.headerInner}>
+        <header className={real.shopHeader}>
+          <div className={real.shopHeadInner}>
+            <button type="button" className={real.shopMenuTrigger} aria-label={menuOpen ? "Zavrieť menu" : "Otvoriť menu"} aria-controls="shop-category-menu" aria-expanded={menuOpen} onClick={() => setMenuOpen(value => !value)}>
+              {menuOpen ? <X size={25} aria-hidden="true" /> : <Menu size={25} aria-hidden="true" />}
+            </button>
             <a
               href={hrefFor({ kind: "home" }) || "#obsah"}
               className={styles.brand}
@@ -742,36 +755,13 @@ export function AdminRealShopPreview({
               </span>
               <span className={styles.shopLabel}>OBCHOD</span>
             </a>
-            <nav aria-label="Obchod">
-              <a
-                href={hrefFor({ kind: "catalog" }) || "#produkty"}
-                aria-current={routeBase && route.kind === "catalog" ? "page" : undefined}
-                onClick={(e) => {
-                  if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-                  e.preventDefault();
-                  showCatalog("produkty", "Všetky");
-                }}
-              >
-                Darčeky
-              </a>
-              <a
-                href={hrefFor({ kind: "help" }) || "#ako"}
-                onClick={(e) => {
-                  if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-                  e.preventDefault();
-                  showCatalog("ako");
-                }}
-              >
-                Ako to funguje
-              </a>
-            </nav>
             <div className={real.shopActions}>
               <RouteAction
                 href={hrefFor({ kind: "account" })}
                 className={real.accountButton}
                 onClick={openAccount}
               >
-                Môj účet
+                <UserRound size={20} aria-hidden="true" /> <span>Môj účet</span>
                 {activeCustomer && (
                   <span className={real.accountActive} aria-label="Testovacie konto aktívne">
                     ●
@@ -780,7 +770,8 @@ export function AdminRealShopPreview({
               </RouteAction>
               <RouteAction
                 href={hrefFor({ kind: "cart" })}
-                className={styles.cartButton}
+                className={real.shopCartLink}
+                aria-label={`Košík ${cartCount(cart)}`}
                 onClick={() => {
                   if (routeBase) navigate({ kind: "cart" });
                   else clearProductLocation();
@@ -789,12 +780,18 @@ export function AdminRealShopPreview({
                   setCartOpen(true);
                 }}
               >
-                Košík <b>{cartCount(cart)}</b>
+                <ShoppingCart size={23} aria-hidden="true" /><span>Košík</span> <b>{cartCount(cart)}</b>
               </RouteAction>
             </div>
           </div>
-          <nav className={real.categoryNav} aria-label="Hlavná navigácia obchodu">
-            <div className={styles.wrap + " " + real.categoryNavInner}>
+          <nav className={real.shopNavigation} id="shop-category-menu" data-open={menuOpen} aria-label="Hlavná navigácia obchodu"
+            onKeyDown={(event) => {
+              if (event.key === "Escape") {
+                setMenuOpen(false);
+                event.currentTarget.parentElement?.querySelector<HTMLButtonElement>('button[aria-controls="shop-category-menu"]')?.focus();
+              }
+            }}>
+            <div className={real.shopNavigationInner}>
               <RouteAction
                 href={hrefFor({ kind: "home" })}
                 aria-current={
@@ -809,6 +806,9 @@ export function AdminRealShopPreview({
                 onClick={() => showCatalog("obsah", "Všetky")}
               >
                 Úvod
+              </RouteAction>
+              <RouteAction href={hrefFor({ kind: "catalog" })} aria-current={routeBase && route.kind === "catalog" ? "page" : undefined} onClick={() => showCatalog("produkty", "Všetky")}>
+                Všetky darčeky
               </RouteAction>
               {categories.slice(1).map((name) => (
                 <RouteAction
@@ -1234,18 +1234,6 @@ export function AdminRealShopPreview({
                     </div>
                     <p>Vyberte si originálny darček a vytvorte z neho niečo osobné.</p>
                   </div>
-                  <div className={styles.filters} aria-label="Kategórie produktov">
-                    {categories.map((c) => (
-                      <button
-                        type="button"
-                        key={c}
-                        aria-pressed={activeCategory === c}
-                        onClick={() => (routeBase ? navigate(categoryRoute(c)) : setCategory(c))}
-                      >
-                        {c}
-                      </button>
-                    ))}
-                  </div>
                   <div className={real.catalogTools}>
                     <label>
                       Vyhľadať produkt
@@ -1480,17 +1468,20 @@ export function AdminRealShopPreview({
             <span>Neverejná ukážka. Nič sa neobjednáva ani neplatí.</span>
           </div>
         </footer>
-        <nav className={real.mobileNav} aria-label="Mobilná navigácia obchodu">
+        <nav className={quickNav.bar} aria-label="Mobilná navigácia obchodu" data-mobile-quick-navigation data-obscured={menuOpen ? "true" : undefined}>
           <button
             type="button"
+            className={quickNav.item + " " + real.quickNavButton}
             aria-current={routeBase && route.kind === "home" ? "page" : undefined}
             onClick={() => showCatalog("obsah", "Všetky")}
           >
-            <House size={20} aria-hidden="true" />
-            <span>Domov</span>
+            <span className={quickNav.marker} aria-hidden="true" />
+            <House aria-hidden="true" />
+            <span className={quickNav.label}>Domov</span>
           </button>
           <button
             type="button"
+            className={quickNav.item + " " + real.quickNavButton}
             aria-current={
               routeBase && ["catalog", "category", "product", "favorites"].includes(route.kind)
                 ? "page"
@@ -1498,11 +1489,13 @@ export function AdminRealShopPreview({
             }
             onClick={() => showCatalog("produkty", "Všetky")}
           >
-            <ShoppingBag size={20} aria-hidden="true" />
-            <span>Obchod</span>
+            <span className={quickNav.marker} aria-hidden="true" />
+            <ShoppingBag aria-hidden="true" />
+            <span className={quickNav.label}>Obchod</span>
           </button>
           <button
             type="button"
+            className={quickNav.item + " " + real.quickNavButton}
             aria-label="Otvoriť košík"
             aria-current={cartOpen ? "page" : undefined}
             onClick={() => {
@@ -1513,18 +1506,21 @@ export function AdminRealShopPreview({
               setCartOpen(true);
             }}
           >
-            <ShoppingCart size={20} aria-hidden="true" />
-            <span>
-              Košík <b>{cartCount(cart)}</b>
+            <span className={quickNav.marker} aria-hidden="true" />
+            <ShoppingCart aria-hidden="true" />
+            <span className={quickNav.label}>
+              <span>Košík {cartCount(cart)}</span>
             </span>
           </button>
           <button
             type="button"
+            className={quickNav.item + " " + real.quickNavButton}
             aria-current={accountOpen ? "page" : undefined}
             onClick={openAccount}
           >
-            <UserRound size={20} aria-hidden="true" />
-            <span>Konto</span>
+            <span className={quickNav.marker} aria-hidden="true" />
+            <UserRound aria-hidden="true" />
+            <span className={quickNav.label}>Konto</span>
           </button>
         </nav>
         <dialog

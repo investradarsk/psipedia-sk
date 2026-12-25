@@ -292,10 +292,9 @@ test("approved mobile mockup: dark hero, two-column cards, bottom navigation", (
   );
   const adminPreview = read("components/admin-real-shop-preview.tsx");
   assert.match(adminPreview, /Mobilná navigácia obchodu/);
-  assert.match(adminPreview, /real\.mobileNav/);
-  const adminRealCss = read("components/admin-real-shop-preview.module.css");
-  assert.match(
-    adminRealCss,
-    /@media \(max-width: 680px\) \{[\s\S]*\.mobileNav \{[^}]*position: fixed/,
-  );
+  assert.match(adminPreview, /quickNav\.bar/);
+  assert.match(adminPreview, /mobile-quick-navigation\.module\.css/);
+  assert.doesNotMatch(adminPreview, /aria-label="Kategórie produktov"/);
+  const quickCss = read("components/mobile-quick-navigation.module.css");
+  assert.match(quickCss,/\.bar \{[\s\S]*position: fixed/);
 });
