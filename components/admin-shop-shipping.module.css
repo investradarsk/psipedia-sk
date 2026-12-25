@@ -116,3 +116,19 @@
   font-weight: 700;
   text-align: left;
 }
+
+@media (min-width: 961px) {
+  .tableWrap {
+    border: 1px solid var(--line, #dfe3d9);
+    border-radius: 16px;
+  }
+
+  .tableWrap td,
+  .tableWrap th {
+    padding: 10px 12px;
+  }
+
+  .tableWrap tbody tr:hover {
+    background: var(--sage-light, #edf3e9);
+  }
+}

@@ -83,6 +83,11 @@ export const SHOP_ADMIN_PANEL_GROUPS: ShopAdminPanelGroup[] = [
         description: "Návrh moderovania hodnotení z overeného nákupu.",
       },
       {
+        id: "eshop-zivotny-cyklus",
+        label: "Životný cyklus objednávky",
+        description: "Návrh stavov platby, objednávky a výroby u dodávateľov.",
+      },
+      {
         id: "eshop-reklamacie",
         label: "Sledovanie zásielok a reklamácie",
         description: "Návrh stavov zásielok a evidencie reklamácií.",

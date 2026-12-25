@@ -171,3 +171,20 @@ test("every admin shop panel has a mobile layout in the approved design", () => 
     );
   }
 });
+
+test("admin shop panels and tables are polished on desktop", () => {
+  const shell = read("app/admin/eshop/eshop-admin.module.css");
+  assert.match(shell, /@media \(min-width: 961px\) \{[\s\S]*border-radius: 24px/);
+  assert.match(shell, /\.summary:hover \{\s*background: var\(--sage, #dce8d8\)/);
+  for (const file of [
+    "components/admin-shop-analytics.module.css",
+    "components/admin-shop-margins.module.css",
+    "components/admin-shop-print-readiness.module.css",
+    "components/admin-shop-shipping.module.css",
+  ]) {
+    const css = read(file);
+    assert.match(css, /@media \(min-width: 961px\)/, file);
+    assert.match(css, /tbody tr:hover \{\s*background: var\(--sage-light, #edf3e9\)/, file);
+    assert.match(css, /padding: 10px 12px/, file);
+  }
+});
