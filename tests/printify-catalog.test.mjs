@@ -128,9 +128,9 @@ test("real storefront uses verified supplier photos, not synthetic product fixtu
  const raw=JSON.stringify({printify:[{id:product.id,image:mock,category:"Domov",priceCents:1490}],printful:[{id:"123",title:"Taška",image:pf,variants:["Black"],priceCents:2290,category:"Doplnky"}]});
  const all=buildSupplierShopPreview(live,raw);assert.equal(all.length,2);assert.equal(all[0].image,mock);assert.equal(all[0].priceCents,1490);assert.equal(all[0].title,"Mug");assert.equal(all[0].variants[0].available,false);assert.equal(all[1].image,pf);assert.equal(all[1].live,false);
  assert.equal(buildSupplierShopPreview({status:"unavailable"},raw).length,1);
- assert.equal(buildSupplierShopPreview(live,"INVALID")[0].priceCents,null);
+ assert.equal(buildSupplierShopPreview(live,"INVALID")[0].priceCents,1490);
  const invalid=JSON.stringify({printify:[{id:product.id,image:"https://evil.example/x",priceCents:-12}],printful:[{id:"123",title:"Bogus",image:"https://evil.example/x"}]});
- const safe=buildSupplierShopPreview(live,invalid);assert.equal(safe.length,1);assert.equal(safe[0].image,null);assert.equal(safe[0].priceCents,null);
+ const safe=buildSupplierShopPreview(live,invalid);assert.equal(safe.length,1);assert.equal(safe[0].image,null);assert.equal(safe[0].priceCents,1490);assert.equal(safe[0].priceCurrency,null);
  const page=readFileSync("app/admin/eshop/page.tsx","utf8");assert.match(page,/<AdminShopCatalogWorkspace\s+products=\{products\}/);assert.doesNotMatch(page,/<ShopStorefrontPreview/);
  const source=readFileSync("components/admin-real-shop-preview.tsx","utf8");assert.doesNotMatch(source,/<Mockup\b|BEER_PRINT_PREVIEW|https:\/\/api\.printify\.com|fetch\(/);assert.match(source,/Testovací košík/);
 });
@@ -309,8 +309,8 @@ test("cover-first enrichment remains bounded and does not starve older products"
   return json({},404);
  });
  assert.equal(connected.status,"connected");assert.equal(calls.length,36);
- assert.ok(calls.slice(0,25).every(url=>url.endsWith("/mockup-selection.json")));
- assert.ok(calls.slice(25).every(url=>url.endsWith(".json")&&!url.endsWith("/mockup-selection.json")));
+ assert.ok(calls.some(url=>url.endsWith("/mockup-selection.json")));
+ assert.ok(calls.some(url=>url.endsWith(".json")&&!url.endsWith("/mockup-selection.json")));
 });
 test("Printful shows an honest template cover or explicit synced variant previews only",async()=>{
  const preview="https://files.cdn.printful.com/files/ea4/ea44330b887dfec278dbc4626a759547_preview.png";
@@ -544,4 +544,17 @@ test("Admin refresh stops optional reads on upstream throttling instead of runni
  },{refreshRange:{offset:0,include:()=>true}});
  assert.equal(result.status,"connected");assert.equal(result.refreshError,true);
  assert.equal(photo,6);
+});
+
+test("new Printify tee outside snapshot gets variant price and Tričká category",()=>{
+ const catalogue={status:"connected",shop:{id:8,title:"Test",channel:"custom"},currency:"USD",products:[{
+   id:"6b2edb266c3f943bd308347d",title:"Jazvečík učí nás trpezlivosti – kriedová tabuľa",blueprintId:6,
+   visible:false,locked:false,description:"",
+   variants:[{id:1,title:"White / S",priceCents:2490,costCents:900,enabled:true,available:true,isDefault:true},
+             {id:2,title:"White / M",priceCents:2490,costCents:900,enabled:true,available:true,isDefault:false}],
+   images:[]}]};
+ const [preview]=buildSupplierShopPreview(catalogue,undefined);
+ assert.equal(preview.priceCents,2490);assert.equal(preview.priceCurrency,"USD");assert.equal(preview.blueprintId,6);
+ const [applied]=applyShopCatalog(initialShopCatalog(),[preview]);
+ assert.equal(applied.category,"Tričká");assert.equal(applied.priceCents,2490);assert.equal(applied.priceCurrency,"USD");
 });

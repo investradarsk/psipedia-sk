@@ -984,7 +984,7 @@ export function AdminRealShopPreview({
                     <small>{selected.category} / Personalizované</small>
                     <strong>
                       {selected.priceCents
-                        ? formatPreviewPrice(selected.priceCents)
+                        ? formatPreviewPrice(selected.priceCents, selected.priceCurrency)
                         : "Cenu pripravujeme"}
                     </strong>
                     {selected.description && <p>{selected.description}</p>}
@@ -1138,7 +1138,7 @@ export function AdminRealShopPreview({
                   <div className={styles.priceLine + " " + real.detailPriceLine}>
                     <strong>
                       {selected.priceCents && quantity >= 1 && quantity <= SHOP_CART_MAX_QUANTITY
-                        ? formatPreviewPrice(selected.priceCents * quantity)
+                        ? formatPreviewPrice(selected.priceCents * quantity, selected.priceCurrency)
                         : "Cenu pripravujeme"}
                     </strong>
                     <button type="submit" className={styles.primary} disabled={!canAdd}>
@@ -1166,7 +1166,7 @@ export function AdminRealShopPreview({
                         <span>
                           <strong>{p.title}</strong>
                           <small>
-                            {p.priceCents ? formatPreviewPrice(p.priceCents) : "Cenu pripravujeme"}
+                            {p.priceCents ? formatPreviewPrice(p.priceCents, p.priceCurrency) : "Cenu pripravujeme"}
                           </small>
                         </span>
                       </RouteAction>
@@ -1407,7 +1407,7 @@ export function AdminRealShopPreview({
                             <div className={styles.cardBottom}>
                               <strong>
                                 {p.priceCents
-                                  ? formatPreviewPrice(p.priceCents)
+                                  ? formatPreviewPrice(p.priceCents, p.priceCurrency)
                                   : "Cenu pripravujeme"}
                               </strong>
                               <RouteAction

@@ -32,12 +32,19 @@ export function editableVariants(product: ShopPreviewProduct): (Variant & { id: 
 export function sortedShopCategories(settings: ShopCatalogSettings) {
   return [...settings.categories].sort((a,b) => a.position-b.position || a.name.localeCompare(b.name,"sk"));
 }
+// Printify blueprint 6 is the unisex heavy cotton tee used for new designs;
+// their titles carry the artwork name, not the garment type.
+const BLUEPRINT_CATEGORIES: Record<number, string> = { 6: "tricka" };
 function defaultCategory(product: ShopPreviewProduct, categories: ShopCategory[]): string | null {
   const title = product.title.toLowerCase();
-  const candidate = /mikin|hoodie|sweatshirt/.test(title) ? "mikiny"
+  const candidate = (product.blueprintId ? BLUEPRINT_CATEGORIES[product.blueprintId] : undefined)
+    ?? (/mikin|hoodie|sweatshirt/.test(title) ? "mikiny"
     : /trič|t-shirt|tee|shirt/.test(title) ? "tricka"
     : /hrnček|mug|cup/.test(title) ? "hrnceky"
-    : /tašk|tote|bag/.test(title) ? "tasky" : null;
+    : /tašk|tote|bag/.test(title) ? "tasky"
+    : product.category === "Oblečenie" ? "tricka"
+    : product.category === "Domov" ? "hrnceky"
+    : product.category === "Doplnky" ? "tasky" : null);
   return categories.some(x=>x.id===candidate) ? candidate : null;
 }
 export function shopProductEdit(settings: ShopCatalogSettings, product: ShopPreviewProduct): ShopProductEdit {
@@ -64,7 +71,10 @@ export function applyShopCatalog(settings: ShopCatalogSettings, products: ShopPr
       return variantIds.length?[{...image,variantIds}]:[];
     });
     const image=gallery===undefined?product.image:(gallery[0]?.url??null);
-    return [{...product,title:edit.title,description:edit.description,category,priceCents:edit.priceCents,variants,image,gallery,sizeGuide:edit.sizeGuide,photoPersonalization:edit.photoPersonalization===true}];
+    const savedEdit=settings.edits.some(x=>x.key===productKey(product));
+    return [{...product,title:edit.title,description:edit.description,category,priceCents:edit.priceCents,
+      priceCurrency:savedEdit&&edit.priceCents!==null?"EUR":product.priceCurrency,
+      variants,image,gallery,sizeGuide:edit.sizeGuide,photoPersonalization:edit.photoPersonalization===true}];
   });
 }
 export function applyShopCatalogMutation(

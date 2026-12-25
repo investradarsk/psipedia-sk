@@ -48,6 +48,8 @@ export function toPublicShopProducts(products: readonly ShopPreviewProduct[]): P
     // A photo-enabled item has no reviewed production artwork/fulfillment yet.
     if (product.photoPersonalization || !product.live || !product.title.trim()) continue;
     if (product.priceCents === null || product.priceCents < 1) continue;
+    // A supplier price in another/unverified currency is never relabelled EUR.
+    if (product.priceCurrency !== undefined && product.priceCurrency !== "EUR") continue;
     const gallery = (product.gallery ?? [])
       .map((item) => item.url)
       .filter((url, index, all) => url && all.indexOf(url) === index);

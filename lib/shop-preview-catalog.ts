@@ -127,6 +127,12 @@ export const VARIANTS: Record<Kind, readonly string[]> = {
 export function sumPreviewCart(items: readonly { cents: number; qty: number }[]) {
   return items.reduce((total, item) => total + item.cents * item.qty, 0);
 }
-export function formatPreviewPrice(cents: number) {
-  return new Intl.NumberFormat("sk-SK", { style: "currency", currency: "EUR" }).format(cents / 100);
+export function formatPreviewPrice(cents: number, currency: string | null = "EUR") {
+  if (!currency)
+    return (
+      new Intl.NumberFormat("sk-SK", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(
+        cents / 100,
+      ) + " (mena neoverená)"
+    );
+  return new Intl.NumberFormat("sk-SK", { style: "currency", currency }).format(cents / 100);
 }
