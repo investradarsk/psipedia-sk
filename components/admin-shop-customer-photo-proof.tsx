@@ -267,7 +267,9 @@ export function ShopCustomerPhotoProof({
                 </p>
               ) : (
                 <p>
-                  {demoPreview ? "Výrez má menej než 600 px. Pre kvalitnejší pracovný náhľad vyberte väčší originál alebo oddiaľte fotografiu." : "Výrez má menej než 600 px. Oddiaľte fotografiu alebo vyberte väčší originál, aby ste mohli stiahnuť pracovný motív."}
+                  {demoPreview
+                    ? "Výrez má menej než 600 px. Pre kvalitnejší pracovný náhľad vyberte väčší originál alebo oddiaľte fotografiu."
+                    : "Výrez má menej než 600 px. Oddiaľte fotografiu alebo vyberte väčší originál, aby ste mohli stiahnuť pracovný motív."}
                 </p>
               )}
               {!demoPreview && (
@@ -279,9 +281,12 @@ export function ShopCustomerPhotoProof({
                   {exporting ? "Pripravujem PNG…" : "Stiahnuť pracovný PNG"}
                 </button>
               )}
-              {!demoPreview && <small>
-                Transparentné pozadie, bez zväčšovania pôvodnej fotografie. Nie je to schválený výrobný súbor.
-              </small>}
+              {!demoPreview && (
+                <small>
+                  Transparentné pozadie, bez zväčšovania pôvodnej fotografie. Nie je to schválený
+                  výrobný súbor.
+                </small>
+              )}
             </div>
           )}
         </>

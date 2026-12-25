@@ -606,7 +606,7 @@ function SharedStorefront({ products }: { products: SharedShopProduct[] }) {
                   </label>
                   <button
                     type="button"
-                    className={styles.primary+" "+share.addToCart}
+                    className={styles.primary + " " + share.addToCart}
                     disabled={
                       !selected.priceCents ||
                       !selected.variants.includes(variant) ||
@@ -618,7 +618,9 @@ function SharedStorefront({ products }: { products: SharedShopProduct[] }) {
                   >
                     Pridať do skúšobného košíka
                   </button>
-                  {!dog.trim() && <small className={share.fieldHelp}>Pre ukážku doplňte meno psa.</small>}
+                  {!dog.trim() && (
+                    <small className={share.fieldHelp}>Pre ukážku doplňte meno psa.</small>
+                  )}
                   {selected.photoPersonalization && !photo && (
                     <small className={share.fieldHelp}>Pre tento produkt vyberte fotografiu.</small>
                   )}

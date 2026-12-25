@@ -322,29 +322,52 @@ try {
     await invalidPage.close();
   }
   // An active shared demo disappears promptly on expiry or revocation; no local cart data survives.
-  for (const mode of ["expire","revoke"]) {
-    const page=await browser.newPage({viewport:{width:390,height:900}});
+  for (const mode of ["expire", "revoke"]) {
+    const page = await browser.newPage({ viewport: { width: 390, height: 900 } });
     try {
-      let calls=[];const token="z".repeat(43);
+      let calls = [];
+      const token = "z".repeat(43);
       await page.clock.install();
-      const expiresAt = new Date(Date.now()+(mode==="expire"?3000:3600000)).toISOString();
-      await page.route("**/api/**",async route=>{
-        const body=route.request().postDataJSON(); calls.push(body.action);
+      const expiresAt = new Date(Date.now() + (mode === "expire" ? 3000 : 3600000)).toISOString();
+      await page.route("**/api/**", async (route) => {
+        const body = route.request().postDataJSON();
+        calls.push(body.action);
         assert.ok(route.request().url().endsWith("/api/shop-share-preview"));
-        if(body.action==="check")return route.fulfill({status:404,json:{error:"Neplatný odkaz"}});
-        return route.fulfill({json:{expiresAt,products:[{id:"0",title:"Demo produkt",description:"",category:"Tričká",priceCents:1900,images:[],variants:["M"],variantImageIndexes:[[]],sizeGuide:"",photoPersonalization:false}]}});
+        if (body.action === "check")
+          return route.fulfill({ status: 404, json: { error: "Neplatný odkaz" } });
+        return route.fulfill({
+          json: {
+            expiresAt,
+            products: [
+              {
+                id: "0",
+                title: "Demo produkt",
+                description: "",
+                category: "Tričká",
+                priceCents: 1900,
+                images: [],
+                variants: ["M"],
+                variantImageIndexes: [[]],
+                sizeGuide: "",
+                photoPersonalization: false,
+              },
+            ],
+          },
+        });
       });
-      await page.goto("http://127.0.0.1:5197/autorizacia/eshop#"+token);
-      await page.getByRole("button",{name:"Zobraziť Demo produkt"}).click();
-      await page.getByLabel("Meno psa",{exact:true}).fill("Rex");
-      await page.getByRole("button",{name:"Pridať do skúšobného košíka"}).click();
-      await page.getByRole("heading",{name:"Váš košík"}).waitFor();
-      await page.clock.fastForward(mode==="expire"?4000:61000);
+      await page.goto("http://127.0.0.1:5197/autorizacia/eshop#" + token);
+      await page.getByRole("button", { name: "Zobraziť Demo produkt" }).click();
+      await page.getByLabel("Meno psa", { exact: true }).fill("Rex");
+      await page.getByRole("button", { name: "Pridať do skúšobného košíka" }).click();
+      await page.getByRole("heading", { name: "Váš košík" }).waitFor();
+      await page.clock.fastForward(mode === "expire" ? 4000 : 61000);
       await page.getByText("Odkaz už nie je platný. Požiadajte o nový odkaz.").waitFor();
-      assert.deepEqual(calls,mode==="expire"?["read"]:["read","check"]);
-      assert.equal(await page.getByText("Demo produkt",{exact:true}).count(),0);
-      assert.equal(await page.getByRole("heading",{name:"Váš košík"}).count(),0);
-    }finally{await page.close();}
+      assert.deepEqual(calls, mode === "expire" ? ["read"] : ["read", "check"]);
+      assert.equal(await page.getByText("Demo produkt", { exact: true }).count(), 0);
+      assert.equal(await page.getByRole("heading", { name: "Váš košík" }).count(), 0);
+    } finally {
+      await page.close();
+    }
   }
   for (const width of [320, 390, 1440])
     for (const configured of [false, true]) {

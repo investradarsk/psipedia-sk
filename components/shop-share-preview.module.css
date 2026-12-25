@@ -267,5 +267,11 @@
   position: relative;
 }
 
-.addToCart {width:100%;margin-top:4px;}
-.fieldHelp {display:block;margin-top:8px;}
+.addToCart {
+  width: 100%;
+  margin-top: 4px;
+}
+.fieldHelp {
+  display: block;
+  margin-top: 8px;
+}
