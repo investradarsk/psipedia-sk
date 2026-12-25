@@ -37,7 +37,7 @@ export function ShopSharePreview() {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ token, action }),
         });
-        const data = await r.json();
+        const data = (await r.json()) as { expiresAt?: string; products?: SharedShopProduct[] };
         if (!alive) return;
         if (!r.ok) {
           setProducts(null);
@@ -45,14 +45,17 @@ export function ShopSharePreview() {
           setError(r.status === 404 ? missing : "Náhľad momentálne nie je dostupný.");
           return;
         }
-        expiry = Date.parse(data.expiresAt);
+        expiry = Date.parse(data.expiresAt ?? "");
         if (!Number.isFinite(expiry) || expiry <= Date.now()) {
           setProducts(null);
           setSelected(null);
           setError(missing);
           return;
         }
-        if (action === "read") setProducts(data.products);
+        if (action === "read") {
+          if (!Array.isArray(data.products)) throw Error("Invalid preview response");
+          setProducts(data.products);
+        }
         timer = setTimeout(
           () => {
             if (Date.now() >= expiry) {

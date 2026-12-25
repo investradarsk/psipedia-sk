@@ -10,7 +10,7 @@ export function AdminShopSharePreview() {
     fetch("/api/admin/eshop/share-preview", { cache: "no-store" })
       .then(async (r) => {
         if (!r.ok) throw Error();
-        const data = await r.json();
+        const data = (await r.json()) as { active?: { expiresAt: string } | null };
         setExpires(data.active?.expiresAt ?? null);
       })
       .catch(() => setMessage("Stav odkazu sa nepodarilo načítať."))
@@ -36,7 +36,10 @@ export function AdminShopSharePreview() {
         cache: "no-store",
       });
       if (!response.ok) throw Error();
-      const data = await response.json();
+      const data = (await response.json()) as {
+        active?: { expiresAt: string } | null;
+        link?: string;
+      };
       setExpires(data.active?.expiresAt ?? null);
       setLink(data.link ?? "");
       setMessage(

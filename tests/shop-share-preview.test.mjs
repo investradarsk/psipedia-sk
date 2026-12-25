@@ -18,10 +18,7 @@ function fixture() {
     readFileSync(
       new URL("../drizzle/0029_submission_moderation_security_foundation.sql", import.meta.url),
       "utf8",
-    )
-      .split("CREATE TABLE `resource_access_tokens`")[1]
-      .split("CREATE TABLE `resource_management_sessions`")[0]
-      .replace(/^/, "CREATE TABLE `resource_access_tokens`"),
+    ),
   );
   const db = {
     prepare(sql) {
