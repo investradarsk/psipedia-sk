@@ -1679,7 +1679,7 @@
   grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
   gap: 12px;
   padding: 14px;
-  border-radius: 14px;
+  border-radius: 12px;
   background: var(--sage-light);
   margin-bottom: 12px;
 }
@@ -1693,7 +1693,7 @@
 .catalogTools :is(input, select) {
   font: 400 16px/1.35 var(--ps-font-body);
   color: var(--ink);
-  border-color: #8da599;
+  border-color: var(--muted);
   padding: 8px 10px;
 }
 .catalogTools input::placeholder {

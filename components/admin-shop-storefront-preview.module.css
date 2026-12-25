@@ -1037,13 +1037,13 @@
 }
 .store .hero h1 span {
   font-style: italic;
-  color: #f6cb70;
+  color: var(--gold);
 }
 .store .hero .primaryLight {
   background: var(--paper);
   color: var(--forest-dark) !important;
   border: 0;
-  border-radius: 9px;
+  border-radius: 8px;
   font: 650 15px/1.4 var(--ps-font-body);
   cursor: pointer;
   text-decoration: none;

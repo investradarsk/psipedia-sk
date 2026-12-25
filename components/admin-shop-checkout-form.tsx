@@ -201,7 +201,7 @@ export function AdminShopCheckoutForm({
     >
       <h3>Pokladňa bez registrácie</h3>
       <p className={styles.notice}>
-        Použite iba vymyslené údaje. Ide o skúšobnú objednávku. Obchod ju neodošle na výrobu a nič
+        Použite iba fiktívne údaje. Ide o skúšobnú objednávku. Obchod ju neodošle na výrobu a nič
         vám nezaúčtuje.
       </p>
       <button
