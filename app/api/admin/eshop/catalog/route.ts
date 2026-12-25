@@ -19,7 +19,7 @@ export async function PUT(request:Request) {
     const settings=await readShopCatalogSettings(db);
     if(body?.revision!==settings.revision)return Response.json({error:"Katalóg sa medzičasom zmenil. Obnov stránku."},{status:409});
     // Product edits always verify actual supplier product and variant IDs again; category edits need no supplier access.
-    const products=body?.kind==="product"?(await readPrivateSupplierProducts()).products:[];
+    const products=body?.kind==="product"?(await readPrivateSupplierProducts({enrichMockups:false})).products:[];
     let updated;
     try{updated=applyShopCatalogMutation(settings,body,products);}
     catch(e){return Response.json({error:e instanceof Error?e.message:"Neplatná úprava."},{status:400});}

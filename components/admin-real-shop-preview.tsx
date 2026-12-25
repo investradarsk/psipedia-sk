@@ -1,6 +1,7 @@
 "use client";
 import {
   useEffect,
+  useContext,
   useRef,
   useState,
   type ReactNode,
@@ -57,6 +58,8 @@ import { AdminShopCart } from "./admin-shop-cart";
 import { useShopTestRecords } from "./use-shop-test-records";
 import styles from "./admin-shop-storefront-preview.module.css";
 import real from "./admin-real-shop-preview.module.css";
+import { PrivateShopMockups, usePrivateShopMockups } from "./use-private-shop-mockups";
+import { applyLazyPrintifyMockups, isPrivatePrintifyId } from "@/lib/shop-lazy-mockups";
 
 function RouteAction({
   href,
@@ -102,13 +105,30 @@ function Photo({
   url?: string | null;
   alt?: string;
 }) {
+  const lazy = useContext(PrivateShopMockups);
+  const remote = lazy?.entries[p.id];
+  const effective = applyLazyPrintifyMockups(p,remote);
   // Only cards may substitute another genuine supplier view. A selected
   // variant photograph must not silently turn into another variant.
-  const candidates = url !== undefined
-    ? (url ? [url] : [])
-    : [...new Set([p.image, ...galleryPhotos(p).map(photo => photo.url)].filter((value): value is string => !!value))];
+  const candidates = url !== undefined && url !== null
+    ? [url]
+    : [...new Set([effective.image, ...galleryPhotos(effective).map(photo => photo.url)].filter((value): value is string => !!value))];
   const [failedUrls, setFailedUrls] = useState<string[]>([]);
   const active = candidates.find(candidate => !failedUrls.includes(candidate));
+  const placeholder = useRef<HTMLDivElement>(null);
+  const request = lazy?.request;
+  const needsPhoto = !active && (url===undefined || url===null) && lazy?.enabled &&
+    p.supplier==="Printify" && isPrivatePrintifyId(p.id) && !remote;
+  useEffect(()=>{
+    if(!needsPhoto || !request || !placeholder.current)return;
+    const element=placeholder.current;
+    const observer=new IntersectionObserver(entries=>{
+      if(entries.some(entry=>entry.isIntersecting)){request(p.id);observer.disconnect();}
+    },{rootMargin:"160px"});
+    observer.observe(element);
+    return ()=>observer.disconnect();
+  },[needsPhoto,p.id,request]);
+  const waiting = needsPhoto || remote?.status === "loading";
   return active ? (
     // eslint-disable-next-line @next/next/no-img-element -- Verified real supplier mockup, not a local illustration
     <img
@@ -117,15 +137,17 @@ function Photo({
       alt={alt ?? p.title + " – produktový náhľad od " + p.supplier}
       onError={() => setFailedUrls(previous => [...previous, active])}
       referrerPolicy="no-referrer"
-      loading="eager"
+      loading="lazy"
     />
   ) : (
     <div
+      ref={placeholder}
       className={real.noPhoto}
       role="img"
-      aria-label="Náhľad od dodávateľa zatiaľ nie je dostupný"
+      aria-label={waiting ? "Načítava sa náhľad od dodávateľa" : "Náhľad od dodávateľa zatiaľ nie je dostupný"}
+      aria-busy={waiting?true:undefined}
     >
-      Fotografia zatiaľ nie je dostupná
+      {waiting ? "Načítava sa fotografia…" : remote?.status==="unavailable" ? "Náhľad je dočasne nedostupný" : "Fotografia zatiaľ nie je dostupná"}
     </div>
   );
 }
@@ -175,6 +197,7 @@ export function AdminRealShopPreview({
   adminNavigation?: ReactNode;
   persistTestRecords?: boolean;
 }) {
+  const lazyMockups = usePrivateShopMockups(routeBase === "/admin/eshop");
   const [route, setRoute] = useState<PrivateShopRoute>({ kind: "home" });
   const [workspace, setWorkspace] = useState<"shop" | "management">("shop");
   const [category, setCategory] = useState("Všetky");
@@ -263,7 +286,7 @@ export function AdminRealShopPreview({
     .slice(1)
     .map((name) => {
       const members = products.filter((p) => p.category === name);
-      return { name, count: members.length, photo: members.find((p) => p.image) };
+      return { name, count: members.length, photo: members.find((p) => p.image) ?? members[0] };
     })
     .filter((entry) => entry.count > 0);
   const visible = products.filter(
@@ -280,9 +303,11 @@ export function AdminRealShopPreview({
   const categoryDescription = categoryList.find((c) => c.name === activeCategory)?.description;
   const selectedVariant = selected ? getShopVariant(selected, variant) : undefined;
   const colorSize = selected ? shopColorSize(selected, variant) : null;
-  const gallery = selected ? galleryPhotos(selected) : [];
-  const activePhoto = gallery.find((p) => p.url === photoUrl) ?? gallery[0];
-  const photoMatches = selected && isVariantPhoto(selected, variant, activePhoto);
+  const selectedWithPhotos=selected?applyLazyPrintifyMockups(selected,lazyMockups.entries[selected.id]):null;
+  const gallery = selectedWithPhotos ? galleryPhotos(selectedWithPhotos) : [];
+  const selectedInitialPhoto=selectedWithPhotos?initialPhotoForVariant(selectedWithPhotos,variant):"";
+  const activePhoto = gallery.find((p) => p.url === photoUrl) ?? gallery.find(p=>p.url===selectedInitialPhoto) ?? gallery[0];
+  const photoMatches = selectedWithPhotos && isVariantPhoto(selectedWithPhotos, variant, activePhoto);
   const canAdd = !!(
     selected?.priceCents &&
     !selected.photoPersonalization &&
@@ -498,7 +523,7 @@ export function AdminRealShopPreview({
   function changeVariant(value: string) {
     if (!selected) return;
     setVariant(value);
-    setPhotoUrl(initialPhotoForVariant(selected, value));
+    setPhotoUrl(initialPhotoForVariant(selectedWithPhotos??selected, value));
   }
   function add() {
     if (!selected || !canAdd) return;
@@ -592,6 +617,7 @@ export function AdminRealShopPreview({
     </>
   );
   return (
+    <PrivateShopMockups.Provider value={lazyMockups}>
     <div className={real.workspace}>
       <div className={real.workspaceBar}>
         <div className={real.workspaceTitle}>
@@ -934,7 +960,10 @@ export function AdminRealShopPreview({
                   )}
                   <p className={styles.hint} aria-live="polite">
                     {!activePhoto
-                      ? "Fotografia od dodávateľa zatiaľ nie je dostupná."
+                      ? lazyMockups.enabled && selected.supplier==="Printify" && isPrivatePrintifyId(selected.id) &&
+                        (!lazyMockups.entries[selected.id] || lazyMockups.entries[selected.id]?.status==="loading")
+                        ? "Načítava sa fotografia od dodávateľa."
+                        : "Fotografia od dodávateľa zatiaľ nie je dostupná."
                       : photoMatches
                         ? "Náhľad zodpovedá vybranému variantu."
                         : "Všeobecná fotografia produktu; nemusí zodpovedať farbe vybraného variantu."}
@@ -1345,9 +1374,9 @@ export function AdminRealShopPreview({
                                 }
                               />
                             </button>
-                            {galleryPhotos(p).length > 1 && (
+                            {galleryPhotos(applyLazyPrintifyMockups(p,lazyMockups.entries[p.id])).length > 1 && (
                               <span className={real.photoCount}>
-                                {galleryPhotos(p).length} fotiek
+                                {galleryPhotos(applyLazyPrintifyMockups(p,lazyMockups.entries[p.id])).length} fotiek
                               </span>
                             )}
                           </div>
@@ -1547,5 +1576,6 @@ export function AdminRealShopPreview({
         </dialog>
       </div>
     </div>
+    </PrivateShopMockups.Provider>
   );
 }

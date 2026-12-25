@@ -1,11 +1,13 @@
 /** Read-only Printify merchant catalogue. Never sends orders, writes or publishes products. */
 const API = "https://api.printify.com/v1";
-const PAGE_LIMIT = 25;
+const PAGE_LIMIT = 50;
+const LEGACY_PAGE_LIMIT = 25;
 const MAX_PAGES = 10;
 const MAX_SHOPS = 10;
 // Bound optional reads, but never spend a second request on one product before
 // every coverless product has had its first chance.
 const MAX_EXTRA_REQUESTS = 36;
+const LARGE_CATALOGUE_EXTRA_REQUESTS = 12;
 const EXTRA_CONCURRENCY = 6;
 const MAX_PRODUCT_IMAGES = 100;
 type Obj = Record<string, unknown>;
@@ -41,6 +43,12 @@ export type PrintifyBindings = {
   /** Set only after verifying the currency in the merchant account. */
   PRINTIFY_PRICE_CURRENCY?: string;
 };
+export type PrintifyMockupCache = {
+  get(shopId: number, productId: string): Promise<unknown>;
+  set(shopId: number, productId: string, images: PrintifyImage[]): Promise<void>;
+};
+type CatalogueOptions = { mockupCache?: PrintifyMockupCache; enrichMockups?: boolean };
+
 const obj = (x: unknown): Obj | null =>
   typeof x === "object" && x !== null && !Array.isArray(x) ? x as Obj : null;
 const int = (x: unknown): number | null =>
@@ -95,8 +103,12 @@ function normalizeImages(input: unknown, variantIds: Set<number>, selectedOnly =
     const i = obj(raw);
     const src = safeMockupUrl(i?.src);
     if (!i || !src || (selectedOnly && (i.selected !== true || i.type !== "GENERATED"))) continue;
+    if (i.variant_ids !== undefined && !Array.isArray(i.variant_ids)) continue;
     const ids = Array.isArray(i.variant_ids)
       ? i.variant_ids.filter((id): id is number => typeof id === "number" && variantIds.has(id)) : [];
+    // A known association must never become an unassociated cover merely
+    // because none of its variant IDs belong to this current product.
+    if (Array.isArray(i.variant_ids) && i.variant_ids.length && !ids.length) continue;
     // Repeated supplier URLs may explicitly represent several selected variants.
     const existing = images.get(src);
     if (existing) {
@@ -112,6 +124,38 @@ function normalizeImages(input: unknown, variantIds: Set<number>, selectedOnly =
 function productMockup(image: PrintifyImage, productId: string): boolean {
   return new URL(image.src).pathname.startsWith("/mockup/" + productId + "/");
 }
+/** A cache is an optimization, never a source of credentials or arbitrary URLs. */
+export function validCachedPrintifyMockups(value: unknown, productId: string): PrintifyImage[] {
+  if (!Array.isArray(value) || value.length > MAX_PRODUCT_IMAGES) return [];
+  const rows: PrintifyImage[] = [];
+  for (const raw of value) {
+    const i = obj(raw);
+    const src = safeMockupUrl(i?.src);
+    if (!i || !src || !Array.isArray(i.variantIds) ||
+        !i.variantIds.every(id => typeof id === "number" && !!pos(id))) continue;
+    const image = { src, variantIds: [...new Set(i.variantIds)] as number[], isDefault: i.isDefault === true, position: text(i.position,50) };
+    if (productMockup(image, productId)) rows.push(image);
+  }
+  return rows;
+}
+async function cachedImages(cache: PrintifyMockupCache | undefined, shopId: number, productId: string) {
+  try { return validCachedPrintifyMockups(await cache?.get(shopId,productId),productId); }
+  catch { return []; }
+}
+async function cacheImages(cache: PrintifyMockupCache | undefined, shopId: number, productId: string, images: PrintifyImage[]) {
+  if (!images.length) return;
+  try { await cache?.set(shopId,productId,validCachedPrintifyMockups(images,productId)); }
+  catch { /* Optional cache failure must not stop supplier reads. */ }
+}
+function nextPageHint(value: unknown, expected: number): boolean {
+  if (typeof value !== "string" || value.length > 2000) return false;
+  try {
+    const url = new URL(value, API);
+    return url.protocol === "https:" && url.hostname === "api.printify.com" &&
+      !url.username && !url.password && !url.port && url.searchParams.get("page") === String(expected);
+  } catch { return false; }
+}
+
 
 function normalizeShops(input: unknown): PrintifyShop[] | null {
   if (!Array.isArray(input) || input.length > MAX_SHOPS) return null;
@@ -134,7 +178,7 @@ class CatalogueError extends Error {
   }
 }
 /** Request only fixed first-party API URLs. The credential never enters render data or error messages. */
-export async function readPrintifyCatalogue(bindings: PrintifyBindings, fetchImpl: typeof fetch = (input, init) => fetch(input, init)): Promise<PrintifyCatalogue> {
+export async function readPrintifyCatalogue(bindings: PrintifyBindings, fetchImpl: typeof fetch = (input, init) => fetch(input, init), options: CatalogueOptions = {}): Promise<PrintifyCatalogue> {
   const token = bindings.PRINTIFY_API_TOKEN?.trim();
   if (!token) return { status: "unconfigured" };
   const rawCurrency = bindings.PRINTIFY_PRICE_CURRENCY?.trim().toUpperCase();
@@ -160,23 +204,47 @@ export async function readPrintifyCatalogue(bindings: PrintifyBindings, fetchImp
     const shop = configured ? shops.find((s) => String(s.id) === configured) : shops.length === 1 ? shops[0] : undefined;
     if (!shop) return { status: "choose_shop", shops };
     const products = new Map<string, PrintifyProduct>();
+    let maxReportedTotal = 0, maxReportedLastPage = 1;
+    let finished = false;
     for (let page = 1; page <= MAX_PAGES; page++) {
       const result = obj(await get(`/shops/${shop.id}/products.json?limit=${PAGE_LIMIT}&page=${page}`));
       if (!result || !Array.isArray(result.data) || result.current_page !== page ||
-          !pos(result.last_page) || result.data.length > PAGE_LIMIT) return { status: "incomplete" };
+          !pos(result.last_page) || result.data.length > PAGE_LIMIT) return { status: "incomplete", diagnostic: "products: invalid pagination" };
+      const perPage = result.per_page === undefined ? null : pos(result.per_page);
+      const total = result.total === undefined ? null : int(result.total);
+      if ((result.per_page !== undefined && (!perPage || perPage > PAGE_LIMIT || result.data.length > perPage)) ||
+          (result.total !== undefined && total === null))
+        return { status: "incomplete", diagnostic: "products: invalid total or page size" };
+      maxReportedTotal = Math.max(maxReportedTotal, total ?? 0);
+      maxReportedLastPage = Math.max(maxReportedLastPage, Number(result.last_page));
+      if (maxReportedLastPage > MAX_PAGES || maxReportedTotal > PAGE_LIMIT * MAX_PAGES)
+        return { status: "incomplete", diagnostic: "products: pagination safety limit" };
+      if (!result.data.length && (page <= maxReportedLastPage && page !== 1 || products.size < maxReportedTotal))
+        return { status: "incomplete", diagnostic: "products: missing reported results" };
       for (const item of result.data) {
         const product = normalizePrintifyProduct(item, shop.id);
-        if (!product || products.has(product.id)) return { status: "incomplete" };
+        if (!product || products.has(product.id)) return { status: "incomplete", diagnostic: "products: invalid or duplicate product" };
         products.set(product.id, product);
       }
-      if (page >= Number(result.last_page)) {
+      const reportedMore = page < maxReportedLastPage || products.size < maxReportedTotal || nextPageHint(result.next_page_url,page+1);
+      // A full page, including the legacy 25-row response observed in the shop,
+      // can understate last_page/total. Probe the next fixed page; never follow
+      // provider-returned URLs. A short nonempty last page or an empty probe
+      // confirms exhaustion. Underreported totals are not allowed to hide rows.
+      const full = result.data.length === (perPage ?? PAGE_LIMIT) ||
+        result.data.length === PAGE_LIMIT || result.data.length === LEGACY_PAGE_LIMIT;
+      if (!reportedMore && !full) { finished = true; break; }
+      if (!result.data.length) return { status: "incomplete", diagnostic: "products: empty nonterminal page" };
+    }
+    if (!finished || products.size < maxReportedTotal) return { status: "incomplete", diagnostic: "products: incomplete pagination" };
+    if (options.enrichMockups === false) return {status:"connected",shop,products:[...products.values()],currency};
         // Draft list rows often omit their generated mockups entirely. The
         // old first-twelve cutoff made every older draft permanently photoless.
         // Query the supplier selection endpoint for missing covers first; use
         // product details only as a fallback, and enrich one-photo galleries
         // with remaining budget. All requests stay read-only and first-party.
         const signal = AbortSignal.timeout(15_000);
-        let budget = MAX_EXTRA_REQUESTS;
+        let budget = products.size > MAX_EXTRA_REQUESTS ? LARGE_CATALOGUE_EXTRA_REQUESTS : MAX_EXTRA_REQUESTS;
         function usable(p: PrintifyProduct, images = p.images) {
           const enabled = new Set(p.variants.filter(v => v.enabled).map(v => v.id));
           return images.filter(i => productMockup(i,p.id) &&
@@ -196,11 +264,17 @@ export async function readPrintifyCatalogue(bindings: PrintifyBindings, fetchImp
         async function selection(p: PrintifyProduct) {
           const ids = new Set(p.variants.map(v => v.id));
           const path = `/shops/${shop!.id}/products/${p.id}/mockup-selection.json`;
-          try { merge(p, normalizeImages(await get(path,signal),ids,true)); }
-          catch {/* Verified snapshot remains available. */}
+          const cached=await cachedImages(options.mockupCache,shop!.id,p.id);
+          if(cached.length){merge(p,cached);if(usable(p).length)return;}
+          try {
+            merge(p, normalizeImages(await get(path,signal),ids,true));
+            await cacheImages(options.mockupCache,shop!.id,p.id,usable(p));
+          } catch {/* Verified snapshot remains available. */}
         }
         async function detail(p: PrintifyProduct) {
           const path = `/shops/${shop!.id}/products/${p.id}.json`;
+          const cached=await cachedImages(options.mockupCache,shop!.id,p.id);
+          if(cached.length){merge(p,cached);if(usable(p).length>=2)return;}
           try {
             const info = normalizePrintifyProduct(await get(path,signal),shop!.id);
             if (info?.id !== p.id) return;
@@ -208,6 +282,7 @@ export async function readPrintifyCatalogue(bindings: PrintifyBindings, fetchImp
             if(!p.blueprintId && info.blueprintId && (!p.printProviderId || p.printProviderId===info.printProviderId)) p.blueprintId=info.blueprintId;
             if(!p.printProviderId && info.printProviderId && (!p.blueprintId || p.blueprintId===info.blueprintId)) p.printProviderId=info.printProviderId;
             merge(p,info.images);
+            await cacheImages(options.mockupCache,shop!.id,p.id,usable(p));
           } catch {/* Optional enrichment cannot fail the catalogue. */}
         }
         async function run(rows: PrintifyProduct[], read: (p: PrintifyProduct) => Promise<void>) {
@@ -225,10 +300,6 @@ export async function readPrintifyCatalogue(bindings: PrintifyBindings, fetchImp
         await run(sparse,detail);
         await run(sparse.filter(p=>usable(p).length<2),selection);
         return {status:"connected",shop,products:[...products.values()],currency};
-      }
-      // Never follow a returned URL, which could send the merchant bearer token elsewhere.
-    }
-    return { status: "incomplete" };
   } catch (e) {
     // Don't return/log response bodies, raw URLs, headers, stack traces or the token.
     if (e instanceof CatalogueError) return { status: e.status, ...(e.diagnostic ? { diagnostic: e.diagnostic } : {}) };
@@ -237,3 +308,76 @@ export async function readPrintifyCatalogue(bindings: PrintifyBindings, fetchImp
   }
 }
 
+
+export type PrintifyMockupResult =
+  | { status: "connected"; images: PrintifyImage[] }
+  | { status: "not_found" | "unconfigured" | "unauthorized" | "unavailable" | "rate_limited" };
+
+/** Read one private product's actual selected mockups lazily. Identity is scoped
+ * to the configured merchant shop, and no caller-supplied URLs are accepted. */
+export async function readPrintifyProductMockups(
+  bindings: PrintifyBindings,
+  productId: string,
+  fetchImpl: typeof fetch = (input, init) => fetch(input, init),
+  cache?: PrintifyMockupCache,
+): Promise<PrintifyMockupResult> {
+  if (!/^[a-f0-9]{24}$/i.test(productId)) return { status: "not_found" };
+  const token=bindings.PRINTIFY_API_TOKEN?.trim();
+  if (!token) return {status:"unconfigured"};
+  const signal=AbortSignal.timeout(12_000);
+  async function get(path: string) {
+    const response=await fetchImpl(API+path, {
+      method:"GET", headers:{Authorization:"Bearer "+token,Accept:"application/json","User-Agent":"Psipedia.sk"},
+      cache:"no-store",redirect:"manual",signal,
+    });
+    if (!response.ok) return {status:response.status, data:null};
+    if (!response.headers.get("content-type")?.toLowerCase().includes("json")) return {status:503,data:null};
+    try {return {status:response.status,data:await response.json() as unknown};}
+    catch {return {status:503,data:null};}
+  }
+  const statusOf=(code:number): PrintifyMockupResult =>
+    ({status:code===401||code===403?"unauthorized":code===429?"rate_limited":code===404?"not_found":"unavailable"});
+  try {
+    const configured=bindings.PRINTIFY_SHOP_ID?.trim();
+    // A configured numeric ID is already the private merchant scope. If it is
+    // absent, resolve the shop from the authenticated shop list, never a URL param.
+    let shopId=configured && /^\d+$/.test(configured)?pos(Number(configured)):null;
+    if(configured&&!shopId)return {status:"unconfigured"};
+    if(!shopId){
+      const response=await get("/shops.json");
+      if(response.status!==200)return statusOf(response.status);
+      const shops=normalizeShops(response.data);
+      if(!shops||shops.length!==1)return {status:"unconfigured"};
+      shopId=shops[0].id;
+    }
+    const cached=await cachedImages(cache,shopId,productId);
+    if(cached.length)return {status:"connected",images:cached};
+    const path=`/shops/${shopId}/products/${productId}`;
+    const selected=await get(path+"/mockup-selection.json");
+    if (selected.status === 401 || selected.status === 403 || selected.status === 429) return statusOf(selected.status);
+    if (selected.status === 200 && Array.isArray(selected.data)) {
+      // The endpoint itself is scoped to the merchant shop and product; keep
+      // only actual selected generated mockups and explicit numeric IDs.
+      const rows=selected.data.filter(raw=>{
+        const item=obj(raw);
+        return item && (item.variant_ids===undefined || Array.isArray(item.variant_ids) &&
+          item.variant_ids.every(id=>typeof id==="number"&&!!pos(id)));
+      });
+      const ids=new Set(rows.flatMap(raw=>{
+        const row=obj(raw);return Array.isArray(row?.variant_ids)?row.variant_ids as number[]:[];
+      }));
+      const images=normalizeImages(rows,ids,true).filter(i=>productMockup(i,productId));
+      if(images.length){await cacheImages(cache,shopId,productId,images);return {status:"connected",images};}
+    }
+    // A malformed/empty selection may still have valid product-detail photos.
+    // Avoid secondary requests after rate limit, auth or upstream outages.
+    if(selected.status!==200&&selected.status!==404)return statusOf(selected.status);
+    const detail=await get(path+".json");
+    if(detail.status!==200)return statusOf(detail.status);
+    const product=normalizePrintifyProduct(detail.data,shopId);
+    if(product?.id!==productId)return {status:"not_found"};
+    const images=product.images.filter(i=>productMockup(i,productId));
+    await cacheImages(cache,shopId,productId,images);
+    return {status:"connected",images};
+  } catch {return {status:"unavailable"};}
+}

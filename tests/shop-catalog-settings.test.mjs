@@ -57,7 +57,7 @@ test("API provenance, DB compare-and-swap and private preview remain independent
   const source=readFileSync("app/api/admin/eshop/catalog/route.ts","utf8");
   assert.match(source,/requireAdminMutation\(request,\{strictProvenance:true\}\)/);
   assert.match(source,/getAdminApiUser\(\)/);
-  assert.match(source,/await readPrivateSupplierProducts\(\)/);
+  assert.match(source,/await readPrivateSupplierProducts\(\{enrichMockups:false\}\)/);
   const db=readFileSync("lib/shop-catalog-store.ts","utf8");
   assert.match(db,/INSERT OR IGNORE/);assert.match(db,/WHERE id=1 AND revision=\?/);
   const ui=readFileSync("components/admin-shop-catalog-workspace.tsx","utf8");

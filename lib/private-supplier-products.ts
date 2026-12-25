@@ -3,13 +3,14 @@ import { readPrintifyCatalogue, type PrintifyBindings } from "@/lib/printify-cat
 import { readPrintfulCatalogue, type PrintfulBindings } from "@/lib/printful-catalog";
 import { readEcbUsdRate } from "@/lib/ecb-usd-rate";
 import { buildSupplierShopPreview } from "@/lib/shop-supplier-preview";
+import { printifyMockupCache } from "@/lib/printify-mockup-cache";
 
 /** Server-only helper. Call only after Admin authentication or an explicit public-shop gate check; never pass raw supplier metadata to a public component. */
-export async function readSupplierShopCatalogue() {
+export async function readSupplierShopCatalogue(options: { privatePreview?: boolean; enrichMockups?: boolean } = {}) {
   const bindings = env as unknown as PrintifyBindings &
     PrintfulBindings & { SHOP_PREVIEW_SUPPLIERS_JSON?: string };
   const [catalogue, printful] = await Promise.all([
-    readPrintifyCatalogue(bindings),
+    readPrintifyCatalogue(bindings, undefined, {enrichMockups: options.enrichMockups, mockupCache: options.privatePreview ? printifyMockupCache() : undefined}),
     readPrintfulCatalogue(bindings),
   ]);
   const products = buildSupplierShopPreview(
@@ -21,8 +22,8 @@ export async function readSupplierShopCatalogue() {
 }
 
 /** Authenticated Admin only: the supplier currency estimate is not customer data. */
-export async function readPrivateSupplierProducts() {
-  const { products, catalogue, printful } = await readSupplierShopCatalogue();
+export async function readPrivateSupplierProducts(options: { enrichMockups?: boolean } = {}) {
+  const { products, catalogue, printful } = await readSupplierShopCatalogue({privatePreview:true,...options});
   const reference =
     catalogue.status === "connected" && catalogue.currency === "USD"
       ? await readEcbUsdRate()

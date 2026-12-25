@@ -973,6 +973,50 @@ try {
       await page.close();
     }
   }
+  for (const width of [390, 1440]) {
+    const page=await browser.newPage({viewport:{width,height:900}});
+    const calls=new Set();
+    let active=0, peak=0;
+    try {
+      await page.route("**/api/admin/eshop/printify-mockups/**",async route=>{
+        const id=new URL(route.request().url()).pathname.split("/").at(-1);
+        assert.equal(calls.has(id),false,"deduplicated photo fetch");
+        calls.add(id); active++; peak=Math.max(peak,active);
+        await new Promise(resolve=>setTimeout(resolve,30));
+        await route.fulfill({json:{status:"connected",images:[
+          {src:"https://images.printify.com/mockup/"+id+"/1/111/front.jpg",variantIds:[1,2],isDefault:true,position:"front"},
+          {src:"https://images.printify.com/mockup/"+id+"/4/111/back.jpg",variantIds:[4],isDefault:false,position:"back"},
+        ]}});
+        active--;
+      });
+      await page.route("https://images.printify.com/mockup/**",route=>route.fulfill({
+        path:resolve(root,"tests/fixtures/private-shop-ui/black.svg"),contentType:"image/svg+xml",
+      }));
+      await page.goto("http://127.0.0.1:5197/admin/eshop?large-shop");
+      const cards=page.locator("article").filter({has:page.getByRole("heading",{name:/Testovací veľký produkt/})});
+      assert.equal(await cards.count(),101);
+      const first=cards.first();
+      await first.scrollIntoViewIfNeeded();
+      await first.locator("img").waitFor();
+      await first.locator("img").evaluate(img=>img.decode());
+      assert.ok(await first.locator("img").evaluate(img=>img.naturalWidth>0));
+      assert.ok(calls.size<20,"only nearby products load");
+      const last=cards.last();
+      await last.scrollIntoViewIfNeeded();
+      await last.locator("img").waitFor();
+      await last.locator("img").evaluate(img=>img.decode());
+      assert.ok(await last.locator("img").evaluate(img=>img.naturalWidth>0));
+      assert.ok(calls.has((101).toString(16).padStart(24,"0")));
+      assert.ok(calls.size<40,"scrolling to last card does not prefetch entire catalog");
+      assert.ok(peak<=4);
+      assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth<=1));
+      await last.getByRole("link",{name:/Zobraziť produkt/}).click();
+      await page.getByRole("group",{name:"Fotografie produktu"}).waitFor();
+      await page.getByLabel("Meno psa",{exact:true}).fill("Neo");
+      assert.equal(await page.getByLabel("Meno psa",{exact:true}).inputValue(),"Neo");
+      console.log("PASS private 101-product viewport lazy photos",width,calls.size,peak);
+    } finally {await page.close();}
+  }
   for (const width of [320, 390, 1440]) {
     const page = await browser.newPage({ viewport: { width, height: 900 } });
     try {
