@@ -35,7 +35,11 @@ const server = await createServer({
       },
       configureServer(s) {
         s.middlewares.use((req, _res, next) => {
-          if (req.url?.startsWith("/admin/eshop") || req.url?.startsWith("/obchod"))
+          if (
+            req.url?.startsWith("/admin/eshop") ||
+            req.url?.startsWith("/obchod") ||
+            req.url?.startsWith("/autorizacia/eshop")
+          )
             req.url = "/tests/fixtures/private-shop-ui/index.html";
           next();
         });
@@ -60,6 +64,86 @@ try {
     executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH || undefined,
     args: ["--no-sandbox"],
   });
+  // Shared preview: exact customer component, only a fixture public API, never Admin/session data.
+  for (const width of [320, 390, 1440]) {
+    const page = await browser.newPage({ viewport: { width, height: 900 } });
+    const token = "x".repeat(43);
+    const calls = [];
+    await page.route("**/api/**", async (route) => {
+      const req = route.request();
+      calls.push(req.url());
+      assert.ok(req.url().endsWith("/api/shop-share-preview"));
+      assert.equal(req.method(), "POST");
+      assert.deepEqual(req.postDataJSON(), { token, action: "read" });
+      await route.fulfill({
+        json: {
+          expiresAt: new Date(Date.now() + 3600000).toISOString(),
+          products: [
+            {
+              id: "0",
+              title: "Testovacie tričko",
+              description: "Vlastný popis produktu.",
+              category: "Tričká",
+              priceCents: 2490,
+              images: [
+                "/tests/fixtures/private-shop-ui/black.svg",
+                "/tests/fixtures/private-shop-ui/green.svg",
+              ],
+              variants: ["Black / M"],
+              photoPersonalization: false,
+            },
+            {
+              id: "1",
+              title: "Testovací hrnček",
+              description: "Hrnček.",
+              category: "Hrnčeky",
+              priceCents: 1490,
+              images: ["/tests/fixtures/private-shop-ui/black.svg"],
+              variants: ["330 ml"],
+              photoPersonalization: true,
+            },
+          ],
+        },
+      });
+    });
+    try {
+      await page.goto("http://127.0.0.1:5197/autorizacia/eshop#" + token);
+      await page.getByRole("heading", { name: "Darčeky na mieru" }).waitFor();
+      assert.equal(
+        await page
+          .getByText("Neverejný náhľad · Predaj zatiaľ nie je spustený. Objednávky nie sú možné.")
+          .count(),
+        1,
+      );
+      assert.equal(
+        await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
+        true,
+      );
+      assert.equal(await page.getByRole("button", { name: /košík|objednať|platba/i }).count(), 0);
+      assert.equal(await page.getByRole("region", { name: "Správa e-shopu" }).count(), 0);
+      await page.screenshot({
+        path: resolve(evidence, "shared-preview-" + width + ".png"),
+        fullPage: true,
+      });
+      await page
+        .getByRole("button", { name: /Tričká/ })
+        .first()
+        .click();
+      await page.getByRole("button", { name: "Zobraziť Testovacie tričko" }).click();
+      await page.getByRole("heading", { name: "Testovacie tričko" }).waitFor();
+      await page.getByRole("button", { name: "Fotografia 2" }).click();
+      assert.match(
+        await page.getByRole("img", { name: "Testovacie tričko" }).getAttribute("src"),
+        /green.svg/,
+      );
+      assert.equal(new URL(page.url()).hash, "#" + token);
+      assert.equal(calls.length, 1);
+      await page.getByRole("button", { name: "Späť na kolekciu" }).click();
+      await page.getByRole("button", { name: "Zobraziť Testovacie tričko" }).waitFor();
+    } finally {
+      await page.close();
+    }
+  }
   for (const width of [320, 390, 1440])
     for (const configured of [false, true]) {
       const page = await browser.newPage({ viewport: { width, height: 900 } });

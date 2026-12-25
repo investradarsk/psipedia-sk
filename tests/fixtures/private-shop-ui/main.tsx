@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { ShopSharePreview } from "../../../components/shop-share-preview";
 import { createRoot } from "react-dom/client";
 import "../../../app/premium-foundation.css";
 import { useState } from "react";
@@ -167,7 +168,9 @@ const largeProducts = Array.from({length:101},(_,i):ShopPreviewProduct=>({
 }));
 const denseShop = new URLSearchParams(location.search).has("dense-shop");
 createRoot(document.querySelector("#root")!).render(
-  location.pathname.startsWith("/obchod") ? (
+  location.pathname === "/autorizacia/eshop" ? (
+    <ShopSharePreview />
+  ) : location.pathname.startsWith("/obchod") ? (
     <PublicShopFixture />
   ) : new URLSearchParams(location.search).has("shipping-editor") ? (
     <ShippingEditorFixture />

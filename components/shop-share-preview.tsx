@@ -1,0 +1,285 @@
+"use client";
+import { useEffect, useRef, useState } from "react";
+import type { SharedShopProduct } from "@/lib/shop-share-preview";
+import { formatPreviewPrice } from "@/lib/shop-preview-catalog";
+import styles from "./admin-shop-storefront-preview.module.css";
+import real from "./admin-real-shop-preview.module.css";
+import share from "./shop-share-preview.module.css";
+const missing = "Odkaz už nie je platný. Požiadajte o nový odkaz.";
+export function ShopSharePreview() {
+  const [products, setProducts] = useState<SharedShopProduct[] | null>(null);
+  const [error, setError] = useState("");
+  const [query, setQuery] = useState("");
+  const [category, setCategory] = useState("");
+  const [expanded, setExpanded] = useState(false);
+  const [selected, setSelected] = useState<SharedShopProduct | null>(null);
+  const [image, setImage] = useState(0);
+  const target = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    const token = location.hash.slice(1);
+    if (!/^[A-Za-z0-9_-]{43}$/.test(token)) {
+      setError(missing);
+      return;
+    }
+    let alive = true,
+      timer: ReturnType<typeof setTimeout>;
+    let expiry = 0;
+    async function read(action: "read" | "check") {
+      try {
+        const r = await fetch("/api/shop-share-preview", {
+          method: "POST",
+          credentials: "omit",
+          cache: "no-store",
+          referrerPolicy: "no-referrer",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ token, action }),
+        });
+        const data = await r.json();
+        if (!alive) return;
+        if (!r.ok) {
+          setProducts(null);
+          setSelected(null);
+          setError(r.status === 404 ? missing : "Náhľad momentálne nie je dostupný.");
+          return;
+        }
+        expiry = Date.parse(data.expiresAt);
+        if (!Number.isFinite(expiry) || expiry <= Date.now()) {
+          setProducts(null);
+          setSelected(null);
+          setError(missing);
+          return;
+        }
+        if (action === "read") setProducts(data.products);
+        timer = setTimeout(
+          () => {
+            if (Date.now() >= expiry) {
+              setProducts(null);
+              setSelected(null);
+              setError(missing);
+            } else void read("check");
+          },
+          Math.min(60000, expiry - Date.now()),
+        );
+      } catch {
+        if (alive) {
+          setProducts(null);
+          setSelected(null);
+          setError("Náhľad momentálne nie je dostupný.");
+        }
+      }
+    }
+    void read("read");
+    return () => {
+      alive = false;
+      clearTimeout(timer);
+    };
+  }, []);
+  const scroll = () => target.current?.scrollIntoView({ block: "start" });
+  if (!products)
+    return (
+      <main className={styles.store}>
+        <div className={styles.wrap}>
+          <section className={share.state}>
+            <h1>Psipedia – náhľad e-shopu</h1>
+            <p role="status">{error || "Načítavame kolekciu…"}</p>
+          </section>
+        </div>
+      </main>
+    );
+  const categories = [...new Set(products.map((p) => p.category))].sort((a, b) =>
+    a.localeCompare(b, "sk"),
+  );
+  const normalize = (value: string) =>
+    value
+      .toLocaleLowerCase("sk")
+      .normalize("NFD")
+      .replace(/\p{Diacritic}/gu, "");
+  const visible = products.filter(
+    (p) =>
+      (!category || p.category === category) &&
+      normalize(p.title + " " + p.category).includes(normalize(query)),
+  );
+  const choose = (name: string) => {
+    setCategory(name);
+    setSelected(null);
+    setQuery("");
+    requestAnimationFrame(scroll);
+  };
+  const open = (p: SharedShopProduct) => {
+    setSelected(p);
+    setImage(0);
+    requestAnimationFrame(scroll);
+  };
+  return (
+    <main className={styles.store}>
+      <div className={styles.privateBar}>
+        Neverejný náhľad · Predaj zatiaľ nie je spustený. Objednávky nie sú možné.
+      </div>
+      <div className={styles.wrap}>
+        {!selected && (
+          <>
+            <section className={styles.hero}>
+              <div className={styles.heroCopy}>
+                <span className={styles.kicker}>DARČEKY PRE MILOVNÍKOV PSOV</span>
+                <h1>
+                  Darčeky s dušou <span>Psipedia</span>
+                </h1>
+                <p>Tričká, hrnčeky a doplnky s vlastným menom či motívom.</p>
+                <button className={styles.primaryLight} onClick={() => choose("")}>
+                  Objaviť kolekciu →
+                </button>
+              </div>
+              <div className={real.editorialHeroPhoto} aria-hidden="true" />
+            </section>
+            <section className={real.categorySection}>
+              <h2>Nakupujte podľa kategórie</h2>
+              <div className={real.categoryGrid} data-expanded={expanded} id="shared-categories">
+                {categories.map((name) => (
+                  <button key={name} className={real.categoryCard} onClick={() => choose(name)}>
+                    <img
+                      className={real.photo}
+                      alt=""
+                      src={products.find((p) => p.category === name)?.images[0]}
+                      referrerPolicy="no-referrer"
+                    />
+                    <span>
+                      <strong>{name}</strong>
+                      <small>{products.filter((p) => p.category === name).length} produktov</small>
+                    </span>
+                    <span aria-hidden="true">→</span>
+                  </button>
+                ))}
+              </div>
+              {categories.length > 4 && (
+                <button
+                  className={real.categoryExpand}
+                  aria-expanded={expanded}
+                  aria-controls="shared-categories"
+                  onClick={() => setExpanded(!expanded)}
+                >
+                  {expanded
+                    ? "Zobraziť menej kategórií"
+                    : "Všetky kategórie (" + categories.length + ")"}
+                </button>
+              )}
+            </section>
+          </>
+        )}
+        <section ref={target} className={styles.catalog}>
+          {selected ? (
+            <>
+              <button
+                className={share.back}
+                onClick={() => {
+                  setSelected(null);
+                  requestAnimationFrame(scroll);
+                }}
+              >
+                ← Späť na kolekciu
+              </button>
+              <article className={share.detail}>
+                <div>
+                  <img
+                    className={real.photo}
+                    src={selected.images[image]}
+                    alt={selected.title}
+                    referrerPolicy="no-referrer"
+                  />
+                  <div className={share.thumbs}>
+                    {selected.images.map((url, i) => (
+                      <button
+                        key={url}
+                        onClick={() => setImage(i)}
+                        aria-label={"Fotografia " + (i + 1)}
+                        aria-pressed={i === image}
+                      >
+                        <img src={url} alt="" referrerPolicy="no-referrer" />
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <div>
+                  <span className={styles.kicker}>{selected.category}</span>
+                  <h1>{selected.title}</h1>
+                  <strong className={share.price}>{formatPreviewPrice(selected.priceCents)}</strong>
+                  <p>{selected.description}</p>
+                  {selected.variants.length > 0 && (
+                    <>
+                      <h2>Varianty</h2>
+                      <ul className={share.variants}>
+                        {selected.variants.map((v) => (
+                          <li key={v}>{v}</li>
+                        ))}
+                      </ul>
+                    </>
+                  )}
+                  {selected.variants.length === 0 && <p>Varianty sa pripravujú.</p>}
+                  {selected.photoPersonalization && <p>Personalizácia vlastnou fotografiou psa.</p>}
+                  <p>Produkt je zatiaľ len v náhľade.</p>
+                </div>
+              </article>
+            </>
+          ) : (
+            <>
+              <div className={styles.sectionHeading}>
+                <div>
+                  <span className={styles.kicker}>KOLEKCIA PSIPEDIA</span>
+                  <h2>{category || "Darčeky na mieru"}</h2>
+                </div>
+              </div>
+              <div className={real.catalogTools}>
+                <label>
+                  Vyhľadať produkt
+                  <input
+                    type="search"
+                    value={query}
+                    onChange={(e) => setQuery(e.target.value)}
+                    placeholder="Názov alebo typ darčeka"
+                  />
+                </label>
+                <label>
+                  Kategória
+                  <select value={category} onChange={(e) => setCategory(e.target.value)}>
+                    <option value="">Všetky</option>
+                    {categories.map((c) => (
+                      <option key={c}>{c}</option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+              {visible.length === 0 && <p>V tejto kolekcii zatiaľ nie sú dostupné produkty.</p>}
+              <div className={styles.grid}>
+                {visible.map((p) => (
+                  <article key={p.id} className={styles.card}>
+                    <button
+                      className={real.cardImageOpen}
+                      onClick={() => open(p)}
+                      aria-label={"Zobraziť " + p.title}
+                    >
+                      <img
+                        className={real.photo}
+                        src={p.images[0]}
+                        alt={p.title}
+                        referrerPolicy="no-referrer"
+                        loading="lazy"
+                      />
+                    </button>
+                    <div className={share.card}>
+                      <small>{p.category}</small>
+                      <h3>{p.title}</h3>
+                      <strong>{formatPreviewPrice(p.priceCents)}</strong>
+                      <button className={styles.primary} onClick={() => open(p)}>
+                        Zobraziť produkt
+                      </button>
+                    </div>
+                  </article>
+                ))}
+              </div>
+            </>
+          )}
+        </section>
+        <footer className={share.footer}>Psipedia.sk · Neverejný náhľad e-shopu</footer>
+      </div>
+    </main>
+  );
+}

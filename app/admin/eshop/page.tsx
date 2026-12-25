@@ -12,6 +12,7 @@ import { AdminShopReviews } from "@/components/admin-shop-reviews";
 import { AdminShopVouchers } from "@/components/admin-shop-vouchers";
 import { AdminShopComplaints } from "@/components/admin-shop-complaints";
 import { AdminShopOrderLifecycle } from "@/components/admin-shop-order-lifecycle";
+import { AdminShopSharePreview } from "@/components/admin-shop-share-preview";
 import { AdminShopLaunchNotice } from "@/components/admin-shop-launch-notice";
 import { initialShopShippingSettings } from "@/lib/private-shop-shipping";
 import { readShopShippingSettings } from "@/lib/shop-shipping-settings-store";
@@ -52,6 +53,10 @@ export default async function AdminShopPage() {
   );
   const supplierTools = (
     <>
+      <details id="eshop-zdielanie" className={styles.details}>
+        <summary className={styles.summary}>Zdieľať neverejný náhľad e-shopu</summary>
+        <AdminShopSharePreview />
+      </details>
       <details id="eshop-pripravenost" className={styles.details} open>
         <summary className={styles.summary}>Pripravenosť spustenia (prehľad)</summary>
         <AdminShopLaunchReadiness
