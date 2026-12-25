@@ -10,7 +10,8 @@ export type PrintfulPreviewProduct = {
 type FailureStatus = "unconfigured" | "unauthorized" | "unavailable" | "incomplete";
 export type PrintfulFeed =
   | { status: "connected"; products: PrintfulPreviewProduct[]; variantsIncomplete?: boolean }
-  | { status: FailureStatus };
+  /** httpStatus is the api.printful.com response status only — never a token or body. */
+  | { status: FailureStatus; httpStatus?: number };
 export type PrintfulCatalogue = { templates: PrintfulFeed; store: PrintfulFeed };
 const ORIGIN = "https://api.printful.com";
 const LIMIT = 50;
@@ -62,12 +63,22 @@ function syncRow(raw: unknown): SyncRow | null {
 }
 class CatalogError extends Error {
   readonly status: FailureStatus;
-  constructor(status: FailureStatus) { super("Printful catalogue unavailable"); this.status=status; }
+  readonly httpStatus?: number;
+  constructor(status: FailureStatus, httpStatus?: number) {
+    super("Printful catalogue unavailable");
+    this.status = status;
+    this.httpStatus = httpStatus;
+  }
 }
 function requireValid(condition: unknown): asserts condition {
   if (!condition) throw new CatalogError("incomplete");
 }
-function failure(e:unknown):PrintfulFeed { return {status:e instanceof CatalogError?e.status:"unavailable"}; }
+function failure(e: unknown): PrintfulFeed {
+  if (e instanceof CatalogError) {
+    return { status: e.status, ...(e.httpStatus ? { httpStatus: e.httpStatus } : {}) };
+  }
+  return { status: "unavailable" };
+}
 async function grouped<T,R>(items:readonly T[], worker:(item:T)=>Promise<R>):Promise<R[]> {
   const result:R[]=[];
   for(let i=0;i<items.length;i+=CONCURRENCY) result.push(...await Promise.all(items.slice(i,i+CONCURRENCY).map(worker)));
@@ -86,17 +97,19 @@ export async function readPrintfulCatalogue(bindings: PrintfulBindings, fetchImp
     if(auth) headers.Authorization="Bearer "+token;
     if(store) headers["X-PF-Store-Id"]=storeId;
     const response=await fetchImpl(ORIGIN+path,{method:"GET",headers,redirect:"error",cache:"no-store",credentials:"omit",signal:overall});
-    if(response.status===401||response.status===403) throw new CatalogError("unauthorized");
-    if(!response.ok) throw new CatalogError("unavailable");
-    if(!/\bapplication\/(?:[a-z0-9.+-]+\+)?json\b/i.test(response.headers.get("content-type")??"")) throw new CatalogError("incomplete");
+    if(response.status===401||response.status===403) throw new CatalogError("unauthorized", response.status);
+    if(!response.ok) throw new CatalogError("unavailable", response.status);
+    if(!/\bapplication\/(?:[a-z0-9.+-]+\+)?json\b/i.test(response.headers.get("content-type")??"")) throw new CatalogError("incomplete", response.status);
     const envelope=obj(await response.json());
-    requireValid(envelope && envelope.code===200);
+    if (!envelope || envelope.code !== 200) {
+      throw new CatalogError("incomplete", typeof envelope?.code === "number" ? envelope.code : response.status);
+    }
     return envelope;
   }
-  async function list<T>(path:string, nested:boolean, normalize:(x:unknown)=>T|null, key:(x:T)=>number, store=false):Promise<T[]> {
+  async function list<T>(path:string, nested:boolean, normalize:(x:unknown)=>T|null, key:(x:T)=>number, store=false, statusAll=false):Promise<T[]> {
     const rows:T[]=[];const ids=new Set<number>();let total:number|null=null;
     for(let offset=0;offset<MAX_PRODUCTS;offset+=LIMIT){
-      const envelope=await get(path+"?limit="+LIMIT+"&offset="+offset+(store?"&status=all":""),true,store);
+      const envelope=await get(path+"?limit="+LIMIT+"&offset="+offset+(statusAll?"&status=all":""),true,store);
       const paging=obj(envelope.paging);
       const result=nested?obj(envelope.result)?.items:envelope.result;
       requireValid(paging&&Array.isArray(result)&&paging.offset===offset&&int(paging.total)!==null&&Number(paging.total)<=MAX_PRODUCTS&&paging.limit===LIMIT);
@@ -109,7 +122,7 @@ export async function readPrintfulCatalogue(bindings: PrintfulBindings, fetchImp
   }
   async function templates():Promise<PrintfulFeed> {
     try {
-      const rows=await list("/product-templates",true,templateRow,x=>x.id);
+      const rows=await list("/product-templates",true,templateRow,x=>x.id,validStore);
       const productIds=[...new Set(rows.map(x=>x.productId))].slice(0,ENRICH_LIMIT);
       const names=new Map<number,Map<number,string>>();
       await grouped(productIds,async id=>{
@@ -140,7 +153,7 @@ export async function readPrintfulCatalogue(bindings: PrintfulBindings, fetchImp
     if(!storeId)return {status:"unconfigured"};
     if(!validStore)return {status:"incomplete"};
     try{
-      const rows=(await list("/store/products",false,syncRow,x=>x.id,true)).filter(row=>!row.ignored);
+      const rows=(await list("/store/products",false,syncRow,x=>x.id,true,true)).filter(row=>!row.ignored);
       let variantsIncomplete=false;
       const products=await grouped(rows.slice(0,ENRICH_LIMIT),async row=>{
         const result:PrintfulPreviewProduct={id:"store:"+storeId+":"+row.id,title:row.title,image:row.image,variants:[],kind:"store",externalId:row.externalId};

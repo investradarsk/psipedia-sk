@@ -181,7 +181,7 @@ test("Printful optional store uses explicit verified ID only, actual sync varian
  const opts={PRINTFUL_API_TOKEN:"secret",PRINTFUL_STORE_ID:"42"};
  const storeProduct={id:101,external_id:"store-101",name:"New store shirt",thumbnail_url:pfPhoto};
  const live=await readPrintfulCatalogue(opts,async(url,init)=>{
-   if(url.includes("/product-templates?")){assert.equal(init.headers["X-PF-Store-Id"],undefined);return pfPage([]);}
+   if(url.includes("/product-templates?")){assert.equal(init.headers["X-PF-Store-Id"],"42");assert.ok(!url.includes("status="));return pfPage([]);}
    assert.equal(init.headers["X-PF-Store-Id"],"42");
    if(url.includes("/store/products?"))return json({code:200,result:[storeProduct],paging:{total:1,offset:0,limit:50}});
    assert.equal(url,"https://api.printful.com/store/products/101");return json({code:200,result:{sync_product:storeProduct,sync_variants:[{id:21,sync_product_id:101,synced:true,name:"Shirt L",size:"L",currency:"USD",retail_price:"29.99",availability_status:"out_of_stock"}]}});
@@ -189,6 +189,20 @@ test("Printful optional store uses explicit verified ID only, actual sync varian
  assert.equal(live.store.status,"connected");const products=buildSupplierShopPreview({status:"unconfigured"},undefined,live);
  assert.equal(products[0].id,"store:42:101");assert.equal(products[0].priceCents,null);assert.equal(products[0].variants[0].available,false);
  const invalid=await readPrintfulCatalogue({...opts,PRINTFUL_STORE_ID:"evil"},async url=>{assert.ok(url.includes("/product-templates?"));return pfPage([]);});assert.equal(invalid.store.status,"incomplete");
+});
+test("Printful failures carry the HTTP status for admin diagnostics, never the token",async()=>{
+ const opts={PRINTFUL_API_TOKEN:"pf-secret-token",PRINTFUL_STORE_ID:"42"};
+ const out=await readPrintfulCatalogue(opts,async url=>
+   url.includes("/product-templates?")?json({code:400,result:"bad"},400):json({code:404,result:"missing"},404));
+ assert.deepEqual(out.templates,{status:"unavailable",httpStatus:400});
+ assert.deepEqual(out.store,{status:"unavailable",httpStatus:404});
+ assert.doesNotMatch(JSON.stringify(out),/pf-secret-token/);
+ const denied=await readPrintfulCatalogue(opts,async()=>json({code:401},401));
+ assert.deepEqual(denied.templates,{status:"unauthorized",httpStatus:401});
+ assert.deepEqual(denied.store,{status:"unauthorized",httpStatus:401});
+ const network=await readPrintfulCatalogue(opts,async()=>{throw Error("offline");});
+ assert.deepEqual(network.templates,{status:"unavailable"});
+ assert.deepEqual(network.store,{status:"unavailable"});
 });
 test("Printful private server reads are behind Admin auth; no credentials in client",()=>{
  const page=readFileSync("app/admin/eshop/page.tsx","utf8"),helper=readFileSync("lib/private-supplier-products.ts","utf8"),component=readFileSync("components/admin-real-shop-preview.tsx","utf8");

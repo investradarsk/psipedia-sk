@@ -64,7 +64,8 @@
     "NOTION_FACEBOOK_IMAGES_SCHEDULE_V2_CUTOVER_AT": "2026-10-20T20:00:00Z",
     "WEB_PUSH_ENABLED": "true",
     "VAPID_PUBLIC_KEY": "BKBxq4nj9PdMNp5M9cABY6gjwsZRsuElHR_bECavAJjiuWN7cpPa3zvRqOqYmvFOLUqlWxCWM63MdEmqcfNZFQ8",
-    "VAPID_SUBJECT": "https://psipedia.sk"
+    "VAPID_SUBJECT": "https://psipedia.sk",
+    "PRINTFUL_STORE_ID": "19283796"
   },
   "observability": {
     "enabled": true,
