@@ -1475,3 +1475,98 @@
     margin-inline: 8px;
   }
 }
+
+/* E-shop masthead uses the public Psipedia hierarchy: desktop dark section
+   band, logo centered between mobile menu and actions, no second category list. */
+.shopHeader {
+  background: var(--cream);
+  border-bottom: 1px solid var(--line);
+  font-family: var(--ps-font-body, system-ui, sans-serif);
+}
+.shopHeadInner {
+  width: min(calc(100% - 48px), 1440px);
+  margin-inline: auto;
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  min-height: 60px;
+  align-items: center;
+  gap: 20px;
+}
+.shopHeadInner > .shopActions { justify-content: flex-end; justify-self: end; gap: 12px; }
+.shopHeadInner > .shopActions > a,
+.shopHeadInner > .shopActions > button {
+  display: inline-flex; align-items: center; justify-content: center;
+  gap: 7px; color: var(--forest); min-height: 44px;
+  border: 0; background: transparent; padding: 8px; border-radius: 8px; font-size: .85rem;
+}
+.shopHeadInner > .shopActions > a:hover,
+.shopHeadInner > .shopActions > button:hover { background: var(--sage-light); }
+.shopCartLink b { font-size: .75rem; color: var(--coral-dark); }
+.shopMenuTrigger { display: none; }
+.shopNavigation {
+  background: var(--ps-premium-gradient, var(--forest));
+  border-top: 1px solid rgba(255, 255, 255, .07);
+  border-bottom: 1px solid rgba(7, 30, 22, .28);
+}
+.shopNavigationInner {
+  max-width: 1440px;
+  width: calc(100% - 48px);
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 0 6px;
+  margin: 0 auto;
+}
+.shopNavigationInner > a,
+.shopNavigationInner > button {
+  min-height: 46px; display: inline-flex; align-items: center; justify-content: center;
+  position: relative; border: 0; padding: 0 9px;
+  background: transparent; color: #fff; font-size: .76rem; font-weight: 780;
+  letter-spacing: .035em; text-transform: uppercase; text-decoration: none;
+}
+.shopNavigationInner > :is(a,button):hover,
+.shopNavigationInner > :is(a,button)[aria-current="page"] {
+  background: rgba(255, 255, 255, .075); color: #fff;
+}
+.shopNavigationInner > :is(a,button)[aria-current="page"]::after {
+  content: ""; position: absolute; inset: auto 8px 0;
+  height: 3px; background: var(--coral);
+}
+.quickNavButton { border: 0; background: transparent; font: inherit; }
+@media (max-width: 1199px) {
+  .shopHeadInner {
+    width: calc(100% - 32px); grid-template-columns: 44px minmax(0,1fr) 44px;
+    min-height: 68px; gap: 0;
+  }
+  .shopHeadInner > a { justify-self: center; }
+  .shopMenuTrigger {
+    display: inline-flex; align-items: center; justify-content: center;
+    border: 0; background: transparent; color: var(--forest);
+    width: 44px; height: 44px; border-radius: 8px; padding: 0;
+  }
+  .shopHeadInner > .shopActions { gap: 0; width: auto; }
+  .shopHeadInner > .shopActions > :not(.shopCartLink) { display: none; }
+  .shopHeadInner > .shopActions > .shopCartLink { min-width: 44px; padding: 0; gap: 3px; }
+  .shopHeadInner > .shopActions > .shopCartLink span { display: none; }
+  .shopNavigation:not([data-open="true"]) { display: none; }
+  .shopNavigation { background: var(--paper); border-color: var(--line); }
+  .shopNavigationInner { width: calc(100% - 32px); display: grid; grid-template-columns: 1fr; gap: 0; }
+  .shopNavigationInner > a,
+  .shopNavigationInner > button {
+    justify-content: flex-start; min-height: 44px; padding: 8px 10px;
+    border-bottom: 1px solid var(--line); color: var(--forest);
+    text-transform: none; font-size: .9rem; letter-spacing: normal;
+  }
+  .shopNavigationInner > :is(a,button):hover,
+  .shopNavigationInner > :is(a,button)[aria-current="page"] { color: var(--coral-dark); background: var(--sage-light); }
+  .shopNavigationInner > :is(a,button)[aria-current="page"]::after { content: none; }
+}
+@media (max-width: 620px) {
+  .quickNavButton { display: grid; }
+}
+
+/* Tablet widths use the public hamburger without a bottom quick bar. */
+.shopNavigationInner > .shopMenuAccount { display: none; }
+@media (min-width: 621px) and (max-width: 1199px) {
+  .shopNavigationInner > .shopMenuAccount { display: inline-flex; }
+}

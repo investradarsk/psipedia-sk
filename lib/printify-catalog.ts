@@ -3,8 +3,10 @@ const API = "https://api.printify.com/v1";
 const PAGE_LIMIT = 25;
 const MAX_PAGES = 10;
 const MAX_SHOPS = 10;
-const MAX_EXTRA_PRODUCTS = 12;
-const EXTRA_CONCURRENCY = 4;
+// Bound optional reads, but never spend a second request on one product before
+// every coverless product has had its first chance.
+const MAX_EXTRA_REQUESTS = 36;
+const EXTRA_CONCURRENCY = 6;
 const MAX_PRODUCT_IMAGES = 100;
 type Obj = Record<string, unknown>;
 export type PrintifyVariant = {
@@ -168,45 +170,60 @@ export async function readPrintifyCatalogue(bindings: PrintifyBindings, fetchImp
         products.set(product.id, product);
       }
       if (page >= Number(result.last_page)) {
-        // Draft list rows occasionally omit all but the main mockup. Fill
-        // sparse galleries using fixed read-only endpoints, never returned URLs.
-        // Optional enrichment cannot fail the catalogue.
-        const signal = AbortSignal.timeout(10_000);
-        const missing = [...products.values()].filter(p => p.images.filter(i => productMockup(i,p.id)).length<2).slice(0,MAX_EXTRA_PRODUCTS);
-        for (let i=0;i<missing.length&&!signal.aborted;i+=EXTRA_CONCURRENCY) {
-          await Promise.all(missing.slice(i,i+EXTRA_CONCURRENCY).map(async p => {
-            const path = `/shops/${shop.id}/products/${p.id}`;
-            const ids = new Set(p.variants.map(v => v.id));
-            function merge(images:PrintifyImage[]) {
-              const entries=new Map(p.images.filter(i=>productMockup(i,p.id)).map(i=>[i.src,i]));
-              for(const i of images) {
-                const existing=entries.get(i.src);
-                if(existing) {existing.variantIds=[...new Set([...existing.variantIds,...i.variantIds])];existing.isDefault ||= i.isDefault;}
-                else if(entries.size<MAX_PRODUCT_IMAGES)entries.set(i.src,i);
-              }
-              if(entries.size)p.images=[...entries.values()];
-            }
-            try {
-              const detail = normalizePrintifyProduct(await get(path+".json",signal),shop.id);
-              if (detail?.id === p.id) {
-                if(!p.description&&detail.description)p.description=detail.description;
-                if(!p.blueprintId&&detail.blueprintId&&(!p.printProviderId||p.printProviderId===detail.printProviderId))p.blueprintId=detail.blueprintId;
-                if(!p.printProviderId&&detail.printProviderId&&(!p.blueprintId||p.blueprintId===detail.blueprintId))p.printProviderId=detail.printProviderId;
-                const photos = detail.images.filter(im => productMockup(im,p.id)&&(!im.variantIds.length||im.variantIds.some(id=>ids.has(id)))).map(im => ({...im,variantIds:im.variantIds.filter(id=>ids.has(id))}));
-                if (photos.length) merge(photos);
-                if (p.images.filter(i=>productMockup(i,p.id)).length>=2) return;
-              }
-            } catch {/* Detail is optional; the verified snapshot remains available. */}
-            if (signal.aborted) return;
-            try {
-              // Official current selection endpoint includes disabled mockups.
-              // Only explicit selected generated images from our product are used.
-              const selected = normalizeImages(await get(path+"/mockup-selection.json",signal),ids,true)
-                .filter(im=>productMockup(im,p.id));
-              if (selected.length) merge(selected);
-            } catch {/* Existing first-party verified snapshot is the final fallback. */}
-          }));
+        // Draft list rows often omit their generated mockups entirely. The
+        // old first-twelve cutoff made every older draft permanently photoless.
+        // Query the supplier selection endpoint for missing covers first; use
+        // product details only as a fallback, and enrich one-photo galleries
+        // with remaining budget. All requests stay read-only and first-party.
+        const signal = AbortSignal.timeout(15_000);
+        let budget = MAX_EXTRA_REQUESTS;
+        function usable(p: PrintifyProduct, images = p.images) {
+          const enabled = new Set(p.variants.filter(v => v.enabled).map(v => v.id));
+          return images.filter(i => productMockup(i,p.id) &&
+            (!i.variantIds.length || i.variantIds.some(id => enabled.has(id))));
         }
+        function merge(p: PrintifyProduct, images: PrintifyImage[]) {
+          const entries = new Map(usable(p).map(i => [i.src,i]));
+          for (const i of usable(p, images)) {
+            const existing = entries.get(i.src);
+            if (existing) {
+              existing.variantIds = [...new Set([...existing.variantIds,...i.variantIds])];
+              existing.isDefault ||= i.isDefault;
+            } else if (entries.size < MAX_PRODUCT_IMAGES) entries.set(i.src,i);
+          }
+          if (entries.size) p.images = [...entries.values()];
+        }
+        async function selection(p: PrintifyProduct) {
+          const ids = new Set(p.variants.map(v => v.id));
+          const path = `/shops/${shop!.id}/products/${p.id}/mockup-selection.json`;
+          try { merge(p, normalizeImages(await get(path,signal),ids,true)); }
+          catch {/* Verified snapshot remains available. */}
+        }
+        async function detail(p: PrintifyProduct) {
+          const path = `/shops/${shop!.id}/products/${p.id}.json`;
+          try {
+            const info = normalizePrintifyProduct(await get(path,signal),shop!.id);
+            if (info?.id !== p.id) return;
+            if(!p.description && info.description) p.description=info.description;
+            if(!p.blueprintId && info.blueprintId && (!p.printProviderId || p.printProviderId===info.printProviderId)) p.blueprintId=info.blueprintId;
+            if(!p.printProviderId && info.printProviderId && (!p.blueprintId || p.blueprintId===info.blueprintId)) p.printProviderId=info.printProviderId;
+            merge(p,info.images);
+          } catch {/* Optional enrichment cannot fail the catalogue. */}
+        }
+        async function run(rows: PrintifyProduct[], read: (p: PrintifyProduct) => Promise<void>) {
+          for (let i=0;i<rows.length && budget>0 && !signal.aborted;i+=EXTRA_CONCURRENCY) {
+            const batch=rows.slice(i,i+Math.min(EXTRA_CONCURRENCY,budget));
+            budget-=batch.length;
+            await Promise.all(batch.map(read));
+          }
+        }
+        const all=[...products.values()];
+        const coverless=all.filter(p=>usable(p).length===0);
+        const sparse=all.filter(p=>usable(p).length===1);
+        await run(coverless,selection);
+        await run(coverless.filter(p=>usable(p).length===0),detail);
+        await run(sparse,detail);
+        await run(sparse.filter(p=>usable(p).length<2),selection);
         return {status:"connected",shop,products:[...products.values()],currency};
       }
       // Never follow a returned URL, which could send the merchant bearer token elsewhere.
