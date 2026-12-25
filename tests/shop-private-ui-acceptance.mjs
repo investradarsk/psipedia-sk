@@ -819,19 +819,29 @@ try {
       if (width <= 680) {
         const categoryRegion = page.getByRole("region", { name: "Nakupujte podľa kategórie" });
         const cards = categoryRegion.getByRole("link", { name: /^Prejsť na kategóriu / });
-        assert.equal(await cards.count(), 15);
+        assert.equal(await cards.count(), 4);
         assert.ok(await categoryRegion.isVisible());
-        await cards.last().scrollIntoViewIfNeeded();
+        const boxes = await cards.evaluateAll((items) =>
+          items.map((item) => {
+            const box = item.getBoundingClientRect();
+            return { width: box.width, top: box.top, left: box.left, right: box.right };
+          }),
+        );
+        assert.ok(boxes.every((box) => Math.abs(box.width - boxes[0].width) < 1));
+        assert.equal(boxes[0].top, boxes[1].top);
+        assert.equal(boxes[2].top, boxes[3].top);
+        const toggle = categoryRegion.getByRole("button", { name: "Všetky kategórie (15)" });
+        await toggle.click();
+        assert.equal(await cards.count(), 15);
+        assert.equal(
+          await categoryRegion
+            .getByRole("button", { name: "Zobraziť menej kategórií" })
+            .getAttribute("aria-expanded"),
+          "true",
+        );
         assert.ok(await cards.last().isVisible());
-        const rail = await categoryRegion.evaluate((section) => {
-          const grid = section.querySelector("div");
-          return {
-            width: grid.clientWidth,
-            scrollWidth: grid.scrollWidth,
-            scrollLeft: grid.scrollLeft,
-          };
-        });
-        assert.ok(rail.scrollWidth > rail.width && rail.scrollLeft > 0, JSON.stringify(rail));
+        await categoryRegion.getByRole("button", { name: "Zobraziť menej kategórií" }).click();
+        assert.equal(await cards.count(), 4);
         await cards.first().scrollIntoViewIfNeeded();
       }
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth <= 1));

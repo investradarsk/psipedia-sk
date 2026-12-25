@@ -602,6 +602,17 @@ test("shop home keeps the compact editorial hero and visible mobile categories",
     previewStyle,
     /\[aria-label="Nakupujte podľa kategórie"\]\s*\{[^}]*display:\s*none/,
   );
-  assert.match(adminStyle, /\.categoryGrid \{[^}]*overflow-x: auto/);
+  assert.match(
+    adminStyle,
+    /\.categoryGrid \{[^}]*grid-template-columns: repeat\(2, minmax\(0, 1fr\)\)/,
+  );
+  assert.match(
+    adminStyle,
+    /\.categoryGrid\[data-expanded="false"\] \.categoryCard:nth-child\(n \+ 5\)/,
+  );
+  assert.match(
+    read("components/admin-real-shop-preview.tsx"),
+    /aria-expanded=\{categoryCardsExpanded\}/,
+  );
   assert.match(previewStyle, /\.store \.hero \{[^}]*min-height: 204px/);
 });
