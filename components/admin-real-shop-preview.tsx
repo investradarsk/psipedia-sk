@@ -1134,7 +1134,7 @@ export function AdminRealShopPreview({
                         Zadajte meno presne tak, ako ho chcete mať na výrobku.
                       </p>
                       <label>
-                        Tvoje meno (voliteľné)
+                        Meno majiteľa (nepovinné)
                         <input
                           maxLength={25}
                           value={owner}

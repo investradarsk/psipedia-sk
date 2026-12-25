@@ -85,7 +85,7 @@ try {
             {
               id: "0",
               title: "Testovacie tričko",
-              description: "Vlastný popis produktu.",
+              description: "Motív čierneho labradora.",
               category: "Tričká",
               priceCents: 2490,
               images: [
@@ -172,6 +172,13 @@ try {
       await unavailable.scrollIntoViewIfNeeded();
       await unavailable.getByText("Fotografia sa pripravuje").waitFor();
       assert.equal(await unavailable.locator("img").count(), 0);
+      const search = page.getByLabel("Vyhľadať produkt");
+      await search.fill("LABRADOR tricko");
+      assert.equal(await page.locator("article").count(), 1);
+      await search.fill("jazvecik");
+      await page.getByText("0 produktov", { exact: true }).waitFor();
+      await page.getByRole("button", { name: "Zrušiť filtre" }).click();
+      assert.equal(await search.inputValue(), "");
       await page.evaluate(() => window.scrollTo(0, 0));
       await page.screenshot({
         path: resolve(evidence, "shared-preview-" + width + ".png"),
@@ -464,7 +471,7 @@ try {
         assert.ok(
           (await detail.getByRole("img").first().getAttribute("src")).endsWith("green.svg"),
         );
-        await detail.getByLabel("Tvoje meno (voliteľné)").fill("Martin");
+        await detail.getByLabel("Meno majiteľa (nepovinné)").fill("Martin");
         await detail.getByLabel("Meno psa").fill("Neo");
         await detail.getByLabel("Počet kusov").fill("2");
         const dimensions = await page.evaluate(() => ({
@@ -478,7 +485,7 @@ try {
         await detail.getByRole("button", { name: "Do testovacieho košíka" }).click();
         const dialog = page.getByRole("dialog", { name: "Testovací košík" });
         await dialog.getByRole("button", { name: /Upraviť položku/ }).click();
-        assert.equal(await dialog.getByLabel("Tvoje meno (voliteľné)").inputValue(), "Martin");
+        assert.equal(await dialog.getByLabel("Meno majiteľa (nepovinné)").inputValue(), "Martin");
         assert.equal(await dialog.getByLabel("Meno psa").inputValue(), "Neo");
         assert.equal(await dialog.getByLabel("Variant", { exact: true }).inputValue(), "id:4");
         await dialog.getByLabel("Meno psa").fill("Darcy");
@@ -488,7 +495,7 @@ try {
         await dialog.getByRole("button", { name: "Pokračovať k pokladni" }).click();
         await dialog.getByRole("heading", { name: "Pokladňa bez registrácie" }).waitFor();
         await dialog.getByRole("button", { name: "Skontrolovať testovacie údaje" }).click();
-        await dialog.getByText("Zadaj meno a priezvisko.", { exact: true }).waitFor();
+        await dialog.getByText("Zadajte meno a priezvisko.", { exact: true }).waitFor();
         assert.equal(
           await dialog
             .getByLabel("Meno a priezvisko", { exact: true })
@@ -498,7 +505,7 @@ try {
         await dialog.getByRole("button", { name: "Vyplniť testovacie údaje" }).click();
         await dialog.getByLabel("E-mail", { exact: true }).fill("nespravny");
         await dialog.getByRole("button", { name: "Skontrolovať testovacie údaje" }).click();
-        await dialog.getByText("Zadaj platný e-mail.", { exact: true }).waitFor();
+        await dialog.getByText("Zadajte platný e-mail.", { exact: true }).waitFor();
         await dialog.getByLabel("E-mail", { exact: true }).fill("objednavka@example.invalid");
         await dialog
           .getByRole("checkbox", { name: "Fakturačná adresa je iná ako dodacia" })
@@ -507,7 +514,7 @@ try {
           .getByRole("checkbox", { name: "Potvrdzujem, že používam iba fiktívne údaje." })
           .check();
         await dialog.getByRole("button", { name: "Skontrolovať testovacie údaje" }).click();
-        await dialog.getByText("Zadaj meno a priezvisko.", { exact: true }).waitFor();
+        await dialog.getByText("Zadajte meno a priezvisko.", { exact: true }).waitFor();
         await dialog.getByLabel("Fakturačné meno", { exact: true }).fill("Fakturačná Ukážka");
         await dialog.getByLabel("Fakturačná ulica a číslo", { exact: true }).fill("Testovacia 2");
         await dialog.getByLabel("Fakturačné mesto", { exact: true }).fill("Ukážka");
@@ -521,7 +528,7 @@ try {
         );
         if (configured) {
           await dialog.getByRole("button", { name: "Skontrolovať testovacie údaje" }).click();
-          await dialog.getByText("Vyber platný spôsob doručenia.", { exact: true }).waitFor();
+          await dialog.getByText("Vyberte platný spôsob doručenia.", { exact: true }).waitFor();
           assert.equal(await dialog.getByRole("radio").count(), 1);
           const skRadio = dialog.getByRole("radio", { name: /Testovací kuriér SK/ });
           await skRadio.check();
@@ -793,7 +800,7 @@ try {
       await page.getByRole("button", { name: "Náhľad obchodu", exact: true }).click();
       await page.getByRole("button", { name: "Zobraziť produkt Testovacie tričko" }).click();
       const detail = page.getByRole("region", { name: "Detail produktu", exact: true });
-      await detail.getByLabel("Tvoje meno (voliteľné)").fill("Martin");
+      await detail.getByLabel("Meno majiteľa (nepovinné)").fill("Martin");
       await detail.getByLabel("Meno psa").fill("Neo");
       await detail.getByRole("img", { name: "Náhľad textu Martin & Neo", exact: true }).waitFor();
       assert.match(await detail.innerText(), /Pracovný náhľad potlače/);
