@@ -587,3 +587,21 @@ test("cart and checkout desktop use the approved design", () => {
     /@media \(min-width: 961px\) \{[\s\S]*\.checkout input,[\s\S]*background: var\(--cream\);/,
   );
 });
+
+// The two preview surfaces must not regress to the pre-#1864 oval art or
+// the obsolete mobile rule that hid the only visible category discovery row.
+test("shop home keeps the compact editorial hero and visible mobile categories", () => {
+  const adminStyle = read("components/admin-real-shop-preview.module.css");
+  const publicStyle = read("app/obchod/obchod.module.css");
+  const previewStyle = read("components/admin-shop-storefront-preview.module.css");
+  for (const css of [adminStyle, publicStyle]) {
+    assert.match(css, /\.editorialHeroPhoto \{[^}]*position: absolute;[^}]*linear-gradient/);
+    assert.doesNotMatch(css, /\.editorialHeroPhoto \{[^}]*border-radius: 50%/);
+  }
+  assert.doesNotMatch(
+    previewStyle,
+    /\[aria-label="Nakupujte podľa kategórie"\]\s*\{[^}]*display:\s*none/,
+  );
+  assert.match(adminStyle, /\.categoryGrid \{[^}]*overflow-x: auto/);
+  assert.match(previewStyle, /\.store \.hero \{[^}]*min-height: 204px/);
+});

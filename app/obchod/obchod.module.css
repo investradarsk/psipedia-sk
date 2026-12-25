@@ -613,14 +613,6 @@
   color: var(--paper);
   border-radius: 999px;
 }
-.editorialHeroPhoto {
-  border-radius: 50% 50% 46% 54% / 56% 50% 50% 44%;
-  background: var(--sage) url("/images/hero-labrador.webp") 79% 43% / cover no-repeat;
-  border-left: 2px solid var(--gold);
-  grid-column: 2;
-  grid-row: 1;
-  min-width: 0;
-}
 .heroProduct {
   position: absolute;
   bottom: 12px;
@@ -670,10 +662,6 @@
   .heroActions a {
     font-size: 11px;
     padding: 7px 10px;
-  }
-  .editorialHeroPhoto {
-    border-radius: 50% 50% 46% 54% / 56% 50% 50% 44%;
-    background-position: 76% 44%;
   }
   .heroProduct {
     position: relative;

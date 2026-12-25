@@ -938,32 +938,36 @@
 }
 @media (max-width: 680px) {
   .store .hero {
-    min-height: 228px;
-    grid-template-columns: minmax(0, 1.28fr) minmax(0, 0.72fr);
+    min-height: 204px;
+    grid-template-columns: minmax(0, 1.48fr) minmax(0, 0.52fr);
     margin: 10px 0 16px;
     border-radius: 24px;
   }
   .store .heroCopy {
-    padding: 18px 0 20px 16px;
+    padding: 16px 0 16px 16px;
   }
   .store .heroCopy .kicker {
-    font-size: 8px;
-    padding: 4px 6px;
-    gap: 4px;
+    font-size: 9px;
+    color: var(--gold);
+    border: 0;
+    padding: 0;
+    gap: 5px;
     white-space: normal;
   }
   .store .hero h1 {
-    font-size: clamp(32px, 10.1vw, 48px);
-    margin: 12px 0 9px;
+    font-size: clamp(29px, 8.3vw, 36px);
+    line-height: 1.04;
+    margin: 8px 0;
   }
   .store .hero p {
+    max-width: 168px;
     font-size: 12px;
-    line-height: 1.45;
+    line-height: 1.4;
     margin-bottom: 12px;
   }
   .store .primaryLight {
     font-size: 12px;
-    padding: 10px 12px;
+    padding: 9px 12px;
   }
   .store .sectionHeading {
     margin-bottom: 10px;
@@ -1018,12 +1022,5 @@
   .store .cardBottom button {
     width: auto;
     min-width: 44px;
-  }
-}
-
-@media (max-width: 680px) {
-  /* Routed customer preview already has category chips directly above products. */
-  .store[data-routed-shop="true"] [aria-label="Nakupujte podľa kategórie"] {
-    display: none;
   }
 }

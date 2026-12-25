@@ -19,7 +19,9 @@ async function closeShopNav(page) {
 }
 // Resolve the fixture's palette from the production source without importing
 // the full application stylesheet or any production data into the test.
-const baseTokens = readFileSync(resolve(root, "app/globals.css"), "utf8").match(/:root\s*\{[^}]*\}/)?.[0];
+const baseTokens = readFileSync(resolve(root, "app/globals.css"), "utf8").match(
+  /:root\s*\{[^}]*\}/,
+)?.[0];
 assert.ok(baseTokens, "canonical theme tokens available");
 const evidence = resolve(root, ".e2e-artifacts", "private-shop");
 mkdirSync(evidence, { recursive: true });
@@ -711,65 +713,136 @@ try {
     try {
       await page.goto("http://127.0.0.1:5197/admin/eshop?dense-shop");
       await page.getByRole("heading", { name: /Obchod Psipedia/ }).waitFor();
-      const nav = page.locator('#shop-category-menu');
+      const nav = page.locator("#shop-category-menu");
       await showShopNav(page);
       // Production stylesheet chunks can be inserted in either order. Replay
       // the generic .store a rule *after* the navigation CSS to reproduce it.
-      const storeClass = await nav.evaluate(el => el.closest('[data-routed-shop]').classList[0]);
+      const storeClass = await nav.evaluate((el) => el.closest("[data-routed-shop]").classList[0]);
       await page.addStyleTag({ content: `.${storeClass} a { color: inherit; }` });
-      const result = await nav.evaluate(el => {
-        const rgb = value => value.match(/[\d.]+/g).slice(0, 3).map(Number);
-        const lum = triplet => triplet.reduce((sum, channel, i) => {
-          const n = channel / 255;
-          return sum + [0.2126, 0.7152, 0.0722][i] * (n <= 0.04045 ? n / 12.92 : ((n + 0.055) / 1.055) ** 2.4);
-        }, 0);
-        const contrast = (a, b) => (Math.max(lum(a), lum(b)) + .05) / (Math.min(lum(a), lum(b)) + .05);
+      const result = await nav.evaluate((el) => {
+        const rgb = (value) =>
+          value
+            .match(/[\d.]+/g)
+            .slice(0, 3)
+            .map(Number);
+        const lum = (triplet) =>
+          triplet.reduce((sum, channel, i) => {
+            const n = channel / 255;
+            return (
+              sum +
+              [0.2126, 0.7152, 0.0722][i] *
+                (n <= 0.04045 ? n / 12.92 : ((n + 0.055) / 1.055) ** 2.4)
+            );
+          }, 0);
+        const contrast = (a, b) =>
+          (Math.max(lum(a), lum(b)) + 0.05) / (Math.min(lum(a), lum(b)) + 0.05);
         const desk = innerWidth >= 1200;
         const gradient = getComputedStyle(el).backgroundImage.match(/rgba?\([^)]*\)/g) || [];
-        const desktopBackgrounds = gradient.length ? gradient.map(rgb) : [rgb(getComputedStyle(el).backgroundColor)];
-        const items = [...el.querySelectorAll('a,button')].filter(item => item.getClientRects().length);
-        return items.map(item => {
+        const desktopBackgrounds = gradient.length
+          ? gradient.map(rgb)
+          : [rgb(getComputedStyle(el).backgroundColor)];
+        const items = [...el.querySelectorAll("a,button")].filter(
+          (item) => item.getClientRects().length,
+        );
+        return items.map((item) => {
           const foreground = rgb(getComputedStyle(item).color);
           const style = getComputedStyle(item);
-          const activeBg = style.backgroundColor.match(/[\d.]+/g)?.map(Number) || [0,0,0,0];
-          const backgrounds = desk ? desktopBackgrounds : [rgb(getComputedStyle(el).backgroundColor)];
+          const activeBg = style.backgroundColor.match(/[\d.]+/g)?.map(Number) || [0, 0, 0, 0];
+          const backgrounds = desk
+            ? desktopBackgrounds
+            : [rgb(getComputedStyle(el).backgroundColor)];
           const opacity = activeBg[3] ?? 1;
-          const contrastRatios = backgrounds.map(bg =>
-            contrast(foreground, bg.map((c,i) => c * (1-opacity) + activeBg[i]*opacity)));
-          return { name: item.textContent.trim(), color: style.color, ratio: Math.min(...contrastRatios) };
+          const contrastRatios = backgrounds.map((bg) =>
+            contrast(
+              foreground,
+              bg.map((c, i) => c * (1 - opacity) + activeBg[i] * opacity),
+            ),
+          );
+          return {
+            name: item.textContent.trim(),
+            color: style.color,
+            ratio: Math.min(...contrastRatios),
+          };
         });
       });
       assert.ok(result.length >= 17, JSON.stringify(result));
-      assert.ok(result.every(item => Number.isFinite(item.ratio) && item.ratio >= 4.5), JSON.stringify(result));
+      assert.ok(
+        result.every((item) => Number.isFinite(item.ratio) && item.ratio >= 4.5),
+        JSON.stringify(result),
+      );
       if (width >= 1200) {
-        assert.ok(result.every(item => item.color === "rgb(255, 255, 255)"), JSON.stringify(result));
-        const layout = await page.getByRole("region", { name: "Nakupujte podľa kategórie" }).evaluate(section =>
-          [...section.querySelectorAll('a[aria-label^="Prejsť na kategóriu"]')].map(card => {
-            const title = card.querySelector('strong');
-            const count = card.querySelector('small');
-            const singleLine = (node, start, end) => {
-              const range = document.createRange();
-              range.setStart(node,start); range.setEnd(node,end);
-              return range.getClientRects().length === 1;
-            };
-            const text = title.firstChild;
-            const wholeWords = [...text.textContent.matchAll(/\S+/g)].every(word =>
-              singleLine(text,word.index,word.index+word[0].length));
-            // Count has three React text nodes: number, space, and noun.
-            const countRange = document.createRange();
-            countRange.selectNodeContents(count);
-            const lines = new Set([...countRange.getClientRects()].filter(r=>r.width>0).map(r=>Math.round(r.top)));
-            const inside = [title,count].every(el => el.scrollWidth <= el.clientWidth + 1);
-            return { title: title.innerText, count: count.innerText, wholeWords, countLines: lines.size, inside };
-          }));
+        assert.ok(
+          result.every((item) => item.color === "rgb(255, 255, 255)"),
+          JSON.stringify(result),
+        );
+        const layout = await page
+          .getByRole("region", { name: "Nakupujte podľa kategórie" })
+          .evaluate((section) =>
+            [...section.querySelectorAll('a[aria-label^="Prejsť na kategóriu"]')].map((card) => {
+              const title = card.querySelector("strong");
+              const count = card.querySelector("small");
+              const singleLine = (node, start, end) => {
+                const range = document.createRange();
+                range.setStart(node, start);
+                range.setEnd(node, end);
+                return range.getClientRects().length === 1;
+              };
+              const text = title.firstChild;
+              const wholeWords = [...text.textContent.matchAll(/\S+/g)].every((word) =>
+                singleLine(text, word.index, word.index + word[0].length),
+              );
+              // Count has three React text nodes: number, space, and noun.
+              const countRange = document.createRange();
+              countRange.selectNodeContents(count);
+              const lines = new Set(
+                [...countRange.getClientRects()]
+                  .filter((r) => r.width > 0)
+                  .map((r) => Math.round(r.top)),
+              );
+              const inside = [title, count].every((el) => el.scrollWidth <= el.clientWidth + 1);
+              return {
+                title: title.innerText,
+                count: count.innerText,
+                wholeWords,
+                countLines: lines.size,
+                inside,
+              };
+            }),
+          );
         assert.equal(layout.length, 15);
-        assert.ok(layout.every(item => item.wholeWords && item.countLines === 1 && item.inside), JSON.stringify(layout));
+        assert.ok(
+          layout.every((item) => item.wholeWords && item.countLines === 1 && item.inside),
+          JSON.stringify(layout),
+        );
       }
       await closeShopNav(page);
+      if (width <= 680) {
+        const categoryRegion = page.getByRole("region", { name: "Nakupujte podľa kategórie" });
+        const cards = categoryRegion.getByRole("link", { name: /^Prejsť na kategóriu / });
+        assert.equal(await cards.count(), 15);
+        assert.ok(await categoryRegion.isVisible());
+        await cards.last().scrollIntoViewIfNeeded();
+        assert.ok(await cards.last().isVisible());
+        const rail = await categoryRegion.evaluate((section) => {
+          const grid = section.querySelector("div");
+          return {
+            width: grid.clientWidth,
+            scrollWidth: grid.scrollWidth,
+            scrollLeft: grid.scrollLeft,
+          };
+        });
+        assert.ok(rail.scrollWidth > rail.width && rail.scrollLeft > 0, JSON.stringify(rail));
+        await cards.first().scrollIntoViewIfNeeded();
+      }
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth <= 1));
-      await page.screenshot({path:resolve(evidence,`shop-dense-navigation-${width}.png`),fullPage:true});
+      await page.screenshot({
+        path: resolve(evidence, `shop-dense-navigation-${width}.png`),
+        fullPage: true,
+      });
       console.log("PASS dense shop navigation contrast and category labels", width);
-    } finally { await page.close(); }
+    } finally {
+      await page.close();
+    }
   }
   for (const width of [320, 390, 1440]) {
     const page = await browser.newPage({ viewport: { width, height: 900 } });
@@ -845,11 +918,21 @@ try {
         assert.equal(await quickNav.getByRole("button", { name: "Otvoriť košík" }).count(), 1);
       }
       const heroBox = await collection.boundingBox();
-      assert.ok(heroBox && heroBox.height <= (width >= 681 ? 365 : 460), JSON.stringify(heroBox));
+      assert.ok(heroBox && heroBox.height <= (width >= 681 ? 365 : 240), JSON.stringify(heroBox));
       const categories = page.getByRole("region", { name: "Nakupujte podľa kategórie" });
       const benefits = page.getByRole("region", { name: "Čo môžete prispôsobiť" });
       if (width <= 680) {
-        assert.equal(await categories.isVisible(), false);
+        assert.ok(
+          await categories.isVisible(),
+          "home category cards must remain visible on mobile",
+        );
+        const categoryLink = categories.getByRole("link", { name: "Prejsť na kategóriu Hrnčeky" });
+        assert.ok(await categoryLink.isVisible());
+        assert.ok(
+          (await categories.boundingBox()).y <
+            (await page.getByRole("heading", { name: "Darčeky na mieru", level: 2 }).boundingBox())
+              .y,
+        );
         assert.ok(await page.getByRole("button", { name: "Otvoriť menu" }).isVisible());
         await showShopNav(page);
         assert.ok(await page.getByRole("link", { name: "Nakupovať Tričká" }).isVisible());
@@ -870,10 +953,7 @@ try {
       );
       await closeShopNav(page);
       const cartLink = page.getByRole("link", { name: "Košík 0" });
-      assert.equal(
-        await cartLink.evaluate((el) => getComputedStyle(el).color),
-        "rgb(23, 77, 58)",
-      );
+      assert.equal(await cartLink.evaluate((el) => getComputedStyle(el).color), "rgb(23, 77, 58)");
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth <= 1));
       if (width !== 320)
         await page.screenshot({
@@ -949,48 +1029,73 @@ try {
     }
   }
   for (const width of [390, 1440]) {
-    const page=await browser.newPage({viewport:{width,height:900}});
-    const calls=new Set();
-    let active=0, peak=0;
+    const page = await browser.newPage({ viewport: { width, height: 900 } });
+    const calls = new Set();
+    let active = 0,
+      peak = 0;
     try {
-      await page.route("**/api/admin/eshop/printify-mockups/**",async route=>{
-        const id=new URL(route.request().url()).pathname.split("/").at(-1);
-        assert.equal(calls.has(id),false,"deduplicated photo fetch");
-        calls.add(id); active++; peak=Math.max(peak,active);
-        await new Promise(resolve=>setTimeout(resolve,30));
-        await route.fulfill({json:{status:"connected",images:[
-          {src:"https://images.printify.com/mockup/"+id+"/1/111/front.jpg",variantIds:[1,2],isDefault:true,position:"front"},
-          {src:"https://images.printify.com/mockup/"+id+"/4/111/back.jpg",variantIds:[4],isDefault:false,position:"back"},
-        ]}});
+      await page.route("**/api/admin/eshop/printify-mockups/**", async (route) => {
+        const id = new URL(route.request().url()).pathname.split("/").at(-1);
+        assert.equal(calls.has(id), false, "deduplicated photo fetch");
+        calls.add(id);
+        active++;
+        peak = Math.max(peak, active);
+        await new Promise((resolve) => setTimeout(resolve, 30));
+        await route.fulfill({
+          json: {
+            status: "connected",
+            images: [
+              {
+                src: "https://images.printify.com/mockup/" + id + "/1/111/front.jpg",
+                variantIds: [1, 2],
+                isDefault: true,
+                position: "front",
+              },
+              {
+                src: "https://images.printify.com/mockup/" + id + "/4/111/back.jpg",
+                variantIds: [4],
+                isDefault: false,
+                position: "back",
+              },
+            ],
+          },
+        });
         active--;
       });
-      await page.route("https://images.printify.com/mockup/**",route=>route.fulfill({
-        path:resolve(root,"tests/fixtures/private-shop-ui/black.svg"),contentType:"image/svg+xml",
-      }));
+      await page.route("https://images.printify.com/mockup/**", (route) =>
+        route.fulfill({
+          path: resolve(root, "tests/fixtures/private-shop-ui/black.svg"),
+          contentType: "image/svg+xml",
+        }),
+      );
       await page.goto("http://127.0.0.1:5197/admin/eshop?large-shop");
-      const cards=page.locator("article").filter({has:page.getByRole("heading",{name:/Testovací veľký produkt/})});
-      assert.equal(await cards.count(),101);
-      const first=cards.first();
+      const cards = page
+        .locator("article")
+        .filter({ has: page.getByRole("heading", { name: /Testovací veľký produkt/ }) });
+      assert.equal(await cards.count(), 101);
+      const first = cards.first();
       await first.scrollIntoViewIfNeeded();
       await first.locator("img").waitFor();
-      await first.locator("img").evaluate(img=>img.decode());
-      assert.ok(await first.locator("img").evaluate(img=>img.naturalWidth>0));
-      assert.ok(calls.size<20,"only nearby products load");
-      const last=cards.last();
+      await first.locator("img").evaluate((img) => img.decode());
+      assert.ok(await first.locator("img").evaluate((img) => img.naturalWidth > 0));
+      assert.ok(calls.size < 20, "only nearby products load");
+      const last = cards.last();
       await last.scrollIntoViewIfNeeded();
       await last.locator("img").waitFor();
-      await last.locator("img").evaluate(img=>img.decode());
-      assert.ok(await last.locator("img").evaluate(img=>img.naturalWidth>0));
-      assert.ok(calls.has((101).toString(16).padStart(24,"0")));
-      assert.ok(calls.size<40,"scrolling to last card does not prefetch entire catalog");
-      assert.ok(peak<=4);
-      assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth<=1));
-      await last.getByRole("link",{name:/Zobraziť produkt/}).click();
-      await page.getByRole("group",{name:"Fotografie produktu"}).waitFor();
-      await page.getByLabel("Meno psa",{exact:true}).fill("Neo");
-      assert.equal(await page.getByLabel("Meno psa",{exact:true}).inputValue(),"Neo");
-      console.log("PASS private 101-product viewport lazy photos",width,calls.size,peak);
-    } finally {await page.close();}
+      await last.locator("img").evaluate((img) => img.decode());
+      assert.ok(await last.locator("img").evaluate((img) => img.naturalWidth > 0));
+      assert.ok(calls.has((101).toString(16).padStart(24, "0")));
+      assert.ok(calls.size < 40, "scrolling to last card does not prefetch entire catalog");
+      assert.ok(peak <= 4);
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth <= 1));
+      await last.getByRole("link", { name: /Zobraziť produkt/ }).click();
+      await page.getByRole("group", { name: "Fotografie produktu" }).waitFor();
+      await page.getByLabel("Meno psa", { exact: true }).fill("Neo");
+      assert.equal(await page.getByLabel("Meno psa", { exact: true }).inputValue(), "Neo");
+      console.log("PASS private 101-product viewport lazy photos", width, calls.size, peak);
+    } finally {
+      await page.close();
+    }
   }
   for (const width of [320, 390, 1440]) {
     const page = await browser.newPage({ viewport: { width, height: 900 } });
@@ -1007,6 +1112,11 @@ try {
       assert.equal(await heroProduct.getAttribute("href"), `/obchod/printify-${"b".repeat(24)}`);
       await heroProduct.locator("img").evaluate((image) => image.decode());
       assert.ok(await heroProduct.locator("img").evaluate((image) => image.naturalWidth > 0));
+      const editorial = await hero.locator('div[aria-hidden="true"]').evaluate((node) => ({
+        radius: getComputedStyle(node).borderRadius,
+        border: getComputedStyle(node).borderLeftWidth,
+      }));
+      assert.deepEqual(editorial, { radius: "0px", border: "0px" });
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth <= 1));
       if (width === 390) {
         assert.ok(await hero.evaluate((element) => element.getBoundingClientRect().height <= 460));
