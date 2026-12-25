@@ -23,7 +23,7 @@ export async function POST(request: Request) {
     if (!access) return invalid();
     if (body.action === "check") return reply(access);
     const settings = await readShopCatalogSettingsReadOnly(db);
-    const { products } = await readSupplierShopCatalogue();
+    const { products } = await readSupplierShopCatalogue({ sharedPreview: true });
     // Revocation/expiry during the supplier call must also fail closed.
     if (!(await readShopPreviewAccess(db, body.token))) return invalid();
     return reply({ ...access, products: sharedShopProducts(applyShopCatalog(settings, products)) });

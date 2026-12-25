@@ -77,6 +77,12 @@
   height: 52px;
   object-fit: contain;
 }
+.thumbs button > div {
+  width: 52px;
+  height: 52px;
+  padding: 2px;
+  font-size: 10px;
+}
 .variants {
   padding: 0;
   list-style: none;

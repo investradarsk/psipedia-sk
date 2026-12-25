@@ -7,6 +7,43 @@ import { formatPreviewPrice } from "@/lib/shop-preview-catalog";
 import styles from "./admin-shop-storefront-preview.module.css";
 import real from "./admin-real-shop-preview.module.css";
 import share from "./shop-share-preview.module.css";
+function SharedPhoto({
+  urls,
+  alt,
+  lazy = true,
+  compact = false,
+}: {
+  urls: string[];
+  alt: string;
+  lazy?: boolean;
+  compact?: boolean;
+}) {
+  const [index, setIndex] = useState(0);
+  const url = urls[index];
+  if (!url)
+    return (
+      <div
+        className={real.noPhoto}
+        role={compact ? undefined : "img"}
+        aria-label={compact ? undefined : "Fotografia sa pripravuje"}
+      >
+        {compact ? "Bez fotografie" : "Fotografia sa pripravuje"}
+      </div>
+    );
+  return (
+    <img
+      key={url}
+      className={real.photo}
+      src={url}
+      alt={alt}
+      referrerPolicy="no-referrer"
+      loading={lazy ? "lazy" : undefined}
+      onError={() => setIndex((value) => value + 1)}
+    />
+  );
+}
+const priceLabel = (price: number | null) =>
+  price === null ? "Cenu pripravujeme" : formatPreviewPrice(price);
 const missing = "Odkaz už nie je platný. Požiadajte o nový odkaz.";
 export function ShopSharePreview() {
   const [products, setProducts] = useState<SharedShopProduct[] | null>(null);
@@ -212,12 +249,14 @@ export function ShopSharePreview() {
               <div className={real.categoryGrid} data-expanded={expanded} id="shared-categories">
                 {categories.map((name) => (
                   <button key={name} className={real.categoryCard} onClick={() => choose(name)}>
-                    <img
-                      className={real.photo}
+                    <SharedPhoto
+                      key={name}
+                      urls={products
+                        .filter((p) => p.category === name)
+                        .flatMap((p) => p.images.slice(0, 2))
+                        .slice(0, 3)}
                       alt=""
-                      src={products.find((p) => p.category === name)?.images[0]}
-                      referrerPolicy="no-referrer"
-                      loading="lazy"
+                      compact
                     />
                     <span>
                       <strong>{name}</strong>
@@ -258,11 +297,15 @@ export function ShopSharePreview() {
               </button>
               <article className={share.detail}>
                 <div>
-                  <img
-                    className={real.photo}
-                    src={selected.images[image]}
+                  <SharedPhoto
+                    key={selected.id + ":" + image}
+                    urls={
+                      selected.images.length
+                        ? [selected.images[image], ...selected.images.filter((_, i) => i !== image)]
+                        : []
+                    }
                     alt={selected.title}
-                    referrerPolicy="no-referrer"
+                    lazy={false}
                   />
                   <div className={share.thumbs}>
                     {selected.images.map((url, i) => (
@@ -272,7 +315,7 @@ export function ShopSharePreview() {
                         aria-label={"Fotografia " + (i + 1)}
                         aria-pressed={i === image}
                       >
-                        <img src={url} alt="" referrerPolicy="no-referrer" loading="lazy" />
+                        <SharedPhoto key={url} urls={[url]} alt="" compact />
                       </button>
                     ))}
                   </div>
@@ -280,7 +323,7 @@ export function ShopSharePreview() {
                 <div>
                   <span className={styles.kicker}>{selected.category}</span>
                   <h1>{selected.title}</h1>
-                  <strong className={share.price}>{formatPreviewPrice(selected.priceCents)}</strong>
+                  <strong className={share.price}>{priceLabel(selected.priceCents)}</strong>
                   <p>{selected.description}</p>
                   {selected.variants.length > 0 && (
                     <>
@@ -335,18 +378,12 @@ export function ShopSharePreview() {
                       onClick={() => open(p)}
                       aria-label={"Zobraziť " + p.title}
                     >
-                      <img
-                        className={real.photo}
-                        src={p.images[0]}
-                        alt={p.title}
-                        referrerPolicy="no-referrer"
-                        loading="lazy"
-                      />
+                      <SharedPhoto key={p.id} urls={p.images} alt={p.title} />
                     </button>
                     <div className={share.card}>
                       <small>{p.category}</small>
                       <h3>{p.title}</h3>
-                      <strong>{formatPreviewPrice(p.priceCents)}</strong>
+                      <strong>{priceLabel(p.priceCents)}</strong>
                       <button className={styles.primary} onClick={() => open(p)}>
                         Zobraziť produkt
                       </button>

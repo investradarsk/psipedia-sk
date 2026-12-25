@@ -6,6 +6,8 @@ export function AdminShopSharePreview() {
   const [link, setLink] = useState("");
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [photoProgress, setPhotoProgress] = useState("");
   useEffect(() => {
     fetch("/api/admin/eshop/share-preview", { cache: "no-store" })
       .then(async (r) => {
@@ -53,6 +55,47 @@ export function AdminShopSharePreview() {
       setBusy(false);
     }
   }
+  async function refreshMockups() {
+    setRefreshing(true);
+    setPhotoProgress("Načítavame katalóg…");
+    try {
+      let offset = 0;
+      // Explicit Admin action, no guest or recurring refresh. At most 84 bounded
+      // batches for the provider's 500-product catalogue safety limit.
+      for (let batch = 0; batch < 84; batch++) {
+        const response = await fetch("/api/admin/eshop/share-preview/mockups", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ offset }),
+          cache: "no-store",
+        });
+        const data = (await response.json()) as {
+          processed?: number;
+          total?: number;
+          photos?: number;
+          nextOffset?: number | null;
+          error?: string;
+        };
+        if (
+          !response.ok ||
+          typeof data.processed !== "number" ||
+          typeof data.total !== "number" ||
+          typeof data.photos !== "number"
+        )
+          throw Error(data.error || "Obnova sa nepodarila.");
+        setPhotoProgress(
+          `Skontrolovaných ${data.processed} z ${data.total} produktov Printify. Fotografie: ${data.photos} z ${data.total}.`,
+        );
+        if (data.nextOffset === null) return;
+        if (data.nextOffset !== offset + 6) throw Error("Neplatná dávka obnovy.");
+        offset = data.nextOffset;
+      }
+    } catch (error) {
+      setPhotoProgress(error instanceof Error ? error.message : "Obnova fotografií sa nepodarila.");
+    } finally {
+      setRefreshing(false);
+    }
+  }
   return (
     <section className={styles.admin}>
       <p>
@@ -98,6 +141,16 @@ export function AdminShopSharePreview() {
         </div>
       )}
       <p role="status">{message}</p>
+      <p>
+        Fotografie Printify môžete pripraviť do neverejného odkazu naraz. Obnova prebieha v malých
+        dávkach a už dostupné fotky sa znova nesťahujú. Existujúci odkaz zostáva platný.
+      </p>
+      <div className={styles.actions}>
+        <button disabled={busy || refreshing} onClick={refreshMockups}>
+          {refreshing ? "Pripravujeme fotografie…" : "Doplniť fotografie náhľadu"}
+        </button>
+      </div>
+      <p role="status">{photoProgress}</p>
     </section>
   );
 }

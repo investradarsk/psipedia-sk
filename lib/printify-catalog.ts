@@ -36,7 +36,7 @@ export type PrintifyProduct = {
 export type PrintifyShop = { id: number; title: string; channel: string };
 export type PrintifyCatalogue =
   | { status: "unconfigured" | "unauthorized" | "unavailable" | "choose_shop" | "incomplete"; shops?: PrintifyShop[]; diagnostic?: string }
-  | { status: "connected"; shop: PrintifyShop; products: PrintifyProduct[]; currency: string | null };
+  | { status: "connected"; shop: PrintifyShop; products: PrintifyProduct[]; currency: string | null; refreshError?: boolean };
 export type PrintifyBindings = {
   PRINTIFY_API_TOKEN?: string;
   PRINTIFY_SHOP_ID?: string;
@@ -46,8 +46,17 @@ export type PrintifyBindings = {
 export type PrintifyMockupCache = {
   get(shopId: number, productId: string): Promise<unknown>;
   set(shopId: number, productId: string, images: PrintifyImage[]): Promise<void>;
+  getCatalogue?(shopId: number): Promise<unknown>;
+  setCatalogue?(shopId: number, updates: Record<string, PrintifyImage[]>): Promise<void>;
 };
-type CatalogueOptions = { mockupCache?: PrintifyMockupCache; enrichMockups?: boolean };
+type CatalogueOptions = {
+  mockupCache?: PrintifyMockupCache; enrichMockups?: boolean;
+  refreshRange?: {
+    offset: number; include: (product: PrintifyProduct) => boolean;
+    needsMockups?: (product: PrintifyProduct) => boolean;
+    preferredImage?: (product: PrintifyProduct, image: PrintifyImage) => boolean;
+  };
+};
 
 const obj = (x: unknown): Obj | null =>
   typeof x === "object" && x !== null && !Array.isArray(x) ? x as Obj : null;
@@ -237,14 +246,14 @@ export async function readPrintifyCatalogue(bindings: PrintifyBindings, fetchImp
       if (!result.data.length) return { status: "incomplete", diagnostic: "products: empty nonterminal page" };
     }
     if (!finished || products.size < maxReportedTotal) return { status: "incomplete", diagnostic: "products: incomplete pagination" };
-    if (options.enrichMockups === false) return {status:"connected",shop,products:[...products.values()],currency};
         // Draft list rows often omit their generated mockups entirely. The
         // old first-twelve cutoff made every older draft permanently photoless.
         // Query the supplier selection endpoint for missing covers first; use
         // product details only as a fallback, and enrich one-photo galleries
         // with remaining budget. All requests stay read-only and first-party.
         const signal = AbortSignal.timeout(15_000);
-        let budget = products.size > MAX_EXTRA_REQUESTS ? LARGE_CATALOGUE_EXTRA_REQUESTS : MAX_EXTRA_REQUESTS;
+        let budget = options.refreshRange ? LARGE_CATALOGUE_EXTRA_REQUESTS : products.size > MAX_EXTRA_REQUESTS ? LARGE_CATALOGUE_EXTRA_REQUESTS : MAX_EXTRA_REQUESTS;
+        let refreshError = false;
         function usable(p: PrintifyProduct, images = p.images) {
           const enabled = new Set(p.variants.filter(v => v.enabled).map(v => v.id));
           return images.filter(i => productMockup(i,p.id) &&
@@ -261,20 +270,42 @@ export async function readPrintifyCatalogue(bindings: PrintifyBindings, fetchImp
           }
           if (entries.size) p.images = [...entries.values()];
         }
+        const catalogueUpdates: Record<string, PrintifyImage[]> = {};
+        const all=[...products.values()];
+        // One shop-scoped cache lookup, independent of catalogue size. The current supplier
+        // list defines product identity and enabled variants; cached URLs are only enrichment.
+        try {
+          const snapshot = obj(await options.mockupCache?.getCatalogue?.(shop.id));
+          if (snapshot) for (const p of all) {
+            merge(p, validCachedPrintifyMockups(snapshot[p.id], p.id));
+          }
+        } catch { if(options.refreshRange)refreshError=true; }
+        // Bearer preview merges already observed galleries; it may never trigger extra
+        // mockup-selection/detail reads or write the durable snapshot.
+        if (options.enrichMockups === false) return {status:"connected",shop,products:all,currency};
+        const needsCover = (p: PrintifyProduct) => options.refreshRange?.needsMockups?.(p) ?? usable(p).length===0;
+        async function saveObserved(p: PrintifyProduct) {
+          const images = usable(p);
+          const preferred = options.refreshRange?.preferredImage;
+          if(preferred)images.sort((a,b)=>Number(preferred(p,b))-Number(preferred(p,a)));
+          if (!images.length) return;
+          if (options.mockupCache?.setCatalogue) catalogueUpdates[p.id] = images;
+          else await cacheImages(options.mockupCache,shop!.id,p.id,images);
+        }
         async function selection(p: PrintifyProduct) {
           const ids = new Set(p.variants.map(v => v.id));
           const path = `/shops/${shop!.id}/products/${p.id}/mockup-selection.json`;
           const cached=await cachedImages(options.mockupCache,shop!.id,p.id);
-          if(cached.length){merge(p,cached);if(usable(p).length)return;}
+          if(cached.length){merge(p,cached);if(!needsCover(p)){if(options.refreshRange)await saveObserved(p);return;}}
           try {
             merge(p, normalizeImages(await get(path,signal),ids,true));
-            await cacheImages(options.mockupCache,shop!.id,p.id,usable(p));
-          } catch {/* Verified snapshot remains available. */}
+            await saveObserved(p);
+          } catch(e) {if(options.refreshRange && !(e instanceof CatalogueError && e.diagnostic?.includes("HTTP 404")))refreshError=true;}
         }
         async function detail(p: PrintifyProduct) {
           const path = `/shops/${shop!.id}/products/${p.id}.json`;
           const cached=await cachedImages(options.mockupCache,shop!.id,p.id);
-          if(cached.length){merge(p,cached);if(usable(p).length>=2)return;}
+          if(cached.length){merge(p,cached);if(options.refreshRange?!needsCover(p):usable(p).length>=2){if(options.refreshRange)await saveObserved(p);return;}}
           try {
             const info = normalizePrintifyProduct(await get(path,signal),shop!.id);
             if (info?.id !== p.id) return;
@@ -282,24 +313,29 @@ export async function readPrintifyCatalogue(bindings: PrintifyBindings, fetchImp
             if(!p.blueprintId && info.blueprintId && (!p.printProviderId || p.printProviderId===info.printProviderId)) p.blueprintId=info.blueprintId;
             if(!p.printProviderId && info.printProviderId && (!p.blueprintId || p.blueprintId===info.blueprintId)) p.printProviderId=info.printProviderId;
             merge(p,info.images);
-            await cacheImages(options.mockupCache,shop!.id,p.id,usable(p));
-          } catch {/* Optional enrichment cannot fail the catalogue. */}
+            await saveObserved(p);
+          } catch(e) {if(options.refreshRange && !(e instanceof CatalogueError && e.diagnostic?.includes("HTTP 404")))refreshError=true;}
         }
         async function run(rows: PrintifyProduct[], read: (p: PrintifyProduct) => Promise<void>) {
-          for (let i=0;i<rows.length && budget>0 && !signal.aborted;i+=EXTRA_CONCURRENCY) {
+          for (let i=0;i<rows.length && budget>0 && !signal.aborted && !refreshError;i+=EXTRA_CONCURRENCY) {
             const batch=rows.slice(i,i+Math.min(EXTRA_CONCURRENCY,budget));
             budget-=batch.length;
             await Promise.all(batch.map(read));
           }
         }
-        const all=[...products.values()];
-        const coverless=all.filter(p=>usable(p).length===0);
-        const sparse=all.filter(p=>usable(p).length===1);
+        const target = options.refreshRange
+          ? all.filter(options.refreshRange.include).sort((a,b)=>a.id.localeCompare(b.id)).slice(options.refreshRange.offset,options.refreshRange.offset+6)
+          : all;
+        const coverless=target.filter(needsCover);
+        const sparse=options.refreshRange?[]:target.filter(p=>usable(p).length===1);
         await run(coverless,selection);
-        await run(coverless.filter(p=>usable(p).length===0),detail);
+        await run(coverless.filter(needsCover),detail);
         await run(sparse,detail);
         await run(sparse.filter(p=>usable(p).length<2),selection);
-        return {status:"connected",shop,products:[...products.values()],currency};
+        try {
+          if (Object.keys(catalogueUpdates).length) await options.mockupCache?.setCatalogue?.(shop.id,catalogueUpdates);
+        } catch { if(options.refreshRange)refreshError=true; }
+        return {status:"connected",shop,products:[...products.values()],currency,...(options.refreshRange&&refreshError?{refreshError:true}:{})};
   } catch (e) {
     // Don't return/log response bodies, raw URLs, headers, stack traces or the token.
     if (e instanceof CatalogueError) return { status: e.status, ...(e.diagnostic ? { diagnostic: e.diagnostic } : {}) };
