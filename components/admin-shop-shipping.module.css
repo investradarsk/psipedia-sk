@@ -14,9 +14,11 @@
   overflow-wrap: anywhere;
 }
 .panel h2 {
+  font-family: var(--ps-font-heading, "Psipedia Newsreader", Georgia, "Times New Roman", serif);
   font-size: 20px;
 }
 .panel h3 {
+  font-family: var(--ps-font-heading, "Psipedia Newsreader", Georgia, "Times New Roman", serif);
   font-size: 16px;
 }
 .top {

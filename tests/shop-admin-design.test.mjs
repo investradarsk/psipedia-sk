@@ -125,6 +125,22 @@ test("admin storefront preview mirrors the public Psipedia colours and fonts", (
   assert.match(realPreview, /\.productPage h1\.productPageTitle \{[\s\S]*?Psipedia Newsreader/);
 });
 
+test("admin shop panel headings use the Psipedia heading font", () => {
+  const heading = /font-family: var\(--ps-font-heading, "Psipedia Newsreader"/;
+  for (const [file, css] of adminShopCss()) {
+    for (const [, selector] of css.matchAll(/^\.[\w-]+ h[23] \{/gm)) {
+      assert.match(css, heading, `${file} heading ${selector} lacks Newsreader`);
+    }
+  }
+  const shell = read("app/admin/eshop/eshop-admin.module.css");
+  assert.match(shell, /\.nav h2 \{\n\s+font-family: var\(--ps-font-heading/);
+  assert.match(shell, /\.summary \{\n\s+font-family: var\(--ps-font-heading/);
+  assert.match(
+    read("components/admin-shop-launch-readiness.module.css"),
+    /\.headline \{\n\s+font-family: var\(--ps-font-heading/,
+  );
+});
+
 test("every admin shop panel has a mobile layout in the approved design", () => {
   for (const [file, css] of adminShopCss()) {
     assert.match(css, /@media \(max-width: \d+px\)/, `${file} has no mobile layout`);
@@ -139,7 +155,7 @@ test("every admin shop panel has a mobile layout in the approved design", () => 
   ]) {
     assert.match(
       read(file),
-      /@media \(max-width: 640px\) \{[\s\S]*\.grid \{ grid-template-columns: 1fr;/,
+      /@media \(max-width: 640px\) \{[\s\S]*\.grid \{\s*grid-template-columns: 1fr;/,
       `${file} grid does not collapse on mobile`,
     );
   }
@@ -150,7 +166,7 @@ test("every admin shop panel has a mobile layout in the approved design", () => 
   ]) {
     assert.match(
       read(file),
-      /@media \(max-width: 640px\) \{[\s\S]*\.tableWrap \{ overflow-x: auto;/,
+      /@media \(max-width: 640px\) \{[\s\S]*\.tableWrap \{\s*overflow-x: auto;/,
       `${file} table does not scroll on mobile`,
     );
   }

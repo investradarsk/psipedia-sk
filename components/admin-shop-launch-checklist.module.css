@@ -56,6 +56,7 @@
   min-width: 0;
 }
 .section h3 {
+  font-family: var(--ps-font-heading, "Psipedia Newsreader", Georgia, "Times New Roman", serif);
   margin: 0;
   color: var(--forest, #174d3a);
   font-size: 18px;

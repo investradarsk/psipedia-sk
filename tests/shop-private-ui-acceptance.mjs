@@ -9,6 +9,14 @@ import {
   initialShopShippingSettings,
 } from "../lib/private-shop-shipping.ts";
 const root = resolve(import.meta.dirname, "..");
+async function showShopNav(page) {
+  const menu = page.getByRole("button", { name: "Otvoriť menu", exact: true });
+  if (await menu.isVisible()) await menu.click();
+}
+async function closeShopNav(page) {
+  const menu = page.getByRole("button", { name: "Zavrieť menu", exact: true });
+  if (await menu.isVisible()) await menu.click();
+}
 // Resolve the fixture's palette from the production source without importing
 // the full application stylesheet or any production data into the test.
 const baseTokens = readFileSync(resolve(root, "app/globals.css"), "utf8").match(/:root\s*\{[^}]*\}/)?.[0];
@@ -73,8 +81,10 @@ try {
             path: resolve(evidence, `storefront-${width}.png`),
             fullPage: true,
           });
+        await showShopNav(page);
         await page.getByRole("button", { name: "Nakupovať Hrnčeky" }).click();
         assert.equal(await page.locator("main article").count(), 1);
+        await showShopNav(page);
         await page.getByRole("button", { name: "Úvod", exact: true }).click();
         assert.equal(await page.locator("main article").count(), 2);
         await page.getByRole("button", { name: "Prejsť na kategóriu Hrnčeky" }).click();
@@ -102,7 +112,8 @@ try {
         await page.getByLabel("Vyhľadať produkt").fill("tricko");
         assert.equal(await page.locator("main article").count(), 1);
         await page.getByRole("button", { name: "Zrušiť filtre" }).click();
-        await page.getByRole("button", { name: "Tričká", exact: true }).click();
+        await showShopNav(page);
+        await page.getByRole("button", { name: "Nakupovať Tričká" }).click();
         assert.equal(await page.locator("main article").count(), 1);
         await page.getByRole("button", { name: "Zobraziť produkt Testovacie tričko" }).click();
         const detail = page.getByRole("region", { name: "Detail produktu", exact: true });
@@ -306,7 +317,8 @@ try {
         await page.getByRole("button", { name: "Košík 0", exact: true }).waitFor();
         await page.getByRole("button", { name: "Zrušiť filtre", exact: true }).click();
         assert.equal(await page.locator("main article").count(), 2);
-        await page.getByRole("button", { name: "Hrnčeky", exact: true }).click();
+        await showShopNav(page);
+        await page.getByRole("button", { name: "Nakupovať Hrnčeky" }).click();
         await page.getByRole("button", { name: "Zobraziť produkt Testovací hrnček" }).click();
         assert.match(await detail.innerText(), /Všeobecná fotografia produktu/);
         assert.equal(await detail.getByRole("group", { name: "Fotografie produktu" }).count(), 0);
@@ -353,7 +365,7 @@ try {
         "http://127.0.0.1:5197/tests/fixtures/private-shop-ui/index.html?shipping" +
           (persistent ? "&persistent" : ""),
       );
-      await page.getByRole("button", { name: "Môj účet", exact: true }).click();
+      await page.getByRole("button", { name: "Konto", exact: true }).click();
       const dialog = page.getByRole("dialog");
       await dialog.getByRole("button", { name: "Vytvoriť testovacie konto" }).click();
       await dialog.getByRole("alert").first().waitFor();
@@ -382,7 +394,7 @@ try {
       await dialog.getByRole("button", { name: "Skontrolovať testovacie údaje" }).click();
       await dialog.getByRole("button", { name: "Simulovať dokončenie · bez platby" }).click();
       await dialog.getByRole("button", { name: "Ukončiť ukážku" }).click();
-      await page.getByRole("button", { name: /Môj účet/ }).click();
+      await page.getByRole("button", { name: "Konto" }).click();
       await dialog.getByRole("heading", { name: "História objednávok (1)" }).waitFor();
       assert.match(await dialog.innerText(), /Ukážkový pes/);
       assert.match(await dialog.innerText(), /31,80/);
@@ -405,7 +417,7 @@ try {
       await dialog.getByRole("heading", { name: "História objednávok (1)" }).waitFor();
       await dialog.getByRole("button", { name: "Pokračovať v nakupovaní" }).click();
       await page.reload();
-      await page.getByRole("button", { name: "Môj účet", exact: true }).click();
+      await page.getByRole("button", { name: "Konto", exact: true }).click();
       await dialog.getByRole("heading", { name: "Vytvor si skúšobné konto" }).waitFor();
       if (persistent) {
         assert.equal(records.orders.length, 1);
@@ -713,6 +725,32 @@ try {
         return image.naturalWidth > 0;
       });
       assert.equal(heroImageLoaded, true, "existing Psipedia editorial photograph loads");
+      const art = await collection.locator('div[aria-hidden="true"]').evaluate((node) => {
+        const rect = node.getBoundingClientRect();
+        const hero = node.parentElement.getBoundingClientRect();
+        return {
+          radius: getComputedStyle(node).borderRadius,
+          ratio: rect.width / hero.width,
+          height: hero.height,
+        };
+      });
+      assert.equal(art.radius, "0px", "no oval cutout");
+      if (width <= 680) {
+        assert.ok(art.ratio >= 0.98 && art.height <= 260, JSON.stringify(art));
+        await showShopNav(page);
+        const links = page.getByRole("navigation", { name: "Hlavná navigácia obchodu" });
+        assert.ok(
+          await links.evaluate((nav) => {
+            const box = nav.getBoundingClientRect();
+            return Array.from(nav.querySelectorAll("a,button")).every((link) => {
+              const rect = link.getBoundingClientRect();
+              return rect.left >= box.left && rect.right <= box.right + 1;
+            });
+          }),
+          "all category links fit on mobile, no clipped items",
+        );
+        await closeShopNav(page);
+      }
       for (const [label, expected] of [
         ["Testovacie tričko", "/admin/eshop/produkt/printify/test-shirt"],
         ["Testovací hrnček", "/admin/eshop/produkt/printify/test-mug"],
@@ -747,7 +785,11 @@ try {
       const benefits = page.getByRole("region", { name: "Čo môžete prispôsobiť" });
       if (width <= 680) {
         assert.equal(await categories.isVisible(), false);
-        assert.ok(await page.getByRole("button", { name: "Tričká", exact: true }).isVisible());
+        assert.ok(await page.getByRole("button", { name: "Otvoriť menu" }).isVisible());
+        await showShopNav(page);
+        assert.ok(await page.getByRole("link", { name: "Nakupovať Tričká" }).isVisible());
+        await closeShopNav(page);
+        assert.equal(await page.locator('[aria-label="Kategórie produktov"]').count(), 0);
       } else {
         assert.ok((await categories.boundingBox()).y < (await benefits.boundingBox()).y);
       }
@@ -756,14 +798,16 @@ try {
           (await benefits.boundingBox()).y,
       );
       const nav = page.getByRole("navigation", { name: "Hlavná navigácia obchodu" });
+      await showShopNav(page);
       assert.equal(
         await nav.getByRole("link", { name: "Úvod", exact: true }).getAttribute("aria-current"),
         "page",
       );
+      await closeShopNav(page);
       const cartLink = page.getByRole("link", { name: "Košík 0" });
       assert.equal(
         await cartLink.evaluate((el) => getComputedStyle(el).color),
-        "rgb(255, 255, 255)",
+        "rgb(23, 77, 58)",
       );
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth <= 1));
       if (width !== 320)
@@ -774,10 +818,12 @@ try {
       await page.getByRole("link", { name: /Objaviť kolekciu/ }).click();
       const title = page.getByRole("heading", { name: "Darčeky na mieru", level: 1 });
       await title.waitFor();
+      await showShopNav(page);
       assert.equal(
         await nav.getByRole("link", { name: "Úvod", exact: true }).getAttribute("aria-current"),
         null,
       );
+      await closeShopNav(page);
       assert.ok(
         await title.evaluate((el) => Number.parseFloat(getComputedStyle(el).fontSize) >= 24),
       );
@@ -787,6 +833,7 @@ try {
           path: resolve(evidence, `premium-catalog-${width}.png`),
           fullPage: true,
         });
+      await showShopNav(page);
       await page.getByRole("link", { name: "Nakupovať Hrnčeky" }).click();
 
       await page.getByRole("heading", { name: "Hrnčeky", level: 1 }).waitFor();
@@ -803,6 +850,7 @@ try {
       await page.getByRole("heading", { name: "Testovací hrnček", level: 1 }).waitFor();
       await page.goBack();
       await page.getByRole("heading", { name: "Hrnčeky", level: 1 }).waitFor();
+      await showShopNav(page);
       await page.getByRole("link", { name: "Nakupovať Tričká" }).click();
       await page.getByRole("heading", { name: "Tričká", level: 1 }).waitFor();
       await page.getByRole("link", { name: "Zobraziť produkt Testovacie tričko" }).click();
@@ -821,7 +869,8 @@ try {
           path: resolve(evidence, `shop-route-cart-${width}.png`),
           fullPage: true,
         });
-      await page.getByRole("link", { name: "Môj účet", exact: true }).click();
+      if (width <= 620) await page.getByRole("button", { name: "Konto", exact: true }).click();
+      else await page.getByRole("link", { name: "Môj účet", exact: true }).click();
       await page.getByRole("region", { name: "Môj účet" }).waitFor();
       assert.match(page.url(), /\/ucet$/);
       await page.reload();

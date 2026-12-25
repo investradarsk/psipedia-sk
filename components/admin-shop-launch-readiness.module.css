@@ -3,6 +3,7 @@
   color: var(--forest, #174d3a);
 }
 .headline {
+  font-family: var(--ps-font-heading, "Psipedia Newsreader", Georgia, "Times New Roman", serif);
   font-size: 18px;
   margin: 0 0 6px;
 }

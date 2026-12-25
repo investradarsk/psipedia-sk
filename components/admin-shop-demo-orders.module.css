@@ -120,6 +120,7 @@
   justify-content: space-between;
 }
 .row h3 {
+  font-family: var(--ps-font-heading, "Psipedia Newsreader", Georgia, "Times New Roman", serif);
   margin: 0 0 4px;
   font-size: 1.02rem;
 }

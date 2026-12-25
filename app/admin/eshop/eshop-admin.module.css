@@ -12,6 +12,7 @@
 }
 
 .nav h2 {
+  font-family: var(--ps-font-heading, "Psipedia Newsreader", Georgia, "Times New Roman", serif);
   margin: 0 0 4px;
   font-size: 20px;
 }
@@ -81,6 +82,7 @@
 }
 
 .summary {
+  font-family: var(--ps-font-heading, "Psipedia Newsreader", Georgia, "Times New Roman", serif);
   padding: 16px 20px;
   font-size: 17px;
   min-height: 44px;

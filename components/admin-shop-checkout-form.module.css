@@ -11,6 +11,7 @@
   line-height: 1.28;
 }
 .checkout h3 {
+  font-family: var(--ps-font-heading, "Psipedia Newsreader", Georgia, "Times New Roman", serif);
   font-size: 22px;
 }
 .review h4 {
