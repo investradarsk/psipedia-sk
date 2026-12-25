@@ -19,11 +19,11 @@
 }
 .actions button,
 .back {
-  border: 1px solid #497559;
+  border: 1px solid var(--forest, #174d3a);
   border-radius: 8px;
   padding: 10px 14px;
-  background: #fff;
-  color: #214c38;
+  background: var(--paper, #fffdf9);
+  color: var(--forest, #174d3a);
   font: inherit;
 }
 .card {
@@ -64,13 +64,13 @@
   gap: 6px;
 }
 .thumbs button {
-  border: 1px solid #ccc;
+  border: 1px solid var(--line, #dfe3d9);
   padding: 3px;
-  border-radius: 4px;
-  background: white;
+  border-radius: 8px;
+  background: var(--paper, #fffdf9);
 }
 .thumbs button[aria-pressed="true"] {
-  border: 2px solid #385b46;
+  border: 2px solid var(--forest, #174d3a);
 }
 .thumbs img {
   width: 52px;
@@ -85,8 +85,8 @@
   gap: 8px;
 }
 .variants li {
-  border: 1px solid #ccc;
-  border-radius: 6px;
+  border: 1px solid var(--line, #dfe3d9);
+  border-radius: 8px;
   padding: 6px 9px;
 }
 .footer {
