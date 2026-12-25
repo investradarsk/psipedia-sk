@@ -25,7 +25,7 @@ test("complete source inventory includes every public or shared component file e
     "Source inventory is stale: update the file list, not the count alone");
   assert.equal(new Set(paths).size,paths.length);
   assert.equal(inventory.version,1);
-  assert.equal(paths.length,228);
+  assert.equal(paths.length,229);
 });
 
 test("real visual previews and server examples are accounted for without mislabeling helper files", () => {
@@ -49,6 +49,7 @@ test("real visual previews and server examples are accounted for without mislabe
   assert.equal(byPath.get("components/directory-profile-detail.tsx").coverage,"page-composite");
   assert.equal(byPath.get("components/profile-articles-banner.tsx").coverage,"page-composite");
   assert.equal(byPath.get("components/service-review-catalog.tsx").coverage,"page-composite");
+  assert.equal(byPath.get("components/shop-share-preview.tsx").coverage,"page-composite");
   assert.equal(byPath.get("components/article-feedback.tsx").coverage,"needs-preview");
   assert.equal(byPath.get("components/partner-workspace-navigation.tsx").coverage,"needs-preview");
   for (const path of ["dog-calculators", "dog-health-calendar", "event-subscription", "puppy-equipment-checklist"]) {

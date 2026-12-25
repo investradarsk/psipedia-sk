@@ -464,6 +464,7 @@ export function SiteHeader({
     );
   }
 
+  if (pathname === "/autorizacia/eshop") return null;
   return (
     <>
       <nav aria-label="Rýchla navigácia">

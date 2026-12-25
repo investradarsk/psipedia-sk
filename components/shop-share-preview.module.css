@@ -1,0 +1,117 @@
+.state {
+  padding: 48px 0;
+  min-height: 45vh;
+}
+.admin {
+  padding: 14px;
+  display: grid;
+  gap: 12px;
+}
+.actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.actions input {
+  min-width: 0;
+  flex: 1 1 240px;
+  padding: 10px;
+}
+.actions button,
+.back {
+  border: 1px solid var(--forest, #174d3a);
+  border-radius: 8px;
+  padding: 10px 14px;
+  background: var(--paper, #fffdf9);
+  color: var(--forest, #174d3a);
+  font: inherit;
+}
+.card {
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+  flex: 1;
+}
+.card h3 {
+  font-size: clamp(14px, 2vw, 18px);
+  overflow-wrap: anywhere;
+}
+.card button {
+  margin-top: auto;
+}
+.detail {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 24px;
+  padding: 24px 0;
+}
+.detail h1,
+.detail h2 {
+  overflow-wrap: anywhere;
+  margin: 12px 0 !important;
+}
+.detail p {
+  margin: 12px 0 !important;
+  white-space: pre-line;
+}
+.price {
+  font-size: 24px;
+}
+.thumbs {
+  display: flex;
+  flex-wrap: wrap;
+  margin-top: 12px;
+  gap: 6px;
+}
+.thumbs button {
+  border: 1px solid var(--line, #dfe3d9);
+  padding: 3px;
+  border-radius: 8px;
+  background: var(--paper, #fffdf9);
+}
+.thumbs button[aria-pressed="true"] {
+  border: 2px solid var(--forest, #174d3a);
+}
+.thumbs img {
+  width: 52px;
+  height: 52px;
+  object-fit: contain;
+}
+.variants {
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.variants li {
+  border: 1px solid var(--line, #dfe3d9);
+  border-radius: 8px;
+  padding: 6px 9px;
+}
+.footer {
+  padding: 32px 0;
+  text-align: center;
+}
+@media (max-width: 700px) {
+  .detail {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+}
+
+/* The dedicated shop masthead replaces the portal chrome on this route only. */
+:global(body:has([data-shop-share-preview]) > .site-footer) {
+  display: none;
+}
+.brand {
+  border: 0;
+  background: transparent;
+  padding: 0;
+  justify-self: start;
+}
+@media (max-width: 1199px) {
+  .brand {
+    justify-self: center;
+  }
+}

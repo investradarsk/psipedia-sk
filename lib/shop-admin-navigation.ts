@@ -18,6 +18,11 @@ export const SHOP_ADMIN_PANEL_GROUPS: ShopAdminPanelGroup[] = [
     title: "Prehľad",
     panels: [
       {
+        id: "eshop-zdielanie",
+        label: "Zdieľať náhľad",
+        description: "Neverejný odkaz na náhľad kolekcie bez možnosti objednávky.",
+      },
+      {
         id: "eshop-pripravenost",
         label: "Pripravenosť spustenia",
         description: "Kontrolný zoznam a blokátory pred spustením predaja.",
