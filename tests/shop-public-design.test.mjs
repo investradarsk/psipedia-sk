@@ -488,9 +488,22 @@ test("catalog categories use the approved design on desktop and mobile", () => {
 
 test("overall design audit: only Psipedia palette, radii scale and heading font", () => {
   const allowed = new Set([
-    "#174d3a", "#102f26", "#17352b", "#52665d", "#dce8d8", "#edf3e9",
-    "#f7f2e9", "#fffdf9", "#dfe3d9", "#b44939", "#e8b64c", "#badde0",
-    "#b91c1c", "#fdecec", "#8a5a00", "#fff6e0",
+    "#174d3a",
+    "#102f26",
+    "#17352b",
+    "#52665d",
+    "#dce8d8",
+    "#edf3e9",
+    "#f7f2e9",
+    "#fffdf9",
+    "#dfe3d9",
+    "#b44939",
+    "#e8b64c",
+    "#badde0",
+    "#b91c1c",
+    "#fdecec",
+    "#8a5a00",
+    "#fff6e0",
   ]);
   const radii = new Set(["8px", "12px", "16px", "24px", "999px"]);
   for (const path of shopCss) {
@@ -510,4 +523,30 @@ test("overall design audit: only Psipedia palette, radii scale and heading font"
       );
     }
   }
+});
+
+test("product detail desktop and recently viewed use the approved design", () => {
+  const shopCss = read("app/obchod/obchod.module.css");
+  assert.match(shopCss, /\.detailTitle \{[^}]*Psipedia Newsreader/);
+  assert.match(shopCss, /\.sectionTitle \{[^}]*Psipedia Newsreader/);
+  assert.match(
+    shopCss,
+    /@media \(min-width: 821px\) \{[\s\S]*\.detailSummary \{\s*position: sticky;[^}]*border-radius: 24px;/,
+  );
+  assert.match(
+    shopCss,
+    /@media \(min-width: 821px\) \{[\s\S]*\.gallery img:first-child \{\s*border-radius: 24px;/,
+  );
+  const recentCss = read("components/public-shop-recently-viewed.module.css");
+  assert.match(recentCss, /\.header h2 \{[^}]*Psipedia Newsreader/);
+  assert.match(
+    recentCss,
+    /\.category \{[^}]*border-radius: 999px;[^}]*background: var\(--sage-light\);[^}]*color: var\(--forest\)/,
+  );
+  assert.match(
+    recentCss,
+    /@media \(min-width: 821px\) \{[\s\S]*\.section \{\s*padding: 24px;\s*border-radius: 24px;/,
+  );
+  const recent = read("components/public-shop-recently-viewed.tsx");
+  assert.match(recent, /styles\.category\}>\{product\.category\}/);
 });

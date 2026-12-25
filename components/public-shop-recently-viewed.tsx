@@ -103,6 +103,7 @@ export function PublicShopRecentlyViewed({
                   className={styles.image}
                 />
               ) : null}
+              <span className={styles.category}>{product.category}</span>
               <span className={styles.title}>{product.title}</span>
               <span className={styles.price}>{formatPreviewPrice(product.priceCents)}</span>
             </Link>
