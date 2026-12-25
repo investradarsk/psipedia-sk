@@ -440,3 +440,24 @@ test("cart and checkout forms and summary use the approved mobile design", () =>
   );
   assert.match(cartCss, /\.priceOverview \{\s*background: var\(--sage-light\)/);
 });
+
+test("account and info pages use the approved design on desktop too", () => {
+  const accountCss = read("components/public-shop-account.module.css");
+  assert.match(accountCss, /\.account h2 \{[^}]*Psipedia Newsreader/);
+  assert.match(
+    accountCss,
+    /\.field input,[\s\S]*?border-radius: 12px;[\s\S]*?background: var\(--cream\)/,
+  );
+  assert.match(accountCss, /\.account button \{[^}]*border-radius: 999px/);
+  assert.match(
+    accountCss,
+    /\.favorites \{[^}]*grid-template-columns: repeat\(auto-fill, minmax\(15rem, 1fr\)\)/,
+  );
+  assert.match(
+    accountCss,
+    /\.favorites li \{[^}]*border-radius: 16px;[^}]*background: var\(--paper\)/,
+  );
+  const shopCss = read("app/obchod/obchod.module.css");
+  assert.match(shopCss, /\.pageTitle \{[^}]*Psipedia Newsreader/);
+  assert.match(shopCss, /\.infoCard h2 \{[^}]*Psipedia Newsreader/);
+});
