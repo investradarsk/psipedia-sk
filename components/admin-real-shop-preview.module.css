@@ -1497,7 +1497,7 @@
 .shopHeadInner > .shopActions > button {
   display: inline-flex; align-items: center; justify-content: center;
   gap: 7px; color: var(--forest); min-height: 44px;
-  border: 0; background: transparent; padding: 8px; border-radius: 7px; font-size: .85rem;
+  border: 0; background: transparent; padding: 8px; border-radius: 8px; font-size: .85rem;
 }
 .shopHeadInner > .shopActions > a:hover,
 .shopHeadInner > .shopActions > button:hover { background: var(--sage-light); }
@@ -1505,8 +1505,8 @@
 .shopMenuTrigger { display: none; }
 .shopNavigation {
   background: var(--ps-premium-gradient, var(--forest));
-  border-top: 1px solid #ffffff12;
-  border-bottom: 1px solid #071e1647;
+  border-top: 1px solid rgba(255, 255, 255, .07);
+  border-bottom: 1px solid rgba(7, 30, 22, .28);
 }
 .shopNavigationInner {
   max-width: 1440px;
@@ -1520,13 +1520,13 @@
 .shopNavigationInner > a,
 .shopNavigationInner > button {
   min-height: 46px; display: inline-flex; align-items: center; justify-content: center;
-  position: relative; border: 0; border-radius: 0; padding: 0 9px;
+  position: relative; border: 0; padding: 0 9px;
   background: transparent; color: #fff; font-size: .76rem; font-weight: 780;
   letter-spacing: .035em; text-transform: uppercase; text-decoration: none;
 }
 .shopNavigationInner > :is(a,button):hover,
 .shopNavigationInner > :is(a,button)[aria-current="page"] {
-  background: #ffffff13; color: #fff;
+  background: rgba(255, 255, 255, .075); color: #fff;
 }
 .shopNavigationInner > :is(a,button)[aria-current="page"]::after {
   content: ""; position: absolute; inset: auto 8px 0;
@@ -1542,7 +1542,7 @@
   .shopMenuTrigger {
     display: inline-flex; align-items: center; justify-content: center;
     border: 0; background: transparent; color: var(--forest);
-    width: 44px; height: 44px; border-radius: 7px; padding: 0;
+    width: 44px; height: 44px; border-radius: 8px; padding: 0;
   }
   .shopHeadInner > .shopActions { gap: 0; width: auto; }
   .shopHeadInner > .shopActions > :not(.shopCartLink) { display: none; }
