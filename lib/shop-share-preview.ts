@@ -9,6 +9,8 @@ export type SharedShopProduct = {
   priceCents: number | null;
   images: string[];
   variants: string[];
+  variantImageIndexes: number[][];
+  sizeGuide: string;
   photoPersonalization: boolean;
 };
 export function sharedShopProducts(products: ShopPreviewProduct[]): SharedShopProduct[] {
@@ -46,13 +48,60 @@ export function sharedShopProducts(products: ShopPreviewProduct[]): SharedShopPr
         return null;
       }
     }
-    const images = [
-      ...new Set(
-        [p.image, ...(p.gallery ?? []).map((g) => g.url)]
-          .map(photo)
-          .filter((url): url is string => !!url),
-      ),
-    ].slice(0, 12);
+    const variants = [
+      ...new Set(p.variants.filter((v) => v.available === true).map((v) => v.label.slice(0, 100))),
+    ].slice(0, 100);
+    // Normalize each URL just once and associate verified galleries to customer-facing label
+    // positions. Never copy supplier variant IDs into the response.
+    const labelIndex = new Map(variants.map((label, index) => [label, index]));
+    const variantIndexById = new Map<string, number>();
+    for (const v of p.variants) {
+      const idx = labelIndex.get(v.label.slice(0, 100));
+      if (v.available === true && v.id && idx !== undefined) variantIndexById.set(v.id, idx);
+    }
+    const photoVariants = new Map<string, Set<number>>();
+    const cover = photo(p.image);
+    if (cover) photoVariants.set(cover, new Set());
+    for (const g of p.gallery ?? []) {
+      const url = photo(g.url);
+      if (!url) continue;
+      const indexes = photoVariants.get(url) ?? new Set<number>();
+      for (const id of g.variantIds) {
+        const idx = variantIndexById.get(id);
+        if (idx !== undefined) indexes.add(idx);
+      }
+      photoVariants.set(url, indexes);
+    }
+    // Preserve the genuine cover, then prioritize new variant coverage over repeated camera
+    // angles. The same 12-image cap keeps the large catalogue and guest payload bounded.
+    const candidates = [...photoVariants.keys()];
+    const images: string[] = [];
+    const covered = new Set<number>();
+    function addImage(url: string) {
+      images.push(url);
+      for (const idx of photoVariants.get(url) ?? []) covered.add(idx);
+    }
+    if (candidates.length) addImage(candidates.shift()!);
+    while (candidates.length && images.length < 12) {
+      let best = 0,
+        bestCoverage = -1;
+      for (let i = 0; i < candidates.length; i++) {
+        let coverage = 0;
+        for (const idx of photoVariants.get(candidates[i]) ?? []) {
+          if (!covered.has(idx)) coverage++;
+        }
+        if (coverage > bestCoverage) {
+          best = i;
+          bestCoverage = coverage;
+        }
+      }
+      addImage(candidates.splice(best, 1)[0]);
+    }
+    const variantImageIndexes = variants.map(() => [] as number[]);
+    images.forEach((url, imageIndex) => {
+      for (const variantIndex of photoVariants.get(url) ?? [])
+        variantImageIndexes[variantIndex].push(imageIndex);
+    });
     return [
       {
         id: String(index),
@@ -67,11 +116,12 @@ export function sharedShopProducts(products: ShopPreviewProduct[]): SharedShopPr
             ? price
             : null,
         images,
-        variants: [
-          ...new Set(
-            p.variants.filter((v) => v.available === true).map((v) => v.label.slice(0, 100)),
-          ),
-        ].slice(0, 100),
+        variants,
+        variantImageIndexes,
+        sizeGuide: (p.sizeGuide ?? "")
+          .replace(/<[^>]*>/g, " ")
+          .trim()
+          .slice(0, 2000),
         photoPersonalization: p.photoPersonalization === true,
       },
     ];

@@ -52,7 +52,15 @@ function drawPhotoMotif(
   if (names) ctx.fillText(names, 240, 476);
 }
 
-export function ShopCustomerPhotoProof({ dog, owner }: { dog: string; owner: string }) {
+export function ShopCustomerPhotoProof({
+  dog,
+  owner,
+  demoPreview,
+}: {
+  dog: string;
+  owner: string;
+  demoPreview?: (preview: string | null) => void;
+}) {
   const [bitmap, setBitmap] = useState<ImageBitmap | null>(null);
   const [crop, setCrop] = useState(initialCrop);
   const [shape, setShape] = useState<CustomerPhotoShape>("round");
@@ -80,6 +88,7 @@ export function ShopCustomerPhotoProof({ dog, owner }: { dog: string; owner: str
   function remove() {
     request.current += 1;
     setBitmap(null);
+    demoPreview?.(null);
     setCrop(initialCrop);
     setError("");
     setLoading(false);
@@ -126,6 +135,7 @@ export function ShopCustomerPhotoProof({ dog, owner }: { dog: string; owner: str
     let active = true;
     try {
       drawPhotoMotif(canvas.current, bitmap, crop, shape, ink, names, 388);
+      demoPreview?.(canvas.current.toDataURL("image/png"));
     } catch {
       queueMicrotask(() => {
         if (active) setError("Náhľad sa nepodarilo vykresliť.");
@@ -134,7 +144,7 @@ export function ShopCustomerPhotoProof({ dog, owner }: { dog: string; owner: str
     return () => {
       active = false;
     };
-  }, [bitmap, crop, shape, ink, names]);
+  }, [bitmap, crop, shape, ink, names, demoPreview]);
 
   async function exportPng() {
     if (!bitmap || !quality?.canExport || exporting) return;
@@ -257,28 +267,34 @@ export function ShopCustomerPhotoProof({ dog, owner }: { dog: string; owner: str
                 </p>
               ) : (
                 <p>
-                  Výrez má menej než 600 px. Oddiaľte fotografiu alebo vyberte väčší originál, aby
-                  ste mohli stiahnuť pracovný motív.
+                  {demoPreview
+                    ? "Výrez má menej než 600 px. Pre kvalitnejší pracovný náhľad vyberte väčší originál alebo oddiaľte fotografiu."
+                    : "Výrez má menej než 600 px. Oddiaľte fotografiu alebo vyberte väčší originál, aby ste mohli stiahnuť pracovný motív."}
                 </p>
               )}
-              <button
-                type="button"
-                disabled={!quality.canExport || exporting}
-                onClick={() => void exportPng()}
-              >
-                {exporting ? "Pripravujem PNG…" : "Stiahnuť pracovný PNG"}
-              </button>
-              <small>
-                Transparentné pozadie, bez zväčšovania pôvodnej fotografie. Nie je to schválený
-                výrobný súbor.
-              </small>
+              {!demoPreview && (
+                <button
+                  type="button"
+                  disabled={!quality.canExport || exporting}
+                  onClick={() => void exportPng()}
+                >
+                  {exporting ? "Pripravujem PNG…" : "Stiahnuť pracovný PNG"}
+                </button>
+              )}
+              {!demoPreview && (
+                <small>
+                  Transparentné pozadie, bez zväčšovania pôvodnej fotografie. Nie je to schválený
+                  výrobný súbor.
+                </small>
+              )}
             </div>
           )}
         </>
       )}
       <p>
-        Fotografia zostáva iba v tomto prehliadači a po opustení detailu sa odstráni. Stiahnutý PNG
-        je pracovný motív, nie maketa dodávateľa. Nič sa neodosiela na výrobu.
+        {demoPreview
+          ? "Fotografia a výrez zostávajú v pamäti tohto náhľadu. Nikam sa neposielajú a obnovením stránky sa odstránia. Ide o simuláciu, nie výrobný súbor."
+          : "Fotografia zostáva iba v tomto prehliadači a po opustení detailu sa odstráni. Stiahnutý PNG je pracovný motív, nie maketa dodávateľa. Nič sa neodosiela na výrobu."}
       </p>
     </section>
   );
