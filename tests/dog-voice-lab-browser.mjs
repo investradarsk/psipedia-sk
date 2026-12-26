@@ -186,6 +186,28 @@ try {
         .data.some((v, i) => i % 4 === 3 && v > 0)
     );
   });
+  if (!noWebGL && !playbackAudio && !windowTest) {
+    await page.getByRole("button", { name: "Celá obrazovka", exact: true }).click();
+    await page.getByRole("button", { name: "Zavrieť celú obrazovku" }).waitFor();
+    await page.screenshot({ path: out + "/fullscreen.png" });
+    await page.getByRole("button", { name: "Zavrieť celú obrazovku" }).click();
+    await page.getByRole("button", { name: "Celá obrazovka", exact: true }).waitFor();
+    const before = await rows.count();
+    await mark.click({ position: { x: bounds.width * 0.55, y: bounds.height * 0.52 } });
+    await page
+      .getByText("Aktualizujem sledovanie papule…", { exact: true })
+      .waitFor({ timeout: 3000 })
+      .catch(() => {});
+    await page.waitForFunction(
+      () =>
+        !Array.from(document.querySelectorAll("button")).find(
+          (e) => e.textContent === "Spustiť analýzu",
+        )?.disabled,
+      {},
+      { timeout: 180000 },
+    );
+    assert.equal(await rows.count(), before, "manual correction preserves sound event results");
+  }
   await page.screenshot({ path: out + "/desktop.png", fullPage: true });
   for (const width of [320, 390]) {
     await page.setViewportSize({ width, height: 844 });
@@ -243,10 +265,31 @@ try {
   assert.match(download.suggestedFilename(), /\.(webm|mp4)$/);
   await download.saveAs(out + "/" + download.suggestedFilename());
   if (windowTest) {
-    const probe = spawnSync("ffprobe", ["-v", "error", "-select_streams", "v", "-show_entries", "packet=pts_time", "-of", "csv=p=0", out + "/" + download.suggestedFilename()], { encoding: "utf8" });
+    const probe = spawnSync(
+      "ffprobe",
+      [
+        "-v",
+        "error",
+        "-select_streams",
+        "v",
+        "-show_entries",
+        "packet=pts_time",
+        "-of",
+        "csv=p=0",
+        out + "/" + download.suggestedFilename(),
+      ],
+      { encoding: "utf8" },
+    );
     assert.equal(probe.status, 0, probe.stderr);
-    const timestamps = probe.stdout.trim().split("\n").map((line) => parseFloat(line)).filter(Number.isFinite);
-    assert.ok(timestamps.length > 0 && Math.max(...timestamps) <= saved.duration + 0.5, "Export stays within the selected clip window");
+    const timestamps = probe.stdout
+      .trim()
+      .split("\n")
+      .map((line) => parseFloat(line))
+      .filter(Number.isFinite);
+    assert.ok(
+      timestamps.length > 0 && Math.max(...timestamps) <= saved.duration + 0.5,
+      "Export stays within the selected clip window",
+    );
   }
   assert.deepEqual(failures, []);
   assert.deepEqual(external, []);

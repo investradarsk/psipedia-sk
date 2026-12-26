@@ -48,7 +48,7 @@ export default async function DogVoiceLabPage() {
             : "Databáza dobrovoľných príspevkov zatiaľ nie je dostupná."}{" "}
           Hodnotenia nie sú odborne overené.
         </p>
-        <AdminDogVoiceLab breeds={options} />
+        <AdminDogVoiceLab breeds={options} includeBody />
       </div>
     </AdminShell>
   );

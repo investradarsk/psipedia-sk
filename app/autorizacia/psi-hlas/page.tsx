@@ -26,7 +26,10 @@ export default async function DogVoiceBetaPage() {
         Pri niektorých videách môže spracovanie zvuku trvať dĺžku vybraného úseku. Počas analýzy
         nechajte stránku otvorenú.
       </p>
-      <AdminDogVoiceLab publicBeta breeds={options} />
+      <p className={styles.publicIntro}>
+        <a href="#body-lab-title">Prejsť na analýzu reči tela (fotka alebo video) ↓</a>
+      </p>
+      <AdminDogVoiceLab publicBeta breeds={options} includeBody />
     </main>
   );
 }

@@ -367,3 +367,25 @@ test("large source files stream and long videos use a bounded chosen window", ()
     /clip.currentTime >= start \+ duration/,
   );
 });
+
+test("body language combines observed signals conservatively", async () => {
+  const { interpretBody } = await import("../lib/dog-voice-body.ts");
+  assert.equal(interpretBody([]).title, "Nedostatok podkladov");
+  assert.equal(interpretBody(["bow"]).title, "Postoj pripomína hraciu úklonu");
+  assert.equal(interpretBody(["bow", "loose"]).title, "Možná výzva na hru");
+  assert.equal(interpretBody(["bow", "loose", "avoid"]).title, "Zmiešané signály");
+  assert.equal(interpretBody(["earsBack"]).title, "Signály vyžadujú kontext");
+});
+
+test("body scene distinguishes automatic geometry from inferred interaction", async () => {
+  const { summarizeBodyScene } = await import("../lib/dog-voice-body.ts");
+  const dog = { box: { x: 0.1, y: 0.2, w: 0.3, h: 0.4 } };
+  assert.match(summarizeBodyScene([], "play").title, /nepodarilo/);
+  assert.match(summarizeBodyScene([{ dogs: [dog] }], "unknown").title, /neurčený/);
+  assert.match(summarizeBodyScene([{ dogs: [dog, dog] }], "play").title, /Možná interakcia/);
+  assert.match(summarizeBodyScene([{ dogs: [dog, dog] }], "unknown").detail, /nemožno rozlíšiť/);
+  const component = readFileSync("components/admin-dog-voice-lab.tsx", "utf8");
+  assert.match(component, /run\(false, corrected, true\)/);
+  assert.match(component, /if \(!visualOnly\)/);
+  assert.match(component, /sharedFile=\{file\}/);
+});
