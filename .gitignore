@@ -63,3 +63,6 @@ next-env.d.ts
 
 # Read-only Knip audit reports
 /reports/knip/
+
+# MediaPipe runtime, generated from the locked packages before build/dev.
+/public/models/dog-lab/runtime/

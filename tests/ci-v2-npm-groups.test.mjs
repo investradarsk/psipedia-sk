@@ -147,7 +147,7 @@ test("legacy scripts retain static test and command parity", () => {
       [...new Set(expand(scripts, name))].sort(),
       [...new Set([
         ...expand(baseline, name).filter((entry) => !retiredProfileSyncEntries.has(entry)),
-        ...(name === "test" ? [...addedPersonalToolEntries, ...addedPrintifyEntries] : []),
+        ...(name === "test" ? [...addedPersonalToolEntries, ...addedPrintifyEntries, "node --experimental-strip-types --test|tests/dog-voice-lab.test.mjs"] : []),
         ...(["test", "test:article-ux"].includes(name) ? addedArticleAdoptionCardEntries : []),
         ...(["test", "test:config"].includes(name)
           ? ["node --experimental-strip-types --test|tests/admin-profile-editor-href.test.mjs"]

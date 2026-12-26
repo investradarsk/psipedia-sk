@@ -430,6 +430,20 @@ const worker = {
         "Permissions-Policy": "geolocation=(), camera=(), microphone=()",
       });
     }
+    if (
+      url.pathname === "/admin/nastroje/psi-hlas" ||
+      url.pathname === "/admin/nastroje/psi-hlas/" ||
+      url.pathname === "/autorizacia/psi-hlas" ||
+      url.pathname === "/autorizacia/psi-hlas/"
+    ) {
+      // The experiment processes recordings locally; only optional first-party feedback may be sent.
+      response = responseWithHeaders(response, {
+        "Content-Security-Policy": "default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self'; font-src 'self' data:; worker-src 'self' blob:; object-src 'none'; frame-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'none'",
+        "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
+        "Referrer-Policy": "no-referrer",
+        "X-Robots-Tag": "noindex, nofollow, noarchive",
+      });
+    }
     if (isWorkersDevPreview) {
       // Do not cache preview HTML or let it create duplicate indexable hosts.
       return responseWithHeaders(response, {
