@@ -517,7 +517,7 @@ test("context sufficiency, two-output evidence, alternative and breed cautions",
   assert.match(breedCautions("špic").join(" "), /stočený/);
   assert.match(breedCautions("kokeršpaniel").join(" "), /Klopené uši/);
   const unknown = interpretVocalEvent(events[0], "unknown", { events });
-  assert.match(unknown.caption, /nedá určiť/);
+  assert.match(unknown.caption, /Štekot: možná/);
   assert.equal(unknown.confidence, "nízka");
 });
 
@@ -546,4 +546,20 @@ test("body output is per-dog ready with confidence, alternative and morphology c
   assert.doesNotMatch(component, /disabled=\{[^}]*!contextComplete/);
   assert.match(body, /signalsByDog/);
   assert.match(body, /nepovinné/);
+});
+
+test("unknown context still provides a class-specific low-confidence interpretation", () => {
+  for (const [vocal, expected] of [
+    ["bark", /Štekot/],
+    ["growl", /Vrčanie/],
+    ["whimper", /Kňučanie/],
+    ["howl", /Vytie/],
+    ["dog", /Psí zvuk/],
+    ["yip", /Krátke/],
+  ]) {
+    const result = interpretVocalEvent({ start: 0, end: 1, vocal, score: 0.7 }, "unknown");
+    assert.match(result.caption, expected);
+    assert.equal(result.confidence, "nízka");
+    assert.match(result.alternative, /Doplňte/);
+  }
 });
