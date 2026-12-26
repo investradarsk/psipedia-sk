@@ -19,6 +19,7 @@ export type PublicShopProduct = {
   gallery: string[];
   variants: string[];
   sizeGuide?: string;
+  breedNames?: string[];
 };
 
 export function publicShopSlug(product: Pick<ShopPreviewProduct, "supplier" | "id">): string {
@@ -72,6 +73,7 @@ export function toPublicShopProducts(products: readonly ShopPreviewProduct[]): P
       image,
       gallery: gallery.length ? gallery : [image],
       variants,
+      ...(product.breedNames?.length ? { breedNames: [...new Set(product.breedNames)] } : {}),
       ...(product.sizeGuide ? { sizeGuide: product.sizeGuide } : {}),
     });
   }

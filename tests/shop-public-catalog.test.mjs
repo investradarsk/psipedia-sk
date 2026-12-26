@@ -81,7 +81,9 @@ test("public routes 404 while gated and contain no checkout or payment", () => {
 
 test("public catalogue and detail respect admin settings and fail closed without writes", () => {
   const server = readFileSync(new URL("../lib/shop-public-server.ts", import.meta.url), "utf8");
-  assert.equal((server.match(/applyShopCatalog\(settings, products\)/g) || []).length, 2);
+  assert.match(server, /applyShopCatalog\(settings, products, atlas\?\.options\)/);
+  assert.match(server, /readCanonicalBreedOptions\(shopCatalogDatabase\(\)\)/);
+  assert.match(server, /findPublicShopProduct\(applyShopCatalog\(settings, products\), slug\)/);
   assert.equal((server.match(/readShopCatalogSettingsReadOnly\(\)/g) || []).length, 2);
   const store = readFileSync(new URL("../lib/shop-catalog-store.ts", import.meta.url), "utf8");
   const publicRead = store
@@ -100,4 +102,12 @@ test("public categories have a direct URL and use the same gated catalogue", () 
   assert.match(page, /readPublicShopCatalog\(\)/);
   assert.match(page, /notFound\(\)/);
   assert.match(page, /publicShopCategoryMetadata/);
+});
+
+test("Only assigned breed names reach the catalogue, never internal atlas IDs", () => {
+  const [p] = toPublicShopProducts([
+    product({ breedIds: [7, 9], breedNames: ["Jazvečík", "Labradorský retriever", "Jazvečík"] }),
+  ]);
+  assert.deepEqual(p.breedNames, ["Jazvečík", "Labradorský retriever"]);
+  assert.ok(!("breedIds" in p));
 });

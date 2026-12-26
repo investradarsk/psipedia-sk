@@ -123,7 +123,15 @@ function ShippingEditorFixture() {
   return <AdminShopShippingSettings settings={shipping} onChange={setShipping} />;
 }
 const publicProducts = toPublicShopProducts([
-  { ...base, id: "a".repeat(24) },
+  { ...base, id: "a".repeat(24), breedNames: ["Labradorský retriever", "Nemecký ovčiak"] },
+  ...(new URLSearchParams(location.search).has("many")
+    ? Array.from({ length: 300 }, (_, i) => ({
+        ...base,
+        id: (i + 1).toString(16).padStart(24, "0"),
+        title: "Vychádzka " + (i + 1),
+        breedNames: ["Nemecký ovčiak"],
+      }))
+    : []),
   { ...mug, id: "b".repeat(24) },
 ]);
 function PublicShopFixture() {
