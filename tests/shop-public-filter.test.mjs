@@ -3,6 +3,9 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
   filterPublicShopProducts,
+  readCatalogView,
+  writeCatalogView,
+  defaultCatalogView,
   highlightShopSearchText,
   isPublicShopPriceRange,
   isPublicShopSort,
@@ -228,4 +231,61 @@ test("size filter reads real sizes from variant labels only", () => {
   const component = readFileSync("components/public-shop-catalog.tsx", "utf8");
   assert.match(component, /Všetky veľkosti/);
   assert.match(component, /publicShopSizes/);
+});
+
+test("Atlas synonyms, exact breed and combined product filters", () => {
+  const shirt = product({
+    breedNames: ["Nemecký ovčiak", "Labradorský retriever"],
+    variants: ["White / M"],
+  });
+  const mug = product({
+    breedNames: ["Labradorský retriever"],
+    category: "Hrnčeky",
+    variants: ["330 ml"],
+    priceCents: 1490,
+  });
+  const all = [shirt, mug, product({ title: "Labrador" })];
+  assert.deepEqual(filterPublicShopProducts(all, { query: "vlciak tricko" }), [shirt]);
+  assert.deepEqual(filterPublicShopProducts(all, { query: "german shepherd" }), [shirt]);
+  assert.deepEqual(
+    filterPublicShopProducts(all, {
+      breed: "Labradorský retriever",
+      query: "labrador",
+      size: "M",
+      priceRange: "20-az-30",
+      category: "Oblečenie",
+    }),
+    [shirt],
+  );
+  assert.deepEqual(
+    filterPublicShopProducts(all, { breed: "Nemecký ovčiak", category: "Hrnčeky" }),
+    [],
+  );
+});
+test("URL restores all choices and loading depth while rejecting unsupported values", () => {
+  const all = Array.from({ length: 501 }, (_, i) =>
+    product({
+      slug: String(i),
+      breedNames: ["Jazvečík"],
+      variants: ["S", "M"],
+      priceCents: i ? 2490 : 1490,
+    }),
+  );
+  const view = {
+    query: "psík & ja",
+    category: "Oblečenie",
+    breed: "Jazvečík",
+    priceRange: "20-az-30",
+    size: "S",
+    sort: "nazov",
+    shownCount: 48,
+  };
+  const next = writeCatalogView("?utm_source=test", view);
+  assert.deepEqual(readCatalogView(next, all), view);
+  assert.equal(writeCatalogView(next, defaultCatalogView), "utm_source=test");
+  assert.deepEqual(
+    readCatalogView("?strany=9999&plemeno=foo&cena=nad-30&velkost=L&kategoria=abc&zoradit=x", all),
+    defaultCatalogView,
+  );
+  assert.equal(pagePublicShopProducts(all, readCatalogView(next, all).shownCount).shown, 48);
 });

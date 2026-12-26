@@ -1,3 +1,4 @@
+import { catalogBreeds, searchableBreed } from "./shop-breeds.ts";
 import type { PublicShopProduct } from "./shop-public-catalog";
 
 /**
@@ -101,6 +102,7 @@ export function publicShopSizes(products: readonly PublicShopProduct[]) {
 export type PublicShopFilter = {
   query?: string;
   category?: string;
+  breed?: string;
   sort?: PublicShopSort;
   priceRange?: PublicShopPriceRange | "";
   size?: string;
@@ -116,6 +118,7 @@ export function filterPublicShopProducts(
   const category = (filter.category ?? "").trim();
   const priceRange = PUBLIC_SHOP_PRICE_RANGES.find((range) => range.value === filter.priceRange);
   const result = products.filter((product) => {
+    if (filter.breed && !product.breedNames?.includes(filter.breed)) return false;
     if (category && product.category !== category) return false;
     if (filter.size && !publicShopProductSizes(product).includes(filter.size)) return false;
     if (
@@ -126,7 +129,7 @@ export function filterPublicShopProducts(
       return false;
     if (!terms.length) return true;
     const haystack = normalizeShopSearchText(
-      `${product.title} ${product.category} ${product.description} ${product.variants.join(" ")}`,
+      `${product.title} ${product.category} ${product.description} ${product.variants.join(" ")} ${(product.breedNames ?? []).map(searchableBreed).join(" ")}`,
     );
     return terms.every((term) => haystack.includes(term));
   });
@@ -273,4 +276,71 @@ export function pagePublicShopProducts(
     remaining: total - shown,
     hasMore: shown < total,
   };
+}
+
+export type CatalogView = Required<PublicShopFilter> & { shownCount: number };
+export const defaultCatalogView: CatalogView = {
+  query: "",
+  category: "",
+  breed: "",
+  priceRange: "",
+  size: "",
+  sort: "odporucane",
+  shownCount: PUBLIC_SHOP_PAGE_SIZE,
+};
+
+export function readCatalogView(
+  search: string,
+  products: readonly PublicShopProduct[],
+): CatalogView {
+  const params = new URLSearchParams(search);
+  const category = params.get("kategoria") ?? "";
+  const breed = params.get("plemeno") ?? "";
+  const size = params.get("velkost") ?? "";
+  const range = params.get("cena");
+  const sort = params.get("zoradit");
+  const pages = Number(params.get("strany"));
+  const priceRanges = publicShopPriceRanges(products);
+  const sizes = publicShopSizes(products);
+  return {
+    query: (params.get("q") ?? "").slice(0, 100),
+    category: products.some((p) => p.category === category) ? category : "",
+    breed: breed && catalogBreeds(products).includes(breed) ? breed : "",
+    size: sizes.length > 1 && sizes.some((v) => v.size === size) ? size : "",
+    priceRange:
+      isPublicShopPriceRange(range) &&
+      priceRanges.length > 1 &&
+      priceRanges.some((r) => r.value === range)
+        ? range
+        : "",
+    sort: isPublicShopSort(sort) ? sort : "odporucane",
+    shownCount:
+      PUBLIC_SHOP_PAGE_SIZE *
+      (Number.isSafeInteger(pages) &&
+      pages > 1 &&
+      pages <= Math.ceil(products.length / PUBLIC_SHOP_PAGE_SIZE)
+        ? pages
+        : 1),
+  };
+}
+
+export function writeCatalogView(search: string, view: CatalogView) {
+  const params = new URLSearchParams(search);
+  const values = {
+    q: view.query,
+    kategoria: view.category,
+    plemeno: view.breed,
+    velkost: view.size,
+    cena: view.priceRange,
+    zoradit: view.sort === defaultCatalogView.sort ? "" : view.sort,
+    strany:
+      view.shownCount > PUBLIC_SHOP_PAGE_SIZE
+        ? String(Math.ceil(view.shownCount / PUBLIC_SHOP_PAGE_SIZE))
+        : "",
+  };
+  for (const [key, value] of Object.entries(values)) {
+    if (value) params.set(key, value);
+    else params.delete(key);
+  }
+  return params.toString();
 }

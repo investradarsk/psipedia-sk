@@ -1661,6 +1661,67 @@ try {
       await page.close();
     }
   }
+  // Filter state must survive the round trip from a product detail.
+  for (const width of [320, 390, 1440]) {
+    const page = await browser.newPage({ viewport: { width, height: 900 } });
+    try {
+      await page.goto("http://127.0.0.1:5197/obchod?many=1");
+      const search = page.getByRole("searchbox");
+      const breed = page.getByRole("combobox", { name: /Plemeno/i });
+      const more = page.getByRole("button", { name: /Zobraziť ďalšie produkty/i });
+      const cards = page.getByRole("link", { name: /Vychádzka|Testovacie tričko/ });
+      await more.waitFor();
+      await search.fill("vlciak");
+      await breed.selectOption("Nemecký ovčiak");
+      await page.getByRole("combobox", { name: /Kategória/i }).selectOption("Tričká");
+      await page.getByRole("combobox", { name: /Cena/i }).selectOption("20-az-30");
+      await page.getByRole("combobox", { name: /Veľkosť/i }).selectOption("M");
+      await page.getByRole("combobox", { name: /Zoradiť/i }).selectOption("nazov");
+      assert.equal(await cards.count(), 24);
+      await more.click();
+      assert.equal(await cards.count(), 48);
+      const saved = page.url();
+      assert.equal(new URL(saved).searchParams.get("strany"), "2");
+      await page.getByRole("link", { name: /Testovacie tričko/ }).click();
+      await page.getByRole("heading", { name: "Testovacie tričko" }).waitFor();
+      await page.goBack();
+      await page.getByText(/Zobrazených 48 z 301/).waitFor();
+      assert.equal(page.url(), saved);
+      assert.equal(await search.inputValue(), "vlciak");
+      assert.equal(await breed.inputValue(), "Nemecký ovčiak");
+      assert.equal(await cards.count(), 48);
+      await page.reload();
+      await page.getByText(/Zobrazených 48 z 301/).waitFor();
+      await breed.selectOption("Labradorský retriever");
+      assert.equal(await cards.count(), 1);
+      assert.ok(!new URL(page.url()).searchParams.has("strany"));
+      await search.fill("labrador");
+      assert.match(
+        await page.getByRole("combobox", { name: /Cena/i }).locator("option:checked").innerText(),
+        /\(1\)/,
+      );
+      assert.match(
+        await page
+          .getByRole("combobox", { name: /Veľkosť/i })
+          .locator("option:checked")
+          .innerText(),
+        /\(1\)/,
+      );
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+      await page.screenshot({
+        path: resolve(evidence, "catalog-breeds-" + width + ".png"),
+        fullPage: true,
+      });
+      await search.fill("neexistujucemeno");
+      await page.getByText(/Pre zadané kritériá/).waitFor();
+      await page.getByRole("button", { name: "Zrušiť filter", exact: true }).click();
+      assert.equal(await cards.count(), 23);
+      assert.equal(new URL(page.url()).search, "?many=1");
+      console.log("PASS catalog filters and back", width);
+    } finally {
+      await page.close();
+    }
+  }
   for (const width of [320, 390, 1440]) {
     const page = await browser.newPage({ viewport: { width, height: 900 } });
     try {

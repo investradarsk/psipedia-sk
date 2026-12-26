@@ -373,3 +373,36 @@
   outline: 3px solid var(--gold, #e8b64c);
   outline-offset: 2px;
 }
+
+.controls .field {
+  min-width: 0;
+  flex: 1 1 136px;
+}
+.controls .field:first-child,
+.controls .breed {
+  flex: 2 1 220px;
+  grid-column: 1 / -1;
+}
+.controls .field input,
+.controls .field select {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  text-overflow: ellipsis;
+}
+.activeFilters li,
+.activeFilters button {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 640px) {
+  .controls .field:last-child:nth-child(even) {
+    grid-column: 1/-1;
+  }
+  .controls .field:nth-child(2):has(+ .breed) {
+    grid-column: 1/-1;
+  }
+}
+.searchWrap input::-webkit-search-cancel-button {
+  appearance: none;
+}
