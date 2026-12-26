@@ -113,6 +113,7 @@ try {
   await page.getByRole("button", { name: "Spustiť analýzu", exact: true }).click();
   await page.getByText("Používame video z analýzy Psí hlas. Netreba ho nahrávať znova.").waitFor();
   await page.getByText(/Čo sa pes môže snažiť komunikovať/).waitFor({ timeout: 180000 });
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
   await page.screenshot({ path: out + "/combined.png", fullPage: true });
   assert.deepEqual(failures, []);
   assert.deepEqual(external, []);

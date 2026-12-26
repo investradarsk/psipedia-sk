@@ -44,8 +44,27 @@ export function DogVoiceBody({
   const [isShared, setIsShared] = useState(false);
   const context = contextDraft ?? (isShared ? sharedContext : "");
   const autoStarted = useRef(false);
+  const wasShared = useRef(false);
   useEffect(() => {
-    if (!sharedFile) return;
+    if (!sharedFile) {
+      if (wasShared.current) {
+        abort.current?.abort();
+        if (url.current) URL.revokeObjectURL(url.current);
+        url.current = null;
+        setMedia(null);
+        setReady(false);
+        setFrames([]);
+        setDone(false);
+        setBusy(false);
+        setError("");
+        setSignals([]);
+        setContext(null);
+        setIsShared(false);
+        wasShared.current = false;
+      }
+      return;
+    }
+    wasShared.current = true;
     abort.current?.abort();
     if (url.current) URL.revokeObjectURL(url.current);
     url.current = URL.createObjectURL(sharedFile);
@@ -151,6 +170,7 @@ export function DogVoiceBody({
             abort.current?.abort();
             if (url.current) URL.revokeObjectURL(url.current);
             setIsShared(false);
+            wasShared.current = false;
             setContext(null);
             autoStarted.current = false;
             setMedia(null);
@@ -321,15 +341,17 @@ export function DogVoiceBody({
           </label>
         ))}
       </fieldset>
-      <div className={styles.result} aria-live="polite">
-        <small>Spresnenie podľa vašich označených pozorovaní</small>
-        <h3>{interpretation.title}</h3>
-        <p>{interpretation.detail}</p>
-        <small>
-          Nie je to doslovný preklad psa ani odborné posúdenie rizika. Záznam a doplnený kontext
-          ostávajú v zariadení.
-        </small>
-      </div>
+      {signals.length > 0 && (
+        <div className={styles.result} aria-live="polite">
+          <small>Spresnenie podľa vašich označených pozorovaní</small>
+          <h3>{interpretation.title}</h3>
+          <p>{interpretation.detail}</p>
+          <small>
+            Nie je to doslovný preklad psa ani odborné posúdenie rizika. Záznam a doplnený kontext
+            ostávajú v zariadení.
+          </small>
+        </div>
+      )}
       <p className={styles.sources}>
         Podklady:{" "}
         <a
