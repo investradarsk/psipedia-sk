@@ -93,8 +93,10 @@ The WebKit regression runs an iPhone 12 viewport/user-agent profile with real AA
   https://pmc.ncbi.nlm.nih.gov/articles/PMC13501743/): these behaviours
   are not linear stress indicators.
 - **Candidate datasets/models (registry in `lib/dog-voice-evidence.ts`):**
-  FSD50K (dataset CC BY 4.0, https://zenodo.org/record/4060432) only with
-  per-clip CC0/CC BY filtering; Oxford-IIIT Pet (CC BY-SA 4.0,
+  FSD50K (dataset CC BY 4.0, https://zenodo.org/record/4060432) with
+  per-clip CC0/CC BY filtering; used 2026-12-26 for the offline validation
+  and threshold calibration in docs/dog-voice-validation.md
+  (scripts/dog-voice-validation.mjs), media cached outside the repo; Oxford-IIIT Pet (CC BY-SA 4.0,
   https://www.robots.ox.ac.uk/~vgg/data/pets/) for segmentation/breed
   validation with attribution/ShareAlike; rtmlib code Apache-2.0
   (https://github.com/Tau-J/rtmlib) only after separate weight-licence

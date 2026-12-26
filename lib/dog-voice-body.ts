@@ -93,6 +93,217 @@ export function interpretBody(signals: readonly BodySignal[], breed = "") {
   );
 }
 
+/**
+ * Automatic posture estimate from the dog's silhouette inside the detection
+ * box. Features are measured in the browser (see dog-voice-body-client.ts);
+ * this module only interprets them, so it stays unit-testable. It is a
+ * geometric estimate, not an anatomical pose model: ears and fine tail
+ * carriage cannot be read reliably from an outline.
+ */
+export type PostureFeatures = {
+  /** Detection box height / width. */
+  aspect: number;
+  /** Foreground share of the box, 0..1. */
+  fill: number;
+  /** Silhouette width in the top / middle / base band, as a share of box width. */
+  topWidth: number;
+  midWidth: number;
+  baseWidth: number;
+  centroidX: number;
+  centroidY: number;
+  /** Head-band centroid minus whole-body centroid, -1..1. */
+  headOffsetX: number;
+  /** Empty columns between the legs in the bottom band, 0..1. */
+  legGap: number;
+  /** Side protrusion in the tail region beyond the body core, share of width. */
+  tailReach: number;
+  /** Vertical position of that protrusion, 0 top .. 1 bottom. */
+  tailY: number;
+  /** How cleanly the silhouette separated from the background, 0..1. */
+  maskQuality: number;
+  /** Box-centre movement since the previous sampled frame, if video. */
+  movement?: number;
+};
+export type Posture = "sediaci" | "stojaci" | "ležiaci" | "neurčený";
+export function estimatePosture(
+  features: PostureFeatures | null | undefined,
+  context = "unknown",
+  breed = "",
+) {
+  const evidence: string[] = [];
+  const finish = (
+    posture: Posture,
+    title: string,
+    detail: string,
+    confidence: "nízka" | "stredná",
+    alternative: string,
+  ) => ({ posture, title, detail, confidence, alternative, evidence });
+  if (!features || features.maskQuality < 0.35 || features.fill < 0.12 || features.fill > 0.92)
+    return finish(
+      "neurčený",
+      "Postoj sa z obrysu nepodarilo určiť",
+      "Silueta psa sa od pozadia neoddelila dostatočne čisto, takže automatický odhad postoja by bol hádaním.",
+      "nízka",
+      "Pomôže ostrejší záber celého tela proti jednoliatemu pozadiu, prípadne označte viditeľné znaky nižšie.",
+    );
+  const f = features;
+  // Weights calibrated 2026-12-26 on 21 visually checked Wikimedia Commons
+  // photos (CC0/CC BY/public domain; docs/dog-voice-validation.md). In that
+  // sample a tall box separated sitting dogs best, leg gaps were unreliable
+  // on grass (legs merge with the background cluster), and lying dogs had a
+  // wide, low-fill silhouette. Small sample: treat as calibration, not proof.
+  const scores: Record<Exclude<Posture, "neurčený">, number> = {
+    sediaci:
+      (f.aspect >= 1.35 ? 3 : f.aspect >= 1.15 ? 1 : 0) +
+      (f.baseWidth > f.topWidth * 1.25 ? 1 : 0) +
+      (f.legGap < 0.12 ? 1 : 0),
+    stojaci:
+      (f.legGap >= 0.18 ? 2 : f.legGap >= 0.08 ? 1 : 0) +
+      (f.aspect >= 0.6 && f.aspect <= 1.25 ? 1 : 0) +
+      (f.midWidth >= 0.55 ? 1 : 0) +
+      (f.centroidY <= 0.55 ? 1 : 0),
+    ležiaci:
+      (f.aspect <= 0.85 ? 2 : f.aspect <= 1.05 ? 1 : 0) +
+      (f.fill <= 0.45 ? 1 : 0) +
+      (f.baseWidth >= 0.75 ? 1 : 0) +
+      (f.legGap < 0.12 ? 1 : 0),
+  };
+  const ranked = (Object.entries(scores) as [Exclude<Posture, "neurčený">, number][]).sort(
+    (a, b) => b[1] - a[1],
+  );
+  const [posture, score] = ranked[0];
+  evidence.push(
+    `Obrys: pomer výšky a šírky ${f.aspect.toFixed(2)}, šírka hore/v strede/dole ` +
+      `${Math.round(f.topWidth * 100)}/${Math.round(f.midWidth * 100)}/${Math.round(f.baseWidth * 100)} % rámika, ` +
+      `medzery medzi nohami ${Math.round(f.legGap * 100)} %.`,
+  );
+  if (Math.abs(f.headOffsetX) >= 0.14)
+    evidence.push(
+      "Hlava je v obryse výrazne posunutá do strany – pes sa pravdepodobne pozerá alebo otáča bokom.",
+    );
+  else if (Math.abs(f.headOffsetX) <= 0.06)
+    evidence.push("Hlava je približne v osi tela, bez výrazného otočenia do strany.");
+  if (Math.abs(f.centroidX - 0.5) >= 0.09)
+    evidence.push(
+      "Ťažisko siluety je posunuté do strany, váha tela teda nie je rozložená rovnomerne.",
+    );
+  if (f.tailReach >= 0.12)
+    evidence.push(
+      f.tailY <= 0.45
+        ? "V oblasti chvosta obrys vyčnieva vysoko – môže ísť o vysoko nesený chvost, ale aj o inú časť tela či pozadie."
+        : f.tailY >= 0.7
+          ? "V oblasti chvosta obrys vyčnieva nízko pri zemi – môže ísť o nízko nesený chvost, ale aj o nohu či pozadie."
+          : "V oblasti chvosta obrys vyčnieva do strany; presné nesenie chvosta z obrysu neurčíme.",
+    );
+  if (f.movement !== undefined)
+    evidence.push(
+      f.movement < 0.01
+        ? "Postoj sa počas analyzovaného úseku takmer nemení."
+        : f.movement > 0.06
+          ? "Poloha psa sa počas úseku výrazne mení; môže sa hýbať aj kamera."
+          : "Poloha psa sa počas úseku mierne mení.",
+    );
+  evidence.push("Uši a jemné nesenie chvosta sa z obrysu spoľahlivo nečítajú.");
+  evidence.push(...breedCautions(breed));
+  if (score < 3 || score - ranked[1][1] < 1)
+    return finish(
+      "neurčený",
+      "Postoj psa je z obrysu nejednoznačný",
+      "Namiešané znaky sediaceho, stojaceho a ležiaceho postoja sa prekrývajú, napríklad pri pohľade spredu alebo čiastočnom prekrytí.",
+      "nízka",
+      "Iný uhol záberu celého tela alebo video s pohybom by postoj rozlíšili lepšie.",
+    );
+  const confidence = score >= 5 && f.maskQuality >= 0.6 ? "stredná" : "nízka";
+  const intents: Record<Exclude<Posture, "neurčený">, Record<string, [string, string]>> = {
+    sediaci: {
+      attention: [
+        "Sediaci pes pravdepodobne pokojne sleduje alebo čaká",
+        "Sediaci postoj s hlavou v osi tela býva pri pozornom sledovaní človeka alebo očakávaní ďalšieho diania.",
+      ],
+      alert: [
+        "Sediaci pes pozorne sleduje podnet",
+        "Sedenie pri reakcii na podnet naznačuje sústredené pozorovanie skôr než okamžitú akciu.",
+      ],
+      play: [
+        "Sediaci pes pri hre môže čakať na ďalší krok",
+        "Pri hre sedenie často znamená prestávku alebo očakávanie hračky či partnera.",
+      ],
+      distance: [
+        "Sediaci pes si môže držať odstup",
+        "Ak pes sedí a zároveň sa odvracia alebo cúva, môže žiadať priestor; samotné sedenie to nepotvrdzuje.",
+      ],
+      alone: [
+        "Sediaci pes pri odlúčení môže čakať",
+        "Sedenie samo osebe nepotvrdzuje stres z odlúčenia; rozhoduje trvanie, nepokoj a ďalšie prejavy.",
+      ],
+      unknown: [
+        "Sediaci pes pravdepodobne pokojne pozoruje alebo čaká",
+        "Zo sediaceho postoja bez ďalšieho kontextu najpravdepodobnejšie vychádza pokojné pozorovanie alebo čakanie.",
+      ],
+    },
+    stojaci: {
+      attention: [
+        "Stojaci pes je pripravený reagovať",
+        "Stojaci postoj pri kontakte znamená pripravenosť priblížiť sa, nasledovať alebo reagovať na človeka.",
+      ],
+      alert: [
+        "Stojaci pes pravdepodobne hodnotí podnet",
+        "Stojaci, nehybný postoj pri podnete býva hodnotením situácie; napätie tela rozhoduje medzi zvedavosťou a neistotou.",
+      ],
+      play: [
+        "Stojaci pes pri hre je pripravený pokračovať",
+        "Stojaci postoj pri hre naznačuje pripravenosť na pohyb; hracia úklona by pozvanie do hry potvrdila.",
+      ],
+      distance: [
+        "Stojaci pes si môže strážiť priestor",
+        "Ak stojí stuhnuto alebo s váhou dopredu, môže žiadať odstup; doprajte mu priestor.",
+      ],
+      alone: [
+        "Stojaci pes pri odlúčení môže byť nepokojný",
+        "Dlhé státie pri odlúčení môže sprevádzať nepokoj, ale aj bežné pozorovanie okolia.",
+      ],
+      unknown: [
+        "Stojaci pes je ostražitý alebo pripravený reagovať",
+        "Stojaci postoj bez kontextu najčastejšie znamená ostražitosť alebo pripravenosť na ďalší pohyb.",
+      ],
+    },
+    ležiaci: {
+      attention: [
+        "Ležiaci pes pravdepodobne odpočíva pri človeku",
+        "Ležanie pri kontakte býva odpočinkom; sledujte, či môže dobrovoľne odísť.",
+      ],
+      alert: [
+        "Ležiaci pes sleduje podnet z pokoja",
+        "Ležanie pri podnete naznačuje, že pes situáciu zatiaľ nerieši akciou.",
+      ],
+      play: [
+        "Ležiaci pes pri hre môže mať prestávku",
+        "Pri hre ležanie často znamená prestávku alebo žiadosť o oddych.",
+      ],
+      distance: [
+        "Ležiaci pes si môže žiadať pokoj",
+        "Ak sa pri priblížení odvracia alebo vstáva, rešpektujte jeho odstup.",
+      ],
+      alone: [
+        "Ležiaci pes pri odlúčení pravdepodobne odpočíva",
+        "Ležanie pri odlúčení je zlučiteľné s odpočinkom; stres by ukázali iné prejavy a trvanie.",
+      ],
+      unknown: [
+        "Ležiaci pes pravdepodobne odpočíva",
+        "Z ležiaceho postoja bez ďalšieho kontextu najpravdepodobnejšie vychádza odpočinok.",
+      ],
+    },
+  };
+  const [title, detail] = intents[posture][context] ?? intents[posture].unknown;
+  return finish(
+    posture,
+    title,
+    detail,
+    confidence,
+    "Obrys nerozlíši napätie, uši ani presné nesenie chvosta; iný výklad môže podporiť pohyb na videu, kontext a viditeľné signály označené nižšie.",
+  );
+}
+
 /** Automatically measured scene geometry. No identity tracking or anatomical pose inference. */
 export function summarizeBodyScene(
   frames: readonly {

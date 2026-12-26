@@ -690,3 +690,53 @@ test("visible anatomical posture is identified without asserting intent", async 
   assert.match(result.detail, /nepreukazuje emóciu/);
   assert.equal(result.confidence, "nízka");
 });
+
+import {
+  deterministicSample,
+  isCalibrationLicence,
+  validationMetrics,
+} from "../lib/dog-voice-validation.ts";
+
+test("calibration sample accepts only CC0, public domain and CC BY", () => {
+  for (const ok of [
+    "CC0",
+    "Public domain",
+    "CC BY 4.0",
+    "http://creativecommons.org/publicdomain/zero/1.0/",
+    "http://creativecommons.org/licenses/by/3.0/",
+  ])
+    assert.equal(isCalibrationLicence(ok), true, ok);
+  for (const no of [
+    "CC BY-SA 4.0",
+    "CC BY-NC 3.0",
+    "CC BY-ND 4.0",
+    "http://creativecommons.org/licenses/by-nc/3.0/",
+    "http://creativecommons.org/licenses/sampling+/1.0/",
+  ])
+    assert.equal(isCalibrationLicence(no), false, no);
+});
+
+test("validation metrics report per-class errors and abstention", () => {
+  const metrics = validationMetrics([
+    { expected: "bark", predicted: "bark" },
+    { expected: "bark", predicted: "neurčený" },
+    { expected: "growl", predicted: "bark" },
+    { expected: "growl", predicted: "growl" },
+  ]);
+  assert.equal(metrics.total, 4);
+  assert.equal(metrics.coverage, 0.75);
+  assert.equal(metrics.accuracy, 0.5);
+  assert.equal(metrics.perClass.bark.precision, 0.5);
+  assert.equal(metrics.perClass.bark.recall, 0.5);
+  assert.equal(metrics.perClass.bark.abstained, 1);
+  assert.equal(metrics.confusion.growl.bark, 1);
+  assert.ok(metrics.accuracyInterval.low < 0.5 && metrics.accuracyInterval.high > 0.5);
+  const sample = deterministicSample(
+    Array.from({ length: 100 }, (_, i) => ({ id: String(i) })),
+    10,
+  );
+  assert.deepEqual(
+    sample.map((item) => item.id),
+    ["0", "10", "20", "30", "40", "50", "60", "70", "80", "90"],
+  );
+});

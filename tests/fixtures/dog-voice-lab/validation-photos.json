@@ -1,0 +1,212 @@
+[
+  {
+    "id": "sediaci-2",
+    "expected": "sediaci",
+    "box": [0.28, 0.08, 0.44, 0.84],
+    "title": "File:A retriever NLW3363265.jpg",
+    "license": "Public domain",
+    "artist": "Thomas, John,",
+    "page": "https://commons.wikimedia.org/wiki/File:A_retriever_NLW3363265.jpg",
+    "thumb": "https://upload.wikimedia.org/wikipedia/commons/c/c4/A_retriever_NLW3363265.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail_unscaled"
+  },
+  {
+    "id": "sediaci-4",
+    "expected": "sediaci",
+    "box": [0.12, 0.05, 0.76, 0.9],
+    "title": "File:Black-and-silver miniature schnauzer.jpg",
+    "license": "Public domain",
+    "artist": "Rafael Alves Félix de Lima",
+    "page": "https://commons.wikimedia.org/wiki/File:Black-and-silver_miniature_schnauzer.jpg",
+    "thumb": "https://upload.wikimedia.org/wikipedia/commons/9/90/Black-and-silver_miniature_schnauzer.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail_unscaled"
+  },
+  {
+    "id": "sediaci-5",
+    "expected": "sediaci",
+    "box": [0.08, 0.18, 0.75, 0.82],
+    "title": "File:Buster the black Labrador Retriever (2007).jpg",
+    "license": "Public domain",
+    "artist": "Burnopfielder1",
+    "page": "https://commons.wikimedia.org/wiki/File:Buster_the_black_Labrador_Retriever_(2007).jpg",
+    "thumb": "https://upload.wikimedia.org/wikipedia/commons/b/b7/Buster_the_black_Labrador_Retriever_%282007%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail_unscaled"
+  },
+  {
+    "id": "sediaci-6",
+    "expected": "sediaci",
+    "box": [0.18, 0.08, 0.64, 0.84],
+    "title": "File:CiccioBello2006.JPG",
+    "license": "Public domain",
+    "artist": "Jdsnook",
+    "page": "https://commons.wikimedia.org/wiki/File:CiccioBello2006.JPG",
+    "thumb": "https://upload.wikimedia.org/wikipedia/commons/e/e3/CiccioBello2006.JPG?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail_unscaled"
+  },
+  {
+    "id": "sediaci-7",
+    "expected": "sediaci",
+    "box": [0.55, 0.18, 0.3, 0.72],
+    "title": "File:Dog (1701471344).jpg",
+    "license": "CC BY 2.0",
+    "artist": "istolethetv from Hong Kong, China",
+    "page": "https://commons.wikimedia.org/wiki/File:Dog_(1701471344).jpg",
+    "thumb": "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/ce/Dog_%281701471344%29.jpg/960px-Dog_%281701471344%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail"
+  },
+  {
+    "id": "sediaci-9",
+    "expected": "sediaci",
+    "box": [0.18, 0.08, 0.64, 0.9],
+    "title": "File:Ella the Cavapoo puppy.jpeg",
+    "license": "CC0",
+    "artist": "Elliskimoo",
+    "page": "https://commons.wikimedia.org/wiki/File:Ella_the_Cavapoo_puppy.jpeg",
+    "thumb": "https://upload.wikimedia.org/wikipedia/commons/5/5e/Ella_the_Cavapoo_puppy.jpeg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail_unscaled"
+  },
+  {
+    "id": "stojaci-0",
+    "expected": "stojaci",
+    "box": [0.08, 0.18, 0.72, 0.62],
+    "title": "File:\"Australian Shepherd\" \"Australian Shepherds\" Aussie \"Morgan van Pelt\" \"Mitch Van Pelt\".jpg",
+    "license": "CC BY 2.0",
+    "artist": "Ted Van Pelt",
+    "page": "https://commons.wikimedia.org/wiki/File:%22Australian_Shepherd%22_%22Australian_Shepherds%22_Aussie_%22Morgan_van_Pelt%22_%22Mitch_Van_Pelt%22.jpg",
+    "thumb": "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/5b/%22Australian_Shepherd%22_%22Australian_Shepherds%22_Aussie_%22Morgan_van_Pelt%22_%22Mitch_Van_Pelt%22.jpg/960px-%22Australian_Shepherd%22_%22Australian_Shepherds%22_Aussie_%22Morgan_van_Pelt%22_%22Mitch_Van_Pelt%22.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail"
+  },
+  {
+    "id": "stojaci-1",
+    "expected": "stojaci",
+    "box": [0.18, 0.12, 0.72, 0.78],
+    "title": "File:007 American Pit Bull Terrier.jpg",
+    "license": "CC BY 2.0",
+    "artist": "https://www.flickr.com/photos/geoggirl/",
+    "page": "https://commons.wikimedia.org/wiki/File:007_American_Pit_Bull_Terrier.jpg",
+    "thumb": "https://thumb.wikimedia.org/wikipedia/commons/thumb/8/88/007_American_Pit_Bull_Terrier.jpg/960px-007_American_Pit_Bull_Terrier.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail"
+  },
+  {
+    "id": "stojaci-4",
+    "expected": "stojaci",
+    "box": [0.12, 0.25, 0.55, 0.65],
+    "title": "File:20080420 LunaHallett.jpg",
+    "license": "Public domain",
+    "artist": "Matthallett",
+    "page": "https://commons.wikimedia.org/wiki/File:20080420_LunaHallett.jpg",
+    "thumb": "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/ce/20080420_LunaHallett.jpg/960px-20080420_LunaHallett.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail"
+  },
+  {
+    "id": "stojaci-5",
+    "expected": "stojaci",
+    "box": [0.22, 0.22, 0.55, 0.68],
+    "title": "File:226Poblacion, Baliuag, Bulacan 10.jpg",
+    "license": "CC0",
+    "artist": "Judgefloro",
+    "page": "https://commons.wikimedia.org/wiki/File:226Poblacion,_Baliuag,_Bulacan_10.jpg",
+    "thumb": "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/9f/226Poblacion%2C_Baliuag%2C_Bulacan_10.jpg/960px-226Poblacion%2C_Baliuag%2C_Bulacan_10.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail"
+  },
+  {
+    "id": "stojaci-7",
+    "expected": "stojaci",
+    "box": [0.08, 0.2, 0.84, 0.72],
+    "title": "File:ACD-blue-spud.jpg",
+    "license": "CC BY 3.0",
+    "artist": "Zingpix",
+    "page": "https://commons.wikimedia.org/wiki/File:ACD-blue-spud.jpg",
+    "thumb": "https://upload.wikimedia.org/wikipedia/commons/c/cc/ACD-blue-spud.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail_unscaled"
+  },
+  {
+    "id": "stojaci-9",
+    "expected": "stojaci",
+    "box": [0.2, 0.12, 0.62, 0.82],
+    "title": "File:BOSTON TERRIER, Vingårdens Essi von Richards (23995273800).2.jpg",
+    "license": "CC BY 2.0",
+    "artist": "Svenska Mässan from Sweden",
+    "page": "https://commons.wikimedia.org/wiki/File:BOSTON_TERRIER,_Ving%C3%A5rdens_Essi_von_Richards_(23995273800).2.jpg",
+    "thumb": "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/fe/BOSTON_TERRIER%2C_Ving%C3%A5rdens_Essi_von_Richards_%2823995273800%29.2.jpg/960px-BOSTON_TERRIER%2C_Ving%C3%A5rdens_Essi_von_Richards_%2823995273800%29.2.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail"
+  },
+  {
+    "id": "stojaci-10",
+    "expected": "stojaci",
+    "box": [0.28, 0.25, 0.55, 0.7],
+    "title": "File:Canis familiaris, AA La Tigra (Costa Rica) 2010.jpg",
+    "license": "CC BY 4.0",
+    "artist": "Green Mostaza",
+    "page": "https://commons.wikimedia.org/wiki/File:Canis_familiaris,_AA_La_Tigra_(Costa_Rica)_2010.jpg",
+    "thumb": "https://thumb.wikimedia.org/wikipedia/commons/thumb/8/8a/Canis_familiaris%2C_AA_La_Tigra_%28Costa_Rica%29_2010.jpg/960px-Canis_familiaris%2C_AA_La_Tigra_%28Costa_Rica%29_2010.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail"
+  },
+  {
+    "id": "stojaci-11",
+    "expected": "stojaci",
+    "box": [0.12, 0.25, 0.8, 0.68],
+    "title": "File:Ciccio Bello 06.jpg",
+    "license": "Public domain",
+    "artist": "Jdsnook",
+    "page": "https://commons.wikimedia.org/wiki/File:Ciccio_Bello_06.jpg",
+    "thumb": "https://upload.wikimedia.org/wikipedia/commons/8/8c/Ciccio_Bello_06.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail_unscaled"
+  },
+  {
+    "id": "leziaci-0",
+    "expected": "ležiaci",
+    "box": [0, 0.05, 1, 0.85],
+    "title": "File:\"I Need More Toys, STAT!\" (29763655890).jpg",
+    "license": "CC0",
+    "artist": "cogdogblog",
+    "page": "https://commons.wikimedia.org/wiki/File:%22I_Need_More_Toys,_STAT!%22_(29763655890).jpg",
+    "thumb": "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/c0/%22I_Need_More_Toys%2C_STAT%21%22_%2829763655890%29.jpg/960px-%22I_Need_More_Toys%2C_STAT%21%22_%2829763655890%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail"
+  },
+  {
+    "id": "leziaci-1",
+    "expected": "ležiaci",
+    "box": [0.12, 0.18, 0.68, 0.68],
+    "title": "File:1365Dogs of Baliuag, Bulacan 17.jpg",
+    "license": "CC0",
+    "artist": "Judgefloro",
+    "page": "https://commons.wikimedia.org/wiki/File:1365Dogs_of_Baliuag,_Bulacan_17.jpg",
+    "thumb": "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/5b/1365Dogs_of_Baliuag%2C_Bulacan_17.jpg/960px-1365Dogs_of_Baliuag%2C_Bulacan_17.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail"
+  },
+  {
+    "id": "leziaci-2",
+    "expected": "ležiaci",
+    "box": [0.38, 0.15, 0.48, 0.62],
+    "title": "File:290Poblacion, Baliuag, Bulacan 13.jpg",
+    "license": "CC0",
+    "artist": "Judgefloro",
+    "page": "https://commons.wikimedia.org/wiki/File:290Poblacion,_Baliuag,_Bulacan_13.jpg",
+    "thumb": "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/3e/290Poblacion%2C_Baliuag%2C_Bulacan_13.jpg/960px-290Poblacion%2C_Baliuag%2C_Bulacan_13.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail"
+  },
+  {
+    "id": "leziaci-3",
+    "expected": "ležiaci",
+    "box": [0.25, 0.22, 0.72, 0.62],
+    "title": "File:A Good Looking Couple (9030726500).jpg",
+    "license": "CC BY 2.0",
+    "artist": "Tony Alter from Newport News, USA",
+    "page": "https://commons.wikimedia.org/wiki/File:A_Good_Looking_Couple_(9030726500).jpg",
+    "thumb": "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/17/A_Good_Looking_Couple_%289030726500%29.jpg/960px-A_Good_Looking_Couple_%289030726500%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail"
+  },
+  {
+    "id": "leziaci-6",
+    "expected": "ležiaci",
+    "box": [0.5, 0.18, 0.42, 0.62],
+    "title": "File:Dog resting on the grass.jpg",
+    "license": "CC0",
+    "artist": "Joselodos",
+    "page": "https://commons.wikimedia.org/wiki/File:Dog_resting_on_the_grass.jpg",
+    "thumb": "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/5c/Dog_resting_on_the_grass.jpg/960px-Dog_resting_on_the_grass.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail"
+  },
+  {
+    "id": "leziaci-7",
+    "expected": "ležiaci",
+    "box": [0, 0.12, 1, 0.8],
+    "title": "File:Glamour Shot (31753190305).jpg",
+    "license": "CC BY 2.0",
+    "artist": "college.library",
+    "page": "https://commons.wikimedia.org/wiki/File:Glamour_Shot_(31753190305).jpg",
+    "thumb": "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/e5/Glamour_Shot_%2831753190305%29.jpg/960px-Glamour_Shot_%2831753190305%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail"
+  },
+  {
+    "id": "leziaci-11",
+    "expected": "ležiaci",
+    "box": [0.18, 0.25, 0.8, 0.68],
+    "title": "File:Thessalonikid.jpg",
+    "license": "CC BY 2.0",
+    "artist": "Marcus Spaapen",
+    "page": "https://commons.wikimedia.org/wiki/File:Thessalonikid.jpg",
+    "thumb": "https://thumb.wikimedia.org/wikipedia/commons/thumb/6/6a/Thessalonikid.jpg/960px-Thessalonikid.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail"
+  }
+]

@@ -132,11 +132,15 @@ export function classifyBarkSequence(events: readonly BarkSequenceEvent[]) {
   const regularity = meanGap > 0 ? Math.max(0, 1 - Math.sqrt(gapVariance) / meanGap) : 1;
   const durations = barks.map((event) => Math.max(0, event.end - event.start));
   const meanDuration = durations.reduce((sum, value) => sum + value, 0) / durations.length;
+  // Thresholds calibrated 2026-12-26 on 60 CC0/CC BY FSD50K bark clips
+  // (docs/dog-voice-validation.md): median per-clip roughness was 0.30 and
+  // median tonality 0.012, so the earlier 0.55 / 0.08 cut-offs almost never
+  // fired on real barks (2/60 and 0/60 clips).
   const harshShare =
-    barks.filter((event) => (event.acoustic?.roughness ?? 0) >= 0.55).length / barks.length;
+    barks.filter((event) => (event.acoustic?.roughness ?? 0) >= 0.35).length / barks.length;
   const tonalShare =
     barks.filter(
-      (event) => (event.acoustic?.tonality ?? 0) >= 0.08 && (event.acoustic?.roughness ?? 1) < 0.55,
+      (event) => (event.acoustic?.tonality ?? 0) >= 0.02 && (event.acoustic?.roughness ?? 1) < 0.35,
     ).length / barks.length;
   const rapid = meanGap <= 1 ? 1 : meanGap <= 2 ? 0.5 : 0;
   const alertScore =
