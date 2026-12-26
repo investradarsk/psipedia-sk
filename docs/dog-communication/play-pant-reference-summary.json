@@ -1,0 +1,58 @@
+{
+  "source_doi": "10.5281/zenodo.23806945",
+  "archive_sha256": "01ba1940480263c3ebf11c692e59e68cbfa63c7b0f5469a0e616e51b7067cdb5",
+  "license": "CC-BY-4.0",
+  "sessions": 30,
+  "dogs": 17,
+  "intervals": 2636,
+  "categories": {
+    "calls/Bark/yelp": {
+      "intervals": 48,
+      "dogs": 5
+    },
+    "calls/Cough/woof": {
+      "intervals": 10,
+      "dogs": 7
+    },
+    "calls/Growl": {
+      "intervals": 198,
+      "dogs": 10
+    },
+    "calls/Grunt": {
+      "intervals": 163,
+      "dogs": 13
+    },
+    "calls/Moan": {
+      "intervals": 33,
+      "dogs": 5
+    },
+    "calls/Other": {
+      "intervals": 264,
+      "dogs": 15
+    },
+    "calls/Pant": {
+      "intervals": 1294,
+      "dogs": 17
+    },
+    "calls/Shake": {
+      "intervals": 7,
+      "dogs": 6
+    },
+    "calls/Sneeze": {
+      "intervals": 25,
+      "dogs": 6
+    },
+    "calls/Whine": {
+      "intervals": 13,
+      "dogs": 6
+    },
+    "noise/Human": {
+      "intervals": 581,
+      "dogs": 17
+    }
+  },
+  "audio_verified": false,
+  "training_performed": false,
+  "evaluation": "grouped by participant; do not treat intervals as independent dogs or unannotated gaps as silence",
+  "limitations": "Recorded social play only; sound type labels, not emotions or literal meanings. Bark/yelp and Cough/woof remain ambiguous."
+}
