@@ -9,10 +9,10 @@ import {
 } from "@/lib/dog-voice-analysis-client";
 import {
   buildSubtitleFile,
+  captionEnd,
   contextFromNote,
   dogVoiceMediaKind,
   contextIsComplete,
-  interpretVocalEvent,
   CLIP_LIMIT_BYTES,
   CLIP_LIMIT_SECONDS,
   selectClipWindow,
@@ -25,7 +25,15 @@ import {
 } from "@/lib/dog-voice-lab";
 import styles from "./admin-dog-voice-lab.module.css";
 import { combineDogCommunication, type BodySignal } from "@/lib/dog-voice-body";
-import { DogVoiceBody } from "./dog-voice-body";
+import { inspectBodyMedia, type BodyFrame } from "@/lib/dog-voice-body-client";
+import {
+  alignMuzzle,
+  closestBodyFrame,
+  describeMoment,
+  interpretMoment,
+} from "@/lib/dog-voice-timeline";
+import { bodySignals } from "@/lib/dog-voice-body";
+import { DogSkeleton, DogVoiceBody } from "./dog-voice-body";
 import { exportDogVideo } from "@/lib/dog-voice-export-client";
 import { buildFeedbackRecord, emptyFeedback, type FeedbackProfile } from "@/lib/dog-voice-feedback";
 import { DeleteContribution, DogProfileFields, FeedbackPanel } from "./dog-voice-feedback-panel";
@@ -113,7 +121,7 @@ export function AdminDogVoiceLab({
   const breedName =
     profile.breed || breeds.find((breed) => String(breed.id) === profile.breedId)?.name || "";
   const [seed, setSeed] = useState<{ box: Box; at: number } | null>(null);
-  const [frames, setFrames] = useState<VideoFrame[]>([]);
+  const [rawFrames, setFrames] = useState<VideoFrame[]>([]);
   const [dogDetectionAvailable, setDogDetectionAvailable] = useState<boolean | null>(null);
   const [visionError, setVisionError] = useState("");
   const [sounds, setSounds] = useState<SoundAnalysis | null>(null);
@@ -122,6 +130,9 @@ export function AdminDogVoiceLab({
   const [audioError, setAudioError] = useState("");
   const [done, setDone] = useState(false);
   const [creative, setCreative] = useState(true);
+  const [bodyFrames, setBodyFrames] = useState<BodyFrame[]>([]);
+  const [momentCues, setMomentCues] = useState<Record<number, BodySignal[]>>({});
+  const [showPose, setShowPose] = useState(true);
   const [bodyCues, setBodyCues] = useState<BodySignal[]>([]);
   const [dogAssignments, setDogAssignments] = useState<string[]>([]);
   useEffect(
@@ -132,6 +143,10 @@ export function AdminDogVoiceLab({
     [],
   );
   const events = mergeVocalWindows(sounds?.windows ?? []);
+  const frames =
+    !seed && bodyFrames.length
+      ? rawFrames.map((f) => alignMuzzle(f, closestBodyFrame(bodyFrames, f.at + offset)))
+      : rawFrames;
   const observedDogFrames = frames.filter((f) => f.dog).length;
   const observedMuzzleFrames = frames.filter((f) => f.muzzle).length;
   const detectedSeconds = events.reduce((sum, event) => sum + event.end - event.start, 0);
@@ -142,18 +157,32 @@ export function AdminDogVoiceLab({
     !isAudio && observedDogFrames > 0,
   );
 
-  const activeIndex = events.findIndex((e) => e.start <= time && e.end > time);
-  const active = activeIndex >= 0 ? events[activeIndex] : undefined;
-  const activeResult = active
-    ? interpretVocalEvent(active, context, {
-        breed: breedName,
-        events,
-        dogLabel: dogAssignments[activeIndex] || undefined,
-      })
-    : null;
+  const activeIndex = events.findIndex(
+    (e, i) => e.start <= time && time < captionEnd(events, i, duration),
+  );
+  const active = events[activeIndex];
+  const moments = events.map((event, i) =>
+    interpretMoment(event, context, {
+      events,
+      breed: breedName,
+      dogLabel: dogAssignments[i] || undefined,
+      offset,
+      frames: bodyFrames,
+      signals: momentCues[i],
+    }),
+  );
+  const activeResult = moments[activeIndex];
+  const subtitle = activeResult;
+  const pose = closestBodyFrame(bodyFrames, time + offset);
+  const currentBody = describeMoment(bodyFrames, time + offset, time + offset).detail;
   const frame = frames[Math.min(frames.length - 1, Math.max(0, Math.floor(time * 4)))];
-  const muzzle = done ? frame?.muzzle : seed?.box;
-  const dog = frame?.dog;
+  const muzzle = done
+    ? !seed && bodyFrames.length && frame
+      ? alignMuzzle(frame, pose).muzzle
+      : frame?.muzzle
+    : seed?.box;
+  const dog = bodyFrames.length ? pose?.dogs[0]?.box : frame?.dog;
+  const sounding = active && time < active.end ? active : undefined;
   const activeWindow = sounds?.windows.find((w) => w.start <= time && time < w.end);
   const amplitude = sounds?.wave ?? [];
   const maxAmplitude = Math.max(0.015, ...amplitude);
@@ -207,6 +236,8 @@ export function AdminDogVoiceLab({
     setVisionError("");
     setSounds(null);
     setDogAssignments([]);
+    setBodyFrames([]);
+    setMomentCues({});
     setProgress(null);
     setError("");
     setAudioError("");
@@ -246,6 +277,8 @@ export function AdminDogVoiceLab({
     setError("");
     setSounds(null);
     setDogAssignments([]);
+    setBodyFrames([]);
+    setMomentCues({});
     setDone(false);
     setFeedbackKey((key) => key + 1);
   }
@@ -270,10 +303,13 @@ export function AdminDogVoiceLab({
     if (!visualOnly) {
       setSounds(null);
       setDogAssignments([]);
+      setBodyFrames([]);
+      setMomentCues({});
     }
     setDone(false);
     setFeedbackKey((key) => key + 1);
     setProgress(visualOnly ? "Aktualizujem sledovanie papule…" : "Pripravujem analýzu zvuku…");
+    let soundTimes: number[] = [];
     let firstSoundAt = visualOnly ? time : 0;
     try {
       if (!visualOnly)
@@ -295,8 +331,12 @@ export function AdminDogVoiceLab({
           );
           if (controller.signal.aborted) return;
           setSounds(audio);
-          const firstSound = mergeVocalWindows(audio.windows)[0];
+          const detected = mergeVocalWindows(audio.windows);
+          soundTimes = detected.map((e) => (e.start + e.end) / 2);
+          const firstSound = detected[0];
           firstSoundAt = firstSound ? Math.min(firstSound.end - 0.001, firstSound.start + 0.02) : 0;
+          // Show the already-available sound result during visual inference.
+          setTime(firstSoundAt);
         } catch (e) {
           if (controller.signal.aborted) return;
           setAudioError(e instanceof Error ? e.message : "Zvuk nie je dostupný.");
@@ -310,24 +350,55 @@ export function AdminDogVoiceLab({
         return;
       }
       setProgress(visualOnly ? "Aktualizujem sledovanie papule…" : "Načítavam detektor psa…");
-      const visual = await analyzeFrames(
-        el,
-        duration,
-        correctedSeed,
-        controller.signal,
-        (p) =>
-          setProgress(
-            (visualOnly ? "Aktualizujem sledovanie papule" : "Analyzujem obraz") + " · " + p + " %",
-          ),
-        offset,
-      );
-      if (controller.signal.aborted) return;
-      setFrames(visual.frames);
-      setDogDetectionAvailable(visual.dogDetectionAvailable);
-      if (!visual.dogDetectionAvailable) {
-        setVisionError(
-          "Automatická detekcia psa nie je v tomto prehliadači dostupná. Zvuk a ručne označená oblasť videa sa vyhodnocujú nezávisle.",
+      try {
+        const visual = await analyzeFrames(
+          el,
+          duration,
+          correctedSeed,
+          controller.signal,
+          (p) =>
+            setProgress(
+              (visualOnly ? "Aktualizujem sledovanie papule" : "Analyzujem obraz") +
+                " · " +
+                p +
+                " %",
+            ),
+          offset,
         );
+        if (controller.signal.aborted) return;
+        setFrames(visual.frames);
+        setDogDetectionAvailable(visual.dogDetectionAvailable);
+        if (!visual.dogDetectionAvailable) {
+          setVisionError(
+            "Automatická detekcia psa nie je v tomto prehliadači dostupná. Zvuk a ručne označená oblasť videa sa vyhodnocujú nezávisle.",
+          );
+        }
+      } catch {
+        if (controller.signal.aborted) return;
+        setVisionError("Sledovanie papule zlyhalo. Pokračujem rozborom tela.");
+        setDogDetectionAvailable(false);
+      }
+      if (includeBody && !visualOnly) {
+        try {
+          setProgress("Vyhodnocujem postoj a pohyb…");
+          const samples = await inspectBodyMedia(
+            el,
+            controller.signal,
+            (p) => setProgress("Postoj a pohyb · " + p + " %"),
+            offset,
+            duration,
+            soundTimes,
+          );
+          if (controller.signal.aborted) return;
+          setBodyFrames(samples);
+        } catch {
+          if (controller.signal.aborted) return;
+          setVisionError((previous) =>
+            [previous, "Rozbor tela sa nepodaril. Dostupné titulky zostávajú v prehrávači."]
+              .filter(Boolean)
+              .join(" "),
+          );
+        }
       }
       setDone(true);
       el.currentTime = offset + firstSoundAt;
@@ -350,7 +421,7 @@ export function AdminDogVoiceLab({
     }
   }
   function download() {
-    const blob = new Blob([buildSubtitleFile(events, context, dogAssignments)], {
+    const blob = new Blob([buildSubtitleFile(events, context, dogAssignments, moments, duration)], {
       type: "text/plain;charset=utf-8",
     });
     const link = URL.createObjectURL(blob);
@@ -380,6 +451,7 @@ export function AdminDogVoiceLab({
         (p) => setProgress("Exportujem video · " + p + " %"),
         offset,
         dogAssignments,
+        moments,
       );
       if (controller.signal.aborted) return;
       const link = URL.createObjectURL(result.blob);
@@ -412,8 +484,8 @@ export function AdminDogVoiceLab({
           <span className={styles.eyebrow}>PSIPEDIA.SK / PSÍ HLAS</span>
           <h2>Čo nám pes naznačuje?</h2>
           <p>
-            Dva oddelené výstupy: čo pes asi hovorí a čo hovorí jeho reč tela. Titulka je odhad
-            zámeru, nie doslovný preklad psa.
+            Na jednej časovej osi uvidíte, čo počuť a ako pes drží telo. Titulky ponúkajú možný
+            význam prejavu.
           </p>
         </div>
         <span className={styles.badge}>{publicBeta ? "Beta verzia" : "Správa experimentu"}</span>
@@ -536,7 +608,7 @@ export function AdminDogVoiceLab({
               checked={creative}
               onChange={(e) => setCreative(e.target.checked)}
             />{" "}
-            Zábavné titulky
+            Titulky s odhadom významu
           </label>
         </div>
       </div>
@@ -595,9 +667,7 @@ export function AdminDogVoiceLab({
                   <strong>Samostatná zvuková stopa</strong>
                   <span>{file?.name}</span>
                   <small>Bez obrazu sa reč tela nevyhodnocuje.</small>
-                  {active && activeResult && creative && (
-                    <strong aria-live="polite">{activeResult.caption}</strong>
-                  )}
+                  {subtitle && creative && <strong aria-live="polite">{subtitle.caption}</strong>}
                 </div>
               ) : (
                 <div
@@ -626,6 +696,7 @@ export function AdminDogVoiceLab({
                     }}
                     onError={() => setError("Prehliadač tento formát videa neprehrá.")}
                   />
+                  {showPose && pose && !progress && <DogSkeleton frame={pose} />}
                   {dog && (
                     <span className={styles.dogBox} style={position(dog)}>
                       PES
@@ -633,7 +704,7 @@ export function AdminDogVoiceLab({
                   )}
                   {muzzle && (
                     <span className={styles.muzzleBox} style={position(muzzle)}>
-                      {frame?.automaticRegion ? "NÁVRH OBLASTI" : "PAPUĽA"}
+                      {!seed ? (bodyFrames.length ? "NOS" : "NÁVRH OBLASTI") : "PAPUĽA"}
                     </span>
                   )}
                   {!progress && (
@@ -663,12 +734,13 @@ export function AdminDogVoiceLab({
                       }}
                     />
                   )}
-                  {active && activeResult && creative && (
+                  {subtitle && creative && (
                     <div className={styles.subtitle}>
                       <small>
-                        INTERPRETÁCIA PSIPEDIA · ISTOTA {activeResult.confidence.toUpperCase()}
+                        INTERPRETÁCIA PSIPEDIA · ISTOTA {subtitle.confidence.toUpperCase()}
                       </small>
-                      <strong>{activeResult.caption}</strong>
+                      <strong>{subtitle.caption}</strong>
+                      {subtitle.body && <span>{subtitle.body}</span>}
                     </div>
                   )}
                 </div>
@@ -729,7 +801,7 @@ export function AdminDogVoiceLab({
               ? "Zvukové udalosti uvidíte v časovej osi. Pre reč tela použite video alebo fotografiu."
               : seed
                 ? "Papuľa označená ručne. Ak už analýza prebehla, oprava automaticky prepočíta obraz bez opakovania zvuku."
-                : "Systém skúsi navrhnúť pohyblivú oblasť v rámci psa. Ak netrafí papuľu, kliknite na ňu. Pred prvou analýzou je označenie voliteľné."}
+                : "Pri dobre viditeľnej hlave systém navrhne oblasť papule. Ak netrafí papuľu, kliknite na ňu. Pred prvou analýzou je označenie voliteľné."}
           </p>
         </div>
         <div className={styles.telemetry}>
@@ -773,7 +845,7 @@ export function AdminDogVoiceLab({
           <div className={styles.metrics}>
             <div>
               <small>DRUH ZVUKU</small>
-              <strong>{active ? vocalNames[active.vocal] : "–"}</strong>
+              <strong>{sounding ? vocalNames[sounding.vocal] : "–"}</strong>
             </div>
             <div>
               <small>SKÓRE ZVUKU</small>
@@ -789,13 +861,19 @@ export function AdminDogVoiceLab({
             </div>
             {!isAudio && (
               <div>
-                <small>03 / POHYB SLEDOVANEJ OBLASTI</small>
+                <small>03 / OBLASŤ PAPULE</small>
                 <strong>
-                  {frame?.motion != null ? (frame.motion * 100).toFixed(1) + " %" : "–"}
+                  {frame?.automaticRegion && bodyFrames.length
+                    ? "Podľa nosa"
+                    : frame?.motion != null
+                      ? (frame.motion * 100).toFixed(1) + " %"
+                      : "–"}
                 </strong>
                 <small>
                   {muzzle
-                    ? "Zmena sledovanej obrazovej oblasti"
+                    ? frame?.automaticRegion && bodyFrames.length
+                      ? "Poloha odhadnutá z bodov hlavy"
+                      : "Zmena sledovanej obrazovej oblasti"
                     : "Neoznačená alebo stratená oblasť"}
                 </small>
               </div>
@@ -803,12 +881,25 @@ export function AdminDogVoiceLab({
           </div>
           <div className={styles.interpretation}>
             <small>1. Čo pes asi hovorí</small>
+            {bodyFrames.length > 0 && (
+              <>
+                <p>{currentBody}</p>
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={showPose}
+                    onChange={(e) => setShowPose(e.target.checked)}
+                  />{" "}
+                  Zobraziť anatomické body
+                </label>
+              </>
+            )}
             <p>
               {active && activeResult
                 ? activeResult.caption + " " + activeResult.meaning
                 : done && !sounds
                   ? "Zvuk nie je dostupný na vyhodnotenie."
-                  : done
+                  : sounds || done
                     ? "V tejto chvíli nebol spoľahlivo rozpoznaný psí zvuk."
                     : "Výsledok sa zobrazí po analýze."}
             </p>
@@ -895,7 +986,9 @@ export function AdminDogVoiceLab({
             <p>
               {seed
                 ? "Oblasť papule ste označili vy."
-                : "Automatický návrh je založený na pohybe, nie na rozpoznaní úst. Polohu môžete opraviť kliknutím."}
+                : bodyFrames.length
+                  ? "Rámik vychádza z polohy nosa, oka a krku. Otvorenie úst z neho nevieme určiť. Polohu môžete opraviť kliknutím."
+                  : "Oblasť navrhnutá podľa pohybu. Polohu môžete opraviť kliknutím."}
             </p>
           )}
           {includeBody && !isAudio && (
@@ -913,8 +1006,11 @@ export function AdminDogVoiceLab({
         <DogVoiceBody
           sharedFile={isAudio ? null : file}
           sharedOffset={offset}
-          sharedDuration={duration}
+          key={JSON.stringify([url, offset, duration])}
+          sharedTime={time}
+          sharedFrames={bodyFrames}
           sharedReady={done && !isAudio}
+          sharedVocalEvents={events}
           onSharedSignalsChange={setBodyCues}
           sharedBreed={breedName}
           sharedContextKey={context}
@@ -935,7 +1031,7 @@ export function AdminDogVoiceLab({
           <button
             type="button"
             className={styles.secondary}
-            disabled={!events.length || !!progress}
+            disabled={!done || !events.length || !!progress}
             onClick={download}
           >
             Stiahnuť titulky SRT
@@ -968,11 +1064,7 @@ export function AdminDogVoiceLab({
                 </button>
                 <div>
                   {(() => {
-                    const result = interpretVocalEvent(event, context, {
-                      breed: breedName,
-                      events,
-                      dogLabel: dogAssignments[i] || undefined,
-                    });
+                    const result = moments[i];
                     return (
                       <>
                         <strong>
@@ -985,6 +1077,42 @@ export function AdminDogVoiceLab({
                           </p>
                         )}
                         <p>{result.meaning}</p>
+                        {!isAudio &&
+                          done &&
+                          includeBody &&
+                          !describeMoment(bodyFrames, offset + event.start, offset + event.end)
+                            .multiple && (
+                            <details className={styles.moment}>
+                              <summary>
+                                Spresniť reč tela pri tomto zvuku ({momentCues[i]?.length ?? 0})
+                              </summary>
+                              <p>
+                                Označte len to, čo pri tomto zvuku vidíte. Uši, pysky a celý chvost
+                                model automaticky nerozpoznáva.
+                              </p>
+                              {bodySignals.map(([id, label]) => (
+                                <label key={id}>
+                                  <input
+                                    type="checkbox"
+                                    checked={momentCues[i]?.includes(id) ?? false}
+                                    onChange={(e) => {
+                                      const checked = e.currentTarget.checked;
+                                      setMomentCues((prev) => {
+                                        const before = prev[i] ?? [];
+                                        return {
+                                          ...prev,
+                                          [i]: checked
+                                            ? [...before, id]
+                                            : before.filter((x) => x !== id),
+                                        };
+                                      });
+                                    }}
+                                  />
+                                  {label}
+                                </label>
+                              ))}
+                            </details>
+                          )}
                         <p>
                           <strong>Istota:</strong> {result.confidence}.{" "}
                           <strong>Alternatíva:</strong> {result.alternative}

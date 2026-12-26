@@ -774,24 +774,343 @@ test("two barks with missing acoustic features do not imply regular, harsh or al
   assert.equal(result.score, 0.5);
   assert.match(result.evidence.join(" "), /pravidelnosť zatiaľ neurčená/);
   assert.doesNotMatch(result.evidence.join(" "), /drsnejší charakter|poplach|frustráci/);
-  assert.equal(classifyBarkSequence([...barks, { start: 1.2, end: 1.4, vocal: "bark" }]).pattern, "neurčený");
+  assert.equal(
+    classifyBarkSequence([...barks, { start: 1.2, end: 1.4, vocal: "bark" }]).pattern,
+    "neurčený",
+  );
 });
 
 test("repeated tonal or missing-feature calls cannot masquerade as harsh barks", () => {
-  const calls = [0, 0.6, 1.2, 1.8].map(start => ({
-    start, end: start + 0.2, vocal: "bark",
+  const calls = [0, 0.6, 1.2, 1.8].map((start) => ({
+    start,
+    end: start + 0.2,
+    vocal: "bark",
     acoustic: { roughness: 0.1, tonality: 0.8 },
   }));
   assert.notEqual(classifyBarkSequence(calls).pattern, "poplach/frustrácia");
-  assert.equal(classifyBarkSequence(calls.map((event, i) => i > 0 ? { ...event, acoustic: undefined } : event)).pattern, "neurčený");
+  assert.equal(
+    classifyBarkSequence(
+      calls.map((event, i) => (i > 0 ? { ...event, acoustic: undefined } : event)),
+    ).pattern,
+    "neurčený",
+  );
 });
 
 test("unassigned sounds remain low confidence regardless of extra explanatory notes", () => {
-  const event = { start: 0, end: 0.2, vocal: "bark", score: 0.9,
-    acoustic: { dominantHz: 200, roughness: 0.8, tonality: 0.01, spectralCentroidHz: 700, zeroCrossingRate: 0.08, crestFactor: 3 } };
-  const events = [event, { ...event, start: 0.6, end: 0.8, acoustic: { ...event.acoustic, dominantHz: 900 } }];
-  const output = interpretVocalEvent(event, "alert", { events, breed: "mops", bodySummary: "Pes viditeľný." });
+  const event = {
+    start: 0,
+    end: 0.2,
+    vocal: "bark",
+    score: 0.9,
+    acoustic: {
+      dominantHz: 200,
+      roughness: 0.8,
+      tonality: 0.01,
+      spectralCentroidHz: 700,
+      zeroCrossingRate: 0.08,
+      crestFactor: 3,
+    },
+  };
+  const events = [
+    event,
+    { ...event, start: 0.6, end: 0.8, acoustic: { ...event.acoustic, dominantHz: 900 } },
+  ];
+  const output = interpretVocalEvent(event, "alert", {
+    events,
+    breed: "mops",
+    bodySummary: "Pes viditeľný.",
+  });
   assert.equal(output.confidence, "nízka");
   assert.match(output.evidence.join(" "), /Pôvod zvuku nie je priradený/);
   assert.match(buildSubtitleFile(events, "alert"), /istota nízka/);
+});
+
+test("shifted generic recovery requires borderline original evidence and never invents a subtype", async () => {
+  const { recoverShiftedGenericDogAudio } = await import("../lib/dog-voice-lab.ts");
+  const none = { vocal: null, score: 0 };
+  const borderline = [
+    { categoryName: "Dog", score: 0.33 },
+    { categoryName: "Pig", score: 0.41 },
+  ];
+  const shifted = [
+    { categoryName: "Dog", score: 0.41 },
+    { categoryName: "Growling", score: 0.14 },
+  ];
+  assert.deepEqual(recoverShiftedGenericDogAudio(none, borderline, shifted), {
+    vocal: "dog",
+    score: 0.41,
+  });
+  assert.equal(
+    recoverShiftedGenericDogAudio(none, [{ categoryName: "Dog", score: 0.03 }], shifted).vocal,
+    null,
+  );
+  assert.equal(
+    recoverShiftedGenericDogAudio(none, borderline, [{ categoryName: "Bark", score: 0.7 }]).vocal,
+    null,
+  );
+  const known = { vocal: "whimper", score: 0.8 };
+  assert.deepEqual(recoverShiftedGenericDogAudio(known, borderline, shifted), known);
+});
+
+test("dog runtime startup is bounded; late model gets disposed", async () => {
+  const { withDogRuntimeDeadline } = await import("../lib/dog-voice-detector-client.ts");
+  let settle;
+  let released = 0;
+  const waiting = new Promise((resolve) => {
+    settle = resolve;
+  });
+  await assert.rejects(
+    withDogRuntimeDeadline(waiting, 5, () => {
+      released++;
+    }),
+    /timed out/,
+  );
+  settle("model");
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.equal(released, 1);
+  assert.equal(await withDogRuntimeDeadline(Promise.resolve("ready"), 100), "ready");
+  const detector = readFileSync("lib/dog-voice-detector-client.ts", "utf8");
+  assert.match(detector, /WASM_HAS_MULTITHREAD_SUPPORT", false/);
+  assert.match(detector, /removeBackend\("wasm"\)/);
+});
+
+test("scene analysis links horse/person and audio observations without claiming cause or identity", async () => {
+  const { summarizeSurroundings } = await import("../lib/dog-voice-body.ts");
+  const dog = { box: { x: 0.1, y: 0.3, w: 0.2, h: 0.3 } };
+  const horse = { kind: "horse", box: { x: 0.3, y: 0.1, w: 0.5, h: 0.6 }, score: 0.8 };
+  const person = { kind: "person", box: { x: 0.1, y: 0.6, w: 0.4, h: 0.4 }, score: 0.85 };
+  const frames = [
+    { at: 0, dogs: [dog], scene: [horse, person] },
+    { at: 0.5, dogs: [dog], scene: [horse, person] },
+    { at: 1, dogs: [], scene: [horse] },
+    { at: 1.5, dogs: [], scene: [] },
+  ];
+  const result = summarizeSurroundings(frames, [
+    { start: 0.2, end: 0.6, vocal: "dog", score: 0.41 },
+  ]);
+  assert.match(result.detail, /kôň.*človek|človek.*kôň/i);
+  assert.match(result.evidence.join(" "), /zdroj zvuku ani súvislosť.*nie sú potvrdené/i);
+  assert.match(result.evidence.join(" "), /mohla.*kamera|pohla kamera/i);
+  assert.match(summarizeSurroundings([{ at: 0, dogs: [dog], scene: null }]).title, /neoverené/);
+  assert.doesNotMatch(
+    summarizeSurroundings([{ at: 0, dogs: [dog], scene: [{ ...horse, score: 0.3 }] }]).detail,
+    /kôň/,
+  );
+});
+
+test("repeated weak livestock signals are described only as a possible larger animal", async () => {
+  const { summarizeSurroundings } = await import("../lib/dog-voice-body.ts");
+  const dog = { box: { x: 0.1, y: 0.3, w: 0.2, h: 0.3 } };
+  const animal = { kind: "large-animal", box: { x: 0.3, y: 0.1, w: 0.5, h: 0.6 }, score: 0.43 };
+  const items = [
+    { at: 0, dogs: [dog], scene: [animal] },
+    { at: 0.5, dogs: [dog], scene: [animal] },
+  ];
+  const result = summarizeSurroundings(items);
+  assert.match(result.detail, /možné väčšie zviera/);
+  assert.doesNotMatch(result.detail, /kôň|krava|ovca/);
+  assert.doesNotMatch(summarizeSurroundings(items.slice(0, 1)).detail, /možné väčšie zviera/);
+});
+
+test("single-event acoustics use the FSD50K-calibrated thresholds", () => {
+  // Roughness 0.4 / tonality 0.03 are typical real barks (medians 0.31/0.012);
+  // the old 0.55/0.08 cut-offs classified them as neither harsh nor tonal.
+  const harsh = {
+    start: 0,
+    end: 0.25,
+    vocal: "bark",
+    score: 0.9,
+    acoustic: {
+      dominantHz: 300,
+      roughness: 0.4,
+      tonality: 0.005,
+      spectralCentroidHz: 900,
+      zeroCrossingRate: 0.05,
+      crestFactor: 3,
+    },
+  };
+  const higher = {
+    ...harsh,
+    start: 2,
+    end: 2.25,
+    acoustic: { ...harsh.acoustic, dominantHz: 700 },
+  };
+  const out = interpretVocalEvent(harsh, "unknown", { events: [harsh, higher] });
+  assert.match(out.caption, /odstup/);
+  assert.match(out.evidence.join(" "), /drsnejší/);
+  const tonal = {
+    ...harsh,
+    acoustic: { ...harsh.acoustic, dominantHz: 800, roughness: 0.2, tonality: 0.03 },
+  };
+  const lower = { ...harsh, start: 2, end: 2.25, acoustic: { ...harsh.acoustic, dominantHz: 400 } };
+  assert.match(
+    interpretVocalEvent(tonal, "unknown", { events: [tonal, lower] }).caption,
+    /kontakt/,
+  );
+});
+
+test("bark sequence reports escalation when gaps shorten and roughness rises", () => {
+  const starts = [0, 2, 3.6, 4.6, 5.2, 5.6];
+  const calls = starts.map((start, i) => ({
+    start,
+    end: start + 0.2,
+    vocal: "bark",
+    acoustic: { roughness: 0.2 + i * 0.08, tonality: 0.005 },
+  }));
+  const evidence = classifyBarkSequence(calls).evidence.join(" ");
+  assert.match(evidence, /Pauzy medzi štekmi sa skracujú/);
+  assert.match(evidence, /ku koncu série drsnejšie/);
+});
+
+test("duplicate body cues are one observation, not medium confidence", async () => {
+  const { interpretBody } = await import("../lib/dog-voice-body.ts");
+  assert.equal(interpretBody(["stiff", "stiff", "stiff"]).confidence, "nízka");
+  assert.equal(interpretBody(["stiff", "tucked", "piloerection"]).confidence, "stredná");
+  // Play cues conflicting with concern cues keep confidence low.
+  assert.equal(
+    interpretBody(["bow", "loose", "stiff", "tucked", "piloerection"]).confidence,
+    "nízka",
+  );
+});
+
+import {
+  alignMuzzle,
+  closestBodyFrame,
+  describeMoment,
+  interpretMoment,
+} from "../lib/dog-voice-timeline.ts";
+import { captionEnd } from "../lib/dog-voice-lab.ts";
+
+const momentSound = { start: 0.1, end: 0.35, vocal: "bark", score: 0.8 };
+function singlePose(at, posture = "sit") {
+  return {
+    at,
+    dogs: [
+      {
+        box: { x: 0.1, y: 0.1, w: 0.8, h: 0.8 },
+        anatomy: {
+          posture,
+          points: [
+            { id: 0, x: 0.6, y: 0.3 },
+            { id: 2, x: 0.72, y: 0.35 },
+            { id: 3, x: 0.4, y: 0.38 },
+          ],
+        },
+      },
+    ],
+  };
+}
+test("source offsets align a clipped sound, and frames expire in gaps", () => {
+  const frames = [singlePose(0, "lie"), singlePose(12), singlePose(12.5)];
+  const result = interpretMoment(momentSound, "unknown", {
+    events: [momentSound],
+    frames,
+    offset: 12,
+  });
+  assert.match(result.body, /Sed.*doprava/);
+  assert.doesNotMatch(result.body, /Ľah/);
+  assert.equal(closestBodyFrame(frames, 13), undefined);
+  assert.match(describeMoment(frames, 12.9, 13).detail, /nepodarilo/);
+  assert.match(describeMoment([singlePose(0), singlePose(0.5, "lie")], 0, 0.5).detail, /líšia/);
+});
+test("manual cues affect only their sound and export, without increasing confidence", () => {
+  const options = { events: [momentSound], frames: [singlePose(0)], offset: 0 };
+  const marked = interpretMoment(momentSound, "unknown", {
+    ...options,
+    signals: ["earsBack", "lip"],
+  });
+  assert.match(marked.caption, /priestoru/);
+  assert.equal(marked.confidence, "nízka");
+  assert.notEqual(interpretMoment(momentSound, "unknown", options).caption, marked.caption);
+  assert.ok(
+    buildSubtitleFile(options.events, "unknown", [], [marked], 3).includes(
+      marked.caption + "\n" + marked.body,
+    ),
+  );
+  assert.match(
+    interpretMoment(momentSound, "play", { ...options, signals: ["bow", "loose", "stiff"] })
+      .caption,
+    /Zmiešané/,
+  );
+});
+test("multiple dogs suppress posture attribution and tentative play captions", () => {
+  const frame = singlePose(0);
+  frame.dogs.push(frame.dogs[0]);
+  const result = interpretMoment(momentSound, "play", {
+    events: [momentSound],
+    frames: [frame],
+    offset: 0,
+    signals: ["bow", "loose"],
+  });
+  assert.match(result.caption, /neistý/);
+  assert.doesNotMatch(result.body, /Sed/);
+});
+test("a tracked patch on background is removed or anchored to visible facial points", () => {
+  const sample = singlePose(0);
+  const frame = {
+    at: 0,
+    automaticRegion: true,
+    motion: 0.5,
+    muzzle: { x: 0, y: 0.9, w: 0.1, h: 0.1 },
+  };
+  const aligned = alignMuzzle(frame, sample);
+  assert.ok(aligned.muzzle.x < 0.72 && aligned.muzzle.x + aligned.muzzle.w > 0.72);
+  assert.equal(aligned.motion, null);
+  assert.equal(alignMuzzle(frame).muzzle, null);
+  assert.equal(alignMuzzle({ ...frame, automaticRegion: false }, sample).muzzle, frame.muzzle);
+  sample.dogs.push(sample.dogs[0]);
+  assert.equal(alignMuzzle(frame, sample).muzzle, null);
+});
+test("subtitle dwell is bounded by the next sound and clip end, leaving measured times intact", () => {
+  const events = [momentSound, { ...momentSound, start: 1, end: 1.2 }];
+  assert.equal(captionEnd(events, 0, 3), 1);
+  assert.equal(captionEnd(events, 1, 1.4), 1.4);
+  assert.equal(captionEnd(events, 1, 5), 2.8);
+  assert.equal(momentSound.end, 0.35);
+});
+test("a bow caption requires repeated geometry at the bark and yields to conflicting evidence", () => {
+  function low(at) {
+    const sample = singlePose(at, null);
+    sample.dogs[0].anatomy.points = [
+      [2, 0.7],
+      [3, 0.65],
+      [4, 0.3],
+      [5, 0.65],
+      [6, 0.8],
+      [7, 0.9],
+      [11, 0.3],
+      [13, 0.9],
+    ].map(([id, y]) => ({ id, x: 0.5, y, score: 0.9 }));
+    return sample;
+  }
+  const options = { events: [momentSound], offset: 0, frames: [low(0), low(0.5)] };
+  assert.match(interpretMoment(momentSound, "unknown", options).caption, /pozývam/);
+  assert.doesNotMatch(
+    interpretMoment(momentSound, "unknown", { ...options, frames: [low(0)] }).caption,
+    /pozývam/,
+  );
+  assert.doesNotMatch(
+    interpretMoment(momentSound, "unknown", { ...options, signals: ["avoid"] }).caption,
+    /pozývam/,
+  );
+});
+test("local bark runs yield different captions, and a break prevents carry-over", () => {
+  const events = [0, 0.6, 1.2, 8].map((start) => ({
+    ...momentSound,
+    start,
+    end: start + 0.25,
+    acoustic: { roughness: 0.5, tonality: 0.005 },
+  }));
+  const read = (event) =>
+    interpretMoment(event, "unknown", { events, frames: [], offset: 0 }).caption;
+  assert.match(read(events[0]), /Pozor/);
+  assert.notEqual(read(events[0]), read(events[1]));
+  assert.match(read(events[3]), /Štekot/);
+});
+test("missing head landmarks are not a vote for or against a direction", () => {
+  const samples = [singlePose(0), singlePose(0.25), singlePose(0.5)];
+  samples[1].dogs[0].anatomy.points = [];
+  assert.match(describeMoment(samples, 0, 0.5).detail, /doprava/);
+  samples[2].dogs[0].anatomy.points[1].x = 0.15;
+  assert.doesNotMatch(describeMoment(samples, 0, 0.5).detail, /doprava|doľava/);
 });

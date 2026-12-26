@@ -146,22 +146,42 @@ z detektora.
 
 ## Dodatočná skúška odolnosti a skutočných videí (26. 12. 2026)
 
-- 20 rôznych nahrávok štekotu z 10 psov (dva kontexty na psa), z výskumu Yin & McCowan (2004), [archív nahrávok](https://archive.org/details/dog_barks). Nepublikujeme ich zvuk. Do YAMNet TFLite sme poslali rovnaké 0,975 s okná a produkčné rozhodovanie z TypeScriptu. Nejde o anotáciu každého jednotlivého zvuku. Test zahŕňa normálny záznam, −24 dB a umelo pridaný biely šum (RMS šumu 0,56 RMS signálu, približne 5 dB SNR). 
+- 20 rôznych nahrávok štekotu z 10 psov (dva kontexty na psa), z výskumu Yin & McCowan (2004), [archív nahrávok](https://archive.org/details/dog_barks). Nepublikujeme ich zvuk. Do YAMNet TFLite sme poslali rovnaké 0,975 s okná a produkčné rozhodovanie z TypeScriptu. Nejde o anotáciu každého jednotlivého zvuku. Test zahŕňa normálny záznam, −24 dB a umelo pridaný biely šum (RMS šumu 0,56 RMS signálu, približne 5 dB SNR).
 - Pôvodný model: psí zvuk v 20/20 bežných, 20/20 stíšených a 16/20 zašumených klipoch; štekot konkrétne v 13/20 zašumených klipoch. Ticho, biely šum, tón 440 Hz a brum 60 Hz: 0/4 falošných detekcií.
 - Experiment so spektrálnym odčítaním nepriniesol zlepšenie na úrovni klipov, nepoužili sme ho. Druhá cesta je pásmový filter 80–2800 Hz pri 16 kHz, len ako náhradný pohľad, pokiaľ pôvodné okno nerozpoznalo žiadny psí zvuk. Vyžadujeme výsledné skóre min. 0,35 a nemeníme pôvodný zvuk ani akustické deskriptory. V oddelenej polovici psov boli rozpoznané psie zvuky v 9/10 zašumených klipoch namiesto 8/10; celkový výsledok 18/20 namiesto 16/20. Určenie konkrétneho šteku zostalo 13/20. Pri všetkých štyroch syntetických negatívach a overenom hnedom šume nevznikol falošný psí zvuk; toto nie je dôkaz bezchybnosti na skutočných negatívnych zvukoch. Pre ďalšie zvukové triedy sa príliš slabé výsledky neodhadujú.
 - Browser (Chromium): všetkých 10/10 prípadov z pôvodnej licencovanej sady prešlo (normálne a −35 dB: štekot, dva vrčania, kňučanie, hnedý šum).
 
 ### Videá – reálny browser, 2 vzorky za sekundu
 
-| Zdroj | Snímky | Zistenie |
-|---|---:|---|
-| [Imbir – jedno zaštekanie](https://commons.wikimedia.org/wiki/File:Imbir_-_szczekni%C4%99cie.webm), Julo, CC BY-SA 4.0 | 3 | pes 3/3, 10 anatomických bodov na snímku, rozpoznaný štekot |
-| [Goldendoodle a čierny labrador pri hre](https://commons.wikimedia.org/wiki/File:Goldendoodle_and_Black_Lab_puppies_playing_in_slow_motion.webm), Tim Sweet, CC BY-SA 3.0 | 14 | aspoň jeden pes 14/14; dva psy 11/14; bez spoľahlivého odhadu sed/stoj/ľah počas behu |
-| [Ležiaci pes v Batumi](https://commons.wikimedia.org/wiki/File:Batumi2025dog-laying-relax.webm), Vitaly Zdanevich, CC BY 4.0 | 14 | pes 8/14; prvé sekundy pes nie je v zábere, netypická poloha na chrbte sa neodhadla |
-| [Kňučiaci pes za plotom](https://commons.wikimedia.org/wiki/File:Dog_whimpering.webm), Андрей Романенко | 14 | kňučanie zachytené, malé vzdialené telo za plotom 0/14 detekcií; nepriraďujeme zvuk k neviditeľnej papuli |
+| Zdroj                                                                                                                                                                     | Snímky | Zistenie                                                                                                  |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -----: | --------------------------------------------------------------------------------------------------------- |
+| [Imbir – jedno zaštekanie](https://commons.wikimedia.org/wiki/File:Imbir_-_szczekni%C4%99cie.webm), Julo, CC BY-SA 4.0                                                    |      3 | pes 3/3, 10 anatomických bodov na snímku, rozpoznaný štekot                                               |
+| [Goldendoodle a čierny labrador pri hre](https://commons.wikimedia.org/wiki/File:Goldendoodle_and_Black_Lab_puppies_playing_in_slow_motion.webm), Tim Sweet, CC BY-SA 3.0 |     14 | aspoň jeden pes 14/14; dva psy 11/14; bez spoľahlivého odhadu sed/stoj/ľah počas behu                     |
+| [Ležiaci pes v Batumi](https://commons.wikimedia.org/wiki/File:Batumi2025dog-laying-relax.webm), Vitaly Zdanevich, CC BY 4.0                                              |     14 | pes 8/14; prvé sekundy pes nie je v zábere, netypická poloha na chrbte sa neodhadla                       |
+| [Kňučiaci pes za plotom](https://commons.wikimedia.org/wiki/File:Dog_whimpering.webm), Андрей Романенко                                                                   |     14 | kňučanie zachytené, malé vzdialené telo za plotom 0/14 detekcií; nepriraďujeme zvuk k neviditeľnej papuli |
 
 Skúšané úseky max. 7 s, privátne lokálne spracovanie, bez redistribúcie videí. Výsledky pred najnovšou opravou šumu používajú reálny anatomický model, ale nepodporujú tvrdenie o doslovnom preklade. Ďalšia priorita: detekcia malého psa za prekážkou, rôzne orientácie tela, a samostatné validované obrysy papule.
 
 ### Regression: missing evidence and speaker attribution (26 December)
 
 Added three deterministic regression tests: two short barks with no acoustic descriptors cannot establish regularity or alert/frustration; fast tonal barks and partial descriptors cannot masquerade as harsh barks; unassigned audio cannot earn medium interpretation confidence merely from multiple explanatory strings. Sequence interpretation now needs at least three measured calls, two gaps, at least 75% descriptor coverage, and actual acoustic support. Confidence no longer grows with the length of the evidence list. Static 2-D shoulder–hip distance is not interpreted as evidence of forward weight shift. These tests are logic checks, not a validated translation of dog communication. All 36 unit tests passed.
+
+
+### Live browser regression, 26 December
+
+A private, owner-supplied 5.97 s portrait MP4 reproduced a production-only stall. H.264/AAC decoded successfully, but TFJS selected the threaded SIMD binary even with one requested thread; its blob worker importScripts failed under the beta page security policy and blocked visual inference. A browser-local intercept of the exact production JS (no site changes, no media uploads) disabled WASM multithread support and verified the nonthreaded SIMD binary loaded. A second bounded quarter-window evaluation when the original dog class score is borderline recovered one generic canine sound segment, without asserting a subtype or speaker; no threshold lowering. With both fixes the real video returned one ~0.49 s generic audio segment and 7/12 body frames containing a dog (voice view 67%); partially visible anatomy was limited (3/17 at the selected frame). This is one regression case, not an accuracy estimate. No private video, audio, image or identifying metadata is checked into the repository. New deterministic checks cover deadline/late disposal and conservative shifted recovery; complete CI before release.
+
+### Surroundings and timing
+
+Reuse unfiltered full-frame COCO labels in detailed body analysis. Record people, vehicles and other animals separately from dogs; only repeated/strong observations identify a class, and repeated weaker livestock labels are reported as a possible larger animal, without asserting species. Time-aligned sound and co-presence are observations, not causal inference or speaker identification. The same private clip's full-frame COCO trace had two low-confidence livestock labels (0.45 and 0.48), so this case must not be presented as a confirmed horse/cow identification. Two added deterministic tests verify co-presence/timing and ambiguity/missing-data handling. Four new regression tests pass. No private media is stored or committed.
+### Zjednotenie prahov a eskalácia série (26. 12. 2026, večer)
+
+Kalibrácia prahov drsnosti (0,35) a tonality (0,02) platila len pre
+`classifyBarkSequence`; interpretácia jednotlivého zvuku v
+`interpretVocalEvent` stále používala nedosiahnuteľné prahy 0,55/0,08, takže
+typický reálny štekot (mediány 0,31/0,012) nebol ani „drsný“, ani „tonálny“.
+Prahy sú teraz zdieľané konštanty `HARSH_ROUGHNESS`/`TONAL_TONALITY`.
+Séria štekov navyše hlási eskaláciu/upokojovanie (skracovanie pauz a rast
+drsnosti medzi prvou a druhou polovicou série) a duplicitné označenie toho
+istého signálu reči tela sa už nepočíta ako nezávislý dôkaz istoty.
+Regresné testy: 39/39.

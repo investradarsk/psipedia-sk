@@ -138,7 +138,9 @@ try {
     .getByRole("textbox", { name: /Čo sa dialo približne 10 sekúnd pred zvukom/ })
     .fill("Pes bol pri dverách, zazvonil zvonček a prišla návšteva.");
   await page.getByRole("button", { name: "Spustiť analýzu", exact: true }).click();
-  await page.getByText("Používame video z analýzy Psí hlas. Netreba ho nahrávať znova.").waitFor();
+  await page.getByText(/Rozbor sleduje čas hlavného prehrávača/).waitFor();
+  assert.equal(await page.locator("video").count(), 1, "one shared video for sound and pose");
+  assert.equal(await page.locator("input[type=file]").count(), 1, "one upload for the clip");
   await page.getByText(/Čo sa pes môže snažiť komunikovať/).waitFor({ timeout: 180000 });
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
   await page.screenshot({ path: out + "/combined.png", fullPage: true });

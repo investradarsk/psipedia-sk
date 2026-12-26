@@ -6,6 +6,8 @@ import {
   chooseDogAudioResult,
   bandLimitDogAudio,
   recoverBandLimitedDogAudio,
+  hasBorderlineDogEvidence,
+  recoverShiftedGenericDogAudio,
   prepareDogAudioWindow,
   MIN_DOG_AUDIO_RMS,
   waveform,
@@ -261,6 +263,16 @@ export async function analyzeAudio(
       const original = energy >= MIN_DOG_AUDIO_RMS ? classify(clean) : [];
       const enhanced = boosted ? classify(boosted) : [];
       let detected = chooseDogAudioResult(original, enhanced);
+      // A sub-second event can straddle fixed half-window hops. Re-centre
+      // only a borderline canine candidate; keep specific calls unchanged.
+      if (!detected.vocal && energy >= MIN_DOG_AUDIO_RMS && hasBorderlineDogEvidence(original)) {
+        const shifted = prepareDogAudioWindow(
+          audio.subarray(begin + hop / 2, Math.min(begin + hop / 2 + 15600, audio.length)),
+        );
+        if (shifted.energy >= MIN_DOG_AUDIO_RMS) {
+          detected = recoverShiftedGenericDogAudio(detected, original, classify(shifted.clean));
+        }
+      }
       if (!detected.vocal && energy >= MIN_DOG_AUDIO_RMS) {
         bandLimited ??= bandLimitDogAudio(audio);
         const view = prepareDogAudioWindow(

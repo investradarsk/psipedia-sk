@@ -741,3 +741,23 @@
     grid-template-columns: 1fr;
   }
 }
+.moment summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.moment label {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.4rem 0;
+}
+.moment input {
+  width: auto;
+  flex: none;
+}
+.subtitle span {
+  display: block;
+  font-size: 14px;
+  margin-top: 4px;
+  color: #c2f4d8;
+}
