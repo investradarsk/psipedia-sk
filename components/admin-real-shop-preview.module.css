@@ -760,7 +760,7 @@
   padding: 0;
   background: var(--cream);
 }
-.zoomTrigger span {
+.zoomTrigger > span[aria-hidden] {
   position: absolute;
   right: 12px;
   bottom: 12px;
@@ -788,8 +788,10 @@
 }
 .zoomDialog .photo,
 .zoomDialog .noPhoto {
-  max-height: 76dvh;
-  aspect-ratio: auto;
+  max-height: none;
+  width: 100%;
+  height: 100%;
+  aspect-ratio: 1;
   object-fit: contain;
 }
 .zoomHeader {
@@ -1828,4 +1830,124 @@
   .productPageGrid .detailGallery {
     padding: 12px;
   }
+}
+
+.zoomPicture {
+  position: relative;
+  display: block;
+  overflow: hidden;
+}
+.zoomText {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.zoomHeader strong {
+  overflow-wrap: anywhere;
+  line-height: 1.25;
+}
+.zoomStage {
+  display: grid;
+  place-items: center;
+  position: relative;
+  touch-action: pan-y pinch-zoom;
+  background: var(--cream);
+  border-radius: 16px;
+  overflow: hidden;
+}
+.zoomStage .zoomPicture {
+  width: min(100%, 65dvh);
+  aspect-ratio: 1;
+}
+.zoomStage button {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  left: 8px;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  width: 46px;
+  height: 46px;
+  background: var(--paper, #fff);
+  color: var(--forest);
+  font:
+    32px/1 Georgia,
+    serif;
+  box-shadow: 0 2px 12px color-mix(in srgb, var(--forest) 16%, transparent);
+  cursor: pointer;
+}
+.zoomStage button:last-child {
+  left: auto;
+  right: 8px;
+}
+.zoomStage button:hover {
+  background: var(--forest);
+  color: white;
+}
+.zoomDialog :focus-visible {
+  outline: 3px solid var(--forest);
+  outline-offset: 2px;
+}
+.zoomCount {
+  text-align: center;
+  margin: 10px 0;
+  font-size: 14px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.zoomOptions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 4px 20px;
+  background: var(--sage-light);
+  padding: 10px;
+  border-radius: 12px;
+}
+.zoomOptions label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  font-size: 14px;
+  cursor: pointer;
+}
+.zoomOptions input[type="checkbox"] {
+  width: 20px;
+  height: 20px;
+  min-height: 0;
+  accent-color: var(--forest);
+}
+.zoomOptions input[type="range"] {
+  width: 112px;
+  padding: 0;
+  accent-color: var(--forest);
+}
+.zoomOptions small {
+  flex-basis: 100%;
+  text-align: center;
+  line-height: 1.45;
+}
+
+.previewName {
+  min-height: 44px;
+  background: white;
+  border: 1px solid var(--forest);
+  color: var(--forest);
+  padding: 10px 16px;
+  font-weight: 650;
+  border-radius: 24px;
+  cursor: pointer;
+}
+.previewName:hover {
+  background: var(--sage-light);
+}
+.zoomStage .zoomPicture:has(.noPhoto) .zoomText,
+.zoomTrigger .zoomPicture:has(.noPhoto) .zoomText {
+  display: none;
 }

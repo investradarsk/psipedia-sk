@@ -344,6 +344,15 @@ try {
         .click();
       await page.getByLabel("Meno psa", { exact: true }).fill("Rex");
       await page.getByLabel("Meno majiteľa (nepovinné)", { exact: true }).fill("Alex");
+      await page.getByRole("button", { name: "Ukázať meno na produkte" }).click();
+      const sharedZoom = page.getByRole("dialog", { name: "Zväčšená fotografia" });
+      await sharedZoom.getByText("Alex & Rex", { exact: true }).waitFor();
+      await sharedZoom.locator('img[src$="green.svg"]').waitFor();
+      await sharedZoom.getByRole("button", { name: "Predchádzajúca fotografia" }).click();
+      await sharedZoom.locator('img[src$="black.svg"]').waitFor();
+      await sharedZoom.screenshot({ path: resolve(evidence, "shared-zoom-" + width + ".png") });
+      await sharedZoom.getByRole("button", { name: "Zavrieť fotografiu" }).click();
+      assert.equal(await page.getByLabel("Variant", { exact: true }).inputValue(), "Green / M");
       await page.getByRole("button", { name: "Pridať do skúšobného košíka" }).click();
       await page.getByRole("heading", { name: "Váš košík" }).waitFor();
       const cartPane = page.getByRole("region", { name: "Skúšobný košík" });
@@ -603,6 +612,23 @@ try {
         await detail.getByRole("button", { name: "Zväčšiť fotografiu" }).click();
         const zoom = page.getByRole("dialog", { name: "Zväčšená fotografia" });
         await zoom.waitFor();
+        const zoomPhoto = zoom.locator("img");
+        assert.match(await zoomPhoto.getAttribute("src"), /black.svg$/);
+        await zoom.getByRole("button", { name: "Ďalšia fotografia" }).click();
+        await zoom.locator('img[src$="green.svg"]').waitFor();
+        await zoom.getByRole("button", { name: "Predchádzajúca fotografia" }).click();
+        await zoom.locator('img[src$="black.svg"]').waitFor();
+        await page.keyboard.press("ArrowLeft");
+        await zoom.locator('img[src$="green.svg"]').waitFor();
+        await zoomPhoto.dispatchEvent("touchstart", {
+          touches: [{ identifier: 1, clientX: 240, clientY: 120 }],
+        });
+        await zoomPhoto.dispatchEvent("touchend", {
+          changedTouches: [{ identifier: 1, clientX: 95, clientY: 130 }],
+          touches: [],
+        });
+        await zoom.locator('img[src$="black.svg"]').waitFor();
+
         await zoom.getByRole("button", { name: "Zavrieť fotografiu" }).click();
         await detail.getByRole("button", { name: "Pozrieť darček Testovací hrnček" }).waitFor();
         if (configured && (width === 390 || width === 1440))
@@ -632,6 +658,20 @@ try {
         assert.doesNotMatch(await detail.innerText(), /8,97|USD/);
         await detail.getByLabel("Meno majiteľa (nepovinné)").fill("Martin");
         await detail.getByLabel("Meno psa").fill("Neo");
+
+        await detail.getByRole("button", { name: "Ukázať meno na produkte" }).click();
+        await zoom.getByText("Martin & Neo", { exact: true }).waitFor();
+        await zoom.getByLabel("Pôvodná fotka bez mena").check();
+        assert.equal(await zoom.locator("svg text").count(), 0);
+        await zoom.getByLabel("Pôvodná fotka bez mena").uncheck();
+        await zoom.getByLabel("Poloha mena").press("ArrowRight");
+        assert.equal(await zoom.locator("svg text").getAttribute("y"), "56");
+        await zoom.locator('img[src$="green.svg"]').waitFor();
+        assert.ok(await zoom.evaluate((el) => el.scrollWidth - el.clientWidth <= 1));
+        if (configured)
+          await zoom.screenshot({ path: resolve(evidence, "zoom-name-" + width + ".png") });
+        await page.keyboard.press("Escape");
+        await zoom.waitFor({ state: "hidden" });
         await detail.getByLabel("Počet kusov").fill("2");
         const dimensions = await page.evaluate(() => ({
           page: document.documentElement.scrollWidth - innerWidth,
@@ -758,6 +798,12 @@ try {
           await dialog.getByRole("heading", { name: "Kontrola testovacej objednávky" }).waitFor();
           assert.match(await dialog.innerText(), /54,70/);
         }
+        if (configured) {
+          await dialog.getByLabel(/Vyskúšať zamietnutie karty/).check();
+          await dialog.getByRole("button", { name: "Objednať · bez platby" }).click();
+          await dialog.getByText(/Skúšobná platba bola zamietnutá/).waitFor();
+          assert.equal(await dialog.getByLabel(/Vyskúšať zamietnutie karty/).isChecked(), false);
+        }
         await dialog.getByRole("radio", { name: /Bankový prevod/ }).check();
         await dialog.getByRole("button", { name: "Objednať · bez platby" }).click();
         await dialog.getByText(/Spôsob platby · Bankový prevod/).waitFor();
@@ -801,6 +847,27 @@ try {
         assert.ok(
           (await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)) <= 1,
         );
+        if (configured) {
+          await board.getByRole("combobox", { name: /Zmeniť stav DEMO-/ }).selectOption("ready");
+          const parcel = board.getByRole("region", { name: "Zásielka Printify" });
+          for (const name of [
+            "Odovzdať do výroby",
+            "Začať výrobu",
+            "Nahlásiť problém",
+            "Vyriešiť problém",
+            "Odovzdať kuriérovi",
+          ])
+            await parcel.getByRole("button", { name, exact: true }).click();
+          await parcel.getByText(/Priebeh zásielky/).click();
+          assert.equal(await board.getByRole("combobox", { name: /Zmeniť stav DEMO-/ }).count(), 0);
+          assert.ok(
+            await page.evaluate(() => document.documentElement.scrollWidth - innerWidth <= 1),
+          );
+          await parcel.screenshot({ path: resolve(evidence, "shipment-" + width + ".png") });
+          await parcel.getByRole("button", { name: "Potvrdiť doručenie" }).click();
+          await board.getByText("Doručená (test)", { exact: true }).waitFor();
+          assert.equal(await parcel.getByRole("button").count(), 0);
+        }
         await board.getByRole("button", { name: "Odstrániť test", exact: true }).click();
         await board.getByRole("button", { name: "Potvrdiť odstránenie", exact: true }).click();
         await page.getByText("Testovacie objednávky (0)", { exact: true }).waitFor();

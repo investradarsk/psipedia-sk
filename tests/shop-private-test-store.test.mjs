@@ -159,3 +159,93 @@ test("0195 has a pinned isolated owner-dispatched rollout, not generic backlog",
   assert.match(workflow, /environment: production/);
   assert.doesNotMatch(script, /d1"\s*,\s*"migrations"\s*,\s*"apply/);
 });
+
+test("supplier parcels persist separately, enforce progression and prevent post-dispatch cancellation", async () => {
+  const { demoOrderSummary } = await import("../lib/shop-private-orders.ts");
+  const sqlite = new DatabaseSync(":memory:");
+  try {
+    sqlite.exec(
+      readFileSync(
+        new URL("../drizzle/0195_private_shop_test_records.sql", import.meta.url),
+        "utf8",
+      ),
+    );
+    const db = sqliteD1(sqlite);
+    const key = await testRecordsOwnerKey("test@example.invalid");
+    let records = emptyShopTestRecords();
+    const save = async (change) => {
+      const next = applyShopTestMutation(records, change);
+      await saveShopTestRecords(db, key, records.revision, next);
+      records = await readShopTestRecords(db, key);
+    };
+    const mixed = {
+      ...order,
+      customerId: null,
+      lines: [...order.lines, { ...order.lines[0], id: crypto.randomUUID(), supplier: "Printful" }],
+      subtotalCents: 4980,
+      totalCents: 5470,
+    };
+    const status = (state) => ({ type: "status", id: order.id, state });
+    const shipment = (status, supplier = "Printify") => ({
+      type: "shipment",
+      id: order.id,
+      supplier,
+      status,
+    });
+    const reject = (change) => assert.throws(() => applyShopTestMutation(records, change));
+    reject({
+      type: "order",
+      order: {
+        ...mixed,
+        dispatches: [{ supplier: "Printify", status: "delivered", at: order.createdAt }],
+      },
+    });
+    await save({ type: "order", order: mixed });
+    reject(shipment("sent_to_provider"));
+    await save(status("artwork"));
+    reject(status("new"));
+    await save(status("ready"));
+    reject(shipment("shipped"));
+    await save(shipment("sent_to_provider"));
+    reject(status("cancelled"));
+    reject(shipment("sent_to_provider"));
+    await save(shipment("in_production"));
+    await save(shipment("problem"));
+    reject(shipment("shipped"));
+    await save(shipment("in_production"));
+    await save(shipment("shipped"));
+    await save(shipment("problem"));
+    reject(shipment("in_production"));
+    await save(shipment("shipped"));
+    await save(shipment("delivered"));
+    reject(shipment("problem"));
+    assert.equal(demoOrderSummary(records.orders[0]), "Čiastočne doručená");
+    for (const step of ["sent_to_provider", "in_production", "shipped", "delivered"])
+      await save(shipment(step, "Printful"));
+    assert.equal(demoOrderSummary(records.orders[0]), "Doručená (test)");
+    assert.equal(records.orders[0].dispatches.length, 12);
+    assert.equal(records.orders[0].totalCents, 5470);
+  } finally {
+    sqlite.close();
+  }
+});
+
+test("cancelled tests cannot be reopened and absent suppliers cannot receive shipments", () => {
+  const created = applyShopTestMutation(emptyShopTestRecords(), {
+    type: "order",
+    order: { ...order, customerId: null },
+  });
+  const status = (state) => ({ type: "status", id: order.id, state });
+  const cancelled = applyShopTestMutation(created, status("cancelled"));
+  for (const state of ["new", "artwork", "ready", "cancelled"])
+    assert.throws(() => applyShopTestMutation(cancelled, status(state)));
+  const ready = applyShopTestMutation(created, status("ready"));
+  assert.throws(() =>
+    applyShopTestMutation(ready, {
+      type: "shipment",
+      supplier: "Printful",
+      id: order.id,
+      status: "sent_to_provider",
+    }),
+  );
+});
