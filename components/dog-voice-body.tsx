@@ -1,4 +1,5 @@
 "use client";
+import { closestBodyFrame } from "@/lib/dog-voice-timeline";
 import { useEffect, useRef, useState } from "react";
 import { contextFromNote, type Context, type VocalEvent } from "@/lib/dog-voice-lab";
 import {
@@ -13,10 +14,53 @@ import { inspectBodyMedia, type BodyFrame } from "@/lib/dog-voice-body-client";
 import { landmarkNames, postureLabels, skeleton } from "@/lib/dog-voice-anatomy-client";
 import styles from "./dog-voice-body.module.css";
 
+export function DogSkeleton({ frame }: { frame: BodyFrame }) {
+  return (
+    <svg
+      className={styles.skeleton}
+      viewBox="0 0 1000 1000"
+      preserveAspectRatio="none"
+      aria-hidden="true"
+    >
+      {frame.dogs.map((dog, i) => {
+        const pts = new Map(dog.anatomy?.points.map((p) => [p.id, p]));
+        return (
+          <g key={i}>
+            {skeleton.map(([a, b]) => {
+              const p = pts.get(a),
+                q = pts.get(b);
+              return p && q ? (
+                <line
+                  key={a + ":" + b}
+                  x1={p.x * 1000}
+                  y1={p.y * 1000}
+                  x2={q.x * 1000}
+                  y2={q.y * 1000}
+                  vectorEffect="non-scaling-stroke"
+                />
+              ) : null;
+            })}
+            {dog.anatomy?.points.map((p) => (
+              <circle
+                key={p.id}
+                cx={p.x * 1000}
+                cy={p.y * 1000}
+                r="7"
+                vectorEffect="non-scaling-stroke"
+              />
+            ))}
+          </g>
+        );
+      })}
+    </svg>
+  );
+}
+
 export function DogVoiceBody({
   sharedFile,
   sharedOffset = 0,
-  sharedDuration = 30,
+  sharedFrames,
+  sharedTime = 0,
   sharedContext = "",
   sharedContextKey = "unknown",
   sharedReady = false,
@@ -26,7 +70,8 @@ export function DogVoiceBody({
 }: {
   sharedFile?: File | null;
   sharedOffset?: number;
-  sharedDuration?: number;
+  sharedFrames?: BodyFrame[];
+  sharedTime?: number;
   sharedContext?: string;
   sharedContextKey?: Context;
   sharedReady?: boolean;
@@ -39,7 +84,7 @@ export function DogVoiceBody({
   const abort = useRef<AbortController | null>(null);
   const url = useRef<string | null>(null);
   const [media, setMedia] = useState<{ url: string; video: boolean } | null>(null);
-  const [frames, setFrames] = useState<BodyFrame[]>([]);
+  const [localFrames, setFrames] = useState<BodyFrame[]>([]);
   const [at, setAt] = useState(0);
   const [duration, setDuration] = useState(0);
   const [offset, setOffset] = useState(0);
@@ -52,50 +97,12 @@ export function DogVoiceBody({
   const [selectedDog, setSelectedDog] = useState(1);
   const [breedDraft, setBreedDraft] = useState("");
   const signals = signalsByDog[selectedDog] ?? [];
-  const [done, setDone] = useState(false);
-  const [isShared, setIsShared] = useState(false);
+  const [localDone, setDone] = useState(false);
+  const isShared = Boolean(sharedFile);
+  const frames = isShared && sharedFrames ? sharedFrames : localFrames;
+  const done = isShared ? sharedReady : localDone;
   const breed = isShared ? sharedBreed : breedDraft;
-  const context = contextDraft ?? (isShared ? sharedContext : "");
-  const autoStarted = useRef(false);
-  const wasShared = useRef(false);
-  useEffect(() => {
-    if (!sharedFile) {
-      if (wasShared.current) {
-        abort.current?.abort();
-        if (url.current) URL.revokeObjectURL(url.current);
-        url.current = null;
-        setMedia(null);
-        setReady(false);
-        setFrames([]);
-        setDone(false);
-        setBusy(false);
-        setError("");
-        setSignalsByDog({});
-        setSelectedDog(1);
-        setContext(null);
-        setIsShared(false);
-        wasShared.current = false;
-      }
-      return;
-    }
-    wasShared.current = true;
-    abort.current?.abort();
-    if (url.current) URL.revokeObjectURL(url.current);
-    url.current = URL.createObjectURL(sharedFile);
-    setMedia({ url: url.current, video: true });
-    setIsShared(true);
-    setOffset(sharedOffset);
-    setAt(sharedOffset);
-    setReady(false);
-    setFrames([]);
-    setDone(false);
-    setSignalsByDog({});
-    setSelectedDog(1);
-    setContext(null);
-    setError("");
-    setBusy(false);
-    autoStarted.current = false;
-  }, [sharedFile, sharedOffset, sharedDuration]);
+  const context = isShared ? sharedContext : (contextDraft ?? "");
   useEffect(
     () => () => {
       abort.current?.abort();
@@ -103,16 +110,21 @@ export function DogVoiceBody({
     },
     [],
   );
-  const frame =
-    frames.length &&
-    (!media?.video || (at >= frames[0].at && at <= frames[frames.length - 1].at + 0.5))
+  const frame = isShared
+    ? closestBodyFrame(frames, sharedOffset + sharedTime)
+    : frames.length &&
+        (!media?.video || (at >= frames[0].at && at <= frames[frames.length - 1].at + 0.5))
       ? frames.reduce((best, f) => (Math.abs(f.at - at) < Math.abs(best.at - at) ? f : best))
       : undefined;
   const interpretation = interpretBody(signals, breed);
   const contextKey =
     isShared && contextDraft === null ? sharedContextKey : contextFromNote(context);
   const scene = summarizeBodyScene(frames, contextKey);
-  const surroundings = summarizeSurroundings(frames, isShared ? sharedVocalEvents : [], isShared ? sharedOffset : offset);
+  const surroundings = summarizeSurroundings(
+    frames,
+    isShared ? sharedVocalEvents : [],
+    isShared ? sharedOffset : offset,
+  );
   const contextComplete = contextKey !== "unknown" && context.trim().length >= 12;
   useEffect(() => {
     const singleDog =
@@ -146,7 +158,7 @@ export function DogVoiceBody({
         controller.signal,
         setProgress,
         media?.video ? offset : 0,
-        isShared ? sharedDuration : 30,
+        30,
       );
       if (!controller.signal.aborted) setFrames(result);
     } catch {
@@ -163,14 +175,6 @@ export function DogVoiceBody({
       }
     }
   }
-  useEffect(() => {
-    if (isShared && sharedReady && ready && !busy && !autoStarted.current) {
-      autoStarted.current = true;
-      void run();
-    }
-    // Start exactly once for each shared clip; uploading a different clip resets it.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isShared, sharedReady, ready, busy]);
   return (
     <section className={styles.panel} aria-labelledby="body-lab-title">
       <h2 id="body-lab-title">2. Čo hovorí reč tela psa</h2>
@@ -180,48 +184,50 @@ export function DogVoiceBody({
         oporou. Samotný postoj nepreukazuje emóciu ani zámer.
       </p>
       {isShared && (
-        <p role="status">Používame video z analýzy Psí hlas. Netreba ho nahrávať znova.</p>
+        <p role="status">
+          Rozbor sleduje čas hlavného prehrávača. Uši, pysky a pohyb chvosta môžete spresniť pri
+          konkrétnom zvuku.
+        </p>
       )}
-      <label className={styles.upload}>
-        Vyberte fotografiu alebo video
-        <input
-          type="file"
-          accept="image/jpeg,image/png,image/webp,video/*,.mov"
-          disabled={busy}
-          onChange={(event) => {
-            const file = event.target.files?.[0];
-            if (!file) return;
-            abort.current?.abort();
-            if (url.current) URL.revokeObjectURL(url.current);
-            setIsShared(false);
-            wasShared.current = false;
-            setContext(null);
-            autoStarted.current = false;
-            setMedia(null);
-            setReady(false);
-            setFrames([]);
-            setOffset(0);
-            setAt(0);
-            setDuration(0);
-            setSignalsByDog({});
-            setSelectedDog(1);
-            setDone(false);
-            setError("");
-            const isVideo =
-              file.type.startsWith("video/") || /\.(mov|mp4|webm|m4v)$/i.test(file.name);
-            if (!isVideo && !/^image\/(jpeg|png|webp)$/.test(file.type)) {
-              setError("Použite JPG, PNG, WebP alebo podporované video.");
-              return;
-            }
-            if (file.size > (isVideo ? 500 : 20) * 1024 * 1024) {
-              setError("Video najviac 500 MB, fotografia 20 MB.");
-              return;
-            }
-            url.current = URL.createObjectURL(file);
-            setMedia({ url: url.current, video: isVideo });
-          }}
-        />
-      </label>
+      {!isShared && (
+        <label className={styles.upload}>
+          Vyberte fotografiu alebo video
+          <input
+            type="file"
+            accept="image/jpeg,image/png,image/webp,video/*,.mov"
+            disabled={busy}
+            onChange={(event) => {
+              const file = event.target.files?.[0];
+              if (!file) return;
+              abort.current?.abort();
+              if (url.current) URL.revokeObjectURL(url.current);
+              setContext(null);
+              setMedia(null);
+              setReady(false);
+              setFrames([]);
+              setOffset(0);
+              setAt(0);
+              setDuration(0);
+              setSignalsByDog({});
+              setSelectedDog(1);
+              setDone(false);
+              setError("");
+              const isVideo =
+                file.type.startsWith("video/") || /\.(mov|mp4|webm|m4v)$/i.test(file.name);
+              if (!isVideo && !/^image\/(jpeg|png|webp)$/.test(file.type)) {
+                setError("Použite JPG, PNG, WebP alebo podporované video.");
+                return;
+              }
+              if (file.size > (isVideo ? 500 : 20) * 1024 * 1024) {
+                setError("Video najviac 500 MB, fotografia 20 MB.");
+                return;
+              }
+              url.current = URL.createObjectURL(file);
+              setMedia({ url: url.current, video: isVideo });
+            }}
+          />
+        </label>
+      )}
       {media && (
         <div className={styles.preview}>
           <div className={styles.mediaFrame}>
@@ -235,7 +241,6 @@ export function DogVoiceBody({
                 onLoadedData={(e) => {
                   setReady(true);
                   setDuration(e.currentTarget.duration);
-                  if (isShared) e.currentTarget.currentTime = offset;
                 }}
                 onTimeUpdate={(e) => setAt(e.currentTarget.currentTime)}
                 onError={() => setError("Video sa nedá prehrať.")}
@@ -266,50 +271,30 @@ export function DogVoiceBody({
                   <span>Pes {i + 1}</span>
                 </div>
               ))}
-            {!busy && frame?.scene?.filter(item => item.kind !== "large-animal" || frames.filter(f => f.scene?.some(o => o.kind === "large-animal")).length >= 2).map((item, index) => (
-              <div className={styles.surroundingDetection} key={item.kind + index}
-                style={{left: `${item.box.x * 100}%`, top: `${item.box.y * 100}%`, width: `${item.box.w * 100}%`, height: `${item.box.h * 100}%`}}>
-                <span>{sceneNames[item.kind]}</span>
-              </div>
-            ))}
+            {!busy &&
+              frame?.scene
+                ?.filter(
+                  (item) =>
+                    item.kind !== "large-animal" ||
+                    frames.filter((f) => f.scene?.some((o) => o.kind === "large-animal")).length >=
+                      2,
+                )
+                .map((item, index) => (
+                  <div
+                    className={styles.surroundingDetection}
+                    key={item.kind + index}
+                    style={{
+                      left: `${item.box.x * 100}%`,
+                      top: `${item.box.y * 100}%`,
+                      width: `${item.box.w * 100}%`,
+                      height: `${item.box.h * 100}%`,
+                    }}
+                  >
+                    <span>{sceneNames[item.kind]}</span>
+                  </div>
+                ))}
             {!busy && frame?.dogs.some((dog) => dog.anatomy?.points.length) && (
-              <svg
-                className={styles.skeleton}
-                viewBox="0 0 1000 1000"
-                preserveAspectRatio="none"
-                aria-hidden="true"
-              >
-                {frame.dogs.map((dog, i) => {
-                  const pts = new Map(dog.anatomy?.points.map((p) => [p.id, p]));
-                  return (
-                    <g key={i}>
-                      {skeleton.map(([a, b]) => {
-                        const p = pts.get(a),
-                          q = pts.get(b);
-                        return p && q ? (
-                          <line
-                            key={a + ":" + b}
-                            x1={p.x * 1000}
-                            y1={p.y * 1000}
-                            x2={q.x * 1000}
-                            y2={q.y * 1000}
-                            vectorEffect="non-scaling-stroke"
-                          />
-                        ) : null;
-                      })}
-                      {dog.anatomy?.points.map((p) => (
-                        <circle
-                          key={p.id}
-                          cx={p.x * 1000}
-                          cy={p.y * 1000}
-                          r="7"
-                          vectorEffect="non-scaling-stroke"
-                        />
-                      ))}
-                    </g>
-                  );
-                })}
-              </svg>
+              <DogSkeleton frame={frame} />
             )}
           </div>
           {ready && (
@@ -409,11 +394,15 @@ export function DogVoiceBody({
           <small>Čo sa pes môže snažiť komunikovať? Automatické pozorovania a kontext.</small>
           <h3>{error ? "Automatické vyhodnotenie nie je dostupné" : scene.title}</h3>
           <p>{error ? "Skúste iný záber alebo doplňte viditeľné znaky nižšie." : scene.detail}</p>
-          {!error && <section aria-label="Celá situácia">
-            <h4>Celá situácia: {surroundings.title}</h4>
-            <p>{surroundings.detail}</p>
-            {surroundings.evidence.map(item => <p key={item}>{item}</p>)}
-          </section>}
+          {!error && (
+            <section aria-label="Celá situácia">
+              <h4>Celá situácia: {surroundings.title}</h4>
+              <p>{surroundings.detail}</p>
+              {surroundings.evidence.map((item) => (
+                <p key={item}>{item}</p>
+              ))}
+            </section>
+          )}
           {scene.evidence.map((item) => (
             <p key={item}>{item}</p>
           ))}
@@ -427,20 +416,22 @@ export function DogVoiceBody({
           </small>
         </div>
       )}
-      <label className={styles.context}>
-        Čo sa dialo približne 10 sekúnd pred záznamom? (nepovinné)
-        <textarea
-          value={context}
-          onChange={(e) => setContext(e.target.value)}
-          maxLength={1000}
-          placeholder="Napríklad: dva psy sa stretli na lúke, jeden priniesol loptičku a druhý sa približoval…"
-        />
-        <small>
-          {contextComplete
-            ? `Kontext odhadnutý iba z opisu: ${contextLabel}. Nepotvrdzuje pozorované správanie.`
-            : "Kontext môžete doplniť po analýze; bez neho sa význam správania nemusí dať určiť."}
-        </small>
-      </label>
+      {!isShared && (
+        <label className={styles.context}>
+          Čo sa dialo približne 10 sekúnd pred záznamom? (nepovinné)
+          <textarea
+            value={context}
+            onChange={(e) => setContext(e.target.value)}
+            maxLength={1000}
+            placeholder="Napríklad: dva psy sa stretli na lúke, jeden priniesol loptičku a druhý sa približoval…"
+          />
+          <small>
+            {contextComplete
+              ? `Kontext odhadnutý iba z opisu: ${contextLabel}. Nepotvrdzuje pozorované správanie.`
+              : "Kontext môžete doplniť po analýze; bez neho sa význam správania nemusí dať určiť."}
+          </small>
+        </label>
+      )}
       {!isShared && (
         <label className={styles.context}>
           Plemeno alebo typ psa (na správne čítanie uší, chvosta a hlasu)
@@ -468,7 +459,7 @@ export function DogVoiceBody({
         </small>
       </label>
       <fieldset className={styles.signals}>
-        <legend>Voliteľné spresnenie: čo na psovi {selectedDog} pozorujete?</legend>
+        <legend>Celý záznam · čo na psovi {selectedDog} pozorujete?</legend>
         {bodySignals.map(([id, label]) => (
           <label key={id}>
             <input

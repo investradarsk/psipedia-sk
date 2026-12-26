@@ -10,6 +10,7 @@ export async function inspectBodyMedia(
   progress: (value: number) => void,
   offset = 0,
   maxDuration = 30,
+  soundTimes: readonly number[] = [],
 ): Promise<BodyFrame[]> {
   if (signal.aborted) throw new DOMException("Cancelled", "AbortError");
   const detector = await createCanineDetector(true);
@@ -24,9 +25,16 @@ export async function inspectBodyMedia(
     if (!width || !height || !Number.isFinite(duration))
       throw new Error("Záznam sa nepodarilo načítať.");
     const count = isVideo ? Math.max(1, Math.ceil(duration * 2)) : 1;
-    for (let i = 0; i < count; i++) {
+    const times = Array.from({ length: count }, (_, i) => i / 2);
+    // Keep the regular samples and add a bounded number at short calls between them.
+    for (const t of soundTimes.slice(0, 12)) {
+      if (isVideo && t >= 0 && t < duration - 0.03 && times.every((at) => Math.abs(at - t) > 0.1))
+        times.push(t);
+    }
+    times.sort((a, b) => a - b);
+    for (let i = 0; i < times.length; i++) {
       if (signal.aborted) throw new DOMException("Cancelled", "AbortError");
-      const at = offset + i / 2;
+      const at = offset + times[i];
       if (isVideo) await seekVideo(media, at, signal);
       const dogs: BodyDetection[] = await detector.detect(media);
       const scene = detector.scene?.() ?? null;
@@ -49,7 +57,7 @@ export async function inspectBodyMedia(
           }
         }
       result.push({ at, dogs, scene });
-      progress(Math.round((100 * (i + 1)) / count));
+      progress(Math.round((100 * (i + 1)) / times.length));
     }
     return result;
   } finally {

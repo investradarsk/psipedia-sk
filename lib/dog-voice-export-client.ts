@@ -2,7 +2,9 @@ import { seekVideo, type VideoFrame, type SoundAnalysis } from "./dog-voice-anal
 import {
   type Context,
   type VocalEvent,
+  type VocalInterpretation,
   interpretVocalEvent,
+  captionEnd,
   vocalNames,
   timeLabel,
 } from "./dog-voice-lab";
@@ -34,6 +36,7 @@ export async function exportDogVideo(
   onProgress: (progress: number) => void,
   start = 0,
   dogLabels: readonly string[] = [],
+  moments: readonly (VocalInterpretation & { body: string })[] = [],
 ): Promise<{ blob: Blob; extension: string }> {
   const format = exportFormat();
   if (!format)
@@ -113,7 +116,7 @@ export async function exportDogVideo(
     ) => {
       ctx.fillStyle = color;
       ctx.font = (bold ? "700 " : "") + size + "px system-ui, sans-serif";
-      ctx.fillText(value, x, y);
+      ctx.fillText(value, x, y, 720 - x - 36);
     };
     const fit = (value: string, maxWidth: number, size: number) => {
       ctx.font = "700 " + size + "px system-ui, sans-serif";
@@ -185,14 +188,21 @@ export async function exportDogVideo(
           true,
         );
       }
-      if (event && creative) {
+      const eventIndex = events.findIndex(
+        (e, i) => e.start <= t && t < captionEnd(events, i, duration),
+      );
+      if (eventIndex >= 0 && creative) {
         text("INTERPRETÁCIA PSIPEDIA", 36, 1055, 18, "#f4cb70", true);
-        const eventIndex = events.indexOf(event);
-        const result = interpretVocalEvent(event, context, {
-          events,
-          dogLabel: dogLabels[eventIndex] || undefined,
-        });
+
+        const result =
+          moments[eventIndex] ??
+          interpretVocalEvent(events[eventIndex], context, {
+            events,
+            dogLabel: dogLabels[eventIndex] || undefined,
+          });
         const line = (dogLabels[eventIndex] ? dogLabels[eventIndex] + ": " : "") + result.caption;
+        const body = moments[eventIndex]?.body;
+        if (body) text(body, 36, 1170, fit(body, 648, 23), "#b1cebd", true);
         text(line, 36, 1120, fit(line, 648, 45), "#ffffff", true);
       } else {
         text("Význam zvuku neurčujeme ako ľudské slová.", 36, 1110, 22);
