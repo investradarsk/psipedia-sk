@@ -1,0 +1,17 @@
+{
+  "dev_balanced_accuracy": 0.678872053872054,
+  "C": 0.02,
+  "held_out_balanced_accuracy": 0.5971349745331069,
+  "held_out_confusion_matrix": [
+    [18, 3, 3, 7],
+    [1, 2, 1, 1],
+    [0, 0, 12, 4],
+    [2, 2, 9, 25]
+  ],
+  "classes": ["stand", "sit", "lie", "unknown"],
+  "held_out_samples": 90,
+  "development_samples": 264,
+  "internal_validation_samples": 66,
+  "dev_gate": null,
+  "held_out_at_gate": null
+}

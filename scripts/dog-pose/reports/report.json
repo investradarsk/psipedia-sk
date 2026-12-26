@@ -1,0 +1,54 @@
+{
+  "development": {
+    "pck_015": 0.6940715883668904,
+    "visible_precision": 0.6694736842105263,
+    "coverage": 0.5313199105145414,
+    "keypoint_pck": {
+      "left_eye": 0.831,
+      "right_eye": 0.821,
+      "nose": 0.717,
+      "neck": 0.725,
+      "root_of_tail": 0.495,
+      "left_shoulder": 0.779,
+      "left_elbow": 0.698,
+      "left_front_paw": 0.635,
+      "right_shoulder": 0.737,
+      "right_elbow": 0.768,
+      "right_front_paw": 0.686,
+      "left_hip": 0.539,
+      "left_knee": 0.563,
+      "left_back_paw": 0.571,
+      "right_hip": 0.658,
+      "right_knee": 0.623,
+      "right_back_paw": 0.597
+    }
+  },
+  "held_out_images": 100,
+  "held_out": {
+    "pck_015": 0.6875,
+    "visible_precision": 0.6365054602184087,
+    "coverage": 0.5806159420289855,
+    "keypoint_pck": {
+      "left_eye": 0.791,
+      "right_eye": 0.768,
+      "nose": 0.667,
+      "neck": 0.646,
+      "root_of_tail": 0.561,
+      "left_shoulder": 0.776,
+      "left_elbow": 0.677,
+      "left_front_paw": 0.69,
+      "right_shoulder": 0.721,
+      "right_elbow": 0.676,
+      "right_front_paw": 0.661,
+      "left_hip": 0.714,
+      "left_knee": 0.571,
+      "left_back_paw": 0.425,
+      "right_hip": 0.725,
+      "right_knee": 0.78,
+      "right_back_paw": 0.66
+    }
+  },
+  "train_image_groups": 560,
+  "validation_image_groups": 140,
+  "source": "AP-10K CC BY 4.0, dog category only; official validation held out; individual identities unknown"
+}
