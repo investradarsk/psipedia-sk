@@ -1,6 +1,10 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { ethogram } from "@/lib/dog-voice-ethogram";
+import { CommunicationReview } from "./dog-communication-review";
+import { acousticSummary } from "@/lib/dog-communication-sound";
+import { eventContext, muzzleOverlap, visualTimeline } from "@/lib/dog-communication-motion";
+import { useMemo, useEffect, useRef, useState } from "react";
 import {
   analyzeAudio,
   analyzeFrames,
@@ -14,6 +18,7 @@ import {
   dogVoiceMediaKind,
   contextIsComplete,
   CLIP_LIMIT_BYTES,
+  EXTENDED_CLIP_SECONDS,
   CLIP_LIMIT_SECONDS,
   selectClipWindow,
   mergeVocalWindows,
@@ -96,13 +101,21 @@ export function AdminDogVoiceLab({
   const job = useRef<AbortController | null>(null);
   const urlRef = useRef<string | null>(null);
   const [file, setFile] = useState<File | null>(null);
+  const isPhoto = Boolean(file?.type.match(/^image\/(jpeg|png|webp)$/));
+  const [speed, setSpeed] = useState(1);
+  const [reportedCount, setReportedCount] = useState("");
   const isAudio = file ? dogVoiceMediaKind(file) === "audio" : false;
   const mediaElement = () => (isAudio ? audioPlayer.current : video.current);
   const [url, setUrl] = useState<string | null>(null);
   const [sourceDuration, setSourceDuration] = useState(0);
   const [clipStart, setClipStart] = useState(0);
   const [clipLength, setClipLength] = useState(CLIP_LIMIT_SECONDS);
-  const { start: offset, duration } = selectClipWindow(sourceDuration, clipStart, clipLength);
+  const { start: offset, duration } = selectClipWindow(
+    sourceDuration,
+    clipStart,
+    clipLength,
+    EXTENDED_CLIP_SECONDS,
+  );
   const [aspect, setAspect] = useState(16 / 9);
   const [time, setTime] = useState(0);
   const [selectedContext, setContext] = useState<Context>("unknown");
@@ -142,34 +155,56 @@ export function AdminDogVoiceLab({
     },
     [],
   );
-  const events = mergeVocalWindows(sounds?.windows ?? []);
-  const frames =
-    !seed && bodyFrames.length
-      ? rawFrames.map((f) => alignMuzzle(f, closestBodyFrame(bodyFrames, f.at + offset)))
-      : rawFrames;
+  const events = useMemo(() => mergeVocalWindows(sounds?.windows ?? []), [sounds]);
+  const measurements = useMemo(
+    () =>
+      events.map((e) => ({
+        ...acousticSummary(e, sounds?.windows ?? [], sounds?.trace ?? []),
+        phases: eventContext(bodyFrames, e, offset),
+        nose: muzzleOverlap(bodyFrames, e.start + offset, e.end + offset),
+      })),
+    [events, sounds, bodyFrames, offset],
+  );
+  const frames = useMemo(
+    () =>
+      !seed && bodyFrames.length
+        ? rawFrames.map((f) => alignMuzzle(f, closestBodyFrame(bodyFrames, f.at + offset)))
+        : rawFrames,
+    [bodyFrames, seed, rawFrames, offset],
+  );
   const observedDogFrames = frames.filter((f) => f.dog).length;
   const observedMuzzleFrames = frames.filter((f) => f.muzzle).length;
   const detectedSeconds = events.reduce((sum, event) => sum + event.end - event.start, 0);
   const communication = combineDogCommunication(
-    events,
+    events.filter((_, i) => !measurements[i].mix.length),
     context,
     bodyCues,
     !isAudio && observedDogFrames > 0,
   );
 
+  if (events.length && measurements.every((m) => m.mix.length)) {
+    communication.evidence.unshift(
+      "Pri každom prejave sa zachytil aj iný možný zvuk. Pôvodcu nemožno určiť.",
+    );
+  }
   const activeIndex = events.findIndex(
     (e, i) => e.start <= time && time < captionEnd(events, i, duration),
   );
   const active = events[activeIndex];
-  const moments = events.map((event, i) =>
-    interpretMoment(event, context, {
-      events,
-      breed: breedName,
-      dogLabel: dogAssignments[i] || undefined,
-      offset,
-      frames: bodyFrames,
-      signals: momentCues[i],
-    }),
+  const moments = useMemo(
+    () =>
+      events.map((event, i) =>
+        interpretMoment(event, context, {
+          events,
+          breed: breedName,
+          dogLabel: dogAssignments[i] || undefined,
+          offset,
+          frames: bodyFrames,
+          signals: momentCues[i],
+          interference: measurements[i].mix,
+        }),
+      ),
+    [events, context, breedName, dogAssignments, offset, bodyFrames, momentCues, measurements],
   );
   const activeResult = moments[activeIndex];
   const subtitle = activeResult;
@@ -221,7 +256,11 @@ export function AdminDogVoiceLab({
     urlRef.current = null;
     setUrl(null);
     setFile(null);
+    const previous = mediaElement();
+    if (previous) previous.playbackRate = 1;
     setSourceDuration(0);
+    setSpeed(1);
+    setReportedCount("");
     setClipStart(0);
     setClipLength(CLIP_LIMIT_SECONDS);
     setTime(0);
@@ -248,7 +287,12 @@ export function AdminDogVoiceLab({
       setError("Vyberte neprázdne video alebo audio do 500 MB.");
       return;
     }
-    if (!dogVoiceMediaKind(next)) {
+    const photo = includeBody && /^image\/(jpeg|png|webp)$/.test(next.type);
+    if (photo && next.size > 20 * 1024 * 1024) {
+      setError("Fotografia môže mať najviac 20 MB.");
+      return;
+    }
+    if (!photo && !dogVoiceMediaKind(next)) {
       setError("Vyberte podporované video alebo zvukový súbor.");
       return;
     }
@@ -259,7 +303,7 @@ export function AdminDogVoiceLab({
   }
   function changeWindow(start: number, length: number) {
     if (progress) return;
-    const next = selectClipWindow(sourceDuration, start, length);
+    const next = selectClipWindow(sourceDuration, start, length, EXTENDED_CLIP_SECONDS);
     setClipStart(next.start);
     setClipLength(next.duration);
     const el = mediaElement();
@@ -291,7 +335,7 @@ export function AdminDogVoiceLab({
   }
   async function run(forcePlayback = false, correctedSeed = seed, visualOnly = false) {
     const el = mediaElement();
-    if (!el || !file || !duration || duration > CLIP_LIMIT_SECONDS || progress) return;
+    if (!el || !file || !duration || duration > EXTENDED_CLIP_SECONDS || progress) return;
     el.pause();
     const controller = new AbortController();
     job.current = controller;
@@ -350,47 +394,36 @@ export function AdminDogVoiceLab({
         return;
       }
       setProgress(visualOnly ? "Aktualizujem sledovanie papule…" : "Načítavam detektor psa…");
-      try {
-        const visual = await analyzeFrames(
-          el,
-          duration,
-          correctedSeed,
-          controller.signal,
-          (p) =>
-            setProgress(
-              (visualOnly ? "Aktualizujem sledovanie papule" : "Analyzujem obraz") +
-                " · " +
-                p +
-                " %",
-            ),
-          offset,
-        );
-        if (controller.signal.aborted) return;
-        setFrames(visual.frames);
-        setDogDetectionAvailable(visual.dogDetectionAvailable);
-        if (!visual.dogDetectionAvailable) {
-          setVisionError(
-            "Automatická detekcia psa nie je v tomto prehliadači dostupná. Zvuk a ručne označená oblasť videa sa vyhodnocujú nezávisle.",
-          );
-        }
-      } catch {
-        if (controller.signal.aborted) return;
-        setVisionError("Sledovanie papule zlyhalo. Pokračujem rozborom tela.");
-        setDogDetectionAvailable(false);
-      }
+      let reuse = false;
       if (includeBody && !visualOnly) {
         try {
           setProgress("Vyhodnocujem postoj a pohyb…");
           const samples = await inspectBodyMedia(
             el,
             controller.signal,
-            (p) => setProgress("Postoj a pohyb · " + p + " %"),
+            (p) => {
+              if (!controller.signal.aborted) setProgress("Postoj a pohyb · " + p + " %");
+            },
             offset,
             duration,
             soundTimes,
           );
           if (controller.signal.aborted) return;
           setBodyFrames(samples);
+          if (!correctedSeed && samples.length) {
+            // Body inference already contains the full-frame detections used for the overlay.
+            // Retain the 4 Hz display grid without doing another detector pass.
+            setFrames(
+              Array.from({ length: Math.ceil(duration * 4) }, (_, i) => ({
+                at: i / 4,
+                dog: null,
+                muzzle: null,
+                motion: null,
+              })),
+            );
+            setDogDetectionAvailable(true);
+            reuse = true;
+          }
         } catch {
           if (controller.signal.aborted) return;
           setVisionError((previous) =>
@@ -398,6 +431,36 @@ export function AdminDogVoiceLab({
               .filter(Boolean)
               .join(" "),
           );
+        }
+      }
+      if (!reuse) {
+        try {
+          const visual = await analyzeFrames(
+            el,
+            duration,
+            correctedSeed,
+            controller.signal,
+            (p) =>
+              setProgress(
+                (visualOnly ? "Aktualizujem sledovanie papule" : "Analyzujem obraz") +
+                  " · " +
+                  p +
+                  " %",
+              ),
+            offset,
+          );
+          if (controller.signal.aborted) return;
+          setFrames(visual.frames);
+          setDogDetectionAvailable(visual.dogDetectionAvailable);
+          if (!visual.dogDetectionAvailable) {
+            setVisionError(
+              "Automatická detekcia psa nie je v tomto prehliadači dostupná. Zvuk a ručne označená oblasť videa sa vyhodnocujú nezávisle.",
+            );
+          }
+        } catch {
+          if (controller.signal.aborted) return;
+          setVisionError("Sledovanie papule zlyhalo. Dostupné výsledky zostali zachované.");
+          setDogDetectionAvailable(false);
         }
       }
       setDone(true);
@@ -452,6 +515,8 @@ export function AdminDogVoiceLab({
         offset,
         dogAssignments,
         moments,
+        bodyFrames,
+        showPose,
       );
       if (controller.signal.aborted) return;
       const link = URL.createObjectURL(result.blob);
@@ -490,18 +555,18 @@ export function AdminDogVoiceLab({
         </div>
         <span className={styles.badge}>{publicBeta ? "Beta verzia" : "Správa experimentu"}</span>
       </div>
-      <div className={styles.controls}>
+      <div id="dog-clip-input" className={styles.controls}>
         <label className={styles.upload}>
-          1. Vyberte video alebo zvuk
+          1. Vyberte video, fotografiu alebo zvuk
           <input
             type="file"
-            accept="video/*,audio/*,.mov,.mp4,.webm,.mp3,.m4a,.wav,.aac,.ogg,.opus,.flac"
+            accept="image/jpeg,image/png,image/webp,video/*,audio/*,.mov,.mp4,.webm,.mp3,.m4a,.wav,.aac,.ogg,.opus,.flac"
             disabled={!!progress}
             onChange={(e) => chooseFile(e.target.files?.[0])}
           />
           <small>
-            MP4, MOV, WebM, MP3, M4A, WAV · do 500 MB. Úsek do 30 sekúnd. Záznam zostáva v
-            prehliadači.
+            JPG, PNG, WebP do 20 MB. Video alebo zvuk do 500 MB. Predvolene 30 s, voliteľne do 60 s.
+            Záznam zostáva v prehliadači.
           </small>
         </label>
         <label>
@@ -562,7 +627,7 @@ export function AdminDogVoiceLab({
                 <input
                   type="range"
                   min={Math.min(1, sourceDuration - offset)}
-                  max={Math.min(CLIP_LIMIT_SECONDS, sourceDuration - offset)}
+                  max={Math.min(EXTENDED_CLIP_SECONDS, sourceDuration - offset)}
                   step={0.1}
                   aria-label="Dĺžka úseku"
                   value={duration}
@@ -582,36 +647,44 @@ export function AdminDogVoiceLab({
           disabled={!!progress}
           breeds={breeds}
         />
-        <div className={styles.actions}>
-          <button
-            type="button"
-            disabled={!duration || duration > CLIP_LIMIT_SECONDS || !!progress}
-            onClick={() => run()}
-          >
-            Spustiť analýzu
-          </button>
-          {progress && (
+        {!isPhoto && (
+          <div className={styles.actions}>
             <button
               type="button"
-              className={styles.secondary}
-              onClick={() => {
-                job.current?.abort();
-                setProgress("Ukončujem…");
-              }}
+              disabled={!duration || duration > EXTENDED_CLIP_SECONDS || !!progress}
+              onClick={() => run()}
             >
-              Zrušiť
+              Spustiť analýzu
             </button>
-          )}
-          <label className={styles.toggle}>
-            <input
-              type="checkbox"
-              checked={creative}
-              onChange={(e) => setCreative(e.target.checked)}
-            />{" "}
-            Titulky s odhadom významu
-          </label>
-        </div>
+            {progress && (
+              <button
+                type="button"
+                className={styles.secondary}
+                onClick={() => {
+                  job.current?.abort();
+                  setProgress("Ukončujem…");
+                }}
+              >
+                Zrušiť
+              </button>
+            )}
+            <label className={styles.toggle}>
+              <input
+                type="checkbox"
+                checked={creative}
+                onChange={(e) => setCreative(e.target.checked)}
+              />{" "}
+              Titulky s odhadom významu
+            </label>
+          </div>
+        )}
       </div>
+      {!file && includeBody && (
+        <p id="body-lab-title">
+          Pre analýzu tela vyberte fotografiu alebo video v{" "}
+          <a href="#dog-clip-input">spoločnom vstupe</a>.
+        </p>
+      )}
       {error && (
         <p role="alert" className={styles.error}>
           {error}
@@ -637,555 +710,714 @@ export function AdminDogVoiceLab({
           {progress}
         </p>
       )}
-      <div className={styles.console}>
-        <div className={styles.monitor}>
-          <header>
-            <span>● {isAudio ? "AUDIO" : "VIDEO"} / PSÍ HLAS</span>
-            <span>
-              {timeLabel(time)} / {timeLabel(duration)}
-            </span>
-          </header>
-          {url ? (
-            <div ref={player} className={expanded ? styles.expandedPlayer : styles.player}>
-              {isAudio ? (
-                <div className={styles.audioOnly}>
-                  <audio
-                    ref={audioPlayer}
-                    src={url}
-                    preload="metadata"
-                    onTimeUpdate={(e) => updatePlayback(e.currentTarget)}
-                    onSeeked={(e) => updatePlayback(e.currentTarget)}
-                    onLoadedMetadata={(e) => {
-                      const d = e.currentTarget.duration;
-                      if (!Number.isFinite(d) || d <= 0) {
-                        setError("Dĺžku zvuku sa nepodarilo určiť.");
-                        setSourceDuration(0);
-                      } else setSourceDuration(d);
-                    }}
-                    onError={() => setError("Prehliadač tento formát zvuku neprehrá.")}
-                  />
-                  <strong>Samostatná zvuková stopa</strong>
-                  <span>{file?.name}</span>
-                  <small>Bez obrazu sa reč tela nevyhodnocuje.</small>
-                  {subtitle && creative && <strong aria-live="polite">{subtitle.caption}</strong>}
-                </div>
-              ) : (
-                <div
-                  className={styles.videoFrame}
-                  style={
-                    expanded
-                      ? { width: `min(100%, calc((100dvh - 100px) * ${aspect}))` }
-                      : { maxWidth: aspect < 1 ? 420 : "100%" }
-                  }
-                >
-                  <video
-                    ref={video}
-                    src={url}
-                    playsInline
-                    preload="metadata"
-                    onTimeUpdate={(e) => updatePlayback(e.currentTarget)}
-                    onSeeked={(e) => updatePlayback(e.currentTarget)}
-                    onLoadedMetadata={(e) => {
-                      const d = e.currentTarget.duration;
-                      if (e.currentTarget.videoHeight)
-                        setAspect(e.currentTarget.videoWidth / e.currentTarget.videoHeight);
-                      if (!Number.isFinite(d) || d <= 0) {
-                        setError("Dĺžku videa sa nepodarilo určiť.");
-                        setSourceDuration(0);
-                      } else setSourceDuration(d);
-                    }}
-                    onError={() => setError("Prehliadač tento formát videa neprehrá.")}
-                  />
-                  {showPose && pose && !progress && <DogSkeleton frame={pose} />}
-                  {dog && (
-                    <span className={styles.dogBox} style={position(dog)}>
-                      PES
-                    </span>
-                  )}
-                  {muzzle && (
-                    <span className={styles.muzzleBox} style={position(muzzle)}>
-                      {!seed ? (bodyFrames.length ? "NOS" : "NÁVRH OBLASTI") : "PAPUĽA"}
-                    </span>
-                  )}
-                  {!progress && (
-                    <button
-                      type="button"
-                      aria-label="Označiť oblasť papule kliknutím do obrazu"
-                      className={styles.markLayer}
-                      onClick={(e) => {
-                        const bounds = e.currentTarget.getBoundingClientRect();
-                        video.current?.pause();
-                        const corrected = {
-                          box: roiAround(
-                            (e.clientX - bounds.left) / bounds.width,
-                            (e.clientY - bounds.top) / bounds.height,
-                          ),
-                          at: Math.max(0, (video.current?.currentTime ?? offset) - offset),
-                        };
-                        setSeed(corrected);
-                        if (done || sounds) {
-                          void run(false, corrected, true);
-                        } else {
-                          setDone(false);
-                          setFrames([]);
-                          setDogDetectionAvailable(null);
-                          setVisionError("");
-                        }
-                      }}
-                    />
-                  )}
-                  {subtitle && creative && (
-                    <div className={styles.subtitle}>
-                      <small>
-                        INTERPRETÁCIA PSIPEDIA · ISTOTA {subtitle.confidence.toUpperCase()}
-                      </small>
-                      <strong>{subtitle.caption}</strong>
-                      {subtitle.body && <span>{subtitle.body}</span>}
+      {isPhoto && url ? (
+        <DogVoiceBody
+          key={url}
+          photoUrl={url}
+          sharedBreed={breedName}
+          sharedContext={situation}
+          sharedContextKey={context}
+        />
+      ) : (
+        <>
+          <div className={styles.console}>
+            <div className={styles.monitor}>
+              <header>
+                <span>● {isAudio ? "AUDIO" : "VIDEO"} / PSÍ HLAS</span>
+                <span>
+                  {timeLabel(time)} / {timeLabel(duration)}
+                </span>
+              </header>
+              {url ? (
+                <div ref={player} className={expanded ? styles.expandedPlayer : styles.player}>
+                  {isAudio ? (
+                    <div className={styles.audioOnly}>
+                      <audio
+                        ref={audioPlayer}
+                        src={url}
+                        preload="metadata"
+                        onTimeUpdate={(e) => updatePlayback(e.currentTarget)}
+                        onSeeked={(e) => updatePlayback(e.currentTarget)}
+                        onLoadedMetadata={(e) => {
+                          const d = e.currentTarget.duration;
+                          if (!Number.isFinite(d) || d <= 0) {
+                            setError("Dĺžku zvuku sa nepodarilo určiť.");
+                            setSourceDuration(0);
+                          } else setSourceDuration(d);
+                        }}
+                        onError={() => setError("Prehliadač tento formát zvuku neprehrá.")}
+                      />
+                      <strong>Samostatná zvuková stopa</strong>
+                      <span>{file?.name}</span>
+                      <small>Bez obrazu sa reč tela nevyhodnocuje.</small>
+                      {subtitle && creative && (
+                        <strong aria-live="polite">{subtitle.caption}</strong>
+                      )}
+                    </div>
+                  ) : (
+                    <div
+                      className={styles.videoFrame}
+                      style={
+                        expanded
+                          ? { width: `min(100%, calc((100dvh - 100px) * ${aspect}))` }
+                          : { maxWidth: aspect < 1 ? 420 : "100%" }
+                      }
+                    >
+                      <video
+                        ref={video}
+                        src={url}
+                        playsInline
+                        preload="metadata"
+                        onTimeUpdate={(e) => updatePlayback(e.currentTarget)}
+                        onSeeked={(e) => updatePlayback(e.currentTarget)}
+                        onLoadedMetadata={(e) => {
+                          const d = e.currentTarget.duration;
+                          if (e.currentTarget.videoHeight)
+                            setAspect(e.currentTarget.videoWidth / e.currentTarget.videoHeight);
+                          if (!Number.isFinite(d) || d <= 0) {
+                            setError("Dĺžku videa sa nepodarilo určiť.");
+                            setSourceDuration(0);
+                          } else setSourceDuration(d);
+                        }}
+                        onError={() => setError("Prehliadač tento formát videa neprehrá.")}
+                      />
+                      {showPose && pose && !progress && <DogSkeleton frame={pose} />}
+                      {pose?.dogs && pose.dogs.length > 1
+                        ? pose.dogs.map((item) => (
+                            <span
+                              className={styles.dogBox}
+                              key={item.trackId}
+                              style={position(item.box)}
+                            >
+                              STOPA {item.trackId}
+                            </span>
+                          ))
+                        : dog && (
+                            <span className={styles.dogBox} style={position(dog)}>
+                              PES
+                            </span>
+                          )}
+                      {muzzle && (
+                        <span className={styles.muzzleBox} style={position(muzzle)}>
+                          {!seed ? (bodyFrames.length ? "NOS" : "NÁVRH OBLASTI") : "PAPUĽA"}
+                        </span>
+                      )}
+                      {!progress && (
+                        <button
+                          type="button"
+                          aria-label="Označiť oblasť papule kliknutím do obrazu"
+                          className={styles.markLayer}
+                          onClick={(e) => {
+                            const bounds = e.currentTarget.getBoundingClientRect();
+                            video.current?.pause();
+                            const corrected = {
+                              box: roiAround(
+                                (e.clientX - bounds.left) / bounds.width,
+                                (e.clientY - bounds.top) / bounds.height,
+                              ),
+                              at: Math.max(0, (video.current?.currentTime ?? offset) - offset),
+                            };
+                            setSeed(corrected);
+                            if (done || sounds) {
+                              void run(false, corrected, true);
+                            } else {
+                              setDone(false);
+                              setFrames([]);
+                              setDogDetectionAvailable(null);
+                              setVisionError("");
+                            }
+                          }}
+                        />
+                      )}
+                      {subtitle && creative && (
+                        <div className={styles.subtitle}>
+                          <small>
+                            INTERPRETÁCIA PSIPEDIA · ISTOTA {subtitle.confidence.toUpperCase()}
+                          </small>
+                          <strong>{subtitle.caption}</strong>
+                          {subtitle.body && <span>{subtitle.body}</span>}
+                        </div>
+                      )}
                     </div>
                   )}
+                  <div className={styles.playback}>
+                    <button
+                      type="button"
+                      disabled={!!progress}
+                      onClick={() => {
+                        const el = mediaElement();
+                        if (el) {
+                          if (el.paused) {
+                            if (
+                              el.currentTime < offset ||
+                              el.currentTime >= offset + duration - 0.02
+                            ) {
+                              el.currentTime = offset;
+                            }
+                            void el.play();
+                          } else el.pause();
+                        }
+                      }}
+                    >
+                      Prehrať / pauza
+                    </button>
+                    <input
+                      type="range"
+                      min={0}
+                      max={Math.max(duration, 0.01)}
+                      step={0.05}
+                      aria-label={isAudio ? "Čas zvuku" : "Čas videa"}
+                      value={Math.min(time, duration)}
+                      disabled={!!progress}
+                      onChange={(e) => {
+                        const el = mediaElement();
+                        if (el) el.currentTime = offset + Number(e.target.value);
+                        setTime(Number(e.target.value));
+                      }}
+                    />
+                    <span>{timeLabel(time)}</span>
+                    <select
+                      aria-label="Rýchlosť prehrávania"
+                      value={speed}
+                      disabled={!!progress}
+                      onChange={(e) => {
+                        const v = Number(e.currentTarget.value);
+                        setSpeed(v);
+                        const el = mediaElement();
+                        if (el) el.playbackRate = v;
+                      }}
+                    >
+                      {[0.25, 0.5, 0.75, 1, 1.5].map((v) => (
+                        <option key={v} value={v}>
+                          {v}×
+                        </option>
+                      ))}
+                    </select>
+                    {!isAudio && (
+                      <button
+                        type="button"
+                        disabled={!!progress && !expanded}
+                        onClick={() => void toggleFullscreen()}
+                      >
+                        {expanded ? "Zavrieť celú obrazovku" : "Celá obrazovka"}
+                      </button>
+                    )}
+                  </div>
+                </div>
+              ) : (
+                <div className={styles.placeholder}>
+                  <span>◉</span>
+                  <strong>Nahrajte video alebo zvuk svojho psa</strong>
+                  <small>
+                    Po analýze sa zobrazí rámovanie psa, časové titulky a zvukové udalosti.
+                  </small>
                 </div>
               )}
-              <div className={styles.playback}>
-                <button
-                  type="button"
-                  disabled={!!progress}
-                  onClick={() => {
-                    const el = mediaElement();
-                    if (el) {
-                      if (el.paused) {
-                        if (el.currentTime < offset || el.currentTime >= offset + duration - 0.02) {
-                          el.currentTime = offset;
-                        }
-                        void el.play();
-                      } else el.pause();
-                    }
-                  }}
-                >
-                  Prehrať / pauza
-                </button>
-                <input
-                  type="range"
-                  min={0}
-                  max={Math.max(duration, 0.01)}
-                  step={0.05}
-                  aria-label={isAudio ? "Čas zvuku" : "Čas videa"}
-                  value={Math.min(time, duration)}
-                  disabled={!!progress}
-                  onChange={(e) => {
-                    const el = mediaElement();
-                    if (el) el.currentTime = offset + Number(e.target.value);
-                    setTime(Number(e.target.value));
-                  }}
-                />
-                <span>{timeLabel(time)}</span>
+              <p className={styles.hint}>
+                {isAudio
+                  ? "Zvukové udalosti uvidíte v časovej osi. Pre reč tela použite video alebo fotografiu."
+                  : seed
+                    ? "Papuľa označená ručne. Ak už analýza prebehla, oprava automaticky prepočíta obraz bez opakovania zvuku."
+                    : "Pri dobre viditeľnej hlave systém navrhne oblasť papule. Ak netrafí papuľu, kliknite na ňu. Pred prvou analýzou je označenie voliteľné."}
+              </p>
+            </div>
+            <div className={styles.telemetry}>
+              <header>
+                <span>01 / ZVUKOVÁ STOPA</span>
+                <span>
+                  {sounds?.capture === "playback"
+                    ? "ZVUK Z PREHRÁVANIA"
+                    : sounds
+                      ? "PSIPEDIA"
+                      : "ČAKÁ NA VIDEO"}
+                </span>
+              </header>
+              <div className={styles.wave} aria-label="Nameraná intenzita zvuku">
+                {amplitude.length ? (
+                  amplitude.map((peak, i) => (
+                    <i
+                      key={i}
+                      style={{
+                        height: Math.max(3, (peak / maxAmplitude) * 100) + "%",
+                        opacity: (i / amplitude.length) * duration <= time ? 1 : 0.35,
+                      }}
+                    />
+                  ))
+                ) : (
+                  <small>Zvuk zatiaľ nebol analyzovaný</small>
+                )}
+              </div>
+              {!isAudio && (
+                <div className={styles.mouthPreview}>
+                  <span>02 / VÝREZ SLEDOVANEJ OBLASTI</span>
+                  <canvas
+                    ref={mouthPreview}
+                    width={280}
+                    height={110}
+                    aria-label="Skutočný výrez sledovanej oblasti"
+                  />
+                  {!muzzle && <small>Ak sa oblasť nenájde, kliknite na papuľu vo videu.</small>}
+                </div>
+              )}
+              <div className={styles.metrics}>
+                <div>
+                  <small>DRUH ZVUKU</small>
+                  <strong>{sounding ? vocalNames[sounding.vocal] : "–"}</strong>
+                </div>
+                <div>
+                  <small>SKÓRE ZVUKU</small>
+                  <strong>{activeWindow?.vocal ? activeWindow.score.toFixed(2) : "–"}</strong>
+                  <small>
+                    {activeWindow?.vocal && activeWindow.score < 0.35
+                      ? "Slabšie rozpoznanie podtypu. "
+                      : ""}
+                    Nie je to istota zámeru.
+                  </small>
+                </div>
                 {!isAudio && (
-                  <button
-                    type="button"
-                    disabled={!!progress && !expanded}
-                    onClick={() => void toggleFullscreen()}
-                  >
-                    {expanded ? "Zavrieť celú obrazovku" : "Celá obrazovka"}
-                  </button>
+                  <div>
+                    <small>03 / OBLASŤ PAPULE</small>
+                    <strong>
+                      {frame?.automaticRegion && bodyFrames.length
+                        ? "Podľa nosa"
+                        : frame?.motion != null
+                          ? (frame.motion * 100).toFixed(1) + " %"
+                          : "–"}
+                    </strong>
+                    <small>
+                      {muzzle
+                        ? frame?.automaticRegion && bodyFrames.length
+                          ? "Poloha odhadnutá z bodov hlavy"
+                          : "Zmena sledovanej obrazovej oblasti"
+                        : "Neoznačená alebo stratená oblasť"}
+                    </small>
+                  </div>
+                )}
+              </div>
+              <div className={styles.interpretation}>
+                <small>1. Čo pes asi hovorí</small>
+                {bodyFrames.length > 0 && (
+                  <>
+                    <p>{currentBody}</p>
+                    <label>
+                      <input
+                        type="checkbox"
+                        checked={showPose}
+                        onChange={(e) => setShowPose(e.target.checked)}
+                      />{" "}
+                      Zobraziť anatomické body
+                    </label>
+                  </>
+                )}
+                <p>
+                  {active && activeResult
+                    ? activeResult.caption + " " + activeResult.meaning
+                    : done && !sounds
+                      ? "Zvuk nie je dostupný na vyhodnotenie."
+                      : sounds || done
+                        ? "V tejto chvíli nebol spoľahlivo rozpoznaný psí zvuk."
+                        : "Výsledok sa zobrazí po analýze."}
+                </p>
+                {activeResult && (
+                  <small>
+                    Istota: {activeResult.confidence}. Alternatíva: {activeResult.alternative}
+                  </small>
                 )}
               </div>
             </div>
-          ) : (
-            <div className={styles.placeholder}>
-              <span>◉</span>
-              <strong>Nahrajte video alebo zvuk svojho psa</strong>
-              <small>Po analýze sa zobrazí rámovanie psa, časové titulky a zvukové udalosti.</small>
-            </div>
-          )}
-          <p className={styles.hint}>
-            {isAudio
-              ? "Zvukové udalosti uvidíte v časovej osi. Pre reč tela použite video alebo fotografiu."
-              : seed
-                ? "Papuľa označená ručne. Ak už analýza prebehla, oprava automaticky prepočíta obraz bez opakovania zvuku."
-                : "Pri dobre viditeľnej hlave systém navrhne oblasť papule. Ak netrafí papuľu, kliknite na ňu. Pred prvou analýzou je označenie voliteľné."}
-          </p>
-        </div>
-        <div className={styles.telemetry}>
-          <header>
-            <span>01 / ZVUKOVÁ STOPA</span>
-            <span>
-              {sounds?.capture === "playback"
-                ? "ZVUK Z PREHRÁVANIA"
-                : sounds
-                  ? "PSIPEDIA"
-                  : "ČAKÁ NA VIDEO"}
-            </span>
-          </header>
-          <div className={styles.wave} aria-label="Nameraná intenzita zvuku">
-            {amplitude.length ? (
-              amplitude.map((peak, i) => (
-                <i
-                  key={i}
-                  style={{
-                    height: Math.max(3, (peak / maxAmplitude) * 100) + "%",
-                    opacity: (i / amplitude.length) * duration <= time ? 1 : 0.35,
-                  }}
-                />
-              ))
-            ) : (
-              <small>Zvuk zatiaľ nebol analyzovaný</small>
-            )}
-          </div>
-          {!isAudio && (
-            <div className={styles.mouthPreview}>
-              <span>02 / VÝREZ SLEDOVANEJ OBLASTI</span>
-              <canvas
-                ref={mouthPreview}
-                width={280}
-                height={110}
-                aria-label="Skutočný výrez sledovanej oblasti"
-              />
-              {!muzzle && <small>Ak sa oblasť nenájde, kliknite na papuľu vo videu.</small>}
-            </div>
-          )}
-          <div className={styles.metrics}>
-            <div>
-              <small>DRUH ZVUKU</small>
-              <strong>{sounding ? vocalNames[sounding.vocal] : "–"}</strong>
-            </div>
-            <div>
-              <small>SKÓRE ZVUKU</small>
-              <strong>
-                {activeWindow?.vocal ? Math.round(activeWindow.score * 100) + " %" : "–"}
-              </strong>
-              <small>
-                {activeWindow?.vocal && activeWindow.score < 0.35
-                  ? "Slabšie rozpoznanie podtypu. "
-                  : ""}
-                Nie je to istota zámeru.
-              </small>
-            </div>
-            {!isAudio && (
-              <div>
-                <small>03 / OBLASŤ PAPULE</small>
-                <strong>
-                  {frame?.automaticRegion && bodyFrames.length
-                    ? "Podľa nosa"
-                    : frame?.motion != null
-                      ? (frame.motion * 100).toFixed(1) + " %"
-                      : "–"}
-                </strong>
-                <small>
-                  {muzzle
-                    ? frame?.automaticRegion && bodyFrames.length
-                      ? "Poloha odhadnutá z bodov hlavy"
-                      : "Zmena sledovanej obrazovej oblasti"
-                    : "Neoznačená alebo stratená oblasť"}
-                </small>
-              </div>
-            )}
-          </div>
-          <div className={styles.interpretation}>
-            <small>1. Čo pes asi hovorí</small>
-            {bodyFrames.length > 0 && (
-              <>
-                <p>{currentBody}</p>
-                <label>
-                  <input
-                    type="checkbox"
-                    checked={showPose}
-                    onChange={(e) => setShowPose(e.target.checked)}
-                  />{" "}
-                  Zobraziť anatomické body
-                </label>
-              </>
-            )}
-            <p>
-              {active && activeResult
-                ? activeResult.caption + " " + activeResult.meaning
-                : done && !sounds
-                  ? "Zvuk nie je dostupný na vyhodnotenie."
-                  : sounds || done
-                    ? "V tejto chvíli nebol spoľahlivo rozpoznaný psí zvuk."
-                    : "Výsledok sa zobrazí po analýze."}
-            </p>
-            {activeResult && (
-              <small>
-                Istota: {activeResult.confidence}. Alternatíva: {activeResult.alternative}
-              </small>
-            )}
-          </div>
-        </div>
-      </div>
-      {(done || sounds) && (
-        <div className={styles.results}>
-          <div className={styles.resultsTitle}>
-            <div>
-              <h3>Vyhodnotenie záznamu</h3>
-              <span>
-                {isAudio
-                  ? "Zvuk a uvedený kontext; bez obrazu nevieme hodnotiť reč tela."
-                  : "Zvuk, obraz a kontext sa posudzujú oddelene a spájajú sa do interpretácie."}
-              </span>
-            </div>
           </div>
           {done && (
-            <div className={styles.combinedResult} aria-live="polite">
-              <small>Spoločné vyhodnotenie komunikácie</small>
-              <h4>{communication.title}</h4>
-              <p>{communication.detail}</p>
-              <ul>
-                {communication.evidence.map((item) => (
-                  <li key={item}>{item}</li>
-                ))}
-              </ul>
-            </div>
+            <CommunicationReview
+              frames={bodyFrames}
+              offset={offset}
+              aspect={aspect}
+              events={events}
+              trace={sounds?.trace ?? []}
+              time={time}
+              duration={duration}
+              disabled={!!progress}
+              seek={(at) => {
+                const el = mediaElement();
+                if (el) {
+                  el.pause();
+                  el.currentTime = offset + at;
+                }
+                setTime(at);
+              }}
+            />
           )}
-          <dl className={styles.signalSummary}>
-            <div>
-              <dt>Psie zvuky</dt>
-              <dd>
-                {sounds
-                  ? events.length + " úsekov · " + detectedSeconds.toFixed(1) + " s"
-                  : "Zvuk nedostupný"}
-              </dd>
-            </div>
-            {!isAudio && (
-              <>
+          {(done || sounds) && (
+            <div className={styles.results}>
+              <div className={styles.resultsTitle}>
                 <div>
-                  <dt>Pes v zábere</dt>
+                  <h3>Vyhodnotenie záznamu</h3>
+                  <span>
+                    {isAudio
+                      ? "Zvuk a uvedený kontext; bez obrazu nevieme hodnotiť reč tela."
+                      : "Zvuk, obraz a kontext sa posudzujú oddelene a spájajú sa do interpretácie."}
+                  </span>
+                </div>
+              </div>
+              {done && (
+                <div className={styles.combinedResult} aria-live="polite">
+                  <small>Spoločné vyhodnotenie komunikácie</small>
+                  <h4>{communication.title}</h4>
+                  <p>{communication.detail}</p>
+                  <ul>
+                    {communication.evidence.map((item) => (
+                      <li key={item}>{item}</li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+              <dl className={styles.signalSummary}>
+                <div>
+                  <dt>Psie zvuky</dt>
                   <dd>
-                    {dogDetectionAvailable === false
-                      ? "Detekcia nedostupná"
-                      : frames.length
-                        ? Math.round((observedDogFrames / frames.length) * 100) +
-                          " % analyzovaných snímok"
-                        : "Obraz zatiaľ neoverený"}
+                    {sounds
+                      ? events.length + " úsekov · " + detectedSeconds.toFixed(1) + " s"
+                      : "Zvuk nedostupný"}
                   </dd>
                 </div>
+                {!isAudio && (
+                  <>
+                    <div>
+                      <dt>Pes v zábere</dt>
+                      <dd>
+                        {dogDetectionAvailable === false
+                          ? "Detekcia nedostupná"
+                          : frames.length
+                            ? Math.round((observedDogFrames / frames.length) * 100) +
+                              " % analyzovaných snímok"
+                            : "Obraz zatiaľ neoverený"}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt>{seed ? "Oblasť papule" : "Automatický návrh oblasti"}</dt>
+                      <dd>
+                        {observedMuzzleFrames
+                          ? Math.round((observedMuzzleFrames / frames.length) * 100) +
+                            " % snímok sledovaných"
+                          : "Nesledovaná"}
+                      </dd>
+                    </div>
+                  </>
+                )}
                 <div>
-                  <dt>{seed ? "Oblasť papule" : "Automatický návrh oblasti"}</dt>
+                  <dt>Uvedená situácia</dt>
                   <dd>
-                    {observedMuzzleFrames
-                      ? Math.round((observedMuzzleFrames / frames.length) * 100) +
-                        " % snímok sledovaných"
-                      : "Nesledovaná"}
+                    {context === "unknown"
+                      ? "Kontext nejednoznačný"
+                      : contexts.find(([k]) => k === context)?.[1]}
                   </dd>
                 </div>
-              </>
-            )}
-            <div>
-              <dt>Uvedená situácia</dt>
-              <dd>
-                {context === "unknown"
-                  ? "Kontext nejednoznačný"
-                  : contexts.find(([k]) => k === context)?.[1]}
-              </dd>
+              </dl>
+              {situation.trim() && (
+                <p>
+                  <strong>Váš opis:</strong> {situation}
+                </p>
+              )}
+              {!isAudio && (
+                <p>
+                  {seed
+                    ? "Oblasť papule ste označili vy."
+                    : bodyFrames.length
+                      ? "Rámik vychádza z polohy nosa, oka a krku. Otvorenie úst z neho nevieme určiť. Polohu môžete opraviť kliknutím."
+                      : "Oblasť navrhnutá podľa pohybu. Polohu môžete opraviť kliknutím."}
+                </p>
+              )}
+              {includeBody && !isAudio && (
+                <p>
+                  <a href="#body-lab-title">2. Čo hovorí reč tela ↓</a>
+                </p>
+              )}
+              <p>
+                Percentá obrazu vyjadrujú pokrytie. Skóre detektora je surová hodnota od 0 do 1.
+                Presnosť odhadu významu zatiaľ nepoznáme.
+              </p>
             </div>
-          </dl>
-          {situation.trim() && (
-            <p>
-              <strong>Váš opis:</strong> {situation}
-            </p>
           )}
-          {!isAudio && (
-            <p>
-              {seed
-                ? "Oblasť papule ste označili vy."
-                : bodyFrames.length
-                  ? "Rámik vychádza z polohy nosa, oka a krku. Otvorenie úst z neho nevieme určiť. Polohu môžete opraviť kliknutím."
-                  : "Oblasť navrhnutá podľa pohybu. Polohu môžete opraviť kliknutím."}
-            </p>
+          {includeBody && file && !isAudio && (
+            <DogVoiceBody
+              sharedFile={isAudio ? null : file}
+              sharedOffset={offset}
+              key={JSON.stringify([url, offset, duration])}
+              sharedTime={time}
+              sharedFrames={bodyFrames}
+              sharedReady={done && !isAudio}
+              sharedVocalEvents={events}
+              onSharedSignalsChange={setBodyCues}
+              sharedBreed={breedName}
+              sharedContextKey={context}
+              sharedContext={
+                situation ||
+                (context === "unknown" ? "" : contexts.find(([key]) => key === context)?.[1] || "")
+              }
+            />
           )}
-          {includeBody && !isAudio && (
-            <p>
-              <a href="#body-lab-title">2. Čo hovorí reč tela ↓</a>
-            </p>
-          )}
-          <p>
-            Percentá obrazu vyjadrujú pokrytie záznamu, percentá zvuku skóre detekcie. Nie je
-            dostupné overené percento správnosti interpretácie významu.
-          </p>
-        </div>
-      )}
-      {includeBody && (
-        <DogVoiceBody
-          sharedFile={isAudio ? null : file}
-          sharedOffset={offset}
-          key={JSON.stringify([url, offset, duration])}
-          sharedTime={time}
-          sharedFrames={bodyFrames}
-          sharedReady={done && !isAudio}
-          sharedVocalEvents={events}
-          onSharedSignalsChange={setBodyCues}
-          sharedBreed={breedName}
-          sharedContextKey={context}
-          sharedContext={
-            situation ||
-            (context === "unknown" ? "" : contexts.find(([key]) => key === context)?.[1] || "")
-          }
-        />
-      )}
-      <div className={styles.results}>
-        <div className={styles.resultsTitle}>
-          <div>
-            <h3>Časová os zvukov</h3>
-            <span>
-              {done || sounds ? events.length + " rozpoznaných úsekov" : "Počkajte na analýzu."}
-            </span>
-          </div>
-          <button
-            type="button"
-            className={styles.secondary}
-            disabled={!done || !events.length || !!progress}
-            onClick={download}
-          >
-            Stiahnuť titulky SRT
-          </button>
-          {!isAudio && (
-            <button
-              type="button"
-              className={styles.secondary}
-              disabled={!done || !!progress}
-              onClick={exportVideo}
-            >
-              Exportovať video
-            </button>
-          )}
-        </div>
-        {events.length ? (
-          <ol>
-            {events.map((event, i) => (
-              <li key={i}>
+          <div className={styles.results}>
+            <div className={styles.resultsTitle}>
+              <div>
+                <h3>Časová os zvukov</h3>
+                <span>
+                  {done || sounds ? events.length + " rozpoznaných úsekov" : "Počkajte na analýzu."}
+                </span>
+              </div>
+              <button
+                type="button"
+                className={styles.secondary}
+                disabled={!done || !events.length || !!progress}
+                onClick={download}
+              >
+                Stiahnuť titulky SRT
+              </button>
+              {!isAudio && (
                 <button
                   type="button"
-                  disabled={!!progress}
-                  onClick={() => {
-                    const el = mediaElement();
-                    if (el) el.currentTime = offset + event.start;
-                    setTime(event.start);
-                  }}
+                  className={styles.secondary}
+                  disabled={!done || !!progress}
+                  onClick={exportVideo}
                 >
-                  {timeLabel(event.start)} – {timeLabel(event.end)}
+                  Exportovať video
                 </button>
-                <div>
-                  {(() => {
-                    const result = moments[i];
-                    return (
-                      <>
-                        <strong>
-                          {dogAssignments[i] ? dogAssignments[i] + " · " : ""}
-                          {vocalNames[event.vocal]}
-                        </strong>
-                        {creative && (
-                          <p>
-                            <em>Čo pes asi hovorí: „{result.caption}“</em>
-                          </p>
-                        )}
-                        <p>{result.meaning}</p>
-                        {!isAudio &&
-                          done &&
-                          includeBody &&
-                          !describeMoment(bodyFrames, offset + event.start, offset + event.end)
-                            .multiple && (
-                            <details className={styles.moment}>
-                              <summary>
-                                Spresniť reč tela pri tomto zvuku ({momentCues[i]?.length ?? 0})
-                              </summary>
+              )}
+            </div>
+            {events.length ? (
+              <ol>
+                {events.map((event, i) => (
+                  <li key={i}>
+                    <button
+                      type="button"
+                      disabled={!!progress}
+                      onClick={() => {
+                        const el = mediaElement();
+                        if (el) el.currentTime = offset + event.start;
+                        setTime(event.start);
+                      }}
+                    >
+                      {timeLabel(event.start)} – {timeLabel(event.end)}
+                    </button>
+                    <div>
+                      {(() => {
+                        const result = moments[i];
+                        return (
+                          <>
+                            <strong>
+                              {dogAssignments[i] ? dogAssignments[i] + " · " : ""}
+                              {vocalNames[event.vocal]}
+                            </strong>
+                            {creative && (
                               <p>
-                                Označte len to, čo pri tomto zvuku vidíte. Uši, pysky a celý chvost
-                                model automaticky nerozpoznáva.
+                                <em>Možný význam · {result.caption}</em>
                               </p>
-                              {bodySignals.map(([id, label]) => (
-                                <label key={id}>
-                                  <input
-                                    type="checkbox"
-                                    checked={momentCues[i]?.includes(id) ?? false}
-                                    onChange={(e) => {
-                                      const checked = e.currentTarget.checked;
-                                      setMomentCues((prev) => {
-                                        const before = prev[i] ?? [];
-                                        return {
-                                          ...prev,
-                                          [i]: checked
-                                            ? [...before, id]
-                                            : before.filter((x) => x !== id),
-                                        };
-                                      });
-                                    }}
-                                  />
-                                  {label}
-                                </label>
-                              ))}
+                            )}
+                            <p>{result.meaning}</p>
+                            <details className={styles.moment}>
+                              <summary>Merania a súvislosti</summary>
+                              <p>
+                                Trvanie detekcie {(event.end - event.start).toFixed(2)} s ·
+                                dominantná zložka{" "}
+                                {event.acoustic?.dominantHz
+                                  ? Math.round(event.acoustic.dominantHz) + " Hz"
+                                  : "—"}{" "}
+                                · periodicita{" "}
+                                {measurements[i].periodicHz
+                                  ? measurements[i].periodicHz + " Hz"
+                                  : "neurčená"}{" "}
+                                · najvyššia úroveň {measurements[i].peakDb ?? "—"} dBFS
+                              </p>
+                              <small>
+                                Model hodnotí prekrývajúce sa okná po 0,975 s. Časy sú približné.
+                                Merania patria celej zvukovej stope.
+                              </small>
+                              {bodyFrames.length > 0 && (
+                                <>
+                                  {measurements[i].phases.map((detail, k) => (
+                                    <p key={k}>
+                                      <b>
+                                        {
+                                          ["2 s pred prejavom", "Počas prejavu", "2 s po prejave"][
+                                            k
+                                          ]
+                                        }
+                                      </b>{" "}
+                                      · {detail}
+                                    </p>
+                                  ))}
+                                  <p>
+                                    {measurements[i].nose
+                                      ? "Priemerná zmena jasu v okolí nosa po odčítaní zmeny osvetlenia dosiahla " +
+                                        measurements[i].nose?.change +
+                                        " z 255. Môže ju spôsobiť aj otočenie hlavy."
+                                      : "Na porovnanie výrezu papule počas zvuku chýba súvislá dvojica snímok."}{" "}
+                                    Pôvodcu zvuku nepotvrdzujeme.
+                                  </p>
+                                </>
+                              )}
                             </details>
-                          )}
-                        <p>
-                          <strong>Istota:</strong> {result.confidence}.{" "}
-                          <strong>Alternatíva:</strong> {result.alternative}
-                        </p>
-                        <ul className={styles.evidenceList}>
-                          {result.evidence.map((item) => (
-                            <li key={item}>{item}</li>
-                          ))}
-                        </ul>
-                        <label>
-                          Ktorý pes vydal tento zvuk?{" "}
-                          <select
-                            value={dogAssignments[i] ?? ""}
-                            disabled={!!progress}
-                            onChange={(e) =>
-                              setDogAssignments((previous) => {
-                                const next = [...previous];
-                                next[i] = e.target.value;
-                                return next;
-                              })
-                            }
-                          >
-                            <option value="">Neviem / neurčený</option>
-                            {[1, 2, 3, 4, 5].map((number) => (
-                              <option key={number} value={"Pes " + number}>
-                                Pes {number}
-                              </option>
-                            ))}
-                          </select>
-                        </label>
-                        <p>
-                          Pri viacerých psoch systém neurčuje hovoriaceho zo zvuku; priradenie je
-                          vaše a prejaví sa v titulkoch aj exporte.
-                        </p>
-                      </>
-                    );
-                  })()}
-                </div>
-              </li>
-            ))}
-          </ol>
-        ) : (
-          <p>
-            {done && !sounds
-              ? "Zvuk nie je dostupný na vyhodnotenie."
-              : done
-                ? "Model nezachytil dostatočne silný psí zvuk; nevytvárame titulky k nezisteným zvukom."
-                : "Zatiaľ bez výsledkov."}
-          </p>
-        )}
-      </div>
-      {done && (
-        <FeedbackPanel
-          key={feedbackKey}
-          profile={profile}
-          change={changeProfile}
-          disabled={!!progress}
-          record={buildFeedbackRecord({
-            profile,
-            situation,
-            context,
-            events,
-            duration,
-            frames: frames.length,
-            dogFrames: observedDogFrames,
-            dogDetectionAvailable,
-            muzzleFrames: seed ? observedMuzzleFrames : 0,
-          })}
-        />
+                            {!isAudio &&
+                              done &&
+                              includeBody &&
+                              !describeMoment(bodyFrames, offset + event.start, offset + event.end)
+                                .multiple && (
+                                <details className={styles.moment}>
+                                  <summary>
+                                    Spresniť reč tela pri tomto zvuku ({momentCues[i]?.length ?? 0})
+                                  </summary>
+                                  <p>
+                                    Označte len to, čo pri tomto zvuku vidíte. Uši, pysky a celý
+                                    chvost model automaticky nerozpoznáva.
+                                  </p>
+                                  {bodySignals.map(([id, label]) => (
+                                    <label key={id}>
+                                      <input
+                                        type="checkbox"
+                                        checked={momentCues[i]?.includes(id) ?? false}
+                                        onChange={(e) => {
+                                          const checked = e.currentTarget.checked;
+                                          setMomentCues((prev) => {
+                                            const before = prev[i] ?? [];
+                                            return {
+                                              ...prev,
+                                              [i]: checked
+                                                ? [...before, id]
+                                                : before.filter((x) => x !== id),
+                                            };
+                                          });
+                                        }}
+                                      />
+                                      {label}
+                                    </label>
+                                  ))}
+                                </details>
+                              )}
+                            <p>
+                              <strong>Istota:</strong> {result.confidence}.{" "}
+                              <strong>Alternatíva:</strong> {result.alternative}
+                            </p>
+                            <ul className={styles.evidenceList}>
+                              {result.evidence.map((item) => (
+                                <li key={item}>{item}</li>
+                              ))}
+                            </ul>
+                            <label>
+                              Ktorý pes vydal tento zvuk?{" "}
+                              <select
+                                value={dogAssignments[i] ?? ""}
+                                disabled={!!progress}
+                                onChange={(e) =>
+                                  setDogAssignments((previous) => {
+                                    const next = [...previous];
+                                    next[i] = e.target.value;
+                                    return next;
+                                  })
+                                }
+                              >
+                                <option value="">Neviem / neurčený</option>
+                                {[1, 2, 3, 4, 5].map((number) => (
+                                  <option key={number} value={"Pes " + number}>
+                                    Pes {number}
+                                  </option>
+                                ))}
+                              </select>
+                            </label>
+                            <p>
+                              Pri viacerých psoch systém neurčuje hovoriaceho zo zvuku; priradenie
+                              je vaše a prejaví sa v titulkoch aj exporte.
+                            </p>
+                          </>
+                        );
+                      })()}
+                    </div>
+                  </li>
+                ))}
+              </ol>
+            ) : (
+              <p>
+                {done && !sounds
+                  ? "Zvuk nie je dostupný na vyhodnotenie."
+                  : done
+                    ? "Model nezachytil dostatočne silný psí zvuk; nevytvárame titulky k nezisteným zvukom."
+                    : "Zatiaľ bez výsledkov."}
+              </p>
+            )}
+          </div>
+          {done && (
+            <FeedbackPanel
+              key={feedbackKey}
+              profile={profile}
+              change={changeProfile}
+              disabled={!!progress}
+              extended={duration > CLIP_LIMIT_SECONDS || events.length > 64}
+              count={reportedCount}
+              onCount={setReportedCount}
+              observation={() => ({
+                schema: "psipedia.observation/2",
+                pipeline: "local-17-v2",
+                offset,
+                review: "unverified",
+                training: false,
+                machine: {
+                  visual: visualTimeline(bodyFrames, offset, aspect),
+                  sounds: measurements.map((m, i) => ({
+                    ...m,
+                    start: events[i].start,
+                    end: events[i].end,
+                    vocal: events[i].vocal,
+                    acoustic: events[i].acoustic,
+                  })),
+                },
+                user: {
+                  dogCount: reportedCount ? Number(reportedCount) : null,
+                  bodyCues,
+                  momentCues,
+                  dogAssignments,
+                },
+              })}
+              record={buildFeedbackRecord({
+                profile,
+                situation,
+                context,
+                events,
+                duration,
+                frames: frames.length,
+                dogFrames: observedDogFrames,
+                dogDetectionAvailable,
+                muzzleFrames: seed ? observedMuzzleFrames : 0,
+              })}
+            />
+          )}
+        </>
       )}
       <DeleteContribution />
       <details className={styles.sources}>
+        <summary>Katalóg prejavov · ako čítať pozorovania</summary>
+        <p>
+          Automaticky sledujeme najviac 17 bodov. DogFACS slúži ako podklad pre ručné pozorovanie
+          tváre. Poloha uší, otvorenie čeľuste, pohyb jazyka a špičky chvosta sa automaticky
+          nemerajú.
+        </p>
+        {ethogram.map((item) => (
+          <section key={item.region}>
+            <h4>{item.region}</h4>
+            <p>{item.observe}</p>
+            <p>{item.possible}</p>
+            <a href={item.url} target="_blank" rel="noreferrer">
+              {item.source}
+            </a>
+          </section>
+        ))}
+      </details>
+      <details className={styles.sources}>
         <summary>Metodika, zdroje a hranice experimentu</summary>
+        <p>
+          Priebeh periodicity sa odhaduje z 50 ms okien upravenou metódou{" "}
+          <a href="https://pubmed.ncbi.nlm.nih.gov/12002874/" target="_blank" rel="noreferrer">
+            YIN
+          </a>
+          . Hlas človeka alebo hudba môžu ovplyvniť celý priebeh. Úroveň dBFS závisí aj od
+          mikrofónu.
+        </p>
         <p>
           YAMNet klasifikuje zvuky AudioSet; EfficientDet-Lite0 deteguje psa. Pri označení papule
           meriame zmenu obrazovej oblasti, nie slová. Výsledkom je pozorovanie a dobrovoľná hravá

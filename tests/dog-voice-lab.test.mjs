@@ -1114,3 +1114,176 @@ test("missing head landmarks are not a vote for or against a direction", () => {
   samples[2].dogs[0].anatomy.points[1].x = 0.15;
   assert.doesNotMatch(describeMoment(samples, 0, 0.5).detail, /doprava|doľava/);
 });
+
+import {
+  trackDogs,
+  changedScene,
+  poseChange,
+  pairTrend,
+  eventContext,
+  muzzleOverlap,
+  patchDifference,
+} from "../lib/dog-communication-motion.ts";
+import {
+  competingSounds,
+  audioTrace,
+  periodicHz,
+  acousticSummary,
+} from "../lib/dog-communication-sound.ts";
+import { openObservations, importObservation } from "../scripts/dog-observations.mjs";
+
+const trackSample = (at, ...xs) => ({
+  at,
+  dogs: xs.map((x) => ({ box: { x, y: 0.3, w: 0.2, h: 0.3 } })),
+});
+test("local tracks survive detection reordering but stop at gaps and hard cuts", () => {
+  const frames = trackDogs([
+    trackSample(0, 0.1, 0.7),
+    trackSample(0.5, 0.68, 0.12),
+    trackSample(1),
+    trackSample(1.5, 0.12),
+    { ...trackSample(2, 0.12), cut: true },
+  ]);
+  assert.deepEqual(
+    frames.map((f) => f.dogs.map((d) => d.trackId)),
+    [[1, 2], [2, 1], [], [3], [4]],
+  );
+  assert.ok(changedScene(new Uint8ClampedArray(16), new Uint8ClampedArray(16).fill(230)));
+});
+test("ambiguous crossings never reuse one track for two dogs", () => {
+  const f = trackDogs([trackSample(0, 0.2), trackSample(0.5, 0.18, 0.23)]);
+  assert.deepEqual(
+    f[1].dogs.map((d) => d.trackId),
+    [2, 3],
+  );
+});
+test("shared pan and zoom leave relative separation and paw displacement unchanged", () => {
+  const samples = trackDogs([
+    trackSample(0, 0.1, 0.55),
+    trackSample(0.4, 0.1, 0.55),
+    trackSample(0.8, 0.1, 0.55),
+  ]);
+  samples.forEach((f, i) =>
+    f.dogs.forEach(({ box }) => {
+      box.x = box.x * (1 + i * 0.1) + i * 0.02;
+      box.h *= 1 + i * 0.1;
+      box.w *= 1 + i * 0.1;
+    }),
+  );
+  assert.equal(pairTrend(samples), null);
+  assert.ok(
+    pairTrend(
+      trackDogs([
+        trackSample(0, 0.1, 0.7),
+        trackSample(0.5, 0.16, 0.64),
+        trackSample(1, 0.22, 0.58),
+      ]),
+    ),
+  );
+  const pose = (scale, pan) => ({
+    trackId: 1,
+    anatomy: {
+      points: [
+        [2, 0.6, 0.35],
+        [3, 0.5, 0.5],
+        [4, 0.2, 0.4],
+        [7, 0.6, 0.8],
+      ].map(([id, x, y]) => ({ id, x: x * scale + pan, y: y * scale + pan })),
+    },
+  });
+  assert.deepEqual(poseChange(pose(1, 0), pose(0.6, 0.2)), {
+    angle: 0,
+    paws: [0, null, null, null],
+  });
+  assert.equal(poseChange(pose(1, 0), { ...pose(1, 0), trackId: 2 }), null);
+});
+test("pre, during and post phases are disjoint and respect selection offset", () => {
+  const frames = [trackSample(7, 0.1), trackSample(8), trackSample(8.5, 0.2), trackSample(9, 0.3)];
+  const parts = eventContext(frames, { start: 1, end: 1.5 }, 7);
+  assert.match(parts[0], /1\/1/);
+  assert.match(parts[1], /nezachytený/);
+  assert.match(parts[2], /2\/2/);
+});
+test("nose comparison requires the entire measurement interval inside the event", () => {
+  const f = [{ at: 4.5, deltaStart: 4, noseDelta: 10 }];
+  assert.equal(muzzleOverlap(f, 4.2, 5), null);
+  assert.equal(muzzleOverlap(f, 4, 5).change, 10);
+  assert.equal(patchDifference(new Uint8ClampedArray(16), new Uint8ClampedArray(16).fill(35)), 0);
+});
+test("period estimation rejects silence, respects pitch on test tones and tracks attenuation", () => {
+  assert.equal(periodicHz(new Float32Array(800)), null);
+  for (const hz of [90, 110, 220, 440, 650, 900, 1100]) {
+    const samples = Float32Array.from(
+      { length: 1600 },
+      (_, i) => Math.sin((2 * Math.PI * hz * i) / 16000) * (i < 800 ? 0.8 : 0.08),
+    );
+    const trace = audioTrace(samples);
+    assert.ok(trace.every((p) => Math.abs(p.hz - hz) / hz < 0.03));
+    assert.ok(Math.abs(trace[0].db - trace[1].db - 20) <= 1);
+  }
+});
+test("co-occurring speech and animal signals prevent single-source captions", () => {
+  const mix = competingSounds([
+    { categoryName: "Speech", score: 0.7 },
+    { categoryName: "Meow", score: 0.8 },
+  ]);
+  assert.deepEqual(mix, ["ľudský hlas", "iné zviera"]);
+  const event = { start: 0, end: 1, vocal: "bark", score: 0.9 };
+  const summary = acousticSummary(
+    event,
+    [{ start: 0, end: 1, background: mix }],
+    Array.from({ length: 4 }, () => ({ at: 0.1, db: -6, hz: 220 })),
+  );
+  assert.equal(summary.periodicHz, null);
+  const result = interpretMoment(event, "play", {
+    events: [event],
+    frames: [],
+    offset: 0,
+    signals: ["bow", "loose"],
+    interference: mix,
+  });
+  assert.match(result.caption, /zmiešanej/);
+  assert.equal(result.confidence, "nízka");
+});
+test("extended local clip is opt-in and does not change public consent contract", () => {
+  assert.equal(selectClipWindow(200, 20, 90).duration, 30);
+  assert.equal(selectClipWindow(200, 20, 90, 60).duration, 60);
+  assert.equal(needsStreamingAudio(5000, 0, 45, 45), true);
+  assert.equal(selectClipWindow(63, 40, 60, 60).duration, 23);
+});
+test("versioned offline review rejects invalid timestamps atomically and separates user from experts", () => {
+  const db = openObservations(":memory:");
+  try {
+    const record = {
+      duration: 3,
+      context: "unknown",
+      observation: {
+        schema: "psipedia.observation/2",
+        pipeline: "local-17-v2",
+        training: false,
+        review: "unverified",
+        offset: 0,
+        machine: { visual: [], sounds: [{ start: 1, end: 4, vocal: "bark" }] },
+        user: { dogCount: 1, momentCues: { 0: ["lip"] }, bodyCues: [] },
+      },
+    };
+    assert.throws(() => importObservation(db, record), /outside observation/);
+    assert.equal(db.prepare("select count(*) n from observation_v2").get().n, 0);
+    record.observation.machine.sounds[0].end = 2;
+    importObservation(db, record);
+    const status = () => db.prepare("SELECT status FROM quality_v2 WHERE id=1").get().status;
+    const add = db.prepare(
+      "INSERT INTO annotation_v2(measurement,provenance,reviewer,label,revision) VALUES(1,'reviewer',?,?,?)",
+    );
+    add.run("a", "lip", 1);
+    assert.equal(status(), "pending");
+    add.run("b", "unknown", 1);
+    assert.equal(status(), "disagreement");
+    add.run("b", "lip", 2);
+    assert.equal(status(), "agreement");
+    db.exec("DELETE FROM observation_v2");
+    assert.equal(db.prepare("SELECT count(*) n FROM annotation_v2").get().n, 0);
+  } finally {
+    db.close();
+  }
+});

@@ -312,12 +312,31 @@ export function estimatePosture(
 }
 
 export const sceneNames: Record<SceneClass, string> = {
-  person: "Človek", horse: "Kôň", cat: "Mačka", sheep: "Ovca", cow: "Krava",
-  bird: "Vták", bicycle: "Bicykel", car: "Auto", motorcycle: "Motocykel",
-  truck: "Nákladné vozidlo", bus: "Autobus", "large-animal": "Možné väčšie zviera",
+  "sports ball": "Lopta",
+  frisbee: "Lietajúci disk",
+  bowl: "Miska",
+  bench: "Lavička",
+  chair: "Stolička",
+  backpack: "Batoh",
+  person: "Človek",
+  horse: "Kôň",
+  cat: "Mačka",
+  sheep: "Ovca",
+  cow: "Krava",
+  bird: "Vták",
+  bicycle: "Bicykel",
+  car: "Auto",
+  motorcycle: "Motocykel",
+  truck: "Nákladné vozidlo",
+  bus: "Autobus",
+  "large-animal": "Možné väčšie zviera",
 };
 
-type SceneFrame = { at?: number; dogs: readonly { box: Box }[]; scene?: readonly SceneObject[] | null };
+type SceneFrame = {
+  at?: number;
+  dogs: readonly { box: Box }[];
+  scene?: readonly SceneObject[] | null;
+};
 
 /** Observations of surroundings and time-aligned sound. Uses image-plane
  * geometry only, never actual distance, speaker identity or motive. */
@@ -328,15 +347,18 @@ export function summarizeSurroundings(
 ) {
   const measured = frames.filter((frame) => Array.isArray(frame.scene));
   const evidence: string[] = [];
-  if (!measured.length) return {
-    title: "Okolie zatiaľ neoverené",
-    detail: "Detektor okolia nie je dostupný. Z toho nevyplýva, že je pes v zábere sám.",
-    evidence,
-  };
+  if (!measured.length)
+    return {
+      title: "Okolie zatiaľ neoverené",
+      detail: "Detektor okolia nie je dostupný. Z toho nevyplýva, že je pes v zábere sám.",
+      evidence,
+    };
   const timeRange = (items: readonly SceneFrame[]) => {
-    const first = items[0]?.at, last = items.at(-1)?.at;
+    const first = items[0]?.at,
+      last = items.at(-1)?.at;
     return frames.length > 1 && first !== undefined && last !== undefined
-      ? ` (${first.toFixed(1)}–${last.toFixed(1)} s)` : "";
+      ? ` (${first.toFixed(1)}–${last.toFixed(1)} s)`
+      : "";
   };
   const near = (a: Box, b: Box) => {
     const dx = Math.max(0, a.x - b.x - b.w, b.x - a.x - a.w);
@@ -347,39 +369,65 @@ export function summarizeSurroundings(
     // Weak livestock labels can indicate another animal, not its species.
     // Do not surface this weaker class from just one photo or frame.
     if (kind === "large-animal" && frames.length === 1) return [];
-    const threshold = kind === "large-animal" ? 0.40 : frames.length === 1 ? 0.65 : 0.55;
-    const hits = measured.filter((frame) => frame.scene?.some(
-      item => item.kind === kind && item.score >= threshold,
-    ));
+    const threshold = kind === "large-animal" ? 0.4 : frames.length === 1 ? 0.65 : 0.55;
+    const hits = measured.filter((frame) =>
+      frame.scene?.some((item) => item.kind === kind && item.score >= threshold),
+    );
     if (hits.length < (frames.length === 1 ? 1 : 2)) return [];
-    const together = hits.filter(frame => frame.dogs.length > 0);
-    const adjacent = together.filter(frame => frame.dogs.some(dog =>
-      frame.scene?.some(item => item.kind === kind && item.score >= threshold && near(dog.box, item.box)),
-    ));
-    evidence.push(`${sceneNames[kind]}: ${hits.length} z ${measured.length} snímok s vyhodnoteným okolím${timeRange(hits)}.`);
-    if (together.length) evidence.push(`Pes a ${sceneNames[kind].toLowerCase()} spolu v obraze: ${together.length} snímok${timeRange(together)}.`);
+    const together = hits.filter((frame) => frame.dogs.length > 0);
+    const adjacent = together.filter((frame) =>
+      frame.dogs.some((dog) =>
+        frame.scene?.some(
+          (item) => item.kind === kind && item.score >= threshold && near(dog.box, item.box),
+        ),
+      ),
+    );
+    evidence.push(
+      `${sceneNames[kind]}: ${hits.length} z ${measured.length} snímok s vyhodnoteným okolím${timeRange(hits)}.`,
+    );
+    if (together.length)
+      evidence.push(
+        `Pes a ${sceneNames[kind].toLowerCase()} spolu v obraze: ${together.length} snímok${timeRange(together)}.`,
+      );
     if (adjacent.length >= 2 || (frames.length === 1 && adjacent.length === 1))
-      evidence.push(`Ich rámce sú v obraze blízko na ${adjacent.length} snímkach; skutočnú vzdialenosť ani dotyk to nepotvrdzuje.`);
+      evidence.push(
+        `Ich rámce sú v obraze blízko na ${adjacent.length} snímkach; skutočnú vzdialenosť ani dotyk to nepotvrdzuje.`,
+      );
     return [{ kind, together }];
   });
-  const dogFrames = frames.filter(frame => frame.dogs.length > 0);
+  const dogFrames = frames.filter((frame) => frame.dogs.length > 0);
   if (frames.length > 1 && dogFrames.length) {
     const last = dogFrames.at(-1);
     const trailing = frames.slice(frames.indexOf(last!) + 1);
-    if (last?.at !== undefined && trailing.length >= 2 && trailing.every(frame => !frame.dogs.length))
-      evidence.push(`Po približne ${last.at.toFixed(1)} s pes v ďalších snímkach nebol zachytený; mohol sa vzdialiť, byť zakrytý alebo sa pohla kamera.`);
+    if (
+      last?.at !== undefined &&
+      trailing.length >= 2 &&
+      trailing.every((frame) => !frame.dogs.length)
+    )
+      evidence.push(
+        `Po približne ${last.at.toFixed(1)} s pes v ďalších snímkach nebol zachytený; mohol sa vzdialiť, byť zakrytý alebo sa pohla kamera.`,
+      );
   }
-  for(const event of events) {
-    const coincident = actors.filter(actor => actor.together.some(frame => frame.at !== undefined && frame.at >= clipOffset + event.start - 0.25 && frame.at <= clipOffset + event.end + 0.25));
+  for (const event of events) {
+    const coincident = actors.filter((actor) =>
+      actor.together.some(
+        (frame) =>
+          frame.at !== undefined &&
+          frame.at >= clipOffset + event.start - 0.25 &&
+          frame.at <= clipOffset + event.end + 0.25,
+      ),
+    );
     if (coincident.length) {
-      evidence.push(`Pri zvuku okolo ${(clipOffset+event.start).toFixed(1)} s je v spoločnom obraze aj ${coincident.map(actor => sceneNames[actor.kind].toLowerCase()).join(", ")}. Zdroj zvuku ani súvislosť s podnetom nie sú potvrdené.`);
+      evidence.push(
+        `Pri zvuku okolo ${(clipOffset + event.start).toFixed(1)} s je v spoločnom obraze aj ${coincident.map((actor) => sceneNames[actor.kind].toLowerCase()).join(", ")}. Zdroj zvuku ani súvislosť s podnetom nie sú potvrdené.`,
+      );
     }
   }
-  const coPresent = actors.filter(actor => actor.together.length);
+  const coPresent = actors.filter((actor) => actor.together.length);
   return {
     title: coPresent.length ? "Pes a ďalšie podnety v zábere" : "Pozorovanie okolia psa",
     detail: coPresent.length
-      ? `Spoločné pozorovania pri viditeľnom psovi: ${coPresent.map(actor => sceneNames[actor.kind].toLowerCase()).join(", ")}. Reakcia na tento podnet je možná, ale z jedného záznamu nemožno potvrdiť strach, agresiu ani hru.`
+      ? `Spoločné pozorovania pri viditeľnom psovi: ${coPresent.map((actor) => sceneNames[actor.kind].toLowerCase()).join(", ")}. Reakcia na tento podnet je možná, ale z jedného záznamu nemožno potvrdiť strach, agresiu ani hru.`
       : "Ďalší aktéri v spoločnom zábere neboli spoľahlivo potvrdení. Môžu byť mimo obrazu alebo zakrytí.",
     evidence,
   };

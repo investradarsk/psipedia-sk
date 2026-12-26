@@ -10,6 +10,7 @@ import {
 export { breedCautions };
 
 export const CLIP_LIMIT_SECONDS = 30;
+export const EXTENDED_CLIP_SECONDS = 60;
 export const CLIP_LIMIT_BYTES = 500 * 1024 * 1024;
 export const DIRECT_AUDIO_DECODE_LIMIT = 40 * 1024 * 1024;
 
@@ -25,6 +26,7 @@ export function selectClipWindow(
   total: number,
   requestedStart = 0,
   requestedDuration = CLIP_LIMIT_SECONDS,
+  limit = CLIP_LIMIT_SECONDS,
 ) {
   if (!Number.isFinite(total) || total <= 0) return { start: 0, duration: 0 };
   const maxStart = Math.max(0, total - Math.min(1, total));
@@ -34,7 +36,7 @@ export function selectClipWindow(
   );
   const duration = Math.min(
     total - start,
-    CLIP_LIMIT_SECONDS,
+    limit === EXTENDED_CLIP_SECONDS ? limit : CLIP_LIMIT_SECONDS,
     Math.max(
       Math.min(1, total),
       Number.isFinite(requestedDuration) ? requestedDuration : CLIP_LIMIT_SECONDS,
@@ -49,7 +51,12 @@ export function needsStreamingAudio(
   duration: number,
   sourceDuration: number,
 ) {
-  return fileSize > DIRECT_AUDIO_DECODE_LIMIT || start > 0.001 || sourceDuration - duration > 0.001;
+  return (
+    duration > CLIP_LIMIT_SECONDS ||
+    fileSize > DIRECT_AUDIO_DECODE_LIMIT ||
+    start > 0.001 ||
+    sourceDuration - duration > 0.001
+  );
 }
 
 export type Context = "unknown" | "play" | "alert" | "attention" | "distance" | "alone";
@@ -68,6 +75,7 @@ export type AcousticFeatures = {
   crestFactor: number;
 };
 export type SoundWindow = {
+  background?: string[];
   start: number;
   end: number;
   vocal: Vocal | null;

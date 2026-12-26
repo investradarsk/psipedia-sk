@@ -73,6 +73,9 @@ export function describeMoment(frames: readonly BodyFrame[], start: number, end:
       multiple,
       detail: frames.length ? "V tomto okamihu sa psa nepodarilo rozpoznať." : "",
     };
+  const tracks = new Set(visible.map((f) => f.dogs[0].trackId).filter(Boolean));
+  if (tracks.size > 1)
+    return { multiple: true, detail: "Sledovanie sa prerušilo. Nemožno potvrdiť rovnakého psa." };
   const postures = visible.map((f) => f.dogs[0].anatomy?.posture);
   const posture = postures[0];
   const parts: string[] = [];
@@ -122,6 +125,7 @@ export function interpretMoment(
     events: VocalEvent[];
     frames: readonly BodyFrame[];
     offset: number;
+    interference?: readonly string[];
     signals?: readonly BodySignal[];
     breed?: string;
     dogLabel?: string;
@@ -142,11 +146,25 @@ export function interpretMoment(
     bodySummary: summary,
   });
   const base = { ...result, body };
+  if (options.interference?.length) {
+    return {
+      ...base,
+      confidence: "nízka",
+      caption: "Možný psí zvuk v zmiešanej nahrávke.",
+      meaning: "V zvukovom okne sú aj ďalšie signály. Zdroj ani význam nie sú spoľahlivo určené.",
+      evidence: [
+        result.evidence[0],
+        "Možný prekrývajúci sa zvuk: " + options.interference.join(", "),
+        summary,
+      ].filter(Boolean),
+    };
+  }
   if (scene.multiple)
     return {
       ...base,
       confidence: "nízka",
-      caption: "Zdroj zvuku medzi psami je neistý.",
+      caption: "Zdroj zvuku je neistý.",
+      evidence: [result.evidence[0], scene.detail],
       meaning: scene.detail,
     };
   const play =

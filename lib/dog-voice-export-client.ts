@@ -1,3 +1,6 @@
+import { skeleton } from "./dog-voice-anatomy-client";
+import { closestBodyFrame } from "./dog-voice-timeline";
+import type { BodyFrame } from "./dog-voice-body-client";
 import { seekVideo, type VideoFrame, type SoundAnalysis } from "./dog-voice-analysis-client";
 import {
   type Context,
@@ -37,6 +40,8 @@ export async function exportDogVideo(
   start = 0,
   dogLabels: readonly string[] = [],
   moments: readonly (VocalInterpretation & { body: string })[] = [],
+  bodyFrames: readonly BodyFrame[] = [],
+  showPose = true,
 ): Promise<{ blob: Blob; extension: string }> {
   const format = exportFormat();
   if (!format)
@@ -141,9 +146,46 @@ export async function exportDogVideo(
       ctx.fillStyle = "#0a120e";
       ctx.fillRect(36, 190, 648, 590);
       ctx.drawImage(clip, x, y, w, h);
+      const sample = closestBodyFrame(bodyFrames, t + start);
+      if (sample && showPose) {
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = "#ffdf72";
+        ctx.fillStyle = "#ffdf72";
+        for (const dog of sample.dogs) {
+          const points = new Map(dog.anatomy?.points.map((p) => [p.id, p]));
+          for (const [i, j] of skeleton) {
+            const a = points.get(i),
+              b = points.get(j);
+            if (!a || !b) continue;
+            ctx.beginPath();
+            ctx.moveTo(x + a.x * w, y + a.y * h);
+            ctx.lineTo(x + b.x * w, y + b.y * h);
+            ctx.stroke();
+          }
+          for (const p of points.values()) {
+            ctx.beginPath();
+            ctx.arc(x + p.x * w, y + p.y * h, 3, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+      }
       const frame = frames[Math.min(frames.length - 1, Math.max(0, Math.floor(t * 4)))];
+      if (sample && sample.dogs.length > 1) {
+        for (const dog of sample.dogs) {
+          ctx.strokeStyle = "#a4f8be";
+          ctx.strokeRect(x + dog.box.x * w, y + dog.box.y * h, dog.box.w * w, dog.box.h * h);
+          text(
+            "STOPA " + dog.trackId,
+            x + dog.box.x * w + 4,
+            y + dog.box.y * h + 19,
+            15,
+            "#a4f8be",
+            true,
+          );
+        }
+      }
       for (const [box, color, title] of [
-        [frame?.dog, "#a4f8be", "PES"],
+        [sample && sample.dogs.length > 1 ? null : frame?.dog, "#a4f8be", "PES"],
         [frame?.muzzle, "#f4cb70", frame?.automaticRegion ? "NÁVRH OBLASTI" : "PAPUĽA"],
       ] as const) {
         if (!box) continue;
@@ -179,14 +221,7 @@ export async function exportDogVideo(
       );
       const activeWindow = audio?.windows.find((w) => w.start <= t && t < w.end);
       if (event && activeWindow?.vocal) {
-        text(
-          "SKÓRE ZVUKU " + Math.round(activeWindow.score * 100) + " %",
-          430,
-          1014,
-          17,
-          "#a4f8be",
-          true,
-        );
+        text("SKÓRE ZVUKU " + activeWindow.score.toFixed(2), 430, 1014, 17, "#a4f8be", true);
       }
       const eventIndex = events.findIndex(
         (e, i) => e.start <= t && t < captionEnd(events, i, duration),
