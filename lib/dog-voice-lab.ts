@@ -439,7 +439,7 @@ export function interpretVocalEvent(
     evidence.push(
       `Akustika: dominantná zložka približne ${Math.round(acoustic.dominantHz)} Hz` +
         (clipPitch && events.length > 1
-          ? ` (${relative < 0.9 ? "nižšia" : relative > 1.1 ? "vyššia" : "podobná"} než medián tohto záznamu)`
+          ? ` (${relative < 0.9 ? "nižšia" : relative > 1.1 ? "vyššia" : "podobná"} ako medián tohto záznamu)`
           : "") +
         `, ${acoustic.roughness >= 0.55 ? "drsnejší/broadband" : "tonálnejší"} charakter.`,
     );

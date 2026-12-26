@@ -106,7 +106,7 @@ export function DogVoiceBody({
   const interpretation = interpretBody(signals, breed);
   const contextKey =
     isShared && contextDraft === null ? sharedContextKey : contextFromNote(context);
-  const scene = summarizeBodyScene(frames, contextKey);
+  const scene = summarizeBodyScene(frames, contextKey, breed);
   const contextComplete = contextKey !== "unknown" && context.trim().length >= 12;
   useEffect(() => {
     const singleDog =
@@ -169,9 +169,10 @@ export function DogVoiceBody({
     <section className={styles.panel} aria-labelledby="body-lab-title">
       <h2 id="body-lab-title">2. Čo hovorí reč tela psa</h2>
       <p>
-        Fotografia alebo video, aj bez štekotu. Vyhodnotíme počet psov, časové úseky, zmeny polohy,
-        voliteľný kontext a signály označené pre každého psa zvlášť. Gesto, držanie uší, chvosta a
-        emócie zatiaľ nevieme automaticky spoľahlivo určiť.
+        Fotografia alebo video, aj bez štekotu. Automaticky odhadneme postoj psa z jeho obrysu
+        (sediaci, stojaci, ležiaci), polohu hlavy, rozloženie váhy a oblasť chvosta a z postoja a
+        voliteľného kontextu určíme pravdepodobný zámer. Uši a napätie tela z obrysu spoľahlivo
+        nečítame; ručné označenie signálov nižšie je len voliteľné spresnenie.
       </p>
       {isShared && (
         <p role="status">Používame video z analýzy Psí hlas. Netreba ho nahrávať znova.</p>
@@ -336,7 +337,7 @@ export function DogVoiceBody({
             {scene.alternative}
           </p>
           <small>
-            Nejde o automatické rozpoznanie konkrétneho postoja ani doslovný preklad psa.
+            Postoj je automatický odhad z obrysu, nie anatomický model ani doslovný preklad psa.
           </small>
         </div>
       )}
@@ -381,7 +382,7 @@ export function DogVoiceBody({
         </small>
       </label>
       <fieldset className={styles.signals}>
-        <legend>Čo na psovi {selectedDog} pozorujete?</legend>
+        <legend>Voliteľné spresnenie: čo na psovi {selectedDog} pozorujete?</legend>
         {bodySignals.map(([id, label]) => (
           <label key={id}>
             <input
