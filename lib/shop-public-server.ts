@@ -6,7 +6,8 @@ import {
 import { readShopShippingSettings } from "@/lib/shop-shipping-settings-store";
 import { readSupplierShopCatalogue } from "@/lib/private-supplier-products";
 import { applyShopCatalog, sortedShopCategories } from "@/lib/shop-catalog-settings";
-import { readShopCatalogSettingsReadOnly } from "@/lib/shop-catalog-store";
+import { readCanonicalBreedOptions } from "@/lib/breed-options";
+import { shopCatalogDatabase, readShopCatalogSettingsReadOnly } from "@/lib/shop-catalog-store";
 import { isPublicShopCatalogAvailable } from "@/lib/shop-public-errors";
 import {
   findPublicShopProduct,
@@ -50,7 +51,10 @@ export async function readPublicShopCatalog(): Promise<PublicShopCatalog> {
       printful.store.status,
     ]);
     if (!available) return { state: "unavailable" };
-    const visible = toPublicShopProducts(applyShopCatalog(settings, products));
+    const atlas = settings.edits.some((edit) => !edit.hidden && edit.breedIds?.length)
+      ? await readCanonicalBreedOptions(shopCatalogDatabase())
+      : null;
+    const visible = toPublicShopProducts(applyShopCatalog(settings, products, atlas?.options));
     const categories = sortedShopCategories(settings)
       .filter((category) => visible.some((product) => product.category === category.name))
       .map(({ id, name, description }) => ({ id, name, description }));
