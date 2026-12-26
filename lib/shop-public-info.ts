@@ -61,14 +61,16 @@ export const SHOP_INFO_PAGES: ShopInfoPage[] = [
       {
         heading: "Vadný alebo nesprávne vyrobený tovar",
         paragraphs: [
-          "Ak vám príde vadný, poškodený alebo nesprávne vyrobený výrobok, prípadne výrobok nezodpovedá potvrdenému zadaniu, môžete uplatniť zákonné práva z vád. Personalizácia tieto práva nevylučuje.",
-          "Fotografia problému a číslo objednávky nám pomôžu vec rýchlo identifikovať. Presný reklamačný postup, kontakty a adresu na vrátenie zverejníme pri spustení predaja v obchodných podmienkach.",
+          "Ak vám príde vadný, poškodený alebo nesprávne vyrobený výrobok, prípadne výrobok nezodpovedá potvrdenému zadaniu, môžete uplatniť zákonné práva z vád. Personalizácia tieto práva nevylučuje. Zodpovednosť za vady trvá spravidla 24 mesiacov od prevzatia tovaru.",
+          "Reklamáciu uplatníte e-mailom alebo poštou na kontaktoch predajcu, ktoré zverejníme pri spustení predaja. Stačí číslo objednávky, popis vady a fotografie, ak pomáhajú vadu posúdiť. Prijatie reklamácie vám bezodkladne potvrdíme a vybavíme ju najneskôr do 30 dní od uplatnenia, ak zákon neurčuje inak.",
+          "Podľa povahy vady a zákona môžete žiadať opravu, výmenu, primeranú zľavu alebo odstúpenie od zmluvy. Náklady oprávnenej reklamácie znášame my.",
         ],
       },
       {
         heading: "Odstúpenie od zmluvy bez uvedenia dôvodu",
         paragraphs: [
-          "Pri bežnom tovare má spotrebiteľ pri nákupe na diaľku spravidla právo odstúpiť od zmluvy do 14 dní od prevzatia tovaru.",
+          "Pri bežnom tovare má spotrebiteľ pri nákupe na diaľku spravidla právo odstúpiť od zmluvy do 14 dní od prevzatia tovaru, bez uvedenia dôvodu. Oznámenie stačí odoslať e-mailom alebo online formulárom pred uplynutím lehoty a jeho prijatie vám bezodkladne potvrdíme.",
+          "Tovar potom odošlite späť najneskôr do 14 dní od odstúpenia na adresu na vrátenie zverejnenú pri spustení predaja; náklady na vrátenie znáša zákazník, ak pri produkte neuvedieme inak. Všetky prijaté platby vrátane najlacnejšieho ponúkaného doručenia vrátime najneskôr do 14 dní od odstúpenia rovnakým platobným prostriedkom; vrátenie môžeme pozdržať do prevzatia tovaru alebo preukázania jeho odoslania.",
           "Pri tovare skutočne vyrobenom podľa individuálneho zadania zákazníka (napríklad s vlastným menom na potlači) môže platiť zákonná výnimka z tohto práva. Pri každom produkte preto pred objednaním jasne uvedieme, či právo na odstúpenie platí. Samotná výroba až po objednávke nie je všeobecným dôvodom na vylúčenie práv zákazníka.",
         ],
       },
@@ -136,6 +138,70 @@ export const SHOP_INFO_PAGES: ShopInfoPage[] = [
         paragraphs: [
           "Akcie budú mať vždy jasne uvedené podmienky a termín platnosti pri produkte aj v pokladni. Zľava sa počíta z ceny produktov, nie z dopravy.",
           "Akcie sa spravidla nebudú dať navzájom kombinovať; darčekový poukaz sa s akciou kombinovať bude dať, lebo je to platobný prostriedok, nie zľava.",
+        ],
+      },
+    ],
+  },
+  {
+    slug: "obchodne-podmienky",
+    title: "Obchodné podmienky",
+    description:
+      "Predbežné obchodné podmienky obchodu Psipedia.sk pred spustením predaja: objednávka, cena, výroba na objednávku, odstúpenie a reklamácie.",
+    sections: [
+      {
+        heading: "Predajca a záväzné znenie",
+        paragraphs: [
+          "Údaje predajcu a záväzné znenie obchodných podmienok zverejníme pri spustení predaja. Táto stránka vopred vysvetľuje, ako bude nákup fungovať; pred odoslaním platenej objednávky vždy uvidíte konečnú sumu vrátane dopravy a zhrnutie položiek.",
+          "Objednať sa bude dať aj bez registrácie. Potvrdenie objednávky a podmienok dostanete e-mailom na trvanlivom médiu.",
+        ],
+      },
+      {
+        heading: "Objednávka, cena a výroba",
+        paragraphs: [
+          "Produkty sa vyrábajú až po objednávke u výrobných partnerov Printify a Printful. Pri personalizácii si pred odoslaním dôkladne skontrolujte text a variant; pri každom produkte uvedieme, či sa naň vzťahuje právo odstúpiť od zmluvy bez uvedenia dôvodu.",
+          "Ak by variant nebol dostupný alebo platba neprebehla, tovar sa nevyrobí a prípadnú platbu vrátime. Pri omeškaní vás budeme informovať o novom termíne a vašich možnostiach.",
+        ],
+      },
+      {
+        heading: "Odstúpenie, reklamácie a spory",
+        paragraphs: [
+          "Postup odstúpenia od zmluvy a reklamácií vrátane lehôt nájdete na stránke Vrátenie tovaru a reklamácie. Práva pri vadách platia aj pri personalizovanom tovare.",
+          "Ak by sa spor nepodarilo vyriešiť priamo s nami, môžete sa obrátiť na príslušný subjekt alternatívneho riešenia sporov; informácie poskytuje Slovenská obchodná inšpekcia na soi.sk.",
+        ],
+      },
+    ],
+  },
+  {
+    slug: "ochrana-osobnych-udajov",
+    title: "Ochrana osobných údajov v obchode",
+    description:
+      "Ako bude obchod Psipedia.sk spracúvať osobné údaje: účely, príjemcovia Printify a Printful, uchovávanie a vaše práva podľa GDPR.",
+    sections: [
+      {
+        heading: "Na čo údaje používame",
+        paragraphs: [
+          "Údaje z objednávky používame na vybavenie nákupu, výrobu a doručenie tovaru, účtovníctvo a riešenie reklamácií. Marketing posielame len so samostatným súhlasom a nákup na ňom nikdy nezávisí.",
+          "Košík, obľúbené produkty a nedávno zobrazené produkty zostávajú uložené len vo vašom prehliadači. Analytika obchodu pracuje len s agregovanými údajmi o produktoch a dňoch, bez mena, e-mailu, adresy, IP adresy a mena psa z personalizácie.",
+        ],
+      },
+      {
+        heading: "Kto údaje dostane",
+        paragraphs: [
+          "Výrobní partneri Printify a Printful dostanú len údaje potrebné na výrobu a doručenie vašej objednávky — meno, doručovaciu adresu, kontakt a zadanie potlače. Nedostanú ich na vlastný marketing.",
+          "Ďalšími príjemcami budú poskytovateľ hostingu a e-mailovej služby, dopravcovia výrobcov a platobná brána zvolená pri spustení predaja. Ak sa údaje prenášajú mimo Európskeho hospodárskeho priestoru, overíme vhodné záruky podľa GDPR a uvedieme ich vo finálnom znení pri spustení predaja.",
+        ],
+      },
+      {
+        heading: "Ako dlho údaje uchovávame",
+        paragraphs: [
+          "Údaje objednávky a účtovné doklady uchovávame po dobu vyžadovanú zákonom, zákaznícke konto do jeho zrušenia, reklamácie po dobu potrebnú na ich vybavenie a preukázanie a záznamy o súhlasoch do ich odvolania. Presné lehoty zverejníme vo finálnom znení pri spustení predaja.",
+        ],
+      },
+      {
+        heading: "Vaše práva",
+        paragraphs: [
+          "Máte právo na prístup k údajom, opravu, vymazanie, obmedzenie spracúvania, prenosnosť a námietku v prípadoch podľa GDPR. Súhlas môžete kedykoľvek odvolať. Kontakt pre ochranu údajov zverejníme pri spustení predaja spolu s údajmi predajcu.",
+          "Sťažnosť môžete podať Úradu na ochranu osobných údajov Slovenskej republiky. E-shop nepoužíva profilovanie ani automatizované rozhodovanie s právnymi účinkami.",
         ],
       },
     ],

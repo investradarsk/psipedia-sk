@@ -1766,13 +1766,64 @@ try {
           path: resolve(evidence, `gated-public-checkout-${width}.png`),
           fullPage: true,
         });
+      const quotes = [];
+      await page.route("**/api/obchod/checkout-quote", async (route) => {
+        const payload = route.request().postDataJSON();
+        quotes.push(payload);
+        const line = payload.items[0];
+        await route.fulfill({
+          json: {
+            quote: {
+              currency: "EUR",
+              lines: [{ ...line, unitPriceCents: 2490, lineTotalCents: 2490 }],
+              couponCode: null,
+              subtotalCents: 2490,
+              discountCents: 0,
+              shippingCents: 490,
+              totalCents: quotes.length === 1 ? 2981 : 2980,
+            },
+          },
+        });
+      });
+      for (const [field, value] of Object.entries({
+        contactName: "Test Tester",
+        email: "test@example.com",
+        phone: "0900123456",
+        street: "Testovacia 1",
+        city: "Nitra",
+        postalCode: "94901",
+        note: "Never send",
+      }))
+        await page.locator("#checkout-" + field).fill(value);
+      await page.getByRole("radio", { name: /Testovací kuriér SK/ }).check();
+      const verify = page.getByRole("button", { name: "Skontrolovať údaje" });
+      await verify.click();
+      await page.locator("#checkout-terms-error").waitFor();
+      assert.equal(writes.length, 0);
+      await page.getByRole("checkbox", { name: /Súhlasím s obchodnými/ }).check();
+      await verify.click();
+      await page.getByText(/Cenu sa nepodarilo potvrdiť/).waitFor();
+      await verify.click();
+      await page.getByText(/Cena je overená/).waitFor();
+      assert.equal(quotes.length, 2);
+      for (const body of quotes)
+        assert.deepEqual(body, {
+          items: [
+            { slug: "printify-" + "a".repeat(24), variant: body.items[0].variant, quantity: 1 },
+          ],
+          country: "SK",
+          shippingMethodId: "sk-courier",
+          couponCode: "",
+        });
+      await page.locator("#checkout-city").fill("Trnava");
+      assert.equal(await page.getByText(/Cena je overená/).count(), 0);
       await page
         .getByRole("navigation", { name: "Navigácia skúšobného obchodu" })
         .getByRole("link", { name: "Moje konto", exact: true })
         .click();
       await page.getByRole("heading", { name: "Moje konto", level: 1 }).waitFor();
       await page.getByRole("heading", { name: "Prihlásenie a registrácia" }).waitFor();
-      assert.equal(writes.length, 0);
+      assert.deepEqual(writes, Array(2).fill("http://127.0.0.1:5197/api/obchod/checkout-quote"));
       if (width !== 320)
         await page.screenshot({
           path: resolve(evidence, `gated-public-account-${width}.png`),

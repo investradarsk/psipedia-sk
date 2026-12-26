@@ -4,6 +4,9 @@ import {
   SHOP_ANALYTICS_EVENTS,
   SHOP_ANALYTICS_FORBIDDEN_FIELDS,
   SHOP_ANALYTICS_SAMPLE,
+  aggregateShopAnalyticsEvents,
+  buildShopAnalyticsEvent,
+  sanitizeShopAnalyticsValues,
   formatSamplePercent,
   funnelStepPercent,
   sanitizeShopAnalyticsPayload,
@@ -58,4 +61,50 @@ test("sample funnel percentages are Slovak formatted and safe", () => {
   assert.equal(funnelStepPercent(10, 0), null);
   assert.equal(formatSamplePercent(null), "—");
   assert.ok(SHOP_ANALYTICS_SAMPLE.length >= 4);
+});
+
+test("strict value validation drops personal-looking values", () => {
+  const clean = sanitizeShopAnalyticsValues({
+    productSlug: "jana@example.sk",
+    category: "Oblečenie",
+    supplier: "printify",
+    country: "DE",
+    day: "2026-12-26T10:00:00",
+    couponCode: "psipedia10",
+    quantity: -1,
+    priceCents: 2490,
+  });
+  assert.deepEqual(clean, { category: "Oblečenie", supplier: "printify", priceCents: 2490 });
+});
+
+test("events need consent and purchase waits for launch", () => {
+  const payload = { productSlug: "tricko-jazvecik", day: "2026-12-26" };
+  assert.equal(
+    buildShopAnalyticsEvent({ id: "view_product", payload, analyticsConsent: false }),
+    null,
+  );
+  assert.deepEqual(
+    buildShopAnalyticsEvent({ id: "view_product", payload, analyticsConsent: true }),
+    { id: "view_product", payload },
+  );
+  assert.equal(buildShopAnalyticsEvent({ id: "purchase", payload, analyticsConsent: true }), null);
+  assert.ok(
+    buildShopAnalyticsEvent({
+      id: "purchase",
+      payload,
+      analyticsConsent: true,
+      saleLaunched: true,
+    }),
+  );
+  assert.deepEqual(
+    aggregateShopAnalyticsEvents([
+      { id: "view_product", payload },
+      { id: "view_product", payload },
+      { id: "add_to_cart", payload },
+    ]),
+    [
+      { day: "2026-12-26", id: "add_to_cart", count: 1 },
+      { day: "2026-12-26", id: "view_product", count: 2 },
+    ],
+  );
 });

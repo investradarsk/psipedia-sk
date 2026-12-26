@@ -3,7 +3,7 @@
 import { PublicShopNotice } from "@/components/public-shop-notice";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
-import type { PublicShopProduct } from "@/lib/shop-public-catalog";
+import { publicVariantPrice, type PublicShopProduct } from "@/lib/shop-public-catalog";
 import {
   addPublicCartItem,
   changePublicCartVariant,
@@ -109,6 +109,11 @@ export function AddToPublicCart({ product }: { product: PublicShopProduct }) {
 
   return (
     <div className={styles.addBox}>
+      {product.variantPrices && (
+        <strong aria-live="polite">
+          Vybraný variant za {formatPreviewPrice(publicVariantPrice(product, variant))}
+        </strong>
+      )}
       <fieldset className={styles.variantField}>
         <legend>Variant</legend>
         <div className={styles.variantPills}>

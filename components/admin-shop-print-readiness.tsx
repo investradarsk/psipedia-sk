@@ -31,6 +31,8 @@ const ISSUE_LABEL: Record<PrintReadinessIssue, string> = {
   missing_placement: "chýba umiestnenie",
   missing_sku: "chýba SKU",
   duplicate_sku: "duplicitné SKU",
+  missing_artwork_origin: "chýba pôvod grafiky",
+  missing_license_evidence: "chýba licencia / kontrola práv",
 };
 
 const EMPTY_ENTRY: PrintRegistryEntry = {
@@ -40,6 +42,9 @@ const EMPTY_ENTRY: PrintRegistryEntry = {
   placement: "",
   status: "missing",
   sku: "",
+  artworkOrigin: "",
+  licenseNote: "",
+  rightsChecked: false,
 };
 
 let storedRegistryCache: Record<string, PrintRegistryEntry> | null = null;
@@ -143,10 +148,11 @@ export function AdminShopPrintReadiness({
   return (
     <section className={styles.panel} aria-label="Tlačové podklady a párovanie SKU">
       <p>
-        Interná evidencia: tlačový súbor, rozmery, umiestnenie, stav a SKU dodávateľa pre každý
-        variant. Ukladá sa len v tomto prehliadači, nič sa nenahráva k dodávateľom. Variant je
-        pripravený na spustenie, keď je súbor overený (dlhšia strana aspoň{" "}
-        {MIN_PRINT_LONG_SIDE_PX.toLocaleString("sk-SK")} px) a SKU je spárované práve raz.
+        Interná evidencia: tlačový súbor, rozmery, umiestnenie, stav, SKU dodávateľa, pôvod grafiky
+        a licencia pre každý variant. Ukladá sa len v tomto prehliadači, nič sa nenahráva k
+        dodávateľom. Variant je pripravený na spustenie, keď je súbor overený (dlhšia strana aspoň{" "}
+        {MIN_PRINT_LONG_SIDE_PX.toLocaleString("sk-SK")} px), SKU je spárované práve raz a pôvod aj
+        práva ku grafike sú skontrolované.
       </p>
       <p>
         Pripravenosť na spustenie:{" "}
@@ -169,6 +175,9 @@ export function AdminShopPrintReadiness({
               <th>Umiestnenie</th>
               <th>Stav súboru</th>
               <th>SKU dodávateľa</th>
+              <th>Pôvod grafiky</th>
+              <th>Licencia / práva</th>
+              <th>Práva skontrolované</th>
               <th>Pripravenosť</th>
             </tr>
           </thead>
@@ -246,6 +255,34 @@ export function AdminShopPrintReadiness({
                       value={entry.sku}
                       placeholder="SKU"
                       onChange={(event) => update(variant.key, { sku: event.target.value })}
+                    />
+                  </td>
+                  <td>
+                    <input
+                      aria-label={`Pôvod grafiky pre ${label}`}
+                      value={entry.artworkOrigin ?? ""}
+                      placeholder="Originálna grafika pre Psipediu"
+                      onChange={(event) =>
+                        update(variant.key, { artworkOrigin: event.target.value })
+                      }
+                    />
+                  </td>
+                  <td>
+                    <input
+                      aria-label={`Licencia grafiky pre ${label}`}
+                      value={entry.licenseNote ?? ""}
+                      placeholder="Vlastná tvorba, bez cudzích prvkov"
+                      onChange={(event) => update(variant.key, { licenseNote: event.target.value })}
+                    />
+                  </td>
+                  <td>
+                    <input
+                      type="checkbox"
+                      aria-label={`Práva ku grafike skontrolované pre ${label}`}
+                      checked={entry.rightsChecked === true}
+                      onChange={(event) =>
+                        update(variant.key, { rightsChecked: event.target.checked })
+                      }
                     />
                   </td>
                   <td>

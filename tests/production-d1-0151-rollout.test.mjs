@@ -87,6 +87,7 @@ test("0151 is approved only by pinned SHA and protected canonical DB identity", 
     "0194_facebook_article_publication_dependency.sql",
     "0195_private_shop_test_records.sql",
     "0196_dog_voice_feedback.sql",
+    "0197_shop_orders.sql",
   ]);
   assert.ok(!SUPPORTED_PRODUCTION_TARGETS.includes("0158_admin_directory_list_indexes.sql"));
   assert.ok(!SUPPORTED_PRODUCTION_TARGETS.includes("0177_profile_review_verification_settings.sql"));

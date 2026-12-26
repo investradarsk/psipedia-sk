@@ -9,8 +9,8 @@ import { evaluateDemoCoupon } from "./shop-private-coupons.ts";
 
 /**
  * Public checkout preparation behind the PSIPEDIA_PUBLIC_SHOP gate.
- * Payment and ordering are intentionally not active: values are validated
- * and summarised in the browser only, nothing is sent or stored.
+ * The browser validates buyer details locally. Browser and server share
+ * the quote calculation. Neither places orders or processes payments.
  */
 export type PublicCheckoutValues = {
   contactName: string;
@@ -59,6 +59,30 @@ export function validatePublicCheckout(values: PublicCheckoutValues): PublicChec
   );
   if (values.country !== "SK" && values.country !== "CZ") errors.country = "Vyberte krajinu.";
   if (values.note.trim().length > 500) errors.note = "Poznámka môže mať najviac 500 znakov.";
+  return errors;
+}
+
+export type PublicCheckoutConsents = {
+  /** Required: agreement with terms and privacy information. */
+  termsAccepted: boolean;
+  /** Optional marketing consent; never a condition of purchase. */
+  marketingConsent: boolean;
+};
+
+export type PublicCheckoutConsentErrors = Partial<Record<keyof PublicCheckoutConsents, string>>;
+
+/**
+ * Terms must be accepted before an order can be placed; marketing consent
+ * is separate, optional and unchecked by default.
+ */
+export function validatePublicCheckoutConsents(
+  consents: PublicCheckoutConsents,
+): PublicCheckoutConsentErrors {
+  const errors: PublicCheckoutConsentErrors = {};
+  if (!consents.termsAccepted) {
+    errors.termsAccepted =
+      "Pred objednaním je potrebné súhlasiť s obchodnými podmienkami a ochranou osobných údajov.";
+  }
   return errors;
 }
 

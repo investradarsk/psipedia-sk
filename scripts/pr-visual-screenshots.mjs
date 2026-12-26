@@ -102,12 +102,12 @@ export function acceptsCaptureStatus(status, verifiedNewAncestorRoute) {
   );
 }
 
-// These two routes are exercised by the existing isolated catalogue fixture.
+// These routes are exercised by the existing isolated catalogue fixture.
 // Still request the actual route first. A missing gate or a server error must fail.
 export function isGatedShopFixture(body, route) {
   return (
     /^VISUAL_GATED_SHOP_FIXTURE:[ \t]*true[ \t]*$/m.test(body) &&
-    (route === "/obchod" || route === "/obchod/kategoria/tricka")
+    (route === "/obchod" || route === "/obchod/kategoria/tricka" || route === "/obchod/pokladna")
   );
 }
 function markdownSummary(manifest) {
@@ -229,6 +229,11 @@ async function run() {
             if (item.gateStatus !== 404)
               throw new Error("Expected closed shop (404), got " + item.gateStatus);
             allowedOrigin = validatePreviewBase("http://127.0.0.1:5197");
+            if (route === "/obchod/pokladna") {
+              await page.goto(allowedOrigin + "/obchod/printify-" + "a".repeat(24));
+              await page.getByRole("button", { name: "Pridať do košíka" }).click();
+              await page.getByRole("link", { name: "Pozrieť košík" }).waitFor();
+            }
             response = await page.goto(allowedOrigin + route, {
               waitUntil: "domcontentloaded",
               timeout: 45000,
@@ -248,7 +253,9 @@ async function run() {
             throw new Error("HTTP " + item.httpStatus);
           item.expectedAncestor404 = verifiedNewAncestorRoute;
           await page.locator("body").waitFor({ state: "visible", timeout: 15_000 });
-          if (fixture) {
+          if (fixture && route === "/obchod/pokladna") {
+            await page.getByRole("button", { name: "Skontrolovať údaje" }).waitFor();
+          } else if (fixture) {
             await page.getByRole("searchbox").waitFor({ state: "visible", timeout: 15000 });
             await page
               .getByRole("link", { name: /Testovacie tričko/ })

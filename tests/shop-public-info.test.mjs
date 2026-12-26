@@ -11,7 +11,15 @@ import {
 test("shop information pages cover shipping, returns, FAQ and contact", () => {
   assert.deepEqual(
     SHOP_INFO_PAGES.map((page) => page.slug),
-    ["doprava-a-platba", "vratenie-tovaru", "caste-otazky", "darcekove-poukazy", "kontakt"],
+    [
+      "doprava-a-platba",
+      "vratenie-tovaru",
+      "caste-otazky",
+      "darcekove-poukazy",
+      "obchodne-podmienky",
+      "ochrana-osobnych-udajov",
+      "kontakt",
+    ],
   );
   for (const page of SHOP_INFO_PAGES) {
     assert.equal(findShopInfoPage(page.slug), page);
@@ -51,6 +59,8 @@ test("footer links point at the information pages", () => {
     { href: "/obchod/vratenie-tovaru", label: "Vrátenie tovaru a reklamácie" },
     { href: "/obchod/caste-otazky", label: "Časté otázky" },
     { href: "/obchod/darcekove-poukazy", label: "Darčekové poukazy a akcie" },
+    { href: "/obchod/obchodne-podmienky", label: "Obchodné podmienky" },
+    { href: "/obchod/ochrana-osobnych-udajov", label: "Ochrana osobných údajov v obchode" },
     { href: "/obchod/kontakt", label: "Kontakt" },
   ]);
 });
@@ -78,4 +88,22 @@ test("every public shop page links the information footer", () => {
   ]) {
     assert.match(readFileSync(path, "utf8"), /<PublicShopFooter \/>/, path);
   }
+});
+
+test("returns page states exact procedure and deadlines", () => {
+  const page = findShopInfoPage("vratenie-tovaru");
+  const text = page.sections.flatMap((section) => section.paragraphs).join("\n");
+  assert.match(text, /24 mesiacov/);
+  assert.match(text, /30 dní/);
+  assert.match(text, /do 14 dní od odstúpenia/);
+  assert.match(text, /rovnakým platobným prostriedkom/);
+});
+
+test("privacy page names Printify/Printful recipients and retention", () => {
+  const page = findShopInfoPage("ochrana-osobnych-udajov");
+  const text = page.sections.flatMap((section) => section.paragraphs).join("\n");
+  assert.match(text, /Printify a Printful/);
+  assert.match(text, /len údaje potrebné na výrobu a doručenie/);
+  assert.match(text, /Úradu na ochranu osobných údajov/);
+  assert.match(text, /bez mena, e-mailu, adresy, IP adresy a mena psa/);
 });

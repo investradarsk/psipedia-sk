@@ -244,7 +244,6 @@
   .primary {
     position: sticky;
     bottom: calc(88px + env(safe-area-inset-bottom, 0px));
-    z-index: 5;
     width: 100%;
     justify-self: stretch;
     box-shadow: var(--shadow-lg, 0 24px 70px color-mix(in srgb, var(--ink) 16%, transparent));
@@ -309,7 +308,21 @@
   }
 }
 
-/* Pokladňa na desktope v schválenom dizajne: formulár vľavo, lepkavý súhrn vpravo. */
+.actions {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+.checkout :is(input, select, [role="alert"]) {
+  scroll-margin-block: 6rem;
+}
+.checkout fieldset.card {
+  padding-top: 1rem;
+}
+.checkout legend h2 {
+  margin: 0;
+}
+
 @media (min-width: 961px) {
   .checkout {
     grid-template-columns: minmax(0, 1fr) 22rem;
@@ -317,10 +330,9 @@
       "notice notice"
       "order summary"
       "delivery summary"
-      "shipping summary"
       "shipping primary"
-      "shipping checked"
-      "back back";
+      "consent primary"
+      "trust trust";
     align-items: start;
     max-width: 72rem;
     gap: 1.5rem;
@@ -343,8 +355,17 @@
   .checkout > section:nth-of-type(2) {
     grid-area: delivery;
   }
-  .checkout > section:nth-of-type(3) {
+  .checkout > fieldset:first-of-type {
     grid-area: shipping;
+  }
+  .checkout > fieldset:last-of-type {
+    grid-area: consent;
+  }
+  .trust {
+    grid-area: trust;
+  }
+  .actions {
+    grid-area: primary;
   }
   .summaryCard {
     grid-area: summary;
@@ -370,17 +391,41 @@
     border-radius: 16px;
   }
   .primary {
-    grid-area: primary;
     width: 100%;
     min-height: 52px;
     border-radius: 999px;
     justify-self: stretch;
   }
   .checked {
-    grid-area: checked;
     border-radius: 16px;
   }
-  .backLink {
-    grid-area: back;
-  }
+}
+
+.checkout fieldset.card {
+  border: 0;
+  margin: 0;
+  min-width: 0;
+}
+.checkout legend {
+  padding: 0;
+}
+.consent {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  min-height: 44px;
+  padding: 10px 0;
+  cursor: pointer;
+}
+.consent input[type="checkbox"] {
+  width: 24px;
+  height: 24px;
+  min-height: 24px;
+  flex: none;
+  margin-top: 2px;
+  accent-color: var(--forest, #174d3a);
+}
+.consent input[type="checkbox"]:focus-visible {
+  outline: 3px solid var(--gold, #e8b64c);
+  outline-offset: 2px;
 }

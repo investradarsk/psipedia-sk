@@ -19,8 +19,24 @@ const publicTexts = publicShopFiles.map(read).join("\n");
 // Bezpečnosť a súkromie verejného obchodu pred spustením predaja:
 // nič osobné sa neodosiela, košík/obľúbené/adresa zostávajú v prehliadači,
 // admin API je len pre admina a v kóde nie sú secrety.
-test("verejný obchod nič neodosiela na server ani tretím stranám", () => {
-  for (const call of ["fetch(", "sendBeacon", "XMLHttpRequest", "WebSocket"]) {
+test("verejný obchod povoľuje iba kontrolu ceny bez osobných údajov na vlastnom serveri", () => {
+  const checkout = read("components/public-shop-checkout.tsx");
+  const quote = 'fetch("/api/obchod/checkout-quote",';
+  assert.equal(publicTexts.match(/\bfetch\s*\(/g)?.length, 1);
+  assert.ok(checkout.includes(quote));
+  const options = checkout.split(quote)[1].split("const payload")[0];
+  assert.match(options, /mode: "same-origin"/);
+  assert.match(options, /cache: "no-store"/);
+  assert.deepEqual(options.match(/values\.\w+/g), ["values.country"]);
+  assert.doesNotMatch(
+    options,
+    /personalization|marketingConsent|termsAccepted|\.\.\.|priceCents|localStorage/,
+  );
+  assert.match(
+    options,
+    /items: items\.map\(\(\{ slug, variant, quantity \}\) => \(\{ slug, variant, quantity \}\)\)/,
+  );
+  for (const call of ["sendBeacon", "XMLHttpRequest", "WebSocket"]) {
     assert.ok(!publicTexts.includes(call), `nájdené odosielanie: ${call}`);
   }
   assert.ok(!/<form[^>]*\saction=/.test(publicTexts), "formulár s action");
