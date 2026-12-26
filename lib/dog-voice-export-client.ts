@@ -140,7 +140,7 @@ export async function exportDogVideo(
       const frame = frames[Math.min(frames.length - 1, Math.max(0, Math.floor(t * 4)))];
       for (const [box, color, title] of [
         [frame?.dog, "#a4f8be", "PES"],
-        [frame?.muzzle, "#f4cb70", "PAPUĽA"],
+        [frame?.muzzle, "#f4cb70", frame?.automaticRegion ? "NÁVRH OBLASTI" : "PAPUĽA"],
       ] as const) {
         if (!box) continue;
         ctx.strokeStyle = color;

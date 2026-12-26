@@ -3,45 +3,123 @@ import { mkdirSync } from "node:fs";
 import { spawn, spawnSync } from "node:child_process";
 import assert from "node:assert/strict";
 import { resolve } from "node:path";
-const out=resolve(".e2e-artifacts/dog-voice-lab/body");
-mkdirSync(out,{recursive:true});
-const clip=resolve("tests/fixtures/dog-voice-lab/labrador.webm");
-const still=out+"/dog.jpg";
-const converted=spawnSync("ffmpeg",["-y","-v","error","-ss","1","-i",clip,"-frames:v","1",still],{encoding:"utf8"});
-assert.equal(converted.status,0,converted.stderr);
-const pair=out+"/two-dogs-test.jpg";
-const composite=spawnSync("ffmpeg",["-y","-v","error","-i",still,"-i",still,"-filter_complex","hstack=inputs=2","-frames:v","1",pair],{encoding:"utf8"});
-assert.equal(composite.status,0,composite.stderr);
-const server=spawn(process.execPath,["node_modules/vite/bin/vite.js","--config","tests/fixtures/dog-voice-lab/vite.config.mjs","--host","127.0.0.1"],{stdio:"inherit"});
+const out = resolve(".e2e-artifacts/dog-voice-lab/body");
+mkdirSync(out, { recursive: true });
+const clip = resolve("tests/fixtures/dog-voice-lab/labrador.webm");
+const still = out + "/dog.jpg";
+const converted = spawnSync(
+  "ffmpeg",
+  ["-y", "-v", "error", "-ss", "1", "-i", clip, "-frames:v", "1", still],
+  { encoding: "utf8" },
+);
+assert.equal(converted.status, 0, converted.stderr);
+const pair = out + "/two-dogs-test.jpg";
+const composite = spawnSync(
+  "ffmpeg",
+  [
+    "-y",
+    "-v",
+    "error",
+    "-i",
+    still,
+    "-i",
+    still,
+    "-filter_complex",
+    "hstack=inputs=2",
+    "-frames:v",
+    "1",
+    pair,
+  ],
+  { encoding: "utf8" },
+);
+assert.equal(composite.status, 0, composite.stderr);
+const server = spawn(
+  process.execPath,
+  [
+    "node_modules/vite/bin/vite.js",
+    "--config",
+    "tests/fixtures/dog-voice-lab/vite.config.mjs",
+    "--host",
+    "127.0.0.1",
+  ],
+  { stdio: "inherit" },
+);
 let browser;
 try {
-  const path="http://127.0.0.1:4178/tests/fixtures/dog-voice-lab/index.html?body";
-  for(let i=0;i<60;i++){try{if((await fetch(path)).ok)break;}catch{}await new Promise(r=>setTimeout(r,300));}
-  browser=await chromium.launch({...(process.env.CHROMIUM_EXECUTABLE?{executablePath:process.env.CHROMIUM_EXECUTABLE}:{}),args:["--no-sandbox"]});
-  const page=await browser.newPage({viewport:{width:390,height:844}});
-  const failures=[],external=[];
-  page.on("pageerror",error=>failures.push(error.message));
-  page.on("request",r=>{if(!/^(http:\/\/127\.0\.0\.1:4178|blob:|data:)/.test(r.url()))external.push(r.url())});
+  const path = "http://127.0.0.1:4178/tests/fixtures/dog-voice-lab/index.html?body";
+  for (let i = 0; i < 60; i++) {
+    try {
+      if ((await fetch(path)).ok) break;
+    } catch {}
+    await new Promise((r) => setTimeout(r, 300));
+  }
+  browser = await chromium.launch({
+    ...(process.env.CHROMIUM_EXECUTABLE ? { executablePath: process.env.CHROMIUM_EXECUTABLE } : {}),
+    args: ["--no-sandbox"],
+  });
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  const failures = [],
+    external = [];
+  page.on("pageerror", (error) => failures.push(error.message));
+  page.on("request", (r) => {
+    if (!/^(http:\/\/127\.0\.0\.1:4178|blob:|data:)/.test(r.url())) external.push(r.url());
+  });
   await page.goto(path);
-  const input=page.locator("input[type=file]");
-  const run=page.getByRole("button",{name:"Rozpoznať psy v obraze"});
-  for(const file of [still,pair,clip]){
+  const input = page.locator("input[type=file]");
+  const run = page.getByRole("button", { name: "Rozpoznať psy v obraze" });
+  for (const file of [still, pair, clip]) {
     await input.setInputFiles(file);
     await run.click();
-    await page.getByText(/Najvyšší počet v analyzovanom úseku:/).waitFor({timeout:180000});
-    const result=await page.getByText(/Najvyšší počet v analyzovanom úseku:/).textContent();
-    assert.match(result,file===pair?/úseku: [2-5]/:/úseku: [1-5]/);
-    await page.screenshot({path:out+(file===still?"/photo.png":file===pair?"/two-dogs.png":"/video.png"),fullPage:true});
-    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
+    await page.getByText(/Najvyšší počet v analyzovanom úseku:/).waitFor({ timeout: 180000 });
+    const result = await page.getByText(/Najvyšší počet v analyzovanom úseku:/).textContent();
+    assert.match(result, file === pair ? /úseku: [2-5]/ : /úseku: [1-5]/);
+    await page.screenshot({
+      path: out + (file === still ? "/photo.png" : file === pair ? "/two-dogs.png" : "/video.png"),
+      fullPage: true,
+    });
+    assert.equal(
+      await page.evaluate(() => document.documentElement.scrollWidth > innerWidth),
+      false,
+    );
   }
   await page.getByLabel("Čo sa vtedy dialo? (nepovinná poznámka)").fill("Psy sa hrali");
-  await page.getByText("Kontext odhadnutý iba z opisu: Hra.",{exact:false}).waitFor();
+  await page.getByText("Kontext odhadnutý iba z opisu: Hra.", { exact: false }).waitFor();
   await page.getByLabel("Predná časť tela je nízko, zadok hore").check();
   await page.getByLabel("Uvoľnené telo a pružný pohyb").check();
-  await page.getByRole("heading",{name:"Možná výzva na hru"}).waitFor();
+  await page.getByRole("heading", { name: "Možná výzva na hru" }).waitFor();
   await page.getByLabel("Strnulé telo alebo náhle stuhnutie").check();
-  await page.getByRole("heading",{name:"Zmiešané signály"}).waitFor();
-  await page.screenshot({path:out+"/signals.png",fullPage:true});
-  assert.deepEqual(failures,[]); assert.deepEqual(external,[]);
-  console.log("Body language: real image/video dog detection, evidence, optional cues, mobile and no external network passed");
-}finally{await browser?.close();server.kill();}
+  await page.getByRole("heading", { name: "Zmiešané signály" }).waitFor();
+  await page.screenshot({ path: out + "/signals.png", fullPage: true });
+  const candidateCheck = await page.evaluate(async () => {
+    const { suggestMovingRegion } = await import("/lib/dog-voice-analysis-client.ts");
+    const a = new ImageData(100, 100),
+      b = new ImageData(100, 100);
+    for (let y = 8; y < 28; y++)
+      for (let x = 8; x < 28; x++) {
+        const i = (100 * y + x) * 4;
+        b.data[i] = b.data[i + 1] = b.data[i + 2] = 220;
+      }
+    const dog = { x: 0.05, y: 0.05, w: 0.8, h: 0.8 };
+    return { noMotion: suggestMovingRegion(a, a, dog), candidate: suggestMovingRegion(a, b, dog) };
+  });
+  assert.equal(candidateCheck.noMotion, null);
+  assert.ok(
+    candidateCheck.candidate &&
+      candidateCheck.candidate.x < 0.2 &&
+      candidateCheck.candidate.y < 0.2,
+  );
+  await page.goto(path.replace("?body", "?combined"));
+  await page.locator("input[type=file]").first().setInputFiles(clip);
+  await page.getByRole("button", { name: "Spustiť analýzu", exact: true }).click();
+  await page.getByText("Používame video z analýzy Psí hlas. Netreba ho nahrávať znova.").waitFor();
+  await page.getByText(/Čo sa pes môže snažiť komunikovať/).waitFor({ timeout: 180000 });
+  await page.screenshot({ path: out + "/combined.png", fullPage: true });
+  assert.deepEqual(failures, []);
+  assert.deepEqual(external, []);
+  console.log(
+    "Body language: real image/video dog detection, evidence, optional cues, mobile and no external network passed",
+  );
+} finally {
+  await browser?.close();
+  server.kill();
+}

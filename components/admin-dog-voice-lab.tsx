@@ -23,6 +23,7 @@ import {
   type Context,
 } from "@/lib/dog-voice-lab";
 import styles from "./admin-dog-voice-lab.module.css";
+import { DogVoiceBody } from "./dog-voice-body";
 import { exportDogVideo } from "@/lib/dog-voice-export-client";
 import { buildFeedbackRecord, emptyFeedback, type FeedbackProfile } from "@/lib/dog-voice-feedback";
 import { DeleteContribution, DogProfileFields, FeedbackPanel } from "./dog-voice-feedback-panel";
@@ -39,11 +40,47 @@ const contexts: [Context, string][] = [
 export function AdminDogVoiceLab({
   publicBeta = false,
   breeds = [],
+  includeBody = false,
 }: {
   publicBeta?: boolean;
+  includeBody?: boolean;
   breeds?: { id: number; name: string }[];
 } = {}) {
   const video = useRef<HTMLVideoElement>(null);
+  const player = useRef<HTMLDivElement>(null);
+  const [expanded, setExpanded] = useState(false);
+  useEffect(() => {
+    if (!expanded) return;
+    const escape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setExpanded(false);
+    };
+    const close = () => {
+      if (!document.fullscreenElement) setExpanded(false);
+    };
+    document.addEventListener("keydown", escape);
+    document.addEventListener("fullscreenchange", close);
+    return () => {
+      document.removeEventListener("keydown", escape);
+      document.removeEventListener("fullscreenchange", close);
+    };
+  }, [expanded]);
+  async function toggleFullscreen() {
+    if (expanded) {
+      if (document.fullscreenElement === player.current)
+        await document.exitFullscreen().catch(() => {});
+      setExpanded(false);
+      return;
+    }
+    setExpanded(true);
+    // Keep overlays and playback controls; CSS viewport mode covers iOS too.
+    if (player.current?.requestFullscreen) {
+      try {
+        await player.current.requestFullscreen();
+      } catch {
+        /* viewport fallback */
+      }
+    }
+  }
   const mouthPreview = useRef<HTMLCanvasElement>(null);
   const job = useRef<AbortController | null>(null);
   const urlRef = useRef<string | null>(null);
@@ -190,49 +227,50 @@ export function AdminDogVoiceLab({
     }
     setTime(Math.max(0, Math.min(duration, el.currentTime - offset)));
   }
-  async function run(forcePlayback = false) {
+  async function run(forcePlayback = false, correctedSeed = seed, visualOnly = false) {
     if (!video.current || !file || !duration || duration > CLIP_LIMIT_SECONDS || progress) return;
     const el = video.current;
     el.pause();
     const controller = new AbortController();
     job.current = controller;
     setError("");
-    setAudioError("");
+    if (!visualOnly) setAudioError("");
     setFrames([]);
     setDogDetectionAvailable(null);
     setVisionError("");
-    setSounds(null);
+    if (!visualOnly) setSounds(null);
     setDone(false);
     setFeedbackKey((key) => key + 1);
-    setProgress("Pripravujem analýzu zvuku…");
+    setProgress(visualOnly ? "Aktualizujem sledovanie papule…" : "Pripravujem analýzu zvuku…");
     try {
-      try {
-        const audio = await analyzeAudio(
-          file,
-          duration,
-          controller.signal,
-          forcePlayback,
-          (mode) => {
-            setProgress(
-              mode === "playback"
-                ? "Získavam zvuk pri tichom prehrávaní (môže trvať dĺžku videa)…"
-                : "Pripravujem analýzu zvuku…",
-            );
-          },
-          offset,
-          sourceDuration,
-        );
-        if (controller.signal.aborted) return;
-        setSounds(audio);
-      } catch (e) {
-        if (controller.signal.aborted) return;
-        setAudioError(e instanceof Error ? e.message : "Zvuk nie je dostupný.");
-      }
+      if (!visualOnly)
+        try {
+          const audio = await analyzeAudio(
+            file,
+            duration,
+            controller.signal,
+            forcePlayback,
+            (mode) => {
+              setProgress(
+                mode === "playback"
+                  ? "Získavam zvuk pri tichom prehrávaní (môže trvať dĺžku videa)…"
+                  : "Pripravujem analýzu zvuku…",
+              );
+            },
+            offset,
+            sourceDuration,
+          );
+          if (controller.signal.aborted) return;
+          setSounds(audio);
+        } catch (e) {
+          if (controller.signal.aborted) return;
+          setAudioError(e instanceof Error ? e.message : "Zvuk nie je dostupný.");
+        }
       setProgress("Načítavam detektor psa…");
       const visual = await analyzeFrames(
         el,
         duration,
-        seed,
+        correctedSeed,
         controller.signal,
         (p) => setProgress("Analyzujem obraz · " + p + " %"),
         offset,
@@ -321,532 +359,581 @@ export function AdminDogVoiceLab({
     };
   }
   return (
-    <section className={styles.lab} aria-label="Experiment Psí hlas">
-      <div className={styles.top}>
-        <div>
-          <span className={styles.eyebrow}>PSIPEDIA.SK / PSÍ HLAS</span>
-          <h2>Čo nám pes naznačuje?</h2>
-          <p>
-            Rozpoznajte zvuky, sledujte pohyb a vytvorte časované, hravé titulky. Nie je to doslovný
-            preklad psa.
-          </p>
-        </div>
-        <span className={styles.badge}>{publicBeta ? "Beta verzia" : "Správa experimentu"}</span>
-      </div>
-      <div className={styles.controls}>
-        <label className={styles.upload}>
-          1. Vyberte video
-          <input
-            type="file"
-            accept="video/mp4,video/quicktime,video/webm,video/x-m4v,video/*"
-            disabled={!!progress}
-            onChange={(e) => chooseFile(e.target.files?.[0])}
-          />
-          <small>
-            MP4, MOV alebo WebM · do 500 MB. Vyberte úsek do 30 sekúnd. Záznam zostáva v
-            prehliadači.
-          </small>
-        </label>
-        <label>
-          2. Kontext situácie (nepovinné)
-          <select value={selectedContext} onChange={(e) => setContext(e.target.value as Context)}>
-            {contexts.map(([value, label]) => (
-              <option key={value} value={value}>
-                {label}
-              </option>
-            ))}
-          </select>
-          <small>
-            Vyberte kategóriu alebo ju odhadneme z vášho opisu. Nejde o overený zámer psa.
-          </small>
-        </label>
-        <label className={styles.situation}>
-          Čo sa vtedy dialo?
-          <textarea
-            maxLength={500}
-            rows={3}
-            value={situation}
-            disabled={!!progress}
-            placeholder="Napríklad: Neo štekal, keď zazvonil zvonček a prišla návšteva."
-            onChange={(e) => setSituation(e.target.value)}
-          />
-          <small>
-            {context === "unknown"
-              ? "Kontext zatiaľ neurčený. Opíšte situáciu alebo vyberte kategóriu."
-              : "Použitý kontext: " +
-                contexts.find(([value]) => value === context)?.[1] +
-                (selectedContext === "unknown" ? " (odhad z opisu)." : " (váš výber).")}
-          </small>
-        </label>
-        {sourceDuration > CLIP_LIMIT_SECONDS && (
-          <section className={styles.profileFields} aria-label="Výber časového úseku">
-            <h3>Vyberte úsek videa na analýzu</h3>
+    <>
+      <section className={styles.lab} aria-label="Experiment Psí hlas">
+        <div className={styles.top}>
+          <div>
+            <span className={styles.eyebrow}>PSIPEDIA.SK / PSÍ HLAS</span>
+            <h2>Čo nám pes naznačuje?</h2>
             <p>
-              Celé video: {timeLabel(sourceDuration)} · Vybraný úsek: {timeLabel(offset)} –{" "}
-              {timeLabel(offset + duration)}
+              Rozpoznajte zvuky, sledujte pohyb a vytvorte časované, hravé titulky. Nie je to
+              doslovný preklad psa.
             </p>
-            <div className={styles.feedbackGrid}>
-              <label>
-                Začiatok úseku ({timeLabel(offset)})
-                <input
-                  type="range"
-                  min={0}
-                  max={Math.max(0, sourceDuration - 1)}
-                  step={0.1}
-                  aria-label="Začiatok úseku"
-                  value={offset}
-                  disabled={!!progress}
-                  onChange={(e) => changeWindow(Number(e.target.value), clipLength)}
-                />
-              </label>
-              <label>
-                Dĺžka úseku ({duration.toFixed(1)} s)
-                <input
-                  type="range"
-                  min={Math.min(1, sourceDuration - offset)}
-                  max={Math.min(CLIP_LIMIT_SECONDS, sourceDuration - offset)}
-                  step={0.1}
-                  aria-label="Dĺžka úseku"
-                  value={duration}
-                  disabled={!!progress}
-                  onChange={(e) => changeWindow(offset, Number(e.target.value))}
-                />
-              </label>
-            </div>
+          </div>
+          <span className={styles.badge}>{publicBeta ? "Beta verzia" : "Správa experimentu"}</span>
+        </div>
+        <div className={styles.controls}>
+          <label className={styles.upload}>
+            1. Vyberte video
+            <input
+              type="file"
+              accept="video/mp4,video/quicktime,video/webm,video/x-m4v,video/*"
+              disabled={!!progress}
+              onChange={(e) => chooseFile(e.target.files?.[0])}
+            />
             <small>
-              Analýza aj export budú obsahovať iba vybranú časť. Dlhé video sa nikam neodosiela.
+              MP4, MOV alebo WebM · do 500 MB. Vyberte úsek do 30 sekúnd. Záznam zostáva v
+              prehliadači.
             </small>
-          </section>
-        )}
-        <DogProfileFields
-          profile={profile}
-          change={changeProfile}
-          disabled={!!progress}
-          breeds={breeds}
-        />
-        <div className={styles.actions}>
-          <button
-            type="button"
-            disabled={!duration || duration > CLIP_LIMIT_SECONDS || !!progress}
-            onClick={() => run()}
-          >
-            Spustiť analýzu
-          </button>
-          {progress && (
+          </label>
+          <label>
+            2. Kontext situácie (nepovinné)
+            <select value={selectedContext} onChange={(e) => setContext(e.target.value as Context)}>
+              {contexts.map(([value, label]) => (
+                <option key={value} value={value}>
+                  {label}
+                </option>
+              ))}
+            </select>
+            <small>
+              Vyberte kategóriu alebo ju odhadneme z vášho opisu. Nejde o overený zámer psa.
+            </small>
+          </label>
+          <label className={styles.situation}>
+            Čo sa vtedy dialo?
+            <textarea
+              maxLength={500}
+              rows={3}
+              value={situation}
+              disabled={!!progress}
+              placeholder="Napríklad: Neo štekal, keď zazvonil zvonček a prišla návšteva."
+              onChange={(e) => setSituation(e.target.value)}
+            />
+            <small>
+              {context === "unknown"
+                ? "Kontext zatiaľ neurčený. Opíšte situáciu alebo vyberte kategóriu."
+                : "Použitý kontext: " +
+                  contexts.find(([value]) => value === context)?.[1] +
+                  (selectedContext === "unknown" ? " (odhad z opisu)." : " (váš výber).")}
+            </small>
+          </label>
+          {sourceDuration > CLIP_LIMIT_SECONDS && (
+            <section className={styles.profileFields} aria-label="Výber časového úseku">
+              <h3>Vyberte úsek videa na analýzu</h3>
+              <p>
+                Celé video: {timeLabel(sourceDuration)} · Vybraný úsek: {timeLabel(offset)} –{" "}
+                {timeLabel(offset + duration)}
+              </p>
+              <div className={styles.feedbackGrid}>
+                <label>
+                  Začiatok úseku ({timeLabel(offset)})
+                  <input
+                    type="range"
+                    min={0}
+                    max={Math.max(0, sourceDuration - 1)}
+                    step={0.1}
+                    aria-label="Začiatok úseku"
+                    value={offset}
+                    disabled={!!progress}
+                    onChange={(e) => changeWindow(Number(e.target.value), clipLength)}
+                  />
+                </label>
+                <label>
+                  Dĺžka úseku ({duration.toFixed(1)} s)
+                  <input
+                    type="range"
+                    min={Math.min(1, sourceDuration - offset)}
+                    max={Math.min(CLIP_LIMIT_SECONDS, sourceDuration - offset)}
+                    step={0.1}
+                    aria-label="Dĺžka úseku"
+                    value={duration}
+                    disabled={!!progress}
+                    onChange={(e) => changeWindow(offset, Number(e.target.value))}
+                  />
+                </label>
+              </div>
+              <small>
+                Analýza aj export budú obsahovať iba vybranú časť. Dlhé video sa nikam neodosiela.
+              </small>
+            </section>
+          )}
+          <DogProfileFields
+            profile={profile}
+            change={changeProfile}
+            disabled={!!progress}
+            breeds={breeds}
+          />
+          <div className={styles.actions}>
             <button
               type="button"
-              className={styles.secondary}
-              onClick={() => {
-                job.current?.abort();
-                setProgress("Ukončujem…");
-              }}
+              disabled={!duration || duration > CLIP_LIMIT_SECONDS || !!progress}
+              onClick={() => run()}
             >
-              Zrušiť
+              Spustiť analýzu
             </button>
-          )}
-          <label className={styles.toggle}>
-            <input
-              type="checkbox"
-              checked={creative}
-              onChange={(e) => setCreative(e.target.checked)}
-            />{" "}
-            Zábavné titulky
-          </label>
+            {progress && (
+              <button
+                type="button"
+                className={styles.secondary}
+                onClick={() => {
+                  job.current?.abort();
+                  setProgress("Ukončujem…");
+                }}
+              >
+                Zrušiť
+              </button>
+            )}
+            <label className={styles.toggle}>
+              <input
+                type="checkbox"
+                checked={creative}
+                onChange={(e) => setCreative(e.target.checked)}
+              />{" "}
+              Zábavné titulky
+            </label>
+          </div>
         </div>
-      </div>
-      {error && (
-        <p role="alert" className={styles.error}>
-          {error}
-        </p>
-      )}
-      {visionError && (
-        <p role="status" className={styles.error}>
-          {visionError}
-        </p>
-      )}
-      {audioError && (
-        <p role="status" className={styles.error}>
-          {audioError} Obraz sa vyhodnocuje samostatne.
-          {!progress && (
-            <button className={styles.secondary} type="button" onClick={() => run(true)}>
-              Skúsiť zvuk pri prehrávaní
-            </button>
-          )}
-        </p>
-      )}
-      {progress && (
-        <p role="status" className={styles.status}>
-          {progress}
-        </p>
-      )}
-      <div className={styles.console}>
-        <div className={styles.monitor}>
-          <header>
-            <span>● VIDEO / PSÍ HLAS</span>
-            <span>
-              {timeLabel(time)} / {timeLabel(duration)}
-            </span>
-          </header>
-          {url ? (
-            <>
-              <div className={styles.videoFrame} style={{ maxWidth: aspect < 1 ? 420 : "100%" }}>
-                <video
-                  ref={video}
-                  src={url}
-                  playsInline
-                  preload="metadata"
-                  onTimeUpdate={(e) => updatePlayback(e.currentTarget)}
-                  onSeeked={(e) => updatePlayback(e.currentTarget)}
-                  onLoadedMetadata={(e) => {
-                    const d = e.currentTarget.duration;
-                    if (e.currentTarget.videoHeight)
-                      setAspect(e.currentTarget.videoWidth / e.currentTarget.videoHeight);
-                    if (!Number.isFinite(d) || d <= 0) {
-                      setError("Dĺžku videa sa nepodarilo určiť.");
-                      setSourceDuration(0);
-                    } else setSourceDuration(d);
-                  }}
-                  onError={() => setError("Prehliadač tento formát videa neprehrá.")}
-                />
-                {dog && (
-                  <span className={styles.dogBox} style={position(dog)}>
-                    PES
-                  </span>
-                )}
-                {muzzle && (
-                  <span className={styles.muzzleBox} style={position(muzzle)}>
-                    PAPUĽA
-                  </span>
-                )}
-                {!progress && (
+        {error && (
+          <p role="alert" className={styles.error}>
+            {error}
+          </p>
+        )}
+        {visionError && (
+          <p role="status" className={styles.error}>
+            {visionError}
+          </p>
+        )}
+        {audioError && (
+          <p role="status" className={styles.error}>
+            {audioError} Obraz sa vyhodnocuje samostatne.
+            {!progress && (
+              <button className={styles.secondary} type="button" onClick={() => run(true)}>
+                Skúsiť zvuk pri prehrávaní
+              </button>
+            )}
+          </p>
+        )}
+        {progress && (
+          <p role="status" className={styles.status}>
+            {progress}
+          </p>
+        )}
+        <div className={styles.console}>
+          <div className={styles.monitor}>
+            <header>
+              <span>● VIDEO / PSÍ HLAS</span>
+              <span>
+                {timeLabel(time)} / {timeLabel(duration)}
+              </span>
+            </header>
+            {url ? (
+              <div ref={player} className={expanded ? styles.expandedPlayer : styles.player}>
+                <div
+                  className={styles.videoFrame}
+                  style={
+                    expanded
+                      ? { width: `min(100%, calc((100dvh - 100px) * ${aspect}))` }
+                      : { maxWidth: aspect < 1 ? 420 : "100%" }
+                  }
+                >
+                  <video
+                    ref={video}
+                    src={url}
+                    playsInline
+                    preload="metadata"
+                    onTimeUpdate={(e) => updatePlayback(e.currentTarget)}
+                    onSeeked={(e) => updatePlayback(e.currentTarget)}
+                    onLoadedMetadata={(e) => {
+                      const d = e.currentTarget.duration;
+                      if (e.currentTarget.videoHeight)
+                        setAspect(e.currentTarget.videoWidth / e.currentTarget.videoHeight);
+                      if (!Number.isFinite(d) || d <= 0) {
+                        setError("Dĺžku videa sa nepodarilo určiť.");
+                        setSourceDuration(0);
+                      } else setSourceDuration(d);
+                    }}
+                    onError={() => setError("Prehliadač tento formát videa neprehrá.")}
+                  />
+                  {dog && (
+                    <span className={styles.dogBox} style={position(dog)}>
+                      PES
+                    </span>
+                  )}
+                  {muzzle && (
+                    <span className={styles.muzzleBox} style={position(muzzle)}>
+                      {frame?.automaticRegion ? "NÁVRH OBLASTI" : "PAPUĽA"}
+                    </span>
+                  )}
+                  {!progress && (
+                    <button
+                      type="button"
+                      aria-label="Označiť oblasť papule kliknutím do obrazu"
+                      className={styles.markLayer}
+                      onClick={(e) => {
+                        const bounds = e.currentTarget.getBoundingClientRect();
+                        video.current?.pause();
+                        const corrected = {
+                          box: roiAround(
+                            (e.clientX - bounds.left) / bounds.width,
+                            (e.clientY - bounds.top) / bounds.height,
+                          ),
+                          at: Math.max(0, (video.current?.currentTime ?? offset) - offset),
+                        };
+                        setSeed(corrected);
+                        if (done || sounds) {
+                          void run(false, corrected, true);
+                        } else {
+                          setDone(false);
+                          setFrames([]);
+                          setDogDetectionAvailable(null);
+                          setVisionError("");
+                        }
+                      }}
+                    />
+                  )}
+                  {active && creative && (
+                    <div className={styles.subtitle}>
+                      <small>INTERPRETÁCIA PSIPEDIA</small>
+                      <strong>{playfulCaption(active.vocal, context)}</strong>
+                    </div>
+                  )}
+                </div>
+                <div className={styles.playback}>
                   <button
                     type="button"
-                    aria-label="Označiť oblasť papule kliknutím do obrazu"
-                    className={styles.markLayer}
-                    onClick={(e) => {
-                      const bounds = e.currentTarget.getBoundingClientRect();
-                      video.current?.pause();
-                      setSeed({
-                        box: roiAround(
-                          (e.clientX - bounds.left) / bounds.width,
-                          (e.clientY - bounds.top) / bounds.height,
-                        ),
-                        at: Math.max(0, (video.current?.currentTime ?? offset) - offset),
-                      });
-                      setDone(false);
-                      setFrames([]);
-                      setDogDetectionAvailable(null);
-                      setVisionError("");
+                    disabled={!!progress}
+                    onClick={() => {
+                      const el = video.current;
+                      if (el) {
+                        if (el.paused) {
+                          if (
+                            el.currentTime < offset ||
+                            el.currentTime >= offset + duration - 0.02
+                          ) {
+                            el.currentTime = offset;
+                          }
+                          void el.play();
+                        } else el.pause();
+                      }
+                    }}
+                  >
+                    Prehrať / pauza
+                  </button>
+                  <input
+                    type="range"
+                    min={0}
+                    max={Math.max(duration, 0.01)}
+                    step={0.05}
+                    aria-label="Čas videa"
+                    value={Math.min(time, duration)}
+                    disabled={!!progress}
+                    onChange={(e) => {
+                      if (video.current)
+                        video.current.currentTime = offset + Number(e.target.value);
+                      setTime(Number(e.target.value));
                     }}
                   />
-                )}
-                {active && creative && (
-                  <div className={styles.subtitle}>
-                    <small>INTERPRETÁCIA PSIPEDIA</small>
-                    <strong>{playfulCaption(active.vocal, context)}</strong>
-                  </div>
-                )}
+                  <span>{timeLabel(time)}</span>
+                  <button
+                    type="button"
+                    disabled={!!progress && !expanded}
+                    onClick={() => void toggleFullscreen()}
+                  >
+                    {expanded ? "Zavrieť celú obrazovku" : "Celá obrazovka"}
+                  </button>
+                </div>
               </div>
-              <div className={styles.playback}>
-                <button
-                  type="button"
-                  disabled={!!progress}
-                  onClick={() => {
-                    const el = video.current;
-                    if (el) {
-                      if (el.paused) {
-                        if (el.currentTime < offset || el.currentTime >= offset + duration - 0.02) {
-                          el.currentTime = offset;
-                        }
-                        void el.play();
-                      } else el.pause();
-                    }
-                  }}
-                >
-                  Prehrať / pauza
-                </button>
-                <input
-                  type="range"
-                  min={0}
-                  max={Math.max(duration, 0.01)}
-                  step={0.05}
-                  aria-label="Čas videa"
-                  value={Math.min(time, duration)}
-                  disabled={!!progress}
-                  onChange={(e) => {
-                    if (video.current) video.current.currentTime = offset + Number(e.target.value);
-                    setTime(Number(e.target.value));
-                  }}
-                />
-                <span>{timeLabel(time)}</span>
-              </div>
-            </>
-          ) : (
-            <div className={styles.placeholder}>
-              <span>◉</span>
-              <strong>Nahrajte video svojho psa</strong>
-              <small>Po analýze sa zobrazí rámovanie psa, časové titulky a zvukové udalosti.</small>
-            </div>
-          )}
-          <p className={styles.hint}>
-            {seed
-              ? "Papuľa označená ručne. Po analýze sa oblasť približne sleduje, pri strate sa skryje."
-              : "Voliteľné: na pozastavenom videu kliknite na papuľu psa pred spustením. Automatická detekcia rozpoznáva celého psa, nie pery."}
-          </p>
-        </div>
-        <div className={styles.telemetry}>
-          <header>
-            <span>01 / ZVUKOVÁ STOPA</span>
-            <span>
-              {sounds?.capture === "playback"
-                ? "ZVUK Z PREHRÁVANIA"
-                : sounds
-                  ? "PSIPEDIA"
-                  : "ČAKÁ NA VIDEO"}
-            </span>
-          </header>
-          <div className={styles.wave} aria-label="Nameraná intenzita zvuku">
-            {amplitude.length ? (
-              amplitude.map((peak, i) => (
-                <i
-                  key={i}
-                  style={{
-                    height: Math.max(3, (peak / maxAmplitude) * 100) + "%",
-                    opacity: (i / amplitude.length) * duration <= time ? 1 : 0.35,
-                  }}
-                />
-              ))
             ) : (
-              <small>Zvuk zatiaľ nebol analyzovaný</small>
+              <div className={styles.placeholder}>
+                <span>◉</span>
+                <strong>Nahrajte video svojho psa</strong>
+                <small>
+                  Po analýze sa zobrazí rámovanie psa, časové titulky a zvukové udalosti.
+                </small>
+              </div>
             )}
-          </div>
-          <div className={styles.mouthPreview}>
-            <span>02 / VÝREZ PAPULE</span>
-            <canvas
-              ref={mouthPreview}
-              width={280}
-              height={110}
-              aria-label="Skutočný výrez ručne označenej oblasti papule"
-            />
-            {!muzzle && <small>Kliknite na papuľu vo videu.</small>}
-          </div>
-          <div className={styles.metrics}>
-            <div>
-              <small>DRUH ZVUKU</small>
-              <strong>{active ? vocalNames[active.vocal] : "–"}</strong>
-            </div>
-            <div>
-              <small>SKÓRE ZVUKU</small>
-              <strong>
-                {activeWindow?.vocal ? Math.round(activeWindow.score * 100) + " %" : "–"}
-              </strong>
-              <small>Nie je to istota zámeru.</small>
-            </div>
-            <div>
-              <small>03 / POHYB PAPULE</small>
-              <strong>
-                {frame?.motion != null ? (frame.motion * 100).toFixed(1) + " %" : "–"}
-              </strong>
-              <small>
-                {muzzle ? "Zmena vybranej obrazovej oblasti" : "Neoznačená alebo stratená oblasť"}
-              </small>
-            </div>
-          </div>
-          <div className={styles.interpretation}>
-            <small>04 / POZOROVANIE</small>
-            <p>
-              {active
-                ? interpretation(active.vocal, context)
-                : done && !sounds
-                  ? "Zvuk nie je dostupný na vyhodnotenie."
-                  : done
-                    ? "V tejto chvíli nebol spoľahlivo rozpoznaný psí zvuk."
-                    : "Výsledok sa zobrazí po analýze."}
+            <p className={styles.hint}>
+              {seed
+                ? "Papuľa označená ručne. Ak už analýza prebehla, oprava automaticky prepočíta obraz bez opakovania zvuku."
+                : "Systém skúsi navrhnúť pohyblivú oblasť v rámci psa. Ak netrafí papuľu, kliknite na ňu. Pred prvou analýzou je označenie voliteľné."}
             </p>
           </div>
+          <div className={styles.telemetry}>
+            <header>
+              <span>01 / ZVUKOVÁ STOPA</span>
+              <span>
+                {sounds?.capture === "playback"
+                  ? "ZVUK Z PREHRÁVANIA"
+                  : sounds
+                    ? "PSIPEDIA"
+                    : "ČAKÁ NA VIDEO"}
+              </span>
+            </header>
+            <div className={styles.wave} aria-label="Nameraná intenzita zvuku">
+              {amplitude.length ? (
+                amplitude.map((peak, i) => (
+                  <i
+                    key={i}
+                    style={{
+                      height: Math.max(3, (peak / maxAmplitude) * 100) + "%",
+                      opacity: (i / amplitude.length) * duration <= time ? 1 : 0.35,
+                    }}
+                  />
+                ))
+              ) : (
+                <small>Zvuk zatiaľ nebol analyzovaný</small>
+              )}
+            </div>
+            <div className={styles.mouthPreview}>
+              <span>02 / VÝREZ SLEDOVANEJ OBLASTI</span>
+              <canvas
+                ref={mouthPreview}
+                width={280}
+                height={110}
+                aria-label="Skutočný výrez sledovanej oblasti"
+              />
+              {!muzzle && <small>Ak sa oblasť nenájde, kliknite na papuľu vo videu.</small>}
+            </div>
+            <div className={styles.metrics}>
+              <div>
+                <small>DRUH ZVUKU</small>
+                <strong>{active ? vocalNames[active.vocal] : "–"}</strong>
+              </div>
+              <div>
+                <small>SKÓRE ZVUKU</small>
+                <strong>
+                  {activeWindow?.vocal ? Math.round(activeWindow.score * 100) + " %" : "–"}
+                </strong>
+                <small>Nie je to istota zámeru.</small>
+              </div>
+              <div>
+                <small>03 / POHYB SLEDOVANEJ OBLASTI</small>
+                <strong>
+                  {frame?.motion != null ? (frame.motion * 100).toFixed(1) + " %" : "–"}
+                </strong>
+                <small>
+                  {muzzle
+                    ? "Zmena sledovanej obrazovej oblasti"
+                    : "Neoznačená alebo stratená oblasť"}
+                </small>
+              </div>
+            </div>
+            <div className={styles.interpretation}>
+              <small>04 / POZOROVANIE</small>
+              <p>
+                {active
+                  ? interpretation(active.vocal, context)
+                  : done && !sounds
+                    ? "Zvuk nie je dostupný na vyhodnotenie."
+                    : done
+                      ? "V tejto chvíli nebol spoľahlivo rozpoznaný psí zvuk."
+                      : "Výsledok sa zobrazí po analýze."}
+              </p>
+            </div>
+          </div>
         </div>
-      </div>
-      {(done || sounds) && (
+        {(done || sounds) && (
+          <div className={styles.results}>
+            <div className={styles.resultsTitle}>
+              <div>
+                <h3>Vyhodnotenie záznamu</h3>
+                <span>
+                  Zvuk, obraz a kontext sa posudzujú oddelene a spájajú sa do interpretácie.
+                </span>
+              </div>
+            </div>
+            <dl className={styles.signalSummary}>
+              <div>
+                <dt>Psie zvuky</dt>
+                <dd>
+                  {sounds
+                    ? events.length + " úsekov · " + detectedSeconds.toFixed(1) + " s"
+                    : "Zvuk nedostupný"}
+                </dd>
+              </div>
+              <div>
+                <dt>Pes v zábere</dt>
+                <dd>
+                  {dogDetectionAvailable === false
+                    ? "Detekcia nedostupná"
+                    : frames.length
+                      ? Math.round((observedDogFrames / frames.length) * 100) +
+                        " % analyzovaných snímok"
+                      : "Obraz zatiaľ neoverený"}
+                </dd>
+              </div>
+              <div>
+                <dt>{seed ? "Oblasť papule" : "Automatický návrh oblasti"}</dt>
+                <dd>
+                  {observedMuzzleFrames
+                    ? Math.round((observedMuzzleFrames / frames.length) * 100) +
+                      " % snímok sledovaných"
+                    : "Nesledovaná"}
+                </dd>
+              </div>
+              <div>
+                <dt>Uvedená situácia</dt>
+                <dd>
+                  {context === "unknown"
+                    ? "Kontext nejednoznačný"
+                    : contexts.find(([k]) => k === context)?.[1]}
+                </dd>
+              </div>
+            </dl>
+            {situation.trim() && (
+              <p>
+                <strong>Váš opis:</strong> {situation}
+              </p>
+            )}
+            <p>
+              {seed
+                ? "Oblasť papule ste označili vy."
+                : "Automatický návrh je založený na pohybe, nie na rozpoznaní úst. Polohu môžete opraviť kliknutím."}
+            </p>
+            {includeBody && (
+              <p>
+                <a href="#body-lab-title">Pozrieť vyhodnotenie reči tela ↓</a>
+              </p>
+            )}
+            <p>
+              Percentá obrazu vyjadrujú pokrytie záznamu, percentá zvuku skóre detekcie. Nie je
+              dostupné overené percento správnosti interpretácie významu.
+            </p>
+          </div>
+        )}
         <div className={styles.results}>
           <div className={styles.resultsTitle}>
             <div>
-              <h3>Vyhodnotenie záznamu</h3>
+              <h3>Časová os zvukov</h3>
               <span>
-                Zvuk, obraz a kontext sa posudzujú oddelene a spájajú sa do interpretácie.
+                {done || sounds ? events.length + " rozpoznaných úsekov" : "Počkajte na analýzu."}
               </span>
             </div>
+            <button
+              type="button"
+              className={styles.secondary}
+              disabled={!events.length || !!progress}
+              onClick={download}
+            >
+              Stiahnuť titulky SRT
+            </button>
+            <button
+              type="button"
+              className={styles.secondary}
+              disabled={!done || !!progress}
+              onClick={exportVideo}
+            >
+              Exportovať video
+            </button>
           </div>
-          <dl className={styles.signalSummary}>
-            <div>
-              <dt>Psie zvuky</dt>
-              <dd>
-                {sounds
-                  ? events.length + " úsekov · " + detectedSeconds.toFixed(1) + " s"
-                  : "Zvuk nedostupný"}
-              </dd>
-            </div>
-            <div>
-              <dt>Pes v zábere</dt>
-              <dd>
-                {dogDetectionAvailable === false
-                  ? "Detekcia nedostupná"
-                  : frames.length
-                    ? Math.round((observedDogFrames / frames.length) * 100) +
-                      " % analyzovaných snímok"
-                    : "Obraz zatiaľ neoverený"}
-              </dd>
-            </div>
-            <div>
-              <dt>Oblasť papule</dt>
-              <dd>
-                {observedMuzzleFrames
-                  ? Math.round((observedMuzzleFrames / frames.length) * 100) +
-                    " % snímok sledovaných"
-                  : "Nesledovaná"}
-              </dd>
-            </div>
-            <div>
-              <dt>Uvedená situácia</dt>
-              <dd>
-                {context === "unknown"
-                  ? "Kontext nejednoznačný"
-                  : contexts.find(([k]) => k === context)?.[1]}
-              </dd>
-            </div>
-          </dl>
-          {situation.trim() && (
+          {events.length ? (
+            <ol>
+              {events.map((event, i) => (
+                <li key={i}>
+                  <button
+                    type="button"
+                    disabled={!!progress}
+                    onClick={() => {
+                      if (video.current) video.current.currentTime = offset + event.start;
+                      setTime(event.start);
+                    }}
+                  >
+                    {timeLabel(event.start)} – {timeLabel(event.end)}
+                  </button>
+                  <div>
+                    <strong>{vocalNames[event.vocal]}</strong>
+                    <p>{interpretation(event.vocal, context)}</p>
+                    {creative && (
+                      <p>
+                        <em>Interpretácia: „{playfulCaption(event.vocal, context)}“</em>
+                      </p>
+                    )}
+                  </div>
+                </li>
+              ))}
+            </ol>
+          ) : (
             <p>
-              <strong>Váš opis:</strong> {situation}
+              {done && !sounds
+                ? "Zvuk nie je dostupný na vyhodnotenie."
+                : done
+                  ? "Model nezachytil dostatočne silný psí zvuk; nevytvárame titulky k nezisteným zvukom."
+                  : "Zatiaľ bez výsledkov."}
             </p>
           )}
-          <p>
-            Percentá obrazu vyjadrujú pokrytie záznamu, percentá zvuku skóre detekcie. Nie je
-            dostupné overené percento správnosti interpretácie významu.
-          </p>
         </div>
-      )}
-      <div className={styles.results}>
-        <div className={styles.resultsTitle}>
-          <div>
-            <h3>Časová os zvukov</h3>
-            <span>
-              {done || sounds ? events.length + " rozpoznaných úsekov" : "Počkajte na analýzu."}
-            </span>
-          </div>
-          <button
-            type="button"
-            className={styles.secondary}
-            disabled={!events.length || !!progress}
-            onClick={download}
-          >
-            Stiahnuť titulky SRT
-          </button>
-          <button
-            type="button"
-            className={styles.secondary}
-            disabled={!done || !!progress}
-            onClick={exportVideo}
-          >
-            Exportovať video
-          </button>
-        </div>
-        {events.length ? (
-          <ol>
-            {events.map((event, i) => (
-              <li key={i}>
-                <button
-                  type="button"
-                  disabled={!!progress}
-                  onClick={() => {
-                    if (video.current) video.current.currentTime = offset + event.start;
-                    setTime(event.start);
-                  }}
-                >
-                  {timeLabel(event.start)} – {timeLabel(event.end)}
-                </button>
-                <div>
-                  <strong>{vocalNames[event.vocal]}</strong>
-                  <p>{interpretation(event.vocal, context)}</p>
-                  {creative && (
-                    <p>
-                      <em>Interpretácia: „{playfulCaption(event.vocal, context)}“</em>
-                    </p>
-                  )}
-                </div>
-              </li>
-            ))}
-          </ol>
-        ) : (
-          <p>
-            {done && !sounds
-              ? "Zvuk nie je dostupný na vyhodnotenie."
-              : done
-                ? "Model nezachytil dostatočne silný psí zvuk; nevytvárame titulky k nezisteným zvukom."
-                : "Zatiaľ bez výsledkov."}
-          </p>
+        {done && (
+          <FeedbackPanel
+            key={feedbackKey}
+            profile={profile}
+            change={changeProfile}
+            disabled={!!progress}
+            record={buildFeedbackRecord({
+              profile,
+              situation,
+              context,
+              events,
+              duration,
+              frames: frames.length,
+              dogFrames: observedDogFrames,
+              dogDetectionAvailable,
+              muzzleFrames: seed ? observedMuzzleFrames : 0,
+            })}
+          />
         )}
-      </div>
-      {done && (
-        <FeedbackPanel
-          key={feedbackKey}
-          profile={profile}
-          change={changeProfile}
-          disabled={!!progress}
-          record={buildFeedbackRecord({
-            profile,
-            situation,
-            context,
-            events,
-            duration,
-            frames: frames.length,
-            dogFrames: observedDogFrames,
-            dogDetectionAvailable,
-            muzzleFrames: observedMuzzleFrames,
-          })}
+        <DeleteContribution />
+        <details className={styles.sources}>
+          <summary>Metodika, zdroje a hranice experimentu</summary>
+          <p>
+            YAMNet klasifikuje zvuky AudioSet; EfficientDet-Lite0 deteguje psa. Pri označení papule
+            meriame zmenu obrazovej oblasti, nie slová. Výsledkom je pozorovanie a dobrovoľná hravá
+            interpretácia, nikdy diagnostika či čítanie mysle.
+          </p>
+          <p>
+            Výskum Abzaliev a kol. (2024) na 74 psoch skúmal klasifikáciu kontextov a zvukov, nie
+            preklad viet. Pri interpretácii treba poznať situáciu a reč tela.
+          </p>
+          <ul>
+            <li>
+              <a
+                href="https://aclanthology.org/2024.lrec-main.1432/"
+                target="_blank"
+                rel="noreferrer"
+              >
+                Towards Dog Bark Decoding (LREC-COLING 2024)
+              </a>
+            </li>
+            <li>
+              <a
+                href="https://huggingface.co/litert-community/MediaPipe-AudioClassifier-YAMNet"
+                target="_blank"
+                rel="noreferrer"
+              >
+                YAMNet · Apache-2.0
+              </a>
+            </li>
+            <li>
+              <a
+                href="https://huggingface.co/litert-community/MediaPipe-ObjectDetector-EfficientDet-Lite0"
+                target="_blank"
+                rel="noreferrer"
+              >
+                EfficientDet-Lite0 · Apache-2.0
+              </a>
+            </li>
+          </ul>
+        </details>
+      </section>
+      {includeBody && (
+        <DogVoiceBody
+          sharedFile={file}
+          sharedOffset={offset}
+          sharedDuration={duration}
+          sharedReady={done}
+          sharedContextKey={context}
+          sharedContext={situation || contexts.find(([key]) => key === context)?.[1] || ""}
         />
       )}
-      <DeleteContribution />
-      <details className={styles.sources}>
-        <summary>Metodika, zdroje a hranice experimentu</summary>
-        <p>
-          YAMNet klasifikuje zvuky AudioSet; EfficientDet-Lite0 deteguje psa. Pri označení papule
-          meriame zmenu obrazovej oblasti, nie slová. Výsledkom je pozorovanie a dobrovoľná hravá
-          interpretácia, nikdy diagnostika či čítanie mysle.
-        </p>
-        <p>
-          Výskum Abzaliev a kol. (2024) na 74 psoch skúmal klasifikáciu kontextov a zvukov, nie
-          preklad viet. Pri interpretácii treba poznať situáciu a reč tela.
-        </p>
-        <ul>
-          <li>
-            <a
-              href="https://aclanthology.org/2024.lrec-main.1432/"
-              target="_blank"
-              rel="noreferrer"
-            >
-              Towards Dog Bark Decoding (LREC-COLING 2024)
-            </a>
-          </li>
-          <li>
-            <a
-              href="https://huggingface.co/litert-community/MediaPipe-AudioClassifier-YAMNet"
-              target="_blank"
-              rel="noreferrer"
-            >
-              YAMNet · Apache-2.0
-            </a>
-          </li>
-          <li>
-            <a
-              href="https://huggingface.co/litert-community/MediaPipe-ObjectDetector-EfficientDet-Lite0"
-              target="_blank"
-              rel="noreferrer"
-            >
-              EfficientDet-Lite0 · Apache-2.0
-            </a>
-          </li>
-        </ul>
-      </details>
-    </section>
+    </>
   );
 }

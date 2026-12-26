@@ -1,4 +1,3 @@
-import { DogVoiceBody } from "@/components/dog-voice-body";
 import { env } from "cloudflare:workers";
 import { readCanonicalBreedOptions } from "@/lib/breed-options";
 import { AdminShell } from "@/components/admin-shell";
@@ -49,8 +48,7 @@ export default async function DogVoiceLabPage() {
             : "Databáza dobrovoľných príspevkov zatiaľ nie je dostupná."}{" "}
           Hodnotenia nie sú odborne overené.
         </p>
-        <AdminDogVoiceLab breeds={options} />
-        <DogVoiceBody />
+        <AdminDogVoiceLab breeds={options} includeBody />
       </div>
     </AdminShell>
   );

@@ -8,7 +8,13 @@ import {
   type SoundWindow,
 } from "./dog-voice-lab";
 
-export type VideoFrame = { at: number; dog: Box | null; muzzle: Box | null; motion: number | null };
+export type VideoFrame = {
+  at: number;
+  dog: Box | null;
+  muzzle: Box | null;
+  motion: number | null;
+  automaticRegion?: boolean;
+};
 export type SoundAnalysis = {
   windows: SoundWindow[];
   wave: number[];
@@ -335,6 +341,36 @@ function track(data: ImageData, previous: Box, reference: number[]) {
   return { box: best, reference: bestPatch, motion: error };
 }
 
+/**
+ * Suggest a small moving region inside the detected dog, only when its
+ * local change stands out from other regions. This is not a face detector.
+ */
+export function suggestMovingRegion(before: ImageData, after: ImageData, dog: Box): Box | null {
+  const regions: { box: Box; score: number }[] = [];
+  const w = Math.min(0.25, dog.w * 0.36);
+  const h = Math.min(0.27, dog.h * 0.36);
+  if (w < 0.05 || h < 0.05) return null;
+  for (let y = 0; y < 3; y++) {
+    for (let x = 0; x < 3; x++) {
+      const box = {
+        x: dog.x + ((dog.w - w) * x) / 2,
+        y: dog.y + ((dog.h - h) * y) / 2,
+        w,
+        h,
+      };
+      if (box.x < 0 || box.y < 0 || box.x + w > 1 || box.y + h > 1) continue;
+      regions.push({ box, score: diff(patch(before, box), patch(after, box)) });
+    }
+  }
+  if (regions.length < 5) return null;
+  regions.sort((a, b) => b.score - a.score);
+  const best = regions[0];
+  const median = regions[Math.floor(regions.length / 2)].score;
+  return best.score >= 0.055 && best.score >= median * 1.65 && best.score - median >= 0.025
+    ? best.box
+    : null;
+}
+
 function supportsVisionTexture() {
   const probe = document.createElement("canvas");
   try {
@@ -393,6 +429,7 @@ export async function analyzeFrames(
     throw new Error("Prehliadač nepodporuje analýzu snímok.");
   }
   const frames: VideoFrame[] = [];
+  let priorImage: ImageData | null = null;
   let previous: Box | null = null,
     reference: number[] | null = null,
     lastDog: Box | null = null;
@@ -422,17 +459,13 @@ export async function analyzeFrames(
         }
       }
       let motion: number | null = null;
+      ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+      const pixels = ctx.getImageData(0, 0, canvas.width, canvas.height);
       if (seed && Math.abs(at - seed.at) < 0.16 && !previous && !reference) {
-        ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
         previous = seed.box;
-        reference = patch(ctx.getImageData(0, 0, canvas.width, canvas.height), previous);
+        reference = patch(pixels, previous);
       } else if (previous && reference) {
-        ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-        const tracked = track(
-          ctx.getImageData(0, 0, canvas.width, canvas.height),
-          previous,
-          reference,
-        );
+        const tracked = track(pixels, previous, reference);
         if (tracked) {
           previous = tracked.box;
           reference = tracked.reference;
@@ -442,7 +475,21 @@ export async function analyzeFrames(
           reference = null;
         }
       }
-      frames.push({ at, dog: lastDog, muzzle: previous, motion });
+      if (!seed && !previous && priorImage && lastDog) {
+        const candidate = suggestMovingRegion(priorImage, pixels, lastDog);
+        if (candidate) {
+          previous = candidate;
+          reference = patch(pixels, candidate);
+        }
+      }
+      priorImage = pixels;
+      frames.push({
+        at,
+        dog: lastDog,
+        muzzle: previous,
+        motion,
+        automaticRegion: !seed && !!previous,
+      });
       onProgress(Math.round(((i + 1) / Math.ceil(duration * 4)) * 100));
     }
   } finally {
