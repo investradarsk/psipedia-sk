@@ -38,3 +38,12 @@ Explicit opt-in is required for submission only. A durable random deletion code 
 - Voice analysis offers an automatic motion-region suggestion inside a detected dog only when local movement is distinguishable. It is not a muzzle/face landmark detector; motion from other body parts or camera movement can be mistaken for it. Automatic suggestions are not recorded as confirmed muzzle annotations. A manual click after analysis automatically recalculates the visual track, retaining audio.
 - Expand the player to the screen (native fullscreen when supported, viewport fallback otherwise); controls and labels remain available. On a shared video, the body panel uses the same local file and analysis window, without a second upload.
 - The body analysis combines detected dog count and camera-relative scene geometry with optional described context. A separate result states the possible communication and supporting observations, plus optional human-marked cues. No autonomous anatomical posture, emotion or literal speech classification is asserted.
+
+## Audio only
+
+The same local decoder supports audio recordings (e.g. WAV, MP3, M4A if supported by the browser), with the same 500 MB file limit and bounded 30-second analysis window. The audio-only flow does not load dog/pose detection or produce a video export; its feedback has zero image frames and unknown visual availability. Timed text and local JSON remain available, and no raw audio is uploaded.
+
+## Quiet calls
+The classifier uses overlapping 0.975 s analysis windows with a half-window hop. It runs a bounded, DC-corrected gain pass only for quiet non-silent PCM (up to 64× without clipping). A weak subtype requires independent canine-class evidence; unknown/unsupported sounds remain unknown. The displayed score belongs to the audio model and is not confidence in what the dog intends.
+
+Reproducible browser fixtures include actual barking, two scientific growl stimuli, a domestic-dog whine/squeak stimulus, and matched brown noise, plus copies attenuated by 35 dB. The small test suite is not a population-wide validation. The combined result uses detected sounds, supplied situation and explicitly marked body cues; animal detection alone is not body-language inference.

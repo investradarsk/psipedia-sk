@@ -2,6 +2,13 @@ export const CLIP_LIMIT_SECONDS = 30;
 export const CLIP_LIMIT_BYTES = 500 * 1024 * 1024;
 export const DIRECT_AUDIO_DECODE_LIMIT = 40 * 1024 * 1024;
 
+export function dogVoiceMediaKind(file: { type: string; name: string }): "audio" | "video" | null {
+  if (file.type.startsWith("audio/") || /\.(mp3|m4a|wav|aac|ogg|opus|flac)$/i.test(file.name))
+    return "audio";
+  if (file.type.startsWith("video/") || /\.(mp4|mov|webm|m4v)$/i.test(file.name)) return "video";
+  return null;
+}
+
 /** The local decoder sees only a bounded time window regardless of source size. */
 export function selectClipWindow(
   total: number,
@@ -66,28 +73,90 @@ const soundMap: Record<string, Vocal> = {
   dog: "dog",
 };
 
+export const MIN_DOG_AUDIO_RMS = 0.00006;
+
+/** Original PCM is preserved for display. A bounded gain pass can recover
+ * quiet calls; removing DC and protecting peak amplitude avoids clipping.
+ * Amplification alone never counts as a dog sound. */
+export function prepareDogAudioWindow(slice: Float32Array, size = 15600) {
+  const clean = new Float32Array(size);
+  const mean = slice.length ? slice.reduce((sum, sample) => sum + sample, 0) / slice.length : 0;
+  let peak = 0;
+  for (let i = 0; i < Math.min(slice.length, size); i++) {
+    clean[i] = slice[i] - mean;
+    peak = Math.max(peak, Math.abs(clean[i]));
+  }
+  const energy = rms(clean.subarray(0, Math.min(slice.length, size)));
+  const gain = Math.min(64, 0.055 / Math.max(energy, 1e-8), 0.88 / Math.max(peak, 1e-8));
+  return {
+    clean,
+    energy,
+    boosted:
+      energy >= MIN_DOG_AUDIO_RMS && gain > 1.6
+        ? Float32Array.from(clean, (sample) => sample * gain)
+        : null,
+  };
+}
+
 export function vocalFromScores(scores: SoundScore[]) {
   // Scores are uncalibrated model outputs, not probabilities of an intent.
   const sorted = scores.filter((s) => Number.isFinite(s.score)).sort((a, b) => b.score - a.score);
   const top = sorted.slice(0, 5);
-  const detected = top.find((s) => soundMap[s.categoryName.toLowerCase()] && s.score >= 0.35);
-  if (!detected) return { vocal: null, score: 0 };
-  const vocal = soundMap[detected.categoryName.toLowerCase()];
-  const specific = top.find(
-    (s) =>
-      soundMap[s.categoryName.toLowerCase()] !== "dog" &&
-      soundMap[s.categoryName.toLowerCase()] &&
-      s.score >= 0.35,
+  const canine = (s: SoundScore) => soundMap[s.categoryName.toLowerCase()];
+  const strong = top.find((s) => canine(s) && canine(s) !== "dog" && s.score >= 0.35);
+  if (strong) return { vocal: canine(strong), score: strong.score };
+  const generic = top.find((s) => canine(s) === "dog" && s.score >= 0.35);
+  // A weak specific subtype needs corroboration by the model's dog class.
+  // Never infer a growl or whimper merely because a recording is quiet.
+  if (generic) {
+    const specific = sorted
+      .slice(0, 10)
+      .find(
+        (s, index) =>
+          canine(s) &&
+          canine(s) !== "dog" &&
+          (s.score >= 0.16 ||
+            (index < 6 && canine(s) === "whimper" && generic.score >= 0.6 && s.score >= 0.14)),
+      );
+    return specific
+      ? { vocal: canine(specific), score: specific.score }
+      : { vocal: "dog" as Vocal, score: generic.score };
+  }
+  const candidate = sorted
+    .slice(0, 3)
+    .find((s) => canine(s) && canine(s) !== "dog" && s.score >= 0.26);
+  const support = sorted.find((s) => canine(s) === "dog" && s.score >= 0.18);
+  if (candidate && support) return { vocal: canine(candidate), score: candidate.score };
+  return { vocal: null, score: 0 };
+}
+
+export function chooseDogAudioResult(original: SoundScore[], enhanced: SoundScore[]) {
+  const raw = vocalFromScores(original),
+    loud = vocalFromScores(enhanced);
+  if (raw.vocal && raw.vocal !== "dog" && raw.score >= 0.35) return raw;
+  if (!loud.vocal) return raw;
+  if (raw.vocal === "dog" && loud.vocal !== "dog") return loud;
+  if (raw.vocal && raw.vocal !== "dog")
+    return raw.vocal === loud.vocal && loud.score > raw.score ? loud : raw;
+  // A boosted-only weak subtype is not enough; require a strong canine
+  // result or the same subtype corroborated by the original classification.
+  const rawDog = Math.max(
+    0,
+    ...original.filter((s) => soundMap[s.categoryName.toLowerCase()]).map((s) => s.score),
   );
-  return specific
-    ? { vocal: soundMap[specific.categoryName.toLowerCase()], score: specific.score }
-    : { vocal, score: detected.score };
+  const enhancedDog = Math.max(
+    0,
+    ...enhanced.filter((s) => soundMap[s.categoryName.toLowerCase()]).map((s) => s.score),
+  );
+  if (!raw.vocal && loud.score < 0.35 && enhancedDog < 0.35) return raw;
+  if (!raw.vocal && rawDog < 0.08 && enhancedDog < 0.5) return raw;
+  return loud.score >= raw.score || !raw.vocal ? loud : raw;
 }
 
 export function mergeVocalWindows(windows: SoundWindow[]): VocalEvent[] {
   const events: VocalEvent[] = [];
   for (const w of windows) {
-    if (!w.vocal || w.energy < 0.001 || w.end <= w.start) continue;
+    if (!w.vocal || w.energy < MIN_DOG_AUDIO_RMS || w.end <= w.start) continue;
     const previous = events.at(-1);
     if (previous && previous.vocal === w.vocal && w.start <= previous.end + 0.05) {
       previous.end = w.end;

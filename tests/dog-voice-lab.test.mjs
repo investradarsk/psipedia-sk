@@ -387,5 +387,58 @@ test("body scene distinguishes automatic geometry from inferred interaction", as
   const component = readFileSync("components/admin-dog-voice-lab.tsx", "utf8");
   assert.match(component, /run\(false, corrected, true\)/);
   assert.match(component, /if \(!visualOnly\)/);
-  assert.match(component, /sharedFile=\{file\}/);
+  assert.match(component, /sharedFile=\{isAudio \? null : file\}/);
+});
+
+test("audio-only files are accepted without pretending to contain an image", async () => {
+  const { dogVoiceMediaKind } = await import("../lib/dog-voice-lab.ts");
+  assert.equal(dogVoiceMediaKind({ name: "bark.m4a", type: "audio/mp4" }), "audio");
+  assert.equal(dogVoiceMediaKind({ name: "sound.wav", type: "" }), "audio");
+  assert.equal(dogVoiceMediaKind({ name: "dog.mp4", type: "video/mp4" }), "video");
+  assert.equal(dogVoiceMediaKind({ name: "image.jpg", type: "image/jpeg" }), null);
+  const component = readFileSync("components/admin-dog-voice-lab.tsx", "utf8");
+  assert.match(component, /if \(isAudio \|\| !\(el instanceof HTMLVideoElement\)\)/);
+  assert.match(component, /sharedReady=\{done && !isAudio\}/);
+});
+
+test("quiet audio gain preserves silence and requires corroborated dog evidence", async () => {
+  const { prepareDogAudioWindow, chooseDogAudioResult, vocalFromScores } = await import(
+    "../lib/dog-voice-lab.ts"
+  );
+  assert.equal(prepareDogAudioWindow(new Float32Array(400)).boosted, null);
+  const quiet = Float32Array.from({ length: 15600 }, (_, i) => 0.001 * Math.sin(i / 9));
+  const gain = prepareDogAudioWindow(quiet);
+  assert.ok(gain.boosted);
+  assert.ok(Math.max(...gain.boosted) <= 0.88);
+  assert.equal(
+    chooseDogAudioResult(
+      [{ categoryName: "Speech", score: 0.98 }],
+      [{ categoryName: "Growling", score: 0.22 }],
+    ).vocal,
+    null,
+  );
+  assert.equal(
+    vocalFromScores([
+      { categoryName: "Dog", score: 0.64 },
+      { categoryName: "Growling", score: 0.19 },
+    ]).vocal,
+    "growl",
+  );
+  assert.equal(
+    chooseDogAudioResult(
+      [{ categoryName: "Dog", score: 0.11 }],
+      [{ categoryName: "Whimper (dog)", score: 0.54 }],
+    ).vocal,
+    "whimper",
+  );
+});
+
+test("joint interpretation keeps sound, provided context and observed cues distinct", async () => {
+  const { combineDogCommunication } = await import("../lib/dog-voice-body.ts");
+  const calls = [{ start: 0, end: 1, vocal: "growl", score: 0.8 }];
+  assert.match(combineDogCommunication(calls, "play", ["bow", "loose"], true).title, /hra|hru/);
+  assert.match(combineDogCommunication(calls, "play", ["stiff"], true).title, /odstup/);
+  const audio = combineDogCommunication(calls, "unknown", [], false);
+  assert.ok(audio.evidence.includes("Bez vyhodnoteného obrazu."));
+  assert.match(audio.detail, /môže/);
 });

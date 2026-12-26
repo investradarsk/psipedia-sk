@@ -17,6 +17,7 @@ export function DogVoiceBody({
   sharedContext = "",
   sharedContextKey = "unknown",
   sharedReady = false,
+  onSharedSignalsChange,
 }: {
   sharedFile?: File | null;
   sharedOffset?: number;
@@ -24,6 +25,7 @@ export function DogVoiceBody({
   sharedContext?: string;
   sharedContextKey?: Context;
   sharedReady?: boolean;
+  onSharedSignalsChange?: (signals: BodySignal[]) => void;
 } = {}) {
   const image = useRef<HTMLImageElement>(null);
   const video = useRef<HTMLVideoElement>(null);
@@ -97,6 +99,9 @@ export function DogVoiceBody({
   const contextKey =
     isShared && contextDraft === null ? sharedContextKey : contextFromNote(context);
   const scene = summarizeBodyScene(frames, contextKey);
+  useEffect(() => {
+    onSharedSignalsChange?.(isShared && sharedReady ? signals : []);
+  }, [isShared, sharedReady, signals, onSharedSignalsChange]);
   const contextLabel = {
     unknown: "Nejednoznačný",
     play: "Hra",
