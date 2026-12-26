@@ -69,6 +69,32 @@ async function createMediaPipeDetector(): Promise<CanineDetector> {
   };
 }
 
+/** Avoid spending the whole analysis waiting for a broken browser backend. */
+export async function withDogRuntimeDeadline<T>(
+  work: Promise<T>,
+  milliseconds: number,
+  disposeLate?: (value: T) => void,
+): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let expired = false;
+  try {
+    return await Promise.race([
+      work.then((value) => {
+        if (expired) disposeLate?.(value);
+        return value;
+      }),
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => {
+          expired = true;
+          reject(new Error("Dog vision runtime timed out"));
+        }, milliseconds);
+      }),
+    ]);
+  } finally {
+    if (timer !== undefined) clearTimeout(timer);
+  }
+}
+
 let backendReady: Promise<void> | null = null;
 async function createCocoDetector(): Promise<CanineDetector> {
   const tf = await import("@tensorflow/tfjs-core");
@@ -77,9 +103,17 @@ async function createCocoDetector(): Promise<CanineDetector> {
       const wasm = await import("@tensorflow/tfjs-backend-wasm");
       wasm.setWasmPaths(ROOT + "/runtime/tfjs/");
       wasm.setThreadsCount(1);
+      // setThreadsCount(1) alone still selects the threaded WASM binary.
+      // Its blob importScripts workers can fail under production CSP (and stall
+      // initialization forever). Use single-thread SIMD, without weakening CSP.
+      tf.env().set("WASM_HAS_MULTITHREAD_SUPPORT", false);
       try {
-        if (!(await tf.setBackend("wasm"))) throw new Error("WASM backend unavailable");
+        if (!(await withDogRuntimeDeadline(tf.setBackend("wasm"), 15000)))
+          throw new Error("WASM backend unavailable");
       } catch {
+        // TFJS invalidates a pending asynchronous backend when it is removed.
+        // A late WASM completion must not replace the CPU backend.
+        try { tf.removeBackend("wasm"); } catch { /* not registered */ }
         await import("@tensorflow/tfjs-backend-cpu");
         if (!(await tf.setBackend("cpu"))) throw new Error("CPU backend unavailable");
       }
@@ -91,10 +125,10 @@ async function createCocoDetector(): Promise<CanineDetector> {
   }
   await backendReady;
   const { load } = await import("@tensorflow-models/coco-ssd");
-  const model = await load({
+  const model = await withDogRuntimeDeadline(load({
     base: "lite_mobilenet_v2",
     modelUrl: ROOT + "/coco-ssd/model.json",
-  });
+  }), 40000, (late) => late.dispose());
   const canvas = document.createElement("canvas");
   const ctx = canvas.getContext("2d", { willReadFrequently: true });
   if (!ctx) {

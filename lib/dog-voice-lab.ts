@@ -212,6 +212,25 @@ export function bandLimitDogAudio(samples: Float32Array): Float32Array {
   return output;
 }
 
+/** Only recheck a shifted window when the original has borderline dog evidence.
+ * Preserve all accepted events; never invent a specific subtype from the retry.
+ * Mixed-animal recordings remain uncertain. */
+export function hasBorderlineDogEvidence(scores: readonly SoundScore[]) {
+  return scores.some((score) =>
+    score.categoryName.toLowerCase() === "dog" && Number.isFinite(score.score) && score.score >= 0.25,
+  );
+}
+
+export function recoverShiftedGenericDogAudio(
+  detected: ReturnType<typeof chooseDogAudioResult>,
+  original: SoundScore[],
+  shifted: SoundScore[],
+) {
+  if (detected.vocal || !hasBorderlineDogEvidence(original)) return detected;
+  const alternate = vocalFromScores(shifted);
+  return alternate.vocal === "dog" && alternate.score >= 0.35 ? alternate : detected;
+}
+
 export function recoverBandLimitedDogAudio(
   detected: ReturnType<typeof chooseDogAudioResult>,
   filtered: SoundScore[],
@@ -582,7 +601,7 @@ export function interpretVocalEvent(
       dog: {
         caption: "Psí zvuk: konkrétny druh a význam zatiaľ neurčené.",
         meaning:
-          "Model našiel zvuk psa, ale nevie spoľahlivo odlíšiť jeho druh. Bez ďalších údajov by konkrétny preklad bol zavádzajúci.",
+          "Model zachytil možný psí zvuk, ale nevie spoľahlivo odlíšiť jeho druh ani potvrdiť pôvodcu pri zmiešaných zvukoch. Bez ďalších údajov by konkrétny preklad bol zavádzajúci.",
       },
     };
     return {

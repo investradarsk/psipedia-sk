@@ -795,3 +795,31 @@ test("unassigned sounds remain low confidence regardless of extra explanatory no
   assert.match(output.evidence.join(" "), /Pôvod zvuku nie je priradený/);
   assert.match(buildSubtitleFile(events, "alert"), /istota nízka/);
 });
+
+
+test("shifted generic recovery requires borderline original evidence and never invents a subtype", async () => {
+  const { recoverShiftedGenericDogAudio } = await import("../lib/dog-voice-lab.ts");
+  const none = { vocal: null, score: 0 };
+  const borderline = [{ categoryName: "Dog", score: 0.33 }, { categoryName: "Pig", score: 0.41 }];
+  const shifted = [{ categoryName: "Dog", score: 0.41 }, { categoryName: "Growling", score: 0.14 }];
+  assert.deepEqual(recoverShiftedGenericDogAudio(none, borderline, shifted), { vocal: "dog", score: 0.41 });
+  assert.equal(recoverShiftedGenericDogAudio(none, [{categoryName:"Dog",score:0.03}], shifted).vocal, null);
+  assert.equal(recoverShiftedGenericDogAudio(none, borderline, [{categoryName:"Bark",score:0.7}]).vocal, null);
+  const known = { vocal: "whimper", score: 0.8 };
+  assert.deepEqual(recoverShiftedGenericDogAudio(known, borderline, shifted), known);
+});
+
+test("dog runtime startup is bounded; late model gets disposed", async () => {
+  const { withDogRuntimeDeadline } = await import("../lib/dog-voice-detector-client.ts");
+  let settle;
+  let released = 0;
+  const waiting = new Promise((resolve) => { settle = resolve; });
+  await assert.rejects(withDogRuntimeDeadline(waiting, 5, () => { released++; }), /timed out/);
+  settle("model");
+  await new Promise(resolve => setTimeout(resolve, 0));
+  assert.equal(released, 1);
+  assert.equal(await withDogRuntimeDeadline(Promise.resolve("ready"), 100), "ready");
+  const detector = readFileSync("lib/dog-voice-detector-client.ts", "utf8");
+  assert.match(detector, /WASM_HAS_MULTITHREAD_SUPPORT", false/);
+  assert.match(detector, /removeBackend\("wasm"\)/);
+});

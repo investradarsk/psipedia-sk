@@ -297,6 +297,8 @@ export function AdminDogVoiceLab({
           setSounds(audio);
           const firstSound = mergeVocalWindows(audio.windows)[0];
           firstSoundAt = firstSound ? Math.min(firstSound.end - 0.001, firstSound.start + 0.02) : 0;
+          // Show the already-available sound result during visual inference.
+          setTime(firstSoundAt);
         } catch (e) {
           if (controller.signal.aborted) return;
           setAudioError(e instanceof Error ? e.message : "Zvuk nie je dostupný.");
@@ -808,7 +810,7 @@ export function AdminDogVoiceLab({
                 ? activeResult.caption + " " + activeResult.meaning
                 : done && !sounds
                   ? "Zvuk nie je dostupný na vyhodnotenie."
-                  : done
+                  : sounds || done
                     ? "V tejto chvíli nebol spoľahlivo rozpoznaný psí zvuk."
                     : "Výsledok sa zobrazí po analýze."}
             </p>
