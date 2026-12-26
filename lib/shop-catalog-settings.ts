@@ -1,3 +1,4 @@
+import { euroPrice } from "./shop-customer-offer.ts";
 import { seriesName } from "./shop-motif-series.ts";
 import { checkedBreedIds, resolveShopBreeds } from "./shop-breeds.ts";
 import type { CanonicalBreedOption } from "./breed-options.ts";
@@ -112,7 +113,7 @@ export function shopProductEdit(
       title: product.title,
       description: product.description,
       categoryId: defaultCategory(product, settings.categories),
-      priceCents: product.priceCents,
+      priceCents: euroPrice(product),
       variantIds: null,
       sizeGuide: "",
       hidden: false,
@@ -163,7 +164,7 @@ export function applyShopCatalog(
         title: edit.title,
         description: edit.description,
         category,
-        priceCents: edit.priceCents,
+        priceCents: savedEdit ? edit.priceCents : product.priceCents,
         priceCurrency: savedEdit && edit.priceCents !== null ? "EUR" : product.priceCurrency,
         variants,
         image,

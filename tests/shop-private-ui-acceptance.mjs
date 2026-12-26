@@ -169,6 +169,40 @@ try {
       await page.close();
     }
   }
+  for (const width of [320, 390, 1440]) {
+    const page = await browser.newPage({ viewport: { width, height: 900 } });
+    try {
+      await page.goto("http://127.0.0.1:5197/admin/eshop/produkty?offers");
+      const search = page.getByRole("searchbox");
+      await search.waitFor();
+      await page.screenshot({
+        path: resolve(evidence, "catalog-grid-" + width + ".png"),
+        fullPage: true,
+      });
+      await search.fill("labrador");
+      await page.getByLabel("Zoradiť", { exact: true }).selectOption("title");
+      await page.getByText("Bez ceny", { exact: true }).waitFor();
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+      await page.screenshot({ path: resolve(evidence, "catalog-offer-" + width + ".png") });
+      await page.getByRole("link", { name: /^Detail produktu Labrador/ }).click();
+      await page.getByLabel("Meno psa", { exact: true }).fill("Neo");
+      assert.equal(
+        await page.getByRole("button", { name: "Do testovacieho košíka" }).isEnabled(),
+        false,
+      );
+      assert.doesNotMatch(await page.locator("body").innerText(), /USD|24,90|Kľúčové slová/);
+      await page.getByRole("button", { name: "Späť k produktom" }).click();
+      assert.equal(await search.inputValue(), "labrador");
+      assert.equal(await page.getByLabel("Zoradiť", { exact: true }).inputValue(), "title");
+      assert.equal(
+        await page.getByRole("link", { name: /^Zobraziť produkt Testovací hrnček/ }).count(),
+        0,
+      );
+      console.log("PASS catalog currency and return", width);
+    } finally {
+      await page.close();
+    }
+  }
   // Shared preview: exact customer component, only a fixture public API, never Admin/session data.
   for (const width of [320, 390, 1440]) {
     const page = await browser.newPage({ viewport: { width, height: 900 } });
@@ -1363,7 +1397,7 @@ try {
         await card.locator("img").evaluate((image) => image.decode());
         assert.ok(await card.locator("img").evaluate((image) => image.naturalWidth > 0));
         assert.equal(
-          await page.getByRole("link", { name: "Prispôsobiť " + label }).getAttribute("href"),
+          await page.getByRole("link", { name: "Detail produktu " + label }).getAttribute("href"),
           expected,
         );
       }

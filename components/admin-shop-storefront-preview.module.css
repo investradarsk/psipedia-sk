@@ -932,6 +932,7 @@
   gap: 6px;
 }
 .store .cardBottom strong {
+  white-space: normal;
   font: 650 18px / 1.15 var(--ps-font-body, Inter, sans-serif);
   min-width: 0;
   overflow-wrap: anywhere;
@@ -1076,7 +1077,7 @@
 }
 .store .cardBody .cardBottom {
   margin-top: auto;
-  padding-top: 12px;
+  padding-top: 6px;
 }
 @media (max-width: 680px) {
   .store .heroCopy {
