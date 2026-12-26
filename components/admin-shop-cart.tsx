@@ -1,4 +1,5 @@
 "use client";
+import { customerVariant } from "@/lib/shop-customer-labels";
 
 import { useEffect, useState } from "react";
 import type { ShopPreviewProduct } from "@/lib/shop-supplier-preview";
@@ -166,7 +167,7 @@ export function AdminShopCart({
       : editCartLine(line, editing.draft);
     if (!edited) {
       setError(
-        "Skontroluj variant, meno psa, počet kusov a aktuálnu cenu. Produkt môže byť už nedostupný.",
+        "Skontrolujte variant, meno psa, počet kusov a aktuálnu cenu. Produkt môže byť už nedostupný.",
       );
       return;
     }
@@ -204,7 +205,7 @@ export function AdminShopCart({
   async function complete() {
     if (stage !== "review" || !ready || !checkoutDetails || !shippingReady || !demoCapacity) return;
     if (appliedCouponCode && !couponEvaluation?.ok) {
-      setError("Testovací kupón už pre tento košík neplatí. Vráť sa do košíka a odstráň ho.");
+      setError("Testovací kupón už pre tento košík neplatí. Vráťte sa do košíka a odstráňte ho.");
       return;
     }
     const order = createDemoOrder({
@@ -219,7 +220,9 @@ export function AdminShopCart({
         : null,
     });
     if (!order || !(await onRecordDemo(order))) {
-      setError("Testovaciu objednávku sa nepodarilo zaznamenať. Skontroluj košík a limit testov.");
+      setError(
+        "Testovaciu objednávku sa nepodarilo zaznamenať. Skontrolujte košík a limit testov.",
+      );
       return;
     }
     setOrderId(order.id);
@@ -273,21 +276,22 @@ export function AdminShopCart({
                       <div className={styles.description}>
                         <h4>{line.title}</h4>
                         <p>
-                          {line.supplier} · {line.variant} · {formatPreviewPrice(line.cents)} / ks
+                          {line.supplier} · {customerVariant(line.variant)} ·{" "}
+                          {formatPreviewPrice(line.cents)} / ks
                         </p>
                         <p>
                           <strong>Meno psa:</strong> {line.dog}
                           {line.owner && (
                             <>
                               {" "}
-                              · <strong>Tvoje meno:</strong> {line.owner}
+                              · <strong>Meno majiteľa:</strong> {line.owner}
                             </>
                           )}
                         </p>
                         {!current(line) && (
                           <p className={styles.warning} role="status">
-                            Cena alebo variant sa zmenili, prípadne produkt nie je dostupný. Uprav
-                            položku alebo ju odstráň.
+                            Cena alebo variant sa zmenili, prípadne produkt nie je dostupný. Upravte
+                            položku alebo ju odstráňte.
                           </p>
                         )}
                       </div>
@@ -363,7 +367,7 @@ export function AdminShopCart({
                         }}
                       >
                         <label>
-                          Tvoje meno (voliteľné)
+                          Meno majiteľa (nepovinné)
                           <input
                             maxLength={SHOP_CART_MAX_NAME}
                             value={editForLine.draft.owner}
@@ -388,11 +392,11 @@ export function AdminShopCart({
                             onChange={(e) => updateDraft({ variant: e.target.value })}
                           >
                             {!options.some((v) => v.key === selectedKey) && (
-                              <option value="">Vyber dostupný variant</option>
+                              <option value="">Vyberte dostupný variant</option>
                             )}
                             {options.map((variant) => (
                               <option key={variant.key} value={variant.key}>
-                                {variant.label}
+                                {customerVariant(variant.label)}
                               </option>
                             ))}
                           </select>
@@ -506,7 +510,7 @@ export function AdminShopCart({
         <>
           {!ready && (
             <p role="alert" className={styles.warning}>
-              Niektoré položky už nie sú aktuálne. Vráť sa do košíka a skontroluj ich.
+              Niektoré položky už nie sú aktuálne. Vráťte sa do košíka a skontrolujte ich.
             </p>
           )}
           <AdminShopCheckoutForm
@@ -534,8 +538,8 @@ export function AdminShopCart({
             </h3>
             <p>
               {stage === "complete"
-                ? "Test úspešne dokončený. Nič nebolo zaplatené ani odoslané. Záznam nájdeš v testovacích objednávkach."
-                : "Skontroluj si zvolené produkty, počty kusov, varianty a mená pred simuláciou."}
+                ? "Test úspešne dokončený. Nič nebolo zaplatené ani odoslané. Záznam nájdete v testovacích objednávkach."
+                : "Skontrolujte produkty, počet kusov, varianty a mená pred dokončením skúšobnej objednávky."}
             </p>
             {stage === "complete" && orderId && <p role="status">Číslo testu: {orderId}</p>}
             {stage === "review" && checkoutDetails && (
@@ -552,8 +556,8 @@ export function AdminShopCart({
                       {line.quantity}× {line.title}
                     </strong>
                     <p>
-                      {line.variant} · Meno psa: {line.dog}
-                      {line.owner && " · Tvoje meno: " + line.owner}
+                      {customerVariant(line.variant)} · Meno psa: {line.dog}
+                      {line.owner && " · Meno majiteľa: " + line.owner}
                     </p>
                   </div>
                   <strong>{formatPreviewPrice(cartLineSubtotal(line))}</strong>
@@ -584,17 +588,17 @@ export function AdminShopCart({
             </div>
             {stage === "review" && !shippingReady && (
               <p role="alert" className={styles.warning}>
-                Spôsob doručenia už nie je platný. Uprav dodacie údaje a vyber aktuálny spôsob.
+                Spôsob doručenia už nie je platný. Upravte dodacie údaje a vyberte aktuálny spôsob.
               </p>
             )}
             {!ready && (
               <p role="alert" className={styles.warning}>
-                Niektoré položky už nie sú aktuálne. Vráť sa do košíka a skontroluj ich.
+                Niektoré položky už nie sú aktuálne. Vráťte sa do košíka a skontrolujte ich.
               </p>
             )}
             {stage === "review" && !demoCapacity && (
               <p role="alert" className={styles.warning}>
-                Testovacie úložisko nie je pripravené alebo je plný limit. Skontroluj správu
+                Testovacie úložisko nie je pripravené alebo je plný limit. Skontrolujte správu
                 e-shopu.
               </p>
             )}

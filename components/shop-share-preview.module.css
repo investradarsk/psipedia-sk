@@ -275,3 +275,86 @@
   display: block;
   margin-top: 8px;
 }
+
+.productCard .card {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.card small {
+  color: var(--muted);
+}
+.card strong {
+  margin-top: auto;
+  color: var(--forest);
+  font-variant-numeric: tabular-nums;
+}
+.productCard .card button {
+  margin-top: 0;
+  min-height: 44px;
+  padding: 8px;
+  white-space: normal;
+}
+.productCard .favorite {
+  width: 44px;
+  height: 44px;
+}
+.detail > div,
+.demoPane > * {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.detail h1,
+.demoPane h1 {
+  font: 500 clamp(28px, 3vw, 40px) / 1.12 var(--ps-font-heading);
+  color: var(--forest);
+}
+.demoPane h2 {
+  font: 600 22px/1.2 var(--ps-font-heading);
+  color: var(--forest);
+}
+.demoPane {
+  padding-bottom: 32px;
+}
+.demoPane .summary,
+.demoPane .address {
+  background: var(--sage-light);
+  gap: 6px;
+}
+.demoPane .check {
+  align-items: center;
+  min-height: 44px;
+}
+.demoPane .check input {
+  accent-color: var(--forest);
+}
+.demoPane :is(input:not([type="checkbox"]), select),
+.detail :is(input:not([type="range"]), select) {
+  font-size: 16px;
+  min-height: 44px;
+}
+.demoPane .actions > button {
+  min-height: 44px;
+  white-space: normal;
+}
+@media (min-width: 900px) {
+  .detail > div:first-child {
+    position: sticky;
+    top: 24px;
+    align-self: start;
+  }
+}
+@media (max-width: 700px) {
+  .detail {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .demoPane {
+    gap: 12px;
+  }
+  .demoPane .actions {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .productCard .card button {
+    font-size: 13px;
+  }
+}

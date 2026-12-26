@@ -1,4 +1,5 @@
 "use client";
+import { customerVariant } from "@/lib/shop-customer-labels";
 import { useForm } from "react-hook-form";
 import { useState } from "react";
 import {
@@ -64,7 +65,7 @@ export function AdminShopDemoAccount({
     }
     if (!(await onCreate(result.data))) {
       setError(
-        "Toto testovacie konto už existuje alebo je dosiahnutý limit. Vyber existujúce konto.",
+        "Toto testovacie konto už existuje alebo je dosiahnutý limit. Vyberte existujúce konto.",
       );
       return;
     }
@@ -158,7 +159,7 @@ export function AdminShopDemoAccount({
           ) : (
             <div className={styles.form}>
               <h3>Prihlásenie do skúšobného konta</h3>
-              <p>Vyber konto vytvorené v tomto náhľade. Nejde o skutočné overenie totožnosti.</p>
+              <p>Vyberte konto vytvorené v tomto náhľade. Nejde o skutočné overenie totožnosti.</p>
               {!customers.length ? (
                 <p>Zatiaľ nie je vytvorené žiadne testovacie konto.</p>
               ) : (
@@ -236,7 +237,7 @@ export function AdminShopDemoAccount({
           <section className={styles.section} aria-label="História objednávok">
             <h3>História objednávok ({own.length})</h3>
             {!own.length ? (
-              <p className={styles.empty}>Zatiaľ nemáš žiadnu testovaciu objednávku.</p>
+              <p className={styles.empty}>Zatiaľ nemáte žiadnu testovaciu objednávku.</p>
             ) : (
               <ul className={styles.history}>
                 {own.map((order) => (
@@ -255,7 +256,8 @@ export function AdminShopDemoAccount({
                             {line.quantity}× {line.title}
                           </strong>
                           <span>
-                            {line.variant} · {[line.owner, line.dog].filter(Boolean).join(" & ")}
+                            {customerVariant(line.variant)} ·{" "}
+                            {[line.owner, line.dog].filter(Boolean).join(" & ")}
                           </span>
                         </li>
                       ))}

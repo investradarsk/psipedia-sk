@@ -1,4 +1,6 @@
 "use client";
+import { ShopGiftHero } from "./shop-gift-hero";
+import { customerVariant, catalogMatcher } from "@/lib/shop-customer-labels";
 import {
   useEffect,
   useContext,
@@ -96,38 +98,48 @@ function RouteAction({
   );
 }
 
-function Photo({
-  p,
-  url,
-  alt,
-}: {
-  p: ShopPreviewProduct;
-  url?: string | null;
-  alt?: string;
-}) {
+function Photo({ p, url, alt }: { p: ShopPreviewProduct; url?: string | null; alt?: string }) {
   const lazy = useContext(PrivateShopMockups);
   const remote = lazy?.entries[p.id];
-  const effective = applyLazyPrintifyMockups(p,remote);
+  const effective = applyLazyPrintifyMockups(p, remote);
   // Only cards may substitute another genuine supplier view. A selected
   // variant photograph must not silently turn into another variant.
-  const candidates = url !== undefined && url !== null
-    ? [url]
-    : [...new Set([effective.image, ...galleryPhotos(effective).map(photo => photo.url)].filter((value): value is string => !!value))];
+  const candidates =
+    url !== undefined && url !== null
+      ? [url]
+      : [
+          ...new Set(
+            [effective.image, ...galleryPhotos(effective).map((photo) => photo.url)].filter(
+              (value): value is string => !!value,
+            ),
+          ),
+        ];
   const [failedUrls, setFailedUrls] = useState<string[]>([]);
-  const active = candidates.find(candidate => !failedUrls.includes(candidate));
+  const active = candidates.find((candidate) => !failedUrls.includes(candidate));
   const placeholder = useRef<HTMLDivElement>(null);
   const request = lazy?.request;
-  const needsPhoto = !active && (url===undefined || url===null) && lazy?.enabled &&
-    p.supplier==="Printify" && isPrivatePrintifyId(p.id) && !remote;
-  useEffect(()=>{
-    if(!needsPhoto || !request || !placeholder.current)return;
-    const element=placeholder.current;
-    const observer=new IntersectionObserver(entries=>{
-      if(entries.some(entry=>entry.isIntersecting)){request(p.id);observer.disconnect();}
-    },{rootMargin:"160px"});
+  const needsPhoto =
+    !active &&
+    (url === undefined || url === null) &&
+    lazy?.enabled &&
+    p.supplier === "Printify" &&
+    isPrivatePrintifyId(p.id) &&
+    !remote;
+  useEffect(() => {
+    if (!needsPhoto || !request || !placeholder.current) return;
+    const element = placeholder.current;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          request(p.id);
+          observer.disconnect();
+        }
+      },
+      { rootMargin: "160px" },
+    );
     observer.observe(element);
-    return ()=>observer.disconnect();
-  },[needsPhoto,p.id,request]);
+    return () => observer.disconnect();
+  }, [needsPhoto, p.id, request]);
   const waiting = needsPhoto || remote?.status === "loading";
   return active ? (
     // eslint-disable-next-line @next/next/no-img-element -- Verified real supplier mockup, not a local illustration
@@ -135,7 +147,7 @@ function Photo({
       className={real.photo}
       src={active}
       alt={alt ?? p.title + " – produktový náhľad od " + p.supplier}
-      onError={() => setFailedUrls(previous => [...previous, active])}
+      onError={() => setFailedUrls((previous) => [...previous, active])}
       referrerPolicy="no-referrer"
       loading="lazy"
     />
@@ -144,10 +156,16 @@ function Photo({
       ref={placeholder}
       className={real.noPhoto}
       role="img"
-      aria-label={waiting ? "Načítava sa náhľad od dodávateľa" : "Náhľad od dodávateľa zatiaľ nie je dostupný"}
-      aria-busy={waiting?true:undefined}
+      aria-label={
+        waiting ? "Načítava sa náhľad od dodávateľa" : "Náhľad od dodávateľa zatiaľ nie je dostupný"
+      }
+      aria-busy={waiting ? true : undefined}
     >
-      {waiting ? "Načítava sa fotografia…" : remote?.status==="unavailable" ? "Náhľad je dočasne nedostupný" : "Fotografia zatiaľ nie je dostupná"}
+      {waiting
+        ? "Načítava sa fotografia…"
+        : remote?.status === "unavailable"
+          ? "Náhľad je dočasne nedostupný"
+          : "Fotografia zatiaľ nie je dostupná"}
     </div>
   );
 }
@@ -252,9 +270,7 @@ export function AdminRealShopPreview({
       old.includes(key) ? old.filter((saved) => saved !== key) : [...old, key].slice(-100),
     );
   }
-  const normalizedSearch = (value: string) =>
-    value.normalize("NFD").replace(/\p{M}/gu, "").toLocaleLowerCase("sk");
-  const search = normalizedSearch(query.trim());
+  const matches = catalogMatcher(query);
   const [owner, setOwner] = useState("");
   const [dog, setDog] = useState("");
   const [cart, setCart] = useState<ShopCartLine[]>([]);
@@ -294,8 +310,7 @@ export function AdminRealShopPreview({
     (p) =>
       (activeCategory === "Všetky" || p.category === activeCategory) &&
       (!favoritesOnly || favorites.includes(proofKey(p.supplier, p.id))) &&
-      (!search ||
-        [p.title, p.description, p.category].some((t) => normalizedSearch(t).includes(search))),
+      matches(p),
   );
   if (sort === "price-asc")
     visible.sort((a, b) => (a.priceCents ?? Infinity) - (b.priceCents ?? Infinity));
@@ -304,11 +319,19 @@ export function AdminRealShopPreview({
   const categoryDescription = categoryList.find((c) => c.name === activeCategory)?.description;
   const selectedVariant = selected ? getShopVariant(selected, variant) : undefined;
   const colorSize = selected ? shopColorSize(selected, variant) : null;
-  const selectedWithPhotos=selected?applyLazyPrintifyMockups(selected,lazyMockups.entries[selected.id]):null;
+  const selectedWithPhotos = selected
+    ? applyLazyPrintifyMockups(selected, lazyMockups.entries[selected.id])
+    : null;
   const gallery = selectedWithPhotos ? galleryPhotos(selectedWithPhotos) : [];
-  const selectedInitialPhoto=selectedWithPhotos?initialPhotoForVariant(selectedWithPhotos,variant):"";
-  const activePhoto = gallery.find((p) => p.url === photoUrl) ?? gallery.find(p=>p.url===selectedInitialPhoto) ?? gallery[0];
-  const photoMatches = selectedWithPhotos && isVariantPhoto(selectedWithPhotos, variant, activePhoto);
+  const selectedInitialPhoto = selectedWithPhotos
+    ? initialPhotoForVariant(selectedWithPhotos, variant)
+    : "";
+  const activePhoto =
+    gallery.find((p) => p.url === photoUrl) ??
+    gallery.find((p) => p.url === selectedInitialPhoto) ??
+    gallery[0];
+  const photoMatches =
+    selectedWithPhotos && isVariantPhoto(selectedWithPhotos, variant, activePhoto);
   const canAdd = !!(
     selected?.priceCents &&
     !selected.photoPersonalization &&
@@ -524,7 +547,7 @@ export function AdminRealShopPreview({
   function changeVariant(value: string) {
     if (!selected) return;
     setVariant(value);
-    setPhotoUrl(initialPhotoForVariant(selectedWithPhotos??selected, value));
+    setPhotoUrl(initialPhotoForVariant(selectedWithPhotos ?? selected, value));
   }
   function add() {
     if (!selected || !canAdd) return;
@@ -619,577 +642,601 @@ export function AdminRealShopPreview({
   );
   return (
     <PrivateShopMockups.Provider value={lazyMockups}>
-    <div className={real.workspace}>
-      <div className={real.workspaceBar}>
-        <div className={real.workspaceTitle}>
-          <strong>Psipedia · E-shop</strong>
-          <span>Neverejná príprava obchodu</span>
-        </div>
-        <nav className={real.workspaceTabs} aria-label="Pracovný režim e-shopu">
-          <button
-            type="button"
-            aria-pressed={workspace === "shop"}
-            onClick={() => (routeBase ? navigate({ kind: "home" }) : setWorkspace("shop"))}
-          >
-            Náhľad obchodu
-          </button>
-          <button
-            type="button"
-            aria-pressed={workspace === "management"}
-            onClick={() =>
-              routeBase ? navigate({ kind: "management" }) : setWorkspace("management")
-            }
-          >
-            Správa e-shopu
-            {demoOrders.length > 0 && <span className={real.orderCount}>{demoOrders.length}</span>}
-          </button>
-        </nav>
-        <Link href="/admin" className={real.adminBack}>
-          Späť do Adminu →
-        </Link>
-      </div>
-      <section
-        className={real.management}
-        aria-label="Správa e-shopu"
-        hidden={workspace !== "management"}
-      >
-        <div className={real.managementHeading}>
-          <h1>Správa e-shopu</h1>
-          <p>Katalóg, dodávatelia, ceny, doprava a testovacie objednávky na jednom mieste.</p>
-        </div>
-        <dl className={real.managementMetrics} aria-label="Prehľad súkromného e-shopu">
-          <div>
-            <dt>Produkty v náhľade</dt>
-            <dd>{products.length}</dd>
+      <div className={real.workspace}>
+        <div className={real.workspaceBar}>
+          <div className={real.workspaceTitle}>
+            <strong>Psipedia · E-shop</strong>
+            <span>Neverejná príprava obchodu</span>
           </div>
-          <div>
-            <dt>Kategórie</dt>
-            <dd>{categoryList.length}</dd>
-          </div>
-          <div>
-            <dt>Produkty bez ceny</dt>
-            <dd>{products.filter((product) => product.priceCents == null).length}</dd>
-          </div>
-          <div>
-            <dt>Testovacie objednávky</dt>
-            <dd>{!persistTestRecords || testRecords.ready ? demoOrders.length : "—"}</dd>
-          </div>
-        </dl>
-        {adminNavigation && (
-          <div
-            className={real.managementNavigation}
-            onClick={(event) => {
-              const anchor = (event.target as Element).closest("a[href^='#eshop-']");
-              const id = anchor?.getAttribute("href")?.slice(1);
-              if (!id) return;
-              const target = document.getElementById(id);
-              if (target instanceof HTMLDetailsElement) target.open = true;
-              else if (target) {
-                const details = target.querySelector("details");
-                if (details) details.open = true;
-              }
-            }}
-          >
-            {adminNavigation}
-          </div>
-        )}
-        {persistTestRecords && (
-          <p className={real.managementStatus} role="status">
-            {testRecords.error ||
-              (!testRecords.ready
-                ? "Načítavam testovacie úložisko…"
-                : testRecords.busy
-                  ? "Ukladám test…"
-                  : "Testovacie záznamy sa ukladajú súkromne pre toto konto správcu.")}
-          </p>
-        )}
-        {persistTestRecords &&
-          testRecords.ready &&
-          (customers.length > 0 || demoOrders.length > 0) && (
-            <div className={real.managementClear}>
-              {confirmClear ? (
-                <>
-                  <p>Odstrániť všetky skúšobné kontá a objednávky tohto správcu?</p>
-                  <button
-                    type="button"
-                    disabled={testRecords.busy}
-                    onClick={async () => {
-                      if (await testRecords.mutate({ type: "clear" })) {
-                        setActiveCustomerId(null);
-                        setConfirmClear(false);
-                      }
-                    }}
-                  >
-                    Potvrdiť vymazanie všetkých testov
-                  </button>{" "}
-                  <button type="button" onClick={() => setConfirmClear(false)}>
-                    Zrušiť
-                  </button>
-                </>
-              ) : (
-                <button type="button" onClick={() => setConfirmClear(true)}>
-                  Vymazať všetky testovacie údaje
-                </button>
-              )}
-            </div>
-          )}
-        <AdminShopDemoOrders
-          orders={demoOrders}
-          persistent={persistTestRecords}
-          disabled={!testRecords.ready || testRecords.busy}
-          onStatus={(id, state) => void testRecords.mutate({ type: "status", id, state })}
-          onRemove={(id) => void testRecords.mutate({ type: "remove", id })}
-        />
-        <AdminShopProofEditor
-          products={products}
-          templates={proofTemplates}
-          onChange={(key, value) =>
-            setProofTemplates((old) => {
-              const next = { ...old };
-              if (value) next[key] = value;
-              else delete next[key];
-              return next;
-            })
-          }
-        />
-        {adminTools}
-      </section>
-      <div
-        className={styles.store}
-        data-routed-shop={routeBase ? "true" : undefined}
-        hidden={workspace !== "shop"}
-      >
-        <header className={real.shopHeader}>
-          <div className={real.shopHeadInner}>
-            <button type="button" className={real.shopMenuTrigger} aria-label={menuOpen ? "Zavrieť menu" : "Otvoriť menu"} aria-controls="shop-category-menu" aria-expanded={menuOpen} onClick={() => setMenuOpen(value => !value)}>
-              {menuOpen ? <X size={25} aria-hidden="true" /> : <Menu size={25} aria-hidden="true" />}
+          <nav className={real.workspaceTabs} aria-label="Pracovný režim e-shopu">
+            <button
+              type="button"
+              aria-pressed={workspace === "shop"}
+              onClick={() => (routeBase ? navigate({ kind: "home" }) : setWorkspace("shop"))}
+            >
+              Náhľad obchodu
             </button>
-            <a
-              href={hrefFor({ kind: "home" }) || "#obsah"}
-              className={styles.brand}
-              onClick={(e) => {
-                if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-                e.preventDefault();
-                showCatalog("obsah", "Všetky");
+            <button
+              type="button"
+              aria-pressed={workspace === "management"}
+              onClick={() =>
+                routeBase ? navigate({ kind: "management" }) : setWorkspace("management")
+              }
+            >
+              Správa e-shopu
+              {demoOrders.length > 0 && (
+                <span className={real.orderCount}>{demoOrders.length}</span>
+              )}
+            </button>
+          </nav>
+          <Link href="/admin" className={real.adminBack}>
+            Späť do Adminu →
+          </Link>
+        </div>
+        <section
+          className={real.management}
+          aria-label="Správa e-shopu"
+          hidden={workspace !== "management"}
+        >
+          <div className={real.managementHeading}>
+            <h1>Správa e-shopu</h1>
+            <p>Katalóg, dodávatelia, ceny, doprava a testovacie objednávky na jednom mieste.</p>
+          </div>
+          <dl className={real.managementMetrics} aria-label="Prehľad súkromného e-shopu">
+            <div>
+              <dt>Produkty v náhľade</dt>
+              <dd>{products.length}</dd>
+            </div>
+            <div>
+              <dt>Kategórie</dt>
+              <dd>{categoryList.length}</dd>
+            </div>
+            <div>
+              <dt>Produkty bez ceny</dt>
+              <dd>{products.filter((product) => product.priceCents == null).length}</dd>
+            </div>
+            <div>
+              <dt>Testovacie objednávky</dt>
+              <dd>{!persistTestRecords || testRecords.ready ? demoOrders.length : "—"}</dd>
+            </div>
+          </dl>
+          {adminNavigation && (
+            <div
+              className={real.managementNavigation}
+              onClick={(event) => {
+                const anchor = (event.target as Element).closest("a[href^='#eshop-']");
+                const id = anchor?.getAttribute("href")?.slice(1);
+                if (!id) return;
+                const target = document.getElementById(id);
+                if (target instanceof HTMLDetailsElement) target.open = true;
+                else if (target) {
+                  const details = target.querySelector("details");
+                  if (details) details.open = true;
+                }
               }}
             >
-              <span className={styles.brandMark}>
-                <PawMark size={29} />
-              </span>
-              <span className={styles.wordmark}>
-                psi<span>pedia</span>
-                <small>.sk</small>
-              </span>
-              <span className={styles.shopLabel}>OBCHOD</span>
-            </a>
-            <div className={real.shopActions}>
-              <RouteAction
-                href={hrefFor({ kind: "account" })}
-                className={real.accountButton}
-                onClick={openAccount}
-              >
-                <UserRound size={20} aria-hidden="true" /> <span>Môj účet</span>
-                {activeCustomer && (
-                  <span className={real.accountActive} aria-label="Testovacie konto aktívne">
-                    ●
-                  </span>
+              {adminNavigation}
+            </div>
+          )}
+          {persistTestRecords && (
+            <p className={real.managementStatus} role="status">
+              {testRecords.error ||
+                (!testRecords.ready
+                  ? "Načítavam testovacie úložisko…"
+                  : testRecords.busy
+                    ? "Ukladám test…"
+                    : "Testovacie záznamy sa ukladajú súkromne pre toto konto správcu.")}
+            </p>
+          )}
+          {persistTestRecords &&
+            testRecords.ready &&
+            (customers.length > 0 || demoOrders.length > 0) && (
+              <div className={real.managementClear}>
+                {confirmClear ? (
+                  <>
+                    <p>Odstrániť všetky skúšobné kontá a objednávky tohto správcu?</p>
+                    <button
+                      type="button"
+                      disabled={testRecords.busy}
+                      onClick={async () => {
+                        if (await testRecords.mutate({ type: "clear" })) {
+                          setActiveCustomerId(null);
+                          setConfirmClear(false);
+                        }
+                      }}
+                    >
+                      Potvrdiť vymazanie všetkých testov
+                    </button>{" "}
+                    <button type="button" onClick={() => setConfirmClear(false)}>
+                      Zrušiť
+                    </button>
+                  </>
+                ) : (
+                  <button type="button" onClick={() => setConfirmClear(true)}>
+                    Vymazať všetky testovacie údaje
+                  </button>
                 )}
-              </RouteAction>
-              <RouteAction
-                href={hrefFor({ kind: "cart" })}
-                className={real.shopCartLink}
-                aria-label={`Košík ${cartCount(cart)}`}
-                onClick={() => {
-                  if (routeBase) navigate({ kind: "cart" });
-                  else clearProductLocation();
-                  setSelected(null);
-                  setAccountOpen(false);
-                  setCartOpen(true);
+              </div>
+            )}
+          <AdminShopDemoOrders
+            orders={demoOrders}
+            persistent={persistTestRecords}
+            disabled={!testRecords.ready || testRecords.busy}
+            onStatus={(id, state) => void testRecords.mutate({ type: "status", id, state })}
+            onRemove={(id) => void testRecords.mutate({ type: "remove", id })}
+          />
+          <AdminShopProofEditor
+            products={products}
+            templates={proofTemplates}
+            onChange={(key, value) =>
+              setProofTemplates((old) => {
+                const next = { ...old };
+                if (value) next[key] = value;
+                else delete next[key];
+                return next;
+              })
+            }
+          />
+          {adminTools}
+        </section>
+        <div
+          className={styles.store}
+          data-routed-shop={routeBase ? "true" : undefined}
+          hidden={workspace !== "shop"}
+        >
+          <header className={real.shopHeader}>
+            <div className={real.shopHeadInner}>
+              <button
+                type="button"
+                className={real.shopMenuTrigger}
+                aria-label={menuOpen ? "Zavrieť menu" : "Otvoriť menu"}
+                aria-controls="shop-category-menu"
+                aria-expanded={menuOpen}
+                onClick={() => setMenuOpen((value) => !value)}
+              >
+                {menuOpen ? (
+                  <X size={25} aria-hidden="true" />
+                ) : (
+                  <Menu size={25} aria-hidden="true" />
+                )}
+              </button>
+              <a
+                href={hrefFor({ kind: "home" }) || "#obsah"}
+                className={styles.brand}
+                onClick={(e) => {
+                  if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+                  e.preventDefault();
+                  showCatalog("obsah", "Všetky");
                 }}
               >
-                <ShoppingCart size={23} aria-hidden="true" /><span>Košík</span> <b>{cartCount(cart)}</b>
-              </RouteAction>
-            </div>
-          </div>
-          <nav className={real.shopNavigation} id="shop-category-menu" data-open={menuOpen} aria-label="Hlavná navigácia obchodu"
-            onKeyDown={(event) => {
-              if (event.key === "Escape") {
-                setMenuOpen(false);
-                event.currentTarget.parentElement?.querySelector<HTMLButtonElement>('button[aria-controls="shop-category-menu"]')?.focus();
-              }
-            }}>
-            <div className={real.shopNavigationInner}>
-              <RouteAction
-                href={hrefFor({ kind: "home" })}
-                aria-current={
-                  (
-                    routeBase
-                      ? route.kind === "home"
-                      : !selected && activeCategory === "Všetky" && !favoritesOnly
-                  )
-                    ? "page"
-                    : undefined
-                }
-                onClick={() => showCatalog("obsah", "Všetky")}
-              >
-                Úvod
-              </RouteAction>
-              <RouteAction href={hrefFor({ kind: "catalog" })} aria-current={routeBase && route.kind === "catalog" ? "page" : undefined} onClick={() => showCatalog("produkty", "Všetky")}>
-                Všetky darčeky
-              </RouteAction>
-              {categories.slice(1).map((name) => (
+                <span className={styles.brandMark}>
+                  <PawMark size={29} />
+                </span>
+                <span className={styles.wordmark}>
+                  psi<span>pedia</span>
+                  <small>.sk</small>
+                </span>
+                <span className={styles.shopLabel}>OBCHOD</span>
+              </a>
+              <div className={real.shopActions}>
                 <RouteAction
-                  href={hrefFor(categoryRoute(name))}
-                  key={name}
-                  aria-label={"Nakupovať " + name}
+                  href={hrefFor({ kind: "account" })}
+                  className={real.accountButton}
+                  onClick={openAccount}
+                >
+                  <UserRound size={20} aria-hidden="true" /> <span>Môj účet</span>
+                  {activeCustomer && (
+                    <span className={real.accountActive} aria-label="Testovacie konto aktívne">
+                      ●
+                    </span>
+                  )}
+                </RouteAction>
+                <RouteAction
+                  href={hrefFor({ kind: "cart" })}
+                  className={real.shopCartLink}
+                  aria-label={`Košík ${cartCount(cart)}`}
+                  onClick={() => {
+                    if (routeBase) navigate({ kind: "cart" });
+                    else clearProductLocation();
+                    setSelected(null);
+                    setAccountOpen(false);
+                    setCartOpen(true);
+                  }}
+                >
+                  <ShoppingCart size={23} aria-hidden="true" />
+                  <span>Košík</span> <b>{cartCount(cart)}</b>
+                </RouteAction>
+              </div>
+            </div>
+            <nav
+              className={real.shopNavigation}
+              id="shop-category-menu"
+              data-open={menuOpen}
+              aria-label="Hlavná navigácia obchodu"
+              onKeyDown={(event) => {
+                if (event.key === "Escape") {
+                  setMenuOpen(false);
+                  event.currentTarget.parentElement
+                    ?.querySelector<HTMLButtonElement>('button[aria-controls="shop-category-menu"]')
+                    ?.focus();
+                }
+              }}
+            >
+              <div className={real.shopNavigationInner}>
+                <RouteAction
+                  href={hrefFor({ kind: "home" })}
                   aria-current={
-                    (selected?.category ?? activeCategory) === name && !favoritesOnly
+                    (
+                      routeBase
+                        ? route.kind === "home"
+                        : !selected && activeCategory === "Všetky" && !favoritesOnly
+                    )
                       ? "page"
                       : undefined
                   }
-                  onClick={() => showCatalog("produkty", name)}
+                  onClick={() => showCatalog("obsah", "Všetky")}
                 >
-                  {name}
+                  Úvod
                 </RouteAction>
-              ))}
-              <RouteAction
-                href={hrefFor({ kind: "favorites" })}
-                aria-current={!selected && favoritesOnly ? "page" : undefined}
-                onClick={() => {
-                  if (routeBase) navigate({ kind: "favorites" });
-                  else {
-                    showCatalog("produkty", "Všetky");
-                    setFavoritesOnly(true);
-                  }
-                }}
-              >
-                ♡ Obľúbené darčeky
-              </RouteAction>
-              <RouteAction
-                href={hrefFor({ kind: "help" })}
-                aria-current={routeBase && route.kind === "help" ? "page" : undefined}
-                onClick={() => showCatalog("faq")}
-              >
-                Pomoc a otázky
-              </RouteAction>
-              <RouteAction
-                className={real.shopMenuAccount}
-                href={hrefFor({ kind: "account" })}
-                aria-current={routeBase && route.kind === "account" ? "page" : undefined}
-                onClick={() => {
-                  setMenuOpen(false);
-                  openAccount();
-                }}
-              >
-                Môj účet
-              </RouteAction>
-            </div>
-          </nav>
-        </header>
-        <main className={styles.wrap} id="obsah">
-          {routeBase &&
-          (route.kind === "missing" ||
-            (route.kind === "product" && !routeProduct) ||
-            (route.kind === "category" && !routeCategory)) ? (
-            <section className={real.routePanel}>
-              <h1>Stránka sa nenašla</h1>
-              <p>Produkt alebo kategória už nie je dostupná.</p>
-              <button type="button" onClick={() => navigate({ kind: "catalog" })}>
-                Všetky darčeky
-              </button>
-            </section>
-          ) : routeBase && (cartOpen || accountOpen) ? (
-            <section
-              className={real.routePanel}
-              aria-label={accountOpen ? "Môj účet" : "Testovací košík"}
-            >
-              {serviceContent}
-            </section>
-          ) : selected ? (
-            <section className={real.productPage} aria-label="Detail produktu">
-              <nav className={real.breadcrumbs} aria-label="Cesta k produktu">
-                <button type="button" onClick={() => showCatalog("produkty", "Všetky")}>
-                  Obchod
-                </button>
-                <span aria-hidden="true">›</span>
-                <button type="button" onClick={() => showCatalog("produkty", selected.category)}>
-                  {selected.category}
-                </button>
-                <span aria-hidden="true">›</span>
-                <span aria-current="page">{selected.title}</span>
-              </nav>
-              <button type="button" className={real.backToCatalog} onClick={() => showCatalog()}>
-                ← Späť k produktom
-              </button>
-              <h1 className={real.productPageTitle} id="shop-product-title" tabIndex={-1}>
-                {selected.title}
-              </h1>
-              <div className={styles.productConfig + " " + real.productPageGrid}>
-                <div className={real.detailGallery}>
-                  <div className={real.mainPhoto}>
-                    {activePhoto ? (
-                      <ShopPhotoZoom p={selected} url={activePhoto.url} />
-                    ) : (
-                      <Photo p={selected} url={null} />
-                    )}
-                  </div>
-                  {gallery.length > 1 && (
-                    <div
-                      className={real.thumbnailList}
-                      role="group"
-                      aria-label="Fotografie produktu"
-                    >
-                      {gallery.map((image, index) => (
-                        <button
-                          key={image.url}
-                          type="button"
-                          aria-pressed={activePhoto?.url === image.url}
-                          aria-label={
-                            "Fotografia " + (index + 1) + (image.label ? " · " + image.label : "")
-                          }
-                          onClick={() => setPhotoUrl(image.url)}
-                        >
-                          <Photo
-                            key={image.url}
-                            p={selected}
-                            url={image.url}
-                            alt={"Produktový náhľad " + (index + 1)}
-                          />
-                        </button>
-                      ))}
-                    </div>
-                  )}
-                  <p className={styles.hint} aria-live="polite">
-                    {!activePhoto
-                      ? lazyMockups.enabled && selected.supplier==="Printify" && isPrivatePrintifyId(selected.id) &&
-                        (!lazyMockups.entries[selected.id] || lazyMockups.entries[selected.id]?.status==="loading")
-                        ? "Načítava sa fotografia od dodávateľa."
-                        : "Fotografia od dodávateľa zatiaľ nie je dostupná."
-                      : photoMatches
-                        ? "Náhľad zodpovedá vybranému variantu."
-                        : "Všeobecná fotografia produktu; nemusí zodpovedať farbe vybraného variantu."}
-                  </p>
-                  <p className={styles.hint}>
-                    Fotografie sú náhľady od dodávateľa. Vaše meno sa doplní až pri príprave tlače.
-                  </p>
-                </div>
-                <form
-                  className={styles.form}
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    add();
+                <RouteAction
+                  href={hrefFor({ kind: "catalog" })}
+                  aria-current={routeBase && route.kind === "catalog" ? "page" : undefined}
+                  onClick={() => showCatalog("produkty", "Všetky")}
+                >
+                  Všetky darčeky
+                </RouteAction>
+                {categories.slice(1).map((name) => (
+                  <RouteAction
+                    href={hrefFor(categoryRoute(name))}
+                    key={name}
+                    aria-label={"Nakupovať " + name}
+                    aria-current={
+                      (selected?.category ?? activeCategory) === name && !favoritesOnly
+                        ? "page"
+                        : undefined
+                    }
+                    onClick={() => showCatalog("produkty", name)}
+                  >
+                    {name}
+                  </RouteAction>
+                ))}
+                <RouteAction
+                  href={hrefFor({ kind: "favorites" })}
+                  aria-current={!selected && favoritesOnly ? "page" : undefined}
+                  onClick={() => {
+                    if (routeBase) navigate({ kind: "favorites" });
+                    else {
+                      showCatalog("produkty", "Všetky");
+                      setFavoritesOnly(true);
+                    }
                   }}
                 >
-                  <div className={real.detailIntro}>
-                    <small>{selected.category} / Personalizované</small>
-                    <strong>
-                      {selected.priceCents
-                        ? formatPreviewPrice(selected.priceCents, selected.priceCurrency)
-                        : "Cenu pripravujeme"}
-                    </strong>
-                    {selected.description && <p>{selected.description}</p>}
-                    <button
-                      type="button"
-                      className={real.detailFavorite}
-                      aria-label={"Obľúbený produkt: " + selected.title}
-                      aria-pressed={favorites.includes(proofKey(selected.supplier, selected.id))}
-                      onClick={() => toggleFavorite(selected)}
-                    >
-                      {favorites.includes(proofKey(selected.supplier, selected.id))
-                        ? "♥ V obľúbených"
-                        : "♡ Uložiť do obľúbených"}
-                    </button>
-                  </div>
-                  {colorSize ? (
-                    <div className={real.variantColumns}>
-                      <label>
-                        Farba
-                        <select
-                          aria-label="Farba"
-                          value={colorSize.color}
-                          onChange={(e) =>
-                            changeVariant(variantForColor(selected, variant, e.target.value))
-                          }
-                        >
-                          {colorSize.colors.map((c) => (
-                            <option key={c.label} value={c.label} disabled={!c.available}>
-                              {c.label}
-                              {!c.available ? " · nedostupná" : ""}
-                            </option>
-                          ))}
-                        </select>
-                      </label>
-                      <label>
-                        Veľkosť
-                        <select
-                          aria-label="Veľkosť"
-                          value={colorSize.size}
-                          onChange={(e) =>
-                            changeVariant(variantForSize(selected, variant, e.target.value))
-                          }
-                        >
-                          {!colorSize.size && <option value="">Vyberte</option>}
-                          {colorSize.sizes.map((c) => (
-                            <option key={c.label} value={c.label} disabled={!c.available}>
-                              {c.label}
-                              {!c.available ? " · nedostupná" : ""}
-                            </option>
-                          ))}
-                        </select>
-                      </label>
-                    </div>
-                  ) : (
-                    <label>
-                      Variant
-                      <select
-                        aria-label="Variant"
-                        value={variant}
-                        onChange={(e) => changeVariant(e.target.value)}
-                      >
-                        {!variant && <option value="">Vyberte</option>}
-                        {selected.variants.map((v) => (
-                          <option
-                            disabled={v.available === false}
-                            key={shopVariantKey(v)}
-                            value={shopVariantKey(v)}
-                          >
-                            {v.label}
-                            {v.available === false ? " · nedostupný" : ""}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                  )}
-                  {!selectedVariant && (
-                    <p className={styles.hint}>
-                      Dodávateľ momentálne neposkytuje dostupný variant pre tento produkt.
-                    </p>
-                  )}
-                  {selectedVariant?.available === null && (
-                    <p className={styles.hint}>
-                      Dostupnosť variantu zatiaľ nie je potvrdená; ide len o test.
-                    </p>
-                  )}
-                  {selected.sizeGuide && (
-                    <div className={real.note} style={{ whiteSpace: "pre-wrap" }}>
-                      <b>Veľkostná tabuľka / poznámka</b>
-                      <p>{selected.sizeGuide}</p>
-                    </div>
-                  )}
-                  <div className={real.personalization}>
-                    <b>Prispôsobte svoj darček</b>
-                    <p className={real.personalizationHelp}>
-                      Zadajte meno presne tak, ako ho chcete mať na výrobku.
-                    </p>
-                    <label>
-                      Tvoje meno (voliteľné)
-                      <input
-                        maxLength={25}
-                        value={owner}
-                        onChange={(e) => setOwner(e.target.value)}
-                      />
-                    </label>
-                    <label>
-                      Meno psa
-                      <input
-                        maxLength={25}
-                        required
-                        value={dog}
-                        onChange={(e) => setDog(e.target.value)}
-                      />
-                    </label>
-                    {selected.photoPersonalization ? (
-                      <ShopCustomerPhotoProof
-                        key={proofKey(selected.supplier, selected.id)}
-                        dog={dog}
-                        owner={owner}
-                      />
-                    ) : (
-                      <ShopPersonalizationProof
-                        template={proofTemplates[proofKey(selected.supplier, selected.id)]}
-                        owner={owner}
-                        dog={dog}
-                      />
-                    )}
-                  </div>
-                  <label>
-                    Počet kusov
-                    <input
-                      type="number"
-                      min={1}
-                      max={SHOP_CART_MAX_QUANTITY}
-                      required
-                      value={quantity || ""}
-                      onChange={(e) => setQuantity(Number(e.target.value))}
-                    />
-                  </label>
-                  {cart.length >= SHOP_CART_MAX_LINES && (
-                    <p className={styles.hint}>
-                      Testovací košík je plný. Pred pridaním ďalšej položky niektorú odstráňte.
-                    </p>
-                  )}
-                  <div className={real.deliveryNote}>
-                    <strong>Doručenie</strong>
-                    <span>
-                      Cenu dopravy zistíte v pokladni podľa krajiny. Výrobný termín zatiaľ nie je
-                      potvrdený.
-                    </span>
-                  </div>
-                  <div className={styles.priceLine + " " + real.detailPriceLine}>
-                    <strong>
-                      {selected.priceCents && quantity >= 1 && quantity <= SHOP_CART_MAX_QUANTITY
-                        ? formatPreviewPrice(selected.priceCents * quantity, selected.priceCurrency)
-                        : "Cenu pripravujeme"}
-                    </strong>
-                    <button type="submit" className={styles.primary} disabled={!canAdd}>
-                      {selected.photoPersonalization
-                        ? "Objednávka s fotkou zatiaľ nedostupná"
-                        : "Do testovacieho košíka"}
-                    </button>
-                  </div>
-                </form>
+                  ♡ Obľúbené darčeky
+                </RouteAction>
+                <RouteAction
+                  href={hrefFor({ kind: "help" })}
+                  aria-current={routeBase && route.kind === "help" ? "page" : undefined}
+                  onClick={() => showCatalog("faq")}
+                >
+                  Pomoc a otázky
+                </RouteAction>
+                <RouteAction
+                  className={real.shopMenuAccount}
+                  href={hrefFor({ kind: "account" })}
+                  aria-current={routeBase && route.kind === "account" ? "page" : undefined}
+                  onClick={() => {
+                    setMenuOpen(false);
+                    openAccount();
+                  }}
+                >
+                  Môj účet
+                </RouteAction>
               </div>
-
-              {related.length > 0 && (
-                <section className={real.related} aria-label="Ďalšie darčeky">
-                  <h2>Mohlo by sa vám páčiť</h2>
-                  <div className={real.relatedGrid}>
-                    {related.map((p) => (
-                      <RouteAction
-                        href={productHref(p)}
-                        className={real.relatedCard}
-                        key={proofKey(p.supplier, p.id)}
-                        onClick={() => open(p)}
-                        aria-label={"Pozrieť darček " + p.title}
+            </nav>
+          </header>
+          <main className={styles.wrap} id="obsah">
+            {routeBase &&
+            (route.kind === "missing" ||
+              (route.kind === "product" && !routeProduct) ||
+              (route.kind === "category" && !routeCategory)) ? (
+              <section className={real.routePanel}>
+                <h1>Stránka sa nenašla</h1>
+                <p>Produkt alebo kategória už nie je dostupná.</p>
+                <button type="button" onClick={() => navigate({ kind: "catalog" })}>
+                  Všetky darčeky
+                </button>
+              </section>
+            ) : routeBase && (cartOpen || accountOpen) ? (
+              <section
+                className={real.routePanel}
+                aria-label={accountOpen ? "Môj účet" : "Testovací košík"}
+              >
+                {serviceContent}
+              </section>
+            ) : selected ? (
+              <section className={real.productPage} aria-label="Detail produktu">
+                <nav className={real.breadcrumbs} aria-label="Cesta k produktu">
+                  <button type="button" onClick={() => showCatalog("produkty", "Všetky")}>
+                    Obchod
+                  </button>
+                  <span aria-hidden="true">›</span>
+                  <button type="button" onClick={() => showCatalog("produkty", selected.category)}>
+                    {selected.category}
+                  </button>
+                  <span aria-hidden="true">›</span>
+                  <span aria-current="page">{selected.title}</span>
+                </nav>
+                <button type="button" className={real.backToCatalog} onClick={() => showCatalog()}>
+                  ← Späť k produktom
+                </button>
+                <h1 className={real.productPageTitle} id="shop-product-title" tabIndex={-1}>
+                  {selected.title}
+                </h1>
+                <div className={styles.productConfig + " " + real.productPageGrid}>
+                  <div className={real.detailGallery}>
+                    <div className={real.mainPhoto}>
+                      {activePhoto ? (
+                        <ShopPhotoZoom p={selected} url={activePhoto.url} />
+                      ) : (
+                        <Photo p={selected} url={null} />
+                      )}
+                    </div>
+                    {gallery.length > 1 && (
+                      <div
+                        className={real.thumbnailList}
+                        role="group"
+                        aria-label="Fotografie produktu"
                       >
-                        <Photo key={p.image ?? p.id} p={p} />
-                        <span>
-                          <strong>{p.title}</strong>
-                          <small>
-                            {p.priceCents ? formatPreviewPrice(p.priceCents, p.priceCurrency) : "Cenu pripravujeme"}
-                          </small>
-                        </span>
-                      </RouteAction>
-                    ))}
+                        {gallery.map((image, index) => (
+                          <button
+                            key={image.url}
+                            type="button"
+                            aria-pressed={activePhoto?.url === image.url}
+                            aria-label={
+                              "Fotografia " + (index + 1) + (image.label ? " · " + image.label : "")
+                            }
+                            onClick={() => setPhotoUrl(image.url)}
+                          >
+                            <Photo
+                              key={image.url}
+                              p={selected}
+                              url={image.url}
+                              alt={"Produktový náhľad " + (index + 1)}
+                            />
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                    <p className={styles.hint} aria-live="polite">
+                      {!activePhoto
+                        ? lazyMockups.enabled &&
+                          selected.supplier === "Printify" &&
+                          isPrivatePrintifyId(selected.id) &&
+                          (!lazyMockups.entries[selected.id] ||
+                            lazyMockups.entries[selected.id]?.status === "loading")
+                          ? "Načítava sa fotografia od dodávateľa."
+                          : "Fotografia od dodávateľa zatiaľ nie je dostupná."
+                        : photoMatches
+                          ? "Náhľad zodpovedá vybranému variantu."
+                          : "Všeobecná fotografia produktu; nemusí zodpovedať farbe vybraného variantu."}
+                    </p>
+                    <p className={styles.hint}>
+                      Fotografie sú náhľady od dodávateľa. Vaše meno sa doplní až pri príprave
+                      tlače.
+                    </p>
                   </div>
-                </section>
-              )}
-            </section>
-          ) : (
-            <>
-              {(!routeBase || route.kind === "home") && (
-                <>
-                  <section className={styles.hero} aria-label="Vybrané darčeky">
-                    <div className={styles.heroCopy}>
-                      <span className={styles.kicker}>
-                        <PawMark size={16} /> DARČEKY PRE PSÍČKAROV
+                  <form
+                    className={styles.form}
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      add();
+                    }}
+                  >
+                    <div className={real.detailIntro}>
+                      <small>{selected.category} / Personalizované</small>
+                      <strong>
+                        {selected.priceCents
+                          ? formatPreviewPrice(selected.priceCents, selected.priceCurrency)
+                          : "Cenu pripravujeme"}
+                      </strong>
+                      {selected.description && <p>{selected.description}</p>}
+                      <button
+                        type="button"
+                        className={real.detailFavorite}
+                        aria-label={"Obľúbený produkt: " + selected.title}
+                        aria-pressed={favorites.includes(proofKey(selected.supplier, selected.id))}
+                        onClick={() => toggleFavorite(selected)}
+                      >
+                        {favorites.includes(proofKey(selected.supplier, selected.id))
+                          ? "♥ V obľúbených"
+                          : "♡ Uložiť do obľúbených"}
+                      </button>
+                    </div>
+                    {colorSize ? (
+                      <div className={real.variantColumns}>
+                        <label>
+                          Farba
+                          <select
+                            aria-label="Farba"
+                            value={colorSize.color}
+                            onChange={(e) =>
+                              changeVariant(variantForColor(selected, variant, e.target.value))
+                            }
+                          >
+                            {colorSize.colors.map((c) => (
+                              <option key={c.label} value={c.label} disabled={!c.available}>
+                                {customerVariant(c.label)}
+                                {!c.available ? " · nedostupná" : ""}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                        <label>
+                          Veľkosť
+                          <select
+                            aria-label="Veľkosť"
+                            value={colorSize.size}
+                            onChange={(e) =>
+                              changeVariant(variantForSize(selected, variant, e.target.value))
+                            }
+                          >
+                            {!colorSize.size && <option value="">Vyberte</option>}
+                            {colorSize.sizes.map((c) => (
+                              <option key={c.label} value={c.label} disabled={!c.available}>
+                                {customerVariant(c.label)}
+                                {!c.available ? " · nedostupná" : ""}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                      </div>
+                    ) : (
+                      <label>
+                        Variant
+                        <select
+                          aria-label="Variant"
+                          value={variant}
+                          onChange={(e) => changeVariant(e.target.value)}
+                        >
+                          {!variant && <option value="">Vyberte</option>}
+                          {selected.variants.map((v) => (
+                            <option
+                              disabled={v.available === false}
+                              key={shopVariantKey(v)}
+                              value={shopVariantKey(v)}
+                            >
+                              {customerVariant(v.label)}
+                              {v.available === false ? " · nedostupný" : ""}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                    )}
+                    {!selectedVariant && (
+                      <p className={styles.hint}>
+                        Dodávateľ momentálne neposkytuje dostupný variant pre tento produkt.
+                      </p>
+                    )}
+                    {selectedVariant?.available === null && (
+                      <p className={styles.hint}>
+                        Dostupnosť variantu zatiaľ nie je potvrdená; ide len o test.
+                      </p>
+                    )}
+                    {selected.sizeGuide && (
+                      <div className={real.note} style={{ whiteSpace: "pre-wrap" }}>
+                        <b>Veľkostná tabuľka / poznámka</b>
+                        <p>{selected.sizeGuide}</p>
+                      </div>
+                    )}
+                    <div className={real.personalization}>
+                      <b>Prispôsobte svoj darček</b>
+                      <p className={real.personalizationHelp}>
+                        Zadajte meno presne tak, ako ho chcete mať na výrobku.
+                      </p>
+                      <label>
+                        Meno majiteľa (nepovinné)
+                        <input
+                          maxLength={25}
+                          value={owner}
+                          onChange={(e) => setOwner(e.target.value)}
+                        />
+                      </label>
+                      <label>
+                        Meno psa
+                        <input
+                          maxLength={25}
+                          required
+                          value={dog}
+                          onChange={(e) => setDog(e.target.value)}
+                        />
+                      </label>
+                      {selected.photoPersonalization ? (
+                        <ShopCustomerPhotoProof
+                          key={proofKey(selected.supplier, selected.id)}
+                          dog={dog}
+                          owner={owner}
+                        />
+                      ) : (
+                        <ShopPersonalizationProof
+                          template={proofTemplates[proofKey(selected.supplier, selected.id)]}
+                          owner={owner}
+                          dog={dog}
+                        />
+                      )}
+                    </div>
+                    <label>
+                      Počet kusov
+                      <input
+                        type="number"
+                        min={1}
+                        max={SHOP_CART_MAX_QUANTITY}
+                        required
+                        value={quantity || ""}
+                        onChange={(e) => setQuantity(Number(e.target.value))}
+                      />
+                    </label>
+                    {cart.length >= SHOP_CART_MAX_LINES && (
+                      <p className={styles.hint}>
+                        Testovací košík je plný. Pred pridaním ďalšej položky niektorú odstráňte.
+                      </p>
+                    )}
+                    <div className={real.deliveryNote}>
+                      <strong>Doručenie</strong>
+                      <span>
+                        Cenu dopravy zistíte v pokladni podľa krajiny. Výrobný termín zatiaľ nie je
+                        potvrdený.
                       </span>
-                      <h1>
-                        Obchod
-                        <br />
-                        <span>Psipedia</span>
-                      </h1>
-                      <p>Tričká, hrnčeky a doplnky s vlastným menom či motívom.</p>
+                    </div>
+                    <div className={styles.priceLine + " " + real.detailPriceLine}>
+                      <strong>
+                        {selected.priceCents && quantity >= 1 && quantity <= SHOP_CART_MAX_QUANTITY
+                          ? formatPreviewPrice(
+                              selected.priceCents * quantity,
+                              selected.priceCurrency,
+                            )
+                          : "Cenu pripravujeme"}
+                      </strong>
+                      <button type="submit" className={styles.primary} disabled={!canAdd}>
+                        {selected.photoPersonalization
+                          ? "Objednávka s fotkou zatiaľ nedostupná"
+                          : "Do testovacieho košíka"}
+                      </button>
+                    </div>
+                  </form>
+                </div>
+
+                {related.length > 0 && (
+                  <section className={real.related} aria-label="Ďalšie darčeky">
+                    <h2>Mohlo by sa vám páčiť</h2>
+                    <div className={real.relatedGrid}>
+                      {related.map((p) => (
+                        <RouteAction
+                          href={productHref(p)}
+                          className={real.relatedCard}
+                          key={proofKey(p.supplier, p.id)}
+                          onClick={() => open(p)}
+                          aria-label={"Pozrieť darček " + p.title}
+                        >
+                          <Photo key={p.image ?? p.id} p={p} />
+                          <span>
+                            <strong>{p.title}</strong>
+                            <small>
+                              {p.priceCents
+                                ? formatPreviewPrice(p.priceCents, p.priceCurrency)
+                                : "Cenu pripravujeme"}
+                            </small>
+                          </span>
+                        </RouteAction>
+                      ))}
+                    </div>
+                  </section>
+                )}
+              </section>
+            ) : (
+              <>
+                {(!routeBase || route.kind === "home") && (
+                  <>
+                    <ShopGiftHero>
                       <a
                         className={styles.primaryLight}
                         href={hrefFor({ kind: "catalog" }) || "#produkty"}
@@ -1202,398 +1249,406 @@ export function AdminRealShopPreview({
                       >
                         Objaviť kolekciu →
                       </a>
-                    </div>
-                    {/* Decorative editorial photograph from Psipedia; supplier photos stay in product cards. */}
-                    <div className={real.editorialHeroPhoto} aria-hidden="true" />
-                  </section>
-                  {categoryCards.length > 0 && (
-                    <section
-                      className={real.categorySection}
-                      aria-label="Nakupujte podľa kategórie"
-                    >
-                      <h2>Nakupujte podľa kategórie</h2>
-                      <div
-                        id="shop-home-categories"
-                        className={real.categoryGrid}
-                        data-expanded={categoryCardsExpanded}
+                    </ShopGiftHero>
+                    {categoryCards.length > 0 && (
+                      <section
+                        className={real.categorySection}
+                        aria-label="Nakupujte podľa kategórie"
                       >
-                        {categoryCards.map((entry) => (
-                          <RouteAction
-                            key={entry.name}
-                            href={hrefFor(categoryRoute(entry.name))}
-                            className={real.categoryCard}
-                            aria-label={"Prejsť na kategóriu " + entry.name}
-                            onClick={() => {
-                              if (routeBase) navigate(categoryRoute(entry.name));
-                              else {
-                                resetFilters();
-                                setCategory(entry.name);
-                                document
-                                  .getElementById("produkty")
-                                  ?.scrollIntoView({ block: "start" });
-                              }
-                            }}
-                          >
-                            {entry.photo ? (
-                              <Photo p={entry.photo} alt="" />
-                            ) : (
-                              <div className={real.noPhoto} aria-hidden="true">
-                                Bez fotografie
-                              </div>
-                            )}
-                            <span>
-                              <strong>{entry.name}</strong>
-                              <small>
-                                {entry.count}{" "}
-                                {entry.count === 1
-                                  ? "produkt"
-                                  : entry.count <= 4
-                                    ? "produkty"
-                                    : "produktov"}
-                              </small>
-                            </span>
-                            <span aria-hidden="true">→</span>
-                          </RouteAction>
-                        ))}
-                      </div>
-                      {categoryCards.length > 4 && (
-                        <button
-                          className={real.categoryExpand}
-                          type="button"
-                          aria-controls="shop-home-categories"
-                          aria-expanded={categoryCardsExpanded}
-                          onClick={() => setCategoryCardsExpanded((expanded) => !expanded)}
+                        <h2>Nakupujte podľa kategórie</h2>
+                        <div
+                          id="shop-home-categories"
+                          className={real.categoryGrid}
+                          data-expanded={categoryCardsExpanded}
                         >
-                          {categoryCardsExpanded
-                            ? "Zobraziť menej kategórií"
-                            : `Všetky kategórie (${categoryCards.length})`}
-                        </button>
-                      )}
-                    </section>
-                  )}
-                </>
-              )}
-              {(!routeBase || route.kind !== "help") && (
-                <section id="produkty" className={styles.catalog}>
-                  <div className={styles.sectionHeading}>
-                    <div>
-                      <span className={styles.kicker}>KOLEKCIA PSIPEDIA</span>
-                      {routeBase && route.kind !== "home" ? (
-                        <h1>
-                          {route.kind === "category"
-                            ? routeCategory
-                            : route.kind === "favorites"
-                              ? "Obľúbené darčeky"
-                              : "Darčeky na mieru"}
-                        </h1>
-                      ) : (
-                        <h2>Darčeky na mieru</h2>
-                      )}
+                          {categoryCards.map((entry) => (
+                            <RouteAction
+                              key={entry.name}
+                              href={hrefFor(categoryRoute(entry.name))}
+                              className={real.categoryCard}
+                              aria-label={"Prejsť na kategóriu " + entry.name}
+                              onClick={() => {
+                                if (routeBase) navigate(categoryRoute(entry.name));
+                                else {
+                                  resetFilters();
+                                  setCategory(entry.name);
+                                  document
+                                    .getElementById("produkty")
+                                    ?.scrollIntoView({ block: "start" });
+                                }
+                              }}
+                            >
+                              {entry.photo ? (
+                                <Photo p={entry.photo} alt="" />
+                              ) : (
+                                <div className={real.noPhoto} aria-hidden="true">
+                                  Bez fotografie
+                                </div>
+                              )}
+                              <span>
+                                <strong>{entry.name}</strong>
+                                <small>
+                                  {entry.count}{" "}
+                                  {entry.count === 1
+                                    ? "produkt"
+                                    : entry.count <= 4
+                                      ? "produkty"
+                                      : "produktov"}
+                                </small>
+                              </span>
+                              <span aria-hidden="true">→</span>
+                            </RouteAction>
+                          ))}
+                        </div>
+                        {categoryCards.length > 4 && (
+                          <button
+                            className={real.categoryExpand}
+                            type="button"
+                            aria-controls="shop-home-categories"
+                            aria-expanded={categoryCardsExpanded}
+                            onClick={() => setCategoryCardsExpanded((expanded) => !expanded)}
+                          >
+                            {categoryCardsExpanded
+                              ? "Zobraziť menej kategórií"
+                              : `Všetky kategórie (${categoryCards.length})`}
+                          </button>
+                        )}
+                      </section>
+                    )}
+                  </>
+                )}
+                {(!routeBase || route.kind !== "help") && (
+                  <section id="produkty" className={styles.catalog}>
+                    <div className={styles.sectionHeading}>
+                      <div>
+                        <span className={styles.kicker}>KOLEKCIA PSIPEDIA</span>
+                        {routeBase && route.kind !== "home" ? (
+                          <h1>
+                            {route.kind === "category"
+                              ? routeCategory
+                              : route.kind === "favorites"
+                                ? "Obľúbené darčeky"
+                                : "Darčeky na mieru"}
+                          </h1>
+                        ) : (
+                          <h2>Darčeky na mieru</h2>
+                        )}
+                      </div>
+                      <p>Pri každom produkte nájdete možnosti úprav.</p>
                     </div>
-                    <p>Vyberte si originálny darček a vytvorte z neho niečo osobné.</p>
-                  </div>
-                  <div className={real.catalogTools}>
-                    <label>
-                      Vyhľadať produkt
-                      <input
-                        type="search"
-                        value={query}
-                        onChange={(e) => setQuery(e.target.value)}
-                        placeholder="Názov alebo typ darčeka"
-                      />
-                    </label>
-                    <label>
-                      Zoradiť
-                      <select value={sort} onChange={(e) => setSort(e.target.value)}>
-                        <option value="recommended">Odporúčané</option>
-                        <option value="price-asc">Najnižšia cena</option>
-                        <option value="price-desc">Najvyššia cena</option>
-                        <option value="title">Podľa názvu</option>
-                      </select>
-                    </label>
-                  </div>
-                  {categoryDescription && <p className={real.note}>{categoryDescription}</p>}
-                  <div className={real.resultBar}>
-                    <span role="status">
-                      {visible.length}{" "}
-                      {visible.length === 1
-                        ? "produkt"
-                        : visible.length >= 2 && visible.length <= 4
-                          ? "produkty"
-                          : "produktov"}
-                    </span>
-                    <div className={real.resultActions}>
-                      <button
-                        type="button"
-                        className={real.favoritesFilter}
-                        aria-pressed={favoritesOnly}
-                        onClick={() => {
-                          if (routeBase)
-                            navigate(favoritesOnly ? { kind: "catalog" } : { kind: "favorites" });
-                          else {
-                            resetFilters();
-                            setFavoritesOnly(!favoritesOnly);
-                          }
-                        }}
-                      >
-                        <span aria-hidden="true">{favoritesOnly ? "♥" : "♡"}</span> Obľúbené (
-                        {favoriteCount})
-                      </button>
-                      {filtersActive && (
+                    <div className={real.catalogTools}>
+                      <label>
+                        Vyhľadať produkt
+                        <input
+                          type="search"
+                          value={query}
+                          onChange={(e) => setQuery(e.target.value)}
+                          placeholder="Plemeno, motív alebo produkt"
+                        />
+                      </label>
+                      <label>
+                        Zoradiť
+                        <select value={sort} onChange={(e) => setSort(e.target.value)}>
+                          <option value="recommended">Odporúčané</option>
+                          <option value="price-asc">Najnižšia cena</option>
+                          <option value="price-desc">Najvyššia cena</option>
+                          <option value="title">Podľa názvu</option>
+                        </select>
+                      </label>
+                    </div>
+                    {categoryDescription && <p className={real.note}>{categoryDescription}</p>}
+                    <div className={real.resultBar}>
+                      <span role="status">
+                        {visible.length}{" "}
+                        {visible.length === 1
+                          ? "produkt"
+                          : visible.length >= 2 && visible.length <= 4
+                            ? "produkty"
+                            : "produktov"}
+                      </span>
+                      <div className={real.resultActions}>
                         <button
                           type="button"
+                          className={real.favoritesFilter}
+                          aria-pressed={favoritesOnly}
                           onClick={() => {
-                            resetFilters();
-                            if (routeBase) navigate({ kind: "catalog" });
+                            if (routeBase)
+                              navigate(favoritesOnly ? { kind: "catalog" } : { kind: "favorites" });
+                            else {
+                              resetFilters();
+                              setFavoritesOnly(!favoritesOnly);
+                            }
                           }}
                         >
-                          Zrušiť filtre
+                          <span aria-hidden="true">{favoritesOnly ? "♥" : "♡"}</span> Obľúbené (
+                          {favoriteCount})
                         </button>
-                      )}
+                        {filtersActive && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              resetFilters();
+                              if (routeBase) navigate({ kind: "catalog" });
+                            }}
+                          >
+                            Zrušiť filtre
+                          </button>
+                        )}
+                      </div>
                     </div>
-                  </div>
-                  {!visible.length ? (
-                    <p className={real.note}>
-                      {favoritesOnly && !favoriteCount
-                        ? "Zatiaľ nemáte uložené žiadne obľúbené produkty. Vyberte si darček a ťuknite na srdiečko."
-                        : query.trim()
-                          ? "Nenašli sme zodpovedajúce produkty."
-                          : activeCategory === "Všetky"
-                            ? "Produkty pripravujeme. Skúste sa zastaviť neskôr."
-                            : "V tejto kategórii zatiaľ nie sú produkty."}
-                    </p>
-                  ) : (
-                    <div className={styles.grid}>
-                      {visible.map((p) => (
-                        <article key={p.supplier + p.id} className={styles.card}>
-                          <div className={styles.cardArt}>
-                            <RouteAction
-                              href={productHref(p)}
-                              className={real.cardImageOpen}
-                              onClick={() => open(p)}
-                              aria-label={"Zobraziť produkt " + p.title}
-                            >
-                              <Photo key={p.image ?? p.id} p={p} />
-                            </RouteAction>
-                            <span className={styles.personalBadge}>Personalizované</span>
-                            <button
-                              type="button"
-                              className={real.favoriteButton}
-                              aria-label={"Obľúbený produkt: " + p.title}
-                              aria-pressed={favorites.includes(proofKey(p.supplier, p.id))}
-                              onClick={() => toggleFavorite(p)}
-                            >
-                              <HeartIcon
-                                size={20}
-                                fill={
-                                  favorites.includes(proofKey(p.supplier, p.id))
-                                    ? "currentColor"
-                                    : "none"
-                                }
-                              />
-                            </button>
-                            {galleryPhotos(applyLazyPrintifyMockups(p,lazyMockups.entries[p.id])).length > 1 && (
-                              <span className={real.photoCount}>
-                                {galleryPhotos(applyLazyPrintifyMockups(p,lazyMockups.entries[p.id])).length} fotiek
-                              </span>
-                            )}
-                          </div>
-                          <div className={styles.cardBody}>
-                            <small>{p.category}</small>
-                            <h3>{p.title}</h3>
-                            <p className={real.cardDescription}>
-                              {p.description || "Darček na mieru."}
-                            </p>
-                            <div className={styles.cardBottom}>
-                              <strong>
-                                {p.priceCents
-                                  ? formatPreviewPrice(p.priceCents, p.priceCurrency)
-                                  : "Cenu pripravujeme"}
-                              </strong>
+                    {!visible.length ? (
+                      <p className={real.note}>
+                        {favoritesOnly && !favoriteCount
+                          ? "Zatiaľ nemáte uložené žiadne obľúbené produkty. Vyberte si darček a ťuknite na srdiečko."
+                          : query.trim()
+                            ? "Nenašli sme zodpovedajúce produkty."
+                            : activeCategory === "Všetky"
+                              ? "Produkty pripravujeme. Skúste sa zastaviť neskôr."
+                              : "V tejto kategórii zatiaľ nie sú produkty."}
+                      </p>
+                    ) : (
+                      <div className={styles.grid}>
+                        {visible.map((p) => (
+                          <article key={p.supplier + p.id} className={styles.card}>
+                            <div className={styles.cardArt}>
                               <RouteAction
                                 href={productHref(p)}
+                                className={real.cardImageOpen}
                                 onClick={() => open(p)}
-                                aria-label={"Prispôsobiť " + p.title}
-                                className={real.cardCustomize}
+                                aria-label={"Zobraziť produkt " + p.title}
                               >
-                                <ArrowIcon size={18} />
-                                <span>Prispôsobiť</span>
+                                <Photo key={p.image ?? p.id} p={p} />
                               </RouteAction>
+                              <span className={styles.personalBadge}>Personalizované</span>
+                              <button
+                                type="button"
+                                className={real.favoriteButton}
+                                aria-label={"Obľúbený produkt: " + p.title}
+                                aria-pressed={favorites.includes(proofKey(p.supplier, p.id))}
+                                onClick={() => toggleFavorite(p)}
+                              >
+                                <HeartIcon
+                                  size={20}
+                                  fill={
+                                    favorites.includes(proofKey(p.supplier, p.id))
+                                      ? "currentColor"
+                                      : "none"
+                                  }
+                                />
+                              </button>
+                              {galleryPhotos(applyLazyPrintifyMockups(p, lazyMockups.entries[p.id]))
+                                .length > 1 && (
+                                <span className={real.photoCount}>
+                                  {
+                                    galleryPhotos(
+                                      applyLazyPrintifyMockups(p, lazyMockups.entries[p.id]),
+                                    ).length
+                                  }{" "}
+                                  fotiek
+                                </span>
+                              )}
                             </div>
-                            {!p.live && (
-                              <small className={real.source}>Dostupnosť ešte overujeme</small>
-                            )}
-                          </div>
-                        </article>
-                      ))}
-                    </div>
-                  )}
-                </section>
-              )}
-              {(!routeBase || route.kind === "home") && (
-                <section className={real.benefits} aria-label="Čo môžete prispôsobiť">
-                  <div>
-                    <span className={real.benefitNumber}>01</span>
-                    <div>
-                      <strong>Darček s vlastným menom</strong>
-                      <small>Pre vášho psa alebo niekoho blízkeho.</small>
-                    </div>
-                  </div>
-                  <div>
-                    <span className={real.benefitNumber}>02</span>
-                    <div>
-                      <strong>Vyberte si variant</strong>
-                      <small>Farby a veľkosti podľa produktu.</small>
-                    </div>
-                  </div>
-                  <div>
-                    <span className={real.benefitNumber}>03</span>
-                    <div>
-                      <strong>Výroba na mieru</strong>
-                      <small>Personalizáciu skontrolujeme pred tlačou.</small>
-                    </div>
-                  </div>
-                </section>
-              )}
-              {(!routeBase || route.kind === "home" || route.kind === "help") && (
-                <>
-                  <section className={styles.how} id="ako">
-                    <div>
-                      <span className={styles.kicker}>AKO TO FUNGUJE</span>
-                      <h2>Darček, ktorý nikto iný nemá.</h2>
-                    </div>
-                    <ol>
-                      <li>
-                        <b>Vyberte produkt</b>
-                        <p>Prezrite si fotografie a vyberte si darček.</p>
-                      </li>
-                      <li>
-                        <b>Pridajte meno</b>
-                        <p>Vyberte variant a doplňte meno psa.</p>
-                      </li>
-                      <li>
-                        <b>Skontrolujte zadanie</b>
-                        <p>Výslednú tlačovú grafiku pripravíme pred výrobou.</p>
-                      </li>
-                    </ol>
+                            <div className={styles.cardBody}>
+                              <small>{p.category}</small>
+                              <h3>{p.title}</h3>
+                              <p className={real.cardDescription}>
+                                {p.description || "Darček na mieru."}
+                              </p>
+                              <div className={styles.cardBottom}>
+                                <strong>
+                                  {p.priceCents
+                                    ? formatPreviewPrice(p.priceCents, p.priceCurrency)
+                                    : "Cenu pripravujeme"}
+                                </strong>
+                                <RouteAction
+                                  href={productHref(p)}
+                                  onClick={() => open(p)}
+                                  aria-label={"Prispôsobiť " + p.title}
+                                  className={real.cardCustomize}
+                                >
+                                  <ArrowIcon size={18} />
+                                  <span>Prispôsobiť</span>
+                                </RouteAction>
+                              </div>
+                              {!p.live && (
+                                <small className={real.source}>Dostupnosť ešte overujeme</small>
+                              )}
+                            </div>
+                          </article>
+                        ))}
+                      </div>
+                    )}
                   </section>
-                  <section className={real.shopFaq} id="faq" aria-label="Časté otázky">
-                    <h2>Časté otázky</h2>
-                    <details>
-                      <summary>Ako prispôsobiť darček?</summary>
-                      <p>
-                        Otvorte produkt, vyberte variant a napíšte meno psa, prípadne svoje meno. Ak
-                        je pripravený grafický podklad, uvidíte pracovný náhľad potlače.
-                      </p>
-                    </details>
-                    <details>
-                      <summary>Koľko stojí doprava?</summary>
-                      <p>
-                        Nájdete ju v pokladni po výbere krajiny a dostupného spôsobu doručenia. Ak
-                        sadzba ešte nie je nastavená, cenu zatiaľ neurčujeme.
-                      </p>
-                    </details>
-                    <details>
-                      <summary>Môžem už objednať?</summary>
-                      <p>
-                        Obchod je teraz v neverejnej príprave. Pokladňa je iba skúšobná, bez platby
-                        a bez odoslania do výroby.
-                      </p>
-                    </details>
+                )}
+                {(!routeBase || route.kind === "home") && (
+                  <section className={real.benefits} aria-label="Čo môžete prispôsobiť">
+                    <div>
+                      <span className={real.benefitNumber}>01</span>
+                      <div>
+                        <strong>Darček s vlastným menom</strong>
+                        <small>Pre vášho psa alebo niekoho blízkeho.</small>
+                      </div>
+                    </div>
+                    <div>
+                      <span className={real.benefitNumber}>02</span>
+                      <div>
+                        <strong>Vyberte si variant</strong>
+                        <small>Farby a veľkosti podľa produktu.</small>
+                      </div>
+                    </div>
+                    <div>
+                      <span className={real.benefitNumber}>03</span>
+                      <div>
+                        <strong>Výroba na mieru</strong>
+                        <small>Personalizáciu skontrolujeme pred tlačou.</small>
+                      </div>
+                    </div>
                   </section>
-                </>
-              )}
-            </>
-          )}
-        </main>
-        <footer className={styles.footer}>
-          <div className={styles.wrap + " " + real.footerNav}>
-            <div>
-              <strong>Psipedia · Obchod</strong>
-              <p>Personalizované darčeky pre ľudí, ktorí žijú psami.</p>
+                )}
+                {(!routeBase || route.kind === "home" || route.kind === "help") && (
+                  <>
+                    <section className={styles.how} id="ako">
+                      <div>
+                        <span className={styles.kicker}>AKO TO FUNGUJE</span>
+                        <h2>Darček, ktorý nikto iný nemá.</h2>
+                      </div>
+                      <ol>
+                        <li>
+                          <b>Vyberte produkt</b>
+                          <p>Prezrite si fotografie a vyberte si darček.</p>
+                        </li>
+                        <li>
+                          <b>Pridajte meno</b>
+                          <p>Vyberte variant a doplňte meno psa.</p>
+                        </li>
+                        <li>
+                          <b>Skontrolujte zadanie</b>
+                          <p>Výslednú tlačovú grafiku pripravíme pred výrobou.</p>
+                        </li>
+                      </ol>
+                    </section>
+                    <section className={real.shopFaq} id="faq" aria-label="Časté otázky">
+                      <h2>Časté otázky</h2>
+                      <details>
+                        <summary>Ako prispôsobiť darček?</summary>
+                        <p>
+                          Otvorte produkt, vyberte variant a napíšte meno psa, prípadne svoje meno.
+                          Ak je pripravený grafický podklad, uvidíte pracovný náhľad potlače.
+                        </p>
+                      </details>
+                      <details>
+                        <summary>Koľko stojí doprava?</summary>
+                        <p>
+                          Nájdete ju v pokladni po výbere krajiny a dostupného spôsobu doručenia. Ak
+                          sadzba ešte nie je nastavená, cenu zatiaľ neurčujeme.
+                        </p>
+                      </details>
+                      <details>
+                        <summary>Môžem už objednať?</summary>
+                        <p>
+                          Obchod je teraz v neverejnej príprave. Pokladňa je iba skúšobná, bez
+                          platby a bez odoslania do výroby.
+                        </p>
+                      </details>
+                    </section>
+                  </>
+                )}
+              </>
+            )}
+          </main>
+          <footer className={styles.footer}>
+            <div className={styles.wrap + " " + real.footerNav}>
+              <div>
+                <strong>Psipedia · Obchod</strong>
+                <p>Personalizované darčeky pre ľudí, ktorí žijú psami.</p>
+              </div>
+              <nav aria-label="Pätička obchodu">
+                <button type="button" onClick={() => showCatalog("produkty", "Všetky")}>
+                  Všetky darčeky
+                </button>
+                <button type="button" onClick={() => showCatalog("ako")}>
+                  Ako nakupovať
+                </button>
+                <button type="button" onClick={() => showCatalog("faq")}>
+                  Časté otázky
+                </button>
+              </nav>
+              <span>Neverejná ukážka. Nič sa neobjednáva ani neplatí.</span>
             </div>
-            <nav aria-label="Pätička obchodu">
-              <button type="button" onClick={() => showCatalog("produkty", "Všetky")}>
-                Všetky darčeky
-              </button>
-              <button type="button" onClick={() => showCatalog("ako")}>
-                Ako nakupovať
-              </button>
-              <button type="button" onClick={() => showCatalog("faq")}>
-                Časté otázky
-              </button>
-            </nav>
-            <span>Neverejná ukážka. Nič sa neobjednáva ani neplatí.</span>
-          </div>
-        </footer>
-        <nav className={quickNav.bar} aria-label="Mobilná navigácia obchodu" data-mobile-quick-navigation data-obscured={menuOpen ? "true" : undefined}>
-          <button
-            type="button"
-            className={quickNav.item + " " + real.quickNavButton}
-            aria-current={routeBase && route.kind === "home" ? "page" : undefined}
-            onClick={() => showCatalog("obsah", "Všetky")}
+          </footer>
+          <nav
+            className={quickNav.bar}
+            aria-label="Mobilná navigácia obchodu"
+            data-mobile-quick-navigation
+            data-obscured={menuOpen ? "true" : undefined}
           >
-            <span className={quickNav.marker} aria-hidden="true" />
-            <House aria-hidden="true" />
-            <span className={quickNav.label}>Domov</span>
-          </button>
-          <button
-            type="button"
-            className={quickNav.item + " " + real.quickNavButton}
-            aria-current={
-              routeBase && ["catalog", "category", "product", "favorites"].includes(route.kind)
-                ? "page"
-                : undefined
-            }
-            onClick={() => showCatalog("produkty", "Všetky")}
-          >
-            <span className={quickNav.marker} aria-hidden="true" />
-            <ShoppingBag aria-hidden="true" />
-            <span className={quickNav.label}>Obchod</span>
-          </button>
-          <button
-            type="button"
-            className={quickNav.item + " " + real.quickNavButton}
-            aria-label="Otvoriť košík"
-            aria-current={cartOpen ? "page" : undefined}
-            onClick={() => {
-              if (routeBase) navigate({ kind: "cart" });
-              else clearProductLocation();
-              setSelected(null);
-              setAccountOpen(false);
-              setCartOpen(true);
+            <button
+              type="button"
+              className={quickNav.item + " " + real.quickNavButton}
+              aria-current={routeBase && route.kind === "home" ? "page" : undefined}
+              onClick={() => showCatalog("obsah", "Všetky")}
+            >
+              <span className={quickNav.marker} aria-hidden="true" />
+              <House aria-hidden="true" />
+              <span className={quickNav.label}>Domov</span>
+            </button>
+            <button
+              type="button"
+              className={quickNav.item + " " + real.quickNavButton}
+              aria-current={
+                routeBase && ["catalog", "category", "product", "favorites"].includes(route.kind)
+                  ? "page"
+                  : undefined
+              }
+              onClick={() => showCatalog("produkty", "Všetky")}
+            >
+              <span className={quickNav.marker} aria-hidden="true" />
+              <ShoppingBag aria-hidden="true" />
+              <span className={quickNav.label}>Obchod</span>
+            </button>
+            <button
+              type="button"
+              className={quickNav.item + " " + real.quickNavButton}
+              aria-label="Otvoriť košík"
+              aria-current={cartOpen ? "page" : undefined}
+              onClick={() => {
+                if (routeBase) navigate({ kind: "cart" });
+                else clearProductLocation();
+                setSelected(null);
+                setAccountOpen(false);
+                setCartOpen(true);
+              }}
+            >
+              <span className={quickNav.marker} aria-hidden="true" />
+              <ShoppingCart aria-hidden="true" />
+              <span className={quickNav.label}>
+                <span>Košík {cartCount(cart)}</span>
+              </span>
+            </button>
+            <button
+              type="button"
+              className={quickNav.item + " " + real.quickNavButton}
+              aria-current={accountOpen ? "page" : undefined}
+              onClick={openAccount}
+            >
+              <span className={quickNav.marker} aria-hidden="true" />
+              <UserRound aria-hidden="true" />
+              <span className={quickNav.label}>Konto</span>
+            </button>
+          </nav>
+          <dialog
+            ref={dialog}
+            className={styles.dialog}
+            aria-label={accountOpen ? "Môj účet" : "Testovací košík"}
+            onCancel={(e) => {
+              e.preventDefault();
+              close();
             }}
           >
-            <span className={quickNav.marker} aria-hidden="true" />
-            <ShoppingCart aria-hidden="true" />
-            <span className={quickNav.label}>
-              <span>Košík {cartCount(cart)}</span>
-            </span>
-          </button>
-          <button
-            type="button"
-            className={quickNav.item + " " + real.quickNavButton}
-            aria-current={accountOpen ? "page" : undefined}
-            onClick={openAccount}
-          >
-            <span className={quickNav.marker} aria-hidden="true" />
-            <UserRound aria-hidden="true" />
-            <span className={quickNav.label}>Konto</span>
-          </button>
-        </nav>
-        <dialog
-          ref={dialog}
-          className={styles.dialog}
-          aria-label={accountOpen ? "Môj účet" : "Testovací košík"}
-          onCancel={(e) => {
-            e.preventDefault();
-            close();
-          }}
-        >
-          {!routeBase && serviceContent}
-        </dialog>
+            {!routeBase && serviceContent}
+          </dialog>
+        </div>
       </div>
-    </div>
     </PrivateShopMockups.Provider>
   );
 }

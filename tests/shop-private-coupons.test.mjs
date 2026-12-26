@@ -166,5 +166,5 @@ test("cart and checkout quote shipping from the discounted subtotal", () => {
   );
   assert.match(cart, /discountedSubtotalCents/);
   assert.match(cart, /Testovací kupón \(len DEMO\)/);
-  assert.match(form, /subtotalCents-discountCents/);
+  assert.match(form, /subtotalCents\s*-\s*discountCents/);
 });

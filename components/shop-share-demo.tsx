@@ -1,4 +1,5 @@
 "use client";
+import { customerVariant } from "@/lib/shop-customer-labels";
 
 import { useState } from "react";
 import type { SharedShopProduct } from "@/lib/shop-share-preview";
@@ -102,7 +103,9 @@ export function SharedCart({
                   onChange={(e) => patch(line.id, { variant: e.target.value })}
                 >
                   {line.product.variants.map((v) => (
-                    <option key={v}>{v}</option>
+                    <option key={v} value={v}>
+                      {customerVariant(v)}
+                    </option>
                   ))}
                 </select>
               </label>
@@ -219,7 +222,7 @@ export function SharedCheckout({
       <ul className={share.orderList}>
         {lines.map((line) => (
           <li key={line.id}>
-            {line.product.title} · {line.variant} × {line.quantity}
+            {line.product.title} · {customerVariant(line.variant)} × {line.quantity}
           </li>
         ))}
       </ul>
@@ -292,7 +295,7 @@ export function SharedAccount({
             <ul className={share.orderList}>
               {order.lines.map((line, index) => (
                 <li key={index}>
-                  {line.title} · {line.variant} × {line.quantity}
+                  {line.title} · {customerVariant(line.variant)} × {line.quantity}
                 </li>
               ))}
             </ul>
