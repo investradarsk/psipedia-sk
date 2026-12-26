@@ -164,7 +164,7 @@ export function applyShopCatalog(
         title: edit.title,
         description: edit.description,
         category,
-        priceCents: edit.priceCents,
+        priceCents: savedEdit ? edit.priceCents : product.priceCents,
         priceCurrency: savedEdit && edit.priceCents !== null ? "EUR" : product.priceCurrency,
         variants,
         image,

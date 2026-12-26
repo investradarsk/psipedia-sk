@@ -19,10 +19,19 @@ test("supplier labels retain size codes and unknown names", () => {
   assert.equal(customerVariant("Neo 42 / XXL"), "Neo 42 / XXL");
 });
 
-import { customerDescription, photoLabel, euroPrice } from "../lib/shop-customer-offer.ts";
+import {
+  customerOffer,
+  customerDescription,
+  photoLabel,
+  euroPrice,
+} from "../lib/shop-customer-offer.ts";
 import { createCartLine, cartLineIsCurrent } from "../lib/shop-private-cart.ts";
 import { sharedShopProducts } from "../lib/shop-share-preview.ts";
-import { initialShopCatalog, shopProductEdit } from "../lib/shop-catalog-settings.ts";
+import {
+  applyShopCatalog,
+  initialShopCatalog,
+  shopProductEdit,
+} from "../lib/shop-catalog-settings.ts";
 test("foreign and unknown amounts cannot enter the EUR editor, demo or cart", () => {
   const product = {
     id: "test",
@@ -39,6 +48,10 @@ test("foreign and unknown amounts cannot enter the EUR editor, demo or cart", ()
   assert.equal(line.cents, 2490);
   for (const priceCurrency of ["USD", "CZK", null, ""]) {
     const foreign = { ...product, priceCurrency };
+    const [source] = applyShopCatalog(initialShopCatalog(), [foreign]);
+    assert.equal(source.priceCents, 2490);
+    assert.equal(source.priceCurrency, priceCurrency);
+    assert.equal(customerOffer(source).priceCents, null);
     assert.equal(euroPrice(foreign), null);
     assert.equal(shopProductEdit(initialShopCatalog(), foreign).priceCents, null);
     assert.equal(sharedShopProducts([foreign])[0].priceCents, null);
