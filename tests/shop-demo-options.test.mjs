@@ -1,3 +1,4 @@
+import { sharedShopProducts } from "../lib/shop-share-preview.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
@@ -117,4 +118,39 @@ test("Demo delivery, payment, cancellation and photo privacy", () => {
   }).orders;
   assert.equal(cancelled.payment, "Karta");
   assert.equal(cancelled.state, "cancelled");
+});
+test("Printful template keeps its identity and accepts only matched store catalog variants", () => {
+  const template = {
+    id: "42",
+    externalId: "abc",
+    title: "Hrnček",
+    image: null,
+    variants: [
+      { id: "5", label: "M", available: null },
+      { id: "6", label: "L", available: null },
+    ],
+  };
+  const store = {
+    ...template,
+    id: "store:9:4",
+    variants: [{ id: "6", catalogVariantId: "5", label: "M", available: true, retailCents: 1450 }],
+  };
+  const result = buildSupplierShopPreview({ status: "unconfigured" }, undefined, {
+    templates: { status: "connected", products: [template] },
+    store: { status: "connected", products: [store] },
+  });
+  assert.equal(result.length, 1);
+  assert.equal(result[0].id, "42");
+  assert.equal(result[0].priceCents, 1450);
+  assert.equal(result[0].variants[0].retailCents, 1450);
+  assert.equal(result[0].variants[1].retailCents, null);
+});
+test("Shared starting price only includes uniquely priced selectable options", () => {
+  const p = product();
+  p.variants[0].available = null;
+  const [guest] = sharedShopProducts([p]);
+  assert.equal(guest.priceCents, 2400);
+  assert.deepEqual(guest.variantPrices, [2400, null]);
+  p.variants.push({ ...p.variants[1], id: "77" });
+  assert.equal(sharedShopProducts([p])[0].priceCents, null);
 });

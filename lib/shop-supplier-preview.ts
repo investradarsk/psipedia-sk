@@ -180,18 +180,42 @@ export function buildSupplierShopPreview(
   if (templates?.status === "connected")
     for (const p of templates.products) {
       const conf = savedById.get(p.id);
-      // Current API template identity wins; stored category, working seller price and verified photo only fill missing fields.
+      // A template has catalog variant IDs, whereas a store row has sync IDs.
+      // Merge only unique external product AND catalog variant matches.
+      const linked =
+        p.externalId && printful?.store.status === "connected"
+          ? printful.store.products.filter((row) => row.externalId === p.externalId)
+          : [];
+      const source = linked.length === 1 ? linked[0].variants : [];
+      const matched = p.variants.map((v) => {
+        const found = source.filter((row) => row.catalogVariantId === v.id);
+        return found.length === 1 ? found[0] : null;
+      });
+      const hasRetail = matched.some((row) => !!row?.retailCents);
+      const variants = p.variants.map((v, i) => ({
+        ...v,
+        available: matched[i] ? matched[i]!.available : v.available,
+        ...(hasRetail ? { retailCents: matched[i]?.retailCents ?? null } : {}),
+      }));
+      const prices = variants.flatMap((v) =>
+        v.available !== false && v.retailCents ? [v.retailCents] : [],
+      );
+      const price = hasRetail
+        ? prices.length
+          ? Math.min(...prices)
+          : null
+        : (conf?.priceCents ?? null);
       products.push({
         id: p.id,
         supplier: "Printful",
         title: p.title,
         category: conf?.category ?? "Ostatné",
         description: conf?.description ?? "",
-        priceCents: conf?.priceCents ?? null,
-        priceCurrency: conf?.priceCents != null ? "EUR" : null,
+        priceCents: price,
+        priceCurrency: price !== null ? "EUR" : null,
         image: p.image ?? conf?.image ?? null,
         gallery: p.gallery?.length ? p.gallery : coverGallery(p.image ?? conf?.image ?? null),
-        variants: p.variants,
+        variants,
         live: true,
       });
     }

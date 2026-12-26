@@ -3,7 +3,7 @@ import { DemoPaymentPicker, CancelDemo, DemoSteps } from "./admin-shop-checkout-
 import { sampleDelivery, type DemoPayment } from "@/lib/shop-demo-options";
 import { customerVariant } from "@/lib/shop-customer-labels";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useRef } from "react";
 import type { ShopPreviewProduct } from "@/lib/shop-supplier-preview";
 import {
   SHOP_CART_MAX_NAME,
@@ -16,6 +16,7 @@ import {
   cartLineSubtotal,
   cartSubtotal,
   cartVariantsForProduct,
+  cartVariantPrice,
   createCartLine,
   editCartLine,
   validCartQuantity,
@@ -98,6 +99,7 @@ export function AdminShopCart({
   const [payment, setPayment] = useState<DemoPayment>("Karta");
   const [submitting, setSubmitting] = useState(false);
   const [cancelled, setCancelled] = useState(false);
+  const container = useRef<HTMLElement>(null);
   const [stage, setStage] = useState<Stage>("cart");
   const [orderId, setOrderId] = useState<string | null>(null);
   const [editing, setEditing] = useState<Edit | null>(null);
@@ -132,6 +134,13 @@ export function AdminShopCart({
       ? quoteShipping(shippingSettings, shippingCountry, selectedMethod.id, discountedSubtotalCents)
       : null;
   const shippingReady = Boolean(currentQuote) || (!availableMethods.length && !shippingSelection);
+  useEffect(() => {
+    const node = container.current;
+    if (!node) return;
+    const modal = node.closest("dialog");
+    if (modal) modal.scrollTop = 0;
+    else if (routeStage) window.scrollTo({ top: 0 });
+  }, [stage, routeStage]);
   const current = (line: ShopCartLine) => !products || cartLineIsCurrent(line, products);
   const ready = canReviewCart(lines) && lines.every(current);
   const itemCount = cartCount(lines);
@@ -252,10 +261,10 @@ export function AdminShopCart({
   }
 
   return (
-    <section className={styles.cart} aria-label="Testovací objednávkový proces">
+    <section ref={container} className={styles.cart} aria-label="Testovací objednávkový proces">
       <DemoSteps step={["cart", "checkout", "review", "complete"].indexOf(stage)} />
       <p className={styles.banner}>
-        <strong>Skúšobný nákup.</strong> Bez úhrady a výroby. Dodaciu adresu neukladáme.{" "}
+        <strong>DEMO · Neverejný obchod.</strong> Bez úhrady a výroby. Dodaciu adresu neukladáme.{" "}
         {persistent
           ? "Použite vymyslené mená. Údaje z potlače uvidí správca."
           : "Testovací záznam ostáva iba v pamäti stránky."}
@@ -285,6 +294,8 @@ export function AdminShopCart({
                     : []
                   : line.variants;
                 const selectedKey = editForLine?.draft.variant ?? "";
+                const editPrice =
+                  product && editForLine ? cartVariantPrice(product, selectedKey) : line.cents;
                 const lineName = line.title + " (" + (index + 1) + ")";
                 const selectedValue = line.variantKey.startsWith("id:")
                   ? line.variantKey.slice(3)
@@ -431,11 +442,11 @@ export function AdminShopCart({
                             ))}
                           </select>
                         </label>
-                        {product && product.priceCents !== line.cents && (
+                        {editPrice !== line.cents && (
                           <p className={styles.warning}>
                             Nová cena za kus:{" "}
-                            {product.priceCents !== null
-                              ? formatPreviewPrice(product.priceCents)
+                            {editPrice !== null
+                              ? formatPreviewPrice(editPrice)
                               : "ešte nie je určená"}
                             .
                           </p>

@@ -122,7 +122,7 @@ export function SharedCart({
                   onChange={(e) => patch(line.id, { variant: e.target.value })}
                 >
                   {line.product.variants.map((v) => (
-                    <option key={v} value={v}>
+                    <option key={v} value={v} disabled={!sharedPrice(line.product, v)}>
                       {customerVariant(v)}
                     </option>
                   ))}
@@ -252,7 +252,12 @@ export function SharedCheckout({
           <ul className={share.orderList}>
             {lines.map((line) => (
               <li key={line.id}>
-                {motifTitle(line.product)} · {customerVariant(line.variant)} × {line.quantity}
+                {motifTitle(line.product)} · {customerVariant(line.variant)} × {line.quantity} ·{" "}
+                {formatPreviewPrice((sharedPrice(line.product, line.variant) ?? 0) * line.quantity)}
+                <div>
+                  {line.dog}
+                  {line.owner ? " · " + line.owner : ""}
+                </div>
               </li>
             ))}
           </ul>

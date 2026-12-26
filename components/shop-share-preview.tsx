@@ -309,7 +309,7 @@ function SharedStorefront({ products }: { products: SharedShopProduct[] }) {
     setDog("");
     setOwner("");
     setQuantity(1);
-    selectVariant(p, p.variants[0] ?? "");
+    selectVariant(p, p.variants.find((v) => sharedPrice(p, v)) ?? p.variants[0] ?? "");
     requestAnimationFrame(scroll);
   };
   return (
@@ -559,7 +559,7 @@ function SharedStorefront({ products }: { products: SharedShopProduct[] }) {
                         onChange={(e) => selectVariant(selected, e.target.value)}
                       >
                         {selected.variants.map((v) => (
-                          <option key={v} value={v}>
+                          <option key={v} value={v} disabled={!sharedPrice(selected, v)}>
                             {customerVariant(v)}
                           </option>
                         ))}

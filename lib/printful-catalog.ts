@@ -2,6 +2,7 @@
 export type PrintfulBindings = { PRINTFUL_API_TOKEN?: string; PRINTFUL_STORE_ID?: string };
 export type PrintfulPreviewVariant = {
   retailCents?: number | null;
+  catalogVariantId?: string;
   id: string;
   label: string;
   available: boolean | null;
@@ -348,6 +349,7 @@ export async function readPrintfulCatalogue(
               id: String(id),
               label,
               retailCents,
+              ...(pos(v.variant_id) ? { catalogVariantId: String(v.variant_id) } : {}),
               available: unavailable ? false : v.availability_status === "active" ? true : null,
             });
             // Only a synced variant's explicitly typed, processed preview file.

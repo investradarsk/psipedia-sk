@@ -228,7 +228,8 @@ try {
               motifSeries: "1",
               breedNames: ["Labradorský retriever"],
               category: "Tričká",
-              priceCents: 2490,
+              priceCents: 2290,
+              variantPrices: [2290, 2490],
               images: [
                 "/tests/fixtures/private-shop-ui/black.svg",
                 "/tests/fixtures/private-shop-ui/green.svg",
@@ -381,6 +382,11 @@ try {
       await page.getByLabel("Meno majiteľa (nepovinné)", { exact: true }).fill("Alex");
       await page.getByRole("button", { name: "Pridať do skúšobného košíka" }).click();
       await page.getByRole("heading", { name: "Váš košík" }).waitFor();
+      const cartPane = page.getByRole("region", { name: "Skúšobný košík" });
+      await cartPane.getByLabel("Variant", { exact: true }).selectOption("Black / M");
+      assert.match(await cartPane.innerText(), /22,90/);
+      await cartPane.getByLabel("Variant", { exact: true }).selectOption("Green / M");
+      assert.match(await cartPane.innerText(), /24,90/);
       await page.getByLabel("Množstvo", { exact: true }).fill("2");
       await page.getByRole("button", { name: "Pokračovať na skúšobnú pokladňu" }).click();
       await page.getByRole("heading", { name: "Pokladňa", exact: true }).waitFor();
