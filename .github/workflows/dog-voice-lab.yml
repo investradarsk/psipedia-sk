@@ -14,6 +14,8 @@ on:
       - 'public/models/dog-lab/**'
       - 'scripts/prepare-dog-lab-assets.mjs'
       - 'tests/dog-voice-lab*'
+      - 'tests/dog-voice-audio-browser.mjs'
+      - 'tests/dog-voice-quiet-browser.mjs'
       - 'tests/fixtures/dog-voice-lab/**'
       - '.github/workflows/dog-voice-lab.yml'
   workflow_dispatch:
@@ -45,6 +47,8 @@ jobs:
           ffmpeg -y -hide_banner -loglevel error -stream_loop 4 -i tests/fixtures/dog-voice-lab/labrador.webm -c copy /tmp/dog-lab-long.webm
           DOG_LAB_WINDOW=1 DOG_LAB_CLIP=/tmp/dog-lab-long.webm node tests/dog-voice-lab-browser.mjs
       - run: node tests/dog-voice-body-browser.mjs
+      - run: node tests/dog-voice-audio-browser.mjs
+      - run: node tests/dog-voice-quiet-browser.mjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:

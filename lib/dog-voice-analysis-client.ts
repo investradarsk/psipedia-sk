@@ -1,8 +1,11 @@
 import type { ObjectDetector as DogDetector } from "@mediapipe/tasks-vision";
 import {
+  acousticFeatures,
   needsStreamingAudio,
-  rms,
-  vocalFromScores,
+  dogVoiceMediaKind,
+  chooseDogAudioResult,
+  prepareDogAudioWindow,
+  MIN_DOG_AUDIO_RMS,
   waveform,
   type Box,
   type SoundWindow,
@@ -54,9 +57,9 @@ async function capturePlaybackAudio(
 ) {
   check(signal);
   const context = new AudioContext();
-  const clip = document.createElement("video");
+  const clip = document.createElement(dogVoiceMediaKind(file) === "audio" ? "audio" : "video");
   const url = URL.createObjectURL(file);
-  clip.playsInline = true;
+  if (clip instanceof HTMLVideoElement) clip.playsInline = true;
   clip.preload = "auto";
   clip.src = url;
   // A connected offscreen media element works more consistently on iOS.
@@ -118,7 +121,7 @@ async function capturePlaybackAudio(
       const seekToStart = () => {
         if (start > 0 && clip.currentTime < start - 0.03) clip.currentTime = start;
       };
-      const failed = () => finish(new Error("Prehliadač nedokázal prehrať zvukovú stopu videa."));
+      const failed = () => finish(new Error("Prehliadač nedokázal prehrať zvukovú stopu."));
       const abort = () => finish(new DOMException("Cancelled", "AbortError"));
       const timer = window.setTimeout(
         () =>
@@ -238,26 +241,31 @@ export async function analyzeAudio(
   const fileset = await FilesetResolver.forAudioTasks(ASSETS + "/runtime/audio");
   const classifier = await AudioClassifier.createFromOptions(fileset, {
     baseOptions: { modelAssetPath: ASSETS + "/yamnet.tflite", delegate: "CPU" },
-    maxResults: 5,
+    maxResults: 12,
   });
   const windows: SoundWindow[] = [];
   try {
-    // The pinned YAMNet model consumes 15,600 samples per 0.975 s window.
-    for (let offset = 0; offset < audio.length; offset += 15600) {
+    // YAMNet consumes 15,600 samples per 0.975 s. Half-window hops
+    // prevent brief calls disappearing at a segment boundary.
+    const hop = 7800;
+    for (let offset = 0; offset < audio.length; offset += hop) {
       check(signal);
-      const slice = audio.subarray(offset, Math.min(offset + 15600, audio.length));
-      const padded = new Float32Array(15600);
-      padded.set(slice);
-      const energy = rms(slice);
-      const categories =
-        energy >= 0.001
-          ? (classifier.classify(padded, 16000)[0]?.classifications[0]?.categories ?? [])
-          : [];
-      const detected = vocalFromScores(categories);
+      const begin = Math.max(0, offset - hop / 2);
+      const slice = audio.subarray(begin, Math.min(begin + 15600, audio.length));
+      const { clean, energy, boosted } = prepareDogAudioWindow(slice);
+      const classify = (input: Float32Array) =>
+        classifier.classify(input, 16000)[0]?.classifications[0]?.categories ?? [];
+      const original = energy >= MIN_DOG_AUDIO_RMS ? classify(clean) : [];
+      const enhanced = boosted ? classify(boosted) : [];
+      const detected = chooseDogAudioResult(original, enhanced);
       windows.push({
         start: offset / 16000,
-        end: Math.min(duration, (offset + slice.length) / 16000),
+        end: Math.min(duration, (offset + hop) / 16000),
         energy,
+        acoustic:
+          detected.vocal && energy >= MIN_DOG_AUDIO_RMS
+            ? acousticFeatures(clean, 16000)
+            : undefined,
         ...detected,
       });
       await new Promise<void>((resolve) => setTimeout(resolve, 0));

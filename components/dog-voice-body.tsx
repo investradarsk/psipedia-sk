@@ -17,6 +17,8 @@ export function DogVoiceBody({
   sharedContext = "",
   sharedContextKey = "unknown",
   sharedReady = false,
+  onSharedSignalsChange,
+  sharedBreed = "",
 }: {
   sharedFile?: File | null;
   sharedOffset?: number;
@@ -24,6 +26,8 @@ export function DogVoiceBody({
   sharedContext?: string;
   sharedContextKey?: Context;
   sharedReady?: boolean;
+  onSharedSignalsChange?: (signals: BodySignal[]) => void;
+  sharedBreed?: string;
 } = {}) {
   const image = useRef<HTMLImageElement>(null);
   const video = useRef<HTMLVideoElement>(null);
@@ -39,9 +43,13 @@ export function DogVoiceBody({
   const [progress, setProgress] = useState(0);
   const [error, setError] = useState("");
   const [contextDraft, setContext] = useState<string | null>(null);
-  const [signals, setSignals] = useState<BodySignal[]>([]);
+  const [signalsByDog, setSignalsByDog] = useState<Record<number, BodySignal[]>>({});
+  const [selectedDog, setSelectedDog] = useState(1);
+  const [breedDraft, setBreedDraft] = useState("");
+  const signals = signalsByDog[selectedDog] ?? [];
   const [done, setDone] = useState(false);
   const [isShared, setIsShared] = useState(false);
+  const breed = isShared ? sharedBreed : breedDraft;
   const context = contextDraft ?? (isShared ? sharedContext : "");
   const autoStarted = useRef(false);
   const wasShared = useRef(false);
@@ -57,7 +65,8 @@ export function DogVoiceBody({
         setDone(false);
         setBusy(false);
         setError("");
-        setSignals([]);
+        setSignalsByDog({});
+        setSelectedDog(1);
         setContext(null);
         setIsShared(false);
         wasShared.current = false;
@@ -75,7 +84,8 @@ export function DogVoiceBody({
     setReady(false);
     setFrames([]);
     setDone(false);
-    setSignals([]);
+    setSignalsByDog({});
+    setSelectedDog(1);
     setContext(null);
     setError("");
     setBusy(false);
@@ -93,10 +103,17 @@ export function DogVoiceBody({
     (!media?.video || (at >= frames[0].at && at <= frames[frames.length - 1].at + 0.5))
       ? frames.reduce((best, f) => (Math.abs(f.at - at) < Math.abs(best.at - at) ? f : best))
       : undefined;
-  const interpretation = interpretBody(signals);
+  const interpretation = interpretBody(signals, breed);
   const contextKey =
     isShared && contextDraft === null ? sharedContextKey : contextFromNote(context);
   const scene = summarizeBodyScene(frames, contextKey);
+  const contextComplete = contextKey !== "unknown" && context.trim().length >= 12;
+  useEffect(() => {
+    const singleDog =
+      frames.some((frame) => frame.dogs.length === 1) &&
+      frames.every((frame) => frame.dogs.length <= 1);
+    onSharedSignalsChange?.(isShared && sharedReady && singleDog ? (signalsByDog[1] ?? []) : []);
+  }, [isShared, sharedReady, frames, signalsByDog, onSharedSignalsChange]);
   const contextLabel = {
     unknown: "Nejednoznačný",
     play: "Hra",
@@ -150,10 +167,11 @@ export function DogVoiceBody({
   }, [isShared, sharedReady, ready, busy]);
   return (
     <section className={styles.panel} aria-labelledby="body-lab-title">
-      <h2 id="body-lab-title">Reč tela psa</h2>
+      <h2 id="body-lab-title">2. Čo hovorí reč tela psa</h2>
       <p>
-        Fotografia alebo video, aj bez štekotu. Vyhodnotíme počet psov, zmeny polohy a uvedený
-        kontext. Gesto, držanie uší, chvosta a emócie zatiaľ nevieme automaticky spoľahlivo určiť.
+        Fotografia alebo video, aj bez štekotu. Vyhodnotíme počet psov, časové úseky, zmeny polohy,
+        voliteľný kontext a signály označené pre každého psa zvlášť. Gesto, držanie uší, chvosta a
+        emócie zatiaľ nevieme automaticky spoľahlivo určiť.
       </p>
       {isShared && (
         <p role="status">Používame video z analýzy Psí hlas. Netreba ho nahrávať znova.</p>
@@ -179,7 +197,8 @@ export function DogVoiceBody({
             setOffset(0);
             setAt(0);
             setDuration(0);
-            setSignals([]);
+            setSignalsByDog({});
+            setSelectedDog(1);
             setDone(false);
             setError("");
             const isVideo =
@@ -247,6 +266,11 @@ export function DogVoiceBody({
               {busy ? `Analýza obrazu · ${progress} %` : "Rozpoznať psy v obraze"}
             </button>
           )}
+          {!contextComplete && (
+            <small>
+              Opis situácie pomôže spresniť vyhodnotenie, ale nie je potrebný na rozpoznanie psov.
+            </small>
+          )}
           {media.video && <small>Analýza najviac 30 sekúnd od vybraného začiatku.</small>}
           {media.video && !isShared && Number.isFinite(duration) && duration > 30 && (
             <label className={styles.context}>
@@ -307,34 +331,72 @@ export function DogVoiceBody({
           {scene.evidence.map((item) => (
             <p key={item}>{item}</p>
           ))}
+          <p>
+            <strong>Istota:</strong> {scene.confidence}. <strong>Alternatíva:</strong>{" "}
+            {scene.alternative}
+          </p>
           <small>
             Nejde o automatické rozpoznanie konkrétneho postoja ani doslovný preklad psa.
           </small>
         </div>
       )}
       <label className={styles.context}>
-        Čo sa vtedy dialo? (nepovinná poznámka)
+        Čo sa dialo približne 10 sekúnd pred záznamom? (nepovinné)
         <textarea
           value={context}
           onChange={(e) => setContext(e.target.value)}
           maxLength={1000}
-          placeholder="Napríklad sa stretli dva psy na lúke…"
+          placeholder="Napríklad: dva psy sa stretli na lúke, jeden priniesol loptičku a druhý sa približoval…"
         />
         <small>
-          Kontext odhadnutý iba z opisu: {contextLabel}. Nepotvrdzuje pozorované správanie.
+          {contextComplete
+            ? `Kontext odhadnutý iba z opisu: ${contextLabel}. Nepotvrdzuje pozorované správanie.`
+            : "Kontext môžete doplniť po analýze; bez neho sa význam správania nemusí dať určiť."}
+        </small>
+      </label>
+      {!isShared && (
+        <label className={styles.context}>
+          Plemeno alebo typ psa (na správne čítanie uší, chvosta a hlasu)
+          <input
+            value={breedDraft}
+            maxLength={100}
+            onChange={(e) => setBreedDraft(e.target.value)}
+            placeholder="Napríklad mops, špic, kokeršpaniel"
+          />
+        </label>
+      )}
+      {breed && <p>Plemeno použité pri interpretácii: {breed}.</p>}
+      <label className={styles.context}>
+        Signály označujem pre
+        <select value={selectedDog} onChange={(e) => setSelectedDog(Number(e.target.value))}>
+          {[1, 2, 3, 4, 5].map((number) => (
+            <option key={number} value={number}>
+              Pes {number}
+            </option>
+          ))}
+        </select>
+        <small>
+          Pri viacerých psoch označte každého zvlášť. Detektor nepozná totožnosť, preto čísla musia
+          zodpovedať vášmu označeniu v zábere.
         </small>
       </label>
       <fieldset className={styles.signals}>
-        <legend>Čo na zázname pozorujete? (nepovinné)</legend>
+        <legend>Čo na psovi {selectedDog} pozorujete?</legend>
         {bodySignals.map(([id, label]) => (
           <label key={id}>
             <input
               type="checkbox"
               checked={signals.includes(id)}
               onChange={(e) =>
-                setSignals((prev) =>
-                  e.target.checked ? [...prev, id] : prev.filter((x) => x !== id),
-                )
+                setSignalsByDog((previous) => {
+                  const current = previous[selectedDog] ?? [];
+                  return {
+                    ...previous,
+                    [selectedDog]: e.target.checked
+                      ? [...current, id]
+                      : current.filter((x) => x !== id),
+                  };
+                })
               }
             />
             {label}
@@ -343,13 +405,36 @@ export function DogVoiceBody({
       </fieldset>
       {signals.length > 0 && (
         <div className={styles.result} aria-live="polite">
-          <small>Spresnenie podľa vašich označených pozorovaní</small>
+          <small>Spresnenie reči tela psa {selectedDog} podľa vašich pozorovaní</small>
           <h3>{interpretation.title}</h3>
           <p>{interpretation.detail}</p>
+          <p>
+            <strong>Istota:</strong> {interpretation.confidence}. <strong>Alternatíva:</strong>{" "}
+            {interpretation.alternative}
+          </p>
+          {interpretation.evidence.map((item) => (
+            <p key={item}>{item}</p>
+          ))}
           <small>
             Nie je to doslovný preklad psa ani odborné posúdenie rizika. Záznam a doplnený kontext
             ostávajú v zariadení.
           </small>
+        </div>
+      )}
+      {Object.entries(signalsByDog).some(([, value]) => value.length > 0) && (
+        <div className={styles.result} aria-live="polite">
+          <h3>Reč tela podľa jednotlivých psov</h3>
+          {Object.entries(signalsByDog)
+            .filter(([, value]) => value.length > 0)
+            .map(([dog, value]) => {
+              const result = interpretBody(value, breed);
+              return (
+                <p key={dog}>
+                  <strong>Pes {dog}:</strong> {result.title} (istota {result.confidence}).{" "}
+                  {result.detail}
+                </p>
+              );
+            })}
         </div>
       )}
       <p className={styles.sources}>
@@ -372,7 +457,10 @@ export function DogVoiceBody({
         ·{" "}
         <a href="https://animalfacs.github.io/DogFACS/" target="_blank" rel="noreferrer">
           DogFACS
-        </a>
+        </a>{" "}
+        · Yin &amp; McCowan (2004), Animal Behaviour 68:343–355 · Morton (1977),
+        motivačno-štrukturálne pravidlá · Beerda a kol. (1998), stresové signály · Quaranta a kol.
+        (2007), asymetria vrtenia chvostom (automaticky ju nemeriame)
       </p>
     </section>
   );
