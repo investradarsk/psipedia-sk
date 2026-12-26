@@ -1,9 +1,11 @@
+import { seriesName } from "./shop-motif-series.ts";
 import { checkedBreedIds, resolveShopBreeds } from "./shop-breeds.ts";
 import type { CanonicalBreedOption } from "./breed-options.ts";
 import type { ShopPreviewProduct } from "./shop-supplier-preview.ts";
 
 export type ShopCategory = { id: string; name: string; description: string; position: number };
 export type ShopProductEdit = {
+  motifSeries?: string;
   breedIds?: number[];
   key: string;
   title: string;
@@ -151,6 +153,12 @@ export function applyShopCatalog(
     return [
       {
         ...product,
+        motifSeries:
+          edit.breedIds?.length === 1 &&
+          edit.categoryId &&
+          settings.categories.some((c) => c.id === edit.categoryId)
+            ? edit.motifSeries
+            : undefined,
         breedNames: resolveShopBreeds(edit.breedIds, names),
         title: edit.title,
         description: edit.description,
@@ -246,7 +254,15 @@ export function applyShopCatalogMutation(
       settings.edits.find((e) => e.key === key)?.breedIds,
       atlas,
     );
+    const previous = settings.edits.find((e) => e.key === key);
+    const motifSeries =
+      x.motifSeries === undefined ? previous?.motifSeries : seriesName(x.motifSeries);
+    if (motifSeries && (breedIds?.length !== 1 || !categoryId || x.photoPersonalization === true))
+      throw Error(
+        "Pre sériu vyberte kategóriu a jedno plemeno bez vlastnej fotografie, alebo vymažte názov série.",
+      );
     const edit: ShopProductEdit = {
+      ...(motifSeries ? { motifSeries } : {}),
       key,
       ...(breedIds ? { breedIds } : {}),
       title: clean(x.title, 200, true),

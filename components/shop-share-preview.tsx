@@ -1,8 +1,9 @@
 "use client";
-import { ShopBreedFilter } from "./shop-breed-filter";
+import { motifGroups, seriesCards, motifTitle } from "@/lib/shop-motif-series";
+import { MotifSelector, ShopBreedFilter } from "./shop-breed-filter";
 import { ShopGiftHero } from "./shop-gift-hero";
 import { customerVariant, catalogMatcher } from "@/lib/shop-customer-labels";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { House, Heart, ShoppingBag, ShoppingCart, UserRound, Menu, X } from "lucide-react";
 import { ShopCustomerPhotoProof } from "./admin-shop-customer-photo-proof";
 import {
@@ -222,7 +223,7 @@ function SharedStorefront({ products }: { products: SharedShopProduct[] }) {
     const order = {
       id: "DEMO-" + String(orders.length + 1).padStart(3, "0"),
       lines: cart.map((line) => ({
-        title: line.product.title,
+        title: motifTitle(line.product),
         variant: line.variant,
         quantity: line.quantity,
       })),
@@ -237,13 +238,15 @@ function SharedStorefront({ products }: { products: SharedShopProduct[] }) {
   const categories = [...new Set(products.map((p) => p.category))].sort((a, b) =>
     a.localeCompare(b, "sk"),
   );
+  const series = useMemo(() => motifGroups(products), [products]);
   const matches = catalogMatcher(query, breed);
-  const visible = products.filter(
+  const filtered = products.filter(
     (p) =>
       (screen !== "favorites" || favorites.includes(p.id)) &&
       (screen === "favorites" || !category || p.category === category) &&
       matches(p),
   );
+  const visible = screen === "favorites" ? filtered : seriesCards(filtered, series);
   if (sort === "price-asc" || sort === "price-desc")
     visible.sort((a, b) =>
       a.priceCents === null
@@ -427,7 +430,12 @@ function SharedStorefront({ products }: { products: SharedShopProduct[] }) {
                     <span>
                       <strong>{name}</strong>
                       <small>
-                        {countLabel(products.filter((p) => p.category === name).length)}
+                        {countLabel(
+                          seriesCards(
+                            products.filter((p) => p.category === name),
+                            series,
+                          ).length,
+                        )}
                       </small>
                     </span>
                     <span aria-hidden="true">→</span>
@@ -524,6 +532,14 @@ function SharedStorefront({ products }: { products: SharedShopProduct[] }) {
                       ? "♥ Odstrániť z obľúbených"
                       : "♡ Pridať do obľúbených"}
                   </button>
+                  <MotifSelector
+                    choices={series.get(selected)}
+                    selected={selected}
+                    onPick={(next) => {
+                      setSelected(next);
+                      selectVariant(next, variant);
+                    }}
+                  />
                   {selected.variants.length > 0 ? (
                     <label className={share.field}>
                       Variant
@@ -753,7 +769,11 @@ function SharedStorefront({ products }: { products: SharedShopProduct[] }) {
                       <SharedPhoto key={p.id} urls={p.images} alt={p.title} />
                     </button>
                     <div className={share.card}>
-                      <small>{[p.category, ...(p.breedNames ?? [])].join(" · ")}</small>
+                      <small>
+                        {series.has(p) && !breed && screen !== "favorites"
+                          ? p.category + " · Výber plemena"
+                          : [p.category, ...(p.breedNames ?? [])].join(" · ")}
+                      </small>
                       <h3>{p.title}</h3>
                       <strong>{priceLabel(p.priceCents)}</strong>
                       <button className={styles.primary} onClick={() => open(p)}>

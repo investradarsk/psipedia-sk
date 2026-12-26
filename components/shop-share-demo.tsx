@@ -1,4 +1,5 @@
 "use client";
+import { motifTitle } from "@/lib/shop-motif-series";
 import { customerVariant } from "@/lib/shop-customer-labels";
 
 import { useState } from "react";
@@ -85,7 +86,7 @@ export function SharedCart({
           {lines.map((line) => (
             <article key={line.id} className={share.cartLine}>
               <button className={share.textButton} onClick={() => onOpen(line.product)}>
-                {line.product.title}
+                {motifTitle(line.product)}
               </button>
               {line.photo && (
                 <img
@@ -222,7 +223,7 @@ export function SharedCheckout({
       <ul className={share.orderList}>
         {lines.map((line) => (
           <li key={line.id}>
-            {line.product.title} · {customerVariant(line.variant)} × {line.quantity}
+            {motifTitle(line.product)} · {customerVariant(line.variant)} × {line.quantity}
           </li>
         ))}
       </ul>
