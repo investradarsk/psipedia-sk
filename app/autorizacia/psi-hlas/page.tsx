@@ -22,6 +22,10 @@ export default async function DogVoiceBetaPage() {
   return (
     <main className={styles.publicPage}>
       <h1 className={styles.publicTitle}>Psí hlas</h1>
+      <p className={styles.publicIntro}>
+        Pri niektorých videách môže spracovanie zvuku trvať dĺžku vybraného úseku. Počas analýzy
+        nechajte stránku otvorenú.
+      </p>
       <AdminDogVoiceLab publicBeta breeds={options} />
     </main>
   );

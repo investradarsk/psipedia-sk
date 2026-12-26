@@ -1,10 +1,21 @@
 import { chromium } from "playwright";
 import { mkdirSync, readFileSync } from "node:fs";
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import assert from "node:assert/strict";
 import { resolve } from "node:path";
 
-const out = resolve(".e2e-artifacts/dog-voice-lab");
+const noWebGL = process.env.DOG_LAB_NO_WEBGL === "1";
+const playbackAudio = process.env.DOG_LAB_PLAYBACK_AUDIO === "1";
+const windowTest = process.env.DOG_LAB_WINDOW === "1";
+const out = resolve(
+  noWebGL
+    ? ".e2e-artifacts/dog-voice-lab/no-webgl"
+    : playbackAudio
+      ? ".e2e-artifacts/dog-voice-lab/playback-audio"
+      : windowTest
+        ? ".e2e-artifacts/dog-voice-lab/clip-window"
+        : ".e2e-artifacts/dog-voice-lab",
+);
 mkdirSync(out, { recursive: true });
 const server = spawn(
   process.execPath,
@@ -33,7 +44,7 @@ try {
   assert.ok(ready, "local Vite fixture ready");
   browser = await chromium.launch({
     ...(process.env.CHROMIUM_EXECUTABLE ? { executablePath: process.env.CHROMIUM_EXECUTABLE } : {}),
-    args: ["--no-sandbox"],
+    args: ["--no-sandbox", ...(noWebGL ? ["--disable-webgl"] : [])],
   });
   const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
   const failures = [],
@@ -48,12 +59,54 @@ try {
     )
       external.push(url);
   });
+  if (noWebGL) {
+    // Reproduce browsers where both DOM and offscreen WebGL texture creation
+    // are unavailable. The real audio and 2D image pipeline remain untouched.
+    await page.addInitScript(() => {
+      for (const prototype of [
+        HTMLCanvasElement.prototype,
+        globalThis.OffscreenCanvas?.prototype,
+      ]) {
+        if (!prototype) continue;
+        const original = prototype.getContext;
+        prototype.getContext = function (type, ...args) {
+          if (["webgl", "webgl2", "experimental-webgl"].includes(type)) return null;
+          return original.call(this, type, ...args);
+        };
+      }
+    });
+  }
+  if (playbackAudio) {
+    await page.addInitScript(() => {
+      // Simulate WebKit's rejected movie-container decode. Native media decoding,
+      // real PCM capture, offline resampling and ML inference below stay real.
+      AudioContext.prototype.decodeAudioData = function () {
+        return Promise.reject(
+          new DOMException("Test movie container unsupported", "EncodingError"),
+        );
+      };
+    });
+  }
   await page.goto(path);
+  if (noWebGL) {
+    assert.equal(
+      await page.evaluate(() =>
+        Boolean(
+          document.createElement("canvas").getContext("webgl") ||
+            document.createElement("canvas").getContext("webgl2"),
+        ),
+      ),
+      false,
+      "Browser really lacks WebGL",
+    );
+  }
   const title = page.getByRole("heading", { name: "Čo nám pes naznačuje?" });
   await title.waitFor();
   await page
     .locator("input[type=file]")
-    .setInputFiles(resolve("tests/fixtures/dog-voice-lab/labrador.webm"));
+    .setInputFiles(
+      resolve(process.env.DOG_LAB_CLIP || "tests/fixtures/dog-voice-lab/labrador.webm"),
+    );
   await page
     .getByRole("textbox", { name: "Čo sa vtedy dialo?" })
     .fill("Neo štekal, keď zazvonil zvonček a prišla návšteva.");
@@ -71,6 +124,15 @@ try {
         (e) => e.textContent === "Spustiť analýzu",
       )?.disabled,
   );
+  if (windowTest) {
+    await page.getByRole("region", { name: "Výber časového úseku" }).waitFor();
+    await page.getByLabel("Začiatok úseku", { exact: true }).fill("8.4");
+    await page.getByLabel("Dĺžka úseku", { exact: true }).fill("8.3");
+    await page.waitForFunction(() => {
+      const video = document.querySelector("video");
+      return video && !video.seeking && video.currentTime >= 8.3 && video.currentTime < 8.5;
+    });
+  }
   const mark = page.getByRole("button", { name: "Označiť oblasť papule kliknutím do obrazu" });
   const bounds = await mark.boundingBox();
   assert.ok(bounds);
@@ -84,12 +146,36 @@ try {
     {},
     { timeout: 180000 },
   );
+  if (playbackAudio || windowTest) {
+    const retry = page.getByRole("button", { name: "Skúsiť zvuk pri prehrávaní" });
+    if (await retry.isVisible()) {
+      await retry.click();
+      await start.waitFor();
+      await page.waitForFunction(
+        () =>
+          !Array.from(document.querySelectorAll("button")).find(
+            (e) => e.textContent === "Spustiť analýzu",
+          )?.disabled,
+        {},
+        { timeout: 180000 },
+      );
+    }
+    await page.getByText("ZVUK Z PREHRÁVANIA", { exact: true }).waitFor();
+  }
   const rows = page.locator("ol li");
   assert.ok((await rows.count()) >= 1, "real classifier recognized bark");
   await rows.first().getByRole("button").click();
   await page.getByText("INTERPRETÁCIA PSIPEDIA", { exact: true }).waitFor();
   await page.getByText("Počuj, niečo sa deje!", { exact: true }).waitFor();
-  assert.equal(await page.getByText("PES", { exact: true }).count(), 1);
+  if (noWebGL) {
+    await page
+      .getByText("Automatická detekcia psa nie je v tomto prehliadači dostupná.", { exact: false })
+      .waitFor();
+    assert.equal(await page.getByText("PES", { exact: true }).count(), 0);
+    await page.getByText("Detekcia nedostupná", { exact: true }).waitFor();
+  } else {
+    assert.equal(await page.getByText("PES", { exact: true }).count(), 1);
+  }
   await page.waitForFunction(() => {
     const canvas = document.querySelector("canvas[aria-label*='výrez']");
     const context = canvas?.getContext("2d");
@@ -119,6 +205,11 @@ try {
   const jsonFile = await localExport;
   await jsonFile.saveAs(out + "/feedback.json");
   const saved = JSON.parse(readFileSync(out + "/feedback.json", "utf8"));
+  if (windowTest) {
+    assert.ok(Math.abs(saved.duration - 8.3) < 0.15);
+    assert.ok(saved.events.every((e) => e.end <= saved.duration + 0.001));
+  }
+  assert.equal(saved.dogDetectionAvailable, !noWebGL);
   assert.equal(saved.profile.rating, "partial");
   assert.equal(saved.profile.breedId, "42");
   assert.equal(saved.profile.temperament, "");
@@ -139,6 +230,7 @@ try {
   await page.getByRole("button", { name: "Prispieť výsledkom" }).click();
   await page.getByText("Ďakujeme. Pozorovanie sme uložili", { exact: false }).waitFor();
   assert.equal(sent.consent, true);
+  assert.equal(sent.record.dogDetectionAvailable, !noWebGL);
   assert.equal(sent.record.profile.breedId, "42");
   assert.equal(sent.record.profile.rating, "partial");
   assert.equal(sent.record.profile.correction, undefined);
@@ -150,9 +242,19 @@ try {
   const download = await exportEvent;
   assert.match(download.suggestedFilename(), /\.(webm|mp4)$/);
   await download.saveAs(out + "/" + download.suggestedFilename());
+  if (windowTest) {
+    const probe = spawnSync("ffprobe", ["-v", "error", "-select_streams", "v", "-show_entries", "packet=pts_time", "-of", "csv=p=0", out + "/" + download.suggestedFilename()], { encoding: "utf8" });
+    assert.equal(probe.status, 0, probe.stderr);
+    const timestamps = probe.stdout.trim().split("\n").map((line) => parseFloat(line)).filter(Number.isFinite);
+    assert.ok(timestamps.length > 0 && Math.max(...timestamps) <= saved.duration + 0.5, "Export stays within the selected clip window");
+  }
   assert.deepEqual(failures, []);
   assert.deepEqual(external, []);
-  console.log("Real YAMNet/vision/overlay, mobile, local export and network isolation passed.");
+  console.log(
+    noWebGL
+      ? "Real no-WebGL fallback: audio, manual motion, optional contribution and export passed."
+      : "Real YAMNet/vision/overlay, mobile, local export and network isolation passed.",
+  );
 } finally {
   await browser?.close();
   server.kill();

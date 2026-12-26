@@ -302,3 +302,68 @@ test("0196 is an isolated pinned manual migration; generic backlog remains forbi
     /0196_dog_voice_feedback\.sql/,
   );
 });
+
+test("unavailable dog detector is distinct from a genuinely negative detection", () => {
+  const local = buildFeedbackRecord({
+    profile: emptyFeedback,
+    situation: "",
+    context: "unknown",
+    duration: 5,
+    events: [],
+    frames: 20,
+    dogFrames: 0,
+    muzzleFrames: 8,
+    dogDetectionAvailable: false,
+  });
+  assert.equal(parsePublicFeedback(publicFeedbackPayload(local)).dogDetectionAvailable, false);
+  assert.equal(
+    parsePublicFeedback({ ...publicFeedbackPayload(local), dogDetectionAvailable: true })
+      .dogDetectionAvailable,
+    true,
+  );
+  const old = publicFeedbackPayload(local);
+  delete old.dogDetectionAvailable;
+  assert.equal(parsePublicFeedback(old).dogDetectionAvailable, null);
+  const analysis = readFileSync("lib/dog-voice-analysis-client.ts", "utf8");
+  assert.match(analysis, /dogDetectionAvailable = false/);
+  assert.match(analysis, /return \{ frames, dogDetectionAvailable \}/);
+});
+
+test("movie-container decode fallback uses real local audio, user activation, cleanup and retry", () => {
+  const analysis = readFileSync("lib/dog-voice-analysis-client.ts", "utf8");
+  const component = readFileSync("components/admin-dog-voice-lab.tsx", "utf8");
+  assert.match(analysis, /createMediaElementSource\(clip\)/);
+  assert.match(analysis, /createScriptProcessor/);
+  assert.match(analysis, /context.resume\(\), clip.play\(\)/);
+  assert.match(analysis, /URL.revokeObjectURL\(url\)/);
+  assert.match(analysis, /decoded = await capturePlaybackAudio/);
+  assert.match(component, /Skúsiť zvuk pri prehrávaní/);
+  assert.doesNotMatch(analysis, /fetch\(|https:\/\//);
+});
+
+import {
+  selectClipWindow,
+  needsStreamingAudio,
+  CLIP_LIMIT_BYTES,
+  DIRECT_AUDIO_DECODE_LIMIT,
+} from "../lib/dog-voice-lab.ts";
+test("large source files stream and long videos use a bounded chosen window", () => {
+  assert.equal(CLIP_LIMIT_BYTES, 500 * 1024 * 1024);
+  assert.deepEqual(selectClipWindow(6), { start: 0, duration: 6 });
+  assert.deepEqual(selectClipWindow(120), { start: 0, duration: 30 });
+  assert.deepEqual(selectClipWindow(120, 50, 12), { start: 50, duration: 12 });
+  assert.deepEqual(selectClipWindow(120, 200, 90), { start: 119, duration: 1 });
+  assert.deepEqual(selectClipWindow(Infinity), { start: 0, duration: 0 });
+  assert.equal(needsStreamingAudio(DIRECT_AUDIO_DECODE_LIMIT + 1, 0, 6, 6), true);
+  assert.equal(needsStreamingAudio(100, 0, 30, 120), true);
+  assert.equal(needsStreamingAudio(100, 10, 6, 120), true);
+  assert.equal(needsStreamingAudio(100, 0, 6, 6), false);
+  assert.match(
+    readFileSync("lib/dog-voice-analysis-client.ts", "utf8"),
+    /forcePlayback \|\| mobileWebKit\(\) \|\| streaming/,
+  );
+  assert.match(
+    readFileSync("lib/dog-voice-export-client.ts", "utf8"),
+    /clip.currentTime >= start \+ duration/,
+  );
+});
