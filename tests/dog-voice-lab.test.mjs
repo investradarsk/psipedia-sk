@@ -1,0 +1,304 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import {
+  vocalFromScores,
+  mergeVocalWindows,
+  buildSubtitleFile,
+  roiAround,
+  rms,
+  waveform,
+  interpretation,
+  contextFromNote,
+  playfulCaption,
+} from "../lib/dog-voice-lab.ts";
+
+test("reject non-canine sounds and weak candidate", () => {
+  assert.equal(
+    vocalFromScores([
+      { categoryName: "Speech", score: 0.99 },
+      { categoryName: "Bark", score: 0.1 },
+    ]).vocal,
+    null,
+  );
+  assert.equal(
+    vocalFromScores([
+      { categoryName: "Dog", score: 0.89 },
+      { categoryName: "Bark", score: 0.78 },
+    ]).vocal,
+    "bark",
+  );
+  assert.equal(vocalFromScores([{ categoryName: "Whimper (dog)", score: 0.48 }]).vocal, "whimper");
+});
+test("merge contiguous matching windows, reject silence and preserve gaps", () => {
+  const w = (start, end, vocal, energy = 0.1) => ({ start, end, vocal, score: 0.7, energy });
+  const events = mergeVocalWindows([
+    w(0, 1, "bark"),
+    w(1, 2, "bark"),
+    w(2, 3, "bark", 0),
+    w(3, 4, "growl"),
+  ]);
+  assert.deepEqual(events, [
+    { start: 0, end: 2, vocal: "bark", score: 0.7 },
+    { start: 3, end: 4, vocal: "growl", score: 0.7 },
+  ]);
+  assert.match(
+    buildSubtitleFile(events, "unknown"),
+    /00:00:00,000 --> 00:00:02,000\n\[Interpretácia Psipedia\]/,
+  );
+  assert.match(interpretation("bark", "unknown"), /nedá spoľahlivo určiť/);
+});
+test("waveform is derived from actual PCM and ROI stays bounded", () => {
+  assert.equal(rms(new Float32Array([1, -1])), 1);
+  assert.deepEqual(waveform(new Float32Array([0, 0, 1, 1]), 2), [0, 1]);
+  for (const [x, y] of [
+    [0, 0],
+    [1, 1],
+    [0.5, 0.5],
+  ]) {
+    const b = roiAround(x, y);
+    assert.ok(b.x >= 0 && b.y >= 0 && b.x + b.w <= 1 && b.y + b.h <= 1);
+  }
+});
+test("protected admin route; inference local; acknowledged model and no invented confidence", () => {
+  const page = readFileSync("app/admin/nastroje/psi-hlas/page.tsx", "utf8");
+  const component = readFileSync("components/admin-dog-voice-lab.tsx", "utf8");
+  const inference = readFileSync("lib/dog-voice-analysis-client.ts", "utf8");
+  assert.match(page, /requireAdminPageUser\("\/admin\/nastroje\/psi-hlas"\)/);
+  assert.match(inference, /AudioClassifier\.createFromOptions/);
+  assert.match(inference, /ObjectDetector\.createFromOptions/);
+  assert.doesNotMatch(inference, /fetch\(|https:\/\//);
+  assert.match(component, /INTERPRETÁCIA PSIPEDIA/);
+  assert.match(component, /Nie je to istota zámeru/);
+});
+
+test("lab response has a dedicated local-only network policy and native document link", () => {
+  const worker = readFileSync("worker/index.ts", "utf8");
+  const tools = readFileSync("app/admin/nastroje/page.tsx", "utf8");
+  assert.match(worker, /url\.pathname === "\/admin\/nastroje\/psi-hlas"/);
+  assert.match(worker, /connect-src 'self'; font-src 'self' data:; worker-src 'self' blob:/);
+  assert.match(tools, /<a className=\{styles\.toolLink\} href="\/admin\/nastroje\/psi-hlas">/);
+});
+test("exported labels are branded Psipedia, model names only in methodology", () => {
+  const render = readFileSync("lib/dog-voice-export-client.ts", "utf8");
+  assert.match(render, /PSIPEDIA\.SK/);
+  assert.doesNotMatch(render, /YAMNet|EfficientDet/);
+});
+
+test("Slovak context notes guide interpretation without falsely guessing intent", () => {
+  assert.equal(contextFromNote("Neo štekal, keď zazvonil zvonček a prišla návšteva."), "alert");
+  assert.equal(contextFromNote("Hral som sa s ním s loptičkou."), "play");
+  assert.equal(contextFromNote("Ostal sám doma."), "alone");
+  assert.equal(contextFromNote("Návšteva sa s ním hrala."), "unknown");
+  assert.equal(contextFromNote("Nebola to hra."), "unknown");
+  assert.equal(playfulCaption("bark", "alert"), "Počuj, niečo sa deje!");
+});
+
+import {
+  buildFeedbackRecord,
+  emptyFeedback,
+  parsePublicFeedback,
+  publicFeedbackPayload,
+} from "../lib/dog-voice-feedback.ts";
+
+test("public beta is unlisted and receives local-only CSP, preserving admin auth", () => {
+  const page = readFileSync("app/autorizacia/psi-hlas/page.tsx", "utf8");
+  const worker = readFileSync("worker/index.ts", "utf8");
+  assert.match(page, /index: false/);
+  assert.doesNotMatch(page, /requireAdminPageUser/);
+  assert.match(worker, /url\.pathname === "\/autorizacia\/psi-hlas"/);
+  assert.match(worker, /X-Robots-Tag.*noindex/);
+  assert.match(worker, /isReviewAuthorRoute/);
+  assert.doesNotMatch(readFileSync("app/sitemap.ts", "utf8"), /psi-hlas/);
+});
+
+test("optional records allow empty feedback, preserve real metrics, and share only known labels", () => {
+  const record = buildFeedbackRecord({
+    profile: {
+      ...emptyFeedback,
+      correction: "private",
+      breed: "Neo",
+      before: "private",
+      breedId: "42",
+      rating: "partial",
+    },
+    situation: "private",
+    context: "alert",
+    duration: 5,
+    events: [{ start: 1, end: 2, score: 0.8, vocal: "bark" }],
+    frames: 20,
+    dogFrames: 12,
+    muzzleFrames: 0,
+  });
+  assert.equal(record.profile.correction, "private");
+  const publicRecord = publicFeedbackPayload(record);
+  assert.doesNotMatch(JSON.stringify(publicRecord), /private|Neo/);
+  const stored = parsePublicFeedback({
+    ...publicRecord,
+    secret: "ignored",
+    profile: { ...publicRecord.profile, notes: "ignored" },
+  });
+  assert.equal(stored.profile.breedId, "42");
+  assert.equal(stored.profile.rating, "partial");
+  assert.equal(stored.profile.notes, undefined);
+  assert.equal(stored.events[0].score, 0.8);
+  assert.equal(stored.secret, undefined);
+  assert.equal(parsePublicFeedback({ ...publicRecord, duration: 31 }), null);
+  assert.equal(parsePublicFeedback({ ...publicRecord, muzzleFrames: 99 }), null);
+  const silent = parsePublicFeedback(
+    publicFeedbackPayload(
+      buildFeedbackRecord({
+        profile: emptyFeedback,
+        situation: "",
+        context: "unknown",
+        duration: 3,
+        events: [],
+        frames: 12,
+        dogFrames: 4,
+        muzzleFrames: 0,
+      }),
+    ),
+  );
+  assert.ok(silent);
+  assert.equal(silent.profile.rating, "");
+  assert.equal(silent.events.length, 0);
+});
+
+test("feedback API requires explicit consent, bounded requests, rate limit and admin auth; deletion secret not exported", () => {
+  const api = readFileSync("lib/dog-voice-feedback-server.ts", "utf8");
+  const admin = readFileSync("app/api/admin/dog-voice-feedback/route.ts", "utf8");
+  assert.match(api, /requireExplicitOrigin: true/);
+  assert.match(api, /body.consent !== true/);
+  assert.match(api, /parsePublicFeedback/);
+  assert.match(api, /enforceRateLimit/);
+  assert.match(api, /DELETE FROM dog_voice_feedback WHERE deletion_hash/);
+  assert.match(admin, /getAdminApiUser/);
+  assert.match(admin, /SELECT id, created_at, payload_json FROM dog_voice_feedback/);
+  assert.doesNotMatch(admin, /deletion_hash/);
+});
+
+import { DatabaseSync } from "node:sqlite";
+import { handleDogVoiceFeedback } from "../lib/dog-voice-feedback-server.ts";
+
+test("isolated SQL: consent, insert, no raw text, verified deletion, abuse guards", async () => {
+  const sql = new DatabaseSync(":memory:");
+  sql.exec(readFileSync("drizzle/0196_dog_voice_feedback.sql", "utf8"));
+  sql.exec(
+    "CREATE TABLE security_rate_limits(bucket_key TEXT PRIMARY KEY, window_started_at TEXT NOT NULL, count INTEGER NOT NULL, expires_at TEXT NOT NULL)",
+  );
+  const db = {
+    prepare(query) {
+      const statement = sql.prepare(query);
+      return {
+        bind(...args) {
+          return {
+            async first() {
+              return statement.get(...repeatNamed(args, query)) ?? null;
+            },
+            async run() {
+              return statement.run(...repeatNamed(args, query));
+            },
+            async all() {
+              return { results: statement.all(...repeatNamed(args, query)) };
+            },
+          };
+        },
+      };
+    },
+  };
+  // D1 binds SQLite's numbered placeholders; node:sqlite expects a named-parameter object for ?NNN.
+  function repeatNamed(args, query) {
+    return /\?\d/.test(query) ? [Object.fromEntries(args.map((a, i) => ["?" + (i + 1), a]))] : args;
+  }
+  const bindings = { DB: db, PII_HASH_KEY: Buffer.alloc(32, 7).toString("base64url") };
+  function request(body, origin = "https://psipedia.sk", ip = "192.0.2.1") {
+    return new Request("https://psipedia.sk/api/public/dog-voice-feedback", {
+      method: "POST",
+      headers: { "content-type": "application/json", origin: origin, "cf-connecting-ip": ip },
+      body: JSON.stringify(body),
+    });
+  }
+  const record = publicFeedbackPayload(
+    buildFeedbackRecord({
+      profile: { ...emptyFeedback, rating: "partial" },
+      situation: "private",
+      context: "unknown",
+      duration: 5,
+      events: [],
+      frames: 20,
+      dogFrames: 4,
+      muzzleFrames: 0,
+    }),
+  );
+  const submit = {
+    action: "submit",
+    consent: true,
+    record: {
+      ...record,
+      rawVideo: "ignored",
+      profile: { ...record.profile, correction: "ignored" },
+    },
+  };
+  assert.equal(
+    (await handleDogVoiceFeedback(request({ ...submit, consent: false }), bindings)).status,
+    400,
+  );
+  assert.equal(
+    (await handleDogVoiceFeedback(request(submit, "https://external.test"), bindings)).status,
+    403,
+  );
+  const successful = await handleDogVoiceFeedback(request(submit), bindings);
+  assert.equal(successful.status, 201);
+  const { deletionCode } = await successful.json();
+  assert.match(deletionCode, /^[a-f0-9]{64}$/);
+  const stored = sql.prepare("SELECT deletion_hash,payload_json FROM dog_voice_feedback").get();
+  assert.notEqual(stored.deletion_hash, deletionCode);
+  assert.equal(JSON.parse(stored.payload_json).profile.rating, "partial");
+  assert.doesNotMatch(stored.payload_json, /ignored|private/);
+  const removed = await handleDogVoiceFeedback(
+    request({ action: "delete", code: deletionCode }),
+    bindings,
+  );
+  assert.equal(removed.status, 200);
+  assert.equal(sql.prepare("SELECT count(*) AS n FROM dog_voice_feedback").get().n, 0);
+  assert.equal(
+    (
+      await handleDogVoiceFeedback(
+        request({ action: "submit", consent: true, record: "a".repeat(17000) }),
+        bindings,
+      )
+    ).status,
+    400,
+  );
+  assert.equal((await handleDogVoiceFeedback(request(submit), {})).status, 503);
+  for (let i = 0; i < 12; i++)
+    assert.equal(
+      (
+        await handleDogVoiceFeedback(
+          request({ ...submit, consent: false }, undefined, "192.0.2.2"),
+          bindings,
+        )
+      ).status,
+      400,
+    );
+  assert.equal(
+    (await handleDogVoiceFeedback(request(submit, undefined, "192.0.2.2"), bindings)).status,
+    429,
+  );
+  sql.close();
+});
+
+test("0196 is an isolated pinned manual migration; generic backlog remains forbidden", async () => {
+  const { createHash } = await import("node:crypto");
+  const sql = readFileSync("drizzle/0196_dog_voice_feedback.sql");
+  const script = readFileSync("scripts/production-d1-dog-feedback-0196.mjs", "utf8");
+  const workflow = readFileSync(".github/workflows/production-d1-dog-feedback-0196.yml", "utf8");
+  assert.ok(script.includes(createHash("sha256").update(sql).digest("hex")));
+  assert.match(script, /GITHUB_EVENT_NAME === "workflow_dispatch"/);
+  assert.match(workflow, /environment: production/);
+  assert.match(workflow, /group: production-d1-migration/);
+  assert.match(
+    readFileSync("scripts/production-d1-migrate.mjs", "utf8"),
+    /0196_dog_voice_feedback\.sql/,
+  );
+});
