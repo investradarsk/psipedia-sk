@@ -1,10 +1,15 @@
 import type { Box } from "./dog-voice-lab";
 
 export type CanineDetection = { box: Box; score: number };
+export const sceneClasses = ["person", "horse", "cat", "sheep", "cow", "bird", "bicycle", "car", "motorcycle", "truck", "bus"] as const;
+export type SceneClass = (typeof sceneClasses)[number] | "large-animal";
+export type SceneObject = { kind: SceneClass; box: Box; score: number };
 type Media = HTMLVideoElement | HTMLImageElement | HTMLCanvasElement;
 export type CanineDetector = {
   detect: (media: Media) => Promise<CanineDetection[]>;
   close: () => void;
+  /** Other objects from the last full-frame inference; null means unavailable. */
+  scene?: () => SceneObject[] | null;
 };
 
 const ROOT = "/models/dog-lab";
@@ -135,7 +140,9 @@ async function createCocoDetector(): Promise<CanineDetector> {
     model.dispose();
     throw new Error("Canvas unavailable");
   }
+  let lastScene: SceneObject[] = [];
   return {
+    scene: () => lastScene,
     async detect(media) {
       const [width, height] = size(media);
       if (!width || !height) throw new Error("Image unavailable");
@@ -145,6 +152,15 @@ async function createCocoDetector(): Promise<CanineDetector> {
       canvas.height = Math.max(1, Math.round(height * scale));
       ctx.drawImage(media, 0, 0, canvas.width, canvas.height);
       const detections = await model.detect(canvas, 20, 0.3);
+      // The unfiltered model also classifies nearby people/animals.
+      lastScene = detections.flatMap((d) => {
+        const weakLivestock = ["horse", "cow", "sheep"].includes(d.class) && d.score >= 0.40 && d.score < 0.55;
+        if (!weakLivestock && (d.score < 0.55 || !sceneClasses.includes(d.class as (typeof sceneClasses)[number]))) return [];
+        const box = normalizedBox(...d.bbox, canvas.width, canvas.height);
+        // Similar partial silhouettes cannot establish a definite species.
+        const kind: SceneClass = weakLivestock ? "large-animal" : d.class as SceneClass;
+        return box ? [{ kind, box, score: d.score }] : [];
+      });
       return detections
         .filter((d) => d.class === "dog")
         .flatMap((d) => {
@@ -225,6 +241,7 @@ export async function createCanineDetector(detailed = false): Promise<CanineDete
   let mediaPipe: CanineDetector | null = null;
   let coco: CanineDetector | null = null;
   let cocoUnavailable = false;
+  let scene: SceneObject[] | null = null;
   const canvas = document.createElement("canvas");
   const ctx = canvas.getContext("2d", { willReadFrequently: true });
 
@@ -265,7 +282,9 @@ export async function createCanineDetector(detailed = false): Promise<CanineDete
   }
 
   return {
+    scene: () => scene,
     async detect(media) {
+      scene = null;
       const [width, height] = size(media);
       if (!width || !height) throw new Error("Image unavailable");
       let { detector, type } = await detectFull(false);
@@ -292,6 +311,18 @@ export async function createCanineDetector(detailed = false): Promise<CanineDete
           full = await detector.detect(media);
         } catch {
           return full;
+        }
+      }
+      // Never use cropped detections to describe the full scene. Reuse an
+      // existing COCO full-frame pass, or run one for detailed body analysis.
+      if (type === "coco") scene = detector.scene?.() ?? null;
+      else if (detailed) {
+        try {
+          const contextDetector = await getCoco();
+          await contextDetector.detect(media);
+          scene = contextDetector.scene?.() ?? null;
+        } catch {
+          // A missing scene engine is not evidence that no other actor exists.
         }
       }
       if (!fallback && !(detailed && width > height * 2.2 && full.length < 2)) return full;

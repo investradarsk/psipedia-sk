@@ -1,10 +1,12 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import { contextFromNote, type Context } from "@/lib/dog-voice-lab";
+import { contextFromNote, type Context, type VocalEvent } from "@/lib/dog-voice-lab";
 import {
   bodySignals,
   interpretBody,
   summarizeBodyScene,
+  summarizeSurroundings,
+  sceneNames,
   type BodySignal,
 } from "@/lib/dog-voice-body";
 import { inspectBodyMedia, type BodyFrame } from "@/lib/dog-voice-body-client";
@@ -18,6 +20,7 @@ export function DogVoiceBody({
   sharedContext = "",
   sharedContextKey = "unknown",
   sharedReady = false,
+  sharedVocalEvents = [],
   onSharedSignalsChange,
   sharedBreed = "",
 }: {
@@ -27,6 +30,7 @@ export function DogVoiceBody({
   sharedContext?: string;
   sharedContextKey?: Context;
   sharedReady?: boolean;
+  sharedVocalEvents?: readonly VocalEvent[];
   onSharedSignalsChange?: (signals: BodySignal[]) => void;
   sharedBreed?: string;
 } = {}) {
@@ -108,6 +112,7 @@ export function DogVoiceBody({
   const contextKey =
     isShared && contextDraft === null ? sharedContextKey : contextFromNote(context);
   const scene = summarizeBodyScene(frames, contextKey);
+  const surroundings = summarizeSurroundings(frames, isShared ? sharedVocalEvents : [], isShared ? sharedOffset : offset);
   const contextComplete = contextKey !== "unknown" && context.trim().length >= 12;
   useEffect(() => {
     const singleDog =
@@ -261,6 +266,12 @@ export function DogVoiceBody({
                   <span>Pes {i + 1}</span>
                 </div>
               ))}
+            {!busy && frame?.scene?.filter(item => item.kind !== "large-animal" || frames.filter(f => f.scene?.some(o => o.kind === "large-animal")).length >= 2).map((item, index) => (
+              <div className={styles.surroundingDetection} key={item.kind + index}
+                style={{left: `${item.box.x * 100}%`, top: `${item.box.y * 100}%`, width: `${item.box.w * 100}%`, height: `${item.box.h * 100}%`}}>
+                <span>{sceneNames[item.kind]}</span>
+              </div>
+            ))}
             {!busy && frame?.dogs.some((dog) => dog.anatomy?.points.length) && (
               <svg
                 className={styles.skeleton}
@@ -398,6 +409,11 @@ export function DogVoiceBody({
           <small>Čo sa pes môže snažiť komunikovať? Automatické pozorovania a kontext.</small>
           <h3>{error ? "Automatické vyhodnotenie nie je dostupné" : scene.title}</h3>
           <p>{error ? "Skúste iný záber alebo doplňte viditeľné znaky nižšie." : scene.detail}</p>
+          {!error && <section aria-label="Celá situácia">
+            <h4>Celá situácia: {surroundings.title}</h4>
+            <p>{surroundings.detail}</p>
+            {surroundings.evidence.map(item => <p key={item}>{item}</p>)}
+          </section>}
           {scene.evidence.map((item) => (
             <p key={item}>{item}</p>
           ))}

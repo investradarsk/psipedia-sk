@@ -823,3 +823,30 @@ test("dog runtime startup is bounded; late model gets disposed", async () => {
   assert.match(detector, /WASM_HAS_MULTITHREAD_SUPPORT", false/);
   assert.match(detector, /removeBackend\("wasm"\)/);
 });
+
+
+test("scene analysis links horse/person and audio observations without claiming cause or identity", async () => {
+  const { summarizeSurroundings } = await import("../lib/dog-voice-body.ts");
+  const dog={box:{x:.1,y:.3,w:.2,h:.3}};
+  const horse={kind:"horse",box:{x:.3,y:.1,w:.5,h:.6},score:.8};
+  const person={kind:"person",box:{x:.1,y:.6,w:.4,h:.4},score:.85};
+  const frames=[{at:0,dogs:[dog],scene:[horse,person]}, {at:.5,dogs:[dog],scene:[horse,person]}, {at:1,dogs:[],scene:[horse]}, {at:1.5,dogs:[],scene:[]}];
+  const result=summarizeSurroundings(frames,[{start:.2,end:.6,vocal:"dog",score:.41}]);
+  assert.match(result.detail,/kôň.*človek|človek.*kôň/i);
+  assert.match(result.evidence.join(" "),/zdroj zvuku ani súvislosť.*nie sú potvrdené/i);
+  assert.match(result.evidence.join(" "),/mohla.*kamera|pohla kamera/i);
+  assert.match(summarizeSurroundings([{at:0,dogs:[dog],scene:null}]).title,/neoverené/);
+  assert.doesNotMatch(summarizeSurroundings([{at:0,dogs:[dog],scene:[{...horse,score:.3}]}]).detail,/kôň/);
+});
+
+
+test("repeated weak livestock signals are described only as a possible larger animal", async () => {
+  const { summarizeSurroundings } = await import("../lib/dog-voice-body.ts");
+  const dog={box:{x:.1,y:.3,w:.2,h:.3}};
+  const animal={kind:"large-animal",box:{x:.3,y:.1,w:.5,h:.6},score:.43};
+  const items=[{at:0,dogs:[dog],scene:[animal]}, {at:.5,dogs:[dog],scene:[animal]}];
+  const result=summarizeSurroundings(items);
+  assert.match(result.detail,/možné väčšie zviera/);
+  assert.doesNotMatch(result.detail,/kôň|krava|ovca/);
+  assert.doesNotMatch(summarizeSurroundings(items.slice(0,1)).detail,/možné väčšie zviera/);
+});

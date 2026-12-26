@@ -917,6 +917,7 @@ export function AdminDogVoiceLab({
           sharedOffset={offset}
           sharedDuration={duration}
           sharedReady={done && !isAudio}
+          sharedVocalEvents={events}
           onSharedSignalsChange={setBodyCues}
           sharedBreed={breedName}
           sharedContextKey={context}

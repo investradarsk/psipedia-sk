@@ -1,9 +1,9 @@
 import { seekVideo } from "./dog-voice-analysis-client";
 import type { Box } from "./dog-voice-lab";
-import { createCanineDetector } from "./dog-voice-detector-client";
+import { createCanineDetector, type SceneObject } from "./dog-voice-detector-client";
 import { createAnatomyAnalyzer, type Anatomy } from "./dog-voice-anatomy-client";
 export type BodyDetection = { box: Box; score: number; anatomy?: Anatomy };
-export type BodyFrame = { at: number; dogs: BodyDetection[] };
+export type BodyFrame = { at: number; dogs: BodyDetection[]; scene?: SceneObject[] | null };
 export async function inspectBodyMedia(
   media: HTMLImageElement | HTMLVideoElement,
   signal: AbortSignal,
@@ -29,6 +29,7 @@ export async function inspectBodyMedia(
       const at = offset + i / 2;
       if (isVideo) await seekVideo(media, at, signal);
       const dogs: BodyDetection[] = await detector.detect(media);
+      const scene = detector.scene?.() ?? null;
       if (dogs.length && !anatomy && !anatomyFailed) {
         try {
           anatomy = await createAnatomyAnalyzer();
@@ -47,7 +48,7 @@ export async function inspectBodyMedia(
             /* do not fabricate anatomy when inference fails */
           }
         }
-      result.push({ at, dogs });
+      result.push({ at, dogs, scene });
       progress(Math.round((100 * (i + 1)) / count));
     }
     return result;
