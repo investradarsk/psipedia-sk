@@ -340,3 +340,30 @@ test("movie-container decode fallback uses real local audio, user activation, cl
   assert.match(component, /Skúsiť zvuk pri prehrávaní/);
   assert.doesNotMatch(analysis, /fetch\(|https:\/\//);
 });
+
+import {
+  selectClipWindow,
+  needsStreamingAudio,
+  CLIP_LIMIT_BYTES,
+  DIRECT_AUDIO_DECODE_LIMIT,
+} from "../lib/dog-voice-lab.ts";
+test("large source files stream and long videos use a bounded chosen window", () => {
+  assert.equal(CLIP_LIMIT_BYTES, 500 * 1024 * 1024);
+  assert.deepEqual(selectClipWindow(6), { start: 0, duration: 6 });
+  assert.deepEqual(selectClipWindow(120), { start: 0, duration: 30 });
+  assert.deepEqual(selectClipWindow(120, 50, 12), { start: 50, duration: 12 });
+  assert.deepEqual(selectClipWindow(120, 200, 90), { start: 119, duration: 1 });
+  assert.deepEqual(selectClipWindow(Infinity), { start: 0, duration: 0 });
+  assert.equal(needsStreamingAudio(DIRECT_AUDIO_DECODE_LIMIT + 1, 0, 6, 6), true);
+  assert.equal(needsStreamingAudio(100, 0, 30, 120), true);
+  assert.equal(needsStreamingAudio(100, 10, 6, 120), true);
+  assert.equal(needsStreamingAudio(100, 0, 6, 6), false);
+  assert.match(
+    readFileSync("lib/dog-voice-analysis-client.ts", "utf8"),
+    /forcePlayback \|\| mobileWebKit\(\) \|\| streaming/,
+  );
+  assert.match(
+    readFileSync("lib/dog-voice-export-client.ts", "utf8"),
+    /clip.currentTime >= start \+ duration/,
+  );
+});

@@ -38,6 +38,11 @@ jobs:
       - run: node tests/dog-voice-lab-browser.mjs
       - run: DOG_LAB_NO_WEBGL=1 node tests/dog-voice-lab-browser.mjs
       - run: DOG_LAB_PLAYBACK_AUDIO=1 node tests/dog-voice-lab-browser.mjs
+      - name: Prepare longer local fixture and test selected segment
+        run: |
+          if ! command -v ffmpeg; then sudo apt-get update && sudo apt-get install -y ffmpeg; fi
+          ffmpeg -y -hide_banner -loglevel error -stream_loop 4 -i tests/fixtures/dog-voice-lab/labrador.webm -c copy /tmp/dog-lab-long.webm
+          DOG_LAB_WINDOW=1 DOG_LAB_CLIP=/tmp/dog-lab-long.webm node tests/dog-voice-lab-browser.mjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:

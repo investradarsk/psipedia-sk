@@ -3,7 +3,7 @@
 Protected operator entry: Admin → Nástroje → Psí hlas. The shareable beta is /autorizacia/psi-hlas; it is unlisted, noindex/no-store and requires no account. Anyone with the URL can use it. It is not a confidential access link. The analysis and media export remain local; there is no paid model service or media upload endpoint.
 
 ## Use
-1. Select an MP4/MOV/WebM clip with a browser-supported codec, maximum 30 seconds and 40 MB.
+1. Select an MP4/MOV/WebM clip with a browser-supported codec, up to 500 MB. For longer media, select a bounded analysis window up to 30 seconds. Audio for source files over 40 MiB or selected excerpts is collected through local playback without reading the whole source into an ArrayBuffer. Playback, tracking, timed captions, exports and feedback are relative to the selected window.
 2. Describe the observed situation in Slovak or choose the category manually. Simple conservative keyword matching suggests a single unambiguous context; contradictory/negated or unfamiliar descriptions remain unknown. The note stays in the browser and is not embedded in exported video.
 3. Optionally click on the muzzle in a paused frame to initialize the approximately tracked region, then select “Spustiť analýzu”.
 4. Review the observed audio windows, dog bounding box and tracked image crop. The sound score is from the actual YAMNet classifier; percentages of image frames are coverage, not confidence about meaning. Editable context affects the humane interpretation and creative timed captions, not the acoustic detector.
