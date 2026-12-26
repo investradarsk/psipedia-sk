@@ -228,35 +228,45 @@ createRoot(document.querySelector("#root")!).render(
       }
       shippingSettings={new URLSearchParams(location.search).has("shipping") ? settings : undefined}
       products={
-        new URLSearchParams(location.search).has("motifs")
+        new URLSearchParams(location.search).has("offers")
           ? [
-              { ...base, motifSeries: "rano", breedNames: ["Labradorský retriever"] },
               {
                 ...base,
-                id: "other-shirt",
-                motifSeries: "rano",
-                breedNames: ["Zlatý retriever"],
-                variants: base.variants.map((v) => ({ ...v, id: "other-" + v.id })),
-                image: "/tests/fixtures/private-shop-ui/green.svg",
-                gallery: [
-                  {
-                    url: "/tests/fixtures/private-shop-ui/green.svg",
-                    variantIds: ["other-1", "other-2", "other-4"],
-                  },
-                ],
+                title: "Labrador – môj parťák na každý deň",
+                priceCurrency: "USD",
+                description: "Potlač pri západe slnka. Kľúčové slová: labrador",
               },
+              mug,
             ]
-          : largeShop
-            ? largeProducts
-            : denseShop
-              ? denseProducts
-              : [
-                  base,
-                  {
-                    ...mug,
-                    photoPersonalization: new URLSearchParams(location.search).has("photo"),
-                  },
-                ]
+          : new URLSearchParams(location.search).has("motifs")
+            ? [
+                { ...base, motifSeries: "rano", breedNames: ["Labradorský retriever"] },
+                {
+                  ...base,
+                  id: "other-shirt",
+                  motifSeries: "rano",
+                  breedNames: ["Zlatý retriever"],
+                  variants: base.variants.map((v) => ({ ...v, id: "other-" + v.id })),
+                  image: "/tests/fixtures/private-shop-ui/green.svg",
+                  gallery: [
+                    {
+                      url: "/tests/fixtures/private-shop-ui/green.svg",
+                      variantIds: ["other-1", "other-2", "other-4"],
+                    },
+                  ],
+                },
+              ]
+            : largeShop
+              ? largeProducts
+              : denseShop
+                ? denseProducts
+                : [
+                    base,
+                    {
+                      ...mug,
+                      photoPersonalization: new URLSearchParams(location.search).has("photo"),
+                    },
+                  ]
       }
       categoryList={
         largeShop

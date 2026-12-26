@@ -1,4 +1,5 @@
 "use client";
+import { customerOffer, photoLabel } from "@/lib/shop-customer-offer";
 import { catalogBreeds } from "@/lib/shop-breeds";
 import { motifGroups, seriesCards, motifTitle } from "@/lib/shop-motif-series";
 import { MotifSelector, ShopBreedFilter } from "./shop-breed-filter";
@@ -203,7 +204,7 @@ function ShopPhotoZoom({ p, url }: { p: ShopPreviewProduct; url: string }) {
   );
 }
 export function AdminRealShopPreview({
-  products,
+  products: sourceProducts,
   categoryList = [],
   shippingSettings,
   adminTools,
@@ -219,6 +220,7 @@ export function AdminRealShopPreview({
   adminNavigation?: ReactNode;
   persistTestRecords?: boolean;
 }) {
+  const products = useMemo(() => sourceProducts.map(customerOffer), [sourceProducts]);
   const lazyMockups = usePrivateShopMockups(routeBase === "/admin/eshop");
   const [route, setRoute] = useState<PrivateShopRoute>({ kind: "home" });
   const [workspace, setWorkspace] = useState<"shop" | "management">("shop");
@@ -438,6 +440,10 @@ export function AdminRealShopPreview({
   function showCatalog(target = "produkty", nextCategory?: string) {
     setMenuOpen(false);
     if (routeBase) {
+      if (nextCategory) {
+        setQuery("");
+        setSort("recommended");
+      }
       navigate(
         target === "obsah"
           ? { kind: "home" }
@@ -458,7 +464,12 @@ export function AdminRealShopPreview({
       document.getElementById(target)?.scrollIntoView({ block: "start" }),
     );
   }
+  const returnRoute = useRef<PrivateShopRoute>({ kind: "catalog" });
   function open(p: ShopPreviewProduct) {
+    if (routeBase && route.kind !== "product") {
+      returnRoute.current =
+        route.kind === "category" || route.kind === "favorites" ? route : { kind: "catalog" };
+    }
     const hash = "#produkt=" + encodeURIComponent(proofKey(p.supplier, p.id));
     if (routeBase) navigate({ kind: "product", supplier: p.supplier, id: p.id });
     else if (window.location.hash !== hash)
@@ -570,8 +581,10 @@ export function AdminRealShopPreview({
       setOwner("");
       setDog("");
       setQuantity(1);
-      setQuery("");
-      setSort("recommended");
+      if (!["home", "catalog", "category", "product", "favorites"].includes(routeKind)) {
+        setQuery("");
+        setSort("recommended");
+      }
     });
     return () => {
       active = false;
@@ -1030,7 +1043,11 @@ export function AdminRealShopPreview({
                   <span aria-hidden="true">›</span>
                   <span aria-current="page">{selected.title}</span>
                 </nav>
-                <button type="button" className={real.backToCatalog} onClick={() => showCatalog()}>
+                <button
+                  type="button"
+                  className={real.backToCatalog}
+                  onClick={() => (routeBase ? navigate(returnRoute.current) : showCatalog())}
+                >
                   ← Späť k produktom
                 </button>
                 <h1 className={real.productPageTitle} id="shop-product-title" tabIndex={-1}>
@@ -1098,8 +1115,7 @@ export function AdminRealShopPreview({
                   >
                     <div className={real.detailIntro}>
                       <small>
-                        {[selected.category, ...(selected.breedNames ?? [])].join(" · ")} /
-                        Personalizované
+                        {[selected.category, ...(selected.breedNames ?? [])].join(" · ")}
                       </small>
                       <strong>
                         {selected.priceCents
@@ -1259,6 +1275,12 @@ export function AdminRealShopPreview({
                         potvrdený.
                       </span>
                     </div>
+                    {!selected.priceCents && (
+                      <p className={real.note}>
+                        Zatiaľ chýba cena v eurách. Produkt si môžete prezrieť, ale do košíka ho
+                        ešte nepridáte.
+                      </p>
+                    )}
                     <div className={styles.priceLine + " " + real.detailPriceLine}>
                       <strong>
                         {selected.priceCents && quantity >= 1 && quantity <= SHOP_CART_MAX_QUANTITY
@@ -1406,7 +1428,6 @@ export function AdminRealShopPreview({
                           <h2>Darčeky na mieru</h2>
                         )}
                       </div>
-                      <p>Pri každom produkte nájdete možnosti úprav.</p>
                     </div>
                     <div className={real.catalogTools}>
                       <label>
@@ -1421,7 +1442,11 @@ export function AdminRealShopPreview({
                       <ShopBreedFilter products={products} value={breed} onChange={changeBreed} />
                       <label>
                         Zoradiť
-                        <select value={sort} onChange={(e) => setSort(e.target.value)}>
+                        <select
+                          aria-label="Zoradiť"
+                          value={sort}
+                          onChange={(e) => setSort(e.target.value)}
+                        >
                           <option value="recommended">Odporúčané</option>
                           <option value="price-asc">Najnižšia cena</option>
                           <option value="price-desc">Najvyššia cena</option>
@@ -1492,7 +1517,9 @@ export function AdminRealShopPreview({
                               >
                                 <Photo key={p.image ?? p.id} p={p} />
                               </RouteAction>
-                              <span className={styles.personalBadge}>Personalizované</span>
+                              {series.has(p) && (
+                                <span className={styles.personalBadge}>Výber plemena</span>
+                              )}
                               <button
                                 type="button"
                                 className={real.favoriteButton}
@@ -1512,39 +1539,40 @@ export function AdminRealShopPreview({
                               {galleryPhotos(applyLazyPrintifyMockups(p, lazyMockups.entries[p.id]))
                                 .length > 1 && (
                                 <span className={real.photoCount}>
-                                  {
+                                  {photoLabel(
                                     galleryPhotos(
                                       applyLazyPrintifyMockups(p, lazyMockups.entries[p.id]),
-                                    ).length
-                                  }{" "}
-                                  fotiek
+                                    ).length,
+                                  )}
                                 </span>
                               )}
                             </div>
                             <div className={styles.cardBody}>
                               <small>
-                                {series.has(p) && !breed && !favoritesOnly
-                                  ? p.category + " · Výber plemena"
-                                  : [p.category, ...(p.breedNames ?? [])].join(" · ")}
+                                {[
+                                  p.category,
+                                  ...(series.has(p) && !breed && !favoritesOnly
+                                    ? []
+                                    : (p.breedNames ?? [])),
+                                ].join(" · ")}
                               </small>
                               <h3>{p.title}</h3>
-                              <p className={real.cardDescription}>
-                                {p.description || "Darček na mieru."}
-                              </p>
                               <div className={styles.cardBottom}>
-                                <strong>
-                                  {p.priceCents
-                                    ? formatPreviewPrice(p.priceCents, p.priceCurrency)
-                                    : "Cenu pripravujeme"}
-                                </strong>
+                                {p.priceCents ? (
+                                  <strong>
+                                    {formatPreviewPrice(p.priceCents, p.priceCurrency)}
+                                  </strong>
+                                ) : (
+                                  <span className={real.pendingPrice}>Bez ceny</span>
+                                )}
                                 <RouteAction
                                   href={productHref(p)}
                                   onClick={() => open(p)}
-                                  aria-label={"Prispôsobiť " + p.title}
+                                  aria-label={"Detail produktu " + p.title}
                                   className={real.cardCustomize}
                                 >
                                   <ArrowIcon size={18} />
-                                  <span>Prispôsobiť</span>
+                                  <span>Detail</span>
                                 </RouteAction>
                               </div>
                               {!p.live && (

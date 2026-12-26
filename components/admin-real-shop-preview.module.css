@@ -233,14 +233,6 @@
   min-width: 0;
   overflow-wrap: anywhere;
 }
-.cardDescription {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  overflow: hidden;
-  overflow-wrap: anywhere;
-}
-
 /* Private admin navigation is separate from the customer-facing preview. */
 .workspace {
   background: var(--cream);
@@ -1210,6 +1202,12 @@
 }
 .favoriteButton[aria-pressed="true"] {
   color: var(--coral-dark);
+}
+.pendingPrice {
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.35;
+  font-weight: 600;
 }
 .cardCustomize {
   display: inline-flex;

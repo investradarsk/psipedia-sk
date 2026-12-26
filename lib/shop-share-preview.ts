@@ -1,3 +1,4 @@
+import { euroPrice, customerDescription } from "./shop-customer-offer.ts";
 import { motifGroups } from "./shop-motif-series.ts";
 import type { ShopPreviewProduct } from "./shop-supplier-preview.ts";
 import { printfulPreviewPhoto } from "./printful-catalog.ts";
@@ -22,7 +23,7 @@ export function sharedShopProducts(products: ShopPreviewProduct[]): SharedShopPr
   return products.flatMap((p, index) => {
     const group = groups.get(p);
     if (group && !codes.has(group)) codes.set(group, String(codes.size + 1));
-    const price = p.priceCents;
+    const price = euroPrice(p);
     const title = p.title.trim();
     if (!title || /^(copy of|kópia)/i.test(title)) return [];
     function photo(value: unknown) {
@@ -116,10 +117,7 @@ export function sharedShopProducts(products: ShopPreviewProduct[]): SharedShopPr
         title: title.slice(0, 200),
         ...(p.breedNames?.length ? { breedNames: p.breedNames } : {}),
         category: p.category.slice(0, 100),
-        description: p.description
-          .replace(/<[^>]*>/g, " ")
-          .trim()
-          .slice(0, 5000),
+        description: customerDescription(p.description).slice(0, 5000),
         priceCents:
           price !== null && Number.isSafeInteger(price) && price > 0 && price <= 1000000
             ? price
