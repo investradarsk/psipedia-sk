@@ -48,3 +48,9 @@ The same local decoder supports audio recordings (e.g. WAV, MP3, M4A if supporte
 The classifier uses overlapping 0.975 s analysis windows with a half-window hop. It runs a bounded, DC-corrected gain pass only for quiet non-silent PCM (up to 64× without clipping). A weak subtype requires independent canine-class evidence; unknown/unsupported sounds remain unknown. The displayed score belongs to the audio model and is not confidence in what the dog intends.
 
 Reproducible browser fixtures include actual barking, two scientific growl stimuli, a domestic-dog whine/squeak stimulus, and matched brown noise, plus copies attenuated by 35 dB. The small test suite is not a population-wide validation. The combined result uses detected sounds, supplied situation and explicitly marked body cues; animal detection alone is not body-language inference.
+
+## Graphics-context fallback and result selection
+
+If MediaPipe cannot initialise or read a frame (including a missing/lost WebGL context), both voice and body analysis switch to the same locally executed COCO-SSD Lite MobileNet V2 detector with TensorFlow.js WASM, or its CPU backend if WASM cannot initialise. Inference uses bounded 512-pixel frames and never sends the recording to a server. The original model and shards are downloaded at build time with fixed SHA-256 integrity checks and served locally. The model detects dogs and approximate bounds, not gestures, anatomy or intent. Only the time of the first actual recognized vocal event is selected after a completed sound analysis; if no event was found, playback remains at the start. The user can still scrub and correct the marked region manually.
+
+Regression coverage uses the real local recording in a browser where all WebGL context creation is deliberately disabled, plus the production CSP. Separate body tests cover a photo, two dogs, video and shared video, without WebGL. The normal MediaPipe route and audio-only route remain supported.

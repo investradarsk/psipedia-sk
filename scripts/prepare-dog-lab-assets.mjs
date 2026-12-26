@@ -1,6 +1,6 @@
 import { copyFileSync, mkdirSync, statSync, existsSync } from "node:fs";
 import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 const base = new URL("../public/models/dog-lab/", import.meta.url);
 const models = {
   "yamnet.tflite": "4d8b4a53282dc83ef04e3e7dbc4fbc98082e34e44ed798e16c3a0cdd4c584faf",
@@ -33,4 +33,55 @@ for (const type of ["audio", "vision"]) {
   for (const file of ["LICENSE", "NOTICE"]) {
     if (existsSync(new URL(file, pkg))) copyFileSync(new URL(file, pkg), new URL(file, target));
   }
+}
+
+// Apache-2.0 COCO-SSD lite_mobilenet_v2 fallback, downloaded at build time
+// and integrity-pinned. No client calls to Google or other third parties.
+const cocoRoot = new URL("coco-ssd/", base);
+mkdirSync(cocoRoot, { recursive: true });
+const cocoAssets = {
+  "model.json": "3770b2528339b1e3340cb74360e1e40401816b009779aeb8d0cce3a4353ea3a9",
+  "group1-shard1of5": "0e7af0f713e98521252321f7f84892c31cefccccec3ac64c84e5065b75ed5646",
+  "group1-shard2of5": "74cc6cfc2c4510c9cd81b8ad4cebf6f6a8f305119bb365ce0eb96276da38519a",
+  "group1-shard3of5": "50383033f893eae136392a403e8f70ade5efd90867df5695c4ca5ac640e14f38",
+  "group1-shard4of5": "d856dc534c780068bbf6c666ce1516df2c8433d87578aa31fcdf197de7058cc2",
+  "group1-shard5of5": "3d356f1fb6dfca6af78c56db34d9326706d0196e303f9de6b04f236ca79ed309",
+};
+function digest(data) {
+  return createHash("sha256").update(data).digest("hex");
+}
+for (const [file, hash] of Object.entries(cocoAssets)) {
+  const local = new URL(file === "model.json" ? "upstream-model.json" : file + ".bin", cocoRoot);
+  if (existsSync(local) && digest(readFileSync(local)) === hash) continue;
+  const previous = new URL(file, cocoRoot);
+  if (existsSync(previous) && digest(readFileSync(previous)) === hash) {
+    copyFileSync(previous, local);
+    continue;
+  }
+  const response = await fetch(
+    "https://storage.googleapis.com/tfjs-models/savedmodel/ssdlite_mobilenet_v2/" + file,
+    { signal: AbortSignal.timeout(90_000) },
+  );
+  if (!response.ok) throw new Error("Dog fallback model download failed: " + file);
+  const bytes = Buffer.from(await response.arrayBuffer());
+  if (bytes.length > 25 * 1024 * 1024 || digest(bytes) !== hash)
+    throw new Error("Dog fallback model integrity check failed: " + file);
+  writeFileSync(local, bytes);
+}
+// Use explicit .bin paths for static asset routing; model weights remain byte-identical.
+const manifest = JSON.parse(readFileSync(new URL("upstream-model.json", cocoRoot), "utf8"));
+for (const group of manifest.weightsManifest)
+  group.paths = group.paths.map((path) => path + ".bin");
+writeFileSync(new URL("model.json", cocoRoot), JSON.stringify(manifest));
+const tfjsTarget = new URL("runtime/tfjs/", base);
+mkdirSync(tfjsTarget, { recursive: true });
+const tfjsDist = new URL("../node_modules/@tensorflow/tfjs-backend-wasm/dist/", import.meta.url);
+for (const file of [
+  "tfjs-backend-wasm.wasm",
+  "tfjs-backend-wasm-simd.wasm",
+  "tfjs-backend-wasm-threaded-simd.wasm",
+]) {
+  const source = new URL(file, tfjsDist);
+  if (statSync(source).size > 25 * 1024 * 1024) throw new Error("Worker asset exceeds 25 MiB");
+  copyFileSync(source, new URL(file, tfjsTarget));
 }

@@ -70,7 +70,11 @@ test("protected admin route; inference local; acknowledged model and no invented
   const inference = readFileSync("lib/dog-voice-analysis-client.ts", "utf8");
   assert.match(page, /requireAdminPageUser\("\/admin\/nastroje\/psi-hlas"\)/);
   assert.match(inference, /AudioClassifier\.createFromOptions/);
-  assert.match(inference, /ObjectDetector\.createFromOptions/);
+  const detector = readFileSync("lib/dog-voice-detector-client.ts", "utf8");
+  assert.match(detector, /ObjectDetector\.createFromOptions/);
+  assert.match(detector, /createCocoDetector/);
+  assert.match(detector, /setBackend\("wasm"\)/);
+  assert.doesNotMatch(detector, /https:\/\//);
   assert.doesNotMatch(inference, /fetch\(|https:\/\//);
   assert.match(component, /INTERPRETÁCIA PSIPEDIA/);
   assert.match(component, /Nie je to istota zámeru/);

@@ -55,9 +55,24 @@ try {
   }
   browser = await chromium.launch({
     ...(process.env.CHROMIUM_EXECUTABLE ? { executablePath: process.env.CHROMIUM_EXECUTABLE } : {}),
-    args: ["--no-sandbox"],
+    args: ["--no-sandbox", ...(process.env.DOG_LAB_NO_WEBGL === "1" ? ["--disable-webgl"] : [])],
   });
   const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  if (process.env.DOG_LAB_NO_WEBGL === "1") {
+    await page.addInitScript(() => {
+      for (const prototype of [
+        HTMLCanvasElement.prototype,
+        globalThis.OffscreenCanvas?.prototype,
+      ]) {
+        if (!prototype) continue;
+        const original = prototype.getContext;
+        prototype.getContext = function (type, ...args) {
+          if (["webgl", "webgl2", "experimental-webgl"].includes(type)) return null;
+          return original.call(this, type, ...args);
+        };
+      }
+    });
+  }
   const failures = [],
     external = [];
   page.on("pageerror", (error) => failures.push(error.message));
