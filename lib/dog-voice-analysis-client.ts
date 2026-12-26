@@ -2,7 +2,11 @@ import type { ObjectDetector as DogDetector } from "@mediapipe/tasks-vision";
 import { rms, vocalFromScores, waveform, type Box, type SoundWindow } from "./dog-voice-lab";
 
 export type VideoFrame = { at: number; dog: Box | null; muzzle: Box | null; motion: number | null };
-export type SoundAnalysis = { windows: SoundWindow[]; wave: number[] };
+export type SoundAnalysis = {
+  windows: SoundWindow[];
+  wave: number[];
+  capture: "buffer" | "playback";
+};
 export type VisionAnalysis = { frames: VideoFrame[]; dogDetectionAvailable: boolean };
 const ASSETS = "/models/dog-lab";
 
@@ -10,23 +14,165 @@ function check(signal: AbortSignal) {
   if (signal.aborted) throw new DOMException("Cancelled", "AbortError");
 }
 
+function mobileWebKit() {
+  return (
+    /iPhone|iPad|iPod/i.test(navigator.userAgent) ||
+    (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1)
+  );
+}
+
+async function decodeAudioFile(file: File) {
+  const decoder = new AudioContext();
+  try {
+    return await decoder.decodeAudioData(await file.arrayBuffer());
+  } finally {
+    await decoder.close();
+  }
+}
+
+/** Safari may play MOV/MP4 but reject decodeAudioData on the movie container.
+ * Capture real PCM from the browser's own local media decoder instead.
+ * Nothing is sent to a server. Playback is silent and time-bounded. */
+async function capturePlaybackAudio(file: File, duration: number, signal: AbortSignal) {
+  check(signal);
+  const context = new AudioContext();
+  const clip = document.createElement("video");
+  const url = URL.createObjectURL(file);
+  clip.playsInline = true;
+  clip.preload = "auto";
+  clip.src = url;
+  // A connected offscreen media element works more consistently on iOS.
+  clip.setAttribute("aria-hidden", "true");
+  clip.style.cssText =
+    "position:fixed;left:-100px;top:-100px;width:1px;height:1px;opacity:0;pointer-events:none";
+  document.body.appendChild(clip);
+  const chunks: Float32Array[] = [];
+  let samples = 0;
+  let source: MediaElementAudioSourceNode | null = null;
+  let processor: ScriptProcessorNode | null = null;
+  let mute: GainNode | null = null;
+  try {
+    source = context.createMediaElementSource(clip);
+    // ScriptProcessor is used deliberately for broad iOS WebKit support;
+    // the offline classifier still consumes its exact PCM, not an estimate.
+    processor = context.createScriptProcessor(4096, 1, 1);
+    mute = context.createGain();
+    mute.gain.value = 0;
+    source.connect(processor);
+    processor.connect(mute);
+    mute.connect(context.destination);
+    const maxSamples = Math.ceil(duration * context.sampleRate);
+    processor.onaudioprocess = (event) => {
+      event.outputBuffer.getChannelData(0).fill(0);
+      if (clip.paused || clip.readyState < 2 || samples >= maxSamples || signal.aborted) return;
+      const data = event.inputBuffer.getChannelData(0);
+      const chunk = new Float32Array(data.subarray(0, Math.min(data.length, maxSamples - samples)));
+      chunks.push(chunk);
+      samples += chunk.length;
+    };
+    await new Promise<void>((resolve, reject) => {
+      let settled = false;
+      const finish = (error?: Error) => {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        if (error) reject(error);
+        else resolve();
+      };
+      const ended = () => finish();
+      const failed = () => finish(new Error("Prehliadač nedokázal prehrať zvukovú stopu videa."));
+      const abort = () => finish(new DOMException("Cancelled", "AbortError"));
+      const timer = window.setTimeout(
+        () =>
+          finish(
+            new Error("Zvuk sa počas prehrávania nepodarilo zachytiť. Skúste analýzu zvuku znova."),
+          ),
+        Math.min(60_000, Math.ceil(duration * 1000) + 15_000),
+      );
+      function cleanup() {
+        window.clearTimeout(timer);
+        clip.removeEventListener("ended", ended);
+        clip.removeEventListener("error", failed);
+        signal.removeEventListener("abort", abort);
+      }
+      clip.addEventListener("ended", ended, { once: true });
+      clip.addEventListener("error", failed, { once: true });
+      signal.addEventListener("abort", abort, { once: true });
+      if (signal.aborted) {
+        abort();
+        return;
+      }
+      // Invoke both synchronously while the original analysis click still
+      // grants user activation. A separate retry button covers rejected play.
+      Promise.all([context.resume(), clip.play()]).catch(() =>
+        finish(new Error("Prehliadač vyžaduje nové kliknutie na analýzu zvuku pri prehrávaní.")),
+      );
+    });
+    check(signal);
+    if (!samples) throw new Error("Zo zvukovej stopy sa nepodarilo získať žiadne vzorky.");
+    const buffer = context.createBuffer(1, samples, context.sampleRate);
+    const pcm = buffer.getChannelData(0);
+    let offset = 0;
+    for (const chunk of chunks) {
+      pcm.set(chunk, offset);
+      offset += chunk.length;
+    }
+    if (!pcm.some((sample) => Math.abs(sample) > 0.00001)) {
+      throw new Error("Zvuková stopa bola tichá alebo sa ju nepodarilo zachytiť pri prehrávaní.");
+    }
+    return buffer;
+  } finally {
+    clip.pause();
+    clip.removeAttribute("src");
+    clip.load();
+    clip.remove();
+    URL.revokeObjectURL(url);
+    if (processor) processor.onaudioprocess = null;
+    source?.disconnect();
+    processor?.disconnect();
+    mute?.disconnect();
+    await context.close().catch(() => undefined);
+  }
+}
+
 export async function analyzeAudio(
   file: File,
   duration: number,
   signal: AbortSignal,
+  forcePlayback = false,
+  onMode?: (mode: "buffer" | "playback") => void,
 ): Promise<SoundAnalysis> {
-  const AudioContext = window.AudioContext;
-  if (!AudioContext) throw new Error("Prehliadač nepodporuje spracovanie zvuku.");
-  const decoder = new AudioContext();
+  if (!window.AudioContext) throw new Error("Prehliadač nepodporuje spracovanie zvuku.");
   let decoded: AudioBuffer;
-  try {
-    decoded = await decoder.decodeAudioData(await file.arrayBuffer());
-  } catch {
-    throw new Error(
-      "Zvuk z tohto videa sa nepodarilo dekódovať. Skúste MP4 so zvukom AAC alebo WebM/Opus.",
-    );
-  } finally {
-    await decoder.close();
+  let capture: "buffer" | "playback" = "buffer";
+  // Start native media playback inside an explicit click on Apple mobile,
+  // where decodeAudioData may not accept a playable movie container.
+  if (forcePlayback || mobileWebKit()) {
+    capture = "playback";
+    onMode?.(capture);
+    try {
+      decoded = await capturePlaybackAudio(file, duration, signal);
+    } catch (error) {
+      check(signal);
+      if (forcePlayback) throw error;
+      capture = "buffer";
+      onMode?.(capture);
+      try {
+        decoded = await decodeAudioFile(file);
+      } catch {
+        throw error;
+      }
+    }
+  } else {
+    onMode?.(capture);
+    try {
+      decoded = await decodeAudioFile(file);
+    } catch {
+      check(signal);
+      capture = "playback";
+      onMode?.(capture);
+      decoded = await capturePlaybackAudio(file, duration, signal);
+    }
   }
   check(signal);
   const length = Math.max(1, Math.ceil(Math.min(duration, decoded.duration) * 16000));
@@ -68,7 +214,7 @@ export async function analyzeAudio(
   } finally {
     classifier.close();
   }
-  return { windows, wave: waveform(audio) };
+  return { windows, wave: waveform(audio), capture };
 }
 
 function seek(video: HTMLVideoElement, at: number, signal: AbortSignal) {

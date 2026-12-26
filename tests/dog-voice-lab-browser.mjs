@@ -5,8 +5,13 @@ import assert from "node:assert/strict";
 import { resolve } from "node:path";
 
 const noWebGL = process.env.DOG_LAB_NO_WEBGL === "1";
+const playbackAudio = process.env.DOG_LAB_PLAYBACK_AUDIO === "1";
 const out = resolve(
-  noWebGL ? ".e2e-artifacts/dog-voice-lab/no-webgl" : ".e2e-artifacts/dog-voice-lab",
+  noWebGL
+    ? ".e2e-artifacts/dog-voice-lab/no-webgl"
+    : playbackAudio
+      ? ".e2e-artifacts/dog-voice-lab/playback-audio"
+      : ".e2e-artifacts/dog-voice-lab",
 );
 mkdirSync(out, { recursive: true });
 const server = spawn(
@@ -68,6 +73,17 @@ try {
       }
     });
   }
+  if (playbackAudio) {
+    await page.addInitScript(() => {
+      // Simulate WebKit's rejected movie-container decode. Native media decoding,
+      // real PCM capture, offline resampling and ML inference below stay real.
+      AudioContext.prototype.decodeAudioData = function () {
+        return Promise.reject(
+          new DOMException("Test movie container unsupported", "EncodingError"),
+        );
+      };
+    });
+  }
   await page.goto(path);
   if (noWebGL) {
     assert.equal(
@@ -85,7 +101,9 @@ try {
   await title.waitFor();
   await page
     .locator("input[type=file]")
-    .setInputFiles(resolve("tests/fixtures/dog-voice-lab/labrador.webm"));
+    .setInputFiles(
+      resolve(process.env.DOG_LAB_CLIP || "tests/fixtures/dog-voice-lab/labrador.webm"),
+    );
   await page
     .getByRole("textbox", { name: "Čo sa vtedy dialo?" })
     .fill("Neo štekal, keď zazvonil zvonček a prišla návšteva.");
@@ -116,6 +134,22 @@ try {
     {},
     { timeout: 180000 },
   );
+  if (playbackAudio) {
+    const retry = page.getByRole("button", { name: "Skúsiť zvuk pri prehrávaní" });
+    if (await retry.isVisible()) {
+      await retry.click();
+      await start.waitFor();
+      await page.waitForFunction(
+        () =>
+          !Array.from(document.querySelectorAll("button")).find(
+            (e) => e.textContent === "Spustiť analýzu",
+          )?.disabled,
+        {},
+        { timeout: 180000 },
+      );
+    }
+    await page.getByText("ZVUK Z PREHRÁVANIA", { exact: true }).waitFor();
+  }
   const rows = page.locator("ol li");
   assert.ok((await rows.count()) >= 1, "real classifier recognized bark");
   await rows.first().getByRole("button").click();

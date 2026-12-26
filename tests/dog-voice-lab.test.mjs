@@ -328,3 +328,15 @@ test("unavailable dog detector is distinct from a genuinely negative detection",
   assert.match(analysis, /dogDetectionAvailable = false/);
   assert.match(analysis, /return \{ frames, dogDetectionAvailable \}/);
 });
+
+test("movie-container decode fallback uses real local audio, user activation, cleanup and retry", () => {
+  const analysis = readFileSync("lib/dog-voice-analysis-client.ts", "utf8");
+  const component = readFileSync("components/admin-dog-voice-lab.tsx", "utf8");
+  assert.match(analysis, /createMediaElementSource\(clip\)/);
+  assert.match(analysis, /createScriptProcessor/);
+  assert.match(analysis, /context.resume\(\), clip.play\(\)/);
+  assert.match(analysis, /URL.revokeObjectURL\(url\)/);
+  assert.match(analysis, /decoded = await capturePlaybackAudio/);
+  assert.match(component, /Skúsiť zvuk pri prehrávaní/);
+  assert.doesNotMatch(analysis, /fetch\(|https:\/\//);
+});

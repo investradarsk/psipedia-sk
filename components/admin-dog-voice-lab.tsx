@@ -156,7 +156,7 @@ export function AdminDogVoiceLab({
     setUrl(link);
     setFile(next);
   }
-  async function run() {
+  async function run(forcePlayback = false) {
     if (!video.current || !file || !duration || duration > CLIP_LIMIT_SECONDS || progress) return;
     const el = video.current;
     el.pause();
@@ -173,7 +173,19 @@ export function AdminDogVoiceLab({
     setProgress("Pripravujem analýzu zvuku…");
     try {
       try {
-        const audio = await analyzeAudio(file, duration, controller.signal);
+        const audio = await analyzeAudio(
+          file,
+          duration,
+          controller.signal,
+          forcePlayback,
+          (mode) => {
+            setProgress(
+              mode === "playback"
+                ? "Získavam zvuk pri tichom prehrávaní (môže trvať dĺžku videa)…"
+                : "Pripravujem analýzu zvuku…",
+            );
+          },
+        );
         if (controller.signal.aborted) return;
         setSounds(audio);
       } catch (e) {
@@ -331,7 +343,7 @@ export function AdminDogVoiceLab({
           <button
             type="button"
             disabled={!duration || duration > CLIP_LIMIT_SECONDS || !!progress}
-            onClick={run}
+            onClick={() => run()}
           >
             Spustiť analýzu
           </button>
@@ -369,7 +381,12 @@ export function AdminDogVoiceLab({
       )}
       {audioError && (
         <p role="status" className={styles.error}>
-          {audioError} Pokračujem iba s obrazom.
+          {audioError} Obraz sa vyhodnocuje samostatne.
+          {!progress && (
+            <button className={styles.secondary} type="button" onClick={() => run(true)}>
+              Skúsiť zvuk pri prehrávaní
+            </button>
+          )}
         </p>
       )}
       {progress && (
@@ -491,7 +508,13 @@ export function AdminDogVoiceLab({
         <div className={styles.telemetry}>
           <header>
             <span>01 / ZVUKOVÁ STOPA</span>
-            <span>{sounds ? "PSIPEDIA" : "ČAKÁ NA VIDEO"}</span>
+            <span>
+              {sounds?.capture === "playback"
+                ? "ZVUK Z PREHRÁVANIA"
+                : sounds
+                  ? "PSIPEDIA"
+                  : "ČAKÁ NA VIDEO"}
+            </span>
           </header>
           <div className={styles.wave} aria-label="Nameraná intenzita zvuku">
             {amplitude.length ? (
