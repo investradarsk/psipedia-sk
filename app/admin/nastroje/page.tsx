@@ -23,6 +23,7 @@ export default async function AdminTechnicalToolsPage() {
             <span className={styles.toolLabel}>Kontrola údajov v Notione</span>
             <span className={styles.toolDescription}>Samostatná diagnostika a konflikty</span>
           </Link>
+          {/* eslint-disable-next-line @next/next/no-html-link-for-pages -- Full document navigation is required for the local-only CSP on the dog lab. */}
           <a className={styles.toolLink} href="/admin/nastroje/psi-hlas">
             <span className={styles.toolLabel}>Psí hlas · experiment</span>
             <span className={styles.toolDescription}>Analýza videa a psích zvukov v prehliadači</span>
