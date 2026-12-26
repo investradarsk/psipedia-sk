@@ -122,10 +122,17 @@ function parseRows(values: unknown, supplier: "Printify" | "Printful"): ConfigRo
   return out;
 }
 /** Only the authenticated Admin page calls this. Verified snapshot URLs live in a runtime secret, not source. */
+// Printify publishes the numeric retail amount in the selling channel's currency.
+// Only the private Psipedia EUR channel opts in. Costs keep the feed currency.
+export function demoRetailCurrency(source: string | null) {
+  return source === "USD" ? "EUR" : source;
+}
+
 export function buildSupplierShopPreview(
   catalogue: PrintifyCatalogue,
   raw?: string,
   printful?: PrintfulCatalogue,
+  options: { euroDemo?: boolean } = {},
 ): ShopPreviewProduct[] {
   let config: RecordValue | null = null;
   try {
@@ -140,9 +147,9 @@ export function buildSupplierShopPreview(
       const conf = pconfig.get(p.id);
       // Keep the entire actual supplier gallery; verified snapshot is a fallback only.
       const gallery = printifyGallery(p, conf?.image ?? null);
-      // New supplier products are not in the verified snapshot config yet:
-      // fall back to the cheapest enabled variant price (with its currency)
-      // instead of showing no price at all.
+      const retailCurrency = options.euroDemo
+        ? demoRetailCurrency(catalogue.currency)
+        : catalogue.currency;
       const variantPrices = p.variants
         .filter((v) => v.enabled && v.priceCents !== null && v.priceCents > 0)
         .map((v) => v.priceCents as number);
@@ -154,10 +161,10 @@ export function buildSupplierShopPreview(
         category: conf?.category ?? "Ostatné",
         description: p.description || conf?.description || "",
         priceCents:
-          catalogue.currency === "EUR"
+          retailCurrency === "EUR"
             ? (supplierPrice ?? conf?.priceCents ?? null)
             : (conf?.priceCents ?? supplierPrice),
-        priceCurrency: conf?.priceCents != null ? "EUR" : catalogue.currency,
+        priceCurrency: conf?.priceCents != null ? "EUR" : retailCurrency,
         ...(p.blueprintId ? { blueprintId: p.blueprintId } : {}),
         image: gallery[0]?.url ?? null,
         gallery,
@@ -167,7 +174,7 @@ export function buildSupplierShopPreview(
             id: String(v.id),
             label: v.title,
             available: v.available,
-            ...(catalogue.currency === "EUR" && supplierPrice !== null
+            ...(retailCurrency === "EUR" && supplierPrice !== null
               ? { retailCents: v.priceCents }
               : {}),
           })),
