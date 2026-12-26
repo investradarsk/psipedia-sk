@@ -1,6 +1,13 @@
 import { paymentMethods } from "./shop-demo-options.ts";
 import { z } from "zod";
-import { DEMO_ORDER_STATES, MAX_DEMO_ORDERS, type DemoOrder } from "./shop-private-orders.ts";
+import { FULFILLMENT_TRANSITIONS, type FulfillmentStatus } from "./shop-order-lifecycle.ts";
+import {
+  demoShipments,
+  updateDemoOrder,
+  DEMO_ORDER_STATES,
+  MAX_DEMO_ORDERS,
+  type DemoOrder,
+} from "./shop-private-orders.ts";
 import { evaluateDemoCoupon } from "./shop-private-coupons.ts";
 import {
   demoCustomerSchema,
@@ -16,10 +23,15 @@ const orderId = z
 const country = z.enum(["SK", "CZ"]);
 const state = z.enum(DEMO_ORDER_STATES);
 const cents = z.number().int().min(0).max(10_000_000_000);
+const supplier = z.enum(["Printify", "Printful"]);
+const deliveryStatus = z.enum(
+  Object.keys(FULFILLMENT_TRANSITIONS) as [FulfillmentStatus, ...FulfillmentStatus[]],
+);
+const dispatch = z.strictObject({ supplier, status: deliveryStatus, at: z.iso.datetime() });
 const line = z.strictObject({
   id: uuid,
   productId: z.string().min(1).max(200),
-  supplier: z.enum(["Printify", "Printful"]),
+  supplier,
   title: z.string().min(1).max(300),
   variant: z.string().min(1).max(250),
   variantKey: z.string().min(1).max(300),
@@ -30,6 +42,7 @@ const line = z.strictObject({
 });
 const order = z
   .strictObject({
+    dispatches: z.array(dispatch).max(64).optional(),
     payment: z.enum(paymentMethods).optional(),
     id: orderId,
     createdAt: z.iso.datetime(),
@@ -92,6 +105,7 @@ export function parseShopTestRecords(value: unknown): ShopTestRecords {
 }
 const mutation = z.discriminatedUnion("type", [
   z.strictObject({ type: z.literal("order"), order }),
+  z.strictObject({ type: z.literal("shipment"), id: orderId, supplier, status: deliveryStatus }),
   z.strictObject({ type: z.literal("status"), id: orderId, state }),
   z.strictObject({ type: z.literal("remove"), id: orderId }),
   z.strictObject({ type: z.literal("customer"), customer }),
@@ -109,14 +123,37 @@ export function applyShopTestMutation(current: ShopTestRecords, input: unknown):
       customers = [];
       break;
     case "order":
-      if (change.order.state !== "new" || orders.some((o) => o.id === change.order.id))
+      if (
+        change.order.dispatches !== undefined ||
+        change.order.state !== "new" ||
+        orders.some((o) => o.id === change.order.id)
+      )
         throw Error("Neplatná nová testovacia objednávka.");
       orders = [{ ...change.order }, ...orders];
       break;
-    case "status":
-      if (!orders.some((o) => o.id === change.id)) throw Error("Testovacia objednávka neexistuje.");
-      orders = orders.map((o) => (o.id === change.id ? { ...o, state: change.state } : o));
+    case "status": {
+      const updated = updateDemoOrder(orders, change.id, change.state);
+      if (!updated.some((o, i) => o !== orders[i]))
+        throw Error("Tento stav objednávky už nie je možné zmeniť.");
+      orders = updated;
       break;
+    }
+    case "shipment": {
+      const order = orders.find((o) => o.id === change.id);
+      const shipment =
+        order && demoShipments(order).find((group) => group.supplier === change.supplier);
+      if (!shipment?.next.includes(change.status))
+        throw Error("Tento krok zásielky nie je povolený.");
+      const event = {
+        supplier: change.supplier,
+        status: change.status,
+        at: new Date().toISOString(),
+      };
+      orders = orders.map((o) =>
+        o.id === change.id ? { ...o, dispatches: [...(o.dispatches ?? []), event] } : o,
+      );
+      break;
+    }
     case "remove":
       if (!orders.some((o) => o.id === change.id)) throw Error("Testovacia objednávka neexistuje.");
       orders = orders.filter((o) => o.id !== change.id);

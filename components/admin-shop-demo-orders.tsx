@@ -2,6 +2,10 @@
 
 import { useState } from "react";
 import {
+  demoOrderPhase,
+  demoOrderSummary,
+  demoNextStates,
+  type DemoDispatch,
   DEMO_ORDER_LABELS,
   DEMO_ORDER_STATES,
   demoOrderGroups,
@@ -10,12 +14,19 @@ import {
   type DemoOrderState,
 } from "@/lib/shop-private-orders";
 import { formatPreviewPrice } from "@/lib/shop-preview-catalog";
+import { DemoShipmentTracker } from "./shop-demo-shipment-tracker";
 import styles from "./admin-shop-demo-orders.module.css";
 
+type Filter = ReturnType<typeof demoOrderPhase> | "all";
 type Props = {
   orders: readonly DemoOrder[];
   persistent?: boolean;
   disabled?: boolean;
+  onShipment: (
+    id: string,
+    supplier: DemoDispatch["supplier"],
+    status: DemoDispatch["status"],
+  ) => void;
   onStatus: (id: string, state: DemoOrderState) => void;
   onRemove: (id: string) => void;
 };
@@ -29,17 +40,18 @@ const price = (cents: number | null) => (cents === null ? "Neznáma" : formatPre
 export function AdminShopDemoOrders({
   orders,
   onStatus,
+  onShipment,
   onRemove,
   persistent = false,
   disabled = false,
 }: Props) {
-  const [filter, setFilter] = useState<DemoOrderState | "all">("all");
+  const [filter, setFilter] = useState<Filter>("all");
   const [search, setSearch] = useState("");
   const [confirmId, setConfirmId] = useState<string | null>(null);
   const query = search.trim().toLocaleLowerCase("sk");
   const visible = orders.filter(
     (order) =>
-      (filter === "all" || order.state === filter) &&
+      (filter === "all" || demoOrderPhase(order) === filter) &&
       (!query ||
         [
           order.id,
@@ -69,7 +81,7 @@ export function AdminShopDemoOrders({
         </div>
         <div>
           <span>Pripravené na test výroby</span>
-          <strong>{orders.filter((order) => order.state === "ready").length}</strong>
+          <strong>{orders.filter((order) => demoOrderPhase(order) === "ready").length}</strong>
         </div>
       </div>
       <div className={styles.tools}>
@@ -84,11 +96,11 @@ export function AdminShopDemoOrders({
         </label>
         <label>
           Stav objednávky
-          <select
-            value={filter}
-            onChange={(event) => setFilter(event.target.value as DemoOrderState | "all")}
-          >
+          <select value={filter} onChange={(event) => setFilter(event.target.value as Filter)}>
             <option value="all">Všetky</option>
+            <option value="processing">Vo výrobe alebo na ceste</option>
+            <option value="issue">Problém so zásielkou</option>
+            <option value="delivered">Doručené</option>
             {DEMO_ORDER_STATES.map((state) => (
               <option key={state} value={state}>
                 {DEMO_ORDER_LABELS[state]}
@@ -120,7 +132,7 @@ export function AdminShopDemoOrders({
                   {order.country === "SK" ? "Slovensko" : "Česko"}
                 </span>
               </div>
-              <strong className={styles.status}>{DEMO_ORDER_LABELS[order.state]}</strong>
+              <strong className={styles.status}>{demoOrderSummary(order)}</strong>
             </div>
             <div className={styles.amounts}>
               <span>
@@ -171,22 +183,25 @@ export function AdminShopDemoOrders({
                 grafiky, cien a dostupnosti.
               </p>
             </details>
+            <DemoShipmentTracker order={order} disabled={disabled} onShipment={onShipment} />
             <div className={styles.actions}>
-              <label>
-                Zmeniť stav
-                <select
-                  disabled={disabled}
-                  aria-label={`Zmeniť stav ${order.id}`}
-                  value={order.state}
-                  onChange={(event) => onStatus(order.id, event.target.value as DemoOrderState)}
-                >
-                  {DEMO_ORDER_STATES.map((state) => (
-                    <option key={state} value={state}>
-                      {DEMO_ORDER_LABELS[state]}
-                    </option>
-                  ))}
-                </select>
-              </label>
+              {demoNextStates(order).length > 0 && (
+                <label>
+                  Zmeniť stav
+                  <select
+                    disabled={disabled}
+                    aria-label={`Zmeniť stav ${order.id}`}
+                    value={order.state}
+                    onChange={(event) => onStatus(order.id, event.target.value as DemoOrderState)}
+                  >
+                    {[order.state, ...demoNextStates(order)].map((state) => (
+                      <option key={state} value={state}>
+                        {DEMO_ORDER_LABELS[state]}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
               {confirmId === order.id ? (
                 <>
                   <button

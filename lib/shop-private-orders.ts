@@ -1,3 +1,8 @@
+import {
+  FULFILLMENT_TRANSITIONS,
+  FULFILLMENT_STATUS_LABELS,
+  type FulfillmentStatus,
+} from "./shop-order-lifecycle.ts";
 import type { DemoPayment } from "./shop-demo-options.ts";
 import type { ShopCartLine } from "./shop-private-cart";
 import type { ShopShippingCountry, ShopShippingQuote } from "./private-shop-shipping";
@@ -26,7 +31,13 @@ export type DemoOrderLine = Pick<
   | "cents"
   | "quantity"
 >;
+export type DemoDispatch = {
+  supplier: DemoOrderLine["supplier"];
+  status: FulfillmentStatus;
+  at: string;
+};
 export type DemoOrder = {
+  dispatches?: DemoDispatch[];
   payment?: DemoPayment;
   id: string;
   createdAt: string;
@@ -137,8 +148,9 @@ export function updateDemoOrder(
   id: string,
   state: DemoOrderState,
 ): DemoOrder[] {
-  if (!DEMO_ORDER_STATES.includes(state)) return [...orders];
-  return orders.map((order) => (order.id === id ? { ...order, state } : order));
+  return orders.map((order) =>
+    order.id === id && demoNextStates(order).includes(state) ? { ...order, state } : order,
+  );
 }
 export function demoOrderGroups(order: DemoOrder) {
   return (["Printify", "Printful"] as const).flatMap((supplier) => {
@@ -147,4 +159,45 @@ export function demoOrderGroups(order: DemoOrder) {
       ? [{ supplier, lines, quantity: lines.reduce((sum, line) => sum + line.quantity, 0) }]
       : [];
   });
+}
+
+export function demoNextStates(order: DemoOrder): readonly DemoOrderState[] {
+  if (order.dispatches?.length || order.state === "cancelled") return [];
+  if (order.state === "new") return ["artwork", "ready", "cancelled"];
+  if (order.state === "artwork") return ["ready", "cancelled"];
+  return ["cancelled"];
+}
+
+export function demoShipments(order: DemoOrder) {
+  return demoOrderGroups(order).map((group) => {
+    const events = order.dispatches?.filter((e) => e.supplier === group.supplier) ?? [];
+    const status: FulfillmentStatus = events.at(-1)?.status ?? "not_sent";
+    const previous = events.at(-2)?.status;
+    const next =
+      order.state === "ready"
+        ? FULFILLMENT_TRANSITIONS[status].filter((target) => {
+            // Leave room to complete both parcels even after repeated incidents.
+            if (target === "problem" && (order.dispatches?.length ?? 0) >= 54) return false;
+            if (status !== "problem") return true;
+            return target === (previous === "shipped" ? "shipped" : "in_production");
+          })
+        : [];
+    return { ...group, events, status, next };
+  });
+}
+export function demoOrderPhase(order: DemoOrder) {
+  if (!order.dispatches?.length) return order.state;
+  const shipments = demoShipments(order);
+  if (shipments.some((item) => item.status === "problem")) return "issue";
+  return shipments.every((item) => item.status === "delivered") ? "delivered" : "processing";
+}
+export function demoOrderSummary(order: DemoOrder) {
+  if (!order.dispatches?.length) return DEMO_ORDER_LABELS[order.state];
+  const shipments = demoShipments(order);
+  if (shipments.some((item) => item.status === "problem")) return "Problém so zásielkou";
+  if (shipments.every((item) => item.status === "delivered")) return "Doručená (test)";
+  if (shipments.some((item) => item.status === "delivered")) return "Čiastočne doručená";
+  if (shipments.every((item) => item.status === shipments[0].status))
+    return FULFILLMENT_STATUS_LABELS[shipments[0].status];
+  return "Rozdelená na zásielky";
 }

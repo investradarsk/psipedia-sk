@@ -53,7 +53,8 @@ import {
 } from "./admin-shop-personalization-proof";
 import { ShopCustomerPhotoProof } from "./admin-shop-customer-photo-proof";
 import { ORIGINAL_PROOF_PREVIEWS } from "@/lib/shop-private-proof-originals";
-import { proofKey } from "@/lib/shop-private-personalization";
+import { ShopProductZoom } from "./shop-product-zoom";
+import { proofNames, proofKey } from "@/lib/shop-private-personalization";
 import { AdminShopDemoAccount } from "./admin-shop-demo-account";
 import {
   createDemoCustomer,
@@ -175,35 +176,6 @@ function Photo({ p, url, alt }: { p: ShopPreviewProduct; url?: string | null; al
     </div>
   );
 }
-function ShopPhotoZoom({ p, url }: { p: ShopPreviewProduct; url: string }) {
-  const ref = useRef<HTMLDialogElement>(null);
-  return (
-    <>
-      <button
-        type="button"
-        className={real.zoomTrigger}
-        onClick={() => ref.current?.showModal()}
-        aria-label="Zväčšiť fotografiu"
-      >
-        <Photo key={url} p={p} url={url} />
-        <span aria-hidden="true">⤢ Zväčšiť</span>
-      </button>
-      <dialog ref={ref} className={real.zoomDialog} aria-label="Zväčšená fotografia">
-        <div className={real.zoomHeader}>
-          <strong>{p.title}</strong>
-          <button
-            type="button"
-            onClick={() => ref.current?.close()}
-            aria-label="Zavrieť fotografiu"
-          >
-            ×
-          </button>
-        </div>
-        <Photo key={url} p={p} url={url} />
-      </dialog>
-    </>
-  );
-}
 export function AdminRealShopPreview({
   products: sourceProducts,
   categoryList = [],
@@ -230,6 +202,7 @@ export function AdminRealShopPreview({
   const [categoryCardsExpanded, setCategoryCardsExpanded] = useState(false);
   const [selected, setSelected] = useState<ShopPreviewProduct | null>(null);
   const [variant, setVariant] = useState("");
+  const zoomDialog = useRef<HTMLDialogElement>(null);
   const [photoUrl, setPhotoUrl] = useState("");
   const [quantity, setQuantity] = useState(1);
   const [breed, setBreed] = useState("");
@@ -868,6 +841,9 @@ export function AdminRealShopPreview({
             orders={demoOrders}
             persistent={persistTestRecords}
             disabled={!testRecords.ready || testRecords.busy}
+            onShipment={(id, supplier, status) =>
+              void testRecords.mutate({ type: "shipment", id, supplier, status })
+            }
             onStatus={(id, state) => void testRecords.mutate({ type: "status", id, state })}
             onRemove={(id) => void testRecords.mutate({ type: "remove", id })}
           />
@@ -1086,7 +1062,17 @@ export function AdminRealShopPreview({
                   <div className={real.detailGallery}>
                     <div className={real.mainPhoto}>
                       {activePhoto ? (
-                        <ShopPhotoZoom p={selected} url={activePhoto.url} />
+                        <ShopProductZoom
+                          dialog={zoomDialog}
+                          key={proofKey(selected.supplier, selected.id)}
+                          title={selected.title}
+                          url={activePhoto.url}
+                          gallery={gallery}
+                          onSelect={setPhotoUrl}
+                          names={selected.photoPersonalization ? "" : proofNames(owner, dog)}
+                        >
+                          <Photo key={activePhoto.url} p={selected} url={activePhoto.url} />
+                        </ShopProductZoom>
                       ) : (
                         <Photo p={selected} url={null} />
                       )}
@@ -1267,6 +1253,21 @@ export function AdminRealShopPreview({
                           onChange={(e) => setDog(e.target.value)}
                         />
                       </label>
+                      {!selected.photoPersonalization && activePhoto && proofNames(owner, dog) && (
+                        <>
+                          <button
+                            type="button"
+                            className={real.previewName}
+                            onClick={() => zoomDialog.current?.showModal()}
+                          >
+                            Ukázať meno na produkte
+                          </button>
+                          <p className={real.personalizationHelp}>
+                            Na fotke si môžete vyskúšať polohu a farbu mena. Presnú polohu potlače
+                            treba ešte overiť.
+                          </p>
+                        </>
+                      )}
                       {selected.photoPersonalization ? (
                         <ShopCustomerPhotoProof
                           adminPreview={setProof}

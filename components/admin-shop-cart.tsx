@@ -97,6 +97,7 @@ export function AdminShopCart({
       ? sampleDelivery
       : (configured ?? EMPTY_SHIPPING);
   const [payment, setPayment] = useState<DemoPayment>("Karta");
+  const [decline, setDecline] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [cancelled, setCancelled] = useState(false);
   const container = useRef<HTMLElement>(null);
@@ -228,6 +229,14 @@ export function AdminShopCart({
       setError("Testovací kupón už pre tento košík neplatí. Vráťte sa do košíka a odstráňte ho.");
       return;
     }
+    if (payment === "Karta" && decline) {
+      setDecline(false);
+      setError(
+        "Skúšobná platba bola zamietnutá. Objednávka nevznikla. Skúste to znova alebo zmeňte spôsob platby.",
+      );
+      return;
+    }
+    setError("");
     const order = createDemoOrder({
       id: "DEMO-" + crypto.randomUUID(),
       createdAt: new Date().toISOString(),
@@ -596,7 +605,30 @@ export function AdminShopCart({
               />
             )}
             {stage === "review" ? (
-              <DemoPaymentPicker value={payment} onChange={setPayment} />
+              <fieldset
+                disabled={submitting}
+                style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}
+              >
+                <DemoPaymentPicker
+                  value={payment}
+                  onChange={(value) => {
+                    setPayment(value);
+                    setDecline(false);
+                    setError("");
+                  }}
+                />
+                {payment === "Karta" && (
+                  <label style={{ display: "flex", alignItems: "center", gap: 10, minHeight: 44 }}>
+                    <input
+                      type="checkbox"
+                      checked={decline}
+                      onChange={(event) => setDecline(event.target.checked)}
+                      style={{ width: 20, height: 20, flex: "none" }}
+                    />
+                    Vyskúšať zamietnutie karty pri ďalšom pokuse
+                  </label>
+                )}
+              </fieldset>
             ) : (
               <p>Spôsob platby · {payment} (simulácia)</p>
             )}
@@ -661,7 +693,12 @@ export function AdminShopCart({
             )}
             <div className={styles.actions}>
               {stage === "review" && (
-                <button type="button" className={styles.light} onClick={goCart}>
+                <button
+                  type="button"
+                  className={styles.light}
+                  disabled={submitting}
+                  onClick={goCart}
+                >
                   Späť do košíka
                 </button>
               )}
