@@ -97,6 +97,12 @@ export function interpretKeypoints(points: Partial<Record<QuadrupedKeypoint, Key
   return { usable: true, present, playBow, weightForward, headLow, spineSlope, evidence };
 }
 
+/** Calibrated on 60 CC0/CC BY FSD50K bark clips (docs/dog-voice-validation.md):
+ * median roughness 0.31 and tonality 0.012, so the old 0.55/0.08 cut-offs
+ * were unreachable for real barks. Shared by sequence and single-event logic. */
+export const HARSH_ROUGHNESS = 0.35;
+export const TONAL_TONALITY = 0.02;
+
 export type BarkSequenceEvent = {
   start: number;
   end: number;
@@ -112,7 +118,13 @@ export type BarkSequenceEvent = {
  */
 export function classifyBarkSequence(events: readonly BarkSequenceEvent[]) {
   const barks = events
-    .filter((event) => event.vocal === "bark" && Number.isFinite(event.start) && Number.isFinite(event.end) && event.end > event.start)
+    .filter(
+      (event) =>
+        event.vocal === "bark" &&
+        Number.isFinite(event.start) &&
+        Number.isFinite(event.end) &&
+        event.end > event.start,
+    )
     .sort((a, b) => a.start - b.start);
   const unknown = (evidence: string[]) => ({ pattern: "neurčený" as const, score: 0.5, evidence });
   if (barks.length < 2) {
@@ -122,31 +134,82 @@ export function classifyBarkSequence(events: readonly BarkSequenceEvent[]) {
   for (let i = 1; i < barks.length; i++) gaps.push(Math.max(0, barks[i].start - barks[i - 1].end));
   const meanGap = gaps.reduce((sum, gap) => sum + gap, 0) / gaps.length;
   const gapVariance = gaps.reduce((sum, gap) => sum + (gap - meanGap) ** 2, 0) / gaps.length;
-  const regularity = gaps.length >= 2 && meanGap > 0
-    ? Math.max(0, 1 - Math.sqrt(gapVariance) / meanGap)
-    : null;
-  const meanDuration = barks.reduce((sum, event) => sum + event.end - event.start, 0) / barks.length;
+  const regularity =
+    gaps.length >= 2 && meanGap > 0 ? Math.max(0, 1 - Math.sqrt(gapVariance) / meanGap) : null;
+  const meanDuration =
+    barks.reduce((sum, event) => sum + event.end - event.start, 0) / barks.length;
   // Missing descriptors are not evidence of smooth, tonal or harsh sound.
-  const measured = barks.filter((event) =>
-    Number.isFinite(event.acoustic?.roughness) && Number.isFinite(event.acoustic?.tonality) &&
-    event.acoustic!.roughness! >= 0 && event.acoustic!.roughness! <= 1 &&
-    event.acoustic!.tonality! >= 0 && event.acoustic!.tonality! <= 1,
+  const measured = barks.filter(
+    (event) =>
+      Number.isFinite(event.acoustic?.roughness) &&
+      Number.isFinite(event.acoustic?.tonality) &&
+      event.acoustic!.roughness! >= 0 &&
+      event.acoustic!.roughness! <= 1 &&
+      event.acoustic!.tonality! >= 0 &&
+      event.acoustic!.tonality! <= 1,
   );
   const evidence = [
     `Séria ${barks.length} štekov: priemerná pauza ${meanGap.toFixed(1)} s` +
-      (regularity === null ? "; pravidelnosť zatiaľ neurčená." : `; pravidelnosť ${Math.round(regularity * 100)} %.`),
+      (regularity === null
+        ? "; pravidelnosť zatiaľ neurčená."
+        : `; pravidelnosť ${Math.round(regularity * 100)} %.`),
     `Akustické črty dostupné pri ${measured.length} z ${barks.length} štekov.`,
   ];
   if (regularity === null || measured.length < 3 || measured.length / barks.length < 0.75) {
-    return unknown([...evidence, "Na odhad vzoru nestačí počet pauz alebo dostupné akustické črty."]);
+    return unknown([
+      ...evidence,
+      "Na odhad vzoru nestačí počet pauz alebo dostupné akustické črty.",
+    ]);
   }
-  const harshShare = measured.filter((event) => event.acoustic!.roughness! >= 0.35).length / measured.length;
-  const tonalShare = measured.filter((event) => event.acoustic!.tonality! >= 0.02 && event.acoustic!.roughness! < 0.35).length / measured.length;
-  evidence.push(`Z meraných štekov: drsnejší charakter ${Math.round(harshShare * 100)} %, tonálnejší ${Math.round(tonalShare * 100)} %.`);
+  const harshShare =
+    measured.filter((event) => event.acoustic!.roughness! >= HARSH_ROUGHNESS).length /
+    measured.length;
+  const tonalShare =
+    measured.filter(
+      (event) =>
+        event.acoustic!.tonality! >= TONAL_TONALITY && event.acoustic!.roughness! < HARSH_ROUGHNESS,
+    ).length / measured.length;
+  evidence.push(
+    `Z meraných štekov: drsnejší charakter ${Math.round(harshShare * 100)} %, tonálnejší ${Math.round(tonalShare * 100)} %.`,
+  );
   const rapid = meanGap <= 1 ? 1 : meanGap <= 2 ? 0.5 : 0;
-  const alertScore = 0.4 * rapid + 0.25 * regularity + 0.25 * harshShare + (meanDuration >= 0.4 ? 0.1 : 0);
-  const contactScore = 0.45 * tonalShare + (meanGap > 2 ? 0.3 : meanGap > 1 ? 0.15 : 0) + 0.25 * (1 - regularity);
-  if (harshShare >= 0.5 && rapid > 0 && regularity >= 0.5 && alertScore >= 0.55 && alertScore > contactScore + 0.15) {
+  // Escalation: gaps shortening and/or roughness rising across the sequence
+  // supports rising arousal; de-escalation supports the opposite. Compare
+  // first and second halves so one outlier bark cannot drive the claim.
+  if (gaps.length >= 3) {
+    const half = Math.floor(gaps.length / 2);
+    const earlyGap = gaps.slice(0, half).reduce((a, b) => a + b, 0) / half;
+    const lateGap = gaps.slice(-half).reduce((a, b) => a + b, 0) / half;
+    if (lateGap < earlyGap * 0.6)
+      evidence.push(
+        "Pauzy medzi štekmi sa skracujú, čo podporuje rastúce vzrušenie alebo frustráciu.",
+      );
+    else if (lateGap > earlyGap * 1.7)
+      evidence.push(
+        "Pauzy medzi štekmi sa predlžujú, čo podporuje upokojovanie alebo čakanie na odozvu.",
+      );
+  }
+  if (measured.length >= 4) {
+    const half = Math.floor(measured.length / 2);
+    const rough = (list: typeof measured) =>
+      list.reduce((sum, event) => sum + event.acoustic!.roughness!, 0) / list.length;
+    const delta = rough(measured.slice(-half)) - rough(measured.slice(0, half));
+    if (delta >= 0.15)
+      evidence.push("Šteky sú ku koncu série drsnejšie, čo podporuje eskaláciu vzrušenia.");
+    else if (delta <= -0.15)
+      evidence.push("Šteky sú ku koncu série menej drsné, čo podporuje upokojovanie.");
+  }
+  const alertScore =
+    0.4 * rapid + 0.25 * regularity + 0.25 * harshShare + (meanDuration >= 0.4 ? 0.1 : 0);
+  const contactScore =
+    0.45 * tonalShare + (meanGap > 2 ? 0.3 : meanGap > 1 ? 0.15 : 0) + 0.25 * (1 - regularity);
+  if (
+    harshShare >= 0.5 &&
+    rapid > 0 &&
+    regularity >= 0.5 &&
+    alertScore >= 0.55 &&
+    alertScore > contactScore + 0.15
+  ) {
     evidence.push(
       "Namerané vlastnosti pripomínajú vzory spájané s poplachom alebo frustráciou; konkrétny zámer nepotvrdzujú.",
     );

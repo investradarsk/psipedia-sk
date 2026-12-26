@@ -774,24 +774,114 @@ test("two barks with missing acoustic features do not imply regular, harsh or al
   assert.equal(result.score, 0.5);
   assert.match(result.evidence.join(" "), /pravidelnosť zatiaľ neurčená/);
   assert.doesNotMatch(result.evidence.join(" "), /drsnejší charakter|poplach|frustráci/);
-  assert.equal(classifyBarkSequence([...barks, { start: 1.2, end: 1.4, vocal: "bark" }]).pattern, "neurčený");
+  assert.equal(
+    classifyBarkSequence([...barks, { start: 1.2, end: 1.4, vocal: "bark" }]).pattern,
+    "neurčený",
+  );
 });
 
 test("repeated tonal or missing-feature calls cannot masquerade as harsh barks", () => {
-  const calls = [0, 0.6, 1.2, 1.8].map(start => ({
-    start, end: start + 0.2, vocal: "bark",
+  const calls = [0, 0.6, 1.2, 1.8].map((start) => ({
+    start,
+    end: start + 0.2,
+    vocal: "bark",
     acoustic: { roughness: 0.1, tonality: 0.8 },
   }));
   assert.notEqual(classifyBarkSequence(calls).pattern, "poplach/frustrácia");
-  assert.equal(classifyBarkSequence(calls.map((event, i) => i > 0 ? { ...event, acoustic: undefined } : event)).pattern, "neurčený");
+  assert.equal(
+    classifyBarkSequence(
+      calls.map((event, i) => (i > 0 ? { ...event, acoustic: undefined } : event)),
+    ).pattern,
+    "neurčený",
+  );
 });
 
 test("unassigned sounds remain low confidence regardless of extra explanatory notes", () => {
-  const event = { start: 0, end: 0.2, vocal: "bark", score: 0.9,
-    acoustic: { dominantHz: 200, roughness: 0.8, tonality: 0.01, spectralCentroidHz: 700, zeroCrossingRate: 0.08, crestFactor: 3 } };
-  const events = [event, { ...event, start: 0.6, end: 0.8, acoustic: { ...event.acoustic, dominantHz: 900 } }];
-  const output = interpretVocalEvent(event, "alert", { events, breed: "mops", bodySummary: "Pes viditeľný." });
+  const event = {
+    start: 0,
+    end: 0.2,
+    vocal: "bark",
+    score: 0.9,
+    acoustic: {
+      dominantHz: 200,
+      roughness: 0.8,
+      tonality: 0.01,
+      spectralCentroidHz: 700,
+      zeroCrossingRate: 0.08,
+      crestFactor: 3,
+    },
+  };
+  const events = [
+    event,
+    { ...event, start: 0.6, end: 0.8, acoustic: { ...event.acoustic, dominantHz: 900 } },
+  ];
+  const output = interpretVocalEvent(event, "alert", {
+    events,
+    breed: "mops",
+    bodySummary: "Pes viditeľný.",
+  });
   assert.equal(output.confidence, "nízka");
   assert.match(output.evidence.join(" "), /Pôvod zvuku nie je priradený/);
   assert.match(buildSubtitleFile(events, "alert"), /istota nízka/);
+});
+
+test("single-event acoustics use the FSD50K-calibrated thresholds", () => {
+  // Roughness 0.4 / tonality 0.03 are typical real barks (medians 0.31/0.012);
+  // the old 0.55/0.08 cut-offs classified them as neither harsh nor tonal.
+  const harsh = {
+    start: 0,
+    end: 0.25,
+    vocal: "bark",
+    score: 0.9,
+    acoustic: {
+      dominantHz: 300,
+      roughness: 0.4,
+      tonality: 0.005,
+      spectralCentroidHz: 900,
+      zeroCrossingRate: 0.05,
+      crestFactor: 3,
+    },
+  };
+  const higher = {
+    ...harsh,
+    start: 2,
+    end: 2.25,
+    acoustic: { ...harsh.acoustic, dominantHz: 700 },
+  };
+  const out = interpretVocalEvent(harsh, "unknown", { events: [harsh, higher] });
+  assert.match(out.caption, /odstup/);
+  assert.match(out.evidence.join(" "), /drsnejší/);
+  const tonal = {
+    ...harsh,
+    acoustic: { ...harsh.acoustic, dominantHz: 800, roughness: 0.2, tonality: 0.03 },
+  };
+  const lower = { ...harsh, start: 2, end: 2.25, acoustic: { ...harsh.acoustic, dominantHz: 400 } };
+  assert.match(
+    interpretVocalEvent(tonal, "unknown", { events: [tonal, lower] }).caption,
+    /kontakt/,
+  );
+});
+
+test("bark sequence reports escalation when gaps shorten and roughness rises", () => {
+  const starts = [0, 2, 3.6, 4.6, 5.2, 5.6];
+  const calls = starts.map((start, i) => ({
+    start,
+    end: start + 0.2,
+    vocal: "bark",
+    acoustic: { roughness: 0.2 + i * 0.08, tonality: 0.005 },
+  }));
+  const evidence = classifyBarkSequence(calls).evidence.join(" ");
+  assert.match(evidence, /Pauzy medzi štekmi sa skracujú/);
+  assert.match(evidence, /ku koncu série drsnejšie/);
+});
+
+test("duplicate body cues are one observation, not medium confidence", async () => {
+  const { interpretBody } = await import("../lib/dog-voice-body.ts");
+  assert.equal(interpretBody(["stiff", "stiff", "stiff"]).confidence, "nízka");
+  assert.equal(interpretBody(["stiff", "tucked", "piloerection"]).confidence, "stredná");
+  // Play cues conflicting with concern cues keep confidence low.
+  assert.equal(
+    interpretBody(["bow", "loose", "stiff", "tucked", "piloerection"]).confidence,
+    "nízka",
+  );
 });

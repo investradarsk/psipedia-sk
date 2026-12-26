@@ -28,21 +28,27 @@ export const bodySignals = [
   ["headTurn", "Pes odvracia hlavu alebo pohľad"],
 ] as const;
 export type BodySignal = (typeof bodySignals)[number][0];
-export function interpretBody(signals: readonly BodySignal[], breed = "") {
+export function interpretBody(rawSignals: readonly BodySignal[], breed = "") {
+  // Duplicate ticks of the same cue are one observation, not independent evidence.
+  const signals = [...new Set(rawSignals)];
   const has = (id: BodySignal) => signals.includes(id);
   const labels = new Map<string, string>(bodySignals);
   const evidence = signals.map((signal) => labels.get(signal) ?? signal);
   evidence.push(...displacementCluster(signals).evidence);
   evidence.push(...breedCautions(breed));
-  const concern =
-    has("stiff") ||
-    has("avoid") ||
-    has("tucked") ||
-    has("tailStiff") ||
-    has("weightForward") ||
-    has("weightBack") ||
-    has("whaleEye") ||
-    has("piloerection");
+  const concernCues = (
+    [
+      "stiff",
+      "avoid",
+      "tucked",
+      "tailStiff",
+      "weightForward",
+      "weightBack",
+      "whaleEye",
+      "piloerection",
+    ] as const
+  ).filter(has);
+  const concern = concernCues.length > 0;
   const play = has("bow") && (has("loose") || has("reciprocal") || has("tailLoose"));
   const finish = (
     title: string,
@@ -54,7 +60,7 @@ export function interpretBody(signals: readonly BodySignal[], breed = "") {
     return finish(
       play ? "Zmiešané signály" : "Možný nepokoj alebo potreba odstupu",
       "Viditeľné znaky môžu sprevádzať neistotu alebo napätie. Doprajte psovi priestor; nevyvodzujte bezpečnosť iba zo záberu. Vrtieci chvost pri tuhom tele, naježení a tvrdom pohľade nie je dôkaz priateľskosti.",
-      signals.length >= 3 ? "stredná" : "nízka",
+      concernCues.length >= 3 && !play ? "stredná" : "nízka",
       "Môže ísť aj o silné vzrušenie, frustráciu alebo reakciu na podnet mimo záberu. Pri eskalácii kontakt ukončite a zvážte trénera alebo veterinára.",
     );
   if (play)

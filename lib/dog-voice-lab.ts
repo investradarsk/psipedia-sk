@@ -2,6 +2,8 @@ import { breedCautions } from "./dog-breed-cautions.ts";
 import {
   calibrateConfidence,
   classifyBarkSequence,
+  HARSH_ROUGHNESS,
+  TONAL_TONALITY,
   vocalRepertoireEvidence,
 } from "./dog-voice-evidence.ts";
 
@@ -517,14 +519,17 @@ export function interpretVocalEvent(
   let tonalHigh = false;
   if (acoustic?.dominantHz) {
     const relative = clipPitch ? acoustic.dominantHz / clipPitch : 1;
-    harshLow = acoustic.roughness >= 0.55 && relative <= 0.9;
-    tonalHigh = acoustic.tonality >= 0.08 && acoustic.roughness < 0.55 && relative >= 1.1;
+    harshLow = acoustic.roughness >= HARSH_ROUGHNESS && relative <= 0.9;
+    tonalHigh =
+      acoustic.tonality >= TONAL_TONALITY &&
+      acoustic.roughness < HARSH_ROUGHNESS &&
+      relative >= 1.1;
     evidence.push(
       `Akustika: dominantná zložka približne ${Math.round(acoustic.dominantHz)} Hz` +
         (clipPitch && comparable.length > 1
-          ? ` (${relative < 0.9 ? "nižšia" : relative > 1.1 ? "vyššia" : "podobná"} než medián tohto záznamu)`
+          ? ` (${relative < 0.9 ? "nižšia" : relative > 1.1 ? "vyššia" : "podobná"} ako medián tohto záznamu)`
           : "") +
-        `, ${acoustic.roughness >= 0.55 ? "drsnejší/broadband" : "tonálnejší"} charakter.`,
+        `, ${acoustic.roughness >= HARSH_ROUGHNESS ? "drsnejší/broadband" : "tonálnejší"} charakter.`,
     );
     if (harshLow)
       evidence.push(
@@ -542,7 +547,9 @@ export function interpretVocalEvent(
   evidence.push(...breedCautions(options.breed));
   if (options.bodySummary) evidence.push(`Reč tela: ${options.bodySummary}`);
   if (!options.dogLabel)
-    evidence.push("Pôvod zvuku nie je priradený ku konkrétnemu psovi. Význam nemožno potvrdiť iba zo zvuku.");
+    evidence.push(
+      "Pôvod zvuku nie je priradený ku konkrétnemu psovi. Význam nemožno potvrdiť iba zo zvuku.",
+    );
   if (options.dogLabel)
     evidence.push(
       `${options.dogLabel} je priradenie používateľa; systém z nahrávky spoľahlivo neurčuje, ktorý z viacerých psov zvuk vydal.`,
