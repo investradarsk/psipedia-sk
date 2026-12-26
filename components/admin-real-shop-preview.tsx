@@ -1,11 +1,13 @@
 "use client";
 import { catalogBreeds } from "@/lib/shop-breeds";
-import { ShopBreedFilter } from "./shop-breed-filter";
+import { motifGroups, seriesCards, motifTitle } from "@/lib/shop-motif-series";
+import { MotifSelector, ShopBreedFilter } from "./shop-breed-filter";
 import { ShopGiftHero } from "./shop-gift-hero";
 import { customerVariant, catalogMatcher } from "@/lib/shop-customer-labels";
 import {
   useEffect,
   useContext,
+  useMemo,
   useRef,
   useState,
   type ReactNode,
@@ -273,6 +275,7 @@ export function AdminRealShopPreview({
       old.includes(key) ? old.filter((saved) => saved !== key) : [...old, key].slice(-100),
     );
   }
+  const series = useMemo(() => motifGroups(products), [products]);
   const matches = catalogMatcher(query, breed);
   const [owner, setOwner] = useState("");
   const [dog, setDog] = useState("");
@@ -306,20 +309,26 @@ export function AdminRealShopPreview({
     .slice(1)
     .map((name) => {
       const members = products.filter((p) => p.category === name);
-      return { name, count: members.length, photo: members.find((p) => p.image) ?? members[0] };
+      return {
+        name,
+        count: seriesCards(members, series).length,
+        photo: members.find((p) => p.image) ?? members[0],
+      };
     })
     .filter((entry) => entry.count > 0);
-  const visible = products.filter(
+  const filtered = products.filter(
     (p) =>
       (activeCategory === "Všetky" || p.category === activeCategory) &&
       (!favoritesOnly || favorites.includes(proofKey(p.supplier, p.id))) &&
       matches(p),
   );
+  const visible = favoritesOnly ? filtered : seriesCards(filtered, series);
   if (sort === "price-asc")
     visible.sort((a, b) => (a.priceCents ?? Infinity) - (b.priceCents ?? Infinity));
   if (sort === "price-desc") visible.sort((a, b) => (b.priceCents ?? -1) - (a.priceCents ?? -1));
   if (sort === "title") visible.sort((a, b) => a.title.localeCompare(b.title, "sk"));
   const categoryDescription = categoryList.find((c) => c.name === activeCategory)?.description;
+  const switching = useRef<ShopPreviewProduct | null>(null);
   const selectedVariant = selected ? getShopVariant(selected, variant) : undefined;
   const colorSize = selected ? shopColorSize(selected, variant) : null;
   const selectedWithPhotos = selected
@@ -550,6 +559,9 @@ export function AdminRealShopPreview({
       setCategory(routeCategory ?? "Všetky");
       setFavoritesOnly(routeKind === "favorites");
       setSelected(routeProduct ?? null);
+      const keepChoice = routeProduct && switching.current === routeProduct;
+      switching.current = null;
+      if (keepChoice) return;
       if (routeProduct) {
         const first = initialShopVariant(routeProduct);
         setVariant(first);
@@ -565,6 +577,30 @@ export function AdminRealShopPreview({
       active = false;
     };
   }, [routeBase, routeKind, routeProduct, routeCategory]);
+  function pickMotif(next: ShopPreviewProduct) {
+    const option = next.variants.find(
+      (v) => v.available === true && v.label === selectedVariant?.label,
+    );
+    if (!option) return;
+    const key = shopVariantKey(option);
+    if (routeBase) {
+      const target = { kind: "product", supplier: next.supplier, id: next.id } as const;
+      const href = hrefFor(target);
+      if (!href) return;
+      switching.current = next;
+      window.history.replaceState(window.history.state, "", href);
+      setRoute(target);
+    } else {
+      window.history.replaceState(
+        window.history.state,
+        "",
+        "#produkt=" + encodeURIComponent(proofKey(next.supplier, next.id)),
+      );
+    }
+    setSelected(next);
+    setVariant(key);
+    setPhotoUrl(initialPhotoForVariant(next, key));
+  }
   function changeVariant(value: string) {
     if (!selected) return;
     setVariant(value);
@@ -574,7 +610,7 @@ export function AdminRealShopPreview({
     if (!selected || !canAdd) return;
     const line = createCartLine(selected, { variant, owner, dog, quantity }, crypto.randomUUID());
     if (!line) return;
-    setCart((old) => [...old, line]);
+    setCart((old) => [...old, { ...line, title: motifTitle(selected) }]);
     if (routeBase) navigate({ kind: "cart" });
     else clearProductLocation();
     setSelected(null);
@@ -599,8 +635,10 @@ export function AdminRealShopPreview({
     sort !== "recommended" ||
     favoritesOnly;
   const related = selected
-    ? products
-        .filter((p) => proofKey(p.supplier, p.id) !== proofKey(selected.supplier, selected.id))
+    ? seriesCards(
+        products.filter((p) => p !== selected && !series.get(selected)?.includes(p)),
+        series,
+      )
         .sort(
           (a, b) =>
             Number(b.category === selected.category) - Number(a.category === selected.category),
@@ -1081,6 +1119,11 @@ export function AdminRealShopPreview({
                           : "♡ Uložiť do obľúbených"}
                       </button>
                     </div>
+                    <MotifSelector
+                      choices={series.get(selected)}
+                      selected={selected}
+                      onPick={pickMotif}
+                    />
                     {colorSize ? (
                       <div className={real.variantColumns}>
                         <label>
@@ -1479,7 +1522,11 @@ export function AdminRealShopPreview({
                               )}
                             </div>
                             <div className={styles.cardBody}>
-                              <small>{[p.category, ...(p.breedNames ?? [])].join(" · ")}</small>
+                              <small>
+                                {series.has(p) && !breed && !favoritesOnly
+                                  ? p.category + " · Výber plemena"
+                                  : [p.category, ...(p.breedNames ?? [])].join(" · ")}
+                              </small>
                               <h3>{p.title}</h3>
                               <p className={real.cardDescription}>
                                 {p.description || "Darček na mieru."}

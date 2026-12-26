@@ -1,3 +1,4 @@
+import styles from "./admin-real-shop-preview.module.css";
 import { catalogBreeds } from "@/lib/shop-breeds";
 export function ShopBreedFilter({
   products,
@@ -21,5 +22,53 @@ export function ShopBreedFilter({
         ))}
       </select>
     </label>
+  );
+}
+
+export function MotifSelector<T extends { breedNames?: string[] }>({
+  choices,
+  selected,
+  onPick,
+}: {
+  choices?: T[];
+  selected: T;
+  onPick: (p: T) => void;
+}) {
+  if (!choices?.length) return null;
+  return (
+    <fieldset className={styles.motifSelector}>
+      <legend>Plemeno na potlači</legend>
+      {choices.length > 6 ? (
+        <select
+          aria-label="Plemeno na potlači"
+          value={selected.breedNames![0]}
+          onChange={(e) => {
+            const next = choices.find((p) => p.breedNames![0] === e.target.value);
+            if (next) onPick(next);
+          }}
+        >
+          {choices.map((p) => (
+            <option key={p.breedNames![0]}>{p.breedNames![0]}</option>
+          ))}
+        </select>
+      ) : (
+        <div>
+          {choices.map((p) => (
+            <button
+              type="button"
+              key={p.breedNames![0]}
+              aria-pressed={p === selected}
+              onClick={() => {
+                if (p !== selected) onPick(p);
+              }}
+            >
+              {p === selected && <span aria-hidden="true">✓ </span>}
+              {p.breedNames![0]}
+            </button>
+          ))}
+        </div>
+      )}
+      <small>Pri zmene plemena sa meno aj zvolený variant zachovajú.</small>
+    </fieldset>
   );
 }

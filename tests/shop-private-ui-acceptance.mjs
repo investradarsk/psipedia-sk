@@ -135,6 +135,40 @@ try {
       await page.close();
     }
   }
+  for (const width of [320, 390, 1440]) {
+    const page = await browser.newPage({ viewport: { width, height: 900 } });
+    try {
+      await page.goto("http://127.0.0.1:5197/admin/eshop/produkty?motifs");
+      await page
+        .getByRole("link", { name: "Zobraziť produkt Testovacie tričko", exact: true })
+        .click();
+      await page.getByLabel("Meno psa", { exact: true }).fill("Neo");
+      const size = page.getByLabel("Veľkosť", { exact: true });
+      await size.selectOption("L");
+      const gold = page.getByRole("button", { name: "Zlatý retriever", exact: true });
+      await gold.click();
+      assert.match(page.url(), /other-shirt/);
+      assert.equal(await gold.getAttribute("aria-pressed"), "true");
+      assert.equal(await size.inputValue(), "L");
+      assert.equal(await page.getByLabel("Meno psa", { exact: true }).inputValue(), "Neo");
+      await page
+        .locator('section[aria-label="Detail produktu"] img[src*="green.svg"]')
+        .first()
+        .waitFor();
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+      await page.screenshot({
+        path: resolve(evidence, "shop-motif-" + width + ".png"),
+        fullPage: true,
+      });
+      await page.getByRole("button", { name: "Do testovacieho košíka" }).click();
+      const cart = page.getByRole("region", { name: "Testovací košík" });
+      await cart.waitFor();
+      assert.match(await cart.innerText(), /Zlatý retriever/);
+      console.log("PASS motif selection", width);
+    } finally {
+      await page.close();
+    }
+  }
   // Shared preview: exact customer component, only a fixture public API, never Admin/session data.
   for (const width of [320, 390, 1440]) {
     const page = await browser.newPage({ viewport: { width, height: 900 } });
@@ -157,6 +191,7 @@ try {
               id: "0",
               title: "Testovacie tričko",
               description: "Originálny motív.",
+              motifSeries: "1",
               breedNames: ["Labradorský retriever"],
               category: "Tričká",
               priceCents: 2490,
@@ -166,6 +201,23 @@ try {
               ],
               variants: ["Black / M", "Green / M"],
               variantImageIndexes: [[0], [1]],
+              sizeGuide: "M: 50 cm",
+              photoPersonalization: false,
+            },
+            {
+              id: "6",
+              title: "Iné tričko",
+              description: "Originálny motív.",
+              motifSeries: "1",
+              breedNames: ["Zlatý retriever"],
+              category: "Tričká",
+              priceCents: 2490,
+              images: [
+                "/tests/fixtures/private-shop-ui/black.svg",
+                "/tests/fixtures/private-shop-ui/green.svg",
+              ],
+              variants: ["Black / M", "Green / M"],
+              variantImageIndexes: [[1], [0]],
               sizeGuide: "M: 50 cm",
               photoPersonalization: false,
             },
@@ -280,6 +332,13 @@ try {
         await page.getByRole("img", { name: "Testovacie tričko" }).getAttribute("src"),
         /green.svg/,
       );
+      await page.getByRole("button", { name: "Zlatý retriever", exact: true }).click();
+      assert.equal(await page.getByLabel("Variant", { exact: true }).inputValue(), "Green / M");
+      assert.match(
+        await page.getByRole("img", { name: "Iné tričko", exact: true }).getAttribute("src"),
+        /black.svg/,
+      );
+      await page.getByRole("button", { name: "Labradorský retriever", exact: true }).click();
       await page
         .getByRole("button", { name: "Pridať do obľúbených", exact: false })
         .filter({ hasText: "Pridať do obľúbených" })

@@ -1750,3 +1750,50 @@
     grid-row: 2;
   }
 }
+.motifSelector {
+  min-width: 0;
+  margin: 18px 0;
+  padding: 0;
+  border: 0;
+}
+.motifSelector legend {
+  padding: 0;
+  font: 650 16px/1.4 var(--ps-font-body);
+  color: var(--ink);
+}
+.motifSelector > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 10px 0;
+}
+.motifSelector button {
+  font: 600 14px/1.35 var(--ps-font-body);
+  color: var(--forest);
+  background: var(--paper);
+  border: 1px solid var(--muted);
+  border-radius: 12px;
+  min-height: 44px;
+  max-width: 100%;
+  padding: 10px 14px;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.motifSelector button:hover {
+  background: var(--sage-light);
+}
+.motifSelector button[aria-pressed="true"] {
+  background: var(--forest);
+  color: var(--paper);
+  border-color: var(--forest);
+}
+.motifSelector small {
+  display: block;
+  font: 400 13px/1.5 var(--ps-font-body);
+  color: var(--muted);
+}
+.motifSelector select {
+  width: 100%;
+  min-height: 44px;
+  margin: 10px 0;
+}

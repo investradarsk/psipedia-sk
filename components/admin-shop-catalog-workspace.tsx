@@ -356,6 +356,33 @@ export function AdminShopCatalogWorkspace({
                   disabled={busy}
                   onChange={(breedIds) => setProductForm((f) => f && { ...f, breedIds })}
                 />
+                <fieldset className={styles.breeds}>
+                  <legend>Séria potlačí</legend>
+                  <label>
+                    Názov série (nepovinné)
+                    <input
+                      list="shop-series"
+                      maxLength={64}
+                      placeholder="Napríklad Ranná káva"
+                      value={productForm.motifSeries ?? ""}
+                      onChange={(e) =>
+                        setProductForm((f) => f && { ...f, motifSeries: e.target.value })
+                      }
+                    />
+                  </label>
+                  <datalist id="shop-series">
+                    {[...new Set(settings.edits.map((e) => e.motifSeries).filter(Boolean))].map(
+                      (name) => (
+                        <option key={name} value={name} />
+                      ),
+                    )}
+                  </datalist>
+                  <p className={styles.help}>
+                    Rovnaký názov použite len pre rovnaký výrobok a dizajn s rôznymi plemenami.
+                    Každý výrobok musí mať vlastnú hotovú potlač, fotografiu a jedno označené
+                    plemeno. Cena, kategória, veľkosti aj farby musia súhlasiť.
+                  </p>
+                </fieldset>
                 <fieldset className={styles.variants}>
                   <legend>Povolené varianty podľa dodávateľa</legend>
                   {!available.length ? (

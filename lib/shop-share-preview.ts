@@ -1,3 +1,4 @@
+import { motifGroups } from "./shop-motif-series.ts";
 import type { ShopPreviewProduct } from "./shop-supplier-preview.ts";
 import { printfulPreviewPhoto } from "./printful-catalog.ts";
 
@@ -7,6 +8,7 @@ export type SharedShopProduct = {
   category: string;
   description: string;
   priceCents: number | null;
+  motifSeries?: string;
   breedNames?: string[];
   images: string[];
   variants: string[];
@@ -15,7 +17,11 @@ export type SharedShopProduct = {
   photoPersonalization: boolean;
 };
 export function sharedShopProducts(products: ShopPreviewProduct[]): SharedShopProduct[] {
+  const groups = motifGroups(products);
+  const codes = new Map<ShopPreviewProduct[], string>();
   return products.flatMap((p, index) => {
+    const group = groups.get(p);
+    if (group && !codes.has(group)) codes.set(group, String(codes.size + 1));
     const price = p.priceCents;
     const title = p.title.trim();
     if (!title || /^(copy of|kópia)/i.test(title)) return [];
@@ -106,6 +112,7 @@ export function sharedShopProducts(products: ShopPreviewProduct[]): SharedShopPr
     return [
       {
         id: String(index),
+        ...(group ? { motifSeries: codes.get(group) } : {}),
         title: title.slice(0, 200),
         ...(p.breedNames?.length ? { breedNames: p.breedNames } : {}),
         category: p.category.slice(0, 100),

@@ -10,6 +10,7 @@ export type ShopPreviewProduct = {
   description: string;
   priceCents: number | null;
   priceCurrency?: string | null;
+  motifSeries?: string;
   breedNames?: string[];
   blueprintId?: number;
   image: string | null;
