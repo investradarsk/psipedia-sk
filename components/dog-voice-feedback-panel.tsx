@@ -154,9 +154,13 @@ async function requestFeedback(payload: object) {
     body: JSON.stringify(payload),
     cache: "no-store",
   });
-  const json = await result.json();
-  if (!result.ok || !json.ok) throw new Error(json.error || "Nepodarilo sa odoslať údaje.");
-  return json;
+  const response: unknown = await result.json();
+  const json =
+    response && typeof response === "object" ? (response as Record<string, unknown>) : {};
+  if (!result.ok || json.ok !== true) {
+    throw new Error(typeof json.error === "string" ? json.error : "Nepodarilo sa odoslať údaje.");
+  }
+  return { deletionCode: typeof json.deletionCode === "string" ? json.deletionCode : undefined };
 }
 export function FeedbackPanel({
   profile,

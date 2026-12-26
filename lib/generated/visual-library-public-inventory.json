@@ -236,6 +236,10 @@
       "coverage": "needs-preview"
     },
     {
+      "path": "components/dog-voice-feedback-panel.tsx",
+      "coverage": "page-composite"
+    },
+    {
       "path": "components/dognet-test-banner.tsx",
       "coverage": "nonvisual"
     },
