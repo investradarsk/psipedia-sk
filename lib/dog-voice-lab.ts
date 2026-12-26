@@ -181,6 +181,47 @@ export function chooseDogAudioResult(original: SoundScore[], enhanced: SoundScor
   return loud.score >= raw.score || !raw.vocal ? loud : raw;
 }
 
+/**
+ * A second, conservative inference view for noisy 16 kHz audio.
+ * Two second-order Butterworth sections (80–2800 Hz). Never replaces the
+ * original signal or its acoustic descriptors, and only recovers a strong
+ * result when the unfiltered classification returned no canine sound.
+ */
+export function bandLimitDogAudio(samples: Float32Array): Float32Array {
+  const sections = [
+    [
+      0.15998788597519945, 0.3199757719503989, 0.15998788597519945, -0.5897570242485554,
+      0.24547883054732833,
+    ],
+    [1, -2, 1, -1.9556481342795147, 0.9566628758628803],
+  ] as const;
+  const output = new Float32Array(samples.length);
+  const state = sections.map(() => [0, 0]);
+  for (let i = 0; i < samples.length; i++) {
+    let v = Number.isFinite(samples[i]) ? samples[i] : 0;
+    for (let j = 0; j < sections.length; j++) {
+      const [b0, b1, b2, a1, a2] = sections[j];
+      const [z1, z2] = state[j];
+      const y = b0 * v + z1;
+      state[j][0] = b1 * v - a1 * y + z2;
+      state[j][1] = b2 * v - a2 * y;
+      v = y;
+    }
+    output[i] = v;
+  }
+  return output;
+}
+
+export function recoverBandLimitedDogAudio(
+  detected: ReturnType<typeof chooseDogAudioResult>,
+  filtered: SoundScore[],
+  boosted: SoundScore[],
+) {
+  if (detected.vocal) return detected;
+  const alternate = chooseDogAudioResult(filtered, boosted);
+  return alternate.vocal && alternate.score >= 0.35 ? alternate : detected;
+}
+
 function weightedAcoustic(windows: SoundWindow[]): AcousticFeatures | undefined {
   const measured = windows.filter((w) => w.acoustic);
   if (!measured.length) return undefined;

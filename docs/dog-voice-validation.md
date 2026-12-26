@@ -143,3 +143,21 @@ z detektora.
    merať precision/recall pre Bark/Growling/Dog.
 3. Zbierať spätnú väzbu používateľov („trafil/netrafil“) a kalibrovať
    istotu až od 30 hodnotení (už implementované v `summarizeFeedback`).
+
+## Dodatočná skúška odolnosti a skutočných videí (26. 12. 2026)
+
+- 20 rôznych nahrávok štekotu z 10 psov (dva kontexty na psa), z výskumu Yin & McCowan (2004), [archív nahrávok](https://archive.org/details/dog_barks). Nepublikujeme ich zvuk. Do YAMNet TFLite sme poslali rovnaké 0,975 s okná a produkčné rozhodovanie z TypeScriptu. Nejde o anotáciu každého jednotlivého zvuku. Test zahŕňa normálny záznam, −24 dB a umelo pridaný biely šum (RMS šumu 0,56 RMS signálu, približne 5 dB SNR). 
+- Pôvodný model: psí zvuk v 20/20 bežných, 20/20 stíšených a 16/20 zašumených klipoch; štekot konkrétne v 13/20 zašumených klipoch. Ticho, biely šum, tón 440 Hz a brum 60 Hz: 0/4 falošných detekcií.
+- Experiment so spektrálnym odčítaním nepriniesol zlepšenie na úrovni klipov, nepoužili sme ho. Druhá cesta je pásmový filter 80–2800 Hz pri 16 kHz, len ako náhradný pohľad, pokiaľ pôvodné okno nerozpoznalo žiadny psí zvuk. Vyžadujeme výsledné skóre min. 0,35 a nemeníme pôvodný zvuk ani akustické deskriptory. V oddelenej polovici psov boli rozpoznané psie zvuky v 9/10 zašumených klipoch namiesto 8/10; celkový výsledok 18/20 namiesto 16/20. Určenie konkrétneho šteku zostalo 13/20. Pri všetkých štyroch syntetických negatívach a overenom hnedom šume nevznikol falošný psí zvuk; toto nie je dôkaz bezchybnosti na skutočných negatívnych zvukoch. Pre ďalšie zvukové triedy sa príliš slabé výsledky neodhadujú.
+- Browser (Chromium): všetkých 10/10 prípadov z pôvodnej licencovanej sady prešlo (normálne a −35 dB: štekot, dva vrčania, kňučanie, hnedý šum).
+
+### Videá – reálny browser, 2 vzorky za sekundu
+
+| Zdroj | Snímky | Zistenie |
+|---|---:|---|
+| [Imbir – jedno zaštekanie](https://commons.wikimedia.org/wiki/File:Imbir_-_szczekni%C4%99cie.webm), Julo, CC BY-SA 4.0 | 3 | pes 3/3, 10 anatomických bodov na snímku, rozpoznaný štekot |
+| [Goldendoodle a čierny labrador pri hre](https://commons.wikimedia.org/wiki/File:Goldendoodle_and_Black_Lab_puppies_playing_in_slow_motion.webm), Tim Sweet, CC BY-SA 3.0 | 14 | aspoň jeden pes 14/14; dva psy 11/14; bez spoľahlivého odhadu sed/stoj/ľah počas behu |
+| [Ležiaci pes v Batumi](https://commons.wikimedia.org/wiki/File:Batumi2025dog-laying-relax.webm), Vitaly Zdanevich, CC BY 4.0 | 14 | pes 8/14; prvé sekundy pes nie je v zábere, netypická poloha na chrbte sa neodhadla |
+| [Kňučiaci pes za plotom](https://commons.wikimedia.org/wiki/File:Dog_whimpering.webm), Андрей Романенко | 14 | kňučanie zachytené, malé vzdialené telo za plotom 0/14 detekcií; nepriraďujeme zvuk k neviditeľnej papuli |
+
+Skúšané úseky max. 7 s, privátne lokálne spracovanie, bez redistribúcie videí. Výsledky pred najnovšou opravou šumu používajú reálny anatomický model, ale nepodporujú tvrdenie o doslovnom preklade. Ďalšia priorita: detekcia malého psa za prekážkou, rôzne orientácie tela, a samostatné validované obrysy papule.

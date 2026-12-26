@@ -740,3 +740,26 @@ test("validation metrics report per-class errors and abstention", () => {
     ["0", "10", "20", "30", "40", "50", "60", "70", "80", "90"],
   );
 });
+
+test("band-limited fallback retains original calls and rejects weak filtered signals", async () => {
+  const { bandLimitDogAudio, recoverBandLimitedDogAudio } = await import("../lib/dog-voice-lab.ts");
+  const signal = (hz) =>
+    Float32Array.from({ length: 16000 }, (_, i) => Math.sin((2 * Math.PI * hz * i) / 16000));
+  assert.ok(rms(bandLimitDogAudio(signal(500))) > 0.6);
+  assert.ok(rms(bandLimitDogAudio(signal(6000))) < 0.12);
+  assert.equal(rms(bandLimitDogAudio(new Float32Array(400))), 0);
+  const none = { vocal: null, score: 0 };
+  const existing = { vocal: "growl", score: 0.7 };
+  assert.deepEqual(
+    recoverBandLimitedDogAudio(existing, [{ categoryName: "Bark", score: 0.9 }], []),
+    existing,
+  );
+  assert.deepEqual(
+    recoverBandLimitedDogAudio(none, [{ categoryName: "Bark", score: 0.12 }], []),
+    none,
+  );
+  assert.equal(
+    recoverBandLimitedDogAudio(none, [{ categoryName: "Bark", score: 0.7 }], []).vocal,
+    "bark",
+  );
+});
