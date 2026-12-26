@@ -7,6 +7,8 @@ import {
   validatePreviewBase,
   screenshotFolder,
   VIEWPORTS,
+  acceptsCaptureStatus,
+  isNewStaticRouteOnHead,
 } from "../scripts/pr-visual-screenshots.mjs";
 
 test("PR description selects concrete changed routes, never production", () => {
@@ -133,4 +135,18 @@ test("selected breeder route is seeded in both PR and ancestor before screenshot
   assert.match(fixture, /'\/images\/hero-labrador\.webp'/);
   assert.match(fixture, /INSERT OR IGNORE INTO breed_directory_relations/);
   assert.doesNotMatch(fixture, /--remote|https:\/\/psipedia\.sk/);
+});
+
+test("new static routes may capture a real ancestor 404; PR head and all other failures fail closed", () => {
+  assert.equal(acceptsCaptureStatus(200, false), true);
+  assert.equal(acceptsCaptureStatus(404, false), false);
+  assert.equal(acceptsCaptureStatus(404, true), true);
+  for (const status of [null, 401, 403, 429, 500, 503]) assert.equal(acceptsCaptureStatus(status, true), false);
+  // Same SHA strings are insufficient without a real Git ancestor/workspace.
+  assert.equal(isNewStaticRouteOnHead("/autorizacia/psi-hlas", {
+    baselineSha: "a".repeat(40), captureSha: "a".repeat(40), workspace: "/nonexistent", captureDirectory: "/nonexistent",
+  }), false);
+  assert.equal(isNewStaticRouteOnHead("/autorizacia/psi-hlas", {
+    baselineSha: "a".repeat(40), captureSha: "b".repeat(40), workspace: ".", captureDirectory: ".",
+  }), false);
 });

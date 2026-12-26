@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { chromium } from "@playwright/test";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
@@ -44,6 +45,26 @@ export function screenshotFolder(route) {
   return route === "/" ? "homepage" : route.slice(1).replace(/\//g, "__");
 }
 
+/** New concrete pages have no historical page to compare against. A real
+ * ancestor 404 may be captured only when Git proves that page.tsx was added
+ * by this PR. Head errors and errors on existing routes remain hard failures. */
+export function isNewStaticRouteOnHead(route, { baselineSha, captureSha, workspace, captureDirectory }) {
+  if (!/^\/[A-Za-z0-9/_-]+$/.test(route) || route.includes("//") || route.includes("..") || !workspace || !captureDirectory
+    || !/^[a-f0-9]{40}$/.test(baselineSha ?? "") || captureSha !== baselineSha) return false;
+  try {
+    const git = (directory, args) => execFileSync("git", ["-C", directory, ...args], { encoding: "utf8" }).trim();
+    if (git(captureDirectory, ["rev-parse", "HEAD"]) !== baselineSha) return false;
+    const page = "app" + route.replace(/\/$/, "") + "/page.tsx";
+    return git(workspace, ["diff", "--diff-filter=A", "--name-only", baselineSha, "HEAD", "--", page]) === page;
+  } catch {
+    return false;
+  }
+}
+
+export function acceptsCaptureStatus(status, verifiedNewAncestorRoute) {
+  return typeof status === "number" && (status < 400 || (status === 404 && verifiedNewAncestorRoute === true));
+}
+
 function markdownSummary(manifest) {
   const rows = [
     "# PR Visual Evidence — local build, not production",
@@ -59,7 +80,7 @@ function markdownSummary(manifest) {
     rows.push("| " + [item.route, item.viewport, item.httpStatus ?? "—",
       item.viewportFile ?? "—", item.fullFile ?? "—",
       item.horizontalOverflow === null ? "—" : item.horizontalOverflow + "px",
-      item.error ? "FAIL: " + item.error.replace(/[|\r\n]/g, " ").slice(0, 180) : "OK"
+      item.error ? "FAIL: " + item.error.replace(/[|\r\n]/g, " ").slice(0, 180) : item.expectedAncestor404 ? "NEW — ancestor 404" : "OK"
     ].join(" | ") + " |");
   }
   rows.push("", "Screenshots show the unmerged PR revision. They do not authorize production merge.", "");
@@ -91,7 +112,7 @@ async function run() {
     browser = await chromium.launch({ headless: true });
     for (const route of routes) {
       for (const viewport of VIEWPORTS) {
-        const item = { route, viewport: viewport.name, httpStatus: null, viewportFile: null, fullFile: null, horizontalOverflow: null, error: null };
+        const item = { route, expectedAncestor404: false, viewport: viewport.name, httpStatus: null, viewportFile: null, fullFile: null, horizontalOverflow: null, error: null };
         manifest.captures.push(item);
         const context = await browser.newContext({
           viewport: { width: viewport.width, height: viewport.height },
@@ -114,7 +135,14 @@ async function run() {
           const page = await context.newPage();
           const response = await page.goto(baseUrl + route, { waitUntil: "domcontentloaded", timeout: 45_000 });
           item.httpStatus = response?.status() ?? null;
-          if (item.httpStatus === null || item.httpStatus >= 400) throw new Error("HTTP " + item.httpStatus);
+          const verifiedNewAncestorRoute = item.httpStatus === 404 && isNewStaticRouteOnHead(route, {
+            baselineSha: process.env.VISUAL_BASELINE_SHA,
+            captureSha: process.env.PR_HEAD_SHA,
+            workspace: process.env.GITHUB_WORKSPACE,
+            captureDirectory: process.cwd(),
+          });
+          if (!acceptsCaptureStatus(item.httpStatus, verifiedNewAncestorRoute)) throw new Error("HTTP " + item.httpStatus);
+          item.expectedAncestor404 = verifiedNewAncestorRoute;
           await page.locator("body").waitFor({ state: "visible", timeout: 15_000 });
           await page.evaluate(() => document.fonts?.ready);
           await page.waitForTimeout(600);
