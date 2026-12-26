@@ -1,4 +1,4 @@
-import type { ObjectDetector as DogDetector } from "@mediapipe/tasks-vision";
+import { createCanineDetector, type CanineDetector } from "./dog-voice-detector-client";
 import {
   acousticFeatures,
   needsStreamingAudio,
@@ -379,18 +379,6 @@ export function suggestMovingRegion(before: ImageData, after: ImageData, dog: Bo
     : null;
 }
 
-function supportsVisionTexture() {
-  const probe = document.createElement("canvas");
-  try {
-    const gl = probe.getContext("webgl2") ?? probe.getContext("webgl");
-    if (!gl) return false;
-    gl.getExtension("WEBGL_lose_context")?.loseContext();
-    return true;
-  } catch {
-    return false;
-  }
-}
-
 export async function analyzeFrames(
   video: HTMLVideoElement,
   duration: number,
@@ -401,7 +389,7 @@ export async function analyzeFrames(
 ): Promise<VisionAnalysis> {
   // Even the MediaPipe CPU delegate may need WebGL texture upload for images.
   // Never discard usable audio or fabricate canine detections if it fails.
-  let detector: DogDetector | null = null;
+  let detector: CanineDetector | null = null;
   let dogDetectionAvailable = false;
   function releaseDetector() {
     try {
@@ -412,17 +400,8 @@ export async function analyzeFrames(
     detector = null;
   }
   try {
-    if (!supportsVisionTexture()) throw new Error("WebGL unavailable");
-    const { ObjectDetector, FilesetResolver } = await import("@mediapipe/tasks-vision");
-    const fileset = await FilesetResolver.forVisionTasks(ASSETS + "/runtime/vision");
+    detector = await createCanineDetector();
     check(signal);
-    detector = await ObjectDetector.createFromOptions(fileset, {
-      baseOptions: { modelAssetPath: ASSETS + "/efficientdet_lite0_int8.tflite", delegate: "CPU" },
-      runningMode: "IMAGE",
-      categoryAllowlist: ["dog"],
-      scoreThreshold: 0.35,
-      maxResults: 1,
-    });
     dogDetectionAvailable = true;
   } catch {
     releaseDetector();
@@ -448,16 +427,7 @@ export async function analyzeFrames(
       await seekVideo(video, start + at, signal);
       if (i % 4 === 0 && detector) {
         try {
-          const result = detector.detect(video).detections[0];
-          const b = result?.boundingBox;
-          lastDog = b
-            ? {
-                x: b.originX / video.videoWidth,
-                y: b.originY / video.videoHeight,
-                w: b.width / video.videoWidth,
-                h: b.height / video.videoHeight,
-              }
-            : null;
+          lastDog = (await detector.detect(video))[0]?.box ?? null;
         } catch {
           // Continue the manual 2D patch analysis without dog classification.
           releaseDetector();
