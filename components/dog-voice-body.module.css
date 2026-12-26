@@ -155,3 +155,31 @@
 .primary:disabled {
   cursor: not-allowed;
 }
+.skeleton {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.skeleton line {
+  stroke: #ffd65d;
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+.skeleton circle {
+  fill: #ffd65d;
+  stroke: #182f25;
+  stroke-width: 1.5;
+}
+.anatomyCard {
+  display: grid;
+  gap: 6px;
+  padding: 12px;
+  background: #fff;
+  border: 1px solid #c9ded0;
+  border-radius: 8px;
+}
+.anatomyCard p {
+  font-size: 14px;
+}

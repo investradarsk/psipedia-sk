@@ -8,6 +8,7 @@ import {
   type BodySignal,
 } from "@/lib/dog-voice-body";
 import { inspectBodyMedia, type BodyFrame } from "@/lib/dog-voice-body-client";
+import { landmarkNames, postureLabels, skeleton } from "@/lib/dog-voice-anatomy-client";
 import styles from "./dog-voice-body.module.css";
 
 export function DogVoiceBody({
@@ -106,7 +107,7 @@ export function DogVoiceBody({
   const interpretation = interpretBody(signals, breed);
   const contextKey =
     isShared && contextDraft === null ? sharedContextKey : contextFromNote(context);
-  const scene = summarizeBodyScene(frames, contextKey, breed);
+  const scene = summarizeBodyScene(frames, contextKey);
   const contextComplete = contextKey !== "unknown" && context.trim().length >= 12;
   useEffect(() => {
     const singleDog =
@@ -169,10 +170,9 @@ export function DogVoiceBody({
     <section className={styles.panel} aria-labelledby="body-lab-title">
       <h2 id="body-lab-title">2. Čo hovorí reč tela psa</h2>
       <p>
-        Fotografia alebo video, aj bez štekotu. Automaticky odhadneme postoj psa z jeho obrysu
-        (sediaci, stojaci, ležiaci), polohu hlavy, rozloženie váhy a oblasť chvosta a z postoja a
-        voliteľného kontextu určíme pravdepodobný zámer. Uši a napätie tela z obrysu spoľahlivo
-        nečítame; ručné označenie signálov nižšie je len voliteľné spresnenie.
+        Fotografia alebo video, aj bez štekotu. Vyhodnotíme anatomické body, odhad viditeľného
+        postoja a jeho zmeny. Pri nejasnom alebo zakrytom zábere označíme len body s dostatočnou
+        oporou. Samotný postoj nepreukazuje emóciu ani zámer.
       </p>
       {isShared && (
         <p role="status">Používame video z analýzy Psí hlas. Netreba ho nahrávať znova.</p>
@@ -261,10 +261,49 @@ export function DogVoiceBody({
                   <span>Pes {i + 1}</span>
                 </div>
               ))}
+            {!busy && frame?.dogs.some((dog) => dog.anatomy?.points.length) && (
+              <svg
+                className={styles.skeleton}
+                viewBox="0 0 1000 1000"
+                preserveAspectRatio="none"
+                aria-hidden="true"
+              >
+                {frame.dogs.map((dog, i) => {
+                  const pts = new Map(dog.anatomy?.points.map((p) => [p.id, p]));
+                  return (
+                    <g key={i}>
+                      {skeleton.map(([a, b]) => {
+                        const p = pts.get(a),
+                          q = pts.get(b);
+                        return p && q ? (
+                          <line
+                            key={a + ":" + b}
+                            x1={p.x * 1000}
+                            y1={p.y * 1000}
+                            x2={q.x * 1000}
+                            y2={q.y * 1000}
+                            vectorEffect="non-scaling-stroke"
+                          />
+                        ) : null;
+                      })}
+                      {dog.anatomy?.points.map((p) => (
+                        <circle
+                          key={p.id}
+                          cx={p.x * 1000}
+                          cy={p.y * 1000}
+                          r="7"
+                          vectorEffect="non-scaling-stroke"
+                        />
+                      ))}
+                    </g>
+                  );
+                })}
+              </svg>
+            )}
           </div>
           {ready && (
             <button className={styles.primary} onClick={run} disabled={busy}>
-              {busy ? `Analýza obrazu · ${progress} %` : "Rozpoznať psy v obraze"}
+              {busy ? `Analýza obrazu · ${progress} %` : "Analyzovať reč tela"}
             </button>
           )}
           {!contextComplete && (
@@ -318,9 +357,39 @@ export function DogVoiceBody({
             </p>
           )}
           {frame?.dogs.map((dog, i) => (
-            <small key={i}>
-              Pes {i + 1}: skóre detekcie {Math.round(dog.score * 100)} % (nie istota emócie)
-            </small>
+            <div className={styles.anatomyCard} key={i}>
+              <strong>
+                Pes {i + 1} ·{" "}
+                {dog.anatomy?.posture
+                  ? `Odhad postoja: ${postureLabels[dog.anatomy.posture]}`
+                  : "Postoj zatiaľ neurčený"}
+              </strong>
+              {dog.anatomy ? (
+                <>
+                  <small>Rozpoznané anatomické body: {dog.anatomy.points.length} zo 17</small>
+                  <p>
+                    {dog.anatomy.points.length
+                      ? dog.anatomy.points.map((p) => landmarkNames[p.id]).join(", ")
+                      : "Nie je dostatok viditeľných bodov."}
+                  </p>
+                  {dog.anatomy.posture === "sit" && (
+                    <p>
+                      Pes pravdepodobne sedí. Sed sám o sebe môže znamenať čakanie, pozornosť alebo
+                      odpočinok; rozhodujú ďalšie signály.
+                    </p>
+                  )}
+                </>
+              ) : (
+                <small>
+                  Anatomický model sa na tejto snímke nedal použiť. Rámik zobrazuje iba detekciu
+                  psa.
+                </small>
+              )}
+              <small>
+                Skóre detekcie psa {Math.round(dog.score * 100)} %; nejde o istotu postoja alebo
+                emócie.
+              </small>
+            </div>
           ))}
         </div>
       )}
@@ -337,7 +406,8 @@ export function DogVoiceBody({
             {scene.alternative}
           </p>
           <small>
-            Postoj je automatický odhad z obrysu, nie anatomický model ani doslovný preklad psa.
+            Odhad postoja vychádza z obrazu. Význam správania závisí od kontextu; nejde o doslovný
+            preklad psa.
           </small>
         </div>
       )}

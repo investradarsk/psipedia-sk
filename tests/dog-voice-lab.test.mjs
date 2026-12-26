@@ -564,68 +564,17 @@ test("unknown context still provides a class-specific low-confidence interpretat
   }
 });
 
-test("automatic posture estimate reads sitting, standing and lying silhouettes", async () => {
-  const { estimatePosture, summarizeBodyScene } = await import("../lib/dog-voice-body.ts");
-  const sitting = {
-    aspect: 1.9,
-    fill: 0.55,
-    topWidth: 0.45,
-    midWidth: 0.6,
-    baseWidth: 0.85,
-    centroidX: 0.5,
-    centroidY: 0.58,
-    headOffsetX: 0.02,
-    legGap: 0.05,
-    tailReach: 0.05,
-    tailY: 0.8,
-    maskQuality: 0.75,
-  };
-  const seated = estimatePosture(sitting, "attention");
-  assert.equal(seated.posture, "sediaci");
-  assert.match(seated.title, /pokojne sleduje alebo čaká/);
-  assert.equal(seated.confidence, "stredná");
-  assert.match(seated.evidence.join(" "), /Uši a jemné nesenie chvosta/);
-  // Even without a known context the posture yields a probable intent.
-  assert.match(estimatePosture(sitting, "unknown").title, /pokojne pozoruje alebo čaká/);
-  const standing = estimatePosture(
-    {
-      ...sitting,
-      aspect: 1.1,
-      topWidth: 0.8,
-      midWidth: 0.85,
-      baseWidth: 0.8,
-      centroidY: 0.48,
-      legGap: 0.3,
-    },
-    "alert",
-  );
-  assert.equal(standing.posture, "stojaci");
-  assert.match(standing.title, /hodnotí podnet/);
-  const lying = estimatePosture(
-    {
-      ...sitting,
-      aspect: 0.6,
-      topWidth: 0.9,
-      midWidth: 0.95,
-      baseWidth: 0.9,
-      centroidY: 0.62,
-      fill: 0.65,
-      legGap: 0.03,
-    },
-    "unknown",
-  );
-  assert.equal(lying.posture, "ležiaci");
-  assert.match(lying.title, /odpočíva/);
-  // A silhouette that did not separate from the background is not guessed.
-  assert.equal(estimatePosture({ ...sitting, maskQuality: 0.1 }, "attention").posture, "neurčený");
-  assert.equal(estimatePosture(null, "attention").posture, "neurčený");
-  // The scene result uses the automatic posture without manual signals.
-  const scene = summarizeBodyScene(
-    [{ at: 0, dogs: [{ box: { x: 0.2, y: 0.1, w: 0.4, h: 0.76 }, posture: sitting }] }],
-    "attention",
-  );
-  assert.match(scene.title, /Sediaci pes/);
-  assert.match(scene.evidence.join(" "), /Automaticky odhadnutý postoj psa 1: sediaci/);
-  assert.equal(scene.confidence, "stredná");
-  assert.ok(scene.alternative.length > 20);
+test("subtitle captions distinguish vocal classes and repeated calls without external inference", async () => {
+  const { interpretVocalEvent, buildSubtitleFile } = await import("../lib/dog-voice-lab.ts");
+  const events = [
+    { start: 0, end: 0.4, vocal: "bark", score: 0.8 },
+    { start: 0.6, end: 1, vocal: "bark", score: 0.8 },
+    { start: 1.4, end: 2, vocal: "whimper", score: 0.8 },
+    { start: 2.5, end: 3, vocal: "growl", score: 0.8 },
+  ];
+  const captions = events.map((event) => interpretVocalEvent(event, "alert", { events }).caption);
+  assert.equal(new Set(captions).size, 4);
+  const srt = buildSubtitleFile(events, "alert");
+  for (const caption of captions) assert.ok(srt.includes(caption));
+  assert.match(srt, /00:00:00,600 --> 00:00:01,000/);
 });

@@ -1,0 +1,41 @@
+{
+  "gates": {
+    "lie": 0.975,
+    "sit": 0.9,
+    "stand": 0.985
+  },
+  "development": {
+    "lie": {
+      "predictions": 4,
+      "correct": 4,
+      "labelled": 15
+    },
+    "sit": {
+      "predictions": 4,
+      "correct": 4,
+      "labelled": 10
+    },
+    "stand": {
+      "predictions": 14,
+      "correct": 13,
+      "labelled": 32
+    }
+  },
+  "heldout": {
+    "lie": {
+      "predictions": 7,
+      "correct": 7,
+      "labelled": 16
+    },
+    "sit": {
+      "predictions": 1,
+      "correct": 1,
+      "labelled": 5
+    },
+    "stand": {
+      "predictions": 15,
+      "correct": 14,
+      "labelled": 31
+    }
+  }
+}

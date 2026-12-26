@@ -128,32 +128,185 @@ async function createCocoDetector(): Promise<CanineDetector> {
 // A graphics-context failure can occur on initialisation OR the first frame.
 // Switch to an independent CPU/WASM engine once, not to an invented detection.
 let preferCpu = false;
-export async function createCanineDetector(): Promise<CanineDetector> {
-  let detector: CanineDetector;
-  let usingCpu = preferCpu;
-  try {
-    detector = usingCpu ? await createCocoDetector() : await createMediaPipeDetector();
-  } catch (error) {
-    if (usingCpu) throw error;
-    preferCpu = true;
-    usingCpu = true;
-    detector = await createCocoDetector();
+
+type Candidate = CanineDetection & { view: number };
+type Tile = [number, number, number, number];
+
+function overlap(a: Box, b: Box) {
+  const area =
+    Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x)) *
+    Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
+  return area / Math.max(1e-8, Math.min(a.w * a.h, b.w * b.h));
+}
+
+export function mergeCanineCandidates(candidates: Candidate[]): CanineDetection[] {
+  const selected: CanineDetection[] = [];
+  for (const candidate of [...candidates].sort((a, b) => b.score - a.score)) {
+    if (selected.some((other) => overlap(other.box, candidate.box) > 0.7)) continue;
+    // A weak single detection is insufficient. Independent overlapping views
+    // corroborate the label; display the original classifier score unchanged.
+    const supported = candidates.some(
+      (other) =>
+        other.view !== candidate.view &&
+        other.score >= 0.3 &&
+        overlap(other.box, candidate.box) > 0.65,
+    );
+    if (candidate.score < 0.45 && !supported) continue;
+    selected.push({ box: candidate.box, score: candidate.score });
+    if (selected.length === 5) break;
   }
+  return selected;
+}
+
+function tilePlan(width: number, height: number, detailed: boolean): Tile[] {
+  if (height > width * 1.25)
+    return [
+      [0, 0, 1, 0.65],
+      [0, 0.35, 1, 0.65],
+      [0, 0.22, 0.7, 0.54],
+      [0.3, 0.22, 0.7, 0.54],
+      [0, 0.4, 0.6, 0.35],
+      [0.4, 0.4, 0.6, 0.35],
+    ];
+  if (width > height * 1.75)
+    return [
+      [0, 0, 0.6, 1],
+      [0.4, 0, 0.6, 1],
+      [0.2, 0, 0.6, 1],
+    ];
+  return detailed
+    ? [
+        [0, 0, 0.65, 0.65],
+        [0.35, 0, 0.65, 0.65],
+        [0, 0.35, 0.65, 0.65],
+        [0.35, 0.35, 0.65, 0.65],
+      ]
+    : [
+        [0, 0, 0.75, 0.75],
+        [0.25, 0.25, 0.75, 0.75],
+      ];
+}
+
+export async function createCanineDetector(detailed = false): Promise<CanineDetector> {
+  let mediaPipe: CanineDetector | null = null;
+  let coco: CanineDetector | null = null;
+  let cocoUnavailable = false;
+  const canvas = document.createElement("canvas");
+  const ctx = canvas.getContext("2d", { willReadFrequently: true });
+
+  async function getCoco() {
+    if (cocoUnavailable) throw new Error("CPU fallback is unavailable");
+    try {
+      return (coco ??= await createCocoDetector());
+    } catch (error) {
+      cocoUnavailable = true;
+      throw error;
+    }
+  }
+
+  async function getMediaPipe() {
+    if (preferCpu) return getCoco();
+    try {
+      return (mediaPipe ??= await createMediaPipeDetector());
+    } catch {
+      preferCpu = true;
+      return getCoco();
+    }
+  }
+
+  async function detectFull(portrait: boolean) {
+    // Tall smartphone clips shrink a small subject at the edge significantly.
+    // The alternate model is deliberately preferred for this view, not only
+    // when the graphics subsystem throws. Its full-frame class competes with
+    // other animal classes before we keep dogs.
+    if (portrait) {
+      try {
+        return { detector: await getCoco(), type: "coco" as const };
+      } catch {
+        /* use primary if available */
+      }
+    }
+    const detector = await getMediaPipe();
+    return { detector, type: detector === coco ? ("coco" as const) : ("mediapipe" as const) };
+  }
+
   return {
     async detect(media) {
+      const [width, height] = size(media);
+      if (!width || !height) throw new Error("Image unavailable");
+      let { detector, type } = await detectFull(false);
+      let full: CanineDetection[];
       try {
-        return await detector.detect(media);
+        full = await detector.detect(media);
       } catch (error) {
-        if (usingCpu) throw error;
-        detector.close();
+        if (type === "coco") throw error;
+        mediaPipe?.close();
+        mediaPipe = null;
         preferCpu = true;
-        usingCpu = true;
-        detector = await createCocoDetector();
-        return await detector.detect(media);
+        detector = await getCoco();
+        type = "coco";
+        full = await detector.detect(media);
       }
+      // Preserve the established detector on well-covered scenes. On tall
+      // phone captures only, verify weak detections using independent crops.
+      const portrait = height > width * 1.25;
+      const fallback = portrait && !full.some((x) => x.score >= 0.65);
+      if (fallback && type !== "coco") {
+        try {
+          detector = await getCoco();
+          type = "coco";
+          full = await detector.detect(media);
+        } catch {
+          return full;
+        }
+      }
+      if (!fallback && !(detailed && width > height * 2.2 && full.length < 2)) return full;
+      const candidates: Candidate[] = full.map((x) => ({ ...x, view: 0 }));
+      const fullStrong = full.some((x) => x.score >= 0.65);
+      const shouldTile =
+        (fallback && !fullStrong) || (detailed && width > height * 2.2 && full.length < 2);
+      if (ctx && shouldTile) {
+        const tiles = tilePlan(width, height, detailed);
+        for (const [index, [x, y, w, h]] of tiles.entries()) {
+          const sx = Math.round(x * width),
+            sy = Math.round(y * height);
+          const sw = Math.min(width - sx, Math.round(w * width)),
+            sh = Math.min(height - sy, Math.round(h * height));
+          if (sw <= 0 || sh <= 0) continue;
+          const scale = Math.min(1, 640 / Math.max(sw, sh));
+          canvas.width = Math.max(1, Math.round(sw * scale));
+          canvas.height = Math.max(1, Math.round(sh * scale));
+          ctx.drawImage(media, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height);
+          let found: CanineDetection[];
+          try {
+            found = await detector.detect(canvas);
+          } catch {
+            break;
+          }
+          candidates.push(
+            ...found.map(({ box, score }) => ({
+              box: {
+                x: (sx + box.x * sw) / width,
+                y: (sy + box.y * sh) / height,
+                w: (box.w * sw) / width,
+                h: (box.h * sh) / height,
+              },
+              score,
+              view: index + 1,
+            })),
+          );
+          // In a single-subject voice analysis, stop when a distinct high
+          // score real crop exists. Body analysis scans all planned views.
+          if (!detailed && found.some((x) => x.score >= 0.65)) break;
+        }
+      }
+      return fallback
+        ? mergeCanineCandidates(candidates.filter((x) => x.score >= 0.6))
+        : mergeCanineCandidates(candidates);
     },
     close() {
-      detector.close();
+      mediaPipe?.close();
+      coco?.close();
     },
   };
 }

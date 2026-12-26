@@ -373,6 +373,41 @@ export function playfulCaption(vocal: Vocal, context: Context): string {
   return "Hej!";
 }
 
+/**
+ * A short editorial interpretation for video subtitles, not a literal
+ * translation. Distinguish the kind and sequence of measured vocalizations
+ * rather than repeating one sentence for every event in the same context.
+ */
+export function contextualCaption(
+  vocal: Vocal,
+  context: Exclude<Context, "unknown">,
+  sequence: { previous?: Vocal; gapBefore: number | null; harshLow: boolean; tonalHigh: boolean },
+): string {
+  const repeats =
+    sequence.previous === vocal && sequence.gapBefore !== null && sequence.gapBefore <= 1;
+  if (vocal === "dog") return "Psí zvuk – význam neurčený.";
+  if (vocal === "growl") {
+    if (context === "play") return "Počkaj, chvíľočku!";
+    return sequence.harshLow ? "Potrebujem viac priestoru." : "Nechaj mi chvíľu priestor.";
+  }
+  if (vocal === "whimper" || vocal === "yip") {
+    if (context === "alone") return "Haló, kde si?";
+    if (context === "play") return "Ešte som tu!";
+    if (context === "distance") return "Potrebujem chvíľu.";
+    return "Všimneš si ma?";
+  }
+  if (vocal === "howl")
+    return context === "alone" || context === "attention" ? "Haló, počuješ ma?" : "Halóóó!";
+  if (vocal === "bark" && repeats) {
+    if (context === "alert") return "Stále sa niečo deje!";
+    if (context === "play") return sequence.harshLow ? "Počkaj, pomalšie!" : "Ešte pokračujme!";
+    if (context === "attention") return "Hej, venuješ mi pozornosť?";
+    if (context === "alone") return "Si ešte niekde tu?";
+    if (context === "distance") return "Dopraj mi priestor.";
+  }
+  return playfulCaption(vocal, context);
+}
+
 export type VocalInterpretation = {
   caption: string;
   meaning: string;
@@ -439,7 +474,7 @@ export function interpretVocalEvent(
     evidence.push(
       `Akustika: dominantná zložka približne ${Math.round(acoustic.dominantHz)} Hz` +
         (clipPitch && events.length > 1
-          ? ` (${relative < 0.9 ? "nižšia" : relative > 1.1 ? "vyššia" : "podobná"} ako medián tohto záznamu)`
+          ? ` (${relative < 0.9 ? "nižšia" : relative > 1.1 ? "vyššia" : "podobná"} než medián tohto záznamu)`
           : "") +
         `, ${acoustic.roughness >= 0.55 ? "drsnejší/broadband" : "tonálnejší"} charakter.`,
     );
@@ -527,7 +562,12 @@ export function interpretVocalEvent(
     (context === "play" && (event.vocal === "growl" || harshLow)) ||
     ((context === "alert" || context === "distance") && tonalHigh);
   return {
-    caption: playfulCaption(event.vocal, context),
+    caption: contextualCaption(event.vocal, context, {
+      previous: previous?.vocal,
+      gapBefore,
+      harshLow,
+      tonalHigh,
+    }),
     meaning: interpretation(event.vocal, context),
     confidence: supportsContext && !conflictsContext && event.score >= 0.55 ? "stredná" : "nízka",
     alternative: alternatives[context],

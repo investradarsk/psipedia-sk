@@ -81,13 +81,20 @@ try {
   });
   await page.goto(path);
   const input = page.locator("input[type=file]");
-  const run = page.getByRole("button", { name: "Rozpoznať psy v obraze" });
+  const run = page.getByRole("button", { name: "Analyzovať reč tela" });
   for (const file of [still, pair, clip]) {
     await input.setInputFiles(file);
     await run.click();
     await page.getByText(/Najvyšší počet v analyzovanom úseku:/).waitFor({ timeout: 180000 });
     const result = await page.getByText(/Najvyšší počet v analyzovanom úseku:/).textContent();
     assert.match(result, file === pair ? /úseku: [2-5]/ : /úseku: [1-5]/);
+    if (file === still) {
+      await page
+        .getByText(/Rozpoznané anatomické body: (?:[1-9]|1[0-7]) zo 17/)
+        .first()
+        .waitFor();
+      assert.ok((await page.locator("svg circle").count()) > 0, "real anatomical overlay");
+    }
     await page.screenshot({
       path: out + (file === still ? "/photo.png" : file === pair ? "/two-dogs.png" : "/video.png"),
       fullPage: true,
