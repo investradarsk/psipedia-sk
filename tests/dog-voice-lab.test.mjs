@@ -367,3 +367,12 @@ test("large source files stream and long videos use a bounded chosen window", ()
     /clip.currentTime >= start \+ duration/,
   );
 });
+
+test("body language combines observed signals conservatively", async () => {
+  const { interpretBody } = await import("../lib/dog-voice-body.ts");
+  assert.equal(interpretBody([]).title, "Nedostatok podkladov");
+  assert.equal(interpretBody(["bow"]).title, "Postoj pripomína hraciu úklonu");
+  assert.equal(interpretBody(["bow","loose"]).title, "Možná výzva na hru");
+  assert.equal(interpretBody(["bow","loose","avoid"]).title, "Zmiešané signály");
+  assert.equal(interpretBody(["earsBack"]).title, "Signály vyžadujú kontext");
+});

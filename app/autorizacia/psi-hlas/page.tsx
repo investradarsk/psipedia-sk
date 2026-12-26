@@ -1,3 +1,4 @@
+import { DogVoiceBody } from "@/components/dog-voice-body";
 import { env } from "cloudflare:workers";
 import { readCanonicalBreedOptions } from "@/lib/breed-options";
 import type { Metadata } from "next";
@@ -26,7 +27,9 @@ export default async function DogVoiceBetaPage() {
         Pri niektorých videách môže spracovanie zvuku trvať dĺžku vybraného úseku. Počas analýzy
         nechajte stránku otvorenú.
       </p>
+      <p className={styles.publicIntro}><a href="#body-lab-title">Prejsť na analýzu reči tela (fotka alebo video) ↓</a></p>
       <AdminDogVoiceLab publicBeta breeds={options} />
+      <DogVoiceBody />
     </main>
   );
 }
