@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import {
-  useGatedShopFixture,
+  isGatedShopFixture,
   parseVisualReviewRoutes,
   parseVisualAcceptanceRoutes,
   validatePreviewBase,
@@ -147,9 +147,9 @@ test("selected breeder route is seeded in both PR and ancestor before screenshot
 
 test("Only the two known gated catalogue pages may request shop fixture evidence", () => {
   const opt = "VISUAL_GATED_SHOP_FIXTURE: true";
-  assert.equal(useGatedShopFixture(opt, "/obchod"), true);
-  assert.equal(useGatedShopFixture(opt, "/obchod/kategoria/tricka"), true);
-  assert.equal(useGatedShopFixture("", "/obchod"), false);
+  assert.equal(isGatedShopFixture(opt, "/obchod"), true);
+  assert.equal(isGatedShopFixture(opt, "/obchod/kategoria/tricka"), true);
+  assert.equal(isGatedShopFixture("", "/obchod"), false);
   for (const path of ["/", "/obchod/kosik", "/admin/eshop", "/obchod/kategoria/ines"])
-    assert.equal(useGatedShopFixture(opt, path), false);
+    assert.equal(isGatedShopFixture(opt, path), false);
 });

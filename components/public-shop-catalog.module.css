@@ -406,3 +406,8 @@
 .searchWrap input::-webkit-search-cancel-button {
   appearance: none;
 }
+@media (max-width: 380px) {
+  .controls .field {
+    grid-column: 1 / -1;
+  }
+}

@@ -58,7 +58,7 @@ export function screenshotFolder(route) {
 
 // These two routes are exercised by the existing isolated catalogue fixture.
 // Still request the actual route first. A missing gate or a server error must fail.
-export function useGatedShopFixture(body, route) {
+export function isGatedShopFixture(body, route) {
   return (
     /^VISUAL_GATED_SHOP_FIXTURE:[ \t]*true[ \t]*$/m.test(body) &&
     (route === "/obchod" || route === "/obchod/kategoria/tricka")
@@ -130,7 +130,7 @@ async function run() {
   try {
     browser = await chromium.launch({ headless: true });
     for (const route of routes) {
-      const fixture = useGatedShopFixture(body, route);
+      const fixture = isGatedShopFixture(body, route);
       if (fixture && !shopServer) {
         const { startShopFixture } = await import("../tests/shop-fixture-server.mjs");
         shopServer = await startShopFixture(process.cwd(), 5197);
