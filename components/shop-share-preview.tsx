@@ -27,6 +27,8 @@ import {
   type SharedReceipt,
 } from "./shop-share-demo";
 import quickNav from "./mobile-quick-navigation.module.css";
+import { ShopProductZoom } from "./shop-product-zoom";
+import { proofNames } from "@/lib/shop-private-personalization";
 import { PawMark } from "./icons";
 import type { SharedShopProduct } from "@/lib/shop-share-preview";
 import { formatPreviewPrice } from "@/lib/shop-preview-catalog";
@@ -478,38 +480,34 @@ function SharedStorefront({ products }: { products: SharedShopProduct[] }) {
               </button>
               <article className={share.detail}>
                 <div>
-                  <button
-                    type="button"
-                    className={real.zoomTrigger}
-                    onClick={() => zoom.current?.showModal()}
-                    disabled={!selected.images.length}
-                    aria-label="Zväčšiť fotografiu"
-                  >
-                    <SharedPhoto
-                      key={selected.id + ":" + image}
-                      urls={detailPhotoUrls}
-                      alt={selected.title}
-                      lazy={false}
-                    />
-                  </button>
-                  <dialog ref={zoom} className={real.zoomDialog} aria-label="Zväčšená fotografia">
-                    <div className={real.zoomHeader}>
-                      <strong>{selected.title}</strong>
-                      <button
-                        type="button"
-                        onClick={() => zoom.current?.close()}
-                        aria-label="Zavrieť fotografiu"
-                      >
-                        ×
-                      </button>
-                    </div>
-                    <SharedPhoto
-                      key={selected.id + ":zoom:" + image}
-                      urls={selected.images[image] ? [selected.images[image]] : []}
-                      alt={selected.title + " – zväčšenie"}
-                      lazy={false}
-                    />
-                  </dialog>
+                  {selected.images[image] ? (
+                    <ShopProductZoom
+                      key={selected.id}
+                      dialog={zoom}
+                      title={selected.title}
+                      url={selected.images[image]}
+                      gallery={selected.images.map((url) => ({ url }))}
+                      onSelect={(url) => setImage(selected.images.indexOf(url))}
+                      names={selected.photoPersonalization ? "" : proofNames(owner, dog)}
+                      expanded={
+                        <SharedPhoto
+                          key={selected.id + ":zoom:" + image}
+                          urls={[selected.images[image]]}
+                          alt={selected.title + " – zväčšenie"}
+                          lazy={false}
+                        />
+                      }
+                    >
+                      <SharedPhoto
+                        key={selected.id + ":" + image}
+                        urls={detailPhotoUrls}
+                        alt={selected.title}
+                        lazy={false}
+                      />
+                    </ShopProductZoom>
+                  ) : (
+                    <SharedPhoto urls={[]} alt={selected.title} />
+                  )}
                   <div className={share.thumbs}>
                     {selected.images.map((url, i) => (
                       <button
@@ -604,6 +602,17 @@ function SharedStorefront({ products }: { products: SharedShopProduct[] }) {
                       />
                     </label>
                   </div>
+                  {!selected.photoPersonalization &&
+                    selected.images[image] &&
+                    proofNames(owner, dog) && (
+                      <button
+                        type="button"
+                        className={real.previewName}
+                        onClick={() => zoom.current?.showModal()}
+                      >
+                        Ukázať meno na produkte
+                      </button>
+                    )}
                   {(dog || owner) && (
                     <div className={share.nameProof} aria-label="Živý pracovný náhľad mena">
                       <PawMark size={30} />

@@ -10,7 +10,8 @@ import {
   type DemoCustomer,
   type DemoCustomerInput,
 } from "@/lib/shop-private-customers";
-import { DEMO_ORDER_LABELS, type DemoOrder } from "@/lib/shop-private-orders";
+import { DemoShipmentTracker } from "./shop-demo-shipment-tracker";
+import { demoOrderSummary, type DemoOrder } from "@/lib/shop-private-orders";
 import { formatPreviewPrice } from "@/lib/shop-preview-catalog";
 import type { CheckoutCountry } from "@/lib/shop-private-checkout";
 import styles from "./admin-shop-demo-account.module.css";
@@ -250,7 +251,7 @@ export function AdminShopDemoAccount({
                       <span>{date.format(new Date(order.createdAt))}</span>
                     </div>
                     <div>
-                      <span className={styles.badge}>{DEMO_ORDER_LABELS[order.state]}</span>
+                      <span className={styles.badge}>{demoOrderSummary(order)}</span>
                     </div>
                     <ul>
                       {order.lines.map((line) => (
@@ -276,6 +277,7 @@ export function AdminShopDemoAccount({
                     <p>
                       {order.shippingName} {order.payment && " · " + order.payment}
                     </p>
+                    <DemoShipmentTracker order={order} />
                     {order.state === "new" && <CancelDemo onCancel={() => onCancel(order.id)} />}
                     <small>Platba neprebehla. Nič nebolo odoslané.</small>
                   </li>

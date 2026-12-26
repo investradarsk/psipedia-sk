@@ -884,7 +884,15 @@
       "coverage": "page-composite"
     },
     {
+      "path": "components/shop-demo-shipment-tracker.tsx",
+      "coverage": "page-composite"
+    },
+    {
       "path": "components/shop-gift-hero.tsx",
+      "coverage": "page-composite"
+    },
+    {
+      "path": "components/shop-product-zoom.tsx",
       "coverage": "page-composite"
     },
     {
