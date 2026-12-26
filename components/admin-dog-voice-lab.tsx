@@ -65,6 +65,8 @@ export function AdminDogVoiceLab({
   const context = selectedContext === "unknown" ? suggestedContext : selectedContext;
   const [seed, setSeed] = useState<{ box: Box; at: number } | null>(null);
   const [frames, setFrames] = useState<VideoFrame[]>([]);
+  const [dogDetectionAvailable, setDogDetectionAvailable] = useState<boolean | null>(null);
+  const [visionError, setVisionError] = useState("");
   const [sounds, setSounds] = useState<SoundAnalysis | null>(null);
   const [progress, setProgress] = useState<string | null>(null);
   const [error, setError] = useState("");
@@ -133,6 +135,8 @@ export function AdminDogVoiceLab({
     setFeedbackKey((key) => key + 1);
     setContext("unknown");
     setFrames([]);
+    setDogDetectionAvailable(null);
+    setVisionError("");
     setSounds(null);
     setProgress(null);
     setError("");
@@ -152,7 +156,7 @@ export function AdminDogVoiceLab({
     setUrl(link);
     setFile(next);
   }
-  async function run() {
+  async function run(forcePlayback = false) {
     if (!video.current || !file || !duration || duration > CLIP_LIMIT_SECONDS || progress) return;
     const el = video.current;
     el.pause();
@@ -161,13 +165,27 @@ export function AdminDogVoiceLab({
     setError("");
     setAudioError("");
     setFrames([]);
+    setDogDetectionAvailable(null);
+    setVisionError("");
     setSounds(null);
     setDone(false);
     setFeedbackKey((key) => key + 1);
     setProgress("Pripravujem analýzu zvuku…");
     try {
       try {
-        const audio = await analyzeAudio(file, duration, controller.signal);
+        const audio = await analyzeAudio(
+          file,
+          duration,
+          controller.signal,
+          forcePlayback,
+          (mode) => {
+            setProgress(
+              mode === "playback"
+                ? "Získavam zvuk pri tichom prehrávaní (môže trvať dĺžku videa)…"
+                : "Pripravujem analýzu zvuku…",
+            );
+          },
+        );
         if (controller.signal.aborted) return;
         setSounds(audio);
       } catch (e) {
@@ -179,12 +197,26 @@ export function AdminDogVoiceLab({
         setProgress("Analyzujem obraz · " + p + " %"),
       );
       if (controller.signal.aborted) return;
-      setFrames(visual);
+      setFrames(visual.frames);
+      setDogDetectionAvailable(visual.dogDetectionAvailable);
+      if (!visual.dogDetectionAvailable) {
+        setVisionError(
+          "Automatická detekcia psa nie je v tomto prehliadači dostupná. Zvuk a ručne označená oblasť videa sa vyhodnocujú nezávisle.",
+        );
+      }
       setDone(true);
       el.currentTime = 0;
       setTime(0);
-    } catch (e) {
-      if (!controller.signal.aborted) setError(e instanceof Error ? e.message : "Analýza zlyhala.");
+    } catch {
+      if (!controller.signal.aborted) {
+        setVisionError(
+          "Obraz sa nepodarilo spracovať. Zvukové výsledky, ak sú dostupné, zostali zachované.",
+        );
+        setDogDetectionAvailable(false);
+        setDone(true);
+        el.currentTime = 0;
+        setTime(0);
+      }
     } finally {
       if (job.current === controller) {
         job.current = null;
@@ -311,7 +343,7 @@ export function AdminDogVoiceLab({
           <button
             type="button"
             disabled={!duration || duration > CLIP_LIMIT_SECONDS || !!progress}
-            onClick={run}
+            onClick={() => run()}
           >
             Spustiť analýzu
           </button>
@@ -342,9 +374,19 @@ export function AdminDogVoiceLab({
           {error}
         </p>
       )}
+      {visionError && (
+        <p role="status" className={styles.error}>
+          {visionError}
+        </p>
+      )}
       {audioError && (
         <p role="status" className={styles.error}>
-          {audioError} Pokračujem iba s obrazom.
+          {audioError} Obraz sa vyhodnocuje samostatne.
+          {!progress && (
+            <button className={styles.secondary} type="button" onClick={() => run(true)}>
+              Skúsiť zvuk pri prehrávaní
+            </button>
+          )}
         </p>
       )}
       {progress && (
@@ -408,6 +450,8 @@ export function AdminDogVoiceLab({
                       });
                       setDone(false);
                       setFrames([]);
+                      setDogDetectionAvailable(null);
+                      setVisionError("");
                     }}
                   />
                 )}
@@ -464,7 +508,13 @@ export function AdminDogVoiceLab({
         <div className={styles.telemetry}>
           <header>
             <span>01 / ZVUKOVÁ STOPA</span>
-            <span>{sounds ? "PSIPEDIA" : "ČAKÁ NA VIDEO"}</span>
+            <span>
+              {sounds?.capture === "playback"
+                ? "ZVUK Z PREHRÁVANIA"
+                : sounds
+                  ? "PSIPEDIA"
+                  : "ČAKÁ NA VIDEO"}
+            </span>
           </header>
           <div className={styles.wave} aria-label="Nameraná intenzita zvuku">
             {amplitude.length ? (
@@ -518,9 +568,11 @@ export function AdminDogVoiceLab({
             <p>
               {active
                 ? interpretation(active.vocal, context)
-                : done
-                  ? "V tejto chvíli nebol spoľahlivo rozpoznaný psí zvuk."
-                  : "Výsledok sa zobrazí po analýze."}
+                : done && !sounds
+                  ? "Zvuk nie je dostupný na vyhodnotenie."
+                  : done
+                    ? "V tejto chvíli nebol spoľahlivo rozpoznaný psí zvuk."
+                    : "Výsledok sa zobrazí po analýze."}
             </p>
           </div>
         </div>
@@ -547,10 +599,12 @@ export function AdminDogVoiceLab({
             <div>
               <dt>Pes v zábere</dt>
               <dd>
-                {frames.length
-                  ? Math.round((observedDogFrames / frames.length) * 100) +
-                    " % analyzovaných snímok"
-                  : "Obraz zatiaľ neoverený"}
+                {dogDetectionAvailable === false
+                  ? "Detekcia nedostupná"
+                  : frames.length
+                    ? Math.round((observedDogFrames / frames.length) * 100) +
+                      " % analyzovaných snímok"
+                    : "Obraz zatiaľ neoverený"}
               </dd>
             </div>
             <div>
@@ -635,9 +689,11 @@ export function AdminDogVoiceLab({
           </ol>
         ) : (
           <p>
-            {done
-              ? "Model nezachytil dostatočne silný psí zvuk; nevytvárame titulky k nezisteným zvukom."
-              : "Zatiaľ bez výsledkov."}
+            {done && !sounds
+              ? "Zvuk nie je dostupný na vyhodnotenie."
+              : done
+                ? "Model nezachytil dostatočne silný psí zvuk; nevytvárame titulky k nezisteným zvukom."
+                : "Zatiaľ bez výsledkov."}
           </p>
         )}
       </div>
@@ -655,6 +711,7 @@ export function AdminDogVoiceLab({
             duration,
             frames: frames.length,
             dogFrames: observedDogFrames,
+            dogDetectionAvailable,
             muzzleFrames: observedMuzzleFrames,
           })}
         />

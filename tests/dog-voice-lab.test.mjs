@@ -302,3 +302,41 @@ test("0196 is an isolated pinned manual migration; generic backlog remains forbi
     /0196_dog_voice_feedback\.sql/,
   );
 });
+
+test("unavailable dog detector is distinct from a genuinely negative detection", () => {
+  const local = buildFeedbackRecord({
+    profile: emptyFeedback,
+    situation: "",
+    context: "unknown",
+    duration: 5,
+    events: [],
+    frames: 20,
+    dogFrames: 0,
+    muzzleFrames: 8,
+    dogDetectionAvailable: false,
+  });
+  assert.equal(parsePublicFeedback(publicFeedbackPayload(local)).dogDetectionAvailable, false);
+  assert.equal(
+    parsePublicFeedback({ ...publicFeedbackPayload(local), dogDetectionAvailable: true })
+      .dogDetectionAvailable,
+    true,
+  );
+  const old = publicFeedbackPayload(local);
+  delete old.dogDetectionAvailable;
+  assert.equal(parsePublicFeedback(old).dogDetectionAvailable, null);
+  const analysis = readFileSync("lib/dog-voice-analysis-client.ts", "utf8");
+  assert.match(analysis, /dogDetectionAvailable = false/);
+  assert.match(analysis, /return \{ frames, dogDetectionAvailable \}/);
+});
+
+test("movie-container decode fallback uses real local audio, user activation, cleanup and retry", () => {
+  const analysis = readFileSync("lib/dog-voice-analysis-client.ts", "utf8");
+  const component = readFileSync("components/admin-dog-voice-lab.tsx", "utf8");
+  assert.match(analysis, /createMediaElementSource\(clip\)/);
+  assert.match(analysis, /createScriptProcessor/);
+  assert.match(analysis, /context.resume\(\), clip.play\(\)/);
+  assert.match(analysis, /URL.revokeObjectURL\(url\)/);
+  assert.match(analysis, /decoded = await capturePlaybackAudio/);
+  assert.match(component, /Skúsiť zvuk pri prehrávaní/);
+  assert.doesNotMatch(analysis, /fetch\(|https:\/\//);
+});
