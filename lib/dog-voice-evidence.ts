@@ -240,3 +240,105 @@ export function summarizeFeedback(records: readonly FeedbackSummaryRecord[]) {
         : "Vzorka je malá; interval spoľahlivosti je široký a kalibráciu zatiaľ nemeniť.",
   };
 }
+
+/**
+ * Vocal repertoire evidence beyond barking. Growl context specificity:
+ * Faragó et al. (2010, Animal Behaviour; 2017, Royal Society Open Science,
+ * open access) – play growls differ acoustically from agonistic growls,
+ * but single growls are often misjudged, so context stays decisive.
+ * Whine/howl/yip functions follow Cohen & Fox (1976) and Yeon (2007)
+ * repertoire reviews; howling as long-distance contact also Lehoczky
+ * et al. (2023). These are evidence notes, never a literal translation.
+ */
+export function vocalRepertoireEvidence(
+  vocal: string,
+  context: string,
+  durationSeconds = 0,
+): string[] {
+  if (vocal === "growl")
+    return [
+      context === "play"
+        ? "Vrčanie pri hre je bežné a podľa Faragóa a kol. sa akusticky líši od obranného; rozhoduje uvoľnené telo, prestávky a dobrovoľné pokračovanie."
+        : "Vrčanie môže byť žiadosť o priestor aj súčasť hry (Faragó a kol. 2010/2017); jednotlivé vrčanie ľudia často posúdia zle, preto sledujte napätie tela a možnosť psa odísť.",
+    ];
+  if (vocal === "whimper")
+    return [
+      "Kňučanie je vysoký tonálny signál kontaktu a žiadosti; vyskytuje sa pri očakávaní, odlúčení, frustrácii aj nepohode, preto samo neurčí príčinu.",
+    ];
+  if (vocal === "howl")
+    return [
+      durationSeconds >= 2
+        ? "Dlhšie tonálne vytie zodpovedá diaľkovému kontaktu alebo odpovedi na iný zvuk; u domácich psov ho často spúšťa odlúčenie či siréna."
+        : "Krátke vytie môže byť odpoveď na zvuk alebo vyhľadávanie kontaktu; bez kontextu sa význam neurčí.",
+    ];
+  if (vocal === "yip")
+    return [
+      "Krátky vysoký zvuk môže znamenať prekvapenie, vzrušenie aj náhlu nepohodu; pri opakovaní alebo náhlej zmene správania zvážte veterinára.",
+    ];
+  return [];
+}
+
+/**
+ * Displacement/appeasement cluster. Open-access work (Animal Cognition
+ * 2023, CC BY 4.0; attachment-framework study 2026, CC BY 4.0) shows
+ * lip/nose licking, blinking, head turning, paw lifting and yawning are
+ * not linear stress meters: single cues prove little, a cluster in a
+ * conflict context supports a non-aggressive/uncertain reading.
+ */
+const displacementCues = ["lip", "pawLift", "headTurn", "earsBack"] as const;
+export function displacementCluster(signals: readonly string[]) {
+  const present = displacementCues.filter((cue) => signals.includes(cue));
+  if (present.length < 2)
+    return {
+      cluster: false,
+      count: present.length,
+      evidence:
+        present.length === 1
+          ? ["Jeden upokojovací signál sám osebe stres ani zámer nedokazuje."]
+          : [],
+    };
+  return {
+    cluster: true,
+    count: present.length,
+    evidence: [
+      `Súčasne vidno ${present.length} upokojovacie/presmerovacie signály; ich zhluk v konflikte podporuje neistotu alebo snahu situáciu upokojiť, nie je to však lineárny meter stresu.`,
+    ],
+  };
+}
+
+/**
+ * Registry of further public sources assessed for this feature, with the
+ * exact use boundary. Nothing here is bundled unless stated.
+ */
+export const publicSourceRegistry = [
+  {
+    name: "FSD50K (Fonseca et al. 2020)",
+    licence: "dataset CC BY 4.0; per-clip CC0/CC BY/CC BY-NC/Sampling+",
+    use: "future validation only with per-clip licence filter (CC0/CC BY); NC clips excluded",
+  },
+  {
+    name: "Oxford-IIIT Pet (Parkhi et al. 2012)",
+    licence: "CC BY-SA 4.0, image copyright stays with owners",
+    use: "candidate segmentation/breed validation with attribution and ShareAlike on redistributed data; not bundled",
+  },
+  {
+    name: "rtmlib / RTMPose animal (Tau-J)",
+    licence: "code Apache-2.0; model weights licensed separately upstream",
+    use: "candidate pose runtime only after weight licence verification; not bundled",
+  },
+  {
+    name: "SuperAnimal-Quadruped-80K (Ye et al. 2024)",
+    licence: "modified MIT, academic non-commercial only",
+    use: "excluded from production",
+  },
+  {
+    name: "ESC-50",
+    licence: "CC BY-NC 3.0",
+    use: "excluded from production",
+  },
+  {
+    name: "Faragó et al. 2017 growls; Animal Cognition 2023 displacement; 2026 attachment stress study",
+    licence: "open access CC BY 4.0 articles",
+    use: "evidence wording above, with citation in docs",
+  },
+] as const;

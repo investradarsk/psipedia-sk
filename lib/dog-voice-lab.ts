@@ -1,5 +1,9 @@
 import { breedCautions } from "./dog-breed-cautions.ts";
-import { calibrateConfidence, classifyBarkSequence } from "./dog-voice-evidence.ts";
+import {
+  calibrateConfidence,
+  classifyBarkSequence,
+  vocalRepertoireEvidence,
+} from "./dog-voice-evidence.ts";
 
 export { breedCautions };
 
@@ -491,6 +495,7 @@ export function interpretVocalEvent(
     evidence.push("Akustické črty nie sú pre tento úsek dostupné, preto je záver opatrnejší.");
   }
   if (events.length >= 2) evidence.push(...classifyBarkSequence(events).evidence);
+  evidence.push(...vocalRepertoireEvidence(event.vocal, context, duration));
   evidence.push(...breedCautions(options.breed));
   if (options.bodySummary) evidence.push(`Reč tela: ${options.bodySummary}`);
   if (options.dogLabel)

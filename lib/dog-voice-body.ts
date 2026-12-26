@@ -1,6 +1,11 @@
 import type { Context, VocalEvent } from "./dog-voice-lab";
 import { breedCautions } from "./dog-breed-cautions.ts";
-import { interpretKeypoints, type Keypoint, type QuadrupedKeypoint } from "./dog-voice-evidence.ts";
+import {
+  displacementCluster,
+  interpretKeypoints,
+  type Keypoint,
+  type QuadrupedKeypoint,
+} from "./dog-voice-evidence.ts";
 
 /** Visible evidence, not a calibrated model of emotions or speech. */
 export const bodySignals = [
@@ -27,6 +32,7 @@ export function interpretBody(signals: readonly BodySignal[], breed = "") {
   const has = (id: BodySignal) => signals.includes(id);
   const labels = new Map<string, string>(bodySignals);
   const evidence = signals.map((signal) => labels.get(signal) ?? signal);
+  evidence.push(...displacementCluster(signals).evidence);
   evidence.push(...breedCautions(breed));
   const concern =
     has("stiff") ||

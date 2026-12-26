@@ -657,3 +657,24 @@ test("confidence calibration is capped and feedback needs 30 ratings", () => {
   assert.equal(big.readyForCalibration, true);
   assert.equal(big.correctedContexts, 5);
 });
+
+import {
+  displacementCluster,
+  publicSourceRegistry,
+  vocalRepertoireEvidence,
+} from "../lib/dog-voice-evidence.ts";
+
+test("vocal repertoire and displacement cluster evidence", () => {
+  assert.match(vocalRepertoireEvidence("growl", "play")[0], /hre/);
+  assert.match(vocalRepertoireEvidence("growl", "distance")[0], /priestor/);
+  assert.match(vocalRepertoireEvidence("howl", "alone", 3)[0], /diaľkovému kontaktu/);
+  assert.deepEqual(vocalRepertoireEvidence("bark", "alert"), []);
+  assert.equal(displacementCluster(["lip"]).cluster, false);
+  const cluster = displacementCluster(["lip", "pawLift", "headTurn"]);
+  assert.equal(cluster.cluster, true);
+  assert.match(cluster.evidence[0], /lineárny meter stresu/);
+  assert.ok(publicSourceRegistry.some((source) => source.name.startsWith("FSD50K")));
+  assert.ok(
+    publicSourceRegistry.every((source) => source.licence.length > 3 && source.use.length > 3),
+  );
+});

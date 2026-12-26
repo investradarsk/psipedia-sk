@@ -77,3 +77,27 @@ The WebKit regression runs an iPhone 12 viewport/user-agent profile with real AA
   capped; displayed confidence stays low/medium. Voluntary feedback is
   aggregated with a Wilson interval and only suggests calibration from 30
   rated records; user agreement is self-reported, not ground truth.
+
+## Further public sources assessed 2026-12-26
+
+- **Growl/whine/howl/yip repertoire:** evidence wording follows Faragó et
+  al. (2010; 2017 Royal Society Open Science, open access CC BY 4.0,
+  https://pubmed.ncbi.nlm.nih.gov/28573021/) on play vs agonistic growls,
+  plus Cohen & Fox (1976) / Yeon (2007) repertoire reviews and Lehoczky et
+  al. (2023) on howling as long-distance contact. No audio data bundled.
+- **Displacement/appeasement cluster:** lip/nose licking, blinking, head
+  turning, paw lifting and yawning are scored only as a cluster, after
+  Animal Cognition 2023 (CC BY 4.0,
+  https://pmc.ncbi.nlm.nih.gov/articles/PMC10066101/) and the 2026
+  attachment-framework stress study (CC BY 4.0,
+  https://pmc.ncbi.nlm.nih.gov/articles/PMC13501743/): these behaviours
+  are not linear stress indicators.
+- **Candidate datasets/models (registry in `lib/dog-voice-evidence.ts`):**
+  FSD50K (dataset CC BY 4.0, https://zenodo.org/record/4060432) only with
+  per-clip CC0/CC BY filtering; Oxford-IIIT Pet (CC BY-SA 4.0,
+  https://www.robots.ox.ac.uk/~vgg/data/pets/) for segmentation/breed
+  validation with attribution/ShareAlike; rtmlib code Apache-2.0
+  (https://github.com/Tau-J/rtmlib) only after separate weight-licence
+  verification. Excluded from production: SuperAnimal-Quadruped-80K
+  (academic non-commercial) and ESC-50 (CC BY-NC 3.0). Nothing new is
+  bundled or redistributed.
