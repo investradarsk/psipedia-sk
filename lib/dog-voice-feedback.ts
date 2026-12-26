@@ -59,6 +59,7 @@ export function buildFeedbackRecord(input: {
   duration: number;
   frames: number;
   dogFrames: number;
+  dogDetectionAvailable?: boolean | null;
   muzzleFrames: number;
 }) {
   const { profile, situation, context, events, duration, frames, dogFrames, muzzleFrames } = input;
@@ -71,6 +72,7 @@ export function buildFeedbackRecord(input: {
     events: events.map(({ start, end, vocal, score }) => ({ start, end, vocal, score })),
     frames,
     dogFrames,
+    dogDetectionAvailable: input.dogDetectionAvailable ?? null,
     muzzleFrames,
   };
 }
@@ -85,6 +87,7 @@ export function publicFeedbackPayload(record: ReturnType<typeof buildFeedbackRec
     duration: record.duration,
     frames: record.frames,
     dogFrames: record.dogFrames,
+    dogDetectionAvailable: record.dogDetectionAvailable,
     muzzleFrames: record.muzzleFrames,
     events: record.events,
     profile: {
@@ -140,6 +143,8 @@ export function parsePublicFeedback(value: unknown) {
     duration,
     frames,
     dogFrames,
+    dogDetectionAvailable:
+      typeof r.dogDetectionAvailable === "boolean" ? r.dogDetectionAvailable : null,
     muzzleFrames,
     context,
     events,

@@ -302,3 +302,29 @@ test("0196 is an isolated pinned manual migration; generic backlog remains forbi
     /0196_dog_voice_feedback\.sql/,
   );
 });
+
+test("unavailable dog detector is distinct from a genuinely negative detection", () => {
+  const local = buildFeedbackRecord({
+    profile: emptyFeedback,
+    situation: "",
+    context: "unknown",
+    duration: 5,
+    events: [],
+    frames: 20,
+    dogFrames: 0,
+    muzzleFrames: 8,
+    dogDetectionAvailable: false,
+  });
+  assert.equal(parsePublicFeedback(publicFeedbackPayload(local)).dogDetectionAvailable, false);
+  assert.equal(
+    parsePublicFeedback({ ...publicFeedbackPayload(local), dogDetectionAvailable: true })
+      .dogDetectionAvailable,
+    true,
+  );
+  const old = publicFeedbackPayload(local);
+  delete old.dogDetectionAvailable;
+  assert.equal(parsePublicFeedback(old).dogDetectionAvailable, null);
+  const analysis = readFileSync("lib/dog-voice-analysis-client.ts", "utf8");
+  assert.match(analysis, /dogDetectionAvailable = false/);
+  assert.match(analysis, /return \{ frames, dogDetectionAvailable \}/);
+});

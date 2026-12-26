@@ -1,7 +1,9 @@
+import type { ObjectDetector as DogDetector } from "@mediapipe/tasks-vision";
 import { rms, vocalFromScores, waveform, type Box, type SoundWindow } from "./dog-voice-lab";
 
 export type VideoFrame = { at: number; dog: Box | null; muzzle: Box | null; motion: number | null };
 export type SoundAnalysis = { windows: SoundWindow[]; wave: number[] };
+export type VisionAnalysis = { frames: VideoFrame[]; dogDetectionAvailable: boolean };
 const ASSETS = "/models/dog-lab";
 
 function check(signal: AbortSignal) {
@@ -142,28 +144,60 @@ function track(data: ImageData, previous: Box, reference: number[]) {
   return { box: best, reference: bestPatch, motion: error };
 }
 
+function supportsVisionTexture() {
+  const probe = document.createElement("canvas");
+  try {
+    const gl = probe.getContext("webgl2") ?? probe.getContext("webgl");
+    if (!gl) return false;
+    gl.getExtension("WEBGL_lose_context")?.loseContext();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export async function analyzeFrames(
   video: HTMLVideoElement,
   duration: number,
   seed: { box: Box; at: number } | null,
   signal: AbortSignal,
   onProgress: (value: number) => void,
-): Promise<VideoFrame[]> {
-  const { ObjectDetector, FilesetResolver } = await import("@mediapipe/tasks-vision");
-  const fileset = await FilesetResolver.forVisionTasks(ASSETS + "/runtime/vision");
-  const detector = await ObjectDetector.createFromOptions(fileset, {
-    baseOptions: { modelAssetPath: ASSETS + "/efficientdet_lite0_int8.tflite", delegate: "CPU" },
-    runningMode: "IMAGE",
-    categoryAllowlist: ["dog"],
-    scoreThreshold: 0.35,
-    maxResults: 1,
-  });
+): Promise<VisionAnalysis> {
+  // Even the MediaPipe CPU delegate may need WebGL texture upload for images.
+  // Never discard usable audio or fabricate canine detections if it fails.
+  let detector: DogDetector | null = null;
+  let dogDetectionAvailable = false;
+  function releaseDetector() {
+    try {
+      detector?.close();
+    } catch {
+      /* a failed WebGL context may already be gone */
+    }
+    detector = null;
+  }
+  try {
+    if (!supportsVisionTexture()) throw new Error("WebGL unavailable");
+    const { ObjectDetector, FilesetResolver } = await import("@mediapipe/tasks-vision");
+    const fileset = await FilesetResolver.forVisionTasks(ASSETS + "/runtime/vision");
+    check(signal);
+    detector = await ObjectDetector.createFromOptions(fileset, {
+      baseOptions: { modelAssetPath: ASSETS + "/efficientdet_lite0_int8.tflite", delegate: "CPU" },
+      runningMode: "IMAGE",
+      categoryAllowlist: ["dog"],
+      scoreThreshold: 0.35,
+      maxResults: 1,
+    });
+    dogDetectionAvailable = true;
+  } catch {
+    releaseDetector();
+    check(signal);
+  }
   const canvas = document.createElement("canvas");
   canvas.width = 160;
   canvas.height = Math.max(40, Math.round((160 * video.videoHeight) / video.videoWidth));
   const ctx = canvas.getContext("2d", { willReadFrequently: true });
   if (!ctx) {
-    detector.close();
+    releaseDetector();
     throw new Error("Prehliadač nepodporuje analýzu snímok.");
   }
   const frames: VideoFrame[] = [];
@@ -175,17 +209,25 @@ export async function analyzeFrames(
       check(signal);
       const at = Math.min(i / 4, Math.max(0, duration - 0.05));
       await seek(video, at, signal);
-      if (i % 4 === 0) {
-        const result = detector.detect(video).detections[0];
-        const b = result?.boundingBox;
-        lastDog = b
-          ? {
-              x: b.originX / video.videoWidth,
-              y: b.originY / video.videoHeight,
-              w: b.width / video.videoWidth,
-              h: b.height / video.videoHeight,
-            }
-          : null;
+      if (i % 4 === 0 && detector) {
+        try {
+          const result = detector.detect(video).detections[0];
+          const b = result?.boundingBox;
+          lastDog = b
+            ? {
+                x: b.originX / video.videoWidth,
+                y: b.originY / video.videoHeight,
+                w: b.width / video.videoWidth,
+                h: b.height / video.videoHeight,
+              }
+            : null;
+        } catch {
+          // Continue the manual 2D patch analysis without dog classification.
+          releaseDetector();
+          dogDetectionAvailable = false;
+          lastDog = null;
+          check(signal);
+        }
       }
       let motion: number | null = null;
       if (seed && Math.abs(at - seed.at) < 0.16 && !previous && !reference) {
@@ -212,7 +254,7 @@ export async function analyzeFrames(
       onProgress(Math.round(((i + 1) / Math.ceil(duration * 4)) * 100));
     }
   } finally {
-    detector.close();
+    releaseDetector();
   }
-  return frames;
+  return { frames, dogDetectionAvailable };
 }
