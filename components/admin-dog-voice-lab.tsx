@@ -10,12 +10,12 @@ import {
 import {
   buildSubtitleFile,
   contextFromNote,
+  contextIsComplete,
+  interpretVocalEvent,
   CLIP_LIMIT_BYTES,
   CLIP_LIMIT_SECONDS,
   selectClipWindow,
-  interpretation,
   mergeVocalWindows,
-  playfulCaption,
   roiAround,
   timeLabel,
   vocalNames,
@@ -104,6 +104,9 @@ export function AdminDogVoiceLab({
     .filter((value) => value !== "unknown");
   const suggestedContext = new Set(descriptions).size === 1 ? descriptions[0] : "unknown";
   const context = selectedContext === "unknown" ? suggestedContext : selectedContext;
+  const contextComplete = contextIsComplete(context, situation, profile.before);
+  const breedName =
+    profile.breed || breeds.find((breed) => String(breed.id) === profile.breedId)?.name || "";
   const [seed, setSeed] = useState<{ box: Box; at: number } | null>(null);
   const [frames, setFrames] = useState<VideoFrame[]>([]);
   const [dogDetectionAvailable, setDogDetectionAvailable] = useState<boolean | null>(null);
@@ -114,6 +117,7 @@ export function AdminDogVoiceLab({
   const [audioError, setAudioError] = useState("");
   const [done, setDone] = useState(false);
   const [creative, setCreative] = useState(true);
+  const [dogAssignments, setDogAssignments] = useState<string[]>([]);
   useEffect(
     () => () => {
       job.current?.abort();
@@ -126,7 +130,15 @@ export function AdminDogVoiceLab({
   const observedMuzzleFrames = frames.filter((f) => f.muzzle).length;
   const detectedSeconds = events.reduce((sum, event) => sum + event.end - event.start, 0);
 
-  const active = events.find((e) => e.start <= time && e.end > time);
+  const activeIndex = events.findIndex((e) => e.start <= time && e.end > time);
+  const active = activeIndex >= 0 ? events[activeIndex] : undefined;
+  const activeResult = active
+    ? interpretVocalEvent(active, context, {
+        breed: breedName,
+        events,
+        dogLabel: dogAssignments[activeIndex] || undefined,
+      })
+    : null;
   const frame = frames[Math.min(frames.length - 1, Math.max(0, Math.floor(time * 4)))];
   const muzzle = done ? frame?.muzzle : seed?.box;
   const dog = frame?.dog;
@@ -181,6 +193,7 @@ export function AdminDogVoiceLab({
     setDogDetectionAvailable(null);
     setVisionError("");
     setSounds(null);
+    setDogAssignments([]);
     setProgress(null);
     setError("");
     setAudioError("");
@@ -229,6 +242,12 @@ export function AdminDogVoiceLab({
   }
   async function run(forcePlayback = false, correctedSeed = seed, visualOnly = false) {
     if (!video.current || !file || !duration || duration > CLIP_LIMIT_SECONDS || progress) return;
+    if (!visualOnly && !contextComplete) {
+      setError(
+        "Pred analýzou povinne opíšte situáciu približne 10 sekúnd pred zvukom a vyberte alebo jednoznačne opíšte kontext.",
+      );
+      return;
+    }
     const el = video.current;
     el.pause();
     const controller = new AbortController();
@@ -238,7 +257,10 @@ export function AdminDogVoiceLab({
     setFrames([]);
     setDogDetectionAvailable(null);
     setVisionError("");
-    if (!visualOnly) setSounds(null);
+    if (!visualOnly) {
+      setSounds(null);
+      setDogAssignments([]);
+    }
     setDone(false);
     setFeedbackKey((key) => key + 1);
     setProgress(visualOnly ? "Aktualizujem sledovanie papule…" : "Pripravujem analýzu zvuku…");
@@ -307,7 +329,7 @@ export function AdminDogVoiceLab({
     }
   }
   function download() {
-    const blob = new Blob([buildSubtitleFile(events, context)], {
+    const blob = new Blob([buildSubtitleFile(events, context, dogAssignments)], {
       type: "text/plain;charset=utf-8",
     });
     const link = URL.createObjectURL(blob);
@@ -336,6 +358,7 @@ export function AdminDogVoiceLab({
         controller.signal,
         (p) => setProgress("Exportujem video · " + p + " %"),
         offset,
+        dogAssignments,
       );
       if (controller.signal.aborted) return;
       const link = URL.createObjectURL(result.blob);
@@ -368,8 +391,8 @@ export function AdminDogVoiceLab({
           <span className={styles.eyebrow}>PSIPEDIA.SK / PSÍ HLAS</span>
           <h2>Čo nám pes naznačuje?</h2>
           <p>
-            Rozpoznajte zvuky, sledujte pohyb a vytvorte časované, hravé titulky. Nie je to doslovný
-            preklad psa.
+            Dva oddelené výstupy: čo pes asi hovorí a čo hovorí jeho reč tela. Titulka je odhad
+            zámeru, nie doslovný preklad psa.
           </p>
         </div>
         <span className={styles.badge}>{publicBeta ? "Beta verzia" : "Správa experimentu"}</span>
@@ -389,7 +412,7 @@ export function AdminDogVoiceLab({
           </small>
         </label>
         <label>
-          2. Kontext situácie (nepovinné)
+          2. Kontext situácie (povinné)
           <select value={selectedContext} onChange={(e) => setContext(e.target.value as Context)}>
             {contexts.map(([value, label]) => (
               <option key={value} value={value}>
@@ -398,22 +421,23 @@ export function AdminDogVoiceLab({
             ))}
           </select>
           <small>
-            Vyberte kategóriu alebo ju odhadneme z vášho opisu. Nejde o overený zámer psa.
+            Vyberte kategóriu alebo ju jednoznačne opíšte nižšie. Bez kontextu analýzu nespustíme,
+            pretože rovnaký zvuk môže znamenať poplach aj hru.
           </small>
         </label>
         <label className={styles.situation}>
-          Čo sa vtedy dialo?
+          Čo sa dialo približne 10 sekúnd pred zvukom? (povinné)
           <textarea
             maxLength={500}
             rows={3}
             value={situation}
             disabled={!!progress}
-            placeholder="Napríklad: Neo štekal, keď zazvonil zvonček a prišla návšteva."
+            placeholder="Napríklad: Neo bol pri dverách, zazvonil zvonček, prišla návšteva a pozeral sa na dvere."
             onChange={(e) => setSituation(e.target.value)}
           />
           <small>
-            {context === "unknown"
-              ? "Kontext zatiaľ neurčený. Opíšte situáciu alebo vyberte kategóriu."
+            {!contextComplete
+              ? "Chýba povinný kontext: stručne opíšte situáciu pred zvukom, na koho alebo čo pes reagoval, a vyberte kategóriu."
               : "Použitý kontext: " +
                 contexts.find(([value]) => value === context)?.[1] +
                 (selectedContext === "unknown" ? " (odhad z opisu)." : " (váš výber).")}
@@ -468,7 +492,7 @@ export function AdminDogVoiceLab({
         <div className={styles.actions}>
           <button
             type="button"
-            disabled={!duration || duration > CLIP_LIMIT_SECONDS || !!progress}
+            disabled={!duration || duration > CLIP_LIMIT_SECONDS || !!progress || !contextComplete}
             onClick={() => run()}
           >
             Spustiť analýzu
@@ -593,10 +617,14 @@ export function AdminDogVoiceLab({
                     }}
                   />
                 )}
-                {active && creative && (
+                {active && activeResult && creative && (
                   <div className={styles.subtitle}>
-                    <small>INTERPRETÁCIA PSIPEDIA</small>
-                    <strong>{playfulCaption(active.vocal, context)}</strong>
+                    <small>
+                      INTERPRETÁCIA PSIPEDIA
+                      {dogAssignments[activeIndex] ? " · " + dogAssignments[activeIndex] : ""} ·
+                      ISTOTA {activeResult.confidence.toUpperCase()}
+                    </small>
+                    <strong>{activeResult.caption}</strong>
                   </div>
                 )}
               </div>
@@ -713,16 +741,21 @@ export function AdminDogVoiceLab({
             </div>
           </div>
           <div className={styles.interpretation}>
-            <small>04 / POZOROVANIE</small>
+            <small>04 / ČO PES ASI HOVORÍ</small>
             <p>
-              {active
-                ? interpretation(active.vocal, context)
+              {active && activeResult
+                ? activeResult.caption + " " + activeResult.meaning
                 : done && !sounds
                   ? "Zvuk nie je dostupný na vyhodnotenie."
                   : done
                     ? "V tejto chvíli nebol spoľahlivo rozpoznaný psí zvuk."
                     : "Výsledok sa zobrazí po analýze."}
             </p>
+            {activeResult && (
+              <small>
+                Istota: {activeResult.confidence}. Alternatíva: {activeResult.alternative}
+              </small>
+            )}
           </div>
         </div>
       </div>
@@ -784,6 +817,32 @@ export function AdminDogVoiceLab({
               ? "Oblasť papule ste označili vy."
               : "Automatický návrh je založený na pohybe, nie na rozpoznaní úst. Polohu môžete opraviť kliknutím."}
           </p>
+          <div className={styles.twoOutputs} aria-label="Dva oddelené výstupy analýzy">
+            <div>
+              <dt>1. Čo pes asi hovorí</dt>
+              <dd>
+                {events.length
+                  ? events
+                      .map((event, index) => {
+                        const result = interpretVocalEvent(event, context, {
+                          breed: breedName,
+                          events,
+                          dogLabel: dogAssignments[index] || undefined,
+                        });
+                        return `${timeLabel(event.start)} ${dogAssignments[index] ? dogAssignments[index] + ": " : ""}„${result.caption}“ (istota ${result.confidence})`;
+                      })
+                      .join(" · ")
+                  : "Bez rozpoznaného zvuku titulku nevytvárame."}
+              </dd>
+            </div>
+            <div>
+              <dt>2. Čo hovorí reč tela</dt>
+              <dd>
+                Samostatné vyhodnotenie nižšie kombinuje počet psov, pohyb a vami označené signály.
+                Automatický rámik sám nečíta uši, chvost ani napätie.
+              </dd>
+            </div>
+          </div>
           {includeBody && (
             <p>
               <a href="#body-lab-title">Pozrieť vyhodnotenie reči tela ↓</a>
@@ -801,6 +860,7 @@ export function AdminDogVoiceLab({
           sharedOffset={offset}
           sharedDuration={duration}
           sharedReady={done}
+          sharedBreed={breedName}
           sharedContextKey={context}
           sharedContext={
             situation ||
@@ -848,13 +908,61 @@ export function AdminDogVoiceLab({
                   {timeLabel(event.start)} – {timeLabel(event.end)}
                 </button>
                 <div>
-                  <strong>{vocalNames[event.vocal]}</strong>
-                  <p>{interpretation(event.vocal, context)}</p>
-                  {creative && (
-                    <p>
-                      <em>Interpretácia: „{playfulCaption(event.vocal, context)}“</em>
-                    </p>
-                  )}
+                  {(() => {
+                    const result = interpretVocalEvent(event, context, {
+                      breed: breedName,
+                      events,
+                      dogLabel: dogAssignments[i] || undefined,
+                    });
+                    return (
+                      <>
+                        <strong>
+                          {dogAssignments[i] ? dogAssignments[i] + " · " : ""}
+                          {vocalNames[event.vocal]}
+                        </strong>
+                        {creative && (
+                          <p>
+                            <em>Čo pes asi hovorí: „{result.caption}“</em>
+                          </p>
+                        )}
+                        <p>{result.meaning}</p>
+                        <p>
+                          <strong>Istota:</strong> {result.confidence}.{" "}
+                          <strong>Alternatíva:</strong> {result.alternative}
+                        </p>
+                        <ul className={styles.evidenceList}>
+                          {result.evidence.map((item) => (
+                            <li key={item}>{item}</li>
+                          ))}
+                        </ul>
+                        <label>
+                          Ktorý pes vydal tento zvuk?{" "}
+                          <select
+                            value={dogAssignments[i] ?? ""}
+                            disabled={!!progress}
+                            onChange={(e) =>
+                              setDogAssignments((previous) => {
+                                const next = [...previous];
+                                next[i] = e.target.value;
+                                return next;
+                              })
+                            }
+                          >
+                            <option value="">Neviem / neurčený</option>
+                            {[1, 2, 3, 4, 5].map((number) => (
+                              <option key={number} value={"Pes " + number}>
+                                Pes {number}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                        <p>
+                          Pri viacerých psoch systém neurčuje hovoriaceho zo zvuku; priradenie je
+                          vaše a prejaví sa v titulkoch aj exporte.
+                        </p>
+                      </>
+                    );
+                  })()}
                 </div>
               </li>
             ))}
@@ -898,7 +1006,11 @@ export function AdminDogVoiceLab({
         </p>
         <p>
           Výskum Abzaliev a kol. (2024) na 74 psoch skúmal klasifikáciu kontextov a zvukov, nie
-          preklad viet. Pri interpretácii treba poznať situáciu a reč tela.
+          preklad viet. Akustické porovnanie vychádza z Yin &amp; McCowan (2004): štekot pri rušení
+          býva drsnejší, nižší, dlhší a rýchlejšie opakovaný, pri izolácii a hre tonálnejší a
+          modulovanejší. Mortonove motivačno-štrukturálne pravidlá rozlišujú nízke drsné zvuky od
+          vysokých tonálnych. Výšku vždy porovnávame v rámci záznamu a psa, nie ako univerzálnu
+          hranicu.
         </p>
         <ul>
           <li>

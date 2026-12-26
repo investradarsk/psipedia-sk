@@ -67,6 +67,9 @@ try {
   await page.goto(path);
   const input = page.locator("input[type=file]");
   const run = page.getByRole("button", { name: "Rozpoznať psy v obraze" });
+  await page
+    .getByLabel("Čo sa dialo približne 10 sekúnd pred záznamom? (povinné)")
+    .fill("Dva psy sa stretli na lúke a jeden priniesol loptičku.");
   for (const file of [still, pair, clip]) {
     await input.setInputFiles(file);
     await run.click();
@@ -82,7 +85,9 @@ try {
       false,
     );
   }
-  await page.getByLabel("Čo sa vtedy dialo? (nepovinná poznámka)").fill("Psy sa hrali");
+  await page
+    .getByLabel("Čo sa dialo približne 10 sekúnd pred záznamom? (povinné)")
+    .fill("Psy sa hrali s loptičkou na lúke.");
   await page.getByText("Kontext odhadnutý iba z opisu: Hra.", { exact: false }).waitFor();
   await page.getByLabel("Predná časť tela je nízko, zadok hore").check();
   await page.getByLabel("Uvoľnené telo a pružný pohyb").check();
@@ -110,6 +115,9 @@ try {
   );
   await page.goto(path.replace("?body", "?combined"));
   await page.locator("input[type=file]").first().setInputFiles(clip);
+  await page
+    .getByRole("textbox", { name: /Čo sa dialo približne 10 sekúnd pred zvukom/ })
+    .fill("Pes bol pri dverách, zazvonil zvonček a prišla návšteva.");
   await page.getByRole("button", { name: "Spustiť analýzu", exact: true }).click();
   await page.getByText("Používame video z analýzy Psí hlas. Netreba ho nahrávať znova.").waitFor();
   await page.getByText(/Čo sa pes môže snažiť komunikovať/).waitFor({ timeout: 180000 });
@@ -118,7 +126,7 @@ try {
   assert.deepEqual(failures, []);
   assert.deepEqual(external, []);
   console.log(
-    "Body language: real image/video dog detection, evidence, optional cues, mobile and no external network passed",
+    "Body language: real image/video dog detection, evidence, mandatory context, per-dog cues, mobile and no external network passed",
   );
 } finally {
   await browser?.close();

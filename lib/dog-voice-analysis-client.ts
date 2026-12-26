@@ -1,5 +1,6 @@
 import type { ObjectDetector as DogDetector } from "@mediapipe/tasks-vision";
 import {
+  acousticFeatures,
   needsStreamingAudio,
   rms,
   vocalFromScores,
@@ -258,6 +259,7 @@ export async function analyzeAudio(
         start: offset / 16000,
         end: Math.min(duration, (offset + slice.length) / 16000),
         energy,
+        acoustic: energy >= 0.001 ? acousticFeatures(slice, 16000) : undefined,
         ...detected,
       });
       await new Promise<void>((resolve) => setTimeout(resolve, 0));

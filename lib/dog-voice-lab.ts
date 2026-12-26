@@ -1,3 +1,7 @@
+import { breedCautions } from "./dog-breed-cautions.ts";
+
+export { breedCautions };
+
 export const CLIP_LIMIT_SECONDS = 30;
 export const CLIP_LIMIT_BYTES = 500 * 1024 * 1024;
 export const DIRECT_AUDIO_DECODE_LIMIT = 40 * 1024 * 1024;
@@ -38,14 +42,33 @@ export type Context = "unknown" | "play" | "alert" | "attention" | "distance" | 
 export type Vocal = "bark" | "growl" | "howl" | "whimper" | "yip" | "dog";
 export type SoundScore = { categoryName: string; score: number };
 export type Box = { x: number; y: number; w: number; h: number };
+export type AcousticFeatures = {
+  /** Strongest spectral component in the dog-relevant band, not a proven fundamental frequency. */
+  dominantHz: number;
+  spectralCentroidHz: number;
+  /** 0 = broadband/noisy, 1 = narrowband/tonal. */
+  tonality: number;
+  /** Spectral-flatness/ZCR proxy: higher means harsher and less purely tonal. */
+  roughness: number;
+  zeroCrossingRate: number;
+  crestFactor: number;
+};
 export type SoundWindow = {
   start: number;
   end: number;
   vocal: Vocal | null;
   score: number;
   energy: number;
+  acoustic?: AcousticFeatures;
 };
-export type VocalEvent = { start: number; end: number; vocal: Vocal; score: number };
+export type VocalEvent = {
+  start: number;
+  end: number;
+  vocal: Vocal;
+  score: number;
+  energy?: number;
+  acoustic?: AcousticFeatures;
+};
 
 export const vocalNames: Record<Vocal, string> = {
   bark: "Štekot",
@@ -84,17 +107,148 @@ export function vocalFromScores(scores: SoundScore[]) {
     : { vocal, score: detected.score };
 }
 
+function weightedAcoustic(windows: SoundWindow[]): AcousticFeatures | undefined {
+  const measured = windows.filter((w) => w.acoustic);
+  if (!measured.length) return undefined;
+  const weight = (w: SoundWindow) => Math.max(0.001, w.energy) * Math.max(0.01, w.end - w.start);
+  const total = measured.reduce((sum, w) => sum + weight(w), 0);
+  const average = (key: keyof AcousticFeatures) =>
+    measured.reduce((sum, w) => sum + (w.acoustic?.[key] ?? 0) * weight(w), 0) / total;
+  return {
+    dominantHz: average("dominantHz"),
+    spectralCentroidHz: average("spectralCentroidHz"),
+    tonality: average("tonality"),
+    roughness: average("roughness"),
+    zeroCrossingRate: average("zeroCrossingRate"),
+    crestFactor: average("crestFactor"),
+  };
+}
+
 export function mergeVocalWindows(windows: SoundWindow[]): VocalEvent[] {
-  const events: VocalEvent[] = [];
+  const grouped: SoundWindow[][] = [];
   for (const w of windows) {
     if (!w.vocal || w.energy < 0.001 || w.end <= w.start) continue;
-    const previous = events.at(-1);
-    if (previous && previous.vocal === w.vocal && w.start <= previous.end + 0.05) {
-      previous.end = w.end;
-      previous.score = Math.max(previous.score, w.score);
-    } else events.push({ start: w.start, end: w.end, vocal: w.vocal, score: w.score });
+    const previous = grouped.at(-1);
+    const last = previous?.at(-1);
+    if (previous && last?.vocal === w.vocal && w.start <= last.end + 0.05) previous.push(w);
+    else grouped.push([w]);
   }
-  return events;
+  return grouped.map((group) => ({
+    start: group[0].start,
+    end: group.at(-1)?.end ?? group[0].end,
+    vocal: group[0].vocal as Vocal,
+    score: Math.max(...group.map((w) => w.score)),
+    energy:
+      group.reduce((sum, w) => sum + w.energy * Math.max(0.01, w.end - w.start), 0) /
+      group.reduce((sum, w) => sum + Math.max(0.01, w.end - w.start), 0),
+    ...(weightedAcoustic(group) ? { acoustic: weightedAcoustic(group) } : {}),
+  }));
+}
+
+/**
+ * Local PCM descriptors used only as supporting evidence. Yin & McCowan
+ * (2004) found disturbance barks tended to be harsher, lower, longer and
+ * more rapidly repeated, while isolation/play barks were more tonal and
+ * modulated. Morton's motivational-structural rules make the same broad
+ * low/harsh versus high/tonal distinction. Neither result turns a bark
+ * into a literal sentence, and pitch must be compared within the dog/clip.
+ */
+export function acousticFeatures(samples: Float32Array, sampleRate = 16000): AcousticFeatures {
+  const finite = Array.from(samples, (x) => (Number.isFinite(x) ? x : 0));
+  if (!finite.length || sampleRate <= 0)
+    return {
+      dominantHz: 0,
+      spectralCentroidHz: 0,
+      tonality: 0,
+      roughness: 0,
+      zeroCrossingRate: 0,
+      crestFactor: 0,
+    };
+  const mean = finite.reduce((sum, x) => sum + x, 0) / finite.length;
+  let crossings = 0;
+  let peak = 0;
+  let energy = 0;
+  for (let i = 0; i < finite.length; i++) {
+    const x = finite[i] - mean;
+    peak = Math.max(peak, Math.abs(x));
+    energy += x * x;
+    if (i && (finite[i - 1] - mean) * x < 0) crossings++;
+  }
+  const rootMeanSquare = Math.sqrt(energy / finite.length);
+  let size = 1;
+  while (size < Math.min(16384, finite.length)) size *= 2;
+  size = Math.max(256, size);
+  const real = new Float64Array(size);
+  const imaginary = new Float64Array(size);
+  const count = Math.min(size, finite.length);
+  for (let i = 0; i < count; i++) {
+    const window = 0.5 - 0.5 * Math.cos((2 * Math.PI * i) / Math.max(1, count - 1));
+    real[i] = (finite[i] - mean) * window;
+  }
+  // Iterative radix-2 FFT; bounded to 16k samples per classifier window.
+  for (let i = 1, j = 0; i < size; i++) {
+    let bit = size >> 1;
+    for (; j & bit; bit >>= 1) j ^= bit;
+    j ^= bit;
+    if (i < j) {
+      [real[i], real[j]] = [real[j], real[i]];
+      [imaginary[i], imaginary[j]] = [imaginary[j], imaginary[i]];
+    }
+  }
+  for (let length = 2; length <= size; length *= 2) {
+    const angle = (-2 * Math.PI) / length;
+    const stepReal = Math.cos(angle);
+    const stepImaginary = Math.sin(angle);
+    for (let start = 0; start < size; start += length) {
+      let factorReal = 1;
+      let factorImaginary = 0;
+      for (let offset = 0; offset < length / 2; offset++) {
+        const even = start + offset;
+        const odd = even + length / 2;
+        const oddReal = real[odd] * factorReal - imaginary[odd] * factorImaginary;
+        const oddImaginary = real[odd] * factorImaginary + imaginary[odd] * factorReal;
+        real[odd] = real[even] - oddReal;
+        imaginary[odd] = imaginary[even] - oddImaginary;
+        real[even] += oddReal;
+        imaginary[even] += oddImaginary;
+        const nextReal = factorReal * stepReal - factorImaginary * stepImaginary;
+        factorImaginary = factorReal * stepImaginary + factorImaginary * stepReal;
+        factorReal = nextReal;
+      }
+    }
+  }
+  let total = 0;
+  let weighted = 0;
+  let logTotal = 0;
+  let bins = 0;
+  let dominantHz = 0;
+  let dominantMagnitude = 0;
+  for (let bin = 1; bin < size / 2; bin++) {
+    const hz = (bin * sampleRate) / size;
+    if (hz < 50 || hz > Math.min(6000, sampleRate / 2)) continue;
+    const magnitude = Math.hypot(real[bin], imaginary[bin]);
+    total += magnitude;
+    weighted += hz * magnitude;
+    logTotal += Math.log(magnitude + 1e-12);
+    bins++;
+    if (magnitude > dominantMagnitude) {
+      dominantMagnitude = magnitude;
+      dominantHz = hz;
+    }
+  }
+  const arithmetic = bins ? total / bins : 0;
+  const geometric = bins ? Math.exp(logTotal / bins) : 0;
+  const flatness = arithmetic > 0 ? Math.min(1, geometric / arithmetic) : 0;
+  const tonality = total > 0 ? Math.min(1, dominantMagnitude / total) : 0;
+  const zeroCrossingRate = crossings / Math.max(1, finite.length - 1);
+  return {
+    dominantHz,
+    spectralCentroidHz: total > 0 ? weighted / total : 0,
+    tonality,
+    roughness: Math.min(1, flatness * 0.75 + Math.min(1, zeroCrossingRate * 4) * 0.25),
+    zeroCrossingRate,
+    crestFactor: rootMeanSquare > 0 ? peak / rootMeanSquare : 0,
+  };
 }
 
 /** Conservative Slovak cues in a user-supplied description, never an acoustic inference. */
@@ -149,6 +303,133 @@ export function playfulCaption(vocal: Vocal, context: Context): string {
   return "Hej!";
 }
 
+export type VocalInterpretation = {
+  caption: string;
+  meaning: string;
+  confidence: "nízka" | "stredná";
+  alternative: string;
+  evidence: string[];
+};
+
+export function contextIsComplete(context: Context, situation = "", before = "") {
+  return context !== "unknown" && `${situation} ${before}`.trim().length >= 12;
+}
+
+function median(values: number[]) {
+  const sorted = values
+    .filter((value) => Number.isFinite(value) && value > 0)
+    .sort((a, b) => a - b);
+  if (!sorted.length) return 0;
+  const middle = Math.floor(sorted.length / 2);
+  return sorted.length % 2 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2;
+}
+
+/**
+ * Two deliberately separate outputs: a first-person caption expressing the
+ * most plausible intent, and the evidence/alternative behind it. Confidence
+ * is never presented as a percentage because the detectors are uncalibrated
+ * for meaning and speaker identity is not inferred from audio alone.
+ */
+export function interpretVocalEvent(
+  event: VocalEvent,
+  context: Context,
+  options: {
+    breed?: string;
+    events?: readonly VocalEvent[];
+    dogLabel?: string;
+    bodySummary?: string;
+  } = {},
+): VocalInterpretation {
+  const events = options.events?.length ? options.events : [event];
+  const index = Math.max(0, events.indexOf(event));
+  const previous = events[index - 1];
+  const next = events[index + 1];
+  const gapBefore = previous ? event.start - previous.end : null;
+  const gapAfter = next ? next.start - event.end : null;
+  const duration = Math.max(0, event.end - event.start);
+  const evidence: string[] = [
+    `${vocalNames[event.vocal]} v čase ${timeLabel(event.start)}–${timeLabel(event.end)} (${duration.toFixed(1)} s).`,
+  ];
+  if (gapBefore !== null)
+    evidence.push(
+      gapBefore <= 1
+        ? `Nasleduje rýchlo po predchádzajúcom zvuku (pauza ${gapBefore.toFixed(1)} s), čo môže znamenať vyššie vzrušenie alebo odpoveď iného psa.`
+        : `Predchádzajúca pauza trvala ${gapBefore.toFixed(1)} s; dlhšie pauzy môžu znamenať čakanie na odozvu.`,
+    );
+  if (gapAfter !== null && gapAfter <= 1)
+    evidence.push("Ďalší zvuk prichádza do jednej sekundy, séria je rýchla.");
+  const acoustic = event.acoustic;
+  const clipPitch = median(events.map((item) => item.acoustic?.dominantHz ?? 0));
+  let harshLow = false;
+  let tonalHigh = false;
+  if (acoustic?.dominantHz) {
+    const relative = clipPitch ? acoustic.dominantHz / clipPitch : 1;
+    harshLow = acoustic.roughness >= 0.55 && relative <= 0.9;
+    tonalHigh = acoustic.tonality >= 0.08 && acoustic.roughness < 0.55 && relative >= 1.1;
+    evidence.push(
+      `Akustika: dominantná zložka približne ${Math.round(acoustic.dominantHz)} Hz` +
+        (clipPitch && events.length > 1
+          ? ` (${relative < 0.9 ? "nižšia" : relative > 1.1 ? "vyššia" : "podobná"} než medián tohto záznamu)`
+          : "") +
+        `, ${acoustic.roughness >= 0.55 ? "drsnejší/broadband" : "tonálnejší"} charakter.`,
+    );
+    if (harshLow)
+      evidence.push(
+        "Nižší a drsnejší zvuk je podľa Yin & McCowan a Mortona zlučiteľnejší s poplachom, frustráciou alebo žiadosťou o odstup než s uvoľnenou hrou.",
+      );
+    if (tonalHigh)
+      evidence.push(
+        "Vyšší a tonálnejší zvuk je zlučiteľnejší s kontaktom, očakávaním, odlúčením alebo hrou než s hrozbou, sám však zámer nepotvrdzuje.",
+      );
+  } else {
+    evidence.push("Akustické črty nie sú pre tento úsek dostupné, preto je záver opatrnejší.");
+  }
+  evidence.push(...breedCautions(options.breed));
+  if (options.bodySummary) evidence.push(`Reč tela: ${options.bodySummary}`);
+  if (options.dogLabel)
+    evidence.push(
+      `${options.dogLabel} je priradenie používateľa; systém z nahrávky spoľahlivo neurčuje, ktorý z viacerých psov zvuk vydal.`,
+    );
+
+  if (context === "unknown")
+    return {
+      caption: "Z tohto záznamu sa to nedá určiť.",
+      meaning:
+        "Bez povinnej situácie pred zvukom by rovnaké štekanie mohlo znamenať poplach, hru, frustráciu aj žiadosť o kontakt.",
+      confidence: "nízka",
+      alternative: "Doplňte, čo sa dialo približne 10 sekúnd pred zvukom a na čo pes reagoval.",
+      evidence,
+    };
+
+  const alternatives: Record<Exclude<Context, "unknown">, string> = {
+    play: "Ak telo stuhne, pes sa odvracia alebo prestáva dobrovoľne pokračovať, môže ísť o frustráciu či žiadosť o prestávku.",
+    alert:
+      "Môže ísť aj o frustráciu z nedostupného podnetu alebo naučenú reakciu; samotný poplach neznamená agresiu.",
+    attention:
+      "Môže ísť aj o nepohodu, bolesť alebo potrebu ísť von, najmä ak sa správanie náhle zmenilo.",
+    distance:
+      "Môže ísť aj o prekvapenie alebo frustráciu; pri stuhnutí a tvrdom pohľade zväčšite odstup a neriskujte kontakt.",
+    alone:
+      "Môže reagovať aj na zvuk za dverami alebo očakávať návrat; jeden záznam nepotvrdzuje separačnú úzkosť.",
+  };
+  const supportsContext =
+    (context === "alert" || context === "distance") && harshLow
+      ? true
+      : (context === "play" || context === "attention" || context === "alone") && tonalHigh
+        ? true
+        : false;
+  const conflictsContext =
+    (context === "play" && (event.vocal === "growl" || harshLow)) ||
+    ((context === "alert" || context === "distance") && tonalHigh);
+  return {
+    caption: playfulCaption(event.vocal, context),
+    meaning: interpretation(event.vocal, context),
+    confidence: supportsContext && !conflictsContext && event.score >= 0.55 ? "stredná" : "nízka",
+    alternative: alternatives[context],
+    evidence,
+  };
+}
+
 export function timeLabel(seconds: number) {
   const value = Math.max(0, Math.floor(seconds * 10));
   return (
@@ -176,10 +457,18 @@ export function srtTime(seconds: number) {
   );
 }
 
-export function buildSubtitleFile(events: VocalEvent[], context: Context) {
+export function buildSubtitleFile(
+  events: VocalEvent[],
+  context: Context,
+  dogLabels: readonly string[] = [],
+) {
   return events
-    .map(
-      (e, i) =>
+    .map((e, i) => {
+      const result = interpretVocalEvent(e, context, {
+        events,
+        dogLabel: dogLabels[i] || undefined,
+      });
+      return (
         i +
         1 +
         "\n" +
@@ -187,10 +476,13 @@ export function buildSubtitleFile(events: VocalEvent[], context: Context) {
         " --> " +
         srtTime(e.end) +
         "\n" +
-        "[Interpretácia Psipedia] " +
-        playfulCaption(e.vocal, context) +
-        "\n",
-    )
+        "[Interpretácia Psipedia" +
+        (dogLabels[i] ? ` · ${dogLabels[i]}` : "") +
+        ` · istota ${result.confidence}] ` +
+        result.caption +
+        "\n"
+      );
+    })
     .join("\n");
 }
 
