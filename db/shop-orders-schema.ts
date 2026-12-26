@@ -2,7 +2,7 @@ import { sql } from "drizzle-orm";
 import { check, index, integer, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 
 /**
- * Order data model prepared before launch (migration 0196, not applied to
+ * Order data model prepared before launch (migration 0197, not applied to
  * production). Money is integer EUR cents; buyer/price snapshots are frozen
  * at order creation; idempotency and coupon redemption are unique.
  */

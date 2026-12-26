@@ -102,13 +102,14 @@ test("free shipping threshold uses discounted subtotal, unknown coupon is explai
   assert.equal(unknown.totalCents, null);
 });
 
-test("checkout route is gated, noindex and sends nothing", () => {
+test("checkout route is gated, noindex and requests only a quote", () => {
   const page = readFileSync("app/obchod/pokladna/page.tsx", "utf8");
   const component = readFileSync("components/public-shop-checkout.tsx", "utf8");
   assert.match(page, /index: false/);
   assert.match(page, /notFound\(\)/);
   assert.match(component, /platba nie je aktívna/);
-  assert.doesNotMatch(component, /fetch\(|XMLHttpRequest|sendBeacon/);
+  assert.match(component, /fetch\("\/api\/obchod\/checkout-quote"/);
+  assert.doesNotMatch(component, /JSON.stringify\(values|XMLHttpRequest|sendBeacon/);
 });
 
 test("terms consent is required, marketing consent is optional", () => {

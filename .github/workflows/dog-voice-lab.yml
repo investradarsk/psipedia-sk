@@ -1,0 +1,45 @@
+name: Dog voice lab acceptance
+on:
+  pull_request:
+    paths:
+      - 'app/admin/nastroje/**'
+      - 'app/autorizacia/psi-hlas/**'
+      - 'app/api/public/dog-voice-feedback/**'
+      - 'app/api/admin/dog-voice-feedback/**'
+      - 'components/dog-voice-feedback-panel.tsx'
+      - 'drizzle/0196_dog_voice_feedback.sql'
+      - 'components/admin-dog-voice-lab*'
+      - 'lib/dog-voice-*'
+      - 'public/models/dog-lab/**'
+      - 'scripts/prepare-dog-lab-assets.mjs'
+      - 'tests/dog-voice-lab*'
+      - 'tests/fixtures/dog-voice-lab/**'
+      - '.github/workflows/dog-voice-lab.yml'
+  workflow_dispatch:
+concurrency:
+  group: dog-voice-lab-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24.18.0
+          cache: npm
+      - run: npm ci
+      - run: node scripts/prepare-dog-lab-assets.mjs
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:dog-voice-lab
+      - run: node tests/dog-voice-lab-browser.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: dog-voice-lab-evidence
+          path: .e2e-artifacts/dog-voice-lab/
+          if-no-files-found: warn
+          retention-days: 7

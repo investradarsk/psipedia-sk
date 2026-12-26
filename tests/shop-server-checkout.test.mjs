@@ -161,9 +161,52 @@ test("rate limit, structured data gate and atomic transitions", () => {
 });
 
 test("order schema migration has unique idempotency and snapshots", () => {
-  const sql = readFileSync(new URL("../drizzle/0196_shop_orders.sql", import.meta.url), "utf8");
+  const sql = readFileSync(new URL("../drizzle/0197_shop_orders.sql", import.meta.url), "utf8");
   assert.match(sql, /shop_orders_idempotency_unique/);
   assert.match(sql, /shop_payment_events_provider_event_unique/);
   assert.match(sql, /title_snapshot/);
   assert.match(sql, /terms_accepted_at/);
+});
+
+import { toPublicShopProducts } from "../lib/shop-public-catalog.ts";
+import {
+  addPublicCartItem,
+  changePublicCartVariant,
+  publicCartItemKey,
+  reconcilePublicCart,
+} from "../lib/shop-public-cart.ts";
+test("EUR prices follow available variants through cart changes and server verification", () => {
+  const [product] = toPublicShopProducts([
+    {
+      ...catalogue[0],
+      live: true,
+      supplier: "Printify",
+      id: "a".repeat(24),
+      priceCurrency: "EUR",
+      variants: [
+        { label: "M", available: true, retailCents: 2490 },
+        { label: "L", available: true, retailCents: 2990 },
+        { label: "XL", available: true, retailCents: null },
+        { label: "S", available: false, retailCents: 1000 },
+      ],
+    },
+  ]);
+  assert.deepEqual(product.variants, ["M", "L"]);
+  assert.equal(product.priceCents, 2490);
+  const cart = addPublicCartItem([], product, { variant: "L", quantity: 2 });
+  assert.equal(cart[0].priceCents, 2990);
+  assert.equal(
+    changePublicCartVariant(cart, publicCartItemKey(cart[0]), "M", product)[0].priceCents,
+    2490,
+  );
+  const tampered = [{ ...cart[0], priceCents: 1 }];
+  assert.equal(reconcilePublicCart(tampered, [product])[0].priceCents, 2990);
+  const result = priceServerCheckout({
+    catalogue: [product],
+    items: tampered,
+    shippingSettings,
+    country: "SK",
+    shippingMethodId: "sk-kurier",
+  });
+  assert.equal(result.quote.totalCents, 5980);
 });

@@ -1,18 +1,27 @@
 "use client";
 
+import { catalogBreeds } from "@/lib/shop-breeds";
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useSyncExternalStore } from "react";
 import { formatPreviewPrice } from "@/lib/shop-preview-catalog";
 import type { PublicShopProduct } from "@/lib/shop-public-catalog";
 import {
   filterPublicShopProducts,
   highlightShopSearchText,
+  isPublicShopPriceRange,
   isPublicShopSort,
   PUBLIC_SHOP_SORTS,
+  pagePublicShopProducts,
+  PUBLIC_SHOP_PAGE_SIZE,
   publicShopCategories,
+  publicShopPriceRanges,
+  publicShopSizes,
   publicShopResultLabel,
   publicShopSearchSuggestions,
-  type PublicShopSort,
+  readCatalogView,
+  writeCatalogView,
+  defaultCatalogView,
+  type CatalogView,
 } from "@/lib/shop-public-filter";
 import { PublicFavoriteButton } from "@/components/public-shop-favorites";
 import { PublicCartLink } from "@/components/public-shop-cart";
@@ -84,20 +93,74 @@ function HighlightedText({ text, query }: { text: string; query: string }) {
   );
 }
 
+function subscribeCatalog(onChange: () => void) {
+  window.addEventListener("popstate", onChange);
+  window.addEventListener("pageshow", onChange);
+  window.addEventListener("psipedia:catalog", onChange);
+  return () => {
+    window.removeEventListener("popstate", onChange);
+    window.removeEventListener("pageshow", onChange);
+    window.removeEventListener("psipedia:catalog", onChange);
+  };
+}
+const browserSearch = () => window.location.search;
+const serverSearch = () => "";
+
 /**
  * Browsable public catalogue: search, category filter and sorting run
  * entirely in the browser over the customer-safe product projection.
  */
 export function PublicShopCatalog({ products }: { products: PublicShopProduct[] }) {
-  const [query, setQuery] = useState("");
-  const [category, setCategory] = useState("");
-  const [sort, setSort] = useState<PublicShopSort>("odporucane");
+  const grid = useRef<HTMLUListElement>(null);
+  const search = useSyncExternalStore(subscribeCatalog, browserSearch, serverSearch);
+  const view = useMemo(() => readCatalogView(search, products), [search, products]);
+  const { query, category, breed, size, priceRange, sort, shownCount } = view;
+  function change(patch: Partial<CatalogView>) {
+    const params = writeCatalogView(window.location.search, {
+      ...view,
+      shownCount: PUBLIC_SHOP_PAGE_SIZE,
+      ...patch,
+    });
+    const url = new URL(window.location.href);
+    url.search = params;
+    window.history.replaceState(null, "", url);
+    window.dispatchEvent(new Event("psipedia:catalog"));
+  }
+  const breeds = useMemo(() => catalogBreeds(products), [products]);
   const categories = useMemo(() => publicShopCategories(products), [products]);
-  const visible = useMemo(
-    () => filterPublicShopProducts(products, { query, category, sort }),
-    [products, query, category, sort],
+  const priceRanges = useMemo(() => publicShopPriceRanges(products), [products]);
+  const sizes = useMemo(() => publicShopSizes(products), [products]);
+  // Each count reflects all other choices, so a shopper can compare alternatives.
+  const priceCounts = useMemo(
+    () =>
+      new Map(
+        publicShopPriceRanges(
+          filterPublicShopProducts(products, { query, category, breed, size }),
+        ).map((r) => [r.value, r.count]),
+      ),
+    [products, query, category, breed, size],
   );
-  const filtered = query.trim() !== "" || category !== "" || sort !== "odporucane";
+  const sizeCounts = useMemo(
+    () =>
+      new Map(
+        publicShopSizes(
+          filterPublicShopProducts(products, { query, category, breed, priceRange }),
+        ).map((r) => [r.size, r.count]),
+      ),
+    [products, query, category, breed, priceRange],
+  );
+  const visible = useMemo(
+    () => filterPublicShopProducts(products, { query, category, sort, priceRange, size, breed }),
+    [products, query, category, sort, priceRange, size, breed],
+  );
+  const page = useMemo(() => pagePublicShopProducts(visible, shownCount), [visible, shownCount]);
+  const filtered =
+    query.trim() !== "" ||
+    category !== "" ||
+    sort !== "odporucane" ||
+    priceRange !== "" ||
+    size !== "" ||
+    breed !== "";
   const suggestions = useMemo(
     () =>
       visible.length === 0 && query.trim() !== ""
@@ -114,11 +177,13 @@ export function PublicShopCatalog({ products }: { products: PublicShopProduct[] 
           <span className={styles.searchWrap}>
             <input
               type="search"
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-              placeholder="Napríklad tričko, hrnček…"
+              aria-label="Hľadať produkt"
               aria-controls="zoznam-produktov"
               aria-describedby="pocet-vysledkov"
+              value={query}
+              onChange={(event) => change({ query: event.target.value })}
+              maxLength={100}
+              placeholder="Produkt alebo plemeno…"
               autoComplete="off"
               enterKeyHint="search"
             />
@@ -127,7 +192,7 @@ export function PublicShopCatalog({ products }: { products: PublicShopProduct[] 
                 type="button"
                 className={styles.searchClear}
                 aria-label="Vymazať hľadaný výraz"
-                onClick={() => setQuery("")}
+                onClick={() => change({ query: "" })}
               >
                 ×
               </button>
@@ -137,10 +202,10 @@ export function PublicShopCatalog({ products }: { products: PublicShopProduct[] 
         <label className={styles.field}>
           Kategória
           <select
-            value={category}
             aria-controls="zoznam-produktov"
             aria-describedby="pocet-vysledkov"
-            onChange={(event) => setCategory(event.target.value)}
+            value={category}
+            onChange={(event) => change({ category: event.target.value })}
           >
             <option value="">Všetky kategórie</option>
             {categories.map((item) => (
@@ -150,14 +215,72 @@ export function PublicShopCatalog({ products }: { products: PublicShopProduct[] 
             ))}
           </select>
         </label>
+        {breeds.length > 0 && (
+          <label className={styles.field + " " + styles.breed}>
+            Plemeno
+            <select
+              aria-controls="zoznam-produktov"
+              aria-describedby="pocet-vysledkov"
+              value={breed}
+              onChange={(event) => change({ breed: event.target.value })}
+            >
+              <option value="">Všetky plemená</option>
+              {breeds.map((name) => (
+                <option key={name} value={name}>
+                  {name}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+        {priceRanges.length > 1 ? (
+          <label className={styles.field}>
+            Cena
+            <select
+              aria-controls="zoznam-produktov"
+              aria-describedby="pocet-vysledkov"
+              value={priceRange}
+              onChange={(event) => {
+                if (event.target.value === "" || isPublicShopPriceRange(event.target.value)) {
+                  change({ priceRange: event.target.value });
+                }
+              }}
+            >
+              <option value="">Všetky ceny</option>
+              {priceRanges.map((range) => (
+                <option key={range.value} value={range.value}>
+                  {range.label} ({priceCounts.get(range.value) ?? 0})
+                </option>
+              ))}
+            </select>
+          </label>
+        ) : null}
+        {sizes.length > 1 ? (
+          <label className={styles.field}>
+            Veľkosť
+            <select
+              aria-controls="zoznam-produktov"
+              aria-describedby="pocet-vysledkov"
+              value={size}
+              onChange={(event) => change({ size: event.target.value })}
+            >
+              <option value="">Všetky veľkosti</option>
+              {sizes.map((entry) => (
+                <option key={entry.size} value={entry.size}>
+                  {entry.size} ({sizeCounts.get(entry.size) ?? 0})
+                </option>
+              ))}
+            </select>
+          </label>
+        ) : null}
         <label className={styles.field}>
           Zoradiť
           <select
-            value={sort}
             aria-controls="zoznam-produktov"
             aria-describedby="pocet-vysledkov"
+            value={sort}
             onChange={(event) => {
-              if (isPublicShopSort(event.target.value)) setSort(event.target.value);
+              if (isPublicShopSort(event.target.value)) change({ sort: event.target.value });
             }}
           >
             {PUBLIC_SHOP_SORTS.map((item) => (
@@ -168,16 +291,18 @@ export function PublicShopCatalog({ products }: { products: PublicShopProduct[] 
           </select>
         </label>
       </div>
-      <p id="pocet-vysledkov" role="status" aria-live="polite" className={styles.resultRow}>
-        <span>{publicShopResultLabel(visible.length)}</span>
+      <p className={styles.resultRow}>
+        <span id="pocet-vysledkov" role="status" aria-live="polite">
+          {page.hasMore
+            ? `Zobrazených ${page.shown} z ${publicShopResultLabel(page.total)}`
+            : publicShopResultLabel(visible.length)}
+        </span>
         {filtered ? (
           <button
             type="button"
             className={styles.clear}
             onClick={() => {
-              setQuery("");
-              setCategory("");
-              setSort("odporucane");
+              change(defaultCatalogView);
             }}
           >
             Zrušiť filter
@@ -191,7 +316,7 @@ export function PublicShopCatalog({ products }: { products: PublicShopProduct[] 
               <button
                 type="button"
                 aria-label={`Odstrániť filter hľadania ${query.trim()}`}
-                onClick={() => setQuery("")}
+                onClick={() => change({ query: "" })}
               >
                 „{query.trim()}“ ×
               </button>
@@ -202,9 +327,42 @@ export function PublicShopCatalog({ products }: { products: PublicShopProduct[] 
               <button
                 type="button"
                 aria-label={`Odstrániť filter kategórie ${category}`}
-                onClick={() => setCategory("")}
+                onClick={() => change({ category: "" })}
               >
                 {category} ×
+              </button>
+            </li>
+          ) : null}
+          {breed && (
+            <li>
+              <button
+                type="button"
+                aria-label={"Odstrániť filter plemena " + breed}
+                onClick={() => change({ breed: "" })}
+              >
+                {breed} ×
+              </button>
+            </li>
+          )}
+          {priceRange !== "" ? (
+            <li>
+              <button
+                type="button"
+                aria-label={`Odstrániť filter ceny ${priceRanges.find((r) => r.value === priceRange)?.label}`}
+                onClick={() => change({ priceRange: "" })}
+              >
+                {priceRanges.find((range) => range.value === priceRange)?.label} ×
+              </button>
+            </li>
+          ) : null}
+          {size !== "" ? (
+            <li>
+              <button
+                type="button"
+                aria-label={`Odstrániť filter veľkosti ${size}`}
+                onClick={() => change({ size: "" })}
+              >
+                Veľkosť {size} ×
               </button>
             </li>
           ) : null}
@@ -212,8 +370,8 @@ export function PublicShopCatalog({ products }: { products: PublicShopProduct[] 
             <li>
               <button
                 type="button"
-                aria-label="Zrušiť zvolené zoradenie"
-                onClick={() => setSort("odporucane")}
+                aria-label={`Zrušiť zvolené zoradenie`}
+                onClick={() => change({ sort: "odporucane" })}
               >
                 {PUBLIC_SHOP_SORTS.find((item) => item.value === sort)?.label} ×
               </button>
@@ -222,7 +380,7 @@ export function PublicShopCatalog({ products }: { products: PublicShopProduct[] 
         </ul>
       ) : null}
       {visible.length === 0 ? (
-        <div role="status" className={styles.empty}>
+        <div id="zoznam-produktov" role="status" className={styles.empty}>
           <p>Pre zadané kritériá sme nič nenašli. Skúste iný výraz alebo zrušte filter.</p>
           {suggestions.length > 0 ? (
             <>
@@ -237,8 +395,7 @@ export function PublicShopCatalog({ products }: { products: PublicShopProduct[] 
                         type="button"
                         className={styles.clear}
                         onClick={() => {
-                          setQuery("");
-                          setCategory(suggestion.label);
+                          change({ ...defaultCatalogView, category: suggestion.label });
                         }}
                       >
                         Kategória {suggestion.label}
@@ -254,8 +411,8 @@ export function PublicShopCatalog({ products }: { products: PublicShopProduct[] 
           </p>
         </div>
       ) : (
-        <ul id="zoznam-produktov" className={styles.grid} aria-label="Zoznam produktov">
-          {visible.map((product) => (
+        <ul id="zoznam-produktov" ref={grid} className={styles.grid} aria-label="Zoznam produktov">
+          {page.items.map((product) => (
             <li key={product.slug} className={styles.card}>
               <Link href={`/obchod/${product.slug}`}>
                 {/* eslint-disable-next-line @next/next/no-img-element -- Verified supplier photo. */}
@@ -275,7 +432,10 @@ export function PublicShopCatalog({ products }: { products: PublicShopProduct[] 
                   <strong className={styles.cardTitle}>
                     <HighlightedText text={product.title} query={query} />
                   </strong>
-                  <span className={styles.price}>{formatPreviewPrice(product.priceCents)}</span>
+                  <span className={styles.price}>
+                    {product.variantPrices ? "od " : ""}
+                    {formatPreviewPrice(product.priceCents)}
+                  </span>
                 </span>
               </Link>
               <span className={styles.cardActions}>
@@ -285,6 +445,25 @@ export function PublicShopCatalog({ products }: { products: PublicShopProduct[] 
           ))}
         </ul>
       )}
+      {page.hasMore ? (
+        <p className={styles.loadMoreRow}>
+          <button
+            type="button"
+            className={styles.loadMore}
+            aria-controls="zoznam-produktov"
+            onClick={(event) => {
+              const keyboard = event.detail === 0;
+              change({ shownCount: shownCount + PUBLIC_SHOP_PAGE_SIZE });
+              if (keyboard)
+                requestAnimationFrame(() =>
+                  grid.current?.children.item(page.shown)?.querySelector("a")?.focus(),
+                );
+            }}
+          >
+            Zobraziť ďalšie produkty (zostáva {page.remaining})
+          </button>
+        </p>
+      ) : null}
     </div>
   );
 }

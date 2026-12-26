@@ -1,6 +1,6 @@
 import { chromium } from "playwright";
 import assert from "node:assert/strict";
-import { createServer } from "vite";
+import { startShopFixture } from "./shop-fixture-server.mjs";
 import { resolve } from "node:path";
 import { mkdirSync, readFileSync } from "node:fs";
 import { applyShopTestMutation, emptyShopTestRecords } from "../lib/shop-private-test-records.ts";
@@ -17,46 +17,9 @@ async function closeShopNav(page) {
   const menu = page.getByRole("button", { name: "Zavrieť menu", exact: true });
   if (await menu.isVisible()) await menu.click();
 }
-// Resolve the fixture's palette from the production source without importing
-// the full application stylesheet or any production data into the test.
-const baseTokens = readFileSync(resolve(root, "app/globals.css"), "utf8").match(
-  /:root\s*\{[^}]*\}/,
-)?.[0];
-assert.ok(baseTokens, "canonical theme tokens available");
 const evidence = resolve(root, ".e2e-artifacts", "private-shop");
 mkdirSync(evidence, { recursive: true });
-const server = await createServer({
-  configFile: false,
-  plugins: [
-    {
-      name: "shop-route-fixture",
-      transformIndexHtml() {
-        return [{ tag: "style", children: baseTokens, injectTo: "head-prepend" }];
-      },
-      configureServer(s) {
-        s.middlewares.use((req, _res, next) => {
-          if (
-            req.url?.startsWith("/admin/eshop") ||
-            req.url?.startsWith("/obchod") ||
-            req.url?.startsWith("/autorizacia/eshop")
-          )
-            req.url = "/tests/fixtures/private-shop-ui/index.html";
-          next();
-        });
-      },
-    },
-  ],
-  root,
-  resolve: {
-    alias: { "@": root, "next/link": resolve(root, "tests/fixtures/private-shop-ui/link.tsx") },
-  },
-  optimizeDeps: {
-    entries: ["tests/fixtures/private-shop-ui/index.html"],
-    include: ["react", "react-dom/client", "react/jsx-dev-runtime"],
-  },
-  server: { host: "127.0.0.1", port: 5197, strictPort: true },
-});
-await server.listen();
+const server = await startShopFixture(root);
 let browser;
 try {
   browser = await chromium.launch({
@@ -1661,6 +1624,84 @@ try {
       await page.close();
     }
   }
+  // Filter state must survive the round trip from a product detail.
+  for (const width of [320, 390, 1440]) {
+    const page = await browser.newPage({ viewport: { width, height: 900 } });
+    try {
+      await page.goto("http://127.0.0.1:5197/obchod?many=1");
+      const search = page.getByRole("searchbox");
+      const breed = page.getByRole("combobox", { name: /Plemeno/i });
+      const more = page.getByRole("button", { name: /Zobraziť ďalšie produkty/i });
+      const cards = page.getByRole("link", { name: /Vychádzka|Testovacie tričko/ });
+      await more.waitFor();
+      await search.fill("vlciak");
+      await breed.selectOption("Nemecký ovčiak");
+      await page.getByRole("combobox", { name: /Kategória/i }).selectOption("Tričká");
+      await page.getByRole("combobox", { name: /Cena/i }).selectOption("20-az-30");
+      await page.getByRole("combobox", { name: /Veľkosť/i }).selectOption("M");
+      await page.getByRole("combobox", { name: /Zoradiť/i }).selectOption("nazov");
+      assert.equal(await cards.count(), 24);
+      const controls = page.getByRole("search", { name: "Filtrovanie produktov" });
+      assert.equal(
+        await controls
+          .locator('[aria-controls="zoznam-produktov"][aria-describedby="pocet-vysledkov"]')
+          .count(),
+        6,
+      );
+      await more.press("Enter");
+      assert.equal(await cards.count(), 48);
+      await page.waitForFunction(
+        () =>
+          document.activeElement === document.querySelector("#zoznam-produktov li:nth-child(25) a"),
+      );
+      const saved = page.url();
+      assert.equal(new URL(saved).searchParams.get("strany"), "2");
+      await page.getByRole("link", { name: /Testovacie tričko/ }).click();
+      await page.getByRole("heading", { name: "Testovacie tričko" }).waitFor();
+      await page.goBack();
+      await page.getByText(/Zobrazených 48 z 301/).waitFor();
+      assert.equal(page.url(), saved);
+      assert.equal(await search.inputValue(), "vlciak");
+      assert.equal(await breed.inputValue(), "Nemecký ovčiak");
+      assert.equal(await cards.count(), 48);
+      await page.reload();
+      await page.getByText(/Zobrazených 48 z 301/).waitFor();
+      await breed.selectOption("Labradorský retriever");
+      assert.equal(await cards.count(), 1);
+      assert.ok(!new URL(page.url()).searchParams.has("strany"));
+      await search.fill("labrador");
+      assert.match(
+        await page.getByRole("combobox", { name: /Cena/i }).locator("option:checked").innerText(),
+        /\(1\)/,
+      );
+      assert.match(
+        await page
+          .getByRole("combobox", { name: /Veľkosť/i })
+          .locator("option:checked")
+          .innerText(),
+        /\(1\)/,
+      );
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+      await page.screenshot({
+        path: resolve(evidence, "catalog-breeds-" + width + ".png"),
+        fullPage: true,
+      });
+      await page.getByRole("button", { name: /Odstrániť filter veľkosti M/ }).press("Enter");
+      assert.ok(!new URL(page.url()).searchParams.has("velkost"));
+      assert.equal(await breed.inputValue(), "Labradorský retriever");
+      await search.fill("neexistujucemeno");
+      await page
+        .locator("#zoznam-produktov")
+        .getByText(/Pre zadané kritériá/)
+        .waitFor();
+      await page.getByRole("button", { name: "Zrušiť filter", exact: true }).click();
+      assert.equal(await cards.count(), 23);
+      assert.equal(new URL(page.url()).search, "?many=1");
+      console.log("PASS catalog filters and back", width);
+    } finally {
+      await page.close();
+    }
+  }
   for (const width of [320, 390, 1440]) {
     const page = await browser.newPage({ viewport: { width, height: 900 } });
     try {
@@ -1725,13 +1766,64 @@ try {
           path: resolve(evidence, `gated-public-checkout-${width}.png`),
           fullPage: true,
         });
+      const quotes = [];
+      await page.route("**/api/obchod/checkout-quote", async (route) => {
+        const payload = route.request().postDataJSON();
+        quotes.push(payload);
+        const line = payload.items[0];
+        await route.fulfill({
+          json: {
+            quote: {
+              currency: "EUR",
+              lines: [{ ...line, unitPriceCents: 2490, lineTotalCents: 2490 }],
+              couponCode: null,
+              subtotalCents: 2490,
+              discountCents: 0,
+              shippingCents: 490,
+              totalCents: quotes.length === 1 ? 2981 : 2980,
+            },
+          },
+        });
+      });
+      for (const [field, value] of Object.entries({
+        contactName: "Test Tester",
+        email: "test@example.com",
+        phone: "0900123456",
+        street: "Testovacia 1",
+        city: "Nitra",
+        postalCode: "94901",
+        note: "Never send",
+      }))
+        await page.locator("#checkout-" + field).fill(value);
+      await page.getByRole("radio", { name: /Testovací kuriér SK/ }).check();
+      const verify = page.getByRole("button", { name: "Skontrolovať údaje" });
+      await verify.click();
+      await page.locator("#checkout-terms-error").waitFor();
+      assert.equal(writes.length, 0);
+      await page.getByRole("checkbox", { name: /Súhlasím s obchodnými/ }).check();
+      await verify.click();
+      await page.getByText(/Cenu sa nepodarilo potvrdiť/).waitFor();
+      await verify.click();
+      await page.getByText(/Cena je overená/).waitFor();
+      assert.equal(quotes.length, 2);
+      for (const body of quotes)
+        assert.deepEqual(body, {
+          items: [
+            { slug: "printify-" + "a".repeat(24), variant: body.items[0].variant, quantity: 1 },
+          ],
+          country: "SK",
+          shippingMethodId: "sk-courier",
+          couponCode: "",
+        });
+      await page.locator("#checkout-city").fill("Trnava");
+      assert.equal(await page.getByText(/Cena je overená/).count(), 0);
       await page
         .getByRole("navigation", { name: "Navigácia skúšobného obchodu" })
         .getByRole("link", { name: "Moje konto", exact: true })
         .click();
       await page.getByRole("heading", { name: "Moje konto", level: 1 }).waitFor();
       await page.getByRole("heading", { name: "Prihlásenie a registrácia" }).waitFor();
-      assert.equal(writes.length, 0);
+      assert.deepEqual(writes, Array(2).fill("http://127.0.0.1:5197/api/obchod/checkout-quote"));
       if (width !== 320)
         await page.screenshot({
           path: resolve(evidence, `gated-public-account-${width}.png`),

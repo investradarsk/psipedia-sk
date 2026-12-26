@@ -89,6 +89,8 @@ export const UNACTIVATED_PRODUCTION_TARGETS = Object.freeze([
   "0193_site_analytics_actions.sql",
   "0194_facebook_article_publication_dependency.sql",
   "0195_private_shop_test_records.sql",
+  "0196_dog_voice_feedback.sql",
+  "0197_shop_orders.sql",
 ]);
 export const APPROVED_0151_SHA256 = PINNED_SHA256_0151;
 export function assertApproved0151Target(databaseName, sha256) {

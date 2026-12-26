@@ -32,30 +32,47 @@ export async function POST(request: Request) {
   } catch {
     return Response.json({ error: "Neplatná požiadavka." }, { status: 400 });
   }
-  const [catalog, shippingSettings] = await Promise.all([
-    readPublicShopCatalog(),
-    readPublicShopShippingSettings(),
-  ]);
-  if (catalog.state !== "ready" || !shippingSettings)
-    return Response.json({ error: "Katalóg je dočasne nedostupný." }, { status: 503 });
-  const items = Array.isArray(body.items)
-    ? body.items.map((item) => {
-        const row = (item ?? {}) as Record<string, unknown>;
-        return {
-          slug: String(row.slug ?? ""),
-          variant: String(row.variant ?? ""),
-          quantity: typeof row.quantity === "number" ? row.quantity : Number.NaN,
-        };
-      })
-    : [];
-  const result = priceServerCheckout({
-    catalogue: catalog.products,
-    items,
-    couponCode: typeof body.couponCode === "string" ? body.couponCode : undefined,
-    shippingSettings,
-    country: body.country === "CZ" ? "CZ" : "SK",
-    shippingMethodId: String(body.shippingMethodId ?? ""),
-  });
-  if (!result.ok) return Response.json({ errors: result.errors }, { status: 422 });
-  return Response.json({ quote: result.quote }, { headers: { "Cache-Control": "no-store" } });
+  if (
+    !body ||
+    typeof body !== "object" ||
+    !Array.isArray(body.items) ||
+    !body.items.length ||
+    body.items.length > 50 ||
+    body.items.some(
+      (row) =>
+        !row ||
+        typeof row.slug !== "string" ||
+        typeof row.variant !== "string" ||
+        !Number.isSafeInteger(row.quantity) ||
+        row.quantity < 1 ||
+        row.quantity > 99,
+    ) ||
+    !["SK", "CZ"].includes(String(body.country)) ||
+    typeof body.country !== "string" ||
+    typeof body.shippingMethodId !== "string" ||
+    !body.shippingMethodId.trim() ||
+    (body.couponCode !== undefined && typeof body.couponCode !== "string")
+  )
+    return Response.json({ error: "Neplatná požiadavka." }, { status: 422 });
+  try {
+    const [catalog, shippingSettings] = await Promise.all([
+      readPublicShopCatalog(),
+      readPublicShopShippingSettings(),
+    ]);
+    if (catalog.state !== "ready" || !shippingSettings)
+      return Response.json({ error: "Katalóg je dočasne nedostupný." }, { status: 503 });
+    const items = body.items.map(({ slug, variant, quantity }) => ({ slug, variant, quantity }));
+    const result = priceServerCheckout({
+      catalogue: catalog.products,
+      items,
+      couponCode: typeof body.couponCode === "string" ? body.couponCode : undefined,
+      shippingSettings,
+      country: body.country === "CZ" ? "CZ" : "SK",
+      shippingMethodId: String(body.shippingMethodId ?? ""),
+    });
+    if (!result.ok) return Response.json({ errors: result.errors }, { status: 422 });
+    return Response.json({ quote: result.quote }, { headers: { "Cache-Control": "no-store" } });
+  } catch {
+    return Response.json({ error: "Overenie ceny je dočasne nedostupné." }, { status: 503 });
+  }
 }

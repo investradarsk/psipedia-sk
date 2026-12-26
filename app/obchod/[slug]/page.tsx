@@ -94,7 +94,10 @@ export default async function PublicShopProductPage({
           <span className={styles.categoryBadge}>{product.category}</span>
           <h1 className={styles.detailTitle}>{product.title}</h1>
           {product.description && <p className={styles.detailDescription}>{product.description}</p>}
-          <p className={styles.detailPrice}>{formatPreviewPrice(product.priceCents)}</p>
+          <p className={styles.detailPrice}>
+            {product.variantPrices ? "od " : ""}
+            {formatPreviewPrice(product.priceCents)}
+          </p>
           <div id="pridat-do-kosika" className={styles.purchaseBox}>
             <AddToPublicCart product={product} />
           </div>
@@ -146,7 +149,10 @@ export default async function PublicShopProductPage({
         </section>
       </div>
       <p className={styles.stickyBar}>
-        <span className={styles.stickyPrice}>{formatPreviewPrice(product.priceCents)}</span>
+        <span className={styles.stickyPrice}>
+          {product.variantPrices ? "od " : ""}
+          {formatPreviewPrice(product.priceCents)}
+        </span>
         <a href="#pridat-do-kosika">Pridať do košíka</a>
       </p>
       <PublicShopSizeGuide
@@ -178,7 +184,10 @@ export default async function PublicShopProductPage({
                   <span className={styles.cardBody}>
                     <span className={styles.categoryBadge}>{item.category}</span>
                     <strong className={styles.cardTitle}>{item.title}</strong>
-                    <span className={styles.price}>{formatPreviewPrice(item.priceCents)}</span>
+                    <span className={styles.price}>
+                      {item.variantPrices ? "od " : ""}
+                      {formatPreviewPrice(item.priceCents)}
+                    </span>
                   </span>
                 </Link>
                 <span className={styles.cardActions}>

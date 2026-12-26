@@ -1,11 +1,10 @@
+import type { ShopShippingCountry, ShopShippingSettings } from "./private-shop-shipping.ts";
+import { publicVariantPrice, type PublicShopProduct } from "./shop-public-catalog.ts";
 import {
-  quoteShipping,
-  type ShopShippingCountry,
-  type ShopShippingSettings,
-} from "./private-shop-shipping.ts";
-import { evaluateDemoCoupon } from "./shop-private-coupons.ts";
-import type { PublicShopProduct } from "./shop-public-catalog.ts";
-import { validatePublicCheckout, type PublicCheckoutValues } from "./shop-public-checkout.ts";
+  publicCheckoutSummary,
+  validatePublicCheckout,
+  type PublicCheckoutValues,
+} from "./shop-public-checkout.ts";
 
 /**
  * Server-authoritative checkout pricing (pre-launch).
@@ -128,34 +127,29 @@ export function priceServerCheckout(input: {
       errors.push(`Variant „${item.variant}“ produktu ${product.title} už nie je dostupný.`);
       continue;
     }
+    const unitPriceCents = publicVariantPrice(product, item.variant);
     lines.push({
       slug: product.slug,
       title: product.title,
       variant: item.variant,
       quantity: item.quantity,
-      unitPriceCents: product.priceCents,
-      lineTotalCents: product.priceCents * item.quantity,
+      unitPriceCents,
+      lineTotalCents: unitPriceCents * item.quantity,
     });
   }
   if (errors.length) return { ok: false, errors };
   const subtotalCents = lines.reduce((a, l) => a + l.lineTotalCents, 0);
-  let discountCents = 0,
-    couponCode: string | null = null;
-  if (input.couponCode?.trim()) {
-    const result = evaluateDemoCoupon(input.couponCode, subtotalCents);
-    if (!result.ok) return { ok: false, errors: [result.message] };
-    discountCents = result.discountCents;
-    couponCode = result.coupon.code;
-  }
-  const discounted = subtotalCents - discountCents;
-  const shipping = quoteShipping(
-    input.shippingSettings,
-    input.country,
-    input.shippingMethodId,
-    discounted,
-  );
-  if (!shipping) return { ok: false, errors: ["Vybraný spôsob dopravy nie je dostupný."] };
-  const totalCents = discounted + shipping.priceCents;
+  const { discountCents, couponCode, couponMessage, shippingCents, shippingFree, totalCents } =
+    publicCheckoutSummary({
+      subtotalCents,
+      couponCode: input.couponCode,
+      shippingSettings: input.shippingSettings,
+      country: input.country,
+      shippingMethodId: input.shippingMethodId,
+    });
+  if (couponMessage) return { ok: false, errors: [couponMessage] };
+  if (shippingCents === null || shippingFree === null || totalCents === null)
+    return { ok: false, errors: ["Vybraný spôsob dopravy nie je dostupný."] };
   const vatRatePercent = input.vatRatePercent ?? 23;
   if (!Number.isSafeInteger(vatRatePercent) || vatRatePercent < 0 || vatRatePercent > 100)
     return { ok: false, errors: ["Neplatná sadzba DPH."] };
@@ -168,8 +162,8 @@ export function priceServerCheckout(input: {
       subtotalCents,
       discountCents,
       couponCode,
-      shippingCents: shipping.priceCents,
-      shippingFree: shipping.freeShipping,
+      shippingCents,
+      shippingFree,
       vatRatePercent,
       vatCents: totalCents - netCents,
       netCents,

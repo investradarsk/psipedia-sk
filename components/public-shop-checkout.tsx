@@ -52,7 +52,17 @@ export function PublicCheckoutView({
   const [coupon, setCoupon] = useState("");
   const [appliedCoupon, setAppliedCoupon] = useState("");
   const [shippingMethodId, setShippingMethodId] = useState("");
-  const [checked, setChecked] = useState(false);
+  const [result, setResult] = useState<{ cart: typeof items; status: string } | null>(null);
+  const verification = result?.cart === items ? result.status : "";
+  function setVerification(status: string) {
+    setResult({ cart: items, status });
+  }
+  const pending = useRef<AbortController | null>(null);
+  function resetQuote() {
+    pending.current?.abort();
+    setVerification("");
+  }
+  useEffect(() => () => pending.current?.abort(), [items]);
   const [termsAccepted, setTermsAccepted] = useState(false);
   const [marketingConsent, setMarketingConsent] = useState(false);
   const [consentError, setConsentError] = useState("");
@@ -82,7 +92,7 @@ export function PublicCheckoutView({
 
   const set = (field: keyof PublicCheckoutValues, value: string) => {
     setValues((current) => ({ ...current, [field]: value }));
-    setChecked(false);
+    resetQuote();
   };
 
   const field = (
@@ -119,8 +129,9 @@ export function PublicCheckoutView({
   return (
     <div className={styles.checkout}>
       <p className={styles.notice}>
-        Predaj zatiaľ nie je spustený a platba nie je aktívna. Údaje z tohto formulára sa nikam
-        neodosielajú ani neukladajú — slúžia len na kontrolu objednávky pred spustením obchodu.
+        Predaj zatiaľ nie je spustený a platba nie je aktívna. Na overenie ceny sa odošlú len
+        položky bez personalizácie, krajina, spôsob dopravy a kupón. Kontaktné údaje a adresa
+        zostanú v prehliadači.
       </p>
 
       <section aria-label="Súhrn objednávky" className={styles.card}>
@@ -145,7 +156,13 @@ export function PublicCheckoutView({
             autoComplete="off"
             onChange={(event) => setCoupon(event.target.value)}
           />
-          <button type="button" onClick={() => setAppliedCoupon(coupon)}>
+          <button
+            type="button"
+            onClick={() => {
+              resetQuote();
+              setAppliedCoupon(coupon);
+            }}
+          >
             Použiť kupón
           </button>
           {summary.couponMessage && (
@@ -218,7 +235,10 @@ export function PublicCheckoutView({
                     name="shipping-method"
                     value={method.id}
                     checked={shippingMethodId === method.id}
-                    onChange={() => setShippingMethodId(method.id)}
+                    onChange={() => {
+                      resetQuote();
+                      setShippingMethodId(method.id);
+                    }}
                   />
                   <span>{method.title}</span>
                   <strong>
@@ -263,7 +283,9 @@ export function PublicCheckoutView({
         <p>{PUBLIC_PRICE_NO_HIDDEN_FEES}</p>
       </section>
 
-      <PublicShopTrust />
+      <div className={styles.trust}>
+        <PublicShopTrust />
+      </div>
 
       <fieldset className={styles.card}>
         <legend>
@@ -272,13 +294,14 @@ export function PublicCheckoutView({
         <label className={styles.consent}>
           <input
             type="checkbox"
+            id="checkout-terms"
             checked={termsAccepted}
             aria-invalid={Boolean(consentError)}
             aria-describedby={consentError ? "checkout-terms-error" : undefined}
             onChange={(event) => {
               setTermsAccepted(event.target.checked);
               setConsentError("");
-              setChecked(false);
+              resetQuote();
             }}
           />
           <span>
@@ -305,57 +328,125 @@ export function PublicCheckoutView({
         </label>
       </fieldset>
 
-      {(Object.keys(errors).length > 0 || consentError) && (
-        <div
-          ref={errorSummaryRef}
-          tabIndex={-1}
-          role="alert"
-          aria-label="Chyby vo formulári"
-          className={styles.card}
-        >
-          <h2>Skontrolujte prosím formulár</h2>
-          <ul>
-            {Object.entries(errors).map(([name, message]) => (
-              <li key={name}>
-                <a href={`#checkout-${name}`}>{message}</a>
-              </li>
-            ))}
-            {consentError && <li>{consentError}</li>}
-          </ul>
-        </div>
-      )}
+      <div className={styles.actions}>
+        {(Object.keys(errors).length > 0 || consentError) && (
+          <div
+            ref={errorSummaryRef}
+            tabIndex={-1}
+            role="alert"
+            aria-label="Chyby vo formulári"
+            className={styles.card}
+          >
+            <h2>Skontrolujte prosím formulár</h2>
+            <ul>
+              {Object.entries(errors).map(([name, message]) => (
+                <li key={name}>
+                  <a href={`#checkout-${name}`}>{message}</a>
+                </li>
+              ))}
+              {consentError && (
+                <li>
+                  <a href="#checkout-terms">{consentError}</a>
+                </li>
+              )}
+            </ul>
+          </div>
+        )}
 
-      <button
-        type="button"
-        className={styles.primary}
-        onClick={() => {
-          const next = validatePublicCheckout(values);
-          const consentErrors = validatePublicCheckoutConsents({
-            termsAccepted,
-            marketingConsent,
-          });
-          setErrors(next);
-          setConsentError(consentErrors.termsAccepted ?? "");
-          const ok = Object.keys(next).length === 0 && !consentErrors.termsAccepted;
-          setChecked(ok);
-          if (!ok) {
-            requestAnimationFrame(() => errorSummaryRef.current?.focus());
-          }
-        }}
-      >
-        Skontrolovať údaje
-      </button>
-      {checked && (
-        <p role="status" className={styles.checked}>
-          Údaje sú vyplnené správne. Objednať a zaplatiť sa bude dať po spustení predaja — nič sa
-          zatiaľ neodoslalo.
+        <button
+          type="button"
+          className={styles.primary}
+          disabled={verification === "pending"}
+          onClick={async () => {
+            const next = validatePublicCheckout(values);
+            const consentErrors = validatePublicCheckoutConsents({
+              termsAccepted,
+              marketingConsent,
+            });
+            setErrors(next);
+            setConsentError(consentErrors.termsAccepted ?? "");
+            const ok = Object.keys(next).length === 0 && !consentErrors.termsAccepted;
+            resetQuote();
+            if (!ok) {
+              requestAnimationFrame(() => errorSummaryRef.current?.focus());
+              return;
+            }
+            if (summary.totalCents === null) {
+              setVerification("Vyberte spôsob dopravy.");
+              return;
+            }
+            if (appliedCoupon.trim() && !summary.couponCode) {
+              setVerification("Opravte alebo odstráňte neplatný kupón.");
+              return;
+            }
+            const controller = new AbortController();
+            pending.current = controller;
+            setVerification("pending");
+            try {
+              const response = await fetch("/api/obchod/checkout-quote", {
+                method: "POST",
+                cache: "no-store",
+                mode: "same-origin",
+                signal: controller.signal,
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                  items: items.map(({ slug, variant, quantity }) => ({ slug, variant, quantity })),
+                  country: values.country,
+                  shippingMethodId,
+                  couponCode: summary.couponCode ?? "",
+                }),
+              });
+              const q = response.ok ? (await response.json()).quote : null;
+              if (controller.signal.aborted) return;
+              const matches =
+                q?.currency === "EUR" &&
+                q.totalCents === summary.totalCents &&
+                q.subtotalCents === summary.subtotalCents &&
+                q.discountCents === summary.discountCents &&
+                q.shippingCents === summary.shippingCents &&
+                q.couponCode === summary.couponCode &&
+                Array.isArray(q.lines) &&
+                q.lines.length === items.length &&
+                items.every((item, i) => {
+                  const line = q.lines[i];
+                  return (
+                    line?.slug === item.slug &&
+                    line.variant === item.variant &&
+                    line.quantity === item.quantity &&
+                    line.unitPriceCents === item.priceCents &&
+                    line.lineTotalCents === item.priceCents * item.quantity
+                  );
+                });
+              setVerification(
+                matches
+                  ? "ok"
+                  : "Cenu sa nepodarilo potvrdiť. Obnovte stránku a skontrolujte košík.",
+              );
+            } catch {
+              if (!controller.signal.aborted)
+                setVerification("Overenie ceny zlyhalo. Skúste to znova.");
+            }
+          }}
+        >
+          Skontrolovať údaje
+        </button>
+        {verification === "pending" ? (
+          <p role="status">Overujem cenu…</p>
+        ) : verification === "ok" ? (
+          <p role="status" className={styles.checked}>
+            Cena je overená a údaje sú vyplnené. Objednávka nevznikla.
+          </p>
+        ) : verification ? (
+          <p role="alert" className={styles.error}>
+            {verification}
+          </p>
+        ) : null}
+        <p>
+          <Link href="/obchod/kosik" className={styles.backLink}>
+            ← Späť do košíka
+          </Link>
         </p>
-      )}
-      <p>
-        <Link href="/obchod/kosik" className={styles.backLink}>
-          ← Späť do košíka
-        </Link>
-      </p>
+      </div>
     </div>
   );
 }

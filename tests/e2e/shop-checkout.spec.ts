@@ -16,11 +16,11 @@ test.describe("Psipedia e-shop", () => {
     expect(quote.status()).toBe(404);
   });
 
-  test("guest checkout, invalid coupon and unavailable variant", async ({ page }) => {
+  test("reject unavailable item and handle an empty cart", async ({ page }) => {
     test.skip(!shopOpen, "needs gated preview with PSIPEDIA_PUBLIC_SHOP=1");
     await page.goto("/obchod");
     await expect(page.getByRole("heading", { name: /obchod/i })).toBeVisible();
-    // Invalid coupon must be rejected server-side, never silently discounted.
+
     const badCoupon = await page.request.post("/api/obchod/checkout-quote", {
       data: {
         items: [
@@ -31,9 +31,9 @@ test.describe("Psipedia e-shop", () => {
         shippingMethodId: "sk-kurier",
       },
     });
-    expect([404, 422]).toContain(badCoupon.status());
+    expect(badCoupon.status()).toBe(422);
     await page.goto("/obchod/pokladna");
-    await expect(page.getByLabel(/súhlasím s obchodnými podmienkami/i)).toBeVisible();
+    await expect(page.getByText(/košík.*prázdny/i).first()).toBeVisible();
   });
 
   test("mobile viewport has no horizontal overflow", async ({ page }) => {

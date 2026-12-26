@@ -1,0 +1,26 @@
+# Psí hlas — beta dostupná cez odkaz
+
+Protected operator entry: Admin → Nástroje → Psí hlas. The shareable beta is /autorizacia/psi-hlas; it is unlisted, noindex/no-store and requires no account. Anyone with the URL can use it. It is not a confidential access link. The analysis and media export remain local; there is no paid model service or media upload endpoint.
+
+## Use
+1. Select an MP4/MOV/WebM clip with a browser-supported codec, maximum 30 seconds and 40 MB.
+2. Describe the observed situation in Slovak or choose the category manually. Simple conservative keyword matching suggests a single unambiguous context; contradictory/negated or unfamiliar descriptions remain unknown. The note stays in the browser and is not embedded in exported video.
+3. Optionally click on the muzzle in a paused frame to initialize the approximately tracked region, then select “Spustiť analýzu”.
+4. Review the observed audio windows, dog bounding box and tracked image crop. The sound score is from the actual YAMNet classifier; percentages of image frames are coverage, not confidence about meaning. Editable context affects the humane interpretation and creative timed captions, not the acoustic detector.
+5. Export the SRT or a locally generated vertical video with original audio and graphic overlay using a supported MediaRecorder implementation.
+6. All profile and context fields (breed, age, temperament, role, before/after, rating and correction) are optional. A local JSON export includes notes; no network request takes place unless the visitor explicitly elects to submit fixed labels. The visitor can skip contribution entirely.
+
+## Boundaries
+- YAMNet identifies environmental sound classes, trained on AudioSet; EfficientDet-Lite0 identifies a dog, not canine lip landmarks. The manually selected patch tracks local image changes approximately; camera movement, occlusion and rapid changes can lose the region. There is no fabricated anatomical mesh or semantic confidence.
+- The interpretation is not a literal translation, diagnosis, or validated dog language decoder. The LREC 2024 study (74 dogs) is background reading only; no restricted/noncommercial sample data or derivative weights are used for production.
+- Inference happens locally on the browser using pinned MediaPipe 0.10.35 and the checked Apache-2.0 weights. The admin and beta documents specify a same-origin-only connect policy. No video or audio is uploaded. The isolated browser test explicitly checks for external requests.
+- Safari/iPhone MOV and export support depend on codecs and device resources. The tested implementation uses Chromium, genuine labelled barking footage and no mocked ML responses. If audio decoding fails, the UI reports that and continues with visual analysis instead of generating fictitious events.
+- See `public/models/dog-lab/README.md` and `tests/fixtures/dog-voice-lab/README.md` for provenance and licenses.
+
+## Optional review dataset
+
+The public feedback request accepts only fixed labels, a verified published breed ID (or mixed), model-derived event timings/scores and frame counts. It reconstructs a bounded allowlisted payload server-side. No free text, filename, media, coordinates, frames, or identity are stored. Age, temperament, role, rating and corrected context may be absent. Roles, contexts and ratings are self-reported, not expert-verified.
+
+Explicit opt-in is required for submission only. A durable random deletion code is returned once; only its hash is stored. Submission and deletion are bounded and first-party; abuse is restricted through the existing keyed rate limiter. The operator can inspect aggregates and paginated JSON using authenticated admin routes. There is no automatic training, upload of original videos, or claim that agreement is ground truth. Training on original recordings requires a separate data collection/review design and informed permission.
+
+0196 is an isolated additive SQL migration. Merge does not authorize applying it. The protected manual workflow pins the exact SQL, audits the physical schema and ledger, requires owner dispatch, checks a recovery bookmark before applying only the new table/index, and performs postflight verification. If the table is absent, feedback fails closed; local analysis and exports still work.

@@ -18,7 +18,9 @@ export type PublicShopProduct = {
   image: string;
   gallery: string[];
   variants: string[];
+  variantPrices?: { label: string; priceCents: number }[];
   sizeGuide?: string;
+  breedNames?: string[];
 };
 
 export function publicShopSlug(product: Pick<ShopPreviewProduct, "supplier" | "id">): string {
@@ -55,23 +57,35 @@ export function toPublicShopProducts(products: readonly ShopPreviewProduct[]): P
       .filter((url, index, all) => url && all.indexOf(url) === index);
     const image = product.image ?? gallery[0] ?? null;
     if (!image) continue;
-    const variants = [
-      ...new Set(
-        product.variants
-          .filter((variant) => variant.available === true && variant.label.trim())
-          .map((variant) => variant.label.trim()),
-      ),
-    ];
+    const priced = product.variants.some((v) => v.retailCents !== undefined);
+    const prices = new Map<string, number>();
+    const ambiguous = new Set<string>();
+    for (const v of product.variants) {
+      const label = v.label.trim();
+      const cents = priced ? v.retailCents : product.priceCents;
+      if (!label || v.available !== true || !cents || !Number.isSafeInteger(cents) || cents < 1)
+        continue;
+      if (prices.has(label) && prices.get(label) !== cents) ambiguous.add(label);
+      prices.set(label, cents);
+    }
+    for (const label of ambiguous) prices.delete(label);
+    const variants = [...prices.keys()];
     if (!variants.length) continue;
+    const priceCents = Math.min(...prices.values());
+    const variable = [...prices.values()].some((value) => value !== priceCents);
     result.push({
       slug: publicShopSlug(product),
       title: product.title.trim(),
       category: product.category,
       description: product.description.trim(),
-      priceCents: product.priceCents,
+      priceCents,
+      ...(variable
+        ? { variantPrices: Array.from(prices, ([label, priceCents]) => ({ label, priceCents })) }
+        : {}),
       image,
       gallery: gallery.length ? gallery : [image],
       variants,
+      ...(product.breedNames?.length ? { breedNames: [...new Set(product.breedNames)] } : {}),
       ...(product.sizeGuide ? { sizeGuide: product.sizeGuide } : {}),
     });
   }
@@ -86,4 +100,10 @@ export function findPublicShopProduct(
 ): PublicShopProduct | null {
   if (!parsePublicShopSlug(slug)) return null;
   return toPublicShopProducts(products).find((product) => product.slug === slug) ?? null;
+}
+
+export function publicVariantPrice(product: PublicShopProduct, variant: string) {
+  return (
+    product.variantPrices?.find((row) => row.label === variant)?.priceCents ?? product.priceCents
+  );
 }

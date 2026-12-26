@@ -3,12 +3,21 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
   filterPublicShopProducts,
+  readCatalogView,
+  writeCatalogView,
+  defaultCatalogView,
   highlightShopSearchText,
+  isPublicShopPriceRange,
   isPublicShopSort,
   normalizeShopSearchText,
+  pagePublicShopProducts,
+  PUBLIC_SHOP_PAGE_SIZE,
   publicShopCategories,
+  publicShopPriceRanges,
   publicShopResultLabel,
+  publicShopProductSizes,
   publicShopSearchSuggestions,
+  publicShopSizes,
 } from "../lib/shop-public-filter.ts";
 
 const product = (overrides = {}) => ({
@@ -141,4 +150,142 @@ test("catalogue page wires the filter behind the existing gate", () => {
   assert.match(component, /Možno hľadáte/);
   assert.match(component, /href="\/clanky"/);
   assert.doesNotMatch(component, /costCents|marginCents|productionCost/i);
+});
+
+test("price filter uses real catalogue bands and combines with search", () => {
+  assert.deepEqual(
+    publicShopPriceRanges(products).map((range) => [range.value, range.count]),
+    [
+      ["do-20", 2],
+      ["20-az-30", 1],
+    ],
+  );
+  assert.deepEqual(
+    filterPublicShopProducts(products, { priceRange: "do-20" }).map((item) => item.slug),
+    ["printful-1", "printful-2"],
+  );
+  assert.deepEqual(
+    filterPublicShopProducts(products, { priceRange: "20-az-30", query: "tricko" }).map(
+      (item) => item.slug,
+    ),
+    ["printify-abc"],
+  );
+  assert.equal(filterPublicShopProducts(products, { priceRange: "nad-30" }).length, 0);
+  assert.equal(filterPublicShopProducts(products, { priceRange: "" }).length, 3);
+  assert.equal(isPublicShopPriceRange("do-20"), true);
+  assert.equal(isPublicShopPriceRange("zadarmo"), false);
+  const component = readFileSync(
+    new URL("../components/public-shop-catalog.tsx", import.meta.url),
+    "utf8",
+  );
+  assert.match(component, /Všetky ceny/);
+  assert.match(component, /publicShopPriceRanges/);
+});
+
+test("catalogue paging shows one page at a time and clamps counts", () => {
+  const many = Array.from({ length: 122 }, (_, index) =>
+    product({ slug: `p-${index}`, title: `Produkt ${index}` }),
+  );
+  const first = pagePublicShopProducts(many, PUBLIC_SHOP_PAGE_SIZE);
+  assert.equal(first.items.length, 24);
+  assert.equal(first.shown, 24);
+  assert.equal(first.total, 122);
+  assert.equal(first.remaining, 98);
+  assert.equal(first.hasMore, true);
+  const last = pagePublicShopProducts(many, PUBLIC_SHOP_PAGE_SIZE * 6);
+  assert.equal(last.items.length, 122);
+  assert.equal(last.hasMore, false);
+  assert.equal(pagePublicShopProducts(many, -5).shown, 0);
+  assert.equal(pagePublicShopProducts([], 24).total, 0);
+});
+
+test("catalogue renders a load-more button instead of every product", () => {
+  const component = readFileSync("components/public-shop-catalog.tsx", "utf8");
+  assert.match(component, /page\.items\.map/);
+  assert.match(component, /Zobraziť ďalšie produkty/);
+  assert.match(component, /Zobrazených/);
+});
+
+test("size filter reads real sizes from variant labels only", () => {
+  const catalogue = [
+    product({ variants: ["White / S", "White / M", "White / 5XL"] }),
+    product({ slug: "printify-def", variants: ["Biela – XL", "Biela – 2XL"] }),
+    product({ slug: "printful-1", variants: ["330 ml"] }),
+    product({ slug: "printful-2", variants: ["Jedna veľkosť"] }),
+  ];
+  assert.deepEqual(publicShopProductSizes(catalogue[0]), ["S", "M", "5XL"]);
+  assert.deepEqual(publicShopProductSizes(catalogue[2]), []);
+  assert.deepEqual(publicShopSizes(catalogue), [
+    { size: "S", count: 1 },
+    { size: "M", count: 1 },
+    { size: "XL", count: 1 },
+    { size: "2XL", count: 1 },
+    { size: "5XL", count: 1 },
+  ]);
+  assert.deepEqual(
+    filterPublicShopProducts(catalogue, { size: "XL" }).map((item) => item.slug),
+    ["printify-def"],
+  );
+  assert.equal(filterPublicShopProducts(catalogue, { size: "3XL" }).length, 0);
+  assert.equal(filterPublicShopProducts(catalogue, { size: "" }).length, 4);
+  const component = readFileSync("components/public-shop-catalog.tsx", "utf8");
+  assert.match(component, /Všetky veľkosti/);
+  assert.match(component, /publicShopSizes/);
+});
+
+test("Atlas synonyms, exact breed and combined product filters", () => {
+  const shirt = product({
+    breedNames: ["Nemecký ovčiak", "Labradorský retriever"],
+    variants: ["White / M"],
+  });
+  const mug = product({
+    breedNames: ["Labradorský retriever"],
+    category: "Hrnčeky",
+    variants: ["330 ml"],
+    priceCents: 1490,
+  });
+  const all = [shirt, mug, product({ title: "Labrador" })];
+  assert.deepEqual(filterPublicShopProducts(all, { query: "vlciak tricko" }), [shirt]);
+  assert.deepEqual(filterPublicShopProducts(all, { query: "german shepherd" }), [shirt]);
+  assert.deepEqual(
+    filterPublicShopProducts(all, {
+      breed: "Labradorský retriever",
+      query: "labrador",
+      size: "M",
+      priceRange: "20-az-30",
+      category: "Oblečenie",
+    }),
+    [shirt],
+  );
+  assert.deepEqual(
+    filterPublicShopProducts(all, { breed: "Nemecký ovčiak", category: "Hrnčeky" }),
+    [],
+  );
+});
+test("URL restores all choices and loading depth while rejecting unsupported values", () => {
+  const all = Array.from({ length: 501 }, (_, i) =>
+    product({
+      slug: String(i),
+      breedNames: ["Jazvečík"],
+      variants: ["S", "M"],
+      priceCents: i ? 2490 : 1490,
+    }),
+  );
+  const view = {
+    query: "psík & ja",
+    category: "Oblečenie",
+    breed: "Jazvečík",
+    priceRange: "20-az-30",
+    size: "S",
+    sort: "nazov",
+    shownCount: 48,
+  };
+  const next = writeCatalogView("?utm_source=test", view);
+  assert.deepEqual(readCatalogView(next, all), view);
+  assert.equal(writeCatalogView(next, defaultCatalogView), "utm_source=test");
+  assert.deepEqual(
+    readCatalogView("?strany=9999&plemeno=foo&cena=nad-30&velkost=L&kategoria=abc&zoradit=x", all),
+    defaultCatalogView,
+  );
+  assert.equal(pagePublicShopProducts(all, readCatalogView(next, all).shownCount).shown, 48);
 });
