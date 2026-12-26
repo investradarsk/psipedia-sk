@@ -94,7 +94,10 @@ export default async function PublicShopProductPage({
           <span className={styles.categoryBadge}>{product.category}</span>
           <h1 className={styles.detailTitle}>{product.title}</h1>
           {product.description && <p className={styles.detailDescription}>{product.description}</p>}
-          <p className={styles.detailPrice}>{formatPreviewPrice(product.priceCents)}</p>
+          <p className={styles.detailPrice}>
+            {product.variantPrices ? "od " : ""}
+            {formatPreviewPrice(product.priceCents)}
+          </p>
           <div id="pridat-do-kosika" className={styles.purchaseBox}>
             <AddToPublicCart product={product} />
           </div>
@@ -107,25 +110,49 @@ export default async function PublicShopProductPage({
             />
           </p>
         </div>
-        <div className={styles.gallery} aria-label={`Fotografie produktu ${product.title}`}>
-          {product.gallery.map((url, index) => (
-            // eslint-disable-next-line @next/next/no-img-element -- Verified supplier photo.
-            <img
-              key={url}
-              src={url}
-              alt={index === 0 ? product.title : `${product.title} – ďalší pohľad ${index + 1}`}
-              width={840}
-              height={840}
-              loading={index === 0 ? "eager" : "lazy"}
-              fetchPriority={index === 0 ? "high" : "low"}
-              decoding="async"
-              referrerPolicy="no-referrer"
-            />
-          ))}
-        </div>
+        <section
+          className={styles.gallery}
+          aria-label={`Fotografie produktu ${product.title}`}
+          aria-describedby="galeria-navod"
+          tabIndex={0}
+        >
+          <p id="galeria-navod" className={styles.galleryHint}>
+            Galéria obsahuje {product.gallery.length}{" "}
+            {product.gallery.length === 1 ? "fotografiu" : "fotografií"} produktu. Klávesnicou sa
+            medzi nimi pohybujete šípkami po zameraní galérie, čítačka obrazovky prečíta popis
+            každej fotografie.
+          </p>
+          <ul className={styles.galleryList}>
+            {product.gallery.map((url, index) => (
+              <li key={url}>
+                <figure>
+                  {/* eslint-disable-next-line @next/next/no-img-element -- Verified supplier photo. */}
+                  <img
+                    src={url}
+                    alt={
+                      index === 0 ? product.title : `${product.title} – ďalší pohľad ${index + 1}`
+                    }
+                    width={840}
+                    height={840}
+                    loading={index === 0 ? "eager" : "lazy"}
+                    fetchPriority={index === 0 ? "high" : "low"}
+                    decoding="async"
+                    referrerPolicy="no-referrer"
+                  />
+                  <figcaption>
+                    Fotografia {index + 1} z {product.gallery.length}: {product.title}
+                  </figcaption>
+                </figure>
+              </li>
+            ))}
+          </ul>
+        </section>
       </div>
       <p className={styles.stickyBar}>
-        <span className={styles.stickyPrice}>{formatPreviewPrice(product.priceCents)}</span>
+        <span className={styles.stickyPrice}>
+          {product.variantPrices ? "od " : ""}
+          {formatPreviewPrice(product.priceCents)}
+        </span>
         <a href="#pridat-do-kosika">Pridať do košíka</a>
       </p>
       <PublicShopSizeGuide
@@ -157,7 +184,10 @@ export default async function PublicShopProductPage({
                   <span className={styles.cardBody}>
                     <span className={styles.categoryBadge}>{item.category}</span>
                     <strong className={styles.cardTitle}>{item.title}</strong>
-                    <span className={styles.price}>{formatPreviewPrice(item.priceCents)}</span>
+                    <span className={styles.price}>
+                      {item.variantPrices ? "od " : ""}
+                      {formatPreviewPrice(item.priceCents)}
+                    </span>
                   </span>
                 </Link>
                 <span className={styles.cardActions}>

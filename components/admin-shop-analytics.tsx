@@ -15,8 +15,9 @@ export function AdminShopAnalytics() {
       <h2>Analytika obchodu (návrh, meranie nie je zapnuté)</h2>
       <p>
         Pripravené udalosti nesú len údaje o produkte a dni — žiadne meno, e-mail, adresa, IP ani
-        meno psa z personalizácie. Nič sa neodosiela tretím stranám; zapnutie až po spustení predaja
-        a kontrole GDPR a cookies.
+        meno psa z personalizácie. Hodnoty prechádzajú prísnou kontrolou (slug, deň, krajina SK/CZ,
+        dodávateľ, číselné rozsahy) a udalosť vznikne len so súhlasom s analytikou; nákup až po
+        spustení predaja. Nič sa neodosiela tretím stranám.
       </p>
       <div className={styles.grid}>
         <article className={styles.card}>

@@ -750,6 +750,7 @@ test("production D1 targets account for every canonical migration, including una
     "0194_facebook_article_publication_dependency.sql",
     "0195_private_shop_test_records.sql",
     "0196_dog_voice_feedback.sql",
+    "0197_shop_orders.sql",
   ]);
   assert.equal(SUPPORTED_PRODUCTION_TARGETS.at(-1), "0157_facebook_weekly_plan_marks.sql");
   for (const target of UNACTIVATED_PRODUCTION_TARGETS) {

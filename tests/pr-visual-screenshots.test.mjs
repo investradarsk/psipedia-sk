@@ -151,6 +151,8 @@ test("Only the two known gated catalogue pages may request shop fixture evidence
   const opt = "VISUAL_GATED_SHOP_FIXTURE: true";
   assert.equal(isGatedShopFixture(opt, "/obchod"), true);
   assert.equal(isGatedShopFixture(opt, "/obchod/kategoria/tricka"), true);
+  assert.equal(isGatedShopFixture(opt, "/obchod/pokladna"), true);
+  assert.equal(isGatedShopFixture("", "/obchod/pokladna"), false);
   assert.equal(isGatedShopFixture("", "/obchod"), false);
   for (const path of ["/", "/obchod/kosik", "/admin/eshop", "/obchod/kategoria/ines"])
     assert.equal(isGatedShopFixture(opt, path), false);

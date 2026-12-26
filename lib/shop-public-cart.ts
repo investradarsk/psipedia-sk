@@ -1,4 +1,8 @@
-import { parsePublicShopSlug, type PublicShopProduct } from "./shop-public-catalog.ts";
+import {
+  publicVariantPrice,
+  parsePublicShopSlug,
+  type PublicShopProduct,
+} from "./shop-public-catalog.ts";
 
 /**
  * Public shop cart logic (pure, no storage or network).
@@ -72,7 +76,7 @@ export function addPublicCartItem(
       slug: product.slug,
       title: product.title,
       image: product.image,
-      priceCents: product.priceCents,
+      priceCents: publicVariantPrice(product, variant),
       variant,
       quantity,
       personalization: cleanText(options.personalization, PUBLIC_CART_MAX_PERSONALIZATION),
@@ -112,7 +116,7 @@ export function changePublicCartVariant(
   return mergeItems(
     items.map((item) =>
       publicCartItemKey(item) === key && item.slug === product.slug
-        ? { ...item, variant: nextVariant }
+        ? { ...item, variant: nextVariant, priceCents: publicVariantPrice(product, nextVariant) }
         : item,
     ),
   );
@@ -146,7 +150,7 @@ export function reconcilePublicCart(
       ...item,
       title: product.title,
       image: product.image,
-      priceCents: product.priceCents,
+      priceCents: publicVariantPrice(product, item.variant),
     });
   }
   return mergeItems(result);

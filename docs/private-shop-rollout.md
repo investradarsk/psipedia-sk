@@ -193,3 +193,22 @@ Zostáva, v poradí:
 
 ## Filter podľa ceny vo verejnom katalógu (26. 12.)
 - `/obchod` za gate `PSIPEDIA_PUBLIC_SHOP` má filter Cena (do 20 € / 20–30 € / nad 30 €); ponúkajú sa len pásma, ktoré sa v skutočnom katalógu Printify/Printful vyskytujú, s počtom produktov. Ak je celé pásmo jedno, filter sa nezobrazí. Kombinuje sa s vyhľadávaním a kategóriou, aktívny filter sa dá zrušiť jednotlivo aj naraz. Len zákaznícka projekcia, žiadne náklady/marže; predaj a platby zostávajú vypnuté.
+
+## Checklist dorobenie (26. 12. 2026, lokálne, za gate)
+
+- Právne návrhy v admine dopísané: presný postup a lehoty reklamácií (potvrdenie, 30 dní, 24 mesiacov zodpovednosť za vady) a odstúpenia (14 + 14 dní, vrátenie platieb), vznik zmluvy, nedostupnosť/neúspešná platba/omeškanie/neprevzatie, verziovanie podmienok, príjemcovia Printify/Printful a prenosy mimo EHP, návrh lehôt uchovávania, práva dotknutých osôb vrátane dozorného orgánu, mechanizmus súhlasu s cookies a rozdelené zásielky so sledovaním. Ako [DOPLNIŤ] zostávajú len údaje predajcu/živnosti, platby, dopravy a kontaktov.
+- Verejné stránky za gate: vrátenie tovaru s presným postupom a lehotami, nové `/obchod/obchodne-podmienky` a `/obchod/ochrana-osobnych-udajov` (príjemcovia Printify/Printful, uchovávanie, práva); bez vymyslených údajov predajcu.
+- Pokladňa: povinný súhlas s obchodnými podmienkami a ochranou údajov, samostatný nepovinný marketingový súhlas (predvolene vypnutý), súhrn chýb s fokusom a odkazmi na polia, fieldset/legend pre dopravu a súhlasy.
+- Prístupnosť: galéria detailu ako zoznam s popismi fotografií a návodom pre klávesnicu/čítačku, filtre katalógu s aria-controls/aria-describedby a pomenovanými tlačidlami na odstránenie filtra.
+- Evidencia licencií: tlačový register v admine vyžaduje pôvod grafiky, poznámku o licencii a potvrdenú kontrolu práv; bez nich variant nie je pripravený na spustenie.
+- Analytika: prísna kontrola hodnôt (slug, deň, krajina SK/CZ, dodávateľ, rozsahy), udalosť len so súhlasom s analytikou, nákup až po spustení predaja, agregácia počtov podľa dňa bez identifikátorov. Meranie stále nie je zapnuté.
+
+## Príprava objednávok (26. 12. 2026, lokálne, za gate)
+
+- Serverový checkout: `lib/shop-server-checkout.ts` prepočítava ceny výhradne zo serverového katalógu (klientské ceny/totály sa ignorujú), validuje množstvo 1–99, dostupnosť variantu, kupón a dopravu, DPH extrahuje z ceny s DPH v celých centoch (HALF_UP), B2B IČO (kontrolná číslica)/DIČ/IČ DPH a snapshot kupujúceho. Endpoint `POST /api/obchod/checkout-quote` je 404 pri zatvorenom gate a má rate limit (`lib/shop-rate-limit.ts`).
+- Dátový model objednávok: `db/shop-orders-schema.ts` + migrácia `drizzle/0197_shop_orders.sql` (zatiaľ neaplikovaná na produkciu) – unique order number a idempotency key, snapshoty cien/kupujúceho, consent verzia+timestamp, coupon redemptions, payment events s unique provider event id, indexy status/email + created_at. Prechody stavov ako atomické conditional UPDATE (`lib/shop-order-store.ts`).
+- Odložené integrácie: `lib/shop-payment-invoice.ts` – `PaymentProvider` manual-transfer stub (nikdy netvrdí „paid“) a `InvoiceService` deferred hook, oboje označené `PENDING_LICENSE_INTEGRATION`; skutočná brána a fiskálna fakturácia až po živnosti.
+- SEO: `lib/shop-structured-data.ts` Product/Offer/BreadcrumbList len pri otvorenom gate, bez AggregateRating (žiadne overené recenzie).
+- E2E: `tests/e2e/shop-checkout.spec.ts` (gate 404, guest checkout/neplatný kupón/nedostupný variant na gated preview cez `E2E_SHOP_OPEN=1`, mobilný viewport 375×812, analytika až po cookie súhlase).
+
+Pri kontrole pokladne sa overia položky, kupón, krajina a doprava oproti serveru. Meno, adresa, kontakty, personalizácia a súhlasy zostávajú v prehliadači. Objednávka sa nevytvorí. Pred spustením treba doplniť a overiť právne texty a daňové nastavenia.

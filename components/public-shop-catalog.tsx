@@ -432,7 +432,10 @@ export function PublicShopCatalog({ products }: { products: PublicShopProduct[] 
                   <strong className={styles.cardTitle}>
                     <HighlightedText text={product.title} query={query} />
                   </strong>
-                  <span className={styles.price}>{formatPreviewPrice(product.priceCents)}</span>
+                  <span className={styles.price}>
+                    {product.variantPrices ? "od " : ""}
+                    {formatPreviewPrice(product.priceCents)}
+                  </span>
                 </span>
               </Link>
               <span className={styles.cardActions}>
