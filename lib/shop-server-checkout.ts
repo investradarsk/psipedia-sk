@@ -1,3 +1,4 @@
+import { PUBLIC_CART_MAX_ITEMS, PUBLIC_CART_MAX_QUANTITY } from "./shop-public-cart.ts";
 import type { ShopShippingCountry, ShopShippingSettings } from "./private-shop-shipping.ts";
 import { publicVariantPrice, type PublicShopProduct } from "./shop-public-catalog.ts";
 import {
@@ -109,12 +110,16 @@ export function priceServerCheckout(input: {
   vatRatePercent?: number;
 }): { ok: true; quote: ServerCheckoutQuote } | { ok: false; errors: string[] } {
   const errors: string[] = [];
-  if (!input.items.length || input.items.length > 50)
+  if (!input.items.length || input.items.length > PUBLIC_CART_MAX_ITEMS)
     errors.push("Košík je prázdny alebo príliš veľký.");
   const bySlug = new Map(input.catalogue.map((p) => [p.slug, p]));
   const lines: ServerCheckoutLine[] = [];
   for (const item of input.items) {
-    if (!Number.isSafeInteger(item.quantity) || item.quantity < 1 || item.quantity > 99) {
+    if (
+      !Number.isSafeInteger(item.quantity) ||
+      item.quantity < 1 ||
+      item.quantity > PUBLIC_CART_MAX_QUANTITY
+    ) {
       errors.push("Množstvo musí byť celé číslo od 1 do 99.");
       continue;
     }

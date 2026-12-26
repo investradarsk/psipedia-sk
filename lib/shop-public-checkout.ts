@@ -9,8 +9,8 @@ import { evaluateDemoCoupon } from "./shop-private-coupons.ts";
 
 /**
  * Public checkout preparation behind the PSIPEDIA_PUBLIC_SHOP gate.
- * Payment and ordering are intentionally not active: values are validated
- * and summarised in the browser only, nothing is sent or stored.
+ * The browser validates buyer details locally. Browser and server share
+ * the quote calculation. Neither places orders or processes payments.
  */
 export type PublicCheckoutValues = {
   contactName: string;

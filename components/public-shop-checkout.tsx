@@ -5,7 +5,7 @@ import { PublicShopTrust } from "@/components/public-shop-trust";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { usePublicCart } from "@/components/public-shop-cart";
-import type { ShopShippingSettings } from "@/lib/private-shop-shipping";
+import { quoteShipping, type ShopShippingSettings } from "@/lib/private-shop-shipping";
 import { formatPreviewPrice } from "@/lib/shop-preview-catalog";
 import { publicCartTotals, reconcilePublicCart } from "@/lib/shop-public-cart";
 import type { PublicShopProduct } from "@/lib/shop-public-catalog";
@@ -72,9 +72,7 @@ export function PublicCheckoutView({
     if (!ready) return;
     const next = reconcilePublicCart(items, products);
     if (JSON.stringify(next) !== JSON.stringify(items)) update(next);
-    // Reconcile once when the cart is loaded.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ready]);
+  }, [ready, items, products, update]);
 
   if (!ready) return <p>Načítavam pokladňu…</p>;
   if (!items.length) {
@@ -154,7 +152,10 @@ export function PublicCheckoutView({
             value={coupon}
             maxLength={32}
             autoComplete="off"
-            onChange={(event) => setCoupon(event.target.value)}
+            onChange={(event) => {
+              resetQuote();
+              setCoupon(event.target.value);
+            }}
           />
           <button
             type="button"
@@ -221,12 +222,14 @@ export function PublicCheckoutView({
         {summary.shippingMethods.length ? (
           summary.shippingMethods.map((method) => {
             const freeText = publicFreeShippingText(method, summary.discountedSubtotalCents);
-            const effectiveCents =
-              method.priceCents === 0 ||
-              (method.freeFromCents !== null &&
-                summary.discountedSubtotalCents >= method.freeFromCents)
-                ? 0
-                : method.priceCents;
+            const delivery = quoteShipping(
+              shippingSettings,
+              values.country,
+              method.id,
+              summary.discountedSubtotalCents,
+            );
+            if (!delivery) return null;
+            const effectiveCents = delivery.priceCents;
             return (
               <div key={method.id}>
                 <label className={styles.shippingOption}>
@@ -375,7 +378,11 @@ export function PublicCheckoutView({
               setVerification("Vyberte spôsob dopravy.");
               return;
             }
-            if (appliedCoupon.trim() && !summary.couponCode) {
+            if (coupon.trim() !== appliedCoupon.trim()) {
+              setVerification("Potvrďte zmenu tlačidlom Použiť kupón.");
+              return;
+            }
+            if (summary.couponMessage) {
               setVerification("Opravte alebo odstráňte neplatný kupón.");
               return;
             }

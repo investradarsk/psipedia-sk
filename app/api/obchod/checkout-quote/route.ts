@@ -1,3 +1,4 @@
+import { PUBLIC_CART_MAX_ITEMS, PUBLIC_CART_MAX_QUANTITY } from "@/lib/shop-public-cart";
 import {
   isPublicShopGateOpen,
   readPublicShopCatalog,
@@ -37,7 +38,7 @@ export async function POST(request: Request) {
     typeof body !== "object" ||
     !Array.isArray(body.items) ||
     !body.items.length ||
-    body.items.length > 50 ||
+    body.items.length > PUBLIC_CART_MAX_ITEMS ||
     body.items.some(
       (row) =>
         !row ||
@@ -45,10 +46,9 @@ export async function POST(request: Request) {
         typeof row.variant !== "string" ||
         !Number.isSafeInteger(row.quantity) ||
         row.quantity < 1 ||
-        row.quantity > 99,
+        row.quantity > PUBLIC_CART_MAX_QUANTITY,
     ) ||
-    !["SK", "CZ"].includes(String(body.country)) ||
-    typeof body.country !== "string" ||
+    (body.country !== "SK" && body.country !== "CZ") ||
     typeof body.shippingMethodId !== "string" ||
     !body.shippingMethodId.trim() ||
     (body.couponCode !== undefined && typeof body.couponCode !== "string")
@@ -65,10 +65,10 @@ export async function POST(request: Request) {
     const result = priceServerCheckout({
       catalogue: catalog.products,
       items,
-      couponCode: typeof body.couponCode === "string" ? body.couponCode : undefined,
+      couponCode: body.couponCode,
       shippingSettings,
-      country: body.country === "CZ" ? "CZ" : "SK",
-      shippingMethodId: String(body.shippingMethodId ?? ""),
+      country: body.country,
+      shippingMethodId: body.shippingMethodId,
     });
     if (!result.ok) return Response.json({ errors: result.errors }, { status: 422 });
     return Response.json({ quote: result.quote }, { headers: { "Cache-Control": "no-store" } });
