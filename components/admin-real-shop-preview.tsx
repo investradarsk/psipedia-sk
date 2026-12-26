@@ -1,4 +1,6 @@
 "use client";
+import { catalogBreeds } from "@/lib/shop-breeds";
+import { ShopBreedFilter } from "./shop-breed-filter";
 import { ShopGiftHero } from "./shop-gift-hero";
 import { customerVariant, catalogMatcher } from "@/lib/shop-customer-labels";
 import {
@@ -225,6 +227,7 @@ export function AdminRealShopPreview({
   const [variant, setVariant] = useState("");
   const [photoUrl, setPhotoUrl] = useState("");
   const [quantity, setQuantity] = useState(1);
+  const [breed, setBreed] = useState("");
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState("recommended");
   const [favorites, setFavorites] = useState<string[]>([]);
@@ -270,7 +273,7 @@ export function AdminRealShopPreview({
       old.includes(key) ? old.filter((saved) => saved !== key) : [...old, key].slice(-100),
     );
   }
-  const matches = catalogMatcher(query);
+  const matches = catalogMatcher(query, breed);
   const [owner, setOwner] = useState("");
   const [dog, setDog] = useState("");
   const [cart, setCart] = useState<ShopCartLine[]>([]);
@@ -350,15 +353,31 @@ export function AdminRealShopPreview({
     const id = categoryId(name);
     return id ? { kind: "category", id } : { kind: "catalog" };
   }
-  const hrefFor = (next: PrivateShopRoute) =>
-    routeBase ? privateShopHref(routeBase, next) : undefined;
+  function hrefFor(next: PrivateShopRoute, selectedBreed = breed) {
+    if (!routeBase) return undefined;
+    const path = privateShopHref(routeBase, next);
+    const keepBreed = ["category", "catalog", "favorites", "product"].includes(next.kind);
+    return keepBreed && selectedBreed
+      ? path + "?" + new URLSearchParams({ plemeno: selectedBreed })
+      : path;
+  }
+  function changeBreed(name: string) {
+    setBreed(name);
+    if (!routeBase) return;
+    const url = new URL(window.location.href);
+    if (name) url.searchParams.set("plemeno", name);
+    else url.searchParams.delete("plemeno");
+    window.history.replaceState(window.history.state, "", url);
+  }
   const productHref = (p: ShopPreviewProduct) =>
     hrefFor({ kind: "product", supplier: p.supplier, id: p.id });
-  function navigate(next: PrivateShopRoute) {
+  function navigate(next: PrivateShopRoute, selectedBreed = breed) {
     setMenuOpen(false);
     if (!routeBase) return;
-    const href = privateShopHref(routeBase, next);
-    if (window.location.pathname !== href || window.location.hash)
+    const href = hrefFor(next, selectedBreed);
+    if (!href) return;
+    if (!href.includes("?plemeno=")) setBreed("");
+    if (window.location.pathname + window.location.search !== href || window.location.hash)
       window.history.pushState(null, "", href);
     if (completedCart && next.kind !== "cart" && next.kind !== "checkout") {
       setCart([]);
@@ -489,6 +508,8 @@ export function AdminRealShopPreview({
     if (!routeBase) return;
     function restorePath() {
       const current = parsePrivateShopPath(window.location.pathname, routeBase!);
+      const requested = new URLSearchParams(window.location.search).get("plemeno");
+      setBreed(requested && catalogBreeds(products).includes(requested) ? requested : "");
       // Old shared links retain their meaning.
       if (current.kind === "home" && window.location.hash.startsWith("#produkt=")) {
         const match = products.find(
@@ -565,13 +586,18 @@ export function AdminRealShopPreview({
     else setWorkspace("management");
   }
   function resetFilters() {
+    changeBreed("");
     setCategory("Všetky");
     setQuery("");
     setSort("recommended");
     setFavoritesOnly(false);
   }
   const filtersActive =
-    activeCategory !== "Všetky" || !!query.trim() || sort !== "recommended" || favoritesOnly;
+    activeCategory !== "Všetky" ||
+    !!breed ||
+    !!query.trim() ||
+    sort !== "recommended" ||
+    favoritesOnly;
   const related = selected
     ? products
         .filter((p) => proofKey(p.supplier, p.id) !== proofKey(selected.supplier, selected.id))
@@ -1033,7 +1059,10 @@ export function AdminRealShopPreview({
                     }}
                   >
                     <div className={real.detailIntro}>
-                      <small>{selected.category} / Personalizované</small>
+                      <small>
+                        {[selected.category, ...(selected.breedNames ?? [])].join(" · ")} /
+                        Personalizované
+                      </small>
                       <strong>
                         {selected.priceCents
                           ? formatPreviewPrice(selected.priceCents, selected.priceCurrency)
@@ -1346,6 +1375,7 @@ export function AdminRealShopPreview({
                           placeholder="Plemeno, motív alebo produkt"
                         />
                       </label>
+                      <ShopBreedFilter products={products} value={breed} onChange={changeBreed} />
                       <label>
                         Zoradiť
                         <select value={sort} onChange={(e) => setSort(e.target.value)}>
@@ -1388,7 +1418,7 @@ export function AdminRealShopPreview({
                             type="button"
                             onClick={() => {
                               resetFilters();
-                              if (routeBase) navigate({ kind: "catalog" });
+                              if (routeBase) navigate({ kind: "catalog" }, "");
                             }}
                           >
                             Zrušiť filtre
@@ -1400,7 +1430,7 @@ export function AdminRealShopPreview({
                       <p className={real.note}>
                         {favoritesOnly && !favoriteCount
                           ? "Zatiaľ nemáte uložené žiadne obľúbené produkty. Vyberte si darček a ťuknite na srdiečko."
-                          : query.trim()
+                          : breed || query.trim()
                             ? "Nenašli sme zodpovedajúce produkty."
                             : activeCategory === "Všetky"
                               ? "Produkty pripravujeme. Skúste sa zastaviť neskôr."
@@ -1449,7 +1479,7 @@ export function AdminRealShopPreview({
                               )}
                             </div>
                             <div className={styles.cardBody}>
-                              <small>{p.category}</small>
+                              <small>{[p.category, ...(p.breedNames ?? [])].join(" · ")}</small>
                               <h3>{p.title}</h3>
                               <p className={real.cardDescription}>
                                 {p.description || "Darček na mieru."}

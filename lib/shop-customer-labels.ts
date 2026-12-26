@@ -1,3 +1,4 @@
+import { normalizeShopText, searchableBreed } from "./shop-breeds.ts";
 const options = new Map(
   Object.entries({
     black: "Čierna",
@@ -59,15 +60,24 @@ export function customerVariant(value: string) {
     .join(" / ");
 }
 
-function normalize(value: string) {
-  return value.normalize("NFD").replace(/\p{M}/gu, "").toLocaleLowerCase("sk");
-}
-
-export function catalogMatcher(query: string) {
-  const terms = normalize(query.trim()).split(/\s+/).filter(Boolean);
-  return (product: { title: string; description?: string | null; category: string }) => {
+export function catalogMatcher(query: string, breed = "") {
+  const terms = normalizeShopText(query.trim()).split(/\s+/).filter(Boolean);
+  return (product: {
+    title: string;
+    description?: string | null;
+    category: string;
+    breedNames?: string[];
+  }) => {
+    if (breed && !product.breedNames?.includes(breed)) return false;
     if (!terms.length) return true;
-    const haystack = normalize([product.title, product.category, product.description].join(" "));
+    const haystack = normalizeShopText(
+      [
+        product.title,
+        product.category,
+        product.description,
+        ...(product.breedNames ?? []).map(searchableBreed),
+      ].join(" "),
+    );
     return terms.every((term) => haystack.includes(term));
   };
 }

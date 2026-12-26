@@ -64,6 +64,77 @@ try {
     executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH || undefined,
     args: ["--no-sandbox"],
   });
+  for (const width of [320, 390, 1440]) {
+    const page = await browser.newPage({ viewport: { width, height: 900 } });
+    try {
+      const breedOptions = [
+        { id: 37, name: "Labradorský retriever" },
+        { id: 41, name: "Zlatý retriever" },
+      ];
+      let saved = null;
+      await page.route("**/api/admin/eshop/**", async (route) => {
+        const req = route.request();
+        if (req.url().endsWith("/test-records"))
+          return route.fulfill({ json: emptyShopTestRecords() });
+        if (req.url().endsWith("/shipping-settings"))
+          return route.fulfill({ json: initialShopShippingSettings() });
+        assert.ok(req.url().endsWith("/catalog"));
+        if (req.method() === "PUT") {
+          const body = req.postDataJSON();
+          assert.equal(body.kind, "product");
+          saved = body.value;
+        }
+        return route.fulfill({
+          json: {
+            revision: saved ? 1 : 0,
+            categories: [],
+            edits: saved ? [saved] : [],
+            ...(req.method() === "GET" ? { breedOptions } : {}),
+          },
+        });
+      });
+      await page.goto("http://127.0.0.1:5197/admin/eshop/sprava?breed-editor");
+      await page.getByText(/Správa katalógu · kategórie/).click();
+      const panel = page.locator("#eshop-katalog");
+      await panel
+        .getByRole("listitem")
+        .filter({ hasText: "Testovacie tričko" })
+        .getByRole("button", { name: "Upraviť" })
+        .click();
+      const finder = panel.getByLabel("Hľadať v atlase");
+      await finder.fill("golden");
+      await panel.getByLabel("Zlatý retriever").check();
+      await finder.fill("labradorsky");
+      await panel.getByLabel("Labradorský retriever").check();
+      await finder.fill("");
+      await finder.scrollIntoViewIfNeeded();
+      await page.screenshot({ path: resolve(evidence, "shop-breeds-editor-" + width + ".png") });
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+      await panel.getByRole("button", { name: "Uložiť produkt" }).click();
+      await panel.getByText("Zmeny uložené do súkromného katalógu.").waitFor();
+      assert.deepEqual(saved.breedIds, [41, 37]);
+      await panel.getByLabel(/Kontrola motívov/).selectOption("tagged");
+      assert.equal(await panel.getByRole("listitem").count(), 1);
+      await page.getByRole("button", { name: "Náhľad obchodu", exact: true }).click();
+      const filter = page.getByLabel("Plemeno", { exact: true });
+      await filter.selectOption("Zlatý retriever");
+      assert.equal(new URL(page.url()).searchParams.get("plemeno"), "Zlatý retriever");
+      await page.screenshot({ path: resolve(evidence, "shop-breeds-filter-" + width + ".png") });
+      assert.equal(
+        await page.getByRole("link", { name: /Zobraziť produkt Testovací hrnček/ }).count(),
+        0,
+      );
+      await page.getByRole("link", { name: "Zobraziť produkt Testovacie tričko" }).click();
+      await page.getByRole("button", { name: "Späť k produktom" }).click();
+      assert.equal(await filter.inputValue(), "Zlatý retriever");
+      await page.getByRole("button", { name: "Zrušiť filtre" }).click();
+      assert.equal(new URL(page.url()).searchParams.has("plemeno"), false);
+      await page.getByRole("link", { name: "Zobraziť produkt Testovací hrnček" }).waitFor();
+      console.log("PASS atlas breed assignment and storefront filter", width);
+    } finally {
+      await page.close();
+    }
+  }
   // Shared preview: exact customer component, only a fixture public API, never Admin/session data.
   for (const width of [320, 390, 1440]) {
     const page = await browser.newPage({ viewport: { width, height: 900 } });
@@ -85,7 +156,8 @@ try {
             {
               id: "0",
               title: "Testovacie tričko",
-              description: "Motív čierneho labradora.",
+              description: "Originálny motív.",
+              breedNames: ["Labradorský retriever"],
               category: "Tričká",
               priceCents: 2490,
               images: [
@@ -173,12 +245,16 @@ try {
       await unavailable.getByText("Fotografia sa pripravuje").waitFor();
       assert.equal(await unavailable.locator("img").count(), 0);
       const search = page.getByLabel("Vyhľadať produkt");
+      const breed = page.getByLabel("Plemeno", { exact: true });
+      await breed.selectOption("Labradorský retriever");
+      assert.equal(await page.locator("article").count(), 1);
       await search.fill("LABRADOR tricko");
       assert.equal(await page.locator("article").count(), 1);
       await search.fill("jazvecik");
       await page.getByText("0 produktov", { exact: true }).waitFor();
       await page.getByRole("button", { name: "Zrušiť filtre" }).click();
       assert.equal(await search.inputValue(), "");
+      assert.equal(await breed.inputValue(), "");
       await page.evaluate(() => window.scrollTo(0, 0));
       await page.screenshot({
         path: resolve(evidence, "shared-preview-" + width + ".png"),
