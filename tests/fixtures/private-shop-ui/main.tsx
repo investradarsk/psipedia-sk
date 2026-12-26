@@ -1,3 +1,4 @@
+import { buildSupplierShopPreview } from "../../../lib/shop-supplier-preview";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { AdminShopCatalogWorkspace } from "../../../components/admin-shop-catalog-workspace";
 import Link from "next/link";
@@ -78,6 +79,35 @@ const base: ShopPreviewProduct = {
     { url: "/tests/fixtures/private-shop-ui/green.svg", variantIds: ["4"], label: "Predná strana" },
   ],
 };
+// Exercise the real private channel mapping with a USD cost and a numeric retail value.
+const [supplierShirt] = buildSupplierShopPreview(
+  {
+    status: "connected",
+    currency: "USD",
+    shop: { id: 1, title: "Test", channel: "custom" },
+    products: [
+      {
+        id: base.id,
+        title: base.title,
+        visible: false,
+        locked: false,
+        images: [],
+        variants: base.variants.map((v) => ({
+          id: Number(v.id),
+          title: v.label,
+          available: v.available,
+          enabled: true,
+          isDefault: v.id === "1",
+          priceCents: 2490,
+          costCents: 897,
+        })),
+      },
+    ],
+  },
+  undefined,
+  undefined,
+  { euroDemo: true },
+);
 const mug: ShopPreviewProduct = {
   ...base,
   id: "test-mug",
@@ -261,7 +291,12 @@ createRoot(document.querySelector("#root")!).render(
               : denseShop
                 ? denseProducts
                 : [
-                    base,
+                    {
+                      ...base,
+                      priceCurrency: supplierShirt.priceCurrency,
+                      priceCents: supplierShirt.priceCents,
+                      variants: supplierShirt.variants,
+                    },
                     {
                       ...mug,
                       photoPersonalization: new URLSearchParams(location.search).has("photo"),

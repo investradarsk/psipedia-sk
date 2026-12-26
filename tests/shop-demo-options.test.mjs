@@ -154,3 +154,46 @@ test("Shared starting price only includes uniquely priced selectable options", (
   p.variants.push({ ...p.variants[1], id: "77" });
   assert.equal(sharedShopProducts([p])[0].priceCents, null);
 });
+
+test("Psipedia EUR demo takes numeric Printify retail prices, never USD costs, without a rate", () => {
+  const feed = {
+    status: "connected",
+    currency: "USD",
+    products: [
+      {
+        id: "b".repeat(24),
+        title: "Leonberger",
+        images: [],
+        variants: [2490, 2590, null].map((priceCents, i) => ({
+          id: i + 1,
+          title: "White / " + i,
+          priceCents,
+          costCents: 897,
+          enabled: true,
+          available: true,
+        })),
+      },
+    ],
+  };
+  const before = structuredClone(feed);
+  const [p] = buildSupplierShopPreview(feed, undefined, undefined, { euroDemo: true });
+  assert.deepEqual(feed, before);
+  assert.equal(p.priceCurrency, "EUR");
+  assert.equal(customerOffer(p).priceCents, 2490);
+  const [guest] = sharedShopProducts([p]);
+  assert.deepEqual(guest.variantPrices, [2490, 2590, null]);
+  assert.doesNotMatch(JSON.stringify(guest), /897|USD|costCents/);
+  const line = createCartLine(p, draft, randomUUID());
+  assert.equal(line.cents, 2590);
+  assert.equal(createCartLine(p, { ...draft, variant: "3" }, randomUUID()), null);
+  assert.equal(customerOffer(buildSupplierShopPreview(feed)[0]).priceCents, null);
+  for (const currency of [null, "GBP", "CZK"])
+    assert.equal(
+      customerOffer(
+        buildSupplierShopPreview({ ...feed, currency }, undefined, undefined, {
+          euroDemo: true,
+        })[0],
+      ).priceCents,
+      null,
+    );
+});

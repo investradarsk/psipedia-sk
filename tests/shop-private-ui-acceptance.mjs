@@ -665,6 +665,8 @@ try {
         assert.ok(
           (await detail.getByRole("img").first().getAttribute("src")).endsWith("green.svg"),
         );
+        assert.match(await detail.innerText(), /24,90\s*€/);
+        assert.doesNotMatch(await detail.innerText(), /8,97|USD/);
         await detail.getByLabel("Meno majiteľa (nepovinné)").fill("Martin");
         await detail.getByLabel("Meno psa").fill("Neo");
         await detail.getByLabel("Počet kusov").fill("2");
@@ -678,6 +680,12 @@ try {
         assert.ok(dimensions.page <= 1 && dimensions.detail <= 1, JSON.stringify(dimensions));
         await detail.getByRole("button", { name: "Do testovacieho košíka" }).click();
         const dialog = page.getByRole("dialog", { name: "Testovací košík" });
+        await dialog.getByRole("button", { name: /Upraviť položku/ }).waitFor();
+        assert.match(await dialog.innerText(), /49,80\s*€/);
+        if (configured && width !== 320)
+          await dialog.screenshot({
+            path: resolve(evidence, "printify-eur-cart-" + width + ".png"),
+          });
         await dialog.getByRole("button", { name: /Upraviť položku/ }).click();
         assert.equal(await dialog.getByLabel("Meno majiteľa (nepovinné)").inputValue(), "Martin");
         assert.equal(await dialog.getByLabel("Meno psa").inputValue(), "Neo");
