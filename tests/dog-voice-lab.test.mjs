@@ -763,3 +763,35 @@ test("band-limited fallback retains original calls and rejects weak filtered sig
     "bark",
   );
 });
+
+test("two barks with missing acoustic features do not imply regular, harsh or alert intent", () => {
+  const barks = [
+    { start: 0, end: 0.2, vocal: "bark" },
+    { start: 0.6, end: 0.8, vocal: "bark" },
+  ];
+  const result = classifyBarkSequence(barks);
+  assert.equal(result.pattern, "neurčený");
+  assert.equal(result.score, 0.5);
+  assert.match(result.evidence.join(" "), /pravidelnosť zatiaľ neurčená/);
+  assert.doesNotMatch(result.evidence.join(" "), /drsnejší charakter|poplach|frustráci/);
+  assert.equal(classifyBarkSequence([...barks, { start: 1.2, end: 1.4, vocal: "bark" }]).pattern, "neurčený");
+});
+
+test("repeated tonal or missing-feature calls cannot masquerade as harsh barks", () => {
+  const calls = [0, 0.6, 1.2, 1.8].map(start => ({
+    start, end: start + 0.2, vocal: "bark",
+    acoustic: { roughness: 0.1, tonality: 0.8 },
+  }));
+  assert.notEqual(classifyBarkSequence(calls).pattern, "poplach/frustrácia");
+  assert.equal(classifyBarkSequence(calls.map((event, i) => i > 0 ? { ...event, acoustic: undefined } : event)).pattern, "neurčený");
+});
+
+test("unassigned sounds remain low confidence regardless of extra explanatory notes", () => {
+  const event = { start: 0, end: 0.2, vocal: "bark", score: 0.9,
+    acoustic: { dominantHz: 200, roughness: 0.8, tonality: 0.01, spectralCentroidHz: 700, zeroCrossingRate: 0.08, crestFactor: 3 } };
+  const events = [event, { ...event, start: 0.6, end: 0.8, acoustic: { ...event.acoustic, dominantHz: 900 } }];
+  const output = interpretVocalEvent(event, "alert", { events, breed: "mops", bodySummary: "Pes viditeľný." });
+  assert.equal(output.confidence, "nízka");
+  assert.match(output.evidence.join(" "), /Pôvod zvuku nie je priradený/);
+  assert.match(buildSubtitleFile(events, "alert"), /istota nízka/);
+});

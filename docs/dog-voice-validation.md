@@ -161,3 +161,7 @@ z detektora.
 | [Kňučiaci pes za plotom](https://commons.wikimedia.org/wiki/File:Dog_whimpering.webm), Андрей Романенко | 14 | kňučanie zachytené, malé vzdialené telo za plotom 0/14 detekcií; nepriraďujeme zvuk k neviditeľnej papuli |
 
 Skúšané úseky max. 7 s, privátne lokálne spracovanie, bez redistribúcie videí. Výsledky pred najnovšou opravou šumu používajú reálny anatomický model, ale nepodporujú tvrdenie o doslovnom preklade. Ďalšia priorita: detekcia malého psa za prekážkou, rôzne orientácie tela, a samostatné validované obrysy papule.
+
+### Regression: missing evidence and speaker attribution (26 December)
+
+Added three deterministic regression tests: two short barks with no acoustic descriptors cannot establish regularity or alert/frustration; fast tonal barks and partial descriptors cannot masquerade as harsh barks; unassigned audio cannot earn medium interpretation confidence merely from multiple explanatory strings. Sequence interpretation now needs at least three measured calls, two gaps, at least 75% descriptor coverage, and actual acoustic support. Confidence no longer grows with the length of the evidence list. Static 2-D shoulder–hip distance is not interpreted as evidence of forward weight shift. These tests are logic checks, not a validated translation of dog communication. All 36 unit tests passed.

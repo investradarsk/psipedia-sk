@@ -510,7 +510,9 @@ export function interpretVocalEvent(
   if (gapAfter !== null && gapAfter <= 1)
     evidence.push("Ďalší zvuk prichádza do jednej sekundy, séria je rýchla.");
   const acoustic = event.acoustic;
-  const clipPitch = median(events.map((item) => item.acoustic?.dominantHz ?? 0));
+  // This is a recording-level comparison within the same sound class, not a within-dog baseline.
+  const comparable = events.filter((item) => item.vocal === event.vocal);
+  const clipPitch = median(comparable.map((item) => item.acoustic?.dominantHz ?? 0));
   let harshLow = false;
   let tonalHigh = false;
   if (acoustic?.dominantHz) {
@@ -519,7 +521,7 @@ export function interpretVocalEvent(
     tonalHigh = acoustic.tonality >= 0.08 && acoustic.roughness < 0.55 && relative >= 1.1;
     evidence.push(
       `Akustika: dominantná zložka približne ${Math.round(acoustic.dominantHz)} Hz` +
-        (clipPitch && events.length > 1
+        (clipPitch && comparable.length > 1
           ? ` (${relative < 0.9 ? "nižšia" : relative > 1.1 ? "vyššia" : "podobná"} než medián tohto záznamu)`
           : "") +
         `, ${acoustic.roughness >= 0.55 ? "drsnejší/broadband" : "tonálnejší"} charakter.`,
@@ -539,6 +541,8 @@ export function interpretVocalEvent(
   evidence.push(...vocalRepertoireEvidence(event.vocal, context, duration));
   evidence.push(...breedCautions(options.breed));
   if (options.bodySummary) evidence.push(`Reč tela: ${options.bodySummary}`);
+  if (!options.dogLabel)
+    evidence.push("Pôvod zvuku nie je priradený ku konkrétnemu psovi. Význam nemožno potvrdiť iba zo zvuku.");
   if (options.dogLabel)
     evidence.push(
       `${options.dogLabel} je priradenie používateľa; systém z nahrávky spoľahlivo neurčuje, ktorý z viacerých psov zvuk vydal.`,
@@ -618,10 +622,10 @@ export function interpretVocalEvent(
     }),
     meaning: interpretation(event.vocal, context),
     confidence:
-      supportsContext && !conflictsContext
+      supportsContext && !conflictsContext && Boolean(options.dogLabel)
         ? calibrateConfidence({
             detectorScore: event.score,
-            evidenceCount: evidence.length,
+            evidenceCount: 1, // repeated descriptions of the same acoustic signal are not independent
             conflicts: 0,
             contextKnown: true,
           }).label

@@ -81,9 +81,8 @@ export function interpretKeypoints(points: Partial<Record<QuadrupedKeypoint, Key
   // Play bow: front end lowered (elbows bent / shoulders low) while hips stay up.
   const playBow = spineSlope < -0.08 && elbowBent && backDrop > frontDrop;
   const headLow = Boolean(nose && nose.y > neck.y + bodyLength * 0.18);
-  const weightForward = Boolean(
-    shoulder && hip && Math.abs(shoulder.x - hip.x) > bodyLength * 0.25 && !playBow,
-  );
+  // A static 2-D shoulder–hip distance cannot establish weight transfer.
+  const weightForward = false;
   if (playBow)
     evidence.push(
       "Anatomické body: predná časť tela je znížená s ohnutými lakťami a zadok zostáva hore, čo zodpovedá hracej úklone.",
@@ -91,10 +90,6 @@ export function interpretKeypoints(points: Partial<Record<QuadrupedKeypoint, Key
   if (headLow)
     evidence.push(
       "Hlava je podľa bodov nesená nízko voči krku; môže ísť o čuchanie, neistotu alebo prípravu na pohyb.",
-    );
-  if (weightForward)
-    evidence.push(
-      "Ťažisko trupu je posunuté dopredu; spolu s napätím môže znamenať sústredenie alebo žiadosť o odstup.",
     );
   if (!playBow && Math.abs(spineSlope) <= 0.08)
     evidence.push("Chrbtica je podľa bodov približne vodorovná, bez výraznej úklony.");
@@ -116,49 +111,50 @@ export type BarkSequenceEvent = {
  * underlying detectors are uncalibrated for meaning.
  */
 export function classifyBarkSequence(events: readonly BarkSequenceEvent[]) {
-  const barks = events.filter((event) => !event.vocal || event.vocal === "bark");
+  const barks = events
+    .filter((event) => event.vocal === "bark" && Number.isFinite(event.start) && Number.isFinite(event.end) && event.end > event.start)
+    .sort((a, b) => a.start - b.start);
+  const unknown = (evidence: string[]) => ({ pattern: "neurčený" as const, score: 0.5, evidence });
   if (barks.length < 2) {
-    return {
-      pattern: "neurčený" as const,
-      score: 0.5,
-      evidence: ["Na posúdenie série treba aspoň dva šteky; jeden štekot vzor neurčí."],
-    };
+    return unknown(["Na posúdenie série treba viac potvrdených štekov; jeden štekot vzor neurčí."]);
   }
   const gaps: number[] = [];
   for (let i = 1; i < barks.length; i++) gaps.push(Math.max(0, barks[i].start - barks[i - 1].end));
   const meanGap = gaps.reduce((sum, gap) => sum + gap, 0) / gaps.length;
-  const gapVariance =
-    gaps.reduce((sum, gap) => sum + (gap - meanGap) ** 2, 0) / Math.max(1, gaps.length);
-  const regularity = meanGap > 0 ? Math.max(0, 1 - Math.sqrt(gapVariance) / meanGap) : 1;
-  const durations = barks.map((event) => Math.max(0, event.end - event.start));
-  const meanDuration = durations.reduce((sum, value) => sum + value, 0) / durations.length;
-  // Thresholds calibrated 2026-12-26 on 60 CC0/CC BY FSD50K bark clips
-  // (docs/dog-voice-validation.md): median per-clip roughness was 0.30 and
-  // median tonality 0.012, so the earlier 0.55 / 0.08 cut-offs almost never
-  // fired on real barks (2/60 and 0/60 clips).
-  const harshShare =
-    barks.filter((event) => (event.acoustic?.roughness ?? 0) >= 0.35).length / barks.length;
-  const tonalShare =
-    barks.filter(
-      (event) => (event.acoustic?.tonality ?? 0) >= 0.02 && (event.acoustic?.roughness ?? 1) < 0.35,
-    ).length / barks.length;
-  const rapid = meanGap <= 1 ? 1 : meanGap <= 2 ? 0.5 : 0;
-  const alertScore =
-    0.4 * rapid + 0.25 * regularity + 0.25 * harshShare + (meanDuration >= 0.4 ? 0.1 : 0);
-  const contactScore =
-    0.45 * tonalShare + (meanGap > 2 ? 0.3 : meanGap > 1 ? 0.15 : 0) + 0.25 * (1 - regularity);
+  const gapVariance = gaps.reduce((sum, gap) => sum + (gap - meanGap) ** 2, 0) / gaps.length;
+  const regularity = gaps.length >= 2 && meanGap > 0
+    ? Math.max(0, 1 - Math.sqrt(gapVariance) / meanGap)
+    : null;
+  const meanDuration = barks.reduce((sum, event) => sum + event.end - event.start, 0) / barks.length;
+  // Missing descriptors are not evidence of smooth, tonal or harsh sound.
+  const measured = barks.filter((event) =>
+    Number.isFinite(event.acoustic?.roughness) && Number.isFinite(event.acoustic?.tonality) &&
+    event.acoustic!.roughness! >= 0 && event.acoustic!.roughness! <= 1 &&
+    event.acoustic!.tonality! >= 0 && event.acoustic!.tonality! <= 1,
+  );
   const evidence = [
-    `Séria ${barks.length} štekov: priemerná pauza ${meanGap.toFixed(1)} s, pravidelnosť ${Math.round(regularity * 100)} %, drsný charakter ${Math.round(harshShare * 100)} %, tonálny ${Math.round(tonalShare * 100)} %.`,
+    `Séria ${barks.length} štekov: priemerná pauza ${meanGap.toFixed(1)} s` +
+      (regularity === null ? "; pravidelnosť zatiaľ neurčená." : `; pravidelnosť ${Math.round(regularity * 100)} %.`),
+    `Akustické črty dostupné pri ${measured.length} z ${barks.length} štekov.`,
   ];
-  if (alertScore >= 0.55 && alertScore > contactScore + 0.15) {
+  if (regularity === null || measured.length < 3 || measured.length / barks.length < 0.75) {
+    return unknown([...evidence, "Na odhad vzoru nestačí počet pauz alebo dostupné akustické črty."]);
+  }
+  const harshShare = measured.filter((event) => event.acoustic!.roughness! >= 0.35).length / measured.length;
+  const tonalShare = measured.filter((event) => event.acoustic!.tonality! >= 0.02 && event.acoustic!.roughness! < 0.35).length / measured.length;
+  evidence.push(`Z meraných štekov: drsnejší charakter ${Math.round(harshShare * 100)} %, tonálnejší ${Math.round(tonalShare * 100)} %.`);
+  const rapid = meanGap <= 1 ? 1 : meanGap <= 2 ? 0.5 : 0;
+  const alertScore = 0.4 * rapid + 0.25 * regularity + 0.25 * harshShare + (meanDuration >= 0.4 ? 0.1 : 0);
+  const contactScore = 0.45 * tonalShare + (meanGap > 2 ? 0.3 : meanGap > 1 ? 0.15 : 0) + 0.25 * (1 - regularity);
+  if (harshShare >= 0.5 && rapid > 0 && regularity >= 0.5 && alertScore >= 0.55 && alertScore > contactScore + 0.15) {
     evidence.push(
-      "Rýchla, pravidelná a drsná séria je podľa Yin & McCowan zlučiteľnejšia s poplachom alebo frustráciou.",
+      "Namerané vlastnosti pripomínajú vzory spájané s poplachom alebo frustráciou; konkrétny zámer nepotvrdzujú.",
     );
     return { pattern: "poplach/frustrácia" as const, score: shrink(alertScore), evidence };
   }
-  if (contactScore >= 0.5 && contactScore > alertScore + 0.15) {
+  if (tonalShare >= 0.5 && meanGap > 1 && contactScore >= 0.5 && contactScore > alertScore + 0.15) {
     evidence.push(
-      "Pomalšia, tonálnejšia a menej pravidelná séria je zlučiteľnejšia s kontaktom, očakávaním alebo hrou.",
+      "Pomalšia, tonálnejšia séria pripomína vzory spájané s kontaktom alebo hrou; konkrétny zámer nepotvrdzuje.",
     );
     return { pattern: "kontakt/hra" as const, score: shrink(contactScore), evidence };
   }
@@ -173,8 +169,8 @@ export function shrink(score: number) {
 }
 
 /**
- * Calibrate displayed confidence from detector score, amount of independent
- * evidence, conflicts and whether context is known. Returns the Slovak label
+ * Calibrate displayed confidence from detector score, number of independent
+ * evidence channels, conflicts and whether context is known. Returns the Slovak label
  * used across the UI plus a capped numeric value for internal ranking only.
  */
 export function calibrateConfidence(input: {
@@ -184,7 +180,7 @@ export function calibrateConfidence(input: {
   contextKnown: boolean;
 }) {
   const detector = shrink(input.detectorScore ?? 0.5);
-  const evidenceBoost = Math.min(0.18, Math.max(0, input.evidenceCount - 1) * 0.04);
+  const evidenceBoost = Math.min(0.08, Math.max(0, Math.min(3, input.evidenceCount) - 1) * 0.04);
   const conflictPenalty = Math.min(0.25, (input.conflicts ?? 0) * 0.1);
   const contextBoost = input.contextKnown ? 0.08 : -0.08;
   const value =
