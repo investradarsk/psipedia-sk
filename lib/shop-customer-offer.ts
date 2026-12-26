@@ -17,10 +17,30 @@ export function customerDescription(description: string) {
   return copy;
 }
 
+export function variantEuro(p: ShopPreviewProduct, v: ShopPreviewProduct["variants"][number]) {
+  if (v.retailCents === undefined) return euroPrice(p);
+  return p.priceCurrency === "EUR" &&
+    v.retailCents &&
+    Number.isSafeInteger(v.retailCents) &&
+    v.retailCents > 0 &&
+    v.retailCents <= 1000000
+    ? v.retailCents
+    : null;
+}
+
 export function customerOffer(product: ShopPreviewProduct): ShopPreviewProduct {
+  const variants = product.variants.filter((v) => v.available !== false);
+  const quotes = variants.flatMap((v) => {
+    const price = variantEuro(product, v);
+    return price ? [price] : [];
+  });
   return {
     ...product,
-    priceCents: euroPrice(product),
+    priceCents: product.variants.some((v) => v.retailCents !== undefined)
+      ? quotes.length
+        ? Math.min(...quotes)
+        : null
+      : euroPrice(product),
     description: customerDescription(product.description),
   };
 }

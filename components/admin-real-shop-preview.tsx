@@ -1,5 +1,6 @@
 "use client";
-import { customerOffer, photoLabel } from "@/lib/shop-customer-offer";
+import { DemoTerms } from "./admin-shop-checkout-form";
+import { customerOffer, photoLabel, variantEuro } from "@/lib/shop-customer-offer";
 import { catalogBreeds } from "@/lib/shop-breeds";
 import { motifGroups, seriesCards, motifTitle } from "@/lib/shop-motif-series";
 import { MotifSelector, ShopBreedFilter } from "./shop-breed-filter";
@@ -280,6 +281,7 @@ export function AdminRealShopPreview({
   const series = useMemo(() => motifGroups(products), [products]);
   const matches = catalogMatcher(query, breed);
   const [owner, setOwner] = useState("");
+  const [proof, setProof] = useState<string | null>(null);
   const [dog, setDog] = useState("");
   const [cart, setCart] = useState<ShopCartLine[]>([]);
   const [cartOpen, setCartOpen] = useState(false);
@@ -346,9 +348,11 @@ export function AdminRealShopPreview({
     gallery[0];
   const photoMatches =
     selectedWithPhotos && isVariantPhoto(selectedWithPhotos, variant, activePhoto);
+  const selectedPrice = selected && selectedVariant ? variantEuro(selected, selectedVariant) : null;
   const canAdd = !!(
-    selected?.priceCents &&
-    !selected.photoPersonalization &&
+    selected &&
+    selectedPrice &&
+    (!selected.photoPersonalization || !!proof) &&
     selectedVariant &&
     selectedVariant.available !== false &&
     dog.trim() &&
@@ -390,7 +394,7 @@ export function AdminRealShopPreview({
     if (!href.includes("?plemeno=")) setBreed("");
     if (window.location.pathname + window.location.search !== href || window.location.hash)
       window.history.pushState(null, "", href);
-    if (completedCart && next.kind !== "cart" && next.kind !== "checkout") {
+    if (completedCart) {
       setCart([]);
       setCompletedCart(false);
     }
@@ -407,6 +411,11 @@ export function AdminRealShopPreview({
     setCartOpen(false);
     setAccountOpen(false);
     if (routeBase) navigate({ kind: "catalog" });
+  }
+  async function cancelDemo(id: string) {
+    const order = demoOrders.find((item) => item.id === id);
+    if (!order || order.state !== "new" || testRecords.busy) return false;
+    return !!(await testRecords.mutate({ type: "status", id, state: "cancelled" }));
   }
   async function recordDemo(order: DemoOrder) {
     if (demoOrders.length >= MAX_DEMO_ORDERS || completedCart) return false;
@@ -479,6 +488,7 @@ export function AdminRealShopPreview({
     setAccountOpen(false);
     setOwner("");
     setDog("");
+    setProof(null);
     setQuantity(1);
     const first = initialShopVariant(p);
     setVariant(first);
@@ -508,6 +518,7 @@ export function AdminRealShopPreview({
       setPhotoUrl(initialPhotoForVariant(p, first));
       setOwner("");
       setDog("");
+      setProof(null);
       setQuantity(1);
       setCartOpen(false);
       setAccountOpen(false);
@@ -580,6 +591,7 @@ export function AdminRealShopPreview({
       }
       setOwner("");
       setDog("");
+      setProof(null);
       setQuantity(1);
       if (!["home", "catalog", "category", "product", "favorites"].includes(routeKind)) {
         setQuery("");
@@ -621,8 +633,14 @@ export function AdminRealShopPreview({
   }
   function add() {
     if (!selected || !canAdd) return;
-    const line = createCartLine(selected, { variant, owner, dog, quantity }, crypto.randomUUID());
+    const line = createCartLine(
+      selected,
+      { variant, owner, dog, quantity },
+      crypto.randomUUID(),
+      selected.photoPersonalization ? (proof ?? undefined) : undefined,
+    );
     if (!line) return;
+    setProof(null);
     setCart((old) => [...old, { ...line, title: motifTitle(selected) }]);
     if (routeBase) navigate({ kind: "cart" });
     else clearProductLocation();
@@ -683,6 +701,7 @@ export function AdminRealShopPreview({
           customers={customers}
           customer={activeCustomer}
           orders={demoOrders}
+          onCancel={cancelDemo}
           onCreate={createCustomer}
           onSelect={setActiveCustomerId}
           persistent={persistTestRecords}
@@ -702,6 +721,7 @@ export function AdminRealShopPreview({
           shippingSettings={shippingSettings}
           onChange={setCart}
           onContinue={close}
+          onCancel={cancelDemo}
           onRecordDemo={recordDemo}
           persistent={persistTestRecords}
           storageError={testRecords.error}
@@ -1118,8 +1138,8 @@ export function AdminRealShopPreview({
                         {[selected.category, ...(selected.breedNames ?? [])].join(" · ")}
                       </small>
                       <strong>
-                        {selected.priceCents
-                          ? formatPreviewPrice(selected.priceCents, selected.priceCurrency)
+                        {selectedPrice
+                          ? formatPreviewPrice(selectedPrice, selected.priceCurrency)
                           : "Cenu pripravujeme"}
                       </strong>
                       {selected.description && <p>{selected.description}</p>}
@@ -1240,6 +1260,7 @@ export function AdminRealShopPreview({
                       </label>
                       {selected.photoPersonalization ? (
                         <ShopCustomerPhotoProof
+                          adminPreview={setProof}
                           key={proofKey(selected.supplier, selected.id)}
                           dog={dog}
                           owner={owner}
@@ -1275,7 +1296,7 @@ export function AdminRealShopPreview({
                         potvrdený.
                       </span>
                     </div>
-                    {!selected.priceCents && (
+                    {!selectedPrice && (
                       <p className={real.note}>
                         Zatiaľ chýba cena v eurách. Produkt si môžete prezrieť, ale do košíka ho
                         ešte nepridáte.
@@ -1283,16 +1304,13 @@ export function AdminRealShopPreview({
                     )}
                     <div className={styles.priceLine + " " + real.detailPriceLine}>
                       <strong>
-                        {selected.priceCents && quantity >= 1 && quantity <= SHOP_CART_MAX_QUANTITY
-                          ? formatPreviewPrice(
-                              selected.priceCents * quantity,
-                              selected.priceCurrency,
-                            )
+                        {selectedPrice && quantity >= 1 && quantity <= SHOP_CART_MAX_QUANTITY
+                          ? formatPreviewPrice(selectedPrice * quantity, selected.priceCurrency)
                           : "Cenu pripravujeme"}
                       </strong>
                       <button type="submit" className={styles.primary} disabled={!canAdd}>
-                        {selected.photoPersonalization
-                          ? "Objednávka s fotkou zatiaľ nedostupná"
+                        {selected.photoPersonalization && !proof
+                          ? "Vyberte kvalitnú fotografiu"
                           : "Do testovacieho košíka"}
                       </button>
                     </div>
@@ -1560,6 +1578,14 @@ export function AdminRealShopPreview({
                               <div className={styles.cardBottom}>
                                 {p.priceCents ? (
                                   <strong>
+                                    {p.variants.some(
+                                      (v) =>
+                                        v.available !== false &&
+                                        v.retailCents &&
+                                        v.retailCents !== p.priceCents,
+                                    )
+                                      ? "od "
+                                      : ""}
                                     {formatPreviewPrice(p.priceCents, p.priceCurrency)}
                                   </strong>
                                 ) : (
@@ -1661,6 +1687,7 @@ export function AdminRealShopPreview({
               </>
             )}
           </main>
+          {!cartOpen && <DemoTerms />}
           <footer className={styles.footer}>
             <div className={styles.wrap + " " + real.footerNav}>
               <div>

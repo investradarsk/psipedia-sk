@@ -210,7 +210,7 @@ export function AdminShopDemoOrders({
                 </button>
               )}
             </div>
-            <small>Platba: neprebehla · Dodávateľ: neodoslané</small>
+            <small>Platba: {order.payment ?? "–"} · neprebehla · Dodávateľ: neodoslané</small>
           </li>
         ))}
       </ul>

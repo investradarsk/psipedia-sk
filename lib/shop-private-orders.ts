@@ -1,3 +1,4 @@
+import type { DemoPayment } from "./shop-demo-options.ts";
 import type { ShopCartLine } from "./shop-private-cart";
 import type { ShopShippingCountry, ShopShippingQuote } from "./private-shop-shipping";
 import { evaluateDemoCoupon } from "./shop-private-coupons.ts";
@@ -26,6 +27,7 @@ export type DemoOrderLine = Pick<
   | "quantity"
 >;
 export type DemoOrder = {
+  payment?: DemoPayment;
   id: string;
   createdAt: string;
   state: DemoOrderState;

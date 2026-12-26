@@ -151,6 +151,11 @@ export function applyShopCatalog(
           });
     const image = gallery === undefined ? product.image : (gallery[0]?.url ?? null);
     const savedEdit = settings.edits.some((x) => x.key === productKey(product));
+    const fromSupplier =
+      product.priceCurrency === "EUR" && product.variants.some((v) => !!v.retailCents);
+    const prices = variants.flatMap((v) =>
+      v.available !== false && v.retailCents ? [v.retailCents] : [],
+    );
     return [
       {
         ...product,
@@ -164,9 +169,18 @@ export function applyShopCatalog(
         title: edit.title,
         description: edit.description,
         category,
-        priceCents: savedEdit ? edit.priceCents : product.priceCents,
+        priceCents: fromSupplier
+          ? prices.length
+            ? Math.min(...prices)
+            : null
+          : savedEdit
+            ? edit.priceCents
+            : product.priceCents,
         priceCurrency: savedEdit && edit.priceCents !== null ? "EUR" : product.priceCurrency,
-        variants,
+        variants:
+          !fromSupplier && savedEdit && edit.priceCents !== null
+            ? variants.map((v) => ({ ...v, retailCents: undefined }))
+            : variants,
         image,
         gallery,
         sizeGuide: edit.sizeGuide,

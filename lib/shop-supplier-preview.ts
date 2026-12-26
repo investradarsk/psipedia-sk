@@ -15,7 +15,12 @@ export type ShopPreviewProduct = {
   blueprintId?: number;
   image: string | null;
   gallery?: ShopPreviewImage[];
-  variants: { id?: string; label: string; available: boolean | null }[];
+  variants: {
+    retailCents?: number | null;
+    id?: string;
+    label: string;
+    available: boolean | null;
+  }[];
   live: boolean;
   sizeGuide?: string;
   photoPersonalization?: boolean;
@@ -147,15 +152,25 @@ export function buildSupplierShopPreview(
         supplier: "Printify",
         title: p.title,
         category: conf?.category ?? "Ostatné",
-        description: conf?.description || p.description || "",
-        priceCents: conf?.priceCents ?? supplierPrice,
+        description: p.description || conf?.description || "",
+        priceCents:
+          catalogue.currency === "EUR"
+            ? (supplierPrice ?? conf?.priceCents ?? null)
+            : (conf?.priceCents ?? supplierPrice),
         priceCurrency: conf?.priceCents != null ? "EUR" : catalogue.currency,
         ...(p.blueprintId ? { blueprintId: p.blueprintId } : {}),
         image: gallery[0]?.url ?? null,
         gallery,
         variants: p.variants
           .filter((v) => v.enabled)
-          .map((v) => ({ id: String(v.id), label: v.title, available: v.available })),
+          .map((v) => ({
+            id: String(v.id),
+            label: v.title,
+            available: v.available,
+            ...(catalogue.currency === "EUR" && supplierPrice !== null
+              ? { retailCents: v.priceCents }
+              : {}),
+          })),
         live: true,
       });
     }
@@ -203,19 +218,24 @@ export function buildSupplierShopPreview(
         : [],
     );
     for (const p of printful.store.products)
-      if (!p.externalId || !known.has(p.externalId))
+      if (!p.externalId || !known.has(p.externalId)) {
+        const prices = p.variants.flatMap((v) =>
+          v.available !== false && v.retailCents ? [v.retailCents] : [],
+        );
         products.push({
           id: p.id,
           supplier: "Printful",
           title: p.title,
           category: "Ostatné",
           description: "",
-          priceCents: null,
+          priceCents: prices.length ? Math.min(...prices) : null,
+          priceCurrency: prices.length ? "EUR" : null,
           image: p.image,
           gallery: p.gallery?.length ? p.gallery : coverGallery(p.image),
           variants: p.variants,
           live: true,
         });
+      }
   }
   return products;
 }

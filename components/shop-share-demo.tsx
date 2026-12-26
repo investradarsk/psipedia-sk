@@ -1,4 +1,15 @@
 "use client";
+import {
+  AdminShopCheckoutForm,
+  CheckoutDetailsSummary,
+  DemoSteps,
+  DemoPaymentPicker,
+  CancelDemo,
+  type CheckoutShippingSelection,
+} from "./admin-shop-checkout-form";
+import { sampleDelivery, type DemoPayment } from "@/lib/shop-demo-options";
+import { getShippingMethods, quoteShipping } from "@/lib/private-shop-shipping";
+import type { CheckoutDetails } from "@/lib/shop-private-checkout";
 import { motifTitle } from "@/lib/shop-motif-series";
 import { customerVariant } from "@/lib/shop-customer-labels";
 
@@ -22,17 +33,24 @@ export type SharedLine = {
   photo: string | null;
   quantity: number;
 };
-export type SharedOrder = {
+export type SharedReceipt = { shipping: string; payment: DemoPayment; deliveryCents: number };
+export type SharedOrder = SharedReceipt & {
+  cancelled?: boolean;
   id: string;
   lines: { title: string; variant: string; quantity: number }[];
   subtotal: number;
-  shipping: string;
   time: string;
 };
 export const demoCartLimit = 20;
 export const demoOrderLimit = 20;
+export function sharedPrice(p: SharedShopProduct, variant: string) {
+  return p.variantPrices ? (p.variantPrices[p.variants.indexOf(variant)] ?? null) : p.priceCents;
+}
 export const demoSubtotal = (lines: SharedLine[]) =>
-  lines.reduce((sum, line) => sum + (line.product.priceCents ?? 0) * line.quantity, 0);
+  lines.reduce(
+    (sum, line) => sum + (sharedPrice(line.product, line.variant) ?? 0) * line.quantity,
+    0,
+  );
 export const demoCount = (lines: SharedLine[]) =>
   lines.reduce((sum, line) => sum + line.quantity, 0);
 export function validDemoCart(lines: SharedLine[]) {
@@ -41,8 +59,7 @@ export function validDemoCart(lines: SharedLine[]) {
     lines.length <= demoCartLimit &&
     lines.every(
       (line) =>
-        line.product.priceCents !== null &&
-        line.product.priceCents > 0 &&
+        (sharedPrice(line.product, line.variant) ?? 0) > 0 &&
         line.product.variants.includes(line.variant) &&
         validCartQuantity(line.quantity) &&
         line.dog.trim().length > 0 &&
@@ -72,6 +89,7 @@ export function SharedCart({
     onChange(lines.map((line) => (line.id === id ? { ...line, ...value } : line)));
   return (
     <section className={share.demoPane} aria-label="Skúšobný košík">
+      <DemoSteps step={0} />
       <h1>Váš košík</h1>
       <p>Skúšobný nákup. Údaje zostávajú v pamäti tejto stránky.</p>
       {!lines.length ? (
@@ -148,7 +166,9 @@ export function SharedCart({
                   </label>
                 </div>
               )}
-              <strong>{formatPreviewPrice((line.product.priceCents ?? 0) * line.quantity)}</strong>
+              <strong>
+                {formatPreviewPrice((sharedPrice(line.product, line.variant) ?? 0) * line.quantity)}
+              </strong>
               <button
                 className={share.back}
                 onClick={() => onChange(lines.filter((l) => l.id !== line.id))}
@@ -190,69 +210,87 @@ export function SharedCheckout({
 }: {
   lines: SharedLine[];
   onBack: () => void;
-  onFinish: (shipping: string) => void;
+  onFinish: (receipt: SharedReceipt) => void;
 }) {
-  const [shipping, setShipping] = useState("Doručenie na adresu (ukážka)");
+  const [details, setDetails] = useState<CheckoutDetails | null>(null);
+  const [selection, setSelection] = useState<CheckoutShippingSelection | null>(null);
+  const [editing, setEditing] = useState(true);
+  const [payment, setPayment] = useState<DemoPayment>("Karta");
   const [confirmed, setConfirmed] = useState(false);
+  const country = details?.delivery.country ?? "";
+  const method = getShippingMethods(sampleDelivery, country).find(
+    (m) => m.id === selection?.methodId,
+  );
+  const quote = method
+    ? quoteShipping(sampleDelivery, country, method.id, demoSubtotal(lines))
+    : null;
+  const review = !!(!editing && details && method && quote);
   return (
     <section aria-label="Skúšobná pokladňa" className={share.demoPane}>
+      <DemoSteps step={review ? 2 : 1} />
       <h1>Pokladňa</h1>
-      <p className={share.demoNotice}>
-        DEMO · Nevkladajte skutočné osobné údaje. Žiadne peniaze sa nestrhnú, objednávka sa neodošle
-        a údaje zostanú iba v tomto okne.
-      </p>
-      <h2>Kontaktné a doručovacie údaje</h2>
-      <div className={share.address}>
-        <strong>Testovací zákazník</strong>
-        <span>demo@example.invalid</span>
-        <span>Ukážková 1, 000 00 Skúšobné mesto</span>
-        <small>Fiktívne údaje pre simuláciu; skutočnú registráciu nepotrebujete.</small>
-      </div>
-      <h2>Doprava</h2>
-      <label>
-        Spôsob dopravy
-        <select value={shipping} onChange={(e) => setShipping(e.target.value)}>
-          <option>Doručenie na adresu (ukážka)</option>
-          <option>Výdajné miesto (ukážka)</option>
-        </select>
-      </label>
-      <p>Cena dopravy sa v tomto náhľade nevypočítava.</p>
-      <h2>Platba</h2>
-      <p>Skúšobná platba bez platobnej brány a bez platobných údajov.</p>
-      <h2>Zhrnutie nákupu</h2>
-      <ul className={share.orderList}>
-        {lines.map((line) => (
-          <li key={line.id}>
-            {motifTitle(line.product)} · {customerVariant(line.variant)} × {line.quantity}
-          </li>
-        ))}
-      </ul>
-      <strong>Medzisúčet {formatPreviewPrice(demoSubtotal(lines))}</strong>
-      <label className={share.check}>
-        <input
-          type="checkbox"
-          checked={confirmed}
-          onChange={(e) => setConfirmed(e.target.checked)}
-        />{" "}
-        Rozumiem, že ide iba o simuláciu.
-      </label>
-      <div className={share.actions}>
-        <button className={share.back} onClick={onBack}>
-          Späť do košíka
-        </button>
-        <button
-          className={styles.primary}
-          disabled={!confirmed || !validDemoCart(lines)}
-          onClick={() => onFinish(shipping)}
-        >
-          Vytvoriť skúšobnú objednávku
-        </button>
-      </div>
+      {!review || !details || !method || !quote ? (
+        <AdminShopCheckoutForm
+          initial={details}
+          initialShipping={selection}
+          shippingSettings={sampleDelivery}
+          subtotalCents={demoSubtotal(lines)}
+          onBack={onBack}
+          onSubmit={(next, shipping) => {
+            setDetails(next);
+            setSelection(shipping);
+            setEditing(false);
+            setConfirmed(false);
+            window.scrollTo({ top: 0 });
+          }}
+        />
+      ) : (
+        <>
+          <CheckoutDetailsSummary details={details} onEdit={() => setEditing(true)} />
+          <DemoPaymentPicker value={payment} onChange={setPayment} shared />
+          <h2>Zhrnutie nákupu</h2>
+          <ul className={share.orderList}>
+            {lines.map((line) => (
+              <li key={line.id}>
+                {motifTitle(line.product)} · {customerVariant(line.variant)} × {line.quantity}
+              </li>
+            ))}
+          </ul>
+          <strong>Medzisúčet {formatPreviewPrice(demoSubtotal(lines))}</strong>
+          <p>
+            {method.title} · {formatPreviewPrice(quote.priceCents)}
+          </p>
+          <h2>Spolu {formatPreviewPrice(quote.totalCents)}</h2>
+          <label className={share.check}>
+            <input
+              type="checkbox"
+              checked={confirmed}
+              onChange={(e) => setConfirmed(e.target.checked)}
+            />{" "}
+            Rozumiem, že ide iba o simuláciu.
+          </label>
+          <div className={share.actions}>
+            <button className={share.back} onClick={onBack}>
+              Späť do košíka
+            </button>
+            <button
+              className={styles.primary}
+              disabled={!confirmed || !validDemoCart(lines)}
+              onClick={() =>
+                onFinish({ shipping: method.title, payment, deliveryCents: quote.priceCents })
+              }
+            >
+              Vytvoriť skúšobnú objednávku
+            </button>
+          </div>
+        </>
+      )}
     </section>
   );
 }
 
 export function SharedAccount({
+  onCancel,
   orders,
   signedIn,
   onSignIn,
@@ -260,6 +298,7 @@ export function SharedAccount({
   onBrowse,
 }: {
   orders: SharedOrder[];
+  onCancel: (id: string) => Promise<boolean>;
   signedIn: boolean;
   onSignIn: () => void;
   onSignOut: () => void;
@@ -291,7 +330,9 @@ export function SharedAccount({
       ) : (
         orders.map((order) => (
           <article className={share.cartLine} key={order.id}>
-            <strong>{order.id} · Simulácia dokončená</strong>
+            <strong>
+              {order.id} · {order.cancelled ? "Objednávka zrušená" : "Simulácia dokončená"}
+            </strong>
             <small>{order.time}</small>
             <ul className={share.orderList}>
               {order.lines.map((line, index) => (
@@ -300,8 +341,11 @@ export function SharedAccount({
                 </li>
               ))}
             </ul>
-            <span>{order.shipping}</span>
-            <strong>Medzisúčet {formatPreviewPrice(order.subtotal)}</strong>
+            <span>
+              {order.shipping} · {order.payment}
+            </span>
+            <strong>Spolu {formatPreviewPrice(order.subtotal + order.deliveryCents)}</strong>
+            {!order.cancelled && <CancelDemo onCancel={() => onCancel(order.id)} />}
             <small>Žiadna zásielka ani platba nebola vytvorená.</small>
           </article>
         ))

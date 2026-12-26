@@ -384,6 +384,20 @@ try {
       await page.getByLabel("Množstvo", { exact: true }).fill("2");
       await page.getByRole("button", { name: "Pokračovať na skúšobnú pokladňu" }).click();
       await page.getByRole("heading", { name: "Pokladňa", exact: true }).waitFor();
+      await page.getByRole("button", { name: "Vyplniť testovacie údaje" }).click();
+      await page.getByRole("radio", { name: /Expresný kuriér/ }).check();
+      await page.getByRole("checkbox", { name: /Potvrdzujem, že používam/ }).check();
+      await page.getByRole("button", { name: "Skontrolovať testovacie údaje" }).click();
+      await page.getByRole("radio", { name: /Dobierka/ }).check();
+      const pane = page.getByRole("region", { name: "Skúšobná pokladňa" });
+      assert.match(await pane.innerText(), /55,70/);
+      await pane.getByText("Obchodné podmienky skúšobného nákupu").click();
+      assert.match(await pane.innerText(), /Nevzniká kúpna zmluva/);
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+      await page.screenshot({
+        path: resolve(evidence, "checkout-payment-" + width + ".png"),
+        fullPage: true,
+      });
       await page.getByRole("checkbox", { name: "Rozumiem, že ide iba o simuláciu." }).check();
       await page.getByRole("button", { name: "Vytvoriť skúšobnú objednávku" }).click();
       await page.getByRole("heading", { name: "Skúšobná objednávka dokončená" }).waitFor();
@@ -391,6 +405,10 @@ try {
       await page.getByRole("heading", { name: "Môj účet", exact: true }).waitFor();
       await page.getByRole("button", { name: "Vyskúšať registráciu / prihlásenie" }).click();
       await page.getByText("DEMO-001 · Simulácia dokončená").waitFor();
+      assert.match(await page.locator("body").innerText(), /Dobierka/);
+      await page.getByRole("button", { name: "Zrušiť objednávku" }).click();
+      await page.getByRole("button", { name: "Potvrdiť storno" }).click();
+      await page.getByText("DEMO-001 · Objednávka zrušená").waitFor();
       await page.screenshot({
         path: resolve(evidence, "shared-demo-history-" + width + ".png"),
         fullPage: true,
@@ -762,7 +780,11 @@ try {
           await dialog.getByRole("heading", { name: "Kontrola testovacej objednávky" }).waitFor();
           assert.match(await dialog.innerText(), /54,70/);
         }
-        await dialog.getByRole("button", { name: "Simulovať dokončenie · bez platby" }).click();
+        await dialog.getByRole("radio", { name: /Bankový prevod/ }).check();
+        await dialog.getByRole("button", { name: "Objednať · bez platby" }).click();
+        await dialog.getByText(/Spôsob platby · Bankový prevod/).waitFor();
+        await dialog.getByRole("button", { name: "Zrušiť objednávku" }).click();
+        await dialog.getByRole("button", { name: "Ponechať objednávku" }).click();
         assert.match(await dialog.innerText(), /Simulácia dokončená/);
         assert.doesNotMatch(
           await dialog.innerText(),
@@ -883,7 +905,7 @@ try {
         .getByRole("checkbox", { name: "Potvrdzujem, že používam iba fiktívne údaje." })
         .check();
       await dialog.getByRole("button", { name: "Skontrolovať testovacie údaje" }).click();
-      await dialog.getByRole("button", { name: "Simulovať dokončenie · bez platby" }).click();
+      await dialog.getByRole("button", { name: "Objednať · bez platby" }).click();
       await dialog.getByRole("button", { name: "Ukončiť ukážku" }).click();
       await page.getByRole("button", { name: "Konto" }).click();
       await dialog.getByRole("heading", { name: "História objednávok (1)" }).waitFor();
@@ -922,6 +944,10 @@ try {
         await dialog.getByRole("button", { name: /Testovací zákazník 1/ }).click();
         await dialog.getByRole("heading", { name: "História objednávok (1)" }).waitFor();
         await dialog.screenshot({ path: resolve(evidence, "persistent-customer-history-390.png") });
+        await dialog.getByRole("button", { name: "Zrušiť objednávku" }).click();
+        await dialog.getByRole("button", { name: "Potvrdiť storno" }).click();
+        await dialog.getByText("Zrušená (test)", { exact: true }).waitFor();
+        assert.equal(records.orders[0].state, "cancelled");
         await dialog.getByRole("button", { name: "Pokračovať v nakupovaní" }).click();
         await page.getByRole("button", { name: /Správa e-shopu/ }).click();
         await page.getByRole("button", { name: "Vymazať všetky testovacie údaje" }).click();
@@ -1135,9 +1161,7 @@ try {
         before,
       );
       assert.equal(
-        await page
-          .getByRole("button", { name: "Objednávka s fotkou zatiaľ nedostupná" })
-          .isDisabled(),
+        await page.getByRole("button", { name: "Vyberte kvalitnú fotografiu" }).isDisabled(),
         true,
       );
       const exportButton = section.getByRole("button", { name: "Stiahnuť pracovný PNG" });
@@ -1188,11 +1212,20 @@ try {
         buffer: Buffer.from(image, "base64"),
       });
       await canvas.waitFor();
+      await page.getByRole("button", { name: "Do testovacieho košíka" }).click();
+      await page.getByRole("dialog", { name: "Testovací košík" }).waitFor();
+      assert.match(
+        await page.getByRole("dialog").locator("img").first().getAttribute("src"),
+        /^data:image/,
+      );
+      await page.goto(
+        "http://127.0.0.1:5197/tests/fixtures/private-shop-ui/index.html?photo#produkt=Printify%3Atest-mug",
+      );
       await page.reload();
       await section.waitFor();
       assert.equal(await canvas.count(), 0);
       assert.equal(mutations.length, 0);
-      console.log("PASS customer photo preview, crop, privacy and disabled checkout", width);
+      console.log("PASS customer photo preview, crop, privacy and local photo cart", width);
     } finally {
       await page.close();
     }

@@ -1,4 +1,5 @@
 "use client";
+import { paymentMethods, type DemoPayment } from "@/lib/shop-demo-options";
 
 import { useEffect, useState } from "react";
 import { formatPreviewPrice } from "@/lib/shop-preview-catalog";
@@ -395,5 +396,155 @@ export function CheckoutDetailsSummary({
         Údaje sú iba na kontrolu v tejto ukážke. Po simulácii ich nezachovávame.
       </p>
     </section>
+  );
+}
+
+export function DemoSteps({ step }: { step: number }) {
+  return (
+    <ol className={styles.steps} aria-label="Priebeh nákupu">
+      {["Košík", "Doručenie", "Platba", "Hotovo"].map((item, i) => (
+        <li key={item} aria-current={i === step ? "step" : undefined} data-done={i < step}>
+          <span>{i < step ? "✓" : i + 1}</span>
+          {item}
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+export function DemoTerms({ shared = false }: { shared?: boolean }) {
+  return (
+    <section className={styles.terms} aria-label="Informácie o nákupe">
+      <details>
+        <summary>Obchodné podmienky skúšobného nákupu</summary>
+        <p>
+          Psipedia umožňuje vyskúšať výber výrobku, úpravu motívu a objednávku. Ide o simuláciu.
+          Nevzniká kúpna zmluva, povinnosť zaplatiť ani nárok na dodanie.
+        </p>
+        <p>
+          Pred potvrdením skontrolujte variant, pravopis mena, množstvo, adresu a celkovú sumu.
+          Údaje zmeníte návratom k doručeniu alebo do košíka. Obrázky dodávateľa môžu obsahovať
+          ukážkové meno. Náhľad neslúži ako výrobný súbor.
+        </p>
+        <p>
+          Pred otvorením predaja doplníme identitu a kontakt predajcu, záväzné ceny, dodacie lehoty
+          a schválené podmienky skutočného nákupu.
+        </p>
+      </details>
+      <details>
+        <summary>Doprava a platba</summary>
+        <p>
+          Pri doručení na Slovensko alebo do Česka sa ponuka mení podľa krajiny. Metódy označené
+          „demo“ používajú ilustračné sadzby. Pri voľbe kuriéra používame dodaciu adresu. Fakturačná
+          adresa môže byť odlišná.
+        </p>
+        <p>
+          Sumy sú v eurách. Zľava sa odpočíta pred výpočtom dopravy. Pri simulácii karty, prevodu
+          ani dobierky nič neplaťte. Nikdy nezadávajte údaje karty. Kuriéra neobjednávame.
+        </p>
+      </details>
+      <details>
+        <summary>Storno, vrátenie a reklamácie</summary>
+        <p>
+          Pred potvrdením môžete zmeniť košík alebo ho vyprázdniť. Novú skúšobnú objednávku zrušíte
+          cez „Zrušiť objednávku“ v potvrdení alebo v dostupnej histórii. Záznam dostane stav
+          zrušená.
+        </p>
+        <p>
+          V deme nevzniká zásielka ani platba na vrátenie. Postup reklamácie, odstúpenia a podmienky
+          pre výrobky na mieru bude potrebné potvrdiť pred spustením predaja.
+        </p>
+      </details>
+      <details>
+        <summary>Ochrana údajov</summary>
+        <p>
+          Použite iba vymyslené mená, adresy a kontakty. Dodaciu a fakturačnú adresu z pokladne ani
+          vlastnú fotografiu neodosielame dodávateľom.{" "}
+          {shared
+            ? "Košík a história zostávajú v pamäti tejto stránky a po obnovení zmiznú."
+            : "Skúšobný záznam môže v súkromnej správe obsahovať mená z potlače, položky, krajinu, spôsob dopravy a platby. Kontakty a adresy z pokladne sa doň neukladajú."}
+        </p>
+      </details>
+    </section>
+  );
+}
+
+export function DemoPaymentPicker({
+  value,
+  onChange,
+  shared = false,
+}: {
+  value: DemoPayment;
+  onChange: (value: DemoPayment) => void;
+  shared?: boolean;
+}) {
+  return (
+    <div className={styles.paymentPane}>
+      <fieldset className={styles.payment}>
+        <legend>Spôsob platby</legend>
+        {paymentMethods.map((method, i) => (
+          <label key={method}>
+            <input
+              type="radio"
+              name="payment-choice"
+              checked={method === value}
+              onChange={() => onChange(method)}
+            />
+            <span>
+              <strong>{method}</strong>
+              <small>
+                {
+                  [
+                    "Simulácia bez čísla karty",
+                    "Bez odoslania peňazí",
+                    "Simulácia platby pri prevzatí",
+                  ][i]
+                }
+              </small>
+            </span>
+          </label>
+        ))}
+      </fieldset>
+      <DemoTerms shared={shared} />
+    </div>
+  );
+}
+
+export function CancelDemo({ onCancel }: { onCancel: () => Promise<boolean> }) {
+  const [state, setState] = useState<"idle" | "confirm" | "busy" | "failed" | "done">("idle");
+  if (state === "done") return <p role="status">Objednávka bola zrušená.</p>;
+  return (
+    <div className={styles.cancel}>
+      {state === "idle" ? (
+        <button type="button" onClick={() => setState("confirm")}>
+          Zrušiť objednávku
+        </button>
+      ) : (
+        <>
+          <p>
+            {state === "failed"
+              ? "Storno sa nepodarilo. Skontrolujte stav objednávky."
+              : "Naozaj chcete zrušiť túto skúšobnú objednávku?"}
+          </p>
+          <button type="button" disabled={state === "busy"} onClick={() => setState("idle")}>
+            Ponechať objednávku
+          </button>
+          <button
+            type="button"
+            disabled={state === "busy"}
+            onClick={async () => {
+              setState("busy");
+              try {
+                setState((await onCancel()) ? "done" : "failed");
+              } catch {
+                setState("failed");
+              }
+            }}
+          >
+            Potvrdiť storno
+          </button>
+        </>
+      )}
+    </div>
   );
 }

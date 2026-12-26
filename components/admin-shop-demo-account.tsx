@@ -1,4 +1,5 @@
 "use client";
+import { CancelDemo } from "./admin-shop-checkout-form";
 import { customerVariant } from "@/lib/shop-customer-labels";
 import { useForm } from "react-hook-form";
 import { useState } from "react";
@@ -15,6 +16,7 @@ import type { CheckoutCountry } from "@/lib/shop-private-checkout";
 import styles from "./admin-shop-demo-account.module.css";
 
 type Props = {
+  onCancel: (id: string) => Promise<boolean>;
   customers: readonly DemoCustomer[];
   customer: DemoCustomer | null;
   orders: readonly DemoOrder[];
@@ -31,6 +33,7 @@ const date = new Intl.DateTimeFormat("sk-SK", {
   timeZone: "Europe/Bratislava",
 });
 export function AdminShopDemoAccount({
+  onCancel,
   customers,
   customer,
   orders,
@@ -270,6 +273,10 @@ export function AdminShopDemoAccount({
                           : formatPreviewPrice(order.totalCents)}
                       </strong>
                     </p>
+                    <p>
+                      {order.shippingName} {order.payment && " · " + order.payment}
+                    </p>
+                    {order.state === "new" && <CancelDemo onCancel={() => onCancel(order.id)} />}
                     <small>Platba neprebehla. Nič nebolo odoslané.</small>
                   </li>
                 ))}

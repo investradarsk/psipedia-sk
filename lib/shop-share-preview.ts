@@ -1,4 +1,4 @@
-import { euroPrice, customerDescription } from "./shop-customer-offer.ts";
+import { customerOffer, variantEuro, customerDescription } from "./shop-customer-offer.ts";
 import { motifGroups } from "./shop-motif-series.ts";
 import type { ShopPreviewProduct } from "./shop-supplier-preview.ts";
 import { printfulPreviewPhoto } from "./printful-catalog.ts";
@@ -13,6 +13,7 @@ export type SharedShopProduct = {
   breedNames?: string[];
   images: string[];
   variants: string[];
+  variantPrices?: (number | null)[];
   variantImageIndexes: number[][];
   sizeGuide: string;
   photoPersonalization: boolean;
@@ -23,7 +24,7 @@ export function sharedShopProducts(products: ShopPreviewProduct[]): SharedShopPr
   return products.flatMap((p, index) => {
     const group = groups.get(p);
     if (group && !codes.has(group)) codes.set(group, String(codes.size + 1));
-    const price = euroPrice(p);
+    const price = customerOffer(p).priceCents;
     const title = p.title.trim();
     if (!title || /^(copy of|kópia)/i.test(title)) return [];
     function photo(value: unknown) {
@@ -124,6 +125,16 @@ export function sharedShopProducts(products: ShopPreviewProduct[]): SharedShopPr
             : null,
         images,
         variants,
+        ...(p.variants.some((v) => v.retailCents !== undefined)
+          ? {
+              variantPrices: variants.map((label) => {
+                const entries = p.variants.filter(
+                  (v) => v.available === true && v.label.slice(0, 100) === label,
+                );
+                return entries.length === 1 ? variantEuro(p, entries[0]) : null;
+              }),
+            }
+          : {}),
         variantImageIndexes,
         sizeGuide: (p.sizeGuide ?? "")
           .replace(/<[^>]*>/g, " ")

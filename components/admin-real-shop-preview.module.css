@@ -1795,3 +1795,37 @@
   min-height: 44px;
   margin: 10px 0;
 }
+.productPageGrid {
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  overflow: clip;
+  align-items: start;
+}
+.productPageGrid .detailIntro {
+  padding-top: 6px;
+  gap: 14px;
+}
+.productPageGrid .detailIntro p {
+  line-height: 1.65;
+}
+.routePanel .detailHeader h1 {
+  font: 600 clamp(23px, 3vw, 32px) / 1.15 var(--ps-font-heading, Georgia, serif);
+  color: var(--forest);
+  margin: 0;
+}
+@media (min-width: 881px) {
+  .productPageGrid > form {
+    padding: 24px 24px 24px 0;
+  }
+  .productPageGrid .detailGallery {
+    position: sticky;
+    top: 14px;
+    padding: 12px;
+  }
+}
+@media (max-width: 880px) {
+  .productPageGrid > form,
+  .productPageGrid .detailGallery {
+    padding: 12px;
+  }
+}
