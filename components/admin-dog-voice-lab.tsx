@@ -23,6 +23,8 @@ import {
 } from "@/lib/dog-voice-lab";
 import styles from "./admin-dog-voice-lab.module.css";
 import { exportDogVideo } from "@/lib/dog-voice-export-client";
+import { buildFeedbackRecord, emptyFeedback, type FeedbackProfile } from "@/lib/dog-voice-feedback";
+import { DeleteContribution, DogProfileFields, FeedbackPanel } from "./dog-voice-feedback-panel";
 
 const contexts: [Context, string][] = [
   ["unknown", "Podľa opisu / neznámy"],
@@ -33,7 +35,13 @@ const contexts: [Context, string][] = [
   ["alone", "Odlúčenie / sám doma"],
 ];
 
-export function AdminDogVoiceLab() {
+export function AdminDogVoiceLab({
+  publicBeta = false,
+  breeds = [],
+}: {
+  publicBeta?: boolean;
+  breeds?: { id: number; name: string }[];
+} = {}) {
   const video = useRef<HTMLVideoElement>(null);
   const mouthPreview = useRef<HTMLCanvasElement>(null);
   const job = useRef<AbortController | null>(null);
@@ -45,7 +53,15 @@ export function AdminDogVoiceLab() {
   const [time, setTime] = useState(0);
   const [selectedContext, setContext] = useState<Context>("unknown");
   const [situation, setSituation] = useState("");
-  const suggestedContext = contextFromNote(situation);
+  const [profile, setProfile] = useState<FeedbackProfile>({ ...emptyFeedback });
+  const [feedbackKey, setFeedbackKey] = useState(0);
+  function changeProfile<K extends keyof FeedbackProfile>(key: K, value: FeedbackProfile[K]) {
+    setProfile((previous) => ({ ...previous, [key]: value }));
+  }
+  const descriptions = [profile.before, situation, profile.after]
+    .map(contextFromNote)
+    .filter((value) => value !== "unknown");
+  const suggestedContext = new Set(descriptions).size === 1 ? descriptions[0] : "unknown";
   const context = selectedContext === "unknown" ? suggestedContext : selectedContext;
   const [seed, setSeed] = useState<{ box: Box; at: number } | null>(null);
   const [frames, setFrames] = useState<VideoFrame[]>([]);
@@ -75,21 +91,32 @@ export function AdminDogVoiceLab() {
   const amplitude = sounds?.wave ?? [];
   const maxAmplitude = Math.max(0.015, ...amplitude);
   useEffect(() => {
-    const canvas = mouthPreview.current,
-      el = video.current;
+    const canvas = mouthPreview.current;
+    const el = video.current;
     const ctx = canvas?.getContext("2d");
     if (!canvas || !ctx) return;
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
-    if (!el || !muzzle || el.readyState < 2) return;
-    const sx = muzzle.x * el.videoWidth,
-      sy = muzzle.y * el.videoHeight;
-    const sw = muzzle.w * el.videoWidth,
-      sh = muzzle.h * el.videoHeight;
-    const scale = Math.min(canvas.width / sw, canvas.height / sh),
-      w = sw * scale,
-      h = sh * scale;
-    ctx.drawImage(el, sx, sy, sw, sh, (canvas.width - w) / 2, (canvas.height - h) / 2, w, h);
-  }, [muzzle, time]);
+    function draw() {
+      if (!canvas || !ctx) return;
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      if (!el || !muzzle || el.readyState < 2 || el.seeking) return;
+      const sx = muzzle.x * el.videoWidth,
+        sy = muzzle.y * el.videoHeight;
+      const sw = muzzle.w * el.videoWidth,
+        sh = muzzle.h * el.videoHeight;
+      if (!sw || !sh) return;
+      const scale = Math.min(canvas.width / sw, canvas.height / sh);
+      const w = sw * scale,
+        h = sh * scale;
+      ctx.drawImage(el, sx, sy, sw, sh, (canvas.width - w) / 2, (canvas.height - h) / 2, w, h);
+    }
+    draw();
+    el?.addEventListener("seeked", draw);
+    el?.addEventListener("loadeddata", draw);
+    return () => {
+      el?.removeEventListener("seeked", draw);
+      el?.removeEventListener("loadeddata", draw);
+    };
+  }, [muzzle, time, url]);
 
   function chooseFile(next?: File) {
     job.current?.abort();
@@ -102,6 +129,8 @@ export function AdminDogVoiceLab() {
     setTime(0);
     setSeed(null);
     setSituation("");
+    setProfile({ ...emptyFeedback });
+    setFeedbackKey((key) => key + 1);
     setContext("unknown");
     setFrames([]);
     setSounds(null);
@@ -134,6 +163,7 @@ export function AdminDogVoiceLab() {
     setFrames([]);
     setSounds(null);
     setDone(false);
+    setFeedbackKey((key) => key + 1);
     setProgress("Pripravujem analýzu zvuku…");
     try {
       try {
@@ -227,7 +257,7 @@ export function AdminDogVoiceLab() {
             preklad psa.
           </p>
         </div>
-        <span className={styles.badge}>Neverejný experiment</span>
+        <span className={styles.badge}>{publicBeta ? "Beta verzia" : "Správa experimentu"}</span>
       </div>
       <div className={styles.controls}>
         <label className={styles.upload}>
@@ -241,7 +271,7 @@ export function AdminDogVoiceLab() {
           <small>MP4, MOV alebo WebM · max. 30 sekúnd / 40 MB. Záznam zostáva v prehliadači.</small>
         </label>
         <label>
-          2. Kontext situácie
+          2. Kontext situácie (nepovinné)
           <select value={selectedContext} onChange={(e) => setContext(e.target.value as Context)}>
             {contexts.map(([value, label]) => (
               <option key={value} value={value}>
@@ -271,6 +301,12 @@ export function AdminDogVoiceLab() {
                 (selectedContext === "unknown" ? " (odhad z opisu)." : " (váš výber).")}
           </small>
         </label>
+        <DogProfileFields
+          profile={profile}
+          change={changeProfile}
+          disabled={!!progress}
+          breeds={breeds}
+        />
         <div className={styles.actions}>
           <button
             type="button"
@@ -605,6 +641,25 @@ export function AdminDogVoiceLab() {
           </p>
         )}
       </div>
+      {done && (
+        <FeedbackPanel
+          key={feedbackKey}
+          profile={profile}
+          change={changeProfile}
+          disabled={!!progress}
+          record={buildFeedbackRecord({
+            profile,
+            situation,
+            context,
+            events,
+            duration,
+            frames: frames.length,
+            dogFrames: observedDogFrames,
+            muzzleFrames: observedMuzzleFrames,
+          })}
+        />
+      )}
+      <DeleteContribution />
       <details className={styles.sources}>
         <summary>Metodika, zdroje a hranice experimentu</summary>
         <p>

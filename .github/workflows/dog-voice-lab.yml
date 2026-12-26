@@ -3,6 +3,11 @@ on:
   pull_request:
     paths:
       - 'app/admin/nastroje/**'
+      - 'app/autorizacia/psi-hlas/**'
+      - 'app/api/public/dog-voice-feedback/**'
+      - 'app/api/admin/dog-voice-feedback/**'
+      - 'components/dog-voice-feedback-panel.tsx'
+      - 'drizzle/0196_dog_voice_feedback.sql'
       - 'components/admin-dog-voice-lab*'
       - 'lib/dog-voice-*'
       - 'public/models/dog-lab/**'
