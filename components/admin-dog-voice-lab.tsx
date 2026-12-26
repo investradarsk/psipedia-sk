@@ -125,11 +125,13 @@ export function AdminDogVoiceLab({
   function changeProfile<K extends keyof FeedbackProfile>(key: K, value: FeedbackProfile[K]) {
     setProfile((previous) => ({ ...previous, [key]: value }));
   }
-  const descriptions = [profile.before, situation, profile.after]
-    .map(contextFromNote)
-    .filter((value) => value !== "unknown");
-  const suggestedContext = new Set(descriptions).size === 1 ? descriptions[0] : "unknown";
-  const context = selectedContext === "unknown" ? suggestedContext : selectedContext;
+  const context = useMemo(() => {
+    if (selectedContext !== "unknown") return selectedContext;
+    const descriptions = [profile.before, situation, profile.after]
+      .map(contextFromNote)
+      .filter((value) => value !== "unknown");
+    return new Set(descriptions).size === 1 ? descriptions[0] : "unknown";
+  }, [selectedContext, profile.before, situation, profile.after]);
   const contextComplete = contextIsComplete(context, situation, profile.before);
   const breedName =
     profile.breed || breeds.find((breed) => String(breed.id) === profile.breedId)?.name || "";
@@ -182,11 +184,6 @@ export function AdminDogVoiceLab({
     !isAudio && observedDogFrames > 0,
   );
 
-  if (events.length && measurements.every((m) => m.mix.length)) {
-    communication.evidence.unshift(
-      "Pri každom prejave sa zachytil aj iný možný zvuk. Pôvodcu nemožno určiť.",
-    );
-  }
   const activeIndex = events.findIndex(
     (e, i) => e.start <= time && time < captionEnd(events, i, duration),
   );
@@ -1064,6 +1061,11 @@ export function AdminDogVoiceLab({
                   <h4>{communication.title}</h4>
                   <p>{communication.detail}</p>
                   <ul>
+                    {events.length > 0 && measurements.every((m) => m.mix.length) && (
+                      <li>
+                        Pri každom prejave sa zachytil aj iný možný zvuk. Pôvodcu nemožno určiť.
+                      </li>
+                    )}
                     {communication.evidence.map((item) => (
                       <li key={item}>{item}</li>
                     ))}
