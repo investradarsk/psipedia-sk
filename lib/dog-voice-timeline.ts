@@ -90,13 +90,14 @@ export function describeMoment(frames: readonly BodyFrame[], start: number, end:
     const dx = (head.nose.x - head.neck.x) / head.box.w;
     return Math.abs(dx) > 0.18 ? Math.sign(dx) : 0;
   });
-  if (facing.length >= 2 && facing[0] && facing.every((d) => d === facing[0]))
-    parts.push(facing[0] > 0 ? "hlava doprava v obraze" : "hlava doľava v obraze");
-  else if (facing.filter(Boolean).length === 1) {
-    const direction = facing.find(Boolean);
+  const measured = facing.filter(Boolean);
+  if (measured.length >= 2 && measured.every((d) => d === measured[0]))
+    parts.push(measured[0] > 0 ? "hlava doprava v obraze" : "hlava doľava v obraze");
+  else if (measured.length === 1) {
+    const direction = measured[0];
     parts.push(direction === 1 ? "hlava doprava (1 snímka)" : "hlava doľava (1 snímka)");
   } else if (
-    !facing.some(Boolean) &&
+    measured.length === 0 &&
     visible.some((f) => f.dogs[0].anatomy?.points.some((p) => p.id === 2))
   ) {
     parts.push("viditeľný nos");

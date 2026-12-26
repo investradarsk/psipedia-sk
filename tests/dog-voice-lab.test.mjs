@@ -1107,3 +1107,10 @@ test("local bark runs yield different captions, and a break prevents carry-over"
   assert.notEqual(read(events[0]), read(events[1]));
   assert.match(read(events[3]), /Štekot/);
 });
+test("missing head landmarks are not a vote for or against a direction", () => {
+  const samples = [singlePose(0), singlePose(0.25), singlePose(0.5)];
+  samples[1].dogs[0].anatomy.points = [];
+  assert.match(describeMoment(samples, 0, 0.5).detail, /doprava/);
+  samples[2].dogs[0].anatomy.points[1].x = 0.15;
+  assert.doesNotMatch(describeMoment(samples, 0, 0.5).detail, /doprava|doľava/);
+});
