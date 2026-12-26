@@ -1641,8 +1641,19 @@ try {
       await page.getByRole("combobox", { name: /Veľkosť/i }).selectOption("M");
       await page.getByRole("combobox", { name: /Zoradiť/i }).selectOption("nazov");
       assert.equal(await cards.count(), 24);
-      await more.click();
+      const controls = page.getByRole("search", { name: "Filtrovanie produktov" });
+      assert.equal(
+        await controls
+          .locator('[aria-controls="zoznam-produktov"][aria-describedby="pocet-vysledkov"]')
+          .count(),
+        6,
+      );
+      await more.press("Enter");
       assert.equal(await cards.count(), 48);
+      await page.waitForFunction(
+        () =>
+          document.activeElement === document.querySelector("#zoznam-produktov li:nth-child(25) a"),
+      );
       const saved = page.url();
       assert.equal(new URL(saved).searchParams.get("strany"), "2");
       await page.getByRole("link", { name: /Testovacie tričko/ }).click();
@@ -1675,8 +1686,14 @@ try {
         path: resolve(evidence, "catalog-breeds-" + width + ".png"),
         fullPage: true,
       });
+      await page.getByRole("button", { name: /Odstrániť filter veľkosti M/ }).press("Enter");
+      assert.ok(!new URL(page.url()).searchParams.has("velkost"));
+      assert.equal(await breed.inputValue(), "Labradorský retriever");
       await search.fill("neexistujucemeno");
-      await page.getByText(/Pre zadané kritériá/).waitFor();
+      await page
+        .locator("#zoznam-produktov")
+        .getByText(/Pre zadané kritériá/)
+        .waitFor();
       await page.getByRole("button", { name: "Zrušiť filter", exact: true }).click();
       assert.equal(await cards.count(), 23);
       assert.equal(new URL(page.url()).search, "?many=1");

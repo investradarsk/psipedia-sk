@@ -2,7 +2,7 @@
 
 import { catalogBreeds } from "@/lib/shop-breeds";
 import Link from "next/link";
-import { useMemo, useSyncExternalStore } from "react";
+import { useMemo, useRef, useSyncExternalStore } from "react";
 import { formatPreviewPrice } from "@/lib/shop-preview-catalog";
 import type { PublicShopProduct } from "@/lib/shop-public-catalog";
 import {
@@ -111,6 +111,7 @@ const serverSearch = () => "";
  * entirely in the browser over the customer-safe product projection.
  */
 export function PublicShopCatalog({ products }: { products: PublicShopProduct[] }) {
+  const grid = useRef<HTMLUListElement>(null);
   const search = useSyncExternalStore(subscribeCatalog, browserSearch, serverSearch);
   const view = useMemo(() => readCatalogView(search, products), [search, products]);
   const { query, category, breed, size, priceRange, sort, shownCount } = view;
@@ -170,12 +171,15 @@ export function PublicShopCatalog({ products }: { products: PublicShopProduct[] 
 
   return (
     <div>
-      <div className={styles.controls}>
+      <div className={styles.controls} role="search" aria-label="Filtrovanie produktov">
         <label className={styles.field}>
           Hľadať produkt
           <span className={styles.searchWrap}>
             <input
               type="search"
+              aria-label="Hľadať produkt"
+              aria-controls="zoznam-produktov"
+              aria-describedby="pocet-vysledkov"
               value={query}
               onChange={(event) => change({ query: event.target.value })}
               maxLength={100}
@@ -197,7 +201,12 @@ export function PublicShopCatalog({ products }: { products: PublicShopProduct[] 
         </label>
         <label className={styles.field}>
           Kategória
-          <select value={category} onChange={(event) => change({ category: event.target.value })}>
+          <select
+            aria-controls="zoznam-produktov"
+            aria-describedby="pocet-vysledkov"
+            value={category}
+            onChange={(event) => change({ category: event.target.value })}
+          >
             <option value="">Všetky kategórie</option>
             {categories.map((item) => (
               <option key={item} value={item}>
@@ -209,7 +218,12 @@ export function PublicShopCatalog({ products }: { products: PublicShopProduct[] 
         {breeds.length > 0 && (
           <label className={styles.field + " " + styles.breed}>
             Plemeno
-            <select value={breed} onChange={(event) => change({ breed: event.target.value })}>
+            <select
+              aria-controls="zoznam-produktov"
+              aria-describedby="pocet-vysledkov"
+              value={breed}
+              onChange={(event) => change({ breed: event.target.value })}
+            >
               <option value="">Všetky plemená</option>
               {breeds.map((name) => (
                 <option key={name} value={name}>
@@ -223,6 +237,8 @@ export function PublicShopCatalog({ products }: { products: PublicShopProduct[] 
           <label className={styles.field}>
             Cena
             <select
+              aria-controls="zoznam-produktov"
+              aria-describedby="pocet-vysledkov"
               value={priceRange}
               onChange={(event) => {
                 if (event.target.value === "" || isPublicShopPriceRange(event.target.value)) {
@@ -242,7 +258,12 @@ export function PublicShopCatalog({ products }: { products: PublicShopProduct[] 
         {sizes.length > 1 ? (
           <label className={styles.field}>
             Veľkosť
-            <select value={size} onChange={(event) => change({ size: event.target.value })}>
+            <select
+              aria-controls="zoznam-produktov"
+              aria-describedby="pocet-vysledkov"
+              value={size}
+              onChange={(event) => change({ size: event.target.value })}
+            >
               <option value="">Všetky veľkosti</option>
               {sizes.map((entry) => (
                 <option key={entry.size} value={entry.size}>
@@ -255,6 +276,8 @@ export function PublicShopCatalog({ products }: { products: PublicShopProduct[] 
         <label className={styles.field}>
           Zoradiť
           <select
+            aria-controls="zoznam-produktov"
+            aria-describedby="pocet-vysledkov"
             value={sort}
             onChange={(event) => {
               if (isPublicShopSort(event.target.value)) change({ sort: event.target.value });
@@ -268,8 +291,8 @@ export function PublicShopCatalog({ products }: { products: PublicShopProduct[] 
           </select>
         </label>
       </div>
-      <p role="status" aria-live="polite" className={styles.resultRow}>
-        <span>
+      <p className={styles.resultRow}>
+        <span id="pocet-vysledkov" role="status" aria-live="polite">
           {page.hasMore
             ? `Zobrazených ${page.shown} z ${publicShopResultLabel(page.total)}`
             : publicShopResultLabel(visible.length)}
@@ -290,14 +313,22 @@ export function PublicShopCatalog({ products }: { products: PublicShopProduct[] 
         <ul className={styles.activeFilters} aria-label="Aktívne filtre">
           {query.trim() !== "" ? (
             <li>
-              <button type="button" onClick={() => change({ query: "" })}>
+              <button
+                type="button"
+                aria-label={`Odstrániť filter hľadania ${query.trim()}`}
+                onClick={() => change({ query: "" })}
+              >
                 „{query.trim()}“ ×
               </button>
             </li>
           ) : null}
           {category !== "" ? (
             <li>
-              <button type="button" onClick={() => change({ category: "" })}>
+              <button
+                type="button"
+                aria-label={`Odstrániť filter kategórie ${category}`}
+                onClick={() => change({ category: "" })}
+              >
                 {category} ×
               </button>
             </li>
@@ -315,21 +346,33 @@ export function PublicShopCatalog({ products }: { products: PublicShopProduct[] 
           )}
           {priceRange !== "" ? (
             <li>
-              <button type="button" onClick={() => change({ priceRange: "" })}>
+              <button
+                type="button"
+                aria-label={`Odstrániť filter ceny ${priceRanges.find((r) => r.value === priceRange)?.label}`}
+                onClick={() => change({ priceRange: "" })}
+              >
                 {priceRanges.find((range) => range.value === priceRange)?.label} ×
               </button>
             </li>
           ) : null}
           {size !== "" ? (
             <li>
-              <button type="button" onClick={() => change({ size: "" })}>
+              <button
+                type="button"
+                aria-label={`Odstrániť filter veľkosti ${size}`}
+                onClick={() => change({ size: "" })}
+              >
                 Veľkosť {size} ×
               </button>
             </li>
           ) : null}
           {sort !== "odporucane" ? (
             <li>
-              <button type="button" onClick={() => change({ sort: "odporucane" })}>
+              <button
+                type="button"
+                aria-label={`Zrušiť zvolené zoradenie`}
+                onClick={() => change({ sort: "odporucane" })}
+              >
                 {PUBLIC_SHOP_SORTS.find((item) => item.value === sort)?.label} ×
               </button>
             </li>
@@ -337,7 +380,7 @@ export function PublicShopCatalog({ products }: { products: PublicShopProduct[] 
         </ul>
       ) : null}
       {visible.length === 0 ? (
-        <div role="status" className={styles.empty}>
+        <div id="zoznam-produktov" role="status" className={styles.empty}>
           <p>Pre zadané kritériá sme nič nenašli. Skúste iný výraz alebo zrušte filter.</p>
           {suggestions.length > 0 ? (
             <>
@@ -368,7 +411,7 @@ export function PublicShopCatalog({ products }: { products: PublicShopProduct[] 
           </p>
         </div>
       ) : (
-        <ul className={styles.grid}>
+        <ul id="zoznam-produktov" ref={grid} className={styles.grid} aria-label="Zoznam produktov">
           {page.items.map((product) => (
             <li key={product.slug} className={styles.card}>
               <Link href={`/obchod/${product.slug}`}>
@@ -404,7 +447,15 @@ export function PublicShopCatalog({ products }: { products: PublicShopProduct[] 
           <button
             type="button"
             className={styles.loadMore}
-            onClick={() => change({ shownCount: shownCount + PUBLIC_SHOP_PAGE_SIZE })}
+            aria-controls="zoznam-produktov"
+            onClick={(event) => {
+              const keyboard = event.detail === 0;
+              change({ shownCount: shownCount + PUBLIC_SHOP_PAGE_SIZE });
+              if (keyboard)
+                requestAnimationFrame(() =>
+                  grid.current?.children.item(page.shown)?.querySelector("a")?.focus(),
+                );
+            }}
           >
             Zobraziť ďalšie produkty (zostáva {page.remaining})
           </button>
