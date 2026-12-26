@@ -16,6 +16,7 @@ on:
       - 'tests/dog-voice-lab*'
       - 'tests/dog-voice-audio-browser.mjs'
       - 'tests/dog-voice-quiet-browser.mjs'
+      - 'tests/dog-voice-webkit-browser.mjs'
       - 'tests/fixtures/dog-voice-lab/**'
       - '.github/workflows/dog-voice-lab.yml'
   workflow_dispatch:
@@ -36,7 +37,7 @@ jobs:
           cache: npm
       - run: npm ci
       - run: node scripts/prepare-dog-lab-assets.mjs
-      - run: npx playwright install --with-deps chromium
+      - run: npx playwright install --with-deps chromium webkit
       - run: npm run test:dog-voice-lab
       - run: node tests/dog-voice-lab-browser.mjs
       - run: DOG_LAB_NO_WEBGL=1 node tests/dog-voice-lab-browser.mjs
@@ -47,8 +48,10 @@ jobs:
           ffmpeg -y -hide_banner -loglevel error -stream_loop 4 -i tests/fixtures/dog-voice-lab/labrador.webm -c copy /tmp/dog-lab-long.webm
           DOG_LAB_WINDOW=1 DOG_LAB_CLIP=/tmp/dog-lab-long.webm node tests/dog-voice-lab-browser.mjs
       - run: node tests/dog-voice-body-browser.mjs
+      - run: DOG_LAB_NO_WEBGL=1 node tests/dog-voice-body-browser.mjs
       - run: node tests/dog-voice-audio-browser.mjs
       - run: node tests/dog-voice-quiet-browser.mjs
+      - run: node tests/dog-voice-webkit-browser.mjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:

@@ -274,6 +274,7 @@ export function AdminDogVoiceLab({
     setDone(false);
     setFeedbackKey((key) => key + 1);
     setProgress(visualOnly ? "Aktualizujem sledovanie papule…" : "Pripravujem analýzu zvuku…");
+    let firstSoundAt = visualOnly ? time : 0;
     try {
       if (!visualOnly)
         try {
@@ -294,6 +295,8 @@ export function AdminDogVoiceLab({
           );
           if (controller.signal.aborted) return;
           setSounds(audio);
+          const firstSound = mergeVocalWindows(audio.windows)[0];
+          firstSoundAt = firstSound ? Math.min(firstSound.end - 0.001, firstSound.start + 0.02) : 0;
         } catch (e) {
           if (controller.signal.aborted) return;
           setAudioError(e instanceof Error ? e.message : "Zvuk nie je dostupný.");
@@ -301,8 +304,8 @@ export function AdminDogVoiceLab({
       if (isAudio || !(el instanceof HTMLVideoElement)) {
         if (!controller.signal.aborted) {
           setDone(true);
-          el.currentTime = offset;
-          setTime(0);
+          el.currentTime = offset + firstSoundAt;
+          setTime(firstSoundAt);
         }
         return;
       }
@@ -327,8 +330,8 @@ export function AdminDogVoiceLab({
         );
       }
       setDone(true);
-      el.currentTime = offset;
-      setTime(0);
+      el.currentTime = offset + firstSoundAt;
+      setTime(firstSoundAt);
     } catch {
       if (!controller.signal.aborted) {
         setVisionError(
@@ -336,8 +339,8 @@ export function AdminDogVoiceLab({
         );
         setDogDetectionAvailable(false);
         setDone(true);
-        el.currentTime = offset;
-        setTime(0);
+        el.currentTime = offset + firstSoundAt;
+        setTime(firstSoundAt);
       }
     } finally {
       if (job.current === controller) {

@@ -70,7 +70,11 @@ test("protected admin route; inference local; acknowledged model and no invented
   const inference = readFileSync("lib/dog-voice-analysis-client.ts", "utf8");
   assert.match(page, /requireAdminPageUser\("\/admin\/nastroje\/psi-hlas"\)/);
   assert.match(inference, /AudioClassifier\.createFromOptions/);
-  assert.match(inference, /ObjectDetector\.createFromOptions/);
+  const detector = readFileSync("lib/dog-voice-detector-client.ts", "utf8");
+  assert.match(detector, /ObjectDetector\.createFromOptions/);
+  assert.match(detector, /createCocoDetector/);
+  assert.match(detector, /setBackend\("wasm"\)/);
+  assert.doesNotMatch(detector, /https:\/\//);
   assert.doesNotMatch(inference, /fetch\(|https:\/\//);
   assert.match(component, /INTERPRETÁCIA PSIPEDIA/);
   assert.match(component, /Nie je to istota zámeru/);
@@ -513,7 +517,7 @@ test("context sufficiency, two-output evidence, alternative and breed cautions",
   assert.match(breedCautions("špic").join(" "), /stočený/);
   assert.match(breedCautions("kokeršpaniel").join(" "), /Klopené uši/);
   const unknown = interpretVocalEvent(events[0], "unknown", { events });
-  assert.match(unknown.caption, /nedá určiť/);
+  assert.match(unknown.caption, /Štekot: možná/);
   assert.equal(unknown.confidence, "nízka");
 });
 
@@ -542,4 +546,20 @@ test("body output is per-dog ready with confidence, alternative and morphology c
   assert.doesNotMatch(component, /disabled=\{[^}]*!contextComplete/);
   assert.match(body, /signalsByDog/);
   assert.match(body, /nepovinné/);
+});
+
+test("unknown context still provides a class-specific low-confidence interpretation", () => {
+  for (const [vocal, expected] of [
+    ["bark", /Štekot/],
+    ["growl", /Vrčanie/],
+    ["whimper", /Kňučanie/],
+    ["howl", /Vytie/],
+    ["dog", /Psí zvuk/],
+    ["yip", /Krátke/],
+  ]) {
+    const result = interpretVocalEvent({ start: 0, end: 1, vocal, score: 0.7 }, "unknown");
+    assert.match(result.caption, expected);
+    assert.equal(result.confidence, "nízka");
+    assert.match(result.alternative, /Doplňte/);
+  }
 });

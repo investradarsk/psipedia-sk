@@ -461,15 +461,50 @@ export function interpretVocalEvent(
       `${options.dogLabel} je priradenie používateľa; systém z nahrávky spoľahlivo neurčuje, ktorý z viacerých psov zvuk vydal.`,
     );
 
-  if (context === "unknown")
+  if (context === "unknown") {
+    const possibilities: Record<Vocal, { caption: string; meaning: string }> = {
+      bark: {
+        caption: harshLow
+          ? "Štekot: možná reakcia na podnet alebo potreba odstupu."
+          : tonalHigh
+            ? "Štekot: možné vzrušenie, hra alebo vyhľadávanie kontaktu."
+            : "Štekot: možná reakcia na podnet alebo vyhľadávanie kontaktu.",
+        meaning:
+          "Štekot môže sprevádzať aj hru, frustráciu či očakávanie. Bez situácie nevieme odlíšiť konkrétny zámer.",
+      },
+      growl: {
+        caption: "Vrčanie: možná žiadosť o priestor, nepohoda alebo hra.",
+        meaning:
+          "Vrčanie sa vyskytuje aj pri uvoľnenej hre. Samotný zvuk nepreukazuje agresiu; všímajte si napätie a možnosť psa vzdialiť sa.",
+      },
+      whimper: {
+        caption: "Kňučanie: možné očakávanie, potreba kontaktu alebo nepohoda.",
+        meaning:
+          "Kňučanie môže sprevádzať vzrušenie, odlúčenie, frustráciu aj bolesť. Význam nemožno potvrdiť iba podľa zvuku.",
+      },
+      howl: {
+        caption: "Vytie: možné privolávanie kontaktu alebo odpoveď na zvuk.",
+        meaning:
+          "Vytie môže súvisieť aj s odlúčením či reakciou na ďalšie zvuky. Bez kontextu nie je možné vybrať jediný význam.",
+      },
+      yip: {
+        caption: "Krátke zakňučanie alebo zaštek: možné vzrušenie, prekvapenie či nepohoda.",
+        meaning:
+          "Krátky vysoký zvuk môže mať rôzne príčiny. Sledujte situáciu a ďalšie signály; bez nich nemožno vyvodiť zámer.",
+      },
+      dog: {
+        caption: "Psí zvuk: konkrétny druh a význam zatiaľ neurčené.",
+        meaning:
+          "Model našiel zvuk psa, ale nevie spoľahlivo odlíšiť jeho druh. Bez ďalších údajov by konkrétny preklad bol zavádzajúci.",
+      },
+    };
     return {
-      caption: "Z tohto záznamu sa to nedá určiť.",
-      meaning:
-        "Bez známej situácie pred zvukom by rovnaké štekanie mohlo znamenať poplach, hru, frustráciu aj žiadosť o kontakt.",
+      ...possibilities[event.vocal],
       confidence: "nízka",
       alternative: "Doplňte, čo sa dialo približne 10 sekúnd pred zvukom a na čo pes reagoval.",
       evidence,
     };
+  }
 
   const alternatives: Record<Exclude<Context, "unknown">, string> = {
     play: "Ak telo stuhne, pes sa odvracia alebo prestáva dobrovoľne pokračovať, môže ísť o frustráciu či žiadosť o prestávku.",

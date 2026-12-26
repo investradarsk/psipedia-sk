@@ -1,21 +1,8 @@
 import { seekVideo } from "./dog-voice-analysis-client";
 import type { Box } from "./dog-voice-lab";
+import { createCanineDetector } from "./dog-voice-detector-client";
 export type BodyDetection = { box: Box; score: number };
 export type BodyFrame = { at: number; dogs: BodyDetection[] };
-function sourceWidth(media: HTMLImageElement | HTMLVideoElement | HTMLCanvasElement) {
-  return media instanceof HTMLImageElement
-    ? media.naturalWidth
-    : media instanceof HTMLVideoElement
-      ? media.videoWidth
-      : media.width;
-}
-function sourceHeight(media: HTMLImageElement | HTMLVideoElement | HTMLCanvasElement) {
-  return media instanceof HTMLImageElement
-    ? media.naturalHeight
-    : media instanceof HTMLVideoElement
-      ? media.videoHeight
-      : media.height;
-}
 function sameRegion(a: Box, b: Box) {
   const overlap =
     Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x)) *
@@ -30,19 +17,8 @@ export async function inspectBodyMedia(
   offset = 0,
   maxDuration = 30,
 ): Promise<BodyFrame[]> {
-  const { ObjectDetector, FilesetResolver } = await import("@mediapipe/tasks-vision");
   if (signal.aborted) throw new DOMException("Cancelled", "AbortError");
-  const fileset = await FilesetResolver.forVisionTasks("/models/dog-lab/runtime/vision");
-  const detector = await ObjectDetector.createFromOptions(fileset, {
-    baseOptions: {
-      modelAssetPath: "/models/dog-lab/efficientdet_lite0_int8.tflite",
-      delegate: "CPU",
-    },
-    runningMode: "IMAGE",
-    categoryAllowlist: ["dog"],
-    scoreThreshold: 0.35,
-    maxResults: 5,
-  });
+  const detector = await createCanineDetector();
   const result: BodyFrame[] = [];
   try {
     const isVideo = media instanceof HTMLVideoElement;
@@ -58,22 +34,16 @@ export async function inspectBodyMedia(
       if (isVideo) await seekVideo(media, at, signal);
       // Wide clips often contain dogs far apart. An additional overlapping
       // two-tile pass preserves more detail than shrinking the full scene.
-      const collect = (
+      const collect = async (
         source: HTMLImageElement | HTMLVideoElement | HTMLCanvasElement,
         sw: number,
         xOffset: number,
       ) =>
-        detector.detect(source).detections.flatMap((d) => {
-          const b = d.boundingBox;
-          if (!b) return [];
-          const x = Math.max(0, (xOffset + (b.originX * sw) / sourceWidth(source)) / width);
-          const y = Math.max(0, b.originY / sourceHeight(source));
-          const w = Math.min(1 - x, (b.width * sw) / sourceWidth(source) / width);
-          const h = Math.min(1 - y, b.height / sourceHeight(source));
-          if (w <= 0 || h <= 0) return [];
-          return [{ box: { x, y, w, h }, score: d.categories[0]?.score ?? 0 }];
-        });
-      const candidates = collect(media, width, 0);
+        (await detector.detect(source)).map(({ box, score }) => ({
+          box: { x: (xOffset + box.x * sw) / width, y: box.y, w: (box.w * sw) / width, h: box.h },
+          score,
+        }));
+      const candidates = await collect(media, width, 0);
       if (width / height > 2.2 && candidates.length < 2) {
         const tile = document.createElement("canvas");
         const sw = Math.ceil(width * 0.55);
@@ -83,7 +53,7 @@ export async function inspectBodyMedia(
         if (ctx) {
           for (const x of [0, width - sw]) {
             ctx.drawImage(media, x, 0, sw, height, 0, 0, tile.width, tile.height);
-            candidates.push(...collect(tile, sw, x));
+            candidates.push(...(await collect(tile, sw, x)));
           }
         }
       }

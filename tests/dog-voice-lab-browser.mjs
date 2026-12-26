@@ -164,17 +164,13 @@ try {
   }
   const rows = page.locator("ol > li");
   assert.ok((await rows.count()) >= 1, "real classifier recognized bark");
+  await page.getByText("Počuj, niečo sa deje!", { exact: true }).waitFor();
   await rows.first().getByRole("button").click();
   await page.getByText(/INTERPRETÁCIA PSIPEDIA · ISTOTA/).waitFor();
   await page.getByText("Počuj, niečo sa deje!", { exact: true }).waitFor();
+  assert.equal(await page.getByText("PES", { exact: true }).count(), 1);
   if (noWebGL) {
-    await page
-      .getByText("Automatická detekcia psa nie je v tomto prehliadači dostupná.", { exact: false })
-      .waitFor();
-    assert.equal(await page.getByText("PES", { exact: true }).count(), 0);
-    await page.getByText("Detekcia nedostupná", { exact: true }).waitFor();
-  } else {
-    assert.equal(await page.getByText("PES", { exact: true }).count(), 1);
+    assert.equal(await page.getByText("Detekcia nedostupná", { exact: true }).count(), 0);
   }
   await page.waitForFunction(() => {
     const canvas = document.querySelector("canvas[aria-label*='výrez']");
@@ -231,7 +227,7 @@ try {
     assert.ok(Math.abs(saved.duration - 8.3) < 0.15);
     assert.ok(saved.events.every((e) => e.end <= saved.duration + 0.001));
   }
-  assert.equal(saved.dogDetectionAvailable, !noWebGL);
+  assert.equal(saved.dogDetectionAvailable, true);
   assert.equal(saved.profile.rating, "partial");
   assert.equal(saved.profile.breedId, "42");
   assert.equal(saved.profile.temperament, "");
@@ -252,7 +248,7 @@ try {
   await page.getByRole("button", { name: "Prispieť výsledkom" }).click();
   await page.getByText("Ďakujeme. Pozorovanie sme uložili", { exact: false }).waitFor();
   assert.equal(sent.consent, true);
-  assert.equal(sent.record.dogDetectionAvailable, !noWebGL);
+  assert.equal(sent.record.dogDetectionAvailable, true);
   assert.equal(sent.record.profile.breedId, "42");
   assert.equal(sent.record.profile.rating, "partial");
   assert.equal(sent.record.profile.correction, undefined);
@@ -295,7 +291,7 @@ try {
   assert.deepEqual(external, []);
   console.log(
     noWebGL
-      ? "Real no-WebGL fallback: audio, manual motion, optional contribution and export passed."
+      ? "Real CPU/WASM fallback: dog detection without WebGL, audio, manual motion and export passed."
       : "Real YAMNet/vision/overlay, mobile, local export and network isolation passed.",
   );
 } finally {
