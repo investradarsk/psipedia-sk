@@ -350,3 +350,26 @@
     margin-top: 12px;
   }
 }
+
+.loadMoreRow {
+  display: flex;
+  justify-content: center;
+  margin: 1.25rem 0 0;
+}
+.loadMore {
+  min-height: 44px;
+  padding: 0.65rem 1.4rem;
+  border: 1px solid var(--forest, #174d3a);
+  border-radius: 999px;
+  background: var(--paper, #fffdf9);
+  color: var(--forest, #174d3a);
+  font-weight: 700;
+  cursor: pointer;
+}
+.loadMore:hover {
+  background: var(--sage-light, #edf3e9);
+}
+.loadMore:focus-visible {
+  outline: 3px solid var(--gold, #e8b64c);
+  outline-offset: 2px;
+}

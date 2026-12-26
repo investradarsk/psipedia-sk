@@ -190,3 +190,6 @@ Zostáva, v poradí:
 5. Právna kontrola: obchodné podmienky, reklamácie/odstúpenie, GDPR, cookies, doprava a platba; údaje o výrobcovi a zodpovednej osobe v EÚ (GPSR); online funkcia odstúpenia.
 6. Serverové úložisko a skutočné funkcie namiesto návrhov: zákaznícke konto a história objednávok, recenzie s moderovaním, poukazy s maskovanými kódmi, sledovanie zásielok, evidencia tlačových podkladov (presun z localStorage), zoznam záujemcov o spustenie, odosielanie e-mailov a zapnutie analytiky po kontrole GDPR/cookies.
 7. Spustenie: vizuálna kontrola za gate, nastavenie `PSIPEDIA_PUBLIC_SHOP=1`, odstránenie noindex, end-to-end test objednávky a až potom verejný predaj.
+
+## Filter podľa ceny vo verejnom katalógu (26. 12.)
+- `/obchod` za gate `PSIPEDIA_PUBLIC_SHOP` má filter Cena (do 20 € / 20–30 € / nad 30 €); ponúkajú sa len pásma, ktoré sa v skutočnom katalógu Printify/Printful vyskytujú, s počtom produktov. Ak je celé pásmo jedno, filter sa nezobrazí. Kombinuje sa s vyhľadávaním a kategóriou, aktívny filter sa dá zrušiť jednotlivo aj naraz. Len zákaznícka projekcia, žiadne náklady/marže; predaj a platby zostávajú vypnuté.

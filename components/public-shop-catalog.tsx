@@ -7,11 +7,17 @@ import type { PublicShopProduct } from "@/lib/shop-public-catalog";
 import {
   filterPublicShopProducts,
   highlightShopSearchText,
+  isPublicShopPriceRange,
   isPublicShopSort,
   PUBLIC_SHOP_SORTS,
+  pagePublicShopProducts,
+  PUBLIC_SHOP_PAGE_SIZE,
   publicShopCategories,
+  publicShopPriceRanges,
+  publicShopSizes,
   publicShopResultLabel,
   publicShopSearchSuggestions,
+  type PublicShopPriceRange,
   type PublicShopSort,
 } from "@/lib/shop-public-filter";
 import { PublicFavoriteButton } from "@/components/public-shop-favorites";
@@ -92,12 +98,27 @@ export function PublicShopCatalog({ products }: { products: PublicShopProduct[] 
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState("");
   const [sort, setSort] = useState<PublicShopSort>("odporucane");
+  const [priceRange, setPriceRange] = useState<PublicShopPriceRange | "">("");
+  const [size, setSize] = useState("");
   const categories = useMemo(() => publicShopCategories(products), [products]);
+  const priceRanges = useMemo(() => publicShopPriceRanges(products), [products]);
+  const sizes = useMemo(() => publicShopSizes(products), [products]);
   const visible = useMemo(
-    () => filterPublicShopProducts(products, { query, category, sort }),
-    [products, query, category, sort],
+    () => filterPublicShopProducts(products, { query, category, sort, priceRange, size }),
+    [products, query, category, sort, priceRange, size],
   );
-  const filtered = query.trim() !== "" || category !== "" || sort !== "odporucane";
+  // Paging resets whenever the filter changes: the stored count only
+  // applies to the filter key it was accumulated under.
+  const filterKey = `${query}|${category}|${sort}|${priceRange}|${size}`;
+  const [paging, setPaging] = useState({ key: "", count: PUBLIC_SHOP_PAGE_SIZE });
+  const shownCount = paging.key === filterKey ? paging.count : PUBLIC_SHOP_PAGE_SIZE;
+  const page = useMemo(() => pagePublicShopProducts(visible, shownCount), [visible, shownCount]);
+  const filtered =
+    query.trim() !== "" ||
+    category !== "" ||
+    sort !== "odporucane" ||
+    priceRange !== "" ||
+    size !== "";
   const suggestions = useMemo(
     () =>
       visible.length === 0 && query.trim() !== ""
@@ -143,6 +164,39 @@ export function PublicShopCatalog({ products }: { products: PublicShopProduct[] 
             ))}
           </select>
         </label>
+        {priceRanges.length > 1 ? (
+          <label className={styles.field}>
+            Cena
+            <select
+              value={priceRange}
+              onChange={(event) => {
+                if (event.target.value === "" || isPublicShopPriceRange(event.target.value)) {
+                  setPriceRange(event.target.value);
+                }
+              }}
+            >
+              <option value="">Všetky ceny</option>
+              {priceRanges.map((range) => (
+                <option key={range.value} value={range.value}>
+                  {range.label} ({range.count})
+                </option>
+              ))}
+            </select>
+          </label>
+        ) : null}
+        {sizes.length > 1 ? (
+          <label className={styles.field}>
+            Veľkosť
+            <select value={size} onChange={(event) => setSize(event.target.value)}>
+              <option value="">Všetky veľkosti</option>
+              {sizes.map((entry) => (
+                <option key={entry.size} value={entry.size}>
+                  {entry.size} ({entry.count})
+                </option>
+              ))}
+            </select>
+          </label>
+        ) : null}
         <label className={styles.field}>
           Zoradiť
           <select
@@ -160,7 +214,11 @@ export function PublicShopCatalog({ products }: { products: PublicShopProduct[] 
         </label>
       </div>
       <p role="status" aria-live="polite" className={styles.resultRow}>
-        <span>{publicShopResultLabel(visible.length)}</span>
+        <span>
+          {page.hasMore
+            ? `Zobrazených ${page.shown} z ${publicShopResultLabel(page.total)}`
+            : publicShopResultLabel(visible.length)}
+        </span>
         {filtered ? (
           <button
             type="button"
@@ -169,6 +227,8 @@ export function PublicShopCatalog({ products }: { products: PublicShopProduct[] 
               setQuery("");
               setCategory("");
               setSort("odporucane");
+              setPriceRange("");
+              setSize("");
             }}
           >
             Zrušiť filter
@@ -188,6 +248,20 @@ export function PublicShopCatalog({ products }: { products: PublicShopProduct[] 
             <li>
               <button type="button" onClick={() => setCategory("")}>
                 {category} ×
+              </button>
+            </li>
+          ) : null}
+          {priceRange !== "" ? (
+            <li>
+              <button type="button" onClick={() => setPriceRange("")}>
+                {priceRanges.find((range) => range.value === priceRange)?.label} ×
+              </button>
+            </li>
+          ) : null}
+          {size !== "" ? (
+            <li>
+              <button type="button" onClick={() => setSize("")}>
+                Veľkosť {size} ×
               </button>
             </li>
           ) : null}
@@ -234,7 +308,7 @@ export function PublicShopCatalog({ products }: { products: PublicShopProduct[] 
         </div>
       ) : (
         <ul className={styles.grid}>
-          {visible.map((product) => (
+          {page.items.map((product) => (
             <li key={product.slug} className={styles.card}>
               <Link href={`/obchod/${product.slug}`}>
                 {/* eslint-disable-next-line @next/next/no-img-element -- Verified supplier photo. */}
@@ -264,6 +338,17 @@ export function PublicShopCatalog({ products }: { products: PublicShopProduct[] 
           ))}
         </ul>
       )}
+      {page.hasMore ? (
+        <p className={styles.loadMoreRow}>
+          <button
+            type="button"
+            className={styles.loadMore}
+            onClick={() => setPaging({ key: filterKey, count: shownCount + PUBLIC_SHOP_PAGE_SIZE })}
+          >
+            Zobraziť ďalšie produkty (zostáva {page.remaining})
+          </button>
+        </p>
+      ) : null}
     </div>
   );
 }

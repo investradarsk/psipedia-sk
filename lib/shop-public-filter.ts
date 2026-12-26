@@ -34,10 +34,76 @@ export function publicShopCategories(products: readonly PublicShopProduct[]): st
   );
 }
 
+export type PublicShopPriceRange = "do-20" | "20-az-30" | "nad-30";
+
+export const PUBLIC_SHOP_PRICE_RANGES: readonly {
+  value: PublicShopPriceRange;
+  label: string;
+  minCents: number;
+  maxCents: number | null;
+}[] = [
+  { value: "do-20", label: "Do 20 €", minCents: 0, maxCents: 2000 },
+  { value: "20-az-30", label: "20 – 30 €", minCents: 2001, maxCents: 3000 },
+  { value: "nad-30", label: "Nad 30 €", minCents: 3001, maxCents: null },
+];
+
+export function isPublicShopPriceRange(value: unknown): value is PublicShopPriceRange {
+  return PUBLIC_SHOP_PRICE_RANGES.some((range) => range.value === value);
+}
+
+/** Price bands that actually occur in this catalogue, with product counts. */
+export function publicShopPriceRanges(products: readonly PublicShopProduct[]) {
+  return PUBLIC_SHOP_PRICE_RANGES.map((range) => ({
+    ...range,
+    count: products.filter(
+      (product) =>
+        product.priceCents >= range.minCents &&
+        (range.maxCents === null || product.priceCents <= range.maxCents),
+    ).length,
+  })).filter((range) => range.count > 0);
+}
+
+export const PUBLIC_SHOP_SIZES: readonly string[] = [
+  "XS",
+  "S",
+  "M",
+  "L",
+  "XL",
+  "2XL",
+  "3XL",
+  "4XL",
+  "5XL",
+];
+
+/**
+ * Clothing sizes a product is actually available in, read from its variant
+ * labels ("XL", "White / XL", "Biela – 2XL"). Non-size variants such as
+ * "330 ml" or "Jedna veľkosť" never produce a size.
+ */
+export function publicShopProductSizes(product: PublicShopProduct): string[] {
+  const found = new Set<string>();
+  for (const variant of product.variants) {
+    for (const token of variant.toUpperCase().split(/[^A-Z0-9]+/)) {
+      if (PUBLIC_SHOP_SIZES.includes(token)) found.add(token);
+    }
+  }
+  return PUBLIC_SHOP_SIZES.filter((size) => found.has(size));
+}
+
+/** Sizes that actually occur in this catalogue, with product counts. */
+export function publicShopSizes(products: readonly PublicShopProduct[]) {
+  return PUBLIC_SHOP_SIZES.map((size) => ({
+    size,
+    count: products.filter((product) => publicShopProductSizes(product).includes(size)).length,
+  })).filter((entry) => entry.count > 0);
+}
+
 export type PublicShopFilter = {
   query?: string;
   category?: string;
   sort?: PublicShopSort;
+  priceRange?: PublicShopPriceRange | "";
+  size?: string;
 };
 
 export function filterPublicShopProducts(
@@ -48,8 +114,16 @@ export function filterPublicShopProducts(
     .split(" ")
     .filter(Boolean);
   const category = (filter.category ?? "").trim();
+  const priceRange = PUBLIC_SHOP_PRICE_RANGES.find((range) => range.value === filter.priceRange);
   const result = products.filter((product) => {
     if (category && product.category !== category) return false;
+    if (filter.size && !publicShopProductSizes(product).includes(filter.size)) return false;
+    if (
+      priceRange &&
+      (product.priceCents < priceRange.minCents ||
+        (priceRange.maxCents !== null && product.priceCents > priceRange.maxCents))
+    )
+      return false;
     if (!terms.length) return true;
     const haystack = normalizeShopSearchText(
       `${product.title} ${product.category} ${product.description} ${product.variants.join(" ")}`,
@@ -168,4 +242,35 @@ export function publicShopResultLabel(count: number): string {
   if (count === 1) return "1 produkt";
   if (count >= 2 && count <= 4) return `${count} produkty`;
   return `${count} produktov`;
+}
+
+/** Products shown per catalogue page; the rest loads on demand. */
+export const PUBLIC_SHOP_PAGE_SIZE = 24;
+
+export type PublicShopPage = {
+  items: PublicShopProduct[];
+  shown: number;
+  total: number;
+  remaining: number;
+  hasMore: boolean;
+};
+
+/**
+ * First `shownCount` products of an already filtered list, so a large
+ * catalogue (100+ Printify/Printful products) does not render every card
+ * and image at once. Counts are clamped to the list length.
+ */
+export function pagePublicShopProducts(
+  products: readonly PublicShopProduct[],
+  shownCount: number,
+): PublicShopPage {
+  const total = products.length;
+  const shown = Math.max(0, Math.min(total, Math.floor(shownCount) || 0));
+  return {
+    items: products.slice(0, shown),
+    shown,
+    total,
+    remaining: total - shown,
+    hasMore: shown < total,
+  };
 }
