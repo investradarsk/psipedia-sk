@@ -82,7 +82,7 @@ try {
       {},
       { timeout: 180000 },
     );
-    const rows = page.locator("ol li");
+    const rows = page.locator("ol > li");
     assert.ok((await rows.count()) >= 1, "bark recognized in actual audio");
     await rows.first().getByRole("button").click();
     assert.equal(await page.getByText("PES", { exact: true }).count(), 0);

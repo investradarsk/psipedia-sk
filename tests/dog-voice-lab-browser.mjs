@@ -108,7 +108,7 @@ try {
       resolve(process.env.DOG_LAB_CLIP || "tests/fixtures/dog-voice-lab/labrador.webm"),
     );
   await page
-    .getByRole("textbox", { name: "Čo sa vtedy dialo?" })
+    .getByRole("textbox", { name: /Čo sa dialo približne 10 sekúnd pred zvukom/ })
     .fill("Neo štekal, keď zazvonil zvonček a prišla návšteva.");
   await page
     .getByText("Použitý kontext: Reakcia na podnet (odhad z opisu).", { exact: true })
@@ -162,10 +162,10 @@ try {
     }
     await page.getByText("ZVUK Z PREHRÁVANIA", { exact: true }).waitFor();
   }
-  const rows = page.locator("ol li");
+  const rows = page.locator("ol > li");
   assert.ok((await rows.count()) >= 1, "real classifier recognized bark");
   await rows.first().getByRole("button").click();
-  await page.getByText("INTERPRETÁCIA PSIPEDIA", { exact: true }).waitFor();
+  await page.getByText(/INTERPRETÁCIA PSIPEDIA · ISTOTA/).waitFor();
   await page.getByText("Počuj, niečo sa deje!", { exact: true }).waitFor();
   if (noWebGL) {
     await page
