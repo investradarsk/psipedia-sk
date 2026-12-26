@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import {
+  useGatedShopFixture,
   parseVisualReviewRoutes,
   parseVisualAcceptanceRoutes,
   validatePreviewBase,
@@ -34,10 +35,16 @@ test("PR description selects concrete changed routes, never production", () => {
 
 test("secondary acceptance routes cover seeded details without relaxing URL safety", () => {
   assert.deepEqual(parseVisualAcceptanceRoutes("VISUAL_REVIEW_ROUTES: /plemena"), []);
-  assert.deepEqual(parseVisualAcceptanceRoutes("VISUAL_REVIEW_ROUTES: /plemena\nVISUAL_ACCEPTANCE_ROUTES: /plemena/biely-svajciarsky-ovciak,/novinky"), [
-    "/plemena/biely-svajciarsky-ovciak", "/novinky",
-  ]);
-  assert.throws(() => parseVisualAcceptanceRoutes("VISUAL_ACCEPTANCE_ROUTES: https://psipedia.sk"), /Unsafe/);
+  assert.deepEqual(
+    parseVisualAcceptanceRoutes(
+      "VISUAL_REVIEW_ROUTES: /plemena\nVISUAL_ACCEPTANCE_ROUTES: /plemena/biely-svajciarsky-ovciak,/novinky",
+    ),
+    ["/plemena/biely-svajciarsky-ovciak", "/novinky"],
+  );
+  assert.throws(
+    () => parseVisualAcceptanceRoutes("VISUAL_ACCEPTANCE_ROUTES: https://psipedia.sk"),
+    /Unsafe/,
+  );
 });
 
 test("base URL is loopback-only HTTP", () => {
@@ -112,13 +119,16 @@ test("visual preview initializes managed sections after readiness and before scr
 
 test("selected breeder route is seeded in both PR and ancestor before screenshots", () => {
   const workflow = readFileSync(
-    new URL("../.github/workflows/pr-visual-evidence.yml", import.meta.url), "utf8",
+    new URL("../.github/workflows/pr-visual-evidence.yml", import.meta.url),
+    "utf8",
   );
   const baseline = readFileSync(
-    new URL("../scripts/pr-visual-capture-base.sh", import.meta.url), "utf8",
+    new URL("../scripts/pr-visual-capture-base.sh", import.meta.url),
+    "utf8",
   );
   const fixture = readFileSync(
-    new URL("./fixtures/pr-visual-breeder-e2e.sql", import.meta.url), "utf8",
+    new URL("./fixtures/pr-visual-breeder-e2e.sql", import.meta.url),
+    "utf8",
   );
   const seed = workflow.indexOf("- name: Seed breeder visual fixture in isolated D1");
   const capture = workflow.indexOf("- name: Capture exact PR code screenshots");
@@ -133,4 +143,13 @@ test("selected breeder route is seeded in both PR and ancestor before screenshot
   assert.match(fixture, /'\/images\/hero-labrador\.webp'/);
   assert.match(fixture, /INSERT OR IGNORE INTO breed_directory_relations/);
   assert.doesNotMatch(fixture, /--remote|https:\/\/psipedia\.sk/);
+});
+
+test("Only the two known gated catalogue pages may request shop fixture evidence", () => {
+  const opt = "VISUAL_GATED_SHOP_FIXTURE: true";
+  assert.equal(useGatedShopFixture(opt, "/obchod"), true);
+  assert.equal(useGatedShopFixture(opt, "/obchod/kategoria/tricka"), true);
+  assert.equal(useGatedShopFixture("", "/obchod"), false);
+  for (const path of ["/", "/obchod/kosik", "/admin/eshop", "/obchod/kategoria/ines"])
+    assert.equal(useGatedShopFixture(opt, path), false);
 });

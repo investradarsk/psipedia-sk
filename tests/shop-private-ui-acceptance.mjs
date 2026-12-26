@@ -1,6 +1,6 @@
 import { chromium } from "playwright";
 import assert from "node:assert/strict";
-import { createServer } from "vite";
+import { startShopFixture } from "./shop-fixture-server.mjs";
 import { resolve } from "node:path";
 import { mkdirSync, readFileSync } from "node:fs";
 import { applyShopTestMutation, emptyShopTestRecords } from "../lib/shop-private-test-records.ts";
@@ -17,46 +17,9 @@ async function closeShopNav(page) {
   const menu = page.getByRole("button", { name: "Zavrieť menu", exact: true });
   if (await menu.isVisible()) await menu.click();
 }
-// Resolve the fixture's palette from the production source without importing
-// the full application stylesheet or any production data into the test.
-const baseTokens = readFileSync(resolve(root, "app/globals.css"), "utf8").match(
-  /:root\s*\{[^}]*\}/,
-)?.[0];
-assert.ok(baseTokens, "canonical theme tokens available");
 const evidence = resolve(root, ".e2e-artifacts", "private-shop");
 mkdirSync(evidence, { recursive: true });
-const server = await createServer({
-  configFile: false,
-  plugins: [
-    {
-      name: "shop-route-fixture",
-      transformIndexHtml() {
-        return [{ tag: "style", children: baseTokens, injectTo: "head-prepend" }];
-      },
-      configureServer(s) {
-        s.middlewares.use((req, _res, next) => {
-          if (
-            req.url?.startsWith("/admin/eshop") ||
-            req.url?.startsWith("/obchod") ||
-            req.url?.startsWith("/autorizacia/eshop")
-          )
-            req.url = "/tests/fixtures/private-shop-ui/index.html";
-          next();
-        });
-      },
-    },
-  ],
-  root,
-  resolve: {
-    alias: { "@": root, "next/link": resolve(root, "tests/fixtures/private-shop-ui/link.tsx") },
-  },
-  optimizeDeps: {
-    entries: ["tests/fixtures/private-shop-ui/index.html"],
-    include: ["react", "react-dom/client", "react/jsx-dev-runtime"],
-  },
-  server: { host: "127.0.0.1", port: 5197, strictPort: true },
-});
-await server.listen();
+const server = await startShopFixture(root);
 let browser;
 try {
   browser = await chromium.launch({
