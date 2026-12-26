@@ -1,5 +1,7 @@
 import type { Context, VocalEvent } from "./dog-voice-lab";
 
+export { summarizeFeedback } from "./dog-voice-evidence.ts";
+
 export const feedbackRatings = ["fits", "partial", "wrong", "unknown"] as const;
 export const feedbackContexts = [
   "unknown",

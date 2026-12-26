@@ -15,6 +15,7 @@ export default defineConfig({
       "@tensorflow/tfjs-backend-wasm",
       "@tensorflow/tfjs-backend-cpu",
       "@tensorflow-models/coco-ssd",
+      "onnxruntime-web/wasm",
     ],
   },
   esbuild: { jsx: "automatic" },

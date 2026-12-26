@@ -85,3 +85,36 @@ for (const file of [
   if (statSync(source).size > 25 * 1024 * 1024) throw new Error("Worker asset exceeds 25 MiB");
   copyFileSync(source, new URL(file, tfjsTarget));
 }
+
+// Apache-2.0 DINOv2-S/14, quantized upstream ONNX conversion. Only model
+// weights are downloaded at build time; all user inference is device-local.
+const anatomyRoot = new URL("anatomy/", base);
+mkdirSync(anatomyRoot, { recursive: true });
+const dinoPath = new URL("dinov2-small.onnx", anatomyRoot);
+const dinoHash = "3afdc8bc63b50558d6e5770f5b799bb82455c2311183a2de43803f343a29d917";
+if (!existsSync(dinoPath) || digest(readFileSync(dinoPath)) !== dinoHash) {
+  const response = await fetch(
+    "https://huggingface.co/Xenova/dinov2-small/resolve/c2bb04a51fab207c420665f1946016107bffc701/onnx/model_quantized.onnx",
+    { signal: AbortSignal.timeout(120_000) },
+  );
+  if (!response.ok) throw new Error("Dog anatomy backbone download failed");
+  const bytes = Buffer.from(await response.arrayBuffer());
+  if (bytes.length > 25 * 1024 * 1024 || digest(bytes) !== dinoHash)
+    throw new Error("Dog anatomy backbone integrity check failed");
+  writeFileSync(dinoPath, bytes);
+}
+const ortTarget = new URL("runtime/ort/", base);
+mkdirSync(ortTarget, { recursive: true });
+for (const file of ["ort-wasm-simd-threaded.mjs", "ort-wasm-simd-threaded.wasm"]) {
+  const source = new URL("../node_modules/onnxruntime-web/dist/" + file, import.meta.url);
+  if (statSync(source).size > 25 * 1024 * 1024)
+    throw new Error("Dog anatomy runtime exceeds asset limit");
+  copyFileSync(source, new URL(file, ortTarget));
+}
+
+for (const [file, hash] of Object.entries({
+  "pose-head.onnx": "4724952a61dfbecb6dc01470d62ff73bfedf4a6d7ac341ce6d83e056c94929d8",
+  "posture-head.bin": "afd2b2f8345ea13bc01fb84ee4f595ea1d12be7847b23787d10b1b39d5b4fac9",
+}))
+  if (digest(readFileSync(new URL(file, anatomyRoot))) !== hash)
+    throw new Error("Dog anatomy head integrity check failed: " + file);

@@ -31,13 +31,13 @@ Explicit opt-in is required for submission only. A durable random deletion code 
 
 - JPG/PNG/WebP do 20 MiB; video do 500 MiB, vybraných najviac 30 s, 2 snímky/s; lokálne rozpoznávanie až 5 psov na snímku. Detekované rámiky a skóre objektového detektora, nie emocionálna pravdepodobnosť. Žiadny automatický záver o hre či konflikte.
 - Voliteľný kontext pred alebo po analýze. Manuálne pozorovania sa označujú pre každého z až piatich psov zvlášť; výsledok uvádza istotu, dôkazy a alternatívu. Pri opise sa navrhne samostatná kontextová kategória z kľúčových slov; nič sa automaticky nepripíše k viditeľným signálom. Vrtieci chvost pri tuhom tele, naježení a tvrdom pohľade sa neinterpretuje ako priateľskosť. Pri rozpore alebo napätí nevyvodzovať bezpečnosť. Bez uchovávania fotiek alebo videí na serveri.
-- Samostatný model anatomických bodov a validácia na nezávislých dátach sú podmienkou automatického posudzovania postoja; existujúce DogFLW/DogFACS zdroje nemožno bez vhodnej licencie použiť na trénovanie/produkciu. Zdroje správania: https://www.rspca.org.uk/en/adviceandwelfare/pets/dogs/behaviour/understanding a https://pmc.ncbi.nlm.nih.gov/articles/PMC5199004/ .
+- Samostatný model anatomických bodov využíva DINOv2 a AP-10K; zobrazuje iba dostatočne lokalizované body a opatrný odhad sedu, stoja alebo ľahu. Výsledky a licencie sú v scripts/dog-anatomy; nejde o posudzovanie emócie alebo bezpečnosti. existujúce DogFLW/DogFACS zdroje nemožno bez vhodnej licencie použiť na trénovanie/produkciu. Zdroje správania: https://www.rspca.org.uk/en/adviceandwelfare/pets/dogs/behaviour/understanding a https://pmc.ncbi.nlm.nih.gov/articles/PMC5199004/ .
 
 ## Shared video, body-language and viewing
 
 - Voice analysis offers an automatic motion-region suggestion inside a detected dog only when local movement is distinguishable. It is not a muzzle/face landmark detector; motion from other body parts or camera movement can be mistaken for it. Automatic suggestions are not recorded as confirmed muzzle annotations. A manual click after analysis automatically recalculates the visual track, retaining audio.
 - Expand the player to the screen (native fullscreen when supported, viewport fallback otherwise); controls and labels remain available. On a shared video, the body panel uses the same local file and analysis window, without a second upload.
-- The body analysis combines detected dog count, multi-dog frame timestamps and camera-relative scene geometry with optional described context. A separate result states possible communication, supporting observations, confidence and an alternative, plus human-marked cues per dog. Sources informing cue wording include Beerda et al. (1998) stress signals, Quaranta et al. (2007) tail-wag asymmetry (not measured automatically), play-bow research and RSPCA guidance. No autonomous anatomical posture, emotion, speaker identity or literal speech classification is asserted.
+- The body analysis combines detected dog count, multi-dog frame timestamps and camera-relative scene geometry with optional described context. A separate result states possible communication, supporting observations, confidence and an alternative, plus human-marked cues per dog. Sources informing cue wording include Beerda et al. (1998) stress signals, Quaranta et al. (2007) tail-wag asymmetry (not measured automatically), play-bow research and RSPCA guidance. The separate local anatomical model tracks 17 possible body points and tentatively estimates visible posture (sit/stand/lie); it does not identify emotions, speaker identity or literal speech.
 
 ## Audio only
 
@@ -56,3 +56,50 @@ If MediaPipe cannot initialise or read a frame (including a missing/lost WebGL c
 Regression coverage uses the real local recording in a browser where all WebGL context creation is deliberately disabled, plus the production CSP. Separate body tests cover a photo, two dogs, video and shared video, without WebGL. The normal MediaPipe route and audio-only route remain supported.
 
 The WebKit regression runs an iPhone 12 viewport/user-agent profile with real AAC M4A and MOV media and a JPEG image, no WebGL, the local models and the same CSP. This tests browser engine compatibility, not the physical iPhone itself. When context is unknown, the result names the detected vocal class and multiple plausible meanings at low confidence rather than suggesting an unverified sentence or displaying a generic empty-looking caption.
+
+## Public sources added 2026-12-26 (evidence layer)
+
+- **Pose keypoints:** `lib/dog-voice-evidence.ts` interprets the 17-point
+  quadruped schema popularised by AP-10K (Yu et al., NeurIPS 2021 Datasets
+  and Benchmarks; https://github.com/AlexTheBad/AP-10K/blob/main/README.md).
+  Upstream licence statements conflict (repository README says CC BY 4.0;
+  downstream MMPose documentation notes non-commercial use), so no AP-10K
+  images, annotations or derivative weights are bundled or redistributed.
+  The interpreter is ready for a future separately licensed pose model and
+  refuses to guess from fewer than 8 usable points.
+- **Bark sequences:** whole-sequence pattern (rate, regularity, harsh vs
+  tonal share) after Yin & McCowan (2004) and Morton (1977). DogSpeak and
+  similar canine vocalisation datasets are CC BY-NC-SA 4.0, so they are used
+  as background reading only, never for production training or redistribution.
+  YAMNet weights remain Apache-2.0; AudioSet labels/ontology are CC BY 4.0 /
+  CC BY-SA 4.0 and are not redistributed beyond existing class names.
+- **Confidence calibration:** detector scores are shrunk towards 0.5 and
+  capped; displayed confidence stays low/medium. Voluntary feedback is
+  aggregated with a Wilson interval and only suggests calibration from 30
+  rated records; user agreement is self-reported, not ground truth.
+
+## Further public sources assessed 2026-12-26
+
+- **Growl/whine/howl/yip repertoire:** evidence wording follows Faragó et
+  al. (2010; 2017 Royal Society Open Science, open access CC BY 4.0,
+  https://pubmed.ncbi.nlm.nih.gov/28573021/) on play vs agonistic growls,
+  plus Cohen & Fox (1976) / Yeon (2007) repertoire reviews and Lehoczky et
+  al. (2023) on howling as long-distance contact. No audio data bundled.
+- **Displacement/appeasement cluster:** lip/nose licking, blinking, head
+  turning, paw lifting and yawning are scored only as a cluster, after
+  Animal Cognition 2023 (CC BY 4.0,
+  https://pmc.ncbi.nlm.nih.gov/articles/PMC10066101/) and the 2026
+  attachment-framework stress study (CC BY 4.0,
+  https://pmc.ncbi.nlm.nih.gov/articles/PMC13501743/): these behaviours
+  are not linear stress indicators.
+- **Candidate datasets/models (registry in `lib/dog-voice-evidence.ts`):**
+  FSD50K (dataset CC BY 4.0, https://zenodo.org/record/4060432) with
+  per-clip CC0/CC BY filtering; used 2026-12-26 for the offline validation
+  and threshold calibration in docs/dog-voice-validation.md
+  (scripts/dog-voice-validation.mjs), media cached outside the repo; Oxford-IIIT Pet (CC BY-SA 4.0,
+  https://www.robots.ox.ac.uk/~vgg/data/pets/) for segmentation/breed
+  validation with attribution/ShareAlike; rtmlib code Apache-2.0
+  (https://github.com/Tau-J/rtmlib) only after separate weight-licence
+  verification. Excluded from production: SuperAnimal-Quadruped-80K
+  (academic non-commercial) and ESC-50 (CC BY-NC 3.0). Nothing new is
+  bundled or redistributed.

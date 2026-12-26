@@ -104,12 +104,17 @@ try {
   const page = await newMobilePage();
   await page.goto(path + "?body");
   await page.locator("input[type=file]").setInputFiles(out + "/dog.jpg");
-  await page.getByRole("button", { name: "Rozpoznať psy v obraze" }).click();
+  await page.getByRole("button", { name: "Analyzovať reč tela" }).click();
   await page.getByText(/Najvyšší počet v analyzovanom úseku:/).waitFor({ timeout: 120000 });
   assert.match(
     await page.getByText(/Najvyšší počet v analyzovanom úseku:/).textContent(),
     /úseku: [1-5]/,
   );
+  await page
+    .getByText(/Rozpoznané anatomické body: (?:[1-9]|1[0-7]) zo 17/)
+    .first()
+    .waitFor();
+  assert.ok((await page.locator("svg circle").count()) > 0, "real anatomical overlay on WebKit");
   await page.screenshot({ path: out + "/photo.png", fullPage: true });
   await page.close();
   assert.deepEqual(errors, []);

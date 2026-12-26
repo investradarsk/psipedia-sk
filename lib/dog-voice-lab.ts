@@ -1,4 +1,9 @@
 import { breedCautions } from "./dog-breed-cautions.ts";
+import {
+  calibrateConfidence,
+  classifyBarkSequence,
+  vocalRepertoireEvidence,
+} from "./dog-voice-evidence.ts";
 
 export { breedCautions };
 
@@ -174,6 +179,47 @@ export function chooseDogAudioResult(original: SoundScore[], enhanced: SoundScor
   if (!raw.vocal && loud.score < 0.35 && enhancedDog < 0.35) return raw;
   if (!raw.vocal && rawDog < 0.08 && enhancedDog < 0.5) return raw;
   return loud.score >= raw.score || !raw.vocal ? loud : raw;
+}
+
+/**
+ * A second, conservative inference view for noisy 16 kHz audio.
+ * Two second-order Butterworth sections (80–2800 Hz). Never replaces the
+ * original signal or its acoustic descriptors, and only recovers a strong
+ * result when the unfiltered classification returned no canine sound.
+ */
+export function bandLimitDogAudio(samples: Float32Array): Float32Array {
+  const sections = [
+    [
+      0.15998788597519945, 0.3199757719503989, 0.15998788597519945, -0.5897570242485554,
+      0.24547883054732833,
+    ],
+    [1, -2, 1, -1.9556481342795147, 0.9566628758628803],
+  ] as const;
+  const output = new Float32Array(samples.length);
+  const state = sections.map(() => [0, 0]);
+  for (let i = 0; i < samples.length; i++) {
+    let v = Number.isFinite(samples[i]) ? samples[i] : 0;
+    for (let j = 0; j < sections.length; j++) {
+      const [b0, b1, b2, a1, a2] = sections[j];
+      const [z1, z2] = state[j];
+      const y = b0 * v + z1;
+      state[j][0] = b1 * v - a1 * y + z2;
+      state[j][1] = b2 * v - a2 * y;
+      v = y;
+    }
+    output[i] = v;
+  }
+  return output;
+}
+
+export function recoverBandLimitedDogAudio(
+  detected: ReturnType<typeof chooseDogAudioResult>,
+  filtered: SoundScore[],
+  boosted: SoundScore[],
+) {
+  if (detected.vocal) return detected;
+  const alternate = chooseDogAudioResult(filtered, boosted);
+  return alternate.vocal && alternate.score >= 0.35 ? alternate : detected;
 }
 
 function weightedAcoustic(windows: SoundWindow[]): AcousticFeatures | undefined {
@@ -373,6 +419,41 @@ export function playfulCaption(vocal: Vocal, context: Context): string {
   return "Hej!";
 }
 
+/**
+ * A short editorial interpretation for video subtitles, not a literal
+ * translation. Distinguish the kind and sequence of measured vocalizations
+ * rather than repeating one sentence for every event in the same context.
+ */
+export function contextualCaption(
+  vocal: Vocal,
+  context: Exclude<Context, "unknown">,
+  sequence: { previous?: Vocal; gapBefore: number | null; harshLow: boolean; tonalHigh: boolean },
+): string {
+  const repeats =
+    sequence.previous === vocal && sequence.gapBefore !== null && sequence.gapBefore <= 1;
+  if (vocal === "dog") return "Psí zvuk – význam neurčený.";
+  if (vocal === "growl") {
+    if (context === "play") return "Počkaj, chvíľočku!";
+    return sequence.harshLow ? "Potrebujem viac priestoru." : "Nechaj mi chvíľu priestor.";
+  }
+  if (vocal === "whimper" || vocal === "yip") {
+    if (context === "alone") return "Haló, kde si?";
+    if (context === "play") return "Ešte som tu!";
+    if (context === "distance") return "Potrebujem chvíľu.";
+    return "Všimneš si ma?";
+  }
+  if (vocal === "howl")
+    return context === "alone" || context === "attention" ? "Haló, počuješ ma?" : "Halóóó!";
+  if (vocal === "bark" && repeats) {
+    if (context === "alert") return "Stále sa niečo deje!";
+    if (context === "play") return sequence.harshLow ? "Počkaj, pomalšie!" : "Ešte pokračujme!";
+    if (context === "attention") return "Hej, venuješ mi pozornosť?";
+    if (context === "alone") return "Si ešte niekde tu?";
+    if (context === "distance") return "Dopraj mi priestor.";
+  }
+  return playfulCaption(vocal, context);
+}
+
 export type VocalInterpretation = {
   caption: string;
   meaning: string;
@@ -429,7 +510,9 @@ export function interpretVocalEvent(
   if (gapAfter !== null && gapAfter <= 1)
     evidence.push("Ďalší zvuk prichádza do jednej sekundy, séria je rýchla.");
   const acoustic = event.acoustic;
-  const clipPitch = median(events.map((item) => item.acoustic?.dominantHz ?? 0));
+  // This is a recording-level comparison within the same sound class, not a within-dog baseline.
+  const comparable = events.filter((item) => item.vocal === event.vocal);
+  const clipPitch = median(comparable.map((item) => item.acoustic?.dominantHz ?? 0));
   let harshLow = false;
   let tonalHigh = false;
   if (acoustic?.dominantHz) {
@@ -438,7 +521,7 @@ export function interpretVocalEvent(
     tonalHigh = acoustic.tonality >= 0.08 && acoustic.roughness < 0.55 && relative >= 1.1;
     evidence.push(
       `Akustika: dominantná zložka približne ${Math.round(acoustic.dominantHz)} Hz` +
-        (clipPitch && events.length > 1
+        (clipPitch && comparable.length > 1
           ? ` (${relative < 0.9 ? "nižšia" : relative > 1.1 ? "vyššia" : "podobná"} než medián tohto záznamu)`
           : "") +
         `, ${acoustic.roughness >= 0.55 ? "drsnejší/broadband" : "tonálnejší"} charakter.`,
@@ -454,8 +537,12 @@ export function interpretVocalEvent(
   } else {
     evidence.push("Akustické črty nie sú pre tento úsek dostupné, preto je záver opatrnejší.");
   }
+  if (events.length >= 2) evidence.push(...classifyBarkSequence(events).evidence);
+  evidence.push(...vocalRepertoireEvidence(event.vocal, context, duration));
   evidence.push(...breedCautions(options.breed));
   if (options.bodySummary) evidence.push(`Reč tela: ${options.bodySummary}`);
+  if (!options.dogLabel)
+    evidence.push("Pôvod zvuku nie je priradený ku konkrétnemu psovi. Význam nemožno potvrdiť iba zo zvuku.");
   if (options.dogLabel)
     evidence.push(
       `${options.dogLabel} je priradenie používateľa; systém z nahrávky spoľahlivo neurčuje, ktorý z viacerých psov zvuk vydal.`,
@@ -527,9 +614,22 @@ export function interpretVocalEvent(
     (context === "play" && (event.vocal === "growl" || harshLow)) ||
     ((context === "alert" || context === "distance") && tonalHigh);
   return {
-    caption: playfulCaption(event.vocal, context),
+    caption: contextualCaption(event.vocal, context, {
+      previous: previous?.vocal,
+      gapBefore,
+      harshLow,
+      tonalHigh,
+    }),
     meaning: interpretation(event.vocal, context),
-    confidence: supportsContext && !conflictsContext && event.score >= 0.55 ? "stredná" : "nízka",
+    confidence:
+      supportsContext && !conflictsContext && Boolean(options.dogLabel)
+        ? calibrateConfidence({
+            detectorScore: event.score,
+            evidenceCount: 1, // repeated descriptions of the same acoustic signal are not independent
+            conflicts: 0,
+            contextKnown: true,
+          }).label
+        : "nízka",
     alternative: alternatives[context],
     evidence,
   };

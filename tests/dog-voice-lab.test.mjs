@@ -563,3 +563,235 @@ test("unknown context still provides a class-specific low-confidence interpretat
     assert.match(result.alternative, /Doplňte/);
   }
 });
+
+test("subtitle captions distinguish vocal classes and repeated calls without external inference", async () => {
+  const { interpretVocalEvent, buildSubtitleFile } = await import("../lib/dog-voice-lab.ts");
+  const events = [
+    { start: 0, end: 0.4, vocal: "bark", score: 0.8 },
+    { start: 0.6, end: 1, vocal: "bark", score: 0.8 },
+    { start: 1.4, end: 2, vocal: "whimper", score: 0.8 },
+    { start: 2.5, end: 3, vocal: "growl", score: 0.8 },
+  ];
+  const captions = events.map((event) => interpretVocalEvent(event, "alert", { events }).caption);
+  assert.equal(new Set(captions).size, 4);
+  const srt = buildSubtitleFile(events, "alert");
+  for (const caption of captions) assert.ok(srt.includes(caption));
+  assert.match(srt, /00:00:00,600 --> 00:00:01,000/);
+});
+
+import {
+  classifyBarkSequence,
+  calibrateConfidence,
+  interpretKeypoints,
+  summarizeFeedback,
+} from "../lib/dog-voice-evidence.ts";
+
+test("bark sequence: rapid harsh regular vs slow tonal irregular", () => {
+  const harsh = [0, 0.8, 1.6, 2.4].map((start) => ({
+    start,
+    end: start + 0.5,
+    vocal: "bark",
+    acoustic: { roughness: 0.9, tonality: 0.01 },
+  }));
+  assert.equal(classifyBarkSequence(harsh).pattern, "poplach/frustrácia");
+  const tonal = [0, 3, 7.5].map((start) => ({
+    start,
+    end: start + 0.3,
+    vocal: "bark",
+    acoustic: { roughness: 0.2, tonality: 0.2 },
+  }));
+  assert.equal(classifyBarkSequence(tonal).pattern, "kontakt/hra");
+  assert.equal(classifyBarkSequence(harsh.slice(0, 1)).pattern, "neurčený");
+  assert.ok(classifyBarkSequence(harsh).score <= 0.8);
+});
+
+test("keypoints: play bow geometry, insufficient points refused", () => {
+  const bow = interpretKeypoints({
+    nose: { x: 0.15, y: 0.62 },
+    leftEye: { x: 0.2, y: 0.55 },
+    rightEye: { x: 0.24, y: 0.55 },
+    neck: { x: 0.3, y: 0.58 },
+    tailRoot: { x: 0.78, y: 0.34 },
+    leftShoulder: { x: 0.34, y: 0.62 },
+    rightShoulder: { x: 0.38, y: 0.62 },
+    leftElbow: { x: 0.34, y: 0.78 },
+    rightElbow: { x: 0.38, y: 0.78 },
+    leftFrontPaw: { x: 0.3, y: 0.86 },
+    rightFrontPaw: { x: 0.42, y: 0.86 },
+    leftHip: { x: 0.72, y: 0.4 },
+    rightHip: { x: 0.76, y: 0.4 },
+    leftKnee: { x: 0.74, y: 0.62 },
+    rightKnee: { x: 0.78, y: 0.62 },
+    leftBackPaw: { x: 0.72, y: 0.88 },
+    rightBackPaw: { x: 0.8, y: 0.88 },
+  });
+  assert.equal(bow.usable, true);
+  assert.equal(bow.playBow, true);
+  assert.equal(interpretKeypoints({ nose: { x: 0.5, y: 0.5 } }).usable, false);
+});
+
+test("confidence calibration is capped and feedback needs 30 ratings", () => {
+  const high = calibrateConfidence({
+    detectorScore: 1,
+    evidenceCount: 12,
+    conflicts: 0,
+    contextKnown: true,
+  });
+  assert.ok(high.value <= 0.78);
+  assert.equal(high.label, "stredná");
+  assert.equal(
+    calibrateConfidence({ detectorScore: 0.9, evidenceCount: 1, conflicts: 2, contextKnown: false })
+      .label,
+    "nízka",
+  );
+  const small = summarizeFeedback([{ rating: "fits" }, { rating: "wrong" }]);
+  assert.equal(small.readyForCalibration, false);
+  assert.ok(small.fitRateInterval.high - small.fitRateInterval.low > 0.5);
+  const big = summarizeFeedback(
+    Array.from({ length: 40 }, (_, i) => ({
+      rating: i < 30 ? "fits" : "partial",
+      context: "play",
+      correctedContext: i < 5 ? "alert" : "play",
+    })),
+  );
+  assert.equal(big.readyForCalibration, true);
+  assert.equal(big.correctedContexts, 5);
+});
+
+import {
+  displacementCluster,
+  publicSourceRegistry,
+  vocalRepertoireEvidence,
+} from "../lib/dog-voice-evidence.ts";
+
+test("vocal repertoire and displacement cluster evidence", () => {
+  assert.match(vocalRepertoireEvidence("growl", "play")[0], /hre/);
+  assert.match(vocalRepertoireEvidence("growl", "distance")[0], /priestor/);
+  assert.match(vocalRepertoireEvidence("howl", "alone", 3)[0], /diaľkovému kontaktu/);
+  assert.deepEqual(vocalRepertoireEvidence("bark", "alert"), []);
+  assert.equal(displacementCluster(["lip"]).cluster, false);
+  const cluster = displacementCluster(["lip", "pawLift", "headTurn"]);
+  assert.equal(cluster.cluster, true);
+  assert.match(cluster.evidence[0], /lineárny meter stresu/);
+  assert.ok(publicSourceRegistry.some((source) => source.name.startsWith("FSD50K")));
+  assert.ok(
+    publicSourceRegistry.every((source) => source.licence.length > 3 && source.use.length > 3),
+  );
+});
+
+test("visible anatomical posture is identified without asserting intent", async () => {
+  const { summarizeBodyScene } = await import("../lib/dog-voice-body.ts");
+  const dog = {
+    box: { x: 0.1, y: 0.2, w: 0.3, h: 0.4 },
+    anatomy: { posture: "sit", points: [{ id: 2 }] },
+  };
+  const result = summarizeBodyScene([{ at: 0, dogs: [dog] }], "unknown");
+  assert.equal(result.title, "Odhad postoja: sed");
+  assert.match(result.detail, /nepreukazuje emóciu/);
+  assert.equal(result.confidence, "nízka");
+});
+
+import {
+  deterministicSample,
+  isCalibrationLicence,
+  validationMetrics,
+} from "../lib/dog-voice-validation.ts";
+
+test("calibration sample accepts only CC0, public domain and CC BY", () => {
+  for (const ok of [
+    "CC0",
+    "Public domain",
+    "CC BY 4.0",
+    "http://creativecommons.org/publicdomain/zero/1.0/",
+    "http://creativecommons.org/licenses/by/3.0/",
+  ])
+    assert.equal(isCalibrationLicence(ok), true, ok);
+  for (const no of [
+    "CC BY-SA 4.0",
+    "CC BY-NC 3.0",
+    "CC BY-ND 4.0",
+    "http://creativecommons.org/licenses/by-nc/3.0/",
+    "http://creativecommons.org/licenses/sampling+/1.0/",
+  ])
+    assert.equal(isCalibrationLicence(no), false, no);
+});
+
+test("validation metrics report per-class errors and abstention", () => {
+  const metrics = validationMetrics([
+    { expected: "bark", predicted: "bark" },
+    { expected: "bark", predicted: "neurčený" },
+    { expected: "growl", predicted: "bark" },
+    { expected: "growl", predicted: "growl" },
+  ]);
+  assert.equal(metrics.total, 4);
+  assert.equal(metrics.coverage, 0.75);
+  assert.equal(metrics.accuracy, 0.5);
+  assert.equal(metrics.perClass.bark.precision, 0.5);
+  assert.equal(metrics.perClass.bark.recall, 0.5);
+  assert.equal(metrics.perClass.bark.abstained, 1);
+  assert.equal(metrics.confusion.growl.bark, 1);
+  assert.ok(metrics.accuracyInterval.low < 0.5 && metrics.accuracyInterval.high > 0.5);
+  const sample = deterministicSample(
+    Array.from({ length: 100 }, (_, i) => ({ id: String(i) })),
+    10,
+  );
+  assert.deepEqual(
+    sample.map((item) => item.id),
+    ["0", "10", "20", "30", "40", "50", "60", "70", "80", "90"],
+  );
+});
+
+test("band-limited fallback retains original calls and rejects weak filtered signals", async () => {
+  const { bandLimitDogAudio, recoverBandLimitedDogAudio } = await import("../lib/dog-voice-lab.ts");
+  const signal = (hz) =>
+    Float32Array.from({ length: 16000 }, (_, i) => Math.sin((2 * Math.PI * hz * i) / 16000));
+  assert.ok(rms(bandLimitDogAudio(signal(500))) > 0.6);
+  assert.ok(rms(bandLimitDogAudio(signal(6000))) < 0.12);
+  assert.equal(rms(bandLimitDogAudio(new Float32Array(400))), 0);
+  const none = { vocal: null, score: 0 };
+  const existing = { vocal: "growl", score: 0.7 };
+  assert.deepEqual(
+    recoverBandLimitedDogAudio(existing, [{ categoryName: "Bark", score: 0.9 }], []),
+    existing,
+  );
+  assert.deepEqual(
+    recoverBandLimitedDogAudio(none, [{ categoryName: "Bark", score: 0.12 }], []),
+    none,
+  );
+  assert.equal(
+    recoverBandLimitedDogAudio(none, [{ categoryName: "Bark", score: 0.7 }], []).vocal,
+    "bark",
+  );
+});
+
+test("two barks with missing acoustic features do not imply regular, harsh or alert intent", () => {
+  const barks = [
+    { start: 0, end: 0.2, vocal: "bark" },
+    { start: 0.6, end: 0.8, vocal: "bark" },
+  ];
+  const result = classifyBarkSequence(barks);
+  assert.equal(result.pattern, "neurčený");
+  assert.equal(result.score, 0.5);
+  assert.match(result.evidence.join(" "), /pravidelnosť zatiaľ neurčená/);
+  assert.doesNotMatch(result.evidence.join(" "), /drsnejší charakter|poplach|frustráci/);
+  assert.equal(classifyBarkSequence([...barks, { start: 1.2, end: 1.4, vocal: "bark" }]).pattern, "neurčený");
+});
+
+test("repeated tonal or missing-feature calls cannot masquerade as harsh barks", () => {
+  const calls = [0, 0.6, 1.2, 1.8].map(start => ({
+    start, end: start + 0.2, vocal: "bark",
+    acoustic: { roughness: 0.1, tonality: 0.8 },
+  }));
+  assert.notEqual(classifyBarkSequence(calls).pattern, "poplach/frustrácia");
+  assert.equal(classifyBarkSequence(calls.map((event, i) => i > 0 ? { ...event, acoustic: undefined } : event)).pattern, "neurčený");
+});
+
+test("unassigned sounds remain low confidence regardless of extra explanatory notes", () => {
+  const event = { start: 0, end: 0.2, vocal: "bark", score: 0.9,
+    acoustic: { dominantHz: 200, roughness: 0.8, tonality: 0.01, spectralCentroidHz: 700, zeroCrossingRate: 0.08, crestFactor: 3 } };
+  const events = [event, { ...event, start: 0.6, end: 0.8, acoustic: { ...event.acoustic, dominantHz: 900 } }];
+  const output = interpretVocalEvent(event, "alert", { events, breed: "mops", bodySummary: "Pes viditeľný." });
+  assert.equal(output.confidence, "nízka");
+  assert.match(output.evidence.join(" "), /Pôvod zvuku nie je priradený/);
+  assert.match(buildSubtitleFile(events, "alert"), /istota nízka/);
+});

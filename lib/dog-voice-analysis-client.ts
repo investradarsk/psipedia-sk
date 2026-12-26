@@ -4,6 +4,8 @@ import {
   needsStreamingAudio,
   dogVoiceMediaKind,
   chooseDogAudioResult,
+  bandLimitDogAudio,
+  recoverBandLimitedDogAudio,
   prepareDogAudioWindow,
   MIN_DOG_AUDIO_RMS,
   waveform,
@@ -244,6 +246,7 @@ export async function analyzeAudio(
     maxResults: 12,
   });
   const windows: SoundWindow[] = [];
+  let bandLimited: Float32Array | null = null;
   try {
     // YAMNet consumes 15,600 samples per 0.975 s. Half-window hops
     // prevent brief calls disappearing at a segment boundary.
@@ -257,7 +260,20 @@ export async function analyzeAudio(
         classifier.classify(input, 16000)[0]?.classifications[0]?.categories ?? [];
       const original = energy >= MIN_DOG_AUDIO_RMS ? classify(clean) : [];
       const enhanced = boosted ? classify(boosted) : [];
-      const detected = chooseDogAudioResult(original, enhanced);
+      let detected = chooseDogAudioResult(original, enhanced);
+      if (!detected.vocal && energy >= MIN_DOG_AUDIO_RMS) {
+        bandLimited ??= bandLimitDogAudio(audio);
+        const view = prepareDogAudioWindow(
+          bandLimited.subarray(begin, Math.min(begin + 15600, audio.length)),
+        );
+        if (view.energy >= MIN_DOG_AUDIO_RMS) {
+          detected = recoverBandLimitedDogAudio(
+            detected,
+            classify(view.clean),
+            view.boosted ? classify(view.boosted) : [],
+          );
+        }
+      }
       windows.push({
         start: offset / 16000,
         end: Math.min(duration, (offset + hop) / 16000),
