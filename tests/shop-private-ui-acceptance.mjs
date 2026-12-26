@@ -246,7 +246,8 @@ try {
               motifSeries: "1",
               breedNames: ["Zlatý retriever"],
               category: "Tričká",
-              priceCents: 2490,
+              priceCents: 2290,
+              variantPrices: [2290, 2490],
               images: [
                 "/tests/fixtures/private-shop-ui/black.svg",
                 "/tests/fixtures/private-shop-ui/green.svg",
@@ -1552,6 +1553,23 @@ try {
           path: resolve(evidence, `shop-route-cart-${width}.png`),
           fullPage: true,
         });
+      if (width === 390) {
+        await page.getByRole("button", { name: "Pokračovať k pokladni" }).click();
+        await page.getByRole("button", { name: "Vyplniť testovacie údaje" }).click();
+        const choices = page.getByRole("radio");
+        if (await choices.count()) await choices.first().check();
+        await page.getByRole("checkbox", { name: /Potvrdzujem, že používam/ }).check();
+        await page.getByRole("button", { name: "Skontrolovať testovacie údaje" }).click();
+        await page.getByRole("radio", { name: /Karta/ }).check();
+        await page.getByRole("button", { name: "Objednať · bez platby" }).click();
+        await page.getByRole("heading", { name: "Simulácia dokončená" }).waitFor();
+        await page.screenshot({
+          path: resolve(evidence, "admin-confirmation-390.png"),
+          fullPage: true,
+        });
+        await page.goBack();
+        await page.getByText("Košík je zatiaľ prázdny.").waitFor();
+      }
       if (width <= 620) await page.getByRole("button", { name: "Konto", exact: true }).click();
       else await page.getByRole("link", { name: "Môj účet", exact: true }).click();
       await page.getByRole("region", { name: "Môj účet" }).waitFor();

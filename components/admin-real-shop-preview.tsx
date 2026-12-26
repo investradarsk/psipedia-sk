@@ -295,6 +295,15 @@ export function AdminRealShopPreview({
   const [confirmClear, setConfirmClear] = useState(false);
   const activeCustomer = customers.find((customer) => customer.id === activeCustomerId) ?? null;
   const [completedCart, setCompletedCart] = useState(false);
+  useEffect(() => {
+    if (!routeBase || !completedCart) return;
+    function leaveConfirmation() {
+      setCart([]);
+      setCompletedCart(false);
+    }
+    window.addEventListener("popstate", leaveConfirmation);
+    return () => window.removeEventListener("popstate", leaveConfirmation);
+  }, [routeBase, completedCart]);
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const d = dialog.current;
@@ -931,7 +940,7 @@ export function AdminRealShopPreview({
                 <RouteAction
                   href={hrefFor({ kind: "cart" })}
                   className={real.shopCartLink}
-                  aria-label={`Košík ${cartCount(cart)}`}
+                  aria-label={`Košík ${completedCart ? 0 : cartCount(cart)}`}
                   onClick={() => {
                     if (routeBase) navigate({ kind: "cart" });
                     else clearProductLocation();
@@ -941,7 +950,7 @@ export function AdminRealShopPreview({
                   }}
                 >
                   <ShoppingCart size={23} aria-hidden="true" />
-                  <span>Košík</span> <b>{cartCount(cart)}</b>
+                  <span>Košík</span> <b>{completedCart ? 0 : cartCount(cart)}</b>
                 </RouteAction>
               </div>
             </div>
@@ -1754,7 +1763,7 @@ export function AdminRealShopPreview({
               <span className={quickNav.marker} aria-hidden="true" />
               <ShoppingCart aria-hidden="true" />
               <span className={quickNav.label}>
-                <span>Košík {cartCount(cart)}</span>
+                <span>Košík {completedCart ? 0 : cartCount(cart)}</span>
               </span>
             </button>
             <button
