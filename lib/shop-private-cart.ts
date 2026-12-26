@@ -1,4 +1,4 @@
-import { euroPrice } from "./shop-customer-offer.ts";
+import { variantEuro } from "./shop-customer-offer.ts";
 import type { ShopPreviewProduct } from "./shop-supplier-preview";
 
 /** Private, client-side checkout sandbox. These lines are not supplier orders. */
@@ -7,6 +7,7 @@ export const SHOP_CART_MAX_LINES = 100;
 export const SHOP_CART_MAX_NAME = 25;
 export type ShopCartVariant = { key: string; label: string };
 export type ShopCartLine = {
+  photo?: string;
   id: string;
   productId: string;
   supplier: ShopPreviewProduct["supplier"];
@@ -69,16 +70,21 @@ function resolveVariant(variants: ShopCartVariant[], value: string) {
   const byLabel = variants.filter((v) => v.label === value);
   return byLabel.length === 1 ? byLabel[0] : null;
 }
+export function cartVariantPrice(product: ShopPreviewProduct, key: string) {
+  const v = product.variants.find(
+    (v) => (v.id !== undefined ? "id:" + v.id : "label:" + v.label) === key,
+  );
+  return v && v.available !== false ? variantEuro(product, v) : null;
+}
 export function createCartLine(
   product: ShopPreviewProduct,
   draft: ShopCartDraft,
   id: string,
+  photo?: string,
 ): ShopCartLine | null {
   if (
-    product.photoPersonalization ||
+    !!product.photoPersonalization !== !!photo ||
     !id ||
-    euroPrice(product) === null ||
-    !validPrice(product.priceCents) ||
     !validCartQuantity(draft.quantity) ||
     !validNames(draft)
   )
@@ -86,8 +92,11 @@ export function createCartLine(
   const variants = cartVariantsForProduct(product);
   const selected = resolveVariant(variants, draft.variant);
   if (!selected) return null;
+  const cents = cartVariantPrice(product, selected.key);
+  if (!validPrice(cents)) return null;
   return {
     id,
+    ...(photo ? { photo } : {}),
     productId: product.id,
     supplier: product.supplier,
     title: product.title,
@@ -96,7 +105,7 @@ export function createCartLine(
     variants,
     owner: draft.owner.trim(),
     dog: draft.dog.trim(),
-    cents: product.priceCents,
+    cents,
     quantity: draft.quantity,
   };
 }
@@ -148,7 +157,12 @@ export function cartCurrentProduct(line: ShopCartLine, products: readonly ShopPr
 }
 export function cartLineIsCurrent(line: ShopCartLine, products: readonly ShopPreviewProduct[]) {
   const product = cartCurrentProduct(line, products);
-  if (!product || product.photoPersonalization || euroPrice(product) !== line.cents) return false;
+  if (
+    !product ||
+    !!product.photoPersonalization !== !!line.photo ||
+    cartVariantPrice(product, line.variantKey) !== line.cents
+  )
+    return false;
   const variant = resolveVariant(cartVariantsForProduct(product), line.variantKey);
   return Boolean(variant && variant.label === line.variant);
 }

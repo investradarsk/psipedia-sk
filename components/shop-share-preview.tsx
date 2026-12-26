@@ -1,4 +1,5 @@
 "use client";
+import { CancelDemo, DemoSteps, DemoTerms } from "./admin-shop-checkout-form";
 import { motifGroups, seriesCards, motifTitle } from "@/lib/shop-motif-series";
 import { MotifSelector, ShopBreedFilter } from "./shop-breed-filter";
 import { ShopGiftHero } from "./shop-gift-hero";
@@ -12,6 +13,7 @@ import {
   validCartQuantity,
 } from "@/lib/shop-private-cart";
 import {
+  sharedPrice,
   SharedAccount,
   SharedCart,
   SharedCheckout,
@@ -22,6 +24,7 @@ import {
   validDemoCart,
   type SharedLine,
   type SharedOrder,
+  type SharedReceipt,
 } from "./shop-share-demo";
 import quickNav from "./mobile-quick-navigation.module.css";
 import { PawMark } from "./icons";
@@ -196,7 +199,7 @@ function SharedStorefront({ products }: { products: SharedShopProduct[] }) {
   function add() {
     if (
       !selected ||
-      !selected.priceCents ||
+      !sharedPrice(selected, variant) ||
       !selected.variants.includes(variant) ||
       !validCartQuantity(quantity) ||
       !dog.trim() ||
@@ -218,7 +221,12 @@ function SharedStorefront({ products }: { products: SharedShopProduct[] }) {
     ]);
     navigate("cart");
   }
-  function finish(shipping: string) {
+  async function cancelOrder(id: string) {
+    if (!orders.some((o) => o.id === id && !o.cancelled)) return false;
+    setOrders((list) => list.map((o) => (o.id === id ? { ...o, cancelled: true } : o)));
+    return true;
+  }
+  function finish(receipt: SharedReceipt) {
     if (!validDemoCart(cart) || orders.length >= demoOrderLimit) return;
     const order = {
       id: "DEMO-" + String(orders.length + 1).padStart(3, "0"),
@@ -228,7 +236,7 @@ function SharedStorefront({ products }: { products: SharedShopProduct[] }) {
         quantity: line.quantity,
       })),
       subtotal: demoSubtotal(cart),
-      shipping,
+      ...receipt,
       time: new Date().toLocaleString("sk-SK"),
     };
     setOrders((old) => [order, ...old]);
@@ -301,7 +309,7 @@ function SharedStorefront({ products }: { products: SharedShopProduct[] }) {
     setDog("");
     setOwner("");
     setQuantity(1);
-    selectVariant(p, p.variants[0] ?? "");
+    selectVariant(p, p.variants.find((v) => sharedPrice(p, v)) ?? p.variants[0] ?? "");
     requestAnimationFrame(scroll);
   };
   return (
@@ -520,7 +528,9 @@ function SharedStorefront({ products }: { products: SharedShopProduct[] }) {
                     {[selected.category, ...(selected.breedNames ?? [])].join(" · ")}
                   </span>
                   <h1>{selected.title}</h1>
-                  <strong className={share.price}>{priceLabel(selected.priceCents)}</strong>
+                  <strong className={share.price}>
+                    {priceLabel(sharedPrice(selected, variant))}
+                  </strong>
                   <p>{selected.description}</p>
                   <button
                     className={share.back}
@@ -549,7 +559,7 @@ function SharedStorefront({ products }: { products: SharedShopProduct[] }) {
                         onChange={(e) => selectVariant(selected, e.target.value)}
                       >
                         {selected.variants.map((v) => (
-                          <option key={v} value={v}>
+                          <option key={v} value={v} disabled={!sharedPrice(selected, v)}>
                             {customerVariant(v)}
                           </option>
                         ))}
@@ -622,7 +632,7 @@ function SharedStorefront({ products }: { products: SharedShopProduct[] }) {
                     type="button"
                     className={styles.primary + " " + share.addToCart}
                     disabled={
-                      !selected.priceCents ||
+                      !sharedPrice(selected, variant) ||
                       !selected.variants.includes(variant) ||
                       !dog.trim() ||
                       (selected.photoPersonalization && !photo) ||
@@ -657,6 +667,7 @@ function SharedStorefront({ products }: { products: SharedShopProduct[] }) {
             <SharedCheckout lines={cart} onBack={() => navigate("cart")} onFinish={finish} />
           ) : screen === "account" ? (
             <SharedAccount
+              onCancel={cancelOrder}
               orders={orders}
               signedIn={signedIn}
               onSignIn={() => setSignedIn(true)}
@@ -665,7 +676,21 @@ function SharedStorefront({ products }: { products: SharedShopProduct[] }) {
             />
           ) : screen === "complete" ? (
             <section className={share.demoPane}>
-              <h1>Skúšobná objednávka dokončená</h1>
+              <DemoSteps step={3} />
+              <h1>
+                {orders[0]?.cancelled ? "Objednávka zrušená" : "Skúšobná objednávka dokončená"}
+              </h1>
+              {orders[0] && (
+                <>
+                  <p>
+                    {orders[0].shipping} · {orders[0].payment} ·{" "}
+                    {priceLabel(orders[0].subtotal + orders[0].deliveryCents)}
+                  </p>
+                  {!orders[0].cancelled && (
+                    <CancelDemo onCancel={() => cancelOrder(orders[0].id)} />
+                  )}
+                </>
+              )}
               <p role="status">
                 {orders[0]?.id} · Nič nebolo odoslané, zaplatené ani uložené na server.
               </p>
@@ -775,7 +800,10 @@ function SharedStorefront({ products }: { products: SharedShopProduct[] }) {
                           : [p.category, ...(p.breedNames ?? [])].join(" · ")}
                       </small>
                       <h3>{p.title}</h3>
-                      <strong>{priceLabel(p.priceCents)}</strong>
+                      <strong>
+                        {p.variantPrices?.some((v) => v && v !== p.priceCents) ? "od " : ""}
+                        {priceLabel(p.priceCents)}
+                      </strong>
                       <button className={styles.primary} onClick={() => open(p)}>
                         Zobraziť produkt
                       </button>
@@ -786,6 +814,7 @@ function SharedStorefront({ products }: { products: SharedShopProduct[] }) {
             </>
           )}
         </section>
+        {screen !== "checkout" && <DemoTerms shared />}
         <footer className={share.footer}>Psipedia.sk · Neverejný náhľad e-shopu · DEMO</footer>
       </div>
       <nav className={quickNav.bar} aria-label="Rýchla navigácia obchodu">

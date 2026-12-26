@@ -56,9 +56,11 @@ export function ShopCustomerPhotoProof({
   dog,
   owner,
   demoPreview,
+  adminPreview,
 }: {
   dog: string;
   owner: string;
+  adminPreview?: (preview: string | null) => void;
   demoPreview?: (preview: string | null) => void;
 }) {
   const [bitmap, setBitmap] = useState<ImageBitmap | null>(null);
@@ -89,6 +91,7 @@ export function ShopCustomerPhotoProof({
     request.current += 1;
     setBitmap(null);
     demoPreview?.(null);
+    adminPreview?.(null);
     setCrop(initialCrop);
     setError("");
     setLoading(false);
@@ -136,15 +139,17 @@ export function ShopCustomerPhotoProof({
     try {
       drawPhotoMotif(canvas.current, bitmap, crop, shape, ink, names, 388);
       demoPreview?.(canvas.current.toDataURL("image/png"));
+      adminPreview?.(quality?.canExport ? canvas.current.toDataURL("image/png") : null);
     } catch {
       queueMicrotask(() => {
+        if (active) adminPreview?.(null);
         if (active) setError("Náhľad sa nepodarilo vykresliť.");
       });
     }
     return () => {
       active = false;
     };
-  }, [bitmap, crop, shape, ink, names, demoPreview]);
+  }, [bitmap, crop, shape, ink, names, demoPreview, adminPreview, quality?.canExport]);
 
   async function exportPng() {
     if (!bitmap || !quality?.canExport || exporting) return;
@@ -294,7 +299,7 @@ export function ShopCustomerPhotoProof({
       <p>
         {demoPreview
           ? "Fotografia a výrez zostávajú v pamäti tohto náhľadu. Nikam sa neposielajú a obnovením stránky sa odstránia. Ide o simuláciu, nie výrobný súbor."
-          : "Fotografia zostáva iba v tomto prehliadači a po opustení detailu sa odstráni. Stiahnutý PNG je pracovný motív, nie maketa dodávateľa. Nič sa neodosiela na výrobu."}
+          : "Fotografia zostane iba v tomto okne. V košíku uvidíte pracovný náhľad, do záznamu objednávky sa neuloží. Stiahnutý PNG je pracovný motív, nie maketa dodávateľa. Nič sa neodosiela na výrobu."}
       </p>
     </section>
   );

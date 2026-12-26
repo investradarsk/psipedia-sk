@@ -1,7 +1,9 @@
 "use client";
+import { DemoPaymentPicker, CancelDemo, DemoSteps } from "./admin-shop-checkout-form";
+import { sampleDelivery, type DemoPayment } from "@/lib/shop-demo-options";
 import { customerVariant } from "@/lib/shop-customer-labels";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useRef } from "react";
 import type { ShopPreviewProduct } from "@/lib/shop-supplier-preview";
 import {
   SHOP_CART_MAX_NAME,
@@ -14,6 +16,7 @@ import {
   cartLineSubtotal,
   cartSubtotal,
   cartVariantsForProduct,
+  cartVariantPrice,
   createCartLine,
   editCartLine,
   validCartQuantity,
@@ -48,6 +51,7 @@ type Props = {
   storageError?: string;
   demoCapacity: boolean;
   onShowOrders: () => void;
+  onCancel: (id: string) => Promise<boolean>;
   initialCheckout?: CheckoutDetails | null;
   customerName?: string;
   routeStage?: "cart" | "checkout";
@@ -79,14 +83,23 @@ export function AdminShopCart({
   onRecordDemo,
   demoCapacity,
   onShowOrders,
+  onCancel,
   initialCheckout,
   customerName,
   persistent = false,
   storageError = "",
-  shippingSettings = EMPTY_SHIPPING,
+  shippingSettings: configured,
   routeStage,
   onRouteStage,
 }: Props) {
+  const shippingSettings =
+    configured && !configured.methods.length && configured.revision === 0
+      ? sampleDelivery
+      : (configured ?? EMPTY_SHIPPING);
+  const [payment, setPayment] = useState<DemoPayment>("Karta");
+  const [submitting, setSubmitting] = useState(false);
+  const [cancelled, setCancelled] = useState(false);
+  const container = useRef<HTMLElement>(null);
   const [stage, setStage] = useState<Stage>("cart");
   const [orderId, setOrderId] = useState<string | null>(null);
   const [editing, setEditing] = useState<Edit | null>(null);
@@ -121,6 +134,13 @@ export function AdminShopCart({
       ? quoteShipping(shippingSettings, shippingCountry, selectedMethod.id, discountedSubtotalCents)
       : null;
   const shippingReady = Boolean(currentQuote) || (!availableMethods.length && !shippingSelection);
+  useEffect(() => {
+    const node = container.current;
+    if (!node) return;
+    const modal = node.closest("dialog");
+    if (modal) modal.scrollTop = 0;
+    else if (routeStage) window.scrollTo({ top: 0 });
+  }, [stage, routeStage]);
   const current = (line: ShopCartLine) => !products || cartLineIsCurrent(line, products);
   const ready = canReviewCart(lines) && lines.every(current);
   const itemCount = cartCount(lines);
@@ -162,7 +182,7 @@ export function AdminShopCart({
     const product = products ? cartCurrentProduct(line, products) : undefined;
     const edited = products
       ? product
-        ? createCartLine(product, editing.draft, line.id)
+        ? createCartLine(product, editing.draft, line.id, line.photo)
         : null
       : editCartLine(line, editing.draft);
     if (!edited) {
@@ -171,7 +191,7 @@ export function AdminShopCart({
       );
       return;
     }
-    onChange(lines.map((item) => (item.id === line.id ? edited : item)));
+    onChange(lines.map((item) => (item.id === line.id ? { ...edited, title: line.title } : item)));
     setEditing(null);
     setError("");
   }
@@ -219,7 +239,17 @@ export function AdminShopCart({
         ? { code: couponEvaluation.coupon.code, discountCents: couponEvaluation.discountCents }
         : null,
     });
-    if (!order || !(await onRecordDemo(order))) {
+    if (submitting) return;
+    setSubmitting(true);
+    let recorded = false;
+    try {
+      recorded = !!order && (await onRecordDemo({ ...order, payment }));
+    } catch {
+      recorded = false;
+    } finally {
+      setSubmitting(false);
+    }
+    if (!order || !recorded) {
       setError(
         "Testovaciu objednávku sa nepodarilo zaznamenať. Skontrolujte košík a limit testov.",
       );
@@ -231,12 +261,12 @@ export function AdminShopCart({
   }
 
   return (
-    <section className={styles.cart} aria-label="Testovací objednávkový proces">
+    <section ref={container} className={styles.cart} aria-label="Testovací objednávkový proces">
+      <DemoSteps step={["cart", "checkout", "review", "complete"].indexOf(stage)} />
       <p className={styles.banner}>
-        <strong>DEMO · Neverejný obchod.</strong> Žiadna platba, skutočná objednávka ani odoslanie
-        dodávateľovi. Kontaktné údaje sa neukladajú.{" "}
+        <strong>DEMO · Neverejný obchod.</strong> Bez úhrady a výroby. Dodaciu adresu neukladáme.{" "}
         {persistent
-          ? "Testovací záznam zostáva súkromne uložený; používaj iba vymyslené mená."
+          ? "Použite vymyslené mená. Údaje z potlače uvidí správca."
           : "Testovací záznam ostáva iba v pamäti stránky."}
       </p>
       {storageError && <p role="alert">{storageError}</p>}
@@ -264,11 +294,14 @@ export function AdminShopCart({
                     : []
                   : line.variants;
                 const selectedKey = editForLine?.draft.variant ?? "";
+                const editPrice =
+                  product && editForLine ? cartVariantPrice(product, selectedKey) : line.cents;
                 const lineName = line.title + " (" + (index + 1) + ")";
                 const selectedValue = line.variantKey.startsWith("id:")
                   ? line.variantKey.slice(3)
                   : line.variant;
-                const photo = product ? initialPhotoForVariant(product, selectedValue) : "";
+                const photo =
+                  line.photo ?? (product ? initialPhotoForVariant(product, selectedValue) : "");
                 return (
                   <li key={line.id} className={styles.line}>
                     <div className={styles.productLine}>
@@ -366,10 +399,17 @@ export function AdminShopCart({
                           saveEdit(line);
                         }}
                       >
+                        {line.photo && (
+                          <p>
+                            Meno je súčasťou fotomotívu. Pre zmenu ho vytvorte znova v detaile
+                            produktu.
+                          </p>
+                        )}
                         <label>
                           Meno majiteľa (nepovinné)
                           <input
                             maxLength={SHOP_CART_MAX_NAME}
+                            readOnly={!!line.photo}
                             value={editForLine.draft.owner}
                             onChange={(e) => updateDraft({ owner: e.target.value })}
                           />
@@ -379,6 +419,7 @@ export function AdminShopCart({
                           <input
                             maxLength={SHOP_CART_MAX_NAME}
                             required
+                            readOnly={!!line.photo}
                             value={editForLine.draft.dog}
                             onChange={(e) => updateDraft({ dog: e.target.value })}
                           />
@@ -401,11 +442,11 @@ export function AdminShopCart({
                             ))}
                           </select>
                         </label>
-                        {product && product.priceCents !== line.cents && (
+                        {editPrice !== line.cents && (
                           <p className={styles.warning}>
                             Nová cena za kus:{" "}
-                            {product.priceCents !== null
-                              ? formatPreviewPrice(product.priceCents)
+                            {editPrice !== null
+                              ? formatPreviewPrice(editPrice)
                               : "ešte nie je určená"}
                             .
                           </p>
@@ -534,11 +575,17 @@ export function AdminShopCart({
         <>
           <div className={styles.review}>
             <h3 className={styles.heading}>
-              {stage === "complete" ? "Simulácia dokončená" : "Kontrola testovacej objednávky"}
+              {cancelled
+                ? "Objednávka zrušená"
+                : stage === "complete"
+                  ? "Simulácia dokončená"
+                  : "Kontrola testovacej objednávky"}
             </h3>
             <p>
               {stage === "complete"
-                ? "Test úspešne dokončený. Nič nebolo zaplatené ani odoslané. Záznam nájdete v testovacích objednávkach."
+                ? cancelled
+                  ? "Storno bolo zaznamenané. Nevznikla platba ani zásielka."
+                  : "Test úspešne dokončený. Nič nebolo zaplatené ani odoslané. Záznam nájdete v testovacích objednávkach."
                 : "Skontrolujte produkty, počet kusov, varianty a mená pred dokončením skúšobnej objednávky."}
             </p>
             {stage === "complete" && orderId && <p role="status">Číslo testu: {orderId}</p>}
@@ -547,6 +594,11 @@ export function AdminShopCart({
                 details={checkoutDetails}
                 onEdit={() => setStage("checkout")}
               />
+            )}
+            {stage === "review" ? (
+              <DemoPaymentPicker value={payment} onChange={setPayment} />
+            ) : (
+              <p>Spôsob platby · {payment} (simulácia)</p>
             )}
             <ul className={styles.reviewLines}>
               {lines.map((line) => (
@@ -616,14 +668,25 @@ export function AdminShopCart({
               {stage === "review" ? (
                 <button
                   type="button"
-                  disabled={!ready || !checkoutDetails || !shippingReady || !demoCapacity}
+                  disabled={
+                    submitting || !ready || !checkoutDetails || !shippingReady || !demoCapacity
+                  }
                   className={styles.primary}
                   onClick={complete}
                 >
-                  Simulovať dokončenie · bez platby
+                  {submitting ? "Spracúvam…" : "Objednať · bez platby"}
                 </button>
               ) : (
                 <>
+                  {orderId && !cancelled && (
+                    <CancelDemo
+                      onCancel={async () => {
+                        const ok = await onCancel(orderId);
+                        if (ok) setCancelled(true);
+                        return ok;
+                      }}
+                    />
+                  )}
                   <button type="button" className={styles.light} onClick={onContinue}>
                     Ukončiť ukážku
                   </button>

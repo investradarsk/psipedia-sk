@@ -1,3 +1,4 @@
+import { paymentMethods } from "./shop-demo-options.ts";
 import { z } from "zod";
 import { DEMO_ORDER_STATES, MAX_DEMO_ORDERS, type DemoOrder } from "./shop-private-orders.ts";
 import { evaluateDemoCoupon } from "./shop-private-coupons.ts";
@@ -29,6 +30,7 @@ const line = z.strictObject({
 });
 const order = z
   .strictObject({
+    payment: z.enum(paymentMethods).optional(),
     id: orderId,
     createdAt: z.iso.datetime(),
     state,

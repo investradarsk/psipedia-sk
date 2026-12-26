@@ -1,4 +1,4 @@
-import { euroPrice, customerDescription } from "./shop-customer-offer.ts";
+import { euroPrice, variantEuro, customerDescription } from "./shop-customer-offer.ts";
 import { motifGroups } from "./shop-motif-series.ts";
 import type { ShopPreviewProduct } from "./shop-supplier-preview.ts";
 import { printfulPreviewPhoto } from "./printful-catalog.ts";
@@ -13,6 +13,7 @@ export type SharedShopProduct = {
   breedNames?: string[];
   images: string[];
   variants: string[];
+  variantPrices?: (number | null)[];
   variantImageIndexes: number[][];
   sizeGuide: string;
   photoPersonalization: boolean;
@@ -23,7 +24,7 @@ export function sharedShopProducts(products: ShopPreviewProduct[]): SharedShopPr
   return products.flatMap((p, index) => {
     const group = groups.get(p);
     if (group && !codes.has(group)) codes.set(group, String(codes.size + 1));
-    const price = euroPrice(p);
+
     const title = p.title.trim();
     if (!title || /^(copy of|kópia)/i.test(title)) return [];
     function photo(value: unknown) {
@@ -59,6 +60,16 @@ export function sharedShopProducts(products: ShopPreviewProduct[]): SharedShopPr
     const variants = [
       ...new Set(p.variants.filter((v) => v.available === true).map((v) => v.label.slice(0, 100))),
     ].slice(0, 100);
+    const variantPrices = p.variants.some((v) => v.retailCents !== undefined)
+      ? variants.map((label) => {
+          const entries = p.variants.filter(
+            (v) => v.available === true && v.label.slice(0, 100) === label,
+          );
+          return entries.length === 1 ? variantEuro(p, entries[0]) : null;
+        })
+      : undefined;
+    const quotes = variantPrices?.filter((v): v is number => v !== null);
+    const price = quotes ? (quotes.length ? Math.min(...quotes) : null) : euroPrice(p);
     // Normalize each URL just once and associate verified galleries to customer-facing label
     // positions. Never copy supplier variant IDs into the response.
     const labelIndex = new Map(variants.map((label, index) => [label, index]));
@@ -124,6 +135,7 @@ export function sharedShopProducts(products: ShopPreviewProduct[]): SharedShopPr
             : null,
         images,
         variants,
+        ...(variantPrices ? { variantPrices } : {}),
         variantImageIndexes,
         sizeGuide: (p.sizeGuide ?? "")
           .replace(/<[^>]*>/g, " ")
