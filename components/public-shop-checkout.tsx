@@ -3,7 +3,7 @@
 import { PublicShopNotice } from "@/components/public-shop-notice";
 import { PublicShopTrust } from "@/components/public-shop-trust";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { usePublicCart } from "@/components/public-shop-cart";
 import type { ShopShippingSettings } from "@/lib/private-shop-shipping";
 import { formatPreviewPrice } from "@/lib/shop-preview-catalog";
@@ -12,6 +12,7 @@ import type { PublicShopProduct } from "@/lib/shop-public-catalog";
 import {
   publicCheckoutSummary,
   validatePublicCheckout,
+  validatePublicCheckoutConsents,
   type PublicCheckoutErrors,
   type PublicCheckoutValues,
 } from "@/lib/shop-public-checkout";
@@ -52,6 +53,10 @@ export function PublicCheckoutView({
   const [appliedCoupon, setAppliedCoupon] = useState("");
   const [shippingMethodId, setShippingMethodId] = useState("");
   const [checked, setChecked] = useState(false);
+  const [termsAccepted, setTermsAccepted] = useState(false);
+  const [marketingConsent, setMarketingConsent] = useState(false);
+  const [consentError, setConsentError] = useState("");
+  const errorSummaryRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (!ready) return;
@@ -192,8 +197,10 @@ export function PublicCheckoutView({
         </div>
       </section>
 
-      <section aria-label="Spôsob doručenia" className={styles.card}>
-        <h2>Spôsob doručenia</h2>
+      <fieldset className={styles.card}>
+        <legend>
+          <h2>Spôsob doručenia</h2>
+        </legend>
         {summary.shippingMethods.length ? (
           summary.shippingMethods.map((method) => {
             const freeText = publicFreeShippingText(method, summary.discountedSubtotalCents);
@@ -226,7 +233,7 @@ export function PublicCheckoutView({
           <p>Pre túto krajinu zatiaľ nie je nastavený spôsob doručenia.</p>
         )}
         <p>{PUBLIC_PRICE_NO_DELIVERY_PROMISE}</p>
-      </section>
+      </fieldset>
 
       <section aria-label="Prehľad cien" className={styles.summaryCard}>
         <h2>Prehľad cien</h2>
@@ -258,13 +265,82 @@ export function PublicCheckoutView({
 
       <PublicShopTrust />
 
+      <fieldset className={styles.card}>
+        <legend>
+          <h2>Súhlasy</h2>
+        </legend>
+        <label className={styles.consent}>
+          <input
+            type="checkbox"
+            checked={termsAccepted}
+            aria-invalid={Boolean(consentError)}
+            aria-describedby={consentError ? "checkout-terms-error" : undefined}
+            onChange={(event) => {
+              setTermsAccepted(event.target.checked);
+              setConsentError("");
+              setChecked(false);
+            }}
+          />
+          <span>
+            Súhlasím s <Link href="/obchod/obchodne-podmienky">obchodnými podmienkami</Link> a
+            beriem na vedomie{" "}
+            <Link href="/obchod/ochrana-osobnych-udajov">ochranu osobných údajov</Link>. *
+          </span>
+        </label>
+        {consentError && (
+          <p className={styles.error} id="checkout-terms-error" role="alert">
+            {consentError}
+          </p>
+        )}
+        <label className={styles.consent}>
+          <input
+            type="checkbox"
+            checked={marketingConsent}
+            onChange={(event) => setMarketingConsent(event.target.checked)}
+          />
+          <span>
+            Chcem dostávať novinky a akcie obchodu e-mailom. Nepovinné, súhlas môžem kedykoľvek
+            odvolať a nákup na ňom nezávisí.
+          </span>
+        </label>
+      </fieldset>
+
+      {(Object.keys(errors).length > 0 || consentError) && (
+        <div
+          ref={errorSummaryRef}
+          tabIndex={-1}
+          role="alert"
+          aria-label="Chyby vo formulári"
+          className={styles.card}
+        >
+          <h2>Skontrolujte prosím formulár</h2>
+          <ul>
+            {Object.entries(errors).map(([name, message]) => (
+              <li key={name}>
+                <a href={`#checkout-${name}`}>{message}</a>
+              </li>
+            ))}
+            {consentError && <li>{consentError}</li>}
+          </ul>
+        </div>
+      )}
+
       <button
         type="button"
         className={styles.primary}
         onClick={() => {
           const next = validatePublicCheckout(values);
+          const consentErrors = validatePublicCheckoutConsents({
+            termsAccepted,
+            marketingConsent,
+          });
           setErrors(next);
-          setChecked(Object.keys(next).length === 0);
+          setConsentError(consentErrors.termsAccepted ?? "");
+          const ok = Object.keys(next).length === 0 && !consentErrors.termsAccepted;
+          setChecked(ok);
+          if (!ok) {
+            requestAnimationFrame(() => errorSummaryRef.current?.focus());
+          }
         }}
       >
         Skontrolovať údaje

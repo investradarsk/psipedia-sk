@@ -1,7 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { publicCheckoutSummary, validatePublicCheckout } from "../lib/shop-public-checkout.ts";
+import {
+  publicCheckoutSummary,
+  validatePublicCheckout,
+  validatePublicCheckoutConsents,
+} from "../lib/shop-public-checkout.ts";
 
 const values = {
   contactName: "Jana Nováková",
@@ -105,4 +109,19 @@ test("checkout route is gated, noindex and sends nothing", () => {
   assert.match(page, /notFound\(\)/);
   assert.match(component, /platba nie je aktívna/);
   assert.doesNotMatch(component, /fetch\(|XMLHttpRequest|sendBeacon/);
+});
+
+test("terms consent is required, marketing consent is optional", () => {
+  assert.match(
+    validatePublicCheckoutConsents({ termsAccepted: false, marketingConsent: false }).termsAccepted,
+    /obchodnými podmienkami/,
+  );
+  assert.deepEqual(
+    validatePublicCheckoutConsents({ termsAccepted: true, marketingConsent: false }),
+    {},
+  );
+  const source = readFileSync("components/public-shop-checkout.tsx", "utf8");
+  assert.match(source, /Súhlasím s/);
+  assert.match(source, /Nepovinné, súhlas môžem kedykoľvek/);
+  assert.match(source, /useState\(false\);\s*\n\s*const \[marketingConsent/);
 });

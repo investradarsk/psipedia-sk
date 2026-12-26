@@ -41,3 +41,17 @@ test("empty catalogue explains itself and offers a way onward", () => {
   assert.match(read("components/public-shop-notice.tsx"), /role="status"/);
   assert.match(read("lib/shop-public-errors.ts"), /Katalóg je zatiaľ prázdny/);
 });
+
+test("gallery and filters are keyboard and screen-reader friendly", () => {
+  const detail = read("app/obchod/[slug]/page.tsx");
+  assert.match(detail, /aria-describedby="galeria-navod"/);
+  assert.match(detail, /tabIndex=\{0\}/);
+  assert.match(detail, /<figcaption>/);
+  const catalog = read("components/public-shop-catalog.tsx");
+  assert.match(catalog, /aria-controls="zoznam-produktov"/);
+  assert.match(catalog, /id="pocet-vysledkov" role="status" aria-live="polite"/);
+  assert.match(catalog, /Odstrániť filter kategórie/);
+  const checkout = read("components/public-shop-checkout.tsx");
+  assert.match(checkout, /<fieldset/);
+  assert.match(checkout, /aria-label="Chyby vo formulári"/);
+});

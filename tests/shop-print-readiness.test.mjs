@@ -20,6 +20,9 @@ const verified = (sku) => ({
   placement: "front",
   status: "verified",
   sku,
+  artworkOrigin: "Originálna grafika pre Psipediu",
+  licenseNote: "Vlastná tvorba, bez cudzích prvkov",
+  rightsChecked: true,
 });
 
 test("verified file with unique SKU is launch-ready", () => {
@@ -56,6 +59,8 @@ test("unverified, undersized file without placement is flagged", () => {
     "file_not_verified",
     "low_resolution",
     "missing_placement",
+    "missing_artwork_origin",
+    "missing_license_evidence",
   ]);
 });
 
@@ -103,4 +108,22 @@ test("parsePrintRegistry drops invalid rows and normalises fields", () => {
   assert.equal(registry["printify:p1:v1"].status, "missing");
   assert.equal(registry["printify:p1:v2"], undefined);
   assert.deepEqual(parsePrintRegistry(null), {});
+});
+
+test("artwork origin and licence evidence are required for readiness", () => {
+  const variants = [variant("printify", "p1", "v1")];
+  const entry = verified("SKU-1");
+  delete entry.artworkOrigin;
+  entry.rightsChecked = false;
+  const { variants: assessed, summary } = assessPrintReadiness(variants, {
+    [variants[0].key]: entry,
+  });
+  assert.equal(assessed[0].ready, false);
+  assert.deepEqual(assessed[0].issues, ["missing_artwork_origin", "missing_license_evidence"]);
+  assert.equal(summary.issueCounts.missing_license_evidence, 1);
+  const parsed = parsePrintRegistry({
+    [variants[0].key]: { ...verified("SKU-1"), rightsChecked: "yes" },
+  });
+  assert.equal(parsed[variants[0].key].rightsChecked, false);
+  assert.match(parsed[variants[0].key].artworkOrigin, /Originálna/);
 });
