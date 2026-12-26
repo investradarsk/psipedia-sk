@@ -62,6 +62,30 @@ export function validatePublicCheckout(values: PublicCheckoutValues): PublicChec
   return errors;
 }
 
+export type PublicCheckoutConsents = {
+  /** Required: agreement with terms and privacy information. */
+  termsAccepted: boolean;
+  /** Optional marketing consent; never a condition of purchase. */
+  marketingConsent: boolean;
+};
+
+export type PublicCheckoutConsentErrors = Partial<Record<keyof PublicCheckoutConsents, string>>;
+
+/**
+ * Terms must be accepted before an order can be placed; marketing consent
+ * is separate, optional and unchecked by default.
+ */
+export function validatePublicCheckoutConsents(
+  consents: PublicCheckoutConsents,
+): PublicCheckoutConsentErrors {
+  const errors: PublicCheckoutConsentErrors = {};
+  if (!consents.termsAccepted) {
+    errors.termsAccepted =
+      "Pred objednaním je potrebné súhlasiť s obchodnými podmienkami a ochranou osobných údajov.";
+  }
+  return errors;
+}
+
 export type PublicCheckoutSummary = {
   subtotalCents: number;
   discountCents: number;

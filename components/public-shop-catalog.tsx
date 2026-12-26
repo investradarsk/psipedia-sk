@@ -108,7 +108,7 @@ export function PublicShopCatalog({ products }: { products: PublicShopProduct[] 
 
   return (
     <div>
-      <div className={styles.controls}>
+      <div className={styles.controls} role="search" aria-label="Filtrovanie produktov">
         <label className={styles.field}>
           Hľadať produkt
           <span className={styles.searchWrap}>
@@ -117,6 +117,8 @@ export function PublicShopCatalog({ products }: { products: PublicShopProduct[] 
               value={query}
               onChange={(event) => setQuery(event.target.value)}
               placeholder="Napríklad tričko, hrnček…"
+              aria-controls="zoznam-produktov"
+              aria-describedby="pocet-vysledkov"
               autoComplete="off"
               enterKeyHint="search"
             />
@@ -134,7 +136,12 @@ export function PublicShopCatalog({ products }: { products: PublicShopProduct[] 
         </label>
         <label className={styles.field}>
           Kategória
-          <select value={category} onChange={(event) => setCategory(event.target.value)}>
+          <select
+            value={category}
+            aria-controls="zoznam-produktov"
+            aria-describedby="pocet-vysledkov"
+            onChange={(event) => setCategory(event.target.value)}
+          >
             <option value="">Všetky kategórie</option>
             {categories.map((item) => (
               <option key={item} value={item}>
@@ -147,6 +154,8 @@ export function PublicShopCatalog({ products }: { products: PublicShopProduct[] 
           Zoradiť
           <select
             value={sort}
+            aria-controls="zoznam-produktov"
+            aria-describedby="pocet-vysledkov"
             onChange={(event) => {
               if (isPublicShopSort(event.target.value)) setSort(event.target.value);
             }}
@@ -159,7 +168,7 @@ export function PublicShopCatalog({ products }: { products: PublicShopProduct[] 
           </select>
         </label>
       </div>
-      <p role="status" aria-live="polite" className={styles.resultRow}>
+      <p id="pocet-vysledkov" role="status" aria-live="polite" className={styles.resultRow}>
         <span>{publicShopResultLabel(visible.length)}</span>
         {filtered ? (
           <button
@@ -179,21 +188,33 @@ export function PublicShopCatalog({ products }: { products: PublicShopProduct[] 
         <ul className={styles.activeFilters} aria-label="Aktívne filtre">
           {query.trim() !== "" ? (
             <li>
-              <button type="button" onClick={() => setQuery("")}>
+              <button
+                type="button"
+                aria-label={`Odstrániť filter hľadania ${query.trim()}`}
+                onClick={() => setQuery("")}
+              >
                 „{query.trim()}“ ×
               </button>
             </li>
           ) : null}
           {category !== "" ? (
             <li>
-              <button type="button" onClick={() => setCategory("")}>
+              <button
+                type="button"
+                aria-label={`Odstrániť filter kategórie ${category}`}
+                onClick={() => setCategory("")}
+              >
                 {category} ×
               </button>
             </li>
           ) : null}
           {sort !== "odporucane" ? (
             <li>
-              <button type="button" onClick={() => setSort("odporucane")}>
+              <button
+                type="button"
+                aria-label="Zrušiť zvolené zoradenie"
+                onClick={() => setSort("odporucane")}
+              >
                 {PUBLIC_SHOP_SORTS.find((item) => item.value === sort)?.label} ×
               </button>
             </li>
@@ -233,7 +254,7 @@ export function PublicShopCatalog({ products }: { products: PublicShopProduct[] 
           </p>
         </div>
       ) : (
-        <ul className={styles.grid}>
+        <ul id="zoznam-produktov" className={styles.grid} aria-label="Zoznam produktov">
           {visible.map((product) => (
             <li key={product.slug} className={styles.card}>
               <Link href={`/obchod/${product.slug}`}>

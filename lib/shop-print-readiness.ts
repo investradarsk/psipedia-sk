@@ -28,6 +28,12 @@ export type PrintRegistryEntry = {
   status: PrintFileStatus;
   /** Supplier SKU this variant maps to; empty when not mapped yet. */
   sku: string;
+  /** Artwork origin evidence, e.g. "originálna grafika pre Psipediu, 2026-12-26". */
+  artworkOrigin?: string;
+  /** Licence / rights note for the artwork and any fonts or photos used. */
+  licenseNote?: string;
+  /** True once a person checked the artwork does not copy a third-party design. */
+  rightsChecked?: boolean;
 };
 
 /** Below this longest side a print file is flagged as probably too small. */
@@ -40,7 +46,9 @@ export type PrintReadinessIssue =
   | "low_resolution"
   | "missing_placement"
   | "missing_sku"
-  | "duplicate_sku";
+  | "duplicate_sku"
+  | "missing_artwork_origin"
+  | "missing_license_evidence";
 
 export type PrintVariantReadiness = {
   key: string;
@@ -93,6 +101,8 @@ export function assessPrintReadiness(
     missing_placement: 0,
     missing_sku: 0,
     duplicate_sku: 0,
+    missing_artwork_origin: 0,
+    missing_license_evidence: 0,
   };
 
   const assessed = variants.map((variant) => {
@@ -108,6 +118,10 @@ export function assessPrintReadiness(
         issues.push("low_resolution");
       }
       if (!entry.placement.trim()) issues.push("missing_placement");
+      if (!entry.artworkOrigin?.trim()) issues.push("missing_artwork_origin");
+      if (!entry.licenseNote?.trim() || entry.rightsChecked !== true) {
+        issues.push("missing_license_evidence");
+      }
     }
     const sku = entry?.sku.trim().toLowerCase() ?? "";
     if (!sku) {
@@ -152,6 +166,9 @@ export function parsePrintRegistry(value: unknown): Record<string, PrintRegistry
         ? (row.status as PrintFileStatus)
         : "missing",
       sku: text(row.sku),
+      artworkOrigin: text(row.artworkOrigin),
+      licenseNote: text(row.licenseNote),
+      rightsChecked: row.rightsChecked === true,
     };
   }
   return registry;

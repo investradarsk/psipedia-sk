@@ -190,3 +190,12 @@ Zostáva, v poradí:
 5. Právna kontrola: obchodné podmienky, reklamácie/odstúpenie, GDPR, cookies, doprava a platba; údaje o výrobcovi a zodpovednej osobe v EÚ (GPSR); online funkcia odstúpenia.
 6. Serverové úložisko a skutočné funkcie namiesto návrhov: zákaznícke konto a história objednávok, recenzie s moderovaním, poukazy s maskovanými kódmi, sledovanie zásielok, evidencia tlačových podkladov (presun z localStorage), zoznam záujemcov o spustenie, odosielanie e-mailov a zapnutie analytiky po kontrole GDPR/cookies.
 7. Spustenie: vizuálna kontrola za gate, nastavenie `PSIPEDIA_PUBLIC_SHOP=1`, odstránenie noindex, end-to-end test objednávky a až potom verejný predaj.
+
+## Checklist dorobenie (26. 12. 2026, lokálne, za gate)
+
+- Právne návrhy v admine dopísané: presný postup a lehoty reklamácií (potvrdenie, 30 dní, 24 mesiacov zodpovednosť za vady) a odstúpenia (14 + 14 dní, vrátenie platieb), vznik zmluvy, nedostupnosť/neúspešná platba/omeškanie/neprevzatie, verziovanie podmienok, príjemcovia Printify/Printful a prenosy mimo EHP, návrh lehôt uchovávania, práva dotknutých osôb vrátane dozorného orgánu, mechanizmus súhlasu s cookies a rozdelené zásielky so sledovaním. Ako [DOPLNIŤ] zostávajú len údaje predajcu/živnosti, platby, dopravy a kontaktov.
+- Verejné stránky za gate: vrátenie tovaru s presným postupom a lehotami, nové `/obchod/obchodne-podmienky` a `/obchod/ochrana-osobnych-udajov` (príjemcovia Printify/Printful, uchovávanie, práva); bez vymyslených údajov predajcu.
+- Pokladňa: povinný súhlas s obchodnými podmienkami a ochranou údajov, samostatný nepovinný marketingový súhlas (predvolene vypnutý), súhrn chýb s fokusom a odkazmi na polia, fieldset/legend pre dopravu a súhlasy.
+- Prístupnosť: galéria detailu ako zoznam s popismi fotografií a návodom pre klávesnicu/čítačku, filtre katalógu s aria-controls/aria-describedby a pomenovanými tlačidlami na odstránenie filtra.
+- Evidencia licencií: tlačový register v admine vyžaduje pôvod grafiky, poznámku o licencii a potvrdenú kontrolu práv; bez nich variant nie je pripravený na spustenie.
+- Analytika: prísna kontrola hodnôt (slug, deň, krajina SK/CZ, dodávateľ, rozsahy), udalosť len so súhlasom s analytikou, nákup až po spustení predaja, agregácia počtov podľa dňa bez identifikátorov. Meranie stále nie je zapnuté.

@@ -130,3 +130,87 @@ export function formatSamplePercent(value: number | null): string {
   if (value === null) return "—";
   return `${value.toFixed(1).replace(".", ",")} %`;
 }
+
+export type ShopAnalyticsBuiltEvent = {
+  id: ShopAnalyticsEventId;
+  payload: ShopAnalyticsPayload;
+};
+
+const SLUG_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+const DAY_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+const COUPON_PATTERN = /^[A-Z0-9-]{2,32}$/;
+
+/**
+ * Strict value validation on top of the key allowlist: even an allowed key
+ * is dropped when its value could carry personal data (free text, e-mail,
+ * precise timestamps) or is out of range.
+ */
+export function sanitizeShopAnalyticsValues(
+  payload: Record<string, unknown>,
+): ShopAnalyticsPayload {
+  const clean = sanitizeShopAnalyticsPayload(payload);
+  const out: ShopAnalyticsPayload = {};
+  for (const [key, value] of Object.entries(clean)) {
+    if (key === "productSlug" && typeof value === "string" && SLUG_PATTERN.test(value)) {
+      out[key] = value;
+    } else if (key === "day" && typeof value === "string" && DAY_PATTERN.test(value)) {
+      out[key] = value;
+    } else if (key === "country" && (value === "SK" || value === "CZ")) {
+      out[key] = value;
+    } else if (key === "supplier" && (value === "printify" || value === "printful")) {
+      out[key] = value;
+    } else if (key === "couponCode" && typeof value === "string" && COUPON_PATTERN.test(value)) {
+      out[key] = value;
+    } else if (
+      key === "category" &&
+      typeof value === "string" &&
+      value.length <= 60 &&
+      !value.includes("@")
+    ) {
+      out[key] = value;
+    } else if (
+      typeof value === "number" &&
+      Number.isSafeInteger(value) &&
+      value >= 0 &&
+      value <= 10_000_000
+    ) {
+      out[key] = value;
+    }
+  }
+  return out;
+}
+
+/**
+ * Build one analytics event. Returns null without analytics consent and
+ * for the purchase event before the sale launches, so nothing is measured
+ * or sent until both conditions are met.
+ */
+export function buildShopAnalyticsEvent(input: {
+  id: ShopAnalyticsEventId;
+  payload: Record<string, unknown>;
+  analyticsConsent: boolean;
+  saleLaunched?: boolean;
+}): ShopAnalyticsBuiltEvent | null {
+  if (!input.analyticsConsent) return null;
+  if (input.id === "purchase" && !input.saleLaunched) return null;
+  if (!SHOP_ANALYTICS_EVENTS.some((event) => event.id === input.id)) return null;
+  return { id: input.id, payload: sanitizeShopAnalyticsValues(input.payload) };
+}
+
+/** Aggregate built events into per-day, per-event counts (no identifiers). */
+export function aggregateShopAnalyticsEvents(
+  events: readonly ShopAnalyticsBuiltEvent[],
+): { day: string; id: ShopAnalyticsEventId; count: number }[] {
+  const counts = new Map<string, { day: string; id: ShopAnalyticsEventId; count: number }>();
+  for (const event of events) {
+    const day = typeof event.payload.day === "string" ? event.payload.day : "";
+    if (!DAY_PATTERN.test(day)) continue;
+    const key = `${day}:${event.id}`;
+    const row = counts.get(key) ?? { day, id: event.id, count: 0 };
+    row.count += 1;
+    counts.set(key, row);
+  }
+  return [...counts.values()].sort(
+    (a, b) => a.day.localeCompare(b.day) || a.id.localeCompare(b.id),
+  );
+}

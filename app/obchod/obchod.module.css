@@ -880,3 +880,36 @@
     margin-top: 48px;
   }
 }
+
+.gallery {
+  display: block;
+}
+.gallery:focus-visible {
+  outline: 3px solid var(--gold, #e8b64c);
+  outline-offset: 3px;
+  border-radius: 16px;
+}
+.galleryHint {
+  margin: 0 0 12px;
+  color: var(--muted, #52665d);
+  font-size: 0.9rem;
+}
+.galleryList {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.galleryList li:first-child {
+  grid-column: 1 / -1;
+}
+.galleryList figure {
+  margin: 0;
+}
+.galleryList figcaption {
+  margin-top: 6px;
+  color: var(--muted, #52665d);
+  font-size: 0.85rem;
+}

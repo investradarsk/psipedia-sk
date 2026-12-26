@@ -48,3 +48,18 @@ test("document preparation has no server persistence, dispatch, or launch action
   assert.match(source, /po obnovení zmiznú/);
   assert.match(source, /Stiahnuť všetky pracovné návrhy/);
 });
+test("drafts spell out procedures, recipients and retention without seller data", () => {
+  const docs = makeShopLegalDrafts(emptyLaunchDraft());
+  const all = docs.map((doc) => doc.body).join("\n");
+  assert.match(all, /najneskôr do 30 dní/);
+  assert.match(all, /Printify a Printful ako výrobcovia/);
+  assert.match(all, /štandardné zmluvné doložky/);
+  assert.match(all, /Úradu na ochranu osobných údajov Slovenskej republiky/);
+  assert.match(all, /odmietnutie je rovnako jednoduché ako povolenie/);
+  assert.match(all, /viacerých zásielkach/);
+  // Only seller/launch data remains as placeholders.
+  const placeholders = [...all.matchAll(/\[DOPLNIŤ: ([^\]]+)\]/g)].map((m) => m[1]);
+  for (const placeholder of placeholders) {
+    assert.doesNotMatch(placeholder, /proces|príjemcov|uchovávan|súhlas|zásielk/i);
+  }
+});

@@ -384,3 +384,32 @@
     grid-area: back;
   }
 }
+
+.checkout fieldset.card {
+  border: 0;
+  margin: 0;
+  min-width: 0;
+}
+.checkout legend {
+  padding: 0;
+}
+.consent {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  min-height: 44px;
+  padding: 10px 0;
+  cursor: pointer;
+}
+.consent input[type="checkbox"] {
+  width: 24px;
+  height: 24px;
+  min-height: 24px;
+  flex: none;
+  margin-top: 2px;
+  accent-color: var(--forest, #174d3a);
+}
+.consent input[type="checkbox"]:focus-visible {
+  outline: 3px solid var(--gold, #e8b64c);
+  outline-offset: 2px;
+}
