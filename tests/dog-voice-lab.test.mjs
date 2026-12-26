@@ -578,3 +578,82 @@ test("subtitle captions distinguish vocal classes and repeated calls without ext
   for (const caption of captions) assert.ok(srt.includes(caption));
   assert.match(srt, /00:00:00,600 --> 00:00:01,000/);
 });
+
+import {
+  classifyBarkSequence,
+  calibrateConfidence,
+  interpretKeypoints,
+  summarizeFeedback,
+} from "../lib/dog-voice-evidence.ts";
+
+test("bark sequence: rapid harsh regular vs slow tonal irregular", () => {
+  const harsh = [0, 0.8, 1.6, 2.4].map((start) => ({
+    start,
+    end: start + 0.5,
+    vocal: "bark",
+    acoustic: { roughness: 0.9, tonality: 0.01 },
+  }));
+  assert.equal(classifyBarkSequence(harsh).pattern, "poplach/frustrácia");
+  const tonal = [0, 3, 7.5].map((start) => ({
+    start,
+    end: start + 0.3,
+    vocal: "bark",
+    acoustic: { roughness: 0.2, tonality: 0.2 },
+  }));
+  assert.equal(classifyBarkSequence(tonal).pattern, "kontakt/hra");
+  assert.equal(classifyBarkSequence(harsh.slice(0, 1)).pattern, "neurčený");
+  assert.ok(classifyBarkSequence(harsh).score <= 0.8);
+});
+
+test("keypoints: play bow geometry, insufficient points refused", () => {
+  const bow = interpretKeypoints({
+    nose: { x: 0.15, y: 0.62 },
+    leftEye: { x: 0.2, y: 0.55 },
+    rightEye: { x: 0.24, y: 0.55 },
+    neck: { x: 0.3, y: 0.58 },
+    tailRoot: { x: 0.78, y: 0.34 },
+    leftShoulder: { x: 0.34, y: 0.62 },
+    rightShoulder: { x: 0.38, y: 0.62 },
+    leftElbow: { x: 0.34, y: 0.78 },
+    rightElbow: { x: 0.38, y: 0.78 },
+    leftFrontPaw: { x: 0.3, y: 0.86 },
+    rightFrontPaw: { x: 0.42, y: 0.86 },
+    leftHip: { x: 0.72, y: 0.4 },
+    rightHip: { x: 0.76, y: 0.4 },
+    leftKnee: { x: 0.74, y: 0.62 },
+    rightKnee: { x: 0.78, y: 0.62 },
+    leftBackPaw: { x: 0.72, y: 0.88 },
+    rightBackPaw: { x: 0.8, y: 0.88 },
+  });
+  assert.equal(bow.usable, true);
+  assert.equal(bow.playBow, true);
+  assert.equal(interpretKeypoints({ nose: { x: 0.5, y: 0.5 } }).usable, false);
+});
+
+test("confidence calibration is capped and feedback needs 30 ratings", () => {
+  const high = calibrateConfidence({
+    detectorScore: 1,
+    evidenceCount: 12,
+    conflicts: 0,
+    contextKnown: true,
+  });
+  assert.ok(high.value <= 0.78);
+  assert.equal(high.label, "stredná");
+  assert.equal(
+    calibrateConfidence({ detectorScore: 0.9, evidenceCount: 1, conflicts: 2, contextKnown: false })
+      .label,
+    "nízka",
+  );
+  const small = summarizeFeedback([{ rating: "fits" }, { rating: "wrong" }]);
+  assert.equal(small.readyForCalibration, false);
+  assert.ok(small.fitRateInterval.high - small.fitRateInterval.low > 0.5);
+  const big = summarizeFeedback(
+    Array.from({ length: 40 }, (_, i) => ({
+      rating: i < 30 ? "fits" : "partial",
+      context: "play",
+      correctedContext: i < 5 ? "alert" : "play",
+    })),
+  );
+  assert.equal(big.readyForCalibration, true);
+  assert.equal(big.correctedContexts, 5);
+});

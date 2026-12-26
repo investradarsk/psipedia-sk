@@ -1,5 +1,6 @@
 import type { Context, VocalEvent } from "./dog-voice-lab";
 import { breedCautions } from "./dog-breed-cautions.ts";
+import { interpretKeypoints, type Keypoint, type QuadrupedKeypoint } from "./dog-voice-evidence.ts";
 
 /** Visible evidence, not a calibrated model of emotions or speech. */
 export const bodySignals = [
@@ -90,7 +91,11 @@ export function interpretBody(signals: readonly BodySignal[], breed = "") {
 export function summarizeBodyScene(
   frames: readonly {
     at?: number;
-    dogs: readonly { box: { x: number; y: number; w: number; h: number } }[];
+    dogs: readonly {
+      box: { x: number; y: number; w: number; h: number };
+      posture?: PostureFeatures | null;
+      keypoints?: Partial<Record<QuadrupedKeypoint, Keypoint>>;
+    }[];
   }[],
   context: string,
 ) {
@@ -108,6 +113,23 @@ export function summarizeBodyScene(
         "Z anatomických bodov nemožno priamo určiť držanie uší, pohyb celého chvosta ani napätie svalov; význam dopĺňajú viditeľné signály a kontext.",
     };
   evidence.push(`Pes v ${withDogs.length} z ${frames.length} analyzovaných snímok.`);
+  const keypointFrame = withDogs.find((frame) => frame.dogs[0]?.keypoints);
+  const keypoints = keypointFrame?.dogs[0]?.keypoints
+    ? interpretKeypoints(keypointFrame.dogs[0].keypoints)
+    : null;
+  if (keypoints?.usable) {
+    evidence.push(...keypoints.evidence);
+    if (keypoints.playBow && !together)
+      return {
+        title: "Možná výzva na hru",
+        detail:
+          "Anatomické body ukazujú hraciu úklonu. Sledujte reakciu druhého psa alebo človeka, prestávky a dobrovoľné pokračovanie.",
+        evidence,
+        confidence: "stredná" as const,
+        alternative:
+          "Úklona môže byť aj naťahovaním; bez následného pohybu a reakcie zámer nepotvrdzuje.",
+      };
+  }
   if (together) {
     const multi = frames.filter((frame) => frame.dogs.length >= 2);
     const first = multi[0]?.at;

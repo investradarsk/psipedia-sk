@@ -56,3 +56,24 @@ If MediaPipe cannot initialise or read a frame (including a missing/lost WebGL c
 Regression coverage uses the real local recording in a browser where all WebGL context creation is deliberately disabled, plus the production CSP. Separate body tests cover a photo, two dogs, video and shared video, without WebGL. The normal MediaPipe route and audio-only route remain supported.
 
 The WebKit regression runs an iPhone 12 viewport/user-agent profile with real AAC M4A and MOV media and a JPEG image, no WebGL, the local models and the same CSP. This tests browser engine compatibility, not the physical iPhone itself. When context is unknown, the result names the detected vocal class and multiple plausible meanings at low confidence rather than suggesting an unverified sentence or displaying a generic empty-looking caption.
+
+## Public sources added 2026-12-26 (evidence layer)
+
+- **Pose keypoints:** `lib/dog-voice-evidence.ts` interprets the 17-point
+  quadruped schema popularised by AP-10K (Yu et al., NeurIPS 2021 Datasets
+  and Benchmarks; https://github.com/AlexTheBad/AP-10K/blob/main/README.md).
+  Upstream licence statements conflict (repository README says CC BY 4.0;
+  downstream MMPose documentation notes non-commercial use), so no AP-10K
+  images, annotations or derivative weights are bundled or redistributed.
+  The interpreter is ready for a future separately licensed pose model and
+  refuses to guess from fewer than 8 usable points.
+- **Bark sequences:** whole-sequence pattern (rate, regularity, harsh vs
+  tonal share) after Yin & McCowan (2004) and Morton (1977). DogSpeak and
+  similar canine vocalisation datasets are CC BY-NC-SA 4.0, so they are used
+  as background reading only, never for production training or redistribution.
+  YAMNet weights remain Apache-2.0; AudioSet labels/ontology are CC BY 4.0 /
+  CC BY-SA 4.0 and are not redistributed beyond existing class names.
+- **Confidence calibration:** detector scores are shrunk towards 0.5 and
+  capped; displayed confidence stays low/medium. Voluntary feedback is
+  aggregated with a Wilson interval and only suggests calibration from 30
+  rated records; user agreement is self-reported, not ground truth.

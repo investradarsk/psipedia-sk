@@ -1,4 +1,5 @@
 import { breedCautions } from "./dog-breed-cautions.ts";
+import { calibrateConfidence, classifyBarkSequence } from "./dog-voice-evidence.ts";
 
 export { breedCautions };
 
@@ -489,6 +490,7 @@ export function interpretVocalEvent(
   } else {
     evidence.push("Akustické črty nie sú pre tento úsek dostupné, preto je záver opatrnejší.");
   }
+  if (events.length >= 2) evidence.push(...classifyBarkSequence(events).evidence);
   evidence.push(...breedCautions(options.breed));
   if (options.bodySummary) evidence.push(`Reč tela: ${options.bodySummary}`);
   if (options.dogLabel)
@@ -569,7 +571,15 @@ export function interpretVocalEvent(
       tonalHigh,
     }),
     meaning: interpretation(event.vocal, context),
-    confidence: supportsContext && !conflictsContext && event.score >= 0.55 ? "stredná" : "nízka",
+    confidence:
+      supportsContext && !conflictsContext
+        ? calibrateConfidence({
+            detectorScore: event.score,
+            evidenceCount: evidence.length,
+            conflicts: 0,
+            contextKnown: true,
+          }).label
+        : "nízka",
     alternative: alternatives[context],
     evidence,
   };
