@@ -1,0 +1,27 @@
+{
+  "samples": 90,
+  "dogs": 9,
+  "balanced_accuracy": 0.502665150941013,
+  "labels": [
+    "aggression",
+    "contact",
+    "play"
+  ],
+  "confusion": [
+    [
+      24,
+      2,
+      9
+    ],
+    [
+      4,
+      16,
+      6
+    ],
+    [
+      13,
+      10,
+      6
+    ]
+  ]
+}

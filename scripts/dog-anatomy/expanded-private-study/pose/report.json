@@ -1,0 +1,99 @@
+{
+  "model": "pool",
+  "C": 0.001,
+  "dev_accuracy": 0.875,
+  "test_accuracy": 0.8555555555555555,
+  "dev": {
+    "lie": {
+      "correct": 85,
+      "shown": 101,
+      "total": 90
+    },
+    "sit": {
+      "correct": 84,
+      "shown": 95,
+      "total": 90
+    },
+    "stand": {
+      "correct": 81,
+      "shown": 89,
+      "total": 90
+    },
+    "unknown": {
+      "correct": 65,
+      "shown": 75,
+      "total": 90
+    }
+  },
+  "heldout": {
+    "lie": {
+      "correct": 77,
+      "shown": 86,
+      "total": 90
+    },
+    "sit": {
+      "correct": 77,
+      "shown": 94,
+      "total": 90
+    },
+    "stand": {
+      "correct": 83,
+      "shown": 86,
+      "total": 90
+    },
+    "unknown": {
+      "correct": 71,
+      "shown": 94,
+      "total": 90
+    }
+  },
+  "gates": {
+    "lie": 0.7300000000000003,
+    "sit": 0.5800000000000002,
+    "stand": 0.4
+  },
+  "dev_gated": {
+    "lie": {
+      "correct": 67,
+      "shown": 74,
+      "total": 90
+    },
+    "sit": {
+      "correct": 76,
+      "shown": 84,
+      "total": 90
+    },
+    "stand": {
+      "correct": 81,
+      "shown": 89,
+      "total": 90
+    },
+    "unknown": {
+      "correct": 0,
+      "shown": 0,
+      "total": 90
+    }
+  },
+  "heldout_gated": {
+    "lie": {
+      "correct": 64,
+      "shown": 67,
+      "total": 90
+    },
+    "sit": {
+      "correct": 68,
+      "shown": 78,
+      "total": 90
+    },
+    "stand": {
+      "correct": 82,
+      "shown": 85,
+      "total": 90
+    },
+    "unknown": {
+      "correct": 0,
+      "shown": 0,
+      "total": 90
+    }
+  }
+}
