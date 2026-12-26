@@ -2,7 +2,7 @@ import { seekVideo, type VideoFrame, type SoundAnalysis } from "./dog-voice-anal
 import {
   type Context,
   type VocalEvent,
-  playfulCaption,
+  interpretVocalEvent,
   vocalNames,
   timeLabel,
 } from "./dog-voice-lab";
@@ -33,6 +33,7 @@ export async function exportDogVideo(
   signal: AbortSignal,
   onProgress: (progress: number) => void,
   start = 0,
+  dogLabels: readonly string[] = [],
 ): Promise<{ blob: Blob; extension: string }> {
   const format = exportFormat();
   if (!format)
@@ -186,7 +187,12 @@ export async function exportDogVideo(
       }
       if (event && creative) {
         text("INTERPRETÁCIA PSIPEDIA", 36, 1055, 18, "#f4cb70", true);
-        const line = playfulCaption(event.vocal, context);
+        const eventIndex = events.indexOf(event);
+        const result = interpretVocalEvent(event, context, {
+          events,
+          dogLabel: dogLabels[eventIndex] || undefined,
+        });
+        const line = (dogLabels[eventIndex] ? dogLabels[eventIndex] + ": " : "") + result.caption;
         text(line, 36, 1120, fit(line, 648, 45), "#ffffff", true);
       } else {
         text("Význam zvuku neurčujeme ako ľudské slová.", 36, 1110, 22);

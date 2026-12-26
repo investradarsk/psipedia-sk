@@ -1,3 +1,6 @@
+import type { Context, VocalEvent } from "./dog-voice-lab";
+import { breedCautions } from "./dog-breed-cautions.ts";
+
 /** Visible evidence, not a calibrated model of emotions or speech. */
 export const bodySignals = [
   ["bow", "Predná časť tela je nízko, zadok hore"],
@@ -9,49 +12,86 @@ export const bodySignals = [
   ["earsBack", "Uši pritlačené dozadu"],
   ["lip", "Olizovanie pyskov alebo zívanie"],
   ["relaxed", "Uvoľnená papuľa a prirodzená poloha uší"],
+  ["tailLoose", "Chvost sa hýbe voľne a celé telo je mäkké"],
+  ["tailStiff", "Chvost je vysoko, tuhý alebo sa hýbe len krátko a rýchlo"],
+  ["weightForward", "Váha tela je dopredu a pes sa uprene pozerá"],
+  ["weightBack", "Váha tela je dozadu, pes sa krčí alebo cúva"],
+  ["whaleEye", "Vidno bielko oka pri odvrátenej hlave"],
+  ["piloerection", "Srsť na chrbte alebo kohútiku je naježená"],
+  ["pawLift", "Jedna predná labka je zdvihnutá"],
+  ["headTurn", "Pes odvracia hlavu alebo pohľad"],
 ] as const;
 export type BodySignal = (typeof bodySignals)[number][0];
-export function interpretBody(signals: readonly BodySignal[]) {
+export function interpretBody(signals: readonly BodySignal[], breed = "") {
   const has = (id: BodySignal) => signals.includes(id);
-  const concern = has("stiff") || has("avoid") || has("tucked");
-  const play = has("bow") && (has("loose") || has("reciprocal"));
+  const labels = new Map<string, string>(bodySignals);
+  const evidence = signals.map((signal) => labels.get(signal) ?? signal);
+  evidence.push(...breedCautions(breed));
+  const concern =
+    has("stiff") ||
+    has("avoid") ||
+    has("tucked") ||
+    has("tailStiff") ||
+    has("weightForward") ||
+    has("weightBack") ||
+    has("whaleEye") ||
+    has("piloerection");
+  const play = has("bow") && (has("loose") || has("reciprocal") || has("tailLoose"));
+  const finish = (
+    title: string,
+    detail: string,
+    confidence: "nízka" | "stredná",
+    alternative: string,
+  ) => ({ title, detail, confidence, alternative, evidence });
   if (concern)
-    return {
-      title: play ? "Zmiešané signály" : "Možný nepokoj alebo potreba odstupu",
-      detail:
-        "Viditeľné znaky môžu sprevádzať neistotu alebo napätie. Doprajte psovi priestor; nevyvodzujte bezpečnosť iba zo záberu.",
-    };
+    return finish(
+      play ? "Zmiešané signály" : "Možný nepokoj alebo potreba odstupu",
+      "Viditeľné znaky môžu sprevádzať neistotu alebo napätie. Doprajte psovi priestor; nevyvodzujte bezpečnosť iba zo záberu. Vrtieci chvost pri tuhom tele, naježení a tvrdom pohľade nie je dôkaz priateľskosti.",
+      signals.length >= 3 ? "stredná" : "nízka",
+      "Môže ísť aj o silné vzrušenie, frustráciu alebo reakciu na podnet mimo záberu. Pri eskalácii kontakt ukončite a zvážte trénera alebo veterinára.",
+    );
   if (play)
-    return {
-      title: "Možná výzva na hru",
-      detail:
-        "Hracia úklona a uvoľnený pohyb spolu podporujú túto interpretáciu. Sledujte aj reakciu druhého psa.",
-    };
+    return finish(
+      "Možná výzva na hru",
+      "Hracia úklona a uvoľnený pohyb spolu podporujú túto interpretáciu. Sledujte aj reakciu druhého psa, prestávky a dobrovoľné striedanie rolí.",
+      "stredná",
+      "Ak druhý pes ustupuje, stuhne alebo sa prestane vracať, môže žiadať prestávku napriek hracej úklone prvého psa.",
+    );
   if (has("bow"))
-    return {
-      title: "Postoj pripomína hraciu úklonu",
-      detail: "Bez následnej reakcie a pohybu nemožno potvrdiť zámer.",
-    };
-  if (has("earsBack") || has("lip"))
-    return {
-      title: "Signály vyžadujú kontext",
-      detail:
-        "Tieto pohyby môžu mať viac príčin. Samostatne neukazujú spoľahlivo emocionálny stav.",
-    };
-  if (has("loose") && has("relaxed"))
-    return {
-      title: "Možné uvoľnenie",
-      detail: "Kombinácia pozorovaných signálov je zlučiteľná s uvoľneným držaním tela.",
-    };
-  return {
-    title: "Nedostatok podkladov",
-    detail: "Z dostupných znakov sa zatiaľ nedá rozumne určiť, čo pes komunikuje.",
-  };
+    return finish(
+      "Postoj pripomína hraciu úklonu",
+      "Bez následnej reakcie a pohybu nemožno potvrdiť zámer.",
+      "nízka",
+      "Môže ísť aj o naťahovanie, neistotu alebo prípravu na pohyb iným smerom.",
+    );
+  if (has("earsBack") || has("lip") || has("pawLift") || has("headTurn"))
+    return finish(
+      "Signály vyžadujú kontext",
+      "Odvrátenie hlavy, oblizovanie, zívanie či zdvihnutá labka môžu sprevádzať neistotu alebo snahu situáciu upokojiť, ale majú aj iné príčiny. Samostatne neukazujú spoľahlivo emocionálny stav.",
+      "nízka",
+      "Môže ísť o bežný pohyb, očakávanie, pach, únavu alebo zdravotný problém.",
+    );
+  if ((has("loose") || has("tailLoose")) && has("relaxed"))
+    return finish(
+      "Možné uvoľnenie",
+      "Kombinácia pozorovaných signálov je zlučiteľná s uvoľneným držaním tela.",
+      "stredná",
+      "Aj uvoľnene vyzerajúci pes môže zmeniť reakciu pri priblížení alebo dotyku; sledujte, či môže dobrovoľne odísť.",
+    );
+  return finish(
+    "Nedostatok podkladov",
+    "Z dostupných znakov sa zatiaľ nedá rozumne určiť, čo pes komunikuje.",
+    "nízka",
+    "Označte viac súčasne viditeľných znakov a doplňte, čo sa dialo pred záznamom.",
+  );
 }
 
 /** Automatically measured scene geometry. No identity tracking or anatomical pose inference. */
 export function summarizeBodyScene(
-  frames: readonly { dogs: readonly { box: { x: number; y: number; w: number; h: number } }[] }[],
+  frames: readonly {
+    at?: number;
+    dogs: readonly { box: { x: number; y: number; w: number; h: number } }[];
+  }[],
   context: string,
 ) {
   const withDogs = frames.filter((frame) => frame.dogs.length > 0);
@@ -63,10 +103,23 @@ export function summarizeBodyScene(
       detail:
         "Z obrazu nemožno vyvodiť zámer. Skúste ostrejší záber, na ktorom je vidieť celé telo.",
       evidence,
+      confidence: "nízka" as const,
+      alternative:
+        "Automatický rámik nečíta uši, chvost ani napätie tela; iný výklad môže podporiť až kombinácia viditeľných signálov a kontextu.",
     };
   evidence.push(`Pes v ${withDogs.length} z ${frames.length} analyzovaných snímok.`);
-  if (together)
-    evidence.push(`Najmenej dva psy v ${together} snímkach; detektor nepozná ich totožnosť.`);
+  if (together) {
+    const multi = frames.filter((frame) => frame.dogs.length >= 2);
+    const first = multi[0]?.at;
+    const last = multi.at(-1)?.at;
+    evidence.push(
+      `Najmenej dva psy v ${together} snímkach` +
+        (first !== undefined && last !== undefined
+          ? `, prvý raz okolo ${first.toFixed(1)} s a naposledy okolo ${last.toFixed(1)} s`
+          : "") +
+        "; detektor nepozná ich totožnosť ani to, ktorý pes šteká.",
+    );
+  }
   if (frames.length > 1) {
     const single = frames.filter((frame) => frame.dogs.length === 1);
     const shifts: number[] = [];
@@ -89,6 +142,9 @@ export function summarizeBodyScene(
       detail:
         "Opis uvádza hru a v obraze sa našlo viac psov. Možnou komunikáciou je pozvanie pokračovať v hre, ale aj žiadosť o prestávku; rozhodujú hracia úklona, uvoľnenosť a dobrovoľné striedanie.",
       evidence,
+      confidence: "nízka" as const,
+      alternative:
+        "Automatický rámik nečíta uši, chvost ani napätie tela; iný výklad môže podporiť až kombinácia viditeľných signálov a kontextu.",
     };
   if (context === "play")
     return {
@@ -96,6 +152,9 @@ export function summarizeBodyScene(
       detail:
         "Uvedená situácia je hra. Pes sa môže snažiť nadviazať alebo udržať kontakt; bez viditeľnej hracej úklony a uvoľneného pohybu to nemožno potvrdiť.",
       evidence,
+      confidence: "nízka" as const,
+      alternative:
+        "Automatický rámik nečíta uši, chvost ani napätie tela; iný výklad môže podporiť až kombinácia viditeľných signálov a kontextu.",
     };
   if (context === "alert")
     return {
@@ -103,6 +162,9 @@ export function summarizeBodyScene(
       detail:
         "Opis naznačuje, že pes niečo zaregistroval. Zmena orientácie, postoja a napätia tela by pomohla rozlíšiť zvedavosť od neistoty.",
       evidence,
+      confidence: "nízka" as const,
+      alternative:
+        "Automatický rámik nečíta uši, chvost ani napätie tela; iný výklad môže podporiť až kombinácia viditeľných signálov a kontextu.",
     };
   if (context === "alone")
     return {
@@ -110,6 +172,9 @@ export function summarizeBodyScene(
       detail:
         "Opis uvádza odlúčenie. Z jedného záberu nemožno potvrdiť stres; význam má opakované hľadanie človeka, nepokoj, odpočinok aj trvanie správania.",
       evidence,
+      confidence: "nízka" as const,
+      alternative:
+        "Automatický rámik nečíta uši, chvost ani napätie tela; iný výklad môže podporiť až kombinácia viditeľných signálov a kontextu.",
     };
   if (context === "distance")
     return {
@@ -117,6 +182,9 @@ export function summarizeBodyScene(
       detail:
         "Opis naznačuje nepohodu alebo odstup. Overte odvracanie hlavy, stuhnutie a snahu vzdialiť sa; samy rámiky zámer nepotvrdzujú.",
       evidence,
+      confidence: "nízka" as const,
+      alternative:
+        "Automatický rámik nečíta uši, chvost ani napätie tela; iný výklad môže podporiť až kombinácia viditeľných signálov a kontextu.",
     };
   if (context === "attention")
     return {
@@ -124,6 +192,9 @@ export function summarizeBodyScene(
       detail:
         "Opis naznačuje kontakt s človekom. Sledujte dobrovoľné priblíženie, uvoľnený postoj a možnosť odísť.",
       evidence,
+      confidence: "nízka" as const,
+      alternative:
+        "Automatický rámik nečíta uši, chvost ani napätie tela; iný výklad môže podporiť až kombinácia viditeľných signálov a kontextu.",
     };
   if (together)
     return {
@@ -131,11 +202,96 @@ export function summarizeBodyScene(
       detail:
         "V zábere je viac psov. Z ich polohy nemožno rozlíšiť hru od napätia; posúďte uvoľnený pohyb, prestávky a reakcie oboch.",
       evidence,
+      confidence: "nízka" as const,
+      alternative:
+        "Automatický rámik nečíta uši, chvost ani napätie tela; iný výklad môže podporiť až kombinácia viditeľných signálov a kontextu.",
     };
   return {
     title: "Zámer psa zatiaľ neurčený",
     detail:
       "Systém rozpoznal psa, ale samotná poloha v zábere nehovorí, aký má postoj a čo komunikuje. Doplňte kontext alebo označte viditeľné znaky pre konkrétnejšiu interpretáciu.",
+    evidence,
+    confidence: "nízka" as const,
+    alternative:
+      "Automatický rámik nečíta uši, chvost ani napätie tela; iný výklad môže podporiť až kombinácia viditeľných signálov a kontextu.",
+  };
+}
+
+/** Combine measured calls with context and explicitly supplied body cues.
+ * Image bounding boxes alone do not contribute a behavioural claim.
+ */
+export function combineDogCommunication(
+  events: readonly VocalEvent[],
+  context: Context,
+  cues: readonly BodySignal[],
+  visualAvailable: boolean,
+) {
+  const has = (cue: BodySignal) => cues.includes(cue);
+  const known = (kind: VocalEvent["vocal"]) => events.some((event) => event.vocal === kind);
+  const evidence = [
+    events.length
+      ? "Rozpoznané zvukové úseky: " + events.length
+      : "Bez spoľahlivo rozpoznaného psieho zvuku.",
+    visualAvailable
+      ? "Pes rozpoznaný v obraze; presný postoj vyžaduje ďalšie údaje."
+      : "Bez vyhodnoteného obrazu.",
+    ...(cues.length ? [`Viditeľné znaky označil používateľ: ${cues.length}.`] : []),
+  ];
+  if (has("avoid") || has("stiff") || has("tucked"))
+    return {
+      title: "Možný nepokoj alebo žiadosť o odstup",
+      detail:
+        "Označené znaky tela upozorňujú na nepohodu alebo napätie. Aj počas hry je dôležité rešpektovať prestávky a možnosť odísť.",
+      evidence,
+    };
+  if (has("bow") && (has("loose") || has("reciprocal")))
+    return {
+      title: "Možné pozvanie na hru",
+      detail:
+        "Označená hracia úklona a uvoľnenosť či striedanie rolí podporujú hru. Štekot alebo vrčanie môžu byť súčasťou hry; samotný zvuk nestačí.",
+      evidence,
+    };
+  if (events.length && context === "play")
+    return {
+      title: "Možná komunikácia pri hre",
+      detail:
+        "Opis uvádza hru. Skontrolujte, či je telo pružné, psy sa striedajú a dobrovoľne pokračujú; bez týchto znakov nemožno odlíšiť hru od napätia.",
+      evidence,
+    };
+  if (events.length && context === "alert")
+    return {
+      title: "Možná reakcia na podnet",
+      detail:
+        "Zvuk a uvedený kontext môžu ukazovať, že pes niečo zaregistroval. Reč tela pomôže odlíšiť zvedavosť od nepohody.",
+      evidence,
+    };
+  if (events.length && context === "alone")
+    return {
+      title: "Možné vyhľadávanie kontaktu",
+      detail:
+        "Opis uvádza odlúčenie. Všímajte si, či pes hľadá kontakt, chodí nepokojne alebo sa vie upokojiť. Samotný zvuk nepotvrdzuje separačnú úzkosť.",
+      evidence,
+    };
+  if (events.length && (context === "distance" || known("growl")))
+    return {
+      title: "Možná potreba priestoru",
+      detail:
+        "Vrčanie môže sprevádzať hru, nepohodu alebo žiadosť o odstup. Bez ďalších znakov voľte rešpektujúci odstup a nevyvodzujte agresiu.",
+      evidence,
+    };
+  if (events.length && (context === "attention" || known("whimper")))
+    return {
+      title: "Možné očakávanie alebo vyhľadávanie kontaktu",
+      detail:
+        "Kňučanie a iné volania môžu súvisieť s očakávaním, sociálnym kontaktom alebo nepohodou. Rozhoduje situácia pred zvukom a po ňom.",
+      evidence,
+    };
+  return {
+    title: events.length
+      ? "Psí zvuk rozpoznaný, zámer neurčený"
+      : "Nedostatok podkladov na interpretáciu",
+    detail:
+      "Z dostupného záznamu nemožno dôveryhodne určiť, čo pes komunikuje. Opíšte situáciu alebo doplňte viditeľné znaky.",
     evidence,
   };
 }

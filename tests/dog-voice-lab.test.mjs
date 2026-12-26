@@ -11,6 +11,10 @@ import {
   interpretation,
   contextFromNote,
   playfulCaption,
+  acousticFeatures,
+  breedCautions,
+  contextIsComplete,
+  interpretVocalEvent,
 } from "../lib/dog-voice-lab.ts";
 
 test("reject non-canine sounds and weak candidate", () => {
@@ -39,12 +43,12 @@ test("merge contiguous matching windows, reject silence and preserve gaps", () =
     w(3, 4, "growl"),
   ]);
   assert.deepEqual(events, [
-    { start: 0, end: 2, vocal: "bark", score: 0.7 },
-    { start: 3, end: 4, vocal: "growl", score: 0.7 },
+    { start: 0, end: 2, vocal: "bark", score: 0.7, energy: 0.1 },
+    { start: 3, end: 4, vocal: "growl", score: 0.7, energy: 0.1 },
   ]);
   assert.match(
     buildSubtitleFile(events, "unknown"),
-    /00:00:00,000 --> 00:00:02,000\n\[Interpretácia Psipedia\]/,
+    /00:00:00,000 --> 00:00:02,000\n\[Interpretácia Psipedia · istota nízka\]/,
   );
   assert.match(interpretation("bark", "unknown"), /nedá spoľahlivo určiť/);
 });
@@ -387,5 +391,155 @@ test("body scene distinguishes automatic geometry from inferred interaction", as
   const component = readFileSync("components/admin-dog-voice-lab.tsx", "utf8");
   assert.match(component, /run\(false, corrected, true\)/);
   assert.match(component, /if \(!visualOnly\)/);
-  assert.match(component, /sharedFile=\{file\}/);
+  assert.match(component, /sharedFile=\{isAudio \? null : file\}/);
+});
+
+test("audio-only files are accepted without pretending to contain an image", async () => {
+  const { dogVoiceMediaKind } = await import("../lib/dog-voice-lab.ts");
+  assert.equal(dogVoiceMediaKind({ name: "bark.m4a", type: "audio/mp4" }), "audio");
+  assert.equal(dogVoiceMediaKind({ name: "sound.wav", type: "" }), "audio");
+  assert.equal(dogVoiceMediaKind({ name: "dog.mp4", type: "video/mp4" }), "video");
+  assert.equal(dogVoiceMediaKind({ name: "image.jpg", type: "image/jpeg" }), null);
+  const component = readFileSync("components/admin-dog-voice-lab.tsx", "utf8");
+  assert.match(component, /if \(isAudio \|\| !\(el instanceof HTMLVideoElement\)\)/);
+  assert.match(component, /sharedReady=\{done && !isAudio\}/);
+});
+
+test("quiet audio gain preserves silence and requires corroborated dog evidence", async () => {
+  const { prepareDogAudioWindow, chooseDogAudioResult, vocalFromScores } = await import(
+    "../lib/dog-voice-lab.ts"
+  );
+  assert.equal(prepareDogAudioWindow(new Float32Array(400)).boosted, null);
+  const quiet = Float32Array.from({ length: 15600 }, (_, i) => 0.001 * Math.sin(i / 9));
+  const gain = prepareDogAudioWindow(quiet);
+  assert.ok(gain.boosted);
+  assert.ok(Math.max(...gain.boosted) <= 0.88);
+  assert.equal(
+    chooseDogAudioResult(
+      [{ categoryName: "Speech", score: 0.98 }],
+      [{ categoryName: "Growling", score: 0.22 }],
+    ).vocal,
+    null,
+  );
+  assert.equal(
+    vocalFromScores([
+      { categoryName: "Dog", score: 0.64 },
+      { categoryName: "Growling", score: 0.19 },
+    ]).vocal,
+    "growl",
+  );
+  assert.equal(
+    chooseDogAudioResult(
+      [{ categoryName: "Dog", score: 0.11 }],
+      [{ categoryName: "Whimper (dog)", score: 0.54 }],
+    ).vocal,
+    "whimper",
+  );
+});
+
+test("joint interpretation keeps sound, provided context and observed cues distinct", async () => {
+  const { combineDogCommunication } = await import("../lib/dog-voice-body.ts");
+  const calls = [{ start: 0, end: 1, vocal: "growl", score: 0.8 }];
+  assert.match(combineDogCommunication(calls, "play", ["bow", "loose"], true).title, /hra|hru/);
+  assert.match(combineDogCommunication(calls, "play", ["stiff"], true).title, /odstup/);
+  const audio = combineDogCommunication(calls, "unknown", [], false);
+  assert.ok(audio.evidence.includes("Bez vyhodnoteného obrazu."));
+  assert.match(audio.detail, /môže/);
+});
+
+test("acoustic descriptors distinguish tonal and broadband PCM without claiming pitch identity", () => {
+  const sine = Float32Array.from({ length: 16000 }, (_, i) =>
+    Math.sin((2 * Math.PI * 440 * i) / 16000),
+  );
+  let seed = 42;
+  const noise = Float32Array.from({ length: 16000 }, () => {
+    seed = (seed * 1664525 + 1013904223) >>> 0;
+    return seed / 0x80000000 - 1;
+  });
+  const tonal = acousticFeatures(sine, 16000);
+  const harsh = acousticFeatures(noise, 16000);
+  assert.ok(Math.abs(tonal.dominantHz - 440) < 5);
+  assert.ok(tonal.tonality > harsh.tonality);
+  assert.ok(harsh.roughness > tonal.roughness);
+  assert.ok(harsh.zeroCrossingRate > tonal.zeroCrossingRate);
+});
+
+test("context sufficiency, two-output evidence, alternative and breed cautions", () => {
+  assert.equal(contextIsComplete("unknown", "Pes štekal pri dverách na návštevu"), false);
+  assert.equal(contextIsComplete("alert", "krátke"), false);
+  assert.equal(contextIsComplete("alert", "Zazvonil zvonček a prišla návšteva"), true);
+  const events = [
+    {
+      start: 1,
+      end: 2,
+      vocal: "bark",
+      score: 0.8,
+      acoustic: {
+        dominantHz: 300,
+        spectralCentroidHz: 700,
+        tonality: 0.01,
+        roughness: 0.8,
+        zeroCrossingRate: 0.08,
+        crestFactor: 3,
+      },
+    },
+    {
+      start: 2.4,
+      end: 3.4,
+      vocal: "bark",
+      score: 0.8,
+      acoustic: {
+        dominantHz: 600,
+        spectralCentroidHz: 1200,
+        tonality: 0.12,
+        roughness: 0.2,
+        zeroCrossingRate: 0.02,
+        crestFactor: 3,
+      },
+    },
+  ];
+  const result = interpretVocalEvent(events[0], "alert", {
+    breed: "mops",
+    events,
+    dogLabel: "Pes 2",
+  });
+  assert.equal(result.caption, "Počuj, niečo sa deje!");
+  assert.equal(result.confidence, "stredná");
+  assert.match(result.alternative, /frustráciu/);
+  assert.match(result.evidence.join(" "), /Yin & McCowan/);
+  assert.match(result.evidence.join(" "), /krátkom ňufáku/);
+  assert.match(result.evidence.join(" "), /Pes 2.*neurčuje/);
+  assert.match(buildSubtitleFile(events, "alert", ["Pes 1", "Pes 2"]), /Pes 2 · istota/);
+  assert.match(breedCautions("špic").join(" "), /stočený/);
+  assert.match(breedCautions("kokeršpaniel").join(" "), /Klopené uši/);
+  const unknown = interpretVocalEvent(events[0], "unknown", { events });
+  assert.match(unknown.caption, /nedá určiť/);
+  assert.equal(unknown.confidence, "nízka");
+});
+
+test("body output is per-dog ready with confidence, alternative and morphology cautions", async () => {
+  const { interpretBody, summarizeBodyScene } = await import("../lib/dog-voice-body.ts");
+  const tense = interpretBody(["tailStiff", "stiff", "piloerection"], "špic");
+  assert.match(tense.title, /nepokoj/);
+  assert.equal(tense.confidence, "stredná");
+  assert.match(tense.alternative, /vzrušenie/);
+  assert.match(tense.evidence.join(" "), /stočený/);
+  const dog = { box: { x: 0.1, y: 0.2, w: 0.3, h: 0.4 } };
+  const scene = summarizeBodyScene(
+    [
+      { at: 1, dogs: [dog, dog] },
+      { at: 2.5, dogs: [dog, dog] },
+    ],
+    "play",
+  );
+  assert.match(scene.evidence.join(" "), /prvý raz okolo 1\.0 s.*naposledy okolo 2\.5 s/);
+  assert.match(scene.evidence.join(" "), /ktorý pes šteká/);
+  assert.equal(scene.confidence, "nízka");
+  const component = readFileSync("components/admin-dog-voice-lab.tsx", "utf8");
+  const body = readFileSync("components/dog-voice-body.tsx", "utf8");
+  assert.match(component, /1\. Čo pes asi hovorí/);
+  assert.match(component, /2\. Čo hovorí reč tela/);
+  assert.doesNotMatch(component, /disabled=\{[^}]*!contextComplete/);
+  assert.match(body, /signalsByDog/);
+  assert.match(body, /nepovinné/);
 });
