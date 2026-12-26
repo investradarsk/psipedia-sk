@@ -1,5 +1,6 @@
 "use client";
 
+import type { ServerCheckoutQuote } from "@/lib/shop-server-checkout";
 import { PublicShopNotice } from "@/components/public-shop-notice";
 import { PublicShopTrust } from "@/components/public-shop-trust";
 import Link from "next/link";
@@ -403,7 +404,10 @@ export function PublicCheckoutView({
                   couponCode: summary.couponCode ?? "",
                 }),
               });
-              const q = response.ok ? (await response.json()).quote : null;
+              const payload = response.ok
+                ? ((await response.json()) as { quote?: ServerCheckoutQuote } | null)
+                : null;
+              const q = payload?.quote;
               if (controller.signal.aborted) return;
               const matches =
                 q?.currency === "EUR" &&

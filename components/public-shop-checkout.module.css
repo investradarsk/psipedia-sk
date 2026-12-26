@@ -242,6 +242,8 @@
   }
 
   .primary {
+    position: sticky;
+    bottom: calc(88px + env(safe-area-inset-bottom, 0px));
     width: 100%;
     justify-self: stretch;
     box-shadow: var(--shadow-lg, 0 24px 70px color-mix(in srgb, var(--ink) 16%, transparent));
@@ -327,10 +329,10 @@
     grid-template-areas:
       "notice notice"
       "order summary"
-      "delivery trust"
-      "shipping trust"
-      "consent trust"
-      "actions trust";
+      "delivery summary"
+      "shipping primary"
+      "consent primary"
+      "trust trust";
     align-items: start;
     max-width: 72rem;
     gap: 1.5rem;
@@ -363,11 +365,12 @@
     grid-area: trust;
   }
   .actions {
-    grid-area: actions;
+    grid-area: primary;
   }
   .summaryCard {
     grid-area: summary;
-
+    position: sticky;
+    top: 1.5rem;
     padding: 1.5rem;
     border-radius: 24px;
   }
@@ -388,18 +391,13 @@
     border-radius: 16px;
   }
   .primary {
-    grid-area: primary;
     width: 100%;
     min-height: 52px;
     border-radius: 999px;
     justify-self: stretch;
   }
   .checked {
-    grid-area: checked;
     border-radius: 16px;
-  }
-  .backLink {
-    grid-area: back;
   }
 }
 
