@@ -11,6 +11,9 @@ on:
       - 'tests/fixtures/dog-voice-lab/**'
       - '.github/workflows/dog-voice-lab.yml'
   workflow_dispatch:
+concurrency:
+  group: dog-voice-lab-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:
