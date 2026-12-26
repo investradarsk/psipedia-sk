@@ -1,5 +1,38 @@
 export const CLIP_LIMIT_SECONDS = 30;
-export const CLIP_LIMIT_BYTES = 40 * 1024 * 1024;
+export const CLIP_LIMIT_BYTES = 500 * 1024 * 1024;
+export const DIRECT_AUDIO_DECODE_LIMIT = 40 * 1024 * 1024;
+
+/** The local decoder sees only a bounded time window regardless of source size. */
+export function selectClipWindow(
+  total: number,
+  requestedStart = 0,
+  requestedDuration = CLIP_LIMIT_SECONDS,
+) {
+  if (!Number.isFinite(total) || total <= 0) return { start: 0, duration: 0 };
+  const maxStart = Math.max(0, total - Math.min(1, total));
+  const start = Math.min(
+    maxStart,
+    Math.max(0, Number.isFinite(requestedStart) ? requestedStart : 0),
+  );
+  const duration = Math.min(
+    total - start,
+    CLIP_LIMIT_SECONDS,
+    Math.max(
+      Math.min(1, total),
+      Number.isFinite(requestedDuration) ? requestedDuration : CLIP_LIMIT_SECONDS,
+    ),
+  );
+  return { start, duration };
+}
+
+export function needsStreamingAudio(
+  fileSize: number,
+  start: number,
+  duration: number,
+  sourceDuration: number,
+) {
+  return fileSize > DIRECT_AUDIO_DECODE_LIMIT || start > 0.001 || sourceDuration - duration > 0.001;
+}
 
 export type Context = "unknown" | "play" | "alert" | "attention" | "distance" | "alone";
 export type Vocal = "bark" | "growl" | "howl" | "whimper" | "yip" | "dog";

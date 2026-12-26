@@ -1,5 +1,12 @@
 import type { ObjectDetector as DogDetector } from "@mediapipe/tasks-vision";
-import { rms, vocalFromScores, waveform, type Box, type SoundWindow } from "./dog-voice-lab";
+import {
+  needsStreamingAudio,
+  rms,
+  vocalFromScores,
+  waveform,
+  type Box,
+  type SoundWindow,
+} from "./dog-voice-lab";
 
 export type VideoFrame = { at: number; dog: Box | null; muzzle: Box | null; motion: number | null };
 export type SoundAnalysis = {
@@ -33,7 +40,12 @@ async function decodeAudioFile(file: File) {
 /** Safari may play MOV/MP4 but reject decodeAudioData on the movie container.
  * Capture real PCM from the browser's own local media decoder instead.
  * Nothing is sent to a server. Playback is silent and time-bounded. */
-async function capturePlaybackAudio(file: File, duration: number, signal: AbortSignal) {
+async function capturePlaybackAudio(
+  file: File,
+  duration: number,
+  signal: AbortSignal,
+  start: number,
+) {
   check(signal);
   const context = new AudioContext();
   const clip = document.createElement("video");
@@ -62,13 +74,26 @@ async function capturePlaybackAudio(file: File, duration: number, signal: AbortS
     processor.connect(mute);
     mute.connect(context.destination);
     const maxSamples = Math.ceil(duration * context.sampleRate);
+    let finishCapture: (() => void) | null = null;
     processor.onaudioprocess = (event) => {
       event.outputBuffer.getChannelData(0).fill(0);
-      if (clip.paused || clip.readyState < 2 || samples >= maxSamples || signal.aborted) return;
+      if (
+        clip.paused ||
+        clip.seeking ||
+        clip.readyState < 2 ||
+        signal.aborted ||
+        clip.currentTime < start - 0.03
+      )
+        return;
+      if (samples >= maxSamples) {
+        finishCapture?.();
+        return;
+      }
       const data = event.inputBuffer.getChannelData(0);
       const chunk = new Float32Array(data.subarray(0, Math.min(data.length, maxSamples - samples)));
       chunks.push(chunk);
       samples += chunk.length;
+      if (samples >= maxSamples) finishCapture?.();
     };
     await new Promise<void>((resolve, reject) => {
       let settled = false;
@@ -79,7 +104,14 @@ async function capturePlaybackAudio(file: File, duration: number, signal: AbortS
         if (error) reject(error);
         else resolve();
       };
+      finishCapture = () => finish();
       const ended = () => finish();
+      const position = () => {
+        if (clip.currentTime >= start + duration) finish();
+      };
+      const seekToStart = () => {
+        if (start > 0 && clip.currentTime < start - 0.03) clip.currentTime = start;
+      };
       const failed = () => finish(new Error("Prehliadač nedokázal prehrať zvukovú stopu videa."));
       const abort = () => finish(new DOMException("Cancelled", "AbortError"));
       const timer = window.setTimeout(
@@ -93,10 +125,20 @@ async function capturePlaybackAudio(file: File, duration: number, signal: AbortS
         window.clearTimeout(timer);
         clip.removeEventListener("ended", ended);
         clip.removeEventListener("error", failed);
+        clip.removeEventListener("timeupdate", position);
+        clip.removeEventListener("loadedmetadata", seekToStart);
+        finishCapture = null;
         signal.removeEventListener("abort", abort);
       }
       clip.addEventListener("ended", ended, { once: true });
       clip.addEventListener("error", failed, { once: true });
+      clip.addEventListener("timeupdate", position);
+      clip.addEventListener("loadedmetadata", seekToStart, { once: true });
+      try {
+        if (start > 0) clip.currentTime = start;
+      } catch {
+        /* seek on loadedmetadata */
+      }
       signal.addEventListener("abort", abort, { once: true });
       if (signal.aborted) {
         abort();
@@ -141,20 +183,23 @@ export async function analyzeAudio(
   signal: AbortSignal,
   forcePlayback = false,
   onMode?: (mode: "buffer" | "playback") => void,
+  start = 0,
+  sourceDuration = duration,
 ): Promise<SoundAnalysis> {
   if (!window.AudioContext) throw new Error("Prehliadač nepodporuje spracovanie zvuku.");
   let decoded: AudioBuffer;
   let capture: "buffer" | "playback" = "buffer";
   // Start native media playback inside an explicit click on Apple mobile,
   // where decodeAudioData may not accept a playable movie container.
-  if (forcePlayback || mobileWebKit()) {
+  const streaming = needsStreamingAudio(file.size, start, duration, sourceDuration);
+  if (forcePlayback || mobileWebKit() || streaming) {
     capture = "playback";
     onMode?.(capture);
     try {
-      decoded = await capturePlaybackAudio(file, duration, signal);
+      decoded = await capturePlaybackAudio(file, duration, signal, start);
     } catch (error) {
       check(signal);
-      if (forcePlayback) throw error;
+      if (forcePlayback || streaming) throw error;
       capture = "buffer";
       onMode?.(capture);
       try {
@@ -171,7 +216,7 @@ export async function analyzeAudio(
       check(signal);
       capture = "playback";
       onMode?.(capture);
-      decoded = await capturePlaybackAudio(file, duration, signal);
+      decoded = await capturePlaybackAudio(file, duration, signal, start);
     }
   }
   check(signal);
@@ -217,7 +262,7 @@ export async function analyzeAudio(
   return { windows, wave: waveform(audio), capture };
 }
 
-function seek(video: HTMLVideoElement, at: number, signal: AbortSignal) {
+export function seekVideo(video: HTMLVideoElement, at: number, signal: AbortSignal) {
   if (Math.abs(video.currentTime - at) < 0.02 && video.readyState >= 2) return Promise.resolve();
   return new Promise<void>((resolve, reject) => {
     const complete = () => {
@@ -308,6 +353,7 @@ export async function analyzeFrames(
   seed: { box: Box; at: number } | null,
   signal: AbortSignal,
   onProgress: (value: number) => void,
+  start = 0,
 ): Promise<VisionAnalysis> {
   // Even the MediaPipe CPU delegate may need WebGL texture upload for images.
   // Never discard usable audio or fabricate canine detections if it fails.
@@ -354,7 +400,7 @@ export async function analyzeFrames(
     for (let i = 0; i < Math.ceil(duration * 4); i++) {
       check(signal);
       const at = Math.min(i / 4, Math.max(0, duration - 0.05));
-      await seek(video, at, signal);
+      await seekVideo(video, start + at, signal);
       if (i % 4 === 0 && detector) {
         try {
           const result = detector.detect(video).detections[0];

@@ -1,17 +1,20 @@
 import { chromium } from "playwright";
 import { mkdirSync, readFileSync } from "node:fs";
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import assert from "node:assert/strict";
 import { resolve } from "node:path";
 
 const noWebGL = process.env.DOG_LAB_NO_WEBGL === "1";
 const playbackAudio = process.env.DOG_LAB_PLAYBACK_AUDIO === "1";
+const windowTest = process.env.DOG_LAB_WINDOW === "1";
 const out = resolve(
   noWebGL
     ? ".e2e-artifacts/dog-voice-lab/no-webgl"
     : playbackAudio
       ? ".e2e-artifacts/dog-voice-lab/playback-audio"
-      : ".e2e-artifacts/dog-voice-lab",
+      : windowTest
+        ? ".e2e-artifacts/dog-voice-lab/clip-window"
+        : ".e2e-artifacts/dog-voice-lab",
 );
 mkdirSync(out, { recursive: true });
 const server = spawn(
@@ -121,6 +124,15 @@ try {
         (e) => e.textContent === "Spustiť analýzu",
       )?.disabled,
   );
+  if (windowTest) {
+    await page.getByRole("region", { name: "Výber časového úseku" }).waitFor();
+    await page.getByLabel("Začiatok úseku", { exact: true }).fill("8.4");
+    await page.getByLabel("Dĺžka úseku", { exact: true }).fill("8.3");
+    await page.waitForFunction(() => {
+      const video = document.querySelector("video");
+      return video && !video.seeking && video.currentTime >= 8.3 && video.currentTime < 8.5;
+    });
+  }
   const mark = page.getByRole("button", { name: "Označiť oblasť papule kliknutím do obrazu" });
   const bounds = await mark.boundingBox();
   assert.ok(bounds);
@@ -134,7 +146,7 @@ try {
     {},
     { timeout: 180000 },
   );
-  if (playbackAudio) {
+  if (playbackAudio || windowTest) {
     const retry = page.getByRole("button", { name: "Skúsiť zvuk pri prehrávaní" });
     if (await retry.isVisible()) {
       await retry.click();
@@ -193,6 +205,10 @@ try {
   const jsonFile = await localExport;
   await jsonFile.saveAs(out + "/feedback.json");
   const saved = JSON.parse(readFileSync(out + "/feedback.json", "utf8"));
+  if (windowTest) {
+    assert.ok(Math.abs(saved.duration - 8.3) < 0.15);
+    assert.ok(saved.events.every((e) => e.end <= saved.duration + 0.001));
+  }
   assert.equal(saved.dogDetectionAvailable, !noWebGL);
   assert.equal(saved.profile.rating, "partial");
   assert.equal(saved.profile.breedId, "42");
@@ -226,6 +242,12 @@ try {
   const download = await exportEvent;
   assert.match(download.suggestedFilename(), /\.(webm|mp4)$/);
   await download.saveAs(out + "/" + download.suggestedFilename());
+  if (windowTest) {
+    const probe = spawnSync("ffprobe", ["-v", "error", "-select_streams", "v", "-show_entries", "packet=pts_time", "-of", "csv=p=0", out + "/" + download.suggestedFilename()], { encoding: "utf8" });
+    assert.equal(probe.status, 0, probe.stderr);
+    const timestamps = probe.stdout.trim().split("\n").map((line) => parseFloat(line)).filter(Number.isFinite);
+    assert.ok(timestamps.length > 0 && Math.max(...timestamps) <= saved.duration + 0.5, "Export stays within the selected clip window");
+  }
   assert.deepEqual(failures, []);
   assert.deepEqual(external, []);
   console.log(

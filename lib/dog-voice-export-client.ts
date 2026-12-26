@@ -1,4 +1,4 @@
-import { type VideoFrame, type SoundAnalysis } from "./dog-voice-analysis-client";
+import { seekVideo, type VideoFrame, type SoundAnalysis } from "./dog-voice-analysis-client";
 import {
   type Context,
   type VocalEvent,
@@ -32,6 +32,7 @@ export async function exportDogVideo(
   creative: boolean,
   signal: AbortSignal,
   onProgress: (progress: number) => void,
+  start = 0,
 ): Promise<{ blob: Blob; extension: string }> {
   const format = exportFormat();
   if (!format)
@@ -84,6 +85,7 @@ export async function exportDogVideo(
       signal.addEventListener("abort", cancel, { once: true });
     });
     if (signal.aborted) throw new DOMException("Cancelled", "AbortError");
+    await seekVideo(clip, start, signal);
     const ctx = canvas.getContext("2d");
     if (!ctx) throw new Error("Nedostupné plátno exportu.");
     const destination = audioContext.createMediaStreamDestination();
@@ -121,7 +123,7 @@ export async function exportDogVideo(
       return size;
     };
     const paint = () => {
-      const t = clip.currentTime;
+      const t = Math.max(0, Math.min(duration, clip.currentTime - start));
       ctx.fillStyle = "#101b17";
       ctx.fillRect(0, 0, 720, 1280);
       text("PSIPEDIA.SK  /  PSÍ HLAS", 36, 62, 20, "#97edb6", true);
@@ -191,7 +193,7 @@ export async function exportDogVideo(
       }
       text("PSIPEDIA.SK  •  PSIE SPRÁVANIE A KOMUNIKÁCIA", 36, 1230, 17, "#b1cebd");
       onProgress(Math.min(100, Math.round((t / duration) * 100)));
-      if (!clip.ended && !signal.aborted) animation = requestAnimationFrame(paint);
+      if (!clip.ended && !signal.aborted && t < duration) animation = requestAnimationFrame(paint);
     };
     recorder.start(500);
     paint();
@@ -206,17 +208,23 @@ export async function exportDogVideo(
       function cleanup() {
         window.clearTimeout(timer);
         clip.removeEventListener("ended", ended);
+        clip.removeEventListener("timeupdate", windowEnd);
         signal.removeEventListener("abort", cancel);
       }
       function ended() {
         cleanup();
+        clip.pause();
         resolve();
+      }
+      function windowEnd() {
+        if (clip.currentTime >= start + duration) ended();
       }
       function cancel() {
         cleanup();
         reject(new DOMException("Cancelled", "AbortError"));
       }
       clip.addEventListener("ended", ended, { once: true });
+      clip.addEventListener("timeupdate", windowEnd);
       signal.addEventListener("abort", cancel, { once: true });
       clip.play().catch((e) => {
         cleanup();
