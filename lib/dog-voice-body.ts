@@ -99,7 +99,7 @@ export function summarizeBodyScene(
     at?: number;
     dogs: readonly {
       box: { x: number; y: number; w: number; h: number };
-      posture?: PostureFeatures | null;
+      anatomy?: { points: readonly { id: number }[]; posture: "sit" | "stand" | "lie" | null };
       keypoints?: Partial<Record<QuadrupedKeypoint, Keypoint>>;
     }[];
   }[],
@@ -163,6 +163,25 @@ export function summarizeBodyScene(
       shifts.filter((d) => d > 0.035).length >= shifts.length / 2
     )
       evidence.push("Poloha psa voči obrazu sa opakovane mení. Môže sa hýbať aj kamera.");
+  }
+  // A posture observation is distinct from an interpretation of intent.
+  const singleView = frames.length === 1 && withDogs[0]?.dogs.length === 1;
+  const observed = singleView ? withDogs[0].dogs[0].anatomy : undefined;
+  if (observed?.posture) {
+    const labels = { sit: "sed", stand: "stoj", lie: "ľah" } as const;
+    evidence.push(
+      `Odhad postoja: ${labels[observed.posture]}; lokalizované body ${observed.points.length} zo 17.`,
+    );
+    if (context === "unknown")
+      return {
+        title: `Odhad postoja: ${labels[observed.posture]}`,
+        detail:
+          "Tento postoj vychádza z viditeľných anatomických bodov. Sám osebe nepreukazuje emóciu ani konkrétny zámer psa.",
+        evidence,
+        confidence: "nízka" as const,
+        alternative:
+          "Doplňte situáciu alebo ďalšie viditeľné signály; rovnaký postoj môže mať viac príčin.",
+      };
   }
   if (context === "play" && together)
     return {

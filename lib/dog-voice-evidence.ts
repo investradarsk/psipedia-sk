@@ -2,13 +2,10 @@
  * Evidence helpers informed by public research, without redistributing any
  * dataset or model weights.
  *
- * Pose keypoint names follow the 17-point quadruped schema popularised by
- * AP-10K (Yu et al., NeurIPS 2021 Datasets and Benchmarks). The upstream
- * licence statements are inconsistent (CC BY 4.0 in the repository README,
- * non-commercial notes in downstream tooling), so Psipedia deliberately does
- * NOT bundle AP-10K images, annotations or derivative weights. This module
- * only interprets keypoints if a future, separately licensed pose model
- * supplies them.
+ * Pose keypoint names follow the 17-point AP-10K schema (Yu et al., NeurIPS
+ * 2021). See scripts/dog-anatomy/README.md for the independently trained
+ * head, source attribution and held-out validation. The helpers below
+ * also accept externally supplied geometry as experimental evidence.
  *
  * Bark-sequence patterns follow Yin & McCowan (2004): disturbance barks tend
  * to be harsher, lower, longer and more rapidly repeated; isolation/play

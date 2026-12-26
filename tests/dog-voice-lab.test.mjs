@@ -678,3 +678,15 @@ test("vocal repertoire and displacement cluster evidence", () => {
     publicSourceRegistry.every((source) => source.licence.length > 3 && source.use.length > 3),
   );
 });
+
+test("visible anatomical posture is identified without asserting intent", async () => {
+  const { summarizeBodyScene } = await import("../lib/dog-voice-body.ts");
+  const dog = {
+    box: { x: 0.1, y: 0.2, w: 0.3, h: 0.4 },
+    anatomy: { posture: "sit", points: [{ id: 2 }] },
+  };
+  const result = summarizeBodyScene([{ at: 0, dogs: [dog] }], "unknown");
+  assert.equal(result.title, "Odhad postoja: sed");
+  assert.match(result.detail, /nepreukazuje emóciu/);
+  assert.equal(result.confidence, "nízka");
+});
