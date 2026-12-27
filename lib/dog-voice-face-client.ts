@@ -59,7 +59,8 @@ export async function createFaceAnalyzer() {
       const tensors=await m.run(input);
       output=tensors;
       if(tensors.length!==1) return [];
-      return Array.from(tensors[0].toTypedArray());
+      const result = tensors[0].toTypedArray();
+      return result instanceof Float32Array ? Array.from(result) : [];
     } finally { input.delete(); if(Array.isArray(output)) output.forEach(t=>t.delete()); }
   }
   return {
