@@ -3,7 +3,7 @@
 import { ethogram } from "@/lib/dog-voice-ethogram";
 import { CommunicationReview } from "./dog-communication-review";
 import { AutomaticDogReport } from "./dog-voice-automatic-report";
-import { automaticMoment } from "@/lib/dog-voice-automatic";
+import { automaticMoment, visualCaptionAt, buildAutomaticSubtitleFile } from "@/lib/dog-voice-automatic";
 import { acousticSummary } from "@/lib/dog-communication-sound";
 import { eventContext, muzzleOverlap, visualTimeline } from "@/lib/dog-communication-motion";
 import { useMemo, useEffect, useRef, useState } from "react";
@@ -14,7 +14,6 @@ import {
   type VideoFrame,
 } from "@/lib/dog-voice-analysis-client";
 import {
-  buildSubtitleFile,
   captionEnd,
   dogVoiceMediaKind,
   CLIP_LIMIT_BYTES,
@@ -177,6 +176,8 @@ export function AdminDogVoiceLab({
   );
   const activeResult = moments[activeIndex];
   const subtitle = activeResult;
+  const visualCaption = !subtitle && done && !isAudio ? visualCaptionAt(bodyFrames,time+offset) : null;
+  const automaticSrt = useMemo(() => buildAutomaticSubtitleFile(events,moments,bodyFrames,offset,duration),[events,moments,bodyFrames,offset,duration]);
   const preferred = moments.findIndex((m) => m.specific);
   const clearMoment = moments.findIndex(
     (_, i) => !measurements[i].mix.length && events[i].vocal !== "dog",
@@ -467,7 +468,7 @@ export function AdminDogVoiceLab({
     }
   }
   function download() {
-    const blob = new Blob([buildSubtitleFile(events, context, [], moments, duration)], {
+    const blob = new Blob([automaticSrt], {
       type: "text/plain;charset=utf-8",
     });
     const link = URL.createObjectURL(blob);
@@ -818,6 +819,12 @@ export function AdminDogVoiceLab({
                           }}
                         />
                       )}
+                      {visualCaption && creative && (
+                        <div className={styles.subtitle}>
+                          <small>POZOROVANIE REČI TELA</small>
+                          <strong>{visualCaption}</strong>
+                        </div>
+                      )}
                       {subtitle && creative && (
                         <div className={styles.subtitle}>
                           <small>
@@ -1139,7 +1146,7 @@ export function AdminDogVoiceLab({
               <button
                 type="button"
                 className={styles.secondary}
-                disabled={!done || !events.length || !!progress}
+                disabled={!done || !automaticSrt || !!progress}
                 onClick={download}
               >
                 Stiahnuť titulky SRT
@@ -1305,7 +1312,7 @@ export function AdminDogVoiceLab({
                 {done && !sounds
                   ? "Zvuk nie je dostupný na vyhodnotenie."
                   : done
-                    ? "Model nezachytil dostatočne silný psí zvuk; nevytvárame titulky k nezisteným zvukom."
+                    ? "Model nepotvrdil psí zvuk. Pri dostupných snímkach sledujte titulky viditeľných signálov tela."
                     : "Zatiaľ bez výsledkov."}
               </p>
             )}

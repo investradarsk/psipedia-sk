@@ -1566,3 +1566,18 @@ test("automatic report counts actually measured body regions and covers silent i
   assert.doesNotMatch(source,/2\. Kontext situácie/);
   assert.match(source,/automaticMoment\(event,/);
 });
+
+import { visualCaptionAt, buildAutomaticSubtitleFile } from "../lib/dog-voice-automatic.ts";
+test("silent visual captions require stable observations and never overlap sound cues", () => {
+  const frames = [0,.5,1,1.5,2].map(at => ({
+    ...singlePose(at,"sit"),
+    dogs:singlePose(at,"sit").dogs.map(d=>({...d,trackId:1})),
+  }));
+  assert.match(visualCaptionAt(frames,.5), /Sed/);
+  assert.equal(visualCaptionAt([frames[0]],0),null);
+  const event={start:.5,end:1,vocal:"bark",score:.8};
+  const moment=automaticMoment(event,{events:[event],frames,offset:0});
+  assert.match(buildAutomaticSubtitleFile([],[],frames,0,2),/Pozorovanie reči tela/);
+  const output=buildAutomaticSubtitleFile([event],[moment],frames,0,2);
+  assert.match(output,/Interpretácia Psipedia/);
+});

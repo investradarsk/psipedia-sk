@@ -1,5 +1,6 @@
 import { skeleton } from "./dog-voice-anatomy-client";
 import { closestBodyFrame } from "./dog-voice-timeline";
+import { visualCaptionAt } from "./dog-voice-automatic";
 import type { BodyFrame } from "./dog-voice-body-client";
 import { seekVideo, type VideoFrame, type SoundAnalysis } from "./dog-voice-analysis-client";
 import {
@@ -240,7 +241,11 @@ export async function exportDogVideo(
         if (body) text(body, 36, 1170, fit(body, 648, 23), "#b1cebd", true);
         text(line, 36, 1120, fit(line, 648, 45), "#ffffff", true);
       } else {
-        text("Význam zvuku neurčujeme ako ľudské slová.", 36, 1110, 22);
+        const visible = creative ? visualCaptionAt(bodyFrames,t+start) : null;
+        if (visible) {
+          text("POZOROVANIE REČI TELA", 36, 1055, 18, "#f4cb70", true);
+          text(visible, 36, 1120, fit(visible, 648, 38), "#ffffff", true);
+        } else text("Význam zvuku neurčujeme ako ľudské slová.", 36, 1110, 22);
       }
       text("PSIPEDIA.SK  •  PSIE SPRÁVANIE A KOMUNIKÁCIA", 36, 1230, 17, "#b1cebd");
       onProgress(Math.min(100, Math.round((t / duration) * 100)));

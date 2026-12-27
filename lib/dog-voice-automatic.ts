@@ -1,8 +1,8 @@
 import type { BodyFrame } from "./dog-voice-body-client";
 import { summarizeBodyScene, summarizeSurroundings, sceneNames } from "./dog-voice-body.ts";
 import { intervalSummary } from "./dog-communication-motion.ts";
-import { vocalNames, type VocalEvent } from "./dog-voice-lab.ts";
-import { interpretMoment } from "./dog-voice-timeline.ts";
+import { vocalNames, captionEnd, srtTime, type VocalEvent, type VocalInterpretation } from "./dog-voice-lab.ts";
+import { interpretMoment, describeMoment } from "./dog-voice-timeline.ts";
 
 type Region = { label: string; alternatives: readonly (readonly number[])[]; limit: string };
 const regions: readonly Region[] = [
@@ -121,8 +121,8 @@ export function buildAutomaticReport(input: {
       return [{
         label, track: r[0].track, start: r[0].at - offset, end:r.at(-1)!.at - offset,
         detail: delta < 0
-          ? "Rozostup rámikov v obraze sa zmenšoval."
-          : "Rozostup rámikov v obraze sa zväčšoval.",
+          ? "Rozostup rámikov bol na konci menší."
+          : "Rozostup rámikov bol na konci väčší.",
       }];
     });
   });
@@ -138,4 +138,45 @@ export function buildAutomaticReport(input: {
     mode, audioAvailable, samples: frames.length, dogSamples: observed.length,
     scene, body, tracks, segments, interactions, soundEvents,
   };
+}
+
+/** A silent caption reports repeated, visible evidence only. Two neighbouring
+ * timestamps must agree on one track; never use feedback or guesses. */
+export function visualCaptionAt(frames: readonly BodyFrame[], at: number) {
+  const local = frames.filter((f) => Math.abs(f.at - at) <= .51);
+  if (local.length < 2 || local.some((f) => f.dogs.length !== 1)) return null;
+  const id = local[0].dogs[0].trackId;
+  if (id === undefined || local.some((f,i) => f.dogs[0].trackId !== id ||
+      (i > 0 && (f.cut || f.at - local[i-1].at > .55)))) return null;
+  const description = describeMoment(local, local[0].at, local.at(-1)!.at);
+  if (description.multiple) return null;
+  const text = description.detail.split(" · ").filter((part) =>
+    /^(Sed|Stoj|Ľah)$|predok tela nízko|hlava (doprava|doľava) v obraze/.test(part),
+  ).join(" · ");
+  return text || null;
+}
+
+export function buildAutomaticSubtitleFile(
+  events: VocalEvent[], moments: readonly (VocalInterpretation & {body:string})[],
+  frames: readonly BodyFrame[], offset: number, duration: number,
+) {
+  const cues = events.map((e,i) => ({
+    start:e.start, end:captionEnd(events,i,duration),
+    text: "[Interpretácia Psipedia · istota " + moments[i].confidence + "] " +
+      moments[i].caption + (moments[i].body ? "\n" + moments[i].body : ""),
+  }));
+  const soundCues = [...cues];
+  for (let start=0; start<duration; start+=.5) {
+    const end=Math.min(start+.5,duration);
+    if (soundCues.some((cue) => cue.start < end && cue.end > start)) continue;
+    const visible = visualCaptionAt(frames,offset+(start+end)/2);
+    if (!visible) continue;
+    const text = "[Pozorovanie reči tela] " + visible;
+    const previous=cues.at(-1);
+    if (previous?.text===text && previous.end===start) previous.end=end;
+    else cues.push({start,end,text});
+  }
+  return cues.sort((a,b)=>a.start-b.start).map((cue,i)=>
+    (i+1)+"\n"+srtTime(cue.start)+" --> "+srtTime(cue.end)+"\n"+cue.text+"\n"
+  ).join("\n");
 }
