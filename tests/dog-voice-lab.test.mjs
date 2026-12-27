@@ -1287,3 +1287,36 @@ test("versioned offline review rejects invalid timestamps atomically and separat
     db.close();
   }
 });
+
+test("partial head evidence survives abstention without inferring gaze or limbs", async () => {
+  const { summarizeBodyScene } = await import("../lib/dog-voice-body.ts");
+  const frames = [4, 4.5, 5].map((at) => singlePose(at, null));
+  for (const f of frames) f.dogs[0].trackId = 1;
+  const scene = summarizeBodyScene(frames, "unknown");
+  assert.match(scene.detail, /labky/);
+  assert.match(scene.evidence.join(" "), /4,00 – 5,00 s · Hlava smeruje v obraze doprava/);
+  assert.doesNotMatch(scene.evidence.join(" "), /Sed|Ľah|Stoj/);
+  frames[1].dogs[0].trackId = 2;
+  assert.doesNotMatch(summarizeBodyScene(frames, "unknown").evidence.join(" "), /Hlava smeruje/);
+});
+
+test("posture intervals never bridge an absent dog, a cut, missing posture or a second dog", async () => {
+  const { summarizeBodyScene } = await import("../lib/dog-voice-body.ts");
+  const frame = (at) => {
+    const f = singlePose(at);
+    f.dogs[0].trackId = 1;
+    return f;
+  };
+  const labels = (frames) => summarizeBodyScene(frames, "unknown").evidence.join(" ");
+  assert.match(labels([frame(0), frame(0.5)]), /0,00 – 0,50 s · Sed/);
+  const unknown = frame(0.2);
+  unknown.dogs[0].anatomy.posture = null;
+  assert.doesNotMatch(labels([frame(0), unknown, frame(0.5)]), /· Sed/);
+  assert.doesNotMatch(labels([frame(0), { at: 0.2, dogs: [] }, frame(0.5)]), /· Sed/);
+  assert.doesNotMatch(labels([frame(0), { ...frame(0.5), cut: true }]), /· Sed/);
+  assert.doesNotMatch(labels([frame(0), frame(1)]), /· Sed/);
+  assert.doesNotMatch(
+    labels([frame(0), frame(0.5), { dogs: [frame(1).dogs[0], frame(1).dogs[0]] }]),
+    /· Sed/,
+  );
+});
