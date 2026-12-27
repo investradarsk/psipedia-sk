@@ -4,6 +4,7 @@ import { EXTENDED_CLIP_SECONDS } from "./dog-voice-lab";
 import { seekVideo } from "./dog-voice-analysis-client";
 import type { Box } from "./dog-voice-lab";
 import { createCanineDetector, type SceneObject } from "./dog-voice-detector-client";
+import { reconcileCanineAnatomy } from "./dog-voice-detector";
 import { createAnatomyAnalyzer, type Anatomy } from "./dog-voice-anatomy-client";
 export type BodyDetection = { box: Box; trackId?: number; score: number; anatomy?: Anatomy };
 export type BodyFrame = {
@@ -85,7 +86,10 @@ export async function inspectBodyMedia(
         cut = changedScene(prior, pixels);
         prior = pixels;
       }
-      const frame: BodyFrame = { at, dogs, scene, cut };
+      // Crop rescue may find the same dog's head and torso independently.
+      // Reconcile only when the localized anatomy agrees, before counts,
+      // muzzle selection, identity tracks or intent inference consume it.
+      const frame: BodyFrame = { at, dogs: reconcileCanineAnatomy(dogs, width / height), scene, cut };
       const roi = alignMuzzle({ at, dog: null, muzzle: null, motion: null }, frame).muzzle;
       if (roi && isVideo && pixelsNearNose && roi.w * width >= 24 && roi.h * height >= 16) {
         pixelsNearNose.drawImage(

@@ -72,3 +72,39 @@ export function tilePlan(width: number, height: number, detailed: boolean): Tile
         [0, 0.25, 0.75, 0.75],
       ];
 }
+
+/** Distinct candidate boxes can cover one dog's head and body after crop rescue.
+ * Confirm duplicate anatomy using the nose plus a second coincident head point
+ * in original-image coordinates, not overlap alone. Do not invent missing
+ * landmarks, blend poses, or merge nearby dogs with distinct noses.
+ */
+export function reconcileCanineAnatomy<
+  T extends CanineDetection & {
+    anatomy?: { points: readonly { id: number; x: number; y: number; score: number }[] };
+  },
+>(detections: readonly T[], aspect: number): T[] {
+  if (!Number.isFinite(aspect) || aspect <= 0) return [...detections];
+  const distance = (a: { x: number; y: number }, b: { x: number; y: number }) =>
+    Math.hypot((a.x - b.x) * aspect, a.y - b.y);
+  const diagonal = (box: Box) => Math.hypot(box.w * aspect, box.h);
+  function sameHead(a: T, b: T) {
+    if (overlap(a.box, b.box) < 0.35) return false;
+    const scale = Math.min(diagonal(a.box), diagonal(b.box));
+    if (!Number.isFinite(scale) || scale <= 0) return false;
+    const point = (dog: T, id: number) =>
+      dog.anatomy?.points.find(
+        (p) => p.id === id && p.score >= 0.55 && Number.isFinite(p.x) && Number.isFinite(p.y),
+      );
+    const near = (id: number, ratio: number) => {
+      const first = point(a, id);
+      const second = point(b, id);
+      return Boolean(first && second && distance(first, second) <= scale * ratio);
+    };
+    return near(2, 0.12) && [0, 1, 3].some((id) => near(id, 0.15));
+  }
+  const retained: T[] = [];
+  for (const candidate of [...detections].sort((a, b) => b.score - a.score)) {
+    if (!retained.some((other) => sameHead(other, candidate))) retained.push(candidate);
+  }
+  return retained;
+}
