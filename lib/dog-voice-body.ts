@@ -507,7 +507,11 @@ function sustainedObservations(frames: readonly BodySceneSample[]) {
 
 export function summarizeBodyScene(frames: readonly BodySceneSample[], context: string) {
   const withDogs = frames.filter((frame) => frame.dogs.length > 0);
-  const together = frames.filter((frame) => frame.dogs.length >= 2).length;
+  const multiFrames = frames.filter((frame) => frame.dogs.length >= 2);
+  // One extra box in a sequence can be a crop duplicate. Do not turn
+  // a transient detection into a claimed social interaction.
+  const together = multiFrames.length >= (frames.length === 1 ? 1 : 2)
+    ? multiFrames.length : 0;
   const evidence: string[] = [];
   if (!withDogs.length)
     return {
@@ -520,6 +524,8 @@ export function summarizeBodyScene(frames: readonly BodySceneSample[], context: 
         "Z anatomických bodov nemožno priamo určiť držanie uší, pohyb celého chvosta ani napätie svalov; význam dopĺňajú viditeľné signály a kontext.",
     };
   evidence.push(`Pes v ${withDogs.length} z ${frames.length} analyzovaných snímok.`);
+  if (multiFrames.length && !together)
+    evidence.push("Druhý rámik sa objavil iba na jednej snímke; ďalší pes nebol potvrdený.");
   const sustained = together ? [] : sustainedObservations(frames);
   evidence.push(...sustained);
   const keypointFrame = withDogs.find((frame) => frame.dogs[0]?.keypoints);

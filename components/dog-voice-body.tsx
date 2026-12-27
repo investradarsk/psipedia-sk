@@ -363,14 +363,16 @@ export function DogVoiceBody({
               : "Aktuálna snímka nie je súčasťou analýzy."}
           </strong>
           <p>
-            Najvyšší počet v analyzovanom úseku: {Math.max(...frames.map((f) => f.dogs.length))}.
+            Najvyšší počet detegovaných rámikov v analyzovanom úseku: {Math.max(...frames.map((f) => f.dogs.length))}.
             Počet nie je presný, najmä pri prekrytí psov. Neurčuje, či ide o hru alebo konflikt.
           </p>
           {frames.length > 1 && (
             <p>
-              Najmenej dva psy sa podarilo zachytiť na{" "}
+              Najmenej dva rámiky psa na{" "}
               {frames.filter((f) => f.dogs.length >= 2).length} z {frames.length} vzorkovaných
-              snímok. Pri hre sledujte prestávky, striedanie rolí a ochotu oboch pokračovať.
+              snímok. {frames.filter((f) => f.dogs.length >= 2).length === 1
+                ? "Druhý pes nie je potvrdený."
+                : "Samotné rámiky nepreukazujú, či psy spolu komunikujú."}
             </p>
           )}
           {frame?.dogs.map((dog, i) => (

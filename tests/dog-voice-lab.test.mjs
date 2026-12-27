@@ -1528,3 +1528,17 @@ test("scene rescue maps cropped actors, requires corroboration, and preserves fu
   assert.equal(mergeSceneCandidates([crop,{...second,kind:"large-animal",score:.45}])[0].kind,"large-animal");
   assert.deepEqual(mergeSceneCandidates([{...crop,kind:"horse",score:.4,view:0}]),[]);
 });
+
+test("single extra candidate in a video does not imply a social situation", async () => {
+  const { summarizeBodyScene } = await import("../lib/dog-voice-body.ts");
+  const frames = [singlePose(0), singlePose(.5), singlePose(1), singlePose(1.5)];
+  frames[2].dogs.push({...frames[2].dogs[0]});
+  const summary = summarizeBodyScene(frames,"unknown");
+  assert.doesNotMatch(summary.title,/Sociálna situácia/);
+  assert.match(summary.evidence.join(" "),/ďalší pes nebol potvrdený/);
+  const moment = describeMoment(frames,.9,1.1);
+  assert.equal(moment.multiple,true);
+  assert.match(moment.detail,/Nejednoznačná druhá detekcia/);
+  frames[3].dogs.push({...frames[3].dogs[0]});
+  assert.match(summarizeBodyScene(frames,"unknown").title,/Sociálna situácia/);
+});

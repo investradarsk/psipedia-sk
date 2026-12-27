@@ -68,8 +68,21 @@ function bow(frame: BodyFrame) {
 // Work in source time. A clipped sound uses relative seconds, body samples use absolute seconds.
 export function describeMoment(frames: readonly BodyFrame[], start: number, end: number) {
   const local = frames.filter((f) => f.at >= start - 0.25 && f.at <= end + 0.25);
-  const multiple = local.some((f) => f.dogs.length > 1);
-  if (multiple) return { multiple, detail: "Viac psov v zábere. Zdroj zvuku je neistý." };
+  const multiSamples = local.filter((f) => f.dogs.length > 1);
+  const multiple = multiSamples.length > 0;
+  if (multiple) {
+    // Keep source attribution uncertain even for an isolated candidate,
+    // but do not claim a second dog when only one frame shows two boxes.
+    const corroborated = frames.filter((f) =>
+      f.at >= start - 0.55 && f.at <= end + 0.55 && f.dogs.length > 1,
+    ).length >= 2;
+    return {
+      multiple,
+      detail: corroborated
+        ? "Viac psov v zábere. Zdroj zvuku je neistý."
+        : "Nejednoznačná druhá detekcia psa. Zdroj zvuku je neistý.",
+    };
+  }
   const visible = local.filter((f) => f.dogs.length === 1);
   if (!visible.length)
     return {
