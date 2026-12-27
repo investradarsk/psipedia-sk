@@ -1,0 +1,43 @@
+{
+  "acoustic_fields": 39,
+  "condition_counts": {
+    "BOTH": 35,
+    "CONTROL": 35,
+    "HARNESS": 35,
+    "PHEROMONE": 35
+  },
+  "dogs": 35,
+  "explicit_numeric_cells": 5444,
+  "license": "CC-BY-4.0",
+  "measurement_cells": 5460,
+  "missing_by_field": {
+    "degree_voice_break_vr": 1,
+    "entropy_mean": 1,
+    "jitter_local": 1,
+    "lat_first_wh": 1,
+    "max_pitch_vr": 1,
+    "mean_harmonics_to_noise": 1,
+    "mean_intensity_dB": 1,
+    "mean_pitch_vr": 1,
+    "median_pitch_vr": 1,
+    "min_pitch_vr": 1,
+    "pitch_setting_max": 1,
+    "pitch_setting_min": 1,
+    "prop_fj": 1,
+    "prop_wh_1NLP": 1,
+    "shimmer_local": 1,
+    "std_deviation_vr": 1
+  },
+  "missing_cells": 16,
+  "mother_groups": 7,
+  "scope": "Session-level acoustic measurements and counts; not 69,851 individual audio clips. No raw audio. Experimental treatment conditions are not emotion ground truth. Fractional label-count values retained, not inflated into individual annotations. Use dam-group held-out analysis where feasible.",
+  "sessions": 140,
+  "source_doi": "10.5281/zenodo.19050512",
+  "source_md5": "ed6ddecd8f5dd34a368ce127aea30293",
+  "source_nbr_wh_label_sum_fractional": 13969.8,
+  "source_reported_whine_count_sum": 69851,
+  "source_sampling_percentage_values": [
+    20
+  ],
+  "source_sha256": "2efd361b49f942568cc4bc3acd7904f3865ebc45cd17a03b098e8e52fe011d5f"
+}
