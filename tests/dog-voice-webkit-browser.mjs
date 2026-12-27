@@ -89,6 +89,10 @@ try {
     );
     assert.ok((await page.locator("ol > li").count()) > 0, "WebKit actual AAC classification");
     await page.getByRole("region", { name: "Podrobný automatický rozbor" }).waitFor();
+    const acoustic = page.getByRole("region", { name: "Detailný akustický rozbor" });
+    await acoustic.waitFor();
+    await acoustic.getByText("Spektrálne ťažisko (10. / 50. / 90. percentil)", { exact: true }).waitFor();
+    assert.match(await acoustic.innerText(), /dBFS/);
     assert.ok(await page.getByLabel("Ako sedí interpretácia?").isVisible());
     if (file === "dog.mov") {
       assert.equal(await page.getByText("Detekcia nedostupná", { exact: true }).count(), 0);

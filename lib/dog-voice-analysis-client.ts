@@ -1,4 +1,5 @@
 import { audioTrace, competingSounds, type AudioTrace } from "./dog-communication-sound";
+import { measureDetailedAcoustics, type DetailedAcoustics } from "./dog-voice-acoustics";
 import { createCanineDetector, type CanineDetector } from "./dog-voice-detector-client";
 import {
   acousticFeatures,
@@ -11,6 +12,7 @@ import {
   recoverShiftedGenericDogAudio,
   prepareDogAudioWindow,
   MIN_DOG_AUDIO_RMS,
+  mergeVocalWindows,
   waveform,
   type Box,
   type SoundWindow,
@@ -26,6 +28,7 @@ export type VideoFrame = {
 export type SoundAnalysis = {
   windows: SoundWindow[];
   trace: AudioTrace;
+  detail: DetailedAcoustics;
   wave: number[];
   capture: "buffer" | "playback";
 };
@@ -304,7 +307,11 @@ export async function analyzeAudio(
   } finally {
     classifier.close();
   }
-  return { windows, wave: waveform(audio), trace: audioTrace(audio), capture };
+  check(signal);
+  const trace = audioTrace(audio);
+  const detail = measureDetailedAcoustics(audio, mergeVocalWindows(windows), windows, trace);
+  check(signal);
+  return { windows, wave: waveform(audio), trace, detail, capture };
 }
 
 export function seekVideo(video: HTMLVideoElement, at: number, signal: AbortSignal) {

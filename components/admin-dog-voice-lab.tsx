@@ -1118,6 +1118,66 @@ export function AdminDogVoiceLab({
               </p>
             </div>
           )}
+          {done && sounds && (
+            <section className={styles.results} aria-label="Detailný akustický rozbor">
+              <h3>Detailný akustický rozbor</h3>
+              <p>Merania zo zvukovej stopy: intervaly po 10 ms a frekvenčné vzorky po 50 ms. Úroveň dBFS je relatívna k digitálnemu záznamu, nie hlasitosť psa v priestore.</p>
+              <p>Referenčná úroveň: {sounds.detail.baseline === null ? "neurčená" : sounds.detail.baseline.toFixed(1) + " dBFS"} ({sounds.detail.baselineSource}).</p>
+              {!sounds.detail.details.length && <p>Bez potvrdeného psieho zvuku. Akustická analýza neoddeľuje náhodný ruch ako štekot.</p>}
+              {sounds.detail.sequences.length > 0 && (
+                <>
+                  <h4>Opakované zvukové impulzy a rytmus</h4>
+                  {sounds.detail.sequences.map((sequence, i) => (
+                    <p key={i}>
+                      {vocalNames[sequence.vocal]} · {sequence.pulses.length} oddelených impulzov ·
+                      stredná pauza {sequence.medianPause?.toFixed(2) ?? "—"} s ·
+                      stredný rozostup začiatkov {sequence.medianOnsetSpacing?.toFixed(2) ?? "—"} s ·
+                      tempo {sequence.ratePerMinute ?? "—"}/min (odvodené z rozostupov, nie počet štekov za minútu).
+                    </p>
+                  ))}
+                </>
+              )}
+              {sounds.detail.details.map((detail, i) => {
+                const fmt = (r:{low:number; median:number; high:number}|null, unit="") =>
+                  r ? r.low + " / " + r.median + " / " + r.high + unit : "nevyhodnotené";
+                return (
+                  <details open={i === 0} key={i} className={styles.moment}>
+                    <summary>{vocalNames[detail.vocal]} · {timeLabel(detail.start)} – {timeLabel(detail.end)}</summary>
+                    <p><button type="button" onClick={()=>seekMoment(detail.start)}>Prehrať od začiatku detekcie</button></p>
+                    <dl className={styles.signalSummary}>
+                      <div><dt>Trvanie detekcie</dt><dd>{detail.durationDetected.toFixed(2)} s</dd></div>
+                      <div><dt>Skóre detektora zvuku</dt><dd>{detail.score.toFixed(2)} / 1 (nie pravdepodobnosť emócie)</dd></div>
+                      <div><dt>Úroveň zvuku (10. / 50. / 90. percentil)</dt><dd>{fmt(detail.level, " dBFS")}</dd></div>
+                      <div><dt>Odstup od referenčnej úrovne</dt><dd>{detail.contrast === null ? "nevyhodnotené" : detail.contrast + " dB"}</dd></div>
+                      <div><dt>Vzorky pri digitálnom maxime</dt><dd>{detail.clipping === null ? "nevyhodnotené" : detail.clipping + " %"}</dd></div>
+                      <div><dt>Dominantná frekvencia (10. / 50. / 90. percentil)</dt><dd>{fmt(detail.dominant," Hz")}</dd></div>
+                      <div><dt>Spektrálne ťažisko (10. / 50. / 90. percentil)</dt><dd>{fmt(detail.centroid," Hz")}</dd></div>
+                      <div><dt>Odhad základnej frekvencie (10. / 50. / 90. percentil)</dt><dd>{fmt(detail.pitch," Hz")}</dd>
+                      <small>Periodické vzorky: {detail.periodicCoverage === null ? "nevyhodnotené" : detail.periodicCoverage + " %"}. Zmiešaný, nestály alebo slabý signál nie je spoľahlivá výška hlasu.</small></div>
+                      <div><dt>Drsnosť (0–1) a tonalita (0–1)</dt><dd>{fmt(detail.roughness)} · {fmt(detail.tonality)}</dd><small>Spektrálne ukazovatele, nie priamo emócia ani HNR.</small></div>
+                      <div><dt>Prechody cez nulu a pomer špička/RMS</dt><dd>{fmt(detail.zeroCrossings)} · {fmt(detail.crestFactor)}</dd></div>
+                    </dl>
+                    {detail.pitchCurves.length > 0 && (
+                      <>
+                        <h5>Pohyb výšky tónu počas impulzu</h5>
+                        {detail.pitchCurves.map((curve,j)=><p key={j}>{timeLabel(curve.start)} – {timeLabel(curve.end)} · {curve.from} → {curve.to} Hz · {curve.trend} ({curve.semitones} poltónov)</p>)}
+                      </>
+                    )}
+                    {detail.pulses.length > 0 ? (
+                      <>
+                        <h5>Oddelené impulzy v detekovanom úseku</h5>
+                        <p>Odhad podľa obálky úrovne, nie overený počet jednotlivých štekov.</p>
+                        {detail.pulses.map((pulse,j)=><p key={j}>{j+1}. {timeLabel(pulse.start)} – {timeLabel(pulse.end)} · {(pulse.end-pulse.start).toFixed(2)} s
+                          {j>0 && " · pauza "+detail.pauses[j-1].toFixed(2)+" s"}{pulse.boundary && " · možný neúplný impulz"}</p>)}
+                      </>
+                    ) : <p>Počet zvukových impulzov neurčený.</p>}
+                    {detail.warnings.length > 0 && <ul>{detail.warnings.map(w=><li key={w}>{w}</li>)}</ul>}
+                    <p>Výška, rytmus, dĺžka a drsnosť sa líšia podľa situácie aj konkrétneho psa. Samotné merania nestačia na potvrdenie zámeru.</p>
+                  </details>
+                );
+              })}
+            </section>
+          )}
           {done && (
             <AutomaticDogReport mode={isAudio ? "audio" : "video"} frames={bodyFrames}
               events={events} offset={offset} duration={duration} audioAvailable={!!sounds}
