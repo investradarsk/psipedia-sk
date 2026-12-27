@@ -85,8 +85,8 @@ try {
   for (const file of [still, pair, clip]) {
     await input.setInputFiles(file);
     await run.click();
-    await page.getByText(/Najvyšší počet v analyzovanom úseku:/).waitFor({ timeout: 180000 });
-    const result = await page.getByText(/Najvyšší počet v analyzovanom úseku:/).textContent();
+    await page.getByText(/Najvyšší počet detegovaných rámikov v analyzovanom úseku:/).waitFor({ timeout: 180000 });
+    const result = await page.getByText(/Najvyšší počet detegovaných rámikov v analyzovanom úseku:/).textContent();
     assert.match(result, file === pair ? /úseku: [2-5]/ : /úseku: [1-5]/);
     if (file === still) {
       await page
@@ -104,15 +104,14 @@ try {
       false,
     );
   }
-  await page
-    .getByLabel("Čo sa dialo približne 10 sekúnd pred záznamom? (nepovinné)")
-    .fill("Psy sa hrali s loptičkou na lúke.");
-  await page.getByText("Kontext odhadnutý iba z opisu: Hra.", { exact: false }).waitFor();
+  assert.equal(await page.getByLabel(/Čo sa dialo približne/).count(), 0);
+  const automatic = page.getByRole("region", {name:"Podrobný automatický rozbor"});
+  await automatic.waitFor();
+  const before = await automatic.innerText();
+  await page.getByText("Dobrovoľné vlastné pozorovania (nemenia automatický výsledok)", {exact:true}).click();
   await page.getByLabel("Predná časť tela je nízko, zadok hore").check();
   await page.getByLabel("Uvoľnené telo a pružný pohyb").check();
-  await page.getByRole("heading", { name: "Možná výzva na hru" }).waitFor();
-  await page.getByLabel("Strnulé telo alebo náhle stuhnutie").check();
-  await page.getByRole("heading", { name: "Zmiešané signály" }).waitFor();
+  assert.equal(await automatic.innerText(),before);
   await page.screenshot({ path: out + "/signals.png", fullPage: true });
   const candidateCheck = await page.evaluate(async () => {
     const { suggestMovingRegion } = await import("/lib/dog-voice-analysis-client.ts");
@@ -134,9 +133,6 @@ try {
   );
   await page.goto(path.replace("?body", "?combined"));
   await page.locator("input[type=file]").first().setInputFiles(clip);
-  await page
-    .getByRole("textbox", { name: /Čo sa dialo približne 10 sekúnd pred zvukom/ })
-    .fill("Pes bol pri dverách, zazvonil zvonček a prišla návšteva.");
   await page.getByRole("button", { name: "Spustiť analýzu", exact: true }).click();
   await page.getByText(/Rozbor sleduje čas hlavného prehrávača/).waitFor();
   assert.equal(await page.locator("video").count(), 1, "one shared video for sound and pose");
@@ -147,7 +143,7 @@ try {
   assert.deepEqual(failures, []);
   assert.deepEqual(external, []);
   console.log(
-    "Body language: real image/video dog detection, evidence, optional context, per-dog cues, mobile and no external network passed",
+    "Body language: real image/video dog detection, evidence, automatic report and isolated feedback, mobile and no external network passed",
   );
 } finally {
   await browser?.close();

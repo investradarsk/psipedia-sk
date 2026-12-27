@@ -526,7 +526,7 @@ export function summarizeBodyScene(frames: readonly BodySceneSample[], context: 
   evidence.push(`Pes v ${withDogs.length} z ${frames.length} analyzovaných snímok.`);
   if (multiFrames.length && !together)
     evidence.push("Druhý rámik sa objavil iba na jednej snímke; ďalší pes nebol potvrdený.");
-  const sustained = together ? [] : sustainedObservations(frames);
+  const sustained = multiFrames.length ? [] : sustainedObservations(frames);
   evidence.push(...sustained);
   const keypointFrame = withDogs.find((frame) => frame.dogs[0]?.keypoints);
   const keypoints = keypointFrame?.dogs[0]?.keypoints
@@ -589,7 +589,7 @@ export function summarizeBodyScene(frames: readonly BodySceneSample[], context: 
         evidence,
         confidence: "nízka" as const,
         alternative:
-          "Doplňte situáciu alebo ďalšie viditeľné signály; rovnaký postoj môže mať viac príčin.",
+          "Rovnaký postoj môže mať viac príčin; obraz ich zatiaľ nerozlišuje.",
       };
   }
   if (context === "play" && together)
@@ -684,7 +684,7 @@ export function summarizeBodyScene(frames: readonly BodySceneSample[], context: 
   return {
     title: "Zámer psa zatiaľ neurčený",
     detail:
-      "Rozpoznaný postoj a anatomické body sú uvedené pri snímke. Ani presný postoj sám nepreukazuje, čo pes komunikuje. Doplňte kontext alebo ďalšie viditeľné znaky.",
+      "Rozpoznaný postoj a anatomické body sú uvedené pri snímke. Ani presný postoj sám nepreukazuje, čo pes komunikuje. Dostupné viditeľné znaky konkrétny zámer zatiaľ nepotvrdzujú.",
     evidence,
     confidence: "nízka" as const,
     alternative:
@@ -766,7 +766,7 @@ export function combineDogCommunication(
       ? "Psí zvuk rozpoznaný, zámer neurčený"
       : "Nedostatok podkladov na interpretáciu",
     detail:
-      "Z dostupného záznamu nemožno dôveryhodne určiť, čo pes komunikuje. Opíšte situáciu alebo doplňte viditeľné znaky.",
+      "Z dostupného záznamu nemožno dôveryhodne určiť, čo pes komunikuje. Chýbajú dostatočné vizuálne alebo zvukové dôkazy.",
     evidence,
   };
 }

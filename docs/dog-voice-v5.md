@@ -148,3 +148,19 @@ temporal corroboration remains in place. No new weights or external service.
 The regression test covers coordinate mapping, absent corroboration, duplicate
 views, distinct locations and conflicting species. This is a pipeline fix,
 not a measured improvement in live animal recognition or intent accuracy.
+
+## Automatic-first report (no user hints)
+
+The public and admin lab analyzes the selected media with no situation, breed,
+manual body cue, dog count, speaker label or owner context injected into the
+automatic captions. User feedback becomes available after completion and is kept
+in the separately labeled local/consented observation record. It does not change
+captions, automatic report or exported subtitle attribution.
+
+The report shows confirmed scene observations, raw detection coverage, available
+anatomical landmarks per tracked dog and per region, tentative pose, projected
+distance changes only across contiguous observations, event context before/during/
+after each sound, and three-second visual windows including silent intervals.
+Non-observable body regions are explicitly marked. No new anatomy weights are
+introduced: ears, jaws and tail tips are still not measured. The report does not
+claim a literal translation, calibrated probability or improved model accuracy.

@@ -92,9 +92,9 @@ try {
     await page.getByText("Počuj, niečo sa deje!", { exact: true }).waitFor();
     if (file === "dog.mov") {
       assert.equal(await page.getByText("Detekcia nedostupná", { exact: true }).count(), 0);
-      await page.getByText(/Najvyšší počet v analyzovanom úseku:/).waitFor({ timeout: 180000 });
+      await page.getByText(/Najvyšší počet detegovaných rámikov v analyzovanom úseku:/).waitFor({ timeout: 180000 });
       assert.match(
-        await page.getByText(/Najvyšší počet v analyzovanom úseku:/).textContent(),
+        await page.getByText(/Najvyšší počet detegovaných rámikov v analyzovanom úseku:/).textContent(),
         /úseku: [1-5]/,
       );
     }
@@ -105,9 +105,9 @@ try {
   await page.goto(path + "?body");
   await page.locator("input[type=file]").setInputFiles(out + "/dog.jpg");
   await page.getByRole("button", { name: "Analyzovať reč tela" }).click();
-  await page.getByText(/Najvyšší počet v analyzovanom úseku:/).waitFor({ timeout: 120000 });
+  await page.getByText(/Najvyšší počet detegovaných rámikov v analyzovanom úseku:/).waitFor({ timeout: 120000 });
   assert.match(
-    await page.getByText(/Najvyšší počet v analyzovanom úseku:/).textContent(),
+    await page.getByText(/Najvyšší počet detegovaných rámikov v analyzovanom úseku:/).textContent(),
     /úseku: [1-5]/,
   );
   await page

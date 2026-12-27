@@ -107,16 +107,8 @@ try {
     .setInputFiles(
       resolve(process.env.DOG_LAB_CLIP || "tests/fixtures/dog-voice-lab/labrador.webm"),
     );
-  await page
-    .getByRole("textbox", { name: /Čo sa dialo približne 10 sekúnd pred zvukom/ })
-    .fill("Neo štekal, keď zazvonil zvonček a prišla návšteva.");
-  await page
-    .getByText("Použitý kontext: Reakcia na podnet (odhad z opisu).", { exact: true })
-    .waitFor();
-  await page.getByText("Nepovinné údaje o psovi a situácii", { exact: true }).click();
-  await page.getByLabel("Plemeno z atlasu Psipedia").selectOption("42");
-  await page.getByLabel("Vek psa").selectOption("young");
-  await page.getByLabel("Čo sa stalo pred záznamom?").fill("Zazvonil zvonček.");
+  assert.equal(await page.getByRole("textbox", { name: /Čo sa dialo/ }).count(), 0);
+  assert.equal(await page.getByLabel("Vek psa").count(), 0, "profile only after analysis");
   const start = page.getByRole("button", { name: "Spustiť analýzu", exact: true });
   await page.waitForFunction(
     () =>
@@ -164,10 +156,10 @@ try {
   }
   const rows = page.locator("ol > li");
   assert.ok((await rows.count()) >= 1, "real classifier recognized bark");
-  await page.getByText("Počuj, niečo sa deje!", { exact: true }).waitFor();
+  await page.getByRole("region", {name: "Podrobný automatický rozbor"}).waitFor();
   await rows.first().getByRole("button").click();
   await page.getByText(/INTERPRETÁCIA PSIPEDIA · ISTOTA/).waitFor();
-  await page.getByText("Počuj, niečo sa deje!", { exact: true }).waitFor();
+  await page.getByRole("region", {name: "Podrobný automatický rozbor"}).waitFor();
   assert.equal(await page.getByText("PES", { exact: true }).count(), 1);
   if (noWebGL) {
     assert.equal(await page.getByText("Detekcia nedostupná", { exact: true }).count(), 0);
@@ -213,10 +205,20 @@ try {
     );
     await page.screenshot({ path: out + "/mobile-" + width + ".png", fullPage: true });
   }
+  const report = page.getByRole("region", {name: "Podrobný automatický rozbor"});
+  const automaticBefore = await report.innerText();
+  const captionsBefore = await rows.allTextContents();
+  await page.getByText("Nepovinné údaje o psovi a situácii", { exact: true }).click();
+  await page.getByLabel("Plemeno z atlasu Psipedia").selectOption("42");
+  await page.getByLabel("Vek psa").selectOption("young");
+  await page.getByLabel("Čo sa stalo pred záznamom?").fill("Zazvonil zvonček.");
+  await page.getByLabel("Aký kontext by ste zvolili vy?").selectOption("play");
   await page.getByLabel("Ako sedí interpretácia?").selectOption("partial");
   await page
     .getByLabel("Ako by ste to opísali vlastnými slovami?", { exact: false })
     .fill("Možno upozorňuje na návštevu.");
+  assert.equal(await report.innerText(), automaticBefore, "feedback cannot alter automatic report");
+  assert.deepEqual(await rows.allTextContents(), captionsBefore, "feedback cannot alter captions");
   assert.equal(await page.getByRole("button", { name: "Prispieť výsledkom" }).isDisabled(), true);
   const localExport = page.waitForEvent("download");
   await page.getByRole("button", { name: "Stiahnuť vlastný záznam JSON" }).click();

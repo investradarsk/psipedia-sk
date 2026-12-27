@@ -1542,3 +1542,27 @@ test("single extra candidate in a video does not imply a social situation", asyn
   frames[3].dogs.push({...frames[3].dogs[0]});
   assert.match(summarizeBodyScene(frames,"unknown").title,/Sociálna situácia/);
 });
+
+import { buildAutomaticReport, automaticMoment } from "../lib/dog-voice-automatic.ts";
+test("automatic report counts actually measured body regions and covers silent intervals", () => {
+  const frames = [0,.5,1,1.5,2,2.5,3].map(at => ({
+    at, dogs:[{trackId:1,score:.8,box:{x:.1,y:.1,w:.5,h:.6},
+      anatomy:{posture:"sit",points:[{id:2,x:.3,y:.3,score:.8},{id:3,x:.2,y:.4,score:.8}]}}],
+    scene:[],
+  }));
+  const report=buildAutomaticReport({mode:"video",frames,events:[],offset:0,duration:4,audioAvailable:true});
+  assert.equal(report.dogSamples,7);
+  assert.equal(report.tracks[0].coverage.find(r=>r.label==="Hlava a krk").count,7);
+  assert.equal(report.tracks[0].coverage.find(r=>r.label==="Uši").count,0);
+  assert.equal(report.tracks[0].coverage.find(r=>r.label==="Chvost").count,0);
+  assert.equal(report.segments.length,2);
+  assert.ok(report.segments.every(s=>s.sounds.length===0));
+  const event={start:.1,end:.5,vocal:"dog",score:.5};
+  const base={events:[event],frames,offset:0};
+  assert.deepEqual(automaticMoment(event,base),automaticMoment(event,{
+    ...base,situation:"Hra",context:"play",reportedDogs:8,signals:["bow","loose"],dogLabel:"Pes 5"
+  }));
+  const source=readFileSync("components/admin-dog-voice-lab.tsx","utf8");
+  assert.doesNotMatch(source,/2\. Kontext situácie/);
+  assert.match(source,/automaticMoment\(event,/);
+});

@@ -2,6 +2,8 @@
 
 import { ethogram } from "@/lib/dog-voice-ethogram";
 import { CommunicationReview } from "./dog-communication-review";
+import { AutomaticDogReport } from "./dog-voice-automatic-report";
+import { automaticMoment } from "@/lib/dog-voice-automatic";
 import { acousticSummary } from "@/lib/dog-communication-sound";
 import { eventContext, muzzleOverlap, visualTimeline } from "@/lib/dog-communication-motion";
 import { useMemo, useEffect, useRef, useState } from "react";
@@ -14,9 +16,7 @@ import {
 import {
   buildSubtitleFile,
   captionEnd,
-  contextFromNote,
   dogVoiceMediaKind,
-  contextIsComplete,
   CLIP_LIMIT_BYTES,
   EXTENDED_CLIP_SECONDS,
   CLIP_LIMIT_SECONDS,
@@ -35,7 +35,6 @@ import {
   alignMuzzle,
   closestBodyFrame,
   describeMoment,
-  interpretMoment,
   silentInvitation,
 } from "@/lib/dog-voice-timeline";
 import { bodySignals } from "@/lib/dog-voice-body";
@@ -43,15 +42,6 @@ import { DogSkeleton, DogVoiceBody } from "./dog-voice-body";
 import { exportDogVideo } from "@/lib/dog-voice-export-client";
 import { buildFeedbackRecord, emptyFeedback, type FeedbackProfile } from "@/lib/dog-voice-feedback";
 import { DeleteContribution, DogProfileFields, FeedbackPanel } from "./dog-voice-feedback-panel";
-
-const contexts: [Context, string][] = [
-  ["unknown", "Podľa opisu / neznámy"],
-  ["play", "Hra"],
-  ["alert", "Reakcia na podnet"],
-  ["attention", "Vyhľadáva kontakt"],
-  ["distance", "Žiada odstup / nepohoda"],
-  ["alone", "Odlúčenie / sám doma"],
-];
 
 export function AdminDogVoiceLab({
   publicBeta = false,
@@ -119,23 +109,12 @@ export function AdminDogVoiceLab({
   );
   const [aspect, setAspect] = useState(16 / 9);
   const [time, setTime] = useState(0);
-  const [selectedContext, setContext] = useState<Context>("unknown");
-  const [situation, setSituation] = useState("");
+  const context: Context = "unknown";
   const [profile, setProfile] = useState<FeedbackProfile>({ ...emptyFeedback });
   const [feedbackKey, setFeedbackKey] = useState(0);
   function changeProfile<K extends keyof FeedbackProfile>(key: K, value: FeedbackProfile[K]) {
     setProfile((previous) => ({ ...previous, [key]: value }));
   }
-  const context = useMemo(() => {
-    if (selectedContext !== "unknown") return selectedContext;
-    const descriptions = [profile.before, situation, profile.after]
-      .map(contextFromNote)
-      .filter((value) => value !== "unknown");
-    return new Set(descriptions).size === 1 ? descriptions[0] : "unknown";
-  }, [selectedContext, profile.before, situation, profile.after]);
-  const contextComplete = contextIsComplete(context, situation, profile.before);
-  const breedName =
-    profile.breed || breeds.find((breed) => String(breed.id) === profile.breedId)?.name || "";
   const [seed, setSeed] = useState<{ box: Box; at: number } | null>(null);
   const [rawFrames, setFrames] = useState<VideoFrame[]>([]);
   const [dogDetectionAvailable, setDogDetectionAvailable] = useState<boolean | null>(null);
@@ -181,7 +160,7 @@ export function AdminDogVoiceLab({
   const communication = combineDogCommunication(
     events.filter((_, i) => !measurements[i].mix.length),
     context,
-    bodyCues,
+    [],
     !isAudio && observedDogFrames > 0,
   );
 
@@ -189,59 +168,12 @@ export function AdminDogVoiceLab({
     (e, i) => e.start <= time && time < captionEnd(events, i, duration),
   );
   const active = events[activeIndex];
-  const globalCaution = bodyCues.some((id) =>
-    [
-      "stiff",
-      "avoid",
-      "tucked",
-      "tailStiff",
-      "weightBack",
-      "whaleEye",
-      "piloerection",
-      "weightForward",
-      "earsBack",
-      "lip",
-      "headTurn",
-    ].includes(id),
-  );
-  const silent =
-    done &&
-    !events.length &&
-    !globalCaution &&
-    (!reportedCount || reportedCount === "1") &&
-    (context === "unknown" || context === "play")
-      ? silentInvitation(bodyFrames)
-      : undefined;
+  const silent = done && !events.length ? silentInvitation(bodyFrames) : undefined;
   const moments = useMemo(
-    () =>
-      events.map((event, i) =>
-        interpretMoment(event, context, {
-          events,
-          breed: breedName,
-          dogLabel: dogAssignments[i] || undefined,
-          offset,
-          frames: bodyFrames,
-          signals: momentCues[i],
-          situation: [situation, profile.before].filter(Boolean).join(" "),
-          reportedDogs: reportedCount ? Number(reportedCount) : undefined,
-          globalCaution,
-          interference: measurements[i].mix,
-        }),
-      ),
-    [
-      events,
-      context,
-      breedName,
-      dogAssignments,
-      offset,
-      bodyFrames,
-      momentCues,
-      measurements,
-      situation,
-      profile.before,
-      reportedCount,
-      globalCaution,
-    ],
+    () => events.map((event, i) => automaticMoment(event, {
+      events, offset, frames: bodyFrames, interference: measurements[i].mix,
+    })),
+    [events, offset, bodyFrames, measurements],
   );
   const activeResult = moments[activeIndex];
   const subtitle = activeResult;
@@ -319,10 +251,8 @@ export function AdminDogVoiceLab({
     setTime(0);
     setSeed(null);
     setBodyCues([]);
-    setSituation("");
     setProfile({ ...emptyFeedback });
     setFeedbackKey((key) => key + 1);
-    setContext("unknown");
     setFrames([]);
     setDogDetectionAvailable(null);
     setVisionError("");
@@ -537,7 +467,7 @@ export function AdminDogVoiceLab({
     }
   }
   function download() {
-    const blob = new Blob([buildSubtitleFile(events, context, dogAssignments, moments, duration)], {
+    const blob = new Blob([buildSubtitleFile(events, context, [], moments, duration)], {
       type: "text/plain;charset=utf-8",
     });
     const link = URL.createObjectURL(blob);
@@ -566,7 +496,7 @@ export function AdminDogVoiceLab({
         controller.signal,
         (p) => setProgress("Exportujem video · " + p + " %"),
         offset,
-        dogAssignments,
+        [],
         moments,
         bodyFrames,
         showPose,
@@ -602,8 +532,7 @@ export function AdminDogVoiceLab({
           <span className={styles.eyebrow}>PSIPEDIA.SK / PSÍ HLAS</span>
           <h2>Čo nám pes naznačuje?</h2>
           <p>
-            Čo by asi povedal váš pes? Po analýze uvidíte krátku vetu a signály, z ktorých odhad
-            vychádza. Nejde o doslovný preklad.
+            Čo by asi povedal váš pes? Automaticky vyhodnotíme zvuky, anatómiu, okolie a priebeh. Po analýze uvidíte odhad a dôkazy. Nejde o doslovný preklad.
           </p>
         </div>
         <span className={styles.badge}>{publicBeta ? "Beta verzia" : "Správa experimentu"}</span>
@@ -622,38 +551,7 @@ export function AdminDogVoiceLab({
             Záznam zostáva v prehliadači.
           </small>
         </label>
-        <label>
-          2. Kontext situácie (nepovinné)
-          <select value={selectedContext} onChange={(e) => setContext(e.target.value as Context)}>
-            {contexts.map(([value, label]) => (
-              <option key={value} value={value}>
-                {label}
-              </option>
-            ))}
-          </select>
-          <small>
-            Vyberte kategóriu alebo ju opíšte nižšie. Bez kontextu zvuk stále rozpoznáme, ale zámer
-            nemusí byť určiteľný.
-          </small>
-        </label>
-        <label className={styles.situation}>
-          Čo sa dialo približne 10 sekúnd pred zvukom? (nepovinné)
-          <textarea
-            maxLength={500}
-            rows={3}
-            value={situation}
-            disabled={!!progress}
-            placeholder="Napríklad „Neo mi priniesol loptičku.“ alebo „Držím v ruke pamlsok.“"
-            onChange={(e) => setSituation(e.target.value)}
-          />
-          <small>
-            {!contextComplete
-              ? "Opis situácie môžete doplniť aj po analýze a spresniť tak interpretáciu."
-              : "Použitý kontext: " +
-                contexts.find(([value]) => value === context)?.[1] +
-                (selectedContext === "unknown" ? " (odhad z opisu)." : " (váš výber).")}
-          </small>
-        </label>
+        <p>Stačí nahrať záznam a spustiť analýzu. Systém vyhodnotí obraz aj zvuk bez vášho opisu.</p>
         {sourceDuration > CLIP_LIMIT_SECONDS && (
           <section className={styles.profileFields} aria-label="Výber časového úseku">
             <h3>Vyberte úsek záznamu na analýzu</h3>
@@ -694,12 +592,6 @@ export function AdminDogVoiceLab({
             </small>
           </section>
         )}
-        <DogProfileFields
-          profile={profile}
-          change={changeProfile}
-          disabled={!!progress}
-          breeds={breeds}
-        />
         {!isPhoto && (
           <div className={styles.actions}>
             <button
@@ -767,9 +659,6 @@ export function AdminDogVoiceLab({
         <DogVoiceBody
           key={url}
           photoUrl={url}
-          sharedBreed={breedName}
-          sharedContext={situation}
-          sharedContextKey={context}
         />
       ) : (
         <>
@@ -1146,8 +1035,8 @@ export function AdminDogVoiceLab({
                   <h3>Vyhodnotenie záznamu</h3>
                   <span>
                     {isAudio
-                      ? "Zvuk a uvedený kontext; bez obrazu nevieme hodnotiť reč tela."
-                      : "Zvuk, obraz a kontext sa posudzujú oddelene a spájajú sa do interpretácie."}
+                      ? "Automatická analýza zvuku; bez obrazu nevieme hodnotiť reč tela."
+                      : "Zvuk, obraz a okolie sa posudzujú oddelene a spájajú do interpretácie."}
                   </span>
                 </div>
               </div>
@@ -1201,20 +1090,7 @@ export function AdminDogVoiceLab({
                     </div>
                   </>
                 )}
-                <div>
-                  <dt>Uvedená situácia</dt>
-                  <dd>
-                    {context === "unknown"
-                      ? "Kontext nejednoznačný"
-                      : contexts.find(([k]) => k === context)?.[1]}
-                  </dd>
-                </div>
               </dl>
-              {situation.trim() && (
-                <p>
-                  <strong>Váš opis:</strong> {situation}
-                </p>
-              )}
               {!isAudio && (
                 <p>
                   {seed
@@ -1235,6 +1111,11 @@ export function AdminDogVoiceLab({
               </p>
             </div>
           )}
+          {done && (
+            <AutomaticDogReport mode={isAudio ? "audio" : "video"} frames={bodyFrames}
+              events={events} offset={offset} duration={duration} audioAvailable={!!sounds}
+              seek={seekMoment} />
+          )}
           {includeBody && file && !isAudio && (
             <DogVoiceBody
               sharedFile={isAudio ? null : file}
@@ -1245,12 +1126,6 @@ export function AdminDogVoiceLab({
               sharedReady={done && !isAudio}
               sharedVocalEvents={events}
               onSharedSignalsChange={setBodyCues}
-              sharedBreed={breedName}
-              sharedContextKey={context}
-              sharedContext={
-                situation ||
-                (context === "unknown" ? "" : contexts.find(([key]) => key === context)?.[1] || "")
-              }
             />
           )}
           <div className={styles.results}>
@@ -1301,7 +1176,6 @@ export function AdminDogVoiceLab({
                         return (
                           <>
                             <strong>
-                              {dogAssignments[i] ? dogAssignments[i] + " · " : ""}
                               {vocalNames[event.vocal]}
                             </strong>
                             {creative && (
@@ -1360,11 +1234,10 @@ export function AdminDogVoiceLab({
                                 .multiple && (
                                 <details className={styles.moment}>
                                   <summary>
-                                    Spresniť reč tela pri tomto zvuku ({momentCues[i]?.length ?? 0})
+                                    Dobrovoľná spätná väzba k tomuto zvuku ({momentCues[i]?.length ?? 0})
                                   </summary>
                                   <p>
-                                    Označte len to, čo pri tomto zvuku vidíte. Uši, pysky a celý
-                                    chvost model automaticky nerozpoznáva.
+                                    Ak chcete, zaznamenajte vlastné pozorovanie. Automatický výsledok sa nezmení.
                                   </p>
                                   {bodySignals.map(([id, label]) => (
                                     <label key={id}>
@@ -1398,8 +1271,8 @@ export function AdminDogVoiceLab({
                                 <li key={item}>{item}</li>
                               ))}
                             </ul>
-                            <label>
-                              Ktorý pes vydal tento zvuk?{" "}
+                            {done && <label>
+                              Spätná väzba: Ktorý pes vydal tento zvuk?{" "}
                               <select
                                 value={dogAssignments[i] ?? ""}
                                 disabled={!!progress}
@@ -1418,11 +1291,8 @@ export function AdminDogVoiceLab({
                                   </option>
                                 ))}
                               </select>
-                            </label>
-                            <p>
-                              Pri viacerých psoch systém neurčuje hovoriaceho zo zvuku; priradenie
-                              je vaše a prejaví sa v titulkoch aj exporte.
-                            </p>
+                            </label>}
+                            <p>Priradenie je dobrovoľné a nemení automatické titulky.</p>
                           </>
                         );
                       })()}
@@ -1441,6 +1311,8 @@ export function AdminDogVoiceLab({
             )}
           </div>
           {done && (
+            <>
+            <DogProfileFields profile={profile} change={changeProfile} disabled={!!progress} breeds={breeds} />
             <FeedbackPanel
               key={feedbackKey}
               profile={profile}
@@ -1474,7 +1346,7 @@ export function AdminDogVoiceLab({
               })}
               record={buildFeedbackRecord({
                 profile,
-                situation,
+                situation: "",
                 context,
                 events,
                 duration,
@@ -1484,6 +1356,7 @@ export function AdminDogVoiceLab({
                 muzzleFrames: seed ? observedMuzzleFrames : 0,
               })}
             />
+            </>
           )}
         </>
       )}
