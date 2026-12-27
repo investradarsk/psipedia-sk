@@ -1439,3 +1439,140 @@ test("no concrete request on conflict, weak audio, lost identity, later events o
   }));
   assert.equal(ask(note, requestFrames(), { events: series }, series[0]).specific, undefined);
 });
+
+test("v5 anatomy timeline measures tail/head and admits missing ears/muzzle", async () => {
+  const { analyzeAnatomyTimeline } = await import("../lib/dog-voice-v5.ts");
+  const frames = [0, 1, 2, 3].map((at) => ({
+    at,
+    dog: {
+      box: { x: 0.3, y: 0.3, w: 0.4, h: 0.4 },
+      landmarks: {
+        leftEye: { x: 0.45, y: 0.4 },
+        rightEye: { x: 0.55, y: 0.42 },
+        nose: { x: 0.5, y: 0.48 },
+        neck: { x: 0.5, y: 0.5 },
+        tailRoot: { x: 0.68, y: 0.45 },
+        tailTip: { x: 0.68 + (at % 2 ? 0.08 : -0.08), y: 0.35 },
+      },
+      gazeTarget: at % 2 ? "person-1" : "ball-1",
+    },
+  }));
+  const out = analyzeAnatomyTimeline(frames);
+  assert.equal(out.dogCoverage, 1);
+  assert.ok(out.tail.amplitude > 0.1 && out.tail.reversals >= 2);
+  assert.equal(out.ears, null);
+  assert.equal(out.muzzle, null);
+  assert.ok(out.unavailable.join(" ").includes("uši"));
+  assert.ok(out.gazeAlternations >= 2);
+});
+
+test("v5 interactions and timeline: dropped ball, gaze alternation, fence", async () => {
+  const { analyzeInteractions, buildEventTimeline, intentFeatures, inferIntents } = await import(
+    "../lib/dog-voice-v5.ts"
+  );
+  const frames = [0, 1, 2, 3].map((at) => ({
+    at,
+    dog: {
+      box: { x: 0.2 + at * 0.05, y: 0.4, w: 0.25, h: 0.3 },
+      posture: "stand",
+      landmarks: { nose: { x: 0.46 + at * 0.05, y: 0.5 } },
+      signals: ["bow", "loose"],
+      gazeTarget: at % 2 ? "person-1" : "ball-1",
+    },
+    objects: [
+      {
+        id: "ball-1",
+        kind: "ball",
+        box: { x: at < 2 ? 0.44 + at * 0.05 : 0.55, y: 0.48, w: 0.05, h: 0.05 },
+      },
+      { id: "person-1", kind: "person", box: { x: 0.8, y: 0.2, w: 0.15, h: 0.6 } },
+      { id: "fence-1", kind: "fence", box: { x: 0.62, y: 0.1, w: 0.03, h: 0.8 } },
+    ],
+  }));
+  const interactions = analyzeInteractions(frames);
+  const ball = interactions.find((item) => item.kind === "ball");
+  assert.equal(ball.noseContact, true);
+  assert.equal(ball.gazeAlternationWithPerson, true);
+  const person = interactions.find((item) => item.kind === "person");
+  assert.equal(person.barrierBetween, true);
+  const timeline = buildEventTimeline(frames, [{ start: 2.5, end: 2.8, vocal: "bark" }]);
+  assert.ok(timeline.some((event) => event.type === "vocal"));
+  assert.ok(timeline.some((event) => event.type === "nose-contact"));
+  const features = intentFeatures({
+    interactions,
+    signals: ["bow", "loose"],
+    vocalEvents: [{ start: 2.5, end: 2.8, vocal: "bark" }],
+  });
+  features.add("toyDropped");
+  const intent = inferIntents({ features });
+  assert.equal(intent.answered, true);
+  assert.match(intent.caption, /Hoď mi ju/);
+});
+
+test("v5 intent engine abstains on weak or conflicting evidence", async () => {
+  const { inferIntents, intentCatalogue } = await import("../lib/dog-voice-v5.ts");
+  assert.equal(intentCatalogue.length, 40);
+  assert.equal(inferIntents({ features: ["bark"] }).answered, false);
+  const conflict = inferIntents({
+    features: ["playBow", "looseBody", "stiff", "growl", "retreat"],
+  });
+  assert.equal(conflict.answered, false);
+  assert.ok(conflict.conflicts.length >= 1);
+  const door = inferIntents({ features: ["doorVisits", "whimper", "gazePersonDoor"] });
+  assert.equal(door.answered, true);
+  assert.match(door.caption, /ísť von/);
+});
+
+test("v5 dog profile needs consent, learns baseline and bounded prior", async () => {
+  const { createDogProfile, updateDogProfile, profileDeviation, profileIntentPrior } = await import(
+    "../lib/dog-voice-v5.ts"
+  );
+  assert.equal(createDogProfile("Nea", false), null);
+  let profile = createDogProfile("Nea", true);
+  for (let i = 0; i < 8; i++)
+    profile = updateDogProfile(profile, {
+      metrics: { tailHeight: 0.1 + (i % 2) * 0.02 },
+      intent: "play-invite",
+      feedback: "confirmed",
+    });
+  assert.equal(profile.observations, 8);
+  assert.ok(profileDeviation(profile, "tailHeight", 0.3) > 2);
+  assert.ok(profileIntentPrior(profile)["play-invite"] <= 0.75);
+});
+
+test("v5 audio dataset progress is licence-gated and split is group-disjoint", async () => {
+  const { audioDatasetProgress, audioDatasetTargets, splitByGroup } = await import(
+    "../lib/dog-voice-v5.ts"
+  );
+  assert.equal(
+    Object.values(audioDatasetTargets).reduce((a, b) => a + b, 0),
+    20000,
+  );
+  const progress = audioDatasetProgress([
+    { label: "bark", licence: "CC0" },
+    { label: "bark", licence: "CC BY-NC 4.0" },
+    { label: "growl", licence: "CC BY 4.0" },
+  ]);
+  assert.equal(progress.usable, 2);
+  assert.equal(progress.rejectedByLicence, 1);
+  const items = Array.from({ length: 20 }, (_, i) => ({ group: `dog-${i % 10}`, i }));
+  const split = splitByGroup(items);
+  const trainGroups = new Set(split.train.map((item) => item.group));
+  assert.ok(split.test.every((item) => !trainGroups.has(item.group)));
+});
+
+test("v5 quality metrics and gates report unmeasured honestly", async () => {
+  const { qualityMetrics, evaluateQualityGates } = await import("../lib/dog-voice-v5.ts");
+  const metrics = qualityMetrics([
+    { expected: "bark", predicted: "bark" },
+    { expected: "growl", predicted: "neurčený" },
+    { expected: "negative", predicted: "bark" },
+    { expected: "negative", predicted: "neurčený" },
+  ]);
+  assert.equal(metrics.answerRate, 0.5);
+  assert.equal(metrics.falsePositiveRate, 0.5);
+  assert.ok(metrics.macroF1 < 0.85);
+  const gates = evaluateQualityGates({ audioMacroF1: metrics.macroF1 });
+  assert.equal(gates.audioMacroF1.passed, false);
+  assert.equal(gates.visibleDogRecall.passed, null);
+});
