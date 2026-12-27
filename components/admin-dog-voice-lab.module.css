@@ -776,3 +776,53 @@
 .playback input {
   flex: 1 1 74px;
 }
+
+.voice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+  padding: clamp(16px, 3vw, 28px);
+  border-radius: 16px;
+  background: #103c32;
+  color: #fff;
+  overflow-wrap: anywhere;
+}
+.voice > div {
+  flex: 1 1 400px;
+  min-width: 0;
+}
+.voice span {
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  color: #b6efc8;
+}
+.voice h3 {
+  margin: 8px 0;
+  font-size: clamp(22px, 3vw, 34px);
+  line-height: 1.18;
+  color: white;
+}
+.voice p {
+  margin: 6px 0;
+  max-width: 70ch;
+  color: #e0f3ed;
+  line-height: 1.55;
+}
+.voice summary {
+  cursor: pointer;
+  font-weight: 700;
+  padding-top: 6px;
+  color: #b6efc8;
+}
+.voice button {
+  background: #d6f8db;
+  color: #123e31;
+  border-radius: 24px;
+  padding: 12px 16px;
+  font-weight: 700;
+  border: 0;
+  cursor: pointer;
+}

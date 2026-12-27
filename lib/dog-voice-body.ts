@@ -433,18 +433,79 @@ export function summarizeSurroundings(
   };
 }
 
-/** Automatically measured scene geometry. No identity tracking or anatomical pose inference. */
-export function summarizeBodyScene(
-  frames: readonly {
-    at?: number;
-    dogs: readonly {
-      box: { x: number; y: number; w: number; h: number };
-      anatomy?: { points: readonly { id: number }[]; posture: "sit" | "stand" | "lie" | null };
-      keypoints?: Partial<Record<QuadrupedKeypoint, Keypoint>>;
-    }[];
-  }[],
-  context: string,
-) {
+type BodySceneSample = {
+  at?: number;
+  cut?: boolean;
+  dogs: readonly {
+    trackId?: number;
+    box: { x: number; y: number; w: number; h: number };
+    anatomy?: {
+      points: readonly { id: number; x?: number; y?: number }[];
+      posture: "sit" | "stand" | "lie" | null;
+    };
+    keypoints?: Partial<Record<QuadrupedKeypoint, Keypoint>>;
+  }[];
+};
+
+// Report only uninterrupted runs on one track. Never carry a posture over a missing frame.
+function sustainedObservations(frames: readonly BodySceneSample[]) {
+  const best = new Map<string, { first: number; last: number; count: number }>();
+  const live = new Map<string, { first: number; last: number; count: number }>();
+  let previous: number | undefined;
+  let previousAt = -Infinity;
+  for (const { dogs, at, cut } of frames) {
+    const dog = dogs.length === 1 ? dogs[0] : undefined;
+    if (!dog?.trackId || !dog.anatomy || at === undefined || !Number.isFinite(at)) {
+      live.clear();
+      previous = undefined;
+      continue;
+    }
+    if (cut || previous !== dog.trackId || at <= previousAt || at - previousAt > 0.55) live.clear();
+    previous = dog.trackId;
+    previousAt = at;
+    const { posture, points } = dog.anatomy;
+    const current = new Set<string>();
+    if (posture) current.add({ lie: "Ľah", stand: "Stoj", sit: "Sed" }[posture]);
+    const nose = points.find((p) => p.id === 2);
+    const neck = points.find((p) => p.id === 3);
+    const eyes = points.filter((p) => p.id === 0 || p.id === 1);
+    if (eyes.length && nose) {
+      current.add(eyes.length === 2 ? "Viditeľné obe oči a nos" : "Viditeľné oko a nos");
+      const b = dog.box;
+      if (
+        nose.x !== undefined &&
+        nose.y !== undefined &&
+        neck?.x !== undefined &&
+        nose.x >= b.x &&
+        nose.x <= b.x + b.w &&
+        nose.y >= b.y &&
+        nose.y <= b.y + b.h &&
+        b.w > 0 &&
+        Math.abs(nose.x - neck.x) > 0.18 * b.w
+      ) {
+        current.add(
+          nose.x > neck.x ? "Hlava smeruje v obraze doprava" : "Hlava smeruje v obraze doľava",
+        );
+      }
+    }
+    for (const key of live.keys()) if (!current.has(key)) live.delete(key);
+    for (const key of current) {
+      const prior = live.get(key);
+      const run = { first: prior?.first ?? at, last: at, count: (prior?.count ?? 0) + 1 };
+      live.set(key, run);
+      const old = best.get(key);
+      if (run.count >= 2 && (!old || at - run.first > old.last - old.first)) best.set(key, run);
+    }
+  }
+  return [...best]
+    .sort((a, b) => a[1].first - b[1].first)
+    .map(([label, run]) => {
+      const time = (t: number) => t.toFixed(2).replace(".", ",");
+      return `${time(run.first)} – ${time(run.last)} s · ${label} (počet vzoriek ${run.count}).`;
+    });
+}
+
+export function summarizeBodyScene(frames: readonly BodySceneSample[], context: string) {
   const withDogs = frames.filter((frame) => frame.dogs.length > 0);
   const together = frames.filter((frame) => frame.dogs.length >= 2).length;
   const evidence: string[] = [];
@@ -459,6 +520,8 @@ export function summarizeBodyScene(
         "Z anatomických bodov nemožno priamo určiť držanie uší, pohyb celého chvosta ani napätie svalov; význam dopĺňajú viditeľné signály a kontext.",
     };
   evidence.push(`Pes v ${withDogs.length} z ${frames.length} analyzovaných snímok.`);
+  const sustained = together ? [] : sustainedObservations(frames);
+  evidence.push(...sustained);
   const keypointFrame = withDogs.find((frame) => frame.dogs[0]?.keypoints);
   const keypoints = keypointFrame?.dogs[0]?.keypoints
     ? interpretKeypoints(keypointFrame.dogs[0].keypoints)
@@ -593,6 +656,25 @@ export function summarizeBodyScene(
       alternative:
         "Z anatomických bodov nemožno priamo určiť držanie uší, pohyb celého chvosta ani napätie svalov; význam dopĺňajú viditeľné signály a kontext.",
     };
+  if (sustained.length && context === "unknown") {
+    const measured = withDogs.map((f) => f.dogs[0].anatomy);
+    const missingPaws = measured.every(
+      (a) => !a?.points.some((p) => [7, 10, 13, 16].includes(p.id)),
+    );
+    const posture = measured.some((a) => a?.posture);
+    return {
+      title: posture ? "Pozorovania v čase" : "Poloha hlavy v zábere",
+      detail: posture
+        ? "Časy označujú opakované merania. Medzery medzi nimi sa nevyhodnocujú."
+        : missingPaws
+          ? "Vidno časť hlavy, ale nepodarilo sa zachytiť labky. Na určenie postoja skúste záber zboku od hlavy po labky."
+          : "Body na hlave sú viditeľné, ale zvyšok tela nestačí na určenie postoja.",
+      evidence,
+      confidence: "nízka" as const,
+      alternative:
+        "Z polohy hlavy nevieme určiť, na čo sa pes pozerá. Smer v obraze ovplyvňuje aj kamera.",
+    };
+  }
   return {
     title: "Zámer psa zatiaľ neurčený",
     detail:

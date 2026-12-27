@@ -36,6 +36,7 @@ import {
   closestBodyFrame,
   describeMoment,
   interpretMoment,
+  silentInvitation,
 } from "@/lib/dog-voice-timeline";
 import { bodySignals } from "@/lib/dog-voice-body";
 import { DogSkeleton, DogVoiceBody } from "./dog-voice-body";
@@ -188,6 +189,29 @@ export function AdminDogVoiceLab({
     (e, i) => e.start <= time && time < captionEnd(events, i, duration),
   );
   const active = events[activeIndex];
+  const globalCaution = bodyCues.some((id) =>
+    [
+      "stiff",
+      "avoid",
+      "tucked",
+      "tailStiff",
+      "weightBack",
+      "whaleEye",
+      "piloerection",
+      "weightForward",
+      "earsBack",
+      "lip",
+      "headTurn",
+    ].includes(id),
+  );
+  const silent =
+    done &&
+    !events.length &&
+    !globalCaution &&
+    (!reportedCount || reportedCount === "1") &&
+    (context === "unknown" || context === "play")
+      ? silentInvitation(bodyFrames)
+      : undefined;
   const moments = useMemo(
     () =>
       events.map((event, i) =>
@@ -198,13 +222,45 @@ export function AdminDogVoiceLab({
           offset,
           frames: bodyFrames,
           signals: momentCues[i],
+          situation: [situation, profile.before].filter(Boolean).join(" "),
+          reportedDogs: reportedCount ? Number(reportedCount) : undefined,
+          globalCaution,
           interference: measurements[i].mix,
         }),
       ),
-    [events, context, breedName, dogAssignments, offset, bodyFrames, momentCues, measurements],
+    [
+      events,
+      context,
+      breedName,
+      dogAssignments,
+      offset,
+      bodyFrames,
+      momentCues,
+      measurements,
+      situation,
+      profile.before,
+      reportedCount,
+      globalCaution,
+    ],
   );
   const activeResult = moments[activeIndex];
   const subtitle = activeResult;
+  const preferred = moments.findIndex((m) => m.specific);
+  const clearMoment = moments.findIndex(
+    (_, i) => !measurements[i].mix.length && events[i].vocal !== "dog",
+  );
+  const featuredIndex =
+    activeIndex >= 0 ? activeIndex : preferred >= 0 ? preferred : Math.max(0, clearMoment);
+  const featured = moments[featuredIndex];
+  const featuredEvent = events[featuredIndex];
+  function seekMoment(at: number) {
+    const el = mediaElement();
+    if (el) {
+      el.pause();
+      el.currentTime = offset + at;
+    }
+    setTime(at);
+  }
   const pose = closestBodyFrame(bodyFrames, time + offset);
   const currentBody = describeMoment(bodyFrames, time + offset, time + offset).detail;
   const frame = frames[Math.min(frames.length - 1, Math.max(0, Math.floor(time * 4)))];
@@ -546,8 +602,8 @@ export function AdminDogVoiceLab({
           <span className={styles.eyebrow}>PSIPEDIA.SK / PSÍ HLAS</span>
           <h2>Čo nám pes naznačuje?</h2>
           <p>
-            Na jednej časovej osi uvidíte, čo počuť a ako pes drží telo. Titulky ponúkajú možný
-            význam prejavu.
+            Čo by asi povedal váš pes? Po analýze uvidíte krátku vetu a signály, z ktorých odhad
+            vychádza. Nejde o doslovný preklad.
           </p>
         </div>
         <span className={styles.badge}>{publicBeta ? "Beta verzia" : "Správa experimentu"}</span>
@@ -587,7 +643,7 @@ export function AdminDogVoiceLab({
             rows={3}
             value={situation}
             disabled={!!progress}
-            placeholder="Napríklad: Neo bol pri dverách, zazvonil zvonček, prišla návšteva a pozeral sa na dvere."
+            placeholder="Napríklad „Neo mi priniesol loptičku.“ alebo „Držím v ruke pamlsok.“"
             onChange={(e) => setSituation(e.target.value)}
           />
           <small>
@@ -717,6 +773,53 @@ export function AdminDogVoiceLab({
         />
       ) : (
         <>
+          {creative && silent && (
+            <section className={styles.voice} aria-label="Odhad z reči tela">
+              <div>
+                <span>ODHAD Z REČI TELA · BEZ POTVRDENÉHO ZVUKU</span>
+                <h3>„{silent.caption}“</h3>
+                <p>{silent.meaning}</p>
+              </div>
+              <button type="button" onClick={() => seekMoment(silent.at - offset)}>
+                Prejsť na pohyb · {timeLabel(silent.at - offset)}
+              </button>
+            </section>
+          )}
+          {done && creative && featured && featuredEvent && (
+            <section className={styles.voice} aria-label="Čo by pes asi povedal">
+              <div>
+                <span>ČO BY PES ASI POVEDAL? · ODHAD</span>
+                <h3>
+                  {featured.caption.endsWith("neistý.") ||
+                  measurements[featuredIndex]?.mix.length ||
+                  featuredEvent.vocal === "dog"
+                    ? featured.caption
+                    : "„" + featured.caption + "“"}
+                </h3>
+                <p>{featured.meaning}</p>
+                <details>
+                  <summary>Prečo tento odhad?</summary>
+                  {featured.evidence
+                    .filter((e) => e && e !== featured.meaning)
+                    .map((text, index) => (
+                      <p key={index}>{text}</p>
+                    ))}
+                  <p>{featured.alternative}</p>
+                  {!isAudio && (
+                    <p>
+                      {measurements[featuredIndex].nose
+                        ? "V čase zvuku sme porovnali snímky okolia nosa. Zmenu môže spôsobiť aj otočenie hlavy."
+                        : "Počas zvuku chýba súvislá dvojica snímok papule."}{" "}
+                      Otvorenie čeľuste ani pôvodcu zvuku tým nevieme potvrdiť.
+                    </p>
+                  )}
+                </details>
+              </div>
+              <button type="button" onClick={() => seekMoment(featuredEvent.start)}>
+                Prejsť na zvuk · {timeLabel(featuredEvent.start)}
+              </button>
+            </section>
+          )}
           <div className={styles.console}>
             <div className={styles.monitor}>
               <header>
@@ -1033,14 +1136,7 @@ export function AdminDogVoiceLab({
               time={time}
               duration={duration}
               disabled={!!progress}
-              seek={(at) => {
-                const el = mediaElement();
-                if (el) {
-                  el.pause();
-                  el.currentTime = offset + at;
-                }
-                setTime(at);
-              }}
+              seek={seekMoment}
             />
           )}
           {(done || sounds) && (

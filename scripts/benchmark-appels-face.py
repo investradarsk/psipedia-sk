@@ -9,9 +9,8 @@ from sklearn.linear_model import LogisticRegression
 from sklearn.model_selection import LeaveOneGroupOut
 from sklearn.metrics import accuracy_score,balanced_accuracy_score,f1_score,confusion_matrix
 
-def main():
- ap=argparse.ArgumentParser(description=__doc__);ap.add_argument('db',type=Path);ap.add_argument('out',type=Path);a=ap.parse_args()
- db=sqlite3.connect(a.db); assert db.execute('PRAGMA integrity_check').fetchone()[0]=='ok'
+def load_features(path):
+ db=sqlite3.connect(path); assert db.execute('PRAGMA integrity_check').fetchone()[0]=='ok'
  sessions=db.execute("SELECT id,dog,condition FROM session ORDER BY dog,condition").fetchall()
  pairs=np.triu_indices(46,1);records={};coverage={}
  for sess,dog,condition in sessions:
@@ -36,7 +35,14 @@ def main():
   for cond in ('control','fireworks'):
    X.append(records[(d,cond)]);y.append(int(cond=='fireworks'));groups.append(d)
    n,total=coverage[(d,cond)];coverage_x.append([n/max(total,1)])
- X=np.array(X);y=np.array(y);g=np.array(groups);cv=LeaveOneGroupOut()
+ X=np.array(X);y=np.array(y);g=np.array(groups)
+ db.close()
+ return X,y,g,coverage_x,dogs,coverage,sessions
+
+def main():
+ ap=argparse.ArgumentParser(description=__doc__);ap.add_argument('db',type=Path);ap.add_argument('out',type=Path);a=ap.parse_args()
+ X,y,g,coverage_x,dogs,coverage,sessions=load_features(a.db)
+ cv=LeaveOneGroupOut()
  pred=np.zeros(len(y),dtype=int);base=np.zeros(len(y),dtype=int);coverage_x=np.array(coverage_x)
  forced_pair=0
  for tr,te in cv.split(X,y,g):
