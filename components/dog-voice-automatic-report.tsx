@@ -56,6 +56,7 @@ export function AutomaticDogReport({ mode, frames, events, offset, duration, aud
               <dl className={styles.signalSummary}>
                 {track.face.groups.map(g => <div key={g.label}><dt>{g.label}</dt><dd>{g.max}/{g.total} kandidátnych bodov</dd><small>{g.samples}/{track.face.total} snímok</small></div>)}
               </dl>
+              {track.face.measures.length > 0 && <><h5>Geometria tváre v obraze</h5><dl className={styles.signalSummary}>{track.face.measures.map(m => <div key={m.label}><dt>{m.label}</dt><dd>{m.median} % {m.count > 1 ? `(rozsah ${m.min}–${m.max} %)` : ""}</dd><small>{m.count}/{track.face.total} snímok</small></div>)}</dl></>}
               <small>Zmeny obrysov samy osebe nepotvrdzujú žmurknutie, otvorenie úst, jazyk ani konkrétnu emóciu. Model nemá kalibrovanú istotu každého bodu.</small>
             </details>
             <p>{track.postures.length

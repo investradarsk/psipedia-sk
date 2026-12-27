@@ -157,6 +157,7 @@ export async function exportDogVideo(
           ctx.fillStyle = "#ffdf72";
           const points = new Map(dog.anatomy?.points.map((p) => [p.id, p]));
           for (const [i, j] of skeleton) {
+            if (dog.face && i <= 2 && j <= 2) continue;
             const a = points.get(i),
               b = points.get(j);
             if (!a || !b) continue;
@@ -175,7 +176,7 @@ export async function exportDogVideo(
           for (const p of dog.face?.points ?? []) {
             ctx.fillStyle = colors[faceRegion(p.id)];
             ctx.beginPath();
-            ctx.arc(x+p.x*w,y+p.y*h,1.8,0,Math.PI*2);
+            ctx.arc(x+p.x*w,y+p.y*h,2.4,0,Math.PI*2);
             ctx.fill();
           }
         }

@@ -94,7 +94,32 @@ export async function createFaceAnalyzer() {
 export function summarizeFaces(samples: readonly { dog: { face?: FaceEstimate }; aspect?: number }[]) {
   const groups = [{id:"ears",label:"Ušnice",total:14},{id:"eyes",label:"Očné kontúry",total:8},{id:"nose",label:"Nos a nosový chrbát",total:10},{id:"mouth",label:"Papuľa a brada",total:14}] as const;
   const faces=samples.filter(s=>s.dog.face);
-  return {
+  // Projected contour measurements are only emitted when all named points
+  // survived the mirror-consistency filter. These are not action-unit labels.
+  const metrics = [
+    {label:"Ľavé oko – výška/šírka obrysu",ids:[16,18,20,22],kind:"ratio"},
+    {label:"Pravé oko – výška/šírka obrysu",ids:[17,19,21,23],kind:"ratio"},
+    {label:"Ľavé ucho – výška obrysu k tvári",ids:[0,2,4,6,8,10,12],kind:"height"},
+    {label:"Pravé ucho – výška obrysu k tvári",ids:[1,3,5,7,9,11,13],kind:"height"},
+    {label:"Nos – šírka obrysu k tvári",ids:[24,25,26,27,28,29,30,31],kind:"width"},
+    {label:"Papuľa a brada – výška obrysu k tvári",ids:[32,33,34,35,36,37,38,39,40,41,42,43,44,45],kind:"height"},
+  ];
+  const measures=metrics.flatMap(metric=>{
+    const values=faces.flatMap(({dog,aspect})=>{
+      if(!aspect||!Number.isFinite(aspect)||aspect<=0) return [];
+      const face=dog.face!, map=new Map(face.points.map(p=>[p.id,p]));
+      const points=metric.ids.flatMap(id=>map.get(id) ? [map.get(id)!] : []);
+      if(points.length!==metric.ids.length)return [];
+      const width=(Math.max(...points.map(p=>p.x))-Math.min(...points.map(p=>p.x)))*aspect;
+      const height=Math.max(...points.map(p=>p.y))-Math.min(...points.map(p=>p.y));
+      const divisor=metric.kind==="ratio"?width:metric.kind==="height"?face.box.h:face.box.w*aspect;
+      const numerator=metric.kind==="width"?width:height;
+      return divisor>0.005 && Number.isFinite(numerator) ? [Math.round(numerator/divisor*100)] : [];
+    }).sort((a,b)=>a-b);
+    if(!values.length)return [];
+    return [{label:metric.label,count:values.length,min:values[0],max:values.at(-1)!,median:values[Math.floor(values.length/2)]}];
+  });
+  return { measures,
     samples:faces.length, total:samples.length,
     maxPoints:Math.max(0,...faces.map(s=>s.dog.face!.points.length)),
     groups:groups.map(g=>({label:g.label,total:g.total,

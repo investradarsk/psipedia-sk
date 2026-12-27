@@ -30,6 +30,7 @@ export function DogSkeleton({ frame }: { frame: BodyFrame }) {
         return (
           <g key={i}>
             {skeleton.map(([a, b]) => {
+              if (dog.face && a <= 2 && b <= 2) return null;
               const p = pts.get(a),
                 q = pts.get(b);
               return p && q ? (
@@ -47,7 +48,7 @@ export function DogSkeleton({ frame }: { frame: BodyFrame }) {
               const a=facial.get(contour[j]), b=facial.get(id);
               return a && b ? <line key={`face-${a.id}-${b.id}`} x1={a.x*1000} y1={a.y*1000} x2={b.x*1000} y2={b.y*1000} style={{stroke:colors[faceRegion(id)],strokeWidth:1.3}} vectorEffect="non-scaling-stroke" /> : null;
             }))}
-            {dog.face?.points.map(p => <circle key={`face-${p.id}`} cx={p.x*1000} cy={p.y*1000} r="2.8" style={{fill:colors[faceRegion(p.id)],strokeWidth:0.6}} vectorEffect="non-scaling-stroke" data-face-point={p.id} />)}
+            {dog.face?.points.map(p => <circle key={`face-${p.id}`} cx={p.x*1000} cy={p.y*1000} r="5" style={{fill:colors[faceRegion(p.id)],strokeWidth:0.8}} vectorEffect="non-scaling-stroke" data-face-point={p.id} />)}
             {dog.anatomy?.points.filter(p => !dog.face || p.id > 2).map((p) => (
               <circle
                 key={p.id}

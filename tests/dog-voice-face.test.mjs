@@ -24,3 +24,10 @@ test("face coverage never fills absent or rejected points",()=>{
  assert.equal(result.samples,1);assert.equal(result.total,2);assert.equal(result.maxPoints,2);
  assert.deepEqual(result.groups.map(g=>g.max),[1,1,0,0]);
 });
+test("eye contour measurements require a complete local group and correct aspect",()=>{
+ const points=[{id:16,x:.3,y:.4},{id:18,x:.35,y:.38},{id:20,x:.4,y:.4},{id:22,x:.35,y:.42}].map(p=>({...p,agreement:.01}));
+ const face={box,points,attempted:46};
+ const result=summarizeFaces([{dog:{face},aspect:2},{dog:{face},aspect:undefined}]);
+ assert.equal(result.measures.length,1);assert.equal(result.measures[0].median,20);assert.equal(result.measures[0].count,1);
+ assert.equal(summarizeFaces([{dog:{face:{...face,points:points.slice(1)}},aspect:2}]).measures.length,0);
+});
