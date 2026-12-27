@@ -1440,7 +1440,7 @@ test("no concrete request on conflict, weak audio, lost identity, later events o
   assert.equal(ask(note, requestFrames(), { events: series }, series[0]).specific, undefined);
 });
 
-import { mergeCanineCandidates, needsOccludedRescue, tilePlan } from "../lib/dog-voice-detector.ts";
+import { mergeCanineCandidates, needsOccludedRescue, tilePlan, reconcileCanineAnatomy } from "../lib/dog-voice-detector.ts";
 
 test("occluded rescue: weak hit needs corroboration from another view", () => {
   const box = { x: 0.4, y: 0.3, w: 0.3, h: 0.4 };
@@ -1492,4 +1492,22 @@ test("v5 quality gates require real measurements and group-disjoint splits", () 
   assert.equal(qualityMetrics([{expected:"negative",predicted:"negative"},{expected:"negative",predicted:"bark"}]).falsePositiveRate, 0.5);
   const split=splitByGroup([{group:"A"},{group:"A"},{group:"B"},{group:"C"}]);
   assert.ok(split.train.every(item=>!split.testGroups.includes(item.group)));
+});
+
+test("real crop-rescue regression: one dog with two overlapping head/body boxes", () => {
+  const anatomy = (points) => ({posture: null, points: points.map(([id,x,y]) => ({id,x,y,score: 0.8}))});
+  // Rounded normalized geometry measured from two displayed overlays of one dog.
+  const body = {box:{x:.003,y:.405,w:.539,h:.182},score:.88,
+    anatomy:anatomy([[1,.365,.501],[2,.488,.513],[3,.242,.501]])};
+  const crop = {box:{x:.305,y:.404,w:.233,h:.276},score:.48,
+    anatomy:anatomy([[1,.375,.505],[2,.505,.495],[3,.318,.537]])};
+  assert.deepEqual(reconcileCanineAnatomy([body,crop],512/910),[body]);
+  assert.deepEqual(reconcileCanineAnatomy([crop,body],512/910),[body]);
+  const distinct = {...crop,anatomy:anatomy([[1,.375,.505],[2,.65,.56],[3,.318,.537]])};
+  assert.deepEqual(reconcileCanineAnatomy([body,distinct],512/910),[body,distinct]);
+  const missing = {...crop,anatomy:anatomy([[2,.505,.495]])};
+  assert.deepEqual(reconcileCanineAnatomy([body,missing],512/910),[body,missing]);
+  const noOverlap = {...crop,box:{x:.7,y:.4,w:.25,h:.28}};
+  assert.deepEqual(reconcileCanineAnatomy([body,noOverlap],512/910),[body,noOverlap]);
+  assert.deepEqual(reconcileCanineAnatomy([body,crop],0),[body,crop]);
 });
