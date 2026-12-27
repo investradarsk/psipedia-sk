@@ -1,3 +1,4 @@
+import { detailedMeasurements } from "./dog-voice-detail.ts";
 import type { BodyFrame } from "./dog-voice-body-client";
 import { summarizeBodyScene, summarizeSurroundings, sceneNames } from "./dog-voice-body.ts";
 import { intervalSummary } from "./dog-communication-motion.ts";
@@ -59,7 +60,7 @@ export function buildAutomaticReport(input: {
   ))];
   const tracks = trackIds.map((id) => {
     const samples = frames.flatMap((f) =>
-      f.dogs.filter((d) => d.trackId === id).slice(0, 1).map((d) => ({ at: f.at, dog: d })),
+      f.dogs.filter((d) => d.trackId === id).slice(0, 1).map((d) => ({ at: f.at, dog: d, aspect: f.imageAspect })),
     );
     const present = samples.filter((s) => s.dog.anatomy?.points.length);
     const coverage = regions.map((region) => {
@@ -75,7 +76,7 @@ export function buildAutomaticReport(input: {
     })).filter((p) => p.count > 0);
     return { id, samples: samples.length, anatomicalSamples: present.length,
       first: Math.max(0, samples[0].at - offset), last: Math.max(0, samples.at(-1)!.at - offset),
-      coverage, postures };
+      coverage, postures, detail: detailedMeasurements(samples) };
   });
   const segments = mode === "video" && duration > 0 ? Array.from(
     {length: Math.min(20, Math.ceil(duration / 3))}, (_, i) => {
@@ -180,3 +181,4 @@ export function buildAutomaticSubtitleFile(
     (i+1)+"\n"+srtTime(cue.start)+" --> "+srtTime(cue.end)+"\n"+cue.text+"\n"
   ).join("\n");
 }
+

@@ -94,6 +94,12 @@ try {
         .first()
         .waitFor();
       assert.ok((await page.locator("svg circle").count()) > 0, "real anatomical overlay");
+      const report = page.getByRole("region", {name:"Podrobný automatický rozbor"});
+      await report.getByText("Všetkých 17 anatomických bodov a merania", {exact:true}).first().click();
+      await report.getByText("Merateľná geometria tela a hlavy", {exact:true}).first().waitFor();
+      await report.getByText("Detailná mimika: referenčné signály (25)", {exact:true}).click();
+      await report.getByText("Olíznutie nosa", {exact:true}).waitFor();
+      assert.equal(await report.getByText("Nepotvrdené samostatným meraním", {exact:true}).count(),25);
     }
     await page.screenshot({
       path: out + (file === still ? "/photo.png" : file === pair ? "/two-dogs.png" : "/video.png"),
@@ -149,3 +155,4 @@ try {
   await browser?.close();
   server.kill();
 }
+
