@@ -456,7 +456,7 @@ export async function analyzeFrames(
       check(signal);
       const at = Math.min(i / 4, Math.max(0, duration - 0.05));
       await seekVideo(video, start + at, signal);
-      if (i % 4 === 0 && detector) {
+      if ((i % 4 === 0 || (!lastDog && i % 2 === 0)) && detector) {
         try {
           lastDog = (await detector.detect(video))[0]?.box ?? null;
         } catch {

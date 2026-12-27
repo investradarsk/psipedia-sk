@@ -98,9 +98,14 @@ rozhodovaciu kostru, nie natrénovanú inteligenciu.
 
 ## Ďalšie kroky v poradí očakávaného prínosu
 
-1. **Detektor zakrytého psa** (najväčšia diera z testu za plotom): nižší
-   prah s overením naprieč snímkami, viac vzorkovaných snímok, výrez okolo
-   pohybu; merať na verejných videách CC0/CC BY vrátane plotu/tieňa.
+1. **Detektor zakrytého psa** — rescue nasadený v tomto PR: dlaždicové
+   výrezy pri každom pomere strán, keď full-frame nemá istého psa (predtým
+   len portrét/veľmi široké a slabé detekcie sa filtrovali ≥ 0,6), slabý
+   zásah platí len s potvrdením z nezávislého výrezu, pri prázdnom výsledku
+   druhý engine (MediaPipe ↔ COCO-SSD), detekcia 2× častejšie, kým sa pes
+   nenájde. Čistá logika v `lib/dog-voice-detector.ts` s testami. Zostáva:
+   zmerať záchyt na verejných videách CC0/CC BY (plot/tieň) voči cieľu
+   ≥ 85 % — zatiaľ nemerané, cieľ nie je splnený.
 2. **Rozšírená anatómia**: overiť licenciu váh a presnosť po bodoch pre
    kandidátov (rtmlib/RTMPose animal — kód Apache-2.0, váhy samostatne;
    SuperAnimal akademický nekomerčný — vylúčený; AP-10K rozporuplná
