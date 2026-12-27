@@ -585,7 +585,8 @@ export function inferIntents(input: {
     conflicts.push("Hracia úklona a napätie/vrčanie si odporujú; zámer treba overiť priebehom.");
   const ranked = intentCatalogue
     .map(([id, caption, weights]) => {
-      let score = input.profilePrior?.[id] ?? 0;
+      const prior = input.profilePrior?.[id] ?? 0;
+      let score = Number.isFinite(prior) ? Math.max(-0.75, Math.min(0.75, prior)) : 0;
       const support: string[] = [];
       for (const [feature, weight] of Object.entries(weights))
         if (features.has(feature) && weight > 0) {
@@ -779,7 +780,7 @@ export function qualityMetrics(
     total: records.length,
     macroF1: f1s.length ? round3(mean(f1s)) : null,
     falsePositiveRate: negatives.length
-      ? round3(negatives.filter((r) => r.predicted !== abstainLabel).length / negatives.length)
+      ? round3(negatives.filter((r) => r.predicted !== abstainLabel && r.predicted !== "negative").length / negatives.length)
       : null,
     answerRate: records.length ? round3(answered.length / records.length) : null,
     accuracyOnAnswered: answered.length
@@ -804,7 +805,8 @@ export function evaluateQualityGates(
 ) {
   return Object.fromEntries(
     Object.entries(qualityTargets).map(([key, target]) => {
-      const value = measured[key as keyof typeof qualityTargets] ?? null;
+      const candidate = measured[key as keyof typeof qualityTargets];
+      const value = typeof candidate === "number" && Number.isFinite(candidate) && candidate >= 0 && candidate <= 1 ? candidate : null;
       const passed =
         value === null ? null : key === "falsePositiveRateMax" ? value <= target : value >= target;
       return [key, { target, measured: value, passed }];

@@ -5,7 +5,7 @@ import {
   tilePlan,
   type Candidate,
   type CanineDetection,
-} from "./dog-voice-detector";
+} from "./dog-voice-detector.ts";
 
 export { mergeCanineCandidates, type CanineDetection };
 export const sceneClasses = [
@@ -267,7 +267,7 @@ export async function createCanineDetector(detailed = false): Promise<CanineDete
       scene = null;
       const [width, height] = size(media);
       if (!width || !height) throw new Error("Image unavailable");
-      let { detector, type } = await detectFull(false);
+      let { detector, type } = await detectFull(height > width * 1.25);
       let full: CanineDetection[];
       try {
         full = await detector.detect(media);
@@ -284,19 +284,27 @@ export async function createCanineDetector(detailed = false): Promise<CanineDete
       // aspect ratio (dog behind a fence, in shadow, partly out of frame),
       // verify with the second engine and overlapping tiled crops.
       const fallback = needsOccludedRescue(full);
-      if (fallback && type !== "coco") {
+      const candidates: Candidate[] = full.map((x) => ({ ...x, view: 0 }));
+      if (type === "coco") scene = detector.scene?.() ?? null;
+      if (fallback) {
         try {
-          detector = await getCoco();
-          type = "coco";
-          full = await detector.detect(media);
+          const alternate = type === "coco" ? await getMediaPipe() : await getCoco();
+          if (alternate !== detector) {
+            const alternateFull = await alternate.detect(media);
+            detector = alternate;
+            type = alternate === coco ? "coco" : "mediapipe";
+            // Same geometry is not an independent crop. Keep the two engines’
+            // scores without treating agreement on this image as a second view.
+            candidates.push(...alternateFull.map((x) => ({ ...x, view: 0 })));
+          }
         } catch {
-          return full;
+          // Keep the original engine and still try independent crops.
         }
       }
       // Never use cropped detections to describe the full scene. Reuse an
       // existing COCO full-frame pass, or run one for detailed body analysis.
       if (type === "coco") scene = detector.scene?.() ?? null;
-      else if (detailed) {
+      else if (detailed && scene === null) {
         try {
           const contextDetector = await getCoco();
           await contextDetector.detect(media);
@@ -305,9 +313,9 @@ export async function createCanineDetector(detailed = false): Promise<CanineDete
           // A missing scene engine is not evidence that no other actor exists.
         }
       }
-      if (!fallback && !(detailed && full.length < 2)) return full;
-      const candidates: Candidate[] = full.map((x) => ({ ...x, view: 0 }));
-      const shouldTile = fallback || (detailed && full.length < 2);
+      const supportedFull = mergeCanineCandidates(candidates);
+      if (!fallback && !(detailed && supportedFull.length < 2)) return supportedFull;
+      const shouldTile = needsOccludedRescue(supportedFull) || (detailed && supportedFull.length < 2);
       if (ctx && shouldTile) {
         const tiles = tilePlan(width, height, detailed);
         for (const [index, [x, y, w, h]] of tiles.entries()) {
@@ -345,8 +353,7 @@ export async function createCanineDetector(detailed = false): Promise<CanineDete
       }
       // Weak hits survive only with corroboration from an independent view
       // (see mergeCanineCandidates); never filter them out by score alone.
-      const merged = mergeCanineCandidates(candidates);
-      return merged.length > 0 ? merged : full;
+      return mergeCanineCandidates(candidates);
     },
     close() {
       mediaPipe?.close();

@@ -1467,3 +1467,29 @@ test("occluded rescue triggers without a confident full-frame dog, any aspect", 
     for (const [x, y, tw, th] of tiles) assert.ok(x + tw <= 1.001 && y + th <= 1.001);
   }
 });
+
+import { anatomyAvailability, inferIntents, createDogProfile, updateDogProfile, profileIntentPrior, evaluateQualityGates, qualityMetrics, splitByGroup } from "../lib/dog-voice-v5.ts";
+
+test("v5 requires independent observed signals; conflict or a single signal abstains", () => {
+  assert.equal(inferIntents({features: ["bark"]}).answered, false);
+  assert.equal(inferIntents({features: ["playBow", "growl", "toyNear"]}).answered, false);
+  assert.equal(inferIntents({features: ["toyDropped", "gazePersonToy", "playBow"]}).intent, "throw-again");
+  assert.equal(inferIntents({features: ["bark"], profilePrior: {"throw-again": 100}}).answered, false);
+});
+
+test("v5 does not claim unavailable anatomical channels or profile consent", () => {
+  assert.equal(anatomyAvailability([{at: 0, dog: {box: {x: 0,y: 0,w: 1,h: 1}, landmarks: {nose: {x: 0.5,y: 0.5,score: 0.8}}}}]).channels.muzzle, false);
+  assert.equal(createDogProfile("Neo", false), null);
+  let profile = createDogProfile("Neo", true);
+  for (let i=0; i<10; i++) profile=updateDogProfile(profile,{intent:"throw-again",feedback:"confirmed"});
+  assert.equal(profileIntentPrior(profile)["throw-again"], 0.75);
+});
+
+test("v5 quality gates require real measurements and group-disjoint splits", () => {
+  assert.equal(evaluateQualityGates({visibleDogRecall: null, postureAccuracy: NaN, audioMacroF1: 1.5}).visibleDogRecall.passed, null);
+  assert.equal(evaluateQualityGates({postureAccuracy: NaN}).postureAccuracy.passed, null);
+  assert.equal(evaluateQualityGates({audioMacroF1: 1.5}).audioMacroF1.passed, null);
+  assert.equal(qualityMetrics([{expected:"negative",predicted:"negative"},{expected:"negative",predicted:"bark"}]).falsePositiveRate, 0.5);
+  const split=splitByGroup([{group:"A"},{group:"A"},{group:"B"},{group:"C"}]);
+  assert.ok(split.train.every(item=>!split.testGroups.includes(item.group)));
+});
