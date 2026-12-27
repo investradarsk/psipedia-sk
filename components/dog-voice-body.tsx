@@ -1,10 +1,10 @@
 "use client";
 import { closestBodyFrame } from "@/lib/dog-voice-timeline";
 import { useEffect, useRef, useState } from "react";
-import { contextFromNote, type Context, type VocalEvent } from "@/lib/dog-voice-lab";
+import type { Context, VocalEvent } from "@/lib/dog-voice-lab";
+import { AutomaticDogReport } from "./dog-voice-automatic-report";
 import {
   bodySignals,
-  interpretBody,
   summarizeBodyScene,
   summarizeSurroundings,
   sceneNames,
@@ -62,12 +62,9 @@ export function DogVoiceBody({
   sharedOffset = 0,
   sharedFrames,
   sharedTime = 0,
-  sharedContext = "",
-  sharedContextKey = "unknown",
   sharedReady = false,
   sharedVocalEvents = [],
   onSharedSignalsChange,
-  sharedBreed = "",
 }: {
   photoUrl?: string;
   sharedFile?: File | null;
@@ -96,17 +93,13 @@ export function DogVoiceBody({
   const [busy, setBusy] = useState(false);
   const [progress, setProgress] = useState(0);
   const [error, setError] = useState("");
-  const [contextDraft, setContext] = useState<string | null>(null);
   const [signalsByDog, setSignalsByDog] = useState<Record<number, BodySignal[]>>({});
   const [selectedDog, setSelectedDog] = useState(1);
-  const [breedDraft, setBreedDraft] = useState("");
   const signals = signalsByDog[selectedDog] ?? [];
   const [localDone, setDone] = useState(false);
   const isShared = Boolean(sharedFile);
   const frames = isShared && sharedFrames ? sharedFrames : localFrames;
   const done = isShared ? sharedReady : localDone;
-  const breed = isShared || photoUrl ? sharedBreed : breedDraft;
-  const context = isShared || photoUrl ? sharedContext : (contextDraft ?? "");
   useEffect(
     () => () => {
       abort.current?.abort();
@@ -120,16 +113,13 @@ export function DogVoiceBody({
         (!media?.video || (at >= frames[0].at && at <= frames[frames.length - 1].at + 0.5))
       ? frames.reduce((best, f) => (Math.abs(f.at - at) < Math.abs(best.at - at) ? f : best))
       : undefined;
-  const interpretation = interpretBody(signals, breed);
-  const contextKey =
-    (isShared || photoUrl) && contextDraft === null ? sharedContextKey : contextFromNote(context);
+  const contextKey = "unknown";
   const scene = summarizeBodyScene(frames, contextKey);
   const surroundings = summarizeSurroundings(
     frames,
     isShared ? sharedVocalEvents : [],
     isShared ? sharedOffset : offset,
   );
-  const contextComplete = contextKey !== "unknown" && context.trim().length >= 12;
   useEffect(() => {
     const singleDog =
       new Set(frames.flatMap((f) => f.dogs.map((d) => d.trackId))).size === 1 &&
@@ -137,14 +127,6 @@ export function DogVoiceBody({
       frames.every((frame) => frame.dogs.length <= 1);
     onSharedSignalsChange?.(isShared && sharedReady && singleDog ? (signalsByDog[1] ?? []) : []);
   }, [isShared, sharedReady, frames, signalsByDog, onSharedSignalsChange]);
-  const contextLabel = {
-    unknown: "Nejednoznačný",
-    play: "Hra",
-    alert: "Reakcia na podnet",
-    attention: "Sociálny kontakt",
-    distance: "Potreba odstupu",
-    alone: "Odlúčenie",
-  }[contextKey];
   async function run() {
     const source = media?.video ? video.current : image.current;
     if (!source || !ready || busy) return;
@@ -169,7 +151,7 @@ export function DogVoiceBody({
     } catch {
       if (!controller.signal.aborted)
         setError(
-          "Automatické rozpoznávanie obrazu nie je dostupné. Záber môžete posúdiť podľa viditeľných znakov nižšie.",
+          "Automatické rozpoznávanie obrazu nie je dostupné. Skúste iný záber.",
         );
     } finally {
       if (!controller.signal.aborted) {
@@ -190,8 +172,7 @@ export function DogVoiceBody({
       </p>
       {isShared && (
         <p role="status">
-          Rozbor sleduje čas hlavného prehrávača. Uši, pysky a pohyb chvosta môžete spresniť pri
-          konkrétnom zvuku.
+          Rozbor sleduje čas hlavného prehrávača. Nevyhodnotiteľné oblasti označí samostatne.
         </p>
       )}
       {!isShared && !photoUrl && (
@@ -206,7 +187,6 @@ export function DogVoiceBody({
               if (!file) return;
               abort.current?.abort();
               if (url.current) URL.revokeObjectURL(url.current);
-              setContext(null);
               setMedia(null);
               setReady(false);
               setFrames([]);
@@ -323,11 +303,6 @@ export function DogVoiceBody({
               Zrušiť
             </button>
           )}
-          {!contextComplete && (
-            <small>
-              Opis situácie pomôže spresniť vyhodnotenie, ale nie je potrebný na rozpoznanie psov.
-            </small>
-          )}
           {media.video && <small>Analýza najviac 30 sekúnd od vybraného začiatku.</small>}
           {media.video && !isShared && Number.isFinite(duration) && duration > 30 && (
             <label className={styles.context}>
@@ -363,14 +338,16 @@ export function DogVoiceBody({
               : "Aktuálna snímka nie je súčasťou analýzy."}
           </strong>
           <p>
-            Najvyšší počet v analyzovanom úseku: {Math.max(...frames.map((f) => f.dogs.length))}.
+            Najvyšší počet detegovaných rámikov v analyzovanom úseku: {Math.max(...frames.map((f) => f.dogs.length))}.
             Počet nie je presný, najmä pri prekrytí psov. Neurčuje, či ide o hru alebo konflikt.
           </p>
           {frames.length > 1 && (
             <p>
-              Najmenej dva psy sa podarilo zachytiť na{" "}
+              Najmenej dva rámiky psa na{" "}
               {frames.filter((f) => f.dogs.length >= 2).length} z {frames.length} vzorkovaných
-              snímok. Pri hre sledujte prestávky, striedanie rolí a ochotu oboch pokračovať.
+              snímok. {frames.filter((f) => f.dogs.length >= 2).length === 1
+                ? "Druhý pes nie je potvrdený."
+                : "Samotné rámiky nepreukazujú, či psy spolu komunikujú."}
             </p>
           )}
           {frame?.dogs.map((dog, i) => (
@@ -412,9 +389,9 @@ export function DogVoiceBody({
       )}
       {done && (
         <div className={styles.result} aria-live="polite">
-          <small>Čo sa pes môže snažiť komunikovať? Automatické pozorovania a kontext.</small>
+          <small>Čo sa pes môže snažiť komunikovať? Automatické pozorovania.</small>
           <h3>{error ? "Automatické vyhodnotenie nie je dostupné" : scene.title}</h3>
-          <p>{error ? "Skúste iný záber alebo doplňte viditeľné znaky nižšie." : scene.detail}</p>
+          <p>{error ? "Skúste iný záber." : scene.detail}</p>
           {!error && (
             <section aria-label="Celá situácia">
               <h4>Celá situácia: {surroundings.title}</h4>
@@ -437,36 +414,16 @@ export function DogVoiceBody({
           </small>
         </div>
       )}
-      {!isShared && !photoUrl && (
-        <label className={styles.context}>
-          Čo sa dialo približne 10 sekúnd pred záznamom? (nepovinné)
-          <textarea
-            value={context}
-            onChange={(e) => setContext(e.target.value)}
-            maxLength={1000}
-            placeholder="Napríklad: dva psy sa stretli na lúke, jeden priniesol loptičku a druhý sa približoval…"
-          />
-          <small>
-            {contextComplete
-              ? `Kontext odhadnutý iba z opisu: ${contextLabel}. Nepotvrdzuje pozorované správanie.`
-              : "Kontext môžete doplniť po analýze; bez neho sa význam správania nemusí dať určiť."}
-          </small>
-        </label>
+      {!isShared && done && (
+        <AutomaticDogReport mode={media?.video ? "video" : "photo"} frames={frames} events={[]}
+          offset={media?.video ? offset : 0} duration={media?.video ? Math.min(30, duration - offset) : 0}
+          audioAvailable={false} />
       )}
-      {!isShared && !photoUrl && (
-        <label className={styles.context}>
-          Plemeno alebo typ psa (na správne čítanie uší, chvosta a hlasu)
-          <input
-            value={breedDraft}
-            maxLength={100}
-            onChange={(e) => setBreedDraft(e.target.value)}
-            placeholder="Napríklad mops, špic, kokeršpaniel"
-          />
-        </label>
-      )}
-      {breed && <p>Plemeno použité pri interpretácii: {breed}.</p>}
+      {done && <details className={styles.sources}>
+      <summary>Dobrovoľné vlastné pozorovania (nemenia automatický výsledok)</summary>
+      <p>Všetky označenia sú nepovinné.</p>
       <label className={styles.context}>
-        Signály označujem pre
+        Spätnú väzbu označujem pre
         <select value={selectedDog} onChange={(e) => setSelectedDog(Number(e.target.value))}>
           {[1, 2, 3, 4, 5].map((number) => (
             <option key={number} value={number}>
@@ -502,40 +459,7 @@ export function DogVoiceBody({
           </label>
         ))}
       </fieldset>
-      {signals.length > 0 && (
-        <div className={styles.result} aria-live="polite">
-          <small>Spresnenie reči tela psa {selectedDog} podľa vašich pozorovaní</small>
-          <h3>{interpretation.title}</h3>
-          <p>{interpretation.detail}</p>
-          <p>
-            <strong>Istota:</strong> {interpretation.confidence}. <strong>Alternatíva:</strong>{" "}
-            {interpretation.alternative}
-          </p>
-          {interpretation.evidence.map((item) => (
-            <p key={item}>{item}</p>
-          ))}
-          <small>
-            Nie je to doslovný preklad psa ani odborné posúdenie rizika. Záznam a doplnený kontext
-            ostávajú v zariadení.
-          </small>
-        </div>
-      )}
-      {Object.entries(signalsByDog).some(([, value]) => value.length > 0) && (
-        <div className={styles.result} aria-live="polite">
-          <h3>Reč tela podľa jednotlivých psov</h3>
-          {Object.entries(signalsByDog)
-            .filter(([, value]) => value.length > 0)
-            .map(([dog, value]) => {
-              const result = interpretBody(value, breed);
-              return (
-                <p key={dog}>
-                  <strong>Pes {dog}:</strong> {result.title} (istota {result.confidence}).{" "}
-                  {result.detail}
-                </p>
-              );
-            })}
-        </div>
-      )}
+      </details>}
       <p className={styles.sources}>
         Podklady:{" "}
         <a

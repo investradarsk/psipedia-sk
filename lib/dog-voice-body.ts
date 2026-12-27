@@ -507,7 +507,11 @@ function sustainedObservations(frames: readonly BodySceneSample[]) {
 
 export function summarizeBodyScene(frames: readonly BodySceneSample[], context: string) {
   const withDogs = frames.filter((frame) => frame.dogs.length > 0);
-  const together = frames.filter((frame) => frame.dogs.length >= 2).length;
+  const multiFrames = frames.filter((frame) => frame.dogs.length >= 2);
+  // One extra box in a sequence can be a crop duplicate. Do not turn
+  // a transient detection into a claimed social interaction.
+  const together = multiFrames.length >= (frames.length === 1 ? 1 : 2)
+    ? multiFrames.length : 0;
   const evidence: string[] = [];
   if (!withDogs.length)
     return {
@@ -520,7 +524,9 @@ export function summarizeBodyScene(frames: readonly BodySceneSample[], context: 
         "Z anatomických bodov nemožno priamo určiť držanie uší, pohyb celého chvosta ani napätie svalov; význam dopĺňajú viditeľné signály a kontext.",
     };
   evidence.push(`Pes v ${withDogs.length} z ${frames.length} analyzovaných snímok.`);
-  const sustained = together ? [] : sustainedObservations(frames);
+  if (multiFrames.length && !together)
+    evidence.push("Druhý rámik sa objavil iba na jednej snímke; ďalší pes nebol potvrdený.");
+  const sustained = multiFrames.length ? [] : sustainedObservations(frames);
   evidence.push(...sustained);
   const keypointFrame = withDogs.find((frame) => frame.dogs[0]?.keypoints);
   const keypoints = keypointFrame?.dogs[0]?.keypoints
@@ -583,7 +589,7 @@ export function summarizeBodyScene(frames: readonly BodySceneSample[], context: 
         evidence,
         confidence: "nízka" as const,
         alternative:
-          "Doplňte situáciu alebo ďalšie viditeľné signály; rovnaký postoj môže mať viac príčin.",
+          "Rovnaký postoj môže mať viac príčin; obraz ich zatiaľ nerozlišuje.",
       };
   }
   if (context === "play" && together)
@@ -678,7 +684,7 @@ export function summarizeBodyScene(frames: readonly BodySceneSample[], context: 
   return {
     title: "Zámer psa zatiaľ neurčený",
     detail:
-      "Rozpoznaný postoj a anatomické body sú uvedené pri snímke. Ani presný postoj sám nepreukazuje, čo pes komunikuje. Doplňte kontext alebo ďalšie viditeľné znaky.",
+      "Rozpoznaný postoj a anatomické body sú uvedené pri snímke. Ani presný postoj sám nepreukazuje, čo pes komunikuje. Dostupné viditeľné znaky konkrétny zámer zatiaľ nepotvrdzujú.",
     evidence,
     confidence: "nízka" as const,
     alternative:
@@ -760,7 +766,7 @@ export function combineDogCommunication(
       ? "Psí zvuk rozpoznaný, zámer neurčený"
       : "Nedostatok podkladov na interpretáciu",
     detail:
-      "Z dostupného záznamu nemožno dôveryhodne určiť, čo pes komunikuje. Opíšte situáciu alebo doplňte viditeľné znaky.",
+      "Z dostupného záznamu nemožno dôveryhodne určiť, čo pes komunikuje. Chýbajú dostatočné vizuálne alebo zvukové dôkazy.",
     evidence,
   };
 }

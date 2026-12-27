@@ -1511,3 +1511,73 @@ test("real crop-rescue regression: one dog with two overlapping head/body boxes"
   assert.deepEqual(reconcileCanineAnatomy([body,noOverlap],512/910),[body,noOverlap]);
   assert.deepEqual(reconcileCanineAnatomy([body,crop],0),[body,crop]);
 });
+
+import { mergeSceneCandidates, projectSceneCandidate } from "../lib/dog-voice-detector.ts";
+test("scene rescue maps cropped actors, requires corroboration, and preserves full-frame actors", () => {
+  const horse = {kind:"horse",box:{x:.2,y:.2,w:.4,h:.4},score:.8};
+  const crop = projectSceneCandidate(horse,[.25,0,.5,1],1);
+  assert.ok(Math.abs(crop.box.x - .35) < 1e-8);
+  assert.equal(crop.box.w,.2);
+  assert.deepEqual(mergeSceneCandidates([crop]),[]);
+  const second = {...crop,view:2,score:.7};
+  assert.deepEqual(mergeSceneCandidates([crop,second]),[{kind:"horse",box:crop.box,score:.8}]);
+  assert.deepEqual(mergeSceneCandidates([crop,{...second,view:1}]),[]);
+  assert.deepEqual(mergeSceneCandidates([crop,{...second,box:{x:.8,y:.8,w:.1,h:.1}}]),[]);
+  assert.equal(mergeSceneCandidates([{...crop,view:0}]).length,1);
+  assert.equal(mergeSceneCandidates([crop,{...second,kind:"cow"}])[0].kind,"large-animal");
+  assert.equal(mergeSceneCandidates([crop,{...second,kind:"large-animal",score:.45}])[0].kind,"large-animal");
+  assert.deepEqual(mergeSceneCandidates([{...crop,kind:"horse",score:.4,view:0}]),[]);
+});
+
+test("single extra candidate in a video does not imply a social situation", async () => {
+  const { summarizeBodyScene } = await import("../lib/dog-voice-body.ts");
+  const frames = [singlePose(0), singlePose(.5), singlePose(1), singlePose(1.5)];
+  frames[2].dogs.push({...frames[2].dogs[0]});
+  const summary = summarizeBodyScene(frames,"unknown");
+  assert.doesNotMatch(summary.title,/Sociálna situácia/);
+  assert.match(summary.evidence.join(" "),/ďalší pes nebol potvrdený/);
+  const moment = describeMoment(frames,.9,1.1);
+  assert.equal(moment.multiple,true);
+  assert.match(moment.detail,/Nejednoznačná druhá detekcia/);
+  frames[3].dogs.push({...frames[3].dogs[0]});
+  assert.match(summarizeBodyScene(frames,"unknown").title,/Sociálna situácia/);
+});
+
+import { buildAutomaticReport, automaticMoment } from "../lib/dog-voice-automatic.ts";
+test("automatic report counts actually measured body regions and covers silent intervals", () => {
+  const frames = [0,.5,1,1.5,2,2.5,3].map(at => ({
+    at, dogs:[{trackId:1,score:.8,box:{x:.1,y:.1,w:.5,h:.6},
+      anatomy:{posture:"sit",points:[{id:2,x:.3,y:.3,score:.8},{id:3,x:.2,y:.4,score:.8}]}}],
+    scene:[],
+  }));
+  const report=buildAutomaticReport({mode:"video",frames,events:[],offset:0,duration:4,audioAvailable:true});
+  assert.equal(report.dogSamples,7);
+  assert.equal(report.tracks[0].coverage.find(r=>r.label==="Hlava a krk").count,7);
+  assert.equal(report.tracks[0].coverage.find(r=>r.label==="Uši").count,0);
+  assert.equal(report.tracks[0].coverage.find(r=>r.label==="Chvost").count,0);
+  assert.equal(report.segments.length,2);
+  assert.ok(report.segments.every(s=>s.sounds.length===0));
+  const event={start:.1,end:.5,vocal:"dog",score:.5};
+  const base={events:[event],frames,offset:0};
+  assert.deepEqual(automaticMoment(event,base),automaticMoment(event,{
+    ...base,situation:"Hra",context:"play",reportedDogs:8,signals:["bow","loose"],dogLabel:"Pes 5"
+  }));
+  const source=readFileSync("components/admin-dog-voice-lab.tsx","utf8");
+  assert.doesNotMatch(source,/2\. Kontext situácie/);
+  assert.match(source,/automaticMoment\(event,/);
+});
+
+import { visualCaptionAt, buildAutomaticSubtitleFile } from "../lib/dog-voice-automatic.ts";
+test("silent visual captions require stable observations and never overlap sound cues", () => {
+  const frames = [0,.5,1,1.5,2].map(at => ({
+    ...singlePose(at,"sit"),
+    dogs:singlePose(at,"sit").dogs.map(d=>({...d,trackId:1})),
+  }));
+  assert.match(visualCaptionAt(frames,.5), /Sed/);
+  assert.equal(visualCaptionAt([frames[0]],0),null);
+  const event={start:.5,end:1,vocal:"bark",score:.8};
+  const moment=automaticMoment(event,{events:[event],frames,offset:0});
+  assert.match(buildAutomaticSubtitleFile([],[],frames,0,2),/Pozorovanie reči tela/);
+  const output=buildAutomaticSubtitleFile([event],[moment],frames,0,2);
+  assert.match(output,/Interpretácia Psipedia/);
+});

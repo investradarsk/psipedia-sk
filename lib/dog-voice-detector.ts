@@ -3,6 +3,30 @@ import type { Box } from "./dog-voice-lab";
 export type CanineDetection = { box: Box; score: number };
 export type Candidate = CanineDetection & { view: number };
 export type Tile = [number, number, number, number];
+export const sceneClasses = [
+  "person",
+  "horse",
+  "cat",
+  "sheep",
+  "cow",
+  "bird",
+  "bicycle",
+  "car",
+  "motorcycle",
+  "truck",
+  "bus",
+  "sports ball",
+  "frisbee",
+  "bowl",
+  "bench",
+  "chair",
+  "backpack",
+] as const;
+export type SceneClass = (typeof sceneClasses)[number] | "large-animal";
+export type SceneObject = { kind: SceneClass; box: Box; score: number };
+
+export type SceneCandidate = SceneObject & { view: number };
+
 
 function overlap(a: Box, b: Box) {
   const area =
@@ -107,4 +131,47 @@ export function reconcileCanineAnatomy<
     if (!retained.some((other) => sameHead(other, candidate))) retained.push(candidate);
   }
   return retained;
+}
+
+/** Map crop-local object geometry back to original image coordinates. */
+export function projectSceneCandidate(
+  object: SceneObject, tile: Tile, view: number,
+): SceneCandidate {
+  const [x, y, w, h] = tile;
+  const b = object.box;
+  return { ...object, view, box: { x: x + b.x * w, y: y + b.y * h, w: b.w * w, h: b.h * h } };
+}
+
+/** Keep full-frame evidence; add crop-only actors only when independent
+ * overlapping views corroborate their location. Never promote a weak or
+ * conflicting livestock label into a definite species. Scores are original
+ * detector scores, not calibrated probabilities.
+ */
+export function mergeSceneCandidates(candidates: readonly SceneCandidate[]): SceneObject[] {
+  const livestock = (kind: SceneClass) => ["horse", "cow", "sheep", "large-animal"].includes(kind);
+  const sameObject = (a: SceneCandidate, b: SceneCandidate) =>
+    overlap(a.box, b.box) >= 0.65 &&
+    Math.min(a.box.w * a.box.h, b.box.w * b.box.h) /
+      Math.max(1e-8, a.box.w * a.box.h, b.box.w * b.box.h) >= 0.3;
+  const compatible = (a: SceneCandidate, b: SceneCandidate) =>
+    a.kind === b.kind || (livestock(a.kind) && livestock(b.kind));
+  const selected: SceneCandidate[] = [];
+  for (const candidate of [...candidates].sort((a, b) => b.score - a.score)) {
+    if (selected.some((other) => compatible(other, candidate) && sameObject(other, candidate)))
+      continue;
+    const matches = candidates.filter(
+      (other) => other !== candidate && compatible(other, candidate) && sameObject(other, candidate),
+    );
+    const independent = matches.filter((other) => other.view !== candidate.view);
+    if (candidate.view !== 0 && !independent.length) continue;
+    if (candidate.score < (candidate.kind === "large-animal" ? 0.4 : 0.55)) continue;
+    const ambiguous =
+      livestock(candidate.kind) &&
+      (candidate.kind === "large-animal" ||
+        matches.some((m) => m.kind !== candidate.kind && m.kind !== "large-animal") ||
+        (candidate.view !== 0 &&
+          !independent.some((m) => m.kind === candidate.kind && m.score >= 0.55)));
+    selected.push({ ...candidate, kind: ambiguous ? "large-animal" : candidate.kind });
+  }
+  return selected.slice(0, 20).map(({ kind, box, score }) => ({ kind, box, score }));
 }

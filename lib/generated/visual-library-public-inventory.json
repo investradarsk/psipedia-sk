@@ -240,6 +240,10 @@
       "coverage": "needs-preview"
     },
     {
+      "path": "components/dog-voice-automatic-report.tsx",
+      "coverage": "page-composite"
+    },
+    {
       "path": "components/dog-voice-body.tsx",
       "coverage": "page-composite"
     },
@@ -732,11 +736,11 @@
       "coverage": "needs-preview"
     },
     {
-      "path": "components/public-shop-steps.tsx",
+      "path": "components/public-shop-size-guide.tsx",
       "coverage": "needs-preview"
     },
     {
-      "path": "components/public-shop-size-guide.tsx",
+      "path": "components/public-shop-steps.tsx",
       "coverage": "needs-preview"
     },
     {
