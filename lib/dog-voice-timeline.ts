@@ -1,5 +1,7 @@
 import {
   classifyBarkSequence,
+  HARSH_ROUGHNESS,
+  TONAL_TONALITY,
   interpretKeypoints,
   quadrupedKeypoints,
 } from "./dog-voice-evidence.ts";
@@ -8,6 +10,7 @@ import type { BodyFrame } from "./dog-voice-body-client";
 import { bodySignals, type BodySignal } from "./dog-voice-body.ts";
 import {
   interpretVocalEvent,
+  uncertainNote,
   type Context,
   type VocalEvent,
   type VocalInterpretation,
@@ -118,6 +121,191 @@ export function describeMoment(frames: readonly BodyFrame[], start: number, end:
   return { multiple, repeatedBow, detail: parts.join(" · ") };
 }
 
+function nearNose(f: BodyFrame, kind: "sports ball" | "bowl") {
+  const dog = f.dogs[0];
+  const nose = dog.anatomy?.points.find((p) => p.id === 2);
+  if (!nose || !dog.anatomy?.points.some((p) => p.id === 0 || p.id === 1)) return false;
+  return f.scene?.some((o) => {
+    if (o.kind !== kind || o.score < 0.55) return false;
+    const b = o.box;
+    // Distance to the observed box, relative to the dog in the same frame.
+    const dx = Math.max(0, b.x - nose.x, nose.x - b.x - b.w);
+    const dy = Math.max(0, b.y - nose.y, nose.y - b.y - b.h);
+    return Math.hypot(dx / dog.box.w, dy / dog.box.h) <= 0.2;
+  });
+}
+
+// No audio event is synthesized. The silent summary never enters the sound timeline.
+export function silentInvitation(frames: readonly BodyFrame[]) {
+  if (frames.some((f) => f.dogs.length > 1)) return;
+  for (let i = 1; i < frames.length; i++) {
+    const a = frames[i - 1],
+      b = frames[i];
+    const id = a.dogs[0]?.trackId;
+    if (
+      !id ||
+      id !== b.dogs[0]?.trackId ||
+      b.cut ||
+      b.at <= a.at ||
+      b.at - a.at > 0.55 ||
+      !bow(a) ||
+      !bow(b) ||
+      nearNose(a, "bowl") ||
+      nearNose(b, "bowl")
+    )
+      continue;
+    const ball = nearNose(a, "sports ball") && nearNose(b, "sports ball");
+    return {
+      at: a.at,
+      caption: ball ? "Zahráme sa s loptičkou?" : "Zahráme sa?",
+      meaning:
+        "Na dvoch po sebe idúcich snímkach je predná časť tela nízko a zadná vyššie. " +
+        (ball ? "Pri nose opakovane vidno loptu. " : "") +
+        "Môže ísť aj o naťahovanie.",
+    };
+  }
+}
+
+// These are editorial hypotheses. A window of audio is not a word or a speaker ID.
+function requestAtSound(
+  event: VocalEvent,
+  frames: readonly BodyFrame[],
+  offset: number,
+  context: Context,
+  note: string,
+  play: boolean,
+  discomfort: boolean,
+) {
+  const local = frames.filter(
+    (f) => f.at >= offset + event.start - 0.5 && f.at <= offset + event.end + 0.25,
+  );
+  const track = local[0]?.dogs[0]?.trackId;
+  if (
+    !track ||
+    local.length < 2 ||
+    local.some(
+      (f, i) =>
+        f.dogs.length !== 1 ||
+        f.dogs[0].trackId !== track ||
+        (i > 0 && (f.cut || f.at - local[i - 1].at > 0.55 || f.at <= local[i - 1].at)),
+    )
+  )
+    return;
+  const heads = local.filter((f) => {
+    const ids = f.dogs[0].anatomy?.points.map((p) => p.id) ?? [];
+    return ids.includes(2) && (ids.includes(0) || ids.includes(1));
+  });
+  const atSound = (f: BodyFrame) =>
+    f.at >= offset + event.start - 0.1 && f.at <= offset + event.end + 0.1;
+  if (heads.length < 2 || !heads.some(atSound)) return;
+  const near = (kind: "sports ball" | "bowl") => {
+    const matches = heads.filter((f) => {
+      return nearNose(f, kind);
+    });
+    return matches.length >= 2 && matches.some(atSound);
+  };
+  const clean = note
+    .slice(0, 1001)
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/\p{Diacritic}/gu, "");
+  if (uncertainNote(clean)) return;
+  const whine = event.vocal === "whimper" || event.vocal === "yip";
+  const bark = event.vocal === "bark";
+  if ((!bark && !whine) || !(event.score >= 0.35)) return;
+  const explain = (caption: string, reason: string, alternative: string) => ({
+    caption,
+    meaning:
+      (bark ? "Pri štekaní" : event.vocal === "whimper" ? "Pri kňučaní" : "Pri krátkom zvuku") +
+      " opakovane vidno oko a nos psa. " +
+      reason,
+    alternative,
+    confidence: "nízka" as const,
+    specific: true as const,
+  });
+  if (discomfort && whine)
+    return explain(
+      "Nie je mi príjemne. Daj mi chvíľu.",
+      "Označili ste aj viacero prejavov napätia. Príčinu z videa neurčíme.",
+      "Môže ísť o neistotu alebo reakciu na podnet. Záznam nepotvrdzuje bolesť ani chorobu.",
+    );
+  if (
+    !["play", "unknown", "attention"].includes(context) ||
+    /\b(stuh\w*|vrci\w*|vrcal\w*|boji\w*|bolest\w*|zlak\w*|strach|brani\w*|ustup\w*|zran\w*|chory|chora|zvon\w*|zazvon\w*|navstev\w*)\b/.test(
+      clean,
+    )
+  )
+    return;
+  const ball = near("sports ball"),
+    bowl = near("bowl");
+  const fetchNote = /\b(lopt\w*|aport\w*)\b/.test(clean);
+  const treat = /\b(pamlso?k\w*|maskrt\w*|odmen\w*)\b/.test(clean);
+  const kibble = /\b(granul\w*|krmiv\w*)\b/.test(clean);
+  const outside =
+    /\b(von|venc\w*|prechadzk\w*|voditk\w*|vodzk\w*|vyvenc\w*|cika\w*|vycika\w*)\b/.test(clean);
+  if (
+    [ball || fetchNote, bowl || treat || kibble, outside].filter(Boolean).length !== 1 ||
+    (treat && kibble)
+  )
+    return;
+  if (
+    (ball || fetchNote) &&
+    bark &&
+    (context === "unknown" || context === "play") &&
+    (play ||
+      (ball && fetchNote) ||
+      (fetchNote && /\b(prinies\w*|donies\w*|aport\w*|hodil\w*|polozil\w*)\b/.test(clean)))
+  ) {
+    return explain(
+      "Hoď mi loptičku!",
+      (ball ? "Pri nose opakovane vidno loptu. " : "") +
+        (play
+          ? ball
+            ? "Poloha tela alebo označené prejavy naznačujú hru."
+            : "Poloha tela alebo označené prejavy naznačujú hru a v opise spomínate loptu."
+          : "Hru s loptičkou naznačuje váš opis."),
+      "Pes môže hračku len držať alebo si pýtať pozornosť.",
+    );
+  }
+  if (ball && bark && heads.every((f) => f.dogs[0].anatomy?.posture === "sit"))
+    return explain(
+      "Zahráme sa s loptičkou?",
+      "Pes sedí a pri nose opakovane vidno loptu.",
+      "Môže len čakať na pokyn. Samotné sedenie neprezrádza zámer.",
+    );
+  if (context === "play" || play) return;
+  if (
+    outside &&
+    /\b(dver\w*|vchod\w*|brank\w*|voditk\w*|vodzk\w*)\b/.test(clean) &&
+    !/\b(zvon\w*|zazvon\w*|klop\w*|navstev\w*)\b/.test(clean)
+  ) {
+    const toilet =
+      /\b(cika\w*|vycika\w*)\b/.test(clean) && /\b(zvycajne|vzdy|bezne|pravidelne)\b/.test(clean);
+    return explain(
+      toilet ? "Pustíš ma von? Potrebujem sa vycikať." : "Pôjdeme von?",
+      "Váš opis spája tento prejav s odchodom von." +
+        (toilet ? " Spomínate aj obvyklý signál pred cikaním." : ""),
+      "Môže ísť aj o reakciu na niečo vonku. Zo zvuku sa potreba vyvenčiť nedá potvrdiť.",
+    );
+  }
+  if (
+    (treat || kibble) &&
+    (bowl || /\b(drz\w*|ukaz\w*|syp\w*|nasyp\w*|priprav\w*|v ruke|trenu\w*)\b/.test(clean))
+  )
+    return explain(
+      treat ? "Dáš mi pamlsok?" : "Dáš mi granule?",
+      (bowl ? "Pri nose opakovane vidno misku. " : "") +
+        (treat ? "Pamlsok alebo odmenu uvádzate v opise." : "Krmivo uvádzate v opise."),
+      "Môže ísť o očakávanie alebo snahu získať pozornosť. Hlad sa tým nepotvrdzuje.",
+    );
+  if (bowl)
+    return explain(
+      "Pozrieš sa mi do misky?",
+      "Pri nose opakovane vidno misku. Jej obsah nepoznáme.",
+      "Pes môže misku iba skúmať. Nedá sa rozlíšiť hlad od smädu.",
+    );
+}
+
 export function interpretMoment(
   event: VocalEvent,
   context: Context,
@@ -126,11 +314,14 @@ export function interpretMoment(
     frames: readonly BodyFrame[];
     offset: number;
     interference?: readonly string[];
+    situation?: string;
+    globalCaution?: boolean;
+    reportedDogs?: number;
     signals?: readonly BodySignal[];
     breed?: string;
     dogLabel?: string;
   },
-): VocalInterpretation & { body: string } {
+): VocalInterpretation & { body: string; specific?: boolean } {
   const { frames, offset, events, breed, dogLabel } = options;
   const scene = describeMoment(frames, offset + event.start, offset + event.end);
   const cues = new Set(scene.multiple ? [] : options.signals);
@@ -159,6 +350,14 @@ export function interpretMoment(
       ].filter(Boolean),
     };
   }
+  if (options.reportedDogs !== undefined && options.reportedDogs !== 1)
+    return {
+      ...base,
+      confidence: "nízka",
+      caption: "Zdroj zvuku je neistý.",
+      meaning: "Podľa uvedeného počtu psov nevieme priradiť prejav jedinému psovi.",
+      evidence: [result.evidence[0], "Uvedený počet psov: " + options.reportedDogs],
+    };
   if (scene.multiple)
     return {
       ...base,
@@ -182,6 +381,45 @@ export function interpretMoment(
       "weightForward",
     ].some((id) => cues.has(id as BodySignal)) ||
     (cues.has("earsBack") && cues.has("lip"));
+  const discomfort =
+    (cues.has("tucked") || cues.has("weightBack") || cues.has("avoid")) &&
+    (cues.has("stiff") || cues.has("earsBack") || cues.has("lip") || cues.has("whaleEye"));
+  const nearbyBarks = events.filter(
+    (e) => e.vocal === "bark" && Math.abs(e.start - event.start) <= 3,
+  );
+  const alertRun =
+    event.vocal === "bark" &&
+    nearbyBarks.length >= 3 &&
+    classifyBarkSequence(nearbyBarks).pattern === "poplach/frustrácia";
+  const request = requestAtSound(
+    event,
+    frames,
+    offset,
+    context,
+    event.start <= 10 ? (options.situation ?? "") : "",
+    play || Boolean(scene.repeatedBow),
+    discomfort,
+  );
+  if (
+    request &&
+    (discomfort ||
+      (!caution &&
+        !alertRun &&
+        !options.globalCaution &&
+        !cues.has("headTurn") &&
+        !cues.has("earsBack") &&
+        !cues.has("lip")))
+  )
+    return { ...base, ...request, evidence: [...base.evidence, request.meaning] };
+  if ((alertRun || options.globalCaution) && !caution && (play || context === "play" || request))
+    return {
+      ...base,
+      confidence: "nízka",
+      caption: "Daj mi chvíľu.",
+      meaning: alertRun
+        ? "Rýchle drsnejšie štekanie môže sprevádzať aj rozrušenie. Konkrétna prosba je neistá."
+        : "V zázname ste označili aj možné napätie. Nevieme, či súvisí práve s týmto zvukom.",
+    };
   if (caution && (play || context === "play"))
     return {
       ...base,
@@ -256,6 +494,32 @@ export function interpretMoment(
             meaning: "Tonálnejší štekot s prestávkami môže sprevádzať pokus o kontakt alebo hru.",
           };
       }
+    }
+  }
+  if (context === "unknown" && event.vocal !== "dog" && !scene.multiple) {
+    const observed = frames.filter(
+      (f) => f.at >= offset + event.start - 0.25 && f.at <= offset + event.end + 0.25,
+    );
+    const id = observed[0]?.dogs[0]?.trackId;
+    const repeatedFace =
+      id &&
+      observed.length >= 2 &&
+      observed.every((f) => f.dogs.length === 1 && f.dogs[0].trackId === id && face(f));
+    if (event.score >= 0.35 && (repeatedFace || event.acoustic)) {
+      const rough = event.acoustic && event.acoustic.roughness >= HARSH_ROUGHNESS;
+      const tonal = event.acoustic && event.acoustic.tonality >= TONAL_TONALITY && !rough;
+      const voices = {
+        bark: rough
+          ? "Hej, čo sa deje?"
+          : tonal || repeatedFace
+            ? "Všimneš si ma?"
+            : "Hej, som tu!",
+        whimper: "Všimneš si ma?",
+        yip: "Počkaj chvíľku!",
+        howl: "Haló, počuješ ma?",
+        growl: "Daj mi trochu priestoru.",
+      };
+      return { ...base, caption: voices[event.vocal] };
     }
   }
   return base;

@@ -400,6 +400,10 @@ export function acousticFeatures(samples: Float32Array, sampleRate = 16000): Aco
 }
 
 /** Conservative Slovak cues in a user-supplied description, never an acoustic inference. */
+export function uncertainNote(clean: string) {
+  return /\b(nie|bez|ziadn\w*|ne(?!o\b)\w+|nikdy|ani|mozno)\b|\?/.test(clean);
+}
+
 export function contextFromNote(note: string): Context {
   const clean = note
     .slice(0, 500)
@@ -418,8 +422,7 @@ export function contextFromNote(note: string): Context {
     ["alone", /\b(ostal sam|zostal sam|bol sam|sam doma|odisiel som|odisla som|odlucen\w*)\b/],
   ];
   // Negation or conflicting cues require an explicit choice; do not pretend to understand arbitrary prose.
-  if (/\b(nie|nebol|nebola|nebolo|nehral|neostal|nezostal|nezazvonil|bez)\b/.test(clean))
-    return "unknown";
+  if (uncertainNote(clean)) return "unknown";
   const matches = categories.filter(([, pattern]) => pattern.test(clean));
   return matches.length === 1 ? matches[0][0] : "unknown";
 }

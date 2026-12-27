@@ -978,6 +978,7 @@ import {
   closestBodyFrame,
   describeMoment,
   interpretMoment,
+  silentInvitation,
 } from "../lib/dog-voice-timeline.ts";
 import { captionEnd } from "../lib/dog-voice-lab.ts";
 
@@ -1105,7 +1106,12 @@ test("local bark runs yield different captions, and a break prevents carry-over"
     interpretMoment(event, "unknown", { events, frames: [], offset: 0 }).caption;
   assert.match(read(events[0]), /Pozor/);
   assert.notEqual(read(events[0]), read(events[1]));
-  assert.match(read(events[3]), /Štekot/);
+  assert.equal(read(events[3]), "Hej, čo sa deje?");
+  assert.notEqual(read(events[3]), read(events[1]));
+  assert.match(
+    interpretMoment(events[3], "unknown", { events, frames: [], offset: 0 }).evidence[0],
+    /Štekot/,
+  );
 });
 test("missing head landmarks are not a vote for or against a direction", () => {
   const samples = [singlePose(0), singlePose(0.25), singlePose(0.5)];
@@ -1319,4 +1325,117 @@ test("posture intervals never bridge an absent dog, a cut, missing posture or a 
     labels([frame(0), frame(0.5), { dogs: [frame(1).dogs[0], frame(1).dogs[0]] }]),
     /· Sed/,
   );
+});
+
+function requestFrames(kind, offset = 0) {
+  return [0, 0.25, 0.5].map((at) => {
+    const f = singlePose(offset + at);
+    f.dogs[0].trackId = 1;
+    f.scene = kind ? [{ kind, score: 0.85, box: { x: 0.69, y: 0.35, w: 0.06, h: 0.08 } }] : [];
+    return f;
+  });
+}
+function ask(situation, frames = requestFrames(), options = {}, event = momentSound) {
+  return interpretMoment(event, contextFromNote(situation), {
+    frames,
+    situation,
+    offset: 0,
+    events: [event],
+    ...options,
+  });
+}
+
+test("ball request without any prompt needs a repeated nearby ball, play posture and bark", () => {
+  const frames = requestFrames("sports ball", 10);
+  for (const f of frames) {
+    f.dogs[0].anatomy = {
+      posture: null,
+      points: [
+        [0, 0.6],
+        [2, 0.7],
+        [3, 0.65],
+        [4, 0.3],
+        [5, 0.65],
+        [6, 0.8],
+        [7, 0.9],
+        [11, 0.3],
+        [13, 0.9],
+      ].map(([id, y]) => ({ id, y, x: 0.5, score: 0.9 })),
+    };
+    f.scene[0].box = { x: 0.49, y: 0.69, w: 0.05, h: 0.05 };
+  }
+  const result = ask("", frames, { offset: 10 });
+  assert.equal(silentInvitation(frames).caption, "Zahráme sa s loptičkou?");
+  assert.equal(silentInvitation(frames.slice(0, 1)), undefined);
+  assert.equal(
+    silentInvitation([...frames, { at: 11, dogs: [frames[0].dogs[0], frames[0].dogs[0]] }]),
+    undefined,
+  );
+  assert.equal(result.caption, "Hoď mi loptičku!");
+  assert.match(result.meaning, /loptu/);
+  assert.equal(result.confidence, "nízka");
+  assert.match(buildSubtitleFile([momentSound], "unknown", [], [result]), /Hoď mi loptičku!/);
+  for (const f of frames) f.scene[0].box.x = 0;
+  assert.equal(ask("", frames, { offset: 10 }).specific, undefined);
+  assert.equal(ask("", requestFrames("sports ball")).caption, "Zahráme sa s loptičkou?");
+  const standing = requestFrames("sports ball");
+  for (const f of standing) f.dogs[0].anatomy.posture = "stand";
+  assert.equal(ask("", standing).specific, undefined);
+});
+test("a bowl is not proof of food and details from the owner remain labelled", () => {
+  const bowl = requestFrames("bowl");
+  assert.equal(ask("", bowl).caption, "Pozrieš sa mi do misky?");
+  assert.equal(ask("Pripravujem granule.", bowl).caption, "Dáš mi granule?");
+  assert.equal(ask("Držím v ruke pamlsok.").caption, "Dáš mi pamlsok?");
+  assert.match(ask("Držím v ruke pamlsok.").meaning, /opise/);
+  assert.equal(ask("Neo mi priniesol loptičku.").caption, "Hoď mi loptičku!");
+  assert.equal(ask("Pripravujem granule.", []).specific, undefined);
+  assert.equal(ask("Pripravujem granule.", requestFrames("sports ball")).specific, undefined);
+});
+test("outdoor routine, discomfort and competing explanations stay separate", () => {
+  const whine = { ...momentSound, vocal: "whimper" };
+  assert.equal(ask("Stojí pri dverách.").specific, undefined);
+  assert.equal(ask("Pri dverách čaká na prechádzku.").caption, "Pôjdeme von?");
+  assert.match(
+    ask("Pri dverách si vždy pýta ísť von cikať.", requestFrames(), {}, whine).caption,
+    /vycikať/,
+  );
+  assert.doesNotMatch(ask("", requestFrames(), {}, whine).caption, /cikať|príjemne/);
+  const tense = ask("", requestFrames(), { signals: ["tucked", "stiff"] }, whine);
+  assert.match(tense.caption, /príjemne/);
+  assert.match(tense.alternative, /nepotvrdzuje/);
+  assert.equal(
+    ask("Pri dverách si vždy pýta ísť von cikať, zazvonil zvonček.").specific,
+    undefined,
+  );
+});
+test("no concrete request on conflict, weak audio, lost identity, later events or negation", () => {
+  const note = "Neo mi priniesol loptičku.";
+  for (const opts of [
+    { signals: ["stiff"] },
+    { interference: ["reč"] },
+    { reportedDogs: 2 },
+    { globalCaution: true },
+  ]) {
+    assert.equal(ask(note, requestFrames(), opts).specific, undefined);
+  }
+  assert.equal(ask(note, requestFrames(), {}, { ...momentSound, score: 0.1 }).specific, undefined);
+  assert.equal(
+    ask(note, requestFrames(undefined, 12), {}, { ...momentSound, start: 12.1, end: 12.35 })
+      .specific,
+    undefined,
+  );
+  const cut = requestFrames();
+  cut[1].cut = true;
+  assert.equal(ask(note, cut).specific, undefined);
+  assert.equal(contextFromNote("Neo mi nepriniesol loptičku."), "unknown");
+  assert.equal(ask("Neo mi nepriniesol loptičku.").specific, undefined);
+  assert.equal(ask("Neo mi priniesol loptičku a stuhol.").specific, undefined);
+  const series = [0, 0.6, 1.2].map((start) => ({
+    ...momentSound,
+    start,
+    end: start + 0.25,
+    acoustic: { roughness: 0.5, tonality: 0.005 },
+  }));
+  assert.equal(ask(note, requestFrames(), { events: series }, series[0]).specific, undefined);
 });
