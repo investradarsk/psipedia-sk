@@ -1,0 +1,11 @@
+# Sexton DogFACS reference (2023), imported 2026-12-27
+
+Source: Courtney Sexton, [Canine Facial Phenotypes and Expressive Behaviors, v2](https://doi.org/10.17632/br92x9768y.2), CC BY 4.0. Associated [peer-reviewed paper](https://doi.org/10.3390/ani13142385). This resource has human-coded frequencies of observable facial actions in four video conditions, not the underlying video.
+
+- Actual downloaded nested archive (1.78 MB). Verified inner SHA-256 `41159127681d02cd5fa55fe712b1959a84ccab5b9e5c140f39a524e830984323`.
+- 103 released coding sheets, 412 dog-trials between rest, silent gaze, unfamiliar speech with gaze, and familiar speech with gaze. The paper describes independent DogFACS-certified coders checking agreement; one released sheet per file subject cannot establish per-coder agreement anew.
+- 42 distinct source action codes (including atypical/combined codes preserved), 15,268 source cells: 4,301 explicit numeric counts, 10,966 blank, one qualitative persistent. Blank is NOT automatically zero. 3,193 allowlisted dog morphology / behavior aggregate values from 103 aggregate subjects.
+- Validation uncovered two swapped behavioral subject IDs (31/32), three missing IDs, and one mismatched subject between file and aggregate lists (74 vs 107). Therefore only **97 dog IDs eligible for safe joined analyses**. Others retained separately and flagged; never infer identity or fix by guessing.
+- Anonymized dog subject IDs and observational counts only. Owner survey, notes, images and unrelated data are not parsed or copied into the SQLite reference. Integrity and foreign-key checks passed.
+- Trial counts and context can guide interpretation and evaluation; they cannot supervise frame-level localization or determine what a dog is saying. For any future model evaluation, split by animal and do not conflate experimental conditions with emotions.
+- Reproduce: `python scripts/import-dogfacs-sexton.py /path/to/official.zip /local/output-prefix` (Python 3 + openpyxl). Keep large/source workbooks outside GitHub. Reference summary JSON is derived from the files. No retraining or production deploy.
