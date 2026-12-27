@@ -1,5 +1,6 @@
 "use client";
 import { useMemo } from "react";
+import { facialSignals, facialSignalSources } from "@/lib/dog-voice-detail";
 import { buildAutomaticReport } from "@/lib/dog-voice-automatic";
 import type { BodyFrame } from "@/lib/dog-voice-body-client";
 import { timeLabel, type VocalEvent } from "@/lib/dog-voice-lab";
@@ -32,11 +33,44 @@ export function AutomaticDogReport({ mode, frames, events, offset, duration, aud
                 <small>{region.limit}</small>
               </div>)}
             </dl>
+            <details>
+              <summary>Všetkých 17 anatomických bodov a merania</summary>
+              <dl className={styles.signalSummary}>
+                {track.detail.landmarkCounts.map((point) => <div key={point.id}>
+                  <dt>{point.label}</dt><dd>{point.count}/{point.total} snímok</dd>
+                </div>)}
+              </dl>
+              <h5>Merateľná geometria tela a hlavy</h5>
+              {track.detail.measures.length ? <dl className={styles.signalSummary}>
+                {track.detail.measures.map((m) => <div key={m.label}>
+                  <dt>{m.label}</dt>
+                  <dd>{m.median}{m.unit}{m.count > 1 ? ` (rozsah ${m.min}–${m.max}${m.unit})` : ""}</dd>
+                  <small>{m.count}/{m.total} snímok</small>
+                </div>)}
+              </dl> : <p>Na výpočet geometrie chýbajú potrebné body v jednej snímke.</p>}
+              <small>Ide o projekciu v obraze, nie o skutočné 3D uhly, napätie či zaťaženie. Zmena kamery môže meniť hodnoty.</small>
+            </details>
             <p>{track.postures.length
               ? "Odhady postoja: " + track.postures.map((p) => p.posture + " (" + p.count + " snímok)").join(", ")
               : "Postoj sa nepodarilo potvrdiť."}</p>
           </details>
         )) : <p>Na samostatné hodnotenie anatomických oblastí chýba sledovaná stopa.</p>}
+        <details className={styles.moment}>
+          <summary>Detailná mimika: referenčné signály ({facialSignals.length})</summary>
+          <p>Aktuálny model má 17 bodov tela. Oči a nos meriame ako body, ale viečka, ušnice, pysk, čeľusť a jazyk zatiaľ nevieme spoľahlivo lokalizovať. Nasledujúce signály sú odborný slovník, nie zistenia v tomto zázname.</p>
+          {[...new Set(facialSignals.map((signal) => signal.region))].map((region) =>
+            <div key={region}>
+              <h5>{region}</h5>
+              <dl className={styles.signalSummary}>
+                {facialSignals.filter((signal) => signal.region === region).map((signal) =>
+                  <div key={signal.code}>
+                    <dt>{signal.label}</dt>
+                    <dd>Nepotvrdené samostatným meraním</dd>
+                    <small>{signal.requirement}. {signal.interpretation} <a href={facialSignalSources[signal.source]} target="_blank" rel="noreferrer">Odborný zdroj</a></small>
+                  </div>)}
+              </dl>
+            </div>)}
+        </details>
         <h4>3. Interakcie a zmeny rozostupu</h4>
         {report.interactions.length ? report.interactions.map((change,i) => <p key={i}>
           {timeLabel(change.start)} – {timeLabel(change.end)} · Stopa {change.track}, {change.label}: {change.detail} Skutočný pohyb alebo vzdialenosť kamera nepotvrdzuje.
@@ -75,3 +109,4 @@ export function AutomaticDogReport({ mode, frames, events, offset, duration, aud
     </section>
   );
 }
+
