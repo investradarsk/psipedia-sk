@@ -1,0 +1,91 @@
+{
+  "dataset": "PRS Group28",
+  "datasets": {
+    "dog": {
+      "clips": 202,
+      "dog_frames_with_points": 16362,
+      "dog_point_slots": 281265,
+      "dog_points_confidence_ge_0_5": 208551,
+      "dogs": 66,
+      "frames": 16545,
+      "labels": {
+        "eating_drinking": 23,
+        "lying_sleeping": 50,
+        "playing_alone": 26,
+        "sitting": 37,
+        "standing": 36,
+        "walking_run": 30
+      },
+      "missing_skeletons": 1,
+      "people": 0,
+      "person_frames_with_points": 0,
+      "skeleton_files": 201,
+      "source_valid": 196,
+      "source_videos": 68,
+      "valid_labels": {
+        "eating_drinking": 23,
+        "lying_sleeping": 47,
+        "playing_alone": 26,
+        "sitting": 36,
+        "standing": 36,
+        "walking_run": 28
+      }
+    },
+    "interaction": {
+      "clips": 147,
+      "dog_frames_with_points": 10483,
+      "dog_point_slots": 181883,
+      "dog_points_confidence_ge_0_5": 126964,
+      "dogs": 70,
+      "frames": 10699,
+      "labels": {
+        "hand_feeding": 35,
+        "no_interaction": 33,
+        "petting": 39,
+        "playing_together": 40
+      },
+      "people": 71,
+      "person_frames_with_points": 10685,
+      "skeleton_files": 147,
+      "source_valid": 144,
+      "source_videos": 82,
+      "valid_labels": {
+        "hand_feeding": 34,
+        "no_interaction": 33,
+        "petting": 39,
+        "playing_together": 38
+      }
+    }
+  },
+  "evaluation": {
+    "dogs": 28,
+    "frames": 36,
+    "human_corrected_points": 547,
+    "matched_manifest_frames": 26
+  },
+  "integrity": "ok",
+  "license": "CC BY 4.0 for annotations and generated skeletons; APT and third-party media excluded",
+  "point_order": [
+    "L_Eye",
+    "R_Eye",
+    "Nose",
+    "Neck",
+    "Root_of_tail",
+    "L_Shoulder",
+    "L_Elbow",
+    "L_F_Paw",
+    "R_Shoulder",
+    "R_Elbow",
+    "R_F_Paw",
+    "L_Hip",
+    "L_Knee",
+    "L_B_Paw",
+    "R_Hip",
+    "R_Knee",
+    "R_B_Paw"
+  ],
+  "revision": "658daa4f09902fddaf5db3a66b48898f680acd34",
+  "source": "https://huggingface.co/datasets/melodyyyyy123/PRS-Group28-data",
+  "source_files_verified": 386,
+  "source_tree_sha256": "d42ecebf403aa0890ee102b2a2aa852a929fd230a6659d15e4e2833cbb721090"
+}
