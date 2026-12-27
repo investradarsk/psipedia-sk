@@ -146,6 +146,10 @@ try {
   assert.equal(await page.locator("video").count(), 1, "one shared video for sound and pose");
   assert.equal(await page.locator("input[type=file]").count(), 1, "one upload for the clip");
   await page.getByText(/Čo sa pes môže snažiť komunikovať/).waitFor({ timeout: 180000 });
+  await page.getByText(/2026\.12\.27-AV1/).waitFor();
+  const report = page.getByRole("region", {name:"Podrobný automatický rozbor"});
+  await report.getByText(/Porovnané intervaly papule|V čase zvuku sa mení obrys|Chýbajú porovnateľné detailné snímky|Sledovanie psa nie je jednoznačné/).first().waitFor({timeout:180000});
+
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
   await page.screenshot({ path: out + "/combined.png", fullPage: true });
   assert.deepEqual(failures, []);

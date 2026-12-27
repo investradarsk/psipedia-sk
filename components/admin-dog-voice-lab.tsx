@@ -5,6 +5,7 @@ import { CommunicationReview } from "./dog-communication-review";
 import { AutomaticDogReport } from "./dog-voice-automatic-report";
 import { automaticMoment, visualCaptionAt, buildAutomaticSubtitleFile } from "@/lib/dog-voice-automatic";
 import { acousticSummary } from "@/lib/dog-communication-sound";
+import { facialMuzzleRegion, faceMotionAtSound, faceMotionEvidence } from "@/lib/dog-voice-face-motion";
 import { eventContext, muzzleOverlap, visualTimeline } from "@/lib/dog-communication-motion";
 import { useMemo, useEffect, useRef, useState } from "react";
 import {
@@ -143,6 +144,7 @@ export function AdminDogVoiceLab({
         ...acousticSummary(e, sounds?.windows ?? [], sounds?.trace ?? []),
         phases: eventContext(bodyFrames, e, offset),
         nose: muzzleOverlap(bodyFrames, e.start + offset, e.end + offset),
+        facial: faceMotionAtSound(bodyFrames, e.start + offset, e.end + offset),
       })),
     [events, sounds, bodyFrames, offset],
   );
@@ -360,7 +362,8 @@ export function AdminDogVoiceLab({
           if (controller.signal.aborted) return;
           setSounds(audio);
           const detected = mergeVocalWindows(audio.windows);
-          soundTimes = detected.map((e) => (e.start + e.end) / 2);
+          soundTimes = audio.detail.details.flatMap((e) => e.pulses.length
+            ? e.pulses.map(p => (p.start+p.end)/2) : [(e.start+e.end)/2]);
           const firstSound = detected[0];
           firstSoundAt = firstSound ? Math.min(firstSound.end - 0.001, firstSound.start + 0.02) : 0;
           // Show the already-available sound result during visual inference.
@@ -536,7 +539,7 @@ export function AdminDogVoiceLab({
             Čo by asi povedal váš pes? Automaticky vyhodnotíme zvuky, anatómiu, okolie a priebeh. Po analýze uvidíte odhad a dôkazy. Nejde o doslovný preklad.
           </p>
         </div>
-        <span className={styles.badge}>{publicBeta ? "Beta verzia" : "Správa experimentu"}</span>
+        <span className={styles.badge}>{publicBeta ? "Beta verzia" : "Správa experimentu"} · 2026.12.27-AV1</span>
       </div>
       <div id="dog-clip-input" className={styles.controls}>
         <label className={styles.upload}>
@@ -975,7 +978,8 @@ export function AdminDogVoiceLab({
                     <small>03 / OBLASŤ PAPULE</small>
                     <strong>
                       {frame?.automaticRegion && bodyFrames.length
-                        ? "Podľa nosa"
+                        ? pose?.dogs.length === 1 && pose.dogs[0].face && facialMuzzleRegion(pose.dogs[0].face)
+                          ? "Podľa kontúry tváre" : "Podľa nosa"
                         : frame?.motion != null
                           ? (frame.motion * 100).toFixed(1) + " %"
                           : "–"}
@@ -1289,7 +1293,7 @@ export function AdminDogVoiceLab({
                                         measurements[i].nose?.change +
                                         " z 255. Môže ju spôsobiť aj otočenie hlavy."
                                       : "Na porovnanie výrezu papule počas zvuku chýba súvislá dvojica snímok."}{" "}
-                                    Pôvodcu zvuku nepotvrdzujeme.
+                                    {faceMotionEvidence(measurements[i].facial, !!measurements[i].mix.length)}
                                   </p>
                                 </>
                               )}

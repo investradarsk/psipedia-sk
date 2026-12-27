@@ -1,3 +1,4 @@
+import { facialSampleTimes } from "./dog-voice-face-motion";
 import { alignMuzzle } from "./dog-voice-timeline";
 import { changedScene, patchDifference, trackDogs } from "./dog-communication-motion";
 import { EXTENDED_CLIP_SECONDS } from "./dog-voice-lab";
@@ -52,14 +53,7 @@ export async function inspectBodyMedia(
     patch.width = 24;
     patch.height = 16;
     const pixelsNearNose = patch.getContext("2d", { willReadFrequently: true });
-    const count = isVideo ? Math.max(1, Math.ceil(duration * 2)) : 1;
-    const times = Array.from({ length: count }, (_, i) => i / 2);
-    // Keep the regular samples and add a bounded number at short calls between them.
-    for (const t of soundTimes.slice(0, 12)) {
-      if (isVideo && t >= 0 && t < duration - 0.03 && times.every((at) => Math.abs(at - t) > 0.1))
-        times.push(t);
-    }
-    times.sort((a, b) => a - b);
+    const times = isVideo ? facialSampleTimes(duration, soundTimes) : [0];
     for (let i = 0; i < times.length; i++) {
       if (signal.aborted) throw new DOMException("Cancelled", "AbortError");
       const at = offset + times[i];

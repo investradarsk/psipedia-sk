@@ -1,3 +1,4 @@
+import { faceMotionAtSound, faceMotionEvidence } from "./dog-voice-face-motion.ts";
 import { summarizeFaces } from "./dog-voice-face-client.ts";
 import { detailedMeasurements } from "./dog-voice-detail.ts";
 import type { BodyFrame } from "./dog-voice-body-client";
@@ -32,8 +33,12 @@ export function automaticMoment(event: VocalEvent, options: {
     offset: options.offset,
     interference: options.interference,
   });
+  const motion = options.frames.length ? faceMotionAtSound(options.frames, options.offset + event.start, options.offset + event.end) : null;
+  const concurrent = !options.interference?.length && motion && !motion.ambiguous && motion.tracks.length === 1 && motion.tracks[0].observed;
   return {
     ...result,
+    body: concurrent ? [result.body, "Zmena obrysu papule pri zvuku"].filter(Boolean).join(" · ") : result.body,
+    evidence: options.frames.length ? [...result.evidence, faceMotionEvidence(motion, !!options.interference?.length)] : result.evidence,
     alternative: result.alternative.replace(
       "Doplňte, čo sa dialo približne 10 sekúnd pred zvukom a na čo pes reagoval.",
       "Z dostupného zvuku a obrazu nie je potvrdený konkrétny podnet ani zámer.",
@@ -130,6 +135,7 @@ export function buildAutomaticReport(input: {
   });
   const soundEvents = events.map((event) => ({
     start: event.start, end: event.end, label: vocalNames[event.vocal],
+    faceMotion: mode === "video" ? faceMotionAtSound(frames, offset+event.start, offset+event.end) : null,
     phases: mode === "video" ? [
       intervalSummary(frames, Math.max(offset, offset + event.start - 10), offset + event.start),
       intervalSummary(frames, offset + event.start, offset + event.end),

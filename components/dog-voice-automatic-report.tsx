@@ -1,6 +1,7 @@
 "use client";
 import { useMemo } from "react";
 import { facialSignals, facialSignalSources } from "@/lib/dog-voice-detail";
+import { faceMotionEvidence } from "@/lib/dog-voice-face-motion";
 import { buildAutomaticReport } from "@/lib/dog-voice-automatic";
 import type { BodyFrame } from "@/lib/dog-voice-body-client";
 import { timeLabel, type VocalEvent } from "@/lib/dog-voice-lab";
@@ -98,6 +99,10 @@ export function AutomaticDogReport({ mode, frames, events, offset, duration, aud
               <li>Pred zvukom: {e.phases[0]}</li>
               <li>Počas zvuku: {e.phases[1]}</li>
               <li>Po zvuku: {e.phases[2]}</li>
+              <li>{faceMotionEvidence(e.faceMotion)}</li>
+              {e.faceMotion?.tracks.filter(t=>t.interval).map(t=>
+                <li key={t.id}>Stopa {t.id}: zmena kontúry v intervale {Math.max(0,t.interval![0]-offset).toFixed(2)}–{Math.max(0,t.interval![1]-offset).toFixed(2)} s (vzorkované snímky).</li>
+              )}
             </ul>}
           </div>) : <p>V analyzovanej stope sa nepotvrdil psí zvuk.</p>)
           : <p>Zvuk nebol dostupný na vyhodnotenie.</p>}

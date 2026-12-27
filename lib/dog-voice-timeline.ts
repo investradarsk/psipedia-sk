@@ -1,3 +1,4 @@
+import { facialMuzzleRegion } from "./dog-voice-face-motion.ts";
 import {
   classifyBarkSequence,
   HARSH_ROUGHNESS,
@@ -48,6 +49,9 @@ export function alignMuzzle(frame: VideoFrame, sample?: BodyFrame): VideoFrame {
     motion: null,
     automaticRegion: false,
   };
+  const detail = sample?.dogs.length === 1 && sample.dogs[0].face;
+  const contour = detail ? facialMuzzleRegion(detail) : null;
+  if (contour) return { ...base, automaticRegion: true, muzzle: contour };
   const head = sample && face(sample);
   if (!head) return base;
   const { nose, eye, box } = head;
