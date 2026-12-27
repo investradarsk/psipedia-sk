@@ -224,6 +224,10 @@
       "coverage": "needs-preview"
     },
     {
+      "path": "components/dog-communication-review.tsx",
+      "coverage": "page-composite"
+    },
+    {
       "path": "components/dog-health-calendar-page.tsx",
       "coverage": "page-composite"
     },

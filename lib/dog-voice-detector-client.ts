@@ -1,7 +1,25 @@
 import type { Box } from "./dog-voice-lab";
 
 export type CanineDetection = { box: Box; score: number };
-export const sceneClasses = ["person", "horse", "cat", "sheep", "cow", "bird", "bicycle", "car", "motorcycle", "truck", "bus"] as const;
+export const sceneClasses = [
+  "person",
+  "horse",
+  "cat",
+  "sheep",
+  "cow",
+  "bird",
+  "bicycle",
+  "car",
+  "motorcycle",
+  "truck",
+  "bus",
+  "sports ball",
+  "frisbee",
+  "bowl",
+  "bench",
+  "chair",
+  "backpack",
+] as const;
 export type SceneClass = (typeof sceneClasses)[number] | "large-animal";
 export type SceneObject = { kind: SceneClass; box: Box; score: number };
 type Media = HTMLVideoElement | HTMLImageElement | HTMLCanvasElement;
@@ -118,7 +136,11 @@ async function createCocoDetector(): Promise<CanineDetector> {
       } catch {
         // TFJS invalidates a pending asynchronous backend when it is removed.
         // A late WASM completion must not replace the CPU backend.
-        try { tf.removeBackend("wasm"); } catch { /* not registered */ }
+        try {
+          tf.removeBackend("wasm");
+        } catch {
+          /* not registered */
+        }
         await import("@tensorflow/tfjs-backend-cpu");
         if (!(await tf.setBackend("cpu"))) throw new Error("CPU backend unavailable");
       }
@@ -130,10 +152,14 @@ async function createCocoDetector(): Promise<CanineDetector> {
   }
   await backendReady;
   const { load } = await import("@tensorflow-models/coco-ssd");
-  const model = await withDogRuntimeDeadline(load({
-    base: "lite_mobilenet_v2",
-    modelUrl: ROOT + "/coco-ssd/model.json",
-  }), 40000, (late) => late.dispose());
+  const model = await withDogRuntimeDeadline(
+    load({
+      base: "lite_mobilenet_v2",
+      modelUrl: ROOT + "/coco-ssd/model.json",
+    }),
+    40000,
+    (late) => late.dispose(),
+  );
   const canvas = document.createElement("canvas");
   const ctx = canvas.getContext("2d", { willReadFrequently: true });
   if (!ctx) {
@@ -154,11 +180,16 @@ async function createCocoDetector(): Promise<CanineDetector> {
       const detections = await model.detect(canvas, 20, 0.3);
       // The unfiltered model also classifies nearby people/animals.
       lastScene = detections.flatMap((d) => {
-        const weakLivestock = ["horse", "cow", "sheep"].includes(d.class) && d.score >= 0.40 && d.score < 0.55;
-        if (!weakLivestock && (d.score < 0.55 || !sceneClasses.includes(d.class as (typeof sceneClasses)[number]))) return [];
+        const weakLivestock =
+          ["horse", "cow", "sheep"].includes(d.class) && d.score >= 0.4 && d.score < 0.55;
+        if (
+          !weakLivestock &&
+          (d.score < 0.55 || !sceneClasses.includes(d.class as (typeof sceneClasses)[number]))
+        )
+          return [];
         const box = normalizedBox(...d.bbox, canvas.width, canvas.height);
         // Similar partial silhouettes cannot establish a definite species.
-        const kind: SceneClass = weakLivestock ? "large-animal" : d.class as SceneClass;
+        const kind: SceneClass = weakLivestock ? "large-animal" : (d.class as SceneClass);
         return box ? [{ kind, box, score: d.score }] : [];
       });
       return detections

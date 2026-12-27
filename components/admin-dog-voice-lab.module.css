@@ -761,3 +761,18 @@
   margin-top: 4px;
   color: #c2f4d8;
 }
+.playback {
+  flex-wrap: wrap;
+}
+.playback select {
+  border: 1px solid #63917b;
+  background: #123d2e;
+  border-radius: 8px;
+  color: white;
+  font: inherit;
+  padding: 8px 4px;
+  max-width: 100%;
+}
+.playback input {
+  flex: 1 1 74px;
+}

@@ -1,9 +1,19 @@
+import { alignMuzzle } from "./dog-voice-timeline";
+import { changedScene, patchDifference, trackDogs } from "./dog-communication-motion";
+import { EXTENDED_CLIP_SECONDS } from "./dog-voice-lab";
 import { seekVideo } from "./dog-voice-analysis-client";
 import type { Box } from "./dog-voice-lab";
 import { createCanineDetector, type SceneObject } from "./dog-voice-detector-client";
 import { createAnatomyAnalyzer, type Anatomy } from "./dog-voice-anatomy-client";
-export type BodyDetection = { box: Box; score: number; anatomy?: Anatomy };
-export type BodyFrame = { at: number; dogs: BodyDetection[]; scene?: SceneObject[] | null };
+export type BodyDetection = { box: Box; trackId?: number; score: number; anatomy?: Anatomy };
+export type BodyFrame = {
+  at: number;
+  cut?: boolean;
+  noseDelta?: number | null;
+  deltaStart?: number;
+  dogs: BodyDetection[];
+  scene?: SceneObject[] | null;
+};
 export async function inspectBodyMedia(
   media: HTMLImageElement | HTMLVideoElement,
   signal: AbortSignal,
@@ -19,11 +29,23 @@ export async function inspectBodyMedia(
   let anatomyFailed = false;
   try {
     const isVideo = media instanceof HTMLVideoElement;
-    const duration = isVideo ? Math.min(media.duration - offset, 30, maxDuration) : 0;
+    const duration = isVideo
+      ? Math.min(media.duration - offset, EXTENDED_CLIP_SECONDS, maxDuration)
+      : 0;
     const width = isVideo ? media.videoWidth : media.naturalWidth;
     const height = isVideo ? media.videoHeight : media.naturalHeight;
     if (!width || !height || !Number.isFinite(duration))
       throw new Error("Záznam sa nepodarilo načítať.");
+    const thumbnail = document.createElement("canvas");
+    thumbnail.width = 32;
+    thumbnail.height = 18;
+    const context = thumbnail.getContext("2d", { willReadFrequently: true });
+    let prior: Uint8ClampedArray | undefined;
+    let previousPatch: Uint8ClampedArray | undefined;
+    const patch = document.createElement("canvas");
+    patch.width = 24;
+    patch.height = 16;
+    const pixelsNearNose = patch.getContext("2d", { willReadFrequently: true });
     const count = isVideo ? Math.max(1, Math.ceil(duration * 2)) : 1;
     const times = Array.from({ length: count }, (_, i) => i / 2);
     // Keep the regular samples and add a bounded number at short calls between them.
@@ -56,10 +78,45 @@ export async function inspectBodyMedia(
             /* do not fabricate anatomy when inference fails */
           }
         }
-      result.push({ at, dogs, scene });
+      let cut = false;
+      if (context && isVideo) {
+        context.drawImage(media, 0, 0, 32, 18);
+        const pixels = context.getImageData(0, 0, 32, 18).data;
+        cut = changedScene(prior, pixels);
+        prior = pixels;
+      }
+      const frame: BodyFrame = { at, dogs, scene, cut };
+      const roi = alignMuzzle({ at, dog: null, muzzle: null, motion: null }, frame).muzzle;
+      if (roi && isVideo && pixelsNearNose && roi.w * width >= 24 && roi.h * height >= 16) {
+        pixelsNearNose.drawImage(
+          media,
+          roi.x * width,
+          roi.y * height,
+          roi.w * width,
+          roi.h * height,
+          0,
+          0,
+          24,
+          16,
+        );
+        const current = pixelsNearNose.getImageData(0, 0, 24, 16).data;
+        if (previousPatch && !cut) {
+          frame.noseDelta = patchDifference(previousPatch, current);
+          frame.deltaStart = result.at(-1)?.at;
+        }
+        previousPatch = current;
+      } else previousPatch = undefined;
+      result.push(frame);
       progress(Math.round((100 * (i + 1)) / times.length));
     }
-    return result;
+    const tracked = trackDogs(result);
+    for (const [index, frame] of tracked.entries()) {
+      if (frame.dogs[0]?.trackId !== tracked[index - 1]?.dogs[0]?.trackId) {
+        delete frame.noseDelta;
+        delete frame.deltaStart;
+      }
+    }
+    return tracked;
   } finally {
     try {
       await anatomy?.close();

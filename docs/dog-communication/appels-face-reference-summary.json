@@ -1,0 +1,27 @@
+{
+  "source_doi": "10.17632/swk97wxzzg.5",
+  "license": "CC-BY-4.0",
+  "source_file_sha256": {
+    "landmark_data1.zip": "ea8ea508e24b520a9ed074b5c547c5a05856060efc3b3e252d7ad4dc7448f4ee",
+    "landmark_data2.zip": "1d73c757ec9ab1c4b9bdfd5e46a4e260acea8fbb193946e16b20d7298689ba18",
+    "Manually_coded_data.xlsx": "7f3bb9dbffdbdd36c9b8385bcb96a742a65d4dea0119cbc34aa5a505a0387dbe"
+  },
+  "sessions": 86,
+  "dogs": 43,
+  "frame_rows": 293273,
+  "distinct_source_frame_indices": 292163,
+  "repeated_frame_index_groups": 1102,
+  "frame_status": {
+    "missing": 182928,
+    "machine_46": 110118,
+    "machine_46_conf_ge_0_5": 43299,
+    "unsupported_shape": 227
+  },
+  "manual_session_rows": 72,
+  "manual_dogs": 36,
+  "manual_matched_sessions": 70,
+  "training_performed": false,
+  "coordinates": "model-generated observations; not manually verified point truth; repeated frame indices preserved, not treated as independent samples",
+  "manual_annotations": "session-level behavior aggregates; not individual frame labels",
+  "grouping": "participant ID, both fireworks and control together"
+}

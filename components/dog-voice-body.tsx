@@ -57,6 +57,7 @@ export function DogSkeleton({ frame }: { frame: BodyFrame }) {
 }
 
 export function DogVoiceBody({
+  photoUrl,
   sharedFile,
   sharedOffset = 0,
   sharedFrames,
@@ -68,6 +69,7 @@ export function DogVoiceBody({
   onSharedSignalsChange,
   sharedBreed = "",
 }: {
+  photoUrl?: string;
   sharedFile?: File | null;
   sharedOffset?: number;
   sharedFrames?: BodyFrame[];
@@ -83,7 +85,9 @@ export function DogVoiceBody({
   const video = useRef<HTMLVideoElement>(null);
   const abort = useRef<AbortController | null>(null);
   const url = useRef<string | null>(null);
-  const [media, setMedia] = useState<{ url: string; video: boolean } | null>(null);
+  const [media, setMedia] = useState<{ url: string; video: boolean } | null>(
+    photoUrl ? { url: photoUrl, video: false } : null,
+  );
   const [localFrames, setFrames] = useState<BodyFrame[]>([]);
   const [at, setAt] = useState(0);
   const [duration, setDuration] = useState(0);
@@ -101,8 +105,8 @@ export function DogVoiceBody({
   const isShared = Boolean(sharedFile);
   const frames = isShared && sharedFrames ? sharedFrames : localFrames;
   const done = isShared ? sharedReady : localDone;
-  const breed = isShared ? sharedBreed : breedDraft;
-  const context = isShared ? sharedContext : (contextDraft ?? "");
+  const breed = isShared || photoUrl ? sharedBreed : breedDraft;
+  const context = isShared || photoUrl ? sharedContext : (contextDraft ?? "");
   useEffect(
     () => () => {
       abort.current?.abort();
@@ -118,7 +122,7 @@ export function DogVoiceBody({
       : undefined;
   const interpretation = interpretBody(signals, breed);
   const contextKey =
-    isShared && contextDraft === null ? sharedContextKey : contextFromNote(context);
+    (isShared || photoUrl) && contextDraft === null ? sharedContextKey : contextFromNote(context);
   const scene = summarizeBodyScene(frames, contextKey);
   const surroundings = summarizeSurroundings(
     frames,
@@ -128,6 +132,7 @@ export function DogVoiceBody({
   const contextComplete = contextKey !== "unknown" && context.trim().length >= 12;
   useEffect(() => {
     const singleDog =
+      new Set(frames.flatMap((f) => f.dogs.map((d) => d.trackId))).size === 1 &&
       frames.some((frame) => frame.dogs.length === 1) &&
       frames.every((frame) => frame.dogs.length <= 1);
     onSharedSignalsChange?.(isShared && sharedReady && singleDog ? (signalsByDog[1] ?? []) : []);
@@ -189,7 +194,7 @@ export function DogVoiceBody({
           konkrétnom zvuku.
         </p>
       )}
-      {!isShared && (
+      {!isShared && !photoUrl && (
         <label className={styles.upload}>
           Vyberte fotografiu alebo video
           <input
@@ -299,7 +304,23 @@ export function DogVoiceBody({
           </div>
           {ready && (
             <button className={styles.primary} onClick={run} disabled={busy}>
-              {busy ? `Analýza obrazu · ${progress} %` : "Analyzovať reč tela"}
+              {busy
+                ? `Analýza obrazu · ${progress} %`
+                : photoUrl
+                  ? "Spustiť analýzu"
+                  : "Analyzovať reč tela"}
+            </button>
+          )}
+          {busy && (
+            <button
+              type="button"
+              onClick={() => {
+                abort.current?.abort();
+                setBusy(false);
+                setDone(false);
+              }}
+            >
+              Zrušiť
             </button>
           )}
           {!contextComplete && (
@@ -355,7 +376,7 @@ export function DogVoiceBody({
           {frame?.dogs.map((dog, i) => (
             <div className={styles.anatomyCard} key={i}>
               <strong>
-                Pes {i + 1} ·{" "}
+                Stopa {dog.trackId ?? i + 1} ·{" "}
                 {dog.anatomy?.posture
                   ? `Odhad postoja: ${postureLabels[dog.anatomy.posture]}`
                   : "Postoj zatiaľ neurčený"}
@@ -382,8 +403,8 @@ export function DogVoiceBody({
                 </small>
               )}
               <small>
-                Skóre detekcie psa {Math.round(dog.score * 100)} %; nejde o istotu postoja alebo
-                emócie.
+                Skóre detektora psa {dog.score.toFixed(2)} z 1. Hodnota nevyjadruje istotu postoja
+                ani emócie.
               </small>
             </div>
           ))}
@@ -416,7 +437,7 @@ export function DogVoiceBody({
           </small>
         </div>
       )}
-      {!isShared && (
+      {!isShared && !photoUrl && (
         <label className={styles.context}>
           Čo sa dialo približne 10 sekúnd pred záznamom? (nepovinné)
           <textarea
@@ -432,7 +453,7 @@ export function DogVoiceBody({
           </small>
         </label>
       )}
-      {!isShared && (
+      {!isShared && !photoUrl && (
         <label className={styles.context}>
           Plemeno alebo typ psa (na správne čítanie uší, chvosta a hlasu)
           <input

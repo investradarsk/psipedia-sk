@@ -1,0 +1,259 @@
+{
+  "action_cells": 15268,
+  "action_code_count": 42,
+  "action_coverage": {
+    "AD101": {
+      "explicit_numeric_cells": 70,
+      "recorded_count_sum": 125,
+      "sheets": 103
+    },
+    "AD102": {
+      "explicit_numeric_cells": 137,
+      "recorded_count_sum": 263,
+      "sheets": 103
+    },
+    "AD103": {
+      "explicit_numeric_cells": 96,
+      "recorded_count_sum": 191,
+      "sheets": 103
+    },
+    "AD104": {
+      "explicit_numeric_cells": 82,
+      "recorded_count_sum": 196,
+      "sheets": 103
+    },
+    "AD105": {
+      "explicit_numeric_cells": 80,
+      "recorded_count_sum": 127,
+      "sheets": 103
+    },
+    "AD119": {
+      "explicit_numeric_cells": 10,
+      "recorded_count_sum": 16,
+      "sheets": 103
+    },
+    "AD126": {
+      "explicit_numeric_cells": 23,
+      "recorded_count_sum": 23,
+      "sheets": 103
+    },
+    "AD137": {
+      "explicit_numeric_cells": 83,
+      "recorded_count_sum": 142,
+      "sheets": 103
+    },
+    "AD160": {
+      "explicit_numeric_cells": 12,
+      "recorded_count_sum": 12,
+      "sheets": 103
+    },
+    "AD19": {
+      "explicit_numeric_cells": 155,
+      "recorded_count_sum": 518,
+      "sheets": 103
+    },
+    "AD33": {
+      "explicit_numeric_cells": 11,
+      "recorded_count_sum": 14,
+      "sheets": 103
+    },
+    "AD35": {
+      "explicit_numeric_cells": 9,
+      "recorded_count_sum": 10,
+      "sheets": 103
+    },
+    "AD37": {
+      "explicit_numeric_cells": 63,
+      "recorded_count_sum": 112,
+      "sheets": 103
+    },
+    "AD40": {
+      "explicit_numeric_cells": 36,
+      "recorded_count_sum": 40,
+      "sheets": 103
+    },
+    "AD50": {
+      "explicit_numeric_cells": 21,
+      "recorded_count_sum": 22,
+      "sheets": 103
+    },
+    "AD51": {
+      "explicit_numeric_cells": 214,
+      "recorded_count_sum": 374,
+      "sheets": 103
+    },
+    "AD52": {
+      "explicit_numeric_cells": 207,
+      "recorded_count_sum": 358,
+      "sheets": 103
+    },
+    "AD53": {
+      "explicit_numeric_cells": 156,
+      "recorded_count_sum": 236,
+      "sheets": 103
+    },
+    "AD54": {
+      "explicit_numeric_cells": 217,
+      "recorded_count_sum": 328,
+      "sheets": 103
+    },
+    "AD55": {
+      "explicit_numeric_cells": 28,
+      "recorded_count_sum": 50,
+      "sheets": 103
+    },
+    "AD56": {
+      "explicit_numeric_cells": 33,
+      "recorded_count_sum": 83,
+      "sheets": 103
+    },
+    "AD61": {
+      "explicit_numeric_cells": 290,
+      "recorded_count_sum": 753,
+      "sheets": 103
+    },
+    "AD62": {
+      "explicit_numeric_cells": 304,
+      "recorded_count_sum": 803,
+      "sheets": 103
+    },
+    "AD63": {
+      "explicit_numeric_cells": 334,
+      "recorded_count_sum": 1061,
+      "sheets": 103
+    },
+    "AD64": {
+      "explicit_numeric_cells": 288,
+      "recorded_count_sum": 716,
+      "sheets": 103
+    },
+    "AD81": {
+      "explicit_numeric_cells": 9,
+      "recorded_count_sum": 9,
+      "sheets": 103
+    },
+    "AU101": {
+      "explicit_numeric_cells": 338,
+      "recorded_count_sum": 1545,
+      "sheets": 103
+    },
+    "AU109": {
+      "explicit_numeric_cells": 34,
+      "recorded_count_sum": 45,
+      "sheets": 103
+    },
+    "AU109+110": {
+      "explicit_numeric_cells": 0,
+      "recorded_count_sum": 0,
+      "sheets": 1
+    },
+    "AU110": {
+      "explicit_numeric_cells": 47,
+      "recorded_count_sum": 69,
+      "sheets": 103
+    },
+    "AU116": {
+      "explicit_numeric_cells": 12,
+      "recorded_count_sum": 13,
+      "sheets": 103
+    },
+    "AU118": {
+      "explicit_numeric_cells": 0,
+      "recorded_count_sum": 0,
+      "sheets": 103
+    },
+    "AU12": {
+      "explicit_numeric_cells": 65,
+      "recorded_count_sum": 86,
+      "sheets": 103
+    },
+    "AU143": {
+      "explicit_numeric_cells": 61,
+      "recorded_count_sum": 101,
+      "sheets": 103
+    },
+    "AU145": {
+      "explicit_numeric_cells": 376,
+      "recorded_count_sum": 1609,
+      "sheets": 103
+    },
+    "AU25": {
+      "explicit_numeric_cells": 160,
+      "recorded_count_sum": 605,
+      "sheets": 103
+    },
+    "AU25+26": {
+      "explicit_numeric_cells": 0,
+      "recorded_count_sum": 0,
+      "sheets": 1
+    },
+    "AU26": {
+      "explicit_numeric_cells": 172,
+      "recorded_count_sum": 585,
+      "sheets": 103
+    },
+    "AU26+27": {
+      "explicit_numeric_cells": 0,
+      "recorded_count_sum": 0,
+      "sheets": 1
+    },
+    "AU27": {
+      "explicit_numeric_cells": 68,
+      "recorded_count_sum": 95,
+      "sheets": 103
+    },
+    "AU70": {
+      "explicit_numeric_cells": 0,
+      "recorded_count_sum": 0,
+      "sheets": 2
+    },
+    "AU72": {
+      "explicit_numeric_cells": 0,
+      "recorded_count_sum": 0,
+      "sheets": 1
+    }
+  },
+  "aggregate_dogs": 103,
+  "aggregate_numeric_rows": 3193,
+  "aggregate_only_ids": [
+    107
+  ],
+  "cells_by_type": {
+    "blank": 10966,
+    "numeric": 4301,
+    "qualitative": 1
+  },
+  "dogs": 103,
+  "doi": "10.17632/br92x9768y.2",
+  "file_only_ids": [
+    74
+  ],
+  "identity_conflicts": [
+    {
+      "declared_subject": 32,
+      "file_subject": 31
+    },
+    {
+      "declared_subject": 31,
+      "file_subject": 32
+    }
+  ],
+  "identity_status_counts": {
+    "conflict-do-not-join": 2,
+    "matched": 98,
+    "missing-sheet-id": 3
+  },
+  "inner_sha256": "41159127681d02cd5fa55fe712b1959a84ccab5b9e5c140f39a524e830984323",
+  "license": "CC-BY-4.0",
+  "matched_file_subject_ids": 102,
+  "paper_doi": "10.3390/ani13142385",
+  "safe_joined_dog_ids": 97,
+  "scope": "Trial-level human-coded action frequencies, not frame-level positions or individual emotion ground truth. Blank cells preserved as NULL, persistent kept qualitative. One released coding sheet per file subject; independent coder data not doubled. Conflicting or missing behavioral sheet IDs must be excluded from joined analysis until reconciled; one unmatched subject in each source is retained separately. Excluded owner survey and free-text notes.",
+  "trial_context": {
+    "1": "rest-no-human-eye-contact",
+    "2": "silent-human-eye-contact",
+    "3": "eye-contact-unfamiliar-words",
+    "4": "eye-contact-familiar-words"
+  },
+  "trials": 412
+}

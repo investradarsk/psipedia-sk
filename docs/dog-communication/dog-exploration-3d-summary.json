@@ -1,0 +1,41 @@
+{
+  "condition_counts": {
+    "bp": 37,
+    "np": 37,
+    "op": 37,
+    "sp": 37
+  },
+  "coordinate_status": {
+    "coordinate_and_error_present": 3059813
+  },
+  "distinct_session_frames": 432861,
+  "dogs": 37,
+  "license_label": "Other (Open); scope not confirmed",
+  "machine_aggregate_rows": 1184,
+  "manual_category_counts": {
+    "interest_area/caregiver": 321,
+    "interest_area/door_left": 229,
+    "interest_area/door_right": 144,
+    "interest_area/objects": 254,
+    "interest_area/stranger": 235,
+    "trial/trial": 148
+  },
+  "manual_intervals": 1331,
+  "manual_subject_alias_conflict_rows_joined_by_exact_recording_key": 49,
+  "point_counts": {
+    "atlas": 402048,
+    "head_centre": 359972,
+    "hips": 409707,
+    "left_ear": 382043,
+    "right_ear": 394238,
+    "snout": 321781,
+    "tail_base": 392722,
+    "tail_tip": 397302
+  },
+  "scope": "Offline quarantine only. Loopy multi-camera triangulated predictions, not hand-verified joints. Eight keypoints including both ears and tail tip; these are not whole-body poses. Independent manual duration/area annotations are not emotion labels. No raw media, original dog names, survey, dates, source coordinates or model weights committed. No implied commercial permission.",
+  "sessions": 148,
+  "source_3d_keypoint_rows": 3059813,
+  "source_doi": "10.5281/zenodo.7229918",
+  "source_md5": "491b69ada99a502c4a980e3b3ad88fe8",
+  "source_sha256": "8a20c90386cfd23ff397a0e3a13af029aceba8e92b463d516799cb454690d87c"
+}

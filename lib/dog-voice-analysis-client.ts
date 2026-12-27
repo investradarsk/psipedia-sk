@@ -1,3 +1,4 @@
+import { audioTrace, competingSounds, type AudioTrace } from "./dog-communication-sound";
 import { createCanineDetector, type CanineDetector } from "./dog-voice-detector-client";
 import {
   acousticFeatures,
@@ -24,6 +25,7 @@ export type VideoFrame = {
 };
 export type SoundAnalysis = {
   windows: SoundWindow[];
+  trace: AudioTrace;
   wave: number[];
   capture: "buffer" | "playback";
 };
@@ -132,7 +134,7 @@ async function capturePlaybackAudio(
           finish(
             new Error("Zvuk sa počas prehrávania nepodarilo zachytiť. Skúste analýzu zvuku znova."),
           ),
-        Math.min(60_000, Math.ceil(duration * 1000) + 15_000),
+        Math.min(90_000, Math.ceil(duration * 1000) + 15_000),
       );
       function cleanup() {
         window.clearTimeout(timer);
@@ -290,6 +292,7 @@ export async function analyzeAudio(
         start: offset / 16000,
         end: Math.min(duration, (offset + hop) / 16000),
         energy,
+        background: competingSounds(original),
         acoustic:
           detected.vocal && energy >= MIN_DOG_AUDIO_RMS
             ? acousticFeatures(clean, 16000)
@@ -301,7 +304,7 @@ export async function analyzeAudio(
   } finally {
     classifier.close();
   }
-  return { windows, wave: waveform(audio), capture };
+  return { windows, wave: waveform(audio), trace: audioTrace(audio), capture };
 }
 
 export function seekVideo(video: HTMLVideoElement, at: number, signal: AbortSignal) {

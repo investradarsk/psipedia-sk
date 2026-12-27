@@ -166,11 +166,19 @@ export function FeedbackPanel({
   profile,
   change,
   record,
+  observation,
+  extended,
+  count,
+  onCount,
   disabled,
 }: {
   profile: FeedbackProfile;
   change: Change;
   record: ReturnType<typeof buildFeedbackRecord>;
+  observation?: () => object;
+  extended?: boolean;
+  count?: string;
+  onCount?: (value: string) => void;
   disabled: boolean;
 }) {
   const [consent, setConsent] = useState(false);
@@ -179,7 +187,9 @@ export function FeedbackPanel({
   const [message, setMessage] = useState("");
   function download() {
     const link = URL.createObjectURL(
-      new Blob([JSON.stringify(record, null, 2)], { type: "application/json" }),
+      new Blob([JSON.stringify({ ...record, observation: observation?.() }, null, 2)], {
+        type: "application/json",
+      }),
     );
     const anchor = document.createElement("a");
     anchor.href = link;
@@ -188,7 +198,7 @@ export function FeedbackPanel({
     setTimeout(() => URL.revokeObjectURL(link), 1000);
   }
   async function send() {
-    if (!consent || busy || code) return;
+    if (extended || !consent || busy || code) return;
     setBusy(true);
     setMessage("");
     try {
@@ -256,7 +266,28 @@ export function FeedbackPanel({
         >
           Stiahnuť vlastný záznam JSON
         </button>
-        {!code && (
+        {onCount && (
+          <label>
+            Počet psov podľa vás (len lokálne)
+            <input
+              type="number"
+              min="0"
+              max="99"
+              step="1"
+              value={count}
+              onChange={(e) => {
+                if (/^([0-9]{0,2})$/.test(e.target.value)) onCount(e.target.value);
+              }}
+            />
+          </label>
+        )}
+        {extended && (
+          <p>
+            Pri dlhších alebo veľmi členitých záznamoch je dostupný iba lokálny export. Pre
+            dobrovoľný príspevok vyberte úsek do 30 s s najviac 64 zvukmi.
+          </p>
+        )}
+        {!extended && !code && (
           <>
             <label className={styles.consent}>
               <input

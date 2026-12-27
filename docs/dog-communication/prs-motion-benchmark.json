@@ -1,0 +1,179 @@
+{
+  "scope": "Offline, student-manual stable clip labels, machine-generated points. Not an emotion or translation model, not a continuous detector; excludes ambiguous playing_alone, APT and evaluation frames. No deployed weights.",
+  "clips": 163,
+  "groups": 59,
+  "classes": [
+    "eating_drinking",
+    "lying_sleeping",
+    "sitting",
+    "standing",
+    "walking_run"
+  ],
+  "class_counts": {
+    "walking_run": 28,
+    "eating_drinking": 22,
+    "lying_sleeping": 44,
+    "sitting": 34,
+    "standing": 35
+  },
+  "excluded_insufficient_visible_body_axis": {
+    "sitting": 2,
+    "standing": 1,
+    "lying_sleeping": 3,
+    "eating_drinking": 1
+  },
+  "features": 306,
+  "folds": [
+    {
+      "fold": 0,
+      "train_clips": 129,
+      "test_clips": 34,
+      "test_groups": 9,
+      "test_classes": {
+        "standing": 7,
+        "walking_run": 5,
+        "eating_drinking": 4,
+        "lying_sleeping": 8,
+        "sitting": 10
+      }
+    },
+    {
+      "fold": 1,
+      "train_clips": 131,
+      "test_clips": 32,
+      "test_groups": 15,
+      "test_classes": {
+        "standing": 7,
+        "walking_run": 6,
+        "eating_drinking": 5,
+        "sitting": 6,
+        "lying_sleeping": 8
+      }
+    },
+    {
+      "fold": 2,
+      "train_clips": 127,
+      "test_clips": 36,
+      "test_groups": 10,
+      "test_classes": {
+        "walking_run": 6,
+        "lying_sleeping": 12,
+        "sitting": 6,
+        "eating_drinking": 5,
+        "standing": 7
+      }
+    },
+    {
+      "fold": 3,
+      "train_clips": 132,
+      "test_clips": 31,
+      "test_groups": 13,
+      "test_classes": {
+        "walking_run": 6,
+        "eating_drinking": 4,
+        "lying_sleeping": 8,
+        "sitting": 6,
+        "standing": 7
+      }
+    },
+    {
+      "fold": 4,
+      "train_clips": 133,
+      "test_clips": 30,
+      "test_groups": 12,
+      "test_classes": {
+        "lying_sleeping": 8,
+        "walking_run": 5,
+        "sitting": 6,
+        "standing": 7,
+        "eating_drinking": 4
+      }
+    }
+  ],
+  "results": {
+    "majority": {
+      "accuracy": 0.26993865030674846,
+      "balanced_accuracy": 0.2,
+      "macro_f1": 0.08502415458937199,
+      "confusion_matrix": [
+        [
+          0,
+          22,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          44,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          34,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          35,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          28,
+          0,
+          0,
+          0
+        ]
+      ]
+    },
+    "balanced_logistic": {
+      "accuracy": 0.6748466257668712,
+      "balanced_accuracy": 0.6812528647822764,
+      "macro_f1": 0.6761934812239072,
+      "confusion_matrix": [
+        [
+          14,
+          5,
+          0,
+          2,
+          1
+        ],
+        [
+          11,
+          26,
+          1,
+          4,
+          2
+        ],
+        [
+          2,
+          5,
+          26,
+          0,
+          1
+        ],
+        [
+          4,
+          3,
+          2,
+          22,
+          4
+        ],
+        [
+          1,
+          2,
+          0,
+          3,
+          22
+        ]
+      ]
+    }
+  }
+}
