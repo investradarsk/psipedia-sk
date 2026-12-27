@@ -12,6 +12,7 @@ import {
 } from "@/lib/dog-voice-body";
 import { inspectBodyMedia, type BodyFrame } from "@/lib/dog-voice-body-client";
 import { landmarkNames, postureLabels, skeleton } from "@/lib/dog-voice-anatomy-client";
+import { faceContours, faceRegion } from "@/lib/dog-voice-face-client";
 import styles from "./dog-voice-body.module.css";
 
 export function DogSkeleton({ frame }: { frame: BodyFrame }) {
@@ -24,9 +25,12 @@ export function DogSkeleton({ frame }: { frame: BodyFrame }) {
     >
       {frame.dogs.map((dog, i) => {
         const pts = new Map(dog.anatomy?.points.map((p) => [p.id, p]));
+        const facial = new Map(dog.face?.points.map(p => [p.id,p]));
+        const colors = { ears: "#60a5fa", eyes: "#4ade80", nose: "#fb923c", mouth: "#f472b6" };
         return (
           <g key={i}>
             {skeleton.map(([a, b]) => {
+              if (dog.face && a <= 2 && b <= 2) return null;
               const p = pts.get(a),
                 q = pts.get(b);
               return p && q ? (
@@ -40,7 +44,12 @@ export function DogSkeleton({ frame }: { frame: BodyFrame }) {
                 />
               ) : null;
             })}
-            {dog.anatomy?.points.map((p) => (
+            {faceContours.flatMap(contour => contour.slice(1).map((id,j) => {
+              const a=facial.get(contour[j]), b=facial.get(id);
+              return a && b ? <line key={`face-${a.id}-${b.id}`} x1={a.x*1000} y1={a.y*1000} x2={b.x*1000} y2={b.y*1000} style={{stroke:colors[faceRegion(id)],strokeWidth:1.3}} vectorEffect="non-scaling-stroke" /> : null;
+            }))}
+            {dog.face?.points.map(p => <circle key={`face-${p.id}`} cx={p.x*1000} cy={p.y*1000} r="5" style={{fill:colors[faceRegion(p.id)],strokeWidth:0.8}} vectorEffect="non-scaling-stroke" data-face-point={p.id} />)}
+            {dog.anatomy?.points.filter(p => !dog.face || p.id > 2).map((p) => (
               <circle
                 key={p.id}
                 cx={p.x * 1000}
@@ -379,6 +388,7 @@ export function DogVoiceBody({
                   psa.
                 </small>
               )}
+              {dog.face ? <p><strong>Tvár: {dog.face.points.length} zo 46 kandidátnych bodov</strong><br />Modrá: uši · zelená: oči · oranžová: nos · ružová: papuľa a brada. Body prešli kontrolou zhodnosti pri zrkadlení; nejde o potvrdenú viditeľnosť ani istotu emócie.</p> : <small>Detailné body tváre: nedostatok spoľahlivého obrazového signálu alebo model nie je dostupný.</small>}
               <small>
                 Skóre detektora psa {dog.score.toFixed(2)} z 1. Hodnota nevyjadruje istotu postoja
                 ani emócie.

@@ -10,7 +10,7 @@ const source = resolve("tests/fixtures/dog-voice-lab/labrador.webm");
 const files = [
   ["dog.m4a", ["-vn", "-c:a", "aac"]],
   ["dog.mov", ["-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac"]],
-  ["dog.jpg", ["-frames:v", "1"]],
+  ["dog.jpg", ["-ss", "1", "-frames:v", "1"]],
 ];
 for (const [file, args] of files) {
   const conversion = spawnSync(
@@ -119,6 +119,7 @@ try {
     .first()
     .waitFor();
   assert.ok((await page.locator("svg circle").count()) > 0, "real anatomical overlay on WebKit");
+  assert.ok((await page.locator("[data-face-point]").count()) >= 24, "actual face model on WebKit iPhone profile");
   await page.getByRole("region", { name: "Podrobný automatický rozbor" }).waitFor();
   await page.screenshot({ path: out + "/photo.png", fullPage: true });
   await page.close();

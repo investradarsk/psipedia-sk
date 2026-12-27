@@ -50,6 +50,15 @@ export function AutomaticDogReport({ mode, frames, events, offset, duration, aud
               </dl> : <p>Na výpočet geometrie chýbajú potrebné body v jednej snímke.</p>}
               <small>Ide o projekciu v obraze, nie o skutočné 3D uhly, napätie či zaťaženie. Zmena kamery môže meniť hodnoty.</small>
             </details>
+            <details open={track.face.samples > 0}>
+              <summary>Detail tváre: {track.face.maxPoints}/46 kandidátnych bodov</summary>
+              <p>Kontúry dostupné v {track.face.samples}/{track.face.total} snímkach. Zobrazené body sú odhady overené zhodou pri zrkadlení, nie potvrdená viditeľnosť.</p>
+              <dl className={styles.signalSummary}>
+                {track.face.groups.map(g => <div key={g.label}><dt>{g.label}</dt><dd>{g.max}/{g.total} kandidátnych bodov</dd><small>{g.samples}/{track.face.total} snímok</small></div>)}
+              </dl>
+              {track.face.measures.length > 0 && <><h5>Geometria tváre v obraze</h5><dl className={styles.signalSummary}>{track.face.measures.map(m => <div key={m.label}><dt>{m.label}</dt><dd>{m.median} % {m.count > 1 ? `(rozsah ${m.min}–${m.max} %)` : ""}</dd><small>{m.count}/{track.face.total} snímok</small></div>)}</dl></>}
+              <small>Zmeny obrysov samy osebe nepotvrdzujú žmurknutie, otvorenie úst, jazyk ani konkrétnu emóciu. Model nemá kalibrovanú istotu každého bodu.</small>
+            </details>
             <p>{track.postures.length
               ? "Odhady postoja: " + track.postures.map((p) => p.posture + " (" + p.count + " snímok)").join(", ")
               : "Postoj sa nepodarilo potvrdiť."}</p>
@@ -57,7 +66,7 @@ export function AutomaticDogReport({ mode, frames, events, offset, duration, aud
         )) : <p>Na samostatné hodnotenie anatomických oblastí chýba sledovaná stopa.</p>}
         <details className={styles.moment}>
           <summary>Detailná mimika: referenčné signály ({facialSignals.length})</summary>
-          <p>Aktuálny model má 17 bodov tela. Oči a nos meriame ako body, ale viečka, ušnice, pysk, čeľusť a jazyk zatiaľ nevieme spoľahlivo lokalizovať. Nasledujúce signály sú odborný slovník, nie zistenia v tomto zázname.</p>
+          <p>Základný model má 17 bodov tela; detailný model navrhuje 46 bodov tváre. Kontúry zatiaľ nepotvrdzujú konkrétne mimické akcie, polohu jazyka ani emócie. Nasledujúce signály sú odborný slovník, nie zistenia v tomto zázname.</p>
           {[...new Set(facialSignals.map((signal) => signal.region))].map((region) =>
             <div key={region}>
               <h5>{region}</h5>

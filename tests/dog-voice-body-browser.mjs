@@ -94,6 +94,8 @@ try {
         .first()
         .waitFor();
       assert.ok((await page.locator("svg circle").count()) > 0, "real anatomical overlay");
+      assert.ok(await page.locator("[data-face-point]").count() >= 24, "actual face model overlay on known frontal Labrador");
+      await page.getByText(/Tvár: [2-4][0-9] zo 46 kandidátnych bodov/).first().waitFor();
       const report = page.getByRole("region", {name:"Podrobný automatický rozbor"});
       await report.getByText("Všetkých 17 anatomických bodov a merania", {exact:true}).first().click();
       await report.getByText("Merateľná geometria tela a hlavy", {exact:true}).first().waitFor();
