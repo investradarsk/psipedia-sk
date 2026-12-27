@@ -56,3 +56,12 @@ test("two disjoint tracks are measured independently but never promoted to speak
  assert.equal(result.tracks[1].observed,false);
  assert.match(faceMotionEvidence(result),/stopa 1.*nie je jednoznačné/);
 });
+test("caption includes concurrent contour observation only with unambiguous supported motion",async()=>{
+ const {automaticMoment,buildAutomaticSubtitleFile}=await import("../lib/dog-voice-automatic.ts");
+ const e={start:1,end:1.22,vocal:"bark",score:.8};
+ const fs=[frame(.85,make(.06)),frame(1,make(.09)),frame(1.125,make(.18)),frame(1.25,make(.08))];
+ const result=automaticMoment(e,{events:[e],frames:fs,offset:0});
+ assert.match(result.body,/Zmena obrysu papule pri zvuku/);
+ assert.match(buildAutomaticSubtitleFile([e],[result],fs,0,2),/Zmena obrysu papule pri zvuku/);
+ assert.doesNotMatch(automaticMoment(e,{events:[e],frames:fs,offset:0,interference:["ľudský hlas"]}).body,/Zmena obrysu papule pri zvuku/);
+});

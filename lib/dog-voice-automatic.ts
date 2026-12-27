@@ -34,8 +34,10 @@ export function automaticMoment(event: VocalEvent, options: {
     interference: options.interference,
   });
   const motion = options.frames.length ? faceMotionAtSound(options.frames, options.offset + event.start, options.offset + event.end) : null;
+  const concurrent = !options.interference?.length && motion && !motion.ambiguous && motion.tracks.length === 1 && motion.tracks[0].observed;
   return {
     ...result,
+    body: concurrent ? [result.body, "Zmena obrysu papule pri zvuku"].filter(Boolean).join(" · ") : result.body,
     evidence: options.frames.length ? [...result.evidence, faceMotionEvidence(motion, !!options.interference?.length)] : result.evidence,
     alternative: result.alternative.replace(
       "Doplňte, čo sa dialo približne 10 sekúnd pred zvukom a na čo pes reagoval.",
