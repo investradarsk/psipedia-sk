@@ -6,7 +6,8 @@ import type { Box } from "./dog-voice-lab";
 import { createCanineDetector, type SceneObject } from "./dog-voice-detector-client";
 import { reconcileCanineAnatomy } from "./dog-voice-detector";
 import { createAnatomyAnalyzer, type Anatomy } from "./dog-voice-anatomy-client";
-export type BodyDetection = { box: Box; trackId?: number; score: number; anatomy?: Anatomy };
+import { createFaceAnalyzer, type FaceEstimate } from "./dog-voice-face-client";
+export type BodyDetection = { box: Box; trackId?: number; score: number; anatomy?: Anatomy; face?: FaceEstimate };
 export type BodyFrame = {
   at: number;
   /** Original image width/height; required for projected anatomical angles. */
@@ -30,6 +31,8 @@ export async function inspectBodyMedia(
   const result: BodyFrame[] = [];
   let anatomy: Awaited<ReturnType<typeof createAnatomyAnalyzer>> | null = null;
   let anatomyFailed = false;
+  let facial: Awaited<ReturnType<typeof createFaceAnalyzer>> | null = null;
+  let facialFailed = false;
   try {
     const isVideo = media instanceof HTMLVideoElement;
     const duration = isVideo
@@ -91,7 +94,17 @@ export async function inspectBodyMedia(
       // Crop rescue may find the same dog's head and torso independently.
       // Reconcile only when the localized anatomy agrees, before counts,
       // muzzle selection, identity tracks or intent inference consume it.
-      const frame: BodyFrame = { at, imageAspect: width / height, dogs: reconcileCanineAnatomy(dogs, width / height), scene, cut };
+      const reconciled = reconcileCanineAnatomy(dogs, width / height);
+      const eligible = reconciled.filter(dog => dog.score >= 0.45 && dog.anatomy?.points.some(p => p.id <= 2));
+      if (eligible.length && !facial && !facialFailed) {
+        try { facial = await createFaceAnalyzer(); } catch { facialFailed = true; }
+      }
+      if (facial) for (const dog of eligible.slice(0, 3)) {
+        if (signal.aborted) throw new DOMException("Cancelled", "AbortError");
+        try { dog.face = await facial.analyze(media, dog.box, dog.score, dog.anatomy!.points) ?? undefined; }
+        catch { /* Preserve body and sound when face inference is unavailable. */ }
+      }
+      const frame: BodyFrame = { at, imageAspect: width / height, dogs: reconciled, scene, cut };
       const roi = alignMuzzle({ at, dog: null, muzzle: null, motion: null }, frame).muzzle;
       if (roi && isVideo && pixelsNearNose && roi.w * width >= 24 && roi.h * height >= 16) {
         pixelsNearNose.drawImage(
@@ -124,6 +137,7 @@ export async function inspectBodyMedia(
     }
     return tracked;
   } finally {
+    try { facial?.close(); } catch { /* released runtime */ }
     try {
       await anatomy?.close();
     } catch {

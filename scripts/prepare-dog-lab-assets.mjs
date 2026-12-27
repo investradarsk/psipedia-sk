@@ -118,3 +118,30 @@ for (const [file, hash] of Object.entries({
 }))
   if (digest(readFileSync(new URL(file, anatomyRoot))) !== hash)
     throw new Error("Dog anatomy head integrity check failed: " + file);
+
+// DogFLW 46-point face models for the partner beta, pinned to the exact evaluated revision.
+// Upstream weights are CC BY-NC 4.0; project owner confirmed permission for this beta.
+// Keep the attribution and do not infer permission for a later commercial release.
+const facialRoot = new URL("face/", base);
+mkdirSync(facialRoot, { recursive: true });
+const facialSource = "https://huggingface.co/hugocornellier/dog-face-landmarks/resolve/ffe69649279e0c226e7061f917550ca8608abbfe/";
+for (const [file, upstream, hash] of [
+  ["localizer.tflite", "dog_face_localizer.tflite", "bf13f179335cec6046f5f158e218d4f5ef577f04af2896dbe8afbddc1e814b9d"],
+  ["landmarks.tflite", "dog_face_landmarks_full.tflite", "4036cd3d332f75be99e267b414ab74e08d4c3a2d4e123d5df7db543b995dcaca"],
+]) {
+  const target = new URL(file, facialRoot);
+  if (existsSync(target) && digest(readFileSync(target)) === hash) continue;
+  const response = await fetch(facialSource + upstream, { signal: AbortSignal.timeout(120_000) });
+  if (!response.ok) throw new Error("Dog face model download failed: " + file);
+  const bytes = Buffer.from(await response.arrayBuffer());
+  if (bytes.length > 25 * 1024 * 1024 || digest(bytes) !== hash) throw new Error("Dog face model integrity check failed: " + file);
+  writeFileSync(target, bytes);
+}
+const facialRuntime = new URL("runtime/", facialRoot);
+mkdirSync(facialRuntime, { recursive: true });
+for (const variant of ["", "_compat"]) for (const ext of ["js", "wasm"]) {
+  const file = `litert_wasm${variant}_internal.${ext}`;
+  const source = new URL("../node_modules/@litertjs/core/wasm/" + file, import.meta.url);
+  if (statSync(source).size > 25 * 1024 * 1024) throw new Error("Dog face runtime exceeds asset limit");
+  copyFileSync(source, new URL(file, facialRuntime));
+}

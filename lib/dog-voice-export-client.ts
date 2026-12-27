@@ -1,3 +1,4 @@
+import { faceRegion } from "./dog-voice-face-client";
 import { skeleton } from "./dog-voice-anatomy-client";
 import { closestBodyFrame } from "./dog-voice-timeline";
 import { visualCaptionAt } from "./dog-voice-automatic";
@@ -153,6 +154,7 @@ export async function exportDogVideo(
         ctx.strokeStyle = "#ffdf72";
         ctx.fillStyle = "#ffdf72";
         for (const dog of sample.dogs) {
+          ctx.fillStyle = "#ffdf72";
           const points = new Map(dog.anatomy?.points.map((p) => [p.id, p]));
           for (const [i, j] of skeleton) {
             const a = points.get(i),
@@ -164,8 +166,16 @@ export async function exportDogVideo(
             ctx.stroke();
           }
           for (const p of points.values()) {
+            if (dog.face && p.id <= 2) continue;
             ctx.beginPath();
             ctx.arc(x + p.x * w, y + p.y * h, 3, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          const colors = { ears: "#60a5fa", eyes: "#4ade80", nose: "#fb923c", mouth: "#f472b6" };
+          for (const p of dog.face?.points ?? []) {
+            ctx.fillStyle = colors[faceRegion(p.id)];
+            ctx.beginPath();
+            ctx.arc(x+p.x*w,y+p.y*h,1.8,0,Math.PI*2);
             ctx.fill();
           }
         }

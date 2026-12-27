@@ -1,3 +1,4 @@
+import { summarizeFaces } from "./dog-voice-face-client.ts";
 import { detailedMeasurements } from "./dog-voice-detail.ts";
 import type { BodyFrame } from "./dog-voice-body-client";
 import { summarizeBodyScene, summarizeSurroundings, sceneNames } from "./dog-voice-body.ts";
@@ -8,8 +9,8 @@ import { interpretMoment, describeMoment } from "./dog-voice-timeline.ts";
 type Region = { label: string; alternatives: readonly (readonly number[])[]; limit: string };
 const regions: readonly Region[] = [
   { label: "Oči", alternatives: [[0], [1]], limit: "Smer pohľadu, žmurkanie ani očný kontakt nie sú potvrdené." },
-  { label: "Uši", alternatives: [], limit: "Aktuálny model nemeria polohu ušníc." },
-  { label: "Papuľa", alternatives: [[2]], limit: "Nos nie je meranie otvorenia čeľuste, pyskov ani jazyka." },
+  { label: "Uši", alternatives: [], limit: "Základná kostra nemeria ušnice; kandidátne kontúry sú v samostatnej analýze tváre." },
+  { label: "Papuľa", alternatives: [[2]], limit: "Základná kostra meria nos; detailné kontúry nie sú meraním otvorenia čeľuste ani jazyka." },
   { label: "Hlava a krk", alternatives: [[2, 3]], limit: "Orientácia v obraze nie je presný smer pohľadu." },
   { label: "Trup a chrbát", alternatives: [[3, 4], [5, 11], [8, 14]], limit: "Napätie svalov ani tvar chrbtice sa priamo nemerajú." },
   { label: "Ľavá predná labka", alternatives: [[5, 6, 7]], limit: "Poloha kĺbov nepreukazuje zaťaženie." },
@@ -76,7 +77,7 @@ export function buildAutomaticReport(input: {
     })).filter((p) => p.count > 0);
     return { id, samples: samples.length, anatomicalSamples: present.length,
       first: Math.max(0, samples[0].at - offset), last: Math.max(0, samples.at(-1)!.at - offset),
-      coverage, postures, detail: detailedMeasurements(samples) };
+      coverage, postures, detail: detailedMeasurements(samples), face: summarizeFaces(samples) };
   });
   const segments = mode === "video" && duration > 0 ? Array.from(
     {length: Math.min(20, Math.ceil(duration / 3))}, (_, i) => {

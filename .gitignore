@@ -68,3 +68,5 @@ next-env.d.ts
 /public/models/dog-lab/runtime/
 /public/models/dog-lab/coco-ssd/
 /public/models/dog-lab/anatomy/dinov2-small.onnx
+
+/public/models/dog-lab/face/

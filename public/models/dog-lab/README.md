@@ -10,3 +10,15 @@
 - DINOv2-S/14, Meta AI, Apache-2.0: https://github.com/facebookresearch/dinov2 and https://huggingface.co/facebook/dinov2-small. Quantized ONNX conversion by Xenova, immutable revision c2bb04a51fab207c420665f1946016107bffc701; SHA256 3afdc8bc63b50558d6e5770f5b799bb82455c2311183a2de43803f343a29d917. Downloaded and integrity-checked at build time.
 - New anatomy and posture heads trained in-house on dog annotations from AP-10K (Yu et al., NeurIPS 2021, https://github.com/AlexTheBad/AP-10K, CC BY 4.0); dog-only converted archive revision f0e6c82c249602b81f72cb95d0bfbe0c16fcd3b5. No user photographs or recordings in training. Source annotations, training code and evaluation are documented in scripts/dog-anatomy; no dataset photos are distributed. Derived heads are credited to the AP-10K authors and Psipedia and available under CC BY 4.0.
 - ONNX Runtime Web 1.23.2 (MIT) runs entirely on device. The backbone and trained heads estimate visible body geometry; neither predicts canine intent or a literal message.
+
+## Face landmarks (partner beta)
+Two-stage DogFLW localizer and 46-point landmark estimates by Hugo Cornellier,
+revision `ffe69649279e0c226e7061f917550ca8608abbfe`:
+https://huggingface.co/hugocornellier/dog-face-landmarks.
+Original paper: Martvel et al., *Dog facial landmarks detection and its applications for facial analysis* (2025), https://doi.org/10.1038/s41598-025-07040-3.
+Upstream weights: CC BY-NC 4.0, https://creativecommons.org/licenses/by-nc/4.0/.
+Project owner confirmed permission for use in the Psipedia partner beta; this is not a blanket commercial license or a claim of author endorsement. Do not extend beyond the confirmed scope without checking permission.
+Runtime: LiteRT.js 2.6.0 (Apache 2.0), https://github.com/google-ai-edge/LiteRT.
+No external inference: pinned downloads occur at build time only. Face points are
+uncalibrated coordinate estimates filtered by body detection and mirror consistency,
+not verified individual visibility or a literal interpretation of canine language.
