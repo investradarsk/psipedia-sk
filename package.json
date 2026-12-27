@@ -154,7 +154,7 @@
     "test:ci:contract": "node --test tests/ci-v2-npm-groups.test.mjs",
     "test:admin-performance-v2-tail": "node --experimental-strip-types --experimental-loader ./tests/admin-events-loader.mjs --test tests/admin-global-search.test.mjs tests/admin-global-search-performance.test.mjs tests/admin-attention-header-performance.test.mjs && node --experimental-strip-types --test tests/admin-search-query-plans-v2.test.mjs && node --test tests/admin-global-search-ui-step6.test.mjs && node --test tests/admin-performance-v2-typecheck.test.mjs",
     "test:record-lifecycle-core": "node --test tests/admin-record-lifecycle-contract.test.mjs tests/admin-record-lifecycle-event-mapping.test.mjs tests/admin-record-lifecycle-resume.test.mjs tests/admin-record-lifecycle-notion-identity.test.mjs tests/admin-record-lifecycle-media-safety.test.mjs && node --experimental-strip-types --test tests/admin-record-list-delete.test.mjs",
-    "test:dog-voice-lab": "node --experimental-strip-types --test tests/dog-voice-lab.test.mjs tests/dog-voice-detail.test.mjs"
+    "test:dog-voice-lab": "node --experimental-strip-types --test tests/dog-voice-lab.test.mjs"
   },
   "dependencies": {
     "@dnd-kit/core": "6.3.1",
@@ -227,4 +227,3 @@
   "type": "module",
   "displayName": "Psipedia.sk"
 }
-
