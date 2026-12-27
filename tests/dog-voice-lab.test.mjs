@@ -1511,3 +1511,20 @@ test("real crop-rescue regression: one dog with two overlapping head/body boxes"
   assert.deepEqual(reconcileCanineAnatomy([body,noOverlap],512/910),[body,noOverlap]);
   assert.deepEqual(reconcileCanineAnatomy([body,crop],0),[body,crop]);
 });
+
+import { mergeSceneCandidates, projectSceneCandidate } from "../lib/dog-voice-detector.ts";
+test("scene rescue maps cropped actors, requires corroboration, and preserves full-frame actors", () => {
+  const horse = {kind:"horse",box:{x:.2,y:.2,w:.4,h:.4},score:.8};
+  const crop = projectSceneCandidate(horse,[.25,0,.5,1],1);
+  assert.ok(Math.abs(crop.box.x - .35) < 1e-8);
+  assert.equal(crop.box.w,.2);
+  assert.deepEqual(mergeSceneCandidates([crop]),[]);
+  const second = {...crop,view:2,score:.7};
+  assert.deepEqual(mergeSceneCandidates([crop,second]),[{kind:"horse",box:crop.box,score:.8}]);
+  assert.deepEqual(mergeSceneCandidates([crop,{...second,view:1}]),[]);
+  assert.deepEqual(mergeSceneCandidates([crop,{...second,box:{x:.8,y:.8,w:.1,h:.1}}]),[]);
+  assert.equal(mergeSceneCandidates([{...crop,view:0}]).length,1);
+  assert.equal(mergeSceneCandidates([crop,{...second,kind:"cow"}])[0].kind,"large-animal");
+  assert.equal(mergeSceneCandidates([crop,{...second,kind:"large-animal",score:.45}])[0].kind,"large-animal");
+  assert.deepEqual(mergeSceneCandidates([{...crop,kind:"horse",score:.4,view:0}]),[]);
+});

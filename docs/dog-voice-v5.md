@@ -135,3 +135,16 @@ rozhodovaciu kostru, nie natrénovanú inteligenciu.
 ## Regression: duplicate crop detections (27. 12. 2026)
 
 A six-second portrait test with one partially visible dog and a larger animal produced two dog boxes at two sampled times: one box around the body and one around the head. At 2.45 s the detector scores were 0.88 and 0.48; both anatomy estimates independently localized the same right eye and nose. This incorrectly triggered the multiple-dogs interpretation. The fix reconciles overlapping detections before tracking when the nose and another head landmark coincide in image coordinates, scaled by the smaller box and aspect ratio. Distinct noses, missing landmarks, and non-overlapping detections remain separate. The regression fixture contains rounded geometry only; no source media or identifying details are committed. This verifies duplicate reconciliation for the recorded example, not general model accuracy or an improvement to other-animal recognition.
+
+## Scene evidence rescue
+
+The prior detailed detector discarded all scene classes from the MediaPipe engine
+and from every tiled inference, even when cropped views revealed a partially
+visible near-camera actor. Both existing engines now expose scene observations.
+Candidate crop boxes are projected into original-frame coordinates; a crop-only
+actor needs independent overlapping-view corroboration. Conflicting livestock
+labels are reported only as a possible larger animal. Existing video-level
+temporal corroboration remains in place. No new weights or external service.
+The regression test covers coordinate mapping, absent corroboration, duplicate
+views, distinct locations and conflicting species. This is a pipeline fix,
+not a measured improvement in live animal recognition or intent accuracy.
