@@ -1581,3 +1581,93 @@ test("silent visual captions require stable observations and never overlap sound
   const output=buildAutomaticSubtitleFile([event],[moment],frames,0,2);
   assert.match(output,/Interpretácia Psipedia/);
 });
+
+
+
+import { measureDetailedAcoustics } from "../lib/dog-voice-acoustics.ts";
+
+const acousticFixture = (duration, calls, scale = .4, background = 0) =>
+  Float32Array.from({length:Math.round(16000*duration)}, (_,i)=>{
+    const at=i/16000;
+    let x=background*Math.sin(2*Math.PI*73*at);
+    for(const [start,end,from,to] of calls)if(at>=start&&at<end){
+      const t=at-start, span=end-start;
+      // Linear chirp with short fades to approximate an amplitude attack/release.
+      const envelope=Math.min(1,t/.005,(end-at)/.005);
+      x+=scale*envelope*Math.sin(2*Math.PI*(from*t+(to-from)*t*t/(2*span)));
+    }
+    return x;
+  });
+const acousticEvent = (start,end,score=.9,vocal="bark")=>({start,end,vocal,score});
+const runDetailed = (pcm, events, windows=events) =>
+  measureDetailedAcoustics(pcm,events,windows,audioTrace(pcm));
+
+test("detailed original PCM separates three short impulses inside one merged bark event",()=>{
+  const pcm=acousticFixture(3,[[.25,.48,350,350],[.68,1.08,300,400],[1.35,1.6,350,350]]);
+  const result=runDetailed(pcm,[acousticEvent(0,2)]);
+  const d=result.details[0];
+  assert.equal(d.pulses.length,3);
+  assert.ok(Math.abs(d.pulses[0].start-.25)<=.02);
+  assert.ok(Math.abs(d.pulses[2].end-1.6)<=.02);
+  assert.ok(Math.abs(d.pauses[0]-.2)<=.02);
+  assert.ok(Math.abs(d.pauses[1]-.27)<=.02);
+  assert.ok(d.pitch.median>330&&d.pitch.median<370);
+  assert.ok(d.pitchCurves.some(c=>c.trend==="stúpajúci"&&c.to>c.from));
+  assert.ok(d.centroid.median>300&&d.centroid.median<500);
+  assert.equal(result.sequences.length,1);
+  assert.ok(result.sequences[0].ratePerMinute>80);
+});
+test("detailed relative levels follow a gain change without changing pulse timings",()=>{
+  const calls=[[.2,.5,440,440],[.8,1.2,440,440]];
+  const loud=runDetailed(acousticFixture(2,calls,.4),[acousticEvent(0,1.5)]).details[0];
+  const quiet=runDetailed(acousticFixture(2,calls,.04),[acousticEvent(0,1.5)]).details[0];
+  assert.deepEqual(loud.pulses,quiet.pulses);
+  assert.ok(Math.abs(loud.level.median-quiet.level.median-20)<.2);
+  assert.ok(Math.abs(loud.pitch.median-quiet.pitch.median)<3);
+});
+test("very quiet but separated periodic impulse still affords frequency measurement",()=>{
+  const pcm=acousticFixture(2,[[.2,.7,440,440]],.0003);
+  const d=runDetailed(pcm,[acousticEvent(0,1)]).details[0];
+  assert.equal(d.pulses.length,1);
+  assert.ok(d.level.median< -65);
+  assert.ok(Math.abs(d.pitch.median-440)<5);
+  assert.ok(d.warnings.some(w=>w.includes("Tichý")));
+});
+test("mixed clip-clop with a weak canine score suppresses dog pitch and pulse attribution",()=>{
+  assert.deepEqual(competingSounds([{categoryName:"Clip-clop",score:.8}]),["iné zviera"]);
+  const pcm=acousticFixture(2,[[.3,.8,220,220]]);
+  const event=acousticEvent(0,1,.4,"growl");
+  const d=runDetailed(pcm,[event],[{...event,background:["iné zviera"]}]).details[0];
+  assert.deepEqual(d.pulses,[]);
+  assert.equal(d.pitch,null);
+  assert.ok(d.warnings.some(w=>w.includes("oddeliť hlas psa")));
+  assert.ok(d.warnings.some(w=>w.includes("Slabšie")));
+  assert.ok(d.dominant!==null); // measurements of the whole recording still exist
+});
+test("silence, sustained low-contrast sound and digital overload abstain from impulse count",()=>{
+  const ev=[acousticEvent(0,1)];
+  for(const pcm of [new Float32Array(16000),acousticFixture(1,[[0,1,440,440]]),
+    Float32Array.from(acousticFixture(2,[[.2,.8,440,440]],3),x=>Math.max(-1,Math.min(1,x)))]){
+    const d=runDetailed(pcm,ev).details[0];
+    assert.deepEqual(d.pulses,[]);
+    assert.equal(d.pitch,null);
+    assert.ok(d.warnings.length);
+  }
+  assert.equal(runDetailed(new Float32Array(16000),[]).details.length,0);
+});
+test("rhythm does not bridge an uncertain event, mixed speakers, or long interval",()=>{
+  const events=[acousticEvent(0,1),acousticEvent(1,2,.4,"dog"),acousticEvent(2,3)];
+  const pcm=acousticFixture(4,[[.2,.5,350,350],[1.2,1.5,350,350],[2.2,2.5,350,350]]);
+  const result=runDetailed(pcm,events);
+  assert.equal(result.details[0].pulses.length,1);
+  assert.equal(result.details[1].pulses.length,0);
+  assert.equal(result.details[2].pulses.length,1);
+  assert.deepEqual(result.sequences,[]);
+});
+test("detailed acoustics stays local and is exposed by the analysis entry point",()=>{
+  const analysis=readFileSync("lib/dog-voice-analysis-client.ts","utf8");
+  const component=readFileSync("components/admin-dog-voice-lab.tsx","utf8");
+  assert.match(analysis,/measureDetailedAcoustics\(audio, mergeVocalWindows\(windows\), windows, trace\)/);
+  assert.match(component,/Detailný akustický rozbor/);
+  assert.match(component,/sounds\.detail\.details\.map/);
+});

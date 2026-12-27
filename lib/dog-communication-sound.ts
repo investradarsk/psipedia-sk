@@ -10,7 +10,7 @@ export function competingSounds(scores: readonly SoundScore[]) {
     if (/music|instrument/i.test(categoryName)) labels.add("hudba");
     if (/wind noise|traffic|engine|vehicle|white noise|rain|waterfall/i.test(categoryName))
       labels.add("ruch prostredia");
-    if (/meow|cat$|horse|neigh|cattle|bird|livestock|sheep|pig$|rooster/i.test(categoryName))
+    if (/meow|cat$|horse|neigh|clip[- ]clop|cattle|bird|livestock|sheep|pig$|rooster/i.test(categoryName))
       labels.add("iné zviera");
   }
   return [...labels];
