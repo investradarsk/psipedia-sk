@@ -1,6 +1,13 @@
 import type { Box } from "./dog-voice-lab";
+import {
+  mergeCanineCandidates,
+  needsOccludedRescue,
+  tilePlan,
+  type Candidate,
+  type CanineDetection,
+} from "./dog-voice-detector.ts";
 
-export type CanineDetection = { box: Box; score: number };
+export { mergeCanineCandidates, type CanineDetection };
 export const sceneClasses = [
   "person",
   "horse",
@@ -210,64 +217,6 @@ async function createCocoDetector(): Promise<CanineDetector> {
 // Switch to an independent CPU/WASM engine once, not to an invented detection.
 let preferCpu = false;
 
-type Candidate = CanineDetection & { view: number };
-type Tile = [number, number, number, number];
-
-function overlap(a: Box, b: Box) {
-  const area =
-    Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x)) *
-    Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
-  return area / Math.max(1e-8, Math.min(a.w * a.h, b.w * b.h));
-}
-
-export function mergeCanineCandidates(candidates: Candidate[]): CanineDetection[] {
-  const selected: CanineDetection[] = [];
-  for (const candidate of [...candidates].sort((a, b) => b.score - a.score)) {
-    if (selected.some((other) => overlap(other.box, candidate.box) > 0.7)) continue;
-    // A weak single detection is insufficient. Independent overlapping views
-    // corroborate the label; display the original classifier score unchanged.
-    const supported = candidates.some(
-      (other) =>
-        other.view !== candidate.view &&
-        other.score >= 0.3 &&
-        overlap(other.box, candidate.box) > 0.65,
-    );
-    if (candidate.score < 0.45 && !supported) continue;
-    selected.push({ box: candidate.box, score: candidate.score });
-    if (selected.length === 5) break;
-  }
-  return selected;
-}
-
-function tilePlan(width: number, height: number, detailed: boolean): Tile[] {
-  if (height > width * 1.25)
-    return [
-      [0, 0, 1, 0.65],
-      [0, 0.35, 1, 0.65],
-      [0, 0.22, 0.7, 0.54],
-      [0.3, 0.22, 0.7, 0.54],
-      [0, 0.4, 0.6, 0.35],
-      [0.4, 0.4, 0.6, 0.35],
-    ];
-  if (width > height * 1.75)
-    return [
-      [0, 0, 0.6, 1],
-      [0.4, 0, 0.6, 1],
-      [0.2, 0, 0.6, 1],
-    ];
-  return detailed
-    ? [
-        [0, 0, 0.65, 0.65],
-        [0.35, 0, 0.65, 0.65],
-        [0, 0.35, 0.65, 0.65],
-        [0.35, 0.35, 0.65, 0.65],
-      ]
-    : [
-        [0, 0, 0.75, 0.75],
-        [0.25, 0.25, 0.75, 0.75],
-      ];
-}
-
 export async function createCanineDetector(detailed = false): Promise<CanineDetector> {
   let mediaPipe: CanineDetector | null = null;
   let coco: CanineDetector | null = null;
@@ -318,7 +267,7 @@ export async function createCanineDetector(detailed = false): Promise<CanineDete
       scene = null;
       const [width, height] = size(media);
       if (!width || !height) throw new Error("Image unavailable");
-      let { detector, type } = await detectFull(false);
+      let { detector, type } = await detectFull(height > width * 1.25);
       let full: CanineDetection[];
       try {
         full = await detector.detect(media);
@@ -331,23 +280,31 @@ export async function createCanineDetector(detailed = false): Promise<CanineDete
         type = "coco";
         full = await detector.detect(media);
       }
-      // Preserve the established detector on well-covered scenes. On tall
-      // phone captures only, verify weak detections using independent crops.
-      const portrait = height > width * 1.25;
-      const fallback = portrait && !full.some((x) => x.score >= 0.65);
-      if (fallback && type !== "coco") {
+      // Occluded-dog rescue (v5): without a confident full-frame dog at any
+      // aspect ratio (dog behind a fence, in shadow, partly out of frame),
+      // verify with the second engine and overlapping tiled crops.
+      const fallback = needsOccludedRescue(full);
+      const candidates: Candidate[] = full.map((x) => ({ ...x, view: 0 }));
+      if (type === "coco") scene = detector.scene?.() ?? null;
+      if (fallback) {
         try {
-          detector = await getCoco();
-          type = "coco";
-          full = await detector.detect(media);
+          const alternate = type === "coco" ? await getMediaPipe() : await getCoco();
+          if (alternate !== detector) {
+            const alternateFull = await alternate.detect(media);
+            detector = alternate;
+            type = alternate === coco ? "coco" : "mediapipe";
+            // Same geometry is not an independent crop. Keep the two engines’
+            // scores without treating agreement on this image as a second view.
+            candidates.push(...alternateFull.map((x) => ({ ...x, view: 0 })));
+          }
         } catch {
-          return full;
+          // Keep the original engine and still try independent crops.
         }
       }
       // Never use cropped detections to describe the full scene. Reuse an
       // existing COCO full-frame pass, or run one for detailed body analysis.
       if (type === "coco") scene = detector.scene?.() ?? null;
-      else if (detailed) {
+      else if (detailed && scene === null) {
         try {
           const contextDetector = await getCoco();
           await contextDetector.detect(media);
@@ -356,11 +313,9 @@ export async function createCanineDetector(detailed = false): Promise<CanineDete
           // A missing scene engine is not evidence that no other actor exists.
         }
       }
-      if (!fallback && !(detailed && width > height * 2.2 && full.length < 2)) return full;
-      const candidates: Candidate[] = full.map((x) => ({ ...x, view: 0 }));
-      const fullStrong = full.some((x) => x.score >= 0.65);
-      const shouldTile =
-        (fallback && !fullStrong) || (detailed && width > height * 2.2 && full.length < 2);
+      const supportedFull = mergeCanineCandidates(candidates);
+      if (!fallback && !(detailed && supportedFull.length < 2)) return supportedFull;
+      const shouldTile = needsOccludedRescue(supportedFull) || (detailed && supportedFull.length < 2);
       if (ctx && shouldTile) {
         const tiles = tilePlan(width, height, detailed);
         for (const [index, [x, y, w, h]] of tiles.entries()) {
@@ -396,9 +351,9 @@ export async function createCanineDetector(detailed = false): Promise<CanineDete
           if (!detailed && found.some((x) => x.score >= 0.65)) break;
         }
       }
-      return fallback
-        ? mergeCanineCandidates(candidates.filter((x) => x.score >= 0.6))
-        : mergeCanineCandidates(candidates);
+      // Weak hits survive only with corroboration from an independent view
+      // (see mergeCanineCandidates); never filter them out by score alone.
+      return mergeCanineCandidates(candidates);
     },
     close() {
       mediaPipe?.close();
