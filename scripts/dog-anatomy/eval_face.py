@@ -59,7 +59,7 @@ def dog_candidates(detector, image):
             if box[2]>box[0] and box[3]>box[1]:
                 found.append((d.categories[0].score,box,index))
     return [(s,b) for s,b,i in found
-            if s>=.45 and any(i!=j and overlap(b,bb)>.5 for ss,bb,j in found)]
+            if (i==0 and s>=.60) or (s>=.45 and any(i!=j and overlap(b,bb)>.5 for ss,bb,j in found))]
 
 def run(args):
     locator, landmark = load_model(args.face_localizer), load_model(args.landmarks)

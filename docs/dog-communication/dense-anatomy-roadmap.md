@@ -41,10 +41,10 @@ permission for the exact weights and public/commercial use before any release.
 Private visual audit of twelve sampled frames from an authorized difficult
 portrait clip with dog, horse and background: unguarded model emitted 46 points
 on all twelve, including background after the dog left. A corroborated dog
-detection dependency plus cropped face inference returned four candidate frames
+detection dependency (strong full-frame score or two overlapping crop detections) plus cropped face inference returned four candidate frames
 with visually plausible dog head boxes, eight abstentions, no obvious background
-candidate. This is a feasibility observation, not an accuracy or recall benchmark;
-no per-point visibility/confidence was output by the landmark model. No user
+candidate. This is a feasibility observation, not an accuracy or recall benchmark; a second local audit of the repository's existing frontal Labrador fixture found 15 candidate frames out of 17 (all 15 visually plausible head regions; no per-point annotation). The original strict two-crop gate found only 1/17 on that fixture.
+No per-point visibility/confidence was output by the landmark model. No user
 media or derived coordinates included in this repository; no training on it.
 Reproducible local runner: `scripts/dog-anatomy/eval_face.py` with
 `numpy Pillow ai-edge-litert mediapipe` and locally provided authorized model
