@@ -75,9 +75,8 @@ try {
       .locator("input[type=file]")
       .first()
       .setInputFiles(out + "/" + file);
-    await page
-      .getByRole("textbox", { name: /Čo sa dialo približne 10 sekúnd pred zvukom/ })
-      .fill("Pes štekal, keď zazvonil zvonček a prišla návšteva.");
+    assert.equal(await page.getByRole("textbox", { name: /Čo sa dialo približne/ }).count(), 0);
+    assert.equal(await page.getByLabel("Vek psa").count(), 0);
     await page.getByRole("button", { name: "Spustiť analýzu", exact: true }).click();
     await page.getByRole("heading", { name: "Vyhodnotenie záznamu" }).waitFor({ timeout: 180000 });
     await page.waitForFunction(
@@ -89,7 +88,8 @@ try {
       { timeout: 180000 },
     );
     assert.ok((await page.locator("ol > li").count()) > 0, "WebKit actual AAC classification");
-    await page.getByText("Počuj, niečo sa deje!", { exact: true }).waitFor();
+    await page.getByRole("region", { name: "Podrobný automatický rozbor" }).waitFor();
+    assert.ok(await page.getByLabel("Ako sedí interpretácia?").isVisible());
     if (file === "dog.mov") {
       assert.equal(await page.getByText("Detekcia nedostupná", { exact: true }).count(), 0);
       await page.getByText(/Najvyšší počet detegovaných rámikov v analyzovanom úseku:/).waitFor({ timeout: 180000 });
@@ -115,6 +115,7 @@ try {
     .first()
     .waitFor();
   assert.ok((await page.locator("svg circle").count()) > 0, "real anatomical overlay on WebKit");
+  await page.getByRole("region", { name: "Podrobný automatický rozbor" }).waitFor();
   await page.screenshot({ path: out + "/photo.png", fullPage: true });
   await page.close();
   assert.deepEqual(errors, []);
