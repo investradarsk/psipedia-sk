@@ -18,7 +18,7 @@ import av
 import numpy as np
 from sklearn.ensemble import ExtraTreesClassifier
 from sklearn.metrics import accuracy_score, confusion_matrix, f1_score
-from sklearn.model_selection import StratifiedGroupKFold
+from sklearn.model_selection import LeaveOneGroupOut, StratifiedGroupKFold
 
 extract = runpy.run_path(str(Path(__file__).with_name("train-dog-context.py")))["extract"]
 ROOT = "https://huggingface.co/datasets/melodyyyyy123/PRS-Group28-data/resolve/main/data/"
@@ -50,14 +50,17 @@ def audio(data):
             return None
         chunks.extend(f.to_ndarray().ravel() for f in converter.resample(None))
         result = extract(np.concatenate(chunks)[:, None], 16000)
-        return None if result is None else result[1]
+        return None if result is None else (result[1], min(6., sum(map(len, chunks)) / 16000))
 
 
-def pose(data, interaction=False):
+def pose(data, interaction=False, seconds=None):
     with np.load(io.BytesIO(data), allow_pickle=False) as archive:
         points = archive["skeletons"][1].astype(float)
         boxes = archive["boxes"][1].astype(float)
         hands = archive["skeletons"][0, :, [9, 10]].astype(float).transpose(1, 0, 2)
+        if seconds is not None:
+            stop = int(float(archive["fps"].item()) * seconds)
+            points, boxes, hands = points[:stop], boxes[:stop], hands[:stop]
     width = boxes[:, 2] - boxes[:, 0]
     height = boxes[:, 3] - boxes[:, 1]
     ok = (width > 5) & (height > 5) & (boxes[:, 4] > 0)
@@ -105,9 +108,12 @@ def load(row):
     interaction = "interaction" in row
     prefix = "interaction" if interaction else "dog"
     folder = "interaction" if interaction else "dog_behavior"
-    body = pose(fetch(f"skeletons_generated/{prefix}_{key}.npz"), interaction)
+    data = fetch(f"skeletons_generated/{prefix}_{key}.npz")
+    body = pose(data, interaction)
     sound = audio(fetch(f"{folder}/{key}.mp4"))
-    return row["dog_id"], row["interaction" if interaction else "behavior_label"], body, sound
+    paired_pose = None if sound is None else pose(data, interaction, sound[1])
+    label = row["interaction" if interaction else "behavior_label"]
+    return row["dog_id"], label, body, sound[0] if sound is not None else None, paired_pose
 
 
 def forest():
@@ -135,7 +141,8 @@ def benchmark(rows, paired, task):
     if paired:
         features.update(audio=np.array(sounds), combined=np.column_stack([bodies, sounds]))
     predictions = {name: np.empty_like(y) for name in [*features, "majority"]}
-    for train, test in StratifiedGroupKFold(5, shuffle=True, random_state=42).split(bodies, y, groups):
+    split = LeaveOneGroupOut() if paired else StratifiedGroupKFold(5, shuffle=True, random_state=42)
+    for train, test in split.split(bodies, y, groups):
         assert not set(groups[train]).intersection(groups[test])
         predictions["majority"][test] = Counter(y[train]).most_common(1)[0][0]
         for name, x in features.items():
@@ -146,7 +153,9 @@ def benchmark(rows, paired, task):
     for name, pred in predictions.items():
         results[name] = dict(accuracy=accuracy_score(y, pred), macro_f1=f1_score(y, pred, average="macro"),
                              matrix=confusion_matrix(y, pred, labels=classes).tolist())
-    if not paired:
+    if paired:
+        save_model(forest().fit(features["combined"], y), task + "-paired")
+    else:
         save_model(forest().fit(features["body"], y), task)
     print("REPORT", results)
     return results
@@ -158,11 +167,13 @@ def run(task, path):
     print("REPORT valid", len(valid))
     with ThreadPoolExecutor(4) as pool:
         records = list(pool.map(load, valid))
-    usable = [r for r in records if r[2] is not None]
-    pairs = [r for r in usable if r[3] is not None]
+    usable = [r[:4] for r in records if r[2] is not None]
+    pairs = [(r[0], r[1], r[4], r[3]) for r in records if r[4] is not None]
     print("REPORT body / paired", len(usable), len(pairs), Counter(r[1] for r in pairs))
     report = {"all_body": benchmark(usable, False, task), "pairs": len(pairs)}
-    if len(pairs) >= 30 and len(set(r[0] for r in pairs)) >= 10:
+    # Exploratory paired test. Every class must remain trainable with one dog held out.
+    labels = set(r[1] for r in pairs)
+    if len(labels) >= 2 and all(len({r[0] for r in pairs if r[1] == c}) > 1 for c in labels):
         report["paired"] = benchmark(pairs, True, task)
     return report
 
