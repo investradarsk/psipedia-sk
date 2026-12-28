@@ -1,3 +1,4 @@
+import { needsSecondScale, combineFaceScales } from "./dog-voice-face-scale.ts";
 import type { Box } from "./dog-voice-lab";
 import type { Landmark } from "./dog-voice-anatomy-client";
 
@@ -80,9 +81,32 @@ export async function createFaceAnalyzer() {
       if(Math.min(right-left,bottom-top)<64)return null;
       const box={x:left/w,y:top/h,w:(right-left)/w,h:(bottom-top)/h};
       if(!faceAgreesWithBody(box,body,score)) return null;
-      const predict=(flip:boolean)=>infer(model,384,()=>{if(flip){ctx.translate(384,0);ctx.scale(-1,1);}ctx.drawImage(media,left,top,right-left,bottom-top,0,0,384,384);});
-      const first=await predict(false), mirror=await predict(true);
-      const points=stableFacePoints(first,mirror,box);
+      async function predictPair(region: Box) {
+        const predict = (flip: boolean) => infer(model, 384, () => {
+          if (flip) {
+            ctx!.translate(384, 0);
+            ctx!.scale(-1, 1);
+          }
+          ctx!.drawImage(media, region.x * w, region.y * h, region.w * w, region.h * h, 0, 0, 384, 384);
+        });
+        return stableFacePoints(await predict(false), await predict(true), region);
+      }
+      let points = await predictPair(box);
+      if (needsSecondScale(points)) {
+        const zoom = {
+          x: box.x + box.w * 0.05,
+          y: box.y + box.h * 0.05,
+          w: box.w * 0.9,
+          h: box.h * 0.9,
+        };
+        if (Math.min(zoom.w * w, zoom.h * h) >= 64 && faceAgreesWithBody(zoom, body, score)) {
+          try {
+            points = combineFaceScales(points, await predictPair(zoom), box);
+          } catch {
+            // An optional refinement must not discard the primary estimate.
+          }
+        }
+      }
       // Reject a largely inconsistent face instead of drawing a forced template.
       if(points.length<24 || !points.some(p=>faceRegion(p.id)==="eyes") || !points.some(p=>faceRegion(p.id)==="nose"))return null;
       return {box,points,attempted:46};

@@ -106,7 +106,7 @@ def decode(item, folder):
         return False
 
 
-def compare(rows, clips):
+def compare(rows, clips, balanced=False):
     features, labels = [], []
     for name, _, label, split in rows:
         if split != "train":
@@ -119,7 +119,13 @@ def compare(rows, clips):
     scale = StandardScaler().fit(features)
     model = MLPClassifier(hidden_layer_sizes=(16,), activation="tanh", solver="lbfgs",
                           alpha=2, random_state=42, max_iter=500)
-    model.fit(scale.transform(features), labels)
+    # Match the original prior even when adding many dog-only recordings.
+    weights = None
+    if balanced:
+        positive = sum(labels)
+        negative = len(labels) - positive
+        weights = np.where(np.array(labels) == 1, (4 / 9) * negative / positive, 1.)
+    model.fit(scale.transform(features), labels, sample_weight=weights)
     for label in (1, 0):
         scores = []
         for name, _, y, split in rows:
@@ -146,3 +152,5 @@ if __name__ == "__main__":
     compare([r for r in items if r[3] == "test" or not r[0].startswith("dog_")], windows)
     print("ESC-10 plus DogSpeak")
     compare(items, windows)
+    print("ESC-10 plus DogSpeak with adjusted class weights")
+    compare(items, windows, balanced=True)
