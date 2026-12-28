@@ -1548,7 +1548,7 @@ test("single extra candidate in a video does not imply a social situation", asyn
   assert.match(summarizeBodyScene(frames,"unknown").title,/Sociálna situácia/);
 });
 
-import { buildAutomaticReport, automaticMoment } from "../lib/dog-voice-automatic.ts";
+import { buildAutomaticReport, automaticMoment, initialVoiceEvent } from "../lib/dog-voice-automatic.ts";
 test("automatic report counts actually measured body regions and covers silent intervals", () => {
   const frames = [0,.5,1,1.5,2,2.5,3].map(at => ({
     at, dogs:[{trackId:1,score:.8,box:{x:.1,y:.1,w:.5,h:.6},
@@ -1675,4 +1675,40 @@ test("detailed acoustics stays local and is exposed by the analysis entry point"
   assert.match(analysis,/measureDetailedAcoustics\(audio, mergeVocalWindows\(windows\), windows, trace\)/);
   assert.match(component,/Detailný akustický rozbor/);
   assert.match(component,/sounds\.detail\.details\.map/);
+});
+
+test("visual ambiguity keeps the acoustic subtitle without assigning it to a dog", () => {
+  const event = { start: .1, end: .45, vocal: "bark", score: .82,
+    acoustic: { dominantHz: 500, roughness: .8, tonality: .1 } };
+  const options = { events: [event], offset: 12, frames: [] };
+  const preview = automaticMoment(event, options);
+  const dog = { trackId: 1, score: .8, box: { x: .1, y: .1, w: .4, h: .6 } };
+  const other = { ...dog, trackId: 2 };
+  const pair = { at: 12.2, dogs: [dog, other] };
+  for (const frames of [
+    [pair], [pair, { ...pair, at: 12.4 }],
+    [{ at: 12.2, dogs: [dog] }, { at: 12.4, dogs: [other] }],
+  ]) {
+    const final = automaticMoment(event, { ...options, frames });
+    assert.equal(final.caption, preview.caption);
+    assert.equal(final.confidence, "nízka");
+    assert.match(final.body, /neistý|prerušilo/);
+    assert.ok(!final.specific);
+    const srt = buildAutomaticSubtitleFile([event], [final], frames, 12, 1);
+    assert.ok(srt.includes(preview.caption) && srt.includes(final.body));
+    const noisy = automaticMoment(event, { ...options, frames, interference: ["hudba"] });
+    assert.match(noisy.caption, /zmiešanej/);
+  }
+  const generic = { ...event, vocal: "dog" };
+  assert.match(automaticMoment(generic, { ...options, events: [generic], frames: [pair] }).caption, /neistý/);
+});
+
+test("preview and replay prefer a clear sound after a generic or mixed opening", () => {
+  const generic = { start: 0, end: .4, vocal: "dog", score: .9 };
+  const mixed = { ...generic, vocal: "bark", start: 1, end: 1.4 };
+  const clear = { ...mixed, start: 2, end: 2.4 };
+  const windows = [{ ...mixed, background: ["hudba"] }];
+  assert.equal(initialVoiceEvent([generic, mixed, clear], windows), clear);
+  assert.equal(initialVoiceEvent([generic, mixed], windows), generic);
+  assert.equal(initialVoiceEvent([], []), undefined);
 });
