@@ -1,3 +1,4 @@
+import { movementCaption } from "./dog-voice-transition.ts";
 import { faceMotionAtSound, faceMotionEvidence } from "./dog-voice-face-motion.ts";
 import { summarizeFaces } from "./dog-voice-face-client.ts";
 import { detailedMeasurements } from "./dog-voice-detail.ts";
@@ -33,11 +34,13 @@ export function automaticMoment(event: VocalEvent, options: {
     offset: options.offset,
     interference: options.interference,
   });
+  const movement = movementCaption(options.frames, options.offset + event.start, options.offset + event.end);
+  const body = movement ?? result.body;
   const motion = options.frames.length ? faceMotionAtSound(options.frames, options.offset + event.start, options.offset + event.end) : null;
   const concurrent = !options.interference?.length && motion && !motion.ambiguous && motion.tracks.length === 1 && motion.tracks[0].observed;
   return {
     ...result,
-    body: concurrent ? [result.body, "Zmena obrysu papule pri zvuku"].filter(Boolean).join(" · ") : result.body,
+    body: concurrent ? [body, "Zmena obrysu papule pri zvuku"].filter(Boolean).join(" · ") : body,
     evidence: options.frames.length ? [...result.evidence, faceMotionEvidence(motion, !!options.interference?.length)] : result.evidence,
     alternative: result.alternative.replace(
       "Doplňte, čo sa dialo približne 10 sekúnd pred zvukom a na čo pes reagoval.",
@@ -151,6 +154,8 @@ export function buildAutomaticReport(input: {
 /** A silent caption reports repeated, visible evidence only. Two neighbouring
  * timestamps must agree on one track; never use feedback or guesses. */
 export function visualCaptionAt(frames: readonly BodyFrame[], at: number) {
+  const movement = movementCaption(frames,at-.25,at+.25);
+  if (movement) return movement;
   const local = frames.filter((f) => Math.abs(f.at - at) <= .51);
   if (local.length < 2 || local.some((f) => f.dogs.length !== 1)) return null;
   const id = local[0].dogs[0].trackId;
