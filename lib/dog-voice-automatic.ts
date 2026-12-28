@@ -5,7 +5,7 @@ import { detailedMeasurements } from "./dog-voice-detail.ts";
 import type { BodyFrame } from "./dog-voice-body-client";
 import { summarizeBodyScene, summarizeSurroundings, sceneNames } from "./dog-voice-body.ts";
 import { intervalSummary } from "./dog-communication-motion.ts";
-import { vocalNames, captionEnd, srtTime, type VocalEvent, type VocalInterpretation } from "./dog-voice-lab.ts";
+import { vocalNames, captionEnd, srtTime, type SoundWindow, type VocalEvent, type VocalInterpretation } from "./dog-voice-lab.ts";
 import { interpretMoment, describeMoment } from "./dog-voice-timeline.ts";
 
 type Region = { label: string; alternatives: readonly (readonly number[])[]; limit: string };
@@ -22,6 +22,13 @@ const regions: readonly Region[] = [
   { label: "Chvost", alternatives: [[4]], limit: "Model sleduje iba koreň, nie špičku, nesenie ani vrtenie." },
 ];
 
+// Keep every event on the timeline, but open at the first unmasked, typed sound.
+export function initialVoiceEvent(events: readonly VocalEvent[], windows: readonly SoundWindow[]) {
+  return events.find((e) => e.vocal !== "dog" && !windows.some(
+    (w) => w.start < e.end && w.end > e.start && w.background?.length,
+  )) ?? events[0];
+}
+
 /** No owner text, manual signals, dog count, speaker labels, profile or priors
  * can enter this automated analysis. They belong in the separate feedback record.
  */
@@ -34,6 +41,17 @@ export function automaticMoment(event: VocalEvent, options: {
     offset: options.offset,
     interference: options.interference,
   });
+  // A second box or a track switch makes the speaker uncertain. Keep the
+  // same sound-only interpretation as the preview, never a visual attribution.
+  if (!options.interference?.length && event.vocal !== "dog" && options.frames.length &&
+      describeMoment(options.frames, options.offset + event.start, options.offset + event.end).multiple) {
+    const audio = interpretMoment(event, "unknown", {
+      events: [...options.events], frames: [], offset: options.offset,
+    });
+    result.caption = audio.caption;
+    result.meaning = "Odhad vychádza iba zo zvuku. " + result.body;
+    result.evidence = [...audio.evidence, result.body];
+  }
   const movement = movementCaption(options.frames, options.offset + event.start, options.offset + event.end);
   const body = movement ?? result.body;
   const motion = options.frames.length ? faceMotionAtSound(options.frames, options.offset + event.start, options.offset + event.end) : null;
@@ -193,4 +211,3 @@ export function buildAutomaticSubtitleFile(
     (i+1)+"\n"+srtTime(cue.start)+" --> "+srtTime(cue.end)+"\n"+cue.text+"\n"
   ).join("\n");
 }
-
