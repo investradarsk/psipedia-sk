@@ -76,6 +76,8 @@ const missing = "Odkaz už nie je platný. Požiadajte o nový odkaz.";
 export function ShopSharePreview() {
   const [products, setProducts] = useState<SharedShopProduct[] | null>(null);
   const [error, setError] = useState("");
+  const [complete, setComplete] = useState(true);
+  const [slow, setSlow] = useState(false);
   useEffect(() => {
     const token = location.hash.slice(1);
     // Navigating to a different bearer fragment must never retain the previous demo state.
@@ -91,6 +93,7 @@ export function ShopSharePreview() {
         window.removeEventListener("hashchange", tokenChanged);
       };
     }
+    const slowTimer = setTimeout(() => setSlow(true), 5000);
     let alive = true,
       timer: ReturnType<typeof setTimeout>;
     let expiry = 0;
@@ -104,7 +107,7 @@ export function ShopSharePreview() {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ token, action }),
         });
-        const data = (await r.json()) as { expiresAt?: string; products?: SharedShopProduct[] };
+        const data = (await r.json()) as { expiresAt?: string; products?: SharedShopProduct[]; complete?: boolean };
         if (!alive) return;
         if (!r.ok) {
           setProducts(null);
@@ -119,6 +122,8 @@ export function ShopSharePreview() {
         }
         if (action === "read") {
           if (!Array.isArray(data.products)) throw Error("Invalid preview response");
+          clearTimeout(slowTimer);
+          setComplete(data.complete !== false);
           setProducts(data.products);
         }
         timer = setTimeout(
@@ -141,6 +146,7 @@ export function ShopSharePreview() {
     return () => {
       alive = false;
       clearTimeout(timer);
+      clearTimeout(slowTimer);
       window.removeEventListener("hashchange", tokenChanged);
     };
   }, []);
@@ -150,14 +156,15 @@ export function ShopSharePreview() {
         <div className={styles.wrap}>
           <section className={share.state}>
             <h1>Psipedia – náhľad e-shopu</h1>
-            <p role="status">{error || "Načítavame kolekciu…"}</p>
+            <p role="status">{error || (slow ? "Aktualizujeme kolekciu od dodávateľov. Môže to chvíľu trvať…" : "Načítavame kolekciu…")}</p>
+            {error && error !== missing && <button className={share.back} type="button" onClick={() => window.location.reload()}>Skúsiť znova</button>}
           </section>
         </div>
       </main>
     );
-  return <SharedStorefront products={products} />;
+  return <SharedStorefront products={products} complete={complete} />;
 }
-function SharedStorefront({ products }: { products: SharedShopProduct[] }) {
+function SharedStorefront({ products, complete }: { products: SharedShopProduct[]; complete: boolean }) {
   const [breed, setBreed] = useState("");
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState("");
@@ -416,6 +423,7 @@ function SharedStorefront({ products }: { products: SharedShopProduct[] }) {
         </nav>
       </header>
       <div className={styles.wrap}>
+        {!complete && <p className={real.note} role="status">Časť katalógu sa nepodarilo aktualizovať. <button className={share.back} onClick={() => window.location.reload()}>Obnoviť katalóg</button></p>}
         {!selected && screen === "catalog" && (
           <>
             <ShopGiftHero>
@@ -809,6 +817,7 @@ function SharedStorefront({ products }: { products: SharedShopProduct[] }) {
                           : [p.category, ...(p.breedNames ?? [])].join(" · ")}
                       </small>
                       <h3>{p.title}</h3>
+                      {p.photoPersonalization && <small>Personalizácia vlastnou fotkou psa</small>}
                       <strong>
                         {p.variantPrices?.some((v) => v && v !== p.priceCents) ? "od " : ""}
                         {priceLabel(p.priceCents)}

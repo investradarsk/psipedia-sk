@@ -1,3 +1,4 @@
+import { warmSharedSupplierShopCatalogue } from "../lib/private-supplier-products";
 import { notionMigrationPaused } from "../lib/notion-migration-pause.ts";
 import { retryPendingPublicationGuards } from "../lib/admin-record-lifecycle";
 import { observeWorkerResponse } from "../lib/stability-diagnostics.ts";
@@ -552,6 +553,11 @@ const worker = {
       _ctx.waitUntil(runRecordLifecycleRetrySweep({database:env.DB,bindings:env,limit:2})
         .then(summary=>console.info(JSON.stringify({event:"record_lifecycle_delete_retry",...summary})))
         .catch(()=>console.error(JSON.stringify({event:"record_lifecycle_delete_retry",result:"failed"}))));
+    }
+    // Keep only an active private shop preview warm, without a new Cron or public sales.
+    if (controller.cron === "*/5 * * * *") {
+      _ctx.waitUntil(warmSharedSupplierShopCatalogue(env.DB).catch(() =>
+        console.warn(JSON.stringify({ event: "shop_preview_warm", result: "failed" }))));
     }
     // Existing five-minute Cron: standalone Notion image import + published result writeback.
     // Strict feature gate is OFF unless explicitly enabled; this is never a new Cron.

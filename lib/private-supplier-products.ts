@@ -46,3 +46,27 @@ export async function readPrivateSupplierProducts(options: { enrichMockups?: boo
       : null;
   return { products, catalogue, reference, printful };
 }
+
+
+import { readOrRefreshShopPreview, shopPreviewScope, SHOP_PREVIEW_REFRESH_MS } from "@/lib/shop-preview-catalog-snapshot";
+import { activeShopPreview } from "@/lib/shop-share-preview-store";
+
+/** Shared demo only. A complete, bounded private snapshot avoids supplier I/O on guest opens. */
+export async function readSharedSupplierShopCatalogue(refresh = false) {
+  const bindings = env as unknown as PrintifyBindings & PrintfulBindings & { SHOP_PREVIEW_SUPPLIERS_JSON?: string; BUCKET?: R2Bucket };
+  const scope = await shopPreviewScope([
+    bindings.PRINTIFY_API_TOKEN, bindings.PRINTIFY_SHOP_ID, bindings.PRINTIFY_PRICE_CURRENCY,
+    bindings.PRINTFUL_API_TOKEN, bindings.PRINTFUL_STORE_ID, bindings.SHOP_PREVIEW_SUPPLIERS_JSON,
+  ]);
+  return readOrRefreshShopPreview(bindings.BUCKET, scope, async () => {
+    const { products, catalogue, printful } = await readSupplierShopCatalogue({ sharedPreview: true });
+    const healthy = (status: string) => status === "connected" || status === "unconfigured";
+    return { products, complete: healthy(catalogue.status) && healthy(printful.templates.status) && healthy(printful.store.status) };
+  }, refresh ? { maxAge: SHOP_PREVIEW_REFRESH_MS } : {});
+}
+
+/** Reuse the existing worker schedule, only while a private preview link is active. */
+export async function warmSharedSupplierShopCatalogue(db: D1Database) {
+  if (!(await activeShopPreview(db))) return;
+  await readSharedSupplierShopCatalogue(true);
+}

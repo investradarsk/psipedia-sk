@@ -167,7 +167,7 @@ test("routes keep authorization and sales gates independent", () => {
   const pub = read("app/api/shop-share-preview/route.ts");
   assert.ok(
     pub.indexOf("const access = await readShopPreviewAccess") <
-      pub.indexOf("const { products } = await readSupplierShopCatalogue"),
+      pub.indexOf("const { products, complete, observedAt, source } = await readSharedSupplierShopCatalogue"),
   );
   assert.match(
     read("app/api/admin/eshop/share-preview/route.ts"),
@@ -311,7 +311,8 @@ test("89 and 101 realistic draft products remain visible without inventing selli
     );
   }
   const route = readFileSync("app/api/shop-share-preview/route.ts", "utf8");
-  assert.match(route, /readSupplierShopCatalogue\(\{ sharedPreview: true \}\)/);
+  assert.match(route, /readSharedSupplierShopCatalogue\(\)/);
+  assert.match(readFileSync("lib/private-supplier-products.ts", "utf8"), /readSupplierShopCatalogue\(\{ sharedPreview: true \}\)/);
 });
 
 test("durable snapshot is private, expires, scopes by merchant and guest never writes", async () => {
@@ -524,4 +525,52 @@ test("large gallery retains genuine cover and prioritizes variant diversity in b
     assert.equal(p.variantImageIndexes[1].length, 0);
   }
   assert.doesNotMatch(JSON.stringify(result), /internal-/);
+});
+
+
+test("durable private catalogue avoids repeated supplier requests, expires, and never overwrites complete with partial", async () => {
+  const { shopPreviewScope, readOrRefreshShopPreview, SHOP_PREVIEW_FRESH_MS } = await import("../lib/shop-preview-catalog-snapshot.ts");
+  let now = 100_000, sequence = 0, calls = 0;
+  const rows = new Map();
+  const bucket = {
+    async get(key) { const row = rows.get(key); return row ? {etag:row.etag,size:row.body.length,text:async()=>row.body} : null; },
+    async put(key, body, options) {
+      assert.match(key,/^quarantine\/shop-preview-catalogue\/v1\/[a-f0-9]{64}\.json$/);
+      assert.doesNotMatch(body,/secret-token/);
+      const current = rows.get(key);
+      if (options.onlyIf.etagMatches ? current?.etag !== options.onlyIf.etagMatches : !!current) return null;
+      rows.set(key,{etag:String(++sequence),body});return {etag:String(sequence)};
+    },
+  };
+  const scope = await shopPreviewScope(["secret-token", "shop"]);
+  const scope2 = await shopPreviewScope(["different-token", "shop"]);
+  assert.notEqual(scope,scope2);
+  const products = Array.from({length:460},(_,i)=>({id:String(i),supplier:"Printify",title:"Produkt "+i,category:"Ostatné",description:"",variants:[],image:null,priceCents:null,live:false}));
+  const load = async () => { calls++;return {products,complete:true}; };
+  const opts={clock:()=>now};
+  const first=await readOrRefreshShopPreview(bucket, scope, load, opts);
+  assert.equal(first.source,"live");assert.equal(first.products.length,460);
+  const second=await readOrRefreshShopPreview(bucket, scope, load, opts);
+  assert.equal(second.source,"snapshot");assert.equal(second.products.length,460);assert.equal(calls,1);
+  now+=6*60_000;
+  const partial=async()=>({products:products.slice(0,10),complete:false});
+  const warm=await readOrRefreshShopPreview(bucket,scope,partial,{...opts,maxAge:5*60_000});
+  assert.equal(warm.products.length,460);assert.equal(warm.source,"snapshot");assert.equal(sequence,1);
+  now+=SHOP_PREVIEW_FRESH_MS;
+  const expired=await readOrRefreshShopPreview(bucket,scope,partial,opts);
+  assert.equal(expired.complete,false);assert.equal(expired.products.length,10);assert.equal(sequence,1);
+  assert.equal((await readOrRefreshShopPreview(bucket,scope2,load,opts)).source,"live");
+  assert.equal(rows.size,2);
+  const corrupted=[...rows.values()][0];corrupted.body="not json";
+  assert.equal((await readOrRefreshShopPreview(bucket,scope,load,opts)).source,"live");
+});
+
+test("cached preview still checks link and applies current settings; warmer is gated",()=>{
+ const route=readFileSync("app/api/shop-share-preview/route.ts","utf8");
+ assert.ok(route.indexOf("const access = await readShopPreviewAccess")<route.indexOf("await readSharedSupplierShopCatalogue()"));
+ assert.ok(route.indexOf("await readSharedSupplierShopCatalogue()")<route.lastIndexOf("await readShopPreviewAccess"));
+ assert.match(route,/sharedShopProducts\(applyShopCatalog\(settings, products/);
+ const helper=readFileSync("lib/private-supplier-products.ts","utf8");
+ assert.match(helper,/if \(!\(await activeShopPreview\(db\)\)\) return/);
+ assert.match(readFileSync("worker/index.ts","utf8"),/warmSharedSupplierShopCatalogue\(env.DB\)/);
 });

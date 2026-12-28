@@ -103,12 +103,20 @@ function defaultCategory(product: ShopPreviewProduct, categories: ShopCategory[]
                   : null);
   return categories.some((x) => x.id === candidate) ? candidate : null;
 }
+/** A product explicitly promising the customer's photo must expose the demo uploader.
+ * Generic breed portraits, illustrations and “fotogram” are not photo templates. */
+export function promisesCustomerPhoto(title: unknown): boolean {
+  if (typeof title !== "string") return false;
+  const normalized = title.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+  return /\bvlastn(?:ou|a|u)\s+(?:fotk(?:ou|a|u)|fotografi(?:ou|a|u))\b|\bs\s+(?:fotkou|fotografiou)\s+a\s+menom\b/.test(normalized);
+}
 export function shopProductEdit(
   settings: ShopCatalogSettings,
   product: ShopPreviewProduct,
 ): ShopProductEdit {
-  return (
-    settings.edits.find((x) => x.key === productKey(product)) ?? {
+  const saved = settings.edits.find((x) => x.key === productKey(product));
+  if (saved) return { ...saved, photoPersonalization: saved.photoPersonalization === true || promisesCustomerPhoto(saved.title) };
+  return {
       key: productKey(product),
       title: product.title,
       description: product.description,
@@ -117,9 +125,8 @@ export function shopProductEdit(
       variantIds: null,
       sizeGuide: "",
       hidden: false,
-      photoPersonalization: false,
-    }
-  );
+      photoPersonalization: promisesCustomerPhoto(product.title),
+    };
 }
 export function applyShopCatalog(
   settings: ShopCatalogSettings,
@@ -160,7 +167,7 @@ export function applyShopCatalog(
       {
         ...product,
         motifSeries:
-          edit.breedIds?.length === 1 &&
+          !edit.photoPersonalization && edit.breedIds?.length === 1 &&
           edit.categoryId &&
           settings.categories.some((c) => c.id === edit.categoryId)
             ? edit.motifSeries
@@ -272,7 +279,8 @@ export function applyShopCatalogMutation(
     const previous = settings.edits.find((e) => e.key === key);
     const motifSeries =
       x.motifSeries === undefined ? previous?.motifSeries : seriesName(x.motifSeries);
-    if (motifSeries && (breedIds?.length !== 1 || !categoryId || x.photoPersonalization === true))
+    const photoPersonalization = x.photoPersonalization === true || promisesCustomerPhoto(x.title);
+    if (motifSeries && (breedIds?.length !== 1 || !categoryId || photoPersonalization))
       throw Error(
         "Pre sériu vyberte kategóriu a jedno plemeno bez vlastnej fotografie, alebo vymažte názov série.",
       );
@@ -287,7 +295,7 @@ export function applyShopCatalogMutation(
       variantIds,
       sizeGuide: clean(x.sizeGuide, 2000),
       hidden: x.hidden,
-      photoPersonalization: x.photoPersonalization === true,
+      photoPersonalization,
     };
     return {
       ...settings,

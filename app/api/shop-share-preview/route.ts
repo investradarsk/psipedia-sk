@@ -6,7 +6,7 @@ import {
 } from "@/lib/shop-share-preview-store";
 import { readShopShareBody, sharedShopProducts } from "@/lib/shop-share-preview";
 import { shopCatalogDatabase, readShopCatalogSettingsReadOnly } from "@/lib/shop-catalog-store";
-import { readSupplierShopCatalogue } from "@/lib/private-supplier-products";
+import { readSharedSupplierShopCatalogue } from "@/lib/private-supplier-products";
 import { applyShopCatalog } from "@/lib/shop-catalog-settings";
 
 export const dynamic = "force-dynamic";
@@ -24,7 +24,7 @@ export async function POST(request: Request) {
     if (!access) return invalid();
     if (body.action === "check") return reply(access);
     const settings = await readShopCatalogSettingsReadOnly(db);
-    const { products } = await readSupplierShopCatalogue({ sharedPreview: true });
+    const { products, complete, observedAt, source } = await readSharedSupplierShopCatalogue();
     const atlas = settings.edits.some((edit) => edit.breedIds?.length)
       ? await readCanonicalBreedOptions(db)
       : null;
@@ -32,6 +32,7 @@ export async function POST(request: Request) {
     if (!(await readShopPreviewAccess(db, body.token))) return invalid();
     return reply({
       ...access,
+      complete, observedAt, source,
       products: sharedShopProducts(applyShopCatalog(settings, products, atlas?.options)),
     });
   } catch {

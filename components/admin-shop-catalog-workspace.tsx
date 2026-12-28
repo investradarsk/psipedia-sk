@@ -14,6 +14,7 @@ import {
   editableVariants,
   productKey,
   shopProductEdit,
+  promisesCustomerPhoto,
   sortedShopCategories,
   type ShopCatalogSettings,
   type ShopCategory,
@@ -440,7 +441,8 @@ export function AdminShopCatalogWorkspace({
                 <label className={styles.check}>
                   <input
                     type="checkbox"
-                    checked={productForm.photoPersonalization === true}
+                    checked={productForm.photoPersonalization === true || promisesCustomerPhoto(productForm.title)}
+                    disabled={promisesCustomerPhoto(productForm.title)}
                     onChange={(e) =>
                       setProductForm((f) => f && { ...f, photoPersonalization: e.target.checked })
                     }
@@ -448,8 +450,9 @@ export function AdminShopCatalogWorkspace({
                   Vlastná fotka psa (iba testovací náhľad)
                 </label>
                 <p className={styles.help}>
-                  Povoľ len na vhodnom produkte. Fotka zostáva v prehliadači; objednávka s fotkou
-                  zatiaľ nie je možná.
+                  Ak názov sľubuje vlastnú fotku, nahratie je povolené automaticky. Pri ostatných
+                  produktoch ho môžeš povoliť ručne. Fotka zostáva v prehliadači; skutočná výroba
+                  s fotkou zatiaľ nie je možná.
                 </p>
                 <label className={styles.check}>
                   <input
