@@ -1,3 +1,4 @@
+import { refinePeak } from "./dog-voice-heatmap";
 import type { Box } from "./dog-voice-lab";
 
 export const landmarkNames = [
@@ -127,8 +128,9 @@ export async function createAnatomyAnalyzer() {
               mass += p;
           }
           const score = mass / total / (1 + Math.exp(-visibility[id]));
-          const X = (x + ((px + 0.5) / GRID) * side) / w,
-            Y = (y + ((py + 0.5) / GRID) * side) / h;
+          const refined = refinePeak(heat, start, GRID, peak);
+          const X = (x + (refined.x / GRID) * side) / w,
+            Y = (y + (refined.y / GRID) * side) / h;
           if (score >= pointGate && X >= 0 && X <= 1 && Y >= 0 && Y <= 1)
             points.push({ id, x: X, y: Y, score });
         }

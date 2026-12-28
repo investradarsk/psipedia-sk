@@ -333,38 +333,7 @@ export function acousticFeatures(samples: Float32Array, sampleRate = 16000): Aco
     const window = 0.5 - 0.5 * Math.cos((2 * Math.PI * i) / Math.max(1, count - 1));
     real[i] = (finite[i] - mean) * window;
   }
-  // Iterative radix-2 FFT; bounded to 16k samples per classifier window.
-  for (let i = 1, j = 0; i < size; i++) {
-    let bit = size >> 1;
-    for (; j & bit; bit >>= 1) j ^= bit;
-    j ^= bit;
-    if (i < j) {
-      [real[i], real[j]] = [real[j], real[i]];
-      [imaginary[i], imaginary[j]] = [imaginary[j], imaginary[i]];
-    }
-  }
-  for (let length = 2; length <= size; length *= 2) {
-    const angle = (-2 * Math.PI) / length;
-    const stepReal = Math.cos(angle);
-    const stepImaginary = Math.sin(angle);
-    for (let start = 0; start < size; start += length) {
-      let factorReal = 1;
-      let factorImaginary = 0;
-      for (let offset = 0; offset < length / 2; offset++) {
-        const even = start + offset;
-        const odd = even + length / 2;
-        const oddReal = real[odd] * factorReal - imaginary[odd] * factorImaginary;
-        const oddImaginary = real[odd] * factorImaginary + imaginary[odd] * factorReal;
-        real[odd] = real[even] - oddReal;
-        imaginary[odd] = imaginary[even] - oddImaginary;
-        real[even] += oddReal;
-        imaginary[even] += oddImaginary;
-        const nextReal = factorReal * stepReal - factorImaginary * stepImaginary;
-        factorImaginary = factorReal * stepImaginary + factorImaginary * stepReal;
-        factorReal = nextReal;
-      }
-    }
-  }
+  transformSpectrum(real, imaginary);
   let total = 0;
   let weighted = 0;
   let logTotal = 0;
@@ -769,4 +738,40 @@ export function roiAround(x: number, y: number): Box {
     w,
     h,
   };
+}
+
+export function transformSpectrum(real: Float64Array, imaginary: Float64Array) {
+  const size = real.length;
+  // Iterative radix-2 FFT; bounded to 16k samples per classifier window.
+  for (let i = 1, j = 0; i < size; i++) {
+    let bit = size >> 1;
+    for (; j & bit; bit >>= 1) j ^= bit;
+    j ^= bit;
+    if (i < j) {
+      [real[i], real[j]] = [real[j], real[i]];
+      [imaginary[i], imaginary[j]] = [imaginary[j], imaginary[i]];
+    }
+  }
+  for (let length = 2; length <= size; length *= 2) {
+    const angle = (-2 * Math.PI) / length;
+    const stepReal = Math.cos(angle);
+    const stepImaginary = Math.sin(angle);
+    for (let start = 0; start < size; start += length) {
+      let factorReal = 1;
+      let factorImaginary = 0;
+      for (let offset = 0; offset < length / 2; offset++) {
+        const even = start + offset;
+        const odd = even + length / 2;
+        const oddReal = real[odd] * factorReal - imaginary[odd] * factorImaginary;
+        const oddImaginary = real[odd] * factorImaginary + imaginary[odd] * factorReal;
+        real[odd] = real[even] - oddReal;
+        imaginary[odd] = imaginary[even] - oddImaginary;
+        real[even] += oddReal;
+        imaginary[even] += oddImaginary;
+        const nextReal = factorReal * stepReal - factorImaginary * stepImaginary;
+        factorImaginary = factorReal * stepImaginary + factorImaginary * stepReal;
+        factorReal = nextReal;
+      }
+    }
+  }
 }
