@@ -31,3 +31,4 @@ jobs:
           if-no-files-found: error
           path: |
             paired-metrics.json
+            *-research.json.gz

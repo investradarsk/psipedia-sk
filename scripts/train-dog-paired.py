@@ -2,6 +2,7 @@
 https://huggingface.co/datasets/melodyyyyy123/PRS-Group28-data
 No source media is stored or exported.
 """
+import gzip
 import csv
 import io
 import json
@@ -52,10 +53,11 @@ def audio(data):
         return None if result is None else result[1]
 
 
-def pose(data):
+def pose(data, interaction=False):
     with np.load(io.BytesIO(data), allow_pickle=False) as archive:
         points = archive["skeletons"][1].astype(float)
         boxes = archive["boxes"][1].astype(float)
+        hands = archive["skeletons"][0, :, [9, 10]].astype(float).transpose(1, 0, 2)
     width = boxes[:, 2] - boxes[:, 0]
     height = boxes[:, 3] - boxes[:, 1]
     ok = (width > 5) & (height > 5) & (boxes[:, 4] > 0)
@@ -82,24 +84,54 @@ def pose(data):
         delta = xy[:, a] - xy[:, b]
         pool(delta[:, 1])
         pool(np.linalg.norm(delta, axis=1))
+    if interaction:
+        # Distances between the nearest visible wrist and head, neck or trunk.
+        for joint in (2, 3, 4):
+            delta = hands[:, :, :2] - points[:, None, joint, :2]
+            distance = np.linalg.norm(delta, axis=2) / scale[:, None]
+            distance[hands[:, :, 2] < .35] = np.inf
+            closest = distance.min(axis=1)
+            closest[(points[:, joint, 2] < .35) | ~ok] = np.nan
+            closest[~np.isfinite(closest)] = np.nan
+            pool(closest)
+            pool(np.abs(np.diff(closest)))
     return np.asarray(features)
 
 
 def load(row):
     key = row["clip_id"]
-    if not re.fullmatch(r"d\d+_v\d+_c\d+", key):
+    if not re.fullmatch(r"d\d+_(?:p\d+_)?v\d+_c\d+", key):
         raise ValueError("Unexpected clip id")
-    body = pose(fetch("skeletons_generated/dog_" + key + ".npz"))
-    sound = audio(fetch("dog_behavior/" + key + ".mp4"))
-    return row["dog_id"], row["behavior_label"], body, sound
+    interaction = "interaction" in row
+    prefix = "interaction" if interaction else "dog"
+    folder = "interaction" if interaction else "dog_behavior"
+    body = pose(fetch(f"skeletons_generated/{prefix}_{key}.npz"), interaction)
+    sound = audio(fetch(f"{folder}/{key}.mp4"))
+    return row["dog_id"], row["interaction" if interaction else "behavior_label"], body, sound
 
 
-def benchmark(rows, paired):
+def forest():
+    return ExtraTreesClassifier(n_estimators=250, random_state=42, class_weight="balanced",
+                                min_samples_leaf=2, n_jobs=2)
+
+
+def save_model(model, name):
+    payload = dict(labels=model.classes_.tolist(), features=model.n_features_in_, trees=[
+        {key: getattr(tree.tree_, key).tolist() for key in
+         ("children_left", "children_right", "feature", "threshold", "value")}
+        for tree in model.estimators_])
+    with gzip.open(name + "-research.json.gz", "wt") as target:
+        json.dump(payload, target, allow_nan=False, separators=(",", ":"))
+
+
+def benchmark(rows, paired, task):
     dogs, labels, bodies, sounds = zip(*rows)
     y = np.array(labels)
     groups = np.array(dogs)
     classes = sorted(set(y))
     features = {"body": np.array(bodies)}
+    if task == "interaction":
+        features["dog_only"] = features["body"][:, :-18]
     if paired:
         features.update(audio=np.array(sounds), combined=np.column_stack([bodies, sounds]))
     predictions = {name: np.empty_like(y) for name in [*features, "majority"]}
@@ -107,20 +139,21 @@ def benchmark(rows, paired):
         assert not set(groups[train]).intersection(groups[test])
         predictions["majority"][test] = Counter(y[train]).most_common(1)[0][0]
         for name, x in features.items():
-            model = ExtraTreesClassifier(n_estimators=250, random_state=42, class_weight="balanced",
-                                         min_samples_leaf=2, n_jobs=2)
+            model = forest()
             model.fit(x[train], y[train])
             predictions[name][test] = model.predict(x[test])
     results = dict(dogs=len(set(dogs)), clips=len(rows), classes=classes)
     for name, pred in predictions.items():
         results[name] = dict(accuracy=accuracy_score(y, pred), macro_f1=f1_score(y, pred, average="macro"),
                              matrix=confusion_matrix(y, pred, labels=classes).tolist())
+    if not paired:
+        save_model(forest().fit(features["body"], y), task)
     print("REPORT", results)
     return results
 
 
-if __name__ == "__main__":
-    manifest = fetch("dog_behavior/dog_behavior_clips.csv").decode("utf-8-sig")
+def run(task, path):
+    manifest = fetch(path).decode("utf-8-sig")
     valid = [r for r in csv.DictReader(io.StringIO(manifest)) if r["valid"].strip() == "1"]
     print("REPORT valid", len(valid))
     with ThreadPoolExecutor(4) as pool:
@@ -128,7 +161,13 @@ if __name__ == "__main__":
     usable = [r for r in records if r[2] is not None]
     pairs = [r for r in usable if r[3] is not None]
     print("REPORT body / paired", len(usable), len(pairs), Counter(r[1] for r in pairs))
-    report = {"all_body": benchmark(usable, False), "pairs": len(pairs)}
+    report = {"all_body": benchmark(usable, False, task), "pairs": len(pairs)}
     if len(pairs) >= 30 and len(set(r[0] for r in pairs)) >= 10:
-        report["paired"] = benchmark(pairs, True)
+        report["paired"] = benchmark(pairs, True, task)
+    return report
+
+
+if __name__ == "__main__":
+    report = {"interaction": run("interaction", "interaction/clips.csv"),
+              "behavior": run("behavior", "dog_behavior/dog_behavior_clips.csv")}
     Path("paired-metrics.json").write_text(json.dumps(report, indent=2))
