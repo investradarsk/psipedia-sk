@@ -3,7 +3,7 @@
 import { ethogram } from "@/lib/dog-voice-ethogram";
 import { CommunicationReview } from "./dog-communication-review";
 import { AutomaticDogReport } from "./dog-voice-automatic-report";
-import { automaticMoment, visualCaptionAt, buildAutomaticSubtitleFile } from "@/lib/dog-voice-automatic";
+import { automaticMoment, initialVoiceEvent, visualCaptionAt, buildAutomaticSubtitleFile } from "@/lib/dog-voice-automatic";
 import { acousticSummary } from "@/lib/dog-communication-sound";
 import { facialMuzzleRegion, faceMotionAtSound, faceMotionEvidence } from "@/lib/dog-voice-face-motion";
 import { eventContext, muzzleOverlap, visualTimeline } from "@/lib/dog-communication-motion";
@@ -364,7 +364,7 @@ export function AdminDogVoiceLab({
           const detected = mergeVocalWindows(audio.windows);
           soundTimes = audio.detail.details.flatMap((e) => e.pulses.length
             ? e.pulses.map(p => (p.start+p.end)/2) : [(e.start+e.end)/2]);
-          const firstSound = detected[0];
+          const firstSound = initialVoiceEvent(detected, audio.windows);
           firstSoundAt = firstSound ? Math.min(firstSound.end - 0.001, firstSound.start + 0.02) : 0;
           // Show the already-available sound result during visual inference.
           setTime(firstSoundAt);
