@@ -1,0 +1,14 @@
+name: Verify motion asset
+on:
+  pull_request:
+    paths: ['.github/workflows/verify-dog-motion-asset.yml']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          curl -fsSL --max-time 90 https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task -o pose.task
+          sha256sum pose.task
+          unzip -t pose.task
