@@ -1,14 +1,15 @@
 """Offline context experiment on ArlingtonCL2 Barkopedia activity labels."""
-import hashlib
-import math
-from pathlib import Path
-from zipfile import ZipFile
 import csv
+import gzip
+import hashlib
 import io
 import json
+import math
 import time
 from collections import Counter
+from pathlib import Path
 from urllib.request import urlopen
+from zipfile import ZipFile
 
 import numpy as np
 import soundfile as sf
@@ -18,6 +19,7 @@ from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import classification_report, confusion_matrix, f1_score
 from sklearn.model_selection import StratifiedGroupKFold
 from sklearn.preprocessing import StandardScaler
+from sklearn.neural_network import MLPClassifier
 
 ROOT = "https://huggingface.co/datasets/ArlingtonCL2/Barkopedia_Dog_Act_Env/resolve/main/train/"
 
@@ -50,7 +52,7 @@ TARGET = {
     "rest": "rest",
 }
 BANDS = np.geomspace(80, 7600, 29)
-BINS = np.rint(BANDS / 16000 * 512).astype(int)
+BINS = np.unique(np.rint(BANDS / 16000 * 512).astype(int))
 WINDOW = np.hanning(512).astype("float32")
 
 
@@ -79,7 +81,19 @@ def extract(audio, rate):
         return None
     shape = np.log(1e-6 + bands[active] / strength[active, None])
     envelope = strength / strength.max()
+    # Ten-millisecond envelope hops. Compare amplitude over 20-800 ms,
+    # including quiet intervals, without joining disjoint bursts.
+    rhythm = []
+    for lag in (2, 4, 8, 12, 16, 20, 25, 30, 40, 50, 60, 80):
+        if len(envelope) <= lag:
+            rhythm.extend((0., 0.))
+            continue
+        left, right = envelope[:-lag], envelope[lag:]
+        rhythm.extend((np.abs(left - right).mean(),
+                       np.dot(left, right) / (np.linalg.norm(left) * np.linalg.norm(right) + 1e-8)))
     features = np.concatenate([
+        rhythm, np.percentile(envelope, [10, 25, 50, 75, 90]),
+        np.percentile(shape, [10, 90], axis=0).ravel(),
         shape.mean(axis=0), shape.std(axis=0), np.abs(np.diff(shape, axis=0)).mean(axis=0),
         [active.mean(), envelope.mean(), envelope.std(), np.abs(np.diff(envelope)).mean()],
     ])
@@ -93,11 +107,15 @@ def dataset():
     if len(lookup) != len(rows):
         raise ValueError("Repeated label IDs")
     seen, records = set(), []
-    for name in ("split1.zip", "split2.zip"):
+    checksums = {
+        "split1.zip": "167f4ce7eb0ff37554e1e7d2c91f339c4c9a9f18bc1b567885f8317ab73ec5aa",
+        "split2.zip": "dc1632dfd3a529702a9735c6a65ba563a010b99fd8273272f71b8078665e44bc",
+    }
+    for name, digest in checksums.items():
         data = fetch(name, 400_000_000)
-        print("REPORT archive", name, hashlib.sha256(data).hexdigest())
+        if hashlib.sha256(data).hexdigest() != digest:
+            raise ValueError("Unexpected archive revision")
         with ZipFile(io.BytesIO(data)) as archive:
-            print("REPORT paths", repr(archive.namelist()[:3])[:180])
             for member in archive.infolist():
                 key = Path(member.filename).stem
                 if key not in lookup or member.file_size > 5_000_000 or member.is_dir():
@@ -126,19 +144,27 @@ def evaluate(x, y, groups, env):
         6, shuffle=True, random_state=42).split(x, y, groups)]
     test, val = folds[:2]
     train = np.concatenate(folds[2:])
-    if set(groups[train]) & set(groups[test]) or set(groups[val]) & set(groups[test]):
+    partitions = [set(groups[i]) for i in (train, val, test)]
+    if sum(map(len, partitions)) != len(set(groups)):
         raise ValueError("Duplicate leakage")
     print("REPORT unique groups", len(set(groups)), "train/val/test", len(train), len(val), len(test))
     scaler = StandardScaler().fit(x[train])
     z = scaler.transform(x)
     models = {
         "linear": LogisticRegression(max_iter=1000, class_weight="balanced", C=.1),
+        "neural": MLPClassifier(hidden_layer_sizes=(96, 32), alpha=.5, max_iter=65,
+                                random_state=42, learning_rate_init=.002),
         "trees": ExtraTreesClassifier(n_estimators=180, min_samples_leaf=3,
                                       class_weight="balanced", random_state=42, n_jobs=2),
     }
     scores = {}
     for name, model in models.items():
-        model.fit(z[train], y[train])
+        if name == "neural":
+            counts = Counter(y[train])
+            weights = np.array([len(train) / (len(counts) * counts[k]) for k in y[train]])
+            model.fit(z[train], y[train], sample_weight=weights)
+        else:
+            model.fit(z[train], y[train])
         scores[name] = f1_score(y[val], model.predict(z[val]), average="macro")
     best = max(scores, key=scores.get)
     model = models[best]
@@ -159,14 +185,18 @@ def evaluate(x, y, groups, env):
     # Keep research weights out of the web bundle. Export plain numbers only.
     payload = dict(classes=model.classes_.tolist(), kind=best, mean=scaler.mean_.tolist(),
                    scale=scaler.scale_.tolist())
-    if best == "linear":
+    if best == "neural":
+        payload.update(weights=[m.tolist() for m in model.coefs_],
+                       bias=[v.tolist() for v in model.intercepts_], activation=model.activation)
+    elif best == "linear":
         payload.update(weights=model.coef_.tolist(), bias=model.intercept_.tolist())
     else:
         payload["trees"] = [
             {key: getattr(tree.tree_, key).tolist() for key in
              ("children_left", "children_right", "feature", "threshold", "value")}
             for tree in model.estimators_]
-    import gzip
+
+    payload.update(bins=BINS.tolist(), sample_rate=16000)
     with gzip.open("context-candidate.json.gz", "wt") as target:
         json.dump(payload, target, separators=(",", ":"), allow_nan=False)
 
