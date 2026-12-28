@@ -4,6 +4,8 @@ import { readFileSync } from "node:fs";
 import "./dog-voice-detail.test.mjs";
 import "./dog-voice-face.test.mjs";
 import "./dog-voice-face-motion.test.mjs";
+import "./dog-voice-transition.test.mjs";
+import "./dog-voice-models.test.mjs";
 import {
   vocalFromScores,
   mergeVocalWindows,

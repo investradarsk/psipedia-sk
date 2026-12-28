@@ -1,3 +1,4 @@
+import { retryDogCandidate } from "./dog-voice-esc";
 import { audioTrace, competingSounds, type AudioTrace } from "./dog-communication-sound";
 import { measureDetailedAcoustics, type DetailedAcoustics } from "./dog-voice-acoustics";
 import { createCanineDetector, type CanineDetector } from "./dog-voice-detector-client";
@@ -290,6 +291,9 @@ export async function analyzeAudio(
             view.boosted ? classify(view.boosted) : [],
           );
         }
+      }
+      if (!detected.vocal && energy >= MIN_DOG_AUDIO_RMS) {
+        detected = retryDogCandidate(original, clean, classify) ?? detected;
       }
       windows.push({
         start: offset / 16000,
