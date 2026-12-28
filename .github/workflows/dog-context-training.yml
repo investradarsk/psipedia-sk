@@ -19,8 +19,16 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: python -m pip install numpy==2.3.5 scipy==1.17.0 scikit-learn==1.8.0
+      - run: python -m pip install numpy==2.3.5 scipy==1.17.0 scikit-learn==1.8.0 soundfile==0.13.1
       - run: python -u scripts/train-dog-context.py
         env:
           OPENBLAS_NUM_THREADS: "1"
           OMP_NUM_THREADS: "2"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: context-research
+          retention-days: 14
+          if-no-files-found: error
+          path: |
+            context-metrics.json
+            context-candidate.json.gz
