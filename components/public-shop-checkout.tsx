@@ -17,6 +17,7 @@ import {
   type PublicCheckoutErrors,
   type PublicCheckoutValues,
 } from "@/lib/shop-public-checkout";
+import { normalizeCouponCode } from "@/lib/shop-private-coupons";
 import {
   PUBLIC_PRICE_NO_DELIVERY_PROMISE,
   PUBLIC_PRICE_NO_HIDDEN_FEES,
@@ -379,7 +380,7 @@ export function PublicCheckoutView({
               setVerification("Vyberte spôsob dopravy.");
               return;
             }
-            if (coupon.trim() !== appliedCoupon.trim()) {
+            if (normalizeCouponCode(coupon) !== normalizeCouponCode(appliedCoupon)) {
               setVerification("Potvrďte zmenu tlačidlom Použiť kupón.");
               return;
             }
@@ -409,6 +410,16 @@ export function PublicCheckoutView({
                 : null;
               const q = payload?.quote;
               if (controller.signal.aborted) return;
+              // The server merges rows with the same slug+variant (the
+              // printed name stays in the browser), so compare aggregated
+              // quantities per slug+variant, not row by row.
+              const expected = new Map<string, { quantity: number; unitPriceCents: number }>();
+              for (const item of items) {
+                const key = `${item.slug}\n${item.variant}`;
+                const row = expected.get(key);
+                if (row) row.quantity += item.quantity;
+                else expected.set(key, { quantity: item.quantity, unitPriceCents: item.priceCents });
+              }
               const matches =
                 q?.currency === "EUR" &&
                 q.totalCents === summary.totalCents &&
@@ -417,15 +428,14 @@ export function PublicCheckoutView({
                 q.shippingCents === summary.shippingCents &&
                 q.couponCode === summary.couponCode &&
                 Array.isArray(q.lines) &&
-                q.lines.length === items.length &&
-                items.every((item, i) => {
-                  const line = q.lines[i];
+                q.lines.length === expected.size &&
+                q.lines.every((line) => {
+                  const row = expected.get(`${line?.slug}\n${line?.variant}`);
                   return (
-                    line?.slug === item.slug &&
-                    line.variant === item.variant &&
-                    line.quantity === item.quantity &&
-                    line.unitPriceCents === item.priceCents &&
-                    line.lineTotalCents === item.priceCents * item.quantity
+                    row !== undefined &&
+                    line.quantity === row.quantity &&
+                    line.unitPriceCents === row.unitPriceCents &&
+                    line.lineTotalCents === row.unitPriceCents * row.quantity
                   );
                 });
               setVerification(

@@ -126,3 +126,10 @@ test("terms consent is required, marketing consent is optional", () => {
   assert.match(source, /Nepovinné, súhlas môžem kedykoľvek/);
   assert.match(source, /useState\(false\);\s*\n\s*const \[marketingConsent/);
 });
+
+test("phone raw length is capped, not only the digit count", () => {
+  assert.ok(
+    validatePublicCheckout({ ...values, phone: "+" + "() ".repeat(50) + "421900123456" }).phone,
+  );
+  assert.deepEqual(validatePublicCheckout(values), {});
+});

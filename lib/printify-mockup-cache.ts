@@ -2,7 +2,7 @@ import {
   validCachedPrintifyMockups,
   type PrintifyMockupCache,
   type PrintifyImage,
-} from "./printify-catalog";
+} from "./printify-catalog.ts";
 
 /**
  * Named Worker cache, isolated from normal public HTML/API caching. Only
@@ -11,8 +11,12 @@ import {
  */
 const CACHE_NAME = "psipedia-private-printify-mockups-v1";
 const TTL_SECONDS = 300;
-const MAX_ENTRIES = 500;
-const MAX_SNAPSHOT_CHARS = 1_000_000;
+// Aligned with the Printify catalogue read cap (1,500 products in
+// lib/printify-catalog.ts): at 500 the snapshot silently dropped mockups
+// for every product past the cap once the shop grew beyond it.
+export const PRINTIFY_MOCKUP_CACHE_MAX_ENTRIES = 1_500;
+const MAX_ENTRIES = PRINTIFY_MOCKUP_CACHE_MAX_ENTRIES;
+const MAX_SNAPSHOT_CHARS = 2_000_000;
 type Snapshot = Record<string, { observedAt: number; images: PrintifyImage[] }>;
 const writes = new Map<number, Promise<void>>();
 function snapshotKey(shopId: number) {
@@ -42,6 +46,33 @@ async function readSnapshot(shopId: number): Promise<Snapshot> {
   }
   return out;
 }
+function trimImages(images: PrintifyImage[], keep: number): PrintifyImage[] {
+  if (images.length <= keep) return images;
+  const fallback = images.find((image) => image.isDefault) ?? images[0];
+  const kept = [fallback, ...images.filter((image) => image !== fallback).slice(0, keep - 1)];
+  return images.filter((image) => kept.includes(image));
+}
+/**
+ * Degrade instead of dropping the whole snapshot: fewer gallery images per
+ * product first (the default/cover image always stays), then the oldest
+ * entries. Returns null only when even one cover image cannot fit, which
+ * the per-entry validation bounds make unreachable in practice.
+ */
+function encodeSnapshot(items: [string, { observedAt: number; images: PrintifyImage[] }][]): string | null {
+  for (const keep of [12, 4, 1]) {
+    const raw = JSON.stringify(
+      Object.fromEntries(items.map(([id, item]) => [id, { ...item, images: trimImages(item.images, keep) }])),
+    );
+    if (raw.length <= MAX_SNAPSHOT_CHARS) return raw;
+  }
+  let bounded = items.map(([id, item]) => [id, { ...item, images: trimImages(item.images, 1) }] as const);
+  while (bounded.length > 1) {
+    bounded = bounded.slice(0, Math.ceil(bounded.length / 2));
+    const raw = JSON.stringify(Object.fromEntries(bounded));
+    if (raw.length <= MAX_SNAPSHOT_CHARS) return raw;
+  }
+  return null;
+}
 async function updateSnapshot(shopId: number, updates: Record<string, PrintifyImage[]>) {
   // Serialize writes within an isolate; a cache is best effort across isolates.
   const previous = writes.get(shopId) ?? Promise.resolve();
@@ -57,15 +88,8 @@ async function updateSnapshot(shopId: number, updates: Record<string, PrintifyIm
       const items = Object.entries(snapshot)
         .sort((a, b) => b[1].observedAt - a[1].observedAt)
         .slice(0, MAX_ENTRIES);
-      let bounded = Object.fromEntries(items);
-      let raw = JSON.stringify(bounded);
-      if (raw.length > MAX_SNAPSHOT_CHARS) {
-        bounded = Object.fromEntries(
-          items.map(([id, item]) => [id, { ...item, images: item.images.slice(0, 1) }]),
-        );
-        raw = JSON.stringify(bounded);
-      }
-      if (raw.length <= MAX_SNAPSHOT_CHARS)
+      const raw = encodeSnapshot(items);
+      if (raw !== null)
         await (
           await caches.open(CACHE_NAME)
         ).put(

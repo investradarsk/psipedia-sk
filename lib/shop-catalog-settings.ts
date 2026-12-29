@@ -18,6 +18,9 @@ export type ShopProductEdit = {
   hidden: boolean;
   photoPersonalization?: boolean;
 };
+// Printify reads up to 1,500 products and Printful up to 250; every one of
+// them may carry an admin edit, so the edit cap must cover both.
+export const SHOP_CATALOG_MAX_EDITS = 1_750;
 export type ShopCatalogSettings = {
   revision: number;
   categories: ShopCategory[];
@@ -248,8 +251,8 @@ export function applyShopCatalogMutation(
     const key = clean(x.key, 100, true),
       product = products.find((p) => productKey(p) === key);
     if (!product) throw Error("Produkt sa nepodarilo overiť u dodávateľa. Obnov katalóg.");
-    if (settings.edits.length >= 1000 && !settings.edits.some((e) => e.key === key))
-      throw Error("Najviac 1 000 upravených produktov.");
+    if (settings.edits.length >= SHOP_CATALOG_MAX_EDITS && !settings.edits.some((e) => e.key === key))
+      throw Error("Najviac 1 750 upravených produktov.");
     const categoryId = x.categoryId === null ? null : clean(x.categoryId, 64, true);
     if (categoryId !== null && !settings.categories.some((c) => c.id === categoryId))
       throw Error("Kategória neexistuje.");

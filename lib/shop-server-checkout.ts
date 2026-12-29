@@ -72,9 +72,12 @@ export function isValidIco(value: string): boolean {
   const sum = [...value.slice(0, 7)].reduce((acc, d, i) => acc + Number(d) * (8 - i), 0);
   return (11 - (sum % 11)) % 10 === Number(value[7]);
 }
-export const isValidDic = (v: string) => /^\d{10}$/.test(v);
+/** DIČ: SK has exactly 10 digits, CZ 8–10; the company may be registered in
+ * the other country than the delivery address, so accept the union. */
+export const isValidDic = (v: string) => /^\d{8,10}$/.test(v);
+/** IČ DPH: SK is SK + 10 digits, CZ is CZ + 8–10 digits. */
 export const isValidIcDph = (v: string) =>
-  /^(SK|CZ)\d{8,10}$/.test(v.replace(/\s/g, "").toUpperCase());
+  /^(SK\d{10}|CZ\d{8,10})$/.test(v.replace(/\s/g, "").toUpperCase());
 
 const BUYER_FIELDS = [
   "contactName",
@@ -110,9 +113,22 @@ export function validateBuyerSnapshot(input: unknown): string[] {
       errors.push("Neplatné údaje kupujúceho.");
       return "";
     }
+    // The note may span lines; CRLF from Windows clients is fine and is
+    // normalised to LF in the snapshot, a lone CR is not.
     const controlChars =
-      name === "note" ? /[\u0000-\u0009\u000b-\u001f\u007f]/ : /[\u0000-\u001f\u007f]/;
-    if (controlChars.test(value)) errors.push("Údaje nesmú obsahovať riadiace znaky.");
+      name === "note"
+        ? /[\u0000-\u0009\u000b\u000c\u000e-\u001f\u007f]|\r(?!\n)/
+        : /[\u0000-\u001f\u007f]/;
+    // Bidi/format controls can visually reorder names and addresses in
+    // e-mails and invoices, so they never belong in buyer data.
+    const formatChars = /[\u200e\u200f\u202a-\u202e\u2066-\u2069\ufeff]/;
+    if (controlChars.test(value) || formatChars.test(value))
+      errors.push("Údaje nesmú obsahovať riadiace znaky.");
+    // Raw length caps: separator-only padding must not pass validation
+    // just because the normalised snapshot would be short.
+    const maxRawLength = { phone: 25, ico: 20, dic: 20, icDph: 20 } as const;
+    if (name in maxRawLength && value.length > maxRawLength[name as keyof typeof maxRawLength])
+      errors.push("Neplatné údaje kupujúceho.");
     return value;
   };
   const values = Object.fromEntries(BUYER_FIELDS.map((name) => [name, field(name)])) as Record<
@@ -134,7 +150,7 @@ export function validateBuyerSnapshot(input: unknown): string[] {
     dic = values.dic.trim(),
     icDph = values.icDph.trim();
   if (ico && !isValidIco(ico)) errors.push("IČO nie je platné.");
-  if (dic && !isValidDic(dic)) errors.push("DIČ má mať 10 číslic.");
+  if (dic && !isValidDic(dic)) errors.push("DIČ má mať 8 až 10 číslic.");
   if (icDph && !isValidIcDph(icDph)) errors.push("IČ DPH nie je platné.");
   const companyName = values.companyName.trim();
   if (companyName && (companyName.length < 2 || companyName.length > 160))
@@ -154,11 +170,24 @@ export function priceServerCheckout(input: {
   vatRatePercent?: number;
 }): { ok: true; quote: ServerCheckoutQuote } | { ok: false; errors: string[] } {
   const errors: string[] = [];
-  if (!input.items.length || input.items.length > PUBLIC_CART_MAX_ITEMS)
+  // Items arrive as untrusted JSON at the route boundary; a malformed row
+  // is a validation error here too, never a TypeError for future callers.
+  const items = Array.isArray(input.items) ? input.items : [];
+  if (!items.length || items.length > PUBLIC_CART_MAX_ITEMS)
     errors.push("Košík je prázdny alebo príliš veľký.");
   const bySlug = new Map(input.catalogue.map((p) => [p.slug, p]));
   const lines: ServerCheckoutLine[] = [];
-  for (const item of input.items) {
+  const lineByKey = new Map<string, ServerCheckoutLine>();
+  for (const item of items) {
+    if (
+      !item ||
+      typeof item !== "object" ||
+      typeof item.slug !== "string" ||
+      typeof item.variant !== "string"
+    ) {
+      errors.push("Neplatná položka košíka.");
+      continue;
+    }
     if (
       !Number.isSafeInteger(item.quantity) ||
       item.quantity < 1 ||
@@ -177,14 +206,31 @@ export function priceServerCheckout(input: {
       continue;
     }
     const unitPriceCents = publicVariantPrice(product, item.variant);
-    lines.push({
-      slug: product.slug,
-      title: product.title,
-      variant: item.variant,
-      quantity: item.quantity,
-      unitPriceCents,
-      lineTotalCents: unitPriceCents * item.quantity,
-    });
+    if (!Number.isSafeInteger(unitPriceCents) || unitPriceCents < 1) {
+      // A corrupt catalogue price must never quote the product for free.
+      errors.push(`Produkt ${product.title} momentálne nemá platnú cenu.`);
+      continue;
+    }
+    // Personalisation stays in the browser, so the same variant with
+    // different printed names arrives as several rows; the quote merges
+    // them into one line. Total bounds are unchanged (rows × 99).
+    const key = `${product.slug}\n${item.variant}`;
+    const existing = lineByKey.get(key);
+    if (existing) {
+      existing.quantity += item.quantity;
+      existing.lineTotalCents = existing.unitPriceCents * existing.quantity;
+    } else {
+      const line: ServerCheckoutLine = {
+        slug: product.slug,
+        title: product.title,
+        variant: item.variant,
+        quantity: item.quantity,
+        unitPriceCents,
+        lineTotalCents: unitPriceCents * item.quantity,
+      };
+      lineByKey.set(key, line);
+      lines.push(line);
+    }
   }
   if (errors.length) return { ok: false, errors };
   const subtotalCents = lines.reduce((a, l) => a + l.lineTotalCents, 0);
@@ -247,6 +293,8 @@ export function buildServerCheckout(input: {
     !/^[A-Za-z0-9_-]{16,128}$/.test(input.idempotencyKey)
   )
     errors.push("Neplatný idempotency kľúč.");
+  if (input.now !== undefined && !(input.now instanceof Date && Number.isFinite(input.now.getTime())))
+    errors.push("Neplatný čas objednávky.");
   if (errors.length) return { ok: false, errors };
   const priced = priceServerCheckout({
     catalogue: input.catalogue,
@@ -272,7 +320,7 @@ export function buildServerCheckout(input: {
       city: b.city!.trim(),
       postalCode: b.postalCode!.replace(/\s/g, "").replace(/^(\d{3})(\d{2})$/, "$1 $2"),
       country: b.country as ShopShippingCountry,
-      note: (b.note ?? "").trim(),
+      note: (b.note ?? "").replace(/\r\n/g, "\n").trim(),
       companyName: (b.companyName ?? "").trim(),
       ico: (b.ico ?? "").trim(),
       dic: (b.dic ?? "").trim(),

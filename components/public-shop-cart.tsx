@@ -162,11 +162,15 @@ export function AddToPublicCart({ product }: { product: PublicShopProduct }) {
   const [variant, setVariant] = useState(product.variants[0] ?? "");
   const [quantity, setQuantity] = useState(1);
   const [personalization, setPersonalization] = useState("");
-  const [added, setAdded] = useState(false);
+  const [added, setAdded] = useState<"" | "ok" | "capped" | "full">("");
 
   const add = () => {
-    update(addPublicCartItem(items, product, { variant, quantity, personalization }));
-    setAdded(true);
+    const next = addPublicCartItem(items, product, { variant, quantity, personalization });
+    const before = publicCartTotals(items).count;
+    const after = publicCartTotals(next).count;
+    update(next);
+    // Never claim success when the cart cap silently dropped the item.
+    setAdded(after === before ? "full" : after - before < quantity ? "capped" : "ok");
   };
 
   return (
@@ -221,9 +225,21 @@ export function AddToPublicCart({ product }: { product: PublicShopProduct }) {
       <button type="button" onClick={add} disabled={!variant}>
         Pridať do košíka
       </button>
-      {added && (
+      {added === "ok" && (
         <p role="status">
           Pridané. <Link href="/obchod/kosik">Pozrieť košík</Link>
+        </p>
+      )}
+      {added === "capped" && (
+        <p role="status">
+          V košíku je už najvyššie množstvo tejto položky (99 ks), viac sa nepridalo.{" "}
+          <Link href="/obchod/kosik">Pozrieť košík</Link>
+        </p>
+      )}
+      {added === "full" && (
+        <p role="alert">
+          Košík je plný, položka sa nepridala. Odstráňte z košíka inú položku a skúste to znova.{" "}
+          <Link href="/obchod/kosik">Pozrieť košík</Link>
         </p>
       )}
     </div>

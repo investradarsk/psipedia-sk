@@ -170,3 +170,23 @@ test("saved list parses and reconciles like the cart, UI stays browser-only", ()
   assert.match(component, /Vrátiť do košíka/);
   assert.doesNotMatch(component, /fetch\(|stripe/i);
 });
+
+test("stored cart drops non-web image URLs and bidi controls", () => {
+  const base = {
+    slug: product.slug,
+    title: "Tričko",
+    variant: "M",
+    quantity: 1,
+    priceCents: 2490,
+    personalization: "Re\u202ex",
+  };
+  for (const image of ["javascript:alert(1)", "data:image/svg+xml,x", "//evil.example/x.jpg"]) {
+    const [item] = parseStoredPublicCart(JSON.stringify([{ ...base, image }]));
+    assert.equal(item.image, "");
+    assert.equal(item.personalization, "Rex");
+  }
+  const [ok] = parseStoredPublicCart(JSON.stringify([{ ...base, image: product.image }]));
+  assert.equal(ok.image, product.image);
+  const [relative] = parseStoredPublicCart(JSON.stringify([{ ...base, image: "/x.jpg" }]));
+  assert.equal(relative.image, "/x.jpg");
+});

@@ -683,3 +683,91 @@ test("bounded warm refresh rotates past unresolved or hidden draft products usin
  await readPrintifyCatalogue({PRINTIFY_API_TOKEN:"secret"},fetcher,{mockupCache:cache,enrichMockups:false});
  assert.equal(seen.length,count);
 });
+
+test("Printful store paging follows Printful's own page size, not the requested limit",async()=>{
+ const opts={PRINTFUL_API_TOKEN:"pf-secret-token",PRINTFUL_STORE_ID:"42"};
+ const rows=[1,2,3].map(id=>({id,external_id:"s"+id,name:"Store "+id,thumbnail_url:pfPhoto}));
+ const offsets=[];
+ const live=await readPrintfulCatalogue(opts,async url=>{
+   if(url.includes("/product-templates?"))return pfPage([]);
+   if(url.includes("/store/products?")){
+     const offset=Number(new URL(url).searchParams.get("offset"));offsets.push(offset);
+     // Printful pages sync products at its own default (here 2), ignoring limit=50.
+     return json({code:200,result:rows.slice(offset,offset+2),paging:{total:3,offset,limit:2}});
+   }
+   const id=Number(url.split("/").pop());
+   return json({code:200,result:{sync_product:rows[id-1],sync_variants:[]}});
+ });
+ assert.equal(live.store.status,"connected");assert.equal(live.store.products.length,3);
+ assert.deepEqual(offsets,[0,2]);
+});
+test("Printful template with over 100 variants and duplicate variant ids still loads",async()=>{
+ const ids=Array.from({length:150},(_,i)=>i+1);
+ const live=await readPrintfulCatalogue({PRINTFUL_API_TOKEN:"pf-secret-token"},async url=>
+   url.includes("/product-templates?")
+     ? pfPage([{...pfTemplate,available_variant_ids:[...ids,1,2]}])
+     : json({code:200,result:{product:{id:8},variants:[]}}));
+ assert.equal(live.templates.status,"connected");
+ assert.equal(live.templates.products[0].variants.length,150);
+});
+test("Printful scope and store-context errors are classified without echoing the message",async()=>{
+ const opts={PRINTFUL_API_TOKEN:"pf-secret-token",PRINTFUL_STORE_ID:"42"};
+ const out=await readPrintfulCatalogue(opts,async url=>url.includes("/product-templates?")
+   ? json({code:403,result:"Scope product_templates/read is not allowed for this token",error:{reason:"Forbidden",message:"Scope product_templates/read is not allowed"}},403)
+   : json({code:403,result:"This endpoint requires store_id",error:{reason:"Forbidden",message:"This endpoint requires store_id"}},403));
+ // Templates retry once without the store header, then surface the scope reason.
+ assert.deepEqual(out.templates,{status:"unauthorized",httpStatus:403,reason:"missing_scope"});
+ assert.deepEqual(out.store,{status:"unauthorized",httpStatus:403,reason:"store_context"});
+ assert.doesNotMatch(JSON.stringify(out),/not allowed|requires store_id|pf-secret-token/);
+});
+test("Printful templates fall back to no store header when the configured store is rejected",async()=>{
+ const opts={PRINTFUL_API_TOKEN:"pf-secret-token",PRINTFUL_STORE_ID:"42"};
+ const seen=[];
+ const live=await readPrintfulCatalogue(opts,async(url,init)=>{
+   if(url.includes("/product-templates?")){
+     seen.push(init.headers["X-PF-Store-Id"]??null);
+     if(init.headers["X-PF-Store-Id"])return json({code:403,result:"Unknown store_id"},403);
+     return pfPage([pfTemplate]);
+   }
+   if(url.includes("/store/products?"))return json({code:403,result:"Unknown store_id"},403);
+   return json({code:200,result:pfBlank});
+ });
+ assert.deepEqual(seen,["42",null]);
+ assert.equal(live.templates.status,"connected");
+ assert.equal(live.store.status,"unauthorized");
+});
+test("ephemeral mockup cache holds the full 1,500-product catalogue and degrades gallery size instead of dropping products", async () => {
+  const store = new Map();
+  const previous = globalThis.caches;
+  globalThis.caches = {
+    open: async () => ({
+      match: async (request) =>
+        store.has(request.url) ? new Response(store.get(request.url)) : undefined,
+      put: async (request, response) => store.set(request.url, await response.text()),
+    }),
+  };
+  try {
+    const { printifyMockupCache, PRINTIFY_MOCKUP_CACHE_MAX_ENTRIES } = await import(
+      "../lib/printify-mockup-cache.ts"
+    );
+    assert.equal(PRINTIFY_MOCKUP_CACHE_MAX_ENTRIES, 1500);
+    const cache = printifyMockupCache();
+    const id = (i) => i.toString(16).padStart(24, "0");
+    const updates = {};
+    for (let i = 0; i < 1500; i++)
+      updates[id(i)] = Array.from({ length: 12 }, (_, j) => ({
+        src: "https://images.printify.com/mockup/" + id(i) + "/12/123/view" + j + ".jpg",
+        variantIds: [12, 13, 14, 15, 16, 17, 18, 19],
+        isDefault: j === 3,
+        position: "front",
+      }));
+    await cache.setCatalogue(8, updates);
+    const got = await cache.getCatalogue(8);
+    const rows = Object.values(got);
+    assert.equal(rows.length, 1500);
+    assert.ok(rows.every((row) => row.length >= 1 && row.some((image) => image.isDefault)));
+  } finally {
+    if (previous === undefined) delete globalThis.caches;
+    else globalThis.caches = previous;
+  }
+});

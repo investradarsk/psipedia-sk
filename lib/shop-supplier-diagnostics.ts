@@ -252,18 +252,32 @@ function printfulFeed(
           "Ulož token ako Worker secret PRINTFUL_API_TOKEN. Hodnotu nikdy neposielaj cez chat.",
         httpStatus,
       };
-    case "unauthorized":
+    case "unauthorized": {
+      // A 403 with a scope reason means the token was created without this
+      // endpoint's scope; Printful scopes cannot be added to an existing
+      // token, so the fix is a new account-level token with both read scopes.
+      const scope = id === "printful-store" ? "sync_products/read" : "product_templates/read";
       return {
         ...base,
         state: "blocked",
         statusLabel: "Prístup odmietnutý",
-        detail: "Printful odmietol prístup" + httpText + ".",
+        detail:
+          feed.reason === "missing_scope"
+            ? "Token nemá oprávnenie " + scope + " pre tento zdroj" + httpText + "."
+            : feed.reason === "store_context"
+              ? "Printful neprijal kontext predajného kanála (PRINTFUL_STORE_ID)" + httpText + "."
+              : "Printful odmietol prístup" + httpText + ".",
         nextStep:
-          id === "printful-store"
-            ? "Skontroluj platnosť tokenu a či patrí k nastavenému predajnému kanálu (PRINTFUL_STORE_ID)."
-            : "Skontroluj platnosť tokenu a jeho oprávnenia len na čítanie.",
+          feed.reason === "missing_scope"
+            ? "V Printful Developer Portal vytvor nový account-level token s oprávneniami product_templates/read aj sync_products/read (existujúcemu tokenu sa oprávnenia pridať nedajú) a ulož ho ako Worker secret PRINTFUL_API_TOKEN. Hodnotu nikdy neposielaj cez chat."
+            : feed.reason === "store_context"
+              ? "Over, že PRINTFUL_STORE_ID je ID existujúceho predajného kanála tohto Printful účtu (Stores v Printful dashboarde), a obnov stránku."
+              : id === "printful-store"
+                ? "Skontroluj platnosť tokenu, oprávnenie sync_products/read a či PRINTFUL_STORE_ID patrí tomuto účtu."
+                : "Skontroluj platnosť tokenu a oprávnenie product_templates/read (account-level token).",
         httpStatus,
       };
+    }
     case "incomplete":
       return {
         ...base,

@@ -60,9 +60,9 @@ export function AdminShopSharePreview() {
     setPhotoProgress("Načítavame katalóg…");
     try {
       let offset = 0;
-      // Explicit Admin action, no guest or recurring refresh. At most 167 bounded
-      // batches for the provider's 1000-product catalogue safety limit.
-      for (let batch = 0; batch < 167; batch++) {
+      // Explicit Admin action, no guest or recurring refresh. At most 250 bounded
+      // batches for the provider's 1,500-product catalogue safety limit.
+      for (let batch = 0; batch < 250; batch++) {
         const response = await fetch("/api/admin/eshop/share-preview/mockups", {
           method: "POST",
           headers: { "Content-Type": "application/json" },

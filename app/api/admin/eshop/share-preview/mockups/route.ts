@@ -24,7 +24,7 @@ export async function POST(request: Request) {
     typeof offset !== "number" ||
     !Number.isSafeInteger(offset) ||
     offset < 0 ||
-    offset > 1000 ||
+    offset > 1500 ||
     offset % 6 !== 0
   )
     return reply({ error: "Neplatná dávka." }, 400);

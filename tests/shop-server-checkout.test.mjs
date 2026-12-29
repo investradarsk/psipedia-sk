@@ -270,3 +270,144 @@ test("buyer snapshot normalizes phone and postal code", () => {
   assert.equal(result.buyer.postalCode, "949 01");
   assert.equal(result.buyer.country, "SK");
 });
+
+test("duplicate rows merge into one quote line, malformed rows never throw", () => {
+  const merged = priceServerCheckout({
+    catalogue,
+    items: [
+      { slug: "printify-abc", variant: "M", quantity: 60 },
+      { slug: "printify-abc", variant: "M", quantity: 60 },
+      { slug: "printify-abc", variant: "L", quantity: 1 },
+    ],
+    shippingSettings,
+    country: "SK",
+    shippingMethodId: "sk-kurier",
+  });
+  assert.equal(merged.ok, true);
+  assert.equal(merged.quote.lines.length, 2);
+  assert.equal(merged.quote.lines[0].quantity, 120);
+  assert.equal(merged.quote.lines[0].lineTotalCents, 120 * 2490);
+  for (const items of [[null], ["x"], [42], "x", null, undefined]) {
+    const r = priceServerCheckout({
+      catalogue,
+      items,
+      shippingSettings,
+      country: "SK",
+      shippingMethodId: "sk-kurier",
+    });
+    assert.equal(r.ok, false);
+  }
+  // A corrupt zero catalogue price is an error, never a free product.
+  const zero = priceServerCheckout({
+    catalogue: [{ ...catalogue[0], priceCents: 0 }],
+    items: [{ slug: "printify-abc", variant: "M", quantity: 1 }],
+    shippingSettings,
+    country: "SK",
+    shippingMethodId: "sk-kurier",
+  });
+  assert.equal(zero.ok, false);
+});
+
+test("SK/CZ B2B identifiers, CRLF note, raw length caps, bidi controls", () => {
+  const build = (patch) =>
+    buildServerCheckout({
+      catalogue,
+      items: [{ slug: "printify-abc", variant: "M", quantity: 1 }],
+      shippingSettings,
+      shippingMethodId: "sk-kurier",
+      buyer,
+      termsAccepted: true,
+      marketingConsent: false,
+      idempotencyKey: "test-key-1234567890",
+      ...patch,
+    });
+  // Czech company: DIČ and IČ DPH may have 8–10 digits.
+  const cz = build({
+    buyer: {
+      ...buyer,
+      country: "CZ",
+      postalCode: "110 00",
+      companyName: "Firma s.r.o.",
+      ico: "12345679",
+      dic: "123456789",
+      icDph: "CZ123456789",
+    },
+  });
+  assert.equal(cz.ok, false); // SK shipping method for a CZ buyer
+  assert.deepEqual(
+    validateBuyerSnapshot({
+      ...buyer,
+      country: "CZ",
+      postalCode: "110 00",
+      companyName: "Firma s.r.o.",
+      ico: "12345679",
+      dic: "123456789",
+      icDph: "CZ123456789",
+    }),
+    [],
+  );
+  // Slovak IČ DPH must have exactly 10 digits.
+  assert.ok(
+    validateBuyerSnapshot({
+      ...buyer,
+      companyName: "Firma s.r.o.",
+      icDph: "SK12345678",
+    }).length > 0,
+  );
+  // CRLF in the note is accepted and normalised; a lone CR is not.
+  const crlf = build({ buyer: { ...buyer, note: "prvý\r\ndruhý" } });
+  assert.equal(crlf.ok, true);
+  assert.equal(crlf.buyer.note, "prvý\ndruhý");
+  assert.equal(build({ buyer: { ...buyer, note: "prvý\rdruhý" } }).ok, false);
+  // Separator padding cannot smuggle an over-long phone / IČ DPH through.
+  assert.equal(
+    build({ buyer: { ...buyer, phone: "+" + "() ".repeat(100) + "421900123456" } }).ok,
+    false,
+  );
+  assert.ok(
+    validateBuyerSnapshot({
+      ...buyer,
+      companyName: "Firma s.r.o.",
+      icDph: "SK" + " ".repeat(100) + "2020123456",
+    }).length > 0,
+  );
+  // Bidi controls stay out of the snapshot.
+  assert.equal(build({ buyer: { ...buyer, contactName: "Jana\u202eNováková" } }).ok, false);
+  // An invalid clock is a validation error, not a RangeError.
+  assert.equal(build({ now: new Date("invalid") }).ok, false);
+});
+
+test("rate limiter prunes expired buckets and caps its map", async () => {
+  const { SHOP_RATE_LIMIT_MAX_BUCKETS } = await import("../lib/shop-rate-limit.ts");
+  const limiter = new FixedWindowRateLimiter();
+  for (let i = 0; i < SHOP_RATE_LIMIT_MAX_BUCKETS; i++) {
+    assert.equal(limiter.check("checkoutQuote", `ip-${i}`, 1000).allowed, true);
+  }
+  // A new key while every bucket is live: allowed untracked, map capped.
+  assert.equal(limiter.check("checkoutQuote", "new-ip", 1000).allowed, true);
+  // Tracked keys are still limited.
+  let last;
+  for (let i = 0; i < 31; i++) last = limiter.check("checkoutQuote", "ip-0", 1000);
+  assert.equal(last.allowed, false);
+  // After the window, expired buckets are pruned and tracking resumes.
+  assert.equal(limiter.check("checkoutQuote", "later-ip", 1000 + 120_000).allowed, true);
+  for (let i = 0; i < 31; i++) last = limiter.check("checkoutQuote", "later-ip", 1000 + 120_000);
+  assert.equal(last.allowed, false);
+});
+test("rate limiter buckets are bounded and expired buckets are pruned first", () => {
+  const limiter = new FixedWindowRateLimiter(3);
+  for (let i = 0; i < 30; i++) limiter.check("checkoutQuote", "1.1.1.1", 1000);
+  assert.equal(limiter.check("checkoutQuote", "1.1.1.1", 1000).allowed, false);
+  // Filling past the cap evicts the oldest bucket instead of growing forever.
+  limiter.check("checkoutQuote", "2.2.2.2", 1000);
+  limiter.check("checkoutQuote", "3.3.3.3", 1000);
+  limiter.check("checkoutQuote", "4.4.4.4", 1000);
+  assert.equal(limiter.check("checkoutQuote", "1.1.1.1", 1000).allowed, true);
+  // An expired bucket is pruned before any live bucket is evicted.
+  const pruning = new FixedWindowRateLimiter(2);
+  pruning.check("checkoutQuote", "old", 1000);
+  for (let i = 0; i < 30; i++) pruning.check("checkoutQuote", "live", 61_500);
+  assert.equal(pruning.check("checkoutQuote", "live", 61_500).allowed, false);
+  pruning.check("checkoutQuote", "new", 61_500);
+  assert.equal(pruning.check("checkoutQuote", "live", 61_500).allowed, false);
+});

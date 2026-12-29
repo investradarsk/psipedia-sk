@@ -31,7 +31,14 @@ export type PublicCartItem = {
 export type PublicCartTotals = { count: number; subtotalCents: number };
 
 const cleanText = (value: unknown, max: number): string =>
-  typeof value === "string" ? value.trim().replace(/\s+/g, " ").slice(0, max) : "";
+  typeof value === "string"
+    ? value
+        // Bidi/format controls would reorder the printed personalisation.
+        .replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, "")
+        .trim()
+        .replace(/\s+/g, " ")
+        .slice(0, max)
+    : "";
 
 const cleanQuantity = (value: unknown): number => {
   const quantity = typeof value === "number" ? Math.floor(value) : Number.NaN;
@@ -172,7 +179,10 @@ export function parseStoredPublicCart(raw: string | null): PublicCartItem[] {
     const row = entry as Record<string, unknown>;
     const slug = cleanText(row.slug, 60);
     const title = cleanText(row.title, 200);
-    const image = cleanText(row.image, 2000);
+    const rawImage = cleanText(row.image, 2000);
+    // Only web or site-relative photos render; anything else (javascript:,
+    // data:, …) drops to empty and reconcile restores the catalogue photo.
+    const image = /^(https?:\/\/|\/(?![/\\]))/.test(rawImage) ? rawImage : "";
     const variant = cleanText(row.variant, 100);
     const quantity = cleanQuantity(row.quantity);
     const priceCents =

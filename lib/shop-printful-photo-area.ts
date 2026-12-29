@@ -53,7 +53,9 @@ export async function readPrintfulTemplatePhotoArea(
     return obj(envelope.result);
   }
   try {
-    const template = await get("/product-templates/" + templateId);
+    // Account-level token: send store context like the catalogue reader does,
+    // otherwise Printful rejects the template read.
+    const template = await get("/product-templates/" + templateId, true);
     if (!template || template.id !== Number(templateId)) return { status: "not_found" };
     if (
       !pos(template.product_id) ||

@@ -11,7 +11,10 @@ type Supplier = typeof suppliers[number];
 export type ShopPreviewHealth = Record<Supplier,"connected" | "transient" | "excluded">;
 type SourceDates = Partial<Record<Supplier,number>>;
 const MAX_BYTES = 8_000_000;
-const MAX_PRODUCTS = 1_250;
+// Printify reads up to 1,500 products and Printful up to 250, so the
+// snapshot must hold both or it silently stops caching past 1,250.
+export const SHOP_PREVIEW_CATALOG_MAX_PRODUCTS = 1_750;
+const MAX_PRODUCTS = SHOP_PREVIEW_CATALOG_MAX_PRODUCTS;
 type Bucket = Pick<R2Bucket, "get" | "put">;
 type Snapshot = { version: 1; observedAt: number; complete: boolean; products: ShopPreviewProduct[]; sourceDates?: SourceDates; staleSuppliers?: Supplier[] };
 function key(scope: string) {

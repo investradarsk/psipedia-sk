@@ -18,15 +18,24 @@ export type PrintfulPreviewProduct = {
   gallery?: PrintfulPreviewImage[];
 };
 type FailureStatus = "unconfigured" | "unauthorized" | "unavailable" | "incomplete";
+/**
+ * Allowlisted classification of Printful's error message — the raw message
+ * itself is never propagated. "missing_scope": the private token was created
+ * without the scope this endpoint needs (scopes cannot be added later, a new
+ * token is required). "store_context": an account-level token call lacked a
+ * usable store context (missing/unknown PRINTFUL_STORE_ID).
+ */
+export type PrintfulFailureReason = "missing_scope" | "store_context";
 export type PrintfulFeed =
   | { status: "connected"; products: PrintfulPreviewProduct[]; variantsIncomplete?: boolean }
   /** httpStatus is the api.printful.com response status only — never a token or body. */
-  | { status: FailureStatus; httpStatus?: number };
+  | { status: FailureStatus; httpStatus?: number; reason?: PrintfulFailureReason };
 export type PrintfulCatalogue = { templates: PrintfulFeed; store: PrintfulFeed };
 const ORIGIN = "https://api.printful.com";
 const LIMIT = 50;
-const MAX_PRODUCTS = 250;
-const MAX_VARIANTS = 100;
+const MAX_PRODUCTS = 1000;
+const MAX_VARIANTS = 500;
+const MAX_TEMPLATE_VARIANTS = 1000;
 const ENRICH_LIMIT = 25;
 const CONCURRENCY = 5;
 type Obj = Record<string, unknown>;
@@ -86,12 +95,11 @@ function templateRow(raw: unknown): Template | null {
     !pos(x.product_id) ||
     !text(x.title) ||
     !Array.isArray(x.available_variant_ids) ||
-    x.available_variant_ids.length > MAX_VARIANTS ||
+    x.available_variant_ids.length > MAX_TEMPLATE_VARIANTS ||
     !x.available_variant_ids.every((v) => pos(v))
   )
     return null;
-  const ids = x.available_variant_ids as number[];
-  if (new Set(ids).size !== ids.length) return null;
+  const ids = [...new Set(x.available_variant_ids as number[])];
   return {
     id: x.id as number,
     productId: x.product_id as number,
@@ -131,18 +139,32 @@ function syncRow(raw: unknown): SyncRow | null {
 class CatalogError extends Error {
   readonly status: FailureStatus;
   readonly httpStatus?: number;
-  constructor(status: FailureStatus, httpStatus?: number) {
+  readonly reason?: PrintfulFailureReason;
+  constructor(status: FailureStatus, httpStatus?: number, reason?: PrintfulFailureReason) {
     super("Printful catalogue unavailable");
     this.status = status;
     this.httpStatus = httpStatus;
+    this.reason = reason;
   }
+}
+/** Classify Printful's error envelope into an allowlisted reason; raw text stays here. */
+function classifyError(envelope: Obj | null): PrintfulFailureReason | undefined {
+  const error = obj(envelope?.error);
+  const message = [text(error?.message, 300), text(envelope?.result, 300)].join(" ");
+  if (/\bscope\b/i.test(message)) return "missing_scope";
+  if (/store[_ ]?id|X-PF-Store/i.test(message)) return "store_context";
+  return undefined;
 }
 function requireValid(condition: unknown): asserts condition {
   if (!condition) throw new CatalogError("incomplete");
 }
 function failure(e: unknown): PrintfulFeed {
   if (e instanceof CatalogError) {
-    return { status: e.status, ...(e.httpStatus ? { httpStatus: e.httpStatus } : {}) };
+    return {
+      status: e.status,
+      ...(e.httpStatus ? { httpStatus: e.httpStatus } : {}),
+      ...(e.reason ? { reason: e.reason } : {}),
+    };
   }
   return { status: "unavailable" };
 }
@@ -162,7 +184,7 @@ export async function readPrintfulCatalogue(
   if (!token) return { templates: { status: "unconfigured" }, store: { status: "unconfigured" } };
   const storeId = bindings.PRINTFUL_STORE_ID?.trim() || "";
   const validStore = /^[1-9]\d{0,14}$/.test(storeId);
-  const overall = AbortSignal.timeout(12_000);
+  const overall = AbortSignal.timeout(20_000);
   async function get(path: string, auth = true, store = false): Promise<Obj> {
     const headers: Record<string, string> = { Accept: "application/json" };
     if (auth) headers.Authorization = "Bearer " + token;
@@ -175,9 +197,19 @@ export async function readPrintfulCatalogue(
       credentials: "omit",
       signal: overall,
     });
-    if (response.status === 401 || response.status === 403)
-      throw new CatalogError("unauthorized", response.status);
-    if (!response.ok) throw new CatalogError("unavailable", response.status);
+    if (!response.ok) {
+      let reason: PrintfulFailureReason | undefined;
+      try {
+        reason = classifyError(obj(await response.json()));
+      } catch {
+        /* non-JSON error body: status alone still drives diagnostics */
+      }
+      throw new CatalogError(
+        response.status === 401 || response.status === 403 ? "unauthorized" : "unavailable",
+        response.status,
+        reason,
+      );
+    }
     if (
       !/\bapplication\/(?:[a-z0-9.+-]+\+)?json\b/i.test(response.headers.get("content-type") ?? "")
     )
@@ -202,7 +234,11 @@ export async function readPrintfulCatalogue(
     const rows: T[] = [];
     const ids = new Set<number>();
     let total: number | null = null;
-    for (let offset = 0; offset < MAX_PRODUCTS; offset += LIMIT) {
+    // Follow the page size Printful actually returns instead of demanding it
+    // echo our requested limit: /store/products does not document limit/offset
+    // and may page at its own default, which previously made the whole feed
+    // "incomplete" despite a successful response.
+    for (let offset = 0; offset < MAX_PRODUCTS; ) {
       const envelope = await get(
         path + "?limit=" + LIMIT + "&offset=" + offset + (statusAll ? "&status=all" : ""),
         true,
@@ -213,13 +249,13 @@ export async function readPrintfulCatalogue(
       requireValid(
         paging &&
           Array.isArray(result) &&
-          paging.offset === offset &&
           int(paging.total) !== null &&
           Number(paging.total) <= MAX_PRODUCTS &&
-          paging.limit === LIMIT,
+          (paging.offset === undefined || paging.offset === offset) &&
+          result.length <= LIMIT,
       );
       if (total === null) total = Number(paging.total);
-      requireValid(total === paging.total && result.length === Math.min(LIMIT, total - offset));
+      requireValid(total === paging.total && rows.length + result.length <= total);
       for (const row of result) {
         const parsed = normalize(row);
         requireValid(parsed && !ids.has(key(parsed)));
@@ -227,12 +263,30 @@ export async function readPrintfulCatalogue(
         ids.add(key(parsed));
       }
       if (rows.length === total) return rows;
+      requireValid(result.length > 0);
+      offset += result.length;
     }
     throw new CatalogError("incomplete");
   }
   async function templates(): Promise<PrintfulFeed> {
     try {
-      const rows = await list("/product-templates", true, templateRow, (x) => x.id, validStore);
+      // Templates are account-level: Printful documents X-PF-Store-Id only for
+      // store endpoints, yet an account token may still demand store context.
+      // Send it when configured, but if that is rejected (e.g. the configured
+      // store ID is unknown to the account) retry once without it so a bad
+      // store ID cannot take the template feed down with the store feed.
+      let rows: Template[];
+      try {
+        rows = await list("/product-templates", true, templateRow, (x) => x.id, validStore);
+      } catch (e) {
+        if (
+          !validStore ||
+          !(e instanceof CatalogError) ||
+          (e.httpStatus !== 400 && e.httpStatus !== 403)
+        )
+          throw e;
+        rows = await list("/product-templates", true, templateRow, (x) => x.id, false);
+      }
       const productIds = [...new Set(rows.map((x) => x.productId))].slice(0, ENRICH_LIMIT);
       const names = new Map<number, Map<number, string>>();
       await grouped(productIds, async (id) => {

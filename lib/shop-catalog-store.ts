@@ -2,6 +2,10 @@ import { env } from "cloudflare:workers";
 import { initialShopCatalog, type ShopCatalogSettings } from "@/lib/shop-catalog-settings";
 
 type Bindings = { DB?: D1Database };
+// 1,750 product edits (title/description/variants) no longer fit the old
+// 250k cap. Stay below D1's 2 MB row limit, measured in bytes so Slovak
+// diacritics cannot push a "1.5M character" payload over it.
+export const SHOP_CATALOG_SETTINGS_MAX_BYTES = 1_500_000;
 export function shopCatalogDatabase() {
   const db = (env as unknown as Bindings).DB;
   if (!db) throw Error("Databáza e-shopu nie je pripojená.");
@@ -50,7 +54,8 @@ export async function saveShopCatalogSettings(
   if (settings.revision !== previous + 1) throw Error("Neplatná verzia katalógu.");
   await ensureSchema(db);
   const payload = JSON.stringify(settings);
-  if (payload.length > 250000) throw Error("Nastavenia katalógu sú príliš veľké.");
+  if (new TextEncoder().encode(payload).length > SHOP_CATALOG_SETTINGS_MAX_BYTES)
+    throw Error("Nastavenia katalógu sú príliš veľké.");
   const now = new Date().toISOString();
   const result =
     previous === 0

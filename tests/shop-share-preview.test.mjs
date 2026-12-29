@@ -605,3 +605,66 @@ test("shared preview hides ambiguous variant labels, including truncation collis
   ]};
   assert.deepEqual(sharedShopProducts([p])[0].variants,["L"]);
 });
+
+test("durable mockup snapshot and preview catalogue cover the full supplier caps", async () => {
+  const rows = new Map();
+  let etag = 0;
+  const bucket = {
+    async get(key) {
+      const row = rows.get(key);
+      return row ? { etag: row.etag, size: row.body.length, text: async () => row.body } : null;
+    },
+    async put(key, body, options) {
+      const current = rows.get(key);
+      if (options.onlyIf.etagMatches ? current?.etag !== options.onlyIf.etagMatches : !!current)
+        return null;
+      rows.set(key, { etag: String(++etag), body });
+      return { etag: String(etag) };
+    },
+  };
+  const id = (i) => i.toString(16).padStart(24, "0");
+  const local = { get: async () => null, set: async () => {}, getCatalogue: async () => ({}) };
+  const admin = durableShopPreviewMockups(bucket, local, true, () => 1_000_000);
+  const updates = {};
+  for (let i = 0; i < 1500; i++)
+    updates[id(i)] = [
+      {
+        src: "https://images.printify.com/mockup/" + id(i) + "/12/123/front.jpg",
+        variantIds: [12],
+        isDefault: true,
+        position: "front",
+      },
+    ];
+  await admin.setCatalogue(8, updates);
+  assert.equal(Object.keys(await admin.getCatalogue(8)).length, 1500);
+
+  const { shopPreviewScope, readOrRefreshShopPreview, SHOP_PREVIEW_CATALOG_MAX_PRODUCTS } =
+    await import("../lib/shop-preview-catalog-snapshot.ts");
+  assert.equal(SHOP_PREVIEW_CATALOG_MAX_PRODUCTS, 1750);
+  const products = Array.from({ length: 1750 }, (_, i) => ({
+    id: String(i),
+    supplier: i < 1500 ? "Printify" : "Printful",
+    title: "Produkt " + i,
+    category: "Ostatné",
+    description: "",
+    variants: [],
+    image: null,
+    priceCents: null,
+    live: false,
+  }));
+  const scope = await shopPreviewScope(["token", "shop"]);
+  let calls = 0;
+  const load = async () => {
+    calls++;
+    return { products, complete: true };
+  };
+  assert.equal((await readOrRefreshShopPreview(bucket, scope, load, { clock: () => 2_000_000 })).products.length, 1750);
+  const cached = await readOrRefreshShopPreview(bucket, scope, load, { clock: () => 2_000_001 });
+  assert.equal(cached.source, "snapshot");
+  assert.equal(cached.products.length, 1750);
+  assert.equal(calls, 1);
+
+  // The Admin photo warmer must reach the last batch of a 1,500-product catalogue.
+  assert.match(readFileSync("app/api/admin/eshop/share-preview/mockups/route.ts", "utf8"), /offset > 1500/);
+  assert.match(readFileSync("components/admin-shop-share-preview.tsx", "utf8"), /batch < 250/);
+});

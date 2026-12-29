@@ -206,3 +206,31 @@ test("admin page renders the diagnostics for both suppliers and navigation point
   const lib = read("lib/shop-supplier-diagnostics.ts");
   assert.doesNotMatch(lib, /fetch\(|Authorization:/);
 });
+
+test("Printful missing scope names the exact scope and the new-token fix", () => {
+  const out = buildSupplierDiagnostics(
+    { status: "unconfigured" },
+    {
+      templates: { status: "unauthorized", httpStatus: 403, reason: "missing_scope" },
+      store: { status: "unauthorized", httpStatus: 403, reason: "missing_scope" },
+    },
+    checkedAt,
+  );
+  assert.match(feed(out, "printful-templates").detail, /product_templates\/read/);
+  assert.match(feed(out, "printful-store").detail, /sync_products\/read/);
+  assert.match(feed(out, "printful-store").nextStep, /nový account-level token/);
+  assert.match(feed(out, "printful-store").nextStep, /PRINTFUL_API_TOKEN/);
+});
+
+test("Printful store-context rejection points at the store ID, not the token", () => {
+  const out = buildSupplierDiagnostics(
+    { status: "unconfigured" },
+    {
+      templates: { status: "connected", products: [printfulProduct()] },
+      store: { status: "unauthorized", httpStatus: 403, reason: "store_context" },
+    },
+    checkedAt,
+  );
+  assert.match(feed(out, "printful-store").detail, /PRINTFUL_STORE_ID/);
+  assert.match(feed(out, "printful-store").nextStep, /existujúceho predajného kanála/);
+});
