@@ -228,7 +228,7 @@
   background: #09110dde;
   color: white;
   border: 1px solid #89c5a1;
-  z-index: 2;
+  z-index: 4;
   pointer-events: none;
 }
 .subtitle small {
@@ -825,4 +825,19 @@
   font-weight: 700;
   border: 0;
   cursor: pointer;
+}
+
+.transcript { padding: 14px; background: #10251d; color: white; }
+.transcript p { margin: 6px 0; font-size: 13px; }
+.transcript > div { max-height: 240px; overflow-y: auto; }
+.transcript button {
+  display: block; width: 100%; text-align: left; padding: 10px;
+  color: white; background: #19382c; border: 1px solid #456856;
+  font: inherit; cursor: pointer;
+}
+.transcript small { display: block; color: #b9eed0; }
+.transcript button[aria-current="true"] { border-color: #9afac1; background: #23543f; }
+@media (max-width: 640px), (max-height: 480px) {
+  .subtitle span { display: none; }
+  .subtitle { padding: 6px; bottom: 4%; }
 }

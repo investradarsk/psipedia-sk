@@ -88,6 +88,12 @@ try {
       { timeout: 180000 },
     );
     assert.ok((await page.locator("ol > li").count()) > 0, "WebKit actual AAC classification");
+    const overlay = page.locator("[data-dog-caption]");
+    await overlay.waitFor({state:"visible"});
+    const line = page.getByRole("region",{name:"Titulky psa"}).getByRole("button").first();
+    await line.click();
+    await overlay.waitFor({state:"visible"});
+    assert.ok((await line.innerText()).includes(await overlay.innerText()));
     await page.getByRole("region", { name: "Podrobný automatický rozbor" }).waitFor();
     const acoustic = page.getByRole("region", { name: "Detailný akustický rozbor" });
     await acoustic.waitFor();
