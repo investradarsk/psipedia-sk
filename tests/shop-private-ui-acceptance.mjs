@@ -1666,13 +1666,20 @@ try {
       const cards = page
         .locator("article")
         .filter({ has: page.getByRole("heading", { name: /Testovací veľký produkt/ }) });
-      assert.equal(await cards.count(), 101);
+      assert.equal(await cards.count(), 48);
+      await page.getByText("Zobrazených 48 z 101 produktov").waitFor();
       const first = cards.first();
       await first.scrollIntoViewIfNeeded();
       await first.locator("img").waitFor();
       await first.locator("img").evaluate((img) => img.decode());
       assert.ok(await first.locator("img").evaluate((img) => img.naturalWidth > 0));
       assert.ok(calls.size < 20, "only nearby products load");
+      const more = page.getByRole("button", { name: /Zobraziť ďalšie produkty/ });
+      await more.click();
+      assert.equal(await cards.count(), 96);
+      await more.click();
+      assert.equal(await cards.count(), 101);
+      assert.equal(await more.count(), 0);
       const last = cards.last();
       await last.scrollIntoViewIfNeeded();
       await last.locator("img").waitFor();
@@ -1686,10 +1693,51 @@ try {
       await page.getByRole("group", { name: "Fotografie produktu" }).waitFor();
       await page.getByLabel("Meno psa", { exact: true }).fill("Neo");
       assert.equal(await page.getByLabel("Meno psa", { exact: true }).inputValue(), "Neo");
-      console.log("PASS private 101-product viewport lazy photos", width, calls.size, peak);
+      await page.getByRole("button", { name: "Späť k produktom" }).click();
+      assert.equal(await cards.count(), 101);
+      await page.waitForFunction(() => window.scrollY > 1000);
+      await page.getByRole("searchbox").fill("Testovací veľký produkt 101");
+      assert.equal(await cards.count(), 1);
+      console.log("PASS private 101-product viewport lazy photos and progressive rendering", width, calls.size, peak);
     } finally {
       await page.close();
     }
+  }
+  // A share-link customer can browse all products, including those outside the first batch.
+  for (const width of [390, 1440]) {
+    const page = await browser.newPage({ viewport: { width, height: 900 } });
+    try {
+      await page.route("**/api/shop-share-preview", (route) =>
+        route.fulfill({ json: {
+          expiresAt: new Date(Date.now() + 3600000).toISOString(),
+          products: Array.from({ length: 101 }, (_, i) => ({
+            id: String(i + 1), title: "Testovací zdieľaný produkt " + (i + 1),
+            description: "", category: "Tričká", priceCents: 2490,
+            images: [], variants: ["M"], variantImageIndexes: [[]],
+            sizeGuide: "", photoPersonalization: false,
+            breedNames: i === 100 ? ["Labradorský retriever"] : [],
+          })),
+        }}),
+      );
+      await page.goto("http://127.0.0.1:5197/autorizacia/eshop#" + "x".repeat(43));
+      const cards = page.getByRole("button", { name: /^Zobraziť Testovací zdieľaný produkt/ });
+      await page.getByText("Zobrazených 48 z 101 produktov").waitFor();
+      assert.equal(await cards.count(), 48);
+      const more = page.getByRole("button", { name: /Zobraziť ďalšie produkty/ });
+      await more.click();
+      assert.equal(await cards.count(), 96);
+      await more.click();
+      assert.equal(await cards.count(), 101);
+      await cards.last().click();
+      await page.getByRole("button", { name: /Späť na kolekciu/ }).click();
+      assert.equal(await cards.count(), 101);
+      await page.waitForFunction(() => window.scrollY > 1000);
+      await page.getByRole("combobox", { name: /Plemeno/i }).selectOption("Labradorský retriever");
+      assert.equal(await cards.count(), 1);
+      assert.match(await cards.first().getAttribute("aria-label"), /101$/);
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+      console.log("PASS shared 101-product progressive rendering and full-catalog filter", width);
+    } finally { await page.close(); }
   }
   // Filter state must survive the round trip from a product detail.
   for (const width of [320, 390, 1440]) {

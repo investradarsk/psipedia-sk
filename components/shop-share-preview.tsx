@@ -3,6 +3,7 @@ import { CancelDemo, DemoSteps, DemoTerms } from "./admin-shop-checkout-form";
 import { motifGroups, seriesCards, motifTitle } from "@/lib/shop-motif-series";
 import { MotifSelector, ShopBreedFilter } from "./shop-breed-filter";
 import { ShopGiftHero } from "./shop-gift-hero";
+import { ShopPreviewLoadMore, useShopPreviewPagination } from "./shop-preview-pagination";
 import { customerVariant, catalogMatcher } from "@/lib/shop-customer-labels";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { House, Heart, ShoppingBag, ShoppingCart, UserRound, Menu, X } from "lucide-react";
@@ -175,6 +176,7 @@ function SharedStorefront({ products, complete, stale }: { products: SharedShopP
   const [selected, setSelected] = useState<SharedShopProduct | null>(null);
   const [image, setImage] = useState(0);
   const target = useRef<HTMLElement | null>(null);
+  const returnScroll = useRef(0);
   const [screen, setScreen] = useState<
     "catalog" | "favorites" | "cart" | "checkout" | "account" | "complete"
   >("catalog");
@@ -277,6 +279,7 @@ function SharedStorefront({ products, complete, stale }: { products: SharedShopP
           : (a.priceCents - b.priceCents) * (sort === "price-asc" ? 1 : -1),
     );
   if (sort === "name") visible.sort((a, b) => a.title.localeCompare(b.title, "sk"));
+  const page = useShopPreviewPagination(visible, JSON.stringify([category, breed, query, sort, screen === "favorites"]));
   const selectedPhotoIndexes =
     selected?.variantImageIndexes?.[selected.variants.indexOf(variant)] ?? [];
   const selectedPhotoIsExact = selectedPhotoIndexes.includes(image);
@@ -315,6 +318,7 @@ function SharedStorefront({ products, complete, stale }: { products: SharedShopP
   const countLabel = (count: number) =>
     count + " " + (count === 1 ? "produkt" : count >= 2 && count <= 4 ? "produkty" : "produktov");
   const open = (p: SharedShopProduct) => {
+    if (!selected) returnScroll.current = window.scrollY;
     setSelected(p);
     setPhoto(null);
     setDog("");
@@ -483,7 +487,11 @@ function SharedStorefront({ products, complete, stale }: { products: SharedShopP
               <button
                 className={share.back}
                 onClick={() => {
-                  requestAnimationFrame(scroll);
+                  setSelected(null);
+                  setPhoto(null);
+                  requestAnimationFrame(() =>
+                    requestAnimationFrame(() => window.scrollTo({ top: returnScroll.current })),
+                  );
                 }}
               >
                 ← Späť na kolekciu
@@ -761,7 +769,7 @@ function SharedStorefront({ products, complete, stale }: { products: SharedShopP
                 </label>
               </div>
               <div className={real.resultBar}>
-                <span role="status">{countLabel(visible.length)}</span>
+                <span role="status">{page.remaining ? "Zobrazených " + page.shown + " z " : ""}{countLabel(visible.length)}</span>
                 {(breed ||
                   query ||
                   (category && screen !== "favorites") ||
@@ -790,7 +798,7 @@ function SharedStorefront({ products, complete, stale }: { products: SharedShopP
                 </p>
               )}
               <div className={styles.grid}>
-                {visible.map((p) => (
+                {page.items.map((p) => (
                   <article key={p.id} className={styles.card + " " + share.productCard}>
                     <button
                       className={share.favorite}
@@ -831,6 +839,7 @@ function SharedStorefront({ products, complete, stale }: { products: SharedShopP
                   </article>
                 ))}
               </div>
+              <ShopPreviewLoadMore remaining={page.remaining} onMore={page.more} />
             </>
           )}
         </section>
