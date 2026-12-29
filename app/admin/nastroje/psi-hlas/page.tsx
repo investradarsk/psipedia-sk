@@ -1,3 +1,4 @@
+import {trainingQuery, trainingStats, type TrainingRow} from "@/lib/dog-voice-training";
 import { env } from "cloudflare:workers";
 import { readCanonicalBreedOptions } from "@/lib/breed-options";
 import { AdminShell } from "@/components/admin-shell";
@@ -10,6 +11,7 @@ export default async function DogVoiceLabPage() {
   const user = await requireAdminPageUser("/admin/nastroje/psi-hlas");
   const db = (env as unknown as { DB?: D1Database }).DB;
   const { options } = await readCanonicalBreedOptions(db);
+  let versions:ReturnType<typeof trainingStats>|null=null;
   let stats: { total: number; fits: number; partial: number; wrong: number } | null = null;
   try {
     stats =
@@ -22,6 +24,7 @@ export default async function DogVoiceLabPage() {
       FROM dog_voice_feedback`,
         )
         .first<{ total: number; fits: number; partial: number; wrong: number }>()) ?? null;
+    if(db)versions=trainingStats((await db.prepare(trainingQuery).all<TrainingRow>()).results);
   } catch {
     /* The locally usable beta must still work before migration or during an outage. */
   }
@@ -48,6 +51,20 @@ export default async function DogVoiceLabPage() {
             : "Databáza dobrovoľných príspevkov zatiaľ nie je dostupná."}{" "}
           Hodnotenia nie sú odborne overené.
         </p>
+        <details style={{marginBottom:20}}>
+          <summary>Tréningové centrum · výsledky a opravy</summary>
+          <h3>Pomocné rozpoznávanie psieho zvuku</h3>
+          <p>Na rovnakých testovacích vzorkách zachytil pôvodný model 34 zo 40 psích nahrávok a chybne označil 6 z 90 ostatných. Model AV6 zachytil 33 zo 40 a chybne označil 5 z 90. AV6 preto beží iba na porovnanie v admine.</p>
+          <p>Skóre oboch modelov nájdeš pod rozpoznanými zvukmi. Nevyjadruje presnosť prekladu. Na zistenie chýbajúcich titulkov prever aj nahrávky bez rozpoznaných zvukov.</p>
+          <h3>Spätná väzba podľa verzie</h3>
+          <p>Podiel odpovedí „Sedí“ z hodnotení Sedí, Čiastočne a Nesedí. Jeden príspevok je jedna nahrávka. Najčastejšie opravy sú zoradené podľa počtu. Staršie záznamy nemajú spoľahlivo určenú verziu.</p>
+          {!versions && <p>Štatistiky zatiaľ nie sú dostupné.</p>}
+          {versions?.map(v=><section key={v.edition}>
+            <h4>{v.edition} · {v.rated} hodnotení</h4>
+            <p>Sedí {v.fits} · Čiastočne {v.partial} · Nesedí {v.wrong} · Podiel zhody {v.share===null?"—":v.share+" %"}</p>
+            {v.issues.map(([label,n])=><p key={label}>{label} · {n}×</p>)}
+          </section>)}
+        </details>
         <AdminDogVoiceLab breeds={options} includeBody />
       </div>
     </AdminShell>

@@ -1924,3 +1924,82 @@ test("personal neighbours exclude the current recording, duplicates and other do
   assert.deepEqual(readExamples("[null,{}]"),[]);
   assert.deepEqual(readExamples(JSON.stringify(all)),all);
 });
+
+import {signatureFromSpectrum,voiceMatch} from "../lib/dog-voice-personal.ts";
+import {liveContext} from "../lib/dog-voice-live-context.ts";
+import {trainingQuery,trainingStats} from "../lib/dog-voice-training.ts";
+import {mouthPatch} from "../lib/dog-voice-contour.ts";
+import {compareSpectrum} from "../lib/dog-voice-comparison.ts";
+import {canineSpectrum as av6Spectrum} from "../lib/dog-voice-spectrum.ts";
+import {canineEvidence as av6Original} from "../lib/dog-voice-esc.ts";
+
+test("AV6 compares both networks on identical windows and preserves the baseline",()=>{
+  const pcm=Float32Array.from({length:15600},(_,i)=>Math.sin(i*.18)*.12);
+  const x=compareSpectrum(av6Spectrum(pcm));
+  assert.equal(x.original,av6Original(pcm));
+  assert.ok(x.candidate>=0 && x.candidate<=1);
+  assert.equal(compareSpectrum(null),undefined);
+});
+
+test("voice profiles require two enrolled dogs, exclude the source and reject ties",()=>{
+  const a=signatureFromSpectrum(Array.from({length:48},(_,i)=>i%2?.1:i));
+  const b=signatureFromSpectrum(Array.from({length:48},(_,i)=>i%2?.1:48-i));
+  const examples=(dog,signature)=>[1,2,3].map(i=>({dog,clip:dog+i,kind:"bark",signature,label:1,vector:[1,2,3,4,5]}));
+  const neo=examples("Neo",a),darcy=examples("Darcy",b);
+  assert.equal(voiceMatch(neo,"new","bark",a),undefined);
+  assert.equal(voiceMatch([...neo,...darcy],"new","bark",a),"Neo");
+  assert.equal(voiceMatch([...neo,...darcy],"new","bark",b),"Darcy");
+  assert.equal(voiceMatch([...neo,...darcy],"Neo1","bark",a),undefined);
+  assert.equal(voiceMatch([...neo,...examples("Darcy",a)],"new","bark",a),undefined);
+  assert.equal(voiceMatch([...neo,...darcy],"new","growl",a),undefined);
+  assert.equal(readExamples(JSON.stringify([{...neo[0],signature:[1]}])).length,0);
+});
+
+test("live caption uses a nearby ball only with two recent clean views",()=>{
+  const dog={score:.8,box:{x:.1,y:.2,w:.4,h:.5}};
+  const ball={kind:"sports ball",score:.8,box:{x:.5,y:.6,w:.1,h:.1}};
+  const views=[1,1.8].map(at=>({at,dogs:[dog],scene:[ball]}));
+  const e=acousticEvent(2,2.4);
+  assert.match(liveContext(views,e,false).line,/loptička/);
+  assert.equal(liveContext(views,e,true),undefined);
+  assert.equal(liveContext(views,acousticEvent(3,4),false),undefined);
+  assert.equal(liveContext(views,acousticEvent(2,2.4,.8,"growl"),false),undefined);
+  assert.equal(liveContext([views[0],{...views[1],dogs:[dog,dog]}],e,false),undefined);
+  assert.equal(liveContext([views[0],{...views[1],scene:[]}],e,false),undefined);
+  assert.equal(liveContext(views.map(v=>({...v,scene:[{...ball,box:{...ball.box,x:.92}}]})),e,false),undefined);
+});
+
+test("three vocal events form a phrase only without intervening noise",()=>{
+  const ev=["bark","growl","bark"].map((kind,i)=>acousticEvent(i,i+.6,.9,kind));
+  const ds=ev.map(()=>({mix:[],strikes:[]}));
+  assert.equal(recall(ev,ds,[],0,2).line,"Hav! Grrr… hav!");
+  ds[1].mix=["hudba"];
+  assert.equal(recall(ev,ds,[],0,2).line,undefined);
+});
+
+test("warm lower contour candidate rejects a solid coloured frame",()=>{
+  const data=new Uint8ClampedArray(32*32*4);
+  for(let y=16;y<28;y++)for(let x=10;x<22;x++)data.set([182,82,100,255],4*(y*32+x));
+  assert.equal(mouthPatch(data,32),true);
+  for(let i=0;i<32*32;i++)data.set([182,82,100,255],4*i);
+  assert.equal(mouthPatch(data,32),false);
+});
+
+test("admin training compares explicitly versioned submissions, never counts missing ratings",()=>{
+  const db=new DatabaseSync(":memory:");
+  db.exec("CREATE TABLE dog_voice_feedback(payload_json TEXT)");
+  const write=db.prepare("INSERT INTO dog_voice_feedback VALUES (?)");
+  for(const rating of ["wrong","partial","fits","unknown",""]){
+    write.run(JSON.stringify({release:"AV6",events:[{vocal:"bark"}],profile:{rating,correctedContext:"play"}}));
+  }
+  write.run(JSON.stringify({profile:{rating:"fits"}}));
+  write.run("invalid");
+  write.run(JSON.stringify({release:"AV7",profile:{rating:"wrong"}}));
+  const [av7,av6,old]=trainingStats(db.prepare(trainingQuery).all());
+  assert.equal(av7.wrong,1);
+  assert.equal(av6.rated,3);
+  assert.equal(av6.share,33);
+  assert.deepEqual(av6.issues,[["Štekot · hra",2]]);
+  assert.equal(old.rated,1);
+  db.close();
+});

@@ -1,0 +1,167 @@
+import type { BodyFrame, BodyDetection } from "./dog-voice-body-client";
+import type { VocalEvent } from "./dog-voice-lab";
+import {faceMotionGeometry} from "./dog-voice-face-motion.ts";
+import {silentInvitation} from "./dog-voice-timeline.ts";
+
+export type SignalKind="blink"|"ears"|"jaw"|"pause"|"bow"|"head"|"tail"|"stance";
+export type Signal={kind:SignalKind;start:number;end:number;track:number;title:string;detail:string;interpretation:string};
+
+// Preserve the normal half-second samples. Spend the extra detector budget on
+// two seconds around a chosen instant. Sample targets are not a measured FPS.
+export function focusTimes(duration:number,at:number){
+  if(!(duration>0) || !Number.isFinite(duration+at))return [];
+  // Round the origin once. Rounding each sum independently near a half
+  // millisecond can turn identical targets into two different seeks.
+  const start=Math.round(Math.max(0,Math.min(duration-2,at-1))*1000);
+  const center=Math.round(Math.min(duration-.02,Math.max(0,at))*1000);
+  const valid=(ms:number)=>ms>=0 && ms<duration*1000-18;
+  const fine=Array.from({length:21},(_,i)=>center+(i-10)*40).filter(valid);
+  const coarse=Array.from({length:20},(_,i)=>start+i*100).filter(valid)
+    .filter(x=>fine.every(y=>Math.abs(x-y)>=30));
+  return [...fine,...coarse].sort((a,b)=>a-b).map(x=>x/1000);
+}
+
+type Sample={at:number;dog:BodyDetection;frame:BodyFrame;aspect:number};
+function runs(frames:readonly BodyFrame[]){
+  const result:Sample[][]=[];
+  let run:Sample[]=[];
+  for(const frame of frames){
+    const dog=frame.dogs[0],aspect=frame.imageAspect;
+    if(frame.dogs.length!==1 || !dog.trackId || !(dog.score>=.55) || !aspect ||
+       !Number.isFinite(aspect+frame.at) || aspect<=0){run=[];continue}
+    const prev=run.at(-1);
+    if(!prev || frame.cut || frame.at<=prev.at || frame.at-prev.at>.55 ||
+      prev.aspect!==aspect || dog.trackId!==prev.dog.trackId){
+      run=[];result.push(run);
+    }
+    run.push({at:frame.at,dog,frame,aspect});
+  }
+  return result;
+}
+function landmark(s:Sample,id:number){
+  const pt=s.dog.anatomy?.points.find(p=>p.id===id && p.score>=.6 && p.x>=0 && p.x<=1 && p.y>=0 && p.y<=1);
+  return pt?{x:pt.x*s.aspect,y:pt.y}:null;
+}
+type XY={x:number;y:number};
+function distance(a:XY,b:XY){return Math.hypot(a.x-b.x,a.y-b.y)}
+function framePose(s:Sample){
+  const neck=landmark(s,3),tail=landmark(s,4),nose=landmark(s,2);
+  if(!neck || !tail || !nose)return;
+  const length=distance(neck,tail);
+  if(length<.075)return;
+  const paws=[7,10,13,16].map(k=>landmark(s,k));
+  if(!paws.slice(0,2).some(Boolean) || !paws.slice(2).some(Boolean))return;
+  return {neck,tail,nose,length,paws};
+}
+// Require measured movement followed by stillness in both image and body
+// coordinates. A static photograph, camera pan or a missing paw is not a stop.
+function stillness(a:Sample,b:Sample){
+  const u=framePose(a),v=framePose(b);
+  if(!u || !v || Math.max(u.length,v.length)/Math.min(u.length,v.length)>1.16)return;
+  const scale=(u.length+v.length)/2;
+  const limbs=u.paws.map((p,i)=>p && v.paws[i] ? distance(p,v.paws[i])/scale:null);
+  if(!limbs.slice(0,2).some(x=>x!==null) || !limbs.slice(2).some(x=>x!==null))return;
+  const relative=(x:XY,y:XY)=>Math.hypot((x.x-u.neck.x)/u.length-(y.x-v.neck.x)/v.length,
+    (x.y-u.neck.y)/u.length-(y.y-v.neck.y)/v.length);
+  const local=u.paws.flatMap((p,i)=>p && v.paws[i]?[relative(p,v.paws[i])]:[]);
+  const shift=Math.max(distance(u.neck,v.neck)/scale,distance(u.tail,v.tail)/scale,distance(u.nose,v.nose)/scale,
+    ...limbs.map(x=>x??0));
+  return {shift,flex:Math.max(...local,relative(u.nose,v.nose))};
+}
+type Face=NonNullable<ReturnType<typeof faceMotionGeometry>>;
+function similar(a:Face,b:Face){
+  return Math.hypot(a.noseX-b.noseX,a.noseY-b.noseY)<.09 && Math.abs(a.noseWidth-b.noseWidth)<.09 &&
+    Math.max(a.scale,b.scale)/Math.min(a.scale,b.scale)<1.2;
+}
+export function readSignals(frames:readonly BodyFrame[],events:readonly VocalEvent[],offset=0){
+  const out:Signal[]=[];
+  let eyeWindows=0,bodyPairs=0;
+  for(const run of runs(frames)){
+    const track=run[0].dog.trackId!;
+    function add(kind:SignalKind,a:number,b:number,title:string,detail:string,interpretation:string){
+      const start=run[a].at-offset,end=run[b].at-offset;
+      if(start<-.001 || !(end>start) || out.some(o=>o.kind===kind && o.track===track && start<o.end+.12))return;
+      out.push({kind,start:Math.max(0,start),end,track,title,detail,interpretation});
+    }
+    const faces=run.map(s=>faceMotionGeometry(s.dog,s.aspect));
+    let stop=-1;
+    for(let i=1;i<run.length;i++){
+      const a=run[i-1],b=run[i],dt=b.at-a.at;
+      const delta=stillness(a,b);
+      if(delta)bodyPairs++;
+      if(delta && delta.shift>=.12 && delta.flex>=.1 && b.dog.anatomy?.posture==="stand")stop=i;
+      else if(stop>=0){
+        const reference=stillness(run[stop],b);
+        if(!delta || !reference || delta.shift>.065 || reference.shift>.085 || reference.flex>.085 ||
+          b.dog.anatomy?.posture!=="stand")stop=-1;
+        else if(i-stop>=2 && b.at-run[stop].at>=.8){
+          const from=run[stop].at-offset;
+          const growl=events.some(e=>e.vocal==="growl" && e.score>=.5 && e.start<b.at-offset && e.end>from);
+          const already=out.find(x=>x.kind==="pause" && x.track===track && Math.abs(x.start-from)<.001);
+          const info=growl?"V rovnakom čase počuť aj možné vrčanie. Dopraj psovi priestor. Zdroj zvuku nie je istý.":
+            "Môže ísť o sústredenie, čakanie alebo neistotu. Zo zastavenia nevieme určiť napätie svalov.";
+          const detail="Po pohybe sa poloha nosa, krku, koreňa chvosta a labiek menila len málo počas "+(b.at-run[stop].at).toFixed(2)+" s.";
+          if(already){already.end=b.at-offset;already.detail=detail;already.interpretation=info}
+          else add("pause",stop,i,"Zastavenie počas pohybu",detail,info);
+        }
+      }
+      if(i>=2){
+        const f=run[i-2];
+        const pts=[f,a,b].map(x=>framePose(x));
+        const [u,v,w]=pts;
+        if(u && v && w){
+          const h=pts.map(p=>(p!.nose.y-p!.neck.y)/p!.length);
+          if(Math.abs(h[2]-h[0])>.17 && (h[1]-h[0])*(h[2]-h[1])>0)
+            add("head",i-2,i,h[2]>h[0]?"Skláňanie hlavy":"Dvíhanie hlavy","Nos mení výšku voči krku v troch vzorkách.",
+              "Sleduj, čo je pri nose alebo kam sa pes následne otočí. Smer pohľadu z toho nepoznáme.");
+          const posture=b.dog.anatomy?.posture;
+          if(posture && a.dog.anatomy?.posture===posture && f.dog.anatomy?.posture && f.dog.anatomy.posture!==posture)
+            add("stance",i-2,i,({sit:"Prechod do sedu",lie:"Prechod do ľahu",stand:"Prechod do stoja"})[posture],
+              "Nový postoj sa zopakoval v dvoch vzorkách.","Zmenu postoja porovnaj s pokynom človeka a pohybom ďalšieho psa.");
+          const invitation=silentInvitation([a.frame,b.frame]);
+          if(invitation && !silentInvitation([f.frame,a.frame]))
+            add("bow",i-1,i,"Predok nízko, panva hore",invitation.meaning,"Všímaj si, či po prestávke oba psy pokračujú v hre.");
+          const base=[f,a,b].map((s,j)=>{
+            const hip=landmark(s,11),other=landmark(s,14);
+            return hip && other?(pts[j]!.tail.y-(hip.y+other.y)/2)/pts[j]!.length:null;
+          });
+          if(base.every(x=>x!==null) && Math.abs(base[2]!-base[0]!)>.1 && (base[1]!-base[0]!)*(base[2]!-base[1]!)>0)
+            add("tail",i-2,i,"Zmena pri koreni chvosta","Poloha koreňa sa mení voči bedrám. Špičku nemeriame.",
+              "Z tohto pohybu nemožno potvrdiť vrtenie ani radosť.");
+        }
+      }
+      const fa=faces[i-1],fb=faces[i];
+      if(!fa || !fb || dt>.26 || !similar(fa,fb))continue;
+      if(i>=2){
+        const prior=faces[i-2];
+        if(prior && a.at-run[i-2].at<=.26 && similar(prior,fa) && similar(prior,fb)){
+          const earChange=(key:"earL"|"earR")=>{
+            const x=prior[key],y=fa[key],z=fb[key];
+            return x!==null && y!==null && z!==null && Math.abs(y-x)>.1 && Math.abs(z-x)>.1 && (z-x)*(y-x)>0;
+          };
+          const left=earChange("earL"),right=earChange("earR");
+          if(left || right)add("ears",i-2,i,left&&right?"Zmena polohy oboch ušníc":"Zmena polohy jednej ušnice",
+            "Posun obrysu ucha pretrval v dvoch ďalších snímkach vzhľadom na oči.",
+            "Môže ísť o orientáciu na zvuk. Pri zvesených ušiach sleduj aj koreň ucha a pohyb hlavy.");
+          if(prior.lowerSpan-fa.lowerSpan>.1 && prior.lowerSpan-fb.lowerSpan>.1)
+            add("jaw",i-2,i,"Zmenšenie obrysu papule","Zmenšila sa výška dolného obrysu tváre.",
+              "Skontroluj dychčanie alebo prerušenie hry. Presné zatvorenie čeľuste sa nedá potvrdiť.");
+        }
+      }
+      const next=faces[i+1];
+      if(dt>.09 || !next || run[i+1].at-b.at>.09 || !similar(fa,next) || Math.min(fa.eyeL,fa.eyeR)<.07)continue;
+      eyeWindows++;
+      if(fb.eyeL>fa.eyeL*.55 || fb.eyeR>fa.eyeR*.55)continue;
+      for(let j=i+1;j<run.length && run[j].at-a.at<=.42;j++){
+        const reopened=faces[j];
+        if(!reopened || !similar(fa,reopened) || run[j].at-run[j-1].at>.09)break;
+        if(reopened.eyeL>=fa.eyeL*.8 && reopened.eyeR>=fa.eyeR*.8){
+          add("blink",i-1,j,"Možné žmurknutie","Oba očné obrysy sa zúžili a znovu rozšírili v priebehu "+Math.round((run[j].at-a.at)*1000)+" ms.",
+            "Môže ísť o bežné zvlhčenie oka. Samotné žmurknutie nepotvrdzuje stres ani zámer upokojiť druhého psa.");
+          break;
+        }
+      }
+    }
+  }
+  return {items:out.sort((a,b)=>a.start-b.start),eyeWindows,bodyPairs};
+}

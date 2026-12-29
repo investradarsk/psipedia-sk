@@ -1,6 +1,6 @@
 import type { VocalEvent } from "./dog-voice-lab.ts";
 export const contexts = ["Hra","Čakanie na jedlo","Odchod von","Návšteva","Samota","Kontakt s iným psom","Pýtanie pozornosti"];
-export type Example = {dog:string; clip:string; kind:string; vector:number[]; label:number};
+export type Example = {dog:string; clip:string; kind:string; vector:number[]; label:number;signature?:number[]};
 export function example(event:VocalEvent, pulses:number, mixed:boolean) {
   const a=event.acoustic;
   if (mixed || !a || event.vocal==="dog" || event.score<.5 || !(a.dominantHz>0)) return;
@@ -13,7 +13,7 @@ export function readExamples(raw:string|null):Example[] {
     const value=JSON.parse(raw??"[]");
     return Array.isArray(value)?value.filter(x=>x && typeof x.dog==="string" && x.dog.length<=32 &&
       typeof x.clip==="string" && typeof x.kind==="string" && Array.isArray(x.vector) &&
-      x.vector.length===5 && x.vector.every(Number.isFinite) &&
+      (x.signature===undefined || validSignature(x.signature)) && x.vector.length===5 && x.vector.every(Number.isFinite) &&
       Number.isInteger(x.label) && contexts[x.label]).slice(-300):[];
   } catch {return []}
 }
@@ -30,4 +30,41 @@ export function matchExample(all:Example[], dog:string, clip:string, kind:string
   if(near.length<3) return;
   const tally=contexts.map((label,i)=>({label,n:near.filter(x=>x.label===i).length})).sort((a,b)=>b.n-a.n);
   if(tally[0].n>=3 && tally[0].n/near.length>=.75) return {...tally[0],total:near.length};
+}
+
+// Compare like-for-like sound types. Three distinct recordings per enrolled dog,
+// never the query recording. The runner-up must be clearly farther away.
+export function voiceMatch(all:Example[],clip:string,kind:string,query?:number[]){
+  if (!query || !validSignature(query) || kind==="dog")return;
+  const profiles=new Map<string,Map<string,number>>();
+  for(const x of all){
+    if(x.clip===clip || x.kind!==kind || !x.signature || !validSignature(x.signature))continue;
+    const id=x.dog.trim().toLocaleLowerCase("sk");
+    if(!id)continue;
+    const samples=profiles.get(id)??new Map<string,number>();
+    const distance=Math.hypot(...x.signature.map((v,i)=>v-query[i]));
+    samples.set(x.clip,Math.min(distance,samples.get(x.clip)??Infinity));
+    profiles.set(id,samples);
+  }
+  if(profiles.size<2 || [...profiles.values()].some(xs=>xs.size<3))return;
+  const ranked=[...profiles].map(([id,xs])=>{
+    const sorted=[...xs.values()].sort((a,b)=>a-b);
+    return {id,d:(sorted[0]+sorted[1]+sorted[2])/3,third:sorted[2]};
+  }).sort((a,b)=>a.d-b.d);
+  const [first,second]=ranked;
+  if(first.third>.64 || first.d>.52 || first.d+.09>=second.d || first.d>=second.d*.8)return;
+  return all.find(x=>x.dog.trim().toLocaleLowerCase("sk")===first.id)?.dog;
+}
+function validSignature(x:unknown):x is number[]{
+  return Array.isArray(x) && x.length===48 && x.every(Number.isFinite) &&
+    Math.abs(Math.hypot(...x)-1)<.01;
+}
+
+export function signatureFromSpectrum(values:number[]|null){
+  if(!values || values.length!==48)return;
+  const mean=values.reduce((sum,v,i)=>sum+(i%2?0:v),0)/24;
+  const centered=values.map((v,i)=>i%2?v*.5:v-mean);
+  const norm=Math.hypot(...centered);
+  if(norm<.001 || !Number.isFinite(norm))return;
+  return centered.map(v=>Number((v/norm).toFixed(5)));
 }

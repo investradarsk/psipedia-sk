@@ -1,3 +1,4 @@
+import { focusTimes } from "./dog-voice-signals";
 import { facialSampleTimes } from "./dog-voice-face-motion";
 import { alignMuzzle } from "./dog-voice-timeline";
 import { changedScene, patchDifference, trackDogs } from "./dog-communication-motion";
@@ -26,6 +27,7 @@ export async function inspectBodyMedia(
   offset = 0,
   maxDuration = 30,
   soundTimes: readonly number[] = [],
+  focus?: number,
 ): Promise<BodyFrame[]> {
   if (signal.aborted) throw new DOMException("Cancelled", "AbortError");
   const detector = await createCanineDetector(true);
@@ -53,7 +55,7 @@ export async function inspectBodyMedia(
     patch.width = 24;
     patch.height = 16;
     const pixelsNearNose = patch.getContext("2d", { willReadFrequently: true });
-    const times = isVideo ? facialSampleTimes(duration, soundTimes) : [0];
+    const times = !isVideo ? [0] : focus === undefined ? facialSampleTimes(duration, soundTimes) : focusTimes(duration, focus);
     for (let i = 0; i < times.length; i++) {
       if (signal.aborted) throw new DOMException("Cancelled", "AbortError");
       const at = offset + times[i];
