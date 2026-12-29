@@ -43,3 +43,27 @@ export function customerPhotoArtboard(photoPixels: number) {
   const scale = photoPixels / 388;
   return { width: Math.round(480 * scale), height: Math.round(560 * scale), scale };
 }
+
+/** Convert movement in display pixels to crop coordinates, keeping the image filled. */
+export function panCustomerPhoto(
+  width: number,
+  height: number,
+  crop: { zoom: number; x: number; y: number },
+  dx: number,
+  dy: number,
+  displaySize: number,
+) {
+  const { size } = customerPhotoCrop(width, height, crop.zoom, crop.x, crop.y);
+  if (!(displaySize > 0) || !Number.isFinite(dx) || !Number.isFinite(dy)) return crop;
+  return {
+    ...crop,
+    x:
+      width > size
+        ? clampProof(crop.x - ((dx * size) / displaySize / (width - size)) * 100, 0, 100)
+        : crop.x,
+    y:
+      height > size
+        ? clampProof(crop.y - ((dy * size) / displaySize / (height - size)) * 100, 0, 100)
+        : crop.y,
+  };
+}

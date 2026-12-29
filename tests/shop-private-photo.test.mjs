@@ -4,6 +4,7 @@ import {
   customerPhotoCrop,
   customerPhotoQuality,
   customerPhotoArtboard,
+  panCustomerPhoto,
 } from "../lib/shop-private-photo.ts";
 test("photo crop covers square and remains bounded at every zoom and pan", () => {
   assert.deepEqual(customerPhotoCrop(1600, 800, 1, 50, 50), { size: 800, left: 400, top: 0 });
@@ -38,4 +39,16 @@ test("working PNG preserves crop resolution, caps memory and rejects too-small i
   assert.equal(a.height, 1155);
   assert.ok(Math.abs(388 * a.scale - 800) < 1e-8);
   assert.deepEqual(customerPhotoArtboard(388), { width: 480, height: 560, scale: 1 });
+});
+
+test("drag moves the crop in the direction of the displayed photograph and clamps edges", () => {
+  const crop = { zoom: 2, x: 50, y: 50 };
+  assert.deepEqual(panCustomerPhoto(800, 800, crop, 40, -20, 200), { zoom: 2, x: 30, y: 60 });
+  assert.deepEqual(panCustomerPhoto(800, 800, crop, 1000, -1000, 200), { zoom: 2, x: 0, y: 100 });
+  assert.deepEqual(panCustomerPhoto(800, 800, { ...crop, zoom: 1 }, 20, 20, 200), {
+    zoom: 1,
+    x: 50,
+    y: 50,
+  });
+  assert.equal(panCustomerPhoto(800, 800, crop, 10, 10, 0), crop);
 });

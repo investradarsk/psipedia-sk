@@ -27,6 +27,45 @@ try {
     executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH || undefined,
     args: ["--no-sandbox"],
   });
+  {
+    const page = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+    let finishShipping;
+    const pending = new Promise((resolve) => { finishShipping = resolve; });
+    try {
+      await page.route("**/api/admin/eshop/**", async (route) => {
+        if (route.request().url().endsWith("/shipping-settings")) {
+          await pending;
+          return route.fulfill({ json: initialShopShippingSettings() });
+        }
+        if (route.request().url().endsWith("/test-records"))
+          return route.fulfill({ json: emptyShopTestRecords() });
+        if (route.request().url().endsWith("/catalog"))
+          return route.fulfill({ json: { revision: 0, categories: [], edits: [], breedOptions: [] } });
+        return route.abort();
+      });
+      await page.goto("http://127.0.0.1:5197/admin/eshop/produkt/printify/test-mug?breed-editor&photo");
+      const editor = page.getByRole("region", { name: "Personalizácia vlastnou fotografiou" });
+      await editor.waitFor();
+      const png = await page.evaluate(() => {
+        const c = document.createElement("canvas"); c.width = 1200; c.height = 1000;
+        const ctx = c.getContext("2d"); ctx.fillStyle = "green"; ctx.fillRect(0, 0, 1200, 1000);
+        return c.toDataURL("image/png").split(",")[1];
+      });
+      await editor.getByLabel("Nahrať fotku psa").setInputFiles({ name: "neo.png", mimeType: "image/png", buffer: Buffer.from(png, "base64") });
+      await editor.getByRole("img", { name: "Živý náhľad fotografie a mena" }).waitFor();
+      await page.getByLabel("Meno psa", { exact: true }).fill("Neo");
+      await editor.getByLabel("Vodorovný posun").fill("65");
+      const shippingResponse = page.waitForResponse((response) => response.url().endsWith("/shipping-settings"));
+      finishShipping();
+      await shippingResponse;
+      // Wait until the parent has rendered the newly-arrived shipping response.
+      await page.waitForTimeout(500);
+      assert.equal(await page.getByLabel("Meno psa", { exact: true }).inputValue(), "Neo");
+      assert.equal(await editor.getByLabel("Vodorovný posun").inputValue(), "65");
+      assert.ok(await page.getByRole("button", { name: "Do testovacieho košíka" }).isEnabled());
+      console.log("PASS actual Admin product route keeps photo and names across settings refresh");
+    } finally { finishShipping(); await page.close(); }
+  }
   for (const width of [320, 390, 1440]) {
     const page = await browser.newPage({ viewport: { width, height: 900 } });
     try {
@@ -421,6 +460,9 @@ try {
         }),
         "base64",
       );
+      if (width === 390) await page.evaluate(() => {
+        window.createImageBitmap = undefined;
+      });
       await page
         .getByLabel("Nahrať fotku psa")
         .setInputFiles({ name: "fixture.png", mimeType: "image/png", buffer: image });
@@ -1164,6 +1206,9 @@ try {
       page.on("request", (r) => {
         if (r.method() !== "GET") mutations.push(r.url());
       });
+      if (width === 390) await page.addInitScript(() => {
+        window.createImageBitmap = async () => { throw Error("Native bitmap decoder unavailable"); };
+      });
       await page.goto(
         "http://127.0.0.1:5197/tests/fixtures/private-shop-ui/index.html?photo#produkt=Printify%3Atest-mug",
       );
@@ -1196,7 +1241,12 @@ try {
       });
       const canvas = section.getByRole("img", { name: "Živý náhľad fotografie a mena" });
       await canvas.waitFor();
+      await section.getByText("Fotografia načítaná: test-photo.png").waitFor();
+      const overlay = section.getByRole("img", { name: "Orientačný fotomotív" });
+      await overlay.waitFor();
+      const initialOverlay = await overlay.getAttribute("src");
       await page.getByLabel("Meno psa", { exact: true }).fill("Neo");
+      await page.waitForFunction((initial) => document.querySelector('img[alt="Orientačný fotomotív"]')?.getAttribute("src") !== initial, initialOverlay);
       const before = await canvas.evaluate((c) => c.toDataURL());
       await section.getByLabel("Priblíženie").fill("2");
       await page.waitForFunction(
@@ -1212,6 +1262,41 @@ try {
       const exportButton = section.getByRole("button", { name: "Stiahnuť pracovný PNG" });
       assert.equal(await exportButton.isDisabled(), true);
       assert.match(await section.innerText(), /400 × 400 px/);
+      const bounds = await canvas.boundingBox();
+      assert.ok(bounds);
+      const xBefore = Number(await section.getByLabel("Vodorovný posun").inputValue());
+      await canvas.scrollIntoViewIfNeeded();
+      const visibleBounds = await canvas.boundingBox();
+      const start = { x: visibleBounds.x + visibleBounds.width / 2, y: visibleBounds.y + visibleBounds.height / 3 };
+      if (width === 390) {
+        const cdp = await page.context().newCDPSession(page);
+        await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [start] });
+        await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: start.x + 45, y: start.y }] });
+        await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+        await cdp.detach();
+      } else {
+        await page.mouse.move(start.x, start.y);
+        await page.mouse.down();
+        await page.mouse.move(start.x + 45, start.y, { steps: 4 });
+        await page.mouse.up();
+      }
+      await page.waitForFunction((previous) => {
+        const slider = [...document.querySelectorAll("label")].find((label) => label.textContent.includes("Vodorovný posun"));
+        return Number(slider?.querySelector("input")?.value) < previous;
+      }, xBefore);
+      if (width === 390) {
+        const cdp = await page.context().newCDPSession(page);
+        const zoomBefore = Number(await section.getByLabel("Priblíženie").inputValue());
+        const points = [{ x: start.x - 25, y: start.y, id: 1 }, { x: start.x + 25, y: start.y, id: 2 }];
+        await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: points });
+        await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ ...points[0], x: points[0].x - 10 }, { ...points[1], x: points[1].x + 10 }] });
+        await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+        await cdp.detach();
+        await page.waitForFunction((previous) => {
+          const label = [...document.querySelectorAll("label")].find((item) => item.textContent.includes("Priblíženie"));
+          return Number(label?.querySelector("input")?.value) > previous;
+        }, zoomBefore);
+      }
       await section.getByLabel("Priblíženie").fill("1");
       assert.equal(await exportButton.isEnabled(), true);
       assert.match(await section.innerText(), /800 × 800 px/);

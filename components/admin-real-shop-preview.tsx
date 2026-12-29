@@ -321,6 +321,7 @@ export function AdminRealShopPreview({
   const page = useShopPreviewPagination(visible, JSON.stringify([activeCategory, breed, query, sort, favoritesOnly, photoOnly]));
   const categoryDescription = categoryList.find((c) => c.name === activeCategory)?.description;
   const switching = useRef<ShopPreviewProduct | null>(null);
+  const previousRouteProduct = useRef("");
   const selectedVariant = selected ? getShopVariant(selected, variant) : undefined;
   const colorSize = selected ? shopColorSize(selected, variant) : null;
   const selectedWithPhotos = selected
@@ -571,9 +572,21 @@ export function AdminRealShopPreview({
       setCategory(routeCategory ?? "Všetky");
       setFavoritesOnly(routeKind === "favorites");
       setSelected(routeProduct ?? null);
+      const nextKey = routeProduct ? proofKey(routeProduct.supplier, routeProduct.id) : "";
+      const sameProduct = !!nextKey && previousRouteProduct.current === nextKey;
+      previousRouteProduct.current = nextKey;
       const keepChoice = routeProduct && switching.current === routeProduct;
       switching.current = null;
-      if (keepChoice) return;
+      // Catalog/settings/shipping can refresh while a customer edits a photo.
+      // Keep local personalization on the same product, not on a different one.
+      if (routeProduct && (keepChoice || sameProduct)) {
+        if (sameProduct) {
+          setVariant((old) => routeProduct.variants.some((v) => shopVariantKey(v) === old && v.available !== false)
+            ? old : initialShopVariant(routeProduct));
+          if (!routeProduct.photoPersonalization) setProof(null);
+        }
+        return;
+      }
       if (routeProduct) {
         const first = initialShopVariant(routeProduct);
         setVariant(first);
@@ -612,6 +625,7 @@ export function AdminRealShopPreview({
         "#produkt=" + encodeURIComponent(proofKey(next.supplier, next.id)),
       );
     }
+    setProof(null);
     setSelected(next);
     setVariant(key);
     setPhotoUrl(initialPhotoForVariant(next, key));
@@ -1288,6 +1302,7 @@ export function AdminRealShopPreview({
                       {selected.photoPersonalization ? (
                         <ShopCustomerPhotoProof
                           adminPreview={setProof}
+                          productImage={activePhoto?.url}
                           key={proofKey(selected.supplier, selected.id)}
                           dog={dog}
                           owner={owner}

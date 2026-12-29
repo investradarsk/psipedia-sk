@@ -566,6 +566,7 @@ function SharedStorefront({ products, complete, stale }: { products: SharedShopP
                     choices={series.get(selected)}
                     selected={selected}
                     onPick={(next) => {
+                      setPhoto(null);
                       setSelected(next);
                       selectVariant(next, variant);
                     }}
@@ -644,7 +645,7 @@ function SharedStorefront({ products, complete, stale }: { products: SharedShopP
                     </div>
                   )}
                   {selected.photoPersonalization && (
-                    <ShopCustomerPhotoProof dog={dog} owner={owner} demoPreview={setPhoto} />
+                    <ShopCustomerPhotoProof key={selected.id} dog={dog} owner={owner} demoPreview={setPhoto} productImage={selected.images[image]} />
                   )}
                   <label className={share.field}>
                     Množstvo
