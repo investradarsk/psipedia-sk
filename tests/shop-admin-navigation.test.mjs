@@ -20,7 +20,7 @@ test("admin shop contents lists every panel once with a description", () => {
     ids.length,
     "every panel needs a description",
   );
-  const page = read("app/admin/eshop/page.tsx");
+  const page = read("app/admin/eshop/eshop-client.tsx");
   assert.match(page, /aria-label="Obsah správy e-shopu"/);
   assert.match(page, /SHOP_ADMIN_PANEL_GROUPS\.map/);
   assert.match(page, /href=\{`#\$\{panel\.id\}`\}/);
@@ -28,7 +28,7 @@ test("admin shop contents lists every panel once with a description", () => {
 
 test("every contents link has a matching anchor on the page", () => {
   const sources =
-    read("app/admin/eshop/page.tsx") + read("components/admin-shop-catalog-workspace.tsx");
+    read("app/admin/eshop/eshop-client.tsx") + read("components/admin-shop-catalog-workspace.tsx");
   for (const id of panelIds()) {
     assert.match(sources, new RegExp(`id="${id}"`), `missing anchor #${id}`);
   }
@@ -52,7 +52,7 @@ test("admin shop tables scroll sideways on mobile instead of overflowing", () =>
 test("management overview contains scoped counts and opens linked details directly", () => {
   const preview = read("components/admin-real-shop-preview.tsx");
   const workspace = read("components/admin-shop-catalog-workspace.tsx");
-  const page = read("app/admin/eshop/page.tsx");
+  const page = read("app/admin/eshop/eshop-client.tsx");
   assert.match(page, /supplierNavigation=\{supplierNavigation\}/);
   assert.match(workspace, /adminNavigation=\{supplierNavigation\}/);
   assert.ok(preview.indexOf("{adminNavigation}") < preview.indexOf("<AdminShopDemoOrders"));
@@ -60,4 +60,24 @@ test("management overview contains scoped counts and opens linked details direct
   assert.match(preview, /aria-label="Prehľad súkromného e-shopu"/);
   assert.match(preview, /product\.priceCents == null/);
   assert.match(preview, /Potvrdiť vymazanie všetkých testov/);
+});
+
+test("admin shop opens a lightweight authenticated shell; preview and live diagnostics are isolated", () => {
+  const shell = read("app/admin/eshop/page.tsx");
+  const client = read("app/admin/eshop/eshop-client.tsx");
+  const api = read("app/api/admin/eshop/workspace-data/route.ts");
+  assert.match(shell, /await requireAdminPageUser\("\/admin\/eshop"\)/);
+  assert.doesNotMatch(
+    shell,
+    /readPrivateSupplierProducts|readSharedSupplierShopCatalogue|readShopShippingSettings/,
+  );
+  assert.match(shell, /<AdminShopDeferredWorkspace/);
+  assert.match(client, /getData<Preview>\("preview"/);
+  assert.match(client, /getData<Diagnostics>\("diagnostics"/);
+  assert.match(client, /onClick=\{\(\)\s*=>\s*void loadDiagnostics\(\)\}/);
+  assert.match(api, /await getAdminApiUser\(\)/);
+  assert.match(api, /readSharedSupplierShopCatalogue\(\)/);
+  assert.match(api, /readPrivateSupplierProducts\(\{\s*enrichMockups:\s*false\s*\}\)/);
+  assert.match(api, /private, no-store/);
+  assert.doesNotMatch(api, /export async function (POST|PUT|PATCH|DELETE)/);
 });

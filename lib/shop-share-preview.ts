@@ -57,9 +57,12 @@ export function sharedShopProducts(products: ShopPreviewProduct[]): SharedShopPr
         return null;
       }
     }
-    const variants = [
-      ...new Set(p.variants.filter((v) => v.available === true).map((v) => v.label.slice(0, 100))),
-    ].slice(0, 100);
+    // A customer-facing label is the only selection key exposed in this private
+    // link. A duplicate/truncated label cannot be bound to one supplier SKU.
+    const availableLabels = p.variants.filter(v=>v.available===true && v.label.trim()).map(v=>v.label.slice(0,100));
+    const labelCounts=new Map<string,number>();
+    for(const label of availableLabels) labelCounts.set(label,(labelCounts.get(label)??0)+1);
+    const variants=availableLabels.filter(label=>labelCounts.get(label)===1).slice(0,100);
     const variantPrices = p.variants.some((v) => v.retailCents !== undefined)
       ? variants.map((label) => {
           const entries = p.variants.filter(

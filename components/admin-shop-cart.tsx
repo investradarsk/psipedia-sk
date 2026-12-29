@@ -23,6 +23,11 @@ import {
   type ShopCartDraft,
   type ShopCartLine,
 } from "@/lib/shop-private-cart";
+import {
+  downloadLocalPhotoDraft,
+  downloadLocalManifest,
+  localPrintManifest,
+} from "@/lib/shop-private-photo";
 import { formatPreviewPrice } from "@/lib/shop-preview-catalog";
 import { createDemoOrder, type DemoOrder } from "@/lib/shop-private-orders";
 import { DEMO_COUPONS, evaluateDemoCoupon } from "@/lib/shop-private-coupons";
@@ -180,6 +185,10 @@ export function AdminShopCart({
   }
   function saveEdit(line: ShopCartLine) {
     if (!editing || editing.id !== line.id) return;
+    if (line.photo && editing.draft.variant !== line.variantKey) {
+      setError("Pre iný variant vytvorte fotomotív znova v detaile produktu.");
+      return;
+    }
     const product = products ? cartCurrentProduct(line, products) : undefined;
     const edited = products
       ? product
@@ -192,7 +201,17 @@ export function AdminShopCart({
       );
       return;
     }
-    onChange(lines.map((item) => (item.id === line.id ? { ...edited, title: line.title } : item)));
+    onChange(
+      lines.map((item) =>
+        item.id === line.id
+          ? {
+              ...edited,
+              title: line.title,
+              ...(line.photoDraft ? { photoDraft: line.photoDraft } : {}),
+            }
+          : item,
+      ),
+    );
     setEditing(null);
     setError("");
   }
@@ -317,6 +336,38 @@ export function AdminShopCart({
                       {photo && <CartPhoto key={photo} src={photo} title={line.title} />}
                       <div className={styles.description}>
                         <h4>{line.title}</h4>
+                        {line.photoDraft && (
+                          <p>
+                            <button
+                              type="button"
+                              onClick={() => downloadLocalPhotoDraft(line.photoDraft!)}
+                            >
+                              Stiahnuť pracovný PNG ({line.photoDraft.width} ×{" "}
+                              {line.photoDraft.height} px)
+                            </button>
+                            {line.photoDraft.area && (
+                              <button
+                                type="button"
+                                onClick={async () => {
+                                  try {
+                                    const manifest = await localPrintManifest(
+                                      line.photoDraft!,
+                                      line,
+                                    );
+                                    if (!manifest) throw Error("manifest");
+                                    downloadLocalManifest(manifest);
+                                  } catch {
+                                    setError(
+                                      "Tlačový podklad sa nepodarilo overiť pre tento variant.",
+                                    );
+                                  }
+                                }}
+                              >
+                                Stiahnuť údaje tlačového návrhu
+                              </button>
+                            )}
+                          </p>
+                        )}
                         <p>
                           {line.supplier} · {customerVariant(line.variant)} ·{" "}
                           {formatPreviewPrice(line.cents)} / ks
@@ -437,6 +488,7 @@ export function AdminShopCart({
                           Variant
                           <select
                             aria-label="Variant"
+                            disabled={!!line.photo}
                             value={options.some((v) => v.key === selectedKey) ? selectedKey : ""}
                             required
                             onChange={(e) => updateDraft({ variant: e.target.value })}

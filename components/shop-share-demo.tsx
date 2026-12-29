@@ -14,6 +14,7 @@ import { motifTitle } from "@/lib/shop-motif-series";
 import { customerVariant } from "@/lib/shop-customer-labels";
 
 import { useState } from "react";
+import { downloadLocalPhotoDraft, type LocalPhotoDraft } from "@/lib/shop-private-photo";
 import type { SharedShopProduct } from "@/lib/shop-share-preview";
 import { formatPreviewPrice } from "@/lib/shop-preview-catalog";
 import {
@@ -31,6 +32,7 @@ export type SharedLine = {
   owner: string;
   dog: string;
   photo: string | null;
+  photoDraft?: LocalPhotoDraft;
   quantity: number;
 };
 export type SharedReceipt = { shipping: string; payment: DemoPayment; deliveryCents: number };
@@ -119,6 +121,7 @@ export function SharedCart({
                 <select
                   aria-label="Variant"
                   value={line.variant}
+                  disabled={!!line.photo}
                   onChange={(e) => patch(line.id, { variant: e.target.value })}
                 >
                   {line.product.variants.map((v) => (
@@ -141,10 +144,16 @@ export function SharedCart({
                   }}
                 />
               </label>
+              {line.photoDraft && (
+                <button type="button" onClick={() => downloadLocalPhotoDraft(line.photoDraft!)}>
+                  Stiahnuť pracovný PNG ({line.photoDraft.width} × {line.photoDraft.height} px)
+                </button>
+              )}
               {line.photo ? (
                 <p>
                   Motív: {line.dog}
-                  {line.owner ? " · " + line.owner : ""}. Fotomotív je uložený iba dočasne.
+                  {line.owner ? " · " + line.owner : ""}. Fotomotív je uložený iba dočasne. Pre iný
+                  variant ho vytvorte znova.
                 </p>
               ) : (
                 <div className={share.formGrid}>

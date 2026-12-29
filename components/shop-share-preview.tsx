@@ -7,6 +7,11 @@ import { ShopPreviewLoadMore, useShopPreviewPagination } from "./shop-preview-pa
 import { customerVariant, catalogMatcher } from "@/lib/shop-customer-labels";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { House, Heart, ShoppingBag, ShoppingCart, UserRound, Menu, X } from "lucide-react";
+import {
+  localPhotoDraftFits,
+  type PreparePhotoDraft,
+  type LocalPhotoDraft,
+} from "@/lib/shop-private-photo";
 import { ShopCustomerPhotoProof } from "./admin-shop-customer-photo-proof";
 import {
   SHOP_CART_MAX_NAME,
@@ -109,7 +114,12 @@ export function ShopSharePreview() {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ token, action }),
         });
-        const data = (await r.json()) as { expiresAt?: string; products?: SharedShopProduct[]; complete?: boolean; staleSuppliers?: string[] };
+        const data = (await r.json()) as {
+          expiresAt?: string;
+          products?: SharedShopProduct[];
+          complete?: boolean;
+          staleSuppliers?: string[];
+        };
         if (!alive) return;
         if (!r.ok) {
           setProducts(null);
@@ -159,15 +169,32 @@ export function ShopSharePreview() {
         <div className={styles.wrap}>
           <section className={share.state}>
             <h1>Psipedia – náhľad e-shopu</h1>
-            <p role="status">{error || (slow ? "Aktualizujeme kolekciu od dodávateľov. Môže to chvíľu trvať…" : "Načítavame kolekciu…")}</p>
-            {error && error !== missing && <button className={share.back} type="button" onClick={() => window.location.reload()}>Skúsiť znova</button>}
+            <p role="status">
+              {error ||
+                (slow
+                  ? "Aktualizujeme kolekciu od dodávateľov. Môže to chvíľu trvať…"
+                  : "Načítavame kolekciu…")}
+            </p>
+            {error && error !== missing && (
+              <button className={share.back} type="button" onClick={() => window.location.reload()}>
+                Skúsiť znova
+              </button>
+            )}
           </section>
         </div>
       </main>
     );
   return <SharedStorefront products={products} complete={complete} stale={stale} />;
 }
-function SharedStorefront({ products, complete, stale }: { products: SharedShopProduct[]; complete: boolean; stale: boolean }) {
+function SharedStorefront({
+  products,
+  complete,
+  stale,
+}: {
+  products: SharedShopProduct[];
+  complete: boolean;
+  stale: boolean;
+}) {
   const [breed, setBreed] = useState("");
   const [photoOnly, setPhotoOnly] = useState(false);
   const [query, setQuery] = useState("");
@@ -185,6 +212,11 @@ function SharedStorefront({ products, complete, stale }: { products: SharedShopP
   const [dog, setDog] = useState("");
   const [owner, setOwner] = useState("");
   const [photo, setPhoto] = useState<string | null>(null);
+  const preparePhoto = useRef<PreparePhotoDraft | null>(null);
+  const addingLock = useRef(false);
+  const [addingDraft, setAddingDraft] = useState(false);
+  const [draftError, setDraftError] = useState("");
+
   const [quantity, setQuantity] = useState(1);
   const [favorites, setFavorites] = useState<string[]>([]);
   const [cart, setCart] = useState<SharedLine[]>([]);
@@ -206,11 +238,16 @@ function SharedStorefront({ products, complete, stale }: { products: SharedShopP
     setFavorites((old) => (old.includes(id) ? old.filter((x) => x !== id) : [...old, id]));
   }
   function selectVariant(p: SharedShopProduct, v: string) {
-    setVariant(v);
-    const match = p.variantImageIndexes?.[p.variants.indexOf(v)]?.[0];
+    const chosen =
+      p.variants.includes(v) && sharedPrice(p, v)
+        ? v
+        : (p.variants.find((candidate) => sharedPrice(p, candidate)) ?? p.variants[0] ?? "");
+    setVariant(chosen);
+    const match = p.variantImageIndexes?.[p.variants.indexOf(chosen)]?.[0];
     setImage(typeof match === "number" && p.images[match] ? match : 0);
   }
-  function add() {
+  async function add() {
+    if (addingLock.current) return;
     if (
       !selected ||
       !sharedPrice(selected, variant) ||
@@ -221,6 +258,27 @@ function SharedStorefront({ products, complete, stale }: { products: SharedShopP
       cart.length >= demoCartLimit
     )
       return;
+    let photoDraft: LocalPhotoDraft | undefined;
+    if (selected.photoPersonalization) {
+      const prepare = preparePhoto.current;
+      if (!prepare) return;
+      addingLock.current = true;
+      setAddingDraft(true);
+      setDraftError("");
+      try {
+        photoDraft = await prepare();
+        if (preparePhoto.current !== prepare) return;
+        if (!localPhotoDraftFits(photoDraft, cart)) throw Error("limit");
+      } catch {
+        setDraftError(
+          "Pracovný PNG sa nepodarilo pripraviť. Skúste menšiu fotografiu alebo odstráňte iný fotomotív z košíka.",
+        );
+        return;
+      } finally {
+        addingLock.current = false;
+        setAddingDraft(false);
+      }
+    }
     setCart((old) => [
       ...old,
       {
@@ -230,6 +288,7 @@ function SharedStorefront({ products, complete, stale }: { products: SharedShopP
         dog: dog.trim(),
         owner: owner.trim(),
         photo,
+        ...(photoDraft ? { photoDraft } : {}),
         quantity,
       },
     ]);
@@ -281,7 +340,10 @@ function SharedStorefront({ products, complete, stale }: { products: SharedShopP
           : (a.priceCents - b.priceCents) * (sort === "price-asc" ? 1 : -1),
     );
   if (sort === "name") visible.sort((a, b) => a.title.localeCompare(b.title, "sk"));
-  const page = useShopPreviewPagination(visible, JSON.stringify([category, breed, query, sort, screen === "favorites", photoOnly]));
+  const page = useShopPreviewPagination(
+    visible,
+    JSON.stringify([category, breed, query, sort, screen === "favorites", photoOnly]),
+  );
   const selectedPhotoIndexes =
     selected?.variantImageIndexes?.[selected.variants.indexOf(variant)] ?? [];
   const selectedPhotoIsExact = selectedPhotoIndexes.includes(image);
@@ -319,6 +381,7 @@ function SharedStorefront({ products, complete, stale }: { products: SharedShopP
     setMenuOpen(false);
     window.scrollTo({ top: 0 });
   };
+  const selectedOrderable = selected?.variants.some((v) => !!sharedPrice(selected, v)) === true;
   const countLabel = (count: number) =>
     count + " " + (count === 1 ? "produkt" : count >= 2 && count <= 4 ? "produkty" : "produktov");
   const open = (p: SharedShopProduct) => {
@@ -433,7 +496,16 @@ function SharedStorefront({ products, complete, stale }: { products: SharedShopP
         </nav>
       </header>
       <div className={styles.wrap}>
-        {!complete && <p className={real.note} role="status">{stale ? "Dodávateľ je dočasne nedostupný. Zobrazujeme posledný overený katalóg." : "Časť katalógu sa nepodarilo aktualizovať."} <button className={share.back} onClick={() => window.location.reload()}>Obnoviť katalóg</button></p>}
+        {!complete && (
+          <p className={real.note} role="status">
+            {stale
+              ? "Dodávateľ je dočasne nedostupný. Zobrazujeme posledný overený katalóg."
+              : "Časť katalógu sa nepodarilo aktualizovať."}{" "}
+            <button className={share.back} onClick={() => window.location.reload()}>
+              Obnoviť katalóg
+            </button>
+          </p>
+        )}
         {!selected && screen === "catalog" && (
           <>
             <ShopGiftHero>
@@ -587,7 +659,10 @@ function SharedStorefront({ products, complete, stale }: { products: SharedShopP
                       </select>
                     </label>
                   ) : (
-                    <p>Varianty sa pripravujú.</p>
+                    <p role="status">
+                      Varianty momentálne nie sú dostupné. Produkt si môžete prezrieť, ale zatiaľ ho
+                      nevložíte do košíka.
+                    </p>
                   )}
                   {variant && !selectedPhotoIsExact && (
                     <small>
@@ -645,7 +720,14 @@ function SharedStorefront({ products, complete, stale }: { products: SharedShopP
                     </div>
                   )}
                   {selected.photoPersonalization && (
-                    <ShopCustomerPhotoProof key={selected.id} dog={dog} owner={owner} demoPreview={setPhoto} productImage={selected.images[image]} />
+                    <ShopCustomerPhotoProof
+                      key={selected.id}
+                      dog={dog}
+                      owner={owner}
+                      demoPreview={setPhoto}
+                      prepareDraftRef={preparePhoto}
+                      productImage={selected.images[image]}
+                    />
                   )}
                   <label className={share.field}>
                     Množstvo
@@ -664,6 +746,7 @@ function SharedStorefront({ products, complete, stale }: { products: SharedShopP
                     type="button"
                     className={styles.primary + " " + share.addToCart}
                     disabled={
+                      addingDraft ||
                       !sharedPrice(selected, variant) ||
                       !selected.variants.includes(variant) ||
                       !dog.trim() ||
@@ -672,14 +755,19 @@ function SharedStorefront({ products, complete, stale }: { products: SharedShopP
                     }
                     onClick={add}
                   >
-                    Pridať do skúšobného košíka
+                    {addingDraft
+                      ? "Pripravujem fotomotív…"
+                      : !selectedOrderable
+                        ? "Momentálne nedostupné"
+                        : "Pridať do skúšobného košíka"}
                   </button>
-                  {!dog.trim() && (
+                  {draftError && <p role="alert">{draftError}</p>}
+                  {selectedOrderable && !dog.trim() && (
                     <small className={share.fieldHelp}>
                       Na pridanie do košíka doplňte meno psa.
                     </small>
                   )}
-                  {selected.photoPersonalization && !photo && (
+                  {selectedOrderable && selected.photoPersonalization && !photo && (
                     <small className={share.fieldHelp}>Pre tento produkt vyberte fotografiu.</small>
                   )}
                   <p>Produkt je zatiaľ len v náhľade. Žiadny nákup ani výroba sa neuskutoční.</p>
@@ -774,11 +862,18 @@ function SharedStorefront({ products, complete, stale }: { products: SharedShopP
                 </label>
               </div>
               <label className={real.photoFilter}>
-                <input type="checkbox" checked={photoOnly} onChange={(e) => setPhotoOnly(e.target.checked)} />
+                <input
+                  type="checkbox"
+                  checked={photoOnly}
+                  onChange={(e) => setPhotoOnly(e.target.checked)}
+                />
                 Len produkty s vlastnou fotkou psa
               </label>
               <div className={real.resultBar}>
-                <span role="status">{page.remaining ? "Zobrazených " + page.shown + " z " : ""}{countLabel(visible.length)}</span>
+                <span role="status">
+                  {page.remaining ? "Zobrazených " + page.shown + " z " : ""}
+                  {countLabel(visible.length)}
+                </span>
                 {(breed ||
                   photoOnly ||
                   query ||
@@ -839,6 +934,9 @@ function SharedStorefront({ products, complete, stale }: { products: SharedShopP
                       </small>
                       <h3>{p.title}</h3>
                       {p.photoPersonalization && <small>Personalizácia vlastnou fotkou psa</small>}
+                      {!p.variants.some((v) => sharedPrice(p, v)) && (
+                        <small>Momentálne nedostupné</small>
+                      )}
                       <strong>
                         {p.variantPrices?.some((v) => v && v !== p.priceCents) ? "od " : ""}
                         {priceLabel(p.priceCents)}

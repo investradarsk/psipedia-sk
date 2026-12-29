@@ -597,3 +597,11 @@ test("transient supplier failure keeps the last independently verified source on
  const denied=await readOrRefreshShopPreview(bucket,scope,async()=>({products:[],complete:false,health:{Printify:"excluded",Printful:"excluded"}}),options);
  assert.equal(denied.products.length,0);assert.deepEqual(denied.staleSuppliers,[]);
 });
+
+test("shared preview hides ambiguous variant labels, including truncation collisions",()=>{
+  const p={id:"a".repeat(24),supplier:"Printify",title:"Test",category:"Domov",description:"",priceCents:1490,priceCurrency:"EUR",live:true,image:null,variants:[
+    {id:"1",label:"M",available:true},{id:"2",label:"M",available:true},
+    {id:"3",label:"L",available:true},{id:"4",label:"x".repeat(100)+"A",available:true},{id:"5",label:"x".repeat(100)+"B",available:true}
+  ]};
+  assert.deepEqual(sharedShopProducts([p])[0].variants,["L"]);
+});
