@@ -1,3 +1,4 @@
+import { audioPhrase, phraseFor } from "./dog-voice-phrases.ts";
 import { motionNames, type MotionWindow } from "./dog-voice-motion.ts";
 import { classifyBarkSequence } from "./dog-voice-evidence.ts";
 import { movementCaption } from "./dog-voice-transition.ts";
@@ -87,6 +88,7 @@ export function automaticMoment(event: VocalEvent, options: {
       events: [...options.events], frames: [], offset: options.offset,
     });
     result.caption = audio.caption;
+    result.phrase = audio.phrase;
     result.meaning = "Odhad vychádza iba zo zvuku. " + result.body;
     result.evidence = [...audio.evidence, result.body];
   }
@@ -106,6 +108,7 @@ export function automaticMoment(event: VocalEvent, options: {
     const warning=options.events.some(e=>e.vocal==="growl" && e.end>=event.start-1 && e.start<=event.end+1)
       || (barks.length>=3 && classifyBarkSequence(barks).pattern==="poplach/frustrácia");
     if(!warning && event.vocal==="bark" && match.play && (match.ballAtSound || match.bow)){
+      result.phrase = match.ballAtSound ? "ball" : "play";
       result.caption=match.ballAtSound?"Hodíš mi loptičku?":"Poď sa so mnou hrať!";
       result.meaning=match.ballAtSound
         ? "Pri štekaní opakovane vidno loptičku pri nose alebo prednej labke. Pohyb pripomína hru."
@@ -249,7 +252,17 @@ export function visualCaptionAt(frames: readonly BodyFrame[], at: number) {
 }
 
 // Keep the diagnostic interpretation intact for the evidence report.
-export function speechMoment(event: VocalEvent, result: ReturnType<typeof automaticMoment>, mixed: boolean) {
+export function speechMoment(event: VocalEvent, result: ReturnType<typeof automaticMoment>, mixed: boolean,
+  timing?: { index: number; previous?: VocalEvent; pulses?: readonly {start:number; end:number}[] },
+) {
+  if (timing && !mixed && result.phrase) {
+    const key = result.phrase === "audio"
+      ? audioPhrase(event, timing.previous, timing.pulses) : result.phrase;
+    const caption = phraseFor(key, event, timing.index);
+    const rhythm = key === "rapid" || key === "spaced"
+      ? [`V úseku počuť ${timing.pulses?.length} impulzov. Prestávky sú ${key === "rapid" ? "krátke" : "dlhšie"}.`] : [];
+    return { ...result, caption, playful: true, evidence: [...result.evidence, ...rhythm] };
+  }
   if (!mixed && event.vocal !== "dog" && !result.caption.includes(": možn")) return result;
   const lines = {
     bark: "Hej, som tu!", growl: "Grrr…", whimper: "Počuješ ma?",
@@ -301,7 +314,7 @@ export function automaticCues(
 ) {
   const cues = events.map((e,i) => ({
     start:e.start, end:captionEnd(events,i,duration), caption:moments[i].caption,
-    label: moments[i].playful ? "Hravý titulok · neistý zvuk" : "Interpretácia Psipedia · istota " + moments[i].confidence,
+    label: moments[i].playful ? "Hravý titulok · odhad významu" : "Interpretácia Psipedia · istota " + moments[i].confidence,
     body:moments[i].body, visual:false,
   }));
   const soundCues = [...cues];
