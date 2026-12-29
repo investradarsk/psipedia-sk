@@ -1951,3 +1951,13 @@
 .zoomTrigger .zoomPicture:has(.noPhoto) .zoomText {
   display: none;
 }
+
+.loadMore {
+  display: flex;
+  justify-content: center;
+  margin: 24px 0;
+}
+.loadMore button {
+  max-width: 100%;
+  white-space: normal;
+}

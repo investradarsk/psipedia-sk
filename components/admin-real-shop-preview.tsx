@@ -5,6 +5,7 @@ import { catalogBreeds } from "@/lib/shop-breeds";
 import { motifGroups, seriesCards, motifTitle } from "@/lib/shop-motif-series";
 import { MotifSelector, ShopBreedFilter } from "./shop-breed-filter";
 import { ShopGiftHero } from "./shop-gift-hero";
+import { ShopPreviewLoadMore, useShopPreviewPagination } from "./shop-preview-pagination";
 import { customerVariant, catalogMatcher } from "@/lib/shop-customer-labels";
 import {
   useEffect,
@@ -315,6 +316,7 @@ export function AdminRealShopPreview({
     visible.sort((a, b) => (a.priceCents ?? Infinity) - (b.priceCents ?? Infinity));
   if (sort === "price-desc") visible.sort((a, b) => (b.priceCents ?? -1) - (a.priceCents ?? -1));
   if (sort === "title") visible.sort((a, b) => a.title.localeCompare(b.title, "sk"));
+  const page = useShopPreviewPagination(visible, JSON.stringify([activeCategory, breed, query, sort, favoritesOnly]));
   const categoryDescription = categoryList.find((c) => c.name === activeCategory)?.description;
   const switching = useRef<ShopPreviewProduct | null>(null);
   const selectedVariant = selected ? getShopVariant(selected, variant) : undefined;
@@ -1488,6 +1490,7 @@ export function AdminRealShopPreview({
                     {categoryDescription && <p className={real.note}>{categoryDescription}</p>}
                     <div className={real.resultBar}>
                       <span role="status">
+                        {page.remaining ? "Zobrazených " + page.shown + " z " : ""}
                         {visible.length}{" "}
                         {visible.length === 1
                           ? "produkt"
@@ -1537,7 +1540,7 @@ export function AdminRealShopPreview({
                       </p>
                     ) : (
                       <div className={styles.grid}>
-                        {visible.map((p) => (
+                        {page.items.map((p) => (
                           <article key={p.supplier + p.id} className={styles.card}>
                             <div className={styles.cardArt}>
                               <RouteAction
@@ -1622,6 +1625,7 @@ export function AdminRealShopPreview({
                         ))}
                       </div>
                     )}
+                    <ShopPreviewLoadMore remaining={page.remaining} onMore={page.more} />
                   </section>
                 )}
                 {(!routeBase || route.kind === "home") && (
