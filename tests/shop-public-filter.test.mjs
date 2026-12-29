@@ -15,7 +15,9 @@ import {
   publicShopCategories,
   publicShopPriceRanges,
   publicShopResultLabel,
+  publicShopProductPrice,
   publicShopProductSizes,
+  publicShopSizeCounts,
   publicShopSearchSuggestions,
   publicShopSizes,
 } from "../lib/shop-public-filter.ts";
@@ -288,4 +290,80 @@ test("URL restores all choices and loading depth while rejecting unsupported val
     defaultCatalogView,
   );
   assert.equal(pagePublicShopProducts(all, readCatalogView(next, all).shownCount).shown, 48);
+});
+
+test("price filter, sorting and counts use the chosen size's variant price", () => {
+  // Cheapest variant is S at 24,90 €, but 5XL costs 34,90/36,90 € by colour.
+  const shirt = product({
+    variants: ["White / S", "White / 5XL", "Black / 5XL"],
+    variantPrices: [
+      { label: "White / S", priceCents: 2490 },
+      { label: "White / 5XL", priceCents: 3490 },
+      { label: "Black / 5XL", priceCents: 3690 },
+    ],
+  });
+  const hoodie = product({
+    slug: "printify-hoodie",
+    title: "Mikina",
+    priceCents: 3190,
+    variants: ["S", "5XL"],
+  });
+  const catalogue = [shirt, hoodie];
+
+  assert.deepEqual(publicShopProductPrice(shirt), { priceCents: 2490, isFrom: true });
+  assert.deepEqual(publicShopProductPrice(shirt, "S"), { priceCents: 2490, isFrom: false });
+  assert.deepEqual(publicShopProductPrice(shirt, "5XL"), { priceCents: 3490, isFrom: true });
+  assert.deepEqual(publicShopProductPrice(hoodie, "5XL"), { priceCents: 3190, isFrom: false });
+
+  // 5XL is not in the 20–30 € band even though the S variant is.
+  assert.deepEqual(
+    filterPublicShopProducts(catalogue, { size: "5XL", priceRange: "20-az-30" }),
+    [],
+  );
+  assert.deepEqual(
+    filterPublicShopProducts(catalogue, { size: "5XL", priceRange: "nad-30" }).map(
+      (item) => item.slug,
+    ),
+    ["printify-abc", "printify-hoodie"],
+  );
+  assert.deepEqual(
+    filterPublicShopProducts(catalogue, { size: "S", priceRange: "20-az-30" }).map(
+      (item) => item.slug,
+    ),
+    ["printify-abc"],
+  );
+  // Without a size the cheapest variant still decides, as before.
+  assert.equal(filterPublicShopProducts(catalogue, { priceRange: "20-az-30" }).length, 1);
+
+  // Sorting by price compares the chosen size, so the hoodie (31,90 € in
+  // every size) beats the shirt's 34,90 € 5XL despite its cheaper S.
+  assert.deepEqual(
+    filterPublicShopProducts(catalogue, { size: "5XL", sort: "cena-vzostupne" }).map(
+      (item) => item.slug,
+    ),
+    ["printify-hoodie", "printify-abc"],
+  );
+  assert.deepEqual(
+    filterPublicShopProducts(catalogue, { size: "5XL", sort: "cena-zostupne" }).map(
+      (item) => item.slug,
+    ),
+    ["printify-abc", "printify-hoodie"],
+  );
+
+  assert.deepEqual(
+    publicShopPriceRanges(catalogue, "5XL").map((range) => [range.value, range.count]),
+    [["nad-30", 2]],
+  );
+  assert.deepEqual(publicShopSizeCounts(catalogue, { priceRange: "nad-30" }), [
+    { size: "S", count: 1 },
+    { size: "5XL", count: 2 },
+  ]);
+  assert.deepEqual(publicShopSizeCounts(catalogue, { priceRange: "20-az-30" }), [
+    { size: "S", count: 1 },
+    { size: "5XL", count: 0 },
+  ]);
+
+  const component = readFileSync("components/public-shop-catalog.tsx", "utf8");
+  assert.match(component, /publicShopProductPrice\(product, size\)/);
+  assert.match(component, /publicShopSizeCounts/);
 });

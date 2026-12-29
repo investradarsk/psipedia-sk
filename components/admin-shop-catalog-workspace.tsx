@@ -20,6 +20,7 @@ import {
   type ShopCategory,
   type ShopProductEdit,
 } from "@/lib/shop-catalog-settings";
+import { assessShopProductQuality } from "@/lib/shop-product-quality";
 import { AdminRealShopPreview } from "./admin-real-shop-preview";
 import styles from "./admin-shop-catalog-workspace.module.css";
 
@@ -72,6 +73,7 @@ export function AdminShopCatalogWorkspace({
   const [atlas, setAtlas] = useState<CanonicalBreedOption[] | null>(null);
   const suggestBreedIds = useMemo(() => shopBreedTitleMatcher(atlas ?? []), [atlas]);
   const [audit, setAudit] = useState("all");
+  const [qualityFilter, setQualityFilter] = useState("issues");
   const [adminSearch, setAdminSearch] = useState("");
   const [rowLimit, setRowLimit] = useState(48);
   const [price, setPrice] = useState("");
@@ -187,8 +189,110 @@ export function AdminShopCatalogWorkspace({
         breedNames: row.breeds,
       }),
   );
+  // Kvalita sa hodnotí na produktoch tak, ako ich vidí zákazník (po úpravách
+  // katalógu); skryté produkty sa nehlásia, len sa spočítajú.
+  const quality = assessShopProductQuality(
+    preparedProducts.map((p) => ({
+      key: productKey(p),
+      title: p.title,
+      description: p.description,
+      category: p.category,
+      priceCents: p.priceCents,
+      image: p.image,
+      galleryCount: p.gallery?.length ?? 0,
+      variants: p.variants,
+    })),
+  );
+  const hiddenCount = products.length - preparedProducts.length;
+  const qualityRows = quality.products.filter((p) =>
+    qualityFilter === "all"
+      ? true
+      : qualityFilter === "issues"
+        ? p.issues.length > 0
+        : qualityFilter === "blockers"
+          ? p.blockers > 0
+          : qualityFilter === "ready"
+            ? p.ready && p.warnings === 0
+            : p.issues.some((i) => i.code === qualityFilter),
+  );
+  function editFromQuality(key: string) {
+    const product = products.find((p) => productKey(p) === key);
+    if (!product) return;
+    selectProduct(product);
+    const catalog = document.getElementById("eshop-katalog");
+    if (catalog instanceof HTMLDetailsElement) catalog.open = true;
+    catalog?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
   const adminTools = (
     <>
+      <details id="eshop-kvalita" style={{ scrollMarginTop: 16 }} className={styles.panel}>
+        <summary>
+          Kontrola kvality produktov ·{" "}
+          {quality.total === 0
+            ? "žiadne viditeľné produkty"
+            : `${quality.ready} z ${quality.total} bez blokujúcich chýb (${quality.readyPercent} %)`}
+        </summary>
+        <p className={styles.help}>
+          Hodnotí viditeľné produkty tak, ako ich vidí zákazník: fotka, cena, popis, kategória,
+          dostupné varianty a duplicitné názvy. Blokujúca chyba znamená, že produkt sa v tomto
+          stave nedá rozumne predať.
+          {hiddenCount > 0 ? ` Skrytých produktov: ${hiddenCount} (nehodnotia sa).` : ""}
+        </p>
+        {quality.total > 0 && (
+          <>
+            <p role="status">
+              S blokujúcou chybou: <strong>{quality.withBlockers}</strong> · len s varovaniami:{" "}
+              <strong>{quality.withWarningsOnly}</strong> · bez chýb:{" "}
+              <strong>{quality.ready - quality.withWarningsOnly}</strong>
+            </p>
+            <label className={styles.audit}>
+              Zobraziť ({qualityRows.length} z {quality.total})
+              <select value={qualityFilter} onChange={(e) => setQualityFilter(e.target.value)}>
+                <option value="issues">Produkty s chybami alebo varovaniami</option>
+                <option value="blockers">Len s blokujúcou chybou</option>
+                <option value="ready">Len bez chýb</option>
+                <option value="all">Všetky produkty</option>
+                {quality.issueCounts.map((i) => (
+                  <option key={i.code} value={i.code}>
+                    {i.label} ({i.count})
+                  </option>
+                ))}
+              </select>
+            </label>
+            {qualityRows.length === 0 ? (
+              <p role="status">Tomuto filtru nezodpovedá žiadny produkt. 🎉</p>
+            ) : (
+              <>
+                <ul className={styles.list}>
+                  {qualityRows.slice(0, 50).map((p) => (
+                    <li key={p.key}>
+                      <div>
+                        <strong>{p.title}</strong>
+                        <small>
+                          {p.issues.length
+                            ? p.issues
+                                .map((i) => (i.severity === "blocker" ? "⛔ " : "⚠️ ") + i.label)
+                                .join(" · ")
+                            : "Bez chýb"}
+                        </small>
+                      </div>
+                      <button type="button" disabled={busy} onClick={() => editFromQuality(p.key)}>
+                        Upraviť
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+                {qualityRows.length > 50 && (
+                  <p className={styles.help}>
+                    Zobrazených prvých 50 (najhoršie prvé) z {qualityRows.length}. Zúžte filter
+                    podľa typu chyby.
+                  </p>
+                )}
+              </>
+            )}
+          </>
+        )}
+      </details>
       <details id="eshop-katalog" style={{ scrollMarginTop: 16 }} className={styles.panel}>
         <summary>Správa katalógu · kategórie a produkty ({products.length})</summary>
         <p className={styles.help}>

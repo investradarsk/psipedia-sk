@@ -403,6 +403,73 @@ test("legacy full 25 row pages are probed even if the vendor understates the tot
  },{enrichMockups:false});
  assert.equal(live.status,"connected");assert.equal(live.products.length,26);assert.deepEqual(visited,[1,2]);
 });
+test("catalogues of 1000 and exactly 1500 products complete in bounded parallel page batches",async()=>{
+ for(const count of [1000,1500]){
+  const rows=scalableRows(count);let listCalls=0,inFlight=0,maxInFlight=0;
+  const live=await readPrintifyCatalogue({PRINTIFY_API_TOKEN:"secret"},async (url,init)=>{
+   if(url.endsWith("/shops.json"))return json([shop]);
+   listCalls++;inFlight++;maxInFlight=Math.max(maxInFlight,inFlight);
+   assert.ok(init.signal instanceof AbortSignal);
+   await new Promise(resolve=>setTimeout(resolve,0));
+   inFlight--;
+   const query=new URL(url).searchParams;
+   assert.equal(query.get("limit"),"50");
+   return json(fixedListResponse(rows,Number(query.get("page"))));
+  },{enrichMockups:false});
+  assert.equal(live.status,"connected",JSON.stringify(live));
+  assert.deepEqual(live.products.map(p=>p.id),rows.map(p=>p.id));
+  // Full last page is probed once past the reported end to confirm exhaustion.
+  assert.equal(listCalls,count/50+1);
+  assert.ok(maxInFlight>1&&maxInFlight<=5,`maxInFlight=${maxInFlight}`);
+ }
+});
+test("exactly 1500 products also complete at the legacy 25 rows per page",async()=>{
+ const rows=scalableRows(1500);
+ for(const understated of [false,true]){
+  let listCalls=0;
+  const live=await readPrintifyCatalogue({PRINTIFY_API_TOKEN:"secret"},async url=>{
+   if(url.endsWith("/shops.json"))return json([shop]);
+   listCalls++;
+   const page=Number(new URL(url).searchParams.get("page"));
+   return understated
+    ? json({current_page:page,last_page:1,total:25,per_page:50,data:rows.slice((page-1)*25,page*25)})
+    : json(fixedListResponse(rows,page,25));
+  },{enrichMockups:false});
+  assert.equal(live.status,"connected",JSON.stringify(live));
+  assert.deepEqual(live.products.map(p=>p.id),rows.map(p=>p.id));
+  assert.equal(listCalls,61);
+ }
+});
+test("catalogues past the 1500 product cap fail closed instead of truncating",async()=>{
+ const rows=scalableRows(1550);
+ // A reported total past the cap is rejected from page 1 alone.
+ let listCalls=0;
+ const reported=await readPrintifyCatalogue({PRINTIFY_API_TOKEN:"secret"},async url=>{
+  if(url.endsWith("/shops.json"))return json([shop]);
+  listCalls++;
+  return json({current_page:1,last_page:31,total:1501,per_page:50,data:rows.slice(0,50)});
+ },{enrichMockups:false});
+ assert.deepEqual(reported,{status:"incomplete",diagnostic:"products: pagination safety limit"});
+ assert.equal(listCalls,1);
+ // An understated total cannot smuggle extra rows past the cap either.
+ const understated=await readPrintifyCatalogue({PRINTIFY_API_TOKEN:"secret"},async url=>{
+  if(url.endsWith("/shops.json"))return json([shop]);
+  const page=Number(new URL(url).searchParams.get("page"));
+  return json({current_page:page,last_page:1,total:50,per_page:50,data:rows.slice((page-1)*50,page*50)});
+ },{enrichMockups:false});
+ assert.deepEqual(understated,{status:"incomplete",diagnostic:"products: pagination safety limit"});
+});
+test("a batch page error past an invalid earlier page does not mask the invalid page",async()=>{
+ const rows=scalableRows(101);
+ const live=await readPrintifyCatalogue({PRINTIFY_API_TOKEN:"secret"},async url=>{
+  if(url.endsWith("/shops.json"))return json([shop]);
+  const page=Number(new URL(url).searchParams.get("page"));
+  if(page===1)return json(fixedListResponse(rows,page));
+  if(page===2)return json({...fixedListResponse(rows,page),data:[rows[0]]});
+  return json({},429);
+ },{enrichMockups:false});
+ assert.equal(live.status,"incomplete");
+});
 test("missing, malformed, duplicate or rate-limited pagination never claims a complete catalog",async()=>{
  const rows=scalableRows(101);
  for(const mode of ["missing","duplicate","malformed","rate","network"]){

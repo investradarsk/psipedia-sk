@@ -197,3 +197,54 @@ export function parseStoredPublicCart(raw: string | null): PublicCartItem[] {
   }
   return mergeItems(items);
 }
+
+/**
+ * Save-for-later list: same item shape as the cart (variant, personalization
+ * and quantity are kept), stored separately in the browser and never counted
+ * in cart totals or checkout. Moving never loses an item: when the
+ * destination already holds PUBLIC_CART_MAX_ITEMS distinct items and the
+ * moved item is not among them, the move is a no-op (moved: false).
+ */
+export type PublicCartSavedMove = {
+  items: PublicCartItem[];
+  saved: PublicCartItem[];
+  moved: boolean;
+};
+
+function moveBetweenLists(
+  from: readonly PublicCartItem[],
+  to: readonly PublicCartItem[],
+  key: string,
+): { from: PublicCartItem[]; to: PublicCartItem[]; moved: boolean } {
+  const item = from.find((entry) => publicCartItemKey(entry) === key);
+  if (!item) return { from: [...from], to: [...to], moved: false };
+  const alreadyThere = to.some((entry) => publicCartItemKey(entry) === key);
+  if (!alreadyThere && to.length >= PUBLIC_CART_MAX_ITEMS) {
+    return { from: [...from], to: [...to], moved: false };
+  }
+  return {
+    from: removePublicCartItem(from, key),
+    to: mergeItems([...to, item]),
+    moved: true,
+  };
+}
+
+/** Moves a cart item to the save-for-later list, merging duplicates. */
+export function movePublicCartItemToSaved(
+  items: readonly PublicCartItem[],
+  saved: readonly PublicCartItem[],
+  key: string,
+): PublicCartSavedMove {
+  const result = moveBetweenLists(items, saved, key);
+  return { items: result.from, saved: result.to, moved: result.moved };
+}
+
+/** Moves a saved item back into the cart, merging duplicates. */
+export function restoreSavedPublicCartItem(
+  items: readonly PublicCartItem[],
+  saved: readonly PublicCartItem[],
+  key: string,
+): PublicCartSavedMove {
+  const result = moveBetweenLists(saved, items, key);
+  return { items: result.to, saved: result.from, moved: result.moved };
+}

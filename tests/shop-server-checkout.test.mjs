@@ -5,6 +5,7 @@ import {
   divideHalfUp,
   isValidIco,
   priceServerCheckout,
+  validateBuyerSnapshot,
 } from "../lib/shop-server-checkout.ts";
 import {
   manualTransferPaymentProvider,
@@ -209,4 +210,63 @@ test("EUR prices follow available variants through cart changes and server verif
     shippingMethodId: "sk-kurier",
   });
   assert.equal(result.quote.totalCents, 5980);
+});
+
+test("buyer validation is runtime-safe: no crash, no silent SK default", () => {
+  const build = (patch) =>
+    buildServerCheckout({
+      catalogue,
+      items: [{ slug: "printify-abc", variant: "M", quantity: 1 }],
+      shippingSettings,
+      shippingMethodId: "sk-kurier",
+      buyer,
+      termsAccepted: true,
+      marketingConsent: false,
+      idempotencyKey: "test-key-1234567890",
+      ...patch,
+    });
+  // Missing country must not silently price Slovak shipping.
+  const { country, ...withoutCountry } = buyer;
+  assert.equal(build({ buyer: withoutCountry }).ok, false);
+  assert.match(validateBuyerSnapshot(withoutCountry).join(" "), /Vyberte krajinu/);
+  // Untrusted JSON shapes are validation errors, never TypeErrors.
+  for (const badBuyer of [
+    null,
+    "Jana",
+    [buyer],
+    { ...buyer, contactName: 123 },
+    { ...buyer, ico: 12345679 },
+    { ...buyer, note: { text: "x" } },
+    { ...buyer, country: 421 },
+  ]) {
+    assert.equal(build({ buyer: badBuyer }).ok, false);
+    assert.ok(validateBuyerSnapshot(badBuyer).length > 0);
+  }
+  // Consent/idempotency values must have the right runtime types too.
+  assert.equal(build({ termsAccepted: "yes" }).ok, false);
+  assert.equal(build({ marketingConsent: "yes" }).ok, false);
+  assert.equal(build({ idempotencyKey: 1234567890123456 }).ok, false);
+  // Company name is capped like every other snapshot field.
+  assert.equal(build({ buyer: { ...buyer, companyName: "x".repeat(161) } }).ok, false);
+  assert.equal(build({ buyer: { ...buyer, companyName: "x" } }).ok, false);
+  // Control characters stay out of the snapshot; a note may span lines.
+  assert.equal(build({ buyer: { ...buyer, contactName: "Jana\r\nNováková" } }).ok, false);
+  assert.equal(build({ buyer: { ...buyer, note: "prvý riadok\ndruhý riadok" } }).ok, true);
+});
+
+test("buyer snapshot normalizes phone and postal code", () => {
+  const result = buildServerCheckout({
+    catalogue,
+    items: [{ slug: "printify-abc", variant: "M", quantity: 1 }],
+    shippingSettings,
+    shippingMethodId: "sk-kurier",
+    buyer: { ...buyer, phone: "+421 900 123 456", postalCode: "94901" },
+    termsAccepted: true,
+    marketingConsent: false,
+    idempotencyKey: "test-key-1234567890",
+  });
+  assert.equal(result.ok, true);
+  assert.equal(result.buyer.phone, "+421900123456");
+  assert.equal(result.buyer.postalCode, "949 01");
+  assert.equal(result.buyer.country, "SK");
 });

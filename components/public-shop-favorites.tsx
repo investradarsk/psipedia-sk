@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useSyncExternalStore } from "react";
 import { parseStoredPublicFavorites, togglePublicFavorite } from "@/lib/shop-public-account";
 import styles from "./public-shop-favorites.module.css";
@@ -53,7 +54,21 @@ export function usePublicFavorites() {
   const toggle = useCallback((slug: string) => {
     writeFavorites(togglePublicFavorite(readFavorites(), slug));
   }, []);
-  return { favorites, ready: true, toggle };
+  const replace = useCallback((next: string[]) => {
+    writeFavorites(next);
+  }, []);
+  return { favorites, ready: true, toggle, replace };
+}
+
+/** Header-style link to the favorites list, with the saved count. */
+export function PublicFavoritesLink() {
+  const { favorites } = usePublicFavorites();
+  return (
+    <Link href="/obchod/konto#konto-oblubene" className={styles.favoritesLink}>
+      <span aria-hidden="true">♥</span> Obľúbené
+      {favorites.length > 0 ? ` (${favorites.length})` : ""}
+    </Link>
+  );
 }
 
 export function PublicFavoriteButton({ slug, title }: { slug: string; title: string }) {

@@ -76,28 +76,72 @@ export const isValidDic = (v: string) => /^\d{10}$/.test(v);
 export const isValidIcDph = (v: string) =>
   /^(SK|CZ)\d{8,10}$/.test(v.replace(/\s/g, "").toUpperCase());
 
-export function validateBuyerSnapshot(input: Partial<BuyerSnapshot>): string[] {
+const BUYER_FIELDS = [
+  "contactName",
+  "email",
+  "phone",
+  "street",
+  "city",
+  "postalCode",
+  "country",
+  "note",
+  "companyName",
+  "ico",
+  "dic",
+  "icDph",
+] as const;
+
+/**
+ * Server boundary: buyer data will arrive as untrusted JSON, so validate the
+ * runtime shape too. Non-string fields are errors, never a TypeError, and a
+ * missing country is not silently treated as Slovakia (that would price the
+ * wrong shipping). Control characters are rejected outside the note, where
+ * only line breaks are allowed, so snapshots stay safe for e-mail/invoices.
+ */
+export function validateBuyerSnapshot(input: unknown): string[] {
+  if (!input || typeof input !== "object" || Array.isArray(input))
+    return ["Neplatné údaje kupujúceho."];
+  const raw = input as Record<string, unknown>;
   const errors: string[] = [];
+  const field = (name: (typeof BUYER_FIELDS)[number]): string => {
+    const value = raw[name];
+    if (value === undefined) return "";
+    if (typeof value !== "string") {
+      errors.push("Neplatné údaje kupujúceho.");
+      return "";
+    }
+    const controlChars =
+      name === "note" ? /[\u0000-\u0009\u000b-\u001f\u007f]/ : /[\u0000-\u001f\u007f]/;
+    if (controlChars.test(value)) errors.push("Údaje nesmú obsahovať riadiace znaky.");
+    return value;
+  };
+  const values = Object.fromEntries(BUYER_FIELDS.map((name) => [name, field(name)])) as Record<
+    (typeof BUYER_FIELDS)[number],
+    string
+  >;
   const base = validatePublicCheckout({
-    contactName: input.contactName ?? "",
-    email: input.email ?? "",
-    phone: input.phone ?? "",
-    street: input.street ?? "",
-    city: input.city ?? "",
-    postalCode: input.postalCode ?? "",
-    country: (input.country ?? "SK") as ShopShippingCountry,
-    note: input.note ?? "",
+    contactName: values.contactName,
+    email: values.email,
+    phone: values.phone,
+    street: values.street,
+    city: values.city,
+    postalCode: values.postalCode,
+    country: values.country as ShopShippingCountry,
+    note: values.note,
   });
   errors.push(...Object.values(base).filter(Boolean));
-  const ico = (input.ico ?? "").trim(),
-    dic = (input.dic ?? "").trim(),
-    icDph = (input.icDph ?? "").trim();
+  const ico = values.ico.trim(),
+    dic = values.dic.trim(),
+    icDph = values.icDph.trim();
   if (ico && !isValidIco(ico)) errors.push("IČO nie je platné.");
   if (dic && !isValidDic(dic)) errors.push("DIČ má mať 10 číslic.");
   if (icDph && !isValidIcDph(icDph)) errors.push("IČ DPH nie je platné.");
-  if ((ico || dic || icDph) && !(input.companyName ?? "").trim())
+  const companyName = values.companyName.trim();
+  if (companyName && (companyName.length < 2 || companyName.length > 160))
+    errors.push("Názov firmy má mať 2 až 160 znakov.");
+  if ((ico || dic || icDph) && !companyName)
     errors.push("Pri B2B údajoch zadajte názov firmy.");
-  return errors;
+  return [...new Set(errors)];
 }
 
 export function priceServerCheckout(input: {
@@ -194,8 +238,14 @@ export function buildServerCheckout(input: {
   now?: Date;
 }): ServerCheckoutResult {
   const errors = validateBuyerSnapshot(input.buyer);
-  if (!input.termsAccepted) errors.push("Pred objednaním je potrebné súhlasiť s podmienkami.");
-  if (!/^[A-Za-z0-9_-]{16,128}$/.test(input.idempotencyKey))
+  if (input.termsAccepted !== true)
+    errors.push("Pred objednaním je potrebné súhlasiť s podmienkami.");
+  if (typeof input.marketingConsent !== "boolean")
+    errors.push("Neplatný súhlas s marketingom.");
+  if (
+    typeof input.idempotencyKey !== "string" ||
+    !/^[A-Za-z0-9_-]{16,128}$/.test(input.idempotencyKey)
+  )
     errors.push("Neplatný idempotency kľúč.");
   if (errors.length) return { ok: false, errors };
   const priced = priceServerCheckout({
@@ -203,7 +253,7 @@ export function buildServerCheckout(input: {
     items: input.items,
     couponCode: input.couponCode,
     shippingSettings: input.shippingSettings,
-    country: (input.buyer.country ?? "SK") as ShopShippingCountry,
+    country: input.buyer.country as ShopShippingCountry,
     shippingMethodId: input.shippingMethodId,
   });
   if (!priced.ok) return priced;
@@ -216,11 +266,12 @@ export function buildServerCheckout(input: {
     buyer: {
       contactName: b.contactName!.trim(),
       email: b.email!.trim().toLowerCase(),
-      phone: b.phone!.trim(),
+      // Canonical snapshot forms: phone without separators, PSČ as "123 45".
+      phone: b.phone!.replace(/[\s()-]/g, ""),
       street: b.street!.trim(),
       city: b.city!.trim(),
-      postalCode: b.postalCode!.trim(),
-      country: (b.country ?? "SK") as ShopShippingCountry,
+      postalCode: b.postalCode!.replace(/\s/g, "").replace(/^(\d{3})(\d{2})$/, "$1 $2"),
+      country: b.country as ShopShippingCountry,
       note: (b.note ?? "").trim(),
       companyName: (b.companyName ?? "").trim(),
       ico: (b.ico ?? "").trim(),

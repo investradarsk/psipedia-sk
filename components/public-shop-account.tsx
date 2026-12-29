@@ -1,12 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { usePublicFavorites } from "@/components/public-shop-favorites";
 import {
   emptyPublicAddressDraft,
   favoritePublicProducts,
   parseStoredPublicAddressDraft,
+  prunePublicFavorites,
   publicAccountNotice,
   publicAccountSections,
   validatePublicAddressDraft,
@@ -25,9 +26,18 @@ const ADDRESS_STORAGE_KEY = "psipedia-public-address-draft-v1";
  * address draft stays in this browser.
  */
 export function PublicShopAccount({ products }: { products: PublicShopProduct[] }) {
-  const { favorites, ready, toggle } = usePublicFavorites();
+  const { favorites, ready, toggle, replace } = usePublicFavorites();
   const favoriteProducts = favoritePublicProducts(favorites, products);
+  // Stored favorites can outlive the catalogue; prune stale slugs so the
+  // favorites count elsewhere matches what actually renders here.
+  useEffect(() => {
+    if (products.length === 0) return;
+    const pruned = prunePublicFavorites(favorites, products);
+    if (pruned.length !== favorites.length) replace(pruned);
+  }, [favorites, products, replace]);
   const [notice, setNotice] = useState<string | null>(null);
+  const [favoritesNotice, setFavoritesNotice] = useState("");
+  const favoritesHeading = useRef<HTMLHeadingElement>(null);
   const storedAddress = useSyncExternalStore(
     () => () => {},
     () => {
@@ -58,7 +68,11 @@ export function PublicShopAccount({ products }: { products: PublicShopProduct[] 
     const errors = validatePublicAddressDraft(address);
     setAddressErrors(errors);
     setAddressSaved(false);
-    if (Object.keys(errors).length > 0) return;
+    const firstError = (Object.keys(errors) as (keyof PublicAddressDraft)[])[0];
+    if (firstError) {
+      requestAnimationFrame(() => document.getElementById(`konto-adresa-${firstError}`)?.focus());
+      return;
+    }
     try {
       window.localStorage.setItem(ADDRESS_STORAGE_KEY, JSON.stringify(address));
     } catch {
@@ -82,11 +96,18 @@ export function PublicShopAccount({ products }: { products: PublicShopProduct[] 
     <label className={styles.field}>
       {label}
       <input
+        id={`konto-adresa-${key}`}
         value={address[key]}
         autoComplete={autoComplete}
+        aria-invalid={Boolean(addressErrors[key])}
+        aria-describedby={addressErrors[key] ? `konto-adresa-${key}-chyba` : undefined}
         onChange={(event) => setAddress((current) => ({ ...current, [key]: event.target.value }))}
       />
-      {addressErrors[key] && <span className={styles.error}>{addressErrors[key]}</span>}
+      {addressErrors[key] && (
+        <span className={styles.error} id={`konto-adresa-${key}-chyba`} role="alert">
+          {addressErrors[key]}
+        </span>
+      )}
     </label>
   );
 
@@ -153,7 +174,14 @@ export function PublicShopAccount({ products }: { products: PublicShopProduct[] 
       </section>
 
       <section id="konto-oblubene" aria-labelledby="konto-oblubene-nadpis">
-        <h2 id="konto-oblubene-nadpis">Obľúbené produkty</h2>
+        <h2 id="konto-oblubene-nadpis" ref={favoritesHeading} tabIndex={-1}>
+          Obľúbené produkty
+        </h2>
+        {favoritesNotice && (
+          <p className={styles.notice} role="status">
+            {favoritesNotice}
+          </p>
+        )}
         {!ready ? (
           <p className={styles.empty} role="status" aria-busy="true">
             Načítavam obľúbené produkty…
@@ -170,7 +198,7 @@ export function PublicShopAccount({ products }: { products: PublicShopProduct[] 
                 {/* eslint-disable-next-line @next/next/no-img-element -- Verified supplier photo. */}
                 <img
                   src={product.image}
-                  alt={product.title}
+                  alt=""
                   width={64}
                   height={64}
                   loading="lazy"
@@ -179,7 +207,18 @@ export function PublicShopAccount({ products }: { products: PublicShopProduct[] 
                 />
                 <Link href={`/obchod/${product.slug}`}>{product.title}</Link>
                 <span>{formatPreviewPrice(product.priceCents)}</span>
-                <button type="button" onClick={() => toggle(product.slug)}>
+                <button
+                  type="button"
+                  aria-label={`Odstrániť ${product.title} z obľúbených`}
+                  onClick={(event) => {
+                    toggle(product.slug);
+                    setFavoritesNotice(`„${product.title}“ je odstránené z obľúbených.`);
+                    // Tlačidlo po odstránení zmizne; pri klávesnici focus
+                    // patrí na nadpis sekcie, pri dotyku stránka neposkakuje.
+                    if (event.detail === 0)
+                      requestAnimationFrame(() => favoritesHeading.current?.focus());
+                  }}
+                >
                   Odstrániť z obľúbených
                 </button>
               </li>

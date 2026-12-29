@@ -6,6 +6,7 @@ import {
   favoritePublicProducts,
   parseStoredPublicAddressDraft,
   parseStoredPublicFavorites,
+  prunePublicFavorites,
   publicAccountNotice,
   publicAccountSections,
   togglePublicFavorite,
@@ -47,6 +48,30 @@ test("favorite products render from current catalogue, stale slugs drop", () => 
     ),
     ["Hrnček", "Tričko"],
   );
+});
+
+test("pruning favorites drops stale slugs and keeps order", () => {
+  const products = [product("printify-a", "Tričko"), product("printful-1", "Hrnček")];
+  assert.deepEqual(prunePublicFavorites(["printful-1", "gone", "printify-a"], products), [
+    "printful-1",
+    "printify-a",
+  ]);
+  assert.deepEqual(prunePublicFavorites([], products), []);
+  assert.deepEqual(prunePublicFavorites(["printify-a", "printify-a"], products), ["printify-a"]);
+});
+
+test("favorites link points at the account favorites section with a count", () => {
+  const component = readFileSync(
+    new URL("../components/public-shop-favorites.tsx", import.meta.url),
+    "utf8",
+  );
+  assert.match(component, /PublicFavoritesLink/);
+  assert.match(component, /\/obchod\/konto#konto-oblubene/);
+  const account = readFileSync(
+    new URL("../components/public-shop-account.tsx", import.meta.url),
+    "utf8",
+  );
+  assert.match(account, /prunePublicFavorites/);
 });
 
 test("address draft validation accepts SK/CZ and flags bad fields", () => {

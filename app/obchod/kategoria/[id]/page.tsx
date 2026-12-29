@@ -10,6 +10,7 @@ import {
   publicShopCategoryMetadata,
 } from "@/lib/shop-public-product-detail";
 import { readPublicShopCatalog } from "@/lib/shop-public-server";
+import { shopCategoryStructuredData } from "@/lib/shop-structured-data";
 import styles from "../../obchod.module.css";
 
 export const dynamic = "force-dynamic";
@@ -27,7 +28,11 @@ export async function generateMetadata({
     catalogue.state === "ready"
       ? (catalogue.categories.find((item) => item.id === id) ?? null)
       : null;
-  return publicShopCategoryMetadata(category);
+  const image =
+    catalogue.state === "ready" && category
+      ? (catalogue.products.find((item) => item.category === category.name)?.image ?? null)
+      : null;
+  return publicShopCategoryMetadata(category, image);
 }
 
 export default async function PublicShopCategoryPage({
@@ -51,8 +56,19 @@ export default async function PublicShopCategoryPage({
   const category = catalogue.categories.find((item) => item.id === id);
   if (!category) notFound();
   const products = catalogue.products.filter((item) => item.category === category.name);
+  // Gate already checked above (closed 404s); structured data stays
+  // null while the gate is closed.
+  const structuredData = shopCategoryStructuredData(category, products, true);
   return (
     <main className={styles.page}>
+      {structuredData && (
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{
+            __html: JSON.stringify(structuredData).replace(/</g, "\\u003c"),
+          }}
+        />
+      )}
       <nav aria-label="Navigačná cesta">
         <ol className={styles.breadcrumbs}>
           {publicShopCategoryBreadcrumbs(category).map((item) => (

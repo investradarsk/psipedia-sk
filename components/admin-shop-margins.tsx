@@ -3,7 +3,16 @@ import { useMemo, useState } from "react";
 import type { PrintifyCatalogue } from "@/lib/printify-catalog";
 import type { PrintifyShippingEstimates } from "@/lib/printify-shipping";
 import { printifyPriceWithEstimate, type UsdEurReferenceRate } from "@/lib/printify-price";
-import { computeShopMargin, summarizeShopMargins, LOW_MARGIN_PERCENT } from "@/lib/shop-margin";
+import {
+  computeShopMargin,
+  filterShopMarginRows,
+  sortShopMarginRows,
+  summarizeShopMargins,
+  LOW_MARGIN_PERCENT,
+  SHOP_MARGIN_PAGE_SIZE,
+  type ShopMarginFilter,
+  type ShopMarginSort,
+} from "@/lib/shop-margin";
 import styles from "./admin-shop-margins.module.css";
 
 const STATUS_LABEL = {
@@ -28,6 +37,10 @@ export function AdminShopMargins({
   const [shipping, setShipping] = useState<PrintifyShippingEstimates | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [filter, setFilter] = useState<ShopMarginFilter>("all");
+  const [sort, setSort] = useState<ShopMarginSort>("worst");
+  const [query, setQuery] = useState("");
+  const [visibleCount, setVisibleCount] = useState(SHOP_MARGIN_PAGE_SIZE);
 
   const rows = useMemo(() => {
     if (catalogue.status !== "connected") return [];
@@ -76,6 +89,12 @@ export function AdminShopMargins({
 
   const summary = summarizeShopMargins(rows.map((row) => row.margin));
   const currency = catalogue.currency;
+  const visibleRows = sortShopMarginRows(filterShopMarginRows(rows, filter, query), sort);
+  const shownRows = visibleRows.slice(0, visibleCount);
+
+  function resetVisible() {
+    setVisibleCount(SHOP_MARGIN_PAGE_SIZE);
+  }
 
   async function loadShipping() {
     setLoading(true);
@@ -114,6 +133,55 @@ export function AdminShopMargins({
           majú maržu bez dopravy.
         </p>
       )}
+      <div className={styles.tools}>
+        <label>
+          Hľadať produkt alebo variant
+          <input
+            type="search"
+            value={query}
+            onChange={(event) => {
+              setQuery(event.target.value);
+              resetVisible();
+            }}
+            placeholder="napr. labrador, mikina, XL"
+          />
+        </label>
+        <label>
+          Stav marže
+          <select
+            value={filter}
+            onChange={(event) => {
+              setFilter(event.target.value as ShopMarginFilter);
+              resetVisible();
+            }}
+          >
+            <option value="all">Všetky varianty</option>
+            <option value="problems">Len problémy (záporná, nízka, neznáma)</option>
+            <option value="negative">Záporná marža</option>
+            <option value="low">Nízka marža</option>
+            <option value="unknown">Neznáma marža</option>
+            <option value="ok">V poriadku</option>
+          </select>
+        </label>
+        <label>
+          Triedenie
+          <select
+            value={sort}
+            onChange={(event) => {
+              setSort(event.target.value as ShopMarginSort);
+              resetVisible();
+            }}
+          >
+            <option value="worst">Najhoršia marža prvá</option>
+            <option value="best">Najlepšia marža prvá</option>
+            <option value="product">Podľa produktu</option>
+          </select>
+        </label>
+      </div>
+      <p role="status">
+        Zobrazených {shownRows.length} z {visibleRows.length} variantov
+        {visibleRows.length !== rows.length ? " (po filtri z " + rows.length + ")" : ""}.
+      </p>
       <div className={styles.tableWrap}>
         <table className={styles.table}>
           <thead>
@@ -129,7 +197,7 @@ export function AdminShopMargins({
             </tr>
           </thead>
           <tbody>
-            {rows.map((row) => (
+            {shownRows.map((row) => (
               <tr key={row.key} data-status={row.margin.status}>
                 <td>{row.product}</td>
                 <td>{row.variant}</td>
@@ -161,6 +229,18 @@ export function AdminShopMargins({
         </table>
       </div>
       {!rows.length && <p>V Printify katalógu zatiaľ nie sú povolené varianty.</p>}
+      {rows.length > 0 && !visibleRows.length && (
+        <p>Žiadny variant nezodpovedá hľadaniu a filtru.</p>
+      )}
+      {visibleRows.length > shownRows.length && (
+        <button
+          type="button"
+          className={styles.button}
+          onClick={() => setVisibleCount((count) => count + SHOP_MARGIN_PAGE_SIZE)}
+        >
+          Zobraziť ďalšie (zostáva {visibleRows.length - shownRows.length})
+        </button>
+      )}
     </section>
   );
 }

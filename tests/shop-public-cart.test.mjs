@@ -4,11 +4,13 @@ import { readFileSync } from "node:fs";
 import {
   addPublicCartItem,
   changePublicCartVariant,
+  movePublicCartItemToSaved,
   parseStoredPublicCart,
   publicCartItemKey,
   publicCartTotals,
   reconcilePublicCart,
   removePublicCartItem,
+  restoreSavedPublicCartItem,
   setPublicCartQuantity,
 } from "../lib/shop-public-cart.ts";
 
@@ -91,5 +93,80 @@ test("cart route stays behind the public shop gate without checkout", () => {
     new URL("../components/public-shop-cart.tsx", import.meta.url),
     "utf8",
   );
+  assert.doesNotMatch(component, /fetch\(|stripe/i);
+});
+
+test("save for later keeps variant, personalization and quantity out of totals", () => {
+  let items = addPublicCartItem([], product, { variant: "L", quantity: 2, personalization: "Rex" });
+  items = addPublicCartItem(items, product, { variant: "M" });
+  const key = publicCartItemKey(items[0]);
+  const moved = movePublicCartItemToSaved(items, [], key);
+  assert.equal(moved.moved, true);
+  assert.equal(moved.items.length, 1);
+  assert.deepEqual(publicCartTotals(moved.items), { count: 1, subtotalCents: 2490 });
+  assert.equal(moved.saved[0].variant, "L");
+  assert.equal(moved.saved[0].personalization, "Rex");
+  assert.equal(moved.saved[0].quantity, 2);
+  const back = restoreSavedPublicCartItem(moved.items, moved.saved, key);
+  assert.equal(back.moved, true);
+  assert.equal(back.saved.length, 0);
+  assert.equal(back.items.length, 2);
+});
+
+test("save for later merges duplicates and caps quantity at 99", () => {
+  const items = addPublicCartItem([], product, { variant: "M", quantity: 60 });
+  const saved = addPublicCartItem([], product, { variant: "M", quantity: 60 });
+  const result = movePublicCartItemToSaved(items, saved, publicCartItemKey(items[0]));
+  assert.equal(result.moved, true);
+  assert.equal(result.saved.length, 1);
+  assert.equal(result.saved[0].quantity, 99);
+  assert.equal(result.items.length, 0);
+});
+
+test("save for later never loses an item when the destination is full", () => {
+  const full = Array.from({ length: 50 }, (_, index) => ({
+    slug: product.slug,
+    title: "Tričko",
+    image: product.image,
+    priceCents: 2490,
+    variant: `V${index}`,
+    quantity: 1,
+    personalization: "",
+  }));
+  const items = addPublicCartItem([], product, { variant: "M" });
+  const blocked = movePublicCartItemToSaved(items, full, publicCartItemKey(items[0]));
+  assert.equal(blocked.moved, false);
+  assert.equal(blocked.items.length, 1);
+  assert.equal(blocked.saved.length, 50);
+  const blockedBack = restoreSavedPublicCartItem(full, items, publicCartItemKey(items[0]));
+  assert.equal(blockedBack.moved, false);
+  assert.equal(blockedBack.saved.length, 1);
+  assert.equal(movePublicCartItemToSaved(items, [], "missing").moved, false);
+});
+
+test("saved list parses and reconciles like the cart, UI stays browser-only", () => {
+  const saved = parseStoredPublicCart(
+    JSON.stringify([
+      {
+        slug: product.slug,
+        title: "Tričko",
+        image: product.image,
+        priceCents: 2490,
+        variant: "L",
+        quantity: 3,
+        personalization: "Rex",
+      },
+      { slug: "evil-1", title: "X", priceCents: -5, variant: "M", quantity: 1 },
+    ]),
+  );
+  assert.equal(saved.length, 1);
+  assert.equal(reconcilePublicCart(saved, [{ ...product, priceCents: 1990 }])[0].priceCents, 1990);
+  const component = readFileSync(
+    new URL("../components/public-shop-cart.tsx", import.meta.url),
+    "utf8",
+  );
+  assert.match(component, /psipedia-public-cart-saved-v1/);
+  assert.match(component, /Uložiť na neskôr/);
+  assert.match(component, /Vrátiť do košíka/);
   assert.doesNotMatch(component, /fetch\(|stripe/i);
 });

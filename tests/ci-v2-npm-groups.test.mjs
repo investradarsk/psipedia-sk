@@ -31,6 +31,7 @@ const addedPersonalToolEntries = [
 // New private-shop and read-only supplier catalogue contracts added to full CI.
 const addedPrintifyEntries = [
   "node --experimental-strip-types --test|tests/printify-catalog.test.mjs",
+  "node --experimental-strip-types --test|tests/shop-supplier-diagnostics.test.mjs",
   "node --experimental-strip-types --test|tests/shop-storefront-preview.test.mjs",
   "node --experimental-strip-types --test|tests/shop-share-preview.test.mjs",
   "node --experimental-strip-types --test|tests/shop-detail-selection.test.mjs",
@@ -52,6 +53,7 @@ const addedPrintifyEntries = [
   "node --experimental-strip-types --test|tests/shop-public-cart.test.mjs",
   "node --experimental-strip-types --test|tests/shop-margin.test.mjs",
   "node --experimental-strip-types --test|tests/shop-public-checkout.test.mjs",
+  "node --experimental-strip-types --test|tests/shop-server-checkout.test.mjs",
   "node --experimental-strip-types --test|tests/shop-public-info.test.mjs",
   "node --experimental-strip-types --test|tests/shop-public-account.test.mjs",
   "node --experimental-strip-types --test|tests/shop-launch-readiness.test.mjs",

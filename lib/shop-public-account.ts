@@ -47,6 +47,20 @@ export function parseStoredPublicFavorites(raw: string | null): string[] {
   }
 }
 
+/**
+ * Favorite slugs that still exist in the catalogue, order preserved.
+ * Stored favorites outlive catalogue changes, so the account page prunes
+ * stale slugs from storage; otherwise the favorites count would promise
+ * products that no longer render anywhere.
+ */
+export function prunePublicFavorites(
+  favorites: readonly string[],
+  products: readonly PublicShopProduct[],
+): string[] {
+  const known = new Set(products.map((product) => product.slug));
+  return [...new Set(favorites)].filter((slug) => known.has(slug));
+}
+
 /** Favorites always render from the current catalogue; stale slugs drop out. */
 export function favoritePublicProducts(
   favorites: readonly string[],

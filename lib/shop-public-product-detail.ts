@@ -30,13 +30,16 @@ export function publicShopProductBreadcrumbs(
 }
 
 /**
- * Related products for the detail page: same category first, then the rest
- * of the catalogue, alphabetical within each group. The product itself and
+ * Related products for the detail page. The same design is sold on several
+ * product types (T-shirt, hoodie, mug) and rotated across breeds, so a
+ * shared breed is the strongest signal: same-breed products come first
+ * (more shared breeds earlier), then the same category, then the rest of
+ * the catalogue, alphabetical within each group. The product itself and
  * duplicate slugs never appear.
  */
 export function relatedPublicShopProducts(
   products: readonly PublicShopProduct[],
-  current: Pick<PublicShopProduct, "slug" | "category">,
+  current: Pick<PublicShopProduct, "slug" | "category" | "breedNames">,
   limit = 4,
 ): PublicShopProduct[] {
   if (limit < 1) return [];
@@ -47,15 +50,23 @@ export function relatedPublicShopProducts(
     seen.add(product.slug);
     candidates.push(product);
   }
-  const byTitle = (a: PublicShopProduct, b: PublicShopProduct) =>
-    a.title.localeCompare(b.title, "sk") || a.slug.localeCompare(b.slug);
-  const sameCategory = candidates
-    .filter((product) => product.category === current.category)
-    .sort(byTitle);
-  const others = candidates
-    .filter((product) => product.category !== current.category)
-    .sort(byTitle);
-  return [...sameCategory, ...others].slice(0, limit);
+  const currentBreeds = new Set(current.breedNames ?? []);
+  const sharedBreeds = (product: PublicShopProduct) =>
+    (product.breedNames ?? []).filter((breed) => currentBreeds.has(breed)).length;
+  return candidates
+    .sort(
+      (a, b) =>
+        sharedBreeds(b) - sharedBreeds(a) ||
+        Number(b.category === current.category) - Number(a.category === current.category) ||
+        a.title.localeCompare(b.title, "sk") ||
+        a.slug.localeCompare(b.slug),
+    )
+    .slice(0, limit);
+}
+
+/** Catalogue link pre-filtered to one breed (the `plemeno` view parameter). */
+export function publicShopBreedCatalogHref(breed: string): string {
+  return `/obchod?plemeno=${encodeURIComponent(breed.trim())}`;
 }
 
 function truncateDescription(text: string, maxLength = 160): string {
@@ -70,9 +81,14 @@ export type PublicShopProductMetadata = {
   title: string;
   description: string;
   robots: { index: false; follow: false };
+  // Canonical/OG prepared for launch: filtered catalogue views and shared
+  // links must point at one stable URL per product/category.
+  alternates: { canonical: string };
   openGraph: {
     title: string;
     description: string;
+    url: string;
+    type: "website";
     images: string[];
   };
 };
@@ -94,10 +110,12 @@ export function publicShopProductMetadata(
       title,
       description,
       robots: { index: false, follow: false },
-      openGraph: { title, description, images: [] },
+      alternates: { canonical: "/obchod" },
+      openGraph: { title, description, url: "/obchod", type: "website", images: [] },
     };
   }
   const title = `${product.title.trim()} | Obchod Psipedia.sk`;
+  const canonical = `/obchod/${encodeURIComponent(product.slug)}`;
   const fallback = `${product.title.trim()} z obchodu Psipedia.sk${
     product.category.trim() ? ` (kategória ${product.category.trim()})` : ""
   }. Produkt sa vyrába na objednávku. Predaj zatiaľ nie je spustený.`;
@@ -106,9 +124,12 @@ export function publicShopProductMetadata(
     title,
     description,
     robots: { index: false, follow: false },
+    alternates: { canonical },
     openGraph: {
       title,
       description,
+      url: canonical,
+      type: "website",
       images: product.image ? [product.image] : [],
     },
   };
@@ -132,6 +153,7 @@ export function publicShopCategoryBreadcrumbs(
  */
 export function publicShopCategoryMetadata(
   category: PublicShopCategory | null | undefined,
+  image?: string | null,
 ): PublicShopProductMetadata {
   if (!category) {
     const title = "Kategória | Obchod Psipedia.sk";
@@ -141,16 +163,25 @@ export function publicShopCategoryMetadata(
       title,
       description,
       robots: { index: false, follow: false },
-      openGraph: { title, description, images: [] },
+      alternates: { canonical: "/obchod" },
+      openGraph: { title, description, url: "/obchod", type: "website", images: [] },
     };
   }
   const title = `${category.name.trim()} | Obchod Psipedia.sk`;
+  const canonical = `/obchod/kategoria/${encodeURIComponent(category.id)}`;
   const fallback = `Kategória ${category.name.trim()} v obchode Psipedia.sk: produkty pre psíčkarov vyrábané na objednávku. Predaj zatiaľ nie je spustený.`;
   const description = truncateDescription(category.description.trim() || fallback);
   return {
     title,
     description,
     robots: { index: false, follow: false },
-    openGraph: { title, description, images: [] },
+    alternates: { canonical },
+    openGraph: {
+      title,
+      description,
+      url: canonical,
+      type: "website",
+      images: image ? [image] : [],
+    },
   };
 }

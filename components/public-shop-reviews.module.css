@@ -139,3 +139,11 @@
     width: 100%;
   }
 }
+
+/* Vstupy aspoň 16px, aby iOS Safari pri focuse nezoomoval stránku. */
+@media (max-width: 640px) {
+  .field input,
+  .field textarea {
+    font-size: 16px;
+  }
+}

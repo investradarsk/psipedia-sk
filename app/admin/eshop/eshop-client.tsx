@@ -21,6 +21,7 @@ import { AdminShopComplaints } from "@/components/admin-shop-complaints";
 import { AdminShopOrderLifecycle } from "@/components/admin-shop-order-lifecycle";
 import { AdminShopSharePreview } from "@/components/admin-shop-share-preview";
 import { AdminShopLaunchNotice } from "@/components/admin-shop-launch-notice";
+import { AdminShopSupplierDiagnostics } from "@/components/admin-shop-supplier-diagnostics";
 import { SHOP_ADMIN_PANEL_GROUPS } from "@/lib/shop-admin-navigation";
 import styles from "./eshop-admin.module.css";
 type Preview = {
@@ -71,6 +72,7 @@ export function AdminShopDeferredWorkspace({ publicGateOpen }: { publicGateOpen:
   const [diagnostics, setDiagnostics] = useState<Diagnostics | null>(null);
   const [diagnosticsLoading, setDiagnosticsLoading] = useState(false);
   const [diagnosticsError, setDiagnosticsError] = useState("");
+  const [diagnosticsCheckedAt, setDiagnosticsCheckedAt] = useState<Date | null>(null);
   const diagnosticRequest = useRef<AbortController | null>(null);
   useEffect(() => {
     const request = new AbortController();
@@ -97,7 +99,10 @@ export function AdminShopDeferredWorkspace({ publicGateOpen }: { publicGateOpen:
     setDiagnosticsError("");
     try {
       const data = await getData<Diagnostics>("diagnostics", controller.signal);
-      if (!controller.signal.aborted) setDiagnostics(data);
+      if (!controller.signal.aborted) {
+        setDiagnostics(data);
+        setDiagnosticsCheckedAt(new Date());
+      }
     } catch {
       if (!controller.signal.aborted)
         setDiagnosticsError(
@@ -134,11 +139,6 @@ export function AdminShopDeferredWorkspace({ publicGateOpen }: { publicGateOpen:
   const printful = diagnostics?.printful;
   const shipping = diagnostics?.shipping;
   const reference = diagnostics?.reference;
-  const templateStatus = printful?.templates.status;
-  const storeStatus = printful?.store.status;
-  const templateHttp =
-    printful?.templates.status === "connected" ? undefined : printful?.templates.httpStatus;
-  const storeHttp = printful?.store.status === "connected" ? undefined : printful?.store.httpStatus;
   const diagnosticControl = (child: ReactNode) =>
     diagnostics ? (
       child
@@ -231,29 +231,18 @@ export function AdminShopDeferredWorkspace({ publicGateOpen }: { publicGateOpen:
         <summary className={styles.summary}>Doprava a náklady dodávateľov</summary>
         <AdminShopShipping />
       </details>
-      <aside id="eshop-printful" className={styles.status} aria-label="Stav dodávateľa Printful">
-        <strong>Printful – iba na čítanie</strong>
+      <aside
+        id="eshop-dodavatelia"
+        className={styles.status}
+        aria-label="Diagnostika dodávateľov Printify a Printful"
+      >
         {diagnosticControl(
-          printful ? (
-            <>
-              <p>
-                {printful.templates.status === "connected"
-                  ? `Šablóny: ${printful.templates.products.length} živých produktov`
-                  : `Šablóny: ${templateStatus === "unconfigured" ? "prepojenie ešte nenastavené – uložené šablóny" : templateStatus === "unauthorized" ? "prístup odmietnutý – uložené šablóny" : "živé údaje nedostupné – uložené šablóny"}${templateHttp ? ` (HTTP ${templateHttp})` : ""}`}
-              </p>
-              {storeStatus !== "unconfigured" && (
-                <p>
-                  {printful.store.status === "connected"
-                    ? `Predajný kanál: ${printful.store.products.length} produktov`
-                    : `Predajný kanál: údaje nedostupné alebo neúplné${storeHttp ? ` (HTTP ${storeHttp})` : ""}`}
-                </p>
-              )}
-              {((printful.templates.status === "connected" &&
-                printful.templates.variantsIncomplete) ||
-                (printful.store.status === "connected" && printful.store.variantsIncomplete)) && (
-                <p>Niektoré varianty ešte nemajú overený popis alebo dostupnosť.</p>
-              )}
-            </>
+          catalogue && printful ? (
+            <AdminShopSupplierDiagnostics
+              catalogue={catalogue}
+              printful={printful}
+              checkedAt={diagnosticsCheckedAt ?? new Date()}
+            />
           ) : null,
         )}
       </aside>

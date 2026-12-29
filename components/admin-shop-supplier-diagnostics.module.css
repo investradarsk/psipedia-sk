@@ -1,0 +1,70 @@
+.panel {
+  display: grid;
+  gap: 8px;
+}
+
+.summary {
+  margin: 0;
+}
+
+.feeds {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.feed {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  border: 1px solid var(--sage, #dce8d8);
+  border-radius: 12px;
+  background: var(--paper, #fffdf9);
+  padding: 10px 12px;
+}
+
+.feed p {
+  margin: 0;
+}
+
+.feed p + p {
+  margin-top: 4px;
+}
+
+.feedTitle {
+  font-weight: 700;
+}
+
+.icon {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 999px;
+  font-weight: 700;
+  color: #fff;
+  background: var(--forest, #174d3a);
+}
+
+.feed[data-state="attention"] .icon {
+  background: #8a5a00;
+}
+
+.feed[data-state="blocked"] .icon {
+  background: #b91c1c;
+}
+
+@media (max-width: 640px) {
+  .feed {
+    padding: 10px;
+  }
+
+  .icon {
+    width: 22px;
+    height: 22px;
+  }
+}

@@ -34,7 +34,11 @@ export async function startShopFixture(root, port = 5197) {
     ],
     root,
     resolve: {
-      alias: { "@": root, "next/link": resolve(root, "tests/fixtures/private-shop-ui/link.tsx") },
+      alias: {
+        "@": root,
+        "next/link": resolve(root, "tests/fixtures/private-shop-ui/link.tsx"),
+        "next/navigation": resolve(root, "tests/fixtures/private-shop-ui/navigation.ts"),
+      },
     },
     optimizeDeps: {
       entries: ["tests/fixtures/private-shop-ui/index.html"],

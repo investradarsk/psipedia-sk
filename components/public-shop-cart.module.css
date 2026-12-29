@@ -466,3 +466,53 @@
     border-radius: 999px;
   }
 }
+
+/* Uložené na neskôr: mimo košíka, mimo súčtu a pokladne. */
+.itemActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.notice {
+  margin: 0;
+  font-weight: 600;
+  color: var(--forest);
+}
+/* Cieľ programového focusu po odstránení/presune položky. */
+.notice:focus {
+  outline: 3px solid var(--forest);
+  outline-offset: 3px;
+  border-radius: 8px;
+}
+.saved {
+  display: grid;
+  gap: 0.75rem;
+}
+.saved h2 {
+  margin: 0;
+}
+.saved > p {
+  margin: 0;
+  color: var(--muted);
+}
+@media (min-width: 961px) {
+  .cart {
+    grid-template-areas:
+      "notice notice"
+      "items overview"
+      "items actions"
+      "saved saved";
+  }
+  .notice {
+    grid-area: notice;
+  }
+  .saved {
+    grid-area: saved;
+  }
+}
+
+.cartEmpty {
+  display: grid;
+  gap: 1.25rem;
+  max-width: 56rem;
+}

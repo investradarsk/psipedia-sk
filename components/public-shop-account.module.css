@@ -148,6 +148,12 @@
   outline: 3px solid var(--forest);
   outline-offset: 2px;
 }
+/* Nadpis sekcie je cieľ programového focusu po odstránení obľúbeného. */
+.account h2:focus {
+  outline: 3px solid var(--forest);
+  outline-offset: 3px;
+  border-radius: 8px;
+}
 @media (max-width: 640px) {
   .account > section {
     margin-block: 12px;
