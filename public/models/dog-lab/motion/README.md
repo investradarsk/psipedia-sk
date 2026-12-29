@@ -6,4 +6,4 @@ Attribution and reuse under CC BY 4.0 https://creativecommons.org/licenses/by/4.
 Training https://github.com/investradarsk/psipedia-sk/actions/runs/52387764966
 No source video or audio is included. Pose Landmarker Lite v1 is a separate Google MediaPipe model fetched during build.
 
-The browser samples a continuous single-dog segment at 2 Hz. This differs from the native training frame rates. Thresholds for showing candidate labels are exploratory. Class scores do not estimate emotion, intent or safety. No effect on captions or playback.
+The browser samples continuous single-dog segments at 2 Hz. This differs from the native training frame rates. Thresholds for showing candidate labels are exploratory. Class scores do not estimate emotion, intent or safety. Time-aligned estimates can add context to subtitles. A play caption requires additional visual evidence.

@@ -1736,3 +1736,38 @@ test("motion scores match Python on a synthetic PRS clip with missing wrist and 
   }
   assert.deepEqual(motionSegment([frames[0],{at:12.25,dogs:[]},...frames.slice(1)],12),[]);
 });
+
+import { motionSegments } from "../lib/dog-voice-motion.ts";
+test("automatic motion covers late calls but never bridges a cut or a missing dog",()=>{
+  const [sample]=JSON.parse(readFileSync("tests/motion-reference.json","utf8"));
+  const frames=Array.from({length:18},(_,i)=>({...sample[0],at:8+i/2,cut:i===11}));
+  const segments=motionSegments(frames,8);
+  assert.deepEqual(segments.map(s=>[s[0].at,s.at(-1).at]),[[8,10],[10,13],[13.5,16.5]]);
+  frames[14].dogs=[];
+  assert.equal(motionSegments(frames,8).length,2);
+});
+test("automatic play captions need sound, a matching track, time and a nearby ball or bow",()=>{
+  const [sample]=JSON.parse(readFileSync("tests/motion-reference.json","utf8"));
+  const frames=sample.map(f=>({...f,scene:[
+    {kind:"person",score:.91},
+    {kind:"sports ball",score:.9,box:{x:.16,y:.16,w:.55,h:.55}},
+  ]}));
+  const window={start:12,end:14,track:1,activity:"walking_run",contact:"playing_together"};
+  const event={start:.65,end:1.1,vocal:"bark",score:.88};
+  const base={frames,offset:12,events:[event],windows:[window]};
+  const result=automaticMoment(event,base);
+  assert.equal(result.caption,"Hodíš mi loptičku?");
+  assert.match(result.body,/Spoločná hra/);
+  assert.ok(buildAutomaticSubtitleFile([event],[result],frames,12,2).includes(result.caption));
+  for(const changed of [
+    {windows:[{...window,track:2}]},{windows:[{...window,start:1,end:3}]},
+    {windows:[{...window,start:13}]},{windows:[{...window,activity:"eating_drinking"}]},
+    {interference:["hudba"]},{frames:frames.map(f=>({...f,scene:[]}))},
+    {frames:frames.map((f,i)=>i===2?{...f,cut:true}:f)},
+    {frames:frames.map((f,i)=>i===2?{...f,dogs:[...f.dogs,...f.dogs]}:f)},
+    {events:[event,{...event,vocal:"growl",start:1.2,end:1.4}]},
+  ]) assert.notEqual(automaticMoment(event,{...base,...changed}).caption,result.caption);
+  const growl={...event,vocal:"growl"};
+  assert.equal(automaticMoment(growl,{...base,events:[growl]}).caption,
+    automaticMoment(growl,{...base,events:[growl],windows:[]}).caption);
+});

@@ -2,7 +2,9 @@
 
 import { ethogram } from "@/lib/dog-voice-ethogram";
 import { CommunicationReview } from "./dog-communication-review";
-import { DogMotionTrial } from "./dog-voice-motion";
+import { analyzeMotion } from "@/lib/dog-voice-motion-client";
+import type { MotionReport } from "@/lib/dog-voice-motion";
+import { DogMotionReport } from "./dog-voice-motion";
 import { AutomaticDogReport } from "./dog-voice-automatic-report";
 import { automaticMoment, initialVoiceEvent, visualCaptionAt, buildAutomaticSubtitleFile } from "@/lib/dog-voice-automatic";
 import { acousticSummary } from "@/lib/dog-communication-sound";
@@ -126,6 +128,7 @@ export function AdminDogVoiceLab({
   const [audioError, setAudioError] = useState("");
   const [done, setDone] = useState(false);
   const [creative, setCreative] = useState(true);
+  const [motionReport, setMotionReport] = useState<MotionReport | null>(null);
   const [bodyFrames, setBodyFrames] = useState<BodyFrame[]>([]);
   const [momentCues, setMomentCues] = useState<Record<number, BodySignal[]>>({});
   const [showPose, setShowPose] = useState(true);
@@ -173,9 +176,9 @@ export function AdminDogVoiceLab({
   const silent = done && !events.length ? silentInvitation(bodyFrames) : undefined;
   const moments = useMemo(
     () => events.map((event, i) => automaticMoment(event, {
-      events, offset, frames: bodyFrames, interference: measurements[i].mix,
+      events, offset, frames: bodyFrames, interference: measurements[i].mix, windows: motionReport?.windows,
     })),
-    [events, offset, bodyFrames, measurements],
+    [events, offset, bodyFrames, measurements, motionReport],
   );
   const activeResult = moments[activeIndex];
   const subtitle = activeResult;
@@ -262,6 +265,7 @@ export function AdminDogVoiceLab({
     setVisionError("");
     setSounds(null);
     setDogAssignments([]);
+    setMotionReport(null);
     setBodyFrames([]);
     setMomentCues({});
     setProgress(null);
@@ -308,6 +312,7 @@ export function AdminDogVoiceLab({
     setError("");
     setSounds(null);
     setDogAssignments([]);
+    setMotionReport(null);
     setBodyFrames([]);
     setMomentCues({});
     setDone(false);
@@ -334,6 +339,7 @@ export function AdminDogVoiceLab({
     if (!visualOnly) {
       setSounds(null);
       setDogAssignments([]);
+      setMotionReport(null);
       setBodyFrames([]);
       setMomentCues({});
     }
@@ -398,6 +404,14 @@ export function AdminDogVoiceLab({
           );
           if (controller.signal.aborted) return;
           setBodyFrames(samples);
+          if (url) {
+            setProgress("Vyhodnocujem aktivitu psa…");
+            const report = await analyzeMotion(samples, offset, url, controller.signal, () => {
+              if (!controller.signal.aborted) setProgress("Porovnávam pohyb psa a zápästia…");
+            }).catch(() => ({ windows: [], failed: true }));
+            if (controller.signal.aborted) return;
+            setMotionReport(report);
+          }
           if (!correctedSeed && samples.length) {
             // Body inference already contains the full-frame detections used for the overlay.
             // Retain the 4 Hz display grid without doing another detector pass.
@@ -540,7 +554,7 @@ export function AdminDogVoiceLab({
             Čo by asi povedal váš pes? Automaticky vyhodnotíme zvuky, anatómiu, okolie a priebeh. Po analýze uvidíte odhad a dôkazy. Nejde o doslovný preklad.
           </p>
         </div>
-        <span className={styles.badge}>{publicBeta ? "Beta verzia" : "Správa experimentu"} · 2026.12.28-AV2</span>
+        <span className={styles.badge}>{publicBeta ? "Beta verzia" : "Správa experimentu"} · 2026.12.29-AV3</span>
       </div>
       <div id="dog-clip-input" className={styles.controls}>
         <label className={styles.upload}>
@@ -1188,8 +1202,8 @@ export function AdminDogVoiceLab({
               events={events} offset={offset} duration={duration} audioAvailable={!!sounds}
               seek={seekMoment} />
           )}
-          {done && includeBody && !isAudio && url && (
-            <DogMotionTrial key={JSON.stringify([url,offset,duration])} frames={bodyFrames} offset={offset} url={url} seek={seekMoment} />
+          {done && includeBody && !isAudio && motionReport && (
+            <DogMotionReport report={motionReport} offset={offset} seek={seekMoment} />
           )}
           {includeBody && file && !isAudio && (
             <DogVoiceBody
