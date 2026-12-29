@@ -1,3 +1,4 @@
+import type { PhraseKey } from "./dog-voice-phrases.ts";
 import { facialMuzzleRegion } from "./dog-voice-face-motion.ts";
 import {
   classifyBarkSequence,
@@ -338,7 +339,7 @@ export function interpretMoment(
     breed?: string;
     dogLabel?: string;
   },
-): VocalInterpretation & { body: string; specific?: boolean } {
+): VocalInterpretation & { body: string; specific?: boolean; phrase?: PhraseKey | "audio" } {
   const { frames, offset, events, breed, dogLabel } = options;
   const scene = describeMoment(frames, offset + event.start, offset + event.end);
   const cues = new Set(scene.multiple ? [] : options.signals);
@@ -466,6 +467,7 @@ export function interpretMoment(
     return {
       ...base,
       confidence: "nízka",
+      phrase: "bow",
       caption: "Možno ťa pozývam do hry.",
       meaning:
         "Pri štekaní zostáva predok tela nižšie než zadná časť. Podobne môže vyzerať aj naťahovanie.",
@@ -500,6 +502,7 @@ export function interpretMoment(
         if (pattern === "poplach/frustrácia")
           return {
             ...base,
+            phrase: index === left ? "alert" : "alertMore",
             caption: index === left ? "Pozor, niečo sa deje!" : "Stále ma to rozrušuje.",
             meaning:
               "Rýchla séria drsnejších štekov môže byť reakciou na podnet alebo prejavom frustrácie.",
@@ -507,6 +510,7 @@ export function interpretMoment(
         if (pattern === "kontakt/hra")
           return {
             ...base,
+            phrase: index === left ? "contact" : "contactMore",
             caption: index === left ? "Si tam?" : "Ozveš sa mi?",
             meaning: "Tonálnejší štekot s prestávkami môže sprevádzať pokus o kontakt alebo hru.",
           };
@@ -536,8 +540,8 @@ export function interpretMoment(
         howl: "Haló, počuješ ma?",
         growl: "Daj mi trochu priestoru.",
       };
-      return { ...base, caption: voices[event.vocal] };
+      return { ...base, phrase: "audio", caption: voices[event.vocal] };
     }
   }
-  return base;
+  return context === "unknown" ? { ...base, phrase: "audio" } : base;
 }
