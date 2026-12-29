@@ -24,6 +24,7 @@ import {
   EXTENDED_CLIP_SECONDS,
   CLIP_LIMIT_SECONDS,
   selectClipWindow,
+  MIN_DOG_AUDIO_RMS,
   mergeVocalWindows,
   roiAround,
   timeLabel,
@@ -125,6 +126,7 @@ export function AdminDogVoiceLab({
   const [progress, setProgress] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [audioError, setAudioError] = useState("");
+  const [soundOnly, setSoundOnly] = useState(false);
   const [done, setDone] = useState(false);
   const [creative, setCreative] = useState(true);
   const [motionReport, setMotionReport] = useState<MotionReport | null>(null);
@@ -175,8 +177,12 @@ export function AdminDogVoiceLab({
   const moments = useMemo(
     () => events.map((event, i) => speechMoment(event, automaticMoment(event, {
       events, offset, frames: bodyFrames, interference: measurements[i].mix, windows: motionReport?.windows,
-    }), !!measurements[i].mix.length)),
-    [events, offset, bodyFrames, measurements, motionReport],
+    }), !!measurements[i].mix.length, {
+      index: i,
+      previous: i && !measurements[i-1].mix.length ? events[i-1] : undefined,
+      pulses: sounds?.detail.details[i]?.pulses,
+    })),
+    [events, offset, bodyFrames, measurements, motionReport, sounds],
   );
   const activeResult = moments[activeIndex];
   const subtitle = activeResult;
@@ -274,6 +280,7 @@ export function AdminDogVoiceLab({
     setError("");
     setAudioError("");
     setDone(false);
+    setSoundOnly(false);
     setExpanded(false);
     if (!next) return;
     if (next.size > CLIP_LIMIT_BYTES || !next.size) {
@@ -318,6 +325,7 @@ export function AdminDogVoiceLab({
     setBodyFrames([]);
     setMomentCues({});
     setDone(false);
+    setSoundOnly(false);
     setFeedbackKey((key) => key + 1);
   }
   function updatePlayback(el: HTMLMediaElement) {
@@ -327,10 +335,11 @@ export function AdminDogVoiceLab({
     }
     setTime(Math.max(0, Math.min(duration, el.currentTime - offset)));
   }
-  async function run(forcePlayback = false, correctedSeed = seed, visualOnly = false) {
+  async function run(forcePlayback = false, correctedSeed = seed, visualOnly = false, audioOnly = false) {
     const el = mediaElement();
     if (!el || !file || !duration || duration > EXTENDED_CLIP_SECONDS || progress) return;
     el.pause();
+    setSoundOnly(audioOnly);
     const controller = new AbortController();
     job.current = controller;
     setError("");
@@ -383,7 +392,7 @@ export function AdminDogVoiceLab({
           if (controller.signal.aborted) return;
           setAudioError(e instanceof Error ? e.message : "Zvuk nie je dostupný.");
         }
-      if (isAudio || !(el instanceof HTMLVideoElement)) {
+      if (audioOnly || isAudio || !(el instanceof HTMLVideoElement)) {
         if (!controller.signal.aborted) {
           setDone(true);
           el.currentTime = offset + firstSoundAt;
@@ -631,6 +640,13 @@ export function AdminDogVoiceLab({
             >
               Spustiť analýzu
             </button>
+            {file && !isAudio && (
+              <button type="button" className={styles.secondary}
+                disabled={!duration || duration > EXTENDED_CLIP_SECONDS || !!progress}
+                onClick={() => { setCreative(true); void run(false, seed, false, true); }}>
+                Len zvuk a titulky
+              </button>
+            )}
             {progress && (
               <button
                 type="button"
@@ -672,7 +688,7 @@ export function AdminDogVoiceLab({
       )}
       {audioError && (
         <p role="status" className={styles.error}>
-          {audioError} {!isAudio && "Obraz sa vyhodnocuje samostatne."}
+          {audioError} {!isAudio && !soundOnly && "Obraz sa vyhodnocuje samostatne."}
           {!progress && (
             <button className={styles.secondary} type="button" onClick={() => run(true)}>
               Skúsiť zvuk pri prehrávaní
@@ -704,7 +720,7 @@ export function AdminDogVoiceLab({
               </button>
             </section>
           )}
-          {done && creative && featured && featuredEvent && (
+          {creative && featured && featuredEvent && (
             <section className={styles.voice} aria-label="Čo by pes asi povedal">
               <div>
                 <span>ČO BY PES ASI POVEDAL? · {"playful" in featured ? "HRAVÝ TITULOK" : "ODHAD"}</span>
@@ -720,7 +736,7 @@ export function AdminDogVoiceLab({
                       <p key={index}>{text}</p>
                     ))}
                   <p>{featured.alternative}</p>
-                  {!isAudio && (
+                  {!isAudio && !soundOnly && (
                     <p>
                       {measurements[featuredIndex].nose
                         ? "V čase zvuku sme porovnali snímky okolia nosa. Zmenu môže spôsobiť aj otočenie hlavy."
@@ -730,7 +746,7 @@ export function AdminDogVoiceLab({
                   )}
                 </details>
               </div>
-              <button type="button" onClick={() => seekMoment(featuredEvent.start)}>
+              <button type="button" disabled={!!progress} onClick={() => seekMoment(featuredEvent.start)}>
                 Prejsť na zvuk · {timeLabel(featuredEvent.start)}
               </button>
             </section>
@@ -934,25 +950,29 @@ export function AdminDogVoiceLab({
                   </small>
                 </div>
               )}
-              {done && creative && (
+              {(done || events.length > 0) && creative && (
                 <section className={styles.transcript} aria-label="Titulky psa">
                   <strong>Čo by pes povedal?</strong>
+                  {done && sounds && !events.length && (
+                    <p role="status">{sounds.windows.some(w => w.energy >= MIN_DOG_AUDIO_RMS)
+                      ? "Zvuk je prítomný, ale nepodarilo sa rozpoznať psí prejav."
+                      : "Zvuková stopa je tichá alebo sa ju nepodarilo zachytiť."}</p>
+                  )}
                   {cues.length ? <>
                     <p>Ťuknutím na vetu sa vrátiš na dané miesto. Vety sú voľnou interpretáciou.</p>
                     <div>
                       {cues.map(c => (
-                        <button key={c.start} type="button" aria-current={currentCue === c}
+                        <button disabled={!!progress} key={c.start} type="button" aria-current={currentCue === c}
                           onClick={() => seekMoment(Math.min(c.start+.02,(c.start+c.end)/2))}>
                           <small>{timeLabel(c.start)} · {c.label}</small>
                           „{c.caption}“
                         </button>
                       ))}
                     </div>
-                  </> : <p>{isAudio ? "Nezachytil som psí zvuk." :
-                    "Nezachytil som psí zvuk ani dostatočne zreteľný postoj psa."} Skús iný úsek záznamu.</p>}
-                  {!events.length && !audioError && sounds?.capture !== "playback" &&
-                    <button type="button" disabled={!!progress} onClick={() => void run(true)}>
-                      Skúsiť zachytiť zvuk pri prehrávaní
+                  </> : <p>Skús iný úsek záznamu.</p>}
+                  {!events.length && !audioError && sounds &&
+                    <button type="button" disabled={!!progress} onClick={() => void run(true, seed, false, true)}>
+                      Znova skúsiť iba zvuk pri prehrávaní
                     </button>}
                 </section>
               )}
@@ -1234,7 +1254,7 @@ export function AdminDogVoiceLab({
           {done && includeBody && !isAudio && motionReport && (
             <DogMotionReport report={motionReport} offset={offset} seek={seekMoment} />
           )}
-          {includeBody && file && !isAudio && (
+          {includeBody && file && !soundOnly && !isAudio && (
             <DogVoiceBody
               sharedFile={isAudio ? null : file}
               sharedOffset={offset}

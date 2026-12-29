@@ -410,7 +410,7 @@ test("audio-only files are accepted without pretending to contain an image", asy
   assert.equal(dogVoiceMediaKind({ name: "dog.mp4", type: "video/mp4" }), "video");
   assert.equal(dogVoiceMediaKind({ name: "image.jpg", type: "image/jpeg" }), null);
   const component = readFileSync("components/admin-dog-voice-lab.tsx", "utf8");
-  assert.match(component, /if \(isAudio \|\| !\(el instanceof HTMLVideoElement\)\)/);
+  assert.match(component, /if \(audioOnly \|\| isAudio \|\| !\(el instanceof HTMLVideoElement\)\)/);
   assert.match(component, /sharedReady=\{done && !isAudio\}/);
 });
 
@@ -1800,4 +1800,63 @@ test("silent footage with tracking alone gets a labelled line, never an inferred
   assert.equal(read(1)[0].start,.5);
   frames[1].dogs=[];
   assert.deepEqual(read(1),[]);
+});
+
+import { audioPhrase, phrases } from "../lib/dog-voice-phrases.ts";
+import { retryShortBark } from "../lib/dog-voice-esc.ts";
+
+test("caption variants stay short and distinct inside 25 evidence groups", () => {
+  const all = Object.values(phrases).flat();
+  assert.equal(Object.keys(phrases).length, 25);
+  assert.equal(new Set(all).size, 500);
+  assert.ok(all.every(line => line.length <= 52));
+});
+
+test("audio-only bark survives empty video frames, replay and SRT at a nonzero offset", () => {
+  const e = {start:1,end:2.5,vocal:"bark",score:.8,energy:.1};
+  const pulses = [1,1.3,1.6].map(start => ({start,end:start+.12}));
+  const read = frames => {
+    const raw = automaticMoment(e,{events:[e],frames,offset:12});
+    return speechMoment(e, raw, false, {index:0,pulses});
+  };
+  const frames = [{at:13,dogs:[]},{at:14,dogs:[]}];
+  const preview = read([]);
+  const final = read(frames);
+  assert.ok(phrases.rapid.includes(final.caption));
+  assert.equal(preview.caption, final.caption);
+  assert.equal(read(frames).caption, final.caption);
+  assert.ok(buildAutomaticSubtitleFile([e],[final],frames,12,4).includes(final.caption));
+  assert.equal(automaticCues([e],[final],frames,12,4)[0].start,1);
+  assert.equal(buildAutomaticSubtitleFile([],[],frames,12,4),"");
+});
+
+test("rhythm and relative level respect weak evidence, long gaps and mixed sources", () => {
+  const e = {start:2,end:4,vocal:"bark",score:.8,energy:.1};
+  const earlier = {...e,start:0,end:1,energy:.025};
+  const pulses = [2,2.7,3.4].map(start => ({start,end:start+.12}));
+  assert.equal(audioPhrase(e,earlier),"louder");
+  assert.equal(audioPhrase(e,{...earlier,energy:.4}),"softer");
+  assert.equal(audioPhrase({...e,start:6,end:6.5},earlier),"bark");
+  assert.equal(audioPhrase(e,undefined,pulses),"spaced");
+  assert.equal(audioPhrase({...e,score:.25},earlier,pulses),"bark");
+  const mixed = automaticMoment(e,{events:[e],frames:[],offset:0,interference:["hudba"]});
+  assert.equal(speechMoment(e,mixed,true,{index:0,pulses}).caption,"Haló?");
+});
+
+test("short bark retry needs two canine labels and strong local confirmation", () => {
+  const weak = [{categoryName:"Bark",score:.17},{categoryName:"Dog",score:.13}];
+  const strong = weak.map(s=>({...s,score:.7}));
+  const noise = {categoryName:"Speech",score:.8};
+  const samples = Float32Array.from({length:7800},(_,i)=>.1*Math.sin(i/8));
+  const check = input => {
+    assert.equal(input.length,15600);
+    return strong;
+  };
+  assert.equal(retryShortBark(weak,samples,check)?.vocal,"bark");
+  assert.equal(retryShortBark(weak,samples,()=>weak),null);
+  assert.equal(retryShortBark(weak,samples,()=>[...strong,noise]),null);
+  assert.equal(retryShortBark([weak[0]],samples,check),null);
+  assert.equal(retryShortBark([...weak,noise],samples,check),null);
+  assert.equal(retryShortBark(weak,new Float32Array(7800),check),null);
+  assert.equal(retryShortBark(weak,samples,()=>[strong[1]]),null);
 });

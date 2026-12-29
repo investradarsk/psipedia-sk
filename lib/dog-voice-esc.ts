@@ -1,7 +1,7 @@
 import { mean, scale, hidden, bias, output, intercept } from "./dog-voice-esc-weights.ts";
 import { canineSpectrum } from "./dog-voice-spectrum.ts";
 import { competingSounds } from "./dog-communication-sound.ts";
-import { vocalFromScores, prepareDogAudioWindow, type SoundScore } from "./dog-voice-lab.ts";
+import { MIN_DOG_AUDIO_RMS, vocalFromScores, prepareDogAudioWindow, type SoundScore } from "./dog-voice-lab.ts";
 
 // This binary model never supplies a vocal subtype, speaker or confidence.
 export function canineEvidence(samples: Float32Array) {
@@ -59,4 +59,27 @@ export function retryDogCandidate(
   if (!confirmed.vocal || confirmed.score < 0.5) return null;
   // The shorter view may change the apparent subtype. Keep only the parent class.
   return { vocal: "dog" as const, score: confirmed.score };
+}
+
+// A weak bark at a window edge can be diluted by the rest of the clip.
+// Recheck only the time bin being captioned, padded to the model's input length.
+// This pass cannot turn energy alone or a generic dog score into a bark.
+export function retryShortBark(
+  original: SoundScore[],
+  bin: Float32Array,
+  classify: (samples: Float32Array) => SoundScore[],
+) {
+  const has = (scores: SoundScore[], label: RegExp, min: number) =>
+    scores.some(s => label.test(s.categoryName) && Number.isFinite(s.score) && s.score >= min);
+  const bark = /^(bark|bow-wow)$/i;
+  if (!has(original, bark, .12) || !has(original, /^dog$/i, .1) ||
+      competingSounds(original).length || bin.length > 15600 || bin.length < 640) return null;
+  const {clean, energy} = prepareDogAudioWindow(bin, bin.length);
+  if (energy < MIN_DOG_AUDIO_RMS) return null;
+  const padded = new Float32Array(15600);
+  padded.set(clean, Math.floor((padded.length - clean.length) / 2));
+  const checked = classify(focusCall(padded));
+  if (competingSounds(checked).length || !has(checked, /^dog$/i, .25)) return null;
+  const result = vocalFromScores(checked);
+  return result.vocal === "bark" && result.score >= .5 ? result : null;
 }
