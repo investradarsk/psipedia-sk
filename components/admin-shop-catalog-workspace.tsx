@@ -47,10 +47,12 @@ export function AdminShopCatalogWorkspace({
   products,
   supplierNavigation,
   supplierTools,
+  supplierWarning,
 }: {
   products: ShopPreviewProduct[];
   supplierNavigation?: ReactNode;
   supplierTools?: ReactNode;
+  supplierWarning?: string;
 }) {
   const [settings, setSettings] = useState<ShopCatalogSettings | null>(null);
   const queryClient = useQueryClient();
@@ -510,6 +512,7 @@ export function AdminShopCatalogWorkspace({
       shippingSettings={usableShipping}
       adminNavigation={supplierNavigation}
       adminTools={adminTools}
+      supplierWarning={supplierWarning}
     />
   );
 }

@@ -77,6 +77,7 @@ export function ShopSharePreview() {
   const [products, setProducts] = useState<SharedShopProduct[] | null>(null);
   const [error, setError] = useState("");
   const [complete, setComplete] = useState(true);
+  const [stale, setStale] = useState(false);
   const [slow, setSlow] = useState(false);
   useEffect(() => {
     const token = location.hash.slice(1);
@@ -107,7 +108,7 @@ export function ShopSharePreview() {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ token, action }),
         });
-        const data = (await r.json()) as { expiresAt?: string; products?: SharedShopProduct[]; complete?: boolean };
+        const data = (await r.json()) as { expiresAt?: string; products?: SharedShopProduct[]; complete?: boolean; staleSuppliers?: string[] };
         if (!alive) return;
         if (!r.ok) {
           setProducts(null);
@@ -124,6 +125,7 @@ export function ShopSharePreview() {
           if (!Array.isArray(data.products)) throw Error("Invalid preview response");
           clearTimeout(slowTimer);
           setComplete(data.complete !== false);
+          setStale(Array.isArray(data.staleSuppliers) && data.staleSuppliers.length > 0);
           setProducts(data.products);
         }
         timer = setTimeout(
@@ -162,9 +164,9 @@ export function ShopSharePreview() {
         </div>
       </main>
     );
-  return <SharedStorefront products={products} complete={complete} />;
+  return <SharedStorefront products={products} complete={complete} stale={stale} />;
 }
-function SharedStorefront({ products, complete }: { products: SharedShopProduct[]; complete: boolean }) {
+function SharedStorefront({ products, complete, stale }: { products: SharedShopProduct[]; complete: boolean; stale: boolean }) {
   const [breed, setBreed] = useState("");
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState("");
@@ -423,7 +425,7 @@ function SharedStorefront({ products, complete }: { products: SharedShopProduct[
         </nav>
       </header>
       <div className={styles.wrap}>
-        {!complete && <p className={real.note} role="status">Časť katalógu sa nepodarilo aktualizovať. <button className={share.back} onClick={() => window.location.reload()}>Obnoviť katalóg</button></p>}
+        {!complete && <p className={real.note} role="status">{stale ? "Dodávateľ je dočasne nedostupný. Zobrazujeme posledný overený katalóg." : "Časť katalógu sa nepodarilo aktualizovať."} <button className={share.back} onClick={() => window.location.reload()}>Obnoviť katalóg</button></p>}
         {!selected && screen === "catalog" && (
           <>
             <ShopGiftHero>

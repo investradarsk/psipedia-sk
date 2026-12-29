@@ -4,8 +4,8 @@ import {
   type PrintifyImage,
 } from "./printify-catalog.ts";
 
-const MAX_ENTRIES = 500;
-const MAX_CHARS = 1_000_000;
+const MAX_ENTRIES = 1000;
+const MAX_CHARS = 3_000_000;
 const TTL_MS = 7 * 24 * 60 * 60 * 1000;
 type Snapshot = Record<string, { observedAt: number; images: PrintifyImage[] }>;
 type SnapshotBucket = Pick<R2Bucket, "get" | "put">;
@@ -60,7 +60,7 @@ function encode(snapshot: Snapshot) {
   if (covers.length > MAX_CHARS) throw Error("Mockup snapshot capacity exceeded");
   return covers;
 }
-/** Only the deliberate Admin refresh uses writable=true. Guest preview reads no extra
+/** Only the deliberate Admin refresh or bounded private background warmer uses writable=true. Guest preview reads no extra
  * supplier mockups and cannot write this private R2 object. Existing local cache is optional. */
 export function durableShopPreviewMockups(
   bucket: SnapshotBucket,
