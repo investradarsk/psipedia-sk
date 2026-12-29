@@ -1712,3 +1712,27 @@ test("preview and replay prefer a clear sound after a generic or mixed opening",
   assert.equal(initialVoiceEvent([generic, mixed], windows), generic);
   assert.equal(initialVoiceEvent([], []), undefined);
 });
+
+import { gunzipSync as unpackForest } from "node:zlib";
+import { motionSegment, motionVector, motionScores } from "../lib/dog-voice-motion.ts";
+test("motion scores match Python on a synthetic PRS clip with missing wrist and paw",()=>{
+  const [frames,hands,activity,interaction]=JSON.parse(readFileSync("tests/motion-reference.json","utf8"));
+  const segment=motionSegment(frames,12);
+  assert.equal(segment.length,5);
+  for(const [name,reference,wrists] of [
+    ["behavior",activity,undefined],
+    ["interaction",interaction,hands.map(pair=>pair.map(p=>p??[NaN,NaN]))],
+  ]){
+    const model=JSON.parse(unpackForest(readFileSync("public/models/dog-lab/motion/"+name+"-v3.bin")));
+    const vector=motionVector(segment,wrists);
+    assert.equal(vector.length,wrists?367:280);
+    const scores=motionScores(model,vector);
+    assert.equal(scores.length,Object.keys(reference).length);
+    for(const {label,score} of scores) assert.ok(Math.abs(score-reference[label])<1e-10);
+  }
+  for(const changed of [{cut:true},{dogs:[]},{dogs:[...frames[1].dogs,...frames[1].dogs]},
+      {dogs:[{...frames[1].dogs[0],trackId:2}]},{dogs:[{...frames[1].dogs[0],anatomy:null}]}]){
+    assert.deepEqual(motionSegment(frames.map((f,i)=>i===2?{...f,...changed}:f),12),[]);
+  }
+  assert.deepEqual(motionSegment([frames[0],{at:12.25,dogs:[]},...frames.slice(1)],12),[]);
+});
