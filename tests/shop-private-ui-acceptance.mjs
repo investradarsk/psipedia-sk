@@ -1695,6 +1695,7 @@ try {
       assert.equal(await page.getByLabel("Meno psa", { exact: true }).inputValue(), "Neo");
       await page.getByRole("button", { name: "Späť k produktom" }).click();
       assert.equal(await cards.count(), 101);
+      await page.waitForFunction(() => window.scrollY > 1000);
       await page.getByRole("searchbox").fill("Testovací veľký produkt 101");
       assert.equal(await cards.count(), 1);
       console.log("PASS private 101-product viewport lazy photos and progressive rendering", width, calls.size, peak);
@@ -1730,6 +1731,7 @@ try {
       await cards.last().click();
       await page.getByRole("button", { name: /Späť na kolekciu/ }).click();
       assert.equal(await cards.count(), 101);
+      await page.waitForFunction(() => window.scrollY > 1000);
       await page.getByRole("combobox", { name: /Plemeno/i }).selectOption("Labradorský retriever");
       assert.equal(await cards.count(), 1);
       assert.match(await cards.first().getAttribute("aria-label"), /101$/);

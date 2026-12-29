@@ -900,6 +900,10 @@
       "coverage": "page-composite"
     },
     {
+      "path": "components/shop-preview-pagination.tsx",
+      "coverage": "page-composite"
+    },
+    {
       "path": "components/shop-product-zoom.tsx",
       "coverage": "page-composite"
     },

@@ -176,6 +176,7 @@ function SharedStorefront({ products, complete, stale }: { products: SharedShopP
   const [selected, setSelected] = useState<SharedShopProduct | null>(null);
   const [image, setImage] = useState(0);
   const target = useRef<HTMLElement | null>(null);
+  const returnScroll = useRef(0);
   const [screen, setScreen] = useState<
     "catalog" | "favorites" | "cart" | "checkout" | "account" | "complete"
   >("catalog");
@@ -317,6 +318,7 @@ function SharedStorefront({ products, complete, stale }: { products: SharedShopP
   const countLabel = (count: number) =>
     count + " " + (count === 1 ? "produkt" : count >= 2 && count <= 4 ? "produkty" : "produktov");
   const open = (p: SharedShopProduct) => {
+    if (!selected) returnScroll.current = window.scrollY;
     setSelected(p);
     setPhoto(null);
     setDog("");
@@ -487,7 +489,9 @@ function SharedStorefront({ products, complete, stale }: { products: SharedShopP
                 onClick={() => {
                   setSelected(null);
                   setPhoto(null);
-                  requestAnimationFrame(scroll);
+                  requestAnimationFrame(() =>
+                    requestAnimationFrame(() => window.scrollTo({ top: returnScroll.current })),
+                  );
                 }}
               >
                 ← Späť na kolekciu

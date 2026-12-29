@@ -460,7 +460,9 @@ export function AdminRealShopPreview({
     );
   }
   const returnRoute = useRef<PrivateShopRoute>({ kind: "catalog" });
+  const returnScroll = useRef(0);
   function open(p: ShopPreviewProduct) {
+    if (!selected) returnScroll.current = window.scrollY;
     if (routeBase && route.kind !== "product") {
       returnRoute.current =
         route.kind === "category" || route.kind === "favorites" ? route : { kind: "catalog" };
@@ -1056,7 +1058,13 @@ export function AdminRealShopPreview({
                 <button
                   type="button"
                   className={real.backToCatalog}
-                  onClick={() => (routeBase ? navigate(returnRoute.current) : showCatalog())}
+                  onClick={() => {
+                    if (routeBase) navigate(returnRoute.current);
+                    else showCatalog();
+                    requestAnimationFrame(() =>
+                      requestAnimationFrame(() => window.scrollTo({ top: returnScroll.current })),
+                    );
+                  }}
                 >
                   ← Späť k produktom
                 </button>
