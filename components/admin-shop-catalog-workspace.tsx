@@ -2,8 +2,8 @@
 import { customerVariant } from "@/lib/shop-customer-labels";
 import { AdminShopBreedPicker } from "./admin-shop-breed-picker";
 import type { CanonicalBreedOption } from "@/lib/breed-options";
-import { resolveShopBreeds } from "@/lib/shop-breeds";
-import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { resolveShopBreeds, shopBreedTitleMatcher } from "@/lib/shop-breeds";
+import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { parseShopShippingSettings } from "@/lib/private-shop-shipping";
 import { AdminShopLaunchChecklist } from "./admin-shop-launch-checklist";
@@ -68,6 +68,7 @@ export function AdminShopCatalogWorkspace({
   const [categoryForm, setCategoryForm] = useState<CategoryForm>(emptyCategory);
   const [productForm, setProductForm] = useState<ShopProductEdit | null>(null);
   const [atlas, setAtlas] = useState<CanonicalBreedOption[] | null>(null);
+  const suggestBreedIds = useMemo(() => shopBreedTitleMatcher(atlas ?? []), [atlas]);
   const [audit, setAudit] = useState("all");
   const [price, setPrice] = useState("");
   useEffect(() => {
@@ -115,7 +116,7 @@ export function AdminShopCatalogWorkspace({
   }
   function selectProduct(p: ShopPreviewProduct) {
     if (!settings) return;
-    const value = shopProductEdit(settings, p);
+    const value = shopProductEdit(settings, p, atlas ? suggestBreedIds : undefined);
     setProductForm({ ...value });
     setPrice(value.priceCents === null ? "" : (value.priceCents / 100).toFixed(2));
     setError("");
@@ -155,7 +156,7 @@ export function AdminShopCatalogWorkspace({
   const enabled = productForm?.variantIds ?? available.map((v) => v.id);
   const names = new Map(atlas?.map((b) => [b.id, b.name]));
   const rows = products.map((p) => {
-    const edit = shopProductEdit(settings, p);
+    const edit = shopProductEdit(settings, p, atlas ? suggestBreedIds : undefined);
     const breeds = resolveShopBreeds(edit.breedIds, names);
     const state = !edit.breedIds?.length
       ? "general"
@@ -350,6 +351,7 @@ export function AdminShopCatalogWorkspace({
                     onChange={(e) => setPrice(e.target.value)}
                   />
                 </label>
+                <p className={styles.help}>Plemená rozpoznané z názvu produktu môžeš upraviť. Uložený ručný výber má prednosť.</p>
                 <AdminShopBreedPicker
                   key={productForm.key}
                   options={atlas}

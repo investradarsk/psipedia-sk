@@ -51,9 +51,7 @@ export async function readPublicShopCatalog(): Promise<PublicShopCatalog> {
       printful.store.status,
     ]);
     if (!available) return { state: "unavailable" };
-    const atlas = settings.edits.some((edit) => !edit.hidden && edit.breedIds?.length)
-      ? await readCanonicalBreedOptions(shopCatalogDatabase())
-      : null;
+    const atlas = await readCanonicalBreedOptions(shopCatalogDatabase());
     const visible = toPublicShopProducts(applyShopCatalog(settings, products, atlas?.options));
     const categories = sortedShopCategories(settings)
       .filter((category) => visible.some((product) => product.category === category.name))
@@ -77,7 +75,8 @@ export async function readPublicShopProduct(
   try {
     const settings = await readShopCatalogSettingsReadOnly();
     const { products } = await readSupplierShopCatalogue();
-    return findPublicShopProduct(applyShopCatalog(settings, products), slug) ?? undefined;
+    const atlas = await readCanonicalBreedOptions(shopCatalogDatabase());
+    return findPublicShopProduct(applyShopCatalog(settings, products, atlas.options), slug) ?? undefined;
   } catch {
     return undefined;
   }
