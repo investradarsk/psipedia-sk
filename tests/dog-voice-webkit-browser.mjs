@@ -108,7 +108,8 @@ try {
         /úseku: [1-5]/,
       );
     }
-    await page.screenshot({ path: out + "/" + file + ".png", fullPage: true });
+    await overlay.evaluate(el => el.scrollIntoView({block:"center"}));
+    await page.screenshot({ path: out + "/" + file + ".png" });
     await page.close();
   }
   const page = await newMobilePage();
