@@ -10,6 +10,8 @@ export function ShopBreedFilter({
   onChange: (name: string) => void;
 }) {
   const names = catalogBreeds(products);
+  const counts = new Map<string, number>();
+  for (const product of products) for (const name of new Set(product.breedNames ?? [])) counts.set(name, (counts.get(name) ?? 0) + 1);
   if (!names.length && !value) return null;
   return (
     <label>
@@ -18,7 +20,7 @@ export function ShopBreedFilter({
         <option value="">Všetky plemená</option>
         {value && !names.includes(value) && <option value={value}>{value} (nedostupné)</option>}
         {names.map((name) => (
-          <option key={name}>{name}</option>
+          <option key={name} value={name}>{name} ({counts.get(name) ?? 0})</option>
         ))}
       </select>
     </label>

@@ -1,6 +1,6 @@
 import { euroPrice } from "./shop-customer-offer.ts";
 import { seriesName } from "./shop-motif-series.ts";
-import { checkedBreedIds, resolveShopBreeds } from "./shop-breeds.ts";
+import { checkedBreedIds, resolveShopBreeds, shopBreedTitleMatcher, shopProductBreedSuggestion } from "./shop-breeds.ts";
 import type { CanonicalBreedOption } from "./breed-options.ts";
 import type { ShopPreviewProduct } from "./shop-supplier-preview.ts";
 
@@ -113,11 +113,17 @@ export function promisesCustomerPhoto(title: unknown): boolean {
 export function shopProductEdit(
   settings: ShopCatalogSettings,
   product: ShopPreviewProduct,
+  suggestBreedIds?: (title: string) => number[],
 ): ShopProductEdit {
   const saved = settings.edits.find((x) => x.key === productKey(product));
-  if (saved) return { ...saved, photoPersonalization: saved.photoPersonalization === true || promisesCustomerPhoto(saved.title) };
+  const title = saved?.title ?? product.title;
+  const photoPersonalization = saved?.photoPersonalization === true || promisesCustomerPhoto(title);
+  const suggested = suggestBreedIds ? shopProductBreedSuggestion(suggestBreedIds, title, saved?.description ?? product.description, photoPersonalization) : [];
+  const breedIds = saved?.breedIds ?? (suggested.length ? suggested : undefined);
+  if (saved) return { ...saved, breedIds, photoPersonalization };
   return {
       key: productKey(product),
+      breedIds,
       title: product.title,
       description: product.description,
       categoryId: defaultCategory(product, settings.categories),
@@ -125,7 +131,7 @@ export function shopProductEdit(
       variantIds: null,
       sizeGuide: "",
       hidden: false,
-      photoPersonalization: promisesCustomerPhoto(product.title),
+      photoPersonalization,
     };
 }
 export function applyShopCatalog(
@@ -134,8 +140,9 @@ export function applyShopCatalog(
   atlas: readonly CanonicalBreedOption[] = [],
 ) {
   const names = new Map(atlas.map((b) => [b.id, b.name]));
+  const suggestBreedIds = shopBreedTitleMatcher(atlas);
   return products.flatMap((product) => {
-    const edit = shopProductEdit(settings, product);
+    const edit = shopProductEdit(settings, product, suggestBreedIds);
     if (edit.hidden) return [];
     const category =
       settings.categories.find((x) => x.id === edit.categoryId)?.name ?? "Nezaradené";

@@ -25,9 +25,7 @@ export async function POST(request: Request) {
     if (body.action === "check") return reply(access);
     const settings = await readShopCatalogSettingsReadOnly(db);
     const { products, complete, observedAt, source } = await readSharedSupplierShopCatalogue();
-    const atlas = settings.edits.some((edit) => edit.breedIds?.length)
-      ? await readCanonicalBreedOptions(db)
-      : null;
+    const atlas = await readCanonicalBreedOptions(db);
     // Revocation/expiry during the supplier call must also fail closed.
     if (!(await readShopPreviewAccess(db, body.token))) return invalid();
     return reply({

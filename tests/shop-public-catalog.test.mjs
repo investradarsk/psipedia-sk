@@ -83,7 +83,7 @@ test("public catalogue and detail respect admin settings and fail closed without
   const server = readFileSync(new URL("../lib/shop-public-server.ts", import.meta.url), "utf8");
   assert.match(server, /applyShopCatalog\(settings, products, atlas\?\.options\)/);
   assert.match(server, /readCanonicalBreedOptions\(shopCatalogDatabase\(\)\)/);
-  assert.match(server, /findPublicShopProduct\(applyShopCatalog\(settings, products\), slug\)/);
+  assert.match(server, /findPublicShopProduct\(applyShopCatalog\(settings, products, atlas\.options\), slug\)/);
   assert.equal((server.match(/readShopCatalogSettingsReadOnly\(\)/g) || []).length, 2);
   const store = readFileSync(new URL("../lib/shop-catalog-store.ts", import.meta.url), "utf8");
   const publicRead = store
