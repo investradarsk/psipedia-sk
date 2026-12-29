@@ -70,3 +70,4 @@ next-env.d.ts
 /public/models/dog-lab/anatomy/dinov2-small.onnx
 
 /public/models/dog-lab/face/
+/public/models/dog-lab/motion/pose-v1.task
