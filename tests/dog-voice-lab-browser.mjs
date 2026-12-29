@@ -88,6 +88,25 @@ try {
     });
   }
   await page.goto(path);
+  if (!noWebGL && !windowTest && !playbackAudio) {
+    // Exercise both local forests and the real MediaPipe runtime in Chromium.
+    const result = await page.evaluate(async () => {
+      const {estimateMotion,observeWrists} = await import("/lib/dog-voice-motion-client.ts");
+      const {signal} = new AbortController();
+      const frames=Array.from({length:5},(_,i)=>({
+        at:i/2,imageAspect:1.5,scene:[{kind:"person",score:.9}],
+        dogs:[{trackId:1,score:.9,box:{x:.1,y:.1,w:.7,h:.7},
+          anatomy:{points:Array.from({length:17},(_,id)=>({id,x:.2+id/50,y:.3+i/80,score:.8}))}}],
+      }));
+      const hands=frames.map(()=>[[.2,.4],[.4,.4]]);
+      const activity=await estimateMotion(frames,signal);
+      const contact=await estimateMotion(frames,signal,hands);
+      const wrists=await observeWrists(frames,new URL("labrador.webm",location.href).href,signal);
+      return [activity,contact,wrists?.length??0];
+    });
+    assert.ok(result.slice(0,2).every(x=>x===null||typeof x==="string"));
+    assert.ok([0,5].includes(result[2]));
+  }
   if (noWebGL) {
     assert.equal(
       await page.evaluate(() =>

@@ -145,3 +145,17 @@ for (const variant of ["", "_compat"]) for (const ext of ["js", "wasm"]) {
   if (statSync(source).size > 25 * 1024 * 1024) throw new Error("Dog face runtime exceeds asset limit");
   copyFileSync(source, new URL(file, facialRuntime));
 }
+
+// MediaPipe Pose Landmarker Lite, version 1. Load only from our own origin at runtime.
+const wristAsset = new URL("motion/pose-v1.task", base);
+const wristHash = "59929e1d1ee95287735ddd833b19cf4ac46d29bc7afddbbf6753c459690d574a";
+if (!existsSync(wristAsset) || digest(readFileSync(wristAsset)) !== wristHash) {
+  const response = await fetch(
+    "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task",
+    {signal: AbortSignal.timeout(90000)},
+  );
+  if (!response.ok) throw Error("Pose landmarker download failed");
+  const asset = Buffer.from(await response.arrayBuffer());
+  if (digest(asset) !== wristHash) throw Error("Pose landmarker integrity check failed");
+  writeFileSync(wristAsset, asset);
+}

@@ -2,6 +2,7 @@
 
 import { ethogram } from "@/lib/dog-voice-ethogram";
 import { CommunicationReview } from "./dog-communication-review";
+import { DogMotionTrial } from "./dog-voice-motion";
 import { AutomaticDogReport } from "./dog-voice-automatic-report";
 import { automaticMoment, initialVoiceEvent, visualCaptionAt, buildAutomaticSubtitleFile } from "@/lib/dog-voice-automatic";
 import { acousticSummary } from "@/lib/dog-communication-sound";
@@ -1186,6 +1187,9 @@ export function AdminDogVoiceLab({
             <AutomaticDogReport mode={isAudio ? "audio" : "video"} frames={bodyFrames}
               events={events} offset={offset} duration={duration} audioAvailable={!!sounds}
               seek={seekMoment} />
+          )}
+          {done && includeBody && !isAudio && url && (
+            <DogMotionTrial key={JSON.stringify([url,offset,duration])} frames={bodyFrames} offset={offset} url={url} seek={seekMoment} />
           )}
           {includeBody && file && !isAudio && (
             <DogVoiceBody
