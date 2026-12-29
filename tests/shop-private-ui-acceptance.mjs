@@ -272,7 +272,7 @@ try {
               breedNames: ["Zlatý retriever"],
               category: "Tričká",
               priceCents: 2290,
-              variantPrices: [2290, 2490],
+              variantPrices: [null, 2290],
               images: [
                 "/tests/fixtures/private-shop-ui/black.svg",
                 "/tests/fixtures/private-shop-ui/green.svg",
@@ -346,6 +346,8 @@ try {
         .filter({ has: page.getByRole("heading", { name: "Produkt bez fotografie" }) });
       assert.equal(await pending.getByText("Cenu pripravujeme").count(), 1);
       assert.equal(await pending.getByText("Fotografia sa pripravuje").count(), 1);
+      assert.equal(await pending.getByText("Momentálne nedostupné").count(), 1);
+
       const alternate = page
         .locator("article")
         .filter({ has: page.getByRole("heading", { name: "Náhradná fotografia" }) });
@@ -399,6 +401,10 @@ try {
         await page.getByRole("img", { name: "Iné tričko", exact: true }).getAttribute("src"),
         /black.svg/,
       );
+      await page.getByRole("button", { name: "Labradorský retriever", exact: true }).click();
+      await page.getByRole("combobox", { name: "Variant", exact: true }).selectOption("Black / M");
+      await page.getByRole("button", { name: "Zlatý retriever", exact: true }).click();
+      assert.equal(await page.getByLabel("Variant", { exact: true }).inputValue(), "Green / M");
       await page.getByRole("button", { name: "Labradorský retriever", exact: true }).click();
       await page
         .getByRole("button", { name: "Pridať do obľúbených", exact: false })
@@ -1533,13 +1539,11 @@ try {
         return c.toDataURL("image/png").split(",")[1];
       });
       await page.getByLabel("Meno psa", { exact: true }).fill("Neo");
-      await section
-        .getByLabel("Nahrať fotku psa")
-        .setInputFiles({
-          name: "fixture.png",
-          mimeType: "image/png",
-          buffer: Buffer.from(png, "base64"),
-        });
+      await section.getByLabel("Nahrať fotku psa").setInputFiles({
+        name: "fixture.png",
+        mimeType: "image/png",
+        buffer: Buffer.from(png, "base64"),
+      });
       await section.getByRole("button", { name: "Overiť tlačovú plochu" }).click();
       await section.getByText("Printful · front · 1800 × 2400 px").waitFor();
       await section.getByText(/150 DPI/).waitFor();

@@ -238,8 +238,12 @@ function SharedStorefront({
     setFavorites((old) => (old.includes(id) ? old.filter((x) => x !== id) : [...old, id]));
   }
   function selectVariant(p: SharedShopProduct, v: string) {
-    setVariant(v);
-    const match = p.variantImageIndexes?.[p.variants.indexOf(v)]?.[0];
+    const chosen =
+      p.variants.includes(v) && sharedPrice(p, v)
+        ? v
+        : (p.variants.find((candidate) => sharedPrice(p, candidate)) ?? p.variants[0] ?? "");
+    setVariant(chosen);
+    const match = p.variantImageIndexes?.[p.variants.indexOf(chosen)]?.[0];
     setImage(typeof match === "number" && p.images[match] ? match : 0);
   }
   async function add() {
@@ -377,6 +381,7 @@ function SharedStorefront({
     setMenuOpen(false);
     window.scrollTo({ top: 0 });
   };
+  const selectedOrderable = selected?.variants.some((v) => !!sharedPrice(selected, v)) === true;
   const countLabel = (count: number) =>
     count + " " + (count === 1 ? "produkt" : count >= 2 && count <= 4 ? "produkty" : "produktov");
   const open = (p: SharedShopProduct) => {
@@ -654,7 +659,10 @@ function SharedStorefront({
                       </select>
                     </label>
                   ) : (
-                    <p>Varianty sa pripravujú.</p>
+                    <p role="status">
+                      Varianty momentálne nie sú dostupné. Produkt si môžete prezrieť, ale zatiaľ ho
+                      nevložíte do košíka.
+                    </p>
                   )}
                   {variant && !selectedPhotoIsExact && (
                     <small>
@@ -747,15 +755,19 @@ function SharedStorefront({
                     }
                     onClick={add}
                   >
-                    {addingDraft ? "Pripravujem fotomotív…" : "Pridať do skúšobného košíka"}
+                    {addingDraft
+                      ? "Pripravujem fotomotív…"
+                      : !selectedOrderable
+                        ? "Momentálne nedostupné"
+                        : "Pridať do skúšobného košíka"}
                   </button>
                   {draftError && <p role="alert">{draftError}</p>}
-                  {!dog.trim() && (
+                  {selectedOrderable && !dog.trim() && (
                     <small className={share.fieldHelp}>
                       Na pridanie do košíka doplňte meno psa.
                     </small>
                   )}
-                  {selected.photoPersonalization && !photo && (
+                  {selectedOrderable && selected.photoPersonalization && !photo && (
                     <small className={share.fieldHelp}>Pre tento produkt vyberte fotografiu.</small>
                   )}
                   <p>Produkt je zatiaľ len v náhľade. Žiadny nákup ani výroba sa neuskutoční.</p>
@@ -922,6 +934,9 @@ function SharedStorefront({
                       </small>
                       <h3>{p.title}</h3>
                       {p.photoPersonalization && <small>Personalizácia vlastnou fotkou psa</small>}
+                      {!p.variants.some((v) => sharedPrice(p, v)) && (
+                        <small>Momentálne nedostupné</small>
+                      )}
                       <strong>
                         {p.variantPrices?.some((v) => v && v !== p.priceCents) ? "od " : ""}
                         {priceLabel(p.priceCents)}
