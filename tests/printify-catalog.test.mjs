@@ -558,3 +558,17 @@ test("new Printify tee outside snapshot gets variant price and Tričká category
  const [applied]=applyShopCatalog(initialShopCatalog(),[preview]);
  assert.equal(applied.category,"Tričká");assert.equal(applied.priceCents,2490);assert.equal(applied.priceCurrency,"USD");
 });
+
+test("reported catalogue pages are prefetched in bounded batches without changing order", async()=>{
+ const rows=scalableRows(460);let inFlight=0,peak=0,calls=0;
+ const result=await readPrintifyCatalogue({PRINTIFY_API_TOKEN:"secret"},async url=>{
+  if(url.endsWith("/shops.json"))return json([shop]);
+  const page=Number(new URL(url).searchParams.get("page"));calls++;
+  inFlight++;peak=Math.max(peak,inFlight);
+  await new Promise(resolve=>setTimeout(resolve,5));inFlight--;
+  return json(fixedListResponse(rows,page));
+ },{enrichMockups:false});
+ assert.equal(result.status,"connected");
+ assert.deepEqual(result.products.map(p=>p.id),rows.map(p=>p.id));
+ assert.equal(peak,3);assert.equal(calls,10);
+});

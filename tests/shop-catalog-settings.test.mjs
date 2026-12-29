@@ -222,3 +222,18 @@ test("customer photo preview is explicitly enabled per product; legacy settings 
     /personalizácie fotografie/,
   );
 });
+
+
+test("explicit photo promises restore the uploader even for older unchecked drafts", () => {
+  for(const title of ["Hrnček s vlastnou fotkou psa – Tvoj pes, tvoj poklad", "Tričko – personalizovaná plaketa s vlastnou fotkou a menom psa", "Mikina – personalizovaná s fotkou a menom psa"]) {
+    const row={...p,title};
+    const base=initialShopCatalog();
+    assert.equal(applyShopCatalog(base,[row])[0].photoPersonalization,true);
+    const older={...base,edits:[{...shopProductEdit(base,row),photoPersonalization:false}]};
+    assert.equal(applyShopCatalog(older,[row])[0].photoPersonalization,true);
+    assert.equal(shopProductEdit(older,row).photoPersonalization,true);
+  }
+  for(const title of ["Cane Corso – barokový portrét", "Taška Nova Scotia toller fotogram", "Tričko s portrétom a vlastným menom"]) {
+    assert.equal(applyShopCatalog(initialShopCatalog(),[{...p,title}])[0].photoPersonalization,false);
+  }
+});

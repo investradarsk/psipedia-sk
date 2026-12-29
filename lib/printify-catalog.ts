@@ -215,8 +215,18 @@ export async function readPrintifyCatalogue(bindings: PrintifyBindings, fetchImp
     const products = new Map<string, PrintifyProduct>();
     let maxReportedTotal = 0, maxReportedLastPage = 1;
     let finished = false;
+    const pending = new Map<number, unknown>();
+    const pagePath = (page: number) => `/shops/${shop.id}/products.json?limit=${PAGE_LIMIT}&page=${page}`;
     for (let page = 1; page <= MAX_PAGES; page++) {
-      const result = obj(await get(`/shops/${shop.id}/products.json?limit=${PAGE_LIMIT}&page=${page}`));
+      // Only after a validated page advertises more pages: fetch at most three
+      // fixed destinations concurrently, then validate them in order as before.
+      if (!pending.has(page) && page > 1 && page <= maxReportedLastPage) {
+        const batch = Array.from({length: Math.min(3, maxReportedLastPage-page+1)}, (_, i) => page+i);
+        const responses = await Promise.all(batch.map(n => get(pagePath(n))));
+        batch.forEach((n, i) => pending.set(n, responses[i]));
+      }
+      const result = obj(pending.has(page) ? pending.get(page) : await get(pagePath(page)));
+      pending.delete(page);
       if (!result || !Array.isArray(result.data) || result.current_page !== page ||
           !pos(result.last_page) || result.data.length > PAGE_LIMIT) return { status: "incomplete", diagnostic: "products: invalid pagination" };
       const perPage = result.per_page === undefined ? null : pos(result.per_page);
