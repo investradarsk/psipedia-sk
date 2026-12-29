@@ -234,7 +234,7 @@ const denseShop = new URLSearchParams(location.search).has("dense-shop");
 createRoot(document.querySelector("#root")!).render(
   new URLSearchParams(location.search).has("breed-editor") ? (
     <QueryClientProvider client={new QueryClient()}>
-      <AdminShopCatalogWorkspace products={[base, mug]} />
+      <AdminShopCatalogWorkspace products={[base, new URLSearchParams(location.search).has("photo") ? { ...mug, title: "Testovací hrnček s vlastnou fotkou" } : mug]} />
     </QueryClientProvider>
   ) : location.pathname === "/autorizacia/eshop" ? (
     <ShopSharePreview />

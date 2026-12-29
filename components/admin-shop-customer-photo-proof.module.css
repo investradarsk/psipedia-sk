@@ -105,7 +105,62 @@
 }
 
 @media (max-width: 640px) {
-  .controls, .actions { flex-direction: column; align-items: stretch; }
-  .controls button, .actions button, .upload { width: 100%; min-height: 44px; }
-  .options { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .controls,
+  .actions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .controls button,
+  .actions button,
+  .upload {
+    width: 100%;
+    min-height: 44px;
+  }
+  .options {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.proof canvas {
+  touch-action: none;
+  cursor: grab;
+  user-select: none;
+}
+.proof canvas:active {
+  cursor: grabbing;
+}
+.proof .loaded {
+  color: #174d3a;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+.productProof {
+  padding: 10px;
+  border: 1px solid var(--line, #dfe3d9);
+  border-radius: 8px;
+}
+.productProof summary {
+  cursor: pointer;
+  font-weight: 650;
+  min-height: 36px;
+}
+.productStage {
+  position: relative;
+  width: min(100%, 340px);
+  margin: 0 auto 8px;
+  isolation: isolate;
+  overflow: hidden;
+}
+.productStage > img:first-child {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.productStage .motifOverlay {
+  position: absolute;
+  width: 32%;
+  height: auto;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
 }
