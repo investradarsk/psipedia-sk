@@ -19,6 +19,6 @@ test("admin shipping inspection is manual, no address or checkout dispatch",()=>
  assert.match(ui,/shipping\.refetch\(\)/);
  assert.match(ui,/Nejde o cenu dopravy pre zákazníka/);
  assert.doesNotMatch(ui,/localStorage|sessionStorage|method:"POST"|\/orders/);
- const page=read("app/admin/eshop/page.tsx");
+ const page=read("app/admin/eshop/eshop-client.tsx");
  assert.match(page,/<AdminShopShipping\s*\/>/);
 });

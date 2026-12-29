@@ -1,5 +1,6 @@
 import { buildSupplierShopPreview } from "../../../lib/shop-supplier-preview";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { AdminShopDeferredWorkspace } from "../../../app/admin/eshop/eshop-client";
 import { AdminShopCatalogWorkspace } from "../../../components/admin-shop-catalog-workspace";
 import Link from "next/link";
 import { AdminShopSharePreview } from "../../../components/admin-shop-share-preview";
@@ -232,7 +233,9 @@ const largeProducts = Array.from(
 );
 const denseShop = new URLSearchParams(location.search).has("dense-shop");
 createRoot(document.querySelector("#root")!).render(
-  new URLSearchParams(location.search).has("breed-editor") ? (
+  new URLSearchParams(location.search).has("deferred-workspace") ? (
+    <QueryClientProvider client={new QueryClient()}><AdminShopDeferredWorkspace publicGateOpen={false}/></QueryClientProvider>
+  ) : new URLSearchParams(location.search).has("breed-editor") ? (
     <QueryClientProvider client={new QueryClient()}>
       <AdminShopCatalogWorkspace products={[base, new URLSearchParams(location.search).has("photo") ? { ...mug, title: "Testovací hrnček s vlastnou fotkou" } : mug]} />
     </QueryClientProvider>

@@ -49,7 +49,11 @@ test("only first-party HTTPS mockups and no cross-shop products",()=>{
 });
 test("Admin authentication precedes server fetch; no public route or API token in client",()=>{
   const page=readFileSync("app/admin/eshop/page.tsx","utf8");
-  assert.ok(page.indexOf('await requireAdminPageUser("/admin/eshop")')<page.indexOf("await readPrivateSupplierProducts"));
+  assert.match(page,/await requireAdminPageUser\("\/admin\/eshop"\)/);
+  assert.doesNotMatch(page,/readPrivateSupplierProducts|readSharedSupplierShopCatalogue/);
+  const api=readFileSync("app/api/admin/eshop/workspace-data/route.ts","utf8");
+  assert.ok(api.indexOf("await getAdminApiUser()")<api.indexOf("await readSharedSupplierShopCatalogue()"));
+  assert.ok(api.indexOf("await getAdminApiUser()")<api.indexOf("readPrivateSupplierProducts({"));
   const client=readFileSync("components/admin-printify-catalog.tsx","utf8");
   assert.doesNotMatch(client,/Authorization:|fetch\(|cloudflare:workers|readPrintifyCatalogue/);
 });
@@ -111,7 +115,11 @@ test("confirmed USD amounts retain source and show correctly divided EUR referen
 });
 test("ECB reference read is authenticated Admin-only and only confirmed USD gets an estimate", () => {
   const page=readFileSync("app/admin/eshop/page.tsx","utf8");
-  assert.ok(page.indexOf('await requireAdminPageUser("/admin/eshop")')<page.indexOf("await readPrivateSupplierProducts"));
+  assert.match(page,/await requireAdminPageUser\("\/admin\/eshop"\)/);
+  assert.doesNotMatch(page,/readPrivateSupplierProducts|readSharedSupplierShopCatalogue/);
+  const api=readFileSync("app/api/admin/eshop/workspace-data/route.ts","utf8");
+  assert.ok(api.indexOf("await getAdminApiUser()")<api.indexOf("await readSharedSupplierShopCatalogue()"));
+  assert.ok(api.indexOf("await getAdminApiUser()")<api.indexOf("readPrivateSupplierProducts({"));
   const helper=readFileSync("lib/private-supplier-products.ts","utf8");
   assert.match(helper,/catalogue.status === "connected" && catalogue.currency === "USD"\s*\? await readEcbUsdRate\(\)\s*:\s*null/);
   const publicServer=readFileSync("lib/shop-public-server.ts","utf8");
@@ -131,7 +139,7 @@ test("real storefront uses verified supplier photos, not synthetic product fixtu
  assert.equal(buildSupplierShopPreview(live,"INVALID")[0].priceCents,1490);
  const invalid=JSON.stringify({printify:[{id:product.id,image:"https://evil.example/x",priceCents:-12}],printful:[{id:"123",title:"Bogus",image:"https://evil.example/x"}]});
  const safe=buildSupplierShopPreview(live,invalid);assert.equal(safe.length,1);assert.equal(safe[0].image,null);assert.equal(safe[0].priceCents,1490);assert.equal(safe[0].priceCurrency,null);
- const page=readFileSync("app/admin/eshop/page.tsx","utf8");assert.match(page,/<AdminShopCatalogWorkspace\s+products=\{products\}/);assert.doesNotMatch(page,/<ShopStorefrontPreview/);
+ const page=readFileSync("app/admin/eshop/eshop-client.tsx","utf8");assert.match(page,/<AdminShopCatalogWorkspace\s+products=\{products\}/);assert.doesNotMatch(page,/<ShopStorefrontPreview/);
  const source=readFileSync("components/admin-real-shop-preview.tsx","utf8");assert.doesNotMatch(source,/<Mockup\b|BEER_PRINT_PREVIEW|https:\/\/api\.printify\.com|fetch\(/);assert.match(source,/Testovací košík/);
 });
 
@@ -206,7 +214,11 @@ test("Printful failures carry the HTTP status for admin diagnostics, never the t
 });
 test("Printful private server reads are behind Admin auth; no credentials in client",()=>{
  const page=readFileSync("app/admin/eshop/page.tsx","utf8"),helper=readFileSync("lib/private-supplier-products.ts","utf8"),component=readFileSync("components/admin-real-shop-preview.tsx","utf8");
- assert.ok(page.indexOf('await requireAdminPageUser("/admin/eshop")')<page.indexOf("await readPrivateSupplierProducts"));assert.match(helper,/readPrintfulCatalogue\(bindings\)/);assert.doesNotMatch(component,/PRINTFUL_API_TOKEN|Authorization:|readPrintfulCatalogue|fetch\(/);
+ assert.match(page,/await requireAdminPageUser\("\/admin\/eshop"\)/);
+  assert.doesNotMatch(page,/readPrivateSupplierProducts|readSharedSupplierShopCatalogue/);
+  const api=readFileSync("app/api/admin/eshop/workspace-data/route.ts","utf8");
+  assert.ok(api.indexOf("await getAdminApiUser()")<api.indexOf("await readSharedSupplierShopCatalogue()"));
+  assert.ok(api.indexOf("await getAdminApiUser()")<api.indexOf("readPrivateSupplierProducts({"));assert.match(helper,/readPrintfulCatalogue\(bindings\)/);assert.doesNotMatch(component,/PRINTFUL_API_TOKEN|Authorization:|readPrintfulCatalogue|fetch\(/);
 });
 
 test("Printify gallery preserves real associations, default ordering and deduplicates URLs",async()=>{

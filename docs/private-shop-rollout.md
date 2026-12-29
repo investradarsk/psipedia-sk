@@ -250,3 +250,16 @@ job and reconciliation. Upload the immutable per-order artifact, not the
 thumbnail and never modify the shared catalogue product's artwork. The live
 sale gate remains closed; no supplier uploads, real orders, charges or
 production requests are sent by this change.
+
+### Admin catalogue resource-limit mitigation (29 December)
+Cloudflare's request log matched the owner's reported Ray ID to a GET
+`/admin/eshop` returning 503, and Workers logs showed two CPU-limit errors
+on that route. The Admin entry route now authenticates and returns a small
+client shell without fetching or serializing catalogue/cost data. The client
+uses an authenticated no-store preview-data request backed by the same
+bounded private catalogue snapshot as the signed preview. A supplier/API
+failure stays in the Admin shell with an explicit retry. The separate live
+internal diagnostics request is made only on operator action, and expensive
+diagnostic tables are mounted only on opening their panels. The catalogue
+management list also uses bounded batches and a full-catalogue search.
+Supplier mutation validation remains live and the public shop gate is unchanged.

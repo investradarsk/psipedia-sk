@@ -185,7 +185,7 @@ test("admin panel is a labelled draft with no sending or storage", () => {
   assert.doesNotMatch(panel, /fetch\(|method:\s*"POST"|localStorage/);
   const navigation = read("lib/shop-admin-navigation.ts");
   assert.match(navigation, /id: "eshop-zivotny-cyklus"/);
-  const page = read("app/admin/eshop/page.tsx");
+  const page = read("app/admin/eshop/eshop-client.tsx");
   assert.match(page, /id="eshop-zivotny-cyklus"/);
   assert.match(page, /<AdminShopOrderLifecycle \/>/);
   const css = read("components/admin-shop-order-lifecycle.module.css");

@@ -27,6 +27,124 @@ try {
     executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH || undefined,
     args: ["--no-sandbox"],
   });
+  for (const width of [390, 1440]) {
+    const page = await browser.newPage({ viewport: { width, height: 844 } });
+    let releasePreview;
+    const pending = new Promise((resolve) => {
+      releasePreview = resolve;
+    });
+    const calls = [];
+    try {
+      await page.route("**/api/admin/eshop/**", async (route) => {
+        const url = new URL(route.request().url());
+        if (url.pathname.endsWith("/workspace-data")) {
+          const view = url.searchParams.get("view");
+          calls.push(view);
+          if (view === "preview") {
+            await pending;
+            const products = Array.from({ length: 565 }, (_, i) => ({
+              id: String(i),
+              supplier: "Printify",
+              title: "Test produkt " + i,
+              description: "",
+              category: "Domov",
+              priceCents: 1490,
+              priceCurrency: "EUR",
+              live: true,
+              variants: [],
+              image: null,
+              gallery: [],
+            }));
+            return route.fulfill({
+              json: { products, complete: false, observedAt: Date.now(), staleSuppliers: [] },
+            });
+          }
+          return route.fulfill({
+            json: {
+              catalogue: { status: "unconfigured" },
+              printful: {
+                templates: { status: "unconfigured" },
+                store: { status: "unconfigured" },
+              },
+              reference: null,
+              shipping: initialShopShippingSettings(),
+            },
+          });
+        }
+        if (url.pathname.endsWith("/shipping-settings"))
+          return route.fulfill({ json: initialShopShippingSettings() });
+        if (url.pathname.endsWith("/test-records"))
+          return route.fulfill({ json: emptyShopTestRecords() });
+        if (url.pathname.endsWith("/catalog"))
+          return route.fulfill({
+            json: { revision: 0, categories: [], edits: [], breedOptions: [] },
+          });
+        return route.abort();
+      });
+      await page.goto("http://127.0.0.1:5197/admin/eshop?deferred-workspace");
+      await page.getByText("Načítavam katalóg produktov…").waitFor();
+      assert.equal(calls.filter((v) => v === "diagnostics").length, 0);
+      releasePreview();
+      await page
+        .getByRole("link", { name: "Zobraziť produkt Test produkt 0", exact: true })
+        .waitFor();
+      assert.equal(
+        await page.getByRole("link", { name: /Zobraziť produkt Test produkt/ }).count(),
+        48,
+      );
+      assert.equal(calls.filter((v) => v === "diagnostics").length, 0);
+      await page.getByRole("button", { name: "Správa e-shopu", exact: true }).click();
+      await page.getByRole("heading", { name: "Správa e-shopu", exact: true }).waitFor();
+      const panel = page.locator("#eshop-katalog");
+      await panel.locator("summary").click();
+      assert.equal(await panel.getByRole("button", { name: "Upraviť", exact: true }).count(), 48);
+      await panel.getByLabel("Vyhľadať v správe katalógu").fill("Test produkt 564");
+      assert.equal(await panel.getByRole("button", { name: "Upraviť", exact: true }).count(), 1);
+      const ready = page.locator("#eshop-pripravenost");
+      await ready.getByRole("button", { name: "Načítať interné údaje" }).click();
+      await ready.getByRole("region", { name: "Pripravenosť spustenia e-shopu" }).waitFor();
+      assert.deepEqual(calls, ["preview", "diagnostics"]);
+      console.log(
+        "PASS authenticated workspace shell before supplier fetch; 565 products, deferred diagnostics and searchable management",
+        width,
+      );
+    } finally {
+      releasePreview();
+      await page.close();
+    }
+  }
+  {
+    const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+    let requests = 0;
+    try {
+      await page.route("**/api/admin/eshop/workspace-data?view=preview", async (route) => {
+        requests++;
+        if (requests === 1)
+          return route.fulfill({ status: 503, body: "Worker exceeded resource limits" });
+        return route.fulfill({
+          json: { products: [], complete: false, observedAt: Date.now(), staleSuppliers: [] },
+        });
+      });
+      await page.route("**/api/admin/eshop/catalog", (route) =>
+        route.fulfill({ json: { revision: 0, categories: [], edits: [], breedOptions: [] } }),
+      );
+      await page.route("**/api/admin/eshop/shipping-settings", (route) =>
+        route.fulfill({ json: initialShopShippingSettings() }),
+      );
+      await page.route("**/api/admin/eshop/test-records", (route) =>
+        route.fulfill({ json: emptyShopTestRecords() }),
+      );
+      await page.goto("http://127.0.0.1:5197/admin/eshop?deferred-workspace");
+      await page.getByText("Katalóg sa nepodarilo načítať. Skúste znova.").waitFor();
+      assert.equal(await page.getByText("Worker exceeded resource limits").count(), 0);
+      await page.getByRole("button", { name: "Skúsiť znova", exact: true }).click();
+      await page.getByText("Psipedia · E-shop").waitFor();
+      assert.equal(requests, 2);
+      console.log("PASS supplier 503 stays inside usable Admin shell with retry");
+    } finally {
+      await page.close();
+    }
+  }
   {
     const page = await browser.newPage({
       viewport: { width: 390, height: 844 },

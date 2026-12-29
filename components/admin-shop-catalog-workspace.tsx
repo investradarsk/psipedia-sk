@@ -1,5 +1,5 @@
 "use client";
-import { customerVariant } from "@/lib/shop-customer-labels";
+import { customerVariant, catalogMatcher } from "@/lib/shop-customer-labels";
 import { AdminShopBreedPicker } from "./admin-shop-breed-picker";
 import type { CanonicalBreedOption } from "@/lib/breed-options";
 import { resolveShopBreeds, shopBreedTitleMatcher } from "@/lib/shop-breeds";
@@ -72,6 +72,8 @@ export function AdminShopCatalogWorkspace({
   const [atlas, setAtlas] = useState<CanonicalBreedOption[] | null>(null);
   const suggestBreedIds = useMemo(() => shopBreedTitleMatcher(atlas ?? []), [atlas]);
   const [audit, setAudit] = useState("all");
+  const [adminSearch, setAdminSearch] = useState("");
+  const [rowLimit, setRowLimit] = useState(48);
   const [price, setPrice] = useState("");
   useEffect(() => {
     let active = true;
@@ -138,6 +140,25 @@ export function AdminShopCatalogWorkspace({
       setError(e instanceof Error ? e.message : "Neplatná cena.");
     }
   }
+  const rows = useMemo(() => {
+    if (!settings) return [];
+    const names = new Map(atlas?.map((b) => [b.id, b.name]));
+    return products.map((p) => {
+      const edit = shopProductEdit(settings, p, atlas ? suggestBreedIds : undefined);
+      const breeds = resolveShopBreeds(edit.breedIds, names);
+      const state = !edit.breedIds?.length
+        ? "general"
+        : !atlas || breeds.length !== edit.breedIds.length
+          ? "review"
+          : "tagged";
+      return { p, edit, breeds, state };
+    });
+  }, [settings, products, atlas, suggestBreedIds]);
+  const preparedProducts = useMemo(
+    () => (settings ? applyShopCatalog(settings, products, atlas ?? []) : []),
+    [settings, products, atlas],
+  );
+  const matchAdmin = useMemo(() => catalogMatcher(adminSearch), [adminSearch]);
   if (!settings)
     return (
       <section className={styles.panel} aria-live="polite">
@@ -156,18 +177,16 @@ export function AdminShopCatalogWorkspace({
   const source = products.find((p) => productKey(p) === productForm?.key);
   const available = source ? editableVariants(source) : [];
   const enabled = productForm?.variantIds ?? available.map((v) => v.id);
-  const names = new Map(atlas?.map((b) => [b.id, b.name]));
-  const rows = products.map((p) => {
-    const edit = shopProductEdit(settings, p, atlas ? suggestBreedIds : undefined);
-    const breeds = resolveShopBreeds(edit.breedIds, names);
-    const state = !edit.breedIds?.length
-      ? "general"
-      : !atlas || breeds.length !== edit.breedIds.length
-        ? "review"
-        : "tagged";
-    return { p, edit, breeds, state };
-  });
-  const reviewed = rows.filter((row) => audit === "all" || row.state === audit);
+  const reviewed = rows.filter(
+    (row) =>
+      (audit === "all" || row.state === audit) &&
+      matchAdmin({
+        title: row.edit.title,
+        description: row.edit.description,
+        category: row.p.category + " " + row.p.supplier,
+        breedNames: row.breeds,
+      }),
+  );
   const adminTools = (
     <>
       <details id="eshop-katalog" style={{ scrollMarginTop: 16 }} className={styles.panel}>
@@ -270,18 +289,35 @@ export function AdminShopCatalogWorkspace({
             )}
             <label className={styles.audit}>
               Kontrola motívov ({reviewed.length} z {rows.length})
-              <select value={audit} onChange={(e) => setAudit(e.target.value)}>
+              <select
+                value={audit}
+                onChange={(e) => {
+                  setAudit(e.target.value);
+                  setRowLimit(48);
+                }}
+              >
                 <option value="all">Všetky produkty</option>
                 <option value="tagged">S priradeným plemenom</option>
                 <option value="general">Bez označenia plemena</option>
                 <option value="review">Na kontrolu v atlase</option>
               </select>
             </label>
+            <label className={styles.audit}>
+              Vyhľadať v správe katalógu
+              <input
+                type="search"
+                value={adminSearch}
+                onChange={(e) => {
+                  setAdminSearch(e.target.value);
+                  setRowLimit(48);
+                }}
+              />
+            </label>
             {products.length > 0 && !reviewed.length && (
               <p role="status">Tomuto filtru nezodpovedá žiadny produkt.</p>
             )}
             <ul className={styles.list}>
-              {reviewed.map(({ p, edit, breeds, state }) => {
+              {reviewed.slice(0, rowLimit).map(({ p, edit, breeds, state }) => {
                 return (
                   <li key={productKey(p)}>
                     <div>
@@ -304,6 +340,11 @@ export function AdminShopCatalogWorkspace({
                 );
               })}
             </ul>
+            {reviewed.length > rowLimit && (
+              <button type="button" onClick={() => setRowLimit((n) => n + 48)}>
+                Zobraziť ďalších {Math.min(48, reviewed.length - rowLimit)} produktov
+              </button>
+            )}
             {source && productForm && (
               <form onSubmit={saveProduct} className={styles.form}>
                 <h4>Úprava produktu · {source.supplier}</h4>
@@ -353,7 +394,10 @@ export function AdminShopCatalogWorkspace({
                     onChange={(e) => setPrice(e.target.value)}
                   />
                 </label>
-                <p className={styles.help}>Plemená rozpoznané z názvu produktu môžeš upraviť. Uložený ručný výber má prednosť.</p>
+                <p className={styles.help}>
+                  Plemená rozpoznané z názvu produktu môžeš upraviť. Uložený ručný výber má
+                  prednosť.
+                </p>
                 <AdminShopBreedPicker
                   key={productForm.key}
                   options={atlas}
@@ -445,7 +489,10 @@ export function AdminShopCatalogWorkspace({
                 <label className={styles.check}>
                   <input
                     type="checkbox"
-                    checked={productForm.photoPersonalization === true || promisesCustomerPhoto(productForm.title)}
+                    checked={
+                      productForm.photoPersonalization === true ||
+                      promisesCustomerPhoto(productForm.title)
+                    }
                     disabled={promisesCustomerPhoto(productForm.title)}
                     onChange={(e) =>
                       setProductForm((f) => f && { ...f, photoPersonalization: e.target.checked })
@@ -455,8 +502,8 @@ export function AdminShopCatalogWorkspace({
                 </label>
                 <p className={styles.help}>
                   Ak názov sľubuje vlastnú fotku, nahratie je povolené automaticky. Pri ostatných
-                  produktoch ho môžeš povoliť ručne. Fotka zostáva v prehliadači; skutočná výroba
-                  s fotkou zatiaľ nie je možná.
+                  produktoch ho môžeš povoliť ručne. Fotka zostáva v prehliadači; skutočná výroba s
+                  fotkou zatiaľ nie je možná.
                 </p>
                 <label className={styles.check}>
                   <input
@@ -507,7 +554,7 @@ export function AdminShopCatalogWorkspace({
     <AdminRealShopPreview
       routeBase="/admin/eshop"
       persistTestRecords
-      products={applyShopCatalog(settings, products, atlas ?? [])}
+      products={preparedProducts}
       categoryList={categories}
       shippingSettings={usableShipping}
       adminNavigation={supplierNavigation}
