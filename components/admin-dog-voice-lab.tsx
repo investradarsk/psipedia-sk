@@ -6,7 +6,7 @@ import { analyzeMotion } from "@/lib/dog-voice-motion-client";
 import type { MotionReport } from "@/lib/dog-voice-motion";
 import { DogMotionReport } from "./dog-voice-motion";
 import { AutomaticDogReport } from "./dog-voice-automatic-report";
-import { automaticMoment, initialVoiceEvent, visualCaptionAt, buildAutomaticSubtitleFile } from "@/lib/dog-voice-automatic";
+import { automaticMoment, initialVoiceEvent, automaticCues, speechMoment, buildAutomaticSubtitleFile } from "@/lib/dog-voice-automatic";
 import { acousticSummary } from "@/lib/dog-communication-sound";
 import { facialMuzzleRegion, faceMotionAtSound, faceMotionEvidence } from "@/lib/dog-voice-face-motion";
 import { eventContext, muzzleOverlap, visualTimeline } from "@/lib/dog-communication-motion";
@@ -38,7 +38,6 @@ import {
   alignMuzzle,
   closestBodyFrame,
   describeMoment,
-  silentInvitation,
 } from "@/lib/dog-voice-timeline";
 import { bodySignals } from "@/lib/dog-voice-body";
 import { DogSkeleton, DogVoiceBody } from "./dog-voice-body";
@@ -173,17 +172,20 @@ export function AdminDogVoiceLab({
     (e, i) => e.start <= time && time < captionEnd(events, i, duration),
   );
   const active = events[activeIndex];
-  const silent = done && !events.length ? silentInvitation(bodyFrames) : undefined;
   const moments = useMemo(
-    () => events.map((event, i) => automaticMoment(event, {
+    () => events.map((event, i) => speechMoment(event, automaticMoment(event, {
       events, offset, frames: bodyFrames, interference: measurements[i].mix, windows: motionReport?.windows,
-    })),
+    }), !!measurements[i].mix.length)),
     [events, offset, bodyFrames, measurements, motionReport],
   );
   const activeResult = moments[activeIndex];
   const subtitle = activeResult;
-  const visualCaption = !subtitle && done && !isAudio ? visualCaptionAt(bodyFrames,time+offset) : null;
-  const automaticSrt = useMemo(() => buildAutomaticSubtitleFile(events,moments,bodyFrames,offset,duration),[events,moments,bodyFrames,offset,duration]);
+  const cues = useMemo(() => automaticCues(events,moments,bodyFrames,offset,duration,motionReport?.windows),
+    [events,moments,bodyFrames,offset,duration,motionReport]);
+  const currentCue = cues.find(c => c.start <= time && time < c.end);
+  const silent = done && !events.length ? currentCue ?? cues[0] : undefined;
+  const visualCaption = done && currentCue?.visual ? currentCue.caption : null;
+  const automaticSrt = useMemo(() => buildAutomaticSubtitleFile(events,moments,bodyFrames,offset,duration,motionReport?.windows),[events,moments,bodyFrames,offset,duration,motionReport]);
   const preferred = moments.findIndex((m) => m.specific);
   const clearMoment = moments.findIndex(
     (_, i) => !measurements[i].mix.length && events[i].vocal !== "dog",
@@ -347,6 +349,7 @@ export function AdminDogVoiceLab({
     setFeedbackKey((key) => key + 1);
     setProgress(visualOnly ? "Aktualizujem sledovanie papule…" : "Pripravujem analýzu zvuku…");
     let soundTimes: number[] = [];
+    let hasSound = false;
     let firstSoundAt = visualOnly ? time : 0;
     try {
       if (!visualOnly)
@@ -372,6 +375,7 @@ export function AdminDogVoiceLab({
           soundTimes = audio.detail.details.flatMap((e) => e.pulses.length
             ? e.pulses.map(p => (p.start+p.end)/2) : [(e.start+e.end)/2]);
           const firstSound = initialVoiceEvent(detected, audio.windows);
+          hasSound = !!firstSound;
           firstSoundAt = firstSound ? Math.min(firstSound.end - 0.001, firstSound.start + 0.02) : 0;
           // Show the already-available sound result during visual inference.
           setTime(firstSoundAt);
@@ -404,13 +408,19 @@ export function AdminDogVoiceLab({
           );
           if (controller.signal.aborted) return;
           setBodyFrames(samples);
+          let motion: MotionReport | undefined;
           if (url) {
             setProgress("Vyhodnocujem aktivitu psa…");
             const report = await analyzeMotion(samples, offset, url, controller.signal, () => {
               if (!controller.signal.aborted) setProgress("Porovnávam pohyb psa a zápästia…");
             }).catch(() => ({ windows: [], failed: true }));
             if (controller.signal.aborted) return;
+            motion = report;
             setMotionReport(report);
+          }
+          if (!visualOnly && !hasSound) {
+            const first = automaticCues([],[],samples,offset,duration,motion?.windows)[0];
+            if (first) firstSoundAt = Math.min(first.start+.02,(first.start+first.end)/2);
           }
           if (!correctedSeed && samples.length) {
             // Body inference already contains the full-frame detections used for the overlay.
@@ -519,6 +529,7 @@ export function AdminDogVoiceLab({
         moments,
         bodyFrames,
         showPose,
+        cues,
       );
       if (controller.signal.aborted) return;
       const link = URL.createObjectURL(result.blob);
@@ -554,7 +565,7 @@ export function AdminDogVoiceLab({
             Čo by asi povedal váš pes? Automaticky vyhodnotíme zvuky, anatómiu, okolie a priebeh. Po analýze uvidíte odhad a dôkazy. Nejde o doslovný preklad.
           </p>
         </div>
-        <span className={styles.badge}>{publicBeta ? "Beta verzia" : "Správa experimentu"} · 2026.12.29-AV3</span>
+        <span className={styles.badge}>{publicBeta ? "Beta verzia" : "Správa experimentu"} · 2026.12.29-AV4</span>
       </div>
       <div id="dog-clip-input" className={styles.controls}>
         <label className={styles.upload}>
@@ -684,25 +695,21 @@ export function AdminDogVoiceLab({
           {creative && silent && (
             <section className={styles.voice} aria-label="Odhad z reči tela">
               <div>
-                <span>ODHAD Z REČI TELA · BEZ POTVRDENÉHO ZVUKU</span>
+                <span>{silent.label.toUpperCase()} · BEZ POTVRDENÉHO ZVUKU</span>
                 <h3>„{silent.caption}“</h3>
-                <p>{silent.meaning}</p>
+                <p>{silent.body}</p>
               </div>
-              <button type="button" onClick={() => seekMoment(silent.at - offset)}>
-                Prejsť na pohyb · {timeLabel(silent.at - offset)}
+              <button type="button" onClick={() => seekMoment(silent.start)}>
+                Prejsť na pohyb · {timeLabel(silent.start)}
               </button>
             </section>
           )}
           {done && creative && featured && featuredEvent && (
             <section className={styles.voice} aria-label="Čo by pes asi povedal">
               <div>
-                <span>ČO BY PES ASI POVEDAL? · ODHAD</span>
+                <span>ČO BY PES ASI POVEDAL? · {"playful" in featured ? "HRAVÝ TITULOK" : "ODHAD"}</span>
                 <h3>
-                  {featured.caption.endsWith("neistý.") ||
-                  measurements[featuredIndex]?.mix.length ||
-                  featuredEvent.vocal === "dog"
-                    ? featured.caption
-                    : "„" + featured.caption + "“"}
+                  „{featured.caption}“
                 </h3>
                 <p>{featured.meaning}</p>
                 <details>
@@ -759,7 +766,7 @@ export function AdminDogVoiceLab({
                       <span>{file?.name}</span>
                       <small>Bez obrazu sa reč tela nevyhodnocuje.</small>
                       {subtitle && creative && (
-                        <strong aria-live="polite">{subtitle.caption}</strong>
+                        <strong data-dog-caption="" aria-live="polite">{subtitle.caption}</strong>
                       )}
                     </div>
                   ) : (
@@ -839,16 +846,16 @@ export function AdminDogVoiceLab({
                       )}
                       {visualCaption && creative && (
                         <div className={styles.subtitle}>
-                          <small>POZOROVANIE REČI TELA</small>
-                          <strong>{visualCaption}</strong>
+                          <small>{currentCue?.label.toUpperCase()}</small>
+                          <strong data-dog-caption="">{visualCaption}</strong>
                         </div>
                       )}
                       {subtitle && creative && (
                         <div className={styles.subtitle}>
                           <small>
-                            INTERPRETÁCIA PSIPEDIA · ISTOTA {subtitle.confidence.toUpperCase()}
+                            INTERPRETÁCIA PSIPEDIA · ISTOTA {subtitle.confidence.toUpperCase()}{"playful" in subtitle && " · HRAVÝ TITULOK"}
                           </small>
-                          <strong>{subtitle.caption}</strong>
+                          <strong data-dog-caption="">{subtitle.caption}</strong>
                           {subtitle.body && <span>{subtitle.body}</span>}
                         </div>
                       )}
@@ -926,6 +933,28 @@ export function AdminDogVoiceLab({
                     Po analýze sa zobrazí rámovanie psa, časové titulky a zvukové udalosti.
                   </small>
                 </div>
+              )}
+              {done && creative && (
+                <section className={styles.transcript} aria-label="Titulky psa">
+                  <strong>Čo by pes povedal?</strong>
+                  {cues.length ? <>
+                    <p>Ťuknutím na vetu sa vrátiš na dané miesto. Vety sú voľnou interpretáciou.</p>
+                    <div>
+                      {cues.map(c => (
+                        <button key={c.start} type="button" aria-current={currentCue === c}
+                          onClick={() => seekMoment(Math.min(c.start+.02,(c.start+c.end)/2))}>
+                          <small>{timeLabel(c.start)} · {c.label}</small>
+                          „{c.caption}“
+                        </button>
+                      ))}
+                    </div>
+                  </> : <p>{isAudio ? "Nezachytil som psí zvuk." :
+                    "Nezachytil som psí zvuk ani dostatočne zreteľný postoj psa."} Skús iný úsek záznamu.</p>}
+                  {!events.length && !audioError && sounds?.capture !== "playback" &&
+                    <button type="button" disabled={!!progress} onClick={() => void run(true)}>
+                      Skúsiť zachytiť zvuk pri prehrávaní
+                    </button>}
+                </section>
               )}
               <p className={styles.hint}>
                 {isAudio

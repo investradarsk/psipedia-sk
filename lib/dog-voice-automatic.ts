@@ -8,7 +8,7 @@ import type { BodyFrame } from "./dog-voice-body-client";
 import { summarizeBodyScene, summarizeSurroundings, sceneNames } from "./dog-voice-body.ts";
 import { intervalSummary } from "./dog-communication-motion.ts";
 import { vocalNames, captionEnd, srtTime, type SoundWindow, type VocalEvent, type VocalInterpretation } from "./dog-voice-lab.ts";
-import { interpretMoment, describeMoment } from "./dog-voice-timeline.ts";
+import { silentInvitation, interpretMoment, describeMoment } from "./dog-voice-timeline.ts";
 
 type Region = { label: string; alternatives: readonly (readonly number[])[]; limit: string };
 const regions: readonly Region[] = [
@@ -248,27 +248,80 @@ export function visualCaptionAt(frames: readonly BodyFrame[], at: number) {
   return text || null;
 }
 
-export function buildAutomaticSubtitleFile(
-  events: VocalEvent[], moments: readonly (VocalInterpretation & {body:string})[],
-  frames: readonly BodyFrame[], offset: number, duration: number,
+// Keep the diagnostic interpretation intact for the evidence report.
+export function speechMoment(event: VocalEvent, result: ReturnType<typeof automaticMoment>, mixed: boolean) {
+  if (!mixed && event.vocal !== "dog" && !result.caption.includes(": možn")) return result;
+  const lines = {
+    bark: "Hej, som tu!", growl: "Grrr…", whimper: "Počuješ ma?",
+    howl: "Haló, je tam niekto?", yip: "Jaj!", dog: "Hej, počuješ ma?",
+  };
+  return {...result, caption: mixed ? "Haló?" : lines[event.vocal],
+    meaning: result.caption + " " + result.meaning, playful: true};
+}
+
+function visualSpeech(cue: string) {
+  if (cue.includes("sadá") || cue.includes("posadí")) return "Sadám si.";
+  if (cue.includes("vstáva")) return "Už vstávam!";
+  if (cue.includes("líha")) return "Idem si ľahnúť.";
+  if (cue.includes("dvíha")) return "Dvíham hlavu.";
+  if (cue.includes("skláňa")) return "Skláňam hlavu.";
+  if (cue.includes("predok tela nízko")) return "Skláňam sa k zemi.";
+  if (cue.includes("Sed")) return "Tu si posedím.";
+  if (cue.includes("Ľah")) return "Tu si poležím.";
+  if (cue.includes("Stoj")) return "Tu stojím.";
+  return "Hlavu mám otočenú nabok.";
+}
+
+const activityLines: Record<string,string> = {
+  sitting:"Tu si posedím.", standing:"Tu stojím.", lying_sleeping:"Tu si poležím.",
+  walking_run:"Už idem!", playing_alone:"Hrám sa!", eating_drinking:"Dávam si niečo pod zub alebo na pitie.",
+};
+
+function bodyLine(frames: readonly BodyFrame[], at: number, windows: readonly MotionWindow[]) {
+  const local = frames.filter(f=>Math.abs(f.at-at)<=.51);
+  const observed = visualCaptionAt(frames,at);
+  const invitation = silentInvitation(local);
+  const track = local[0]?.dogs[0]?.trackId;
+  const stable = track !== undefined && local.length>=2 && local.every((f,i)=>
+    f.dogs.length===1 && f.dogs[0].trackId===track && f.dogs[0].score>=.55 &&
+    (!i || (!f.cut && f.at>local[i-1].at && f.at-local[i-1].at<=.55)));
+  const activity = stable && windows.find(w=>w.start<=at && at<w.end && w.track===track)?.activity;
+  if (invitation && stable) return {caption:invitation.caption,body:invitation.meaning,label:"Odhad z reči tela"};
+  if (activity && activityLines[activity] && !observed?.startsWith("Pes ") &&
+      !/Sed|Stoj|Ľah/.test(observed ?? "")) {
+    return {caption:activityLines[activity],body:motionNames[activity],label:"Odhad pohybu"};
+  }
+  if (observed) return {caption:visualSpeech(observed),body:observed,label:"Pozorovanie reči tela"};
+  if (stable) return {caption:"Tu som!",body:"V obraze vidno psa. Jeho zámer sa nedá určiť.",label:"Hravý titulok z obrazu"};
+}
+
+export function automaticCues(
+  events: VocalEvent[], moments: readonly (VocalInterpretation & {body:string; playful?:boolean})[],
+  frames: readonly BodyFrame[], offset: number, duration: number, windows: readonly MotionWindow[] = [],
 ) {
   const cues = events.map((e,i) => ({
-    start:e.start, end:captionEnd(events,i,duration),
-    text: "[Interpretácia Psipedia · istota " + moments[i].confidence + "] " +
-      moments[i].caption + (moments[i].body ? "\n" + moments[i].body : ""),
+    start:e.start, end:captionEnd(events,i,duration), caption:moments[i].caption,
+    label: moments[i].playful ? "Hravý titulok · neistý zvuk" : "Interpretácia Psipedia · istota " + moments[i].confidence,
+    body:moments[i].body, visual:false,
   }));
   const soundCues = [...cues];
-  for (let start=0; start<duration; start+=.5) {
+  for (let start=0; frames.length && start<duration; start+=.5) {
     const end=Math.min(start+.5,duration);
     if (soundCues.some((cue) => cue.start < end && cue.end > start)) continue;
-    const visible = visualCaptionAt(frames,offset+(start+end)/2);
-    if (!visible) continue;
-    const text = "[Pozorovanie reči tela] " + visible;
+    const at = offset+(start+end)/2;
+    const line = bodyLine(frames,at,windows);
+    if (!line) continue;
+    const {body,caption,label} = line;
     const previous=cues.at(-1);
-    if (previous?.text===text && previous.end===start) previous.end=end;
-    else cues.push({start,end,text});
+    if (previous?.visual && previous.body===body && previous.caption===caption && previous.end===start) previous.end=end;
+    else cues.push({start,end,caption,label,body,visual:true});
   }
-  return cues.sort((a,b)=>a.start-b.start).map((cue,i)=>
-    (i+1)+"\n"+srtTime(cue.start)+" --> "+srtTime(cue.end)+"\n"+cue.text+"\n"
+  return cues.sort((a,b)=>a.start-b.start);
+}
+
+export function buildAutomaticSubtitleFile(...args: Parameters<typeof automaticCues>) {
+  return automaticCues(...args).map((cue,i)=>
+    (i+1)+"\n"+srtTime(cue.start)+" --> "+srtTime(cue.end)+"\n["+cue.label+"] "+cue.caption+
+    (cue.body ? "\n"+cue.body : "")+"\n"
   ).join("\n");
 }

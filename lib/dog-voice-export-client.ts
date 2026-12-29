@@ -1,7 +1,7 @@
 import { faceRegion } from "./dog-voice-face-client";
 import { skeleton } from "./dog-voice-anatomy-client";
 import { closestBodyFrame } from "./dog-voice-timeline";
-import { visualCaptionAt } from "./dog-voice-automatic";
+import { automaticCues } from "./dog-voice-automatic";
 import type { BodyFrame } from "./dog-voice-body-client";
 import { seekVideo, type VideoFrame, type SoundAnalysis } from "./dog-voice-analysis-client";
 import {
@@ -41,10 +41,13 @@ export async function exportDogVideo(
   onProgress: (progress: number) => void,
   start = 0,
   dogLabels: readonly string[] = [],
-  moments: readonly (VocalInterpretation & { body: string })[] = [],
+  moments: readonly (VocalInterpretation & { body: string; playful?: boolean })[] = [],
   bodyFrames: readonly BodyFrame[] = [],
   showPose = true,
+  cues?: ReturnType<typeof automaticCues>,
 ): Promise<{ blob: Blob; extension: string }> {
+  const visual = creative && moments.length === events.length
+    ? (cues ?? automaticCues(events,moments,bodyFrames,start,duration)).filter(c=>c.visual) : [];
   const format = exportFormat();
   if (!format)
     throw new Error("Tento prehliadač neumožňuje export videa. Titulky SRT sú naďalej dostupné.");
@@ -239,7 +242,7 @@ export async function exportDogVideo(
         (e, i) => e.start <= t && t < captionEnd(events, i, duration),
       );
       if (eventIndex >= 0 && creative) {
-        text("INTERPRETÁCIA PSIPEDIA", 36, 1055, 18, "#f4cb70", true);
+        text(moments[eventIndex]?.playful ? "HRAVÝ TITULOK · NEISTÝ ZVUK" : "INTERPRETÁCIA PSIPEDIA", 36, 1055, 18, "#f4cb70", true);
 
         const result =
           moments[eventIndex] ??
@@ -252,10 +255,10 @@ export async function exportDogVideo(
         if (body) text(body, 36, 1170, fit(body, 648, 23), "#b1cebd", true);
         text(line, 36, 1120, fit(line, 648, 45), "#ffffff", true);
       } else {
-        const visible = creative ? visualCaptionAt(bodyFrames,t+start) : null;
+        const visible = visual.find(c=>c.start<=t && t<c.end);
         if (visible) {
-          text("POZOROVANIE REČI TELA", 36, 1055, 18, "#f4cb70", true);
-          text(visible, 36, 1120, fit(visible, 648, 38), "#ffffff", true);
+          text(visible.label.toUpperCase(), 36, 1055, 18, "#f4cb70", true);
+          text(visible.caption, 36, 1120, fit(visible.caption, 648, 38), "#ffffff", true);
         } else text("Význam zvuku neurčujeme ako ľudské slová.", 36, 1110, 22);
       }
       text("PSIPEDIA.SK  •  PSIE SPRÁVANIE A KOMUNIKÁCIA", 36, 1230, 17, "#b1cebd");

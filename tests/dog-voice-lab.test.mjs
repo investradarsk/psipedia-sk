@@ -1771,3 +1771,33 @@ test("automatic play captions need sound, a matching track, time and a nearby ba
   assert.equal(automaticMoment(growl,{...base,events:[growl]}).caption,
     automaticMoment(growl,{...base,events:[growl],windows:[]}).caption);
 });
+
+import { speechMoment, automaticCues } from "../lib/dog-voice-automatic.ts";
+test("playful subtitles retain the diagnostic and survive export", () => {
+  for (const vocal of ["dog","bark","growl","whimper","yip","howl"]) {
+    const event={vocal,start:0,end:.3,score:.25};
+    const raw=automaticMoment(event,{events:[event],frames:[],offset:0});
+    const line=speechMoment(event,raw,false);
+    assert.ok(line.playful && line.meaning.includes(raw.caption));
+    assert.ok(!line.caption.includes(":"));
+    assert.ok(buildAutomaticSubtitleFile([event],[line],[],0,1).includes(line.caption));
+    assert.equal(speechMoment(event,raw,true).caption,"Haló?");
+  }
+});
+test("visual transcript respects clip offset and real gaps",()=>{
+  const frames=[10,10.5,11].map(at=>singlePose(at,"sit"));
+  for (const f of frames) f.dogs[0].trackId=1;
+  assert.equal(automaticCues([],[],frames,10,1)[0].caption,"Tu si posedím.");
+  assert.deepEqual(automaticCues([],[],frames,0,1),[]);
+});
+test("silent footage with tracking alone gets a labelled line, never an inferred intention",()=>{
+  const frames=[10,10.5,11].map(at=>({at,dogs:[{trackId:1,score:.8}]}));
+  const read=(track)=>automaticCues([],[],frames,10,1,[{start:10,end:11,track,activity:"walking_run"}]);
+  assert.equal(read(1)[0].caption,"Už idem!");
+  assert.equal(read(2)[0].caption,"Tu som!");
+  assert.match(read(2)[0].label,/Hravý/);
+  frames[1].cut=true;
+  assert.equal(read(1)[0].start,.5);
+  frames[1].dogs=[];
+  assert.deepEqual(read(1),[]);
+});
