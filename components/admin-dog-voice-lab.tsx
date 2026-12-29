@@ -252,6 +252,11 @@ export function AdminDogVoiceLab({
       }
     }
   }
+  // Decoders can round a seek just below an event boundary in a trimmed clip.
+  // Seek inside the event without changing its measured or exported timestamps.
+  function seekSound(event:{start:number;end:number}){
+    seekMoment(Math.min(event.start+.02,(event.start+event.end)/2));
+  }
   function seekMoment(at: number) {
     const el = mediaElement();
     if (el) {
@@ -806,7 +811,7 @@ export function AdminDogVoiceLab({
                   )}
                 </details>
               </div>
-              <button type="button" disabled={!!progress} onClick={() => seekMoment(featuredEvent.start)}>
+              <button type="button" disabled={!!progress} onClick={() => seekSound(featuredEvent)}>
                 Prejsť na zvuk · {timeLabel(featuredEvent.start)}
               </button>
             </section>
@@ -1381,11 +1386,7 @@ export function AdminDogVoiceLab({
                     <button
                       type="button"
                       disabled={!!progress}
-                      onClick={() => {
-                        const el = mediaElement();
-                        if (el) el.currentTime = offset + event.start;
-                        setTime(event.start);
-                      }}
+                      onClick={() => seekSound(event)}
                     >
                       {timeLabel(event.start)} – {timeLabel(event.end)}
                     </button>

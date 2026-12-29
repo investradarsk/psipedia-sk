@@ -139,3 +139,19 @@ test("AV7 catalogue is searchable by plain Slovak and links each observation gro
  assert.ok(searchCatalogue("Zmurknutie").some(g=>g.id==="blink"));
  assert.ok(searchCatalogue("stuhnutie").some(g=>g.id==="pause"));
 });
+test("AV7 fractional millisecond origins cannot create duplicate decoder requests",()=>{
+ for(let i=0;i<10000;i++){
+  const ts=focusTimes(5,i/2000);
+  assert.ok(ts.every((v,j)=>!j||v-ts[j-1]>.029));
+ }
+});
+test("AV7 posture, head, tail root and bow require a change across consecutive samples",()=>{
+ const sample=(at,posture,neck,nose,tail)=>frame(at,{box:{x:.2,y:.1,w:.7,h:.8},trackId:1,score:.9,anatomy:{posture,
+   points:[[0,.6],[2,nose],[3,neck],[4,tail],[5,neck],[6,.8],[7,.9],[11,.3],[14,.3],[13,.9]]
+    .map(([id,y])=>({id,y,x:.5,score:.9}))}});
+ const kinds=fs=>readSignals(fs,[]).items.map(x=>x.kind);
+ assert.deepEqual(kinds([sample(0,"stand",.4,.33,.2),sample(.5,"sit",.4,.4,.23),sample(1,"sit",.4,.5,.26)]),["head","stance","tail"]);
+ const bow=t=>sample(t,null,.65,.7,.3);
+ assert.deepEqual(kinds([sample(0,"sit",.4,.33,.2),bow(.5),bow(1)]),["bow"]);
+ assert.deepEqual(kinds([bow(0),bow(.5),bow(1)]),[]);
+});

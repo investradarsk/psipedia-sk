@@ -10,15 +10,15 @@ export type Signal={kind:SignalKind;start:number;end:number;track:number;title:s
 // two seconds around a chosen instant. Sample targets are not a measured FPS.
 export function focusTimes(duration:number,at:number){
   if(!(duration>0) || !Number.isFinite(duration+at))return [];
-  const start=Math.max(0,Math.min(duration-2,at-1));
-  const center=Math.min(duration-.02,Math.max(0,at));
-  const targets=new Set<number>();
-  for(let i=0;i<20;i++)targets.add(Math.round((start+i/10)*1000));
-  for(let i=-10;i<=10;i++)targets.add(Math.round((center+i/25)*1000));
-  const dense=[...targets].filter(x=>x>=0 && x<duration*1000-18).sort((a,b)=>a-b);
-  // Avoid near-duplicates when the coarse and fine grids intersect.
-  const fine=dense.filter(x=>Math.abs(x-center*1000)<=401 && Math.abs((x-center*1000)/40-Math.round((x-center*1000)/40))<.02);
-  return dense.filter(x=>fine.includes(x) || !fine.some(y=>Math.abs(x-y)<30)).map(x=>x/1000);
+  // Round the origin once. Rounding each sum independently near a half
+  // millisecond can turn identical targets into two different seeks.
+  const start=Math.round(Math.max(0,Math.min(duration-2,at-1))*1000);
+  const center=Math.round(Math.min(duration-.02,Math.max(0,at))*1000);
+  const valid=(ms:number)=>ms>=0 && ms<duration*1000-18;
+  const fine=Array.from({length:21},(_,i)=>center+(i-10)*40).filter(valid);
+  const coarse=Array.from({length:20},(_,i)=>start+i*100).filter(valid)
+    .filter(x=>fine.every(y=>Math.abs(x-y)>=30));
+  return [...fine,...coarse].sort((a,b)=>a-b).map(x=>x/1000);
 }
 
 type Sample={at:number;dog:BodyDetection;frame:BodyFrame;aspect:number};
@@ -148,7 +148,8 @@ export function readSignals(frames:readonly BodyFrame[],events:readonly VocalEve
               "Skontroluj dychčanie alebo prerušenie hry. Presné zatvorenie čeľuste sa nedá potvrdiť.");
         }
       }
-      if(dt>.09 || Math.min(fa.eyeL,fa.eyeR)<.07)continue;
+      const next=faces[i+1];
+      if(dt>.09 || !next || run[i+1].at-b.at>.09 || !similar(fa,next) || Math.min(fa.eyeL,fa.eyeR)<.07)continue;
       eyeWindows++;
       if(fb.eyeL>fa.eyeL*.55 || fb.eyeR>fa.eyeR*.55)continue;
       for(let j=i+1;j<run.length && run[j].at-a.at<=.42;j++){
