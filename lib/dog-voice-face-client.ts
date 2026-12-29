@@ -1,9 +1,10 @@
+import { sampleMouth } from "./dog-voice-contour.ts";
 import { needsSecondScale, combineFaceScales } from "./dog-voice-face-scale.ts";
 import type { Box } from "./dog-voice-lab";
 import type { Landmark } from "./dog-voice-anatomy-client";
 
 export type FacePoint = { id: number; x: number; y: number; agreement: number };
-export type FaceEstimate = { box: Box; points: FacePoint[]; attempted: 46 };
+export type FaceEstimate = { box: Box; points: FacePoint[]; attempted: 46; warmPatch?: boolean };
 export const FACE_POINT_COUNT = 46;
 const ROOT = "/models/dog-lab/face/";
 const FLIP = [1,0,3,2,5,4,7,6,9,8,11,10,13,12,15,14,17,16,19,18,21,20,23,22,24,25,27,26,29,28,31,30,32,34,33,35,37,36,38,40,39,41,42,44,43,45];
@@ -109,7 +110,7 @@ export async function createFaceAnalyzer() {
       }
       // Reject a largely inconsistent face instead of drawing a forced template.
       if(points.length<24 || !points.some(p=>faceRegion(p.id)==="eyes") || !points.some(p=>faceRegion(p.id)==="nose"))return null;
-      return {box,points,attempted:46};
+      return {box,points,attempted:46,warmPatch:sampleMouth(media,w,h,points,ctx)};
     },
     close(){localizer.delete();model.delete();}
   };

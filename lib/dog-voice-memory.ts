@@ -81,6 +81,20 @@ export function recall(events:readonly VocalEvent[], details:readonly Detail[],
   }
   const pattern=e.vocal==="bark" && !scene.ambiguous && clean(i)?rhythm(beats):undefined;
   const change=prior && gap<=2 && prior.vocal!==e.vocal ? transitions[prior.vocal]?.[e.vocal]:undefined;
+  const older=events[history[1]];
+  const triplet=older && prior && gap<=2 && prior.start-older.end<=2
+    ? [older.vocal,prior.vocal,e.vocal].join("/") : "";
+  const passages: Record<string,string>={
+    "bark/whimper/bark":"Hav… hm… ešte sa ozvem!",
+    "bark/growl/bark":"Hav! Grrr… hav!",
+    "whimper/bark/whimper":"Hm… hav! A znova kňučím.",
+    "growl/bark/growl":"Grrr… hav! Grrr…",
+    "bark/bark/howl":"Hav, hav… aúúú!",
+    "bark/howl/bark":"Hav… aúúú! A znova hav!",
+    "howl/whimper/howl":"Aúúú… hm… aúúú!",
+    "whimper/yip/bark":"Hm… jaj! Hav!",
+  };
+  const chain=passages[triplet];
   const repeat=prior && prior.vocal===e.vocal && gap>3 && counts[1]?
     ({bark:"Po chvíli sa ozývam znova!",howl:"Aúúú! Ešte raz!",whimper:"Hm… zasa ja.",growl:"Znova vrčím…",yip:"Jaj! A zase!"} as Partial<Record<Vocal,string>>)[e.vocal]:undefined;
   const evidence=[scene.body];
@@ -88,7 +102,8 @@ export function recall(events:readonly VocalEvent[], details:readonly Detail[],
   if(scene.appeared.length) evidence.push("Pred zvukom sa v predchádzajúcich snímkach nerozpoznali: "+scene.appeared.map(k=>sceneNames[k]).join(", ")+". Súvislosť nie je potvrdená.");
   if(scene.visible.length>1) evidence.push("Samostatne sledované psy: "+scene.visible.map(id=>"stopa "+id).join(", ")+".");
   if(history.length) evidence.push("Predchádzajúce prejavy za 5 / 10 / 30 s: "+counts.join(" / ")+".");
-  if(change) evidence.push(vocalNames[prior.vocal]+" → "+vocalNames[e.vocal]+" po "+gap.toFixed(1)+" s.");
+  if(chain)evidence.push([older,prior,e].map(x=>vocalNames[x.vocal]).join(" → "));
+  else if(change) evidence.push(vocalNames[prior.vocal]+" → "+vocalNames[e.vocal]+" po "+gap.toFixed(1)+" s.");
   if(pattern) evidence.push("Rytmus posledných štyroch impulzov "+pattern.tempo+", zvuk "+pattern.volume+".");
   // Compare only measured periodic components. A spectral peak is not pitch.
   let pitchLine:string|undefined;
@@ -106,6 +121,6 @@ export function recall(events:readonly VocalEvent[], details:readonly Detail[],
     if(trend==="stúpa")pitchLine="Skúsim to vyššie!";
     if(trend==="klesá")pitchLine="A teraz o čosi nižšie…";
   }
-  return {scene, counts, evidence, pattern, line:change??pattern?.line??pitchLine??repeat,
+  return {scene, counts, evidence, pattern, line:chain??change??pattern?.line??pitchLine??repeat,
     previous:gap<=3?prior:undefined};
 }

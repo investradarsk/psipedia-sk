@@ -19,6 +19,14 @@ export function facialSampleTimes(duration: number, anchors: readonly number[]) 
       }
     }
   }
+  // Use spare capacity near the first sound. Preserve the existing coverage
+  // and cap the total detector cost even for a long sequence of barks.
+  if(selected.length)for(const step of [0,-1,1,-2,2,-3,3,-4,4]){
+    const t=Math.round((selected[0]+step*.04)*1000)/1000;
+    if(added<24 && t>=0 && t<duration-.03 && times.every(at=>Math.abs(at-t)>=.03)){
+      times.push(t); added++;
+    }
+  }
   return times.sort((a,b)=>a-b);
 }
 
@@ -70,7 +78,12 @@ export function faceMotionGeometry(dog: BodyDetection, aspect: number) {
   const n=nose.map(local), m=mouth.map(local), nc=center(n);
   const span=(ps:Projected[],axis:"x"|"y")=>Math.max(...ps.map(p=>p[axis]))-Math.min(...ps.map(p=>p[axis]));
   // Eye label ordering may reverse the local vertical axis; compare distances.
-  return {noseX:nc.x,noseY:nc.y,noseWidth:span(n,"x"),
+  const ear=(side:number)=>{
+    const points=reliablePoints(face,Array.from({length:7},(_,i)=>i*2+side));
+    return points?center(points.map(local)).y:null;
+  };
+  return {eyeL:span(l.map(local),"y"),eyeR:span(r.map(local),"y"),
+    earL:ear(0),earR:ear(1),warmPatch:face.warmPatch,noseX:nc.x,noseY:nc.y,noseWidth:span(n,"x"),
     lowerSpan:span(m,"y"),lowerOffset:Math.abs(center(m).y-nc.y),scale};
 }
 
@@ -80,7 +93,7 @@ export function faceMotionAtSound(frames: readonly BodyFrame[], start: number, e
   const ids=new Set(local.flatMap(f=>f.dogs.flatMap(d=>d.trackId===undefined?[]:[d.trackId])));
   const ambiguous=local.some(f=>f.dogs.length!==1)||ids.size!==1;
   const tracks=[...ids].flatMap(id=>{
-    const comparable:{start:number;end:number;delta:number;offsetDelta:number;overlap:boolean}[]=[];
+    const comparable:{start:number;end:number;delta:number;offsetDelta:number;overlap:boolean;eyes:number;ears:number|null;warm:boolean}[]=[];
     for(let i=1;i<local.length;i++){
       const left=local[i-1],right=local[i],dt=right.at-left.at;
       if(right.cut||dt<=0||dt>.28||!left.imageAspect||left.imageAspect!==right.imageAspect)continue;
@@ -91,7 +104,11 @@ export function faceMotionAtSound(frames: readonly BodyFrame[], start: number, e
       if(!a||!b)continue;
       if(Math.hypot(a.noseX-b.noseX,a.noseY-b.noseY)>.12 || Math.abs(a.noseWidth-b.noseWidth)>.12 ||
          Math.max(a.scale,b.scale)/Math.min(a.scale,b.scale)>1.35)continue;
-      comparable.push({start:left.at,end:right.at,delta:Math.abs(a.lowerSpan-b.lowerSpan),
+      comparable.push({start:left.at,end:right.at,
+        eyes:Math.max(Math.abs(a.eyeL-b.eyeL),Math.abs(a.eyeR-b.eyeR)),
+        ears:a.earL!==null && a.earR!==null && b.earL!==null && b.earR!==null
+          ?Math.max(Math.abs(a.earL-b.earL),Math.abs(a.earR-b.earR)):null,
+        warm:a.warmPatch===true && b.warmPatch===true,delta:Math.abs(a.lowerSpan-b.lowerSpan),
         offsetDelta:Math.abs(a.lowerOffset-b.lowerOffset),overlap:left.at<end && right.at>start});
     }
     const during=comparable.filter(p=>p.overlap);
@@ -102,7 +119,10 @@ export function faceMotionAtSound(frames: readonly BodyFrame[], start: number, e
     const supported=strong.filter(p=>comparable.some(q=>q!==p && q.delta>=.035 &&
       (Math.abs(q.end-p.start)<.001 || Math.abs(q.start-p.end)<.001)));
     const strongest=supported.sort((a,b)=>b.delta-a.delta)[0];
-    return [{id,intervals:during.length,change:Math.round(Math.max(...during.map(p=>p.delta))*100),
+    const earChanges=during.flatMap(x=>x.ears===null?[]:[x.ears]);
+    return [{id,eyes:during.length>=2?Math.round(Math.max(...during.map(x=>x.eyes))*100):null,
+      ears:earChanges.length>=2?Math.round(Math.max(...earChanges)*100):null,
+      warm:during.some(x=>x.warm),intervals:during.length,change:Math.round(Math.max(...during.map(p=>p.delta))*100),
       observed:!!strongest,at:strongest ? (strongest.start+strongest.end)/2 : null,
       interval:strongest ? [strongest.start,strongest.end] as const : null}];
   });
@@ -122,4 +142,14 @@ export function faceMotionEvidence(result: ReturnType<typeof faceMotionAtSound>,
   return t.observed
     ? "V čase zvuku sa mení obrys papule a brady (" + t.intervals + " porovnateľných intervalov). " + measurement + "Časová zhoda nie je potvrdenie pôvodcu."
     : "Porovnané intervaly papule: " + t.intervals + ". " + measurement + "Výrazná súvislá zmena sa nepotvrdila; zvuk môže vzniknúť aj bez nej.";
+}
+
+export function contourEvidence(result:ReturnType<typeof faceMotionAtSound>){
+  if(!result || result.ambiguous || result.tracks.length!==1)return [];
+  const t=result.tracks[0];
+  const values=["papuľa a brada "+t.change+" %"];
+  if(t.eyes!==null)values.push("výška obrysu oka "+t.eyes+" %");
+  if(t.ears!==null)values.push("poloha stredu ušnice "+t.ears+" %");
+  return ["Najväčšia zmena medzi blízkymi snímkami v pomere k rozostupu očí: "+values.join(", ")+".",
+    ...(t.warm?["V dolnej časti papule je opakovane viditeľná ružovkastá plocha. Môže ísť o jazyk, ďasná alebo predmet."]:[])];
 }

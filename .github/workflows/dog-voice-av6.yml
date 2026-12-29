@@ -1,0 +1,28 @@
+name: AV6 ESC-10 comparison
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "scripts/train-dog-av6.py"
+      - ".github/workflows/dog-voice-av6.yml"
+permissions:
+  contents: read
+jobs:
+  compare:
+    if: github.event_name == 'workflow_dispatch' || github.head_ref == 'feat/psi-hlas-av6'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install numpy==2.3.5 scipy==1.17.0 scikit-learn==1.8.0
+      - run: python scripts/train-dog-av6.py
+        env:
+          OPENBLAS_NUM_THREADS: "1"

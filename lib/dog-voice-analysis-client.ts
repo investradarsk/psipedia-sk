@@ -1,3 +1,5 @@
+import { canineSpectrum } from "./dog-voice-spectrum";
+import { signatureFromSpectrum } from "./dog-voice-personal";
 import { retryDogCandidate, retryShortBark } from "./dog-voice-esc";
 import { audioTrace, competingSounds, type AudioTrace } from "./dog-communication-sound";
 import { measureDetailedAcoustics, type DetailedAcoustics } from "./dog-voice-acoustics";
@@ -28,6 +30,8 @@ export type VideoFrame = {
 };
 export type SoundAnalysis = {
   windows: SoundWindow[];
+  comparisons?: ({original:number;candidate:number}|undefined)[];
+  signatures?: (number[] | undefined)[];
   trace: AudioTrace;
   detail: DetailedAcoustics;
   wave: number[];
@@ -213,6 +217,7 @@ export async function analyzeAudio(
   onMode?: (mode: "buffer" | "playback") => void,
   start = 0,
   sourceDuration = duration,
+  compare = false,
 ): Promise<SoundAnalysis> {
   if (!window.AudioContext) throw new Error("Prehliadač nepodporuje spracovanie zvuku.");
   let decoded: AudioBuffer;
@@ -320,7 +325,22 @@ export async function analyzeAudio(
   const trace = audioTrace(audio);
   const detail = measureDetailedAcoustics(audio, mergeVocalWindows(windows), windows, trace);
   check(signal);
-  return { windows, wave: waveform(audio), trace, detail, capture };
+  // No audio or speaker features enter public feedback. Keep aligned with events.
+  const lab=compare?await import("./dog-voice-comparison").catch(()=>null):null;
+  check(signal);
+  const comparisons:NonNullable<SoundAnalysis["comparisons"]>=[];
+  const signatures=detail.details.map((d,i)=>{
+    if(d.mix.length || d.score<.5 || d.vocal==="dog" || (d.clipping??0)>=.5)return;
+    const best=d.strikes.slice().sort((a,b)=>b.db-a.db)[0];
+    const mid=Math.round(((best??d).start+(best??d).end)*8000);
+    const start=Math.max(Math.round(d.start*16000),mid-7800);
+    const end=Math.min(Math.round(d.end*16000),start+15600);
+    if(end-start<1600)return;
+    const spectrum=canineSpectrum(prepareDogAudioWindow(audio.subarray(start,end)).clean);
+    if(lab)comparisons[i]=lab.compareSpectrum(spectrum);
+    return signatureFromSpectrum(spectrum);
+  });
+  return { windows, wave: waveform(audio), trace, detail, capture, signatures, comparisons };
 }
 
 export function seekVideo(video: HTMLVideoElement, at: number, signal: AbortSignal) {

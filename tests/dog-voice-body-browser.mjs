@@ -146,7 +146,16 @@ try {
   assert.equal(await page.locator("video").count(), 1, "one shared video for sound and pose");
   assert.equal(await page.locator("input[type=file]").count(), 1, "one upload for the clip");
   await page.getByText(/Čo sa pes môže snažiť komunikovať/).waitFor({ timeout: 180000 });
-  await page.getByText(/AV5 · rytmus/).waitFor();
+  await page.getByText(/AV7 · hlas a obraz/).waitFor();
+  await page.getByRole("region",{name:"Časová os reči tela"}).getByRole("button",{name:/Preskúmať detail/}).waitFor({timeout:180000});
+  const catalogue=page.getByText(/Katalóg prejavov · ako čítať/);
+  await catalogue.click();
+  const search=page.getByRole("searchbox",{name:"Hľadať prejav"});
+  await search.fill("zMurknutie");
+  await page.getByText("Tvár · Žmurkanie",{exact:true}).click();
+  await page.getByText("Jedno žmurknutie",{exact:true}).waitFor();
+  await search.fill("");
+  await catalogue.click();
   await page.getByRole("region", {name:"Živý Psí hlas"}).waitFor();
   const report = page.getByRole("region", {name:"Podrobný automatický rozbor"});
   await report.getByText(/Porovnané intervaly papule|V čase zvuku sa mení obrys|Chýbajú porovnateľné detailné snímky|Sledovanie psa nie je jednoznačné/).first().waitFor({timeout:180000});
@@ -155,6 +164,14 @@ try {
   await page.getByRole("region",{name:"Pohyb a kontakt s človekom"}).waitFor();
   assert.equal(await page.getByRole("button",{name:"Vyskúšať modely pohybu"}).count(),0);
   await page.screenshot({ path: out + "/combined.png", fullPage: true });
+  if(process.env.DOG_LAB_NO_WEBGL !== "1"){
+    const timeline=page.getByRole("region",{name:"Časová os reči tela"});
+    const videoTime=()=>page.locator("video").evaluate(el=>el.currentTime);
+    const original=await videoTime();
+    await timeline.getByRole("button",{name:/Preskúmať detail/}).click();
+    await timeline.getByText(/Detail od .* vzoriek/).waitFor({timeout:180000});
+    assert.ok(Math.abs((await videoTime())-original)<.03,"restores original clip position");
+  }
   const quiet = out + "/quiet.webm";
   const muted = spawnSync("ffmpeg", ["-y","-v","error","-i",clip,"-f","lavfi","-i",
     "anullsrc=r=48000:cl=mono","-map","0:v","-map","1:a","-c:v","copy","-c:a","libopus","-shortest",quiet]);
@@ -163,6 +180,7 @@ try {
   await page.getByRole("button",{name:"Spustiť analýzu",exact:true}).click();
   const silent = page.getByRole("region",{name:"Odhad z reči tela"});
   await silent.waitFor({timeout:180000});
+  assert.equal(await page.getByText(/Detail od .* vzoriek/).count(),0);
   const sentence = await page.locator("[data-dog-caption]").innerText();
   assert.ok(sentence.length>3 && (await silent.innerText()).includes(sentence));
   assert.ok((await page.getByRole("region",{name:"Titulky psa"}).innerText()).includes(sentence));
