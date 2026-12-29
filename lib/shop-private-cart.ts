@@ -1,5 +1,5 @@
 import { variantEuro } from "./shop-customer-offer.ts";
-import type { LocalPhotoDraft } from "./shop-private-photo.ts";
+import { photoDraftMatchesLine, type LocalPhotoDraft } from "./shop-private-photo.ts";
 import type { ShopPreviewProduct } from "./shop-supplier-preview";
 
 /** Private, client-side checkout sandbox. These lines are not supplier orders. */
@@ -147,6 +147,7 @@ export function canReviewCart(lines: readonly ShopCartLine[]) {
         validPrice(line.cents) &&
         validCartQuantity(line.quantity) &&
         validNames(cartDraft(line)) &&
+        (!line.photoDraft || photoDraftMatchesLine(line.photoDraft,line)) &&
         Boolean(line.id) &&
         resolveVariant(line.variants, line.variantKey)?.label === line.variant,
     )
@@ -162,6 +163,7 @@ export function cartLineIsCurrent(line: ShopCartLine, products: readonly ShopPre
   if (
     !product ||
     !!product.photoPersonalization !== !!line.photo ||
+    (line.photoDraft && !photoDraftMatchesLine(line.photoDraft,line)) ||
     cartVariantPrice(product, line.variantKey) !== line.cents
   )
     return false;

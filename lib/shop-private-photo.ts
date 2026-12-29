@@ -1,4 +1,4 @@
-import { clampProof } from "./shop-private-personalization.ts";
+import { clampProof, validProofDimensions } from "./shop-private-personalization.ts";
 
 /** Square crop in source pixels; never exposes pixels outside the source. */
 export function customerPhotoCrop(
@@ -75,7 +75,10 @@ export type LocalPhotoDraft = {
   width: number;
   height: number;
   filename: string;
-  kind: "working" | "printify-area-draft";
+  kind: "working" | "printify-area-draft" | "printful-area-draft";
+  area?:
+    | import("./shop-printify-photo-area.ts").PrintifyPhotoArea
+    | import("./shop-printful-photo-area.ts").PrintfulPhotoArea;
   variantId?: string;
 };
 export type PreparePhotoDraft = () => Promise<LocalPhotoDraft>;
@@ -96,6 +99,102 @@ export function downloadLocalPhotoDraft(draft: LocalPhotoDraft) {
   const a = document.createElement("a");
   a.href = url;
   a.download = draft.filename;
+  a.click();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+/** A supported phone photo may be 48 MP even when its compressed file is small.
+ * Bound source decoding and working canvas separately; keep aspect and avoid upscale. */
+export function localPhotoWorkingDimensions(width: number, height: number) {
+  if (
+    !Number.isInteger(width) ||
+    !Number.isInteger(height) ||
+    width < 128 ||
+    height < 128 ||
+    width > 12000 ||
+    height > 12000 ||
+    width * height > 80_000_000
+  )
+    return null;
+  const scale = Math.min(1, 7000 / width, 7000 / height, Math.sqrt(25_000_000 / (width * height)));
+  const w = Math.floor(width * scale),
+    h = Math.floor(height * scale);
+  if (!validProofDimensions(w, h)) return null;
+  return { width: w, height: h, resized: scale < 1 };
+}
+
+export type PhotoDraftLineRef = {
+  supplier: "Printify" | "Printful";
+  productId: string;
+  variantKey: string;
+};
+export function photoDraftMatchesLine(draft: LocalPhotoDraft, line: PhotoDraftLineRef) {
+  if (draft.kind === "working") return draft.area === undefined && draft.variantId === undefined;
+  const area = draft.area;
+  if (!area) return false;
+  const supplier = "supplier" in area ? area.supplier : "Printify";
+  const variant = String(area.variantId);
+  return (
+    draft.kind === (supplier === "Printful" ? "printful-area-draft" : "printify-area-draft") &&
+    supplier === line.supplier &&
+    area.productId === line.productId &&
+    line.variantKey === "id:" + variant &&
+    draft.variantId === variant &&
+    draft.width === area.width &&
+    draft.height === area.height
+  );
+}
+/** Private handoff manifest: verify PNG bytes and bind to the exact cart variant.
+ * A local draft is never marked approved for production. No credentials, names,
+ * addresses, supplier order request or personal data beyond the actual PNG. */
+export async function localPrintManifest(draft: LocalPhotoDraft, line: PhotoDraftLineRef) {
+  if (
+    draft.kind === "working" ||
+    !draft.area ||
+    !photoDraftMatchesLine(draft, line) ||
+    draft.blob.type !== "image/png" ||
+    draft.blob.size > MAX_LOCAL_CART_ART_BYTES
+  )
+    return null;
+  const bytes = await draft.blob.arrayBuffer();
+  if (bytes.byteLength < 24) return null;
+  const head = new Uint8Array(bytes, 0, 8);
+  if (![137, 80, 78, 71, 13, 10, 26, 10].every((v, i) => head[i] === v)) return null;
+  const view = new DataView(bytes);
+  if (
+    view.getUint32(8) !== 13 ||
+    view.getUint32(12) !== 0x49484452 ||
+    view.getUint32(16) !== draft.width ||
+    view.getUint32(20) !== draft.height
+  )
+    return null;
+  const hash = await crypto.subtle.digest("SHA-256", bytes);
+  return {
+    version: 1,
+    mode: "draft-only",
+    supplier: line.supplier,
+    productId: line.productId,
+    variantKey: line.variantKey,
+    printArea: draft.area,
+    artwork: {
+      filename: draft.filename,
+      width: draft.width,
+      height: draft.height,
+      bytes: bytes.byteLength,
+      sha256: Array.from(new Uint8Array(hash), (v) => v.toString(16).padStart(2, "0")).join(""),
+    },
+    productionAllowed: false,
+    requires: ["safe_area_review", "eu_production_verified", "paid_order", "supplier_order_scope"],
+  };
+}
+export function downloadLocalManifest(
+  manifest: NonNullable<Awaited<ReturnType<typeof localPrintManifest>>>,
+) {
+  const blob = new Blob([JSON.stringify(manifest, null, 2)], { type: "application/json" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = manifest.artwork.filename.replace(/\.png$/i, ".json");
   a.click();
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }

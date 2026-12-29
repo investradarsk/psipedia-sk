@@ -232,9 +232,14 @@ illustrative inset on that rectangle; the export is a transparent PNG with
 the actual width and height, without enlarging the source photo. A provider's
 return-address country does not establish its production country; an arbitrary
 inset does not establish a safe area. The mockup overlay remains illustrative.
-Printful template and sync variant identifiers must be mapped independently
-before obtaining exact Printful dimensions; its generic working PNG is not a
-supplier-ready file.
+Printful's authenticated template, exact catalogue variant, selected technique
+and matching printfile are checked separately via the official Printful read
+API. Only confirmed template rows are eligible; sync IDs are not mistaken for
+template IDs. Unknown or multi-placement templates remain generic working
+drafts. The user can download a local manifest with SHA-256, exact variant
+binding and dimensions alongside the PNG; it is explicitly blocked for
+production. The guest catalogue hides ambiguous variant labels, and supported
+large phone photos are downsampled locally to the bounded working resolution.
 
 Remaining gates before automatic forwarding after verified payment: confirm
 per-variant safe/bleed area, placement/render equivalence in the vendor's

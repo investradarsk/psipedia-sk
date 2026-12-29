@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useRef, useState, type PointerEvent } from "react";
-import { proofNames, clampProof, validProofDimensions } from "@/lib/shop-private-personalization";
+import { proofNames, clampProof } from "@/lib/shop-private-personalization";
 import {
   CUSTOMER_PHOTO_INKS,
   customerPhotoArtboard,
@@ -10,8 +10,10 @@ import {
   type CustomerPhotoInk,
   type CustomerPhotoShape,
   type PreparePhotoDraft,
+  localPhotoWorkingDimensions,
 } from "@/lib/shop-private-photo";
 import styles from "./admin-shop-customer-photo-proof.module.css";
+import type { PrintfulPhotoArea } from "@/lib/shop-printful-photo-area";
 import {
   supplierDraftLayout,
   type PhotoAreaResult,
@@ -131,7 +133,7 @@ export function ShopCustomerPhotoProof({
   adminPreview?: (preview: string | null) => void;
   demoPreview?: (preview: string | null) => void;
   productImage?: string;
-  supplierTarget?: { productId: string; variantId: string };
+  supplierTarget?: { supplier: "Printify" | "Printful"; productId: string; variantId: string };
   prepareDraftRef?: { current: PreparePhotoDraft | null };
 }) {
   const [bitmap, setBitmap] = useState<DecodedPhoto | null>(null);
@@ -142,6 +144,7 @@ export function ShopCustomerPhotoProof({
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const [filename, setFilename] = useState("");
+  const [resized, setResized] = useState(false);
   const [motif, setMotif] = useState<string | null>(null);
   const [showProduct, setShowProduct] = useState(true);
   const pointers = useRef(new Map<number, { x: number; y: number }>());
@@ -151,7 +154,9 @@ export function ShopCustomerPhotoProof({
   const canvas = useRef<HTMLCanvasElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const names = proofNames(owner, dog);
-  const targetKey = supplierTarget ? supplierTarget.productId + ":" + supplierTarget.variantId : "";
+  const targetKey = supplierTarget
+    ? supplierTarget.supplier + ":" + supplierTarget.productId + ":" + supplierTarget.variantId
+    : "";
   const [areaLookup, setAreaLookup] = useState<{ key: string; result: PhotoAreaResult } | null>(
     null,
   );
@@ -185,7 +190,9 @@ export function ShopCustomerPhotoProof({
     setAreaLookup(null);
     try {
       const response = await fetch(
-        "/api/admin/eshop/printify-photo-area/" +
+        "/api/admin/eshop/" +
+          supplierTarget.supplier.toLowerCase() +
+          "-photo-area/" +
           encodeURIComponent(supplierTarget.productId) +
           "?variant=" +
           encodeURIComponent(supplierTarget.variantId),
@@ -196,7 +203,8 @@ export function ShopCustomerPhotoProof({
       if (
         result.status === "connected" &&
         (result.productId !== supplierTarget.productId ||
-          String(result.variantId) !== supplierTarget.variantId)
+          String(result.variantId) !== supplierTarget.variantId ||
+          ("supplier" in result ? result.supplier : "Printify") !== supplierTarget.supplier)
       )
         throw Error("variant");
       setAreaLookup({ key: targetKey, result });
@@ -223,7 +231,7 @@ export function ShopCustomerPhotoProof({
     area && quality ? supplierDraftLayout(area.width, area.height, quality.pixels) : null;
   function drawSupplierDraft(
     output: HTMLCanvasElement,
-    verifiedArea: PrintifyPhotoArea,
+    verifiedArea: PrintifyPhotoArea | PrintfulPhotoArea,
     preview: boolean,
   ) {
     if (!bitmap || !layout) throw Error("Chýba platný výrez.");
@@ -282,11 +290,16 @@ export function ShopCustomerPhotoProof({
         blob,
         width: output.width,
         height: output.height,
-        kind: area && layout ? "printify-area-draft" : "working",
-        ...(area && layout ? { variantId: String(area.variantId) } : {}),
+        kind:
+          area && layout
+            ? "supplier" in area
+              ? "printful-area-draft"
+              : "printify-area-draft"
+            : "working",
+        ...(area && layout ? { variantId: String(area.variantId), area } : {}),
         filename:
           area && layout
-            ? `psipedia-navrh-printify-${area.productId}-${area.variantId}-${area.position}.png`
+            ? `psipedia-navrh-${"supplier" in area ? "printful" : "printify"}-${area.productId}-${area.variantId}-${area.position}.png`
             : "psipedia-pracovny-fotomotiv.png",
       };
     };
@@ -324,7 +337,7 @@ export function ShopCustomerPhotoProof({
       const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
       link.href = url;
-      link.download = `psipedia-navrh-printify-${area.productId}-${area.variantId}-${area.position}.png`;
+      link.download = `psipedia-navrh-${"supplier" in area ? "printful" : "printify"}-${area.productId}-${area.variantId}-${area.position}.png`;
       link.click();
       window.setTimeout(() => URL.revokeObjectURL(url), 1000);
     } catch {
@@ -338,6 +351,7 @@ export function ShopCustomerPhotoProof({
     request.current += 1;
     setBitmap(null);
     setFilename("");
+    setResized(false);
     setMotif(null);
     pointers.current.clear();
     demoPreview?.(null);
@@ -366,13 +380,37 @@ export function ShopCustomerPhotoProof({
         decoded.close();
         return;
       }
-      if (!validProofDimensions(decoded.width, decoded.height)) {
+      const working = localPhotoWorkingDimensions(decoded.width, decoded.height);
+      if (!working) {
         decoded.close();
         if (input.current) input.current.value = "";
-        setError("Fotografia musí mať aspoň 128 × 128 px, najviac 7 000 px na stranu a 25 Mpx.");
+        setError("Fotografia musí mať aspoň 128 × 128 px, najviac 12 000 px na stranu a 80 Mpx.");
         return;
       }
-      setBitmap(decoded);
+      if (working.resized) {
+        // Downsample locally once; never create a full-size canvas for a giant camera file.
+        const smaller = document.createElement("canvas");
+        smaller.width = working.width;
+        smaller.height = working.height;
+        try {
+          const ctx = smaller.getContext("2d");
+          if (!ctx) throw Error("canvas");
+          ctx.imageSmoothingQuality = "high";
+          ctx.drawImage(decoded.source, 0, 0, working.width, working.height);
+        } finally {
+          decoded.close();
+        }
+        setBitmap({
+          source: smaller,
+          width: working.width,
+          height: working.height,
+          close: () => {
+            smaller.width = 0;
+            smaller.height = 0;
+          },
+        });
+        setResized(true);
+      } else setBitmap(decoded);
       setFilename(file.name);
     } catch {
       if (token === request.current) {
@@ -494,6 +532,12 @@ export function ShopCustomerPhotoProof({
           <p role="status" className={styles.loaded}>
             Fotografia načítaná: {filename}
           </p>
+          {resized && (
+            <p role="status">
+              Veľká fotografia bola bezpečne zmenšená na pracovné rozlíšenie {bitmap.width} ×{" "}
+              {bitmap.height} px. Originál sa nemení.
+            </p>
+          )}
           <p id="photo-drag-help">
             Posúvajte fotografiu prstom alebo myšou. Dvoma prstami ju priblížte; môžete použiť aj
             posuvníky.
@@ -595,7 +639,7 @@ export function ShopCustomerPhotoProof({
           )}
           {supplierTarget && (
             <div className={styles.quality}>
-              <strong>Príprava potlače cez Printify</strong>
+              <strong>Príprava potlače cez {supplierTarget.supplier}</strong>
               <p>
                 Overíme zvolený variant a presné rozmery tlačovej plochy priamo u dodávateľa.
                 Fotografia sa zatiaľ nikam neposiela.
@@ -609,8 +653,16 @@ export function ShopCustomerPhotoProof({
               </button>
               {areaLookup?.key === targetKey && areaLookup.result.status !== "connected" && (
                 <p role="status">
-                  Rozmery alebo jednoznačnú potlač tohto variantu sa nepodarilo overiť. Výrobný
-                  súbor nevytvárame.
+                  {areaLookup.result.status === "unconfigured"
+                    ? "Dodávateľský účet alebo obchod zatiaľ nie je nastavený."
+                    : areaLookup.result.status === "unauthorized"
+                      ? "API dodávateľa odmietlo prístup k rozmerom."
+                      : areaLookup.result.status === "rate_limited"
+                        ? "Dodávateľ dočasne obmedzil počet požiadaviek. Skúste neskôr."
+                        : areaLookup.result.status === "unverified"
+                          ? "Tento variant nemá jednoznačne overenú tlačovú plochu."
+                          : "Rozmery variantu sa nepodarilo načítať."}{" "}
+                  Výrobný súbor nevytvárame.
                 </p>
               )}
               {area && (
@@ -624,6 +676,7 @@ export function ShopCustomerPhotoProof({
                     {area.country
                       ? "Krajina spiatočnej adresy dodávateľa: " + area.country + ". "
                       : ""}
+                    {"supplier" in area && <span>Rozlíšenie dodávateľa: {area.dpi} DPI. </span>}
                     Miesto výroby a bezpečný okraj tlače zatiaľ nie sú potvrdené.
                   </small>
                   {layout ? (

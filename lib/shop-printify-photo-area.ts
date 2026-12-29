@@ -1,3 +1,4 @@
+import type { PrintfulPhotoArea } from "./shop-printful-photo-area.ts";
 import type { PrintifyBindings } from "./printify-catalog.ts";
 
 export type PrintifyPhotoArea = {
@@ -14,6 +15,7 @@ export type PrintifyPhotoArea = {
 };
 export type PhotoAreaResult =
   | PrintifyPhotoArea
+  | PrintfulPhotoArea
   | {
       status:
         | "unconfigured"
@@ -63,10 +65,14 @@ export async function readPrintifyPhotoArea(
     return (await response.json()) as unknown;
   }
   try {
-    let shopId = Number(bindings.PRINTIFY_SHOP_ID?.trim());
-    if (!bindings.PRINTIFY_SHOP_ID?.trim()) {
-      const shops = rows(await get("/shops.json"));
-      if (shops.length !== 1 || !positive(shops[0].id)) return { status: "unconfigured" };
+    const configured = bindings.PRINTIFY_SHOP_ID?.trim();
+    if (configured && !/^[1-9]\d*$/.test(configured)) return { status: "unconfigured" };
+    let shopId = Number(configured);
+    if (!configured) {
+      const data = await get("/shops.json");
+      const shops = rows(data);
+      if (!Array.isArray(data) || data.length !== 1 || shops.length !== 1 || !positive(shops[0].id))
+        return { status: "unconfigured" };
       shopId = shops[0].id;
     }
     if (!positive(shopId)) return { status: "unconfigured" };
@@ -93,9 +99,15 @@ export async function readPrintifyPhotoArea(
     const places = rows(areas[0].placeholders);
     // Do not guess which layer to replace on multi-position/multi-image products.
     if (
+      !Array.isArray(areas[0].placeholders) ||
+      areas[0].placeholders.length !== 1 ||
       places.length !== 1 ||
       !positionName(places[0].position) ||
-      rows(places[0].images).length !== 1
+      !Array.isArray(places[0].images) ||
+      places[0].images.length !== 1 ||
+      rows(places[0].images).length !== 1 ||
+      (typeof places[0].decoration_method === "string" &&
+        /embroidery/i.test(places[0].decoration_method))
     )
       return { status: "unverified" };
     const position = places[0].position;
@@ -106,6 +118,11 @@ export async function readPrintifyPhotoArea(
     const placeholders = rows(variants[0].placeholders).filter((p) => p.position === position);
     if (placeholders.length !== 1) return { status: "unverified" };
     const { width, height } = placeholders[0];
+    if (
+      typeof placeholders[0].decoration_method === "string" &&
+      /embroidery/i.test(placeholders[0].decoration_method)
+    )
+      return { status: "unverified" };
     if (!safeDimension(width) || !safeDimension(height) || width * height > 25_000_000)
       return { status: "unverified" };
     const provider = obj(await get(`/catalog/print_providers/${product.print_provider_id}.json`));

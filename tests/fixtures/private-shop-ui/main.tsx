@@ -309,6 +309,7 @@ createRoot(document.querySelector("#root")!).render(
                     },
                     {
                       ...mug,
+                      ...(new URLSearchParams(location.search).has("photo-printful") ? {id:"123",supplier:"Printful" as const,printfulTemplate:true as const} : {}),
                       photoPersonalization: new URLSearchParams(location.search).has("photo"),
                     },
                   ]

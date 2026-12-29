@@ -52,7 +52,11 @@ import {
   ShopPersonalizationProof,
   type ProofTemplates,
 } from "./admin-shop-personalization-proof";
-import { localPhotoDraftFits, type PreparePhotoDraft } from "@/lib/shop-private-photo";
+import {
+  localPhotoDraftFits,
+  photoDraftMatchesLine,
+  type PreparePhotoDraft,
+} from "@/lib/shop-private-photo";
 import { ShopCustomerPhotoProof } from "./admin-shop-customer-photo-proof";
 import { ORIGINAL_PROOF_PREVIEWS } from "@/lib/shop-private-proof-originals";
 import { ShopProductZoom } from "./shop-product-zoom";
@@ -666,7 +670,8 @@ export function AdminRealShopPreview({
       try {
         const draft = await prepare();
         if (preparePhoto.current !== prepare) return;
-        if (!localPhotoDraftFits(draft, cart)) throw Error("limit");
+        if (!localPhotoDraftFits(draft, cart) || !photoDraftMatchesLine(draft, line))
+          throw Error("limit");
         line.photoDraft = draft;
       } catch {
         setDraftError(
@@ -1342,11 +1347,15 @@ export function AdminRealShopPreview({
                           adminPreview={setProof}
                           prepareDraftRef={preparePhoto}
                           supplierTarget={
-                            selected.supplier === "Printify" && /^id:\d+$/.test(variant)
-                              ? { productId: selected.id, variantId: variant.slice(3) }
-                              : selected.supplier === "Printify" && /^\d+$/.test(variant)
-                                ? { productId: selected.id, variantId: variant }
-                                : undefined
+                            (selected.supplier === "Printify" ||
+                              selected.printfulTemplate === true) &&
+                            /^\d+$/.test(variant)
+                              ? {
+                                  supplier: selected.supplier,
+                                  productId: selected.id,
+                                  variantId: variant,
+                                }
+                              : undefined
                           }
                           productImage={activePhoto?.url}
                           key={proofKey(selected.supplier, selected.id)}

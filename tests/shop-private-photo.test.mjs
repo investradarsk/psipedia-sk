@@ -160,14 +160,214 @@ test("supplier draft uses exact printable rectangle without upscaling crop; refu
 
 import { localPhotoDraftFits, MAX_LOCAL_CART_ART_BYTES } from "../lib/shop-private-photo.ts";
 import { createDemoOrder } from "../lib/shop-private-orders.ts";
-test("working art memory is bounded and demo order serialization excludes the local PNG",()=>{
-  const artifact={blob:new Blob(["synthetic bytes"],{type:"image/png"}),width:990,height:1155,filename:"draft.png",kind:"working"};
-  assert.equal(localPhotoDraftFits(artifact,[]),true);
-  assert.equal(localPhotoDraftFits({...artifact,blob:new Blob(["x"],{type:"image/jpeg"})},[]),false);
-  assert.equal(localPhotoDraftFits(artifact,[{photoDraft:{...artifact,blob:{size:MAX_LOCAL_CART_ART_BYTES}}}]),false);
-  const line={id:"line",productId:"123",supplier:"Printify",title:"Test",variant:"M",variantKey:"id:5",owner:"",dog:"Neo",cents:1000,quantity:1,photo:"data:image/png;base64,private",photoDraft:artifact};
-  const order=createDemoOrder({id:"DEMO-1",createdAt:"2026-12-29T12:00:00Z",lines:[line],country:"SK",quote:null,shippingName:null});
+test("working art memory is bounded and demo order serialization excludes the local PNG", () => {
+  const artifact = {
+    blob: new Blob(["synthetic bytes"], { type: "image/png" }),
+    width: 990,
+    height: 1155,
+    filename: "draft.png",
+    kind: "working",
+  };
+  assert.equal(localPhotoDraftFits(artifact, []), true);
+  assert.equal(
+    localPhotoDraftFits({ ...artifact, blob: new Blob(["x"], { type: "image/jpeg" }) }, []),
+    false,
+  );
+  assert.equal(
+    localPhotoDraftFits(artifact, [
+      { photoDraft: { ...artifact, blob: { size: MAX_LOCAL_CART_ART_BYTES } } },
+    ]),
+    false,
+  );
+  const line = {
+    id: "line",
+    productId: "123",
+    supplier: "Printify",
+    title: "Test",
+    variant: "M",
+    variantKey: "id:5",
+    owner: "",
+    dog: "Neo",
+    cents: 1000,
+    quantity: 1,
+    photo: "data:image/png;base64,private",
+    photoDraft: artifact,
+  };
+  const order = createDemoOrder({
+    id: "DEMO-1",
+    createdAt: "2026-12-29T12:00:00Z",
+    lines: [line],
+    country: "SK",
+    quote: null,
+    shippingName: null,
+  });
   assert.ok(order);
-  assert.equal("photo" in order.lines[0],false);
-  assert.equal("photoDraft" in order.lines[0],false);
+  assert.equal("photo" in order.lines[0], false);
+  assert.equal("photoDraft" in order.lines[0], false);
+});
+
+import { readPrintfulTemplatePhotoArea } from "../lib/shop-printful-photo-area.ts";
+import {
+  localPhotoWorkingDimensions,
+  photoDraftMatchesLine,
+  localPrintManifest,
+} from "../lib/shop-private-photo.ts";
+test("48MP phone photo is downsampled locally; oversized or degenerate decode is refused", () => {
+  const r = localPhotoWorkingDimensions(8000, 6000);
+  assert.ok(r.resized);
+  assert.ok(r.width * r.height <= 25_000_000);
+  assert.ok(Math.abs(r.width / r.height - 4 / 3) < 0.001);
+  assert.deepEqual(localPhotoWorkingDimensions(3024, 4032), {
+    width: 3024,
+    height: 4032,
+    resized: false,
+  });
+  assert.equal(localPhotoWorkingDimensions(12000, 12000), null);
+  assert.equal(localPhotoWorkingDimensions(120, 500), null);
+});
+const pfTemplate = {
+  id: 123,
+  product_id: 162,
+  available_variant_ids: [6584],
+  placements: [{ placement: "front", technique_key: "DTG" }],
+};
+const pfFiles = {
+  product_id: 162,
+  variant_printfiles: [{ variant_id: 6584, placements: { front: 1, back: 2 } }],
+  printfiles: [
+    { printfile_id: 1, width: 1800, height: 2400, dpi: 150 },
+    { printfile_id: 2, width: 1800, height: 2400, dpi: 150 },
+  ],
+};
+test("Printful exact template namespace, variant, technique and printfile mapping", async () => {
+  const calls = [];
+  const bindings = { PRINTFUL_API_TOKEN: "fake-test-token", PRINTFUL_STORE_ID: "9" };
+  const fake = async (url, init) => {
+    assert.equal(new URL(url).origin, "https://api.printful.com");
+    assert.equal(init.method, "GET");
+    assert.equal(init.redirect, "manual");
+    calls.push(url);
+    if (url.endsWith("/product-templates/123"))
+      return Response.json({ code: 200, result: pfTemplate });
+    assert.equal(init.headers["X-PF-Store-Id"], "9");
+    assert.ok(url.endsWith("/mockup-generator/printfiles/162?technique=DTG"));
+    return Response.json({ code: 200, result: pfFiles });
+  };
+  const out = await readPrintfulTemplatePhotoArea(bindings, "123", 6584, fake);
+  assert.deepEqual(out, {
+    status: "connected",
+    supplier: "Printful",
+    productId: "123",
+    variantId: 6584,
+    catalogProductId: 162,
+    printfileId: 1,
+    technique: "DTG",
+    provider: "Printful",
+    country: null,
+    position: "front",
+    width: 1800,
+    height: 2400,
+    dpi: 150,
+  });
+  assert.equal(calls.length, 2);
+  assert.equal(
+    (await readPrintfulTemplatePhotoArea(bindings, "123", 999, fake)).status,
+    "unverified",
+  );
+  assert.equal(
+    (
+      await readPrintfulTemplatePhotoArea(bindings, "123", 6584, async () =>
+        Response.json({
+          code: 200,
+          result: {
+            ...pfTemplate,
+            placements: [...pfTemplate.placements, ...pfTemplate.placements],
+          },
+        }),
+      )
+    ).status,
+    "unverified",
+  );
+  assert.equal(
+    (
+      await readPrintfulTemplatePhotoArea(bindings, "123", 6584, async () =>
+        Response.json({
+          code: 200,
+          result: {
+            ...pfTemplate,
+            placements: [{ placement: "front", technique_key: "EMBROIDERY" }],
+          },
+        }),
+      )
+    ).status,
+    "unverified",
+  );
+  assert.equal(
+    (await readPrintfulTemplatePhotoArea({ PRINTFUL_API_TOKEN: "fake" }, "123", 6584, fake)).status,
+    "unconfigured",
+  );
+});
+test("local handoff rejects different product/variant or forged PNG and never permits production", async () => {
+  const area = {
+    status: "connected",
+    productId,
+    variantId: 33719,
+    blueprintId: 68,
+    providerId: 9,
+    provider: "Example",
+    country: "CZ",
+    position: "front",
+    width: 2400,
+    height: 1200,
+  };
+  const b = Buffer.alloc(24);
+  Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]).copy(b);
+  b.writeUInt32BE(13, 8);
+  b.writeUInt32BE(0x49484452, 12);
+  b.writeUInt32BE(2400, 16);
+  b.writeUInt32BE(1200, 20);
+  const draft = {
+    blob: new Blob([b], { type: "image/png" }),
+    area,
+    width: 2400,
+    height: 1200,
+    kind: "printify-area-draft",
+    filename: "draft.png",
+    variantId: "33719",
+  };
+  const line = { supplier: "Printify", productId, variantKey: "id:33719" };
+  assert.equal(photoDraftMatchesLine(draft, line), true);
+  assert.equal(photoDraftMatchesLine(draft, { ...line, variantKey: "id:9" }), false);
+  assert.equal(await localPrintManifest(draft, { ...line, productId: "other" }), null);
+  assert.equal(
+    await localPrintManifest({ ...draft, blob: new Blob(["bad"], { type: "image/png" }) }, line),
+    null,
+  );
+  const manifest = await localPrintManifest(draft, line);
+  assert.equal(manifest.productionAllowed, false);
+  assert.match(manifest.artwork.sha256, /^[a-f0-9]{64}$/);
+});
+test("Printify ambiguous shop configuration never probes or selects an account", async () => {
+  for (const id of ["1e2", "0", "-1", "1.5"]) {
+    assert.equal(
+      (
+        await readPrintifyPhotoArea(
+          { ...bindings, PRINTIFY_SHOP_ID: id },
+          productId,
+          33719,
+          async () => {
+            throw Error("must not fetch");
+          },
+        )
+      ).status,
+      "unconfigured",
+    );
+  }
+  const r = await readPrintifyPhotoArea(
+    { PRINTIFY_API_TOKEN: "fake" },
+    productId,
+    33719,
+    async () => Response.json([{ id: 5 }, null]),
+  );
+  assert.equal(r.status, "unconfigured");
 });

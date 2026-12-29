@@ -65,13 +65,11 @@ try {
         ctx.fillRect(0, 0, 1200, 1000);
         return c.toDataURL("image/png").split(",")[1];
       });
-      await editor
-        .getByLabel("Nahrať fotku psa")
-        .setInputFiles({
-          name: "neo.png",
-          mimeType: "image/png",
-          buffer: Buffer.from(png, "base64"),
-        });
+      await editor.getByLabel("Nahrať fotku psa").setInputFiles({
+        name: "neo.png",
+        mimeType: "image/png",
+        buffer: Buffer.from(png, "base64"),
+      });
       await editor.getByRole("img", { name: "Živý náhľad fotografie a mena" }).waitFor();
       await page.getByLabel("Meno psa", { exact: true }).fill("Neo");
       await editor.getByLabel("Vodorovný posun").fill("65");
@@ -1448,6 +1446,18 @@ try {
       const cartBytes = readFileSync(await cartDownload.path());
       assert.equal(cartBytes.readUInt32BE(16), 2400);
       assert.equal(cartBytes.readUInt32BE(20), 1200);
+      const manifestEvent = page.waitForEvent("download");
+      await page.getByRole("button", { name: "Stiahnuť údaje tlačového návrhu" }).click();
+      const manifest = JSON.parse(readFileSync(await (await manifestEvent).path(), "utf8"));
+      assert.equal(manifest.productionAllowed, false);
+      assert.equal(manifest.variantKey, "id:5");
+      assert.equal(manifest.printArea.width, 2400);
+      assert.equal(manifest.artwork.bytes, cartBytes.length);
+      const expectedHash = Buffer.from(await crypto.subtle.digest("SHA-256", cartBytes)).toString(
+        "hex",
+      );
+      assert.equal(manifest.artwork.sha256, expectedHash);
+
       assert.match(
         await page.getByRole("dialog").locator("img").first().getAttribute("src"),
         /^data:image/,
@@ -1458,8 +1468,89 @@ try {
       await page.reload();
       await section.waitFor();
       assert.equal(await canvas.count(), 0);
+      if (width === 390) {
+        const big = await page.evaluate(() => {
+          const c = document.createElement("canvas");
+          c.width = 8000;
+          c.height = 4000;
+          const ctx = c.getContext("2d");
+          ctx.fillStyle = "#a4bd9e";
+          ctx.fillRect(0, 0, 8000, 4000);
+          const data = c.toDataURL("image/png");
+          c.width = 0;
+          c.height = 0;
+          return data.split(",")[1];
+        });
+        await upload.setInputFiles({
+          name: "large-phone-image.png",
+          mimeType: "image/png",
+          buffer: Buffer.from(big, "base64"),
+        });
+        await section.getByText(/Veľká fotografia bola bezpečne zmenšená/).waitFor();
+        await section.getByRole("img", { name: "Živý náhľad fotografie a mena" }).waitFor();
+      }
       assert.equal(mutations.length, 0);
       console.log("PASS customer photo preview, crop, privacy and local photo cart", width);
+    } finally {
+      await page.close();
+    }
+  }
+  {
+    const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+    try {
+      await page.route("**/api/admin/eshop/printful-photo-area/123?variant=5", async (route) => {
+        assert.equal(route.request().method(), "GET");
+        return route.fulfill({
+          json: {
+            status: "connected",
+            supplier: "Printful",
+            productId: "123",
+            variantId: 5,
+            catalogProductId: 162,
+            printfileId: 1,
+            technique: "DTG",
+            provider: "Printful",
+            country: null,
+            position: "front",
+            width: 1800,
+            height: 2400,
+            dpi: 150,
+          },
+        });
+      });
+      await page.goto(
+        "http://127.0.0.1:5197/tests/fixtures/private-shop-ui/index.html?photo&photo-printful#produkt=Printful%3A123",
+      );
+      const section = page.getByRole("region", { name: "Personalizácia vlastnou fotografiou" });
+      await section.waitFor();
+      const png = await page.evaluate(() => {
+        const c = document.createElement("canvas");
+        c.width = 1000;
+        c.height = 1000;
+        const ctx = c.getContext("2d");
+        ctx.fillStyle = "#a4bd9e";
+        ctx.fillRect(0, 0, 1000, 1000);
+        return c.toDataURL("image/png").split(",")[1];
+      });
+      await page.getByLabel("Meno psa", { exact: true }).fill("Neo");
+      await section
+        .getByLabel("Nahrať fotku psa")
+        .setInputFiles({
+          name: "fixture.png",
+          mimeType: "image/png",
+          buffer: Buffer.from(png, "base64"),
+        });
+      await section.getByRole("button", { name: "Overiť tlačovú plochu" }).click();
+      await section.getByText("Printful · front · 1800 × 2400 px").waitFor();
+      await section.getByText(/150 DPI/).waitFor();
+      const download = page.waitForEvent("download");
+      await section.getByRole("button", { name: "Stiahnuť návrh pre vybraný variant" }).click();
+      const bytes = readFileSync(await (await download).path());
+      assert.equal(bytes.readUInt32BE(16), 1800);
+      assert.equal(bytes.readUInt32BE(20), 2400);
+      await page.getByRole("button", { name: "Do testovacieho košíka" }).click();
+      await page.getByRole("button", { name: "Stiahnuť pracovný PNG (1800 × 2400 px)" }).waitFor();
+      console.log("PASS Printful template-specific photo proof and cart");
     } finally {
       await page.close();
     }

@@ -13,6 +13,7 @@ export type ShopPreviewProduct = {
   motifSeries?: string;
   breedNames?: string[];
   blueprintId?: number;
+  printfulTemplate?: true;
   image: string | null;
   gallery?: ShopPreviewImage[];
   variants: {
@@ -215,6 +216,7 @@ export function buildSupplierShopPreview(
       products.push({
         id: p.id,
         supplier: "Printful",
+        printfulTemplate: true,
         title: p.title,
         category: conf?.category ?? "Ostatné",
         description: conf?.description ?? "",

@@ -23,7 +23,11 @@ import {
   type ShopCartDraft,
   type ShopCartLine,
 } from "@/lib/shop-private-cart";
-import { downloadLocalPhotoDraft } from "@/lib/shop-private-photo";
+import {
+  downloadLocalPhotoDraft,
+  downloadLocalManifest,
+  localPrintManifest,
+} from "@/lib/shop-private-photo";
 import { formatPreviewPrice } from "@/lib/shop-preview-catalog";
 import { createDemoOrder, type DemoOrder } from "@/lib/shop-private-orders";
 import { DEMO_COUPONS, evaluateDemoCoupon } from "@/lib/shop-private-coupons";
@@ -341,6 +345,27 @@ export function AdminShopCart({
                               Stiahnuť pracovný PNG ({line.photoDraft.width} ×{" "}
                               {line.photoDraft.height} px)
                             </button>
+                            {line.photoDraft.area && (
+                              <button
+                                type="button"
+                                onClick={async () => {
+                                  try {
+                                    const manifest = await localPrintManifest(
+                                      line.photoDraft!,
+                                      line,
+                                    );
+                                    if (!manifest) throw Error("manifest");
+                                    downloadLocalManifest(manifest);
+                                  } catch {
+                                    setError(
+                                      "Tlačový podklad sa nepodarilo overiť pre tento variant.",
+                                    );
+                                  }
+                                }}
+                              >
+                                Stiahnuť údaje tlačového návrhu
+                              </button>
+                            )}
                           </p>
                         )}
                         <p>
