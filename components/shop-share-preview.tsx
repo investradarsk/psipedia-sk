@@ -169,6 +169,7 @@ export function ShopSharePreview() {
 }
 function SharedStorefront({ products, complete, stale }: { products: SharedShopProduct[]; complete: boolean; stale: boolean }) {
   const [breed, setBreed] = useState("");
+  const [photoOnly, setPhotoOnly] = useState(false);
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState("");
   const [expanded, setExpanded] = useState(false);
@@ -265,6 +266,7 @@ function SharedStorefront({ products, complete, stale }: { products: SharedShopP
     (p) =>
       (screen !== "favorites" || favorites.includes(p.id)) &&
       (screen === "favorites" || !category || p.category === category) &&
+      (!photoOnly || p.photoPersonalization === true) &&
       matches(p),
   );
   const visible = screen === "favorites" ? filtered : seriesCards(filtered, series);
@@ -279,7 +281,7 @@ function SharedStorefront({ products, complete, stale }: { products: SharedShopP
           : (a.priceCents - b.priceCents) * (sort === "price-asc" ? 1 : -1),
     );
   if (sort === "name") visible.sort((a, b) => a.title.localeCompare(b.title, "sk"));
-  const page = useShopPreviewPagination(visible, JSON.stringify([category, breed, query, sort, screen === "favorites"]));
+  const page = useShopPreviewPagination(visible, JSON.stringify([category, breed, query, sort, screen === "favorites", photoOnly]));
   const selectedPhotoIndexes =
     selected?.variantImageIndexes?.[selected.variants.indexOf(variant)] ?? [];
   const selectedPhotoIsExact = selectedPhotoIndexes.includes(image);
@@ -301,6 +303,7 @@ function SharedStorefront({ products, complete, stale }: { products: SharedShopP
     setSelected(null);
     setQuery("");
     setBreed("");
+    setPhotoOnly(false);
     requestAnimationFrame(scroll);
   };
   const goHome = () => {
@@ -312,6 +315,7 @@ function SharedStorefront({ products, complete, stale }: { products: SharedShopP
     setCategory("");
     setQuery("");
     setBreed("");
+    setPhotoOnly(false);
     setMenuOpen(false);
     window.scrollTo({ top: 0 });
   };
@@ -768,9 +772,14 @@ function SharedStorefront({ products, complete, stale }: { products: SharedShopP
                   </select>
                 </label>
               </div>
+              <label className={real.photoFilter}>
+                <input type="checkbox" checked={photoOnly} onChange={(e) => setPhotoOnly(e.target.checked)} />
+                Len produkty s vlastnou fotkou psa
+              </label>
               <div className={real.resultBar}>
                 <span role="status">{page.remaining ? "Zobrazených " + page.shown + " z " : ""}{countLabel(visible.length)}</span>
                 {(breed ||
+                  photoOnly ||
                   query ||
                   (category && screen !== "favorites") ||
                   sort !== "recommended") && (
@@ -781,6 +790,7 @@ function SharedStorefront({ products, complete, stale }: { products: SharedShopP
                       setCategory("");
                       setQuery("");
                       setBreed("");
+                      setPhotoOnly(false);
                       setSort("recommended");
                     }}
                   >
@@ -790,8 +800,8 @@ function SharedStorefront({ products, complete, stale }: { products: SharedShopP
               </div>
               {visible.length === 0 && (
                 <p className={real.note}>
-                  {breed || query.trim()
-                    ? "Nenašli sme žiadny produkt. Skúste kratší názov alebo iné plemeno."
+                  {breed || query.trim() || photoOnly
+                    ? "Nenašli sme žiadny produkt. Skúste upraviť filtre."
                     : screen === "favorites"
                       ? "Ťuknutím na srdiečko pri produkte ho uložíte medzi obľúbené."
                       : "V tejto kolekcii zatiaľ nie sú dostupné produkty."}

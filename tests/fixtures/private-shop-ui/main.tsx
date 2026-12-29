@@ -224,6 +224,8 @@ const largeProducts = Array.from(
     ...base,
     id: (i + 1).toString(16).padStart(24, "0"),
     title: "Testovací veľký produkt " + (i + 1),
+    photoPersonalization: i >= 99,
+    breedNames: i === 100 ? ["Labradorský retriever"] : [],
     image: null,
     gallery: [],
   }),

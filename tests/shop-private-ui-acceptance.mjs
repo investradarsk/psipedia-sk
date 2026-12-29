@@ -1698,7 +1698,21 @@ try {
       await page.waitForFunction(() => window.scrollY > 1000);
       await page.getByRole("searchbox").fill("Testovací veľký produkt 101");
       assert.equal(await cards.count(), 1);
-      console.log("PASS private 101-product viewport lazy photos and progressive rendering", width, calls.size, peak);
+      await page.getByRole("searchbox").fill("");
+      const photoFilter = page.getByRole("checkbox", { name: "Len produkty s vlastnou fotkou psa" });
+      await photoFilter.check();
+      assert.equal(await cards.count(), 2);
+      await page.getByRole("combobox", { name: /Plemeno/i }).selectOption("Labradorský retriever");
+      assert.equal(await cards.count(), 1);
+      await cards.first().getByRole("link", { name: /Zobraziť produkt/ }).click();
+      await page.getByLabel("Nahrať fotku psa").waitFor();
+      await page.getByRole("button", { name: "Späť k produktom" }).click();
+      assert.equal(await photoFilter.isChecked(), true);
+      assert.equal(await cards.count(), 1);
+      await page.getByRole("button", { name: "Zrušiť filtre" }).click();
+      assert.equal(await photoFilter.isChecked(), false);
+      assert.ok(await cards.count() >= 48);
+      console.log("PASS private 101-product viewport lazy photos, progressive rendering and photo filter", width, calls.size, peak);
     } finally {
       await page.close();
     }
@@ -1714,7 +1728,7 @@ try {
             id: String(i + 1), title: "Testovací zdieľaný produkt " + (i + 1),
             description: "", category: "Tričká", priceCents: 2490,
             images: [], variants: ["M"], variantImageIndexes: [[]],
-            sizeGuide: "", photoPersonalization: false,
+            sizeGuide: "", photoPersonalization: i >= 99,
             breedNames: i === 100 ? ["Labradorský retriever"] : [],
           })),
         }}),
@@ -1735,6 +1749,20 @@ try {
       await page.getByRole("combobox", { name: /Plemeno/i }).selectOption("Labradorský retriever");
       assert.equal(await cards.count(), 1);
       assert.match(await cards.first().getAttribute("aria-label"), /101$/);
+      await page.getByRole("combobox", {name: /Plemeno/i}).selectOption("");
+      const photoFilter = page.getByRole("checkbox", { name: "Len produkty s vlastnou fotkou psa" });
+      await photoFilter.check();
+      assert.equal(await cards.count(), 2);
+      await page.getByRole("combobox", { name: /Plemeno/i }).selectOption("Labradorský retriever");
+      assert.equal(await cards.count(), 1);
+      await cards.first().click();
+      await page.getByLabel("Nahrať fotku psa").waitFor();
+      await page.getByRole("button", { name: /Späť na kolekciu/ }).click();
+      assert.equal(await photoFilter.isChecked(), true);
+      assert.equal(await cards.count(), 1);
+      await page.getByRole("button", { name: "Zrušiť filtre" }).click();
+      assert.equal(await photoFilter.isChecked(), false);
+      assert.ok(await cards.count() >= 48);
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
       console.log("PASS shared 101-product progressive rendering and full-catalog filter", width);
     } finally { await page.close(); }
