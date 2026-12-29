@@ -114,6 +114,26 @@ try {
       fullPage: true,
     });
   }
+  // Keep the original bark track bit-for-bit while replacing every pixel.
+  const dark = out + "/dark.webm";
+  const black = spawnSync("ffmpeg", [
+    "-y", "-v", "error", "-i", clip, "-vf", "scale=320:240,drawbox=color=black:t=fill",
+    "-c:v", "libvpx", "-deadline", "realtime", "-c:a", "copy", dark,
+  ], { encoding: "utf8" });
+  assert.equal(black.status, 0, black.stderr);
+  await input.setInputFiles(dark);
+  await page.getByRole("button", { name: "Len zvuk a titulky" }).click();
+  const srt = page.getByRole("button", { name: "Stiahnuť titulky SRT" });
+  const [downloaded] = await Promise.all([page.waitForEvent("download", {timeout: 180000}),
+    srt.click({timeout: 180000})]);
+  await downloaded.saveAs(out + "/dark.srt");
+  const caption = page.locator("[data-dog-caption]").first();
+  await caption.waitFor();
+  const line = (await caption.textContent()).trim();
+  assert.ok(line.length > 0);
+  assert.ok(readFileSync(out + "/dark.srt", "utf8").includes(line));
+  assert.ok((await page.getByLabel("Titulky psa").textContent()).includes(line));
+  await page.screenshot({path: out + "/dark-mobile.png", fullPage: true});
   assert.deepEqual(vision, []);
   assert.deepEqual(external, []);
   assert.deepEqual(failures, []);
