@@ -12,6 +12,7 @@ export function LiveVoice({disabled}:{disabled:boolean}){
   const [active,setActive]=useState(false);
   const [camera,setCamera]=useState(false);
   const [status,setStatus]=useState("");
+  const [history,setHistory]=useState<{at:number;line:string}[]>([]);
   const [image,setImage]=useState("");
   const video=useRef<HTMLVideoElement>(null);
   const stop=useRef<null|(()=>void)>(null);
@@ -41,7 +42,7 @@ export function LiveVoice({disabled}:{disabled:boolean}){
     stop.current=finish;
     document.addEventListener("visibilitychange",hidden);
     window.addEventListener("pagehide",finish);
-    setActive(true);setCamera(withVideo);setStatus("Čakám na povolenie zariadenia…");
+    setHistory([]);setActive(true);setCamera(withVideo);setStatus("Čakám na povolenie zariadenia…");
     try{
       context=new AudioContext();
       const ready=context.resume();
@@ -111,13 +112,20 @@ export function LiveVoice({disabled}:{disabled:boolean}){
           const event={...result,vocal:result.vocal,start:now-.49,end:now,energy,acoustic:acousticFeatures(clean)};
           if(now-last>3 || mix.length)recent.length=0;
           const previous=recent.at(-1);
-          if(previous?.vocal===event.vocal && now-last<.8){last=now;return}
+          if(previous?.vocal===event.vocal && now-last<.8){
+            previous.end=now;
+            previous.score=Math.max(previous.score,event.score);
+            last=now;
+            return;
+          }
           last=now;
           if(recent.length>=10)recent.shift();
           recent.push(event);
           const rawLine=automaticMoment(event,{events:recent,offset:0,frames:[],interference:mix});
           const line=speechMoment(event,rawLine,!!mix.length,{index:recent.length-1,previous});
-          setStatus(mix.length?"Zmiešaný zvuk · zdroj je neistý":vocalNames[event.vocal]+" · „"+line.caption+"“");
+          const text=mix.length?"Zmiešaný zvuk · zdroj je neistý":vocalNames[event.vocal]+" · „"+line.caption+"“";
+          setStatus(text);
+          setHistory(entries=>[...entries.slice(-5),{at:now,line:text}]);
           if(mix.length)recent.length=0;
         }catch{finish();setStatus("Spracovanie sa prerušilo. Skús analýzu zo súboru.")}
       };
@@ -137,5 +145,10 @@ export function LiveVoice({disabled}:{disabled:boolean}){
     {camera && <video ref={video} muted playsInline autoPlay style={{display:camera?"block":"none",width:"100%",maxHeight:320}}/>}
     <strong role="status">{status}</strong>
     {image && <p>{image}</p>}
+    {history.length>0 && <details className={styles.moment}>
+      <summary>Posledné živé titulky · {history.length}</summary>
+      {history.map(x=><p key={x.at}>{x.at.toFixed(1)} s · {x.line}</p>)}
+      <button type="button" className={styles.secondary} onClick={()=>setHistory([])}>Vymazať prepis</button>
+    </details>}
   </section>;
 }

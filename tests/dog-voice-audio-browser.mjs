@@ -165,9 +165,17 @@ try {
   for(const name of ["Zapnúť mikrofón","Zapnúť kameru a mikrofón"]){
     await page.getByRole("button",{name,exact:true}).click();
     const live=page.getByRole("region",{name:"Živý Psí hlas"});
-    await live.getByText(/Štekot · „/).waitFor({timeout:45000});
+    await live.getByRole("status").filter({hasText:/Štekot · „/}).waitFor({timeout:45000});
     if(name.includes("kameru"))await live.getByText(/Psov v zábere/).waitFor({timeout:45000});
-    await live.getByRole("button",{name:"Zastaviť živú analýzu"}).click();
+    if(name.includes("kameru")){
+      await page.evaluate(()=>window.dispatchEvent(new Event("pagehide")));
+      await live.getByText("Živá analýza je vypnutá.").waitFor();
+    }else{
+      await live.getByRole("button",{name:"Zastaviť živú analýzu"}).click();
+    }
+    await live.getByText(/Posledné živé titulky/).click();
+    await live.getByRole("button",{name:"Vymazať prepis"}).click();
+    assert.equal(await live.getByText(/Posledné živé titulky/).count(),0);
     assert.equal(await page.evaluate(async()=>{
       clearInterval(window.drawTimer);
       await window.fixtureContext.close();
