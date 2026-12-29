@@ -298,7 +298,7 @@ export function FeedbackPanel({
               />
               <span>
                 Dobrovoľne prispievam k zlepšovaniu Psipedie. Súhlasím s uložením vybraných
-                kategórií a nameraných výsledkov na odborné vyhodnotenie a budúci vývoj. Video,
+                kategórií, verzie analýzy a nameraných výsledkov na odborné vyhodnotenie a budúci vývoj. Video,
                 zvuk, meno súboru, plemeno napísané voľným textom a moje poznámky sa neodosielajú.
               </span>
             </label>

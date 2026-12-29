@@ -65,3 +65,18 @@ test("caption includes concurrent contour observation only with unambiguous supp
  assert.match(buildAutomaticSubtitleFile([e],[result],fs,0,2),/Zmena obrysu papule pri zvuku/);
  assert.doesNotMatch(automaticMoment(e,{events:[e],frames:fs,offset:0,interference:["ľudský hlas"]}).body,/Zmena obrysu papule pri zvuku/);
 });
+
+test("eye and ear changes use normalized references and require repeated views",()=>{
+  const frames=[0,.12,.24].map((at,i)=>{
+    const dog=make();
+    dog.face.warmPatch=true;
+    for(let id=0;id<14;id++)dog.face.points.push({id,x:.25+id*.03,y:.2+i*.01,agreement:.01});
+    return frame(at,dog);
+  });
+  const result=faceMotionAtSound(frames,.01,.23);
+  assert.equal(result.tracks[0].ears,5);
+  assert.equal(result.tracks[0].eyes,0);
+  assert.equal(result.tracks[0].warm,true);
+  frames[1].dogs[0].face.warmPatch=false;
+  assert.equal(faceMotionAtSound(frames,.01,.23).tracks[0].warm,false);
+});

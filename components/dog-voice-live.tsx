@@ -5,6 +5,8 @@ import {createCanineDetector} from "@/lib/dog-voice-detector-client";
 import {prepareDogAudioWindow, MIN_DOG_AUDIO_RMS, chooseDogAudioResult, acousticFeatures, vocalNames, type VocalEvent} from "@/lib/dog-voice-lab";
 import {competingSounds} from "@/lib/dog-communication-sound";
 import {automaticMoment,speechMoment} from "@/lib/dog-voice-automatic";
+import {liveContext} from "@/lib/dog-voice-live-context";
+import type {BodyFrame} from "@/lib/dog-voice-body-client";
 import {sceneNames} from "@/lib/dog-voice-body";
 import styles from "./admin-dog-voice-lab.module.css";
 
@@ -70,16 +72,28 @@ export function LiveVoice({disabled}:{disabled:boolean}){
       const ring=new Float32Array(Math.round(.975*rate));
       let filled=0, step=0, last=-5, nextFrame=0;
       const recent:VocalEvent[]=[];
-      const inspect=async()=>{
+      const views:BodyFrame[]=[];
+      const shot=document.createElement("canvas");
+      const inspect=async(at:number)=>{
         if(!video.current || !detector || busy || closed || video.current.readyState<2)return;
         busy=true;
         try{
-          const dogs=await detector.detect(video.current);
+          const el=video.current;
+          if(!el.videoWidth || !el.videoHeight)return;
+          shot.width=Math.min(640,el.videoWidth);
+          shot.height=Math.max(1,Math.round(el.videoHeight*shot.width/el.videoWidth));
+          const ctx=shot.getContext("2d");
+          if(!ctx)return;
+          ctx.drawImage(el,0,0,shot.width,shot.height);
+          const dogs=await detector.detect(shot);
           if(!closed){
-            const objects=[...new Set(detector.scene?.()?.map(o=>sceneNames[o.kind])??[])];
+            const scene=detector.scene?.();
+            views.push({at,dogs,scene});
+            if(views.length>2)views.shift();
+            const objects=[...new Set(scene?.map(o=>sceneNames[o.kind])??[])];
             setImage(["Psov v zábere: "+dogs.length,...objects].join(" · "));
           }
-        }catch{if(!closed)setImage("Obraz sa nepodarilo rozpoznať.")}
+        }catch{views.length=0;if(!closed)setImage("Obraz sa nepodarilo rozpoznať.")}
         finally{busy=false;if(closed)detector.close()}
       };
       setStatus("Počúvam…");
@@ -93,7 +107,7 @@ export function LiveVoice({disabled}:{disabled:boolean}){
           if(filled<ring.length || step<rate*.45)return;
           step=0;
           const now=filled/rate;
-          if(now>=nextFrame){nextFrame=now+1;void inspect()}
+          if(now>=nextFrame){nextFrame=now+.65;void inspect(now)}
           // Average each source interval into a 16 kHz sample.
           const pcm=new Float32Array(15600);
           for(let i=0;i<pcm.length;i++){
@@ -123,7 +137,8 @@ export function LiveVoice({disabled}:{disabled:boolean}){
           recent.push(event);
           const rawLine=automaticMoment(event,{events:recent,offset:0,frames:[],interference:mix});
           const line=speechMoment(event,rawLine,!!mix.length,{index:recent.length-1,previous});
-          const text=mix.length?"Zmiešaný zvuk · zdroj je neistý":vocalNames[event.vocal]+" · „"+line.caption+"“";
+          const visual=liveContext(views,event,!!mix.length);
+          const text=visual ? "Štekot · „"+visual.line+"“ · odhad podľa obrazu ("+visual.object+")" : mix.length?"Zmiešaný zvuk · zdroj je neistý":vocalNames[event.vocal]+" · „"+line.caption+"“";
           setStatus(text);
           setHistory(entries=>[...entries.slice(-5),{at:now,line:text}]);
           if(mix.length)recent.length=0;
@@ -135,7 +150,7 @@ export function LiveVoice({disabled}:{disabled:boolean}){
     }
   }
   return <section aria-label="Živý Psí hlas">
-    <p>Živé titulky · experiment. Zvuk sa spracuje v zariadení. Kamera pridá samostatný opis okolia. Pri skrytí stránky sa prenos zastaví.</p>
+    <p>Živé titulky · experiment. Zvuk sa spracuje v zariadení. Pri opakovanom zábere jedného psa môže titulok zohľadniť aj predmety v jeho blízkosti. Pri skrytí stránky sa prenos zastaví.</p>
     <div className={styles.actions}>
       {active ? <button type="button" onClick={()=>stop.current?.()}>Zastaviť živú analýzu</button> : <>
         <button type="button" className={styles.secondary} disabled={disabled} onClick={()=>void start(false)}>Zapnúť mikrofón</button>

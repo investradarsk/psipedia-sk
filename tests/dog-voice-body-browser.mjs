@@ -146,7 +146,7 @@ try {
   assert.equal(await page.locator("video").count(), 1, "one shared video for sound and pose");
   assert.equal(await page.locator("input[type=file]").count(), 1, "one upload for the clip");
   await page.getByText(/Čo sa pes môže snažiť komunikovať/).waitFor({ timeout: 180000 });
-  await page.getByText(/AV5 · rytmus/).waitFor();
+  await page.getByText(/AV6 · hlas a obraz/).waitFor();
   await page.getByRole("region", {name:"Živý Psí hlas"}).waitFor();
   const report = page.getByRole("region", {name:"Podrobný automatický rozbor"});
   await report.getByText(/Porovnané intervaly papule|V čase zvuku sa mení obrys|Chýbajú porovnateľné detailné snímky|Sledovanie psa nie je jednoznačné/).first().waitFor({timeout:180000});

@@ -11,7 +11,7 @@ import { DogMotionReport } from "./dog-voice-motion";
 import { AutomaticDogReport } from "./dog-voice-automatic-report";
 import { automaticMoment, initialVoiceEvent, automaticCues, speechMoment, buildAutomaticSubtitleFile } from "@/lib/dog-voice-automatic";
 import { acousticSummary } from "@/lib/dog-communication-sound";
-import { facialMuzzleRegion, faceMotionAtSound, faceMotionEvidence } from "@/lib/dog-voice-face-motion";
+import { contourEvidence, facialMuzzleRegion, faceMotionAtSound, faceMotionEvidence } from "@/lib/dog-voice-face-motion";
 import { eventContext, muzzleOverlap, visualTimeline } from "@/lib/dog-communication-motion";
 import { useMemo, useEffect, useRef, useState } from "react";
 import {
@@ -192,7 +192,7 @@ export function AdminDogVoiceLab({
       });
       return {...line,
         caption: !mixed && m.line && raw.phrase === "audio" ? m.line : line.caption,
-        evidence: [...line.evidence, ...m.evidence],
+        evidence: [...line.evidence, ...m.evidence, ...contourEvidence(measurements[i].facial)],
       };
     }),
     [events, offset, bodyFrames, measurements, motionReport, sounds, memory],
@@ -390,6 +390,7 @@ export function AdminDogVoiceLab({
             },
             offset,
             sourceDuration,
+            !publicBeta,
           );
           if (controller.signal.aborted) return;
           setSounds(audio);
@@ -587,7 +588,7 @@ export function AdminDogVoiceLab({
             Čo by asi povedal váš pes? Automaticky vyhodnotíme zvuky, anatómiu, okolie a priebeh. Po analýze uvidíte odhad a dôkazy. Nejde o doslovný preklad.
           </p>
         </div>
-        <span className={styles.badge}>{publicBeta ? "Beta verzia" : "Správa experimentu"} · AV5 · rytmus</span>
+        <span className={styles.badge}>{publicBeta ? "Beta verzia" : "Správa experimentu"} · AV6 · hlas a obraz</span>
       </div>
       <LiveVoice disabled={!!progress} />
       <div id="dog-clip-input" className={styles.controls}>
@@ -744,7 +745,7 @@ export function AdminDogVoiceLab({
                 <p>{featured.meaning}</p>
                 <small>Zvuk · {vocalNames[featuredEvent.vocal]} · skóre detektora {featuredEvent.score.toFixed(2)} z 1</small>
                 <p>Obraz · {memory[featuredIndex].scene.body} Istota významu · {featured.confidence}.</p>
-                {done && file && <PersonalVoice event={featuredEvent}
+                {done && file && <PersonalVoice event={featuredEvent} signature={sounds?.signatures?.[featuredIndex]}
                   pulses={sounds?.detail.details[featuredIndex]?.pulses.length ?? 0}
                   blocked={!!measurements[featuredIndex].mix.length || memory[featuredIndex].scene.ambiguous || Number(reportedCount)>1}
                   clip={file.size+"-"+file.lastModified}/>}
@@ -1342,6 +1343,8 @@ export function AdminDogVoiceLab({
                               </p>
                             )}
                             <p>{result.meaning}</p>
+                            {!publicBeta && sounds?.comparisons?.[i] && <p>Pomocný detektor · pôvodný {sounds.comparisons[i].original.toFixed(3)} · AV6 {sounds.comparisons[i].candidate.toFixed(3)} · prah 0,95. Iba porovnanie výrezu.</p>}
+                            {contourEvidence(measurements[i].facial).map(text=><p key={text}>{text}</p>)}
                             {memory[i].scene.visible.length>1 && measurements[i].facial?.tracks.map(t=>
                               <p key={t.id}>Stopa {t.id} · {t.observed?"zmena obrysu papule pri zvuku":"bez potvrdenej zmeny papule"}. Pôvodca zvuku zostáva neistý.</p>)}
                             {memory[i].evidence.slice(1).map(text=><p key={text}>{text}</p>)}
