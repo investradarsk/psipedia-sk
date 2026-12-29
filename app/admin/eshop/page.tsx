@@ -23,7 +23,7 @@ import styles from "./eshop-admin.module.css";
 export const dynamic = "force-dynamic";
 export default async function AdminShopPage() {
   await requireAdminPageUser("/admin/eshop");
-  const { products, catalogue, reference, printful } = await readPrivateSupplierProducts();
+  const { products, catalogue, reference, printful, staleSuppliers } = await readPrivateSupplierProducts();
   const shipping = await readShopShippingSettings().catch(() => initialShopShippingSettings());
   const templateStatus = printful.templates.status;
   const storeStatus = printful.store.status;
@@ -147,6 +147,7 @@ export default async function AdminShopPage() {
       products={products}
       supplierNavigation={supplierNavigation}
       supplierTools={supplierTools}
+      supplierWarning={staleSuppliers.length ? "Dodávateľ nie je momentálne dostupný. Náhľad zobrazuje posledný overený katalóg; predajné údaje a uloženie úprav sa overujú samostatne." : undefined}
     />
   );
 }

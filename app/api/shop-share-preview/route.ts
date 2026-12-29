@@ -24,13 +24,13 @@ export async function POST(request: Request) {
     if (!access) return invalid();
     if (body.action === "check") return reply(access);
     const settings = await readShopCatalogSettingsReadOnly(db);
-    const { products, complete, observedAt, source } = await readSharedSupplierShopCatalogue();
+    const { products, complete, observedAt, source, staleSuppliers } = await readSharedSupplierShopCatalogue();
     const atlas = await readCanonicalBreedOptions(db);
     // Revocation/expiry during the supplier call must also fail closed.
     if (!(await readShopPreviewAccess(db, body.token))) return invalid();
     return reply({
       ...access,
-      complete, observedAt, source,
+      complete, observedAt, source, staleSuppliers,
       products: sharedShopProducts(applyShopCatalog(settings, products, atlas?.options)),
     });
   } catch {

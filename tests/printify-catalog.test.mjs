@@ -572,3 +572,35 @@ test("reported catalogue pages are prefetched in bounded batches without changin
  assert.deepEqual(result.products.map(p=>p.id),rows.map(p=>p.id));
  assert.equal(peak,3);assert.equal(calls,10);
 });
+
+test("private catalogue supports more than 500 products without truncation",async()=>{
+ const rows=scalableRows(620);let reads=0;
+ const result=await readPrintifyCatalogue({PRINTIFY_API_TOKEN:"secret"},async url=>{
+  if(url.endsWith("/shops.json"))return json([shop]);
+  reads++;return json(fixedListResponse(rows,Number(new URL(url).searchParams.get("page"))));
+ },{enrichMockups:false});
+ assert.equal(result.status,"connected");assert.equal(result.products.length,620);assert.equal(reads,13);
+});
+
+test("bounded warm refresh rotates past unresolved or hidden draft products using only genuine mockups",async()=>{
+ const rows=scalableRows(31),stored={},seen=[];
+ const cache={get:async()=>null,set:async()=>{throw Error("unexpected per-product cache write")},getCatalogue:async()=>stored,setCatalogue:async(_shop,updates)=>Object.assign(stored,updates)};
+ const fetcher=async(url,init)=>{
+  assert.equal(init.method,"GET");
+  if(url.endsWith("/shops.json"))return json([shop]);
+  if(url.includes("products.json?"))return json(fixedListResponse(rows,Number(new URL(url).searchParams.get("page"))));
+  const id=url.match(/products\/([a-f0-9]{24})/)[1];seen.push(id);
+  assert.notEqual(id,rows[0].id);
+  return json([{src:"https://images.printify.com/mockup/"+id+"/12/123/front.jpg",variant_ids:[12],selected:true,type:"GENERATED"}]);
+ };
+ for(let slot=0;slot<5;slot++){
+  const first=seen.length;
+  const result=await readPrintifyCatalogue({PRINTIFY_API_TOKEN:"secret"},fetcher,{mockupCache:cache,refreshMissing:{slot,include:p=>p.id!==rows[0].id}});
+  assert.equal(result.status,"connected");assert.ok(seen.length-first<=12);
+ }
+ assert.equal(Object.keys(stored).length,30);
+ assert.equal(new Set(seen).size,30);
+ const count=seen.length;
+ await readPrintifyCatalogue({PRINTIFY_API_TOKEN:"secret"},fetcher,{mockupCache:cache,enrichMockups:false});
+ assert.equal(seen.length,count);
+});

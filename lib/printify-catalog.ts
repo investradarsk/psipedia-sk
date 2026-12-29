@@ -2,7 +2,7 @@
 const API = "https://api.printify.com/v1";
 const PAGE_LIMIT = 50;
 const LEGACY_PAGE_LIMIT = 25;
-const MAX_PAGES = 10;
+const MAX_PAGES = 20;
 const MAX_SHOPS = 10;
 // Bound optional reads, but never spend a second request on one product before
 // every coverless product has had its first chance.
@@ -51,6 +51,7 @@ export type PrintifyMockupCache = {
 };
 type CatalogueOptions = {
   mockupCache?: PrintifyMockupCache; enrichMockups?: boolean;
+  refreshMissing?: { slot: number; include: (product: PrintifyProduct) => boolean };
   refreshRange?: {
     offset: number; include: (product: PrintifyProduct) => boolean;
     needsMockups?: (product: PrintifyProduct) => boolean;
@@ -242,7 +243,8 @@ export async function readPrintifyCatalogue(bindings: PrintifyBindings, fetchImp
         return { status: "incomplete", diagnostic: "products: missing reported results" };
       for (const item of result.data) {
         const product = normalizePrintifyProduct(item, shop.id);
-        if (!product || products.has(product.id)) return { status: "incomplete", diagnostic: "products: invalid or duplicate product" };
+        if (!product) return { status: "incomplete", diagnostic: "products: invalid product row" };
+        if (products.has(product.id)) return { status: "incomplete", diagnostic: "products: duplicate product during pagination" };
         products.set(product.id, product);
       }
       const reportedMore = page < maxReportedLastPage || products.size < maxReportedTotal || nextPageHint(result.next_page_url,page+1);
@@ -289,7 +291,7 @@ export async function readPrintifyCatalogue(bindings: PrintifyBindings, fetchImp
           if (snapshot) for (const p of all) {
             merge(p, validCachedPrintifyMockups(snapshot[p.id], p.id));
           }
-        } catch { if(options.refreshRange)refreshError=true; }
+        } catch { if(options.refreshRange||options.refreshMissing)refreshError=true; }
         // Bearer preview merges already observed galleries; it may never trigger extra
         // mockup-selection/detail reads or write the durable snapshot.
         if (options.enrichMockups === false) return {status:"connected",shop,products:all,currency};
@@ -310,7 +312,7 @@ export async function readPrintifyCatalogue(bindings: PrintifyBindings, fetchImp
           try {
             merge(p, normalizeImages(await get(path,signal),ids,true));
             await saveObserved(p);
-          } catch(e) {if(options.refreshRange && !(e instanceof CatalogueError && e.diagnostic?.includes("HTTP 404")))refreshError=true;}
+          } catch(e) {if((options.refreshRange||options.refreshMissing) && !(e instanceof CatalogueError && e.diagnostic?.includes("HTTP 404")))refreshError=true;}
         }
         async function detail(p: PrintifyProduct) {
           const path = `/shops/${shop!.id}/products/${p.id}.json`;
@@ -324,7 +326,7 @@ export async function readPrintifyCatalogue(bindings: PrintifyBindings, fetchImp
             if(!p.printProviderId && info.printProviderId && (!p.blueprintId || p.blueprintId===info.blueprintId)) p.printProviderId=info.printProviderId;
             merge(p,info.images);
             await saveObserved(p);
-          } catch(e) {if(options.refreshRange && !(e instanceof CatalogueError && e.diagnostic?.includes("HTTP 404")))refreshError=true;}
+          } catch(e) {if((options.refreshRange||options.refreshMissing) && !(e instanceof CatalogueError && e.diagnostic?.includes("HTTP 404")))refreshError=true;}
         }
         async function run(rows: PrintifyProduct[], read: (p: PrintifyProduct) => Promise<void>) {
           for (let i=0;i<rows.length && budget>0 && !signal.aborted && !refreshError;i+=EXTRA_CONCURRENCY) {
@@ -333,11 +335,14 @@ export async function readPrintifyCatalogue(bindings: PrintifyBindings, fetchImp
             await Promise.all(batch.map(read));
           }
         }
+        const eligibleMissing = options.refreshMissing ? all.filter(p=>options.refreshMissing!.include(p)&&needsCover(p)).sort((a,b)=>a.id.localeCompare(b.id)) : [];
+        // Rotate bounded background batches; unresolved products must not block later ones.
+        const start = eligibleMissing.length ? (Math.floor(options.refreshMissing!.slot)*6)%eligibleMissing.length : 0;
         const target = options.refreshRange
           ? all.filter(options.refreshRange.include).sort((a,b)=>a.id.localeCompare(b.id)).slice(options.refreshRange.offset,options.refreshRange.offset+6)
-          : all;
+          : options.refreshMissing ? [...eligibleMissing.slice(start),...eligibleMissing.slice(0,start)].slice(0,6) : all;
         const coverless=target.filter(needsCover);
-        const sparse=options.refreshRange?[]:target.filter(p=>usable(p).length===1);
+        const sparse=(options.refreshRange||options.refreshMissing)?[]:target.filter(p=>usable(p).length===1);
         // Selection reads alone can exhaust the whole budget on a large
         // catalogue, leaving new drafts (whose mockups are often only in the
         // product detail) permanently photoless. Fall back per product,
@@ -356,8 +361,8 @@ export async function readPrintifyCatalogue(bindings: PrintifyBindings, fetchImp
         await run(sparse.filter(p=>usable(p).length<2),selection);
         try {
           if (Object.keys(catalogueUpdates).length) await options.mockupCache?.setCatalogue?.(shop.id,catalogueUpdates);
-        } catch { if(options.refreshRange)refreshError=true; }
-        return {status:"connected",shop,products:[...products.values()],currency,...(options.refreshRange&&refreshError?{refreshError:true}:{})};
+        } catch { if(options.refreshRange||options.refreshMissing)refreshError=true; }
+        return {status:"connected",shop,products:[...products.values()],currency,...((options.refreshRange||options.refreshMissing)&&refreshError?{refreshError:true}:{})};
   } catch (e) {
     // Don't return/log response bodies, raw URLs, headers, stack traces or the token.
     if (e instanceof CatalogueError) return { status: e.status, ...(e.diagnostic ? { diagnostic: e.diagnostic } : {}) };

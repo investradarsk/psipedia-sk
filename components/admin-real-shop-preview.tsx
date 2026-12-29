@@ -182,6 +182,7 @@ export function AdminRealShopPreview({
   shippingSettings,
   adminTools,
   adminNavigation,
+  supplierWarning,
   persistTestRecords = false,
   routeBase,
 }: {
@@ -191,6 +192,7 @@ export function AdminRealShopPreview({
   shippingSettings?: ShopShippingSettings;
   adminTools?: ReactNode;
   adminNavigation?: ReactNode;
+  supplierWarning?: string;
   persistTestRecords?: boolean;
 }) {
   const products = useMemo(() => sourceProducts.map(customerOffer), [sourceProducts]);
@@ -752,6 +754,7 @@ export function AdminRealShopPreview({
             Späť do Adminu →
           </Link>
         </div>
+        {supplierWarning && <p className={real.managementStatus} role="status">{supplierWarning}</p>}
         <section
           className={real.management}
           aria-label="Správa e-shopu"

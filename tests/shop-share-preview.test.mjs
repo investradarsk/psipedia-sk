@@ -167,7 +167,7 @@ test("routes keep authorization and sales gates independent", () => {
   const pub = read("app/api/shop-share-preview/route.ts");
   assert.ok(
     pub.indexOf("const access = await readShopPreviewAccess") <
-      pub.indexOf("const { products, complete, observedAt, source } = await readSharedSupplierShopCatalogue"),
+      pub.indexOf("const { products, complete, observedAt, source, staleSuppliers } = await readSharedSupplierShopCatalogue"),
   );
   assert.match(
     read("app/api/admin/eshop/share-preview/route.ts"),
@@ -573,4 +573,27 @@ test("cached preview still checks link and applies current settings; warmer is g
  const helper=readFileSync("lib/private-supplier-products.ts","utf8");
  assert.match(helper,/if \(!\(await activeShopPreview\(db\)\)\) return/);
  assert.match(readFileSync("worker/index.ts","utf8"),/warmSharedSupplierShopCatalogue\(env.DB\)/);
+});
+
+test("transient supplier failure keeps the last independently verified source only, without renewing its age",async()=>{
+ const {shopPreviewScope,readOrRefreshShopPreview,SHOP_PREVIEW_SOURCE_MAX_AGE_MS}=await import("../lib/shop-preview-catalog-snapshot.ts");
+ const scope=await shopPreviewScope(["test"]);let now=1_000_000,etag=0,body=null;
+ const bucket={async get(){return body?{etag:String(etag),size:body.length,text:async()=>body}:null},async put(_key,value,opts){if(opts.onlyIf.etagMatches&&opts.onlyIf.etagMatches!==String(etag))return null;body=value;etag++;return {etag:String(etag)}}};
+ const product=(id,supplier)=>({id,supplier,title:id,description:"",category:"Ostatné",priceCents:null,image:null,variants:[],live:false});
+ const rows=[...Array.from({length:479},(_,i)=>product(String(i),"Printify")),product("template","Printful")];
+ const options={clock:()=>now,maxAge:0};
+ const live=await readOrRefreshShopPreview(bucket,scope,async()=>({products:rows,complete:false,health:{Printify:"connected",Printful:"transient"}}),options);
+ assert.equal(live.products.length,480);
+ now+=5*60_000;
+ const failure=()=>Promise.resolve({products:[product("new-template","Printful")],complete:false,health:{Printify:"transient",Printful:"connected"}});
+ const retained=await readOrRefreshShopPreview(bucket,scope,failure,options);
+ assert.equal(retained.products.length,480);assert.deepEqual(retained.staleSuppliers,["Printify"]);assert.equal(retained.complete,false);
+ assert.ok(retained.products.some(p=>p.id==="new-template"));assert.ok(!retained.products.some(p=>p.id==="template"));
+ now+=SHOP_PREVIEW_SOURCE_MAX_AGE_MS;
+ const expired=await readOrRefreshShopPreview(bucket,scope,failure,options);assert.equal(expired.products.length,1);
+ now+=1000;
+ await readOrRefreshShopPreview(bucket,scope,async()=>({products:rows,complete:false,health:{Printify:"connected",Printful:"transient"}}),options);
+ now+=1000;
+ const denied=await readOrRefreshShopPreview(bucket,scope,async()=>({products:[],complete:false,health:{Printify:"excluded",Printful:"excluded"}}),options);
+ assert.equal(denied.products.length,0);assert.deepEqual(denied.staleSuppliers,[]);
 });
