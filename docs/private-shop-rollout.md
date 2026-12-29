@@ -212,3 +212,36 @@ Zostáva, v poradí:
 - E2E: `tests/e2e/shop-checkout.spec.ts` (gate 404, guest checkout/neplatný kupón/nedostupný variant na gated preview cez `E2E_SHOP_OPEN=1`, mobilný viewport 375×812, analytika až po cookie súhlase).
 
 Pri kontrole pokladne sa overia položky, kupón, krajina a doprava oproti serveru. Meno, adresa, kontakty, personalizácia a súhlasy zostávajú v prehliadači. Objednávka sa nevytvorí. Pred spustením treba doplniť a overiť právne texty a daňové nastavenia.
+
+### Photo supply handoff (private draft only)
+The private cart now holds two independent, memory-only artifacts: the small
+thumbnail and a high-resolution PNG rendered from the selected source crop at
+add-to-cart time. The PNG is downloadable from the test cart. A 48 MiB aggregate
+limit bounds the working files; neither image is written to the demo order, local
+storage, analytics or a supplier. Photo-personalized variants must be recreated
+if changed; an existing photo artifact must not silently be reused on another
+variant.
+
+In the authenticated Admin detail, **Overiť tlačovú plochu** reads Printify's
+merchant product, exact enabled/available variant, matching catalogue placeholder
+and provider. All calls are GET, fixed API host and server credential. The
+private link never receives supplier credentials or raw variant mapping.
+Only an unambiguous single printable position with a single artwork is eligible
+for the exact-dimension draft. The user can move the whole motif inside an
+illustrative inset on that rectangle; the export is a transparent PNG with
+the actual width and height, without enlarging the source photo. A provider's
+return-address country does not establish its production country; an arbitrary
+inset does not establish a safe area. The mockup overlay remains illustrative.
+Printful template and sync variant identifiers must be mapped independently
+before obtaining exact Printful dimensions; its generic working PNG is not a
+supplier-ready file.
+
+Remaining gates before automatic forwarding after verified payment: confirm
+per-variant safe/bleed area, placement/render equivalence in the vendor's
+Product Creator, manufacturing in the EU without non-EU routing, appropriate
+file/order permission, private durable upload with customer consent,
+server-side validated order/variant/artifact binding, idempotent post-payment
+job and reconciliation. Upload the immutable per-order artifact, not the
+thumbnail and never modify the shared catalogue product's artwork. The live
+sale gate remains closed; no supplier uploads, real orders, charges or
+production requests are sent by this change.

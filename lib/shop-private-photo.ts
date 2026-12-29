@@ -67,3 +67,35 @@ export function panCustomerPhoto(
         : crop.y,
   };
 }
+
+/** A local high-resolution draft, separate from the small cart thumbnail.
+ * Never serialized, uploaded or submitted by the private checkout. */
+export type LocalPhotoDraft = {
+  blob: Blob;
+  width: number;
+  height: number;
+  filename: string;
+  kind: "working" | "printify-area-draft";
+  variantId?: string;
+};
+export type PreparePhotoDraft = () => Promise<LocalPhotoDraft>;
+export const MAX_LOCAL_CART_ART_BYTES = 48 * 1024 * 1024;
+export function localPhotoDraftFits(
+  draft: LocalPhotoDraft,
+  existing: readonly { photoDraft?: LocalPhotoDraft }[],
+) {
+  return (
+    draft.blob.size > 0 &&
+    draft.blob.type === "image/png" &&
+    draft.blob.size + existing.reduce((sum, line) => sum + (line.photoDraft?.blob.size ?? 0), 0) <=
+      MAX_LOCAL_CART_ART_BYTES
+  );
+}
+export function downloadLocalPhotoDraft(draft: LocalPhotoDraft) {
+  const url = URL.createObjectURL(draft.blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = draft.filename;
+  a.click();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}

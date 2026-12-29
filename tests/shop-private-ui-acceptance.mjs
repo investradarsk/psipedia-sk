@@ -28,9 +28,15 @@ try {
     args: ["--no-sandbox"],
   });
   {
-    const page = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+    const page = await browser.newPage({
+      viewport: { width: 390, height: 844 },
+      isMobile: true,
+      hasTouch: true,
+    });
     let finishShipping;
-    const pending = new Promise((resolve) => { finishShipping = resolve; });
+    const pending = new Promise((resolve) => {
+      finishShipping = resolve;
+    });
     try {
       await page.route("**/api/admin/eshop/**", async (route) => {
         if (route.request().url().endsWith("/shipping-settings")) {
@@ -40,22 +46,38 @@ try {
         if (route.request().url().endsWith("/test-records"))
           return route.fulfill({ json: emptyShopTestRecords() });
         if (route.request().url().endsWith("/catalog"))
-          return route.fulfill({ json: { revision: 0, categories: [], edits: [], breedOptions: [] } });
+          return route.fulfill({
+            json: { revision: 0, categories: [], edits: [], breedOptions: [] },
+          });
         return route.abort();
       });
-      await page.goto("http://127.0.0.1:5197/admin/eshop/produkt/printify/test-mug?breed-editor&photo");
+      await page.goto(
+        "http://127.0.0.1:5197/admin/eshop/produkt/printify/test-mug?breed-editor&photo",
+      );
       const editor = page.getByRole("region", { name: "Personalizácia vlastnou fotografiou" });
       await editor.waitFor();
       const png = await page.evaluate(() => {
-        const c = document.createElement("canvas"); c.width = 1200; c.height = 1000;
-        const ctx = c.getContext("2d"); ctx.fillStyle = "green"; ctx.fillRect(0, 0, 1200, 1000);
+        const c = document.createElement("canvas");
+        c.width = 1200;
+        c.height = 1000;
+        const ctx = c.getContext("2d");
+        ctx.fillStyle = "green";
+        ctx.fillRect(0, 0, 1200, 1000);
         return c.toDataURL("image/png").split(",")[1];
       });
-      await editor.getByLabel("Nahrať fotku psa").setInputFiles({ name: "neo.png", mimeType: "image/png", buffer: Buffer.from(png, "base64") });
+      await editor
+        .getByLabel("Nahrať fotku psa")
+        .setInputFiles({
+          name: "neo.png",
+          mimeType: "image/png",
+          buffer: Buffer.from(png, "base64"),
+        });
       await editor.getByRole("img", { name: "Živý náhľad fotografie a mena" }).waitFor();
       await page.getByLabel("Meno psa", { exact: true }).fill("Neo");
       await editor.getByLabel("Vodorovný posun").fill("65");
-      const shippingResponse = page.waitForResponse((response) => response.url().endsWith("/shipping-settings"));
+      const shippingResponse = page.waitForResponse((response) =>
+        response.url().endsWith("/shipping-settings"),
+      );
       finishShipping();
       await shippingResponse;
       // Wait until the parent has rendered the newly-arrived shipping response.
@@ -64,7 +86,10 @@ try {
       assert.equal(await editor.getByLabel("Vodorovný posun").inputValue(), "65");
       assert.ok(await page.getByRole("button", { name: "Do testovacieho košíka" }).isEnabled());
       console.log("PASS actual Admin product route keeps photo and names across settings refresh");
-    } finally { finishShipping(); await page.close(); }
+    } finally {
+      finishShipping();
+      await page.close();
+    }
   }
   for (const width of [320, 390, 1440]) {
     const page = await browser.newPage({ viewport: { width, height: 900 } });
@@ -460,9 +485,10 @@ try {
         }),
         "base64",
       );
-      if (width === 390) await page.evaluate(() => {
-        window.createImageBitmap = undefined;
-      });
+      if (width === 390)
+        await page.evaluate(() => {
+          window.createImageBitmap = undefined;
+        });
       await page
         .getByLabel("Nahrať fotku psa")
         .setInputFiles({ name: "fixture.png", mimeType: "image/png", buffer: image });
@@ -474,6 +500,12 @@ try {
       });
       await page.getByRole("button", { name: "Pridať do skúšobného košíka" }).click();
       await page.getByRole("img", { name: "Pracovný fotomotív v košíku" }).waitFor();
+      const sharedPng = page.waitForEvent("download");
+      await page.getByRole("button", { name: /Stiahnuť pracovný PNG/ }).click();
+      const sharedBytes = readFileSync(await (await sharedPng).path());
+      assert.ok(sharedBytes.readUInt32BE(16) > 480);
+      assert.ok(sharedBytes.readUInt32BE(20) > 560);
+
       assert.equal(new URL(page.url()).hash, "#" + token);
       assert.equal(calls.length, 1);
       assert.equal(
@@ -1206,9 +1238,32 @@ try {
       page.on("request", (r) => {
         if (r.method() !== "GET") mutations.push(r.url());
       });
-      if (width === 390) await page.addInitScript(() => {
-        window.createImageBitmap = async () => { throw Error("Native bitmap decoder unavailable"); };
-      });
+      if (width === 390)
+        await page.addInitScript(() => {
+          window.createImageBitmap = async () => {
+            throw Error("Native bitmap decoder unavailable");
+          };
+        });
+      await page.route(
+        "**/api/admin/eshop/printify-photo-area/test-mug?variant=5",
+        async (route) => {
+          assert.equal(route.request().method(), "GET");
+          return route.fulfill({
+            json: {
+              status: "connected",
+              productId: "test-mug",
+              variantId: 5,
+              blueprintId: 68,
+              providerId: 9,
+              provider: "Test dodávateľ",
+              country: "CZ",
+              position: "front",
+              width: 2400,
+              height: 1200,
+            },
+          });
+        },
+      );
       await page.goto(
         "http://127.0.0.1:5197/tests/fixtures/private-shop-ui/index.html?photo#produkt=Printify%3Atest-mug",
       );
@@ -1246,7 +1301,12 @@ try {
       await overlay.waitFor();
       const initialOverlay = await overlay.getAttribute("src");
       await page.getByLabel("Meno psa", { exact: true }).fill("Neo");
-      await page.waitForFunction((initial) => document.querySelector('img[alt="Orientačný fotomotív"]')?.getAttribute("src") !== initial, initialOverlay);
+      await page.waitForFunction(
+        (initial) =>
+          document.querySelector('img[alt="Orientačný fotomotív"]')?.getAttribute("src") !==
+          initial,
+        initialOverlay,
+      );
       const before = await canvas.evaluate((c) => c.toDataURL());
       await section.getByLabel("Priblíženie").fill("2");
       await page.waitForFunction(
@@ -1267,11 +1327,17 @@ try {
       const xBefore = Number(await section.getByLabel("Vodorovný posun").inputValue());
       await canvas.scrollIntoViewIfNeeded();
       const visibleBounds = await canvas.boundingBox();
-      const start = { x: visibleBounds.x + visibleBounds.width / 2, y: visibleBounds.y + visibleBounds.height / 3 };
+      const start = {
+        x: visibleBounds.x + visibleBounds.width / 2,
+        y: visibleBounds.y + visibleBounds.height / 3,
+      };
       if (width === 390) {
         const cdp = await page.context().newCDPSession(page);
         await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [start] });
-        await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: start.x + 45, y: start.y }] });
+        await cdp.send("Input.dispatchTouchEvent", {
+          type: "touchMove",
+          touchPoints: [{ x: start.x + 45, y: start.y }],
+        });
         await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
         await cdp.detach();
       } else {
@@ -1281,19 +1347,32 @@ try {
         await page.mouse.up();
       }
       await page.waitForFunction((previous) => {
-        const slider = [...document.querySelectorAll("label")].find((label) => label.textContent.includes("Vodorovný posun"));
+        const slider = [...document.querySelectorAll("label")].find((label) =>
+          label.textContent.includes("Vodorovný posun"),
+        );
         return Number(slider?.querySelector("input")?.value) < previous;
       }, xBefore);
       if (width === 390) {
         const cdp = await page.context().newCDPSession(page);
         const zoomBefore = Number(await section.getByLabel("Priblíženie").inputValue());
-        const points = [{ x: start.x - 25, y: start.y, id: 1 }, { x: start.x + 25, y: start.y, id: 2 }];
+        const points = [
+          { x: start.x - 25, y: start.y, id: 1 },
+          { x: start.x + 25, y: start.y, id: 2 },
+        ];
         await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: points });
-        await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ ...points[0], x: points[0].x - 10 }, { ...points[1], x: points[1].x + 10 }] });
+        await cdp.send("Input.dispatchTouchEvent", {
+          type: "touchMove",
+          touchPoints: [
+            { ...points[0], x: points[0].x - 10 },
+            { ...points[1], x: points[1].x + 10 },
+          ],
+        });
         await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
         await cdp.detach();
         await page.waitForFunction((previous) => {
-          const label = [...document.querySelectorAll("label")].find((item) => item.textContent.includes("Priblíženie"));
+          const label = [...document.querySelectorAll("label")].find((item) =>
+            item.textContent.includes("Priblíženie"),
+          );
           return Number(label?.querySelector("input")?.value) > previous;
         }, zoomBefore);
       }
@@ -1328,6 +1407,25 @@ try {
         return [ctx.getImageData(0, 0, 1, 1).data[3], ctx.getImageData(200, 200, 1, 1).data[3]];
       }, bytes.toString("base64"));
       assert.deepEqual(alpha, [0, 255]);
+      await section.getByRole("button", { name: "Overiť tlačovú plochu" }).click();
+      await section.getByText("Test dodávateľ · front · 2400 × 1200 px").waitFor();
+      const areaPreview = section.getByLabel("Pracovný návrh tlačovej plochy");
+      await areaPreview.waitFor();
+      const areaBefore = await areaPreview.evaluate((c) => c.toDataURL());
+      await section.getByLabel("Umiestnenie motívu vodorovne").fill("100");
+      await page.waitForFunction(
+        (old) =>
+          document.querySelector('[aria-label="Pracovný návrh tlačovej plochy"]').toDataURL() !==
+          old,
+        areaBefore,
+      );
+      const areaDownloadEvent = page.waitForEvent("download");
+      await section.getByRole("button", { name: "Stiahnuť návrh pre vybraný variant" }).click();
+      const areaDownload = await areaDownloadEvent;
+      const areaBytes = readFileSync(await areaDownload.path());
+      assert.equal(areaBytes.readUInt32BE(16), 2400);
+      assert.equal(areaBytes.readUInt32BE(20), 1200);
+
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth <= 1));
       if (width !== 320)
         await page.screenshot({
@@ -1344,6 +1442,12 @@ try {
       await canvas.waitFor();
       await page.getByRole("button", { name: "Do testovacieho košíka" }).click();
       await page.getByRole("dialog", { name: "Testovací košík" }).waitFor();
+      const cartDownloadEvent = page.waitForEvent("download");
+      await page.getByRole("button", { name: "Stiahnuť pracovný PNG (2400 × 1200 px)" }).click();
+      const cartDownload = await cartDownloadEvent;
+      const cartBytes = readFileSync(await cartDownload.path());
+      assert.equal(cartBytes.readUInt32BE(16), 2400);
+      assert.equal(cartBytes.readUInt32BE(20), 1200);
       assert.match(
         await page.getByRole("dialog").locator("img").first().getAttribute("src"),
         /^data:image/,
@@ -1784,20 +1888,30 @@ try {
       await page.getByRole("searchbox").fill("Testovací veľký produkt 101");
       assert.equal(await cards.count(), 1);
       await page.getByRole("searchbox").fill("");
-      const photoFilter = page.getByRole("checkbox", { name: "Len produkty s vlastnou fotkou psa" });
+      const photoFilter = page.getByRole("checkbox", {
+        name: "Len produkty s vlastnou fotkou psa",
+      });
       await photoFilter.check();
       assert.equal(await cards.count(), 2);
       await page.getByRole("combobox", { name: /Plemeno/i }).selectOption("Labradorský retriever");
       assert.equal(await cards.count(), 1);
-      await cards.first().getByRole("link", { name: /Zobraziť produkt/ }).click();
+      await cards
+        .first()
+        .getByRole("link", { name: /Zobraziť produkt/ })
+        .click();
       await page.getByLabel("Nahrať fotku psa").waitFor();
       await page.getByRole("button", { name: "Späť k produktom" }).click();
       assert.equal(await photoFilter.isChecked(), true);
       assert.equal(await cards.count(), 1);
       await page.getByRole("button", { name: "Zrušiť filtre" }).click();
       assert.equal(await photoFilter.isChecked(), false);
-      assert.ok(await cards.count() >= 48);
-      console.log("PASS private 101-product viewport lazy photos, progressive rendering and photo filter", width, calls.size, peak);
+      assert.ok((await cards.count()) >= 48);
+      console.log(
+        "PASS private 101-product viewport lazy photos, progressive rendering and photo filter",
+        width,
+        calls.size,
+        peak,
+      );
     } finally {
       await page.close();
     }
@@ -1807,16 +1921,24 @@ try {
     const page = await browser.newPage({ viewport: { width, height: 900 } });
     try {
       await page.route("**/api/shop-share-preview", (route) =>
-        route.fulfill({ json: {
-          expiresAt: new Date(Date.now() + 3600000).toISOString(),
-          products: Array.from({ length: 101 }, (_, i) => ({
-            id: String(i + 1), title: "Testovací zdieľaný produkt " + (i + 1),
-            description: "", category: "Tričká", priceCents: 2490,
-            images: [], variants: ["M"], variantImageIndexes: [[]],
-            sizeGuide: "", photoPersonalization: i >= 99,
-            breedNames: i === 100 ? ["Labradorský retriever"] : [],
-          })),
-        }}),
+        route.fulfill({
+          json: {
+            expiresAt: new Date(Date.now() + 3600000).toISOString(),
+            products: Array.from({ length: 101 }, (_, i) => ({
+              id: String(i + 1),
+              title: "Testovací zdieľaný produkt " + (i + 1),
+              description: "",
+              category: "Tričká",
+              priceCents: 2490,
+              images: [],
+              variants: ["M"],
+              variantImageIndexes: [[]],
+              sizeGuide: "",
+              photoPersonalization: i >= 99,
+              breedNames: i === 100 ? ["Labradorský retriever"] : [],
+            })),
+          },
+        }),
       );
       await page.goto("http://127.0.0.1:5197/autorizacia/eshop#" + "x".repeat(43));
       const cards = page.getByRole("button", { name: /^Zobraziť Testovací zdieľaný produkt/ });
@@ -1834,8 +1956,10 @@ try {
       await page.getByRole("combobox", { name: /Plemeno/i }).selectOption("Labradorský retriever");
       assert.equal(await cards.count(), 1);
       assert.match(await cards.first().getAttribute("aria-label"), /101$/);
-      await page.getByRole("combobox", {name: /Plemeno/i}).selectOption("");
-      const photoFilter = page.getByRole("checkbox", { name: "Len produkty s vlastnou fotkou psa" });
+      await page.getByRole("combobox", { name: /Plemeno/i }).selectOption("");
+      const photoFilter = page.getByRole("checkbox", {
+        name: "Len produkty s vlastnou fotkou psa",
+      });
       await photoFilter.check();
       assert.equal(await cards.count(), 2);
       await page.getByRole("combobox", { name: /Plemeno/i }).selectOption("Labradorský retriever");
@@ -1847,10 +1971,12 @@ try {
       assert.equal(await cards.count(), 1);
       await page.getByRole("button", { name: "Zrušiť filtre" }).click();
       assert.equal(await photoFilter.isChecked(), false);
-      assert.ok(await cards.count() >= 48);
+      assert.ok((await cards.count()) >= 48);
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
       console.log("PASS shared 101-product progressive rendering and full-catalog filter", width);
-    } finally { await page.close(); }
+    } finally {
+      await page.close();
+    }
   }
   // Filter state must survive the round trip from a product detail.
   for (const width of [320, 390, 1440]) {

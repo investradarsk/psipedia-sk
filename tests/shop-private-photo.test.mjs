@@ -52,3 +52,122 @@ test("drag moves the crop in the direction of the displayed photograph and clamp
   });
   assert.equal(panCustomerPhoto(800, 800, crop, 10, 10, 0), crop);
 });
+
+import { readPrintifyPhotoArea, supplierDraftLayout } from "../lib/shop-printify-photo-area.ts";
+const productId = "6b2e309ddc731c0883031ffc";
+const merchant = {
+  id: productId,
+  shop_id: 5,
+  blueprint_id: 68,
+  print_provider_id: 9,
+  variants: [{ id: 33719, is_enabled: true, is_available: true }],
+  print_areas: [
+    { variant_ids: [33719], placeholders: [{ position: "front", images: [{ id: "sample" }] }] },
+  ],
+};
+const catalog = {
+  variants: [{ id: 33719, placeholders: [{ position: "front", width: 2400, height: 1200 }] }],
+};
+const provider = { id: 9, title: "Example supplier", location: { country: "CZ" } };
+const bindings = { PRINTIFY_API_TOKEN: "test-not-real", PRINTIFY_SHOP_ID: "5" };
+function fakeReader(overrides = {}) {
+  const calls = [];
+  const data = {
+    ["/v1/shops/5/products/" + productId + ".json"]: merchant,
+    "/v1/catalog/blueprints/68/print_providers/9/variants.json": catalog,
+    "/v1/catalog/print_providers/9.json": provider,
+    ...overrides,
+  };
+  return {
+    calls,
+    fetch: async (url, init) => {
+      assert.equal(init.method, "GET");
+      assert.equal(new URL(url).origin, "https://api.printify.com");
+      assert.equal(init.redirect, "manual");
+      const path = new URL(url).pathname;
+      calls.push(path);
+      if (!(path in data)) throw Error(path);
+      return Response.json(data[path]);
+    },
+  };
+}
+test("Printify print area reads exact merchant variant and actual provider dimensions, never writes", async () => {
+  const mock = fakeReader();
+  const result = await readPrintifyPhotoArea(bindings, productId, 33719, mock.fetch);
+  assert.deepEqual(result, {
+    status: "connected",
+    productId,
+    variantId: 33719,
+    blueprintId: 68,
+    providerId: 9,
+    provider: "Example supplier",
+    country: "CZ",
+    position: "front",
+    width: 2400,
+    height: 1200,
+  });
+  assert.equal(mock.calls.length, 3);
+  assert.equal(
+    (await readPrintifyPhotoArea(bindings, productId, 33720, mock.fetch)).status,
+    "unverified",
+  );
+});
+test("reject ambiguous areas, foreign shop, unavailable variant, provider geometry mismatch, unsafe dimensions", async () => {
+  const detail = "/v1/shops/5/products/" + productId + ".json";
+  for (const changed of [
+    { ...merchant, shop_id: 6 },
+    { ...merchant, variants: [{ id: 33719, is_enabled: true, is_available: false }] },
+    { ...merchant, print_areas: [...merchant.print_areas, ...merchant.print_areas] },
+    {
+      ...merchant,
+      print_areas: [
+        { variant_ids: [33719], placeholders: [{ position: "front", images: [{}, {}] }] },
+      ],
+    },
+  ]) {
+    const mock = fakeReader({ [detail]: changed });
+    assert.notEqual(
+      (await readPrintifyPhotoArea(bindings, productId, 33719, mock.fetch)).status,
+      "connected",
+    );
+    assert.equal(mock.calls.length, 1);
+  }
+  for (const placeholders of [
+    [{ position: "back", width: 2400, height: 1200 }],
+    [{ position: "front", width: 99999, height: 1200 }],
+  ]) {
+    const mock = fakeReader({
+      "/v1/catalog/blueprints/68/print_providers/9/variants.json": {
+        variants: [{ id: 33719, placeholders }],
+      },
+    });
+    assert.equal(
+      (await readPrintifyPhotoArea(bindings, productId, 33719, mock.fetch)).status,
+      "unverified",
+    );
+  }
+});
+test("supplier draft uses exact printable rectangle without upscaling crop; refuses too-small outputs", () => {
+  const layout = supplierDraftLayout(2400, 1200, 1520);
+  assert.ok(layout);
+  assert.ok(layout.photoPixels <= 1520);
+  assert.ok(layout.motifWidth <= 2400 * 0.8);
+  assert.ok(layout.motifHeight <= 1200 * 0.8 + 1);
+  assert.equal(supplierDraftLayout(400, 400, 1200), null);
+  assert.equal(supplierDraftLayout(2400, 1200, 599), null);
+  assert.equal(supplierDraftLayout(7000, 7000, 600), null);
+});
+
+import { localPhotoDraftFits, MAX_LOCAL_CART_ART_BYTES } from "../lib/shop-private-photo.ts";
+import { createDemoOrder } from "../lib/shop-private-orders.ts";
+test("working art memory is bounded and demo order serialization excludes the local PNG",()=>{
+  const artifact={blob:new Blob(["synthetic bytes"],{type:"image/png"}),width:990,height:1155,filename:"draft.png",kind:"working"};
+  assert.equal(localPhotoDraftFits(artifact,[]),true);
+  assert.equal(localPhotoDraftFits({...artifact,blob:new Blob(["x"],{type:"image/jpeg"})},[]),false);
+  assert.equal(localPhotoDraftFits(artifact,[{photoDraft:{...artifact,blob:{size:MAX_LOCAL_CART_ART_BYTES}}}]),false);
+  const line={id:"line",productId:"123",supplier:"Printify",title:"Test",variant:"M",variantKey:"id:5",owner:"",dog:"Neo",cents:1000,quantity:1,photo:"data:image/png;base64,private",photoDraft:artifact};
+  const order=createDemoOrder({id:"DEMO-1",createdAt:"2026-12-29T12:00:00Z",lines:[line],country:"SK",quote:null,shippingName:null});
+  assert.ok(order);
+  assert.equal("photo" in order.lines[0],false);
+  assert.equal("photoDraft" in order.lines[0],false);
+});

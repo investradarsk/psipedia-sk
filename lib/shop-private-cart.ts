@@ -1,4 +1,5 @@
 import { variantEuro } from "./shop-customer-offer.ts";
+import type { LocalPhotoDraft } from "./shop-private-photo.ts";
 import type { ShopPreviewProduct } from "./shop-supplier-preview";
 
 /** Private, client-side checkout sandbox. These lines are not supplier orders. */
@@ -8,6 +9,7 @@ export const SHOP_CART_MAX_NAME = 25;
 export type ShopCartVariant = { key: string; label: string };
 export type ShopCartLine = {
   photo?: string;
+  photoDraft?: LocalPhotoDraft;
   id: string;
   productId: string;
   supplier: ShopPreviewProduct["supplier"];

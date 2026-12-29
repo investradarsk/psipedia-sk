@@ -52,6 +52,7 @@ import {
   ShopPersonalizationProof,
   type ProofTemplates,
 } from "./admin-shop-personalization-proof";
+import { localPhotoDraftFits, type PreparePhotoDraft } from "@/lib/shop-private-photo";
 import { ShopCustomerPhotoProof } from "./admin-shop-customer-photo-proof";
 import { ORIGINAL_PROOF_PREVIEWS } from "@/lib/shop-private-proof-originals";
 import { ShopProductZoom } from "./shop-product-zoom";
@@ -259,6 +260,11 @@ export function AdminRealShopPreview({
   const matches = catalogMatcher(query, breed);
   const [owner, setOwner] = useState("");
   const [proof, setProof] = useState<string | null>(null);
+  const preparePhoto = useRef<PreparePhotoDraft | null>(null);
+  const addingPhoto = useRef(false);
+  const [addingDraft, setAddingDraft] = useState(false);
+  const [draftError, setDraftError] = useState("");
+
   const [dog, setDog] = useState("");
   const [cart, setCart] = useState<ShopCartLine[]>([]);
   const [cartOpen, setCartOpen] = useState(false);
@@ -318,7 +324,10 @@ export function AdminRealShopPreview({
     visible.sort((a, b) => (a.priceCents ?? Infinity) - (b.priceCents ?? Infinity));
   if (sort === "price-desc") visible.sort((a, b) => (b.priceCents ?? -1) - (a.priceCents ?? -1));
   if (sort === "title") visible.sort((a, b) => a.title.localeCompare(b.title, "sk"));
-  const page = useShopPreviewPagination(visible, JSON.stringify([activeCategory, breed, query, sort, favoritesOnly, photoOnly]));
+  const page = useShopPreviewPagination(
+    visible,
+    JSON.stringify([activeCategory, breed, query, sort, favoritesOnly, photoOnly]),
+  );
   const categoryDescription = categoryList.find((c) => c.name === activeCategory)?.description;
   const switching = useRef<ShopPreviewProduct | null>(null);
   const previousRouteProduct = useRef("");
@@ -581,8 +590,11 @@ export function AdminRealShopPreview({
       // Keep local personalization on the same product, not on a different one.
       if (routeProduct && (keepChoice || sameProduct)) {
         if (sameProduct) {
-          setVariant((old) => routeProduct.variants.some((v) => shopVariantKey(v) === old && v.available !== false)
-            ? old : initialShopVariant(routeProduct));
+          setVariant((old) =>
+            routeProduct.variants.some((v) => shopVariantKey(v) === old && v.available !== false)
+              ? old
+              : initialShopVariant(routeProduct),
+          );
           if (!routeProduct.photoPersonalization) setProof(null);
         }
         return;
@@ -635,8 +647,9 @@ export function AdminRealShopPreview({
     setVariant(value);
     setPhotoUrl(initialPhotoForVariant(selectedWithPhotos ?? selected, value));
   }
-  function add() {
-    if (!selected || !canAdd) return;
+  async function add() {
+    if (!selected || !canAdd || addingPhoto.current) return;
+
     const line = createCartLine(
       selected,
       { variant, owner, dog, quantity },
@@ -644,6 +657,27 @@ export function AdminRealShopPreview({
       selected.photoPersonalization ? (proof ?? undefined) : undefined,
     );
     if (!line) return;
+    if (selected.photoPersonalization) {
+      const prepare = preparePhoto.current;
+      if (!prepare) return;
+      addingPhoto.current = true;
+      setAddingDraft(true);
+      setDraftError("");
+      try {
+        const draft = await prepare();
+        if (preparePhoto.current !== prepare) return;
+        if (!localPhotoDraftFits(draft, cart)) throw Error("limit");
+        line.photoDraft = draft;
+      } catch {
+        setDraftError(
+          "Pracovný PNG sa nepodarilo pripraviť. Skúste menšiu fotografiu alebo odstráňte iný fotomotív z košíka.",
+        );
+        return;
+      } finally {
+        addingPhoto.current = false;
+        setAddingDraft(false);
+      }
+    }
     setProof(null);
     setCart((old) => [...old, { ...line, title: motifTitle(selected) }]);
     if (routeBase) navigate({ kind: "cart" });
@@ -776,7 +810,11 @@ export function AdminRealShopPreview({
             Späť do Adminu →
           </Link>
         </div>
-        {supplierWarning && <p className={real.managementStatus} role="status">{supplierWarning}</p>}
+        {supplierWarning && (
+          <p className={real.managementStatus} role="status">
+            {supplierWarning}
+          </p>
+        )}
         <section
           className={real.management}
           aria-label="Správa e-shopu"
@@ -1302,6 +1340,14 @@ export function AdminRealShopPreview({
                       {selected.photoPersonalization ? (
                         <ShopCustomerPhotoProof
                           adminPreview={setProof}
+                          prepareDraftRef={preparePhoto}
+                          supplierTarget={
+                            selected.supplier === "Printify" && /^id:\d+$/.test(variant)
+                              ? { productId: selected.id, variantId: variant.slice(3) }
+                              : selected.supplier === "Printify" && /^\d+$/.test(variant)
+                                ? { productId: selected.id, variantId: variant }
+                                : undefined
+                          }
                           productImage={activePhoto?.url}
                           key={proofKey(selected.supplier, selected.id)}
                           dog={dog}
@@ -1344,16 +1390,23 @@ export function AdminRealShopPreview({
                         ešte nepridáte.
                       </p>
                     )}
+                    {draftError && <p role="alert">{draftError}</p>}
                     <div className={styles.priceLine + " " + real.detailPriceLine}>
                       <strong>
                         {selectedPrice && quantity >= 1 && quantity <= SHOP_CART_MAX_QUANTITY
                           ? formatPreviewPrice(selectedPrice * quantity, selected.priceCurrency)
                           : "Cenu pripravujeme"}
                       </strong>
-                      <button type="submit" className={styles.primary} disabled={!canAdd}>
-                        {selected.photoPersonalization && !proof
-                          ? "Vyberte kvalitnú fotografiu"
-                          : "Do testovacieho košíka"}
+                      <button
+                        type="submit"
+                        className={styles.primary}
+                        disabled={!canAdd || addingDraft}
+                      >
+                        {addingDraft
+                          ? "Pripravujem fotomotív…"
+                          : selected.photoPersonalization && !proof
+                            ? "Vyberte kvalitnú fotografiu"
+                            : "Do testovacieho košíka"}
                       </button>
                     </div>
                   </form>
@@ -1515,7 +1568,11 @@ export function AdminRealShopPreview({
                       </label>
                     </div>
                     <label className={real.photoFilter}>
-                      <input type="checkbox" checked={photoOnly} onChange={(e) => setPhotoOnly(e.target.checked)} />
+                      <input
+                        type="checkbox"
+                        checked={photoOnly}
+                        onChange={(e) => setPhotoOnly(e.target.checked)}
+                      />
                       Len produkty s vlastnou fotkou psa
                     </label>
                     {categoryDescription && <p className={real.note}>{categoryDescription}</p>}
@@ -1622,7 +1679,9 @@ export function AdminRealShopPreview({
                                 ].join(" · ")}
                               </small>
                               <h3>{p.title}</h3>
-                              {p.photoPersonalization && <small>Personalizácia vlastnou fotkou psa</small>}
+                              {p.photoPersonalization && (
+                                <small>Personalizácia vlastnou fotkou psa</small>
+                              )}
                               <div className={styles.cardBottom}>
                                 {p.priceCents ? (
                                   <strong>
