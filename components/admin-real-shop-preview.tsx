@@ -209,6 +209,7 @@ export function AdminRealShopPreview({
   const [photoUrl, setPhotoUrl] = useState("");
   const [quantity, setQuantity] = useState(1);
   const [breed, setBreed] = useState("");
+  const [photoOnly, setPhotoOnly] = useState(false);
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState("recommended");
   const [favorites, setFavorites] = useState<string[]>([]);
@@ -309,6 +310,7 @@ export function AdminRealShopPreview({
     (p) =>
       (activeCategory === "Všetky" || p.category === activeCategory) &&
       (!favoritesOnly || favorites.includes(proofKey(p.supplier, p.id))) &&
+      (!photoOnly || p.photoPersonalization === true) &&
       matches(p),
   );
   const visible = favoritesOnly ? filtered : seriesCards(filtered, series);
@@ -316,7 +318,7 @@ export function AdminRealShopPreview({
     visible.sort((a, b) => (a.priceCents ?? Infinity) - (b.priceCents ?? Infinity));
   if (sort === "price-desc") visible.sort((a, b) => (b.priceCents ?? -1) - (a.priceCents ?? -1));
   if (sort === "title") visible.sort((a, b) => a.title.localeCompare(b.title, "sk"));
-  const page = useShopPreviewPagination(visible, JSON.stringify([activeCategory, breed, query, sort, favoritesOnly]));
+  const page = useShopPreviewPagination(visible, JSON.stringify([activeCategory, breed, query, sort, favoritesOnly, photoOnly]));
   const categoryDescription = categoryList.find((c) => c.name === activeCategory)?.description;
   const switching = useRef<ShopPreviewProduct | null>(null);
   const selectedVariant = selected ? getShopVariant(selected, variant) : undefined;
@@ -642,6 +644,7 @@ export function AdminRealShopPreview({
   }
   function resetFilters() {
     changeBreed("");
+    setPhotoOnly(false);
     setCategory("Všetky");
     setQuery("");
     setSort("recommended");
@@ -650,6 +653,7 @@ export function AdminRealShopPreview({
   const filtersActive =
     activeCategory !== "Všetky" ||
     !!breed ||
+    photoOnly ||
     !!query.trim() ||
     sort !== "recommended" ||
     favoritesOnly;
@@ -1495,6 +1499,10 @@ export function AdminRealShopPreview({
                         </select>
                       </label>
                     </div>
+                    <label className={real.photoFilter}>
+                      <input type="checkbox" checked={photoOnly} onChange={(e) => setPhotoOnly(e.target.checked)} />
+                      Len produkty s vlastnou fotkou psa
+                    </label>
                     {categoryDescription && <p className={real.note}>{categoryDescription}</p>}
                     <div className={real.resultBar}>
                       <span role="status">
@@ -1540,7 +1548,7 @@ export function AdminRealShopPreview({
                       <p className={real.note}>
                         {favoritesOnly && !favoriteCount
                           ? "Zatiaľ nemáte uložené žiadne obľúbené produkty. Vyberte si darček a ťuknite na srdiečko."
-                          : breed || query.trim()
+                          : breed || query.trim() || photoOnly
                             ? "Nenašli sme zodpovedajúce produkty."
                             : activeCategory === "Všetky"
                               ? "Produkty pripravujeme. Skúste sa zastaviť neskôr."
@@ -1599,6 +1607,7 @@ export function AdminRealShopPreview({
                                 ].join(" · ")}
                               </small>
                               <h3>{p.title}</h3>
+                              {p.photoPersonalization && <small>Personalizácia vlastnou fotkou psa</small>}
                               <div className={styles.cardBottom}>
                                 {p.priceCents ? (
                                   <strong>
