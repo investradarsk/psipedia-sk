@@ -38,7 +38,6 @@ import {
   alignMuzzle,
   closestBodyFrame,
   describeMoment,
-  silentInvitation,
 } from "@/lib/dog-voice-timeline";
 import { bodySignals } from "@/lib/dog-voice-body";
 import { DogSkeleton, DogVoiceBody } from "./dog-voice-body";
@@ -173,7 +172,6 @@ export function AdminDogVoiceLab({
     (e, i) => e.start <= time && time < captionEnd(events, i, duration),
   );
   const active = events[activeIndex];
-  const silent = done && !events.length ? silentInvitation(bodyFrames) : undefined;
   const moments = useMemo(
     () => events.map((event, i) => speechMoment(event, automaticMoment(event, {
       events, offset, frames: bodyFrames, interference: measurements[i].mix, windows: motionReport?.windows,
@@ -182,11 +180,12 @@ export function AdminDogVoiceLab({
   );
   const activeResult = moments[activeIndex];
   const subtitle = activeResult;
-  const cues = useMemo(() => automaticCues(events,moments,bodyFrames,offset,duration),
-    [events,moments,bodyFrames,offset,duration]);
+  const cues = useMemo(() => automaticCues(events,moments,bodyFrames,offset,duration,motionReport?.windows),
+    [events,moments,bodyFrames,offset,duration,motionReport]);
   const currentCue = cues.find(c => c.start <= time && time < c.end);
+  const silent = done && !events.length ? currentCue ?? cues[0] : undefined;
   const visualCaption = done && currentCue?.visual ? currentCue.caption : null;
-  const automaticSrt = useMemo(() => buildAutomaticSubtitleFile(events,moments,bodyFrames,offset,duration),[events,moments,bodyFrames,offset,duration]);
+  const automaticSrt = useMemo(() => buildAutomaticSubtitleFile(events,moments,bodyFrames,offset,duration,motionReport?.windows),[events,moments,bodyFrames,offset,duration,motionReport]);
   const preferred = moments.findIndex((m) => m.specific);
   const clearMoment = moments.findIndex(
     (_, i) => !measurements[i].mix.length && events[i].vocal !== "dog",
@@ -409,17 +408,19 @@ export function AdminDogVoiceLab({
           );
           if (controller.signal.aborted) return;
           setBodyFrames(samples);
-          if (!visualOnly && !hasSound) {
-            const first = automaticCues([],[],samples,offset,duration)[0];
-            if (first) firstSoundAt = Math.min(first.start+.02,(first.start+first.end)/2);
-          }
+          let motion: MotionReport | undefined;
           if (url) {
             setProgress("Vyhodnocujem aktivitu psa…");
             const report = await analyzeMotion(samples, offset, url, controller.signal, () => {
               if (!controller.signal.aborted) setProgress("Porovnávam pohyb psa a zápästia…");
             }).catch(() => ({ windows: [], failed: true }));
             if (controller.signal.aborted) return;
+            motion = report;
             setMotionReport(report);
+          }
+          if (!visualOnly && !hasSound) {
+            const first = automaticCues([],[],samples,offset,duration,motion?.windows)[0];
+            if (first) firstSoundAt = Math.min(first.start+.02,(first.start+first.end)/2);
           }
           if (!correctedSeed && samples.length) {
             // Body inference already contains the full-frame detections used for the overlay.
@@ -528,6 +529,7 @@ export function AdminDogVoiceLab({
         moments,
         bodyFrames,
         showPose,
+        cues,
       );
       if (controller.signal.aborted) return;
       const link = URL.createObjectURL(result.blob);
@@ -693,12 +695,12 @@ export function AdminDogVoiceLab({
           {creative && silent && (
             <section className={styles.voice} aria-label="Odhad z reči tela">
               <div>
-                <span>ODHAD Z REČI TELA · BEZ POTVRDENÉHO ZVUKU</span>
+                <span>{silent.label.toUpperCase()} · BEZ POTVRDENÉHO ZVUKU</span>
                 <h3>„{silent.caption}“</h3>
-                <p>{silent.meaning}</p>
+                <p>{silent.body}</p>
               </div>
-              <button type="button" onClick={() => seekMoment(silent.at - offset)}>
-                Prejsť na pohyb · {timeLabel(silent.at - offset)}
+              <button type="button" onClick={() => seekMoment(silent.start)}>
+                Prejsť na pohyb · {timeLabel(silent.start)}
               </button>
             </section>
           )}
@@ -844,7 +846,7 @@ export function AdminDogVoiceLab({
                       )}
                       {visualCaption && creative && (
                         <div className={styles.subtitle}>
-                          <small>POZOROVANIE REČI TELA</small>
+                          <small>{currentCue?.label.toUpperCase()}</small>
                           <strong data-dog-caption="">{visualCaption}</strong>
                         </div>
                       )}

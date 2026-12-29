@@ -272,9 +272,32 @@ function visualSpeech(cue: string) {
   return "Hlavu mám otočenú nabok.";
 }
 
+const activityLines: Record<string,string> = {
+  sitting:"Tu si posedím.", standing:"Tu stojím.", lying_sleeping:"Tu si poležím.",
+  walking_run:"Už idem!", playing_alone:"Hrám sa!", eating_drinking:"Dávam si niečo pod zub alebo na pitie.",
+};
+
+function bodyLine(frames: readonly BodyFrame[], at: number, windows: readonly MotionWindow[]) {
+  const local = frames.filter(f=>Math.abs(f.at-at)<=.51);
+  const observed = visualCaptionAt(frames,at);
+  const invitation = silentInvitation(local);
+  const track = local[0]?.dogs[0]?.trackId;
+  const stable = track !== undefined && local.length>=2 && local.every((f,i)=>
+    f.dogs.length===1 && f.dogs[0].trackId===track && f.dogs[0].score>=.55 &&
+    (!i || (!f.cut && f.at>local[i-1].at && f.at-local[i-1].at<=.55)));
+  const activity = stable && windows.find(w=>w.start<=at && at<w.end && w.track===track)?.activity;
+  if (invitation && stable) return {caption:invitation.caption,body:invitation.meaning,label:"Odhad z reči tela"};
+  if (activity && activityLines[activity] && !observed?.startsWith("Pes ") &&
+      !/Sed|Stoj|Ľah/.test(observed ?? "")) {
+    return {caption:activityLines[activity],body:motionNames[activity],label:"Odhad pohybu"};
+  }
+  if (observed) return {caption:visualSpeech(observed),body:observed,label:"Pozorovanie reči tela"};
+  if (stable) return {caption:"Tu som!",body:"V obraze vidno psa. Jeho zámer sa nedá určiť.",label:"Hravý titulok z obrazu"};
+}
+
 export function automaticCues(
   events: VocalEvent[], moments: readonly (VocalInterpretation & {body:string; playful?:boolean})[],
-  frames: readonly BodyFrame[], offset: number, duration: number,
+  frames: readonly BodyFrame[], offset: number, duration: number, windows: readonly MotionWindow[] = [],
 ) {
   const cues = events.map((e,i) => ({
     start:e.start, end:captionEnd(events,i,duration), caption:moments[i].caption,
@@ -286,13 +309,12 @@ export function automaticCues(
     const end=Math.min(start+.5,duration);
     if (soundCues.some((cue) => cue.start < end && cue.end > start)) continue;
     const at = offset+(start+end)/2;
-    const body = visualCaptionAt(frames,at);
-    if (!body) continue;
-    const invitation = silentInvitation(frames.filter(f=>Math.abs(f.at-at)<=.51));
-    const caption = invitation?.caption ?? visualSpeech(body);
+    const line = bodyLine(frames,at,windows);
+    if (!line) continue;
+    const {body,caption,label} = line;
     const previous=cues.at(-1);
     if (previous?.visual && previous.body===body && previous.caption===caption && previous.end===start) previous.end=end;
-    else cues.push({start,end,caption,label:"Pozorovanie reči tela",body,visual:true});
+    else cues.push({start,end,caption,label,body,visual:true});
   }
   return cues.sort((a,b)=>a.start-b.start);
 }

@@ -154,6 +154,17 @@ try {
   await page.getByRole("region",{name:"Pohyb a kontakt s človekom"}).waitFor();
   assert.equal(await page.getByRole("button",{name:"Vyskúšať modely pohybu"}).count(),0);
   await page.screenshot({ path: out + "/combined.png", fullPage: true });
+  const quiet = out + "/quiet.webm";
+  const muted = spawnSync("ffmpeg", ["-y","-v","error","-i",clip,"-f","lavfi","-i",
+    "anullsrc=r=48000:cl=mono","-map","0:v","-map","1:a","-c:v","copy","-c:a","libopus","-shortest",quiet]);
+  assert.equal(muted.status,0,String(muted.stderr));
+  await page.locator("input[type=file]").first().setInputFiles(quiet);
+  await page.getByRole("button",{name:"Spustiť analýzu",exact:true}).click();
+  const silent = page.getByRole("region",{name:"Odhad z reči tela"});
+  await silent.waitFor({timeout:180000});
+  const sentence = await page.locator("[data-dog-caption]").innerText();
+  assert.ok(sentence.length>3 && (await silent.innerText()).includes(sentence));
+  assert.ok((await page.getByRole("region",{name:"Titulky psa"}).innerText()).includes(sentence));
   assert.deepEqual(failures, []);
   assert.deepEqual(external, []);
   console.log(
