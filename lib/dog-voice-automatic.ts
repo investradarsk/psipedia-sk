@@ -1,3 +1,5 @@
+import { motionNames, type MotionWindow } from "./dog-voice-motion.ts";
+import { classifyBarkSequence } from "./dog-voice-evidence.ts";
 import { movementCaption } from "./dog-voice-transition.ts";
 import { faceMotionAtSound, faceMotionEvidence } from "./dog-voice-face-motion.ts";
 import { summarizeFaces } from "./dog-voice-face-client.ts";
@@ -29,10 +31,46 @@ export function initialVoiceEvent(events: readonly VocalEvent[], windows: readon
   )) ?? events[0];
 }
 
+// A model window is in source time. An event must fit inside it and
+// match a single continuous dog track before it can affect the caption.
+function contextAtSound(event:VocalEvent, frames:readonly BodyFrame[], offset:number,
+  windows:readonly MotionWindow[]) {
+  if (event.vocal==="dog" || !(event.score>=.35)) return;
+  const start=offset+event.start, end=offset+event.end;
+  const window=windows.find(w=>w.start<=start && w.end>=end);
+  if (!window) return;
+  const local=frames.filter(f=>f.at>=start-.5 && f.at<=end+.5);
+  if(local.length<2 || local.some((f,i)=>f.dogs.length!==1 || f.dogs[0].trackId!==window.track ||
+    f.dogs[0].score<.55 || f.cut || (i>0 && (f.at<=local[i-1].at || f.at-local[i-1].at>.55)))) return;
+  const near=local.filter(f=>f.at>=window.start && f.at<=window.end);
+  if(near.length<2 || !near.some(f=>f.at>=start-.25 && f.at<=end+.25)) return;
+  const person=near.every(f=>f.scene?.filter(o=>o.kind==="person" && o.score>=.55).length===1);
+  const contact=person ? window.contact : null;
+  const activity=window.activity;
+  const ball=near.filter(f=>{
+    const dog=f.dogs[0];
+    const points=dog.anatomy?.points.filter(p=>[2,7,10].includes(p.id) && p.score>=.55) ?? [];
+    return f.scene?.some(o=>o.kind==="sports ball" && o.score>=.55 && points.some(p=>{
+      const b=o.box;
+      return Math.hypot(Math.max(0,b.x-p.x,p.x-b.x-b.w)/dog.box.w,
+        Math.max(0,b.y-p.y,p.y-b.y-b.h)/dog.box.h)<=.2;
+    }));
+  });
+  const ballAtSound=ball.length>=2 && ball.some(f=>f.at>=start-.25 && f.at<=end+.25);
+  const bowl=near.some(f=>f.scene?.some(o=>o.kind==="bowl" && o.score>=.55));
+  const bow=describeMoment(near,start,end).repeatedBow;
+  const conflict=activity==="playing_alone" && contact==="playing_together";
+  if(conflict) return;
+  const play=!bowl && (contact==="playing_together" || (activity==="playing_alone" && !contact)) &&
+    !["eating_drinking","lying_sleeping"].includes(activity ?? "");
+  return {activity,contact,play,ballAtSound,bow};
+}
+
 /** No owner text, manual signals, dog count, speaker labels, profile or priors
  * can enter this automated analysis. They belong in the separate feedback record.
  */
 export function automaticMoment(event: VocalEvent, options: {
+  windows?: readonly MotionWindow[];
   events: readonly VocalEvent[]; frames: readonly BodyFrame[]; offset: number; interference?: readonly string[];
 }) {
   const result = interpretMoment(event, "unknown", {
@@ -53,7 +91,30 @@ export function automaticMoment(event: VocalEvent, options: {
     result.evidence = [...audio.evidence, result.body];
   }
   const movement = movementCaption(options.frames, options.offset + event.start, options.offset + event.end);
-  const body = movement ?? result.body;
+  let body = movement ?? result.body;
+  const match = !options.interference?.length && options.windows?.length
+    ? contextAtSound(event,options.frames,options.offset,options.windows) : undefined;
+  if(match){
+    const labels=[match.contact==="no_interaction"?null:match.contact,match.activity]
+      .map(label=>label && motionNames[label]).filter(Boolean);
+    if(labels.length){
+      const detail="Odhad pohybu · "+labels.join(" · ");
+      result.evidence=[...result.evidence,detail];
+      if(!movement) body=detail;
+    }
+    const barks=options.events.filter(e=>e.vocal==="bark" && Math.abs(e.start-event.start)<=3);
+    const warning=options.events.some(e=>e.vocal==="growl" && e.end>=event.start-1 && e.start<=event.end+1)
+      || (barks.length>=3 && classifyBarkSequence(barks).pattern==="poplach/frustrácia");
+    if(!warning && event.vocal==="bark" && match.play && (match.ballAtSound || match.bow)){
+      result.caption=match.ballAtSound?"Hodíš mi loptičku?":"Poď sa so mnou hrať!";
+      result.meaning=match.ballAtSound
+        ? "Pri štekaní opakovane vidno loptičku pri nose alebo prednej labke. Pohyb pripomína hru."
+        : "Pri štekaní pes opakovane znižuje prednú časť tela a pohyb pripomína hru.";
+      result.specific=true;
+      result.confidence="nízka";
+      result.evidence=[...result.evidence,result.meaning];
+    }
+  }
   const motion = options.frames.length ? faceMotionAtSound(options.frames, options.offset + event.start, options.offset + event.end) : null;
   const concurrent = !options.interference?.length && motion && !motion.ambiguous && motion.tracks.length === 1 && motion.tracks[0].observed;
   return {

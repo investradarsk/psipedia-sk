@@ -91,7 +91,7 @@ try {
   if (!noWebGL && !windowTest && !playbackAudio) {
     // Exercise both local forests and the real MediaPipe runtime in Chromium.
     const result = await page.evaluate(async () => {
-      const {estimateMotion,observeWrists} = await import("/lib/dog-voice-motion-client.ts");
+      const {estimateMotion,observeWrists,analyzeMotion} = await import("/lib/dog-voice-motion-client.ts");
       const {signal} = new AbortController();
       const frames=Array.from({length:5},(_,i)=>({
         at:i/2,imageAspect:1.5,scene:[{kind:"person",score:.9}],
@@ -102,6 +102,8 @@ try {
       const activity=await estimateMotion(frames,signal);
       const contact=await estimateMotion(frames,signal,hands);
       const wrists=await observeWrists(frames,new URL("labrador.webm",location.href).href,signal);
+      const auto=await analyzeMotion(frames.map(f=>({...f,scene:[]})),0,"",signal,()=>{throw Error("unexpected pose pass")});
+      if(auto.failed || auto.windows.length!==1 || auto.windows[0].activity!==activity) throw Error("automatic motion failed");
       return [activity,contact,wrists?.length??0];
     });
     assert.ok(result.slice(0,2).every(x=>x===null||typeof x==="string"));

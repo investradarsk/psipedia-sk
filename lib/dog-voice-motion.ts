@@ -10,27 +10,57 @@ const delta = (a: XY[], k=1) => a.slice(k).map((v,i)=>norm(minus(v,a[i])));
 
 // The half-second grid is interleaved with extra face frames. Check every
 // frame for ambiguity and cuts, but only pool regularly spaced measurements.
-export function motionSegment(frames: readonly BodyFrame[], offset: number) {
-  let best: BodyFrame[] = [], run: BodyFrame[] = [];
+function collectSegments(frames: readonly BodyFrame[], offset: number, split:boolean) {
+  const segments: BodyFrame[][] = [];
+  let run: BodyFrame[] = [];
+  function flush() {
+    // Share one endpoint so short calls on a window boundary stay covered.
+    let start = 0;
+    while (split && run.length-start >= 9) {
+      segments.push(run.slice(start,start+5));
+      start += 4;
+    }
+    if (run.length-start >= 5) segments.push(run.slice(start,start+12));
+    run = [];
+  }
   for (const f of frames) {
     const d = f.dogs[0];
     if (f.cut || f.dogs.length !== 1 || !d?.trackId || (run.length && run[0].dogs[0].trackId !== d.trackId))
-      run = [];
+      flush();
     if (Math.abs((f.at-offset)*2-Math.round((f.at-offset)*2)) > .001) continue;
     const ids = new Set(d?.anatomy?.points.filter(p=>p.score>=.35 && Number.isFinite(p.x+p.y)).map(p=>p.id));
     if (f.dogs.length !== 1 || !d?.trackId || !(d.score >= .55) || !(d.box.w>0 && d.box.h>0) ||
         !(Number(f.imageAspect)>0) || ids.size < 6 || ![2,3,4].every(id=>ids.has(id))) {
-      run = [];
+      flush();
       continue;
     }
     const last = run.at(-1);
-    if (last && (Math.abs(f.at-last.at-.5)>.001 || last.imageAspect!==f.imageAspect)) run = [];
+    if (last && (Math.abs(f.at-last.at-.5)>.001 || last.imageAspect!==f.imageAspect)) flush();
     run.push(f);
-    if (run.length>best.length) best=run.slice();
-    if (best.length===12) break;
   }
-  return best.length>=5 ? best : [];
+  flush();
+  return segments;
 }
+
+export function motionSegments(frames: readonly BodyFrame[], offset: number) {
+  return collectSegments(frames,offset,true);
+}
+
+export function motionSegment(frames: readonly BodyFrame[], offset: number) {
+  return collectSegments(frames,offset,false).sort((a,b)=>b.length-a.length)[0] ?? [];
+}
+
+export type MotionWindow = {
+  start:number; end:number; track:number;
+  activity:string|null; contact:string|null;
+};
+export type MotionReport = { windows:MotionWindow[]; failed:boolean };
+export const motionNames:Record<string,string>={
+  eating_drinking:"Jedenie alebo pitie",lying_sleeping:"Ležanie alebo spánok",
+  playing_alone:"Samostatná hra",sitting:"Sed",standing:"Stoj",walking_run:"Chôdza alebo beh",
+  hand_feeding:"Kŕmenie z ruky",no_interaction:"Bez sústavného kontaktu",
+  petting:"Hladkanie",playing_together:"Spoločná hra",
+};
 
 export function motionVector(frames: BodyFrame[], wrists?: Wrists[]) {
   if (frames.length<5 || (wrists && wrists.length!==frames.length)) throw Error("Invalid motion segment");
