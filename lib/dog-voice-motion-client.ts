@@ -64,7 +64,11 @@ export async function observeWrists(frames:BodyFrame[],url:string,signal:AbortSi
         result.push([wrist(15),wrist(16)]);
       } finally { detected.close(); }
     }
-    return [0,1].some(w=>result.every(pair=>pair[w].every(Number.isFinite))) ? result : null;
+    const complete=[0,1].map(w=>result.every(pair=>pair[w].every(Number.isFinite)));
+    if (!complete.some(Boolean)) return null;
+    // Do not let a briefly visible second wrist win the nearest-hand vote.
+    for(const pair of result) for(const w of [0,1]) if(!complete[w]) pair[w]=[NaN,NaN];
+    return result;
   } finally {
     video.removeAttribute("src");
     video.load();

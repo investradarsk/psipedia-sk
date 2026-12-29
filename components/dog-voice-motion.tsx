@@ -19,7 +19,7 @@ export function DogMotionTrial({frames,offset,url,seek}:{
   const [activity,setActivity]=useState("");
   const [contact,setContact]=useState("");
   useEffect(()=>()=>job.current?.abort(),[]);
-  if(!segment.length) return null;
+  if(!segment.length) return <p>Na skúšobný odhad pohybu potrebujem aspoň päť snímok toho istého psa. Skús záber, v ktorom vidno celé telo aspoň tri sekundy bez strihu.</p>;
   const start=segment[0].at-offset;
   async function run(){
     if(job.current) return;

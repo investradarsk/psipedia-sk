@@ -98,8 +98,17 @@ export function motionVector(frames: BodyFrame[], wrists?: Wrists[]) {
 type Forest = {labels:string[]; features:number; trees:{
   children_left:number[]; children_right:number[]; feature:number[]; threshold:number[]; value:number[][][];
 }[]};
-export function motionScores(model:Forest, x:Float32Array){
-  if(x.length!==model.features || !x.every(Number.isFinite) || model.trees.length!==250) throw Error("Invalid model input");
+function isForest(data:unknown):data is Forest {
+  if (!data || typeof data!=="object" || !("labels" in data) || !("features" in data) || !("trees" in data))
+    return false;
+  return Array.isArray(data.labels) && data.labels.every(label=>typeof label==="string") &&
+    typeof data.features==="number" && Array.isArray(data.trees) && data.trees.length===250 &&
+    data.trees.every(tree=>tree && Array.isArray(tree.children_left) && Array.isArray(tree.children_right) &&
+      Array.isArray(tree.feature) && Array.isArray(tree.threshold) && Array.isArray(tree.value));
+}
+export function motionScores(model:unknown, x:Float32Array){
+  if (!isForest(model)) throw Error("Invalid motion model");
+  if(x.length!==model.features || !x.every(Number.isFinite)) throw Error("Invalid model input");
   const scores=model.labels.map(()=>0);
   for(const tree of model.trees){
     let i=0, remaining=tree.feature.length;
