@@ -1994,7 +1994,9 @@ test("admin training compares explicitly versioned submissions, never counts mis
   }
   write.run(JSON.stringify({profile:{rating:"fits"}}));
   write.run("invalid");
-  const [av6,old]=trainingStats(db.prepare(trainingQuery).all());
+  write.run(JSON.stringify({release:"AV7",profile:{rating:"wrong"}}));
+  const [av7,av6,old]=trainingStats(db.prepare(trainingQuery).all());
+  assert.equal(av7.wrong,1);
   assert.equal(av6.rated,3);
   assert.equal(av6.share,33);
   assert.deepEqual(av6.issues,[["Štekot · hra",2]]);

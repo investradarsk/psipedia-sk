@@ -85,7 +85,7 @@ export function publicFeedbackPayload(record: ReturnType<typeof buildFeedbackRec
   const { profile } = record;
   return {
     version: record.version,
-    release: "AV6",
+    release: "AV7",
     context: record.context,
     duration: record.duration,
     frames: record.frames,
@@ -143,7 +143,7 @@ export function parsePublicFeedback(value: unknown) {
   }
   return {
     version: 1,
-    ...(r.release==="AV6"?{release:"AV6"}:{}),
+    ...(r.release==="AV6" || r.release==="AV7"?{release:r.release}:{}),
     duration,
     frames,
     dogFrames,

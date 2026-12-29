@@ -3,7 +3,8 @@
 import { LiveVoice } from "./dog-voice-live";
 import { PersonalVoice } from "./dog-voice-personal";
 import { recall } from "@/lib/dog-voice-memory";
-import { ethogram } from "@/lib/dog-voice-ethogram";
+import { readSignals } from "@/lib/dog-voice-signals";
+import { catalogue, searchCatalogue, sources } from "@/lib/dog-voice-ethogram";
 import { CommunicationReview } from "./dog-communication-review";
 import { analyzeMotion } from "@/lib/dog-voice-motion-client";
 import type { MotionReport } from "@/lib/dog-voice-motion";
@@ -133,6 +134,9 @@ export function AdminDogVoiceLab({
   const [done, setDone] = useState(false);
   const [creative, setCreative] = useState(true);
   const [motionReport, setMotionReport] = useState<MotionReport | null>(null);
+  const [query,setQuery]=useState("");
+  const groups=useMemo(()=>searchCatalogue(query),[query]);
+  const [detailFrames,setDetailFrames]=useState<BodyFrame[]>([]);
   const [bodyFrames, setBodyFrames] = useState<BodyFrame[]>([]);
   const [momentCues, setMomentCues] = useState<Record<number, BodySignal[]>>({});
   const [showPose, setShowPose] = useState(true);
@@ -180,6 +184,14 @@ export function AdminDogVoiceLab({
   const memory = useMemo(() => events.map((_,i) =>
     recall(events, sounds?.detail.details ?? [], bodyFrames, offset, i)),
     [events,sounds,bodyFrames,offset]);
+  const signals=useMemo(()=>{
+    const clean=events.filter((_,i)=>!measurements[i].mix.length);
+    const base=readSignals(bodyFrames,clean,offset);
+    const detail=readSignals(detailFrames,clean,offset);
+    const items=base.items.filter(x=>!detail.items.some(y=>x.kind===y.kind && x.start<=y.end && y.start<=x.end));
+    return {items:items.concat(detail.items).sort((a,b)=>a.start-b.start),
+      eyes:base.eyeWindows+detail.eyeWindows,body:base.bodyPairs+detail.bodyPairs};
+  },[bodyFrames,detailFrames,events,measurements,offset]);
   const moments = useMemo(
     () => events.map((event, i) => {
       const m = memory[i];
@@ -190,12 +202,14 @@ export function AdminDogVoiceLab({
       const line = speechMoment(event, raw, mixed, {
         index:i, previous:m.previous, pulses:sounds?.detail.details[i]?.pulses,
       });
+      const concurrent=mixed?[]:signals.items.filter(x=>x.start<event.end && x.end>event.start)
+        .map(x=>"Súčasne v obraze · "+x.title);
       return {...line,
         caption: !mixed && m.line && raw.phrase === "audio" ? m.line : line.caption,
-        evidence: [...line.evidence, ...m.evidence, ...contourEvidence(measurements[i].facial)],
+        evidence: [...line.evidence, ...new Set(concurrent), ...m.evidence, ...contourEvidence(measurements[i].facial)],
       };
     }),
-    [events, offset, bodyFrames, measurements, motionReport, sounds, memory],
+    [events, offset, bodyFrames, measurements, motionReport, sounds, memory, signals],
   );
   const activeResult = moments[activeIndex];
   const subtitle = activeResult;
@@ -213,6 +227,31 @@ export function AdminDogVoiceLab({
     activeIndex >= 0 ? activeIndex : preferred >= 0 ? preferred : Math.max(0, clearMoment);
   const featured = moments[featuredIndex];
   const featuredEvent = events[featuredIndex];
+  async function inspectMoment(){
+    const el=video.current;
+    if(!el || progress || job.current || !done)return;
+    el.pause();
+    const at=Math.max(0,Math.min(duration,el.currentTime-offset));
+    const controller=new AbortController();
+    job.current=controller;
+    setError("");
+    setProgress("Pripravujem detail…");
+    try{
+      const samples=await inspectBodyMedia(el,controller.signal,p=>{
+        if(!controller.signal.aborted)setProgress("Detail pohybu · "+p+" %");
+      },offset,duration,[],at);
+      if(!controller.signal.aborted)setDetailFrames(samples);
+    }catch{
+      if(!controller.signal.aborted)setError("Detail sa nepodarilo spracovať. Pôvodný rozbor zostal zachovaný.");
+    }finally{
+      if(job.current===controller){
+        job.current=null;
+        setProgress(null);
+        el.currentTime=offset+at;
+        setTime(at);
+      }
+    }
+  }
   function seekMoment(at: number) {
     const el = mediaElement();
     if (el) {
@@ -287,7 +326,7 @@ export function AdminDogVoiceLab({
     setSounds(null);
     setDogAssignments([]);
     setMotionReport(null);
-    setBodyFrames([]);
+    setBodyFrames([]); setDetailFrames([]);
     setMomentCues({});
     setProgress(null);
     setError("");
@@ -335,7 +374,7 @@ export function AdminDogVoiceLab({
     setSounds(null);
     setDogAssignments([]);
     setMotionReport(null);
-    setBodyFrames([]);
+    setBodyFrames([]); setDetailFrames([]);
     setMomentCues({});
     setDone(false);
     setSoundOnly(false);
@@ -364,7 +403,7 @@ export function AdminDogVoiceLab({
       setSounds(null);
       setDogAssignments([]);
       setMotionReport(null);
-      setBodyFrames([]);
+      setBodyFrames([]); setDetailFrames([]);
       setMomentCues({});
     }
     setDone(false);
@@ -588,7 +627,7 @@ export function AdminDogVoiceLab({
             Čo by asi povedal váš pes? Automaticky vyhodnotíme zvuky, anatómiu, okolie a priebeh. Po analýze uvidíte odhad a dôkazy. Nejde o doslovný preklad.
           </p>
         </div>
-        <span className={styles.badge}>{publicBeta ? "Beta verzia" : "Správa experimentu"} · AV6 · hlas a obraz</span>
+        <span className={styles.badge}>{publicBeta ? "Beta verzia" : "Správa experimentu"} · AV7 · hlas a obraz</span>
       </div>
       <LiveVoice disabled={!!progress} />
       <div id="dog-clip-input" className={styles.controls}>
@@ -1111,6 +1150,27 @@ export function AdminDogVoiceLab({
               </div>
             </div>
           </div>
+          {done && includeBody && !isAudio && !soundOnly && (
+            <section className={styles.signals} aria-label="Časová os reči tela">
+              <h3>Reč tela v čase · {signals.items.length} pozorovaní</h3>
+              <p>Pri jednom sledovanom psovi hľadáme zmeny očí, uší, papule, hlavy, postoja a koreňa chvosta, zastavenie a úklon. Ide o experimentálny odhad.</p>
+              <button type="button" disabled={!!progress} onClick={inspectMoment}>Preskúmať detail pri {(offset+time).toFixed(2)} s</button>
+              <p>Posuň video na vybraný okamih. V úseku do dvoch sekúnd skontrolujeme stred každých 40 ms. Počet rôznych snímok závisí od záznamu. Nový detail nahradí predchádzajúci.</p>
+              {!!detailFrames.length && <strong>Detail od {detailFrames[0].at.toFixed(2)} do {detailFrames[detailFrames.length-1].at.toFixed(2)} s · {detailFrames.length} vzoriek</strong>}
+              {!signals.eyes && <p>Na posúdenie žmurkania chýbajú dostatočne blízke zábery oboch očí.</p>}
+              {!signals.body && <p>Na posúdenie zastavenia chýbajú porovnateľné zábery trupu a labiek.</p>}
+              {!signals.items.length && <p>Žiadnu zmenu sa nepodarilo spoľahlivo zachytiť. Pes sa aj tak mohol hýbať.</p>}
+              {signals.items.map(x=>{
+                const group=catalogue.find(g=>g.id===x.kind)!;
+                const [name,url,level]=sources[group.source];
+                return <article key={x.kind+"-"+x.start}>
+                  <button type="button" disabled={!!progress} onClick={()=>seekMoment(x.start)}>{(offset+x.start).toFixed(2)} – {(offset+x.end).toFixed(2)} s · {x.title}</button>
+                  <p>{x.detail}</p><p>{x.interpretation}</p>
+                  <a href={url} target="_blank" rel="noreferrer">{level} · {name}</a>
+                </article>;
+              })}
+            </section>
+          )}
           {done && (
             <CommunicationReview
               frames={bodyFrames}
@@ -1540,21 +1600,20 @@ export function AdminDogVoiceLab({
       <DeleteContribution />
       <details className={styles.sources}>
         <summary>Katalóg prejavov · ako čítať pozorovania</summary>
-        <p>
-          Automaticky sledujeme najviac 17 bodov. DogFACS slúži ako podklad pre ručné pozorovanie
-          tváre. Poloha uší, otvorenie čeľuste, pohyb jazyka a špičky chvosta sa automaticky
-          nemerajú.
-        </p>
-        {ethogram.map((item) => (
-          <section key={item.region}>
-            <h4>{item.region}</h4>
-            <p>{item.observe}</p>
-            <p>{item.possible}</p>
-            <a href={item.url} target="_blank" rel="noreferrer">
-              {item.source}
-            </a>
-          </section>
-        ))}
+        <p>150 telesných a 50 zvukových prejavov na ručné pozorovanie. Zdroje vysvetľujú súvislosti v skupine. Presnosť automatického rozpoznania z nich nevyplýva. Jazyk ani špičku chvosta zatiaľ nesledujeme.</p>
+        <label>Hľadať prejav
+          <input type="search" className={styles.signalQuery} value={query} onChange={e=>setQuery(e.target.value)} placeholder="Napr. uši, žmurknutie, stuhnutie" />
+        </label>
+        <p aria-live="polite">Počet skupín · {groups.length} z {catalogue.length}</p>
+        {groups.map(g=>{
+          const [name,url,level]=sources[g.source];
+          return <details key={g.id} className={styles.signalGroup}>
+            <summary>{g.area} · {g.title}</summary>
+            <ul>{g.items.map(item=><li key={item}>{item}</li>)}</ul>
+            <p>{g.note}</p>
+            <a href={url} target="_blank" rel="noreferrer">{level} · {name}</a>
+          </details>;
+        })}
       </details>
       <details className={styles.sources}>
         <summary>Metodika, zdroje a hranice experimentu</summary>

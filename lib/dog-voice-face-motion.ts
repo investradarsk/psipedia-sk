@@ -19,6 +19,14 @@ export function facialSampleTimes(duration: number, anchors: readonly number[]) 
       }
     }
   }
+  // Use spare capacity near the first sound. Preserve the existing coverage
+  // and cap the total detector cost even for a long sequence of barks.
+  if(selected.length)for(const step of [0,-1,1,-2,2,-3,3,-4,4]){
+    const t=Math.round((selected[0]+step*.04)*1000)/1000;
+    if(added<24 && t>=0 && t<duration-.03 && times.every(at=>Math.abs(at-t)>=.03)){
+      times.push(t); added++;
+    }
+  }
   return times.sort((a,b)=>a-b);
 }
 

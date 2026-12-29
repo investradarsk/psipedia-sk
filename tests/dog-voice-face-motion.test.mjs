@@ -80,3 +80,62 @@ test("eye and ear changes use normalized references and require repeated views",
   frames[1].dogs[0].face.warmPatch=false;
   assert.equal(faceMotionAtSound(frames,.01,.23).tracks[0].warm,false);
 });
+
+import {readSignals,focusTimes} from "../lib/dog-voice-signals.ts";
+import {catalogue,searchCatalogue,sources} from "../lib/dog-voice-ethogram.ts";
+test("AV7 requires bilateral closing and recovery in a comparable, uninterrupted sequence",()=>{
+ const closed=(one=false)=>{
+   const d=make();
+   for(const p of d.face.points)if(p.id<24 && (!one || p.id%2===0))p.y=.35+(p.y-.35)*.2;
+   return d;
+ };
+ const a=frame(5,make()),b=frame(5.04,closed()),c=frame(5.08,make());
+ const read=(...samples)=>readSignals(samples,[],5).items.filter(x=>x.kind==="blink");
+ assert.equal(read(a,b,c)[0].start,0);
+ const hidden=closed();hidden.face.points.shift();
+ for(const fs of [[a,b],[a,frame(5.04,closed(true)),c],[a,b,{...c,cut:true}],
+    [a,frame(5.04,hidden),c],[a,b,frame(5.08,make(.1,.12))],
+    [a,b,frame(5.08,make(.1,0,2))],[a,b,{...c,at:5.25}],[a,{...b,dogs:[closed(),make()]},c]])
+   assert.equal(read(...fs).length,0);
+});
+test("AV7 measures the ear and lower contour only with sustained change",()=>{
+ const dog=(y,depth)=>{
+   const d=make(depth);
+   for(let id=0;id<14;id++)d.face.points.push({id,x:.3,y,agreement:.01});
+   return d;
+ };
+ const a=frame(0,dog(.2,.15)),b=frame(.1,dog(.24,.08)),c=frame(.2,dog(.24,.08));
+ assert.deepEqual(readSignals([a,b,c],[]).items.map(x=>x.kind),["ears","jaw"]);
+ assert.deepEqual(readSignals([a,b,{...a,at:.2}],[]).items,[]);
+});
+test("AV7 pause needs movement relative to body then stillness with reliable limbs",()=>{
+ const sample=(t,step=0,pan=0)=>frame(t,{trackId:1,score:.9,anatomy:{posture:"stand",
+  points:[[2,.2,.3],[3,.3,.4],[4,.6,.4],[7,.3+step,.7],[13,.6,.7]].map(([id,x,y])=>({id,x:x+pan,y,score:.9}))}});
+ const fs=[sample(4,.09),sample(4.5),sample(5),sample(5.5),sample(6)];
+ const read=(xs,events=[])=>readSignals(xs,events,4).items.filter(x=>x.kind==="pause");
+ assert.equal(read(fs)[0].start,.5);
+ assert.equal(read(fs)[0].end,2);
+ assert.match(read(fs,[{vocal:"growl",start:1,end:1.9,score:.7}])[0].interpretation,/vrčanie/);
+ assert.equal(read(fs.slice(1)).length,0);
+ assert.equal(read([sample(4,0,.1),...fs.slice(1)]).length,0);
+ assert.equal(read(fs.map((f,i)=>({...f,cut:i===2}))).length,0);
+ fs[2].dogs[0].anatomy.points.pop();
+ assert.equal(read(fs).length,0);
+});
+test("AV7 focused sampling is bounded at clip edges and keeps the central 40 ms grid",()=>{
+ for(const t of [0,.03,3.456,6]){
+  const ts=focusTimes(6,t);
+  assert.ok(ts.length<=41 && ts.length>15);
+  assert.ok(ts.every((v,i)=>v>=0 && v<6 && (!i||v-ts[i-1]>.029)));
+ }
+ assert.ok(focusTimes(6,3.456).includes(3.496));
+ assert.ok(facialSampleTimes(4,[1.15]).includes(1.19));
+});
+test("AV7 catalogue is searchable by plain Slovak and links each observation group",()=>{
+ const all=catalogue.flatMap(g=>g.items);
+ assert.equal(new Set(all).size,200);
+ assert.equal(catalogue.filter(g=>g.area==="Zvuk").flatMap(g=>g.items).length,50);
+ for(const g of catalogue)assert.match(sources[g.source][1],/^https:/);
+ assert.ok(searchCatalogue("Zmurknutie").some(g=>g.id==="blink"));
+ assert.ok(searchCatalogue("stuhnutie").some(g=>g.id==="pause"));
+});

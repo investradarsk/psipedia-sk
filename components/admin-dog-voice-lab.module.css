@@ -841,3 +841,27 @@
   .subtitle span { display: none; }
   .subtitle { padding: 6px; bottom: 4%; }
 }
+
+.signals {
+  margin-block: 1rem;
+  padding: clamp(.85rem, 3vw, 1.4rem);
+  border: 1px solid #c5ddd6;
+  border-radius: 1rem;
+  background: #f5fbf9;
+  color: #173c36;
+  overflow-wrap: anywhere;
+}
+.signals p, .signalGroup p { line-height: 1.55; margin: .55rem 0; }
+.signals article, .signalGroup { border-top: 1px solid #c5ddd6; padding-block: .8rem; }
+.signals a, .signalGroup a { color: #115c51; text-decoration: underline; }
+.signals button { max-width: 100%; white-space: normal; }
+.signalQuery {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  font: inherit;
+  padding: .7rem;
+  box-sizing: border-box;
+  border: 1px solid #8da49e;
+  border-radius: .6rem;
+}
