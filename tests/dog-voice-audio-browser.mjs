@@ -135,6 +135,54 @@ try {
   assert.ok((await page.getByLabel("Titulky psa").textContent()).includes(line));
   await page.screenshot({path: out + "/dark-mobile.png", fullPage: true});
   assert.deepEqual(vision, []);
+  // Feed a local fixture into the same Web Audio path as the microphone.
+  // Never query or open host devices in CI.
+  await page.evaluate((base64)=>{
+    window.captureCalls=0;
+    Object.defineProperty(navigator.mediaDevices,"getUserMedia",{value:async options=>{
+      window.captureCalls++;
+      const ctx=new AudioContext();
+      window.fixtureContext=ctx;
+      const out=ctx.createMediaStreamDestination();
+      const src=ctx.createBufferSource();
+      src.buffer=await ctx.decodeAudioData(Uint8Array.from(atob(base64),c=>c.charCodeAt(0)).buffer);
+      src.loop=true;
+      src.connect(out);
+      src.start();
+      const stream=out.stream;
+      if(options.video){
+        const canvas=document.createElement("canvas");
+        canvas.width=320;canvas.height=240;
+        const g=canvas.getContext("2d");
+        const video=canvas.captureStream(10);
+        window.drawTimer=setInterval(()=>g.fillRect(0,0,320,240),100);
+        stream.addTrack(video.getVideoTracks()[0]);
+      }
+      window.fixtureStream=stream;
+      return stream;
+    }});
+  },readFileSync(wav).toString("base64"));
+  for(const name of ["Zapnúť mikrofón","Zapnúť kameru a mikrofón"]){
+    await page.getByRole("button",{name,exact:true}).click();
+    const live=page.getByRole("region",{name:"Živý Psí hlas"});
+    await live.getByRole("status").filter({hasText:/Štekot · „/}).waitFor({timeout:45000});
+    if(name.includes("kameru"))await live.getByText(/Psov v zábere/).waitFor({timeout:45000});
+    if(name.includes("kameru")){
+      await page.evaluate(()=>window.dispatchEvent(new Event("pagehide")));
+      await live.getByText("Živá analýza je vypnutá.").waitFor();
+    }else{
+      await live.getByRole("button",{name:"Zastaviť živú analýzu"}).click();
+    }
+    await live.getByText(/Posledné živé titulky/).click();
+    await live.getByRole("button",{name:"Vymazať prepis"}).click();
+    assert.equal(await live.getByText(/Posledné živé titulky/).count(),0);
+    assert.equal(await page.evaluate(async()=>{
+      clearInterval(window.drawTimer);
+      await window.fixtureContext.close();
+      return window.fixtureStream.getTracks().every(t=>t.readyState==="ended");
+    }),true);
+  }
+  assert.equal(await page.evaluate(()=>window.captureCalls),2);
   assert.deepEqual(external, []);
   assert.deepEqual(failures, []);
   console.log(

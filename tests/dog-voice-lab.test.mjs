@@ -1860,3 +1860,67 @@ test("short bark retry needs two canine labels and strong local confirmation", (
   assert.equal(retryShortBark(weak,new Float32Array(7800),check),null);
   assert.equal(retryShortBark(weak,samples,()=>[strong[1]]),null);
 });
+
+import {recall, rhythm, sceneAt} from "../lib/dog-voice-memory.ts";
+import {example, readExamples, matchExample} from "../lib/dog-voice-personal.ts";
+
+test("AV5 measures individual strikes without changing the original detection",()=>{
+  const pcm=acousticFixture(3,[[.2,.5,350,350],[.7,1,440,440],[1.2,1.5,540,540]]);
+  const events=[acousticEvent(0,2)];
+  const {details}=runDetailed(pcm,events);
+  const peaks=details[0].strikes;
+  assert.equal(peaks.length,3);
+  assert.ok(peaks.every(p=>Number.isFinite(p.db) && p.dominant>0));
+  assert.ok(peaks[0].hz<peaks[2].hz);
+  assert.match(recall(events,details,[],0,0).line,/vyššie/);
+  assert.equal(details.length,1);
+});
+
+test("rhythm distinguishes the nine controlled patterns and abstains on boundaries",()=>{
+  for(const [i,t] of [[0,[0,.7,1.25,1.7]],[1,[0,.55,1.1,1.65]],[2,[0,.45,1,1.7]]]){
+    for(const slope of [-3,0,3]){
+      const beats=t.map((start,j)=>({start,end:start+.1,db:-26+slope*j,boundary:false}));
+      assert.equal(rhythm(beats)?.id,i*3+1+slope/3);
+      assert.equal(rhythm(beats.slice(1)),undefined);
+      beats[1].boundary=true;
+      assert.equal(rhythm(beats),undefined);
+    }
+  }
+});
+
+test("history respects time, background, track changes and clip offset",()=>{
+  const ev=[0,7,12,14].map((t,i)=>acousticEvent(t,t+.3,.9,i===3?"growl":"bark"));
+  const d=ev.map(()=>({mix:[],strikes:[]}));
+  const read=frames=>recall(ev,d,frames,10,3);
+  assert.deepEqual(read([]).counts,[1,2,3]);
+  assert.match(read([]).line,/grrr/);
+  assert.equal(read([{at:23,dogs:[],cut:true}]).line,undefined);
+  assert.equal(read([{at:22,dogs:[{trackId:1}]},{at:24,dogs:[{trackId:2}]}]).line,undefined);
+  d[2].mix=["hudba"];
+  assert.deepEqual(read([]).counts,[0,0,0]);
+});
+
+test("repeated objects, separate tracks and uncertain speaker",()=>{
+  const frames=[0,.5,1,1.5].map(at=>({at,dogs:[{trackId:3,score:.8}],
+    scene:at>=1?[{kind:"bowl",score:.8}]:[]}));
+  assert.deepEqual(sceneAt(frames,1,1.6).appeared,["bowl"]);
+  frames[2].dogs.push({trackId:4,score:.7});
+  frames[3].dogs.push({trackId:4,score:.8});
+  const result=sceneAt(frames,1,1.6);
+  assert.equal(result.ambiguous,true);
+  assert.deepEqual(result.visible,[3,4]);
+  assert.equal(result.track,undefined);
+});
+
+test("personal neighbours exclude the current recording, duplicates and other dogs",()=>{
+  const e={...acousticEvent(1,2),acoustic:{roughness:.2,tonality:.04,dominantHz:400}};
+  const v=example(e,2,false);
+  assert.equal(example(e,2,true),undefined);
+  const all=["a","b","c","c"].map(clip=>({clip,dog:"Neo",vector:v,kind:"bark",label:0}));
+  assert.equal(matchExample(all,"Neo","a","bark",v),undefined);
+  assert.equal(matchExample(all,"Darcy","d","bark",v),undefined);
+  assert.equal(matchExample(all,"Neo","d","bark",v).n,3);
+  assert.equal(matchExample(all,"Neo","d","bark",v.map(x=>x+5)),undefined);
+  assert.deepEqual(readExamples("[null,{}]"),[]);
+  assert.deepEqual(readExamples(JSON.stringify(all)),all);
+});
