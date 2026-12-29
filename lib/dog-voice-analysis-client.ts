@@ -196,6 +196,15 @@ async function capturePlaybackAudio(
   }
 }
 
+export async function createVoiceClassifier() {
+  const { AudioClassifier, FilesetResolver } = await import("@mediapipe/tasks-audio");
+  const fileset = await FilesetResolver.forAudioTasks(ASSETS + "/runtime/audio");
+  return AudioClassifier.createFromOptions(fileset, {
+    baseOptions: { modelAssetPath: ASSETS + "/yamnet.tflite", delegate: "CPU" },
+    maxResults: 12,
+  });
+}
+
 export async function analyzeAudio(
   file: File,
   duration: number,
@@ -247,12 +256,7 @@ export async function analyzeAudio(
   source.start();
   const audio = (await offline.startRendering()).getChannelData(0);
   check(signal);
-  const { AudioClassifier, FilesetResolver } = await import("@mediapipe/tasks-audio");
-  const fileset = await FilesetResolver.forAudioTasks(ASSETS + "/runtime/audio");
-  const classifier = await AudioClassifier.createFromOptions(fileset, {
-    baseOptions: { modelAssetPath: ASSETS + "/yamnet.tflite", delegate: "CPU" },
-    maxResults: 12,
-  });
+  const classifier = await createVoiceClassifier();
   const windows: SoundWindow[] = [];
   let bandLimited: Float32Array | null = null;
   try {

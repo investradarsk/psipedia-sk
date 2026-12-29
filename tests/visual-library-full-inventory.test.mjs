@@ -37,7 +37,7 @@ test("complete source inventory includes every public or shared component file e
   );
   assert.equal(new Set(paths).size, paths.length);
   assert.equal(inventory.version, 1);
-  assert.equal(paths.length, 240);
+  assert.equal(paths.length, 242);
 });
 
 test("real visual previews and server examples are accounted for without mislabeling helper files", () => {
@@ -75,6 +75,8 @@ test("real visual previews and server examples are accounted for without mislabe
   assert.equal(byPath.get("components/dog-communication-review.tsx").coverage, "page-composite");
   assert.equal(byPath.get("components/dog-voice-body.tsx").coverage, "page-composite");
   assert.equal(byPath.get("components/dog-voice-automatic-report.tsx").coverage, "page-composite");
+  assert.equal(byPath.get("components/dog-voice-live.tsx").coverage, "page-composite");
+  assert.equal(byPath.get("components/dog-voice-personal.tsx").coverage, "page-composite");
   assert.equal(byPath.get("components/dog-voice-feedback-panel.tsx").coverage, "page-composite");
   assert.equal(byPath.get("components/article-feedback.tsx").coverage, "needs-preview");
   assert.equal(byPath.get("components/partner-workspace-navigation.tsx").coverage, "needs-preview");

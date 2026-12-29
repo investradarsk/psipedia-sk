@@ -132,6 +132,15 @@ export function measureDetailedAcoustics(
     return {
       start:event.start,end:event.end,vocal:event.vocal,score:event.score,mix,warnings,
       durationDetected,baseline,contrast,clipping,level,periodicCoverage,pitch,pitchCurves,pulses,
+      strikes: pulses.map(p => {
+        const part = pcm.subarray(Math.round(p.start*sampleRate), Math.round(p.end*sampleRate));
+        const energy = Math.sqrt(part.reduce((sum,v)=>sum+v*v,0)/Math.max(1,part.length));
+        const band = acousticFeatures(part, sampleRate);
+        const local = tones.filter(t=>t.at>=p.start-.001 && t.at+.05<=p.end+.001);
+        const hz = pitchReliable && local.length>=3 ? median(local.map(t=>t.hz!)) : null;
+        return {...p, db:rounded(20*Math.log10(Math.max(energy,1e-5)),1),
+          dominant:Math.round(band.dominantHz), hz:hz===null?null:Math.round(hz)};
+      }),
       ...cadence(pulses),
       dominant:range(spectra.map(s=>s.dominantHz),0),
       centroid:range(spectra.map(s=>s.spectralCentroidHz),0),

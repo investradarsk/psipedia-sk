@@ -252,7 +252,15 @@
       "coverage": "page-composite"
     },
     {
+      "path": "components/dog-voice-live.tsx",
+      "coverage": "page-composite"
+    },
+    {
       "path": "components/dog-voice-motion.tsx",
+      "coverage": "page-composite"
+    },
+    {
+      "path": "components/dog-voice-personal.tsx",
       "coverage": "page-composite"
     },
     {

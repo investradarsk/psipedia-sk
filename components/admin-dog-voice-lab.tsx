@@ -1,5 +1,8 @@
 "use client";
 
+import { LiveVoice } from "./dog-voice-live";
+import { PersonalVoice } from "./dog-voice-personal";
+import { recall } from "@/lib/dog-voice-memory";
 import { ethogram } from "@/lib/dog-voice-ethogram";
 import { CommunicationReview } from "./dog-communication-review";
 import { analyzeMotion } from "@/lib/dog-voice-motion-client";
@@ -174,15 +177,25 @@ export function AdminDogVoiceLab({
     (e, i) => e.start <= time && time < captionEnd(events, i, duration),
   );
   const active = events[activeIndex];
+  const memory = useMemo(() => events.map((_,i) =>
+    recall(events, sounds?.detail.details ?? [], bodyFrames, offset, i)),
+    [events,sounds,bodyFrames,offset]);
   const moments = useMemo(
-    () => events.map((event, i) => speechMoment(event, automaticMoment(event, {
-      events, offset, frames: bodyFrames, interference: measurements[i].mix, windows: motionReport?.windows,
-    }), !!measurements[i].mix.length, {
-      index: i,
-      previous: i && !measurements[i-1].mix.length ? events[i-1] : undefined,
-      pulses: sounds?.detail.details[i]?.pulses,
-    })),
-    [events, offset, bodyFrames, measurements, motionReport, sounds],
+    () => events.map((event, i) => {
+      const m = memory[i];
+      const mixed = !!measurements[i].mix.length;
+      const raw = automaticMoment(event, {
+        events, offset, frames: bodyFrames, interference: measurements[i].mix, windows: motionReport?.windows,
+      });
+      const line = speechMoment(event, raw, mixed, {
+        index:i, previous:m.previous, pulses:sounds?.detail.details[i]?.pulses,
+      });
+      return {...line,
+        caption: !mixed && m.line && raw.phrase === "audio" ? m.line : line.caption,
+        evidence: [...line.evidence, ...m.evidence],
+      };
+    }),
+    [events, offset, bodyFrames, measurements, motionReport, sounds, memory],
   );
   const activeResult = moments[activeIndex];
   const subtitle = activeResult;
@@ -574,8 +587,9 @@ export function AdminDogVoiceLab({
             Čo by asi povedal váš pes? Automaticky vyhodnotíme zvuky, anatómiu, okolie a priebeh. Po analýze uvidíte odhad a dôkazy. Nejde o doslovný preklad.
           </p>
         </div>
-        <span className={styles.badge}>{publicBeta ? "Beta verzia" : "Správa experimentu"} · 2026.12.29-AV4</span>
+        <span className={styles.badge}>{publicBeta ? "Beta verzia" : "Správa experimentu"} · AV5 · rytmus</span>
       </div>
+      <LiveVoice disabled={!!progress} />
       <div id="dog-clip-input" className={styles.controls}>
         <label className={styles.upload}>
           1. Vyberte video, fotografiu alebo zvuk
@@ -728,6 +742,12 @@ export function AdminDogVoiceLab({
                   „{featured.caption}“
                 </h3>
                 <p>{featured.meaning}</p>
+                <small>Zvuk · {vocalNames[featuredEvent.vocal]} · skóre detektora {featuredEvent.score.toFixed(2)} z 1</small>
+                <p>Obraz · {memory[featuredIndex].scene.body} Istota významu · {featured.confidence}.</p>
+                {done && file && <PersonalVoice event={featuredEvent}
+                  pulses={sounds?.detail.details[featuredIndex]?.pulses.length ?? 0}
+                  blocked={!!measurements[featuredIndex].mix.length || memory[featuredIndex].scene.ambiguous || Number(reportedCount)>1}
+                  clip={file.size+"-"+file.lastModified}/>}
                 <details>
                   <summary>Prečo tento odhad?</summary>
                   {featured.evidence
@@ -1322,6 +1342,22 @@ export function AdminDogVoiceLab({
                               </p>
                             )}
                             <p>{result.meaning}</p>
+                            {memory[i].scene.visible.length>1 && measurements[i].facial?.tracks.map(t=>
+                              <p key={t.id}>Stopa {t.id} · {t.observed?"zmena obrysu papule pri zvuku":"bez potvrdenej zmeny papule"}. Pôvodca zvuku zostáva neistý.</p>)}
+                            {memory[i].evidence.slice(1).map(text=><p key={text}>{text}</p>)}
+                            {event.vocal==="bark" && !!sounds?.detail.details[i]?.strikes.length &&
+                              <details className={styles.moment}>
+                                <summary>Jednotlivé impulzy v štekote · {sounds.detail.details[i].strikes.length}</summary>
+                                <p>Jeden štek môže obsahovať viac impulzov. Ťuknutím prejdeš na konkrétny čas.</p>
+                                {sounds.detail.details[i].strikes.map(p=><p key={p.start}>
+                                  <button type="button" disabled={!!progress} onClick={()=>seekMoment(p.start)}>
+                                    {(p.start+offset).toFixed(2)} s
+                                  </button>{" "}
+                                  {Math.round((p.end-p.start)*1000)} ms · {p.db} dBFS · dominantná zložka {p.dominant} Hz
+                                  {p.hz!==null && " · periodicita "+p.hz+" Hz"}
+                                  {p.boundary && " · možný neúplný impulz"}
+                                </p>)}
+                              </details>}
                             <details className={styles.moment}>
                               <summary>Merania a súvislosti</summary>
                               <p>
