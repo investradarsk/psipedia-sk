@@ -59,9 +59,48 @@ def fit(x,y):
     w=model.coef_/z.scale_
     return w.round(8),(model.intercept_-w@z.mean_).round(8)
 
+def margin(x,y,groups,cache):
+    # Each excluded dog stays out of scaling, fitting AND threshold selection.
+    values=np.full(len(y),np.nan)
+    for a,b in LeaveOneGroupOut().split(x,y,groups):
+        ids=frozenset(groups[a])
+        if ids not in cache:cache[ids]=fit(x[a],y[a])
+        w,bias=cache[ids]
+        scores=x[b]@w.T+bias
+        values[b]=scores[:,0]-scores[:,1:].max(axis=1)
+    if not np.isfinite(values).all():raise ValueError('incomplete validation')
+    return values
+
+def choose(values,y):
+    # Maximize precision while retaining >=70% of annotated growl windows.
+    target=y==0
+    options=[]
+    for threshold in np.arange(.5,8.01,.25):
+        selected=values>=threshold
+        hits=(selected & target).sum()
+        if hits>=.7*target.sum():
+            options.append((hits/selected.sum(),hits,-threshold))
+    return float(-max(options)[2]) if options else .5
+
+def measure(tag,pred,y,groups):
+    tp=int(((y==0)&pred).sum())
+    fp=int(((y!=0)&pred).sum())
+    recall=[pred[(groups==g)&(y==0)].mean() for g in set(groups[y==0])]
+    print('AV9 metric',tag,'correct',tp,'false',fp,'missed',int((y==0).sum()-tp),
+          'dog mean recall',round(float(np.mean(recall)),4))
+
 def train(rows):
     groups,y,x=map(np.asarray,zip(*rows))
     if len(set(groups))!=17 or x.shape[1]!=48 or not np.isfinite(x).all():raise ValueError('bad input')
+    cache={}
+    scores=margin(x,y,groups,cache)
+    selected=np.zeros(len(y),dtype=bool)
+    for a,b in LeaveOneGroupOut().split(x,y,groups):
+        inner=margin(x[a],y[a],groups[a],cache)
+        selected[b]=scores[b]>=choose(inner,y[a])
+    measure('original cutoff',scores>=.5,y,groups)
+    measure('nested cutoff',selected,y,groups)
+    print('AV9 metric final cutoff',choose(scores,y))
     predictions=np.full(len(y),-1)
     for a,b in LeaveOneGroupOut().split(x,y,groups):
         assert not set(groups[a]).intersection(groups[b])
