@@ -8,7 +8,7 @@ test("public design V1: homepage uses managed section hero and its image crop", 
   const home = read("app/page.tsx");
   assert.match(home, /getSectionHeroVisual\("home\.hero"\)/);
   assert.match(home, /<UnifiedSectionHero/);
-  assert.match(home, /portalSearchSlot=\{<HomePortalSearch \/>\}/);
+  assert.match(home, /portalSearchSlot=\{[\s\S]*?<HomePortalSearch[\s\S]*?label: "Veterinár"/);
   assert.doesNotMatch(home, /className="hero-card"/);
 });
 

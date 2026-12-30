@@ -413,7 +413,8 @@ test("home places at most ten affiliate banners and only adds placements to popu
   assert.deepEqual(sectionSlots, [9, 8, 1]);
   assert.equal(new Set([0, ...inlineSlots, ...sectionSlots, 2]).size, 10);
   assert.match(home, /betweenLatestCards=\{articleSelection.latest.length >= 5 \? <PublicPageAffiliateBanner rotationSlot=\{3\}/);
-  assert.match(homeEditorial, /\{index === 1 \? afterSecondSecondary : null\}/);
+  assert.doesNotMatch(homeEditorial, /index === 1 \? afterSecondSecondary/);
+  assert.match(homeEditorial, /\{\/\* The banner slot sits below the whole article list[\s\S]*?\{afterSecondSecondary\}/);
   for (const [section, slot] of [["steniatka", 4], ["starostlivost", 5], ["aktivity", 7]]) {
     assert.ok(home.includes(`articleSelection.bySection.${section}.length >= 2 ? <PublicPageAffiliateBanner rotationSlot={${slot}}`));
   }
@@ -447,7 +448,7 @@ test("Zverolinka remains one responsive editorial placement per supported viewpo
   assert.doesNotMatch(banner, /AffiliateRotatingBanner|data-affiliate|fetch\(/);
   assert.match(layout, /<ZverolinkaPublicFrame rail=\{<ZverolinkaBanner placement="rail" \/>\}>/);
   assert.match(frame, /if \(!canShowPublicPageExtraAffiliate\(pathname\)\)/);
-  assert.match(home, /portalSearchSlot=\{<HomePortalSearch \/>\}[\s\S]*?afterPortalSearchSlot=\{<ZverolinkaBanner placement="home" \/>\}/);
+  assert.match(home, /portalSearchSlot=\{[\s\S]*?<HomePortalSearch[\s\S]*?label: "Veterinár"[\s\S]*?afterPortalSearchSlot=\{<ZverolinkaBanner placement="home" \/>\}/);
   assert.match(hero, /data-unified-hero-portal-search>[\s\S]*?\{portalSearchSlot \? afterPortalSearchSlot : null\}/);
   assert.match(css, /\.rail,\s*\.banner\[data-zverolinka-placement="rail"\]\s*\{\s*display: none/);
   const wide = css.split("@media (min-width: 1200px)")[1];

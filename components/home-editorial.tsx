@@ -2,7 +2,7 @@ import { breedProfileHref } from "@/lib/breed-canonical";
 import { PublicEmptyState } from "@/components/public-visual-system/public-result-states";
 import Link from "next/link";
 import { PublicMagazineBanner } from "@/components/public-visual-system/public-magazine-banner";
-import { Fragment, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import type { Article } from "@/lib/content";
 import { articlePortalSection } from "@/lib/portal";
 import { ArticleCard } from "@/components/article-card";
@@ -45,22 +45,22 @@ function HomeArticleFeatureLayout({
           data-home-article-secondary={testId}
           data-home-latest-secondary={testId === "latest" ? "true" : undefined}
         >
-          {secondary.map((article, index) => (
-            <Fragment key={article.slug}>
-              <article
-                className="home-latest-item"
-                data-home-article-slug={article.slug}
-                data-home-article-date={article.dateIso}
-                data-home-article-section={articlePortalSection(article)}
-              >
-                <ArticleCard article={article} variant="compact" listItem={false} />
-              </article>
-              {index === 1 ? afterSecondSecondary : null}
-            </Fragment>
+          {secondary.map((article) => (
+            <article
+              className="home-latest-item"
+              key={article.slug}
+              data-home-article-slug={article.slug}
+              data-home-article-date={article.dateIso}
+              data-home-article-section={articlePortalSection(article)}
+            >
+              <ArticleCard article={article} variant="compact" listItem={false} />
+            </article>
           ))}
         </div>
         {action}
       </div>
+      {/* The banner slot sits below the whole article list, never between rows. */}
+      {afterSecondSecondary}
     </div>
   );
 }
