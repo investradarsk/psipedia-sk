@@ -1,0 +1,36 @@
+name: AV9 canine sound training
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "scripts/train-dog-av9.py"
+      - ".github/workflows/dog-voice-av9.yml"
+concurrency:
+  group: av9-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  train:
+    if: github.event_name == 'workflow_dispatch' || github.head_ref == 'feat/psi-hlas-av8'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: sudo apt-get update -qq && sudo apt-get install -y ffmpeg
+      - run: python -m pip install numpy==2.3.5 scikit-learn==1.8.0
+      - run: python -u scripts/train-dog-av9.py
+        env:
+          OPENBLAS_NUM_THREADS: "1"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: av9-candidate
+          path: av9.json
