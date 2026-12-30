@@ -20,9 +20,9 @@ try{
       const audio=new Float32Array(Uint8Array.from(atob(payload),c=>c.charCodeAt(0)).buffer);
       const filtered=bandLimitDogAudio(audio);
       return cases.map(([label,i])=>{
-        const {baseline,detected}=api.classifyCallWindow(audio,i,
+        const {baseline,detected,uncertainWhimper}=api.classifyCallWindow(audio,i,
           x=>classifier.classify(x,16000)[0]?.classifications[0]?.categories??[],()=>filtered);
-        return [label,baseline.vocal,detected.vocal];
+        return [label,baseline.vocal,detected.vocal,uncertainWhimper];
       });
     };
   });
@@ -30,10 +30,10 @@ try{
   for(const name of readdirSync(root).filter(n=>n.endsWith(".json"))){
     const cases=JSON.parse(readFileSync(join(root,name),"utf8"));
     const data=readFileSync(join(root,name.replace(".json",".pcm"))).toString("base64");
-    for(const [label,old,current] of await page.evaluate(([pcm,c])=>window.audit(pcm,c),[data,cases])){
+    for(const [label,old,current,uncertain] of await page.evaluate(([pcm,c])=>window.audit(pcm,c),[data,cases])){
       if(old && old!=="dog")assert.equal(current,old);
       const counts=stats[label]??={};
-      const pair=String(old)+" -> "+String(current);
+      const pair=String(old)+" -> "+String(current)+(uncertain?" uncertain":"");
       counts[pair]=(counts[pair]??0)+1;
     }
   }

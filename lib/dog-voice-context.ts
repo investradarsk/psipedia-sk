@@ -9,7 +9,7 @@ type Reading={evidence:string[];caption?:string;meaning?:string;priority:number}
 export function situation(event:VocalEvent,events:readonly VocalEvent[],frames:readonly BodyFrame[],
   signals:readonly Signal[],offset:number,blocked:boolean):Reading{
   const empty={evidence:[],priority:0};
-  if(blocked || event.vocal==="dog" || !(event.score>=.5))return empty;
+  if(blocked || event.uncertainWhimper || event.vocal==="dog" || !(event.score>=.5))return empty;
   const {start,end}=event;
   const samples=frames.filter(f=>f.at-offset>=start-1 && f.at-offset<=end+1);
   const track=samples[0]?.dogs[0]?.trackId;
@@ -31,7 +31,7 @@ export function situation(event:VocalEvent,events:readonly VocalEvent[],frames:r
   if(event.vocal==="whimper" && !caution && !nearby.some(x=>x.kind==="pause")){
     const people=samples.filter(f=>Math.abs(f.at-offset-(start+end)/2)<=(end-start)/2+.2 &&
       f.scene?.filter(o=>o.kind==="person" && o.score>=.6).length===1);
-    const repeated=events.some(e=>e.vocal==="whimper" && e.score>=.5 && e.end<=start && start-e.end<=1.5 &&
+    const repeated=events.some(e=>e.vocal==="whimper" && !e.uncertainWhimper && e.score>=.5 && e.end<=start && start-e.end<=1.5 &&
       e.start>=samples[0].at-offset);
     if(people.length>=2 && repeated && [...during,...after].some(x=>x.kind==="turn"))
       return {evidence:[...evidence,"Opakované kňučanie a človek na viacerých snímkach."],

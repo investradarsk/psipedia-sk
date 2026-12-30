@@ -2081,3 +2081,18 @@ test("Whimper contact requires a prior call, repeated human presence and a turn 
  assert.equal(run([earlier,call],[turn],frames.map(f=>({...f,scene:[]}))),undefined);
  assert.equal(run([earlier,call,{...call,vocal:"growl"}]),undefined);
 });
+import {supportedWhimper} from "../lib/dog-voice-soft.ts";
+test("Unconfirmed whimpers stay audible but cannot supply a contact interpretation",()=>{
+ const window={start:0,end:.5,vocal:"whimper",score:.7,energy:.1,uncertainWhimper:true};
+ const [event]=mergeVocalWindows([window]);
+ assert.equal(event.uncertainWhimper,true);
+ assert.equal(mergeVocalWindows([window,{...window,start:.5,end:1,uncertainWhimper:false}])[0].uncertainWhimper,undefined);
+ const scores=[{categoryName:"Whimper (dog)",score:.56}];
+ assert.equal(supportedWhimper(scores),true);
+ assert.equal(supportedWhimper([...scores,{categoryName:"Speech",score:.5}]),false);
+ assert.equal(supportedWhimper([]),false);
+ const first=[{categoryName:"Dog",score:.62},{categoryName:"Growling",score:.06}];
+ const second=()=>[{categoryName:"Growling",score:.62},{categoryName:"Dog",score:.45}];
+ assert.equal(checkSoftCall({vocal:"dog",score:.62},first,second).vocal,"growl");
+ assert.equal(checkSoftCall({vocal:null,score:0},first,second).vocal,null);
+});

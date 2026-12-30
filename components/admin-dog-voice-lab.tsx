@@ -203,6 +203,11 @@ export function AdminDogVoiceLab({
       const line = speechMoment(event, raw, mixed, {
         index:i, previous:m.previous, pulses:sounds?.detail.details[i]?.pulses,
       });
+      if(event.uncertainWhimper && !mixed){
+        const note="Kňučanie sa v ďalšom časovom výreze nepotvrdilo alebo chýba dostatok zvuku. Môže ísť aj o dychčanie.";
+        return {...line,caption:"Hm…",body:"Možné kňučanie alebo dychčanie",meaning:note,
+          confidence:"nízka" as const,specific:false,evidence:[note,...m.evidence]};
+      }
       const blocked=mixed || m.scene.ambiguous;
       const main=situation(event,events,bodyFrames,signals.base.items,offset,blocked);
       const zoom=situation(event,events,detailFrames,signals.detail.items,offset,blocked);
@@ -793,11 +798,11 @@ export function AdminDogVoiceLab({
                   „{featured.caption}“
                 </h3>
                 <p>{featured.meaning}</p>
-                <small>Zvuk · {vocalNames[featuredEvent.vocal]} · skóre detektora {featuredEvent.score.toFixed(2)} z 1</small>
+                <small>Zvuk · {featuredEvent.uncertainWhimper?"Možné kňučanie":vocalNames[featuredEvent.vocal]} · skóre detektora {featuredEvent.score.toFixed(2)} z 1</small>
                 <p>Obraz · {memory[featuredIndex].scene.body} Istota významu · {featured.confidence}.</p>
                 {done && file && <PersonalVoice event={featuredEvent} signature={sounds?.signatures?.[featuredIndex]}
                   pulses={sounds?.detail.details[featuredIndex]?.pulses.length ?? 0}
-                  blocked={!!measurements[featuredIndex].mix.length || memory[featuredIndex].scene.ambiguous || Number(reportedCount)>1}
+                  blocked={!!featuredEvent.uncertainWhimper || !!measurements[featuredIndex].mix.length || memory[featuredIndex].scene.ambiguous || Number(reportedCount)>1}
                   clip={file.size+"-"+file.lastModified}/>}
                 <details>
                   <summary>Prečo tento odhad?</summary>
@@ -1402,7 +1407,7 @@ export function AdminDogVoiceLab({
                         return (
                           <>
                             <strong>
-                              {vocalNames[event.vocal]}
+                              {event.uncertainWhimper?"Možné kňučanie":vocalNames[event.vocal]}
                             </strong>
                             {creative && (
                               <p>

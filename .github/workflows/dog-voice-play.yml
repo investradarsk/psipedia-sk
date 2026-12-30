@@ -5,6 +5,12 @@ on:
     paths:
       - "scripts/inspect-dog-play.py"
       - ".github/workflows/dog-voice-play.yml"
+      - "tests/dog-voice-play-audit.mjs"
+      - "lib/dog-voice-soft.ts"
+      - "lib/dog-voice-analysis-client.ts"
+concurrency:
+  group: dog-voice-play-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:

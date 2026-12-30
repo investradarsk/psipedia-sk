@@ -1,4 +1,4 @@
-import { checkSoftCall } from "./dog-voice-soft";
+import { checkSoftCall, supportedWhimper } from "./dog-voice-soft";
 import { canineSpectrum } from "./dog-voice-spectrum";
 import { signatureFromSpectrum } from "./dog-voice-personal";
 import { retryDogCandidate, retryShortBark } from "./dog-voice-esc";
@@ -253,7 +253,9 @@ export function classifyCallWindow(audio:Float32Array,offset:number,
   const baseline=detected;
   if(audio.length-begin>=hop*1.5)
     detected=checkSoftCall(baseline,original,shifted);
-  return {clean,energy,original,baseline,detected};
+  const uncertainWhimper=detected.vocal==="whimper" && (baseline.vocal!=="whimper" ||
+    audio.length-begin<hop*1.5 || !supportedWhimper(shifted()));
+  return {clean,energy,original,baseline,detected,uncertainWhimper};
 }
 
 export async function analyzeAudio(
@@ -316,7 +318,7 @@ export async function analyzeAudio(
     // prevent brief calls disappearing at a segment boundary.
     for (let offset = 0; offset < audio.length; offset += hop) {
       check(signal);
-      const {clean,energy,original,detected}=classifyCallWindow(audio,offset,
+      const {clean,energy,original,detected,uncertainWhimper}=classifyCallWindow(audio,offset,
         input=>classifier.classify(input,16000)[0]?.classifications[0]?.categories ?? [],
         ()=>bandLimited ??= bandLimitDogAudio(audio));
       windows.push({
@@ -329,6 +331,7 @@ export async function analyzeAudio(
             ? acousticFeatures(clean, 16000)
             : undefined,
         ...detected,
+        ...(uncertainWhimper?{uncertainWhimper:true}:{}),
       });
       await new Promise<void>((resolve) => setTimeout(resolve, 0));
     }
