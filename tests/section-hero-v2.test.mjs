@@ -133,7 +133,7 @@ test("homepage uses the managed shared hero while retaining its home.hero image 
   assert.match(home, /getSectionHeroVisual\("home\.hero"\)/);
   assert.match(home, /<UnifiedSectionHeroShell/);
   assert.match(home, /<UnifiedSectionHero/);
-  assert.match(home, /portalSearchSlot=\{<HomePortalSearch \/>\}/);
+  assert.match(home, /portalSearchSlot=\{[\s\S]*?<HomePortalSearch[\s\S]*?label: "Veterinár"/);
   assert.match(home, /data-home-hero/);
   assert.doesNotMatch(home, /className="hero-card"/);
 });
@@ -192,5 +192,5 @@ test("V2-05 landing styles use Premium tokens without replacing photographic her
   assert.match(editorialCss, /\[data-banner-semantic="urgent"\] \.calloutIcon/);
   assert.match(homeCss, /\.home-section-heading h2\)[\s\S]*?font-family:\s*var\(--ps-font-heading/);
   assert.match(home, /getSectionHeroVisual\("home\.hero"\)/);
-  assert.match(home, /portalSearchSlot=\{<HomePortalSearch/);
+  assert.match(home, /portalSearchSlot=\{[\s\S]*?<HomePortalSearch/);
 });
