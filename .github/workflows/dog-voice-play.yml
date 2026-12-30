@@ -11,12 +11,16 @@ jobs:
   annotations:
     if: github.event_name == 'workflow_dispatch' || github.head_ref == 'feat/psi-hlas-av8'
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Inspect checksummed annotation formats without raw recordings
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: sudo apt-get update -qq && sudo apt-get install -y ffmpeg
+      - name: Evaluate frozen auxiliary detector on reviewed audio
         run: |
           python3 scripts/inspect-dog-play.py || {
             status=$?
