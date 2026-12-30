@@ -76,6 +76,7 @@ const addedPrintifyEntries = [
   "node --experimental-strip-types --test|tests/shop-admin-navigation.test.mjs",
   "node --experimental-strip-types --test|tests/shop-public-texts.test.mjs",
   "node --experimental-strip-types --test|tests/shop-public-errors.test.mjs",
+  "node --experimental-strip-types --test|tests/shop-robots.test.mjs",
   "node --experimental-strip-types --test|tests/shop-public-security.test.mjs",
   "node --experimental-strip-types --test|tests/shop-private-photo.test.mjs",
   "node --experimental-strip-types --test|tests/shop-private-routes.test.mjs",

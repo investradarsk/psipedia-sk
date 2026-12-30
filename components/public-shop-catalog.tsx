@@ -2,13 +2,14 @@
 
 import { catalogBreeds } from "@/lib/shop-breeds";
 import Link from "next/link";
-import { useMemo, useRef, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useRef, useSyncExternalStore } from "react";
 import { formatPreviewPrice } from "@/lib/shop-preview-catalog";
 import type { PublicShopProduct } from "@/lib/shop-public-catalog";
 import {
   filterPublicShopProducts,
   highlightShopSearchText,
   isPublicShopPriceRange,
+  isPublicShopSearchShortcut,
   isPublicShopSort,
   PUBLIC_SHOP_SORTS,
   pagePublicShopProducts,
@@ -132,6 +133,22 @@ export function PublicShopCatalog({ products }: { products: PublicShopProduct[] 
   const focusResults = (event: React.MouseEvent) => {
     if (event.detail === 0) requestAnimationFrame(() => resultStatus.current?.focus());
   };
+  // Bare "/" jumps to search from anywhere on the catalogue page, unless
+  // the visitor is already typing in a field (see isPublicShopSearchShortcut).
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement | null;
+      const editable = Boolean(
+        target?.closest("input, textarea, select, [contenteditable='true']"),
+      );
+      if (!isPublicShopSearchShortcut(event, editable)) return;
+      event.preventDefault();
+      searchInput.current?.focus();
+      searchInput.current?.select();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
   const search = useSyncExternalStore(subscribeCatalog, browserSearch, serverSearch);
   const view = useMemo(() => readCatalogView(search, products), [search, products]);
   const { query, category, breed, size, priceRange, sort, shownCount } = view;
@@ -200,11 +217,19 @@ export function PublicShopCatalog({ products }: { products: PublicShopProduct[] 
             <input
               ref={searchInput}
               type="search"
-              aria-label="Hľadať produkt"
+              aria-label="Hľadať produkt (klávesová skratka /, Escape vymaže hľadaný výraz)"
+              aria-keyshortcuts="/ Escape"
               aria-controls="zoznam-produktov"
               aria-describedby="pocet-vysledkov"
               value={query}
               onChange={(event) => change({ query: event.target.value })}
+              onKeyDown={(event) => {
+                // Escape clears only the search term; other filters stay and
+                // focus remains in the field so typing can continue at once.
+                if (event.key !== "Escape" || query === "") return;
+                event.preventDefault();
+                change({ query: "" });
+              }}
               maxLength={100}
               placeholder="Produkt alebo plemeno…"
               autoComplete="off"

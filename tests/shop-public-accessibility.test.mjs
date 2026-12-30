@@ -141,3 +141,146 @@ test("mobile form inputs are at least 16px so iOS does not zoom on focus", () =>
     assert.match(read(path), /font-size: 16px/, `${path} needs 16px mobile inputs`);
   }
 });
+
+test("launch notice and review errors mark fields and focus the first error", () => {
+  const launch = read("components/public-shop-launch-notice.tsx");
+  assert.match(launch, /id="launch-notice-email"/);
+  assert.match(launch, /aria-invalid=\{fieldErrors\.email \|\| undefined\}/);
+  assert.match(launch, /aria-invalid=\{fieldErrors\.consent \|\| undefined\}/);
+  assert.match(launch, /getElementById\(firstError\)\?\.focus\(\)/);
+
+  const reviews = read("components/public-shop-reviews.tsx");
+  assert.match(reviews, /id="shop-review-errors"/);
+  assert.match(reviews, /aria-invalid=\{fieldErrors\.authorName \|\| undefined\}/);
+  assert.match(reviews, /aria-invalid=\{fieldErrors\.text \|\| undefined\}/);
+  assert.match(reviews, /getElementById\(firstError\)\?\.focus\(\)/);
+});
+
+test("editing the tracking order number clears the stale error and notice", () => {
+  const tracking = read("components/public-shop-tracking.tsx");
+  assert.match(tracking, /function changeOrderNumber\(value: string\)/);
+  assert.match(tracking, /setErrors\(\[\]\);\s*\n\s*setNotice\(""\);/);
+  assert.match(tracking, /onChange=\{\(event\) => changeOrderNumber\(event\.target\.value\)\}/);
+});
+
+test("editing the account address clears its stale error and saved notice", () => {
+  const account = read("components/public-shop-account.tsx");
+  assert.match(account, /const changeAddress =/);
+  assert.match(account, /delete next\[key\]/);
+  assert.match(account, /onChange=\{\(event\) => changeAddress\(key, event\.target\.value\)\}/);
+  assert.match(account, /changeAddress\("country"/);
+});
+
+test("editing a checkout field clears its stale validation error", () => {
+  const checkout = read("components/public-shop-checkout.tsx");
+  assert.match(checkout, /const set = \(field: keyof PublicCheckoutValues, value: string\)/);
+  assert.match(checkout, /delete next\[field\]/);
+  assert.match(checkout, /onChange=\{\(event\) => set\(name, event\.target\.value\)\}/);
+  assert.match(checkout, /set\("country", event\.target\.value\)/);
+});
+
+test("editing the coupon code clears its stale result and discount", () => {
+  const checkout = read("components/public-shop-checkout.tsx");
+  assert.match(
+    checkout,
+    /normalizeCouponCode\(event\.target\.value\) !==\s+normalizeCouponCode\(appliedCoupon\)/,
+  );
+  assert.match(checkout, /setAppliedCoupon\(""\)/);
+});
+
+test("editing a review field clears the stale error list and notice", () => {
+  const reviews = read("components/public-shop-reviews.tsx");
+  assert.match(reviews, /function clearStaleFeedback\(field: "rating" \| "authorName" \| "text"\)/);
+  assert.match(reviews, /setErrors\(\[\]\)/);
+  assert.match(reviews, /setNotice\(""\)/);
+  assert.match(reviews, /clearStaleFeedback\("rating"\)/);
+  assert.match(reviews, /clearStaleFeedback\("authorName"\)/);
+  assert.match(reviews, /clearStaleFeedback\("text"\)/);
+});
+
+test("editing a launch notice field clears the stale error list and message", () => {
+  const notice = read("components/public-shop-launch-notice.tsx");
+  assert.match(notice, /function clearStaleFeedback\(field\?: "email" \| "consent"\)/);
+  assert.match(notice, /setErrors\(\[\]\)/);
+  assert.match(notice, /setMessage\(""\)/);
+  assert.match(notice, /clearStaleFeedback\("email"\)/);
+  assert.match(notice, /clearStaleFeedback\(\)/);
+  assert.match(notice, /clearStaleFeedback\("consent"\)/);
+});
+
+test("Escape in catalogue search clears only the search term", () => {
+  const catalog = read("components/public-shop-catalog.tsx");
+  assert.match(catalog, /aria-keyshortcuts="\/ Escape"/);
+  assert.match(catalog, /event\.key !== "Escape" \|\| query === ""/);
+  assert.match(catalog, /event\.preventDefault\(\);\s*\n\s*change\(\{ query: "" \}\);/);
+});
+
+test("shop form fields hint the mobile keyboard enter key", () => {
+  const tracking = read("components/public-shop-tracking.tsx");
+  assert.match(tracking, /enterKeyHint="search"/);
+  const checkout = read("components/public-shop-checkout.tsx");
+  assert.match(checkout, /enterKeyHint="done"/);
+  assert.match(checkout, /enterKeyHint="next"/);
+  const account = read("components/public-shop-account.tsx");
+  assert.match(account, /autoComplete="current-password" enterKeyHint="done"/);
+  assert.match(account, /autoComplete="new-password" enterKeyHint="done"/);
+  assert.match(account, /enterKeyHint="next"/);
+  assert.match(read("components/public-shop-launch-notice.tsx"), /enterKeyHint="next"/);
+  assert.match(read("components/public-shop-reviews.tsx"), /enterKeyHint="next"/);
+});
+
+test("code and e-mail fields disable mobile autocorrect and capitalisation", () => {
+  const checkout = read("components/public-shop-checkout.tsx");
+  // Coupon codes are typed in capitals without autocorrect rewriting them.
+  assert.match(checkout, /autoCapitalize="characters"\s*\n\s*autoCorrect="off"\s*\n\s*spellCheck=\{false\}/);
+  // The checkout e-mail field opts into the same protection via code: true.
+  assert.match(checkout, /autoCapitalize=\{options\.code \? "none" : undefined\}/);
+  assert.match(checkout, /autoCorrect=\{options\.code \? "off" : undefined\}/);
+  assert.match(checkout, /spellCheck=\{options\.code \? false : undefined\}/);
+  assert.match(checkout, /autoComplete: "email",\s*\n\s*code: true,/);
+  const tracking = read("components/public-shop-tracking.tsx");
+  assert.match(tracking, /autoCapitalize="characters"\s*\n\s*autoCorrect="off"\s*\n\s*spellCheck=\{false\}/);
+  const account = read("components/public-shop-account.tsx");
+  assert.equal(
+    account.match(/autoCapitalize="none"\s*\n\s*autoCorrect="off"\s*\n\s*spellCheck=\{false\}/g)?.length,
+    2,
+  );
+  assert.match(
+    read("components/public-shop-launch-notice.tsx"),
+    /autoCapitalize="none"\s*\n\s*autoCorrect="off"\s*\n\s*spellCheck=\{false\}/,
+  );
+});
+
+test("saved address postal code uses the numeric mobile keyboard like checkout", () => {
+  const account = read("components/public-shop-account.tsx");
+  assert.match(account, /inputMode=\{options\.inputMode\}/);
+  assert.match(account, /maxLength=\{options\.maxLength\}/);
+  assert.match(
+    account,
+    /addressField\("postalCode", "PSČ", "postal-code", \{ inputMode: "numeric", maxLength: 6 \}\)/,
+  );
+});
+
+test("account and launch-notice e-mail fields use the e-mail mobile keyboard", () => {
+  const account = read("components/public-shop-account.tsx");
+  assert.equal(account.match(/type="email"\s*\n\s*inputMode="email"/g)?.length, 2);
+  assert.match(
+    read("components/public-shop-launch-notice.tsx"),
+    /type="email"\s*\n\s*inputMode="email"/,
+  );
+});
+
+test("account form fields carry name attributes for password managers and autofill", () => {
+  const account = read("components/public-shop-account.tsx");
+  assert.equal(account.match(/name="email"/g)?.length, 2);
+  assert.equal(account.match(/name="password"/g)?.length, 2);
+  assert.match(account, /<input name="name" autoComplete="name"/);
+  assert.match(account, /id=\{`konto-adresa-\$\{key\}`\}\s*\n\s*name=\{key\}/);
+});
+
+test("checkout form fields carry name attributes for autofill", () => {
+  const checkout = read("components/public-shop-checkout.tsx");
+  assert.match(checkout, /id=\{`checkout-\$\{name\}`\}\s*\n\s*name=\{name\}/);
+  assert.match(checkout, /id="checkout-coupon"\s*\n\s*name="coupon"/);
+  assert.match(checkout, /id="checkout-country"\s*\n\s*name="country"/);
+});

@@ -387,3 +387,30 @@ export function writeCatalogView(search: string, view: CatalogView) {
   }
   return params.toString();
 }
+
+/**
+ * Keyboard shortcut that jumps to catalogue search: a bare "/" outside any
+ * editable field. Modified keys, IME composition and already-handled events
+ * are left alone so typing and browser shortcuts keep working as usual.
+ */
+export function isPublicShopSearchShortcut(
+  event: {
+    key: string;
+    altKey?: boolean;
+    ctrlKey?: boolean;
+    metaKey?: boolean;
+    defaultPrevented?: boolean;
+    isComposing?: boolean;
+  },
+  targetIsEditable: boolean,
+): boolean {
+  return (
+    event.key === "/" &&
+    !event.altKey &&
+    !event.ctrlKey &&
+    !event.metaKey &&
+    !event.defaultPrevented &&
+    !event.isComposing &&
+    !targetIsEditable
+  );
+}

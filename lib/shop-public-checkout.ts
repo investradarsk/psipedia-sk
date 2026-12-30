@@ -146,3 +146,14 @@ export function publicCheckoutSummary(input: {
     canOrder: false,
   };
 }
+
+/**
+ * Delivery details are never stored or sent, so leaving or reloading the
+ * checkout would silently lose everything typed. The checkout warns first
+ * when any field holds real input; the default country alone is not input.
+ */
+export function hasPublicCheckoutUnsavedData(values: PublicCheckoutValues): boolean {
+  return (Object.keys(values) as (keyof PublicCheckoutValues)[]).some(
+    (field) => field !== "country" && values[field].trim() !== "",
+  );
+}

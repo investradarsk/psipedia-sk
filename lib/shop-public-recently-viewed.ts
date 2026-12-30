@@ -30,6 +30,17 @@ export function parseStoredPublicRecentlyViewed(raw: string | null): string[] {
   }
 }
 
+/**
+ * Undo for clearing the history: slugs viewed since the clear stay newest,
+ * the cleared ones follow in their original order, without duplicates.
+ */
+export function restoreClearedPublicRecentlyViewed(
+  current: readonly string[],
+  cleared: readonly string[],
+): string[] {
+  return [...new Set([...current, ...cleared])].slice(0, PUBLIC_RECENTLY_VIEWED_LIMIT);
+}
+
 /** Recently viewed products from the current catalogue, newest first. */
 export function recentlyViewedPublicProducts(
   viewed: readonly string[],

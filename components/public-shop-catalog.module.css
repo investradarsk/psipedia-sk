@@ -49,6 +49,10 @@
   padding: 0;
 }
 .card {
+  /* Pri stovkách produktov prehliadač nevykresľuje karty mimo obrazovky,
+     kým sa k nim používateľ nepriblíži; auto si zapamätá skutočnú výšku. */
+  content-visibility: auto;
+  contain-intrinsic-size: auto 460px;
   display: flex;
   flex-direction: column;
   border: 1px solid var(--line);

@@ -8,6 +8,7 @@ import {
   defaultCatalogView,
   highlightShopSearchText,
   isPublicShopPriceRange,
+  isPublicShopSearchShortcut,
   isPublicShopSort,
   normalizeShopSearchText,
   pagePublicShopProducts,
@@ -366,4 +367,24 @@ test("price filter, sorting and counts use the chosen size's variant price", () 
   const component = readFileSync("components/public-shop-catalog.tsx", "utf8");
   assert.match(component, /publicShopProductPrice\(product, size\)/);
   assert.match(component, /publicShopSizeCounts/);
+});
+
+test("bare slash jumps to catalogue search only outside editable fields", () => {
+  assert.equal(isPublicShopSearchShortcut({ key: "/" }, false), true);
+  // Typing a slash into a field must stay typing, not steal focus.
+  assert.equal(isPublicShopSearchShortcut({ key: "/" }, true), false);
+  for (const event of [
+    { key: "/", ctrlKey: true },
+    { key: "/", metaKey: true },
+    { key: "/", altKey: true },
+    { key: "/", defaultPrevented: true },
+    { key: "/", isComposing: true },
+    { key: "?" },
+  ]) {
+    assert.equal(isPublicShopSearchShortcut(event, false), false);
+  }
+  const component = readFileSync("components/public-shop-catalog.tsx", "utf8");
+  assert.match(component, /aria-keyshortcuts="\/ Escape"/);
+  assert.match(component, /addEventListener\("keydown", onKeyDown\)/);
+  assert.match(component, /removeEventListener\("keydown", onKeyDown\)/);
 });

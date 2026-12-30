@@ -13,6 +13,7 @@ import {
   publicCartTotals,
   reconcilePublicCart,
   removePublicCartItem,
+  restoreRemovedPublicCartItem,
   restoreSavedPublicCartItem,
   setPublicCartQuantity,
   type PublicCartItem,
@@ -132,10 +133,12 @@ function QuantityInput({
   value,
   ariaLabel,
   onCommit,
+  confirmOnEnter = false,
 }: {
   value: number;
   ariaLabel?: string;
   onCommit: (quantity: number) => void;
+  confirmOnEnter?: boolean;
 }) {
   const [draft, setDraft] = useState<string | null>(null);
   return (
@@ -153,6 +156,16 @@ function QuantityInput({
         if (Number.isInteger(parsed) && parsed >= 1 && parsed <= 99) onCommit(parsed);
       }}
       onBlur={() => setDraft(null)}
+      onKeyDown={(event) => {
+        // In the cart the quantity already commits while typing, so Enter
+        // ("done" on mobile keyboards) just finishes editing: blur reverts
+        // an empty/invalid draft and closes the keyboard. In the add-to-cart
+        // form Enter keeps its submit meaning and adds the product.
+        if (confirmOnEnter && event.key === "Enter") {
+          event.preventDefault();
+          event.currentTarget.blur();
+        }
+      }}
     />
   );
 }
@@ -164,6 +177,10 @@ export function AddToPublicCart({ product }: { product: PublicShopProduct }) {
   const [personalization, setPersonalization] = useState("");
   const [added, setAdded] = useState<"" | "ok" | "capped" | "full">("");
 
+  // A stale "Pridané" notice after changing variant/quantity/name would
+  // claim the new selection is already in the cart; clear it on any change.
+  const clearAdded = () => setAdded("");
+
   const add = () => {
     const next = addPublicCartItem(items, product, { variant, quantity, personalization });
     const before = publicCartTotals(items).count;
@@ -174,7 +191,15 @@ export function AddToPublicCart({ product }: { product: PublicShopProduct }) {
   };
 
   return (
-    <div className={styles.addBox}>
+    <form
+      className={styles.addBox}
+      onSubmit={(event) => {
+        // Enter in the quantity/name field adds to the cart like the button;
+        // nothing is sent anywhere, the cart lives in this browser only.
+        event.preventDefault();
+        if (variant) add();
+      }}
+    >
       {product.variantPrices && (
         <strong aria-live="polite">
           Vybraný variant za {formatPreviewPrice(publicVariantPrice(product, variant))}
@@ -190,7 +215,7 @@ export function AddToPublicCart({ product }: { product: PublicShopProduct }) {
                 name={`variant-${product.slug}`}
                 value={option}
                 checked={variant === option}
-                onChange={(event) => setVariant(event.target.value)}
+                onChange={(event) => { setVariant(event.target.value); clearAdded(); }}
               />
               <span>{option}</span>
             </label>
@@ -199,7 +224,7 @@ export function AddToPublicCart({ product }: { product: PublicShopProduct }) {
       </fieldset>
       <label>
         Množstvo
-        <QuantityInput value={quantity} onCommit={setQuantity} />
+        <QuantityInput value={quantity} onCommit={(next) => { setQuantity(next); clearAdded(); }} />
       </label>
       <label>
         Meno na produkte (nepovinné)
@@ -207,7 +232,7 @@ export function AddToPublicCart({ product }: { product: PublicShopProduct }) {
           type="text"
           maxLength={40}
           value={personalization}
-          onChange={(event) => setPersonalization(event.target.value)}
+          onChange={(event) => { setPersonalization(event.target.value); clearAdded(); }}
           placeholder="napr. Rex"
           aria-describedby={`personalizacia-nahlad-${product.slug}`}
         />
@@ -222,7 +247,7 @@ export function AddToPublicCart({ product }: { product: PublicShopProduct }) {
           "Meno sa vytlačí presne tak, ako ho napíšete."
         )}
       </p>
-      <button type="button" onClick={add} disabled={!variant}>
+      <button type="submit" disabled={!variant}>
         Pridať do košíka
       </button>
       {added === "ok" && (
@@ -242,7 +267,7 @@ export function AddToPublicCart({ product }: { product: PublicShopProduct }) {
           <Link href="/obchod/kosik">Pozrieť košík</Link>
         </p>
       )}
-    </div>
+    </form>
   );
 }
 
@@ -256,6 +281,13 @@ export function PublicCartView({
   const { items, ready, update } = usePublicCart();
   const { saved, updateSaved } = useSavedForLater();
   const [notice, setNotice] = useState("");
+  // Last removed item (cart or saved-for-later) so an accidental removal —
+  // including its personalization — can be undone from the notice itself.
+  const [lastRemoved, setLastRemoved] = useState<{
+    item: PublicCartItem;
+    list: "cart" | "saved";
+    index: number;
+  } | null>(null);
   const noticeRef = useRef<HTMLParagraphElement>(null);
   const reconciled = useRef(false);
   // Tlačidlo, ktoré položku odstránilo/presunulo, z DOM zmizne; bez presunu
@@ -263,6 +295,7 @@ export function PublicCartView({
   // výsledku by sa nedozvedel. Oznámenie preto dostane aj focus.
   const announce = (text: string, moveFocus: boolean) => {
     setNotice(text);
+    setLastRemoved(null);
     // Focus presúvame len pri ovládaní klávesnicou/čítačkou; pri dotyku by
     // stránka zbytočne odskočila na oznámenie hore.
     if (moveFocus) requestAnimationFrame(() => noticeRef.current?.focus());
@@ -303,14 +336,63 @@ export function PublicCartView({
   };
 
   const removeItem = (item: PublicCartItem, moveFocus: boolean) => {
+    const index = items.findIndex(
+      (entry) => publicCartItemKey(entry) === publicCartItemKey(item),
+    );
     update(removePublicCartItem(items, publicCartItemKey(item)));
     announce(`„${item.title}“ je odstránené z košíka.`, moveFocus);
+    setLastRemoved({ item, list: "cart", index });
   };
 
   const removeSaved = (item: PublicCartItem, moveFocus: boolean) => {
+    const index = saved.findIndex(
+      (entry) => publicCartItemKey(entry) === publicCartItemKey(item),
+    );
     updateSaved(removePublicCartItem(saved, publicCartItemKey(item)));
     announce(`„${item.title}“ je odstránené z uložených na neskôr.`, moveFocus);
+    setLastRemoved({ item, list: "saved", index });
   };
+
+  const undoRemove = (moveFocus: boolean) => {
+    if (!lastRemoved) return;
+    const { item, list, index } = lastRemoved;
+    const result = restoreRemovedPublicCartItem(list === "cart" ? items : saved, item, index);
+    if (!result.restored) {
+      announce(
+        list === "cart"
+          ? "Košík je plný, položku sa nepodarilo vrátiť."
+          : "Uložené na neskôr je plné, položku sa nepodarilo vrátiť.",
+        moveFocus,
+      );
+      // Keep the undo offer: freeing a slot must not require re-adding by hand.
+      setLastRemoved(lastRemoved);
+      return;
+    }
+    if (list === "cart") update(result.items);
+    else updateSaved(result.items);
+    announce(
+      list === "cart"
+        ? `„${item.title}“ je späť v košíku.`
+        : `„${item.title}“ je späť v uložených na neskôr.`,
+      moveFocus,
+    );
+  };
+
+  const noticeBlock = notice && (
+    <p role="status" ref={noticeRef} tabIndex={-1} className={styles.notice}>
+      {notice}{" "}
+      {lastRemoved && (
+        <button
+          type="button"
+          className={styles.undoButton}
+          aria-label={`Vrátiť ${lastRemoved.item.title} späť`}
+          onClick={(event) => undoRemove(keyboardActivated(event))}
+        >
+          Vrátiť späť
+        </button>
+      )}
+    </p>
+  );
 
   const savedSection = saved.length > 0 && (
     <section aria-label="Uložené na neskôr" className={styles.saved}>
@@ -368,11 +450,7 @@ export function PublicCartView({
     return (
       <div className={styles.cartEmpty}>
         <PublicShopNotice kind="cart-empty" />
-        {notice && (
-          <p role="status" ref={noticeRef} tabIndex={-1} className={styles.notice}>
-            {notice}
-          </p>
-        )}
+        {noticeBlock}
         {savedSection}
       </div>
     );
@@ -384,11 +462,7 @@ export function PublicCartView({
 
   return (
     <div className={styles.cart}>
-      {notice && (
-        <p role="status" ref={noticeRef} tabIndex={-1} className={styles.notice}>
-          {notice}
-        </p>
-      )}
+      {noticeBlock}
       <ul className={styles.items}>
         {items.map((item) => {
           const key = publicCartItemKey(item);
@@ -433,6 +507,7 @@ export function PublicCartView({
                 <label>
                   Množstvo
                   <QuantityInput
+                    confirmOnEnter
                     ariaLabel={`Množstvo produktu ${item.title}`}
                     value={item.quantity}
                     onCommit={(quantity) => update(setPublicCartQuantity(items, key, quantity))}

@@ -1,35 +1,42 @@
+import { env } from "cloudflare:workers";
 import type { MetadataRoute } from "next";
 import { SITE_URL } from "@/lib/seo";
+import { shopRobotsDisallowPaths } from "@/lib/shop-robots";
 
 const INTERNAL_CRAWL_PATHS = ["/admin/", "/api/", "/hladat", "/oblubene"];
 
 export default function robots(): MetadataRoute.Robots {
+  const bindings = env as unknown as { PSIPEDIA_PUBLIC_SHOP?: string };
+  const disallow = [
+    ...INTERNAL_CRAWL_PATHS,
+    ...shopRobotsDisallowPaths(bindings.PSIPEDIA_PUBLIC_SHOP),
+  ];
   return {
     rules: [
       {
         userAgent: "*",
         allow: "/",
-        disallow: INTERNAL_CRAWL_PATHS,
+        disallow,
       },
       {
         userAgent: "Googlebot",
         allow: "/",
-        disallow: INTERNAL_CRAWL_PATHS,
+        disallow,
       },
       {
         userAgent: "Google-Extended",
         allow: "/",
-        disallow: INTERNAL_CRAWL_PATHS,
+        disallow,
       },
       {
         userAgent: "OAI-SearchBot",
         allow: "/",
-        disallow: INTERNAL_CRAWL_PATHS,
+        disallow,
       },
       {
         userAgent: "ChatGPT-User",
         allow: "/",
-        disallow: INTERNAL_CRAWL_PATHS,
+        disallow,
       },
       {
         userAgent: "GPTBot",
@@ -38,12 +45,12 @@ export default function robots(): MetadataRoute.Robots {
       {
         userAgent: "Claude-SearchBot",
         allow: "/",
-        disallow: INTERNAL_CRAWL_PATHS,
+        disallow,
       },
       {
         userAgent: "Claude-User",
         allow: "/",
-        disallow: INTERNAL_CRAWL_PATHS,
+        disallow,
       },
       {
         userAgent: "ClaudeBot",

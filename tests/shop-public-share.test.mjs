@@ -46,3 +46,13 @@ test("share button uses the browser sheet or clipboard, nothing is sent", () => 
   assert.match(css, /prefers-reduced-motion/);
   assert.match(css, /var\(--forest/);
 });
+
+test("share confirmation clears itself, fallback link stays for manual copying", () => {
+  const component = readFileSync("components/public-shop-share.tsx", "utf8");
+  assert.match(component, /statusPersistent/);
+  assert.match(component, /window\.setTimeout\(\(\) => setStatus\(""\)/);
+  assert.match(component, /window\.clearTimeout\(timer\)/);
+  // Fallback URL must not auto-clear before the customer can copy it.
+  assert.match(component, /setStatusPersistent\(true\);\s*setStatus\(`Odkaz na produkt:/);
+  assert.match(component, /if \(!status \|\| statusPersistent\) return;/);
+});

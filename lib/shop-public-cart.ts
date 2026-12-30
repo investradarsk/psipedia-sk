@@ -98,6 +98,30 @@ export function removePublicCartItem(
   return items.filter((item) => publicCartItemKey(item) !== key);
 }
 
+/**
+ * Undoes a removal: puts the item back at its old position (clamped to the
+ * current list), merging quantity when the same item was re-added meanwhile.
+ * A full list that does not already hold the item refuses the restore
+ * (restored: false) instead of silently dropping something else.
+ */
+export function restoreRemovedPublicCartItem(
+  items: readonly PublicCartItem[],
+  item: PublicCartItem,
+  index: number,
+): { items: PublicCartItem[]; restored: boolean } {
+  const key = publicCartItemKey(item);
+  if (items.some((entry) => publicCartItemKey(entry) === key)) {
+    return { items: mergeItems([...items, item]), restored: true };
+  }
+  if (items.length >= PUBLIC_CART_MAX_ITEMS) return { items: [...items], restored: false };
+  const at = Number.isFinite(index)
+    ? Math.min(Math.max(Math.floor(index), 0), items.length)
+    : items.length;
+  const next = [...items];
+  next.splice(at, 0, { ...item });
+  return { items: next, restored: true };
+}
+
 /** Quantity below 1 removes the item; quantity is capped per item. */
 export function setPublicCartQuantity(
   items: readonly PublicCartItem[],
