@@ -146,7 +146,7 @@ try {
   assert.equal(await page.locator("video").count(), 1, "one shared video for sound and pose");
   assert.equal(await page.locator("input[type=file]").count(), 1, "one upload for the clip");
   await page.getByText(/Čo sa pes môže snažiť komunikovať/).waitFor({ timeout: 180000 });
-  await page.getByText(/AV11 · hlas a obraz/).waitFor();
+  await page.getByText(/AV12 · hlas a obraz/).waitFor();
   await page.getByRole("region",{name:"Časová os reči tela"}).getByRole("button",{name:/Preskúmať detail/}).waitFor({timeout:180000});
   const catalogue=page.getByText(/Katalóg prejavov · ako čítať/);
   await catalogue.click();

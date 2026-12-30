@@ -94,7 +94,7 @@ export function faceMotionGeometry(dog: BodyDetection, aspect: number) {
   const first=ear(0),second=ear(1);
   return {leftFirst:a.x<b.x,eyeL:span(l.map(local),"y"),eyeR:span(r.map(local),"y"),
     earL:first?.y??null,earR:second?.y??null,firstEarLeft:first?.left,secondEarLeft:second?.left,warmPatch:face.warmPatch,noseX:nc.x,noseY:nc.y,noseWidth:span(n,"x"),
-    lowerSpan:m?span(m,"y"):null,lowerOffset:m?Math.abs(center(m).y-nc.y):null,scale};
+    mouthWidth:m?span(m,"x"):null,lowerSpan:m?span(m,"y"):null,lowerOffset:m?Math.abs(center(m).y-nc.y):null,scale};
 }
 
 export function faceMotionAtSound(frames: readonly BodyFrame[], start: number, end: number) {

@@ -190,8 +190,8 @@ export function AdminDogVoiceLab({
     [events,sounds,bodyFrames,offset]);
   const signals=useMemo(()=>{
     const clean=events.filter((_,i)=>!measurements[i].mix.length);
-    const base=readSignals(bodyFrames,clean,offset);
-    const detail=readSignals(detailFrames,clean,offset);
+    const base=readSignals(bodyFrames,clean,offset,events);
+    const detail=readSignals(detailFrames,clean,offset,events);
     const items=base.items.filter(x=>!detail.items.some(y=>x.kind===y.kind && x.start<=y.end && y.start<=x.end));
     return {base,detail,items:items.concat(detail.items).sort((a,b)=>a.start-b.start),
       eyes:base.eyeWindows+detail.eyeWindows,body:base.bodyPairs+detail.bodyPairs};
@@ -649,7 +649,7 @@ export function AdminDogVoiceLab({
             Čo by asi povedal váš pes? Automaticky vyhodnotíme zvuky, anatómiu, okolie a priebeh. Po analýze uvidíte odhad a dôkazy. Nejde o doslovný preklad.
           </p>
         </div>
-        <span className={styles.badge}>{publicBeta ? "Beta verzia" : "Správa experimentu"} · AV11 · hlas a obraz</span>
+        <span className={styles.badge}>{publicBeta ? "Beta verzia" : "Správa experimentu"} · AV12 · hlas a obraz</span>
       </div>
       <LiveVoice disabled={!!progress} />
       <div id="dog-clip-input" className={styles.controls}>
@@ -1183,7 +1183,7 @@ export function AdminDogVoiceLab({
           {done && includeBody && !isAudio && !soundOnly && (
             <section className={styles.signals} aria-label="Časová os reči tela">
               <h3>Reč tela v čase · {signals.items.length} pozorovaní</h3>
-              <p>Pri jednom psovi sledujeme oči, uši, papuľu, hlavu, postoj, zdvih aj striedanie labiek, posun trupu, koreň chvosta, zastavenie a úklon. Ide o experimentálny odhad.</p>
+              <p>Pri jednom psovi sledujeme oči, uši, papuľu, hlavu, postoj, zdvih aj striedanie labiek, posun trupu, koreň chvosta, zastavenie a úklon. Pri bočnom zábere hľadáme aj kývanie chvosta. Pri dvoch psoch porovnávame úklon, priblíženie, zastavenie a odstup. Ide o experimentálny odhad.</p>
               {pose && <BodyReadout frame={pose}/>}
               <button type="button" disabled={!!progress} aria-pressed={markTip} onClick={()=>{video.current?.pause();setMarkTip(!markTip);if(!markTip)video.current?.scrollIntoView({block:"center"})}}>
                 {markTip?"Zrušiť označenie":"Sledovať špičku chvosta po označení"}</button>
@@ -1197,7 +1197,7 @@ export function AdminDogVoiceLab({
               {!signals.items.length && <p>Žiadnu zmenu sa nepodarilo spoľahlivo zachytiť. Pes sa aj tak mohol hýbať.</p>}
               {signals.items.map(x=>{
                 const group=catalogue.find(g=>g.id===(x.kind==="turn"?"head":x.kind))!;
-                const [name,url,level]=sources[group.source];
+                const [name,url,level]=sources[x.source??group.source];
                 return <article key={x.kind+"-"+x.start}>
                   <button type="button" disabled={!!progress} onClick={()=>seekMoment(x.start)}>{(offset+x.start).toFixed(2)} – {(offset+x.end).toFixed(2)} s · {x.title}</button>
                   <p>{x.detail}</p><p>{x.interpretation}</p>

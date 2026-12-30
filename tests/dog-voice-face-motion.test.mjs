@@ -305,3 +305,79 @@ test("AV11 head motion overlapping steps cannot suggest a response to a sound",(
  assert.equal(situation(e,[e],fs,signals,0,false).priority,1);
  assert.equal(situation(e,[e],fs,signals.concat(gait(fs)),0,false).priority,0);
 });
+
+import {tailAxis} from "../lib/dog-voice-tail.ts";
+function tailImage(degrees,mirror=false){
+ const w=240,h=180,buf=new Uint8ClampedArray(4*w*h).fill(230);
+ const root={x:.5,y:.5},neck={x:mirror?.875:.125,y:.5};
+ const angle=degrees*Math.PI/180;
+ for(let j=0;j<h;j++)for(let i=0;i<w;i++){
+   const x=(i-120)*(mirror?-1:1),y=j-90;
+   if(x>=0 && x<60 && Math.abs(y*Math.cos(angle)-x*Math.sin(angle))<4)
+     buf.fill(35,4*(j*w+i),4*(j*w+i)+4);
+ }
+ return tailAxis(buf,w,h,neck,root);
+}
+const tailSeq=angles=>angles.map((a,i)=>({...stance(i),tailAngle:tailImage(a)}));
+test("AV12 tail direction handles mirrored contrast and requires repeated reversals",()=>{
+ for(const a of [-35,0,30])for(const flip of [true,false])assert.ok(Math.abs(tailImage(a,flip)-a)<5);
+ const fs=tailSeq([0,15,30,15,0,-15,0,15]);
+ const read=()=>readSignals(fs,[]).items.filter(x=>x.kind==="wag");
+ assert.equal(read().length,1);
+ fs[3].cut=true;assert.equal(read().length,0);
+ fs[3].cut=false;fs[4].tailAngle=undefined;assert.equal(read().length,0);
+ fs[4].tailAngle=0;fs[4].dogs[0].trackId=2;assert.equal(read().length,0);
+});
+test("AV12 ignores weak outlines, static edges, brief excursions and unstable trunks",()=>{
+ assert.equal(tailAxis(new Uint8ClampedArray(160000),200,200,{x:.1,y:.3},{x:.5,y:.3}),undefined);
+ const fs=tailSeq([0,15,30,15,0,-15,0,15]);
+ fs[3].dogs[0].anatomy.points.find(p=>p.id===4).y+=.18;
+ for(const frames of [fs,tailSeq(Array(10).fill(15)),tailSeq([0,5,10,15,10,5,0,5])])
+   assert.ok(!readSignals(frames,[]).items.some(x=>x.kind==="wag"));
+});
+test("AV12 sustained muzzle expansion, width change and eyelid narrowing are separate",()=>{
+ const read=fs=>readSignals(fs,[]).items.map(x=>x.kind);
+ const opened=[.06,.14,.14].map((x,i)=>frame(i*.1,make(x)));
+ assert.deepEqual(read(opened),["jaw"]);
+ const wide=[0,1,2].map(i=>frame(i*.1,make()));
+ for(const f of wide.slice(1))for(const p of f.dogs[0].face.points)if(p.id>=32)p.x=.5+(p.x-.5)*1.3;
+ assert.deepEqual(read(wide),["lips"]);
+ wide[1].dogs[0].face.points.pop();assert.deepEqual(read(wide),[]);
+ const eyes=Array.from({length:8},(_,i)=>frame(i*.1,make()));
+ for(const f of eyes.slice(1))for(const p of f.dogs[0].face.points)if(p.id<24)p.y=.35+(p.y-.35)*.45;
+ assert.deepEqual(read(eyes),["lids"]);
+ eyes[4].cut=true;assert.deepEqual(read(eyes),[]);
+});
+function pair(xs,ys,bow=true){
+ return xs.map((x,i)=>{
+   const dogs=[x,ys[i]].map((cx,j)=>{
+     const lowered=bow && j===0 && (i===1 || i===2);
+     return {trackId:j+1,score:.95,box:{x:cx-.1,y:.2,w:.2,h:.4},
+       anatomy:{posture:"stand",points:[[0,.32],[2,.36],[3,lowered?.48:.31],[4,.3],[5,lowered?.48:.32],[6,.55],[7,.59],[11,.34],[13,.59]]
+         .map(([id,y])=>({id,x:cx,y,score:.9}))}};
+   });
+   return {at:3+i*.2,imageAspect:1,dogs:i%2?dogs.reverse():dogs};
+ });
+}
+const pairRead=(fs,events=[])=>readSignals(fs,events,3).items;
+const growl={start:.3,end:.7,score:.8,vocal:"growl"};
+test("AV12 play candidate requires bow and both dogs returning after a pause",()=>{
+ const a=[.2,.2,.2,.24,.28],b=[.8,.8,.8,.76,.72],fs=pair(a,b);
+ assert.match(pairRead(fs)[0].title,/hra/);
+ assert.equal(pairRead(fs)[0].start,0);
+ assert.deepEqual(pairRead(fs,[growl]),[]);
+ assert.deepEqual(readSignals(fs,[],3,[growl]).items,[]);
+ assert.deepEqual(pairRead(pair(a,b,false)),[]);
+ assert.deepEqual(pairRead(pair(a,b.map(()=>.8))),[]);
+ fs[2].cut=true;assert.deepEqual(pairRead(fs),[]);
+ fs[2].cut=false;fs[3].dogs[0].trackId=4;assert.deepEqual(pairRead(fs),[]);
+});
+test("AV12 retreat is neutral in silence and tentative with a concurrent growl",()=>{
+ const fs=pair([.3,.3,.3,.3,.3],[.6,.6,.6,.67,.74],false);
+ assert.equal(pairRead(fs)[0].kind,"withdraw");
+ assert.match(pairRead(fs,[growl])[0].title,/napätie/);
+ assert.equal(pairRead(fs,[{...growl,start:2,end:3}])[0].kind,"withdraw");
+ const stop=pair([.2,.24,.28,.28,.28],[.8,.76,.72,.72,.72],false);
+ assert.deepEqual(pairRead(stop),[]);
+ assert.match(pairRead(stop,[growl])[0].title,/napätie/);
+});

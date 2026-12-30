@@ -1,10 +1,12 @@
+import {pairSignals} from "./dog-voice-pair.ts";
+import {oscillations} from "./dog-voice-tail.ts";
 import type { BodyFrame, BodyDetection } from "./dog-voice-body-client";
 import type { VocalEvent } from "./dog-voice-lab";
 import {faceMotionGeometry} from "./dog-voice-face-motion.ts";
 import {silentInvitation} from "./dog-voice-timeline.ts";
 
-export type SignalKind="blink"|"ears"|"jaw"|"pause"|"bow"|"turn"|"head"|"tail"|"stance"|"front"|"hind"|"balance"|"approach"|"eyes"|"tongue"|"pace";
-export type Signal={kind:SignalKind;start:number;end:number;track:number;title:string;detail:string;interpretation:string};
+export type SignalKind="blink"|"ears"|"jaw"|"pause"|"bow"|"turn"|"head"|"tail"|"stance"|"front"|"hind"|"balance"|"approach"|"eyes"|"tongue"|"pace"|"social"|"withdraw"|"wag"|"lips"|"lids";
+export type Signal={kind:SignalKind;start:number;end:number;track:number;source?:"bow";title:string;detail:string;interpretation:string};
 
 // Preserve the normal half-second samples. Spend the extra detector budget on
 // two seconds around a chosen instant. Sample targets are not a measured FPS.
@@ -160,8 +162,8 @@ function similar(a:Face,b:Face){
   return Math.hypot(a.noseX-b.noseX,a.noseY-b.noseY)<.09 && Math.abs(a.noseWidth-b.noseWidth)<.09 &&
     Math.max(a.scale,b.scale)/Math.min(a.scale,b.scale)<1.2;
 }
-export function readSignals(frames:readonly BodyFrame[],events:readonly VocalEvent[],offset=0){
-  const out:Signal[]=[];
+export function readSignals(frames:readonly BodyFrame[],events:readonly VocalEvent[],offset=0,allEvents:readonly VocalEvent[]=events){
+  const out:Signal[]=pairSignals(frames,events,offset,allEvents);
   let eyeWindows=0,bodyPairs=0;
   for(const run of runs(frames)){
     const track=run[0].dog.trackId!;
@@ -169,6 +171,11 @@ export function readSignals(frames:readonly BodyFrame[],events:readonly VocalEve
       const start=run[a].at-offset,end=run[b].at-offset;
       if(start<-.001 || !(end>start) || out.some(o=>o.kind===kind && o.track===track && start<o.end+.12))return;
       out.push({kind,start:Math.max(0,start),end,track,title,detail,interpretation});
+    }
+    for(const span of oscillations(run.map(s=>s.frame))){
+      add("wag",span.start,span.end,"Možné kývanie chvosta",
+        "Pri stabilnom trupe sa striedavo mení smer kontrastného obrysu za koreňom chvosta. Počet zmien smeru · "+span.changes+".",
+        "Obrys môže patriť aj pozadiu. Špičku over ručným označením. Samotné kývanie nepotvrdzuje radosť.");
     }
     const strides=strideWindows(run);
     for(const {start,end} of strides){
@@ -252,6 +259,20 @@ export function readSignals(frames:readonly BodyFrame[],events:readonly VocalEve
           if((left || right) && prior.leftFirst===fa.leftFirst && fa.leftFirst===fb.leftFirst && Math.abs(fb.noseY)>.12)add("ears",i-2,i,left&&right?"Zmena polohy oboch ušníc":"Zmena polohy jednej ušnice",
             "Posun ušnice pretrval v dvoch snímkach · "+[left && earInfo("earL"),right && earInfo("earR")].filter(Boolean).join(", ")+ ".",
             "Môže ísť o orientáciu na zvuk. Pri zvesených ušiach sleduj aj koreň ucha a pohyb hlavy.");
+          if(prior.mouthWidth!==null && fa.mouthWidth!==null && fb.mouthWidth!==null &&
+             prior.lowerSpan!==null && fa.lowerSpan!==null && fb.lowerSpan!==null &&
+             Math.max(Math.abs(fa.lowerSpan-prior.lowerSpan),Math.abs(fb.lowerSpan-prior.lowerSpan))<.07 &&
+             Math.abs(fa.mouthWidth-prior.mouthWidth)>.12 && Math.abs(fb.mouthWidth-fa.mouthWidth)<.05){
+            add("lips",i-2,i,fb.mouthWidth>prior.mouthWidth?"Širší obrys papule":"Užší obrys papule",
+              "Šírka dolného obrysu tváre sa zmenila pri podobnej výške a polohe nosa.",
+              "Z obrysu nevieme určiť napätie pyskov ani viditeľnosť zubov.");
+          }
+          if(prior.lowerSpan!==null && fa.lowerSpan!==null && fb.lowerSpan!==null &&
+             prior.lowerOffset!==null && fa.lowerOffset!==null && fb.lowerOffset!==null &&
+             Math.min(fa.lowerSpan,fb.lowerSpan)>prior.lowerSpan+.12 &&
+             Math.min(fa.lowerOffset,fb.lowerOffset)>prior.lowerOffset+.045)
+            add("jaw",i-2,i,"Možné otvorenie papule","Spodný obrys tváre sa zväčšil a jeho stred sa vzdialil od nosa.",
+              "Môže ísť o otvorenie papule pri dýchaní alebo vydávaní zvuku.");
           const last=faces[i+1];
           if(prior.lowerSpan!==null && fa.lowerSpan!==null && fb.lowerSpan!==null && last && last.lowerSpan!==null &&
              prior.warmPatch===false && fa.warmPatch && fb.warmPatch && last?.warmPatch===false &&
@@ -263,6 +284,18 @@ export function readSignals(frames:readonly BodyFrame[],events:readonly VocalEve
           if(prior.lowerSpan!==null && fa.lowerSpan!==null && fb.lowerSpan!==null && prior.lowerSpan-fa.lowerSpan>.1 && prior.lowerSpan-fb.lowerSpan>.1)
             add("jaw",i-2,i,"Zmenšenie obrysu papule","Zmenšila sa výška dolného obrysu tváre.",
               "Skontroluj dychčanie alebo prerušenie hry. Presné zatvorenie čeľuste sa nedá potvrdiť.");
+        }
+      }
+      if(fa.eyeL>=.09 && fa.eyeR>=.09 && fb.eyeL<fa.eyeL*.65 && fb.eyeR<fa.eyeR*.65){
+        for(let j=i+1;j<run.length;j++){
+          const sample=faces[j];
+          if(!sample || !similar(fa,sample) || run[j].at-run[j-1].at>.15 ||
+             sample.eyeL>fa.eyeL*.7 || sample.eyeR>fa.eyeR*.7)break;
+          if(run[j].at-b.at>=.45){
+            add("lids",i,j,"Dlhšie privretie oboch očí","Oba očné obrysy zostali zúžené aspoň 0,45 sekundy.",
+              "Môže ísť aj o reakciu na svetlo alebo prekrytie očí. Z priebehu nevieme určiť príčinu.");
+            break;
+          }
         }
       }
       const next=faces[i+1];

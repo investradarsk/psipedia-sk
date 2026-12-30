@@ -1,4 +1,4 @@
-import { followFeature } from "./dog-voice-tail";
+import { followFeature, tailAxis } from "./dog-voice-tail";
 import { focusTimes } from "./dog-voice-signals";
 import { facialSampleTimes } from "./dog-voice-face-motion";
 import { alignMuzzle } from "./dog-voice-timeline";
@@ -16,6 +16,7 @@ export type BodyFrame = {
   /** Original image width/height; required for projected anatomical angles. */
   imageAspect?: number;
   cut?: boolean;
+  tailAngle?: number;
   tip?: {x:number;y:number};
   tipSeed?: boolean;
   noseDelta?: number | null;
@@ -59,7 +60,7 @@ export async function inspectBodyMedia(
     patch.width = 24;
     patch.height = 16;
     const pixelsNearNose = patch.getContext("2d", { willReadFrequently: true });
-    const tracker=tipSeed?document.createElement("canvas"):null;
+    const tracker=isVideo?document.createElement("canvas"):null;
     if(tracker){
       const factor=Math.min(1,420/Math.max(width,height));
       tracker.width=Math.round(width*factor);
@@ -113,6 +114,18 @@ export async function inspectBodyMedia(
         catch { /* Preserve body and sound when face inference is unavailable. */ }
       }
       const frame: BodyFrame = { at, imageAspect: width / height, dogs: reconciled, scene, cut };
+      const nearSample=(i>0 && times[i]-times[i-1]<=.15) || times[i+1]-times[i]<=.15;
+      if(tracker && tipContext && !tipSeed && nearSample && reconciled.length===1 && reconciled[0].score>=.6){
+        const points=reconciled[0].anatomy?.points;
+        const neck=points?.find(p=>p.id===3 && p.score>=.6),root=points?.find(p=>p.id===4 && p.score>=.6);
+        if(neck && root && Math.abs(neck.x-root.x)*tracker.width>45){
+          const {width:w,height:h}=tracker;
+          try{
+            tipContext.drawImage(media,0,0,w,h);
+            frame.tailAngle=tailAxis(tipContext.getImageData(0,0,w,h).data,w,h,neck,root);
+          }catch{ /* Optional visual evidence. */ }
+        }
+      }
       if(tracker && tipContext && tipSeed && focus!==undefined){
         const seed=Math.abs(times[i]-focus)<=.001;
         if(cut || reconciled.length!==1)feature=undefined;
