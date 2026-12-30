@@ -489,7 +489,7 @@
   padding: 0.5rem 0.9rem;
   border: 1px solid var(--forest);
   border-radius: 12px;
-  background: var(--paper, #fffdf8);
+  background: var(--paper);
   color: var(--forest);
   font: inherit;
   font-weight: 700;
