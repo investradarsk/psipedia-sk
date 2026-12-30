@@ -1,6 +1,6 @@
 "use client";
-import { useState } from "react";
-import { contexts, example, readExamples, matchExample, voiceMatch, type Example } from "@/lib/dog-voice-personal";
+import { useMemo, useState } from "react";
+import { checkExamples, contexts, example, readExamples, matchExample, voiceMatch, type Example } from "@/lib/dog-voice-personal";
 import type { VocalEvent } from "@/lib/dog-voice-lab";
 import styles from "./admin-dog-voice-lab.module.css";
 
@@ -18,6 +18,7 @@ export function PersonalVoice({event,pulses,blocked,clip,signature}:{signature?:
   }
 
   const name=dog.trim();
+  const checks=useMemo(()=>name?[checkExamples(data,name,event.vocal),checkExamples(data,name,event.vocal,true)]:[],[data,name,event.vocal]);
   const vector=example(event,pulses,blocked);
   const suggested=vector && voiceMatch(data,clip,event.vocal,signature);
   const match=vector && name && matchExample(data,name,clip,event.vocal,vector);
@@ -60,6 +61,12 @@ export function PersonalVoice({event,pulses,blocked,clip,signature}:{signature?:
       {count>0 && <button type="button" className={styles.secondary} onClick={()=>{if(window.confirm("Vymazať všetky príklady pre profil "+name+"?"))save(true)}}>Vymazať profil</button>}
     </div>
     {name && <p>Hlasové príklady pre tento prejav · {new Set(data.filter(x=>x.dog===name && x.kind===event.vocal && x.signature && x.clip!==clip).map(x=>x.clip)).size}</p>}
+    {count>0 && <details>
+      <summary>Kontrola uložených situácií</summary>
+      <p>Každú označenú nahrávku tohto prejavu porovnáme s ostatnými. Pri skúške ju vynecháme zo všetkých profilov.</p>
+      {checks.map((c,i)=><p key={i}>{i?"Len podľa ostatných psov":"Podľa rovnakého psa"} · správne {c.correct} · nesprávne {c.wrong} · bez odhadu {c.unknown}</p>)}
+      <small>Počítame zhodu s tvojimi označeniami. Kópie súborov s rôznymi údajmi môžu výsledok skresliť.</small>
+    </details>}
     <p role="status">{message}</p>
   </details>
 }

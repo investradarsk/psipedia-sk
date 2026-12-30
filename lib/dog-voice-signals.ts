@@ -3,7 +3,7 @@ import type { VocalEvent } from "./dog-voice-lab";
 import {faceMotionGeometry} from "./dog-voice-face-motion.ts";
 import {silentInvitation} from "./dog-voice-timeline.ts";
 
-export type SignalKind="blink"|"ears"|"jaw"|"pause"|"bow"|"head"|"tail"|"stance";
+export type SignalKind="blink"|"ears"|"jaw"|"pause"|"bow"|"turn"|"head"|"tail"|"stance";
 export type Signal={kind:SignalKind;start:number;end:number;track:number;title:string;detail:string;interpretation:string};
 
 // Preserve the normal half-second samples. Spend the extra detector budget on
@@ -110,6 +110,12 @@ export function readSignals(frames:readonly BodyFrame[],events:readonly VocalEve
         const pts=[f,a,b].map(x=>framePose(x));
         const [u,v,w]=pts;
         if(u && v && w){
+          const lateral=pts.map(p=>(p!.nose.x-p!.neck.x)/p!.length);
+          const axis=pts.map(p=>(p!.tail.x-p!.neck.x)/p!.length);
+          if(Math.max(...axis)-Math.min(...axis)<.08 && Math.abs(lateral[2]-lateral[0])>.2 &&
+            (lateral[1]-lateral[0])*(lateral[2]-lateral[1])>0)
+            add("turn",i-2,i,"Možné otočenie hlavy","Nos sa plynulo posunul do strany voči krku pri podobnom natočení trupu.",
+              "Porovnaj pohyb s okolitým zvukom. Smer pohľadu ani zdroj zvuku sa takto určiť nedá.");
           const h=pts.map(p=>(p!.nose.y-p!.neck.y)/p!.length);
           if(Math.abs(h[2]-h[0])>.17 && (h[1]-h[0])*(h[2]-h[1])>0)
             add("head",i-2,i,h[2]>h[0]?"Skláňanie hlavy":"Dvíhanie hlavy","Nos mení výšku voči krku v troch vzorkách.",

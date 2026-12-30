@@ -3,6 +3,7 @@
 import { LiveVoice } from "./dog-voice-live";
 import { PersonalVoice } from "./dog-voice-personal";
 import { recall } from "@/lib/dog-voice-memory";
+import { situation } from "@/lib/dog-voice-context";
 import { readSignals } from "@/lib/dog-voice-signals";
 import { catalogue, searchCatalogue, sources } from "@/lib/dog-voice-ethogram";
 import { CommunicationReview } from "./dog-communication-review";
@@ -189,7 +190,7 @@ export function AdminDogVoiceLab({
     const base=readSignals(bodyFrames,clean,offset);
     const detail=readSignals(detailFrames,clean,offset);
     const items=base.items.filter(x=>!detail.items.some(y=>x.kind===y.kind && x.start<=y.end && y.start<=x.end));
-    return {items:items.concat(detail.items).sort((a,b)=>a.start-b.start),
+    return {base,detail,items:items.concat(detail.items).sort((a,b)=>a.start-b.start),
       eyes:base.eyeWindows+detail.eyeWindows,body:base.bodyPairs+detail.bodyPairs};
   },[bodyFrames,detailFrames,events,measurements,offset]);
   const moments = useMemo(
@@ -202,14 +203,19 @@ export function AdminDogVoiceLab({
       const line = speechMoment(event, raw, mixed, {
         index:i, previous:m.previous, pulses:sounds?.detail.details[i]?.pulses,
       });
-      const concurrent=mixed?[]:signals.items.filter(x=>x.start<event.end && x.end>event.start)
-        .map(x=>"Súčasne v obraze · "+x.title);
+      const blocked=mixed || m.scene.ambiguous;
+      const main=situation(event,events,bodyFrames,signals.base.items,offset,blocked);
+      const zoom=situation(event,events,detailFrames,signals.detail.items,offset,blocked);
+      const best=main.priority>=zoom.priority?main:zoom;
+      const replace=best.caption && (best.priority===3 || (!raw.specific && raw.phrase==="audio" && !m.line));
       return {...line,
-        caption: !mixed && m.line && raw.phrase === "audio" ? m.line : line.caption,
-        evidence: [...line.evidence, ...new Set(concurrent), ...m.evidence, ...contourEvidence(measurements[i].facial)],
+        caption: replace ? best.caption! : !mixed && m.line && raw.phrase === "audio" ? m.line : line.caption,
+        ...(replace?{meaning:best.meaning!,confidence:"nízka" as const,specific:true}:{}),
+        evidence: [...new Set([...line.evidence,...main.evidence,...zoom.evidence,...m.evidence,
+          ...contourEvidence(measurements[i].facial)])],
       };
     }),
-    [events, offset, bodyFrames, measurements, motionReport, sounds, memory, signals],
+    [events, offset, bodyFrames, measurements, motionReport, sounds, memory, signals, detailFrames],
   );
   const activeResult = moments[activeIndex];
   const subtitle = activeResult;
@@ -632,7 +638,7 @@ export function AdminDogVoiceLab({
             Čo by asi povedal váš pes? Automaticky vyhodnotíme zvuky, anatómiu, okolie a priebeh. Po analýze uvidíte odhad a dôkazy. Nejde o doslovný preklad.
           </p>
         </div>
-        <span className={styles.badge}>{publicBeta ? "Beta verzia" : "Správa experimentu"} · AV7 · hlas a obraz</span>
+        <span className={styles.badge}>{publicBeta ? "Beta verzia" : "Správa experimentu"} · AV8 · hlas a obraz</span>
       </div>
       <LiveVoice disabled={!!progress} />
       <div id="dog-clip-input" className={styles.controls}>
@@ -1158,7 +1164,7 @@ export function AdminDogVoiceLab({
           {done && includeBody && !isAudio && !soundOnly && (
             <section className={styles.signals} aria-label="Časová os reči tela">
               <h3>Reč tela v čase · {signals.items.length} pozorovaní</h3>
-              <p>Pri jednom sledovanom psovi hľadáme zmeny očí, uší, papule, hlavy, postoja a koreňa chvosta, zastavenie a úklon. Ide o experimentálny odhad.</p>
+              <p>Pri jednom sledovanom psovi hľadáme zmeny očí, uší, papule, polohy a natočenia hlavy, postoja a koreňa chvosta, zastavenie a úklon. Ide o experimentálny odhad.</p>
               <button type="button" disabled={!!progress} onClick={inspectMoment}>Preskúmať detail pri {(offset+time).toFixed(2)} s</button>
               <p>Posuň video na vybraný okamih. V úseku do dvoch sekúnd skontrolujeme stred každých 40 ms. Počet rôznych snímok závisí od záznamu. Nový detail nahradí predchádzajúci.</p>
               {!!detailFrames.length && <strong>Detail od {detailFrames[0].at.toFixed(2)} do {detailFrames[detailFrames.length-1].at.toFixed(2)} s · {detailFrames.length} vzoriek</strong>}
@@ -1166,7 +1172,7 @@ export function AdminDogVoiceLab({
               {!signals.body && <p>Na posúdenie zastavenia chýbajú porovnateľné zábery trupu a labiek.</p>}
               {!signals.items.length && <p>Žiadnu zmenu sa nepodarilo spoľahlivo zachytiť. Pes sa aj tak mohol hýbať.</p>}
               {signals.items.map(x=>{
-                const group=catalogue.find(g=>g.id===x.kind)!;
+                const group=catalogue.find(g=>g.id===(x.kind==="turn"?"head":x.kind))!;
                 const [name,url,level]=sources[group.source];
                 return <article key={x.kind+"-"+x.start}>
                   <button type="button" disabled={!!progress} onClick={()=>seekMoment(x.start)}>{(offset+x.start).toFixed(2)} – {(offset+x.end).toFixed(2)} s · {x.title}</button>
@@ -1404,6 +1410,11 @@ export function AdminDogVoiceLab({
                               </p>
                             )}
                             <p>{result.meaning}</p>
+                            {!publicBeta && sounds?.contextRanks?.[i] && <details>
+                              <summary>AV8 · skúšobné modely pre štekot</summary>
+                              <p>Prvé miesto pre aktivitu · {sounds.contextRanks[i].activity}. Prvé miesto pre prostredie · {sounds.contextRanks[i].environment}.</p>
+                              <p>Na 2 482 odložených ukážkach dosiahli modely presnosť 19,6 % pre aktivitu a 11,1 % pre prostredie. Toto poradie je nespoľahlivé a titulky ho nepoužívajú.</p>
+                            </details>}
                             {!publicBeta && sounds?.comparisons?.[i] && <p>Pomocný detektor · pôvodný {sounds.comparisons[i].original.toFixed(3)} · AV6 {sounds.comparisons[i].candidate.toFixed(3)} · prah 0,95. Iba porovnanie výrezu.</p>}
                             {contourEvidence(measurements[i].facial).map(text=><p key={text}>{text}</p>)}
                             {memory[i].scene.visible.length>1 && measurements[i].facial?.tracks.map(t=>

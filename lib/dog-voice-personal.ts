@@ -1,5 +1,5 @@
 import type { VocalEvent } from "./dog-voice-lab.ts";
-export const contexts = ["Hra","Čakanie na jedlo","Odchod von","Návšteva","Samota","Kontakt s iným psom","Pýtanie pozornosti"];
+export const contexts = ["Hra","Čakanie na jedlo","Odchod von","Návšteva","Samota","Kontakt s iným psom","Pýtanie pozornosti","Reakcia na zvuk","Hra s človekom","Hra so zvieraťom","Hra s hračkou","Odpočinok","Kúpanie"];
 export type Example = {dog:string; clip:string; kind:string; vector:number[]; label:number;signature?:number[]};
 export function example(event:VocalEvent, pulses:number, mixed:boolean) {
   const a=event.acoustic;
@@ -67,4 +67,21 @@ export function signatureFromSpectrum(values:number[]|null){
   const norm=Math.hypot(...centered);
   if(norm<.001 || !Number.isFinite(norm))return;
   return centered.map(v=>Number((v/norm).toFixed(5)));
+}
+
+// Cross-check confirmed labels only. Remove the entire source recording,
+// optionally also the entire dog's profile, before finding neighbours.
+export function checkExamples(all: Example[],dog:string,kind:string,otherDogs=false){
+  const tested=new Set<string>();
+  let correct=0,wrong=0;
+  const pool=otherDogs?all.filter(x=>x.dog!==dog).map(x=>({...x,dog})):all;
+  for(const sample of all){
+    if(sample.dog!==dog || sample.kind!==kind || tested.has(sample.clip))continue;
+    tested.add(sample.clip);
+    const match=matchExample(pool,dog,sample.clip,kind,sample.vector);
+    if(!match)continue;
+    if(match.label===contexts[sample.label])correct++;
+    else wrong++;
+  }
+  return {correct,wrong,unknown:tested.size-correct-wrong};
 }

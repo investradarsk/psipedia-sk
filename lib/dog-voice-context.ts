@@ -1,0 +1,55 @@
+import type { BodyFrame } from "./dog-voice-body-client";
+import type { VocalEvent } from "./dog-voice-lab";
+import type { Signal } from "./dog-voice-signals";
+
+type Reading={evidence:string[];caption?:string;meaning?:string;priority:number};
+
+// Track numbers are scoped to one detector pass. Never stitch a detail run
+// onto the main scan, even if they happen to have identical numeric IDs.
+export function situation(event:VocalEvent,events:readonly VocalEvent[],frames:readonly BodyFrame[],
+  signals:readonly Signal[],offset:number,blocked:boolean):Reading{
+  const empty={evidence:[],priority:0};
+  if(blocked || event.vocal==="dog" || !(event.score>=.5))return empty;
+  const {start,end}=event;
+  const samples=frames.filter(f=>f.at-offset>=start-1 && f.at-offset<=end+1);
+  const track=samples[0]?.dogs[0]?.trackId;
+  if(!track || samples.length<2 || !samples.some(f=>f.at-offset>=start-.2 && f.at-offset<=end+.2) ||
+    samples.some((f,i)=>f.cut || f.dogs.length!==1 || f.dogs[0].trackId!==track || !(f.dogs[0].score>=.55)
+      || (i>0 && (f.at<=samples[i-1].at || f.at-samples[i-1].at>.55))))return empty;
+  const nearby=signals.filter(x=>x.track===track && x.end>=start-.7 && x.start<=end+.7);
+  const during=nearby.filter(x=>x.start<end && x.end>start);
+  const before=nearby.filter(x=>x.end<=start);
+  const after=nearby.filter(x=>x.start>=end);
+  const evidence:string[]=[];
+  for(const [phase,list] of [["Pred zvukom",before],["Pri zvuku",during],["Po zvuku",after]] as const){
+    if(list.length)evidence.push(phase+" · "+[...new Set(list.map(s=>s.title))].join(", "));
+  }
+  if(event.vocal==="growl" && during.some(x=>x.kind==="pause"))
+    return {evidence,priority:3,caption:"Daj mi chvíľu priestor.",
+      meaning:"Pri možnom vrčaní pozorujeme zastavenie po pohybe. Zdroj hlasu ani príčina nie sú isté."};
+  const caution=events.some(e=>e.vocal==="growl" && e.end>=start-1 && e.start<=end+1);
+  if(event.vocal==="bark" && !caution && !nearby.some(x=>x.kind==="pause")){
+    const balls=samples.filter(f=>{
+      const dog=f.dogs[0],nose=dog.anatomy?.points.find(p=>p.id===2 && p.score>=.6);
+      return nose && f.scene?.some(o=>{
+        if(o.kind!=="sports ball" || o.score<.6)return false;
+        const b=o.box;
+        return Math.hypot(Math.max(0,b.x-nose.x,nose.x-b.x-b.w)/dog.box.w,
+          Math.max(0,b.y-nose.y,nose.y-b.y-b.h)/dog.box.h)<.2;
+      });
+    });
+    if(balls.length>=2 && balls.some(f=>f.at-offset>=start-.2 && f.at-offset<=end+.2) &&
+      !samples.some(f=>f.scene?.some(o=>o.kind==="bowl" && o.score>=.55)) &&
+      [...before,...during].some(x=>x.kind==="bow")){
+      return {evidence,priority:2,caption:"Zahráme sa s loptičkou?",
+        meaning:"Tesne pred štekotom alebo počas neho vidno úklon a opakovane loptičku pri nose. Môže ísť aj o pretiahnutie."};
+    }
+    const turn=after.some(x=>x.kind==="head" || x.kind==="turn");
+    if(turn && [...during,...after].some(x=>x.kind==="ears") &&
+      !events.some(e=>e!==event && e.start>=end && e.start<=end+.7)){
+      return {evidence,priority:1,caption:"Čo sa to ozvalo?",
+        meaning:"Po štekaní sa pohla hlava a v okolí zvuku sa zmenila poloha uší. Môže ísť o presun pozornosti. Podnet nepoznáme."};
+    }
+  }
+  return {evidence,priority:0};
+}

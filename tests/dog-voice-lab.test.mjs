@@ -1995,11 +1995,56 @@ test("admin training compares explicitly versioned submissions, never counts mis
   write.run(JSON.stringify({profile:{rating:"fits"}}));
   write.run("invalid");
   write.run(JSON.stringify({release:"AV7",profile:{rating:"wrong"}}));
-  const [av7,av6,old]=trainingStats(db.prepare(trainingQuery).all());
+  write.run(JSON.stringify({release:"AV8",profile:{rating:"partial"}}));
+  const [av8,av7,av6,old]=trainingStats(db.prepare(trainingQuery).all());
+  assert.equal(av8.partial,1);
   assert.equal(av7.wrong,1);
   assert.equal(av6.rated,3);
   assert.equal(av6.share,33);
   assert.deepEqual(av6.issues,[["Štekot · hra",2]]);
   assert.equal(old.rated,1);
   db.close();
+});
+
+import {situation} from "../lib/dog-voice-context.ts";
+import {checkExamples} from "../lib/dog-voice-personal.ts";
+test("AV8 ties nearby observations to a continuous track with source offset and preserves audio-only fallback",()=>{
+  const bark={start:1,end:1.5,vocal:"bark",score:.8};
+  const growl={...bark,vocal:"growl"};
+  const frames=Array.from({length:6},(_,i)=>({at:10+i*.5,dogs:[{trackId:1,score:.8,box:{x:.2,y:.2,w:.6,h:.6},
+    anatomy:{points:[{id:2,x:.4,y:.4,score:.9}]}}],scene:[{kind:"sports ball",score:.7,box:{x:.4,y:.4,w:.1,h:.1}}]}));
+  const bow={track:1,kind:"bow",title:"Úklon",start:.5,end:1};
+  const pause={track:1,kind:"pause",title:"Zastavenie",start:1,end:2};
+  const ears={track:1,kind:"ears",title:"Uši",start:1.1,end:1.4};
+  const turn={track:1,kind:"turn",title:"Hlava",start:1.6,end:2};
+  const run=(signals,fs=frames,events=[bark],blocked=false)=>situation(events[0],events,fs,signals,10,blocked);
+  assert.match(run([bow]).caption,/loptičkou/);
+  assert.match(run([pause],frames,[growl]).caption,/priestor/);
+  assert.equal(run([turn,ears]).priority,1);
+  assert.deepEqual(run([turn,ears,bow]).evidence,["Pred zvukom · Úklon","Pri zvuku · Uši","Po zvuku · Hlava"]);
+  assert.equal(run([bow],frames,[bark,growl]).caption,undefined);
+  assert.equal(run([bow],[],[bark]).caption,undefined);
+  assert.equal(run([bow],frames,[bark],true).caption,undefined);
+  assert.equal(run([{...bow,track:2}]).caption,undefined);
+  for(const patch of [{cut:true},{dogs:[]},{dogs:[...frames[0].dogs,...frames[0].dogs]},{dogs:[{trackId:3,score:1}]}]){
+    assert.equal(run([bow],frames.map((f,i)=>i===2?{...f,...patch}:f)).caption,undefined);
+  }
+  assert.equal(run([bow],frames.map(f=>({...f,scene:[]}))).caption,undefined);
+});
+test("AV8 profile validation leaves the tested clip out across all dogs and counts abstention",()=>{
+  const row=(dog,clip,label=0)=>({dog,clip,label,kind:"bark",vector:[1,2,3,4,5]});
+  const base=[row("Neo","a"),row("Neo","b"),row("Neo","c"),row("Neo","c")];
+  assert.deepEqual(checkExamples(base,"Neo","bark"),{correct:0,wrong:0,unknown:3});
+  const all=[...base,row("Neo","d"),row("Darcy","a",1),row("Darcy","x",1),row("Darcy","y",1)];
+  assert.deepEqual(checkExamples(all,"Neo","bark"),{correct:4,wrong:0,unknown:0});
+  assert.deepEqual(checkExamples(all,"Neo","bark",true),{correct:0,wrong:3,unknown:1});
+});
+import {compareContext} from "../lib/dog-voice-comparison.ts";
+test("AV8 ranks activity and environment independently only on complete finite spectra",()=>{
+  assert.equal(compareContext(null),undefined);
+  assert.equal(compareContext([1]),undefined);
+  assert.equal(compareContext(Array(48).fill(NaN)),undefined);
+  const x=compareContext(Array(48).fill(0));
+  assert.ok(x.activity && x.environment);
+  assert.equal("caption" in x,false);
 });

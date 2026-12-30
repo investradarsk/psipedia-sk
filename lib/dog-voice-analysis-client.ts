@@ -30,6 +30,7 @@ export type VideoFrame = {
 };
 export type SoundAnalysis = {
   windows: SoundWindow[];
+  contextRanks?: ({activity:string;environment:string}|undefined)[];
   comparisons?: ({original:number;candidate:number}|undefined)[];
   signatures?: (number[] | undefined)[];
   trace: AudioTrace;
@@ -329,6 +330,7 @@ export async function analyzeAudio(
   const lab=compare?await import("./dog-voice-comparison").catch(()=>null):null;
   check(signal);
   const comparisons:NonNullable<SoundAnalysis["comparisons"]>=[];
+  const contextRanks:NonNullable<SoundAnalysis["contextRanks"]>=[];
   const signatures=detail.details.map((d,i)=>{
     if(d.mix.length || d.score<.5 || d.vocal==="dog" || (d.clipping??0)>=.5)return;
     const best=d.strikes.slice().sort((a,b)=>b.db-a.db)[0];
@@ -337,10 +339,11 @@ export async function analyzeAudio(
     const end=Math.min(Math.round(d.end*16000),start+15600);
     if(end-start<1600)return;
     const spectrum=canineSpectrum(prepareDogAudioWindow(audio.subarray(start,end)).clean);
+    if(lab && d.vocal==="bark")contextRanks[i]=lab.compareContext(spectrum);
     if(lab)comparisons[i]=lab.compareSpectrum(spectrum);
     return signatureFromSpectrum(spectrum);
   });
-  return { windows, wave: waveform(audio), trace, detail, capture, signatures, comparisons };
+  return { windows, wave: waveform(audio), trace, detail, capture, signatures, comparisons, contextRanks };
 }
 
 export function seekVideo(video: HTMLVideoElement, at: number, signal: AbortSignal) {
