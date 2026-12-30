@@ -32,6 +32,24 @@ export function togglePublicFavorite(favorites: readonly string[], slug: string)
     : [...favorites, clean];
 }
 
+/**
+ * Undo for an accidental favorite removal in the account list: the slug
+ * goes back to its original position. A slug that is already back (for
+ * example re-added by the catalogue heart meanwhile) is never duplicated.
+ */
+export function restoreRemovedPublicFavorite(
+  favorites: readonly string[],
+  slug: string,
+  index: number,
+): string[] {
+  const clean = slug.trim();
+  if (!clean || favorites.includes(clean)) return [...favorites];
+  const at = Number.isFinite(index)
+    ? Math.min(Math.max(Math.trunc(index), 0), favorites.length)
+    : favorites.length;
+  return [...favorites.slice(0, at), clean, ...favorites.slice(at)];
+}
+
 export function parseStoredPublicFavorites(raw: string | null): string[] {
   if (!raw) return [];
   try {
@@ -45,6 +63,20 @@ export function parseStoredPublicFavorites(raw: string | null): string[] {
   } catch {
     return [];
   }
+}
+
+/**
+ * Favorite slugs that still exist in the catalogue, order preserved.
+ * Stored favorites outlive catalogue changes, so the account page prunes
+ * stale slugs from storage; otherwise the favorites count would promise
+ * products that no longer render anywhere.
+ */
+export function prunePublicFavorites(
+  favorites: readonly string[],
+  products: readonly PublicShopProduct[],
+): string[] {
+  const known = new Set(products.map((product) => product.slug));
+  return [...new Set(favorites)].filter((slug) => known.has(slug));
 }
 
 /** Favorites always render from the current catalogue; stale slugs drop out. */

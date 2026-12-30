@@ -14,11 +14,15 @@ import styles from "../app/obchod/obchod.module.css";
  */
 export function shopInfoMetadata(slug: string): Metadata {
   const page = findShopInfoPage(slug);
+  const title = page ? `${page.title} | Obchod Psipedia.sk` : "Obchod Psipedia.sk";
+  const canonical = page ? `/obchod/${page.slug}` : "/obchod";
   return {
-    title: page ? `${page.title} | Obchod Psipedia.sk` : "Obchod Psipedia.sk",
+    title,
     description: page?.description,
     // Sale is not launched yet; keep the shop out of search indexes.
     robots: { index: false, follow: false },
+    alternates: { canonical },
+    openGraph: { title, description: page?.description, url: canonical, type: "website" },
   };
 }
 

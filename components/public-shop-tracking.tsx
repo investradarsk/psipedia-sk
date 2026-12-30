@@ -16,6 +16,14 @@ export function PublicShopTracking() {
   const [errors, setErrors] = useState<string[]>([]);
   const [notice, setNotice] = useState("");
 
+  function changeOrderNumber(value: string) {
+    setOrderNumber(value);
+    // Chyba aj hláška patria k predchádzajúcemu číslu; po úprave by
+    // o novom vstupe tvrdili niečo, čo už neplatí.
+    setErrors([]);
+    setNotice("");
+  }
+
   function submit(event: React.FormEvent) {
     event.preventDefault();
     const found = validateOrderNumber(orderNumber);
@@ -37,9 +45,13 @@ export function PublicShopTracking() {
             name="orderNumber"
             type="text"
             autoComplete="off"
+            autoCapitalize="characters"
+            autoCorrect="off"
+            spellCheck={false}
+            enterKeyHint="search"
             placeholder="PSI-2027-000123"
             value={orderNumber}
-            onChange={(event) => setOrderNumber(event.target.value)}
+            onChange={(event) => changeOrderNumber(event.target.value)}
             aria-describedby={errors.length > 0 ? "tracking-error" : undefined}
             aria-invalid={errors.length > 0 || undefined}
           />

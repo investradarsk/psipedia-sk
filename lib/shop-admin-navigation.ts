@@ -38,6 +38,11 @@ export const SHOP_ADMIN_PANEL_GROUPS: ShopAdminPanelGroup[] = [
     title: "Katalóg a dodávatelia",
     panels: [
       {
+        id: "eshop-kvalita",
+        label: "Kontrola kvality produktov",
+        description: "Chýbajúce fotky, ceny, popisy, kategórie, varianty a duplicitné názvy.",
+      },
+      {
         id: "eshop-katalog",
         label: "Správa katalógu",
         description: "Kategórie a úpravy produktov od dodávateľov.",
@@ -53,9 +58,9 @@ export const SHOP_ADMIN_PANEL_GROUPS: ShopAdminPanelGroup[] = [
         description: "Náklady na dopravu na Slovensko podľa Printify.",
       },
       {
-        id: "eshop-printful",
-        label: "Stav dodávateľa Printful",
-        description: "Prepojenie, šablóny a predajný kanál Printful.",
+        id: "eshop-dodavatelia",
+        label: "Diagnostika dodávateľov",
+        description: "Stav Printify a Printful, počty produktov a ďalší krok pri probléme.",
       },
       {
         id: "eshop-marze",

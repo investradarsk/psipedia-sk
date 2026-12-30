@@ -94,7 +94,9 @@ test("Event JSON-LD keeps a known Bratislava time and DST offset", () => {
 test("AI-CRAWLER-POLICY-1 preserves discovery access while blocking training-only crawlers", () => {
   const policy = robots();
   const rules = new Map(policy.rules.map((rule) => [rule.userAgent, rule]));
-  const internalPaths = ["/admin/", "/api/", "/hladat", "/oblubene"];
+  // Gate PSIPEDIA_PUBLIC_SHOP je v testoch zatvorená, takže robots
+  // zakazuje aj celý obchod a jeho API (lib/shop-robots.ts).
+  const internalPaths = ["/admin/", "/api/", "/hladat", "/oblubene", "/obchod/", "/api/obchod/"];
 
   for (const crawler of [
     "*",

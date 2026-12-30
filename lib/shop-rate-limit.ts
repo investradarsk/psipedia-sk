@@ -10,15 +10,33 @@ export const SHOP_RATE_LIMITS = {
 } as const;
 export type ShopRateLimitKind = keyof typeof SHOP_RATE_LIMITS;
 
+export const SHOP_RATE_LIMIT_MAX_BUCKETS = 10_000;
 export class FixedWindowRateLimiter {
   private buckets = new Map<string, { count: number; resetAt: number }>();
+  private maxBuckets: number;
+  constructor(maxBuckets = SHOP_RATE_LIMIT_MAX_BUCKETS) {
+    this.maxBuckets = maxBuckets;
+  }
   check(
     kind: ShopRateLimitKind,
     key: string,
     now = Date.now(),
   ): { allowed: boolean; retryAfterMs: number } {
     const { limit, windowMs } = SHOP_RATE_LIMITS[kind];
-    const id = `${kind}:${key}`;
+    // Bound memory in a long-lived isolate: keys are caller-controlled
+    // (client IP), so cap the key length and the number of buckets.
+    // Expired buckets go first; beyond that the oldest bucket is evicted,
+    // which at worst restarts one fixed window early.
+    const id = `${kind}:${key.slice(0, 128)}`;
+    if (!this.buckets.has(id) && this.buckets.size >= this.maxBuckets) {
+      for (const [bucketId, bucket] of this.buckets)
+        if (bucket.resetAt <= now) this.buckets.delete(bucketId);
+      while (this.buckets.size >= this.maxBuckets) {
+        const oldest = this.buckets.keys().next().value;
+        if (oldest === undefined) break;
+        this.buckets.delete(oldest);
+      }
+    }
     const bucket = this.buckets.get(id);
     if (!bucket || bucket.resetAt <= now) {
       this.buckets.set(id, { count: 1, resetAt: now + windowMs });

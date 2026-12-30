@@ -6,8 +6,10 @@ import {
   favoritePublicProducts,
   parseStoredPublicAddressDraft,
   parseStoredPublicFavorites,
+  prunePublicFavorites,
   publicAccountNotice,
   publicAccountSections,
+  restoreRemovedPublicFavorite,
   togglePublicFavorite,
   validatePublicAddressDraft,
 } from "../lib/shop-public-account.ts";
@@ -32,6 +34,25 @@ test("favorites toggle on and off, ignore blank slugs", () => {
   assert.deepEqual(togglePublicFavorite(favorites, "  "), ["printful-1"]);
 });
 
+test("a removed favorite can be restored at its original position", () => {
+  assert.deepEqual(restoreRemovedPublicFavorite(["a", "c"], "b", 1), ["a", "b", "c"]);
+  assert.deepEqual(restoreRemovedPublicFavorite(["b", "c"], "a", 0), ["a", "b", "c"]);
+  // Index clamps to the list bounds; a non-finite index appends.
+  assert.deepEqual(restoreRemovedPublicFavorite(["a"], "b", 99), ["a", "b"]);
+  assert.deepEqual(restoreRemovedPublicFavorite(["a"], "b", -3), ["b", "a"]);
+  assert.deepEqual(restoreRemovedPublicFavorite(["a"], "b", Number.NaN), ["a", "b"]);
+  // Already back (e.g. re-added by the catalogue heart) or blank: no duplicate.
+  assert.deepEqual(restoreRemovedPublicFavorite(["a", "b"], "b", 0), ["a", "b"]);
+  assert.deepEqual(restoreRemovedPublicFavorite(["a"], "  ", 0), ["a"]);
+  const account = readFileSync(
+    new URL("../components/public-shop-account.tsx", import.meta.url),
+    "utf8",
+  );
+  assert.match(account, /restoreRemovedPublicFavorite/);
+  assert.match(account, /Vrátiť späť/);
+  assert.match(account, /je späť v obľúbených/);
+});
+
 test("stored favorites parse defensively and deduplicate", () => {
   assert.deepEqual(parseStoredPublicFavorites(null), []);
   assert.deepEqual(parseStoredPublicFavorites("not json"), []);
@@ -47,6 +68,30 @@ test("favorite products render from current catalogue, stale slugs drop", () => 
     ),
     ["Hrnček", "Tričko"],
   );
+});
+
+test("pruning favorites drops stale slugs and keeps order", () => {
+  const products = [product("printify-a", "Tričko"), product("printful-1", "Hrnček")];
+  assert.deepEqual(prunePublicFavorites(["printful-1", "gone", "printify-a"], products), [
+    "printful-1",
+    "printify-a",
+  ]);
+  assert.deepEqual(prunePublicFavorites([], products), []);
+  assert.deepEqual(prunePublicFavorites(["printify-a", "printify-a"], products), ["printify-a"]);
+});
+
+test("favorites link points at the account favorites section with a count", () => {
+  const component = readFileSync(
+    new URL("../components/public-shop-favorites.tsx", import.meta.url),
+    "utf8",
+  );
+  assert.match(component, /PublicFavoritesLink/);
+  assert.match(component, /\/obchod\/konto#konto-oblubene/);
+  const account = readFileSync(
+    new URL("../components/public-shop-account.tsx", import.meta.url),
+    "utf8",
+  );
+  assert.match(account, /prunePublicFavorites/);
 });
 
 test("address draft validation accepts SK/CZ and flags bad fields", () => {
@@ -100,4 +145,29 @@ test("account page is gated, noindex and clearly not active", () => {
   );
   assert.doesNotMatch(component, /fetch\(/);
   assert.match(component, /Zatiaľ tu nie sú žiadne objednávky/);
+});
+
+test("a deleted address draft can be restored, typing supersedes the undo", () => {
+  const component = readFileSync(
+    new URL("../components/public-shop-account.tsx", import.meta.url),
+    "utf8",
+  );
+  assert.match(component, /deletedAddress/);
+  assert.match(component, /Vrátiť návrh späť/);
+  assert.match(component, /restoreDeletedAddress/);
+  // The deleted draft is kept only in memory; storage is written again
+  // solely by the explicit restore (or a fresh save), and editing a
+  // field drops the undo offer.
+  assert.match(component, /setDeletedAddress\(hadContent \? \{ \.\.\.address \} : null\)/);
+  assert.match(component, /setDeletedAddress\(null\)/);
+});
+
+test("editing login or registration clears the stale not-active notice", () => {
+  const component = readFileSync(
+    new URL("../components/public-shop-account.tsx", import.meta.url),
+    "utf8",
+  );
+  assert.match(component, /clearStaleAccountNotice = \(\) => setNotice\(null\)/);
+  const forms = component.match(/onSubmit=\{showNotActive\} onChange=\{clearStaleAccountNotice\}/g);
+  assert.equal(forms?.length, 2);
 });

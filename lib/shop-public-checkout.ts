@@ -47,7 +47,10 @@ export function validatePublicCheckout(values: PublicCheckoutValues): PublicChec
   const digits = values.phone.replace(/\D/g, "");
   set(
     "phone",
-    /^\+?[\d ()-]+$/.test(values.phone.trim()) && digits.length >= 7 && digits.length <= 15
+    /^\+?[\d ()-]+$/.test(values.phone.trim()) &&
+      values.phone.trim().length <= 25 &&
+      digits.length >= 7 &&
+      digits.length <= 15
       ? ""
       : "Zadajte telefónne číslo (7 až 15 číslic).",
   );
@@ -142,4 +145,15 @@ export function publicCheckoutSummary(input: {
     paymentActive: false,
     canOrder: false,
   };
+}
+
+/**
+ * Delivery details are never stored or sent, so leaving or reloading the
+ * checkout would silently lose everything typed. The checkout warns first
+ * when any field holds real input; the default country alone is not input.
+ */
+export function hasPublicCheckoutUnsavedData(values: PublicCheckoutValues): boolean {
+  return (Object.keys(values) as (keyof PublicCheckoutValues)[]).some(
+    (field) => field !== "country" && values[field].trim() !== "",
+  );
 }

@@ -52,15 +52,36 @@ export function isPublicShopPriceRange(value: unknown): value is PublicShopPrice
   return PUBLIC_SHOP_PRICE_RANGES.some((range) => range.value === value);
 }
 
+/**
+ * Price a shopper actually pays for the chosen size. `priceCents` is the
+ * cheapest variant, so with a size selected (pricier 2XL–5XL variants) the
+ * price filter, price sorting and the card price must use that size's
+ * variant price instead of the catalogue minimum. `isFrom` is true when
+ * several prices remain possible (e.g. colours of the same size differ).
+ */
+export function publicShopProductPrice(
+  product: PublicShopProduct,
+  size = "",
+): { priceCents: number; isFrom: boolean } {
+  const priced = product.variantPrices ?? [];
+  const candidates = size
+    ? priced.filter((row) => variantLabelSizes(row.label).includes(size))
+    : priced;
+  if (!candidates.length) return { priceCents: product.priceCents, isFrom: priced.length > 0 };
+  const prices = candidates.map((row) => row.priceCents);
+  return { priceCents: Math.min(...prices), isFrom: new Set(prices).size > 1 };
+}
+
 /** Price bands that actually occur in this catalogue, with product counts. */
-export function publicShopPriceRanges(products: readonly PublicShopProduct[]) {
+export function publicShopPriceRanges(products: readonly PublicShopProduct[], size = "") {
   return PUBLIC_SHOP_PRICE_RANGES.map((range) => ({
     ...range,
-    count: products.filter(
-      (product) =>
-        product.priceCents >= range.minCents &&
-        (range.maxCents === null || product.priceCents <= range.maxCents),
-    ).length,
+    count: products.filter((product) => {
+      const { priceCents } = publicShopProductPrice(product, size);
+      return (
+        priceCents >= range.minCents && (range.maxCents === null || priceCents <= range.maxCents)
+      );
+    }).length,
   })).filter((range) => range.count > 0);
 }
 
@@ -81,12 +102,15 @@ export const PUBLIC_SHOP_SIZES: readonly string[] = [
  * labels ("XL", "White / XL", "Biela – 2XL"). Non-size variants such as
  * "330 ml" or "Jedna veľkosť" never produce a size.
  */
+function variantLabelSizes(label: string): string[] {
+  const tokens = label.toUpperCase().split(/[^A-Z0-9]+/);
+  return PUBLIC_SHOP_SIZES.filter((size) => tokens.includes(size));
+}
+
 export function publicShopProductSizes(product: PublicShopProduct): string[] {
   const found = new Set<string>();
   for (const variant of product.variants) {
-    for (const token of variant.toUpperCase().split(/[^A-Z0-9]+/)) {
-      if (PUBLIC_SHOP_SIZES.includes(token)) found.add(token);
-    }
+    for (const size of variantLabelSizes(variant)) found.add(size);
   }
   return PUBLIC_SHOP_SIZES.filter((size) => found.has(size));
 }
@@ -97,6 +121,21 @@ export function publicShopSizes(products: readonly PublicShopProduct[]) {
     size,
     count: products.filter((product) => publicShopProductSizes(product).includes(size)).length,
   })).filter((entry) => entry.count > 0);
+}
+
+/**
+ * Contextual count per size: how many products match the other choices
+ * *in that size*, so a price band is judged by that size's variant price,
+ * not by the cheapest variant of the product.
+ */
+export function publicShopSizeCounts(
+  products: readonly PublicShopProduct[],
+  filter: Omit<PublicShopFilter, "size" | "sort"> = {},
+) {
+  return publicShopSizes(products).map(({ size }) => ({
+    size,
+    count: filterPublicShopProducts(products, { ...filter, size }).length,
+  }));
 }
 
 export type PublicShopFilter = {
@@ -121,12 +160,14 @@ export function filterPublicShopProducts(
     if (filter.breed && !product.breedNames?.includes(filter.breed)) return false;
     if (category && product.category !== category) return false;
     if (filter.size && !publicShopProductSizes(product).includes(filter.size)) return false;
-    if (
-      priceRange &&
-      (product.priceCents < priceRange.minCents ||
-        (priceRange.maxCents !== null && product.priceCents > priceRange.maxCents))
-    )
-      return false;
+    if (priceRange) {
+      const { priceCents } = publicShopProductPrice(product, filter.size ?? "");
+      if (
+        priceCents < priceRange.minCents ||
+        (priceRange.maxCents !== null && priceCents > priceRange.maxCents)
+      )
+        return false;
+    }
     if (!terms.length) return true;
     const haystack = normalizeShopSearchText(
       `${product.title} ${product.category} ${product.description} ${product.variants.join(" ")} ${(product.breedNames ?? []).map(searchableBreed).join(" ")}`,
@@ -135,11 +176,13 @@ export function filterPublicShopProducts(
   });
   const byTitle = (a: PublicShopProduct, b: PublicShopProduct) =>
     a.title.localeCompare(b.title, "sk");
+  const effectivePrice = (product: PublicShopProduct) =>
+    publicShopProductPrice(product, filter.size ?? "").priceCents;
   switch (filter.sort) {
     case "cena-vzostupne":
-      return result.sort((a, b) => a.priceCents - b.priceCents || byTitle(a, b));
+      return result.sort((a, b) => effectivePrice(a) - effectivePrice(b) || byTitle(a, b));
     case "cena-zostupne":
-      return result.sort((a, b) => b.priceCents - a.priceCents || byTitle(a, b));
+      return result.sort((a, b) => effectivePrice(b) - effectivePrice(a) || byTitle(a, b));
     case "nazov":
       return result.sort(byTitle);
     default:
@@ -343,4 +386,31 @@ export function writeCatalogView(search: string, view: CatalogView) {
     else params.delete(key);
   }
   return params.toString();
+}
+
+/**
+ * Keyboard shortcut that jumps to catalogue search: a bare "/" outside any
+ * editable field. Modified keys, IME composition and already-handled events
+ * are left alone so typing and browser shortcuts keep working as usual.
+ */
+export function isPublicShopSearchShortcut(
+  event: {
+    key: string;
+    altKey?: boolean;
+    ctrlKey?: boolean;
+    metaKey?: boolean;
+    defaultPrevented?: boolean;
+    isComposing?: boolean;
+  },
+  targetIsEditable: boolean,
+): boolean {
+  return (
+    event.key === "/" &&
+    !event.altKey &&
+    !event.ctrlKey &&
+    !event.metaKey &&
+    !event.defaultPrevented &&
+    !event.isComposing &&
+    !targetIsEditable
+  );
 }

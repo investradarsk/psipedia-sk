@@ -213,6 +213,18 @@ Zostáva, v poradí:
 
 Pri kontrole pokladne sa overia položky, kupón, krajina a doprava oproti serveru. Meno, adresa, kontakty, personalizácia a súhlasy zostávajú v prehliadači. Objednávka sa nevytvorí. Pred spustením treba doplniť a overiť právne texty a daňové nastavenia.
 
+## Nočné vylepšenia 29. 12. 2026 (lokálna vetva feat/shop-overnight-2912)
+
+- Katalóg: cenový filter, triedenie a cena na karte používajú cenu variantu zvolenej veľkosti (nie najlacnejší variant).
+- Košík: „Uložiť na neskôr“ vrátane variantu, personalizácie a množstva; uložené položky nie sú v súčte ani pokladni.
+- Detail: súvisiace produkty radené podľa spoločných plemien, plemená s odkazom do filtrovaného katalógu, odkaz na obľúbené s počtom a čistenie zastaraných obľúbených.
+- SEO: JSON-LD Product/AggregateOffer na detaile a ItemList v katalógu, vždy len za otvoreným gate.
+- Pokladňa: serverová validácia kupujúceho je typovo bezpečná voči nedôveryhodnému JSON (krajina explicitne SK/CZ, limity, normalizácia telefónu a PSČ).
+- Admin: panel „Kontrola kvality produktov“ (chýbajúca fotka/cena/popis/variant, duplicitné názvy) a marže s filtrom problémov, hľadaním, triedením a stránkovaním.
+- Gate, predaj, Stripe a živnosť bez zmeny; nič sa nepushovalo bez schválenia majiteľa.
+- SEO/prístupnosť/dodávatelia: canonical a OG na katalógu, kategórii, detaile a info stránkach; mobilná navigácia s aktívnym stavom a počtom v košíku, focus po odstránení položiek, množstvo sa nemaže vymazaním poľa; admin diagnostika Printify aj Printful po slovensky vrátane 429 a chýbajúceho kanála.
+- Printify katalóg: strop čítania zvýšený z 500 na 1 500 produktov s paralelným stránkovaním a fail-closed kontrolami.
+
 ### Photo supply handoff (private draft only)
 The private cart now holds two independent, memory-only artifacts: the small
 thumbnail and a high-resolution PNG rendered from the selected source crop at
@@ -263,3 +275,6 @@ internal diagnostics request is made only on operator action, and expensive
 diagnostic tables are mounted only on opening their panels. The catalogue
 management list also uses bounded batches and a full-catalogue search.
 Supplier mutation validation remains live and the public shop gate is unchanged.
+
+### Stropy zosúladené s katalógom 1 500 produktov (29. 12. 2026, lokálne)
+Printify katalóg číta do 1 500 produktov a v Printify je už vyše 600 produktov (cieľ ~1 000), ale niekoľko stropov zostalo na starších hodnotách a potichu by odrezalo dáta: ephemeral mockup cache 500 záznamov → 1 500 (snapshot 1 → 2 M znakov), durable R2 mockup snapshot 1 000 → 1 500, preview katalógový snapshot 1 250 → 1 750 (1 500 Printify + 250 Printful), Admin obnova fotiek offset/dávky 1 000 → 1 500 produktov, úpravy produktov v nastaveniach katalógu 1 000 → 1 750 a uložený payload nastavení 250 k → 1,5 MB (merané v bajtoch, pod limitom D1 riadku). Mockup snapshoty pri prekročení veľkosti degradujú postupne (menej galériových fotiek, predvolená vždy zostáva, potom najstaršie záznamy) namiesto tichého nezapísania/zlyhania obnovy. Rate limiter verejných shop endpointov má ohraničený počet bucketov (10 000, expirované sa mažú prvé), aby dlho žijúci isolate nerástol bez limitu; zdieľaný store (KV/Durable Object) zostáva úlohou pred spustením predaja. Gate `PSIPEDIA_PUBLIC_SHOP`, predaj, Stripe a živnosť bez zmeny.

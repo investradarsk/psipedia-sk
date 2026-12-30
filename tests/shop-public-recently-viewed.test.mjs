@@ -6,6 +6,7 @@ import {
   parseStoredPublicRecentlyViewed,
   recentlyViewedPublicProducts,
   recordPublicRecentlyViewed,
+  restoreClearedPublicRecentlyViewed,
 } from "../lib/shop-public-recently-viewed.ts";
 
 const product = (slug, title) => ({
@@ -61,4 +62,14 @@ test("recently viewed stays in the browser behind the gate", () => {
   const detail = readFileSync("app/obchod/[slug]/page.tsx", "utf8");
   assert.match(catalog, /readPublicShopCatalog/);
   assert.match(detail, /PublicShopViewTracker/);
+});
+
+test("undo restores cleared history behind anything viewed since", () => {
+  assert.deepEqual(restoreClearedPublicRecentlyViewed([], ["b", "a"]), ["b", "a"]);
+  assert.deepEqual(restoreClearedPublicRecentlyViewed(["c", "a"], ["b", "a"]), ["c", "a", "b"]);
+  const many = Array.from({ length: 20 }, (_, i) => `p${i}`);
+  assert.equal(restoreClearedPublicRecentlyViewed([], many).length, PUBLIC_RECENTLY_VIEWED_LIMIT);
+  const component = readFileSync("components/public-shop-recently-viewed.tsx", "utf8");
+  assert.match(component, /Vrátiť históriu späť/);
+  assert.match(component, /restoreClearedPublicRecentlyViewed\(readViewed\(\), cleared\)/);
 });

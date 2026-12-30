@@ -403,6 +403,73 @@ test("legacy full 25 row pages are probed even if the vendor understates the tot
  },{enrichMockups:false});
  assert.equal(live.status,"connected");assert.equal(live.products.length,26);assert.deepEqual(visited,[1,2]);
 });
+test("catalogues of 1000 and exactly 1500 products complete in bounded parallel page batches",async()=>{
+ for(const count of [1000,1500]){
+  const rows=scalableRows(count);let listCalls=0,inFlight=0,maxInFlight=0;
+  const live=await readPrintifyCatalogue({PRINTIFY_API_TOKEN:"secret"},async (url,init)=>{
+   if(url.endsWith("/shops.json"))return json([shop]);
+   listCalls++;inFlight++;maxInFlight=Math.max(maxInFlight,inFlight);
+   assert.ok(init.signal instanceof AbortSignal);
+   await new Promise(resolve=>setTimeout(resolve,0));
+   inFlight--;
+   const query=new URL(url).searchParams;
+   assert.equal(query.get("limit"),"50");
+   return json(fixedListResponse(rows,Number(query.get("page"))));
+  },{enrichMockups:false});
+  assert.equal(live.status,"connected",JSON.stringify(live));
+  assert.deepEqual(live.products.map(p=>p.id),rows.map(p=>p.id));
+  // Full last page is probed once past the reported end to confirm exhaustion.
+  assert.equal(listCalls,count/50+1);
+  assert.ok(maxInFlight>1&&maxInFlight<=5,`maxInFlight=${maxInFlight}`);
+ }
+});
+test("exactly 1500 products also complete at the legacy 25 rows per page",async()=>{
+ const rows=scalableRows(1500);
+ for(const understated of [false,true]){
+  let listCalls=0;
+  const live=await readPrintifyCatalogue({PRINTIFY_API_TOKEN:"secret"},async url=>{
+   if(url.endsWith("/shops.json"))return json([shop]);
+   listCalls++;
+   const page=Number(new URL(url).searchParams.get("page"));
+   return understated
+    ? json({current_page:page,last_page:1,total:25,per_page:50,data:rows.slice((page-1)*25,page*25)})
+    : json(fixedListResponse(rows,page,25));
+  },{enrichMockups:false});
+  assert.equal(live.status,"connected",JSON.stringify(live));
+  assert.deepEqual(live.products.map(p=>p.id),rows.map(p=>p.id));
+  assert.equal(listCalls,61);
+ }
+});
+test("catalogues past the 1500 product cap fail closed instead of truncating",async()=>{
+ const rows=scalableRows(1550);
+ // A reported total past the cap is rejected from page 1 alone.
+ let listCalls=0;
+ const reported=await readPrintifyCatalogue({PRINTIFY_API_TOKEN:"secret"},async url=>{
+  if(url.endsWith("/shops.json"))return json([shop]);
+  listCalls++;
+  return json({current_page:1,last_page:31,total:1501,per_page:50,data:rows.slice(0,50)});
+ },{enrichMockups:false});
+ assert.deepEqual(reported,{status:"incomplete",diagnostic:"products: pagination safety limit"});
+ assert.equal(listCalls,1);
+ // An understated total cannot smuggle extra rows past the cap either.
+ const understated=await readPrintifyCatalogue({PRINTIFY_API_TOKEN:"secret"},async url=>{
+  if(url.endsWith("/shops.json"))return json([shop]);
+  const page=Number(new URL(url).searchParams.get("page"));
+  return json({current_page:page,last_page:1,total:50,per_page:50,data:rows.slice((page-1)*50,page*50)});
+ },{enrichMockups:false});
+ assert.deepEqual(understated,{status:"incomplete",diagnostic:"products: pagination safety limit"});
+});
+test("a batch page error past an invalid earlier page does not mask the invalid page",async()=>{
+ const rows=scalableRows(101);
+ const live=await readPrintifyCatalogue({PRINTIFY_API_TOKEN:"secret"},async url=>{
+  if(url.endsWith("/shops.json"))return json([shop]);
+  const page=Number(new URL(url).searchParams.get("page"));
+  if(page===1)return json(fixedListResponse(rows,page));
+  if(page===2)return json({...fixedListResponse(rows,page),data:[rows[0]]});
+  return json({},429);
+ },{enrichMockups:false});
+ assert.equal(live.status,"incomplete");
+});
 test("missing, malformed, duplicate or rate-limited pagination never claims a complete catalog",async()=>{
  const rows=scalableRows(101);
  for(const mode of ["missing","duplicate","malformed","rate","network"]){
@@ -615,4 +682,92 @@ test("bounded warm refresh rotates past unresolved or hidden draft products usin
  const count=seen.length;
  await readPrintifyCatalogue({PRINTIFY_API_TOKEN:"secret"},fetcher,{mockupCache:cache,enrichMockups:false});
  assert.equal(seen.length,count);
+});
+
+test("Printful store paging follows Printful's own page size, not the requested limit",async()=>{
+ const opts={PRINTFUL_API_TOKEN:"pf-secret-token",PRINTFUL_STORE_ID:"42"};
+ const rows=[1,2,3].map(id=>({id,external_id:"s"+id,name:"Store "+id,thumbnail_url:pfPhoto}));
+ const offsets=[];
+ const live=await readPrintfulCatalogue(opts,async url=>{
+   if(url.includes("/product-templates?"))return pfPage([]);
+   if(url.includes("/store/products?")){
+     const offset=Number(new URL(url).searchParams.get("offset"));offsets.push(offset);
+     // Printful pages sync products at its own default (here 2), ignoring limit=50.
+     return json({code:200,result:rows.slice(offset,offset+2),paging:{total:3,offset,limit:2}});
+   }
+   const id=Number(url.split("/").pop());
+   return json({code:200,result:{sync_product:rows[id-1],sync_variants:[]}});
+ });
+ assert.equal(live.store.status,"connected");assert.equal(live.store.products.length,3);
+ assert.deepEqual(offsets,[0,2]);
+});
+test("Printful template with over 100 variants and duplicate variant ids still loads",async()=>{
+ const ids=Array.from({length:150},(_,i)=>i+1);
+ const live=await readPrintfulCatalogue({PRINTFUL_API_TOKEN:"pf-secret-token"},async url=>
+   url.includes("/product-templates?")
+     ? pfPage([{...pfTemplate,available_variant_ids:[...ids,1,2]}])
+     : json({code:200,result:{product:{id:8},variants:[]}}));
+ assert.equal(live.templates.status,"connected");
+ assert.equal(live.templates.products[0].variants.length,150);
+});
+test("Printful scope and store-context errors are classified without echoing the message",async()=>{
+ const opts={PRINTFUL_API_TOKEN:"pf-secret-token",PRINTFUL_STORE_ID:"42"};
+ const out=await readPrintfulCatalogue(opts,async url=>url.includes("/product-templates?")
+   ? json({code:403,result:"Scope product_templates/read is not allowed for this token",error:{reason:"Forbidden",message:"Scope product_templates/read is not allowed"}},403)
+   : json({code:403,result:"This endpoint requires store_id",error:{reason:"Forbidden",message:"This endpoint requires store_id"}},403));
+ // Templates retry once without the store header, then surface the scope reason.
+ assert.deepEqual(out.templates,{status:"unauthorized",httpStatus:403,reason:"missing_scope"});
+ assert.deepEqual(out.store,{status:"unauthorized",httpStatus:403,reason:"store_context"});
+ assert.doesNotMatch(JSON.stringify(out),/not allowed|requires store_id|pf-secret-token/);
+});
+test("Printful templates fall back to no store header when the configured store is rejected",async()=>{
+ const opts={PRINTFUL_API_TOKEN:"pf-secret-token",PRINTFUL_STORE_ID:"42"};
+ const seen=[];
+ const live=await readPrintfulCatalogue(opts,async(url,init)=>{
+   if(url.includes("/product-templates?")){
+     seen.push(init.headers["X-PF-Store-Id"]??null);
+     if(init.headers["X-PF-Store-Id"])return json({code:403,result:"Unknown store_id"},403);
+     return pfPage([pfTemplate]);
+   }
+   if(url.includes("/store/products?"))return json({code:403,result:"Unknown store_id"},403);
+   return json({code:200,result:pfBlank});
+ });
+ assert.deepEqual(seen,["42",null]);
+ assert.equal(live.templates.status,"connected");
+ assert.equal(live.store.status,"unauthorized");
+});
+test("ephemeral mockup cache holds the full 1,500-product catalogue and degrades gallery size instead of dropping products", async () => {
+  const store = new Map();
+  const previous = globalThis.caches;
+  globalThis.caches = {
+    open: async () => ({
+      match: async (request) =>
+        store.has(request.url) ? new Response(store.get(request.url)) : undefined,
+      put: async (request, response) => store.set(request.url, await response.text()),
+    }),
+  };
+  try {
+    const { printifyMockupCache, PRINTIFY_MOCKUP_CACHE_MAX_ENTRIES } = await import(
+      "../lib/printify-mockup-cache.ts"
+    );
+    assert.equal(PRINTIFY_MOCKUP_CACHE_MAX_ENTRIES, 1500);
+    const cache = printifyMockupCache();
+    const id = (i) => i.toString(16).padStart(24, "0");
+    const updates = {};
+    for (let i = 0; i < 1500; i++)
+      updates[id(i)] = Array.from({ length: 12 }, (_, j) => ({
+        src: "https://images.printify.com/mockup/" + id(i) + "/12/123/view" + j + ".jpg",
+        variantIds: [12, 13, 14, 15, 16, 17, 18, 19],
+        isDefault: j === 3,
+        position: "front",
+      }));
+    await cache.setCatalogue(8, updates);
+    const got = await cache.getCatalogue(8);
+    const rows = Object.values(got);
+    assert.equal(rows.length, 1500);
+    assert.ok(rows.every((row) => row.length >= 1 && row.some((image) => image.isDefault)));
+  } finally {
+    if (previous === undefined) delete globalThis.caches;
+    else globalThis.caches = previous;
+  }
 });

@@ -69,3 +69,10 @@
 .statuses span {
   color: var(--muted);
 }
+
+/* Vstup aspoň 16px, aby iOS Safari pri focuse nezoomoval stránku. */
+@media (max-width: 640px) {
+  .row input {
+    font-size: 16px;
+  }
+}

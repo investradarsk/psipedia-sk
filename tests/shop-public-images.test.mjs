@@ -70,3 +70,9 @@ test("gallery photos keep a stable square box in CSS", () => {
     assert.match(read(file), /\.card img \{[^}]*height: auto;/, file);
   }
 });
+
+test("catalogue cards skip off-screen rendering in a large catalogue", () => {
+  const css = read("components/public-shop-catalog.module.css");
+  assert.match(css, /\.card \{[^}]*content-visibility: auto;/);
+  assert.match(css, /\.card \{[^}]*contain-intrinsic-size: auto \d+px;/);
+});

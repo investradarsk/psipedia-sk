@@ -237,3 +237,51 @@ test("explicit photo promises restore the uploader even for older unchecked draf
     assert.equal(applyShopCatalog(initialShopCatalog(),[{...p,title}])[0].photoPersonalization,false);
   }
 });
+
+test("edit cap and stored payload cover a 1,500-product Printify plus 250-product Printful catalogue", async () => {
+  const base = initialShopCatalog();
+  const filler = (count) =>
+    Array.from({ length: count }, (_, i) => ({
+      key: "Printify:" + i,
+      title: "Produkt " + i,
+      description: "Popis ".repeat(60),
+      categoryId: null,
+      priceCents: 2490,
+      variantIds: null,
+      sizeGuide: "",
+      hidden: false,
+    }));
+  // Past the old 1,000-edit cap a new product edit still succeeds.
+  const grown = { ...base, edits: filler(1200) };
+  const edited = edit(grown, { title: "Ďalší produkt" });
+  assert.equal(edited.edits.length, 1201);
+  // The new cap still fails closed.
+  assert.throws(() => edit({ ...base, edits: filler(1750) }, {}), /1 750/);
+  // A payload past the old 250k cap saves and reads back.
+  const sqlite = new DatabaseSync(":memory:");
+  try {
+    const db = {
+      prepare(sql) {
+        const stmt = sqlite.prepare(sql);
+        function bind(...args) {
+          return {
+            async first() {
+              return stmt.get(...args) ?? null;
+            },
+            async run() {
+              return { meta: { changes: Number(stmt.run(...args).changes) } };
+            },
+            bind,
+          };
+        }
+        return bind();
+      },
+    };
+    const settings = { ...base, revision: 1, edits: filler(1200) };
+    assert.ok(JSON.stringify(settings).length > 250000);
+    await saveShopCatalogSettings(db, 0, settings, "admin@example.invalid");
+    assert.equal((await readShopCatalogSettings(db)).edits.length, 1200);
+  } finally {
+    sqlite.close();
+  }
+});

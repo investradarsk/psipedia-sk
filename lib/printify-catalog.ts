@@ -1,8 +1,24 @@
 /** Read-only Printify merchant catalogue. Never sends orders, writes or publishes products. */
 const API = "https://api.printify.com/v1";
+// Printify caps the product list at 50 rows per page, so a larger catalogue
+// needs more pages, not a larger limit. The product cap is the real bound:
+// 1,500 products is 30 full pages, or 60 pages at the legacy 25-row size
+// observed from this shop, plus one empty probe page that confirms the end
+// when the last reported page is exactly full.
 const PAGE_LIMIT = 50;
 const LEGACY_PAGE_LIMIT = 25;
-const MAX_PAGES = 20;
+const MAX_PRODUCTS = 1500;
+const MAX_PAGES = MAX_PRODUCTS / LEGACY_PAGE_LIMIT + 1;
+// Pages the supplier already reported are fetched in small parallel batches
+// instead of one round trip per page: 30 pages become 10 rounds, and even a
+// full 1,500-product read stays far below Printify's 600 requests/minute
+// account limit. Probing past the reported end stays sequential, because
+// that end is unknown and speculative pages would be wasted requests.
+const PAGE_CONCURRENCY = 3;
+// One shared deadline for the whole page walk, on top of the per-request
+// timeout, so a slow supplier cannot hold a catalogue read open for
+// MAX_PAGES sequential timeouts.
+const PAGE_WALK_TIMEOUT_MS = 45_000;
 const MAX_SHOPS = 10;
 // Bound optional reads, but never spend a second request on one product before
 // every coverless product has had its first chance.
@@ -216,46 +232,66 @@ export async function readPrintifyCatalogue(bindings: PrintifyBindings, fetchImp
     const products = new Map<string, PrintifyProduct>();
     let maxReportedTotal = 0, maxReportedLastPage = 1;
     let finished = false;
-    const pending = new Map<number, unknown>();
-    const pagePath = (page: number) => `/shops/${shop.id}/products.json?limit=${PAGE_LIMIT}&page=${page}`;
-    for (let page = 1; page <= MAX_PAGES; page++) {
-      // Only after a validated page advertises more pages: fetch at most three
-      // fixed destinations concurrently, then validate them in order as before.
-      if (!pending.has(page) && page > 1 && page <= maxReportedLastPage) {
-        const batch = Array.from({length: Math.min(3, maxReportedLastPage-page+1)}, (_, i) => page+i);
-        const responses = await Promise.all(batch.map(n => get(pagePath(n))));
-        batch.forEach((n, i) => pending.set(n, responses[i]));
+    const pageDeadline = AbortSignal.timeout(PAGE_WALK_TIMEOUT_MS);
+    // Page 1 is read alone so a small catalogue never spends speculative
+    // requests. After that, pages inside the reported range are fetched in
+    // parallel batches but always validated and inserted in page order, so
+    // ordering, duplicate detection and every fail-closed check below behave
+    // exactly as the old sequential walk. A batch page past a terminal or
+    // invalid earlier page is discarded unread, including its fetch error.
+    for (let page = 1; page <= MAX_PAGES && !finished;) {
+      const batchSize =
+        page === 1
+          ? 1
+          : page <= maxReportedLastPage
+            ? Math.min(PAGE_CONCURRENCY, maxReportedLastPage - page + 1)
+            : 1;
+      const batchPages = Array.from({ length: batchSize }, (_, i) => page + i);
+      const settled = await Promise.allSettled(
+        batchPages.map((batchPage) =>
+          get(
+            `/shops/${shop.id}/products.json?limit=${PAGE_LIMIT}&page=${batchPage}`,
+            AbortSignal.any([AbortSignal.timeout(15_000), pageDeadline]),
+          ),
+        ),
+      );
+      for (const [index, outcome] of settled.entries()) {
+        const currentPage = batchPages[index];
+        if (outcome.status === "rejected") throw outcome.reason;
+        const result = obj(outcome.value);
+        if (!result || !Array.isArray(result.data) || result.current_page !== currentPage ||
+            !pos(result.last_page) || result.data.length > PAGE_LIMIT) return { status: "incomplete", diagnostic: "products: invalid pagination" };
+        const perPage = result.per_page === undefined ? null : pos(result.per_page);
+        const total = result.total === undefined ? null : int(result.total);
+        if ((result.per_page !== undefined && (!perPage || perPage > PAGE_LIMIT || result.data.length > perPage)) ||
+            (result.total !== undefined && total === null))
+          return { status: "incomplete", diagnostic: "products: invalid total or page size" };
+        maxReportedTotal = Math.max(maxReportedTotal, total ?? 0);
+        maxReportedLastPage = Math.max(maxReportedLastPage, Number(result.last_page));
+        if (maxReportedLastPage > MAX_PAGES || maxReportedTotal > MAX_PRODUCTS)
+          return { status: "incomplete", diagnostic: "products: pagination safety limit" };
+        if (!result.data.length && (currentPage <= maxReportedLastPage && currentPage !== 1 || products.size < maxReportedTotal))
+          return { status: "incomplete", diagnostic: "products: missing reported results" };
+        for (const item of result.data) {
+          const product = normalizePrintifyProduct(item, shop.id);
+          if (!product || products.has(product.id)) return { status: "incomplete", diagnostic: "products: invalid or duplicate product" };
+          products.set(product.id, product);
+        }
+        // The reported total can understate the real catalogue, so the cap
+        // is enforced on rows actually read, never by silently truncating.
+        if (products.size > MAX_PRODUCTS)
+          return { status: "incomplete", diagnostic: "products: pagination safety limit" };
+        const reportedMore = currentPage < maxReportedLastPage || products.size < maxReportedTotal || nextPageHint(result.next_page_url,currentPage+1);
+        // A full page, including the legacy 25-row response observed in the shop,
+        // can understate last_page/total. Probe the next fixed page; never follow
+        // provider-returned URLs. A short nonempty last page or an empty probe
+        // confirms exhaustion. Underreported totals are not allowed to hide rows.
+        const full = result.data.length === (perPage ?? PAGE_LIMIT) ||
+          result.data.length === PAGE_LIMIT || result.data.length === LEGACY_PAGE_LIMIT;
+        if (!reportedMore && !full) { finished = true; break; }
+        if (!result.data.length) return { status: "incomplete", diagnostic: "products: empty nonterminal page" };
       }
-      const result = obj(pending.has(page) ? pending.get(page) : await get(pagePath(page)));
-      pending.delete(page);
-      if (!result || !Array.isArray(result.data) || result.current_page !== page ||
-          !pos(result.last_page) || result.data.length > PAGE_LIMIT) return { status: "incomplete", diagnostic: "products: invalid pagination" };
-      const perPage = result.per_page === undefined ? null : pos(result.per_page);
-      const total = result.total === undefined ? null : int(result.total);
-      if ((result.per_page !== undefined && (!perPage || perPage > PAGE_LIMIT || result.data.length > perPage)) ||
-          (result.total !== undefined && total === null))
-        return { status: "incomplete", diagnostic: "products: invalid total or page size" };
-      maxReportedTotal = Math.max(maxReportedTotal, total ?? 0);
-      maxReportedLastPage = Math.max(maxReportedLastPage, Number(result.last_page));
-      if (maxReportedLastPage > MAX_PAGES || maxReportedTotal > PAGE_LIMIT * MAX_PAGES)
-        return { status: "incomplete", diagnostic: "products: pagination safety limit" };
-      if (!result.data.length && (page <= maxReportedLastPage && page !== 1 || products.size < maxReportedTotal))
-        return { status: "incomplete", diagnostic: "products: missing reported results" };
-      for (const item of result.data) {
-        const product = normalizePrintifyProduct(item, shop.id);
-        if (!product) return { status: "incomplete", diagnostic: "products: invalid product row" };
-        if (products.has(product.id)) return { status: "incomplete", diagnostic: "products: duplicate product during pagination" };
-        products.set(product.id, product);
-      }
-      const reportedMore = page < maxReportedLastPage || products.size < maxReportedTotal || nextPageHint(result.next_page_url,page+1);
-      // A full page, including the legacy 25-row response observed in the shop,
-      // can understate last_page/total. Probe the next fixed page; never follow
-      // provider-returned URLs. A short nonempty last page or an empty probe
-      // confirms exhaustion. Underreported totals are not allowed to hide rows.
-      const full = result.data.length === (perPage ?? PAGE_LIMIT) ||
-        result.data.length === PAGE_LIMIT || result.data.length === LEGACY_PAGE_LIMIT;
-      if (!reportedMore && !full) { finished = true; break; }
-      if (!result.data.length) return { status: "incomplete", diagnostic: "products: empty nonterminal page" };
+      page += batchSize;
     }
     if (!finished || products.size < maxReportedTotal) return { status: "incomplete", diagnostic: "products: incomplete pagination" };
         // Draft list rows often omit their generated mockups entirely. The

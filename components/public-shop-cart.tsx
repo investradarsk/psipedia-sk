@@ -7,11 +7,14 @@ import { publicVariantPrice, type PublicShopProduct } from "@/lib/shop-public-ca
 import {
   addPublicCartItem,
   changePublicCartVariant,
+  movePublicCartItemToSaved,
   parseStoredPublicCart,
   publicCartItemKey,
   publicCartTotals,
   reconcilePublicCart,
   removePublicCartItem,
+  restoreRemovedPublicCartItem,
+  restoreSavedPublicCartItem,
   setPublicCartQuantity,
   type PublicCartItem,
 } from "@/lib/shop-public-cart";
@@ -31,32 +34,49 @@ import styles from "./public-shop-cart.module.css";
  * intentionally absent until the owner launches the sale.
  */
 const STORAGE_KEY = "psipedia-public-cart-v1";
+const SAVED_STORAGE_KEY = "psipedia-public-cart-saved-v1";
 const CART_EVENT = "psipedia-public-cart-changed";
 
-function writeCart(items: PublicCartItem[]) {
+function writeStored(key: string, items: PublicCartItem[]) {
   try {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(items));
+    window.localStorage.setItem(key, JSON.stringify(items));
   } catch {
     // Storage may be unavailable; the cart then lives only in this tab.
   }
   window.dispatchEvent(new Event(CART_EVENT));
 }
 
-let cachedRaw: string | null | undefined;
-let cachedItems: PublicCartItem[] = [];
+function writeCart(items: PublicCartItem[]) {
+  writeStored(STORAGE_KEY, items);
+}
 
-function cartSnapshot(): PublicCartItem[] {
+const snapshotCaches = new Map<
+  string,
+  { raw: string | null | undefined; items: PublicCartItem[] }
+>();
+
+function storedSnapshot(key: string): PublicCartItem[] {
   let raw: string | null = null;
   try {
-    raw = window.localStorage.getItem(STORAGE_KEY);
+    raw = window.localStorage.getItem(key);
   } catch {
     raw = null;
   }
-  if (raw !== cachedRaw) {
-    cachedRaw = raw;
-    cachedItems = parseStoredPublicCart(raw);
+  const cached = snapshotCaches.get(key);
+  if (!cached || cached.raw !== raw) {
+    const items = parseStoredPublicCart(raw);
+    snapshotCaches.set(key, { raw, items });
+    return items;
   }
-  return cachedItems;
+  return cached.items;
+}
+
+function cartSnapshot(): PublicCartItem[] {
+  return storedSnapshot(STORAGE_KEY);
+}
+
+function savedSnapshot(): PublicCartItem[] {
+  return storedSnapshot(SAVED_STORAGE_KEY);
 }
 
 function subscribeCart(onChange: () => void) {
@@ -85,6 +105,15 @@ export function usePublicCart() {
   return { items, ready, update };
 }
 
+/** Save-for-later list; browser-only like the cart, excluded from totals. */
+function useSavedForLater() {
+  const saved = useSyncExternalStore(subscribeCart, savedSnapshot, () => EMPTY_CART);
+  const updateSaved = useCallback((next: PublicCartItem[]) => {
+    writeStored(SAVED_STORAGE_KEY, next);
+  }, []);
+  return { saved, updateSaved };
+}
+
 export function PublicCartLink() {
   const { items, ready } = usePublicCart();
   const { count } = publicCartTotals(items);
@@ -95,20 +124,82 @@ export function PublicCartLink() {
   );
 }
 
+/**
+ * Quantity field that keeps a local draft while typing: clearing the field
+ * to type a new number must not remove the item (empty used to commit 0).
+ * Only whole numbers 1–99 commit; an empty/invalid draft reverts on blur.
+ */
+function QuantityInput({
+  value,
+  ariaLabel,
+  onCommit,
+  confirmOnEnter = false,
+}: {
+  value: number;
+  ariaLabel?: string;
+  onCommit: (quantity: number) => void;
+  confirmOnEnter?: boolean;
+}) {
+  const [draft, setDraft] = useState<string | null>(null);
+  return (
+    <input
+      aria-label={ariaLabel}
+      inputMode="numeric"
+      enterKeyHint="done"
+      type="number"
+      min={1}
+      max={99}
+      value={draft ?? value}
+      onChange={(event) => {
+        setDraft(event.target.value);
+        const parsed = Number(event.target.value);
+        if (Number.isInteger(parsed) && parsed >= 1 && parsed <= 99) onCommit(parsed);
+      }}
+      onBlur={() => setDraft(null)}
+      onKeyDown={(event) => {
+        // In the cart the quantity already commits while typing, so Enter
+        // ("done" on mobile keyboards) just finishes editing: blur reverts
+        // an empty/invalid draft and closes the keyboard. In the add-to-cart
+        // form Enter keeps its submit meaning and adds the product.
+        if (confirmOnEnter && event.key === "Enter") {
+          event.preventDefault();
+          event.currentTarget.blur();
+        }
+      }}
+    />
+  );
+}
+
 export function AddToPublicCart({ product }: { product: PublicShopProduct }) {
   const { items, update } = usePublicCart();
   const [variant, setVariant] = useState(product.variants[0] ?? "");
   const [quantity, setQuantity] = useState(1);
   const [personalization, setPersonalization] = useState("");
-  const [added, setAdded] = useState(false);
+  const [added, setAdded] = useState<"" | "ok" | "capped" | "full">("");
+
+  // A stale "Pridané" notice after changing variant/quantity/name would
+  // claim the new selection is already in the cart; clear it on any change.
+  const clearAdded = () => setAdded("");
 
   const add = () => {
-    update(addPublicCartItem(items, product, { variant, quantity, personalization }));
-    setAdded(true);
+    const next = addPublicCartItem(items, product, { variant, quantity, personalization });
+    const before = publicCartTotals(items).count;
+    const after = publicCartTotals(next).count;
+    update(next);
+    // Never claim success when the cart cap silently dropped the item.
+    setAdded(after === before ? "full" : after - before < quantity ? "capped" : "ok");
   };
 
   return (
-    <div className={styles.addBox}>
+    <form
+      className={styles.addBox}
+      onSubmit={(event) => {
+        // Enter in the quantity/name field adds to the cart like the button;
+        // nothing is sent anywhere, the cart lives in this browser only.
+        event.preventDefault();
+        if (variant) add();
+      }}
+    >
       {product.variantPrices && (
         <strong aria-live="polite">
           Vybraný variant za {formatPreviewPrice(publicVariantPrice(product, variant))}
@@ -124,7 +215,7 @@ export function AddToPublicCart({ product }: { product: PublicShopProduct }) {
                 name={`variant-${product.slug}`}
                 value={option}
                 checked={variant === option}
-                onChange={(event) => setVariant(event.target.value)}
+                onChange={(event) => { setVariant(event.target.value); clearAdded(); }}
               />
               <span>{option}</span>
             </label>
@@ -133,14 +224,7 @@ export function AddToPublicCart({ product }: { product: PublicShopProduct }) {
       </fieldset>
       <label>
         Množstvo
-        <input
-          inputMode="numeric"
-          type="number"
-          min={1}
-          max={99}
-          value={quantity}
-          onChange={(event) => setQuantity(Number(event.target.value) || 1)}
-        />
+        <QuantityInput value={quantity} onCommit={(next) => { setQuantity(next); clearAdded(); }} />
       </label>
       <label>
         Meno na produkte (nepovinné)
@@ -148,7 +232,7 @@ export function AddToPublicCart({ product }: { product: PublicShopProduct }) {
           type="text"
           maxLength={40}
           value={personalization}
-          onChange={(event) => setPersonalization(event.target.value)}
+          onChange={(event) => { setPersonalization(event.target.value); clearAdded(); }}
           placeholder="napr. Rex"
           aria-describedby={`personalizacia-nahlad-${product.slug}`}
         />
@@ -163,15 +247,27 @@ export function AddToPublicCart({ product }: { product: PublicShopProduct }) {
           "Meno sa vytlačí presne tak, ako ho napíšete."
         )}
       </p>
-      <button type="button" onClick={add} disabled={!variant}>
+      <button type="submit" disabled={!variant}>
         Pridať do košíka
       </button>
-      {added && (
+      {added === "ok" && (
         <p role="status">
           Pridané. <Link href="/obchod/kosik">Pozrieť košík</Link>
         </p>
       )}
-    </div>
+      {added === "capped" && (
+        <p role="status">
+          V košíku je už najvyššie množstvo tejto položky (99 ks), viac sa nepridalo.{" "}
+          <Link href="/obchod/kosik">Pozrieť košík</Link>
+        </p>
+      )}
+      {added === "full" && (
+        <p role="alert">
+          Košík je plný, položka sa nepridala. Odstráňte z košíka inú položku a skúste to znova.{" "}
+          <Link href="/obchod/kosik">Pozrieť košík</Link>
+        </p>
+      )}
+    </form>
   );
 }
 
@@ -183,18 +279,181 @@ export function PublicCartView({
   shippingSettings?: ShopShippingSettings | null;
 }) {
   const { items, ready, update } = usePublicCart();
+  const { saved, updateSaved } = useSavedForLater();
+  const [notice, setNotice] = useState("");
+  // Last removed item (cart or saved-for-later) so an accidental removal —
+  // including its personalization — can be undone from the notice itself.
+  const [lastRemoved, setLastRemoved] = useState<{
+    item: PublicCartItem;
+    list: "cart" | "saved";
+    index: number;
+  } | null>(null);
+  const noticeRef = useRef<HTMLParagraphElement>(null);
   const reconciled = useRef(false);
+  // Tlačidlo, ktoré položku odstránilo/presunulo, z DOM zmizne; bez presunu
+  // focusu by klávesnicový používateľ skončil na začiatku stránky a o
+  // výsledku by sa nedozvedel. Oznámenie preto dostane aj focus.
+  const announce = (text: string, moveFocus: boolean) => {
+    setNotice(text);
+    setLastRemoved(null);
+    // Focus presúvame len pri ovládaní klávesnicou/čítačkou; pri dotyku by
+    // stránka zbytočne odskočila na oznámenie hore.
+    if (moveFocus) requestAnimationFrame(() => noticeRef.current?.focus());
+  };
+  const keyboardActivated = (event: React.MouseEvent) => event.detail === 0;
 
   useEffect(() => {
     if (!ready || reconciled.current) return;
     reconciled.current = true;
     const next = reconcilePublicCart(items, products);
     if (JSON.stringify(next) !== JSON.stringify(items)) update(next);
-  }, [ready, items, products, update]);
+    const nextSaved = reconcilePublicCart(saved, products);
+    if (JSON.stringify(nextSaved) !== JSON.stringify(saved)) updateSaved(nextSaved);
+  }, [ready, items, saved, products, update, updateSaved]);
 
   if (!ready) return <p>Načítavam košík…</p>;
+
+  const saveForLater = (item: PublicCartItem, moveFocus: boolean) => {
+    const result = movePublicCartItemToSaved(items, saved, publicCartItemKey(item));
+    if (!result.moved) {
+      announce("Uložené na neskôr je plné, položka zostáva v košíku.", moveFocus);
+      return;
+    }
+    update(result.items);
+    updateSaved(result.saved);
+    announce(`„${item.title}“ je uložené na neskôr a nepočíta sa do súčtu košíka.`, moveFocus);
+  };
+
+  const restoreSaved = (item: PublicCartItem, moveFocus: boolean) => {
+    const result = restoreSavedPublicCartItem(items, saved, publicCartItemKey(item));
+    if (!result.moved) {
+      announce("Košík je plný, položka zostáva uložená na neskôr.", moveFocus);
+      return;
+    }
+    update(result.items);
+    updateSaved(result.saved);
+    announce(`„${item.title}“ je späť v košíku.`, moveFocus);
+  };
+
+  const removeItem = (item: PublicCartItem, moveFocus: boolean) => {
+    const index = items.findIndex(
+      (entry) => publicCartItemKey(entry) === publicCartItemKey(item),
+    );
+    update(removePublicCartItem(items, publicCartItemKey(item)));
+    announce(`„${item.title}“ je odstránené z košíka.`, moveFocus);
+    setLastRemoved({ item, list: "cart", index });
+  };
+
+  const removeSaved = (item: PublicCartItem, moveFocus: boolean) => {
+    const index = saved.findIndex(
+      (entry) => publicCartItemKey(entry) === publicCartItemKey(item),
+    );
+    updateSaved(removePublicCartItem(saved, publicCartItemKey(item)));
+    announce(`„${item.title}“ je odstránené z uložených na neskôr.`, moveFocus);
+    setLastRemoved({ item, list: "saved", index });
+  };
+
+  const undoRemove = (moveFocus: boolean) => {
+    if (!lastRemoved) return;
+    const { item, list, index } = lastRemoved;
+    const result = restoreRemovedPublicCartItem(list === "cart" ? items : saved, item, index);
+    if (!result.restored) {
+      announce(
+        list === "cart"
+          ? "Košík je plný, položku sa nepodarilo vrátiť."
+          : "Uložené na neskôr je plné, položku sa nepodarilo vrátiť.",
+        moveFocus,
+      );
+      // Keep the undo offer: freeing a slot must not require re-adding by hand.
+      setLastRemoved(lastRemoved);
+      return;
+    }
+    if (list === "cart") update(result.items);
+    else updateSaved(result.items);
+    announce(
+      list === "cart"
+        ? `„${item.title}“ je späť v košíku.`
+        : `„${item.title}“ je späť v uložených na neskôr.`,
+      moveFocus,
+    );
+  };
+
+  const noticeBlock = notice && (
+    <p role="status" ref={noticeRef} tabIndex={-1} className={styles.notice}>
+      {notice}{" "}
+      {lastRemoved && (
+        <button
+          type="button"
+          className={styles.undoButton}
+          aria-label={`Vrátiť ${lastRemoved.item.title} späť`}
+          onClick={(event) => undoRemove(keyboardActivated(event))}
+        >
+          Vrátiť späť
+        </button>
+      )}
+    </p>
+  );
+
+  const savedSection = saved.length > 0 && (
+    <section aria-label="Uložené na neskôr" className={styles.saved}>
+      <h2>Uložené na neskôr ({saved.length})</h2>
+      <p>Tieto položky nie sú v košíku a nepočítajú sa do jeho súčtu ani do pokladne.</p>
+      <ul className={styles.items}>
+        {saved.map((item) => {
+          const key = publicCartItemKey(item);
+          return (
+            <li key={key} className={styles.item}>
+              {/* eslint-disable-next-line @next/next/no-img-element -- Verified supplier photo. */}
+              <img
+                src={item.image}
+                alt=""
+                width={96}
+                height={96}
+                loading="lazy"
+                decoding="async"
+                referrerPolicy="no-referrer"
+              />
+              <div className={styles.itemBody}>
+                <Link href={`/obchod/${item.slug}`}>
+                  <strong>{item.title}</strong>
+                </Link>
+                <span>
+                  Variant: {item.variant} · {item.quantity} ks
+                  {item.personalization ? ` · Meno: ${item.personalization}` : ""}
+                </span>
+                <span className={styles.itemPrice}>{formatPreviewPrice(item.priceCents)} / ks</span>
+                <span className={styles.itemActions}>
+                  <button
+                    type="button"
+                    aria-label={`Vrátiť ${item.title} do košíka`}
+                    onClick={(event) => restoreSaved(item, keyboardActivated(event))}
+                  >
+                    Vrátiť do košíka
+                  </button>
+                  <button
+                    type="button"
+                    aria-label={`Odstrániť ${item.title} z uložených na neskôr`}
+                    onClick={(event) => removeSaved(item, keyboardActivated(event))}
+                  >
+                    Odstrániť
+                  </button>
+                </span>
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+
   if (!items.length) {
-    return <PublicShopNotice kind="cart-empty" />;
+    return (
+      <div className={styles.cartEmpty}>
+        <PublicShopNotice kind="cart-empty" />
+        {noticeBlock}
+        {savedSection}
+      </div>
+    );
   }
 
   const totals = publicCartTotals(items);
@@ -203,6 +462,7 @@ export function PublicCartView({
 
   return (
     <div className={styles.cart}>
+      {noticeBlock}
       <ul className={styles.items}>
         {items.map((item) => {
           const key = publicCartItemKey(item);
@@ -246,29 +506,33 @@ export function PublicCartView({
                 </label>
                 <label>
                   Množstvo
-                  <input
-                    aria-label={`Množstvo produktu ${item.title}`}
-                    inputMode="numeric"
-                    type="number"
-                    min={0}
-                    max={99}
+                  <QuantityInput
+                    confirmOnEnter
+                    ariaLabel={`Množstvo produktu ${item.title}`}
                     value={item.quantity}
-                    onChange={(event) =>
-                      update(setPublicCartQuantity(items, key, Number(event.target.value)))
-                    }
+                    onCommit={(quantity) => update(setPublicCartQuantity(items, key, quantity))}
                   />
                 </label>
                 <span className={styles.itemPrice}>
                   {formatPreviewPrice(item.priceCents)} / ks · spolu{" "}
                   <strong>{formatPreviewPrice(item.priceCents * item.quantity)}</strong>
                 </span>
-                <button
-                  type="button"
-                  aria-label={`Odstrániť ${item.title} z košíka`}
-                  onClick={() => update(removePublicCartItem(items, key))}
-                >
-                  Odstrániť
-                </button>
+                <span className={styles.itemActions}>
+                  <button
+                    type="button"
+                    aria-label={`Uložiť ${item.title} na neskôr`}
+                    onClick={(event) => saveForLater(item, keyboardActivated(event))}
+                  >
+                    Uložiť na neskôr
+                  </button>
+                  <button
+                    type="button"
+                    aria-label={`Odstrániť ${item.title} z košíka`}
+                    onClick={(event) => removeItem(item, keyboardActivated(event))}
+                  >
+                    Odstrániť
+                  </button>
+                </span>
               </div>
             </li>
           );
@@ -326,6 +590,7 @@ export function PublicCartView({
           Pokračovať v nákupe
         </Link>
       </p>
+      {savedSection}
     </div>
   );
 }

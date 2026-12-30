@@ -30,6 +30,11 @@
   font-weight: 600;
   text-decoration: none;
 }
+button.action {
+  border: 0;
+  font: inherit;
+  cursor: pointer;
+}
 .action:focus-visible {
   outline: 3px solid var(--forest);
   outline-offset: 2px;

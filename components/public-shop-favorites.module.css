@@ -24,3 +24,16 @@
   outline: 3px solid var(--forest);
   outline-offset: 2px;
 }
+
+.favoritesLink {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-height: 44px;
+  font-weight: 600;
+}
+
+.favoritesLink:focus-visible {
+  outline: 3px solid var(--forest);
+  outline-offset: 2px;
+}

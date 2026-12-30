@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
+  publicShopBreedCatalogHref,
   publicShopCategoryBreadcrumbs,
   publicShopCategoryMetadata,
   publicShopProductBreadcrumbs,
@@ -42,6 +43,48 @@ test("related products prefer the same category and exclude the product itself",
   assert.deepEqual(relatedPublicShopProducts([current], current, 0), []);
 });
 
+test("related products prefer the same breed over the same category", () => {
+  const current = product({ breedNames: ["Jazvečík"] });
+  const related = relatedPublicShopProducts(
+    [
+      current,
+      // Same category, alphabetically first, but a different breed.
+      product({ slug: "printify-bbb", title: "Aaa tričko", breedNames: ["Pudel"] }),
+      // Same breed on another product type beats the same-category item.
+      product({
+        slug: "printful-1",
+        title: "Hrnček Jazvečík",
+        category: "Domov",
+        breedNames: ["Jazvečík"],
+      }),
+      // Same breed and same category wins over same breed only.
+      product({ slug: "printify-ccc", title: "Mikina Jazvečík", breedNames: ["Jazvečík"] }),
+      product({ slug: "printful-2", title: "Taška", category: "Domov" }),
+    ],
+    current,
+    4,
+  );
+  assert.deepEqual(
+    related.map((item) => item.slug),
+    ["printify-ccc", "printful-1", "printify-bbb", "printful-2"],
+  );
+});
+
+test("breed catalogue link uses the plemeno filter parameter", () => {
+  assert.equal(
+    publicShopBreedCatalogHref("Nemecký ovčiak"),
+    "/obchod?plemeno=Nemeck%C3%BD%20ov%C4%8Diak",
+  );
+  assert.equal(publicShopBreedCatalogHref("  Jazvečík "), "/obchod?plemeno=Jazve%C4%8D%C3%ADk");
+});
+
+test("detail page links breeds to the filtered catalogue and shows favorites", () => {
+  const page = readFileSync(new URL("../app/obchod/[slug]/page.tsx", import.meta.url), "utf8");
+  assert.match(page, /publicShopBreedCatalogHref/);
+  assert.match(page, /PublicFavoritesLink/);
+  assert.match(page, /breedNames/);
+});
+
 test("breadcrumbs lead from the shop through the category to the product", () => {
   assert.deepEqual(publicShopProductBreadcrumbs(product()), [
     { label: "Obchod", href: "/obchod" },
@@ -60,6 +103,8 @@ test("product metadata is per-product, noindex and makes no offer claims", () =>
   assert.equal(metadata.description, "Tričko s motívom jazvečíka pre psíčkarov.");
   assert.deepEqual(metadata.robots, { index: false, follow: false });
   assert.deepEqual(metadata.openGraph.images, ["https://images.example.test/tricko.jpg"]);
+  assert.equal(metadata.alternates.canonical, "/obchod/printify-aaa");
+  assert.equal(metadata.openGraph.url, "/obchod/printify-aaa");
   assert.doesNotMatch(JSON.stringify(metadata), /price|offers|availability|InStock|cost/i);
 });
 
@@ -105,6 +150,14 @@ test("category metadata is per-category, noindex and without sale claims", () =>
   assert.equal(meta.title, "Oblečenie | Obchod Psipedia.sk");
   assert.equal(meta.description, "Tričká a mikiny pre psíčkarov.");
   assert.deepEqual(meta.robots, { index: false, follow: false });
+  assert.equal(meta.alternates.canonical, "/obchod/kategoria/oblecenie");
+  assert.equal(meta.openGraph.url, "/obchod/kategoria/oblecenie");
+  assert.deepEqual(meta.openGraph.images, []);
+  const withImage = publicShopCategoryMetadata(
+    { id: "oblecenie", name: "Oblečenie", description: "" },
+    "https://images.example.test/kategoria.jpg",
+  );
+  assert.deepEqual(withImage.openGraph.images, ["https://images.example.test/kategoria.jpg"]);
   const fallback = publicShopCategoryMetadata({ id: "domov", name: "Domov", description: "" });
   assert.match(fallback.description, /Predaj zatiaľ nie je spustený/);
   assert.equal(publicShopCategoryMetadata(null).title, "Kategória | Obchod Psipedia.sk");

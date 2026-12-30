@@ -185,6 +185,12 @@
   font-weight: 600;
 }
 
+.success {
+  margin: 0;
+  color: var(--forest);
+  font-weight: 600;
+}
+
 .primary,
 .coupon button {
   min-height: 48px;
@@ -227,6 +233,12 @@
 .coupon button:focus-visible,
 .checkout input:focus-visible,
 .checkout select:focus-visible {
+  outline: 3px solid var(--forest);
+  outline-offset: 2px;
+}
+
+/* Programmatically focused (tabIndex=-1) after a missing delivery choice. */
+.checkout fieldset:focus {
   outline: 3px solid var(--forest);
   outline-offset: 2px;
 }

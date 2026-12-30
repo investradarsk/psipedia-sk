@@ -11,12 +11,14 @@ import { formatPreviewPrice } from "@/lib/shop-preview-catalog";
 import { publicCartTotals, reconcilePublicCart } from "@/lib/shop-public-cart";
 import type { PublicShopProduct } from "@/lib/shop-public-catalog";
 import {
+  hasPublicCheckoutUnsavedData,
   publicCheckoutSummary,
   validatePublicCheckout,
   validatePublicCheckoutConsents,
   type PublicCheckoutErrors,
   type PublicCheckoutValues,
 } from "@/lib/shop-public-checkout";
+import { normalizeCouponCode } from "@/lib/shop-private-coupons";
 import {
   PUBLIC_PRICE_NO_DELIVERY_PROMISE,
   PUBLIC_PRICE_NO_HIDDEN_FEES,
@@ -68,6 +70,18 @@ export function PublicCheckoutView({
   const [marketingConsent, setMarketingConsent] = useState(false);
   const [consentError, setConsentError] = useState("");
   const errorSummaryRef = useRef<HTMLDivElement>(null);
+  const shippingRef = useRef<HTMLFieldSetElement>(null);
+
+  const hasUnsavedData = hasPublicCheckoutUnsavedData(values);
+  useEffect(() => {
+    if (!hasUnsavedData) return;
+    const warn = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = "";
+    };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [hasUnsavedData]);
 
   useEffect(() => {
     if (!ready) return;
@@ -91,6 +105,14 @@ export function PublicCheckoutView({
 
   const set = (field: keyof PublicCheckoutValues, value: string) => {
     setValues((current) => ({ ...current, [field]: value }));
+    // Editing a field invalidates its earlier validation error, so the
+    // message and the error summary do not stay stale while it is fixed.
+    setErrors((current) => {
+      if (!current[field]) return current;
+      const next = { ...current };
+      delete next[field];
+      return next;
+    });
     resetQuote();
   };
 
@@ -102,16 +124,24 @@ export function PublicCheckoutView({
       inputMode?: "email" | "tel" | "numeric";
       maxLength?: number;
       autoComplete?: string;
+      // Codes and e-mail addresses must not be rewritten by the mobile
+      // keyboard's autocorrect or automatic capitalisation.
+      code?: boolean;
     } = {},
   ) => (
     <div>
       <label htmlFor={`checkout-${name}`}>{label}</label>
       <input
         id={`checkout-${name}`}
+        name={name}
         type={options.type ?? "text"}
         inputMode={options.inputMode}
         maxLength={options.maxLength ?? 120}
         autoComplete={options.autoComplete ?? "off"}
+        autoCapitalize={options.code ? "none" : undefined}
+        autoCorrect={options.code ? "off" : undefined}
+        spellCheck={options.code ? false : undefined}
+        enterKeyHint="next"
         value={values[name]}
         aria-invalid={Boolean(errors[name])}
         aria-describedby={errors[name] ? `checkout-${name}-error` : undefined}
@@ -146,33 +176,56 @@ export function PublicCheckoutView({
             </li>
           ))}
         </ul>
-        <div className={styles.coupon}>
+        <form
+          className={styles.coupon}
+          onSubmit={(event) => {
+            // Enter in the coupon field applies the coupon, same as the
+            // button; nothing is sent anywhere.
+            event.preventDefault();
+            resetQuote();
+            setAppliedCoupon(coupon);
+          }}
+        >
           <label htmlFor="checkout-coupon">Zľavový kupón</label>
           <input
             id="checkout-coupon"
+            name="coupon"
             value={coupon}
             maxLength={32}
             autoComplete="off"
+            autoCapitalize="characters"
+            autoCorrect="off"
+            spellCheck={false}
+            enterKeyHint="done"
+            aria-invalid={summary.couponMessage ? true : undefined}
+            aria-describedby={summary.couponMessage ? "checkout-coupon-error" : undefined}
             onChange={(event) => {
               resetQuote();
               setCoupon(event.target.value);
+              // Editing the code invalidates the earlier result, so a stale
+              // error or "coupon applied" notice (and its discount) does not
+              // stay attached to a different code than the one in the field.
+              if (
+                normalizeCouponCode(event.target.value) !==
+                normalizeCouponCode(appliedCoupon)
+              ) {
+                setAppliedCoupon("");
+              }
             }}
           />
-          <button
-            type="button"
-            onClick={() => {
-              resetQuote();
-              setAppliedCoupon(coupon);
-            }}
-          >
-            Použiť kupón
-          </button>
+          <button type="submit">Použiť kupón</button>
           {summary.couponMessage && (
-            <p className={styles.error} role="alert">
+            <p className={styles.error} id="checkout-coupon-error" role="alert">
               {summary.couponMessage}
             </p>
           )}
-        </div>
+          {summary.couponCode && summary.discountCents > 0 && (
+            <p className={styles.success} role="status">
+              Kupón {summary.couponCode} bol použitý – zľava{" "}
+              {formatPreviewPrice(summary.discountCents)}.
+            </p>
+          )}
+        </form>
       </section>
 
       <section aria-label="Dodacie údaje" className={styles.card}>
@@ -184,6 +237,7 @@ export function PublicCheckoutView({
             inputMode: "email",
             maxLength: 254,
             autoComplete: "email",
+            code: true,
           })}
           {field("phone", "Telefón", {
             type: "tel",
@@ -202,6 +256,7 @@ export function PublicCheckoutView({
             <label htmlFor="checkout-country">Krajina doručenia</label>
             <select
               id="checkout-country"
+              name="country"
               value={values.country}
               onChange={(event) => {
                 set("country", event.target.value);
@@ -216,7 +271,7 @@ export function PublicCheckoutView({
         </div>
       </section>
 
-      <fieldset className={styles.card}>
+      <fieldset className={styles.card} id="checkout-shipping" ref={shippingRef} tabIndex={-1}>
         <legend>
           <h2>Spôsob doručenia</h2>
         </legend>
@@ -377,9 +432,12 @@ export function PublicCheckoutView({
             }
             if (summary.totalCents === null) {
               setVerification("Vyberte spôsob dopravy.");
+              // Move keyboard/screen-reader users to the choice they missed,
+              // not just show the message under the button.
+              requestAnimationFrame(() => shippingRef.current?.focus());
               return;
             }
-            if (coupon.trim() !== appliedCoupon.trim()) {
+            if (normalizeCouponCode(coupon) !== normalizeCouponCode(appliedCoupon)) {
               setVerification("Potvrďte zmenu tlačidlom Použiť kupón.");
               return;
             }
@@ -409,6 +467,16 @@ export function PublicCheckoutView({
                 : null;
               const q = payload?.quote;
               if (controller.signal.aborted) return;
+              // The server merges rows with the same slug+variant (the
+              // printed name stays in the browser), so compare aggregated
+              // quantities per slug+variant, not row by row.
+              const expected = new Map<string, { quantity: number; unitPriceCents: number }>();
+              for (const item of items) {
+                const key = `${item.slug}\n${item.variant}`;
+                const row = expected.get(key);
+                if (row) row.quantity += item.quantity;
+                else expected.set(key, { quantity: item.quantity, unitPriceCents: item.priceCents });
+              }
               const matches =
                 q?.currency === "EUR" &&
                 q.totalCents === summary.totalCents &&
@@ -417,15 +485,14 @@ export function PublicCheckoutView({
                 q.shippingCents === summary.shippingCents &&
                 q.couponCode === summary.couponCode &&
                 Array.isArray(q.lines) &&
-                q.lines.length === items.length &&
-                items.every((item, i) => {
-                  const line = q.lines[i];
+                q.lines.length === expected.size &&
+                q.lines.every((line) => {
+                  const row = expected.get(`${line?.slug}\n${line?.variant}`);
                   return (
-                    line?.slug === item.slug &&
-                    line.variant === item.variant &&
-                    line.quantity === item.quantity &&
-                    line.unitPriceCents === item.priceCents &&
-                    line.lineTotalCents === item.priceCents * item.quantity
+                    row !== undefined &&
+                    line.quantity === row.quantity &&
+                    line.unitPriceCents === row.unitPriceCents &&
+                    line.lineTotalCents === row.unitPriceCents * row.quantity
                   );
                 });
               setVerification(

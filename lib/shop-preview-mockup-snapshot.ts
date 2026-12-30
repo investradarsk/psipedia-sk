@@ -4,7 +4,10 @@ import {
   type PrintifyImage,
 } from "./printify-catalog.ts";
 
-const MAX_ENTRIES = 1000;
+// Aligned with the Printify catalogue read cap (1,500 products): the old
+// 1,000-entry cap would drop durable mockups before the catalogue cap.
+export const SHOP_PREVIEW_MOCKUP_MAX_ENTRIES = 1_500;
+const MAX_ENTRIES = SHOP_PREVIEW_MOCKUP_MAX_ENTRIES;
 const MAX_CHARS = 3_000_000;
 const TTL_MS = 7 * 24 * 60 * 60 * 1000;
 type Snapshot = Record<string, { observedAt: number; images: PrintifyImage[] }>;
@@ -46,19 +49,32 @@ async function read(bucket: SnapshotBucket, shopId: number, now: number) {
   }
   return { snapshot, etag: found.etag };
 }
+function trimImages(images: PrintifyImage[], keep: number): PrintifyImage[] {
+  if (images.length <= keep) return images;
+  const fallback = images.find((image) => image.isDefault) ?? images[0];
+  const kept = [fallback, ...images.filter((image) => image !== fallback).slice(0, keep - 1)];
+  return images.filter((image) => kept.includes(image));
+}
 function encode(snapshot: Snapshot) {
   const items = Object.entries(snapshot)
     .sort((a, b) => b[1].observedAt - a[1].observedAt)
     .slice(0, MAX_ENTRIES);
-  const full = JSON.stringify(Object.fromEntries(items));
-  if (full.length <= MAX_CHARS) return full;
-  const covers = JSON.stringify(
-    Object.fromEntries(
-      items.map(([id, item]) => [id, { ...item, images: item.images.slice(0, 1) }]),
-    ),
-  );
-  if (covers.length > MAX_CHARS) throw Error("Mockup snapshot capacity exceeded");
-  return covers;
+  // Degrade instead of failing the refresh: fewer gallery images per
+  // product first (the default/cover image always stays), then the oldest
+  // entries, so a full 1,500-product catalogue keeps its cover photos.
+  for (const keep of [12, 4, 1]) {
+    const raw = JSON.stringify(
+      Object.fromEntries(items.map(([id, item]) => [id, { ...item, images: trimImages(item.images, keep) }])),
+    );
+    if (raw.length <= MAX_CHARS) return raw;
+  }
+  let bounded = items.map(([id, item]) => [id, { ...item, images: trimImages(item.images, 1) }] as const);
+  while (bounded.length > 1) {
+    bounded = bounded.slice(0, Math.ceil(bounded.length / 2));
+    const raw = JSON.stringify(Object.fromEntries(bounded));
+    if (raw.length <= MAX_CHARS) return raw;
+  }
+  throw Error("Mockup snapshot capacity exceeded");
 }
 /** Only the deliberate Admin refresh or bounded private background warmer uses writable=true. Guest preview reads no extra
  * supplier mockups and cannot write this private R2 object. Existing local cache is optional. */

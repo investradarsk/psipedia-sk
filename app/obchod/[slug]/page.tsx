@@ -3,7 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { formatPreviewPrice } from "@/lib/shop-preview-catalog";
 import { AddToPublicCart, PublicCartLink } from "@/components/public-shop-cart";
-import { PublicFavoriteButton } from "@/components/public-shop-favorites";
+import { PublicFavoriteButton, PublicFavoritesLink } from "@/components/public-shop-favorites";
 import { PublicShopFooter } from "@/components/public-shop-footer";
 import {
   PublicShopRecentlyViewed,
@@ -16,12 +16,14 @@ import { PublicShopSizeGuide } from "@/components/public-shop-size-guide";
 import { PublicShopTrust } from "@/components/public-shop-trust";
 import { SHOP_PRODUCT_REVIEWS, publicReviewsForProduct } from "@/lib/shop-product-reviews";
 import {
+  publicShopBreedCatalogHref,
   publicShopProductBreadcrumbs,
   publicShopProductMetadata,
   relatedPublicShopProducts,
 } from "@/lib/shop-public-product-detail";
 import { PublicShopNotice } from "@/components/public-shop-notice";
 import { readPublicShopCatalog, readPublicShopProduct } from "@/lib/shop-public-server";
+import { shopProductStructuredData } from "@/lib/shop-structured-data";
 import styles from "../obchod.module.css";
 
 export const dynamic = "force-dynamic";
@@ -67,15 +69,29 @@ export default async function PublicShopProductPage({
     );
   }
   const related = relatedPublicShopProducts(products, product);
+  // Catalog state "open" means the owner opened the gate; structured data
+  // stays null while it is closed (the page 404s before this point anyway).
+  const categoryId = catalog.categories.find((item) => item.name === product.category)?.id;
+  const structuredData = shopProductStructuredData(
+    product,
+    true,
+    "https://psipedia.sk",
+    categoryId,
+  );
   return (
     <main className={styles.page}>
+      {structuredData && (
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{
+            __html: JSON.stringify(structuredData).replace(/</g, "\\u003c"),
+          }}
+        />
+      )}
       <PublicShopViewTracker slug={product.slug} />
       <nav aria-label="Navigačná cesta">
         <ol className={styles.breadcrumbs}>
-          {publicShopProductBreadcrumbs(
-            product,
-            catalog.categories.find((item) => item.name === product.category)?.id,
-          ).map((item) => (
+          {publicShopProductBreadcrumbs(product, categoryId).map((item) => (
             <li key={`${item.label}-${item.href ?? ""}`}>
               {item.href ? (
                 <Link href={item.href}>{item.label}</Link>
@@ -87,12 +103,24 @@ export default async function PublicShopProductPage({
         </ol>
       </nav>
       <p>
-        <PublicCartLink />
+        <PublicCartLink /> <PublicFavoritesLink />
       </p>
       <div className={styles.detailLayout}>
         <div className={styles.detailSummary}>
           <span className={styles.categoryBadge}>{product.category}</span>
           <h1 className={styles.detailTitle}>{product.title}</h1>
+          {product.breedNames && product.breedNames.length > 0 && (
+            <p className={styles.breedLinks}>
+              Plemeno:{" "}
+              {product.breedNames.map((breed, index) => (
+                <span key={breed}>
+                  {index > 0 && ", "}
+                  <Link href={publicShopBreedCatalogHref(breed)}>{breed}</Link>
+                </span>
+              ))}{" "}
+              – pozrite si všetky produkty s týmto plemenom.
+            </p>
+          )}
           {product.description && <p className={styles.detailDescription}>{product.description}</p>}
           <p className={styles.detailPrice}>
             {product.variantPrices ? "od " : ""}
@@ -114,13 +142,11 @@ export default async function PublicShopProductPage({
           className={styles.gallery}
           aria-label={`Fotografie produktu ${product.title}`}
           aria-describedby="galeria-navod"
-          tabIndex={0}
         >
           <p id="galeria-navod" className={styles.galleryHint}>
             Galéria obsahuje {product.gallery.length}{" "}
-            {product.gallery.length === 1 ? "fotografiu" : "fotografií"} produktu. Klávesnicou sa
-            medzi nimi pohybujete šípkami po zameraní galérie, čítačka obrazovky prečíta popis
-            každej fotografie.
+            {product.gallery.length === 1 ? "fotografiu" : "fotografií"} produktu, každá s vlastným
+            popisom nižšie.
           </p>
           <ul className={styles.galleryList}>
             {product.gallery.map((url, index) => (
@@ -184,6 +210,9 @@ export default async function PublicShopProductPage({
                   <span className={styles.cardBody}>
                     <span className={styles.categoryBadge}>{item.category}</span>
                     <strong className={styles.cardTitle}>{item.title}</strong>
+                    {item.breedNames && item.breedNames.length > 0 && (
+                      <span className={styles.cardBreeds}>{item.breedNames.join(", ")}</span>
+                    )}
                     <span className={styles.price}>
                       {item.variantPrices ? "od " : ""}
                       {formatPreviewPrice(item.priceCents)}

@@ -5,6 +5,8 @@
  * an internal estimate only: it never changes a public or supplier price,
  * and unknown inputs stay unknown instead of becoming zero.
  */
+import { normalizeAdminSearch } from "./admin-list-query.ts";
+
 export const LOW_MARGIN_PERCENT = 15;
 
 export type ShopMarginStatus = "unknown" | "negative" | "low" | "ok";
@@ -58,4 +60,83 @@ export function summarizeShopMargins(margins: readonly ShopMargin[]): ShopMargin
   };
   for (const margin of margins) summary[margin.status] += 1;
   return summary;
+}
+
+/** One variant row of the admin margins table. */
+export type ShopMarginRow = {
+  product: string;
+  variant: string;
+  margin: ShopMargin;
+};
+
+export type ShopMarginFilter = "all" | "problems" | ShopMarginStatus;
+export type ShopMarginSort = "worst" | "best" | "product";
+
+/** Rows rendered at once; the catalogue has hundreds of products. */
+export const SHOP_MARGIN_PAGE_SIZE = 100;
+
+/**
+ * Filter margin rows by status and a diacritic-insensitive search over the
+ * product and variant titles. "problems" keeps every variant that needs a
+ * pricing decision: negative, low or unknown margin.
+ */
+export function filterShopMarginRows<T extends ShopMarginRow>(
+  rows: readonly T[],
+  filter: ShopMarginFilter,
+  query: string,
+): T[] {
+  const needle = normalizeAdminSearch(query);
+  return rows.filter((row) => {
+    if (filter === "problems" && row.margin.status === "ok") return false;
+    if (filter !== "all" && filter !== "problems" && row.margin.status !== filter) return false;
+    if (!needle) return true;
+    const haystack = normalizeAdminSearch(row.product + " " + row.variant, 500);
+    return needle.split(" ").every((word) => haystack.includes(word));
+  });
+}
+
+const STATUS_RANK: Record<ShopMarginStatus, number> = {
+  negative: 0,
+  low: 1,
+  unknown: 2,
+  ok: 3,
+};
+
+function byProduct<T extends ShopMarginRow>(a: T, b: T): number {
+  return a.product.localeCompare(b.product, "sk") || a.variant.localeCompare(b.variant, "sk");
+}
+
+/**
+ * Sort margin rows without mutating the input. "worst" surfaces the pricing
+ * problems first (negative, then low, then unknown, then ok; lowest margin
+ * percent first inside a status), "best" puts the highest known margin
+ * first with unknown last, "product" is alphabetical.
+ */
+export function sortShopMarginRows<T extends ShopMarginRow>(
+  rows: readonly T[],
+  sort: ShopMarginSort,
+): T[] {
+  const sorted = [...rows];
+  if (sort === "product") return sorted.sort(byProduct);
+  if (sort === "best") {
+    return sorted.sort((a, b) => {
+      const aPercent = a.margin.marginPercent;
+      const bPercent = b.margin.marginPercent;
+      if (aPercent === null || bPercent === null) {
+        if (aPercent === bPercent) return byProduct(a, b);
+        return aPercent === null ? 1 : -1;
+      }
+      return bPercent - aPercent || byProduct(a, b);
+    });
+  }
+  return sorted.sort((a, b) => {
+    const rank = STATUS_RANK[a.margin.status] - STATUS_RANK[b.margin.status];
+    if (rank !== 0) return rank;
+    const aPercent = a.margin.marginPercent;
+    const bPercent = b.margin.marginPercent;
+    if (aPercent !== null && bPercent !== null && aPercent !== bPercent) {
+      return aPercent - bPercent;
+    }
+    return byProduct(a, b);
+  });
 }

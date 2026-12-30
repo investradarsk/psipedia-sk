@@ -37,6 +37,10 @@
     background 0.18s ease;
 }
 
+.undo {
+  margin-top: 12px;
+}
+
 .clear:hover {
   background: var(--sage-light);
   transform: translateY(-1px);
@@ -109,6 +113,12 @@
 .card:focus-visible {
   outline: 3px solid var(--forest);
   outline-offset: 2px;
+}
+/* Nadpis je cieľ programového focusu po vymazaní histórie. */
+.section h2:focus {
+  outline: 3px solid var(--forest);
+  outline-offset: 3px;
+  border-radius: 8px;
 }
 
 @media (prefers-reduced-motion: reduce) {

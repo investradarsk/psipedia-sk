@@ -1,13 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { formatPreviewPrice } from "@/lib/shop-preview-catalog";
 import type { PublicShopProduct } from "@/lib/shop-public-catalog";
 import {
   parseStoredPublicRecentlyViewed,
   recentlyViewedPublicProducts,
   recordPublicRecentlyViewed,
+  restoreClearedPublicRecentlyViewed,
 } from "@/lib/shop-public-recently-viewed";
 import styles from "./public-shop-recently-viewed.module.css";
 
@@ -77,12 +78,46 @@ export function PublicShopRecentlyViewed({
 }) {
   const viewed = usePublicRecentlyViewed();
   const items = recentlyViewedPublicProducts(viewed, products, excludeSlug);
-  const clear = useCallback(() => writeViewed([]), []);
-  if (items.length === 0) return null;
+  const [cleared, setCleared] = useState<string[] | null>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const clear = useCallback((event: React.MouseEvent) => {
+    setCleared(readViewed());
+    writeViewed([]);
+    // Sekcia by inak zmizla aj s focusovaným tlačidlom; pri klávesnici
+    // focus patrí na nadpis s potvrdením vymazania.
+    if (event.detail === 0) requestAnimationFrame(() => heading.current?.focus());
+  }, []);
+  const undoClear = useCallback(
+    (event: React.MouseEvent) => {
+      if (!cleared) return;
+      writeViewed(restoreClearedPublicRecentlyViewed(readViewed(), cleared));
+      setCleared(null);
+      if (event.detail === 0) requestAnimationFrame(() => heading.current?.focus());
+    },
+    [cleared],
+  );
+  if (items.length === 0) {
+    if (!cleared) return null;
+    return (
+      <section className={styles.section} aria-labelledby="nedavno-pozrete-nadpis">
+        <h2 id="nedavno-pozrete-nadpis" ref={heading} tabIndex={-1}>
+          Nedávno ste si pozreli
+        </h2>
+        <p role="status" className={styles.note}>
+          História nedávno pozretých produktov je vymazaná z tohto prehliadača.
+        </p>
+        <button type="button" className={`${styles.clear} ${styles.undo}`} onClick={undoClear}>
+          Vrátiť históriu späť
+        </button>
+      </section>
+    );
+  }
   return (
     <section className={styles.section} aria-labelledby="nedavno-pozrete-nadpis">
       <div className={styles.header}>
-        <h2 id="nedavno-pozrete-nadpis">Nedávno ste si pozreli</h2>
+        <h2 id="nedavno-pozrete-nadpis" ref={heading} tabIndex={-1}>
+          Nedávno ste si pozreli
+        </h2>
         <button type="button" className={styles.clear} onClick={clear}>
           Vymazať históriu
         </button>

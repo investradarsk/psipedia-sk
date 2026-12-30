@@ -1,7 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { PUBLIC_SHOP_NOTICES, isPublicShopCatalogAvailable } from "../lib/shop-public-errors.ts";
+import {
+  PUBLIC_SHOP_NOTICES,
+  isPublicShopCatalogAvailable,
+  publicShopNotFoundNotice,
+} from "../lib/shop-public-errors.ts";
 
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
 
@@ -59,4 +63,27 @@ test("empty cart and checkout share the friendly notice", () => {
   }
   const notice = read("components/public-shop-notice.tsx");
   assert.match(notice, /role="status"/);
+});
+
+test("shop error boundary is friendly, retryable and hides technical detail", () => {
+  const notice = PUBLIC_SHOP_NOTICES["shop-error"];
+  assert.equal(notice.actionHref, "/obchod");
+  assert.match(notice.text, /košík uložený v tomto prehliadači zostáva zachovaný/);
+  const boundary = read("app/obchod/error.tsx");
+  assert.match(boundary, /^"use client";/);
+  assert.match(boundary, /role="alert"/);
+  assert.match(boundary, /reset\(\)/);
+  assert.match(boundary, /Skúsiť znova/);
+  assert.doesNotMatch(boundary, /error\.message|error\.digest|\{error\}/);
+});
+
+test("shop 404 is friendly and reveals nothing while the gate is closed", () => {
+  const closed = publicShopNotFoundNotice(false);
+  assert.equal(closed.actionHref, "/clanky");
+  assert.doesNotMatch(`${closed.title} ${closed.text} ${closed.actionLabel}`, /obchod/i);
+  const open = publicShopNotFoundNotice(true);
+  assert.equal(open.actionHref, "/obchod");
+  const page = read("app/obchod/not-found.tsx");
+  assert.match(page, /publicShopNotFoundNotice\(isPublicShopGateOpen\(\)\)/);
+  assert.match(page, /role="status"/);
 });

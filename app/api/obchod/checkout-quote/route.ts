@@ -36,14 +36,18 @@ export async function POST(request: Request) {
   if (
     !body ||
     typeof body !== "object" ||
+    Array.isArray(body) ||
     !Array.isArray(body.items) ||
     !body.items.length ||
     body.items.length > PUBLIC_CART_MAX_ITEMS ||
     body.items.some(
       (row) =>
         !row ||
+        typeof row !== "object" ||
         typeof row.slug !== "string" ||
+        row.slug.length > 80 ||
         typeof row.variant !== "string" ||
+        row.variant.length > 100 ||
         !Number.isSafeInteger(row.quantity) ||
         row.quantity < 1 ||
         row.quantity > PUBLIC_CART_MAX_QUANTITY,
@@ -51,7 +55,9 @@ export async function POST(request: Request) {
     (body.country !== "SK" && body.country !== "CZ") ||
     typeof body.shippingMethodId !== "string" ||
     !body.shippingMethodId.trim() ||
-    (body.couponCode !== undefined && typeof body.couponCode !== "string")
+    body.shippingMethodId.length > 64 ||
+    (body.couponCode !== undefined &&
+      (typeof body.couponCode !== "string" || body.couponCode.length > 32))
   )
     return Response.json({ error: "Neplatná požiadavka." }, { status: 422 });
   try {

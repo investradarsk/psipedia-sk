@@ -31,7 +31,14 @@ export type PublicCartItem = {
 export type PublicCartTotals = { count: number; subtotalCents: number };
 
 const cleanText = (value: unknown, max: number): string =>
-  typeof value === "string" ? value.trim().replace(/\s+/g, " ").slice(0, max) : "";
+  typeof value === "string"
+    ? value
+        // Bidi/format controls would reorder the printed personalisation.
+        .replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, "")
+        .trim()
+        .replace(/\s+/g, " ")
+        .slice(0, max)
+    : "";
 
 const cleanQuantity = (value: unknown): number => {
   const quantity = typeof value === "number" ? Math.floor(value) : Number.NaN;
@@ -89,6 +96,30 @@ export function removePublicCartItem(
   key: string,
 ): PublicCartItem[] {
   return items.filter((item) => publicCartItemKey(item) !== key);
+}
+
+/**
+ * Undoes a removal: puts the item back at its old position (clamped to the
+ * current list), merging quantity when the same item was re-added meanwhile.
+ * A full list that does not already hold the item refuses the restore
+ * (restored: false) instead of silently dropping something else.
+ */
+export function restoreRemovedPublicCartItem(
+  items: readonly PublicCartItem[],
+  item: PublicCartItem,
+  index: number,
+): { items: PublicCartItem[]; restored: boolean } {
+  const key = publicCartItemKey(item);
+  if (items.some((entry) => publicCartItemKey(entry) === key)) {
+    return { items: mergeItems([...items, item]), restored: true };
+  }
+  if (items.length >= PUBLIC_CART_MAX_ITEMS) return { items: [...items], restored: false };
+  const at = Number.isFinite(index)
+    ? Math.min(Math.max(Math.floor(index), 0), items.length)
+    : items.length;
+  const next = [...items];
+  next.splice(at, 0, { ...item });
+  return { items: next, restored: true };
 }
 
 /** Quantity below 1 removes the item; quantity is capped per item. */
@@ -172,7 +203,10 @@ export function parseStoredPublicCart(raw: string | null): PublicCartItem[] {
     const row = entry as Record<string, unknown>;
     const slug = cleanText(row.slug, 60);
     const title = cleanText(row.title, 200);
-    const image = cleanText(row.image, 2000);
+    const rawImage = cleanText(row.image, 2000);
+    // Only web or site-relative photos render; anything else (javascript:,
+    // data:, …) drops to empty and reconcile restores the catalogue photo.
+    const image = /^(https?:\/\/|\/(?![/\\]))/.test(rawImage) ? rawImage : "";
     const variant = cleanText(row.variant, 100);
     const quantity = cleanQuantity(row.quantity);
     const priceCents =
@@ -196,4 +230,55 @@ export function parseStoredPublicCart(raw: string | null): PublicCartItem[] {
     });
   }
   return mergeItems(items);
+}
+
+/**
+ * Save-for-later list: same item shape as the cart (variant, personalization
+ * and quantity are kept), stored separately in the browser and never counted
+ * in cart totals or checkout. Moving never loses an item: when the
+ * destination already holds PUBLIC_CART_MAX_ITEMS distinct items and the
+ * moved item is not among them, the move is a no-op (moved: false).
+ */
+export type PublicCartSavedMove = {
+  items: PublicCartItem[];
+  saved: PublicCartItem[];
+  moved: boolean;
+};
+
+function moveBetweenLists(
+  from: readonly PublicCartItem[],
+  to: readonly PublicCartItem[],
+  key: string,
+): { from: PublicCartItem[]; to: PublicCartItem[]; moved: boolean } {
+  const item = from.find((entry) => publicCartItemKey(entry) === key);
+  if (!item) return { from: [...from], to: [...to], moved: false };
+  const alreadyThere = to.some((entry) => publicCartItemKey(entry) === key);
+  if (!alreadyThere && to.length >= PUBLIC_CART_MAX_ITEMS) {
+    return { from: [...from], to: [...to], moved: false };
+  }
+  return {
+    from: removePublicCartItem(from, key),
+    to: mergeItems([...to, item]),
+    moved: true,
+  };
+}
+
+/** Moves a cart item to the save-for-later list, merging duplicates. */
+export function movePublicCartItemToSaved(
+  items: readonly PublicCartItem[],
+  saved: readonly PublicCartItem[],
+  key: string,
+): PublicCartSavedMove {
+  const result = moveBetweenLists(items, saved, key);
+  return { items: result.from, saved: result.to, moved: result.moved };
+}
+
+/** Moves a saved item back into the cart, merging duplicates. */
+export function restoreSavedPublicCartItem(
+  items: readonly PublicCartItem[],
+  saved: readonly PublicCartItem[],
+  key: string,
+): PublicCartSavedMove {
+  const result = moveBetweenLists(saved, items, key);
+  return { items: result.to, saved: result.from, moved: result.moved };
 }
