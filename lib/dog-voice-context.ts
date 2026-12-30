@@ -24,6 +24,23 @@ export function situation(event:VocalEvent,events:readonly VocalEvent[],frames:r
   for(const [phase,list] of [["Pred zvukom",before],["Pri zvuku",during],["Po zvuku",after]] as const){
     if(list.length)evidence.push(phase+" · "+[...new Set(list.map(s=>s.title))].join(", "));
   }
+  if(event.vocal==="growl"){
+    for(const [kind,name] of [["bowl","miska"],["sports ball","lopta"],["frisbee","lietajúci disk"]] as const){
+      const close=samples.filter(f=>{
+        if(f.at-offset<start-.2 || f.at-offset>end+.2)return false;
+        const dog=f.dogs[0],nose=dog.anatomy?.points.find(p=>p.id===2 && p.score>=.6);
+        return nose && f.scene?.some(({kind:k,score,box:b})=>k===kind && score>=.6 &&
+          Math.hypot(Math.max(0,b.x-nose.x,nose.x-b.x-b.w)/dog.box.w,
+            Math.max(0,b.y-nose.y,nose.y-b.y-b.h)/dog.box.h)<.2);
+      });
+      if(close.length>=2){
+        evidence.push("Pri nose sa opakovane objavuje predmet v obraze · "+name+".");
+        if(during.some(x=>x.kind==="pause" || x.kind==="balance"))
+          return {evidence,priority:3,caption:"Daj mi chvíľu priestor.",
+            meaning:"Pri možnom vrčaní sa zmenil pohyb trupu a pri nose je v obraze "+name+". Stráženie predmetu ani zdroj hlasu nemožno potvrdiť."};
+      }
+    }
+  }
   if(event.vocal==="growl" && during.some(x=>x.kind==="pause"))
     return {evidence,priority:3,caption:"Daj mi chvíľu priestor.",
       meaning:"Pri možnom vrčaní pozorujeme zastavenie po pohybe. Zdroj hlasu ani príčina nie sú isté."};
@@ -54,6 +71,9 @@ export function situation(event:VocalEvent,events:readonly VocalEvent[],frames:r
       return {evidence,priority:2,caption:"Zahráme sa s loptičkou?",
         meaning:"Tesne pred štekotom alebo počas neho vidno úklon a opakovane loptičku pri nose. Môže ísť aj o pretiahnutie."};
     }
+    if([...before,...during].some(x=>x.kind==="approach") && [...during,...after].some(x=>x.kind==="turn" || x.kind==="head"))
+      return {evidence,priority:2,caption:"Všimneš si ma?",
+        meaning:"Pri štekote sa pes v obraze priblížil k človeku a pohol hlavou. Môže ísť o kontakt alebo prechod okolo človeka."};
     const turn=after.some(x=>x.kind==="head" || x.kind==="turn");
     if(turn && [...during,...after].some(x=>x.kind==="ears") &&
       !events.some(e=>e!==event && e.start>=end && e.start<=end+.7)){

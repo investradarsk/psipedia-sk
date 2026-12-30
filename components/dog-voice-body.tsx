@@ -1,4 +1,5 @@
 "use client";
+import { faceMotionGeometry } from "@/lib/dog-voice-face-motion";
 import { closestBodyFrame } from "@/lib/dog-voice-timeline";
 import { useEffect, useRef, useState } from "react";
 import type { Context, VocalEvent } from "@/lib/dog-voice-lab";
@@ -14,6 +15,23 @@ import { inspectBodyMedia, type BodyFrame } from "@/lib/dog-voice-body-client";
 import { landmarkNames, postureLabels, skeleton } from "@/lib/dog-voice-anatomy-client";
 import { faceContours, faceRegion } from "@/lib/dog-voice-face-client";
 import styles from "./dog-voice-body.module.css";
+
+export function BodyReadout({frame}:{frame:BodyFrame}){
+  return <>{frame.dogs.map((dog,i)=>{
+    const pts=dog.anatomy?.points.filter(p=>p.score>=.6)??[];
+    const parts=[["Hlava a krk",2,3],["Predné labky",7,10],["Zadné labky",13,16],["Bedrá a koreň chvosta",11,14,4]] as const;
+    const face=faceMotionGeometry(dog,frame.imageAspect??0);
+    const pct=(n:number)=>Math.round(n*100)+" %";
+    return <details key={i} className={styles.anatomyCard}>
+      <summary>Viditeľnosť a merania · stopa {dog.trackId??i+1} · {frame.at.toFixed(2)} s</summary>
+      <p>Body s dostatočným skóre modelu. Pomlčka znamená chýbajúce meranie.</p>
+      {parts.map(([name,...ids])=><p key={name}><strong>{name}</strong> · {ids.map(id=>pts.some(p=>p.id===id)?landmarkNames[id]:"—").join(" / ")}</p>)}
+      {face?<><p>Výška očného obrysu vľavo a vpravo v obraze · {pct(face.leftFirst?face.eyeL:face.eyeR)} / {pct(face.leftFirst?face.eyeR:face.eyeL)}</p>
+        <p>Výška obrysu papule · {pct(face.lowerSpan)}</p>
+        <p>Hodnoty sú v pomere k rozostupu očí. Z obrysov nevieme určiť smer pohľadu.</p></>:<p>Na porovnanie obrysov tváre chýbajú spoľahlivé body.</p>}
+    </details>;
+  })}</>;
+}
 
 export function DogSkeleton({ frame }: { frame: BodyFrame }) {
   return (
@@ -359,6 +377,7 @@ export function DogVoiceBody({
                 : "Samotné rámiky nepreukazujú, či psy spolu komunikujú."}
             </p>
           )}
+          {!isShared && frame && <BodyReadout frame={frame} />}
           {frame?.dogs.map((dog, i) => (
             <div className={styles.anatomyCard} key={i}>
               <strong>

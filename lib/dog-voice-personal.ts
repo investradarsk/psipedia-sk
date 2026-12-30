@@ -1,6 +1,6 @@
 import type { VocalEvent } from "./dog-voice-lab.ts";
 export const contexts = ["Hra","Čakanie na jedlo","Odchod von","Návšteva","Samota","Kontakt s iným psom","Pýtanie pozornosti","Reakcia na zvuk","Hra s človekom","Hra so zvieraťom","Hra s hračkou","Odpočinok","Kúpanie"];
-export type Example = {dog:string; clip:string; kind:string; vector:number[]; label:number;signature?:number[]};
+export type Example = {dog:string; clip:string; kind:string; vector:number[]; label:number;signature?:number[];body?:string[]};
 export function example(event:VocalEvent, pulses:number, mixed:boolean) {
   const a=event.acoustic;
   if (mixed || !a || event.vocal==="dog" || event.score<.5 || !(a.dominantHz>0)) return;
@@ -13,6 +13,7 @@ export function readExamples(raw:string|null):Example[] {
     const value=JSON.parse(raw??"[]");
     return Array.isArray(value)?value.filter(x=>x && typeof x.dog==="string" && x.dog.length<=32 &&
       typeof x.clip==="string" && typeof x.kind==="string" && Array.isArray(x.vector) &&
+      (x.body===undefined || (Array.isArray(x.body) && x.body.length<=bodyKeys.length && x.body.every((k:unknown)=>typeof k==="string" && bodyKeys.includes(k)))) &&
       (x.signature===undefined || validSignature(x.signature)) && x.vector.length===5 && x.vector.every(Number.isFinite) &&
       Number.isInteger(x.label) && contexts[x.label]).slice(-300):[];
   } catch {return []}
@@ -84,4 +85,21 @@ export function checkExamples(all: Example[],dog:string,kind:string,otherDogs=fa
     else wrong++;
   }
   return {correct,wrong,unknown:tested.size-correct-wrong};
+}
+
+const bodyKeys=["turn","head","pause","stance","bow","ears","blink","eyes","jaw","tail","balance","approach","front","hind"];
+export function bodyPattern(keys:string[]){
+  return bodyKeys.filter(k=>keys.includes(k));
+}
+export function matchBody(all:Example[],dog:string,clip:string,kind:string,keys:string[]){
+  const wanted=bodyPattern(keys);
+  if(!dog || !wanted.length)return;
+  const labels=new Map<string,number>();
+  for(const x of all){
+    if(x.dog===dog && x.clip!==clip && x.kind===kind && wanted.every(k=>x.body?.includes(k)))
+      labels.set(x.clip,x.label);
+  }
+  if(labels.size<3)return;
+  const best=contexts.map((label,i)=>({label,n:[...labels.values()].filter(v=>v===i).length})).sort((a,b)=>b.n-a.n)[0];
+  if(best.n>=3 && best.n>=.75*labels.size)return {...best,total:labels.size};
 }

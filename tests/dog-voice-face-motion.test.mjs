@@ -155,3 +155,80 @@ test("AV7 posture, head, tail root and bow require a change across consecutive s
  assert.deepEqual(kinds([sample(0,"sit",.4,.33,.2),bow(.5),bow(1)]),["bow"]);
  assert.deepEqual(kinds([bow(0),bow(.5),bow(1)]),[]);
 });
+
+import {followFeature,tipMotion} from "../lib/dog-voice-tail.ts";
+import {matchBody,readExamples} from "../lib/dog-voice-personal.ts";
+import {recall} from "../lib/dog-voice-memory.ts";
+import {situation} from "../lib/dog-voice-context.ts";
+const stance=(i,shift=0)=>frame(i*.08,{trackId:1,score:.9,box:{x:.1,y:.1,w:.7,h:.7},anatomy:{posture:"stand",
+  points:[[2,.12+shift,.3],[3,.25+shift,.4],[4,.65+shift,.4],[7,.2,.8],[10,.27,.8],[13,.6,.8],[16,.7,.8]]
+    .map(([id,x,y])=>({id,x,y,score:.9}))}});
+test("AV10 head motion survives hidden paws without inventing a stop",()=>{
+ const fs=[0,1,2].map(i=>{const f=stance(i),a=f.dogs[0].anatomy;a.points=a.points.slice(0,3);a.points[0].y+=i*.05;return f});
+ assert.deepEqual(readSignals(fs,[]).items.map(x=>x.kind),["head"]);
+});
+test("AV10 each paw requires two stable anchors, no cut and a standing dog",()=>{
+ for(const id of [7,10,13,16]){
+   const fs=[0,1,2].map(i=>{const f=stance(i);f.dogs[0].anatomy.points.find(p=>p.id===id).y-=i*.04;return f});
+   const kinds=()=>readSignals(fs,[]).items.map(x=>x.kind);
+   assert.deepEqual(kinds(),[id<11?"front":"hind"]);
+   fs[1].cut=true;assert.deepEqual(kinds(),[]);
+   fs[1].cut=false;fs[1].dogs[0].anatomy.posture=null;assert.deepEqual(kinds(),[]);
+ }
+});
+test("AV10 projected trunk shift rejects a common camera pan",()=>{
+ const fs=[0,1,2].map(i=>stance(i,.03*i));
+ const sees=()=>readSignals(fs,[]).items.some(x=>x.kind==="balance");
+ assert.ok(sees());
+ fs.forEach((f,i)=>f.dogs[0].anatomy.points.filter(p=>p.id>=7).forEach(p=>p.x+=i*.03));
+ assert.ok(!sees());
+});
+test("AV10 unilateral eye change is distinct from a blink",()=>{
+ const fs=[0,1,2].map(i=>frame(i*.04,make()));
+ fs[1].dogs[0].face.points.filter(p=>[16,18,20,22].includes(p.id)).forEach(p=>p.y=.35);
+ assert.deepEqual(readSignals(fs,[]).items.map(x=>x.kind),["eyes"]);
+});
+test("AV10 requires appearance, mouth expansion and disappearance of mouth colour",()=>{
+ const fs=[false,true,true,false].map((x,i)=>{const d=make(x?.15:.1);d.face.warmPatch=x;return frame(i*.08,d)});
+ assert.ok(readSignals(fs,[]).items.some(x=>x.kind==="tongue"));
+ delete fs[3].dogs[0].face.warmPatch;
+ assert.ok(!readSignals(fs,[]).items.some(x=>x.kind==="tongue"));
+});
+test("AV10 selected tip follows unique texture and rejects ambiguity and low contrast",()=>{
+ const image=(...centers)=>{
+   const data=new Uint8ClampedArray(40*40*4);
+   for(const x of centers)for(let i=-3;i<=3;i++)for(let j=-3;j<=3;j++)data.fill(255,((20+j)*40+x+i)*4,((20+j)*40+x+i)*4+4);
+   return data;
+ };
+ const p={x:.5,y:.5};
+ const seed=followFeature(image(20),40,40,p);
+ assert.equal(followFeature(image(),40,40,p),undefined);
+ assert.equal(followFeature(image(24),40,40,p,seed.pattern).point.x,.6);
+ assert.equal(followFeature(image(14,26),40,40,p,seed.pattern),undefined);
+});
+test("AV10 tip trajectory is relative to body and stops at identity breaks",()=>{
+ const fs=[0,1,2,1,0].map((v,i)=>({...stance(i),tipSeed:i===0,tip:{x:.85,y:.4-v*.04}}));
+ assert.equal(tipMotion(fs).changes,1);
+ fs[2].dogs[0].trackId=2;assert.equal(tipMotion(fs),undefined);
+ fs[2].dogs[0].trackId=1;fs[3].cut=true;assert.equal(tipMotion(fs),undefined);
+});
+test("AV10 body profile leaves current clip out and separates dogs",()=>{
+ const all=readExamples(JSON.stringify(["a","b","c","d"].map(clip=>({dog:"Neo",clip,kind:"bark",vector:[1,2,3,4,5],label:0,body:["bow"]}))));
+ assert.equal(matchBody(all,"Neo","d","bark",["bow"]).n,3);
+ assert.equal(matchBody(all,"Darcy","d","bark",["bow"]),undefined);
+ assert.equal(matchBody(all.slice(1),"Neo","d","bark",["bow"]),undefined);
+});
+test("AV10 minute history needs a continuous track and respects cuts",()=>{
+ const events=[1,43].map(start=>({start,end:start+.25,vocal:"bark",score:.9}));
+ const fs=Array.from({length:89},(_,i)=>({...stance(0),at:i*.5}));
+ const read=()=>recall(events,[{mix:[]},{mix:[]}],fs,0,1);
+ assert.equal(read().minute,1);assert.deepEqual(read().counts,[0,0,0]);
+ fs[30].cut=true;assert.equal(read().minute,0);
+});
+test("AV10 growl with repeated object proximity requires movement for a caption",()=>{
+ const e={vocal:"growl",start:0,end:.2,score:.8};
+ const fs=[0,1,2].map(i=>({...stance(i),scene:[{kind:"bowl",score:.9,box:{x:.1,y:.28,w:.1,h:.1}}]}));
+ const read=(ss)=>situation(e,[e],fs,ss,0,false);
+ assert.equal(read([]).priority,0);
+ assert.equal(read([{kind:"balance",start:0,end:.16,track:1,title:"Posun"}]).priority,3);
+});

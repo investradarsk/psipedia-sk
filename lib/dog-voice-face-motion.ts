@@ -82,7 +82,7 @@ export function faceMotionGeometry(dog: BodyDetection, aspect: number) {
     const points=reliablePoints(face,Array.from({length:7},(_,i)=>i*2+side));
     return points?center(points.map(local)).y:null;
   };
-  return {eyeL:span(l.map(local),"y"),eyeR:span(r.map(local),"y"),
+  return {leftFirst:a.x<b.x,eyeL:span(l.map(local),"y"),eyeR:span(r.map(local),"y"),
     earL:ear(0),earR:ear(1),warmPatch:face.warmPatch,noseX:nc.x,noseY:nc.y,noseWidth:span(n,"x"),
     lowerSpan:span(m,"y"),lowerOffset:Math.abs(center(m).y-nc.y),scale};
 }
