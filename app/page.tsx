@@ -518,7 +518,17 @@ export default async function Home() {
           }
           intro="Psipedia.sk je slovenský portál o psoch – rady, služby, podujatia a pomoc na jednom mieste."
           visual={homeHero}
-          portalSearchSlot={<HomePortalSearch />}
+          portalSearchSlot={
+            <HomePortalSearch
+              shortcuts={[
+                { href: "/adresar", label: "Služby" },
+                { href: "/adresar/veterinari", label: "Veterinár" },
+                { href: "/plemena", label: "Plemená" },
+                { href: "/podujatia", label: "Podujatia" },
+                { href: "/pomoc-psom", label: "Pomoc psom" },
+              ]}
+            />
+          }
           afterPortalSearchSlot={<ZverolinkaBanner placement="home" />}
         />
       </UnifiedSectionHeroShell>

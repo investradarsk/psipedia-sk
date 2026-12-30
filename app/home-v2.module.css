@@ -2942,3 +2942,77 @@
   outline: 3px solid var(--brand-focus, #b44939);
   outline-offset: -2px;
 }
+
+/* TITULKA-MOBIL-3012: mobile lead card image fills the whole card height
+   (no seam under the photo) and list thumbnails are square crops without
+   blurred side bars. Homepage only, mobile only. */
+@media (max-width: 900px) {
+  .homeV2
+    :global(
+      .home-news-section
+        .home-latest-lead
+        .article-card--featured:has(.article-card-media)
+        .article-card-media
+    ) {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    aspect-ratio: auto;
+  }
+
+  .homeV2
+    :global(
+      .home-news-section
+        .home-latest-lead
+        .article-card--featured:has(.article-card-media)
+        .article-card-media
+        img
+    ) {
+    width: 100%;
+    height: 100%;
+    object-fit: cover !important;
+  }
+
+  .homeV2
+    :global(
+      .home-news-section
+        .home-latest-lead
+        .article-card--featured:has(.article-card-media)
+        .article-card-media
+        [data-image-display]
+    ) {
+    width: 100%;
+    height: 100%;
+  }
+
+  .homeV2 :global(.home-latest-item [data-article-image]) {
+    aspect-ratio: 1 / 1;
+    align-self: start;
+    overflow: hidden;
+  }
+
+  .homeV2 :global(.home-latest-item [data-article-image] [data-image-display]) {
+    width: 100%;
+    height: 100%;
+  }
+
+  .homeV2 :global(.home-latest-item [data-article-image] img) {
+    width: 100%;
+    height: 100%;
+    object-fit: cover !important;
+  }
+
+  /* Hide the blurred contain backdrop: the photo itself now crops to fill. */
+  .homeV2 :global(.home-latest-item [data-article-image] img[aria-hidden="true"]),
+  .homeV2
+    :global(
+      .home-news-section
+        .home-latest-lead
+        .article-card--featured
+        .article-card-media
+        img[aria-hidden="true"]
+    ) {
+    display: none;
+  }
+}
