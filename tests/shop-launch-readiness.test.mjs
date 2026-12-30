@@ -90,6 +90,6 @@ test("Printful blocker detail shows HTTP statuses when known", () => {
   });
   const item = summary.items.find((entry) => entry.id === "catalog-printful");
   assert.equal(item.status, "blocked");
-  assert.match(item.detail, /šablóny: unavailable HTTP 400/);
-  assert.match(item.detail, /kanál: unavailable HTTP 404/);
+  assert.match(item.detail, /šablóny: nedostupné HTTP 400/);
+  assert.match(item.detail, /kanál: nedostupné HTTP 404/);
 });

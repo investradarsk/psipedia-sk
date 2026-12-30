@@ -145,7 +145,12 @@ export function AdminShopDeferredWorkspace({ publicGateOpen }: { publicGateOpen:
     ) : (
       <div className={styles.status}>
         <p>{diagnosticsError || "Interné údaje dodávateľa načítame iba na vyžiadanie."}</p>
-        <button type="button" disabled={diagnosticsLoading} onClick={() => void loadDiagnostics()}>
+        <button
+          type="button"
+          className={styles.diagnosticsButton}
+          disabled={diagnosticsLoading}
+          onClick={() => void loadDiagnostics()}
+        >
           {diagnosticsLoading ? "Načítavam interné údaje…" : "Načítať interné údaje"}
         </button>
       </div>
@@ -236,6 +241,7 @@ export function AdminShopDeferredWorkspace({ publicGateOpen }: { publicGateOpen:
         className={styles.status}
         aria-label="Diagnostika dodávateľov Printify a Printful"
       >
+        <h2 className={styles.panelTitle}>Diagnostika dodávateľov</h2>
         {diagnosticControl(
           catalogue && printful ? (
             <AdminShopSupplierDiagnostics
