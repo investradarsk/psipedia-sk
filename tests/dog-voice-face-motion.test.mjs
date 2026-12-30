@@ -232,3 +232,25 @@ test("AV10 growl with repeated object proximity requires movement for a caption"
  assert.equal(read([]).priority,0);
  assert.equal(read([{kind:"balance",start:0,end:.16,track:1,title:"Posun"}]).priority,3);
 });
+test("AV10 missing muzzle blocks jaw and speaker evidence but preserves eye and ear motion",()=>{
+ const fs=[0,1,2].map(i=>{
+   const d=make();
+   d.face.points=d.face.points.filter(p=>p.id<32);
+   if(i===1)for(const p of d.face.points)if(p.id<24)p.y=.35;
+   for(let id=0;id<14;id+=2)d.face.points.push({id,x:.28,y:i?.25:.2,agreement:.01});
+   return frame(i*.04,d);
+ });
+ const items=readSignals(fs,[]).items;
+ assert.deepEqual(items.map(x=>x.kind).sort(),["blink","ears"]);
+ assert.match(items.find(x=>x.kind==="ears").detail,/vľavo.*nižšie/);
+ assert.equal(faceMotionAtSound(fs,0,.08),null);
+});
+test("AV10 approach avoids a moving person and crowded scenes",()=>{
+ const fs=[0,1,2].map(i=>({...stance(i),scene:[{kind:"person",score:.9,box:{x:.65,w:.2,y:.1,h:.7}}]}));
+ fs.forEach((f,i)=>f.dogs[0].box.x+=i*.1);
+ assert.ok(readSignals(fs,[]).items.some(s=>s.kind==="approach"));
+ fs[1].scene[0].box.x=.5;
+ assert.ok(!readSignals(fs,[]).items.some(s=>s.kind==="approach"));
+ fs[1].scene.push(fs[0].scene[0]);
+ assert.ok(!readSignals(fs,[]).items.some(s=>s.kind==="approach"));
+});

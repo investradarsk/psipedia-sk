@@ -27,7 +27,7 @@ export function BodyReadout({frame}:{frame:BodyFrame}){
       <p>Body s dostatočným skóre modelu. Pomlčka znamená chýbajúce meranie.</p>
       {parts.map(([name,...ids])=><p key={name}><strong>{name}</strong> · {ids.map(id=>pts.some(p=>p.id===id)?landmarkNames[id]:"—").join(" / ")}</p>)}
       {face?<><p>Výška očného obrysu vľavo a vpravo v obraze · {pct(face.leftFirst?face.eyeL:face.eyeR)} / {pct(face.leftFirst?face.eyeR:face.eyeL)}</p>
-        <p>Výška obrysu papule · {pct(face.lowerSpan)}</p>
+        <p>Výška obrysu papule · {face.lowerSpan===null?"—":pct(face.lowerSpan)}</p>
         <p>Hodnoty sú v pomere k rozostupu očí. Z obrysov nevieme určiť smer pohľadu.</p></>:<p>Na porovnanie obrysov tváre chýbajú spoľahlivé body.</p>}
     </details>;
   })}</>;

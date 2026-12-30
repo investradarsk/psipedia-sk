@@ -3,7 +3,7 @@ import type { VocalEvent } from "./dog-voice-lab";
 import {faceMotionGeometry} from "./dog-voice-face-motion.ts";
 import {silentInvitation} from "./dog-voice-timeline.ts";
 
-export type SignalKind="blink"|"ears"|"jaw"|"pause"|"bow"|"turn"|"head"|"tail"|"stance"|"front"|"hind"|"balance"|"approach"|"eyes"|"tongue"|"wag";
+export type SignalKind="blink"|"ears"|"jaw"|"pause"|"bow"|"turn"|"head"|"tail"|"stance"|"front"|"hind"|"balance"|"approach"|"eyes"|"tongue";
 export type Signal={kind:SignalKind;start:number;end:number;track:number;title:string;detail:string;interpretation:string};
 
 // Preserve the normal half-second samples. Spend the extra detector budget on
@@ -175,7 +175,7 @@ export function readSignals(frames:readonly BodyFrame[],events:readonly VocalEve
             return hip && other?(pts[j]!.tail.y-(hip.y+other.y)/2)/pts[j]!.length:null;
           });
           if(base.every(x=>x!==null) && Math.abs(base[2]!-base[0]!)>.1 && (base[1]!-base[0]!)*(base[2]!-base[1]!)>0)
-            add("tail",i-2,i,"Zmena pri koreni chvosta","Poloha koreňa sa mení voči bedrám. Špičku nemeriame.",
+            add("tail",i-2,i,"Zmena pri koreni chvosta","Poloha koreňa sa mení voči bedrám. Ide len o meranie pri koreni.",
               "Z tohto pohybu nemožno potvrdiť vrtenie ani radosť.");
         }
       }
@@ -190,7 +190,7 @@ export function readSignals(frames:readonly BodyFrame[],events:readonly VocalEve
           };
           const left=earChange("earL"),right=earChange("earR");
           const earInfo=(key:"earL"|"earR")=>{
-            const side=(key==="earL")===fb.leftFirst?"vľavo":"vpravo";
+            const side=(key==="earL"?fb.firstEarLeft:fb.secondEarLeft)?"vľavo":"vpravo";
             const change=(fb[key]!-prior[key]!)*Math.sign(fb.noseY);
             return side+" v obraze "+(change>0?"nižšie":"vyššie")+" o "+Math.round(Math.abs(change)*100)+" % rozostupu očí";
           };
@@ -198,13 +198,14 @@ export function readSignals(frames:readonly BodyFrame[],events:readonly VocalEve
             "Posun ušnice pretrval v dvoch snímkach · "+[left && earInfo("earL"),right && earInfo("earR")].filter(Boolean).join(", ")+ ".",
             "Môže ísť o orientáciu na zvuk. Pri zvesených ušiach sleduj aj koreň ucha a pohyb hlavy.");
           const last=faces[i+1];
-          if(prior.warmPatch===false && fa.warmPatch && fb.warmPatch && last?.warmPatch===false &&
+          if(prior.lowerSpan!==null && fa.lowerSpan!==null && fb.lowerSpan!==null && last && last.lowerSpan!==null &&
+             prior.warmPatch===false && fa.warmPatch && fb.warmPatch && last?.warmPatch===false &&
              run[i+1].at-run[i-2].at<=.6 && run[i+1].at-b.at<=.26 && similar(prior,last) &&
              Math.min(fa.lowerSpan,fb.lowerSpan)>Math.max(prior.lowerSpan,last.lowerSpan)+.05)
             add("tongue",i-2,i+1,"Krátka ružová plocha pri papuli",
               "Pri zväčšení obrysu papule sa plocha objavila na dvoch snímkach a potom zmizla.",
               "Môže ísť o jazyk, ďasná alebo predmet. Olíznutie nosa sa tým nepotvrdilo.");
-          if(prior.lowerSpan-fa.lowerSpan>.1 && prior.lowerSpan-fb.lowerSpan>.1)
+          if(prior.lowerSpan!==null && fa.lowerSpan!==null && fb.lowerSpan!==null && prior.lowerSpan-fa.lowerSpan>.1 && prior.lowerSpan-fb.lowerSpan>.1)
             add("jaw",i-2,i,"Zmenšenie obrysu papule","Zmenšila sa výška dolného obrysu tváre.",
               "Skontroluj dychčanie alebo prerušenie hry. Presné zatvorenie čeľuste sa nedá potvrdiť.");
         }
