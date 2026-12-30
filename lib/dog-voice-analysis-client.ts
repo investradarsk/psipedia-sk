@@ -32,6 +32,7 @@ export type VideoFrame = {
 };
 export type SoundAnalysis = {
   windows: SoundWindow[];
+  av9?: Awaited<ReturnType<typeof import("./dog-voice-av9").inspectSounds>>;
   contextRanks?: ({activity:string;environment:string}|undefined)[];
   comparisons?: ({original:number;candidate:number}|undefined)[];
   signatures?: (number[] | undefined)[];
@@ -359,7 +360,11 @@ export async function analyzeAudio(
     if(lab)comparisons[i]=lab.compareSpectrum(spectrum);
     return signatureFromSpectrum(spectrum);
   });
-  return { windows, wave: waveform(audio), trace, detail, capture, signatures, comparisons, contextRanks };
+  // Admin-only shadow analysis. Its results cannot modify events, exports or profiles.
+  const av9=compare ? await import("./dog-voice-av9")
+    .then(module=>module.inspectSounds(audio,windows,signal)).catch(()=>undefined) : undefined;
+  check(signal);
+  return { windows, wave: waveform(audio), trace, detail, capture, signatures, comparisons, contextRanks, av9 };
 }
 
 export function seekVideo(video: HTMLVideoElement, at: number, signal: AbortSignal) {

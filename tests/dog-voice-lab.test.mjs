@@ -2096,3 +2096,31 @@ test("Unconfirmed whimpers stay audible but cannot supply a contact interpretati
  assert.equal(checkSoftCall({vocal:"dog",score:.62},first,second).vocal,"growl");
  assert.equal(checkSoftCall({vocal:null,score:0},first,second).vocal,null);
 });
+
+import {groupVotes,inspectSounds,rankSound} from "../lib/dog-voice-av9.ts";
+import {av9 as soundWeights} from "../lib/dog-voice-av9-weights.ts";
+test("AV9 model has the deployed frontend dimensions and rejects unusable input",async()=>{
+ assert.deepEqual(soundWeights.names,["growl","whine","pant","other"]);
+ assert.equal(soundWeights.weights.length,4);
+ assert.equal(soundWeights.bias.length,4);
+ assert.ok(soundWeights.weights.every(row=>row.length===48 && row.every(Number.isFinite)));
+ assert.equal(rankSound(null),undefined);
+ assert.equal(rankSound([0]),undefined);
+ assert.equal(rankSound(Array(48).fill(NaN)),undefined);
+ const a=new AbortController();
+ assert.deepEqual(await inspectSounds(new Float32Array(23400),[],a.signal),{segments:[],measured:0,total:2});
+ a.abort();
+ await assert.rejects(inspectSounds(new Float32Array(15600),[],a.signal),{name:"AbortError"});
+});
+test("AV9 shadow comparison preserves missed intervals and rejects noise and isolated peaks",()=>{
+ const g={id:0,margin:1},p={id:2,margin:.8};
+ const votes=[g,g,undefined,p,p,{id:2,margin:.2},g];
+ const windows=[{start:0,end:.48,vocal:"dog"},{start:2,end:2.5,vocal:null}];
+ const segments=groupVotes(votes,windows);
+ assert.equal(segments.length,2);
+ assert.deepEqual(segments[0],{start:0,end:1.4625,label:"Vrčanie",count:2,primary:["Psí zvuk"]});
+ assert.deepEqual(segments[1].primary,[]);
+ assert.equal(windows[1].vocal,null);
+ assert.equal(groupVotes(votes,[{start:0,end:3,background:["hudba"]}]).length,0);
+ assert.equal(groupVotes([{id:3,margin:2},{id:3,margin:2}],[]).length,0);
+});

@@ -183,6 +183,15 @@ try {
     }),true);
   }
   assert.equal(await page.evaluate(()=>window.captureCalls),2);
+  const review=page.getByText(/AV9 · kontrola vrčania/);
+  assert.equal(await review.count(),0);
+  vision.length=0; // the preceding camera test requested vision assets
+  await page.goto(path+"&admin");
+  await input.setInputFiles(wav);
+  await start.click();
+  await review.click({timeout:90000});
+  await page.getByText(/Vyhodnotené okná · [1-9]/).waitFor();
+  assert.deepEqual(vision,[]);
   assert.deepEqual(external, []);
   assert.deepEqual(failures, []);
   console.log(

@@ -1343,6 +1343,23 @@ export function AdminDogVoiceLab({
               })}
             </section>
           )}
+          {done && !publicBeta && sounds && (
+            <details className={styles.signals}>
+              <summary>AV9 · kontrola vrčania, kňučania a dychčania</summary>
+              <p>Skúšobný model prechádza celý zvuk vrátane miest bez titulku. Návrhy nemenia titulky ani uložené príklady.</p>
+              {!sounds.av9 ? <p>Porovnanie nie je dostupné.</p> : <>
+                <p>Vyhodnotené okná · {sounds.av9.measured} z {sounds.av9.total}. Zobrazujeme len zhodné susedné okná bez rozpoznaného rušenia. Okná sa prekrývajú.</p>
+                <p>Pri skúške na vynechaných psoch model zachytil 130 zo 146 okien vrčania, ale chybne ho označil aj v 305 ďalších oknách. Pri kňučaní neuspel ani v jednom z piatich okien. Tieto počty platia pred filtrovaním návrhov. Všetky návrhy skontroluj posluchom.</p>
+                {!sounds.av9.segments.length && <p>Žiadny súvislý návrh. Krátky zvuk mohol uniknúť.</p>}
+                {sounds.av9.segments.map(item=><article key={item.start}>
+                  <button type="button" disabled={!!progress} onClick={()=>seekMoment(item.start)}>
+                    {(item.start+offset).toFixed(2)} – {(item.end+offset).toFixed(2)} s · {item.label}
+                  </button>
+                  <p>Pôvodný rozbor · {item.primary.join(", ") || "bez psieho zvuku"} · AV9 porovnal {item.count} okien</p>
+                </article>)}
+              </>}
+            </details>
+          )}
           {done && (
             <AutomaticDogReport mode={isAudio ? "audio" : "video"} frames={bodyFrames}
               events={events} offset={offset} duration={duration} audioAvailable={!!sounds}
