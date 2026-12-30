@@ -254,3 +254,54 @@ test("AV10 approach avoids a moving person and crowded scenes",()=>{
  fs[1].scene.push(fs[0].scene[0]);
  assert.ok(!readSignals(fs,[]).items.some(s=>s.kind==="approach"));
 });
+
+function steps(){
+ return [-.09,-.05,-.01,.04,.08,.04,0,-.04,-.09].map((delta,i)=>{
+   const f=stance(i);
+   for(const p of f.dogs[0].anatomy.points){
+     if([7,16].includes(p.id))p.x+=delta;
+     if([10,13].includes(p.id))p.x-=delta;
+   }
+   f.at=i/10;
+   return f;
+ });
+}
+const gait=fs=>readSignals(fs,[]).items.filter(x=>x.kind==="pace");
+test("AV11 merges overlapping side-view steps, including one hidden paw",()=>{
+ const fs=steps();
+ assert.deepEqual(gait(fs).map(x=>[x.start,x.end]),[[0,.8]]);
+ for(const f of fs)f.dogs[0].anatomy.points=f.dogs[0].anatomy.points.filter(p=>p.id!==7);
+ assert.equal(gait(fs).length,1);
+ for(const f of fs)f.dogs[0].anatomy.points=f.dogs[0].anatomy.points.filter(p=>p.id!==10);
+ assert.equal(gait(fs).length,0);
+});
+test("AV11 avoids connecting short bursts across cuts, gaps and other dogs",()=>{
+ for(const change of [f=>f.cut=true,f=>f.dogs.push(f.dogs[0]),f=>f.dogs[0].trackId=2,
+   f=>f.dogs[0].anatomy.posture="sit",f=>f.at+=.07]){
+   const fs=steps();change(fs[4]);assert.equal(gait(fs).length,0);
+ }
+ assert.equal(gait(steps().map((f,i)=>({...f,at:i*.5}))).length,0);
+});
+test("AV11 a common pan and zoom or a single lifted paw cannot trigger alternating steps",()=>{
+ const fs=steps().map((_,i)=>stance(i));
+ fs.forEach((f,i)=>f.dogs[0].anatomy.points.forEach(p=>{
+   p.x=p.x*(1+i*.012)+i*.01;p.y*=1+i*.012;
+   if(p.id===7)p.y-=.03*i;
+ }));
+ assert.equal(gait(fs).length,0);
+});
+test("AV11 dense silent burst is bounded and retains coarse targets",()=>{
+ for(const duration of [1.5,2.1,7,30,60]){
+   const ts=facialSampleTimes(duration,[]);
+   assert.equal(ts.length,Math.ceil(duration*2)+8);
+   assert.ok(ts.every((t,i)=>t>=0 && t<duration && (!i || t-ts[i-1]>.09)));
+   assert.ok(ts.some((t,i)=>ts[i+6]-t<.61));
+ }
+});
+test("AV11 head motion overlapping steps cannot suggest a response to a sound",()=>{
+ const e={vocal:"bark",score:.8,start:.1,end:.3};
+ const fs=steps();
+ const signals=[{kind:"ears",title:"Uši",track:1,start:.1,end:.2},{kind:"head",title:"Hlava",track:1,start:.4,end:.6}];
+ assert.equal(situation(e,[e],fs,signals,0,false).priority,1);
+ assert.equal(situation(e,[e],fs,signals.concat(gait(fs)),0,false).priority,0);
+});

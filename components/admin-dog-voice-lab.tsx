@@ -649,7 +649,7 @@ export function AdminDogVoiceLab({
             Čo by asi povedal váš pes? Automaticky vyhodnotíme zvuky, anatómiu, okolie a priebeh. Po analýze uvidíte odhad a dôkazy. Nejde o doslovný preklad.
           </p>
         </div>
-        <span className={styles.badge}>{publicBeta ? "Beta verzia" : "Správa experimentu"} · AV10 · hlas a obraz</span>
+        <span className={styles.badge}>{publicBeta ? "Beta verzia" : "Správa experimentu"} · AV11 · hlas a obraz</span>
       </div>
       <LiveVoice disabled={!!progress} />
       <div id="dog-clip-input" className={styles.controls}>
@@ -1183,14 +1183,14 @@ export function AdminDogVoiceLab({
           {done && includeBody && !isAudio && !soundOnly && (
             <section className={styles.signals} aria-label="Časová os reči tela">
               <h3>Reč tela v čase · {signals.items.length} pozorovaní</h3>
-              <p>Pri jednom psovi sledujeme oči, uši, papuľu, hlavu, postoj, labky, posun trupu, koreň chvosta, zastavenie a úklon. Ide o experimentálny odhad.</p>
+              <p>Pri jednom psovi sledujeme oči, uši, papuľu, hlavu, postoj, zdvih aj striedanie labiek, posun trupu, koreň chvosta, zastavenie a úklon. Ide o experimentálny odhad.</p>
               {pose && <BodyReadout frame={pose}/>}
               <button type="button" disabled={!!progress} aria-pressed={markTip} onClick={()=>{video.current?.pause();setMarkTip(!markTip);if(!markTip)video.current?.scrollIntoView({block:"center"})}}>
                 {markTip?"Zrušiť označenie":"Sledovať špičku chvosta po označení"}</button>
               {markTip && <p>Klikni na špičku chvosta v zastavenom videu. Potrebujeme bočný záber jedného psa.</p>}
               {tipAttempt && (tipResult?<p>Označený bod · {tipResult.start.toFixed(2)} – {tipResult.end.toFixed(2)} s · {tipResult.points} vzoriek · posledný posun {tipResult.direction>0?"nahor":"nadol"} · počet zmien smeru {tipResult.changes} · priemerne {tipResult.speed.toFixed(2)} dĺžky trupu za sekundu kolmo na os trupu v obraze. Skontroluj žltý krúžok. Sledovanie môže prejsť na pozadie.</p>:<p>Na meranie pohybu označeného bodu chýba súvislý posun alebo spoľahlivá poloha trupu.</p>)}
               <button type="button" disabled={!!progress} onClick={()=>void inspectMoment()}>Preskúmať detail pri {(offset+time).toFixed(2)} s</button>
-              <p>Posuň video na vybraný okamih. V úseku do dvoch sekúnd skontrolujeme stred každých 40 ms. Počet rôznych snímok závisí od záznamu. Nový detail nahradí predchádzajúci.</p>
+              <p>Na kontrolu krokov vyber bočný záber, kde vidno aspoň tri labky. V úseku do dvoch sekúnd skontrolujeme stred každých 40 ms. Počet rôznych snímok závisí od záznamu. Nový detail nahradí predchádzajúci.</p>
               {!!detailFrames.length && <strong>Detail od {detailFrames[0].at.toFixed(2)} do {detailFrames[detailFrames.length-1].at.toFixed(2)} s · {detailFrames.length} vzoriek</strong>}
               {!signals.eyes && <p>Na posúdenie žmurkania chýbajú dostatočne blízke zábery oboch očí.</p>}
               {!signals.body && <p>Na posúdenie zastavenia chýbajú porovnateľné zábery trupu a labiek.</p>}

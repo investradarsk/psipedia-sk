@@ -3,7 +3,7 @@ import type { VocalEvent } from "./dog-voice-lab";
 import {faceMotionGeometry} from "./dog-voice-face-motion.ts";
 import {silentInvitation} from "./dog-voice-timeline.ts";
 
-export type SignalKind="blink"|"ears"|"jaw"|"pause"|"bow"|"turn"|"head"|"tail"|"stance"|"front"|"hind"|"balance"|"approach"|"eyes"|"tongue";
+export type SignalKind="blink"|"ears"|"jaw"|"pause"|"bow"|"turn"|"head"|"tail"|"stance"|"front"|"hind"|"balance"|"approach"|"eyes"|"tongue"|"pace";
 export type Signal={kind:SignalKind;start:number;end:number;track:number;title:string;detail:string;interpretation:string};
 
 // Preserve the normal half-second samples. Spend the extra detector budget on
@@ -44,6 +44,51 @@ function landmark(s:Sample,id:number){
 }
 type XY={x:number;y:number};
 function distance(a:XY,b:XY){return Math.hypot(a.x-b.x,a.y-b.y)}
+// Look for alternating limb excursions in dense side views. Work in a
+// torso-fixed coordinate system, independent of pan, zoom and image roll.
+function strideWindows(run:Sample[]){
+  const poses=run.map(s=>{
+    const a=landmark(s,3),b=landmark(s,4);
+    if(!a || !b || s.dog.anatomy?.posture==="lie" || s.dog.anatomy?.posture==="sit")return;
+    const dx=b.x-a.x,dy=b.y-a.y,len=distance(a,b);
+    if(len<.12 || Math.abs(dx)<.8*len)return;
+    const paws=[7,10,13,16].map(k=>{
+      const p=landmark(s,k);
+      return p?((p.x-a.x)*dx+(p.y-a.y)*dy)/(len*len):null;
+    });
+    return {paws,len,dir:Math.sign(dx)};
+  });
+  const spans:{start:number;end:number}[]=[];
+  for(let i=5;i<run.length;i++){
+    let j=i-5;
+    while(j>0 && run[i].at-run[j].at<.4)j--;
+    const duration=run[i].at-run[j].at;
+    const first=poses[j];
+    if(!first || duration<.32 || duration>.8)continue;
+    const window=poses.slice(j,i+1);
+    if(window.some((p,k)=>!p || first.dir!==p.dir || Math.abs(p.len/first.len-1)>.2 ||
+      (k>0 && run[j+k].at-run[j+k-1].at>.15)))continue;
+    const swings=first.paws.map((_,leg)=>{
+      const xs=window.map(p=>p!.paws[leg]);
+      if(xs.some(x=>x===null))return;
+      const path=xs as number[];
+      const deltas=path.slice(1).map((x,k)=>x-path[k]);
+      if(deltas.some(x=>Math.abs(x)>.65) || Math.max(...path)-Math.min(...path)<.24)return;
+      return deltas;
+    });
+    function alternate(a?:number[],b?:number[]){
+      if(!a || !b)return false;
+      const opposite=a.filter((x,k)=>x*b[k]<0 && Math.min(Math.abs(x),Math.abs(b[k]))>.025);
+      return opposite.length>=2 && opposite.reduce((total,x)=>total+Math.abs(x),0)>.16;
+    }
+    if(!swings.slice(0,2).some(Boolean) || !swings.slice(2).some(Boolean) ||
+      !(alternate(swings[0],swings[1]) || alternate(swings[2],swings[3])))continue;
+    const last=spans.at(-1);
+    if(last && last.end>=j)last.end=i;
+    else spans.push({start:j,end:i});
+  }
+  return spans;
+}
 function bodyMotion(samples:Sample[],emit:(kind:SignalKind,title:string,detail:string,meaning:string)=>void){
   const people=samples.map(({frame,dog,aspect})=>{
     const candidates=frame.scene?.filter(o=>o.kind==="person" && o.score>=.6);
@@ -125,6 +170,12 @@ export function readSignals(frames:readonly BodyFrame[],events:readonly VocalEve
       if(start<-.001 || !(end>start) || out.some(o=>o.kind===kind && o.track===track && start<o.end+.12))return;
       out.push({kind,start:Math.max(0,start),end,track,title,detail,interpretation});
     }
+    const strides=strideWindows(run);
+    for(const {start,end} of strides){
+      add("pace",start,end,"Striedanie labiek pri pohybe",
+        "Predné aj zadné labky menia polohu voči trupu. Na jednom páre vidno opakovaný pohyb opačnými smermi počas "+(run[end].at-run[start].at).toFixed(2)+" s.",
+        "Pohyb zodpovedá krokom. Z tohto záberu nevieme určiť presnú rýchlosť ani dôvod pohybu.");
+    }
     const faces=run.map(s=>faceMotionGeometry(s.dog,s.aspect));
     let stop=-1;
     for(let i=1;i<run.length;i++){
@@ -149,20 +200,24 @@ export function readSignals(frames:readonly BodyFrame[],events:readonly VocalEve
       }
       if(i>=2){
         const f=run[i-2];
-        bodyMotion([f,a,b],(k,t,d,m)=>add(k,i-2,i,t,d,m));
+        const moving=strides.some(x=>x.start<=i-1 && x.end>=i-1);
+        bodyMotion([f,a,b],(k,t,d,m)=>{
+          if(!moving || k==="approach")add(k,i-2,i,t,d,m);
+        });
         const pts=[f,a,b].map(x=>framePose(x,false));
         const [u,v,w]=pts;
         if(u && v && w){
+          const stableScale=Math.max(u.length,v.length,w.length)/Math.min(u.length,v.length,w.length)<=1.2+1e-8;
           const lateral=pts.map(p=>(p!.nose.x-p!.neck.x)/p!.length);
           const axis=pts.map(p=>(p!.tail.x-p!.neck.x)/p!.length);
-          if(Math.max(...axis)-Math.min(...axis)<.08 && Math.abs(lateral[2]-lateral[0])>.2 &&
+          if(stableScale && Math.max(...axis)-Math.min(...axis)<.08 && Math.abs(lateral[2]-lateral[0])>.2 &&
             (lateral[1]-lateral[0])*(lateral[2]-lateral[1])>0)
             add("turn",i-2,i,"Možné otočenie hlavy","Nos sa plynulo posunul do strany voči krku pri podobnom natočení trupu.",
               "Porovnaj pohyb s okolitým zvukom. Smer pohľadu ani zdroj zvuku sa takto určiť nedá.");
           const h=pts.map(p=>(p!.nose.y-p!.neck.y)/p!.length);
-          if(Math.abs(h[2]-h[0])>.17 && (h[1]-h[0])*(h[2]-h[1])>0)
+          if((stableScale || h[0]*h[2]<0) && Math.abs(h[2]-h[0])>.17 && (h[1]-h[0])*(h[2]-h[1])>0)
             add("head",i-2,i,h[2]>h[0]?"Skláňanie hlavy":"Dvíhanie hlavy","Nos mení výšku voči krku v troch vzorkách.",
-              "Sleduj, čo je pri nose alebo kam sa pes následne otočí. Smer pohľadu z toho nepoznáme.");
+              moving?"Hlava sa pohybuje počas krokov. Zmena výšky môže súvisieť s rytmom pohybu.":"Sleduj, čo je pri nose alebo kam sa pes následne otočí. Smer pohľadu z toho nepoznáme.");
           const posture=b.dog.anatomy?.posture;
           if(posture && pts.every(p=>p?.paws.slice(0,2).some(Boolean) && p.paws.slice(2).some(Boolean)) && a.dog.anatomy?.posture===posture && f.dog.anatomy?.posture && f.dog.anatomy.posture!==posture)
             add("stance",i-2,i,({sit:"Prechod do sedu",lie:"Prechod do ľahu",stand:"Prechod do stoja"})[posture],

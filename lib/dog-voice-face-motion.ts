@@ -27,6 +27,15 @@ export function facialSampleTimes(duration: number, anchors: readonly number[]) 
       times.push(t); added++;
     }
   }
+  // Silent clips have no acoustic anchors. Include one short burst in
+  // the middle so alternating paws can be detected without a manual seek.
+  if(!selected.length && duration>=1.5){
+    const center=Math.round(duration)*.5;
+    for(const delta of [-.4,-.3,-.2,-.1,.1,.2,.3,.4]){
+      const t=Math.round((center+delta)*10)/10;
+      if(t>=0 && t<duration-.03)times.push(t);
+    }
+  }
   return times.sort((a,b)=>a-b);
 }
 

@@ -87,7 +87,7 @@ export function checkExamples(all: Example[],dog:string,kind:string,otherDogs=fa
   return {correct,wrong,unknown:tested.size-correct-wrong};
 }
 
-const bodyKeys=["turn","head","pause","stance","bow","ears","blink","eyes","jaw","tail","balance","approach","front","hind"];
+const bodyKeys=["turn","head","pause","stance","bow","ears","blink","eyes","jaw","tail","balance","approach","front","hind","pace"];
 export function bodyPattern(keys:string[]){
   return bodyKeys.filter(k=>keys.includes(k));
 }

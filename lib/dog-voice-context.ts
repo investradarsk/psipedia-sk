@@ -20,6 +20,9 @@ export function situation(event:VocalEvent,events:readonly VocalEvent[],frames:r
   const during=nearby.filter(x=>x.start<end && x.end>start);
   const before=nearby.filter(x=>x.end<=start);
   const after=nearby.filter(x=>x.start>=end);
+  // Head bobbing during steps is weak evidence for an attention shift.
+  const isolatedHead=(s:Signal)=>(s.kind==="turn" || s.kind==="head") &&
+    !nearby.some(p=>p.kind==="pace" && p.start<s.end && p.end>s.start);
   const evidence:string[]=[];
   for(const [phase,list] of [["Pred zvukom",before],["Pri zvuku",during],["Po zvuku",after]] as const){
     if(list.length)evidence.push(phase+" · "+[...new Set(list.map(s=>s.title))].join(", "));
@@ -50,7 +53,7 @@ export function situation(event:VocalEvent,events:readonly VocalEvent[],frames:r
       f.scene?.filter(o=>o.kind==="person" && o.score>=.6).length===1);
     const repeated=events.some(e=>e.vocal==="whimper" && !e.uncertainWhimper && e.score>=.5 && e.end<=start && start-e.end<=1.5 &&
       e.start>=samples[0].at-offset);
-    if(people.length>=2 && repeated && [...during,...after].some(x=>x.kind==="turn"))
+    if(people.length>=2 && repeated && [...during,...after].some(x=>x.kind==="turn" && isolatedHead(x)))
       return {evidence:[...evidence,"Opakované kňučanie a človek na viacerých snímkach."],
         priority:2,caption:"Počuješ ma?",
         meaning:"Pri opakovanom kňučaní vidno človeka a pohyb hlavy psa. Môže ísť o snahu nadviazať kontakt. Príčinu kňučania nepoznáme."};
@@ -71,10 +74,10 @@ export function situation(event:VocalEvent,events:readonly VocalEvent[],frames:r
       return {evidence,priority:2,caption:"Zahráme sa s loptičkou?",
         meaning:"Tesne pred štekotom alebo počas neho vidno úklon a opakovane loptičku pri nose. Môže ísť aj o pretiahnutie."};
     }
-    if([...before,...during].some(x=>x.kind==="approach") && [...during,...after].some(x=>x.kind==="turn" || x.kind==="head"))
+    if([...before,...during].some(x=>x.kind==="approach") && [...during,...after].some(isolatedHead))
       return {evidence,priority:2,caption:"Všimneš si ma?",
         meaning:"Pri štekote sa pes v obraze priblížil k človeku a pohol hlavou. Môže ísť o kontakt alebo prechod okolo človeka."};
-    const turn=after.some(x=>x.kind==="head" || x.kind==="turn");
+    const turn=after.some(isolatedHead);
     if(turn && [...during,...after].some(x=>x.kind==="ears") &&
       !events.some(e=>e!==event && e.start>=end && e.start<=end+.7)){
       return {evidence,priority:1,caption:"Čo sa to ozvalo?",
