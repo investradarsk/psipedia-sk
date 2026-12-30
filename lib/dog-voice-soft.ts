@@ -1,7 +1,7 @@
 import {competingSounds} from "./dog-communication-sound.ts";
-import {vocalFromScores, type SoundScore, type Vocal} from "./dog-voice-lab.ts";
+import {vocalFromScores, type SoundScore} from "./dog-voice-lab.ts";
 
-type Result={vocal:Vocal|null;score:number};
+type Result=ReturnType<typeof vocalFromScores>;
 function hint(scores:SoundScore[],minimum=.1){
   const value=(label:string)=>Math.max(0,...scores.filter(s=>s.categoryName.toLowerCase()===label &&
     Number.isFinite(s.score) && s.score<=1).map(s=>s.score));
@@ -14,7 +14,7 @@ function hint(scores:SoundScore[],minimum=.1){
 
 // Overlapping views are correlated. Never combine scores as independent votes.
 // A retry cannot invent a dog in silence or overwrite a specific accepted sound.
-export function checkSoftCall(current:Result,original:SoundScore[],shifted:()=>SoundScore[]){
+export function checkSoftCall(current:Result,original:SoundScore[],shifted:()=>SoundScore[]):Result{
   if(current.vocal!==null && current.vocal!=="dog")return current;
   const kind=hint(original) ?? (current.vocal==="dog" && hint(original,.035)==="growl"?"growl":undefined);
   if(!kind)return current;
