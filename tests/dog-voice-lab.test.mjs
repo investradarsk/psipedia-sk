@@ -2113,7 +2113,7 @@ test("AV9 model has the deployed frontend dimensions and rejects unusable input"
  await assert.rejects(inspectSounds(new Float32Array(15600),[],a.signal),{name:"AbortError"});
 });
 test("AV9 shadow comparison preserves missed intervals and rejects noise and isolated peaks",()=>{
- const g={id:0,margin:1},p={id:2,margin:.8};
+ const g={id:0,margin:1.5},p={id:2,margin:.8};
  const votes=[g,g,undefined,p,p,{id:2,margin:.2},g];
  const windows=[{start:0,end:.48,vocal:"dog"},{start:2,end:2.5,vocal:null}];
  const segments=groupVotes(votes,windows);
@@ -2123,4 +2123,13 @@ test("AV9 shadow comparison preserves missed intervals and rejects noise and iso
  assert.equal(windows[1].vocal,null);
  assert.equal(groupVotes(votes,[{start:0,end:3,background:["hudba"]}]).length,0);
  assert.equal(groupVotes([{id:3,margin:2},{id:3,margin:2}],[]).length,0);
+});
+
+test("AV9 growl margin rejects ambiguous pairs and cannot bridge a weak observation",()=>{
+ const strong={id:0,margin:1.25},weak={id:0,margin:1.24};
+ assert.equal(groupVotes([strong,strong],[]).length,1);
+ assert.equal(groupVotes([weak,weak],[]).length,0);
+ assert.equal(groupVotes([strong,weak,strong],[]).length,0);
+ const pant={id:2,margin:.5};
+ assert.equal(groupVotes([pant,pant],[])[0].label,"Dychčanie");
 });

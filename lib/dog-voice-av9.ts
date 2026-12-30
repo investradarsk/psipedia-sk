@@ -12,15 +12,19 @@ export function rankSound(features:number[]|null){
 }
 
 type Vote={id:number; margin:number}|undefined;
+// Chosen by grouped cross-validation in scripts/train-dog-av9.py.
+// This is a logit gap and must not be shown as an intent probability.
+export const growlMargin=1.25;
 type Segment={start:number;end:number;label:string;count:number;primary:string[]};
 // Overlapping windows are correlated. A stable run is a review candidate only.
 export function groupVotes(votes:readonly Vote[],windows:readonly SoundWindow[]){
   const segments:Segment[]=[];
   for(let i=0;i<votes.length;){
     const vote=votes[i];
-    if(!vote || vote.id===3 || vote.margin<.5){i++;continue}
+    const minimum=vote?.id===0?growlMargin:.5;
+    if(!vote || vote.id===3 || !(vote.margin>=minimum)){i++;continue}
     const begin=i;
-    while(votes[i]?.id===vote.id && votes[i]!.margin>=.5)i++;
+    while(votes[i]?.id===vote.id && votes[i]!.margin>=minimum)i++;
     if(i-begin<2)continue;
     const start=begin*.4875,end=(i-1)*.4875+.975;
     const overlap=windows.filter(w=>w.start<end && w.end>start);
