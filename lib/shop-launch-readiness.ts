@@ -42,6 +42,24 @@ export type LaunchReadinessSummary = {
   blockers: string[];
 };
 
+/** Slovak label for a raw supplier feed status shown in the admin. */
+function supplierStatusLabel(status: string): string {
+  switch (status) {
+    case "connected":
+      return "pripojené";
+    case "unconfigured":
+      return "nenastavené";
+    case "unauthorized":
+      return "bez oprávnenia";
+    case "unavailable":
+      return "nedostupné";
+    case "incomplete":
+      return "neúplné";
+    default:
+      return status;
+  }
+}
+
 function catalogueItem(input: LaunchReadinessInput): LaunchReadinessItem {
   const { printify } = input;
   if (printify.status !== "connected") {
@@ -49,7 +67,8 @@ function catalogueItem(input: LaunchReadinessInput): LaunchReadinessItem {
       id: "catalog-printify",
       title: "Katalóg Printify",
       status: "blocked",
-      detail: "Prepojenie nie je aktívne (stav: " + printify.status + ").",
+      detail:
+        "Prepojenie nie je aktívne (stav: " + supplierStatusLabel(printify.status) + ").",
     };
   }
   if (printify.products === 0 || printify.enabledVariants === 0) {
@@ -80,10 +99,10 @@ function printfulItem(input: LaunchReadinessInput): LaunchReadinessItem {
       status: "blocked",
       detail:
         "Prepojenie nie je aktívne (šablóny: " +
-        printful.templatesStatus +
+        supplierStatusLabel(printful.templatesStatus) +
         (printful.templatesHttpStatus ? " HTTP " + printful.templatesHttpStatus : "") +
         ", kanál: " +
-        printful.storeStatus +
+        supplierStatusLabel(printful.storeStatus) +
         (printful.storeHttpStatus ? " HTTP " + printful.storeHttpStatus : "") +
         ").",
     };
