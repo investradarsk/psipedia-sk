@@ -28,6 +28,16 @@ export function situation(event:VocalEvent,events:readonly VocalEvent[],frames:r
     return {evidence,priority:3,caption:"Daj mi chvíľu priestor.",
       meaning:"Pri možnom vrčaní pozorujeme zastavenie po pohybe. Zdroj hlasu ani príčina nie sú isté."};
   const caution=events.some(e=>e.vocal==="growl" && e.end>=start-1 && e.start<=end+1);
+  if(event.vocal==="whimper" && !caution && !nearby.some(x=>x.kind==="pause")){
+    const people=samples.filter(f=>Math.abs(f.at-offset-(start+end)/2)<=(end-start)/2+.2 &&
+      f.scene?.filter(o=>o.kind==="person" && o.score>=.6).length===1);
+    const repeated=events.some(e=>e.vocal==="whimper" && e.score>=.5 && e.end<=start && start-e.end<=1.5 &&
+      e.start>=samples[0].at-offset);
+    if(people.length>=2 && repeated && [...during,...after].some(x=>x.kind==="turn"))
+      return {evidence:[...evidence,"Opakované kňučanie a človek na viacerých snímkach."],
+        priority:2,caption:"Počuješ ma?",
+        meaning:"Pri opakovanom kňučaní vidno človeka a pohyb hlavy psa. Môže ísť o snahu nadviazať kontakt. Príčinu kňučania nepoznáme."};
+  }
   if(event.vocal==="bark" && !caution && !nearby.some(x=>x.kind==="pause")){
     const balls=samples.filter(f=>{
       const dog=f.dogs[0],nose=dog.anatomy?.points.find(p=>p.id===2 && p.score>=.6);

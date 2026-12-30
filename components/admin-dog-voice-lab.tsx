@@ -207,7 +207,7 @@ export function AdminDogVoiceLab({
       const main=situation(event,events,bodyFrames,signals.base.items,offset,blocked);
       const zoom=situation(event,events,detailFrames,signals.detail.items,offset,blocked);
       const best=main.priority>=zoom.priority?main:zoom;
-      const replace=best.caption && (best.priority===3 || (!raw.specific && raw.phrase==="audio" && !m.line));
+      const replace=best.caption && (best.priority===3 || (!raw.specific && raw.phrase==="audio" && (!m.line || best.priority===2)));
       return {...line,
         caption: replace ? best.caption! : !mixed && m.line && raw.phrase === "audio" ? m.line : line.caption,
         ...(replace?{meaning:best.meaning!,confidence:"nízka" as const,specific:true}:{}),

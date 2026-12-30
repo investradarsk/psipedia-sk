@@ -11,7 +11,7 @@ jobs:
   annotations:
     if: github.event_name == 'workflow_dispatch' || github.head_ref == 'feat/psi-hlas-av8'
     runs-on: ubuntu-latest
-    timeout-minutes: 12
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
         with:
@@ -20,13 +20,20 @@ jobs:
         with:
           node-version: 24
       - run: sudo apt-get update -qq && sudo apt-get install -y ffmpeg
-      - name: Evaluate frozen auxiliary detector on reviewed audio
+      - run: npm ci
+      - run: node scripts/prepare-dog-lab-assets.mjs
+      - run: npx playwright install --with-deps chromium
+      - name: Compare original and revised audio decisions on annotated intervals
         run: |
+          export PLAY_TEST_DIRECTORY=$(mktemp -d)
+          trap 'rm -rf "$PLAY_TEST_DIRECTORY"' EXIT
           python3 scripts/inspect-dog-play.py || {
             status=$?
             if [ "$status" = 2 ]; then
               echo "::warning::Zenodo is unavailable. No play evaluation was performed."
+              exit 0
             else
               exit "$status"
             fi
           }
+          node tests/dog-voice-play-audit.mjs

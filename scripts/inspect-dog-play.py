@@ -2,7 +2,7 @@
 CC BY 4.0. No recording, participant names or audio features are published.
 This frozen-model test does not train on or tune thresholds with these dogs.
 """
-import csv, hashlib, io, json, zipfile, collections, subprocess, re, tempfile
+import os, csv, hashlib, io, json, zipfile, collections, subprocess, re, tempfile
 from pathlib import Path
 from urllib.request import urlopen
 from urllib.error import URLError
@@ -73,6 +73,7 @@ def audit():
     print('Audio files',len(sessions),[key(x.filename) for x in sessions[:1]])
     seen=set()
     totals=collections.Counter()
+    fixture=os.environ.get("PLAY_TEST_DIRECTORY")
     by_dog=collections.defaultdict(collections.Counter)
     for f in sessions:
         name=match(key(f.filename),annotations)
@@ -84,6 +85,7 @@ def audit():
             input=audio.read(f),capture_output=True,check=True).stdout
         result=json.loads(subprocess.run(['node','--input-type=module','-e',js],input=pcm,capture_output=True,check=True).stdout)
         if max(t[1] for t in intervals)>result['duration']+.1:raise ValueError('annotation outside session')
+        cases=[]
         for i in range(0,len(pcm)//4-15599,7800):
             t=i/16000
             window={(tier,label) for a,b,tier,label in intervals if a<t+.975 and b>t}
@@ -94,9 +96,17 @@ def audit():
             elif len(calls)==1:label='dog '+next(iter(calls))
             elif calls:label='multiple calls'
             else:label='unlabelled'
+            if fixture and i>=3900 and i+19500<=len(pcm)//4:
+                if label in ('dog growl','dog whine','dog bark/yelp') or (label in ('noise only','dog pant') and i//7800%8==0):
+                    # Align the assessed hop's primary window to the reviewed interval.
+                    cases.append([label,i+3900])
             hit=t in result['hits']
             totals[label,hit]+=1
             by_dog[dog][label,hit]+=1
+        if fixture and cases:
+            base=Path(fixture)/str(len(seen))
+            base.with_suffix('.pcm').write_bytes(pcm)
+            base.with_suffix('.json').write_text(json.dumps(cases))
     if seen!=set(annotations) or len(by_dog)!=17:raise ValueError('incomplete coverage')
     print('Evaluated sessions',len(seen),'dogs',len(by_dog))
     for label in sorted({k for k,_ in totals}):

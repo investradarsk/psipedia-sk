@@ -2048,3 +2048,36 @@ test("AV8 ranks activity and environment independently only on complete finite s
   assert.ok(x.activity && x.environment);
   assert.equal("caption" in x,false);
 });
+
+import {checkSoftCall} from "../lib/dog-voice-soft.ts";
+test("Soft call retry needs matching dominant labels and a strong shifted classification",()=>{
+ const unknown={vocal:null,score:0};
+ const generic={vocal:"dog",score:.66};
+ const scores=(name,s,d=.66)=>[{categoryName:"Dog",score:d},{categoryName:name,score:s}];
+ for(const [name,vocal] of [["Growling","growl"],["Whimper (dog)","whimper"]]){
+   const first=scores(name,.13),strong=scores(name,.43);
+   const other=name==="Growling"?"Whimper (dog)":"Growling";
+   assert.deepEqual(checkSoftCall(generic,first,()=>strong),{vocal,score:.43});
+   assert.deepEqual(checkSoftCall(unknown,scores(name,.13,.22),()=>strong),{vocal,score:.43});
+   for(const retry of [[],scores(other,.65),scores(name,.24),scores(name,.65,.1),
+     [...strong,{categoryName:"Music",score:.45}]])
+     assert.equal(checkSoftCall(generic,first,()=>retry),generic);
+   for(const raw of [[],scores(name,NaN),scores(name,.11,.08),[...first,{categoryName:"Bark",score:.1}],
+      [...first,{categoryName:"Speech",score:.4}],[...first,{categoryName:other,score:.12}]])
+     assert.equal(checkSoftCall(generic,raw,()=>assert.fail("unnecessary inference")),generic);
+   const bark={vocal:"bark",score:.51};
+   assert.equal(checkSoftCall(bark,first,()=>assert.fail()),bark);
+ }
+});
+test("Whimper contact requires a prior call, repeated human presence and a turn without warning",()=>{
+ const call={vocal:"whimper",score:.7,start:1,end:1.6};
+ const earlier={...call,start:.25,end:.7};
+ const turn={kind:"turn",track:1,start:1.1,end:1.5,title:"Hlava"};
+ const frames=[0,.5,1,1.5,2].map(at=>({at,dogs:[{trackId:1,score:.8}],scene:[{kind:"person",score:.8}]}));
+ const run=(events,signals=[turn],fs=frames)=>situation(call,events,fs,signals,0,false).caption;
+ assert.equal(run([earlier,call]),"Počuješ ma?");
+ assert.equal(run([call]),undefined);
+ assert.equal(run([earlier,call],[]),undefined);
+ assert.equal(run([earlier,call],[turn],frames.map(f=>({...f,scene:[]}))),undefined);
+ assert.equal(run([earlier,call,{...call,vocal:"growl"}]),undefined);
+});
