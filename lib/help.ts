@@ -134,6 +134,10 @@ const fosterAccusatives = new Map([
   ["Jack", "Jacka"],
   ["Derick", "Dericka"],
   ["Rebeka", "Rebeku"],
+  ["Liam", "Liama"],
+  ["Erick", "Ericka"],
+  ["Rocky", "Rockyho"],
+  ["Darnell", "Darnella"],
 ]);
 
 /** Correct only the known legacy title template. Preserve custom titles and slugs. */
