@@ -459,6 +459,22 @@ test("Zverolinka remains one responsive editorial placement per supported viewpo
   assert.doesNotMatch(css, /position:\s*(fixed|absolute)/);
 });
 
+test("Zverolinka premium rail uses the taller desktop treatment without changing mobile placement", () => {
+  const component = source("components/zverolinka-banner.tsx");
+  const css = source("components/zverolinka-banner.module.css");
+  const [compact, desktop] = css.split("@media (min-width: 1200px)");
+  assert.match(compact, /min-height: 44px/);
+  assert.doesNotMatch(compact, /min-height: clamp\(360px/);
+  assert.match(compact, /var\(--forest, #174d3a\)/);
+  assert.match(compact, /var\(--ps-premium-accent, #b44939\)/);
+  assert.match(compact, /\.kicker\s*\{\s*display: none/);
+  assert.match(desktop, /min-height: clamp\(360px, 30vw, 430px\)/);
+  assert.match(desktop, /\.icon\s*\{\s*width: 74px;/);
+  assert.match(desktop, /\.action\s*\{[\s\S]*?min-height: 44px/);
+  assert.match(component, /Našli ste zviera v núdzi\?/);
+  assert.match(component, /Získať pomoc/);
+});
+
 test("eligible desktop fallback reserves its loaded footprint before hydration and collapses if every creative fails", () => {
   const wrapper = source("components/public-page-affiliate-banner.tsx");
   const styles = source("components/public-page-affiliate-banner.module.css");
