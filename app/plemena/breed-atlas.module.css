@@ -440,6 +440,8 @@
 }
 .foundation :global(.breed-group-cta) {
   display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
   justify-content: flex-start;
   margin-top: 16px;
 }

@@ -136,3 +136,73 @@ test("organization relation is explicit, lifecycle-filtered and bounded to six a
   await expectNoHorizontalOverflow(page);
   await expectAccessibleMain(page);
 });
+
+test("canonical FCI group landing exposes all SSR profiles and exact editorial relations", async ({ page }, testInfo) => {
+  test.setTimeout(120_000);
+  const groupPath = "/plemena/retrievery-sliedice-vodne";
+  const breedPath = `${groupPath}/portugalsky-vodny-pes`;
+  const articlePath = "/clanky/portugalsky-vodny-pes-historia-rybari";
+  const atlasResponse = await page.request.get("/plemena");
+  expect(atlasResponse.ok()).toBe(true);
+  expect(await atlasResponse.text()).toContain(`href="${groupPath}"`);
+  const groupResponse = await page.request.get(groupPath);
+  expect(groupResponse.status()).toBe(200);
+  const html = await groupResponse.text();
+  expect(html).toContain(`href="${breedPath}"`);
+  expect(html).toContain('href="/plemena/retrievery-sliedice-vodne/content-relations-e2e-plemeno"');
+  expect(html).toContain(`href="${articlePath}"`);
+  await page.goto(groupPath, { waitUntil: "domcontentloaded" });
+  await expect(page.getByRole("heading", { level: 1, name: "Retrievery, sliediče a vodné psy" })).toBeVisible();
+  await expect(page.locator('link[rel="canonical"]')).toHaveAttribute("href", `https://psipedia.sk${groupPath}`);
+  await expect(page.locator('meta[name="robots"]')).not.toHaveAttribute("content", /noindex/);
+  await expectNoHorizontalOverflow(page);
+  await page.screenshot({path: `.e2e-artifacts/content-relations/fci-group-${testInfo.project.name}.png`, fullPage: true});
+  await page.goto(`${groupPath}?q=labrador`, { waitUntil: "domcontentloaded" });
+  await expect(page.locator('link[rel="canonical"]')).toHaveAttribute("href", `https://psipedia.sk${groupPath}`);
+  await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", /noindex/);
+  await page.goto("/plemena?fciGroup=8", { waitUntil: "domcontentloaded" });
+  await expect(page.locator('link[rel="canonical"]')).toHaveAttribute("href", "https://psipedia.sk/plemena");
+  await expect(page.locator(`a[href="${breedPath}"]`).first()).toBeVisible();
+  await page.goto("/clanky/plemena?fciGroup=8", { waitUntil: "domcontentloaded" });
+  await expect(page.locator(`a[href="${articlePath}"]`).first()).toBeVisible();
+  await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", /noindex/);
+  await page.goto(articlePath, { waitUntil: "domcontentloaded" });
+  await expect(page.locator(`[data-explicit-content-relation="article-breed"] a[href="${breedPath}"]`).first()).toBeVisible();
+  await page.goto(breedPath, { waitUntil: "domcontentloaded" });
+  await expect(page.locator(`nav[aria-label="Navigácia"] a[href="${groupPath}"]`)).toBeVisible();
+  const slot = testInfo.project.name.includes("mobile") ? "mobile" : "desktop";
+  await expect(page.locator(`#suvisiaci-obsah-${slot} a[href="${articlePath}"]`)).toBeVisible();
+  await page.goto("/clanky/plemena?fciGroup=1", { waitUntil: "domcontentloaded" });
+  await expect(page.locator('a[href="/clanky/lancashire-heeler-historia-dobytok"]').first()).toBeVisible();
+  await page.goto("/clanky/lancashire-heeler-historia-dobytok", { waitUntil: "domcontentloaded" });
+  await expect(page.locator('[data-explicit-content-relation="article-breed"]')).toHaveCount(0);
+});
+
+// These URLs are intentionally new, so there is no corresponding page in the
+// Git ancestor. Verify real rendered pages and preserve screenshots independently
+// of the before/after comparison for the existing atlas and article routes.
+test("new FCI group pages render without overflow and retain the varietal guide", async ({ page }, testInfo) => {
+  const paths = [
+    ["/plemena/retrievery-sliedice-vodne", "Retrievery, sliediče a vodné psy", "/plemena/retrievery-sliedice-vodne/portugalsky-vodny-pes"],
+    ["/plemena/jazveciky", "Jazvečíky", "/plemena/jazveciky/jazvecik"],
+  ] as const;
+  const widths = testInfo.project.name.includes("mobile") ? [390,320] : [1440];
+  for (const width of widths) {
+    await page.setViewportSize({ width, height: width < 500 ? 844 : 1000 });
+    for (const [path, title, profile] of paths) {
+      const response = await page.goto(path, { waitUntil: "domcontentloaded" });
+      expect(response?.status()).toBe(200);
+      await expect(page.locator("main#obsah").getByRole("heading", { level: 1, name: title })).toBeVisible();
+      await expect(page.locator(`main#obsah a[href="${profile}"]`).first()).toBeVisible();
+      await expect(page.locator('link[rel="canonical"]')).toHaveAttribute("href", `https://psipedia.sk${path}`);
+      await expect(page.locator('meta[name="robots"]')).not.toHaveAttribute("content", /noindex/);
+      if (path.endsWith("jazveciky")) {
+        await expect(page.getByRole("heading", { name: "Ako sa rozlišuje deväť variet jazvečíka?" })).toBeVisible();
+        await expect(page.getByRole("link", { name: "Oficiálny plemenný štandard FCI 148" })).toHaveAttribute("href", "https://www.fci.be/en/nomenclature/DACHSHUND-148.html");
+      }
+      await expectNoHorizontalOverflow(page);
+      const slug = path.split("/").at(-1);
+      await page.screenshot({path: `.e2e-artifacts/content-relations/new-group-${slug}-${width}.png`, fullPage: true});
+    }
+  }
+});
