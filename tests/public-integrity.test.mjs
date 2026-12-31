@@ -129,3 +129,20 @@ test("public adoption freshness uses confirmation wording backed by auditable ti
   assert.match(detail, /Pred rozhodnutím si aktuálnu dostupnosť potvrďte priamo s organizáciou/);
   assert.match(adoptionModel, /lastVerifiedAt/);
 });
+
+
+test("merged winter paw article links permanently to richer canonical guide", async () => {
+  const { legacyArticleRedirectPath } = await importTs("lib/legacy-public-redirects.ts");
+  const oldSlug = "zimne-prechadzky-so-psom-ako-chranit-labky-pred-solou-ladom-a-mrazom";
+  const canonicalSlug = "zimne-labky-psa-posypova-sol-lad";
+  assert.equal(legacyArticleRedirectPath(oldSlug), "/starostlivost/" + canonicalSlug);
+  assert.equal(legacyArticleRedirectPath(canonicalSlug), null, "no redirect loop");
+  const route=await fs.readFile(new URL("../app/[section]/[slug]/page.tsx",import.meta.url),"utf8");
+  assert.match(route,/if \(legacyRedirect\) permanentRedirect\(legacyRedirect\)/);
+});
+
+test("consolidated sleep guide resolves to the richer canonical guide", async () => {
+  const { legacyArticleRedirectPath } = await importTs("lib/legacy-public-redirects.ts");
+  assert.equal(legacyArticleRedirectPath("kolko-hodin-denne-spi-pes-stena-dospely-pes-aj-senior-maju-rozdielne-potreby"), "/starostlivost/kolko-hodin-denne-potrebuje-pes-spat");
+  assert.equal(legacyArticleRedirectPath("kolko-hodin-denne-potrebuje-pes-spat"), null);
+});

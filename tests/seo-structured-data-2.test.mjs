@@ -1,3 +1,4 @@
+import { renderArticleRssFeed } from "../lib/rss-feed.ts";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import test from "node:test";
@@ -121,4 +122,32 @@ test("SEO-STRUCTURED-DATA-2 never substitutes the Psipedia brand for a foreign o
   for (const source of [event, directorySchema, organization]) {
     assert.doesNotMatch(source, /favicon\.svg|pwa\/icon-512\.png/);
   }
+});
+
+
+test("RSS 2.0 preserves media without fabricated enclosure metadata and emits safe XML", () => {
+  const base = { href: "/novinky/test", title: "Pes & mačka <doma>", excerpt: "Rada\u0000 & \"citát\"", author: "Redakcia", category: "Zdravie", dateIso: "2026-12-31" };
+  const xml = renderArticleRssFeed({
+    siteUrl: "https://psipedia.sk", siteName: "Psipedia & pes", siteDescription: "A & B",
+    articles: [
+      { ...base, image: "/media/articles/test.png?x=1&y=2", publishedAtIso: "2026-12-31T12:34:56+01:00" },
+      { ...base, href: "/novinky/druhy", image: "https://images.example.com/dog.avif", dateIso: "2026-02-28" },
+      { ...base, href: "/novinky/treti", image: "https://example.com/image.jpg", dateIso: "2026-02-30" },
+      ...["http://example.com/photo.jpg", "//example.com/photo.jpg", "javascript:alert(1)", "https://user:pw@example.com/x.png", "/media/quarantine/photo.png", "/media/safe/photo.png", "/media/safe%252Fphoto.png", "/admin/private.png", "/media/quality-missing-candidates/photo.png", "images/no-root.png"].map((image, i) => ({ ...base, href: "/novinky/hidden-" + i, image })),
+      { ...base, href: "https://other.example/pretend" },
+    ],
+  });
+  assert.match(xml, /xmlns:media="http:\/\/search\.yahoo\.com\/mrss\/"/);
+  assert.match(xml, /<media:content url="https:\/\/psipedia\.sk\/media\/articles\/test\.png\?x=1&amp;y=2" medium="image" \/>/);
+  assert.match(xml, /<media:content url="https:\/\/images\.example\.com\/dog\.avif" medium="image" \/>/);
+  assert.match(xml, /<media:content url="https:\/\/example\.com\/image\.jpg" medium="image" \/>/);
+  assert.equal((xml.match(/<media:content /g) ?? []).length, 3);
+  assert.doesNotMatch(xml, /<enclosure\b|type="image\/webp"/);
+  assert.match(xml, /Pes &amp; mačka &lt;doma&gt;/);
+  assert.match(xml, /Rada &amp; &quot;citát&quot;/);
+  assert.match(xml, /<pubDate>Thu, 31 Dec 2026 11:34:56 GMT<\/pubDate>/);
+  assert.match(xml, /<pubDate>Sat, 28 Feb 2026 00:00:00 GMT<\/pubDate>/);
+  assert.doesNotMatch(xml, /1970|other\.example|javascript:|user:pw|\/media\/quarantine\/|\/media\/safe\/|\/admin\/private/);
+  assert.equal((xml.match(/<pubDate>/g) ?? []).length, 12);
+  assert.equal((xml.match(/<item>/g) ?? []).length, 13);
 });
