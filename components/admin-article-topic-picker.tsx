@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { topicChoices } from "@/lib/article-search-text";
 import type { ArticleTopic } from "@/lib/article-topics";
 
 export function AdminArticleTopicPicker({
@@ -16,11 +17,10 @@ export function AdminArticleTopicPicker({
   const [query, setQuery] = useState("");
   const [creating, setCreating] = useState(false);
   const [message, setMessage] = useState("");
-  const normalized = query.trim().toLocaleLowerCase("sk-SK");
-  const visible = useMemo(
-    () => available.filter((topic) => (topic.isActive || value.includes(topic.id))
-      && (!normalized || topic.label.toLocaleLowerCase("sk-SK").includes(normalized))),
-    [available, normalized, value],
+  const [limit, setLimit] = useState(40);
+  const { exact, visible } = useMemo(
+    () => topicChoices(available, value, query),
+    [available, value, query],
   );
   const selected = available.filter((topic) => value.includes(topic.id));
 
@@ -30,7 +30,7 @@ export function AdminArticleTopicPicker({
 
   async function createFromQuery() {
     const label = query.trim();
-    if (!label) return;
+    if (!label || exact || creating) return;
     setCreating(true);
     setMessage("");
     try {
@@ -48,6 +48,7 @@ export function AdminArticleTopicPicker({
       }
       if (!value.includes(data.topic.id)) onChange([...value, data.topic.id]);
       setMessage(data.existing ? "Ekvivalentná téma už existovala a bola vybraná." : "Nová téma bola vytvorená a vybraná.");
+      setLimit(40);
       setQuery("");
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Tému sa nepodarilo vytvoriť.");
@@ -63,7 +64,7 @@ export function AdminArticleTopicPicker({
       {selected.length > 0 && (
         <div className="admin-article-tags" role="group" aria-label="Vybrané témy">
           {selected.map((topic) => (
-            <button type="button" key={topic.id} onClick={() => toggle(topic.id)}>
+            <button type="button" key={topic.id} disabled={creating} onClick={() => toggle(topic.id)}>
               {topic.label}{topic.isActive ? "" : " (neaktívna)"} ×
             </button>
           ))}
@@ -72,15 +73,26 @@ export function AdminArticleTopicPicker({
       <input
         id="article-topic-search"
         value={query}
-        onChange={(event) => setQuery(event.target.value)}
+        disabled={creating}
+        onKeyDown={(event) => {
+          if (event.key === "Enter" && !event.nativeEvent.isComposing) {
+            event.preventDefault();
+            if (exact?.isActive && !value.includes(exact.id)) toggle(exact.id);
+          }
+        }}
+        onChange={(event) => {
+          setQuery(event.target.value);
+          setLimit(40);
+          setMessage("");
+        }}
         placeholder="Hľadať alebo vytvoriť tému"
         autoComplete="off"
       />
       <div className="admin-article-tags" role="group" aria-label="Dostupné témy">
-        {visible.slice(0, 40).map((topic) => (
+        {visible.slice(0, limit).map((topic) => (
           <button
             type="button"
-            key={topic.id}
+            key={topic.id} disabled={creating}
             aria-pressed={value.includes(topic.id)}
             onClick={() => toggle(topic.id)}
           >
@@ -88,7 +100,15 @@ export function AdminArticleTopicPicker({
           </button>
         ))}
       </div>
-      {query.trim() && !available.some((topic) => topic.label.toLocaleLowerCase("sk-SK") === query.trim().toLocaleLowerCase("sk-SK")) && (
+      {visible.length > limit && (
+        <button type="button" className="admin-secondary-action" onClick={() => setLimit((count) => count + 40)}>
+          Ďalšie témy ({limit} z {visible.length})
+        </button>
+      )}
+      {exact && !exact.isActive && (
+        <small role="status">Téma „{exact.label}“ je neaktívna. Aktivuj ju v správe tém.</small>
+      )}
+      {query.trim() && !exact && (
         <button type="button" className="admin-secondary-action" disabled={creating} onClick={() => void createFromQuery()}>
           {creating ? "Vytváram…" : `+ Vytvoriť tému „${query.trim()}“`}
         </button>

@@ -4,7 +4,7 @@ import type { ContentAnalyticsEntityType } from "@/lib/content-analytics";
 import styles from "./admin-record-view-stats.module.css";
 
 const WINDOWS = [
-  { key: "24h", label: "24 hodín" },
+  { key: "24h", label: "Dnes" },
   { key: "7d", label: "7 dní" },
   { key: "30d", label: "30 dní" },
   { key: "all", label: "Celkovo" },
@@ -24,7 +24,7 @@ export async function AdminRecordViewStats({
   entityType: ContentAnalyticsEntityType;
   entityId: number;
 }) {
-  const summary = await getAdminContentViewSummary({ entityType, entityId });
+  const summary = await getAdminContentViewSummary({ entityType, entityId, todayOnly: true });
   const isArticle = entityType === "ARTICLE";
 
   return (

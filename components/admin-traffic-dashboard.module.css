@@ -18,6 +18,8 @@
   min-width: 0;
 }
 
+.filters button,
+.filters input[type="date"],
 .filters a {
   display: inline-flex;
   align-items: center;
@@ -35,6 +37,8 @@
   text-decoration: none;
 }
 
+.filters button { cursor: pointer; }
+.filters input[type="date"] { min-width: 0; max-width: 100%; box-sizing: border-box; }
 .filters a:hover { background: #eff6f1; }
 .filters .activeFilter {
   border-color: var(--traffic-green);

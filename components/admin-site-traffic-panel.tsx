@@ -16,7 +16,7 @@ function SiteViewsChart({ report, id }: {
   const max = Math.max(1, ...report.points.map((point) => point.pageviews));
   const showLabel = (index: number) =>
     report.points.length <= 12 || index === 0 || index === report.points.length - 1
-      || index % (report.points.length === 24 ? 4 : 5) === 0;
+      || index % (report.points.length >= 23 ? 4 : 5) === 0;
 
   return (
     <section className={styles.panel} aria-labelledby={id}>
@@ -25,7 +25,7 @@ function SiteViewsChart({ report, id }: {
           <h3 id={id}>Vývoj zobrazení</h3>
           <p>{report.window === "all"
             ? "Graf za posledných 12 mesiacov; súčet zahŕňa aj staršie otvorenia."
-            : "Hodinové alebo denné súčty (UTC)."}</p>
+            : report.window === "24h" ? "Hodinové súčty v slovenskom čase." : "Denné súčty (UTC)."}</p>
         </div>
       </div>
       <div
@@ -67,7 +67,8 @@ function SiteViewsChart({ report, id }: {
   );
 }
 
-function SitePageDetail({ report, channels, actions }: {
+function SitePageDetail({ date, report, channels, actions }: {
+  date?: string;
   report: SitePageTrafficReport;
   channels?: SiteEntryChannelReport | null;
   actions?: SiteActionReport | null;
@@ -82,7 +83,7 @@ function SitePageDetail({ report, channels, actions }: {
           <h3 id="site-page-detail-title">Štatistiky stránky</h3>
           <Link className={styles.detailPath} href={report.path} target="_blank" rel="noopener noreferrer">{title}</Link>
         </div>
-        <Link href={`/admin/nastavenia/statistiky?obdobie=${report.window}`} prefetch={false}>
+        <Link href={`/admin/nastavenia/statistiky?obdobie=${report.window}${date ? `&den=${date}` : ""}`} prefetch={false}>
           Zavrieť detail
         </Link>
       </div>
@@ -107,7 +108,9 @@ function SitePageDetail({ report, channels, actions }: {
           </div>
           {previous !== null && (
             <p className={styles.footnote}>
-              Porovnávame s predchádzajúcim rovnako dlhým blokom. Aktuálna hodina nemusí byť úplná.
+              {date
+                ? "Porovnanie s celým predchádzajúcim kalendárnym dňom. Dnešné údaje sú priebežné."
+                : "Porovnávame s predchádzajúcim rovnako dlhým blokom. Aktuálna hodina nemusí byť úplná."}
             </p>
           )}
           <SiteViewsChart report={report} id="site-page-chart" />
@@ -119,7 +122,8 @@ function SitePageDetail({ report, channels, actions }: {
   );
 }
 
-export function AdminSiteTrafficPanel({ report, pageReport, channels, pageChannels, actions, pageActions }: {
+export function AdminSiteTrafficPanel({ date, report, pageReport, channels, pageChannels, actions, pageActions }: {
+  date?: string;
   report: SiteTrafficReport;
   pageReport?: SitePageTrafficReport | null;
   channels?: SiteEntryChannelReport | null;
@@ -165,7 +169,7 @@ export function AdminSiteTrafficPanel({ report, pageReport, channels, pageChanne
 
       {actions && <AdminSiteActionPanel report={actions} />}
 
-      {pageReport && <SitePageDetail report={pageReport} channels={pageChannels} actions={pageActions} />}
+      {pageReport && <SitePageDetail date={date} report={pageReport} channels={pageChannels} actions={pageActions} />}
 
       <section className={styles.panel}>
         <h3>Najnavštevovanejšie stránky</h3>
@@ -176,7 +180,7 @@ export function AdminSiteTrafficPanel({ report, pageReport, channels, pageChanne
             {report.topPages.map((row) => (
               <li key={row.path}>
                 <div className={styles.rankTarget}>
-                  <Link href={`/admin/nastavenia/statistiky?obdobie=${report.window}&stranka=${encodeURIComponent(row.path)}#detail-stranky`} prefetch={false}>
+                  <Link href={`/admin/nastavenia/statistiky?obdobie=${report.window}${date ? `&den=${date}` : ""}&stranka=${encodeURIComponent(row.path)}#detail-stranky`} prefetch={false}>
                     {row.path === "/" ? "Úvodná stránka" : row.path}
                   </Link>
                   <Link className={styles.publicPageLink} href={row.path} target="_blank" rel="noopener noreferrer"

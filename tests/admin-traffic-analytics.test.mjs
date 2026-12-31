@@ -1,3 +1,4 @@
+import { trafficDay, trafficDayPoints } from "../lib/traffic-day.ts";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { DatabaseSync } from "node:sqlite";
@@ -218,4 +219,39 @@ test("admin statistics remain an authenticated settings subroute, not a public m
   assert.match(dashboard, /"30d"/);
   assert.match(dashboard, /"all"/);
   assert.match(dashboard, /Návštevníci celej stránky a používatelia práve online sa zatiaľ v tomto prehľade nemerajú/);
+});
+
+test("Slovak calendar dates bound hours across year-end and both clock changes", () => {
+  const at = new Date("2026-12-31T23:15:00Z");
+  const day = trafficDay("2026-12-31", at);
+  assert.equal(day.start, "2026-12-30T23:00:00.000Z");
+  assert.equal(day.end, "2026-12-31T22:00:00.000Z");
+  assert.equal(day.hours, 24);
+  assert.equal(trafficDay(undefined, at).hours, 1);
+  assert.equal(trafficDay(undefined, at).date, "2027-01-01");
+  for (const bad of ["2026-02-29", "2027-01-02", "", "2026-1-2", ["2026-12-31"]]) {
+    assert.equal(trafficDay(bad, at).invalid, true);
+    assert.equal(trafficDay(bad, at).date, "2027-01-01");
+  }
+  const spring = trafficDayPoints(trafficDay("2026-03-29", at));
+  assert.equal(spring.length, 23);
+  assert.equal(spring[2].label, "03:00");
+  const autumn = trafficDayPoints(trafficDay("2026-10-25", at));
+  assert.equal(autumn.length, 25);
+  assert.deepEqual(autumn.slice(2, 4).map((point) => point.label), ["02:00 A", "02:00 B"]);
+});
+
+test("selected historical date filters qualified totals, chart and ranking together", async () => {
+  const { sqlite, database } = fixture();
+  try {
+    const day = trafficDay("2026-10-01", now);
+    const report = await loadAdminTrafficReport({ window: "24h", now, database, day });
+    assert.equal(report.combined, 20);
+    assert.equal(report.articles.top[0].views, 13);
+    assert.equal(report.profiles.points[12].views, 7);
+    assert.equal(report.articles.points[12].views, 13);
+    assert.equal(report.generatedAt, now.toISOString());
+  } finally {
+    sqlite.close();
+  }
 });

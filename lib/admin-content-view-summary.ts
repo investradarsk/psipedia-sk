@@ -1,3 +1,4 @@
+import { trafficDay } from "./traffic-day.ts";
 import { env } from "cloudflare:workers";
 import { articleReadHourBucket } from "@/lib/article-popularity";
 import {
@@ -38,6 +39,7 @@ export async function getAdminContentViewSummary(input: {
   entityType: ContentAnalyticsEntityType;
   entityId: number;
   now?: Date;
+  todayOnly?: boolean;
   database?: D1Database | null;
 }): Promise<AdminContentViewSummary | null> {
   if (!Number.isSafeInteger(input.entityId) || input.entityId < 1) return null;
@@ -49,7 +51,7 @@ export async function getAdminContentViewSummary(input: {
 
   const now = input.now ?? new Date();
   const current = articleReadHourBucket(now);
-  const start24 = contentAnalyticsWindowStart("24h", now);
+  const start24 = input.todayOnly ? trafficDay(undefined, now).start : contentAnalyticsWindowStart("24h", now);
   const start7 = contentAnalyticsWindowStart("7d", now);
   const start30 = contentAnalyticsWindowStart("30d", now);
   const source = SOURCES[input.entityType];
