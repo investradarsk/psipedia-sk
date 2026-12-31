@@ -609,7 +609,7 @@ function SharedStorefront({
               }}>Vybrať plemeno · {profile.breed}</button>}
               {profile.saved && <button type="button" onClick={()=>{choose("");setPhotoOnly(true);}}>Produkty pre moju fotku</button>}
               <button type="button" onClick={deleteProfile}>Vymazať profil</button>
-              </>
+              </>}
             </div>}
             {shelf("Naposledy prezerané",recent)}
             <section className={real.categorySection}>
