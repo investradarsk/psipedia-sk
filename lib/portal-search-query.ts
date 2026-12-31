@@ -117,9 +117,12 @@ export function normalizePortalSearch(value: string) {
 /** A documented livestock service is not evidence that a provider treats dogs. */
 export function veterinarySearchScopeNote(description: string, services = "") {
   const documented = normalizePortalSearch(`${description} ${services}`);
-  return /\b(?:hospodarsk\w* zvierat\w*|velkochov\w*|hovadzi\w* dobyt\w*|dobyt(?:ok|ka|ku|kom))\b/.test(documented)
-    ? "Profil uvádza služby pre hospodárske zvieratá. Overte si, či ošetruje aj psy."
-    : "";
+  const livestock = /\b(?:hospodarsk\w* zvierat\w*|velkochov\w*|hovadzi\w* dobyt\w*|dobyt(?:ok|ka|ku|kom))\b/.test(documented);
+  if (!livestock) return "";
+  const companion = /\b(?:spolocensk\w*(?: aj hospodarsk\w*)? zvierat\w*|ps(?:y|ov|om|ami|och)|pes|psa)\b/.test(documented);
+  return companion
+    ? "Profil uvádza aj služby pre hospodárske zvieratá."
+    : "Profil uvádza služby pre hospodárske zvieratá. Overte si, či ošetruje aj psy.";
 }
 
 export function tokenizePortalSearch(value: string) {
