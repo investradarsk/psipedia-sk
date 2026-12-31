@@ -2,7 +2,10 @@
 
 import { PublicEmptyState } from "@/components/public-visual-system/public-result-states";
 import { PublicTextInput } from "@/components/public-visual-system/public-form-controls";
-import { PublicActionButton } from "@/components/public-visual-system";
+import { PublicActionButton, PublicPagination } from "@/components/public-visual-system";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { archiveCategories, articleArchiveHref, type ArticleArchiveState } from "@/lib/article-archive";
 import { ArticleListItem } from "@/components/article-list-item";
 import { articleListCardAnchor } from "@/lib/visual-library-anchors";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
@@ -35,7 +38,7 @@ function ArchiveArticleRow({ article }: { article: ArticleListingCard }) {
 }
 
 /** Continuous article list alongside discovery: no blank gap below a taller sidebar. */
-export function ArticleBrowser({
+function LegacyArticleBrowser({
   articles,
   initialCategory = "Všetky",
   initialQuery = "",
@@ -166,6 +169,91 @@ export function ArticleBrowser({
           }}>
             Zobraziť celý magazín
           </button>
+        </PublicEmptyState>
+      )}
+    </div>
+  );
+}
+
+type ArchiveProps = { state: ArticleArchiveState; total: number; pageSize: number };
+type ArticleBrowserProps = Parameters<typeof LegacyArticleBrowser>[0] & { archive?: ArchiveProps };
+
+export function ArticleBrowser(props: ArticleBrowserProps) {
+  return props.archive
+    ? <ServerArticleArchive articles={props.articles} sidebar={props.sidebar} archive={props.archive} />
+    : <LegacyArticleBrowser {...props} />;
+}
+
+/** The magazine renders only current server results. Native links preserve
+ * topic/query context; JavaScript enhances the existing hero search by
+ * debouncing typing into the same server-side search URL. */
+function ServerArticleArchive({ articles, sidebar, archive }: {
+  articles: ArticleListingCard[];
+  sidebar?: ReactNode;
+  archive: ArchiveProps;
+}) {
+  const { state, total, pageSize } = archive;
+  const totalPages = Math.max(1, Math.ceil(total / pageSize));
+  const router = useRouter();
+  useEffect(() => {
+    const input = document.getElementById("article-hero-search");
+    if (!(input instanceof HTMLInputElement)) return;
+    let timer: ReturnType<typeof setTimeout>;
+    const onInput = () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        const query = input.value.trim().slice(0, 100);
+        if (query !== state.query) router.replace(articleArchiveHref({ ...state, query, page: 1 }), { scroll: false });
+      }, 500);
+    };
+    const onSubmit = () => clearTimeout(timer);
+    input.addEventListener("input", onInput);
+    input.form?.addEventListener("submit", onSubmit);
+    // Hero controls can persist across client navigations; reflect the
+    // authoritative URL without clearing text during a pending user edit.
+    return () => {
+      clearTimeout(timer);
+      input.removeEventListener("input", onInput);
+      input.form?.removeEventListener("submit", onSubmit);
+    };
+  }, [router, state]);
+
+  return (
+    <div className="article-browser article-browser--listing">
+      <div className="browser-toolbar">
+        <nav className="filter-row article-archive-filters" aria-label="Filtrovať magazín podľa témy">
+          {archiveCategories.map((category) => (
+            <Link key={category.slug} href={articleArchiveHref({ ...state, category, page: 1 })}
+              aria-current={category.slug === state.category.slug ? "page" : undefined}
+              className={category.slug === state.category.slug ? "is-active" : undefined}>{category.label}</Link>
+          ))}
+        </nav>
+      </div>
+      <p className="result-count" aria-live="polite">
+        {total === 1 ? "1 výsledok" : `${total} ${total >= 2 && total <= 4 ? "výsledky" : "výsledkov"}`}
+        {state.query && <> pre „{state.query}“</>}
+      </p>
+      {articles.length > 0 ? (
+        <>
+          <div className={sidebar ? "article-listing-intro" : undefined}>
+            <div className={sidebar ? "article-listing-lead-list" : "article-grid article-grid--listing article-grid--compact"}
+              role="list" aria-label="Články" data-article-archive-results>
+              {articles.map((article) => <ArchiveArticleRow article={article} key={article.slug} />)}
+            </div>
+            {sidebar}
+          </div>
+          <div className="article-listing-load-more">
+            <PublicPagination currentPage={state.page} totalPages={totalPages} label="Stránky článkov"
+              pageHref={(page) => articleArchiveHref(state, page)}
+              previousHref={state.page > 1 ? articleArchiveHref(state, state.page - 1) : undefined}
+              nextHref={state.page < totalPages ? articleArchiveHref(state, state.page + 1) : undefined}
+              showDisabledControls={false} />
+            <span>{(state.page - 1) * pageSize + 1}–{Math.min(state.page * pageSize, total)} z {total}</span>
+          </div>
+        </>
+      ) : (
+        <PublicEmptyState variant="listing" icon="🐾" title="Na túto stopu sme ešte nenarazili" description="Skús kratší výraz alebo inú tému.">
+          <Link className="button button--dark" href="/clanky">Zobraziť celý magazín</Link>
         </PublicEmptyState>
       )}
     </div>

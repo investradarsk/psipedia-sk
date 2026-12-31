@@ -1188,7 +1188,8 @@ renderedTest("renders the help portal, stable category URL and emergency guide",
   const cleanHelpCategory = await worker.fetch(new Request("http://localhost/pomoc-psom/zbierky", { headers: { accept: "text/html" } }), bindings, context);
   assert.equal(cleanHelpCategory.status, 200);
   const cleanHelpCategoryHtml = await cleanHelpCategory.text();
-  assert.doesNotMatch(cleanHelpCategoryHtml, /<meta name="robots" content="noindex, follow"/);
+  assert.match(cleanHelpCategoryHtml, /<meta name="robots" content="noindex, follow"/);
+  assert.doesNotMatch(cleanHelpCategoryHtml, /"CollectionPage"/);
   assert.match(cleanHelpCategoryHtml, /rel="canonical" href="https:\/\/psipedia\.sk\/pomoc-psom\/zbierky"/);
 
   const archivedHelpCategory = await worker.fetch(new Request("http://localhost/pomoc-psom/zbierky?stav=vsetky", { headers: { accept: "text/html" } }), bindings, context);

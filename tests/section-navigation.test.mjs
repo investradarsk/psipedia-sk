@@ -90,7 +90,7 @@ test("structured topic landing pages keep the section system and active tab", ()
   // Structured topics now delegate to the shared editorial renderer.
   assert.match(
     topic,
-    /if \(isStructuredTopic\)\s*return <EditorialSectionTopic section=\{section\} subpage=\{subpage\} articles=\{articles\}(?: pagination=\{pagination\})? \/>/,
+    /if \(isStructuredTopic\)\s*return <EditorialSectionTopic section=\{section\} subpage=\{subpage\} articles=\{articles\} pagination=\{pagination\} listingSchemaPath=\{listingSchemaPath\} \/>/,
   );
   assert.match(editorial, /<PortalSectionTabs section=\{section\} activeSlug=\{subpage\.slug\}/);
   assert.match(topic, /subpage\.homeSteps/);
@@ -279,4 +279,20 @@ test("ADMIN-CORE preserves the public SiteHeader contract with server-projected 
   assert.match(header, /const nav = navigationItems;/);
   assert.match(header, /setMenuOpen\(false\)/);
   assert.doesNotMatch(header, /import \{ portalSections \}/);
+});
+
+test("paginated editorial topics and breed archive keep schema and canonical page identity aligned", () => {
+  const section = read("components/editorial-section.tsx");
+  const topic = section.slice(section.indexOf("export async function EditorialSectionTopic"));
+  assert.match(topic, /const schemaPath = listingSchemaPath === undefined \? path : listingSchemaPath/);
+  assert.match(topic, /schemaPath && topicArticles\.length \? buildCollectionPageJsonLd/);
+  assert.match(topic, /path: schemaPath/);
+  assert.match(topic, /items: topicArticles\.map\(/);
+  assert.match(topic, /\{schema && <StructuredData value=\{schema\} \/>\}/);
+  const breeds = read("app/clanky/plemena/page.tsx");
+  assert.match(breeds, /indexPagination: true, paginationParam: "strana"/);
+  assert.match(breeds, /if \(requestedPage > totalPages\) redirect\(archiveHref\(fciGroup, query, totalPages\)\)/);
+  assert.match(breeds, /policy\.index && result\.articles\.length \? buildCollectionPageJsonLd/);
+  assert.match(breeds, /path: policy\.canonicalPath/);
+  assert.match(breeds, /Strana \{page\} z \{totalPages\}/);
 });

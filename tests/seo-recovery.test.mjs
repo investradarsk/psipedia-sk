@@ -3,10 +3,12 @@ import fs from "node:fs";
 import test from "node:test";
 import { normalizeCanonical } from "../lib/content-seo.ts";
 import {
+  buildCollectionPageJsonLd,
   buildListingPageMetadata,
   resolveListingIndexPolicy,
 } from "../lib/listing-seo.ts";
 import { SITE_URL } from "../lib/seo.ts";
+import { helpListing, helpListingHref } from "../lib/help-listing.ts";
 
 function canonical(metadata) {
   return metadata.alternates?.canonical;
@@ -188,4 +190,72 @@ test("SEO-RECOVERY-1 preserves sitemap runtime safety and >1000 corpus coverage 
   assert.match(sitemapTest, /not capped at 500 or 1000/);
   assert.match(sitemapTest, /profil-1205/);
   assert.match(sitemapTest, /beyond 1000 rows/);
+});
+
+test("SEO pagination: help categories keep distinct canonical page cards and suppress filtered collection schema", () => {
+  const path = "/pomoc-psom/docasna-opatera";
+  const cards = Array.from({ length: 25 }, (_, index) => ({
+    id: index + 1,
+    slug: `test-${index + 1}`,
+    title: `Pes ${index + 1}`,
+    category: "docasna-opatera",
+    resolved: false,
+    urgent: false,
+  }));
+  const first = helpListing(cards, { category: "docasna-opatera" });
+  const second = helpListing(cards, { category: "docasna-opatera", page: 2 });
+  assert.equal(first.items.length, 12);
+  assert.equal(second.items.length, 12);
+  assert.ok(first.items.every((item) => !second.items.some((other) => other.id === item.id)));
+
+  const policy = resolveListingIndexPolicy(path, { page: "2" }, { indexPagination: true });
+  assert.equal(policy.kind, "pagination");
+  assert.equal(policy.canonicalPath, `${path}?page=2`);
+  const schema = buildCollectionPageJsonLd({
+    name: "Dočasná opatera",
+    description: "Test stránkovania",
+    path: policy.canonicalPath,
+    breadcrumbs: [{ name: "Dočasná opatera", path: policy.canonicalPath }],
+    items: second.items.map((item) => ({ name: item.title, path: `${path}/${item.slug}` })),
+  });
+  const collection = schema["@graph"].find((item) => item["@type"] === "CollectionPage");
+  const list = schema["@graph"].find((item) => item["@type"] === "ItemList");
+  assert.equal(collection.url, SITE_URL + path + "?page=2");
+  assert.equal(collection["@id"], SITE_URL + path + "?page=2#collection");
+  assert.equal(list.numberOfItems, 12);
+  assert.equal(list.itemListElement[0].item, SITE_URL + path + "/test-13");
+  assert.equal(list.itemListElement.at(-1).item, SITE_URL + path + "/test-24");
+
+  const filtered = resolveListingIndexPolicy(path, { page: "2", q: "žiadny" }, { indexPagination: true });
+  assert.equal(filtered.index, false);
+  assert.equal(filtered.canonicalPath, path);
+  const outOfRange = helpListing(cards, { category: "docasna-opatera", page: 98 });
+  assert.equal(outOfRange.page, 3);
+  assert.equal(helpListingHref(path, { page: outOfRange.page }), path + "?page=3#help-results-heading");
+
+  const source = fs.readFileSync(new URL("../app/pomoc-psom/[category]/page.tsx", import.meta.url), "utf8");
+  assert.match(source, /indexPagination:\s*true/);
+  assert.match(source, /policy\.index\s*&&\s*listing\.items\.length\s*>\s*0\s*\?/);
+  assert.match(source, /path:\s*policy\.canonicalPath/);
+  assert.match(source, /if\s*\(initialPage !== listing\.page\)\s*\{\s*redirect\(helpListingHref/);
+  assert.match(source, /NOINDEX_FOLLOW_ROBOTS/);
+});
+
+test("SEO pagination: clean event page links omit the automatically selected calendar month", () => {
+  const results = fs.readFileSync(new URL("../components/event-listing-results.tsx", import.meta.url), "utf8");
+  const calendar = fs.readFileSync(new URL("../components/event-calendar.tsx", import.meta.url), "utf8");
+  const landing = fs.readFileSync(new URL("../components/events-page.tsx", import.meta.url), "utf8");
+  assert.match(results, /keepCalendarMonth = false/);
+  assert.match(results, /if \(keepCalendarMonth\) params\.set\("kalendar", calendarMonth\)/);
+  assert.match(calendar, /keepCalendarMonth=\{calendarExplicit \|\| visibleMonth !== \(month \|\| todayMonth\)\}/);
+  assert.match(landing, /initialCalendarExplicit=\{initialCalendarExplicit\}/);
+  const path = "/podujatia/vystavy";
+  const pagePolicy = resolveListingIndexPolicy(path, { strana: "2" }, { indexPagination: true, paginationParam: "strana" });
+  assert.equal(pagePolicy.index, true);
+  assert.equal(pagePolicy.canonicalPath, path + "?strana=2");
+  for (const searchParams of [{ kalendar: "2027-01" }, { q: "agility" }, { termin: "vsetky" }]) {
+    const policy = resolveListingIndexPolicy(path, { ...searchParams, strana: "2" }, { indexPagination: true, paginationParam: "strana" });
+    assert.equal(policy.index, false);
+    assert.equal(policy.canonicalPath, path);
+  }
 });

@@ -15,6 +15,7 @@ import {
 } from "@/lib/portal";
 import { isNewsCategory, type NewsCategorySlug } from "@/lib/news";
 import { newsQuerySlug, newsSearchLike } from "@/lib/news-archive";
+import { ARTICLE_ARCHIVE_PAGE_SIZE, archiveArticleMatches, buildArticleArchiveFilter, type ArticleArchiveState } from "@/lib/article-archive";
 import { getManagedPortalSection, getManagedPortalSubpage } from "@/lib/section-store";
 import { articleDraftFacebookScheduleQueries } from "./facebook-article-web-schedule.ts";
 import { articleCategoryForPortalPlacement } from "@/lib/article-subsection-taxonomy";
@@ -883,6 +884,29 @@ export async function getPublishedArticleSummaries(options: {
     .bind(...bindings, limit, ...(offset === undefined ? [] : [offset]))
     .all<ArticleSummaryRow>();
   return result.results.map(rowToPublishedArticleSummary);
+}
+
+/** Full published magazine archive: search and legacy topic selection before
+ * SQL LIMIT/OFFSET. The projection deliberately stays lightweight. */
+export async function getPublishedArticleArchivePage(state: ArticleArchiveState) {
+  const pageSize = ARTICLE_ARCHIVE_PAGE_SIZE;
+  const offset = (state.page - 1) * pageSize;
+  const database = getD1Binding();
+  if (!database) {
+    const matches = seedArticles.filter((article) => archiveArticleMatches(article, state));
+    return { articles: matches.slice(offset, offset + pageSize), total: matches.length, pageSize };
+  }
+  await ensureArticleStore(database);
+  const { where, bindings } = buildArticleArchiveFilter(state, new Date().toISOString());
+  const imageColumns = await articleImageProjection(database);
+  const [count, rows] = await Promise.all([
+    database.prepare(`SELECT COUNT(*) AS count FROM managed_articles WHERE ${where}`).bind(...bindings).first<{count: number}>(),
+    database.prepare(`SELECT ${PUBLIC_ARTICLE_SUMMARY_COLUMNS}, ${imageColumns}
+      FROM managed_articles WHERE ${where}
+      ORDER BY published_at DESC, updated_at DESC, id DESC LIMIT ? OFFSET ?`)
+      .bind(...bindings, pageSize, offset).all<ArticleSummaryRow>(),
+  ]);
+  return { articles: rows.results.map(rowToPublishedArticleSummary), total: Number(count?.count ?? 0), pageSize };
 }
 
 /**
