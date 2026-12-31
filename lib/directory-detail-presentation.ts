@@ -3,7 +3,7 @@ import type { DirectoryCategorySlug, PublicDirectoryProfile } from "@/lib/direct
 import type { ImageDisplayConfig } from "@/lib/image-display";
 import { readDirectoryPublicContacts } from "./directory-profile-metadata.ts";
 import { detailFields, relationFields, directoryPublicEditorFieldLabels, directoryPublicFactLabels, isDirectoryPublicMetadataField, readDirectoryPublicMetadataValue, readDirectoryPublicMetadataSource } from "./directory-public-facts.ts";
-import { publicLocationValue } from "./public-location.ts";
+import { publicAddressValue, publicLocationValue } from "./public-location.ts";
 import type { PublicRelatedBreed } from "@/lib/content-relations";
 
 export type DirectoryDetailFact = { label: string; value: string };
@@ -239,9 +239,10 @@ function splitDirectoryPhoneContacts(raw: string | null): DirectoryDetailPhone[]
 export function getDirectoryDetailPresentation(
   profile: PublicDirectoryProfile,
 ): DirectoryDetailPresentation {
-  const publicAddress =
+  const publicAddress = publicAddressValue(
     profile.address.trim() ||
-    (profile.formattedServiceAddress ? profile.formattedServiceAddress.replace(/\n/g, ", ") : "");
+    (profile.formattedServiceAddress ? profile.formattedServiceAddress.replace(/\n/g, ", ") : ""),
+  );
   const publicContacts = readDirectoryPublicContacts(profile.importData, profile.websiteUrl ?? "");
   const phones = splitDirectoryPhoneContacts(usefulDirectoryDetailValue(publicContacts.phone));
   const rawEmail = usefulDirectoryDetailValue(publicContacts.email);

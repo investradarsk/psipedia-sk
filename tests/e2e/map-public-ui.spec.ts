@@ -335,6 +335,7 @@ test.describe("MAP-1D desktop", () => {
     await expect(page.getByTestId("map-test-renderer")).toBeVisible();
     await expect(page.getByTestId("map-card-service:1")).toBeVisible();
 
+    const baseline = new URL(mock.requests.at(-1)!);
     await page.getByLabel("Vyhľadávanie v mape").fill("cluster");
     await expect(page.getByRole("heading", { level: 2, name: "4 oblasti · 7 výsledkov" })).toBeVisible();
     await expect(page.getByTestId("map-results-guidance")).toContainText("Vyber oblasť v zozname alebo na mape");
@@ -351,6 +352,18 @@ test.describe("MAP-1D desktop", () => {
     const zoomRequestDelta = mock.requests.length - requestsBeforeZoom;
     console.log(`MAP_UI_REQUESTS cluster_zoom_delta=${zoomRequestDelta}`);
     expect(zoomRequestDelta).toBe(1);
+    await expect(page.getByRole("button", { name: "Všetky oblasti Slovenska" })).toBeVisible();
+    await page.getByRole("button", { name: "Organizácie", exact: true }).click();
+    await expect(page.getByTestId("map-card-service:1")).toHaveCount(0);
+    await page.getByRole("button",{name:/Ďalšie filtre/}).click();
+    await page.getByTestId("map-desktop-filters").getByRole("button",{name:"Zrušiť filtre"}).click();
+    await expect(page.getByRole("button", {name:"Všetky oblasti Slovenska"})).toHaveCount(0);
+    await expect(page).toHaveURL(/\/mapa$/);
+    await expect(page.getByTestId("map-card-service:1")).toBeVisible();
+    await expect.poll(()=>{
+      const u=new URL(mock.requests.at(-1)!);
+      return ["zoom","north","south","east","west","search","category"].map(key=>u.searchParams.get(key));
+    }).toEqual(["zoom","north","south","east","west","search","category"].map(key=>baseline.searchParams.get(key)));
   });
 
   test("singleton cluster is exposed as an item marker and selects without zoom-only navigation", async ({ page }) => {
@@ -510,6 +523,30 @@ test.describe("MAP-1D mobile", () => {
     ).__PSIPEDIA_MAP_INIT_COUNT__)).toBe(1);
     const axe = await new AxeBuilder({ page }).include("main").analyze();
     expect(axe.violations).toEqual([]);
+  });
+
+  test("mobile clear filters restores all Slovak areas after cluster zoom", async ({ page }) => {
+    const mock = await installMapApiMock(page);
+    await page.goto("/mapa");
+    await expect(page.getByTestId("map-card-service:1")).toBeAttached();
+    const baseline = new URL(mock.requests.at(-1)!);
+    await page.getByLabel("Vyhľadávanie v mape").fill("cluster");
+    await expect(page.getByTestId("map-cluster-summary")).toBeAttached();
+    await page.getByTestId("cluster-cluster:nitra").click();
+    await expect.poll(()=>Number(new URL(mock.requests.at(-1)!).searchParams.get("zoom"))).toBeGreaterThan(Number(baseline.searchParams.get("zoom")));
+    await expect(page.getByTestId("marker-service:1")).toBeVisible();
+    await page.getByRole("button", { name: /^Filtre/ }).click();
+    const dialog = page.getByTestId("map-filter-dialog");
+    await expect(dialog).toBeVisible();
+    await dialog.getByRole("button",{name:"Zrušiť filtre"}).click();
+    await dialog.getByRole("button",{name:"Použiť filtre"}).click();
+    await expect(page.getByRole("button", {name:"Všetky oblasti Slovenska"})).toHaveCount(0);
+    await expect(page).toHaveURL(/\/mapa$/);
+    await expect(page.getByTestId("map-card-service:1")).toBeVisible();
+    await expect.poll(()=>{
+      const u=new URL(mock.requests.at(-1)!);
+      return ["zoom","north","south","east","west","search","category"].map(key=>u.searchParams.get(key));
+    }).toEqual(["zoom","north","south","east","west","search","category"].map(key=>baseline.searchParams.get(key)));
   });
 
   test("singleton marker selects and exposes its result without automatic detail navigation", async ({ page }) => {

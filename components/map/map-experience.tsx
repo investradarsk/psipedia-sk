@@ -853,9 +853,25 @@ export function MapExperience({
   }, []);
 
   const clearFilters = useCallback(() => {
+    const next = { center: MAP_DEFAULT_CENTER, bbox: MAP_DEFAULT_BBOX, zoom: MAP_DEFAULT_ZOOM };
+    if (apiUrl !== buildMapApiUrl(next, EMPTY_MAP_FILTERS)) {
+      requestGateRef.current.cancel();
+      setResponse(null);
+      setLoading(true);
+      setError(null);
+    }
     setFilters(EMPTY_MAP_FILTERS);
+    setViewport(next);
     setSelectedItemId(null);
-  }, []);
+    setSheetState("expanded");
+    setRendererCommand((current) => ({
+      key: (current?.key ?? 0) + 1,
+      type: "fit",
+      bounds: MAP_DEFAULT_BBOX,
+      padding: 24,
+      maxZoom: MAP_DEFAULT_ZOOM,
+    }));
+  }, [apiUrl]);
 
   useEffect(() => {
     const read = () => {
@@ -1110,11 +1126,10 @@ export function MapExperience({
     setSheetState("expanded");
     setRendererCommand((current) => ({
       key: (current?.key ?? 0) + 1,
-      type: "cluster",
-      id: "all-areas",
-      latitude: MAP_DEFAULT_CENTER.lat,
-      longitude: MAP_DEFAULT_CENTER.lng,
-      zoom: MAP_DEFAULT_ZOOM,
+      type: "fit",
+      bounds: MAP_DEFAULT_BBOX,
+      padding: 24,
+      maxZoom: MAP_DEFAULT_ZOOM,
     }));
   }, []);
 

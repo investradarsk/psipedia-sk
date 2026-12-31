@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
+import { DatabaseSync } from "node:sqlite";
 
 import {
   SEARCH_MAX_PAGE,
@@ -15,6 +16,7 @@ import {
   scorePortalSearchItem,
   stablePortalSearchSort,
   tokenizePortalSearch,
+  veterinarySearchScopeNote,
 } from "../lib/portal-search-query.ts";
 import {
   buildPortalSearchQuerySpecsForTest,
@@ -215,18 +217,24 @@ test("recognized entity type scopes server queries while clearing it restores cr
   assert.ok(cleared.some((spec) => /FROM managed_articles a/.test(spec.sql)));
 });
 
-test("explicit city filters do not include district or regional matches", () => {
+test("inferred and explicit city filters do not include district or regional matches", () => {
   const query = "veterinár Zlaté Moravce";
   const where = (location) => buildPortalSearchQuerySpecsForTest(query, 24, location === undefined
     ? {}
     : { locationProvided: true, location })[0].sql.split("WHERE p.status")[1].split("ORDER BY")[0];
 
-  assert.match(where(), /p\.district[\s\S]*p\.region/);
   const city = where("Zlaté Moravce");
+  assert.equal(where(), city);
   assert.match(city, /p\.city[\s\S]* = \?/);
   assert.doesNotMatch(city, /p\.district|p\.region| LIKE /);
   assert.match(where("mesto:Bratislava"), /p\.city[\s\S]* = \? OR [\s\S]* LIKE \?/);
   assert.doesNotMatch(where("mesto:Bratislava"), /p\.district|p\.region/);
+  const district = where("okres:Zlaté Moravce");
+  assert.match(district, /p\.district[\s\S]* AND [\s\S]*p\.region/);
+  assert.doesNotMatch(district, /p\.city/);
+  const region = where("kraj:Nitriansky kraj");
+  assert.match(region, /p\.region/);
+  assert.doesNotMatch(region, /p\.district|p\.city/);
   assert.doesNotMatch(where(""), /p\.city|p\.district|p\.region/);
 });
 
@@ -261,4 +269,54 @@ test("search page keeps noindex, follow and does not add a canonical", () => {
   const source = readFileSync(new URL("../app/hladat/page.tsx", import.meta.url), "utf8");
   assert.match(source, /robots:\s*\{\s*index:\s*false,\s*follow:\s*true\s*\}/);
   assert.equal(source.includes("canonical:"), false);
+});
+
+
+test("free text explicitly distinguishes city, district and region",()=>{
+ for(const [query,scope,canonical] of [
+   ["veterinár v meste Trnave","city","Trnava"],
+   ["veterinár okres Trnava","district","Trnava"],
+   ["veterinár v okrese Trnava","district","Trnava"],
+   ["veterinár kraj Trnavský","region","Trnavský kraj"],
+   ["veterinár v Trnavskom kraji","region","Trnavský kraj"],
+ ]) {
+   const parsed=parsePortalSearchQuery(query);
+   assert.equal(parsed.location?.level,scope,query);
+   assert.equal(parsed.location?.[scope],canonical,query);
+   assert.deepEqual(parsed.residualTokens,[],query);
+ }
+});
+
+test("veterinary search labels documented livestock care without guessing dog care",()=>{
+ assert.match(veterinarySearchScopeNote("Služby pre hospodárske zvieratá a veľkochovy."), /Overte si, či ošetruje aj psy/);
+ assert.equal(veterinarySearchScopeNote("Farmakológia a farmaceutické poradenstvo pre psy"),"");
+ assert.equal(veterinarySearchScopeNote("Ambulancia pre psy a mačky"),"");
+ assert.match(veterinarySearchScopeNote("",'["hovädzí dobytok"]'), /hospodárske zvieratá/);
+});
+
+
+test("actual server SQL keeps city, district and region results distinct",()=>{
+ const db=new DatabaseSync(":memory:");
+ try {
+ db.exec(`CREATE TABLE directory_profiles(id INTEGER PRIMARY KEY, slug TEXT, name TEXT, category TEXT, status TEXT, archived_at TEXT, excerpt TEXT, description TEXT, city TEXT, district TEXT, region TEXT, address TEXT);
+ CREATE TABLE directory_profile_service_texts(profile_id INTEGER, item_order INTEGER, service_text TEXT);
+ CREATE TABLE directory_profile_qualifications(profile_id INTEGER, item_order INTEGER, qualification_text TEXT);
+ INSERT INTO directory_profiles VALUES
+ (1,'trnava','ScopeQA Mestská ambulancia','veterinari','published',NULL,'Psy','ScopeQA','Trnava','Trnava','Trnavský kraj',''),
+ (2,'biely-kostol','ScopeQA Okresná ambulancia','veterinari','published',NULL,'Psy','ScopeQA','Biely Kostol','Trnava','Trnavský kraj',''),
+ (3,'velky-meder','ScopeQA Hospodárske zvieratá','veterinari','published',NULL,'Veterinárne služby pre hospodárske zvieratá.','ScopeQA','Veľký Meder','Dunajská Streda','Trnavský kraj',''),
+ (4,'nitra','ScopeQA Iný kraj','veterinari','published',NULL,'Psy','ScopeQA','Nitra','Nitra','Nitriansky kraj',''),
+ (5,'draft','ScopeQA Koncept','veterinari','draft',NULL,'Psy','ScopeQA','Trnava','Trnava','Trnavský kraj','');`);
+ const read=(query,filters={})=>{
+   const spec=buildPortalSearchQuerySpecsForTest(query,24,filters)[0];
+   return db.prepare(spec.sql).all(...spec.bindings).map(row=>row.href).sort();
+ };
+ assert.deepEqual(read("veterinár v Trnave"),["/adresar/veterinari/trnava"]);
+ assert.deepEqual(read("veterinár okres Trnava"),["/adresar/veterinari/biely-kostol","/adresar/veterinari/trnava"]);
+ assert.deepEqual(read("veterinár v Trnavskom kraji"),["/adresar/veterinari/biely-kostol","/adresar/veterinari/trnava","/adresar/veterinari/velky-meder"]);
+ assert.deepEqual(read("veterinár v Trnave",{locationProvided:true,location:"okres:Trnava"}),["/adresar/veterinari/biely-kostol","/adresar/veterinari/trnava"]);
+ const eventSpec=buildPortalSearchQuerySpecsForTest("výstava okres Trnava",24)[0];
+ assert.match(eventSpec.sql,/json_each\(\?\)/);
+ assert.ok(eventSpec.bindings.some(value=>typeof value==="string"&&value.startsWith("[")&&JSON.parse(value).includes("biely kostol")));
+ } finally {db.close();}
 });

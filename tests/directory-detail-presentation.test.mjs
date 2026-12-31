@@ -814,3 +814,17 @@ test("visible legacy public fact fields are directly editable in their own categ
   assert.ok(!vetFields.includes("Kontakt interný"));
   assert.ok(!vetFields.includes("Telefón"), "contacts are edited in their dedicated tab");
 });
+
+
+test("directory presentation keeps actual locality and postal code without a fabricated road",()=>{
+ const sourceProfile=profile({category:"kynologicke-kluby",address:"Unnamed Road, 953 01 Zlaté Moravce",city:"Žitavany",district:"Zlaté Moravce",region:"Nitriansky kraj"});
+ const presentation=getDirectoryDetailPresentation(sourceProfile);
+ assert.equal(presentation.address,"953 01 Zlaté Moravce");
+ assert.equal(presentation.city,"Žitavany");
+ assert.equal(sourceProfile.address,"Unnamed Road, 953 01 Zlaté Moravce");
+ const schema=buildDirectoryProfileJsonLd({profile:sourceProfile,presentation,canonical:"https://psipedia.sk/adresar/kynologicke-kluby/testovacia-sluzba",relatedBreeds:[]});
+ const entity=schema["@graph"].find(item=>item["@type"]==="Organization");
+ assert.equal(entity.address.streetAddress,undefined);
+ assert.equal(entity.address.postalCode,"953 01");
+ assert.doesNotMatch(JSON.stringify(schema),/Unnamed Road/);
+});
