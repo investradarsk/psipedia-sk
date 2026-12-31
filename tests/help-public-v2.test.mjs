@@ -282,7 +282,7 @@ test("Help navigation remains present in the report hub, lists and profile detai
 });
 
 test("foster legacy headings apply only editorially approved accusatives; URL remains stable", () => {
-  for (const [name, form] of [["Enzo","Enza"],["Gejza","Gejzu"],["Dino","Dina"],["Poldi","Poldiho"],["Markýz","Markýza"],["Jack","Jacka"],["Derick","Dericka"],["Rebeka","Rebeku"]]) {
+  for (const [name, form] of [["Enzo","Enza"],["Gejza","Gejzu"],["Dino","Dina"],["Poldi","Poldiho"],["Markýz","Markýza"],["Jack","Jacka"],["Derick","Dericka"],["Rebeka","Rebeku"],["Liam","Liama"],["Erick","Ericka"],["Rocky","Rockyho"],["Darnell","Darnella"]]) {
     const title = "Dočasná opatera pre " + name + " – Zatúlané psíky Šaľa";
     const item = { category: "docasna-opatera", slug: "legacy-slug", title, dogName: name };
     assert.equal(helpDisplayTitle(item.category, title), "Dočasná opatera pre " + form + " – Zatúlané psíky Šaľa");
@@ -291,7 +291,7 @@ test("foster legacy headings apply only editorially approved accusatives; URL re
     assert.equal(helpPhotoAlt(item), "Fotografia: " + name);
     assert.equal(helpCaseHref(item), "/pomoc-psom/docasna-opatera/legacy-slug");
   }
-  for (const title of ["Dočasná opatera pre Liam – Organizácia", "Dočasná opatera pre Noru – Útulok", "Dočasná opatera pre Torra – UVP", "Dočasná opatera pre psy – OZ", "Enzo hľadá pomoc"]) {
+  for (const title of ["Dočasná opatera pre NeznámeMeno – Organizácia", "Dočasná opatera pre Noru – Útulok", "Dočasná opatera pre Torra – UVP", "Dočasná opatera pre psy – OZ", "Enzo hľadá pomoc"]) {
     assert.equal(helpDisplayTitle("docasna-opatera", title), title);
   }
   assert.equal(helpDisplayTitle("docasna-opatera", "Dočasná opatera pre Enzo"), "Dočasná opatera pre Enza");
