@@ -8,7 +8,7 @@ import { useRouter } from "next/navigation";
 import { archiveCategories, articleArchiveHref, type ArticleArchiveState } from "@/lib/article-archive";
 import { ArticleListItem } from "@/components/article-list-item";
 import { articleListCardAnchor } from "@/lib/visual-library-anchors";
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { ArticleListingCard } from "@/lib/content";
 import { articleSearchTerms, matchesArticleText } from "@/lib/article-search-text";
 import { SearchIcon } from "./icons";
@@ -195,26 +195,35 @@ function ServerArticleArchive({ articles, sidebar, archive }: {
   const { state, total, pageSize } = archive;
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
   const router = useRouter();
+  const initialized = useRef(false);
   useEffect(() => {
-    const input = document.getElementById("article-hero-search");
-    if (!(input instanceof HTMLInputElement)) return;
     let timer: ReturnType<typeof setTimeout>;
-    const onInput = () => {
+    const sync = (value: string) => {
       clearTimeout(timer);
       timer = setTimeout(() => {
-        const query = input.value.trim().slice(0, 100);
+        const query = value.trim().slice(0, 100);
         if (query !== state.query) router.replace(articleArchiveHref({ ...state, query, page: 1 }), { scroll: false });
       }, 500);
     };
-    const onSubmit = () => clearTimeout(timer);
-    input.addEventListener("input", onInput);
-    input.form?.addEventListener("submit", onSubmit);
-    // Hero controls can persist across client navigations; reflect the
-    // authoritative URL without clearing text during a pending user edit.
+    const input = document.getElementById("article-hero-search");
+    // A user may type into the server-rendered input before hydration. Read
+    // that value once; later navigations take the URL as the source of truth.
+    if (!initialized.current && input instanceof HTMLInputElement) {
+      initialized.current = true;
+      if (input.value.trim() !== state.query) sync(input.value);
+    }
+    const onInput = (event: Event) => {
+      if (event.target instanceof HTMLInputElement && event.target.id === "article-hero-search") sync(event.target.value);
+    };
+    const onSubmit = (event: Event) => {
+      if (event.target instanceof HTMLFormElement && event.target.querySelector("#article-hero-search")) clearTimeout(timer);
+    };
+    document.addEventListener("input", onInput, true);
+    document.addEventListener("submit", onSubmit, true);
     return () => {
       clearTimeout(timer);
-      input.removeEventListener("input", onInput);
-      input.form?.removeEventListener("submit", onSubmit);
+      document.removeEventListener("input", onInput, true);
+      document.removeEventListener("submit", onSubmit, true);
     };
   }, [router, state]);
 
