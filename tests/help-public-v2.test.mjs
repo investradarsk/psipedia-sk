@@ -84,7 +84,9 @@ test("published resolved Help details remain discoverable through URL-backed SSR
   assert.match(categoryRoute, /initialRegion = regionFilter\(rawSearchParams\.region\)/);
   assert.match(categoryRoute, /generateMetadata\(\{ params, searchParams \}: Props\)/);
   assert.match(categoryRoute, /buildListingPageMetadata\(\{/);
-  assert.match(categoryRoute, /searchParams: await searchParams/);
+  assert.match(categoryRoute, /const rawSearchParams = await searchParams/);
+  assert.match(categoryRoute, /searchParams: rawSearchParams/);
+  assert.match(categoryRoute, /indexPagination: true/);
   assert.match(landing, /initialActiveOnly=\{initialActiveOnly\}/);
   assert.match(landing, /initialRegion=\{initialRegion\}/);
   assert.match(browser, /method="get"/);
