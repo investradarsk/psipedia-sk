@@ -12,7 +12,7 @@ test("NEWS-LANDING-2 keeps /novinky distinct from the general /clanky archive", 
   const headerNavigation = read("lib/public-header-navigation.ts");
   const footer = read("components/site-footer.tsx");
 
-  assert.match(archive, /title: "Všetky články"/);
+  assert.match(archive, /title: state\.page > 1 && policy\.index \? `Všetky články – strana \$\{state\.page\}` : "Všetky články"/);
   assert.match(archive, /<UnifiedSectionHero/);
   assert.match(archive, /title="Všetky články"/);
   assert.match(archive, /getSectionHeroVisual\("section\.novinky"\)/);

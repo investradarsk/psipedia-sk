@@ -829,11 +829,13 @@ export async function EditorialSectionTopic({
   subpage,
   articles,
   pagination,
+  listingSchemaPath,
 }: {
   section: PortalSection;
   subpage: PortalSubpage;
   articles: Article[];
   pagination?: { page: number; hasNext: boolean };
+  listingSchemaPath?: string | null;
 }) {
   const sectionSlug = section.slug;
   if (!isEditorialSectionSlug(sectionSlug)) return null;
@@ -842,22 +844,24 @@ export async function EditorialSectionTopic({
   const isHealthLanding = sectionSlug === "starostlivost" && subpage.slug === "zdravie";
   const relatedCareSection = sectionSlug === "steniatka" && ["ockovanie-a-zdravie", "krmenie", "pred-kupou-psa"].includes(subpage.slug) ? await getManagedPortalSection("starostlivost") : null;
   const path = portalSubpageHref(section, subpage);
-  const schema = buildCollectionPageJsonLd({
+  // The route owns indexability. Keep query/filter pages out of the clean collection graph.
+  const schemaPath = listingSchemaPath === undefined ? path : listingSchemaPath;
+  const schema = schemaPath && topicArticles.length ? buildCollectionPageJsonLd({
     name: `${subpage.label} – ${section.label}`,
     description: subpage.description,
-    path,
+    path: schemaPath,
     breadcrumbs: [
       { name: "Domov", path: "/" },
       { name: section.label, path: `/${sectionSlug}` },
-      { name: subpage.label, path },
+      { name: subpage.label, path: schemaPath },
     ],
     items: topicArticles.map((article) => ({ name: article.title, path: articleHref(article) })),
-  });
+  }) : null;
 
   return (
     <PublicFoundation className={`${styles.foundation} ${sectionToneClass(sectionSlug)}`}>
       <main id="obsah" className={styles.main}>
-        <StructuredData value={schema} />
+        {schema && <StructuredData value={schema} />}
         <UnifiedSectionHeroShell>
           <UnifiedSectionHero
             breadcrumbs={

@@ -1,12 +1,14 @@
 import { retryTransientPublicRead } from "@/lib/public-read-retry";
-import { helpListing, helpListingPage } from "@/lib/help-listing";
+import { helpListing, helpListingPage, helpListingHref } from "@/lib/help-listing";
 import type { Metadata } from "next";
+import { cache } from "react";
 import { notFound, redirect } from "next/navigation";
 import { StructuredData } from "@/components/structured-data";
 import { HelpPage } from "@/components/help-page";
 import { getPublishedHelpCaseCards } from "@/lib/help-store";
-import { getHelpCategory, helpCaseHref, isHelpCategory } from "@/lib/help";
-import { buildCollectionPageJsonLd, buildListingPageMetadata } from "@/lib/listing-seo";
+import { getHelpCategory, helpCaseHref, isHelpCategory, type HelpCategorySlug } from "@/lib/help";
+import { buildCollectionPageJsonLd, buildListingPageMetadata, resolveListingIndexPolicy } from "@/lib/listing-seo";
+import { NOINDEX_FOLLOW_ROBOTS } from "@/lib/seo";
 import { slovakRegions, type SlovakRegion } from "@/lib/events";
 
 export const dynamic = "force-dynamic";
@@ -24,17 +26,33 @@ function regionFilter(value: string | string[] | undefined): "all" | SlovakRegio
   return (slovakRegions as readonly string[]).includes(clean) ? (clean as SlovakRegion) : "all";
 }
 
+const readHelpCategoryItems = cache((category: HelpCategorySlug) =>
+  retryTransientPublicRead(() => getPublishedHelpCaseCards(category), { stage: "help_listing" }),
+);
+
 export async function generateMetadata({ params, searchParams }: Props): Promise<Metadata> {
   const { category: slug } = await params;
   const category = getHelpCategory(slug);
-  return category
-    ? buildListingPageMetadata({
-        title: `${category.label} – Pomoc psom`,
-        description: category.description,
-        path: `/pomoc-psom/${category.slug}`,
-        searchParams: await searchParams,
-      })
-    : {};
+  if (!category) return {};
+  const rawSearchParams = await searchParams;
+  const path = `/pomoc-psom/${category.slug}`;
+  const policy = resolveListingIndexPolicy(path, rawSearchParams, { indexPagination: true });
+  const metadata = buildListingPageMetadata({
+    title: `${category.label} – Pomoc psom`,
+    description: category.description,
+    path,
+    searchParams: rawSearchParams,
+    indexPagination: true,
+  });
+  // A page outside the result range redirects in the route component. A genuinely
+  // empty category must not be presented as an indexable result collection.
+  if (policy.index) {
+    const listing = helpListing(await readHelpCategoryItems(category.slug), { category: category.slug, page: policy.page ?? 1 });
+    if (!listing.total || (policy.page !== null && policy.page !== listing.page)) {
+      return { ...metadata, robots: NOINDEX_FOLLOW_ROBOTS };
+    }
+  }
+  return metadata;
 }
 
 export default async function HelpCategoryPage({ params, searchParams }: Props) {
@@ -44,7 +62,7 @@ export default async function HelpCategoryPage({ params, searchParams }: Props) 
   const definition = getHelpCategory(category);
   if (!definition) notFound();
   const [items, rawSearchParams] = await Promise.all([
-    retryTransientPublicRead(() => getPublishedHelpCaseCards(category), { stage: "help_listing" }),
+    readHelpCategoryItems(category),
     searchParams,
   ]);
   const initialQuery = scalar(rawSearchParams.q).trim().slice(0, 120);
@@ -58,27 +76,32 @@ export default async function HelpCategoryPage({ params, searchParams }: Props) 
     activeOnly: initialActiveOnly,
     page: initialPage,
   });
-  const schema = buildCollectionPageJsonLd({
+  const path = `/pomoc-psom/${definition.slug}`;
+  if (initialPage !== listing.page) {
+    redirect(helpListingHref(path, { query: initialQuery, region: initialRegion, activeOnly: initialActiveOnly, page: listing.page }));
+  }
+  const policy = resolveListingIndexPolicy(path, rawSearchParams, { indexPagination: true });
+  const schema = policy.index && listing.items.length > 0 ? buildCollectionPageJsonLd({
     name: definition.label,
     description: definition.description,
-    path: `/pomoc-psom/${definition.slug}`,
+    path: policy.canonicalPath,
     breadcrumbs: [
       { name: "Domov", path: "/" },
       { name: "Pomoc psom", path: "/pomoc-psom" },
-      { name: definition.label, path: `/pomoc-psom/${definition.slug}` },
+      { name: definition.label, path: policy.canonicalPath },
     ],
     items: listing.items.map((item) => ({ name: item.title, path: helpCaseHref(item) })),
-  });
+  }) : null;
   return (
     <>
-      <StructuredData value={schema} />
+      {schema && <StructuredData value={schema} />}
       <HelpPage
         items={items}
         initialCategory={category}
         initialQuery={initialQuery}
         initialActiveOnly={initialActiveOnly}
         initialRegion={initialRegion}
-        initialPage={initialPage}
+        initialPage={listing.page}
       />
     </>
   );

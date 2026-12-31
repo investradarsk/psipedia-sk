@@ -66,6 +66,7 @@ export function EventCalendar({
   initialRegion = "",
   initialMonth = "",
   initialCalendarMonth = "",
+  initialCalendarExplicit = false,
   initialDay = "",
   afterCalendar,
   sidebar,
@@ -83,6 +84,7 @@ export function EventCalendar({
   initialRegion?: "" | SlovakRegion;
   initialMonth?: string;
   initialCalendarMonth?: string;
+  initialCalendarExplicit?: boolean;
   initialDay?: string;
   afterCalendar?: ReactNode;
   sidebar?: ReactNode;
@@ -121,6 +123,7 @@ export function EventCalendar({
     time: initialTime,
     type: initialType,
   }));
+  const [calendarExplicit, setCalendarExplicit] = useState(initialCalendarExplicit);
   const [data, setData] = useState<CalendarData>(() => ({
     events,
     listing: listing ?? { total: events.length, page: 1, pages: 1 },
@@ -204,6 +207,7 @@ export function EventCalendar({
     // Client-only navigation must update the return URL after every month/day change.
     rememberEventsListing(window.location.pathname + window.location.search + window.location.hash);
     const target = new URL(href, window.location.origin);
+    setCalendarExplicit(Boolean(eventMonthFilterFromParam(target.searchParams.get("kalendar") ?? "")));
     const nextPage = parseEventListing({
       strana: target.searchParams.get("strana") ?? undefined,
     }).page;
@@ -340,7 +344,7 @@ export function EventCalendar({
     if (query) params.set("q", query);
     if (region) params.set("region", region);
     if (month) params.set("mesiac", month);
-    if (visibleMonth !== (month || todayMonth)) params.set("kalendar", visibleMonth);
+    if (calendarExplicit || visibleMonth !== (month || todayMonth)) params.set("kalendar", visibleMonth);
     if (selectedDay) params.set("den", selectedDay);
     params.delete("termin");
     const timeParam = eventTimeFilterParam(value);
@@ -370,7 +374,7 @@ export function EventCalendar({
       month: state.filterMonth,
       type: state.type,
     });
-    if (state.month !== (state.filterMonth || todayMonth)) params.set("kalendar", state.month);
+    if (calendarExplicit || state.month !== (state.filterMonth || todayMonth)) params.set("kalendar", state.month);
     if (state.day) params.set("den", state.day);
     if (state.page > 1) params.set("strana", String(state.page));
     return params.size ? "?" + params.toString() : "";
@@ -438,6 +442,7 @@ export function EventCalendar({
           pathname={typePathname}
           title={selectedDay ? `Podujatia – ${dateLabel(selectedDay)}` : upcomingTitle}
           calendarMonth={visibleMonth}
+          keepCalendarMonth={calendarExplicit || visibleMonth !== (month || todayMonth)}
           day={selectedDay}
           pending={pending && !pendingCalendarOnly}
           loadError={loadError}

@@ -191,3 +191,85 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
     await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", /noindex/i);
   });
 }
+
+async function readCollection(page: Page) {
+  return page.locator('script[type="application/ld+json"]').evaluateAll((scripts) =>
+    scripts.flatMap((script) => {
+      try {
+        const d = JSON.parse(script.textContent || "{}");
+        return Array.isArray(d?.["@graph"]) ? d["@graph"] : [d];
+      } catch { return []; }
+    }).filter((entry: { "@type"?: string }) => entry["@type"] === "CollectionPage" || entry["@type"] === "ItemList")
+    .map((entry: { "@type": string; url?: string; "@id"?: string; itemListElement?: Array<{ item?: string; url?: string }> }) => ({
+      type: entry["@type"], url: entry.url, id: entry["@id"],
+      items: (entry.itemListElement ?? []).map((item) => item.item ?? item.url),
+    })),
+  );
+}
+for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
+  test(`Full article archive server search and pagination at ${viewport.width}px`, async ({ page }) => {
+    test.setTimeout(120_000);
+    await page.setViewportSize(viewport);
+    const seo = await readSeo(page, "/clanky");
+    expect(seo.canonical).toBe(PROD_ORIGIN + "/clanky");
+    const cards = page.locator('[data-article-archive-results] [data-public-card="article"]');
+    await expect(cards).toHaveCount(12);
+    const first = (await readCollection(page)).find(item => item.type === "ItemList")?.items ?? [];
+    expect(first).toHaveLength(12);
+    const next = page.locator('nav[data-public-pagination] a[rel="next"]');
+    await expect(next).toHaveAttribute("href", "/clanky?strana=2");
+    await next.click();
+    await expect(page).toHaveURL(url => url.searchParams.get("strana") === "2");
+    await expect(page.locator('link[rel="canonical"]')).toHaveAttribute("href", PROD_ORIGIN + "/clanky?strana=2");
+    await expect(page.locator('meta[name="robots"]')).not.toHaveAttribute("content", /noindex/i);
+    await expect(cards).toHaveCount(12);
+    const second = await readCollection(page);
+    expect(second.find(item => item.type === "CollectionPage")?.url).toBe(PROD_ORIGIN + "/clanky?strana=2");
+    const pageTwo = second.find(item => item.type === "ItemList")?.items ?? [];
+    expect(pageTwo).toHaveLength(12);
+    expect(pageTwo.some(item => first.includes(item))).toBe(false);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(viewport.width + 1);
+    // A native GET URL must find Jinny even behind 220 newer articles.
+    await expectQueryNoindex(page, "/clanky?hladat=Jinny+cuchajuca&tema=novinky", "/clanky");
+    await expect(cards).toHaveCount(1);
+    await expect(cards.first()).toContainText("Jinny – Čuchajúca fenka");
+    expect(await readCollection(page)).toHaveLength(0);
+    await expect(page.getByRole("navigation", { name: "Filtrovať magazín podľa témy" }).getByRole("link", { name: "Šteniatka" })).toHaveAttribute("href", "/clanky?tema=steniatka&hladat=Jinny+cuchajuca");
+  });
+}
+
+for (const [path, queryParam, filter] of [
+  ["/starostlivost/zdravie", "strana", "q=filtered"],
+  ["/podujatia/vystavy", "strana", "q=filtered"],
+  ["/pomoc-psom/docasna-opatera", "page", "q=filtered"],
+] as const) {
+  test(`Clean ${path} page 2 is independently canonical and has accurate schema`, async ({ page }) => {
+    test.setTimeout(120_000);
+    await readSeo(page, path);
+    const first = (await readCollection(page)).find(item => item.type === "ItemList")?.items ?? [];
+    expect(first).toHaveLength(12);
+    const next = page.locator('nav[data-public-pagination] a[rel="next"]');
+    const href = await next.getAttribute("href");
+    expect(href).not.toBeNull();
+    const nextUrl = new URL(href!, PROD_ORIGIN);
+    expect(nextUrl.pathname + nextUrl.search).toBe(`${path}?${queryParam}=2`);
+    await next.click();
+    await expect(page.locator('link[rel="canonical"]')).toHaveAttribute("href", PROD_ORIGIN + `${path}?${queryParam}=2`);
+    await expect(page.locator('meta[name="robots"]')).not.toHaveAttribute("content", /noindex/i);
+    const second = await readCollection(page);
+    expect(second.find(item => item.type === "CollectionPage")?.url).toBe(PROD_ORIGIN + `${path}?${queryParam}=2`);
+    expect(second.find(item => item.type === "CollectionPage")?.id).toBe(PROD_ORIGIN + `${path}?${queryParam}=2#collection`);
+    const pageTwo = second.find(item => item.type === "ItemList")?.items ?? [];
+    expect(pageTwo).toHaveLength(12);
+    expect(pageTwo.some(item => first.includes(item))).toBe(false);
+    await expectQueryNoindex(page, `${path}?${filter}`, path);
+    expect(await readCollection(page)).toHaveLength(0);
+  });
+}
+
+test("Out-of-range breed article archive redirects to a real page", async ({ page }) => {
+  const seo = await readSeo(page, "/clanky/plemena?strana=9999");
+  await expect(page).toHaveURL(url => url.pathname === "/clanky/plemena" && url.searchParams.get("strana") !== "9999");
+  expect(seo.canonical).not.toContain("9999");
+  await expect(page.locator("main")).not.toContainText("Strana 9999");
+});

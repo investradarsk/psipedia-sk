@@ -42,6 +42,7 @@ type Props = {
   pathname: string;
   title: string;
   calendarMonth: string;
+  keepCalendarMonth?: boolean;
   day: string;
   beforeResults?: ReactNode;
   sidebar?: ReactNode;
@@ -57,6 +58,7 @@ export function EventListingResults({
   pathname,
   title,
   calendarMonth,
+  keepCalendarMonth = false,
   day,
   beforeResults,
   sidebar,
@@ -65,7 +67,7 @@ export function EventListingResults({
 }: Props) {
   const groupedByType = !day && eventTypeBatchGroupingEnabled(f);
   const params = eventListingParams(f);
-  params.set("kalendar", calendarMonth);
+  if (keepCalendarMonth) params.set("kalendar", calendarMonth);
   if (day) params.set("den", day);
   const hidden = (exclude: string[]) =>
     [...params]
@@ -75,7 +77,7 @@ export function EventListingResults({
     const next = new URLSearchParams(params);
     if (page > 1) next.set("strana", String(page));
     else next.delete("strana");
-    return `${pathname}?${next.toString()}#events-list`;
+    return pathname + (next.size ? `?${next.toString()}` : "") + "#events-list";
   }
   const active = [
     { key: "den", label: "Vybraný dátum", value: day },

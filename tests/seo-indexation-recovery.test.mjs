@@ -35,10 +35,13 @@ test("SEO recovery: events use their real strana pagination, not page", () => {
   assert.equal(filters.index, false);
 });
 
-test("SEO recovery: article listings without server pagination remain unindexed when page is requested", () => {
-  assert.match(articlesSource, /getPublishedArticleSummaries\(\{ limit: 200 \}\)/);
-  assert.doesNotMatch(articlesSource, /indexPagination:\s*true/);
-  assert.equal(resolveListingIndexPolicy("/clanky", { page: "2" }).index, false);
+test("SEO recovery: clean magazine pagination indexes its own canonical; filter states remain noindex", () => {
+  assert.match(articlesSource, /getPublishedArticleArchivePage\(parseArticleArchive\(/);
+  assert.match(articlesSource, /ARTICLE_ARCHIVE_INDEX_OPTIONS/);
+  const options = { indexPagination: true, paginationParam: "strana" };
+  assert.equal(resolveListingIndexPolicy("/clanky", { strana: "2" }, options).canonicalPath, "/clanky?strana=2");
+  assert.equal(resolveListingIndexPolicy("/clanky", { strana: "2" }, options).index, true);
+  assert.equal(resolveListingIndexPolicy("/clanky", { strana: "2", hladat: "Jinny" }, options).index, false);
 });
 
 test("SEO recovery: workers.dev previews get noindex and cannot enter the HTML cache", () => {

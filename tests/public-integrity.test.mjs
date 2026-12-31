@@ -80,7 +80,7 @@ test("public route contracts cover help, legacy shelters, lost/found hub and can
   // Editorial naming can change between "Novinky" and "Všetky články";
   // keep the search landing's hero and SEO metadata consistent instead of
   // pinning a historical marketing title.
-  const metadataTitle = magazine.match(/return buildListingPageMetadata\(\{\s*title:\s*"([^"]+)"/)?.[1];
+  const metadataTitle = magazine.match(/buildListingPageMetadata\(\{\s*title:\s*(?:[^\n]*?\s:\s*)?"([^"]+)"/)?.[1];
   const heroTitle = magazine.match(/<UnifiedSectionHero\b[\s\S]*?\btitle="([^"]+)"/)?.[1];
   assert.ok(metadataTitle, "canonical article landing must declare SEO metadata title");
   assert.ok(heroTitle, "canonical article landing must show a hero title");

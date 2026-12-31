@@ -18,13 +18,13 @@ test("S01 homepage has one contextual sidebar for each topic", () => {
   assert.match(selector, /const latest = ordered\.slice\(0, latestLimit\)/);
 });
 
-test("S02 archive loads initial 12, with filters and full-width continuation", () => {
+test("S02 archive loads 12 per server page with filters and native crawlable continuation", () => {
   const browser = read("components/article-browser.tsx");
   const page = read("app/clanky/page.tsx");
-  assert.match(browser, /INITIAL_COUNT = 12/);
-  assert.match(browser, /NEXT_COUNT = 12/);
-  assert.match(browser, /Načítať ďalšie články/);
-  assert.match(browser, /displayed\.slice\(3\)/);
+  assert.match(read("lib/article-archive.ts"), /ARTICLE_ARCHIVE_PAGE_SIZE = 12/);
+  assert.match(browser, /<PublicPagination/);
+  assert.match(browser, /articleArchiveHref\(state, page\)/);
+  assert.match(browser, /data-article-archive-results/);
   assert.match(page, /sidebar=\{<aside/);
   assert.match(browser, /"Novinky", "Šteniatka"/);
 });

@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import test from "node:test";
+import { DatabaseSync } from "node:sqlite";
+import { articleArchiveHref, archiveArticleMatches, buildArticleArchiveFilter, parseArticleArchive } from "../lib/article-archive.ts";
 import { breedSeoFallback, buildContentMetadata, directorySeoFallback, eventSeoFallback, helpSeoFallback } from "../lib/content-seo.ts";
 import { directoryCategories, directoryCategoryListingMetadata, getDirectoryCategory } from "../lib/directory.ts";
 import { buildCollectionPageJsonLd, buildListingPageMetadata, coreLandingSeoFallback, resolveListingIndexPolicy } from "../lib/listing-seo.ts";
@@ -76,7 +78,8 @@ test("SEO-3 public listing routes source schema items only from the confirmed pu
   const directoryPage = fs.readFileSync(new URL("../app/adresar/[category]/page.tsx", import.meta.url), "utf8");
   const adoptionPage = fs.readFileSync(new URL("../app/pomoc-psom/adopcia/page.tsx", import.meta.url), "utf8");
 
-  assert.match(articlePage, /getPublishedArticleSummaries\(\{ limit: 200 \}\)/);
+  assert.match(articlePage, /getPublishedArticleArchivePage\(parseArticleArchive\(/);
+  assert.match(articlePage, /path: policy\.canonicalPath/);
   assert.match(articlePage, /items: articles\.map\(/);
   assert.match(breedPage, /listPublishedCanonicalBreedAtlasCards\(\)/);
   assert.match(breedPage, /items: breeds\.map\(/);
@@ -352,4 +355,29 @@ test("DIRECTORY-CATEGORY-INTENT-STRENGTHENING-1 category schema stays canonical 
   assert.equal(collection.name, "Psie salóny");
   assert.equal(itemList.itemListElement[0].item, `${SITE_URL}/adresar/salony-a-sluzby/psi-salon-test`);
   assert.equal(breadcrumbs.itemListElement[2].item, `${SITE_URL}${path}`);
+});
+
+test("Magazine query finds the older article before LIMIT, normalizes accents and preserves literal search", () => {
+  const db = new DatabaseSync(":memory:");
+  db.exec("CREATE TABLE managed_articles(id INTEGER, status TEXT, published_at TEXT, portal_section TEXT, category TEXT, title TEXT, excerpt TEXT)");
+  const insert = db.prepare("INSERT INTO managed_articles VALUES(?,?,?,?,?,?,?)");
+  insert.run(1, "published", "2024-01-01", "novinky", "Život so psom", "Jinny ČUCHAJÚCA fenka 100% [test]", "Príbeh");
+  for (let id = 2; id <= 240; id++) insert.run(id, "published", "2025-01-01", "starostlivost", "Zdravie", "Novší článok " + id, "Test");
+  insert.run(241, "draft", "2025-01-01", "novinky", "Život so psom", "Jinny koncept", "Skrytý");
+  insert.run(242, "scheduled", "2030-01-01", "novinky", "Život so psom", "Jinny budúci", "Skrytý");
+  const read = (params) => {
+    const { where, bindings } = buildArticleArchiveFilter(parseArticleArchive(params), "2026-12-31");
+    return db.prepare("SELECT id FROM managed_articles WHERE " + where + " ORDER BY published_at DESC,id DESC LIMIT 12").all(...bindings).map(row => row.id);
+  };
+  assert.deepEqual(read({ hladat: "Jinny cuchajuca", tema: "novinky" }), [1]);
+  assert.deepEqual(read({ hladat: "100% [test]" }), [1]);
+  assert.deepEqual(read({ hladat: "Jinny", tema: "steniatka" }), []);
+  assert.deepEqual(read({ hladat: "Jinny", tema: "zivot-so-psom" }), [1]);
+  assert.deepEqual(read({ hladat: "Novinky" }), [1]);
+  assert.deepEqual(read({ hladat: "*" }), []);
+  assert.deepEqual(read({ hladat: "article-cards-empty-state-no-match" }), []);
+  assert.doesNotMatch(buildArticleArchiveFilter(parseArticleArchive({hladat:"Jinny"}), "2026-12-31").where, /\b(?:LIKE|GLOB)\b/i);
+  assert.equal(archiveArticleMatches({ title: "Jinny ČUCHAJÚCA", excerpt: "", portalSection: "novinky", category:"Život so psom" }, parseArticleArchive({hladat:"Jinny cuchajuca", tema:"novinky"})), true);
+  assert.equal(articleArchiveHref(parseArticleArchive({ tema: "novinky", hladat: "Jinny", strana: "2" })), "/clanky?tema=novinky&hladat=Jinny&strana=2");
+  db.close();
 });

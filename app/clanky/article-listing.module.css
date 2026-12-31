@@ -68,3 +68,22 @@
   min-height: 44px;
 }
 .layout :global(.article-listing-load-more) { font-family: var(--ps-font-body); }
+
+.layout :global(.article-archive-filters a) {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 8px 14px;
+  border-radius: var(--ps-radius-control);
+  color: var(--muted);
+  font-size: .78rem;
+  font-weight: 750;
+  white-space: nowrap;
+  text-decoration: none;
+  flex: none;
+}
+.layout :global(.article-archive-filters a:hover),
+.layout :global(.article-archive-filters a.is-active) {
+  background: var(--forest);
+  color: white;
+}
