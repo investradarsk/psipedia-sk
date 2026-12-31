@@ -4,6 +4,7 @@ import { DatabaseSync } from "node:sqlite";
 import { combinedFciMeasurement, publicBreedMeasurement } from "../lib/breed-fci.ts";
 import { visibleBreedDimensions, visibleBreedMeasurements } from "../lib/breed-public-dimensions.ts";
 import test from "node:test";
+import { breedGroupHref, breedGroupNumberFromSlug, breedCategorySlug } from "../lib/breed-canonical.ts";
 import { resolvePublicBreedFacts } from "../lib/breed-public-facts.mjs";
 
 const page = readFileSync("app/plemena/page.tsx", "utf8");
@@ -148,4 +149,27 @@ test("comparison only renders complete canonical lifespan", () => {
   assert.equal(visibleBreedMeasurements({...row, controlled_values_json:JSON.stringify({
     lifespanMinYears:12,
   })}, {}).lifespan, "");
+});
+
+
+test("FCI canonical group taxonomy and SSR destinations are complete and disjoint from detail paths", () => {
+  const groups = new Set();
+  for (let group = 1; group <= 10; group++) {
+    const slug = breedCategorySlug(group);
+    assert.equal(breedGroupNumberFromSlug(slug), group);
+    assert.equal(breedGroupHref(group), `/plemena/${slug}`);
+    groups.add(breedGroupHref(group));
+  }
+  assert.equal(groups.size,10);
+  assert.equal(breedGroupNumberFromSlug("labradorsky-retriever"),null);
+  const groupPage = readFileSync("app/plemena/[slug]/breed-group-landing.tsx", "utf8");
+  const detail = readFileSync("app/plemena/[slug]/page.tsx", "utf8");
+  const sitemap = readFileSync("app/sitemap.ts", "utf8");
+  assert.match(groupPage, /breeds\.map\(\(breed\) => \(\s*<BreedCard/);
+  assert.match(groupPage, /buildListingPageMetadata/);
+  assert.match(groupPage, /jazveciky-variations-heading/);
+  assert.match(detail, /!category \? breedGroupLanding\(slug\)/);
+  assert.match(detail, /href=\{breedGroupHref\(breed\.fciGroup\)\}/);
+  assert.match(browser, /href=\{breedGroupHref\(group\.number\)\}/);
+  assert.match(sitemap, /breeds: \[\.\.\.breedGroupEntries, \.\.\.breedEntries\]/);
 });

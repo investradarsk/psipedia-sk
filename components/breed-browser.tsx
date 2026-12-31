@@ -1,4 +1,6 @@
 "use client";
+
+import { breedGroupHref } from "@/lib/breed-canonical";
 import { PublicPageAffiliateBanner } from "@/components/public-page-affiliate-banner";
 import { PublicFilterLayout, PublicFilterPanel } from "@/components/public-filters";
 
@@ -328,9 +330,10 @@ export function BreedBrowser({
                         <BreedCard breed={breed} key={breed.slug} />
                       ))}
                   </div>
+                  <div className="breed-group-cta">
+                    <Link href={breedGroupHref(group.number)}>Všetky plemená skupiny {group.number} <span aria-hidden="true">→</span></Link>
                   {groupBreeds.length > INITIAL_PER_GROUP && (
-                    <div className="breed-group-cta">
-                      {isGroupExpanded(group.number) && selectedGroup !== String(group.number) ? (
+                      isGroupExpanded(group.number) && selectedGroup !== String(group.number) ? (
                         <button type="button" onClick={() => toggleGroup(group.number)}>
                           Zobraziť menej
                         </button>
@@ -355,11 +358,11 @@ export function BreedBrowser({
                             toggleGroup(group.number);
                           }}
                         >
-                          Všetky plemená skupiny {group.number} <span aria-hidden="true">→</span>
+                          Rozbaliť v atlase <span aria-hidden="true">↓</span>
                         </Link>
-                      ) : null}
-                    </div>
+                      ) : null
                   )}
+                  </div>
                   <BreedArticleCollection
                     compact
                     id={`clanky-fci-${group.number}`}

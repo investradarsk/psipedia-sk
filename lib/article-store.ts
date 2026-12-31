@@ -1,3 +1,4 @@
+import { auditedArticleGroup, effectiveBreedArticleCtes } from "./audited-breed-article-relations.ts";
 import { findSimilarArticles, strongArticleDuplicate } from "./article-similarity-review.ts";
 import { publicationV3Enabled } from "./publication-readiness-v3.ts";
 import { isIsoDay } from "./article-publication-dates.ts";
@@ -911,7 +912,8 @@ export async function getPublishedArticleArchivePage(state: ArticleArchiveState)
 
 /**
  * Published breed articles for the atlas. FCI membership comes only from the
- * canonical article -> breed relation; title matches never establish a group.
+ * explicit public relation or an exact editorially reviewed fallback;
+ * fuzzy title matches never establish a group.
  * ROW_NUMBER limits each group inside SQLite rather than loading the archive.
  */
 export async function getPublishedBreedArticleGroupTeasers(
@@ -923,19 +925,13 @@ export async function getPublishedBreedArticleGroupTeasers(
   const safeLimit = Math.max(1, Math.min(3, Math.trunc(limitPerGroup)));
   const imageColumns = await articleImageProjection(database);
   const rows = await database.prepare(`
-    WITH linked AS (
-      SELECT DISTINCT r.article_id, b.fci_group
-      FROM breed_article_relations r
-      JOIN managed_breeds b ON b.id = r.breed_id
-      WHERE b.status = 'published' AND b.fci_group BETWEEN 1 AND 10
-    ),
-    ranked AS (
+    WITH ${effectiveBreedArticleCtes}, ranked AS (
       SELECT a.*, linked.fci_group,
         ROW_NUMBER() OVER (
           PARTITION BY linked.fci_group
           ORDER BY a.published_at DESC, a.id DESC
         ) AS article_rank
-      FROM linked
+      FROM effective_breed_article_groups linked
       JOIN managed_articles a ON a.id = linked.article_id
       WHERE a.category = 'Plemená'
         AND a.portal_section = 'clanky'
@@ -957,7 +953,7 @@ export async function getPublishedBreedArticleGroupTeasers(
 
 export type BreedArticleArchivePage = { articles: Article[]; total: number; page: number; pageSize: number };
 
-/** An indexed, paginated archive; a group facet requires a real breed relation. */
+/** An indexed, paginated archive; group facets remain non-indexable. */
 export async function getPublishedBreedArticleArchivePage(options: {
   fciGroup?: number;
   query?: string;
@@ -971,8 +967,9 @@ export async function getPublishedBreedArticleArchivePage(options: {
   if (!database) {
     const all = seedArticles.filter(article => article.category === "Plemená" && article.portalSection === "clanky")
       .filter(article => !query || `${article.title} ${article.excerpt}`.toLocaleLowerCase("sk").includes(query.toLocaleLowerCase("sk")));
-    return { articles: options.fciGroup ? [] : all.slice((page - 1) * pageSize, page * pageSize),
-      total: options.fciGroup ? 0 : all.length, page, pageSize };
+    const matching = options.fciGroup ? all.filter((article) => auditedArticleGroup(article.slug) === options.fciGroup) : all;
+    return { articles: matching.slice((page - 1) * pageSize, page * pageSize),
+      total: matching.length, page, pageSize };
   }
   await ensureArticleStore(database);
   const now = new Date().toISOString();
@@ -981,9 +978,8 @@ export async function getPublishedBreedArticleArchivePage(options: {
     ? options.fciGroup : undefined;
   const groupCondition = validGroup
     ? `AND EXISTS (
-        SELECT 1 FROM breed_article_relations r
-        JOIN managed_breeds b ON b.id = r.breed_id
-        WHERE r.article_id = a.id AND b.status = 'published' AND b.fci_group = ?
+        SELECT 1 FROM effective_breed_article_groups g
+        WHERE g.article_id = a.id AND g.fci_group = ?
       )` : "";
   const args: (string | number)[] = [now, ...(validGroup ? [validGroup] : []), ...(query ? [`%${query}%`, `%${query}%`] : [])];
   const searchCondition = query ? "AND (a.title LIKE ? OR a.excerpt LIKE ?)" : "";
@@ -991,11 +987,12 @@ export async function getPublishedBreedArticleArchivePage(options: {
     AND (a.status = 'published' OR (a.status = 'scheduled' AND a.published_at <= ?))
     ${groupCondition}
     ${searchCondition}`;
-  const count = await database.prepare(`SELECT COUNT(*) AS count FROM managed_articles a WHERE ${where}`)
+  const groupCtes = validGroup ? `WITH ${effectiveBreedArticleCtes}` : "";
+  const count = await database.prepare(`${groupCtes} SELECT COUNT(*) AS count FROM managed_articles a WHERE ${where}`)
     .bind(...args).first<{ count: number }>();
   const imageColumns = await articleImageProjection(database);
   const rows = await database.prepare(`
-    SELECT ${PUBLIC_ARTICLE_SUMMARY_COLUMNS}, ${imageColumns}
+    ${groupCtes} SELECT ${PUBLIC_ARTICLE_SUMMARY_COLUMNS}, ${imageColumns}
     FROM managed_articles a WHERE ${where}
     ORDER BY a.published_at DESC, a.updated_at DESC, a.id DESC
     LIMIT ? OFFSET ?

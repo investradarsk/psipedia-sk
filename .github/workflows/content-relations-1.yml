@@ -66,7 +66,7 @@ jobs:
 
       - name: Focused relation and SEO regression tests
         run: |
-          node --experimental-strip-types --experimental-loader ./tests/cloudflare-loader.mjs --test             tests/content-relations.test.mjs             tests/organization-adoption-relation.test.mjs             tests/sitemap-seo.test.mjs             tests/organization-sitemap.test.mjs
+          node --experimental-strip-types --experimental-loader ./tests/cloudflare-loader.mjs --test             tests/content-relations.test.mjs             tests/breed-editorial-hub-fci.test.mjs             tests/breed-crawl-hierarchy.test.mjs             tests/organization-adoption-relation.test.mjs             tests/sitemap-seo.test.mjs             tests/organization-sitemap.test.mjs
 
       - name: Lint PR code
         run: npm run lint
