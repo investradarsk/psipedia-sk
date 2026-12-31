@@ -2288,7 +2288,10 @@ test("stale same-page draft slug diagnostic repairs only an exact committed rece
     const previousMapping = structuredClone(h.mapping);
     const sweep = await loadWriter(h, overrides, "runNotionArticleSyncSweep", { ...console, error() {}, warn() {} });
     const result = await sweep({ database: h.db, bindings: h.bindings, targetPageId: h.notion.id });
-    assert.equal(result.unchanged, 1, mode);
+    // The existing pending-Admin guard counts a held revision as failed but
+    // must not issue a Notion diagnostic write or overwrite any content.
+    assert.equal(result.unchanged, mode === "fresh-admin" ? 0 : 1, mode);
+    assert.equal(result.failed, mode === "fresh-admin" ? 1 : 0, mode);
     assert.deepEqual(article, before, mode);
     assert.deepEqual(h.mapping, previousMapping, mode);
     assert.equal(h.calls.some(([kind]) => kind === "sql-run"), false, mode);
