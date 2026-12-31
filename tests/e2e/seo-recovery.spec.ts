@@ -44,6 +44,8 @@ const filteredSeoCases = [
   ["/adresar/veterinari?region=Nitriansky+kraj", "/adresar/veterinari"],
   ["/adresar/veterinari?page=2&sort=name-asc", "/adresar/veterinari"],
   ["/clanky?hladat=labrador", "/clanky"],
+  ["/novinky?q=labrador", "/novinky"],
+  ["/novinky/veda-a-zdravie?q=labrador", "/novinky/veda-a-zdravie"],
   ["/podujatia?termin=vsetky", "/podujatia"],
   ["/plemena?fciGroup=8", "/plemena"],
   ["/recenzie?typ=produkty", "/recenzie"],
@@ -131,6 +133,9 @@ test("sitemap is production-shaped and contains only clean unique canonical URLs
   });
   expect(urls.length).toBeGreaterThan(1000);
   expect(new Set(urls).size).toBe(urls.length);
+  for (const path of ["/podujatia/treningy", "/podujatia/stretnutia", "/podujatia/dalsie", "/pomoc-psom/nahlasit-psa-v-nudzi"]) {
+    expect(urls).toContain(PROD_ORIGIN + path);
+  }
   for (const url of urls) {
     expect(url).not.toContain("?");
     expect(url).not.toContain("#");
@@ -146,3 +151,43 @@ test("sitemap is production-shaped and contains only clean unique canonical URLs
     expect(urls).not.toContain(redirectSource);
   }
 });
+
+test("Clearing all event filters returns to the unfiltered events landing", async ({ page }) => {
+  test.setTimeout(90_000);
+  await readSeo(page, "/podujatia/preteky?q=agility");
+  const reset = page.locator("[data-public-filter-reset]").filter({ hasText: "Vymazať všetko" });
+  await expect(reset).toHaveAttribute("href", "/podujatia");
+  await reset.click();
+  await expect(page).toHaveURL(url => url.pathname === "/podujatia" && !url.search);
+});
+
+
+for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
+  test(`News archive pagination and filtering at ${viewport.width}px`, async ({ page }) => {
+    test.setTimeout(120_000);
+    await page.setViewportSize(viewport);
+    const seo = await readSeo(page, "/novinky/veda-a-zdravie");
+    expect(seo.canonical).toBe(PROD_ORIGIN + "/novinky/veda-a-zdravie");
+    const search = page.getByRole("searchbox", { name: "Hľadanie v novinkách" });
+    await expect(search).toBeVisible();
+    const cardLinks = page.locator('section[aria-labelledby="news-archive-title"] [data-public-card="article"]');
+    await expect(cardLinks).toHaveCount(16);
+    const firstTitles = await cardLinks.locator("[data-public-card-title]").allTextContents();
+    const next = page.locator('nav[data-public-pagination] a[rel="next"]');
+    await expect(next).toHaveAttribute("href", "/novinky/veda-a-zdravie?strana=2");
+    await next.click();
+    await expect(page).toHaveURL(url => url.pathname === "/novinky/veda-a-zdravie" && url.searchParams.get("strana") === "2");
+    await expect(page.locator('link[rel="canonical"]')).toHaveAttribute("href", PROD_ORIGIN + "/novinky/veda-a-zdravie?strana=2");
+    await expect(page.locator('meta[name="robots"]')).not.toHaveAttribute("content", /noindex/i);
+    await expect(cardLinks).toHaveCount(4);
+    expect((await cardLinks.locator("[data-public-card-title]").allTextContents()).some(title => firstTitles.includes(title))).toBe(false);
+    await expect(page.locator('nav[data-public-pagination] a[rel="prev"]')).toHaveAttribute("href", "/novinky/veda-a-zdravie");
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(viewport.width + 1);
+    await search.fill("Labrador 20");
+    await page.getByRole("form", { name: "Hľadanie v novinkách" }).getByRole("button", { name: "Hľadať", exact: true }).click();
+    await expect(page).toHaveURL(url => url.searchParams.get("q") === "Labrador 20" && !url.searchParams.has("strana"));
+    await expect(cardLinks).toHaveCount(1);
+    await expect(cardLinks).toContainText("Testovacia správa Labrador 20");
+    await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", /noindex/i);
+  });
+}

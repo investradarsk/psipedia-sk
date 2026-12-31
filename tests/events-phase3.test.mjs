@@ -246,10 +246,10 @@ test("event routes restore search and secondary filters from the URL", () => {
   );
 });
 
-test("category reset stays on the type route and the desktop day is scroll-aligned", () => {
-  assert.match(listing, /resetHref=\{pathname\}/);
-  assert.match(listing, /<Link href=\{pathname\} data-public-filter-reset>/);
-  assert.equal((listing.match(/<Link href=\{pathname\}>Vymazať filtre<\/Link>/g) ?? []).length, 2);
+test("clearing all event filters returns to the all-types route and the desktop day is scroll-aligned", () => {
+  assert.match(listing, /resetHref="\/podujatia"/);
+  assert.match(listing, /<Link href="\/podujatia" data-public-filter-reset>/);
+  assert.equal((listing.match(/<Link href="\/podujatia">Vymazať filtre<\/Link>/g) ?? []).length, 2);
   assert.match(calendar, /target\.scrollIntoView\(\{ behavior: motion, block: "start" \}\)/);
   assert.doesNotMatch(calendar, /isDesktopCalendar \|\| pending \|\| pendingDay/);
   assert.match(eventsCss, /--psipedia-sticky-header-height/);

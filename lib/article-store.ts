@@ -14,6 +14,7 @@ import {
   type ArticlePortalSection,
 } from "@/lib/portal";
 import { isNewsCategory, type NewsCategorySlug } from "@/lib/news";
+import { newsQuerySlug, newsSearchLike } from "@/lib/news-archive";
 import { getManagedPortalSection, getManagedPortalSubpage } from "@/lib/section-store";
 import { articleDraftFacebookScheduleQueries } from "./facebook-article-web-schedule.ts";
 import { articleCategoryForPortalPlacement } from "@/lib/article-subsection-taxonomy";
@@ -823,6 +824,8 @@ async function articleImageProjection(database: D1Database): Promise<string> {
 export async function getPublishedArticleSummaries(options: {
   portalSection?: ArticlePortalSection;
   portalSubpage?: string;
+  newsCategory?: NewsCategorySlug;
+  newsQuery?: string;
   category?: Article["category"];
   slugs?: readonly string[];
   limit?: number;
@@ -830,12 +833,17 @@ export async function getPublishedArticleSummaries(options: {
 } = {}): Promise<Article[]> {
   const slugs = options.slugs ? new Set(options.slugs) : null;
   if (slugs?.size === 0) return [];
+  const newsQuery = options.newsQuery?.trim().slice(0, 100) ?? "";
+  const newsSlug = newsQuerySlug(newsQuery);
+  const foldedNewsQuery = newsQuery.toLocaleLowerCase("sk");
   const database = getD1Binding();
   const limit = Math.max(1, Math.min(500, Math.trunc(options.limit ?? 120)));
   const offset = options.offset === undefined ? undefined : Math.max(0, Math.trunc(options.offset));
   if (!database) return seedArticles
     .filter((article) => !options.portalSection || article.portalSection === options.portalSection)
     .filter((article) => !options.portalSubpage || article.portalSubpage === options.portalSubpage)
+    .filter((article) => !options.newsCategory || article.newsCategory === options.newsCategory)
+    .filter((article) => !newsQuery || [article.title, article.excerpt].some((value) => value.toLocaleLowerCase("sk").includes(foldedNewsQuery)) || (Boolean(newsSlug) && article.slug.includes(newsSlug)))
     .filter((article) => !options.category || article.category === options.category)
     .filter((article) => !slugs || slugs.has(article.slug))
     .slice(offset ?? 0, (offset ?? 0) + limit);
@@ -857,6 +865,14 @@ export async function getPublishedArticleSummaries(options: {
   if (options.portalSubpage) {
     conditions.push("portal_subpage = ?");
     bindings.push(options.portalSubpage);
+  }
+  if (options.newsCategory) {
+    conditions.push("news_category = ?");
+    bindings.push(options.newsCategory);
+  }
+  if (newsQuery) {
+    conditions.push("(title LIKE ? ESCAPE '!' OR excerpt LIKE ? ESCAPE '!' OR slug LIKE ? ESCAPE '!')");
+    bindings.push(newsSearchLike(newsQuery), newsSearchLike(newsQuery), newsSearchLike(newsSlug || newsQuery));
   }
   const result = await database
     .prepare(`SELECT ${PUBLIC_ARTICLE_SUMMARY_COLUMNS}, ${await articleImageProjection(database)}

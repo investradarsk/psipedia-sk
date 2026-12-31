@@ -9,13 +9,15 @@ import { listPriorityEditorialLinks } from "@/lib/priority-editorial-links";
 import { ArticleDetail } from "@/components/article-detail";
 import { ArticleShopBlock } from "@/components/public-shop-content-block";
 import { NewsHub } from "@/components/news-hub";
+import { NEWS_ARCHIVE_INDEX_OPTIONS, newsArchiveHref, newsArchiveReadOptions, newsArchiveSlice, parseNewsArchive } from "@/lib/news-archive";
+import { publicSubpageMetaDescription } from "@/lib/subpage-seo-copy";
 import { EventDetail } from "@/components/event-detail";
 import { EventsPage } from "@/components/events-page";
 import { PortalTopic } from "@/components/portal-topic";
 import { PuppyEquipmentPage } from "@/components/puppy-equipment-page";
 import { DogHealthCalendarPage } from "@/components/dog-health-calendar-page";
 import { DogCalculatorsPage } from "@/components/dog-calculators-page";
-import { getAllPublishedArticleSummaries, getPublishedArticle, getPublishedArticleAuthorProfile, getPublishedArticleSummaries } from "@/lib/article-store";
+import { getPublishedArticle, getPublishedArticleAuthorProfile, getPublishedArticleSummaries } from "@/lib/article-store";
 import { getArticleMagazineData } from "@/lib/article-magazine";
 import { getArticleDiscoveryData } from "@/lib/article-discovery";
 import { getQualifiedContentViewCount } from "@/lib/content-analytics";
@@ -78,9 +80,10 @@ export async function generateMetadata({ params, searchParams }: Props): Promise
   if (portalTopic) {
     const metadata = buildListingPageMetadata({
       title: portalTopic.subpage.seoTitle || `${portalTopic.subpage.label} – ${portalTopic.section.label}`,
-      description: portalTopic.subpage.metaDescription || portalTopic.subpage.description,
+      description: publicSubpageMetaDescription(`/${portalTopic.section.slug}/${portalTopic.subpage.slug}`, portalTopic.subpage),
       path: `/${portalTopic.section.slug}/${portalTopic.subpage.slug}`,
       searchParams: rawSearchParams,
+      ...(section === "novinky" && getNewsCategory(slug) ? NEWS_ARCHIVE_INDEX_OPTIONS : {}),
     });
     if (section === "recenzie" && !portalSubpageHasEditorialValue(portalTopic.subpage)) {
       const reviews = await getPublishedReviewSummaries(slug, 1);
@@ -175,7 +178,11 @@ export default async function PortalContentPage({ params, searchParams }: Props)
   if (portalTopic && section === "novinky") {
     const newsCategory = getNewsCategory(slug);
     if (newsCategory) {
-      return <NewsHub articles={await getAllPublishedArticleSummaries({ portalSection: "novinky" })} section={portalTopic.section} activeCategory={newsCategory.slug} landingPath="/novinky" />;
+      const state = parseNewsArchive(await searchParams);
+      const rows = await retryTransientPublicRead(() => getPublishedArticleSummaries(newsArchiveReadOptions(state, newsCategory.slug)), { stage: "section_articles" });
+      if (state.page > 1 && !rows.length) redirect(newsArchiveHref(`/novinky/${newsCategory.slug}`, 1, state.query));
+      const archive = newsArchiveSlice(rows, state);
+      return <NewsHub articles={archive.articles} pagination={archive} section={portalTopic.section} activeCategory={newsCategory.slug} landingPath="/novinky" />;
     }
   }
   if (portalTopic && section === "recenzie") {
