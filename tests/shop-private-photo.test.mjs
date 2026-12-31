@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  clearPhotoBackground,
   customerPhotoCrop,
   customerPhotoQuality,
   customerPhotoArtboard,
@@ -370,4 +371,22 @@ test("Printify ambiguous shop configuration never probes or selects an account",
     async () => Response.json([{ id: 5 }, null]),
   );
   assert.equal(r.status, "unconfigured");
+});
+
+test("photo background removal preserves enclosed islands and rejects ambiguous masks unchanged",()=>{
+  const data=new Uint8ClampedArray(16*16*4).fill(255);
+  const px=(x,y)=>(16*y+x)*4;
+  for(let y=4;y<12;y++)for(let x=4;x<12;x++)
+    if(x!==8 || y!==8)data.fill(20,px(x,y),px(x,y)+3);
+  const mismatch=data.slice();
+  mismatch[0]=0;
+  for(const sample of [mismatch,new Uint8ClampedArray(data.length).fill(255)]){
+    const original=sample.slice();
+    assert.equal(clearPhotoBackground(sample,16),false);
+    assert.deepEqual(sample,original);
+  }
+  assert.equal(clearPhotoBackground(data,16),true);
+  assert.equal(data[3],0);
+  assert.equal(data[px(8,8)+3],255);
+  assert.equal(data[px(5,5)+3],255);
 });

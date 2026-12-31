@@ -38,7 +38,9 @@ export function AdminShopMargins({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [filter, setFilter] = useState<ShopMarginFilter>("all");
+  const [stock,setStock]=useState("all");
   const [sort, setSort] = useState<ShopMarginSort>("worst");
+  const [adjustment,setAdjustment]=useState(0);
   const [query, setQuery] = useState("");
   const [visibleCount, setVisibleCount] = useState(SHOP_MARGIN_PAGE_SIZE);
 
@@ -48,7 +50,7 @@ export function AdminShopMargins({
     if (shipping) {
       for (const product of shipping.products) {
         for (const variant of product.variants) {
-          shippingByVariant.set(variant.variantId, {
+          shippingByVariant.set(product.productId + ":" + variant.variantId, {
             cents: variant.firstItem.minorUnits,
             currency: variant.firstItem.currency,
           });
@@ -59,13 +61,14 @@ export function AdminShopMargins({
       product.variants
         .filter((variant) => variant.enabled)
         .map((variant) => {
-          const ship = shippingByVariant.get(String(variant.id));
+          const ship = shippingByVariant.get(product.id + ":" + variant.id);
           const shippingCents =
             ship && catalogue.currency && ship.currency === catalogue.currency ? ship.cents : null;
           return {
             key: product.id + ":" + variant.id,
             product: product.title,
             variant: variant.title,
+            available: variant.available,
             saleCents: variant.priceCents,
             costCents: variant.costCents,
             shippingCents,
@@ -89,7 +92,12 @@ export function AdminShopMargins({
 
   const summary = summarizeShopMargins(rows.map((row) => row.margin));
   const currency = catalogue.currency;
-  const visibleRows = sortShopMarginRows(filterShopMarginRows(rows, filter, query), sort);
+  const visibleRows = sortShopMarginRows(filterShopMarginRows(rows.filter(r=>stock==="all" || String(r.available)===stock), filter, query), sort);
+  const simulated = visibleRows.map(row=>{
+    const saleCents=row.saleCents==null?null:Math.round(row.saleCents*(100+adjustment)/100);
+    return {saleCents, ...computeShopMargin({saleCents,productionCostCents:row.costCents,shippingCents:row.shippingCents})};
+  });
+  const forecast=summarizeShopMargins(simulated);
   const shownRows = visibleRows.slice(0, visibleCount);
 
   function resetVisible() {
@@ -163,6 +171,14 @@ export function AdminShopMargins({
             <option value="ok">V poriadku</option>
           </select>
         </label>
+        <label>Dostupnosť v katalógu
+          <select value={stock} onChange={event=>{setStock(event.target.value);resetVisible()}}>
+            <option value="all">Všetky stavy</option>
+            <option value="true">Dostupné</option>
+            <option value="false">Nedostupné</option>
+            <option value="null">Neoverené</option>
+          </select>
+        </label>
         <label>
           Triedenie
           <select
@@ -178,6 +194,16 @@ export function AdminShopMargins({
           </select>
         </label>
       </div>
+      <details>
+        <summary>Simulovať hromadnú zmenu cien alebo zľavu</summary>
+        <label>Zmena ceny filtrovaných variantov · {adjustment} %
+          <input type="range" min={-50} max={50} step={1} value={adjustment}
+            onChange={event=>setAdjustment(event.target.valueAsNumber)} />
+        </label>
+        <button type="button" className={styles.button} onClick={()=>setAdjustment(0)}>Obnoviť pôvodné ceny</button>
+        <p role="status">Po zmene · stratové {forecast.negative} z {forecast.total} · nízka marža {forecast.low} · neznáma {forecast.unknown} · bez sadzby dopravy {simulated.filter(x=>!x.includesShipping).length}</p>
+        <p>Ide o modelový výpočet pred ďalšími poplatkami a daňami. Ceny sa neukladajú.</p>
+      </details>
       <p role="status">
         Zobrazených {shownRows.length} z {visibleRows.length} variantov
         {visibleRows.length !== rows.length ? " (po filtri z " + rows.length + ")" : ""}.
@@ -188,19 +214,22 @@ export function AdminShopMargins({
             <tr>
               <th>Produkt</th>
               <th>Variant</th>
+              <th>Dostupnosť</th>
               <th>Predajná cena</th>
               <th>Výrobná cena</th>
               <th>Doprava SK</th>
               <th>Marža</th>
               <th>Marža %</th>
               <th>Stav</th>
+              {adjustment!==0 && <th>Skúšobná cena a marža</th>}
             </tr>
           </thead>
           <tbody>
-            {shownRows.map((row) => (
+            {shownRows.map((row,i) => (
               <tr key={row.key} data-status={row.margin.status}>
                 <td>{row.product}</td>
                 <td>{row.variant}</td>
+                <td>{row.available===true?"Dostupné":row.available===false?"Nedostupné":"Neoverené"}</td>
                 <td>{printifyPriceWithEstimate(row.saleCents, currency, reference)}</td>
                 <td>{printifyPriceWithEstimate(row.costCents, currency, reference)}</td>
                 <td>
@@ -223,6 +252,10 @@ export function AdminShopMargins({
                     {STATUS_LABEL[row.margin.status]}
                   </span>
                 </td>
+                {adjustment!==0 && <td>
+                  {printifyPriceWithEstimate(simulated[i].saleCents,currency,reference)} · {STATUS_LABEL[simulated[i].status]}
+                  {simulated[i].marginPercent!==null && " ("+simulated[i].marginPercent+" %)"}
+                </td>}
               </tr>
             ))}
           </tbody>

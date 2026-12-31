@@ -198,3 +198,34 @@ export function downloadLocalManifest(
   a.click();
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
+
+// Clear only a uniform background connected to the outside edge.
+// Reject ambiguous corners, nearly empty masks and nearly solid masks.
+export function clearPhotoBackground(data: Uint8ClampedArray, n: number) {
+  if (!Number.isInteger(n) || n < 8 || n > 2400 || data.length !== 4*n*n) return false;
+  const corners = [0,n-1,n*(n-1),n*n-1];
+  const rgb = [0,1,2].map(c=>corners.reduce((sum,i)=>sum+data[i*4+c],0)/4);
+  const close = (i:number) => Math.max(Math.abs(data[i*4]-rgb[0]),
+    Math.abs(data[i*4+1]-rgb[1]),Math.abs(data[i*4+2]-rgb[2]))<=32;
+  if (!corners.every(i=>data[i*4+3]>245 && close(i))) return false;
+  const seen=new Uint8Array(n*n), queue=new Uint32Array(n*n);
+  let count=0;
+  function visit(i:number) {
+    if(seen[i]) return;
+    seen[i]=1;
+    if(close(i)) queue[count++]=i;
+  }
+  for(let i=0;i<n;i++){
+    visit(i);visit(n*(n-1)+i);visit(i*n);visit(i*n+n-1);
+  }
+  for(let j=0;j<count;j++){
+    const i=queue[j];
+    if(i%n)visit(i-1);
+    if(i%n<n-1)visit(i+1);
+    if(i>=n)visit(i-n);
+    if(i<n*(n-1))visit(i+n);
+  }
+  if(count<n*n*.05 || count>n*n*.9)return false;
+  for(let j=0;j<count;j++) data[queue[j]*4+3]=0;
+  return true;
+}

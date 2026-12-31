@@ -358,3 +358,165 @@
     font-size: 13px;
   }
 }
+
+.quantityBlock {
+  display: grid;
+  gap: 7px;
+  min-width: 0;
+  padding-block: 10px;
+}
+.quantityRow,
+.undo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.stepper {
+  display: grid;
+  grid-template-columns: 44px 60px 44px;
+  background: white;
+  border: 1px solid #dfe3d9;
+  border-radius: 12px;
+}
+.stepper button,
+.undo button {
+  min-height: 44px;
+  color: #174d3a;
+  border: none;
+  background: var(--sage-light);
+  border-radius: 8px;
+  cursor: pointer;
+  font: inherit;
+  font-weight: 700;
+}
+.stepper button {
+  font-size: 22px;
+  touch-action: manipulation;
+}
+.stepper button:disabled {
+  opacity: .42;
+  cursor: default;
+}
+.quantityBlock .stepper input[type="number"] {
+  appearance: textfield;
+  padding: 4px;
+  text-align: center;
+  border: none;
+  font-weight: 700;
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+}
+.stepper input::-webkit-inner-spin-button,
+.stepper input::-webkit-outer-spin-button {
+  appearance: none;
+  margin: 0;
+}
+.linePrice {
+  display: grid;
+  gap: 2px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  color: #174d3a;
+}
+.variantThumb,
+.orderList .localProof {
+  display: block;
+  width: 88px;
+  height: 88px;
+  object-fit: contain;
+  border-radius: 8px;
+  background: #fffdf9;
+}
+.undo {
+  background: var(--sage-light);
+  border-radius: 12px;
+  padding: 8px 14px;
+  color: #174d3a;
+}
+.undo button {
+  padding: 0 12px;
+  background: #174d3a;
+  color: white;
+}
+
+.profile, .shelf {
+  margin: 18px 0;
+  padding: 16px;
+  min-width: 0;
+  border-radius: 12px;
+  background: var(--sage-light);
+  color: var(--forest);
+  overflow-wrap: anywhere;
+}
+.profile summary {
+  font-weight: 700;
+  cursor: pointer;
+}
+.profile button, .shelf button {
+  background: white;
+  color: #174d3a;
+  border: 1px solid #dfe3d9;
+  border-radius: 8px;
+  min-height: 44px;
+  cursor: pointer;
+  padding: 8px 12px;
+  font: inherit;
+  font-weight: 600;
+}
+.profile button { margin: 4px; }
+.profile button:disabled { opacity: .55; cursor: default; }
+.shelf h2 { font-size: 19px; margin: 0 0 10px; }
+.shelf > div {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: repeat(auto-fit,minmax(min(100%,180px),1fr));
+}
+.shelf button {
+  display: grid;
+  grid-template-columns: 58px minmax(0,1fr);
+  text-align: left;
+  align-items: center;
+  gap: 12px;
+}
+.shelf button img { width: 58px; height: 58px; object-fit: contain; }
+
+.profile textarea { width: 100%; min-height: 88px; box-sizing: border-box; font: inherit; }
+.profile input[type="file"] { box-sizing: border-box; max-width: 100%; }
+
+.dogs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.dogs button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: calc(100% - 8px);
+  overflow-wrap: anywhere;
+  min-height: 44px;
+}
+.dogs button[aria-pressed="true"] { background: #174d3a; color: white; }
+.dogs button img {
+  width: 36px;
+  height: 36px;
+  object-fit: contain;
+  background: #fffdf9;
+  border-radius: 8px;
+}
+.withDesign { position: relative; }
+.dogBadge {
+  position: absolute;
+  bottom: 8px;
+  left: 8px;
+  width: min(32%, 76px);
+  aspect-ratio: 1;
+  background: #fffdf9;
+  border: 1px solid #dfe3d9;
+  border-radius: 8px;
+  pointer-events: none;
+}
+.dogBadge img { width: 100%; height: 100%; object-fit: contain; }

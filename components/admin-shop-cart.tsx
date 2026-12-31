@@ -101,6 +101,25 @@ export function AdminShopCart({
     configured && !configured.methods.length && configured.revision === 0
       ? sampleDelivery
       : (configured ?? EMPTY_SHIPPING);
+  const [checking,setChecking]=useState(false);
+  const [report,setReport]=useState<{cart:WeakSet<ShopCartLine[]>;results:string[]}|null>(null);
+  async function checkDrafts(){
+    if(checking)return;
+    setChecking(true);
+    const results:string[]=[];
+    try{
+      for(const line of lines){
+        if(!line.photo && !line.photoDraft)continue;
+        let verified=false;
+        try{
+          verified=!!(line.photoDraft && current(line) && await localPrintManifest(line.photoDraft,line));
+        }catch{ /* Missing or unreadable local file. */ }
+        results.push(line.title+" · "+line.supplier+" · "+line.quantity+" ks · "+
+          (verified?"PNG a variant sa zhodujú":"vyžaduje kontrolu variantu alebo tlačovej plochy"));
+      }
+      setReport({cart:new WeakSet([lines]),results});
+    }finally{setChecking(false)}
+  }
   const [payment, setPayment] = useState<DemoPayment>("Karta");
   const [decline, setDecline] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -554,6 +573,20 @@ export function AdminShopCart({
               </>
             )}
             <p>Dopravu vypočítame podľa krajiny a zvoleného spôsobu v pokladni.</p>
+            {lines.length>0 && getShippingMethods(shippingSettings,"SK").map(method=>{
+              if(method.freeFromCents===null || !method.priceCents)return null;
+              const left=method.freeFromCents-discountedSubtotalCents;
+              return <p key={method.id}>SK · {method.title} · {left>0?"Do dopravy zdarma chýba "+formatPreviewPrice(left):"Doprava zdarma"}</p>;
+            })}
+            {lines.some(line=>line.photo || line.photoDraft) && <details>
+              <summary>Kontrola podkladov pre výrobu</summary>
+              <button type="button" disabled={checking || !!editing} onClick={checkDrafts}>
+                {checking?"Kontrolujem…":"Overiť všetky fotomotívy"}
+              </button>
+              <p>Lokálna kontrola PNG a tlačovej plochy. Pred výrobou treba overiť bezpečné okraje, miesto výroby a platbu. Nič sa neodosiela.</p>
+              {report && report.cart.has(lines) && ready && !editing && report.results.map((result,i)=><p key={i}>{result}</p>)}
+              {!ready && <p>Skontrolujte položky košíka.</p>}
+            </details>}
           </div>
           {lines.length > 0 &&
             (appliedCouponCode ? (
