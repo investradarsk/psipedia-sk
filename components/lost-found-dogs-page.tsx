@@ -144,11 +144,12 @@ export async function LostFoundDogsPage({
   const filterLabel = type === "all" ? "Filtrovať všetky hlásenia" : type === "LOST" ? "Filtrovať stratené psy" : "Filtrovať nájdené psy";
   const title = type === "all" ? "Stratené a nájdené psy" : type === "LOST" ? "Stratené psy" : "Nájdené psy";
   const intro =
-    type === "all"
-      ? "Aktuálne hlásenia o stratených a nájdených psoch na Slovensku. Vyhľadajte psa podľa lokality alebo ďalších údajov."
+    (type === "all"
+      ? "Zverejnené otvorené hlásenia o stratených a nájdených psoch na Slovensku. Vyhľadajte psa podľa lokality alebo ďalších údajov."
       : type === "LOST"
-        ? "Aktívne hlásenia o stratených psoch. Lokalita je zámerne iba približná a súkromné kontaktné údaje automaticky nezverejňujeme."
-      : "Aktívne hlásenia o nájdených psoch. Pomôžte spojiť psa s oprávneným majiteľom bez zverejňovania zbytočne presných osobných údajov.";
+        ? "Zverejnené otvorené hlásenia o stratených psoch. Lokalita je zámerne iba približná a súkromné kontaktné údaje automaticky nezverejňujeme."
+      : "Zverejnené otvorené hlásenia o nájdených psoch. Pomôžte spojiť psa s oprávneným majiteľom bez zverejňovania zbytočne presných osobných údajov.") +
+    " Stav psa sa od zverejnenia mohol zmeniť; aktuálne informácie si overte pri zdroji alebo uvedenom kontakte.";
   const schema =
     policy.kind === "query"
       ? null
@@ -183,7 +184,7 @@ export async function LostFoundDogsPage({
                   <span aria-current="page">{title}</span>
                 </nav>
               }
-              eyebrow="Pomoc psom · aktuálne hlásenia"
+              eyebrow="Pomoc psom · otvorené hlásenia"
               title={title}
               intro={intro}
               visual={heroVisual}
