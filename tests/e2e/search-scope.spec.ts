@@ -45,3 +45,13 @@ test("positive editorial topic results keep topic on repeated searches and hide 
   await expect(main.getByRole("link", { name: "Hľadať na celej Psipedii" })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1);
 });
+
+test("unknown topic is ignored consistently in both displayed scope and form", async ({ page }) => {
+  await page.goto("/hladat?q=ScopeArticleQA&sekcia=steniatka&podsekcia=neznamy-filter");
+  const main = page.locator("main#obsah");
+  await expect(main.getByRole("heading", { name: "Šteniatka", exact: true })).toBeVisible();
+  await expect(main.getByRole("link", { name: /ScopeArticleQA zúbky šteniatka/ })).toBeVisible();
+  await expect(main.getByRole("link", { name: /ScopeArticleQA krmivo šteniatka/ })).toBeVisible();
+  await expect(main.locator('input[name="podsekcia"]')).toHaveCount(0);
+  await expect(main.getByRole("link", { name: "Hľadať v celej sekcii Šteniatka" })).toHaveCount(0);
+});
