@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { combinedFciMeasurement, publicBreedMeasurement } from "../lib/breed-fci.ts";
@@ -172,4 +173,11 @@ test("FCI canonical group taxonomy and SSR destinations are complete and disjoin
   assert.match(detail, /href=\{breedGroupHref\(breed\.fciGroup\)\}/);
   assert.match(browser, /href=\{breedGroupHref\(group\.number\)\}/);
   assert.match(sitemap, /breeds: \[\.\.\.breedGroupEntries, \.\.\.breedEntries\]/);
+});
+
+
+test("isolated all-profile audit scripts compile before the expensive browser crawl", () => {
+  for (const script of ["scripts/audit-breed-profiles-ci.mjs", "scripts/audit-breed-profiles.mjs"]) {
+    assert.doesNotThrow(() => execFileSync(process.execPath, ["--check", script], { stdio: "pipe" }));
+  }
 });
