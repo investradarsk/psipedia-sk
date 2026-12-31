@@ -1104,3 +1104,33 @@ test("public breed atlas uses trusted image paths without blocking HTML on R2 pr
   );
   assert.match(photo, /failed\s*===\s*props\s*\.src/);
 });
+
+test("News archive uses bounded server-side pagination and preserves literal search filters", async () => {
+  const { parseNewsArchive, newsArchiveReadOptions, newsArchiveHref, newsArchiveSlice, newsSearchLike, newsQuerySlug } = await import("../lib/news-archive.ts");
+  const state = parseNewsArchive({ strana: "2", q: "  Labrador  " });
+  assert.deepEqual(state, { page: 2, query: "Labrador", offset: 16 });
+  assert.deepEqual(newsArchiveReadOptions(state, "veda-a-zdravie"), {
+    portalSection: "novinky", newsCategory: "veda-a-zdravie", newsQuery: "Labrador", limit: 17, offset: 16,
+  });
+  assert.equal(newsArchiveHref("/novinky/veda-a-zdravie", 3, state.query), "/novinky/veda-a-zdravie?q=Labrador&strana=3");
+  assert.equal(newsArchiveHref("/novinky", 1), "/novinky");
+  assert.equal(parseNewsArchive({ strana: "-2" }).page, 1);
+  assert.equal(parseNewsArchive({ strana: "999999" }).page, 10000);
+  assert.equal(newsArchiveSlice(Array.from({ length: 17 }, (_, i) => i), state).articles.length, 16);
+  assert.equal(newsArchiveSlice(Array.from({ length: 17 }, (_, i) => i), state).hasNext, true);
+  assert.equal(newsArchiveSlice(Array.from({ length: 16 }, (_, i) => i), state).hasNext, false);
+  assert.equal(newsQuerySlug("Čuch psa"), "cuch-psa");
+  const db = new DatabaseSync(":memory:");
+  assert.equal(db.prepare("SELECT ? LIKE ? ESCAPE '!' AS matches").get("100% _test!", newsSearchLike("% _test!")).matches, 1);
+  assert.equal(db.prepare("SELECT ? LIKE ? ESCAPE '!' AS matches").get("100A Xtest!", newsSearchLike("% _test!")).matches, 0);
+  db.close();
+});
+
+test("Subpage meta improvements leave custom editor copy intact", async () => {
+  const { publicSubpageMetaDescription } = await import("../lib/subpage-seo-copy.ts");
+  const path = "/starostlivost/srst-a-hygiena";
+  const description = "Česanie, kúpanie, pazúry, zuby a uši.";
+  assert.ok(publicSubpageMetaDescription(path, { description }).length > 100);
+  assert.equal(publicSubpageMetaDescription(path, { description, metaDescription: "Vlastný text redakcie" }), "Vlastný text redakcie");
+  assert.equal(publicSubpageMetaDescription("/recenzie/iny", { description }), description);
+});

@@ -3,7 +3,7 @@ import type { MetadataRoute } from "next";
 import type { AdoptionD1Database } from "@/lib/adoption-store";
 import { listPublishedCanonicalBreedSitemapIndex } from "@/lib/breed-store";
 import { breedProfileHref, isBreedSelfCanonicalSeo } from "@/lib/breed-canonical";
-import { eventHref } from "@/lib/events";
+import { eventHref, eventTypePortalHref, eventTypes } from "@/lib/events";
 import { directoryCategories, isDirectoryCategory } from "@/lib/directory";
 import { getPublishedDirectorySitemapRecords } from "@/lib/directory-sitemap";
 import { listIndexableBreedingStationLandingSitemapRecords } from "@/lib/breeding-station-sitemap";
@@ -318,6 +318,17 @@ function buildSitemapGroups(datasets: SitemapDatasets): Record<PublicSitemapPart
     sitemapEntry("/pomoc-psom/adopcia", { lastModified: latestAdoptions, changeFrequency: "daily", priority: 0.85 }),
     sitemapEntry("/pomoc-psom/stratene-psy", { lastModified: latestLostFound, changeFrequency: "daily", priority: 0.85 }),
     sitemapEntry("/pomoc-psom/najdene-psy", { lastModified: latestLostFound, changeFrequency: "daily", priority: 0.85 }),
+    // Dedicated help guide has its own public route, independent of CMS subpages.
+    sitemapEntry("/pomoc-psom/nahlasit-psa-v-nudzi", { changeFrequency: "monthly", priority: 0.7 }),
+    // Event types are routed from eventTypes, including types absent from the
+    // managed navigation. The public route checks only the parent visibility.
+    ...portalSections.filter((section) => section.slug === "podujatia").flatMap((section) =>
+      eventTypes.flatMap((type) => {
+        const path = eventTypePortalHref(type);
+        return path && !SITEMAP_REDIRECT_SOURCES.has(path) ? [sitemapEntry(path, {
+          lastModified: latestModified([section.updatedAt, latestEvents?.toISOString()]), changeFrequency: "weekly", priority: 0.7,
+        })] : [];
+      })),
     sitemapEntry("/organizacie", { lastModified: latestOrganizations, changeFrequency: "weekly", priority: 0.65 }),
     ...["/o-nas", "/zasady-obsahu", "/sukromie", "/cookies", "/podmienky-pouzivania", "/pravne-informacie", "/opravy-a-podnety"]
       .map((path) => sitemapEntry(path, { changeFrequency: "monthly", priority: 0.5 })),
@@ -337,7 +348,10 @@ function buildSitemapGroups(datasets: SitemapDatasets): Record<PublicSitemapPart
           ? []
           : [sitemapEntry(sectionPath, { lastModified: relevantModified, changeFrequency: section.slug === "novinky" ? "daily" : "weekly", priority: section.slug === "novinky" ? 0.9 : 0.7 })]),
         ...section.subpages.filter((subpage) => {
-          if (subpage.visible === false || SITEMAP_REDIRECT_SOURCES.has(portalSubpageHref(section, subpage))) return false;
+          const path = portalSubpageHref(section, subpage);
+          if (subpage.visible === false || SITEMAP_REDIRECT_SOURCES.has(path)) return false;
+          // Specialized event-type routes above own their sitemap entries.
+          if (section.slug === "podujatia" && eventTypes.some((type) => eventTypePortalHref(type) === path)) return false;
           if (section.slug !== "recenzie") return true;
           return portalSubpageHasEditorialValue(subpage) || sectionArticles.some((article) => article.portalSubpage === subpage.slug);
         }).map((subpage) => {

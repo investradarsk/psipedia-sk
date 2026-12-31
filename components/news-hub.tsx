@@ -10,6 +10,7 @@ import {
   PublicFoundation,
   PublicSectionHeader,
   PublicSubcategoryNavigator,
+  PublicPagination,
 } from "@/components/public-visual-system";
 import type { Article } from "@/lib/content";
 import {
@@ -18,6 +19,7 @@ import {
   type NewsCategorySlug,
 } from "@/lib/news";
 import { articleHref, articlePortalSection, type PortalSection } from "@/lib/portal";
+import { newsArchiveHref } from "@/lib/news-archive";
 import { serializeJsonLd, SITE_URL } from "@/lib/seo";
 import styles from "./news-hub.module.css";
 
@@ -29,11 +31,13 @@ export function NewsHub({
   articles,
   section,
   activeCategory,
+  pagination,
   landingPath = "/novinky",
 }: {
   articles: Article[];
   section: PortalSection;
   activeCategory?: NewsCategorySlug;
+  pagination: { page: number; query: string; hasNext: boolean };
   landingPath?: "/novinky" | "/clanky";
 }) {
   const category = activeCategory ? getNewsCategory(activeCategory) : null;
@@ -59,14 +63,17 @@ export function NewsHub({
     return <ArticleListItem key={article.slug} article={article} topicLabel={topic} />;
   });
   const archivePath = category ? `/novinky/${category.slug}` : landingPath;
+  const { page, query, hasNext } = pagination;
+  const currentPath = newsArchiveHref(archivePath, page, query);
+  const canonicalPath = query ? archivePath : currentPath;
   const title = category ? category.label : section.label;
   const intro = category
     ? category.description
     : "Aktuálne správy, výskum a príbehy zo sveta psov.";
   const categoryItems = [
-    { href: landingPath, title: "Všetky", label: "Všetky", current: !category },
+    { href: newsArchiveHref(landingPath, 1, query), title: "Všetky", label: "Všetky", current: !category },
     ...newsCategories.map((item) => ({
-      href: `/novinky/${item.slug}`,
+      href: newsArchiveHref(`/novinky/${item.slug}`, 1, query),
       title: item.label,
       label: item.label,
       current: category?.slug === item.slug,
@@ -76,7 +83,7 @@ export function NewsHub({
     "@context": "https://schema.org",
     "@type": "CollectionPage",
     name: title,
-    url: `${SITE_URL}${archivePath}`,
+    url: `${SITE_URL}${canonicalPath}`,
     description: category?.description ?? NEWS_DESCRIPTION,
     mainEntity: {
       "@type": "ItemList",
@@ -93,10 +100,10 @@ export function NewsHub({
   return (
     <PublicFoundation className={styles.foundation}>
       <main id="obsah">
-        <script
+        {!query ? <script
           type="application/ld+json"
           dangerouslySetInnerHTML={{ __html: serializeJsonLd(schema) }}
-        />
+        /> : null}
         <div className={`${styles.headerShell} shell`}>
           <Breadcrumbs label="Navigácia v novinkách">
             <Link href="/">Domov</Link>
@@ -131,6 +138,13 @@ export function NewsHub({
             />
           </div>
 
+          <form method="get" action={archivePath} className={styles.archiveSearch} aria-label="Hľadanie v novinkách">
+            <label htmlFor="news-archive-search">Hľadanie v novinkách</label>
+            <input id="news-archive-search" name="q" type="search" defaultValue={query} maxLength={100} placeholder="Zadaj hľadané slovo" />
+            <button type="submit">Hľadať</button>
+            {query ? <Link href={archivePath}>Zrušiť hľadanie</Link> : null}
+          </form>
+
           {newsArticles.length ? (
             <>
               <PublicContentList className={magazineLayout ? styles.magazineList : undefined}
@@ -145,17 +159,22 @@ export function NewsHub({
                   </PublicContentList>
                 </>
               ) : null}
+              <PublicPagination currentPage={page} totalPages={null}
+                className={styles.archivePagination} label="Stránky noviniek"
+                previousHref={page > 1 ? newsArchiveHref(archivePath, page - 1, query) : undefined}
+                nextHref={hasNext ? newsArchiveHref(archivePath, page + 1, query) : undefined}
+                showDisabledControls={false} />
             </>
           ) : (
             <PublicEmptyState variant="context" className={styles.empty}>
-              <strong>{category ? "Prvú správu pripravujeme" : "Prvé správy pripravujeme"}</strong>
+              <strong>{query ? "Nenašli sme zhodu" : category ? "Prvú správu pripravujeme" : "Prvé správy pripravujeme"}</strong>
               <p>
-                {category
+                {query ? "Skús iné hľadané slovo alebo zruš hľadanie." : category
                   ? "Táto téma má vlastnú stálu adresu. Keď pribudne novinka, zobrazí sa tu spolu so zdrojom a dátumom aktualizácie."
                   : "Archív dopĺňame o publikované novinky so zdrojmi a dátumom aktualizácie."}
               </p>
-              <PublicActionLink href={landingPath} variant="secondary">
-                Zobraziť všetky
+              <PublicActionLink href={query ? archivePath : landingPath} variant="secondary">
+                {query ? "Zrušiť hľadanie" : "Zobraziť všetky"}
               </PublicActionLink>
             </PublicEmptyState>
           )}

@@ -119,7 +119,7 @@ export function EventListingResults({
     <PublicFilterLayout extra={Boolean(sidebar)} className={styles.listingLayout} data-events-listing-layout>
       <PublicFilterPanel
         title="Filtrovať podujatia"
-        resetHref={pathname}
+        resetHref="/podujatia"
         className={styles.filterSidebar}
         aria-label="Filtre podujatí"
       >
@@ -135,7 +135,7 @@ export function EventListingResults({
             <PublicHeading role="section" as="h2">
               Filtrovať podujatia
             </PublicHeading>
-            <Link href={pathname}>Vymazať filtre</Link>
+            <Link href="/podujatia">Vymazať filtre</Link>
           </div>
           <form method="get" action={`${pathname}#events-list`} data-event-filters>
             {/* The selected calendar date remains an independent, editable listing filter. */}
@@ -258,7 +258,7 @@ export function EventListingResults({
                 <span aria-hidden="true">×</span>
               </PublicFilterTag>
             ))}
-            <Link href={pathname} data-public-filter-reset>
+            <Link href="/podujatia" data-public-filter-reset>
               Vymazať všetko
             </Link>
           </PublicActiveFilters>
@@ -354,7 +354,7 @@ export function EventListingResults({
             ) : (
               <>
                 <p>Upravte vyhľadávanie alebo filtre.</p>
-                <Link href={pathname}>Vymazať filtre</Link>
+                <Link href="/podujatia">Vymazať filtre</Link>
               </>
             )}
           </PublicEmptyState>

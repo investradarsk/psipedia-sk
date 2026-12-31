@@ -44,6 +44,8 @@ const filteredSeoCases = [
   ["/adresar/veterinari?region=Nitriansky+kraj", "/adresar/veterinari"],
   ["/adresar/veterinari?page=2&sort=name-asc", "/adresar/veterinari"],
   ["/clanky?hladat=labrador", "/clanky"],
+  ["/novinky?q=labrador", "/novinky"],
+  ["/novinky/veda-a-zdravie?q=labrador", "/novinky/veda-a-zdravie"],
   ["/podujatia?termin=vsetky", "/podujatia"],
   ["/plemena?fciGroup=8", "/plemena"],
   ["/recenzie?typ=produkty", "/recenzie"],
@@ -131,6 +133,9 @@ test("sitemap is production-shaped and contains only clean unique canonical URLs
   });
   expect(urls.length).toBeGreaterThan(1000);
   expect(new Set(urls).size).toBe(urls.length);
+  for (const path of ["/podujatia/treningy", "/podujatia/stretnutia", "/podujatia/dalsie", "/pomoc-psom/nahlasit-psa-v-nudzi"]) {
+    expect(urls).toContain(PROD_ORIGIN + path);
+  }
   for (const url of urls) {
     expect(url).not.toContain("?");
     expect(url).not.toContain("#");
@@ -144,5 +149,29 @@ test("sitemap is production-shaped and contains only clean unique canonical URLs
     `${PROD_ORIGIN}/recenzie/vybava`,
   ]) {
     expect(urls).not.toContain(redirectSource);
+  }
+});
+
+test("Clearing all event filters returns to the unfiltered events landing", async ({ page }) => {
+  test.setTimeout(90_000);
+  await readSeo(page, "/podujatia/preteky?q=agility");
+  const reset = page.locator("[data-public-filter-reset]").filter({ hasText: "Vymazať všetko" });
+  await expect(reset).toHaveAttribute("href", "/podujatia");
+  await reset.click();
+  await expect(page).toHaveURL(url => url.pathname === "/podujatia" && !url.search);
+});
+
+test("News archive has a bounded first page and a crawlable next page when more news exist", async ({ page }) => {
+  test.setTimeout(90_000);
+  const seo = await readSeo(page, "/novinky");
+  expect(seo.canonical).toBe(PROD_ORIGIN + "/novinky");
+  await expect(page.getByRole("searchbox", { name: "Hľadanie v novinkách" })).toBeVisible();
+  expect(await page.locator('section[aria-labelledby="news-archive-title"] [role="listitem"]').count()).toBeLessThanOrEqual(16);
+  const next = page.locator('a[href="/novinky?strana=2"]').first();
+  if (await next.count()) {
+    await next.click();
+    await expect(page).toHaveURL(url => url.pathname === "/novinky" && url.searchParams.get("strana") === "2");
+    await expect(page.locator('link[rel="canonical"]')).toHaveAttribute("href", PROD_ORIGIN + "/novinky?strana=2");
+    await expect(page.locator('a[href="/novinky"]').first()).toBeAttached();
   }
 });
