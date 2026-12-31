@@ -705,19 +705,12 @@ export function publicDisplayLocation(
     & Partial<Pick<MapCandidate, "entityType">>,
 ) {
   const exact = candidate.publicVisibility === "EXACT_PUBLIC";
-  const repeatEventCity = exact && candidate.entityType === "event"
-    && publicEventAddressHasCity(candidate.address, candidate.city);
-  const repeatServiceCity =
-    exact && candidate.entityType === "service" && publicServiceAddressHasCity(candidate.address, candidate.city);
-  const city = repeatEventCity || repeatServiceCity ? "" : candidate.city;
-  // Suppressing the city must not expose an identical district as a second copy.
-  const district =
-    repeatServiceCity &&
-    normalizeDirectorySearchText(candidate.district) === normalizeDirectorySearchText(candidate.city)
-      ? ""
-      : candidate.district;
+  const address = exact ? candidate.address.replace(/^Unnamed Road(?:,\s*|$)/iu, "") : "";
+  const hasPart = candidate.entityType === "event" ? publicEventAddressHasCity : publicServiceAddressHasCity;
+  const city = exact && hasPart(address, candidate.city) ? "" : candidate.city;
+  const district = exact && hasPart(address, candidate.district) ? "" : candidate.district;
   const values = exact
-    ? [candidate.address, city, district, candidate.region]
+    ? [address, city, district, candidate.region]
     : [candidate.city, candidate.district, candidate.region];
   return uniqueLocationParts(values).join(" · ") || undefined;
 }

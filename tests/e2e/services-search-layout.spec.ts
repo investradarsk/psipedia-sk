@@ -116,7 +116,7 @@ test.describe("public services search layout — SERVICES-V2 3/10", () => {
     }
     expect(await previews.locator("[data-directory-card]").count()).toBeGreaterThan(0);
     const provider = page.locator("[data-directory-provider-cta]");
-    await expect(provider.getByRole("link", {name:/Pridať alebo upraviť profil/})).toHaveAttribute("href","/o-nas#kontakt");
+    await expect(provider.getByRole("link", {name:/Pridať alebo upraviť profil/})).toHaveAttribute("href","/partner");
     const jsonLd = (await page.locator('script[type="application/ld+json"]').allTextContents()).join("\n");
     expect(jsonLd).toContain("CollectionPage");
     expect(jsonLd).toContain("/adresar/veterinari");
@@ -252,7 +252,7 @@ test.describe("public services search layout — SERVICES-V2 3/10", () => {
       },listingSelector);
       expect(order,path+" content order").toBe(true);
       await expect(page.locator("[data-directory-map-cta] a")).toHaveAttribute("href",/\/mapa\?category=services/);
-      await expect(page.locator("[data-directory-provider-cta] a")).toHaveAttribute("href","/o-nas#kontakt");
+      await expect(page.locator("[data-directory-provider-cta] a")).toHaveAttribute("href","/partner");
       await expectNoHorizontalOverflow(page,path);
     }
   });

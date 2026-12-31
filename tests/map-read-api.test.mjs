@@ -194,7 +194,7 @@ test("exact service map labels preserve the original address with postal code an
   for (const entityType of ["event", "organization"]) {
     assert.equal(
       publicDisplayLocation({ ...service, entityType }),
-      address + " · Zlaté Moravce · Nitriansky kraj",
+      address + " · Nitriansky kraj",
     );
   }
 });
@@ -683,4 +683,10 @@ test("Directory map links retain service pins for both verified district spellin
     assert.equal(result.mode, "items");
     assert.deepEqual(result.items.map(({ entityId }) => entityId).sort(), [11, 12]);
   }
+});
+
+test("map labels omit duplicate address parts without exposing approximate addresses", () => {
+  const place = {entityType:"organization",publicVisibility:"EXACT_PUBLIC",address:"Unnamed Road, 953 01 Zlaté Moravce",city:"Zlaté Moravce",district:"Zlaté Moravce",region:"Nitriansky kraj"};
+  assert.equal(publicDisplayLocation(place),"953 01 Zlaté Moravce · Nitriansky kraj");
+  assert.doesNotMatch(publicDisplayLocation({...place,publicVisibility:"APPROXIMATE_PUBLIC"}),/953/);
 });

@@ -182,7 +182,7 @@ test("before D1 0167, missing profile table fails softly and preserves article-o
   console.error = () => {};
   try {
     assert.deepEqual(await getPopularDirectoryProfiles({ window: "24h", now, database }), []);
-    assert.deepEqual(mergePopularContent([article("real-article", 5)], []), [article("real-article", 5)]);
+    assert.deepEqual(mergePopularContent([article("real-article", 10)], []), [article("real-article", 10)]);
   } finally {
     console.error = previous;
     sqlite.close();
@@ -197,8 +197,6 @@ test("combined ranking chooses real highest views from either type and keeps exa
   assert.deepEqual(combined.map((item) => item.href), [
     "/adresar/treneri/profile-top",
     "/clanky/article-top",
-    "/clanky/article-small",
-    "/adresar/treneri/profile-low",
   ]);
   assert.equal(combined[0].qualifiedViews, 20);
   assert.equal(combined[1].qualifiedReads, 18);
@@ -207,14 +205,14 @@ test("combined ranking chooses real highest views from either type and keeps exa
 
 test("only five actual qualified items are displayed; no guessed or duplicate slug identity", () => {
   const ordered = mergePopularContent(
-    [article("same", 8), article("second", 7), article("third", 6)],
-    [profile("same", 9), profile("second", 0), profile("third", 5)],
+    [article("same", 18), article("second", 17), article("third", 16)],
+    [profile("same", 19), profile("second", 9), profile("third", 15)],
   );
   assert.equal(ordered.length, 5);
   assert.equal(new Set(ordered.map((item) => item.href)).size, 5);
   assert.equal(ordered[0].href, "/adresar/treneri/same");
   assert.equal(ordered[1].href, "/clanky/same");
-  assert.ok(ordered.every((item) => (item.qualifiedViews ?? item.qualifiedReads ?? 0) > 0));
+  assert.ok(ordered.every((item) => (item.qualifiedViews ?? item.qualifiedReads ?? 0) >= 10));
 });
 
 test("existing article, listing and directory route share the same visual component", async () => {

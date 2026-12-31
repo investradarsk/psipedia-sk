@@ -25,7 +25,7 @@ test("reviews hub separates editorial products, user service reviews and verifie
   assert.match(hub, /Produkty/);
   assert.match(hub, /Služby/);
   assert.match(hub, /E-shopy/);
-  assert.match(hub, /Vyberte, čo chcete pozrieť/);
+  assert.match(hub, /Vyber, čo chceš pozrieť/);
   assert.match(hub, /Zobraziť všetky články/);
   assert.match(hub, /Zobraziť recenzie služieb/);
   assert.match(hub, /Zobraziť všetky e-shopy/);

@@ -16,7 +16,7 @@ export function buildArticleMetadata(article: Article): Metadata {
       description,
       path: articleHref(article),
       canonical,
-      image: seo?.ogImage || article.image,
+      image: /^\/(?:media|images)\//.test(article.image ?? "") ? article.image : seo?.ogImage || article.image,
       imageAlt: article.title,
       socialTitle: seo?.ogTitle || undefined,
       socialDescription: seo?.ogDescription || undefined,

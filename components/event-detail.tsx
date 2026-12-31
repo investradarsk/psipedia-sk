@@ -1,3 +1,4 @@
+import { onlineRegistrationClosed } from "@/lib/event-registration";
 import { PublicPageAffiliateBanner } from "@/components/public-page-affiliate-banner";
 import type { ProfileArticleLink } from "@/lib/profile-articles";
 import { ProfileArticlesBanner } from "@/components/profile-articles-banner";
@@ -63,7 +64,8 @@ export function EventDetail({
         ? "Uskutočnilo sa"
         : null;
   const showRegistration =
-    dateStatus !== "past" && !event.cancelled && Boolean(event.registrationUrl);
+    dateStatus !== "past" && !event.cancelled && Boolean(event.registrationUrl) &&
+    !onlineRegistrationClosed([event.description, event.practicalInfo].join("\n"));
   // Only create clickable links for actionable contact values. Keep legacy
   // free-text contacts readable even if they cannot form a valid tel:/mailto:.
   const normalizedPhone = event.contactPhone?.trim().replace(/[^+\d]/g, "") ?? "";

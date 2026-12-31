@@ -79,7 +79,7 @@ export async function HelpPage({
             title={active?.label ?? "Pomoc psom"}
             intro={
               active?.description ??
-              "Adopcie, útulky, dočasná opatera, zbierky aj stratené psy na jednom mieste. Nájdite konkrétnu pomoc alebo spôsob, ako sa zapojiť."
+              "Adopcie, útulky, dočasná opatera, zbierky aj stratené psy na jednom mieste. Nájdi konkrétnu pomoc alebo spôsob, ako sa zapojiť."
             }
             visual={heroVisual}
             portalSearchSlot={
@@ -118,10 +118,10 @@ export async function HelpPage({
               <div className={styles.categoryHeading}>
                 <div>
                   <span className={styles.sectionEyebrow}>Kategórie pomoci</span>
-                  <h2 id="help-categories-heading">Vyberte, čo chcete riešiť</h2>
+                  <h2 id="help-categories-heading">Vyber, čo chceš riešiť</h2>
                 </div>
                 <p>
-                  Vyberte oblasť a prejdite priamo na adopcie, organizácie, dočasnú opateru, zbierky
+                  Vyber oblasť a prejdi priamo na adopcie, organizácie, dočasnú opateru, zbierky
                   alebo hlásenia.
                 </p>
               </div>

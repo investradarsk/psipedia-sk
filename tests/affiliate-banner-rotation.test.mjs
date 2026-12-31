@@ -471,7 +471,7 @@ test("Zverolinka premium rail uses the taller desktop treatment without changing
   assert.match(desktop, /min-height: clamp\(360px, 30vw, 430px\)/);
   assert.match(desktop, /\.icon\s*\{\s*width: 74px;/);
   assert.match(desktop, /\.action\s*\{[\s\S]*?min-height: 44px/);
-  assert.match(component, /Našli ste zviera v núdzi\?/);
+  assert.match(component, /Našiel si zviera v núdzi\?/);
   assert.match(component, /Získať pomoc/);
 });
 

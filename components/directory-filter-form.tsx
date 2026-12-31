@@ -208,7 +208,7 @@ function FilterFields({
         <fieldset className={styles.group} data-services-v3-canonical-filter>
           <legend>Služby</legend>
           <p className={styles.facetsHelp}>
-            Vyberte službu, ktorú poskytovateľ uvádza vo svojom profile.
+            Vyber službu, ktorú poskytovateľ uvádza vo svojom profile.
           </p>
           <label>
             <span>Poskytovaná služba</span>
@@ -242,7 +242,7 @@ function FilterFields({
         <fieldset className={styles.group} data-directory-public-facets>
           <legend>Vlastnosti poskytovateľa</legend>
           <p className={styles.facetsHelp}>
-            Vyberte vlastnosti, ktoré potrebujete. Ak údaj v profile chýba, do výberu sa nezapočíta.
+            Vyber vlastnosti, ktoré potrebuješ. Ak údaj v profile chýba, do výberu sa nezapočíta.
           </p>
           {facets.map((facet) =>
             facet.valueType === "tri_state" ? (

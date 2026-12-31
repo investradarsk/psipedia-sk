@@ -204,7 +204,7 @@ export async function DirectoryPage({
           <PublicContentShell variant="listing" className={styles.resultsShell}>
             <PublicCategorySection
               eyebrow="Kategórie služieb"
-              title="Vyberte, akú službu hľadáte"
+              title="Vyber, akú službu hľadáš"
               id="directory-categories-heading"
             >
               <DirectoryCategoryNavigation items={categoryItems} />
@@ -221,7 +221,7 @@ export async function DirectoryPage({
                     title="Požiadaj o pridanie alebo úpravu svojho profilu."
                     description=""
                     label="Pridať alebo upraviť profil"
-                    href="/o-nas#kontakt"
+                    href="/partner"
                   />
                 </div>
 
@@ -261,7 +261,7 @@ export async function DirectoryPage({
                           <Link href={href}>{category.label}</Link>
                         </h2>
                         {category.slug === directoryCategories[0]?.slug ? mapBanner : category.slug !== directoryCategories.at(-1)?.slug ? (
-                          <PublicMagazineBanner compact size="medium" testId={`directory-category-${category.slug}`} eyebrow={category.label} title={`Nájdite ${category.searchObject} na mape`} description="" label="Zobraziť na mape" href={mapHref(filters, category.slug)} />
+                          <PublicMagazineBanner compact size="medium" testId={`directory-category-${category.slug}`} eyebrow={category.label} title={`Nájdi ${category.searchObject} na mape`} description="" label="Zobraziť na mape" href={mapHref(filters, category.slug)} />
                         ) : null}
                         {profiles.length > 0 ? (
                           <div className={styles.categoryPreviewCards}>
@@ -307,18 +307,8 @@ export async function DirectoryPage({
                     <RelatedEntityLinks links={priorityLinks} label="Vybrané profily a prehľady" />
                   </section>
                 ) : null}
-                {discovery && <div className={styles.popularityCard} data-directory-popular-articles data-directory-popular-content>
-                  {hasPopularity && discovery ? (
-                    <ArticlePopularitySidebar
-                      popularity={discovery.popularity}
-                      initialWindow={discovery.initialWindow}
-                    />
-                  ) : (
-                    <section className={styles.sidebarCard}>
-                      <h2>Najčítanejšie</h2>
-                      <p>Za posledné obdobie zatiaľ nemáme rebríček.</p>
-                    </section>
-                  )}
+                {hasPopularity && discovery && <div className={styles.popularityCard} data-directory-popular-articles data-directory-popular-content>
+                  <ArticlePopularitySidebar popularity={discovery.popularity} initialWindow={discovery.initialWindow} />
                 </div>}
                 <AffiliateRotatingBanner placement="sidebar" />
               </aside>

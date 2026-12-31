@@ -228,7 +228,7 @@ test("SERVICES-V2 map and provider CTAs remain safe with real popularity", () =>
   assert.match(directory, /data-directory-provider-cta/);
   assert.match(directory, /mapHref\(filters, active\?\.slug\)/);
   assert.match(directory, /serializeMapUiFilters/);
-  assert.match(directory, /href="\/o-nas#kontakt"/);
+  assert.match(directory, /href="\/partner"/);
   assert.match(directory, /getArticleDiscoveryData/);
   assert.match(directory, /ArticlePopularitySidebar/);
   assert.doesNotMatch(directory, /<MapExperience/);

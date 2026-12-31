@@ -63,9 +63,9 @@ export default async function MapPage() {
       <UnifiedSectionHeroShell>
         <UnifiedSectionHero
           breadcrumbs={<Breadcrumbs><Link href="/">Domov</Link><span>/</span><span>Mapa Psipedie</span></Breadcrumbs>}
-          eyebrow="Objavujte miesta a podujatia"
+          eyebrow="Objav miesta a podujatia"
           title="Mapa Psipedie"
-          intro="Vyhľadajte služby, organizácie a podujatia vo svojom okolí. Pri citlivých záznamoch zobrazujeme iba približnú oblasť."
+          intro="Vyhľadaj služby, organizácie a podujatia vo svojom okolí. Pri citlivých záznamoch zobrazujeme iba približnú oblasť."
           visual={heroVisual}
           variant="compact"
           className={styles.mapIntroHero}

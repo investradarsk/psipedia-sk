@@ -288,7 +288,7 @@ export function BreedBrowser({
             >
               <option value="">
                 {selectedGroup === "all"
-                  ? "Najprv vyberte FCI skupinu"
+                  ? "Najprv vyber FCI skupinu"
                   : sectionOptions.length
                     ? "Všetky sekcie"
                     : "Skupina nemá členené sekcie"}

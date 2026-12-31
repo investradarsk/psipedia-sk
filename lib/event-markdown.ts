@@ -10,23 +10,37 @@ export function safeEventLink(value: string): string | null {
     return ["https:", "http:", "mailto:"].includes(url.protocol) ? value : null;
   } catch { return null; }
 }
-function inline(value: string, depth = 0): ReactNode[] {
+function linkPlainText(text: string, offset: number): ReactNode[] {
+  const result: ReactNode[] = [];
+  let start = 0;
+  for (const match of text.matchAll(/\bhttps?:\/\/[^\s<>"'\]]+/giu)) {
+    let url = match[0].replace(/[.,;:!?]+$/u, "");
+    if (url.endsWith(")") && !url.includes("(")) url = url.slice(0, -1);
+    const href = safeEventLink(url);
+    if (!href) continue;
+    result.push(text.slice(start, match.index), h("a", { key: offset + match.index, href, rel: "nofollow noopener noreferrer" }, url));
+    start = match.index + url.length;
+  }
+  return [...result, text.slice(start)];
+}
+
+function inline(value: string, depth = 0, allowLinks = true): ReactNode[] {
   if (depth > 5) return [value];
   const pattern = /\*\*([^*\n]+)\*\*|\*([^*\n]+)\*|\[([^\]\n]+)\]\(([^)\n]+)\)/g;
   const nodes: ReactNode[] = [];
   let cursor = 0;
   for (const match of value.matchAll(pattern)) {
-    nodes.push(value.slice(cursor, match.index));
+    nodes.push(...(allowLinks ? linkPlainText(value.slice(cursor, match.index), cursor) : [value.slice(cursor, match.index)]));
     const key = match.index;
-    if (match[1]) nodes.push(h("strong", { key }, ...inline(match[1], depth + 1)));
+    if (match[1]) nodes.push(h("strong", { key }, ...inline(match[1], depth + 1, allowLinks)));
     else if (match[2]) nodes.push(h("em", { key }, match[2]));
     else {
-      const href = safeEventLink(match[4]);
-      nodes.push(href ? h("a", { key, href, rel: "nofollow noopener noreferrer" }, ...inline(match[3], depth + 1)) : match[0]);
+      const href = allowLinks && safeEventLink(match[4]);
+      nodes.push(href ? h("a", { key, href, rel: "nofollow noopener noreferrer" }, ...inline(match[3], depth + 1, false)) : match[0]);
     }
     cursor = match.index! + match[0].length;
   }
-  nodes.push(value.slice(cursor));
+  nodes.push(...(allowLinks ? linkPlainText(value.slice(cursor), cursor) : [value.slice(cursor)]));
   return nodes;
 }
 // A Slovak date at the start of a line is prose, not a numbered list item.

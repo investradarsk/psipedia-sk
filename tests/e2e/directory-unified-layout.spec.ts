@@ -64,7 +64,7 @@ test("SERVICES-V2 desktop/mobile matrix uses one search, accessible categories a
           await expect(page.locator("[data-directory-category-previews]")).toHaveCount(0);
         }
         await expect(page.locator("[data-directory-map-cta] a")).toHaveAttribute("href", /\/mapa\?category=services/);
-        await expect(page.locator("[data-directory-provider-cta] a")).toHaveAttribute("href", "/o-nas#kontakt");
+        await expect(page.locator("[data-directory-provider-cta] a")).toHaveAttribute("href", "/partner");
         const metrics = await page.evaluate(() => ({
           viewport: document.documentElement.clientWidth,
           scroll: document.documentElement.scrollWidth,

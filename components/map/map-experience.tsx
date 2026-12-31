@@ -386,6 +386,7 @@ function MapResults({
   onSelectItem,
   onRetry,
   onClearFilters,
+  directoryHref,
   viewportZoom,
   onSelectArea,
   onResetArea,
@@ -403,6 +404,7 @@ function MapResults({
   onSelectItem: (item: MapItem) => void;
   onRetry: () => void;
   onClearFilters: () => void;
+  directoryHref?: string;
   viewportZoom: number;
   onSelectArea: (cluster: MapCluster) => void;
   onResetArea: () => void;
@@ -661,6 +663,11 @@ function MapResults({
           </PublicLoadingState>
         ) : null}
 
+        {!error && response && directoryHref && (
+          <p>Mapa zobrazuje iba služby s potvrdenou polohou.{" "}
+            <a href={directoryHref}>Hľadať aj v adresári služieb</a>
+          </p>
+        )}
         {!error && response?.mode === "items" && response.meta.count === 0 ? (
           <PublicEmptyState
             variant="context"
@@ -1278,6 +1285,7 @@ export function MapExperience({
             onSelectItem={selectItem}
             onRetry={() => setRetryNonce((value) => value + 1)}
             onClearFilters={clearFilters}
+            directoryHref={!filters.category || filters.category === "services" ? "/adresar?" + new URLSearchParams({q:filters.search || filters.city || filters.region || ""}) : undefined}
             viewportZoom={viewport.zoom}
             onSelectArea={selectTextArea}
             onResetArea={resetTextArea}

@@ -22,7 +22,7 @@ test("directory map and provider use the same two-theme public banner component"
   assert.match(map, /anchorId=\{CTA_DIRECTORY_MAP_ANCHOR\}/);
   assert.match(map, /filters\.canonicalService/);
   assert.match(provider, /visual="dark"/);
-  assert.match(provider, /href="\/o-nas#kontakt"/);
+  assert.match(provider, /href="\/partner"/);
   assert.match(source, /<ArticlePopularitySidebar/);
   assert.match(read("app/banner-visuals.css"), /border-radius:\s*var\(--ps-bnr-radius\)\s*!important/);
 });
