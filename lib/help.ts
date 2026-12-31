@@ -124,6 +124,37 @@ export type PublicHelpCard = Pick<
   | "updatedAt"
 >;
 
+/** Editorially approved accusatives. No guessing for names outside this list. */
+const fosterAccusatives = new Map([
+  ["Enzo", "Enza"],
+  ["Gejza", "Gejzu"],
+  ["Dino", "Dina"],
+  ["Poldi", "Poldiho"],
+  ["Markýz", "Markýza"],
+  ["Jack", "Jacka"],
+  ["Derick", "Dericka"],
+  ["Rebeka", "Rebeku"],
+  ["Liam", "Liama"],
+  ["Erick", "Ericka"],
+  ["Rocky", "Rockyho"],
+  ["Darnell", "Darnella"],
+]);
+
+/** Correct only the known legacy title template. Preserve custom titles and slugs. */
+export function helpDisplayTitle(category: string, title: string): string {
+  if (category !== "docasna-opatera") return title;
+  const match = /^(Dočasná opatera pre )([^–—]+?)(\s+[–—]\s+.*|$)$/u.exec(title);
+  if (!match) return title;
+  const form = fosterAccusatives.get(match[2].trim());
+  return form ? match[1] + form + match[3] : title;
+}
+
+/** Describe the actual image, not the duplicated linked title. */
+export function helpPhotoAlt(item: Pick<HelpCase, "dogName" | "title" | "category">): string {
+  const name = item.dogName?.trim();
+  return name ? `Fotografia: ${name}` : helpDisplayTitle(item.category, item.title);
+}
+
 export function getHelpCategory(slug: string) {
   return allHelpCategories.find((category) => category.slug === slug) ?? null;
 }

@@ -1,7 +1,7 @@
 import { activeHelpSql } from "./help-lifecycle";
 import type { AdoptionDog } from "./adoption.ts";
 import { adoptionRegions, normalizeAdoptionText } from "./adoption.ts";
-import type { HelpCase } from "./help.ts";
+import { helpDisplayTitle, type HelpCase } from "./help.ts";
 import { slovakRegions } from "./events.ts";
 import { getD1Binding } from "./help-store.ts";
 import { PUBLIC_ORGANIZATION_PREDICATE } from "./help-organization-store.ts";
@@ -228,7 +228,7 @@ export async function getHelpLandingSnapshot(
     empty.generic.items.push({
       id: row.id,
       slug: row.slug,
-      title: row.title,
+      title: helpDisplayTitle(row.category, row.title),
       category: row.category,
       excerpt: row.excerpt,
       organization: row.organization,
