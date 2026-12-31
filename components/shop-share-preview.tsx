@@ -405,6 +405,15 @@ function SharedStorefront({
         (selected.photoPersonalization && p.photoPersonalization)))
       .sort((a,b)=>Number(b.category!==selected.category)-Number(a.category!==selected.category)).slice(0,4);
   },[selected,products]);
+  const additions=useMemo(()=>{
+    const used=new Set(cart.map(item=>item.product.id));
+    const tags=new Set(cart.flatMap(item=>item.product.breedNames??[]));
+    const types=new Set(cart.map(item=>item.product.category));
+    if(!used.size || cart.length>=demoCartLimit)return [];
+    return products.filter(p=>!used.has(p.id) && !types.has(p.category) &&
+      (p.photoPersonalization || p.breedNames?.some(name=>tags.has(name))) &&
+      p.variants.some(v=>sharedPrice(p,v))).slice(0,3);
+  },[cart,products]);
   function shelf(title:string,items:SharedShopProduct[]){
     if(!items.length)return null;
     return <section className={share.shelf} aria-label={title}>
@@ -827,6 +836,7 @@ function SharedStorefront({
               {shelf("Ďalšie produkty do darčekovej súpravy",related)}
             </>
           ) : screen === "cart" ? (
+            <>
             <SharedCart voucher={voucher} setVoucher={setVoucher}
               lines={cart}
               onChange={setCart}
@@ -835,6 +845,8 @@ function SharedStorefront({
               onOpen={open}
               canOrder={orders.length < demoOrderLimit}
             />
+            {shelf("Doplniť darčekovú súpravu",additions)}
+            </>
           ) : screen === "checkout" ? (
             <SharedCheckout voucher={voucher} lines={cart} onBack={() => navigate("cart")} onFinish={finish} />
           ) : screen === "account" ? (

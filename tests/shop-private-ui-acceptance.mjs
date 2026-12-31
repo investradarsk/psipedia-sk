@@ -548,6 +548,7 @@ try {
       await page.getByRole("button", { name: "Pridať do skúšobného košíka" }).click();
       await page.getByRole("heading", { name: "Váš košík" }).waitFor();
       const cartPane = page.getByRole("region", { name: "Skúšobný košík" });
+      await page.getByRole("region",{name:"Doplniť darčekovú súpravu"}).getByRole("button",{name:"Testovací hrnček"}).waitFor();
       await cartPane.getByLabel("Variant", { exact: true }).selectOption("Black / M");
       assert.match(await cartPane.innerText(), /22,90/);
       await cartPane.getByLabel("Variant", { exact: true }).selectOption("Green / M");

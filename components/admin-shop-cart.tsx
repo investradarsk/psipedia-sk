@@ -102,7 +102,7 @@ export function AdminShopCart({
       ? sampleDelivery
       : (configured ?? EMPTY_SHIPPING);
   const [checking,setChecking]=useState(false);
-  const [report,setReport]=useState<{cart:ShopCartLine[];results:string[]}|null>(null);
+  const [report,setReport]=useState<{cart:WeakSet<ShopCartLine[]>;results:string[]}|null>(null);
   async function checkDrafts(){
     if(checking)return;
     setChecking(true);
@@ -117,7 +117,7 @@ export function AdminShopCart({
         results.push(line.title+" · "+line.supplier+" · "+line.quantity+" ks · "+
           (verified?"PNG a variant sa zhodujú":"vyžaduje kontrolu variantu alebo tlačovej plochy"));
       }
-      setReport({cart:lines,results});
+      setReport({cart:new WeakSet([lines]),results});
     }finally{setChecking(false)}
   }
   const [payment, setPayment] = useState<DemoPayment>("Karta");
@@ -584,7 +584,7 @@ export function AdminShopCart({
                 {checking?"Kontrolujem…":"Overiť všetky fotomotívy"}
               </button>
               <p>Lokálna kontrola PNG a tlačovej plochy. Pred výrobou treba overiť bezpečné okraje, miesto výroby a platbu. Nič sa neodosiela.</p>
-              {report?.cart===lines && ready && report.results.map((result,i)=><p key={i}>{result}</p>)}
+              {report && report.cart.has(lines) && ready && !editing && report.results.map((result,i)=><p key={i}>{result}</p>)}
               {!ready && <p>Skontrolujte položky košíka.</p>}
             </details>}
           </div>
