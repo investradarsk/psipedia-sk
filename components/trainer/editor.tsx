@@ -1,4 +1,5 @@
 "use client";
+import { z } from "zod";
 import { useState } from "react";
 import { program, lesson, type Program } from "../../lib/trainer/model";
 import type { RecordView, Proposal } from "../../lib/trainer/editorial";
@@ -98,11 +99,23 @@ export function Editor({
       });
       const result = await r.json();
       if (!r.ok) {
-        tell(result.error);
+        tell(z.object({ error: z.string() }).parse(result).error);
         return;
       }
       if (Array.isArray(result)) {
-        history(result);
+        history(
+          z
+            .array(
+              z.object({
+                revision: z.int(),
+                state: z.string(),
+                created: z.string(),
+                payload: z.string(),
+                evidence: z.string(),
+              }),
+            )
+            .parse(result),
+        );
         if (!result.length) tell("Bez starších verzií.");
         return;
       }

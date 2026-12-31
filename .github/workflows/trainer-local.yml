@@ -20,6 +20,8 @@ jobs:
   browser:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    env:
+      PSIPEDIA_E2E_LOCAL_BOOTSTRAP: "1"
     steps:
       - uses: actions/checkout@v4
         with:
@@ -70,12 +72,11 @@ jobs:
             tail -150 .e2e-artifacts/pr-visual/server.log
             exit 1
           fi
-      - name: Initialize local managed sections
-        env:
-          PSIPEDIA_E2E_LOCAL_BOOTSTRAP: "1"
-          E2E_BASE_URL: http://localhost:5173
-        run: node scripts/bootstrap-phase5-e2e.mjs sections-only
-      - run: node tests/trainer-browser.mjs
+      - name: Verify homepage, planner, account separation and local storage
+        run: |
+          mkdir -p trainer-evidence
+          node tests/trainer-browser.mjs 2>&1 | tee trainer-evidence/test.log
+          exit ${PIPESTATUS[0]}
       - uses: actions/upload-artifact@v4
         if: always()
         with:

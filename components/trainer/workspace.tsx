@@ -1,4 +1,5 @@
 "use client";
+import { z } from "zod";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import {
@@ -126,11 +127,12 @@ function Sync({ dogs, replace }: { dogs: Dog[]; replace: (v: Dog[]) => void }) {
           dogs: action === "save" ? dogs : undefined,
         }),
       });
-      const data = await r.json();
+      const raw: unknown = await r.json();
       if (!r.ok) {
-        notify(data.error);
+        notify(z.object({ error: z.string() }).parse(raw).error);
         return;
       }
+      const data = z.object({ revision: z.uuid().nullable(), dogs: pack.optional() }).parse(raw);
       revision(data.revision);
       if (
         action === "read" &&

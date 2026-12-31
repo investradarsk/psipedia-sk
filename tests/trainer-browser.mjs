@@ -7,7 +7,7 @@ const browser = await chromium.launch();
 try {
   for (const width of [320, 390, 1440]) {
     const page = await browser.newPage({ viewport: { width, height: 900 } });
-    page.setDefaultTimeout(20000);
+    page.setDefaultTimeout(12000);
     page.on("pageerror", (err) => console.error(err.message));
     const button = (name) => page.getByRole("button", { name, exact: true }).first().click();
     const check = async (stage) => {
@@ -29,6 +29,7 @@ try {
       await page.goto(url, { waitUntil: "domcontentloaded" });
       const banner = page.getByRole("link", { name: "Vytvoriť tréningový plán" }).first();
       await banner.scrollIntoViewIfNeeded();
+      await banner.evaluate((e) => e.scrollIntoView({ block: "center" }));
       await check("banner");
       await banner.click();
       await page.waitForURL(/\/trener/);
@@ -47,11 +48,17 @@ try {
       await button("Pokračovať");
       await button("★ Privolanie psa");
       await button("★ Aportovanie");
+      await page
+        .getByText("Čo chcete zvládnuť?", { exact: true })
+        .evaluate((e) => e.scrollIntoView({ block: "start" }));
       await check("goals");
       await button("Pokračovať");
       await button("20 min");
       await button("Vytvoriť plán");
       await page.getByText("Spoločný tréning", { exact: true }).waitFor();
+      await page
+        .getByText("Spoločný tréning", { exact: true })
+        .evaluate((e) => e.scrollIntoView({ block: "center" }));
       await check("plan");
       await page.context().setOffline(true);
       await button("Začať tréning");
@@ -102,12 +109,13 @@ try {
       console.error(
         (
           await page
-            .locator("main")
-            .innerText()
+            .locator("body")
+            .innerText({ timeout: 1500 })
             .catch(() => "")
         ).slice(0, 600),
       );
-      throw err;
+      console.error(err.message);
+      process.exitCode = 1;
     } finally {
       await page.close();
     }
