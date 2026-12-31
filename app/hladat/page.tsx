@@ -219,7 +219,8 @@ export default async function SearchPage({ searchParams }: Props) {
     "pomoc-psom",
   ]);
   const section = rawSection && supportedSections.has(rawSection) ? rawSection : "";
-  const requestedSubsection = section ? (first(params.podsekcia) ?? "").trim().slice(0, 80) : "";
+  // Help uses entity/type filters rather than editorial article-topic filtering.
+  const requestedSubsection = section && section !== "pomoc-psom" ? (first(params.podsekcia) ?? "").trim().slice(0, 80) : "";
   const selectedTopic = requestedSubsection ? getPortalSubpage(section, requestedSubsection) : null;
   // Match searchPortal: unknown or hidden topic slugs never restrict results.
   const subsection = selectedTopic && selectedTopic.subpage.visible !== false ? requestedSubsection : "";
