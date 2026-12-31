@@ -55,3 +55,11 @@ test("unknown topic is ignored consistently in both displayed scope and form", a
   await expect(main.locator('input[name="podsekcia"]')).toHaveCount(0);
   await expect(main.getByRole("link", { name: "Hľadať v celej sekcii Šteniatka" })).toHaveCount(0);
 });
+
+test("help entity search does not pretend to filter editorial subtopics", async ({ page }) => {
+  await page.goto("/hladat?q=zzzxxyy-no-search-result&sekcia=pomoc-psom&podsekcia=docasna-opatera");
+  const main = page.locator("main#obsah");
+  await expect(main.getByRole("heading", { name: "Pomoc psom", exact: true })).toBeVisible();
+  await expect(main.locator('input[name="podsekcia"]')).toHaveCount(0);
+  await expect(main.getByRole("link", { name: "Hľadať na celej Psipedii" })).toBeVisible();
+});
