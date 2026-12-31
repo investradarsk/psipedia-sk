@@ -421,7 +421,7 @@ test.describe("MAP-1D desktop", () => {
 
     await expect(page.getByTestId("map-consent-gate")).toContainText("Načítať interaktívnu Google mapu?");
     const consentGate = page.getByTestId("map-consent-gate");
-    await expect(consentGate).toContainText("Mapu načítame až po vašom povolení.");
+    await expect(consentGate).toContainText("Mapu načítame až po tvojom povolení.");
     await expect(consentGate.getByRole("link", { name: "podmienkami Google Maps" })).toBeVisible();
     await expect(page.getByTestId("map-provider-disclosure")).toHaveCount(0);
     await expect(page.getByTestId("map-card-service:1")).toBeVisible();

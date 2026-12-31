@@ -165,7 +165,7 @@ test("automatic related candidates are no longer injected into the article body"
   assert.doesNotMatch(detail, /SÚVISIACI ČLÁNOK|className=\{styles\.midRelated\}/);
   assert.match(
     detail,
-    /const \{ contentBlocks, manualBlocks, sourceBlocks, sourceCount \} = planCollapsibleArticleSources\(publicBlocks\)/,
+    /const \{ contentBlocks, manualBlocks, sourceBlocks, sourceCount \} = planCollapsibleArticleSources\(publicBlocks, imageCreditHref\)/,
   );
   assert.match(
     detail,
@@ -175,7 +175,7 @@ test("automatic related candidates are no longer injected into the article body"
   assert.match(blocks, /block\.type === "related"/);
 });
 test("editor-authored related blocks stay in body flow while sources remain at the article end", () => {
-  assert.match(detail, /planCollapsibleArticleSources\(publicBlocks\)/);
+  assert.match(detail, /planCollapsibleArticleSources\(publicBlocks, imageCreditHref\)/);
   assert.doesNotMatch(detail, /block\.type !== "source" && block\.type !== "related"/);
   assert.match(
     detail,
