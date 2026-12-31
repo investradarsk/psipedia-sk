@@ -177,3 +177,32 @@ test("canonical FCI group landing exposes all SSR profiles and exact editorial r
   await page.goto("/clanky/lancashire-heeler-historia-dobytok", { waitUntil: "domcontentloaded" });
   await expect(page.locator('[data-explicit-content-relation="article-breed"]')).toHaveCount(0);
 });
+
+// These URLs are intentionally new, so there is no corresponding page in the
+// Git ancestor. Verify real rendered pages and preserve screenshots independently
+// of the before/after comparison for the existing atlas and article routes.
+test("new FCI group pages render without overflow and retain the varietal guide", async ({ page }, testInfo) => {
+  const paths = [
+    ["/plemena/retrievery-sliedice-vodne", "Retrievery, sliediče a vodné psy", "/plemena/retrievery-sliedice-vodne/portugalsky-vodny-pes"],
+    ["/plemena/jazveciky", "Jazvečíky", "/plemena/jazveciky/jazvecik"],
+  ] as const;
+  const widths = testInfo.project.name.includes("mobile") ? [390,320] : [1440];
+  for (const width of widths) {
+    await page.setViewportSize({ width, height: width < 500 ? 844 : 1000 });
+    for (const [path, title, profile] of paths) {
+      const response = await page.goto(path, { waitUntil: "domcontentloaded" });
+      expect(response?.status()).toBe(200);
+      await expect(page.locator("main#obsah").getByRole("heading", { level: 1, name: title })).toBeVisible();
+      await expect(page.locator(`main#obsah a[href="${profile}"]`).first()).toBeVisible();
+      await expect(page.locator('link[rel="canonical"]')).toHaveAttribute("href", `https://psipedia.sk${path}`);
+      await expect(page.locator('meta[name="robots"]')).not.toHaveAttribute("content", /noindex/);
+      if (path.endsWith("jazveciky")) {
+        await expect(page.getByRole("heading", { name: "Ako sa rozlišuje deväť variet jazvečíka?" })).toBeVisible();
+        await expect(page.getByRole("link", { name: "Oficiálny plemenný štandard FCI 148" })).toHaveAttribute("href", "https://www.fci.be/en/nomenclature/DACHSHUND-148.html");
+      }
+      await expectNoHorizontalOverflow(page);
+      const slug = path.split("/").at(-1);
+      await page.screenshot({path: `.e2e-artifacts/content-relations/new-group-${slug}-${width}.png`, fullPage: true});
+    }
+  }
+});

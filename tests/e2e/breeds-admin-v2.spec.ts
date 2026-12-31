@@ -210,7 +210,10 @@ test.describe("BREEDS-ADMIN Plemená Admin 2.0", () => {
     await expect(imageSection.locator("img").first()).toBeVisible();
     await imageSection.getByRole("button", { name: "Odstrániť titulnú fotografiu" }).click();
     await expect(imageSection.getByText(/verejne sa použije fallback/)).toBeVisible();
-    await expect(imageSection.locator('input[type="file"]').first()).toHaveAttribute("accept", "image/jpeg,image/png,image/webp,image/avif");
+    const uploadInput = imageSection.locator('input[type="file"]').first();
+    await expect(uploadInput).toHaveAttribute("accept", "image/jpeg,.jpg,.jpeg,image/png,.png,image/webp,.webp,image/avif,.avif");
+    await uploadInput.setInputFiles({ name: "unsupported.txt", mimeType: "text/plain", buffer: Buffer.from("not an image") });
+    await expect(page.getByText(/Nepodporovaný súbor alebo príliš veľa fotografií/)).toBeVisible();
   });
 
   test("editor is keyboard reachable, axe-clean and has no horizontal overflow at 390px", async ({ page }, testInfo) => {
