@@ -29,6 +29,9 @@ const fields = {
   frequency: "Série denne (1 až 3)",
   minMonths: "Minimálny vek v mesiacoch",
   difficulty: "Náročnosť (1 až 3)",
+  minAttempts: "Pokusy na hodnotenie (1 až 5)",
+  successPercent: "Úspešnosť v % (75 až 100)",
+  repeatDays: "Počet úspešných dní (2 až 5)",
   rank: "Poradie",
 };
 type History = {

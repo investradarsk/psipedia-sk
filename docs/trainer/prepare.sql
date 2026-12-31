@@ -13,7 +13,7 @@ CREATE INDEX IF NOT EXISTS trainer_state ON trainer_versions(state,slug,revision
 CREATE TABLE IF NOT EXISTS trainer_accounts (
   account TEXT PRIMARY KEY REFERENCES partner_accounts(id) ON DELETE CASCADE,
   revision TEXT NOT NULL,
-  payload TEXT NOT NULL CHECK(json_valid(payload) AND length(payload)<=500000)
+  payload TEXT NOT NULL CHECK(substr(payload,1,3)='v1.' AND length(payload)<=700000)
 );
 CREATE TABLE IF NOT EXISTS trainer_queue (
   day TEXT PRIMARY KEY,

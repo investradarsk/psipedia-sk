@@ -252,6 +252,13 @@ export function Workspace({
     );
   }
   function save(p: Profile) {
+    if (
+      mode === "edit" &&
+      dog.reviewed < dog.log.length &&
+      ["bolesť", "v strese"].includes(dog.log.at(-1)?.mood ?? "") &&
+      !confirm("Je pes už v poriadku a pri bolesti veterinár súhlasil s návratom k aktivite?")
+    )
+      return;
     if (mode === "new")
       replace(
         [
@@ -268,7 +275,7 @@ export function Workspace({
         calendar: dog.profile.start === p.start ? dog.calendar : {},
         breaks: dog.profile.start === p.start ? dog.breaks : [],
       });
-    setDate(p.start);
+    setDate(mode === "edit" && dog.profile.start === p.start ? today() : p.start);
     tell("");
   }
   function record(e: Entry) {
@@ -410,10 +417,22 @@ export function Workspace({
                           </p>
                         )}
                         {day.slots.map(
-                          ({ item, level, minutes, rounds, where, checked, advice, lighter }) => (
+                          ({
+                            item,
+                            level,
+                            minutes,
+                            rounds,
+                            where,
+                            checked,
+                            completedRounds,
+                            advice,
+                            lighter,
+                          }) => (
                             <article key={item.slug}>
                               <small>
-                                {checked ? "✓ Zaznamenané • " : ""}
+                                {checked
+                                  ? "✓ " + completedRounds + " z " + rounds + " sérií • "
+                                  : ""}
                                 {item.title} • {rounds} × {minutes} min
                               </small>
                               <h3>{item.lessons[level].name}</h3>
@@ -424,11 +443,29 @@ export function Workspace({
                                 <p>Odmeň už náznak, skráť vzdialenosť a odstráň rušenie.</p>
                               )}
                               <p>{item.lessons[level].success}</p>
-                              {day.date === today() && (
+                              {day.date === today() && completedRounds < rounds && (
                                 <button className={s.primary} onClick={() => run(item.slug)}>
-                                  {checked ? "Zopakovať" : "Začať tréning"}
+                                  {checked ? "Ďalšia séria po pauze" : "Začať tréning"}
                                 </button>
                               )}{" "}
+                              {checked &&
+                                day.date === today() &&
+                                rows.some((r) => r.date > day.date && !r.rest) && (
+                                  <button
+                                    onClick={() => {
+                                      const target = rows.find((r) => r.date > day.date && !r.rest);
+                                      if (target) {
+                                        update({
+                                          ...dog,
+                                          calendar: { ...dog.calendar, [target.date]: item.slug },
+                                        });
+                                        tell("Opakovanie v pláne na " + format(target.date));
+                                      }
+                                    }}
+                                  >
+                                    Zopakovať najbližší tréningový deň
+                                  </button>
+                                )}
                               {preview ? (
                                 <details>
                                   <summary>Postup</summary>
@@ -500,9 +537,8 @@ export function Workspace({
                   <section>
                     <h2>Kalendár</h2>
                     <p>
-                      Ďalšie dni sú predbežné. Postupujeme po úspechu aspoň v 80 % z troch či
-                      viacerých pokusov s výborným sústredením v dvoch rôznych dňoch. Pri únave
-                      skonči skôr.
+                      Ďalšie dni sú predbežné. Do ďalšieho kroku postupuj až pri výbornom sústredení
+                      bez rušenia. Pri únave skonči skôr.
                     </p>
                     <div className={s.calendar}>
                       {rows.map((r) => (

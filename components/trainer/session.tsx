@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { today, type Entry, type Program } from "../../lib/trainer/model";
 import type { plan } from "../../lib/trainer/engine";
 import s from "./trainer.module.css";
-export function Clock({ duration }: { duration: number }) {
+export function Clock({ duration, label }: { duration: number; label: string }) {
   const [end, start] = useState(0),
     [left, tick] = useState(duration);
   useEffect(() => {
@@ -25,6 +25,7 @@ export function Clock({ duration }: { duration: number }) {
         start(end ? 0 : Date.now() + left * 1000);
       }}
     >
+      {label + " · "}
       {!left
         ? "Čas vypršal • obnoviť"
         : (end ? "Pozastaviť" : "Spustiť") +
@@ -68,6 +69,11 @@ export function Session({
       </small>
       <h2>{l.name}</h2>
       <p>{item.kit}</p>
+      <p>
+        Pre ďalší krok • {item.successPercent} % úspešnosť alebo viac. Minimum pokusov v hodnotení
+        je {item.minAttempts}, počet úspešných dní je {item.repeatDays}. Nikdy nevynucuj ďalší
+        pokus.
+      </p>
       <aside>{item.stop}</aside>
       <ol>
         {l.steps.map((t, i) => (
@@ -81,8 +87,8 @@ export function Session({
         {item.tip} {item.mistake}
       </p>
       <div className={s.pills}>
-        <Clock duration={minutes * 60} />
-        <Clock duration={60} />
+        <Clock label="Cvik" duration={minutes * 60} />
+        <Clock label="Pauza" duration={60} />
       </div>
       <p>Druhé hodiny sú na prestávku. Pred ďalšou sériou dopraj aspoň minútu oddychu.</p>
       <h3 aria-live="polite">

@@ -18,7 +18,9 @@ export function safety(p: Profile) {
 }
 export function ready(p: Profile, list: Program[]) {
   const match = p.problem.trim() ? findPrograms(list, p.problem)[0]?.slug : "";
+  const suggested = suggestions(p);
   const priority = (a: Program) =>
+    (suggested.includes(a.slug) ? -0.5 : 0) +
     (a.slug === match ? -20 : 0) +
     (["privolanie", "nechaj", "pusti"].includes(a.slug) ? -5 : 0) +
     a.difficulty +
@@ -36,11 +38,16 @@ export function suggestions(p: Profile) {
         ? ["cistotnost", "socializacia", "hryzenie"]
         : ["pozornost", "vodzka", "miesto"];
 }
-export function response(e: Entry) {
+export function response(e: Entry, p?: Program) {
   if (e.mood !== "uvoľnený") return "pauza";
   if (e.busy || e.hits / e.tries < 0.6 || e.focus === "slabé" || e.effort === "ťažké")
     return "uľahčiť";
-  if (e.tries >= 3 && e.hits / e.tries >= 0.8 && e.focus === "výborné") return "úspech";
+  if (
+    e.tries >= (p?.minAttempts ?? 3) &&
+    e.hits * 100 >= e.tries * (p?.successPercent ?? 80) &&
+    e.focus === "výborné"
+  )
+    return "úspech";
   return "opakovať";
 }
 export function progress(d: Dog, p: Program) {
@@ -68,14 +75,18 @@ export function progress(d: Dog, p: Program) {
       continue;
     }
     level = e.level;
-    done = false;
-    const r = response(e);
+    const r = response(e, p);
+    if (r !== "úspech" || level < p.lessons.length - 1) done = false;
     lighter = r === "uľahčiť" || r === "pauza";
     if (r === "úspech") {
+      if (done) {
+        advice = "Cieľ splnený. Ďalšie opakovanie nie je potrebné.";
+        continue;
+      }
       if (lastDay !== e.date) streak++;
       lastDay = e.date;
       advice = "Zopakuj rovnaký krok ešte v iný deň.";
-      if (streak >= 2) {
+      if (streak >= p.repeatDays) {
         done = level === p.lessons.length - 1;
         if (!done) level++;
         advice = done
@@ -115,14 +126,25 @@ export function plan(d: Dog, list: Program[]) {
   const gentle = p.months < 6 || p.months >= 96 || p.nature === "citlivý";
   const start = p.start;
   const recent = d.log.at(-1);
-  const retry = recent && response(recent) !== "úspech" ? recent.goal : "";
+  const states = new Map(pool.map((item) => [item.slug, progress(d, item)]));
+  const retry =
+    recent &&
+    response(
+      recent,
+      pool.find((a) => a.slug === recent.goal),
+    ) !== "úspech"
+      ? recent.goal
+      : "";
   return Array.from({ length: p.days }, (_, index) => {
     const date = plus(start, index);
     const light = index % 4 === 3;
     const completed = d.log.filter((l) => l.date === date);
     const custom = d.calendar[date];
     const first = custom || (recent && plus(recent.date, 1) === date ? retry : "");
-    const offset = Math.floor(index / 2) % Math.max(1, pool.length);
+    const offset =
+      (Math.floor(index / 2) *
+        (gentle || p.minutes < 10 ? 1 : Math.min(3, Math.floor(p.minutes / 5)))) %
+      Math.max(1, pool.length);
     const ordered = [...pool.slice(offset), ...pool.slice(0, offset)].sort(
       (a, b) => Number(b.slug === first) - Number(a.slug === first),
     );
@@ -137,9 +159,15 @@ export function plan(d: Dog, list: Program[]) {
               light || gentle || p.minutes < 10 ? 1 : Math.min(3, Math.floor(p.minutes / 5)),
             )
             .map((item) => {
-              const state = progress(d, item);
-              const busy = p.place === "vonku medzi ľuďmi";
-              const easy = light || state.lighter || gentle || p.nature === "temperamentný" || busy;
+              const state = states.get(item.slug)!;
+              const busy = p.place === "vonku medzi ľuďmi" && state.level < 2;
+              const easy =
+                light ||
+                state.lighter ||
+                gentle ||
+                p.nature === "temperamentný" ||
+                busy ||
+                (item.difficulty === 3 && p.skill !== "pokročilý");
               const minutes = Math.min(
                 Math.max(1, Math.floor(p.minutes / Math.min(3, ordered.length)) - 1),
                 easy ? 1 : item.minutes,
@@ -168,6 +196,7 @@ export function plan(d: Dog, list: Program[]) {
                 rounds,
                 where,
                 checked: completed.some((e) => e.goal === item.slug),
+                completedRounds: completed.filter((e) => e.goal === item.slug).length,
               };
             });
     return { date, rest, light, slots, blocked, completed };

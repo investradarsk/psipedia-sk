@@ -2,6 +2,9 @@ import type { Program } from "./model.ts";
 export const drafts: Program[] = [
   {
     slug: "privolanie",
+    minAttempts: 3,
+    successPercent: 80,
+    repeatDays: 2,
     title: "Privolanie psa",
     category: "Výcvik",
     terms: "ignoruje vonku nepride privolat vola uteka pistalka",
@@ -48,6 +51,9 @@ export const drafts: Program[] = [
   },
   {
     slug: "vodzka",
+    minAttempts: 3,
+    successPercent: 80,
+    repeatDays: 2,
     title: "Voľná vôdzka",
     category: "Výcvik",
     terms: "taha voditko prechadzka vodzke",
@@ -94,6 +100,9 @@ export const drafts: Program[] = [
   },
   {
     slug: "pozornost",
+    minAttempts: 3,
+    successPercent: 80,
+    repeatDays: 2,
     title: "Sústredenie vonku",
     category: "Výcvik",
     terms: "ignoruje vonku nevnima nesustredi pozornost okolie",
@@ -142,6 +151,9 @@ export const drafts: Program[] = [
   },
   {
     slug: "polohy",
+    minAttempts: 3,
+    successPercent: 80,
+    repeatDays: 2,
     title: "Sadni a ľahni",
     category: "Výcvik",
     terms: "sadnut lahnut polohy sadni",
@@ -188,6 +200,9 @@ export const drafts: Program[] = [
   },
   {
     slug: "zostan",
+    minAttempts: 3,
+    successPercent: 80,
+    repeatDays: 2,
     title: "Zostaň",
     category: "Výcvik",
     terms: "cakanie vydrz nevydrzi zostan",
@@ -234,6 +249,9 @@ export const drafts: Program[] = [
   },
   {
     slug: "odlozenie",
+    minAttempts: 3,
+    successPercent: 80,
+    repeatDays: 2,
     title: "Odloženie na diaľku",
     category: "Výcvik",
     terms: "odist vzdialenost odlozenie dialku",
@@ -280,6 +298,9 @@ export const drafts: Program[] = [
   },
   {
     slug: "pusti",
+    minAttempts: 3,
+    successPercent: 80,
+    repeatDays: 2,
     title: "Pustenie predmetu",
     category: "Výcvik",
     terms: "nepusti pusti vymena hracka predmet",
@@ -326,6 +347,9 @@ export const drafts: Program[] = [
   },
   {
     slug: "nechaj",
+    minAttempts: 3,
+    successPercent: 80,
+    repeatDays: 2,
     title: "Ignorovanie potravy zo zeme",
     category: "Výcvik",
     terms: "zere zo zeme odpadky potravu nechaj",
@@ -372,6 +396,9 @@ export const drafts: Program[] = [
   },
   {
     slug: "vitanie",
+    minAttempts: 3,
+    successPercent: 80,
+    repeatDays: 2,
     title: "Skákanie na ľudí",
     category: "Správanie",
     terms: "skace skakanie navsteva ludia vitanie",
@@ -420,6 +447,9 @@ export const drafts: Program[] = [
   },
   {
     slug: "dvere",
+    minAttempts: 1,
+    successPercent: 100,
+    repeatDays: 3,
     title: "Štekanie pri dverách",
     category: "Správanie",
     terms: "steka zvoncek zvonenie dvere kurier",
@@ -463,6 +493,9 @@ export const drafts: Program[] = [
   },
   {
     slug: "miesto",
+    minAttempts: 3,
+    successPercent: 80,
+    repeatDays: 2,
     title: "Pokoj na mieste",
     category: "Správanie",
     terms: "nevie vypnut odpocivat pokoj deka miesto",
@@ -509,6 +542,9 @@ export const drafts: Program[] = [
   },
   {
     slug: "hygiena",
+    minAttempts: 1,
+    successPercent: 100,
+    repeatDays: 3,
     title: "Manipulácia a hygiena",
     category: "Každodenný život",
     terms: "kefa cesanie pazury dotyk labky hygiena",
@@ -557,6 +593,9 @@ export const drafts: Program[] = [
   },
   {
     slug: "cistotnost",
+    minAttempts: 1,
+    successPercent: 100,
+    repeatDays: 3,
     title: "Čistotnosť šteniat",
     category: "Šteniatka",
     terms: "cika doma potreba vencenie mlacky steniatko",
@@ -603,6 +642,9 @@ export const drafts: Program[] = [
   },
   {
     slug: "hryzenie",
+    minAttempts: 3,
+    successPercent: 80,
+    repeatDays: 2,
     title: "Hryzenie rúk",
     category: "Šteniatka",
     terms: "hryzie hryzenie ruky zuby kuse nohavice",
@@ -651,6 +693,9 @@ export const drafts: Program[] = [
   },
   {
     slug: "socializacia",
+    minAttempts: 1,
+    successPercent: 100,
+    repeatDays: 3,
     title: "Šetrná socializácia",
     category: "Šteniatka",
     terms: "socializacia podnety mesto zvuky ludia psy",
@@ -697,6 +742,9 @@ export const drafts: Program[] = [
   },
   {
     slug: "samota",
+    minAttempts: 1,
+    successPercent: 100,
+    repeatDays: 3,
     title: "Učenie samostatnosti",
     category: "Správanie",
     terms: "sam doma samota samostatnost odchod",
@@ -743,6 +791,9 @@ export const drafts: Program[] = [
   },
   {
     slug: "auto",
+    minAttempts: 1,
+    successPercent: 100,
+    repeatDays: 3,
     title: "Cestovanie autom",
     category: "Každodenný život",
     terms: "auto jazda cestovanie nastup kufor",
@@ -789,6 +840,9 @@ export const drafts: Program[] = [
   },
   {
     slug: "nosework",
+    minAttempts: 3,
+    successPercent: 80,
+    repeatDays: 2,
     title: "Nosework a čuchové hry",
     category: "Športy",
     terms: "cuch pach nos hladanie nosework",
@@ -835,6 +889,9 @@ export const drafts: Program[] = [
   },
   {
     slug: "aport",
+    minAttempts: 3,
+    successPercent: 80,
+    repeatDays: 2,
     title: "Aportovanie",
     category: "Športy",
     terms: "aport retriever dones lopta dummy prines",
@@ -881,6 +938,9 @@ export const drafts: Program[] = [
   },
   {
     slug: "vystavy",
+    minAttempts: 3,
+    successPercent: 80,
+    repeatDays: 2,
     title: "Príprava na výstavy",
     category: "Športy",
     terms: "vystava postoj kruh rozhodca vystavy",
@@ -929,6 +989,9 @@ export const drafts: Program[] = [
   },
   {
     slug: "sport",
+    minAttempts: 3,
+    successPercent: 80,
+    repeatDays: 2,
     title: "Základy psích športov",
     category: "Športy",
     terms: "sport agility ovladatelnost smer kuzel",

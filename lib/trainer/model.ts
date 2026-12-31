@@ -2,7 +2,17 @@ import { z } from "zod";
 export const key = z.string().regex(/^[a-z][a-z0-9-]{1,63}$/);
 const short = z.string().trim().min(1).max(120);
 const copy = z.string().trim().min(8).max(1200);
-export const source = z.url({ protocol: /^https$/ }).max(500);
+export const source = z
+  .url({ protocol: /^https$/ })
+  .max(500)
+  .refine((link) => {
+    try {
+      const u = new URL(link);
+      return !u.username && !u.password && !!u.hostname;
+    } catch {
+      return false;
+    }
+  });
 export const lesson = z
   .object({ name: short, steps: z.array(copy).min(2).max(10), success: copy })
   .strict();
@@ -18,6 +28,9 @@ export const program = z
     frequency: z.int().min(1).max(3),
     rank: z.int().min(0).max(9999),
     minMonths: z.int().min(2).max(240),
+    minAttempts: z.int().min(1).max(5),
+    successPercent: z.int().min(75).max(100),
+    repeatDays: z.int().min(2).max(5),
     difficulty: z.int().min(1).max(3),
     tip: copy,
     mistake: copy,
@@ -51,7 +64,7 @@ export const entry = z
     busy: z.boolean(),
   })
   .strict()
-  .refine((v) => v.hits <= v.tries);
+  .refine((v) => v.hits <= v.tries && (v.tries > 0 || v.mood !== "uvoľnený"));
 export type Entry = z.infer<typeof entry>;
 export const profile = z
   .object({
@@ -86,7 +99,7 @@ export const profile = z
     baseline: z.record(key, z.enum(["ešte nie", "zvláda doma", "aj vonku"])),
     minutes: z.int().min(1).max(90),
     days: z.union([z.literal(7), z.literal(14), z.literal(30)]),
-    start: day,
+    start: day.refine((v) => v >= "2020-01-01" && v <= "2099-12-31"),
   })
   .strict();
 export type Profile = z.infer<typeof profile>;
@@ -99,7 +112,8 @@ export const dog = z
     calendar: z.record(day, key),
     breaks: z.array(day).max(366),
   })
-  .strict();
+  .strict()
+  .refine((d) => d.reviewed <= d.log.length);
 export type Dog = z.infer<typeof dog>;
 export const pack = z
   .array(dog)
@@ -139,13 +153,13 @@ export const normalize = (s: string) =>
 export function warning(input: string) {
   const s = normalize(input);
   if (
-    /kriva|zvrac|vrac[i a]|bolest|boli |nezer|nechce jest|nechce pit|hna[c k]|dus[i e]|krvac|zran|operac|nevl[a]dz|apatick|dycha|chor[ey]|ran[au] |prehlto|otrav|zachvat|ochrn|labk.*bol/.test(
+    /kriva|krivanie|zvrac|vracia potravu|bolest|boli |kasel|kasle|teplot|horuck|bezvedom|nechodi|nepostavi|nadut|nafuk|krv v|uraz|zlomen|opuch|krc[e o]|nechuten|vyrazk|svrb|parazit|po zakroku|hnisa|siti[e a]|sitou|ochorel|veterinar|bolava|bolavy|nechce chodit|unaveny|chory|priznak|dusnost|nejedol|nepije|prehlto|nezer|nechce jest|nechce pit|hna[c k]|dus[i e]|krvac|zran|operac|nevl[a]dz|apatick|dycha|chor[ey]|ran[au] |prehlto|otrav|zachvat|ochrn|labk.*bol/.test(
       s,
     )
   )
     return "Tréning odlož a kontaktuj veterinára. Pri ťažkostiach s dýchaním, otrave alebo vážnom úraze volaj pohotovosť ihneď.";
   if (
-    /agres|vrci|vrca|pohry|uhryz|hryzie (det|ludi|do krvi)|utoci|napada|vybieha po|strazi|panik|separac|uzkost|trasie|boji|strach|sam.*(zav[y i]|nic[i a]|steka)|zuri/.test(
+    /agres|vyje|zavija|vrci|vrca|hryzie ma do krvi|bojazliv|reaktiv|zautoc|kusol|hryzie dieta|hryzie navstev|seba zran|sebaposkod|znasa samotu zle|nezvlada samotu|pohry|uhryz|hryzie (det|ludi|do krvi)|utoci|napada|vybieha po|strazi|panik|separac|uzkost|trasie|boji|strach|sam.*(zav[y i]|nic[i a]|steka)|zuri/.test(
       s,
     )
   )

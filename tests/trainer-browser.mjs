@@ -1,6 +1,6 @@
 import { chromium } from "@playwright/test";
 import assert from "node:assert/strict";
-import { mkdirSync } from "node:fs";
+import { readFileSync, mkdirSync } from "node:fs";
 const url = "http://localhost:5173";
 mkdirSync("trainer-evidence", { recursive: true });
 const browser = await chromium.launch();
@@ -77,6 +77,25 @@ try {
       await page.getByText("Všetky záznamy (0)").waitFor();
       await button("Neo");
       await page.getByText("Všetky záznamy (1)").waitFor();
+      const tokens = JSON.parse(readFileSync("trainer-local.sessions", "utf8"));
+      const transfer = (n, data) =>
+        page.request.post(url + "/api/trener", {
+          headers: { Origin: url, Cookie: "__Host-psipedia_partner_session=" + tokens[n] },
+          data,
+        });
+      const dogs = await page.evaluate(() =>
+        JSON.parse(localStorage.getItem("psipedia.trener.v1")),
+      );
+      const saved = await transfer(0, { action: "save", revision: null, dogs });
+      assert.equal(saved.status(), 200);
+      const { revision } = await saved.json();
+      const read = await transfer(0, { action: "read" });
+      assert.deepEqual((await read.json()).dogs, dogs);
+      assert.deepEqual((await (await transfer(1, { action: "read" })).json()).dogs, []);
+      assert.equal((await transfer(1, { action: "delete", revision })).status(), 409);
+      assert.equal((await transfer(0, { action: "save", revision: null, dogs })).status(), 409);
+      assert.equal((await transfer(0, { action: "delete", revision })).status(), 200);
+      assert.deepEqual((await (await transfer(0, { action: "read" })).json()).dogs, []);
       console.log(width, "OK");
     } catch (err) {
       await page.screenshot({ path: "trainer-evidence/failure" + width + ".png" });

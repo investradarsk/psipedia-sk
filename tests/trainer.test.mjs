@@ -200,3 +200,18 @@ test("One distinct editorial candidate per Bratislava date, never published auto
   assert.equal((await catalog(db)).length, 0);
   sql.close();
 });
+test("An approved change to progression rules changes the personal plan without code changes", () => {
+  const d = neo();
+  const rule = { ...recall, minAttempts: 1, successPercent: 100, repeatDays: 3 };
+  for (const n of [0, 1, 2]) log(d, n, { hits: 1, tries: 1 });
+  assert.equal(progress(d, recall).level, 0);
+  assert.equal(progress(d, rule).level, 1);
+  assert.throws(() => program.parse({ ...rule, repeatDays: 0 }));
+});
+test("A goal stays mastered through optional high-quality maintenance", () => {
+  const d = neo();
+  for (let i = 0; i < 7; i++) log(d, i);
+  assert(progress(d, recall).done);
+  log(d, 7, { focus: "slabé" });
+  assert(!progress(d, recall).done);
+});

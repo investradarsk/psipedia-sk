@@ -1,3 +1,5 @@
+import { env } from "cloudflare:workers";
+import { encryptPii, decryptPii } from "@/lib/pii-crypto";
 import { getPartnerSession } from "@/lib/partner-auth";
 import { assertPartnerJsonMutation } from "@/lib/partner-security";
 import { database, json, body } from "@/lib/trainer/server";
@@ -22,6 +24,7 @@ export async function POST(request: Request) {
     const db = database(),
       id = user.accountId;
     const op = input.data;
+    const secret = (env as unknown as { PII_ENCRYPTION_KEY: string }).PII_ENCRYPTION_KEY;
     if (op.action === "read") {
       const row = await db
         .prepare("SELECT revision,payload FROM trainer_accounts WHERE account=?")
@@ -29,7 +32,10 @@ export async function POST(request: Request) {
         .first<{ revision: string; payload: string }>();
       return json(
         row
-          ? { revision: row.revision, dogs: pack.parse(JSON.parse(row.payload)) }
+          ? {
+              revision: row.revision,
+              dogs: pack.parse(JSON.parse(await decryptPii(row.payload, secret))),
+            }
           : { revision: null, dogs: [] },
       );
     }
@@ -45,13 +51,13 @@ export async function POST(request: Request) {
               .prepare(
                 "UPDATE trainer_accounts SET payload=?,revision=? WHERE account=? AND revision=?",
               )
-              .bind(JSON.stringify(op.dogs), revision, id, op.revision)
+              .bind(await encryptPii(JSON.stringify(op.dogs), secret), revision, id, op.revision)
               .run()
           : await db
               .prepare(
                 "INSERT OR IGNORE INTO trainer_accounts(account,payload,revision) VALUES(?,?,?)",
               )
-              .bind(id, JSON.stringify(op.dogs), revision)
+              .bind(id, await encryptPii(JSON.stringify(op.dogs), secret), revision)
               .run();
     return result.meta.changes === 1
       ? json({ revision: op.action === "delete" ? null : revision })

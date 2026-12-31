@@ -23,10 +23,14 @@ export function Guide({ item: p }: { item: Program }) {
   return (
     <article>
       <small>
-        {p.category} / {p.lessons.length} cviky • najviac {p.minutes} min na sériu, {p.frequency}×
+        {p.category} / {p.lessons.length} kroky • najviac {p.minutes} min na sériu, {p.frequency}×
         denne
       </small>
       <h2>{p.title}</h2>
+      <p>
+        Podmienka postupu • aspoň {p.successPercent} % úspešnosť. Minimum pokusov za hodnotenie je{" "}
+        {p.minAttempts}. Počet úspešných dní je {p.repeatDays}. Pes musí byť pokojný a sústredený.
+      </p>
       <p>{p.goal}</p>
       {p.media.endsWith(".mp4") ? (
         <video controls preload="none" src={p.media} aria-label={p.title} />

@@ -55,6 +55,7 @@ jobs:
             echo 'GEMINI_EXTERNAL_AGENT_ENABLED=false'
             echo 'GEMINI_EXTERNAL_AGENT_SCHEDULED_ENABLED=false'
           } > .dev.vars
+          cat trainer-local.vars >> .dev.vars
       - name: Start isolated local app
         run: |
           mkdir -p .e2e-artifacts/pr-visual
@@ -71,6 +72,7 @@ jobs:
           fi
       - name: Initialize local managed sections
         env:
+          PSIPEDIA_E2E_LOCAL_BOOTSTRAP: "1"
           E2E_BASE_URL: http://localhost:5173
         run: node scripts/bootstrap-phase5-e2e.mjs sections-only
       - run: node tests/trainer-browser.mjs
