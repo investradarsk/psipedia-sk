@@ -1,10 +1,10 @@
 "use client";
+import Link from "next/link";
 import { useEffect, useState } from "react";
 import {
   findPrograms,
   warning,
   today,
-  plus,
   pack,
   type Dog,
   type Program,
@@ -57,8 +57,14 @@ function Finder({
       ) : (
         <>
           <p>
-            {results.length} programov · <a href="/adresar/treneri">Nájsť trénera</a> ·{" "}
-            <a href="/clanky">Magazín</a>
+            {results.length} programov ·{" "}
+            <Link prefetch={false} href="/adresar/treneri">
+              Nájsť trénera
+            </Link>{" "}
+            ·{" "}
+            <Link prefetch={false} href="/clanky">
+              Magazín
+            </Link>
           </p>
           <div className={s.grid}>
             {results.map((p) => (
@@ -66,16 +72,24 @@ function Finder({
                 <small>
                   {p.category} • {p.minutes} min
                 </small>
-                <h3>{preview ? p.title : <a href={"/trener/" + p.slug}>{p.title}</a>}</h3>
+                <h3>
+                  {preview ? (
+                    p.title
+                  ) : (
+                    <Link prefetch={false} href={"/trener/" + p.slug}>
+                      {p.title}
+                    </Link>
+                  )}
+                </h3>
                 <p>{p.goal}</p>
                 <button onClick={() => choose(p.slug)}>Pridať do plánu</button>
                 {preview ? (
                   <button onClick={() => show(p.slug)}>Náhľad</button>
                 ) : (
                   <p>
-                    <a href={"/clanky?hladat=" + encodeURIComponent(p.article)}>
+                    <Link prefetch={false} href={"/clanky?hladat=" + encodeURIComponent(p.article)}>
                       Súvisiace čítanie
-                    </a>
+                    </Link>
                   </p>
                 )}
               </article>
@@ -183,24 +197,34 @@ export function Workspace({
   const dog = dogs[index];
   const key = preview ? localKey + ".preview" : localKey;
   useEffect(() => {
-    let saved: Dog[] = [];
-    try {
-      saved = pack.parse(JSON.parse(localStorage.getItem(key) ?? "[]"));
-      setDogs(saved);
-    } catch {
-      alert("Dáta sa nedajú bezpečne načítať. Pred ďalším ukladaním skontroluj úložisko.");
-      view("error");
-      return;
-    }
-    const params = new URLSearchParams(location.search);
-    const requested = params.get("ciel") ?? "";
-    select(requested);
-    view(saved.length && !requested ? "plan" : saved.length ? "edit" : "new");
+    const load = window.setTimeout(() => {
+      let saved: Dog[] = [];
+      try {
+        saved = pack.parse(JSON.parse(localStorage.getItem(key) ?? "[]"));
+        setDogs(saved);
+      } catch {
+        alert("Dáta sa nedajú bezpečne načítať. Pred ďalším ukladaním skontroluj úložisko.");
+        view("error");
+        return;
+      }
+      const params = new URLSearchParams(location.search);
+      const requested = params.get("ciel") ?? "";
+      select(requested);
+      view(saved.length && !requested ? "plan" : saved.length ? "edit" : "new");
+    }, 0);
+    let previous = today();
     const timer = setInterval(() => {
       const now = today();
-      if (now !== date && date === today(new Date(Date.now() - 60000))) setDate(now);
+      if (now !== previous) {
+        const prior = previous;
+        setDate((d) => (d === prior ? now : d));
+        previous = now;
+      }
     }, 30000);
-    return () => clearInterval(timer);
+    return () => {
+      clearInterval(timer);
+      clearTimeout(load);
+    };
   }, [key]);
   function replace(next: Dog[], active = 0) {
     const valid = pack.safeParse(next);
@@ -269,7 +293,9 @@ export function Workspace({
           {dog && mode === "plan" ? dog.profile.name + " • váš plán" : "Každý pes má svoje tempo"}
         </h1>
         <p>Krátke lekcie, čas na oddych a ďalší krok podľa toho, čo sa vám podarilo.</p>
-        <a href="#programy">Prejsť na programy ↓</a>
+        <Link prefetch={false} href="#programy">
+          Prejsť na programy ↓
+        </Link>
       </header>
       {storage && <aside role="alert">{storage}</aside>}
       {mode === "error" ? (
@@ -347,7 +373,11 @@ export function Workspace({
                   Vymazať zo zariadenia
                 </button>
               </div>
-              {breed && <a href={breed.href}>{breed.name} v atlase</a>}
+              {breed && (
+                <Link prefetch={false} href={breed.href}>
+                  {breed.name} v atlase
+                </Link>
+              )}
               {notice && <aside role="status">{notice}</aside>}
               {!ready(dog.profile, items).length && (
                 <aside>Vybrané programy nie sú dostupné. Uprav ciele.</aside>
@@ -511,7 +541,10 @@ export function Workspace({
       {items.length === 0 ? (
         <aside>
           Prvé programy čakajú na overenie. Zatiaľ si pozri{" "}
-          <a href="/aktivity">Výcvik a aktivity</a>.
+          <Link prefetch={false} href="/aktivity">
+            Výcvik a aktivity
+          </Link>
+          .
         </aside>
       ) : (
         <Finder

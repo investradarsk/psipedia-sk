@@ -1,0 +1,98 @@
+import { chromium } from "@playwright/test";
+import assert from "node:assert/strict";
+import { mkdirSync } from "node:fs";
+const url = "http://localhost:5173";
+mkdirSync("trainer-evidence", { recursive: true });
+const browser = await chromium.launch();
+try {
+  for (const width of [320, 390, 1440]) {
+    const page = await browser.newPage({ viewport: { width, height: 900 } });
+    page.setDefaultTimeout(20000);
+    page.on("pageerror", (err) => console.error(err.message));
+    const button = (name) => page.getByRole("button", { name, exact: true }).first().click();
+    const check = async (stage) => {
+      const diff = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+      await page.screenshot({ path: "trainer-evidence/" + stage + width + ".png" });
+      assert.equal(diff, 0, stage + " " + width);
+    };
+    try {
+      const noAccount = await page.request.post(url + "/api/trener", {
+        headers: { Origin: url },
+        data: { action: "read" },
+      });
+      assert.equal(noAccount.status(), 401);
+      const wrong = await page.request.post(url + "/api/trener", {
+        headers: { Origin: "https://other.invalid" },
+        data: { action: "read" },
+      });
+      assert.equal(wrong.status(), 403);
+      await page.goto(url, { waitUntil: "domcontentloaded" });
+      const banner = page.getByRole("link", { name: "Vytvoriť tréningový plán" }).first();
+      await banner.scrollIntoViewIfNeeded();
+      await check("banner");
+      await banner.click();
+      await page.waitForURL(/\/trener/);
+      await page.getByLabel("Meno psa").fill("Neo");
+      await page.getByLabel("Plemeno", { exact: true }).fill("Labradorský retriever");
+      await page.getByLabel("Línia", { exact: true }).selectOption("pracovná");
+      await page
+        .getByLabel("Zdravie", { exact: true })
+        .selectOption("po zákroku alebo obmedzený pohyb");
+      await page
+        .getByLabel("Správanie a bezpečnosť", { exact: true })
+        .selectOption("bez varovných prejavov");
+      assert(await page.getByRole("button", { name: "Pokračovať", exact: true }).isDisabled());
+      await page.getByLabel("Zdravie", { exact: true }).selectOption("bez obmedzení");
+      await check("setup");
+      await button("Pokračovať");
+      await button("★ Privolanie psa");
+      await button("★ Aportovanie");
+      await check("goals");
+      await button("Pokračovať");
+      await button("20 min");
+      await button("Vytvoriť plán");
+      await page.getByText("Spoločný tréning", { exact: true }).waitFor();
+      await check("plan");
+      await page.context().setOffline(true);
+      await button("Začať tréning");
+      await button("Nevyšlo");
+      await page.getByLabel("Poznámka", { exact: true }).fill("Skúška vonku");
+      await button("Uložiť tréning");
+      await page.getByRole("status").filter({ hasText: "ľahšej" }).first().waitFor();
+      await page.context().setOffline(false);
+      await page.reload({ waitUntil: "domcontentloaded" });
+      await page.getByText("Neo • váš plán").waitFor();
+      await page.getByText("Všetky záznamy (1)").click();
+      await page.getByText("Skúška vonku", { exact: false }).first().waitFor();
+      await button("+ Ďalší pes");
+      await page.getByLabel("Meno psa").fill("Darcy");
+      await page.getByLabel("Zdravie", { exact: true }).selectOption("bez obmedzení");
+      await page
+        .getByLabel("Správanie a bezpečnosť", { exact: true })
+        .selectOption("bez varovných prejavov");
+      await button("Pokračovať");
+      await button("★ Voľná vôdzka");
+      await button("Pokračovať");
+      await button("Vytvoriť plán");
+      await page.getByText("Všetky záznamy (0)").waitFor();
+      await button("Neo");
+      await page.getByText("Všetky záznamy (1)").waitFor();
+      console.log(width, "OK");
+    } catch (err) {
+      await page.screenshot({ path: "trainer-evidence/failure" + width + ".png" });
+      console.error(
+        (
+          await page
+            .locator("main")
+            .innerText()
+            .catch(() => "")
+        ).slice(0, 600),
+      );
+      throw err;
+    } finally {
+      await page.close();
+    }
+  }
+} finally {
+  await browser.close();
+}

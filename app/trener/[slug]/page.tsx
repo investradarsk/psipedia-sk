@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { cache } from "react";
 import { published } from "@/lib/trainer/server";
@@ -23,10 +24,14 @@ export default async function Lesson({ params }: Props) {
       <header>
         <small>Psipedia / Výcvik</small>
         <h1>{p.title}</h1>
-        <a href={"/trener?ciel=" + p.slug + "#nastavenie"}>Vytvoriť tréningový plán</a>
+        <Link prefetch={false} href={"/trener?ciel=" + p.slug + "#nastavenie"}>
+          Vytvoriť tréningový plán
+        </Link>
       </header>
       <Guide item={p} />
-      <a href="/trener#programy">Všetky programy</a>
+      <Link prefetch={false} href="/trener#programy">
+        Všetky programy
+      </Link>
     </main>
   );
 }

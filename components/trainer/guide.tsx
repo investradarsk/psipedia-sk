@@ -1,10 +1,17 @@
+import Link from "next/link";
 import type { Program } from "../../lib/trainer/model";
 export function Support({ message }: { message: string }) {
   return (
     <aside role="alert">
       <strong>Najskôr bezpečnosť</strong>
       <p>{message}</p>
-      <a href="/adresar/veterinari">Veterinári</a> · <a href="/adresar/treneri">Tréneri a školy</a>
+      <Link prefetch={false} href="/adresar/veterinari">
+        Veterinári
+      </Link>{" "}
+      ·{" "}
+      <Link prefetch={false} href="/adresar/treneri">
+        Tréneri a školy
+      </Link>
       <p>
         Over si vzdelanie v oblasti správania a prácu bez trestov. Pri výraznom strachu alebo
         agresii požiadaj veterinára o odporúčanie.
@@ -74,25 +81,40 @@ export function Guide({ item: p }: { item: Program }) {
       <ul>
         {p.sources.map((s) => (
           <li key={s}>
-            <a href={s} rel="noreferrer">
+            <Link prefetch={false} href={s} rel="noreferrer">
               {new URL(s).hostname} • {new URL(s).pathname.split("/").filter(Boolean).at(-1)}
-            </a>
+            </Link>
           </li>
         ))}
         <li>
-          <a href="https://avsab.org/wp-content/uploads/2024/12/AVSAB-Humane-Dog-Training-Position-Statement-2021.pdf">
+          <Link
+            prefetch={false}
+            href="https://avsab.org/wp-content/uploads/2024/12/AVSAB-Humane-Dog-Training-Position-Statement-2021.pdf"
+          >
             AVSAB • tréning založený na odmene
-          </a>
+          </Link>
         </li>
         <li>
-          <a href="https://pubmed.ncbi.nlm.nih.gov/33326450/">
+          <Link prefetch={false} href="https://pubmed.ncbi.nlm.nih.gov/33326450/">
             Vieira de Castro a kol. • welfare pri výcviku
-          </a>
+          </Link>
         </li>
       </ul>
-      <a href={"/clanky?hladat=" + encodeURIComponent(p.article)}>Články k téme</a> ·{" "}
-      <a href="/plemena">Atlas plemien</a> · <a href="/aktivity/psie-sporty">Psie športy</a> ·{" "}
-      <a href="/adresar/treneri">Tréneri</a>
+      <Link prefetch={false} href={"/clanky?hladat=" + encodeURIComponent(p.article)}>
+        Články k téme
+      </Link>{" "}
+      ·{" "}
+      <Link prefetch={false} href="/plemena">
+        Atlas plemien
+      </Link>{" "}
+      ·{" "}
+      <Link prefetch={false} href="/aktivity/psie-sporty">
+        Psie športy
+      </Link>{" "}
+      ·{" "}
+      <Link prefetch={false} href="/adresar/treneri">
+        Tréneri
+      </Link>
     </article>
   );
 }

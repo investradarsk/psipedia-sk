@@ -7,21 +7,20 @@ import { drafts } from "@/lib/trainer/catalog";
 export const dynamic = "force-dynamic";
 export default async function AdminTrainer() {
   const user = await requireAdminPageUser("/admin/nastavenia/trener");
-  let available = true;
-  const rows = await catalog(database(), true).catch(() => {
-    available = false;
-    return drafts.map((content) => ({ content, state: "draft", revision: 0, evidence: "" }));
-  });
-  const queue = await database()
-    .prepare(
-      "SELECT day,slug,proposal FROM trainer_queue WHERE handled=0 ORDER BY day DESC LIMIT 50",
-    )
-    .all<Proposal>()
-    .then((x) => x.results)
-    .catch(() => {
-      available = false;
-      return [];
-    });
+  const data = await Promise.all([
+    catalog(database(), true),
+    Promise.resolve().then(() =>
+      database()
+        .prepare(
+          "SELECT day,slug,proposal FROM trainer_queue WHERE handled=0 ORDER BY day DESC LIMIT 50",
+        )
+        .all<Proposal>(),
+    ),
+  ]).catch(() => null);
+  const rows =
+    data?.[0] ?? drafts.map((content) => ({ content, state: "draft", revision: 0, evidence: "" }));
+  const queue = data?.[1].results ?? [];
+  const available = Boolean(data);
   return (
     <AdminShell
       user={user}

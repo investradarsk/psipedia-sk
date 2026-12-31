@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { useEffect, useState } from "react";
 import { today, type Entry, type Program } from "../../lib/trainer/model";
 import type { plan } from "../../lib/trainer/engine";
@@ -153,5 +154,9 @@ export function Session({
   );
 }
 export function LessonLink({ p }: { p: Program }) {
-  return <a href={"/trener/" + p.slug}>Postup a zdroje</a>;
+  return (
+    <Link prefetch={false} href={"/trener/" + p.slug}>
+      Postup a zdroje
+    </Link>
+  );
 }

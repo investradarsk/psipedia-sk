@@ -4,7 +4,6 @@ import {
   initial,
   type Profile,
   type Program,
-  warning,
   findPrograms,
   today,
 } from "../../lib/trainer/model";
