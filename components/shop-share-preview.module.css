@@ -358,3 +358,86 @@
     font-size: 13px;
   }
 }
+
+.quantityBlock {
+  display: grid;
+  gap: 7px;
+  min-width: 0;
+  padding-block: 10px;
+}
+.quantityRow,
+.undo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.stepper {
+  display: grid;
+  grid-template-columns: 44px 60px 44px;
+  background: white;
+  border: 1px solid #c5d6cd;
+  border-radius: 12px;
+}
+.stepper button,
+.undo button {
+  min-height: 44px;
+  color: #174d3a;
+  border: none;
+  background: #edf5ee;
+  border-radius: 11px;
+  cursor: pointer;
+  font: inherit;
+  font-weight: 700;
+}
+.stepper button {
+  font-size: 22px;
+  touch-action: manipulation;
+}
+.stepper button:disabled {
+  opacity: .42;
+  cursor: default;
+}
+.quantityBlock .stepper input[type="number"] {
+  appearance: textfield;
+  padding: 4px;
+  text-align: center;
+  border: none;
+  font-weight: 700;
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+}
+.stepper input::-webkit-inner-spin-button,
+.stepper input::-webkit-outer-spin-button {
+  appearance: none;
+  margin: 0;
+}
+.linePrice {
+  display: grid;
+  gap: 2px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  color: #174d3a;
+}
+.variantThumb,
+.orderList .localProof {
+  display: block;
+  width: 88px;
+  height: 88px;
+  object-fit: contain;
+  border-radius: 10px;
+  background: #f7f8f5;
+}
+.undo {
+  background: #edf5ee;
+  border-radius: 12px;
+  padding: 8px 14px;
+  color: #174d3a;
+}
+.undo button {
+  padding: 0 12px;
+  background: #174d3a;
+  color: white;
+}

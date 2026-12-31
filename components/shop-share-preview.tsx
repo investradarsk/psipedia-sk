@@ -15,13 +15,13 @@ import {
 import { ShopCustomerPhotoProof } from "./admin-shop-customer-photo-proof";
 import {
   SHOP_CART_MAX_NAME,
-  SHOP_CART_MAX_QUANTITY,
   validCartQuantity,
 } from "@/lib/shop-private-cart";
 import {
   sharedPrice,
   SharedAccount,
   SharedCart,
+  ShopQuantity,
   SharedCheckout,
   demoCartLimit,
   demoOrderLimit,
@@ -729,19 +729,11 @@ function SharedStorefront({
                       productImage={selected.images[image]}
                     />
                   )}
-                  <label className={share.field}>
-                    Množstvo
-                    <input
-                      type="number"
-                      min="1"
-                      max={SHOP_CART_MAX_QUANTITY}
-                      value={quantity}
-                      onChange={(e) => {
-                        if (validCartQuantity(e.target.valueAsNumber))
-                          setQuantity(e.target.valueAsNumber);
-                      }}
-                    />
-                  </label>
+                  <ShopQuantity key={selected.id} value={quantity} onChange={setQuantity}
+                    unit={sharedPrice(selected, variant)} disabled={addingDraft} />
+                  {cart.length >= demoCartLimit && (
+                    <p role="status">Košík je plný. Pred pridaním ďalšej položky niektorú odstráňte.</p>
+                  )}
                   <button
                     type="button"
                     className={styles.primary + " " + share.addToCart}

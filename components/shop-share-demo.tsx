@@ -13,7 +13,7 @@ import type { CheckoutDetails } from "@/lib/shop-private-checkout";
 import { motifTitle } from "@/lib/shop-motif-series";
 import { customerVariant } from "@/lib/shop-customer-labels";
 
-import { useState } from "react";
+import { useId, useState } from "react";
 import { downloadLocalPhotoDraft, type LocalPhotoDraft } from "@/lib/shop-private-photo";
 import type { SharedShopProduct } from "@/lib/shop-share-preview";
 import { formatPreviewPrice } from "@/lib/shop-preview-catalog";
@@ -72,6 +72,69 @@ export function validDemoCart(lines: SharedLine[]) {
   );
 }
 
+export function ShopQuantity({
+  value, onChange, unit, disabled = false,
+}: {
+  value: number;
+  onChange: (quantity: number) => void;
+  unit: number | null;
+  disabled?: boolean;
+}) {
+  const id = useId();
+  const [draft, setDraft] = useState<string | null>(null);
+  const invalid = draft !== null && !validCartQuantity(Number(draft));
+  function step(delta: number) {
+    setDraft(null);
+    if (validCartQuantity(value + delta)) onChange(value + delta);
+  }
+  return (
+    <div className={share.quantityBlock}>
+      <label htmlFor={id}>Množstvo</label>
+      <div className={share.quantityRow}>
+        <div className={share.stepper}>
+          <button type="button" aria-label="Ubrať kus" disabled={disabled || value <= 1}
+            onClick={() => step(-1)}>−</button>
+          <input id={id} type="number" inputMode="numeric" min={1} max={SHOP_CART_MAX_QUANTITY}
+            disabled={disabled} value={draft ?? value} aria-invalid={invalid}
+            aria-describedby={invalid ? id + "-hint" : undefined}
+            onChange={(e) => {
+              setDraft(e.target.value);
+              if (validCartQuantity(e.target.valueAsNumber)) onChange(e.target.valueAsNumber);
+            }}
+            onBlur={() => setDraft(null)}
+          />
+          <button type="button" aria-label="Pridať kus"
+            disabled={disabled || value >= SHOP_CART_MAX_QUANTITY}
+            onClick={() => step(1)}>+</button>
+        </div>
+        {unit !== null && (
+          <div className={share.linePrice} aria-live="polite" aria-atomic="true">
+            <small>{value} × {formatPreviewPrice(unit)}</small>
+            <strong>Spolu {formatPreviewPrice(unit * value)}</strong>
+          </div>
+        )}
+      </div>
+      {invalid && <small id={id + "-hint"} role="status">
+        Zadajte 1 až {SHOP_CART_MAX_QUANTITY} kusov. Zatiaľ platí posledné platné množstvo.
+      </small>}
+    </div>
+  );
+}
+
+function LinePicture({ line }: { line: SharedLine }) {
+  const { product, variant, photo } = line;
+  const matches = product.variantImageIndexes?.[product.variants.indexOf(variant)] ?? [];
+  const [failed, setFailed] = useState<string[]>([]);
+  const url = photo || matches.map((i) => product.images[i]).find((src) => src && !failed.includes(src));
+  if (!url || failed.includes(url)) return null;
+  return (
+    <img className={photo ? share.localProof : share.variantThumb} src={url}
+      alt={photo ? "Pracovný fotomotív v košíku" : motifTitle(product) + " · " + customerVariant(variant)}
+      referrerPolicy="no-referrer" onError={() => setFailed((old) => [...old, url])}
+    />
+  );
+}
+
 export function SharedCart({
   lines,
   onChange,
@@ -87,6 +150,7 @@ export function SharedCart({
   onOpen: (p: SharedShopProduct) => void;
   canOrder: boolean;
 }) {
+  const [removed, setRemoved] = useState<{ line: SharedLine; index: number } | null>(null);
   const patch = (id: string, value: Partial<SharedLine>) =>
     onChange(lines.map((line) => (line.id === id ? { ...line, ...value } : line)));
   return (
@@ -94,6 +158,17 @@ export function SharedCart({
       <DemoSteps step={0} />
       <h1>Váš košík</h1>
       <p>Skúšobný nákup. Údaje zostávajú v pamäti tejto stránky.</p>
+      {removed && (
+        <div className={share.undo} role="status">
+          <span>Odstránené · {motifTitle(removed.line.product)} · {removed.line.dog}</span>
+          <button type="button" onClick={() => {
+            const restored = lines.slice();
+            restored.splice(removed.index, 0, removed.line);
+            onChange(restored);
+            setRemoved(null);
+          }}>Vrátiť do košíka</button>
+        </div>
+      )}
       {!lines.length ? (
         <>
           <p>V košíku zatiaľ nič nie je.</p>
@@ -103,19 +178,12 @@ export function SharedCart({
         </>
       ) : (
         <>
-          {lines.map((line) => (
+          {lines.map((line, index) => (
             <article key={line.id} className={share.cartLine}>
               <button className={share.textButton} onClick={() => onOpen(line.product)}>
                 {motifTitle(line.product)}
               </button>
-              {line.photo && (
-                <img
-                  className={share.localProof}
-                  src={line.photo}
-                  alt="Pracovný fotomotív v košíku"
-                  referrerPolicy="no-referrer"
-                />
-              )}
+              <LinePicture line={line} />
               <label>
                 Variant
                 <select
@@ -131,19 +199,8 @@ export function SharedCart({
                   ))}
                 </select>
               </label>
-              <label>
-                Množstvo
-                <input
-                  type="number"
-                  min="1"
-                  max={SHOP_CART_MAX_QUANTITY}
-                  value={line.quantity}
-                  onChange={(e) => {
-                    const quantity = e.target.valueAsNumber;
-                    if (validCartQuantity(quantity)) patch(line.id, { quantity });
-                  }}
-                />
-              </label>
+              <ShopQuantity value={line.quantity} unit={sharedPrice(line.product, line.variant)}
+                onChange={(quantity) => patch(line.id, { quantity })} />
               {line.photoDraft && (
                 <button type="button" onClick={() => downloadLocalPhotoDraft(line.photoDraft!)}>
                   Stiahnuť pracovný PNG ({line.photoDraft.width} × {line.photoDraft.height} px)
@@ -175,12 +232,13 @@ export function SharedCart({
                   </label>
                 </div>
               )}
-              <strong>
-                {formatPreviewPrice((sharedPrice(line.product, line.variant) ?? 0) * line.quantity)}
-              </strong>
+
               <button
                 className={share.back}
-                onClick={() => onChange(lines.filter((l) => l.id !== line.id))}
+                onClick={() => {
+                  setRemoved({ line, index });
+                  onChange(lines.filter((l) => l.id !== line.id));
+                }}
               >
                 Odstrániť
               </button>
@@ -261,6 +319,7 @@ export function SharedCheckout({
           <ul className={share.orderList}>
             {lines.map((line) => (
               <li key={line.id}>
+                <LinePicture line={line} />
                 {motifTitle(line.product)} · {customerVariant(line.variant)} × {line.quantity} ·{" "}
                 {formatPreviewPrice((sharedPrice(line.product, line.variant) ?? 0) * line.quantity)}
                 <div>
