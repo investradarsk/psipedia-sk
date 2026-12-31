@@ -1,3 +1,4 @@
+import type { TrafficDay } from "@/lib/traffic-day";
 import Link from "next/link";
 import type { AdminTrafficReport, TrafficPoint, TrafficRank, TrafficSeries } from "@/lib/admin-traffic-analytics";
 import type { SiteTrafficReport } from "@/lib/site-analytics-report";
@@ -10,7 +11,7 @@ import type { SiteCategoryReport } from "@/lib/admin-site-category-report";
 import styles from "./admin-traffic-dashboard.module.css";
 
 const windows = [
-  { key: "24h", label: "24 hodín" },
+  { key: "24h", label: "Dnes" },
   { key: "7d", label: "7 dní" },
   { key: "30d", label: "30 dní" },
   { key: "all", label: "Celkovo" },
@@ -44,7 +45,7 @@ function Metric({
 
 function dayLegend(index: number, length: number) {
   if (length <= 12) return true;
-  const step = length === 24 ? 4 : 5;
+  const step = length >= 23 ? 4 : 5;
   return index === 0 || index === length - 1 || index % step === 0;
 }
 
@@ -72,7 +73,7 @@ function TrafficChart({ report }: { report: AdminTrafficReport }) {
           <p>
             {report.window === "all"
               ? "Graf zobrazuje posledných 12 kalendárnych mesiacov. Súčet vyššie je za celé obdobie."
-              : "Rovnomerné intervaly UTC v zvolenom časovom okne."}
+              : report.window === "24h" ? "Hodiny podľa slovenského času." : "Rovnomerné intervaly UTC v zvolenom časovom okne."}
           </p>
         </div>
         <div className={styles.legend} aria-label="Legenda grafu">
@@ -183,7 +184,8 @@ function Ranking({
   );
 }
 
-export function AdminTrafficDashboard({ report, siteReport, categoryReport, pageReport, channels, pageChannels, actions, pageActions }: {
+export function AdminTrafficDashboard({ calendar, report, siteReport, categoryReport, pageReport, channels, pageChannels, actions, pageActions }: {
+  calendar: TrafficDay;
   report: AdminTrafficReport;
   siteReport: SiteTrafficReport;
   categoryReport: SiteCategoryReport;
@@ -193,6 +195,9 @@ export function AdminTrafficDashboard({ report, siteReport, categoryReport, page
   actions?: SiteActionReport | null;
   pageActions?: SiteActionReport | null;
 }) {
+  const day = report.window === "24h" ? calendar : undefined;
+  const active = day && day.date !== day.today ? null : report.window;
+  const dateLabel = calendar.date.split("-").reverse().join(". ");
   return (
     <div className={styles.root} data-admin-traffic-statistics>
       <nav className={styles.filters} aria-label="Obdobie návštevnosti">
@@ -202,8 +207,8 @@ export function AdminTrafficDashboard({ report, siteReport, categoryReport, page
             href={pageReport
               ? `/admin/nastavenia/statistiky?obdobie=${window.key}&stranka=${encodeURIComponent(pageReport.path)}#detail-stranky`
               : `/admin/nastavenia/statistiky?obdobie=${window.key}`}
-            aria-current={report.window === window.key ? "page" : undefined}
-            className={report.window === window.key ? styles.activeFilter : undefined}
+            aria-current={active === window.key ? "page" : undefined}
+            className={active === window.key ? styles.activeFilter : undefined}
             prefetch={false}
           >
             {window.label}
@@ -211,7 +216,24 @@ export function AdminTrafficDashboard({ report, siteReport, categoryReport, page
         ))}
       </nav>
 
-      <AdminSiteTrafficPanel report={siteReport} pageReport={pageReport} channels={channels} pageChannels={pageChannels}
+      <form className={styles.filters} method="get" action="/admin/nastavenia/statistiky">
+        {pageReport && <input type="hidden" name="stranka" value={pageReport.path} />}
+        <label htmlFor="traffic-day">Konkrétny deň</label>
+        <input key={calendar.date + report.window} id="traffic-day" type="date" name="den"
+          defaultValue={calendar.date} min="2000-01-01" max={calendar.today} required />
+        <button type="submit" className={styles.activeFilter}>Zobraziť deň</button>
+      </form>
+      {day && (
+        <div role="status">
+          {day.invalid && <p className={styles.warning}>Neplatný alebo budúci dátum. Zobrazujem dnešok.</p>}
+          <strong>Štatistiky za {dateLabel}</strong>
+          <p className={styles.footnote}>
+            Slovenský čas · {day.date === day.today ? "Od polnoci do času načítania. Aktuálna hodina ešte prebieha." : "Celý kalendárny deň."}
+            {day.hours === 25 && " Hodina 02 sa opakuje. A označuje letný a B zimný čas."}
+          </p>
+        </div>
+      )}
+      <AdminSiteTrafficPanel date={day?.date} report={siteReport} pageReport={pageReport} channels={channels} pageChannels={pageChannels}
         actions={actions} pageActions={pageActions} />
       <AdminSiteCategoryPanel report={categoryReport} />
 
