@@ -94,3 +94,8 @@ INSERT INTO directory_profiles (
   'search-e2e@psipedia.local',
   'search-e2e@psipedia.local'
 );
+
+INSERT INTO directory_profiles (slug,name,category,status,excerpt,description,services_json,city,district,region,search_text,created_at,updated_at,published_at,created_by,updated_by) VALUES
+('search-e2e-scope-city','ScopeQA Mestská ambulancia','veterinari','published','Preventívna veterinárna starostlivosť o psy.','ScopeQA','[]','Trnava','Trnava','Trnavský kraj','scopeqa',datetime('now'),datetime('now'),datetime('now'),'local-ci','local-ci'),
+('search-e2e-scope-district','ScopeQA Okresná ambulancia','veterinari','published','Veterinárna ambulancia pre psy.','ScopeQA','[]','Biely Kostol','Trnava','Trnavský kraj','scopeqa',datetime('now'),datetime('now'),datetime('now'),'local-ci','local-ci'),
+('search-e2e-scope-region','ScopeQA Hospodárske zvieratá','veterinari','published','Veterinárne služby pre farmy a veľkochovy hospodárskych zvierat.','ScopeQA','[]','Veľký Meder','Dunajská Streda','Trnavský kraj','scopeqa',datetime('now'),datetime('now'),datetime('now'),'local-ci','local-ci');

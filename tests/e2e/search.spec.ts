@@ -210,3 +210,25 @@ test("long zero-result query does not overlap empty-state heading", async ({ pag
   expect(bounds.right).toBeLessThanOrEqual(stateBounds!.x + stateBounds!.width + 1);
   await expectNoHorizontalOverflow(page, "long empty-state query");
 });
+
+
+test("locality scopes are exact and livestock listings are transparent", async ({ page }) => {
+  const query = "veterinár ScopeQA v Trnave";
+  const route = `/hladat?q=${encodeURIComponent(query)}`;
+  const city=page.locator('a[href="/adresar/veterinari/search-e2e-scope-city"]');
+  const district=page.locator('a[href="/adresar/veterinari/search-e2e-scope-district"]');
+  const region=page.locator('a[href="/adresar/veterinari/search-e2e-scope-region"]');
+  await page.goto(route);
+  await expect(city).toBeVisible();
+  await expect(district).toHaveCount(0);
+  await expect(region).toHaveCount(0);
+  await page.getByRole("link",{name:"Rozšíriť na okres Trnava"}).click();
+  await expect(city).toBeVisible();
+  await expect(district).toBeVisible();
+  await expect(region).toHaveCount(0);
+  await page.getByRole("link",{name:"Rozšíriť na Trnavský kraj"}).click();
+  await expect(city).toBeVisible();
+  await expect(district).toBeVisible();
+  await expect(region).toContainText("Profil uvádza služby pre hospodárske zvieratá");
+  await expectNoHorizontalOverflow(page,"locality scope");
+});

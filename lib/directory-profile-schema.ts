@@ -2,6 +2,7 @@ import type { PublicRelatedBreed } from "@/lib/content-relations";
 import type { DirectoryDetailPresentation } from "@/lib/directory-detail-presentation";
 import { getDirectoryCategory, type PublicDirectoryProfile } from "./directory.ts";
 import { absoluteUrl, buildWebPageJsonLd, SITE_URL } from "./seo.ts";
+import { publicStreetAddressParts } from "./public-location.ts";
 
 export function buildDirectoryProfileJsonLd({
   profile,
@@ -42,11 +43,11 @@ export function buildDirectoryProfileJsonLd({
           : {}),
         telephone: presentation.phone?.value || undefined,
         email: presentation.emails[0]?.value || undefined,
-        address: profile.address || profile.city ? {
+        address: presentation.address || presentation.city ? {
           "@type": "PostalAddress",
-          streetAddress: profile.address || undefined,
-          addressLocality: profile.city || undefined,
-          addressRegion: profile.region || undefined,
+          ...publicStreetAddressParts(presentation.address),
+          addressLocality: presentation.city || undefined,
+          addressRegion: presentation.region || undefined,
           addressCountry: "SK",
         } : undefined,
         sameAs: sameAs.length > 0 ? sameAs : undefined,

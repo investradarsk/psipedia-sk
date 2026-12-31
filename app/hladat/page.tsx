@@ -23,6 +23,7 @@ import {
   parsePortalSearchLocationFilter,
   parsePortalSearchTypeFilter,
   portalSearchTypeFilterFromParsed,
+  veterinarySearchScopeNote,
   type ParsedPortalSearchQuery,
 } from "@/lib/portal-search-query";
 import { PublicFormField, PublicSelect, PublicTextInput } from "@/components/public-visual-system";
@@ -309,6 +310,9 @@ export default async function SearchPage({ searchParams }: Props) {
               </h2>
             </div>
             <div className={styles.discoveryActions}>
+              {result.total > 0 ? broadenings.filter((link) => link.label.startsWith("Rozšíriť")).map((link) => (
+                <Link href={link.href} key={link.href}>{link.label}</Link>
+              )) : null}
               {mapHref ? (
                 <Link className={styles.mapLink} href={mapHref}>
                   Zobraziť na mape
@@ -449,6 +453,8 @@ export default async function SearchPage({ searchParams }: Props) {
                   );
                 const location = resultLocation(item);
                 const services = item.kind === "directory" ? serviceLabels(item.services) : [];
+                const scopeNote = item.kind === "directory" && item.category === "veterinari"
+                  ? veterinarySearchScopeNote(item.description, item.services) : "";
                 return (
                   <Link href={item.href} key={item.href} className={styles.result}>
                     <span className={styles.copy}>
@@ -460,6 +466,7 @@ export default async function SearchPage({ searchParams }: Props) {
                       {item.description ? (
                         <span className={styles.description}>{item.description}</span>
                       ) : null}
+                      {scopeNote ? <span className={styles.description}>{scopeNote}</span> : null}
                       {services.length ? (
                         <span className={styles.services} aria-label="Dostupné služby">
                           {services.map((service) => (

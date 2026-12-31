@@ -14,6 +14,25 @@ export function publicLocationValue(
   return text;
 }
 
+/** Remove exact geocoder street placeholders without inventing any replacement.
+ * Keep actual street names, postal/locality components and coordinate punctuation. */
+export function publicAddressValue(value: string | null | undefined): string {
+  const address = publicLocationValue(value);
+  const parts = address.split(",");
+  const placeholders = /^(?:unnamed\s+(?:road|street)|unknown\s+(?:road|street)|nepomenovaná\s+(?:cesta|ulica)|bezmenná\s+(?:cesta|ulica))$/iu;
+  const filtered = parts.filter((part) => !placeholders.test(part.trim()));
+  return filtered.length === parts.length ? address : filtered.map((part) => part.trim()).filter(Boolean).join(", ");
+}
+
+/** Postal-code/locality-only information must not be emitted as streetAddress. */
+export function publicStreetAddressParts(value: string | null | undefined) {
+  const address = publicAddressValue(value);
+  const postalOnly = /^(\d{3}\s?\d{2})(?:\s+[^,]+)?$/u.exec(address);
+  return postalOnly
+    ? { streetAddress: undefined, postalCode: postalOnly[1] }
+    : { streetAddress: address || undefined, postalCode: undefined };
+}
+
 export function publicLocationLabel(
   values: Array<string | null | undefined>,
   separator = " · ",
@@ -28,7 +47,7 @@ export function publicHelpAddressLabel(
   cityValue: string | null | undefined,
   regionValue: string | null | undefined,
 ) {
-  const cleanAddress = publicLocationValue(address);
+  const cleanAddress = publicAddressValue(address);
   const city = publicLocationValue(cityValue, "city");
   const region = publicLocationValue(regionValue, "region");
   const key = (value: string) => value.trim().replace(/\.$/u, "").trim()
@@ -77,7 +96,7 @@ export function publicEventLocationLines(event: {
   region?: string | null;
 }) {
   const venue = publicLocationValue(event.venue);
-  const address = publicLocationValue(event.address);
+  const address = publicAddressValue(event.address);
   const city = publicLocationValue(event.city, "city");
   const region = publicLocationValue(event.region, "region");
   return [...new Set([

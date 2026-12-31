@@ -853,9 +853,26 @@ export function MapExperience({
   }, []);
 
   const clearFilters = useCallback(() => {
+    const next = { center: MAP_DEFAULT_CENTER, bbox: MAP_DEFAULT_BBOX, zoom: MAP_DEFAULT_ZOOM };
+    if (apiUrl !== buildMapApiUrl(next, EMPTY_MAP_FILTERS)) {
+      requestGateRef.current.cancel();
+      setResponse(null);
+      setLoading(true);
+      setError(null);
+    }
     setFilters(EMPTY_MAP_FILTERS);
+    setViewport(next);
     setSelectedItemId(null);
-  }, []);
+    setSheetState("expanded");
+    setRendererCommand((current) => ({
+      key: (current?.key ?? 0) + 1,
+      type: "cluster",
+      id: "all-areas",
+      latitude: next.center.lat,
+      longitude: next.center.lng,
+      zoom: next.zoom,
+    }));
+  }, [apiUrl]);
 
   useEffect(() => {
     const read = () => {
