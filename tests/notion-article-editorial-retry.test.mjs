@@ -2352,3 +2352,31 @@ test("concurrent draft insert loser cannot overwrite a committed same-page recei
       assert.equal(h.notion.properties["Sync chyba"].rich_text[0].plain_text, slugDiagnostic, mode);
   }
 });
+
+
+test("review-only Notion page with send checked and no ID does not create an Admin draft", async () => {
+  const { h } = draftCollisionFixture();
+  h.notion.properties.Stav.select.name = "Na kontrolu";
+  h.notion.properties["Psipedia ID"].rich_text = [];
+  h.notion.properties["Odoslať na Psipedia"].checkbox = true;
+  const originalPrepare = h.db.prepare.bind(h.db);
+  h.db.prepare = (sql) => {
+    if (sql.includes("SELECT article_id, content_hash, last_synced_at FROM article_notion_sync") ||
+        sql.includes("SELECT id FROM managed_articles WHERE slug = ? AND status = 'published'")) {
+      return { bind() { return { async first() { return null; } }; } };
+    }
+    return originalPrepare(sql);
+  };
+  const sweep = await loadWriter(h, {
+    "@/lib/article-store": {
+      getManagedArticleById: async () => { throw Error("unexpected mapped article"); },
+      createManagedArticle: async () => { throw Error("review-only must not create"); },
+      updateManagedArticle: async () => { throw Error("review-only must not update"); },
+    },
+  }, "runNotionArticleSyncSweep", { ...console, error() {} });
+  const result = await sweep({ database: h.db, bindings: h.bindings, targetPageId: h.notion.id });
+  assert.equal(result.unchanged, 1);
+  assert.equal(result.created, 0);
+  assert.equal(result.failed, 0);
+  assert.equal(h.calls.some(([kind]) => kind === "sql-run" || kind === "PATCH"), false);
+});
