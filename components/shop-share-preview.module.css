@@ -485,3 +485,38 @@
 
 .profile textarea { width: 100%; min-height: 88px; box-sizing: border-box; font: inherit; }
 .profile input[type="file"] { box-sizing: border-box; max-width: 100%; }
+
+.dogs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.dogs button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: calc(100% - 8px);
+  overflow-wrap: anywhere;
+  min-height: 44px;
+}
+.dogs button[aria-pressed="true"] { background: #174d3a; color: white; }
+.dogs button img {
+  width: 36px;
+  height: 36px;
+  object-fit: contain;
+  background: #fffdf9;
+  border-radius: 8px;
+}
+.withDesign { position: relative; }
+.dogBadge {
+  position: absolute;
+  bottom: 8px;
+  left: 8px;
+  width: min(32%, 76px);
+  aspect-ratio: 1;
+  background: #fffdf9;
+  border: 1px solid #dfe3d9;
+  border-radius: 8px;
+  pointer-events: none;
+}
+.dogBadge img { width: 100%; height: 100%; object-fit: contain; }

@@ -89,6 +89,14 @@ type Crop = typeof initialCrop;
 
 const fonts = { classic: "Georgia, serif", clean: "Arial, sans-serif", type: "monospace" };
 type Design = { font: keyof typeof fonts; above: boolean; clear: boolean };
+export type SavedPhotoDesign = {
+  file: File;
+  crop: Crop;
+  shape: CustomerPhotoShape;
+  ink: CustomerPhotoInk;
+  design: Design;
+  preview: string;
+};
 function drawPhotoMotif(
   canvas: HTMLCanvasElement,
   bitmap: DecodedPhoto,
@@ -147,7 +155,7 @@ export function ShopCustomerPhotoProof({
   prepareDraftRef,
   profile,
 }: {
-  profile?: { file?: File; name?: string; save: (file: File) => void; apply: () => void };
+  profile?: { saved?: SavedPhotoDesign; name?: string; save: (saved: SavedPhotoDesign) => void; apply: () => void };
   dog: string;
   owner: string;
   adminPreview?: (preview: string | null) => void;
@@ -389,7 +397,19 @@ export function ShopCustomerPhotoProof({
     if (clearInput && input.current) input.current.value = "";
   }
 
-  async function upload(file?: File) {
+  // Restore on mount, never on a save or unrelated re-render.
+  const initialDesign = useRef(profile?.saved);
+  useEffect(() => {
+    const saved = initialDesign.current;
+    let active = true;
+    if (saved) queueMicrotask(() => {
+      if (active && !sourceFile.current && !input.current?.files?.length) void upload(saved.file, saved);
+    });
+    return () => { active = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  async function upload(file?: File, saved?: SavedPhotoDesign) {
     if (!file) return;
     remove(false);
     if (!isPhotoFile(file) || !file.size || file.size > MAX_LOCAL_PHOTO_BYTES) {
@@ -437,6 +457,12 @@ export function ShopCustomerPhotoProof({
         });
         setResized(true);
       } else setBitmap(decoded);
+      if (saved) {
+        setCrop(saved.crop);
+        setShape(saved.shape);
+        setInk(saved.ink);
+        setDesign(saved.design);
+      }
       sourceFile.current=file;
       setFilename(file.name);
     } catch {
@@ -542,9 +568,10 @@ export function ShopCustomerPhotoProof({
     <section className={styles.proof} aria-label="Personalizácia vlastnou fotografiou">
       <strong>Vlastná fotografia psa</strong>
       <p>Vyberte obľúbenú fotku, nastavte výrez a skontrolujte motív s menom.</p>
-      {profile?.file && <button type="button" disabled={loading} onClick={()=>{
+      {profile?.saved && <button type="button" disabled={loading} onClick={()=>{
         profile.apply();
-        void upload(profile.file);
+        if (input.current) input.current.value = "";
+        void upload(profile.saved?.file, profile.saved);
       }}>Použiť uloženú fotku · {profile.name}</button>}
       <label className={styles.upload}>
         Nahrať fotku psa
@@ -587,9 +614,9 @@ export function ShopCustomerPhotoProof({
             onPointerCancel={pointerEnd}
             onLostPointerCapture={pointerEnd}
           />
-          {profile && <button type="button" disabled={!dog.trim() || loading}
-            onClick={()=>{ if(sourceFile.current)profile.save(sourceFile.current); }}>
-            Uložiť psa s pôvodnou fotkou
+          {profile && <button type="button" disabled={!dog.trim() || loading || !motif || !quality?.canExport}
+            onClick={()=>{ if(sourceFile.current && motif)profile.save({file:sourceFile.current,crop,shape,ink,design,preview:motif}); }}>
+            {profile.saved ? "Aktualizovať fotku a výrez v profile" : "Uložiť psa s pôvodnou fotkou"}
           </button>}
           <div className={styles.options}>
             <label>Písmo mena

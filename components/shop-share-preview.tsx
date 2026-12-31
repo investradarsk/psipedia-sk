@@ -12,7 +12,7 @@ import {
   type PreparePhotoDraft,
   type LocalPhotoDraft,
 } from "@/lib/shop-private-photo";
-import { ShopCustomerPhotoProof } from "./admin-shop-customer-photo-proof";
+import { ShopCustomerPhotoProof, type SavedPhotoDesign } from "./admin-shop-customer-photo-proof";
 import {
   SHOP_CART_MAX_NAME,
   validCartQuantity,
@@ -187,6 +187,9 @@ export function ShopSharePreview() {
     );
   return <SharedStorefront products={products} complete={complete} stale={stale} />;
 }
+type DogProfile = { id:string; dog:string; owner:string; breed:string; saved?:SavedPhotoDesign };
+const profileLimit = 3;
+
 function SharedStorefront({
   products,
   complete,
@@ -219,11 +222,49 @@ function SharedStorefront({
   const [draftError, setDraftError] = useState("");
 
   const [quantity, setQuantity] = useState(1);
-  const [profile,setProfile]=useState<{dog:string; owner:string; breed:string; file?:File} | null>(null);
+  const [profiles,setProfiles]=useState<DogProfile[]>([]);
+  const [activeDog,setActiveDog]=useState("");
+  const [editorVersion,setEditorVersion]=useState(0);
+  const [profileNote,setProfileNote]=useState("");
+  const profile=profiles.find(p=>p.id===activeDog);
   const [profileBreed,setProfileBreed]=useState("");
   const [recent,setRecent]=useState<SharedShopProduct[]>([]);
-  function saveProfile(file?:File){
-    if(dog.trim())setProfile({dog:dog.trim(),owner:owner.trim(),breed:profileBreed.trim(),file});
+  function saveProfile(saved?:SavedPhotoDesign){
+    const name=dog.trim();
+    if(!name || (!profile && profiles.length>=profileLimit))return;
+    const id=profile?.id??crypto.randomUUID();
+    const next={id,dog:name,owner:owner.trim(),breed:profileBreed.trim(),saved};
+    setProfiles(old=>profile?old.map(p=>p.id===id?next:p):[...old,next]);
+    setActiveDog(id);
+    setProfileNote(saved?"Fotka, výrez aj vzhľad mena sú uložené.":"Údaje sú uložené bez fotky.");
+  }
+  function switchProfile(next?:DogProfile){
+    setActiveDog(next?.id??"");
+    setDog(next?.dog??"");
+    setOwner(next?.owner??"");
+    setProfileBreed(next?.breed??"");
+    setPhoto(null);
+    setDraftError("");
+    setProfileNote("");
+    setEditorVersion(n=>n+1);
+  }
+  function deleteProfile(){
+    if(!profile)return;
+    const keep=profiles.filter(p=>p.id!==profile.id);
+    setProfiles(keep);
+    switchProfile(keep[0]);
+  }
+  function profilePicker(){
+    if(!profiles.length)return null;
+    return <div className={share.dogs} role="group" aria-label="Moje psy">
+      {profiles.map(item=><button type="button" key={item.id} disabled={addingDraft}
+        aria-pressed={item.id===activeDog} onClick={()=>{if(item.id!==activeDog)switchProfile(item)}}>
+        {item.saved && <img alt="" src={item.saved.preview} />}
+        {item.dog}{item.breed?" · "+item.breed:""}
+      </button>)}
+      {selected && profile && profiles.length<profileLimit &&
+        <button type="button" disabled={addingDraft} onClick={()=>switchProfile()}>+ Ďalší pes</button>}
+    </div>;
   }
   function applyProfile(){
     if(!profile)return;
@@ -430,6 +471,7 @@ function SharedStorefront({
   const open = (p: SharedShopProduct) => {
     if (!selected) returnScroll.current = window.scrollY;
     setRecent(old=>[p,...old.filter(item=>item.id!==p.id)].slice(0,4));
+    setProfileNote("");
     setSelected(p);
     setPhoto(null);
     setDog(profile?.dog??"");
@@ -558,13 +600,16 @@ function SharedStorefront({
                 Objaviť kolekciu →
               </button>
             </ShopGiftHero>
-            {profile && <div className={share.profile}>
+            {!!profiles.length && <div className={share.profile}>
+              {profilePicker()}
+              {profile && <>
               <strong>Darčeky pre psa · {profile.dog}</strong>
               {profile.breed && <button type="button" onClick={()=>{
                 choose("");setBreed(profile.breed);
               }}>Vybrať plemeno · {profile.breed}</button>}
-              {profile.file && <button type="button" onClick={()=>{choose("");setPhotoOnly(true);}}>Produkty pre moju fotku</button>}
-              <button type="button" onClick={()=>setProfile(null)}>Vymazať profil</button>
+              {profile.saved && <button type="button" onClick={()=>{choose("");setPhotoOnly(true);}}>Produkty pre moju fotku</button>}
+              <button type="button" onClick={deleteProfile}>Vymazať profil</button>
+              </>
             </div>}
             {shelf("Naposledy prezerané",recent)}
             <section className={real.categorySection}>
@@ -754,9 +799,11 @@ function SharedStorefront({
                       />
                     </label>
                   </div>
-                  <details className={share.profile} open={profile?true:undefined}>
+                  <details className={share.profile} open={profiles.length>0?true:undefined}>
                     <summary>{profile ? "Uložený profil · "+profile.dog : "Používať rovnaké údaje aj na ďalších produktoch"}</summary>
-                    <p>Jeden profil počas tejto návštevy. Obnovením stránky sa vymaže. Zmena profilu neprepíše položky košíka.</p>
+                    {profilePicker()}
+                    <p>Najviac tri psy počas tejto návštevy. Obnovením stránky sa profily vymažú. Prepnutie psa nahradí rozpracovaný návrh. Košík zostane zachovaný.</p>
+                    {profileNote && <p role="status">{profileNote}</p>}
                     <label className={share.field}>Plemeno v profile
                       <select value={profileBreed} onChange={e=>setProfileBreed(e.target.value)}>
                         <option value="">Bez výberu</option>
@@ -764,8 +811,10 @@ function SharedStorefront({
                           <option key={name}>{name}</option>)}
                       </select>
                     </label>
-                    <button type="button" disabled={!dog.trim()} onClick={()=>saveProfile()}>Uložiť profil bez fotky</button>
-                    {profile && <button type="button" onClick={()=>setProfile(null)}>Vymazať profil</button>}
+                    <button type="button" disabled={!dog.trim()} onClick={()=>saveProfile(profile?.saved)}
+                      hidden={!!profile?.saved && (dog.trim()!==profile.dog || owner.trim()!==profile.owner)}>
+                      {profile?.saved?"Uložiť plemeno":"Uložiť profil bez fotky"}</button>
+                    {profile && <button type="button" disabled={addingDraft} onClick={deleteProfile}>Vymazať profil</button>}
                   </details>
                   {!selected.photoPersonalization &&
                     selected.images[image] &&
@@ -788,10 +837,10 @@ function SharedStorefront({
                   )}
                   {selected.photoPersonalization && (
                     <ShopCustomerPhotoProof
-                      key={selected.id}
+                      key={selected.id+"-"+editorVersion}
                       dog={dog}
                       owner={owner}
-                      profile={{file:profile?.file,name:profile?.dog,save:saveProfile,apply:applyProfile}}
+                      profile={{saved:profile?.saved,name:profile?.dog,save:saveProfile,apply:applyProfile}}
                       demoPreview={setPhoto}
                       prepareDraftRef={preparePhoto}
                       productImage={selected.images[image]}
@@ -984,11 +1033,14 @@ function SharedStorefront({
                       <Heart size={20} fill={favorites.includes(p.id) ? "currentColor" : "none"} />
                     </button>
                     <button
-                      className={real.cardImageOpen}
+                      className={real.cardImageOpen+" "+share.withDesign}
                       onClick={() => open(p)}
                       aria-label={"Zobraziť " + p.title}
                     >
                       <SharedPhoto key={p.id} urls={p.images} alt={p.title} />
+                      {p.photoPersonalization && profile?.saved && <span className={share.dogBadge}>
+                        <img src={profile.saved.preview} alt={"Návrh pre psa "+profile.dog} />
+                      </span>}
                     </button>
                     <div className={share.card}>
                       <small>
