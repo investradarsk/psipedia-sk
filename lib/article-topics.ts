@@ -1,4 +1,7 @@
 import { env } from "cloudflare:workers";
+import { compactLabel, normalizeArticleTopicKey } from "./article-search-text.ts";
+
+export { normalizeArticleTopicKey };
 
 export type ArticleTopic = {
   id: number;
@@ -48,17 +51,6 @@ function requireD1Binding() {
   const database = getD1Binding();
   if (!database) throw new Error("Databáza redakcie zatiaľ nie je pripojená.");
   return database;
-}
-
-function compactLabel(value: string) {
-  return value.trim().replace(/\s+/g, " ");
-}
-
-export function normalizeArticleTopicKey(value: string) {
-  return compactLabel(value)
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toLowerCase();
 }
 
 export function slugifyArticleTopicLabel(value: string) {
