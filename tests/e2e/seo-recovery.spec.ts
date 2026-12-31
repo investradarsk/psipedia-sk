@@ -161,17 +161,33 @@ test("Clearing all event filters returns to the unfiltered events landing", asyn
   await expect(page).toHaveURL(url => url.pathname === "/podujatia" && !url.search);
 });
 
-test("News archive has a bounded first page and a crawlable next page when more news exist", async ({ page }) => {
-  test.setTimeout(90_000);
-  const seo = await readSeo(page, "/novinky");
-  expect(seo.canonical).toBe(PROD_ORIGIN + "/novinky");
-  await expect(page.getByRole("searchbox", { name: "Hľadanie v novinkách" })).toBeVisible();
-  expect(await page.locator('section[aria-labelledby="news-archive-title"] [role="listitem"]').count()).toBeLessThanOrEqual(16);
-  const next = page.locator('a[href="/novinky?strana=2"]').first();
-  if (await next.count()) {
+
+for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
+  test(`News archive pagination and filtering at ${viewport.width}px`, async ({ page }) => {
+    test.setTimeout(120_000);
+    await page.setViewportSize(viewport);
+    const seo = await readSeo(page, "/novinky/veda-a-zdravie");
+    expect(seo.canonical).toBe(PROD_ORIGIN + "/novinky/veda-a-zdravie");
+    const search = page.getByRole("searchbox", { name: "Hľadanie v novinkách" });
+    await expect(search).toBeVisible();
+    const cardLinks = page.locator('section[aria-labelledby="news-archive-title"] [data-public-card="article"]');
+    await expect(cardLinks).toHaveCount(16);
+    const firstTitles = await cardLinks.locator("[data-public-card-title]").allTextContents();
+    const next = page.locator('nav[data-public-pagination] a[rel="next"]');
+    await expect(next).toHaveAttribute("href", "/novinky/veda-a-zdravie?strana=2");
     await next.click();
-    await expect(page).toHaveURL(url => url.pathname === "/novinky" && url.searchParams.get("strana") === "2");
-    await expect(page.locator('link[rel="canonical"]')).toHaveAttribute("href", PROD_ORIGIN + "/novinky?strana=2");
-    await expect(page.locator('a[href="/novinky"]').first()).toBeAttached();
-  }
-});
+    await expect(page).toHaveURL(url => url.pathname === "/novinky/veda-a-zdravie" && url.searchParams.get("strana") === "2");
+    await expect(page.locator('link[rel="canonical"]')).toHaveAttribute("href", PROD_ORIGIN + "/novinky/veda-a-zdravie?strana=2");
+    await expect(page.locator('meta[name="robots"]')).not.toHaveAttribute("content", /noindex/i);
+    await expect(cardLinks).toHaveCount(4);
+    expect((await cardLinks.locator("[data-public-card-title]").allTextContents()).some(title => firstTitles.includes(title))).toBe(false);
+    await expect(page.locator('nav[data-public-pagination] a[rel="prev"]')).toHaveAttribute("href", "/novinky/veda-a-zdravie");
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(viewport.width + 1);
+    await search.fill("Labrador 20");
+    await page.getByRole("form", { name: "Hľadanie v novinkách" }).getByRole("button", { name: "Hľadať", exact: true }).click();
+    await expect(page).toHaveURL(url => url.searchParams.get("q") === "Labrador 20" && !url.searchParams.has("strana"));
+    await expect(cardLinks).toHaveCount(1);
+    await expect(cardLinks).toContainText("Testovacia správa Labrador 20");
+    await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", /noindex/i);
+  });
+}
