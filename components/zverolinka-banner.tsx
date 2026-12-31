@@ -16,10 +16,11 @@ export function ZverolinkaBanner({ placement }: { placement: ZverolinkaPlacement
           <ellipse cx="30.5" cy="17.8" rx="1.7" ry="2.3" transform="rotate(25 30.5 17.8)" fill="currentColor" />
         </svg>
         <span className={styles.copy}>
+          <span className={styles.kicker}>Rýchla pomoc</span>
           <strong>Našli ste zviera v núdzi?</strong>
-          <span>Zverolinka poradí, čo urobiť a koho kontaktovať.</span>
+          <span>Zverolinka poradí, ako pomôcť.</span>
         </span>
-        <span className={styles.action}>Otvoriť Zverolinku <span aria-hidden="true">↗</span></span>
+        <span className={styles.action}>Získať pomoc <span aria-hidden="true">↗</span></span>
       </a>
     </aside>
   );
