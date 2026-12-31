@@ -46,6 +46,7 @@ import {
   buildGoogleMapsPlaceUrl,
   buildMapApiUrl,
   isApproximateMapItem,
+  mapDirectoryHref,
   mapFiltersForCategory,
   mapFiltersForDistrict,
   mapFiltersForRegion,
@@ -664,7 +665,8 @@ function MapResults({
         ) : null}
 
         {!error && response && directoryHref && (
-          <p>Mapa zobrazuje iba služby s potvrdenou polohou.{" "}
+          <p>
+            Mapa zobrazuje iba služby s potvrdenou polohou.{" "}
             <a href={directoryHref}>Hľadať aj v adresári služieb</a>
           </p>
         )}
@@ -1285,7 +1287,7 @@ export function MapExperience({
             onSelectItem={selectItem}
             onRetry={() => setRetryNonce((value) => value + 1)}
             onClearFilters={clearFilters}
-            directoryHref={!filters.category || filters.category === "services" ? "/adresar?" + new URLSearchParams({q:filters.search || filters.city || filters.region || ""}) : undefined}
+            directoryHref={mapDirectoryHref(filters)}
             viewportZoom={viewport.zoom}
             onSelectArea={selectTextArea}
             onResetArea={resetTextArea}
