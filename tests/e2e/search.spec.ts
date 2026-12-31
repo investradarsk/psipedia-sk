@@ -232,3 +232,19 @@ test("locality scopes are exact and livestock listings are transparent", async (
   await expect(region).toContainText("Profil uvádza služby pre hospodárske zvieratá");
   await expectNoHorizontalOverflow(page,"locality scope");
 });
+
+
+test("service-review catalog finds accented Slovak names and localities with or without diacritics", async ({ page }) => {
+  const params = new URLSearchParams({ typ: "sluzby", kategoria: "veterinari", q: "SCOPEQA HOSPODARSKE ZVIERATA" });
+  await page.goto(`/recenzie?${params}`);
+  const catalog = page.locator("#hodnotenia-sluzieb");
+  const target = catalog.getByRole("link", { name: "ScopeQA Hospodárske zvieratá", exact: true });
+  await expect(target).toBeVisible();
+  await expect(catalog.getByText("1 profil", { exact: true })).toBeVisible();
+  const search = catalog.getByRole("textbox", { name: "Vyhľadať službu alebo lokalitu" });
+  await search.fill("Velky Meder");
+  await catalog.getByRole("button", { name: "Zobraziť", exact: true }).click();
+  await expect(page).toHaveURL(url => url.searchParams.get("q") === "Velky Meder");
+  await expect(target).toBeVisible();
+  await expectNoHorizontalOverflow(page, "service review catalog");
+});
