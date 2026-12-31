@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, type PointerEvent } from "react";
 import { proofNames, clampProof } from "@/lib/shop-private-personalization";
 import {
   CUSTOMER_PHOTO_INKS,
+  clearPhotoBackground,
   customerPhotoArtboard,
   customerPhotoCrop,
   customerPhotoQuality,
@@ -86,6 +87,8 @@ async function decodePhoto(file: File): Promise<DecodedPhoto> {
 const initialCrop = { zoom: 1, x: 50, y: 50 };
 type Crop = typeof initialCrop;
 
+const fonts = { classic: "Georgia, serif", clean: "Arial, sans-serif", type: "monospace" };
+type Design = { font: keyof typeof fonts; above: boolean; clear: boolean };
 function drawPhotoMotif(
   canvas: HTMLCanvasElement,
   bitmap: DecodedPhoto,
@@ -94,6 +97,7 @@ function drawPhotoMotif(
   ink: CustomerPhotoInk,
   names: string,
   photoPixels: number,
+  design: Design,
 ) {
   const artboard = customerPhotoArtboard(photoPixels);
   canvas.width = artboard.width;
@@ -102,21 +106,35 @@ function drawPhotoMotif(
   if (!ctx) throw Error("Náhľad sa nepodarilo vykresliť.");
   ctx.scale(artboard.scale, artboard.scale);
   const square = customerPhotoCrop(bitmap.width, bitmap.height, crop.zoom, crop.x, crop.y);
+  let cutout: HTMLCanvasElement | undefined;
+  if (design.clear) {
+    const n = Math.min(2400,Math.round(photoPixels));
+    cutout = document.createElement("canvas");
+    cutout.width = cutout.height = n;
+    const layer = cutout.getContext("2d");
+    if (!layer) throw Error("canvas");
+    layer.drawImage(bitmap.source,square.left,square.top,square.size,square.size,0,0,n,n);
+    const pixels = layer.getImageData(0,0,n,n);
+    if (!clearPhotoBackground(pixels.data,n)) throw Error("background");
+    layer.putImageData(pixels,0,0);
+  }
   ctx.save();
+  if (design.above) ctx.translate(0, 88);
   ctx.beginPath();
   if (shape === "round") ctx.arc(240, 222, 194, 0, Math.PI * 2);
   else ctx.rect(46, 28, 388, 388);
   ctx.clip();
-  ctx.drawImage(bitmap.source, square.left, square.top, square.size, square.size, 46, 28, 388, 388);
+  if (cutout) ctx.drawImage(cutout,46,28,388,388);
+  else ctx.drawImage(bitmap.source, square.left, square.top, square.size, square.size, 46, 28, 388, 388);
   ctx.restore();
   ctx.fillStyle = CUSTOMER_PHOTO_INKS[ink];
-  ctx.font = "bold 30px Georgia, serif";
+  ctx.font = "bold 30px " + fonts[design.font];
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   // Scale down the whole text instead of clipping the names.
   const measured = ctx.measureText(names).width;
-  if (measured > 420) ctx.font = `bold ${(30 * 420) / measured}px Georgia, serif`;
-  if (names) ctx.fillText(names, 240, 476);
+  if (measured > 420) ctx.font = `bold ${(30 * 420) / measured}px ${fonts[design.font]}`;
+  if (names) ctx.fillText(names, 240, design.above ? 56 : 476);
 }
 
 export function ShopCustomerPhotoProof({
@@ -127,7 +145,9 @@ export function ShopCustomerPhotoProof({
   productImage,
   supplierTarget,
   prepareDraftRef,
+  profile,
 }: {
+  profile?: { file?: File; name?: string; save: (file: File) => void; apply: () => void };
   dog: string;
   owner: string;
   adminPreview?: (preview: string | null) => void;
@@ -136,6 +156,8 @@ export function ShopCustomerPhotoProof({
   supplierTarget?: { supplier: "Printify" | "Printful"; productId: string; variantId: string };
   prepareDraftRef?: { current: PreparePhotoDraft | null };
 }) {
+  const [design,setDesign] = useState<Design>({font:"classic",above:false,clear:false});
+  const sourceFile = useRef<File | null>(null);
   const [bitmap, setBitmap] = useState<DecodedPhoto | null>(null);
   const [crop, setCrop] = useState(initialCrop);
   const [shape, setShape] = useState<CustomerPhotoShape>("round");
@@ -244,6 +266,7 @@ export function ShopCustomerPhotoProof({
       ink,
       names,
       preview ? Math.min(layout.photoPixels, 388) : layout.photoPixels,
+      design,
     );
     const scale = preview
       ? Math.min(1, 480 / Math.max(verifiedArea.width, verifiedArea.height))
@@ -276,14 +299,14 @@ export function ShopCustomerPhotoProof({
     }
     // Render only the small preview, never a large image on every drag.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [area, layout?.photoPixels, bitmap, crop, shape, ink, names, placement]);
+  }, [area, layout?.photoPixels, bitmap, crop, shape, ink, names, design, placement]);
 
   useEffect(() => {
     if (!prepareDraftRef || !bitmap || !quality?.canExport) return;
     const prepare: PreparePhotoDraft = async () => {
       const output = document.createElement("canvas");
       if (area && layout) drawSupplierDraft(output, area, false);
-      else drawPhotoMotif(output, bitmap, crop, shape, ink, names, quality.exportPixels);
+      else drawPhotoMotif(output, bitmap, crop, shape, ink, names, quality.exportPixels, design);
       const blob = await new Promise<Blob | null>((resolve) => output.toBlob(resolve, "image/png"));
       if (!blob) throw Error("PNG");
       return {
@@ -315,6 +338,7 @@ export function ShopCustomerPhotoProof({
     shape,
     ink,
     names,
+    design,
     quality?.exportPixels,
     quality?.canExport,
     area,
@@ -349,6 +373,8 @@ export function ShopCustomerPhotoProof({
 
   function remove(clearInput = true) {
     request.current += 1;
+    sourceFile.current=null;
+    setDesign(old=>({...old,clear:false}));
     setBitmap(null);
     setFilename("");
     setResized(false);
@@ -411,6 +437,7 @@ export function ShopCustomerPhotoProof({
         });
         setResized(true);
       } else setBitmap(decoded);
+      sourceFile.current=file;
       setFilename(file.name);
     } catch {
       if (token === request.current) {
@@ -430,10 +457,10 @@ export function ShopCustomerPhotoProof({
     if (!canvas.current || !bitmap) return;
     let active = true;
     try {
-      drawPhotoMotif(canvas.current, bitmap, crop, shape, ink, names, 388);
+      drawPhotoMotif(canvas.current, bitmap, crop, shape, ink, names, 388, design);
       const rendered = canvas.current.toDataURL("image/png");
       queueMicrotask(() => {
-        if (active) setMotif(rendered);
+        if (active) { setMotif(rendered); setError(""); }
       });
       const ready = quality?.canExport ? rendered : null;
       demoPreview?.(ready);
@@ -445,13 +472,13 @@ export function ShopCustomerPhotoProof({
           demoPreview?.(null);
           setMotif(null);
         }
-        if (active) setError("Náhľad sa nepodarilo vykresliť.");
+        if (active) setError(design.clear ? "Pozadie nie je dostatočne jednoliate. Vypnite odstránenie pozadia alebo zmeňte výrez." : "Náhľad sa nepodarilo vykresliť.");
       });
     }
     return () => {
       active = false;
     };
-  }, [bitmap, crop, shape, ink, names, demoPreview, adminPreview, quality?.canExport]);
+  }, [bitmap, crop, shape, ink, names, design, demoPreview, adminPreview, quality?.canExport]);
 
   function pointerDown(event: PointerEvent<HTMLCanvasElement>) {
     if (!bitmap || (event.pointerType === "mouse" && event.button !== 0)) return;
@@ -494,7 +521,7 @@ export function ShopCustomerPhotoProof({
     setError("");
     try {
       const output = document.createElement("canvas");
-      drawPhotoMotif(output, bitmap, crop, shape, ink, names, quality.exportPixels);
+      drawPhotoMotif(output, bitmap, crop, shape, ink, names, quality.exportPixels, design);
       const blob = await new Promise<Blob | null>((resolve) => output.toBlob(resolve, "image/png"));
       if (token !== request.current) return;
       if (!blob) throw Error("PNG sa nepodarilo vytvoriť.");
@@ -515,6 +542,10 @@ export function ShopCustomerPhotoProof({
     <section className={styles.proof} aria-label="Personalizácia vlastnou fotografiou">
       <strong>Vlastná fotografia psa</strong>
       <p>Vyberte obľúbenú fotku, nastavte výrez a skontrolujte motív s menom.</p>
+      {profile?.file && <button type="button" disabled={loading} onClick={()=>{
+        profile.apply();
+        void upload(profile.file);
+      }}>Použiť uloženú fotku · {profile.name}</button>}
       <label className={styles.upload}>
         Nahrať fotku psa
         <input
@@ -556,7 +587,30 @@ export function ShopCustomerPhotoProof({
             onPointerCancel={pointerEnd}
             onLostPointerCapture={pointerEnd}
           />
+          {profile && <button type="button" disabled={!dog.trim() || loading}
+            onClick={()=>{ if(sourceFile.current)profile.save(sourceFile.current); }}>
+            Uložiť psa s pôvodnou fotkou
+          </button>}
           <div className={styles.options}>
+            <label>Písmo mena
+              <select value={design.font} onChange={e=>setDesign({...design,font:e.target.value as Design["font"]})}>
+                <option value="classic">Klasické</option>
+                <option value="clean">Jednoduché</option>
+                <option value="type">Písací stroj</option>
+              </select>
+            </label>
+            <label>Umiestnenie mena
+              <select value={design.above?"top":"bottom"} onChange={e=>setDesign({...design,above:e.target.value==="top"})}>
+                <option value="bottom">Pod fotografiou</option>
+                <option value="top">Nad fotografiou</option>
+              </select>
+            </label>
+            <label>Pozadie výrezu
+              <select value={design.clear?"clear":"keep"} onChange={e=>setDesign({...design,clear:e.target.value==="clear"})}>
+                <option value="keep">Ponechať pôvodné</option>
+                <option value="clear">Odstrániť jednofarebné pozadie</option>
+              </select>
+            </label>
             <label>
               Tvar fotografie
               <select

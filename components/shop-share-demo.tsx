@@ -13,7 +13,7 @@ import type { CheckoutDetails } from "@/lib/shop-private-checkout";
 import { motifTitle } from "@/lib/shop-motif-series";
 import { customerVariant } from "@/lib/shop-customer-labels";
 
-import { useId, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { downloadLocalPhotoDraft, type LocalPhotoDraft } from "@/lib/shop-private-photo";
 import type { SharedShopProduct } from "@/lib/shop-share-preview";
 import { formatPreviewPrice } from "@/lib/shop-preview-catalog";
@@ -38,6 +38,7 @@ export type SharedLine = {
 export type SharedReceipt = { shipping: string; payment: DemoPayment; deliveryCents: number };
 export type SharedOrder = SharedReceipt & {
   cancelled?: boolean;
+  savings?: number;
   id: string;
   lines: { title: string; variant: string; quantity: number }[];
   subtotal: number;
@@ -55,6 +56,20 @@ export const demoSubtotal = (lines: SharedLine[]) =>
   );
 export const demoCount = (lines: SharedLine[]) =>
   lines.reduce((sum, line) => sum + line.quantity, 0);
+export function demoOffer(lines: SharedLine[],voucher:boolean){
+  const gross=demoSubtotal(lines);
+  const volume=demoCount(lines)>=3?Math.floor(gross*5/100):0;
+  const gift=voucher?Math.min(500,gross-volume):0;
+  return {volume,gift,net:gross-volume-gift};
+}
+function OfferSummary({lines,voucher}:{lines:SharedLine[];voucher:boolean}){
+  const value=demoOffer(lines,voucher);
+  return <>
+    {value.volume>0 && <span>Množstevná zľava 5 % · −{formatPreviewPrice(value.volume)}</span>}
+    {value.gift>0 && <span>Skúšobný poukaz · −{formatPreviewPrice(value.gift)}</span>}
+    {(value.volume>0 || value.gift>0) && <strong>Po zľavách {formatPreviewPrice(value.net)}</strong>}
+  </>;
+}
 export function validDemoCart(lines: SharedLine[]) {
   return (
     lines.length > 0 &&
@@ -136,6 +151,7 @@ function LinePicture({ line }: { line: SharedLine }) {
 }
 
 export function SharedCart({
+  voucher,setVoucher,
   lines,
   onChange,
   onCheckout,
@@ -144,6 +160,8 @@ export function SharedCart({
   canOrder,
 }: {
   lines: SharedLine[];
+  voucher:boolean;
+  setVoucher:(active:boolean)=>void;
   onChange: (lines: SharedLine[]) => void;
   onCheckout: () => void;
   onBrowse: () => void;
@@ -246,6 +264,12 @@ export function SharedCart({
           ))}
           <div className={share.summary}>
             <strong>Medzisúčet {formatPreviewPrice(demoSubtotal(lines))}</strong>
+            <p>Skúšobná ponuka · od 3 kusov zľava 5 % na všetky produkty.</p>
+            <label className={share.check}>
+              <input type="checkbox" checked={voucher} onChange={e=>setVoucher(e.target.checked)} />
+              Vyskúšať darčekový poukaz 5 € bez peňažnej hodnoty
+            </label>
+            <OfferSummary lines={lines} voucher={voucher}/>
             <p>Dopravu a platbu si môžete vyskúšať bez reálnej objednávky.</p>
             <button
               className={styles.primary}
@@ -271,12 +295,14 @@ export function SharedCart({
 }
 
 export function SharedCheckout({
+  voucher,
   lines,
   onBack,
   onFinish,
 }: {
   lines: SharedLine[];
   onBack: () => void;
+  voucher:boolean;
   onFinish: (receipt: SharedReceipt) => void;
 }) {
   const [details, setDetails] = useState<CheckoutDetails | null>(null);
@@ -289,7 +315,7 @@ export function SharedCheckout({
     (m) => m.id === selection?.methodId,
   );
   const quote = method
-    ? quoteShipping(sampleDelivery, country, method.id, demoSubtotal(lines))
+    ? quoteShipping(sampleDelivery, country, method.id, demoOffer(lines,voucher).net)
     : null;
   const review = !!(!editing && details && method && quote);
   return (
@@ -301,7 +327,7 @@ export function SharedCheckout({
           initial={details}
           initialShipping={selection}
           shippingSettings={sampleDelivery}
-          subtotalCents={demoSubtotal(lines)}
+          subtotalCents={demoOffer(lines,voucher).net}
           onBack={onBack}
           onSubmit={(next, shipping) => {
             setDetails(next);
@@ -330,6 +356,7 @@ export function SharedCheckout({
             ))}
           </ul>
           <strong>Medzisúčet {formatPreviewPrice(demoSubtotal(lines))}</strong>
+          <OfferSummary lines={lines} voucher={voucher}/>
           <p>
             {method.title} · {formatPreviewPrice(quote.priceCents)}
           </p>
@@ -362,6 +389,37 @@ export function SharedCheckout({
   );
 }
 
+function ReviewDraft({title}:{title:string}){
+  const [photo,setPhoto]=useState("");
+  const [rating,setRating]=useState(5);
+  const [note,setNote]=useState("");
+  const [error,setError]=useState(false);
+  useEffect(()=>()=>{if(photo)URL.revokeObjectURL(photo)},[photo]);
+  return <details className={share.profile}>
+    <summary>Vyskúšať recenziu s fotkou</summary>
+    <p>Koncept ostane len do odchodu z účtu. Nikde sa nezverejní.</p>
+    <label>Hodnotenie produktu
+      <select value={rating} onChange={e=>setRating(Number(e.target.value))}>
+        {[5,4,3,2,1].map(n=><option key={n} value={n}>{n} z 5</option>)}
+      </select>
+    </label>
+    <label>Vaša skúsenosť<textarea maxLength={500} value={note} onChange={e=>setNote(e.target.value)}/></label>
+    <label>Fotka recenzie
+      <input type="file" accept="image/jpeg,image/png,image/webp" onChange={e=>{
+        const file=e.target.files?.[0];
+        if(!file)return;
+        const ok=file.size>0 && file.size<=5*1024*1024 && ["image/jpeg","image/png","image/webp"].includes(file.type);
+        setError(!ok);setPhoto(ok?URL.createObjectURL(file):"");
+        e.target.value="";
+      }}/>
+    </label>
+    {error && <p role="alert">Vyberte JPG, PNG alebo WebP do 5 MB.</p>}
+    <strong>{title} · {rating}/5</strong>
+    <p>{note}</p>
+    {photo && <><img className={share.localProof} src={photo} alt="Fotka k recenzii" onError={()=>{setPhoto("");setError(true)}}/>
+      <button type="button" onClick={()=>setPhoto("")}>Vymazať fotku recenzie</button></>}
+  </details>;
+}
 export function SharedAccount({
   onCancel,
   orders,
@@ -411,12 +469,14 @@ export function SharedAccount({
               {order.lines.map((line, index) => (
                 <li key={index}>
                   {line.title} · {customerVariant(line.variant)} × {line.quantity}
+                  {!order.cancelled && <ReviewDraft title={line.title}/>}
                 </li>
               ))}
             </ul>
             <span>
               {order.shipping} · {order.payment}
             </span>
+            {!!order.savings && <small>Zľavy spolu · {formatPreviewPrice(order.savings)}</small>}
             <strong>Spolu {formatPreviewPrice(order.subtotal + order.deliveryCents)}</strong>
             {!order.cancelled && <CancelDemo onCancel={() => onCancel(order.id)} />}
             <small>Žiadna zásielka ani platba nebola vytvorená.</small>

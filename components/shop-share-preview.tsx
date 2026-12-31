@@ -27,6 +27,7 @@ import {
   demoOrderLimit,
   demoSubtotal,
   demoCount,
+  demoOffer,
   validDemoCart,
   type SharedLine,
   type SharedOrder,
@@ -218,7 +219,20 @@ function SharedStorefront({
   const [draftError, setDraftError] = useState("");
 
   const [quantity, setQuantity] = useState(1);
+  const [profile,setProfile]=useState<{dog:string; owner:string; breed:string; file?:File} | null>(null);
+  const [profileBreed,setProfileBreed]=useState("");
+  const [recent,setRecent]=useState<SharedShopProduct[]>([]);
+  function saveProfile(file?:File){
+    if(dog.trim())setProfile({dog:dog.trim(),owner:owner.trim(),breed:profileBreed.trim(),file});
+  }
+  function applyProfile(){
+    if(!profile)return;
+    setDog(profile.dog);
+    setOwner(profile.owner);
+    setProfileBreed(profile.breed);
+  }
   const [favorites, setFavorites] = useState<string[]>([]);
+  const [voucher,setVoucher]=useState(false);
   const [cart, setCart] = useState<SharedLine[]>([]);
   const [orders, setOrders] = useState<SharedOrder[]>([]);
   const [signedIn, setSignedIn] = useState(false);
@@ -308,11 +322,13 @@ function SharedStorefront({
         variant: line.variant,
         quantity: line.quantity,
       })),
-      subtotal: demoSubtotal(cart),
+      subtotal: demoOffer(cart,voucher).net,
+      savings: demoSubtotal(cart)-demoOffer(cart,voucher).net,
       ...receipt,
       time: new Date().toLocaleString("sk-SK"),
     };
     setOrders((old) => [order, ...old]);
+    setVoucher(false);
     setCart([]);
     navigate("complete");
   }
@@ -381,15 +397,35 @@ function SharedStorefront({
     setMenuOpen(false);
     window.scrollTo({ top: 0 });
   };
+  const related=useMemo(()=>{
+    if(!selected)return [];
+    const tags=selected.breedNames??[];
+    return products.filter(p=>p.id!==selected.id && p.variants.some(v=>sharedPrice(p,v)) &&
+      (p.category===selected.category || p.breedNames?.some(tag=>tags.includes(tag)) ||
+        (selected.photoPersonalization && p.photoPersonalization)))
+      .sort((a,b)=>Number(b.category!==selected.category)-Number(a.category!==selected.category)).slice(0,4);
+  },[selected,products]);
+  function shelf(title:string,items:SharedShopProduct[]){
+    if(!items.length)return null;
+    return <section className={share.shelf} aria-label={title}>
+      <h2>{title}</h2>
+      <div>{items.map(item=><button type="button" key={item.id} onClick={()=>open(item)}>
+        <SharedPhoto urls={item.images} alt="" compact />
+        <span>{item.title}</span>
+      </button>)}</div>
+    </section>;
+  }
   const selectedOrderable = selected?.variants.some((v) => !!sharedPrice(selected, v)) === true;
   const countLabel = (count: number) =>
     count + " " + (count === 1 ? "produkt" : count >= 2 && count <= 4 ? "produkty" : "produktov");
   const open = (p: SharedShopProduct) => {
     if (!selected) returnScroll.current = window.scrollY;
+    setRecent(old=>[p,...old.filter(item=>item.id!==p.id)].slice(0,4));
     setSelected(p);
     setPhoto(null);
-    setDog("");
-    setOwner("");
+    setDog(profile?.dog??"");
+    setOwner(profile?.owner??"");
+    setProfileBreed(profile?.breed??breed);
     setQuantity(1);
     selectVariant(p, p.variants.find((v) => sharedPrice(p, v)) ?? p.variants[0] ?? "");
     requestAnimationFrame(scroll);
@@ -513,6 +549,15 @@ function SharedStorefront({
                 Objaviť kolekciu →
               </button>
             </ShopGiftHero>
+            {profile && <div className={share.profile}>
+              <strong>Darčeky pre psa · {profile.dog}</strong>
+              {profile.breed && <button type="button" onClick={()=>{
+                choose("");setBreed(profile.breed);
+              }}>Vybrať plemeno · {profile.breed}</button>}
+              {profile.file && <button type="button" onClick={()=>{choose("");setPhotoOnly(true);}}>Produkty pre moju fotku</button>}
+              <button type="button" onClick={()=>setProfile(null)}>Vymazať profil</button>
+            </div>}
+            {shelf("Naposledy prezerané",recent)}
             <section className={real.categorySection}>
               <h2>Nakupujte podľa kategórie</h2>
               <div className={real.categoryGrid} data-expanded={expanded} id="shared-categories">
@@ -700,6 +745,19 @@ function SharedStorefront({
                       />
                     </label>
                   </div>
+                  <details className={share.profile} open={profile?true:undefined}>
+                    <summary>{profile ? "Uložený profil · "+profile.dog : "Používať rovnaké údaje aj na ďalších produktoch"}</summary>
+                    <p>Jeden profil počas tejto návštevy. Obnovením stránky sa vymaže. Zmena profilu neprepíše položky košíka.</p>
+                    <label className={share.field}>Plemeno v profile
+                      <select value={profileBreed} onChange={e=>setProfileBreed(e.target.value)}>
+                        <option value="">Bez výberu</option>
+                        {[...new Set(products.flatMap(p=>p.breedNames??[]))].sort((a,b)=>a.localeCompare(b,"sk")).map(name=>
+                          <option key={name}>{name}</option>)}
+                      </select>
+                    </label>
+                    <button type="button" disabled={!dog.trim()} onClick={()=>saveProfile()}>Uložiť profil bez fotky</button>
+                    {profile && <button type="button" onClick={()=>setProfile(null)}>Vymazať profil</button>}
+                  </details>
                   {!selected.photoPersonalization &&
                     selected.images[image] &&
                     proofNames(owner, dog) && (
@@ -724,6 +782,7 @@ function SharedStorefront({
                       key={selected.id}
                       dog={dog}
                       owner={owner}
+                      profile={{file:profile?.file,name:profile?.dog,save:saveProfile,apply:applyProfile}}
                       demoPreview={setPhoto}
                       prepareDraftRef={preparePhoto}
                       productImage={selected.images[image]}
@@ -765,9 +824,10 @@ function SharedStorefront({
                   <p>Produkt je zatiaľ len v náhľade. Žiadny nákup ani výroba sa neuskutoční.</p>
                 </div>
               </article>
+              {shelf("Ďalšie produkty do darčekovej súpravy",related)}
             </>
           ) : screen === "cart" ? (
-            <SharedCart
+            <SharedCart voucher={voucher} setVoucher={setVoucher}
               lines={cart}
               onChange={setCart}
               onCheckout={() => navigate("checkout")}
@@ -776,7 +836,7 @@ function SharedStorefront({
               canOrder={orders.length < demoOrderLimit}
             />
           ) : screen === "checkout" ? (
-            <SharedCheckout lines={cart} onBack={() => navigate("cart")} onFinish={finish} />
+            <SharedCheckout voucher={voucher} lines={cart} onBack={() => navigate("cart")} onFinish={finish} />
           ) : screen === "account" ? (
             <SharedAccount
               onCancel={cancelOrder}

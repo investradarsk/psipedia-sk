@@ -554,6 +554,12 @@ try {
       assert.match(await cartPane.innerText(), /24,90/);
       await cartPane.locator('img[src$="green.svg"]').waitFor();
       const amount = cartPane.getByLabel("Množstvo", { exact: true });
+      await amount.fill("3");
+      assert.match(await cartPane.innerText(), /70,97/);
+      const gift = cartPane.getByLabel(/Vyskúšať darčekový poukaz/);
+      await gift.check();
+      assert.match(await cartPane.innerText(), /65,97/);
+      await gift.uncheck();
       await amount.fill("99");
       assert.ok(await plus.isDisabled());
       await amount.fill("");
@@ -588,6 +594,9 @@ try {
       await page.getByRole("button", { name: "Vyskúšať registráciu / prihlásenie" }).click();
       await page.getByText("DEMO-001 · Simulácia dokončená").waitFor();
       assert.match(await page.locator("body").innerText(), /Dobierka/);
+      await page.getByText("Vyskúšať recenziu s fotkou", {exact:true}).click();
+      await page.getByLabel("Vaša skúsenosť").fill("Motív sedí");
+      await page.getByText("Motív sedí",{exact:true}).first().waitFor();
       await page.getByRole("button", { name: "Zrušiť objednávku" }).click();
       await page.getByRole("button", { name: "Potvrdiť storno" }).click();
       await page.getByText("DEMO-001 · Objednávka zrušená").waitFor();
@@ -620,6 +629,7 @@ try {
           const ctx = c.getContext("2d");
           ctx.fillStyle = "green";
           ctx.fillRect(0, 0, 640, 640);
+          ctx.fillStyle="blue";ctx.fillRect(120,120,400,400);
           return c.toDataURL("image/png").split(",")[1];
         }),
         "base64",
@@ -632,6 +642,15 @@ try {
         .getByLabel("Nahrať fotku psa")
         .setInputFiles({ name: "fixture.png", mimeType: "image/png", buffer: image });
       await page.getByRole("img", { name: "Živý náhľad fotografie a mena" }).waitFor();
+      await page.getByRole("button",{name:"Uložiť psa s pôvodnou fotkou"}).click();
+      await page.getByText("Uložený profil · Rex",{exact:true}).waitFor();
+      await page.getByRole("button",{name:/Späť na kolekciu/}).click();
+      await page.getByRole("region",{name:"Naposledy prezerané"}).getByRole("button",{name:"Testovací hrnček"}).click();
+      assert.equal(await page.getByLabel("Meno psa",{exact:true}).inputValue(),"Rex");
+      await page.getByRole("button",{name:"Použiť uloženú fotku · Rex"}).click();
+      await page.getByLabel("Písmo mena").selectOption("clean");
+      await page.getByLabel("Umiestnenie mena").selectOption("top");
+      await page.getByLabel("Pozadie výrezu").selectOption("clear");
       await page.getByLabel("Priblíženie").press("ArrowRight");
       await page.screenshot({
         path: resolve(evidence, "shared-demo-photo-" + width + ".png"),
