@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
+import { DatabaseSync } from "node:sqlite";
+import { activeDogReportCountNoun } from "../lib/lost-found-dogs.ts";
+import { literalLostFoundLikePattern, normalizedLostFoundLocationSql } from "../lib/lost-found-public-search.ts";
 import {
   LOST_FOUND_PRIVATE_PII_RETENTION_DAYS,
   LOST_FOUND_PUBLIC_ACTIVE_DAYS,
@@ -99,4 +102,38 @@ test("LOST/FOUND private persistence uses the canonical foundation PII helpers",
   assert.ok(publicQueryStart >= 0 && adminQueryStart > publicQueryStart);
   const publicQuerySection = store.slice(publicQueryStart, adminQueryStart);
   assert.equal(publicQuerySection.includes("lost_found_dog_private_details"), false, "public list/detail/sitemap path must not join private LOST/FOUND PII");
+});
+
+test("public location filtering folds Slovak diacritics on both DB columns and the query, while LIKE punctuation is literal", () => {
+  const db = new DatabaseSync(":memory:");
+  try {
+    db.exec("CREATE TABLE reports (city TEXT, district TEXT, location_description TEXT, search_text TEXT)");
+    const insert = db.prepare("INSERT INTO reports VALUES (?,?,?,?)");
+    for (const [city, district, locality, searchable] of [
+      ["Košice", "Košice IV", "Žriedlová", "kosice zriedlova"],
+      ["ŽILINA", "Žilina", "", "zilina"],
+      ["A_B", "A%B", "A!B", "a_b a%b a!b"],
+      ["Bratislava", "Bratislava IV", "", "bratislava"],
+    ]) insert.run(city, district, locality, searchable);
+    const fields = ["r.city", "r.district", "r.location_description"];
+    const query = db.prepare("SELECT city FROM reports r WHERE " + fields.map((f) => normalizedLostFoundLocationSql(f) + " LIKE ? ESCAPE '!'").join(" OR "));
+    const q = (value) => query.all(...fields.map(() => literalLostFoundLikePattern(value))).map((row) => row.city);
+    assert.deepEqual(q("kosice"), ["Košice"]);
+    assert.deepEqual(q("KOŠICE"), ["Košice"]);
+    assert.deepEqual(q("zilina"), ["ŽILINA"]);
+    assert.deepEqual(q("zriedlova"), ["Košice"]);
+    assert.deepEqual(q("košice iv"), ["Košice"]);
+    for (const symbol of ["%", "_", "!"]) {
+      assert.deepEqual(q(symbol), ["A_B"]);
+      assert.deepEqual(db.prepare("SELECT city FROM reports WHERE search_text LIKE ? ESCAPE '!'").all(literalLostFoundLikePattern(symbol)).map((row) => row.city), ["A_B"]);
+    }
+    assert.deepEqual(q("neznama"), []);
+  } finally { db.close(); }
+});
+
+test("public counts distinguish open lifecycle from independent status verification", () => {
+  assert.equal(activeDogReportCountNoun(0), "otvorených hlásení");
+  assert.equal(activeDogReportCountNoun(1), "otvorené hlásenie");
+  assert.equal(activeDogReportCountNoun(3), "otvorené hlásenia");
+  assert.equal(activeDogReportCountNoun(5), "otvorených hlásení");
 });

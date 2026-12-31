@@ -100,7 +100,7 @@ export type AdminDogReportFilters = DogReportFilters & {
 export const dogReportTypeLabel = (type: DogReportType) => type === "LOST" ? "STRATENÝ PES" : "NÁJDENÝ PES";
 export const dogReportTypeShortLabel = (type: DogReportType) => type === "LOST" ? "Stratený" : "Nájdený";
 export function activeDogReportCountNoun(count: number) {
-  return count === 1 ? "aktívne hlásenie" : count >= 2 && count <= 4 ? "aktívne hlásenia" : "aktívnych hlásení";
+  return count === 1 ? "otvorené hlásenie" : count >= 2 && count <= 4 ? "otvorené hlásenia" : "otvorených hlásení";
 }
 
 export const dogReportStatusLabel: Record<LostFoundStatus, string> = {

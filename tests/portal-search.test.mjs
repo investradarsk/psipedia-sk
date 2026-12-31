@@ -292,6 +292,9 @@ test("veterinary search labels documented livestock care without guessing dog ca
  assert.equal(veterinarySearchScopeNote("Farmakológia a farmaceutické poradenstvo pre psy"),"");
  assert.equal(veterinarySearchScopeNote("Ambulancia pre psy a mačky"),"");
  assert.match(veterinarySearchScopeNote("",'["hovädzí dobytok"]'), /hospodárske zvieratá/);
+ assert.equal(veterinarySearchScopeNote("Prevencia a diagnostika psov a ďalších zvierat.", '["Hospodárske zvieratá"]'), "Profil uvádza aj služby pre hospodárske zvieratá.");
+ assert.equal(veterinarySearchScopeNote("Ošetruje spoločenské aj hospodárske zvieratá."), "Profil uvádza aj služby pre hospodárske zvieratá.");
+ assert.match(veterinarySearchScopeNote("Poskytuje veterinárne služby pre farmy a veľkochovy hospodárskych zvierat."), /Overte si, či ošetruje aj psy/);
 });
 
 
