@@ -1,3 +1,4 @@
+import { trafficDay } from "../lib/traffic-day.ts";
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import { readFile } from "node:fs/promises";
@@ -422,4 +423,31 @@ test("the public tracker owns only fixed action markers and the Admin labels cli
   assert.doesNotMatch(tracker, /preventDefault|localStorage|sessionStorage/);
   const ui = await read("../components/admin-site-action-panel.tsx");
   assert.match(ui, /nie dokončené registrácie, nákupy ani jednotlivých ľudí/);
+});
+
+test("site and page totals respect local midnight and compare the previous calendar day", async () => {
+  const { sqlite, database } = fixture();
+  const path = "/podujatia/psi-den";
+  try {
+    for (const time of [
+      "2026-10-23T21:59:59Z", "2026-10-23T22:00:00Z", "2026-10-24T21:59:59Z",
+      "2026-10-24T22:00:00Z", "2026-10-25T00:30:00Z", "2026-10-25T01:30:00Z",
+      "2026-10-25T22:59:59Z", "2026-10-25T23:00:00Z",
+    ]) {
+      await recordSitePageView({ database, path, now: new Date(time) });
+    }
+    const input = { database, now, window: "24h", day: trafficDay("2026-10-25", now) };
+    const site = await loadSiteTrafficReport(input);
+    const page = await loadSitePageTrafficReport({ ...input, path });
+    assert.equal(site.pageviews, 4);
+    assert.equal(site.topPages[0].pageviews, 4);
+    assert.equal(page.total, 4);
+    assert.equal(page.previousTotal, 2);
+    assert.deepEqual(page.points, site.points);
+    assert.equal(page.points.length, 25);
+    assert.equal(page.points[2].pageviews, 1);
+    assert.equal(page.points[3].pageviews, 1);
+  } finally {
+    sqlite.close();
+  }
 });

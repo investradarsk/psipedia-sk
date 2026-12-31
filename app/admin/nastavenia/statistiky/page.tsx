@@ -1,3 +1,4 @@
+import { trafficDay } from "@/lib/traffic-day";
 import Link from "next/link";
 import { AdminShell } from "@/components/admin-shell";
 import { AdminTrafficDashboard } from "@/components/admin-traffic-dashboard";
@@ -21,18 +22,20 @@ export default async function AdminTrafficStatisticsPage({
   // Authentication must happen before any aggregated traffic query.
   const user = await requireAdminPageUser("/admin/nastavenia/statistiky");
   const query = await searchParams;
-  const selected = parseTrafficWindow(query.obdobie);
+  const selected = query.den !== undefined || !query.obdobie ? "24h" : parseTrafficWindow(query.obdobie);
   const selectedPath = parseSiteTrafficPage(query.stranka);
   const now = new Date();
+  const calendar = trafficDay(query.den, now);
+  const day = selected === "24h" ? calendar : undefined;
   const [report, siteReport, categoryReport, pageReport, channels, pageChannels, actions, pageActions] = await Promise.all([
-    loadAdminTrafficReport({ window: selected, now }),
-    loadSiteTrafficReport({ window: selected, now }),
-    loadSiteCategoryReport({ window: selected, now }),
-    selectedPath !== null ? loadSitePageTrafficReport({ path: selectedPath, window: selected, now }) : null,
-    loadSiteEntryChannelReport({ window: selected, now }),
-    selectedPath !== null ? loadSiteEntryChannelReport({ path: selectedPath, window: selected, now }) : null,
-    loadSiteActionReport({ window: selected, now }),
-    selectedPath !== null ? loadSiteActionReport({ path: selectedPath, window: selected, now }) : null,
+    loadAdminTrafficReport({ window: selected, now, day }),
+    loadSiteTrafficReport({ window: selected, now, day }),
+    loadSiteCategoryReport({ window: selected, now, day }),
+    selectedPath !== null ? loadSitePageTrafficReport({ path: selectedPath, window: selected, now, day }) : null,
+    loadSiteEntryChannelReport({ window: selected, now, day }),
+    selectedPath !== null ? loadSiteEntryChannelReport({ path: selectedPath, window: selected, now, day }) : null,
+    loadSiteActionReport({ window: selected, now, day }),
+    selectedPath !== null ? loadSiteActionReport({ path: selectedPath, window: selected, now, day }) : null,
   ]);
 
   return (
@@ -43,7 +46,7 @@ export default async function AdminTrafficStatisticsPage({
       description="Súhrnné počty zobrazení verejných stránok, ich vývoj a najnavštevovanejší obsah. Bez Google Analytics."
       actions={<Link href="/admin/nastavenia">Späť na nastavenia</Link>}
     >
-      <AdminTrafficDashboard report={report} siteReport={siteReport} categoryReport={categoryReport}
+      <AdminTrafficDashboard report={report} calendar={calendar} siteReport={siteReport} categoryReport={categoryReport}
         pageReport={pageReport} channels={channels} pageChannels={pageChannels}
         actions={actions} pageActions={pageActions} />
     </AdminShell>

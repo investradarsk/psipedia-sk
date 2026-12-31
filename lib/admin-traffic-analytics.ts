@@ -1,3 +1,4 @@
+import { trafficDayPoints, type TrafficDay } from "./traffic-day.ts";
 import { env } from "cloudflare:workers";
 import { articleReadHourBucket } from "@/lib/article-popularity";
 import { contentAnalyticsWindowStart, type ContentAnalyticsWindow } from "@/lib/content-analytics";
@@ -69,7 +70,8 @@ function graphStartMonth(now: Date) {
   return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 11, 1));
 }
 
-export function trafficChartTimeline(window: TrafficWindow, now = new Date()): TrafficPoint[] {
+export function trafficChartTimeline(window: TrafficWindow, now = new Date(), day?: TrafficDay): TrafficPoint[] {
+  if (day) return trafficDayPoints(day);
   const hourStart = new Date(contentAnalyticsWindowStart(window, now) ?? articleReadHourBucket(now));
   const monthStart = graphStartMonth(now);
   return Array.from({ length: SLOTS[window] }, (_, index) => {
@@ -98,7 +100,7 @@ export function trafficChartTimeline(window: TrafficWindow, now = new Date()): T
   });
 }
 
-function sourceSql(source: TrafficSource, now: Date, window: TrafficWindow) {
+function sourceSql(source: TrafficSource, now: Date, window: TrafficWindow, day?: TrafficDay) {
   // These are closed-set SQL identifiers, never caller-controlled strings.
   const articles = source === "articles";
   const table = articles ? "article_read_hourly" : "directory_profile_view_hourly";
@@ -111,9 +113,9 @@ function sourceSql(source: TrafficSource, now: Date, window: TrafficWindow) {
   const args: Array<string> = articles ? [now.toISOString()] : [];
 
   const clauses = [scope, "h.bucket_hour <= ?"];
-  args.push(articleReadHourBucket(now));
+  args.push(day?.end ?? articleReadHourBucket(now));
 
-  const start = contentAnalyticsWindowStart(window, now);
+  const start = day?.start ?? contentAnalyticsWindowStart(window, now);
   if (start) {
     clauses.push("h.bucket_hour >= ?");
     args.push(start);
@@ -134,9 +136,10 @@ async function readSource(input: {
   source: TrafficSource;
   window: TrafficWindow;
   now: Date;
+  day?: TrafficDay;
 }): Promise<TrafficSeries> {
   const { database, source, window, now } = input;
-  const sql = sourceSql(source, now, window);
+  const sql = sourceSql(source, now, window, input.day);
   const timeField = window === "all"
     ? "substr(h.bucket_hour, 1, 7)"
     : `CAST((unixepoch(h.bucket_hour) - unixepoch(?)) / ${window === "24h" ? 3600 : 86400} AS INTEGER)`;
@@ -144,7 +147,7 @@ async function readSource(input: {
   const timeArgs = window === "all"
     ? sql.args
     : [sql.start ?? articleReadHourBucket(now), ...sql.args];
-  const timeline = trafficChartTimeline(window, now);
+  const timeline = trafficChartTimeline(window, now, input.day);
   const chartFilter = window === "all" ? "AND h.bucket_hour >= ?" : "";
   const chartArgs = window === "all"
     ? [...timeArgs, graphStartMonth(now).toISOString()]
@@ -210,11 +213,11 @@ async function readSource(input: {
   };
 }
 
-function unavailable(window: TrafficWindow, now: Date): TrafficSeries {
+function unavailable(window: TrafficWindow, now: Date, day?: TrafficDay): TrafficSeries {
   return {
     available: false,
     total: null,
-    points: trafficChartTimeline(window, now),
+    points: trafficChartTimeline(window, now, day),
     top: [],
   };
 }
@@ -229,6 +232,7 @@ function unavailable(window: TrafficWindow, now: Date): TrafficSeries {
 export async function loadAdminTrafficReport(input: {
   window: TrafficWindow;
   now?: Date;
+  day?: TrafficDay;
   database?: D1Database | null;
 }): Promise<AdminTrafficReport> {
   const now = input.now ?? new Date();
@@ -240,21 +244,21 @@ export async function loadAdminTrafficReport(input: {
     return {
       window: input.window,
       generatedAt: now.toISOString(),
-      articles: unavailable(input.window, now),
-      profiles: unavailable(input.window, now),
+      articles: unavailable(input.window, now, input.day),
+      profiles: unavailable(input.window, now, input.day),
       combined: null,
     };
   }
 
   const safeSource = async (source: TrafficSource) => {
     try {
-      return await readSource({ database, source, now, window: input.window });
+      return await readSource({ database, source, now, window: input.window, day: input.day });
     } catch (cause) {
       console.error("Admin traffic metrics unavailable", {
         source,
         error: cause instanceof Error ? cause.message : String(cause),
       });
-      return unavailable(input.window, now);
+      return unavailable(input.window, now, input.day);
     }
   };
 

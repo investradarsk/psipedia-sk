@@ -1,3 +1,4 @@
+import type { TrafficDay } from "./traffic-day.ts";
 import { env } from "cloudflare:workers";
 import { articleReadHourBucket } from "@/lib/article-popularity";
 import { contentAnalyticsWindowStart, type ContentAnalyticsWindow } from "@/lib/content-analytics";
@@ -37,6 +38,7 @@ export async function loadSiteActionReport(input: {
   window: ContentAnalyticsWindow;
   path?: string;
   now?: Date;
+  day?: TrafficDay;
   database?: D1Database | null;
 }): Promise<SiteActionReport | null> {
   const bindings = env as unknown as Bindings;
@@ -49,9 +51,9 @@ export async function loadSiteActionReport(input: {
   if (input.path !== undefined && !isSafeSiteAnalyticsPath(input.path)) return unavailable;
 
   const now = input.now ?? new Date();
-  const start = contentAnalyticsWindowStart(input.window, now);
+  const start = input.day?.start ?? contentAnalyticsWindowStart(input.window, now);
   const conditions = ["bucket_hour <= ?"];
-  const args = [articleReadHourBucket(now)];
+  const args = [input.day?.end ?? articleReadHourBucket(now)];
   if (start !== null) {
     conditions.push("bucket_hour >= ?");
     args.push(start);

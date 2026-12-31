@@ -1,3 +1,4 @@
+import type { TrafficDay } from "./traffic-day.ts";
 import { env } from "cloudflare:workers";
 import { articleReadHourBucket } from "@/lib/article-popularity";
 import { contentAnalyticsWindowStart, type ContentAnalyticsWindow } from "@/lib/content-analytics";
@@ -194,6 +195,7 @@ export function summarizeSiteCategoryPageviews(input: {
 export async function loadSiteCategoryReport(input: {
   window: ContentAnalyticsWindow;
   now?: Date;
+  day?: TrafficDay;
   database?: D1Database | null;
 }): Promise<SiteCategoryReport> {
   const runtime = env as unknown as Bindings;
@@ -204,8 +206,8 @@ export async function loadSiteCategoryReport(input: {
   if (!database || typeof database.prepare !== "function") return emptySiteCategoryReport(input.window);
 
   const now = input.now ?? new Date();
-  const end = articleReadHourBucket(now);
-  const start = contentAnalyticsWindowStart(input.window, now);
+  const end = input.day?.end ?? articleReadHourBucket(now);
+  const start = input.day?.start ?? contentAnalyticsWindowStart(input.window, now);
   const timeWhere = start ? "bucket_hour >= ? AND bucket_hour <= ?" : "bucket_hour <= ?";
   const bindings = start ? [start, end] : [end];
 

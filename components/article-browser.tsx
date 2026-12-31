@@ -7,6 +7,7 @@ import { ArticleListItem } from "@/components/article-list-item";
 import { articleListCardAnchor } from "@/lib/visual-library-anchors";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import type { ArticleListingCard } from "@/lib/content";
+import { articleSearchTerms, matchesArticleText } from "@/lib/article-search-text";
 import { SearchIcon } from "./icons";
 
 const filters = ["Všetky", "Novinky", "Šteniatka", "Plemená", "Výcvik", "Zdravie", "Výživa", "Život so psom"];
@@ -91,10 +92,14 @@ export function ArticleBrowser({
   }, [hidePrimarySearch]);
 
   const visible = useMemo(() => {
-    const normalized = query.trim().toLocaleLowerCase("sk");
+    const terms = articleSearchTerms(query);
     return articles.filter((article) => {
       const categoryMatch = matchesCategory(article, category);
-      const queryMatch = !normalized || `${article.title} ${article.excerpt} ${article.category}`.toLocaleLowerCase("sk").includes(normalized);
+      const section = article.portalSection === "steniatka" ? "Šteniatka" : article.portalSection === "novinky" ? "Novinky" : "";
+      const queryMatch = matchesArticleText(
+        `${article.title} ${article.excerpt} ${article.category} ${section}`,
+        terms,
+      );
       return categoryMatch && queryMatch;
     });
   }, [articles, category, query]);
@@ -126,8 +131,8 @@ export function ArticleBrowser({
       </div>
 
       <p className="result-count" aria-live="polite">
-        {visible.length === 1 ? "1 výsledok" : `${visible.length} výsledkov`}
-        {query && <> pre „{query}“</>}
+        {visible.length === 1 ? "1 výsledok" : `${visible.length} ${visible.length >= 2 && visible.length <= 4 ? "výsledky" : "výsledkov"}`}
+        {query.trim() && <> pre „{query.trim()}“</>}
       </p>
 
       {visible.length > 0 ? (

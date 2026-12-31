@@ -1,3 +1,4 @@
+import type { TrafficDay } from "./traffic-day.ts";
 import { env } from "cloudflare:workers";
 import { articleReadHourBucket } from "@/lib/article-popularity";
 import { contentAnalyticsWindowStart, type ContentAnalyticsWindow } from "@/lib/content-analytics";
@@ -27,10 +28,11 @@ function lastTwelveMonthsStart(now: Date) {
 export async function loadSiteTrafficReport(input: {
   window: SiteTrafficWindow;
   now?: Date;
+  day?: TrafficDay;
   database?: D1Database | null;
 }): Promise<SiteTrafficReport> {
   const now = input.now ?? new Date();
-  const timeline = trafficChartTimeline(input.window, now);
+  const timeline = trafficChartTimeline(input.window, now, input.day);
   const unavailable = (): SiteTrafficReport => ({
     window: input.window,
     available: false,
@@ -47,8 +49,8 @@ export async function loadSiteTrafficReport(input: {
   const database = input.database === undefined ? bindings.DB : input.database;
   if (!database || typeof database.prepare !== "function") return unavailable();
 
-  const end = articleReadHourBucket(now);
-  const start = contentAnalyticsWindowStart(input.window, now);
+  const end = input.day?.end ?? articleReadHourBucket(now);
+  const start = input.day?.start ?? contentAnalyticsWindowStart(input.window, now);
   const windowClause = start
     ? "bucket_hour >= ? AND bucket_hour <= ?"
     : "bucket_hour <= ?";

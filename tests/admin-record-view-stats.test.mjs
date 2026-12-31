@@ -205,3 +205,15 @@ test("profile statistics are not introduced on a public profile detail page", as
   assert.doesNotMatch(publicPage, /AdminRecordViewStats|data-admin-record-view-stats/);
   assert.doesNotMatch(publicDetail, /AdminRecordViewStats|data-admin-record-view-stats/);
 });
+
+test("today excludes the previous evening even when it falls within the last 24 hours", async () => {
+  const { sqlite, database } = fixture();
+  try {
+    const counts = await getAdminContentViewSummary({
+      entityType: "ARTICLE", entityId: 1, now, database, todayOnly: true,
+    });
+    assert.deepEqual(counts, { "24h": 11, "7d": 16, "30d": 21, all: 28 });
+  } finally {
+    sqlite.close();
+  }
+});

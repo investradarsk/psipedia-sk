@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import type { ArticleTopic } from "@/lib/article-topics";
+import { articleSearchTerms, matchesArticleText } from "@/lib/article-search-text";
 import styles from "./admin-article-topics-manager.module.css";
 
 function TopicRow({ topic, onSaved }: { topic: ArticleTopic; onSaved(topic: ArticleTopic): void }) {
@@ -40,7 +41,7 @@ function TopicRow({ topic, onSaved }: { topic: ArticleTopic; onSaved(topic: Arti
         </div>
         <label className={styles.topicField}>
           <span className="sr-only">Názov témy</span>
-          <input value={label} onChange={(event) => setLabel(event.target.value)} maxLength={120} />
+          <input disabled={saving} value={label} onChange={(event) => setLabel(event.target.value)} maxLength={120} />
         </label>
         {message && <small role="status">{message}</small>}
       </div>
@@ -61,8 +62,8 @@ export function AdminArticleTopicsManager({ initialTopics }: { initialTopics: Ar
   const [creating, setCreating] = useState(false);
   const [message, setMessage] = useState("");
   const filtered = useMemo(() => {
-    const needle = query.trim().toLocaleLowerCase("sk-SK");
-    return needle ? topics.filter((topic) => topic.label.toLocaleLowerCase("sk-SK").includes(needle) || topic.slug.includes(needle)) : topics;
+    const terms = articleSearchTerms(query);
+    return topics.filter((topic) => matchesArticleText(`${topic.label} ${topic.slug}`, terms));
   }, [query, topics]);
 
   async function createTopic() {
@@ -93,11 +94,11 @@ export function AdminArticleTopicsManager({ initialTopics }: { initialTopics: Ar
       <section className={`admin-panel ${styles.panel}`}>
         <div className={styles.toolbar}>
           <label className={styles.search}><span className="sr-only">Hľadať tému</span><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Hľadať tému" /></label>
-          <label className="admin-search"><span className="sr-only">Nová téma</span><input value={newLabel} onChange={(event) => setNewLabel(event.target.value)} placeholder="Nová téma, napr. Field trials" /></label>
+          <label className="admin-search"><span className="sr-only">Nová téma</span><input disabled={creating} value={newLabel} onChange={(event) => setNewLabel(event.target.value)} placeholder="Nová téma, napr. Field trials" /></label>
           <button type="button" disabled={creating || !newLabel.trim()} onClick={() => void createTopic()}>{creating ? "Vytváram…" : "+ Vytvoriť tému"}</button>
         </div>
         {message && <p className="admin-flash" role="status">{message}</p>}
-        <p className="admin-event-result-count">Témy: {filtered.length} · aktívne: {topics.filter((topic) => topic.isActive).length}</p>
+        <p className="admin-event-result-count" role="status">Témy: {filtered.length} · aktívne: {filtered.filter((topic) => topic.isActive).length}</p>
         <div className={styles.topicList}>
           {filtered.map((topic) => (
             <TopicRow
