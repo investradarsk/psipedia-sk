@@ -1,11 +1,11 @@
 "use client";
-import { useState } from "react";
-import { contexts, example, readExamples, matchExample, voiceMatch, type Example } from "@/lib/dog-voice-personal";
+import { useMemo, useState } from "react";
+import { bodyPattern, matchBody, checkExamples, contexts, example, readExamples, matchExample, voiceMatch, type Example } from "@/lib/dog-voice-personal";
 import type { VocalEvent } from "@/lib/dog-voice-lab";
 import styles from "./admin-dog-voice-lab.module.css";
 
 const key="psipedia.dog.voice.examples.v1";
-export function PersonalVoice({event,pulses,blocked,clip,signature}:{signature?:number[];event:VocalEvent;pulses:number;blocked:boolean;clip:string}) {
+export function PersonalVoice({event,pulses,blocked,clip,signature,movements}:{movements:string[];signature?:number[];event:VocalEvent;pulses:number;blocked:boolean;clip:string}) {
   const [dog,setDog]=useState("");
   const sample=JSON.stringify([clip,event.start,event.end,event.vocal,dog]);
   const [choice,choose]=useState({sample:"",value:-1});
@@ -18,7 +18,10 @@ export function PersonalVoice({event,pulses,blocked,clip,signature}:{signature?:
   }
 
   const name=dog.trim();
+  const checks=useMemo(()=>name?[checkExamples(data,name,event.vocal),checkExamples(data,name,event.vocal,true)]:[],[data,name,event.vocal]);
   const vector=example(event,pulses,blocked);
+  const body=bodyPattern(movements);
+  const similarBody=vector && matchBody(data,name,clip,event.vocal,body);
   const suggested=vector && voiceMatch(data,clip,event.vocal,signature);
   const match=vector && name && matchExample(data,name,clip,event.vocal,vector);
   const count=new Set(data.filter(x=>x.dog===name).map(x=>x.clip)).size;
@@ -29,7 +32,7 @@ export function PersonalVoice({event,pulses,blocked,clip,signature}:{signature?:
       if(!remove){
         if(!vector || !name || !contexts[confirmed])return;
         if(next.length>=300){setMessage("Úložisko je plné. Vymaž nepotrebný profil.");return}
-        next.push({dog:name,clip,kind:event.vocal,label:confirmed,vector,signature});
+        next.push({dog:name,clip,kind:event.vocal,label:confirmed,vector,signature,body});
       }
       localStorage.setItem(key,JSON.stringify(next));
       setData(next);setMessage(remove?"Profil je vymazaný.":"Príklad uložený v tomto prehliadači.");
@@ -37,7 +40,7 @@ export function PersonalVoice({event,pulses,blocked,clip,signature}:{signature?:
   }
   return <details className={styles.moment} onToggle={e=>{if(e.currentTarget.open)load()}}>
     <summary>Ktorý pes sa ozval? · dobrovoľné učenie</summary>
-    <p>Ulož iba prejav, pri ktorom poznáš psa aj situáciu. V tomto prehliadači ostane meno, označenie situácie a číselné merania vrátane spektra hlasu bez nahrávky. Nový príklad rovnakého zvuku z toho istého súboru nahradí predošlý.</p>
+    <p>Ulož iba prejav, pri ktorom poznáš psa aj situáciu. V tomto prehliadači ostane meno, označenie situácie a zachytené typy pohybov aj číselné merania vrátane spektra hlasu bez nahrávky. Nový príklad rovnakého zvuku z toho istého súboru nahradí predošlý.</p>
     <p>Na rozlíšenie hlasov treba aspoň dva profily a tri rôzne nahrávky rovnakého prejavu na každého psa. Príklady z AV5 bez spektra sa používajú len na porovnanie situácií.</p>
     <div className={styles.profileFields}>
       {suggested && <p>Hlas sa najviac podobá na profil <strong>{suggested}</strong>. Je to experimentálny odhad. Meno potvrď iba vtedy, ak psa poznáš. <button type="button" onClick={()=>setDog(suggested)}>Vybrať profil {suggested}</button></p>}
@@ -51,6 +54,7 @@ export function PersonalVoice({event,pulses,blocked,clip,signature}:{signature?:
     {!vector ? <p>Na učenie potrebujeme zreteľnejší prejav jedného psa.</p> :
       match ? <p>Podobné záznamy psa {name} · {match.label} ({match.n} z {match.total}). Je to podobnosť s tvojimi príkladmi, nie potvrdenie zámeru.</p> :
       <p>Porovnanie vyžaduje aspoň tri podobné prejavy z iných nahrávok toho istého psa. Uložených nahrávok pre tento profil je {count}.</p>}
+    {similarBody && <p>Rovnaké typy pohybov pri tomto zvuku · {name} · {similarBody.label} ({similarBody.n} z {similarBody.total} iných nahrávok). Vychádzame z tvojich označení.</p>}
     {match && <div className={styles.actions}>
       <button type="button" onClick={()=>save(false,contexts.indexOf(match.label))}>Potvrdiť a naučiť · {match.label}</button>
       <button type="button" className={styles.secondary} onClick={()=>{choose({sample,value:-1});setMessage("Vyber správnu situáciu a ulož príklad. Oprava sa zohľadní pri ďalšom porovnaní.")}}>Nesedí</button>
@@ -60,6 +64,12 @@ export function PersonalVoice({event,pulses,blocked,clip,signature}:{signature?:
       {count>0 && <button type="button" className={styles.secondary} onClick={()=>{if(window.confirm("Vymazať všetky príklady pre profil "+name+"?"))save(true)}}>Vymazať profil</button>}
     </div>
     {name && <p>Hlasové príklady pre tento prejav · {new Set(data.filter(x=>x.dog===name && x.kind===event.vocal && x.signature && x.clip!==clip).map(x=>x.clip)).size}</p>}
+    {count>0 && <details>
+      <summary>Kontrola uložených situácií</summary>
+      <p>Každú označenú nahrávku tohto prejavu porovnáme s ostatnými. Pri skúške ju vynecháme zo všetkých profilov.</p>
+      {checks.map((c,i)=><p key={i}>{i?"Len podľa ostatných psov":"Podľa rovnakého psa"} · správne {c.correct} · nesprávne {c.wrong} · bez odhadu {c.unknown}</p>)}
+      <small>Počítame zhodu s tvojimi označeniami. Kópie súborov s rôznymi údajmi môžu výsledok skresliť.</small>
+    </details>}
     <p role="status">{message}</p>
   </details>
 }

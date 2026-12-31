@@ -1,0 +1,45 @@
+name: Dog play annotation check
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "scripts/inspect-dog-play.py"
+      - ".github/workflows/dog-voice-play.yml"
+      - "tests/dog-voice-play-audit.mjs"
+      - "lib/dog-voice-soft.ts"
+      - "lib/dog-voice-analysis-client.ts"
+concurrency:
+  group: dog-voice-play-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  annotations:
+    if: github.event_name == 'workflow_dispatch' || github.head_ref == 'feat/psi-hlas-av8'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: sudo apt-get update -qq && sudo apt-get install -y ffmpeg
+      - run: npm ci
+      - run: node scripts/prepare-dog-lab-assets.mjs
+      - run: npx playwright install --with-deps chromium
+      - name: Compare original and revised audio decisions on annotated intervals
+        run: |
+          export PLAY_TEST_DIRECTORY=$(mktemp -d)
+          trap 'rm -rf "$PLAY_TEST_DIRECTORY"' EXIT
+          python3 scripts/inspect-dog-play.py || {
+            status=$?
+            if [ "$status" = 2 ]; then
+              echo "::warning::Zenodo is unavailable. No play evaluation was performed."
+              exit 0
+            else
+              exit "$status"
+            fi
+          }
+          node tests/dog-voice-play-audit.mjs
