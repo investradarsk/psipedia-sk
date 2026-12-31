@@ -2,7 +2,7 @@ import { env } from "cloudflare:workers";
 import type { MetadataRoute } from "next";
 import type { AdoptionD1Database } from "@/lib/adoption-store";
 import { listPublishedCanonicalBreedSitemapIndex } from "@/lib/breed-store";
-import { breedProfileHref, isBreedSelfCanonicalSeo } from "@/lib/breed-canonical";
+import { breedGroupHref, breedProfileHref, isBreedSelfCanonicalSeo } from "@/lib/breed-canonical";
 import { eventHref, eventTypePortalHref, eventTypes } from "@/lib/events";
 import { directoryCategories, isDirectoryCategory } from "@/lib/directory";
 import { getPublishedDirectorySitemapRecords } from "@/lib/directory-sitemap";
@@ -290,6 +290,10 @@ function buildSitemapGroups(datasets: SitemapDatasets): Record<PublicSitemapPart
     });
   }), breedEntries.map((entry) => entry.url)));
 
+  const breedGroupEntries = [...new Set(breeds.filter((breed) => breed.slug?.trim() && isBreedSelfCanonicalSeo(breed.seo, breed.slug, breed.fciGroup)).map((breed) => breed.fciGroup))]
+    .filter((group) => group >= 1 && group <= 10)
+    .map((group) => sitemapEntry(breedGroupHref(group), { lastModified: latestModified(breeds.filter((breed) => breed.fciGroup === group).map((breed) => breed.updatedAt)), changeFrequency: "weekly", priority: 0.75 }));
+
   const breedingStationLandingEntries = runSitemapStageSync("build-breeding-station-landing-entries", () => breedingStationLandings
     .map((landing) => sitemapEntry(landing.path, {
       lastModified: latestModified([landing.lastModified]),
@@ -389,7 +393,7 @@ function buildSitemapGroups(datasets: SitemapDatasets): Record<PublicSitemapPart
   return {
     pages: uniqueLandingEntries,
     articles: articleEntries,
-    breeds: breedEntries,
+    breeds: [...breedGroupEntries, ...breedEntries],
     directory: directoryEntries,
     locations: [...breedingStationLandingEntries, ...directoryLocationLandingEntries],
     events: eventEntries,

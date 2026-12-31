@@ -1,3 +1,4 @@
+import { auditedArticleGroup, effectiveBreedArticleCtes } from "./audited-breed-article-relations.ts";
 import { env } from "cloudflare:workers";
 import { breedProfileHref, canonicalBreedIdsForRead } from "@/lib/breed-canonical";
 
@@ -84,8 +85,18 @@ export function buildArticleRelatedBreedsQuery(articleSlug: string, now = new Da
   const safeSlug = articleSlug.trim();
   if (!safeSlug) return null;
   const safeLimit = boundedLimit(limit, 4);
+  const reviewed = auditedArticleGroup(safeSlug) !== undefined;
   return {
-    sql: `SELECT DISTINCT b.id, b.slug, b.name, b.image_url, b.fci_group
+    // Keep the original selective relation query for every ordinary article.
+    sql: reviewed ? `WITH ${effectiveBreedArticleCtes}
+      SELECT DISTINCT b.id, b.slug, b.name, b.image_url, b.fci_group
+      FROM managed_articles a
+      JOIN effective_breed_article_links r ON r.article_id = a.id
+      JOIN canonical_breeds b ON b.id = r.breed_id
+      WHERE a.slug = ?
+        AND ${publicArticleRelationTargetSql("a")}
+      ORDER BY b.fci_group ASC, b.name COLLATE NOCASE ASC, b.id ASC
+      LIMIT ?` : `SELECT DISTINCT b.id, b.slug, b.name, b.image_url, b.fci_group
       FROM managed_articles a
       JOIN breed_article_relations r ON r.article_id = a.id
       JOIN managed_breeds b ON b.id = r.breed_id

@@ -1,8 +1,6 @@
 #!/usr/bin/env node
 import { readPublicSitemap } from "./read-public-sitemap.mjs";
 
-import { readPublicSitemap } from "./read-public-sitemap.mjs";
-
 const EXPECTED_PUBLISHED = 343;
 const DRAFT_SLUG = 'anglicky-kokerspaniel';
  

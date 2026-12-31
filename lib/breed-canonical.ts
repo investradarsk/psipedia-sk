@@ -16,6 +16,16 @@ export function breedCategorySlug(fciGroup: number): string | null {
   return BREED_GROUP_SLUGS[fciGroup] ?? null;
 }
 
+export function breedGroupHref(fciGroup: number): string {
+  const slug = breedCategorySlug(fciGroup);
+  return slug ? `/plemena/${slug}` : "/plemena";
+}
+
+export function breedGroupNumberFromSlug(slug: string): number | null {
+  const match = Object.entries(BREED_GROUP_SLUGS).find(([, category]) => category === slug);
+  return match ? Number(match[0]) : null;
+}
+
 /** The old one-segment URL is a redirect source, not a canonical destination. */
 export function breedProfileHref(slug: string, fciGroup?: number): string {
   const category = typeof fciGroup === "number" ? breedCategorySlug(fciGroup) : null;

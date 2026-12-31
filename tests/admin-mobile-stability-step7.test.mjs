@@ -52,3 +52,17 @@ test("step 7: secondary breed actions stay in the viewport on 320px phones", () 
   assert.doesNotMatch(source, /<AdminNotionProfileImportButton scope="breeds"/);
   assert.match(source, /<AdminRecordLifecycleActions kind="breeds"/);
 });
+
+
+test("breed save pointer activation does not blur and move a focused mobile text editor before click", () => {
+  const source = read("components/admin-breed-editor.tsx");
+  const guard = source.slice(source.indexOf("function keepBreedEditorFocusForSave"), source.indexOf("async function save(status:"));
+  assert.match(guard, /event\.button !== 0/);
+  assert.match(guard, /window\.innerWidth > 820/);
+  assert.match(guard, /document\.activeElement/);
+  assert.match(guard, /active\.closest\("\.admin-breed-editor"\)/);
+  assert.match(guard, /event\.preventDefault\(\)/);
+  assert.equal((source.match(/onPointerDown=\{keepBreedEditorFocusForSave\}/g) ?? []).length, 3);
+  assert.match(source, /type="submit" form="breed-canonical-editor-form"/);
+  assert.match(source, /onSubmit=\{\(event\)=>\{event\.preventDefault\(\);void save\(/);
+});

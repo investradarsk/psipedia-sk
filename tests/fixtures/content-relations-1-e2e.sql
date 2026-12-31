@@ -148,3 +148,24 @@ INSERT INTO adoption_dogs (
   (991206,'CR Pes 6','cr-pes-6','ACTIVE','MALE','MEDIUM','','Nitriansky kraj','Nitra','Nitra',991201,'CONTENT-RELATIONS E2E organizácia','content-relations-e2e-organizacia','','','cr pes 6','2026-09-30T00:46:00.000Z','2026-09-30T00:46:00.000Z','2026-09-30T00:46:00.000Z','2026-09-30T00:46:00.000Z','ci:content-relations','ci:content-relations'),
   (991207,'CR Pes 7','cr-pes-7','ACTIVE','MALE','MEDIUM','','Nitriansky kraj','Nitra','Nitra',991201,'CONTENT-RELATIONS E2E organizácia','content-relations-e2e-organizacia','','','cr pes 7','2026-09-30T00:47:00.000Z','2026-09-30T00:47:00.000Z','2026-09-30T00:47:00.000Z','2026-09-30T00:47:00.000Z','ci:content-relations','ci:content-relations'),
   (991208,'CR Draft pes','cr-draft-pes','DRAFT','MALE','MEDIUM','','Nitriansky kraj','Nitra','Nitra',991201,'CONTENT-RELATIONS E2E organizácia','content-relations-e2e-organizacia','','','cr draft pes',NULL,'2026-09-30T00:48:00.000Z','2026-09-30T00:48:00.000Z','2026-09-30T00:48:00.000Z','ci:content-relations','ci:content-relations');
+
+-- Reviewed exact relation fixtures; never applied remotely.
+DELETE FROM managed_breeds WHERE id IN (991002,991003);
+-- Do not suppress constraint failures: both profiles must actually be published canonical rows.
+INSERT INTO managed_breeds (
+  id,slug,name,status,fci_number,fci_group,fci_section,fci_section_number,official_fci_name,import_key,
+  origin,group_name,size,weight,lifespan,coat,intro,character,needs,seo_json,created_at,updated_at,published_at,created_by,updated_by
+) VALUES (991002,'portugalsky-vodny-pes','Portugalský vodný pes','published',991002,8,'Vodné psy','3',
+  'Portuguese Water Dog','ci-content-relations-991002','Portugalsko','Vodné psy','stredný','', '', 'kučeravá alebo vlnitá','Testovacie plemeno.',
+  'Testovacia povaha.','Testovacie potreby.','{}','2026-09-30T00:00:00.000Z','2026-09-30T00:00:00.000Z',
+  '2026-09-30T00:00:00.000Z','ci:content-relations','ci:content-relations'),
+ (991003,'jazvecik','Jazvečík','published',148,4,'Jazvečíky','1',
+  'Dachshund','ci-content-relations-991003','Nemecko','Jazvečíky','malý','','','krátka, dlhá alebo hrubá','Izolovaný spoločný profil variet.',
+  'Testovacia povaha.','Testovacie potreby.','{}','2026-09-30T00:00:00.000Z','2026-09-30T00:00:00.000Z',
+  '2026-09-30T00:00:00.000Z','ci:content-relations','ci:content-relations');
+INSERT INTO managed_articles (
+  id,slug,title,excerpt,category,portal_section,status,accent,author,intro,takeaway,sections_json,sources_json,blocks_json,
+  reading_minutes,canonical_url,noindex,created_at,updated_at,published_at,created_by,updated_by
+) VALUES
+ (991105,'portugalsky-vodny-pes-historia-rybari','FCI E2E portugalský vodný pes','Auditovaná presná väzba bez uloženého vzťahu.','Plemená','clanky','published','forest','Redakcia Psipedia','Testovací obsah.','','[]','[]','[]',2,'',0,'2026-09-30T00:00:00.000Z','2026-09-30T00:00:00.000Z','2026-09-30T00:00:00.000Z','ci:content-relations','ci:content-relations'),
+ (991106,'lancashire-heeler-historia-dobytok','FCI E2E Lancashire Heeler','Klasifikácia bez dostupného profilu.','Plemená','clanky','published','forest','Redakcia Psipedia','Testovací obsah.','','[]','[]','[]',2,'',0,'2026-09-30T00:00:00.000Z','2026-09-30T00:00:00.000Z','2026-09-30T00:00:00.000Z','ci:content-relations','ci:content-relations');

@@ -23,7 +23,7 @@ import {
 } from "@/components/public-visual-system";
 import { breedAtlasHref } from "@/lib/breed-atlas";
 import { publicBreedRatings } from "@/lib/breed-public-ratings";
-import { breedCategorySlug, breedProfileHref, breedFciStandardHref } from "@/lib/breed-canonical";
+import { breedCategorySlug, breedGroupHref, breedProfileHref, breedFciStandardHref } from "@/lib/breed-canonical";
 import {
   publicBreedMeasurement,
   publicBreedMeasurementWithSource,
@@ -54,8 +54,11 @@ import {
 import { getPublicArticleListMeta } from "@/lib/public-article-list";
 import { BreedProfileAccordion } from "./breed-profile-accordion";
 import styles from "./breed-profile.module.css";
+import { breedGroupLanding } from "@/lib/breed-group-landings";
+import { BreedGroupLanding, breedGroupMetadata } from "./breed-group-landing";
+import type { ListingSearchParams } from "@/lib/listing-seo";
 
-type Props = { params: Promise<{ slug: string; category?: string }> };
+type Props = { params: Promise<{ slug: string; category?: string }>; searchParams?: Promise<ListingSearchParams> };
 
 type AccordionItem = {
   key: string;
@@ -72,8 +75,10 @@ export function generateStaticParams() {
   return breeds.map((breed) => ({ slug: breed.slug }));
 }
 
-export async function generateMetadata({ params }: Props): Promise<Metadata> {
+export async function generateMetadata({ params, searchParams }: Props): Promise<Metadata> {
   const { slug, category } = await params;
+  const group = !category ? breedGroupLanding(slug) : null;
+  if (group) return breedGroupMetadata(group, (await searchParams) ?? {});
   const breed = await getPublishedBreed(slug);
   if (!breed || category !== breedCategorySlug(breed.fciGroup)) return {};
   const fallback = breedSeoFallback(breed.name);
@@ -122,8 +127,10 @@ function ReadingText({ paragraphs }: { paragraphs: string[] }) {
   );
 }
 
-export default async function BreedDetailPage({ params }: Props) {
+export default async function BreedDetailPage({ params, searchParams }: Props) {
   const { slug, category } = await params;
+  const group = !category ? breedGroupLanding(slug) : null;
+  if (group) return <BreedGroupLanding group={group} searchParams={(await searchParams) ?? {}} />;
   const breed = await getPublishedBreed(slug);
   if (!breed) notFound();
   if (category !== breedCategorySlug(breed.fciGroup)) {
@@ -261,7 +268,7 @@ export default async function BreedDetailPage({ params }: Props) {
             "@type": "ListItem",
             position: 3,
             name: getFciGroup(breed.fciGroup)?.label ?? "FCI",
-            item: `${SITE_URL}/plemena?fciGroup=${breed.fciGroup}`,
+            item: `${SITE_URL}${breedGroupHref(breed.fciGroup)}`,
           },
           { "@type": "ListItem", position: 4, name: breed.name, item: canonical },
         ],
@@ -382,12 +389,7 @@ export default async function BreedDetailPage({ params }: Props) {
 
   const displayFciGroup = Number(displayFacts.fciGroup) || breed.fciGroup;
   const fciGroupName = getFciGroup(displayFciGroup)?.label || "";
-  const fciGroupHref = breedAtlasHref({
-    query: "",
-    fciGroup: String(displayFciGroup),
-    fciSection: "",
-    origin: "",
-  });
+  const fciGroupHref = breedGroupHref(displayFciGroup);
   // The section NUMBER remains an internal navigation key for the atlas.
   // It is not a separate input or visible field in the compact Notion editor.
   const sectionNumber =
@@ -450,12 +452,7 @@ export default async function BreedDetailPage({ params }: Props) {
                 <Link href="/plemena">Plemená</Link>
                 <span>/</span>
                 <Link
-                  href={breedAtlasHref({
-                    query: "",
-                    fciGroup: String(breed.fciGroup),
-                    fciSection: "",
-                    origin: "",
-                  })}
+                  href={breedGroupHref(breed.fciGroup)}
                 >
                   {getFciGroup(breed.fciGroup)?.label ?? "FCI skupina"}
                 </Link>
