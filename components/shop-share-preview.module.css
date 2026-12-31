@@ -377,7 +377,7 @@
   display: grid;
   grid-template-columns: 44px 60px 44px;
   background: white;
-  border: 1px solid #c5d6cd;
+  border: 1px solid #dfe3d9;
   border-radius: 12px;
 }
 .stepper button,
@@ -385,8 +385,8 @@
   min-height: 44px;
   color: #174d3a;
   border: none;
-  background: #edf5ee;
-  border-radius: 11px;
+  background: var(--sage-light);
+  border-radius: 8px;
   cursor: pointer;
   font: inherit;
   font-weight: 700;
@@ -427,11 +427,11 @@
   width: 88px;
   height: 88px;
   object-fit: contain;
-  border-radius: 10px;
-  background: #f7f8f5;
+  border-radius: 8px;
+  background: #fffdf9;
 }
 .undo {
-  background: #edf5ee;
+  background: var(--sage-light);
   border-radius: 12px;
   padding: 8px 14px;
   color: #174d3a;
