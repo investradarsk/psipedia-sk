@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
+import { helpDisplayTitle, helpPhotoAlt, helpCaseHref } from "../lib/help.ts";
 
 const read = (path) => readFileSync(path, "utf8");
 const landing = read("components/help-page.tsx");
@@ -278,4 +279,30 @@ test("Help navigation remains present in the report hub, lists and profile detai
   for (const [path, pattern] of paths) {
     assert.match(readFileSync(new URL("../" + path, import.meta.url), "utf8"), pattern, path);
   }
+});
+
+test("foster legacy headings apply only editorially approved accusatives; URL remains stable", () => {
+  for (const [name, form] of [["Enzo","Enza"],["Gejza","Gejzu"],["Dino","Dina"],["Poldi","Poldiho"],["Markýz","Markýza"],["Jack","Jacka"],["Derick","Dericka"],["Rebeka","Rebeku"]]) {
+    const title = "Dočasná opatera pre " + name + " – Zatúlané psíky Šaľa";
+    const item = { category: "docasna-opatera", slug: "legacy-slug", title, dogName: name };
+    assert.equal(helpDisplayTitle(item.category, title), "Dočasná opatera pre " + form + " – Zatúlané psíky Šaľa");
+    assert.equal(helpDisplayTitle(item.category, helpDisplayTitle(item.category, title)), helpDisplayTitle(item.category, title));
+    assert.equal(helpDisplayTitle("zbierky", title), title);
+    assert.equal(helpPhotoAlt(item), "Fotografia: " + name);
+    assert.equal(helpCaseHref(item), "/pomoc-psom/docasna-opatera/legacy-slug");
+  }
+  for (const title of ["Dočasná opatera pre Liam – Organizácia", "Dočasná opatera pre Noru – Útulok", "Dočasná opatera pre Torra – UVP", "Dočasná opatera pre psy – OZ", "Enzo hľadá pomoc"]) {
+    assert.equal(helpDisplayTitle("docasna-opatera", title), title);
+  }
+  assert.equal(helpDisplayTitle("docasna-opatera", "Dočasná opatera pre Enzo"), "Dočasná opatera pre Enza");
+});
+
+test("help cards and detail image labels name the dog once, and fallback identifies missing photo", () => {
+  assert.match(card, /alt=\{helpPhotoAlt\(item\)\}/);
+  assert.match(card, /aria-label=\{"Otvoriť " \+ title\}/);
+  assert.match(card, /<PublicMediaFallback appearance="context" label=/);
+  assert.match(card, /fallbackOnError/);
+  assert.match(detail, /const imageAlt = helpPhotoAlt\(item\)/);
+  assert.match(adminStore, /title: helpDisplayTitle\(row.category, row.title\)/);
+  assert.match(adminStore, /return row \? rowToPublicHelpCase\(row\) : null/);
 });
