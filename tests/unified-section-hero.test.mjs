@@ -105,7 +105,9 @@ test("Novinky uses one homepage hero search and keeps the ArticleBrowser categor
   assert.match(news, /inputName="hladat"/);
   assert.match(news, /<ArticleBrowser/);
   assert.match(news, /hidePrimarySearch/);
-  assert.match(news, /initialQuery=\{scalar\(params\.hladat\) \?\? ""\}/);
+  assert.match(news, /const state = parseArticleArchive\(params\)/);
+  assert.match(news, /defaultValue=\{state\.query\}/);
+  assert.match(news, /archive=\{\{ state, total: archive\.total, pageSize: archive\.pageSize \}\}/);
 });
 
 test("Plemena uses one homepage-style search with BreedBrowser FCI filters", () => {

@@ -156,7 +156,9 @@ test("PUBLIC-HUBS-UX-1 keeps one local search on article and breed landings", ()
   const breeds = read("app/plemena/page.tsx");
   assert.doesNotMatch(news, /SectionHeroSearch/);
   assert.match(news, /<ArticleBrowser/);
-  assert.match(news, /initialQuery=\{scalar\(params\.hladat\) \?\? ""\}/);
+  assert.match(news, /const state = parseArticleArchive\(params\)/);
+  assert.match(news, /defaultValue=\{state\.query\}/);
+  assert.match(news, /archive=\{\{ state, total: archive\.total, pageSize: archive\.pageSize \}\}/);
   assert.doesNotMatch(breeds, /SectionHeroSearch/);
   assert.match(breeds, /<BreedBrowser/);
   assert.match(breeds, /initialFilters=\{initialFilters\}/);
