@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import { notFound, permanentRedirect } from "next/navigation";
 import { HelpDetail } from "@/components/help-detail";
 import { getPublishedHelpCase } from "@/lib/help-store";
-import { getHelpCategory, helpCaseHref } from "@/lib/help";
+import { getHelpCategory, helpCaseHref, helpPhotoAlt } from "@/lib/help";
 import { StructuredData } from "@/components/structured-data";
 import { buildContentMetadata, helpSeoFallback, resolvedCanonical } from "@/lib/content-seo";
 import { buildGenericMainEntityJsonLd, buildWebPageJsonLd, SITE_URL } from "@/lib/seo";
@@ -20,7 +20,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     fallbackDescription:fallback.description,
     path: helpCaseHref(item),
     image: item.imageUrl || null,
-    imageAlt: item.title,
+    imageAlt: helpPhotoAlt(item),
     type: "article",
     publishedTime: item.publishedAt || item.createdAt,
     modifiedTime: item.updatedAt,
