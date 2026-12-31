@@ -852,7 +852,7 @@ renderedTest("344-record FCI import remains idempotent and production routes pre
   assert.match(detailHtml, /Oficiálne zaradenie FCI/);
   assert.match(detailHtml, /href="\/plemena\/retrievery-sliedice-vodne\/labradorsky-retriever\/fci-standard"/);
   assert.doesNotMatch(detailHtml, /História plemena Labradorský retriever\./);
-  assert.match(detailHtml, /href="\/plemena\?fciGroup=8"/);
+  assert.match(detailHtml, /href="\/plemena\/retrievery-sliedice-vodne"/);
   assert.match(detailHtml, /href="\/plemena\?fciGroup=8&amp;fciSection=1"/);
   assert.match(detailHtml, /Súvisiaci článok o labradorovi/);
   assert.match(detailHtml, /Labrador domov/);
@@ -969,6 +969,23 @@ renderedTest("344-record FCI import remains idempotent and production routes pre
       url !== "https://psipedia.sk/plemena/vyber-plemena",
   );
   assert.equal(breedUrls.length, 344);
+  const groupUrls = sitemapUrls.filter((url) => /^https:\/\/psipedia\.sk\/plemena\/[^/]+$/.test(url) && url !== "https://psipedia.sk/plemena/vyber-plemena");
+  assert.equal(groupUrls.length, 10);
+  for (const url of groupUrls) {
+    const path = new URL(url).pathname;
+    const response = await get(worker, d1, path);
+    assert.equal(response.status, 200, path);
+    const html = await response.text();
+    assert.match(html, /data-fci-group-landing=/);
+    assert.ok(html.includes(`href="${url}"`), `canonical ${path}`);
+    assert.doesNotMatch(html, /<meta name="robots" content="noindex/);
+    for (const profile of breedUrls.filter((entry) => entry.startsWith(`${url}/`))) {
+      assert.ok(html.includes(`href="${new URL(profile).pathname}"`), `server-rendered ${profile}`);
+    }
+  }
+  const groupFour = await get(worker, d1, "/plemena/jazveciky");
+  assert.match(await groupFour.text(), /deväť variet jazvečíka/);
+
   assert.ok(!sitemapUrls.some((url) => url.includes("/fci-standard")));
   assert.equal(new Set(sitemapUrls).size, sitemapUrls.length);
   for (const [legacySlug, canonicalSlug] of [
