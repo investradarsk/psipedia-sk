@@ -27,6 +27,15 @@ export function facialSampleTimes(duration: number, anchors: readonly number[]) 
       times.push(t); added++;
     }
   }
+  // Silent clips have no acoustic anchors. Include one short burst in
+  // the middle so alternating paws can be detected without a manual seek.
+  if(!selected.length && duration>=1.5){
+    const center=Math.round(duration)*.5;
+    for(const delta of [-.4,-.3,-.2,-.1,.1,.2,.3,.4]){
+      const t=Math.round((center+delta)*10)/10;
+      if(t>=0 && t<duration-.03)times.push(t);
+    }
+  }
   return times.sort((a,b)=>a-b);
 }
 
@@ -59,14 +68,14 @@ function center(ps: readonly Projected[]) {
 }
 
 /** Translation, in-plane roll and uniform zoom cancel in eye-relative coordinates.
- * Both complete eye contours, nose and lower contour must be stable. A turn in
+ * Eyes and nose anchor the upper face independently of the lower contour. A turn in
  * depth is screened via the nose reference, not mistaken for jaw movement. */
 export function faceMotionGeometry(dog: BodyDetection, aspect: number) {
   const face=dog.face;
   if (!face || !Number.isFinite(aspect) || aspect<=0) return null;
   const l=reliablePoints(face,eyesLeft), r=reliablePoints(face,eyesRight);
   const nose=reliablePoints(face,noseIds), mouth=reliablePoints(face,mouthIds);
-  if (!l || !r || !nose || !mouth) return null;
+  if (!l || !r || !nose) return null;
   const a=center(l), b=center(r);
   const dx=(b.x-a.x)*aspect, dy=b.y-a.y, scale=Math.hypot(dx,dy);
   if(scale<.025 || scale<face.box.w*aspect*.12) return null;
@@ -75,16 +84,17 @@ export function faceMotionGeometry(dog: BodyDetection, aspect: number) {
     const x=(p.x-origin.x)*aspect,y=p.y-origin.y;
     return {x:(x*dx+y*dy)/(scale*scale),y:(y*dx-x*dy)/(scale*scale)};
   };
-  const n=nose.map(local), m=mouth.map(local), nc=center(n);
+  const n=nose.map(local), m=mouth?.map(local), nc=center(n);
   const span=(ps:Projected[],axis:"x"|"y")=>Math.max(...ps.map(p=>p[axis]))-Math.min(...ps.map(p=>p[axis]));
   // Eye label ordering may reverse the local vertical axis; compare distances.
   const ear=(side:number)=>{
     const points=reliablePoints(face,Array.from({length:7},(_,i)=>i*2+side));
-    return points?center(points.map(local)).y:null;
+    return points?{y:center(points.map(local)).y,left:center(points).x<origin.x}:null;
   };
-  return {eyeL:span(l.map(local),"y"),eyeR:span(r.map(local),"y"),
-    earL:ear(0),earR:ear(1),warmPatch:face.warmPatch,noseX:nc.x,noseY:nc.y,noseWidth:span(n,"x"),
-    lowerSpan:span(m,"y"),lowerOffset:Math.abs(center(m).y-nc.y),scale};
+  const first=ear(0),second=ear(1);
+  return {leftFirst:a.x<b.x,eyeL:span(l.map(local),"y"),eyeR:span(r.map(local),"y"),
+    earL:first?.y??null,earR:second?.y??null,firstEarLeft:first?.left,secondEarLeft:second?.left,warmPatch:face.warmPatch,noseX:nc.x,noseY:nc.y,noseWidth:span(n,"x"),
+    mouthWidth:m?span(m,"x"):null,lowerSpan:m?span(m,"y"):null,lowerOffset:m?Math.abs(center(m).y-nc.y):null,scale};
 }
 
 export function faceMotionAtSound(frames: readonly BodyFrame[], start: number, end: number) {
@@ -101,7 +111,7 @@ export function faceMotionAtSound(frames: readonly BodyFrame[], start: number, e
       const leftMatches=left.dogs.filter(d=>d.trackId===id),rightMatches=right.dogs.filter(d=>d.trackId===id);
       if(leftMatches.length!==1||rightMatches.length!==1)continue;
       const a=faceMotionGeometry(leftMatches[0],left.imageAspect),b=faceMotionGeometry(rightMatches[0],right.imageAspect);
-      if(!a||!b)continue;
+      if(!a||!b||a.lowerSpan===null||b.lowerSpan===null||a.lowerOffset===null||b.lowerOffset===null)continue;
       if(Math.hypot(a.noseX-b.noseX,a.noseY-b.noseY)>.12 || Math.abs(a.noseWidth-b.noseWidth)>.12 ||
          Math.max(a.scale,b.scale)/Math.min(a.scale,b.scale)>1.35)continue;
       comparable.push({start:left.at,end:right.at,

@@ -8,7 +8,7 @@ createRoot(document.getElementById("root")!).render(
       <DogVoiceBody />
     ) : (
       <AdminDogVoiceLab
-        publicBeta
+        publicBeta={!location.search.includes("admin")}
         includeBody={location.search.includes("combined")}
         breeds={[{ id: 42, name: "Labrador" }]}
       />

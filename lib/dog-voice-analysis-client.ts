@@ -1,3 +1,4 @@
+import { checkSoftCall, supportedWhimper } from "./dog-voice-soft";
 import { canineSpectrum } from "./dog-voice-spectrum";
 import { signatureFromSpectrum } from "./dog-voice-personal";
 import { retryDogCandidate, retryShortBark } from "./dog-voice-esc";
@@ -19,6 +20,7 @@ import {
   waveform,
   type Box,
   type SoundWindow,
+  type SoundScore,
 } from "./dog-voice-lab";
 
 export type VideoFrame = {
@@ -30,6 +32,8 @@ export type VideoFrame = {
 };
 export type SoundAnalysis = {
   windows: SoundWindow[];
+  av9?: Awaited<ReturnType<typeof import("./dog-voice-av9").inspectSounds>>;
+  contextRanks?: ({activity:string;environment:string}|undefined)[];
   comparisons?: ({original:number;candidate:number}|undefined)[];
   signatures?: (number[] | undefined)[];
   trace: AudioTrace;
@@ -209,6 +213,52 @@ export async function createVoiceClassifier() {
   });
 }
 
+const hop=7800;
+export function classifyCallWindow(audio:Float32Array,offset:number,
+  classify:(input:Float32Array)=>SoundScore[],filtered:()=>Float32Array){
+  const begin = Math.max(0, offset - hop / 2);
+  const slice = audio.subarray(begin, Math.min(begin + 15600, audio.length));
+  const { clean, energy, boosted } = prepareDogAudioWindow(slice);
+  const original = energy >= MIN_DOG_AUDIO_RMS ? classify(clean) : [];
+  const enhanced = boosted ? classify(boosted) : [];
+  let detected = chooseDogAudioResult(original, enhanced);
+  // Share a single additional classification between both retries.
+  // Keep at least a full hop of real samples at the end of the clip.
+  let shiftedScores:ReturnType<typeof classify>|undefined;
+  const shifted=()=>{
+    if(shiftedScores)return shiftedScores;
+    const next=begin+hop/2;
+    const part=audio.subarray(next,next+15600);
+    const view=prepareDogAudioWindow(part);
+    shiftedScores=view.energy>=MIN_DOG_AUDIO_RMS?classify(view.clean):[];
+    return shiftedScores;
+  };
+  if(!detected.vocal && hasBorderlineDogEvidence(original))
+    detected=recoverShiftedGenericDogAudio(detected,original,shifted());
+  if (!detected.vocal && energy >= MIN_DOG_AUDIO_RMS) {
+    const view = prepareDogAudioWindow(
+      filtered().subarray(begin, Math.min(begin + 15600, audio.length)),
+    );
+    if (view.energy >= MIN_DOG_AUDIO_RMS) {
+      detected = recoverBandLimitedDogAudio(
+        detected,
+        classify(view.clean),
+        view.boosted ? classify(view.boosted) : [],
+      );
+    }
+  }
+  if (!detected.vocal && energy >= MIN_DOG_AUDIO_RMS) {
+    detected = retryShortBark(original, audio.subarray(offset, offset + hop), classify)
+      ?? retryDogCandidate(original, clean, classify) ?? detected;
+  }
+  const baseline=detected;
+  if(audio.length-begin>=hop*1.5)
+    detected=checkSoftCall(baseline,original,shifted);
+  const uncertainWhimper=detected.vocal==="whimper" && (baseline.vocal!=="whimper" ||
+    audio.length-begin<hop*1.5 || !supportedWhimper(shifted()));
+  return {clean,energy,original,baseline,detected,uncertainWhimper};
+}
+
 export async function analyzeAudio(
   file: File,
   duration: number,
@@ -267,44 +317,11 @@ export async function analyzeAudio(
   try {
     // YAMNet consumes 15,600 samples per 0.975 s. Half-window hops
     // prevent brief calls disappearing at a segment boundary.
-    const hop = 7800;
     for (let offset = 0; offset < audio.length; offset += hop) {
       check(signal);
-      const begin = Math.max(0, offset - hop / 2);
-      const slice = audio.subarray(begin, Math.min(begin + 15600, audio.length));
-      const { clean, energy, boosted } = prepareDogAudioWindow(slice);
-      const classify = (input: Float32Array) =>
-        classifier.classify(input, 16000)[0]?.classifications[0]?.categories ?? [];
-      const original = energy >= MIN_DOG_AUDIO_RMS ? classify(clean) : [];
-      const enhanced = boosted ? classify(boosted) : [];
-      let detected = chooseDogAudioResult(original, enhanced);
-      // A sub-second event can straddle fixed half-window hops. Re-centre
-      // only a borderline canine candidate; keep specific calls unchanged.
-      if (!detected.vocal && energy >= MIN_DOG_AUDIO_RMS && hasBorderlineDogEvidence(original)) {
-        const shifted = prepareDogAudioWindow(
-          audio.subarray(begin + hop / 2, Math.min(begin + hop / 2 + 15600, audio.length)),
-        );
-        if (shifted.energy >= MIN_DOG_AUDIO_RMS) {
-          detected = recoverShiftedGenericDogAudio(detected, original, classify(shifted.clean));
-        }
-      }
-      if (!detected.vocal && energy >= MIN_DOG_AUDIO_RMS) {
-        bandLimited ??= bandLimitDogAudio(audio);
-        const view = prepareDogAudioWindow(
-          bandLimited.subarray(begin, Math.min(begin + 15600, audio.length)),
-        );
-        if (view.energy >= MIN_DOG_AUDIO_RMS) {
-          detected = recoverBandLimitedDogAudio(
-            detected,
-            classify(view.clean),
-            view.boosted ? classify(view.boosted) : [],
-          );
-        }
-      }
-      if (!detected.vocal && energy >= MIN_DOG_AUDIO_RMS) {
-        detected = retryShortBark(original, audio.subarray(offset, offset + hop), classify)
-          ?? retryDogCandidate(original, clean, classify) ?? detected;
-      }
+      const {clean,energy,original,detected,uncertainWhimper}=classifyCallWindow(audio,offset,
+        input=>classifier.classify(input,16000)[0]?.classifications[0]?.categories ?? [],
+        ()=>bandLimited ??= bandLimitDogAudio(audio));
       windows.push({
         start: offset / 16000,
         end: Math.min(duration, (offset + hop) / 16000),
@@ -315,6 +332,7 @@ export async function analyzeAudio(
             ? acousticFeatures(clean, 16000)
             : undefined,
         ...detected,
+        ...(uncertainWhimper?{uncertainWhimper:true}:{}),
       });
       await new Promise<void>((resolve) => setTimeout(resolve, 0));
     }
@@ -329,6 +347,7 @@ export async function analyzeAudio(
   const lab=compare?await import("./dog-voice-comparison").catch(()=>null):null;
   check(signal);
   const comparisons:NonNullable<SoundAnalysis["comparisons"]>=[];
+  const contextRanks:NonNullable<SoundAnalysis["contextRanks"]>=[];
   const signatures=detail.details.map((d,i)=>{
     if(d.mix.length || d.score<.5 || d.vocal==="dog" || (d.clipping??0)>=.5)return;
     const best=d.strikes.slice().sort((a,b)=>b.db-a.db)[0];
@@ -337,10 +356,15 @@ export async function analyzeAudio(
     const end=Math.min(Math.round(d.end*16000),start+15600);
     if(end-start<1600)return;
     const spectrum=canineSpectrum(prepareDogAudioWindow(audio.subarray(start,end)).clean);
+    if(lab && d.vocal==="bark")contextRanks[i]=lab.compareContext(spectrum);
     if(lab)comparisons[i]=lab.compareSpectrum(spectrum);
     return signatureFromSpectrum(spectrum);
   });
-  return { windows, wave: waveform(audio), trace, detail, capture, signatures, comparisons };
+  // Admin-only shadow analysis. Its results cannot modify events, exports or profiles.
+  const av9=compare ? await import("./dog-voice-av9")
+    .then(module=>module.inspectSounds(audio,windows,signal)).catch(()=>undefined) : undefined;
+  check(signal);
+  return { windows, wave: waveform(audio), trace, detail, capture, signatures, comparisons, contextRanks, av9 };
 }
 
 export function seekVideo(video: HTMLVideoElement, at: number, signal: AbortSignal) {
