@@ -179,7 +179,7 @@ export default async function PortalContentPage({ params, searchParams }: Props)
     const newsCategory = getNewsCategory(slug);
     if (newsCategory) {
       const state = parseNewsArchive(await searchParams);
-      const rows = await retryTransientPublicRead(() => getPublishedArticleSummaries(newsArchiveReadOptions(state, newsCategory.slug)), { stage: "news_archive" });
+      const rows = await retryTransientPublicRead(() => getPublishedArticleSummaries(newsArchiveReadOptions(state, newsCategory.slug)), { stage: "section_articles" });
       if (state.page > 1 && !rows.length) redirect(newsArchiveHref(`/novinky/${newsCategory.slug}`, 1, state.query));
       const archive = newsArchiveSlice(rows, state);
       return <NewsHub articles={archive.articles} pagination={archive} section={portalTopic.section} activeCategory={newsCategory.slug} landingPath="/novinky" />;
