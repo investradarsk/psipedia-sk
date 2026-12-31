@@ -11,6 +11,7 @@ import { UniversalPageHero } from "@/components/public-visual-system/universal-p
 import { directoryCategories } from "@/lib/directory";
 import { eventTypes } from "@/lib/events";
 import { getNewsCategory } from "@/lib/news";
+import { getPortalSection, getPortalSubpage } from "@/lib/portal";
 import {
   normalizePortalSearch,
   portalSearchFallbacks,
@@ -237,8 +238,12 @@ export default async function SearchPage({ searchParams }: Props) {
       locationProvided,
     },
   });
-  const fallbacks = portalSearchFallbacks(result.parsed);
-  const knownFallbacks = knownContentFallbacks(query, section);
+  const sectionLabel = section ? getPortalSection(section)?.label ?? "Vybraná sekcia" : "";
+  const subsectionLabel = subsection ? getPortalSubpage(section, subsection)?.subpage.label ?? "Vybraná téma" : "";
+  // Scoped results are deliberately narrower than global suggestions. A
+  // manually curated cross-topic fallback would silently contradict the filter.
+  const fallbacks = section ? [] : portalSearchFallbacks(result.parsed);
+  const knownFallbacks = subsection ? [] : knownContentFallbacks(query, section);
   const broadenings = broadenSearchLinks(
     query,
     section,
@@ -273,7 +278,7 @@ export default async function SearchPage({ searchParams }: Props) {
       <UniversalPageHero
         eyebrow="Celá Psipedia na jednom mieste"
         title="Čo hľadáš?"
-        intro={section === "starostlivost"
+        intro={subsectionLabel ? `Vyhľadávame iba v téme ${subsectionLabel} v sekcii ${sectionLabel}.` : section === "starostlivost"
           ? "Vyhľadávame iba v poradni Zdravie a starostlivosť."
           : section === "aktivity"
             ? "Vyhľadávame iba v sekcii Výcvik a aktivity."
@@ -289,11 +294,27 @@ export default async function SearchPage({ searchParams }: Props) {
         searchDefaultValue={query}
         allowEmptySearch
         searchScope={section || undefined}
+        searchButtonLabel={section ? "Hľadať vo vybranom rozsahu" : undefined}
         searchHidden={[
           ...(section ? [{ name: "sekcia", value: section }] : []),
           ...(section && subsection ? [{ name: "podsekcia", value: subsection }] : []),
         ]}
       />
+
+      {section && query.length >= 2 ? (
+        <section className={`shell ${styles.discovery}`} aria-labelledby="selected-search-scope">
+          <div className={styles.discoveryIntro}>
+            <div>
+              <span className={styles.discoveryEyebrow}>Rozsah vyhľadávania</span>
+              <h2 id="selected-search-scope">{[sectionLabel, subsectionLabel].filter(Boolean).join(" · ")}</h2>
+            </div>
+            <div className={styles.discoveryActions}>
+              {subsection ? <Link href={searchHref(query, section, 1, undefined, undefined)}>Hľadať v celej sekcii {sectionLabel}</Link> : null}
+              <Link href={searchHref(query, "", 1, undefined, undefined)}>Hľadať na celej Psipedii</Link>
+            </div>
+          </div>
+        </section>
+      ) : null}
 
       {query.length >= 2 && !section ? (
         <section
@@ -531,9 +552,11 @@ export default async function SearchPage({ searchParams }: Props) {
             <span>Výsledky pre „{query}“</span>
             <h2>Nenašli sme presnú zhodu</h2>
             <p>
-              {hasActiveDiscoveryFilter
-                ? "Pre zvolený typ alebo lokalitu momentálne nemáme zodpovedajúci publikovaný výsledok. Môžeš rozšíriť lokalitu alebo zrušiť jeden z filtrov."
-                : `Pre dotaz „${query}“ momentálne nemáme zodpovedajúci publikovaný výsledok. Skús upraviť názov, službu alebo lokalitu.`}
+              {section
+                ? `Pre dotaz „${query}“ sme vo vybranom rozsahu nenašli výsledok. Skús rozšíriť vyhľadávanie pomocou odkazov vyššie.`
+                : hasActiveDiscoveryFilter
+                  ? "Pre zvolený typ alebo lokalitu momentálne nemáme zodpovedajúci publikovaný výsledok. Môžeš rozšíriť lokalitu alebo zrušiť jeden z filtrov."
+                  : `Pre dotaz „${query}“ momentálne nemáme zodpovedajúci publikovaný výsledok. Skús upraviť názov, službu alebo lokalitu.`}
             </p>
             {broadenings.length ? (
               <div>
