@@ -532,9 +532,9 @@ test.describe("MAP-1D mobile", () => {
     const baseline = new URL(mock.requests.at(-1)!);
     await page.getByLabel("Vyhľadávanie v mape").fill("cluster");
     await expect(page.getByTestId("map-cluster-summary")).toBeAttached();
-    await page.getByRole("button", { name: "Výsledky" }).click();
-    await page.getByRole("button", { name: "Priblížiť oblasť s 2 záznamami" }).first().click();
-    await expect(page.getByRole("button", {name:"Všetky oblasti Slovenska"})).toBeVisible();
+    await page.getByTestId("cluster-cluster:nitra").click();
+    await expect.poll(()=>Number(new URL(mock.requests.at(-1)!).searchParams.get("zoom"))).toBeGreaterThan(Number(baseline.searchParams.get("zoom")));
+    await expect(page.getByTestId("marker-service:1")).toBeVisible();
     await page.getByRole("button", { name: /^Filtre/ }).click();
     const dialog = page.getByTestId("map-filter-dialog");
     await expect(dialog).toBeVisible();

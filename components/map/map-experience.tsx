@@ -866,11 +866,10 @@ export function MapExperience({
     setSheetState("expanded");
     setRendererCommand((current) => ({
       key: (current?.key ?? 0) + 1,
-      type: "cluster",
-      id: "all-areas",
-      latitude: next.center.lat,
-      longitude: next.center.lng,
-      zoom: next.zoom,
+      type: "fit",
+      bounds: MAP_DEFAULT_BBOX,
+      padding: 24,
+      maxZoom: MAP_DEFAULT_ZOOM,
     }));
   }, [apiUrl]);
 
@@ -1127,11 +1126,10 @@ export function MapExperience({
     setSheetState("expanded");
     setRendererCommand((current) => ({
       key: (current?.key ?? 0) + 1,
-      type: "cluster",
-      id: "all-areas",
-      latitude: MAP_DEFAULT_CENTER.lat,
-      longitude: MAP_DEFAULT_CENTER.lng,
-      zoom: MAP_DEFAULT_ZOOM,
+      type: "fit",
+      bounds: MAP_DEFAULT_BBOX,
+      padding: 24,
+      maxZoom: MAP_DEFAULT_ZOOM,
     }));
   }, []);
 
