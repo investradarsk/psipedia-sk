@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { formatSlovakCount } from "@/lib/slovak-count";
 import { env } from "cloudflare:workers";
 import { getDirectoryCategory } from "@/lib/directory";
 import { listServiceReviewCatalog, type ServiceReviewSort } from "@/lib/service-review-catalog";
@@ -45,7 +46,7 @@ export async function ServiceReviewCatalog({ category, query, sort, page, open, 
         </select></label>
         <button type="submit" className="button button--dark">Zobraziť</button>
       </form>
-      <p>{listing.total} profilov</p>
+      <p>{formatSlovakCount(listing.total, { one: "profil", few: "profily", many: "profilov" })}</p>
       {listing.rows.length === 0 ? <p>Nenašli sa žiadne služby.</p> : null}
       {await Promise.all(listing.rows.map(async (row) => {
         const profileHref = `/adresar/${row.category}/${row.slug}`;
@@ -58,7 +59,7 @@ export async function ServiceReviewCatalog({ category, query, sort, page, open, 
           <article key={row.id} id={`sluzba-${row.id}`} className={styles.item}>
             <div className={styles.header}>
               <div><h3><Link href={profileHref}>{row.name}</Link></h3><p>{[row.city, row.district].filter(Boolean).join(" · ")}</p></div>
-              <div className={styles.score}>{row.average_rating === null ? <span>Bez hodnotení</span> : <strong>{Number(row.average_rating).toLocaleString("sk-SK", { minimumFractionDigits: 1, maximumFractionDigits: 1 })} ★</strong>}<small>{row.review_count} hodnotení</small></div>
+              <div className={styles.score}>{row.average_rating === null ? <span>Bez hodnotení</span> : <strong>{Number(row.average_rating).toLocaleString("sk-SK", { minimumFractionDigits: 1, maximumFractionDigits: 1 })} ★</strong>}<small>{formatSlovakCount(row.review_count, { one: "hodnotenie", few: "hodnotenia", many: "hodnotení" })}</small></div>
             </div>
             <div className={styles.actions}>
               <Link className="button button--dark" prefetch={false} href={expanded ? href(listing.page) : href(listing.page, row.id)} aria-expanded={expanded}>{expanded ? "Skryť recenzie" : "Pozrieť recenzie"}</Link>
