@@ -15,6 +15,7 @@ import { slugifyArticleTitle } from "@/lib/article-store";
 import { slovakRegions, type SlovakRegion } from "@/lib/events";
 import {
   defaultHelpActionLabel,
+  helpDisplayTitle,
   allHelpCategories,
   isHelpCategory,
   type HelpCase,
@@ -182,7 +183,7 @@ function rowToPublicHelpCard(row: PublicHelpCardRow): PublicHelpCard {
   return applyHelpLifecycle({
     id: row.id,
     slug: row.slug,
-    title: row.title,
+    title: helpDisplayTitle(row.category, row.title),
     category: isHelpCategory(row.category) ? row.category : "urgentne-pripady",
     excerpt: row.excerpt,
     organization: row.organization,
@@ -203,6 +204,11 @@ function rowToPublicHelpCard(row: PublicHelpCardRow): PublicHelpCard {
     resolved: Boolean(row.resolved),
     updatedAt: row.updated_at,
   });
+}
+
+function rowToPublicHelpCase(row: HelpCaseRow): HelpCase {
+  const item = rowToHelpCase(row);
+  return { ...item, title: helpDisplayTitle(item.category, item.title) };
 }
 
 type HelpCaseSummaryRow = {
@@ -548,7 +554,7 @@ export async function getPublishedHelpCases(category?: HelpCategorySlug, limit =
       )
       .bind(category, safeLimit)
       .all<HelpCaseRow>();
-    return result.results.map(rowToHelpCase);
+    return result.results.map(rowToPublicHelpCase);
   }
   const [genericRows, organizations] = await Promise.all([
     database
@@ -560,7 +566,7 @@ export async function getPublishedHelpCases(category?: HelpCategorySlug, limit =
     listPublishedOrganizations(organizationDatabase, safeLimit),
   ]);
   return [
-    ...genericRows.results.map(rowToHelpCase),
+    ...genericRows.results.map(rowToPublicHelpCase),
     ...organizations.map(canonicalOrganizationToHelpCase),
   ]
     .sort(comparePublicHelpCases)
@@ -591,7 +597,7 @@ export async function getHomepageHighlightedHelpCasesWithImages(
     (row): HomepageHelpCard => ({
       id: row.id,
       slug: row.slug,
-      title: row.title,
+      title: helpDisplayTitle(row.category, row.title),
       category: isHelpCategory(row.category) ? row.category : "urgentne-pripady",
       status: row.status === "published" ? "published" : "draft",
       city: row.city,
@@ -613,7 +619,7 @@ export async function getHighlightedHelpCases(limit = 2) {
     )
     .bind(safeLimit)
     .all<HelpCaseRow>();
-  return result.results.map(rowToHelpCase);
+  return result.results.map(rowToPublicHelpCase);
 }
 
 const getPublishedHelpCaseUncached = async (category: string, slug: string) => {
@@ -625,7 +631,7 @@ const getPublishedHelpCaseUncached = async (category: string, slug: string) => {
     )
     .bind(category, slug)
     .first<HelpCaseRow>();
-  return row ? rowToHelpCase(row) : null;
+  return row ? rowToPublicHelpCase(row) : null;
 };
 export const getPublishedHelpCase = cache(getPublishedHelpCaseUncached);
 

@@ -16,6 +16,7 @@ import {
   formatHelpUpdatedDate,
   getHelpCategory,
   helpFinancials,
+  helpPhotoAlt,
   type HelpCase,
 } from "@/lib/help";
 import { getHelpPresentation, type HelpContact } from "@/lib/help-detail-presentation";
@@ -81,7 +82,7 @@ export function HelpDetailShell({
   const updatedLabel = formatHelpUpdatedDate(item.updatedAt);
   const showTrust = presentation.sources.length > 0 || Boolean(updatedLabel);
   const heroTitle = title?.trim() || item.title;
-  const imageAlt = item.dogName ? `${item.dogName} – ${item.title}` : item.title;
+  const imageAlt = helpPhotoAlt(item);
   const location = publicLocationLabel([
     publicLocationValue(item.city, "city"),
     publicLocationValue(item.region, "region"),
