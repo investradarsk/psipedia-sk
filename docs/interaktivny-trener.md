@@ -20,3 +20,4 @@ Verejné stránky [prehľad](https://dogwise.sk/sprievodca/) a [privolanie](http
 - [ ] Redakcia zabezpečí odbornú kontrolu každej verzie vrátane médií a zdrojov.
 - [ ] Po prvých skúsenostiach rozšíriť katalóg na 50+ programov a stovky cvikov podľa potrieb majiteľov.
 - [ ] Po súhlase vlastníka nasadiť migráciu, skontrolovať väzby D1, nasadiť aplikáciu a preveriť produkciu.
+

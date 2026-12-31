@@ -33,11 +33,22 @@ export function buildPublicHeaderNavigation(
           visible: true,
         }))
       : [];
+    const children = storedChildren.length ? storedChildren : fallbackChildren;
+    if (sectionSlug === "aktivity" && !children.some((child) => child.href === "/trener")) {
+      children.unshift({
+        id: "interaktivny-trener",
+        label: "Interaktívny tréner psa",
+        href: "/trener",
+        parentId: item.id,
+        position: -1,
+        visible: true,
+      });
+    }
     return {
       ...item,
       className: sectionSlug === "pomoc-psom" ? "nav-help" as const : sectionSlug === "novinky" ? "nav-news" as const : undefined,
       title: section?.description,
-      children: storedChildren.length ? storedChildren : fallbackChildren,
+      children,
     };
   });
 }

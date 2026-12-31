@@ -1,3 +1,4 @@
+import { daily as dailyTrainerDraft } from "../lib/trainer/editorial.ts";
 import { warmSharedSupplierShopCatalogue } from "../lib/private-supplier-products";
 import { notionMigrationPaused } from "../lib/notion-migration-pause.ts";
 import { retryPendingPublicationGuards } from "../lib/admin-record-lifecycle";
@@ -500,6 +501,13 @@ const worker = {
     }
 
     const migrationPaused = notionMigrationPaused(env);
+    if (!migrationPaused && isFullHourlyScheduledSweep(controller) &&
+        (env as Env & { TRAINER_EDITORIAL_ENABLED?: string }).TRAINER_EDITORIAL_ENABLED === "true") {
+      _ctx.waitUntil(
+        dailyTrainerDraft(env.DB, new Date(controller.scheduledTime ?? Date.now()))
+          .catch(() => console.error("trainer_editorial_unavailable")),
+      );
+    }
     // Exactly one existing-profile research attempt per area per hour.
     // All three areas share the existing hourly trigger; database claims prevent double scans.
     if (isFullHourlyScheduledSweep(controller)) {
