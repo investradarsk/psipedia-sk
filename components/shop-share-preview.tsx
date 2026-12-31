@@ -729,7 +729,7 @@ function SharedStorefront({
                       productImage={selected.images[image]}
                     />
                   )}
-                  <ShopQuantity key={selected.id} value={quantity} onChange={setQuantity}
+                  <ShopQuantity key={"quantity-" + selected.id} value={quantity} onChange={setQuantity}
                     unit={sharedPrice(selected, variant)} disabled={addingDraft} />
                   {cart.length >= demoCartLimit && (
                     <p role="status">Košík je plný. Pred pridaním ďalšej položky niektorú odstráňte.</p>
