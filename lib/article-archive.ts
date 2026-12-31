@@ -57,18 +57,25 @@ const accentPairs = [
   ["úùûüů", "u"], ["ýÿ", "y"], ["žźż", "z"],
 ] as const;
 
-function archiveGlobTerm(term: string) {
-  // GLOB character sets handle accented variants without building a huge
-  // nested replace() expression (or materializing the archive in JS).
-  const pattern = Array.from(term, (character) => {
-    const letters = accentPairs.find(([, ascii]) => ascii === character)?.[0];
-    if (letters) return `[${character}${letters}${letters.toUpperCase()}]`;
-    if ("*?[]".includes(character)) return `[${character}]`;
-    const upper = character.toUpperCase();
-    return upper !== character && upper.length === 1 && character.charCodeAt(0) > 127
-      ? `[${character}${upper}]` : character;
-  }).join("");
-  return `*${pattern}*`;
+function archiveSearchProjection() {
+  const expression = "COALESCE(title,'') || ' ' || COALESCE(excerpt,'') || ' ' || COALESCE(category,'') || ' ' || CASE portal_section WHEN 'steniatka' THEN 'Šteniatka' WHEN 'novinky' THEN 'Novinky' ELSE '' END";
+  let projection = `SELECT id, lower(${expression}) AS archive_text FROM managed_articles`;
+  const replacements = accentPairs.flatMap(([letters, ascii]) =>
+    Array.from(letters).flatMap((letter) => [[letter, ascii], [letter.toUpperCase(), ascii]]),
+  );
+  // Chunk static unicode folding into small nested SELECTs so D1/SQLite never
+  // has to parse a deeply nested expression. No article bodies are selected.
+  for (let offset = 0; offset < replacements.length; offset += 12) {
+    const folded = replacements.slice(offset, offset + 12).reduce(
+      (value, [letter, ascii]) => `replace(${value}, '${letter}', '${ascii}')`, "archive_text",
+    );
+    projection = `SELECT id, ${folded} AS archive_text FROM (${projection})`;
+  }
+  // Imported NFD spellings use these combining marks.
+  const normalized = [768, 769, 770, 771, 776, 778, 780, 807].reduce(
+    (value, code) => `replace(${value}, char(${code}), '')`, "archive_text",
+  );
+  return `SELECT id, ${normalized} AS archive_text FROM (${projection})`;
 }
 
 export function buildArticleArchiveFilter(state: ArticleArchiveState, nowIso: string) {
@@ -85,16 +92,10 @@ export function buildArticleArchiveFilter(state: ArticleArchiveState, nowIso: st
   }
   const terms = articleSearchTerms(state.query);
   if (terms.length) {
-    const expression = "COALESCE(title,'') || ' ' || COALESCE(excerpt,'') || ' ' || COALESCE(category,'') || ' ' || CASE portal_section WHEN 'steniatka' THEN 'Šteniatka' WHEN 'novinky' THEN 'Novinky' ELSE '' END";
-    // NFC is normal in stored text; additionally ignore common combining marks
-    // for imported decomposed Slovak/Czech spellings.
-    const normalized = [768, 769, 770, 771, 776, 778, 780, 807].reduce(
-      (value, code) => `replace(${value}, char(${code}), '')`, `lower(${expression})`,
-    );
-    for (const term of terms) {
-      conditions.push(`${normalized} GLOB ?`);
-      bindings.push(archiveGlobTerm(term));
-    }
+    // D1 rejects complex LIKE/GLOB patterns. instr is an exact substring
+    // match (no wildcard syntax), and terms remain bound SQL values.
+    conditions.push(`id IN (SELECT id FROM (${archiveSearchProjection()}) WHERE ${terms.map(() => "instr(archive_text, ?) > 0").join(" AND ")})`);
+    bindings.push(...terms);
   }
   return { where: conditions.join(" AND "), bindings };
 }

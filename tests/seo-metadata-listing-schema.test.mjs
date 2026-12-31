@@ -375,6 +375,8 @@ test("Magazine query finds the older article before LIMIT, normalizes accents an
   assert.deepEqual(read({ hladat: "Jinny", tema: "zivot-so-psom" }), [1]);
   assert.deepEqual(read({ hladat: "Novinky" }), [1]);
   assert.deepEqual(read({ hladat: "*" }), []);
+  assert.deepEqual(read({ hladat: "article-cards-empty-state-no-match" }), []);
+  assert.doesNotMatch(buildArticleArchiveFilter(parseArticleArchive({hladat:"Jinny"}), "2026-12-31").where, /\b(?:LIKE|GLOB)\b/i);
   assert.equal(archiveArticleMatches({ title: "Jinny ČUCHAJÚCA", excerpt: "", portalSection: "novinky", category:"Život so psom" }, parseArticleArchive({hladat:"Jinny cuchajuca", tema:"novinky"})), true);
   assert.equal(articleArchiveHref(parseArticleArchive({ tema: "novinky", hladat: "Jinny", strana: "2" })), "/clanky?tema=novinky&hladat=Jinny&strana=2");
   db.close();
