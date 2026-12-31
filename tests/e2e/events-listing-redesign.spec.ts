@@ -457,7 +457,7 @@ test.describe("final events acceptance", () => {
   });
 });
 
-test("category reset retains the active type and all-events link returns to the overview", async ({ page }) => {
+test("category reset clears active type and all-events link returns to overview", async ({ page }) => {
   await page.goto("/podujatia/vystavy?q=phase3+zilinska&termin=vsetky");
   await expect(page.getByRole("link", { name: "Všetky podujatia", exact: true })).toHaveAttribute("href", "/podujatia");
   await page.locator("[data-public-filter-reset]").click();
