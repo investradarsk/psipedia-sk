@@ -144,18 +144,18 @@ export async function LostFoundDogsPage({
   const filterLabel = type === "all" ? "Filtrovať všetky hlásenia" : type === "LOST" ? "Filtrovať stratené psy" : "Filtrovať nájdené psy";
   const title = type === "all" ? "Stratené a nájdené psy" : type === "LOST" ? "Stratené psy" : "Nájdené psy";
   const intro =
-    (type === "all"
+    type === "all"
       ? "Zverejnené otvorené hlásenia o stratených a nájdených psoch na Slovensku. Vyhľadajte psa podľa lokality alebo ďalších údajov."
       : type === "LOST"
         ? "Zverejnené otvorené hlásenia o stratených psoch. Lokalita je zámerne iba približná a súkromné kontaktné údaje automaticky nezverejňujeme."
-      : "Zverejnené otvorené hlásenia o nájdených psoch. Pomôžte spojiť psa s oprávneným majiteľom bez zverejňovania zbytočne presných osobných údajov.") +
-    " Stav psa sa od zverejnenia mohol zmeniť; aktuálne informácie si overte pri zdroji alebo uvedenom kontakte.";
+      : "Zverejnené otvorené hlásenia o nájdených psoch. Pomôžte spojiť psa s oprávneným majiteľom bez zverejňovania zbytočne presných osobných údajov.";
+  const reportStatusNote = "Stav psa sa od zverejnenia mohol zmeniť; aktuálne informácie si overte pri zdroji alebo uvedenom kontakte.";
   const schema =
     policy.kind === "query"
       ? null
       : buildCollectionPageJsonLd({
           name: title,
-          description: intro,
+          description: intro + " " + reportStatusNote,
           path: policy.canonicalPath,
           breadcrumbs: [
             { name: "Domov", path: "/" },
@@ -384,6 +384,7 @@ export async function LostFoundDogsPage({
                     {result.total} {activeDogReportCountNoun(result.total)}
                   </p>
                 </PublicResultsToolbar>
+                <p className={styles.statusNote}>{reportStatusNote}</p>
                 {result.items.length ? (
                   <div className={styles.grid}>
                     {result.items.map((report) => (
