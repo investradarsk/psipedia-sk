@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
-import {parseHealthData, healthMonthDays, moveHealthMonth, validHealthDate, removeHealthDog} from "../lib/dog-health-calendar.ts";
+import {parseHealthData, healthMonthDays, moveHealthMonth, validHealthDate, removeHealthDog, sortHealthEntries} from "../lib/dog-health-calendar.ts";
 import {buildDateCalendar, foldCalendarLine} from "../lib/date-calendar-export.ts";
 test("calendar dates validate leap days and Monday grid",()=>{
  assert.equal(validHealthDate("2028-02-29"),true);assert.equal(validHealthDate("2027-02-29"),false);
@@ -28,4 +28,18 @@ test("tool is a managed public topic, does not send records to a server",()=>{
  assert.match(read("app/[section]/[slug]/page.tsx"),/<DogHealthCalendarPage/);
  assert.match(read("components/dog-health-calendar.tsx"),/localStorage.setItem/);
  assert.doesNotMatch(read("components/dog-health-calendar.tsx"),/fetch\(/);
+});
+
+test("same-day measurements use save order rather than random UUIDs",()=>{
+ const raw=JSON.stringify({dogs:[{id:"a",name:"Neo"}],entries:[
+  {id:"z-first",dogId:"a",type:"weight",date:"2026-12-31",weight:30},
+  {id:"a-second",dogId:"a",type:"weight",date:"2026-12-31",weight:31},
+  {id:"older-later-save",dogId:"a",type:"weight",date:"2026-12-30",weight:29}
+ ]});
+ const data=parseHealthData(raw);
+ assert.deepEqual(sortHealthEntries(data.entries).map(e=>e.weight), [29,30,31]);
+ assert.equal(sortHealthEntries(data.entries).filter(e=>e.type==="weight").at(-1).weight,31);
+ assert.deepEqual(data.entries.map(e=>e.weight), [30,31,29], "sorting never mutates stored save order");
+ const read=p=>readFileSync(new URL("../"+p,import.meta.url),"utf8");
+ assert.match(read("components/dog-health-calendar.tsx"),/const sorted=sortHealthEntries\(filtered\)/);
 });

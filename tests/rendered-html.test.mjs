@@ -1373,6 +1373,9 @@ renderedTest("publishes search-engine and ChatGPT discovery endpoints", async ()
   assert.match(feed.headers.get("content-type") ?? "", /application\/rss\+xml/i);
   const feedText = await feed.text();
   assert.match(feedText, /<rss version="2\.0"/);
+  assert.match(feedText, /xmlns:media="http:\/\/search\.yahoo\.com\/mrss\/"/);
+  assert.match(feedText, /<media:content url="https:\/\//);
+  assert.doesNotMatch(feedText, /<enclosure\b/);
   assert.match(feedText, /Prvý rok labradora/);
   assert.match(feedText, /https:\/\/psipedia\.sk\/steniatka\/prvy-rok-labradora-mesiac-po-mesiaci/);
 

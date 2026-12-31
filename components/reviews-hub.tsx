@@ -288,7 +288,7 @@ export async function ReviewsHub({
               <PublicLandingSectionHeading
                 eyebrow="Skúsenosti používateľov"
                 title={view === "all" ? "Najnovšie recenzie služieb" : "Hodnotenia služieb pre psov"}
-                description="Vyberte kategóriu a porovnajte skúsenosti používateľov. Do priemeru sa započítavajú iba zverejnené recenzie Psipedia."
+                description="Vyberte kategóriu a porovnajte skúsenosti používateľov. Do priemeru sa započítavajú iba zverejnené recenzie Psipedia. Recenzie bez e-mailového overenia prechádzajú moderáciou a sú označené."
               />
               {view === "all" ? (profileReviews.length ? (
                 <div className={styles.reviewGrid}>
@@ -401,8 +401,7 @@ export async function ReviewsHub({
             <div>
               <strong>Hodnotenia používateľov</strong>
               <span>
-                Skóre Psipedia vzniká iba z používateľských recenzií a e-shop hodnotení od overených
-                e-mailov.
+                Priemer pri službách zahŕňa všetky zverejnené recenzie vrátane moderovaných recenzií bez e-mailového overenia. Hodnotenia e-shopov vyžadujú overený e-mail.
               </span>
             </div>
             <div>

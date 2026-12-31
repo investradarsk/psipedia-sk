@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent } from "react";
 import { PublicActionButton } from "@/components/public-visual-system";
 import { PublicTextInput, PublicSelect, PublicTextarea, PublicChoiceInput } from "@/components/public-visual-system/public-form-controls";
-import { DOG_HEALTH_STORAGE_KEY, DOG_HEALTH_TYPES, MAX_DOGS, MAX_ENTRIES, parseHealthData, localHealthDate, validHealthDate, healthEntryTitle, healthMonthDays, moveHealthMonth, removeHealthDog, type HealthData, type HealthEntry, type HealthType } from "@/lib/dog-health-calendar";
+import { DOG_HEALTH_STORAGE_KEY, DOG_HEALTH_TYPES, MAX_DOGS, MAX_ENTRIES, parseHealthData, localHealthDate, validHealthDate, healthEntryTitle, healthMonthDays, moveHealthMonth, removeHealthDog, sortHealthEntries, type HealthData, type HealthEntry, type HealthType } from "@/lib/dog-health-calendar";
 import { buildDateCalendar } from "@/lib/date-calendar-export";
 import styles from "./dog-health-calendar.module.css";
 
@@ -49,7 +49,7 @@ export function DogHealthCalendar(){
   useEffect(()=>{if(draftOpen)editorRef.current?.focus();},[draftOpen]);
   useEffect(()=>{if(confirmationOpen)confirmationRef.current?.focus();},[confirmationOpen]);
   const filtered=data.entries.filter(e=>filter==="all"||e.dogId===filter);
-  const sorted=[...filtered].sort((a,b)=>a.date.localeCompare(b.date)||a.id.localeCompare(b.id));
+  const sorted=sortHealthEntries(filtered);
   const pending=sorted.filter(e=>!e.done&&e.type!=="weight");
   const overdue=pending.filter(e=>e.date<today);
   const upcoming=pending.filter(e=>e.date>=today);
