@@ -72,8 +72,8 @@ function createAdminMockDatabase() {
     created_at: now,
     updated_at: now,
     published_at: null,
-    created_by: "martin.zabransky@gmail.com",
-    updated_by: "martin.zabransky@gmail.com",
+    created_by: "admin@example.invalid",
+    updated_by: "admin@example.invalid",
     content_updated_at: null,
     show_updated_label: 0,
     seo_title: "",
@@ -114,8 +114,8 @@ function createAdminMockDatabase() {
     created_at: now,
     updated_at: now,
     published_at: now,
-    created_by: "martin.zabransky@gmail.com",
-    updated_by: "martin.zabransky@gmail.com",
+    created_by: "admin@example.invalid",
+    updated_by: "admin@example.invalid",
     seo_json: "{}",
   };
   const queries = [];
@@ -482,7 +482,7 @@ renderedTest("homepage events retain approved photographs and show category fall
 renderedTest("passes a verified Cloudflare Access identity to the admin application", async () => {
   const issuer = "https://psipedia-test.cloudflareaccess.com";
   const audience = "psipedia-admin-test";
-  const email = "martin.zabransky@gmail.com";
+  const email = "admin@example.invalid";
   const keyId = "psipedia-test-key";
   const { jwk, token } = await createAccessToken({ audience, email, issuer, keyId });
   const runtimeEnv = (globalThis.__CLOUDFLARE_WORKERS_ENV__ ??= {});
@@ -592,7 +592,7 @@ renderedTest("passes a verified Cloudflare Access identity to the admin applicat
 renderedTest("uses light admin lists and loads full records only for detail and save", async () => {
   const issuer = "https://psipedia-admin-performance.cloudflareaccess.com";
   const audience = "psipedia-admin-performance";
-  const email = "martin.zabransky@gmail.com";
+  const email = "admin@example.invalid";
   const keyId = "psipedia-admin-performance-key";
   const { jwk, token } = await createAccessToken({ audience, email, issuer, keyId });
   const database = createAdminMockDatabase();
