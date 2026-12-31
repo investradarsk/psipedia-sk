@@ -3,6 +3,7 @@
 import { LiveVoice } from "./dog-voice-live";
 import { PersonalVoice } from "./dog-voice-personal";
 import { recall } from "@/lib/dog-voice-memory";
+import { situation } from "@/lib/dog-voice-context";
 import { readSignals } from "@/lib/dog-voice-signals";
 import { catalogue, searchCatalogue, sources } from "@/lib/dog-voice-ethogram";
 import { CommunicationReview } from "./dog-communication-review";
@@ -45,7 +46,8 @@ import {
   describeMoment,
 } from "@/lib/dog-voice-timeline";
 import { bodySignals } from "@/lib/dog-voice-body";
-import { DogSkeleton, DogVoiceBody } from "./dog-voice-body";
+import { tipMotion } from "@/lib/dog-voice-tail";
+import { BodyReadout, DogSkeleton, DogVoiceBody } from "./dog-voice-body";
 import { exportDogVideo } from "@/lib/dog-voice-export-client";
 import { buildFeedbackRecord, emptyFeedback, type FeedbackProfile } from "@/lib/dog-voice-feedback";
 import { DeleteContribution, DogProfileFields, FeedbackPanel } from "./dog-voice-feedback-panel";
@@ -136,6 +138,8 @@ export function AdminDogVoiceLab({
   const [motionReport, setMotionReport] = useState<MotionReport | null>(null);
   const [query,setQuery]=useState("");
   const groups=useMemo(()=>searchCatalogue(query),[query]);
+  const [markTip,setMarkTip]=useState(false);
+  const [tipAttempt,setTipAttempt]=useState(false);
   const [detailFrames,setDetailFrames]=useState<BodyFrame[]>([]);
   const [bodyFrames, setBodyFrames] = useState<BodyFrame[]>([]);
   const [momentCues, setMomentCues] = useState<Record<number, BodySignal[]>>({});
@@ -186,10 +190,10 @@ export function AdminDogVoiceLab({
     [events,sounds,bodyFrames,offset]);
   const signals=useMemo(()=>{
     const clean=events.filter((_,i)=>!measurements[i].mix.length);
-    const base=readSignals(bodyFrames,clean,offset);
-    const detail=readSignals(detailFrames,clean,offset);
+    const base=readSignals(bodyFrames,clean,offset,events);
+    const detail=readSignals(detailFrames,clean,offset,events);
     const items=base.items.filter(x=>!detail.items.some(y=>x.kind===y.kind && x.start<=y.end && y.start<=x.end));
-    return {items:items.concat(detail.items).sort((a,b)=>a.start-b.start),
+    return {base,detail,items:items.concat(detail.items).sort((a,b)=>a.start-b.start),
       eyes:base.eyeWindows+detail.eyeWindows,body:base.bodyPairs+detail.bodyPairs};
   },[bodyFrames,detailFrames,events,measurements,offset]);
   const moments = useMemo(
@@ -202,14 +206,24 @@ export function AdminDogVoiceLab({
       const line = speechMoment(event, raw, mixed, {
         index:i, previous:m.previous, pulses:sounds?.detail.details[i]?.pulses,
       });
-      const concurrent=mixed?[]:signals.items.filter(x=>x.start<event.end && x.end>event.start)
-        .map(x=>"Súčasne v obraze · "+x.title);
+      if(event.uncertainWhimper && !mixed){
+        const note="Kňučanie sa v ďalšom časovom výreze nepotvrdilo alebo chýba dostatok zvuku. Môže ísť aj o dychčanie.";
+        return {...line,caption:"Hm…",body:"Možné kňučanie alebo dychčanie",meaning:note,
+          confidence:"nízka" as const,specific:false,evidence:[note,...m.evidence]};
+      }
+      const blocked=mixed || m.scene.ambiguous;
+      const main=situation(event,events,bodyFrames,signals.base.items,offset,blocked);
+      const zoom=situation(event,events,detailFrames,signals.detail.items,offset,blocked);
+      const best=main.priority>=zoom.priority?main:zoom;
+      const replace=best.caption && (best.priority===3 || (!raw.specific && raw.phrase==="audio" && (!m.line || best.priority===2)));
       return {...line,
-        caption: !mixed && m.line && raw.phrase === "audio" ? m.line : line.caption,
-        evidence: [...line.evidence, ...new Set(concurrent), ...m.evidence, ...contourEvidence(measurements[i].facial)],
+        caption: replace ? best.caption! : !mixed && m.line && raw.phrase === "audio" ? m.line : line.caption,
+        ...(replace?{meaning:best.meaning!,confidence:"nízka" as const,specific:true}:{}),
+        evidence: [...new Set([...line.evidence,...main.evidence,...zoom.evidence,...m.evidence,
+          ...contourEvidence(measurements[i].facial)])],
       };
     }),
-    [events, offset, bodyFrames, measurements, motionReport, sounds, memory, signals],
+    [events, offset, bodyFrames, measurements, motionReport, sounds, memory, signals, detailFrames],
   );
   const activeResult = moments[activeIndex];
   const subtitle = activeResult;
@@ -227,7 +241,7 @@ export function AdminDogVoiceLab({
     activeIndex >= 0 ? activeIndex : preferred >= 0 ? preferred : Math.max(0, clearMoment);
   const featured = moments[featuredIndex];
   const featuredEvent = events[featuredIndex];
-  async function inspectMoment(){
+  async function inspectMoment(tip?:{x:number;y:number}){
     const el=video.current;
     if(!el || progress || job.current || !done)return;
     el.pause();
@@ -239,8 +253,8 @@ export function AdminDogVoiceLab({
     try{
       const samples=await inspectBodyMedia(el,controller.signal,p=>{
         if(!controller.signal.aborted)setProgress("Detail pohybu · "+p+" %");
-      },offset,duration,[],at);
-      if(!controller.signal.aborted)setDetailFrames(samples);
+      },offset,duration,[],at,tip);
+      if(!controller.signal.aborted){setDetailFrames(samples);setTipAttempt(!!tip);setMarkTip(false)}
     }catch{
       if(!controller.signal.aborted)setError("Detail sa nepodarilo spracovať. Pôvodný rozbor zostal zachovaný.");
     }finally{
@@ -265,7 +279,10 @@ export function AdminDogVoiceLab({
     }
     setTime(at);
   }
-  const pose = closestBodyFrame(bodyFrames, time + offset);
+  const coarse=closestBodyFrame(bodyFrames,time+offset);
+  const fine=closestBodyFrame(detailFrames,time+offset);
+  const pose=fine && Math.abs(fine.at-time-offset)<=.06 && (!coarse || Math.abs(fine.at-time-offset)<=Math.abs(coarse.at-time-offset))?fine:coarse;
+  const tipResult=useMemo(()=>tipMotion(detailFrames),[detailFrames]);
   const currentBody = describeMoment(bodyFrames, time + offset, time + offset).detail;
   const frame = frames[Math.min(frames.length - 1, Math.max(0, Math.floor(time * 4)))];
   const muzzle = done
@@ -331,7 +348,7 @@ export function AdminDogVoiceLab({
     setSounds(null);
     setDogAssignments([]);
     setMotionReport(null);
-    setBodyFrames([]); setDetailFrames([]);
+    setBodyFrames([]); setDetailFrames([]); setMarkTip(false); setTipAttempt(false);
     setMomentCues({});
     setProgress(null);
     setError("");
@@ -379,7 +396,7 @@ export function AdminDogVoiceLab({
     setSounds(null);
     setDogAssignments([]);
     setMotionReport(null);
-    setBodyFrames([]); setDetailFrames([]);
+    setBodyFrames([]); setDetailFrames([]); setMarkTip(false); setTipAttempt(false);
     setMomentCues({});
     setDone(false);
     setSoundOnly(false);
@@ -408,7 +425,7 @@ export function AdminDogVoiceLab({
       setSounds(null);
       setDogAssignments([]);
       setMotionReport(null);
-      setBodyFrames([]); setDetailFrames([]);
+      setBodyFrames([]); setDetailFrames([]); setMarkTip(false); setTipAttempt(false);
       setMomentCues({});
     }
     setDone(false);
@@ -632,7 +649,7 @@ export function AdminDogVoiceLab({
             Čo by asi povedal váš pes? Automaticky vyhodnotíme zvuky, anatómiu, okolie a priebeh. Po analýze uvidíte odhad a dôkazy. Nejde o doslovný preklad.
           </p>
         </div>
-        <span className={styles.badge}>{publicBeta ? "Beta verzia" : "Správa experimentu"} · AV7 · hlas a obraz</span>
+        <span className={styles.badge}>{publicBeta ? "Beta verzia" : "Správa experimentu"} · AV12 · hlas a obraz</span>
       </div>
       <LiveVoice disabled={!!progress} />
       <div id="dog-clip-input" className={styles.controls}>
@@ -787,11 +804,13 @@ export function AdminDogVoiceLab({
                   „{featured.caption}“
                 </h3>
                 <p>{featured.meaning}</p>
-                <small>Zvuk · {vocalNames[featuredEvent.vocal]} · skóre detektora {featuredEvent.score.toFixed(2)} z 1</small>
+                <small>Zvuk · {featuredEvent.uncertainWhimper?"Možné kňučanie":vocalNames[featuredEvent.vocal]} · skóre detektora {featuredEvent.score.toFixed(2)} z 1</small>
                 <p>Obraz · {memory[featuredIndex].scene.body} Istota významu · {featured.confidence}.</p>
-                {done && file && <PersonalVoice event={featuredEvent} signature={sounds?.signatures?.[featuredIndex]}
+                {done && file && <PersonalVoice event={featuredEvent}
+                  movements={signals.base.items.filter(x=>x.track===memory[featuredIndex].scene.track &&
+                    x.start<featuredEvent.end && x.end>featuredEvent.start).map(x=>x.kind)} signature={sounds?.signatures?.[featuredIndex]}
                   pulses={sounds?.detail.details[featuredIndex]?.pulses.length ?? 0}
-                  blocked={!!measurements[featuredIndex].mix.length || memory[featuredIndex].scene.ambiguous || Number(reportedCount)>1}
+                  blocked={!!featuredEvent.uncertainWhimper || !!measurements[featuredIndex].mix.length || memory[featuredIndex].scene.ambiguous || Number(reportedCount)>1}
                   clip={file.size+"-"+file.lastModified}/>}
                 <details>
                   <summary>Prečo tento odhad?</summary>
@@ -901,11 +920,15 @@ export function AdminDogVoiceLab({
                       {!progress && (
                         <button
                           type="button"
-                          aria-label="Označiť oblasť papule kliknutím do obrazu"
+                          aria-label={markTip?"Označiť špičku chvosta":"Označiť oblasť papule kliknutím do obrazu"}
                           className={styles.markLayer}
                           onClick={(e) => {
                             const bounds = e.currentTarget.getBoundingClientRect();
                             video.current?.pause();
+                            if(markTip){
+                              void inspectMoment({x:(e.clientX-bounds.left)/bounds.width,y:(e.clientY-bounds.top)/bounds.height});
+                              return;
+                            }
                             const corrected = {
                               box: roiAround(
                                 (e.clientX - bounds.left) / bounds.width,
@@ -925,6 +948,7 @@ export function AdminDogVoiceLab({
                           }}
                         />
                       )}
+                      {!progress && pose?.tip && <span aria-hidden="true" style={{position:"absolute",pointerEvents:"none",left:pose.tip.x*100+"%",top:pose.tip.y*100+"%",width:16,height:16,border:"3px solid #ffdc65",borderRadius:"50%",transform:"translate(-50%,-50%)",zIndex:5}}/>}
                       {visualCaption && creative && (
                         <div className={styles.subtitle}>
                           <small>{currentCue?.label.toUpperCase()}</small>
@@ -942,6 +966,7 @@ export function AdminDogVoiceLab({
                       )}
                     </div>
                   )}
+                  {markTip && <strong>Klikni na špičku chvosta vo videu.</strong>}
                   <div className={styles.playback}>
                     <button
                       type="button"
@@ -1158,16 +1183,21 @@ export function AdminDogVoiceLab({
           {done && includeBody && !isAudio && !soundOnly && (
             <section className={styles.signals} aria-label="Časová os reči tela">
               <h3>Reč tela v čase · {signals.items.length} pozorovaní</h3>
-              <p>Pri jednom sledovanom psovi hľadáme zmeny očí, uší, papule, hlavy, postoja a koreňa chvosta, zastavenie a úklon. Ide o experimentálny odhad.</p>
-              <button type="button" disabled={!!progress} onClick={inspectMoment}>Preskúmať detail pri {(offset+time).toFixed(2)} s</button>
-              <p>Posuň video na vybraný okamih. V úseku do dvoch sekúnd skontrolujeme stred každých 40 ms. Počet rôznych snímok závisí od záznamu. Nový detail nahradí predchádzajúci.</p>
+              <p>Pri jednom psovi sledujeme oči, uši, papuľu, hlavu, postoj, zdvih aj striedanie labiek, posun trupu, koreň chvosta, zastavenie a úklon. Pri bočnom zábere hľadáme aj kývanie chvosta. Pri dvoch psoch porovnávame úklon, priblíženie, zastavenie a odstup. Ide o experimentálny odhad.</p>
+              {pose && <BodyReadout frame={pose}/>}
+              <button type="button" disabled={!!progress} aria-pressed={markTip} onClick={()=>{video.current?.pause();setMarkTip(!markTip);if(!markTip)video.current?.scrollIntoView({block:"center"})}}>
+                {markTip?"Zrušiť označenie":"Sledovať špičku chvosta po označení"}</button>
+              {markTip && <p>Klikni na špičku chvosta v zastavenom videu. Potrebujeme bočný záber jedného psa.</p>}
+              {tipAttempt && (tipResult?<p>Označený bod · {tipResult.start.toFixed(2)} – {tipResult.end.toFixed(2)} s · {tipResult.points} vzoriek · posledný posun {tipResult.direction>0?"nahor":"nadol"} · počet zmien smeru {tipResult.changes} · priemerne {tipResult.speed.toFixed(2)} dĺžky trupu za sekundu kolmo na os trupu v obraze. Skontroluj žltý krúžok. Sledovanie môže prejsť na pozadie.</p>:<p>Na meranie pohybu označeného bodu chýba súvislý posun alebo spoľahlivá poloha trupu.</p>)}
+              <button type="button" disabled={!!progress} onClick={()=>void inspectMoment()}>Preskúmať detail pri {(offset+time).toFixed(2)} s</button>
+              <p>Na kontrolu krokov vyber bočný záber, kde vidno aspoň tri labky. V úseku do dvoch sekúnd skontrolujeme stred každých 40 ms. Počet rôznych snímok závisí od záznamu. Nový detail nahradí predchádzajúci.</p>
               {!!detailFrames.length && <strong>Detail od {detailFrames[0].at.toFixed(2)} do {detailFrames[detailFrames.length-1].at.toFixed(2)} s · {detailFrames.length} vzoriek</strong>}
               {!signals.eyes && <p>Na posúdenie žmurkania chýbajú dostatočne blízke zábery oboch očí.</p>}
               {!signals.body && <p>Na posúdenie zastavenia chýbajú porovnateľné zábery trupu a labiek.</p>}
               {!signals.items.length && <p>Žiadnu zmenu sa nepodarilo spoľahlivo zachytiť. Pes sa aj tak mohol hýbať.</p>}
               {signals.items.map(x=>{
-                const group=catalogue.find(g=>g.id===x.kind)!;
-                const [name,url,level]=sources[group.source];
+                const group=catalogue.find(g=>g.id===(x.kind==="turn"?"head":x.kind))!;
+                const [name,url,level]=sources[x.source??group.source];
                 return <article key={x.kind+"-"+x.start}>
                   <button type="button" disabled={!!progress} onClick={()=>seekMoment(x.start)}>{(offset+x.start).toFixed(2)} – {(offset+x.end).toFixed(2)} s · {x.title}</button>
                   <p>{x.detail}</p><p>{x.interpretation}</p>
@@ -1332,6 +1362,23 @@ export function AdminDogVoiceLab({
               })}
             </section>
           )}
+          {done && !publicBeta && sounds && (
+            <details className={styles.signals}>
+              <summary>AV9 · kontrola vrčania, kňučania a dychčania</summary>
+              <p>Skúšobný model prechádza celý zvuk vrátane miest bez titulku. Návrhy nemenia titulky ani uložené príklady.</p>
+              {!sounds.av9 ? <p>Porovnanie nie je dostupné.</p> : <>
+                <p>Vyhodnotené okná · {sounds.av9.measured} z {sounds.av9.total}. Zobrazujeme len zhodné susedné okná bez rozpoznaného rušenia. Okná sa prekrývajú.</p>
+                <p>Pri overovaní prahu na vynechaných psoch model zachytil 121 zo 146 okien vrčania a chybne označil ďalších 143. Počty sú pred spojením okien. Pri kňučaní neuspel ani v jednom z piatich okien. Návrhy skontroluj posluchom.</p>
+                {!sounds.av9.segments.length && <p>Žiadny súvislý návrh. Na porovnanie dvoch okien treba aspoň 1,4625 s záznamu. Krátky zvuk mohol uniknúť.</p>}
+                {sounds.av9.segments.map(item=><article key={item.start}>
+                  <button type="button" disabled={!!progress} onClick={()=>seekMoment(item.start)}>
+                    {(item.start+offset).toFixed(2)} – {(item.end+offset).toFixed(2)} s · {item.label}
+                  </button>
+                  <p>Pôvodný rozbor · {item.primary.join(", ") || "bez psieho zvuku"} · AV9 porovnal {item.count} okien</p>
+                </article>)}
+              </>}
+            </details>
+          )}
           {done && (
             <AutomaticDogReport mode={isAudio ? "audio" : "video"} frames={bodyFrames}
               events={events} offset={offset} duration={duration} audioAvailable={!!sounds}
@@ -1396,7 +1443,7 @@ export function AdminDogVoiceLab({
                         return (
                           <>
                             <strong>
-                              {vocalNames[event.vocal]}
+                              {event.uncertainWhimper?"Možné kňučanie":vocalNames[event.vocal]}
                             </strong>
                             {creative && (
                               <p>
@@ -1404,6 +1451,11 @@ export function AdminDogVoiceLab({
                               </p>
                             )}
                             <p>{result.meaning}</p>
+                            {!publicBeta && sounds?.contextRanks?.[i] && <details>
+                              <summary>AV8 · skúšobné modely pre štekot</summary>
+                              <p>Prvé miesto pre aktivitu · {sounds.contextRanks[i].activity}. Prvé miesto pre prostredie · {sounds.contextRanks[i].environment}.</p>
+                              <p>Na 2 482 odložených ukážkach dosiahli modely presnosť 19,6 % pre aktivitu a 11,1 % pre prostredie. Toto poradie je nespoľahlivé a titulky ho nepoužívajú.</p>
+                            </details>}
                             {!publicBeta && sounds?.comparisons?.[i] && <p>Pomocný detektor · pôvodný {sounds.comparisons[i].original.toFixed(3)} · AV6 {sounds.comparisons[i].candidate.toFixed(3)} · prah 0,95. Iba porovnanie výrezu.</p>}
                             {contourEvidence(measurements[i].facial).map(text=><p key={text}>{text}</p>)}
                             {memory[i].scene.visible.length>1 && measurements[i].facial?.tracks.map(t=>
@@ -1601,7 +1653,7 @@ export function AdminDogVoiceLab({
       <DeleteContribution />
       <details className={styles.sources}>
         <summary>Katalóg prejavov · ako čítať pozorovania</summary>
-        <p>150 telesných a 50 zvukových prejavov na ručné pozorovanie. Zdroje vysvetľujú súvislosti v skupine. Presnosť automatického rozpoznania z nich nevyplýva. Jazyk ani špičku chvosta zatiaľ nesledujeme.</p>
+        <p>150 telesných a 50 zvukových prejavov na ručné pozorovanie. Zdroje vysvetľujú súvislosti v skupine. Presnosť automatického rozpoznania z nich nevyplýva. Ružová plocha pri papuli sama nepotvrdzuje jazyk. Sledovanie špičky chvosta vyžaduje označenie vo videu.</p>
         <label>Hľadať prejav
           <input type="search" className={styles.signalQuery} value={query} onChange={e=>setQuery(e.target.value)} placeholder="Napr. uši, žmurknutie, stuhnutie" />
         </label>

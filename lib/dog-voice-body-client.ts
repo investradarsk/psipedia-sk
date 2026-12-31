@@ -1,3 +1,4 @@
+import { followFeature, tailAxis } from "./dog-voice-tail";
 import { focusTimes } from "./dog-voice-signals";
 import { facialSampleTimes } from "./dog-voice-face-motion";
 import { alignMuzzle } from "./dog-voice-timeline";
@@ -15,6 +16,9 @@ export type BodyFrame = {
   /** Original image width/height; required for projected anatomical angles. */
   imageAspect?: number;
   cut?: boolean;
+  tailAngle?: number;
+  tip?: {x:number;y:number};
+  tipSeed?: boolean;
   noseDelta?: number | null;
   deltaStart?: number;
   dogs: BodyDetection[];
@@ -28,6 +32,7 @@ export async function inspectBodyMedia(
   maxDuration = 30,
   soundTimes: readonly number[] = [],
   focus?: number,
+  tipSeed?: {x:number;y:number},
 ): Promise<BodyFrame[]> {
   if (signal.aborted) throw new DOMException("Cancelled", "AbortError");
   const detector = await createCanineDetector(true);
@@ -55,6 +60,14 @@ export async function inspectBodyMedia(
     patch.width = 24;
     patch.height = 16;
     const pixelsNearNose = patch.getContext("2d", { willReadFrequently: true });
+    const tracker=isVideo?document.createElement("canvas"):null;
+    if(tracker){
+      const factor=Math.min(1,420/Math.max(width,height));
+      tracker.width=Math.round(width*factor);
+      tracker.height=Math.round(height*factor);
+    }
+    const tipContext=tracker?.getContext("2d",{willReadFrequently:true});
+    let feature:ReturnType<typeof followFeature>;
     const times = !isVideo ? [0] : focus === undefined ? facialSampleTimes(duration, soundTimes) : focusTimes(duration, focus);
     for (let i = 0; i < times.length; i++) {
       if (signal.aborted) throw new DOMException("Cancelled", "AbortError");
@@ -101,6 +114,30 @@ export async function inspectBodyMedia(
         catch { /* Preserve body and sound when face inference is unavailable. */ }
       }
       const frame: BodyFrame = { at, imageAspect: width / height, dogs: reconciled, scene, cut };
+      const nearSample=(i>0 && times[i]-times[i-1]<=.15) || times[i+1]-times[i]<=.15;
+      if(tracker && tipContext && !tipSeed && nearSample && reconciled.length===1 && reconciled[0].score>=.6){
+        const points=reconciled[0].anatomy?.points;
+        const neck=points?.find(p=>p.id===3 && p.score>=.6),root=points?.find(p=>p.id===4 && p.score>=.6);
+        if(neck && root && Math.abs(neck.x-root.x)*tracker.width>45){
+          const {width:w,height:h}=tracker;
+          try{
+            tipContext.drawImage(media,0,0,w,h);
+            frame.tailAngle=tailAxis(tipContext.getImageData(0,0,w,h).data,w,h,neck,root);
+          }catch{ /* Optional visual evidence. */ }
+        }
+      }
+      if(tracker && tipContext && tipSeed && focus!==undefined){
+        const seed=Math.abs(times[i]-focus)<=.001;
+        if(cut || reconciled.length!==1)feature=undefined;
+        if(reconciled.length===1 && (seed || feature)){
+          const {width:w,height:h}=tracker;
+          try{
+            tipContext.drawImage(media,0,0,w,h);
+            feature=followFeature(tipContext.getImageData(0,0,w,h).data,w,h,seed?tipSeed:feature!.point,seed?undefined:feature!.pattern);
+            if(feature){frame.tip=feature.point;frame.tipSeed=seed}
+          }catch{feature=undefined}
+        }
+      }
       const roi = alignMuzzle({ at, dog: null, muzzle: null, motion: null }, frame).muzzle;
       if (roi && isVideo && pixelsNearNose && roi.w * width >= 24 && roi.h * height >= 16) {
         pixelsNearNose.drawImage(
@@ -125,7 +162,13 @@ export async function inspectBodyMedia(
       progress(Math.round((100 * (i + 1)) / times.length));
     }
     const tracked = trackDogs(result);
+    let tipTrack:number|undefined;
     for (const [index, frame] of tracked.entries()) {
+      if(frame.tipSeed)tipTrack=frame.dogs[0]?.trackId;
+      if(!tipTrack || frame.dogs[0]?.trackId!==tipTrack || !frame.tip || !(frame.dogs[0]?.score>=.55)){
+        tipTrack=undefined;
+        delete frame.tip;
+      }
       if (frame.dogs[0]?.trackId !== tracked[index - 1]?.dogs[0]?.trackId) {
         delete frame.noseDelta;
         delete frame.deltaStart;

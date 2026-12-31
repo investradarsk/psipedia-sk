@@ -146,7 +146,7 @@ try {
   assert.equal(await page.locator("video").count(), 1, "one shared video for sound and pose");
   assert.equal(await page.locator("input[type=file]").count(), 1, "one upload for the clip");
   await page.getByText(/Čo sa pes môže snažiť komunikovať/).waitFor({ timeout: 180000 });
-  await page.getByText(/AV7 · hlas a obraz/).waitFor();
+  await page.getByText(/AV12 · hlas a obraz/).waitFor();
   await page.getByRole("region",{name:"Časová os reči tela"}).getByRole("button",{name:/Preskúmať detail/}).waitFor({timeout:180000});
   const catalogue=page.getByText(/Katalóg prejavov · ako čítať/);
   await catalogue.click();
@@ -166,6 +166,11 @@ try {
   await page.screenshot({ path: out + "/combined.png", fullPage: true });
   if(process.env.DOG_LAB_NO_WEBGL !== "1"){
     const timeline=page.getByRole("region",{name:"Časová os reči tela"});
+    const tipButton=timeline.getByRole("button",{name:/Sledovať špičku chvosta/});
+    await tipButton.click();
+    await page.getByRole("button",{name:"Označiť špičku chvosta",exact:true}).waitFor();
+    await timeline.getByRole("button",{name:"Zrušiť označenie",exact:true}).click();
+    await page.getByRole("button",{name:/Označiť oblasť papule kliknutím/}).waitFor();
     const videoTime=()=>page.locator("video").evaluate(el=>el.currentTime);
     const original=await videoTime();
     await timeline.getByRole("button",{name:/Preskúmať detail/}).click();

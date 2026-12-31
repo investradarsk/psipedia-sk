@@ -69,6 +69,22 @@ export function recall(events:readonly VocalEvent[], details:readonly Detail[],
     }
   }
   const counts=[5,10,30].map(t=>history.filter(j=>e.start-events[j].end<=t).length);
+  // Extend only the evidence panel. Never use distant events to select a caption.
+  let minute=0;
+  if(scene.track && clean(i)){
+    const window=frames.filter(f=>f.at>=offset+e.start-60 && f.at<=offset+e.end+.3);
+    let first=offset+e.end+.3;
+    for(let k=window.length-1;k>=0;k--){
+      const f=window[k];
+      if(first-f.at>.65 || f.dogs.length!==1 || f.dogs[0].trackId!==scene.track || !(f.dogs[0].score>=.55))break;
+      first=f.at;
+      if(f.cut)break;
+    }
+    for(let j=i-1;j>=0 && events[j].start+offset>=first;j--){
+      if(!clean(j) || events[j].uncertainWhimper)break;
+      minute++;
+    }
+  }
   const prior=events[history[0]];
   const gap=prior?e.start-prior.end:Infinity;
   let beats=d?.strikes??[];
@@ -102,6 +118,7 @@ export function recall(events:readonly VocalEvent[], details:readonly Detail[],
   if(scene.appeared.length) evidence.push("Pred zvukom sa v predchádzajúcich snímkach nerozpoznali: "+scene.appeared.map(k=>sceneNames[k]).join(", ")+". Súvislosť nie je potvrdená.");
   if(scene.visible.length>1) evidence.push("Samostatne sledované psy: "+scene.visible.map(id=>"stopa "+id).join(", ")+".");
   if(history.length) evidence.push("Predchádzajúce prejavy za 5 / 10 / 30 s: "+counts.join(" / ")+".");
+  if(minute)evidence.push("Za posledných 60 s pri súvislom sledovaní psa zaznelo "+minute+" skorších prejavov. Zdroj hlasu je neistý.");
   if(chain)evidence.push([older,prior,e].map(x=>vocalNames[x.vocal]).join(" → "));
   else if(change) evidence.push(vocalNames[prior.vocal]+" → "+vocalNames[e.vocal]+" po "+gap.toFixed(1)+" s.");
   if(pattern) evidence.push("Rytmus posledných štyroch impulzov "+pattern.tempo+", zvuk "+pattern.volume+".");
@@ -121,6 +138,6 @@ export function recall(events:readonly VocalEvent[], details:readonly Detail[],
     if(trend==="stúpa")pitchLine="Skúsim to vyššie!";
     if(trend==="klesá")pitchLine="A teraz o čosi nižšie…";
   }
-  return {scene, counts, evidence, pattern, line:chain??change??pattern?.line??pitchLine??repeat,
+  return {scene, counts, minute, evidence, pattern, line:chain??change??pattern?.line??pitchLine??repeat,
     previous:gap<=3?prior:undefined};
 }

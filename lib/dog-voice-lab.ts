@@ -75,6 +75,7 @@ export type AcousticFeatures = {
   crestFactor: number;
 };
 export type SoundWindow = {
+  uncertainWhimper?:boolean;
   background?: string[];
   start: number;
   end: number;
@@ -84,6 +85,7 @@ export type SoundWindow = {
   acoustic?: AcousticFeatures;
 };
 export type VocalEvent = {
+  uncertainWhimper?:boolean;
   start: number;
   end: number;
   vocal: Vocal;
@@ -285,6 +287,7 @@ export function mergeVocalWindows(windows: SoundWindow[]): VocalEvent[] {
     start: group[0].start,
     end: group.at(-1)?.end ?? group[0].end,
     vocal: group[0].vocal as Vocal,
+    ...(group.every(w=>w.uncertainWhimper)?{uncertainWhimper:true}:{}),
     score: Math.max(...group.map((w) => w.score)),
     energy:
       group.reduce((sum, w) => sum + w.energy * Math.max(0.01, w.end - w.start), 0) /
