@@ -219,7 +219,10 @@ export default async function SearchPage({ searchParams }: Props) {
     "pomoc-psom",
   ]);
   const section = rawSection && supportedSections.has(rawSection) ? rawSection : "";
-  const subsection = section ? (first(params.podsekcia) ?? "").trim().slice(0, 80) : "";
+  const requestedSubsection = section ? (first(params.podsekcia) ?? "").trim().slice(0, 80) : "";
+  const selectedTopic = requestedSubsection ? getPortalSubpage(section, requestedSubsection) : null;
+  // Match searchPortal: unknown or hidden topic slugs never restrict results.
+  const subsection = selectedTopic && selectedTopic.subpage.visible !== false ? requestedSubsection : "";
   const requestedPage = Math.max(1, Number.parseInt(first(params.page) ?? "1", 10) || 1);
   const typeProvided = params.typ !== undefined;
   const locationProvided = params.lokalita !== undefined;
@@ -239,7 +242,7 @@ export default async function SearchPage({ searchParams }: Props) {
     },
   });
   const sectionLabel = section ? getPortalSection(section)?.label ?? "Vybraná sekcia" : "";
-  const subsectionLabel = subsection ? getPortalSubpage(section, subsection)?.subpage.label ?? "Vybraná téma" : "";
+  const subsectionLabel = subsection ? selectedTopic?.subpage.label ?? "" : "";
   // Scoped results are deliberately narrower than global suggestions. A
   // manually curated cross-topic fallback would silently contradict the filter.
   const fallbacks = section ? [] : portalSearchFallbacks(result.parsed);
