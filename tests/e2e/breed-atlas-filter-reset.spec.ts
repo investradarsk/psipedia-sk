@@ -47,6 +47,15 @@ test("instant breed filters reset through both reset links and navigation, prese
   await filterToEmpty();
   await page.getByRole("link", { name: "Vymazať všetko", exact: true }).click();
   await expectClean();
+  // The reset creates a navigable URL, and going back must restore the exact
+  // previous instant-filter state instead of ignoring it as our own write.
+  await page.goBack();
+  await expect(page).toHaveURL(url => url.searchParams.get("q") === "CI Atlas" && url.searchParams.get("origin") === "Slovensko" && url.searchParams.get("fciGroup") === "8" && url.searchParams.get("fciSection") === "1");
+  await expect(count).toHaveText("0 plemien");
+  await expect(country).toHaveValue("Slovensko");
+  await expect(section).toHaveValue("1");
+  await page.goForward();
+  await expectClean();
 
   await filterToEmpty();
   // The compact mobile panel intentionally hides the redundant header reset.
