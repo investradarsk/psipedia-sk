@@ -1235,6 +1235,7 @@ export function AdminDirectoryEditor({
                 onChange={(next) => { setFilterChanges({ ...next }); setFormDirty(true); }}
                 disabled={saving}
                 idPrefix="admin-directory"
+                audience="admin"
               />
             ) : null}
           </AdminEditorSection>
