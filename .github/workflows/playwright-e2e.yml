@@ -282,18 +282,13 @@ jobs:
           specs=()
           if [ "$RUN_DIRECTORY" = true ]; then
             mkdir -p .e2e-artifacts/services-v2-directory
-            specs+=(tests/e2e/directory-unified-layout.spec.ts)
+            specs+=(tests/e2e/directory-unified-layout.spec.ts tests/e2e/public-calculators.spec.ts)
           fi
           if [ "$RUN_SEO" = true ]; then
             specs+=(tests/e2e/seo-recovery.spec.ts tests/e2e/events-public-v2.spec.ts)
           fi
           test "${#specs[@]}" -gt 0
           npx playwright test "${specs[@]}" --project=desktop-chromium --workers=1 --retries=0
-      - name: Public calculators — desktop and mobile
-        if: steps.ds0b_scope.outputs.directory == 'true'
-        env:
-          E2E_BASE_URL: http://localhost:5173
-        run: npx playwright test tests/e2e/public-calculators.spec.ts --workers=1 --retries=0
       - name: Public detail responsive and accessibility regression
         if: steps.ds0b_scope.outputs.directory == 'true'
         env:
