@@ -6,6 +6,7 @@ import { useEffect, useId, useMemo, useRef, useState, type RefObject } from "rea
 import type { PublicSearchSuggestionGroup } from "@/lib/portal-search-suggestions";
 import { ArrowIcon, SearchIcon } from "@/components/icons";
 import styles from "./public-search-suggestions.module.css";
+import { PublicSearchQuickLinks } from "./public-search-quick-links";
 
 type SearchResponse = { groups?: PublicSearchSuggestionGroup[]; total?: number };
 type SearchState = {
@@ -168,21 +169,7 @@ export function PublicSearchSuggestions({
   if (!enabled) return null;
   if (normalizedQuery.length < 2) {
     if (mode !== "modal") return null;
-    return (
-      <div className={styles.quickLinks} aria-label="Rýchle odkazy">
-        <p>Začni písať alebo otvor niektorú sekciu</p>
-        <div>
-          {[
-            { href: "/plemena", label: "Plemená" },
-            { href: "/adresar/veterinari", label: "Veterinári" },
-            { href: "/podujatia", label: "Podujatia" },
-            { href: "/pomoc-psom", label: "Pomoc psom" },
-          ].map((item) => (
-            <Link key={item.href} href={item.href} onClick={onNavigate}>{item.label}</Link>
-          ))}
-        </div>
-      </div>
-    );
+    return <PublicSearchQuickLinks onNavigate={onNavigate} />;
   }
   if (dismissedFor === normalizedQuery) return null;
 
