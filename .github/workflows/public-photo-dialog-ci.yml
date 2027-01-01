@@ -3,6 +3,7 @@ on:
   pull_request:
     paths:
       - 'components/public-visual-system/public-photoswipe-enhancer.tsx'
+      - 'components/public-visual-system/public-photo-enhancement.tsx'
       - 'components/public-visual-system/public-photo-gallery.tsx'
       - 'tests/public-profile-photo-lightbox.test.mjs'
       - 'tests/e2e/services-detail-shell.spec.ts'
