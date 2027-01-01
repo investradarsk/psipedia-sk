@@ -217,7 +217,7 @@ jobs:
           const tokenRequired = files.some(file =>
             file === "app/design-system.css" || file === "tests/public-design-tokens.test.mjs");
           const informationRequired = files.some(file =>
-            /^(?:app\/info-premium\.module\.css|app\/novinky\/poslat-tip\/page\.tsx|components\/news-tip-form\.tsx|tests\/(?:e2e\/premium-information\.spec\.ts|public-premium-information\.test\.mjs))$/.test(file));
+            /^(?:app\/info-premium\.module\.css|app\/novinky\/poslat-tip\/page\.tsx|components\/news-tip-form\.tsx|tests\/(?:e2e\/(?:premium-information|news-tip-form)\.spec\.ts|public-premium-information\.test\.mjs))$/.test(file));
           const nodeRequired = tokenRequired || informationRequired || files.some(file => publicContracts.some(pattern => pattern.test(file)));
           const directoryRequired = files.some(file => directoryMatrix.some(pattern => pattern.test(file)));
           if (directoryRequired && !nodeRequired) throw new Error("Directory contract must also run Node assertions");
@@ -269,13 +269,14 @@ jobs:
           E2E_BASE_URL: http://localhost:5173
           CI_BUILD_SOURCE_REVISION: ${{ github.event.pull_request.head.sha }}
         run: bash scripts/start-public-regression-ci.sh --reuse-build
-      - name: Execute selected directory and SEO browser suites
-        if: github.event_name == 'pull_request' && (steps.ds0b_scope.outputs.directory == 'true' || needs.validate.outputs.seo_recovery == 'true')
+      - name: Execute selected public directory, SEO and information browser suites
+        if: github.event_name == 'pull_request' && (steps.ds0b_scope.outputs.directory == 'true' || steps.ds0b_scope.outputs.information == 'true' || needs.validate.outputs.seo_recovery == 'true')
         shell: bash
         env:
           E2E_BASE_URL: http://localhost:5173
           RUN_DIRECTORY: ${{ steps.ds0b_scope.outputs.directory }}
           RUN_SEO: ${{ needs.validate.outputs.seo_recovery }}
+          RUN_INFORMATION: ${{ steps.ds0b_scope.outputs.information }}
         run: |
           set -euo pipefail
           specs=()
@@ -286,15 +287,12 @@ jobs:
           if [ "$RUN_SEO" = true ]; then
             specs+=(tests/e2e/seo-recovery.spec.ts tests/e2e/events-public-v2.spec.ts)
           fi
+          if [ "$RUN_INFORMATION" = true ]; then
+            node --test tests/public-premium-information.test.mjs
+            specs+=(tests/e2e/news-tip-form.spec.ts)
+          fi
           test "${#specs[@]}" -gt 0
           npx playwright test "${specs[@]}" --project=desktop-chromium --workers=1 --retries=0
-      - name: Editorial tip form — local desktop and mobile
-        if: steps.ds0b_scope.outputs.information == 'true'
-        env:
-          E2E_BASE_URL: http://localhost:5173
-        run: |
-          node --test tests/public-premium-information.test.mjs
-          npx playwright test tests/e2e/premium-information.spec.ts --grep "news tip hides its spam trap" --workers=1 --retries=0
       - name: Public detail responsive and accessibility regression
         if: steps.ds0b_scope.outputs.directory == 'true'
         env:
