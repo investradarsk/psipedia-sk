@@ -10,7 +10,7 @@ import { ArrowIcon } from "@/components/icons";
 import { UniversalPageHero } from "@/components/public-visual-system/universal-page-hero";
 import { directoryCategories } from "@/lib/directory";
 import { eventTypes } from "@/lib/events";
-import { getNewsCategory } from "@/lib/news";
+import { searchArticleTopicLabel } from "@/lib/article-card-presentation";
 import { getPortalSection, getPortalSubpage } from "@/lib/portal";
 import {
   normalizePortalSearch,
@@ -72,12 +72,6 @@ function searchArticleDate(value?: string) {
   return Number.isNaN(date.getTime())
     ? value.slice(0, 10)
     : searchArticleDateFormatter.format(date);
-}
-
-function searchArticleTopic(item: { type: string; category?: string; newsCategory?: string }) {
-  if (item.type === "Novinka")
-    return getNewsCategory(item.newsCategory)?.shortLabel ?? "Zo sveta psov";
-  return item.category ?? "Článok";
 }
 
 function searchHref(
@@ -462,7 +456,7 @@ export default async function SearchPage({ searchParams }: Props) {
                       key={item.href}
                       href={item.href}
                       title={item.title}
-                      topic={searchArticleTopic(item)}
+                      topic={searchArticleTopicLabel(item)}
                       date={item.publishedAt ? searchArticleDate(item.publishedAt) : undefined}
                       dateTime={item.publishedAt || undefined}
                       image={
