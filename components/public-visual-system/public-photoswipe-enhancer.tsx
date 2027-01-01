@@ -51,6 +51,12 @@ export function enhancePhotoSwipe(gallery: HTMLDivElement): () => void {
             arrowNextTitle: "Nasledujúca fotografia",
           });
           instance.on?.("uiRegister", () => {
+            // PhotoSwipe owns keyboard trapping, Escape and restoring the
+            // trigger. Name that same modal for screen readers; do not make a
+            // second dialog or change the native fallback links.
+            const dialog = instance.pswp?.element;
+            dialog?.setAttribute("aria-label", links().length === 1 ? "Zväčšená fotografia" : "Galéria fotografií");
+            dialog?.setAttribute("aria-modal", "true");
             instance.pswp?.ui?.registerElement({
               name: "psipedia-caption",
               order: 9,
