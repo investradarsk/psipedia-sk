@@ -9,6 +9,8 @@ test.beforeEach(async ({ page, baseURL }) => {
   await page.addInitScript(() => localStorage.setItem("psipedia-cookie-consent", "necessary"));
   await page.goto("/starostlivost/kalkulacky");
   await expect(page.getByRole("heading", { name: "Psie kalkulačky", exact: true })).toBeVisible();
+  // SSR inputs can appear before React attaches change handlers. Exercise the hydrated controls.
+  await expect(page.locator("[data-dog-calculators]")).toHaveAttribute("data-calculators-ready", "true");
 });
 
 test("energy unit switch preserves amount and suppresses invalid servings", async ({ page }) => {
