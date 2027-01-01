@@ -1,6 +1,7 @@
 "use client";
 
 import { lazy, Suspense, type ComponentProps } from "react";
+import { PublicSearchQuickLinks } from "./public-search-quick-links";
 import type { PublicSearchSuggestions } from "./public-search-suggestions";
 
 type SuggestionProps = ComponentProps<typeof PublicSearchSuggestions>;
@@ -15,7 +16,10 @@ const DeferredSuggestions = lazy(async () => {
 export function LazyPublicSearchSuggestions(props: SuggestionProps) {
   // No effect-driven state update: React mounts the autocomplete only while
   // it is relevant. The child's unmount cleanup removes ARIA references.
-  if (props.enabled === false || props.query.trim().length < 2) return null;
+  if (props.enabled === false) return null;
+  if (props.query.trim().length < 2) {
+    return (props.mode ?? "modal") === "modal" ? <PublicSearchQuickLinks onNavigate={props.onNavigate} /> : null;
+  }
   return (
     <Suspense fallback={null}>
       <DeferredSuggestions {...props} />
