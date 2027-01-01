@@ -17,6 +17,8 @@ test("every public profile hero uses the existing PhotoSwipe controller rather t
   assert.match(gallery, /const href = \/\^\(\?:https\?:/);
   assert.match(barrel, /PublicPhotoLightboxLink/);
   assert.match(enhancer, /import\("photoswipe\/lightbox"\)/);
+  assert.match(enhancer, /dialog\?\.setAttribute\("aria-label", links\(\)\.length === 1 \? "Zväčšená fotografia" : "Galéria fotografií"\)/);
+  assert.match(enhancer, /dialog\?\.setAttribute\("aria-modal", "true"\)/);
   assert.match(styles, /\.heroMedia a\[data-profile-photo-lightbox\]/);
   assert.match(styles, /cursor: zoom-in/);
   assert.match(styles, /:focus-visible/);
