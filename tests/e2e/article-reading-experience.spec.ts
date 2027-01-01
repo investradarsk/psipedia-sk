@@ -63,6 +63,52 @@ async function expectNoSeriousAccessibilityViolations(page: Page) {
   expect(violations, JSON.stringify(violations, null, 2)).toEqual([]);
 }
 
+test("article feedback never carries a draft or success to a different article", async ({ page }) => {
+  const bike = cases[0], stimulus = cases[1];
+  const requests: { articlePath: string; helpful: boolean; missingText: string }[] = [];
+  // No feedback, notification or editorial row is written, even in the local fixture.
+  await page.route("**/api/article-feedback", async (route) => {
+    requests.push(route.request().postDataJSON());
+    await route.fulfill({ status: 201, contentType: "application/json", body: '{"success":true}' });
+  });
+  await page.goto(stimulus.path, { waitUntil: "domcontentloaded" });
+  await expect(page.getByRole("heading", { name: stimulus.title, level: 1 })).toBeVisible();
+  const feedback = page.locator(".article-feedback");
+  const no = feedback.getByRole("button", { name: "Nie", exact: true });
+  const missing = feedback.getByRole("textbox");
+  // A click can occur before hydration; retry the idempotent expansion.
+  await expect(async () => {
+    await no.click();
+    await expect(feedback.locator("#article-feedback-missing")).toBeVisible({ timeout: 1_000 });
+  }).toPass({ timeout: 15_000 });
+  await feedback.locator("#article-feedback-missing").fill("Podnet patriaci iba k stimulus control.");
+  await expect(missing.first()).toHaveValue("Podnet patriaci iba k stimulus control.");
+  const bikeLink = page.locator('.related-section a[data-article-list-item][href="' + bike.path + '"]');
+  await expect(bikeLink).toBeVisible();
+  await bikeLink.click();
+  await expect(page.getByRole("heading", { name: bike.title, level: 1 })).toBeVisible();
+  await expect(feedback.locator("#article-feedback-missing")).toHaveCount(0);
+  await expect(no).not.toHaveClass(/is-active/);
+  expect(requests).toEqual([]);
+
+  await no.click();
+  await expect(feedback.locator("#article-feedback-missing")).toHaveValue("");
+  await feedback.locator("#article-feedback-missing").fill("Nový podnet iba k bikejoringu.");
+  await feedback.getByRole("button", { name: "Odoslať odpoveď" }).click();
+  await expect(feedback.getByRole("status")).toContainText("Ďakujeme");
+  expect(requests).toHaveLength(1);
+  expect(requests[0]).toMatchObject({ articlePath: bike.path, helpful: false, missingText: "Nový podnet iba k bikejoringu." });
+
+  const stimulusLink = page.locator('.article-related-photo-card a[href="' + stimulus.path + '"]');
+  await expect(stimulusLink).toBeVisible();
+  await stimulusLink.click();
+  await expect(page.getByRole("heading", { name: stimulus.title, level: 1 })).toBeVisible();
+  await expect(feedback.getByRole("status")).toHaveCount(0);
+  await expect(no).toBeVisible();
+  await expect(no).not.toHaveClass(/is-active/);
+  expect(requests).toHaveLength(1);
+});
+
 // A production screenshot is optional evidence, not a reliable required-PR check.
 // External production navigation can hang the Playwright browser despite the
 // per-navigation timeout; local article assertions remain mandatory on PRs.
