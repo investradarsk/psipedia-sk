@@ -1,0 +1,72 @@
+name: Public photo dialog accessibility
+on:
+  pull_request:
+    paths:
+      - 'components/public-visual-system/public-photoswipe-enhancer.tsx'
+      - 'components/public-visual-system/public-photo-gallery.tsx'
+      - 'tests/public-profile-photo-lightbox.test.mjs'
+      - 'tests/e2e/services-detail-shell.spec.ts'
+      - '.github/workflows/public-photo-dialog-ci.yml'
+concurrency:
+  group: public-photo-dialog-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  isolated:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      E2E_BASE_URL: http://localhost:5173
+      PSIPEDIA_E2E_LOCAL_BOOTSTRAP: "1"
+      CI_BUILD_SOURCE_REVISION: ${{ github.event.pull_request.head.sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24.18.0
+          cache: npm
+      - run: test "$(git rev-parse HEAD)" = "$CI_BUILD_SOURCE_REVISION"
+      - run: npm ci
+      - run: node --test tests/public-profile-photo-lightbox.test.mjs
+      - name: Build exact local source
+        run: bash scripts/start-public-regression-ci.sh --build-only
+      - run: npx playwright install --with-deps chromium
+      - name: Prepare disposable Directory fixtures
+        run: |
+          backup="$(mktemp -d)"
+          restore() {
+            for migration in "$backup"/*.sql; do
+              [ ! -f "$migration" ] || mv "$migration" drizzle/
+            done
+            rmdir "$backup"
+          }
+          trap restore EXIT
+          mv drizzle/0038_adoption_staging_data.sql drizzle/0039_activate_canonical_adoptions.sql "$backup/"
+          npx wrangler d1 migrations apply DB --local --config dist/server/wrangler.json --persist-to .wrangler/state
+          restore
+          trap - EXIT
+          npx wrangler d1 execute DB --local --config dist/server/wrangler.json --persist-to .wrangler/state --file db/isolated/directory_admin_sql_completion.sql
+          npx wrangler d1 execute DB --local --config dist/server/wrangler.json --persist-to .wrangler/state --file tests/fixtures/directory-admin-e2e.sql
+      - name: Run real named modal on desktop and mobile
+        run: |
+          mkdir -p .e2e-artifacts/photo-dialog
+          nohup npm exec vite -- --host 127.0.0.1 --port 5173 --strictPort > .e2e-artifacts/photo-dialog/server.log 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true' EXIT
+          ready=0
+          for attempt in $(seq 1 120); do
+            if curl --silent --fail http://localhost:5173/adresar >/dev/null; then ready=1; break; fi
+            sleep 1
+          done
+          test "$ready" = 1
+          npx playwright test tests/e2e/services-detail-shell.spec.ts --grep 'profile photo opens an accessible named modal' --project=desktop-chromium --project=mobile-chromium --workers=1 --retries=0 --output=.e2e-artifacts/photo-dialog/results
+      - name: Upload local failure evidence
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: public-photo-dialog-failure-${{ github.run_attempt }}
+          path: .e2e-artifacts/photo-dialog/
+          if-no-files-found: warn
