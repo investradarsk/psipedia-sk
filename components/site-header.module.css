@@ -687,3 +687,10 @@
 :global(:root:not(:has([data-admin-workspace]))) :is(.mobileNameDay, .desktopNameDay):hover span {
   color: #963c2e;
 }
+
+.searchValidation {
+  margin: 8px 0 0;
+  color: var(--coral-dark);
+  font-size: 0.875rem;
+  font-weight: 650;
+}
