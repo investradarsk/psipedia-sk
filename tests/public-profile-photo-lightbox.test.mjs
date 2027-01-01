@@ -286,7 +286,7 @@ test("article hero and all in-body photos share one enhancer scope without captu
   assert.match(detail, /groupedPhotos relatedImages=\{magazine\.relatedImages\}/);
   assert.match(blocks, /<PublicPhotoLightboxLink src=\{block\.url\}/);
   assert.match(blocks, /grouped=\{groupedPhotos\}/);
-  assert.match(blocks, /className="article-related-photo-card"[\s\S]*?<Link href=\{href\}>[\s\S]*?relatedImages\[href\]/);
+  assert.match(blocks, /className="article-related-photo-card"[\s\S]*?<Link href=\{href\} data-analytics-action="related-content">\s*\{relatedImages\[href\] && <img className="article-related-photo-card-image" src=\{relatedImages\[href\]\}/);
   assert.match(magazine, /await getPublishedArticle\(slug\)/);
   assert.match(magazine, /articleHref\(target\)/);
 });
