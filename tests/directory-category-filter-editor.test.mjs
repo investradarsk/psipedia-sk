@@ -39,7 +39,7 @@ test("all ten categories and 21 registered facets use valid labeled options", ()
   assert.deepEqual(clinic.options.map(({ label }) => label), ["Ambulancia", "Klinika", "Nemocnica", "Neznáme"]);
 });
 
-test("only Admin can edit the independent public emergency filter while catalog ownership stays unchanged", () => {
+test("only Admin can edit the independent historical emergency value while public catalog ownership stays unchanged", () => {
   const emergency = "veterinari.emergency";
   const original = { [emergency]: "yes" };
   const admin = getVisibleDirectoryCategoryFilterFields("veterinari", original, {}, "admin");
@@ -60,6 +60,8 @@ test("only Admin can edit the independent public emergency filter while catalog 
   assert.match(ui, /audience = "partner"/);
   assert.match(ui, /getVisibleDirectoryCategoryFilterFields\(category, originalValues, reviewStates, audience\)/);
   assert.match(ui, /data-emergency-filter-authority/);
+  assert.match(ui, /Verejný filter Pohotovosť v adresári a na mape používa výlučne Pohotovosť v sekcii Služby V3/);
+  assert.match(source("components/admin-service-profile-values.tsx"), /Táto explicitná voľba Pohotovosť v Služby V3 rozhoduje o verejnom filtri v adresári a na mape/);
   const adminEditor = source("components/admin-directory-editor.tsx");
   assert.match(adminEditor, /<DirectoryCategoryFilterFields[\s\S]*?audience="admin"/);
   const partnerEditor = source("components/partner-profile-edit-form.tsx");

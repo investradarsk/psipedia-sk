@@ -1143,7 +1143,7 @@ export function AdminDirectoryEditor({
                       )}
                       {category === "veterinari" && field === "Pohotovosť" && (
                         <small data-emergency-public-authority>
-                          Verejný detail číta tento historický údaj z D1. Verejný filter Pohotovosť však číta samostatnú kategóriovú hodnotu nižšie a Služby V3 uchovávajú ďalšiu nezávislú vlastnosť. Uloženie tohto textu ostatné hodnoty nezmení.
+                          Toto je historický text detailu. Verejný filter Pohotovosť v adresári a na mape číta výlučne explicitnú voľbu v Služby V3 → Vlastnosti profilu; detail ju zobrazuje oddelene od staršieho údaja. Uloženie tohto textu voľbu V3 nezmení.
                         </small>
                       )}
                       <small>
