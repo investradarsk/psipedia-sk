@@ -16,29 +16,35 @@ export function decimalInput(value:string,min:number,max:number):number|null {
 }
 export type EnergyDensityUnit = "kg" | "100g";
 
-/** A single physical validation interval, irrespective of how a label expresses it. */
-export function energyDensityPerKg(value: string, unit: EnergyDensityUnit): number | null {
-  const scale = unit === "100g" ? 10 : 1;
-  const density = decimalInput(value, 0.1 / scale, 100000 / scale);
-  return density === null ? null : density * scale;
-}
-
-/** Preserve the entered physical quantity when changing its display unit.
- * Shift the decimal point in text, not with repeated floating-point rounding.
- * Invalid or empty old-unit inputs are cleared instead of being reinterpreted.
- */
-export function convertEnergyDensityInput(value: string, from: EnergyDensityUnit, to: EnergyDensityUnit): string {
-  if (from === to) return value;
-  if (energyDensityPerKg(value, from) === null) return "";
+/** Shift decimal text exactly, including values with leading/trailing zeros. */
+function shiftDensityDecimal(value: string, places: number): string {
   const [whole, fraction = ""] = value.trim().replace(",", ".").split(".");
   const digits = whole + fraction;
-  const point = whole.length + (from === "kg" ? -1 : 1);
+  const point = whole.length + places;
   const shifted = point <= 0
     ? "0." + "0".repeat(-point) + digits
     : point >= digits.length
       ? digits + "0".repeat(point - digits.length)
       : digits.slice(0, point) + "." + digits.slice(point);
-  return shifted.replace(/^0+(?=\d)/, "").replace(/(\.\d*?)0+$/, "$1").replace(/\.$/, "").replace(".", ",");
+  return shifted.replace(/^0+(?=\d)/, "").replace(/(\.\d*?)0+$/, "$1").replace(/\.$/, "");
+}
+
+/** A single physical validation interval, irrespective of how a label expresses it.
+ * Parse the normalized kcal/kg text only once, so equal inputs yield equal numbers.
+ */
+export function energyDensityPerKg(value: string, unit: EnergyDensityUnit): number | null {
+  const normalized = value.trim().replace(",", ".");
+  if (!/^\d+(?:\.\d+)?$/.test(normalized)) return null;
+  return decimalInput(unit === "100g" ? shiftDensityDecimal(normalized, 1) : normalized, 0.1, 100000);
+}
+
+/** Preserve the entered physical quantity when changing its display unit.
+ * Invalid or empty old-unit inputs are cleared instead of being reinterpreted.
+ */
+export function convertEnergyDensityInput(value: string, from: EnergyDensityUnit, to: EnergyDensityUnit): string {
+  if (from === to) return value;
+  if (energyDensityPerKg(value, from) === null) return "";
+  return shiftDensityDecimal(value, from === "kg" ? -1 : 1).replace(".", ",");
 }
 export function dogEnergy(kg:number,stage:DogEnergyStage) {
   if(!Number.isFinite(kg)||kg<0.5||kg>150||!Object.hasOwn(DOG_ENERGY_FACTORS,stage))return null;
