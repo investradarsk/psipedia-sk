@@ -7,6 +7,7 @@ import type { DogNameDayResolverRecord } from "@/lib/dog-name-days";
 import {
   calendarMonthLabel,
   calendarWeekdays,
+  isDogNameDayMonthRecords,
   moveCalendarMonth,
   publishedNamesForCalendarDate,
   resolveDogNameDayCalendar,
@@ -19,32 +20,45 @@ export function DogNameDayCalendar({
   month,
   day,
   records,
+  initialUnavailable = false,
 }: {
   today: string;
   month: string;
   day: string;
   records: readonly DogNameDayResolverRecord[];
+  initialUnavailable?: boolean;
 }) {
   const view = resolveDogNameDayCalendar(month, day, today);
   // Worker public HTML may be cached briefly; the canonical read-only API is not.
   // Refresh current month on mount and when navigating, without a second dataset.
   const [fresh, setFresh] = useState<{
     month: string;
-    records: readonly DogNameDayResolverRecord[];
+    records?: readonly DogNameDayResolverRecord[];
+    unavailable: boolean;
   } | null>(null);
   useEffect(() => {
     let active = true;
+    let sequence = 0;
     async function refresh() {
+      const request = ++sequence;
       try {
         const response = await fetch("/api/name-days/month?month=" + view.month.slice(5, 7), {
           cache: "no-store",
         });
         if (!response.ok) throw new Error("Monthly name-day lookup failed");
-        const data = (await response.json()) as { records?: DogNameDayResolverRecord[] };
-        if (active)
-          setFresh({ month: view.month, records: Array.isArray(data.records) ? data.records : [] });
+        const data = (await response.json()) as { records?: unknown };
+        if (!isDogNameDayMonthRecords(data.records, Number(view.month.slice(5, 7))))
+          throw new Error("Invalid monthly name-day payload");
+        if (active && request === sequence)
+          setFresh({ month: view.month, records: data.records, unavailable: false });
       } catch {
-        if (active) setFresh({ month: view.month, records: [] });
+        if (active && request === sequence) {
+          // A fetch failure is not proof that all names disappeared. Preserve
+          // this month's last valid snapshot (or the SSR records).
+          setFresh((current) => ({ month: view.month,
+            records: current?.month === view.month ? current.records : undefined,
+            unavailable: true }));
+        }
       }
     }
     void refresh();
@@ -61,7 +75,10 @@ export function DogNameDayCalendar({
       window.removeEventListener("focus", onFocus);
     };
   }, [view.month]);
-  const visibleRecords = fresh?.month === view.month ? fresh.records : records;
+  const current = fresh?.month === view.month ? fresh : null;
+  const visibleRecords = current?.records ?? records;
+  const unavailable = current?.unavailable ?? initialUnavailable;
+  const hasData = current?.records !== undefined || !initialUnavailable;
   const selectedNames = view.selectedDay
     ? publishedNamesForCalendarDate(view.selectedDay, visibleRecords)
     : [];
@@ -99,6 +116,9 @@ export function DogNameDayCalendar({
           </Link>
         </nav>
       </div>
+      {unavailable && <p role="status" className={styles.empty} data-name-day-refresh-unavailable>
+        {hasData ? "Aktuálnosť menín sa nepodarilo overiť. Zobrazené sú posledné načítané údaje." : "Kalendár psích menín je dočasne nedostupný. Skús to neskôr."}
+      </p>}
       <div className={styles.grid} role="group" aria-label={"Dni kalendára " + monthLabel}>
         {calendarWeekdays.map((name) => (
           <span key={name} className={styles.weekday} aria-hidden="true">
@@ -115,7 +135,7 @@ export function DogNameDayCalendar({
             (todayFlag ? "Dnes, " : "") +
             (selected ? "Vybraný deň, " : "") +
             slovakNameDayDateLabel(item.date) +
-            (names.length ? ", meniny: " + names.join(", ") : ", bez evidovaných psích menín");
+            (!hasData ? ", údaje o meninách sú dočasne nedostupné" : names.length ? ", meniny: " + names.join(", ") : ", bez evidovaných psích menín");
           return (
             <Link
               key={item.date}
@@ -128,7 +148,7 @@ export function DogNameDayCalendar({
               aria-label={accessibleName}
             >
               <span>{item.day}</span>
-              {names.length ? <i className={styles.marker} aria-hidden="true" /> : null}
+              {hasData && names.length ? <i className={styles.marker} aria-hidden="true" /> : null}
             </Link>
           );
         })}
@@ -143,7 +163,11 @@ export function DogNameDayCalendar({
             <span className={styles.detailLabel}>
               Psie meniny · {slovakNameDayDateLabel(view.selectedDay)}
             </span>
-            {selectedNames.length ? (
+            {!hasData ? (
+              <PublicEmptyState variant="context" as="p" className={styles.empty}>
+                Údaje o meninách na tento deň sa nepodarilo načítať.
+              </PublicEmptyState>
+            ) : selectedNames.length ? (
               <p className={styles.names}>{selectedNames.join(", ")}</p>
             ) : (
               <PublicEmptyState variant="context" as="p" className={styles.empty}>
