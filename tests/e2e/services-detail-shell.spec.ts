@@ -166,7 +166,11 @@ test.describe("PSIPEDIA-SERVICES-PROFILE-UX-1", () => {
     const result = await new AxeBuilder({ page }).include(".pswp[role=dialog]").withRules(["aria-dialog-name"]).analyze();
     expect(result.violations).toEqual([]);
 
+    // PhotoSwipe activates its focus trap and keyboard listener at the end of
+    // opening animation. Wait for actual modal focus before testing Escape.
+    await expect(dialog).toBeFocused();
     await close.focus();
+    await expect(close).toBeFocused();
     await page.keyboard.press("Escape");
     await expect(dialog).toHaveCount(0);
     await expect(trigger).toBeFocused();
