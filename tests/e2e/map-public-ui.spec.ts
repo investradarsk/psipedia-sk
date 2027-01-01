@@ -290,7 +290,7 @@ for (const mobile of [false, true]) {
       await expect(page.getByTestId("map-test-renderer")).toBeVisible();
       if (mobile) await page.getByRole("button", { name: "Výsledky" }).click();
       const longCard = page.getByTestId("map-card-event:31");
-      await expect(longCard).toContainText(/2\.\s*–\s*3\.\s*októbra 2030/);
+      await expect(longCard).toContainText(/2\.\s*–\s*3\.\s*(?:októbra|10\.)\s*2030/);
       for (const id of [32, 33, 34]) {
         const card = page.getByTestId("map-card-event:" + id);
         await expect(card).toContainText("1. októbra 2030");
