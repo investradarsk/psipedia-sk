@@ -8,6 +8,9 @@ on:
       - 'tests/portal-search.test.mjs'
       - 'tests/public-live-search.test.mjs'
       - '.github/workflows/portal-search-sql-regression.yml'
+concurrency:
+  group: portal-search-sql-${{ github.ref }}
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:
