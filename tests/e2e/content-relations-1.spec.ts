@@ -206,3 +206,24 @@ test("new FCI group pages render without overflow and retain the varietal guide"
     }
   }
 });
+
+
+test("FCI article archive matches unaccented and uppercase Slovak searches within the selected group", async ({ page }) => {
+  const target = "/clanky/portugalsky-vodny-pes-historia-rybari";
+  await page.goto("/clanky/plemena?fciGroup=8", { waitUntil: "domcontentloaded" });
+  await expect(page.locator(`main a[href="${target}"]`).first()).toBeVisible();
+  for (const q of ["portugalsky", "PORTUGALSKÝ"]) {
+    await page.getByRole("searchbox", { name: "Hľadať medzi článkami" }).fill(q);
+    await page.getByRole("button", { name: "Hľadať", exact: true }).click();
+    await expect.poll(() => new URL(page.url()).searchParams.get("q")).toBe(q);
+    expect(new URL(page.url()).searchParams.get("fciGroup")).toBe("8");
+    await expect(page.locator(`main a[href="${target}"]`).first()).toBeVisible();
+    await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", /noindex/);
+  }
+  await page.getByRole("searchbox",{name:"Hľadať medzi článkami"}).fill("%");
+  await page.getByRole("button",{name:"Hľadať",exact:true}).click();
+  await expect.poll(() => new URL(page.url()).searchParams.get("q")).toBe("%");
+  await expect(page.getByText("0 článkov", { exact: true })).toBeVisible();
+  await expect(page.locator(`main a[href="${target}"]`)).toHaveCount(0);
+  await expectNoHorizontalOverflow(page);
+});

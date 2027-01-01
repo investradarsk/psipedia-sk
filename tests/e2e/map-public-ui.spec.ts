@@ -276,6 +276,28 @@ for (const mobile of [false, true]) {
       viewport: mobile ? { width: 390, height: 844 } : { width: 1440, height: 1000 },
       isMobile: mobile, hasTouch: mobile,
     });
+    test("event map cards display the complete local date range without inventing time", async ({ page }) => {
+      const entries = [
+        { ...eventItem, id: "event:31", entityId: 31, name: "Viacdňové preteky", eventStart: "2030-10-01T22:30:00Z", eventEnd: "2030-10-03T06:00:00Z" },
+        { ...eventItem, id: "event:32", entityId: 32, name: "Jednodňové preteky", eventStart: "2030-10-01T07:00:00Z", eventEnd: "2030-10-01T15:00:00Z" },
+        { ...eventItem, id: "event:33", entityId: 33, name: "Bez dátumu konca", eventStart: "2030-10-01T07:00:00Z", eventEnd: undefined },
+        { ...eventItem, id: "event:34", entityId: 34, name: "Neplatný koniec", eventStart: "2030-10-01T07:00:00Z", eventEnd: "invalid" },
+      ];
+      await page.route("**/api/map?**", async (route) => {
+        await json(route, 200, { mode: "items", items: entries, meta: responseMeta(new URL(route.request().url()), entries.length) });
+      });
+      await page.goto("/mapa?category=events");
+      await expect(page.getByTestId("map-test-renderer")).toBeVisible();
+      if (mobile) await page.getByRole("button", { name: "Výsledky" }).click();
+      const longCard = page.getByTestId("map-card-event:31");
+      await expect(longCard).toContainText(/2\.\s*–\s*3\.\s*(?:októbra|10\.)\s*2030/);
+      for (const id of [32, 33, 34]) {
+        const card = page.getByTestId("map-card-event:" + id);
+        await expect(card).toContainText("1. októbra 2030");
+        await expect(card).not.toContainText(/1\.\s*–/);
+      }
+    });
+
     test("explicit region and submitted search replace an older geographic viewport without clearing category", async ({ page }) => {
       const entries = [
         { ...serviceItem, id: "service:101", entityId: 101, name: "Západ A", href: "/adresar/veterinari/zapad-a" },
