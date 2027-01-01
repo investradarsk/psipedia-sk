@@ -1,6 +1,12 @@
 import type { ArticleListingCard } from "./content";
 import { getNewsCategory } from "./news.ts";
-import { articleHref, articlePortalSection, portalSectionLabel } from "./portal.ts";
+import {
+  articleHref,
+  articlePortalSection,
+  isArticlePortalSection,
+  portalSectionLabel,
+  type ArticlePortalSection,
+} from "./portal.ts";
 import { articleCategoryHref } from "./article-category-routes.ts";
 
 /** Editorial section is canonical for public badges; a broad topic is only fallback. */
@@ -11,13 +17,32 @@ const editorialSectionHrefs = {
   recenzie: "/recenzie",
 } as const;
 
+function publicArticleTopic(section: ArticlePortalSection, category: string, newsCategory?: string) {
+  if (section === "novinky") return getNewsCategory(newsCategory)?.shortLabel ?? "Zo sveta psov";
+  if (section in editorialSectionHrefs) return portalSectionLabel(section);
+  return category;
+}
+
 export function articleTopicLabel(
   article: Pick<ArticleListingCard, "category" | "portalSection" | "newsCategory">,
 ) {
-  const section = articlePortalSection(article);
-  if (section === "novinky") return getNewsCategory(article.newsCategory)?.shortLabel ?? "Zo sveta psov";
-  if (section in editorialSectionHrefs) return portalSectionLabel(section);
-  return article.category;
+  return publicArticleTopic(articlePortalSection(article), article.category, article.newsCategory);
+}
+
+/** Search rows use canonical article hrefs, so their section badge matches other public cards. */
+export function searchArticleTopicLabel(item: {
+  href: string;
+  type: string;
+  category?: string;
+  newsCategory?: string;
+}) {
+  const segment = item.href.split("/")[1] ?? "";
+  const section = item.type === "Novinka"
+    ? "novinky"
+    : isArticlePortalSection(segment)
+      ? segment
+      : "clanky";
+  return publicArticleTopic(section, item.category?.trim() || "Článok", item.newsCategory);
 }
 
 export function articleCardPresentation(article: ArticleListingCard) {
