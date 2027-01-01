@@ -55,9 +55,12 @@ test("emergency plus a region with no matching profile returns an honest empty s
   ]) {
     await page.goto(path, { waitUntil: "domcontentloaded" });
     const panel = page.getByRole("heading", { name: "Veterinárna starostlivosť a vybavenie" }).locator("xpath=ancestor::section[1]");
-    const canonicalLabel = panel.getByText("Pohotovosť", { exact: true });
+    const canonicalSection = path === missing ? panel
+      : page.getByRole("heading", { name: "Vlastnosti profilu" }).locator("xpath=ancestor::section[1]");
+    const canonicalLabel = canonicalSection.getByText("Pohotovosť", { exact: true });
     const historicalLabel = panel.getByText("Starší údaj o pohotovosti (overte telefonicky)", { exact: true });
     await expect(canonicalLabel).toBeVisible();
+    await expect(page.getByText("Pohotovosť", { exact: true })).toHaveCount(1);
     await expect(historicalLabel).toBeVisible();
     await expect(canonicalLabel.locator("xpath=..")).toContainText(canonical);
     await expect(historicalLabel.locator("xpath=..")).toContainText(legacy);
