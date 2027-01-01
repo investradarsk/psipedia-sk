@@ -40,9 +40,10 @@ test("puppy equipment stays keyboard operable when filtered checkboxes and reset
   // Continue in document order without jumping back to the page header; the
   // final remaining item's removal returns focus to the filter.
   const remaining = checklist.locator("input[data-equipment-item]");
-  while (await remaining.count() > 0) {
+  for (let count = await remaining.count(); count > 0; count--) {
     await remaining.first().focus();
     await page.keyboard.press("Space");
+    await expect(remaining).toHaveCount(count - 1);
   }
   await expect(status).toContainText("21 z 21 základných položiek pripravených · 24 z 24 celkovo");
   await expect(filter).toBeFocused();
