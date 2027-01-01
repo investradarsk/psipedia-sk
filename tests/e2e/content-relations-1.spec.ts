@@ -212,7 +212,18 @@ test("FCI article archive matches unaccented and uppercase Slovak searches withi
   const target = "/clanky/portugalsky-vodny-pes-historia-rybari";
   await page.goto("/clanky/plemena?fciGroup=8", { waitUntil: "domcontentloaded" });
   await expect(page.locator(`main a[href="${target}"]`).first()).toBeVisible();
+  // Native GET submission must run after the header's hydration-time layout
+  // effect. The mobile CI trace showed the first click being replayed before
+  // this signal and no GET request being issued. Every real click and result
+  // assertion below remains mandatory.
+  const waitForHydratedDocument = async () => {
+    await page.waitForLoadState("domcontentloaded");
+    await expect.poll(() => page.evaluate(() => Number.parseFloat(
+      document.documentElement.style.getPropertyValue("--psipedia-sticky-header-height")
+    ))).toBeGreaterThan(0);
+  };
   for (const q of ["portugalsky", "PORTUGALSKÝ"]) {
+    await waitForHydratedDocument();
     await page.getByRole("searchbox", { name: "Hľadať medzi článkami" }).fill(q);
     await page.getByRole("button", { name: "Hľadať", exact: true }).click();
     await expect.poll(() => new URL(page.url()).searchParams.get("q")).toBe(q);
@@ -220,6 +231,7 @@ test("FCI article archive matches unaccented and uppercase Slovak searches withi
     await expect(page.locator(`main a[href="${target}"]`).first()).toBeVisible();
     await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", /noindex/);
   }
+  await waitForHydratedDocument();
   await page.getByRole("searchbox",{name:"Hľadať medzi článkami"}).fill("%");
   await page.getByRole("button",{name:"Hľadať",exact:true}).click();
   await expect.poll(() => new URL(page.url()).searchParams.get("q")).toBe("%");
