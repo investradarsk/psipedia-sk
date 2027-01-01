@@ -56,7 +56,9 @@ function RatingRow({
 
 export function EshopRatingForm({ eshopId, eshopName, eshopSlug, siteKey, initialRating }: Props) {
   const [ratings, setRatings] = useState<Partial<EshopRatingInput>>(initialRating ?? {});
+  const [hasRating, setHasRating] = useState(Boolean(initialRating));
   const [turnstileToken, setTurnstileToken] = useState("");
+  const [turnstileAttempt, setTurnstileAttempt] = useState(0);
   const [sending, setSending] = useState(false);
   const [result, setResult] = useState<{ type: "success" | "error"; text: string } | null>(null);
   const onToken = useCallback((token: string) => setTurnstileToken(token), []);
@@ -84,13 +86,16 @@ export function EshopRatingForm({ eshopId, eshopName, eshopSlug, siteKey, initia
       }
       if (!response.ok) throw new Error(data.error || "Hodnotenie sa nepodarilo uložiť.");
       setResult({ type: "success", text: data.message || "Ďakujeme. Hodnotenie bolo uložené." });
-      setTurnstileToken("");
+      setHasRating(true);
     } catch (error) {
       setResult({
         type: "error",
         text: error instanceof Error ? error.message : "Hodnotenie sa nepodarilo uložiť.",
       });
     } finally {
+      // A server-side verification may consume this token even when saving fails.
+      setTurnstileToken("");
+      setTurnstileAttempt((attempt) => attempt + 1);
       setSending(false);
     }
   }
@@ -100,7 +105,7 @@ export function EshopRatingForm({ eshopId, eshopName, eshopSlug, siteKey, initia
       <header>
         <span className="eyebrow">Hodnotenie e-shopu</span>
         <h2>
-          {initialRating ? "Upraviť hodnotenie" : "Ohodnotiť"} {eshopName}
+          {hasRating ? "Upraviť hodnotenie" : "Ohodnotiť"} {eshopName}
         </h2>
         <p>Každú oblasť ohodnoťte od 1 do 5. Text recenzie nie je potrebný.</p>
       </header>
@@ -123,7 +128,7 @@ export function EshopRatingForm({ eshopId, eshopName, eshopSlug, siteKey, initia
       </div>
 
       <div className={styles.security}>
-        <PartnerTurnstile siteKey={siteKey} action="profile_review_submit" onToken={onToken} />
+        <PartnerTurnstile key={turnstileAttempt} siteKey={siteKey} action="profile_review_submit" onToken={onToken} />
         <p>Hodnotenie je naviazané na overený e-mail. E-mail sa verejne nezobrazuje.</p>
       </div>
 
@@ -144,7 +149,7 @@ export function EshopRatingForm({ eshopId, eshopName, eshopSlug, siteKey, initia
           type="submit"
           disabled={sending || !complete() || !turnstileToken || !siteKey}
         >
-          {sending ? "Ukladám…" : initialRating ? "Aktualizovať hodnotenie" : "Odoslať hodnotenie"}
+          {sending ? "Ukladám…" : hasRating ? "Aktualizovať hodnotenie" : "Odoslať hodnotenie"}
         </button>
         <Link href={`/recenzie/eshopy/${eshopSlug}`}>Späť na profil e-shopu</Link>
       </div>
