@@ -10,7 +10,7 @@ test("instant breed filters reset through both reset links and navigation, prese
   const country = page.getByLabel("Krajina pôvodu");
   const group8 = page.getByRole("button", { name: /FCI skupina 8:/ });
   const allGroups = page.getByRole("button", { name: "Všetky", exact: true });
-  const section = page.getByLabel("FCI sekcia");
+  const section = page.getByRole("combobox", { name: /FCI sekcia/i });
   const form = page.locator('form[data-public-search-form="breeds"]');
   const tags = page.locator("[data-public-active-filters]");
   await expect(page.getByRole("heading", { name: "CI Atlas Čuvač", exact: true })).toBeVisible();
@@ -49,7 +49,15 @@ test("instant breed filters reset through both reset links and navigation, prese
   await expectClean();
 
   await filterToEmpty();
-  await page.getByRole("link", { name: "Zrušiť filtre", exact: true }).click();
+  // The compact mobile panel intentionally hides the redundant header reset.
+  // Its active-filter reset must still work repeatedly, and the header reset
+  // is exercised through its actual visible desktop entry point.
+  if (isMobile) {
+    await expect(page.locator("[data-public-filter-panel] header a[href='/plemena']")).toBeHidden();
+    await page.getByRole("link", { name: "Vymazať všetko", exact: true }).click();
+  } else {
+    await page.getByRole("link", { name: "Zrušiť filtre", exact: true }).click();
+  }
   await expectClean();
 
   await filterToEmpty();
@@ -81,7 +89,7 @@ test("direct atlas links stay noindex, canonical and individual facet removal pr
   await expect(page.locator("meta[name=robots]")).toHaveAttribute("content", "noindex, follow");
   await page.goBack();
   await expect(page.locator(".result-count")).toHaveText("0 plemien");
-  await expect(page.getByLabel("FCI sekcia")).toHaveValue("1");
+  await expect(page.getByRole("combobox", { name: /FCI sekcia/i })).toHaveValue("1");
   await page.goForward();
   await expect(page.locator(".result-count")).toHaveText("2 plemená");
 });
