@@ -41,7 +41,7 @@ test('clamped pagination keeps date, location, sort, type route and calendar URL
 
 test('D1 search normalization preserves foreign accents, combining marks, case and empty-field boundaries', () => {
     for (const value of ['ŽILINSKÁ', 'Crème brûlée ÖÜ Ñ Ā Ǎ', 'Z\u030cilina', 'ΕΛΛΆΔΑ Москва', '한글', 'Košice – “výcvik” 🐕', 'ŁÓDŹ – tréning', 'A\u2000B', 'A\u2001B']) {
-        const row = database.prepare(`SELECT ${eventSearchSql('?')} AS normalized`).get(value, value, value, value);
+        const row = database.prepare(`SELECT ${eventSearchSql('?')} AS normalized`).get(value);
         assert.equal(row.normalized, normalizeEventSearch(value));
     }
     assert.equal(read({ q: 'Výstavisko Žilina', termin: 'vsetky' }).total, 301);
