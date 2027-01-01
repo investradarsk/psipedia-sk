@@ -147,6 +147,20 @@
 .tip :global(.news-tip-form) {
   padding: clamp(16px, 3vw, 32px);
 }
+/* The editorial form must not depend on CSS loaded only by Directory routes.
+ * Keep the trap in the DOM for the existing server-side spam check, but out
+ * of the visible form, pointer interaction and keyboard tab sequence. */
+.tip :global(.news-tip-honeypot) {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  pointer-events: none;
+}
 .tip :global(.news-tip-form-heading) > span {
   border-radius: var(--ps-radius-media);
   background: var(--cream);
