@@ -282,7 +282,8 @@ jobs:
           specs=()
           if [ "$RUN_DIRECTORY" = true ]; then
             mkdir -p .e2e-artifacts/services-v2-directory
-            specs+=(tests/e2e/directory-unified-layout.spec.ts tests/e2e/public-calculators.spec.ts)
+            specs+=(tests/e2e/directory-unified-layout.spec.ts)
+            specs+=(tests/e2e/public-calculators.spec.ts)
           fi
           if [ "$RUN_SEO" = true ]; then
             specs+=(tests/e2e/seo-recovery.spec.ts tests/e2e/events-public-v2.spec.ts)
