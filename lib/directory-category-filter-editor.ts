@@ -65,9 +65,9 @@ export function getDirectoryCategoryFilterFields(
 }
 
 /** Catalog-backed fields normally belong to Services V3, not this legacy form.
- * Emergency is an explicit exception for editors: production public filtering
- * still reads its independent category value. V3 edits do not update it.
- * Do not change the partner editor, other facets, or infer values from V3. */
+ * Emergency is an explicit legacy exception for Admin editors. The public
+ * listing/map use the independent V3 choice, NOT this legacy row. Preserve
+ * the old editor for reference only; never infer or mirror choices. */
 export function getVisibleDirectoryCategoryFilterFields(
   category: ServiceFilterCategory,
   originals: DirectoryCategoryFilterOriginals,
