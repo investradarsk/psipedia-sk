@@ -202,7 +202,9 @@ jobs:
             /^app\/(?:adresar\/|pomoc-psom\/|podujatia\/|recenzie|steniatka\/|starostlivost\/|aktivity\/|\[section\]\/)/,
             /^lib\/(?:directory-|events?(?:-|\.ts$)|editorial-|help-|section-(?:visual|store))/,
             /^tests\/(?:global-design-unification|public-search-simplify|public-landing-alignment|public-unification-completion)\.test\.mjs$/,
-            /^tests\/(?:e2e\/directory-unified-layout\.spec\.ts|public-details-v2-ui\.test\.mjs)$/,
+            /^tests\/(?:e2e\/(?:directory-unified-layout|public-calculators)\.spec\.ts|public-details-v2-ui\.test\.mjs)$/,
+            /^components\/dog-calculators(?:\.tsx|\.module\.css|-page\.tsx)$/,
+            /^lib\/dog-calculators\.ts$/,
             /^\.github\/workflows\/playwright-e2e\.yml$/,
           ];
           const directoryMatrix = [
@@ -212,7 +214,9 @@ jobs:
             /^components\/(?:directory-|home-portal-search\.tsx$|public-visual-system\/unified-section-hero(?:\.|\/))/,
             /^app\/adresar\//,
             /^lib\/directory-/,
-            /^tests\/(?:e2e\/directory-unified-layout\.spec\.ts|public-details-v2-ui\.test\.mjs)$/,
+            /^tests\/(?:e2e\/(?:directory-unified-layout|public-calculators)\.spec\.ts|public-details-v2-ui\.test\.mjs)$/,
+            /^components\/dog-calculators(?:\.tsx|\.module\.css|-page\.tsx)$/,
+            /^lib\/dog-calculators\.ts$/,
           ];
           const tokenRequired = files.some(file =>
             file === "app/design-system.css" || file === "tests/public-design-tokens.test.mjs");
@@ -285,6 +289,11 @@ jobs:
           fi
           test "${#specs[@]}" -gt 0
           npx playwright test "${specs[@]}" --project=desktop-chromium --workers=1 --retries=0
+      - name: Public calculators — desktop and mobile
+        if: steps.ds0b_scope.outputs.directory == 'true'
+        env:
+          E2E_BASE_URL: http://localhost:5173
+        run: npx playwright test tests/e2e/public-calculators.spec.ts --workers=1 --retries=0
       - name: Public detail responsive and accessibility regression
         if: steps.ds0b_scope.outputs.directory == 'true'
         env:
