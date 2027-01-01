@@ -512,3 +512,85 @@ test("event calendar exposes a filtered subscription URL and public ICS response
   expect((await request.get(url.pathname+"?typ=unknown")).status()).toBe(400);
   for(const width of [1440,390,320]){await page.setViewportSize({width,height:900});await expectNoHorizontalOverflow(page,"Odber podujatí "+width);}
 });
+
+test("global search provides short-query feedback, static shortcuts and usable return focus", async ({ page, isMobile }) => {
+  const trigger = page.getByRole("button", { name: "Otvoriť vyhľadávanie", exact: true });
+  const drawer = page.locator("#mobile-menu");
+  const suggestionRequests: string[] = [];
+  page.on("request", request => {
+    if (new URL(request.url()).pathname === "/api/public/search/suggestions") suggestionRequests.push(request.url());
+  });
+  await expect(trigger).toHaveAttribute("data-search-ready", "true");
+  if (isMobile) {
+    await page.getByRole("button", { name: "Otvoriť menu", exact: true }).click();
+    await expect(drawer).toHaveAttribute("aria-hidden", "false");
+    await drawer.getByRole("button", { name: "Hľadať na Psipedii", exact: true }).click();
+    await expect(drawer).toHaveAttribute("aria-hidden", "true");
+  } else {
+    await trigger.click();
+  }
+  const dialog = page.getByRole("dialog", { name: "Vyhľadávanie" });
+  const input = dialog.getByRole("textbox", { name: "Hľadaný výraz" });
+  const shortcuts = dialog.getByRole("navigation", { name: "Rýchle odkazy" });
+  const submit = dialog.getByRole("button", { name: "Hľadať", exact: true });
+  const validation = dialog.getByRole("alert");
+  await expect(input).toBeFocused();
+  await expect(trigger).toHaveAttribute("aria-expanded", "true");
+  await expect(shortcuts).toBeVisible();
+  for (const [label, href] of [
+    ["Plemená", "/plemena"], ["Veterinári", "/adresar/veterinari"],
+    ["Podujatia", "/podujatia"], ["Pomoc psom", "/pomoc-psom"],
+  ]) {
+    const link = shortcuts.getByRole("link", { name: label, exact: true });
+    await expect(link).toHaveAttribute("href", href);
+    expect((await link.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  }
+  await expect(dialog.locator("[data-public-live-search]")).toHaveCount(0);
+  const lastShortcut = shortcuts.getByRole("link", { name: "Pomoc psom", exact: true });
+  await lastShortcut.focus();
+  await page.keyboard.press("Tab");
+  await expect(dialog.getByRole("button", { name: "Zavrieť vyhľadávanie", exact: true })).toBeFocused();
+  await page.keyboard.press("Shift+Tab");
+  await expect(lastShortcut).toBeFocused();
+
+  for (const query of ["", "a", "  "]) {
+    await input.fill(query);
+    await submit.click();
+    await expect(validation).toHaveText("Zadaj aspoň dva znaky.");
+    await expect(input).toHaveAttribute("aria-invalid", "true");
+    await expect(input).toHaveAccessibleDescription("Zadaj aspoň dva znaky.");
+    await expect(input).toBeFocused();
+    await expect(page).toHaveURL("/");
+  }
+  expect(suggestionRequests).toEqual([]);
+  const accessibility = await new AxeBuilder({ page }).include(".search-modal")
+    .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
+  expect(accessibility.violations.filter(item => item.impact === "critical" || item.impact === "serious")).toEqual([]);
+  await expectNoHorizontalOverflow(page, "global search validation");
+
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  await expect(trigger).toBeFocused();
+  await expect(trigger).toHaveAttribute("aria-expanded", "false");
+  await trigger.click();
+  await expect(input).toBeFocused();
+  await expect(validation).toHaveCount(0);
+  await input.fill("Labrador");
+  await expect(input).toHaveAttribute("aria-invalid", "false");
+  await expect(shortcuts).toHaveCount(0);
+  await expect(dialog.getByRole("link", { name: "Zobraziť všetky výsledky pre „Labrador“" })).toBeVisible();
+  await submit.click();
+  await expect(page).toHaveURL(url => url.pathname === "/hladat" && url.searchParams.get("q") === "Labrador");
+  await expect(dialog).toHaveCount(0);
+});
+
+test("global search shortcuts close the dialog and navigate without entering text", async ({ page }) => {
+  const trigger = page.getByRole("button", { name: "Otvoriť vyhľadávanie", exact: true });
+  await expect(trigger).toHaveAttribute("data-search-ready", "true");
+  await trigger.click();
+  const dialog = page.getByRole("dialog", { name: "Vyhľadávanie" });
+  await dialog.getByRole("navigation", { name: "Rýchle odkazy" }).getByRole("link", { name: "Plemená", exact: true }).click();
+  await expect(page).toHaveURL("/plemena");
+  await expect(dialog).toHaveCount(0);
+  await expect(page.locator("main#obsah")).toBeVisible();
+});
