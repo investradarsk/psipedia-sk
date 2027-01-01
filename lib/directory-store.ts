@@ -1786,7 +1786,7 @@ const getPublishedDirectoryProfileUncached = async (category: string, slug: stri
     if(profile.category==="veterinari"){
       const choice=records.results?.find(record=>record.option_id==="attr.vet.emergency")?.choice;
       profile={...profile,publicEmergencyChoice:
-        choice==="yes"||choice==="no"||choice==="unknown"?choice:null};
+        choice==="yes"||choice==="no"?choice:null};
     }
     if(!catalogEnabled || !records.results?.length)return profile;
     const [catalog,membership]=await Promise.all([
