@@ -51,6 +51,11 @@ test("switching density units preserves physical energy and dose exactly",()=>{
  assert.equal(foodPortion(energy,first).toFixed(1),"302.6");
  assert.equal(convertEnergyDensityInput("00350,25","100g","kg"),"3502,5");
  assert.equal(convertEnergyDensityInput("3502.5","kg","100g"),"350,25");
+ for (const raw of ["3500,01","4123,4567","0,100000000001","0000123.45"]) {
+  const equivalent=convertEnergyDensityInput(raw,"kg","100g");
+  assert.equal(energyDensityPerKg(equivalent,"100g"),energyDensityPerKg(raw,"kg"),raw);
+  assert.equal(foodPortion(energy,energyDensityPerKg(equivalent,"100g")),foodPortion(energy,energyDensityPerKg(raw,"kg")),raw);
+ }
  assert.equal(convertEnergyDensityInput("0,1","kg","100g"),"0,01");
  assert.equal(convertEnergyDensityInput("0,01","100g","kg"),"0,1");
  assert.equal(convertEnergyDensityInput("100000","kg","100g"),"10000");
