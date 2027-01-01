@@ -1773,14 +1773,22 @@ const getPublishedDirectoryProfileUncached = async (category: string, slug: stri
   }
   // The detail page and its JSON-LD must reflect confirmed D1 choices even
   // when an earlier text/Notion projection failed. Keep old unmatched prose.
-  // This optional read only runs for a published profile on a V3-enabled site.
-  if((env as unknown as {SERVICE_CATALOG_PUBLIC_FILTERS_ENABLED?:string})
-      .SERVICE_CATALOG_PUBLIC_FILTERS_ENABLED!=="true")return profile;
+  // The veterinary emergency facet always uses its explicit V3 choice.
+  // Read that same source on veterinary details even if the optional service
+  // list projection is disabled; never derive it from a historical fact.
+  const catalogEnabled=(env as unknown as {SERVICE_CATALOG_PUBLIC_FILTERS_ENABLED?:string})
+    .SERVICE_CATALOG_PUBLIC_FILTERS_ENABLED==="true";
+  if(!catalogEnabled && profile.category!=="veterinari")return profile;
   try{
     const records=await database.prepare(
       "SELECT option_id,choice FROM service_profile_option_choices WHERE profile_id=?1"
     ).bind(profile.id).all<PublicServiceChoice>();
-    if(!records.results?.length)return profile;
+    if(profile.category==="veterinari"){
+      const choice=records.results?.find(record=>record.option_id==="attr.vet.emergency")?.choice;
+      profile={...profile,publicEmergencyChoice:
+        choice==="yes"||choice==="no"||choice==="unknown"?choice:null};
+    }
+    if(!catalogEnabled || !records.results?.length)return profile;
     const [catalog,membership]=await Promise.all([
       loadResolvedServiceDefinitions(database),loadServiceProfileMembership(database,profile.id),
     ]);
