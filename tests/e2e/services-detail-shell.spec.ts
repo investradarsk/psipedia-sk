@@ -177,7 +177,9 @@ test.describe("PSIPEDIA-SERVICES-PROFILE-UX-1", () => {
 
     await trigger.click();
     await expect(dialog).toBeVisible();
-    await expect(dialog).toBeFocused();
+    // Pointer openings need not focus the root itself; wait for its visible
+    // controls. The keyboard opening above still requires focus and Escape.
+    await expect(dialog).toHaveClass(/pswp--ui-visible/);
     await dialog.getByRole("button", { name: "Zavrieť", exact: true }).click();
     await expect(dialog).toHaveCount(0);
   });
