@@ -66,9 +66,14 @@ export function eventSearchSql(expression: string) {
     const code = `unicode(${char})`;
     const exceptional = eventOtherFolds.map(([key, value]) => `WHEN ${char} = '${key.replaceAll("'", "''")}' THEN '${value.replaceAll("'", "''")}'`).join(' ');
     const source = 'áäčďéíĺľňóôŕšťúýž';
-    let fast = expression;
-    for (const char of [...source, ...source.toUpperCase()])
-        fast = `replace(${fast}, '${char}', '${normalizeEventSearch(char)}')`;
+    const replaceSlovak = (chars: string) => {
+        let sql = 'input';
+        for (const char of chars)
+            sql = `replace(${sql}, '${char}', '${normalizeEventSearch(char)}')`;
+        return sql;
+    };
+    const lowerAccents = replaceSlovak(source);
+    const upperAccents = replaceSlovak(source.toUpperCase());
     // The full Unicode fallback is only necessary when a post-Slovak-fold
     // character can actually change under NFD+lowercase. Ordinary punctuation
     // (en/em dashes, typographic quotes, bullets), symbols and emoji otherwise
@@ -80,8 +85,8 @@ export function eventSearchSql(expression: string) {
     // every character of a long excerpt containing one foreign glyph.
     const chunk = 'substr(input, position, 64)';
     const plainChunk = `${chunk} NOT GLOB '*[^${common}]*'`;
-    const full = `(WITH RECURSIVE fold(input, input_length, position, result, source, target) AS (
- SELECT input, length(input), 1, '', '${foldSource}', '${foldTarget}' FROM (SELECT ${fast} AS input) UNION ALL
+    const full = `fold(input, input_length, position, result, source, target) AS (
+ SELECT input, length(input), 1, '', '${foldSource}', '${foldTarget}' FROM slovak UNION ALL
  SELECT input, input_length, position + CASE WHEN ${plainChunk} THEN 64 ELSE 1 END, result || CASE
  WHEN ${plainChunk} THEN lower(${chunk})
  WHEN ${code} BETWEEN 768 AND 879 THEN ''
@@ -89,8 +94,18 @@ export function eventSearchSql(expression: string) {
  ${exceptional}
  WHEN instr(source, ${char}) > 0 THEN substr(target, instr(source, ${char}), 1)
  ELSE lower(${char}) END, source, target FROM fold WHERE position <= input_length
- ) SELECT result FROM fold WHERE position > input_length LIMIT 1)`;
-    return `(CASE WHEN (${fast}) NOT GLOB '*[^${common}]*' OR (${fast}) NOT GLOB '*[${requiresUnicodeFold}]*' THEN lower(${fast}) ELSE ${full} END)`;
+ )`;
+    // D1 limits expression depth to 100. Materialize the short pipeline so
+    // the query's concatenated fields and nested replace calls aren't inlined
+    // into the recursive expression or the outer listing/calendar predicate.
+    return `(WITH RECURSIVE original(input) AS MATERIALIZED (SELECT ${expression}),
+      lower_accents(input) AS MATERIALIZED (SELECT ${lowerAccents} FROM original),
+      slovak(input) AS MATERIALIZED (SELECT ${upperAccents} FROM lower_accents),
+      ${full}
+      SELECT CASE
+        WHEN input NOT GLOB '*[^${common}]*' OR input NOT GLOB '*[${requiresUnicodeFold}]*' THEN lower(input)
+        ELSE (SELECT result FROM fold WHERE position > input_length LIMIT 1)
+      END FROM slovak)`;
 }
 function eventSearchFields(columns: string[]) {
     return `trim(${columns.map(column => `CASE WHEN COALESCE(${column}, '') <> '' THEN ${column} || ' ' ELSE '' END`).join(' || ')})`;
