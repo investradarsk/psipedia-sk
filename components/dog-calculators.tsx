@@ -1,5 +1,5 @@
 "use client";
-import { useState, type ReactNode } from "react";
+import { useState, useSyncExternalStore, type ReactNode } from "react";
 import { PublicTextInput, PublicSelect } from "@/components/public-visual-system/public-form-controls";
 import { DOG_ENERGY_FACTORS, DOG_ENERGY_SOURCE, DOG_RER_SOURCE, decimalInput, energyDensityPerKg, convertEnergyDensityInput, dogEnergy, foodPortion, foodCosts, annualDogBudget, type DogEnergyStage, type EnergyDensityUnit } from "@/lib/dog-calculators";
 import { DogAgeCalculator } from "@/components/dog-age-calculator";
@@ -66,7 +66,12 @@ function Budget(){
  const invalidFields=["Krmivo a odmeny za mesiac","Ostatné mesačné výdavky","Veterinár za rok","Ostatné ročné výdavky a rezerva","Jednorazová výbava a ďalšie vstupné náklady"].filter((_,index)=>v[index]===null);
  return <section className={`${styles.panel} ${styles.calculatorPanel}`} id="rozpocet"><header className={styles.calculatorHeader}><Wallet size={26} aria-hidden="true"/><div><span className={styles.kicker}>Náklady na psa</span><h2>Ročný rozpočet na psa</h2></div></header><p>Predvyplnené sumy sú iba príkladom, nie odhadom bežných cien.</p><div className={styles.fields}><Field label="Krmivo a odmeny za mesiac (€)" value={food} onChange={setFood}/><Field label="Ostatné mesačné výdavky (€)" value={care} onChange={setCare}/><Field label="Veterinár za rok (€)" value={vet} onChange={setVet}/><Field label="Ostatné ročné výdavky a rezerva (€)" value={other} onChange={setOther}/><Field label="Jednorazová výbava a ďalšie vstupné náklady (€)" value={equipment} onChange={setEquipment}/></div><Result>{result?<><Metric label="Bežný rok" value={eur(result.annual)}/><Metric label="Prvý rok vrátane výbavy" value={eur(result.firstYear)}/></>:<Invalid message={`Zadaj sumu od 0 do 100 000 € v poliach: ${invalidFields.join(", ")}.`}/>}</Result></section>;
 }
-export function DogCalculators(){return <div className={styles.tools} data-dog-calculators><Energy/><FoodCost/><Comparison/><Budget/><section id="vek" className={`calculator-section ${ageStyles.frame} ${styles.ageSection}`}><div className="calculator-intro">
+const subscribeToHydration=()=>()=>{};
+const clientReady=()=>true;
+const serverReady=()=>false;
+export function DogCalculators(){
+ const ready=useSyncExternalStore(subscribeToHydration,clientReady,serverReady);
+ return <div className={styles.tools} data-dog-calculators data-calculators-ready={ready}><Energy/><FoodCost/><Comparison/><Budget/><section id="vek" className={`calculator-section ${ageStyles.frame} ${styles.ageSection}`}><div className="calculator-intro">
             <span className="eyebrow eyebrow--light">Psí vek bez násobilky</span>
             <h2>Koľko „ľudských rokov“ má tvoj pes?</h2>
             <p>
