@@ -238,6 +238,7 @@ type ArticleSummaryRow = {
   status: string;
   accent: string;
   image_url: string | null;
+  image_alt?: string | null;
   updated_at: string;  image_display: string;
   image_focus_x: number | null;
   image_focus_y: number | null;
@@ -262,6 +263,7 @@ type HomepageArticleRow = {
   news_category: string | null;
   accent: string;
   image_url: string | null;
+  image_alt?: string | null;
   reading_minutes: number;
   published_at: string;  image_display: string;
   image_focus_x: number | null;
@@ -465,6 +467,7 @@ function rowToPublishedArticleSummary(row: ArticleSummaryRow): Article {
     updatedDateIso: (row.updated_at || publishedAt).slice(0, 10),
     readTime: `${row.reading_minutes} min`,
     image: row.image_url ?? undefined,
+    imageAlt: row.image_alt?.trim() || undefined,
     imageDisplay: normalizeSmartImageMode(row.image_display),
     imageFocusX: row.image_focus_x ?? null,
     imageFocusY: row.image_focus_y ?? null,
@@ -500,6 +503,7 @@ function rowToHomepageArticle(row: HomepageArticleRow): Article {
     updatedDateIso: publishedAt.slice(0, 10),
     readTime: `${row.reading_minutes} min`,
     image: row.image_url ?? undefined,
+    imageAlt: row.image_alt?.trim() || undefined,
     imageDisplay: normalizeSmartImageMode(row.image_display),
     imageFocusX: row.image_focus_x ?? null,
     imageFocusY: row.image_focus_y ?? null,
@@ -799,28 +803,30 @@ const PUBLIC_ARTICLE_SUMMARY_COLUMNS = `slug, title, excerpt, category, portal_s
   news_category, accent, image_url, reading_minutes, published_at, updated_at`;
 
 /** Public read compatibility with pre-migration 0119 D1 and isolated test fixtures. */
-const articleImageProjectionCache = new WeakMap<D1Database, string>();
+const articleImageProjectionCache = new WeakMap<D1Database, { imageColumns: string; altColumn: string }>();
 const DEFAULT_IMAGE_PROJECTION = "'auto' AS image_display, NULL AS image_focus_x, NULL AS image_focus_y";
-async function articleImageProjection(database: D1Database): Promise<string> {
+async function articleImageProjection(database: D1Database, includeAlt = true): Promise<string> {
   const previous = articleImageProjectionCache.get(database);
-  if (previous) return previous;
+  if (previous) return previous.imageColumns + (includeAlt ? `, ${previous.altColumn}` : "");
   // Cache completed schema metadata, never a D1 promise owned by another request.
   let projection = DEFAULT_IMAGE_PROJECTION;
+  let altColumn = "NULL AS image_alt";
   try {
     const columns = await database.prepare("PRAGMA table_info('managed_articles')").all<{ name: string }>();
     const available = new Set((columns.results ?? []).map(column => column.name));
     if (["image_display", "image_focus_x", "image_focus_y"].every(name => available.has(name))) {
       projection = "image_display, image_focus_x, image_focus_y";
     }
+    altColumn = available.has("image_alt") ? "image_alt" : altColumn;
     projection += available.has("thumbnail_display_json") ? ", thumbnail_display_json" : ", NULL AS thumbnail_display_json";
     projection += available.has("detail_display_json") ? ", detail_display_json" : ", NULL AS detail_display_json";
   } catch {
     // An old fixture or a staged production rollout may not have the new columns.
     // Do not retain a fallback after a transient failed probe.
-    return projection + ", NULL AS thumbnail_display_json, NULL AS detail_display_json";
+    return projection + ", NULL AS thumbnail_display_json, NULL AS detail_display_json" + (includeAlt ? ", NULL AS image_alt" : "");
   }
-  articleImageProjectionCache.set(database, projection);
-  return projection;
+  articleImageProjectionCache.set(database, { imageColumns: projection, altColumn });
+  return projection + (includeAlt ? `, ${altColumn}` : "");
 }
 
 export async function getPublishedArticleSummaries(options: {
@@ -1079,7 +1085,7 @@ export async function getHomepageArticles(): Promise<Article[]> {
       FROM managed_articles
       WHERE status = 'published' OR (status = 'scheduled' AND published_at <= ?)
     )
-    SELECT slug, title, excerpt, category, portal_section, news_category, accent, image_url, image_display, image_focus_x, image_focus_y, thumbnail_display_json, detail_display_json,
+    SELECT slug, title, excerpt, category, portal_section, news_category, accent, image_url, image_display, image_focus_x, image_focus_y, thumbnail_display_json, detail_display_json, image_alt,
       reading_minutes, published_at
     FROM ranked
     WHERE homepage_rank <= 3
@@ -1100,7 +1106,7 @@ const getPublishedArticleUncached = async (slug: string): Promise<PublishedArtic
   const row = await retryTransientPublicRead(async () => database
     .prepare(`SELECT id, slug, title, excerpt, category, portal_section, portal_subpage, news_category,
       status, accent, author, author_profile_id, intro, intro_rich_text_json, takeaway, takeaway_rich_text_json, sources_json, blocks_json,
-      image_url, image_key, ${await articleImageProjection(database)}, image_alt, image_caption, image_credit, image_credit_url, reading_minutes, created_at, updated_at, published_at, created_by,
+      image_url, image_key, ${await articleImageProjection(database, false)}, image_alt, image_caption, image_credit, image_credit_url, reading_minutes, created_at, updated_at, published_at, created_by,
       updated_by, content_updated_at, show_updated_label, seo_title, meta_description,
       canonical_url, noindex, focus_keyword, og_title, og_description, og_image_url, og_image_key
       FROM managed_articles
