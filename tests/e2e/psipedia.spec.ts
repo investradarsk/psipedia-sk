@@ -735,3 +735,9 @@ test("@production key public pages have no serious axe violations", async ({ pag
   await gotoProductionPage(page, "/podujatia");
   await expectAxeClean(page, "Event listing");
 });
+
+test("legacy canicross article permanently redirects to canonical article", async ({ request }) => {
+  const response = await request.get("/aktivity/canicross-so-psom-ako-zacat-aku-vybavu-potrebujete-a-ako-trenovat-bezpecne", { maxRedirects: 0 });
+  expect(response.status()).toBe(308);
+  expect(new URL(response.headers()["location"] ?? "", response.url()).pathname).toBe("/aktivity/canicross-so-psom-ako-zacat");
+});
