@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
+import { buildNewsArchiveSearch } from "../lib/news-archive.ts";
 import { AUDITED_BREED_ARTICLE_IDENTITIES, effectiveBreedArticleCtes } from "../lib/audited-breed-article-relations.ts";
 
 const source = path => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
@@ -118,5 +119,45 @@ test("all thirteen audited articles derive group membership and canonical profil
     assert.equal(db.prepare(`WITH ${effectiveBreedArticleCtes} SELECT breed_id FROM effective_breed_article_links WHERE article_id=11`).get().breed_id,1);
     db.prepare("UPDATE managed_breeds SET seo_noindex=1 WHERE id=12").run();
     assert.equal(db.prepare(`WITH ${effectiveBreedArticleCtes} SELECT COUNT(*) AS n FROM effective_breed_article_links WHERE article_id=12`).get().n,0);
+  } finally { db.close(); }
+});
+
+
+test("FCI archive searches Slovak literal text before count and pagination, keeping real group relations", () => {
+  const relevant = store.slice(store.indexOf("export async function getPublishedBreedArticleArchivePage"), store.indexOf("export async function getAllPublishedArticleSummaries"));
+  assert.match(relevant, /matchesNewsArchiveSearch\(article, query\)/);
+  assert.match(relevant, /const search = buildNewsArchiveSearch\(query\)/);
+  assert.match(relevant, /\.\.\.\(search\?\.bindings \?\? \[\]\)/);
+  assert.doesNotMatch(relevant, /a\.title LIKE/);
+  const db = new DatabaseSync(":memory:");
+  try {
+    db.exec(`CREATE TABLE managed_articles (id INTEGER, slug TEXT, title TEXT, excerpt TEXT, category TEXT, portal_section TEXT, status TEXT, published_at TEXT);
+      CREATE TABLE breed_article_relations (article_id INTEGER, breed_id INTEGER);
+      CREATE TABLE managed_breeds (id INTEGER, fci_group INTEGER, status TEXT, slug TEXT, name TEXT, image_url TEXT, fci_number INTEGER, import_key TEXT, seo_noindex INTEGER, seo_canonical_url TEXT);`);
+    db.prepare("INSERT INTO managed_breeds VALUES (?,?,?,?,?,?,?,?,?,?)").run(1,8,"published","water-dog","Water dog","",1,"fixture-1",0,"");
+    db.prepare("INSERT INTO managed_breeds VALUES (?,?,?,?,?,?,?,?,?,?)").run(2,1,"published","herder","Herder","",2,"fixture-2",0,"");
+    const insert = db.prepare("INSERT INTO managed_articles VALUES (?,?,?,?,?,?,?,?)");
+    const link = db.prepare("INSERT INTO breed_article_relations VALUES (?,?)");
+    for (let id=1; id<=22; id++) {
+      const match = id===1 || id===2 || id===22;
+      insert.run(id,"article-"+id, match ? "Portugalský VODNÝ pes" : "Iné plemeno","", "Plemená","clanky",id===2?"draft":"published",`2026-11-${String(id).padStart(2,"0")}T12:00:00Z`);
+      link.run(id,id===22?2:1);
+    }
+    const now = "2026-12-01T00:00:00Z";
+    const run = (query, group) => {
+      const search = buildNewsArchiveSearch(query);
+      const where = `a.category='Plemená' AND a.portal_section='clanky'
+        AND (a.status='published' OR (a.status='scheduled' AND a.published_at<=?))
+        AND EXISTS(SELECT 1 FROM effective_breed_article_groups g WHERE g.article_id=a.id AND g.fci_group=?)
+        AND ${search.where}`;
+      const args = [now,group,...search.bindings];
+      const count = db.prepare(`WITH ${effectiveBreedArticleCtes} SELECT COUNT(*) AS n FROM managed_articles a WHERE ${where}`).get(...args).n;
+      const rows = db.prepare(`WITH ${effectiveBreedArticleCtes} SELECT id FROM managed_articles a WHERE ${where} ORDER BY published_at DESC LIMIT ? OFFSET ?`).all(...args,18,0).map(x=>x.id);
+      return {count, rows};
+    };
+    for (const q of ["portugalsky", "PORTUGALSKÝ", "vodny pes", "vodný pes"]) assert.deepEqual(run(q,8),{count:1,rows:[1]});
+    assert.deepEqual(run("%",8),{count:0,rows:[]});
+    assert.deepEqual(run("_",8),{count:0,rows:[]});
+    assert.deepEqual(run("portugalsky",1),{count:1,rows:[22]});
   } finally { db.close(); }
 });
