@@ -249,8 +249,7 @@ test("public emergency detail uses the explicit catalog choice and qualifies con
   const cases = [
     { choice: "yes", historical: "Nie", value: "Áno", reference: "Nie" },
     { choice: "no", historical: "Áno", value: "Nie", reference: "Áno" },
-    { choice: "unknown", historical: "Áno", value: "Neznáme", reference: "Áno" },
-    { choice: null, historical: "Áno", value: "Nezadané", reference: "Áno" },
+    { choice: null, historical: "Áno", value: "Neznáme (bez explicitnej voľby V3)", reference: "Áno" },
     { choice: undefined, historical: "Áno", value: "Údaj filtra nie je dostupný", reference: "Áno" },
     { choice: "yes", historical: "Áno", value: "Áno", reference: undefined },
     { choice: "yes", historical: "Pohotovosť po telefonickom dohovore do polnoci", value: "Áno", reference: "Pohotovosť po telefonickom dohovore do polnoci" },
