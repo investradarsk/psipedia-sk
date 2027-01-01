@@ -183,9 +183,9 @@ export type PublicDirectoryProfile = {
   category: DirectoryCategorySlug;
   /** Additional listing memberships; never change the canonical category/URL. */
   additionalCategories?: DirectoryCategorySlug[];
-  /** Explicit catalog choice used by public emergency search. Null = no row,
-   * undefined = projection unavailable/not applicable. Never inferred from prose. */
-  publicEmergencyChoice?: "yes" | "no" | "unknown" | null;
+  /** Explicit catalog choice used by public emergency search. Null = unknown
+   * (V3 stores no row); undefined = read unavailable/not applicable. */
+  publicEmergencyChoice?: "yes" | "no" | null;
   excerpt: string;
   description: string;
   services: string[];
