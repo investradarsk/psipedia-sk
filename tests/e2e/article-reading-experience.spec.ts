@@ -1009,3 +1009,23 @@ test("atlas search submits a native GET with no client scripts", async ({ browse
     await page.close();
   }
 });
+
+test("article archive preserves descriptive photo alt without reading the headline twice", async ({ page }) => {
+  await page.goto("/clanky?hladat=E2E+vyskum+psov", { waitUntil: "domcontentloaded" });
+  const described = page.locator('a[data-article-list-item][href="/novinky/e2e-vyskum-psov-2026"]');
+  await expect(described).toBeVisible();
+  await expect(described.locator('img[alt="Veterinár pri vyšetrení psa"]')).toHaveCount(1);
+
+  await page.goto("/clanky?hladat=E2E+zaujimavost", { waitUntil: "domcontentloaded" });
+  const decorative = page.locator('a[data-article-list-item][href="/novinky/e2e-zaujimavost-psov-2026"]');
+  await expect(decorative).toBeVisible();
+  await expect(decorative.locator("img").first()).toHaveAttribute("alt", "");
+  // A native link still announces the title and metadata. No "Ilustračná
+  // fotografia k článku: [the same headline]" prefix.
+  await expect(decorative).toHaveAccessibleName(/^E2E zaujímavosť zo sveta psov(?:\s|$)/);
+  await expect(decorative.locator("[data-public-card-title]")).toHaveText("E2E zaujímavosť zo sveta psov");
+  await decorative.focus();
+  await expect(decorative).toBeFocused();
+  await decorative.press("Enter");
+  await expect(page.getByRole("heading", { name: "E2E zaujímavosť zo sveta psov", exact: true })).toBeVisible();
+});
