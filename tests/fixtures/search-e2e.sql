@@ -99,3 +99,13 @@ INSERT INTO directory_profiles (slug,name,category,status,excerpt,description,se
 ('search-e2e-scope-city','ScopeQA Mestská ambulancia','veterinari','published','Preventívna veterinárna starostlivosť o psy.','ScopeQA','[]','Trnava','Trnava','Trnavský kraj','scopeqa',datetime('now'),datetime('now'),datetime('now'),'local-ci','local-ci'),
 ('search-e2e-scope-district','ScopeQA Okresná ambulancia','veterinari','published','Veterinárna ambulancia pre psy.','ScopeQA','[]','Biely Kostol','Trnava','Trnavský kraj','scopeqa',datetime('now'),datetime('now'),datetime('now'),'local-ci','local-ci'),
 ('search-e2e-scope-region','ScopeQA Hospodárske zvieratá','veterinari','published','Veterinárne služby pre farmy a veľkochovy hospodárskych zvierat.','ScopeQA','[]','Veľký Meder','Dunajská Streda','Trnavský kraj','scopeqa',datetime('now'),datetime('now'),datetime('now'),'local-ci','local-ci');
+
+
+-- The review-catalog UI test uses the real section route. SEARCH-1's clean
+-- local D1 has no production-managed sections, so seed the public landing.
+INSERT OR IGNORE INTO portal_section_settings (
+  slug,label,eyebrow,description,intro,subpages_json,position,visible,updated_at,updated_by
+) VALUES (
+  'recenzie','Recenzie a testy','Skúsenosti používateľov','Recenzie služieb a produktov.',
+  'Vyberte službu podľa skúseností.','[]',9,1,datetime('now'),'local-ci'
+);

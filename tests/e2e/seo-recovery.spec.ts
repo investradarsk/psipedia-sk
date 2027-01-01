@@ -190,6 +190,29 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
     await expect(cardLinks).toContainText("Testovacia správa Labrador 20");
     await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", /noindex/i);
   });
+  test(`News archive ignores Slovak case and accents in title/perex at ${viewport.width}px`, async ({ page }) => {
+    test.setTimeout(120_000);
+    await page.setViewportSize(viewport);
+    await readSeo(page, "/novinky/zo-sveta");
+    const search = page.getByRole("searchbox", { name: "Hľadanie v novinkách" });
+    const submit = page.getByRole("form", { name: "Hľadanie v novinkách" }).getByRole("button", { name: "Hľadať", exact: true });
+    const cardLinks = page.locator('section[aria-labelledby="news-archive-title"] [data-public-card="article"]');
+    for (const query of ["Čuchajúca fenka", "ČUCHAJÚCA FENKA", "cuchajuca fenka"]) {
+      // The fixture's slug is just public-regression-jinny. This must use text.
+      await search.fill(query);
+      await submit.click();
+      await expect(page).toHaveURL(url => url.pathname === "/novinky/zo-sveta" && url.searchParams.get("q") === query);
+      await expect(cardLinks).toHaveCount(1);
+      await expect(cardLinks.first()).toContainText("Jinny – Čuchajúca fenka");
+      await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", /noindex/i);
+    }
+    await search.fill("%");
+    await submit.click();
+    await expect(page).toHaveURL(url => url.searchParams.get("q") === "%");
+    await expect(cardLinks).toHaveCount(0);
+    await expect(page.getByText("Nenašli sme zhodu")).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(viewport.width + 1);
+  });
 }
 
 async function readCollection(page: Page) {

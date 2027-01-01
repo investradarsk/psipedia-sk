@@ -252,6 +252,7 @@ const CI_CONTROL_RE = /^(?:\.github\/workflows\/|\.github\/ci\/(?:offline-suites
 // Deliberately a superset of DS-0B's internal selection so we may cheaply skip
 // the whole job for unrelated PRs without losing relevant visual regressions.
 const PUBLIC_DS0B_RE = [
+  /^(?:app\/info-premium\.module\.css|app\/novinky\/poslat-tip\/page\.tsx|components\/news-tip-form\.tsx|tests\/(?:e2e\/(?:premium-information|news-tip-form)\.spec\.ts|public-premium-information\.test\.mjs))$/,
   /^\.github\/workflows\/playwright-e2e\.yml$/,
   /^app\/(?:layout\.tsx|globals\.css|design-system\.css|premium-foundation\.css)$/,
   /^app\/(?:adresar|pomoc-psom|podujatia|recenzie|steniatka|starostlivost|aktivity|\[section\])\//,

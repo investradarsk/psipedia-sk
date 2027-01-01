@@ -1,4 +1,6 @@
 import type { NewsCategorySlug } from "./news.ts";
+import { normalizedArticleSearchProjection } from "./article-archive.ts";
+import { normalizeArticleTopicKey } from "./article-search-text.ts";
 
 export const NEWS_ARCHIVE_PAGE_SIZE = 16;
 export const NEWS_ARCHIVE_INDEX_OPTIONS = { indexPagination: true, paginationParam: "strana" } as const;
@@ -37,4 +39,33 @@ export function newsSearchLike(query: string) {
 
 export function newsQuerySlug(query: string) {
   return query.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase("sk").replace(/\s+/g, "-");
+}
+
+/** Match the same literal phrase regardless of Slovak/Czech accents and case. */
+export function buildNewsArchiveSearch(query: string) {
+  const text = normalizeArticleTopicKey(query);
+  const slug = newsQuerySlug(query);
+  if (!query.trim()) return null;
+  if (!text && !slug) return { where: "0 = 1", bindings: [] };
+  // A separator prevents a phrase from incorrectly spanning title and excerpt.
+  const projectedText = normalizedArticleSearchProjection("COALESCE(title,'') || char(31) || COALESCE(excerpt,'')");
+  const clauses: string[] = [];
+  const bindings: string[] = [];
+  if (text) {
+    clauses.push(`id IN (SELECT id FROM (${projectedText}) WHERE instr(archive_text, ?) > 0)`);
+    bindings.push(text);
+  }
+  if (slug) {
+    clauses.push("instr(lower(slug), ?) > 0");
+    bindings.push(slug);
+  }
+  return { where: `(${clauses.join(" OR ")})`, bindings };
+}
+
+export function matchesNewsArchiveSearch(article: { title: string; excerpt: string; slug: string }, query: string) {
+  const text = normalizeArticleTopicKey(query);
+  const slug = newsQuerySlug(query);
+  return !query.trim() ||
+    (Boolean(text) && [article.title, article.excerpt].some(value => normalizeArticleTopicKey(value).includes(text))) ||
+    (Boolean(slug) && article.slug.toLowerCase().includes(slug));
 }

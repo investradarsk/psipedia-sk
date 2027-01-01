@@ -125,6 +125,10 @@ jobs:
         run: |
           npx wrangler d1 execute DB --local --config dist/server/wrangler.json --persist-to .wrangler/state --command "SELECT COUNT(*) AS review_count FROM profile_reviews;" --json > .e2e-artifacts/reviews-2a/profile-review-count.json
           node -e 'const fs=require("node:fs");const data=JSON.parse(fs.readFileSync(".e2e-artifacts/reviews-2a/profile-review-count.json","utf8"));const rows=data.flatMap(x=>x.results||[]);if(rows.length!==1||Number(rows[0].review_count)!==0){console.error(data);process.exit(1)}'
+      - name: Assert mocked e-shop retries create no rating rows
+        run: |
+          npx wrangler d1 execute DB --local --config dist/server/wrangler.json --persist-to .wrangler/state --command "SELECT COUNT(*) AS rating_count FROM eshop_ratings;" --json > .e2e-artifacts/reviews-2a/eshop-rating-count.json
+          node -e 'const fs=require("node:fs");const data=JSON.parse(fs.readFileSync(".e2e-artifacts/reviews-2a/eshop-rating-count.json","utf8"));const rows=data.flatMap(x=>x.results||[]);if(rows.length!==1||Number(rows[0].rating_count)!==0){console.error(data);process.exit(1)}'
       - name: Stop isolated local app
         if: always()
         run: bash scripts/review-e2e-local.sh stop reviews-2a

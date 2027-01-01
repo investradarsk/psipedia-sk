@@ -146,6 +146,44 @@ test.describe("PSIPEDIA-SERVICES-PROFILE-UX-1", () => {
     await assertNoOverflow(page);
   });
 
+  test("profile photo opens an accessible named modal and returns keyboard focus when closed", async ({ page }) => {
+    const main = await openProfile(page, "/adresar/veterinari/health-fixture-vet-rich");
+    const trigger = main.locator("a[data-profile-photo-lightbox]");
+    await expect(trigger).toHaveCount(1);
+    await expect(trigger).toBeVisible();
+    await expect(trigger).toHaveAttribute("href", "/images/zdravie-veterinar.webp");
+    // SSR intentionally leaves a working image link before its optional
+    // enhancement has loaded. Test the actual modal, not the native fallback.
+    await expect.poll(() => trigger.evaluate(el => Boolean(el.closest('[data-photo-enhancer-ready="true"]')))).toBe(true);
+
+    await trigger.focus();
+    await trigger.press("Enter");
+    const dialog = page.getByRole("dialog", { name: "Zväčšená fotografia", exact: true });
+    await expect(dialog).toBeVisible();
+    await expect(dialog).toHaveAttribute("aria-modal", "true");
+    const close = dialog.getByRole("button", { name: "Zavrieť", exact: true });
+    await expect(close).toBeVisible();
+    const result = await new AxeBuilder({ page }).include(".pswp[role=dialog]").withRules(["aria-dialog-name"]).analyze();
+    expect(result.violations).toEqual([]);
+
+    // PhotoSwipe activates its focus trap and keyboard listener at the end of
+    // opening animation. Wait for actual modal focus before testing Escape.
+    await expect(dialog).toBeFocused();
+    await close.focus();
+    await expect(close).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
+    await expect(trigger).toBeFocused();
+
+    await trigger.click();
+    await expect(dialog).toBeVisible();
+    // The modal also needs focus inside when reopened with a pointer.
+    await expect(dialog).toHaveClass(/pswp--ui-visible/);
+    await expect.poll(() => dialog.evaluate(el => el.contains(document.activeElement))).toBe(true);
+    await dialog.getByRole("button", { name: "Zavrieť", exact: true }).click();
+    await expect(dialog).toHaveCount(0);
+  });
+
   test("physiotherapy uses plain-text expertise, not retired therapy facets", async ({ page }) => {
     const main = await openProfile(page, "/adresar/fyzioterapia/health-fixture-fyzioterapia");
     const hero = main.locator("[data-directory-profile-hero]");

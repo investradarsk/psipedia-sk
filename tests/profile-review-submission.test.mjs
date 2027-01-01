@@ -624,6 +624,25 @@ test("service review catalog includes secondary categories, unrated profiles and
     assert.equal(result.rows.find(row => row.id === 4).review_count, 0);
     assert.equal((await listServiceReviewCatalog(database, "veterinari", "Nitra", "name", 1)).total, 2);
     assert.equal((await listServiceReviewCatalog(database, "veterinari", "%", "name", 1)).total, 0);
+    sqlite.exec(`
+      INSERT INTO directory_profiles(id,name,slug,category,status,city,district) VALUES
+        (6,'Ambulancia DrDog','drdog','veterinari','published','Košice','Košice IV'),
+        (7,'ŽIVOT VETERINA','zivot','veterinari','published','ŽILINA','Žilina'),
+        (8,'Čáry-veterina','cary','veterinari','published','Čáry','Senica'),
+        (9,'Veterina A%_!B','literal','veterinari','published',NULL,'Topoľčany'),
+        (10,'Salón Košice','salon-ke','salony-a-sluzby','published','Košice','Košice I'),
+        (11,'Old Košice','old-ke','veterinari','archived','Košice','Košice I');
+    `);
+    for (const term of ["Košice", "Kosice", "KOŠICE"]) {
+      const match = await listServiceReviewCatalog(database, "veterinari", term, "name", 1);
+      assert.equal(match.total, 1, term);
+      assert.deepEqual(match.rows.map(row => row.id), [6], term);
+    }
+    for (const [term, expected] of [["zilina",7],["ZIVOT",7],["CARY",8],["topolcany",9],["%",9],["_",9],["!",9]]) {
+      const match = await listServiceReviewCatalog(database, "veterinari", term, "name", 1);
+      assert.equal(match.total, 1, term);
+      assert.deepEqual(match.rows.map(row => row.id), [expected], term);
+    }
   } finally {
     sqlite.close();
   }

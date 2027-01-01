@@ -3635,6 +3635,72 @@ async function upsertMapping(
   ).run();
 }
 
+const ARTICLE_SLUG_SYNC_ERROR = "Slug už používa iný článok v Psipedii. Zmeň slug v Notione alebo prepojenie vyrieš ručne.";
+
+function hasArticleSlugSyncError(page: NotionPage) {
+  return selectProperty(page, "Sync stav") === "Chyba" &&
+    richTextProperty(page, "Sync chyba") === ARTICLE_SLUG_SYNC_ERROR;
+}
+
+/** Only an already committed, one-to-one same-page receipt can establish that
+ * a rejected duplicate insert belonged to a concurrent successful import.
+ * A matching slug or an editable Psipedia ID alone is never sufficient. */
+async function confirmedSamePageDraftReceipt(
+  database: D1Database, bindings: NotionSyncBindings, page: NotionPage,
+  contentHash: string, slug: string, portalSection: string, requireClaimedId: boolean,
+) {
+  if (page.archived || page.in_trash || !articlePageOwned(bindings, page)) return null;
+  const mapping = await loadMapping(database, page.id);
+  if (!mapping || !Number.isFinite(Date.parse(mapping.last_synced_at)) ||
+      decodeArticleSeoReceipt(mapping.content_hash).hash !== contentHash) return null;
+  const article = await getManagedArticleById(Number(mapping.article_id));
+  const claimed = richTextProperty(page, "Psipedia ID").trim();
+  if (!article || article.status !== "draft" || article.publishedAt !== null ||
+      article.slug !== slug || article.portalSection !== portalSection ||
+      (claimed ? claimed !== String(article.id) : requireClaimedId) ||
+      hasPendingAdminArticleRevision(article, mapping.last_synced_at)) return null;
+  return { mapping, article };
+}
+
+/** A same-page slug collision may be reported by a losing concurrent worker
+ * after the successful worker already acknowledged the exact draft. Repair
+ * only the stale diagnostic, never replay editorial content or move the receipt. */
+async function repairConfirmedDraftSlugDiagnostic(
+  database: D1Database, bindings: NotionSyncBindings, page: NotionPage,
+  contentHash: string, slug: string, portalSection: string, journalExists: boolean,
+) {
+  if (!hasArticleSlugSyncError(page) || !page.last_edited_time) return;
+  const confirmed = await confirmedSamePageDraftReceipt(
+    database, bindings, page, contentHash, slug, portalSection, true,
+  );
+  if (!confirmed) return;
+  const state = selectProperty(page, "Stav");
+  if ((state !== "Ready" && state !== "Draft") || !checkboxProperty(page, "Odoslať na Psipedia")) return;
+  const latest = await notionRequest<NotionPage>(bindings, "/pages/" + encodeURIComponent(page.id));
+  if (latest.id !== page.id || latest.archived || latest.in_trash ||
+      !articlePageOwned(bindings, latest) || latest.last_edited_time !== page.last_edited_time ||
+      JSON.stringify(latest.properties) !== JSON.stringify(page.properties) ||
+      !hasArticleSlugSyncError(latest)) return;
+  const latestBlocks = await getPageBlocks(bindings, latest.id, true);
+  const previous = decodeArticleSeoReceipt(confirmed.mapping.content_hash).seo ?? null;
+  if (await notionArticlePageContentHash(latest, latestBlocks, confirmed.article, previous) !== contentHash) return;
+  const verified = await confirmedSamePageDraftReceipt(
+    database, bindings, latest, contentHash, slug, portalSection, true,
+  );
+  if (!verified || verified.article.id !== confirmed.article.id ||
+      verified.article.updatedAt !== confirmed.article.updatedAt ||
+      verified.mapping.content_hash !== confirmed.mapping.content_hash ||
+      verified.mapping.last_synced_at !== confirmed.mapping.last_synced_at) return;
+  if (journalExists && await database.prepare(
+    "SELECT article_id FROM article_notion_editorial_outbox WHERE notion_page_id = ? LIMIT 1",
+  ).bind(page.id).first<{ article_id: number }>()) return;
+  await updateNotionSyncState(bindings, page.id, {
+    state: "Synchronizované",
+    articleId: verified.article.id,
+    syncedAt: verified.mapping.last_synced_at,
+  });
+}
+
 /** Existing canonical articles may precede the Notion bridge. Adopt only a
  * one-to-one slug + section match; never create duplicate public URLs. */
 async function findUnmappedCanonicalArticle(
@@ -4733,7 +4799,20 @@ async function syncOneNotionPage(
     // not replay content. Actual mapped Notion user edits arrive by webhook.
     if(articleEditorWritebackEnabled(bindings)&&mapping&&(
       !eventType || eventType==="page.content_updated"&&decodeArticleSeoReceipt(mapping.content_hash).hash===contentHash
-    ))return "unchanged";
+    )){
+      if (!eventType && decodeArticleSeoReceipt(mapping.content_hash).hash === contentHash &&
+          inboundTopicIds===undefined) {
+        try {
+          await repairConfirmedDraftSlugDiagnostic(database, bindings, page, contentHash,
+            existing.slug, existing.portalSection, Boolean(journalTable));
+        } catch {
+          // A receipt-only repair is optional; a transient read/PATCH error
+          // is not a new editorial conflict and must not overwrite the diagnostic.
+          console.warn("NOTION_ARTICLE_SLUG_DIAGNOSTIC_RETRY_FAILED", { notionPageId: page.id });
+        }
+      }
+      return "unchanged";
+    }
     if (!signedFields && mapping && decodeArticleSeoReceipt(mapping.content_hash).hash === contentHash && inboundTopicIds===undefined) {
       // No new Notion edit: do not overwrite or acknowledge a newer Admin
       // revision. A subsequent Notion edit can flow in normally.
@@ -4929,7 +5008,13 @@ async function syncOneNotionPage(
     }
     await cleanupImageKeys(bindings.BUCKET, [prepared.uploadedKey]);
     if (isArticleSlugConflict(error)) {
-      throw new Error("Slug už používa iný článok v Psipedii. Zmeň slug v Notione alebo prepojenie vyrieš ručne.");
+      // The concurrent winner owns the content and Notion acknowledgement.
+      // Do not write a losing conflict over that exact committed receipt.
+      if (!created && await confirmedSamePageDraftReceipt(database, bindings, page,
+        contentHash, prepared.payload.slug ?? "", prepared.payload.portalSection ?? "", false).catch(() => null)) {
+        return "unchanged";
+      }
+      throw new Error(ARTICLE_SLUG_SYNC_ERROR);
     }
     throw error;
   }

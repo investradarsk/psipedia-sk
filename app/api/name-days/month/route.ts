@@ -9,6 +9,11 @@ export async function GET(request: Request) {
   if (!month) {
     return Response.json({ error: "Neplatný mesiac." }, { status: 400, headers: { "Cache-Control": "no-store" } });
   }
-  const records = await getPublishedDogNameDaysForMonth(month);
-  return Response.json({ records }, { headers: { "Cache-Control": "no-store, max-age=0" } });
+  const headers = { "Cache-Control": "no-store, max-age=0" };
+  try {
+    const records = await getPublishedDogNameDaysForMonth(month, { strict: true });
+    return Response.json({ records }, { headers });
+  } catch {
+    return Response.json({ error: "Kalendár psích menín je dočasne nedostupný." }, { status: 503, headers });
+  }
 }

@@ -20,6 +20,8 @@ export function ArticleCard({
   actionLabel,
   headingLevel = 3,
   showFavorite,
+  favoriteLabel,
+  onFavoriteRemoved,
   imagePriority = false,
   className,
   listItem = true,
@@ -35,6 +37,8 @@ export function ArticleCard({
   actionLabel?: string;
   headingLevel?: 2 | 3 | 4;
   showFavorite?: boolean;
+  favoriteLabel?: string;
+  onFavoriteRemoved?: () => void;
   imagePriority?: boolean;
   className?: string;
   listItem?: boolean;
@@ -59,7 +63,7 @@ export function ArticleCard({
       headingLevel={headingLevel}
       footer={
         (showFavorite ?? large) && resolvedVariant !== "row" ? (
-          <FavoriteButton slug={article.slug} compact />
+          <FavoriteButton slug={article.slug} compact={!favoriteLabel} label={favoriteLabel} onRemoved={onFavoriteRemoved} />
         ) : undefined
       }
       imagePriority={imagePriority}

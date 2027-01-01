@@ -268,8 +268,10 @@ function articleQuery(parsed: ParsedPortalSearchQuery, limit: number, section: s
     clauses.push("a.portal_subpage = ?");
     bindings.push(subsection);
   }
+  // Editorial archives already search canonical slugs. Keep name searches and
+  // inflected headlines discoverable globally without scanning full article bodies.
   clauses.push(...tokenClauses(
-    `a.title || ' ' || a.excerpt || ' ' || a.intro || ' ' || a.focus_keyword || ' ' || a.category`,
+    `COALESCE(a.title, '') || ' ' || COALESCE(a.excerpt, '') || ' ' || COALESCE(a.intro, '') || ' ' || COALESCE(a.focus_keyword, '') || ' ' || COALESCE(a.category, '') || ' ' || COALESCE(a.slug, '')`,
     tokens,
     bindings,
   ));

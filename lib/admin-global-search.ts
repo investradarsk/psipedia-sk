@@ -8,7 +8,27 @@ export type AdminGlobalRecord = {
 };
 type SearchRow = { id: number; title: string; subtitle: string };
 type Group = { category: string; prefix: string; sql: string };
-const contains = (column: string) => "instr(lower(coalesce(" + column + ", '')), lower(?)) > 0";
+// SQLite lower() is ASCII-only by default. Keep the same literal INSTR
+// contract, but fold Slovak and Czech letters identically on both sides.
+const searchAccentGroups = [
+  ["a", "ÁÄáä"], ["c", "Čč"], ["d", "Ďď"], ["e", "ÉĚéě"],
+  ["i", "Íí"], ["l", "ĹĽĺľ"], ["n", "Ňň"], ["o", "ÓÔóô"],
+  ["r", "ŔŘŕř"], ["s", "Šš"], ["t", "Ťť"], ["u", "ÚŮúů"],
+  ["y", "Ýý"], ["z", "Žž"],
+] as const;
+
+function foldSearchSql(expression: string) {
+  let sql = `lower(${expression})`;
+  for (const [ascii, letters] of searchAccentGroups) {
+    for (const letter of letters) sql = `replace(${sql}, '${letter}', '${ascii}')`;
+  }
+  // Also recognize decomposed acute, caron, diaeresis, circumflex and ring.
+  // The expressions and character codes here are entirely static.
+  for (const mark of [769, 776, 780, 770, 778]) sql = `replace(${sql}, char(${mark}), '')`;
+  return sql;
+}
+const contains = (column: string) =>
+  `instr(${foldSearchSql(`coalesce(${column}, '')`)}, ${foldSearchSql("?")}) > 0`;
 
 // Only approved table and column names are defined here. No user text is
 // interpolated into SQL; it is bound to every placeholder.

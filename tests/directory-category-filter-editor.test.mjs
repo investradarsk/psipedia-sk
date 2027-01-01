@@ -7,7 +7,7 @@ import {
   unconfirmedDirectoryCategoryFilters,
 } from "../lib/directory-filter-contract.ts";
 import {
-  buildDirectoryCategoryFilterPatch, getDirectoryCategoryFilterFields,
+  buildDirectoryCategoryFilterPatch, getDirectoryCategoryFilterFields, getVisibleDirectoryCategoryFilterFields,
   readDirectoryCategoryFilterOriginals, scopeDirectoryCategoryFilterChanges,
 } from "../lib/directory-category-filter-editor.ts";
 
@@ -37,6 +37,33 @@ test("all ten categories and 21 registered facets use valid labeled options", ()
   }
   const clinic = getDirectoryCategoryFilterFields("veterinari", empty).find((field) => field.id === "veterinari.facility_type");
   assert.deepEqual(clinic.options.map(({ label }) => label), ["Ambulancia", "Klinika", "Nemocnica", "Neznáme"]);
+});
+
+test("only Admin can edit the independent public emergency filter while catalog ownership stays unchanged", () => {
+  const emergency = "veterinari.emergency";
+  const original = { [emergency]: "yes" };
+  const admin = getVisibleDirectoryCategoryFilterFields("veterinari", original, {}, "admin");
+  assert.deepEqual(admin.map(field => field.id), ["veterinari.facility_type", emergency]);
+  assert.equal(admin.find(field => field.id === emergency).initialValue, "yes");
+  assert.deepEqual(admin.find(field => field.id === emergency).options.map(option => option.value), ["yes", "no", "unknown"]);
+  assert.deepEqual(getVisibleDirectoryCategoryFilterFields("veterinari", {}, {}, "partner").map(field => field.id), ["veterinari.facility_type"]);
+  assert.deepEqual(getVisibleDirectoryCategoryFilterFields("veterinari", {}).map(field => field.id), ["veterinari.facility_type"]);
+  for (const category of serviceFilterCategories.filter(cat => cat !== "veterinari")) {
+    assert.deepEqual(getVisibleDirectoryCategoryFilterFields(category, {}, {}, "admin"),
+      getVisibleDirectoryCategoryFilterFields(category, {}, {}, "partner"), category);
+  }
+  assert.equal(getVisibleDirectoryCategoryFilterFields("veterinari", {}, {}, "admin")
+    .find(field => field.id === emergency).status, "missing");
+  assert.deepEqual(buildDirectoryCategoryFilterPatch("veterinari", {}, {}).updates, {});
+  assert.deepEqual(buildDirectoryCategoryFilterPatch("veterinari", {}, {[emergency]: "yes"}).updates, {[emergency]: "yes"});
+  const ui = source("components/directory-category-filter-fields.tsx");
+  assert.match(ui, /audience = "partner"/);
+  assert.match(ui, /getVisibleDirectoryCategoryFilterFields\(category, originalValues, reviewStates, audience\)/);
+  assert.match(ui, /data-emergency-filter-authority/);
+  const adminEditor = source("components/admin-directory-editor.tsx");
+  assert.match(adminEditor, /<DirectoryCategoryFilterFields[\s\S]*?audience="admin"/);
+  const partnerEditor = source("components/partner-profile-edit-form.tsx");
+  assert.doesNotMatch(partnerEditor, /audience="admin"/);
 });
 
 test("missing, explicit unknown, explicit no, original no and unchanged are distinct", () => {

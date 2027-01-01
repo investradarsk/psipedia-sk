@@ -91,6 +91,7 @@ export function ProfileReviewSubmissionForm({
   const [body, setBody] = useState("");
   const [serviceMonth, setServiceMonth] = useState("");
   const [turnstileToken, setTurnstileToken] = useState("");
+  const [turnstileAttempt, setTurnstileAttempt] = useState(0);
   const [sending, setSending] = useState(false);
   const [fieldError, setFieldError] = useState<string | null>(null);
   const [result, setResult] = useState<{
@@ -98,7 +99,16 @@ export function ProfileReviewSubmissionForm({
     text: string;
     profileHref?: string;
   } | null>(null);
-  const onToken = useCallback((token: string) => setTurnstileToken(token), []);
+  const onToken = useCallback((token: string) => {
+    setTurnstileToken(token);
+    if (token) setFieldError((current) => current === "turnstileToken" ? null : current);
+  }, []);
+
+  function resetTurnstile() {
+    // The submitted token is single-use, even when later server validation fails.
+    setTurnstileToken("");
+    setTurnstileAttempt((attempt) => attempt + 1);
+  }
 
   const bodyHelp = useMemo(
     () => (fieldError === "body" ? "review-body-help review-body-error" : "review-body-help"),
@@ -173,6 +183,7 @@ export function ProfileReviewSubmissionForm({
         setResult({ type, text: data.error || "Recenziu sa nepodarilo odoslať." });
         setFieldError(data.field ?? null);
         queueMicrotask(() => focusField(data.field));
+        resetTurnstile();
         return;
       }
 
@@ -183,6 +194,7 @@ export function ProfileReviewSubmissionForm({
       });
     } catch {
       setResult({ type: "error", text: "Recenziu sa momentálne nepodarilo odoslať." });
+      resetTurnstile();
     } finally {
       setSending(false);
     }
@@ -342,12 +354,10 @@ export function ProfileReviewSubmissionForm({
 
       <div id="review-turnstile" tabIndex={-1}>
         <PartnerTurnstile
+          key={turnstileAttempt}
           siteKey={siteKey}
           action="profile_review_submit"
-          onToken={(token) => {
-            onToken(token);
-            if (token && fieldError === "turnstileToken") setFieldError(null);
-          }}
+          onToken={onToken}
         />
       </div>
 

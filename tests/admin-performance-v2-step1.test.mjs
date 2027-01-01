@@ -49,6 +49,13 @@ test("audit has an explicit deterministic inventory and does not infer bundle si
   }
   assert.equal(output.evidence.searchCategoriesDeclared, 9);
   assert.equal(output.evidence.containsUnindexedSubstringExpression, true);
+  const withoutSubstring = auditAdminSources({
+    sourceReader(path) {
+      const source = readFileSync(new URL("../" + path, import.meta.url), "utf8");
+      return path === "lib/admin-global-search.ts" ? source.replace("instr(", "indexedLookup(") : source;
+    },
+  });
+  assert.equal(withoutSubstring.evidence.containsUnindexedSubstringExpression, false);
   assert.equal(output.evidence.usesD1Batch, true);
   assert.equal(output.evidence.hasSearchAbortController, true);
   assert.equal(output.evidence.shellUsesAttentionPromise, true);

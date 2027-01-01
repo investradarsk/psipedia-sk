@@ -4,6 +4,7 @@ import { ImageDisplay } from "@/components/image-display";
 import type { ImageDisplayConfig } from "@/lib/image-display";
 import type { SmartImageMode } from "@/lib/smart-image";
 import { responsiveMediaSrcSet } from "@/lib/responsive-media";
+import { articleRowThumbnailAlt } from "@/lib/article-thumbnail-alt";
 import { PublicMediaFallback } from "./public-media-fallback";
 import styles from "./public-visual-system.module.css";
 import cardStyles from "./public-article-card.module.css";
@@ -40,6 +41,7 @@ export type PublicArticleCardProps = {
 
 function ArticleMedia({
   image,
+  title,
   variant,
   imagePriority,
   desktopLayout,
@@ -66,7 +68,7 @@ function ArticleMedia({
             ? "(max-width: 980px) 100vw, 55vw"
             : "(max-width: 620px) 100vw, 33vw"
       }
-      alt={image.alt}
+      alt={variant === "row" ? articleRowThumbnailAlt(image.alt, typeof title === "string" ? title : undefined) : image.alt}
       loading={imagePriority ? "eager" : "lazy"}
       fetchPriority={imagePriority ? "high" : "auto"}
       decoding="async"

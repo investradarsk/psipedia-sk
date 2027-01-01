@@ -73,6 +73,11 @@ try {
     database.prepare('DELETE FROM managed_events WHERE created_by = ?').run(marker);
     database.exec(readFileSync(`tests/fixtures/${name}.sql`,'utf8'));
   }
+  // Exercise realistic public search over a bounded fixture corpus, not just
+  // short ASCII titles. This updates local test data only.
+  const realisticExcerpt = 'E2E Košice — ' + 'Odborné podujatie – počas tréningu sa účastníci naučia dôležité zásady. „Bezpečný výcvik“ 🐕. '.repeat(15);
+  database.prepare(`UPDATE managed_events SET excerpt = ?
+    WHERE id IN (SELECT id FROM managed_events WHERE created_by='listing-phase3-local-ci' ORDER BY id LIMIT 195)`).run(realisticExcerpt);
   database.exec("DELETE FROM managed_events WHERE created_by='final-audit-local-ci' AND slug LIKE 'final-audit-%'");
   const insert=database.prepare(`INSERT INTO managed_events(slug,title,excerpt,event_type,status,start_date,end_date,city,region,venue,organizer,description,practical_info,cancelled,image_url,image_display,created_at,updated_at,published_at,created_by,updated_by) VALUES (?,?,?,?, 'published',?,?,?,?,?,?,?, ?,?,?,?,?,?,?,?,?)`);
   const types=['Výstava','Preteky','Seminár','Tréning','Stretnutie','Iné'];

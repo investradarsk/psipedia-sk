@@ -17,6 +17,8 @@ test("every public profile hero uses the existing PhotoSwipe controller rather t
   assert.match(gallery, /const href = \/\^\(\?:https\?:/);
   assert.match(barrel, /PublicPhotoLightboxLink/);
   assert.match(enhancer, /import\("photoswipe\/lightbox"\)/);
+  assert.match(enhancer, /dialog\?\.setAttribute\("aria-label", links\(\)\.length === 1 \? "Zväčšená fotografia" : "Galéria fotografií"\)/);
+  assert.match(enhancer, /dialog\?\.setAttribute\("aria-modal", "true"\)/);
   assert.match(styles, /\.heroMedia a\[data-profile-photo-lightbox\]/);
   assert.match(styles, /cursor: zoom-in/);
   assert.match(styles, /:focus-visible/);
@@ -284,7 +286,7 @@ test("article hero and all in-body photos share one enhancer scope without captu
   assert.match(detail, /groupedPhotos relatedImages=\{magazine\.relatedImages\}/);
   assert.match(blocks, /<PublicPhotoLightboxLink src=\{block\.url\}/);
   assert.match(blocks, /grouped=\{groupedPhotos\}/);
-  assert.match(blocks, /className="article-related-photo-card"[\s\S]*?<Link href=\{href\}>[\s\S]*?relatedImages\[href\]/);
+  assert.match(blocks, /className="article-related-photo-card"[\s\S]*?<Link href=\{href\} data-analytics-action="related-content">\s*\{relatedImages\[href\] && <img className="article-related-photo-card-image" src=\{relatedImages\[href\]\}/);
   assert.match(magazine, /await getPublishedArticle\(slug\)/);
   assert.match(magazine, /articleHref\(target\)/);
 });
