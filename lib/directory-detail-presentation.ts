@@ -257,11 +257,10 @@ export function presentDirectoryEmergencyFacts(
         ? [{ label: emergencyReferenceLabel, value: historical.value }] : []),
     ]);
   }
-  // An explicit unknown is distinct from an absent or unavailable lookup.
-  // Don't add an empty health panel to a vet with no historical fact and no choice.
-  if (!historical && choice !== "unknown") return facts;
-  const value = choice === "unknown" ? "Neznáme"
-    : choice === null ? "Nezadané"
+  // V3 intentionally stores no row for unknown. Distinguish that from a
+  // failed read, and don't create an empty health panel without any known fact.
+  if (!historical) return facts;
+  const value = choice === null ? "Neznáme (bez explicitnej voľby V3)"
     : "Údaj filtra nie je dostupný";
   return replaceHistorical([
     { label: "Pohotovosť", value },
