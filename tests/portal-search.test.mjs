@@ -323,3 +323,39 @@ test("actual server SQL keeps city, district and region results distinct",()=>{
  assert.ok(eventSpec.bindings.some(value=>typeof value==="string"&&value.startsWith("[")&&JSON.parse(value).includes("biely kostol")));
  } finally {db.close();}
 });
+
+test("actual global article SQL finds a canonical slug despite an inflected headline", () => {
+  const db = new DatabaseSync(":memory:");
+  try {
+    db.exec(`CREATE TABLE managed_articles (
+      slug TEXT, title TEXT, excerpt TEXT, intro TEXT, focus_keyword TEXT,
+      category TEXT, portal_section TEXT, portal_subpage TEXT, status TEXT,
+      published_at TEXT, image_url TEXT, news_category TEXT
+    );
+    INSERT INTO managed_articles VALUES
+      ('leila-fixture-utulok','Dvojmesačnú Leilu odmietli','Zodpovednosť za zviera','',NULL,'novinky','novinky','ochrana-a-pravo','published','2026-01-01T00:00:00Z','','ochrana-a-pravo'),
+      ('leila-fixture-old','Príbeh zvieraťa',NULL,NULL,NULL,NULL,'starostlivost','','scheduled','2025-01-01T00:00:00Z','',''),
+      ('leila-fixture-future','Pripravovaná správa','','','','novinky','novinky','','scheduled','9999-01-01T00:00:00Z','',''),
+      ('leila-fixture-draft','Koncept','','','','novinky','novinky','','draft','2025-01-01T00:00:00Z','',''),
+      ('independent-clanok','Príbeh iného zvieraťa','','','','novinky','novinky','','published','2025-01-01T00:00:00Z','',''),
+      ('ordinary-title-hit','LEILA v príbehu','','','','novinky','novinky','','published','2025-01-01T00:00:00Z','','');`);
+    const search = (query) => {
+      const spec = buildPortalSearchQuerySpecsForTest(query, 24)
+        .find((candidate) => candidate.sql.includes("FROM managed_articles a"));
+      assert.ok(spec, query);
+      return db.prepare(spec.sql).all(...spec.bindings);
+    };
+    for (const query of ["Leila", "LEILA", "Leíla"]) {
+      const rows = search(query);
+      assert.deepEqual(rows.map((row) => row.href).sort(), [
+        "/novinky/leila-fixture-utulok",
+        "/novinky/ordinary-title-hit",
+        "/starostlivost/leila-fixture-old",
+      ]);
+      assert.equal(rows[0].href, "/novinky/ordinary-title-hit", "headline ranks before a slug-only match");
+      assert.equal(rows[0].source_total, 3);
+    }
+    assert.deepEqual(search("Leila utulok").map((row) => row.href), ["/novinky/leila-fixture-utulok"]);
+    assert.deepEqual(search("Leila nenajditelne"), []);
+  } finally { db.close(); }
+});
