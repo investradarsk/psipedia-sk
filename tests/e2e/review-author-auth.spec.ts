@@ -17,7 +17,13 @@ async function installTurnstileMock(page: Page) {
       render(_container: HTMLElement, options: Record<string, unknown>) {
         const attempt = ++mock.reviewWidgetRenders;
         const callback = options.callback as ((token: string) => void) | undefined;
-        queueMicrotask(() => callback?.("review-e2e-turnstile-token-" + attempt));
+        // Distinct tokens model the two forms under this regression. The
+        // separately tested profile-review submission page retains its
+        // existing constant fixture token when this suite navigates there.
+        const token = options.action === "review_author_auth_request" || window.location.pathname.endsWith("/hodnotit")
+          ? "review-e2e-turnstile-token-" + attempt
+          : "review-e2e-turnstile-token";
+        queueMicrotask(() => callback?.(token));
         return "review-e2e-widget-" + attempt;
       },
       remove() {},
