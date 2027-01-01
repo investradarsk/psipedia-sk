@@ -569,7 +569,7 @@ test.describe("admin directory v2", () => {
     await expect(categoryFields.getByRole("combobox", { name: "Pohotovosť", exact: true })).toBeVisible();
     await expect(categoryFields.getByRole("combobox", { name: "Pohotovosť", exact: true })).toHaveValue("");
     await expect(categoryFields.getByRole("combobox", { name: "Návštevy doma", exact: true })).toHaveCount(0);
-    await expect(categoryFields.locator("[data-emergency-filter-authority]")).toContainText("nemení historický text detailu ani vlastnosť Služby V3");
+    await expect(categoryFields.locator("[data-emergency-filter-authority]")).toContainText("používa výlučne Pohotovosť v sekcii Služby V3");
 
     // Create a private draft first. The real independent category write is
     // exercised on the existing editor below, not through an API mock.
