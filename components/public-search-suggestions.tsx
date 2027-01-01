@@ -6,7 +6,6 @@ import { useEffect, useId, useMemo, useRef, useState, type RefObject } from "rea
 import type { PublicSearchSuggestionGroup } from "@/lib/portal-search-suggestions";
 import { ArrowIcon, SearchIcon } from "@/components/icons";
 import styles from "./public-search-suggestions.module.css";
-import { PublicSearchQuickLinks } from "./public-search-quick-links";
 
 type SearchResponse = { groups?: PublicSearchSuggestionGroup[]; total?: number };
 type SearchState = {
@@ -167,10 +166,8 @@ export function PublicSearchSuggestions({
   }, [inputRef, enabled, isOpen, status, suggestions, selected, router, mode, onNavigate, normalizedQuery]);
 
   if (!enabled) return null;
-  if (normalizedQuery.length < 2) {
-    if (mode !== "modal") return null;
-    return <PublicSearchQuickLinks onNavigate={onNavigate} />;
-  }
+  // The lightweight wrapper owns the static shortcuts for short queries.
+  if (normalizedQuery.length < 2) return null;
   if (dismissedFor === normalizedQuery) return null;
 
   let cursor = 0;
