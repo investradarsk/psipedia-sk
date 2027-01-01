@@ -125,6 +125,63 @@ test.beforeEach(async ({ page, baseURL }) => {
   await page.addInitScript(() => localStorage.setItem("psipedia-cookie-consent", "necessary"));
 });
 
+
+for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
+  test(`favorites can remove available and unavailable bookmarks on ${viewport.width}px`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    const existing = "e2e-clanok-bez-obrazka";
+    const missing = "e2e-archived-bookmark-does-not-exist";
+    await page.addInitScript(({ missing }) => {
+      if (sessionStorage.getItem("e2e-favorites-seeded")) return;
+      sessionStorage.setItem("e2e-favorites-seeded", "1");
+      localStorage.setItem("psipedia-favorites", JSON.stringify([missing]));
+    }, { missing });
+
+    // A real published article is saved from its detail and read via the real
+    // favorites API together with an unavailable local bookmark.
+    await page.goto("/starostlivost/" + existing, { waitUntil: "domcontentloaded" });
+    await expect(page.getByRole("link", { name: "Obľúbené články: 1", exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "Uložiť medzi obľúbené", exact: true }).click();
+    await expect(page.getByRole("link", { name: "Obľúbené články: 2", exact: true })).toBeVisible();
+    await page.goto("/oblubene", { waitUntil: "domcontentloaded" });
+    const main = page.locator("main#obsah");
+    const unavailable = main.getByRole("region", { name: "Momentálne nedostupné záložky" });
+    const removeAvailable = main.getByRole("button", { name: "Odstrániť z obľúbených: E2E článok bez hero obrázka", exact: true });
+    const removeMissing = unavailable.getByRole("button", { name: "Odstrániť záložku: " + missing });
+    const listHeading = main.getByRole("heading", { name: "Tvoje záložky" });
+    await expect(removeAvailable).toBeVisible();
+    await expect(removeMissing).toBeVisible();
+    await expectNoSeriousAccessibilityViolations(page);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1);
+
+    await removeAvailable.focus();
+    await removeAvailable.press("Enter");
+    await expect(listHeading).toBeFocused();
+    await expect(page.getByRole("link", { name: "Obľúbené články: 1", exact: true })).toBeVisible();
+    await expect(removeAvailable).toHaveCount(0);
+    await expect(removeMissing).toBeVisible();
+    await expect(main.getByText("Zatiaľ tu nič nie je", { exact: true })).toHaveCount(0);
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await expect(removeMissing).toBeVisible();
+    // A failed refresh must not silently erase the remaining bookmark or claim
+    // that the library is empty.
+    await page.route("**/api/public/articles/favorites?*", (route) =>
+      route.fulfill({ status: 503, contentType: "application/json", body: '{"error":"unavailable"}' }),
+    );
+    await main.getByRole("button", { name: "Skúsiť znova" }).click();
+    await expect(main.getByText("Obľúbené články sa nepodarilo načítať")).toBeVisible();
+    expect(await page.evaluate(() => JSON.parse(localStorage.getItem("psipedia-favorites") || "[]"))).toEqual([missing]);
+    await page.unroute("**/api/public/articles/favorites?*");
+    await main.getByRole("button", { name: "Skúsiť znova" }).click();
+    await expect(removeMissing).toBeVisible();
+    await removeMissing.click();
+    await expect(listHeading).toBeFocused();
+    await expect(main.getByText("Zatiaľ tu nič nie je", { exact: true })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Obľúbené články", exact: true })).toBeVisible();
+    expect(await page.evaluate(() => JSON.parse(localStorage.getItem("psipedia-favorites") || "[]"))).toEqual([]);
+  });
+}
+
 test("closing a desktop submenu keeps its links out of the Tab order", async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== "desktop-chromium", "Desktop keyboard interaction");
   await page.setViewportSize({ width: 1440, height: 900 });
