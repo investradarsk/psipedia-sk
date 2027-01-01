@@ -116,7 +116,12 @@ export function BreedBrowser({
   useEffect(() => {
     if (lastObservedSearch.current === searchSignature) return;
     lastObservedSearch.current = searchSignature;
-    if (lastWrittenSearch.current === searchSignature) return;
+    if (lastWrittenSearch.current === searchSignature) {
+      // Acknowledge this write once, so navigating back to the same filtered
+      // URL later is treated as external navigation, not a stale own write.
+      lastWrittenSearch.current = null;
+      return;
+    }
     const params = new URLSearchParams(searchSignature);
     const incoming = parseBreedAtlasFilters({
       q: params.get("q") ?? undefined,
@@ -130,6 +135,7 @@ export function BreedBrowser({
       if (window.location.pathname !== "/plemena" ||
           new URLSearchParams(window.location.search).toString() !== searchSignature ||
           lastWrittenSearch.current === searchSignature) return;
+      lastWrittenSearch.current = null;
       setQuery(incoming.query);
       setSelectedOrigin(incoming.origin || "all");
       setSelectedGroup(incoming.fciGroup || "all");
