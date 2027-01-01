@@ -97,7 +97,13 @@ export function auditAdminSources({
     targets: files,
     evidence: {
       searchCategoriesDeclared: (searchSource.match(/category:\s*"[^"]+",\s*prefix:/g) ?? []).length,
-      containsUnindexedSubstringExpression: searchSource.includes("instr(lower(coalesce("),
+      // Both the legacy lower()/coalesce() and the accent-folded
+      // INSTR implementation still scan text rather than use an index.
+      containsUnindexedSubstringExpression: searchSource.includes("instr(lower(coalesce(") ||
+        (searchSource.includes("instr(${foldSearchSql(") &&
+          searchSource.includes("coalesce(${column}, '')") &&
+          searchSource.includes('foldSearchSql("?")') &&
+          searchSource.includes("replace(${sql},")),
       usesD1Batch: searchSource.includes("database.batch"),
       hasSearchAbortController: quickSearch.includes("new AbortController()"),
       hasQuickSearchTtl: quickSearch.includes("SEARCH_CACHE_TTL_MS"),
