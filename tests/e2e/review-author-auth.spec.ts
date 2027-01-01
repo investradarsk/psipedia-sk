@@ -11,11 +11,14 @@ const RETURN_TO = PROFILE + "#recenzie";
 
 async function installTurnstileMock(page: Page) {
   await page.addInitScript(() => {
-    (window as unknown as { turnstile: unknown }).turnstile = {
+    const mock = window as unknown as { turnstile: unknown; reviewWidgetRenders: number };
+    mock.reviewWidgetRenders = 0;
+    mock.turnstile = {
       render(_container: HTMLElement, options: Record<string, unknown>) {
+        const attempt = ++mock.reviewWidgetRenders;
         const callback = options.callback as ((token: string) => void) | undefined;
-        queueMicrotask(() => callback?.("review-e2e-turnstile-token"));
-        return "review-e2e-widget";
+        queueMicrotask(() => callback?.("review-e2e-turnstile-token-" + attempt));
+        return "review-e2e-widget-" + attempt;
       },
       remove() {},
     };
@@ -231,4 +234,101 @@ test("reviewer auth is accessible and has no horizontal overflow at 390x844", as
     .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
     .analyze();
   expect(accessibility.violations, JSON.stringify(accessibility.violations, null, 2)).toEqual([]);
+});
+
+test("reviewer e-mail can be corrected after a consumed token without losing input", async ({ page, baseURL }, testInfo) => {
+  test.skip(!["desktop-chromium", "mobile-chromium"].includes(testInfo.project.name), "local reviewer retry contract");
+  expect(baseURL).toBe("http://localhost:5173");
+  const requests: Array<{ email: string; turnstileToken: string }> = [];
+  await page.route("**/api/review-author/auth/request-link", async (route) => {
+    expect(new URL(route.request().url()).origin).toBe(baseURL);
+    expect(route.request().method()).toBe("POST");
+    const payload = route.request().postDataJSON() as { email: string; turnstileToken: string };
+    requests.push(payload);
+    const first = requests.length === 1;
+    const reused = !first && requests[0].turnstileToken === payload.turnstileToken;
+    await route.fulfill({
+      status: first ? 503 : reused ? 400 : 202,
+      contentType: "application/json",
+      body: JSON.stringify(first || reused
+        ? { error: first ? "Lokálny mock: dočasná chyba." : "Lokálny mock: použitý token." }
+        : { message: "Lokálny mock: nový overovací odkaz." }),
+    });
+  });
+  await page.goto("/recenzia/prihlasenie");
+  const email = page.getByLabel("E-mail");
+  const submit = page.getByRole("button", { name: "Poslať overovací odkaz" });
+  await expect(submit).toBeEnabled();
+  const renders = () => page.evaluate(() => (window as unknown as { reviewWidgetRenders: number }).reviewWidgetRenders);
+  const initial = await renders();
+  await email.fill("fixture-reviewer@example.invalid");
+  expect(await renders()).toBe(initial);
+  await submit.click();
+  await expect(page.getByText("Lokálny mock: dočasná chyba.", { exact: true })).toBeVisible();
+  await expect(email).toHaveValue("fixture-reviewer@example.invalid");
+  await expect.poll(renders).toBe(initial + 1);
+  await email.fill("fixture-reviewer-corrected@example.invalid");
+  await expect(submit).toBeEnabled();
+  await submit.click();
+  await expect(page.getByText("Lokálny mock: nový overovací odkaz.", { exact: true })).toBeVisible();
+  await expect.poll(renders).toBe(initial + 2);
+  expect(requests).toHaveLength(2);
+  expect(requests[1].email).toBe("fixture-reviewer-corrected@example.invalid");
+  expect(requests[1].turnstileToken).not.toBe(requests[0].turnstileToken);
+});
+
+test("e-shop stars survive failure and can be created then updated with fresh local tokens", async ({ page, context, baseURL }, testInfo) => {
+  test.skip(!["desktop-chromium", "mobile-chromium"].includes(testInfo.project.name), "local e-shop retry contract");
+  expect(baseURL).toBe("http://localhost:5173");
+  await context.addCookies([{
+    name: "__Host-psipedia_review_author_session",
+    value: "reviews-2b-session-desktop-000000000000000001",
+    url: "https://localhost:5173", httpOnly: true, secure: true, sameSite: "Strict",
+  }]);
+  const requests: Array<Record<string, unknown>> = [];
+  await page.route("**/api/review-author/eshop-ratings", async (route) => {
+    expect(new URL(route.request().url()).origin).toBe(baseURL);
+    expect(route.request().method()).toBe("POST");
+    const payload = route.request().postDataJSON() as Record<string, unknown>;
+    const reused = requests.some(item => item.turnstileToken === payload.turnstileToken);
+    requests.push(payload);
+    const attempt = requests.length;
+    await route.fulfill({
+      status: attempt === 1 ? 503 : reused ? 400 : attempt === 2 ? 201 : 200,
+      contentType: "application/json",
+      body: JSON.stringify(attempt === 1 || reused
+        ? { error: attempt === 1 ? "Lokálny mock: hodnotenie dočasne nedostupné." : "Lokálny mock: použitý token." }
+        : { success: true, created: attempt === 2, message: attempt === 2 ? "Lokálny mock: hodnotenie uložené." : "Lokálny mock: hodnotenie aktualizované." }),
+    });
+  });
+  const result = await page.goto("/recenzie/eshopy/spokojny-pes/hodnotit");
+  expect(result?.status()).toBe(200);
+  const submit = page.getByRole("button", { name: "Odoslať hodnotenie" });
+  await expect(submit).toBeVisible();
+  const renders = () => page.evaluate(() => (window as unknown as { reviewWidgetRenders: number }).reviewWidgetRenders);
+  await expect.poll(renders).toBeGreaterThan(0);
+  const initial = await renders();
+  for (const field of ["delivery", "communication", "assortment", "price", "overall"]) {
+    await page.locator('input[name="eshop-' + field + '"][value="4"]').locator("xpath=..").click();
+  }
+  expect(await renders()).toBe(initial);
+  await expect(submit).toBeEnabled();
+  await submit.click();
+  await expect(page.getByText("Lokálny mock: hodnotenie dočasne nedostupné.", { exact: true })).toBeVisible();
+  await expect.poll(renders).toBe(initial + 1);
+  for (const field of ["delivery", "communication", "assortment", "price", "overall"]) {
+    await expect(page.locator('input[name="eshop-' + field + '"][value="4"]')).toBeChecked();
+  }
+  await expect(submit).toBeEnabled();
+  await submit.click();
+  await expect(page.getByText("Lokálny mock: hodnotenie uložené.", { exact: true })).toBeVisible();
+  await expect.poll(renders).toBe(initial + 2);
+  const update = page.getByRole("button", { name: "Aktualizovať hodnotenie" });
+  await expect(update).toBeEnabled();
+  await page.locator('input[name="eshop-overall"][value="5"]').locator("xpath=..").click();
+  await update.click();
+  await expect(page.getByText("Lokálny mock: hodnotenie aktualizované.", { exact: true })).toBeVisible();
+  expect(requests).toHaveLength(3);
+  expect(new Set(requests.map(item => item.turnstileToken)).size).toBe(3);
+  expect(requests.map(item => item.overall)).toEqual([4, 4, 5]);
 });
