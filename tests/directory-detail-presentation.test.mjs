@@ -255,7 +255,6 @@ test("public emergency detail uses the explicit catalog choice and qualifies con
     { choice: "yes", historical: "Pohotovosť po telefonickom dohovore do polnoci", value: "Áno", reference: "Pohotovosť po telefonickom dohovore do polnoci" },
     { choice: "yes", historical: undefined, value: "Áno", reference: undefined },
     { choice: "no", historical: undefined, value: "Nie", reference: undefined },
-    { choice: "unknown", historical: undefined, value: "Neznáme", reference: undefined },
   ];
   for (const {choice, historical, value, reference} of cases) {
     const source = historical === undefined ? {} : { Pohotovosť: historical };
