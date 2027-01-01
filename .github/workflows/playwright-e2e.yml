@@ -874,6 +874,14 @@ jobs:
           if [ -f .e2e-artifacts/search-1/server.pid ]; then
             kill "$(cat .e2e-artifacts/search-1/server.pid)" 2>/dev/null || true
           fi
+      - name: Upload successful article search badge visual evidence
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: search-article-badge-evidence-${{ github.run_attempt }}
+          path: test-results/playwright/**/search-section-*.png
+          if-no-files-found: warn
+          retention-days: 14
       - name: Upload SEARCH-1 evidence on failure
         if: failure()
         uses: actions/upload-artifact@v4

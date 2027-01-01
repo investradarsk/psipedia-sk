@@ -168,7 +168,7 @@ test("DS-3 main search shares one visual contract without changing GET destinati
   assert.match(eventPage, /hidden=\{\s*searchHidden\s*\}/);
   assert.match(
     reviews,
-    /hidden=\{\s*\[\s*\{\s*name:\s*"sekcia",\s*value:\s*"recenzie"\s*\}\s*\]\s*\}/,
+    /hidden=\{searchingEshops \? \[\{ name: "typ", value: "eshopy" \}\] : \[\{ name: "sekcia", value: "recenzie" \}\]\}/,
   );
   assert.match(results, /name: "sekcia", value: section/);
   assert.match(results, /name: "podsekcia", value: subsection/);

@@ -19,6 +19,7 @@ import {
 } from "@/components/public-visual-system";
 import { directoryCategories, getDirectoryCategory } from "@/lib/directory";
 import type { PublicEshop } from "@/lib/eshop-ratings";
+import { filterPublishedEshops } from "@/lib/eshop-search";
 import type { Article } from "@/lib/content";
 import type { PortalSection } from "@/lib/portal";
 import { articlePortalSection, portalSubpageHref } from "@/lib/portal";
@@ -114,6 +115,8 @@ export async function ReviewsHub({
   view = "all",
   serviceCategory = "",
   serviceQuery = "",
+  eshopQuery = "",
+  eshopLoadFailed = false,
   serviceSort = "rating",
   servicePage = 1,
   serviceOpen = 0,
@@ -126,6 +129,8 @@ export async function ReviewsHub({
   view?: ReviewsHubView;
   serviceCategory?: string;
   serviceQuery?: string;
+  eshopQuery?: string;
+  eshopLoadFailed?: boolean;
   serviceSort?: ServiceReviewSort;
   servicePage?: number;
   serviceOpen?: number;
@@ -139,7 +144,10 @@ export async function ReviewsHub({
   const showEshops = view === "all" || view === "eshops";
   const populatedProducts = showProducts && reviewArticles.length >= 2;
   const populatedServices = view === "all" && profileReviews.length >= 2;
-  const populatedEshops = showEshops && eshops.length >= 2;
+  const searchingEshops = view === "eshops";
+  const query = searchingEshops ? eshopQuery.trim() : "";
+  const matchingEshops = filterPublishedEshops(eshops, query);
+  const populatedEshops = showEshops && matchingEshops.length >= 2;
   const heroVisual = await getSectionHeroVisual("section.recenzie");
 
   return (
@@ -160,16 +168,19 @@ export async function ReviewsHub({
             visual={heroVisual}
             portalSearchSlot={
               <HomePortalSearch
-                panelLabel="Vyhľadávanie recenzií"
+                panelLabel={searchingEshops ? "Vyhľadávanie e-shopov" : "Vyhľadávanie článkov a testov"}
                 eyebrow="ČO HĽADÁŠ?"
-                title="Nájdi recenziu alebo test."
+                title={searchingEshops ? "Nájdi e-shop." : "Nájdi článok alebo redakčný test."}
                 shortcuts={[]}
                 searchScope="reviews"
-                action="/hladat"
+                action={searchingEshops ? "/recenzie" : "/hladat"}
                 id="reviews-hub-query"
-                label="Hľadať v recenziách a testoch"
-                placeholder="Hľadať produkt alebo tému…"
-                hidden={[{ name: "sekcia", value: "recenzie" }]}
+                label={searchingEshops ? "Hľadať e-shop" : "Hľadať v článkoch a testoch"}
+                placeholder={searchingEshops ? "Názov e-shopu alebo sortiment…" : "Hľadať produkt alebo tému…"}
+                defaultValue={query}
+                allowEmpty={searchingEshops}
+                buttonLabel={searchingEshops ? "Nájsť e-shop" : "Nájsť články"}
+                hidden={searchingEshops ? [{ name: "typ", value: "eshopy" }] : [{ name: "sekcia", value: "recenzie" }]}
               />
             }
           />
@@ -340,9 +351,12 @@ export async function ReviewsHub({
                 title="Hodnotenia nákupnej skúsenosti"
                 description="Používateľ ohodnotí päť oblastí od 1 do 5. Na odoslanie stačí overený e-mail; externé hviezdičky sa do skóre Psipedia nemiešajú."
               />
-              {eshops.length ? (
+              {searchingEshops && query ? (
+                <p>{!eshopLoadFailed ? <>{matchingEshops.length} / {eshops.length} e-shopov · </> : null}<Link href={viewHref("eshops")}>Zrušiť vyhľadávanie</Link></p>
+              ) : null}
+              {matchingEshops.length ? (
                 <PublicContentList className={styles.eshopGrid} label="E-shopy a ich hodnotenia">
-                  {eshops.map((shop) => (
+                  {matchingEshops.map((shop) => (
                     <PublicContentListItem
                       key={shop.id}
                       href={`/recenzie/eshopy/${shop.slug}`}
@@ -370,8 +384,7 @@ export async function ReviewsHub({
                 </PublicContentList>
               ) : (
                 <PublicEmptyState variant="context" className={styles.emptyState}>
-                  <strong>Profily e-shopov sa momentálne nepodarilo načítať.</strong>
-                  <p>Skúste to prosím neskôr.</p>
+                  {eshopLoadFailed ? <><strong>Profily e-shopov sa momentálne nepodarilo načítať.</strong><p>Skúste to prosím neskôr.</p></> : query ? <><strong>Nenašli sa žiadne e-shopy.</strong><p>Skúste iný názov alebo sortiment.</p></> : <strong>Zatiaľ nie sú zverejnené žiadne e-shopy.</strong>}
                 </PublicEmptyState>
               )}
               {view === "all" ? (

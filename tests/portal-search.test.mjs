@@ -25,6 +25,34 @@ import {
   portalSearchMapHref,
 } from "../lib/portal-search.ts";
 
+import { articleTopicLabel, searchArticleTopicLabel } from "../lib/article-card-presentation.ts";
+
+test("search article badges match canonical public article cards", () => {
+  for (const [section, label] of [
+    ["steniatka", "Šteniatka"],
+    ["starostlivost", "Zdravie a starostlivosť"],
+    ["aktivity", "Výcvik a aktivity"],
+    ["recenzie", "Recenzie a testy"],
+    ["clanky", "Život so psom"],
+    ["novinky", "Veda"],
+  ]) {
+    const item = {
+      href: `/${section}/fixture`,
+      type: section === "novinky" ? "Novinka" : "Článok",
+      category: "Život so psom",
+      newsCategory: "veda-a-zdravie",
+    };
+    assert.equal(searchArticleTopicLabel(item), label);
+    assert.equal(searchArticleTopicLabel(item), articleTopicLabel({
+      portalSection: section,
+      category: item.category,
+      newsCategory: item.newsCategory,
+    }));
+  }
+  assert.equal(searchArticleTopicLabel({ href: "/clanky/test", type: "Článok" }), "Článok");
+  assert.equal(searchArticleTopicLabel({ href: "/novinky/test", type: "Novinka" }), "Zo sveta psov");
+});
+
 test("normalization removes Slovak diacritics, case and repeated whitespace", () => {
   assert.equal(normalizePortalSearch("  VETERINÁR   v   TRNAVE  "), "veterinar v trnave");
   assert.deepEqual(tokenizePortalSearch("  Psí   hotel Nitra  "), ["psi", "hotel", "nitra"]);
