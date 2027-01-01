@@ -177,6 +177,7 @@ test.describe("PSIPEDIA-SERVICES-PROFILE-UX-1", () => {
 
     await trigger.click();
     await expect(dialog).toBeVisible();
+    await expect(dialog).toBeFocused();
     await dialog.getByRole("button", { name: "Zavrieť", exact: true }).click();
     await expect(dialog).toHaveCount(0);
   });
