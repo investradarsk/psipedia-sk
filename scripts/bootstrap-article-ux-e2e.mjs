@@ -236,6 +236,7 @@ const articleFixtures = [
     sections: [],
     sources: [],
     imageUrl: "/images/zdravie-veterinar.webp",
+    imageAlt: "Veterinár pri vyšetrení psa",
     readingMinutes: 3,
     publishedAt: "2026-09-18T08:00:00.000Z",
     showUpdated: false,
