@@ -5,6 +5,7 @@ import { PublicPageAffiliateBanner } from "@/components/public-page-affiliate-ba
 import { PublicFilterLayout, PublicFilterPanel } from "@/components/public-filters";
 
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import {
   PublicEmptyState,
   PublicFilterTag,
@@ -13,7 +14,7 @@ import {
   PublicSelect,
   PublicTextInput,
 } from "@/components/public-visual-system/public-form-controls";
-import { Fragment, useEffect, useMemo, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { Article, FciGroup } from "@/lib/content";
 import { BreedArticleCollection } from "@/components/breed-article-collection";
 import type { BreedAtlasCard } from "@/lib/breed-store";
@@ -25,6 +26,7 @@ import {
 import {
   breedAtlasHref,
   listFciSectionOptions,
+  parseBreedAtlasFilters,
   validFciSectionForGroup,
   type BreedAtlasFilters,
 } from "@/lib/breed-atlas";
@@ -67,6 +69,9 @@ export function BreedBrowser({
   actions?: ReactNode;
   hidePrimarySearch?: boolean;
 }) {
+  const searchSignature = useSearchParams().toString();
+  const lastObservedSearch = useRef(searchSignature);
+  const lastWrittenSearch = useRef<string | null>(null);
   const [query, setQuery] = useState(initialFilters.query);
   const [expandedGroups, setExpandedGroups] = useState<Set<number>>(() =>
     initialFilters.fciGroup ? new Set([Number(initialFilters.fciGroup)]) : new Set(),
@@ -103,6 +108,46 @@ export function BreedBrowser({
     [breeds, selectedGroup],
   );
 
+  // Instant filtering writes the browser URL without a server navigation.
+  // A later Link navigation (including the header's Plemená link or reset)
+  // can reuse this component's original server key, so its original props
+  // are not enough. Observe the actual URL and restore the whole filter
+  // state on external navigation; ignore our own instant-filter writes.
+  useEffect(() => {
+    if (lastObservedSearch.current === searchSignature) return;
+    lastObservedSearch.current = searchSignature;
+    if (lastWrittenSearch.current === searchSignature) {
+      // Acknowledge this write once, so navigating back to the same filtered
+      // URL later is treated as external navigation, not a stale own write.
+      lastWrittenSearch.current = null;
+      return;
+    }
+    const params = new URLSearchParams(searchSignature);
+    const incoming = parseBreedAtlasFilters({
+      q: params.get("q") ?? undefined,
+      fciGroup: params.get("fciGroup") ?? undefined,
+      fciSection: params.get("fciSection") ?? undefined,
+      origin: params.get("origin") ?? undefined,
+    });
+    // The URL context can briefly lag during rapid instant-filter updates.
+    // Apply only the current external location, after this navigation commit.
+    queueMicrotask(() => {
+      if (window.location.pathname !== "/plemena" ||
+          new URLSearchParams(window.location.search).toString() !== searchSignature ||
+          lastWrittenSearch.current === searchSignature) return;
+      lastWrittenSearch.current = null;
+      setQuery(incoming.query);
+      setSelectedOrigin(incoming.origin || "all");
+      setSelectedGroup(incoming.fciGroup || "all");
+      setSelectedSection(validFciSectionForGroup(breeds, incoming.fciGroup, incoming.fciSection));
+      setExpandedGroups(incoming.fciGroup ? new Set([Number(incoming.fciGroup)]) : new Set());
+      if (hidePrimarySearch) {
+        const input = document.getElementById("breed-hero-search");
+        if (input instanceof HTMLInputElement) input.value = incoming.query;
+      }
+    });
+  }, [searchSignature, breeds, hidePrimarySearch]);
+
   useEffect(() => {
     const href = breedAtlasHref({
       query,
@@ -112,6 +157,7 @@ export function BreedBrowser({
     });
     const { pathname, search, hash } = window.location;
     if (href !== pathname + search) {
+      lastWrittenSearch.current = new URLSearchParams(href.split("?")[1] ?? "").toString();
       window.history.replaceState(null, "", href + hash);
     }
     // Keep hero form facets in step with client-side FCI and origin changes.

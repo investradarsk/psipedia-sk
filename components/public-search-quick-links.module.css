@@ -1,0 +1,22 @@
+.quickLinks { margin-top: 15px; }
+.quickLinks p { margin: 0 0 10px; color: var(--muted); font-size: 0.83rem; }
+.quickLinks > div { display: flex; flex-wrap: wrap; gap: 8px; }
+.quickLinks a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 9px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--ps-radius-control);
+  color: var(--forest);
+  background: var(--sage-light);
+  font-size: 0.8rem;
+  font-weight: 700;
+  text-decoration: none;
+}
+.quickLinks a:hover, .quickLinks a:focus-visible { background: var(--sage); }
+.quickLinks a:focus-visible { outline: 2px solid var(--forest); outline-offset: -2px; }
+.quickLinks a:not(:hover):not(:focus-visible) {
+  background: var(--ps-glass-control, var(--sage-light));
+  box-shadow: var(--ps-glass-edge, none);
+}

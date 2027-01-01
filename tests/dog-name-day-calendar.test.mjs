@@ -3,6 +3,8 @@ import test from "node:test";
 import {
   calendarMonthDays,
   calendarMonthLabel,
+  dogNameDaySearchDate,
+  isDogNameDayMonthRecords,
   moveCalendarMonth,
   publishedNamesForCalendarDate,
   resolveDogNameDayCalendar,
@@ -51,4 +53,26 @@ test("canonical publication state, missing dates, multiple names and dedupe", ()
   assert.deepEqual(publishedNamesForCalendarDate("2028-02-29", records), ["Nea", "Rex"]);
   assert.deepEqual(publishedNamesForCalendarDate("2027-02-29", records), []);
   assert.deepEqual(publishedNamesForCalendarDate("2028-02-28", records), []);
+});
+
+test("name-day search links always lead to a real day in a supported calendar year", () => {
+  assert.equal(dogNameDaySearchDate(2027, 2, 29), "2028-02-29");
+  assert.equal(dogNameDaySearchDate(2028, 2, 29), "2028-02-29");
+  assert.equal(dogNameDaySearchDate(2029, 2, 29), "2032-02-29");
+  assert.equal(dogNameDaySearchDate(2099, 2, 29), "2096-02-29");
+  assert.equal(dogNameDaySearchDate(2027, 2, 28), "2027-02-28");
+  assert.equal(dogNameDaySearchDate(2027, 2, 30), null);
+  assert.equal(dogNameDaySearchDate(2100, 2, 29), null);
+  const target = dogNameDaySearchDate(2027, 2, 29);
+  assert.equal(resolveDogNameDayCalendar(target.slice(0, 7), target, "2027-01-01").selectedDay, target);
+});
+
+test("month API accepts a genuine empty published snapshot, rejects malformed or wrong-month data", () => {
+  assert.equal(isDogNameDayMonthRecords([], 2), true);
+  assert.equal(isDogNameDayMonthRecords([record(2, 29, "Polly")], 2), true);
+  assert.equal(isDogNameDayMonthRecords(undefined, 2), false);
+  assert.equal(isDogNameDayMonthRecords([record(1, 1, "Polly")], 2), false);
+  assert.equal(isDogNameDayMonthRecords([record(2, 30, "Polly")], 2), false);
+  assert.equal(isDogNameDayMonthRecords([record(2, 29, "", "published")], 2), false);
+  assert.equal(isDogNameDayMonthRecords([record(2, 29, "Polly", "draft")], 2), false);
 });

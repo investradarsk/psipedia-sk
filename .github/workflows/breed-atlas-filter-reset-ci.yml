@@ -1,0 +1,68 @@
+name: Breed atlas filter reset regression
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "components/breed-browser.tsx"
+      - "lib/breed-atlas.ts"
+      - "tests/breed-origin-options.test.mjs"
+      - "tests/e2e/breed-atlas-filter-reset.spec.ts"
+      - "tests/fixtures/breed-atlas-filter-e2e.sql"
+      - ".github/workflows/breed-atlas-filter-reset-ci.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: breed-atlas-filter-reset-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  atlas:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      PSIPEDIA_E2E_LOCAL_BOOTSTRAP: "1"
+      E2E_BASE_URL: http://localhost:5173
+      CI_BUILD_SOURCE_REVISION: ${{ github.event.pull_request.head.sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Verify source revision
+        run: test "$(git rev-parse HEAD)" = "$CI_BUILD_SOURCE_REVISION"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24.18.0
+          cache: npm
+      - run: npm ci
+      - name: Existing atlas and public filter contracts
+        run: node --experimental-strip-types --test tests/breed-origin-options.test.mjs tests/public-filters-phase2.test.mjs
+      - name: Build verified local public app
+        run: bash scripts/start-public-regression-ci.sh --build-only
+      - run: npx playwright install --with-deps chromium
+      - name: Prepare disposable local D1 and app
+        run: bash scripts/start-public-regression-ci.sh --reuse-build
+      - name: Seed synthetic canonical breeds in isolated local D1 only
+        run: npx wrangler d1 execute DB --local --config dist/server/wrangler.json --persist-to .wrangler/state --file tests/fixtures/breed-atlas-filter-e2e.sql
+      - name: Atlas reset, URL history and SEO on desktop and mobile
+        run: npx playwright test tests/e2e/breed-atlas-filter-reset.spec.ts --project=desktop-chromium --project=mobile-chromium --workers=1 --retries=0
+      - name: Stop local app
+        if: always()
+        run: |
+          if [ -f .e2e-artifacts/public-regression/server.pid ]; then
+            kill "$(cat .e2e-artifacts/public-regression/server.pid)" 2>/dev/null || true
+          fi
+      - name: Upload diagnostics on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: breed-atlas-reset-failure-${{ github.run_attempt }}
+          path: |
+            .e2e-artifacts/public-regression/server.log
+            playwright-report/
+            test-results/
+          if-no-files-found: warn
+          retention-days: 7

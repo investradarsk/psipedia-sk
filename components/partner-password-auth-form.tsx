@@ -23,6 +23,7 @@ export function PartnerPasswordAuthForm({ mode, siteKey, returnTo = null }: Prop
   const [password, setPassword] = useState("");
   const [passwordConfirmation, setPasswordConfirmation] = useState("");
   const [turnstileToken, setTurnstileToken] = useState("");
+  const [turnstileAttempt, setTurnstileAttempt] = useState(0);
   const [sending, setSending] = useState(false);
   const [result, setResult] = useState<{ type: "success" | "error"; text: string } | null>(null);
   const onToken = useCallback((token: string) => setTurnstileToken(token), []);
@@ -57,6 +58,9 @@ export function PartnerPasswordAuthForm({ mode, siteKey, returnTo = null }: Prop
     } catch (error) {
       setResult({ type: "error", text: error instanceof Error ? error.message : "Prihlásenie sa nepodarilo." });
     } finally {
+      // Each request may consume the single-use token even if it fails.
+      setTurnstileToken("");
+      setTurnstileAttempt((attempt) => attempt + 1);
       setSending(false);
     }
   }
@@ -95,6 +99,7 @@ export function PartnerPasswordAuthForm({ mode, siteKey, returnTo = null }: Prop
       ) : null}
 
       <PartnerTurnstile
+        key={turnstileAttempt}
         siteKey={siteKey}
         action={mode === "login" ? "partner_password_login" : "partner_password_register"}
         onToken={onToken}

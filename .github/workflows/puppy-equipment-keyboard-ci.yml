@@ -1,0 +1,66 @@
+name: Puppy equipment keyboard regression
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "components/puppy-equipment-*"
+      - "components/puppy-equipment.module.css"
+      - "lib/puppy-equipment.ts"
+      - "tests/puppy-equipment.test.mjs"
+      - "tests/e2e/puppy-equipment-keyboard.spec.ts"
+      - ".github/workflows/puppy-equipment-keyboard-ci.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: puppy-equipment-keyboard-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  keyboard:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      PSIPEDIA_E2E_LOCAL_BOOTSTRAP: "1"
+      E2E_BASE_URL: http://localhost:5173
+      CI_BUILD_SOURCE_REVISION: ${{ github.event.pull_request.head.sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Verify source revision
+        run: test "$(git rev-parse HEAD)" = "$CI_BUILD_SOURCE_REVISION"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24.18.0
+          cache: npm
+      - run: npm ci
+      - name: Existing personal dog tool contracts
+        run: npm run test:personal-dog-tools
+      - name: Build verified local public app
+        run: bash scripts/start-public-regression-ci.sh --build-only
+      - run: npx playwright install --with-deps chromium
+      - name: Prepare disposable local D1 and app
+        run: bash scripts/start-public-regression-ci.sh --reuse-build
+      - name: Checklist keyboard focus on desktop and mobile
+        run: npx playwright test tests/e2e/puppy-equipment-keyboard.spec.ts --project=desktop-chromium --project=mobile-chromium --workers=1 --retries=0
+      - name: Stop local app
+        if: always()
+        run: |
+          if [ -f .e2e-artifacts/public-regression/server.pid ]; then
+            kill "$(cat .e2e-artifacts/public-regression/server.pid)" 2>/dev/null || true
+          fi
+      - name: Upload diagnostics on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: puppy-equipment-keyboard-failure-${{ github.run_attempt }}
+          path: |
+            .e2e-artifacts/public-regression/server.log
+            playwright-report/
+            test-results/
+          if-no-files-found: warn
+          retention-days: 7

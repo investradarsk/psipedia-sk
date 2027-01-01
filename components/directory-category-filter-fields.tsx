@@ -1,13 +1,12 @@
 "use client";
 
 import { PublicSelect } from "@/components/public-visual-system/public-form-controls";
-import { legacyFacetMappings } from "@/lib/service-catalog-contract";
 
 import { useId } from "react";
 import type { ServiceFilterCategory } from "@/lib/directory-filter-contract";
 import {
   buildDirectoryCategoryFilterPatch,
-  getDirectoryCategoryFilterFields,
+  getVisibleDirectoryCategoryFilterFields,
   scopeDirectoryCategoryFilterChanges,
   type DirectoryCategoryFilterChanges,
   type DirectoryCategoryFilterOriginals,
@@ -27,6 +26,7 @@ export type DirectoryCategoryFilterFieldsProps = {
   onChange: (changes: DirectoryCategoryFilterChanges, patch: DirectoryCategoryFilterPatch) => void;
   disabled?: boolean;
   idPrefix?: string;
+  audience?: "admin" | "partner";
 };
 
 export function DirectoryCategoryFilterFields({
@@ -37,16 +37,11 @@ export function DirectoryCategoryFilterFields({
   onChange,
   disabled = false,
   idPrefix,
+  audience = "partner",
 }: DirectoryCategoryFilterFieldsProps) {
   const reactId = useId();
   const prefix = idPrefix ?? "directory-category-filter-" + reactId.replace(/:/g, "");
-  // Services V3 is the single editor for catalog-backed services and attributes.
-  // Keep only legacy fields without a V3 editor (currently provider type).
-  const catalogOwned = new Set(legacyFacetMappings
-    .filter((mapping) => mapping.targetKind !== "provider")
-    .map((mapping) => mapping.legacyId));
-  const fields = getDirectoryCategoryFilterFields(category, originalValues, reviewStates)
-    .filter((field) => !catalogOwned.has(field.id));
+  const fields = getVisibleDirectoryCategoryFilterFields(category, originalValues, reviewStates, audience);
   const scopedChanges = scopeDirectoryCategoryFilterChanges(category, changes);
 
   function changeField(id: string, selected: string) {

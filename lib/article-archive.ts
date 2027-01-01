@@ -57,8 +57,8 @@ const accentPairs = [
   ["úùûüů", "u"], ["ýÿ", "y"], ["žźż", "z"],
 ] as const;
 
-function archiveSearchProjection() {
-  const expression = "COALESCE(title,'') || ' ' || COALESCE(excerpt,'') || ' ' || COALESCE(category,'') || ' ' || CASE portal_section WHEN 'steniatka' THEN 'Šteniatka' WHEN 'novinky' THEN 'Novinky' ELSE '' END";
+/** Static, caller-owned SQL projection; never pass user input as expression. */
+export function normalizedArticleSearchProjection(expression: string) {
   let projection = `SELECT id, lower(${expression}) AS archive_text FROM managed_articles`;
   const replacements = accentPairs.flatMap(([letters, ascii]) =>
     Array.from(letters).flatMap((letter) => [[letter, ascii], [letter.toUpperCase(), ascii]]),
@@ -76,6 +76,11 @@ function archiveSearchProjection() {
     (value, code) => `replace(${value}, char(${code}), '')`, "archive_text",
   );
   return `SELECT id, ${normalized} AS archive_text FROM (${projection})`;
+}
+
+function archiveSearchProjection() {
+  const expression = "COALESCE(title,'') || ' ' || COALESCE(excerpt,'') || ' ' || COALESCE(category,'') || ' ' || CASE portal_section WHEN 'steniatka' THEN 'Šteniatka' WHEN 'novinky' THEN 'Novinky' ELSE '' END";
+  return normalizedArticleSearchProjection(expression);
 }
 
 export function buildArticleArchiveFilter(state: ArticleArchiveState, nowIso: string) {

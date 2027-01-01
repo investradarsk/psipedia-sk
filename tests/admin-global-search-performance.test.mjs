@@ -174,3 +174,56 @@ test("an e-shop is searchable by its exact display name or Admin ID until it is 
     sqlite.close();
   }
 });
+
+test("global Admin SQL matches accented location or name consistently across all nine modules", async () => {
+  const { db, sqlite } = fixture();
+  try {
+    sqlite.exec(`
+      CREATE TABLE admin_record_tombstones (kind TEXT, record_id INTEGER);
+      UPDATE directory_profiles SET city='Kostolište' WHERE id=7;
+      UPDATE managed_events SET city='Kostolište' WHERE id=7;
+      UPDATE adoption_dogs SET name='Kostolište' WHERE id=7;
+      UPDATE lost_found_dog_reports SET dog_name='Kostolište' WHERE id=7;
+      UPDATE help_cases SET city='Kostolište' WHERE id=7;
+      UPDATE help_organizations SET city='Kostolište' WHERE id=7;
+      UPDATE managed_articles SET title='Kostolište' WHERE id=7;
+      UPDATE managed_eshops SET name='Kostolište' WHERE id=7;
+      UPDATE managed_breeds SET name='Kostolište' WHERE id=7;
+    `);
+    const exact = await searchAdminRecords(db, "Kostolište", true);
+    assert.equal(exact.incomplete, false);
+    assert.equal(exact.results.length, 9);
+    const hrefs = exact.results.map(row => row.href);
+    for (const q of ["Kostoliste", "KOSTOLIŠTE", "KOSTOLISTE", "Kostolis\u030cte"]) {
+      const result = await searchAdminRecords(db, q, true);
+      assert.equal(result.incomplete, false, q);
+      assert.deepEqual(result.results.map(row => row.href), hrefs, q);
+    }
+    sqlite.exec("INSERT INTO admin_record_tombstones VALUES ('directory', 7)");
+    const afterRemoval = await searchAdminRecords(db, "Kostoliste", true);
+    assert.equal(afterRemoval.results.length, 8);
+    assert.ok(!afterRemoval.results.some(row => row.href === "/admin/adresar/7"));
+    assert.ok(afterRemoval.results.some(row => row.href === "/admin/podujatia/7"));
+  } finally { sqlite.close(); }
+});
+
+test("folded Admin search preserves literal percent, underscore and Czech characters", async () => {
+  const { db, sqlite } = fixture();
+  try {
+    sqlite.exec(`
+      INSERT INTO managed_articles VALUES (8, 'Špeciál 100%_plus Řehoř', 'Zdravie', '', '2026');
+      INSERT INTO managed_articles VALUES (9, 'Špeciál 100XYplus Řehoř', 'Zdravie', '', '2026');
+      INSERT INTO managed_articles VALUES (10, 'Špeciál 100%_plus Růžena', 'Zdravie', '', '2026');
+      INSERT INTO managed_articles VALUES (11, 'Kos\u030coliste', 'Zdravie', '', '2026');
+    `);
+    const literal = await searchAdminRecords(db, "special 100%_plus rehor");
+    assert.equal(literal.incomplete, false);
+    assert.deepEqual(literal.results.map(row => row.href), ["/admin/clanky/8"]);
+    const czech = await searchAdminRecords(db, "RUZENA");
+    assert.deepEqual(czech.results.map(row => row.href), ["/admin/clanky/10"]);
+    const decomposed = await searchAdminRecords(db, "Koscoliste");
+    assert.deepEqual(decomposed.results.map(row => row.href), []);
+    const real = await searchAdminRecords(db, "KOSOLISTE");
+    assert.deepEqual(real.results.map(row => row.href), ["/admin/clanky/11"]);
+  } finally { sqlite.close(); }
+});

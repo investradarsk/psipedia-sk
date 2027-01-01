@@ -8,6 +8,7 @@ import {
 import {
   DOG_NAME_DAY_TIME_ZONE,
   normalizeDogNameDayName,
+  isValidDogNameDayDate,
   type DogNameDayResolverRecord,
 } from "@/lib/dog-name-days";
 
@@ -58,4 +59,35 @@ export function slovakNameDayDateLabel(date: string) {
   return new Intl.DateTimeFormat("sk-SK", {
     day: "numeric", month: "long", year: "numeric", timeZone: "UTC",
   }).format(new Date(date + "T12:00:00Z"));
+}
+
+/** A recurring name-day is valid on 29 Feb but the current calendar year may
+ * have no such day. Prefer the selected year or its next valid occurrence;
+ * stay within the calendar's supported 2000–2099 years. */
+export function dogNameDaySearchDate(year: number, month: number, day: number): string | null {
+  if (!Number.isInteger(year) || year < 2000 || year > 2099 || !isValidDogNameDayDate(month, day)) return null;
+  const dateFor = (candidate: number) => {
+    const date = new Date(Date.UTC(candidate, month - 1, day, 12));
+    return date.getUTCMonth() === month - 1 && date.getUTCDate() === day
+      ? date.toISOString().slice(0, 10)
+      : null;
+  };
+  for (let candidate = year; candidate <= 2099; candidate++) {
+    const valid = dateFor(candidate);
+    if (valid) return valid;
+  }
+  for (let candidate = year - 1; candidate >= 2000; candidate--) {
+    const valid = dateFor(candidate);
+    if (valid) return valid;
+  }
+  return null;
+}
+
+/** Never replace a valid calendar with an unrecognizable or untrusted payload. */
+export function isDogNameDayMonthRecords(value: unknown, month: number): value is DogNameDayResolverRecord[] {
+  return Array.isArray(value) && value.every((record) =>
+    record && typeof record === "object" &&
+    record.month === month && isValidDogNameDayDate(record.month, record.day) &&
+    typeof record.name === "string" && Boolean(record.name.trim()) && record.status === "published",
+  );
 }

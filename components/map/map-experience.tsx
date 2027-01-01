@@ -847,10 +847,41 @@ export function MapExperience({
     });
   }, []);
 
+  const resetAreaForFilters = useCallback((nextFilters: MapUiFilters) => {
+    const next = { center: MAP_DEFAULT_CENTER, bbox: MAP_DEFAULT_BBOX, zoom: MAP_DEFAULT_ZOOM };
+    const nextUrl = buildMapApiUrl(next, nextFilters);
+    // Scope changes must not temporarily keep cards from a previous viewport.
+    if (apiUrl !== nextUrl) {
+      requestGateRef.current.cancel();
+      setResponse(null);
+      setLoading(true);
+      setError(null);
+    }
+    if (buildMapApiUrl(viewport, nextFilters) !== nextUrl) {
+      setViewport(next);
+      setRendererCommand((current) => ({
+        key: (current?.key ?? 0) + 1,
+        type: "fit",
+        bounds: MAP_DEFAULT_BBOX,
+        padding: 24,
+        maxZoom: MAP_DEFAULT_ZOOM,
+      }));
+    }
+    setSelectedItemId(null);
+    setSheetState("expanded");
+  }, [apiUrl, viewport]);
+
   const updateFilters = useCallback((next: MapUiFilters) => {
+    const locationChanged = next.region !== filters.region ||
+      next.district !== filters.district || next.city !== filters.city;
+    if (locationChanged) {
+      // An explicitly chosen geographic scope replaces an older zoomed area;
+      // category/type changes intentionally retain the current map viewport.
+      resetAreaForFilters(next);
+    }
     setFilters(next);
     setSelectedItemId(null);
-  }, []);
+  }, [filters.region, filters.district, filters.city, resetAreaForFilters]);
 
   const clearFilters = useCallback(() => {
     const next = { center: MAP_DEFAULT_CENTER, bbox: MAP_DEFAULT_BBOX, zoom: MAP_DEFAULT_ZOOM };
@@ -1121,17 +1152,8 @@ export function MapExperience({
   );
 
   const resetTextArea = useCallback(() => {
-    setViewport({ center: MAP_DEFAULT_CENTER, bbox: MAP_DEFAULT_BBOX, zoom: MAP_DEFAULT_ZOOM });
-    setSelectedItemId(null);
-    setSheetState("expanded");
-    setRendererCommand((current) => ({
-      key: (current?.key ?? 0) + 1,
-      type: "fit",
-      bounds: MAP_DEFAULT_BBOX,
-      padding: 24,
-      maxZoom: MAP_DEFAULT_ZOOM,
-    }));
-  }, []);
+    resetAreaForFilters(filters);
+  }, [filters, resetAreaForFilters]);
 
   const saveMapReturnContext = useCallback(
     (itemId: string) => {
@@ -1202,6 +1224,9 @@ export function MapExperience({
               onSubmit={(event) => {
                 event.preventDefault();
                 event.currentTarget.querySelector("input")?.blur();
+                // Typing can refine the visible area; submitting an explicit
+                // search checks all areas while preserving the chosen filters.
+                if (filters.search.trim()) resetAreaForFilters(filters);
               }}
             >
               <label className={styles.searchField}>
