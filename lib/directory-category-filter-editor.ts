@@ -8,6 +8,7 @@ import {
   serviceFilterCategories, serviceFiltersForCategory,
   type DirectoryFilterDefinition, type ServiceFilterCategory,
 } from "./directory-filter-contract";
+import { legacyFacetMappings } from "./service-catalog-contract";
 
 export type DirectoryCategoryFilterOriginals = Readonly<Record<string, unknown>>;
 export type DirectoryCategoryFilterChanges = Readonly<Record<string, string>>;
@@ -61,6 +62,24 @@ export function getDirectoryCategoryFilterFields(
       options: definition.allowedValues.map((value) => ({ value, label: optionLabels[value] ?? value })),
     };
   });
+}
+
+/** Catalog-backed fields normally belong to Services V3, not this legacy form.
+ * Emergency is an explicit exception for editors: production public filtering
+ * still reads its independent category value. V3 edits do not update it.
+ * Do not change the partner editor, other facets, or infer values from V3. */
+export function getVisibleDirectoryCategoryFilterFields(
+  category: ServiceFilterCategory,
+  originals: DirectoryCategoryFilterOriginals,
+  reviewStates: DirectoryCategoryFilterReviewStates = {},
+  audience: "admin" | "partner" = "partner",
+): readonly DirectoryCategoryFilterField[] {
+  const catalogOwned = new Set(legacyFacetMappings
+    .filter((mapping) => mapping.targetKind !== "provider")
+    .map((mapping) => mapping.legacyId));
+  return getDirectoryCategoryFilterFields(category, originals, reviewStates)
+    .filter((field) => !catalogOwned.has(field.id) ||
+      (audience === "admin" && field.id === "veterinari.emergency"));
 }
 
 /** Filter stale edits from a previous category without serializing them. */
