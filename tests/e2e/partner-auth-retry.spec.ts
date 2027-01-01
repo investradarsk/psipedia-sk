@@ -55,7 +55,7 @@ for (const formCase of formCases) {
     });
     if (formCase.title === "password login") {
       // A successful mock navigates to this mock page, not a real account.
-      await page.route(/http:\/\/localhost:5173\/partner$/, route => route.fulfill({ contentType: "text/html", body: "<h1>Lokálny mock úspešného prihlásenia</h1>" }));
+      await page.route(/http:\/\/localhost:5173\/partner$/, route => route.fulfill({ contentType: "text/html; charset=utf-8", body: "<!doctype html><meta charset=\"UTF-8\"><h1>Lokálny mock úspešného prihlásenia</h1>" }));
     }
     await page.goto(formCase.path);
     const initialSubmit = page.getByRole("button", { name: formCase.magic ? "Prihlásiť sa" : formCase.button, exact: true });
