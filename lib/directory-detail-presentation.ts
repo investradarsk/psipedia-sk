@@ -246,25 +246,27 @@ export function presentDirectoryEmergencyFacts(
   choice: PublicDirectoryProfile["publicEmergencyChoice"],
 ): DirectoryDetailFact[] {
   const historical = facts.find(fact => fact.label === "Pohotovosť");
-  const other = facts.filter(fact => fact.label !== "Pohotovosť");
+  const replaceHistorical = (replacement: DirectoryDetailFact[]) =>
+    historical ? facts.flatMap(fact => fact === historical ? replacement : [fact])
+      : [...facts, ...replacement];
   if (choice === "yes" || choice === "no") {
     const value = choice === "yes" ? "Áno" : "Nie";
-    return [
-      ...other, { label: "Pohotovosť", value },
+    return replaceHistorical([
+      { label: "Pohotovosť", value },
       ...(historical && historical.value.toLocaleLowerCase("sk") !== value.toLocaleLowerCase("sk")
         ? [{ label: emergencyReferenceLabel, value: historical.value }] : []),
-    ];
+    ]);
   }
   // An explicit unknown is distinct from an absent or unavailable lookup.
   // Don't add an empty health panel to a vet with no historical fact and no choice.
-  if (!historical && choice !== "unknown") return other;
+  if (!historical && choice !== "unknown") return facts;
   const value = choice === "unknown" ? "Neznáme"
     : choice === null ? "Nezadané"
     : "Údaj filtra nie je dostupný";
-  return [
-    ...other, { label: "Pohotovosť", value },
+  return replaceHistorical([
+    { label: "Pohotovosť", value },
     ...(historical ? [{ label: emergencyReferenceLabel, value: historical.value }] : []),
-  ];
+  ]);
 }
 
 export function getDirectoryDetailPresentation(
