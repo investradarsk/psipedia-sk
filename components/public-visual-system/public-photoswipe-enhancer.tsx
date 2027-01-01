@@ -73,6 +73,14 @@ export function enhancePhotoSwipe(gallery: HTMLDivElement): () => void {
               },
             });
           });
+          instance.on?.("openingAnimationEnd", () => {
+            const dialog = instance.pswp?.element;
+            // PhotoSwipe can leave focus outside after a pointer open/reopen.
+            // A modal must start with focus inside regardless of input method.
+            if (dialog && !dialog.contains(document.activeElement)) {
+              dialog.focus({ preventScroll: true });
+            }
+          });
           instance.init();
           lightbox = instance;
           return instance;
