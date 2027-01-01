@@ -1,8 +1,11 @@
 import { expect, test } from "@playwright/test";
 
-test.beforeEach(async ({ page, baseURL, isMobile }) => {
+// Run both viewport/input modes within the existing shared Chromium invocation.
+for (const mobile of [false, true]) {
+test.describe(mobile ? "Mobile 390px" : "Desktop 1440px", () => {
+  test.use({ viewport: mobile ? { width: 390, height: 844 } : { width: 1440, height: 900 }, isMobile: mobile, hasTouch: mobile, deviceScaleFactor: mobile ? 2 : 1 });
+test.beforeEach(async ({ page, baseURL }) => {
   expect(new URL(baseURL!).hostname).toMatch(/^(localhost|127\.0\.0\.1)$/);
-  await page.setViewportSize(isMobile ? { width: 390, height: 844 } : { width: 1440, height: 900 });
   await page.addInitScript(() => localStorage.setItem("psipedia-cookie-consent", "necessary"));
   await page.goto("/starostlivost/kalkulacky");
   await expect(page.getByRole("heading", { name: "Psie kalkulačky", exact: true })).toBeVisible();
@@ -64,3 +67,5 @@ test("monetary validation identifies actual invalid field and restores zero and 
   await expect(consumption.getByText("Balenie vydrží približne",{exact:true})).toBeVisible();
   expect(await page.evaluate(()=>document.documentElement.scrollWidth-document.documentElement.clientWidth)).toBeLessThanOrEqual(1);
 });
+});
+}
