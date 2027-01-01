@@ -1,6 +1,12 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 
+test("legacy canicross article permanently redirects to canonical article", async ({ request }) => {
+  const response = await request.get("/aktivity/canicross-so-psom-ako-zacat-aku-vybavu-potrebujete-a-ako-trenovat-bezpecne", { maxRedirects: 0 });
+  expect(response.status()).toBe(308);
+  expect(new URL(response.headers()["location"] ?? "", response.url()).pathname).toBe("/aktivity/canicross-so-psom-ako-zacat");
+});
+
 const mobileReadingSize = 17;
 const desktopReadingSize = 18;
 const readingLeading = 1.7;
