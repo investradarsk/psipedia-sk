@@ -152,6 +152,9 @@ test.describe("PSIPEDIA-SERVICES-PROFILE-UX-1", () => {
     await expect(trigger).toHaveCount(1);
     await expect(trigger).toBeVisible();
     await expect(trigger).toHaveAttribute("href", "/images/zdravie-veterinar.webp");
+    // SSR intentionally leaves a working image link before its optional
+    // enhancement has loaded. Test the actual modal, not the native fallback.
+    await expect.poll(() => trigger.evaluate(el => Boolean(el.closest('[data-photo-enhancer-ready="true"]')))).toBe(true);
 
     await trigger.focus();
     await trigger.press("Enter");
