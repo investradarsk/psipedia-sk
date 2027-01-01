@@ -169,3 +169,19 @@ INSERT INTO managed_articles (
 ) VALUES
  (991105,'portugalsky-vodny-pes-historia-rybari','FCI E2E portugalský vodný pes','Auditovaná presná väzba bez uloženého vzťahu.','Plemená','clanky','published','forest','Redakcia Psipedia','Testovací obsah.','','[]','[]','[]',2,'',0,'2026-09-30T00:00:00.000Z','2026-09-30T00:00:00.000Z','2026-09-30T00:00:00.000Z','ci:content-relations','ci:content-relations'),
  (991106,'lancashire-heeler-historia-dobytok','FCI E2E Lancashire Heeler','Klasifikácia bez dostupného profilu.','Plemená','clanky','published','forest','Redakcia Psipedia','Testovací obsah.','','[]','[]','[]',2,'',0,'2026-09-30T00:00:00.000Z','2026-09-30T00:00:00.000Z','2026-09-30T00:00:00.000Z','ci:content-relations','ci:content-relations');
+
+-- Isolated atlas hierarchy: a parent, matching descendant and a nonmatching sibling.
+DELETE FROM managed_breeds WHERE id IN (991004,991005,991006);
+INSERT INTO managed_breeds (
+  id,slug,name,status,fci_number,fci_group,fci_section,fci_section_number,official_fci_name,import_key,
+  origin,group_name,size,weight,lifespan,coat,intro,character,needs,seo_json,created_at,updated_at,published_at,created_by,updated_by
+) VALUES
+ (991004,'ci-fci-9-parent','CI FCI 9 parent','published',991004,9,'Bišóny a príbuzné plemená','1',
+  'CI parent','ci-content-relations-991004','Belgicko','Spoločenské psy','malý','','','','Testovacie plemeno.',
+  'Testovacia povaha.','Testovacie potreby.','{}','2026-09-30T00:00:00.000Z','2026-09-30T00:00:00.000Z','2026-09-30T00:00:00.000Z','ci:content-relations','ci:content-relations'),
+ (991005,'ci-fci-9-child','CI FCI 9 child','published',991005,9,'Bišóny','1.1',
+  'CI child','ci-content-relations-991005','Francúzsko','Spoločenské psy','malý','','','','Testovacie plemeno.',
+  'Testovacia povaha.','Testovacie potreby.','{}','2026-09-30T00:00:00.000Z','2026-09-30T00:00:00.000Z','2026-09-30T00:00:00.000Z','ci:content-relations','ci:content-relations'),
+ (991006,'ci-fci-9-unrelated','CI FCI 9 unrelated','published',991006,9,'Kromfohrländer','10',
+  'CI unrelated','ci-content-relations-991006','Francúzsko','Spoločenské psy','malý','','','','Testovacie plemeno.',
+  'Testovacia povaha.','Testovacie potreby.','{}','2026-09-30T00:00:00.000Z','2026-09-30T00:00:00.000Z','2026-09-30T00:00:00.000Z','ci:content-relations','ci:content-relations');
