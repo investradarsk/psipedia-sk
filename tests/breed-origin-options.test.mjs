@@ -6,6 +6,7 @@ import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import ts from "typescript";
 import { breedOriginFilterLabels } from "../lib/breed-origin-filter.ts";
+import { parseBreedAtlasFilters } from "../lib/breed-atlas.ts";
 import { filterIndexedBreeds, indexBreedSearch } from "../lib/breed-browser-search.ts";
 
 const require = createRequire(import.meta.url);
@@ -39,11 +40,13 @@ new Function("require", "exports", "window", "document", compiled)(
       };
     if (name === "@/lib/breed-atlas")
       return {
+        parseBreedAtlasFilters,
         breedAtlasHref: ({ query }) =>
           query ? "/plemena?q=" + encodeURIComponent(query) : "/plemena",
         listFciSectionOptions: () => [],
         validFciSectionForGroup: () => "",
       };
+    if (name === "next/navigation") return { useSearchParams: () => new URLSearchParams(browserWindow.location.search) };
     if (name === "next/link")
       return {
         default: ({ children, ...props }) => {
