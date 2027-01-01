@@ -50,7 +50,11 @@ export function filterIndexedBreeds<T extends BreedSearchFields>(
     .filter(({ breed, normalizedText, origins }) => {
       const queryMatch = !normalized || normalizedText.includes(normalized);
       const groupMatch = options.group === "all" || breed.fciGroup === Number(options.group);
-      const sectionMatch = !options.section || breed.fciSectionNumber === options.section;
+      // FCI parent sections also include dotted subsections (1 includes 1.1, not 10).
+      const sectionMatch =
+        !options.section ||
+        breed.fciSectionNumber === options.section ||
+        breed.fciSectionNumber.startsWith(`${options.section}.`);
       const originMatch =
         options.origin === "all" ||
         origins.includes(options.origin) ||

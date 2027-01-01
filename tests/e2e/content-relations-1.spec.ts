@@ -239,3 +239,25 @@ test("FCI article archive matches unaccented and uppercase Slovak searches withi
   await expect(page.locator(`main a[href="${target}"]`)).toHaveCount(0);
   await expectNoHorizontalOverflow(page);
 });
+
+test("atlas parent FCI section retains matching child and excludes unrelated prefix and origin", async ({ page }) => {
+  const scope = "/plemena?fciGroup=9&origin=Franc%C3%BAzsko";
+  const child = "CI FCI 9 child";
+  const parent = "CI FCI 9 parent";
+  const other = "CI FCI 9 unrelated";
+  for (const section of ["1", "1.1", "10"]) {
+    const response = await page.goto(`${scope}&fciSection=${section}`, { waitUntil: "domcontentloaded" });
+    expect(response?.status()).toBe(200);
+    const main = page.locator("main#obsah");
+    await expect(main.getByRole("combobox", { name: /FCI sekcia/i })).toHaveValue(section);
+    await expect(main.getByRole("heading", { name: parent, exact: true })).toHaveCount(0);
+    if (section === "10") {
+      await expect(main.getByRole("heading", { name: other, exact: true })).toBeVisible();
+      await expect(main.getByRole("heading", { name: child, exact: true })).toHaveCount(0);
+    } else {
+      await expect(main.getByRole("heading", { name: child, exact: true })).toBeVisible();
+      await expect(main.getByRole("heading", { name: other, exact: true })).toHaveCount(0);
+    }
+    await expectNoHorizontalOverflow(page);
+  }
+});
