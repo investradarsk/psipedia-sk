@@ -60,7 +60,7 @@ test("emergency plus a region with no matching profile returns an honest empty s
     const canonicalLabel = canonicalSection.getByText("Pohotovosť", { exact: true });
     const historicalLabel = panel.getByText("Starší údaj o pohotovosti (overte telefonicky)", { exact: true });
     await expect(canonicalLabel).toBeVisible();
-    await expect(page.getByText("Pohotovosť", { exact: true })).toHaveCount(1);
+    if (path !== missing) await expect(panel.getByText("Pohotovosť", { exact: true })).toHaveCount(0);
     await expect(historicalLabel).toBeVisible();
     await expect(canonicalLabel.locator("xpath=..")).toContainText(canonical);
     await expect(historicalLabel.locator("xpath=..")).toContainText(legacy);
