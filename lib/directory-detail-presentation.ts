@@ -237,13 +237,16 @@ function splitDirectoryPhoneContacts(raw: string | null): DirectoryDetailPhone[]
 }
 
 const emergencyReferenceLabel = "Starší údaj o pohotovosti (overte telefonicky)";
+// Null means no explicit V3 row; unavailable means the read failed. Undefined
+// on the optional public presentation argument keeps editorial previews intact.
+export type DirectoryEmergencyPublicChoice = "yes" | "no" | null | "unavailable";
 
 /** Explicit V3 is the listing/map authority. Keep a differing historical
  * fact visible as a clearly qualified reference; never turn unknown into no
  * or infer a positive filter result from an old fact or description. */
 export function presentDirectoryEmergencyFacts(
   facts: DirectoryDetailFact[],
-  choice: PublicDirectoryProfile["publicEmergencyChoice"],
+  choice: DirectoryEmergencyPublicChoice,
 ): DirectoryDetailFact[] {
   const historical = facts.find(fact => fact.label === "Pohotovosť");
   const replaceHistorical = (replacement: DirectoryDetailFact[]) =>
@@ -270,6 +273,7 @@ export function presentDirectoryEmergencyFacts(
 
 export function getDirectoryDetailPresentation(
   profile: PublicDirectoryProfile,
+  publicEmergencyChoice?: DirectoryEmergencyPublicChoice,
 ): DirectoryDetailPresentation {
   const publicAddress = publicAddressValue(
     profile.address.trim() ||
@@ -298,8 +302,8 @@ export function getDirectoryDetailPresentation(
   // Public detail and Admin provenance use the same canonical-first resolver.
   // Explicitly cleared values must not reactivate historical imported aliases.
   const legacyFacts = directoryLegacyPublicFactSources(profile).map(({ label, value }) => ({ label, value }));
-  const facts = profile.category === "veterinari"
-    ? presentDirectoryEmergencyFacts(legacyFacts, profile.publicEmergencyChoice)
+  const facts = profile.category === "veterinari" && publicEmergencyChoice !== undefined
+    ? presentDirectoryEmergencyFacts(legacyFacts, publicEmergencyChoice)
     : legacyFacts;
   // Public organization/focus fields must not turn a veterinary profile into
   // a false "equipment and care" panel when no veterinary facts are present.
