@@ -1,10 +1,24 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 
-test("legacy canicross article permanently redirects to canonical article", async ({ request }) => {
-  const response = await request.get("/aktivity/canicross-so-psom-ako-zacat-aku-vybavu-potrebujete-a-ako-trenovat-bezpecne", { maxRedirects: 0 });
-  expect(response.status()).toBe(308);
-  expect(new URL(response.headers()["location"] ?? "", response.url()).pathname).toBe("/aktivity/canicross-so-psom-ako-zacat");
+test("legacy canicross article permanently redirects to a published, non-looping canonical article", async ({ request }) => {
+  const oldPath = "/aktivity/canicross-so-psom-ako-zacat-aku-vybavu-potrebujete-a-ako-trenovat-bezpecne";
+  const canonicalPath = "/aktivity/canicross-so-psom-ako-zacat";
+  for (const suffix of ["", "?utm_source=facebook"]) {
+    const response = await request.get(oldPath + suffix, { maxRedirects: 0 });
+    expect(response.status()).toBe(308);
+    const location = new URL(response.headers()["location"] ?? "", response.url());
+    expect(location.origin).toBe(new URL(response.url()).origin);
+    expect(location.pathname).toBe(canonicalPath);
+    const target = await request.get(location.href, { maxRedirects: 0 });
+    expect(target.status(), "the destination must be published and must not redirect again").toBe(200);
+    expect(await target.text()).toContain("E2E canicross – kanonický článok");
+  }
+  const sports = await request.get("/aktivity/psie-sporty", { maxRedirects: 0 });
+  expect(sports.status()).toBe(200);
+  const sportsHtml = await sports.text();
+  expect(sportsHtml).toContain('href="' + canonicalPath + '"');
+  expect(sportsHtml).not.toContain('href="' + oldPath + '"');
 });
 
 const mobileReadingSize = 17;
