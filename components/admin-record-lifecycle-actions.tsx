@@ -26,6 +26,7 @@ function errorText(value:string) {
     LOCAL_ONLY_CONFIRMATION_REQUIRED:"Záznam nie je overene prepojený s Notionom. Potvrď odstránenie iba z Psipedie.",
     RECORD_CONFIRMATION_MISMATCH:"Údaje profilu sa od otvorenia potvrdenia zmenili. Zatvor okno a skontroluj jeho aktuálnu podobu.",
     NOTION_MAPPING_AMBIGUOUS:"Notion má protichodné prepojenia na tento záznam. Odstránenie bolo bezpečne zastavené.",
+    NOTION_ARTICLE_FIRST_COPY_PENDING:"Prvé prepojenie článku s Notionom ešte nie je potvrdené. Odstránenie sa nezačalo, kým systém spoľahlivo neoverí správnu stránku.",
     NOTION_MAPPING_INVALID:"Prepojená Notion stránka má neplatné ID. Odstránenie bolo zastavené pred zmenou údajov.",
     NOTION_DATA_SOURCE_UNCONFIGURED:"Nie je nakonfigurovaná overiteľná databáza Notion. Odstránenie sa nezačalo.",
     LIFECYCLE_ESHOPS_SCHEMA_REQUIRED:"Odstránenie e-shopov vyžaduje schválené rozšírenie existujúcej D1 evidencie.",
@@ -81,7 +82,7 @@ export function AdminRecordLifecycleActions({
     setError("");setMessage("");
     setPending(true);
     try{
-      const response=await fetch(endpoint,{cache:"no-store"});
+      const response=await fetch(next==="delete"?endpoint+"?purpose=delete":endpoint,{cache:"no-store"});
       const data=await response.json() as Preview & {error?:string};
       if(!response.ok)throw Error(data.error??"PREFLIGHT_FAILED");
       setPreview(data);setMode(next);

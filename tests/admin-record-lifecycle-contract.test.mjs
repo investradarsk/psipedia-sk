@@ -88,21 +88,17 @@ test("article Notion inbound sweep honors unpublished guards", () => {
   assert.ok(core.includes("article_notion_sync"));
 });
 
-test("unpublish mirrors the exact existing Notion status enums and tolerates unmigrated schemas", () => {
-  const adapters = source("lib/notion-events-help-adapters.ts");
-  assert.match(adapters, /normalized === "draft"/);
-  assert.match(adapters, /const normalized = value\.toUpperCase\(\) \|\| "DRAFT"/);
+test("article unpublish mirrors Ready for the current Notion schema and tolerates unmigrated schemas", () => {
   const propertyMap = core.split("function notionDraftProperties(")[1]?.split("async function mirrorDraft")[0];
-  assert.ok(propertyMap, "must resolve exact Notion status selection per agenda");
-  assert.match(propertyMap, /kind==="help"\?"draft"/);
-  assert.match(propertyMap, /kind==="lost-found"\?"DRAFT"/);
-  assert.match(propertyMap, /kind==="articles"\?"Ready"/);
+  assert.ok(propertyMap, "must resolve the exact Notion article status selection");
+  assert.match(propertyMap, /property.type==="status"\?\{status:\{name:"Ready"\}\}:\{select:\{name:"Ready"\}\}/);
+  const mirror=core.split("async function mirrorDraft(")[1]?.split("export async function")[0];
+  assert.match(mirror, /kind!=="articles"/);
   const guard = core.split("export async function notionPageHasAdminUnpublishGuard")[1]
     ?.split("export async function notionPageMustSkipInboundSync")[0];
   assert.ok(guard);
   assert.match(guard, /sqlite_master/);
-  assert.match(guard, /if\(!present\.has\("admin_record_publication_guards"\)\)return false/);
-  assert.match(guard, /if\(!present\.has\(table\)\)return/);
+  assert.match(guard, /if\(!present\.has\("admin_record_publication_guards"\)\|\|!present\.has\("article_notion_sync"\)\)return false/);
 });
 
 test("archived records are not silently converted into drafts by the unpublish action", () => {
@@ -168,11 +164,24 @@ test("destructive confirmation is bound to the exact record displayed in Admin",
   assert.match(dialog, /expectedCategory:preview\.category/);
 });
 
-test("only articles resolve remote deletion targets", () => {
+test("articles and explicitly enabled V4 profile identities resolve remote deletion targets", () => {
   const mapping = core.split("async function mappedTargets(")[1]?.split("async function tombstone(")[0] ?? "";
-  assert.match(mapping, /if\(kind!=="articles"\)return \[\]/);
+  assert.match(mapping, /if\(kind!=="articles"\)\{/);
+  assert.match(mapping, /if\(bindings.NOTION_PROFILE_V4_ENABLED!=="true"\)return \[\]/);
+  assert.match(mapping, /v4.findNotionTarget/);
   assert.match(mapping, /SELECT notion_page_id FROM article_notion_sync WHERE article_id=\?/);
   assert.doesNotMatch(mapping, /event_notion_sync|notion_agenda_sync/);
+});
+
+test("the first-copy recovery is scoped to the explicit deletion preflight and mutation", () => {
+  assert.match(dialog,/next==="delete"\?endpoint\+"\?purpose=delete":endpoint/);
+  assert.match(route,/searchParams.get\("purpose"\)==="delete"/);
+  assert.match(route,/recordLifecyclePreview\(db,bindings,target.kind,target.id,body.action==="delete"\)/);
+  assert.match(core,/mappedTargets\(db,bindings,kind,id,forRemoval\?data.slug:undefined\)/);
+  const removal=core.split("export async function removeRecord(")[1]??"";
+  assert.match(removal,/mappedTargets\(db,bindings,kind,id,meta.slug\)/);
+  assert.match(route,/"NOTION_ARTICLE_FIRST_COPY_PENDING"/);
+  assert.match(dialog,/NOTION_ARTICLE_FIRST_COPY_PENDING:/);
 });
 
 test("profile mappings no longer participate in inbound article publication guards", () => {

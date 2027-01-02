@@ -14,7 +14,7 @@ function message(error:unknown) {
   const allowed=new Set([
     "INVALID_RECORD_ID","RECORD_NOT_FOUND","LOCAL_ONLY_CONFIRMATION_REQUIRED",
     "V4_PUBLICATION_NO_LINK","V4_PUBLICATION_REQUEST_CHANGED","V4_PUBLICATION_DATE_INVALID","V4_PUBLICATION_NOT_DRAFT",
-    "RECORD_REMOVAL_IN_PROGRESS","RECORD_NOT_PUBLIC","RECORD_CONFIRMATION_MISMATCH","NOTION_MAPPING_AMBIGUOUS","NOTION_MAPPING_INVALID","NOTION_DATA_SOURCE_UNCONFIGURED",
+    "RECORD_REMOVAL_IN_PROGRESS","RECORD_NOT_PUBLIC","RECORD_CONFIRMATION_MISMATCH","NOTION_MAPPING_AMBIGUOUS","NOTION_MAPPING_INVALID","NOTION_DATA_SOURCE_UNCONFIGURED","NOTION_ARTICLE_FIRST_COPY_PENDING",
   ]);
   return allowed.has(code)?code:"RECORD_LIFECYCLE_FAILED";
 }
@@ -28,7 +28,7 @@ function dbBinding() {
   const bindings=env as unknown as LifecycleBindings & {DB?:D1Database};
   return {db:bindings.DB,bindings};
 }
-export async function GET(_request:Request,context:Context) {
+export async function GET(request:Request,context:Context) {
   if(!await getAdminApiUser())return unauthorizedAdminResponse();
   const target=await scope(context);
   if(!target)return json({error:"INVALID_RECORD_ID"},400);
@@ -36,7 +36,7 @@ export async function GET(_request:Request,context:Context) {
   if(!db)return json({error:"D1_UNAVAILABLE"},503);
   try{
     if(!await lifecycleSchemaReady(db,target.kind))return json({error:target.kind==="eshops"?"LIFECYCLE_ESHOPS_SCHEMA_REQUIRED":"LIFECYCLE_MIGRATION_0164_REQUIRED"},503);
-    const preview=await recordLifecyclePreview(db,bindings,target.kind,target.id);
+    const preview=await recordLifecyclePreview(db,bindings,target.kind,target.id,new URL(request.url).searchParams.get("purpose")==="delete");
     if(!preview)return json({error:"RECORD_NOT_FOUND"},404);
     if(bindings.NOTION_PROFILE_V4_ENABLED==="true"&&target.kind!=="articles")return json({...preview,notionRetryAvailable:!preview.removalState,notionPublication:await (await import("@/lib/notion-profile-v4-publication")).getV4Publication(db,target.kind,target.id)});
     return json(preview);
@@ -47,7 +47,7 @@ export async function GET(_request:Request,context:Context) {
     if(bindings.NOTION_PROFILE_V4_ENABLED==="true"&&target.kind!=="articles"){
       try{await (await import("@/lib/notion-profile-v4-requeue")).checkV4RetryTarget({...bindings,DB:db},target.kind,target.id);notionRetryAvailable=true;}catch{}
     }
-    return json({error:code,notionRetryAvailable},code==="NOTION_MAPPING_AMBIGUOUS"||code==="NOTION_MAPPING_INVALID"?409:503);
+    return json({error:code,notionRetryAvailable},code==="NOTION_MAPPING_AMBIGUOUS"||code==="NOTION_MAPPING_INVALID"||code==="NOTION_ARTICLE_FIRST_COPY_PENDING"?409:503);
   }
 }
 export async function POST(request:Request,context:Context) {
@@ -78,7 +78,7 @@ export async function POST(request:Request,context:Context) {
       try{return json(await (await import("@/lib/notion-profile-v4-requeue")).requeueV4AdminProfile({...bindings,DB:db},target.kind,target.id),202);}
       catch(error){const code=message(error);return json({error:code},code==="RECORD_NOT_FOUND"?404:code==="RECORD_REMOVAL_IN_PROGRESS"?409:503);}
     }
-    const preview=await recordLifecyclePreview(db,bindings,target.kind,target.id);
+    const preview=await recordLifecyclePreview(db,bindings,target.kind,target.id,body.action==="delete");
     if(!preview)return json({error:"RECORD_NOT_FOUND"},404);
     if(body.action==="approve-notion-publication"||body.action==="reject-notion-publication"){
       if(bindings.NOTION_PROFILE_V4_ENABLED!=="true"||target.kind==="articles")return json({error:"V4_DISABLED"},409);
@@ -109,7 +109,7 @@ export async function POST(request:Request,context:Context) {
   }catch(error){
     const code=message(error);
     return json({error:code},code==="LOCAL_ONLY_CONFIRMATION_REQUIRED"||code==="RECORD_REMOVAL_IN_PROGRESS"||code==="RECORD_NOT_PUBLIC"||
-      code==="RECORD_CONFIRMATION_MISMATCH"||code==="NOTION_MAPPING_AMBIGUOUS"||code==="NOTION_MAPPING_INVALID"?409:
+      code==="RECORD_CONFIRMATION_MISMATCH"||code==="NOTION_MAPPING_AMBIGUOUS"||code==="NOTION_MAPPING_INVALID"||code==="NOTION_ARTICLE_FIRST_COPY_PENDING"?409:
       code==="RECORD_NOT_FOUND"?404:code==="NOTION_DATA_SOURCE_UNCONFIGURED"?503:400);
   }
 }

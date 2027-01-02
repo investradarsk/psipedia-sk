@@ -122,7 +122,7 @@ function externalTombstoneKey(kind:RecordKind,row:CanonicalRow):string|null {
     return String(row.fci_number);
   return null;
 }
-async function mappedTargets(db:D1Database,bindings:LifecycleBindings,kind:RecordKind,id:number):Promise<NotionTarget[]> {
+async function mappedTargets(db:D1Database,bindings:LifecycleBindings,kind:RecordKind,id:number,pendingRemovalSlug?:string):Promise<NotionTarget[]> {
   if(kind!=="articles"){
     if(bindings.NOTION_PROFILE_V4_ENABLED!=="true")return [];
     const v4=(await import("./notion-profile-v4-runtime")).runtime({...bindings,DB:db});
@@ -131,14 +131,43 @@ async function mappedTargets(db:D1Database,bindings:LifecycleBindings,kind:Recor
   }
   const row=await db.prepare("SELECT notion_page_id FROM article_notion_sync WHERE article_id=? LIMIT 1").bind(id).first<{notion_page_id:string}>();
   if(!row?.notion_page_id)return [];
-  if(row.notion_page_id.startsWith("first-copy:"))throw Error("NOTION_ARTICLE_FIRST_COPY_PENDING");
+  if(row.notion_page_id.startsWith("first-copy:")) {
+    // The first-copy reservation is not a remote ID. Only a removal preview
+    // or an explicitly confirmed removal may resolve it, and only from a
+    // uniquely identified page in the configured article data source. Never
+    // replay first-copy creation, guess a page from its title or proceed local-only.
+    const slug=clean(pendingRemovalSlug);
+    if(!slug||row.notion_page_id!=="first-copy:"+id)
+      throw Error("NOTION_ARTICLE_FIRST_COPY_PENDING");
+    const sourceId=requireDataSource(clean(bindings.NOTION_ARTICLES_DATA_SOURCE_ID));
+    const response=await notionRequest<{results?:Record<string,unknown>[];has_more?:boolean}>(bindings,
+      "/data_sources/"+encodeURIComponent(sourceId)+"/query",{method:"POST",body:JSON.stringify({
+        filter:{or:[{property:"Psipedia ID",rich_text:{equals:String(id)}},{property:"Slug",rich_text:{equals:slug}}]},page_size:3,
+      })});
+    if(!Array.isArray(response.results)||response.has_more!==false||response.results.length>1)
+      throw Error("NOTION_MAPPING_AMBIGUOUS");
+    const page=response.results[0];
+    if(!page)throw Error("NOTION_ARTICLE_FIRST_COPY_PENDING");
+    const pageId=clean(page.id);
+    if(!NOTION_UUID.test(pageId)||!notionPageBelongsToDataSource(page as unknown as NotionOwnedPage,sourceId)||
+       notionText(page,"Psipedia ID")!==String(id)||notionText(page,"Slug")!==slug)
+      throw Error("NOTION_MAPPING_INVALID");
+    const ids=notionPageIdVariants(pageId);
+    const other=await db.prepare("SELECT article_id FROM article_notion_sync WHERE article_id<>? AND notion_page_id IN (?,?) LIMIT 1")
+      .bind(id,...ids).first();
+    if(other||await notionPageIsTombstoned(db,pageId))throw Error("NOTION_MAPPING_AMBIGUOUS");
+    // The normal removeRecord flow persists this verified target in its
+    // tombstone, hides the canonical ID, then independently GET/PATCH/GETs
+    // the Notion ownership before deleting any local data or media.
+    return [{pageId,sourceId}];
+  }
   return [{pageId:row.notion_page_id,sourceId:clean(bindings.NOTION_ARTICLES_DATA_SOURCE_ID)}];
 }
 async function tombstone(db:D1Database,kind:RecordKind,id:number) {
   return db.prepare("SELECT * FROM admin_record_tombstones WHERE kind=? AND record_id=? LIMIT 1")
     .bind(kind,id).first<Tombstone>();
 }
-export async function recordLifecyclePreview(db:D1Database,bindings:LifecycleBindings,kind:RecordKind,id:number) {
+export async function recordLifecyclePreview(db:D1Database,bindings:LifecycleBindings,kind:RecordKind,id:number,forRemoval=false) {
   if (!validateId(id)) throw Error("INVALID_RECORD_ID");
   const record=await canonical(db,kind,id);
   const removed=await tombstone(db,kind,id);
@@ -151,7 +180,7 @@ export async function recordLifecyclePreview(db:D1Database,bindings:LifecycleBin
   // unlinks a Notion mapping. Do not infer identity from titles or fuzzy search.
   const targets=removed
     ?(JSON.parse(removed.notion_targets_json) as NotionTarget[]).filter(target=>kind==="articles"||target.v4===true)
-    :await mappedTargets(db,bindings,kind,id);
+    :await mappedTargets(db,bindings,kind,id,forRemoval?data.slug:undefined);
   const guard=kind==="articles"?await db.prepare("SELECT remote_state,error_code FROM admin_record_publication_guards WHERE kind=? AND record_id=? LIMIT 1")
     .bind(kind,id).first<{remote_state:string;error_code:string|null}>():null;
   return { ...data, notionLinked:targets.length>0, notionPages:targets.length,
@@ -559,7 +588,7 @@ export async function removeRecord(db:D1Database,bindings:LifecycleBindings,kind
   if(prior) {
     targets=(JSON.parse(prior.notion_targets_json) as NotionTarget[]).filter(target=>kind==="articles"||target.v4===true);
   }else{
-    targets=await mappedTargets(db,bindings,kind,id);
+    targets=await mappedTargets(db,bindings,kind,id,meta.slug);
     if(kind==="articles"&&!targets.length&&!localOnly)throw Error("LOCAL_ONLY_CONFIRMATION_REQUIRED");
     assertNotionTargetsConfigured(targets);
     const spec=specs[kind];
