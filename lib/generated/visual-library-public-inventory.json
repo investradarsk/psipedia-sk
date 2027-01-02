@@ -964,6 +964,34 @@
       "coverage": "needs-preview"
     },
     {
+      "path": "components/trainer/banner.tsx",
+      "coverage": "page-composite"
+    },
+    {
+      "path": "components/trainer/diary.tsx",
+      "coverage": "page-composite"
+    },
+    {
+      "path": "components/trainer/editor.tsx",
+      "coverage": "page-composite"
+    },
+    {
+      "path": "components/trainer/guide.tsx",
+      "coverage": "page-composite"
+    },
+    {
+      "path": "components/trainer/session.tsx",
+      "coverage": "page-composite"
+    },
+    {
+      "path": "components/trainer/setup.tsx",
+      "coverage": "page-composite"
+    },
+    {
+      "path": "components/trainer/workspace.tsx",
+      "coverage": "page-composite"
+    },
+    {
       "path": "components/zverolinka-banner.tsx",
       "coverage": "needs-preview"
     },

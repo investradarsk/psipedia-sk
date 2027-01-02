@@ -22,6 +22,8 @@ import {
 import { env } from "cloudflare:workers";
 import {
   directoryLocationFacetStatement,
+  directoryLocationSelectionWhere,
+  retainDirectoryLocationSelection,
   directorySourceFacetStatement,
   directoryCanonicalBreedFacetSql,
   parseDirectoryFacetValues,
@@ -38,7 +40,6 @@ import { planDirectorySecondaryCategorySqlMirror, planDirectorySecondaryCategory
 import { directoryCatalogFilters } from "./directory-query.ts";
 import {
   canonicalDirectoryLocation,
-  directoryLocationMatch,
   directoryLocationOptions,
 } from "./directory-location-aliases.ts";
 import { mergeDirectoryBreederGallery, readDirectoryBreederGallery } from "./directory-breeder-gallery.ts";
@@ -1560,7 +1561,7 @@ export async function listPublishedDirectoryProfiles(options: {
   };
   // When no location filter is active, the COUNT uses exactly baseClauses:
   // start it together with the facet batch instead of waiting for the options
-  // round-trip. Location-filtered requests still validate facets first.
+  // round-trip. Location-filtered requests still preserve the explicit scope.
   // This does not add a SQL statement or change page clamping.
   const canCountWithFacets =
     !options.filters.region && !options.filters.district && !options.filters.city;
@@ -1605,34 +1606,9 @@ export async function listPublishedDirectoryProfiles(options: {
     parseDirectoryFacetValues(locationFacets?.districts),
   );
   const cities = directoryLocationOptions("city", parseDirectoryFacetValues(locationFacets?.cities));
-  const region = regions.includes(options.filters.region as SlovakRegion)
-    ? options.filters.region
-    : "";
-  const district =
-    (!options.filters.region || region) && districts.includes(options.filters.district)
-      ? options.filters.district
-      : "";
-  const city =
-    (!options.filters.district || district) && cities.includes(options.filters.city)
-      ? options.filters.city
-      : "";
-
-  const clauses = [...baseClauses];
-  const bindings = [...baseBindings];
-  if (region) {
-    clauses.push("(region = ? OR region = ?)");
-    bindings.push(region, region.replace(/ kraj$/, ""));
-  }
-  if (district) {
-    const match = directoryLocationMatch("district", directoryEffectiveDistrictSql(), district);
-    clauses.push(match.sql);
-    bindings.push(...match.values);
-  }
-  if (city) {
-    const match = directoryLocationMatch("city", "city", city);
-    clauses.push(match.sql);
-    bindings.push(...match.values);
-  }
+  const locationSelection = directoryLocationSelectionWhere(options.filters);
+  const clauses = [...baseClauses, ...locationSelection.clauses];
+  const bindings = [...baseBindings, ...locationSelection.bindings];
   const where = clauses.join(" AND ");
   const orderBy =
     options.filters.sort === "name-desc"
@@ -1675,9 +1651,9 @@ export async function listPublishedDirectoryProfiles(options: {
     pageSize,
     totalPages,
     options: {
-      regions,
-      districts,
-      cities,
+      regions: retainDirectoryLocationSelection<string>(regions, options.filters.region),
+      districts: retainDirectoryLocationSelection(districts, options.filters.district),
+      cities: retainDirectoryLocationSelection(cities, options.filters.city),
       services: [],
       canonicalServices,
       breeds: [...new Set([

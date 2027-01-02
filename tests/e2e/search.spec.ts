@@ -332,3 +332,26 @@ test("global search shortcuts close the dialog and navigate without entering tex
   await expect(dialog).toHaveCount(0);
   await expect(page.locator("main#obsah")).toBeVisible();
 });
+
+test("e-shop hero searches published shops in place and clears the query", async ({ page }) => {
+  await page.goto("/recenzie?typ=eshopy", { waitUntil: "domcontentloaded" });
+  const input = page.locator("#reviews-hub-query");
+  const shop = page.locator('main a[href="/recenzie/eshopy/spokojny-pes"]').first();
+  const other = page.locator('main a[href="/recenzie/eshopy/abc-zoo"]').first();
+  await expect(shop).toBeVisible();
+  await expect(other).toBeVisible();
+  await input.fill("SPOKOJNY PES");
+  await input.press("Enter");
+  await expect(page).toHaveURL(/\/recenzie\?typ=eshopy&q=SPOKOJNY\+PES/);
+  await expect(input).toHaveValue("SPOKOJNY PES");
+  await expect(shop).toBeVisible();
+  await expect(other).toHaveCount(0);
+  await input.fill("zz-neznamy-eshop-82736");
+  await input.press("Enter");
+  await expect(page.getByText("Nenašli sa žiadne e-shopy.", { exact: true })).toBeVisible();
+  await expect(shop).toHaveCount(0);
+  await page.getByRole("link", { name: "Zrušiť vyhľadávanie" }).click();
+  await expect(input).toHaveValue("");
+  await expect(shop).toBeVisible();
+  await expect(other).toBeVisible();
+});

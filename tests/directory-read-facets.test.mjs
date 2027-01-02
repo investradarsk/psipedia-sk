@@ -13,6 +13,8 @@ import { canonicalBreedIdsSql, readCanonicalBreedIds } from "../lib/breed-canoni
 import { directoryCategoryMembershipSql } from "../lib/directory-multi-category.ts";
 import {
   directoryLocationFacetStatement,
+  directoryLocationSelectionWhere,
+  retainDirectoryLocationSelection,
   directorySourceFacetStatement,
   directoryCanonicalBreedFacetSql,
   parseDirectoryFacetValues,
@@ -459,6 +461,41 @@ test("actual SQLite reads: no page SQL for verified empty count, full rows other
   } finally {
     close();
   }
+});
+
+test("an explicit selected location cannot broaden when emergency and location have zero overlap", () => {
+  const { sqlite, close } = fixture(0);
+  try {
+    sqlite.exec("CREATE TABLE service_profile_option_choices (profile_id INTEGER, option_id TEXT, choice TEXT)");
+    const add = sqlite.prepare("INSERT INTO directory_profiles VALUES (?,?,?,?,?,?,?,?,?,?,?,?)");
+    for (const [id, region, district, city, choice] of [
+      [10,"Prešovský kraj","Sabinov","Sabinov","yes"],
+      [11,"Bratislavský kraj","Bratislava I","Bratislava","no"],
+      [12,"Bratislavský kraj","Bratislava I","Bratislava","unknown"],
+      [13,"Prešovský kraj","Prešov","Prešov","yes"],
+      [14,"Bratislavský kraj","Bratislava V","Bratislava","yes"],
+    ]) {
+      add.run(id, "Test " + id, "published", "veterinari", region, district, city, "[]","{}","",0,"2026-10-01");
+      sqlite.prepare("INSERT INTO service_profile_option_choices VALUES (?,?,?)").run(id,"attr.vet.emergency",choice);
+    }
+    const query = filters => {
+      const location = directoryLocationSelectionWhere(filters);
+      return sqlite.prepare("SELECT id FROM directory_profiles WHERE status='published' AND EXISTS (SELECT 1 FROM service_profile_option_choices c WHERE c.profile_id=directory_profiles.id AND c.option_id='attr.vet.emergency' AND c.choice='yes')" +
+        (location.clauses.length ? " AND " + location.clauses.join(" AND ") : "") + " ORDER BY id")
+        .all(...location.bindings).map(row=>row.id);
+    };
+    assert.deepEqual(query({region:"Bratislavský kraj",district:"Bratislava I",city:"Bratislava"}), []);
+    assert.deepEqual(query({region:"Trnavský kraj",district:"",city:""}), []);
+    assert.deepEqual(query({region:"Bratislavský kraj",district:"",city:""}), [14]);
+    assert.deepEqual(query({region:"Prešovský kraj",district:"Sabinov",city:"Prešov"}), []);
+    assert.deepEqual(query({region:"",district:"",city:""}), [10,13,14]);
+    assert.deepEqual(retainDirectoryLocationSelection(["Prešovský kraj","Bratislavský kraj"],"Trnavský kraj"),["Prešovský kraj","Bratislavský kraj","Trnavský kraj"]);
+    assert.deepEqual(retainDirectoryLocationSelection(["Prešovský kraj"],"Prešovský kraj"),["Prešovský kraj"]);
+    assert.deepEqual(retainDirectoryLocationSelection([],"Nitra"),["Nitra"]);
+    assert.deepEqual(retainDirectoryLocationSelection([],""),[]);
+    assert.match(store,/directoryLocationSelectionWhere\(options\.filters\)/);
+    assert.doesNotMatch(store,/regions\.includes\(options\.filters\.region/);
+  } finally { close(); }
 });
 
 test("option scans omit legacy services and use two rollups without touching publication or pagination contracts", () => {

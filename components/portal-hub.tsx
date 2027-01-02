@@ -1,3 +1,4 @@
+import { TrainerBanner } from "@/components/trainer/banner";
 import { PublicEmptyState } from "@/components/public-visual-system/public-result-states";
 import Link from "next/link";
 import { AffiliateRotatingBanner } from "@/components/affiliate-rotating-banner";
@@ -396,6 +397,7 @@ export async function PortalHub({
         </section>
       )}
 
+      {isActivities && <TrainerBanner />}
       {isActivities && (
         <section className="shell public-shell activity-fit" aria-labelledby="activity-fit-heading">
           <div className="activity-fit-heading">

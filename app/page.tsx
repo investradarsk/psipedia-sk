@@ -1,3 +1,4 @@
+import { TrainerBanner } from "@/components/trainer/banner";
 import { publicDirectoryImageSrc } from "@/lib/directory-public-image";
 import { PublicPageAffiliateBanner } from "@/components/public-page-affiliate-banner";
 import { observePendingRead, settleOptionalRead } from "@/lib/optional-read-recovery";
@@ -182,6 +183,7 @@ async function HomeBelowHero({
         }
         betweenLatestCards={articleSelection.latest.length >= 5 ? <PublicPageAffiliateBanner rotationSlot={3} /> : null}
       />
+      <TrainerBanner />
       <div data-affiliate-stacked-fallback>
         <AffiliateRotatingBanner placement="horizontal" />
       </div>

@@ -63,3 +63,21 @@ test("help entity search does not pretend to filter editorial subtopics", async 
   await expect(main.locator('input[name="podsekcia"]')).toHaveCount(0);
   await expect(main.getByRole("link", { name: "Hľadať na celej Psipedii" })).toBeVisible();
 });
+
+
+test("search results identify the actual editorial section instead of the broad category", async ({ page }, testInfo) => {
+  const q = "ScopeArticleQA zubky";
+  await page.goto("/hladat?" + new URLSearchParams({ q, sekcia: "steniatka", podsekcia: "hygiena" }));
+  const results = page.locator('[aria-label="Výsledky vyhľadávania"]');
+  const puppy = results.getByRole("link", { name: /ScopeArticleQA zúbky šteniatka/ });
+  await expect(puppy.getByText("Šteniatka", { exact: true })).toBeVisible();
+  await expect(puppy.getByText("Zdravie", { exact: true })).toHaveCount(0);
+  await page.screenshot({ path: testInfo.outputPath("search-section-scoped.png"), fullPage: true });
+  await page.getByRole("link", { name: "Hľadať na celej Psipedii" }).click();
+  await expect(puppy.getByText("Šteniatka", { exact: true })).toBeVisible();
+  const adult = results.getByRole("link", { name: /ScopeArticleQA zúbky dospelého psa/ });
+  await expect(adult.getByText("Zdravie a starostlivosť", { exact: true })).toBeVisible();
+  await expect(adult.getByText("Zdravie", { exact: true })).toHaveCount(0);
+  await page.screenshot({ path: testInfo.outputPath("search-section-global.png"), fullPage: true });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1);
+});

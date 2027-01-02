@@ -28,11 +28,16 @@ test("public directory, admin and partner editor share only the canonical V3 con
   const publicPage = read("app/adresar/[category]/[slug]/page.tsx");
   const detail = read("components/directory-profile-detail.tsx");
   const admin = read("components/admin-service-profile-values.tsx");
-  assert.match(form, /mapping\.targetKind !== "provider"/);
-  assert.match(form, /\.filter\(\(field\) => !catalogOwned\.has\(field\.id\)\)/);
+  const editor = read("lib/directory-category-filter-editor.ts");
+  assert.match(editor, /mapping\.targetKind !== "provider"/);
+  assert.match(editor, /!catalogOwned\.has\(field\.id\) \|\|\s*\(audience === "admin" && field\.id === "veterinari\.emergency"\)/);
+  assert.match(form, /getVisibleDirectoryCategoryFilterFields\(category, originalValues, reviewStates, audience\)/);
+  assert.match(form, /Verejný filter Pohotovosť v adresári a na mape používa výlučne Pohotovosť v sekcii Služby V3/);
   assert.match(form, /if \(!fields\.length\) return null/);
   assert.match(publicPage, /getPublicDirectoryCatalogAttributes\(database, profile\.id, profile\.category\)/);
   assert.match(publicPage, /catalogAttributes=\{catalogAttributes\}/);
+  assert.match(publicPage, /catalogResult\.readError \? "unavailable"/);
+  assert.match(publicPage, /getDirectoryDetailPresentation\(profile, emergencyChoice\)/);
   assert.match(detail, /key: "catalog-attributes"/);
   assert.match(detail, /title="Vlastnosti profilu"/);
   assert.match(detail, /catalogAttributeLabels\.has\(fact\.label\.toLocaleLowerCase\("sk"\)\)/);

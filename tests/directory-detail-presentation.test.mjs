@@ -244,6 +244,28 @@ test("veterinary Health variant exposes only populated existing veterinary field
   });
 });
 
+test("public emergency detail uses the explicit catalog choice and qualifies conflicting legacy facts", () => {
+  const cases = [
+    { choice: "yes", historical: "Nie", value: "Áno", reference: "Nie" },
+    { choice: "no", historical: "Áno", value: "Nie", reference: "Áno" },
+    { choice: null, historical: "Áno", value: "Neznáme (bez explicitnej voľby V3)", reference: "Áno" },
+    { choice: "unavailable", historical: "Áno", value: "Údaj filtra nie je dostupný", reference: "Áno" },
+    { choice: "yes", historical: "Áno", value: "Áno", reference: undefined },
+    { choice: "yes", historical: "Pohotovosť po telefonickom dohovore do polnoci", value: "Áno", reference: "Pohotovosť po telefonickom dohovore do polnoci" },
+    { choice: "yes", historical: undefined, value: "Áno", reference: undefined },
+    { choice: "no", historical: undefined, value: "Nie", reference: undefined },
+  ];
+  for (const {choice, historical, value, reference} of cases) {
+    const source = historical === undefined ? {} : { Pohotovosť: historical };
+    const detail = getDirectoryDetailPresentation(profile({
+      category: "veterinari", importData: source,
+    }), choice);
+    assert.equal(detail.health.facts.find(fact => fact.label === "Pohotovosť").value, value);
+    assert.equal(detail.health.facts.find(fact => fact.label === "Starší údaj o pohotovosti (overte telefonicky)")?.value, reference);
+    assert.deepEqual(source, historical === undefined ? {} : { Pohotovosť: historical });
+  }
+});
+
 test("veterinary Health variant is omitted when no useful health data exists", () => {
   const presentation = getDirectoryDetailPresentation(
     profile({

@@ -109,7 +109,7 @@ export function DirectoryCategoryFilterFields({
               </PublicSelect>
               {category === "veterinari" && field.id === "veterinari.emergency" && (
                 <small data-emergency-filter-authority>
-                  Tento údaj rozhoduje o verejnom kategóriovom filtri Pohotovosť. Ukladá sa do samostatného kľúča D1; nemení historický text detailu ani vlastnosť Služby V3. Áno neznamená automaticky 24/7.
+                  Toto je samostatný starší údaj. Verejný filter Pohotovosť v adresári a na mape používa výlučne Pohotovosť v sekcii Služby V3 → Vlastnosti profilu. Uloženie tu voľbu V3 nezmení. Áno neznamená automaticky 24/7.
                 </small>
               )}
               <small

@@ -971,7 +971,7 @@ export async function getPublishedBreedArticleArchivePage(options: {
   const database = getD1Binding();
   if (!database) {
     const all = seedArticles.filter(article => article.category === "Plemená" && article.portalSection === "clanky")
-      .filter(article => !query || `${article.title} ${article.excerpt}`.toLocaleLowerCase("sk").includes(query.toLocaleLowerCase("sk")));
+      .filter(article => matchesNewsArchiveSearch(article, query));
     const matching = options.fciGroup ? all.filter((article) => auditedArticleGroup(article.slug) === options.fciGroup) : all;
     return { articles: matching.slice((page - 1) * pageSize, page * pageSize),
       total: matching.length, page, pageSize };
@@ -986,8 +986,10 @@ export async function getPublishedBreedArticleArchivePage(options: {
         SELECT 1 FROM effective_breed_article_groups g
         WHERE g.article_id = a.id AND g.fci_group = ?
       )` : "";
-  const args: (string | number)[] = [now, ...(validGroup ? [validGroup] : []), ...(query ? [`%${query}%`, `%${query}%`] : [])];
-  const searchCondition = query ? "AND (a.title LIKE ? OR a.excerpt LIKE ?)" : "";
+  // Reuse the published news archive’s literal Slovak/Czech search in both COUNT and page reads.
+  const search = buildNewsArchiveSearch(query);
+  const args: (string | number)[] = [now, ...(validGroup ? [validGroup] : []), ...(search?.bindings ?? [])];
+  const searchCondition = search ? `AND ${search.where}` : "";
   const where = `a.category = 'Plemená' AND a.portal_section = 'clanky'
     AND (a.status = 'published' OR (a.status = 'scheduled' AND a.published_at <= ?))
     ${groupCondition}
